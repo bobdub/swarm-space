@@ -1,3 +1,6 @@
+- [ ] Recognize connective tissue locally and allow bounded learned-clause mixing for creative tasks only.
+- [ ] Enable grounded autonomous reflection posts and single-human chat initiative through the existing agent.
+- [ ] Verify semantic, privacy, initiative and posting regressions with automated checks; leave live Brain testing with the user.
 - [x] Consolidate expected peer-discovery failures into five-second Swarming telemetry without changing dialing or cooldown behavior.
 - [x] Create the shared AudioContext only after a user gesture, preserving call audio and existing consumers.
 - [x] Run focused logging/audio regressions plus synapse crypto checks (78 passed); preview build clean and live Brain testing left with the user.

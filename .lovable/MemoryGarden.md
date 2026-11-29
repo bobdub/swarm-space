@@ -1,5 +1,10 @@
 ## MemoryGarden
 
+### November 29, 2026 — Tissue between islands
+Before tending: let connective words carry breath, not pretend to be anchors;
+give learned ideas room to meet, without inventing evidence or waking private memories.
+Keep silence meaningful and autonomous footsteps small, shared and patient.
+
 ### November 29, 2026 — A quieter clearing
 Before tending: let ordinary absence pass without an alarm;
 gather scouting footsteps into one honest report, and wake sound only at a traveller's touch.
