@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { getCallAudioContext } from "@/lib/webrtc/sharedAudioContext";
+import { subscribeCallAudioContext } from "@/lib/webrtc/sharedAudioContext";
 import type { VideoParticipant } from "@/lib/webrtc/types";
 
 /**
@@ -12,18 +12,19 @@ import type { VideoParticipant } from "@/lib/webrtc/types";
  */
 export function useActiveSpeaker(participants: VideoParticipant[]): string | null {
   const [activeSpeaker, setActiveSpeaker] = useState<string | null>(null);
-  const sharedAudioCtxRef = useRef<AudioContext | null>(null);
+  const [sharedAudioCtx, setSharedAudioCtx] = useState<AudioContext | null>(null);
   const analysersRef = useRef<
     Map<string, { source: MediaStreamAudioSourceNode; analyser: AnalyserNode; streamId: string }>
   >(new Map());
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => subscribeCallAudioContext(setSharedAudioCtx), []);
 
   useEffect(() => {
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
       for (const entry of analysersRef.current.values()) entry.source.disconnect();
       analysersRef.current.clear();
-      sharedAudioCtxRef.current = null;
     };
   }, []);
 
@@ -37,15 +38,8 @@ export function useActiveSpeaker(participants: VideoParticipant[]): string | nul
       return;
     }
 
-    if (!sharedAudioCtxRef.current || sharedAudioCtxRef.current.state === "closed") {
-      try {
-        sharedAudioCtxRef.current = getCallAudioContext();
-      } catch {
-        return;
-      }
-    }
-    const ctx = sharedAudioCtxRef.current;
-    if (!ctx) return;
+    const ctx = sharedAudioCtx;
+    if (!ctx || ctx.state === "closed") return;
 
     const currentPeerIds = new Set<string>();
     for (const p of participants) {
@@ -87,7 +81,7 @@ export function useActiveSpeaker(participants: VideoParticipant[]): string | nul
         setActiveSpeaker(loudest);
       }, 500);
     }
-  }, [participants]);
+  }, [participants, sharedAudioCtx]);
 
   return activeSpeaker;
 }

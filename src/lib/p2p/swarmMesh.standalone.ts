@@ -13,6 +13,7 @@ import {
 } from '@/lib/content/unsupportedPostsStore';
 import { DEFAULT_ICE_SERVERS } from './iceServers';
 import { StalledDialTracker, type StallReason } from './stalledDials';
+import { DiscoveryTelemetry } from './discoveryTelemetry';
 import { MeshRelayLink } from './meshRelayLink';
 import { fitsRelay, isRelayableMessage, RelayPresenceThrottle, summarizeCandidatePairs, type StallDiagnosis } from './meshRelayPolicy';
 import { isPublicWalletAddress } from '@/lib/uqrc/namespaceIdentity';
@@ -554,6 +555,7 @@ export class StandaloneSwarmMesh {
   private handshakeFailures = new Map<string, number>();
   private handshakeFailureCooldowns = new Map<string, number>(); // peerId → cooldown-until timestamp
   private pendingDials = new Map<string, number>();
+  private discoveryTelemetry = new DiscoveryTelemetry();
 
   // ── Stalled new dials → per-peer Gun relay ───────────────────────
   // Only fresh dials are watched; open links are never closed, renegotiated
@@ -599,7 +601,8 @@ export class StandaloneSwarmMesh {
     this.handshakeFailures.set(peerId, count);
     if (count >= StandaloneSwarmMesh.HANDSHAKE_FAILURE_MAX) {
       this.handshakeFailureCooldowns.set(peerId, now() + StandaloneSwarmMesh.HANDSHAKE_FAILURE_COOLDOWN_MS);
-      console.log(`[SwarmMesh] ⛔ Peer ${peerId.slice(0, 16)} hit ${count} handshake failures — 15min cooldown`);
+      const cooldownMinutes = StandaloneSwarmMesh.HANDSHAKE_FAILURE_COOLDOWN_MS / 60_000;
+      console.log(`[SwarmMesh] ⛔ Peer ${peerId.slice(0, 16)} hit ${count} handshake failures — ${cooldownMinutes}min cooldown`);
     }
   }
 
@@ -1893,7 +1896,8 @@ export class StandaloneSwarmMesh {
       return;
     }
 
-    console.log('[SwarmMesh] ⚠️ No connections established in cascade — will retry via cell');
+    this.discoveryTelemetry.flush();
+    console.log('[Swarming 🐝] Discovery pass complete: no direct links yet, retrying via the Public Cell');
     this.scheduleCellRetry();
     this.emitAlert('No online nodes found — enter a Peer ID to join the Swarm Mesh', 'warn');
   }
@@ -2273,6 +2277,7 @@ export class StandaloneSwarmMesh {
     this.stopLibraryReconnectLoop();
     this.stopMiningLoop();
     this.clearCellRetryTimer();
+    this.discoveryTelemetry.clear();
     this.teardownGlobalCell();
     this.clearPendingAssetRequests();
     this.clearAssetRetryTimers();
@@ -2350,7 +2355,9 @@ export class StandaloneSwarmMesh {
       console.log(`[SwarmMesh] 🔌 Creating PeerJS instance with ID: ${this.peerId} via ${endpoint.label}`);
 
       const peer = new Peer(this.peerId, {
-        debug: 1,
+        // Application handlers below report actionable errors; PeerJS's own
+        // error logger duplicates routine offline discovery answers in red.
+        debug: 0,
         host: endpoint.host,
         port: endpoint.port,
         secure: endpoint.secure,
@@ -2572,7 +2579,6 @@ export class StandaloneSwarmMesh {
     peer.on('open', () => this.finishSignalingRecovery());
 
     peer.on('error', (err: Error & { type?: string }) => {
-      console.error('[SwarmMesh] Error:', err?.type, err?.message);
       if (err?.type === 'peer-unavailable') {
         const match = err.message?.match(/peer\s+(peer-[a-f0-9]+)/i);
         if (match?.[1]) {
@@ -2583,10 +2589,11 @@ export class StandaloneSwarmMesh {
           // Signaling says they are not there: no stall, no relay route.
           this.dialConns.delete(match[1]);
           this.stallTracker.drop(match[1]);
-          console.log(`[SwarmMesh] ℹ️ Peer ${match[1]} unavailable`);
+          this.discoveryTelemetry.noteUnavailable(match[1]);
         }
         return;
       }
+      console.error('[SwarmMesh] Error:', err?.type, err?.message);
       if (['network', 'server-error', 'socket-error'].includes(err?.type ?? '')) this.handleLost();
     });
 

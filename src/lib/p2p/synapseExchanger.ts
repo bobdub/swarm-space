@@ -257,7 +257,7 @@ export async function buildManifoldRecord(
 export async function synapseSignerUserId(publicKey: string): Promise<string | null> {
   const raw = fromBase64(publicKey);
   if (!raw) return null;
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', raw));
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', raw as BufferSource));
   return hex(digest).slice(0, 16);
 }
 
@@ -270,11 +270,11 @@ function importVerifyKey(publicKey: string): Promise<CryptoKey | null> {
     pending = (async () => {
       if (!raw) return null;
       try {
-        return await crypto.subtle.importKey('spki', raw, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+        return await crypto.subtle.importKey('spki', raw as BufferSource, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
       } catch {
         // Accounts recovered from a private key store the raw point form.
         try {
-          return await crypto.subtle.importKey('raw', raw, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+          return await crypto.subtle.importKey('raw', raw as BufferSource, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
         } catch {
           return null;
         }
@@ -375,7 +375,12 @@ export async function verifyManifoldRecord(
   if (!key) return null;
   let ok = false;
   try {
-    ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, parsed.signature, parsed.signed);
+    ok = await crypto.subtle.verify(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      key,
+      parsed.signature as BufferSource,
+      parsed.signed as BufferSource,
+    );
   } catch {
     ok = false;
   }

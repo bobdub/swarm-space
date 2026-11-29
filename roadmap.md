@@ -1,3 +1,6 @@
+- [x] Consolidate expected peer-discovery failures into five-second Swarming telemetry without changing dialing or cooldown behavior.
+- [x] Create the shared AudioContext only after a user gesture, preserving call audio and existing consumers.
+- [x] Run focused logging/audio regressions plus synapse crypto checks (78 passed); preview build clean and live Brain testing left with the user.
 - [x] Offer Creator deployment for 10,000 Credits or 100 SWARM, retain market custody and refund failed Credit backing; 42 automated checks pass, live wallet flow unverified.
 - [ ] Slice peer-join background work cooperatively without pausing sync; batch library/neural saves and soften avatar nameplate mounting.
 - [ ] Run focused join/storage/render regressions; leave live Brain testing with the user.

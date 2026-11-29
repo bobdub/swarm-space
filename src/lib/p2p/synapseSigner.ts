@@ -31,7 +31,7 @@ function fromBase64(text: string): Uint8Array {
 function signerFor(key: CryptoKey, publicKey: string): SynapseSigner {
   return {
     publicKey,
-    sign: async (data) => new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, data)),
+    sign: async (data) => new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, data as BufferSource)),
   };
 }
 
@@ -61,7 +61,7 @@ async function identitySigner(): Promise<SynapseSigner | null> {
   const privateKey = isGuestUser(user) ? getGuestPrivateKey(user.id) : await auth.getCachedPrivateKey();
   if (!privateKey || auth.getCurrentUser()?.id !== user.id) { identity = null; return null; }
   if (identity && identity.userId === user.id && identity.publicKey === user.publicKey) return identity.signer;
-  const key = await crypto.subtle.importKey('pkcs8', fromBase64(privateKey), ECDSA, false, ['sign']);
+  const key = await crypto.subtle.importKey('pkcs8', fromBase64(privateKey) as BufferSource, ECDSA, false, ['sign']);
   identity = { userId: user.id, publicKey: user.publicKey, signer: signerFor(key, user.publicKey) };
   return identity.signer;
 }

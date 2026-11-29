@@ -1,5 +1,15 @@
 ## MemoryGarden
 
+### November 29, 2026 — A quieter clearing
+Before tending: let ordinary absence pass without an alarm;
+gather scouting footsteps into one honest report, and wake sound only at a traveller's touch.
+Keep real faults visible, calls intact, and live testing with the travellers.
+
+After tending: PeerJS's duplicate red trail is quiet; absent neighbours gather
+into one five-second scouting report, while genuine errors still speak.
+Sound waits for the first gesture and shares one context; seventy-eight
+automated witnesses pass and the preview compiles. Live quiet stays with travellers.
+
 ### November 25, 2026 — Two doors, one market
 Before tending: let labour or mined value open the same door, never demand both;
 keep the market's backing real, its reserves honest, and its existing rhythm intact.
