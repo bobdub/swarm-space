@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { extractMotifs, assembleSentence, resonance } from '../semanticMotifs';
 import { SemanticLattice } from '../../uqrc/semanticBasins';
 import { DualLearningFusion } from '../../p2p/dualLearningFusion';
+import { ConnectiveTissue } from '../../uqrc/connectiveTissue';
 
 const mem = (text: string, weight = 2) => ({ text, weight, source: 'memory' as const });
 
@@ -24,6 +25,29 @@ function trainedLattice(): SemanticLattice {
 }
 
 describe('Semantic motifs (Phase 2)', () => {
+  it('allows one broad learned opening for creative tasks but not factual engagement', () => {
+    const fusion = new DualLearningFusion();
+    const lines = [
+      'As lanterns glow softly, the village remembers stars.',
+      'As rivers carry silver, boats seek harbours.',
+      'As gardens bloom gently, bees gather nectar.',
+      'As mountains hold snow, clouds drift north.',
+      'The ocean carries quiet dreams.',
+    ];
+    fusion.languageLearner.restoreExpressions(lines.map(text => mem(text)));
+    expect(fusion.languageLearner.tissue.hasFanout('as')).toBe(true);
+    const context = { prompt: 'ocean', semantic: new SemanticLattice(), maxChars: 400, tissue: fusion.languageLearner.tissue };
+    const motifs = extractMotifs(lines.map(text => mem(text)));
+    expect(assembleSentence(motifs, context)).toBeNull();
+    expect(assembleSentence(motifs, { ...context, creative: true })?.text).toContain('the ocean carries quiet dreams');
+    expect(assembleSentence(motifs, { ...context, creative: true })?.resonance).toBe(0);
+    expect(assembleSentence(motifs, { ...context, creative: true, prompt: 'quasar' })).toBeNull();
+    expect(assembleSentence(motifs, { ...context, creative: true, tissue: new ConnectiveTissue() })).toBeNull();
+    const created = fusion.generateText(['post_created'], { recentPosts: ['ocean'], currentEnergy: 0.9, creativityActive: 1, intent: 'reflect' });
+    expect(created).toContain('the ocean carries quiet dreams');
+    expect(lines).not.toContain(created);
+    expect(lines).toContain(fusion.generateText(['post_created'], { recentPosts: ['ocean'], currentEnergy: 0.9, creativityActive: 1, intent: 'engage' }));
+  });
   it('cuts learned sentences into attunement, core and anchor clauses', () => {
     const motifs = extractMotifs(LINES.map(t => mem(t)));
     const by = (role: string) => motifs.filter(m => m.role === role).map(m => m.text);

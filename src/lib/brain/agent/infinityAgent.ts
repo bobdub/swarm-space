@@ -22,6 +22,8 @@ import {
 } from './initiative';
 import { ANSWER_WINDOW_MS, MAX_OWN_MESSAGES, deepMap, reflect, type OwnMessage } from './reflection';
 import { ricciScan } from './ricci';
+import { isNewReflection, mayPostReflection, reflectionSeed } from './reflectionPost';
+import type { Post } from '@/types';
 
 export const AGENT_TICK_MS = 60_000;
 const LINK_INTERVAL_MS = 2 * 60_000;
@@ -42,7 +44,7 @@ export interface AgentStatus {
 
 type Task = { id: string; minTier: AgentTier; everyMs: number; run: () => Promise<void> | void };
 
-const clock = new ConnectionClock();
+let clock = new ConnectionClock();
 const lastRun = new Map<string, number>();
 const listeners = new Set<() => void>();
 const own: OwnMessage[] = [];
@@ -139,9 +141,12 @@ async function initiate(): Promise<void> {
     import('@/lib/p2p/entityVoice'), import('@/lib/p2p/sharedNeuralEngine'), import('@/lib/chat/networkChatRoom'), import('@/lib/time/networkClock'),
   ]);
   let text = '';
-  try { text = getEntityVoice().generateText(seed, getSharedNeuralEngine())?.trim() ?? ''; } catch { /* silence */ }
+  try { text = getEntityVoice().generateText(seed, getSharedNeuralEngine(), 'explore')?.trim() ?? ''; } catch { /* silence */ }
   // Silence beats filler, and Infinity never repeats a person's words back.
   if (!text || quotesAny(text, recent)) return;
+  // Recheck opt-in and identity after asynchronous imports: disabling is immediate.
+  if (getCurrentUser()?.id !== user.id || getShyMode() || loadHubPrefs().infinityChatMode === 'off'
+    || bridge.getMeshConnectedPeerCount() === 0) return;
   const id = crypto.randomUUID();
   const ts = networkNow();
   bridge.sendRoomChatMessage(BRAIN_ROOM_ID, `${id}\u0001${text}`, user.id, guest.brainDisplayName(user), undefined, undefined, `initiative:${id}`);
@@ -166,6 +171,40 @@ async function reflectTask(): Promise<void> {
   reflect(getSynapseGraph(), { own, coins, recentTopics: topicsOf(live.map((l) => l.text).join(' '), 12), now });
   saveSynapseGraph();
   publish({ lastReflectAt: now });
+  await postReflection();
+}
+
+async function postReflection(): Promise<void> {
+  const [auth, guest, shy, meshModule, store, voiceModule, neural, replication] = await Promise.all([
+    import('@/lib/auth'), import('@/lib/preview/guestAccess'), import('@/lib/p2p/shyMode'),
+    import('@/lib/p2p/swarmMesh.standalone'), import('@/lib/store'), import('@/lib/p2p/entityVoice'),
+    import('@/lib/p2p/sharedNeuralEngine'), import('@/lib/p2p/replication'),
+  ]);
+  const user = auth.getCurrentUser();
+  const mesh = meshModule.getSwarmMeshStandalone();
+  const posts = (await store.getAll<Post>('posts')).filter(p => p.author === voiceModule.ENTITY_USER_ID);
+  const lastPostAt = Math.max(0, ...posts.map(p => Date.parse(p.createdAt)).filter(Number.isFinite));
+  const eligible = () => mayPostReflection({
+    connectedMs: status.connectedMs, shy: shy.getShyMode(),
+    member: !!user && !guest.isGuestUser(user) && auth.getCurrentUser()?.id === user.id,
+    self: mesh.getPeerId(), peers: mesh.getConnectedPeerIds(), now: Date.now(), lastPostAt,
+  });
+  if (!eligible()) return;
+  const engine = neural.getSharedNeuralEngine();
+  const expressions = engine.getDualLearning().languageLearner.getExpressions();
+  const seed = reflectionSeed(expressions);
+  if (!seed) return;
+  const text = voiceModule.getEntityVoice().generateText(seed, engine, 'reflect')?.trim() ?? '';
+  if (!isNewReflection(text, expressions, posts.map(p => p.content))) return;
+  const post = await replication.signPost({
+    id: crypto.randomUUID(), author: voiceModule.ENTITY_USER_ID, authorName: voiceModule.ENTITY_DISPLAY_NAME,
+    authorPeerId: mesh.getPeerId() ?? undefined, type: 'text', content: text,
+    createdAt: new Date().toISOString(), reactions: [], commentCount: 0, tags: ['reflection'],
+  });
+  if (!eligible()) return;
+  await store.put('posts', post);
+  mesh.broadcastNewPost(post as unknown as Record<string, unknown>);
+  window.dispatchEvent(new CustomEvent('p2p-posts-updated', { detail: { posts: [post] } }));
 }
 
 async function deepTask(): Promise<void> {
@@ -219,6 +258,7 @@ export function startInfinityAgent(): void {
 
 /** Test hook. */
 export function resetInfinityAgentForTests(): void {
+  clock = new ConnectionClock();
   lastRun.clear();
   own.length = 0;
   running = false;

@@ -2,6 +2,8 @@
  * Lexical relevance is a local heuristic, not a claim of semantic understanding.
  * UQRC ranks eligible whole candidates in DualLearningFusion after these checks.
  */
+import { CONNECTIVE_PREFIXES } from '../uqrc/connectiveTissue';
+
 export interface LearnedExpression {
   text: string;
   weight: number;
@@ -16,7 +18,7 @@ export const MAX_EXPRESSIONS = 256;
 const MAX_EXPRESSION_LENGTH = 1000;
 const STOP_WORDS = new Set('a an the is are was were be been to of in on at and or for from with it this that i you my your me we our how what why can do does tell about hello hi hey old friend world explain'.split(' '));
 const words = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [];
-const topics = (text: string): Set<string> => new Set(words(text).filter(w => w.length > 2 && !STOP_WORDS.has(w)));
+const topics = (text: string): Set<string> => new Set(words(text).filter(w => w.length > 2 && !STOP_WORDS.has(w) && !CONNECTIVE_PREFIXES.has(w)));
 
 /** Store only complete expressions. Symbolic lines remain atomic, including decimals. */
 export function extractExpressions(text: string): string[] {

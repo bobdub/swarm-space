@@ -28,6 +28,7 @@
  */
 
 import { NU_VISCOSITY, RICCI_DECAY } from './field';
+import { CONNECTIVE_PREFIXES } from './connectiveTissue';
 
 // ── Tunables ────────────────────────────────────────────────────────
 
@@ -105,7 +106,7 @@ const WORD_RE = /[\p{L}\p{N}_]+/gu;
 
 export function contentWords(text: string): string[] {
   const all: string[] = text.toLowerCase().match(WORD_RE) ?? [];
-  return all.filter(w => w.length > 2 && !SEMANTIC_STOP_WORDS.has(w) && !/^\d+$/.test(w));
+  return all.filter(w => w.length > 2 && !SEMANTIC_STOP_WORDS.has(w) && !CONNECTIVE_PREFIXES.has(w) && !/^\d+$/.test(w));
 }
 
 function fnv1a(text: string): number {

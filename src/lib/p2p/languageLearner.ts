@@ -16,6 +16,7 @@ import { getSharedFieldEngine } from '../uqrc/fieldEngine';
 import { isDefinitionText } from '../uqrc/fieldProjection';
 import { extractExpressions, MAX_EXPRESSIONS, MAX_EXPRESSION_VOICES, type LearnedExpression } from '../brain/infinityPersonality';
 import { SemanticLattice } from '../uqrc/semanticBasins';
+import { ConnectiveTissue } from '../uqrc/connectiveTissue';
 
 // ── Types ───────────────────────────────────────────────────────────
 
@@ -106,6 +107,7 @@ export class LanguageLearner {
   private readonly pinnedTokens: string[] = [];
   /** Phase 1 word geometry: co-occurrence basins and relational triads (device-local). */
   readonly semantic = new SemanticLattice();
+  readonly tissue = new ConnectiveTissue();
 
   /**
    * Ingest text from a post/comment, weighted by engagement reward and trust.
@@ -506,6 +508,7 @@ export class LanguageLearner {
       // Token-level noise filtering rejects ordinary "a", "in", and formula
       // variables. For intact expressions reject protocol artifacts instead.
       if (/\b(?:post_created|post_replied|gossip_sent|chunk_transferred|peer-[a-z0-9-]+)\b|\b0x[0-9a-f]{16,}\b/i.test(expression)) continue;
+      this.tissue.observe(expression);
       const previous = this.expressions.get(expression);
       this.expressions.delete(expression);
       const voices = [...new Set([...(previous?.voices ?? []), ...incoming])].slice(-MAX_EXPRESSION_VOICES);

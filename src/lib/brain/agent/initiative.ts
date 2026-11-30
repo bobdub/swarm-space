@@ -39,7 +39,7 @@ export interface InitiativeInput {
 
 /** Human lines from the live window, oldest first. */
 export function recentHumanLines(lines: ChatLineLike[], now: number): ChatLineLike[] {
-  return lines.filter((l) => !l.infinityReplyTo && now - l.ts <= CONVERSATION_LIVE_MS && l.text.trim().length > 0);
+  return lines.filter((l) => !l.infinityReplyTo && l.ts <= now && now - l.ts <= CONVERSATION_LIVE_MS && l.text.trim().length > 0);
 }
 
 /** Lowest peer id among self + recent speakers speaks for Infinity. */
@@ -53,8 +53,8 @@ export function shouldInitiate(input: InitiativeInput): boolean {
   if (input.now - input.lastInfinityAt < INITIATIVE_COOLDOWN_MS) return false;
   const recent = recentHumanLines(input.lines, input.now);
   if (recent.length < MIN_RECENT_LINES) return false;
-  // At least one other person must be in the conversation.
-  if (!recent.some((l) => l.peerId && l.peerId !== input.selfPeerId)) return false;
+  // One human can sustain a conversation; anonymous/system lines cannot elect a speaker.
+  if (!recent.some((l) => l.peerId)) return false;
   return isInitiativeLeader(input.selfPeerId, recent);
 }
 

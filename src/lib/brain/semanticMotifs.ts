@@ -26,6 +26,7 @@
 import type { LearnedExpression } from './infinityPersonality';
 import { echoesPrompt, hasBalancedNotation } from './infinityPersonality';
 import { contentWords, extractTriad } from '../uqrc/semanticBasins';
+import type { ConnectiveTissue } from '../uqrc/connectiveTissue';
 
 export type MotifRole = 'attunement' | 'core' | 'anchor';
 
@@ -51,6 +52,9 @@ export interface MotifAssemblyContext {
   extraTopics?: string[];
   /** Sentences that must not be reproduced (already spoken). */
   avoid?: string[];
+  /** Creative tasks may borrow one learned opening with broad local fanout. */
+  creative?: boolean;
+  tissue?: ConnectiveTissue;
 }
 
 export interface AssembledSentence {
@@ -166,8 +170,8 @@ export function assembleSentence(motifs: Motif[], context: MotifAssemblyContext)
     .sort((x, y) => y.rel - x.rel || y.m.weight - x.m.weight || x.m.text.localeCompare(y.m.text))
     .slice(0, 6);
   if (!cores.length) return null;
-  const attunements = motifs.filter(m => m.role === 'attunement');
-  const anchors = motifs.filter(m => m.role === 'anchor');
+  const attunements = motifs.filter(m => m.role === 'attunement').slice(-48);
+  const anchors = motifs.filter(m => m.role === 'anchor').slice(-48);
 
   let best: (AssembledSentence & { score: number }) | null = null;
   for (const { m: core, rel } of cores) {
@@ -176,6 +180,10 @@ export function assembleSentence(motifs: Motif[], context: MotifAssemblyContext)
       if (a.source === core.source) continue;
       const r = resonance(a, core, context.semantic);
       if (r >= MIN_RESONANCE) aOptions.push({ m: a, r });
+      else if (context.creative && rel >= 1 && context.tissue?.hasFanout(firstWord(a.text))) {
+        // Syntax opens imaginative space; it does not fabricate semantic tension.
+        aOptions.push({ m: a, r: 0 });
+      }
     }
     const cOptions: Array<{ m: Motif | null; r: number }> = [{ m: null, r: 1 }];
     for (const c of anchors) {
@@ -184,6 +192,7 @@ export function assembleSentence(motifs: Motif[], context: MotifAssemblyContext)
       if (r >= MIN_RESONANCE) cOptions.push({ m: c, r });
     }
     for (const a of aOptions) for (const c of cOptions) {
+      if (a.m && a.r === 0 && c.m) continue; // at most one elastic join
       if (!a.m && !c.m) continue; // a lone core is just a piece of an old line
       if (a.m && c.m && a.m.source === c.m.source) continue;
       if (repeatsWords([a.m, core, c.m])) continue;

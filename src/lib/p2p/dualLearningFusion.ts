@@ -430,8 +430,10 @@ export class DualLearningFusion {
       prompt: context.recentPosts[0] ?? '',
       semantic: this.languageLearner.semantic,
       maxChars,
+      creative: context.intent === 'create' || context.intent === 'explore' || context.intent === 'reflect',
+      tissue: this.languageLearner.tissue,
     });
-    if (context.intent === 'create' || context.intent === 'explore') {
+    if (context.intent === 'create' || context.intent === 'explore' || context.intent === 'reflect') {
       const assembled = assemble();
       if (assembled && assembled.relevance >= 1) return assembled.text;
     }
@@ -463,7 +465,7 @@ export class DualLearningFusion {
 
     const explorationRate = this.getExplorationRate();
     const isExploration = context.explorationForced || this.random() < explorationRate;
-    const intent = this.selectIntent({
+    const intent = context.intent ?? this.selectIntent({
       ...context,
       explorationForced: isExploration,
     });

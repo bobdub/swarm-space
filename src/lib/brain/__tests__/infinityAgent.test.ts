@@ -84,6 +84,12 @@ describe('initiative', () => {
     expect(isInitiativeLeader('peer-a', lines)).toBe(true);
   });
 
+  it('allows three recent lines from one human, without requiring a second speaker', () => {
+    expect(shouldInitiate({ ...base, lines: lines.map(l => ({ ...l, peerId: 'peer-a' })) })).toBe(true);
+    expect(shouldInitiate({ ...base, lines: lines.map(l => ({ ...l, peerId: undefined })) })).toBe(false);
+    expect(shouldInitiate({ ...base, lines: lines.map(l => ({ ...l, ts: now + 1 })) })).toBe(false);
+  });
+
   it('respects tier, shy, chat mode and cooldown', () => {
     expect(shouldInitiate({ ...base, tierAllows: false })).toBe(false);
     expect(shouldInitiate({ ...base, shy: true })).toBe(false);

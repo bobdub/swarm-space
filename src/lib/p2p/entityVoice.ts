@@ -6,7 +6,7 @@ import type { NeuralStateEngine } from './neuralStateEngine';
 import type { Comment, Post } from '@/types';
 import { getSharedFieldEngine } from '../uqrc/fieldEngine';
 import { getLastInfinitySnapshot, getInfinityProjection } from '../brain/infinityBinding';
-import { computeMassScore } from './dualLearningFusion';
+import { computeMassScore, type GenerationIntent } from './dualLearningFusion';
 import { seedInfinityCanon } from '../brain/infinityCorpus';
 import { routingFromNeurons } from '../brain/coreMemories';
 
@@ -296,7 +296,7 @@ export class EntityVoice {
   }
 
   /** All surfaces share this personality projection and Dual realization. */
-  generateText(contextText: string, engine: NeuralStateEngine): string | null {
+  generateText(contextText: string, engine: NeuralStateEngine, intent?: GenerationIntent): string | null {
     const snapshot = engine.getNetworkSnapshot();
     const fusion = engine.getDualLearning();
     seedInfinityCanon(fusion.languageLearner, ENTITY_USER_ID, text => fusion.ingestContentEvent({
@@ -314,6 +314,7 @@ export class EntityVoice {
     });
     return fusion.generate({
       recentPosts: [contextText],
+      intent,
       currentEnergy: snapshot.averageEnergy / Math.max(1, snapshot.totalNeurons),
       creativityActive: projection.intent,
       temperatureModifier: getPhiTemperatureModifier(engine),
