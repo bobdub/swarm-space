@@ -81,7 +81,7 @@ export async function getLocalBlockSigner(): Promise<BlockSigner | null> {
   }
 }
 
-async function verifySignature(publicKey: string, signature: string, hash: string): Promise<boolean> {
+export async function verifyProducerSignature(publicKey: string, signature: string, hash: string): Promise<boolean> {
   try {
     const key = await crypto.subtle.importKey("spki", base64ToArrayBuffer(publicKey),
       { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
@@ -115,5 +115,5 @@ export async function verifyBlockHeader(block: SwarmBlock, parent: SwarmBlock, m
   const minerRewards = block.transactions.filter((tx) => tx.type === "mining_reward" && tx.to !== COMMUNITY_POOL);
   if (minerRewards.some((tx) => tx.to !== producer.userId)) return false;
   return typeof block.producerSignature === "string"
-    && await verifySignature(producer.publicKey, block.producerSignature, block.hash);
+    && await verifyProducerSignature(producer.publicKey, block.producerSignature, block.hash);
 }
