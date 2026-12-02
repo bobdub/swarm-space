@@ -26,6 +26,8 @@ export interface SwarmBlock {
   witnesses?: import("./endorsements").Endorsement[];
   /** Digest of `witnesses`, hashed with the header so the record can't be swapped. */
   witnessRoot?: string;
+  /** Cromo braid this block anchors (cromo/cromoLineage.ts). Advisory, not hashed; peers trust it only against their own braids. */
+  cromoAnchor?: import("./cromo/cromoLineage").CromoBlockAnchor;
 }
 
 export type TransactionType = 
@@ -451,6 +453,8 @@ export interface SwarmCoin {
   minedAt: string;
   /** The block in which this coin was mined */
   minedInBlock?: number;
+  /** Cromo epoch this hollow coin was created in (label only; never moves custody). */
+  lineage?: import("./cromo/cromoLineage").CromoLineage;
   // ── Weighted-Coin UQRC Lifecycle (scaffold) ──────────────────────────
   // SCAFFOLD STAGE — fields are optional so existing coins remain valid.
   // The 4 Hz fill scheduler and seal pipeline land in a follow-up patch;

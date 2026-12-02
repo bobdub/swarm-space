@@ -15,6 +15,8 @@ import { isNativeEthCustody, isNativeEthTip, isNativeEthWithdraw, nativeEthBalan
 import { assertCustomTokenDepositCapacity, validCustomTokenDepositLedger } from "./deposits/customTokenLimits";
 import { isCustomTokenSync, verifyCustomTokenSync, customTokenCustodyFlows, syncRecordRef } from "./deposits/customTokenCustody";
 import { tokenRefFromCurrency } from "./deposits/tokenNetworks";
+import { getPeerBraids } from "./cromo/cromoChainBridge";
+import { anchorFromBraid, recordCromoBlock, selectAnchorBraid } from "./cromo/cromoLineage";
 import { networkNow } from "@/lib/time/networkClock";
 import type { Endorsement } from "./endorsements";
 import { blockMayRecordWitnesses, latestCheckpoint, Participation, selectWitnesses, verifyWitnesses, witnessRoot } from "./witnesses";
@@ -520,6 +522,12 @@ export class SwarmChain {
 
     const minedBlock = await this.mineBlock(block);
     if (signer) minedBlock.producerSignature = await signer.sign(minedBlock.hash);
+    if (signer) {
+      try {
+        const anchor = anchorFromBraid(selectAnchorBraid(getPeerBraids().map((e) => e.braid)));
+        if (anchor) minedBlock.cromoAnchor = anchor;
+      } catch { /* braids are optional */ }
+    }
     return this.exclusive(async () => {
       // A peer's block may have landed while we were mining: ours no longer
       // extends the tip, so drop it and keep its transactions pending.
@@ -529,6 +537,7 @@ export class SwarmChain {
 
       // Notify the UQRC bridge so the smoothed tip pin advances.
       try { recordBlockAccepted(minedBlock); } catch { /* non-fatal */ }
+      try { recordCromoBlock(minedBlock, getPeerBraids().map((e) => e.braid)); } catch { /* non-fatal */ }
 
       // Clear the mined transactions (keep any that arrived while mining).
       const mined = new Set(minedBlock.transactions.map((tx) => tx.id));

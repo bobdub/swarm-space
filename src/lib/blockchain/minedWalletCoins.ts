@@ -1,5 +1,6 @@
 import { getAll, put } from '../store';
 import { getSwarmChain } from './chain';
+import { readCromoLineage } from './cromo/cromoLineage';
 import { COIN_MAX_WEIGHT, type SwarmCoin } from './types';
 
 const pending = new Map<string, Promise<number>>();
@@ -26,6 +27,7 @@ async function hydrate(userId: string, limit: number): Promise<number> {
   const count = Math.min(Math.floor(limit), available);
   if (count <= 0) return 0;
   const minedAt = new Date().toISOString();
+  const lineage = readCromoLineage();
   let index = 0;
   for (let created = 0; created < count; created += 1) {
     while (ids.has(`mined:${userId}:${index}`)) index += 1;
@@ -35,6 +37,7 @@ async function hydrate(userId: string, limit: number): Promise<number> {
       coinId, ownerId: userId, status: 'wallet', weight: 0,
       maxWeight: COIN_MAX_WEIGHT, wrappedTokens: [],
       minedAt,
+      ...(lineage ? { lineage } : {}),
     } satisfies SwarmCoin);
   }
   void import('./contentPayload').then((m) => m.packLocalContent(userId));
