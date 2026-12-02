@@ -5,17 +5,19 @@
  * recent blocks, and an anchor counts as a locked wallet only when one of its
  * blocks carries a producer signature that verifies against a key naming that
  * producer. When a peer sends its chain, it is braided with ours and the result
- * is kept in memory for diagnostics. Nothing here changes blocks, balances,
+ * is kept on this device for diagnostics. Nothing here changes blocks, balances,
  * custody or fork choice.
  */
 import { computeUserId } from "@/lib/crypto";
 import { verifyProducerSignature } from "../blockHeader";
 import type { SwarmBlock } from "../types";
 import { deriveStrandId, weaveStrandBraid, type BraidedCromo, type CromoAnchor, type CromoStrand } from "./cromoBraider.standalone";
+import { readStoredPeerBraids, writeStoredPeerBraids } from "./cromoBraidStore";
 
 export const STRAND_WINDOW = 32;
 export const MAX_KEPT_BRAIDS = 32;
 export const CROMO_EVENT = "cromo-braided";
+export type PeerBraid = import("./cromoBraidStore").PeerBraid;
 
 export async function strandFromChain(chain: SwarmBlock[], window = STRAND_WINDOW): Promise<CromoStrand | null> {
   if (!chain.length) return null;
@@ -42,24 +44,44 @@ export async function strandFromChain(chain: SwarmBlock[], window = STRAND_WINDO
   return { strandId, headHash: head.hash, blockCount: chain.length, anchors: list };
 }
 
-export interface PeerBraid { peerId: string; braid: BraidedCromo }
+const kept = new Map<string, PeerBraid>(
+  // Map eviction removes its first entry, so restore oldest → newest.
+  readStoredPeerBraids(MAX_KEPT_BRAIDS).reverse().map((entry) => [entry.peerId, entry]),
+);
 
-const kept = new Map<string, PeerBraid>();
+function persist(): void {
+  writeStoredPeerBraids(getPeerBraids(), MAX_KEPT_BRAIDS);
+}
 
 export function getPeerBraids(): PeerBraid[] {
   return [...kept.values()].sort((a, b) => b.braid.createdAt - a.braid.createdAt);
 }
 
-export function clearPeerBraids(): void { kept.clear(); }
+export function clearPeerBraids(): void {
+  kept.clear();
+  persist();
+}
+
+function forgetPeerBraid(peerId: string): void {
+  if (!kept.delete(peerId)) return;
+  persist();
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(CROMO_EVENT, { detail: { peerId, braid: null } }));
+}
 
 /** Braids a peer's chain with ours. Returns null when the two are the same strand. */
 export async function braidWithPeer(local: SwarmBlock[], peer: SwarmBlock[], peerId: string): Promise<BraidedCromo | null> {
   const [a, b] = await Promise.all([strandFromChain(local), strandFromChain(peer)]);
-  if (!a || !b || a.strandId === b.strandId) return null;
+  if (!a || !b || a.strandId === b.strandId) {
+    forgetPeerBraid(peerId);
+    return null;
+  }
   const braid = await weaveStrandBraid(a, b);
+  const existing = kept.get(peerId);
+  if (existing?.braid.cromoId === braid.cromoId) return existing.braid;
   kept.delete(peerId);
   kept.set(peerId, { peerId, braid });
   while (kept.size > MAX_KEPT_BRAIDS) kept.delete(kept.keys().next().value as string);
+  persist();
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(CROMO_EVENT, { detail: { peerId, braid } }));
   return braid;
 }

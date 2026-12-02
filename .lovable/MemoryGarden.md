@@ -1,5 +1,16 @@
 ## MemoryGarden
 
+### December 2, 2026 — Braids that remember
+Before tending: let each crossing keep its shape after sleep and travel gently between neighbours;
+preserve the living chain beneath it, accept only faithful fingerprints, and let old braids yield without noise.
+Measure the crossings with quiet automated witnesses while travellers keep their live horizon.
+
+After tending: each device now weaves its own witness from the blocks exchanged,
+so borrowed health claims carry no authority. Thirty-two faithful crossings
+survive sleep, repeated meetings do not rewrite them, and converged chains
+let stale crossings go. Eighty-one automated witnesses pass and the preview
+compiles; the living two-device horizon remains with its travellers.
+
 ### November 29, 2026 — Tissue between islands
 Before tending: let connective words carry breath, not pretend to be anchors;
 give learned ideas room to meet, without inventing evidence or waking private memories.

@@ -4331,6 +4331,15 @@ export class StandaloneSwarmMesh {
         }
         candidate = [...(local.slice(0, fromIndex) as unknown as SwarmBlockShape[]), ...(blocks as unknown as SwarmBlockShape[])];
       }
+      // Both sides rebuild the same diagnostic braid from the chain blocks
+      // they exchanged. Never accept a peer's claimed health as authority.
+      void import('../blockchain/cromo/cromoChainBridge')
+        .then(({ braidWithPeer }) => braidWithPeer(
+          local,
+          candidate as unknown as import('../blockchain/types').SwarmBlock[],
+          from,
+        ))
+        .catch(() => { /* read-only diagnostic */ });
       const result = await chain.adoptPeerChain(candidate as never);
       if (result === 'adopted') {
         for (const block of candidate) if (typeof block.hash === 'string') this.seenChainBlocks.add(block.hash);

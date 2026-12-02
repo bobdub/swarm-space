@@ -23,6 +23,7 @@ export function ChainBraidsPanel() {
         <CardTitle className="flex items-center gap-2 text-base"><Dna className="h-4 w-4" /> Chain Braids</CardTitle>
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
+        <p className="text-xs text-muted-foreground">Rebuilt locally from exchanged chain blocks and saved on this device.</p>
         {braids.length === 0 ? (
           <p className="text-muted-foreground">No braids yet. They form when a peer shares its chain.</p>
         ) : braids.map(({ peerId, braid }) => (
