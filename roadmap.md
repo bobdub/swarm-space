@@ -1,3 +1,4 @@
+- [x] Fix Brain remote-boat dropout/recovery and stale helm handoff rejection; focused dropout/recovery checks and all 95 sea/boat tests pass, preview build clean, sailing physics unchanged.
 - [x] Persist up to 32 validated Cromo braid observations locally and restore them after reload without changing chain state.
 - [x] Rebuild and deduplicate braids on both devices from the existing bidirectional chain exchange, without trusting copied health flags; converged chains remove stale braids.
 - [x] Verify braid persistence, peer exchange and blockchain regressions (81 checks; preview build clean); live multi-device viewing remains with the user.

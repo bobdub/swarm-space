@@ -108,7 +108,7 @@ Status: **live** in the Brain world. The full design and build history is in
 - **Together.** Everyone in the room sees each boat sail and turn on the
   same shared clock.
   - Only the owner steers; anyone can walk the deck, row or fish.
-  - If an owner goes quiet, their boat drifts to a stop.
+  - After 3 seconds without an owner update, prediction holds the boat at the end of its last arc and keeps its last confirmed sail setting; resumed updates ease it back together without a snap.
   - If an owner leaves, their boat goes with them and anyone aboard drops
     into the sea.
 

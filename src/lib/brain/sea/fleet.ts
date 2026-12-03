@@ -22,8 +22,9 @@
  *   with it and names who holds the wheel in the boat's state (`hp`), so
  *   everyone else is offered the wheel only while it is free. The owner
  *   frees it after HELM_TIMEOUT_S of silence; the owner too waits for it.
- * - Owner silent for 3 s: the boat drifts to a stop. Owner gone: the boat
- *   is removed and anyone aboard drops into the sea and swims.
+ * - Owner silent for 3 s: prediction stops at its last arc and the last
+ *   confirmed sail is held. Owner gone: the boat is removed and anyone
+ *   aboard drops into the sea and swims.
  * - Every visible boat registers its deck and walls, so you can stand on,
  *   swim against and bump into anyone's boat. Boats you sail push off
  *   other hulls and the jetty instead of passing through.
@@ -188,9 +189,8 @@ export function encodeVessel(id: string, vessel: Vessel, t: number, helmPeer?: s
 
 // ── Dead reckoning ──────────────────────────────────────────────────
 
-/** Seconds of full-speed extrapolation before a silent boat drifts down. */
+/** Seconds of full-speed extrapolation before a silent boat holds position. */
 export const OWNER_SILENT_S = 3;
-const DRIFT_TAU_S = 2;
 /** Easing time toward the dead-reckoned target (s). */
 const EASE_S = 0.5;
 
@@ -214,12 +214,11 @@ function yaw(t: Vec3, n: Vec3, a: number): Vec3 {
 
 /** Where a boat sent as `w` is at shared time `now`. While the owner is
  *  live the boat follows the arc its turn rate gives (velocity swinging
- *  with the bow); after OWNER_SILENT_S it runs straight and drifts down. */
+ *  with the bow); after OWNER_SILENT_S prediction holds at that arc's end. */
 export function deadReckon(w: VesselWire, now: number): { n: Vec3; h: Vec3 } {
   const dt = Math.max(0, now - w.t);
   const speed = Math.hypot(w.v[0], w.v[1], w.v[2]);
   const run = Math.min(dt, OWNER_SILENT_S);
-  const drift = dt > OWNER_SILENT_S ? DRIFT_TAU_S * (1 - Math.exp(-(dt - OWNER_SILENT_S) / DRIFT_TAU_S)) : 0;
   let n = w.n;
   let h = w.h;
   let dir = speed > 1e-9 ? norm(w.v) : w.h;
@@ -238,11 +237,6 @@ export function deadReckon(w: VesselWire, now: number): { n: Vec3; h: Vec3 } {
       dir = yaw(dir, n, w.yr * step);
       h = yaw(h, n, w.yr * step);
     }
-  }
-  if (drift > 0 && speed * drift > 1e-9) {
-    const nn = travel(n, dir, speed * drift);
-    h = norm(tangentAt(h, nn));
-    n = nn;
   }
   return { n, h };
 }
@@ -493,9 +487,10 @@ export class Fleet {
     return this.crewRole() === 'helm' && this.crewKey() === boat.key;
   }
 
-  /** Owner side: the live remote helmsman of this player's boat, if any. */
+  /** Owner side: the live remote helmsman of this player's boat, if any.
+   *  An expired lease stays as history so a handoff can reject its replays. */
   private liveRemoteHelm(boat: FleetBoat, now = getEarthPoseTime()): FleetBoat['helm'] {
-    if (boat.helm && now - boat.helm.at > HELM_TIMEOUT_S) boat.helm = undefined;
+    if (boat.helm && now - boat.helm.at > HELM_TIMEOUT_S) return undefined;
     return boat.helm;
   }
 
@@ -527,12 +522,20 @@ export class Fleet {
   remoteHelm(peer: string, hm: HelmWire, now = getEarthPoseTime(), stamp?: number): void {
     const mine = this.mine();
     if (!mine || hm.o !== this.selfPeer() || hm.id !== mine.wireId) return;
+    if (stamp !== undefined) {
+      const last = this.helmStamps.get(peer);
+      if (last !== undefined && stamp <= last) return;
+      // Remember even input refused while another helm is live, so its
+      // delayed replay cannot claim the wheel after a later handoff.
+      this.helmStamps.set(peer, stamp);
+    }
     if (this.localHelmOn(mine)) return;
+    const previous = mine.helm;
     const cur = this.liveRemoteHelm(mine, now);
     if (cur && cur.peer !== peer) return;
-    if (stamp !== undefined) {
-      if (this.helmStamps.get(peer) === stamp) return;
-      this.helmStamps.set(peer, stamp);
+    if (stamp !== undefined && previous && previous.peer !== peer) {
+      const last = this.helmStamps.get(previous.peer);
+      if (last === undefined || stamp > last) this.helmStamps.set(previous.peer, stamp);
     }
     mine.helm = { peer, w: hm.w, s: hm.s, at: now };
   }
@@ -765,9 +768,9 @@ export class Fleet {
           if (Math.hypot(...b.ease.dn) * EARTH_RADIUS < 1e-4 && Math.abs(b.ease.dh) < 1e-5) b.ease = undefined;
         }
         const silent = t - w.t > OWNER_SILENT_S;
-        v.motion = { n, heading: norm(tangentAt(h, n)), vel: silent ? [0, 0, 0] : w.v, yawRate: w.yr, aground: false };
+        v.motion = { n, heading: norm(tangentAt(h, n)), vel: silent ? [0, 0, 0] : w.v, yawRate: silent ? 0 : w.yr, aground: false };
         v.cmd.wheel = w.w;
-        v.cmd.sail = silent ? Math.max(0, v.cmd.sail - SAIL_RATE * dt) : w.s;
+        v.cmd.sail = w.s;
         v.heave.sink += (w.k - v.heave.sink) * Math.min(1, dt / EASE_S);
         v.people = w.p;
         v.wind = this.wind;

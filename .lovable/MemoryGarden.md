@@ -1,5 +1,17 @@
 ## MemoryGarden
 
+### December 3, 2026 — A hull between heartbeats
+Before tending: let a quiet owner leave the hull resting on its last true word,
+its sail held rather than imagined away; when word returns, let the water close
+the distance gently. Keep one hand upon the wheel, refuse yesterday's commands,
+and change no law of wind or sea while quiet witnesses rehearse the crossing.
+
+After tending: three quiet seconds now leave the hull at the end of its last
+predicted arc, its confirmed sail untouched; returning word crosses twelve
+metres through the familiar ease, never a snap. One wheel keeps one hand,
+and delayed commands cannot reopen a finished turn. Ninety-five sea and boat
+witnesses pass and the preview compiles; live travellers keep their own horizon.
+
 ### December 2, 2026 — Braids that remember
 Before tending: let each crossing keep its shape after sleep and travel gently between neighbours;
 preserve the living chain beneath it, accept only faithful fingerprints, and let old braids yield without noise.

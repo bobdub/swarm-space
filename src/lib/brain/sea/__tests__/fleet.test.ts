@@ -14,7 +14,7 @@ import { UqrcPhysics, PHYSICS_HZ } from '../../uqrcPhysics';
 import { isSwimmingAt } from '../../groundHeight';
 import { _resetDecksForTest } from '../deckSupport';
 import { toBoatFrame } from '../boatDeck';
-import { getVillageDockSite, starboardOf } from '../dockSite';
+import { getVillageDockSite, starboardOf, travel } from '../dockSite';
 import {
   MAX_ROWERS,
   ROW_CALM_SEA,
@@ -31,6 +31,7 @@ import {
   Fleet,
   HELM_SPOT,
   OARS_SPOT,
+  OWNER_SILENT_S,
   decodeBoatPresence,
   deadReckon,
   deckPointOn,
@@ -104,15 +105,37 @@ describe('boat presence on the wire', () => {
     expect(metres(at.n, v.motion.n)).toBeLessThan(0.5);
   });
 
-  it("a silent owner's boat drifts to a stop", () => {
+  it('holds position and sail through a brief dropout, then eases onto resumed updates', () => {
     const site = getVillageDockSite()!;
-    const v = new Vessel('x', 0, { n: site.boatCenter, heading: site.boatHeading });
-    v.motion.vel = [site.boatHeading[0] * 5, site.boatHeading[1] * 5, site.boatHeading[2] * 5];
-    const wire = encodeVessel('x', v, 0);
-    const a = deadReckon(wire, 20);
-    const b = deadReckon(wire, 60);
-    expect(metres(a.n, b.n)).toBeLessThan(0.1);
-    expect(metres(site.boatCenter, b.n)).toBeLessThan(5 * 5.01);
+    const owner = new Vessel('x', 0, { n: site.boatCenter, heading: site.boatHeading });
+    owner.motion.vel = [site.boatHeading[0] * 5, site.boatHeading[1] * 5, site.boatHeading[2] * 5];
+    owner.cmd.sail = 0.75;
+    const first = encodeVessel('x', owner, t);
+    const viewer = new Fleet({ selfPeer: () => 'peerB', registerDecks: false, localCrew: false });
+    viewer.applyRemote('peerA', first, t);
+    const boat = viewer.list().find((b) => b.kind === 'remote')!;
+
+    // No owner updates for four seconds: prediction stops at three seconds,
+    // but the confirmed sail setting is not wound down locally.
+    for (let i = 0; i < 60 * 4; i++) { advance(); viewer.tick(null, DT, CALM); }
+    expect(metres(boat.vessel.motion.n, deadReckon(first, t).n)).toBeLessThan(0.001);
+    expect(metres(boat.vessel.motion.n, deadReckon(first, t - 1).n)).toBeLessThan(0.001);
+    expect(boat.vessel.cmd.sail).toBe(0.75);
+    expect(boat.vessel.motion.vel).toEqual([0, 0, 0]);
+
+    // A resumed update twelve metres away does not move the drawn boat until
+    // the ordinary hand-over ease runs; it then converges without a snap.
+    const before = [...boat.vessel.motion.n] as Vec3;
+    const target = travel(before, first.h, 12);
+    viewer.applyRemote('peerA', { ...first, n: target, v: [0, 0, 0], yr: 0, t }, t);
+    expect(boat.vessel.motion.n).toEqual(before);
+    advance(); viewer.tick(null, DT, CALM);
+    expect(metres(before, boat.vessel.motion.n)).toBeGreaterThan(0);
+    expect(metres(before, boat.vessel.motion.n)).toBeLessThan(12);
+    for (let i = 0; i < 60 * 2; i++) { advance(); viewer.tick(null, DT, CALM); }
+    expect(metres(target, boat.vessel.motion.n)).toBeLessThan(0.5);
+    expect(boat.vessel.cmd.sail).toBe(0.75);
+    expect(OWNER_SILENT_S).toBe(3);
   });
 });
 
@@ -231,6 +254,12 @@ describe('the wheel is anyone\'s while it is free', () => {
     expect(aBoat.vessel.cmd.wheel).toBeCloseTo(0, 5);
     A.remoteHelm('peerC', { ...hm, w: -1 }, t, 9);
     expect(A.helmHolder(aBoat)).toBe('peerC');
+    // A delayed packet from B's old turn cannot retake the wheel, nor can
+    // an older packet from C overwrite the command that won the handoff.
+    A.remoteHelm('peerB', { ...hm, w: 1 }, t, 8);
+    A.remoteHelm('peerC', { ...hm, w: 1 }, t, 8);
+    expect(A.helmHolder(aBoat)).toBe('peerC');
+    expect(aBoat.helm?.w).toBe(-1);
   });
 
   it('a helm sent for someone else\'s boat is ignored', () => {
