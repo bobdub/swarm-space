@@ -21,6 +21,10 @@ import { networkNow } from "@/lib/time/networkClock";
 import type { Endorsement } from "./endorsements";
 import { blockMayRecordWitnesses, latestCheckpoint, Participation, selectWitnesses, verifyWitnesses, witnessRoot } from "./witnesses";
 
+function recordAcceptedCromo(block: SwarmBlock): void {
+  try { recordCromoBlock(block, getPeerBraids().map((entry) => entry.braid)); } catch { /* braids are optional */ }
+}
+
 /** localStorage snapshot written on tab hide: only what IndexedDB may lack. */
 interface ChainSnapshotV2 {
   v: 2;
@@ -537,7 +541,7 @@ export class SwarmChain {
 
       // Notify the UQRC bridge so the smoothed tip pin advances.
       try { recordBlockAccepted(minedBlock); } catch { /* non-fatal */ }
-      try { recordCromoBlock(minedBlock, getPeerBraids().map((e) => e.braid)); } catch { /* non-fatal */ }
+      recordAcceptedCromo(minedBlock);
 
       // Clear the mined transactions (keep any that arrived while mining).
       const mined = new Set(minedBlock.transactions.map((tx) => tx.id));
@@ -810,6 +814,7 @@ export class SwarmChain {
     this.pruneCustomTokenPending();
     await this.persistState();
     try { recordBlockAccepted(this.getLatestBlock()); } catch { /* non-fatal */ }
+    for (const block of incoming) if (block.cromoAnchor) recordAcceptedCromo(block);
   }
 
   /** Check a peer's chain links up: same genesis, valid hashes, proof of work. */
@@ -1075,6 +1080,7 @@ export class SwarmChain {
     await saveBlock(block);
     await this.persistState();
     try { recordBlockAccepted(block); } catch { /* non-fatal */ }
+    recordAcceptedCromo(block);
     return true;
   }
 

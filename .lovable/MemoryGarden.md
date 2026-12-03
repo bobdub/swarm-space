@@ -1,5 +1,11 @@
 ## MemoryGarden
 
+### December 3, 2026 — An epoch made visible
+Before tending: let each confirmed crossing name its season without claiming
+new value or moving a single coin; let locally mined and adopted blocks share
+the same careful rule. Place the epoch and generation where a traveller can
+see them, refuse strands out of step, and leave two living devices their own test.
+
 ### December 3, 2026 — A hull between heartbeats
 Before tending: let a quiet owner leave the hull resting on its last true word,
 its sail held rather than imagined away; when word returns, let the water close

@@ -5,16 +5,25 @@ import { Dna } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { CROMO_EVENT, getPeerBraids, type PeerBraid } from '@/lib/blockchain/cromo/cromoChainBridge';
+import { CROMO_LINEAGE_EVENT, readCromoLineage, type CromoLineage } from '@/lib/blockchain/cromo/cromoLineage';
 
 const LABEL = { healthy: 'Healthy', mutated: 'Mutated', unhealthy: 'Unhealthy' } as const;
 const VARIANT = { healthy: 'default', mutated: 'secondary', unhealthy: 'destructive' } as const;
 
 export function ChainBraidsPanel() {
   const [braids, setBraids] = useState<PeerBraid[]>(() => getPeerBraids());
+  const [lineage, setLineage] = useState<CromoLineage | null>(() => readCromoLineage());
   useEffect(() => {
-    const refresh = () => setBraids(getPeerBraids());
+    const refresh = () => {
+      setBraids(getPeerBraids());
+      setLineage(readCromoLineage());
+    };
     window.addEventListener(CROMO_EVENT, refresh);
-    return () => window.removeEventListener(CROMO_EVENT, refresh);
+    window.addEventListener(CROMO_LINEAGE_EVENT, refresh);
+    return () => {
+      window.removeEventListener(CROMO_EVENT, refresh);
+      window.removeEventListener(CROMO_LINEAGE_EVENT, refresh);
+    };
   }, []);
 
   return (
@@ -24,6 +33,18 @@ export function ChainBraidsPanel() {
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
         <p className="text-xs text-muted-foreground">Rebuilt locally from exchanged chain blocks and saved on this device.</p>
+        {lineage && (
+          <div className="rounded-md border bg-muted/30 p-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-medium">Current coin lineage · {lineage.cromoId.slice(0, 8)}…</p>
+              <Badge variant={VARIANT[lineage.health]}>{LABEL[lineage.health]}</Badge>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Epoch {lineage.epoch}{' · '}Generation {lineage.generation}{' · '}Block #{lineage.blockIndex}
+            </p>
+            <p className="mt-1 text-xs text-muted-foreground">New hollow coins carry this lineage.</p>
+          </div>
+        )}
         {braids.length === 0 ? (
           <p className="text-muted-foreground">No braids yet. They form when a peer shares its chain.</p>
         ) : braids.map(({ peerId, braid }) => (

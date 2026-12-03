@@ -1,7 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
+const cromoState = vi.hoisted(() => ({ braids: [] as import("../cromo/cromoBraider.standalone").BraidedCromo[] }));
 vi.mock("../storage", () => ({ getChainState: async () => null, saveChainState: async () => {}, saveBlock: async () => {} }));
 vi.mock("../chainHealthBridge", () => ({ recordBlockAccepted: () => {}, bootstrapChainBridge: () => {}, resolveFork: () => "keep" }));
+vi.mock("../cromo/cromoChainBridge", () => ({ getPeerBraids: () => cromoState.braids.map((braid) => ({ peerId: "peer", braid })) }));
 // A fixed mesh clock, so legacy blocks stay before the new-rules cutoff whenever the tests run.
 const clock = vi.hoisted(() => ({ now: Date.parse("2026-11-21T12:00:00Z") }));
 vi.mock("@/lib/time/networkClock", () => ({ networkNow: () => clock.now }));
@@ -11,9 +13,15 @@ const { calculateMerkleRoot } = await import("../crypto");
 const { genIdentityKeyPair, computeUserId } = await import("@/lib/crypto");
 const { signWalletTip } = await import("../wallets/tipSignature");
 const { headerFor, signerFromKeys } = await import("../blockHeader");
+const { anchorFromBraid, CROMO_LINEAGE_KEY, readCromoLineage } = await import("../cromo/cromoLineage");
 type Chain = InstanceType<typeof SwarmChain>;
 type Block = ReturnType<Chain["getChain"]>[number];
 type Signer = ReturnType<typeof signerFromKeys>;
+
+beforeEach(() => {
+  cromoState.braids = [];
+  localStorage.removeItem(CROMO_LINEAGE_KEY);
+});
 
 const later = "2026-12-01T00:00:00.000Z";
 
@@ -60,6 +68,24 @@ describe("shared chain safety", () => {
     await local.whenReady();
     expect(await local.adoptPeerChain(peer.getChain())).toBe("adopted");
     expect(local.getChain()).toHaveLength(3);
+  }, 60_000);
+
+  it("advances hollow-coin lineage from a confirmed appended peer block", async () => {
+    const peer = await minedChain(1, "peer");
+    const braid: import("../cromo/cromoBraider.standalone").BraidedCromo = {
+      cromoId: "a".repeat(64), braidMerkleRoot: "b".repeat(64), createdAt: 1, health: "healthy",
+      lockedWalletCount: 2, phaseDelta: 0, quarantined: [], isFinalized: true,
+      strands: [
+        { strandId: "a", headHash: "h1", blockCount: 1, anchors: [] },
+        { strandId: "b", headHash: "h2", blockCount: 1, anchors: [] },
+      ],
+    };
+    cromoState.braids = [braid];
+    const local = new SwarmChain();
+    await local.whenReady();
+    const block = { ...peer.getChain()[1], cromoAnchor: anchorFromBraid(braid)! };
+    expect(await local.appendPeerBlock(block)).toBe(true);
+    expect(readCromoLineage()).toMatchObject({ cromoId: braid.cromoId, epoch: 1, generation: 1, blockIndex: 1 });
   }, 60_000);
 
   it("rejects a forged genesis that keeps the canonical hash", async () => {

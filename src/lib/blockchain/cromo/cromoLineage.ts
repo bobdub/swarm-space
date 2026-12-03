@@ -30,6 +30,7 @@ export interface CromoLineage {
 }
 
 export const CROMO_LINEAGE_KEY = "swarm-cromo-lineage-v1";
+export const CROMO_LINEAGE_EVENT = "cromo-lineage-updated";
 
 /** Newest anchorable braid: healthy before mutated, unhealthy never, out-of-phase never. */
 export function selectAnchorBraid(braids: BraidedCromo[]): BraidedCromo | null {
@@ -39,7 +40,7 @@ export function selectAnchorBraid(braids: BraidedCromo[]): BraidedCromo | null {
 }
 
 export function anchorFromBraid(braid: BraidedCromo | null): CromoBlockAnchor | null {
-  if (!braid || braid.health === "unhealthy") return null;
+  if (!braid || braid.health === "unhealthy" || braid.phaseDelta > PHASE_DELTA_LIMIT) return null;
   return {
     cromoId: braid.cromoId,
     braidMerkleRoot: braid.braidMerkleRoot,
@@ -53,7 +54,7 @@ export function verifyCromoAnchor(anchor: unknown, braids: BraidedCromo[]): Brai
   if (!anchor || typeof anchor !== "object") return null;
   const a = anchor as Partial<CromoBlockAnchor>;
   const braid = braids.find((b) => b.cromoId === a.cromoId);
-  if (!braid || braid.health === "unhealthy") return null;
+  if (!braid || braid.health === "unhealthy" || braid.phaseDelta > PHASE_DELTA_LIMIT) return null;
   if (braid.braidMerkleRoot !== a.braidMerkleRoot || braid.health !== a.health) return null;
   const ids = braid.strands.map((s) => s.strandId).sort().join("|");
   if (!Array.isArray(a.parentStrandIds) || [...a.parentStrandIds].sort().join("|") !== ids) return null;
@@ -87,6 +88,7 @@ export function readCromoLineage(): CromoLineage | null {
 
 function writeCromoLineage(lineage: CromoLineage): void {
   try { localStorage.setItem(CROMO_LINEAGE_KEY, JSON.stringify(lineage)); } catch { /* optional */ }
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(CROMO_LINEAGE_EVENT));
 }
 
 /** Called for each accepted block; opens a Cromo epoch only for anchors this device confirms. */
