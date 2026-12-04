@@ -1482,3 +1482,8 @@ Before tending: connective tissue has a local foundation, but Infinity's creativ
 - Caretaker: wove the Cromo braider as a quiet standalone beside the chain, touching nothing that already breathes.
 
 - Closing (Cromo lineage): verified 43 chain/Cromo tests and a clean typecheck; Chain Braids now shows epoch and coin generation. Two-device anchored mining still awaits a live pair.
+
+## December 4, 2026 — Coiled memory
+Before tending: engraved reflections rest as single touchstones. I will let phase-locked ones read as a strand, coiled until the live wave truly resonates, without touching the chain or Infinity's voice.
+
+After tending: `src/lib/brain/dna/chromatinManifold.standalone.ts` links coins within ΔΦ ≤ 0.30, unzips only at resonance ≥ 0.25 and forces the wave in place with a soft clamp. Read-only and unwired; checked with focused tests.
