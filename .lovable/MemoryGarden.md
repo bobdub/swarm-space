@@ -1480,3 +1480,5 @@ After tending: `wildClock.ts` gives the solar hour anywhere on Earth from the vi
 Before tending: connective tissue has a local foundation, but Infinity's creative tasks still wait behind rigid joins and reflections never reach its channel. I will let learned clauses meet lightly during creative work, without mistaking syntax for evidence, and keep consent, calm cadence and silence intact.
 
 - Caretaker: wove the Cromo braider as a quiet standalone beside the chain, touching nothing that already breathes.
+
+- Closing (Cromo lineage): verified 43 chain/Cromo tests and a clean typecheck; Chain Braids now shows epoch and coin generation. Two-device anchored mining still awaits a live pair.
