@@ -46,10 +46,13 @@ vi.mock('@/lib/brain/uqrcPhysics', () => ({
 }));
 vi.mock('@/lib/world/swingFxBus', () => ({ emitImpactFx: vi.fn(), emitSwingFx: vi.fn() }));
 const floor = vi.hoisted(() => ({ shellId: 'soil' }));
-const pit = vi.hoisted(() => ({ depth: 0, filled: 0, fills: 0 }));
+const pit = vi.hoisted(() => ({ depth: 0, filled: 0, fills: 0, shellDepths: [] as number[] }));
 vi.mock('@/lib/world/carvedCellsStore', () => ({
   carveCell: () => ({ cellKey: 'c1', depth: 5, shellId: floor.shellId }),
-  shellAtDepth: () => ({ id: floor.shellId, label: floor.shellId, n: 1, sharpnessThreshold: 0 }),
+  shellAtDepth: (d: number) => {
+    pit.shellDepths.push(d);
+    return { id: floor.shellId, label: floor.shellId, n: 1, sharpnessThreshold: 0 };
+  },
   getCarvedDepth: () => pit.depth,
   fillCell: () => {
     if (pit.depth <= 0) return null;
@@ -101,6 +104,7 @@ beforeEach(() => {
   pit.depth = 0;
   pit.filled = 0;
   pit.fills = 0;
+  pit.shellDepths = [];
   toastFns.message.mockClear();
   toastFns.success.mockClear();
 });
@@ -143,6 +147,12 @@ describe('filling a pit with Dirt', () => {
     recordHarvestForResource('dirt', 1);
     expect(await fillPitWithDirt(PICK, pitTarget)).toBe(false);
     expect(getHarvested('good:dirt')).toBe(1);
+  });
+
+  it('digging a picked pit cuts the floor where it is now, after it has grassed up', async () => {
+    pit.depth = 2;
+    await applyToolToTarget(SHOVEL, { ...ground, depth: 5 });
+    expect(pit.shellDepths[0]).toBe(2);
   });
 
   it('a pit filled level clears the picked spot', async () => {

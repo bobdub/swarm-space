@@ -996,6 +996,10 @@ async function digShell(
   const tool = getToolAny(toolPrefabId);
   if (!prefab) return false;
   if (landBlocks(target.point, selfId)) return false;
+  // A grassing pit rises between swings: cut the floor as it is now, not
+  // as it was when the spot was picked.
+  const liveDepth = getCarvedDepth(target.cellKey);
+  if (liveDepth !== target.depth) target = { ...target, depth: liveDepth };
 
   const up = unitFrom(target.point);
   const probe = resolveSwingProbe(target.point, up, prefab.color, prefab.mass);
