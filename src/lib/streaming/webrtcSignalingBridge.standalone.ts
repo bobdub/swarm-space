@@ -145,6 +145,46 @@ interface MeshLike {
 }
 
 import { loadBlocklistFromStorage } from '../p2p/blocklistStore';
+import {
+  getPrivateRoomTransport,
+  isPrivateProjectRoom,
+  setPrivateRoomIncomingHandler,
+} from '../p2p/privateProjectRooms';
+
+/** Room id of a signal envelope when that room belongs to a private project. */
+function privateRoomOf(payload: unknown): string | null {
+  const roomId = payload && typeof payload === 'object' ? (payload as { roomId?: unknown }).roomId : undefined;
+  return typeof roomId === 'string' && isPrivateProjectRoom(roomId) ? roomId : null;
+}
+
+/**
+ * A private project's room never touches the public mesh: every signal for
+ * it (chat, history, presence, joins, call setup) goes only to the
+ * project's proven members through the private-room transport.
+ */
+function gateMesh(mesh: MeshLike): MeshLike {
+  return {
+    broadcast: (channel, payload) => {
+      const roomId = channel === SIGNAL_CHANNEL ? privateRoomOf(payload) : null;
+      if (roomId) { getPrivateRoomTransport()?.broadcast(roomId, payload); return; }
+      mesh.broadcast(channel, payload);
+    },
+    send: (channel, peerId, payload) => {
+      const roomId = channel === SIGNAL_CHANNEL ? privateRoomOf(payload) : null;
+      if (roomId) return Promise.resolve(getPrivateRoomTransport()?.sendTo(roomId, peerId, payload) ?? false);
+      return mesh.send(channel, peerId, payload);
+    },
+    onMessage: (channel, handler) => mesh.onMessage(channel, handler),
+    getConnectedPeerIds: () => mesh.getConnectedPeerIds(),
+    getRelayedPeerIds: mesh.getRelayedPeerIds ? () => mesh.getRelayedPeerIds!() : undefined,
+    getPeerId: () => mesh.getPeerId(),
+    dialViaBus: mesh.dialViaBus ? (...args) => mesh.dialViaBus!(...args) : undefined,
+    registerPeerConnection: mesh.registerPeerConnection ? (peerId) => mesh.registerPeerConnection!(peerId) : undefined,
+    getPhase: mesh.getPhase ? () => mesh.getPhase!() : undefined,
+    onBeforeStop: mesh.onBeforeStop ? (h) => mesh.onBeforeStop!(h) : undefined,
+    onPeerDeparted: mesh.onPeerDeparted ? (h) => mesh.onPeerDeparted!(h) : undefined,
+  };
+}
 
 // ── Constants ──────────────────────────────────────────────────────────
 
@@ -153,6 +193,8 @@ const SIGNAL_CHANNEL = 'webrtc-signal';
 // ── Singleton State ────────────────────────────────────────────────────
 
 let meshRef: MeshLike | null = null;
+/** The mesh as handed to startSignalingBridge (meshRef is its private-room gate). */
+let meshSource: MeshLike | null = null;
 let unsubChannel: (() => void) | null = null;
 const roomDialAt = new Map<string, number>();
 
@@ -387,6 +429,7 @@ function handleRoomInboxSignal(roomId: string, fromPeerId: string, raw: Record<s
   const mesh = meshRef;
   const room = joinedRooms.get(roomId);
   if (roomGraphPaused || !mesh || !room || !room.has(mesh.getPeerId())) return;
+  if (isPrivateProjectRoom(roomId)) return;
   const msgType = raw.msgType as SignalEnvelope['msgType'];
   if (typeof msgType !== 'string' || !CALL_SIGNAL_TYPES.has(msgType)) return;
   if (typeof raw.mid !== 'string' || !raw.mid) return;
@@ -462,7 +505,7 @@ function maybeResumeRoomGraph(mesh: MeshLike, newPeers: number): void {
   roomGraphPaused = false;
   const myPeerId = mesh.getPeerId();
   for (const [roomId, members] of joinedRooms) {
-    if (members.has(myPeerId)) joinRoomGraph(roomId, myPeerId);
+    if (members.has(myPeerId) && !isPrivateProjectRoom(roomId)) joinRoomGraph(roomId, myPeerId);
   }
 }
 
@@ -600,7 +643,7 @@ function sendDirected(envelope: SignalEnvelope & { to: string }): void {
   // No open data channel to them yet: call setup also goes through their
   // Gun room inbox (setup strings only; media stays on WebRTC). The mesh
   // route below still runs, and the message id dedups the two copies.
-  if (!roomGraphPaused && CALL_SIGNAL_TYPES.has(envelope.msgType) && envelope.mid && !mesh.getConnectedPeerIds().includes(envelope.to)) {
+  if (!roomGraphPaused && !isPrivateProjectRoom(envelope.roomId) && CALL_SIGNAL_TYPES.has(envelope.msgType) && envelope.mid && !mesh.getConnectedPeerIds().includes(envelope.to)) {
     sendRoomInboxSignal(envelope.roomId, envelope.to, envelope as unknown as Record<string, unknown>);
   }
   const fallback = () => {
@@ -863,7 +906,7 @@ function handleIncoming(fromPeerId: string, raw: unknown): void {
         replyToUsername: typeof data.replyToUsername === 'string' ? data.replyToUsername : undefined,
         replyToPreview: typeof data.replyToPreview === 'string' ? data.replyToPreview : undefined,
         infinityReplyTo: typeof data.infinityReplyTo === 'string' ? data.infinityReplyTo.slice(0, 200) : undefined,
-        infinityLearn: data.infinityLearn === true ? true : undefined,
+        infinityLearn: data.infinityLearn === true && !isPrivateProjectRoom(envelope.roomId) ? true : undefined,
       };
       appendRoomChatMessage(message);
       break;
@@ -1241,11 +1284,20 @@ export function announceMeshGoodbye(): void {
 export function startSignalingBridge(mesh: MeshLike): () => void {
   // Measure the device clock once so outgoing chat lines carry true time.
   void syncNetworkClock();
-  if (meshRef === mesh && unsubChannel) return () => stopSignalingBridge();
+  if (meshSource === mesh && unsubChannel) return () => stopSignalingBridge();
 
   stopSignalingBridge();
-  meshRef = mesh;
-  unsubChannel = mesh.onMessage(SIGNAL_CHANNEL, handleIncoming);
+  meshSource = mesh;
+  meshRef = gateMesh(mesh);
+  // Private-room signals only count when they came through the member-only
+  // path (verified by the mesh); a copy on the public channel is dropped.
+  unsubChannel = mesh.onMessage(SIGNAL_CHANNEL, (peerId, raw) => {
+    if (privateRoomOf(raw)) return;
+    handleIncoming(peerId, raw);
+  });
+  setPrivateRoomIncomingHandler((peerId, raw) => {
+    if (privateRoomOf(raw)) handleIncoming(peerId, raw);
+  });
   subscribeRoomGraph();
   const offBeforeStop = mesh.onBeforeStop?.(() => announceMeshGoodbye());
   const offDeparted = mesh.onPeerDeparted?.((peerId, reason) => {
@@ -1356,6 +1408,8 @@ export function stopSignalingBridge(): void {
   knownPeerSnapshot.clear();
   myLastPresence.clear();
   meshRef = null;
+  meshSource = null;
+  setPrivateRoomIncomingHandler(null);
   joinedRooms.clear();
   roomChatLog.clear();
   roomPresenceLog.clear();
@@ -1495,7 +1549,8 @@ export function announceJoinRoom(roomId: string, userId: string, username: strin
   if (!joinedRooms.has(roomId)) joinedRooms.set(roomId, new Set());
   joinedRooms.get(roomId)!.add(meshRef.getPeerId());
   // Everyone in the room also meets in the Gun room graph.
-  if (!roomGraphPaused) joinRoomGraph(roomId, meshRef.getPeerId());
+  // A private project's room stays off the public Gun room graph.
+  if (!roomGraphPaused && !isPrivateProjectRoom(roomId)) joinRoomGraph(roomId, meshRef.getPeerId());
 
   meshRef.broadcast(SIGNAL_CHANNEL, {
     msgType: 'join-room',
@@ -1556,7 +1611,8 @@ export function sendRoomChatMessage(
     replyToUsername: replyTo?.username,
     replyToPreview: replyTo?.preview,
     infinityReplyTo,
-    infinityLearn: options.infinityLearn === true ? true : undefined,
+    // Infinity never learns from a private project's chat.
+    infinityLearn: options.infinityLearn === true && !isPrivateProjectRoom(roomId) ? true : undefined,
   };
   appendRoomChatMessage(message);
   meshRef.broadcast(SIGNAL_CHANNEL, {

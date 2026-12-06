@@ -38,6 +38,15 @@ import {
 } from './privateProjectSync';
 import { clearProjectLeft, projectLeftAt, projectsLeft, projectsRevokedFor } from './privateProjectLedger';
 import { isPrivateProjectContent, privateProjectOf } from './privateProjectContent';
+import {
+  deliverPrivateRoomSignal,
+  forgetPrivateProjectRoom,
+  isPrivateRoomMember,
+  notePrivateProjectRoom,
+  projectIdForRoom,
+  setPrivateRoomTransport,
+  syncPrivateProjectRooms,
+} from './privateProjectRooms';
 
 /**
  * ═══════════════════════════════════════════════════════════════════════
@@ -961,6 +970,7 @@ export class StandaloneSwarmMesh {
   private visibilityHandler: (() => void) | null = null;
 
   constructor() {
+    this.installPrivateRoomTransport();
     this.nodeId = this.loadOrCreateNodeId();
     this.peerId = `peer-${this.nodeId}`;
     this.flags = this.loadFlags();
@@ -3750,12 +3760,51 @@ export class StandaloneSwarmMesh {
     }
   }
 
+  /**
+   * Carry a private project's room signals (chat, presence, calls) to its
+   * proven members only. Registered with the signaling bridge's gate.
+   */
+  private installPrivateRoomTransport(): void {
+    setPrivateRoomTransport({
+      broadcast: (roomId, payload) => {
+        const selfId = this.getLocalProfile().userId;
+        for (const [peerId, conn] of this.connections) {
+          const userId = this.provenUserId(peerId);
+          if (!userId || userId === selfId || !isPrivateRoomMember(roomId, userId) || !conn.open) continue;
+          try { conn.send(JSON.stringify({ type: 'private-room-signal', roomId, payload, from: this.peerId })); } catch { /* dropped */ }
+        }
+      },
+      sendTo: (roomId, peerId, payload) => {
+        const userId = this.provenUserId(peerId);
+        const conn = this.connections.get(peerId);
+        if (!userId || !conn?.open || !isPrivateRoomMember(roomId, userId)) return false;
+        try {
+          conn.send(JSON.stringify({ type: 'private-room-signal', roomId, payload, from: this.peerId }));
+          return true;
+        } catch {
+          return false;
+        }
+      },
+    });
+  }
+
+  private handlePrivateRoomSignal(fromPeerId: string, msg: Record<string, unknown>): void {
+    const roomId = typeof msg.roomId === 'string' ? msg.roomId : '';
+    const payload = msg.payload as { roomId?: unknown } | undefined;
+    if (!roomId || !payload || payload.roomId !== roomId || !projectIdForRoom(roomId)) return;
+    // Both ends must be on the project, and the sender must have proven who they are.
+    const senderId = this.provenUserId(fromPeerId);
+    if (!senderId || !isPrivateRoomMember(roomId, senderId) || !isPrivateRoomMember(roomId, this.getLocalProfile().userId)) return;
+    deliverPrivateRoomSignal(fromPeerId, payload);
+  }
+
   private async deleteProjectFromDB(id: string): Promise<void> {
     try {
       const db = await this.openDB();
       if (!db.objectStoreNames.contains('projects')) { db.close(); return; }
       const tx = db.transaction('projects', 'readwrite');
       tx.objectStore('projects').delete(id);
+      forgetPrivateProjectRoom(id);
       await new Promise<void>((resolve) => { tx.oncomplete = () => resolve(); tx.onerror = () => resolve(); tx.onabort = () => resolve(); });
       db.close();
       window.dispatchEvent(new Event('p2p-projects-updated'));
@@ -3773,6 +3822,7 @@ export class StandaloneSwarmMesh {
     try {
       const { getAll } = await import('../store');
       const projects = (await getAll('projects')) as Array<Record<string, unknown>>;
+      syncPrivateProjectRooms(projects);
       let added = 0;
       for (const project of projects) {
         const id = project.id as string;
@@ -4068,6 +4118,7 @@ export class StandaloneSwarmMesh {
         // Private-project messages run in arrival order, so a project lands before its posts.
         case 'private-project': this.queuePrivateProjectWork(() => this.handlePrivateProject(from, msg)); break;
         case 'private-project-content': this.queuePrivateProjectWork(() => this.handlePrivateProjectContent(from, msg)); break;
+        case 'private-room-signal': this.handlePrivateRoomSignal(from, msg); break;
         case 'private-project-challenge': void this.answerPrivateProjectChallenge(from, msg); break;
         case 'private-project-proof': this.queuePrivateProjectWork(() => this.checkPrivateProjectProof(from, msg)); break;
         case 'heartbeat': this.handleHeartbeat(from); break;
@@ -6084,6 +6135,7 @@ export class StandaloneSwarmMesh {
       if (!existing || incomingTs >= existingTs) {
         const merged = existing ? { ...existing, ...projectData } : projectData;
         store.put(merged);
+        notePrivateProjectRoom(merged);
         console.log(`[SwarmMesh] 💾 Upserted project ${id} in IndexedDB`);
         window.dispatchEvent(new Event('p2p-projects-updated'));
       }

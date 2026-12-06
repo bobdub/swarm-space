@@ -4,9 +4,20 @@ import { TopNavigationBar } from "@/components/TopNavigationBar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Users, Calendar, CheckSquare, Settings, Loader2, ArrowLeft, UserPlus, UserMinus, PenSquare } from "lucide-react";
+import { Users, Calendar, CheckSquare, Settings, Loader2, ArrowLeft, UserPlus, UserMinus, PenSquare, Trash2 } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Project, Post, User } from "@/types";
-import { getProject, canManageProject, isProjectMember, addProjectMember, removeProjectMember, canViewProject } from "@/lib/projects";
+import { getProject, canManageProject, isProjectMember, addProjectMember, removeProjectMember, canViewProject, deleteProject } from "@/lib/projects";
 import { getCurrentUser } from "@/lib/auth";
 import { get, getAll, type Manifest as StoredManifest } from "@/lib/store";
 import { PostCard } from "@/components/PostCard";
@@ -30,6 +41,7 @@ const ProjectDetail = () => {
   const [canViewProjectDetails, setCanViewProjectDetails] = useState(true);
   const [bannerUrl, setBannerUrl] = useState<string | null>(null);
   const [showComposer, setShowComposer] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const { ensureManifest } = useP2PContext();
 
   const loadProject = useCallback(async ({ background = false }: { background?: boolean } = {}) => {
@@ -208,6 +220,24 @@ const ProjectDetail = () => {
     }
   };
 
+  const handleDelete = async () => {
+    if (!project) return;
+    setIsDeleting(true);
+    try {
+      await deleteProject(project.id);
+      toast({ title: "Project deleted", description: `"${project.name}" has been removed.` });
+      navigate("/explore");
+    } catch (error) {
+      toast({
+        title: "Delete failed",
+        description: error instanceof Error ? error.message : "Please try again",
+        variant: "destructive",
+      });
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="min-h-screen">
@@ -340,6 +370,33 @@ const ProjectDetail = () => {
                         <Settings className="h-4 w-4" />
                         Settings
                       </Button>
+                    )}
+
+                    {isOwner && (
+                      <AlertDialog>
+                        <AlertDialogTrigger asChild>
+                          <Button variant="outline" className="gap-2 text-red-400 hover:text-red-300" disabled={isDeleting}>
+                            {isDeleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                            Delete
+                          </Button>
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>Delete "{project.name}"?</AlertDialogTitle>
+                            <AlertDialogDescription>
+                              {isPrivate
+                                ? "The project, its posts and its comments are removed from this device, and your guests' devices drop it too. This can't be undone."
+                                : "The project is removed from this device. This can't be undone."}
+                            </AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            <AlertDialogAction onClick={() => void handleDelete()} className="bg-red-600 hover:bg-red-500">
+                              Delete project
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
                     )}
                   </div>
                 </div>

@@ -1,6 +1,7 @@
 // Project management utilities
 import type { Comment, Post, Project } from "@/types";
 import { put, get, getAll, remove } from "./store";
+import { forgetPrivateProjectRoom, notePrivateProjectRoom } from "./p2p/privateProjectRooms";
 import { clearGuestRevoked, noteGuestRevoked, noteProjectLeft } from "./p2p/privateProjectLedger";
 import { getCurrentUser } from "./auth";
 import type { AchievementEvent } from "./achievements";
@@ -113,12 +114,17 @@ export async function createProject(
 
   await put("projects", newProject);
 
+
+  notePrivateProjectRoom(newProject);
+
   // Confirm-read to ensure the project is committed to IndexedDB before resolving.
   // Throttled writes can otherwise race a navigation/reload and "lose" the project.
   try {
     const verify = await get("projects", newProject.id);
     if (!verify) {
       await put("projects", newProject);
+
+      notePrivateProjectRoom(newProject);
     }
   } catch (error) {
     console.warn("[projects] Confirm-read after create failed", error);
@@ -378,6 +384,9 @@ export async function updateProject(
   };
 
   await put("projects", updatedProject);
+
+
+  notePrivateProjectRoom(updatedProject);
   if (isPrivateProject(updatedProject) && !isPrivateProject(project)) {
     // Going private pulls the project's existing posts in with it on this
     // device. Copies peers already received while it was public stay with them.
@@ -406,6 +415,30 @@ export async function deleteProject(projectId: string): Promise<void> {
   }
 
   await remove("projects", projectId);
+  forgetPrivateProjectRoom(projectId);
+
+  if (isPrivateProject(project)) {
+    // Guests' devices drop it too: they get a last copy without them, the
+    // same way a removed guest does (and later, if they are offline now).
+    const guests = project.members.filter((member) => member !== project.owner);
+    const farewell: Project = {
+      ...project,
+      members: [project.owner],
+      meta: { ...project.meta, updatedAt: new Date().toISOString() },
+    };
+    for (const guest of guests) noteGuestRevoked(user.id, projectId, guest);
+    void broadcastProjectChange(farewell, guests);
+    // Its posts and comments go with it on this device.
+    for (const store of ["posts", "comments"] as const) {
+      const items = await getAll<{ id: string; _privateProject?: string }>(store);
+      for (const item of items) {
+        if (item._privateProject === projectId) await remove(store, item.id);
+      }
+    }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("p2p-posts-updated"));
+    }
+  }
 }
 
 /**
@@ -442,6 +475,9 @@ export async function addProjectMember(
   };
 
   await put("projects", updatedProject);
+
+
+  notePrivateProjectRoom(updatedProject);
   void broadcastProjectChange(updatedProject, [], [userId]);
   return updatedProject;
 }
@@ -479,6 +515,9 @@ export async function removeProjectMember(
   };
 
   await put("projects", updatedProject);
+
+
+  notePrivateProjectRoom(updatedProject);
   if (isPrivateProject(updatedProject)) {
     // Remember the change so it reaches the other side even if they are
     // offline right now: a removed guest gets the copy without them on their
@@ -521,6 +560,9 @@ export async function addPostToProject(
   };
 
   await put("projects", updatedProject);
+
+
+  notePrivateProjectRoom(updatedProject);
   void notifyAchievements({
     type: "project:updated",
     userId: user.id,
@@ -555,6 +597,9 @@ export async function removePostFromProject(
   };
 
   await put("projects", updatedProject);
+
+
+  notePrivateProjectRoom(updatedProject);
   void broadcastProjectChange(updatedProject);
   return updatedProject;
 }
