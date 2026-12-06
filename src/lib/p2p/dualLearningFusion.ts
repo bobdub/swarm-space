@@ -28,6 +28,7 @@ import { selectByMinCurvature } from '../uqrc/fieldProjection';
 import { assembleSentence, extractMotifs } from '../brain/semanticMotifs';
 import { composeArc } from '../brain/discursiveArc';
 import { CoreMemoryStore, engravePendingIntoCoins, routeCandidates } from '../brain/coreMemories';
+import { CognitiveDna } from '../brain/dna/cognitiveDna';
 
 // ── Types ───────────────────────────────────────────────────────────
 
@@ -194,6 +195,7 @@ export class DualLearningFusion {
   readonly languageLearner: LanguageLearner;
   /** Phase 4 engraved core memories (device-local, never wallet coins). */
   readonly coreMemories = new CoreMemoryStore();
+  private readonly cognitiveDna = new CognitiveDna();
   private contentEventCount = 0;
   private lastFieldLogAt = 0;
   /** Uniform [0, 1) source for the exploration and reflect rolls. Injected
@@ -390,19 +392,28 @@ export class DualLearningFusion {
     const mass = clamp01(context.massScore ?? 0);
     const patternSupport = clamp01(this.patternLearner.scorePattern(pattern));
     const maxChars = Math.min(1200, 400 + Math.round(800 * mass * (0.5 + 0.5 * patternSupport)));
+    const dna = this.cognitiveDna.recall(this.coreMemories, this.languageLearner.semantic, context.recentPosts[0] ?? '');
+    // Held reflections supplement realization only; do not become fresh evidence.
+    const learned = this.languageLearner.getExpressions();
+    const known = new Set(learned.map(e => e.text));
+    const expressions = [...learned, ...dna.expressions.filter(e => !known.has(e.text))];
+    // Keep Phase 4's established touchstone preference; DNA adds resonance,
+    // rather than making previously learned engraved lines disappear.
+    const core = this.coreMemories.texts();
     // Phase 3: a heavy enough manifold answers in an Echo → Traverse →
     // Crystallize arc. It is used only when at least two acts hold phase
     // continuity; otherwise the single-sentence path below runs unchanged.
     if (mass >= ARC_MIN_MASS) {
       const arc = composeArc({
         prompt: context.recentPosts[0] ?? '',
-        expressions: this.languageLearner.getExpressions(),
+        expressions,
         semantic: this.languageLearner.semantic,
         maxChars,
         maxTotalChars: Math.min(ARC_MAX_CHARS, maxChars * 2),
         personality: context.personality,
-        coreMemories: this.coreMemories.texts(),
+        coreMemories: core,
         routing: context.routing,
+        cognitiveSupport: dna.support,
       });
       if (arc && arc.paragraphs.length >= 2) {
         // Phase 4: a complete, coherent, calm reflection is engraved whole
@@ -415,18 +426,19 @@ export class DualLearningFusion {
         return arc.paragraphs.join('\n\n');
       }
     }
-    const candidates = rankExpressions(this.languageLearner.getExpressions(), {
+    const candidates = rankExpressions(expressions, {
       recentPosts: context.recentPosts,
       personality: context.personality,
       maxChars,
       semantic: this.languageLearner.semantic,
-      coreMemories: this.coreMemories.texts(),
+      coreMemories: core,
       routing: context.routing,
+      cognitiveSupport: dna.support,
     });
     // Phase 2: a new sentence assembled from resonant clauses of learned
     // lines. 'create' / 'explore' intents prefer it when its core names an
     // actual prompt topic; otherwise it only fills what would be silence.
-    const assemble = () => assembleSentence(extractMotifs(this.languageLearner.getExpressions()), {
+    const assemble = () => assembleSentence(extractMotifs(expressions), {
       prompt: context.recentPosts[0] ?? '',
       semantic: this.languageLearner.semantic,
       maxChars,
@@ -442,13 +454,13 @@ export class DualLearningFusion {
     // comparing field curvature. Low Q does not prove linguistic coherence.
     // Phase 4: within that band, engraved core memories are touchstones and
     // lines carried by high-traffic peers are attended to first.
-    const routed = routeCandidates(candidates, this.coreMemories.texts(), context.routing);
-    const core = this.coreMemories.texts();
+    const routed = routeCandidates(candidates, core, context.routing);
     const coreBand = routed.filter(c => core.has(c.text));
-    const topRoute = context.routing ? Math.max(0, ...routed.map(c => context.routing!(c.voices))) : 0;
+    const routing = context.routing;
+    const topRoute = routing ? Math.max(0, ...routed.map(c => routing(c.voices))) : 0;
     const band = coreBand.length
       ? coreBand
-      : topRoute > 0 ? routed.filter(c => context.routing!(c.voices) >= topRoute - 0.1) : routed;
+      : topRoute > 0 && routing ? routed.filter(c => routing(c.voices) >= topRoute - 0.1) : routed;
     const first = band[0];
     try {
       const picked = selectByMinCurvature(band, getSharedFieldEngine(), candidate => candidate.text);

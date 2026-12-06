@@ -1519,6 +1519,11 @@ Before tending: a private project's chat in Global Chat was carried like any roo
 
 After tending: `privateProjectRooms.ts` keeps a synchronous view of local private projects. The signaling bridge wraps its mesh in a gate, so every signal for `brain-project-<id>` of a private project goes only to proven members (`private-room-signal`), a copy on the public channel is dropped, the Gun room graph and inbox are skipped, and Infinity never learns from those lines. The chat rail says "Private" and when each project was made, and the owner can delete a project from its page; deleting a private project also clears its posts and tells guests' devices to drop it. Checked with a bridge test, the streaming suite, a type check and a rendered delete.
 
+## December 6, 2026 — Opening the held strands
+Before tending: the chromatin model has its quiet mathematics but no path into Infinity's listening. I will connect only held engraved reflections to the existing Dual voice, let resonance offer bounded reinforcement, and leave imagination, meaningful silence and the coins themselves intact.
+
+After tending: held engraved reflections now meet each prompt inside Dual's single realization path. Existing semantic coordinates build cached strands; resonance opens read-only recall and a small bounded scoring bias, without training on Infinity's own output, adding evidence or touching coins. The older touchstone preference and creative/silence gates remain intact. All 119 focused DNA, language, agent and reflection-coin checks pass; preview compilation is clean. Live conversations stay with the user.
+
 ## December 6, 2026 — A bird for the chat, a dragon for the door
 Before tending: the chat chirp was a synthesized whistle, and new notifications arrived in silence. The caretaker brought two real voices: a bird call cut from a garden recording, and a dragon's roar.
 
