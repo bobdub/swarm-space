@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Minus, Plus, X } from 'lucide-react';
+import { Maximize2, Minimize2, Minus, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { getEarthPose, EARTH_RADIUS, quatRotate, type Vec3 } from '@/lib/brain/earth';
 import {
@@ -26,6 +26,13 @@ interface Props {
 }
 
 const MAP_SIZE = 280;
+/** Small map: half the width and height, a quarter of the area. */
+const MAP_SIZE_SMALL = 140;
+const SMALL_KEY = 'swarm:minimap:small';
+
+function readSmall(): boolean {
+  try { return localStorage.getItem(SMALL_KEY) === '1'; } catch { return false; }
+}
 /** Zoom levels: half-width of the map in metres. 2700 m is about half the planet. */
 const MAP_RANGES_M = [300, 600, 1500, 2700] as const;
 const DEFAULT_RANGE_INDEX = 1;
@@ -56,6 +63,16 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
   const [rangeIndex, setRangeIndex] = useState(readRangeIndex);
   const rangeRef = useRef<number>(MAP_RANGES_M[rangeIndex]);
   const [nav, setNav] = useState<NavLine | null>(null);
+  const [small, setSmall] = useState(readSmall);
+  const toggleSmall = useCallback(() => {
+    setSmall((v) => {
+      try { localStorage.setItem(SMALL_KEY, v ? '0' : '1'); } catch { /* storage unavailable */ }
+      return !v;
+    });
+  }, []);
+  const size = small ? MAP_SIZE_SMALL : MAP_SIZE;
+  // The small map draws at screen density so its glyphs stay sharp.
+  const dpr = small && typeof window !== 'undefined' ? Math.min(2, Math.max(1, window.devicePixelRatio || 1)) : 1;
   const zoom = useCallback((step: number) => {
     setRangeIndex((i) => {
       const next = Math.max(0, Math.min(MAP_RANGES_M.length - 1, i + step));
@@ -114,22 +131,22 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
     // Land and sea live on their own offscreen layer, repainted only when
     // you have moved about one cell. Markers are drawn over it every frame.
     const terrain = document.createElement('canvas');
-    terrain.width = MAP_SIZE;
-    terrain.height = MAP_SIZE;
+    terrain.width = size;
+    terrain.height = size;
     const tctx = terrain.getContext('2d');
     let terrainAt: Vec3 | null = null;
     let terrainNorth: Vec3 | null = null;
     let terrainRange = 0;
     let frameRef: NorthFrame | null = null;
-    const CELL_PX = 4;
+    const CELL_PX = small ? 2 : 4; // same 70×70 cells at either size
     const REPAINT_COS = Math.cos((2 * Math.PI) / 180); // repaint after 2° of turn
 
     const paintTerrain = (frame: NorthFrame, range: number) => {
       if (!tctx) return;
       const volcano = getVolcanoOrgan(SHARED_VOLCANO_ANCHOR_ID);
-      for (let y = 0; y < MAP_SIZE; y += CELL_PX) {
-        for (let x = 0; x < MAP_SIZE; x += CELL_PX) {
-          const [e, n] = canvasToMap(x + CELL_PX / 2, y + CELL_PX / 2, MAP_SIZE, range);
+      for (let y = 0; y < size; y += CELL_PX) {
+        for (let x = 0; x < size; x += CELL_PX) {
+          const [e, n] = canvasToMap(x + CELL_PX / 2, y + CELL_PX / 2, size, range);
           const local = unprojectFromMap(frame, e, n);
           tctx.fillStyle = MAP_SURFACE_FILL[sampleMapSurface(local, volcano)];
           tctx.fillRect(x, y, CELL_PX, CELL_PX);
@@ -152,7 +169,7 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
         const frame = getNorthFrame(self, frameRef);
         frameRef = frame;
         const range = rangeRef.current;
-        const repaintArc = ((range * 2) / (MAP_SIZE / CELL_PX)) / EARTH_RADIUS;
+        const repaintArc = ((range * 2) / (size / CELL_PX)) / EARTH_RADIUS;
 
         // Repaint land/sea once you've moved about a cell.
         const moved = terrainAt
@@ -170,19 +187,20 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
           terrainRange = range;
         }
 
-        ctx.clearRect(0, 0, MAP_SIZE, MAP_SIZE);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, size, size);
         // The cached layer was painted around `terrainAt`; shift it so it
         // stays fixed to the ground until the next repaint.
         if (terrainAt) {
           const [oe, on] = projectToMap(frame, terrainAt);
-          const [ox, oy] = mapToCanvas(oe, on, MAP_SIZE, range);
-          ctx.drawImage(terrain, ox - MAP_SIZE / 2, oy - MAP_SIZE / 2);
+          const [ox, oy] = mapToCanvas(oe, on, size, range);
+          ctx.drawImage(terrain, ox - size / 2, oy - size / 2);
         }
 
         const toMap = (n: Vec3, slack = 1): [number, number] | null => {
           const [e, nn] = projectToMap(frame, n);
           if (Math.abs(e) > range * slack || Math.abs(nn) > range * slack) return null;
-          return mapToCanvas(e, nn, MAP_SIZE, range);
+          return mapToCanvas(e, nn, size, range);
         };
 
         // Landmarks: small ones first so home, the bar and the volcano sit on top.
@@ -247,12 +265,12 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
         const toHome = bearingTo(frame, home);
         const [he, hn] = projectToMap(frame, home);
         if (Math.abs(he) > range || Math.abs(hn) > range) {
-          drawHomePin(ctx, he, hn, toHome.distanceM);
+          drawHomePin(ctx, he, hn, toHome.distanceM, size);
         }
 
         // You, at the centre: an arrow pointing the way you face.
         const heading = getViewHeading();
-        drawSelf(ctx, heading);
+        drawSelf(ctx, heading, size);
 
         if (now - navAt > 250) {
           navAt = now;
@@ -265,7 +283,7 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
 
         // North is always up: a small arrow and N in the top-right corner,
         // clear of the middle where landmark labels sit.
-        const nx = MAP_SIZE - 14;
+        const nx = size - 14;
         ctx.fillStyle = 'hsla(265, 70%, 8%, 0.75)';
         ctx.fillRect(nx - 10, 3, 20, 28);
         ctx.fillStyle = 'hsl(0, 85%, 65%)';
@@ -280,13 +298,13 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
         // Border
         ctx.strokeStyle = 'hsla(180, 80%, 60%, 0.5)';
         ctx.lineWidth = 2;
-        ctx.strokeRect(0, 0, MAP_SIZE, MAP_SIZE);
+        ctx.strokeRect(0, 0, size, size);
       } catch { /* best-effort */ }
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
-  }, [selfId, physics]);
+  }, [selfId, physics, size, small, dpr]);
 
   return (
     <div
@@ -296,7 +314,7 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
       onPointerMove={onMove}
       onPointerUp={onUp}
       onPointerCancel={onUp}
-      className="absolute z-[80] touch-none select-none rounded-2xl border border-[hsla(180,80%,60%,0.3)] bg-[hsla(265,70%,8%,0.85)] p-3 shadow-2xl"
+      className={`absolute z-[80] touch-none select-none rounded-2xl border border-[hsla(180,80%,60%,0.3)] bg-[hsla(265,70%,8%,0.85)] ${small ? 'p-2' : 'p-3'} shadow-2xl`}
       // Mobile anchors left (above the compass/bolt stack) to clear the joystick.
       style={
         isMobile
@@ -304,13 +322,33 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
           : { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 11rem)', right: '1rem', transform: `translate(${drag.x}px, ${drag.y}px)` }
       }
     >
-      <div className="mb-2 flex items-center justify-between">
-        <span className="cursor-grab text-[10px] font-bold uppercase tracking-widest text-[hsl(174,59%,66%)]">⠿ Mini Map</span>
-        <Button type="button" variant="ghost" size="icon" className="h-6 w-6" onClick={onClose}>
-          <X className="h-3 w-3" />
-        </Button>
+      <div className={`${small ? 'mb-1' : 'mb-2'} flex items-center justify-between gap-1`}>
+        <span className="cursor-grab text-[10px] font-bold uppercase tracking-widest text-[hsl(174,59%,66%)]">
+          ⠿ {small ? 'Map' : 'Mini Map'}
+        </span>
+        <div className="flex items-center">
+          <Button
+            type="button" variant="ghost" size="icon" className="h-6 w-6"
+            aria-label={small ? 'Make map bigger' : 'Make map smaller'} title={small ? 'Make map bigger' : 'Make map smaller'}
+            onClick={toggleSmall}
+          >
+            {small ? <Maximize2 className="h-3 w-3" /> : <Minimize2 className="h-3 w-3" />}
+          </Button>
+          <Button type="button" variant="ghost" size="icon" className="h-6 w-6" aria-label="Close map" onClick={onClose}>
+            <X className="h-3 w-3" />
+          </Button>
+        </div>
       </div>
-      {wx && (
+      {wx && small && (
+        <div
+          className="mb-1 flex items-center justify-between gap-1 rounded-md bg-foreground/5 px-1.5 py-0.5 text-[10px] text-foreground/90"
+          title={`${wx.label} · ${wx.tempF}°F / ${wx.tempC}°C · ${wx.rainChance}% ${wx.tempF <= 32 ? 'snow' : 'rain'}`}
+        >
+          <span className="font-bold">{wx.icon} {wx.tempF}°F</span>
+          <span className="text-foreground/60">{wx.rainChance}% {wx.tempF <= 32 ? '❄' : '☂'}</span>
+        </div>
+      )}
+      {wx && !small && (
         <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-foreground/5 px-2 py-1.5 text-xs text-foreground/90">
           <span className="font-semibold">{wx.icon} {wx.label}</span>
           <span className="font-bold">{wx.tempF}°F / {wx.tempC}°C</span>
@@ -320,30 +358,43 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
       <div className="relative">
         <canvas
           ref={canvasRef}
-          width={MAP_SIZE}
-          height={MAP_SIZE}
-          className="rounded"
-          style={{ width: isMobile ? 'min(220px, calc(100vw - 3rem))' : MAP_SIZE, height: 'auto', aspectRatio: '1 / 1' }}
+          width={size * dpr}
+          height={size * dpr}
+          className={small ? 'block rounded' : 'rounded'}
+          style={small
+            ? { width: isMobile ? 110 : MAP_SIZE_SMALL, height: 'auto', aspectRatio: '1 / 1' }
+            : { width: isMobile ? 'min(220px, calc(100vw - 3rem))' : MAP_SIZE, height: 'auto', aspectRatio: '1 / 1' }}
         />
-        <div className="absolute bottom-1.5 left-1.5 flex items-center gap-1 rounded-md bg-[hsla(265,70%,8%,0.75)] p-0.5">
+        <div className={`absolute flex items-center rounded-md bg-[hsla(265,70%,8%,0.75)] ${small ? 'bottom-1 left-1' : 'bottom-1.5 left-1.5 gap-1 p-0.5'}`}>
           <Button
-            type="button" variant="ghost" size="icon" className="h-6 w-6"
+            type="button" variant="ghost" size="icon" className={small ? 'h-5 w-5' : 'h-6 w-6'}
             aria-label="Zoom in" onClick={() => zoom(-1)} disabled={rangeIndex === 0}
           >
             <Plus className="h-3 w-3" />
           </Button>
-          <span className="min-w-[3.25rem] text-center text-[10px] font-semibold text-foreground/80">
+          <span className={`text-center font-semibold text-foreground/80 ${small ? 'min-w-[2.25rem] text-[9px]' : 'min-w-[3.25rem] text-[10px]'}`}>
             {formatDistance(MAP_RANGES_M[rangeIndex] * 2)}
           </span>
           <Button
-            type="button" variant="ghost" size="icon" className="h-6 w-6"
+            type="button" variant="ghost" size="icon" className={small ? 'h-5 w-5' : 'h-6 w-6'}
             aria-label="Zoom out" onClick={() => zoom(1)} disabled={rangeIndex === MAP_RANGES_M.length - 1}
           >
             <Minus className="h-3 w-3" />
           </Button>
         </div>
       </div>
-      {nav && (
+      {nav && small && (
+        <div
+          className="mt-1 flex items-center justify-between gap-1 rounded-md bg-foreground/5 px-1.5 py-0.5 text-[10px] text-foreground/90"
+          title={nav.homeDistanceM < 15 ? 'You are home' : `Home ${formatDistance(nav.homeDistanceM)} ${compassPoint(nav.homeBearing)} · ${formatBearing(nav.homeBearing)}`}
+        >
+          <span className="font-semibold">
+            🏠 {nav.homeDistanceM < 15 ? 'Home' : `${formatDistance(nav.homeDistanceM)} ${compassPoint(nav.homeBearing)}`}
+          </span>
+          {nav.heading !== null && <span className="text-foreground/60">➤ {compassPoint(nav.heading)}</span>}
+        </div>
+      )}
+      {nav && !small && (
         <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-foreground/5 px-2 py-1.5 text-xs text-foreground/90">
           <span className="font-semibold">
             🏠 {nav.homeDistanceM < 15
@@ -355,9 +406,11 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
           )}
         </div>
       )}
+      {!small && (
       <p className="mt-2 max-w-[220px] md:max-w-[280px] text-[10px] text-foreground/50">
         North is up · ➤ you (pointing the way you face) · map width shown bottom-left · 🏠 home · 🌋 volcano · 🍺 bar · 🔥 fire pit (dim = cold) · 🐝 hive · 🥚 nest · ▲ mountain · violet = peers · amber = portals · gold = your boat · white = others' boats
       </p>
+      )}
     </div>
   );
 }
@@ -368,8 +421,8 @@ interface NavLine {
 }
 
 /** You: an arrow at the centre turned to your facing (a dot until the camera reports one). */
-function drawSelf(ctx: CanvasRenderingContext2D, heading: number | null): void {
-  const c = MAP_SIZE / 2;
+function drawSelf(ctx: CanvasRenderingContext2D, heading: number | null, size: number): void {
+  const c = size / 2;
   ctx.save();
   ctx.fillStyle = 'hsl(180, 90%, 65%)';
   ctx.strokeStyle = 'hsla(265, 70%, 8%, 0.95)';
@@ -388,8 +441,8 @@ function drawSelf(ctx: CanvasRenderingContext2D, heading: number | null): void {
 }
 
 /** Home is off the map: a house and arrow pinned to the edge in its direction, with the distance. */
-function drawHomePin(ctx: CanvasRenderingContext2D, eastM: number, northM: number, distanceM: number): void {
-  const [x, y] = edgePin(eastM, northM, MAP_SIZE, 16);
+function drawHomePin(ctx: CanvasRenderingContext2D, eastM: number, northM: number, distanceM: number, size: number): void {
+  const [x, y] = edgePin(eastM, northM, size, 16);
   const ang = Math.atan2(-northM, eastM); // canvas angle toward home
   ctx.save();
   // Arrow tip pointing outward past the house.

@@ -2,7 +2,7 @@
  * crew — where this player stands on the boat's working stations, and the
  * raw controls they are giving.
  *
- * Roles: at the helm (the wheel and the sail), at the oars, or at a rod
+ * Roles: at the helm (the wheel, the sail and the anchor), at the oars, or at a rod
  * holder fishing (`fishing.ts`). While in a
  * role the body is held at that station each physics tick (like a bar
  * stool, `seating.ts`) and the walking controls drive the boat instead.
@@ -28,6 +28,12 @@ export interface CrewInput {
   row: number;
   /** Oar turn −1 … 1 (A/D, joystick left/right). */
   rowTurn: number;
+  /**
+   * At the helm: the anchor as this helmsman last set it (true down,
+   * false up). Unset until they touch it, so taking the wheel never moves
+   * an anchor somebody else dropped.
+   */
+  anchor?: boolean;
 }
 
 /** Metres of rowing per unit of Food. */
@@ -145,6 +151,13 @@ export function holdSail(dir: 1 | -1): void {
 export function stopMastHold(): void {
   if (mastHold === null) return;
   mastHold = null;
+  emit();
+}
+
+/** Drop (true) or raise (false) the anchor of the boat you steer. */
+export function setAnchor(down: boolean): void {
+  if (state.role !== 'helm') return;
+  state.input.anchor = down;
   emit();
 }
 

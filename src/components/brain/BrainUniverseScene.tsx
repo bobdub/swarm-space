@@ -281,6 +281,7 @@ function syncRemotePeerBody(
     // One stroke per presence.
     if (boatInfo?.r && p.presenceTs !== undefined) fleet.remoteRow(p.peerId, boatInfo.r, undefined, p.presenceTs);
     if (boatInfo?.hm && p.presenceTs !== undefined) fleet.remoteHelm(p.peerId, boatInfo.hm, undefined, p.presenceTs);
+    if (boatInfo?.po) fleet.remotePushOff(p.peerId, boatInfo.po);
     const deckBoat = boatInfo?.d ? fleet.resolveDeck(boatInfo.d) : undefined;
     deckPos = deckBoat && boatInfo?.d ? deckPointOn(deckBoat, boatInfo.d.x, boatInfo.d.z) : null;
   }
