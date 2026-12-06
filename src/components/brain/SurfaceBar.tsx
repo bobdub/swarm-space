@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Html } from '@react-three/drei';
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
@@ -656,18 +656,8 @@ export const SurfaceBar = memo(function SurfaceBar({
               );
             })}
 
-            {/* Bar Lights switch — DOM button mounted on the interior face
-                of the south wall, just to the right of the doorway. Uses
-                drei <Html> so the click is a real DOM click (never a raycast). */}
-            <Html
-              position={[DOOR_HALF + 0.4, 1.3 - (WALL_H + 0.15), -HALF_D + WALL_T / 2 + 0.01]}
-              center
-              distanceFactor={8}
-              zIndexRange={[50, 0]}
-              style={{ pointerEvents: 'auto' }}
-            >
-              <BarLightSwitchButton variant="wall" />
-            </Html>
+            {/* Bar Lights switch on the inside of the south wall, beside the doorway. */}
+            <InteriorLightSwitch />
 
           </group>
         )}
@@ -913,6 +903,49 @@ export const SurfaceBar = memo(function SurfaceBar({
     </>
   );
 });
+
+/** Bar-local x of the light switch: clear of the doorway (the button is
+ *  about a metre wide on the wall), on the same side as before. */
+const SWITCH_X = DOOR_HALF + 1.3;
+
+/**
+ * The Bar Lights switch: a DOM button pinned to the interior face of the
+ * south wall with drei <Html>, so the click is a real DOM click (never a
+ * raycast). <Html> draws over the canvas and is never hidden by the wall,
+ * so it is only mounted while the camera is inside the bar; from outside
+ * you would otherwise see it through the wall beside the entrance.
+ * Lives in the roof block's local frame (x = right, y = up, z = forward).
+ */
+function InteriorLightSwitch() {
+  const ref = useRef<THREE.Group>(null);
+  const local = useMemo(() => new THREE.Vector3(), []);
+  const [inside, setInside] = useState(false);
+  useFrame(({ camera }) => {
+    if (!ref.current) return;
+    local.copy(camera.position);
+    ref.current.worldToLocal(local);
+    const next = Math.abs(local.x) < HALF_W - WALL_T / 2
+      && local.z > -HALF_D + WALL_T / 2
+      && local.z < HALF_D
+      && local.y < 0;
+    if (next !== inside) setInside(next);
+  });
+  return (
+    <group ref={ref}>
+      {inside && (
+        <Html
+          position={[SWITCH_X, 1.3 - (WALL_H + 0.15), -HALF_D + WALL_T / 2 + 0.01]}
+          center
+          distanceFactor={8}
+          zIndexRange={[50, 0]}
+          style={{ pointerEvents: 'auto' }}
+        >
+          <BarLightSwitchButton variant="wall" />
+        </Html>
+      )}
+    </group>
+  );
+}
 
 // Silence unused-import warning when tree-shaking removes THREE.
 void THREE;
