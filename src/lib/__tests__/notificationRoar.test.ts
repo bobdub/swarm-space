@@ -71,6 +71,29 @@ describe('notification roar', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('drops a roar switched off or signed out while it was loading', async () => {
+    expect(roarForNotification({ type: 'comment', userId: 'me', triggeredBy: 'pat' }, 0)).toBe(true);
+    setNotificationRoarEnabled(false);
+    await flush();
+    expect(fakeCtx.createBufferSource).not.toHaveBeenCalled();
+
+    resetNotificationRoar();
+    setNotificationRoarEnabled(true);
+    expect(roarForNotification({ type: 'comment', userId: 'me', triggeredBy: 'pat' }, 0)).toBe(true);
+    currentUser = null;
+    await flush();
+    expect(fakeCtx.createBufferSource).not.toHaveBeenCalled();
+  });
+
+  it('rechecks after waking suspended audio', async () => {
+    fakeCtx.state = 'suspended' as AudioContextState;
+    fakeCtx.resume.mockImplementationOnce(() => { fakeCtx.state = 'running'; return Promise.resolve(); });
+    expect(roarForNotification({ type: 'comment', userId: 'me', triggeredBy: 'pat' }, 0)).toBe(true);
+    setNotificationRoarEnabled(false);
+    await flush();
+    expect(fakeCtx.createBufferSource).not.toHaveBeenCalled();
+  });
+
   it('roars once for a burst of notices', () => {
     expect(roarForNotification({ type: 'reaction', userId: 'me', triggeredBy: 'a' }, 1000)).toBe(true);
     expect(roarForNotification({ type: 'reaction', userId: 'me', triggeredBy: 'b' }, 1000 + ROAR_MIN_GAP_MS - 1)).toBe(false);

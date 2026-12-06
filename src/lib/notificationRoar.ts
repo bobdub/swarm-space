@@ -58,11 +58,24 @@ function silent(reason: string): false {
   return false;
 }
 
-function playWhenReady(ctx: AudioContext): void {
+type RoarNotice = Pick<Notification, 'type' | 'userId' | 'triggeredBy'>;
+
+function signedInId(): string | null | undefined {
+  try { return getCurrentUser()?.id; } catch { return null; }
+}
+
+/** Still wanted now? Rechecked after any wait, since the switch or the signed-in person may have changed. */
+function stillWanted(n: RoarNotice): boolean {
+  return shouldRoarFor(n, signedInId()) && isNotificationRoarEnabled();
+}
+
+function playWhenReady(ctx: AudioContext, n: RoarNotice): void {
   if (notificationRoarSound.play(ctx)) return;
   // First roar of the session: decode, then play (a short, one-off delay).
   void notificationRoarSound.load(ctx).then((buf) => {
-    if (buf && ctx.state === 'running') notificationRoarSound.play(ctx);
+    if (!buf || ctx.state !== 'running') return;
+    if (!stillWanted(n)) { silent('no longer wanted after loading'); return; }
+    notificationRoarSound.play(ctx);
   });
 }
 
@@ -71,28 +84,24 @@ function playWhenReady(ctx: AudioContext): void {
  * person, from someone else, of a roaring kind, the roar is on and the
  * throttle allows it. Returns true when a roar was played or queued.
  */
-export function roarForNotification(
-  n: Pick<Notification, 'type' | 'userId' | 'triggeredBy'>,
-  now: number = Date.now(),
-): boolean {
-  let currentUserId: string | null | undefined;
-  try { currentUserId = getCurrentUser()?.id; } catch { currentUserId = null; }
-  if (!shouldRoarFor(n, currentUserId)) return false;
+export function roarForNotification(n: RoarNotice, now: number = Date.now()): boolean {
+  if (!shouldRoarFor(n, signedInId())) return false;
   if (!isNotificationRoarEnabled()) return silent('turned off');
   if (lastRoarAt !== null && now - lastRoarAt < ROAR_MIN_GAP_MS) return silent('throttled');
   const ctx = getCallAudioContext();
   if (!ctx) return silent('no AudioContext yet');
   if (ctx.state === 'running') {
     lastRoarAt = now;
-    try { playWhenReady(ctx); } catch { return silent('play failed'); }
+    try { playWhenReady(ctx, n); } catch { return silent('play failed'); }
     return true;
   }
   const activation = (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
   if (ctx.state !== 'suspended' || (activation && !activation.hasBeenActive)) return silent(`audio ${ctx.state}, no gesture yet`);
   lastRoarAt = now;
   void ctx.resume().then(() => {
-    if (ctx.state === 'running') playWhenReady(ctx);
-    else silent(`audio still ${ctx.state} after resume`);
+    if (ctx.state !== 'running') silent(`audio still ${ctx.state} after resume`);
+    else if (!stillWanted(n)) silent('no longer wanted after resume');
+    else playWhenReady(ctx, n);
   }).catch(() => silent('resume refused'));
   return true;
 }
