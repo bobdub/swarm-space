@@ -60,6 +60,22 @@ export const DOCKED_M = 2.0;
  *  stern (or past her bow), so it is up as you walk toward her. */
 export const JETTY_BOARD_MARGIN_M = 2.0;
 const STATION_REACH_M = 1.0;
+/** Someone standing this close to an oar place or rod holder (m) holds it. */
+export const STATION_TAKEN_M = 0.45;
+
+/**
+ * Is the station at `spot` already held by someone else? Whoever stands
+ * on it (at the last tick) holds it; the asker, standing at (x, z), is
+ * not counted.
+ */
+function stationTaken(boat: FleetBoat, spot: readonly [number, number], x: number, z: number): boolean {
+  let skippedSelf = false;
+  for (const a of boat.aboard ?? []) {
+    if (!skippedSelf && Math.hypot(a.x - x, a.z - z) < 0.05) { skippedSelf = true; continue; }
+    if (Math.hypot(a.x - spot[0], a.z - spot[1]) <= STATION_TAKEN_M) return true;
+  }
+  return false;
+}
 /** Rod holders sit by the rail, closer together than the stations. */
 const ROD_REACH_M = 0.9;
 
@@ -101,7 +117,7 @@ export type BoatAction =
   | { kind: 'full'; boatKey: string }
   | { kind: 'take'; boatKey: string; role: CrewRole; spot?: [number, number] }
   | { kind: 'leave'; role: CrewRole }
-  | { kind: 'busy'; reason?: 'helm' };
+  | { kind: 'busy'; reason?: 'helm' | 'oars' | 'rod' };
 
 const dot3 = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
@@ -164,11 +180,19 @@ function actionOn(
         if (fleet.helmTaken(boat, t)) return { kind: 'busy', reason: 'helm' };
         return { kind: 'take', boatKey: boat.key, role: 'helm' };
       }
-      return { kind: 'take', boatKey: boat.key, role: 'oars', spot: oars.spot };
+      // One rower to an oar place: the nearest free one in reach, so a
+      // second rower never lands on top of the first.
+      const free = OAR_SPOTS
+        .map((s) => ({ s, d: Math.hypot(p.x - s[0], p.z - s[1]) }))
+        .filter((o) => o.d <= reach && !stationTaken(boat, o.s, p.x, p.z))
+        .sort((a, b) => a.d - b.d)[0];
+      if (!free) return { kind: 'busy', reason: 'oars' };
+      return { kind: 'take', boatKey: boat.key, role: 'oars', spot: [free.s[0], free.s[1]] };
     }
-    // A rod holder: anyone may fish from any boat.
+    // A rod holder: anyone may fish from any boat, one angler to a rod.
     for (const spot of ROD_SPOTS) {
       if (Math.hypot(p.x - spot[0], p.z - spot[1]) <= ROD_REACH_M) {
+        if (stationTaken(boat, spot, p.x, p.z)) return { kind: 'busy', reason: 'rod' };
         return { kind: 'take', boatKey: boat.key, role: 'rod', spot: [spot[0], spot[1]] };
       }
     }
@@ -249,28 +273,34 @@ export function boardingSpot(action: BoatAction): [number, number] | null {
   return null;
 }
 
-/**
- * The boat this player crews at the wheel or the oars, if it is theirs
- * (only the owner moves a boat; a rower on someone else's boat can back
- * water instead).
- */
-function myCrewedBoat(): FleetBoat | null {
+/** The boat this player crews at the wheel or the oars, whoever owns it. */
+function crewedBoat(): FleetBoat | null {
   const role = getCrewRole();
   if (role !== 'helm' && role !== 'oars') return null;
-  const mine = getFleet().mine();
-  return mine && mine.key === getCrewBoatKey() ? mine : null;
+  const key = getCrewBoatKey();
+  return key ? getFleet().get(key) ?? null : null;
 }
 
-/** True when the boat this player sails or rows is stuck on the ground. */
+/** How the boat this player sails or rows is stuck: on the ground, pinned
+ *  against another hull or the jetty, or not at all. */
+export function crewedBoatStuck(): 'aground' | 'pinned' | null {
+  const b = crewedBoat();
+  return b ? getFleet().stuck(b) : null;
+}
+
+/** True when the boat this player sails or rows is stuck. */
 export function myBoatAground(): boolean {
-  return !!myCrewedBoat()?.vessel.motion.aground;
+  return crewedBoatStuck() !== null;
 }
 
-/** Push this player's grounded boat off toward deeper water. */
-export function pushOffMyBoat(): 'pushed' | 'stuck' | 'afloat' {
-  const b = myCrewedBoat();
-  if (!b || !b.vessel.motion.aground) return 'afloat';
-  return b.vessel.pushOff() ? 'pushed' : 'stuck';
+/**
+ * Push the boat this player sails or rows off the ground, a hull or the
+ * jetty. On someone else's boat the owner's world is asked to ('asked').
+ */
+export function pushOffMyBoat(): 'pushed' | 'stuck' | 'afloat' | 'asked' {
+  const b = crewedBoat();
+  if (!b) return 'afloat';
+  return getFleet().pushOff(b);
 }
 
 /** True when a school of fish is swimming under this player's boat now. */

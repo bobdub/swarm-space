@@ -4,7 +4,7 @@
  * Local frame: +Y up (out of the sea), −Z toward the bow, +X starboard.
  * y = 0 is the waterline. The hull is lofted from cross-sections; the
  * deck, rail, mast, furled sail, wheel, rowing benches, oars and the
- * stern ladder are plain primitives sized from the plan:
+ * stern ladder and the bow anchor are plain primitives sized from the plan:
  * 11 m long, 3.8 m beam, 0.6 m draft, deck 0.5 m above the water. Where
  * the mast, benches and wheel stand comes from `boatLayout.ts`, the same
  * numbers that hold the crew at their stations.
@@ -18,7 +18,8 @@ import { BOAT_DECK_Y, BOAT_GATE_HALF, BOAT_RAIL_H } from '@/lib/brain/sea/boatSp
 import { sailFill, type Vessel } from '@/lib/brain/sea/vessel';
 import { getCrewBoatKey, getCrewRole, getCrewSpot, startMastHold, stopMastHold } from '@/lib/brain/sea/crew';
 import { ROD_SPOTS, getFishing } from '@/lib/brain/sea/fishing';
-import { getEarthPoseTime } from '@/lib/brain/earth';
+import { EARTH_RADIUS, getEarthPoseTime } from '@/lib/brain/earth';
+import { toBoatFrame } from '@/lib/brain/sea/boatDeck';
 import { HALF_L, STERN_RAIL_END_T, gunwaleY, hullHalfBeam, keelY, tAt, zAt } from '@/lib/brain/sea/boatHull';
 import { BENCH_ZS, MAST_Z, WHEEL_Z } from '@/lib/brain/sea/boatLayout';
 
@@ -27,6 +28,7 @@ const TRIM = '#3b2616';
 const DECK = '#9a7448';
 const CANVAS = '#e9e1cc';
 const ROPE = '#c8b48a';
+const IRON = '#3d3f44';
 
 const STATIONS = 24;
 const RIBS = 14;
@@ -317,6 +319,7 @@ export function BoatMesh({ vessel, boatKey }: { vessel: Vessel; boatKey?: string
         <RodInHolder key={`rod-${x}`} x={x} z={z} />
       ))}
       <FishingLine vessel={vessel} boatKey={boatKey} />
+      <BowAnchor vessel={vessel} />
       {/* Stern ladder down into the sea */}
       <group position={[0, 0, sternZ + 0.06]}>
         {[-0.22, 0.22].map((x) => (
@@ -544,6 +547,82 @@ function OarsOut({ vessel, boatKey }: { vessel: Vessel; boatKey?: string }) {
           </group>
         );
       })}
+    </group>
+  );
+}
+
+/** Where the anchor hangs at the bow, and where its rode leaves the boat. */
+const ANCHOR_T = 0.05;
+const FAIRLEAD: [number, number, number] = [0, gunwaleY(0.02), zAt(0.02)];
+/** How deep (m) the rode is drawn: far enough that the sea hides its end. */
+const RODE_DEPTH = 3;
+
+/**
+ * The anchor: catted at the bow while it is aboard; once dropped, only
+ * its rode shows, running from the bow down into the sea toward where
+ * the anchor lies.
+ */
+function BowAnchor({ vessel }: { vessel: Vessel }) {
+  const stowed = useRef<THREE.Group>(null);
+  const rode = useRef<THREE.Mesh>(null);
+  const hangX = hullHalfBeam(ANCHOR_T) + 0.1;
+  const hangY = gunwaleY(ANCHOR_T) - 0.45;
+  const tmp = useMemo(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) }), []);
+  useFrame(() => {
+    const anchor = vessel.anchor;
+    if (stowed.current) stowed.current.visible = !anchor;
+    const r = rode.current;
+    if (!r) return;
+    r.visible = !!anchor;
+    if (!anchor) return;
+    // The anchor's place in this boat's frame; one lying right under the
+    // bow still shows the rode leading a little ahead.
+    const { x, z } = toBoatFrame({ center: vessel.motion.n, heading: vessel.motion.heading }, anchor, EARTH_RADIUS);
+    let dx = x - FAIRLEAD[0];
+    let dz = z - FAIRLEAD[2];
+    const run = Math.hypot(dx, dz);
+    if (run < 1.5) { dx = 0; dz = -1.5; }
+    else { dx *= 4 / run; dz *= 4 / run; }
+    tmp.a.set(...FAIRLEAD);
+    tmp.b.set(FAIRLEAD[0] + dx, -RODE_DEPTH, FAIRLEAD[2] + dz);
+    const len = tmp.a.distanceTo(tmp.b);
+    r.position.copy(tmp.a).add(tmp.b).multiplyScalar(0.5);
+    r.quaternion.setFromUnitVectors(tmp.up, tmp.b.sub(tmp.a).normalize());
+    r.scale.set(1, len, 1);
+  });
+  return (
+    <group>
+      <group ref={stowed} name="bow-anchor" position={[hangX, hangY, zAt(ANCHOR_T)]}>
+        {/* Shank, ring, stock and the two arms with their flukes */}
+        <mesh>
+          <cylinderGeometry args={[0.03, 0.03, 0.7, 6]} />
+          <meshStandardMaterial color={IRON} roughness={0.6} metalness={0.5} />
+        </mesh>
+        <mesh position={[0, 0.38, 0]} rotation={[0, Math.PI / 2, 0]}>
+          <torusGeometry args={[0.07, 0.018, 6, 12]} />
+          <meshStandardMaterial color={IRON} roughness={0.6} metalness={0.5} />
+        </mesh>
+        <mesh position={[0, 0.26, 0]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.02, 0.02, 0.5, 6]} />
+          <meshStandardMaterial color={IRON} roughness={0.6} metalness={0.5} />
+        </mesh>
+        {[-1, 1].map((side) => (
+          <group key={side} position={[0, -0.33, 0]} rotation={[side * 0.9, 0, 0]}>
+            <mesh position={[0, 0.16, 0]}>
+              <cylinderGeometry args={[0.025, 0.025, 0.32, 6]} />
+              <meshStandardMaterial color={IRON} roughness={0.6} metalness={0.5} />
+            </mesh>
+            <mesh position={[0, 0.3, 0]} rotation={[side * 0.5, 0, 0]}>
+              <boxGeometry args={[0.04, 0.12, 0.1]} />
+              <meshStandardMaterial color={IRON} roughness={0.6} metalness={0.5} />
+            </mesh>
+          </group>
+        ))}
+      </group>
+      <mesh ref={rode} visible={false} name="anchor-rode">
+        <cylinderGeometry args={[0.025, 0.025, 1, 5]} />
+        <meshStandardMaterial color={ROPE} roughness={0.9} />
+      </mesh>
     </group>
   );
 }
