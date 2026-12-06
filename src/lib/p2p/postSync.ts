@@ -577,8 +577,10 @@ export class PostSyncManager {
         const post = applyBlogIdentity(rawPost);
         // A blocked node's posts are never stored, so never seeded or relayed.
         if (isAuthorBlocked(post.author)) continue;
-        // Private-project posts only arrive over the mesh's member-only path.
+        // Private-project posts only arrive over the mesh's member-only path,
+        // and an old public copy never overwrites a post that went private.
         if (isPrivateProjectContent(post)) continue;
+        if (isPrivateProjectContent(await get<Post>("posts", post.id))) continue;
 
         // Anti-resurrection + fadeout: refuse deleted posts and posts whose
         // author has faded here (unless favorited).

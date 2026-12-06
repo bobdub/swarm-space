@@ -9,6 +9,7 @@ const stores: Record<string, Map<string, unknown>> = { projects: db as Map<strin
 let currentUser: { id: string } | null = { id: "owner" };
 const sendPrivateProject = vi.fn();
 const broadcastProject = vi.fn();
+const forgetPublicContent = vi.fn();
 
 vi.mock("../store", () => ({
   put: vi.fn(async (store: string, value: { id?: string; fileId?: string }) => {
@@ -21,7 +22,7 @@ vi.mock("../store", () => ({
 vi.mock("../auth", () => ({ getCurrentUser: vi.fn(async () => currentUser) }));
 vi.mock("../achievements", () => ({ evaluateAchievementEvent: vi.fn(async () => {}) }));
 vi.mock("../p2p/swarmMesh.standalone", () => ({
-  getSwarmMeshStandalone: () => ({ sendPrivateProject, broadcastProject }),
+  getSwarmMeshStandalone: () => ({ sendPrivateProject, broadcastProject, forgetPublicContent }),
 }));
 
 import {
@@ -77,8 +78,12 @@ describe("private projects", () => {
     await expect(inviteProjectGuest(project.id, "guest")).rejects.toThrow(/owner/);
 
     currentUser = { id: "owner" };
+    sendPrivateProject.mockClear();
     const updated = await inviteProjectGuest(project.id, "guest");
     expect(updated?.members).toContain("guest");
+    await flush();
+    // The new guest is named so their device also gets the existing posts.
+    expect(sendPrivateProject).toHaveBeenCalledWith(expect.objectContaining({ id: project.id }), [], ["guest"]);
     expect(await canViewProject(updated!, "guest")).toBe(true);
     expect(await filterProjectsForViewer([updated!], "guest")).toHaveLength(1);
     expect(await filterProjectsForViewer([updated!], "someone-else")).toHaveLength(0);
@@ -93,7 +98,7 @@ describe("private projects", () => {
     const after = await removeProjectMember(project.id, "guest");
     await flush();
     expect(after?.members).not.toContain("guest");
-    expect(sendPrivateProject).toHaveBeenCalledWith(expect.objectContaining({ id: project.id }), ["guest"]);
+    expect(sendPrivateProject).toHaveBeenCalledWith(expect.objectContaining({ id: project.id }), ["guest"], []);
   });
 
   it("still lets anyone join a public project", async () => {
@@ -132,6 +137,7 @@ describe("private projects", () => {
     expect(comments.get("c1")?._privateProject).toBe(project.id);
     expect(comments.get("c2")?._privateProject).toBeUndefined();
     expect(manifests.get("m1")?._privateProject).toBe(project.id);
+    expect(forgetPublicContent).toHaveBeenCalledWith(["p1", "c1"]);
     expect(typeof stampPrivateProjectContent).toBe("function");
   });
 });

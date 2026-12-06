@@ -3491,7 +3491,7 @@ export class StandaloneSwarmMesh {
    * A peer who is offline now gets the current copy when they next prove
    * who they are (`sendPrivateProjectsToPeer`, `privateProjectLedger.ts`).
    */
-  sendPrivateProject(project: Record<string, unknown>, extraRecipients: string[] = []): void {
+  sendPrivateProject(project: Record<string, unknown>, extraRecipients: string[] = [], newMembers: string[] = []): void {
     const id = project.id as string;
     if (!id) return;
     const recipients = new Set<string>([
@@ -3509,6 +3509,8 @@ export class StandaloneSwarmMesh {
       try {
         conn.send(JSON.stringify({ type: 'private-project', project, from: this.peerId }));
         sent++;
+        // A just-invited guest also gets what was already written in the project.
+        if (newMembers.includes(userId) && isOnProject(project, userId)) void this.sendPrivateProjectBacklog(conn, id);
       } catch { /* peer dropped; they get it on next connect */ }
     }
     if (sent > 0) console.log(`[SwarmMesh] 🔒 Sent private project ${id} to ${sent} member peer(s)`);
@@ -3677,8 +3679,11 @@ export class StandaloneSwarmMesh {
   /** Every post and comment of a private project, for a member who just proved who they are. */
   private async sendPrivateProjectBacklog(conn: import('peerjs').DataConnection, projectId: string): Promise<void> {
     const { getAll } = await import('../store');
-    const posts = ((await getAll('posts')) as Array<Record<string, unknown>>).filter((p) => privateProjectOf(p) === projectId);
-    const comments = ((await getAll('comments')) as Array<Record<string, unknown>>).filter((c) => privateProjectOf(c) === projectId);
+    // Stop Support holds here too: this device never relays a post it opted out of.
+    const posts = ((await getAll('posts')) as Array<Record<string, unknown>>)
+      .filter((p) => privateProjectOf(p) === projectId && !isPostUnsupported(String(p.id)));
+    const comments = ((await getAll('comments')) as Array<Record<string, unknown>>)
+      .filter((c) => privateProjectOf(c) === projectId && !isPostUnsupported(String(c.postId)));
     for (const data of posts) {
       if (!conn.open) return;
       try { conn.send(JSON.stringify({ type: 'private-project-content', kind: 'post', data, from: this.peerId })); } catch { return; }
@@ -4141,6 +4146,13 @@ export class StandaloneSwarmMesh {
       const items = batch.map(live).filter((i): i is ContentItem => !!i);
       return items.length ? { type: 'content-push', items, from: this.peerId } : null;
     }));
+  }
+
+  /** Drop posts and comments that just went private from the public content store. */
+  forgetPublicContent(ids: string[]): void {
+    let changed = false;
+    for (const id of ids) if (this.contentStore.delete(id)) changed = true;
+    if (changed) this.emitContentChange();
   }
 
   /** A held item we may hand out: not unsupported here, author not blocked. */
@@ -5971,6 +5983,16 @@ export class StandaloneSwarmMesh {
         req.onerror = () => resolve(null);
       });
       const existingRecord = (existing ?? null) as Record<string, unknown> | null;
+      // An old public copy of a post that has since gone private keeps its
+      // stamp, and stays out of the public content store.
+      const keptPrivate = privateProjectOf(existingRecord);
+      if (keptPrivate && privateProjectOf(normalizedPostData) !== keptPrivate) {
+        if (!isPrivateProjectContent(normalizedPostData)) {
+          if (this.contentStore.delete(String(normalizedPostData.id))) this.emitContentChange();
+        }
+        db.close();
+        return;
+      }
       const incomingTs = Date.parse(String(normalizedPostData.editedAt ?? normalizedPostData.createdAt ?? '')) || 0;
       const existingTs = existingRecord
         ? Date.parse(String(existingRecord.editedAt ?? existingRecord.createdAt ?? '')) || 0

@@ -57,6 +57,7 @@ async function notifyAchievements(event: AchievementEvent): Promise<void> {
 async function broadcastProjectChange(
   project: Project,
   extraRecipients: string[] = [],
+  newMembers: string[] = [],
 ): Promise<void> {
   try {
     // Standalone swarm mesh — the actual runtime used by the app.
@@ -65,7 +66,7 @@ async function broadcastProjectChange(
     if ((project.settings?.visibility ?? "public") === "private") {
       // Private projects never enter the public content pipeline. They are
       // handed straight to the owner's and invited guests' own peers only.
-      mesh.sendPrivateProject?.(project as unknown as Record<string, unknown>, extraRecipients);
+      mesh.sendPrivateProject?.(project as unknown as Record<string, unknown>, extraRecipients, newMembers);
       return;
     }
     mesh.broadcastProject?.(project as unknown as Record<string, unknown>);
@@ -441,7 +442,7 @@ export async function addProjectMember(
   };
 
   await put("projects", updatedProject);
-  void broadcastProjectChange(updatedProject);
+  void broadcastProjectChange(updatedProject, [], [userId]);
   return updatedProject;
 }
 
@@ -609,6 +610,13 @@ export async function stampPrivateProjectContent(project: Project): Promise<void
   }
   const { markPrivateProjectManifests } = await import("./p2p/privateProjectContent");
   await markPrivateProjectManifests(manifestIds, project.id);
+  // Stop serving the copies the running mesh already holds in memory.
+  try {
+    const { getSwarmMeshStandalone } = await import("./p2p/swarmMesh.standalone");
+    getSwarmMeshStandalone().forgetPublicContent?.([...ids, ...comments.map((comment) => comment.id)]);
+  } catch (error) {
+    console.warn("[projects] failed to evict newly private content", error);
+  }
 }
 
 /**
