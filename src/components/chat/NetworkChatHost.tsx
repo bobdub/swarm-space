@@ -36,6 +36,18 @@ import { DirectMessageThread } from './DirectMessageThread';
 import { NO_LOOK } from '@/lib/brain/lookGuard';
 
 type RailMode = 'projects' | 'peers';
+
+/** "Private · 1 member · made 6 Dec": tells same-named projects apart and shows which are private. */
+function projectRailSubtitle(project: { settings?: { visibility?: string }; meta?: { createdAt?: string } }, memberCount: number): string {
+  const parts: string[] = [];
+  if (project.settings?.visibility === 'private') parts.push('Private');
+  parts.push(`${memberCount} member${memberCount === 1 ? '' : 's'}`);
+  const made = project.meta?.createdAt ? new Date(project.meta.createdAt) : null;
+  if (made && !Number.isNaN(made.getTime())) {
+    parts.push(`made ${made.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} ${made.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`);
+  }
+  return parts.join(' · ');
+}
 type Selection = { kind: 'room'; roomId: string; title: string } | { kind: 'peer'; peerId: string };
 
 const BRAIN_SELECTION: Selection = { kind: 'room', roomId: BRAIN_ROOM_ID, title: 'Brain Chat' };
@@ -317,7 +329,7 @@ function GlobalChatPanel({ onClose }: { onClose: () => void }): JSX.Element {
                         onClick={() => pick({ kind: 'room', roomId, title: project.name })}
                         icon={<Avatar avatarRef={project.profile?.avatarRef} username={project.name} size="sm" className="h-7 w-7" />}
                         title={project.name}
-                        subtitle={`${memberCount} member${memberCount === 1 ? '' : 's'}`}
+                        subtitle={projectRailSubtitle(project, memberCount)}
                         unread={roomUnread[roomId]}
                       />
                     ))

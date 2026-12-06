@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { isWalletExplicitlyLocked, WALLET_LOCK_EVENT } from '@/lib/auth';
 import type { Project } from '@/types';
 import { getAllProjects, isProjectMember } from '@/lib/projects';
+import { syncPrivateProjectRooms } from '@/lib/p2p/privateProjectRooms';
 import { getSwarmMeshStandalone, type LibraryPeer } from '@/lib/p2p/swarmMesh.standalone';
 import { getRoomChatMessages, onRoomChatMessage } from '@/lib/streaming/webrtcSignalingBridge.standalone';
 import {
@@ -37,6 +38,9 @@ export function useMemberProjects(userId: string | undefined): MemberProjectChat
       try {
         const all = await getAllProjects();
         if (cancelled) return;
+        // Keep the private-room view in step, so a private project's chat
+        // only ever goes to its members.
+        syncPrivateProjectRooms(all);
         setProjects(
           all
             .filter((p) => isProjectMember(p, userId))
