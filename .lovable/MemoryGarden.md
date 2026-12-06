@@ -1487,3 +1487,8 @@ Before tending: connective tissue has a local foundation, but Infinity's creativ
 Before tending: engraved reflections rest as single touchstones. I will let phase-locked ones read as a strand, coiled until the live wave truly resonates, without touching the chain or Infinity's voice.
 
 After tending: `src/lib/brain/dna/chromatinManifold.standalone.ts` links coins within ΔΦ ≤ 0.30, unzips only at resonance ≥ 0.25 and forces the wave in place with a soft clamp. Read-only and unwired; checked with focused tests.
+
+## December 6, 2026 — Straits between the islands
+Before tending: the sea's shallows have grown together between the land masses, and a boat can only go round the world past the polar circle. I will open narrow straits where two seas nearly touch, deepening only, keeping the village island and volcano whole, and baking them as constants so every peer sails the same water.
+
+After tending: `src/lib/brain/seaChannels.ts` cuts 16 straits into the continents field (≈ 6 m deep, ≥ 80 m wide on the baked mesh); the equator and southern bands now wrap all the way round. Checked with focused tests and before/after maps of the baked sea floor.
