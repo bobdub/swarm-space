@@ -34,6 +34,8 @@ vi.mock('@/lib/brain/earth', () => ({
   quatRotate: (_q: unknown, v: number[]) => v,
   worldPosToLocalNormal: (p: number[]) => { const r = Math.hypot(p[0], p[1], p[2]) || 1; return [p[0] / r, p[1] / r, p[2] / r]; },
 }));
+vi.mock('@/lib/brain/groundHeight', () => ({ groundElevationAt: () => 0 }));
+vi.mock('@/lib/brain/sea/seaSurface', () => ({ seaLevelAt: () => 0 }));
 vi.mock('@/lib/world/landPermissions', () => ({ canBuildAtWorldPoint: () => ({ ok: true }) }));
 vi.mock('@/lib/brain/uqrcPhysics', () => ({
   getBrainPhysics: () => ({

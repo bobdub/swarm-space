@@ -7,16 +7,8 @@ import { getHeldTool, subscribeHeldTool } from '@/lib/world/heldToolStore';
 import { isBoundaryMarker } from '@/lib/world/boundaryMarker';
 import { getToolTarget, setToolTarget, subscribeToolTarget } from '@/lib/world/toolTargetStore';
 import type { ToolTarget } from '@/lib/world/toolTargets';
-import { sampleSurfaceClass } from '@/lib/brain/surfaceClass';
-import { isBeachAt } from '@/lib/brain/beach';
-import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '@/lib/brain/volcanoOrgan';
-import { EARTH_RADIUS, getEarthPose, quatRotate, type Vec3 } from '@/lib/brain/earth';
-import {
-  digCellKeyFor,
-  getCarvedDepth,
-  hydrateCarvedCells,
-  shellAtDepth,
-} from '@/lib/world/carvedCellsStore';
+import { EARTH_RADIUS, getEarthPose, type Vec3 } from '@/lib/brain/earth';
+import { groundToolTargetAt, projectToGround, rayHitGround } from '@/lib/world/groundPick';
 
 
 function colliderFor(kind: string): [number, number, number] {
@@ -124,43 +116,15 @@ function SurfaceTarget({ selected }: { selected: Extract<ToolTarget, { kind: 'su
         position={[pose.center[0], pose.center[1], pose.center[2]]}
         onClick={(e) => {
           e.stopPropagation();
-          const hit: Vec3 = [e.point.x, e.point.y, e.point.z];
-          const dx = hit[0] - pose.center[0];
-          const dy = hit[1] - pose.center[1];
-          const dz = hit[2] - pose.center[2];
-          const r = Math.hypot(dx, dy, dz) || 1;
-          const local = quatRotate(pose.invSpinQuat, [dx / r, dy / r, dz / r]);
-          const surfaceClass = sampleSurfaceClass(local);
-          const beach = isBeachAt(local, getVolcanoOrgan(SHARED_VOLCANO_ANCHOR_ID));
-          const isWater = beach || surfaceClass === 'ocean' || surfaceClass === 'shore';
-          if (isWater) {
-            setToolTarget({
-              kind: 'surface',
-              id: `surface:water:${hit.map((v) => v.toFixed(2)).join(':')}`,
-              label: beach ? 'Beach · dig sand for salt' : surfaceClass === 'shore' ? 'Shore · water' : 'Water surface',
-              surfaceKind: 'water',
-              point: hit,
-            });
-            return;
-          }
-          // Bare ground resolves all the way down to an Earth shell so the
-          // sculpting predicate can answer "what am I digging through?".
-          hydrateCarvedCells();
-          const cellKey = digCellKeyFor(local);
-          const depth = getCarvedDepth(cellKey);
-          const shell = shellAtDepth(depth);
-          setToolTarget({
-            kind: 'shell',
-            id: `shell:${cellKey}`,
-            label: shell
-              ? `${shell.label} (n=${shell.n}) · ${depth.toFixed(1)} m`
-              : `Ground · ${depth.toFixed(1)} m`,
-            point: hit,
-            localNormal: local,
-            cellKey,
-            depth,
-            shellId: shell?.id ?? 'grass',
-          });
+          // This sphere sits at sea level, under the lifted land, so
+          // `e.point` is metres below the grass that was clicked. March the
+          // click ray down to the drawn ground (or the sea) instead.
+          const origin: Vec3 = [e.ray.origin.x, e.ray.origin.y, e.ray.origin.z];
+          const dir: Vec3 = [e.ray.direction.x, e.ray.direction.y, e.ray.direction.z];
+          const now = getEarthPose();
+          const hit = rayHitGround(origin, dir, e.distance + 1, now)
+            ?? projectToGround([e.point.x, e.point.y, e.point.z], now);
+          setToolTarget(groundToolTargetAt(hit, now));
         }}
       >
         <sphereGeometry args={[radius, 96, 64]} />

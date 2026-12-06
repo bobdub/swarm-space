@@ -25,6 +25,13 @@ export default function VirtualHub() {
   const [allowed, setAllowed] = useState(false);
   const [loading, setLoading] = useState(true);
 
+  // Fetch the page that "Leave" goes back to now, while the connection is
+  // fresh. After a long stay the network link can be dead or the deploy
+  // replaced, and leaving then waited forever on that chunk.
+  useEffect(() => {
+    void import("./ProjectDetail").catch(() => { /* lazy route retries */ });
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
     void (async () => {

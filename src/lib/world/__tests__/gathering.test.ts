@@ -45,6 +45,8 @@ vi.mock('@/lib/brain/earth', () => ({
   worldPosToLocalNormal: (p: number[]) => { const r = Math.hypot(p[0], p[1], p[2]) || 1; return [p[0] / r, p[1] / r, p[2] / r]; },
 }));
 const land = vi.hoisted(() => ({ ok: true }));
+vi.mock('@/lib/brain/groundHeight', () => ({ groundElevationAt: () => 0 }));
+vi.mock('@/lib/brain/sea/seaSurface', () => ({ seaLevelAt: () => 0 }));
 vi.mock('@/lib/world/landPermissions', () => ({
   canBuildAtWorldPoint: () => (land.ok ? { ok: true } : { ok: false, reason: 'Not your land.' }),
 }));

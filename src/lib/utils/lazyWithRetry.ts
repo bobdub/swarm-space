@@ -37,34 +37,73 @@ function shouldReload(): boolean {
   } catch { return true; }
 }
 
+/**
+ * How long a route chunk may take before we stop waiting. A fetch on a
+ * connection that died while the tab sat in the Brain for an hour (VPN,
+ * sleeping Wi-Fi, NAT timeout) can hang with no error at all, which left
+ * the page on the Suspense spinner forever. After this long we reload.
+ */
+export const CHUNK_IMPORT_TIMEOUT_MS = 15_000;
+
+class ChunkTimeoutError extends Error {
+  constructor() {
+    super('Timed out loading dynamically imported module');
+    this.name = 'ChunkTimeoutError';
+  }
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new ChunkTimeoutError()), ms);
+    promise.then(
+      (v) => { clearTimeout(timer); resolve(v); },
+      (e) => { clearTimeout(timer); reject(e); },
+    );
+  });
+}
+
+function hardReload(): Promise<never> | null {
+  if (!shouldReload() || typeof window === 'undefined') return null;
+  try {
+    // Cache-bust index.html so the browser fetches the new chunk map.
+    const url = new URL(window.location.href);
+    url.searchParams.set('_r', String(Date.now()));
+    window.location.replace(url.toString());
+    return new Promise<never>(() => { /* never resolves */ });
+  } catch {
+    try { window.location.reload(); } catch { /* noop */ }
+  }
+  return null;
+}
+
+/** The import with its retry, timeout and reload. Exposed for tests. */
+export async function importWithRetry<M>(factory: () => Promise<M>): Promise<M> {
+  try {
+    return await withTimeout(factory(), CHUNK_IMPORT_TIMEOUT_MS);
+  } catch (firstErr) {
+    if (!isChunkLoadError(firstErr)) throw firstErr;
+    let err = firstErr;
+    // A hung import cannot be retried in place (the browser hands back
+    // the same pending module), so go straight to a fresh page load.
+    if (!(firstErr instanceof ChunkTimeoutError)) {
+      await new Promise((r) => setTimeout(r, 350));
+      try {
+        return await withTimeout(factory(), CHUNK_IMPORT_TIMEOUT_MS);
+      } catch (err2) {
+        if (!isChunkLoadError(err2)) throw err2;
+        err = err2;
+      }
+    }
+    const reloading = hardReload();
+    if (reloading) return await reloading;
+    throw err;
+  }
+}
+
 export function lazyWithRetry<T extends ComponentType<unknown>>(
   factory: () => Promise<{ default: T }>,
 ) {
-  return lazy(async () => {
-    try {
-      return await factory();
-    } catch (err) {
-      if (!isChunkLoadError(err)) throw err;
-      await new Promise((r) => setTimeout(r, 350));
-      try {
-        return await factory();
-      } catch (err2) {
-        if (!isChunkLoadError(err2)) throw err2;
-        if (shouldReload() && typeof window !== 'undefined') {
-          try {
-            // Cache-bust index.html so the browser fetches the new chunk map.
-            const url = new URL(window.location.href);
-            url.searchParams.set('_r', String(Date.now()));
-            window.location.replace(url.toString());
-            return await new Promise<never>(() => { /* never resolves */ });
-          } catch {
-            try { window.location.reload(); } catch { /* noop */ }
-          }
-        }
-        throw err2;
-      }
-    }
-  });
+  return lazy(() => importWithRetry(factory));
 }
 
 /** Call once on successful boot to clear the reload guard. */
