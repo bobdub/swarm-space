@@ -3459,6 +3459,101 @@ export class StandaloneSwarmMesh {
   }
 
   /**
+   * Hand a private project to the owner's and invited guests' peers only.
+   * Private projects never enter the content store, so they are never
+   * re-gossiped to the wider mesh. `extraRecipients` lets a just-removed
+   * guest receive the copy that tells their device to drop the project.
+   */
+  sendPrivateProject(project: Record<string, unknown>, extraRecipients: string[] = []): void {
+    const id = project.id as string;
+    if (!id) return;
+    const recipients = new Set<string>([
+      ...(Array.isArray(project.members) ? (project.members as unknown[]).filter((m): m is string => typeof m === 'string') : []),
+      ...(typeof project.owner === 'string' ? [project.owner] : []),
+      ...extraRecipients,
+    ]);
+    const selfId = this.getLocalProfile().userId;
+    if (selfId) recipients.delete(selfId);
+    if (recipients.size === 0) return;
+    let sent = 0;
+    for (const [peerId, conn] of this.connections) {
+      const userId = this.library.get(peerId)?.userId;
+      if (!userId || !recipients.has(userId) || !conn.open) continue;
+      try {
+        conn.send(JSON.stringify({ type: 'private-project', project, from: this.peerId }));
+        sent++;
+      } catch { /* peer dropped; they get it on next connect */ }
+    }
+    if (sent > 0) console.log(`[SwarmMesh] 🔒 Sent private project ${id} to ${sent} member peer(s)`);
+  }
+
+  /** A peer just told us who they are: give them the private projects they belong to. */
+  private async sendPrivateProjectsToPeer(peerId: string, userId: string): Promise<void> {
+    try {
+      const selfId = this.getLocalProfile().userId;
+      if (!selfId || selfId === userId) return;
+      const { getAll } = await import('../store');
+      const projects = (await getAll('projects')) as Array<Record<string, unknown>>;
+      const conn = this.connections.get(peerId);
+      if (!conn?.open) return;
+      for (const project of projects) {
+        const settings = project.settings as { visibility?: string } | undefined;
+        if ((settings?.visibility ?? 'public') !== 'private') continue;
+        const members = Array.isArray(project.members) ? (project.members as unknown[]) : [];
+        const isMember = (id: string) => project.owner === id || members.includes(id);
+        // Only a member shares a private project, and only with another member.
+        if (!isMember(selfId) || !isMember(userId)) continue;
+        try { conn.send(JSON.stringify({ type: 'private-project', project, from: this.peerId })); } catch { return; }
+      }
+    } catch (err) {
+      console.warn('[SwarmMesh] sendPrivateProjectsToPeer failed', err);
+    }
+  }
+
+  private async handlePrivateProject(fromPeerId: string, msg: Record<string, unknown>): Promise<void> {
+    const project = msg.project as Record<string, unknown> | undefined;
+    if (!project || typeof project.id !== 'string') return;
+    const settings = project.settings as { visibility?: string } | undefined;
+    if ((settings?.visibility ?? 'public') !== 'private') return;
+    const selfId = this.getLocalProfile().userId;
+    if (!selfId) return;
+    // Only accept it from a peer who is themselves on the project.
+    const senderId = this.library.get(fromPeerId)?.userId;
+    const members = Array.isArray(project.members) ? (project.members as unknown[]) : [];
+    const isMember = (id: string) => project.owner === id || members.includes(id);
+    if (!senderId || !isMember(senderId)) return;
+    const { get } = await import('../store');
+    const existing = (await get('projects', project.id)) as Record<string, unknown> | undefined;
+    if (existing) {
+      // An update must come from the same owner, and only the owner changes who is in.
+      if (existing.owner !== project.owner) return;
+      const existingMembers = Array.isArray(existing.members) ? (existing.members as unknown[]) : [];
+      const membersChanged = existingMembers.length !== members.length || existingMembers.some((m) => !members.includes(m));
+      if (membersChanged && senderId !== project.owner) return;
+    }
+    if (isMember(selfId)) {
+      await this.writeProjectToDB(project);
+      return;
+    }
+    // The owner removed us: drop our local copy.
+    if (existing && senderId === existing.owner) await this.deleteProjectFromDB(project.id);
+  }
+
+  private async deleteProjectFromDB(id: string): Promise<void> {
+    try {
+      const db = await this.openDB();
+      if (!db.objectStoreNames.contains('projects')) { db.close(); return; }
+      const tx = db.transaction('projects', 'readwrite');
+      tx.objectStore('projects').delete(id);
+      await new Promise<void>((resolve) => { tx.oncomplete = () => resolve(); tx.onerror = () => resolve(); tx.onabort = () => resolve(); });
+      db.close();
+      window.dispatchEvent(new Event('p2p-projects-updated'));
+    } catch (err) {
+      console.warn('[SwarmMesh] Project DB delete error:', err);
+    }
+  }
+
+  /**
    * Pre-load every locally-stored public project into the content store so
    * the standard content-inventory exchange picks them up on each new peer
    * connection. Idempotent — call after start and after project mutations.
@@ -3758,6 +3853,7 @@ export class StandaloneSwarmMesh {
         case 'seeding-available': this.handleSeedingAvailable(from, msg); break;
         case 'library-exchange': void runCooperatively(this.handleLibraryExchangeSteps(from, msg)).catch(() => {}); break;
         case 'profile-exchange': this.handleProfileExchange(from, msg); break;
+        case 'private-project': void this.handlePrivateProject(from, msg); break;
         case 'heartbeat': this.handleHeartbeat(from); break;
         case 'goodbye': this.handlePeerGoodbye(from); break;
         case 'heartbeat-ack': this.handleHeartbeatAck(from); break;
@@ -4698,6 +4794,7 @@ export class StandaloneSwarmMesh {
       // Initial library exchange can precede profile arrival. Share the
       // updated active contact with other peers once its own identity arrives.
       if (this.toggles.libraryExchange) this.rebroadcastLibrary(fromPeerId);
+      if (userId) void this.sendPrivateProjectsToPeer(fromPeerId, userId);
       console.log(`[SwarmMesh] 👤 Profile received from ${fromPeerId}: ${displayName ?? username}`);
     }
   }

@@ -10,7 +10,7 @@ import { Search, Users, FolderOpen, TrendingUp, Loader2, Clock3 } from "lucide-r
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Project, Post } from "@/types";
-import { searchPublicProjects, filterPostsByProjectMembership } from "@/lib/projects";
+import { searchPublicProjects, filterPostsByProjectMembership, getBrowsableProjects } from "@/lib/projects";
 import { CreateProjectModal } from "@/components/CreateProjectModal";
 import { PublicCellsDirectory } from "@/components/explore/PublicCellsDirectory";
 import { PostCard } from "@/components/PostCard";
@@ -79,6 +79,8 @@ const Explore = () => {
 
   const activeRequestRef = useRef(0);
   const filtersRef = useRef(filters);
+  const viewerIdRef = useRef<string | null>(user?.id ?? null);
+  viewerIdRef.current = user?.id ?? null;
 
   useEffect(() => {
     filtersRef.current = filters;
@@ -91,7 +93,11 @@ const Explore = () => {
       setIsLoading(true);
       setErrorMessage(null);
       try {
-        const result = await searchPublicProjects(state);
+        // Include the viewer's own private projects (and ones they were
+        // invited into) so a new private project shows up after Create.
+        const result = await searchPublicProjects(state, {
+          loadProjects: () => getBrowsableProjects(viewerIdRef.current),
+        });
         if (activeRequestRef.current !== requestId) {
           return;
         }
@@ -275,6 +281,15 @@ const Explore = () => {
     }
     void loadProjects(filters);
   }, [filters, loadProjects, loadRecentPosts]);
+
+  // Signing in (or switching account) changes which private projects show.
+  const viewerId = user?.id ?? null;
+  const lastViewerRef = useRef(viewerId);
+  useEffect(() => {
+    if (lastViewerRef.current === viewerId) return;
+    lastViewerRef.current = viewerId;
+    void loadProjects(filtersRef.current);
+  }, [viewerId, loadProjects]);
 
   useEffect(() => {
     if (!didInitialLoadRef.current) return; // initial fetch handled above

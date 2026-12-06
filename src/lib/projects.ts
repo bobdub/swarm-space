@@ -3,7 +3,6 @@ import type { Post, Project } from "@/types";
 import { put, get, getAll, remove } from "./store";
 import { getCurrentUser } from "./auth";
 import type { AchievementEvent } from "./achievements";
-import { getConnectedUserIds } from "./connections";
 
 export type ExplorePopularityFilter =
   | "default"
@@ -54,12 +53,20 @@ async function notifyAchievements(event: AchievementEvent): Promise<void> {
  * as a first-class record (not piggybacked on a post message).
  * Lazy import to avoid circular deps with the P2P stack.
  */
-async function broadcastProjectChange(project: Project): Promise<void> {
-  if ((project.settings?.visibility ?? "public") === "private") return;
+async function broadcastProjectChange(
+  project: Project,
+  extraRecipients: string[] = [],
+): Promise<void> {
   try {
     // Standalone swarm mesh — the actual runtime used by the app.
     const { getSwarmMeshStandalone } = await import("./p2p/swarmMesh.standalone");
     const mesh = getSwarmMeshStandalone();
+    if ((project.settings?.visibility ?? "public") === "private") {
+      // Private projects never enter the public content pipeline. They are
+      // handed straight to the owner's and invited guests' own peers only.
+      mesh.sendPrivateProject?.(project as unknown as Record<string, unknown>, extraRecipients);
+      return;
+    }
     mesh.broadcastProject?.(project as unknown as Record<string, unknown>);
   } catch (err) {
     console.warn("[projects] broadcast failed", err);
@@ -160,6 +167,22 @@ export async function getUserProjects(): Promise<Project[]> {
 export async function getPublicProjects(): Promise<Project[]> {
   const allProjects = await getAllProjects();
   return allProjects.filter((p) => (p.settings?.visibility ?? "public") !== "private");
+}
+
+export function isPrivateProject(project: Project): boolean {
+  return (project.settings?.visibility ?? "public") === "private";
+}
+
+/**
+ * Projects the viewer can browse on Explore: every public project plus the
+ * private projects they own or were invited into. Without this, a freshly
+ * created private project vanished from Explore the moment it was saved.
+ */
+export async function getBrowsableProjects(viewerId: string | null | undefined): Promise<Project[]> {
+  const allProjects = await getAllProjects();
+  return allProjects.filter(
+    (project) => !isPrivateProject(project) || (viewerId ? isProjectMember(project, viewerId) : false),
+  );
 }
 
 function normalizeTag(value: string): string {
@@ -392,6 +415,15 @@ export async function addProjectMember(
     return project; // Already a member
   }
 
+  if (isPrivateProject(project)) {
+    // Nobody can let themselves into a private project: only the owner can
+    // invite a guest in.
+    const user = await getCurrentUser();
+    if (!user || !canManageProject(project, user.id)) {
+      throw new Error("This project is private. Only the owner can invite guests.");
+    }
+  }
+
   const updatedProject: Project = {
     ...project,
     members: [...project.members, userId],
@@ -439,7 +471,9 @@ export async function removeProjectMember(
   };
 
   await put("projects", updatedProject);
-  void broadcastProjectChange(updatedProject);
+  // A removed guest of a private project still gets this last copy, so their
+  // device sees they are no longer a member and drops the project.
+  void broadcastProjectChange(updatedProject, [userId]);
   return updatedProject;
 }
 
@@ -543,6 +577,22 @@ export async function joinPublicProject(
 }
 
 /**
+ * Owner-only: invite a guest into a project (private or public).
+ */
+export async function inviteProjectGuest(
+  projectId: string,
+  guestId: string,
+): Promise<Project | null> {
+  const project = await getProject(projectId);
+  if (!project) return null;
+  const user = await getCurrentUser();
+  if (!user || !canManageProject(project, user.id)) {
+    throw new Error("Only the project owner can invite guests.");
+  }
+  return addProjectMember(projectId, guestId);
+}
+
+/**
  * Whether `userId` is permitted to *start* a live feed inside the
  * project's brain hub. The owner can always start; members can only
  * start when the project's `liveFeedPolicy` is `"members-allowed"`.
@@ -561,81 +611,22 @@ interface CanViewProjectOptions {
 export async function canViewProject(
   project: Project,
   viewerId: string | null | undefined,
-  options: CanViewProjectOptions = {},
+  _options: CanViewProjectOptions = {},
 ): Promise<boolean> {
-  const visibility = project.settings?.visibility ?? "public";
-  if (visibility !== "private") {
+  if (!isPrivateProject(project)) {
     return true;
   }
-
-  if (!viewerId) {
-    return false;
-  }
-
-  if (isProjectMember(project, viewerId)) {
-    return true;
-  }
-
-  let connectedIds = options.connectedUserIds;
-  if (!connectedIds) {
-    try {
-      const ids = await getConnectedUserIds(viewerId);
-      connectedIds = new Set(ids);
-    } catch (error) {
-      console.warn(`[projects] Failed to load connections for viewer ${viewerId}`, error);
-      connectedIds = new Set();
-    }
-  }
-
-  if (connectedIds.has(project.owner)) {
-    return true;
-  }
-
-  for (const memberId of project.members) {
-    if (connectedIds.has(memberId)) {
-      return true;
-    }
-  }
-
-  return false;
+  // Private means private: only the owner and the guests they invited.
+  return viewerId ? isProjectMember(project, viewerId) : false;
 }
 
 export async function filterProjectsForViewer(
   projects: Project[],
   viewerId: string | null | undefined,
 ): Promise<Project[]> {
-  if (projects.length === 0) {
-    return [];
-  }
-
-  const visibilityIsPublic = (project: Project) => (project.settings?.visibility ?? "public") !== "private";
-
-  if (!viewerId) {
-    return projects.filter(visibilityIsPublic);
-  }
-
-  let connectedIds: Set<string> | undefined;
-  const requiresConnections = projects.some(
-    (project) => (project.settings?.visibility ?? "public") === "private" && !isProjectMember(project, viewerId),
+  return projects.filter(
+    (project) => !isPrivateProject(project) || (viewerId ? isProjectMember(project, viewerId) : false),
   );
-
-  if (requiresConnections) {
-    try {
-      connectedIds = new Set(await getConnectedUserIds(viewerId));
-    } catch (error) {
-      console.warn(`[projects] Failed to load connections for viewer ${viewerId}`, error);
-      connectedIds = new Set();
-    }
-  }
-
-  const visibleProjects = await Promise.all(
-    projects.map(async (project) => {
-      const canView = await canViewProject(project, viewerId, { connectedUserIds: connectedIds });
-      return canView ? project : null;
-    }),
-  );
-
-  return visibleProjects.filter((project): project is Project => project !== null);
 }
 
 export async function filterPostsByProjectMembership(
