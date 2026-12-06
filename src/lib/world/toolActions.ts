@@ -38,9 +38,13 @@ import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { emitImpactFx, emitSwingFx, type ImpactMaterial } from '@/lib/world/swingFxBus';
 import {
   carveCell,
+  fillCell,
+  getCarvedDepth,
   shellAtDepth,
   DIG_STEP_M,
+  DIRT_TO_GRASS_OVER,
 } from '@/lib/world/carvedCellsStore';
+import { getHarvested, restoreDraws, spendHarvestedDraws } from '@/lib/remix/harvestedInventory';
 import { getToolTarget, setToolTarget } from '@/lib/world/toolTargetStore';
 import { groundToolTargetAt, projectToGround } from '@/lib/world/groundPick';
 import { weatherCurvatureBoost } from '@/lib/world/weather';
@@ -1080,6 +1084,93 @@ async function digShell(
 }
 
 
+/** Bag key Dirt is held under. */
+const DIRT_KEY = 'good:dirt';
+
+/** True when the held tool can shovel Dirt back into a pit. */
+export function canFillPits(toolPrefabId: string): boolean {
+  return verbFor(toolPrefabId) === 'dig';
+}
+
+/** Dirt the player holds right now. */
+export function heldDirt(): number {
+  return Math.floor(getHarvested(DIRT_KEY));
+}
+
+/**
+ * The pit a fill would go into: the picked ground spot when it is a pit
+ * the player is still beside, otherwise the ground just in front of them.
+ * Null when neither is a pit.
+ */
+export function pitToFill(
+  toolPrefabId: string,
+  target: ToolTarget | null,
+  selfId?: string,
+): Extract<ToolTarget, { kind: 'shell' }> | null {
+  if (!canFillPits(toolPrefabId)) return null;
+  if (target?.kind === 'shell' && !isStaleGroundTarget(target.point, selfId) && getCarvedDepth(target.cellKey) > 0) {
+    return target;
+  }
+  const front = groundInFrontTarget(toolPrefabId, selfId);
+  if (front?.kind === 'shell' && getCarvedDepth(front.cellKey) > 0) return front;
+  return null;
+}
+
+/**
+ * Shovel one Dirt from the bag back into a pit, raising its floor one
+ * step. After `DIRT_TO_GRASS_OVER` Dirt the pit grasses over by itself
+ * (see `carvedCellsStore.fillCell`). Honours the same land rule as digging.
+ */
+export async function fillPitWithDirt(
+  toolPrefabId: string,
+  target: ToolTarget | null,
+  selfId?: string,
+): Promise<boolean> {
+  const prefab = getPrefab(toolPrefabId);
+  if (!prefab) return false;
+  if (!canFillPits(toolPrefabId)) {
+    toast.message(prefab.label, { description: 'Use a shovel to fill a pit.' });
+    return false;
+  }
+  const pit = pitToFill(toolPrefabId, target, selfId);
+  if (!pit) {
+    swingProgress(toolPrefabId, prefab.label, 'There is no pit here to fill. Stand beside one, or tap it.');
+    return false;
+  }
+  if (landBlocks(pit.point, selfId)) return false;
+
+  const draws = spendHarvestedDraws([{ symbol: DIRT_KEY, count: 1 }]);
+  if (!draws) {
+    swingProgress(toolPrefabId, prefab.label, 'You have no Dirt. Dig some up with the shovel first.');
+    return false;
+  }
+  const filled = fillCell(pit.cellKey);
+  if (!filled) {
+    // The pit closed on its own a moment ago: keep the Dirt.
+    restoreDraws(draws);
+    swingProgress(toolPrefabId, prefab.label, 'This pit has already grown over.');
+    return false;
+  }
+
+  const up = unitFrom(pit.point);
+  const probe = resolveSwingProbe(pit.point, up, prefab.color, prefab.mass);
+  emitTargetImpact(pit.point, up, prefab.color, probe.intensity, 'fill', true, 'soil');
+
+  let line: string;
+  if (!filled.cell) line = 'Filled the pit level · −1 Dirt.';
+  else if (filled.startedGrassing) line = 'Filled in enough · −1 Dirt. Grass will slowly grow over this pit.';
+  else if (filled.filledDirt < DIRT_TO_GRASS_OVER) {
+    line = `Filled in · −1 Dirt. ${filled.filledDirt} of ${DIRT_TO_GRASS_OVER} Dirt before grass starts to grow.`;
+  } else line = 'Filled in · −1 Dirt. Grass is growing over this pit.';
+  swingSuccess(toolPrefabId, prefab.label, line);
+
+  const depth = filled.cell?.depth ?? 0;
+  const floor = shellAtDepth(depth);
+  setToolTarget(filled.cell
+    ? { ...pit, depth, shellId: floor?.id ?? pit.shellId, label: `${floor?.label ?? 'Ground'} (n=${floor?.n ?? 0}) · ${depth.toFixed(1)} m` }
+    : null);
+  return true;
+}
 
 export async function swingToolInAir(toolPrefabId: string, selfId?: string): Promise<boolean> {
   const prefab = getPrefab(toolPrefabId);
