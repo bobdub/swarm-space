@@ -2,13 +2,15 @@ import type { Notification } from '@/types';
 import { getCallAudioContext } from '@/lib/webrtc/sharedAudioContext';
 import { loadHubPrefs, saveHubPrefs } from '@/lib/virtualHub/avatars';
 import { getCurrentUser } from '@/lib/auth';
-import { createRecordedSound, publicSoundUrl } from '@/lib/audio/recordedSound';
+import { createRecordedSound, publicSoundUrl, type RecordedSound } from '@/lib/audio/recordedSound';
 
 /**
  * Notification roar: a short dragon roar (`public/sounds/notification-roar.mp3`,
  * about 3.3 s) when a new inbox notification arrives for the signed-in
  * person from someone else (reactions, comments, mentions, follows, tips,
- * credits, badges). Chat lines keep the bird chirp (`brain/chatChirp.ts`).
+ * badges). Money arriving (tips, transfers, credits) plays a low rumble
+ * instead (`public/sounds/notification-hoard.mp3`, about 2.7 s), the dragon
+ * over its hoard. Chat lines keep the bird chirp (`brain/chatChirp.ts`).
  * Plays through the one shared call AudioContext, stays silent until the
  * browser lets that context run, and roars at most once per
  * ROAR_MIN_GAP_MS so a sync catching up many notices is one roar.
@@ -25,7 +27,18 @@ export const ROAR_TYPES: ReadonlySet<Notification['type']> = new Set<Notificatio
   'credits_received', 'wallet_deposit', 'badge_unlocked',
 ]);
 
+/** Kinds that play the hoard rumble in place of the roar: money arriving. */
+export const HOARD_TYPES: ReadonlySet<Notification['type']> = new Set<Notification['type']>([
+  'credits_received', 'wallet_deposit',
+]);
+
 export const notificationRoarSound = createRecordedSound(publicSoundUrl('notification-roar.mp3'), ROAR_PEAK_GAIN, 'notificationRoar');
+export const notificationHoardSound = createRecordedSound(publicSoundUrl('notification-hoard.mp3'), ROAR_PEAK_GAIN, 'notificationRoar');
+
+/** Which recording a roaring notice plays. */
+export function soundFor(type: Notification['type']): RecordedSound {
+  return HOARD_TYPES.has(type) ? notificationHoardSound : notificationRoarSound;
+}
 
 export function isNotificationRoarEnabled(): boolean {
   try { return loadHubPrefs().notificationRoar !== false; } catch { return true; }
@@ -51,6 +64,7 @@ let lastRoarAt: number | null = null;
 export function resetNotificationRoar(): void {
   lastRoarAt = null;
   notificationRoarSound.reset();
+  notificationHoardSound.reset();
 }
 
 function silent(reason: string): false {
@@ -70,12 +84,13 @@ function stillWanted(n: RoarNotice): boolean {
 }
 
 function playWhenReady(ctx: AudioContext, n: RoarNotice): void {
-  if (notificationRoarSound.play(ctx)) return;
-  // First roar of the session: decode, then play (a short, one-off delay).
-  void notificationRoarSound.load(ctx).then((buf) => {
+  const sound = soundFor(n.type);
+  if (sound.play(ctx)) return;
+  // First play of this sound: decode, then play (a short, one-off delay).
+  void sound.load(ctx).then((buf) => {
     if (!buf || ctx.state !== 'running') return;
     if (!stillWanted(n)) { silent('no longer wanted after loading'); return; }
-    notificationRoarSound.play(ctx);
+    sound.play(ctx);
   });
 }
 
