@@ -203,10 +203,27 @@ export class SemanticLattice {
   private readonly pairs = new Map<string, PairStat>();
   private readonly triads = new Map<string, RelationalTriad>();
   private ingestCount = 0;
+  private geometryRevision = 0;
 
   get size(): number { return this.words.size; }
   get pairCount(): number { return this.pairs.size; }
   get triadCount(): number { return this.triads.size; }
+  /** Invalidates read-only projections after learning or restoration. */
+  get revision(): number { return this.geometryRevision; }
+
+  /** Project only already-learned content words; never seed or move a node. */
+  projectInto(text: string, target: Float32Array): Float32Array {
+    target.fill(0);
+    let count = 0;
+    for (const word of new Set(contentWords(text))) {
+      const node = this.words.get(word);
+      if (!node) continue;
+      count++;
+      for (let d = 0; d < Math.min(target.length, SEMANTIC_DIM); d++) target[d] += node.pos[d];
+    }
+    if (count) for (let d = 0; d < target.length; d++) target[d] /= count;
+    return target;
+  }
 
   private node(word: string): WordNode {
     let n = this.words.get(word);
@@ -241,6 +258,7 @@ export class SemanticLattice {
       }
     }
     this.ingestCount++;
+    this.geometryRevision++;
     this.enforceCaps();
   }
 
@@ -408,6 +426,7 @@ export class SemanticLattice {
   restore(snapshot: unknown): void {
     const snap = snapshot as Partial<SemanticLatticeSnapshot> | null;
     if (!snap || snap.v !== 1) return;
+    this.geometryRevision++;
     for (const entry of Array.isArray(snap.words) ? snap.words : []) {
       const [word, mass, pos] = entry ?? [];
       if (typeof word !== 'string' || !Number.isFinite(mass) || !Array.isArray(pos) || pos.length !== SEMANTIC_DIM) continue;

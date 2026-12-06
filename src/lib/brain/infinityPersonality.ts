@@ -77,6 +77,8 @@ export interface RealizationContext {
   coreMemories?: Set<string>;
   /** Phase 4: attentional routing weight of the peers that carried a line. */
   routing?: (voices: string[] | undefined) => number;
+  /** Cognitive DNA biases only candidates already admitted by relevance. */
+  cognitiveSupport?: (text: string) => number;
 }
 
 /**
@@ -112,7 +114,8 @@ export function rankExpressions(expressions: LearnedExpression[], context: Reali
     // Stable personality favors concise, well-supported expressions. No padding.
     const support = Math.min(1, expression.weight / 5);
     const cadence = 1 / (1 + expression.text.length / 400);
-    const score = coverage * 4 + support * 0.3 + cadence * coherence * 0.2;
+    const score = coverage * 4 + support * 0.3 + cadence * coherence * 0.2
+      + (context.cognitiveSupport?.(expression.text) ?? 0);
     return [{ expression, score }];
   });
   if (!ranked.length) return context.semantic ? bridgeThroughBasins(expressions, context, prompt, wanted) : [];
@@ -153,7 +156,8 @@ function bridgeThroughBasins(
     }
     if (reach <= 0) return [];
     const support = Math.min(1, expression.weight / 5);
-    return [{ expression, score: (reach / wanted.size) * 4 + support * 0.3 }];
+    return [{ expression, score: (reach / wanted.size) * 4 + support * 0.3
+      + (context.cognitiveSupport?.(expression.text) ?? 0) }];
   });
   return prioritized(ranked, context).slice(0, 4).map(item => item.expression);
 }

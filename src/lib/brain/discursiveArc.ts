@@ -48,6 +48,7 @@ export interface ArcContext {
   coreMemories?: Set<string>;
   /** Phase 4: attentional routing weight of the peers that carried a line. */
   routing?: (voices: string[] | undefined) => number;
+  cognitiveSupport?: (text: string) => number;
 }
 
 export type ArcStop = 'complete' | 'shear' | 'unsupported';
@@ -92,6 +93,7 @@ function wholeCandidates(p: Picker, prompt: string, eligible: (text: string) => 
     semantic: p.ctx.semantic,
     coreMemories: p.ctx.coreMemories,
     routing: p.ctx.routing,
+    cognitiveSupport: p.ctx.cognitiveSupport,
   });
   return routeCandidates(ranked, p.ctx.coreMemories, p.ctx.routing).map(e => e.text)
     .filter(t => !p.spoken.has(norm(t)) && !echoesPrompt(t, p.ctx.prompt));
