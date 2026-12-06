@@ -42,6 +42,7 @@ import {
   DIG_STEP_M,
 } from '@/lib/world/carvedCellsStore';
 import { getToolTarget, setToolTarget } from '@/lib/world/toolTargetStore';
+import { groundToolTargetAt, projectToGround } from '@/lib/world/groundPick';
 import { weatherCurvatureBoost } from '@/lib/world/weather';
 import { isBeachAt } from '@/lib/brain/beach';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '@/lib/brain/volcanoOrgan';
@@ -241,6 +242,25 @@ function pointInFrontOfSelf(selfId: string | undefined, reach: number): { point:
     ],
     up,
   };
+}
+
+/**
+ * The diggable ground just in front of the player, for a dig or mine tool
+ * swung with no target. Null on water, for other verbs, or where the
+ * player may not alter the land (the swing then stays a harmless air
+ * swing instead of a refusal on every stroke).
+ */
+export function groundInFrontTarget(toolPrefabId: string, selfId?: string): ToolTarget | null {
+  const verb = verbFor(toolPrefabId);
+  if (verb !== 'dig' && verb !== 'mine') return null;
+  const spot = pointInFrontOfSelf(selfId, 1.25);
+  if (!spot || !selfId) return null;
+  const target = groundToolTargetAt(projectToGround(spot.point));
+  if (target.kind !== 'shell') return null;
+  // Falling, or facing over a ledge: the ground below can be far away.
+  if (isStaleGroundTarget(target.point, selfId)) return null;
+  if (!canBuildAtWorldPoint(target.point, selfId).ok) return null;
+  return target;
 }
 
 /**
@@ -456,6 +476,9 @@ export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget
     target = null;
   }
   if (!target) target = resolveNearbyTarget(toolPrefabId, selfId);
+  // A pick or shovel swung with nothing picked and nothing in reach works
+  // the ground just in front of the player, so "stand and swing" digs.
+  if (!target) target = groundInFrontTarget(toolPrefabId, selfId);
   if (!target) {
     // A shovel swung on the beach with nothing picked scoops the sand
     // just in front of the player.
