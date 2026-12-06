@@ -38,7 +38,26 @@ export interface CarvedCell {
   shellId: string;
   /** Last mutation time (ms). */
   updatedAt: number;
+  /** Dirt put back into the pit since it was last dug. */
+  filledDirt?: number;
+  /** When the pit began grassing over (ms); set once enough Dirt went in. */
+  grassFrom?: number;
+  /** Pit depth (m) at `grassFrom`. */
+  grassDepth?: number;
+  /** How fast the floor rises while grassing over (m per ms). */
+  grassRate?: number;
 }
+
+/** Depth one Dirt fills back in (m): the same as one dig step takes out. */
+export const FILL_STEP_M = DIG_STEP_M;
+/** Dirt a pit needs put back in before it starts grassing over by itself. */
+export const DIRT_TO_GRASS_OVER = 3;
+/** About how long a filled pit takes to grass over completely (ms). */
+export const GRASS_OVER_MS = 60 * 60 * 1000;
+/** The slowest a pit grasses over: one dig step every ten minutes. */
+const MIN_GRASS_RATE = DIG_STEP_M / (10 * 60 * 1000);
+/** A pit shallower than this is level ground again. */
+const CLOSED_EPS_M = 0.05;
 
 const STORAGE_KEY = 'brain.carvedCells.v1';
 const WRITE_THROTTLE_MS = 2500;
@@ -110,6 +129,8 @@ export function hydrateCarvedCells(): void {
       if (!Number.isFinite(c.depth)) continue;
       cells.set(c.cellKey, c);
     }
+    // Pits kept grassing over while the browser was closed.
+    settleCarvedCells();
     notify();
   } catch (err) {
     console.warn('[carvedCells] hydrate failed', err);
@@ -120,8 +141,36 @@ export function listCarvedCells(): CarvedCell[] {
   return Array.from(cells.values());
 }
 
-export function getCarvedDepth(cellKey: string): number {
-  return cells.get(cellKey)?.depth ?? 0;
+export function getCarvedDepth(cellKey: string, now: number = Date.now()): number {
+  const c = cells.get(cellKey);
+  return c ? liveDepth(c, now) : 0;
+}
+
+export function getCarvedCell(cellKey: string): CarvedCell | undefined {
+  return cells.get(cellKey);
+}
+
+/** True while a pit is grassing over by itself. */
+export function isGrassingOver(cell: CarvedCell): boolean {
+  return Number.isFinite(cell.grassFrom) && Number.isFinite(cell.grassDepth) && Number.isFinite(cell.grassRate);
+}
+
+/**
+ * How deep a pit is at `now`. A grassing pit is a pure function of when it
+ * started, how deep it was then and its rate, so a closed browser catches
+ * up on reload with nothing ticking in the background.
+ */
+export function liveDepth(cell: CarvedCell, now: number = Date.now()): number {
+  if (!isGrassingOver(cell)) return cell.depth;
+  const elapsed = Math.max(0, now - (cell.grassFrom as number));
+  return Math.max(0, (cell.grassDepth as number) - elapsed * (cell.grassRate as number));
+}
+
+/** Floor colour of a pit: sprouting grass, fill dirt, or the shell dug to. */
+function floorShellId(depth: number, filledDirt: number, grassing: boolean): string {
+  if (grassing) return 'grass';
+  if (filledDirt > 0) return 'dirt';
+  return shellAtDepth(depth)?.id ?? 'unknown';
 }
 
 /**
@@ -131,7 +180,9 @@ export function getCarvedDepth(cellKey: string): number {
 export function carveCell(localNormal: Vec3, step: number = DIG_STEP_M): CarvedCell | null {
   const cellKey = digCellKeyFor(localNormal);
   const prev = cells.get(cellKey);
-  const depth = (prev?.depth ?? 0) + Math.max(0.1, step);
+  // Digging into a pit undoes any filling: it stops grassing over and the
+  // Dirt count starts again.
+  const depth = (prev ? liveDepth(prev) : 0) + Math.max(0.1, step);
   if (depth > DIG_MAX_DEPTH_M) return null;
   const shell = shellAtDepth(depth);
   const next: CarvedCell = {
@@ -145,6 +196,89 @@ export function carveCell(localNormal: Vec3, step: number = DIG_STEP_M): CarvedC
   notify();
   scheduleWrite();
   return next;
+}
+
+export interface FillResult {
+  /** The pit after filling, or null when it is level ground again. */
+  cell: CarvedCell | null;
+  /** Dirt put into this pit so far (counting this one). */
+  filledDirt: number;
+  /** True when this Dirt is the one that started it grassing over. */
+  startedGrassing: boolean;
+}
+
+/**
+ * Put one Dirt back into a pit: the floor rises one step. Once
+ * `DIRT_TO_GRASS_OVER` Dirt has gone in, the pit starts grassing over by
+ * itself and closes in about `GRASS_OVER_MS`. Returns null when there is no
+ * pit at this cell. Spending the Dirt is the caller's job.
+ */
+export function fillCell(cellKey: string, now: number = Date.now()): FillResult | null {
+  const prev = cells.get(cellKey);
+  if (!prev) return null;
+  const before = liveDepth(prev, now);
+  if (before <= CLOSED_EPS_M) {
+    cells.delete(cellKey);
+    notify();
+    scheduleWrite();
+    return null;
+  }
+  const filledDirt = (prev.filledDirt ?? 0) + 1;
+  const depth = before - FILL_STEP_M;
+  if (depth <= CLOSED_EPS_M) {
+    cells.delete(cellKey);
+    notify();
+    scheduleWrite();
+    return { cell: null, filledDirt, startedGrassing: false };
+  }
+  const wasGrassing = isGrassingOver(prev);
+  const grassing = wasGrassing || filledDirt >= DIRT_TO_GRASS_OVER;
+  const next: CarvedCell = {
+    cellKey,
+    normal: prev.normal,
+    depth,
+    shellId: floorShellId(depth, filledDirt, grassing),
+    updatedAt: now,
+    filledDirt,
+  };
+  if (grassing) {
+    next.grassFrom = now;
+    next.grassDepth = depth;
+    // Keep the pace a pit started with, so more Dirt only ever speeds it up.
+    next.grassRate = wasGrassing
+      ? (prev.grassRate as number)
+      : Math.max(MIN_GRASS_RATE, depth / GRASS_OVER_MS);
+  }
+  cells.set(cellKey, next);
+  notify();
+  scheduleWrite();
+  return { cell: next, filledDirt, startedGrassing: grassing && !wasGrassing };
+}
+
+/**
+ * Bring grassing pits up to date: write their live depth back and drop the
+ * ones that have closed. Cheap; the renderer calls it every few seconds.
+ * Returns true when anything changed.
+ */
+export function settleCarvedCells(now: number = Date.now()): boolean {
+  let changed = false;
+  for (const [key, c] of cells) {
+    if (!isGrassingOver(c)) continue;
+    const depth = liveDepth(c, now);
+    if (depth <= CLOSED_EPS_M) {
+      cells.delete(key);
+      changed = true;
+      continue;
+    }
+    if (Math.abs(depth - c.depth) < 0.01) continue;
+    cells.set(key, { ...c, depth });
+    changed = true;
+  }
+  if (changed && hydrated) {
+    notify();
+    scheduleWrite();
+  }
+  return changed;
 }
 
 /** Merge a peer-authored carve (last-writer-wins on depth). */

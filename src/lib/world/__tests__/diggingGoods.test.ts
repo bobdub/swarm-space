@@ -46,15 +46,32 @@ vi.mock('@/lib/brain/uqrcPhysics', () => ({
 }));
 vi.mock('@/lib/world/swingFxBus', () => ({ emitImpactFx: vi.fn(), emitSwingFx: vi.fn() }));
 const floor = vi.hoisted(() => ({ shellId: 'soil' }));
+const pit = vi.hoisted(() => ({ depth: 0, filled: 0, fills: 0, shellDepths: [] as number[] }));
 vi.mock('@/lib/world/carvedCellsStore', () => ({
   carveCell: () => ({ cellKey: 'c1', depth: 5, shellId: floor.shellId }),
-  shellAtDepth: () => ({ id: floor.shellId, label: floor.shellId, n: 1, sharpnessThreshold: 0 }),
+  shellAtDepth: (d: number) => {
+    pit.shellDepths.push(d);
+    return { id: floor.shellId, label: floor.shellId, n: 1, sharpnessThreshold: 0 };
+  },
+  getCarvedDepth: () => pit.depth,
+  fillCell: () => {
+    if (pit.depth <= 0) return null;
+    pit.fills += 1;
+    pit.filled += 1;
+    pit.depth = Math.max(0, pit.depth - 0.5);
+    return {
+      cell: pit.depth > 0 ? { cellKey: 'c1', depth: pit.depth, shellId: 'dirt' } : null,
+      filledDirt: pit.filled,
+      startedGrassing: pit.filled === 3,
+    };
+  },
   DIG_STEP_M: 0.5,
+  DIRT_TO_GRASS_OVER: 3,
 }));
 vi.mock('@/lib/world/weather', () => ({ weatherCurvatureBoost: () => 0 }));
 vi.mock('@/lib/world/henHunting', () => ({ tryCatchNearbyHen: () => false, tryTakeNestEgg: () => false }));
 
-import { applyToolToTarget, digYieldForShell, goldToolRefusal } from '@/lib/world/toolActions';
+import { applyToolToTarget, digYieldForShell, fillPitWithDirt, goldToolRefusal } from '@/lib/world/toolActions';
 import { _resetHarvestedForTest, getHarvested, recordHarvestForResource } from '@/lib/remix/harvestedInventory';
 import { checkAffordable, formatCost, gatheredGoodTotals, GATHERED_GOODS, prefabCost, spendMaterials } from '@/lib/world/materials';
 import { getToolTarget, setToolTarget } from '@/lib/world/toolTargetStore';
@@ -84,6 +101,68 @@ beforeEach(() => {
   impact.calls = 0;
   surface.cls = 'land';
   floor.shellId = 'soil';
+  pit.depth = 0;
+  pit.filled = 0;
+  pit.fills = 0;
+  pit.shellDepths = [];
+  toastFns.message.mockClear();
+  toastFns.success.mockClear();
+});
+
+describe('filling a pit with Dirt', () => {
+  const pitTarget: ToolTarget = { ...ground, depth: 5 };
+
+  it('a shovel puts one Dirt from the bag into the pit', async () => {
+    pit.depth = 5;
+    recordHarvestForResource('dirt', 2);
+    expect(await fillPitWithDirt(SHOVEL, pitTarget)).toBe(true);
+    expect(pit.fills).toBe(1);
+    expect(getHarvested('good:dirt')).toBe(1);
+    expect(toastFns.success.mock.calls.at(-1)?.[1]?.description).toMatch(/1 of 3 Dirt/);
+  });
+
+  it('says when grass starts to grow', async () => {
+    pit.depth = 5;
+    pit.filled = 2;
+    recordHarvestForResource('dirt', 1);
+    await fillPitWithDirt(SHOVEL, pitTarget);
+    expect(toastFns.success.mock.calls.at(-1)?.[1]?.description).toMatch(/Grass will slowly grow/);
+  });
+
+  it('needs Dirt in the bag', async () => {
+    pit.depth = 5;
+    expect(await fillPitWithDirt(SHOVEL, pitTarget)).toBe(false);
+    expect(pit.fills).toBe(0);
+    expect(toastFns.message.mock.calls.at(-1)?.[1]?.description).toMatch(/no Dirt/);
+  });
+
+  it('spends nothing where there is no pit', async () => {
+    recordHarvestForResource('dirt', 1);
+    expect(await fillPitWithDirt(SHOVEL, ground)).toBe(false);
+    expect(getHarvested('good:dirt')).toBe(1);
+  });
+
+  it('only a shovel fills', async () => {
+    pit.depth = 5;
+    recordHarvestForResource('dirt', 1);
+    expect(await fillPitWithDirt(PICK, pitTarget)).toBe(false);
+    expect(getHarvested('good:dirt')).toBe(1);
+  });
+
+  it('digging a picked pit cuts the floor where it is now, after it has grassed up', async () => {
+    pit.depth = 2;
+    await applyToolToTarget(SHOVEL, { ...ground, depth: 5 });
+    expect(pit.shellDepths[0]).toBe(2);
+  });
+
+  it('a pit filled level clears the picked spot', async () => {
+    pit.depth = 0.5;
+    recordHarvestForResource('dirt', 1);
+    setToolTarget(pitTarget);
+    await fillPitWithDirt(SHOVEL, pitTarget);
+    expect(getToolTarget()).toBeNull();
+    expect(toastFns.success.mock.calls.at(-1)?.[1]?.description).toMatch(/level/);
+  });
 });
 
 describe('dig yields by shell', () => {

@@ -3,6 +3,8 @@
  * held in the player's hand. Exposes:
  *   • Use   — applies the tool's verb to the currently selected
  *             placement (selectedBlockId in builder state).
+ *   • Fill  — shovels only: puts one Dirt from the bag back into the pit
+ *             picked or in front of the player (see `fillPitWithDirt`).
  *   • Drop  — puts the tool down in front of the player and clears the
  *             hand slot. A village NPC without that kind of tool may
  *             walk over and collect it.
@@ -20,7 +22,14 @@ import {
   type HeldTool,
 } from '@/lib/world/heldToolStore';
 import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
-import { applyToolToTarget, dropHeldToolOnGround } from '@/lib/world/toolActions';
+import {
+  applyToolToTarget,
+  canFillPits,
+  dropHeldToolOnGround,
+  fillPitWithDirt,
+  heldDirt,
+} from '@/lib/world/toolActions';
+import { subscribeHarvested } from '@/lib/remix/harvestedInventory';
 import { getToolTarget, setToolTarget, subscribeToolTarget } from '@/lib/world/toolTargetStore';
 import type { ToolTarget } from '@/lib/world/toolTargets';
 import {
@@ -42,6 +51,8 @@ export function HeldToolHUD({ selectedPlacementId, selfId }: HeldToolHUDProps) {
   const [target, setTarget] = useState<ToolTarget | null>(() => getToolTarget());
   useEffect(() => subscribeHeldTool(setHeld), []);
   useEffect(() => subscribeToolTarget(setTarget), []);
+  const [dirt, setDirt] = useState<number>(() => heldDirt());
+  useEffect(() => subscribeHarvested(() => setDirt(heldDirt())), []);
 
   if (!held) return null;
   const prefab = getPrefab(held.prefabId);
@@ -56,6 +67,10 @@ export function HeldToolHUD({ selectedPlacementId, selfId }: HeldToolHUDProps) {
     // Null target → swing in the air in front of the user. selfId lets
     // toolActions probe the UQRC field at the player's forward swing point.
     await applyToolToTarget(held.prefabId, target, selfId);
+  };
+
+  const onFill = async () => {
+    await fillPitWithDirt(held.prefabId, target, selfId);
   };
 
   const onDrop = async () => {
@@ -83,6 +98,26 @@ export function HeldToolHUD({ selectedPlacementId, selfId }: HeldToolHUDProps) {
       >
         <ToolIcon className="h-4 w-4" aria-hidden="true" data-testid="held-tool-icon" />
       </Button>
+      {canFillPits(held.prefabId) && (
+        <Button
+          type="button"
+          size="icon"
+          variant="secondary"
+          onClick={onFill}
+          className="relative h-8 w-8 rounded-full text-sm"
+          aria-label={`Fill the pit with Dirt (${dirt} held)`}
+          title={`Fill pit · 1 Dirt (${dirt} held)`}
+          data-testid="held-tool-fill"
+        >
+          <span aria-hidden="true">🟫</span>
+          <span
+            className="absolute -bottom-1 -right-1 min-w-[16px] rounded-full bg-background px-1 text-[9px] leading-4 text-foreground shadow"
+            aria-hidden="true"
+          >
+            {dirt}
+          </span>
+        </Button>
+      )}
       <span
         className="flex h-5 w-5 items-center justify-center rounded-full border border-border/50"
         style={{ backgroundColor: prefab.color }}

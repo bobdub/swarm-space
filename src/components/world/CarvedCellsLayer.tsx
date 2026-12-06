@@ -4,7 +4,9 @@
  * A pit is drawn as an open shaft: coloured wall bands for each Earth
  * shell the hole has passed through, plus a floor disc tinted with the
  * current shell. That IS the verification of the stratigraphy — the
- * player sees Grass → Soil → Dirt → Mixed Earth as they dig.
+ * player sees Grass → Soil → Dirt → Mixed Earth as they dig. A pit being
+ * filled shows a Dirt floor, and one grassing over a green floor that
+ * rises until the pit is gone.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -14,6 +16,7 @@ import {
   listCarvedCells,
   hydrateCarvedCells,
   subscribeCarvedCells,
+  settleCarvedCells,
   type CarvedCell,
 } from '@/lib/world/carvedCellsStore';
 import { EARTH_SHELLS } from '@/lib/brain/earthShells';
@@ -52,6 +55,13 @@ export function CarvedCellsLayer() {
     hydrateCarvedCells();
     setCells(listCarvedCells());
     return subscribeCarvedCells(() => setCells(listCarvedCells()));
+  }, []);
+
+  // Filled pits grass over by themselves: raise their floors every few
+  // seconds (a no-op when none are growing).
+  useEffect(() => {
+    const id = window.setInterval(() => { settleCarvedCells(); }, 5000);
+    return () => window.clearInterval(id);
   }, []);
 
   if (cells.length === 0) return null;
