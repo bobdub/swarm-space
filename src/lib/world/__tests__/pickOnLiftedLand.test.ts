@@ -35,12 +35,13 @@ vi.mock('@/lib/brain/earth', () => ({
   worldPosToLocalNormal: (p: number[]) => { const r = Math.hypot(p[0], p[1], p[2]) || 1; return [p[0] / r, p[1] / r, p[2] / r]; },
 }));
 const land = vi.hoisted(() => ({ ok: true }));
+const body = vi.hoisted(() => ({ pos: [0, 107, 0] as number[] }));
 vi.mock('@/lib/world/landPermissions', () => ({ canBuildAtWorldPoint: () => ({ ok: land.ok }) }));
 // The player stands on land lifted 6 m above sea level (radius 100),
 // body centre 1 m over the grass, facing +x.
 vi.mock('@/lib/brain/uqrcPhysics', () => ({
   getBrainPhysics: () => ({
-    getBody: () => ({ pos: [0, 107, 0] }),
+    getBody: () => ({ pos: body.pos }),
     getIntent: () => ({ basis: { forward: [1, 0, 0], up: [0, 1, 0] } }),
     sampleSwingAt: () => ({ intensity: 0.1, curvatureLoad: 0 }),
   }),
@@ -78,6 +79,7 @@ beforeEach(() => {
   surface.cls = 'land';
   floor.shellId = 'soil';
   land.ok = true;
+  body.pos = [0, 107, 0];
 });
 
 describe("the Prospector's Pick on lifted land", () => {
@@ -113,6 +115,13 @@ describe("the Prospector's Pick on lifted land", () => {
     land.ok = false;
     expect(groundInFrontTarget(PROSPECTOR, 'me')).toBeNull();
     expect(await applyToolToTarget(PROSPECTOR, null, 'me')).toBe(true);
+    expect(impact.calls).toBe(0);
+  });
+
+  it('falling high above the land, a bare swing does not dig the ground far below', async () => {
+    body.pos = [0, 130, 0];
+    expect(groundInFrontTarget(PROSPECTOR, 'me')).toBeNull();
+    await applyToolToTarget(PROSPECTOR, null, 'me');
     expect(impact.calls).toBe(0);
   });
 

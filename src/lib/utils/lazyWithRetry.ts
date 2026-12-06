@@ -77,9 +77,31 @@ function hardReload(): Promise<never> | null {
 }
 
 /** The import with its retry, timeout and reload. Exposed for tests. */
-export async function importWithRetry<M>(factory: () => Promise<M>): Promise<M> {
+/**
+ * Set when a hung import reloaded the page. Kept for a while (not cleared
+ * on boot), so a chunk that is merely slow reloads once and then is given
+ * all the time it needs, instead of restarting the page every 15 s.
+ */
+const TIMEOUT_RELOAD_FLAG = 'lovable:chunk-timeout-reload';
+const TIMEOUT_RELOAD_WINDOW_MS = 5 * 60_000;
+
+function timeoutReloadUsed(): boolean {
   try {
-    return await withTimeout(factory(), CHUNK_IMPORT_TIMEOUT_MS);
+    const ts = Number(sessionStorage.getItem(TIMEOUT_RELOAD_FLAG));
+    return Number.isFinite(ts) && ts > 0 && Date.now() - ts < TIMEOUT_RELOAD_WINDOW_MS;
+  } catch { return false; }
+}
+
+function markTimeoutReload(): void {
+  try { sessionStorage.setItem(TIMEOUT_RELOAD_FLAG, String(Date.now())); } catch { /* noop */ }
+}
+
+export async function importWithRetry<M>(factory: () => Promise<M>): Promise<M> {
+  const first = factory();
+  try {
+    // After one recovery reload, wait for a slow chunk without a deadline.
+    if (timeoutReloadUsed()) return await first;
+    return await withTimeout(first, CHUNK_IMPORT_TIMEOUT_MS);
   } catch (firstErr) {
     if (!isChunkLoadError(firstErr)) throw firstErr;
     let err = firstErr;
@@ -93,6 +115,13 @@ export async function importWithRetry<M>(factory: () => Promise<M>): Promise<M> 
         if (!isChunkLoadError(err2)) throw err2;
         err = err2;
       }
+    }
+    if (firstErr instanceof ChunkTimeoutError) {
+      markTimeoutReload();
+      const reloading = hardReload();
+      if (reloading) return await reloading;
+      // No reload allowed right now: keep waiting on the download itself.
+      return await first;
     }
     const reloading = hardReload();
     if (reloading) return await reloading;

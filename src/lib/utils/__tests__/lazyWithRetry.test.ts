@@ -36,6 +36,20 @@ describe('importWithRetry', () => {
     expect(factory).toHaveBeenCalledTimes(1);
   });
 
+  it('after one timeout reload, a slow chunk is waited for instead of reloading again', async () => {
+    void importWithRetry(() => new Promise<never>(() => {}));
+    await vi.advanceTimersByTimeAsync(CHUNK_IMPORT_TIMEOUT_MS + 1);
+    expect(replace).toHaveBeenCalledTimes(1);
+    // The page came back (boot clears the ordinary reload flag) and the chunk is slow again.
+    sessionStorage.removeItem('lovable:chunk-reload');
+    let resolveSlow: (v: { default: number }) => void = () => {};
+    const slow = importWithRetry(() => new Promise<{ default: number }>((r) => { resolveSlow = r; }));
+    await vi.advanceTimersByTimeAsync(CHUNK_IMPORT_TIMEOUT_MS * 3);
+    expect(replace).toHaveBeenCalledTimes(1);
+    resolveSlow({ default: 2 });
+    await expect(slow).resolves.toEqual({ default: 2 });
+  });
+
   it('passes through errors that are not chunk failures', async () => {
     await expect(importWithRetry(() => Promise.reject(new Error('boom')))).rejects.toThrow('boom');
   });

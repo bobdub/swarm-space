@@ -257,6 +257,8 @@ export function groundInFrontTarget(toolPrefabId: string, selfId?: string): Tool
   if (!spot || !selfId) return null;
   const target = groundToolTargetAt(projectToGround(spot.point));
   if (target.kind !== 'shell') return null;
+  // Falling, or facing over a ledge: the ground below can be far away.
+  if (isStaleGroundTarget(target.point, selfId)) return null;
   if (!canBuildAtWorldPoint(target.point, selfId).ok) return null;
   return target;
 }
