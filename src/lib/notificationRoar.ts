@@ -6,7 +6,7 @@ import { createRecordedSound, publicSoundUrl } from '@/lib/audio/recordedSound';
 
 /**
  * Notification roar: a short dragon roar (`public/sounds/notification-roar.mp3`,
- * about 1.7 s) when a new inbox notification arrives for the signed-in
+ * about 3.3 s) when a new inbox notification arrives for the signed-in
  * person from someone else (reactions, comments, mentions, follows, tips,
  * credits, badges). Chat lines keep the bird chirp (`brain/chatChirp.ts`).
  * Plays through the one shared call AudioContext, stays silent until the
