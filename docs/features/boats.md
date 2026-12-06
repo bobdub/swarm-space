@@ -44,6 +44,11 @@ Status: **live** in the Brain world. The full design and build history is in
   sail down so the wind can't drive her straight back on; then turn her and
   raise the sail. At the oars you can also row astern, and the oars can turn
   her where she lies.
+- **Sailing round the world.** Deep straits (about 6 m of water and 80 m
+  or more across) cut through the narrow necks and shallows between the
+  land masses, so you can sail all the way round the world east–west
+  without going up past the polar circle. They look like the rest of the
+  coast, with a beach on either bank.
 - **Rowing** (oars, at a bench):
   - Three benches seat a rower each side, so six can row at once. Hold
     "Take oars" by any free oar place.

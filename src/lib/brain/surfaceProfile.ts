@@ -22,6 +22,7 @@
  * physics tick, or builder block placement.
  */
 import type { Vec3 } from './earth';
+import { carveChannels } from './seaChannels';
 
 /** Height of dry land above the ocean baseline, metres. Small enough that
  *  the planet still reads as a sphere from orbit, large enough that a
@@ -190,8 +191,11 @@ export function sampleBaseContinents(localNormal: Vec3): number {
  *  land plus any registered islands. Drives land, sea floor and colour. */
 export function sampleContinents(localNormal: Vec3): number {
   const base = continents(localNormal);
-  if (!_islandProvider || _islandRadius <= 0) return base;
-  return Math.max(base, islandField(localNormal, _islandRadius));
+  const raised = !_islandProvider || _islandRadius <= 0
+    ? base
+    : Math.max(base, islandField(localNormal, _islandRadius));
+  // Deep-water straits between the land masses (`seaChannels.ts`).
+  return carveChannels(localNormal, raised);
 }
 
 /** Sea-floor depth below sea level (m) for a continents value: beach shelf
@@ -217,6 +221,13 @@ export function sampleLandMask(localNormal: Vec3): number {
  *  adding an island never moves anything already placed. */
 export function sampleBaseLandMask(localNormal: Vec3): number {
   return landMaskFromContinents(continents(localNormal));
+}
+
+/** Land mask that sites snap to: the natural noise land with the sea
+ *  channels cut through it (no islands, so registering one never moves a
+ *  site). A site can never be snapped into the middle of a strait. */
+function sampleSiteLandMask(localNormal: Vec3): number {
+  return landMaskFromContinents(carveChannels(localNormal, continents(localNormal)));
 }
 
 /** Metres of vertical lift above EARTH_RADIUS at this point. Land lifts
@@ -268,7 +279,7 @@ export function snapToLand(
   opts: { maxArcMeters: number; threshold?: number; radius: number; basis?: TangentBasis; steps?: number },
 ): Vec3 {
   const threshold = opts.threshold ?? 0.6;
-  if (sampleBaseLandMask(seed) >= threshold) return seed;
+  if (sampleSiteLandMask(seed) >= threshold) return seed;
   const { right, forward } = tangentBasis(seed, opts.basis);
   const STEPS = opts.steps ?? 96;
   for (let i = 1; i <= STEPS; i++) {
@@ -282,7 +293,7 @@ export function snapToLand(
     const nz = seed[2] + right[2] * aR + forward[2] * aF;
     const nn = Math.hypot(nx, ny, nz) || 1;
     const cand: Vec3 = [nx / nn, ny / nn, nz / nn];
-    if (sampleBaseLandMask(cand) >= threshold) return cand;
+    if (sampleSiteLandMask(cand) >= threshold) return cand;
   }
   return seed;
 }
