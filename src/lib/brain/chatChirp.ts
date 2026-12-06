@@ -2,18 +2,24 @@ import { getCallAudioContext } from '@/lib/webrtc/sharedAudioContext';
 import { loadHubPrefs, saveHubPrefs } from '@/lib/virtualHub/avatars';
 import { isPeerMuted } from '@/lib/brain/mutedPeersStore';
 import { deriveBlockedPeerIds, loadBlocklistFromStorage } from '@/lib/p2p/blocklistStore';
+import { createRecordedSound, publicSoundUrl } from '@/lib/audio/recordedSound';
 
 /**
- * Brain chat chirp: a short synthesized bird call when someone else's chat
- * line arrives. Plays through the one shared call AudioContext (no asset,
- * no new context), stays silent while that context is not allowed to run
- * (browser autoplay), and is throttled so a burst of lines chirps once.
+ * Chat chirp: a short recorded bird call (`public/sounds/chat-chirp.mp3`,
+ * about 1 s) when someone else's chat line arrives. Plays through the one
+ * shared call AudioContext (no new context), stays silent while that context
+ * is not allowed to run (browser autoplay), and is throttled so a burst of
+ * lines chirps once. Until the recording has decoded, or if it cannot be
+ * fetched, a synthesized whistle plays instead.
  */
 
 /** Minimum gap between chirps; lines inside the window stay silent. */
 export const CHIRP_MIN_GAP_MS = 1500;
 /** Peak gain of the chirp, kept well below voice level. */
 export const CHIRP_PEAK_GAIN = 0.25;
+
+/** The recorded chirp, decoded once into the shared call context. */
+export const chatChirpSound = createRecordedSound(publicSoundUrl('chat-chirp.mp3'), CHIRP_PEAK_GAIN, 'chatChirp');
 
 export function isChatChirpEnabled(): boolean {
   try { return loadHubPrefs().chatChirp !== false; } catch { return true; }
@@ -33,12 +39,18 @@ let lastChirpAt: number | null = null;
 /** Test hook: forget the last chirp time and the seen line ids. */
 export function resetChatChirpThrottle(): void {
   lastChirpAt = null;
+  chatChirpSound.reset();
   recentIds.length = 0;
   recentSet.clear();
 }
 
-/** Three rising whistles, ~0.35 s in total. */
+/** The recorded chirp once decoded, else the whistle while it loads. */
 function scheduleChirp(ctx: AudioContext): void {
+  if (!chatChirpSound.play(ctx)) scheduleWhistle(ctx);
+}
+
+/** Fallback: three rising whistles, ~0.35 s in total. */
+function scheduleWhistle(ctx: AudioContext): void {
   const out = ctx.createGain();
   out.gain.value = CHIRP_PEAK_GAIN;
   out.connect(ctx.destination);
@@ -112,13 +124,18 @@ let unlockArmed = false;
  * context runs.
  */
 export function armChatChirpAudio(): void {
-  if (unlockArmed || typeof window === 'undefined') return;
+  if (typeof window === 'undefined') return;
+  // Decode the recording as soon as a chat view opens, so the first chirp is the bird.
+  const running = getCallAudioContext();
+  if (running?.state === 'running') void chatChirpSound.load(running);
+  if (unlockArmed) return;
   unlockArmed = true;
   const unlock = () => {
     const ctx = getCallAudioContext();
     if (!ctx) return;
     const done = () => {
       if (ctx.state !== 'running') return;
+      void chatChirpSound.load(ctx);
       for (const ev of UNLOCK_EVENTS) window.removeEventListener(ev, unlock, true);
       unlockArmed = false;
     };

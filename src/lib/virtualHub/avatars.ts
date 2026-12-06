@@ -61,6 +61,8 @@ export interface VirtualHubPrefs {
   guestInfinityChatMode?: InfinityChatMode;
   /** Bird chirp when someone else's Brain chat message arrives; absent means on. */
   chatChirp?: boolean;
+  /** Dragon roar when a new inbox notification arrives; absent means on. */
+  notificationRoar?: boolean;
 }
 
 const PREFS_KEY = "swarm-virtual-hub-prefs";

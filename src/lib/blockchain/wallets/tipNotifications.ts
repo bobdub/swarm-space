@@ -12,6 +12,7 @@ import { isNativeMintMeTip } from "./nativeMintmeLedger";
 import { isCustomTokenTip } from "../deposits/customTokenTips";
 import { isCreatorTokenTip } from "./creatorTokenTips";
 import { isNativeEthTip } from "./nativeEth";
+import { roarForNotification } from "@/lib/notificationRoar";
 
 const SINCE_KEY = (uid: string) => `swarm-tip-notices-since:${uid}`;
 export const tipNoticeId = (txId: string) => `wallet-tip:${txId}`;
@@ -59,7 +60,10 @@ export async function notifyTipReceived(tx: SwarmTransaction, userId: string): P
     content: `${kind === "transfer" ? "Transfer" : "Tip"} from ${name}${message}`,
     link: "/wallet", linkLabel: "Open wallet", read: false, createdAt: new Date().toISOString(),
   } satisfies Notification);
-  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("notifications-updated", { detail: { userId } }));
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("notifications-updated", { detail: { userId } }));
+    try { roarForNotification({ type: "wallet_deposit", userId, triggeredBy: tx.from }); } catch { /* sound is best-effort */ }
+  }
   return true;
 }
 

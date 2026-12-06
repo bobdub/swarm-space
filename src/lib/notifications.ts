@@ -5,6 +5,7 @@ import { getCurrentUser } from "./auth";
 import { appUpdateNoticeId } from './p2p/appUpdateNotices';
 import type { ReleaseStamp } from './p2p/appVersion';
 import { updateAvailableText } from './app/releaseVersion';
+import { roarForNotification } from './notificationRoar';
 
 /**
  * Create a notification for a user
@@ -26,6 +27,7 @@ export async function createNotification(
         detail: { userId: notification.userId },
       })
     );
+    try { roarForNotification(newNotification); } catch { /* sound is best-effort */ }
   }
   return newNotification;
 }

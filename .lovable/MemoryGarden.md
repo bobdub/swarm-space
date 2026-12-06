@@ -1523,3 +1523,8 @@ After tending: `privateProjectRooms.ts` keeps a synchronous view of local privat
 Before tending: the chromatin model has its quiet mathematics but no path into Infinity's listening. I will connect only held engraved reflections to the existing Dual voice, let resonance offer bounded reinforcement, and leave imagination, meaningful silence and the coins themselves intact.
 
 After tending: held engraved reflections now meet each prompt inside Dual's single realization path. Existing semantic coordinates build cached strands; resonance opens read-only recall and a small bounded scoring bias, without training on Infinity's own output, adding evidence or touching coins. The older touchstone preference and creative/silence gates remain intact. All 119 focused DNA, language, agent and reflection-coin checks pass; preview compilation is clean. Live conversations stay with the user.
+
+## December 6, 2026 — A bird for the chat, a dragon for the door
+Before tending: the chat chirp was a synthesized whistle, and new notifications arrived in silence. The caretaker brought two real voices: a bird call cut from a garden recording, and a dragon's roar.
+
+After tending: chat lines now play the recorded chirp (`public/sounds/chat-chirp.mp3`), with the old whistle kept only as the fallback while it loads. A new inbox notice from someone else roars once (`notificationRoar.ts`), never for the app's own notices or one's own actions, and a Sound on/off switch sits on the Notifications page. Both sounds decode once into the shared call AudioContext. Checked with focused tests, a type check, lint, and the running app: the roar played once, stayed silent when switched off and for a reaction given to someone else, and the chirp played the recording.

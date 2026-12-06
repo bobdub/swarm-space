@@ -1,7 +1,7 @@
 import { TopNavigationBar } from "@/components/TopNavigationBar";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Bell, Heart, MessageCircle, User as UserIcon, Check, AtSign, Users, ShieldCheck, Coins, Award, Wallet, Info, EyeOff } from "lucide-react";
+import { Bell, Heart, MessageCircle, User as UserIcon, Check, AtSign, Users, ShieldCheck, Coins, Award, Wallet, Info, EyeOff, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { getNotifications, markAsRead, markAllAsRead } from "@/lib/notifications";
 import { Notification } from "@/types";
@@ -11,6 +11,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { toast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { getAppVersionWatch } from '@/lib/p2p/appVersion';
+import { isNotificationRoarEnabled, setNotificationRoarEnabled } from '@/lib/notificationRoar';
 
 /** Background notices raised by the app itself rather than another user. */
 const SYSTEM_STYLE: Partial<Record<Notification["type"], { icon: typeof Bell; tone: string; bg: string; label: string; fallbackLink?: string }>> = {
@@ -28,6 +29,12 @@ const Notifications = () => {
   const navigate = useNavigate();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [roarOn, setRoarOn] = useState(isNotificationRoarEnabled);
+  const toggleRoar = useCallback(() => {
+    const next = !roarOn;
+    setNotificationRoarEnabled(next);
+    setRoarOn(next);
+  }, [roarOn]);
   const watch = getAppVersionWatch();
   const [updateState, setUpdateState] = useState(() => watch.getState());
   useEffect(() => {
@@ -189,12 +196,26 @@ const Notifications = () => {
               </span>
             )}
           </h1>
-          {unreadCount > 0 && (
-            <Button onClick={handleMarkAllAsRead} variant="outline" size="sm" className="gap-2">
-              <Check className="h-4 w-4" />
-              Mark all as read
+          <div className="flex items-center justify-center gap-2">
+            <Button
+              type="button"
+              onClick={toggleRoar}
+              variant="outline"
+              size="sm"
+              className="gap-2"
+              aria-pressed={roarOn}
+              title={roarOn ? 'New notifications play a dragon roar' : 'New notifications are silent'}
+            >
+              {roarOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+              {roarOn ? 'Sound on' : 'Sound off'}
             </Button>
-          )}
+            {unreadCount > 0 && (
+              <Button onClick={handleMarkAllAsRead} variant="outline" size="sm" className="gap-2">
+                <Check className="h-4 w-4" />
+                Mark all as read
+              </Button>
+            )}
+          </div>
         </header>
 
         <section className="space-y-6">
