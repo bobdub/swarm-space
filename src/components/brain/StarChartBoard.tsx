@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useEffect, useMemo, useState } from 'react';
 import * as THREE from 'three';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import type { ConstellationChart } from '@/lib/brain/constellations';
-import { isUpTonight, nightIndexAt, sightingHint, sightingPath, sightingsForNight, type NightSighting } from '@/lib/brain/starHunt';
+import { isUpTonight, nightIndexAt, secondsUntilNextNight, sightingHint, sightingPath, sightingsForNight, type NightSighting } from '@/lib/brain/starHunt';
 import { useStarHunt, type StarLogEntry } from '@/lib/brain/starHuntStore';
 
 /** Layout units across the board; everything below is drawn in these. */
@@ -171,8 +170,7 @@ export function drawStarChart(
 export function StarChartBoard({ chartId, width, height }: { chartId: string; width: number; height: number }) {
   const hunt = useStarHunt();
   const [night, setNight] = useState(() => nightIndexAt(getEarthPoseTime()));
-  const groupRef = useRef<THREE.Group>(null);
-  const tick = useRef({ acc: 0 });
+  const [wakes, setWakes] = useState(0);
   const { canvas, texture } = useMemo(() => {
     const c = document.createElement('canvas');
     c.width = CANVAS_W;
@@ -195,18 +193,20 @@ export function StarChartBoard({ chartId, width, height }: { chartId: string; wi
     texture.needsUpdate = true;
   }, [canvas, texture, sighting, entry, found]);
 
-  // Twice a second: has the night turned?
-  useFrame((_, delta) => {
-    const t = tick.current;
-    t.acc += delta;
-    if (t.acc < 0.5 || !groupRef.current) return;
-    t.acc = 0;
-    const n = nightIndexAt(getEarthPoseTime());
-    if (n !== night) setNight(n);
-  });
+  // One timer per night: wake just after the village's next noon, when the
+  // hints change, instead of polling. The shared clock can be nudged by
+  // network calibration, so on waking re-read the night (and sleep again if
+  // the timer fired a little early) rather than adding 1.
+  useEffect(() => {
+    const now = getEarthPoseTime();
+    const current = nightIndexAt(now);
+    if (current !== night) { setNight(current); return; }
+    const id = setTimeout(() => setWakes((w) => w + 1), (secondsUntilNextNight(now) + 1) * 1000);
+    return () => clearTimeout(id);
+  }, [night, wakes]);
 
   return (
-    <group ref={groupRef}>
+    <group>
       <mesh position={[0, 0, -0.04]} castShadow>
         <boxGeometry args={[width + 0.08, height + 0.08, 0.06]} />
         <meshStandardMaterial color="#3a2414" roughness={0.8} />

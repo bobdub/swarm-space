@@ -146,6 +146,12 @@ export function nightIndexAt(t: number): number {
 }
 
 /** Where a figure stands at one moment of the night. */
+/** Seconds of shared clock from `t` until the next night starts (the village's next noon). */
+export function secondsUntilNextNight(t: number): number {
+  const start = villageNoonOffset() + (nightIndexAt(t) + 1) * GAME_DAY_SECONDS;
+  return Math.max(0, start - t);
+}
+
 export interface SkyMoment {
   /** 0 = dusk (stars come out) … 1 = dawn (stars fade). */
   phase: number;

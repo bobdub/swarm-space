@@ -12,6 +12,7 @@ import {
   localSky,
   nightIndexAt,
   nightSightings,
+  secondsUntilNextNight,
   nightsUntilUp,
   sightingHint,
   sightingPath,
@@ -30,6 +31,9 @@ describe('star hunt: tonight’s sky', () => {
     const start = noon + n * GAME_DAY_SECONDS;
     expect(nightIndexAt(start + 1)).toBe(n);
     expect(nightIndexAt(start + GAME_DAY_SECONDS - 1)).toBe(n);
+    // The boards sleep until the next night instead of polling.
+    expect(secondsUntilNextNight(start + 100)).toBeCloseTo(GAME_DAY_SECONDS - 100, 6);
+    expect(nightIndexAt(start + 100 + secondsUntilNextNight(start + 100))).toBe(n + 1);
     // Midnight sits inside the window, never on its edge.
     const place = villagePlace();
     const mid = getEarthPoseAt(start + GAME_DAY_SECONDS / 2);
