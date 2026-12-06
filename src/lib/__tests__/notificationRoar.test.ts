@@ -25,6 +25,7 @@ vi.stubGlobal('fetch', fetchMock);
 
 import {
   isNotificationRoarEnabled,
+  notificationHoardSound,
   notificationRoarSound,
   resetNotificationRoar,
   ROAR_MIN_GAP_MS,
@@ -92,6 +93,18 @@ describe('notification roar', () => {
     setNotificationRoarEnabled(false);
     await flush();
     expect(fakeCtx.createBufferSource).not.toHaveBeenCalled();
+  });
+
+  it('plays the hoard rumble when tips or credits arrive', async () => {
+    expect(roarForNotification({ type: 'wallet_deposit', userId: 'me', triggeredBy: 'pat' }, 0)).toBe(true);
+    await flush();
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/sounds\/notification-hoard\.mp3$/));
+    expect(notificationHoardSound.isReady()).toBe(true);
+    expect(notificationRoarSound.isReady()).toBe(false);
+    expect(fakeCtx.createBufferSource).toHaveBeenCalledTimes(1);
+    expect(roarForNotification({ type: 'credits_received', userId: 'me', triggeredBy: 'sam' }, ROAR_MIN_GAP_MS)).toBe(true);
+    expect(fakeCtx.createBufferSource).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('roars once for a burst of notices', () => {
