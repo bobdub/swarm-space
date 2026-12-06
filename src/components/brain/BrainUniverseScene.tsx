@@ -65,6 +65,7 @@ import { InfinityBody } from '@/components/brain/InfinityBody';
 import { BrainStatusReadout } from '@/components/brain/BrainStatusReadout';
 import { needsBoomClearance } from '@/lib/brain/cameraClearance';
 import { PortalDefect } from '@/components/brain/PortalDefect';
+import { resolvePortalWorldPos } from '@/lib/brain/portalPlacement';
 import { StarField } from '@/components/brain/StarField';
 import { Constellations } from '@/components/brain/Constellations';
 import { StarHuntHud } from '@/components/brain/StarHuntHud';
@@ -882,16 +883,13 @@ function BodyLayer({
     if (self && portals.length > 0) {
       const pose = getEarthPose();
       for (const p of portals) {
-        let wx: number, wy: number, wz: number;
-        if (p.localPos) {
-          const w = quatRotate(pose.spinQuat, p.localPos);
-          wx = pose.center[0] + w[0];
-          wy = pose.center[1] + w[1];
-          wz = pose.center[2] + w[2];
-        } else {
-          wx = p.pos[0]; wy = p.pos[1]; wz = p.pos[2];
-        }
-        const d = Math.hypot(self.pos[0] - wx, self.pos[1] - wy, self.pos[2] - wz);
+        const [wx, wy, wz] = resolvePortalWorldPos(p, pose);
+        // Measure to the doorway centre (~1 m above its base) so the
+        // capture sphere matches what the player walks through.
+        const ux = wx - pose.center[0], uy = wy - pose.center[1], uz = wz - pose.center[2];
+        const ul = Math.hypot(ux, uy, uz) || 1;
+        const cx = wx + (ux / ul), cy = wy + (uy / ul), cz = wz + (uz / ul);
+        const d = Math.hypot(self.pos[0] - cx, self.pos[1] - cy, self.pos[2] - cz);
         const bodyId = `portal-${p.id}`;
         if (d < 1.6) {
           const t = (portalDwell.current.get(bodyId) ?? 0) + dt;
@@ -2281,18 +2279,13 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         ahead[2] += Math.sin(ang) * FORWARD_DIST;
       }
     }
-    // Snap radially to EARTH_RADIUS + 0.05 m (door base sits on the ground;
-    // the door geometry itself is ~2 m tall above this point).
-    const rx = ahead[0] - livePose.center[0];
-    const ry = ahead[1] - livePose.center[1];
-    const rz = ahead[2] - livePose.center[2];
-    const r = Math.hypot(rx, ry, rz) || 1;
-    const surfaceR = EARTH_RADIUS + 0.05;
-    const dropPos: [number, number, number] = [
-      livePose.center[0] + (rx / r) * surfaceR,
-      livePose.center[1] + (ry / r) * surfaceR,
-      livePose.center[2] + (rz / r) * surfaceR,
-    ];
+    // Snap radially onto the visible ground (land is lifted above
+    // EARTH_RADIUS, so the bare sphere would bury the doorway). The door
+    // geometry itself is ~2 m tall above this point.
+    const dropPos = resolvePortalWorldPos(
+      { pos: [ahead[0], ahead[1], ahead[2]] },
+      livePose,
+    );
     // Earth-local coords so the portal travels with the spinning planet.
     const localPosVec = quatRotate(livePose.invSpinQuat, [
       dropPos[0] - livePose.center[0],

@@ -2,7 +2,8 @@ import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
-import { getEarthPose, quatRotate, EARTH_RADIUS } from '@/lib/brain/earth';
+import { getEarthPose } from '@/lib/brain/earth';
+import { resolvePortalWorldPos } from '@/lib/brain/portalPlacement';
 
 interface Props {
   /** Earth-local (co-rotating) position. The portal travels with the spinning planet. */
@@ -29,19 +30,10 @@ export function PortalDefect({ localPos, worldPos, label }: Props) {
     const g = groupRef.current;
     if (!g) return;
     const pose = getEarthPose();
-    // Resolve world position: prefer live local→world transform, else fallback.
-    if (localPos) {
-      const w = quatRotate(pose.spinQuat, localPos);
-      tmpPos.current.set(
-        pose.center[0] + w[0],
-        pose.center[1] + w[1],
-        pose.center[2] + w[2],
-      );
-    } else if (worldPos) {
-      tmpPos.current.set(worldPos[0], worldPos[1], worldPos[2]);
-    } else {
-      return;
-    }
+    // Resolve world position on the visible (land-lifted) ground.
+    if (!localPos && !worldPos) return;
+    const p = resolvePortalWorldPos({ localPos, pos: worldPos ?? [0, 0, 0] }, pose);
+    tmpPos.current.set(p[0], p[1], p[2]);
     g.position.copy(tmpPos.current);
     // Orient: doorway's local +Y aligned with the surface normal at this point.
     tmpUp.current.set(
@@ -98,6 +90,3 @@ export function PortalDefect({ localPos, worldPos, label }: Props) {
     </group>
   );
 }
-
-// Silence unused-import warning if EARTH_RADIUS isn't referenced (kept for clarity).
-void EARTH_RADIUS;
