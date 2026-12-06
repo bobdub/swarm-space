@@ -13,7 +13,7 @@ import { FolderOpen, X, Lock, Coins } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useP2PContext } from "@/contexts/P2PContext";
 import { getAll, put } from "@/lib/store";
-import { getUserProjects, addPostToProject } from "@/lib/projects";
+import { getUserProjects, addPostToProject, getProject } from "@/lib/projects";
 import { awardPostCredits } from "@/lib/credits";
 import { evaluateAchievementEvent } from "@/lib/achievements";
 import { listUserAchievementProgress } from "@/lib/achievementsStore";
@@ -198,6 +198,19 @@ export const PostComposer = ({
       return;
     }
 
+    // A post in a private project stays inside it: only members receive it,
+    // it never enters coins or the chain, and it cannot be shared.
+    const targetProjectId = selectedProjectId && selectedProjectId !== "none" ? selectedProjectId : null;
+    // Read the project fresh: the picker's list may not have loaded yet.
+    const targetProject = targetProjectId ? await getProject(targetProjectId) : null;
+    const privateProjectId = targetProject?.settings?.visibility === "private" ? targetProject.id : null;
+    if (privateProjectId && (courierAttachments.length > 0 || isWalled)) {
+      toast.error(courierAttachments.length > 0
+        ? "Large files travel as Media Coins across the whole network, so they can't go in a private project. Keep attachments under 50 MB."
+        : "Walled posts can't go in a private project.");
+      return;
+    }
+
     setLoading(true);
     let courier: import("@/lib/blockchain/mediaCoinRuntime").PreparedCourierPost | null = null;
     let postSaved = false;
@@ -280,10 +293,12 @@ export const PostComposer = ({
         likes: 0,
         comments: [],
         _origin: 'local',
-        ...selfLearnStamp(),
+        // Infinity doesn't learn from private-project posts.
+        ...(privateProjectId ? {} : selfLearnStamp()),
       };
 
       let signedPost = await signPost(applyBlogIdentity(post));
+      if (privateProjectId) signedPost = { ...signedPost, _privateProject: privateProjectId };
       // Posts made inside a private cell are scoped to it, so the main mesh
       // never loads, advertises or serves them later.
       const { privateCellScope } = await import('@/lib/p2p/userCell');
@@ -340,8 +355,11 @@ export const PostComposer = ({
 
       // Record post to blockchain (NFT wrapping)
       try {
-        const { recordPostToBlockchain } = await import("@/lib/blockchain/blockchainRecorder");
-        await recordPostToBlockchain(signedPost.id, user.id, content, manifestIds);
+        // The chain is public: private-project posts are never recorded on it.
+        if (!privateProjectId) {
+          const { recordPostToBlockchain } = await import("@/lib/blockchain/blockchainRecorder");
+          await recordPostToBlockchain(signedPost.id, user.id, content, manifestIds);
+        }
       } catch (error) {
         console.error("[PostComposer] Failed to record post to blockchain:", error);
       }
@@ -350,7 +368,7 @@ export const PostComposer = ({
       try {
         const { getStandaloneBuilderMode } = await import("@/lib/p2p/builderMode.standalone-archived");
         const builder = getStandaloneBuilderMode();
-        if (builder.getPhase() === 'online' && builder.getToggles().blockchainSync) {
+        if (!privateProjectId && builder.getPhase() === 'online' && builder.getToggles().blockchainSync) {
           builder.addTransaction("nft_mint", "swarm-network", {
             postId: signedPost.id,
             contentPreview: content.slice(0, 100),
@@ -363,8 +381,14 @@ export const PostComposer = ({
         // Builder mode not initialized — non-critical
       }
 
-      announceContent(signedPost.id);
-      broadcastPost(signedPost);
+      if (privateProjectId) {
+        // Mark its files so they are only served to the project's members.
+        const { markPrivateProjectManifests } = await import("@/lib/p2p/privateProjectContent");
+        await markPrivateProjectManifests(manifestIds, privateProjectId);
+      } else {
+        announceContent(signedPost.id);
+        broadcastPost(signedPost);
+      }
 
       // Broadcast through standalone P2P (Test Mode + SwarmMesh)
       try {
@@ -394,7 +418,7 @@ export const PostComposer = ({
       // Trigger entity voice evaluation for the new post
       try {
         const forceEntity = containsEntityMention(content);
-        window.dispatchEvent(new CustomEvent('p2p-entity-voice-evaluate', { 
+        if (!privateProjectId) window.dispatchEvent(new CustomEvent('p2p-entity-voice-evaluate', { 
           detail: { ...signedPost, _forceEntityReply: forceEntity }
         }));
       } catch { /* non-critical */ }
@@ -411,8 +435,9 @@ export const PostComposer = ({
             postId: signedPost.id,
             content: `mentioned you in a post`,
           });
-          // Relay mention-alert via swarm for offline peers
-          try {
+          // Relay mention-alert via swarm for offline peers (never for a
+          // private-project post: members receive the post itself).
+          if (!privateProjectId) try {
             const { getSwarmMeshStandalone } = await import('@/lib/p2p/swarmMesh.standalone');
             const sm = getSwarmMeshStandalone();
             sm.broadcastMentionAlert({
@@ -426,9 +451,11 @@ export const PostComposer = ({
         }
       } catch { /* non-critical */ }
 
-      manifestIds.forEach((manifestId) => {
-        announceContent(manifestId);
-      });
+      if (!privateProjectId) {
+        manifestIds.forEach((manifestId) => {
+          announceContent(manifestId);
+        });
+      }
 
       if (projectIdForPost) {
         await addPostToProject(projectIdForPost, signedPost.id);

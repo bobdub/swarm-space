@@ -1,6 +1,7 @@
 import { getAll, get, put } from "../store";
 import { isPostUnsupported } from "../content/unsupportedPostsStore";
 import { isAuthorBlocked } from "../content/blockedNodeContent";
+import { isPrivateProjectContent } from "./privateProjectContent";
 import { getCurrentUser } from "../auth";
 import {
   getAchievementProgressRecord,
@@ -172,7 +173,7 @@ export class PostSyncManager {
 
   async broadcastPost(post: Post): Promise<void> {
     // Never broadcast local-only posts
-    if (post._localOnly || post._cellScope) {
+    if (post._localOnly || post._cellScope || isPrivateProjectContent(post)) {
       console.log(`[PostSync] ⏭️ Post ${post.id} is local-only, skipping broadcast`);
       return;
     }
@@ -229,7 +230,7 @@ export class PostSyncManager {
 
       // Filter out local-only posts — they should never leave this node
       // ...and posts this node stopped supporting are never relayed.
-      const posts = allPosts.filter(p => !p._localOnly && !p._cellScope && !isPostUnsupported(p.id) && !isAuthorBlocked(p.author));
+      const posts = allPosts.filter(p => !p._localOnly && !p._cellScope && !isPrivateProjectContent(p) && !isPostUnsupported(p.id) && !isAuthorBlocked(p.author));
 
       console.log(`[PostSync] 📤 Preparing to send ${posts.length} posts and ${projects.length} projects to peer ${peerId}`);
 
@@ -398,7 +399,7 @@ export class PostSyncManager {
 
     for (const post of toFlush) {
       // Skip local-only posts — they should never be broadcast
-      if (post._localOnly || post._cellScope) {
+      if (post._localOnly || post._cellScope || isPrivateProjectContent(post)) {
         delivered.push(post.id);
         console.log(`[PostSync] ⏭️ Skipping local-only post ${post.id}`);
         continue;
@@ -576,6 +577,8 @@ export class PostSyncManager {
         const post = applyBlogIdentity(rawPost);
         // A blocked node's posts are never stored, so never seeded or relayed.
         if (isAuthorBlocked(post.author)) continue;
+        // Private-project posts only arrive over the mesh's member-only path.
+        if (isPrivateProjectContent(post)) continue;
 
         // Anti-resurrection + fadeout: refuse deleted posts and posts whose
         // author has faded here (unless favorited).

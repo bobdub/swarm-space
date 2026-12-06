@@ -1,5 +1,5 @@
 // Project management utilities
-import type { Post, Project } from "@/types";
+import type { Comment, Post, Project } from "@/types";
 import { put, get, getAll, remove } from "./store";
 import { clearGuestRevoked, noteGuestRevoked, noteProjectLeft } from "./p2p/privateProjectLedger";
 import { getCurrentUser } from "./auth";
@@ -377,6 +377,11 @@ export async function updateProject(
   };
 
   await put("projects", updatedProject);
+  if (isPrivateProject(updatedProject) && !isPrivateProject(project)) {
+    // Going private pulls the project's existing posts in with it on this
+    // device. Copies peers already received while it was public stay with them.
+    await stampPrivateProjectContent(updatedProject);
+  }
   void notifyAchievements({
     type: "project:updated",
     userId: user.id,
@@ -586,6 +591,27 @@ export async function joinPublicProject(
 }
 
 /**
+ * Mark every post in the project's feed, their comments and their files as
+ * private-project content, so they stop travelling the public mesh.
+ */
+export async function stampPrivateProjectContent(project: Project): Promise<void> {
+  const postIds = new Set(project.feedIndex ?? []);
+  const posts = (await getAll<Post>("posts")).filter((post) => postIds.has(post.id) || post.projectId === project.id);
+  const manifestIds: string[] = [];
+  for (const post of posts) {
+    if (post._privateProject !== project.id) await put("posts", { ...post, _privateProject: project.id });
+    manifestIds.push(...(post.manifestIds ?? []));
+  }
+  const ids = new Set(posts.map((post) => post.id));
+  const comments = (await getAll<Comment>("comments")).filter((comment) => ids.has(comment.postId));
+  for (const comment of comments) {
+    if (comment._privateProject !== project.id) await put("comments", { ...comment, _privateProject: project.id });
+  }
+  const { markPrivateProjectManifests } = await import("./p2p/privateProjectContent");
+  await markPrivateProjectManifests(manifestIds, project.id);
+}
+
+/**
  * Owner-only: invite a guest into a project (private or public).
  */
 export async function inviteProjectGuest(
@@ -675,6 +701,10 @@ export async function filterPostsByProjectMembership(
   });
 
   return posts.filter((post) => {
+    // Private-project posts live only on their project's page.
+    if (post._privateProject) {
+      return false;
+    }
     if (!post.projectId) {
       return true;
     }
@@ -685,7 +715,7 @@ export async function filterPostsByProjectMembership(
       return true;
     }
 
-    if (!viewerId) {
+    if (isPrivateProject(project) || !viewerId) {
       return false;
     }
 

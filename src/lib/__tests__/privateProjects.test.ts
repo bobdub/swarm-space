@@ -1,16 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Project } from "@/types";
+import type { Post, Project } from "@/types";
 
 const db = new Map<string, Project>();
+const posts = new Map<string, Record<string, unknown>>();
+const comments = new Map<string, Record<string, unknown>>();
+const manifests = new Map<string, Record<string, unknown>>();
+const stores: Record<string, Map<string, unknown>> = { projects: db as Map<string, unknown>, posts, comments, manifests };
 let currentUser: { id: string } | null = { id: "owner" };
 const sendPrivateProject = vi.fn();
 const broadcastProject = vi.fn();
 
 vi.mock("../store", () => ({
-  put: vi.fn(async (_store: string, value: Project) => { db.set(value.id, structuredClone(value)); }),
-  get: vi.fn(async (_store: string, id: string) => db.get(id)),
-  getAll: vi.fn(async () => Array.from(db.values())),
-  remove: vi.fn(async (_store: string, id: string) => { db.delete(id); }),
+  put: vi.fn(async (store: string, value: { id?: string; fileId?: string }) => {
+    stores[store].set((value.id ?? value.fileId) as string, structuredClone(value));
+  }),
+  get: vi.fn(async (store: string, id: string) => stores[store].get(id)),
+  getAll: vi.fn(async (store: string) => Array.from(stores[store].values())),
+  remove: vi.fn(async (store: string, id: string) => { stores[store].delete(id); }),
 }));
 vi.mock("../auth", () => ({ getCurrentUser: vi.fn(async () => currentUser) }));
 vi.mock("../achievements", () => ({ evaluateAchievementEvent: vi.fn(async () => {}) }));
@@ -22,7 +28,10 @@ import {
   addProjectMember,
   canViewProject,
   createProject,
+  filterPostsByProjectMembership,
   filterProjectsForViewer,
+  stampPrivateProjectContent,
+  updateProject,
   getBrowsableProjects,
   inviteProjectGuest,
   removeProjectMember,
@@ -33,7 +42,7 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("private projects", () => {
   beforeEach(() => {
-    db.clear();
+    for (const store of Object.values(stores)) store.clear();
     currentUser = { id: "owner" };
     sendPrivateProject.mockClear();
     broadcastProject.mockClear();
@@ -92,5 +101,37 @@ describe("private projects", () => {
     currentUser = { id: "visitor" };
     const joined = await addProjectMember(project.id, "visitor");
     expect(joined?.members).toContain("visitor");
+  });
+
+  it("keeps private-project posts out of every feed, even for members", async () => {
+    const project = await createProject("Secret", "", { visibility: "private", allowJoinRequests: false });
+    const open = await createProject("Open", "", { visibility: "public", allowJoinRequests: true });
+    const feed = [
+      { id: "a", author: "owner", projectId: project.id, _privateProject: project.id },
+      { id: "b", author: "owner", projectId: project.id },
+      { id: "c", author: "owner", projectId: open.id },
+      { id: "d", author: "owner" },
+    ] as unknown as Post[];
+    const visible = await filterPostsByProjectMembership(feed, "owner");
+    expect(visible.map((p) => p.id)).toEqual(["c", "d"]);
+  });
+
+  it("pulls existing posts, comments and files in when a project goes private", async () => {
+    const project = await createProject("Was open", "", { visibility: "public", allowJoinRequests: true });
+    db.set(project.id, { ...db.get(project.id)!, feedIndex: ["p1"] });
+    posts.set("p1", { id: "p1", author: "owner", projectId: project.id, manifestIds: ["m1"] });
+    posts.set("p2", { id: "p2", author: "owner" });
+    comments.set("c1", { id: "c1", postId: "p1", author: "x" });
+    comments.set("c2", { id: "c2", postId: "p2", author: "x" });
+    manifests.set("m1", { fileId: "m1", fileKey: "k" });
+
+    await updateProject(project.id, { settings: { visibility: "private", allowJoinRequests: false } });
+
+    expect(posts.get("p1")?._privateProject).toBe(project.id);
+    expect(posts.get("p2")?._privateProject).toBeUndefined();
+    expect(comments.get("c1")?._privateProject).toBe(project.id);
+    expect(comments.get("c2")?._privateProject).toBeUndefined();
+    expect(manifests.get("m1")?._privateProject).toBe(project.id);
+    expect(typeof stampPrivateProjectContent).toBe("function");
   });
 });

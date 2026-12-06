@@ -37,6 +37,7 @@ import {
   verifyPrivateProjectProof,
 } from './privateProjectSync';
 import { clearProjectLeft, projectLeftAt, projectsLeft, projectsRevokedFor } from './privateProjectLedger';
+import { isPrivateProjectContent, privateProjectOf } from './privateProjectContent';
 
 /**
  * ═══════════════════════════════════════════════════════════════════════
@@ -538,6 +539,13 @@ export class StandaloneSwarmMesh {
   private privateProjectProven = new Map<string, { userId: string; conn: import('peerjs').DataConnection }>();
   private privateProjectChallenges = new Map<string, { nonce: string; claimedUserId: string; expiresAt: number; conn: import('peerjs').DataConnection }>();
   private privateProjectInbox = new Map<string, Record<string, unknown>[]>();
+  private privateProjectWork: Promise<void> = Promise.resolve();
+
+  private queuePrivateProjectWork(task: () => Promise<void>): void {
+    this.privateProjectWork = this.privateProjectWork.then(task).catch((err) => {
+      console.warn('[SwarmMesh] private project message failed', err);
+    });
+  }
   private blockedPeers = new Set<string>();
 
   // ── Mining ────────────────────────────────────────────────────────
@@ -3419,6 +3427,8 @@ export class StandaloneSwarmMesh {
     const id = post.id as string;
     if (!id) return;
     if (isCellScoped(post)) return; // private-cell content stays in its cell
+    // Private-project content goes only to that project's proven members.
+    if (isPrivateProjectContent(post)) { void this.sendPrivateProjectContent('post', post); return; }
 
     // Always update the content store with the latest version
     const item: ContentItem = {
@@ -3566,7 +3576,10 @@ export class StandaloneSwarmMesh {
     this.privateProjectProven.set(fromPeerId, { userId: pending.claimedUserId, conn: pending.conn });
     const held = this.privateProjectInbox.get(fromPeerId) ?? [];
     this.privateProjectInbox.delete(fromPeerId);
-    for (const queued of held) await this.handlePrivateProject(fromPeerId, queued);
+    for (const queued of held) {
+      if (queued.type === 'private-project-content') await this.handlePrivateProjectContent(fromPeerId, queued);
+      else await this.handlePrivateProject(fromPeerId, queued);
+    }
     await this.sendPrivateProjectsToPeer(fromPeerId, pending.claimedUserId);
   }
 
@@ -3593,6 +3606,7 @@ export class StandaloneSwarmMesh {
           (project.owner === userId && left.has(project.id));
         if (!share) continue;
         try { conn.send(JSON.stringify({ type: 'private-project', project, from: this.peerId })); } catch { return; }
+        if (isOnProject(project, selfId) && isOnProject(project, userId)) await this.sendPrivateProjectBacklog(conn, project.id);
       }
     } catch (err) {
       console.warn('[SwarmMesh] sendPrivateProjectsToPeer failed', err);
@@ -3624,12 +3638,111 @@ export class StandaloneSwarmMesh {
     if (decision.action === 'ignore') return;
     if (decision.action === 'delete') {
       await this.deleteProjectFromDB(project.id);
+      await this.deletePrivateProjectContent(project.id);
       return;
     }
     if (decision.clearLeft) clearProjectLeft(selfId, project.id);
     await this.writeProjectToDB(project);
     // A guest left our project: pass the new member list to everyone else.
     if (decision.redistribute) this.sendPrivateProject(project);
+  }
+
+  /**
+   * Hand a post or comment written in a private project to that project's
+   * proven members only. Never touches the content store.
+   */
+  async sendPrivateProjectContent(kind: 'post' | 'comment', data: Record<string, unknown>): Promise<void> {
+    const projectId = privateProjectOf(data);
+    if (!projectId) return;
+    try {
+      const { get } = await import('../store');
+      const project = (await get('projects', projectId)) as Record<string, unknown> | undefined;
+      if (!project || !isPrivateProjectRecord(project)) return;
+      const selfId = this.getLocalProfile().userId;
+      let sent = 0;
+      for (const [peerId, conn] of this.connections) {
+        const userId = this.provenUserId(peerId);
+        if (!userId || userId === selfId || !isOnProject(project, userId) || !conn.open) continue;
+        try {
+          conn.send(JSON.stringify({ type: 'private-project-content', kind, data, from: this.peerId }));
+          sent++;
+        } catch { /* they get it from the backlog on next connect */ }
+      }
+      if (sent > 0) console.log(`[SwarmMesh] 🔒 Sent private ${kind} to ${sent} member peer(s)`);
+    } catch (err) {
+      console.warn('[SwarmMesh] sendPrivateProjectContent failed', err);
+    }
+  }
+
+  /** Every post and comment of a private project, for a member who just proved who they are. */
+  private async sendPrivateProjectBacklog(conn: import('peerjs').DataConnection, projectId: string): Promise<void> {
+    const { getAll } = await import('../store');
+    const posts = ((await getAll('posts')) as Array<Record<string, unknown>>).filter((p) => privateProjectOf(p) === projectId);
+    const comments = ((await getAll('comments')) as Array<Record<string, unknown>>).filter((c) => privateProjectOf(c) === projectId);
+    for (const data of posts) {
+      if (!conn.open) return;
+      try { conn.send(JSON.stringify({ type: 'private-project-content', kind: 'post', data, from: this.peerId })); } catch { return; }
+    }
+    for (const data of comments) {
+      if (!conn.open) return;
+      try { conn.send(JSON.stringify({ type: 'private-project-content', kind: 'comment', data, from: this.peerId })); } catch { return; }
+    }
+  }
+
+  private async handlePrivateProjectContent(fromPeerId: string, msg: Record<string, unknown>): Promise<void> {
+    const data = msg.data as Record<string, unknown> | undefined;
+    const kind = msg.kind;
+    if (!data || typeof data.id !== 'string' || (kind !== 'post' && kind !== 'comment')) return;
+    const projectId = privateProjectOf(data);
+    if (!projectId) return;
+    const senderId = this.provenUserId(fromPeerId);
+    if (!senderId) {
+      const held = this.privateProjectInbox.get(fromPeerId) ?? [];
+      if (held.length < 200) held.push(msg);
+      this.privateProjectInbox.set(fromPeerId, held);
+      return;
+    }
+    const selfId = this.getLocalProfile().userId;
+    if (!selfId) return;
+    const { get } = await import('../store');
+    const project = (await get('projects', projectId)) as Record<string, unknown> | undefined;
+    // Only take it in when we and the sender are both on our copy of the project.
+    if (!project || !isPrivateProjectRecord(project) || !isOnProject(project, selfId) || !isOnProject(project, senderId)) return;
+    if (kind === 'post') {
+      if (data.projectId !== projectId) return;
+      if (isAuthorBlocked(typeof data.author === 'string' ? data.author : undefined)) return;
+      await this.writePostToDB(data, fromPeerId);
+    } else {
+      await this.writeCommentToDB(data);
+    }
+  }
+
+  /** True unless `item` belongs to a private project the peer hasn't proven membership of. */
+  private async mayReceivePrivateProjectItem(peerId: string, item: unknown): Promise<boolean> {
+    const projectId = privateProjectOf(item);
+    if (!projectId) return true;
+    const userId = this.provenUserId(peerId);
+    if (!userId) return false;
+    const { get } = await import('../store');
+    const project = (await get('projects', projectId)) as Record<string, unknown> | undefined;
+    return !!project && isOnProject(project, userId);
+  }
+
+  /** A removed guest's device drops the project's posts and comments with it. */
+  private async deletePrivateProjectContent(projectId: string): Promise<void> {
+    try {
+      const { getAll, remove } = await import('../store');
+      for (const store of ['posts', 'comments'] as const) {
+        const items = (await getAll(store)) as Array<Record<string, unknown>>;
+        for (const item of items) {
+          if (privateProjectOf(item) === projectId && typeof item.id === 'string') await remove(store, item.id);
+        }
+      }
+      window.dispatchEvent(new Event('p2p-posts-updated'));
+      window.dispatchEvent(new Event('p2p-comments-updated'));
+    } catch (err) {
+      console.warn('[SwarmMesh] deletePrivateProjectContent failed', err);
+    }
   }
 
   private async deleteProjectFromDB(id: string): Promise<void> {
@@ -3692,6 +3805,7 @@ export class StandaloneSwarmMesh {
     if (this.phase !== 'online') return;
     const id = comment.id as string;
     if (!id) return;
+    if (isPrivateProjectContent(comment)) { void this.sendPrivateProjectContent('comment', comment); return; }
 
     const item: ContentItem = {
       id,
@@ -3946,9 +4060,11 @@ export class StandaloneSwarmMesh {
         case 'seeding-available': this.handleSeedingAvailable(from, msg); break;
         case 'library-exchange': void runCooperatively(this.handleLibraryExchangeSteps(from, msg)).catch(() => {}); break;
         case 'profile-exchange': this.handleProfileExchange(from, msg); break;
-        case 'private-project': void this.handlePrivateProject(from, msg); break;
+        // Private-project messages run in arrival order, so a project lands before its posts.
+        case 'private-project': this.queuePrivateProjectWork(() => this.handlePrivateProject(from, msg)); break;
+        case 'private-project-content': this.queuePrivateProjectWork(() => this.handlePrivateProjectContent(from, msg)); break;
         case 'private-project-challenge': void this.answerPrivateProjectChallenge(from, msg); break;
-        case 'private-project-proof': void this.checkPrivateProjectProof(from, msg); break;
+        case 'private-project-proof': this.queuePrivateProjectWork(() => this.checkPrivateProjectProof(from, msg)); break;
         case 'heartbeat': this.handleHeartbeat(from); break;
         case 'goodbye': this.handlePeerGoodbye(from); break;
         case 'heartbeat-ack': this.handleHeartbeatAck(from); break;
@@ -4030,7 +4146,7 @@ export class StandaloneSwarmMesh {
   /** A held item we may hand out: not unsupported here, author not blocked. */
   private servableItem(id: string): ContentItem | undefined {
     const i = this.contentStore.get(id);
-    return i && !(i.type === 'post' && isPostUnsupported(i.id)) && !isAuthorBlocked(itemAuthor(i)) && !isCellScoped(i.data) ? i : undefined;
+    return i && !(i.type === 'post' && isPostUnsupported(i.id)) && !isAuthorBlocked(itemAuthor(i)) && !isCellScoped(i.data) && !isPrivateProjectContent(i.data) ? i : undefined;
   }
 
   /**
@@ -4111,6 +4227,8 @@ export class StandaloneSwarmMesh {
       if (item.type === 'post' && isPostUnsupported(item.id)) continue;
       // Blocked node: none of its content is taken in, from anyone.
       if (isAuthorBlocked(itemAuthor(item))) continue;
+      // Private-project content never travels the public pipeline.
+      if (isPrivateProjectContent(item.data)) continue;
       // Anti-resurrection: never take back deleted content; tell the sender why.
       const lc = this.lifecycle;
       if (lc && (item.type === 'post' || item.type === 'comment')) {
@@ -5763,7 +5881,7 @@ export class StandaloneSwarmMesh {
           for (const post of posts) {
             if (!post.id || this.contentStore.has(post.id) || isPostUnsupported(post.id) || isAuthorBlocked(post.author)) continue;
             // Private-cell and local-only posts never join the main mesh store.
-            if (post._localOnly === true || typeof post._cellScope === 'string') continue;
+            if (post._localOnly === true || typeof post._cellScope === 'string' || isPrivateProjectContent(post)) continue;
             this.contentStore.set(post.id, {
               id: post.id, type: 'post', data: post,
               author: post.author ?? 'unknown',
@@ -5876,7 +5994,7 @@ export class StandaloneSwarmMesh {
         this.notifySoon('p2p-posts-updated');
 
         // Trigger entity voice evaluation for new synced posts
-        if (mergedData._origin === 'synced') {
+        if (mergedData._origin === 'synced' && !isPrivateProjectContent(mergedData)) {
           window.dispatchEvent(new CustomEvent('p2p-entity-voice-evaluate', { detail: mergedData }));
         }
 
@@ -6591,7 +6709,9 @@ export class StandaloneSwarmMesh {
       return;
     }
 
-    const manifest = isManifestUnsupported(manifestId) ? null : await this.getManifestFromDB(manifestId);
+    let manifest = isManifestUnsupported(manifestId) ? null : await this.getManifestFromDB(manifestId);
+    // A private-project file's manifest carries its key: members only.
+    if (manifest && !(await this.mayReceivePrivateProjectItem(fromPeerId, manifest))) manifest = null;
     const conn = this.connections.get(fromPeerId);
     if (!conn) {
       return;
