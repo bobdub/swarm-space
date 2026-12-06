@@ -1,6 +1,7 @@
 // Project management utilities
 import type { Post, Project } from "@/types";
 import { put, get, getAll, remove } from "./store";
+import { clearGuestRevoked, noteGuestRevoked, noteProjectLeft } from "./p2p/privateProjectLedger";
 import { getCurrentUser } from "./auth";
 import type { AchievementEvent } from "./achievements";
 
@@ -422,6 +423,7 @@ export async function addProjectMember(
     if (!user || !canManageProject(project, user.id)) {
       throw new Error("This project is private. Only the owner can invite guests.");
     }
+    clearGuestRevoked(user.id, projectId, userId);
   }
 
   const updatedProject: Project = {
@@ -471,6 +473,13 @@ export async function removeProjectMember(
   };
 
   await put("projects", updatedProject);
+  if (isPrivateProject(updatedProject)) {
+    // Remember the change so it reaches the other side even if they are
+    // offline right now: a removed guest gets the copy without them on their
+    // next connect, and the owner gets a guest's leave the same way.
+    if (user.id === userId) noteProjectLeft(user.id, projectId);
+    else noteGuestRevoked(user.id, projectId, userId);
+  }
   // A removed guest of a private project still gets this last copy, so their
   // device sees they are no longer a member and drops the project.
   void broadcastProjectChange(updatedProject, [userId]);

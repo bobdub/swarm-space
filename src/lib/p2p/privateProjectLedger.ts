@@ -1,0 +1,96 @@
+/**
+ * Device-local notes that let private-project membership changes survive a
+ * peer being offline when they happen.
+ *
+ * - `revoked`: on the owner's device, guests removed from a private project.
+ *   Each time one of them reconnects (and proves who they are) the owner
+ *   sends them the current copy, which no longer lists them, so their device
+ *   drops the project.
+ * - `left`: on a guest's device, private projects the guest left. The copy
+ *   without them goes to the owner whenever the owner reconnects, and an
+ *   owner copy older than the leave can't quietly re-add the guest.
+ *
+ * Entries are kept for 30 days. Stored per local user in localStorage.
+ */
+
+const KEY_PREFIX = 'swarm-private-projects:v1:';
+export const PRIVATE_PROJECT_NOTE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+interface LedgerShape {
+  revoked: Record<string, Record<string, number>>;
+  left: Record<string, number>;
+}
+
+function read(selfId: string): LedgerShape {
+  try {
+    const raw = localStorage.getItem(KEY_PREFIX + selfId);
+    if (!raw) return { revoked: {}, left: {} };
+    const parsed = JSON.parse(raw) as Partial<LedgerShape>;
+    return {
+      revoked: parsed.revoked && typeof parsed.revoked === 'object' ? parsed.revoked : {},
+      left: parsed.left && typeof parsed.left === 'object' ? parsed.left : {},
+    };
+  } catch {
+    return { revoked: {}, left: {} };
+  }
+}
+
+function write(selfId: string, ledger: LedgerShape, now: number): void {
+  const cutoff = now - PRIVATE_PROJECT_NOTE_TTL_MS;
+  for (const [projectId, users] of Object.entries(ledger.revoked)) {
+    for (const [userId, at] of Object.entries(users)) {
+      if (!(at > cutoff)) delete users[userId];
+    }
+    if (Object.keys(users).length === 0) delete ledger.revoked[projectId];
+  }
+  for (const [projectId, at] of Object.entries(ledger.left)) {
+    if (!(at > cutoff)) delete ledger.left[projectId];
+  }
+  try {
+    localStorage.setItem(KEY_PREFIX + selfId, JSON.stringify(ledger));
+  } catch { /* storage full or unavailable: best effort */ }
+}
+
+export function noteGuestRevoked(selfId: string, projectId: string, guestId: string, now = Date.now()): void {
+  const ledger = read(selfId);
+  (ledger.revoked[projectId] ??= {})[guestId] = now;
+  write(selfId, ledger, now);
+}
+
+export function clearGuestRevoked(selfId: string, projectId: string, guestId: string, now = Date.now()): void {
+  const ledger = read(selfId);
+  if (ledger.revoked[projectId]) delete ledger.revoked[projectId][guestId];
+  write(selfId, ledger, now);
+}
+
+/** Private projects this device removed `guestId` from (still within the TTL). */
+export function projectsRevokedFor(selfId: string, guestId: string, now = Date.now()): string[] {
+  const cutoff = now - PRIVATE_PROJECT_NOTE_TTL_MS;
+  const ledger = read(selfId);
+  return Object.entries(ledger.revoked)
+    .filter(([, users]) => (users[guestId] ?? 0) > cutoff)
+    .map(([projectId]) => projectId);
+}
+
+export function noteProjectLeft(selfId: string, projectId: string, now = Date.now()): void {
+  const ledger = read(selfId);
+  ledger.left[projectId] = now;
+  write(selfId, ledger, now);
+}
+
+export function clearProjectLeft(selfId: string, projectId: string, now = Date.now()): void {
+  const ledger = read(selfId);
+  delete ledger.left[projectId];
+  write(selfId, ledger, now);
+}
+
+/** When this device left `projectId`, or null. */
+export function projectLeftAt(selfId: string, projectId: string, now = Date.now()): number | null {
+  const at = read(selfId).left[projectId];
+  return typeof at === 'number' && at > now - PRIVATE_PROJECT_NOTE_TTL_MS ? at : null;
+}
+
+export function projectsLeft(selfId: string, now = Date.now()): string[] {
+  const cutoff = now - PRIVATE_PROJECT_NOTE_TTL_MS;
+  return Object.entries(read(selfId).left).filter(([, at]) => at > cutoff).map(([id]) => id);
+}
