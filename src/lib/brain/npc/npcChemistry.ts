@@ -71,6 +71,19 @@ export function consume(npcId: string, kind: InventoryKind, qty: number): boolea
   return true;
 }
 
+/**
+ * Put back a saved inventory (from the persisted roster) for a villager
+ * that was just respawned. Unknown kinds and bad numbers are ignored.
+ */
+export function restoreInventory(npcId: string, saved: Partial<Record<string, unknown>> | null | undefined): void {
+  if (!saved) return;
+  const inv = ensureInv(npcId);
+  for (const kind of Object.keys(inv) as InventoryKind[]) {
+    const v = saved[kind];
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) inv[kind] = v;
+  }
+}
+
 /** Test seam. */
 export function _resetChemistryForTest(): void {
   _composition.clear();

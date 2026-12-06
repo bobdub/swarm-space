@@ -11,6 +11,19 @@
  * that NPC and continue. The seed roster fills the rest.
  */
 import type { Npc } from './npcTypes';
+import { getInventory, type Inventory } from './npcChemistry';
+
+/**
+ * A saved villager: the registry record plus its stores (water, food,
+ * wood…). Age travels on the Npc itself. Both are restored on boot, so
+ * the reproduction gates (maturity age, food + water reserves) build up
+ * across visits instead of starting from zero on every page load.
+ */
+export type SavedNpc = Npc & { inventory?: Inventory };
+
+function withStores(roster: Npc[]): SavedNpc[] {
+  return roster.map((n) => ({ ...n, inventory: getInventory(n.id) }));
+}
 
 const DB_NAME = 'swarm-npcs';
 const STORE = 'roster';
@@ -72,7 +85,7 @@ export function scheduleNpcRosterSave(roster: Npc[]): void {
   const elapsed = now - lastSaveAt;
   if (elapsed >= SAVE_THROTTLE_MS) {
     lastSaveAt = now;
-    void dbPut('roster', roster);
+    void dbPut('roster', withStores(roster));
     return;
   }
   // Keep the newest roster so the deferred save isn't minutes stale.
@@ -84,7 +97,7 @@ export function scheduleNpcRosterSave(roster: Npc[]): void {
     lastSaveAt = Date.now();
     const latest = pendingRoster ?? roster;
     pendingRoster = null;
-    void dbPut('roster', latest);
+    void dbPut('roster', withStores(latest));
   }, wait);
 }
 
@@ -93,9 +106,9 @@ export function flushNpcRosterSave(roster: Npc[]): void {
   if (saveTimer !== null) { clearTimeout(saveTimer); saveTimer = null; }
   pendingRoster = null;
   lastSaveAt = Date.now();
-  void dbPut('roster', roster);
+  void dbPut('roster', withStores(roster));
 }
 
-export async function loadNpcRoster(): Promise<Npc[] | null> {
-  return dbGet<Npc[]>('roster');
+export async function loadNpcRoster(): Promise<SavedNpc[] | null> {
+  return dbGet<SavedNpc[]>('roster');
 }
