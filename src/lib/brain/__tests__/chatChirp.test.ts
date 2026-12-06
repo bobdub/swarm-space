@@ -16,8 +16,18 @@ const fakeCtx = {
     start: vi.fn(),
     stop: vi.fn(),
   })),
+  createBufferSource: vi.fn(() => ({
+    buffer: null as unknown,
+    onended: null as unknown,
+    connect: vi.fn((n: unknown) => n),
+    start: vi.fn(),
+  })),
+  decodeAudioData: vi.fn(async () => ({ duration: 1.1 }) as unknown as AudioBuffer),
   resume: vi.fn(() => Promise.resolve()),
 };
+
+const fetchMock = vi.fn(async () => ({ ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(8) }));
+vi.stubGlobal('fetch', fetchMock);
 
 vi.mock('@/lib/webrtc/sharedAudioContext', () => ({
   getCallAudioContext: () => fakeCtx,
@@ -27,6 +37,7 @@ import {
   armChatChirpAudio,
   CHIRP_MIN_GAP_MS,
   chirpAllowed,
+  chatChirpSound,
   chirpForRemoteLine,
   isChatChirpEnabled,
   resetChatChirpThrottle,
@@ -41,6 +52,8 @@ describe('Brain chat chirp', () => {
     resetChatChirpThrottle();
     fakeCtx.state = 'running';
     fakeCtx.createOscillator.mockClear();
+    fakeCtx.createBufferSource.mockClear();
+    fetchMock.mockClear();
   });
 
   it('is on by default and remembers being turned off', () => {
@@ -58,8 +71,22 @@ describe('Brain chat chirp', () => {
     expect(chirpForRemoteLine({ id: 'c' }, 10_000 + CHIRP_MIN_GAP_MS)).toBe(true);
   });
 
-  it('plays three whistles through the shared context', () => {
+  it('whistles while the recording loads, then plays the recorded chirp', async () => {
     chirpForRemoteLine({ id: 'a' }, 0);
+    expect(fakeCtx.createOscillator).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledWith(expect.stringMatching(/sounds\/chat-chirp\.mp3$/));
+    await chatChirpSound.load(fakeCtx as unknown as AudioContext);
+    expect(chatChirpSound.isReady()).toBe(true);
+    chirpForRemoteLine({ id: 'b' }, CHIRP_MIN_GAP_MS);
+    expect(fakeCtx.createBufferSource).toHaveBeenCalledTimes(1);
+    expect(fakeCtx.createOscillator).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps whistling when the recording cannot be fetched', async () => {
+    fetchMock.mockImplementationOnce(async () => ({ ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) }));
+    expect(await chatChirpSound.load(fakeCtx as unknown as AudioContext)).toBeNull();
+    chirpForRemoteLine({ id: 'a' }, 0);
+    expect(fakeCtx.createBufferSource).not.toHaveBeenCalled();
     expect(fakeCtx.createOscillator).toHaveBeenCalledTimes(3);
   });
 
