@@ -89,6 +89,10 @@ export interface SpawnArgs {
   tz?: number;
   /** Either a base string (will be seeded + uniqueness-rerolled) or a precomputed seed. */
   seed: string | PersonalitySeed;
+  /** Brain-years already lived, when restoring a saved villager. New births start at 0. */
+  ageYears?: number;
+  /** Original birth time (ISO), when restoring a saved villager. */
+  bornAt?: string;
 }
 
 export type SpawnResult =
@@ -122,8 +126,10 @@ export function spawnNpc(args: SpawnArgs): SpawnResult {
     tz: offset.tz,
     body,
     skills: {},
-    ageYears: 0,
-    bornAt: new Date().toISOString(),
+    ageYears: typeof args.ageYears === 'number' && Number.isFinite(args.ageYears) && args.ageYears > 0
+      ? args.ageYears
+      : 0,
+    bornAt: args.bornAt ?? new Date().toISOString(),
   };
 
   const result = register(npc);

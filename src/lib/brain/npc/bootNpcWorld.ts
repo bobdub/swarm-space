@@ -41,6 +41,7 @@ export function bootNpcWorld(anchorPeerId?: string): Promise<void> {
       const persistence = await import('./npcPersistence');
       const engine = await import('./npcEngine');
       const reg = await import('./npcRegistry');
+      const chemistry = await import('./npcChemistry');
       const roster = await persistence.loadNpcRoster();
       const persisted = roster?.length ?? 0;
       console.log(`[npcBoot] persisted roster loaded — ${persisted} NPC(s)`);
@@ -59,8 +60,17 @@ export function bootNpcWorld(anchorPeerId?: string): Promise<void> {
               tx: n.tx,
               tz: n.tz,
               seed: n.seed,
+              // Keep the villager's age, or nobody ever reaches the
+              // maturity age needed to have children: aging only runs
+              // while the village is on screen, so restarting at 0 on
+              // every load meant ~90 unbroken minutes per visit.
+              ageYears: n.ageYears,
+              bornAt: n.bornAt,
             });
-            if ('ok' in res && res.ok) restored += 1;
+            if ('ok' in res && res.ok) {
+              restored += 1;
+              chemistry.restoreInventory(res.npc.id, n.inventory);
+            }
           } catch (err) {
             console.warn('[npcBoot] rehydrate spawn failed', n.name, err);
           }
