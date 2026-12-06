@@ -1,20 +1,22 @@
 import {
+  EARTH_RADIUS,
   getEarthPose,
   quatRotate,
-  STRUCTURE_SHELL_RADIUS,
   type EarthPose,
 } from './earth';
-import { sampleSurfaceLift } from './surfaceProfile';
+import { groundElevationAt } from './groundHeight';
 
 type Vec3 = [number, number, number];
 
 /** Small lift so the doorway base never z-fights the ground polygons. */
 const PORTAL_SURFACE_CLEARANCE = 0.05;
 
-/** Radius of the visible ground (land is lifted, ocean is not) along a
- *  unit Earth-local direction. */
+/** Radius of the drawn ground along a unit Earth-local direction. Reads
+ *  the baked terrain (`groundElevationAt`), the same surface the Earth
+ *  mesh draws and avatar physics stands on, so the doorway base always
+ *  meets the player's feet, coastal slopes included. */
 export function portalSurfaceRadius(localDir: Vec3): number {
-  return STRUCTURE_SHELL_RADIUS + sampleSurfaceLift(localDir) + PORTAL_SURFACE_CLEARANCE;
+  return EARTH_RADIUS + groundElevationAt(localDir) + PORTAL_SURFACE_CLEARANCE;
 }
 
 /**
