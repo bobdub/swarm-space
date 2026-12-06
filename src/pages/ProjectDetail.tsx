@@ -17,6 +17,7 @@ import { useP2PContext } from "@/contexts/P2PContext";
 import { decryptAndReassembleFile, importFileKey, type Manifest as EncryptedManifest } from "@/lib/fileEncryption";
 import { PostComposer } from "@/components/PostComposer";
 import { ProjectUniverseButton } from "@/components/virtualHub/ProjectUniverseButton";
+import { InviteGuestPanel } from "@/components/projects/InviteGuestPanel";
 
 const ProjectDetail = () => {
   const { projectId } = useParams<{ projectId: string }>();
@@ -109,7 +110,11 @@ const ProjectDetail = () => {
     };
 
     window.addEventListener("p2p-posts-updated", handleSync);
-    return () => window.removeEventListener("p2p-posts-updated", handleSync);
+    window.addEventListener("p2p-projects-updated", handleSync);
+    return () => {
+      window.removeEventListener("p2p-posts-updated", handleSync);
+      window.removeEventListener("p2p-projects-updated", handleSync);
+    };
   }, [loadProject]);
 
   useEffect(() => {
@@ -220,6 +225,7 @@ const ProjectDetail = () => {
   const canManage = currentUserId ? canManageProject(project, currentUserId) : false;
   const isOwner = currentUserId === project.owner;
   const projectBio = project.profile?.bio ?? project.description;
+  const isPrivate = (project.settings?.visibility ?? "public") === "private";
 
   return (
     <div className="min-h-screen">
@@ -241,11 +247,11 @@ const ProjectDetail = () => {
                 {project.name}
               </h1>
               <p className="text-foreground/65">
-                This project is only visible to members and creators connected with its team. Send a connection request to the project owner to explore its updates.
+                This project is private. Only its owner and the guests they invite can open it. Ask the owner for an invite.
               </p>
               {!currentUserId && (
                 <p className="text-sm text-foreground/50">
-                  Sign in and connect with the project owner to request access.
+                  Sign in, then ask the project owner to invite you.
                 </p>
               )}
             </Card>
@@ -302,7 +308,7 @@ const ProjectDetail = () => {
                   </div>
 
                   <div className="flex gap-2">
-                    {!isOwner && currentUserId && (
+                    {!isOwner && currentUserId && (!isPrivate || isMember) && (
                       <Button
                         onClick={handleJoinLeave}
                         disabled={isJoining}
@@ -424,8 +430,17 @@ const ProjectDetail = () => {
             <TabsContent value="members" className="space-y-4">
               <Card className="p-6 border-[hsla(174,59%,56%,0.2)] bg-[hsla(245,70%,8%,0.4)]">
                 <h3 className="text-lg font-semibold uppercase tracking-wider mb-4">
-                  Project Members ({project.members.length})
+                  {isPrivate ? "Owner and guests" : "Project Members"} ({project.members.length})
                 </h3>
+                {isOwner && currentUserId && (
+                  <div className="mb-4">
+                    <InviteGuestPanel
+                      project={project}
+                      ownerId={currentUserId}
+                      onInvited={() => void loadProject({ background: true })}
+                    />
+                  </div>
+                )}
                 <div className="space-y-3">
                   {project.members.map((memberId) => (
                     <MemberRow

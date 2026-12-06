@@ -1,19 +1,23 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
-import { Plus, Loader2 } from "lucide-react";
+import { Plus, Loader2, Lock } from "lucide-react";
 import { createProject } from "@/lib/projects";
 import { toast } from "@/hooks/use-toast";
 
 interface CreateProjectModalProps {
   onProjectCreated?: () => void;
+  /** Open the new project's page after creating it. Default: true. */
+  openAfterCreate?: boolean;
 }
 
-export function CreateProjectModal({ onProjectCreated }: CreateProjectModalProps) {
+export function CreateProjectModal({ onProjectCreated, openAfterCreate = true }: CreateProjectModalProps) {
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [name, setName] = useState("");
@@ -33,7 +37,7 @@ export function CreateProjectModal({ onProjectCreated }: CreateProjectModalProps
 
     setIsSubmitting(true);
     try {
-      await createProject(name, description, {
+      const project = await createProject(name, description, {
         visibility: isPublic ? "public" : "private",
         allowJoinRequests,
       });
@@ -50,6 +54,17 @@ export function CreateProjectModal({ onProjectCreated }: CreateProjectModalProps
 
       if (onProjectCreated) {
         onProjectCreated();
+      }
+
+      toast({
+        title: "Project created",
+        description: isPublic
+          ? `"${project.name}" is live.`
+          : `"${project.name}" is private. Invite guests from its Members tab.`,
+      });
+
+      if (openAfterCreate) {
+        navigate(`/projects/${project.id}`);
       }
     } catch (error) {
       console.error("Failed to create project:", error);
@@ -86,7 +101,7 @@ export function CreateProjectModal({ onProjectCreated }: CreateProjectModalProps
               id="name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="My Awesome Project"
+              placeholder="e.g. My Awesome Project"
               className="border-[hsla(174,59%,56%,0.2)] bg-[hsla(245,70%,10%,0.6)] text-foreground"
               required
               maxLength={100}
@@ -117,7 +132,9 @@ export function CreateProjectModal({ onProjectCreated }: CreateProjectModalProps
                   Public Project
                 </Label>
                 <p className="text-xs text-foreground/60">
-                  Anyone can discover and view this project
+                  {isPublic
+                    ? "Anyone can discover and view this project"
+                    : "Private: only you and the guests you invite can see it"}
                 </p>
               </div>
               <Switch
@@ -126,6 +143,15 @@ export function CreateProjectModal({ onProjectCreated }: CreateProjectModalProps
                 onCheckedChange={setIsPublic}
               />
             </div>
+
+            {!isPublic && (
+              <div className="flex items-start gap-2 pt-2 border-t border-[hsla(174,59%,56%,0.1)] text-xs text-foreground/60">
+                <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span>
+                  After creating, open the project's Members tab to invite guests. You can remove a guest at any time.
+                </span>
+              </div>
+            )}
 
             {isPublic && (
               <div className="flex items-center justify-between pt-2 border-t border-[hsla(174,59%,56%,0.1)]">
@@ -159,7 +185,7 @@ export function CreateProjectModal({ onProjectCreated }: CreateProjectModalProps
             <Button
               type="button"
               onClick={() => { void handleSubmit(); }}
-              disabled={isSubmitting || !name.trim()}
+              disabled={isSubmitting}
               className="flex-1 gap-2 bg-gradient-to-r from-[hsl(326,71%,62%)] to-[hsl(174,59%,56%)] hover:opacity-90"
             >
               {isSubmitting ? (
