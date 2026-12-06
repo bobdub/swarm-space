@@ -22,6 +22,16 @@
  *   with it and names who holds the wheel in the boat's state (`hp`), so
  *   everyone else is offered the wheel only while it is free. The owner
  *   frees it after HELM_TIMEOUT_S of silence; the owner too waits for it.
+ * - The helm can drop anchor anywhere (`vessel.ts`). The owner's world
+ *   holds her there and sends where the anchor lies (`a`), so everyone
+ *   sees her riding to it, and she waits there while her crew swims
+ *   ashore. A helmsman on someone else's boat sends the anchor as they set
+ *   it (`hm.a`); the owner's world drops or raises it.
+ * - Aground, or pinned against another hull or the jetty, a boat is
+ *   stuck (`g` on the wire). Anyone at its wheel or oars can push her off:
+ *   on your own boat at once, on someone else's by asking the owner's
+ *   world (`po`, a counter sent for a couple of seconds so one dropped
+ *   presence doesn't lose it).
  * - Owner silent for 3 s: prediction stops at its last arc and the last
  *   confirmed sail is held. Owner gone: the boat is removed and anyone
  *   aboard drops into the sea and swims.
@@ -46,6 +56,7 @@ import { boatDeck, fromBoatFrame, toBoatFrame, type BoatFrame } from './boatDeck
 import { registerDeckSurface } from './deckSupport';
 import { JETTY_WIDTH, getVillageDockSite, starboardOf, travel } from './dockSite';
 import {
+  PUSH_OFF_SPEED,
   Vessel,
   hullCapsule,
   newDockVessel,
@@ -91,6 +102,10 @@ export interface VesselWire {
   p: number;
   /** Peer id of whoever holds the wheel (absent: the wheel is free). */
   hp?: string;
+  /** Where her anchor lies (Earth-local unit normal); absent: weighed. */
+  a?: Vec3;
+  /** 1 while she is stuck (aground, or pinned on a hull or the jetty). */
+  g?: 1;
   /** Shared Earth clock at the moment of this state (s). */
   t: number;
 }
@@ -120,6 +135,15 @@ export interface HelmWire {
   w: number;
   /** Sail command: +1 raise, −1 lower, 0 hold. */
   s: number;
+  /** Anchor as the helmsman set it (1 down, 0 up); absent: untouched. */
+  a?: 0 | 1;
+}
+
+/** A crew member's push off on someone else's boat; `n` counts presses. */
+export interface PushOffWire {
+  o: string;
+  id: string;
+  n: number;
 }
 
 export interface BoatPresence {
@@ -127,6 +151,7 @@ export interface BoatPresence {
   d?: DeckWire;
   r?: RowWire;
   hm?: HelmWire;
+  po?: PushOffWire;
 }
 
 const r6 = (x: number) => Math.round(x * 1e6) / 1e6;
@@ -153,6 +178,8 @@ export function decodeBoatPresence(raw: unknown): BoatPresence | undefined {
     && isNum(v.yr) && isNum(v.w) && isNum(v.s) && isNum(v.k) && isNum(v.p) && isNum(v.t)) {
     out.v = { id: v.id, n: v.n, h: v.h, v: v.v, yr: v.yr, w: v.w, s: v.s, k: v.k, p: v.p, t: v.t };
     if (isStr(v.hp)) out.v.hp = v.hp;
+    if (isVec(v.a)) out.v.a = v.a;
+    if (v.g === 1) out.v.g = 1;
   }
   const d = o.d as Record<string, unknown> | undefined;
   if (d && typeof d === 'object' && (d.o === null || isStr(d.o)) && isStr(d.id) && isNum(d.x) && isNum(d.z)) {
@@ -165,11 +192,16 @@ export function decodeBoatPresence(raw: unknown): BoatPresence | undefined {
   const hm = o.hm as Record<string, unknown> | undefined;
   if (hm && typeof hm === 'object' && isStr(hm.o) && isStr(hm.id) && isNum(hm.w) && isNum(hm.s)) {
     out.hm = { o: hm.o, id: hm.id, w: Math.max(-1, Math.min(1, hm.w)), s: Math.max(-1, Math.min(1, hm.s)) };
+    if (hm.a === 0 || hm.a === 1) out.hm.a = hm.a;
   }
-  return out.v || out.d || out.r || out.hm ? out : undefined;
+  const po = o.po as Record<string, unknown> | undefined;
+  if (po && typeof po === 'object' && isStr(po.o) && isStr(po.id) && isNum(po.n)) {
+    out.po = { o: po.o, id: po.id, n: po.n };
+  }
+  return out.v || out.d || out.r || out.hm || out.po ? out : undefined;
 }
 
-export function encodeVessel(id: string, vessel: Vessel, t: number, helmPeer?: string | null): VesselWire {
+export function encodeVessel(id: string, vessel: Vessel, t: number, helmPeer?: string | null, stuck = false): VesselWire {
   const m = vessel.motion;
   const out: VesselWire = {
     id,
@@ -184,6 +216,8 @@ export function encodeVessel(id: string, vessel: Vessel, t: number, helmPeer?: s
     t: r6(t),
   };
   if (helmPeer) out.hp = helmPeer;
+  if (vessel.anchor) out.a = v8(vessel.anchor);
+  if (stuck) out.g = 1;
   return out;
 }
 
@@ -264,9 +298,21 @@ export interface FleetBoat {
   /** Owner side: strokes from rowers in other worlds. */
   rowers: Map<string, { s: number; tn: number; at: number }>;
   /** Owner side: a helmsman in another world holding this boat's wheel. */
-  helm?: { peer: string; w: number; s: number; at: number };
+  helm?: { peer: string; w: number; s: number; a?: 0 | 1; at: number };
   deckOff?: () => void;
+  /** Owner side: when she last pressed on another hull or the jetty, and
+   *  the way (Earth-local tangent) that contact pushed her. */
+  contact?: { at: number; away: Vec3 };
+  /** Who stood where on this deck at the last tick (boat frame). */
+  aboard?: { id: string; x: number; z: number }[];
 }
+
+/** A contact this recent (s) still counts her as pinned. */
+const CONTACT_STUCK_S = 0.5;
+/** Pressed on something and slower than this (m/s), she is pinned. */
+const PINNED_SPEED = 0.5;
+/** How long (s) a push off request keeps going out in presence. */
+const PUSH_OFF_SEND_S = 2;
 
 /** Berth is "clear" once no other boat's centre is this close (m). */
 const BERTH_CLEAR_M = 12;
@@ -537,7 +583,64 @@ export class Fleet {
       const last = this.helmStamps.get(previous.peer);
       if (last === undefined || stamp > last) this.helmStamps.set(previous.peer, stamp);
     }
-    mine.helm = { peer, w: hm.w, s: hm.s, at: now };
+    mine.helm = { peer, w: hm.w, s: hm.s, a: hm.a, at: now };
+  }
+
+  /**
+   * Is `boat` stuck: aground, or pinned on another hull or the jetty?
+   * Someone else's boat: as its owner last said.
+   */
+  stuck(boat: FleetBoat, now = getEarthPoseTime()): 'aground' | 'pinned' | null {
+    if (boat.kind === 'remote') return boat.remote?.g ? 'aground' : null;
+    if (boat.vessel.motion.aground) return 'aground';
+    // Pinned: pressed on something and making no way (brushing past a
+    // hull under way is not stuck).
+    const vel = boat.vessel.motion.vel;
+    if (boat.contact && now - boat.contact.at < CONTACT_STUCK_S && Math.hypot(vel[0], vel[1], vel[2]) < PINNED_SPEED) return 'pinned';
+    return null;
+  }
+
+  /**
+   * Push `boat` off whatever holds her. A boat this world sails moves now;
+   * someone else's is asked of its owner's world. 'stuck' when there is no
+   * deeper water close by.
+   */
+  pushOff(boat: FleetBoat, now = getEarthPoseTime()): 'pushed' | 'stuck' | 'afloat' | 'asked' {
+    if (boat.kind === 'remote') {
+      if (!boat.owner || !boat.remote?.g) return 'afloat';
+      this.pushOffAsk = { o: boat.owner, id: boat.wireId, n: (this.pushOffAsk?.n ?? 0) + 1, until: now + PUSH_OFF_SEND_S };
+      return 'asked';
+    }
+    const v = boat.vessel;
+    if (v.motion.aground) return v.pushOff() ? 'pushed' : 'stuck';
+    const c = boat.contact;
+    if (c && this.stuck(boat, now) === 'pinned') {
+      const away = norm(tangentAt(c.away, v.motion.n));
+      v.motion = {
+        ...v.motion,
+        vel: [away[0] * PUSH_OFF_SPEED, away[1] * PUSH_OFF_SPEED, away[2] * PUSH_OFF_SPEED],
+        yawRate: 0,
+      };
+      // Sail down, so the wind doesn't pin her straight back.
+      v.cmd.sail = 0;
+      boat.contact = undefined;
+      return 'pushed';
+    }
+    return 'afloat';
+  }
+
+  /** This player's push off request on someone else's boat. */
+  private pushOffAsk: (PushOffWire & { until: number }) | null = null;
+  /** Owner side: the last push off count taken from each peer. */
+  private pushOffSeen = new Map<string, number>();
+
+  /** A push off from a crew member in another world (owner side). */
+  remotePushOff(peer: string, po: PushOffWire, now = getEarthPoseTime()): void {
+    const mine = this.mine();
+    if (!mine || po.o !== this.selfPeer() || po.id !== mine.wireId) return;
+    if (this.pushOffSeen.get(peer) === po.n) return;
+    this.pushOffSeen.set(peer, po.n);
+    this.pushOff(mine, now);
   }
 
   /** Presence stamp of the last helm taken from each remote helmsman. */
@@ -582,6 +685,7 @@ export class Fleet {
   dropPeer(peer: string): void {
     this.rowStamps.delete(peer);
     this.helmStamps.delete(peer);
+    this.pushOffSeen.delete(peer);
     for (const b of this.list()) {
       if (b.kind === 'remote' && b.owner === peer) this.remove(b.key);
       b.rowers.delete(peer);
@@ -642,7 +746,7 @@ export class Fleet {
   presenceFor(selfPos: [number, number, number] | null, t = getEarthPoseTime()): BoatPresence | undefined {
     const out: BoatPresence = {};
     const mine = this.mine();
-    if (mine) out.v = encodeVessel(mine.wireId, mine.vessel, t, this.helmHolder(mine, t));
+    if (mine) out.v = encodeVessel(mine.wireId, mine.vessel, t, this.helmHolder(mine, t), !!this.stuck(mine, t));
     if (selfPos) {
       const on = this.boatUnder(selfPos, t);
       if (on) {
@@ -668,8 +772,11 @@ export class Fleet {
     if (this.crewRole() === 'helm' && crewBoat?.kind === 'remote' && crewBoat.owner) {
       const input = getCrewInput();
       out.hm = { o: crewBoat.owner, id: crewBoat.wireId, w: r6(input.wheel), s: r6(input.sail) };
+      if (input.anchor !== undefined) out.hm.a = input.anchor ? 1 : 0;
     }
-    return out.v || out.d || out.r || out.hm ? out : undefined;
+    const ask = this.pushOffAsk;
+    if (ask && t < ask.until) out.po = { o: ask.o, id: ask.id, n: ask.n };
+    return out.v || out.d || out.r || out.hm || out.po ? out : undefined;
   }
 
   private jettyCapsule(): Capsule | null {
@@ -733,6 +840,8 @@ export class Fleet {
       }
     }
 
+    for (const b of this.boats.values()) b.aboard = aboard.get(b.key) ?? [];
+
     if (this.tickCount++ % WIND_EVERY_TICKS === 0) {
       // Each boat's sea from the weather where it floats.
       for (const b of this.boats.values()) {
@@ -773,6 +882,7 @@ export class Fleet {
         v.cmd.sail = w.s;
         v.heave.sink += (w.k - v.heave.sink) * Math.min(1, dt / EASE_S);
         v.people = w.p;
+        v.anchor = w.a ?? null;
         v.wind = this.wind;
         v.stepSea(dt);
       } else {
@@ -783,7 +893,14 @@ export class Fleet {
           // The wheel answers whoever holds it: you, or a helmsman in
           // another world.
           const far = mineCrew === 'helm' ? undefined : this.liveRemoteHelm(b, t);
-          const helm = mineCrew === 'helm' ? { w: input.wheel, s: input.sail } : far ? { w: far.w, s: far.s } : null;
+          const helm = mineCrew === 'helm'
+            ? { w: input.wheel, s: input.sail, a: input.anchor }
+            : far ? { w: far.w, s: far.s, a: far.a === undefined ? undefined : far.a === 1 } : null;
+          // The anchor goes down or comes up as the helmsman set it.
+          if (helm && helm.a !== undefined && helm.a !== v.anchored) {
+            if (helm.a) v.dropAnchor();
+            else v.raiseAnchor();
+          }
           v.cmd.wheel = approach(v.cmd.wheel, helm ? helm.w : 0, WHEEL_RATE, dt);
           if (helm && helm.s !== 0) {
             v.cmd.sail = approach(v.cmd.sail, helm.s > 0 ? 1 : 0, SAIL_RATE, dt);
@@ -808,11 +925,15 @@ export class Fleet {
           v.cmd.rowTurn = turn;
           v.stepMotion(dt, this.wind);
           // Bump other hulls and the jetty.
+          const free = v.motion.n;
           for (const o of this.boats.values()) {
             if (o === b || !o.visible) continue;
             v.motion = resolveHullContact(v.motion, hullCapsule(o.vessel.motion.n, o.vessel.motion.heading));
           }
           if (jetty) v.motion = resolveHullContact(v.motion, jetty);
+          // Remember a contact, and which way it shoved her, for a push off.
+          const shove = tangentAt([v.motion.n[0] - free[0], v.motion.n[1] - free[1], v.motion.n[2] - free[2]], v.motion.n);
+          if (Math.hypot(shove[0], shove[1], shove[2]) * EARTH_RADIUS > 1e-6) b.contact = { at: t, away: norm(shove) };
         } else {
           v.wind = this.wind;
         }
@@ -868,6 +989,8 @@ export class Fleet {
     this.boats.clear();
     this.rowStamps.clear();
     this.helmStamps.clear();
+    this.pushOffSeen.clear();
+    this.pushOffAsk = null;
     this.dockSeq = 0;
     this.tickCount = 0;
     this.wind = [0, 0, 0];

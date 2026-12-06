@@ -26,7 +26,7 @@ vi.mock('@/lib/brain/sea/fishing', () => ({
 }));
 vi.mock('@/lib/brain/sea/villageBoat', () => ({
   fishingDepth: () => 12, fishingSchoolNear: () => true, fishingShark: () => null,
-  fishingSharkStillThere: () => false, myBoatAground: () => false, pushOffMyBoat: vi.fn(),
+  fishingSharkStillThere: () => false, crewedBoatStuck: () => null, pushOffMyBoat: vi.fn(),
 }));
 
 afterEach(() => { cleanup(); vi.clearAllMocks(); crew.role = 'helm'; });

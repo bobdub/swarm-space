@@ -5,6 +5,9 @@
  * - A / D or the joystick turn the wheel (it eases back to centre when
  *   let go). The joystick shows a ship's wheel turning with it.
  * - W raises the sail, S lowers it. On touch, press and hold the mast.
+ * - G or the anchor button drops the anchor where she lies (the sail comes
+ *   down and she rides to it), and raises it again. An anchored boat stays
+ *   put with nobody aboard, so you can swim ashore and come back to her.
  * At the oars:
  * - W / S or joystick forward/back row ahead or back water; A / D or
  *   joystick left/right pull one oar harder to turn.
@@ -14,14 +17,17 @@
  *   it. Then it fights: strike (F, the Reel button, or a click on the bar)
  *   while the marker is in the gold zone. Three good strikes land it for
  *   +1 Food; two bad ones and it gets away (`sea/fishing.ts`).
- * Aground (your own boat, at the wheel or the oars):
- * - R or the Push off button shoves her off toward deeper water.
+ * Aground, or pinned against another boat or the jetty (any boat, at the
+ * wheel or the oars):
+ * - R or the "Push off (R)" button shoves her off toward deeper water, or
+ *   away from what she hit. On someone else's boat the owner's world does
+ *   the shove.
  *
  * Inputs go to `sea/crew.ts`; the boat reads them each physics tick.
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, Wind, Undo2 } from 'lucide-react';
+import { Anchor, ChevronDown, ChevronUp, Wind, Undo2 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { moveInput } from '@/lib/brain/moveInput';
@@ -32,6 +38,7 @@ import {
   holdSail,
   stopMastHold,
   isOutOfFood,
+  setAnchor,
   setCrewInput,
   setFoodPurse,
   subscribeCrew,
@@ -54,7 +61,7 @@ import {
   subscribeFishing,
   type FishingState,
 } from '@/lib/brain/sea/fishing';
-import { fishingDepth, fishingSchoolNear, fishingShark, fishingSharkStillThere, myBoatAground, pushOffMyBoat } from '@/lib/brain/sea/villageBoat';
+import { crewedBoatStuck, fishingDepth, fishingSchoolNear, fishingShark, fishingSharkStillThere, pushOffMyBoat } from '@/lib/brain/sea/villageBoat';
 import { recordSharkCaught } from '@/lib/brain/sea/sharks';
 
 /** The one press at a rod: cast, hook, strike or wind in. */
@@ -89,6 +96,14 @@ const clamp1 = (v: number) => Math.max(-1, Math.min(1, v));
 function pushOff(): void {
   const r = pushOffMyBoat();
   if (r === 'stuck') toast.message('She won\'t budge', { description: 'No deeper water close by. Try the oars: row astern or turn her.', id: 'push-off' });
+}
+
+/** Drop the anchor, or raise it if she is anchored (helm only). */
+function toggleAnchor(): void {
+  const down = !getVillageBoat().anchored;
+  setAnchor(down);
+  if (down) toast.message('Anchor down', { description: 'She will wait here. Jump over the side to swim ashore, and climb back aboard by the ladder.', id: 'anchor' });
+  else toast.message('Anchor up', { id: 'anchor' });
 }
 
 /** The reeling fight: strike while the marker is inside the gold zone. */
@@ -194,7 +209,7 @@ export function CrewJoystickSkin() {
 export function ShipControls({ mobile, readoutTarget }: { mobile: boolean; readoutTarget: HTMLDivElement | null }) {
   const role = useCrewRole();
   const keys = useRef<Record<string, boolean>>({});
-  const [readout, setReadout] = useState({ sail: 0, speed: 0, wind: 0, windFrom: 0, food: 0, cooked: 0, oars: MAX_ROWERS, out: false, mast: null as 1 | -1 | null, school: false, shark: false, aground: false });
+  const [readout, setReadout] = useState({ anchored: false, sail: 0, speed: 0, wind: 0, windFrom: 0, food: 0, cooked: 0, oars: MAX_ROWERS, out: false, mast: null as 1 | -1 | null, school: false, shark: false, aground: null as 'aground' | 'pinned' | null });
 
   // Food comes out of the gathered inventory on this device, and a fish
   // goes into it.
@@ -224,6 +239,19 @@ export function ShipControls({ mobile, readoutTarget }: { mobile: boolean; reado
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
       rodPress();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [role]);
+
+  // G drops or raises the anchor at the helm.
+  useEffect(() => {
+    if (role !== 'helm') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'KeyG' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      toggleAnchor();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -273,6 +301,7 @@ export function ShipControls({ mobile, readoutTarget }: { mobile: boolean; reado
         const boat = getVillageBoat();
         const w = boat.windOnBow();
         setReadout({
+          anchored: boat.anchored,
           sail: boat.cmd.sail,
           speed: boat.speed(),
           wind: w.speed,
@@ -284,7 +313,7 @@ export function ShipControls({ mobile, readoutTarget }: { mobile: boolean; reado
           mast: getMastHold(),
           school: role === 'rod' && fishingSchoolNear(),
           shark: role === 'rod' && !!fishingShark(),
-          aground: myBoatAground(),
+          aground: crewedBoatStuck(),
         });
       }
       raf = requestAnimationFrame(loop);
@@ -347,16 +376,32 @@ export function ShipControls({ mobile, readoutTarget }: { mobile: boolean; reado
       {sailButton(-1, 'Lower sail')}
     </>
   ) : null;
+  const anchorButton = role === 'helm' ? (
+    <Button
+      type="button"
+      variant="outline"
+      data-testid="anchor-toggle"
+      onPointerDown={(e) => { e.preventDefault(); toggleAnchor(); }}
+      className={`h-11 shrink-0 gap-1 rounded-full border-accent/50 px-3 text-[11px] text-foreground select-none touch-none ${readout.anchored ? 'bg-secondary/90' : 'bg-background/80'}`}
+      aria-label={readout.anchored ? 'Raise the anchor (G)' : 'Drop the anchor here (G)'}
+      title={readout.anchored ? 'Raise anchor (G)' : 'Drop anchor (G)'}
+    >
+      <Anchor className="h-3.5 w-3.5" aria-hidden="true" />
+      {readout.anchored ? 'Raise anchor' : 'Drop anchor'}
+    </Button>
+  ) : null;
   const pushOffButton = (role === 'helm' || role === 'oars') && readout.aground ? (
     <Button
       type="button"
       variant="outline"
       data-testid="push-off"
       onPointerDown={(e) => { e.preventDefault(); pushOff(); }}
-      className="absolute right-full mr-1 h-11 w-11 shrink-0 rounded-full border-accent/50 bg-background/80 p-0 text-foreground select-none touch-none"
-      aria-label="Push off the ground"
+      className="h-11 shrink-0 gap-1 rounded-full border-destructive/60 bg-background/80 px-3 text-[11px] text-foreground select-none touch-none"
+      aria-label={readout.aground === 'pinned' ? 'Push off (R)' : 'Push off the ground (R)'}
+      title="Push off (R)"
     >
       <Undo2 className="h-4 w-4" aria-hidden="true" />
+      {mobile ? 'Push off' : 'Push off (R)'}
     </Button>
   ) : null;
   return (
@@ -364,7 +409,14 @@ export function ShipControls({ mobile, readoutTarget }: { mobile: boolean; reado
     <div className="absolute right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+6.25rem)] z-[70] flex h-11 w-28 items-center justify-center gap-1">
       {castButton}
       {sailButtons}
-      {pushOffButton}
+      {(anchorButton || pushOffButton) && (
+        // Left of the sail buttons: above them sit the compass (desktop)
+        // and the joystick (phone).
+        <div className="absolute right-full mr-1 flex items-center gap-1">
+          {pushOffButton}
+          {anchorButton}
+        </div>
+      )}
     </div>
     {role === 'rod' && <FightBar fishing={fishing} mobile={mobile} />}
     {readoutTarget && createPortal(
@@ -385,7 +437,8 @@ export function ShipControls({ mobile, readoutTarget }: { mobile: boolean; reado
           </span>
         )}
         {role === 'oars' && readout.out && <span className="text-destructive" aria-label={OUT_OF_FOOD_NOTE}>No food</span>}
-        {(role === 'helm' || role === 'oars') && readout.aground && <span className="font-semibold text-destructive" data-testid="aground">Aground</span>}
+        {readout.anchored && <span className="font-semibold text-accent" data-testid="anchored">Anchored</span>}
+        {(role === 'helm' || role === 'oars') && readout.aground && <span className="font-semibold text-destructive" data-testid="aground">{readout.aground === 'pinned' ? 'Stuck' : 'Aground'}</span>}
       </div>, readoutTarget,
     )}
     </>

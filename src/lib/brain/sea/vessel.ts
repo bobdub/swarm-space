@@ -38,6 +38,10 @@
  *   deepest water close by, with the sail let down so the wind can't drive
  *   her straight back on.
  * - Speed cap: 10 m/s on the tangent plane, like the walk cap.
+ * - Anchor: the helm can drop it anywhere. It furls the sail, brings her
+ *   up within a few metres and holds her there (`ANCHOR_SCOPE_M` of rode)
+ *   whatever the wind, until it is raised again. Nobody needs to stay
+ *   aboard, so the crew can swim ashore and come back to her.
  */
 
 import { EARTH_RADIUS, type Vec3 } from '../earth';
@@ -342,6 +346,42 @@ export function stepMotion(
   return { n: n2, heading: h2, vel: vel2, yawRate, aground: after < 0 };
 }
 
+// ── Anchoring ───────────────────────────────────────────────────────
+
+/** How far (m) an anchored boat may lie from where her anchor bit. */
+export const ANCHOR_SCOPE_M = 6;
+/** Time constant (s) of the anchor's pull bringing her up to a stop. */
+export const ANCHOR_BRAKE_S = 0.8;
+const ANCHOR_IDLE: HelmCommand = { wheel: 0, sail: 0, row: 0, rowTurn: 0 };
+
+/**
+ * One step for a boat riding at anchor: no sail or oars drive her, the
+ * rode brakes whatever way she still has, and she never strays past
+ * `ANCHOR_SCOPE_M` from the anchor at `anchor` (an Earth-local normal).
+ */
+export function stepAtAnchor(m: MotionState, anchor: Vec3, dt: number, sink = 0): MotionState {
+  const next = stepMotion(m, ANCHOR_IDLE, [0, 0, 0], dt, sink);
+  const k = Math.exp(-dt / ANCHOR_BRAKE_S);
+  let vel: Vec3 = [next.vel[0] * k, next.vel[1] * k, next.vel[2] * k];
+  if (Math.hypot(vel[0], vel[1], vel[2]) < 1e-3) vel = [0, 0, 0];
+  let yawRate = next.yawRate * k;
+  if (Math.abs(yawRate) < 1e-4) yawRate = 0;
+  let n = next.n;
+  let heading = next.heading;
+  const off = Math.acos(Math.max(-1, Math.min(1, dot3(n, anchor)))) * EARTH_RADIUS;
+  if (off > ANCHOR_SCOPE_M) {
+    // The rode is taut: back to its full length from the anchor.
+    const away = norm3(tangent(n, anchor));
+    n = travel(anchor, away, ANCHOR_SCOPE_M);
+    heading = norm3(tangent(heading, n));
+    // No way on away from the anchor.
+    const out = norm3(tangent(away, n));
+    const vOut = dot3(vel, out);
+    if (vOut > 0) vel = tangent([vel[0] - out[0] * vOut, vel[1] - out[1] * vOut, vel[2] - out[2] * vOut], n);
+  }
+  return { n, heading, vel, yawRate, aground: next.aground };
+}
+
 // ── Pushing off ────
 
 /** Speed (m/s) a push off gives the boat. */
@@ -530,10 +570,35 @@ export class Vessel {
     this.motion = { n, heading, vel: [0, 0, 0], yawRate: 0, aground: false };
   }
 
+  /** Where her anchor lies (Earth-local unit normal), or null when it is
+   *  aboard. On someone else's boat this mirrors the owner's state. */
+  anchor: Vec3 | null = null;
+
   /** Advance the boat across the sea under `wind` (Earth-local tangent, m/s). */
   stepMotion(dt: number, wind: Vec3): void {
     this.wind = wind;
-    this.motion = stepMotion(this.motion, this.cmd, wind, dt, this.heave.sink);
+    this.motion = this.anchor
+      ? stepAtAnchor(this.motion, this.anchor, dt, this.heave.sink)
+      : stepMotion(this.motion, this.cmd, wind, dt, this.heave.sink);
+  }
+
+  /** Drop the anchor where she lies: the sail comes down and she is
+   *  brought up on the rode. */
+  dropAnchor(): void {
+    if (this.anchor) return;
+    this.anchor = [this.motion.n[0], this.motion.n[1], this.motion.n[2]];
+    this.cmd.sail = 0;
+    this.cmd.row = 0;
+    this.cmd.rowTurn = 0;
+  }
+
+  /** Weigh anchor: she is free to sail or row again. */
+  raiseAnchor(): void {
+    this.anchor = null;
+  }
+
+  get anchored(): boolean {
+    return this.anchor !== null;
   }
 
   /** Push off when aground (see `pushOff`). True if she moved. */
