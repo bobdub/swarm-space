@@ -1,6 +1,7 @@
 // P2P Comment Sync
 import { getAll, getAllByIndex, put } from "../store";
 import type { Comment } from "@/types";
+import { isPrivateProjectContent } from "./privateProjectContent";
 
 type CommentSyncMessageType = "comments_request" | "comments_sync" | "comment_created";
 
@@ -62,6 +63,8 @@ export class CommentSync {
    * Broadcast a new comment to all connected peers
    */
   broadcastComment(comment: Comment): void {
+    // Private-project comments travel only through the mesh's member-only path.
+    if (isPrivateProjectContent(comment)) return;
     const peers = this.getConnectedPeers();
     if (peers.length === 0) return;
 
@@ -81,7 +84,7 @@ export class CommentSync {
 
   private async sendAllCommentsToPeer(peerId: string): Promise<void> {
     try {
-      const comments = await getAll<Comment>("comments");
+      const comments = (await getAll<Comment>("comments")).filter((c) => !isPrivateProjectContent(c));
       if (comments.length === 0) return;
 
       const sent = this.sendMessage(peerId, {
@@ -103,6 +106,7 @@ export class CommentSync {
     let updatedCount = 0;
 
     for (const comment of comments) {
+      if (isPrivateProjectContent(comment)) continue;
       try {
         const changed = await this.upsertComment(comment);
         if (changed) {

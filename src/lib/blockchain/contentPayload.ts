@@ -25,6 +25,7 @@ import { get, getAll, put } from "../store";
 import { applySeal } from "./coinFill";
 import type { CoinPayloadEntry, CoinPayloadMedia, SwarmCoin } from "./types";
 import { canSealEngraving, ENGRAVING_CAPACITY_BYTES } from "./engravingTiers";
+import { isPrivateProjectContent } from "../p2p/privateProjectContent";
 import {
   readEngravedHarvest, readHarvestTally, unengraved, writeEngravedHarvest,
 } from "../remix/harvestJournal";
@@ -292,7 +293,8 @@ async function pack(userId: string): Promise<number> {
   const pending: { store: PayloadStore; item: LoadableContent }[] = [];
   for (const store of ["posts", "comments"] as const) {
     const items = await getAll<LoadableContent>(store);
-    for (const item of items) if (item.author === userId && !item._coinId) pending.push({ store, item });
+    // Private-project content never goes into a coin: coins travel the whole mesh.
+    for (const item of items) if (item.author === userId && !item._coinId && !isPrivateProjectContent(item)) pending.push({ store, item });
   }
   pending.sort((a, b) => String(a.item.createdAt ?? "").localeCompare(String(b.item.createdAt ?? "")));
 

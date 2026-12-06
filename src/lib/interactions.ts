@@ -254,6 +254,9 @@ export async function addComment(
 
   const { bindMentions } = await import("./mentions");
   const mentions = await bindMentions(text, selectedMentions);
+  // A comment on a private-project post stays inside that project too.
+  const parentPost = (await get("posts", postId)) as Post | undefined;
+  const privateProjectId = parentPost?._privateProject ?? null;
   const comment: Comment = {
     id: crypto.randomUUID(),
     postId,
@@ -264,7 +267,7 @@ export async function addComment(
     mentions,
     createdAt: new Date().toISOString(),
     parentId,
-    ...selfLearnStamp(),
+    ...(privateProjectId ? { _privateProject: privateProjectId } : selfLearnStamp()),
   };
 
   await put("comments", comment);
@@ -272,8 +275,11 @@ export async function addComment(
 
   // Record comment to blockchain
   try {
-    const { recordCommentToBlockchain } = await import("./blockchain/blockchainRecorder");
-    await recordCommentToBlockchain(comment.id, postId, user.id, text);
+    // The chain is public: private-project comments are never recorded on it.
+    if (!privateProjectId) {
+      const { recordCommentToBlockchain } = await import("./blockchain/blockchainRecorder");
+      await recordCommentToBlockchain(comment.id, postId, user.id, text);
+    }
   } catch (error) {
     console.error("[interactions] Failed to record comment to blockchain:", error);
   }

@@ -12,6 +12,7 @@ import { recordP2PDiagnostic } from './diagnostics';
 import { recordSourceOutcome } from './synapticDispatch';
 import { signManifest, verifyManifestSignature } from './replication';
 import { attachMirrorHints, rememberMirrorHints } from '@/lib/storage/providers/personalServerMirrors';
+import { isPrivateProjectContent } from './privateProjectContent';
 
 export type ChunkMessageType =
   | 'request_chunk'
@@ -492,9 +493,11 @@ export class ChunkProtocol {
     console.log(`[ChunkProtocol] Handling manifest request for ${message.hash}`);
 
     try {
-      const manifest = isManifestUnsupported(message.hash)
+      const stored = isManifestUnsupported(message.hash)
         ? null
         : await getProviderForStore('manifests').get<Manifest>('manifests', message.hash);
+      // Private-project files are only served over the mesh's member-only path.
+      const manifest = stored && isPrivateProjectContent(stored) ? null : stored;
 
       if (manifest) {
         let outgoingManifest = manifest;

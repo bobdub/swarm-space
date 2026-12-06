@@ -24,6 +24,7 @@
 
 import { networkNow, recordPeerClockSample } from '@/lib/time/networkClock';
 import { privateCellScope } from './userCell';
+import { isPrivateProjectContent } from './privateProjectContent';
 
 // ── Inline Utilities ───────────────────────────────────────────────────
 
@@ -1208,6 +1209,7 @@ export class StandaloneBuilderMode {
   }
 
   broadcastNewPost(post: Record<string, unknown>): void {
+    if (isPrivateProjectContent(post)) return; // private-project content never leaves its project
     if (this.phase !== 'online') return;
     const id = post.id as string;
     if (!id) return;
@@ -1233,6 +1235,7 @@ export class StandaloneBuilderMode {
   }
 
   broadcastComment(comment: Record<string, unknown>): void {
+    if (isPrivateProjectContent(comment)) return; // private-project content never leaves its project
     if (this.phase !== 'online') return;
     const id = comment.id as string;
     if (!id) return;

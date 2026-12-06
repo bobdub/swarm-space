@@ -149,6 +149,8 @@ export interface Post {
   _localOnly?: boolean;
   /** Made in (or received inside) this private cell; never leaves it for the main mesh */
   _cellScope?: string;
+  /** Written in this private project: only its members receive it and it cannot be shared */
+  _privateProject?: string;
   /** Author's node was not shy when posting, so Infinity may learn from it */
   infinityLearn?: boolean;
   /** Explicit long-form identity, persisted so blogs/books never downgrade on peers */
@@ -223,6 +225,8 @@ export interface Comment {
   parentId?: string;
   /** Author's node was not shy when commenting, so Infinity may learn from it */
   infinityLearn?: boolean;
+  /** On a post in this private project: only its members receive it */
+  _privateProject?: string;
 }
 
 export type HubPieceSection = "walls" | "doors" | "windows" | "roof" | "floor";

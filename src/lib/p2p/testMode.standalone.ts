@@ -1223,6 +1223,8 @@ export class StandaloneTestMode {
    * Called from PostComposer so the post reaches connected peers instantly.
    */
   broadcastNewPost(post: Record<string, unknown>): void {
+    // Private-project content never leaves its project (see privateProjectContent.ts).
+    if (typeof post._privateProject === 'string') return;
     if (this.phase !== 'online') return;
     const id = post.id as string;
     if (!id) return;

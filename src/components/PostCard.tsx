@@ -892,7 +892,10 @@ function PostCardBody({ post }: PostCardProps) {
 
   const [isDownloading, setIsDownloading] = useState(false);
 
+  const isPrivateProjectPost = Boolean(post._privateProject);
   const hasDownloadableMedia = useMemo(() => {
+    // Private-project media can't be taken out of the project.
+    if (isPrivateProjectPost) return false;
     const fromHints = mediaHints.some(
       (hint) => hint.mime.startsWith("image/") || hint.mime.startsWith("video/"),
     );
@@ -902,7 +905,7 @@ function PostCardBody({ post }: PostCardProps) {
         !attachment.decryptError &&
         (attachment.mime.startsWith("image/") || attachment.mime.startsWith("video/")),
     );
-  }, [mediaHints, attachments]);
+  }, [mediaHints, attachments, isPrivateProjectPost]);
 
   const handleDownloadMedia = useCallback(async () => {
     if (isDownloading) return;
@@ -1095,7 +1098,16 @@ function PostCardBody({ post }: PostCardProps) {
                       <Unlock className="mr-1 h-3 w-3" /> Community Unlocked
                     </Badge>
                   )}
-                  {isAuthor && post._origin === 'local' && !post._syncedToMesh && !post._localOnly && !isConnectedToMesh && (
+                  {isPrivateProjectPost && (
+                    <Badge
+                      variant="outline"
+                      title="Only members of this private project can see this post. It can't be shared."
+                      className="border-[hsla(174,59%,56%,0.4)] bg-[hsla(174,59%,56%,0.1)] px-2 py-0 text-[0.55rem] font-semibold uppercase tracking-[0.3em] text-[hsl(174,59%,66%)]"
+                    >
+                      <Lock className="mr-1 h-3 w-3" /> Private project
+                    </Badge>
+                  )}
+                  {!isPrivateProjectPost && isAuthor && post._origin === 'local' && !post._syncedToMesh && !post._localOnly && !isConnectedToMesh && (
                     <Badge
                       variant="outline"
                       className="cursor-pointer border-[hsla(45,90%,55%,0.4)] bg-[hsla(45,90%,55%,0.1)] px-2 py-0 text-[0.55rem] font-semibold uppercase tracking-[0.3em] text-[hsl(45,90%,65%)] transition-colors hover:bg-[hsla(45,90%,55%,0.2)]"
@@ -1105,7 +1117,7 @@ function PostCardBody({ post }: PostCardProps) {
                       <Upload className="mr-1 h-3 w-3" /> Queued
                     </Badge>
                   )}
-                  {post._localOnly && (
+                  {post._localOnly && !isPrivateProjectPost && (
                     <Badge
                       variant="outline"
                       className="cursor-pointer border-[hsla(200,60%,55%,0.4)] bg-[hsla(200,60%,55%,0.1)] px-2 py-0 text-[0.55rem] font-semibold uppercase tracking-[0.3em] text-[hsl(200,60%,65%)] transition-colors hover:bg-[hsla(200,60%,55%,0.2)]"
@@ -1455,6 +1467,7 @@ function PostCardBody({ post }: PostCardProps) {
 
                 <CommentThread postId={post.id} initialCount={post.commentCount} />
 
+                {!isPrivateProjectPost && (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -1470,8 +1483,10 @@ function PostCardBody({ post }: PostCardProps) {
                   <Coins className="h-4 w-4" />
                   <span className="text-xs">Hype</span>
                 </Button>
+                )}
 
-                <ShareButton type="post" postId={post.id} variant="ghost" size="sm" />
+                {/* Private-project posts stay inside the project: no sharing or boosting. */}
+                {!isPrivateProjectPost && <ShareButton type="post" postId={post.id} variant="ghost" size="sm" />}
 
                 {/* Extract payments button for walled post owner */}
                 {isAuthor && post.walled && !post.walledCommunityUnlocked && (
