@@ -64,7 +64,7 @@ export function StarLogPanel({ onClose }: { onClose: () => void }) {
     <div
       role="dialog"
       aria-label="Star log"
-      className="absolute left-1/2 top-16 z-[75] w-[min(24rem,calc(100vw-1.5rem))] -translate-x-1/2 rounded-xl border border-[#c9a24a]/50 bg-[hsla(225,55%,7%,0.94)] p-3 text-[#f2e6c9] shadow-xl"
+      className="absolute left-1/2 top-16 z-[75] max-h-[calc(100dvh-5rem)] w-[min(24rem,calc(100vw-1.5rem))] -translate-x-1/2 overflow-y-auto overscroll-contain rounded-xl border border-[#c9a24a]/50 bg-[hsla(225,55%,7%,0.94)] p-3 text-[#f2e6c9] shadow-xl"
     >
       <div className="mb-2 flex items-center justify-between">
         <div>
