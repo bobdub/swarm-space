@@ -7,7 +7,8 @@
  * ordinary stars. The sky
  * draws no figure lines and the figure's stars are only a little brighter
  * than the rest, so the chart's shape and a loose hint are what make it
- * findable. Holding your gaze on it logs the find.
+ * findable. Holding your gaze on it, or naming it in your star log while it
+ * sits in view, logs the find.
  *
  * Everything here is a pure function of the shared Earth clock and the
  * village's site, so every peer gets the same hints on the same night.
@@ -40,11 +41,16 @@ export const FIND_QUIET_S = 0.8;
 export const MIN_FIND_ALTITUDE_DEG = 10;
 /** Stars must be at least this visible (skyCadence starOpacity). */
 export const MIN_FIND_STAR_OPACITY = 0.45;
-/** A constellation is "up tonight" if it is this high, after dark, for… */
-const TONIGHT_MIN_ALTITUDE_DEG = 20;
-/** …at least this many of the night's samples (48 per day ≈ 2 game hours). */
-const TONIGHT_MIN_SAMPLES = 4;
+/**
+ * A figure counts as "up tonight" when it stands at least
+ * MIN_FIND_ALTITUDE_DEG high in the dark for this many of the night's
+ * samples (48 per day, so 2 samples ≈ one game hour). Anything less is too
+ * brief a window to send a player outside for.
+ */
+const TONIGHT_MIN_SAMPLES = 2;
 const SAMPLES_PER_NIGHT = 48;
+/** How far ahead the chart looks for a figure's next night up. */
+const LOOKAHEAD_NIGHTS = 365;
 
 export interface SkyPlace {
   /** Earth-local unit normal of the observer's site. */
@@ -139,9 +145,25 @@ export function nightIndexAt(t: number): number {
   return Math.floor((t - villageNoonOffset()) / GAME_DAY_SECONDS);
 }
 
+/** Where a figure stands at one moment of the night. */
+/** Seconds of shared clock from `t` until the next night starts (the village's next noon). */
+export function secondsUntilNextNight(t: number): number {
+  const start = villageNoonOffset() + (nightIndexAt(t) + 1) * GAME_DAY_SECONDS;
+  return Math.max(0, start - t);
+}
+
+export interface SkyMoment {
+  /** 0 = dusk (stars come out) … 1 = dawn (stars fade). */
+  phase: number;
+  alt: number;
+  az: number;
+}
+
 export interface NightSighting {
   chart: ConstellationChart;
-  /** Samples tonight (of 48) where it is dark and the figure is ≥ 20° up. */
+  /** Night index this sighting describes. */
+  night: number;
+  /** Dark samples tonight (of 48) where the figure is high enough to find. */
   upSamples: number;
   /** Highest altitude reached in the dark, degrees. */
   bestAlt: number;
@@ -149,6 +171,14 @@ export interface NightSighting {
   bestAz: number;
   /** When in the night it stands highest: 0 = dusk … 1 = dawn. */
   bestPhase: number;
+  /** Where it stands as the stars come out. */
+  atDusk: SkyMoment | null;
+  /** Where it stands as the stars fade. */
+  atDawn: SkyMoment | null;
+  /** First moment it is high enough to find, if it climbs into view during the night. */
+  rises: SkyMoment | null;
+  /** Last moment it is high enough to find, if it sinks out of view during the night. */
+  sets: SkyMoment | null;
 }
 
 /** How each constellation shows from the village on night `n`. */
@@ -156,32 +186,42 @@ export function nightSightings(n: number): NightSighting[] {
   const place = villagePlace();
   const start = villageNoonOffset() + n * GAME_DAY_SECONDS;
   const centres = CONSTELLATIONS.map(constellationCentre);
-  const out: NightSighting[] = CONSTELLATIONS.map((chart) => ({
-    chart, upSamples: 0, bestAlt: -90, bestAz: 0, bestPhase: 0.5,
-  }));
+  const tracks: Array<Array<{ i: number; alt: number; az: number }>> = CONSTELLATIONS.map(() => []);
   const dark: number[] = [];
-  const darkBest: Array<number> = CONSTELLATIONS.map(() => -1);
   for (let i = 0; i < SAMPLES_PER_NIGHT; i++) {
     const t = start + (i / SAMPLES_PER_NIGHT) * GAME_DAY_SECONDS;
     const pose = getEarthPoseAt(t);
     const sky = localSky(place, pose);
     if (skyCadenceAt(sky.pos, pose).starOpacity < MIN_FIND_STAR_OPACITY) continue;
     dark.push(i);
-    centres.forEach((c, k) => {
-      const { alt, az } = altAz(c, sky);
-      const s = out[k];
-      if (alt >= TONIGHT_MIN_ALTITUDE_DEG) s.upSamples++;
-      if (alt > s.bestAlt) { s.bestAlt = alt; s.bestAz = az; darkBest[k] = i; }
-    });
+    centres.forEach((c, k) => tracks[k].push({ i, ...altAz(c, sky) }));
   }
-  if (dark.length > 1) {
-    const first = dark[0];
-    const last = dark[dark.length - 1];
-    out.forEach((s, k) => {
-      if (darkBest[k] >= 0) s.bestPhase = (darkBest[k] - first) / Math.max(1, last - first);
-    });
-  }
-  return out;
+  const first = dark[0] ?? 0;
+  const span = Math.max(1, (dark[dark.length - 1] ?? 0) - first);
+  const moment = (p: { i: number; alt: number; az: number }): SkyMoment => ({
+    phase: (p.i - first) / span, alt: p.alt, az: p.az,
+  });
+  return CONSTELLATIONS.map((chart, k) => {
+    const track = tracks[k];
+    const s: NightSighting = {
+      chart, night: n, upSamples: 0, bestAlt: -90, bestAz: 0, bestPhase: 0.5,
+      atDusk: null, atDawn: null, rises: null, sets: null,
+    };
+    if (!track.length) return s;
+    const findable = (p: { alt: number }) => p.alt >= MIN_FIND_ALTITUDE_DEG;
+    for (const p of track) {
+      if (findable(p)) s.upSamples++;
+      if (p.alt > s.bestAlt) { s.bestAlt = p.alt; s.bestAz = p.az; s.bestPhase = moment(p).phase; }
+    }
+    s.atDusk = moment(track[0]);
+    s.atDawn = moment(track[track.length - 1]);
+    const firstUp = track.findIndex(findable);
+    let lastUp = -1;
+    for (let j = track.length - 1; j >= 0; j--) if (findable(track[j])) { lastUp = j; break; }
+    if (firstUp > 0) s.rises = moment(track[firstUp]);
+    if (lastUp >= 0 && lastUp < track.length - 1) s.sets = moment(track[lastUp]);
+    return s;
+  });
 }
 
 const sightingsCache = new Map<number, NightSighting[]>();
@@ -196,21 +236,87 @@ export function sightingsForNight(n: number): NightSighting[] {
   return s;
 }
 
-/** Whether a sighting is worth hunting tonight: well up after dark for a while. */
+/** Whether a figure can be found tonight: high enough in the dark for a while. */
 export function isUpTonight(s: NightSighting): boolean {
   return s.upSamples >= TONIGHT_MIN_SAMPLES;
 }
 
+const nextUpCache = new Map<number, Record<string, number | null>>();
+
 /**
- * The chart's hint: roughly where and when, never exactly. Enough to know
- * which part of the sky to search, not enough to skip learning the shape.
+ * For each figure, how many nights after night `n` it is next up after
+ * dark (0 if it is up tonight), or null if not within a year. The sky turns
+ * slowly with the seasons, so a figure that is up by day stays that way for
+ * weeks of game nights.
+ */
+export function nightsUntilUp(n: number): Record<string, number | null> {
+  const cached = nextUpCache.get(n);
+  if (cached) return cached;
+  const out: Record<string, number | null> = {};
+  const pending = new Set<string>(CONSTELLATIONS.map((c) => c.id));
+  for (let k = 0; k <= LOOKAHEAD_NIGHTS && pending.size; k++) {
+    // Tonight's sightings are shared with the boards; the scan ahead is not
+    // worth keeping.
+    const night = k === 0 ? sightingsForNight(n) : nightSightings(n + k);
+    for (const s of night) {
+      if (pending.has(s.chart.id) && isUpTonight(s)) { out[s.chart.id] = k; pending.delete(s.chart.id); }
+    }
+  }
+  for (const id of pending) out[id] = null;
+  if (nextUpCache.size > 8) nextUpCache.clear();
+  nextUpCache.set(n, out);
+  return out;
+}
+
+function heightWord(alt: number): string {
+  if (alt >= 70) return 'high overhead';
+  if (alt >= 45) return 'high';
+  if (alt >= 25) return 'halfway up';
+  return 'low';
+}
+
+/** When in the dark a phase (0 = dusk … 1 = dawn) falls, as a player would say it. */
+export function nightTimeWord(phase: number): string {
+  if (phase < 0.12) return 'at dusk';
+  if (phase < 0.38) return 'in the evening';
+  if (phase < 0.62) return 'around midnight';
+  if (phase < 0.88) return 'after midnight';
+  return 'before dawn';
+}
+
+/**
+ * The chart's main hint: where to stand facing and when, from the figure's
+ * real path across tonight's sky as seen from the village. Rough on purpose
+ * (a compass point and a height, never degrees): enough to know which part
+ * of the sky to search, not enough to skip learning the shape.
  */
 export function sightingHint(s: NightSighting): string {
-  if (!isUpTonight(s)) return 'Not up after dark tonight. Try another night';
-  const when = s.bestPhase < 0.35 ? 'early in the night' : s.bestPhase > 0.65 ? 'before dawn' : 'around midnight';
-  const height = s.bestAlt > 65 ? 'high overhead' : s.bestAlt > 40 ? 'high' : 'low';
-  if (height === 'high overhead') return `Rides high overhead ${when}`;
-  return `Look ${height} in the ${compassWord(s.bestAz)} ${when}`;
+  if (!isUpTonight(s)) return 'Up only by day this season';
+  const when = nightTimeWord(s.bestPhase);
+  const height = heightWord(s.bestAlt);
+  if (height === 'high overhead') return `Nearly overhead ${when}`;
+  return `${height[0].toUpperCase()}${height.slice(1)} in the ${compassWord(s.bestAz)} ${when}`;
+}
+
+/**
+ * The chart's second line: how the figure moves through the night (where it
+ * comes up and goes down), or, on nights it is not up after dark, when it
+ * comes back.
+ */
+export function sightingPath(s: NightSighting): string {
+  if (!isUpTonight(s)) {
+    const k = nightsUntilUp(s.night)[s.chart.id];
+    if (k === null || k === undefined) return 'Not in the night sky this year';
+    if (k <= 1) return 'Back after dark tomorrow night';
+    return `Back after dark in about ${k} nights`;
+  }
+  const from = s.rises
+    ? `Rises in the ${compassWord(s.rises.az)} ${nightTimeWord(s.rises.phase)}`
+    : `Up in the ${compassWord(s.atDusk!.az)} at dusk`;
+  const to = s.sets
+    ? `sets in the ${compassWord(s.sets.az)} ${nightTimeWord(s.sets.phase)}`
+    : `still up in the ${compassWord(s.atDawn!.az)} at dawn`;
+  return `${from}, ${to}`;
 }
 
 // ── Gaze ─────────────────────────────────────────────────────────────

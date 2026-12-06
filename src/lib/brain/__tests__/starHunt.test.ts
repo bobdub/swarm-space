@@ -11,14 +11,18 @@ import {
   gazeProgress,
   localSky,
   nightIndexAt,
+  nightSightings,
+  secondsUntilNextNight,
+  nightsUntilUp,
   sightingHint,
+  sightingPath,
   sightingsForNight,
   isUpTonight,
   stepGaze,
   villageNoonOffset,
   villagePlace,
 } from '../starHunt';
-import { foundTonight, getStarHunt, logFind, markChartRead, resetStarHuntForTests } from '../starHuntStore';
+import { foundTonight, getStarHunt, logFind, logSighting, resetStarHuntForTests, setSkyView } from '../starHuntStore';
 
 describe('star hunt: tonight’s sky', () => {
   it('counts nights noon to noon, so the chart never changes in the dark', () => {
@@ -27,6 +31,9 @@ describe('star hunt: tonight’s sky', () => {
     const start = noon + n * GAME_DAY_SECONDS;
     expect(nightIndexAt(start + 1)).toBe(n);
     expect(nightIndexAt(start + GAME_DAY_SECONDS - 1)).toBe(n);
+    // The boards sleep until the next night instead of polling.
+    expect(secondsUntilNextNight(start + 100)).toBeCloseTo(GAME_DAY_SECONDS - 100, 6);
+    expect(nightIndexAt(start + 100 + secondsUntilNextNight(start + 100))).toBe(n + 1);
     // Midnight sits inside the window, never on its edge.
     const place = villagePlace();
     const mid = getEarthPoseAt(start + GAME_DAY_SECONDS / 2);
@@ -42,13 +49,70 @@ describe('star hunt: tonight’s sky', () => {
       expect(a.filter(isUpTonight).length).toBeGreaterThanOrEqual(1);
       for (const s of a) {
         const hint = sightingHint(s);
+        const path = sightingPath(s);
         expect(hint).not.toMatch(/\d/);
         if (isUpTonight(s)) {
-          expect(s.bestAlt).toBeGreaterThan(20);
           expect(hint).toMatch(/north|south|east|west|overhead/);
-          expect(hint).toMatch(/early in the night|around midnight|before dawn/);
+          expect(hint).toMatch(/at dusk|in the evening|around midnight|after midnight|before dawn/);
+          expect(path).toMatch(/^(Rises in the|Up in the) .*, (sets in the|still up in the) /);
         } else {
-          expect(hint).toMatch(/Not up after dark tonight/);
+          expect(hint).toBe('Up only by day this season');
+          expect(path).toMatch(/^Back after dark (tomorrow night|in about \d+ nights)$/);
+        }
+      }
+    }
+  });
+
+  it('tells the truth about the sky: the hint matches where the figure really is', () => {
+    const place = villagePlace();
+    const centres = new Map(CONSTELLATIONS.map((c) => [c.id, constellationCentre(c)]));
+    for (let n = 0; n < 365; n += 7) {
+      const start = villageNoonOffset() + n * GAME_DAY_SECONDS;
+      // Re-sample the night finely and independently of the hint code.
+      const fine = new Map<string, { up: number; best: number; bestAz: number }>();
+      for (let i = 0; i < 480; i++) {
+        const pose = getEarthPoseAt(start + (i / 480) * GAME_DAY_SECONDS);
+        const sky = localSky(place, pose);
+        if (skyCadenceAt(sky.pos, pose).starOpacity < 0.45) continue;
+        for (const [id, c] of centres) {
+          const { alt, az } = altAz(c, sky);
+          const f = fine.get(id) ?? { up: 0, best: -90, bestAz: 0 };
+          if (alt >= 10) f.up++;
+          if (alt > f.best) { f.best = alt; f.bestAz = az; }
+          fine.set(id, f);
+        }
+      }
+      for (const s of sightingsForNight(n)) {
+        const f = fine.get(s.chart.id)!;
+        if (isUpTonight(s)) {
+          // Said to be up: it really is findable after dark, and roughly where the hint says.
+          expect(f.up).toBeGreaterThan(0);
+          expect(Math.abs(f.best - s.bestAlt)).toBeLessThan(6);
+          if (s.bestAlt < 70) {
+            const dAz = Math.abs((((f.bestAz - s.bestAz) % 360) + 540) % 360 - 180);
+            expect(dAz).toBeLessThan(30);
+          }
+        } else {
+          // Said to be down: no more than a brief glimpse low in the sky.
+          expect(f.up).toBeLessThan(30);
+        }
+      }
+    }
+  });
+
+  it('says how many nights until a figure that is down comes back, and it does', () => {
+    for (const n of [0, 100, 2373]) {
+      const ahead = nightsUntilUp(n);
+      for (const s of sightingsForNight(n)) {
+        const k = ahead[s.chart.id];
+        expect(k).not.toBeNull();
+        if (isUpTonight(s)) expect(k).toBe(0);
+        else {
+          expect(k!).toBeGreaterThan(0);
+          const later = nightSightings(n + k!).find((x) => x.chart.id === s.chart.id)!;
+          expect(isUpTonight(later)).toBe(true);
+          const before = nightSightings(n + k! - 1).find((x) => x.chart.id === s.chart.id)!;
+          expect(isUpTonight(before)).toBe(false);
         }
       }
     }
@@ -99,11 +163,27 @@ describe('star hunt: finding by gaze', () => {
   });
 
   it('logs each figure once a night and keeps a tally', () => {
-    markChartRead(5);
-    expect(getStarHunt().chartNight).toBe(5);
+    expect(getStarHunt().log).toEqual({});
     expect(logFind('cat', 5)?.count).toBe(1);
     expect(logFind('cat', 5)).toBeNull();
     expect(foundTonight('cat', 5)).toBe(true);
     expect(logFind('cat', 9)).toEqual({ firstNight: 5, lastNight: 9, count: 2 });
+  });
+
+  it('logs a named sighting only when that figure is in view, outside, after dark', () => {
+    const view = { night: 7, dark: true, indoors: false, inView: 'cat', tooLow: null };
+    setSkyView({ ...view, indoors: true });
+    expect(logSighting('cat')).toBe('indoors');
+    setSkyView({ ...view, dark: false });
+    expect(logSighting('cat')).toBe('daylight');
+    setSkyView(view);
+    expect(logSighting('dragon')).toBe('not-in-view');
+    setSkyView({ ...view, inView: null, tooLow: 'dragon' });
+    expect(logSighting('dragon')).toBe('too-low');
+    setSkyView(view);
+    expect(logSighting('cat')).toBe('logged');
+    expect(foundTonight('cat', 7)).toBe(true);
+    expect(logSighting('cat')).toBe('already');
+    expect(getStarHunt().log.dragon).toBeUndefined();
   });
 });

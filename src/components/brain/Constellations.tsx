@@ -14,13 +14,20 @@ import {
   stepGaze,
   type GazeState,
 } from '@/lib/brain/starHunt';
-import { foundTonight, getStarHunt, isIndoors, logFind, setGazeProgress } from '@/lib/brain/starHuntStore';
+import { foundTonight, isIndoors, logFind, setGazeProgress, setSkyView } from '@/lib/brain/starHuntStore';
 
 /** Same shell as the background stars (galaxy.ts puts them at 70–90 units). */
 const SKY_RADIUS = 75 * WORLD_SCALE;
 /** The hunt checks your gaze five times a second, not every frame. */
 const HUNT_STEP_S = 0.2;
 const MIN_SIN_ALT = Math.sin(MIN_FIND_ALTITUDE_DEG * Math.PI / 180);
+/**
+ * How close (degrees) to the middle of your view a figure's centre must be
+ * for the star log to accept "I see it". Looser than the gaze hold because
+ * you have named the figure yourself; the figures sit 45°+ apart, so it
+ * never matches the wrong one.
+ */
+const SPOT_CONE_DEG = 12;
 
 const starVertexShader = /* glsl */ `
   attribute float mag;
@@ -60,9 +67,10 @@ const starFragmentShader = /* glsl */ `
  * celestial directions and Earth turns under them on the shared pose clock,
  * so every peer sees the same sky.
  *
- * The same loop runs the star hunt (`starHunt.ts`) at 5 Hz: once you have
- * read the star charts in the bar tonight, holding your gaze on any figure
- * after dark logs the find (each figure once a night).
+ * The same loop runs the star hunt (`starHunt.ts`) at 5 Hz: holding your
+ * gaze on any figure after dark logs the find (each figure once a night),
+ * and it tells the star log which figure, if any, sits in your view so a
+ * sighting you name there can be checked.
  */
 export function Constellations() {
   const groupRef = useRef<THREE.Group>(null);
@@ -101,13 +109,13 @@ export function Constellations() {
     const dt = Math.min(h.acc, 1);
     h.acc = 0;
     const night = nightIndexAt(getEarthPoseTime());
-    if (getStarHunt().chartNight !== night) {
-      if (h.gaze.held > 0) { h.gaze = { held: 0, found: false }; h.target = null; setGazeProgress(0); }
-      return;
-    }
-    // Which unfound figure, if any, sits in your gaze right now.
+    const indoors = isIndoors();
+    const dark = starOpacity >= MIN_FIND_STAR_OPACITY;
+    // Which figure sits in your view, and which unfound one your gaze holds.
     let target: string | null = null;
-    if (starOpacity >= MIN_FIND_STAR_OPACITY && !isIndoors()) {
+    let inView: string | null = null;
+    let tooLow: string | null = null;
+    if (dark && !indoors) {
       const ux = camPos[0] - pose.center[0];
       const uy = camPos[1] - pose.center[1];
       const uz = camPos[2] - pose.center[2];
@@ -115,14 +123,18 @@ export function Constellations() {
       camera.getWorldDirection(h.forward);
       const fwd: Vec3 = [h.forward.x, h.forward.y, h.forward.z];
       let best = FIND_CONE_DEG;
+      let bestSpot = SPOT_CONE_DEG;
       for (const [id, centre] of centres) {
-        if (foundTonight(id, night)) continue;
         const sinAlt = (centre[0] * ux + centre[1] * uy + centre[2] * uz) / ul;
-        if (sinAlt < MIN_SIN_ALT) continue;
         const off = gazeOffsetDeg(fwd, centre);
-        if (off <= best) { best = off; target = id; }
+        if (off > bestSpot) continue;
+        if (sinAlt < MIN_SIN_ALT) { tooLow = id; continue; }
+        bestSpot = off;
+        inView = id;
+        if (off <= best && !foundTonight(id, night)) { best = off; target = id; }
       }
     }
+    setSkyView({ night, dark, indoors, inView, tooLow: inView ? null : tooLow });
     // Moving from one figure to another starts the hold over.
     if (target !== h.target) h.gaze = { held: 0, found: false };
     h.target = target;

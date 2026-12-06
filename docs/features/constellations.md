@@ -13,7 +13,7 @@ Four original constellations hang in the Brain's night sky: **the Cat**, **the D
 
 ## How it works
 
-- Charts live in `src/lib/brain/constellations.ts`: stars in degrees on a flat chart (x east, y north), pinned to a fixed world direction like the background stars in `galaxy.ts`.
+- Charts live in `src/lib/brain/constellations.ts`: stars in degrees on a flat chart (y toward the north celestial pole; x is the viewer's right when facing the figure from the ground), pinned to a fixed world direction like the background stars in `galaxy.ts`.
 - Earth spins under them on the shared pose clock (`getEarthPoseTime`), so every peer sees each figure rise and set at the same moment. Nothing reads a frame counter or `Date.now()`.
 - They sit near the celestial equator a quarter turn apart, so at least two are up on any night of the year.
 - `src/components/brain/Constellations.tsx` draws the stars only, with one draw call baked once at mount, inside the Brain scene's render loop. There are no figure lines in the sky, and the figures' stars are only a little brighter than the background stars (2.6–4.2 px against 1–2.6 px): finding them is the game. Opacity comes from `skyCadenceAt(...).starOpacity`, the same value as the background stars.
@@ -23,9 +23,16 @@ Four original constellations hang in the Brain's night sky: **the Cat**, **the D
 
 The game behind the constellations (`src/lib/brain/starHunt.ts`, state in `starHuntStore.ts`).
 
-1. **Read the charts.** Four star charts hang in a 2 × 2 grid on the west wall inside The Green Cat & Red Dragon, to the left of the dartboard (`StarChartBoard.tsx`): the Cat and the Dragon on top, the Pirate Ship and the Flask below. Each shows its figure with its lines, north up, plus tonight's loose hint for it, such as "Look high in the south around midnight", or "Not up after dark tonight". Standing within 6 m of them opens tonight's hunt.
-2. **Go outside after dark.** A figure counts as up tonight if it stands at least 20° high after dark from the village for about 2 game hours. Hints come from the shared clock, so every peer reads the same charts. Nights run noon to noon at the village, so a hint never changes in the dark. Which figures are up shifts through the year, and each one gets its season.
-3. **Find one and hold your gaze.** Keep the centre of the screen within 7° of any unfound figure's centre for 2.2 s. The hold ring only appears after 0.8 s already on target, so sweeping the sky doesn't work as a metal detector. The find doesn't count indoors, below 10° altitude, or before the stars are out.
-4. **Star log.** Each find is logged once per night, on this device only. Each chart shows whether its figure is in your log, and how many times. Logging all four makes you a Star Navigator.
+1. **Read the charts.** Four star charts hang in a 2 × 2 grid on the west wall inside The Green Cat & Red Dragon, to the left of the dartboard (`StarChartBoard.tsx`): the Cat and the Dragon on top, the Pirate Ship and the Flask below. Each shows its figure with its lines in crisp, small stars (no compass letters), plus two lines about tonight worked out from the figure's real path across the village's sky:
+   - where and when it stands highest, such as "High in the south after midnight" or "Halfway up in the south-east before dawn";
+   - how it moves, such as "Up in the east at dusk, still up in the south-west at dawn" or "Rises in the east after midnight, still up in the south-east at dawn".
+   A figure that is not up after dark says "Up only by day this season" and "Back after dark in about N nights", counted by scanning the coming nights (`nightsUntilUp`). The sky turns slowly with the game year (365 game days), so a figure that is down stays down for weeks of game nights.
+2. **Go outside after dark.** A figure counts as up tonight if it stands at least 10° high (the find limit) after dark from the village for about a game hour. The night is sampled every half game hour between the stars coming out and fading (`skyCadenceAt().starOpacity` ≥ 0.45). "At dusk", "in the evening", "around midnight", "after midnight" and "before dawn" split that dark window into fifths; directions are true compass points, the same north as the compass and mini-map. Hints come from the shared clock, so every peer reads the same charts, and nights run noon to noon at the village, so a hint never changes in the dark.
+3. **Log it.** Open the star log (the sparkle button at the top right, or **L**). Outside after dark, put a figure in the middle of your view and tap **I see it** next to its name. It counts when that figure's centre is within 12° of the middle of your view and at least 10° above the horizon; otherwise the log says why (indoors, daylight, too low, or not the figure in view) without saying where it is. Holding your gaze within 7° of any unfound figure for 2.2 s also logs it (the hold ring only appears after 0.8 s already on target).
+4. **Star log.** Each figure is logged once per night, on this device only (`localStorage`, `brain.starHunt.v1`). The log lists all four figures with their shape, tonight's hint and how many nights you have logged them; each chart in the bar shows whether its figure is in your log. Logging all four makes you a Star Navigator.
+
+![Tonight's hints on the four charts](star-chart-hints.png)
+
+![The star log](star-log.png)
 
 The difficulty dials are the constants at the top of `starHunt.ts` and the point size and alpha in `Constellations.tsx`.

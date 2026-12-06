@@ -1,14 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useEffect, useMemo, useState } from 'react';
 import * as THREE from 'three';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import type { ConstellationChart } from '@/lib/brain/constellations';
-import { isUpTonight, nightIndexAt, sightingHint, sightingsForNight, type NightSighting } from '@/lib/brain/starHunt';
-import { markChartRead, useStarHunt, type StarLogEntry } from '@/lib/brain/starHuntStore';
+import { isUpTonight, nightIndexAt, secondsUntilNextNight, sightingHint, sightingPath, sightingsForNight, type NightSighting } from '@/lib/brain/starHunt';
+import { useStarHunt, type StarLogEntry } from '@/lib/brain/starHuntStore';
 
-/** Standing this close to the chart counts as reading it. */
-const READ_DISTANCE_M = 6;
-const CANVAS_W = 768;
+/** Layout units across the board; everything below is drawn in these. */
+const LAYOUT_W = 768;
+/** Texture pixels across: twice the layout, so stars and text stay sharp up close. */
+const CANVAS_W = LAYOUT_W * 2;
 
 /** Deterministic scatter of faint stars so the chart reads like a sky, not a diagram. */
 function scatter(seed: number, count: number): Array<[number, number, number]> {
@@ -41,11 +41,11 @@ function drawChartPanel(
   ctx.lineWidth = 3;
   ctx.strokeRect(x0, y0, w, h);
 
-  // Faint field stars.
+  // Faint field stars: pinpoints, well below the figure's own stars.
   for (const [u, v, m] of scatter(chart.id.length * 7919 + chart.ra, 140)) {
     ctx.fillStyle = `rgba(200,215,255,${0.15 + m * 0.3})`;
     ctx.beginPath();
-    ctx.arc(x0 + 10 + u * (w - 20), y0 + 10 + v * (h - 20), 1 + m * 1.6, 0, Math.PI * 2);
+    ctx.arc(x0 + 10 + u * (w - 20), y0 + 10 + v * (h - 20), 0.8 + m * 0.9, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -65,8 +65,8 @@ function drawChartPanel(
 
   // The figure's lines are a learning aid on the chart only; the sky has none.
   ctx.strokeStyle = 'rgba(244,196,106,0.55)';
-  ctx.lineWidth = 3;
-  ctx.setLineDash([10, 8]);
+  ctx.lineWidth = 2;
+  ctx.setLineDash([8, 7]);
   for (const [a, b] of chart.lines) {
     ctx.beginPath();
     ctx.moveTo(px(chart.stars[a].x), py(chart.stars[a].y));
@@ -74,27 +74,21 @@ function drawChartPanel(
     ctx.stroke();
   }
   ctx.setLineDash([]);
+  // Crisp stars: a solid core sized by brightness with only a thin halo,
+  // so the shape reads clearly from across the bar.
   for (const star of chart.stars) {
-    const r = 6 + star.mag * 9;
-    const glow = ctx.createRadialGradient(px(star.x), py(star.y), 0, px(star.x), py(star.y), r * 2.2);
-    glow.addColorStop(0, 'rgba(255,250,235,1)');
-    glow.addColorStop(0.35, 'rgba(255,240,200,0.8)');
-    glow.addColorStop(1, 'rgba(255,240,200,0)');
-    ctx.fillStyle = glow;
+    const r = 3 + star.mag * 4;
+    const x = px(star.x);
+    const y = py(star.y);
+    ctx.fillStyle = 'rgba(255,240,200,0.18)';
     ctx.beginPath();
-    ctx.arc(px(star.x), py(star.y), r * 2.2, 0, Math.PI * 2);
+    ctx.arc(x, y, r + 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fffaf0';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   }
-
-  // Compass marks: north up, east to the right as you face the sky.
-  ctx.fillStyle = '#c9a24a';
-  ctx.font = 'bold 34px Georgia, serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('N', x0 + w / 2, y0 + 30);
-  ctx.font = '26px Georgia, serif';
-  ctx.fillText('E', x0 + w - 24, y0 + h / 2);
-  ctx.fillText('W', x0 + 24, y0 + h / 2);
 }
 
 function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
@@ -117,8 +111,10 @@ export function drawStarChart(
 ) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
-  const W = canvas.width;
-  const H = canvas.height;
+  const k = canvas.width / LAYOUT_W;
+  ctx.setTransform(k, 0, 0, k, 0, 0);
+  const W = LAYOUT_W;
+  const H = canvas.height / k;
   const wood = ctx.createLinearGradient(0, 0, 0, H);
   wood.addColorStop(0, '#2b1a10');
   wood.addColorStop(1, '#1a0f08');
@@ -140,16 +136,19 @@ export function drawStarChart(
 
   drawChartPanel(ctx, chart, 56, 150, W - 112, 500);
 
-  // Tonight's hint for this figure, from the shared clock.
-  ctx.fillStyle = isUpTonight(sighting) ? '#f2e6c9' : 'rgba(232,220,192,0.6)';
-  ctx.font = '40px Georgia, serif';
-  wrapLines(ctx, sightingHint(sighting), W - 120).slice(0, 2)
-    .forEach((line, i, all) => ctx.fillText(line, W / 2, 720 + (i - (all.length - 1) / 2) * 48));
+  // Tonight's hint for this figure, from its real path across the village's
+  // sky on the shared clock: where to look, then how it moves.
+  const up = isUpTonight(sighting);
+  ctx.fillStyle = up ? '#f2e6c9' : 'rgba(232,220,192,0.7)';
+  ctx.font = '38px Georgia, serif';
+  const hint = wrapLines(ctx, sightingHint(sighting), W - 120).slice(0, 2);
+  hint.forEach((line, i) => ctx.fillText(line, W / 2, 692 + i * 42));
 
-  ctx.font = 'italic 32px Georgia, serif';
-  ctx.fillStyle = foundTonight ? '#9fd67a' : 'rgba(232,220,192,0.7)';
-  const status = foundTonight ? 'Found tonight' : isUpTonight(sighting) ? 'Find it outside after dark' : '';
-  if (status) ctx.fillText(status, W / 2, 812);
+  ctx.font = 'italic 28px Georgia, serif';
+  ctx.fillStyle = foundTonight ? '#9fd67a' : 'rgba(232,220,192,0.72)';
+  const path = foundTonight ? ['Found tonight. Logged in your star log'] : wrapLines(ctx, sightingPath(sighting), W - 120).slice(0, 2);
+  const pathTop = 692 + hint.length * 42;
+  path.forEach((line, i) => ctx.fillText(line, W / 2, pathTop + i * 32));
 
   ctx.strokeStyle = 'rgba(201,162,74,0.5)';
   ctx.lineWidth = 2;
@@ -165,22 +164,20 @@ export function drawStarChart(
 
 /**
  * One of the four star charts on the bar's wall: its constellation, tonight's
- * hint for it, and whether it is in your star log. Standing at the charts
- * opens tonight's hunt. A plane facing local +Z; the caller turns it to face
+ * hint for it, and whether it is in your star log. A plane facing local +Z; the caller turns it to face
  * into the room.
  */
 export function StarChartBoard({ chartId, width, height }: { chartId: string; width: number; height: number }) {
   const hunt = useStarHunt();
   const [night, setNight] = useState(() => nightIndexAt(getEarthPoseTime()));
-  const groupRef = useRef<THREE.Group>(null);
-  const tick = useRef({ acc: 0, pos: new THREE.Vector3() });
+  const [wakes, setWakes] = useState(0);
   const { canvas, texture } = useMemo(() => {
     const c = document.createElement('canvas');
     c.width = CANVAS_W;
     c.height = Math.round(CANVAS_W * (height / width));
     const t = new THREE.CanvasTexture(c);
     t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
+    t.anisotropy = 8;
     return { canvas: c, texture: t };
   }, [width, height]);
   useEffect(() => () => texture.dispose(), [texture]);
@@ -196,20 +193,20 @@ export function StarChartBoard({ chartId, width, height }: { chartId: string; wi
     texture.needsUpdate = true;
   }, [canvas, texture, sighting, entry, found]);
 
-  // Twice a second: has the night turned, and is the player reading the chart?
-  useFrame(({ camera }, delta) => {
-    const t = tick.current;
-    t.acc += delta;
-    if (t.acc < 0.5 || !groupRef.current) return;
-    t.acc = 0;
-    const n = nightIndexAt(getEarthPoseTime());
-    if (n !== night) setNight(n);
-    groupRef.current.getWorldPosition(t.pos);
-    if (t.pos.distanceTo(camera.position) <= READ_DISTANCE_M) markChartRead(n);
-  });
+  // One timer per night: wake just after the village's next noon, when the
+  // hints change, instead of polling. The shared clock can be nudged by
+  // network calibration, so on waking re-read the night (and sleep again if
+  // the timer fired a little early) rather than adding 1.
+  useEffect(() => {
+    const now = getEarthPoseTime();
+    const current = nightIndexAt(now);
+    if (current !== night) { setNight(current); return; }
+    const id = setTimeout(() => setWakes((w) => w + 1), (secondsUntilNextNight(now) + 1) * 1000);
+    return () => clearTimeout(id);
+  }, [night, wakes]);
 
   return (
-    <group ref={groupRef}>
+    <group>
       <mesh position={[0, 0, -0.04]} castShadow>
         <boxGeometry args={[width + 0.08, height + 0.08, 0.06]} />
         <meshStandardMaterial color="#3a2414" roughness={0.8} />

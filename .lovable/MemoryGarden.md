@@ -1492,3 +1492,9 @@ After tending: `src/lib/brain/dna/chromatinManifold.standalone.ts` links coins w
 Before tending: the sea's shallows have grown together between the land masses, and a boat can only go round the world past the polar circle. I will open narrow straits where two seas nearly touch, deepening only, keeping the village island and volcano whole, and baking them as constants so every peer sails the same water.
 
 After tending: `src/lib/brain/seaChannels.ts` cuts 16 straits into the continents field (≈ 6 m deep, ≥ 80 m wide on the baked mesh); the equator and southern bands now wrap all the way round. Checked with focused tests and before/after maps of the baked sea floor.
+
+## December 6, 2026 — Charts that tell the truth
+Before tending: the bar's star charts promised a sky the world did not show. "Not up after dark tonight, try another night" hid weeks of waiting, a figure low before dawn was called absent, the compass letters ran east-west backwards, and the star log the boards named had no page. I will read each figure's real path across the village's night and let the boards and a true star log say only that.
+
+After tending: each chart now says where and when its figure stands highest and how it moves through the dark (rises, sets, or still up at dawn), or, when it is up only by day, how many nights until it returns. Stars on the boards are small and crisp with no compass letters. The star log (sparkle button or L) lists all four with their shapes and tonight's path; outside after dark you centre a figure and tap "I see it", and the sky checks the claim without ever saying where a figure is. Reading the charts is no longer a hidden gate. Checked with star hunt tests that re-sample the sky independently of the hints, a type check, lint and rendered boards and log; not yet walked under a live night sky.
+

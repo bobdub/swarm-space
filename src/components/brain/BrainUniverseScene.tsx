@@ -7,7 +7,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ArrowLeft, MessageSquare, Compass } from 'lucide-react';
 import { Mic, MicOff, Volume2, VolumeX, Video, VideoOff, MonitorUp, MonitorOff } from 'lucide-react';
-import { Zap, Eye, User } from 'lucide-react';
+import { Zap, Eye, User, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -68,6 +68,7 @@ import { PortalDefect } from '@/components/brain/PortalDefect';
 import { StarField } from '@/components/brain/StarField';
 import { Constellations } from '@/components/brain/Constellations';
 import { StarHuntHud } from '@/components/brain/StarHuntHud';
+import { StarLogPanel } from '@/components/brain/StarLogPanel';
 import { GalaxyVisual } from '@/components/brain/GalaxyVisual';
 import { EarthBody } from '@/components/brain/EarthBody';
 import { AtmosphereSky } from '@/components/brain/AtmosphereSky';
@@ -1291,6 +1292,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
   const visibleChatLines = useMemo(() => appUpdateLine ? [...chatLines, appUpdateLine] : chatLines, [chatLines, appUpdateLine]);
   const [portalModalOpen, setPortalModalOpen] = useState(false);
   const [mapOpen, setMapOpen] = useState(false);
+  const [starLogOpen, setStarLogOpen] = useState(false);
   const crewRole = useCrewRole();
   const [boatReadoutTarget, setBoatReadoutTarget] = useState<HTMLDivElement | null>(null);
   // Live pending-cast state — drives overlay inertness so pointer events
@@ -1309,7 +1311,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
   const [cameraView, setCameraViewState] = useState<CameraView>(() => getCameraView());
   useEffect(() => subscribeCameraView(setCameraViewState), []);
   // Keyboard: V flips over-the-shoulder / close-up, B opens the inventory,
-  // Escape closes it. Typing in chat or any input never triggers these.
+  // L opens the star log, Escape closes them. Typing in chat or any input never triggers these.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
@@ -1318,7 +1320,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       const k = e.key.toLowerCase();
       if (k === 'v') { toggleShoulderView(); return; }
       if (k === 'b') { setInventoryOpen((v) => !v); return; }
-      if (e.key === 'Escape') setInventoryOpen(false);
+      if (k === 'l') { setStarLogOpen((v) => !v); return; }
+      if (e.key === 'Escape') { setInventoryOpen(false); setStarLogOpen(false); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -2649,6 +2652,16 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           />
           <button
             type="button"
+            onClick={() => setStarLogOpen((v) => !v)}
+            aria-label="Star log"
+            aria-pressed={starLogOpen}
+            title="Star log (L)"
+            className={`flex h-9 w-9 items-center justify-center rounded-full border border-border/60 bg-[hsla(265,70%,8%,0.6)] transition-colors hover:text-foreground ${starLogOpen ? 'text-[#f4c46a]' : 'text-foreground/80'}`}
+          >
+            <Sparkles className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
             onClick={() => toggleShoulderView()}
             aria-label={cameraView === 'first' ? 'Switch to over-the-shoulder view' : 'Switch to close-up view'}
             title="View (V)"
@@ -2681,8 +2694,9 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         </div>
       </div>
 
-      {/* Star hunt: hold ring + find toast (constellations in the sky). */}
+      {/* Star hunt: hold ring + find toast (constellations in the sky), and the star log. */}
       <StarHuntHud />
+      {starLogOpen && <StarLogPanel onClose={() => setStarLogOpen(false)} />}
 
       {/* 3-D scene */}
       {ready && <Canvas
