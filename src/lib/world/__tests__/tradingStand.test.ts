@@ -28,7 +28,7 @@ import {
   standStock,
   standTotalsOf,
 } from '@/lib/world/tradingStand/tradingStandStore';
-import { nearestStandWithin, STAND_PROMPT_RADIUS_M, STAND_TITLE } from '@/lib/world/tradingStand/proximity';
+import { hasLeftStand, nearestStandWithin, STAND_LEAVE_RADIUS_M, STAND_PROMPT_RADIUS_M, STAND_TITLE } from '@/lib/world/tradingStand/proximity';
 import { spotCreditsPerSwarm } from '@/lib/blockchain/marketVaultPricing';
 import { VAULT_CREDITS_CURRENCY } from '@/lib/blockchain/poolLedger';
 import type { SwarmBlock, SwarmTransaction } from '@/lib/blockchain/types';
@@ -286,6 +286,16 @@ describe('Trading Stand in the Brain', () => {
     const stands = [{ placementId: 'a', pos: [0, 0, 3.4] as const }, { placementId: 'b', pos: [0, 0, 9] as const }];
     expect(nearestStandWithin([0, 0, 0], stands)?.placementId).toBe('a');
     expect(nearestStandWithin([0, 0, -1], stands, STAND_PROMPT_RADIUS_M)).toBeNull();
+  });
+
+  it('keeps an open window until the player is well clear of the stand', () => {
+    expect(STAND_LEAVE_RADIUS_M).toBeGreaterThan(STAND_PROMPT_RADIUS_M);
+    // Just past the prompt circle, the window stays open.
+    expect(hasLeftStand([0, 0, 0], [0, 0, 4])).toBe(false);
+    // A frame with no body or no stand block is not walking away.
+    expect(hasLeftStand(null, [0, 0, 1])).toBe(false);
+    expect(hasLeftStand([0, 0, 0], null)).toBe(false);
+    expect(hasLeftStand([0, 0, 0], [0, 0, 7])).toBe(true);
   });
 
   it('counts honey, eggs, chickens, fish, sharks, gems, dirt, clay, gold and salt in the Gathered tally', () => {

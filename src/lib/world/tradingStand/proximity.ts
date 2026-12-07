@@ -23,3 +23,25 @@ export function nearestStandWithin(
   }
   return best;
 }
+
+/**
+ * Once the window is open the stand is held until the player is well clear
+ * of it: a wider radius than the prompt's, so standing at the edge of the
+ * prompt circle (or a small physics nudge) never shuts the window.
+ */
+export const STAND_LEAVE_RADIUS_M = 6;
+/** Consecutive 250 ms polls the player must be away before the window closes. */
+export const STAND_LEAVE_POLLS = 4;
+
+/**
+ * Whether the player has left the held stand. A missing player body or
+ * stand block (a frame where either is not loaded yet) is not "left".
+ */
+export function hasLeftStand(
+  self: readonly [number, number, number] | null | undefined,
+  stand: readonly [number, number, number] | null | undefined,
+  radius = STAND_LEAVE_RADIUS_M,
+): boolean {
+  if (!self || !stand) return false;
+  return Math.hypot(stand[0] - self[0], stand[1] - self[1], stand[2] - self[2]) > radius;
+}

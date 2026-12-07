@@ -21,7 +21,7 @@ import { blockWorldPos, getBuilderBlockEngine } from '@/lib/brain/builderBlockEn
 import { TRADING_STAND_ID } from '@/lib/brain/prefabHouseCatalog';
 import { listPlacements, subscribePlacements } from '@/lib/world/worldPlacementsStore';
 import { subscribeHarvested } from '@/lib/remix/harvestedInventory';
-import { nearestStandWithin, STAND_TITLE, type StandPoint } from '@/lib/world/tradingStand/proximity';
+import { hasLeftStand, nearestStandWithin, STAND_LEAVE_POLLS, STAND_TITLE, type StandPoint } from '@/lib/world/tradingStand/proximity';
 import {
   TRADING_GOODS,
   quoteStandBuy,
@@ -57,9 +57,13 @@ import {
   type StandScope,
 } from '@/lib/world/tradingStand/tradingStandStore';
 
-function useNearbyStand(selfId: string): string | null {
+function useNearbyStand(selfId: string, held: string | null): { near: string | null; left: boolean } {
   const [near, setNear] = useState<string | null>(null);
+  const [left, setLeft] = useState(false);
   const stands = useRef<string[]>([]);
+  const heldRef = useRef(held);
+  heldRef.current = held;
+  const awayPolls = useRef(0);
   useEffect(() => {
     const read = () => {
       stands.current = listPlacements().filter((r) => r.prefabId === TRADING_STAND_ID).map((r) => r.placementId);
@@ -68,10 +72,29 @@ function useNearbyStand(selfId: string): string | null {
     return subscribePlacements(read);
   }, []);
   useEffect(() => {
+    awayPolls.current = 0;
+    setLeft(false);
+  }, [held]);
+  useEffect(() => {
     const poll = () => {
       const self = getBrainPhysics().getBody(selfId);
-      if (!self || stands.current.length === 0) { setNear(null); return; }
       const engine = getBuilderBlockEngine();
+      const h = heldRef.current;
+      if (h) {
+        // The window is open: only a player clearly walked away, for several
+        // polls in a row, lets go of the stand. A missed frame never does.
+        const block = engine.getBlock(`${TRADING_STAND_ID}:${h}`);
+        const gone = !stands.current.includes(h) && !block;
+        if (gone || hasLeftStand(self?.pos, block ? blockWorldPos(block) : null)) {
+          awayPolls.current += 1;
+          if (awayPolls.current >= STAND_LEAVE_POLLS) setLeft(true);
+        } else {
+          awayPolls.current = 0;
+        }
+        return;
+      }
+      if (!self) return;
+      if (stands.current.length === 0) { setNear(null); return; }
       const points: StandPoint[] = [];
       for (const id of stands.current) {
         const block = engine.getBlock(`${TRADING_STAND_ID}:${id}`);
@@ -84,7 +107,7 @@ function useNearbyStand(selfId: string): string | null {
     const t = setInterval(poll, 250);
     return () => clearInterval(t);
   }, [selfId]);
-  return near;
+  return { near, left };
 }
 
 /**
@@ -106,9 +129,12 @@ const fmtCredits = (n: number | null) => (n === null ? '—' : n.toLocaleString(
 
 /** The proximity prompt plus the window it opens. Mount once over the Brain canvas. */
 export function TradingStandPrompt({ selfId, mobile }: { selfId: string; mobile: boolean }) {
-  const near = useNearbyStand(selfId);
-  const [open, setOpen] = useState(false);
-  useEffect(() => { if (!near) setOpen(false); }, [near]);
+  const [openStand, setOpenStand] = useState<string | null>(null);
+  const { near, left } = useNearbyStand(selfId, openStand);
+  const open = openStand !== null;
+  const setOpen = useCallback((next: boolean) => setOpenStand(next ? near : null), [near]);
+  // Close only once the player has really walked away from the open stand.
+  useEffect(() => { if (left) setOpenStand(null); }, [left]);
   if (!near && !open) return null;
   return (
     <>
@@ -125,7 +151,7 @@ export function TradingStandPrompt({ selfId, mobile }: { selfId: string; mobile:
           {STAND_TITLE}
         </Button>
       )}
-      <TradingStandModal open={open} onOpenChange={setOpen} selfId={selfId} placementId={near} />
+      <TradingStandModal open={open} onOpenChange={setOpen} selfId={selfId} placementId={openStand ?? near} />
     </>
   );
 }
