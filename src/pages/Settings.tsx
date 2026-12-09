@@ -53,6 +53,7 @@ import { Avatar } from "@/components/Avatar";
 import type { User as NetworkUser } from "@/types";
 import { AccountExportModal } from "@/components/AccountExportModal";
 import { SovereignSecurityPanel } from "@/components/settings/SovereignSecurityPanel";
+import { SettingsTabErrorBoundary } from "@/components/settings/SettingsTabErrorBoundary";
 import { ArchiveImportModal } from "@/components/settings/ArchiveImportModal";
 import { StorageTargetsPanel } from "@/components/settings/StorageTargetsPanel";
 import { PersonalServersPanel } from "@/components/settings/PersonalServersPanel";
@@ -522,200 +523,208 @@ const Settings = () => {
             </TabsList>
 
             <TabsContent value="account" className="space-y-6">
-              <Card className="rounded-3xl border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,8%,0.45)] p-6">
-                <h2 className="mb-4 text-xl font-bold">Account Information</h2>
-                <div className="space-y-4">
-                  <div>
-                    <Label>Username</Label>
-                    <Input value={user.username} disabled />
+              <SettingsTabErrorBoundary label="Account">
+                <Card className="rounded-3xl border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,8%,0.45)] p-6">
+                  <h2 className="mb-4 text-xl font-bold">Account Information</h2>
+                  <div className="space-y-4">
+                    <div>
+                      <Label>Username</Label>
+                      <Input value={user.username} disabled />
+                    </div>
+                    <div>
+                      <Label>Display Name</Label>
+                      <Input value={user.displayName || ""} disabled />
+                    </div>
+                    <div>
+                      <Label>User ID</Label>
+                      <Input value={user.id} disabled className="font-mono text-xs" />
+                    </div>
                   </div>
-                  <div>
-                    <Label>Display Name</Label>
-                    <Input value={user.displayName || ""} disabled />
-                  </div>
-                  <div>
-                    <Label>User ID</Label>
-                    <Input value={user.id} disabled className="font-mono text-xs" />
-                  </div>
-                </div>
-              </Card>
+                </Card>
 
-              <Card id="blocked-users" className="scroll-mt-24 space-y-4 rounded-3xl border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,8%,0.45)] p-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-xl font-bold">Blocked users</h2>
-                    <p className="text-sm text-foreground/60">
-                      Manage who you have blocked from appearing in your feeds.
-                    </p>
+                <Card id="blocked-users" className="scroll-mt-24 space-y-4 rounded-3xl border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,8%,0.45)] p-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h2 className="text-xl font-bold">Blocked users</h2>
+                      <p className="text-sm text-foreground/60">
+                        Manage who you have blocked from appearing in your feeds.
+                      </p>
+                    </div>
+                    {blockedUsers.length > 0 && !isBlockedUsersLoading ? (
+                      <span className="text-sm text-foreground/60">{blockedUsers.length} blocked</span>
+                    ) : null}
                   </div>
-                  {blockedUsers.length > 0 && !isBlockedUsersLoading ? (
-                    <span className="text-sm text-foreground/60">{blockedUsers.length} blocked</span>
-                  ) : null}
-                </div>
 
-                {isBlockedUsersLoading ? (
-                  <p className="text-sm text-foreground/60">Loading blocked users…</p>
-                ) : blockedUsers.length === 0 ? (
-                  <p className="text-sm text-foreground/60">You haven&apos;t blocked anyone yet.</p>
-                ) : (
-                  <ul className="space-y-4">
-                    {blockedUsers.map((blocked) => (
-                      <li key={blocked.id} className="flex items-center justify-between gap-4">
-                        <div className="flex min-w-0 items-center gap-3">
-                          <Avatar
-                            avatarRef={blocked.avatarRef}
-                            username={blocked.username}
-                            displayName={blocked.displayName}
-                            size="sm"
-                          />
-                          <div className="min-w-0">
-                            <p className="truncate font-medium">{blocked.displayName || blocked.username}</p>
-                            <p className="truncate text-sm text-foreground/50">@{blocked.username}</p>
+                  {isBlockedUsersLoading ? (
+                    <p className="text-sm text-foreground/60">Loading blocked users…</p>
+                  ) : blockedUsers.length === 0 ? (
+                    <p className="text-sm text-foreground/60">You haven&apos;t blocked anyone yet.</p>
+                  ) : (
+                    <ul className="space-y-4">
+                      {blockedUsers.map((blocked) => (
+                        <li key={blocked.id} className="flex items-center justify-between gap-4">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <Avatar
+                              avatarRef={blocked.avatarRef}
+                              username={blocked.username}
+                              displayName={blocked.displayName}
+                              size="sm"
+                            />
+                            <div className="min-w-0">
+                              <p className="truncate font-medium">{blocked.displayName || blocked.username}</p>
+                              <p className="truncate text-sm text-foreground/50">@{blocked.username}</p>
+                            </div>
                           </div>
-                        </div>
-                        <Button
-                          variant="outline"
-                          onClick={() => {
-                            void handleUnblockUser(blocked.id);
-                          }}
-                          disabled={unblockingUserId === blocked.id}
-                        >
-                          {unblockingUserId === blocked.id ? "Unblocking…" : "Unblock"}
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </Card>
+                          <Button
+                            variant="outline"
+                            onClick={() => {
+                              void handleUnblockUser(blocked.id);
+                            }}
+                            disabled={unblockingUserId === blocked.id}
+                          >
+                            {unblockingUserId === blocked.id ? "Unblocking…" : "Unblock"}
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Card>
 
-              <Card className="space-y-4 rounded-3xl border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,8%,0.45)] p-6">
-                <div className="flex items-start gap-3">
-                  <Sparkles className="h-5 w-5 text-accent shrink-0 mt-0.5" />
-                  <div className="space-y-1">
-                    <h2 className="text-xl font-bold">Prioritize loading</h2>
-                    <p className="text-sm text-foreground/60">
-                      Choose what Swarm Space loads first when you open the app.
-                    </p>
+                <Card className="space-y-4 rounded-3xl border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,8%,0.45)] p-6">
+                  <div className="flex items-start gap-3">
+                    <Sparkles className="h-5 w-5 text-accent shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <h2 className="text-xl font-bold">Prioritize loading</h2>
+                      <p className="text-sm text-foreground/60">
+                        Choose what Swarm Space loads first when you open the app.
+                      </p>
+                    </div>
                   </div>
-                </div>
-                <div role="radiogroup" aria-label="Loading priority" className="space-y-2">
-                  {LOADING_PRIORITY_OPTIONS.map((opt) => {
-                    const selected = loadingPriority === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        onClick={() => handleSelectLoadingPriority(opt.value)}
-                        className={`w-full text-left rounded-2xl border p-4 transition ${
-                          selected
-                            ? "border-accent bg-accent/10"
-                            : "border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,10%,0.35)] hover:border-accent/50"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="font-semibold">{opt.label}</span>
-                          <span
-                            aria-hidden
-                            className={`h-4 w-4 rounded-full border-2 ${
-                              selected ? "border-accent bg-accent" : "border-foreground/40"
-                            }`}
-                          />
-                        </div>
-                        <p className="mt-1 text-xs text-foreground/60">{opt.description}</p>
-                      </button>
-                    );
-                  })}
-                </div>
-                <div className="flex items-center justify-between gap-3 pt-1">
-                  <p className="text-xs text-foreground/50">
-                    Save to start the next load with your new priority.
-                  </p>
-                  <Button
-                    type="button"
-                    onClick={handleSaveLoadingPriority}
-                    className="gap-2"
-                  >
-                    <Sparkles className="h-4 w-4" />
-                    {loadingPriority === savedLoadingPriority ? "Reload" : "Save & reload"}
-                  </Button>
-                </div>
-              </Card>
+                  <div role="radiogroup" aria-label="Loading priority" className="space-y-2">
+                    {LOADING_PRIORITY_OPTIONS.map((opt) => {
+                      const selected = loadingPriority === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          onClick={() => handleSelectLoadingPriority(opt.value)}
+                          className={`w-full text-left rounded-2xl border p-4 transition ${
+                            selected
+                              ? "border-accent bg-accent/10"
+                              : "border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,10%,0.35)] hover:border-accent/50"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="font-semibold">{opt.label}</span>
+                            <span
+                              aria-hidden
+                              className={`h-4 w-4 rounded-full border-2 ${
+                                selected ? "border-accent bg-accent" : "border-foreground/40"
+                              }`}
+                            />
+                          </div>
+                          <p className="mt-1 text-xs text-foreground/60">{opt.description}</p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="flex items-center justify-between gap-3 pt-1">
+                    <p className="text-xs text-foreground/50">
+                      Save to start the next load with your new priority.
+                    </p>
+                    <Button
+                      type="button"
+                      onClick={handleSaveLoadingPriority}
+                      className="gap-2"
+                    >
+                      <Sparkles className="h-4 w-4" />
+                      {loadingPriority === savedLoadingPriority ? "Reload" : "Save & reload"}
+                    </Button>
+                  </div>
+                </Card>
 
-              <LoadingChainEditor />
-              <SessionHealthCard />
-              {SHOW_TEST_CONNECT && <TestConnectPanel />}
+                <LoadingChainEditor />
+                <SessionHealthCard />
+                {SHOW_TEST_CONNECT && <TestConnectPanel />}
+              </SettingsTabErrorBoundary>
             </TabsContent>
 
             <TabsContent value="security" className="space-y-6">
-              <Alert className="border-accent/50 bg-accent/10">
-                <Shield className="h-4 w-4" />
-                <AlertDescription>
-                  Your identity keys are stored locally and encrypted. All data is encrypted
-                  before storage and ready for P2P distribution.
-                </AlertDescription>
-              </Alert>
+              <SettingsTabErrorBoundary label="Security">
+                <Alert className="border-accent/50 bg-accent/10">
+                  <Shield className="h-4 w-4" />
+                  <AlertDescription>
+                    Your identity keys are stored locally and encrypted. All data is encrypted
+                    before storage and ready for P2P distribution.
+                  </AlertDescription>
+                </Alert>
 
-              <Card className="rounded-3xl border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,8%,0.45)] p-6">
-                <h2 className="mb-4 text-xl font-bold">Encryption Status</h2>
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span>Local Encryption</span>
-                    <span className="font-medium text-green-500">Active</span>
+                <Card className="rounded-3xl border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,8%,0.45)] p-6">
+                  <h2 className="mb-4 text-xl font-bold">Encryption Status</h2>
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span>Local Encryption</span>
+                      <span className="font-medium text-green-500">Active</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span>Key Algorithm</span>
+                      <span className="font-mono text-sm">ECDH P-256 + AES-GCM</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span>P2P Ready</span>
+                      <span className="font-medium text-accent">Yes</span>
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span>Key Algorithm</span>
-                    <span className="font-mono text-sm">ECDH P-256 + AES-GCM</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span>P2P Ready</span>
-                    <span className="font-medium text-accent">Yes</span>
-                  </div>
-                </div>
-              </Card>
+                </Card>
 
-              <SovereignSecurityPanel />
-              <ExternalTimestampsPanel />
+                <SovereignSecurityPanel />
+                <ExternalTimestampsPanel />
+              </SettingsTabErrorBoundary>
             </TabsContent>
 
             <TabsContent value="storage" className="space-y-6">
-              <Card className="space-y-3 rounded-3xl border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,8%,0.45)] p-6">
-                <div>
-                  <h2 className="text-xl font-bold">Personal archive</h2>
-                  <p className="text-sm text-foreground/60">
-                    Take your posts, conversations and media with you as a .zip you can read offline, and restore it on any device.
-                  </p>
-                </div>
-                <AccountExportModal defaultOpen={searchParams.get("export") === "1"} />
-                <ArchiveImportModal />
-              </Card>
-              <StorageTargetsPanel />
-              <PersonalServersPanel />
-              <GroupWarePanel />
+              <SettingsTabErrorBoundary label="Storage">
+                <Card className="space-y-3 rounded-3xl border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,8%,0.45)] p-6">
+                  <div>
+                    <h2 className="text-xl font-bold">Personal archive</h2>
+                    <p className="text-sm text-foreground/60">
+                      Take your posts, conversations and media with you as a .zip you can read offline, and restore it on any device.
+                    </p>
+                  </div>
+                  <AccountExportModal defaultOpen={searchParams.get("export") === "1"} />
+                  <ArchiveImportModal />
+                </Card>
+                <StorageTargetsPanel />
+                <PersonalServersPanel />
+                <GroupWarePanel />
+              </SettingsTabErrorBoundary>
             </TabsContent>
 
             <TabsContent value="keys" className="space-y-6">
-              <Alert className="border-[hsla(174,59%,56%,0.4)] bg-[hsla(174,59%,56%,0.08)]">
-                <Shield className="h-4 w-4" />
-                <AlertDescription>
-                  Account recovery now lives in <strong>Security</strong>: your Recovery Link, identity file and
-                  outer-shell Recovery Passphrase. Raw private keys are never exported.
-                </AlertDescription>
-              </Alert>
+              <SettingsTabErrorBoundary label="Keys">
+                <Alert className="border-[hsla(174,59%,56%,0.4)] bg-[hsla(174,59%,56%,0.08)]">
+                  <Shield className="h-4 w-4" />
+                  <AlertDescription>
+                    Account recovery now lives in <strong>Security</strong>: your Recovery Link, identity file and
+                    outer-shell Recovery Passphrase. Raw private keys are never exported.
+                  </AlertDescription>
+                </Alert>
 
-              <Card className="rounded-3xl border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,8%,0.45)] p-6">
-                <h2 className="mb-4 text-xl font-bold">Public Key</h2>
-                <div className="space-y-2">
-                  <p className="text-sm text-foreground/60">
-                    Your public key is shared with peers for content verification and encrypted messaging.
-                  </p>
-                  <Input value={user.publicKey} disabled className="font-mono text-xs" />
-                  <p className="text-xs text-foreground/40">
-                    This key is derived from your identity and cannot be changed.
-                  </p>
-                </div>
-              </Card>
+                <Card className="rounded-3xl border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,8%,0.45)] p-6">
+                  <h2 className="mb-4 text-xl font-bold">Public Key</h2>
+                  <div className="space-y-2">
+                    <p className="text-sm text-foreground/60">
+                      Your public key is shared with peers for content verification and encrypted messaging.
+                    </p>
+                    <Input value={user.publicKey} disabled className="font-mono text-xs" />
+                    <p className="text-xs text-foreground/40">
+                      This key is derived from your identity and cannot be changed.
+                    </p>
+                  </div>
+                </Card>
+              </SettingsTabErrorBoundary>
             </TabsContent>
           </Tabs>
 
