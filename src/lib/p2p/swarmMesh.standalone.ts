@@ -1402,6 +1402,10 @@ export class StandaloneSwarmMesh {
           }
         }
         this.announceChainBlock(block);
+        // Wallet panels refresh on this, and it scores the A (Axe) line on the activity chart.
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('swarm-block-mined', { detail: { hash: block.hash, index: block.index, miner: signer.userId } }));
+        }
         void import('../blockchain/miningRewards').then((m) => m.recordBlockPoolShare()).catch(() => { /* non-fatal */ });
       }
     } catch (e) {
