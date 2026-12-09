@@ -39,6 +39,9 @@ import {
 } from "@/lib/backup/vaultCustody";
 import { buildIdentityCredentialMarkdown, credentialFileName } from "@/lib/backup/identityCredentialFile";
 import { AccountMergeWizard } from "./AccountMergeWizard";
+import { Link } from "react-router-dom";
+import { Switch } from "@/components/ui/switch";
+import { isCustomSecureQEnabled, setCustomSecureQEnabled } from "@/lib/security/manifoldPad.standalone";
 
 const MIN_RECOVERY_PASSPHRASE = 12;
 const card = "rounded-3xl border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,8%,0.45)] p-6";
@@ -114,6 +117,7 @@ export function SovereignSecurityPanel() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [savingPassword, setSavingPassword] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
+  const [secureQ, setSecureQ] = useState(isCustomSecureQEnabled);
   const [showQr, setShowQr] = useState(false);
   const connectedPeers = useConnectedPeerIds();
 
@@ -455,6 +459,24 @@ export function SovereignSecurityPanel() {
             <Link2 className="h-4 w-4" />
             Merge Account
           </Button>
+        </Card>
+
+        <Card className={card}>
+          <div className="mb-1 flex items-center justify-between gap-3">
+            <h2 className="text-xl font-bold">Experimental Security</h2>
+            <Switch aria-label="Custom Secure Q" checked={secureQ} onCheckedChange={(on) => { setSecureQ(on); setCustomSecureQEnabled(on); }} />
+          </div>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Link to="/security/custom-q" className="inline-flex items-center gap-1 rounded-full border border-primary/40 px-2 py-0.5 text-xs text-primary">
+                <Info className="h-3 w-3" /> Custom Secure Q
+              </Link>
+            </TooltipTrigger>
+            <TooltipContent>Custom Secure Q — tap to read how it works and its limits.</TooltipContent>
+          </Tooltip>
+          <p className="mt-2 text-sm text-foreground/60">
+            Alpha, off by default. An extra outer shell around your standard encryption; if it fails, the standard encryption still protects you.
+          </p>
         </Card>
 
         <AccountMergeWizard open={mergeOpen} onOpenChange={setMergeOpen} />

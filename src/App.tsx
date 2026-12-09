@@ -76,6 +76,7 @@ const WhitepaperPage = lazy(() => import("./pages/Whitepaper"));
 const PrivacyPage = lazy(() => import("./pages/Privacy"));
 const AboutNetworkPage = lazy(() => import("./pages/AboutNetwork"));
 const PersonalServerGuidePage = lazy(() => import("./pages/PersonalServerGuide"));
+const CustomSecureQ = lazy(() => import("./pages/CustomSecureQ"));
 const ColdWalletGuide = lazy(() => import("./pages/ColdWalletGuide"));
 const StorageDiagnostics = lazy(() => import("./pages/StorageDiagnostics"));
 const Donate = lazy(() => import("./pages/Donate"));
@@ -185,6 +186,7 @@ function AppContent() {
             <Route path="/about-network" element={<AboutNetworkPage />} />
             <Route path="/personal-server-guide" element={<PersonalServerGuidePage />} />
             <Route path="/swarm-metamask-guide" element={<Navigate to="/cold-wallet-guide" replace />} />
+             <Route path="/security/custom-q" element={<CustomSecureQ />} />
              <Route path="/cold-wallet-guide" element={<ColdWalletGuide />} />
             <Route path="/storage-diagnostics" element={<StorageDiagnostics />} />
             <Route path="/neural" element={<NeuralPage />} />

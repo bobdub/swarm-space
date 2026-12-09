@@ -1538,3 +1538,6 @@ After tending: ground clicks march the click ray down to the drawn terrain or se
 Before tending: a pit dug with the shovel or pick stayed open forever. The caretaker asked for a way to put Dirt back, and for the ground to heal only once someone has given it enough earth to start.
 
 After tending: holding a shovel shows a Fill button with the Dirt count. Each Dirt goes into the pit tapped or in front of the player and raises its floor one dig step (`fillPitWithDirt`, `carvedCellsStore.fillCell`), under the same land rule as digging. After 3 Dirt the pit grasses over by itself, closing in about an hour (never slower than a step per ten minutes); its depth is a pure function of when grassing began, so a closed browser catches up on reload. Digging into it again stops the grass and resets the count. Pits are still kept on this device only. Checked with focused store and tool tests, the world suite and a type check.
+
+## Custom Secure Q tending
+Wrapped the outer shell honestly: standard encryption stays the inner wall, and the article names what is untested.
