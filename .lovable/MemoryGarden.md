@@ -1541,3 +1541,8 @@ After tending: holding a shovel shows a Fill button with the Dirt count. Each Di
 
 ## Custom Secure Q tending
 Wrapped the outer shell honestly: standard encryption stays the inner wall, and the article names what is untested.
+
+## December 9, 2026 — Keeping Settings standing
+Before tending: opening Settings, mostly on phones, left only the bare background. The new Custom Secure Q badge wrapped a `Link` in a Radix Tooltip inside a second, nested `TooltipProvider`, and nothing caught the throw, so the whole tree unmounted. I will make the badge a plain link and give each Settings tab its own safety net, without touching the merge wizard or custody.
+
+After tending: the badge is a plain `Link` to `/security/custom-q` with a `title`, the nested provider is gone (the app's own provider still serves the custody tooltip), and every Settings tab sits inside `SettingsTabErrorBoundary`, which shows an inline notice and a Try again button while the tab bar and navigation stay put.

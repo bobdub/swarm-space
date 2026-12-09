@@ -22,7 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { AlertTriangle, Copy, Download, Info, KeyRound, Link2, Loader2, QrCode, RefreshCw, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { getCachedPrivateKey, getCurrentUser, loginUser, type UserMeta, type WrappedKey } from "@/lib/auth";
@@ -306,219 +306,216 @@ export function SovereignSecurityPanel() {
   };
 
   return (
-    <TooltipProvider>
-      <div className="space-y-6" id="security">
-        <Card className={card}>
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <h2 className="text-xl font-bold">Sovereign Identity</h2>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <button type="button" aria-label="How peer custody works" className="text-foreground/60 hover:text-foreground">
-                  <Info className="h-4 w-4" />
-                </button>
-              </TooltipTrigger>
-              <TooltipContent className="max-w-xs text-xs leading-relaxed">
-                Peers hold only an AES-256-GCM encrypted container (zero-knowledge). They cannot view or decrypt your
-                private keys. Only your active Recovery Passphrase opens it.
-              </TooltipContent>
-            </Tooltip>
-          </div>
-
-          <div className="space-y-4">
-            <div className="space-y-1.5">
-              <Label>Namespace handle</Label>
-              <div className="flex gap-2">
-                <Input value={handle} readOnly className="min-w-0 font-mono text-sm" />
-                <Button variant="outline" size="icon" aria-label="Copy handle" onClick={() => copy(handle, "Handle")}>
-                  <Copy className="h-4 w-4" />
-                </Button>
-              </div>
-              {!discriminator && (
-                <p className="text-xs text-foreground/50">Your #tag appears once your cold receiving address is known (unlock your wallet once).</p>
-              )}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>Recovery Link</Label>
-              {vault ? (
-                <div className="space-y-2">
-                  <div className="flex gap-2">
-                    <Input value={link} readOnly className="min-w-0 font-mono text-xs" aria-label="Recovery link" />
-                    <Button variant="outline" size="icon" aria-label="Copy recovery link" onClick={() => copy(link, "Recovery link")}>
-                      <Copy className="h-4 w-4" />
-                    </Button>
-                    <Button variant={showQr ? "default" : "outline"} size="icon" aria-label={showQr ? "Hide recovery QR code" : "Show recovery QR code"} aria-pressed={showQr} onClick={() => setShowQr((v) => !v)}>
-                      <QrCode className="h-4 w-4" />
-                    </Button>
-                  </div>
-                  {showQr && (
-                    <div className="space-y-2">
-                      <div className="flex justify-center rounded-xl bg-white p-3">
-                        <QRCodeSVG value={link} size={176} bgColor="#ffffff" fgColor="#000000" aria-label="Recovery QR code" />
-                      </div>
-                      <p className="text-xs leading-relaxed text-foreground/60">
-                        Scan it from the device you want to recover on (its camera app, or Scan Recovery QR on the recovery
-                        page). This link and QR stay the same until you wrap a new outer shell: save them somewhere safe.
-                        On recovery, any connected peer that holds your vault can hand it over. We recommend merging
-                        your devices (Merge Account below), so a device of your own always keeps a copy of the vault.
-                      </p>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <p className="text-sm text-foreground/60">{loaded ? "Seal a recovery vault to get your link." : "Loading…"}</p>
-              )}
-              <div className="space-y-1.5" role="status" aria-label="Vault custody">
-                <p className="flex items-center gap-1.5 text-xs text-foreground/70">
-                  <ShieldCheck className={`h-3.5 w-3.5 shrink-0 ${custodyPeers.length > 0 ? "text-green-500" : "text-foreground/40"}`} />
-                  {custodyLabel}
-                </p>
-                {custodyPeers.length > 0 && (
-                  <ul className="flex flex-wrap gap-1.5" aria-label="Custodians holding your vault">
-                    {custodyPeers.map((p) => {
-                      const online = connectedPeers.has(p.peerId);
-                      return (
-                        <li
-                          key={p.peerId}
-                          className="flex max-w-full items-center gap-1.5 break-all rounded-full border border-foreground/15 px-2.5 py-0.5 text-xs text-foreground/70"
-                        >
-                          <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${online ? "bg-green-500" : "bg-foreground/30"}`} aria-hidden />
-                          {p.name || p.peerId.slice(0, 12)}
-                          <span className="sr-only">{online ? "(connected)" : "(offline)"}</span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-            </div>
-
-            {loaded && !vault && (
-              <Alert className="border-amber-500/50 bg-amber-500/10">
-                <AlertTriangle className="h-4 w-4 text-amber-500" />
-                <AlertDescription className="text-xs leading-relaxed">
-                  This account has no recovery vault yet, so it cannot be recovered on another device. Seal one now,
-                  or sign in with your password once and it is sealed for you automatically.
-                </AlertDescription>
-              </Alert>
-            )}
-
-            {vault?.genesisDefault && (
-              <Alert className="border-amber-500/50 bg-amber-500/10">
-                <AlertTriangle className="h-4 w-4 text-amber-500" />
-                <AlertDescription className="text-xs leading-relaxed">
-                  Your recovery vault (v{version}) is still sealed with your <strong>account password</strong>. Wrap a separate
-                  Recovery Passphrase so the vault peers hold no longer depends on your account password.
-                </AlertDescription>
-              </Alert>
-            )}
-
-            <div className="flex flex-wrap gap-2 pt-1">
-              <Button variant="outline" className="w-full gap-2 sm:w-auto" onClick={downloadCredentials} disabled={!vault}>
-                <Download className="h-4 w-4" />
-                Download identity .md
-              </Button>
-              <Button className="h-auto min-h-10 w-full gap-2 whitespace-normal py-2 text-center sm:w-auto" onClick={() => setRotateOpen(true)}>
-                <RefreshCw className="h-4 w-4" />
-                {vault ? "Update Recovery Phrase (Wrap New Outer Shell)" : "Seal Recovery Vault"}
-              </Button>
-            </div>
-            {vault && (
-              <p className="text-xs text-foreground/50">
-                Active shell: <strong>v{version}</strong>. Your local account password will not open the vault
-                {vault.genesisDefault ? " once you wrap a new shell" : ""}.
-              </p>
-            )}
-          </div>
-        </Card>
-
-        <Card className={card}>
-          <h2 className="mb-1 text-xl font-bold">Local account password</h2>
-          <p className="mb-4 text-sm text-foreground/60">
-            Encrypts your identity key on this device only. It never leaves the browser and does not change your
-            recovery vault.
-          </p>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Input type="password" placeholder="Current password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} autoComplete="current-password" />
-            <Input type="password" placeholder="New password (min 8)" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" />
-            <Input type="password" placeholder="Confirm new password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} autoComplete="new-password" />
-          </div>
-          <Button className="mt-3 gap-2" variant="outline" onClick={() => void handlePasswordChange()} disabled={savingPassword}>
-            {savingPassword ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
-            Update password
-          </Button>
-        </Card>
-
-        <Card className={card}>
-          <h2 className="mb-1 text-xl font-bold">Merge Account</h2>
-          <p className="mb-4 text-sm text-foreground/60">
-            Fold a second account into this one (or this one into it). Both devices must be connected; balances move
-            with signed ledger transfers and the retiring identity signs its own tombstone.
-          </p>
-          <Button variant="outline" className="gap-2" onClick={() => setMergeOpen(true)}>
-            <Link2 className="h-4 w-4" />
-            Merge Account
-          </Button>
-        </Card>
-
-        <Card className={card}>
-          <div className="mb-1 flex items-center justify-between gap-3">
-            <h2 className="text-xl font-bold">Experimental Security</h2>
-            <Switch aria-label="Custom Secure Q" checked={secureQ} onCheckedChange={(on) => { setSecureQ(on); setCustomSecureQEnabled(on); }} />
-          </div>
+    <div className="space-y-6" id="security">
+      <Card className={card}>
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 className="text-xl font-bold">Sovereign Identity</h2>
           <Tooltip>
             <TooltipTrigger asChild>
-              <Link to="/security/custom-q" className="inline-flex items-center gap-1 rounded-full border border-primary/40 px-2 py-0.5 text-xs text-primary">
-                <Info className="h-3 w-3" /> Custom Secure Q
-              </Link>
+              <button type="button" aria-label="How peer custody works" className="text-foreground/60 hover:text-foreground">
+                <Info className="h-4 w-4" />
+              </button>
             </TooltipTrigger>
-            <TooltipContent>Custom Secure Q — tap to read how it works and its limits.</TooltipContent>
+            <TooltipContent className="max-w-xs text-xs leading-relaxed">
+              Peers hold only an AES-256-GCM encrypted container (zero-knowledge). They cannot view or decrypt your
+              private keys. Only your active Recovery Passphrase opens it.
+            </TooltipContent>
           </Tooltip>
-          <p className="mt-2 text-sm text-foreground/60">
-            Alpha, off by default. An extra outer shell around your standard encryption; if it fails, the standard encryption still protects you.
-          </p>
-        </Card>
+        </div>
 
-        <AccountMergeWizard open={mergeOpen} onOpenChange={setMergeOpen} />
-
-        <Dialog open={rotateOpen} onOpenChange={(open) => (open ? setRotateOpen(true) : closeRotate())}>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle>{vault ? `Wrap outer shell v${version + 1}` : "Seal your recovery vault"}</DialogTitle>
-              <DialogDescription>
-                Your identity keys are sealed under a new Recovery Passphrase and sent to connected peers, replacing
-                older versions. {vault ? `Earlier phrases (v${version} and below) stop working.` : ""}
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="new-recovery-phrase">New Recovery Passphrase</Label>
-                <Input id="new-recovery-phrase" type="password" value={newPhrase} onChange={(e) => setNewPhrase(e.target.value)} placeholder={`At least ${MIN_RECOVERY_PASSPHRASE} characters`} autoComplete="new-password" />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="confirm-recovery-phrase">Confirm passphrase</Label>
-                <Input id="confirm-recovery-phrase" type="password" value={confirmPhrase} onChange={(e) => setConfirmPhrase(e.target.value)} autoComplete="new-password" />
-              </div>
-              {needsUnlock && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="rotate-account-password">Account password (to unlock your key)</Label>
-                  <Input id="rotate-account-password" type="password" value={rotatePassword} onChange={(e) => setRotatePassword(e.target.value)} autoComplete="current-password" />
-                </div>
-              )}
-              <p className="text-xs text-foreground/50">
-                Write this passphrase down. There is no reset: without it, the vault on the mesh cannot be opened.
-              </p>
-            </div>
-            <DialogFooter>
-              <Button variant="ghost" onClick={closeRotate} disabled={rotating}>Cancel</Button>
-              <Button onClick={() => void handleRotate()} disabled={rotating} className="gap-2">
-                {rotating && <Loader2 className="h-4 w-4 animate-spin" />}
-                {vault ? "Wrap new shell" : "Seal vault"}
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label>Namespace handle</Label>
+            <div className="flex gap-2">
+              <Input value={handle} readOnly className="min-w-0 font-mono text-sm" />
+              <Button variant="outline" size="icon" aria-label="Copy handle" onClick={() => copy(handle, "Handle")}>
+                <Copy className="h-4 w-4" />
               </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      </div>
-    </TooltipProvider>
+            </div>
+            {!discriminator && (
+              <p className="text-xs text-foreground/50">Your #tag appears once your cold receiving address is known (unlock your wallet once).</p>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>Recovery Link</Label>
+            {vault ? (
+              <div className="space-y-2">
+                <div className="flex gap-2">
+                  <Input value={link} readOnly className="min-w-0 font-mono text-xs" aria-label="Recovery link" />
+                  <Button variant="outline" size="icon" aria-label="Copy recovery link" onClick={() => copy(link, "Recovery link")}>
+                    <Copy className="h-4 w-4" />
+                  </Button>
+                  <Button variant={showQr ? "default" : "outline"} size="icon" aria-label={showQr ? "Hide recovery QR code" : "Show recovery QR code"} aria-pressed={showQr} onClick={() => setShowQr((v) => !v)}>
+                    <QrCode className="h-4 w-4" />
+                  </Button>
+                </div>
+                {showQr && (
+                  <div className="space-y-2">
+                    <div className="flex justify-center rounded-xl bg-white p-3">
+                      <QRCodeSVG value={link} size={176} bgColor="#ffffff" fgColor="#000000" aria-label="Recovery QR code" />
+                    </div>
+                    <p className="text-xs leading-relaxed text-foreground/60">
+                      Scan it from the device you want to recover on (its camera app, or Scan Recovery QR on the recovery
+                      page). This link and QR stay the same until you wrap a new outer shell: save them somewhere safe.
+                      On recovery, any connected peer that holds your vault can hand it over. We recommend merging
+                      your devices (Merge Account below), so a device of your own always keeps a copy of the vault.
+                    </p>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <p className="text-sm text-foreground/60">{loaded ? "Seal a recovery vault to get your link." : "Loading…"}</p>
+            )}
+            <div className="space-y-1.5" role="status" aria-label="Vault custody">
+              <p className="flex items-center gap-1.5 text-xs text-foreground/70">
+                <ShieldCheck className={`h-3.5 w-3.5 shrink-0 ${custodyPeers.length > 0 ? "text-green-500" : "text-foreground/40"}`} />
+                {custodyLabel}
+              </p>
+              {custodyPeers.length > 0 && (
+                <ul className="flex flex-wrap gap-1.5" aria-label="Custodians holding your vault">
+                  {custodyPeers.map((p) => {
+                    const online = connectedPeers.has(p.peerId);
+                    return (
+                      <li
+                        key={p.peerId}
+                        className="flex max-w-full items-center gap-1.5 break-all rounded-full border border-foreground/15 px-2.5 py-0.5 text-xs text-foreground/70"
+                      >
+                        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${online ? "bg-green-500" : "bg-foreground/30"}`} aria-hidden />
+                        {p.name || p.peerId.slice(0, 12)}
+                        <span className="sr-only">{online ? "(connected)" : "(offline)"}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </div>
+
+          {loaded && !vault && (
+            <Alert className="border-amber-500/50 bg-amber-500/10">
+              <AlertTriangle className="h-4 w-4 text-amber-500" />
+              <AlertDescription className="text-xs leading-relaxed">
+                This account has no recovery vault yet, so it cannot be recovered on another device. Seal one now,
+                or sign in with your password once and it is sealed for you automatically.
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {vault?.genesisDefault && (
+            <Alert className="border-amber-500/50 bg-amber-500/10">
+              <AlertTriangle className="h-4 w-4 text-amber-500" />
+              <AlertDescription className="text-xs leading-relaxed">
+                Your recovery vault (v{version}) is still sealed with your <strong>account password</strong>. Wrap a separate
+                Recovery Passphrase so the vault peers hold no longer depends on your account password.
+              </AlertDescription>
+            </Alert>
+          )}
+
+          <div className="flex flex-wrap gap-2 pt-1">
+            <Button variant="outline" className="w-full gap-2 sm:w-auto" onClick={downloadCredentials} disabled={!vault}>
+              <Download className="h-4 w-4" />
+              Download identity .md
+            </Button>
+            <Button className="h-auto min-h-10 w-full gap-2 whitespace-normal py-2 text-center sm:w-auto" onClick={() => setRotateOpen(true)}>
+              <RefreshCw className="h-4 w-4" />
+              {vault ? "Update Recovery Phrase (Wrap New Outer Shell)" : "Seal Recovery Vault"}
+            </Button>
+          </div>
+          {vault && (
+            <p className="text-xs text-foreground/50">
+              Active shell: <strong>v{version}</strong>. Your local account password will not open the vault
+              {vault.genesisDefault ? " once you wrap a new shell" : ""}.
+            </p>
+          )}
+        </div>
+      </Card>
+
+      <Card className={card}>
+        <h2 className="mb-1 text-xl font-bold">Local account password</h2>
+        <p className="mb-4 text-sm text-foreground/60">
+          Encrypts your identity key on this device only. It never leaves the browser and does not change your
+          recovery vault.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Input type="password" placeholder="Current password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} autoComplete="current-password" />
+          <Input type="password" placeholder="New password (min 8)" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} autoComplete="new-password" />
+          <Input type="password" placeholder="Confirm new password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} autoComplete="new-password" />
+        </div>
+        <Button className="mt-3 gap-2" variant="outline" onClick={() => void handlePasswordChange()} disabled={savingPassword}>
+          {savingPassword ? <Loader2 className="h-4 w-4 animate-spin" /> : <KeyRound className="h-4 w-4" />}
+          Update password
+        </Button>
+      </Card>
+
+      <Card className={card}>
+        <h2 className="mb-1 text-xl font-bold">Merge Account</h2>
+        <p className="mb-4 text-sm text-foreground/60">
+          Fold a second account into this one (or this one into it). Both devices must be connected; balances move
+          with signed ledger transfers and the retiring identity signs its own tombstone.
+        </p>
+        <Button variant="outline" className="gap-2" onClick={() => setMergeOpen(true)}>
+          <Link2 className="h-4 w-4" />
+          Merge Account
+        </Button>
+      </Card>
+
+      <Card className={card}>
+        <div className="mb-1 flex items-center justify-between gap-3">
+          <h2 className="text-xl font-bold">Experimental Security</h2>
+          <Switch aria-label="Custom Secure Q" checked={secureQ} onCheckedChange={(on) => { setSecureQ(on); setCustomSecureQEnabled(on); }} />
+        </div>
+        <Link
+          to="/security/custom-q"
+          title="Custom Secure Q — tap to read how it works and its limits."
+          className="inline-flex items-center gap-1 rounded-full border border-primary/40 px-2 py-0.5 text-xs text-primary"
+        >
+          <Info className="h-3 w-3" /> Custom Secure Q
+        </Link>
+        <p className="mt-2 text-sm text-foreground/60">
+          Alpha, off by default. An extra outer shell around your standard encryption; if it fails, the standard encryption still protects you.
+        </p>
+      </Card>
+
+      <AccountMergeWizard open={mergeOpen} onOpenChange={setMergeOpen} />
+
+      <Dialog open={rotateOpen} onOpenChange={(open) => (open ? setRotateOpen(true) : closeRotate())}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{vault ? `Wrap outer shell v${version + 1}` : "Seal your recovery vault"}</DialogTitle>
+            <DialogDescription>
+              Your identity keys are sealed under a new Recovery Passphrase and sent to connected peers, replacing
+              older versions. {vault ? `Earlier phrases (v${version} and below) stop working.` : ""}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="new-recovery-phrase">New Recovery Passphrase</Label>
+              <Input id="new-recovery-phrase" type="password" value={newPhrase} onChange={(e) => setNewPhrase(e.target.value)} placeholder={`At least ${MIN_RECOVERY_PASSPHRASE} characters`} autoComplete="new-password" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="confirm-recovery-phrase">Confirm passphrase</Label>
+              <Input id="confirm-recovery-phrase" type="password" value={confirmPhrase} onChange={(e) => setConfirmPhrase(e.target.value)} autoComplete="new-password" />
+            </div>
+            {needsUnlock && (
+              <div className="space-y-1.5">
+                <Label htmlFor="rotate-account-password">Account password (to unlock your key)</Label>
+                <Input id="rotate-account-password" type="password" value={rotatePassword} onChange={(e) => setRotatePassword(e.target.value)} autoComplete="current-password" />
+              </div>
+            )}
+            <p className="text-xs text-foreground/50">
+              Write this passphrase down. There is no reset: without it, the vault on the mesh cannot be opened.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={closeRotate} disabled={rotating}>Cancel</Button>
+            <Button onClick={() => void handleRotate()} disabled={rotating} className="gap-2">
+              {rotating && <Loader2 className="h-4 w-4 animate-spin" />}
+              {vault ? "Wrap new shell" : "Seal vault"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }
