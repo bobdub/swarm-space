@@ -2316,15 +2316,16 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     });
   }, [physics, selfId, universeKey, portals]);
 
-  const handleDeletePortal = useCallback((projectId: string) => {
-    const existing = portals.find((p) => p.projectId === projectId);
+  const handleDeletePortal = useCallback((portalId: string) => {
+    const existing = portals.find((p) => p.id === portalId);
     if (!existing) return;
     try { physics.removeBody(`portal-${existing.id}`); } catch { /* noop */ }
     setPortals((prev) => {
-      const next = prev.filter((p) => p.projectId !== projectId);
+      const next = prev.filter((p) => p.id !== portalId);
       savePortals(next, universeKey);
       return next;
     });
+    toast(`Removed portal to "${existing.projectName}".`);
   }, [physics, portals, universeKey]);
 
   const handlePortalEnter = useCallback((bodyId: string) => {
@@ -2669,7 +2670,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
               size="sm"
               onClick={() => setPortalModalOpen(true)}
               className="bg-[hsla(265,70%,8%,0.7)]"
-              aria-label="Drop a portal"
+              aria-label="Drop or remove a portal"
             >
               <Compass className="h-4 w-4" />
               <span className="ml-1 hidden sm:inline">Portal</span>
@@ -2848,7 +2849,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         open={portalModalOpen}
         onClose={() => setPortalModalOpen(false)}
         onConfirm={handleBeginPortalCast}
-        existingPortalsByProject={new Map(portals.map((p) => [p.projectId, p.id]))}
+        placedPortals={portals}
         onDeletePortal={handleDeletePortal}
       />
 
