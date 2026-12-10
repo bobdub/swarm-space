@@ -1117,6 +1117,14 @@ export function pitToFill(
   }
   const front = groundInFrontTarget(toolPrefabId, selfId);
   if (front?.kind === 'shell' && getCarvedDepth(front.cellKey) > 0) return front;
+  // The spot in front can land in the next cell over, so a player standing
+  // in a pit also fills the pit under their feet or just ahead of them.
+  for (const reach of [0.6, 0]) {
+    const spot = pointInFrontOfSelf(selfId, reach);
+    if (!spot) break;
+    const near = groundToolTargetAt(projectToGround(spot.point));
+    if (near.kind === 'shell' && getCarvedDepth(near.cellKey) > 0) return near;
+  }
   return null;
 }
 
