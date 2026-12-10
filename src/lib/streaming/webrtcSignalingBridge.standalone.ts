@@ -474,6 +474,39 @@ function handleRoomGraphPeerGone(roomId: string, peerId: string, reason: 'left' 
   const room = joinedRooms.get(roomId);
   if (!mesh || !room || !room.has(mesh.getPeerId()) || peerId === mesh.getPeerId()) return;
   if (!room.has(peerId) && !lastHeardAt.has(roomKey(roomId, peerId))) return;
+  // Gun delivers slot writes late and out of order, and replays them when a
+  // relay reconnects. A leave record from a refresh, a trip to Explore or a
+  // networking toggle can land after the peer is back, and it used to close
+  // a call that was carrying their voice and then drop all of their call
+  // setup for minutes (the departure blocks everything but a fresh join).
+  // Someone who really left closes their side, so our call fails on its own;
+  // while it is still up, the graph's word is not enough.
+  // So with a live call, check again shortly: a peer still here keeps
+  // talking (mesh traffic or graph heartbeats), one who left goes quiet.
+  let callLive = false;
+  try { callLive = callLivenessProbe?.(peerId) ?? false; } catch { /* treat as no call */ }
+  if (callLive) {
+    const key = roomKey(roomId, peerId);
+    if (graphLeaveChecks.has(key)) return;
+    const leaveSeenAt = Date.now();
+    console.log(`[WebRTC-Bridge] ${peerId} has a graph leave but a live call — checking before dropping them`);
+    graphLeaveChecks.set(key, setTimeout(() => {
+      graphLeaveChecks.delete(key);
+      if (meshRef !== mesh || !joinedRooms.get(roomId)?.has(mesh.getPeerId())) return;
+      if ((lastHeardAt.get(key) ?? 0) > leaveSeenAt) return;
+      if (!joinedRooms.get(roomId)?.has(peerId) && !lastHeardAt.has(key)) return;
+      applyRoomGraphLeave(roomId, peerId);
+    }, GRAPH_LEAVE_CONFIRM_MS));
+    return;
+  }
+  applyRoomGraphLeave(roomId, peerId);
+}
+
+/** Graph leave with a live call: how long to wait for any sign of life. */
+export const GRAPH_LEAVE_CONFIRM_MS = 20_000;
+const graphLeaveChecks = new Map<string, ReturnType<typeof setTimeout>>();
+
+function applyRoomGraphLeave(roomId: string, peerId: string): void {
   console.log(`[WebRTC-Bridge] 👋 ${peerId} left ${roomId} (room graph)`);
   evictRoomPeer(roomId, peerId, 'left');
   for (const h of signalHandlers) {
@@ -1389,6 +1422,8 @@ export function startSignalingBridge(mesh: MeshLike): () => void {
 
 export function stopSignalingBridge(): void {
   roomDialAt.clear();
+  for (const timer of graphLeaveChecks.values()) clearTimeout(timer);
+  graphLeaveChecks.clear();
   leaveRoomGraph();
   unsubRoomGraph?.();
   unsubRoomGraph = null;

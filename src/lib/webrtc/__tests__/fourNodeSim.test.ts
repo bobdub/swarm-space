@@ -354,7 +354,9 @@ describe('Gun room graph and local networking state', () => {
     await vi.advanceTimersByTimeAsync(40_000);
     expectFullWeb([A, B, C, D]);
     await D.m.leaveRoom();
-    await vi.advanceTimersByTimeAsync(2_000);
+    // Their call still reads connected here (fake PCs never notice the far
+    // side closing), so the graph leave waits for a sign of life first.
+    await vi.advanceTimersByTimeAsync(25_000);
     for (const n of [A, B, C]) {
       expect(pcsOf(n).has('D')).toBe(false);
       expect(n.m.getParticipants().some(p => p.peerId === 'D')).toBe(false);
@@ -384,12 +386,60 @@ describe('per-pair audio watchdog', () => {
     expect(pcs.some(({ pc }) => pc.closed)).toBe(false);
     expect(pcsOf(B).get('C')).toBe(silent);
 
-    // Bounded: a pair that never recovers is not renegotiated forever.
+    // Bounded: two quiet renegotiations, then the pair goes to recovery
+    // (ICE restart, then a fresh connection) at most once per two minutes.
+    const pcsBefore = allPcs.length;
     await vi.advanceTimersByTimeAsync(300_000);
-    expect(silent.offers - before.get(silent)!).toBeLessThanOrEqual(2);
+    expect(silent.offers - before.get(silent)!).toBeLessThanOrEqual(3);
+    // Only the B-C pair was ever rebuilt, a bounded number of times.
+    const others = pcs.filter(({ owner, peer }) => !((owner === 'B' && peer === 'C') || (owner === 'C' && peer === 'B')));
+    expect(others.some(({ pc }) => pc.closed)).toBe(false);
+    expect(allPcs.length - pcsBefore).toBeLessThanOrEqual(6);
   });
 
-  it('keeps its two-repair budget when a pair keeps stalling and briefly recovering', async () => {
+  it('a pair still silent after both quiet repairs is recovered, not left silent', async () => {
+    const [A, B] = [await makeNode('A'), await makeNode('B')];
+    link('A', 'B');
+    await Promise.all([A, B].map(n => n.m.joinRoom('brain')));
+    await vi.advanceTimersByTimeAsync(30_000);
+    const pc = pcsOf(A).get('B')!;
+    const start = pc.offers;
+    pc.silent = true;
+    // Two quiet renegotiations, then an ICE restart on the same connection ...
+    await vi.advanceTimersByTimeAsync(130_000);
+    expect(pc.offers - start).toBe(3);
+    expect(pcsOf(A).get('B')).toBe(pc);
+    // ... and, still silent two minutes later, a fresh connection.
+    await vi.advanceTimersByTimeAsync(150_000);
+    expect(pcsOf(A).get('B')).not.toBe(pc);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(pairStates([A, B])).toEqual(['A-B:connected/connected']);
+  });
+
+  it('earns its repair budget back after two minutes of steady audio', async () => {
+    const [A, B] = [await makeNode('A'), await makeNode('B')];
+    link('A', 'B');
+    await Promise.all([A, B].map(n => n.m.joinRoom('brain')));
+    await vi.advanceTimersByTimeAsync(30_000);
+    const pc = pcsOf(A).get('B')!;
+    const start = pc.offers;
+    // Two separate stalls use the budget up.
+    for (let i = 0; i < 2; i++) {
+      pc.silent = true;
+      await vi.advanceTimersByTimeAsync(40_000);
+      pc.silent = false;
+      await vi.advanceTimersByTimeAsync(10_000);
+    }
+    expect(pc.offers - start).toBe(2);
+    // A long healthy stretch, then a new stall: quiet repair again, no rebuild.
+    await vi.advanceTimersByTimeAsync(180_000);
+    pc.silent = true;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(pc.offers - start).toBe(3);
+    expect(pcsOf(A).get('B')).toBe(pc);
+  });
+
+  it('does not renegotiate forever when a pair keeps stalling and briefly recovering', async () => {
     const [A, B] = [await makeNode('A'), await makeNode('B')];
     link('A', 'B');
     await Promise.all([A, B].map(n => n.m.joinRoom('brain')));
@@ -402,7 +452,27 @@ describe('per-pair audio watchdog', () => {
       pc.silent = false;
       await vi.advanceTimersByTimeAsync(10_000);
     }
-    expect(pc.offers - start).toBe(2);
-    expect(pcsOf(A).get('B')).toBe(pc);
+    // Two quiet renegotiations, then at most one recovery per two minutes.
+    expect(pc.offers - start).toBeLessThanOrEqual(2 + 4);
+    expect(pairStates([A, B])).toEqual(['A-B:connected/connected']);
+  });
+});
+
+describe('a late room graph leave', () => {
+  it('never closes a live call with someone who is still here', async () => {
+    const [A, B, C] = [await makeNode('A', { gun: true }), await makeNode('B', { gun: true }), await makeNode('C', { gun: true })];
+    link('A', 'B'); link('B', 'C'); link('A', 'C');
+    await Promise.all([A, B, C].map(n => n.m.joinRoom('brain')));
+    await vi.advanceTimersByTimeAsync(30_000);
+    expectFullWeb([A, B, C]);
+    const pcs = [A, B, C].flatMap(n => [...pcsOf(n).values()]);
+    // A stale "left" record for C (from an earlier refresh or Explore trip)
+    // reaches A and B late, while C is still in the room.
+    gunPublish('swarm-space/rooms/brain/peers', 'C', 'room-presence',
+      JSON.stringify({ peerId: 'C', roomId: 'brain', ts: Date.now(), left: true }));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expectFullWeb([A, B, C]);
+    expect([A, B, C].flatMap(n => [...pcsOf(n).values()])).toEqual(pcs);
+    expect(pcs.some(pc => pc.closed)).toBe(false);
   });
 });

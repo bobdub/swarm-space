@@ -43,6 +43,18 @@ const AUDIO_WATCHDOG_COOLDOWN_MS = 30_000;
 const AUDIO_WATCHDOG_MAX_REPAIRS = 2;
 /** Re-offers per connection to fix a stale transceiver direction. */
 const DIRECTION_REPAIR_MAX = 2;
+/** Audio flowing this long without a stall gives a connection its quiet
+ *  renegotiation budget back. A pair that stalls and briefly recovers over
+ *  and over still runs out; a call that went quiet once at minute 3 and
+ *  again at minute 9 is not written off for the rest of the call. */
+const AUDIO_WATCHDOG_REFILL_MS = 120_000;
+/** When quiet renegotiation is spent and the pair is still silent, escalate
+ *  to the normal recovery ladder (ICE restart, then a fresh connection), at
+ *  most this often per peer. Before, a pair that ran out simply stayed
+ *  silent while its connection still read 'connected'. */
+const AUDIO_WATCHDOG_ESCALATE_MS = 120_000;
+/** Minimum gap between attempts to replace a microphone track that ended. */
+const MIC_RECOVERY_COOLDOWN_MS = 30_000;
 
 /**
  * Glare tie-break. Both ends compare the same pair of mesh peer IDs, so one
@@ -238,6 +250,12 @@ export class WebRTCManager {
   private inboundAudio = new Map<string, { pc: RTCPeerConnection; packets: number; stalls: number }>();
   private audioWatchdogAt = new Map<string, number>();
   private audioWatchdogRepairs = new WeakMap<RTCPeerConnection, number>();
+  /** Since when inbound audio has kept flowing on a peer's current connection. */
+  private audioFlowingSince = new Map<string, { pc: RTCPeerConnection; since: number }>();
+  /** Last time a spent watchdog handed a silent pair to recovery. */
+  private audioEscalatedAt = new Map<string, number>();
+  private micRecoveryAt = 0;
+  private micRecovering = false;
   private directionRepairs = new WeakMap<RTCPeerConnection, number>();
   /** Our mesh peer ID as last seen, for glare checks during a mesh restart. */
   private lastLocalMeshPeerId: string | null = null;
@@ -1753,6 +1771,8 @@ export class WebRTCManager {
     this.micStateHeard.delete(peerId);
     this.inboundAudio.delete(peerId);
     this.audioWatchdogAt.delete(peerId);
+    this.audioFlowingSince.delete(peerId);
+    this.audioEscalatedAt.delete(peerId);
     this.clearDisconnectTimer(peerId);
     this.clearReconnectTimer(peerId);
     this.reconnectAttempts.delete(peerId);
@@ -2214,6 +2234,7 @@ export class WebRTCManager {
         }
         if (pc && state === 'connected') void this.watchInboundAudio(peerId, pc);
       }
+      void this.recoverEndedMic();
       // Keep our own state fresh for anyone who missed the last announce.
       this.announceMediaState();
     }, MEDIA_HEALTH_INTERVAL_MS);
@@ -2278,9 +2299,23 @@ export class WebRTCManager {
     const prev = this.inboundAudio.get(peerId);
     const samePc = prev?.pc === pc;
     const flowing = packets !== null && packets > (samePc ? prev!.packets : 0);
-    // The repair budget is per connection for its whole life: a pair that
-    // keeps stalling and briefly recovering must not renegotiate forever.
     if (flowing) this.clearMicPlaceholder(peerId);
+    // The repair budget belongs to the connection, so a pair that keeps
+    // stalling and briefly recovering cannot renegotiate forever. Only a
+    // long stretch of steady audio earns it back.
+    const now = Date.now();
+    if (flowing && samePc) {
+      const run = this.audioFlowingSince.get(peerId);
+      if (!run || run.pc !== pc) {
+        this.audioFlowingSince.set(peerId, { pc, since: now });
+      } else if (now - run.since >= AUDIO_WATCHDOG_REFILL_MS && this.audioWatchdogRepairs.has(pc)) {
+        this.audioWatchdogRepairs.delete(pc);
+        this.audioEscalatedAt.delete(peerId);
+        if (!this.reconnectTimers.has(peerId)) this.reconnectAttempts.delete(peerId);
+      }
+    } else if (!flowing) {
+      this.audioFlowingSince.delete(peerId);
+    }
     // First sample on a connection only sets the baseline.
     const stalls = samePc && !flowing ? prev!.stalls + 1 : 0;
     this.inboundAudio.set(peerId, { pc, packets: packets ?? 0, stalls });
@@ -2291,11 +2326,22 @@ export class WebRTCManager {
     if (pc.connectionState !== 'connected' || pc.signalingState !== 'stable') return;
     if (this.negotiationLock.get(peerId) || this.applyingRemoteOffer.has(peerId) ||
         this.disconnectTimers.has(peerId) || this.reconnectTimers.has(peerId)) return;
-    const now = Date.now();
     const last = this.audioWatchdogAt.get(peerId);
     if (last !== undefined && now - last < AUDIO_WATCHDOG_COOLDOWN_MS) return;
     const repairs = this.audioWatchdogRepairs.get(pc) ?? 0;
-    if (repairs >= AUDIO_WATCHDOG_MAX_REPAIRS) return;
+    if (repairs >= AUDIO_WATCHDOG_MAX_REPAIRS) {
+      // Renegotiating the same connection did not bring their voice back.
+      // A connection can read 'connected' while carrying nothing (a TURN
+      // allocation or NAT binding that expired mid-call), so hand it to the
+      // recovery ladder: an ICE restart first, then a fresh connection.
+      const escalated = this.audioEscalatedAt.get(peerId);
+      if (escalated !== undefined && now - escalated < AUDIO_WATCHDOG_ESCALATE_MS) return;
+      this.audioEscalatedAt.set(peerId, now);
+      this.inboundAudio.set(peerId, { pc, packets: packets ?? 0, stalls: 0 });
+      console.log(`[WebRTC] 🔇 Still no audio from ${peerId} after quiet repairs — recovering that pair`);
+      this.attemptRecovery(peerId);
+      return;
+    }
     this.audioWatchdogRepairs.set(pc, repairs + 1);
     this.audioWatchdogAt.set(peerId, now);
     this.lastRepairAt.set(peerId, now);
@@ -2304,6 +2350,48 @@ export class WebRTCManager {
     // Re-attach our tracks to the negotiated slots first, then re-offer.
     await this.adoptLocalTracks(pc).catch(() => undefined);
     void this.ensureOfferToPeer(peerId).catch(() => {});
+  }
+
+  /**
+   * Our microphone track ended on its own while we are still in a call (a
+   * headset slept or was unplugged, the OS took the mic for a phone call,
+   * a device change). Nothing else replaces it, so everyone stopped hearing
+   * us for the rest of the call. Open the mic again and put the new track on
+   * every connection's mic slot. Mute is kept as the user left it.
+   */
+  private async recoverEndedMic(): Promise<void> {
+    const stream = this.localStream;
+    if (!this.currentRoomId || !stream || this.micRecovering) return;
+    const mics = stream.getAudioTracks();
+    if (mics.length === 0 || mics.some(t => t.readyState === 'live')) return;
+    const now = Date.now();
+    if (now - this.micRecoveryAt < MIC_RECOVERY_COOLDOWN_MS) return;
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) return;
+    this.micRecoveryAt = now;
+    this.micRecovering = true;
+    try {
+      console.log('[WebRTC] 🎙️ Microphone track ended mid-call — opening it again');
+      const fresh = await navigator.mediaDevices.getUserMedia({ audio: this.inputConstraintFor('audio') });
+      const track = fresh.getAudioTracks()[0];
+      fresh.getTracks().filter(t => t !== track).forEach(t => t.stop());
+      if (!track) return;
+      if (this.localStream !== stream || !this.currentRoomId) { track.stop(); return; }
+      for (const old of stream.getAudioTracks()) stream.removeTrack(old);
+      stream.addTrack(track);
+      this.applyLocalMuteState();
+      for (const [peerId, pc] of this.connections) {
+        if (pc.connectionState === 'closed') continue;
+        const renegotiate = await this.slotTrackIntoPeer(pc, track).catch(() => false);
+        if (renegotiate && this.currentRoomId) {
+          void this.createOfferForPeer(peerId).catch(() => {});
+        }
+      }
+      this.announceMediaState();
+    } catch (error) {
+      console.warn('[WebRTC] Could not reopen the microphone:', error);
+    } finally {
+      this.micRecovering = false;
+    }
   }
 
   /** Put our live mic/camera back on the negotiated sendrecv slots. */
