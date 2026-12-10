@@ -254,6 +254,8 @@ export class WebRTCManager {
   private audioFlowingSince = new Map<string, { pc: RTCPeerConnection; since: number }>();
   /** Last time a spent watchdog handed a silent pair to recovery. */
   private audioEscalatedAt = new Map<string, number>();
+  /** Recovery steps a silent pair has had since its audio last ran steady. */
+  private audioEscalations = new Map<string, number>();
   private micRecoveryAt = 0;
   private micRecovering = false;
   private directionRepairs = new WeakMap<RTCPeerConnection, number>();
@@ -1773,6 +1775,7 @@ export class WebRTCManager {
     this.audioWatchdogAt.delete(peerId);
     this.audioFlowingSince.delete(peerId);
     this.audioEscalatedAt.delete(peerId);
+    this.audioEscalations.delete(peerId);
     this.clearDisconnectTimer(peerId);
     this.clearReconnectTimer(peerId);
     this.reconnectAttempts.delete(peerId);
@@ -2311,6 +2314,7 @@ export class WebRTCManager {
       } else if (now - run.since >= AUDIO_WATCHDOG_REFILL_MS && this.audioWatchdogRepairs.has(pc)) {
         this.audioWatchdogRepairs.delete(pc);
         this.audioEscalatedAt.delete(peerId);
+        this.audioEscalations.delete(peerId);
         if (!this.reconnectTimers.has(peerId)) this.reconnectAttempts.delete(peerId);
       }
     } else if (!flowing) {
@@ -2338,7 +2342,13 @@ export class WebRTCManager {
       if (escalated !== undefined && now - escalated < AUDIO_WATCHDOG_ESCALATE_MS) return;
       this.audioEscalatedAt.set(peerId, now);
       this.inboundAudio.set(peerId, { pc, packets: packets ?? 0, stalls: 0 });
-      console.log(`[WebRTC] 🔇 Still no audio from ${peerId} after quiet repairs — recovering that pair`);
+      // The first step is an ICE restart. An ICE restart that comes back
+      // 'connected' resets the connection's own recovery count, so later
+      // steps must not start from zero again: they rebuild the connection.
+      const step = (this.audioEscalations.get(peerId) ?? 0) + 1;
+      this.audioEscalations.set(peerId, step);
+      if (step > 1) this.reconnectAttempts.set(peerId, Math.max(1, this.reconnectAttempts.get(peerId) ?? 0));
+      console.log(`[WebRTC] 🔇 Still no audio from ${peerId} after quiet repairs — recovering that pair (step ${step})`);
       this.attemptRecovery(peerId);
       return;
     }

@@ -409,6 +409,9 @@ describe('per-pair audio watchdog', () => {
     await vi.advanceTimersByTimeAsync(130_000);
     expect(pc.offers - start).toBe(3);
     expect(pcsOf(A).get('B')).toBe(pc);
+    // An ICE restart that comes back 'connected' (as a real browser reports
+    // it) must not send the next step back to another ICE restart.
+    pc.onconnectionstatechange?.();
     // ... and, still silent two minutes later, a fresh connection.
     await vi.advanceTimersByTimeAsync(150_000);
     expect(pcsOf(A).get('B')).not.toBe(pc);
