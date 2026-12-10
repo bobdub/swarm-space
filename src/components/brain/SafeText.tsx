@@ -1,3 +1,5 @@
+// Dev preview tools tag JSX with data-* attributes; keep R3F from choking on them.
+import '@/lib/three/devAttributeShield';
 import { Suspense, type ComponentProps } from 'react';
 import { Text as DreiText } from '@react-three/drei';
 
