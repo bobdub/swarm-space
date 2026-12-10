@@ -185,12 +185,11 @@ export class GunAdapter {
         }
         const graph = this.gun.get(graphKey);
         if (this.options.registryMode) {
-          // A nested put on a path is never linked into the parent map, so
-          // map().on() subscribers never fire. Write the envelope to its own
-          // soul and link that node into the registry slot.
-          const slot = options.slot ?? this.localPeerId;
-          const node = this.gun.get(`${graphKey}/${slot}`).put(envelope as never);
-          graph.get(slot).put(node as never);
+          // A plain put on the slot reaches live map().on() subscribers and
+          // late joiners (checked in real browsers, PR #551). Writing a
+          // separate soul and linking it in lost first writes and stopped
+          // brand-new and guest users from auto-connecting.
+          graph.get(options.slot ?? this.localPeerId).put(envelope as never);
         } else {
           graph.set(envelope as never);
         }
