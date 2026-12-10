@@ -1,3 +1,5 @@
+// Dev preview tools tag JSX with data-* attributes; keep R3F from choking on them.
+import '@/lib/three/devAttributeShield';
 import { Canvas } from "@react-three/fiber";
 import { AVATAR_REGISTRY, type AvatarDefinition } from "@/lib/virtualHub/avatars";
 import { cn } from "@/lib/utils";

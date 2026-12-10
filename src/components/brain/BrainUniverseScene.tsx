@@ -1,3 +1,5 @@
+// Dev preview tools tag JSX with data-* attributes; keep R3F from choking on them.
+import '@/lib/three/devAttributeShield';
 import { RenderGovernorProbe, useAdaptiveDpr } from './useGovernedFrame';
 import { blocksLook } from '@/lib/brain/lookGuard';
 import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
