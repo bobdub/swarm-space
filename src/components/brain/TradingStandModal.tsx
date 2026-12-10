@@ -20,6 +20,7 @@ import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { blockWorldPos, getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { TRADING_STAND_ID } from '@/lib/brain/prefabHouseCatalog';
 import { listPlacements, subscribePlacements } from '@/lib/world/worldPlacementsStore';
+import { recordWallView } from '@/lib/world/wallInteractionsStore';
 import { subscribeHarvested } from '@/lib/remix/harvestedInventory';
 import { hasLeftStand, nearestStandWithin, STAND_LEAVE_POLLS, STAND_TITLE, type StandPoint } from '@/lib/world/tradingStand/proximity';
 import {
@@ -132,7 +133,12 @@ export function TradingStandPrompt({ selfId, mobile }: { selfId: string; mobile:
   const [openStand, setOpenStand] = useState<string | null>(null);
   const { near, left } = useNearbyStand(selfId, openStand);
   const open = openStand !== null;
-  const setOpen = useCallback((next: boolean) => setOpenStand(next ? near : null), [near]);
+  const setOpen = useCallback((next: boolean) => {
+    // Opening a stand is activity on it, so a visited stand stays shared
+    // with every peer (Main Brain 5-day gate), not only its owner.
+    if (next && near) recordWallView(near, selfId);
+    setOpenStand(next ? near : null);
+  }, [near, selfId]);
   // Close only once the player has really walked away from the open stand.
   useEffect(() => { if (left) setOpenStand(null); }, [left]);
   if (!near && !open) return null;

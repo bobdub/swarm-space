@@ -15,6 +15,7 @@ import {
 import { isPlacementIdle, lastPlacementActivityAt } from '@/lib/world/placementActivity';
 import { isPlacementUnsupported, isPostUnsupported, subscribeUnsupportedPosts } from '@/lib/content/unsupportedPostsStore';
 import { isLightBuilderMode, subscribeBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
+import { TRADING_STAND_ID } from '@/lib/brain/prefabHouseCatalog';
 
 const DB_NAME = 'swarm-world-placements';
 const STORE = 'placements';
@@ -443,6 +444,7 @@ export async function hydrateWorldPlacements(): Promise<void> {
     scheduleNotify();
   }
   sweepIdlePlacements();
+  void keepOwnStandsOpen();
   writeSnapshot();
   writeTombSnapshot();
 }
@@ -624,11 +626,43 @@ export function sweepIdlePlacements(now = Date.now()): number {
   return dropped;
 }
 
+/** A kept stand is refreshed once its last activity is this old. */
+export const STAND_KEEPALIVE_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * A Trading Stand is a shop: it stays open for everyone while its keeper
+ * plays. Trades at a stand are ledger entries, not placement activity, so
+ * without this a stand went idle 5 days after it was built. Its owner's
+ * device kept drawing it (own placements never idle locally) but stopped
+ * seeding it to peers, so each player saw only their own stand. Here the
+ * owner's device refreshes its own Main Brain stands, at most about once a
+ * day, so they are gossiped and backfilled to every peer again. Returns
+ * how many stands were refreshed.
+ */
+export async function keepOwnStandsOpen(now = Date.now()): Promise<number> {
+  const selfId = getCurrentUser()?.id;
+  if (!selfId) return 0;
+  const due = [...records.values()].filter((rec) =>
+    rec.prefabId === TRADING_STAND_ID
+    && scopeOf(rec) === 'global'
+    && !isTombstoned(rec)
+    && ownsPlacement(rec, selfId)
+    && now - lastPlacementActivityAt(rec, now) >= STAND_KEEPALIVE_MS);
+  let refreshed = 0;
+  for (const rec of due) {
+    if (await touchLocalPlacement(rec.placementId)) refreshed++;
+  }
+  return refreshed;
+}
+
 const IDLE_SWEEP_MS = 60 * 60 * 1000;
 let idleSweepTimer: ReturnType<typeof setInterval> | null = null;
 function startIdleSweep(): void {
   if (idleSweepTimer || typeof setInterval === 'undefined') return;
-  idleSweepTimer = setInterval(() => { sweepIdlePlacements(); }, IDLE_SWEEP_MS);
+  idleSweepTimer = setInterval(() => {
+    sweepIdlePlacements();
+    void keepOwnStandsOpen();
+  }, IDLE_SWEEP_MS);
   (idleSweepTimer as { unref?: () => void }).unref?.();
 }
 
