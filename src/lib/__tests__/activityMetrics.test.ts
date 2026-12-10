@@ -88,3 +88,14 @@ describe("tiers", () => {
     expect(tiersCrossed(49, 101)).toEqual([50, 100]);
   });
 });
+
+describe("Axe (A) line source", () => {
+  it("the mesh announces each block this node mines, which is what the A line counts", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const mesh = readFileSync(resolve(__dirname, "../p2p/swarmMesh.standalone.ts"), "utf8");
+    const minedAt = mesh.indexOf("private async mineChainBlock(");
+    const body = mesh.slice(minedAt, mesh.indexOf("private dropRound(", minedAt));
+    expect(body).toContain("new CustomEvent('swarm-block-mined'");
+  });
+});

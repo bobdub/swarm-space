@@ -20,7 +20,7 @@ import {
 const SERIES_META: Record<string, { label: string; symbol: string; weightLabel: string }> = {
   posts: { label: "Posting", symbol: "P", weightLabel: `+${ACTIVITY_WEIGHTS.post_text} text / +${ACTIVITY_WEIGHTS.post_media} media` },
   comments: { label: "Comments", symbol: "C", weightLabel: `+${ACTIVITY_WEIGHTS.comment} each` },
-  mining: { label: "Axe", symbol: "A", weightLabel: `+${ACTIVITY_WEIGHTS.block_mined} per block` },
+  mining: { label: "Axe", symbol: "A", weightLabel: `+${ACTIVITY_WEIGHTS.block_mined} per SWARM block your node mines` },
   brain: { label: "Brain", symbol: "B", weightLabel: `+${ACTIVITY_WEIGHTS.brain_peer} per session` },
 };
 
