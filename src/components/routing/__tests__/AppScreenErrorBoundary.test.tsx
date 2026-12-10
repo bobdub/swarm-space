@@ -51,4 +51,11 @@ describe("AppScreenErrorBoundary", () => {
     expect(localStorage.getItem("screen-regression-sentinel")).toBe("kept");
     localStorage.removeItem("screen-regression-sentinel");
   });
+
+  it("shows what broke under Details so a screenshot can report it", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    render(<MemoryRouter initialEntries={["/brain"]}><RoutedScreen /></MemoryRouter>);
+    expect(screen.getByText("Details")).toBeInTheDocument();
+    expect(screen.getByText(/Error: screen failed/)).toBeInTheDocument();
+  });
 });
