@@ -37,23 +37,27 @@ vi.mock('@/lib/brain/earth', () => ({
 vi.mock('@/lib/brain/groundHeight', () => ({ groundElevationAt: () => 0 }));
 vi.mock('@/lib/brain/sea/seaSurface', () => ({ seaLevelAt: () => 0 }));
 vi.mock('@/lib/world/landPermissions', () => ({ canBuildAtWorldPoint: () => ({ ok: true }) }));
+const motion = vi.hoisted(() => ({ forward: null as number[] | null }));
 vi.mock('@/lib/brain/uqrcPhysics', () => ({
   getBrainPhysics: () => ({
     getBody: () => ({ pos: [0, 100, 0] }),
-    getIntent: () => undefined,
+    getIntent: () => (motion.forward ? { basis: { forward: motion.forward, up: [0, 1, 0] } } : undefined),
     sampleSwingAt: () => ({ intensity: 0.1, curvatureLoad: 0 }),
   }),
 }));
 vi.mock('@/lib/world/swingFxBus', () => ({ emitImpactFx: vi.fn(), emitSwingFx: vi.fn() }));
 const floor = vi.hoisted(() => ({ shellId: 'soil' }));
-const pit = vi.hoisted(() => ({ depth: 0, filled: 0, fills: 0, shellDepths: [] as number[] }));
+const pit = vi.hoisted(() => ({ depth: 0, filled: 0, fills: 0, shellDepths: [] as number[], onlyCell: null as string | null }));
 vi.mock('@/lib/world/carvedCellsStore', () => ({
   carveCell: () => ({ cellKey: 'c1', depth: 5, shellId: floor.shellId }),
   shellAtDepth: (d: number) => {
     pit.shellDepths.push(d);
     return { id: floor.shellId, label: floor.shellId, n: 1, sharpnessThreshold: 0 };
   },
-  getCarvedDepth: () => pit.depth,
+  getCarvedDepth: (key?: string) => (pit.onlyCell && key !== pit.onlyCell ? 0 : pit.depth),
+  // Ground a step ahead of a player at [0, 100, 0] facing +x is the next cell over.
+  digCellKeyFor: (n: number[]) => (n[0] > 0.01 ? 'ahead' : 'underfoot'),
+  hydrateCarvedCells: () => {},
   fillCell: () => {
     if (pit.depth <= 0) return null;
     pit.fills += 1;
@@ -105,6 +109,8 @@ beforeEach(() => {
   pit.filled = 0;
   pit.fills = 0;
   pit.shellDepths = [];
+  pit.onlyCell = null;
+  motion.forward = null;
   toastFns.message.mockClear();
   toastFns.success.mockClear();
 });
@@ -153,6 +159,16 @@ describe('filling a pit with Dirt', () => {
     pit.depth = 2;
     await applyToolToTarget(SHOVEL, { ...ground, depth: 5 });
     expect(pit.shellDepths[0]).toBe(2);
+  });
+
+  it('a player standing in a pit fills it even when the ground a step ahead is the next cell', async () => {
+    pit.depth = 5;
+    pit.onlyCell = 'underfoot';
+    motion.forward = [1, 0, 0];
+    recordHarvestForResource('dirt', 1);
+    expect(await fillPitWithDirt(SHOVEL, null, 'self')).toBe(true);
+    expect(pit.fills).toBe(1);
+    expect(getHarvested('good:dirt')).toBe(0);
   });
 
   it('a pit filled level clears the picked spot', async () => {

@@ -17,6 +17,7 @@ import {
   hydrateCarvedCells,
   subscribeCarvedCells,
   settleCarvedCells,
+  isGrassingOver,
   type CarvedCell,
 } from '@/lib/world/carvedCellsStore';
 import { EARTH_SHELLS } from '@/lib/brain/earthShells';
@@ -122,7 +123,8 @@ function Pit({ cell }: { cell: CarvedCell }) {
       {/* Rim so the hole reads against the ground plane. */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
         <ringGeometry args={[PIT_RADIUS, PIT_RADIUS * 1.22, 20]} />
-        <meshStandardMaterial color="#4a3520" roughness={1} side={THREE.DoubleSide} />
+        {/* A pit grassing over gets a green rim, so a filled pit reads as healing. */}
+        <meshStandardMaterial color={isGrassingOver(cell) ? SHELL_COLORS.grass : '#4a3520'} roughness={1} side={THREE.DoubleSide} />
       </mesh>
       {/* Stratigraphy wall bands. */}
       {bands.map((band, i) => {
