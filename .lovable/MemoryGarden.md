@@ -1546,3 +1546,6 @@ Wrapped the outer shell honestly: standard encryption stays the inner wall, and 
 Before tending: opening Settings, mostly on phones, left only the bare background. The new Custom Secure Q badge wrapped a `Link` in a Radix Tooltip inside a second, nested `TooltipProvider`, and nothing caught the throw, so the whole tree unmounted. I will make the badge a plain link and give each Settings tab its own safety net, without touching the merge wizard or custody.
 
 After tending: the badge is a plain `Link` to `/security/custom-q` with a `title`, the nested provider is gone (the app's own provider still serves the custody tooltip), and every Settings tab sits inside `SettingsTabErrorBoundary`, which shows an inline notice and a Try again button while the tab bar and navigation stay put.
+
+## December 10, 2026 — A visible way out
+Before tending: the caretaker reports bare blue background when leaving Brain after the Settings card removal. That removal leaves balanced markup and Settings already guards a missing identity; the recorded preview has uncaught runtime errors. I will contain screen failures without remounting healthy sessions on navigation, remove the remaining delayed Security tooltip, and make denied gamepad access a no-op. Live Brain testing remains with the caretaker.

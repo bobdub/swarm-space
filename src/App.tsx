@@ -35,6 +35,7 @@ import { BrainInviteConnection } from "@/components/brain/BrainInviteConnection"
 import { ManualConnectionRunner } from "@/components/p2p/ManualConnectionRunner";
 import { PersistentAudioLayer } from "@/components/streaming/PersistentAudioLayer";
 import { SwarmLinkInterceptor } from "@/components/routing/SwarmLinkInterceptor";
+import { AppScreenErrorBoundary } from "@/components/routing/AppScreenErrorBoundary";
 
 import { MobileBottomBar } from "@/components/MobileBottomBar";
 import { NodeDashboardEventBridge } from "@/components/p2p/NodeDashboardEventBridge";
@@ -254,6 +255,16 @@ function AppContent() {
   );
 }
 
+function AppScreen() {
+  const location = useLocation();
+  return (
+    <AppScreenErrorBoundary resetKey={location.key}>
+      <AppContent />
+      <WalkthroughModal />
+    </AppScreenErrorBoundary>
+  );
+}
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
@@ -272,8 +283,7 @@ const App = () => (
                 <Toaster />
                 <Sonner />
                 <BrowserRouter>
-                  <AppContent />
-                  <WalkthroughModal />
+                  <AppScreen />
                 </BrowserRouter>
               </StreamingProvider>
             </P2PProvider>

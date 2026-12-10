@@ -37,7 +37,14 @@ export function useGamepadIntent(targets: GamepadIntentTargets): void {
     const lastButtons = new Map<number, boolean>();
     let raf = 0;
     const tick = () => {
-      const pads = navigator.getGamepads?.() ?? [];
+      let pads: ReturnType<Navigator['getGamepads']>;
+      try {
+        pads = navigator.getGamepads();
+      } catch {
+        // Embedded previews may forbid gamepads through Permissions Policy.
+        // Stop this optional poller; keyboard and touch remain independent.
+        return;
+      }
       const t = targetsRef.current;
       let claimed = false;
       for (const pad of pads) {

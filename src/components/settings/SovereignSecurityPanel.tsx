@@ -22,7 +22,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { AlertTriangle, Copy, Download, Info, KeyRound, Link2, Loader2, QrCode, RefreshCw, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { getCachedPrivateKey, getCurrentUser, loginUser, type UserMeta, type WrappedKey } from "@/lib/auth";
@@ -310,17 +309,15 @@ export function SovereignSecurityPanel() {
       <Card className={card}>
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="text-xl font-bold">Sovereign Identity</h2>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button type="button" aria-label="How peer custody works" className="text-foreground/60 hover:text-foreground">
-                <Info className="h-4 w-4" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent className="max-w-xs text-xs leading-relaxed">
-              Peers hold only an AES-256-GCM encrypted container (zero-knowledge). They cannot view or decrypt your
-              private keys. Only your active Recovery Passphrase opens it.
-            </TooltipContent>
-          </Tooltip>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="How peer custody works"
+            title="Peers hold only an AES-256-GCM encrypted container. They cannot view or decrypt your private keys. Only your active Recovery Passphrase opens it."
+          >
+            <Info className="h-4 w-4" />
+          </Button>
         </div>
 
         <div className="space-y-4">
@@ -473,7 +470,7 @@ export function SovereignSecurityPanel() {
           <Info className="h-3 w-3" /> Custom Secure Q
         </Link>
         <p className="mt-2 text-sm text-foreground/60">
-          Alpha, off by default. An extra outer shell around your standard encryption; if it fails, the standard encryption still protects you.
+          Alpha, off by default. This switch saves your preference only; the experimental outer shell is not connected to live messages. Standard encryption remains unchanged.
         </p>
       </Card>
 
