@@ -21,7 +21,7 @@ import { HALF_L, hullHalfBeam, railHalfWidthAt, tAt } from '../boatHull';
 import { BOAT_RAIL_H, RAIL_HOLD_H } from '../boatSpec';
 import { restSinkFor, PERSON_KG, PARTY_SIZE } from '../vessel';
 import { _resetVillageBoatForTest, getVillageBoat } from '../vessel';
-import { BOARD_REACH_M, DOCKED_M, HOLD_SLACK_M, JETTY_BOARD_MARGIN_M, boardingSpot, boatActionFor, deckWorldPos, mountVillageBoat, villageBoatFrame } from '../villageBoat';
+import { BOARD_REACH_M, DOCKED_M, HOLD_SLACK_M, JETTY_BOARD_MARGIN_M, boardingSpot, boatActionFor, deckWorldPos, disembarkSpot, mountVillageBoat, villageBoatFrame } from '../villageBoat';
 
 const T0 = (Date.UTC(2026, 10, 20) - Date.UTC(2026, 0, 1)) / 1000;
 type P = UqrcPhysics & { tick(): void };
@@ -376,8 +376,8 @@ describe('aboard the village boat', () => {
     const p = place('self');
     expect(Math.abs(p.x)).toBeLessThan(railHalfWidthAt(p.z));
     expect(Math.abs(p.feet - getVillageBoat().deckTopAt(t))).toBeLessThan(0.08);
-    // Aboard, the ring no longer offers boarding.
-    expect(boatActionFor(physics.getBody('self')!.pos)).toBeNull();
+    // Aboard, the ring no longer offers boarding: it offers the way off.
+    expect(boatActionFor(physics.getBody('self')!.pos)).toMatchObject({ kind: 'ashore' });
   });
 
   it('offers boarding from anywhere on the jetty beside the docked boat, not only by the gate', () => {
@@ -397,7 +397,7 @@ describe('aboard the village boat', () => {
   });
 
   it('keeps the jetty Board off the deck, so the wheel and oars prompts are untouched', () => {
-    expect(boatActionFor(deckWorldPos(0, -0.2)!)).toBeNull();
+    expect(boatActionFor(deckWorldPos(0, -0.2)!)).toMatchObject({ kind: 'ashore' });
     for (const z of [-HALF_L + 0.6, -2, 2, HALF_L - 0.6]) {
       const a = boatActionFor(deckWorldPos(-(railHalfWidthAt(z) - 0.4), z)!);
       expect(a?.kind).not.toBe('board');
@@ -430,5 +430,62 @@ describe('aboard the village boat', () => {
     let deepest = -Infinity;
     step(60, () => { push('self', 1, 0); deepest = Math.max(deepest, place('self').x + railHalfWidthAt(place('self').z)); });
     expect(deepest).toBeLessThan(0.05);
+  });
+});
+
+describe('getting off the boat', () => {
+  function jetty() {
+    const site = getVillageDockSite()!;
+    registerDeckSurface(straightDeck({
+      id: 'jetty', start: site.jettyStart, dir: site.jettyDir,
+      length: site.jettyLength, width: JETTY_WIDTH, top: JETTY_TOP, radius: EARTH_RADIUS,
+    }));
+  }
+  function teleport(id: string, w: [number, number, number]) {
+    const b = physics.getBody(id)!;
+    b.pos = [...w]; b.prevPos = [...w]; b.vel = [0, 0, 0];
+  }
+
+  it('at the berth, offers Step ashore anywhere on deck away from the stations, and lands on the jetty', () => {
+    jetty();
+    for (const [x, z] of [[0, -0.2], [0.9, -0.5], [-0.9, -0.5], [0, -HALF_L + 1]] as const) {
+      expect(boatActionFor(deckWorldPos(x, z)!)).toMatchObject({ kind: 'ashore' });
+    }
+    addWalker('self', deckWorldPos(0.9, -2)!);
+    step(30);
+    const a = boatActionFor(physics.getBody('self')!.pos)!;
+    expect(a.kind).toBe('ashore');
+    teleport('self', disembarkSpot(a, physics.getBody('self')!.pos)!);
+    step(60);
+    const p = place('self');
+    expect(Math.abs(p.x + BERTH_OFFSET)).toBeLessThan(JETTY_WIDTH / 2);
+    expect(p.feet).toBeGreaterThan(JETTY_TOP - 0.05);
+    // From there, the jetty offers boarding again.
+    expect(boatActionFor(physics.getBody('self')!.pos)).toMatchObject({ kind: 'board' });
+  });
+
+  it('away from the berth (at anchor), offers Over the side, lands in the water and can climb back', () => {
+    const site = getVillageDockSite()!;
+    const boat = getVillageBoat();
+    const away = starboardOf(site.boatCenter, site.boatHeading);
+    boat.motion = { ...boat.motion, n: travel(site.boatCenter, away, DOCKED_M + 12) };
+    boat.dropAnchor();
+    step(5);
+    expect(boatActionFor(deckWorldPos(0, -0.2)!)).toMatchObject({ kind: 'overboard' });
+    expect(boatActionFor(deckWorldPos(-0.9, -0.5)!)).toMatchObject({ kind: 'overboard', side: -1 });
+    addWalker('self', deckWorldPos(0.9, -0.5)!);
+    step(30);
+    const a = boatActionFor(physics.getBody('self')!.pos)!;
+    expect(a).toMatchObject({ kind: 'overboard', side: 1 });
+    teleport('self', disembarkSpot(a, physics.getBody('self')!.pos)!);
+    step(90);
+    const p = place('self');
+    expect(p.x).toBeGreaterThan(railHalfWidthAt(p.z));
+    expect(isSwimmingAt(p.n, p.feet)).toBe(true);
+    expect(boatActionFor(physics.getBody('self')!.pos)).toMatchObject({ kind: 'climb' });
+  });
+
+  it('keeps the station prompts ahead of the way off', () => {
+    expect(boatActionFor(deckWorldPos(0, 1.2)!)).toMatchObject({ kind: 'take', role: 'oars' });
   });
 });

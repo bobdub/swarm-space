@@ -8,8 +8,11 @@
  * - On deck, beside the wheel, the rowing bench or a rod holder, the same
  *   ring takes the wheel, the oars or a rod. While you hold a station the
  *   ring to let go sits at the lower right, out of your view.
+ * - Anywhere else on deck the ring is the way off: "Step ashore" puts you
+ *   on the jetty when she lies at the berth, "Over the side" drops you
+ *   into the water beside her (at anchor or out at sea), within reach of
+ *   the climb back aboard. X on a keyboard does the same without the hold.
  * - Jump: Space on a keyboard, or the round button beside the run bolt.
- *   It works anywhere you stand, which is how you leave the boat for a swim.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -26,6 +29,7 @@ import {
   boardingSpot,
   boatActionFor,
   deckWorldPos,
+  disembarkSpot,
   type BoatAction,
 } from '@/lib/brain/sea/villageBoat';
 
@@ -41,19 +45,32 @@ function sameAction(a: BoatAction | null, b: BoatAction | null): boolean {
  *  a swimmer bobbing at the edge doesn't lose a hold half way. */
 const OFFER_GRACE_MS = 700;
 
+/**
+ * Where the body stands in this frame's Earth pose. `body.pos` is in the
+ * pose of the last physics tick, while the boat and jetty are placed with
+ * the frame pose; on a slow frame rate the two drift apart by tens of
+ * centimetres (Earth moves along its orbit), enough to miss the deck.
+ */
+function selfPos(selfId: string): [number, number, number] | null {
+  const physics = getBrainPhysics();
+  const body = physics.getBody(selfId);
+  if (!body) return null;
+  return physics.getBodyRenderPos(selfId) ?? body.pos;
+}
+
 function useBoatAction(selfId: string): BoatAction | null {
   const [action, setAction] = useState<BoatAction | null>(null);
   const last = useRef<BoatAction | null>(null);
   const lostAt = useRef<number | null>(null);
   useEffect(() => {
     const poll = () => {
-      const body = getBrainPhysics().getBody(selfId);
-      let next = body ? boatActionFor(body.pos) : null;
+      const pos = selfPos(selfId);
+      let next = pos ? boatActionFor(pos) : null;
       // Keep an approach or station offer briefly when it lapses (not a
       // leave offer: that follows the crew state exactly).
       const approach = last.current && (last.current.kind === 'climb' || last.current.kind === 'board' || last.current.kind === 'take');
-      const nearby = body && approach ? boatActionFor(body.pos, HOLD_SLACK_M) : null;
-      if (!next && approach && body && sameAction(nearby, last.current)) {
+      const nearby = pos && approach ? boatActionFor(pos, HOLD_SLACK_M) : null;
+      if (!next && approach && pos && sameAction(nearby, last.current)) {
         const now = performance.now();
         if (lostAt.current === null) lostAt.current = now;
         if (now - lostAt.current < OFFER_GRACE_MS) next = last.current;
@@ -72,6 +89,14 @@ function useBoatAction(selfId: string): BoatAction | null {
   return action;
 }
 
+/** Get off the boat from where the body stands now. */
+function disembark(selfId: string, a: BoatAction): boolean {
+  const pos = selfPos(selfId);
+  if (!pos) return false;
+  const spot = disembarkSpot(a, pos);
+  return spot ? teleportBody(selfId, spot) : false;
+}
+
 export function BoatHoldButton({ selfId, mobile }: { selfId: string; mobile: boolean }) {
   const action = useBoatAction(selfId);
   const actionRef = useRef(action);
@@ -82,8 +107,8 @@ export function BoatHoldButton({ selfId, mobile }: { selfId: string; mobile: boo
       if (!a || a.kind === 'full' || a.kind === 'busy') return;
       // Re-check at the moment of boarding: the boat may have filled up.
       // Reaches get a little slack, so drifting while holding still works.
-      const body = getBrainPhysics().getBody(selfId);
-      const now = body ? boatActionFor(body.pos, HOLD_SLACK_M) : null;
+      const pos = selfPos(selfId);
+      const now = pos ? boatActionFor(pos, HOLD_SLACK_M) : null;
       // A station hold only takes the station it offered.
       const swapped = a.kind === 'take' && now?.kind === 'take' && (now.role !== a.role || now.boatKey !== a.boatKey);
       if (!now || swapped) {
@@ -95,12 +120,28 @@ export function BoatHoldButton({ selfId, mobile }: { selfId: string; mobile: boo
       if (now.kind === 'busy') return;
       if (now.kind === 'take') { takeRole(now.role, selfId, now.boatKey, now.spot); return; }
       if (now.kind === 'leave') { leaveRole(); return; }
+      if (now.kind === 'ashore' || now.kind === 'overboard') { disembark(selfId, now); return; }
       const spot = boardingSpot(now);
       const world = spot ? deckWorldPos(spot[0], spot[1], now.boatKey) : null;
       if (world) teleportBody(selfId, world);
     },
     { durationMs: HOLD_MS, enabled: !!action && action.kind !== 'full' && action.kind !== 'busy' },
   );
+  // X gets off the boat at once from anywhere on deck (not at a station:
+  // there it's the ring's "let go" first).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'KeyX' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      const a = actionRef.current;
+      if (!a || (a.kind !== 'ashore' && a.kind !== 'overboard')) return;
+      e.preventDefault();
+      disembark(selfId, a);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selfId]);
   if (!action) return null;
   const full = action.kind === 'full' || action.kind === 'busy';
   const leaving = action.kind === 'leave';
@@ -111,6 +152,10 @@ export function BoatHoldButton({ selfId, mobile }: { selfId: string; mobile: boo
         : action.reason === 'oars' ? 'Someone is at these oars'
         : action.reason === 'rod' ? 'Someone has this rod'
         : 'Your boat is out with people aboard'
+      : action.kind === 'ashore'
+      ? 'Hold to step ashore'
+      : action.kind === 'overboard'
+      ? 'Hold to go over the side'
       : action.kind === 'board'
       ? 'Hold to board'
       : action.kind === 'climb'
@@ -118,7 +163,9 @@ export function BoatHoldButton({ selfId, mobile }: { selfId: string; mobile: boo
         : action.kind === 'take'
           ? action.role === 'helm' ? 'Hold to take the wheel' : action.role === 'oars' ? 'Hold to take the oars' : 'Hold to take a rod'
           : action.role === 'helm' ? 'Hold to let go of the wheel' : action.role === 'oars' ? 'Hold to let go of the oars' : 'Hold to put the rod down';
-  const displayLabel = leaving ? 'Let go' : action.kind === 'board' ? 'Board' : action.kind === 'climb' ? 'Climb aboard' : action.kind === 'take' ? action.role === 'helm' ? 'Take wheel' : action.role === 'oars' ? 'Take oars' : 'Take rod' : label;
+  const off = action.kind === 'ashore' || action.kind === 'overboard';
+  const offLabel = action.kind === 'ashore' ? 'Step ashore' : 'Over the side';
+  const displayLabel = off ? (mobile ? offLabel : `${offLabel} (X)`) : leaving ? 'Let go' : action.kind === 'board' ? 'Board' : action.kind === 'climb' ? 'Climb aboard' : action.kind === 'take' ? action.role === 'helm' ? 'Take wheel' : action.role === 'oars' ? 'Take oars' : 'Take rod' : label;
   return (
     <Button
       type="button"
