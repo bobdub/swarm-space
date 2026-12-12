@@ -105,6 +105,9 @@ export function BoatHoldButton({ selfId, mobile }: { selfId: string; mobile: boo
     () => {
       const a = actionRef.current;
       if (!a || a.kind === 'full' || a.kind === 'busy') return;
+      // A way-off hold does what it offered: the slack re-check below widens
+      // the station reaches and could turn it into taking the oars.
+      if (a.kind === 'ashore' || a.kind === 'overboard') { disembark(selfId, a); return; }
       // Re-check at the moment of boarding: the boat may have filled up.
       // Reaches get a little slack, so drifting while holding still works.
       const pos = selfPos(selfId);
