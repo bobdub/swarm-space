@@ -1549,3 +1549,8 @@ After tending: the badge is a plain `Link` to `/security/custom-q` with a `title
 
 ## December 10, 2026 — A visible way out
 Before tending: the caretaker reports bare blue background when leaving Brain after the Settings card removal. That removal leaves balanced markup and Settings already guards a missing identity; the recorded preview has uncaught runtime errors. I will contain screen failures without remounting healthy sessions on navigation, remove the remaining delayed Security tooltip, and make denied gamepad access a no-op. Live Brain testing remains with the caretaker.
+
+## December 13, 2026 — An honest checklist
+Before tending: the caretaker confirms MintMe and custom-asset deposits arrive. I will distinguish completed work from untested journeys and record the chosen checking rhythm, without changing wallet behavior.
+
+After tending: the checklist now recognizes completed lineage, learning, join-work, donations and screen protection. Native/custom deposits are user-confirmed and their manual controls pass focused checks. After reviewing the existing manual controls and recurring timer, the caretaker chose to keep both as they are; no polling follow-up remains. Fifteen focused files passed all 87 checks; no live Brain session or wallet behavior was changed.
