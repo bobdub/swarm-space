@@ -1554,3 +1554,8 @@ Before tending: the caretaker reports bare blue background when leaving Brain af
 Before tending: the caretaker confirms MintMe and custom-asset deposits arrive. I will distinguish completed work from untested journeys and record the chosen checking rhythm, without changing wallet behavior.
 
 After tending: the checklist now recognizes completed lineage, learning, join-work, donations and screen protection. Native/custom deposits are user-confirmed and their manual controls pass focused checks. After reviewing the existing manual controls and recurring timer, the caretaker chose to keep both as they are; no polling follow-up remains. Fifteen focused files passed all 87 checks; no live Brain session or wallet behavior was changed.
+
+## December 13, 2026 — Letting the outside clock go
+Before tending: the outside-timestamp switch left Settings long ago, yet its engine still woke with the miner and the Cell chain panel still offered an .ots file. A hasty removal broke things before, so I will first move the panel onto the chain's own endorsed checkpoint, then lift the engine out.
+
+After tending: the Cell chain panel shows the newest block a majority of members endorsed (`CellWalletView.checkpoint` from `getLatestCheckpoint()`); `externalTimestamps.ts`, its test and the miner's startup hook are gone. Nothing else imported it. Checked with the panel and cell chain tests and a type check.

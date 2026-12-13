@@ -64,7 +64,7 @@
 - [x] Preserve mesh departure reasons, allow 60-second room silence and 20-second ICE grace, keep bounded recovery after silent eviction, and prevent unknown/listen-only microphone renegotiation; 94 automated checks pass and preview compiles. Live two-device calls remain for user testing.
 - [x] Hold the current app version; offer identity/deployment-deduplicated Bell updates outside Brain and namespace-addressed local system notices inside Brain. Automated update/delivery/namespace checks pass; live play remains undisturbed and multi-device delivery remains for user testing.
 - [x] Connect Cognitive DNA to Infinity's existing Dual learning/realization path without UI; held-coin recall, bounded resonance, restoration and silence/creative regressions verified with 119 automated checks. Preview build clean; live conversations remain with the user.
-- [ ] Retire OpenTimestamps fully: move Cell chain anchor display (CellChainPanel, cellWallet receipts/.ots) onto network clock epochs + endorsements, then remove startExternalTimestamps from AutoMiningService and externalTimestamps.ts.
+- [x] Retire OpenTimestamps fully: the Cell chain panel shows the chain's own member-endorsed checkpoint; the outside-timestamp engine, its startup hook and tests are removed.
 - [x] Prevent blank screens on Brain exit: app-screen and Settings-tab boundaries, simplified Security link and denied-gamepad guard are present; focused boundary/gamepad checks pass. No live Brain session opened.
 
 - [x] Four-way WebRTC repair and Gun.js room graph: room mapping and four-node simulation checks pass; real multi-device audio/video remains for user verification.
