@@ -1559,3 +1559,8 @@ After tending: the checklist now recognizes completed lineage, learning, join-wo
 Before tending: the outside-timestamp switch left Settings long ago, yet its engine still woke with the miner and the Cell chain panel still offered an .ots file. A hasty removal broke things before, so I will first move the panel onto the chain's own endorsed checkpoint, then lift the engine out.
 
 After tending: the Cell chain panel shows the newest block a majority of members endorsed (`CellWalletView.checkpoint` from `getLatestCheckpoint()`); `externalTimestamps.ts`, its test and the miner's startup hook are gone. Nothing else imported it. Checked with the panel and cell chain tests and a type check.
+
+## December 14, 2026 — Saying only what happened
+Before tending: the caretaker asks for a careful tidy in small batches. Two promises ran ahead of the truth: Settings said "Account deleted" even when the browser held a database open or could not list them, and the update watcher wrote off a release forever when a peer announced it before our host had published it. I will make each report only what it can confirm, and leave peers' copies and pushing to the caretaker's choice.
+
+After tending: the local wipe (`src/lib/account/localWipe.ts`) waits briefly on a blocked delete, lists the databases again, and Settings says "removed from this device" only when that check passes; otherwise it names what is left and offers Retry. Peers are "asked" to remove posts, never said to have done so. An unbacked release claim may be rechecked on a later announcement, at most four host reads per release and a minute apart; host verification stays, and nothing polls. Both have regression tests.

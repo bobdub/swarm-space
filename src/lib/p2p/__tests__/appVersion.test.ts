@@ -4,6 +4,8 @@ import {
   appReleasePacket,
   isNewerRelease,
   parseReleaseStamp,
+  MAX_HOST_READS_PER_RELEASE,
+  RECHECK_COOLDOWN_MS,
   type AppVersionDeps,
   type ReleaseStamp,
 } from '../appVersion';
@@ -26,7 +28,9 @@ function harness(opts: { local?: ReleaseStamp; deployed?: unknown; call?: boolea
   const call = { active: opts.call ?? false };
   const deployed = { value: 'deployed' in opts ? opts.deployed : V14, fail: false };
   const storage = opts.storage === undefined ? memoryStorage() : opts.storage;
+  const clock = { t: 1_000 };
   const deps: AppVersionDeps = {
+    now: () => clock.t,
     local: opts.local ?? V12,
     fetchDeployed: vi.fn(async () => {
       if (deployed.fail) throw new Error('offline');
@@ -36,7 +40,7 @@ function harness(opts: { local?: ReleaseStamp; deployed?: unknown; call?: boolea
     isCallActive: () => call.active,
     storage,
   };
-  return { deps, call, deployed, storage, watch: () => new AppVersionWatch(deps) };
+  return { deps, call, deployed, storage, clock, watch: () => new AppVersionWatch(deps) };
 }
 const flush = () => new Promise<void>(r => setTimeout(r, 0));
 
@@ -166,6 +170,64 @@ describe('Infinity verification loop', () => {
     expect(w.notePeerRelease(V14)).toBe(true);
     await flush();
     expect(w.getState()).toMatchObject({ status: 'available', deployed: V14 });
+  });
+
+  it('a peer that announces before the host publishes is rechecked on a later announcement', async () => {
+    // Peer A is already on 14; this host still serves 12.
+    const h = harness({ deployed: V12 });
+    const w = h.watch();
+    expect(w.notePeerRelease(V14)).toBe(true);
+    await flush();
+    expect(w.getState().status).toBe('idle');
+    // The host publishes 14. A later announcement (reconnect, another peer)
+    // after the cooldown asks the host once more, and the notice shows.
+    h.deployed.value = V14;
+    h.clock.t += RECHECK_COOLDOWN_MS;
+    expect(w.notePeerRelease(V14)).toBe(true);
+    await flush();
+    expect(h.deps.fetchDeployed).toHaveBeenCalledTimes(2);
+    expect(w.getState()).toMatchObject({ status: 'available', deployed: V14 });
+  });
+
+  it('rechecks wait for a later announcement: no timer polls the host', async () => {
+    vi.useFakeTimers();
+    try {
+      const h = harness({ deployed: V12 });
+      const w = h.watch();
+      w.notePeerRelease(V14);
+      await vi.advanceTimersByTimeAsync(0);
+      h.deployed.value = V14;
+      await vi.advanceTimersByTimeAsync(RECHECK_COOLDOWN_MS * 10);
+      h.clock.t += RECHECK_COOLDOWN_MS * 10;
+      expect(h.deps.fetchDeployed).toHaveBeenCalledTimes(1);
+      expect(w.getState().status).toBe('idle');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('an unbacked release costs a bounded number of host reads', async () => {
+    const h = harness({ deployed: V12 });
+    const w = h.watch();
+    for (let i = 0; i < 50; i++) {
+      w.notePeerRelease({ release: 99999, id: 'evil' });
+      await flush();
+      h.clock.t += RECHECK_COOLDOWN_MS;
+    }
+    expect(h.deps.fetchDeployed).toHaveBeenCalledTimes(MAX_HOST_READS_PER_RELEASE);
+    expect(w.getState().status).toBe('idle');
+  });
+
+  it('a recheck still needs the host to back the claim', async () => {
+    const h = harness({ deployed: V12 });
+    const w = h.watch();
+    w.notePeerRelease(V14);
+    await flush();
+    h.clock.t += RECHECK_COOLDOWN_MS;
+    expect(w.notePeerRelease(V14)).toBe(true);
+    await flush();
+    expect(h.deps.fetchDeployed).toHaveBeenCalledTimes(2);
+    expect(w.getState().status).toBe('idle');
   });
 
   it('does nothing when its own release is unknown', async () => {
