@@ -1549,3 +1549,7 @@ After tending: the badge is a plain `Link` to `/security/custom-q` with a `title
 
 ## December 10, 2026 — A visible way out
 Before tending: the caretaker reports bare blue background when leaving Brain after the Settings card removal. That removal leaves balanced markup and Settings already guards a missing identity; the recorded preview has uncaught runtime errors. I will contain screen failures without remounting healthy sessions on navigation, remove the remaining delayed Security tooltip, and make denied gamepad access a no-op. Live Brain testing remains with the caretaker.
+
+## December 14, 2026 — A door that needs no relay
+Before tending: brand-new and guest users stopped finding anyone without an invite link. The live console showed every window sending Gun presence and never receiving a single message; all three public Gun relays refused the browser (relay.peer.ooo behind a Cloudflare block, the other two timing out). Newcomers have an empty library, so the relays were their only way in.
+After tending: a small lobby on the PeerJS signaling server (`src/lib/p2p/lobbyBeacon.ts`). Online nodes hold one of four fixed lobby ids; an isolated newcomer knocks on each, learns who is behind it and dials them on the backoff-respecting bus path. Two fresh guests on a local signaling server with no Gun relay found each other in under a second.
