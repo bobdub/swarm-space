@@ -98,8 +98,8 @@ Two devices can also be merged with the **Sovereign Account Merge** handshake (`
 
 ### Requirements
 
-- Node.js 18+
-- npm or Bun
+- Node.js 22 (`.nvmrc`; 18+ works)
+- Bun 1.4.5 (`.bun-version`), the package manager Lovable uses
 - A modern browser (Chrome, Edge, Firefox, Safari)
 
 ### Installation
@@ -107,9 +107,13 @@ Two devices can also be merged with the **Sovereign Account Merge** handshake (`
 ```bash
 git clone https://github.com/bobdub/swarm-space.git
 cd swarm-space
-bun install           # reads bun.lock (the lockfile Lovable keeps up to date)
-bun run dev           # or, with npm: npm ci && npm run dev (reads package-lock.json)
+bun install --frozen-lockfile   # bun.lock is the lockfile Lovable keeps up to date
+bun run dev
 ```
+
+`bun.lock` is the source of truth: Lovable and the PR checks install from it. If `bun install` fails on a `europe-west4-npm.pkg.dev/lovable-core-prod/sandbox-npm-cache` URL (Lovable's own cache), run `bash scripts/ci-bun-install.sh`, which fetches the same tarballs, with the same checksums, from the public registry. `package-lock.json` is kept for `npm ci` but can resolve slightly different versions of indirect dependencies, so prefer Bun.
+
+Every pull request into main runs `.github/workflows/pr-checks.yml`: a clean Bun install, typecheck, build, and the tests in UTC and Pacific/Auckland.
 
 Open [http://localhost:8080](http://localhost:8080).
 
