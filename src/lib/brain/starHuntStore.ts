@@ -117,20 +117,15 @@ export interface SkyView {
   dark: boolean;
   /** Under the bar's roof. */
   indoors: boolean;
-  /** The figure whose centre sits within the spotting cone of your view, if any. */
-  inView: string | null;
-  /** A figure in that cone that is still too close to the horizon to count. */
-  tooLow: string | null;
 }
 
-const NO_VIEW: SkyView = { night: 0, dark: false, indoors: false, inView: null, tooLow: null };
+const NO_VIEW: SkyView = { night: 0, dark: false, indoors: false };
 let skyView: SkyView = { ...NO_VIEW };
 const viewListeners = new Set<() => void>();
 
 /**
  * Written by the sky (Constellations) a few times a second. Listeners only
- * hear when darkness or shelter changes, not every turn of the head; the
- * star log reads `inView` at the moment you press a button.
+ * hear when darkness or shelter changes, not every turn of the head.
  */
 export function setSkyView(next: SkyView): void {
   const changed = next.dark !== skyView.dark || next.indoors !== skyView.indoors || next.night !== skyView.night;
@@ -150,21 +145,29 @@ export function useSkyView(): SkyView {
   );
 }
 
-export type SightingResult = 'logged' | 'already' | 'indoors' | 'daylight' | 'too-low' | 'not-in-view';
+export type SightingResult = 'logged' | 'already' | 'indoors' | 'daylight' | 'too-low';
 
 /**
- * Log a sighting you name yourself: you point at the sky and say "that's
- * the Cat". It counts only if that figure is the one in the middle of your
- * view, outdoors, after dark, and high enough above the horizon. The reply
- * never says where a figure is, so naming every figure in turn while sweeping
- * the sky gains nothing over learning the shapes.
+ * Log the figure you clicked or tapped in the sky. The sky has already
+ * found which figure sits under the pointer; it counts outdoors, after
+ * dark, high enough above the horizon, and once a night. The reply never
+ * says where a figure is.
  */
-export function logSighting(id: string): SightingResult {
-  const v = skyView;
-  if (foundTonight(id, v.night)) return 'already';
-  if (v.indoors) return 'indoors';
-  if (!v.dark) return 'daylight';
-  if (v.inView === id) return logFind(id, v.night) ? 'logged' : 'already';
-  if (v.tooLow === id) return 'too-low';
-  return 'not-in-view';
+export function logPointedFigure(
+  id: string,
+  at: { night: number; dark: boolean; indoors: boolean; highEnough: boolean },
+): SightingResult {
+  if (foundTonight(id, at.night)) return 'already';
+  if (at.indoors) return 'indoors';
+  if (!at.dark) return 'daylight';
+  if (!at.highEnough) return 'too-low';
+  return logFind(id, at.night) ? 'logged' : 'already';
 }
+
+/** What the sky says when a click on a figure does not count. */
+export const SIGHTING_TEXT: Record<Exclude<SightingResult, 'logged'>, string> = {
+  already: 'Already in your log tonight. Each figure counts once a night.',
+  indoors: 'You can’t see the sky from in here. Step outside.',
+  daylight: 'The stars aren’t out. Come back between dusk and dawn.',
+  'too-low': 'It’s too close to the horizon to make out. Wait for it to climb higher.',
+};

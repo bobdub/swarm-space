@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { CONSTELLATIONS, constellationCentre } from '../constellations';
+import { CONSTELLATIONS, chartPointDirection, constellationCentre } from '../constellations';
 import { GAME_DAY_SECONDS, getEarthPoseAt } from '../earth';
 import { skyCadenceAt } from '../skyCadence';
 import {
   FIND_HOLD_S,
   FIND_QUIET_S,
   altAz,
+  figureAtDirection,
+  figureReaches,
   compassWord,
   gazeOffsetDeg,
   gazeProgress,
@@ -22,7 +24,7 @@ import {
   villageNoonOffset,
   villagePlace,
 } from '../starHunt';
-import { foundTonight, getStarHunt, logFind, logSighting, resetStarHuntForTests, setSkyView } from '../starHuntStore';
+import { foundTonight, getStarHunt, logFind, logPointedFigure, resetStarHuntForTests } from '../starHuntStore';
 
 describe('star hunt: tonight’s sky', () => {
   it('counts nights noon to noon, so the chart never changes in the dark', () => {
@@ -170,20 +172,47 @@ describe('star hunt: finding by gaze', () => {
     expect(logFind('cat', 9)).toEqual({ firstNight: 5, lastNight: 9, count: 2 });
   });
 
-  it('logs a named sighting only when that figure is in view, outside, after dark', () => {
-    const view = { night: 7, dark: true, indoors: false, inView: 'cat', tooLow: null };
-    setSkyView({ ...view, indoors: true });
-    expect(logSighting('cat')).toBe('indoors');
-    setSkyView({ ...view, dark: false });
-    expect(logSighting('cat')).toBe('daylight');
-    setSkyView(view);
-    expect(logSighting('dragon')).toBe('not-in-view');
-    setSkyView({ ...view, inView: null, tooLow: 'dragon' });
-    expect(logSighting('dragon')).toBe('too-low');
-    setSkyView(view);
-    expect(logSighting('cat')).toBe('logged');
-    expect(foundTonight('cat', 7)).toBe(true);
-    expect(logSighting('cat')).toBe('already');
-    expect(getStarHunt().log.dragon).toBeUndefined();
+  it('logs a clicked figure only outdoors, after dark, high enough, once a night', () => {
+    const at = { night: 3, dark: true, indoors: false, highEnough: true };
+    expect(logPointedFigure('cat', { ...at, indoors: true })).toBe('indoors');
+    expect(logPointedFigure('cat', { ...at, dark: false })).toBe('daylight');
+    expect(logPointedFigure('cat', { ...at, highEnough: false })).toBe('too-low');
+    expect(getStarHunt().log.cat).toBeUndefined();
+    expect(logPointedFigure('cat', at)).toBe('logged');
+    expect(logPointedFigure('cat', at)).toBe('already');
+    expect(getStarHunt().log.cat).toEqual({ firstNight: 3, lastNight: 3, count: 1 });
+  });
+});
+
+describe('star hunt: clicking a figure in the sky', () => {
+  const reaches = figureReaches();
+
+  it('lands on a figure when the click is on any of its stars', () => {
+    for (const chart of CONSTELLATIONS) {
+      for (const star of chart.stars) {
+        expect(figureAtDirection(chartPointDirection(chart, star.x, star.y), reaches)).toBe(chart.id);
+      }
+      expect(figureAtDirection(constellationCentre(chart), reaches)).toBe(chart.id);
+    }
+  });
+
+  it('lands on nothing just past a figure, and each figure has a tight reach', () => {
+    for (const r of reaches) {
+      expect(r.reachDeg).toBeLessThan(20);
+      // Step off the centre along any perpendicular, a little past the reach.
+      const [x, y, z] = r.centre;
+      const side = Math.abs(y) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+      const px = y * side[2] - z * side[1];
+      const py = z * side[0] - x * side[2];
+      const pz = x * side[1] - y * side[0];
+      const pl = Math.hypot(px, py, pz);
+      const ang = (r.reachDeg + 2) * Math.PI / 180;
+      const d: [number, number, number] = [
+        x * Math.cos(ang) + (px / pl) * Math.sin(ang),
+        y * Math.cos(ang) + (py / pl) * Math.sin(ang),
+        z * Math.cos(ang) + (pz / pl) * Math.sin(ang),
+      ];
+      expect(figureAtDirection(d, reaches)).toBeNull();
+    }
   });
 });
