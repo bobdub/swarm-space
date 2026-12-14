@@ -59,8 +59,8 @@ export default function CustomSecureQ() {
           delivered. The hold grows with recent jitter and shrinks to nothing as arrivals steady, and a line is never held past the horizon.
         </li>
         <li>
-          <span className="font-semibold text-foreground">Beyond ℓ_max: discard.</span> Dropped cleanly. It is not acknowledged, so the
-          sender re-sends it on the next handshake, and the shell stays up.
+          <span className="font-semibold text-foreground">Beyond ℓ_max: discard.</span> Dropped cleanly, and the shell stays up. It is not
+          acknowledged, so the receiver asks for a re-send shortly after, backing off and stopping after five discards in a row.
         </li>
       </ul>
       <p>
@@ -75,7 +75,7 @@ export default function CustomSecureQ() {
         Ask from a conversation&apos;s Entangle button or from a creator&apos;s profile. With the Custom Secure Q switch on in Settings,
         requests from connected peers are accepted automatically; with it off, they wait for you in Messenger or Notifications.
         Un-entangle is the single exit: it tells the other device, drops the shell and its seed, and the channel continues on Base
-        Encryption. A renewed session (for example, either side reloading) also ends the shell, because its seed came from the old session.
+        Encryption. If the other device missed it, the next wrapped line it sends is answered with a sealed notice to drop its shell too. A renewed session (for example, either side reloading) also ends the shell, because its seed came from the old session.
       </p>
 
       <h2 className="text-xl font-semibold text-foreground">Honest limits and untested ground</h2>
@@ -93,7 +93,7 @@ export default function CustomSecureQ() {
           same session is still accepted, because Base Encryption is what guarantees its integrity.
         </li>
         <li>Clock-offset correction assumes the path is roughly the same speed both ways. Very lopsided links measure less accurately.</li>
-        <li>Phones sleep and mobile networks spike, so genuine lines may be discarded and then re-sent later.</li>
+        <li>Phones sleep and mobile networks spike, so genuine lines may be discarded and then re-sent later. A line held in the wait band when the wallet locks is left for re-sending after unlock.</li>
         <li>It has not been reviewed by independent cryptographers.</li>
       </ul>
     </main>

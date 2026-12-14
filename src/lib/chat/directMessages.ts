@@ -65,6 +65,14 @@ const MAX_QENV_LENGTH = MAX_CIPHERTEXT_LENGTH * 2 + 8_192;
 export const Q_CALIBRATION_TIMEOUT_MS = 15_000;
 /** Lines held in the tension buffer at once per peer; beyond this they are delivered directly. */
 const MAX_HELD_PER_PEER = 64;
+/** After a timing discard, re-handshake (so the sender re-sends) after this, doubling per discard in a row. */
+const Q_DISCARD_RETRY_BASE_MS = 1_000;
+/** Discard-driven re-handshakes in a row before waiting for the next ordinary one. */
+const Q_DISCARD_RETRY_LIMIT = 5;
+/** Calibration id of a sever that ends any shell this session holds (we have none to name). */
+const SEVER_ANY = '*';
+/** At most one no-shell sever per link in this window. */
+const NO_SHELL_SEVER_EVERY_MS = 2_000;
 
 export type DirectMessageStatus = 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
 
@@ -399,6 +407,10 @@ export class DirectMessenger {
   private clocks = new Map<string, Record<string, number>>();
   /** Q Encryption state per link; absent means Base only. */
   private q = new Map<string, QState>();
+  /** Timing-discard retry per link: discards in a row and the pending re-handshake. */
+  private discardRetry = new Map<string, { n: number; timer?: ReturnType<typeof setTimeout> }>();
+  /** When each link was last told we hold no shell. */
+  private noShellSentAt = new Map<string, number>();
   private listeners = new Set<(e: DirectMessageEvent) => void>();
   private off: (() => void) | null = null;
   /** Serialises inbound handling so a hello is applied before the lines behind it. */
@@ -431,6 +443,8 @@ export class DirectMessenger {
     for (const waiters of this.sessionWaiters.values()) for (const w of waiters) w(null);
     this.sessionWaiters.clear();
     for (const peerId of [...this.q.keys()]) this.dropQ(peerId);
+    for (const r of this.discardRetry.values()) if (r.timer) clearTimeout(r.timer);
+    this.discardRetry.clear();
     this.listeners.clear();
   }
 
@@ -1043,6 +1057,13 @@ export class DirectMessenger {
     const receivedAt = Date.now();
     const q = this.q.get(peerId);
 
+    // The other side holds no shell (it un-entangled while we could not hear it,
+    // or lost its state): drop ours. Sealed with the Base key, so only our peer can send it.
+    if (ctl.t === 'sever' && ctl.cal === SEVER_ANY) {
+      if (q && q.phase === 'entangled') this.resetQ(peerId, 'They un-entangled.');
+      return;
+    }
+
     if (ctl.t === 'request') {
       if (q && q.phase !== 'base') {
         if (q.cal === ctl.cal) return; // duplicate
@@ -1155,6 +1176,19 @@ export class DirectMessenger {
     }
   }
 
+  /** Ask the sender to re-send after a timing discard, backing off; gives up after a few in a row. */
+  private scheduleDiscardRetry(peerId: string): void {
+    const r = this.discardRetry.get(peerId) ?? { n: 0 };
+    if (r.timer || r.n >= Q_DISCARD_RETRY_LIMIT) return;
+    const delay = Q_DISCARD_RETRY_BASE_MS * 2 ** r.n;
+    r.n += 1;
+    r.timer = setTimeout(() => {
+      r.timer = undefined;
+      void this.refresh(peerId);
+    }, delay);
+    this.discardRetry.set(peerId, r);
+  }
+
   private enterEntangled(peerId: string, q: QState): void {
     this.clearQTimers(q);
     q.phase = 'entangled';
@@ -1168,7 +1202,13 @@ export class DirectMessenger {
     const q = this.q.get(peerId);
     if (!q?.seed || !q.tension || !q.mine) {
       // No shell here (we un-entangled or reloaded): tell them to drop theirs.
-      if (this.sessions.has(peerId)) await this.sendQCtl(peerId, { t: 'sever', cal: q?.cal || 'none', reason: 'no shell' });
+      const last = this.noShellSentAt.get(peerId) ?? 0;
+      if (this.sessions.has(peerId) && Date.now() - last >= NO_SHELL_SEVER_EVERY_MS) {
+        this.noShellSentAt.set(peerId, Date.now());
+        await this.sendQCtl(peerId, { t: 'sever', cal: SEVER_ANY, reason: 'no shell' });
+        // Then a hello, so they re-send this line on Base.
+        await this.refresh(peerId);
+      }
       return;
     }
     const innerBytes = await openOuterShell(env, q.seed);
@@ -1182,10 +1222,14 @@ export class DirectMessenger {
     q.counts[decision.state] += 1;
     q.lastTransitMs = transitMs;
     if (decision.state === 'discard') {
-      // Dropped cleanly: unacknowledged, so the sender re-sends it later; the shell stays up.
+      // Dropped cleanly and unacknowledged; the shell stays up. A bounded
+      // re-handshake makes the sender re-send it once the link settles.
       this.emitQ(peerId);
+      this.scheduleDiscardRetry(peerId);
       return;
     }
+    const retry = this.discardRetry.get(peerId);
+    if (retry && !retry.timer) this.discardRetry.delete(peerId);
     q.tension.admit(transitMs);
     this.emitQ(peerId);
     if (decision.state === 'accept' || decision.holdMs <= 0 || q.held.size >= MAX_HELD_PER_PEER) {
@@ -1196,7 +1240,15 @@ export class DirectMessenger {
     const timer = setTimeout(() => {
       q.held.delete(timer);
       this.inbound = this.inbound
-        .then(() => this.onMsg(peerId, msg))
+        .then(async () => {
+          // Locked while it was held: leave it unacknowledged, like any line
+          // arriving while locked, so the sender re-sends it after unlock.
+          if (await this.locked()) {
+            if (this.deferred.size < MAX_DEFERRED_PEERS) this.deferred.add(peerId);
+            return;
+          }
+          await this.onMsg(peerId, msg);
+        })
         .catch((err) => console.warn('[DirectMessages] held line failed', err));
     }, decision.holdMs);
     q.held.add(timer);
