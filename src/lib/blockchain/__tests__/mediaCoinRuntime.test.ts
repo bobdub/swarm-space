@@ -169,8 +169,9 @@ describe("mediaCoinRuntime courier mode", () => {
     expect(coinId).toBe("hollow-2");
     const rec = await getMediaCoinContent(ref.merkleRoot);
     expect(rec?.coinIds).toEqual(["hollow-1", "hollow-2"]);
+    expect(rec?.carriers).toContainEqual(expect.objectContaining({ coinId: "hollow-2", originalCoinId: "hollow-1", parentCoinId: "hollow-1" }));
     expect(rec?.supporters).toEqual([expect.objectContaining({ coinId: "hollow-2", supporterId: "user-alice", name: "Alice" })]);
-    expect(coinAt("hollow-2")).toMatchObject({ kind: "media", mediaRole: "support", mediaContentRoot: ref.merkleRoot });
+    expect(coinAt("hollow-2")).toMatchObject({ kind: "media", mediaRole: "support", mediaContentRoot: ref.merkleRoot, mediaOriginalCoinId: "hollow-1", mediaParentCoinId: "hollow-1" });
   });
 
   it("support coin is refused without a hollow coin", async () => {
