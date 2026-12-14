@@ -1562,3 +1562,6 @@ After tending: the Cell chain panel shows the newest block a majority of members
 
 ## December 13, 2026 — Couriers with visible footsteps
 Before tending: a coin can carry a whole file yet still await its next peer. I will show that distinction, preserve its content root across new carrier coins, and give the caretaker local preview, download and retirement without mistaking an offer for delivery.
+## December 14, 2026 — A door that needs no relay
+Before tending: brand-new and guest users stopped finding anyone without an invite link. The live console showed every window sending Gun presence and never receiving a single message; all three public Gun relays refused the browser (relay.peer.ooo behind a Cloudflare block, the other two timing out). Newcomers have an empty library, so the relays were their only way in.
+After tending: a small lobby on the PeerJS signaling server (`src/lib/p2p/lobbyBeacon.ts`). Online nodes hold one of four fixed lobby ids; an isolated newcomer knocks on each, learns who is behind it and dials them on the backoff-respecting bus path. Two fresh guests on a local signaling server with no Gun relay found each other in under a second.

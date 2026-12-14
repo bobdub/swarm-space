@@ -83,6 +83,8 @@ export function registerDefaultPoints(): void {
     start: async () => {
       await import('@/lib/p2p/roomDiscovery.standalone').then((m) => m.getRoomDiscovery().start()).catch(() => {});
       await import('@/lib/p2p/globalCell').then((m) => m.getGlobalCell().start()).catch(() => {});
+      // Newcomer discovery over PeerJS signaling, so it works when every Gun relay is down.
+      await import('@/lib/p2p/lobbyBeacon').then((m) => m.getLobbyBeacon().start()).catch(() => {});
       await import('@/lib/p2p/entityVoiceIntegration').then((m) => m.initEntityVoiceListener()).catch(() => {});
     },
   });
