@@ -45,8 +45,8 @@ export default function CustomSecureQ() {
       <p>
         Probes are padded to the size of real traffic: a Hollow Coin container if you hold an empty coin, else a Credit ledger record if you
         have Credits, else a small ping. Only the size is borrowed. Probes carry random padding, never coin, ledger or wallet data, and every
-        calibration message is sealed with the Base Encryption key. One-way times are measured after removing the clock offset each loop
-        estimates, so a phone whose clock is a few seconds off still calibrates. A link slower than 10 seconds cannot entangle and stays on
+        calibration message is sealed with the Base Encryption key. Every stamp, tick and transit is read on the
+        network epoch clock that connected peers already share (the Cadence Clock), so a phone whose own clock is off still calibrates. A link slower than 10 seconds cannot entangle and stays on
         Base Encryption, as does any calibration that does not finish within 15 seconds.
       </p>
 
@@ -92,7 +92,7 @@ export default function CustomSecureQ() {
           An attacker on the link can still delay or drop packets, as on any network. While entangled, a plain Base Encryption line from the
           same session is still accepted, because Base Encryption is what guarantees its integrity.
         </li>
-        <li>Clock-offset correction assumes the path is roughly the same speed both ways. Very lopsided links measure less accurately.</li>
+        <li>Timing is only as good as the shared epoch clock. Peers agree to within a few milliseconds, which is clamped at zero, but a device that has reached neither the site nor any peer falls back to its own clock.</li>
         <li>Phones sleep and mobile networks spike, so genuine lines may be discarded and then re-sent later. A line held in the wait band when the wallet locks is left for re-sending after unlock.</li>
         <li>It has not been reviewed by independent cryptographers.</li>
       </ul>

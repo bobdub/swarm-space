@@ -18,9 +18,11 @@
  *   ℓ_min < transit ≤ horizon  wait    (held briefly in the tension buffer)
  *   transit > horizon          discard (dropped; the metric is not touched)
  *
- * Transit is always measured raw (offset-corrected against the sender's
- * stamp) BEFORE any holding, and reported with every decision, so buffering
- * never hides delay. Untested by third-party cryptanalysis.
+ * Every stamp, tick and transit is read on the shared network epoch clock
+ * (`networkNow()`, the Cadence Clock both peers already agree on), so device
+ * clock skew never enters the window. Transit is measured raw against the
+ * sender's stamp BEFORE any holding, and reported with every decision, so
+ * buffering never hides delay. Untested by third-party cryptanalysis.
  */
 
 export const TICK_MS = 1000;
@@ -137,7 +139,7 @@ export const PROBE_PAD_BYTES: Record<ProbeWeight, number> = {
   ping: 32,
 };
 
-/** One echoed probe: t0 sent (prober clock), t1 received and t2 echoed (echoer clock), t3 back (prober clock). */
+/** One echoed probe, every time on the shared network clock: t0 sent, t1 received, t2 echoed, t3 back. */
 export interface ProbeSample {
   t0: number;
   t1: number;
@@ -149,10 +151,8 @@ export interface ProbeSample {
 export interface LoopMeasure {
   /** Round trip minus the echoer's own processing time. */
   rttMs: number;
-  /** Offset-corrected one-way transit prober → echoer. */
+  /** One-way transit prober → echoer, read on the shared network clock. */
   forwardMs: number;
-  /** Echoer clock minus prober clock (NTP-style estimate). */
-  offsetMs: number;
   /** Spread of the loop's round trips (max − min). */
   spreadMs: number;
 }
@@ -168,15 +168,12 @@ export function measureLoop(samples: ProbeSample[]): LoopMeasure | null {
   const ok = samples.filter((s) => [s.t0, s.t1, s.t2, s.t3].every(Number.isFinite) && s.t3 >= s.t0 && s.t2 >= s.t1);
   if (ok.length === 0) return null;
   const rtts = ok.map((s) => Math.max(0, s.t3 - s.t0 - (s.t2 - s.t1)));
-  const offsets = ok.map((s) => ((s.t1 - s.t0) + (s.t2 - s.t3)) / 2);
-  const offsetMs = median(offsets);
-  // One-way transit with the clock offset removed, so device skew never
-  // lands in the window. Assumes the path is roughly symmetric.
-  const forwards = ok.map((s) => Math.max(0, s.t1 - offsetMs - s.t0));
+  // Both clocks are the network epoch clock, so one-way transit is read
+  // directly; the few ms the two may still disagree by is clamped at zero.
+  const forwards = ok.map((s) => Math.max(0, s.t1 - s.t0));
   return {
     rttMs: median(rtts),
     forwardMs: median(forwards),
-    offsetMs,
     spreadMs: Math.max(...rtts) - Math.min(...rtts),
   };
 }

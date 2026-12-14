@@ -33,19 +33,19 @@ describe('Custom Secure Q outer shell', () => {
 });
 
 describe('3-loop calibration', () => {
-  it('removes device clock skew from one-way transit', () => {
-    // True one-way 30 ms each way, echoer clock 5 s ahead, 2 ms processing.
-    const skew = 5_000;
-    const samples = [0, 100, 200].map((t0) => ({ t0, t1: t0 + 30 + skew, t2: t0 + 32 + skew, t3: t0 + 62 }));
+  it('reads one-way transit straight off the shared network clock', () => {
+    // 30 ms each way, 2 ms processing; both sides stamp with networkNow().
+    const samples = [0, 100, 200].map((t0) => ({ t0, t1: t0 + 30, t2: t0 + 32, t3: t0 + 62 }));
     const m = measureLoop(samples)!;
     expect(m.rttMs).toBe(60);
     expect(m.forwardMs).toBe(30);
-    expect(m.offsetMs).toBe(skew);
+    // A few ms of residual disagreement never yields a negative transit.
+    expect(measureLoop([{ t0: 100, t1: 97, t2: 98, t3: 104 }])!.forwardMs).toBe(0);
   });
 
   it('derives the same metric on both sides from the formula', () => {
-    const a = { rttMs: 80, forwardMs: 40, offsetMs: 12, spreadMs: 10 };
-    const b = { rttMs: 100, forwardMs: 50, offsetMs: -12, spreadMs: 70 };
+    const a = { rttMs: 80, forwardMs: 40, spreadMs: 10 };
+    const b = { rttMs: 100, forwardMs: 50, spreadMs: 70 };
     const m = deriveMetric(a, b)!;
     expect(m).toEqual(deriveMetric(b, a));
     expect(m.lMinMs).toBe(40); // min(Δt_A→B, Δt_B→A)
@@ -56,7 +56,7 @@ describe('3-loop calibration', () => {
   });
 
   it('refuses a link slower than the horizon cap', () => {
-    const slow = { rttMs: MAX_HORIZON_MS, forwardMs: 5_000, offsetMs: 0, spreadMs: 0 };
+    const slow = { rttMs: MAX_HORIZON_MS, forwardMs: 5_000, spreadMs: 0 };
     expect(deriveMetric(slow, slow)).toBeNull();
     expect(measureLoop([])).toBeNull();
   });

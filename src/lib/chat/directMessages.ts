@@ -32,6 +32,7 @@ import {
   type DmSigner,
   type SealedText,
 } from './dmIdentity';
+import { networkNow } from '../time/networkClock';
 import {
   PROBES_PER_LOOP,
   PROBE_PAD_BYTES,
@@ -126,6 +127,11 @@ export interface DirectMessageIdentity {
    * Defaults to the saved switch on this device.
    */
   autoAcceptEntanglement?: () => boolean;
+  /**
+   * The shared network epoch clock that stamps, ticks and times the Q shell.
+   * Defaults to `networkNow()`, which every connected peer already agrees on.
+   */
+  epochNow?: () => number;
   /** Payload weight for calibration probes, best available first. */
   probeWeight?: () => ProbeWeight | Promise<ProbeWeight>;
   /**
@@ -330,7 +336,7 @@ function randomToken(bytes = 16): string {
 function isLoopMeasure(v: unknown): v is LoopMeasure {
   if (!v || typeof v !== 'object') return false;
   const m = v as Record<string, unknown>;
-  return ['rttMs', 'forwardMs', 'offsetMs', 'spreadMs'].every((k) => typeof m[k] === 'number' && Number.isFinite(m[k] as number))
+  return ['rttMs', 'forwardMs', 'spreadMs'].every((k) => typeof m[k] === 'number' && Number.isFinite(m[k] as number))
     && (m.rttMs as number) >= 0 && (m.forwardMs as number) >= 0 && (m.spreadMs as number) >= 0;
 }
 
@@ -742,7 +748,7 @@ export class DirectMessenger {
       // Base Encryption is already complete above; Q only wraps the sealed wire.
       const q = this.q.get(session.peerId);
       if (q?.phase === 'entangled' && q.seed) {
-        const env = await wrapOuterShell(new TextEncoder().encode(JSON.stringify(wire)), q.seed, Date.now());
+        const env = await wrapOuterShell(new TextEncoder().encode(JSON.stringify(wire)), q.seed, this.epochNow());
         ok = await this.mesh.send(DM_CHANNEL, session.peerId, { v: WIRE_VERSION, kind: 'qmsg', env });
       } else {
         ok = await this.mesh.send(DM_CHANNEL, session.peerId, wire);
@@ -942,6 +948,15 @@ export class DirectMessenger {
 
   // ── Q internals ───────────────────────────────────────────────────
 
+  private epochNow(): number {
+    try {
+      const t = (this.identity.epochNow ?? networkNow)();
+      return Number.isFinite(t) ? t : Date.now();
+    } catch {
+      return Date.now();
+    }
+  }
+
   private qStatus(peerId: string): QStatus {
     const q = this.q.get(peerId);
     if (!q) return { peerId, phase: 'base' };
@@ -1036,7 +1051,7 @@ export class DirectMessenger {
 
   private async sendProbe(peerId: string, q: QState, loop: 1 | 2, i: number): Promise<void> {
     const pad = randomToken(PROBE_PAD_BYTES[await this.probeWeight()]);
-    await this.sendQCtl(peerId, { t: 'probe', cal: q.cal, loop, i, t0: Date.now(), pad });
+    await this.sendQCtl(peerId, { t: 'probe', cal: q.cal, loop, i, t0: this.epochNow(), pad });
   }
 
   private async onQCtl(peerId: string, wire: Extract<Wire, { kind: 'qctl' }>): Promise<void> {
@@ -1054,7 +1069,7 @@ export class DirectMessenger {
       return; // not from this session's peer
     }
     if (!ctl) return;
-    const receivedAt = Date.now();
+    const receivedAt = this.epochNow();
     const q = this.q.get(peerId);
 
     // The other side holds no shell (it un-entangled while we could not hear it,
@@ -1107,7 +1122,7 @@ export class DirectMessenger {
         return;
       case 'probe': {
         if (q.phase !== 'calibrating') return;
-        await this.sendQCtl(peerId, { t: 'echo', cal: q.cal, loop: ctl.loop, i: ctl.i, t0: ctl.t0, t1: receivedAt, t2: Date.now() });
+        await this.sendQCtl(peerId, { t: 'echo', cal: q.cal, loop: ctl.loop, i: ctl.i, t0: ctl.t0, t1: receivedAt, t2: this.epochNow() });
         // Loop 2: once Loop 1's last probe is echoed, the responder sends its own wave.
         if (q.role === 'responder' && ctl.loop === 1 && ctl.i === PROBES_PER_LOOP - 1 && q.loop === 1) {
           q.loop = 2;
@@ -1216,8 +1231,8 @@ export class DirectMessenger {
     let inner: Wire | null = null;
     try { inner = parseWire(JSON.parse(new TextDecoder().decode(innerBytes))); } catch { inner = null; }
     if (!inner || inner.kind !== 'msg') return;
-    // Raw transit against the sender's stamp, with the calibrated clock offset removed.
-    const transitMs = Math.round(Date.now() - (env.sentAt - q.mine.offsetMs));
+    // Raw transit against the sender's stamp; both read the shared epoch clock.
+    const transitMs = Math.round(this.epochNow() - env.sentAt);
     const decision = q.tension.classify(transitMs);
     q.counts[decision.state] += 1;
     q.lastTransitMs = transitMs;
