@@ -460,7 +460,7 @@ export function SovereignSecurityPanel() {
       <Card className={card}>
         <div className="mb-1 flex items-center justify-between gap-3">
           <h2 className="text-xl font-bold">Experimental Security</h2>
-          <Switch aria-label="Custom Secure Q" checked={secureQ} onCheckedChange={(on) => { setSecureQ(on); setCustomSecureQEnabled(on); }} />
+          <Switch aria-label="Custom Secure Q: auto-accept entanglements" checked={secureQ} onCheckedChange={(on) => { setSecureQ(on); setCustomSecureQEnabled(on); }} />
         </div>
         <Link
           to="/security/custom-q"
@@ -470,7 +470,10 @@ export function SovereignSecurityPanel() {
           <Info className="h-3 w-3" /> Custom Secure Q
         </Link>
         <p className="mt-2 text-sm text-foreground/60">
-          Alpha, off by default. This switch saves your preference only; the experimental outer shell is not connected to live messages. Standard encryption remains unchanged.
+          Alpha, off by default. When on, entanglement requests from connected peers calibrate and switch your direct
+          messages to Q Encryption without asking. When off, each request waits for you to accept it in Messenger or
+          Notifications. Base Encryption (P-256 ECDH and AES-256-GCM) always stays on underneath, and you can
+          Un-entangle from any conversation at any time.
         </p>
       </Card>
 

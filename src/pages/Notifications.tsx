@@ -12,6 +12,7 @@ import { toast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { getAppVersionWatch } from '@/lib/p2p/appVersion';
 import { isNotificationRoarEnabled, setNotificationRoarEnabled } from '@/lib/notificationRoar';
+import { QRequestActions } from '@/components/chat/QRequestActions';
 
 /** Background notices raised by the app itself rather than another user. */
 const SYSTEM_STYLE: Partial<Record<Notification["type"], { icon: typeof Bell; tone: string; bg: string; label: string; fallbackLink?: string }>> = {
@@ -286,6 +287,7 @@ const Notifications = () => {
                             Mark as read
                           </Button>
                         )}
+                        {notif.type === "entanglement" && !notif.postId && <QRequestActions fromUserId={notif.triggeredBy} />}
                         {SYSTEM_STYLE[notif.type] && (notif.link || SYSTEM_STYLE[notif.type]!.fallbackLink) && (
                           <Link
                             to={(notif.link || SYSTEM_STYLE[notif.type]!.fallbackLink)!}
