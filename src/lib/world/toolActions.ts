@@ -34,7 +34,7 @@ import { recordLocalPlacement, removeLocalPlacement, type PlacementRecord } from
 import { placePrefabAtHit } from '@/lib/world/placementController';
 import { canBuildAtWorldPoint } from '@/lib/world/landPermissions';
 import type { ToolTarget } from '@/lib/world/toolTargets';
-import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
+import { getBrainPhysics, type Intent } from '@/lib/brain/uqrcPhysics';
 import { emitImpactFx, emitSwingFx, type ImpactMaterial } from '@/lib/world/swingFxBus';
 import {
   carveCell,
@@ -46,7 +46,7 @@ import {
 } from '@/lib/world/carvedCellsStore';
 import { getHarvested, restoreDraws, spendHarvestedDraws } from '@/lib/remix/harvestedInventory';
 import { getToolTarget, setToolTarget } from '@/lib/world/toolTargetStore';
-import { groundToolTargetAt, projectToGround } from '@/lib/world/groundPick';
+import { groundToolTargetAt, nearestPitTarget, projectToGround } from '@/lib/world/groundPick';
 import { weatherCurvatureBoost } from '@/lib/world/weather';
 import { isBeachAt } from '@/lib/brain/beach';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '@/lib/brain/volcanoOrgan';
@@ -230,12 +230,30 @@ function emitTargetImpact(
 }
 
 
+/**
+ * The way the player faces. The intent carries the unturned surface basis
+ * plus the camera yaw (physics turns the basis by the yaw once), so the
+ * basis forward alone points the same way whichever way the player looks.
+ */
+function facingForward(intent: Intent | undefined): Vec3 | null {
+  const basis = intent?.basis;
+  if (!basis?.forward) return null;
+  const yaw = intent && Number.isFinite(intent.yaw) ? intent.yaw : 0;
+  if (!basis.right || yaw === 0) return [basis.forward[0], basis.forward[1], basis.forward[2]];
+  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  return [
+    cy * basis.forward[0] - sy * basis.right[0],
+    cy * basis.forward[1] - sy * basis.right[1],
+    cy * basis.forward[2] - sy * basis.right[2],
+  ];
+}
+
 function pointInFrontOfSelf(selfId: string | undefined, reach: number): { point: Vec3; up: Vec3 } | null {
   if (!selfId) return null;
   const physics = getBrainPhysics();
   const body = physics.getBody(selfId);
   const intent = physics.getIntent(selfId);
-  const forward = intent?.basis?.forward;
+  const forward = facingForward(intent);
   if (!body || !forward) return null;
   const up = intent?.basis?.up ?? unitFrom(body.pos);
   return {
@@ -418,7 +436,7 @@ export function resolveNearbyTarget(toolPrefabId: string, selfId?: string): Tool
   const physics = getBrainPhysics();
   const self = physics.getBody(selfId);
   if (!self) return null;
-  const forward = physics.getIntent(selfId)?.basis?.forward;
+  const forward = facingForward(physics.getIntent(selfId));
   let best: { block: ReturnType<ReturnType<typeof getBuilderBlockEngine>['listBlocks']>[number]; score: number } | null = null;
   for (const block of getBuilderBlockEngine().listBlocks((b) => b.kind in reachTable)) {
     if (block.kind === 'tree' && isTreeFelled(block.bodyId)) continue;
@@ -1125,8 +1143,16 @@ export function pitToFill(
     const near = groundToolTargetAt(projectToGround(spot.point));
     if (near.kind === 'shell' && getCarvedDepth(near.cellKey) > 0) return near;
   }
+  // A pit is drawn around the spot that was dug, which can sit near the
+  // edge of its dig cell: a player standing in the drawn hole, or right
+  // beside it, still fills it.
+  const body = selfId ? getBrainPhysics().getBody(selfId) : undefined;
+  if (body) return nearestPitTarget(body.pos, PIT_FILL_REACH_M);
   return null;
 }
+
+/** How far (m) from a pit's centre a player can stand and still fill it. */
+export const PIT_FILL_REACH_M = 3;
 
 /**
  * Shovel one Dirt from the bag back into a pit, raising its floor one

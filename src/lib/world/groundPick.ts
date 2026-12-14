@@ -17,7 +17,7 @@ import { seaLevelAt } from '@/lib/brain/sea/seaSurface';
 import { sampleSurfaceClass } from '@/lib/brain/surfaceClass';
 import { isBeachAt } from '@/lib/brain/beach';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '@/lib/brain/volcanoOrgan';
-import { digCellKeyFor, getCarvedDepth, hydrateCarvedCells, shellAtDepth } from '@/lib/world/carvedCellsStore';
+import { digCellKeyFor, getCarvedDepth, hydrateCarvedCells, listCarvedCells, shellAtDepth } from '@/lib/world/carvedCellsStore';
 import type { ToolTarget } from '@/lib/world/toolTargets';
 
 /** Metres above sea level of what a tool lands on: the ground, or the water over it. */
@@ -115,6 +115,43 @@ export function groundToolTargetAt(
     localNormal: local,
     cellKey,
     depth,
+    shellId: shell?.id ?? 'grass',
+  };
+}
+
+/**
+ * The open pit whose drawn hole is nearest a world point, within `maxDist`
+ * metres. A pit is drawn around the spot that was dug, not around the
+ * centre of its dig cell, so a player standing in the hole can be in the
+ * next cell over: this finds the pit by where the player sees it.
+ */
+export function nearestPitTarget(
+  p: Vec3,
+  maxDist: number,
+  pose: EarthPose = getEarthPose(),
+): Extract<ToolTarget, { kind: 'shell' }> | null {
+  hydrateCarvedCells();
+  const here = projectToGround(p, pose);
+  let best: { key: string; normal: Vec3; point: Vec3; depth: number; d: number } | null = null;
+  for (const cell of listCarvedCells()) {
+    const depth = getCarvedDepth(cell.cellKey);
+    if (!(depth > 0)) continue;
+    const w = quatRotate(pose.spinQuat, cell.normal);
+    const rim = projectToGround([pose.center[0] + w[0] * EARTH_RADIUS, pose.center[1] + w[1] * EARTH_RADIUS, pose.center[2] + w[2] * EARTH_RADIUS], pose);
+    const d = Math.hypot(rim[0] - here[0], rim[1] - here[1], rim[2] - here[2]);
+    if (!(d <= maxDist) || (best && d >= best.d)) continue;
+    best = { key: cell.cellKey, normal: cell.normal, point: rim, depth, d };
+  }
+  if (!best) return null;
+  const shell = shellAtDepth(best.depth);
+  return {
+    kind: 'shell',
+    id: `shell:${best.key}`,
+    label: shell ? `${shell.label} (n=${shell.n}) · ${best.depth.toFixed(1)} m` : `Ground · ${best.depth.toFixed(1)} m`,
+    point: best.point,
+    localNormal: best.normal,
+    cellKey: best.key,
+    depth: best.depth,
     shellId: shell?.id ?? 'grass',
   };
 }
