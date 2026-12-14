@@ -1575,3 +1575,8 @@ After tending: the local wipe (`src/lib/account/localWipe.ts`) waits briefly on 
 Before tending: the caretaker found that installs depended on where they ran. bun.lock carried URLs to Lovable's private sandbox cache, and package-lock.json lacked other platforms' optional packages, so npm 11 refused it. I will make both install from the public registry without changing a single version, pin the tools, and add checks that run on pull requests only.
 
 After tending: Lovable's cache URLs are cleared from bun.lock (checksums unchanged; Bun 1.2–1.4 install the same 843 packages), package-lock.json gained its 69 missing platform entries, and `.bun-version`/`.nvmrc` pin Bun 1.4.5 and Node 22. `pr-checks.yml` installs with Bun as Lovable does, typechecks, builds and tests in UTC and Pacific/Auckland. It never runs on main, so Lovable's commits and the release bot are untouched.
+
+## December 14, 2026 — Maps that point to real places
+Before tending: the caretaker found the star-hunt guide still sending people to an "I see it" button that is gone, and the developer reference linking to status and planning files that were renamed, archived or removed. I will make the guide match the sky as it works now and point every link somewhere real, without changing any code.
+
+After tending: the guide describes clicking or tapping a figure and gaze logging, with a current star-log picture. The developer reference links to GOALS_VISION, PROJECT_OVERVIEW, ROADMAP_PROJECTION, PROJECT_SPEC, SECURITY_MODEL, KNOWN_ISSUES and the archive; deployment now says Lovable publishes from main. A scan of every tracked Markdown file (outside `.lovable`) finds no broken relative links.

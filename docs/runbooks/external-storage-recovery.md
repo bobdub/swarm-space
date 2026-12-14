@@ -82,5 +82,5 @@ This runbook covers recovery procedures when the external storage provider encou
 ## Related Documentation
 
 - [SECURITY_MODEL.md](../SECURITY_MODEL.md) — External device threat model
-- [ENCRYPTION_ARCHITECTURE.md](../ENCRYPTION_ARCHITECTURE.md) — Encryption layers
+- [ENCRYPTION_ARCHITECTURE_V2.md](../ENCRYPTION_ARCHITECTURE_V2.md) — Encryption layers
 - Storage provider source: `src/lib/storage/providers/`

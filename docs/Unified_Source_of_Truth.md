@@ -20,8 +20,8 @@ This document is the canonical reference for developers, contributors, and AI ag
 11. [Guiding Principles & Conclusion](#guiding-principles--conclusion)
 
 ## Mission & Experience Pillars
-- **Mission** — Build a decentralized, offline-first collaboration and social network where contributors own their identities, data, and distribution. Narrative guardrails live in [`README.md`](../README.md) with deeper vision dossiers in [`docs/Goals.md`](Goals.md).
-- **Primary Personas** — Creators, distributed project teams, and communities needing local-first authoring with optional peer sync. Persona targets and status are tracked in [`docs/STATUS.md`](STATUS.md), [`docs/COURSE_OF_ACTION.md`](COURSE_OF_ACTION.md), and [`docs/ROADMAP.md`](ROADMAP.md).
+- **Mission** — Build a decentralized, offline-first collaboration and social network where contributors own their identities, data, and distribution. Narrative guardrails live in [`README.md`](../README.md) with deeper vision dossiers in [`docs/GOALS_VISION.md`](GOALS_VISION.md).
+- **Primary Personas** — Creators, distributed project teams, and communities needing local-first authoring with optional peer sync. Current status is tracked in [`docs/PROJECT_OVERVIEW.md`](PROJECT_OVERVIEW.md) and the roadmap in [`docs/ROADMAP_PROJECTION.md`](ROADMAP_PROJECTION.md).
 - **Experience Surfaces** — The React router maps feature areas to dedicated pages within [`src/pages/`](../src/pages). Core journeys include the landing feed (`Index.tsx`, `Explore.tsx`), collaboration utilities (`Files.tsx`, `Planner.tsx`, `Tasks.tsx`, `ProjectDetail.tsx`), profiles (`Profile.tsx`), global creation flows (`Create.tsx`), and notifications (`Notifications.tsx`).
 
 ## Mesh Architecture & Flux Principles
@@ -68,14 +68,14 @@ The Source of Truth for mesh operations emphasizes Creative Flux values: adaptab
 - **File Encryption Pipeline** — [`src/lib/fileEncryption.ts`](../src/lib/fileEncryption.ts) chunk-encrypts files with 64 KB slices, per-chunk IVs, SHA-256 references, and manifest persistence. UI flows include `FileUpload.tsx`, `FilePreview.tsx`, and `Files.tsx`.
 - **Private Key Stewardship** — Users control private keys; they are never stored raw. Keys enable multi-device transfer, recovery, and account verification. Handshakes leverage public keys with temporary bootstrap tokens for offline-first transfers.
 - **Recovery & Delegation** — Mesh recovery requires active peers retaining hashed private key records. Deterministic merges reconstruct data and resync credits, achievements, and project states. Optional ephemeral delegation supports secure recovery without compromising sovereignty.
-- **Operational Guardrails** — Procedural guidance is expanded in [`docs/ARCHITECTURE.md`](ARCHITECTURE.md), [`docs/Stable-Node.md`](Stable-Node.md), and [`docs/Private-Key.md`](Private-Key.md).
+- **Operational Guardrails** — Procedural guidance is expanded in [`docs/PROJECT_SPEC.md`](PROJECT_SPEC.md) (technical specifications) and [`docs/SECURITY_MODEL.md`](SECURITY_MODEL.md) (keys and threat model).
 
 ## P2P Networking & Sync
 - **Core Manager** — [`src/lib/p2p/manager.ts`](../src/lib/p2p/manager.ts) coordinates PeerJS signaling, WebRTC data channels, rendezvous mesh toggles, and chunk replication metrics. Companion utilities include `peerjs-adapter.ts`, `chunkProtocol.ts`, `discovery.ts`, and `rendezvousConfig.ts`.
 - **React Context Layer** — [`src/contexts/P2PContext.tsx`](../src/contexts/P2PContext.tsx) exposes networking state and controls to the UI. [`src/hooks/useP2P.ts`](../src/hooks/useP2P.ts) bridges the manager and interface components.
 - **User Controls** — Components such as `PeerConnectionManager.tsx`, `ConnectedPeersPanel.tsx`, and the Wi-Fi toggle in `TopNavigationBar.tsx` expose mesh control surfaces.
 - **Service Utilities** — A rendezvous beacon prototype operates from [`services/rendezvous-beacon/`](../services/rendezvous-beacon) for custom signaling migration off public PeerJS infrastructure.
-- **Strategic Plans** — Deep design references live in [`docs/P2P_SWARM_STABILIZATION_PLAN.md`](P2P_SWARM_STABILIZATION_PLAN.md) and [`docs/P2P_RENDEZVOUS_MESH_PLAN.md`](P2P_RENDEZVOUS_MESH_PLAN.md).
+- **Strategic Plans** — Earlier design plans are archived in [`docs/archive/P2P_SWARM_STABILIZATION_PLAN.md`](archive/P2P_SWARM_STABILIZATION_PLAN.md) and [`docs/archive/P2P_RENDEZVOUS_MESH_PLAN.md`](archive/P2P_RENDEZVOUS_MESH_PLAN.md).
 - **Security Layers** — Hashing peer IDs and memberships, chunk-level encryption, and salting defend against replay attacks while sustaining deterministic merges.
 - **User Toggles & Sovereignty** —
   - **I Accept** — Manual peer approval; incoming requests queue until explicit approval.
@@ -88,8 +88,8 @@ The Source of Truth for mesh operations emphasizes Creative Flux values: adaptab
 - **UI Surfaces** — Credits dashboards and interactions appear in `CreditHistory.tsx`, `SendCreditsModal.tsx`, profile badge stacks (`Profile.tsx`), and navigation counters (`TopNavigationBar.tsx`).
 - **Earning & Verification** — Credits accrue for uptime, hosting, contributions, and peer support. They remain verifiable across peers with optional decay for inactive periods while preserving sovereignty.
 - **Achievements** — Linked to milestones, contribution thresholds, and credit activity. Flux-aware tracking adapts to peer availability and sync cadence. The currently shipped badge roster and QCM wiring live in [`docs/Achievement-Goalpost.md`](Achievement-Goalpost.md).
-- **Status Tracking** — Implementation milestones and outstanding work are cataloged in [`docs/CREDITS_PHASE_6.1_STATUS.md`](CREDITS_PHASE_6.1_STATUS.md) plus broader planning documents (`STATUS.md`, `COURSE_OF_ACTION.md`).
-- **Phase 6.1 QA Focus** — Manual testing uncovered regressions (genesis reward tuning, cross-profile balance visibility, self-transfer guard). Follow the remediation plan in [`docs/CREDITS_PHASE_6.1_STATUS.md`](CREDITS_PHASE_6.1_STATUS.md#-plan-of-action-unified-alignment) and update this section once those items ship.
+- **Status Tracking** — Current state and open issues are in [`docs/PROJECT_OVERVIEW.md`](PROJECT_OVERVIEW.md) and [`docs/KNOWN_ISSUES.md`](KNOWN_ISSUES.md). The Credits Phase 6.1 status report is archived at [`docs/archive/CREDITS_PHASE_6.1_STATUS.md`](archive/CREDITS_PHASE_6.1_STATUS.md).
+- **Phase 6.1 QA Focus** — Manual testing uncovered regressions (genesis reward tuning, cross-profile balance visibility, self-transfer guard). The remediation plan is in the archived [`docs/archive/CREDITS_PHASE_6.1_STATUS.md`](archive/CREDITS_PHASE_6.1_STATUS.md#-plan-of-action-unified-alignment).
 
 ## User Journey Summary
 | Step | Action | Key/Tooling | Mesh Requirement | Flux Notes |
@@ -104,7 +104,7 @@ The Source of Truth for mesh operations emphasizes Creative Flux values: adaptab
 
 ## Operations & Tooling
 - **Local Development** — Run `npm install` then `npm run dev` (Vite default port 5173). Equivalent Bun commands are documented in [`README.md`](../README.md#quick-start).
-- **Deployment Guidance** — [`docs/DEPLOYMENT_PLAN.md`](DEPLOYMENT_PLAN.md) outlines staging→production flows; [`docs/Stable-Node.md`](Stable-Node.md) covers long-lived peer nodes. Contributor credits and training updates are in [`docs/TRAINING_UPDATES.md`](TRAINING_UPDATES.md).
+- **Deployment Guidance** — Lovable builds and publishes the app from `main`; every pull request runs [`.github/workflows/pr-checks.yml`](../.github/workflows/pr-checks.yml), and PeerJS signaling operations are in [`ops/PEERJS.md`](../ops/PEERJS.md). Contributor credits and training updates are in [`docs/TRAINING_UPDATES.md`](TRAINING_UPDATES.md).
 - **Configuration & Linting** — Tailwind, TypeScript, and Vite configuration live at the repo root (`tailwind.config.ts`, `tsconfig*.json`, `vite.config.ts`). ESLint rules consolidate in [`eslint.config.js`](../eslint.config.js).
 
 ## Quick Reference Index
