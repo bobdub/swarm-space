@@ -2,7 +2,8 @@ import { TopNavigationBar } from "@/components/TopNavigationBar";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useEffect } from "react";
 
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <section className="space-y-4">
@@ -32,6 +33,14 @@ const Code = ({ children }: { children: React.ReactNode }) => (
 
 const Whitepaper = () => {
   const navigate = useNavigate();
+  const { hash } = useLocation();
+
+  // Deep links such as /whitepaper#encryption land on their section.
+  useEffect(() => {
+    if (!hash) return;
+    const el = document.getElementById(decodeURIComponent(hash.slice(1)));
+    el?.scrollIntoView({ block: "start" });
+  }, [hash]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -409,7 +418,23 @@ const Whitepaper = () => {
           </Section>
 
           {/* ─── ENCRYPTION V2 ─── */}
-          <Section title="Encryption Architecture V2">
+          <div id="encryption" className="scroll-mt-24">
+          <Section title="Encryption Architecture V2: Base Encryption">
+            <SubCard title="Base Encryption (always on for direct messages)">
+              <P>
+                Every direct message between two people is sealed device to device. This is <B>Base Encryption</B>, and it is on for everyone by default:
+              </P>
+              <ul className="list-disc pl-5 space-y-1 text-sm text-foreground/70">
+                <li><B>P-256 ECDH session derivation:</B> each app session makes a fresh, non-extractable P-256 key pair. The two devices exchange public halves over their direct link and each derives the same shared secret, which never crosses the wire.</li>
+                <li><B>HKDF to AES-256-GCM:</B> the shared secret goes through HKDF-SHA-256, bound to the conversation, to produce the AES-256-GCM key that seals every line.</li>
+                <li><B>Authenticated metadata:</B> each line&apos;s id, sender, timestamp, sequence and causal vector are bound as additional authenticated data, so a relayed or altered line fails to decrypt and is dropped.</li>
+                <li><B>Identity signatures:</B> when an account is unlocked, the handshake is signed with its identity key and the wallet that anchors its namespace, and a namespace once proven is pinned on this device.</li>
+                <li><B>Zero server custody:</B> no server holds keys or plaintext. Lines travel only over the direct peer link and are stored on each device, sealed again under the account&apos;s own history key.</li>
+              </ul>
+              <P>
+                The optional <Link to="/security/custom-q" className="text-primary underline">Q Encryption</Link> shell can be added on top of a conversation. It wraps lines that Base Encryption has already sealed; it never replaces Base Encryption, and integrity, signatures and verification never depend on it.
+              </P>
+            </SubCard>
             <P>
               Content flows through a multi-stage pipeline with three distinct encryption systems working in concert — a <B>unified content pipeline</B>, a <B>multi-stage V2 encryption protocol</B>, and <B>peer-to-peer transport encryption</B>:
             </P>
@@ -471,6 +496,7 @@ const Whitepaper = () => {
               </SubCard>
             </div>
           </Section>
+          </div>
 
           {/* ─── IDENTITY & KEY MANAGEMENT ─── */}
           <Section title="Two-Key Identity Model">
