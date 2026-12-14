@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { computeUserId, genIdentityKeyPair } from "@/lib/crypto";
 import { signerFromKeys } from "../blockHeader";
 import { memoryCellChainStorage } from "../cellChain/cellChain";
@@ -43,6 +43,17 @@ beforeEach(() => {
   db.clear();
   localStorage.clear();
 });
+
+// The chains below run on an injected clock (T0 + 60 s), but ensureOwnedCoinChain
+// and admitHelper stamp genesis and invites with the wall clock, as they do in
+// the app. The first block must come a beat after genesis, so these tests only
+// passed while the real date was before T0 (they broke on 2026-12-01). Pin the
+// wall clock to T0 so genesis always sits one beat before the chain clock.
+function pinWallClock(t: number) {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(t);
+}
+afterEach(() => { vi.useRealTimers(); });
 
 describe("Share my Chain", () => {
   it("accepts a share signed by the coin's deployer", async () => {
@@ -105,6 +116,7 @@ describe("Start Mining my coin", () => {
     const alice = await newAccount();
     const bob = await newAccount();
     const T0 = Date.parse("2026-12-01T00:00:00Z");
+    pinWallClock(T0);
     const chains = new CellChains(memoryStore(), { storage: memoryCellChainStorage(), difficulty: 1, now: () => T0 + 60_000 });
     const coin = coinFor(alice.userId);
 
@@ -128,6 +140,7 @@ describe("helping mine a shared coin", () => {
     const bob = await newAccount();
     const T0 = Date.parse("2026-12-01T00:00:00Z");
     const clock = { t: T0 + 60_000 };
+    pinWallClock(T0);
     const opts = { storage: memoryCellChainStorage(), difficulty: 1, now: () => clock.t };
     const aliceChains = new CellChains(memoryStore(), opts);
     const bobChains = new CellChains(memoryStore(), { ...opts, storage: memoryCellChainStorage() });

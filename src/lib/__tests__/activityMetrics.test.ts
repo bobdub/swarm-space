@@ -10,6 +10,11 @@ import {
   tiersCrossed,
 } from "../activityMetrics";
 
+/** ISO timestamp for a LOCAL wall-clock time, so day buckets agree in every time zone. */
+function local(y: number, mo: number, d: number, h: number, mi = 0, sec = 0, ms = 0): string {
+  return new Date(y, mo - 1, d, h, mi, sec, ms).toISOString();
+}
+
 function point(series: string, value: number, recordedAt: string): QcmSeriesPoint {
   return { id: crypto.randomUUID(), userId: "u1", series, value, recordedAt, source: "activity" };
 }
@@ -34,27 +39,37 @@ describe("activity weights", () => {
 
 describe("dayKey", () => {
   it("buckets by local calendar day", () => {
-    expect(dayKey("2026-10-19T00:08:00.000Z")).toMatch(/^2026-10-1[89]$/);
+    expect(dayKey(local(2026, 10, 19, 0, 8))).toBe("2026-10-19");
+    expect(dayKey(local(2026, 10, 18, 13))).toBe("2026-10-18");
+  });
+
+  it("splits at local midnight, not UTC midnight", () => {
+    expect(dayKey(local(2026, 10, 18, 23, 59, 59, 999))).toBe("2026-10-18");
+    expect(dayKey(local(2026, 10, 19, 0, 0, 0, 0))).toBe("2026-10-19");
+    // Month and year rollover.
+    expect(dayKey(local(2026, 12, 31, 23, 59, 59, 999))).toBe("2026-12-31");
+    expect(dayKey(local(2027, 1, 1, 0, 0))).toBe("2027-01-01");
   });
 });
 
 describe("aggregateDaily", () => {
   it("sums weighted scores per series per day and computes D", () => {
     const points = [
-      point("posts", 1, "2026-10-18T10:00:00Z"),
-      point("posts", 2, "2026-10-18T12:00:00Z"),
-      point("comments", 0.05, "2026-10-18T13:00:00Z"),
-      point("mining", 0.01, "2026-10-19T09:00:00Z"),
+      point("posts", 1, local(2026, 10, 18, 0, 0)),
+      point("posts", 2, local(2026, 10, 18, 12)),
+      point("comments", 0.05, local(2026, 10, 18, 23, 59, 59, 999)),
+      point("mining", 0.01, local(2026, 10, 19, 0, 0)),
       // legacy series must be ignored
-      point("content", 25, "2026-10-18T10:00:00Z"),
+      point("content", 25, local(2026, 10, 18, 10)),
     ];
     const daily = aggregateDaily(points);
     expect(daily).toHaveLength(2);
-    const d18 = daily.find((d) => d.day === dayKey("2026-10-18T10:00:00Z"))!;
+    expect(daily.map((d) => d.day)).toEqual(["2026-10-18", "2026-10-19"]);
+    const d18 = daily.find((d) => d.day === "2026-10-18")!;
     expect(d18.series.posts).toBe(3);
     expect(d18.series.comments).toBeCloseTo(0.05);
     expect(d18.total).toBeCloseTo(3.05);
-    const d19 = daily.find((d) => d.day === dayKey("2026-10-19T09:00:00Z"))!;
+    const d19 = daily.find((d) => d.day === "2026-10-19")!;
     expect(d19.series.mining).toBeCloseTo(0.01);
     expect(d19.total).toBeCloseTo(0.01);
   });
