@@ -186,6 +186,10 @@ describe("block reward is the only issuance", () => {
   it("matures the reward in the cached confirmed balance as blocks are appended", async () => {
     const chain = await minedChain(1, "me");
     expect(chain.getConfirmedBalance("me")).toBe(0);
+    // Maturity is about block count, not proof of work. At the real difficulty the
+    // 20 blocks below cost a random 1-2+ minutes of hashing and timed out on busy
+    // machines, so they are mined at difficulty 1.
+    (chain as unknown as { difficulty: number }).difficulty = 1;
     for (let i = 0; i < 20; i++) {
       chain.addTransaction(tx(`fill-${i}`) as never);
       await chain.minePendingTransactions("other");
