@@ -125,6 +125,26 @@ describe('lobby beacon', () => {
     newcomer.stop();
   });
 
+  it('does not dial a hello that arrives after Auto-connect was switched off', async () => {
+    const server = new FakeSignaling();
+    const veteranMesh = fakeMesh('peer-veteran0002', ['peer-friend00002']);
+    const veteran = new LobbyBeacon(() => veteranMesh, server.make, () => 0);
+    veteran.start();
+    await flush();
+
+    let auto = true;
+    const newcomerMesh = { ...fakeMesh('peer-newcomer002'), isAutoConnectEnabled: () => auto };
+    const dials: string[] = [];
+    newcomerMesh.dialViaBus = (id: string) => { dials.push(id); return true; };
+    const newcomer = new LobbyBeacon(() => newcomerMesh, server.make, () => 0);
+    newcomer.start();
+    auto = false; // switched off while the probe is still opening
+    await flush();
+    expect(dials).toEqual([]);
+    veteran.stop();
+    newcomer.stop();
+  });
+
   it('lets two newcomers find each other', async () => {
     const server = new FakeSignaling();
     let t = 0;

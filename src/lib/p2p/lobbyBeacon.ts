@@ -22,6 +22,7 @@
  * offers at once (glare).
  */
 
+import { DEFAULT_ICE_SERVERS } from './iceServers';
 import { getSwarmMeshStandalone } from './swarmMesh.standalone';
 
 export const LOBBY_SLOT_COUNT = 4;
@@ -105,7 +106,8 @@ export interface LobbyMesh {
 async function defaultPeerFactory(id: string): Promise<LobbyPeer> {
   const Peer = (await import('peerjs')).default;
   const { host, port, secure, path } = getSwarmMeshStandalone().getSignalingEndpoint();
-  return new Peer(id, { debug: 0, host, port, secure, path }) as unknown as LobbyPeer;
+  // Same ICE servers as the mesh, so networks that need its TURN can still reach the lobby.
+  return new Peer(id, { debug: 0, host, port, secure, path, config: { iceServers: DEFAULT_ICE_SERVERS } }) as unknown as LobbyPeer;
 }
 
 export class LobbyBeacon {
@@ -251,7 +253,8 @@ export class LobbyBeacon {
           if (!hello || hello.peerId === selfId || dialed.has(hello.peerId)) return;
           dialed.add(hello.peerId);
           const m = this.mesh();
-          if (m.isBlocked(hello.peerId) || m.getConnectedPeerIds().includes(hello.peerId)) return;
+          // Recheck: Auto-connect may have been switched off while the probe ran.
+          if (!m.isAutoConnectEnabled() || m.isBlocked(hello.peerId) || m.getConnectedPeerIds().includes(hello.peerId)) return;
           console.log(`${LOG} 🔗 Lobby slot ${slot} → dialing ${hello.peerId.slice(0, 16)}`);
           m.dialViaBus(hello.peerId, 'exchange');
         });
