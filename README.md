@@ -32,7 +32,7 @@ The mesh itself has a voice. A network-wide entity evolves through six brain-dev
 - **Virtual Hub & Builder Bar** — Every project owns a walkable 3D room; members can drag walls, doors, windows, roofs, and floor tiles from a Sims-style Builder Bar with magnetic edge-snapping. Pieces persist on the project and sync to peers.
 - **Credits, Mining & Token Economy** — Earn genesis credits, mine SWARM, tip peers, deploy creator tokens, engrave content onto mined coins, run private cell chains, and trade on the Market. The on-device blockchain records everything as signed NFT transactions.
 - **Streaming & Video Rooms** — Live streaming with WebRTC, room discovery, recording, and invite flows — all peer-to-peer.
-- **Verification & Achievements** — Human verification via entropy games, achievement badges, and medal systems that reward genuine participation.
+- **Achievements** — Achievement badges and milestones that reward genuine participation. The earlier human-verification games are retired; medals already earned stay on profiles and in backups.
 - **Moderation & Content Safety** — Automated scoring, alert dashboards, blocklists with persistence, and community-driven content moderation.
 
 ---
@@ -105,10 +105,10 @@ Two devices can also be merged with the **Sovereign Account Merge** handshake (`
 ### Installation
 
 ```bash
-git clone https://github.com/your-username/imagination-network.git
-cd imagination-network
-bun install           # bun.lock is the only lockfile
-npm run dev           # or: bun dev
+git clone https://github.com/bobdub/swarm-space.git
+cd swarm-space
+bun install           # reads bun.lock (the lockfile Lovable keeps up to date)
+bun run dev           # or, with npm: npm ci && npm run dev (reads package-lock.json)
 ```
 
 Open [http://localhost:8080](http://localhost:8080).
@@ -133,7 +133,7 @@ src/
 │   ├── streaming/        # Live rooms, recording, invites
 │   ├── wallet/           # Mining, tokens, NFTs, chain switching
 │   ├── moderation/       # Alert tables, summary cards
-│   ├── verification/     # Human verification games
+│   ├── verification/     # Retired verification prompt (kept for reference)
 │   └── onboarding/       # Signup wizard, walkthrough, swarm approval
 ├── contexts/             # React providers (P2P, Streaming, Preview, Onboarding)
 ├── hooks/                # Domain hooks (useAuth, useP2P, useStreaming, etc.)
@@ -145,7 +145,7 @@ src/
 │   ├── storage/          # Provider abstraction, scrub jobs, archive fallback
 │   ├── streaming/        # WebRTC bridge, recording store
 │   ├── uqrc/             # Consciousness engine, personality, state
-│   └── verification/     # Entropy, proofs, medals
+│   └── verification/     # Historical verification medals and records
 ├── pages/                # Route-aligned page components
 └── types/                # Shared TypeScript interfaces
 

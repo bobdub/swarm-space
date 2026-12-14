@@ -17,10 +17,17 @@
  * - The host must be serving a release at least as new as the claim and
  *   newer than this tab. A spoofed claim (release 99999) fails that check
  *   and is dropped silently.
- * - Each claimed release is checked at most once per tab (a host read
- *   that fails outright forgets the claim so a later one can retry). Claims that
- *   arrive while a read is in flight are answered together by the next
- *   read. There are no timers.
+ * - A peer can announce a release before this host has published it (it
+ *   loaded the build from a faster host or a fresh deploy). That claim is
+ *   only "not backed yet", not settled: LATER announcements of it may ask
+ *   the host again, at most `MAX_HOST_READS_PER_RELEASE` times per release
+ *   per tab. Rechecks back off by announcement count, not by clock: after
+ *   the k-th read the next one needs 2^(k-1) further announcements (1, 2,
+ *   then 4), so a spoofed release costs a few reads per tab, never a stream
+ *   of them. A host read that fails outright forgets the claim so a later
+ *   one can retry. Claims that arrive while a read is in flight are
+ *   answered together by the next read. There are no timers or time-based
+ *   throttles: nothing is polled, every read follows a peer's announcement.
  * - A claim at or below a release the host has already shown is confirmed
  *   by that read, with no new request.
  * - A peer on a release this host has not deployed (another host, a
@@ -50,6 +57,8 @@ const MAX_ID_LENGTH = 64;
 export const MAX_RELEASE = 10_000_000;
 /** Remembered spoofed claims; a bounded set so a noisy peer cannot grow it. */
 const MAX_REJECTED = 64;
+/** Host reads one claimed release may cost this tab, first read included. */
+export const MAX_HOST_READS_PER_RELEASE = 4;
 const RELOAD_ATTEMPT_KEY = 'swarm-app-release-reload-attempt';
 
 /** True when `a` is a later release than `b`. */
@@ -122,8 +131,12 @@ export class AppVersionWatch {
   private inFlight = new Set<number>();
   /** Newest release the host itself has shown this tab. */
   private hostRelease: ReleaseStamp | null = null;
-  /** Claims the host did not back (spoofed, or another host's build). */
-  private rejected = new Set<number>();
+  /**
+   * Claims the host did not back yet (spoofed, another host's build, or a
+   * release this host has not published yet), with how often the host was
+   * asked about each and how many announcements arrived since the last read.
+   */
+  private rejected = new Map<number, { reads: number; since: number }>();
   /** Release the person said "Not now" to in this tab. */
   private dismissed: ReleaseStamp | null = null;
 
@@ -160,7 +173,13 @@ export class AppVersionWatch {
       return false;
     }
     const r = claim.release;
-    if (this.rejected.has(r) || this.pending.has(r) || this.inFlight.has(r)) return false;
+    if (this.pending.has(r) || this.inFlight.has(r)) return false;
+    const unbacked = this.rejected.get(r);
+    if (unbacked) {
+      if (unbacked.reads >= MAX_HOST_READS_PER_RELEASE) return false;
+      unbacked.since += 1;
+      if (unbacked.since < 2 ** (unbacked.reads - 1)) return false;
+    }
     this.pending.add(r);
     // A read in flight answers older claims; this one rides the next read.
     if (this.checking) return false;
@@ -202,9 +221,11 @@ export class AppVersionWatch {
 
   private reject(release: number): void {
     // Silent: a failed claim never reaches the person.
-    this.rejected.add(release);
+    const prior = this.rejected.get(release);
+    this.rejected.delete(release); // re-insert so eviction drops the stalest claim
+    this.rejected.set(release, { reads: (prior?.reads ?? 0) + 1, since: 0 });
     if (this.rejected.size > MAX_REJECTED) {
-      const oldest = this.rejected.values().next().value;
+      const oldest = this.rejected.keys().next().value;
       if (oldest !== undefined) this.rejected.delete(oldest);
     }
   }
