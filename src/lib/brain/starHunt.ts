@@ -7,8 +7,8 @@
  * ordinary stars. The sky
  * draws no figure lines and the figure's stars are only a little brighter
  * than the rest, so the chart's shape and a loose hint are what make it
- * findable. Clicking or tapping the figure in the sky, holding your gaze on
- * it, or naming it in your star log while it sits in view logs the find.
+ * findable. Clicking or tapping the figure in the sky, or holding your gaze
+ * on it, logs the find.
  *
  * Everything here is a pure function of the shared Earth clock and the
  * village's site, so every peer gets the same hints on the same night.

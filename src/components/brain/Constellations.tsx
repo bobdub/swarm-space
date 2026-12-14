@@ -32,13 +32,6 @@ const SKY_RADIUS = 75 * WORLD_SCALE;
 /** The hunt checks your gaze five times a second, not every frame. */
 const HUNT_STEP_S = 0.2;
 const MIN_SIN_ALT = Math.sin(MIN_FIND_ALTITUDE_DEG * Math.PI / 180);
-/**
- * How close (degrees) to the middle of your view a figure's centre must be
- * for the star log to accept "I see it". Looser than the gaze hold because
- * you have named the figure yourself; the figures sit 45°+ apart, so it
- * never matches the wrong one.
- */
-const SPOT_CONE_DEG = 12;
 /** A press that moves further than this (px) is a look-drag, not a click. */
 const CLICK_SLOP_PX = 8;
 /** A press held longer than this (ms) is not a click either. */
@@ -198,10 +191,8 @@ export function Constellations() {
     const night = nightIndexAt(getEarthPoseTime());
     const indoors = isIndoors();
     const dark = starOpacity >= MIN_FIND_STAR_OPACITY;
-    // Which figure sits in your view, and which unfound one your gaze holds.
+    // Which unfound figure, high enough to count, your gaze holds.
     let target: string | null = null;
-    let inView: string | null = null;
-    let tooLow: string | null = null;
     if (dark && !indoors) {
       const ux = camPos[0] - pose.center[0];
       const uy = camPos[1] - pose.center[1];
@@ -210,18 +201,15 @@ export function Constellations() {
       camera.getWorldDirection(h.forward);
       const fwd: Vec3 = [h.forward.x, h.forward.y, h.forward.z];
       let best = FIND_CONE_DEG;
-      let bestSpot = SPOT_CONE_DEG;
       for (const [id, centre] of centres) {
         const sinAlt = (centre[0] * ux + centre[1] * uy + centre[2] * uz) / ul;
         const off = gazeOffsetDeg(fwd, centre);
-        if (off > bestSpot) continue;
-        if (sinAlt < MIN_SIN_ALT) { tooLow = id; continue; }
-        bestSpot = off;
-        inView = id;
-        if (off <= best && !foundTonight(id, night)) { best = off; target = id; }
+        if (off > best || sinAlt < MIN_SIN_ALT || foundTonight(id, night)) continue;
+        best = off;
+        target = id;
       }
     }
-    setSkyView({ night, dark, indoors, inView, tooLow: inView ? null : tooLow });
+    setSkyView({ night, dark, indoors });
     // Moving from one figure to another starts the hold over.
     if (target !== h.target) h.gaze = { held: 0, found: false };
     h.target = target;

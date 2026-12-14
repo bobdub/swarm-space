@@ -24,7 +24,7 @@ import {
   villageNoonOffset,
   villagePlace,
 } from '../starHunt';
-import { foundTonight, getStarHunt, logFind, logPointedFigure, logSighting, resetStarHuntForTests, setSkyView } from '../starHuntStore';
+import { foundTonight, getStarHunt, logFind, logPointedFigure, resetStarHuntForTests } from '../starHuntStore';
 
 describe('star hunt: tonight’s sky', () => {
   it('counts nights noon to noon, so the chart never changes in the dark', () => {
@@ -172,24 +172,7 @@ describe('star hunt: finding by gaze', () => {
     expect(logFind('cat', 9)).toEqual({ firstNight: 5, lastNight: 9, count: 2 });
   });
 
-  it('logs a named sighting only when that figure is in view, outside, after dark', () => {
-    const view = { night: 7, dark: true, indoors: false, inView: 'cat', tooLow: null };
-    setSkyView({ ...view, indoors: true });
-    expect(logSighting('cat')).toBe('indoors');
-    setSkyView({ ...view, dark: false });
-    expect(logSighting('cat')).toBe('daylight');
-    setSkyView(view);
-    expect(logSighting('dragon')).toBe('not-in-view');
-    setSkyView({ ...view, inView: null, tooLow: 'dragon' });
-    expect(logSighting('dragon')).toBe('too-low');
-    setSkyView(view);
-    expect(logSighting('cat')).toBe('logged');
-    expect(foundTonight('cat', 7)).toBe(true);
-    expect(logSighting('cat')).toBe('already');
-    expect(getStarHunt().log.dragon).toBeUndefined();
-  });
-
-  it('logs a clicked figure under the same rules as the star log', () => {
+  it('logs a clicked figure only outdoors, after dark, high enough, once a night', () => {
     const at = { night: 3, dark: true, indoors: false, highEnough: true };
     expect(logPointedFigure('cat', { ...at, indoors: true })).toBe('indoors');
     expect(logPointedFigure('cat', { ...at, dark: false })).toBe('daylight');

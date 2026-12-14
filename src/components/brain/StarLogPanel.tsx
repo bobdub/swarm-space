@@ -1,11 +1,10 @@
 import { useMemo } from 'react';
-import { toast } from 'sonner';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CONSTELLATIONS, type ConstellationChart } from '@/lib/brain/constellations';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import { isUpTonight, nightIndexAt, sightingHint, sightingPath, sightingsForNight } from '@/lib/brain/starHunt';
-import { SIGHTING_TEXT, logSighting, useSkyView, useStarHunt } from '@/lib/brain/starHuntStore';
+import { useSkyView, useStarHunt } from '@/lib/brain/starHuntStore';
 
 /** The figure as a tiny chart, drawn like the boards. */
 function FigureGlyph({ chart }: { chart: ConstellationChart }) {
@@ -34,8 +33,7 @@ function FigureGlyph({ chart }: { chart: ConstellationChart }) {
 /**
  * The star log: every constellation, whether you have logged it, and
  * tonight's hint for it. Outside after dark you click or tap a figure in
- * the sky to log it, or put it in the middle of your view and tap "I see it"
- * here. The log lives on this device.
+ * the sky to log it. The log lives on this device.
  */
 export function StarLogPanel({ onClose }: { onClose: () => void }) {
   const { log } = useStarHunt();
@@ -45,13 +43,6 @@ export function StarLogPanel({ onClose }: { onClose: () => void }) {
   const night = nightIndexAt(getEarthPoseTime());
   const sightings = sightingsForNight(night);
   const logged = CONSTELLATIONS.filter((c) => log[c.id]).length;
-  const canLook = view.dark && !view.indoors;
-
-  const tryLog = (chart: ConstellationChart) => {
-    const result = logSighting(chart.id);
-    // A success raises its own toast from the star hunt HUD.
-    if (result !== 'logged') toast(SIGHTING_TEXT[result], { id: 'star-log' });
-  };
 
   return (
     <div
@@ -73,7 +64,7 @@ export function StarLogPanel({ onClose }: { onClose: () => void }) {
           ? 'Step outside after dark and click or tap a figure in the sky to log it. The charts in the bar show where each one is tonight.'
           : !view.dark
             ? 'The stars are out from dusk to dawn. Read the charts in the bar to learn the shapes and where to look tonight.'
-            : 'Close this log and click or tap a figure in the sky to log it. Or put it in the middle of your view and tap “I see it” next to its name.'}
+            : 'Close this log and click or tap a figure in the sky to log it.'}
       </p>
       <ul className="space-y-2">
         {CONSTELLATIONS.map((chart) => {
@@ -97,16 +88,6 @@ export function StarLogPanel({ onClose }: { onClose: () => void }) {
                   </div>
                 )}
               </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={!canLook || tonight}
-                onClick={() => tryLog(chart)}
-                className="h-8 shrink-0 border-[#c9a24a]/50 bg-transparent px-2 text-xs text-[#f4c46a] hover:bg-[#c9a24a]/15"
-              >
-                {tonight ? 'Logged' : 'I see it'}
-              </Button>
             </li>
           );
         })}
