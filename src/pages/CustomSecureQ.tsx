@@ -46,7 +46,9 @@ export default function CustomSecureQ() {
         Probes are padded to the size of real traffic: a Hollow Coin container if you hold an empty coin, else a Credit ledger record if you
         have Credits, else a small ping. Only the size is borrowed. Probes carry random padding, never coin, ledger or wallet data, and every
         calibration message is sealed with the Base Encryption key. Every stamp, tick and transit is read on the
-        network epoch clock that connected peers already share (the Cadence Clock), so a phone whose own clock is off still calibrates. A link slower than 10 seconds cannot entangle and stays on
+        network epoch clock that connected peers already share (the Cadence Clock), so a phone whose own clock is off still calibrates. Right after a connection opens that shared clock may still be easing in;
+        if the two one-way times disagree by more than the link could explain, calibration stays on Base Encryption and asks you to try again
+        in a moment. A link slower than 10 seconds cannot entangle and stays on
         Base Encryption, as does any calibration that does not finish within 15 seconds.
       </p>
 

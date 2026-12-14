@@ -37,6 +37,7 @@ import {
   PROBES_PER_LOOP,
   PROBE_PAD_BYTES,
   TensionBuffer,
+  clocksSettled,
   deriveMetric,
   isCustomSecureQEnabled,
   measureLoop,
@@ -72,6 +73,12 @@ const Q_DISCARD_RETRY_BASE_MS = 1_000;
 const Q_DISCARD_RETRY_LIMIT = 5;
 /** Calibration id of a sever that ends any shell this session holds (we have none to name). */
 const SEVER_ANY = '*';
+/** Sever reasons about the link itself, shown to both sides as sent (anything else reads "They un-entangled."). */
+const SHARED_SEVER_REASONS = new Set([
+  'Network clocks are still settling. Try again in a moment.',
+  'The link is too slow to entangle.',
+  'Calibration failed.',
+]);
 /** At most one no-shell sever per link in this window. */
 const NO_SHELL_SEVER_EVERY_MS = 2_000;
 
@@ -331,6 +338,14 @@ const qctlAad = (conversationId: string, senderId: string) =>
 
 function randomToken(bytes = 16): string {
   return arrayBufferToBase64(crypto.getRandomValues(new Uint8Array(bytes)).buffer);
+}
+
+/**
+ * The first release's peers require a finite `offsetMs` in the matrix. On the
+ * shared network clock the offset is 0, so send that and stay readable to them.
+ */
+function legacyMatrix(m: LoopMeasure): LoopMeasure & { offsetMs: number } {
+  return { ...m, offsetMs: 0 };
 }
 
 function isLoopMeasure(v: unknown): v is LoopMeasure {
@@ -1110,7 +1125,7 @@ export class DirectMessenger {
         if (q.phase === 'requested') this.resetQ(peerId, 'They declined the request.');
         return;
       case 'sever':
-        this.resetQ(peerId, ctl.reason === 'calibration timed out' ? 'Calibration timed out.' : 'They un-entangled.');
+        this.resetQ(peerId, SHARED_SEVER_REASONS.has(ctl.reason ?? '') ? ctl.reason! : ctl.reason === 'calibration timed out' ? 'Calibration timed out.' : 'They un-entangled.');
         return;
       case 'accept':
         if (q.phase !== 'requested' || q.role !== 'initiator') return;
@@ -1150,7 +1165,7 @@ export class DirectMessenger {
         if (q.role === 'responder') {
           q.loop = 3;
           this.emitQ(peerId);
-          await this.sendQCtl(peerId, { t: 'matrix', cal: q.cal, m });
+          await this.sendQCtl(peerId, { t: 'matrix', cal: q.cal, m: legacyMatrix(m) });
         } else if (q.theirs) {
           await this.completeMatrix(peerId, q, session);
         }
@@ -1171,6 +1186,10 @@ export class DirectMessenger {
   /** Loop 3: derive the shared metric and seed from both timing matrices. */
   private async completeMatrix(peerId: string, q: QState, session: InternalSession): Promise<void> {
     if (!q.mine || !q.theirs || !q.nonceA || !q.nonceB) return;
+    if (!clocksSettled(q.mine, q.theirs)) {
+      await this.unentangle(peerId, 'Network clocks are still settling. Try again in a moment.');
+      return;
+    }
     const metric = deriveMetric(q.mine, q.theirs);
     if (!metric) {
       await this.unentangle(peerId, 'The link is too slow to entangle.');
@@ -1184,7 +1203,7 @@ export class DirectMessenger {
     if (q.role === 'initiator') {
       // Answer the responder's matrix; we lock when they confirm.
       this.emitQ(peerId);
-      await this.sendQCtl(peerId, { t: 'matrix', cal: q.cal, m: q.mine });
+      await this.sendQCtl(peerId, { t: 'matrix', cal: q.cal, m: legacyMatrix(q.mine) });
     } else {
       this.enterEntangled(peerId, q);
       await this.sendQCtl(peerId, { t: 'lock', cal: q.cal });

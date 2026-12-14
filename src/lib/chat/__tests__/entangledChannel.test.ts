@@ -309,4 +309,15 @@ describe('entangled channel (Q Encryption over Base Encryption)', () => {
       spy.mockRestore();
     }
   });
+
+  it('stays on Base while the shared clocks are still settling', async () => {
+    const link = delayedLink();
+    const { alice, bob } = pair(link, true, () => false, { alice: () => Date.now(), bob: () => Date.now() + 200 });
+    await alice.connect('peer-b');
+    await settle();
+    await alice.requestEntanglement('peer-b');
+    await until(() => alice.getQStatus('peer-b').phase === 'base' && bob.getQStatus('peer-a').phase === 'base');
+    expect(alice.getQStatus('peer-b').reason).toMatch(/clocks are still settling/);
+    expect(bob.getQStatus('peer-a').reason).toMatch(/clocks are still settling/);
+  });
 });

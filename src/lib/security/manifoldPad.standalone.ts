@@ -186,6 +186,25 @@ export interface QMetric {
 }
 
 /**
+ * How far apart the two network clocks still read. On one shared clock both
+ * one-way transits of a link are about equal; a gap between them is clock
+ * disagreement (e.g. right after a connection opens, while the Cadence
+ * Clock is still easing in), not latency.
+ */
+export function clockGapMs(a: LoopMeasure, b: LoopMeasure): number {
+  return Math.abs(a.forwardMs - b.forwardMs);
+}
+
+/**
+ * True once the shared clocks agree well enough to time a window on: the
+ * gap stays within σ's floor or half the slower round trip, whichever is
+ * larger. Otherwise entangling would discard genuine lines.
+ */
+export function clocksSettled(a: LoopMeasure, b: LoopMeasure): boolean {
+  return clockGapMs(a, b) <= Math.max(SIGMA_FLOOR_MS, Math.max(a.rttMs, b.rttMs) / 2);
+}
+
+/**
  * Loop 3: ℓ_min = min(Δt_A→B, Δt_B→A), ℓ_max = max(RTT_A, RTT_B) + σ.
  * Symmetric in its arguments, so both peers derive the same metric. Null
  * when the link is too slow to entangle.

@@ -3,6 +3,7 @@ import {
   MAX_HORIZON_MS,
   SIGMA_FLOOR_MS,
   TensionBuffer,
+  clocksSettled,
   deriveMetric,
   measureLoop,
   openOuterShell,
@@ -53,6 +54,16 @@ describe('3-loop calibration', () => {
     expect(m.lMaxMs).toBe(170); // max(RTT_A, RTT_B) + σ
     const quiet = deriveMetric({ ...a, spreadMs: 0 }, { ...a, spreadMs: 0 })!;
     expect(quiet.sigmaMs).toBe(SIGMA_FLOOR_MS);
+  });
+
+  it('refuses to lock while the shared clocks still disagree', () => {
+    // 20 ms RTT, but the clocks are 200 ms apart: 210 ms one way, 0 the other.
+    const a = { rttMs: 20, forwardMs: 210, spreadMs: 2 };
+    const b = { rttMs: 20, forwardMs: 0, spreadMs: 2 };
+    expect(clocksSettled(a, b)).toBe(false);
+    expect(clocksSettled({ ...a, forwardMs: 12 }, { ...b, forwardMs: 8 })).toBe(true);
+    // A slow, lopsided route is not mistaken for clock error.
+    expect(clocksSettled({ rttMs: 400, forwardMs: 260, spreadMs: 0 }, { rttMs: 400, forwardMs: 140, spreadMs: 0 })).toBe(true);
   });
 
   it('refuses a link slower than the horizon cap', () => {
