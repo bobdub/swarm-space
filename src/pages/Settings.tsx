@@ -69,6 +69,7 @@ import {
   type LoadingPriority,
 } from "@/lib/settings/loadingPriority";
 import { LoadingChainEditor } from "@/components/settings/LoadingChainEditor";
+import { wipeLocalDatabases, describeLocalWipe, type LocalWipeSummary } from "@/lib/account/localWipe";
 
 const Settings = () => {
   useScrollToHash();
@@ -94,6 +95,32 @@ const Settings = () => {
   const [deletePassphrase, setDeletePassphrase] = useState("");
   const [needsDeletePassphrase, setNeedsDeletePassphrase] = useState(false);
   const [deleteLocalOnly, setDeleteLocalOnly] = useState(false);
+  // Set when the local wipe could not be confirmed; the account is not reported deleted.
+  const [deleteWipeIssue, setDeleteWipeIssue] = useState<LocalWipeSummary | null>(null);
+  // Local part of Delete Account. Says "removed from this device" only when the
+  // browser confirms every database is gone; otherwise it explains what is left
+  // and keeps the panel open with a retry. Peer copies are never claimed deleted.
+  const finishLocalDelete = async () => {
+    setDeleting(true);
+    try {
+      if (typeof caches !== "undefined") {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+    } catch { /* caches hold no account data; ignore */ }
+    const summary = describeLocalWipe(await wipeLocalDatabases());
+    if (summary.ok) {
+      setDeleteWipeIssue(null);
+      toast.success("Account removed from this device. Redirecting…");
+      // Hard-reload to a clean origin so React state and
+      // every singleton are torn down with the data.
+      setTimeout(() => { window.location.replace("/"); }, 400);
+      return;
+    }
+    setDeleteWipeIssue(summary);
+    toast.error("Account not fully removed from this device");
+    setDeleting(false);
+  };
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
@@ -812,6 +839,24 @@ const Settings = () => {
                       </label>
                     </div>
                   )}
+                  {deleteWipeIssue && (
+                    <div role="alert" className="space-y-2 rounded-lg border border-destructive/50 bg-destructive/10 p-3 text-sm">
+                      <p>{deleteWipeIssue.message}</p>
+                      <p className="text-xs text-foreground/60">
+                        Your sign-in and settings on this device were cleared; the items above are what remains.
+                      </p>
+                      <div className="flex justify-end gap-2">
+                        {deleteWipeIssue.canRetry && (
+                          <Button type="button" size="sm" variant="destructive" disabled={deleting} onClick={() => { void finishLocalDelete(); }}>
+                            {deleting ? "Retrying…" : "Retry"}
+                          </Button>
+                        )}
+                        <Button type="button" size="sm" variant="outline" disabled={deleting} onClick={() => { window.location.replace("/"); }}>
+                          Leave anyway
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                   <div className="flex justify-end gap-2">
                     <Button
                       type="button"
@@ -823,14 +868,14 @@ const Settings = () => {
                         setNeedsDeletePassphrase(false);
                         setDeleteLocalOnly(false);
                       }}
-                      disabled={deleting}
+                      disabled={deleting || deleteWipeIssue !== null}
                     >
                       Cancel
                     </Button>
                     <Button
                       type="button"
                       variant="destructive"
-                      disabled={deleteConfirm !== "DELETE" || deleting}
+                      disabled={deleteConfirm !== "DELETE" || deleting || deleteWipeIssue !== null}
                       onClick={async () => {
                         setDeleting(true);
                         try {
@@ -859,7 +904,7 @@ const Settings = () => {
                             const { issueAccountTombstone } = await import("@/lib/p2p/contentLifecycle");
                             const sent = await issueAccountTombstone(privateKey);
                             if (sent && sent.peersReached > 0) {
-                              toast.message(`Told ${sent.peersReached} connected peer(s) to remove your posts.`);
+                              toast.message(`Asked ${sent.peersReached} connected peer(s) to remove your posts. Copies elsewhere can't be confirmed from here.`);
                               // Give the data channels a moment to flush before the wipe.
                               await new Promise((resolve) => setTimeout(resolve, 1500));
                             } else {
@@ -869,35 +914,9 @@ const Settings = () => {
                           // 1. Wipe localStorage + sessionStorage entirely.
                           try { localStorage.clear(); } catch { /* ignore */ }
                           try { sessionStorage.clear(); } catch { /* ignore */ }
-                          // 2. Drop every IndexedDB owned by this origin (best-effort).
-                          try {
-                            if (typeof indexedDB !== "undefined" && "databases" in indexedDB) {
-                              const dbs = await (indexedDB as IDBFactory & { databases: () => Promise<{ name?: string }[]> }).databases();
-                              await Promise.all(
-                                dbs.map(({ name }) =>
-                                  name
-                                    ? new Promise<void>((resolve) => {
-                                        const req = indexedDB.deleteDatabase(name);
-                                        req.onsuccess = () => resolve();
-                                        req.onerror = () => resolve();
-                                        req.onblocked = () => resolve();
-                                      })
-                                    : Promise.resolve(),
-                                ),
-                              );
-                            }
-                          } catch { /* ignore */ }
-                          // 3. Surface any caches.
-                          try {
-                            if (typeof caches !== "undefined") {
-                              const keys = await caches.keys();
-                              await Promise.all(keys.map((k) => caches.delete(k)));
-                            }
-                          } catch { /* ignore */ }
-                          toast.success("Account deleted — redirecting…");
-                          // Hard-reload to a clean origin so React state and
-                          // every singleton are torn down with the data.
-                          setTimeout(() => { window.location.replace("/"); }, 400);
+                          // 2-3. Drop every IndexedDB and cache owned by this origin, and
+                          //      only report success once the browser confirms it.
+                          await finishLocalDelete();
                         } catch (err) {
                           console.error("[Settings] delete failed:", err);
                           toast.error("Delete failed — try again");
