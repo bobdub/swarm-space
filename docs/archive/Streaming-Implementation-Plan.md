@@ -1,6 +1,6 @@
 # Swarm Space Streaming Implementation Plan
 
-This plan translates the architecture defined in [`docs/Streaming.md`](./Streaming.md) into actionable engineering work. It focuses on delivering live audio/video rooms that can be created from profile and project feeds, optionally promoted to live posts, and extended with recording and moderation controls.
+This plan translates the architecture defined in [`docs/Streaming.md`](https://github.com/bobdub/swarm-space/blob/c6ebd678b1a742c4dc8b0675601debcd6ac021cd/docs/Streaming.md) (removed in Nov 2025; link goes to its last version) into actionable engineering work. It focuses on delivering live audio/video rooms that can be created from profile and project feeds, optionally promoted to live posts, and extended with recording and moderation controls.
 
 ## Objectives
 
