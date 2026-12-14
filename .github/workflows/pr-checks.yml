@@ -1,0 +1,78 @@
+name: PR checks
+
+# Runs on every pull request into main. It installs exactly as Lovable does
+# (Bun, from bun.lock) on a clean runner, then typechecks, builds and runs the
+# tests in UTC and in Pacific/Auckland, where local midnight is far from UTC
+# midnight, so day-boundary bugs show up.
+#
+# It never runs on pushes to main, so Lovable's direct commits and the
+# release bot (bump-release.yml) are untouched. It only reads the repository.
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Install, typecheck, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install (frozen bun.lock)
+        run: bash scripts/ci-bun-install.sh
+
+      - name: Typecheck
+        run: |
+          npx tsc -p tsconfig.app.json --noEmit
+          npx tsc -p tsconfig.node.json --noEmit
+          npx tsc -p tsconfig.capsule.json --noEmit
+
+      - name: Build
+        run: npx vite build
+
+  test:
+    name: Tests (${{ matrix.tz }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        tz: [UTC, Pacific/Auckland]
+    env:
+      TZ: ${{ matrix.tz }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install (frozen bun.lock)
+        run: bash scripts/ci-bun-install.sh
+
+      - name: Show time zone
+        run: date
+
+      - name: Tests
+        run: npx vitest run
