@@ -32,10 +32,12 @@ import {
   type DmSigner,
   type SealedText,
 } from './dmIdentity';
+import { networkNow } from '../time/networkClock';
 import {
   PROBES_PER_LOOP,
   PROBE_PAD_BYTES,
   TensionBuffer,
+  clocksSettled,
   deriveMetric,
   isCustomSecureQEnabled,
   measureLoop,
@@ -71,6 +73,12 @@ const Q_DISCARD_RETRY_BASE_MS = 1_000;
 const Q_DISCARD_RETRY_LIMIT = 5;
 /** Calibration id of a sever that ends any shell this session holds (we have none to name). */
 const SEVER_ANY = '*';
+/** Sever reasons about the link itself, shown to both sides as sent (anything else reads "They un-entangled."). */
+const SHARED_SEVER_REASONS = new Set([
+  'Network clocks are still settling. Try again in a moment.',
+  'The link is too slow to entangle.',
+  'Calibration failed.',
+]);
 /** At most one no-shell sever per link in this window. */
 const NO_SHELL_SEVER_EVERY_MS = 2_000;
 
@@ -126,6 +134,11 @@ export interface DirectMessageIdentity {
    * Defaults to the saved switch on this device.
    */
   autoAcceptEntanglement?: () => boolean;
+  /**
+   * The shared network epoch clock that stamps, ticks and times the Q shell.
+   * Defaults to `networkNow()`, which every connected peer already agrees on.
+   */
+  epochNow?: () => number;
   /** Payload weight for calibration probes, best available first. */
   probeWeight?: () => ProbeWeight | Promise<ProbeWeight>;
   /**
@@ -327,10 +340,18 @@ function randomToken(bytes = 16): string {
   return arrayBufferToBase64(crypto.getRandomValues(new Uint8Array(bytes)).buffer);
 }
 
+/**
+ * The first release's peers require a finite `offsetMs` in the matrix. On the
+ * shared network clock the offset is 0, so send that and stay readable to them.
+ */
+function legacyMatrix(m: LoopMeasure): LoopMeasure & { offsetMs: number } {
+  return { ...m, offsetMs: 0 };
+}
+
 function isLoopMeasure(v: unknown): v is LoopMeasure {
   if (!v || typeof v !== 'object') return false;
   const m = v as Record<string, unknown>;
-  return ['rttMs', 'forwardMs', 'offsetMs', 'spreadMs'].every((k) => typeof m[k] === 'number' && Number.isFinite(m[k] as number))
+  return ['rttMs', 'forwardMs', 'spreadMs'].every((k) => typeof m[k] === 'number' && Number.isFinite(m[k] as number))
     && (m.rttMs as number) >= 0 && (m.forwardMs as number) >= 0 && (m.spreadMs as number) >= 0;
 }
 
@@ -742,7 +763,7 @@ export class DirectMessenger {
       // Base Encryption is already complete above; Q only wraps the sealed wire.
       const q = this.q.get(session.peerId);
       if (q?.phase === 'entangled' && q.seed) {
-        const env = await wrapOuterShell(new TextEncoder().encode(JSON.stringify(wire)), q.seed, Date.now());
+        const env = await wrapOuterShell(new TextEncoder().encode(JSON.stringify(wire)), q.seed, this.epochNow());
         ok = await this.mesh.send(DM_CHANNEL, session.peerId, { v: WIRE_VERSION, kind: 'qmsg', env });
       } else {
         ok = await this.mesh.send(DM_CHANNEL, session.peerId, wire);
@@ -942,6 +963,15 @@ export class DirectMessenger {
 
   // ── Q internals ───────────────────────────────────────────────────
 
+  private epochNow(): number {
+    try {
+      const t = (this.identity.epochNow ?? networkNow)();
+      return Number.isFinite(t) ? t : Date.now();
+    } catch {
+      return Date.now();
+    }
+  }
+
   private qStatus(peerId: string): QStatus {
     const q = this.q.get(peerId);
     if (!q) return { peerId, phase: 'base' };
@@ -1036,7 +1066,7 @@ export class DirectMessenger {
 
   private async sendProbe(peerId: string, q: QState, loop: 1 | 2, i: number): Promise<void> {
     const pad = randomToken(PROBE_PAD_BYTES[await this.probeWeight()]);
-    await this.sendQCtl(peerId, { t: 'probe', cal: q.cal, loop, i, t0: Date.now(), pad });
+    await this.sendQCtl(peerId, { t: 'probe', cal: q.cal, loop, i, t0: this.epochNow(), pad });
   }
 
   private async onQCtl(peerId: string, wire: Extract<Wire, { kind: 'qctl' }>): Promise<void> {
@@ -1054,7 +1084,7 @@ export class DirectMessenger {
       return; // not from this session's peer
     }
     if (!ctl) return;
-    const receivedAt = Date.now();
+    const receivedAt = this.epochNow();
     const q = this.q.get(peerId);
 
     // The other side holds no shell (it un-entangled while we could not hear it,
@@ -1095,7 +1125,7 @@ export class DirectMessenger {
         if (q.phase === 'requested') this.resetQ(peerId, 'They declined the request.');
         return;
       case 'sever':
-        this.resetQ(peerId, ctl.reason === 'calibration timed out' ? 'Calibration timed out.' : 'They un-entangled.');
+        this.resetQ(peerId, SHARED_SEVER_REASONS.has(ctl.reason ?? '') ? ctl.reason! : ctl.reason === 'calibration timed out' ? 'Calibration timed out.' : 'They un-entangled.');
         return;
       case 'accept':
         if (q.phase !== 'requested' || q.role !== 'initiator') return;
@@ -1107,7 +1137,7 @@ export class DirectMessenger {
         return;
       case 'probe': {
         if (q.phase !== 'calibrating') return;
-        await this.sendQCtl(peerId, { t: 'echo', cal: q.cal, loop: ctl.loop, i: ctl.i, t0: ctl.t0, t1: receivedAt, t2: Date.now() });
+        await this.sendQCtl(peerId, { t: 'echo', cal: q.cal, loop: ctl.loop, i: ctl.i, t0: ctl.t0, t1: receivedAt, t2: this.epochNow() });
         // Loop 2: once Loop 1's last probe is echoed, the responder sends its own wave.
         if (q.role === 'responder' && ctl.loop === 1 && ctl.i === PROBES_PER_LOOP - 1 && q.loop === 1) {
           q.loop = 2;
@@ -1135,7 +1165,7 @@ export class DirectMessenger {
         if (q.role === 'responder') {
           q.loop = 3;
           this.emitQ(peerId);
-          await this.sendQCtl(peerId, { t: 'matrix', cal: q.cal, m });
+          await this.sendQCtl(peerId, { t: 'matrix', cal: q.cal, m: legacyMatrix(m) });
         } else if (q.theirs) {
           await this.completeMatrix(peerId, q, session);
         }
@@ -1156,6 +1186,10 @@ export class DirectMessenger {
   /** Loop 3: derive the shared metric and seed from both timing matrices. */
   private async completeMatrix(peerId: string, q: QState, session: InternalSession): Promise<void> {
     if (!q.mine || !q.theirs || !q.nonceA || !q.nonceB) return;
+    if (!clocksSettled(q.mine, q.theirs)) {
+      await this.unentangle(peerId, 'Network clocks are still settling. Try again in a moment.');
+      return;
+    }
     const metric = deriveMetric(q.mine, q.theirs);
     if (!metric) {
       await this.unentangle(peerId, 'The link is too slow to entangle.');
@@ -1169,7 +1203,7 @@ export class DirectMessenger {
     if (q.role === 'initiator') {
       // Answer the responder's matrix; we lock when they confirm.
       this.emitQ(peerId);
-      await this.sendQCtl(peerId, { t: 'matrix', cal: q.cal, m: q.mine });
+      await this.sendQCtl(peerId, { t: 'matrix', cal: q.cal, m: legacyMatrix(q.mine) });
     } else {
       this.enterEntangled(peerId, q);
       await this.sendQCtl(peerId, { t: 'lock', cal: q.cal });
@@ -1216,8 +1250,8 @@ export class DirectMessenger {
     let inner: Wire | null = null;
     try { inner = parseWire(JSON.parse(new TextDecoder().decode(innerBytes))); } catch { inner = null; }
     if (!inner || inner.kind !== 'msg') return;
-    // Raw transit against the sender's stamp, with the calibrated clock offset removed.
-    const transitMs = Math.round(Date.now() - (env.sentAt - q.mine.offsetMs));
+    // Raw transit against the sender's stamp; both read the shared epoch clock.
+    const transitMs = Math.round(this.epochNow() - env.sentAt);
     const decision = q.tension.classify(transitMs);
     q.counts[decision.state] += 1;
     q.lastTransitMs = transitMs;

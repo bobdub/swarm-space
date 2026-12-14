@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DM_CHANNEL,
   DirectMessenger,
@@ -55,11 +55,16 @@ afterEach(() => {
   for (const m of running.splice(0)) m.stop();
 });
 
-function pair(link: ReturnType<typeof delayedLink>, bobAuto = true, bobLocked: () => boolean = () => false) {
+function pair(
+  link: ReturnType<typeof delayedLink>,
+  bobAuto = true,
+  bobLocked: () => boolean = () => false,
+  clocks: { alice?: () => number; bob?: () => number } = {},
+) {
   const storeA = memoryStore();
   const storeB = memoryStore();
-  const alice = new DirectMessenger(link.a, storeA, { userId: 'alice', displayName: 'Alice', autoAcceptEntanglement: () => false });
-  const bob = new DirectMessenger(link.b, storeB, { userId: 'bob', displayName: 'Bob', autoAcceptEntanglement: () => bobAuto, probeWeight: () => 'hollow-coin', isLocked: bobLocked });
+  const alice = new DirectMessenger(link.a, storeA, { userId: 'alice', displayName: 'Alice', autoAcceptEntanglement: () => false, epochNow: clocks.alice });
+  const bob = new DirectMessenger(link.b, storeB, { userId: 'bob', displayName: 'Bob', autoAcceptEntanglement: () => bobAuto, probeWeight: () => 'hollow-coin', isLocked: bobLocked, epochNow: clocks.bob });
   alice.start();
   bob.start();
   running.push(alice, bob);
@@ -215,20 +220,23 @@ describe('entangled channel (Q Encryption over Base Encryption)', () => {
   });
 
   it('a line held in the wait band is not delivered if the wallet locks meanwhile', async () => {
-    let delayMs = 0;
+    // Transit is simulated on Bob's epoch clock, so the test does not depend on machine load.
+    let extra = 0;
     let locked = false;
     let armed = false;
-    const link = delayedLink({ delay: (p) => (p.kind === 'qmsg' ? delayMs : 0) });
-    const { alice, bob, storeA } = pair(link, true, () => locked);
+    const link = delayedLink();
+    const { alice, bob, storeA } = pair(link, true, () => locked, { alice: () => Date.now(), bob: () => Date.now() + extra });
     await alice.connect('peer-b');
     await settle();
     await alice.requestEntanglement('peer-b');
     await until(() => alice.getQStatus('peer-b').phase === 'entangled' && bob.getQStatus('peer-a').phase === 'entangled');
     const { lMinMs, lMaxMs } = bob.getQStatus('peer-a').metric!;
+    // Mid-window leaves room for scheduling noise on either side.
+    const mid = Math.round((lMinMs + lMaxMs) / 2);
 
     // Build up tension with jittery arrivals inside the window.
     for (let i = 0; i < 6; i++) {
-      delayMs = i % 2 ? lMinMs + 1 : lMaxMs - 4;
+      extra = i % 2 ? 0 : mid;
       await alice.send('peer-b', `noise ${i}`);
       await settle(lMaxMs + 20);
     }
@@ -240,7 +248,7 @@ describe('entangled channel (Q Encryption over Base Encryption)', () => {
     });
     const waitsBefore = bob.getQStatus('peer-a').counts!.wait;
     armed = true;
-    delayMs = lMaxMs - 4;
+    extra = mid;
     const held = await alice.send('peer-b', 'held while locking');
     await until(() => bob.getQStatus('peer-a').counts!.wait > waitsBefore);
     await settle(lMaxMs + 30);
@@ -250,7 +258,7 @@ describe('entangled channel (Q Encryption over Base Encryption)', () => {
     // Unlocking greets the sender, which re-sends it.
     locked = false;
     armed = false;
-    delayMs = 0;
+    extra = 0;
     await bob.resume();
     await until(() => link.wire.some((w) => w.from === 'peer-b' && w.payload.kind === 'ack' && JSON.stringify(w.payload).includes(held!.id)), 3_000);
     expect((await bob.history(cid)).map((r) => r.text)).toContain('held while locking');
@@ -275,5 +283,41 @@ describe('entangled channel (Q Encryption over Base Encryption)', () => {
     await until(() => bob.getQStatus('peer-a').phase === 'base');
     await until(() => link.wire.some((w) => w.from === 'peer-a' && w.payload.kind === 'ack'), 3_000);
     expect((await alice.history(cid)).map((r) => r.text)).toEqual(['still wrapped']);
+  });
+
+  it('times the shell on the shared epoch clock, not the device clock', async () => {
+    // Bob's device clock is 7 s fast, but both read the same network epoch.
+    const realNow = Date.now;
+    const epoch = () => realNow();
+    const link = delayedLink();
+    const { alice, bob } = pair(link, true, () => false, { alice: epoch, bob: epoch });
+    const spy = vi.spyOn(Date, 'now');
+    try {
+      await alice.connect('peer-b');
+      await settle();
+      await alice.requestEntanglement('peer-b');
+      await until(() => alice.getQStatus('peer-b').phase === 'entangled' && bob.getQStatus('peer-a').phase === 'entangled');
+      spy.mockImplementation(() => realNow() + 7_000);
+      await alice.send('peer-b', 'same clock');
+      await until(() => link.wire.some((w) => w.payload.kind === 'ack' && w.from === 'peer-b'));
+      const env = link.wire.find((w) => w.payload.kind === 'qmsg')!.payload.env as { sentAt: number };
+      expect(Math.abs(env.sentAt - realNow())).toBeLessThan(1_000);
+      const s = bob.getQStatus('peer-a');
+      expect(s.counts!.discard).toBe(0);
+      expect(Math.abs(s.lastTransitMs!)).toBeLessThan(s.horizonMs!);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('stays on Base while the shared clocks are still settling', async () => {
+    const link = delayedLink();
+    const { alice, bob } = pair(link, true, () => false, { alice: () => Date.now(), bob: () => Date.now() + 200 });
+    await alice.connect('peer-b');
+    await settle();
+    await alice.requestEntanglement('peer-b');
+    await until(() => alice.getQStatus('peer-b').phase === 'base' && bob.getQStatus('peer-a').phase === 'base');
+    expect(alice.getQStatus('peer-b').reason).toMatch(/clocks are still settling/);
+    expect(bob.getQStatus('peer-a').reason).toMatch(/clocks are still settling/);
   });
 });
