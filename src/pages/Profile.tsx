@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { User, Post, Project } from "@/types";
 import { getAll, get, put, type Manifest as StoredManifest } from "@/lib/store";
 import { useAuth } from "@/hooks/useAuth";
+import { useQEntanglement } from "@/hooks/useQEntanglement";
 import { ProfileEditor } from "@/components/ProfileEditor";
 import { Avatar } from "@/components/Avatar";
 import { ShareButton } from "@/components/ShareButton";
@@ -858,6 +859,9 @@ const Profile = () => {
     setShowEditor(false);
   };
 
+  const { phase: qPhase, request: requestQ, unentangle: unentangleQ } = useQEntanglement(isOwnProfile ? undefined : user?.id);
+  const qActive = qPhase === "entangled";
+
   const handleEntangleToggle = useCallback(async () => {
     if (!currentUser || !user) {
       toast.error("You need an account to entangle with creators");
@@ -866,10 +870,21 @@ const Profile = () => {
 
     setEntangleLoading(true);
     try {
-      if (isEntangledWithUser) {
+      if (qActive) {
+        // Un-entangle drops the Q shell only; the follow stays.
+        await unentangleQ();
+        toast.success("Un-entangled. Messages continue on Base Encryption.");
+      } else if (isEntangledWithUser) {
         await detangle(currentUser.id, user.id);
       } else {
         await entangle(currentUser.id, user.id, user.displayName || user.username || user.id);
+        // Also ask their device for Q Encryption over the direct link, when it is connected.
+        const sent = await requestQ().catch(() => "unavailable" as const);
+        if (sent === "sent") {
+          toast.success("Entangled. Q Encryption request sent; it calibrates once they accept.");
+        } else if (sent === "offline") {
+          toast.message("Entangled. They are not connected right now, so Q Encryption was not requested.");
+        }
       }
       await loadEntanglementInsights(user.id);
     } catch (error) {
@@ -878,7 +893,7 @@ const Profile = () => {
     } finally {
       setEntangleLoading(false);
     }
-  }, [currentUser, isEntangledWithUser, loadEntanglementInsights, user]);
+  }, [currentUser, isEntangledWithUser, loadEntanglementInsights, qActive, requestQ, unentangleQ, user]);
 
   useEffect(() => {
     if (!user) return;
@@ -1010,9 +1025,11 @@ const Profile = () => {
                   >
                     {entangleLoading
                       ? "Updating..."
-                      : isEntangledWithUser
-                        ? "Detangle"
-                        : "Entangle"}
+                      : qActive
+                        ? "Un-entangle"
+                        : isEntangledWithUser
+                          ? "Detangle"
+                          : "Entangle"}
                   </Button>
                 )}
 

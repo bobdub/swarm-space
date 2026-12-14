@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useChatDraft } from '@/lib/chat/chatDrafts';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { AlertCircle, Check, CheckCheck, Clock, Lock, Send, ShieldAlert, ShieldCheck, ShieldX } from 'lucide-react';
+import { AlertCircle, Atom, Check, CheckCheck, Clock, Lock, Send, ShieldAlert, ShieldCheck, ShieldX } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Avatar } from '@/components/Avatar';
@@ -18,6 +19,7 @@ import {
   type DirectMessageRecord,
   type DirectMessenger,
   type DirectPeerSession,
+  type QStatus,
 } from '@/lib/chat/directMessages';
 import type { ConnectedChatPeer } from '@/hooks/useGlobalChat';
 import { CopyMessageButton } from './CopyMessageButton';
@@ -25,6 +27,70 @@ import { CopyMessageButton } from './CopyMessageButton';
 const MARKDOWN_COMPONENTS = { a: SwarmLink };
 const TYPING_SEND_EVERY_MS = 3_000;
 const TYPING_SHOW_FOR_MS = 5_000;
+const BASE_TIP = 'Standard device-to-device encryption using P-256 ECDH and AES-256-GCM. Tap to read how it works.';
+const Q_TIP = 'Relativistic outer shell with dynamic UQRC light-cone calibration. Tap to read theory and limits.';
+
+/** Encryption pill and Entangle / Un-entangle controls for the open thread. */
+function EncryptionControls({
+  q,
+  peerName,
+  onEntangle,
+  onAccept,
+  onDecline,
+  onUnentangle,
+}: {
+  q: QStatus;
+  peerName: string;
+  onEntangle: () => void;
+  onAccept: () => void;
+  onDecline: () => void;
+  onUnentangle: () => void;
+}): JSX.Element {
+  const pill = 'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium';
+  const action = 'rounded-full border border-primary/40 px-2 py-0.5 text-[11px] text-primary hover:bg-primary/10';
+  if (q.phase === 'entangled') {
+    return (
+      <span className="flex flex-wrap items-center gap-1.5" data-testid="dm-encryption">
+        <Link to="/security/custom-q" title={Q_TIP} className={cn(pill, 'border-fuchsia-400/50 text-fuchsia-300')}>
+          <Atom className="h-3 w-3" /> Q Encryption
+        </Link>
+        {q.metric && (
+          <span className="text-[10px] text-foreground/60" title="Calibrated window: instant up to ℓ_min, briefly held up to ℓ_max, dropped beyond it">
+            ℓ_min {q.metric.lMinMs} ms / ℓ_max {q.horizonMs ?? q.metric.lMaxMs} ms
+            {q.lastTransitMs !== undefined && ` · last ${q.lastTransitMs} ms`}
+          </span>
+        )}
+        <button type="button" className={action} onClick={onUnentangle}>Un-entangle</button>
+      </span>
+    );
+  }
+  return (
+    <span className="flex flex-wrap items-center gap-1.5" data-testid="dm-encryption">
+      <Link to="/whitepaper#encryption" title={BASE_TIP} className={cn(pill, 'border-primary/40 text-primary')}>
+        <Lock className="h-3 w-3" /> Base Encryption
+      </Link>
+      {q.phase === 'base' && (
+        <>
+          <button type="button" className={action} onClick={onEntangle} title="Add the Q Encryption outer shell. Base Encryption stays on underneath.">
+            Entangle
+          </button>
+          {q.reason && <span className="text-[10px] text-foreground/50">{q.reason}</span>}
+        </>
+      )}
+      {q.phase === 'requested' && <span className="text-[10px] text-foreground/60">Waiting for {peerName} to accept…</span>}
+      {q.phase === 'calibrating' && (
+        <span className="text-[10px] text-foreground/60">Calibrating Q Encryption (loop {q.loop ?? 1} of 3)…</span>
+      )}
+      {q.phase === 'incoming' && (
+        <>
+          <span className="text-[10px] text-foreground/70">{peerName} asks to entangle.</span>
+          <button type="button" className={action} onClick={onAccept}>Accept</button>
+          <button type="button" className="text-[11px] text-foreground/60 underline" onClick={onDecline}>Decline</button>
+        </>
+      )}
+    </span>
+  );
+}
 
 function formatChatMarkdown(text: string): string {
   return text
@@ -67,6 +133,7 @@ export function DirectMessageThread({
   const [text, setText] = useChatDraft(`dm:${peer.peerId}`);
   const [peerTyping, setPeerTyping] = useState(false);
   const [rejected, setRejected] = useState<string | null>(null);
+  const [q, setQ] = useState<QStatus>(() => messenger?.getQStatus(peer.peerId) ?? { peerId: peer.peerId, phase: 'base' });
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastTypingSentRef = useRef(0);
   const typingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -116,7 +183,12 @@ export function DirectMessageThread({
   useEffect(() => {
     if (!messenger) return;
     armChatChirpAudio();
+    setQ(messenger.getQStatus(peer.peerId));
     return messenger.subscribe((e) => {
+      if (e.type === 'q') {
+        if (e.status.peerId === peer.peerId) setQ(e.status);
+        return;
+      }
       if (e.type === 'session' && e.session.peerId === peer.peerId) {
         setSession(e.session);
         setHandshake('ready');
@@ -199,13 +271,23 @@ export function DirectMessageThread({
         <Avatar avatarRef={peer.avatarRef} username={peer.displayName} displayName={peer.displayName} size="sm" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm text-foreground" data-testid="dm-header">
-            Messaging Entangled Peer <span className="font-semibold">{peer.displayName}</span>,{' '}
-            {session?.verified && session.discriminator ? `#${session.discriminator}` : peer.namespace}
+            <span className="font-semibold">{peer.displayName}</span>{' '}
+            <span className="text-foreground/60">
+              {session?.verified && session.discriminator ? `#${session.discriminator}` : peer.namespace}
+            </span>
           </p>
-          <p className="flex items-center gap-1 text-[11px] text-foreground/60">
+          <div className="flex flex-wrap items-center gap-1 text-[11px] text-foreground/60">
             {handshake === 'ready' && session ? (
               <>
-                <Lock className="h-3 w-3" /> End-to-end encrypted · key {session.fingerprint}
+                <EncryptionControls
+                  q={q}
+                  peerName={peer.displayName}
+                  onEntangle={() => void messenger?.requestEntanglement(peer.peerId)}
+                  onAccept={() => void messenger?.acceptEntanglement(peer.peerId)}
+                  onDecline={() => void messenger?.declineEntanglement(peer.peerId)}
+                  onUnentangle={() => void messenger?.unentangle(peer.peerId)}
+                />
+                <span title="Fingerprint of this session's key pair">key {session.fingerprint}</span>
                 {session.verified ? (
                   <span
                     className="ml-1 inline-flex items-center gap-0.5 text-primary"
@@ -223,7 +305,7 @@ export function DirectMessageThread({
                 )}
               </>
             ) : handshake === 'pending' ? (
-              'Entangling…'
+              'Connecting secure session…'
             ) : rejected ? (
               <span className="inline-flex items-center gap-1 text-destructive" data-testid="dm-rejected">
                 <ShieldX className="h-3 w-3" /> Blocked: this link claims to be {peer.displayName} but could not prove their namespace.
@@ -236,7 +318,7 @@ export function DirectMessageThread({
                 </button>
               </>
             )}
-          </p>
+          </div>
         </div>
       </div>
 
