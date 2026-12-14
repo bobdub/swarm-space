@@ -32,6 +32,22 @@ import {
   type DmSigner,
   type SealedText,
 } from './dmIdentity';
+import {
+  PROBES_PER_LOOP,
+  PROBE_PAD_BYTES,
+  TensionBuffer,
+  deriveMetric,
+  isCustomSecureQEnabled,
+  measureLoop,
+  openOuterShell,
+  wrapOuterShell,
+  type ArrivalState,
+  type LoopMeasure,
+  type ManifoldEnvelope,
+  type ProbeSample,
+  type ProbeWeight,
+  type QMetric,
+} from '../security/manifoldPad.standalone';
 
 export const DM_CHANNEL = 'direct-message';
 const WIRE_VERSION = 1;
@@ -41,6 +57,14 @@ const MAX_CIPHERTEXT_LENGTH = CHAT_MESSAGE_MAX_LENGTH * 6 + 1024;
 const RESEND_LIMIT = 50;
 /** Cap on links remembered while locked. */
 const MAX_DEFERRED_PEERS = 256;
+/** Cap on an inbound Q control payload (base64): a padded probe fits well inside. */
+const MAX_QCTL_LENGTH = 16_384;
+/** Cap on an inbound Q envelope (base64): a sealed line plus its wire metadata. */
+const MAX_QENV_LENGTH = MAX_CIPHERTEXT_LENGTH * 2 + 8_192;
+/** The whole 3-loop calibration must finish within this, or the channel stays on Base. */
+export const Q_CALIBRATION_TIMEOUT_MS = 15_000;
+/** Lines held in the tension buffer at once per peer; beyond this they are delivered directly. */
+const MAX_HELD_PER_PEER = 64;
 
 export type DirectMessageStatus = 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
 
@@ -90,6 +114,13 @@ export interface DirectMessageIdentity {
   /** Signs handshakes while the account is unlocked; without it hellos are unproven. */
   signer?: () => Promise<DmSigner | null>;
   /**
+   * Auto-accept incoming Q Encryption requests (the Custom Secure Q switch).
+   * Defaults to the saved switch on this device.
+   */
+  autoAcceptEntanglement?: () => boolean;
+  /** Payload weight for calibration probes, best available first. */
+  probeWeight?: () => ProbeWeight | Promise<ProbeWeight>;
+  /**
    * True while the user has manually locked their wallet. Direct messages
    * pause entirely until it is unlocked: nothing is sent, and incoming
    * handshakes and lines are left unacknowledged so the sender re-sends
@@ -117,7 +148,31 @@ export interface DirectPeerSession {
   establishedAt: number;
 }
 
+/**
+ * Q Encryption phase for one link. Base Encryption is active in every phase;
+ * only 'entangled' adds the outer shell.
+ */
+export type QPhase = 'base' | 'requested' | 'incoming' | 'calibrating' | 'entangled';
+
+export interface QStatus {
+  peerId: string;
+  phase: QPhase;
+  /** Calibration loop in progress (1, 2 or 3). */
+  loop?: 1 | 2 | 3;
+  /** Locked window once entangled. */
+  metric?: QMetric;
+  /** Current elastic horizon (ℓ_max stretched by observed jitter). */
+  horizonMs?: number;
+  /** Packets judged by the tri-state gate since entangling. */
+  counts?: Record<ArrivalState, number>;
+  /** Transit of the most recent gated packet, offset-corrected. */
+  lastTransitMs?: number;
+  /** Why the channel went (back) to Base, when it did. */
+  reason?: string;
+}
+
 export type DirectMessageEvent =
+  | { type: 'q'; status: QStatus }
   | { type: 'message'; record: DirectMessageRecord }
   | { type: 'status'; record: DirectMessageRecord }
   | { type: 'session'; session: DirectPeerSession }
@@ -130,7 +185,21 @@ type Wire =
   | { v: number; kind: 'msg'; id: string; conversationId: string; senderId: string; ts: number; seq: number; vector: Record<string, number>; iv: string; ct: string }
   | { v: number; kind: 'ack'; ids: string[] }
   | { v: number; kind: 'read'; ids: string[] }
-  | { v: number; kind: 'typing'; typing: boolean };
+  | { v: number; kind: 'typing'; typing: boolean }
+  /** Q control (request, calibration, sever), sealed with the Base session key. */
+  | { v: number; kind: 'qctl'; iv: string; ct: string }
+  /** A sealed Base 'msg' wire wrapped in the Q outer shell. */
+  | { v: number; kind: 'qmsg'; env: ManifoldEnvelope };
+
+type QCtl =
+  | { t: 'request'; cal: string; nonce: string }
+  | { t: 'accept'; cal: string; nonce: string }
+  | { t: 'decline'; cal: string }
+  | { t: 'probe'; cal: string; loop: 1 | 2; i: number; t0: number; pad: string }
+  | { t: 'echo'; cal: string; loop: 1 | 2; i: number; t0: number; t1: number; t2: number }
+  | { t: 'matrix'; cal: string; m: LoopMeasure }
+  | { t: 'lock'; cal: string }
+  | { t: 'sever'; cal: string; reason?: string };
 
 /** Stable id for the conversation between two users, the same on both sides. */
 export function conversationIdFor(a: string, b: string): string {
@@ -185,6 +254,16 @@ export function parseWire(raw: unknown): Wire | null {
       return isIdList(w.ids) ? { v: WIRE_VERSION, kind: w.kind, ids: w.ids } : null;
     case 'typing':
       return { v: WIRE_VERSION, kind: 'typing', typing: w.typing === true };
+    case 'qctl':
+      if (!isStr(w.iv, 64) || !isStr(w.ct, MAX_QCTL_LENGTH)) return null;
+      return { v: WIRE_VERSION, kind: 'qctl', iv: w.iv, ct: w.ct };
+    case 'qmsg': {
+      const e = w.env as Record<string, unknown> | undefined;
+      if (!e || typeof e !== 'object' || e.v !== 1) return null;
+      if (typeof e.tick !== 'number' || !Number.isFinite(e.tick) || typeof e.sentAt !== 'number' || !Number.isFinite(e.sentAt)) return null;
+      if (!isStr(e.iv, 64) || !isStr(e.ct, MAX_QENV_LENGTH)) return null;
+      return { v: WIRE_VERSION, kind: 'qmsg', env: { v: 1, tick: e.tick, sentAt: e.sentAt, iv: e.iv, ct: e.ct } };
+    }
     default:
       return null;
   }
@@ -195,7 +274,7 @@ async function deriveConversationKey(
   ownPub: string,
   peerPub: string,
   conversationId: string,
-): Promise<CryptoKey> {
+): Promise<{ key: CryptoKey; qBase: CryptoKey }> {
   const peerKey = await crypto.subtle.importKey(
     'raw',
     base64ToArrayBuffer(peerPub),
@@ -204,15 +283,99 @@ async function deriveConversationKey(
     [],
   );
   const shared = await crypto.subtle.deriveBits({ name: 'ECDH', public: peerKey }, privateKey, 256);
-  const hkdf = await crypto.subtle.importKey('raw', shared, 'HKDF', false, ['deriveKey']);
+  const hkdf = await crypto.subtle.importKey('raw', shared, 'HKDF', false, ['deriveKey', 'deriveBits']);
   const salt = new TextEncoder().encode([ownPub, peerPub].sort().join('|'));
-  return crypto.subtle.deriveKey(
+  const key = await crypto.subtle.deriveKey(
     { name: 'HKDF', hash: 'SHA-256', salt, info: new TextEncoder().encode(`swarm-dm-v1|${conversationId}`) },
     hkdf,
     { name: 'AES-GCM', length: 256 },
     false,
     ['encrypt', 'decrypt'],
   );
+  // The same ECDH secret seeds Q Encryption (with fresh nonces per
+  // entanglement); the base key above is never touched by it.
+  return { key, qBase: hkdf };
+}
+
+/** Q Encryption's shared seed for one entanglement, as a non-extractable HKDF key. */
+async function deriveQSeed(qBase: CryptoKey, conversationId: string, cal: string, nonceA: string, nonceB: string): Promise<CryptoKey> {
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: 'HKDF',
+      hash: 'SHA-256',
+      salt: new TextEncoder().encode(`${nonceA}|${nonceB}`),
+      info: new TextEncoder().encode(`swarm-dm-q-v1|${conversationId}|${cal}`),
+    },
+    qBase,
+    256,
+  );
+  return crypto.subtle.importKey('raw', bits, 'HKDF', false, ['deriveKey']);
+}
+
+const qctlAad = (conversationId: string, senderId: string) =>
+  new TextEncoder().encode(`swarm-dm-qctl|${WIRE_VERSION}|${conversationId}|${senderId}`);
+
+function randomToken(bytes = 16): string {
+  return arrayBufferToBase64(crypto.getRandomValues(new Uint8Array(bytes)).buffer);
+}
+
+function isLoopMeasure(v: unknown): v is LoopMeasure {
+  if (!v || typeof v !== 'object') return false;
+  const m = v as Record<string, unknown>;
+  return ['rttMs', 'forwardMs', 'offsetMs', 'spreadMs'].every((k) => typeof m[k] === 'number' && Number.isFinite(m[k] as number))
+    && (m.rttMs as number) >= 0 && (m.forwardMs as number) >= 0 && (m.spreadMs as number) >= 0;
+}
+
+/** Shape-check a decrypted Q control payload. */
+function parseQCtl(raw: unknown): QCtl | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const c = raw as Record<string, unknown>;
+  if (!isStr(c.cal, 64)) return null;
+  const num = (x: unknown) => typeof x === 'number' && Number.isFinite(x);
+  switch (c.t) {
+    case 'request':
+    case 'accept':
+      return isStr(c.nonce, 64) ? { t: c.t, cal: c.cal, nonce: c.nonce } : null;
+    case 'decline':
+    case 'lock':
+      return { t: c.t, cal: c.cal };
+    case 'sever':
+      return { t: 'sever', cal: c.cal, reason: typeof c.reason === 'string' ? c.reason.slice(0, 120) : undefined };
+    case 'probe':
+      if ((c.loop !== 1 && c.loop !== 2) || !num(c.i) || !num(c.t0) || typeof c.pad !== 'string' || c.pad.length > 4096) return null;
+      return { t: 'probe', cal: c.cal, loop: c.loop, i: c.i as number, t0: c.t0 as number, pad: c.pad };
+    case 'echo':
+      if ((c.loop !== 1 && c.loop !== 2) || !num(c.i) || !num(c.t0) || !num(c.t1) || !num(c.t2)) return null;
+      return { t: 'echo', cal: c.cal, loop: c.loop, i: c.i as number, t0: c.t0 as number, t1: c.t1 as number, t2: c.t2 as number };
+    case 'matrix':
+      return isLoopMeasure(c.m) ? { t: 'matrix', cal: c.cal, m: c.m } : null;
+    default:
+      return null;
+  }
+}
+
+interface QState {
+  phase: QPhase;
+  cal: string;
+  /** Initiator runs Loop 1 and the responder Loop 2. */
+  role: 'initiator' | 'responder';
+  nonceA?: string;
+  nonceB?: string;
+  loop?: 1 | 2 | 3;
+  samples: ProbeSample[];
+  mine?: LoopMeasure;
+  theirs?: LoopMeasure;
+  metric?: QMetric;
+  seed?: CryptoKey;
+  tension?: TensionBuffer;
+  counts: Record<ArrivalState, number>;
+  lastTransitMs?: number;
+  timer?: ReturnType<typeof setTimeout>;
+  held: Set<ReturnType<typeof setTimeout>>;
+}
+
+function freshQ(phase: QPhase = 'base', role: QState['role'] = 'initiator', cal = ''): QState {
+  return { phase, role, cal, samples: [], counts: { accept: 0, wait: 0, discard: 0 }, held: new Set() };
 }
 
 async function keyFingerprint(a: string, b: string): Promise<string> {
@@ -223,6 +386,7 @@ async function keyFingerprint(a: string, b: string): Promise<string> {
 interface InternalSession extends DirectPeerSession {
   peerPub: string;
   key: CryptoKey;
+  qBase: CryptoKey;
 }
 
 export class DirectMessenger {
@@ -233,6 +397,8 @@ export class DirectMessenger {
   /** Waiters for a session with a peer (peerId -> resolvers). */
   private sessionWaiters = new Map<string, Array<(s: DirectPeerSession | null) => void>>();
   private clocks = new Map<string, Record<string, number>>();
+  /** Q Encryption state per link; absent means Base only. */
+  private q = new Map<string, QState>();
   private listeners = new Set<(e: DirectMessageEvent) => void>();
   private off: (() => void) | null = null;
   /** Serialises inbound handling so a hello is applied before the lines behind it. */
@@ -264,6 +430,7 @@ export class DirectMessenger {
     this.off = null;
     for (const waiters of this.sessionWaiters.values()) for (const w of waiters) w(null);
     this.sessionWaiters.clear();
+    for (const peerId of [...this.q.keys()]) this.dropQ(peerId);
     this.listeners.clear();
   }
 
@@ -416,6 +583,73 @@ export class DirectMessenger {
     }
   }
 
+  // ── Q Encryption (opt-in outer shell over Base Encryption) ─────────
+
+  /** Q Encryption status for a link; 'base' when none is running. */
+  getQStatus(peerId: string): QStatus {
+    return this.qStatus(peerId);
+  }
+
+  /** The link a user is reachable on with a live session, if any. */
+  findPeerForUser(userId: string): string | undefined {
+    for (const s of this.sessions.values()) if (s.userId === userId) return s.peerId;
+    return undefined;
+  }
+
+  /**
+   * Ask a peer to entangle: once they accept, the 3-loop calibration runs
+   * and both sides lock Q Encryption. Base Encryption stays underneath.
+   */
+  async requestEntanglement(peerId: string): Promise<boolean> {
+    if (await this.locked()) return false;
+    const session = this.sessions.get(peerId) ?? (await this.connect(peerId).then(() => this.sessions.get(peerId)));
+    if (!session) return false;
+    const current = this.q.get(peerId);
+    if (current && current.phase !== 'base') {
+      // Both asked at once: accepting theirs is the same as asking.
+      if (current.phase === 'incoming') return this.acceptEntanglement(peerId);
+      return true; // already asked, calibrating or entangled
+    }
+    const q = freshQ('requested', 'initiator', randomToken(12));
+    q.nonceA = randomToken();
+    this.setQ(peerId, q);
+    this.armQTimeout(peerId, q);
+    await this.sendQCtl(peerId, { t: 'request', cal: q.cal, nonce: q.nonceA });
+    return true;
+  }
+
+  /** Accept a pending incoming request and start calibrating. */
+  async acceptEntanglement(peerId: string): Promise<boolean> {
+    const q = this.q.get(peerId);
+    if (!q || q.phase !== 'incoming' || !this.sessions.has(peerId)) return false;
+    q.nonceB = randomToken();
+    q.phase = 'calibrating';
+    q.loop = 1;
+    this.armQTimeout(peerId, q);
+    this.emitQ(peerId);
+    await this.sendQCtl(peerId, { t: 'accept', cal: q.cal, nonce: q.nonceB });
+    return true;
+  }
+
+  /** Decline a pending incoming request; the channel stays on Base. */
+  async declineEntanglement(peerId: string): Promise<void> {
+    const q = this.q.get(peerId);
+    if (!q || q.phase !== 'incoming') return;
+    await this.sendQCtl(peerId, { t: 'decline', cal: q.cal });
+    this.resetQ(peerId, 'You declined the request.');
+  }
+
+  /**
+   * Un-entangle: the single exit. Tells the peer, drops the shell and its
+   * seed, and the channel continues on Base Encryption.
+   */
+  async unentangle(peerId: string, reason = 'Un-entangled.'): Promise<void> {
+    const q = this.q.get(peerId);
+    if (!q || q.phase === 'base') return;
+    await this.sendQCtl(peerId, { t: 'sever', cal: q.cal, reason });
+    this.resetQ(peerId, reason);
+  }
+
   // ── internals ─────────────────────────────────────────────────────
 
   private emit(e: DirectMessageEvent): void {
@@ -484,13 +718,21 @@ export class DirectMessenger {
         session.key,
         new TextEncoder().encode(record.text),
       );
-      ok = await this.mesh.send(DM_CHANNEL, session.peerId, {
+      const wire = {
         v: WIRE_VERSION,
-        kind: 'msg',
+        kind: 'msg' as const,
         ...meta,
         iv: arrayBufferToBase64(iv.buffer),
         ct: arrayBufferToBase64(ct),
-      });
+      };
+      // Base Encryption is already complete above; Q only wraps the sealed wire.
+      const q = this.q.get(session.peerId);
+      if (q?.phase === 'entangled' && q.seed) {
+        const env = await wrapOuterShell(new TextEncoder().encode(JSON.stringify(wire)), q.seed, Date.now());
+        ok = await this.mesh.send(DM_CHANNEL, session.peerId, { v: WIRE_VERSION, kind: 'qmsg', env });
+      } else {
+        ok = await this.mesh.send(DM_CHANNEL, session.peerId, wire);
+      }
     } catch {
       ok = false;
     }
@@ -506,7 +748,7 @@ export class DirectMessenger {
     if (!wire) return;
     // Locked: take no new handshakes or lines. Without our answer or ack the
     // sender keeps them and re-sends once we unlock and say hello again.
-    if ((wire.kind === 'hello' || wire.kind === 'msg') && (await this.locked())) {
+    if ((wire.kind === 'hello' || wire.kind === 'msg' || wire.kind === 'qmsg' || wire.kind === 'qctl') && (await this.locked())) {
       // Remember who tried, so unlocking greets them even with no session
       // here (e.g. this app reloaded while locked).
       if (this.deferred.size < MAX_DEFERRED_PEERS) this.deferred.add(peerId);
@@ -526,6 +768,10 @@ export class DirectMessenger {
         if (s) this.emit({ type: 'typing', peerId, conversationId: s.conversationId, typing: wire.typing });
         return;
       }
+      case 'qctl':
+        return this.onQCtl(peerId, wire);
+      case 'qmsg':
+        return this.onQMsg(peerId, wire.env);
     }
   }
 
@@ -559,12 +805,14 @@ export class DirectMessenger {
       if (changed) {
         const { privateKey, pub } = await this.keyPair;
         const conversationId = conversationIdFor(this.identity.userId, hello.userId);
-        let key: CryptoKey;
+        let derived: { key: CryptoKey; qBase: CryptoKey };
         try {
-          key = await deriveConversationKey(privateKey, pub, hello.pub, conversationId);
+          derived = await deriveConversationKey(privateKey, pub, hello.pub, conversationId);
         } catch {
           return; // not a valid P-256 point
         }
+        // A new session key ends any Q shell: its seed came from the old one.
+        if (prior) this.resetQ(peerId, 'The secure session was renewed.');
         session = {
           peerId,
           userId: hello.userId,
@@ -576,7 +824,8 @@ export class DirectMessenger {
           fingerprint: await keyFingerprint(pub, hello.pub),
           establishedAt: Date.now(),
           peerPub: hello.pub,
-          key,
+          key: derived.key,
+          qBase: derived.qBase,
         };
       } else if (proven) {
         // Same key, now proven: upgrade the session in place.
@@ -601,7 +850,10 @@ export class DirectMessenger {
   private reject(peerId: string, hello: Extract<Wire, { kind: 'hello' }>, reason: string): void {
     // A link that cannot prove the pinned namespace loses any session it had.
     const prior = this.sessions.get(peerId);
-    if (prior && prior.userId === hello.userId) this.sessions.delete(peerId);
+    if (prior && prior.userId === hello.userId) {
+      this.sessions.delete(peerId);
+      this.resetQ(peerId, 'The link could not prove its namespace.');
+    }
     this.emit({ type: 'rejected', peerId, userId: hello.userId, displayName: hello.displayName, reason });
     const waiters = this.sessionWaiters.get(peerId);
     this.sessionWaiters.delete(peerId);
@@ -672,6 +924,282 @@ export class DirectMessenger {
     await this.store.put(record);
     this.emit({ type: 'message', record });
     await this.mesh.send(DM_CHANNEL, peerId, { v: WIRE_VERSION, kind: 'ack', ids: [msg.id] }).catch(() => false);
+  }
+
+  // ── Q internals ───────────────────────────────────────────────────
+
+  private qStatus(peerId: string): QStatus {
+    const q = this.q.get(peerId);
+    if (!q) return { peerId, phase: 'base' };
+    return {
+      peerId,
+      phase: q.phase,
+      loop: q.phase === 'calibrating' ? q.loop : undefined,
+      metric: q.phase === 'entangled' ? q.metric : undefined,
+      horizonMs: q.phase === 'entangled' ? q.tension?.horizonMs : undefined,
+      counts: q.phase === 'entangled' ? { ...q.counts } : undefined,
+      lastTransitMs: q.lastTransitMs,
+      reason: q.phase === 'base' ? (q as QState & { reason?: string }).reason : undefined,
+    };
+  }
+
+  private emitQ(peerId: string): void {
+    this.emit({ type: 'q', status: this.qStatus(peerId) });
+  }
+
+  private setQ(peerId: string, q: QState): void {
+    const prior = this.q.get(peerId);
+    if (prior && prior !== q) this.clearQTimers(prior);
+    this.q.set(peerId, q);
+    this.emitQ(peerId);
+  }
+
+  private clearQTimers(q: QState): void {
+    if (q.timer) clearTimeout(q.timer);
+    q.timer = undefined;
+  }
+
+  /** Forget a link's Q state without an event (shutdown). Held lines stay unacknowledged, so the sender re-sends them. */
+  private dropQ(peerId: string): void {
+    const q = this.q.get(peerId);
+    if (q) {
+      this.clearQTimers(q);
+      for (const t of q.held) clearTimeout(t);
+      q.held.clear();
+    }
+    this.q.delete(peerId);
+  }
+
+  /** Back to Base Encryption with a reason; held lines still drain. */
+  private resetQ(peerId: string, reason: string): void {
+    const prior = this.q.get(peerId);
+    if (!prior || prior.phase === 'base') return;
+    this.clearQTimers(prior);
+    const next = freshQ('base') as QState & { reason?: string };
+    next.reason = reason;
+    this.q.set(peerId, next);
+    this.emitQ(peerId);
+  }
+
+  private armQTimeout(peerId: string, q: QState): void {
+    this.clearQTimers(q);
+    q.timer = setTimeout(() => {
+      if (this.q.get(peerId) !== q || q.phase === 'entangled') return;
+      void this.sendQCtl(peerId, { t: 'sever', cal: q.cal, reason: 'calibration timed out' });
+      this.resetQ(peerId, q.phase === 'requested' ? 'They did not answer the request.' : 'Calibration timed out.');
+    }, Q_CALIBRATION_TIMEOUT_MS);
+  }
+
+  private async sendQCtl(peerId: string, ctl: QCtl): Promise<boolean> {
+    const session = this.sessions.get(peerId);
+    if (!session) return false;
+    try {
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const ct = await crypto.subtle.encrypt(
+        { name: 'AES-GCM', iv, additionalData: qctlAad(session.conversationId, this.identity.userId) as BufferSource },
+        session.key,
+        new TextEncoder().encode(JSON.stringify(ctl)),
+      );
+      return await this.mesh.send(DM_CHANNEL, peerId, {
+        v: WIRE_VERSION,
+        kind: 'qctl',
+        iv: arrayBufferToBase64(iv.buffer),
+        ct: arrayBufferToBase64(ct),
+      });
+    } catch {
+      return false;
+    }
+  }
+
+  private async probeWeight(): Promise<ProbeWeight> {
+    try {
+      const w = await this.identity.probeWeight?.();
+      return w && w in PROBE_PAD_BYTES ? w : 'ping';
+    } catch {
+      return 'ping';
+    }
+  }
+
+  private async sendProbe(peerId: string, q: QState, loop: 1 | 2, i: number): Promise<void> {
+    const pad = randomToken(PROBE_PAD_BYTES[await this.probeWeight()]);
+    await this.sendQCtl(peerId, { t: 'probe', cal: q.cal, loop, i, t0: Date.now(), pad });
+  }
+
+  private async onQCtl(peerId: string, wire: Extract<Wire, { kind: 'qctl' }>): Promise<void> {
+    const session = this.sessions.get(peerId);
+    if (!session) return;
+    let ctl: QCtl | null = null;
+    try {
+      const plain = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: new Uint8Array(base64ToArrayBuffer(wire.iv)), additionalData: qctlAad(session.conversationId, session.userId) as BufferSource },
+        session.key,
+        base64ToArrayBuffer(wire.ct),
+      );
+      ctl = parseQCtl(JSON.parse(new TextDecoder().decode(plain)));
+    } catch {
+      return; // not from this session's peer
+    }
+    if (!ctl) return;
+    const receivedAt = Date.now();
+    const q = this.q.get(peerId);
+
+    if (ctl.t === 'request') {
+      if (q && q.phase !== 'base') {
+        if (q.cal === ctl.cal) return; // duplicate
+        if (q.phase === 'requested') {
+          // Both asked at once: the lower user id stays initiator.
+          if (this.identity.userId < session.userId) return;
+        } else if (q.phase === 'entangled') {
+          // They lost their state (e.g. a reload kept the link): start over.
+        } else {
+          return;
+        }
+      }
+      const next = freshQ('incoming', 'responder', ctl.cal);
+      next.nonceA = ctl.nonce;
+      const wantedIt = q?.phase === 'requested';
+      this.setQ(peerId, next);
+      this.armQTimeout(peerId, next);
+      let auto = wantedIt;
+      if (!auto) {
+        try { auto = (this.identity.autoAcceptEntanglement ?? isCustomSecureQEnabled)(); } catch { auto = false; }
+      }
+      if (auto) await this.acceptEntanglement(peerId);
+      return;
+    }
+    if (!q || q.cal !== ctl.cal) return;
+
+    switch (ctl.t) {
+      case 'decline':
+        if (q.phase === 'requested') this.resetQ(peerId, 'They declined the request.');
+        return;
+      case 'sever':
+        this.resetQ(peerId, ctl.reason === 'calibration timed out' ? 'Calibration timed out.' : 'They un-entangled.');
+        return;
+      case 'accept':
+        if (q.phase !== 'requested' || q.role !== 'initiator') return;
+        q.nonceB = ctl.nonce;
+        q.phase = 'calibrating';
+        q.loop = 1;
+        this.emitQ(peerId);
+        await this.sendProbe(peerId, q, 1, 0);
+        return;
+      case 'probe': {
+        if (q.phase !== 'calibrating') return;
+        await this.sendQCtl(peerId, { t: 'echo', cal: q.cal, loop: ctl.loop, i: ctl.i, t0: ctl.t0, t1: receivedAt, t2: Date.now() });
+        // Loop 2: once Loop 1's last probe is echoed, the responder sends its own wave.
+        if (q.role === 'responder' && ctl.loop === 1 && ctl.i === PROBES_PER_LOOP - 1 && q.loop === 1) {
+          q.loop = 2;
+          q.samples = [];
+          this.emitQ(peerId);
+          await this.sendProbe(peerId, q, 2, 0);
+        }
+        return;
+      }
+      case 'echo': {
+        const myLoop = q.role === 'initiator' ? 1 : 2;
+        if (q.phase !== 'calibrating' || ctl.loop !== myLoop || q.mine) return;
+        q.samples.push({ t0: ctl.t0, t1: ctl.t1, t2: ctl.t2, t3: receivedAt });
+        if (ctl.i < PROBES_PER_LOOP - 1) {
+          await this.sendProbe(peerId, q, myLoop, ctl.i + 1);
+          return;
+        }
+        const m = measureLoop(q.samples);
+        if (!m) {
+          await this.unentangle(peerId, 'Calibration failed.');
+          return;
+        }
+        q.mine = m;
+        // Loop 3 opens with the responder's matrix; the initiator answers it.
+        if (q.role === 'responder') {
+          q.loop = 3;
+          this.emitQ(peerId);
+          await this.sendQCtl(peerId, { t: 'matrix', cal: q.cal, m });
+        } else if (q.theirs) {
+          await this.completeMatrix(peerId, q, session);
+        }
+        return;
+      }
+      case 'matrix':
+        if (q.phase !== 'calibrating' || q.theirs) return;
+        q.theirs = ctl.m;
+        if (q.mine) await this.completeMatrix(peerId, q, session);
+        return;
+      case 'lock':
+        if (q.role !== 'initiator' || q.phase !== 'calibrating' || !q.seed) return;
+        this.enterEntangled(peerId, q);
+        return;
+    }
+  }
+
+  /** Loop 3: derive the shared metric and seed from both timing matrices. */
+  private async completeMatrix(peerId: string, q: QState, session: InternalSession): Promise<void> {
+    if (!q.mine || !q.theirs || !q.nonceA || !q.nonceB) return;
+    const metric = deriveMetric(q.mine, q.theirs);
+    if (!metric) {
+      await this.unentangle(peerId, 'The link is too slow to entangle.');
+      return;
+    }
+    q.metric = metric;
+    q.loop = 3;
+    q.seed = await deriveQSeed(session.qBase, session.conversationId, q.cal, q.nonceA, q.nonceB);
+    q.tension = new TensionBuffer(metric);
+    if (this.q.get(peerId) !== q) return;
+    if (q.role === 'initiator') {
+      // Answer the responder's matrix; we lock when they confirm.
+      this.emitQ(peerId);
+      await this.sendQCtl(peerId, { t: 'matrix', cal: q.cal, m: q.mine });
+    } else {
+      this.enterEntangled(peerId, q);
+      await this.sendQCtl(peerId, { t: 'lock', cal: q.cal });
+    }
+  }
+
+  private enterEntangled(peerId: string, q: QState): void {
+    this.clearQTimers(q);
+    q.phase = 'entangled';
+    q.loop = undefined;
+    q.samples = [];
+    this.emitQ(peerId);
+  }
+
+  /** Tri-state gate: open the shell, then accept, hold or discard by transit. */
+  private async onQMsg(peerId: string, env: ManifoldEnvelope): Promise<void> {
+    const q = this.q.get(peerId);
+    if (!q?.seed || !q.tension || !q.mine) {
+      // No shell here (we un-entangled or reloaded): tell them to drop theirs.
+      if (this.sessions.has(peerId)) await this.sendQCtl(peerId, { t: 'sever', cal: q?.cal || 'none', reason: 'no shell' });
+      return;
+    }
+    const innerBytes = await openOuterShell(env, q.seed);
+    if (!innerBytes) return; // forged or wrong seed: never touches the metric
+    let inner: Wire | null = null;
+    try { inner = parseWire(JSON.parse(new TextDecoder().decode(innerBytes))); } catch { inner = null; }
+    if (!inner || inner.kind !== 'msg') return;
+    // Raw transit against the sender's stamp, with the calibrated clock offset removed.
+    const transitMs = Math.round(Date.now() - (env.sentAt - q.mine.offsetMs));
+    const decision = q.tension.classify(transitMs);
+    q.counts[decision.state] += 1;
+    q.lastTransitMs = transitMs;
+    if (decision.state === 'discard') {
+      // Dropped cleanly: unacknowledged, so the sender re-sends it later; the shell stays up.
+      this.emitQ(peerId);
+      return;
+    }
+    q.tension.admit(transitMs);
+    this.emitQ(peerId);
+    if (decision.state === 'accept' || decision.holdMs <= 0 || q.held.size >= MAX_HELD_PER_PEER) {
+      await this.onMsg(peerId, inner);
+      return;
+    }
+    const msg = inner;
+    const timer = setTimeout(() => {
+      q.held.delete(timer);
+      this.inbound = this.inbound
+        .then(() => this.onMsg(peerId, msg))
+        .catch((err) => console.warn('[DirectMessages] held line failed', err));
+    }, decision.holdMs);
+    q.held.add(timer);
   }
 
   private async onReceipt(peerId: string, ids: string[], status: 'delivered' | 'read'): Promise<void> {
@@ -869,11 +1397,56 @@ export function startDirectMessages(mesh: DirectMessageMesh, identity: DirectMes
   active = new DirectMessenger(
     mesh,
     createIndexedDbDirectMessageStore(createHistoryKeyring(identity.userId, signer, identity.signer ? undefined : appWalletLocked)),
-    { ...identity, signer, isLocked: identity.isLocked ?? appWalletLocked },
+    {
+      ...identity,
+      signer,
+      isLocked: identity.isLocked ?? appWalletLocked,
+      probeWeight: identity.probeWeight ?? (() => appProbeWeight(identity.userId)),
+    },
   );
   active.start();
+  const messenger = active;
+  // A request that waits for a manual accept also lands in Notifications.
+  messenger.subscribe((e) => {
+    if (e.type !== 'q' || e.status.phase !== 'incoming') return;
+    const s = messenger.getSession(e.status.peerId);
+    if (s) void notifyEntanglementRequest(identity.userId, s);
+  });
   for (const l of activeListeners) l(active);
   return active;
+}
+
+/**
+ * The heaviest probe weight this account can stand behind: a Hollow Coin
+ * container, else a Credit ledger record, else a ping. Only the size is used;
+ * no coin or ledger data is sent.
+ */
+async function appProbeWeight(userId: string): Promise<ProbeWeight> {
+  try {
+    const { getUserWalletCoins } = await import('../blockchain/coinWrap');
+    if ((await getUserWalletCoins(userId)).some((c) => !c.wrappedTokens?.length)) return 'hollow-coin';
+  } catch { /* no coin store */ }
+  try {
+    const { getCreditBalance } = await import('../credits');
+    if ((await getCreditBalance(userId)) > 0) return 'credit-record';
+  } catch { /* no credits store */ }
+  return 'ping';
+}
+
+async function notifyEntanglementRequest(userId: string, s: DirectPeerSession): Promise<void> {
+  try {
+    if (getDirectMessenger()?.getQStatus(s.peerId).phase !== 'incoming') return;
+    const { createNotification } = await import('../notifications');
+    await createNotification({
+      userId,
+      type: 'entanglement',
+      triggeredBy: s.userId,
+      triggeredByName: s.displayName,
+      content: 'asked to entangle your direct messages with Q Encryption.',
+    });
+  } catch {
+    /* best effort: the request still shows in Messenger */
+  }
 }
 
 export function stopDirectMessages(): void {
