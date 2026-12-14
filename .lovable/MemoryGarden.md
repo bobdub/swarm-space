@@ -1550,6 +1550,18 @@ After tending: the badge is a plain `Link` to `/security/custom-q` with a `title
 ## December 10, 2026 — A visible way out
 Before tending: the caretaker reports bare blue background when leaving Brain after the Settings card removal. That removal leaves balanced markup and Settings already guards a missing identity; the recorded preview has uncaught runtime errors. I will contain screen failures without remounting healthy sessions on navigation, remove the remaining delayed Security tooltip, and make denied gamepad access a no-op. Live Brain testing remains with the caretaker.
 
+## December 13, 2026 — An honest checklist
+Before tending: the caretaker confirms MintMe and custom-asset deposits arrive. I will distinguish completed work from untested journeys and record the chosen checking rhythm, without changing wallet behavior.
+
+After tending: the checklist now recognizes completed lineage, learning, join-work, donations and screen protection. Native/custom deposits are user-confirmed and their manual controls pass focused checks. After reviewing the existing manual controls and recurring timer, the caretaker chose to keep both as they are; no polling follow-up remains. Fifteen focused files passed all 87 checks; no live Brain session or wallet behavior was changed.
+
+## December 13, 2026 — Letting the outside clock go
+Before tending: the outside-timestamp switch left Settings long ago, yet its engine still woke with the miner and the Cell chain panel still offered an .ots file. A hasty removal broke things before, so I will first move the panel onto the chain's own endorsed checkpoint, then lift the engine out.
+
+After tending: the Cell chain panel shows the newest block a majority of members endorsed (`CellWalletView.checkpoint` from `getLatestCheckpoint()`); `externalTimestamps.ts`, its test and the miner's startup hook are gone. Nothing else imported it. Checked with the panel and cell chain tests and a type check.
+
+## December 13, 2026 — Couriers with visible footsteps
+Before tending: a coin can carry a whole file yet still await its next peer. I will show that distinction, preserve its content root across new carrier coins, and give the caretaker local preview, download and retirement without mistaking an offer for delivery.
 ## December 14, 2026 — A door that needs no relay
 Before tending: brand-new and guest users stopped finding anyone without an invite link. The live console showed every window sending Gun presence and never receiving a single message; all three public Gun relays refused the browser (relay.peer.ooo behind a Cloudflare block, the other two timing out). Newcomers have an empty library, so the relays were their only way in.
 After tending: a small lobby on the PeerJS signaling server (`src/lib/p2p/lobbyBeacon.ts`). Online nodes hold one of four fixed lobby ids; an isolated newcomer knocks on each, learns who is behind it and dials them on the backoff-respecting bus path. Two fresh guests on a local signaling server with no Gun relay found each other in under a second.

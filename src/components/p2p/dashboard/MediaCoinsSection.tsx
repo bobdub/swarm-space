@@ -1,27 +1,19 @@
-/**
- * Media Coins — one row per piece of Media Coin content held on this node
- * (Content Distribution, Node Dashboard). Rows are keyed by merkleRoot:
- * the original coin and every Support Coin share one row.
- *
- * Tools per row:
- *  - View Content: opens the post, or the media file when no post is known.
- *  - Support Coin: engraves the content into one of your own hollow coins
- *    (a new coinId) and relays it. Disabled without a hollow coin.
- *  - Delete Sync: removes the local copy and refuses any future coin
- *    carrying the same content, from the creator or any supporter.
- */
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Coins, Eye, HandCoins, Trash2, Route, Users, HardDrive } from "lucide-react";
+import { Coins, Eye, HandCoins, Trash2, Route, Users, HardDrive, Download } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
-  getMediaCoinContentUrl,
+  readMediaCoinContentBlob,
+  mediaCoinStage,
   refreshMediaCoinContents,
   useMediaCoinContents,
   type MediaCoinContentSummary,
 } from "@/lib/blockchain/mediaCoinContentStore";
+
+import { deliverMediaCoinFile } from "@/lib/blockchain/mediaCoinDownload";
+import { get } from "@/lib/store";
+import type { User } from "@/types";
 
 function formatBytes(bytes: number): string {
   if (bytes <= 0) return "0 B";
@@ -58,7 +50,22 @@ export function MediaCoinsSection() {
   const hollow = useHollowCoinAvailable();
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  const navigate = useNavigate();
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [preview, setPreview] = useState<{ root: string; blob: Blob; url: string } | null>(null);
+  const creatorIds = [...new Set(rows.map((r) => r.creatorId))].sort().join(",");
+  useEffect(() => {
+    let alive = true;
+    void Promise.all(creatorIds.split(",").filter(Boolean).map(async (id) => {
+      const user = await get<User>("users", id).catch(() => undefined);
+      // Keep the complete identity visible when the device has no profile hint.
+      return [id, user?.username ? `@${user.username} · ${id}` : id] as const;
+    })).then((entries) => { if (alive) setNames(Object.fromEntries(entries)); });
+    return () => { alive = false; };
+  }, [creatorIds]);
+  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url); }, [preview]);
+  useEffect(() => {
+    if (preview && !rows.some((r) => r.merkleRoot === preview.root)) setPreview(null);
+  }, [rows, preview]);
 
   useEffect(() => {
     void refreshMediaCoinContents();
@@ -75,19 +82,22 @@ export function MediaCoinsSection() {
     };
   }, []);
 
-  const view = useCallback(async (row: MediaCoinContentSummary) => {
-    if (row.postId) { navigate(`/posts/${row.postId}`); return; }
-    const url = await getMediaCoinContentUrl(row.merkleRoot);
-    if (url) window.open(url, "_blank", "noopener");
-    else toast.info("This content is still arriving");
-  }, [navigate]);
+  const prepare = useCallback(async (row: MediaCoinContentSummary) => {
+    setBusy(row.merkleRoot);
+    try {
+      const blob = await readMediaCoinContentBlob(row.merkleRoot);
+      if (!blob) { toast.info("This content is still arriving"); return; }
+      setPreview({ root: row.merkleRoot, blob, url: URL.createObjectURL(blob) });
+    } catch { toast.error("Couldn't read this content"); }
+    finally { setBusy(null); }
+  }, []);
 
   const support = useCallback(async (row: MediaCoinContentSummary) => {
     setBusy(row.merkleRoot);
     try {
       const { supportMediaCoin } = await import("@/lib/blockchain/mediaCoinRuntime");
       const { coinId } = await supportMediaCoin(row.merkleRoot);
-      toast.success(`Supported · engraved into coin ${coinId.slice(0, 12)}… and relayed`);
+      toast.success(`Supported · coin ${coinId.slice(0, 12)}… queued to relay and return here`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Couldn't support this coin");
     } finally {
@@ -104,12 +114,13 @@ export function MediaCoinsSection() {
       await deleteMediaCoinSync(row.merkleRoot);
       toast.success("Removed · coins carrying this content are now refused here");
     } catch {
-      toast.error("Couldn't delete this sync");
+      toast.error("Couldn't retire this content");
     } finally {
       setBusy(null);
     }
   }, [confirmDelete]);
 
+  const groups = [...new Set(rows.map((r) => r.creatorId))].map((id) => ({ id, rows: rows.filter((r) => r.creatorId === id) }));
   const used = rows.reduce((s, r) => s + r.storedBytes, 0);
 
   return (
@@ -130,8 +141,14 @@ export function MediaCoinsSection() {
           No Media Coin content yet. Posts over 50 MB travel by Media Coin and show here.
         </p>
       ) : (
-        <div className="space-y-1 max-h-64 overflow-y-auto pr-1">
-          {rows.map((row) => {
+        <div className="space-y-1 max-h-[32rem] overflow-y-auto pr-1">
+          {groups.map((group) => (
+            <details key={group.id} className="rounded-md border border-foreground/10" data-testid="media-coin-creator">
+              <summary className="cursor-pointer p-2 text-xs break-all">
+                {names[group.id] || group.id} <span className="text-muted-foreground">({group.rows.length} files · {group.rows.reduce((n, r) => n + r.coinIds.length, 0)} coins)</span>
+              </summary>
+              <div className="space-y-2 p-2 pt-0">
+          {group.rows.map((row) => {
             const supporters = new Set(row.supporters.map((s) => s.supporterId)).size;
             const rowBusy = busy === row.merkleRoot;
             return (
@@ -140,7 +157,7 @@ export function MediaCoinsSection() {
                   <span className="truncate text-xs font-medium" title={row.name}>{row.name}</span>
                   {!row.complete && (
                     <Badge variant="outline" className="text-[0.55rem] border-amber-500/40 text-amber-400">
-                      {row.chunksHeld}/{row.totalChunks} chunks
+                      Incoming · {row.chunksHeld}/{row.totalChunks} chunks
                     </Badge>
                   )}
                   {row.createdBySelf && (
@@ -153,9 +170,26 @@ export function MediaCoinsSection() {
                   <span className="inline-flex items-center gap-1" title="Supporters"><Users className="h-3 w-3" />{supporters} supporters</span>
                   <span className="inline-flex items-center gap-1" title="Storage used here"><HardDrive className="h-3 w-3" />{formatBytes(row.storedBytes)}</span>
                 </div>
+                <div className="space-y-1 text-[0.65rem] text-muted-foreground">
+                  {row.coinIds.map((coinId) => {
+                    const carrier = row.carriers?.find((c) => c.coinId === coinId);
+                    return <div key={coinId} className="break-all">
+                      <span className="font-mono">{coinId}</span> · <strong>{mediaCoinStage(row.complete, carrier)}</strong>
+                      {carrier?.returned ? " · returned home" : carrier?.relayedTo ? ` · relayed to ${carrier.relayedTo}` : row.complete ? " · verified, waiting for a peer" : ""}
+                      {carrier?.parentCoinId && <div>Support of {carrier.originalCoinId} · parent {carrier.parentCoinId}</div>}
+                    </div>;
+                  })}
+                </div>
                 <div className="flex flex-wrap gap-1.5">
-                  <Button size="sm" variant="outline" className="h-7 gap-1 px-2 text-[0.65rem]" disabled={rowBusy} onClick={() => { void view(row); }}>
-                    <Eye className="h-3 w-3" /> View Content
+                  <Button size="sm" variant="outline" className="h-7 gap-1 px-2 text-[0.65rem]" disabled={rowBusy || !row.complete} onClick={() => { if (preview?.root === row.merkleRoot) setPreview(null); else void prepare(row); }}>
+                    <Eye className="h-3 w-3" /> {preview?.root === row.merkleRoot ? "Close Preview" : "View Content"}
+                  </Button>
+                  <Button size="sm" variant="outline" className="h-7 gap-1 px-2 text-[0.65rem]"
+                    disabled={rowBusy || !row.complete} onClick={() => {
+                      if (preview?.root === row.merkleRoot) void deliverMediaCoinFile(preview.blob, row.name).catch(() => toast.error("Couldn't download this file"));
+                      else void prepare(row);
+                    }}>
+                    <Download className="h-3 w-3" /> {preview?.root === row.merkleRoot ? "Download" : "Prepare Download"}
                   </Button>
                   <Button
                     size="sm"
@@ -175,12 +209,23 @@ export function MediaCoinsSection() {
                     onClick={() => { void deleteSync(row); }}
                     onBlur={() => setConfirmDelete((c) => (c === row.merkleRoot ? null : c))}
                   >
-                    <Trash2 className="h-3 w-3" /> {confirmDelete === row.merkleRoot ? "Confirm delete" : "Delete Sync"}
+                    <Trash2 className="h-3 w-3" /> {confirmDelete === row.merkleRoot ? "Confirm retirement" : "Retire Content"}
                   </Button>
                 </div>
+                {confirmDelete === row.merkleRoot && <p className="text-xs text-destructive">Removes this device's file and refuses every future coin carrying the same content. Other people's copies stay intact.</p>}
+                {preview?.root === row.merkleRoot && <div className="space-y-2" data-testid="media-coin-preview">
+                  {row.mime.startsWith("image/") ? <img src={preview.url} alt={row.name} className="max-h-64 w-full object-contain rounded" />
+                    : row.mime.startsWith("video/") ? <video src={preview.url} controls playsInline preload="metadata" className="max-h-64 w-full rounded" />
+                    : row.mime.startsWith("audio/") ? <audio src={preview.url} controls preload="metadata" className="w-full" />
+                    : <p className="text-xs text-muted-foreground">Preview unavailable for this file type. Download to open it.</p>}
+                  <p className="text-xs text-muted-foreground">File ready. Click Download to save it.</p>
+                </div>}
               </div>
             );
           })}
+              </div>
+            </details>
+          ))}
         </div>
       )}
     </div>

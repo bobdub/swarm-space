@@ -1,18 +1,18 @@
-- [ ] Finish Cromo lineage: verify saved anchors/coins, show epoch and generation on Chain Braids, update blockchain guidance and Memory Garden, run regressions/build and commit.
+- [x] Finish Cromo lineage: persisted anchors/coins, epoch and generation on Chain Braids, blockchain guidance and Memory Garden are present; focused lineage regressions pass. Live two-device mining remains separate below.
 - [ ] Live two-device anchored-block mining — awaits coordinated user devices; automated adoption and lineage checks cover the local flow.
 - [x] Fix Brain remote-boat dropout/recovery and stale helm handoff rejection; focused dropout/recovery checks and all 95 sea/boat tests pass, preview build clean, sailing physics unchanged.
 - [x] Persist up to 32 validated Cromo braid observations locally and restore them after reload without changing chain state.
 - [x] Rebuild and deduplicate braids on both devices from the existing bidirectional chain exchange, without trusting copied health flags; converged chains remove stale braids.
 - [x] Verify braid persistence, peer exchange and blockchain regressions (81 checks; preview build clean); live multi-device viewing remains with the user.
-- [ ] Recognize connective tissue locally and allow bounded learned-clause mixing for creative tasks only.
-- [ ] Enable grounded autonomous reflection posts and single-human chat initiative through the existing agent.
-- [ ] Verify semantic, privacy, initiative and posting regressions with automated checks; leave live Brain testing with the user.
+- [x] Recognize connective tissue locally and allow bounded learned-clause mixing for creative tasks only.
+- [x] Enable grounded autonomous reflection posts and single-human chat initiative through the existing agent.
+- [x] Verify semantic, privacy, initiative and posting regressions with automated checks; reflection, connective-tissue and agent-posting checks rerun successfully. Live Brain testing remains with the user.
 - [x] Consolidate expected peer-discovery failures into five-second Swarming telemetry without changing dialing or cooldown behavior.
 - [x] Create the shared AudioContext only after a user gesture, preserving call audio and existing consumers.
 - [x] Run focused logging/audio regressions plus synapse crypto checks (78 passed); preview build clean and live Brain testing left with the user.
 - [x] Offer Creator deployment for 10,000 Credits or 100 SWARM, retain market custody and refund failed Credit backing; 42 automated checks pass, live wallet flow unverified.
-- [ ] Slice peer-join background work cooperatively without pausing sync; batch library/neural saves and soften avatar nameplate mounting.
-- [ ] Run focused join/storage/render regressions; leave live Brain testing with the user.
+- [x] Slice peer-join background work cooperatively without pausing sync; idle neural persistence and avatar shader warmup are wired into the live paths.
+- [x] Run focused join/storage/render regressions; previously verified automated coverage, with neural-state checks rerun during this audit. Live peer-join performance remains with the user.
 - [x] Add identity-scoped Guest Name to Brain avatar selection without avatar/name leakage.
 - [x] Present signup on guest Profile and restrict Wallet, mining and posting.
 - [x] Verify guest naming, avatar changes and signup/access boundaries (14 checks; desktop/mobile browser flow).
@@ -33,7 +33,7 @@
 - [x] Add Gun.js community mining bridge discovery, mesh-only lifecycle and quiet Node dashboard connection details; 25 focused checks pass, preview build clean. Live external bridge, hashing and payout flow remain blocked by the existing prerequisites above.
 
 - [x] Infinity as network steward: keyless vaults (mintme/donations/market) with fixed addresses, unsigned payout actions, 30-min heartbeat, mesh tie-break, 95% members / 5% to market. 48 automated checks pass; live payout left to user testing.
-- [ ] Donate to Infinity from native wallets — blocked: native transfers currently resolve only user recipients; needs a vault recipient path (not built this round).
+- [x] Donate to Infinity from native wallets: native recipient resolution supports Infinity aliases and the donations vault; focused address checks pass.
 - [x] Finish obsolete MetaMask wallet cleanup: native custom-token actions no longer connect external wallets; removed unused bridge/connect/companion screens and legacy deposit/import writers. Historical records and active external donation/RPC integrations retained.
 - [x] Fix test runner and crypto fixture errors: 131 configured test files / 712 checks pass, including 158 wallet checks. Preview build clean. UQRC scan reports 19 unrelated form/storage/audio findings; no changed-file contradictions. Live transfers left to user testing.
 - [x] Simplify wallet: top shared slim network selector, compact asset actions, remove duplicate metrics and asset dropdown; 159 automated wallet checks pass, preview build clean; live testing left to users.
@@ -45,7 +45,8 @@
 - [x] Wire exchanged peer identities into online wallet picks and native address resolution in SWARM and Builder; preserve existing accounts and signing checks. 169 wallet + 43 peer/dashboard automated checks pass; live transfers left to users.
 - [x] Define stable namespace anchors and local connection affinity without claiming hash uniqueness or measured UQRC consciousness.
 - [x] Isolate Brain status sampling, limit support rewrites to lattice crossings, memoize sea geometry and scope camera rescue to active booms; baked ground drives block placement/water drag. 289 Brain/building/pub automated checks pass; live movement and device frame rate left to users.
-- [ ] Sync imported MintMe token deposits with conserved custody receipts, manual checks and automatic two-minute polling; verify with automated tests only.
+- [x] Sync native MINTME and imported MintMe token deposits with manual Check deposit controls and custody records; Mike confirms both deposit flows work. Focused native/custom deposit and manual-button checks pass. Existing manual controls and automatic checks are retained as-is per Mike's latest confirmation.
+- [x] Confirm deposit-check behavior: Mike chose to keep the current manual buttons and recurring checks unchanged; no polling follow-up required.
 - [x] Preserve duplicate handles in account skins and retain owner-scoped known connection time.
 - [x] Bind @tag selections/defaults to canonical identities through posts, comments, notifications and rendering; defer URL changes.
 - [x] Run focused automated identity, connection and mention checks; leave live peer testing to users. Relayed #discriminators now re-derive locally, malformed @tag bindings and stored connection history are rejected; 31 identity/connection/mention checks and the full 831-test suite pass.
@@ -63,5 +64,12 @@
 - [x] Preserve mesh departure reasons, allow 60-second room silence and 20-second ICE grace, keep bounded recovery after silent eviction, and prevent unknown/listen-only microphone renegotiation; 94 automated checks pass and preview compiles. Live two-device calls remain for user testing.
 - [x] Hold the current app version; offer identity/deployment-deduplicated Bell updates outside Brain and namespace-addressed local system notices inside Brain. Automated update/delivery/namespace checks pass; live play remains undisturbed and multi-device delivery remains for user testing.
 - [x] Connect Cognitive DNA to Infinity's existing Dual learning/realization path without UI; held-coin recall, bounded resonance, restoration and silence/creative regressions verified with 119 automated checks. Preview build clean; live conversations remain with the user.
-- [ ] Retire OpenTimestamps fully: move Cell chain anchor display (CellChainPanel, cellWallet receipts/.ots) onto network clock epochs + endorsements, then remove startExternalTimestamps from AutoMiningService and externalTimestamps.ts.
-- [ ] Prevent blank screens on Brain exit: contain screen errors with retry/navigation, simplify Security tooltip, handle denied gamepad access, and run focused regressions without live Brain testing.
+- [x] Retire OpenTimestamps fully: the Cell chain panel shows the chain's own member-endorsed checkpoint; the outside-timestamp engine, its startup hook and tests are removed.
+- [x] Prevent blank screens on Brain exit: app-screen and Settings-tab boundaries, simplified Security link and denied-gamepad guard are present; focused boundary/gamepad checks pass. No live Brain session opened.
+
+- [x] Four-way WebRTC repair and Gun.js room graph: room mapping and four-node simulation checks pass; real multi-device audio/video remains for user verification.
+- [x] Custom Secure Q standalone, saved preference and honest article; live traffic wrapping is not enabled and is outside this completion audit.
+
+Roadmap audit (December 13, 2026): 15 focused test files / 87 checks passed. Deposit success is also user-confirmed; no app behavior changed. Remaining live mining/payout and guest-contact tasks above are not implied complete by deposit verification.
+
+- [ ] Finish Media Coin distribution: collapsed namespaces, per-carrier confirmed relay stages, preview/download/retirement and support provenance; run focused regressions.

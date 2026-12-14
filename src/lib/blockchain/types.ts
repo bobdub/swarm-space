@@ -502,6 +502,9 @@ export interface SwarmCoin {
   mediaRole?: "primary" | "seal-assist" | "courier" | "support";
   /** Media Coin content identity this coin carries (never the coinId). */
   mediaContentRoot?: string;
+  /** Display/courier lineage, not a proof of ownership or content identity. */
+  mediaOriginalCoinId?: string;
+  mediaParentCoinId?: string;
   /**
    * Set while a Media Coin reservation waits for its content (a large file
    * being minted): when it was made and the coin's fields before it, so an

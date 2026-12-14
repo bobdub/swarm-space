@@ -108,6 +108,8 @@ describe("courier pass", () => {
     const got: Uint8Array[] = [];
     bob.onUnpack(async (u) => { got.push((await u.readBytes())!); });
     const home: string[][] = [];
+    const relays: Array<{ peerId: string; returned: boolean }> = [];
+    bob.onRelayed((r) => relays.push(r));
     alice.onLoopComplete((l) => home.push(l.route.hops));
 
     const data = bytes(600_000);
@@ -117,6 +119,7 @@ describe("courier pass", () => {
 
     expect(Array.from(got[0])).toEqual(Array.from(data));
     expect(home[0]).toEqual(["alice", "bob", "alice"]);
+    expect(relays).toEqual([expect.objectContaining({ peerId: "alice", returned: true })]);
   });
 
   it("already-held sends 0 chunks", async () => {
@@ -159,6 +162,9 @@ describe("courier pass", () => {
     const refused = new Set([m.merkleRoot]);
     const bob = engineFor(net, "bob", { isRefused: (r) => refused.has(r) });
     const got: string[] = [];
+    const relayed: string[] = [];
+    alice.onRelayed((r) => relayed.push(r.manifest.coinId));
+    carol.onRelayed((r) => relayed.push(r.manifest.coinId));
     bob.onUnpack((u) => { got.push(u.manifest.coinId); });
 
     await alice.launch("orig");
@@ -173,6 +179,23 @@ describe("courier pass", () => {
     ]);
     expect(chunksSent(net, "bob")).toHaveLength(0);
     expect(got).toEqual([]);
+    expect(relayed).toEqual([]);
+  });
+
+  it("returns a Support Coin to its supporter, not the original creator", async () => {
+    const net = createNetwork();
+    net.link("carol", "bob");
+    const carol = engineFor(net, "carol");
+    const m = await carol.mint({ name: "x", type: "text/plain", data: bytes(1000) }, "alice", { coinId: "original" });
+    engineFor(net, "bob");
+    await carol.adoptCoin("support", m.merkleRoot, { id: "carol-user" });
+    const returned: string[] = [];
+    carol.onLoopComplete((l) => returned.push(l.route.creatorId));
+    await carol.launch("support");
+    await until(() => returned.length > 0);
+    expect(returned).toEqual(["carol"]);
+    const offered = net.sent.find((s) => s.from === "carol" && s.msg.coinId === "support" && s.msg.type === "coin-pass-offer");
+    expect((offered?.msg.payload.manifest as Record<string, unknown>)).toMatchObject({ originalCoinId: "original", parentCoinId: "original", creatorId: "alice" });
   });
 
   it("a Support Coin carries the same content under its own coinId", async () => {
@@ -184,6 +207,7 @@ describe("courier pass", () => {
     expect(support!.coinId).toBe("hollow-2");
     expect(support!.coinId).not.toBe(orig.coinId);
     expect(support!.merkleRoot).toBe(orig.merkleRoot);
+    expect(support).toMatchObject({ originalCoinId: "orig", parentCoinId: "orig" });
     expect(support!.supporter).toEqual({ id: "alice-user", name: "Alice" });
 
     const bob = engineFor(net, "bob");

@@ -26,6 +26,21 @@ export interface MediaCoinSupporter {
   at: number;
 }
 
+export interface MediaCoinCarrier {
+  coinId: string;
+  originalCoinId: string;
+  parentCoinId?: string;
+  fromPeerId?: string;
+  relayedTo?: string;
+  returned?: boolean;
+  completedAt?: number;
+}
+
+export function mediaCoinStage(complete: boolean, carrier?: MediaCoinCarrier): "Incoming" | "Awaiting relay" | "Completed" {
+  if (!complete) return "Incoming";
+  return carrier?.completedAt ? "Completed" : "Awaiting relay";
+}
+
 export interface MediaCoinContentRecord {
   /** `media-coin-content:<merkleRoot>` */
   id: string;
@@ -39,6 +54,8 @@ export interface MediaCoinContentRecord {
   creatorId: string;
   /** Every coin seen carrying this content (original first). */
   coinIds: string[];
+  /** Local acknowledged lifecycle per independent carrier; legacy rows have none. */
+  carriers?: MediaCoinCarrier[];
   supporters: MediaCoinSupporter[];
   /** Most hops any coin carrying this content was seen to make. */
   hops: number;
@@ -242,7 +259,7 @@ export async function getMediaCoinContent(merkleRoot: string): Promise<MediaCoin
 /** Note a coin seen carrying this content, its hops, and (for Support Coins) its supporter. */
 export async function recordMediaCoinSighting(
   manifest: MediaCoinManifest,
-  sighting: { hops: number; supporter?: { id: string; name?: string } },
+  sighting: { hops: number; supporter?: { id: string; name?: string }; fromPeerId?: string },
 ): Promise<void> {
   const now = Date.now();
   await updateRecord(manifest.merkleRoot, (rec) => {
@@ -256,12 +273,37 @@ export async function recordMediaCoinSighting(
     return {
       ...rec,
       coinIds,
+      carriers: mergeCarrier(rec, manifest, { fromPeerId: sighting.fromPeerId }),
       supporters,
       hops: Math.max(rec.hops, Math.max(0, sighting.hops)),
       postId: rec.postId ?? manifest.postId,
       updatedAt: now,
     };
   });
+  changed(manifest.merkleRoot);
+}
+
+function mergeCarrier(rec: MediaCoinContentRecord, manifest: MediaCoinManifest, patch: Partial<MediaCoinCarrier>): MediaCoinCarrier[] {
+  const previous = rec.carriers ?? [];
+  const existing = previous.find((c) => c.coinId === manifest.coinId);
+  const defined = Object.fromEntries(Object.entries(patch).filter(([, v]) => v !== undefined));
+  const carrier: MediaCoinCarrier = {
+    coinId: manifest.coinId,
+    originalCoinId: manifest.originalCoinId ?? rec.manifest.originalCoinId ?? rec.manifest.coinId,
+    parentCoinId: manifest.parentCoinId,
+    ...existing,
+    ...defined,
+  };
+  return [...previous.filter((c) => c.coinId !== manifest.coinId), carrier].slice(-MAX_COIN_IDS);
+}
+
+/** An offer/chunk count is never completion: persist only engine acknowledgements. */
+export async function recordMediaCoinDelivery(manifest: MediaCoinManifest, delivery: { peerId?: string; returned: boolean }): Promise<void> {
+  await updateRecord(manifest.merkleRoot, (rec) => rec ? {
+    ...rec,
+    carriers: mergeCarrier(rec, manifest, { relayedTo: delivery.peerId, returned: delivery.returned, completedAt: Date.now() }),
+    updatedAt: Date.now(),
+  } : null);
   changed(manifest.merkleRoot);
 }
 

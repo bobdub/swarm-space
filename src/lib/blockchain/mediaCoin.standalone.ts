@@ -75,6 +75,9 @@ const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export interface MediaCoinManifest {
   /** The coin carrying this copy of the manifest (changes per coin). */
   coinId: string;
+  /** Carrier provenance only; merkleRoot remains content identity. */
+  originalCoinId?: string;
+  parentCoinId?: string;
   tokenId: string;
   name: string;
   mimeType: string;
@@ -506,6 +509,7 @@ export class MediaCoinEngine {
   private unpackListeners = new Set<(u: MediaCoinUnpacked) => void | Promise<void>>();
   private heldListeners = new Set<(h: MediaCoinAlreadyHeld) => void | Promise<void>>();
   private loopListeners = new Set<(l: MediaCoinLoopComplete) => void>();
+  private relayListeners = new Set<(r: { manifest: MediaCoinManifest; peerId: string; returned: boolean }) => void>();
 
   private unsub: (() => void) | null = null;
   private holdTimer: ReturnType<typeof setInterval> | null = null;
@@ -567,7 +571,7 @@ export class MediaCoinEngine {
     if (!base || !(await this.store.isComplete(merkleRoot))) return null;
     const manifest: MediaCoinManifest = base.coinId === coinId
       ? { ...base }
-      : { ...base, coinId, tokenId: genId("nft"), mintedAt: Date.now(), ...(supporter ? { supporter } : {}) };
+      : { ...base, coinId, originalCoinId: base.originalCoinId ?? base.coinId, parentCoinId: base.coinId, tokenId: genId("nft"), mintedAt: Date.now(), ...(supporter ? { supporter } : {}) };
     this.coins.set(coinId, manifest);
     return manifest;
   }
@@ -612,6 +616,12 @@ export class MediaCoinEngine {
   onLoopComplete(cb: (l: MediaCoinLoopComplete) => void): () => void {
     this.loopListeners.add(cb);
     return () => this.loopListeners.delete(cb);
+  }
+
+  /** Fires only after the next peer acknowledges holding the verified content. */
+  onRelayed(cb: (r: { manifest: MediaCoinManifest; peerId: string; returned: boolean }) => void): () => void {
+    this.relayListeners.add(cb);
+    return () => this.relayListeners.delete(cb);
   }
 
   getHeldCoinIds(): string[] {
@@ -669,7 +679,12 @@ export class MediaCoinEngine {
       .then((outcome) => {
         this.sending.delete(coinId);
         if (this.held.get(coinId) !== route) return;
-        if (outcome === "done") this.held.delete(coinId);
+        if (outcome === "done") {
+          this.held.delete(coinId);
+          for (const cb of this.relayListeners) {
+            try { cb({ manifest, peerId: next, returned: next === route.creatorId }); } catch { /* observers cannot stop delivery */ }
+          }
+        }
         // A refusal does not end the coin: offer it to the next peer now.
         else if (outcome === "refused") this.forward(coinId, route);
       });

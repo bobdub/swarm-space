@@ -8,14 +8,17 @@
  * It also answers "what can I do from here?" for the hold ring: board
  * from the jetty (anywhere along it beside a docked boat, or by a gate
  * elsewhere), climb aboard from the water by the ladder or a gate,
- * take the wheel or the oars, let go of them, or nothing. Boarding is
- * refused once one more person would push the freeboard under 0.2 m.
+ * take the wheel or the oars, let go of them, or get off: step ashore
+ * onto the jetty when she lies at the berth, else go over the side into
+ * the water (at anchor, adrift or under way). Boarding is refused once one
+ * more person would push the freeboard under 0.2 m.
  */
 
 import {
   BODY_SHELL_RADIUS,
   EARTH_RADIUS,
   FOOT_CUSHION,
+  earthLocalToWorld,
   getEarthPose,
   getEarthPoseTime,
   worldPosToLocalNormal,
@@ -23,7 +26,7 @@ import {
 } from '../earth';
 import { PHYSICS_HZ, type UqrcPhysics } from '../uqrcPhysics';
 import { HALF_L, hullHalfBeam, railHalfWidthAt, tAt } from './boatHull';
-import { toBoatFrame, type BoatFrame } from './boatDeck';
+import { fromBoatFrame, toBoatFrame, type BoatFrame } from './boatDeck';
 import { BERTH_OFFSET, JETTY_TOP, JETTY_WIDTH, getVillageDockSite } from './dockSite';
 import { getCrewBoatKey, getCrewRole, type CrewRole } from './crew';
 import { HELM_SPOT, OARS_SPOT, OAR_SPOTS, nearestOarSpot } from './boatLayout';
@@ -37,7 +40,8 @@ import {
 } from './fleet';
 import { setFocusBoatResolver } from './vessel';
 import { ROD_SPOTS } from './fishing';
-import { groundElevationAt } from '../groundHeight';
+import { SWIM_FEET_DEPTH, groundElevationAt } from '../groundHeight';
+import { seaLevelAt } from './seaSurface';
 import { schoolNear } from './seaLife';
 import { hookableShark, sharkStillHookable } from './sharks';
 
@@ -117,7 +121,11 @@ export type BoatAction =
   | { kind: 'full'; boatKey: string }
   | { kind: 'take'; boatKey: string; role: CrewRole; spot?: [number, number] }
   | { kind: 'leave'; role: CrewRole }
-  | { kind: 'busy'; reason?: 'helm' | 'oars' | 'rod' };
+  | { kind: 'busy'; reason?: 'helm' | 'oars' | 'rod' }
+  /** On deck at the berth: step off onto the jetty. */
+  | { kind: 'ashore'; boatKey: string }
+  /** On deck anywhere else: go over the side (port −1, starboard +1). */
+  | { kind: 'overboard'; boatKey: string; side: -1 | 1 };
 
 const dot3 = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
@@ -196,7 +204,11 @@ function actionOn(
         return { kind: 'take', boatKey: boat.key, role: 'rod', spot: [spot[0], spot[1]] };
       }
     }
-    return null;
+    // Anywhere else on deck: a way off. The gates only open onto the
+    // jetty, and the rail holds a jumper in at sea, so without this there
+    // is no way off a boat lying at anchor.
+    if (dockedAtJetty(boat)) return { kind: 'ashore', boatKey: boat.key };
+    return { kind: 'overboard', boatKey: boat.key, side: p.x < 0 ? -1 : 1 };
   }
   const gateX = railHalfWidthAt(0);
   const dPort = Math.hypot(p.x + gateX, p.z);
@@ -247,7 +259,7 @@ export function boatActionFor(pos: [number, number, number], slack = 0): BoatAct
     const a = actionOn(b, pos, t, slack, jetty);
     if (!a) continue;
     // A station or deck action beats an approach action on another boat.
-    if (a.kind === 'take' || a.kind === 'busy') return a;
+    if (a.kind === 'take' || a.kind === 'busy' || a.kind === 'ashore' || a.kind === 'overboard') return a;
     if (!best) best = a;
   }
   return best;
@@ -271,6 +283,40 @@ export function boardingSpot(action: BoatAction): [number, number] | null {
     return [action.from === 'port' ? -0.7 : 0.7, 0];
   }
   return null;
+}
+
+/**
+ * Where getting off puts a body now standing at `pos`: on the jetty planks
+ * level with where they stood (ashore), or in the water just off the hull
+ * on their side, within reach of the climb back aboard (overboard).
+ */
+export function disembarkSpot(action: BoatAction, pos: [number, number, number]): [number, number, number] | null {
+  if (action.kind !== 'ashore' && action.kind !== 'overboard') return null;
+  const boat = getFleet().get(action.boatKey);
+  if (!boat) return null;
+  const pose = getEarthPose();
+  const n = worldPosToLocalNormal(pos, pose) as Vec3;
+  const at = (localN: Vec3, feet: number): [number, number, number] => {
+    const r = BODY_SHELL_RADIUS + feet + FOOT_CUSHION + 0.02;
+    return earthLocalToWorld([localN[0] * r, localN[1] * r, localN[2] * r], pose) as [number, number, number];
+  };
+  if (action.kind === 'ashore') {
+    const site = getVillageDockSite();
+    if (!site) return null;
+    const berth: BoatFrame = { center: site.boatCenter, heading: site.boatHeading };
+    const jettyX = toBoatFrame(berth, site.jettyStart, EARTH_RADIUS).x < 0 ? -BERTH_OFFSET : BERTH_OFFSET;
+    const { z } = toBoatFrame(berth, n, EARTH_RADIUS);
+    const along = Math.max(-(HALF_L - 1), Math.min(HALF_L - 1, z));
+    return at(fromBoatFrame(berth, jettyX, along, EARTH_RADIUS), JETTY_TOP);
+  }
+  const frame = frameOf(boat);
+  const { z } = toBoatFrame(frame, n, EARTH_RADIUS);
+  const along = Math.max(-(HALF_L - 1.5), Math.min(HALF_L - 1.5, z));
+  const x = action.side * (hullHalfBeam(tAt(along)) + 0.8);
+  const water = fromBoatFrame(frame, x, along, EARTH_RADIUS);
+  // Afloat at swim depth, or standing on the bottom where it is shallower.
+  const feet = Math.max(seaLevelAt(water) - SWIM_FEET_DEPTH, groundElevationAt(water));
+  return at(water, feet);
 }
 
 /** The boat this player crews at the wheel or the oars, whoever owns it. */
