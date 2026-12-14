@@ -168,3 +168,28 @@ export function logSighting(id: string): SightingResult {
   if (v.tooLow === id) return 'too-low';
   return 'not-in-view';
 }
+
+/**
+ * Log the figure you clicked or tapped in the sky. The sky has already
+ * found which figure sits under the pointer; this applies the same rules
+ * as the star log (outdoors, after dark, high enough, once a night).
+ */
+export function logPointedFigure(
+  id: string,
+  at: { night: number; dark: boolean; indoors: boolean; highEnough: boolean },
+): SightingResult {
+  if (foundTonight(id, at.night)) return 'already';
+  if (at.indoors) return 'indoors';
+  if (!at.dark) return 'daylight';
+  if (!at.highEnough) return 'too-low';
+  return logFind(id, at.night) ? 'logged' : 'already';
+}
+
+/** What the star log and the sky say when a sighting does not count. */
+export const SIGHTING_TEXT: Record<Exclude<SightingResult, 'logged'>, string> = {
+  already: 'Already in your log tonight. Each figure counts once a night.',
+  indoors: 'You can’t see the sky from in here. Step outside.',
+  daylight: 'The stars aren’t out. Come back between dusk and dawn.',
+  'too-low': 'It’s too close to the horizon to make out. Wait for it to climb higher.',
+  'not-in-view': 'That isn’t the figure in the middle of your view. Check its shape on the chart and look again.',
+};

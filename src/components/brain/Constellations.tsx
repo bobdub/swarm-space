@@ -1,5 +1,6 @@
-import { useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useEffect, useMemo, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { toast } from 'sonner';
 import * as THREE from 'three';
 import { getEarthPose, getEarthPoseTime, WORLD_SCALE } from '@/lib/brain/earth';
 import { skyCadenceAt } from '@/lib/brain/skyCadence';
@@ -8,13 +9,23 @@ import {
   FIND_CONE_DEG,
   MIN_FIND_ALTITUDE_DEG,
   MIN_FIND_STAR_OPACITY,
+  figureAtDirection,
+  figureReaches,
   gazeOffsetDeg,
   gazeProgress,
   nightIndexAt,
   stepGaze,
   type GazeState,
 } from '@/lib/brain/starHunt';
-import { foundTonight, isIndoors, logFind, setGazeProgress, setSkyView } from '@/lib/brain/starHuntStore';
+import {
+  SIGHTING_TEXT,
+  foundTonight,
+  isIndoors,
+  logFind,
+  logPointedFigure,
+  setGazeProgress,
+  setSkyView,
+} from '@/lib/brain/starHuntStore';
 
 /** Same shell as the background stars (galaxy.ts puts them at 70–90 units). */
 const SKY_RADIUS = 75 * WORLD_SCALE;
@@ -28,6 +39,13 @@ const MIN_SIN_ALT = Math.sin(MIN_FIND_ALTITUDE_DEG * Math.PI / 180);
  * never matches the wrong one.
  */
 const SPOT_CONE_DEG = 12;
+/** A press that moves further than this (px) is a look-drag, not a click. */
+const CLICK_SLOP_PX = 8;
+/** A press held longer than this (ms) is not a click either. */
+const CLICK_MAX_MS = 600;
+/** Clicks on empty sky this high (degrees) or more say "no figure there". */
+const MISS_HINT_ALT_DEG = 20;
+const MISS_HINT_SIN_ALT = Math.sin(MISS_HINT_ALT_DEG * Math.PI / 180);
 
 const starVertexShader = /* glsl */ `
   attribute float mag;
@@ -71,6 +89,10 @@ const starFragmentShader = /* glsl */ `
  * gaze on any figure after dark logs the find (each figure once a night),
  * and it tells the star log which figure, if any, sits in your view so a
  * sighting you name there can be checked.
+ *
+ * Clicking or tapping a figure in the sky logs it straight away, under the
+ * same rules (outdoors, after dark, high enough, once a night). A drag to
+ * look around is not a click.
  */
 export function Constellations() {
   const groupRef = useRef<THREE.Group>(null);
@@ -88,6 +110,71 @@ export function Constellations() {
     target: null,
     forward: new THREE.Vector3(),
   });
+  const gl = useThree((st) => st.gl);
+  const getThree = useThree((st) => st.get);
+  const reaches = useMemo(() => figureReaches(), []);
+
+  useEffect(() => {
+    const canvas = gl.domElement;
+    const ray = new THREE.Vector3();
+    let press: { id: number; x: number; y: number; t: number } | null = null;
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0 || e.target !== canvas) { press = null; return; }
+      press = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
+    };
+    const onUp = (e: PointerEvent) => {
+      const p = press;
+      press = null;
+      if (!p || p.id !== e.pointerId || e.target !== canvas) return;
+      if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > CLICK_SLOP_PX) return;
+      if (performance.now() - p.t > CLICK_MAX_MS) return;
+      const camera = getThree().camera;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      ray.set(
+        ((e.clientX - rect.left) / rect.width) * 2 - 1,
+        -((e.clientY - rect.top) / rect.height) * 2 + 1,
+        0.5,
+      ).unproject(camera).sub(camera.position).normalize();
+      const dir: Vec3 = [ray.x, ray.y, ray.z];
+      const pose = getEarthPose();
+      const camPos: Vec3 = [camera.position.x, camera.position.y, camera.position.z];
+      // Nothing to see in daylight or under the roof: a click there stays a
+      // plain click, and never hints where a hidden figure is.
+      const dark = skyCadenceAt(camPos, pose).starOpacity >= MIN_FIND_STAR_OPACITY;
+      if (!dark || isIndoors()) return;
+      const ux = camPos[0] - pose.center[0];
+      const uy = camPos[1] - pose.center[1];
+      const uz = camPos[2] - pose.center[2];
+      const ul = Math.hypot(ux, uy, uz) || 1;
+      const sinAltOf = (d: Vec3) => (d[0] * ux + d[1] * uy + d[2] * uz) / ul;
+      const id = figureAtDirection(dir, reaches);
+      if (!id) {
+        if (sinAltOf(dir) >= MISS_HINT_SIN_ALT) {
+          toast('No constellation there. The charts in the bar show their shapes.', { id: 'star-log' });
+        }
+        return;
+      }
+      const centre = reaches.find((r) => r.id === id)!.centre;
+      const result = logPointedFigure(id, {
+        night: nightIndexAt(getEarthPoseTime()),
+        dark,
+        indoors: false,
+        highEnough: sinAltOf(centre) >= MIN_SIN_ALT,
+      });
+      // A find raises its own toast from the star hunt HUD.
+      if (result !== 'logged') toast(SIGHTING_TEXT[result], { id: 'star-log' });
+    };
+    const onCancel = () => { press = null; };
+    window.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+    };
+  }, [gl, getThree, reaches]);
 
   useFrame(({ camera }, delta) => {
     const group = groupRef.current;

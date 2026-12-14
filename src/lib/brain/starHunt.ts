@@ -7,8 +7,8 @@
  * ordinary stars. The sky
  * draws no figure lines and the figure's stars are only a little brighter
  * than the rest, so the chart's shape and a loose hint are what make it
- * findable. Holding your gaze on it, or naming it in your star log while it
- * sits in view, logs the find.
+ * findable. Clicking or tapping the figure in the sky, holding your gaze on
+ * it, or naming it in your star log while it sits in view logs the find.
  *
  * Everything here is a pure function of the shared Earth clock and the
  * village's site, so every peer gets the same hints on the same night.
@@ -23,7 +23,7 @@ import {
   type EarthPose,
 } from './earth';
 import { skyCadenceAt } from './skyCadence';
-import { CONSTELLATIONS, constellationCentre, type ConstellationChart, type Vec3 } from './constellations';
+import { CONSTELLATIONS, chartPointDirection, constellationCentre, type ConstellationChart, type Vec3 } from './constellations';
 
 const DEG = Math.PI / 180;
 
@@ -348,4 +348,45 @@ export function stepGaze(state: GazeState, onTarget: boolean, dt: number): GazeS
 export function gazeProgress(held: number): number {
   if (held < FIND_QUIET_S) return 0;
   return Math.min(1, (held - FIND_QUIET_S) / (FIND_HOLD_S - FIND_QUIET_S));
+}
+
+// ── Pointing ─────────────────────────────────────────────────────────
+
+/**
+ * Slack (degrees) around a figure's outermost star for a click or tap to
+ * land on it. The figures sit 90°+ apart, so a click never reaches two.
+ */
+export const POINT_MARGIN_DEG = 3;
+
+export interface FigureReach {
+  id: string;
+  centre: Vec3;
+  /** Degrees from the centre within which a click counts as on the figure. */
+  reachDeg: number;
+}
+
+/** Each figure's centre and how far from it a click still lands on it. */
+export function figureReaches(): FigureReach[] {
+  return CONSTELLATIONS.map((chart) => {
+    const centre = constellationCentre(chart);
+    let far = 0;
+    for (const star of chart.stars) {
+      far = Math.max(far, gazeOffsetDeg(chartPointDirection(chart, star.x, star.y), centre));
+    }
+    return { id: chart.id, centre, reachDeg: far + POINT_MARGIN_DEG };
+  });
+}
+
+/**
+ * The figure a click or tap points at: `dir` is the world direction of the
+ * ray through the pointer. Null when it lands on no figure.
+ */
+export function figureAtDirection(dir: Vec3, reaches: readonly FigureReach[]): string | null {
+  let best: string | null = null;
+  let bestOff = Infinity;
+  for (const r of reaches) {
+    const off = gazeOffsetDeg(dir, r.centre);
+    if (off <= r.reachDeg && off < bestOff) { best = r.id; bestOff = off; }
+  }
+  return best;
 }
