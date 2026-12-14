@@ -136,3 +136,28 @@ export function describeLocalWipe(report: LocalWipeReport): LocalWipeSummary {
     : ' Retry, or clear this site\'s data in your browser settings.';
   return { ok: false, message: `${count} not removed from this device.${reason}`, canRetry: true };
 }
+
+/**
+ * A blocked delete can be held by this very tab (a store that never closes
+ * its connection). Retry therefore reloads first: the marker below survives
+ * the reload, and `main.tsx` finishes the wipe before the app mounts or opens
+ * any database (`finishPendingAccountWipe`).
+ */
+export const PENDING_WIPE_KEY = 'swarm-pending-account-wipe';
+
+export function markPendingAccountWipe(): boolean {
+  try {
+    localStorage.setItem(PENDING_WIPE_KEY, '1');
+    return localStorage.getItem(PENDING_WIPE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function hasPendingAccountWipe(): boolean {
+  try { return localStorage.getItem(PENDING_WIPE_KEY) === '1'; } catch { return false; }
+}
+
+export function clearPendingAccountWipe(): void {
+  try { localStorage.removeItem(PENDING_WIPE_KEY); } catch { /* ignore */ }
+}

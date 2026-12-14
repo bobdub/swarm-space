@@ -4,6 +4,8 @@ import "./index.css";
 import { getLoadingPriority } from "./lib/settings/loadingPriority";
 import { canonicalInviteHref } from "./lib/p2p/brainInvite";
 import { canonicalRecoverHref } from "./lib/backup/recoveryVault";
+import { hasPendingAccountWipe } from "./lib/account/localWipe";
+import { finishPendingAccountWipe } from "./lib/account/pendingWipe";
 
 // Invite links wrapped by hash routers or share services (`/#/connect#peer-…`,
 // `/connect?peer=peer-…`) are rewritten to the canonical `/connect#peer-…`
@@ -15,8 +17,13 @@ try {
   if (canonical) window.history.replaceState(window.history.state, "", canonical);
 } catch { /* leave the URL as opened */ }
 
+// A Delete Account retry reloads into this branch: finish the wipe before the
+// app mounts or any service opens a database, and start nothing else.
+const pendingAccountWipe = hasPendingAccountWipe();
+
 // Render immediately — defer all background services to idle time
-createRoot(document.getElementById("root")!).render(<App />);
+if (pendingAccountWipe) void finishPendingAccountWipe(document.getElementById("root")!);
+else createRoot(document.getElementById("root")!).render(<App />);
 
 const __loadingPriority = getLoadingPriority();
 console.log(`[main] Loading priority: ${__loadingPriority}`);
@@ -26,6 +33,7 @@ console.log(`[main] Loading priority: ${__loadingPriority}`);
 // priority preset), pausing before any step whose min QScore isn't met.
 // Idempotent; replaces the previous single-shot idle-boot block.
 const scheduleIdle = (fn: () => void) => {
+  if (pendingAccountWipe) return;
   if (typeof requestIdleCallback === 'function') {
     requestIdleCallback(() => fn(), { timeout: 1500 });
   } else {

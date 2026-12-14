@@ -69,7 +69,7 @@ import {
   type LoadingPriority,
 } from "@/lib/settings/loadingPriority";
 import { LoadingChainEditor } from "@/components/settings/LoadingChainEditor";
-import { wipeLocalDatabases, describeLocalWipe, type LocalWipeSummary } from "@/lib/account/localWipe";
+import { wipeLocalDatabases, describeLocalWipe, markPendingAccountWipe, type LocalWipeSummary } from "@/lib/account/localWipe";
 
 const Settings = () => {
   useScrollToHash();
@@ -847,7 +847,12 @@ const Settings = () => {
                       </p>
                       <div className="flex justify-end gap-2">
                         {deleteWipeIssue.canRetry && (
-                          <Button type="button" size="sm" variant="destructive" disabled={deleting} onClick={() => { void finishLocalDelete(); }}>
+                          <Button type="button" size="sm" variant="destructive" disabled={deleting} onClick={() => {
+                            // This tab may itself hold a database open, so retry on a
+                            // fresh page: main.tsx finishes the wipe before the app starts.
+                            if (markPendingAccountWipe()) window.location.replace("/");
+                            else void finishLocalDelete();
+                          }}>
                             {deleting ? "Retrying…" : "Retry"}
                           </Button>
                         )}
