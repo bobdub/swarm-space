@@ -111,6 +111,11 @@ export function Constellations() {
     const canvas = gl.domElement;
     const ray = new THREE.Vector3();
     let press: { id: number; x: number; y: number; t: number } | null = null;
+    // A press that ever strays past the slop is a look-drag, even if it
+    // comes back to where it started before release.
+    const onMove = (e: PointerEvent) => {
+      if (press && press.id === e.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) > CLICK_SLOP_PX) press = null;
+    };
     const onDown = (e: PointerEvent) => {
       if (e.button !== 0 || e.target !== canvas) { press = null; return; }
       press = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
@@ -160,10 +165,12 @@ export function Constellations() {
     };
     const onCancel = () => { press = null; };
     window.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
     return () => {
       window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
     };
