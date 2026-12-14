@@ -1559,3 +1559,6 @@ After tending: the checklist now recognizes completed lineage, learning, join-wo
 Before tending: the outside-timestamp switch left Settings long ago, yet its engine still woke with the miner and the Cell chain panel still offered an .ots file. A hasty removal broke things before, so I will first move the panel onto the chain's own endorsed checkpoint, then lift the engine out.
 
 After tending: the Cell chain panel shows the newest block a majority of members endorsed (`CellWalletView.checkpoint` from `getLatestCheckpoint()`); `externalTimestamps.ts`, its test and the miner's startup hook are gone. Nothing else imported it. Checked with the panel and cell chain tests and a type check.
+
+## December 13, 2026 — Couriers with visible footsteps
+Before tending: a coin can carry a whole file yet still await its next peer. I will show that distinction, preserve its content root across new carrier coins, and give the caretaker local preview, download and retirement without mistaking an offer for delivery.

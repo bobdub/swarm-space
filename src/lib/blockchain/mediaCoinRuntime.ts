@@ -40,6 +40,7 @@ import {
   publishMediaCoinDraft,
   sweepMediaCoinDrafts,
   recordMediaCoinSighting,
+  recordMediaCoinDelivery,
   deleteMediaCoinContent,
   refreshMediaCoinContents,
 } from "./mediaCoinContentStore";
@@ -143,12 +144,16 @@ export function startMediaCoinRuntime(transport: MeshTransportAdapter): void {
   void hydrateRefusedMediaCoins();
   const engine = getMediaCoinEngine(transport, { store: mediaCoinContentStore, isRefused: isMediaCoinRefused });
   engine.start();
-  const note = (manifest: MediaCoinManifest, hops: number) =>
-    recordMediaCoinSighting(manifest, { hops, supporter: manifest.supporter }).catch((err) => {
+  const note = (manifest: MediaCoinManifest, hops: number, fromPeerId?: string) =>
+    recordMediaCoinSighting(manifest, { hops, supporter: manifest.supporter, fromPeerId }).catch((err) => {
       console.warn("[mediaCoinRuntime] could not note coin", err);
     });
-  unsubs.push(engine.onUnpack((u) => note(u.manifest, u.route.hops.length - 1)));
-  unsubs.push(engine.onAlreadyHeld((h) => note(h.manifest, h.route.hops.length - 1)));
+  unsubs.push(engine.onUnpack((u) => note(u.manifest, u.route.hops.length - 1, u.fromPeerId)));
+  unsubs.push(engine.onAlreadyHeld((h) => note(h.manifest, h.route.hops.length - 1, h.fromPeerId)));
+  unsubs.push(engine.onRelayed((r) => { void recordMediaCoinDelivery(r.manifest, r).catch(() => {}); }));
+  unsubs.push(engine.onLoopComplete((l) => {
+    void getMediaCoinContent(l.merkleRoot).then((rec) => rec && recordMediaCoinDelivery({ ...rec.manifest, coinId: l.coinId }, { returned: true })).catch(() => {});
+  }));
   void refreshMediaCoinContents();
   void recoverInterruptedReservations().catch(() => 0);
   recoveryTimer = setInterval(() => { void recoverInterruptedReservations().catch(() => 0); }, RESERVATION_RECOVERY_INTERVAL_MS);
@@ -219,7 +224,7 @@ async function claimHollowCoin(
 }
 
 /** Engrave content (by merkleRoot) onto a coin this device reserved, re-read under the lock. */
-async function engraveReservedCoin(userId: string, coinId: string, role: CoinRole, merkleRoot: string, size: number): Promise<boolean> {
+async function engraveReservedCoin(userId: string, coinId: string, role: CoinRole, merkleRoot: string, size: number, lineage?: { originalCoinId: string; parentCoinId: string }): Promise<boolean> {
   const { withEngravingLock } = await import("./contentPayload");
   const { get, put } = await import("@/lib/store");
   return withEngravingLock(userId, async () => {
@@ -231,6 +236,7 @@ async function engraveReservedCoin(userId: string, coinId: string, role: CoinRol
     await put("swarmCoins", {
       ...coin,
       mediaContentRoot: merkleRoot,
+      ...(lineage ? { mediaOriginalCoinId: lineage.originalCoinId, mediaParentCoinId: lineage.parentCoinId } : {}),
       sealBytes: Math.max(coin.sealBytes ?? 0, size),
       mediaTargets: [...(coin.mediaTargets ?? []), { peerId, contentHashes: [mediaCoinContentKey(merkleRoot)] }],
       fillState: "sealed",
@@ -418,11 +424,12 @@ export async function supportMediaCoin(merkleRoot: string): Promise<{ coinId: st
   if (!claim) throw new Error("No hollow coin to engrave");
   const coin = { coinId: claim.coinId };
   const supporter = { id: user.id, name: user.displayName || user.username || undefined };
-  if (!(await engraveReservedCoin(user.id, coin.coinId, "support", merkleRoot, rec.size))) {
+  const lineage = { originalCoinId: rec.manifest.originalCoinId ?? rec.manifest.coinId, parentCoinId: rec.manifest.coinId };
+  if (!(await engraveReservedCoin(user.id, coin.coinId, "support", merkleRoot, rec.size, lineage))) {
     await releaseReservedCoin(user.id, coin.coinId, "support", claim.snapshot).catch(() => {});
     throw new Error("Couldn't engrave the hollow coin");
   }
-  await recordMediaCoinSighting({ ...rec.manifest, coinId: coin.coinId, supporter }, { hops: 0, supporter });
+  await recordMediaCoinSighting({ ...rec.manifest, coinId: coin.coinId, ...lineage, supporter }, { hops: 0, supporter });
   queueLaunch({ coinId: coin.coinId, merkleRoot, supporter });
   void drainPendingLaunches().catch(() => {});
   return { coinId: coin.coinId };

@@ -71,3 +71,5 @@
 - [x] Custom Secure Q standalone, saved preference and honest article; live traffic wrapping is not enabled and is outside this completion audit.
 
 Roadmap audit (December 13, 2026): 15 focused test files / 87 checks passed. Deposit success is also user-confirmed; no app behavior changed. Remaining live mining/payout and guest-contact tasks above are not implied complete by deposit verification.
+
+- [ ] Finish Media Coin distribution: collapsed namespaces, per-carrier confirmed relay stages, preview/download/retirement and support provenance; run focused regressions.
