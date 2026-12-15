@@ -791,6 +791,8 @@ export class StandaloneSwarmMesh {
   private globalCellDialCooldowns = new Map<string, number>();
 
   private inviteKnockUnsub: (() => void) | null = null;
+  /** Bumped on every knock subscribe and on teardown, so a late import cannot attach after disable. */
+  private globalCellGeneration = 0;
 
   /** A peer knocked: remember them and dial back through the backoff-respecting Bus path. */
   private handleIncomingInviteKnock(callerPeerId: string): void {
@@ -803,10 +805,18 @@ export class StandaloneSwarmMesh {
 
   private subscribeGlobalCell(): void {
     if (!this.inviteKnockUnsub) {
+      const generation = ++this.globalCellGeneration;
       this.inviteKnockUnsub = () => {};
       void import('./globalCell').then(({ getGlobalCell }) => {
-        this.inviteKnockUnsub = getGlobalCell().onInviteKnock(id => this.handleIncomingInviteKnock(id));
-      }).catch(() => { this.inviteKnockUnsub = null; });
+        // Disabled (or re-subscribed) while the import was pending: attach nothing.
+        if (generation !== this.globalCellGeneration || this.phase === 'off') return;
+        const cell = getGlobalCell();
+        // Re-enable after a disable: the Cell was released with the mesh, start it again (idempotent).
+        cell.start();
+        this.inviteKnockUnsub = cell.onInviteKnock(id => this.handleIncomingInviteKnock(id));
+      }).catch(() => {
+        if (generation === this.globalCellGeneration) this.inviteKnockUnsub = null;
+      });
     }
     if (this.globalCellChannel) return;
     try {
@@ -920,9 +930,25 @@ export class StandaloneSwarmMesh {
     } catch { /* ignore */ }
   }
 
+  /**
+   * Explicit disable: release the knock subscription and the Global Cell's
+   * Gun relays. Registry consumers stay registered in the Cell and reattach
+   * when the mesh is enabled again (no reload needed).
+   */
   private teardownGlobalCell(): void {
+    this.globalCellGeneration++;
+    const unsub = this.inviteKnockUnsub;
+    this.inviteKnockUnsub = null;
+    try { unsub?.(); } catch { /* ignore */ }
     this.globalCellChannel?.close();
     this.globalCellChannel = null;
+    void import('./globalCell')
+      .then(({ getGlobalCell }) => {
+        // Enabled again before the import resolved: keep the Cell running.
+        if (this.phase !== 'off') return;
+        getGlobalCell().stop();
+      })
+      .catch(() => {});
   }
 
   /**
@@ -2322,6 +2348,7 @@ export class StandaloneSwarmMesh {
     this.pendingDials.clear();
     this.queuedManualDials.clear();
     this.stopRelayFallback();
+    this.stopTorrentSwarm();
     if (typeof window !== 'undefined') {
       window.removeEventListener('profile-updated', this._onProfileUpdated);
     }
@@ -5383,7 +5410,22 @@ export class StandaloneSwarmMesh {
     this.relayPresenceThrottle.forget(peerId);
     if (why === 'direct') console.log(`[SwarmMesh] ⚡ ${peerId} back on a direct link — relay route dropped`);
     else console.log(`[SwarmMesh] Relay route to ${peerId} ended (${why})`);
+    this.releaseIdleRelayInbox();
     this.emitRelayChange();
+  }
+
+  /**
+   * The last relay route (answered or not) ended: release the Gun inbox.
+   * Watches on other pending dials stay; the next stall starts the inbox again.
+   */
+  private releaseIdleRelayInbox(): void {
+    if (this.stallTracker.relayedPeerIds().length > 0) return;
+    if (!this.relayLink.isActive() && !this.relayUnsub && !this.relayPruneTimer) return;
+    this.relayUnsub?.();
+    this.relayUnsub = null;
+    if (this.relayPruneTimer) { clearInterval(this.relayPruneTimer); this.relayPruneTimer = null; }
+    this.relayLink.stop();
+    console.log('[SwarmMesh] Relay inbox released (no routes left)');
   }
 
   /** Log which ICE candidate pair failed on the stalled dial (first build step: find the device). */
@@ -5530,61 +5572,97 @@ export class StandaloneSwarmMesh {
   // ═══════════════════════════════════════════════════════════════════
 
   private torrentSwarmInstance: import('./torrentSwarm.standalone').TorrentSwarm | null = null;
-  private torrentSwarmUnsub: (() => void) | null = null;
+  /**
+   * The torrent subsystem's Gun relay. The mesh creates it, so the mesh owns
+   * it and releases it exactly once: on replacement, explicit stop, hard
+   * loss, failed startup or when its own start completes too late.
+   */
+  private torrentGunRelay: import('./transports/gunAdapter').GunAdapter | null = null;
+  /** Bumped by every torrent start and stop; async steps check it after each await. */
+  private torrentGeneration = 0;
+  private torrentStarting = false;
 
   private startTorrentSwarm(): void {
-    if (this.torrentSwarmInstance) return;
-    try {
-      // Lazy import to preserve standalone pattern
-      import('./meshTorrentAdapter').then(({ createMeshTorrentAdapter }) => {
-        import('./torrentSwarm.standalone').then(({ TorrentSwarm }) => {
-          if (this.phase !== 'online') return;
-          const adapter = createMeshTorrentAdapter(this, this.peerId);
-          this.torrentSwarmInstance = new TorrentSwarm(adapter);
-          this.torrentSwarmInstance.start();
-          console.log('[SwarmMesh] 🌊 TorrentSwarm started — multi-peer content distribution active');
+    if (this.torrentSwarmInstance || this.torrentStarting) return;
+    const generation = ++this.torrentGeneration;
+    this.torrentStarting = true;
+    const isCurrent = () => generation === this.torrentGeneration && this.phase === 'online';
+    void (async () => {
+      try {
+        // Lazy import to preserve standalone pattern
+        const { createMeshTorrentAdapter } = await import('./meshTorrentAdapter');
+        const { TorrentSwarm } = await import('./torrentSwarm.standalone');
+        if (!isCurrent()) return;
+        const adapter = createMeshTorrentAdapter(this, this.peerId);
+        const swarm = new TorrentSwarm(adapter);
+        this.torrentSwarmInstance = swarm;
+        swarm.start();
+        console.log('[SwarmMesh] 🌊 TorrentSwarm started — multi-peer content distribution active');
 
-          // Media coins ride the same mesh adapter: whole-coin hand-offs
-          // that loop peer to peer back to their creator.
-          import('@/lib/blockchain/mediaCoinRuntime')
-            .then(({ startMediaCoinRuntime }) => startMediaCoinRuntime(adapter))
-            .catch(err => console.warn('[SwarmMesh] Failed to start media coin runtime:', err));
+        // Media coins ride the same mesh adapter: whole-coin hand-offs
+        // that loop peer to peer back to their creator.
+        import('@/lib/blockchain/mediaCoinRuntime')
+          .then(({ startMediaCoinRuntime }) => {
+            if (generation === this.torrentGeneration && this.torrentSwarmInstance === swarm) startMediaCoinRuntime(adapter);
+          })
+          .catch(err => console.warn('[SwarmMesh] Failed to start media coin runtime:', err));
 
-          // Wire Gun relay for secondary content delivery
-          this.attachGunRelayToTorrent();
+        // Wire Gun relay for secondary content delivery
+        void this.attachGunRelayToTorrent(generation, swarm);
 
-          // Auto re-seed legacy files that used larger chunk sizes
-          this.autoReseedLegacyFiles();
-        }).catch(err => console.warn('[SwarmMesh] Failed to load torrentSwarm:', err));
-      }).catch(err => console.warn('[SwarmMesh] Failed to load meshTorrentAdapter:', err));
-    } catch (err) {
-      console.warn('[SwarmMesh] Failed to start TorrentSwarm:', err);
-    }
+        // Auto re-seed legacy files that used larger chunk sizes
+        this.autoReseedLegacyFiles();
+      } catch (err) {
+        console.warn('[SwarmMesh] Failed to start TorrentSwarm:', err);
+      } finally {
+        if (generation === this.torrentGeneration) this.torrentStarting = false;
+      }
+    })();
   }
 
-  private attachGunRelayToTorrent(): void {
-    if (!this.torrentSwarmInstance) return;
-    import('./transports/gunAdapter').then(({ GunAdapter }) => {
-      if (!this.torrentSwarmInstance) return;
-      const gun = new GunAdapter({
+  private async attachGunRelayToTorrent(
+    generation: number,
+    swarm: import('./torrentSwarm.standalone').TorrentSwarm,
+  ): Promise<void> {
+    const isCurrent = () => generation === this.torrentGeneration && this.torrentSwarmInstance === swarm;
+    let gun: import('./transports/gunAdapter').GunAdapter | null = null;
+    try {
+      const { GunAdapter } = await import('./transports/gunAdapter');
+      if (!isCurrent()) return;
+      gun = new GunAdapter({
         // gun-manhattan.herokuapp.com went away with Heroku's free tier; a
         // dead relay here just reconnected forever. Share the live list.
         peers: GUN_RELAYS,
         graphKey: 'swarm-space/torrent',
+        // Its own sockets: a failed mesh send can put piece bytes on Gun, so
+        // torrent traffic does not share coordination's relay connections.
+        trafficClass: 'torrent',
       });
-      gun.start({ peerId: this.peerId }).then(() => {
-        if (!this.torrentSwarmInstance) return;
-        this.torrentSwarmInstance.attachGunRelay(gun);
-        console.log('[SwarmMesh] 🔗 Gun relay wired to TorrentSwarm');
-      }).catch(err => {
-        console.warn('[SwarmMesh] Gun relay attach failed:', err);
-      });
-    }).catch(err => {
-      console.warn('[SwarmMesh] Failed to import GunAdapter for torrent relay:', err);
-    });
+      // Owned from creation, so a stop during start releases it.
+      this.torrentGunRelay?.stop();
+      this.torrentGunRelay = gun;
+      await gun.start({ peerId: this.peerId });
+      if (!isCurrent() || this.torrentGunRelay !== gun) {
+        // Overtaken while starting; whoever replaced or stopped us released it already
+        // unless it is still ours, in which case release it now.
+        if (this.torrentGunRelay === gun) { this.torrentGunRelay = null; gun.stop(); }
+        return;
+      }
+      swarm.attachGunRelay(gun);
+      console.log('[SwarmMesh] 🔗 Gun relay wired to TorrentSwarm');
+    } catch (err) {
+      console.warn('[SwarmMesh] Gun relay attach failed:', err);
+      if (gun && this.torrentGunRelay === gun) { this.torrentGunRelay = null; gun.stop(); }
+    }
   }
 
+  /** Stop the torrent subsystem, its media coin runtime and its Gun relay. Idempotent. */
   private stopTorrentSwarm(): void {
+    this.torrentGeneration++;
+    this.torrentStarting = false;
+    const relay = this.torrentGunRelay;
+    this.torrentGunRelay = null;
+    if (relay) { try { relay.stop(); } catch { /* ignore */ } }
     if (this.torrentSwarmInstance) {
       this.torrentSwarmInstance.stop();
       this.torrentSwarmInstance = null;
