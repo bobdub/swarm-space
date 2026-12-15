@@ -9,8 +9,14 @@
  * fires while the document is hidden re-arms itself with an untracked timer
  * that later calls `open(peer)` without checking again.
  *
+ * A socket that closes also takes its peer out of `opt.peers` (Gun's `bye`
+ * handler) while that peer's retry timer is still pending, so the peer table
+ * alone does not name every peer that may reconnect. `createGunRoot`
+ * therefore remembers every peer object of the root: the configured ones and
+ * any that later say `hi` (through this root's own event, not a global hook).
+ *
  * `disposeGunRoot` is the one place that knows those internals. For each
- * relay peer of this root only, it:
+ * relay peer this root ever had, it:
  *   1. removes the peer from `opt.peers` (so `reconnect()` bails),
  *   2. clears the saved retry timer (`peer.defer`),
  *   3. clears `peer.url`, so any untracked hidden-tab timer that still runs
@@ -42,6 +48,9 @@ interface GunPeer {
   retry?: number;
 }
 
+/** Every peer object a root has had (closed peers leave `opt.peers` but may still have a retry pending). */
+const knownPeers = new WeakMap<object, Set<GunPeer>>();
+
 const importGun = () => import('gun');
 let gunModuleLoader: () => Promise<unknown> = importGun;
 
@@ -65,12 +74,22 @@ export async function loadGunConstructor(): Promise<GunConstructor | null> {
  * wrapped or delayed socket here (see src/lib/p2p/AGENTS.md).
  */
 export function createGunRoot(Gun: GunConstructor, peers: string[]): GunRoot {
-  return Gun({
+  const root = Gun({
     peers: [...peers],
     radisk: false,
     localStorage: false,
   });
+  const known = new Set<GunPeer>(Object.values(peerTable(root) ?? {}));
+  knownPeers.set(root, known);
+  try {
+    root?._?.on?.('hi', function (this: { to?: { next?: (p: unknown) => void } }, peer: GunPeer) {
+      if (peer && typeof peer === 'object') known.add(peer);
+      this?.to?.next?.(peer);
+    });
+  } catch { /* the configured peers are still known */ }
+  return root;
 }
+
 
 function peerTable(root: GunRoot): Record<string, GunPeer> | null {
   const peers = root?._?.opt?.peers;
@@ -79,12 +98,16 @@ function peerTable(root: GunRoot): Record<string, GunPeer> | null {
 
 /** Close every relay socket of this root and stop it from reconnecting. Safe to call twice. */
 export function disposeGunRoot(root: GunRoot): void {
-  const peers = peerTable(root);
-  if (!peers) return;
-  for (const key of Object.keys(peers)) {
-    const peer = peers[key];
-    delete peers[key];
-    if (!peer || typeof peer !== 'object') continue;
+  const table = peerTable(root);
+  const all = new Set<GunPeer>(root && typeof root === 'object' ? knownPeers.get(root) ?? [] : []);
+  if (table) {
+    for (const key of Object.keys(table)) {
+      const peer = table[key];
+      delete table[key];
+      if (peer && typeof peer === 'object') all.add(peer);
+    }
+  }
+  for (const peer of all) {
     if (peer.defer !== undefined) {
       try { clearTimeout(peer.defer); } catch { /* ignore */ }
       peer.defer = undefined;
