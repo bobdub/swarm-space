@@ -5634,6 +5634,9 @@ export class StandaloneSwarmMesh {
         // dead relay here just reconnected forever. Share the live list.
         peers: GUN_RELAYS,
         graphKey: 'swarm-space/torrent',
+        // Its own sockets: a failed mesh send can put piece bytes on Gun, so
+        // torrent traffic does not share coordination's relay connections.
+        trafficClass: 'torrent',
       });
       // Owned from creation, so a stop during start releases it.
       this.torrentGunRelay?.stop();

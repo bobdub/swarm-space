@@ -644,6 +644,8 @@ class GlobalCell {
         graphKey: GUN_GRAPH_KEY,
         channelName: 'global-cell-gun',
         registryMode: true,
+        // Shares relay sockets with the stalled-dial inbox and room graph.
+        trafficClass: 'coordination',
       });
       await adapter.start({ peerId: this.localPeerId ?? getSwarmMeshStandalone().getPeerId() });
       if (generation !== this.gunGeneration || !this.running) {

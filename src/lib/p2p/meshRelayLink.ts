@@ -31,6 +31,8 @@ export const defaultRelayTransportFactory: RelayTransportFactory = async () => {
     graphKey: MESH_RELAY_GRAPH_KEY,
     inbox: true,
     maxAgeMs: MESH_RELAY_MAX_AGE_MS,
+    // One inbox for every stalled route, on the Global Cell's relay sockets.
+    trafficClass: 'coordination',
   });
 };
 

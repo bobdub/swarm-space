@@ -102,7 +102,29 @@ try {
   await Promise.all(relays.map((r) => r.close()));
   relays = RELAY_PORTS.map(startRelay);
   await sleep(RETRY_WATCH_MS); const afterRestart = record('relay servers restarted (counters reset), waited');
-  const summary = { seedRuns, afterDrop, afterRestart };
+
+  // Disposal while sockets are connecting, retrying, and retrying in a hidden tab.
+  const restartRelays = async () => { relays = RELAY_PORTS.map(startRelay); };
+  const closeRelays = async () => { await Promise.all(relays.map((r) => r.close())); };
+  const startOwners = async () => { await H('meshOnline'); await H('cellStart'); await H('torrentStart'); };
+  const stopOwners = async () => { await H('cellStop'); await H('torrentStop'); };
+
+  await startOwners(); await sleep(150); await stopOwners();
+  await sleep(RETRY_WATCH_MS); const connecting = record('released while connecting; waited 4 retry periods');
+
+  await startOwners(); await sleep(SETTLE_MS); record('owners started again');
+  await closeRelays(); await sleep(5000);
+  await stopOwners(); await restartRelays();
+  await sleep(RETRY_WATCH_MS); const retrying = record('released while retrying; relays back, waited');
+
+  await startOwners(); await sleep(SETTLE_MS); record('owners started again');
+  await H('setHidden', true); await closeRelays(); await sleep(5000);
+  await stopOwners(); await restartRelays(); await sleep(RETRY_WATCH_MS);
+  await H('setHidden', false); await sleep(RETRY_WATCH_MS);
+  const hiddenRetry = record('released while retrying in a hidden tab; shown, waited');
+  if (process.env.GUN_CHECK_DEBUG) console.log('pool after hidden retry', JSON.stringify(await H('poolStats')));
+
+  const summary = { seedRuns, afterDrop, afterRestart, connecting, retrying, hiddenRetry };
   if (asJson) console.log(JSON.stringify({ rows, summary }, null, 2));
   await page.close();
 } catch (err) {

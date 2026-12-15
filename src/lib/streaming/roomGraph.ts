@@ -57,7 +57,9 @@ const isTestRun = typeof process !== 'undefined' && !!process.env?.VITEST;
 
 const gunFactory: RoomGraphTransportFactory = async (options) => {
   const { GunAdapter } = await import('@/lib/p2p/transports/gunAdapter');
-  return new GunAdapter({ peers: GUN_RELAYS, ...options }) as unknown as RoomGraphTransport;
+  // Presence and inbox keep separate subscriptions but share the Global
+  // Cell's relay sockets, so joining a room opens no new connections.
+  return new GunAdapter({ peers: GUN_RELAYS, ...options, trafficClass: 'coordination' }) as unknown as RoomGraphTransport;
 };
 
 // Tests never reach real relays unless they inject a transport.

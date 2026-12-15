@@ -77,6 +77,7 @@ vi.mock('../swarmMesh.standalone', () => ({
 
 import { GunAdapter, GUN_RELEASE_FLUSH_MS } from '../transports/gunAdapter';
 import { disposeGunRoot, setGunModuleLoader } from '../transports/gunRoot';
+import { getGunPoolStats } from '../transports/gunPool';
 import { MeshRelayLink, type RelayTransport } from '../meshRelayLink';
 import { getGlobalCell, INVITE_KNOCK_TTL_MS, inviteKnockSlot } from '../globalCell';
 
@@ -94,7 +95,10 @@ beforeEach(() => {
   fake.state.roots.length = 0;
   fake.state.failNext = 0;
 });
-afterEach(() => {
+afterEach(async () => {
+  // Every test releases what it leased: after the flush delay the pool is empty.
+  await vi.advanceTimersByTimeAsync(GUN_RELEASE_FLUSH_MS);
+  expect(getGunPoolStats()).toEqual([]);
   vi.useRealTimers();
 });
 
@@ -217,6 +221,18 @@ describe('disposeGunRoot', () => {
     expect(peers.every(p => p.url === undefined && p.defer === undefined)).toBe(true);
     disposeGunRoot(root); // twice is safe
   });
+
+  it('also stops a peer whose socket closed and already left the peer table, retry still pending', async () => {
+    const { createGunRoot } = await import('../transports/gunRoot');
+    const root = createGunRoot(fake.gun as never, RELAYS) as { _: { opt: { peers: Record<string, { url?: string; defer?: unknown }> } } };
+    const dropped = root._.opt.peers[RELAYS[0]];
+    // Gun's bye handler removes a closed peer while its reconnect timer is pending.
+    delete root._.opt.peers[RELAYS[0]];
+    dropped.defer = setTimeout(() => { /* reconnect */ }, 2_000);
+    disposeGunRoot(root);
+    expect(dropped.url).toBeUndefined();
+    expect(dropped.defer).toBeUndefined();
+  });
 });
 
 describe('Global Cell invite knocks and registry writes', () => {
@@ -320,5 +336,136 @@ describe('MeshRelayLink lifecycle', () => {
     await Promise.all([link.ensureStarted('peer-self'), link.ensureStarted('peer-self')]);
     expect(made).toHaveLength(1);
     link.stop();
+  });
+});
+
+describe('shared Gun roots (gunPool)', () => {
+  const coord = (graphKey: string, extra: Record<string, unknown> = {}) =>
+    new GunAdapter({ peers: RELAYS, graphKey, trafficClass: 'coordination', ...extra });
+
+  it('consumers of one traffic class share a root; torrent and other relay lists get their own', async () => {
+    const cellA = coord('swarm-space/presence', { registryMode: true });
+    const relay = coord('swarm-space/mesh-relay', { inbox: true });
+    const roomPeers = coord('swarm-space/rooms/r/peers', { registryMode: true });
+    const roomInbox = coord('swarm-space/rooms/r/inbox', { inbox: true });
+    const torrent = new GunAdapter({ peers: RELAYS, graphKey: 'swarm-space/torrent', trafficClass: 'torrent' });
+    const other = new GunAdapter({ peers: [RELAYS[0]], graphKey: 'x', trafficClass: 'coordination' });
+    await Promise.all([cellA, relay, roomPeers, roomInbox, torrent].map(a => a.start({ peerId: 'peer-self' })));
+    expect(fake.state.roots).toHaveLength(2);
+    expect(liveWires()).toBe(6);
+    await other.start({ peerId: 'peer-self' });
+    expect(fake.state.roots).toHaveLength(3);
+    for (const a of [cellA, relay, roomPeers, roomInbox, torrent, other]) a.stop();
+    await vi.advanceTimersByTimeAsync(GUN_RELEASE_FLUSH_MS);
+    expect(liveWires()).toBe(0);
+  });
+
+  it('concurrent acquisitions share one initialization', async () => {
+    const adapters = Array.from({ length: 5 }, (_, i) => coord(`k${i}`));
+    await Promise.all(adapters.map(a => a.start({ peerId: 'peer-self' })));
+    expect(fake.state.roots).toHaveLength(1);
+    adapters.forEach(a => a.stop());
+  });
+
+  it('keeps each consumer\'s messages, filters and status separate', async () => {
+    const presence = coord('swarm-space/presence', { registryMode: true });
+    const inbox = coord('swarm-space/mesh-relay', { inbox: true, maxAgeMs: 60_000 });
+    await presence.start({ peerId: 'peer-self' });
+    await inbox.start({ peerId: 'peer-self' });
+    const gotPresence = vi.fn();
+    const gotRelay = vi.fn();
+    presence.onMessage('presence', gotPresence);
+    inbox.onMessage('mesh-relay', gotRelay);
+    const root = fake.state.roots[0];
+    root.deliver('swarm-space/presence', envelope());
+    root.deliver('swarm-space/mesh-relay/peer-self', envelope({ type: 'mesh-relay', target: 'peer-self' }));
+    root.deliver('swarm-space/mesh-relay/peer-self', envelope({ type: 'mesh-relay', target: 'peer-self', timestamp: Date.now() - 120_000 }));
+    expect(gotPresence).toHaveBeenCalledTimes(1);
+    expect(gotRelay).toHaveBeenCalledTimes(1);
+    presence.stop();
+    expect(presence.getStatus().state).toBe('idle');
+    expect(inbox.getStatus().state).not.toBe('idle');
+    inbox.stop();
+  });
+
+  it('overlapping same-key subscribers: one leaving never silences the other', async () => {
+    const oldOwner = coord('swarm-space/rooms/r/peers', { registryMode: true });
+    const newOwner = coord('swarm-space/rooms/r/peers', { registryMode: true });
+    await oldOwner.start({ peerId: 'peer-self' });
+    await newOwner.start({ peerId: 'peer-self' });
+    const got = vi.fn();
+    newOwner.onMessage('room-presence', got);
+    oldOwner.stop();
+    const root = fake.state.roots[0];
+    expect(root.offs).toEqual([]);
+    root.deliver('swarm-space/rooms/r/peers', envelope({ type: 'room-presence' }));
+    expect(got).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(GUN_RELEASE_FLUSH_MS);
+    expect(root.offs).toEqual([]);
+    root.deliver('swarm-space/rooms/r/peers', envelope({ type: 'room-presence' }));
+    expect(got).toHaveBeenCalledTimes(2);
+    newOwner.stop();
+    await vi.advanceTimersByTimeAsync(GUN_RELEASE_FLUSH_MS);
+    expect(root.offs).toEqual(['swarm-space/rooms/r/peers']);
+  });
+
+  it('releasing one consumer keeps the sockets; the last release closes them after the flush delay', async () => {
+    const a = coord('a');
+    const b = coord('b');
+    await a.start({ peerId: 'peer-self' });
+    await b.start({ peerId: 'peer-self' });
+    a.stop();
+    await vi.advanceTimersByTimeAsync(GUN_RELEASE_FLUSH_MS * 2);
+    expect(liveWires()).toBe(3);
+    b.stop();
+    expect(liveWires()).toBe(3); // a last leave write still gets out
+    // Re-acquired inside the flush window: the same root is kept.
+    const c = coord('c');
+    await c.start({ peerId: 'peer-self' });
+    await vi.advanceTimersByTimeAsync(GUN_RELEASE_FLUSH_MS * 2);
+    expect(fake.state.roots).toHaveLength(1);
+    expect(liveWires()).toBe(3);
+    c.stop();
+    await vi.advanceTimersByTimeAsync(GUN_RELEASE_FLUSH_MS);
+    expect(liveWires()).toBe(0);
+  });
+
+  it('a failed initialization is not reused: the next acquisition builds a fresh root', async () => {
+    fake.state.failNext = 2;
+    const a = coord('a');
+    const p = a.start({ peerId: 'peer-self' });
+    await vi.advanceTimersByTimeAsync(2_000);
+    await p;
+    expect(a.getStatus().state).toBe('degraded');
+    const b = coord('b');
+    await b.start({ peerId: 'peer-self' });
+    expect(b.getStatus().state).toBe('ready');
+    expect(liveWires()).toBe(3);
+    a.stop();
+    b.stop();
+  });
+
+  it('room joins and stalled routes add no roots once the Global Cell holds one', async () => {
+    const { joinRoomGraph, leaveRoomGraph, setRoomGraphTransportFactory } = await import('@/lib/streaming/roomGraph');
+    const { defaultRelayTransportFactory } = await import('../meshRelayLink');
+    setRoomGraphTransportFactory(async (options) => new GunAdapter({ peers: RELAYS, ...options, trafficClass: 'coordination' }) as never);
+    const cellAdapter = coord('swarm-space/presence', { registryMode: true });
+    await cellAdapter.start({ peerId: 'peer-self' });
+    for (let i = 0; i < 10; i++) {
+      joinRoomGraph(`room-${i % 3}`, 'peer-self');
+      await flush();
+      leaveRoomGraph();
+    }
+    joinRoomGraph('room-x', 'peer-self');
+    await flush();
+    expect(fake.state.roots).toHaveLength(1);
+    expect(liveWires()).toBe(3);
+    leaveRoomGraph();
+    setRoomGraphTransportFactory(null);
+    // The default stalled-dial transport is a coordination adapter on GUN_RELAYS;
+    // here we only check it is pooled by class, not a private root.
+    const relay = (await defaultRelayTransportFactory()) as unknown as { options: { trafficClass?: string } };
+    expect(relay.options.trafficClass).toBe('coordination');
+    cellAdapter.stop();
   });
 });

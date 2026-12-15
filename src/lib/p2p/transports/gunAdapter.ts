@@ -5,7 +5,8 @@ import type {
   TransportStateValue,
   TransportStatusListener,
 } from './types';
-import { createGunRoot, disposeGunRoot, loadGunConstructor, type GunRoot } from './gunRoot';
+import type { GunRoot } from './gunRoot';
+import { acquireGunRoot, type GunLease, type GunTrafficClass } from './gunPool';
 
 interface BroadcastEnvelope {
   type: string;
@@ -29,6 +30,12 @@ export interface GunAdapterOptions {
   inbox?: boolean;
   /** Ignore graph entries older than this (Gun replays stored history on subscribe). */
   maxAgeMs?: number;
+  /**
+   * Share the underlying Gun root (and its relay sockets) with other adapters
+   * of the same class and relay list in this tab (see gunPool.ts). Omitted:
+   * this adapter gets a root of its own.
+   */
+  trafficClass?: GunTrafficClass;
 }
 
 const DEFAULT_CHANNEL = 'swarm-space-gun';
@@ -36,14 +43,15 @@ const DEFAULT_GRAPH_KEY = 'swarm-space/chunks';
 /** Pause before the second import attempt. */
 const IMPORT_RETRY_MS = 2_000;
 /**
- * After stop(), the relay sockets stay up this long so writes made just
- * before it (a room leave, a last knock) leave the socket buffer. Listeners
- * are detached at once; only the sockets linger.
+ * After stop(), this adapter's graph subscriptions and its hold on the relay
+ * sockets end this long later, so writes made just before it (a room leave,
+ * a last knock) still complete. Messages arriving meanwhile are ignored.
  */
 export const GUN_RELEASE_FLUSH_MS = 1_000;
 
 /** Resources one start acquired; released exactly once, by whoever owns them at that moment. */
 interface StartResources {
+  lease: GunLease | null;
   gun: GunRoot | null;
   offs: Array<() => void>;
 }
@@ -280,7 +288,7 @@ export class GunAdapter {
   }
 
   private async runStart(generation: number, peerId: string): Promise<void> {
-    const resources: StartResources = { gun: null, offs: [] };
+    const resources: StartResources = { lease: null, gun: null, offs: [] };
     let joined = false;
     let lastError: string | null = null;
     try {
@@ -303,28 +311,23 @@ export class GunAdapter {
     }
   }
 
-  /** Import Gun (one retry), build the root and subscribe. Resources land in `resources` as they are made. */
+  /** Lease the Gun root (one retry) and subscribe. Resources land in `resources` as they are made. */
   private async acquireGun(generation: number, peerId: string, resources: StartResources): Promise<boolean> {
     for (let attempt = 0; attempt < 2; attempt++) {
       if (!this.isCurrent(generation)) return false;
       try {
-        const GunCtor = await loadGunConstructor();
-        if (!this.isCurrent(generation)) return false;
-        if (!GunCtor) {
-          console.warn(`[GunAdapter] Attempt ${attempt + 1}: GUN constructor not found in module`);
-          if (attempt === 0 && await this.waitForRetry(generation)) continue;
-          return false;
-        }
-
         // Gun must own its native WebSocket: wrapping it breaks Gun's wire
         // loop and retry counter, which silences presence and invite knocks.
-        resources.gun = createGunRoot(GunCtor, this.options.peers ?? []);
+        const lease = await acquireGunRoot(this.options.peers ?? [], this.options.trafficClass ?? null);
+        resources.lease = lease;
+        resources.gun = lease.root;
+        if (!this.isCurrent(generation)) return false;
         this.subscribe(generation, peerId, resources);
         console.log(`[GunAdapter] ✅ GUN initialized successfully (attempt ${attempt + 1})`);
         return true;
       } catch (error) {
         console.warn(`[GunAdapter] Attempt ${attempt + 1} failed to initialize GUN`, error);
-        // A partial start (root built, subscription failed) is released here.
+        // A partial start (root leased, subscription failed) is released here.
         this.releaseResources(resources);
         if (attempt === 0 && await this.waitForRetry(generation)) continue;
         throw error;
@@ -337,19 +340,13 @@ export class GunAdapter {
     const baseKey = this.options.graphKey ?? DEFAULT_GRAPH_KEY;
     const graphKey = this.options.inbox ? `${baseKey}/${peerId}` : baseKey;
     console.log(`[GunAdapter] 👂 Listening on GUN graph: ${graphKey}`);
-    const chain = resources.gun.get(graphKey);
-    chain.map().on((data: BroadcastEnvelope & { timestamp?: number }) => {
+    // Our own reference-counted subscription: releasing it never detaches
+    // another consumer listening on the same key of a shared root.
+    resources.offs.push(resources.lease!.subscribe(graphKey, (data) => {
       // Stale callbacks (a released start, or one overtaken mid-start) are dropped.
       if (this.current !== resources && !(this.isCurrent(generation) && this.current === null)) return;
-      this.handleGraphMessage(data);
-    });
-    resources.offs.push(() => {
-      try {
-        chain.off();
-      } catch (error) {
-        console.warn('[GunAdapter] Failed to remove GUN listener', error);
-      }
-    });
+      this.handleGraphMessage(data as BroadcastEnvelope & { timestamp?: number });
+    }));
   }
 
   private handleGraphMessage(data: BroadcastEnvelope & { timestamp?: number }): void {
@@ -395,20 +392,27 @@ export class GunAdapter {
     wake?.();
   }
 
+  /**
+   * Release a start's subscriptions and lease. With `flushMs`, the release
+   * waits that long: detaching a graph key at once cancels a write still in
+   * flight on it (seen with a room leave), and Gun callbacks in the meantime
+   * are already ignored because `resources` is no longer current.
+   */
   private releaseResources(resources: StartResources, flushMs = 0): void {
     const offs = resources.offs;
     resources.offs = [];
-    for (const off of offs) {
-      try { off(); } catch (error) { console.warn('[GunAdapter] Teardown listener failed', error); }
-    }
-    const gun = resources.gun;
+    const lease = resources.lease;
+    resources.lease = null;
     resources.gun = null;
-    if (!gun) return;
-    const dispose = () => {
-      try { disposeGunRoot(gun); } catch (error) { console.warn('[GunAdapter] Failed to close GUN relays', error); }
+    const release = () => {
+      for (const off of offs) {
+        try { off(); } catch (error) { console.warn('[GunAdapter] Teardown listener failed', error); }
+      }
+      // The pool closes the sockets once no other consumer holds the root.
+      try { lease?.release(); } catch (error) { console.warn('[GunAdapter] Failed to release GUN relays', error); }
     };
-    if (flushMs > 0) setTimeout(dispose, flushMs);
-    else dispose();
+    if (flushMs > 0) setTimeout(release, flushMs);
+    else release();
   }
 
   private ensureBroadcastChannel(): void {
