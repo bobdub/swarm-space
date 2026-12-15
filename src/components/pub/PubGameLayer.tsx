@@ -12,6 +12,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNearbyInteractable } from '@/hooks/useNearbyInteractable';
 import { usePressAndHold } from '@/hooks/usePressAndHold';
 import { HoldProgressRing } from '@/components/ui/HoldProgressRing';
@@ -192,11 +193,24 @@ export function PubGameLayer({
         </div>
       ) : null}
 
-      {openTableId && !atStool && (
-        <div className="pointer-events-none fixed right-3 top-20 z-[60] flex justify-end">
-          {openTableId.startsWith('pub:bar:') ? (
+      {/* The drinks menu opens in the middle of the screen, above every HUD
+          button. It is portalled to <body> because the Brain's root is its
+          own stacking context: inside it, app-level overlays and the jump,
+          run and compass buttons sat over the menu's Order buttons. */}
+      {openTableId?.startsWith('pub:bar:') && !atStool && typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            data-testid="bar-menu-layer"
+            className="pointer-events-none fixed inset-0 z-[100] flex items-center justify-center p-3"
+          >
             <BarMenuPanel selfId={selfId} username={username} onClose={close} />
-          ) : openTableId.startsWith('pub:cards:') ? (
+          </div>,
+          document.body,
+        )}
+
+      {openTableId && !atStool && !openTableId.startsWith('pub:bar:') && (
+        <div className="pointer-events-none fixed right-3 top-20 z-[60] flex justify-end">
+          {openTableId.startsWith('pub:cards:') ? (
             <CardTablePanel
               tableId={openTableId}
               selfId={selfId}

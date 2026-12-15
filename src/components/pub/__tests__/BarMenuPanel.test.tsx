@@ -23,6 +23,7 @@ vi.mock("@/lib/blockchain/chain", () => ({
 import { BarMenuPanel } from "../BarMenuPanel";
 import { orderAtBar } from "@/lib/pub/barOrders";
 import { _resetPlayModeForTest, setMeshOnline } from "@/lib/world/playMode";
+import { blocksLook } from "@/lib/brain/lookGuard";
 
 describe("BarMenuPanel", () => {
   beforeEach(() => { donate.mockClear(); _resetPlayModeForTest({ online: true }); });
@@ -53,5 +54,21 @@ describe("BarMenuPanel", () => {
     _resetPlayModeForTest({ online: true });
     await orderAtBar({ drinkId: "green-cat-ale", qty: 1, bodyIds: ["alice"], fromName: "Alice" });
     expect(donate).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps presses and scrolls in the menu away from the camera", () => {
+    render(<BarMenuPanel selfId="alice" username="Alice" onClose={() => {}} />);
+    // A blurb is plain text, not a button: pressing or dragging it must still not turn the view.
+    expect(blocksLook(screen.getByText(/Drawn from the village pond/))).toBe(true);
+    expect(screen.getByRole("dialog", { name: /drinks menu/i })).toBeTruthy();
+  });
+
+  it("pays an order into the vault as a bar-tab donation", async () => {
+    render(<BarMenuPanel selfId="alice" username="Alice" onClose={() => {}} />);
+    const buttons = await screen.findAllByText(/^Order · 1 SWARM$/);
+    await waitFor(() => expect((buttons[0].closest("button") as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(buttons[0]);
+    await waitFor(() => expect(donate).toHaveBeenCalledTimes(1));
+    expect(donate).toHaveBeenCalledWith("alice", 1, expect.objectContaining({ barTab: 1, drink: "green-cat-ale", qty: 1 }));
   });
 });
