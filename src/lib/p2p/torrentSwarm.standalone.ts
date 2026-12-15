@@ -175,6 +175,8 @@ export interface MeshTransportAdapter {
   rankPeers?(peerIds: string[]): string[];
   /** A piece ask was answered (ok) or failed: teaches synaptic dispatch. */
   noteSourceOutcome?(peerId: string, elapsedMs: number, ok: boolean): void;
+  /** True for content this device retired (Burn Vault): never pulled again. */
+  isContentRefused?(manifestId: string): boolean;
 }
 
 // ── Chunk Sizing ──────────────────────────────────────────────────────
@@ -736,6 +738,7 @@ export class TorrentSwarm {
 
   private handleAnnounce(peerId: string, msg: TorrentMessage): void {
     const manifest = msg.payload as TorrentManifest;
+    if (manifest?.id && this.transport.isContentRefused?.(manifest.id)) return;
     if (!this.manifests.has(manifest.id)) {
       this.manifests.set(manifest.id, manifest);
       console.log(`[TorrentSwarm] 📢 Peer ${peerId.slice(0, 8)} announced "${manifest.name}"`);

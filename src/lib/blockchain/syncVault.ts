@@ -9,6 +9,7 @@
 import { get, getAll, put, remove } from "@/lib/store";
 import type { SwarmCoin } from "./types";
 import { MEDIA_COIN_CAPACITY_BYTES } from "./types";
+import { isContentBurned } from "./burnVaultStore";
 
 export type VaultCoinRole = "media";
 export type VaultSealReason = "engraved" | "reconcile" | "manual";
@@ -47,6 +48,8 @@ export interface VaultFileEntry {
   ownerPeerId?: string;
   /** True only for content this user created; only these may spend a wallet coin. */
   createdBySelf?: boolean;
+  /** The user chose to support this peer file: it may spend one of their free coins. */
+  supportedByUser?: boolean;
   receivedAt: string;
 }
 
@@ -259,6 +262,8 @@ export async function enrollVaultEntry(
   peerId: string,
   input: EnrollVaultEntryInput,
 ): Promise<"skipped" | "enrolled"> {
+  // Retired to the Burn Vault on this device: never enrolled again.
+  if (isContentBurned(input.contentHash)) return "skipped";
   return withVaultQueue(peerId, async () => {
     const vault = await ensureVault(peerId);
     reconcileVaultInMemory(vault);
@@ -381,6 +386,84 @@ export async function engraveFileOntoCoin(
     };
     vault.files = vault.files.filter((f) => f.contentHash !== input.contentHash);
     await saveVaultUnlocked(vault);
+    return true;
+  });
+}
+
+export interface RemovedVaultContent {
+  contentHash: string;
+  name?: string;
+  mime?: string;
+  ref?: string;
+  size: number;
+  /** Real wallet coin the file was engraved on, if any. */
+  coinId?: string;
+  /** True when that coin carries no other file in this vault any more. */
+  coinEmptied: boolean;
+}
+
+/**
+ * Take one file out of a vault (held or engraved). The coin itself is not
+ * touched here; the caller decides where an emptied coin goes (burnVault.ts).
+ * A vault left with nothing is removed.
+ */
+export async function removeVaultContent(
+  peerId: string,
+  contentHash: string,
+): Promise<RemovedVaultContent | null> {
+  return withVaultQueue(peerId, async () => {
+    const v = await getVault(peerId);
+    if (!v) return null;
+    const file = v.files.find((f) => f.contentHash === contentHash);
+    const entry = v.index[contentHash];
+    if (!file && !entry) return null;
+
+    let coinId: string | undefined;
+    let coinEmptied = false;
+    if (entry) {
+      delete v.index[contentHash];
+      if (!isSyntheticCoinId(entry.coinId)) {
+        coinId = entry.coinId;
+        const ref = v.coins.find((c) => c.coinId === coinId);
+        if (ref) {
+          ref.engravedHashes = (ref.engravedHashes ?? []).filter((h) => h !== contentHash);
+          ref.fillBytes = Math.max(0, ref.fillBytes - safeByteSize(entry.length));
+        }
+        if (!Object.values(v.index).some((e) => e.coinId === coinId)) {
+          coinEmptied = true;
+          v.coins = v.coins.filter((c) => c.coinId !== coinId);
+        }
+      }
+    }
+    v.files = v.files.filter((f) => f.contentHash !== contentHash);
+
+    if (v.coins.length === 0 && v.files.length === 0 && Object.keys(v.index).length === 0) {
+      await remove(STORE, peerId);
+    } else {
+      await saveVaultUnlocked(v);
+    }
+    return {
+      contentHash,
+      name: entry?.name ?? file?.name,
+      mime: entry?.mime ?? file?.mime,
+      ref: entry?.ref ?? file?.ref,
+      size: safeByteSize(entry?.length ?? file?.size ?? 0),
+      coinId,
+      coinEmptied,
+    };
+  });
+}
+
+/** Opt a held peer file into engraving on one of the user's free coins. */
+export async function markVaultFileSupported(peerId: string, contentHash: string): Promise<boolean> {
+  return withVaultQueue(peerId, async () => {
+    const v = await getVault(peerId);
+    const file = v?.files.find((f) => f.contentHash === contentHash);
+    if (!v || !file) return false;
+    if (!file.supportedByUser) {
+      file.supportedByUser = true;
+      await saveVaultUnlocked(v);
+    }
     return true;
   });
 }

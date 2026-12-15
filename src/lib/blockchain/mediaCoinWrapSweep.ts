@@ -1,7 +1,8 @@
 /**
  * mediaCoinWrapSweep — the vault engraver.
  *
- * Only files the user created are engraved; content received from other
+ * Only files the user created, or peer files the user explicitly chose to
+ * support (`supportedByUser`), are engraved; any other content received from
  * peers never spends a wallet coin. Files never fabricate coins. Awaiting-engraver files sit in each
  * vault's `files[]` list until a free mined wallet coin is available
  * in the user's wallet. When one is, we engrave the file's metadata
@@ -16,6 +17,8 @@ import type { SwarmCoin } from "./types";
 import { hydrateMinedWalletCoins } from './minedWalletCoins';
 import {
   engraveFileOntoCoin,
+  findVaultEntry,
+  markVaultFileSupported,
   listAwaitingFiles,
   vaultAddressForFile,
   peerVaultAddress,
@@ -163,9 +166,11 @@ async function transferEngravedCoinToVault(
  * callers can surface progress.
  */
 export async function runWrapSweep(): Promise<{ engraved: number; waiting: number; wrapped: number }> {
-  // Only content this user created may spend one of their wallet coins.
-  // Files received from other peers stay queued and never consume a coin.
-  const awaiting = (await listAwaitingFiles()).filter(({ file }) => file.createdBySelf === true);
+  // Only content this user created, or a peer file they chose to support,
+  // may spend one of their wallet coins. Other peer files stay held for free.
+  const awaiting = (await listAwaitingFiles()).filter(
+    ({ file }) => file.createdBySelf === true || file.supportedByUser === true,
+  );
   if (awaiting.length === 0) return { engraved: 0, waiting: 0, wrapped: 0 };
 
   let free = await freeMinedWalletCoins();
@@ -214,6 +219,28 @@ export async function runWrapSweep(): Promise<{ engraved: number; waiting: numbe
   }
 
   return { engraved, waiting, wrapped: engraved };
+}
+
+/**
+ * Support an older peer file the user holds: opt it in, then engrave it on
+ * one of their free mined coins. Fails closed when no free coin exists, so
+ * holding stays free and nothing is queued behind the user's back.
+ */
+export async function supportVaultFile(peerId: string, contentHash: string): Promise<{ coinId?: string }> {
+  let free = await freeMinedWalletCoins();
+  if (free.length === 0) {
+    await hydrateMissingMinedWalletCoins(1);
+    free = await freeMinedWalletCoins();
+  }
+  if (free.length === 0) {
+    throw new Error("Supporting uses one free mined SWARM coin, and you have none right now. Holding this file stays free.");
+  }
+  if (!(await markVaultFileSupported(peerId, contentHash))) {
+    throw new Error("This file is no longer waiting in the vault");
+  }
+  await runWrapSweep();
+  const found = await findVaultEntry(contentHash);
+  return { coinId: found?.entry.coinId };
 }
 
 export function startWrapSweep(): void {

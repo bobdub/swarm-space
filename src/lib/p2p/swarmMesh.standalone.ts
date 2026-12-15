@@ -1,4 +1,5 @@
 import { setLiveLibrary } from './liveLibrary';
+import { isContentBurned } from '@/lib/blockchain/burnVaultStore';
 import { rankBySynapticPath, recordSourceOutcome } from './synapticDispatch';
 import { forgetBlockedNode, isAuthorBlocked, listBlockedNodeContent, recordBlockedNode, resumeNodeContent, stopSupportingNodeContent } from '../content/blockedNodeContent';
 import { runCooperatively, stringifyCooperatively, stringifySteps } from './cooperativeWork';
@@ -2201,7 +2202,7 @@ export class StandaloneSwarmMesh {
         const fileId = m.fileId as string;
         if (!fileId) continue;
         if (m.seedingPaused === true) continue;
-        if (isManifestUnsupported(fileId)) continue;
+        if (isManifestUnsupported(fileId) || isContentBurned(fileId)) continue;
         const refs = Array.isArray(m.chunks) ? (m.chunks as string[]).filter(r => typeof r === 'string') : [];
         if (refs.length === 0) continue;
 
@@ -5216,7 +5217,7 @@ export class StandaloneSwarmMesh {
   }
 
   isFileBlocked(fileId: string): boolean {
-    if (isManifestUnsupported(fileId)) return true;
+    if (isManifestUnsupported(fileId) || isContentBurned(fileId)) return true;
     const p = this.getFilePref(fileId);
     return p.paused || p.ignored;
   }
@@ -6695,7 +6696,7 @@ export class StandaloneSwarmMesh {
    * that we can now seed it — enabling auto-seeding.
    */
   private announceSeeding(manifestId: string): void {
-    if (isManifestUnsupported(manifestId)) return;
+    if (isManifestUnsupported(manifestId) || isContentBurned(manifestId)) return;
     // Track ourselves as a seeder
     if (!this.fileSeeders.has(manifestId)) {
       this.fileSeeders.set(manifestId, new Set());
@@ -6787,7 +6788,7 @@ export class StandaloneSwarmMesh {
       return;
     }
 
-    let manifest = isManifestUnsupported(manifestId) ? null : await this.getManifestFromDB(manifestId);
+    let manifest = isManifestUnsupported(manifestId) || isContentBurned(manifestId) ? null : await this.getManifestFromDB(manifestId);
     // A private-project file's manifest carries its key: members only.
     if (manifest && !(await this.mayReceivePrivateProjectItem(fromPeerId, manifest))) manifest = null;
     const conn = this.connections.get(fromPeerId);
