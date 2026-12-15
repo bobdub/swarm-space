@@ -27,6 +27,7 @@ import {
 import { barOrderProblem, orderAtBar } from '@/lib/pub/barOrders';
 import { getLocalMeshPeerId } from '@/lib/streaming/webrtcSignalingBridge.standalone';
 import { useOnlinePlay } from '@/lib/world/useOnlinePlay';
+import { NO_LOOK } from '@/lib/brain/lookGuard';
 
 const REFRESH_EVENTS = ['blockchain-transaction', 'reward-pool-update', 'swarm-block-mined', 'peer-gift-outcome'];
 const EMPTY: BarTab = { patrons: [], drinksPoured: 0, takings: 0, orderCount: 0 };
@@ -129,7 +130,11 @@ export function BarMenuPanel({
   return (
     <div
       data-testid="bar-menu-panel"
-      className="pointer-events-auto flex max-h-[min(78vh,40rem)] w-[min(92vw,24rem)] flex-col rounded-2xl border border-amber-400/50 bg-[hsla(25,55%,8%,0.95)] p-4 text-foreground shadow-[0_0_28px_hsla(35,80%,50%,0.3)]"
+      role="dialog"
+      aria-label="The Bar drinks menu"
+      // Presses, drags and scrolls in the menu belong to the menu, never the camera.
+      {...NO_LOOK}
+      className="pointer-events-auto flex max-h-[min(85dvh,40rem)] w-[min(92vw,26rem)] overscroll-contain flex-col rounded-2xl border border-amber-400/50 bg-[hsla(25,55%,8%,0.95)] p-4 text-foreground shadow-[0_0_28px_hsla(35,80%,50%,0.3)]"
     >
       <div className="mb-3 flex items-start justify-between gap-2">
         <div>

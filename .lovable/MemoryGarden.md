@@ -1585,3 +1585,8 @@ After tending: the guide describes clicking or tapping a figure and gaze logging
 Before tending: the caretaker drew a blueprint for an entangled channel: Base Encryption always on, and an opt-in Q shell that calibrates the link in three loops, then accepts, holds or discards each line by its transit. I will build it on top of the sealed direct-message line without letting it weaken integrity, signatures or verification, and say plainly what the shell does and does not protect.
 
 After tending: the shell's seed comes from the same ECDH session as Base Encryption (with fresh nonces), all control is sealed with the Base key, and probes borrow only the size of a Hollow Coin or Credit record. Calibration removes clock offset; the tension buffer learns only from lines it admitted, never holds past the horizon, and discards stay unacknowledged so the sender re-sends. Messenger shows Base or Q Encryption with live ℓ_min/ℓ_max, Profile requests or un-entangles, Settings' switch auto-accepts, and Notifications can accept. The docs say the shell adds timing discipline, not independent secrecy.
+
+## December 15, 2026 — A menu you can reach
+Before tending: a patron sat at the counter, called for the drinks menu and found it pinned to the far edge, under the jump and run buttons, where their taps fell into the world instead of onto the glass.
+
+After tending: the menu now opens in the middle of the room, above every HUD button, and presses, drags and scrolls inside it stay with the menu instead of turning the view. The drinks still pour into the Market Vault and onto each patron's own tab, exactly as before.
