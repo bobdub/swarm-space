@@ -160,8 +160,10 @@ export function joinRoomGraph(roomId: string, peerId: string): void {
   active = graph;
 
   void (async () => {
+    let presence: RoomGraphTransport | null = null;
     try {
-      const presence = await make({ graphKey: roomPeersGraphKey(roomId), registryMode: true, maxAgeMs: ROOM_GRAPH_TTL_MS });
+      presence = await make({ graphKey: roomPeersGraphKey(roomId), registryMode: true, maxAgeMs: ROOM_GRAPH_TTL_MS });
+      if (graph.closed) { presence.stop(); return; }
       await presence.start({ peerId });
       if (graph.closed) { presence.stop(); return; }
       graph.presence = presence;
@@ -177,13 +179,17 @@ export function joinRoomGraph(roomId: string, peerId: string): void {
         }
       }, ROOM_GRAPH_HEARTBEAT_MS);
     } catch (err) {
+      // A failed start releases its own transport; a later join starts fresh.
+      if (presence && graph.presence !== presence) { try { presence.stop(); } catch { /* ignore */ } }
       console.warn('[RoomGraph] presence graph unavailable:', err);
     }
   })();
 
   void (async () => {
+    let inbox: RoomGraphTransport | null = null;
     try {
-      const inbox = await make({ graphKey: roomInboxGraphKey(roomId), inbox: true, maxAgeMs: ROOM_INBOX_MAX_AGE_MS });
+      inbox = await make({ graphKey: roomInboxGraphKey(roomId), inbox: true, maxAgeMs: ROOM_INBOX_MAX_AGE_MS });
+      if (graph.closed) { inbox.stop(); return; }
       await inbox.start({ peerId });
       if (graph.closed) { inbox.stop(); return; }
       graph.inbox = inbox;
@@ -192,6 +198,7 @@ export function joinRoomGraph(roomId: string, peerId: string): void {
       graph.queue = [];
       for (const { to, raw } of queued) inbox.send(INBOX_CHANNEL, to, raw);
     } catch (err) {
+      if (inbox && graph.inbox !== inbox) { try { inbox.stop(); } catch { /* ignore */ } }
       console.warn('[RoomGraph] signaling inbox unavailable:', err);
     }
   })();

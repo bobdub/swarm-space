@@ -36,8 +36,10 @@ export const defaultRelayTransportFactory: RelayTransportFactory = async () => {
 
 export class MeshRelayLink {
   private transport: RelayTransport | null = null;
-  private starting: Promise<void> | null = null;
+  private starting: { peerId: string; promise: Promise<void> } | null = null;
   private localPeerId: string | null = null;
+  /** Bumped by every start and stop: a start captured under an older value is stale. */
+  private generation = 0;
   private queue: Array<{ target: string; raw: string }> = [];
   private unsubscribe: (() => void) | null = null;
   private readonly handlers = new Set<(from: string, raw: string) => void>();
@@ -48,31 +50,49 @@ export class MeshRelayLink {
     return this.transport !== null;
   }
 
-  /** Starts the relay once; later calls share the same start. */
+  /** True while started or starting (the inbox is held). */
+  isActive(): boolean {
+    return this.transport !== null || this.starting !== null;
+  }
+
+  /**
+   * Starts the relay once; later calls for the same peer share the same start.
+   * A different peer id, or a stop() while starting, makes the earlier start
+   * stale: it then releases only its own transport and never flushes the queue.
+   */
   ensureStarted(localPeerId: string): Promise<void> {
     if (this.transport && this.localPeerId === localPeerId) return Promise.resolve();
-    if (this.starting) return this.starting;
+    if (this.starting && this.starting.peerId === localPeerId) return this.starting.promise;
+    if (this.transport || this.starting) this.stop();
+    const generation = ++this.generation;
     this.localPeerId = localPeerId;
-    this.starting = (async () => {
-      const transport = await this.factory();
-      await transport.start({ peerId: localPeerId });
-      if (this.localPeerId !== localPeerId) { transport.stop(); return; }
-      this.transport = transport;
-      this.unsubscribe = transport.onMessage(MESH_RELAY_CHANNEL, (from, payload) => {
-        if (typeof payload !== 'string') return;
-        for (const handler of this.handlers) {
-          try { handler(from, payload); } catch { /* ignore */ }
-        }
-      });
-      const queued = this.queue;
-      this.queue = [];
-      for (const { target, raw } of queued) transport.send(MESH_RELAY_CHANNEL, target, raw);
-    })().catch((err) => {
-      console.warn('[MeshRelay] Relay start failed:', err);
-    }).finally(() => {
-      this.starting = null;
+    const promise = (async () => {
+      let transport: RelayTransport | null = null;
+      try {
+        transport = await this.factory();
+        if (generation !== this.generation) { transport.stop(); return; }
+        await transport.start({ peerId: localPeerId });
+        if (generation !== this.generation) { transport.stop(); return; }
+        this.transport = transport;
+        this.unsubscribe = transport.onMessage(MESH_RELAY_CHANNEL, (from, payload) => {
+          if (this.transport !== transport || typeof payload !== 'string') return;
+          for (const handler of this.handlers) {
+            try { handler(from, payload); } catch { /* ignore */ }
+          }
+        });
+        const queued = this.queue;
+        this.queue = [];
+        for (const { target, raw } of queued) transport.send(MESH_RELAY_CHANNEL, target, raw);
+      } catch (err) {
+        if (transport && this.transport !== transport) { try { transport.stop(); } catch { /* ignore */ } }
+        if (generation === this.generation) this.queue = [];
+        console.warn('[MeshRelay] Relay start failed:', err);
+      }
+    })().finally(() => {
+      if (this.starting?.promise === promise) this.starting = null;
     });
-    return this.starting;
+    this.starting = { peerId: localPeerId, promise };
+    return promise;
   }
 
   /** Sends one serialized mesh message to `target`; queues while starting. */
@@ -89,11 +109,15 @@ export class MeshRelayLink {
     return () => { this.handlers.delete(handler); };
   }
 
+  /** Release the inbox (idempotent). Message handlers stay registered for the next start. */
   stop(): void {
+    this.generation++;
+    this.starting = null;
     this.unsubscribe?.();
     this.unsubscribe = null;
-    try { this.transport?.stop(); } catch { /* ignore */ }
+    const transport = this.transport;
     this.transport = null;
+    try { transport?.stop(); } catch { /* ignore */ }
     this.localPeerId = null;
     this.queue = [];
   }

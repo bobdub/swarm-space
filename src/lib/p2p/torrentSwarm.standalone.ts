@@ -333,6 +333,7 @@ export class TorrentSwarm {
   private lastProgressAt = new Map<string, number>();   // manifestId → timestamp of last new chunk
   private interestedSent = new Map<string, Set<string>>(); // manifestId → peerIds we've asked
   private unsubMessage: (() => void) | null = null;
+  private seedFileListener: EventListener | null = null;
 
   // ── Gun Relay ──────────────────────────────────────────────────────
   private gunRelay: GunRelayAdapter | null = null;
@@ -357,13 +358,15 @@ export class TorrentSwarm {
     // Purge all persisted torrent manifests from IndexedDB
     purgeAllPersistedTorrentManifests();
 
+    this.unsubMessage?.();
     this.unsubMessage = this.transport.onMessage(CHANNEL, (peerId, payload) => {
       this.handleMessage(peerId, payload as TorrentMessage);
     });
 
-    // Listen for recording/file seed events from streaming system
-    if (typeof window !== 'undefined') {
-      window.addEventListener('torrent-seed-file', ((event: CustomEvent<{ fileId?: string; file?: File; fileName?: string }>) => {
+    // Listen for recording/file seed events from streaming system. The exact
+    // listener is kept so stop() removes it and a restart never adds a second.
+    if (typeof window !== 'undefined' && !this.seedFileListener) {
+      this.seedFileListener = ((event: CustomEvent<{ fileId?: string; file?: File; fileName?: string }>) => {
         const { fileId, file, fileName } = event.detail ?? {};
         if (!file || !fileId) return;
 
@@ -382,13 +385,18 @@ export class TorrentSwarm {
             console.error('[TorrentSwarm] Failed to auto-seed file:', err);
           }
         })();
-      }) as EventListener);
+      }) as EventListener;
+      window.addEventListener('torrent-seed-file', this.seedFileListener);
     }
 
     console.log("[TorrentSwarm] ✅ Started (clean slate)");
   }
 
   stop(): void {
+    if (this.seedFileListener && typeof window !== 'undefined') {
+      window.removeEventListener('torrent-seed-file', this.seedFileListener);
+    }
+    this.seedFileListener = null;
     this.unsubMessage?.();
     this.unsubMessage = null;
     this.gunUnsub?.();

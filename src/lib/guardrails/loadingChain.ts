@@ -82,7 +82,15 @@ export function registerDefaultPoints(): void {
     pauseBelowQScore: 0.20,
     start: async () => {
       await import('@/lib/p2p/roomDiscovery.standalone').then((m) => m.getRoomDiscovery().start()).catch(() => {});
-      await import('@/lib/p2p/globalCell').then((m) => m.getGlobalCell().start()).catch(() => {});
+      // The Global Cell owns Gun relay sockets: start it early only while the
+      // mesh is enabled. Enabling the mesh later starts it from the mesh's
+      // online path, and disabling releases it again.
+      const meshEnabled = await import('@/lib/p2p/swarmMesh.standalone')
+        .then((m) => m.getSwarmMeshStandalone().getFlags().enabled === true)
+        .catch(() => true);
+      if (meshEnabled) {
+        await import('@/lib/p2p/globalCell').then((m) => m.getGlobalCell().start()).catch(() => {});
+      }
       // Newcomer discovery over PeerJS signaling, so it works when every Gun relay is down.
       await import('@/lib/p2p/lobbyBeacon').then((m) => m.getLobbyBeacon().start()).catch(() => {});
       await import('@/lib/p2p/entityVoiceIntegration').then((m) => m.initEntityVoiceListener()).catch(() => {});

@@ -264,7 +264,10 @@ class GlobalCell {
   private knownPresence = new Map<string, PresenceBeacon>();
   private emitChannel: BroadcastChannel | null = null;
   private beaconChannel: BroadcastChannel | null = null;
-  private gunAdapter: any = null;
+  /** Set only once its start completed, so knocks and registry writes never go to a half-started adapter. */
+  private gunAdapter: import('./transports/gunAdapter').GunAdapter | null = null;
+  /** Bumped by every start and stop: a Gun start captured under an older value is stale. */
+  private gunGeneration = 0;
   private knockListeners = new Set<(callerPeerId: string) => void>();
   private seenKnocks = new Map<string, number>();
 
@@ -280,23 +283,38 @@ class GlobalCell {
     if (!targetPeerId || !targetPeerId.startsWith('peer-')) return false;
     if (!this.localPeerId) this.localPeerId = getSwarmMeshStandalone().getPeerId();
     if (targetPeerId === this.localPeerId) return false;
-    if (!this.localPeerId || !this.gunAdapter) {
-      this.pendingKnocks.set(targetPeerId, Date.now());
+    const nowTs = Date.now();
+    // One pending knock per target. A repeat keeps the original request time,
+    // so the 30 s expiry runs from the first ask; an expired one starts over.
+    const pendingAt = this.pendingKnocks.get(targetPeerId);
+    const requestedAt = pendingAt !== undefined && nowTs - pendingAt <= INVITE_KNOCK_TTL_MS ? pendingAt : nowTs;
+    const adapter = this.gunAdapter;
+    if (!this.localPeerId || !adapter || !adapter.canSubmit()) {
+      this.pendingKnocks.set(targetPeerId, requestedAt);
       return false;
     }
-    const knock = { id: `${this.localPeerId}:${targetPeerId}:${Date.now()}`, from: this.localPeerId, to: targetPeerId, at: Date.now() };
+    const knock = { id: `${this.localPeerId}:${targetPeerId}:${nowTs}`, from: this.localPeerId, to: targetPeerId, at: nowTs };
     // Each caller→target knock gets its own registry slot, so the next presence
     // beacon (or another knock) cannot overwrite it before the relay syncs.
-    try { this.gunAdapter.broadcastToAll('invite-knock', knock, { slot: inviteKnockSlot(this.localPeerId, targetPeerId) }); return true; } catch { return false; }
+    let sent = false;
+    try { sent = adapter.broadcastToAll('invite-knock', knock, { slot: inviteKnockSlot(this.localPeerId, targetPeerId) }) === true; } catch { sent = false; }
+    if (sent) this.pendingKnocks.delete(targetPeerId);
+    else this.pendingKnocks.set(targetPeerId, requestedAt);
+    return sent;
   }
 
   private flushPendingKnocks(): void {
-    const pending = [...this.pendingKnocks.entries()];
-    this.pendingKnocks.clear();
     const nowTs = Date.now();
-    for (const [target, requestedAt] of pending) {
-      if (nowTs - requestedAt <= INVITE_KNOCK_TTL_MS) this.sendInviteKnock(target);
+    for (const [target, requestedAt] of [...this.pendingKnocks.entries()]) {
+      if (nowTs - requestedAt > INVITE_KNOCK_TTL_MS) { this.pendingKnocks.delete(target); continue; }
+      this.sendInviteKnock(target);
     }
+  }
+
+  /** Knocks waiting for a local Gun submission (tests and diagnostics). */
+  getPendingKnockTargets(): string[] {
+    const nowTs = Date.now();
+    return [...this.pendingKnocks.entries()].filter(([, at]) => nowTs - at <= INVITE_KNOCK_TTL_MS).map(([t]) => t);
   }
 
   onInviteKnock(fn: (callerPeerId: string) => void): () => void {
@@ -316,11 +334,15 @@ class GlobalCell {
    * Writes made before Gun is up are held and flushed once relays connect.
    */
   publishRegistry(channel: string, slot: string, payload: unknown): boolean {
-    if (!this.gunAdapter) {
-      this.pendingRegistry.set(slot, { channel, payload });
-      return false;
+    const adapter = this.gunAdapter;
+    let sent = false;
+    if (adapter && adapter.canSubmit()) {
+      try { sent = adapter.broadcastToAll(channel, payload, { slot }) === true; } catch { sent = false; }
     }
-    try { return this.gunAdapter.broadcastToAll(channel, payload, { slot }); } catch { return false; }
+    // Held (latest per slot) until a local submission succeeds.
+    if (sent) this.pendingRegistry.delete(slot);
+    else this.pendingRegistry.set(slot, { channel, payload });
+    return sent;
   }
 
   /** Listen for registry entries on a channel (works before or after Gun starts). */
@@ -333,18 +355,18 @@ class GlobalCell {
   }
 
   private attachRegistryChannel(channel: string): void {
-    if (!this.gunAdapter || this.attachedRegistryChannels.has(channel)) return;
+    const adapter = this.gunAdapter;
+    if (!adapter || this.attachedRegistryChannels.has(channel)) return;
     this.attachedRegistryChannels.add(channel);
-    this.gunAdapter.onMessage(channel, (fromPeerId: string, payload: unknown) => {
+    adapter.onMessage(channel, (fromPeerId: string, payload: unknown) => {
+      if (this.gunAdapter !== adapter) return;
       this.registryHandlers.get(channel)?.forEach(fn => { try { fn(fromPeerId, payload); } catch { /* ignore */ } });
     });
   }
 
   private flushRegistry(): void {
     for (const channel of this.registryHandlers.keys()) this.attachRegistryChannel(channel);
-    const pending = [...this.pendingRegistry.entries()];
-    this.pendingRegistry.clear();
-    for (const [slot, { channel, payload }] of pending) this.publishRegistry(channel, slot, payload);
+    for (const [slot, { channel, payload }] of [...this.pendingRegistry.entries()]) this.publishRegistry(channel, slot, payload);
   }
 
   private handleInviteKnock(payload: unknown): void {
@@ -427,11 +449,15 @@ class GlobalCell {
     this.beaconChannel?.close();
     this.beaconChannel = null;
 
+    this.gunGeneration++;
     if (this.gunAdapter) {
       try { this.gunAdapter.stop(); } catch { /* ignore */ }
       this.gunAdapter = null;
     }
+    // Registry consumers (public listings, synapse map) stay registered and
+    // reattach on the next start; knocks belong to the mesh session that ended.
     this.attachedRegistryChannels.clear();
+    this.pendingKnocks.clear();
     stopSynapseExchanger();
 
     if (this.busDebounceTimer) { clearTimeout(this.busDebounceTimer); this.busDebounceTimer = null; }
@@ -608,25 +634,37 @@ class GlobalCell {
   // ── Gun.js Init ────────────────────────────────────────────────────
 
   private async initGun(): Promise<void> {
+    const generation = ++this.gunGeneration;
+    let adapter: import('./transports/gunAdapter').GunAdapter | null = null;
     try {
       const { GunAdapter } = await import('./transports/gunAdapter');
-      this.gunAdapter = new GunAdapter({
+      if (generation !== this.gunGeneration || !this.running) return;
+      adapter = new GunAdapter({
         peers: GUN_RELAYS,
         graphKey: GUN_GRAPH_KEY,
         channelName: 'global-cell-gun',
         registryMode: true,
       });
-      await this.gunAdapter.start({ peerId: this.localPeerId! });
+      await adapter.start({ peerId: this.localPeerId ?? getSwarmMeshStandalone().getPeerId() });
+      if (generation !== this.gunGeneration || !this.running) {
+        // stop() ran while Gun was starting: this start owns its adapter and releases it.
+        adapter.stop();
+        return;
+      }
+      this.gunAdapter = adapter;
 
       // Listen for presence messages via Gun
-      this.gunAdapter.onMessage('presence', (_fromPeerId: string, payload: unknown) => {
+      adapter.onMessage('presence', (_fromPeerId: string, payload: unknown) => {
+        if (this.gunAdapter !== adapter) return;
         const beacon = payload as PresenceBeacon;
         if (beacon && beacon.peerId && beacon.peerId !== this.localPeerId) {
           this.recordPresence(beacon);
         }
       });
 
-      this.gunAdapter.onMessage('invite-knock', (_from: string, payload: unknown) => this.handleInviteKnock(payload));
+      adapter.onMessage('invite-knock', (_from: string, payload: unknown) => {
+        if (this.gunAdapter === adapter) this.handleInviteKnock(payload);
+      });
       this.flushPendingKnocks();
       this.flushRegistry();
 
@@ -634,6 +672,7 @@ class GlobalCell {
       this.announcePresence();
       this.scheduleOnlinePresenceRetry();
     } catch (err) {
+      if (adapter && this.gunAdapter !== adapter) { try { adapter.stop(); } catch { /* ignore */ } }
       console.warn(`${LOG} Gun.js unavailable — using BroadcastChannel only`, err);
     }
   }

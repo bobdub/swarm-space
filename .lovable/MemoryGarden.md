@@ -1590,3 +1590,6 @@ After tending: the shell's seed comes from the same ECDH session as Base Encrypt
 Before tending: a patron sat at the counter, called for the drinks menu and found it pinned to the far edge, under the jump and run buttons, where their taps fell into the world instead of onto the glass.
 
 After tending: the menu now opens in the middle of the room, above every HUD button, and presses, drags and scrolls inside it stay with the menu instead of turning the view. The drinks still pour into the Market Vault and onto each patron's own tab, exactly as before.
+
+## December 15, 2026 — Closing the doors we open
+Before tending: the caretaker's audit found that every Gun consumer built its own instance with the same relays, and that stopping one left its sockets open and reconnecting. Torrent relays were abandoned on each reconnect, room joins stacked sockets, and a knock sent while Gun was still starting was counted as sent. I will give each socket an owner who lets go of it exactly once, hold writes until they can really be submitted, and let features that speak to the same relays share one set of sockets without sharing each other's messages.

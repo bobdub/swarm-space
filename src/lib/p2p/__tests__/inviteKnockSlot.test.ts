@@ -26,13 +26,13 @@ describe('invite knock registry slots', () => {
     const cell = getGlobalCell() as unknown as {
       sendInviteKnock: (target: string) => boolean;
       flushPendingKnocks: () => void;
-      gunAdapter: { broadcastToAll: ReturnType<typeof vi.fn> } | null;
+      gunAdapter: { broadcastToAll: ReturnType<typeof vi.fn>; canSubmit: () => boolean } | null;
     };
     cell.gunAdapter = null;
     expect(cell.sendInviteKnock('peer-a')).toBe(false);
     expect(cell.sendInviteKnock('peer-b')).toBe(false);
     const broadcastToAll = vi.fn(() => true);
-    cell.gunAdapter = { broadcastToAll };
+    cell.gunAdapter = { broadcastToAll, canSubmit: () => true };
     cell.flushPendingKnocks();
     expect(broadcastToAll.mock.calls.map(c => (c[2] as { slot: string }).slot)).toEqual([
       'peer-self~knock~peer-a',
