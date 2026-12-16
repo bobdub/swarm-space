@@ -18,7 +18,8 @@ vi.mock('@/lib/time/networkClock', () => ({ networkNow: () => Date.now() }));
 import { EARTH_EPOCH_MS, GAME_DAY_SECONDS, setEarthPoseTime } from '@/lib/brain/earth';
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { listResourceSites, _resetResourceSitesForTest } from '@/lib/world/baseResources';
-import { digClay, interact } from '@/lib/world/wetWork';
+import { digClay, interact, stationWork } from '@/lib/world/wetWork';
+import { craftStations } from '../villageCraftYard';
 import {
   BUILD_EVENINGS,
   firstBuildDay,
@@ -63,7 +64,7 @@ describe('home building on the shared clock', () => {
     for (const spec of INITIAL_NPCS) {
       const v = villager(spec.name);
       const first = firstBuildDay(spec.name);
-      const materials = ['stone-', `dig:${spec.name}`, 'fiber-'];
+      const materials = ['station:stonecutter', 'station:brickworks', 'station:thatcher'];
       for (let k = 0; k < BUILD_EVENINGS; k++) {
         const craft = villagePlan(v, atVillager(spec.name, first + k, 19), SPEED);
         expect(craft.drive).toBe('craft');
@@ -112,17 +113,43 @@ describe('home building on the shared clock', () => {
 describe('crafting makes home materials', () => {
   beforeEach(() => { _resetChemistryForTest(); _resetResourceSitesForTest(); });
 
-  it('dresses stone at a boulder, digs bricks at home and bundles thatch from grass, turning carried wood into planks', () => {
+  it('gathers rock, clay, dirt and fiber from the world, without new sites', () => {
+    const sites = listResourceSites();
+    expect(sites.filter((s) => s.kind === 'stone').length).toBe(8); // the biome's boulders
+    expect(sites.some((s) => s.kind === 'fiber')).toBe(true);       // its grass
     const npc = { id: 'npc-t', name: 'T', skills: {} } as unknown as Npc;
-    const site = (kind: string) => listResourceSites().find((s) => s.kind === kind)!;
-    deposit(npc.id, 'wood', 3);
-    expect(interact(npc, 'craft', site('stone')).ok).toBe(true);
+    const site = (kind: string) => sites.find((s) => s.kind === kind)!;
+    expect(interact(npc, 'craft', site('stone'), new Set(['mine'])).ok).toBe(true);
+    expect(interact(npc, 'craft', site('fiber')).ok).toBe(true);
     expect(digClay(npc).ok).toBe(true);
-    expect(interact(npc, 'craft', site('fiber'), new Set(['whittle'])).ok).toBe(true);
-    const inv = getInventory(npc.id);
-    expect(inv).toMatchObject({ stone: 1, bricks: 1, thatch: 2, planks: 1, wood: 1 });
+    expect(getInventory(npc.id)).toMatchObject({ rock: 2, fiber: 1, clay: 1, dirt: 1 });
     // Crafting no longer chops wood.
     expect(interact(npc, 'craft', site('wood')).ok).toBe(false);
+  });
+
+  it('turns that stock into stone, bricks, thatch and planks at the stations', () => {
+    const npc = { id: 'npc-s', name: 'S', skills: {} } as unknown as Npc;
+    expect(stationWork(npc, 'stonecutter').ok).toBe(false); // nothing to work yet
+    deposit(npc.id, 'rock', 1);
+    deposit(npc.id, 'clay', 1);
+    deposit(npc.id, 'dirt', 1);
+    deposit(npc.id, 'fiber', 2);
+    deposit(npc.id, 'wood', 3);
+    for (const id of ['stonecutter', 'brickworks', 'thatcher', 'sawpit'] as const) {
+      expect(stationWork(npc, id).ok).toBe(true);
+    }
+    expect(getInventory(npc.id)).toMatchObject({
+      stone: 1, bricks: 1, thatch: 1, planks: 1, rock: 0, clay: 0, dirt: 0, fiber: 0, wood: 1,
+    });
+  });
+
+  it('lays out four signed stations clear of every home', () => {
+    const labels = craftStations().map((s) => s.label);
+    expect(labels).toEqual(['Sawpit', 'Stonecutter', 'Brickworks', 'Thatcher']);
+    for (const spec of INITIAL_NPCS) {
+      const hut = hutPlacement(spec.name);
+      for (const st of craftStations()) expect(Math.hypot(st.tx - hut.tx, st.tz - hut.tz)).toBeGreaterThan(3);
+    }
   });
 });
 

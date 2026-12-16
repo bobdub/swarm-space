@@ -41,12 +41,13 @@ import { batchScaffoldInjects } from '@/lib/uqrc/scaffoldBus';
 import { startBeatLoop, type BeatLoop } from '@/lib/time/sharedBeat';
 import { scheduleNpcRosterSave, flushNpcRosterSave } from './npcPersistence';
 import { type Npc, type NpcDrive } from './npcTypes';
-import { DIG_SITE_PREFIX, villagePlan } from './villageSchedule';
+import { DIG_SITE_PREFIX, STATION_SITE_PREFIX, villagePlan } from './villageSchedule';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import { mortalityProbability } from './mortality';
 import { driveToResourceKind } from '@/lib/world/resourceTargeting';
 import { listResourceSites, tickRegrowth } from '@/lib/world/baseResources';
-import { digClay, interact as wetInteract } from '@/lib/world/wetWork';
+import { digClay, stationWork, interact as wetInteract } from '@/lib/world/wetWork';
+import type { StationId } from './villageCraftYard';
 import {
   listLooseTools,
   ownedToolKinds,
@@ -61,7 +62,7 @@ import { resolveLocalAnchorId } from './localAnchor';
 import { isNpcSceneActive } from './npcSceneGate';
 import { needsTopUp, topUpVillage } from './villageFloor';
 import { homeFinished, homeProgress, stageMaterials } from './villageHomes';
-import { syncVillageHomes, _resetVillageHomesForTest } from './villageHomeBlocks';
+import { syncCraftYard, syncVillageHomes, _resetVillageHomesForTest } from './villageHomeBlocks';
 import { consume } from './npcChemistry';
 
 export { retainNpcScene, isNpcSceneActive } from './npcSceneGate';
@@ -315,6 +316,8 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
       contacted = true;
     } else if (picked === 'craft' && plan.siteId?.startsWith(DIG_SITE_PREFIX)) {
       contacted = digClay(npc, owned).ok;
+    } else if (picked === 'craft' && plan.siteId?.startsWith(STATION_SITE_PREFIX)) {
+      contacted = stationWork(npc, plan.siteId.slice(STATION_SITE_PREFIX.length) as StationId).ok;
     } else if (kind) {
       const sites = listResourceSites();
       // Eating only needs food in hand; any site satisfies the signature.
@@ -417,7 +420,10 @@ function tickAll(_beat: number, elapsedBeats: number): void {
   });
   if (now - _lastHomeSyncAt >= HOME_SYNC_MS) {
     _lastHomeSyncAt = now;
-    try { syncVillageHomes(listNpcs(), frame.seconds); } catch (err) {
+    try {
+      syncCraftYard(roster[0].anchorPeerId);
+      syncVillageHomes(listNpcs(), frame.seconds);
+    } catch (err) {
       console.warn('[npcTick] home sync failed', err);
     }
   }

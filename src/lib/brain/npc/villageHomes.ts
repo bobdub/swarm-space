@@ -61,8 +61,8 @@ export function buildStage(progress: number): number {
 
 /** Materials each stage spends, first choice first. */
 const STAGE_MATERIALS: readonly (readonly InventoryKind[])[] = [
-  ['stone', 'planks', 'wood'],
-  ['bricks'],
+  ['stone', 'planks', 'rock', 'wood'],
+  ['bricks', 'clay', 'dirt'],
   ['thatch', 'fiber'],
 ];
 

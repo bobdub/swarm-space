@@ -12,8 +12,12 @@
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import type { Npc } from './npcTypes';
 import { homeProgress, hutPlacement } from './villageHomes';
+import { craftStations } from './villageCraftYard';
 
 export const HOME_BLOCK_KIND = 'npc-home';
+/** The craft yard's stations (`villageCraftYard.ts`). */
+export const STATION_BLOCK_KIND = 'npc-station';
+let _yardAnchor: string | null = null;
 
 /** Progress steps the block is stamped at (1 % each). */
 const PROGRESS_STEPS = 100;
@@ -70,6 +74,28 @@ export function syncVillageHomes(roster: readonly Npc[], seconds: number): void 
   }
 }
 
+/** Place the craft yard's stations on `anchorPeerId`, once (again only if the anchor moves). */
+export function syncCraftYard(anchorPeerId: string): void {
+  if (_yardAnchor === anchorPeerId) return;
+  const engine = getBuilderBlockEngine();
+  for (const st of craftStations()) {
+    if (_yardAnchor !== null) engine.removeBlock(`${STATION_BLOCK_KIND}:${st.id}`);
+    engine.placeBlock({
+      id: st.id,
+      kind: STATION_BLOCK_KIND,
+      anchorPeerId,
+      rightOffset: st.tx,
+      forwardOffset: st.tz,
+      upOffset: 0,
+      yaw: st.yaw,
+      mass: 40,
+      basin: 0.6,
+      meta: { stationId: st.id, label: st.label },
+    });
+  }
+  _yardAnchor = anchorPeerId;
+}
+
 /** Ids of the homes currently placed (renderer + tests). */
 export function placedHomeIds(): string[] {
   return [..._placed.keys()];
@@ -78,4 +104,5 @@ export function placedHomeIds(): string[] {
 /** Test seam. */
 export function _resetVillageHomesForTest(): void {
   _placed.clear();
+  _yardAnchor = null;
 }

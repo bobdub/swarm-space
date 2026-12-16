@@ -18,9 +18,9 @@
  *   late day   drink at a spring
  *   evening    eat at home
  *   twilight   gather in the village circle, or, until the villager's
- *              home is finished, craft a home material (stone at a
- *              boulder, clay and dirt dug beside home, fiber from the
- *              grass) and then build at home (`villageHomes.ts`)
+ *              home is finished, turn raw stock into a home material at
+ *              a craft-yard station and then build at home
+ *              (`villageCraftYard.ts`, `villageHomes.ts`)
  *   late night rest at home (inside, once the home is finished)
  *
  * Block edges are shifted by up to ±0.4 h per villager so the village
@@ -46,6 +46,7 @@ import { listResourceSites, type ResourceKind } from '@/lib/world/baseResources'
 import { hash01 } from './npcIdentity';
 import { arrivalPoseSeconds } from './villageArrival';
 import { digSpot, homePlot } from './villageHomeSlots';
+import { stationWorkSpot, type StationId } from './villageCraftYard';
 import type { NpcDrive, PersonalitySeed } from './npcTypes';
 
 type Place = 'home' | 'circle' | 'garden' | ResourceKind;
@@ -66,14 +67,18 @@ export const NIGHT_REST_H = 21.5;
 /** Building evenings a home takes: footing and frame, walls, roof. */
 export const BUILD_EVENINGS = 3;
 /**
- * Where crafting makes home materials: stone at the biome's boulders,
- * clay and dirt dug beside the villager's own home, fiber at the grass.
+ * Where a daytime crafter works: gathering rock at the biome's boulders,
+ * clay and dirt dug beside its own home, fiber at the grass, or sawing
+ * planks at the Sawpit.
  */
-type CraftSource = 'stone' | 'clay' | 'fiber';
-/** What each building evening crafts, in order: footing, walls, roof. */
-const BUILD_MATERIALS: readonly CraftSource[] = ['stone', 'clay', 'fiber'];
+type DayCraft = 'stone' | 'clay' | 'fiber' | 'sawpit';
+const DAY_CRAFTS: readonly DayCraft[] = ['stone', 'clay', 'fiber', 'sawpit'];
+/** Station each building evening crafts at, in order: footing, walls, roof. */
+const BUILD_STATIONS: readonly StationId[] = ['stonecutter', 'brickworks', 'thatcher'];
 /** `siteId` prefix of a villager's own clay dig beside its home. */
 export const DIG_SITE_PREFIX = 'dig:';
+/** `siteId` prefix of a craft-yard station. */
+export const STATION_SITE_PREFIX = 'station:';
 
 const DAY_PLAN: readonly Block[] = [
   { start: 0, drive: 'rest' },
@@ -198,11 +203,15 @@ export function buildEveningIndex(name: string, day: number): number | null {
   return k >= 0 && k < BUILD_EVENINGS ? k : null;
 }
 
-/** What a craft block makes on `day`, and so where it works. */
-function craftSource(name: string, day: number, block: number): CraftSource {
+/** Where a craft block works on `day`: a building evening's station, else a daytime craft. */
+function craftWork(name: string, day: number, block: number): { station: StationId } | { day: DayCraft } {
   const k = buildEveningIndex(name, day);
-  if (k !== null && DAY_PLAN[block]?.drive === 'evening1') return BUILD_MATERIALS[k];
-  return BUILD_MATERIALS[Math.floor(hash01(`${name}:${day}:${block}:craft`) * BUILD_MATERIALS.length)];
+  if (k !== null && DAY_PLAN[block]?.drive === 'evening1') return { station: BUILD_STATIONS[k] };
+  return { day: DAY_CRAFTS[Math.floor(hash01(`${name}:${day}:${block}:craft`) * DAY_CRAFTS.length)] };
+}
+
+function stationSpot(id: StationId, name: string): { tx: number; tz: number; siteId: string } {
+  return { ...stationWorkSpot(id, name, hash01(`${name}:${id}:side`)), siteId: `${STATION_SITE_PREFIX}${id}` };
 }
 
 /** The two work drives a personality leans toward, strongest first. */
@@ -232,7 +241,7 @@ function placeFor(drive: NpcDrive): Place {
     case 'drink':
     case 'fish': return 'water';
     case 'gather': return 'wood';
-    case 'craft': return 'stone'; // the actual material site: craftSiteKind
+    case 'craft': return 'stone'; // the actual spot comes from craftWork
     case 'hunt': return 'animal';
     case 'grow': return 'garden';
     case 'socialise': return 'circle';
@@ -247,9 +256,14 @@ export function homeSpot(name: string): { tx: number; tz: number } {
 }
 
 function spotFor(name: string, drive: NpcDrive, day: number, block: number): { tx: number; tz: number; siteId: string | null } {
-  const source = drive === 'craft' ? craftSource(name, day, block) : null;
-  if (source === 'clay') return { ...digSpot(name), siteId: `${DIG_SITE_PREFIX}${name}` };
-  const place = source ?? placeFor(drive);
+  let place: Place = placeFor(drive);
+  if (drive === 'craft') {
+    const work = craftWork(name, day, block);
+    if ('station' in work) return stationSpot(work.station, name);
+    if (work.day === 'sawpit') return stationSpot('sawpit', name);
+    if (work.day === 'clay') return { ...digSpot(name), siteId: `${DIG_SITE_PREFIX}${name}` };
+    place = work.day;
+  }
   if (place === 'home') return { ...homeSpot(name), siteId: null };
   if (place === 'garden') {
     // Beside the hut, to one side of the door, not inside it.

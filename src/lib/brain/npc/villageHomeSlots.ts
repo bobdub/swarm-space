@@ -2,8 +2,8 @@
  * villageHomeSlots — where each villager's home stands, from its name.
  *
  * Homes sit on fixed plots in three rings round the village circle, kept
- * clear of the springs, woods and game, and of the starter biome's trees,
- * boulders, hive and pond. Plots are a pure function of fixed layouts, so every
+ * clear of the springs, woods and game, the craft yard, and the starter
+ * biome's trees, boulders, hive and pond. Plots are a pure function of fixed layouts, so every
  * device agrees:
  *   - the eight starters (`seedCommunity`) take plots first, each from a
  *     hashed preference, in roster order, so no two share one;
@@ -18,6 +18,7 @@ import { SHARED_VILLAGE_ISLAND_ANCHOR } from '@/lib/brain/earth';
 import { listClusterSites } from '@/lib/world/baseResources';
 import { defaultBiomeLayout } from '@/lib/brain/nature/biomeLayout';
 import { hash01 } from './npcIdentity';
+import { craftStations } from './villageCraftYard';
 import { INITIAL_NPCS } from './seedCommunity';
 
 /** Metres from the door step to the hut's centre, outward. */
@@ -31,6 +32,8 @@ const RINGS: ReadonlyArray<{ r: number; n: number; phase: number }> = [
 ];
 /** Clearance from a hut's centre to a resource site, tree or boulder (m). */
 const CLEAR_M = 2.6;
+/** Clearance from a hut's centre to a craft-yard station (m). */
+const YARD_CLEAR_M = 3.4;
 /** Clearance from a hut's centre to the hive (m). */
 const HIVE_CLEAR_M = 3;
 /** Clearance from a hut's centre to the pond's edge (m). */
@@ -63,6 +66,7 @@ export function homePlots(): HomePlot[] {
       const hz = uz * (ring.r + HUT_SETBACK_M);
       if (blockers.some((b) => Math.hypot(b.x - hx, b.z - hz) < CLEAR_M)) continue;
       if (Math.hypot(biome.hive.x - hx, biome.hive.z - hz) < HIVE_CLEAR_M) continue;
+      if (craftStations().some((st) => Math.hypot(st.tx - hx, st.tz - hz) < YARD_CLEAR_M)) continue;
       if (Math.hypot(biome.pond.x - hx, biome.pond.z - hz) < biome.pond.r + POND_CLEAR_M) continue;
       out.push({ tx: ux * ring.r, tz: uz * ring.r });
     }
