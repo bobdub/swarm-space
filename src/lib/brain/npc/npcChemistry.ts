@@ -8,7 +8,16 @@
  */
 import type { Npc, NpcBodySlot } from './npcTypes';
 
-export type InventoryKind = 'water' | 'food' | 'wood' | 'fiber' | 'hides';
+/**
+ * Raw yields (water, food, wood, and rock, clay, dirt and fiber gathered
+ * by crafters) plus the home-building materials made from them at the
+ * craft yard (`villageCraftYard.ts`): dressed stone, planks, mud bricks
+ * and thatch.
+ */
+export type InventoryKind =
+  | 'water' | 'food' | 'wood' | 'fiber' | 'hides'
+  | 'rock' | 'clay' | 'dirt'
+  | 'stone' | 'planks' | 'bricks' | 'thatch';
 
 export type Composition = Record<string, number>;
 export type Inventory = Record<InventoryKind, number>;
@@ -17,7 +26,7 @@ const _composition = new Map<string, Composition>();
 const _inventory = new Map<string, Inventory>();
 
 function emptyInventory(): Inventory {
-  return { water: 0, food: 0, wood: 0, fiber: 0, hides: 0 };
+  return { water: 0, food: 0, wood: 0, fiber: 0, hides: 0, rock: 0, clay: 0, dirt: 0, stone: 0, planks: 0, bricks: 0, thatch: 0 };
 }
 
 /** Build composition from a body graph — atom counts summed across slots. */

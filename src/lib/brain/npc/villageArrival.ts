@@ -1,0 +1,39 @@
+/**
+ * villageArrival — when a villager arrived in the village, on the shared
+ * clock, worked out from the name alone so every device agrees.
+ *
+ * Starter villagers (Aria, Bren, …) all arrived when the village was
+ * founded (`VILLAGE_FOUNDED_MS`). A child is named `<A><B>-<slot>` by
+ * `reproductionScheduler`, where `slot` is the base-36 epoch hour it was
+ * born in, so its arrival is the end of that hour (never before the
+ * birth itself). Used to start each villager's home building.
+ */
+import { EARTH_EPOCH_MS } from '@/lib/brain/earth';
+
+/**
+ * When the starter villagers begin building their homes: a once-off,
+ * announced event. 07:35 UTC on 19 Dec 2026 (8:35 pm NZDT) is ten minutes
+ * before village sunset, so they fetch stone at sunset (8:45 pm NZDT),
+ * start the footings about 13 minutes later, raise the walls and roofs at
+ * the next two sunsets, and sleep inside from about 4:15 am NZDT.
+ */
+export const VILLAGE_FOUNDED_MS = Date.UTC(2026, 11, 19, 7, 35, 0);
+
+const HOUR_MS = 60 * 60 * 1000;
+/** `<A><B>-<base-36 epoch hour>`, as `reproductionScheduler` names a child. */
+const CHILD_NAME = /^[^-]+-([0-9a-z]+)$/;
+
+/** Epoch ms a villager arrived, from its name. */
+export function arrivalMs(name: string): number {
+  const m = CHILD_NAME.exec(name);
+  if (m) {
+    const slot = parseInt(m[1], 36);
+    if (Number.isFinite(slot)) return Math.max(VILLAGE_FOUNDED_MS, (slot + 1) * HOUR_MS);
+  }
+  return VILLAGE_FOUNDED_MS;
+}
+
+/** Arrival on the Earth pose clock (`getEarthPoseTime()` seconds). */
+export function arrivalPoseSeconds(name: string): number {
+  return (arrivalMs(name) - EARTH_EPOCH_MS) / 1000;
+}

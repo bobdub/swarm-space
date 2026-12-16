@@ -14,7 +14,10 @@
  *      position and drive are a pure function of name, personality and
  *      the shared clock, so every peer sees the same village
  *   4. once per WORK_PERIOD_S on the block's spot, do the wet work and
- *      apply the drive's consumption to the local memo
+ *      apply the drive's consumption to the local memo (a build step
+ *      spends home materials from the villager's stores)
+ *   4b. mark a villager resting at a finished home as indoors, and keep
+ *      the home blocks in step with the shared clock once a second
  *   5. emit `npc:decision` on a new drive or a piece of work, and record
  *      the outcome in the NPC's skill memory
  *   6. age the NPC by `dt / brainYearSeconds`
@@ -38,12 +41,13 @@ import { batchScaffoldInjects } from '@/lib/uqrc/scaffoldBus';
 import { startBeatLoop, type BeatLoop } from '@/lib/time/sharedBeat';
 import { scheduleNpcRosterSave, flushNpcRosterSave } from './npcPersistence';
 import { type Npc, type NpcDrive } from './npcTypes';
-import { villagePlan } from './villageSchedule';
+import { DIG_SITE_PREFIX, STATION_SITE_PREFIX, villagePlan } from './villageSchedule';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import { mortalityProbability } from './mortality';
 import { driveToResourceKind } from '@/lib/world/resourceTargeting';
 import { listResourceSites, tickRegrowth } from '@/lib/world/baseResources';
-import { interact as wetInteract } from '@/lib/world/wetWork';
+import { digClay, stationWork, interact as wetInteract } from '@/lib/world/wetWork';
+import type { StationId } from './villageCraftYard';
 import {
   listLooseTools,
   ownedToolKinds,
@@ -57,6 +61,9 @@ import {
 import { resolveLocalAnchorId } from './localAnchor';
 import { isNpcSceneActive } from './npcSceneGate';
 import { needsTopUp, topUpVillage } from './villageFloor';
+import { homeFinished, homeProgress, stageMaterials } from './villageHomes';
+import { syncCraftYard, syncVillageHomes, _resetVillageHomesForTest } from './villageHomeBlocks';
+import { consume } from './npcChemistry';
 
 export { retainNpcScene, isNpcSceneActive } from './npcSceneGate';
 
@@ -113,6 +120,23 @@ export function npcWalkSpeed(npc: Npc): number {
 const MEAL_DRIVES: ReadonlySet<NpcDrive> = new Set(['drink', 'eat']);
 /** How often unwanted dropped tools are checked for vanishing. */
 const VANISH_SWEEP_MS = 1000;
+
+/** How often home blocks are brought up to the shared clock. */
+const HOME_SYNC_MS = 1000;
+let _lastHomeSyncAt = 0;
+
+/**
+ * One piece of building work: spend one unit of the current stage's
+ * material, first choice first. The home's progress follows the shared
+ * clock either way (`villageHomes.ts`); this is where crafted materials
+ * get used. Returns whether anything was spent.
+ */
+function spendBuildMaterial(npc: Npc, seconds: number): boolean {
+  for (const kind of stageMaterials(homeProgress(npc.name, seconds))) {
+    if (consume(npc.id, kind, 1)) return true;
+  }
+  return false;
+}
 
 /** Loose tools for this tick, by NPC anchor (one scan per tick). */
 let _looseTools = new Map<string, LooseTool[]>();
@@ -254,6 +278,7 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
       currentDrive: 'gather',
       tx: fetched.tx,
       tz: fetched.tz,
+      indoors: false,
     };
     updateNpc(moved);
     syncNpcBodyBlocks(moved);
@@ -286,7 +311,14 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
   if (working) {
     _lastWorkSlot.set(npc.id, slot);
     let contacted = !kind;
-    if (kind) {
+    if (picked === 'build') {
+      spendBuildMaterial(npc, frame.seconds);
+      contacted = true;
+    } else if (picked === 'craft' && plan.siteId?.startsWith(DIG_SITE_PREFIX)) {
+      contacted = digClay(npc, owned).ok;
+    } else if (picked === 'craft' && plan.siteId?.startsWith(STATION_SITE_PREFIX)) {
+      contacted = stationWork(npc, plan.siteId.slice(STATION_SITE_PREFIX.length) as StationId).ok;
+    } else if (kind) {
       const sites = listResourceSites();
       // Eating only needs food in hand; any site satisfies the signature.
       const site = sites.find((x) => x.id === plan.siteId) ?? (picked === 'eat' ? sites[0] : undefined);
@@ -297,6 +329,9 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
     qDelta = contacted ? 0 : 0.05;
   }
 
+  // Asleep inside: resting on the home spot once the home is finished.
+  const indoors = picked === 'rest' && plan.arrived && onSpot && homeFinished(npc.name, frame.seconds);
+
   // Aging in brain-years — no clamp; mortality is a smooth logistic.
   const aged: Npc = {
     ...npc,
@@ -304,6 +339,7 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
     currentDrive: picked,
     tx: nextTx,
     tz: nextTz,
+    indoors,
   };
   updateNpc(aged);
   syncNpcBodyBlocks(aged);
@@ -382,6 +418,15 @@ function tickAll(_beat: number, elapsedBeats: number): void {
       }
     }
   });
+  if (now - _lastHomeSyncAt >= HOME_SYNC_MS) {
+    _lastHomeSyncAt = now;
+    try {
+      syncCraftYard(roster[0].anchorPeerId);
+      syncVillageHomes(listNpcs(), frame.seconds);
+    } catch (err) {
+      console.warn('[npcTick] home sync failed', err);
+    }
+  }
   scheduleNpcRosterSave(roster);
 }
 
@@ -440,4 +485,6 @@ export function _resetTickSchedulerForTest(): void {
   _fetching.clear();
   _lastWorkSlot.clear();
   _lastVanishSweepAt = 0;
+  _lastHomeSyncAt = 0;
+  _resetVillageHomesForTest();
 }

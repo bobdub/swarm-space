@@ -22,7 +22,8 @@
  */
 import { emitWorldMutation } from './world.bus';
 import { harvestSite, type ResourceSite } from './baseResources';
-import { deposit, consume } from '@/lib/brain/npc/npcChemistry';
+import { deposit, consume, getInventory, type InventoryKind } from '@/lib/brain/npc/npcChemistry';
+import type { StationId } from '@/lib/brain/npc/villageCraftYard';
 import type { Npc, NpcDrive } from '@/lib/brain/npc/npcTypes';
 import type { NpcToolKind } from '@/lib/brain/npc/npcTools';
 
@@ -31,10 +32,15 @@ export interface WetWorkOutcome {
   /** Verb that actually fired (may differ from intent on failure). */
   verb: NpcDrive;
   /** Yield collected this tick, if any. */
-  gained?: { kind: 'water' | 'food' | 'wood'; qty: number };
+  gained?: { kind: 'water' | 'food' | 'wood' | RawKind | CraftedKind; qty: number };
   /** The owned tool kind that did the work, if one did. */
   usedTool?: NpcToolKind;
 }
+
+/** Raw stock crafters gather from the world. */
+export type RawKind = 'rock' | 'clay' | 'dirt' | 'fiber';
+/** Home-building materials made from it at the craft yard. */
+export type CraftedKind = 'stone' | 'bricks' | 'thatch' | 'planks';
 
 const NO_TOOLS: ReadonlySet<NpcToolKind> = new Set();
 
@@ -71,7 +77,9 @@ export function interact(
     return { ok: true, verb: 'fish', gained: { kind: 'food', qty: 1 } };
   }
 
-  if (site.kind === 'wood' && (drive === 'gather' || drive === 'craft')) {
+  if (drive === 'craft') return craft(npc, site, tools);
+
+  if (site.kind === 'wood' && drive === 'gather') {
     if (!harvestSite(site.id)) return { ok: false, verb: drive };
     const axe = tools.has('chop');
     const qty = axe ? 2 : 1;
@@ -95,6 +103,68 @@ export function interact(
   }
 
   return { ok: false, verb: drive };
+}
+
+/** What gathering for crafting at each site yields, and the tool that doubles it. */
+const GATHERED: Partial<Record<ResourceSite['kind'], { kind: RawKind; tool: NpcToolKind }>> = {
+  stone: { kind: 'rock', tool: 'mine' },     // broken off a boulder with a pick
+  fiber: { kind: 'fiber', tool: 'whittle' }, // grass cut with a knife
+};
+
+/**
+ * Crafting makes home-building materials, not tools (villagers already
+ * get tools by picking up ones left lying around). By day a crafter
+ * gathers raw stock from the world: rock from one of the biome's
+ * boulders, fiber from the grass, clay and dirt dug beside its own home
+ * (`digClay`). At a craft-yard station that stock becomes something to
+ * build with (`stationWork`).
+ */
+function craft(npc: Npc, site: ResourceSite, tools: ReadonlySet<NpcToolKind>): WetWorkOutcome {
+  const got = GATHERED[site.kind];
+  if (!got) return { ok: false, verb: 'craft' };
+  if (!harvestSite(site.id)) return { ok: false, verb: 'craft' };
+  const withTool = tools.has(got.tool);
+  const qty = withTool ? 2 : 1;
+  deposit(npc.id, got.kind, qty);
+  emit(npc.id, site, 0.8, 0.6, 1.4);
+  return { ok: true, verb: 'craft', gained: { kind: got.kind, qty }, ...(withTool ? { usedTool: got.tool } : {}) };
+}
+
+/**
+ * Dig clay and dirt beside the villager's home (twice as much with a
+ * shovel). The yard has no shared site to run dry.
+ */
+export function digClay(npc: Npc, tools: ReadonlySet<NpcToolKind> = NO_TOOLS): WetWorkOutcome {
+  const withTool = tools.has('dig');
+  const qty = withTool ? 2 : 1;
+  deposit(npc.id, 'clay', qty);
+  deposit(npc.id, 'dirt', qty);
+  emitWorldMutation({ actorId: npc.id, targetKey: `dig:${npc.name}`, effectiveCut: 0.6, resistance: 0.5, laborWeight: 1.2 });
+  return { ok: true, verb: 'craft', gained: { kind: 'clay', qty }, ...(withTool ? { usedTool: 'dig' as const } : {}) };
+}
+
+/** What one piece of work at each craft-yard station uses and makes. */
+export const STATION_RECIPES: Record<StationId, { uses: Partial<Record<RawKind | 'wood', number>>; makes: CraftedKind }> = {
+  sawpit: { uses: { wood: 2 }, makes: 'planks' },
+  stonecutter: { uses: { rock: 1 }, makes: 'stone' },
+  brickworks: { uses: { clay: 1, dirt: 1 }, makes: 'bricks' },
+  thatcher: { uses: { fiber: 2 }, makes: 'thatch' },
+};
+
+/**
+ * One piece of work at a craft-yard station: turn raw stock from the
+ * villager's stores into one unit of the station's material. ok=false
+ * when the villager has nothing there to work.
+ */
+export function stationWork(npc: Npc, id: StationId): WetWorkOutcome {
+  const recipe = STATION_RECIPES[id];
+  const inv = getInventory(npc.id);
+  const uses = Object.entries(recipe.uses) as Array<[InventoryKind, number]>;
+  if (uses.some(([k, n]) => inv[k] < n)) return { ok: false, verb: 'craft' };
+  for (const [k, n] of uses) consume(npc.id, k, n);
+  deposit(npc.id, recipe.makes, 1);
+  emitWorldMutation({ actorId: npc.id, targetKey: `station:${id}`, effectiveCut: 0.5, resistance: 0.4, laborWeight: 1.0 });
+  return { ok: true, verb: 'craft', gained: { kind: recipe.makes, qty: 1 } };
 }
 
 function emit(

@@ -84,6 +84,7 @@ export type NpcDrive =
   | 'gather'
   | 'grow'
   | 'craft'
+  | 'build'
   | 'socialise'
   | 'rest';
 
@@ -123,6 +124,8 @@ export interface Npc {
   bornAt: string;
   /** Currently-selected drive (UI / inspector hint; engine recomputes). */
   currentDrive?: NpcDrive;
+  /** Asleep inside a finished home (not drawn). Set by the heartbeat from the shared routine. */
+  indoors?: boolean;
 }
 
 /** Read-only event fan-out for renderers / HUDs. */
