@@ -11,7 +11,13 @@
  * presentation layer.
  */
 
-export type ResourceKind = 'water' | 'wood' | 'animal';
+/**
+ * water / wood / animal feed the village. stone (the biome's boulders)
+ * and fiber (its grass) are where crafters make home-building materials;
+ * clay and dirt are dug beside each villager's own home, so they have no
+ * shared site (see `villageSchedule.ts`).
+ */
+export type ResourceKind = 'water' | 'wood' | 'animal' | 'stone' | 'fiber';
 
 export interface ResourceSite {
   id: string;
@@ -28,6 +34,10 @@ export interface ResourceSite {
   /** Wall-seconds between regrowth +1 ticks. */
   regrowSeconds: number;
 }
+
+import { SHARED_VILLAGE_ISLAND_ANCHOR } from '@/lib/brain/earth';
+import { defaultBiomeLayout } from '@/lib/brain/nature/biomeLayout';
+import { homeHutSpots } from '@/lib/brain/npc/villageHomeSlots';
 
 const SEED_DEFAULT = 'swarm-shared-village/base-resources/v1';
 
@@ -60,11 +70,19 @@ const CLUSTERS: ClusterSpec[] = [
   { kind: 'animal', count: 4, rMin: 16, rMax: 30, yieldMax: 3,  regrowSeconds: 40 },
 ];
 
+/** Crafting yield of a biome boulder / grass blade before it needs to regrow. */
+const STONE_SITE = { yieldMax: 8, regrowSeconds: 30 };
+const FIBER_SITE = { yieldMax: 4, regrowSeconds: 20 };
+/** Grass this close to a hut's centre is under the hut, not cut. */
+const UNDER_HUT_M = 1.6;
+
 let _sites: ResourceSite[] | null = null;
 
-/** Deterministic resource site list (cached). */
-export function listResourceSites(seed: string = SEED_DEFAULT): ResourceSite[] {
-  if (_sites) return _sites;
+/**
+ * The springs, woods and game (water / wood / animal) alone: a pure
+ * function of the seed. Home plots keep clear of these.
+ */
+export function listClusterSites(seed: string = SEED_DEFAULT): ResourceSite[] {
   const out: ResourceSite[] = [];
   for (const spec of CLUSTERS) {
     for (let i = 0; i < spec.count; i++) {
@@ -72,18 +90,37 @@ export function listResourceSites(seed: string = SEED_DEFAULT): ResourceSite[] {
       const h2 = fnv1a(`${seed}:${spec.kind}:${i}:radius`);
       const angle = unitFrom(h1) * Math.PI * 2;
       const radius = spec.rMin + unitFrom(h2) * (spec.rMax - spec.rMin);
-      out.push({
-        id: `${spec.kind}-${i}`,
-        kind: spec.kind,
-        tx: Math.cos(angle) * radius,
-        tz: Math.sin(angle) * radius,
-        yieldLeft: spec.yieldMax,
-        yieldMax: spec.yieldMax,
-        lastHarvestedAt: 0,
-        regrowSeconds: spec.regrowSeconds,
-      });
+      out.push(site(`${spec.kind}-${i}`, spec.kind, Math.cos(angle) * radius, Math.sin(angle) * radius, spec));
     }
   }
+  return out;
+}
+
+function site(
+  id: string,
+  kind: ResourceKind,
+  tx: number,
+  tz: number,
+  spec: { yieldMax: number; regrowSeconds: number },
+): ResourceSite {
+  return { id, kind, tx, tz, yieldLeft: spec.yieldMax, yieldMax: spec.yieldMax, lastHarvestedAt: 0, regrowSeconds: spec.regrowSeconds };
+}
+
+/**
+ * Deterministic resource site list (cached): the clusters, then the
+ * starter biome's boulders (stone) and the grass blades not under a hut
+ * (fiber), where crafters work. Ids of the first clusters never move.
+ */
+export function listResourceSites(seed: string = SEED_DEFAULT): ResourceSite[] {
+  if (_sites) return _sites;
+  const out = listClusterSites(seed);
+  const biome = defaultBiomeLayout(SHARED_VILLAGE_ISLAND_ANCHOR);
+  biome.stoneSpots.forEach((p, i) => out.push(site(`stone-${i}`, 'stone', p.x, p.z, STONE_SITE)));
+  const huts = homeHutSpots();
+  biome.grassSpots.forEach((p, i) => {
+    if (huts.some((h) => Math.hypot(h.x - p.x, h.z - p.z) < UNDER_HUT_M)) return;
+    out.push(site(`fiber-${i}`, 'fiber', p.x, p.z, FIBER_SITE));
+  });
   _sites = out;
   return out;
 }

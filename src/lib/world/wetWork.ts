@@ -31,10 +31,13 @@ export interface WetWorkOutcome {
   /** Verb that actually fired (may differ from intent on failure). */
   verb: NpcDrive;
   /** Yield collected this tick, if any. */
-  gained?: { kind: 'water' | 'food' | 'wood'; qty: number };
+  gained?: { kind: 'water' | 'food' | 'wood' | CraftedKind; qty: number };
   /** The owned tool kind that did the work, if one did. */
   usedTool?: NpcToolKind;
 }
+
+/** Home-building materials that crafting makes. */
+export type CraftedKind = 'stone' | 'bricks' | 'thatch';
 
 const NO_TOOLS: ReadonlySet<NpcToolKind> = new Set();
 
@@ -71,7 +74,9 @@ export function interact(
     return { ok: true, verb: 'fish', gained: { kind: 'food', qty: 1 } };
   }
 
-  if (site.kind === 'wood' && (drive === 'gather' || drive === 'craft')) {
+  if (drive === 'craft') return craft(npc, site, tools);
+
+  if (site.kind === 'wood' && drive === 'gather') {
     if (!harvestSite(site.id)) return { ok: false, verb: drive };
     const axe = tools.has('chop');
     const qty = axe ? 2 : 1;
@@ -95,6 +100,49 @@ export function interact(
   }
 
   return { ok: false, verb: drive };
+}
+
+/** What crafting at each site makes, and the tool that doubles it. */
+const CRAFTED: Partial<Record<ResourceSite['kind'], { kind: CraftedKind; tool: NpcToolKind }>> = {
+  stone: { kind: 'stone', tool: 'mine' },      // a boulder dressed with a pick
+  fiber: { kind: 'thatch', tool: 'whittle' },  // grass cut with a knife
+};
+
+/** Wood a crafter turns into one plank while it works. */
+export const WOOD_PER_PLANK = 2;
+
+/**
+ * Crafting makes home-building materials, not tools (villagers already
+ * get tools by picking up ones left lying around). At one of the biome's
+ * boulders it dresses stone, at the grass it bundles fiber into thatch,
+ * and beside its own home it digs clay and dirt and shapes mud bricks
+ * (`digClay`). While it works it also turns wood it carries into planks.
+ */
+function craft(npc: Npc, site: ResourceSite, tools: ReadonlySet<NpcToolKind>): WetWorkOutcome {
+  const made = CRAFTED[site.kind];
+  if (!made) return { ok: false, verb: 'craft' };
+  if (!harvestSite(site.id)) return { ok: false, verb: 'craft' };
+  const out = makeMaterial(npc.id, made.kind, made.tool, tools);
+  emit(npc.id, site, 0.8, 0.6, 1.4);
+  return out;
+}
+
+/**
+ * Dig clay and dirt beside the villager's home and shape them into a mud
+ * brick (two with a shovel). The yard has no shared site to run dry.
+ */
+export function digClay(npc: Npc, tools: ReadonlySet<NpcToolKind> = NO_TOOLS): WetWorkOutcome {
+  const out = makeMaterial(npc.id, 'bricks', 'dig', tools);
+  emitWorldMutation({ actorId: npc.id, targetKey: `dig:${npc.name}`, effectiveCut: 0.6, resistance: 0.5, laborWeight: 1.2 });
+  return out;
+}
+
+function makeMaterial(npcId: string, kind: CraftedKind, tool: NpcToolKind, tools: ReadonlySet<NpcToolKind>): WetWorkOutcome {
+  const withTool = tools.has(tool);
+  const qty = withTool ? 2 : 1;
+  deposit(npcId, kind, qty);
+  if (consume(npcId, 'wood', WOOD_PER_PLANK)) deposit(npcId, 'planks', 1);
+  return { ok: true, verb: 'craft', gained: { kind, qty }, ...(withTool ? { usedTool: tool } : {}) };
 }
 
 function emit(

@@ -27,6 +27,7 @@ import { arcMetres } from '@/lib/brain/sea/seaLife';
 import { subscribeDroppedTools, toolsOwnedByNpc } from '@/lib/world/droppedToolsStore';
 import { toolKindOf, type NpcToolKind } from '@/lib/brain/npc/npcTools';
 import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
+import { VillageHomesLayer } from './VillageHomesLayer';
 
 /** Stable color from id hash → HSL string. */
 function colorFromId(id: string): string {
@@ -200,9 +201,9 @@ export function NpcSwarmLayer({ anchorPeerId }: { anchorPeerId: string }) {
 
   return (
     <group>
-      {roster.map((npc) => (
-        <NpcBodies key={npc.id} npc={npc} />
-      ))}
+      {/* A villager asleep inside its finished home isn't drawn. */}
+      {roster.map((npc) => (npc.indoors ? null : <NpcBodies key={npc.id} npc={npc} />))}
+      <VillageHomesLayer />
     </group>
   );
 }

@@ -21,7 +21,8 @@ export function driveToResourceKind(drive: NpcDrive | undefined): ResourceKind |
     case 'drink':            return 'water';
     case 'fish':             return 'water';
     case 'gather':           return 'wood';
-    case 'craft':            return 'wood';
+    // The routine picks which material site (quarry, clay pit, reed bed).
+    case 'craft':            return 'stone';
     case 'hunt':             return 'animal';
     case 'eat':              return 'animal';
     default:                 return null;
