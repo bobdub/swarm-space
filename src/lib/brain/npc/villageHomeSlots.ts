@@ -8,8 +8,9 @@
  *   - the eight starters (`seedCommunity`) take plots first, each from a
  *     hashed preference, in roster order, so no two share one;
  *   - a child (`<A><B>-<base-36 birth hour>`) takes a remaining plot by
- *     its birth hour, so children born within a plot-count of hours of
- *     each other never share one;
+ *     its birth hour, offset by its parents' initials, so children of one
+ *     pair never share one and same-hour children of different pairs
+ *     rarely do;
  *   - any other name takes a remaining plot by hash.
  * The returned spot is the villager's door step; the hut stands
  * HUT_SETBACK_M further out (`villageHomes.ts`).
@@ -104,7 +105,11 @@ export function homePlotIndex(name: string): number {
   for (let i = 0; i < homePlots().length; i++) if (!taken.has(i)) free.push(i);
   const m = CHILD_NAME.exec(name);
   const hour = m ? parseInt(m[1], 36) : NaN;
-  const k = Number.isFinite(hour) ? hour : Math.floor(hash01(`${name}:home`) * 0x7fffffff);
+  // Same-hour children of different parents (`AB-<h>`, `CB-<h>`) are
+  // spread by their parents' initials, so they rarely share a plot.
+  const k = Number.isFinite(hour)
+    ? hour + Math.floor(hash01(`${name.split('-')[0]}:home`) * free.length)
+    : Math.floor(hash01(`${name}:home`) * 0x7fffffff);
   return free[((k % free.length) + free.length) % free.length];
 }
 
