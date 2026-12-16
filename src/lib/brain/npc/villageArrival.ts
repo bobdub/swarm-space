@@ -12,12 +12,13 @@ import { EARTH_EPOCH_MS } from '@/lib/brain/earth';
 
 /**
  * When the starter villagers begin building their homes: a once-off,
- * announced event. 07:35 UTC on 19 Dec 2026 (8:35 pm NZDT) is ten minutes
- * before village sunset, so they fetch stone at sunset (8:45 pm NZDT),
- * start the footings about 13 minutes later, raise the walls and roofs at
- * the next two sunsets, and sleep inside from about 4:15 am NZDT.
+ * announced event. 00:44 UTC on 20 Dec 2026 (7:44 pm New York time on
+ * Sat 19 Dec) is ten minutes before village sunset, so they work the
+ * Stonecutter at sunset (7:54 pm New York), start the footings about 13
+ * minutes later, raise the walls and roofs at the next two sunsets, and
+ * sleep inside from about 3:20 am New York time.
  */
-export const VILLAGE_FOUNDED_MS = Date.UTC(2026, 11, 19, 7, 35, 0);
+export const VILLAGE_FOUNDED_MS = Date.UTC(2026, 11, 20, 0, 44, 0);
 
 const HOUR_MS = 60 * 60 * 1000;
 /** `<A><B>-<base-36 epoch hour>`, as `reproductionScheduler` names a child. */
