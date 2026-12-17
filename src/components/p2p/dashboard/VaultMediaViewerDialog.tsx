@@ -1,14 +1,23 @@
 /**
- * VaultMediaViewerDialog — view the real bytes of a media file engraved onto a
- * sealed / wrapped media coin. Reads through the authoritative content
- * resolver (media coin -> local chunks), never over the network.
+ * VaultMediaViewerDialog — view the real bytes of a peer vault file, whether
+ * it is engraved on a media coin or only held. Reads through the content
+ * resolver and then this device's own copy, never over the network.
  */
 import { useEffect, useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Loader2, Download, FileQuestion } from 'lucide-react';
 import { resolveContent } from '@/lib/blockchain/contentResolver';
-import type { VaultIndexEntry } from '@/lib/blockchain/syncVault';
+import { readEntryBytes } from '@/lib/blockchain/vaultLookup';
+
+/** What the viewer needs to know about a file; a held file has no coin. */
+export interface VaultViewerEntry {
+  coinId?: string;
+  length?: number;
+  mime?: string;
+  ref?: string;
+  name?: string;
+}
 
 function formatBytes(n: number): string {
   if (!n || n < 0) return '0 B';
@@ -28,7 +37,7 @@ export function VaultMediaViewerDialog({
   open: boolean;
   onOpenChange: (v: boolean) => void;
   hash: string;
-  entry: VaultIndexEntry;
+  entry: VaultViewerEntry;
 }) {
   const [state, setState] = useState<'loading' | 'ready' | 'missing'>('loading');
   const [url, setUrl] = useState<string | null>(null);
@@ -46,14 +55,17 @@ export function VaultMediaViewerDialog({
     (async () => {
       try {
         const res = await resolveContent(hash, { mime: entry.mime, ref: entry.ref });
+        // A held file (or a coin still sealing) is read from this device's
+        // own copy; the coin gate only governs what is served to peers.
+        const held = res.bytes && res.bytes.byteLength > 0 ? null : await readEntryBytes(entry.ref ?? hash).catch(() => null);
         if (cancelled) return;
-        if (!res.bytes || res.bytes.byteLength === 0) { setState('missing'); return; }
+        const bytes = held ?? res.bytes;
+        if (!bytes || bytes.byteLength === 0) { setState('missing'); return; }
         const type = res.mime || entry.mime || 'application/octet-stream';
         setMime(type);
         if (type.startsWith('text/') || type.includes('json') || type.includes('markdown')) {
           setText(new TextDecoder().decode(res.bytes));
         }
-        const bytes = res.bytes;
         const copy = new Uint8Array(bytes.byteLength);
         copy.set(bytes);
         objectUrl = URL.createObjectURL(new Blob([copy], { type }));
@@ -78,20 +90,20 @@ export function VaultMediaViewerDialog({
         <DialogHeader>
           <DialogTitle className="truncate">{name}</DialogTitle>
           <DialogDescription className="text-xs">
-            {mime} · {formatBytes(entry.length || 0)} · coin {entry.coinId.slice(0, 14)}…
+            {mime} · {formatBytes(entry.length || 0)} · {entry.coinId ? `coin ${entry.coinId.slice(0, 14)}…` : 'held on this device'}
           </DialogDescription>
         </DialogHeader>
 
         {state === 'loading' && (
           <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" /> Reading from media coin…
+            <Loader2 className="h-4 w-4 animate-spin" /> Reading this file…
           </div>
         )}
 
         {state === 'missing' && (
           <div className="flex flex-col items-center gap-2 py-12 text-sm text-muted-foreground">
             <FileQuestion className="h-8 w-8 opacity-40" />
-            This file's bytes are not stored locally yet.
+            This file isn't stored on this device, so it can't be opened here.
           </div>
         )}
 

@@ -15,7 +15,8 @@ import { getSwarmMeshStandalone, type AssetSyncStats } from '@/lib/p2p/swarmMesh
 import { getStandaloneBuilderMode } from '@/lib/p2p/builderMode.standalone-archived';
 import { openDB } from '@/lib/store';
 import { listVaults, type SyncVault, type VaultIndexEntry } from '@/lib/blockchain/syncVault';
-import { VaultMediaViewerDialog } from './VaultMediaViewerDialog';
+import { PeerVaultFileRow, type PeerVaultFileStatus } from './PeerVaultFileRow';
+import { BurnVaultList } from './BurnVaultList';
 import { MediaCoinsSection } from './MediaCoinsSection';
 import {
   migrateCompletedIntoVaults,
@@ -726,13 +727,13 @@ function PeerVaultsSection({
           No peer vaults created.
           {needsCoin && (
             <span className="block mt-1 text-amber-400/70">
-              Mine a SWARM coin to promote archived entries into a coin-backed vault.
+              Holding files is free. A mined SWARM coin is only used for files you create or choose to support.
             </span>
           )}
         </p>
       ) : (
         <>
-        <div className="space-y-1 max-h-72 overflow-y-auto pr-1">
+        <div className="space-y-1 max-h-[32rem] overflow-y-auto pr-1">
           {sorted.map((v) => {
             const entries = Object.entries(v.index);
             const awaiting = Array.isArray(v.files) ? v.files : [];
@@ -755,7 +756,7 @@ function PeerVaultsSection({
                     {'  '}
                     Media Files: <span className="text-foreground/80">{entries.length}</span>
                     {awaiting.length > 0 && (
-                      <>{'  '}Awaiting: <span className="text-amber-400/80">{awaiting.length}</span></>
+                      <>{'  '}Held: <span className="text-foreground/80">{awaiting.length}</span></>
                     )}
                     {pendingCount > 0 && (
                       <>{'  '}Pending: <span className="text-amber-400/80">{pendingCount}</span></>
@@ -900,20 +901,26 @@ function PeerVaultsSection({
                       })()
                     )}
                     {awaiting.length > 0 && (
-                      <div className="rounded border border-amber-500/20 bg-amber-500/[0.04] p-1.5 space-y-1">
-                        <div className="text-[0.55rem] uppercase tracking-widest text-amber-300/80">
-                          Awaiting engraver ({awaiting.length}) — needs a free mined SWARM coin
+                      <div className="rounded border border-foreground/10 p-1.5 space-y-1">
+                        <div className="text-[0.55rem] uppercase tracking-widest text-foreground/50">
+                          Held ({awaiting.length}) · free to hold, a coin is used only if you support a file
                         </div>
-                        {awaiting.slice(0, 20).map((f) => (
-                          <div key={f.contentHash} className="flex items-center gap-2 text-[0.6rem]">
-                            <span className="font-mono text-foreground/60 truncate flex-1" title={f.contentHash}>
-                              {f.name || f.contentHash.slice(0, 24)}
-                            </span>
-                            <span className="text-foreground/40 tabular-nums shrink-0">
-                              {formatBytes(f.size)}
-                            </span>
-                          </div>
-                        ))}
+                        {awaiting.slice(0, 20).map((f) => {
+                          const status: PeerVaultFileStatus = f.createdBySelf ? 'yours' : f.supportedByUser ? 'queued' : 'held';
+                          return (
+                            <PeerVaultFileRow
+                              key={f.contentHash}
+                              peerId={v.peerId}
+                              hash={f.contentHash}
+                              name={f.name}
+                              mime={f.mime}
+                              size={f.size}
+                              fileRef={f.ref}
+                              status={status}
+                              onChanged={() => { void refresh(); }}
+                            />
+                          );
+                        })}
                         {awaiting.length > 20 && (
                           <div className="text-[0.55rem] text-foreground/40">+ {awaiting.length - 20} more</div>
                         )}
@@ -922,11 +929,24 @@ function PeerVaultsSection({
                     {entries.length === 0 && awaiting.length === 0 ? (
                       <p className="text-[0.65rem] text-foreground/30">Vault is empty.</p>
                     ) : entries.length > 0 ? (
-                      <div className="max-h-56 overflow-y-auto space-y-1">
+                      <div className="space-y-1">
                         {entries.map(([hash, e]) => {
-                          const coin = v.coins.find((c) => c.coinId === e.coinId);
-                          const viewable = Boolean(coin && !coin.failed && (coin.sealed || coin.wrapped) && !e.pending);
-                          return <VaultEntryRow key={hash} hash={hash} entry={e} viewable={viewable} />;
+                          const archived = e.coinId.startsWith('archive:');
+                          const status: PeerVaultFileStatus = archived ? 'archive' : e.pending ? 'pending' : 'coin';
+                          return (
+                            <PeerVaultFileRow
+                              key={hash}
+                              peerId={v.peerId}
+                              hash={hash}
+                              name={e.name}
+                              mime={e.mime}
+                              size={e.length || 0}
+                              fileRef={e.ref}
+                              coinId={archived ? undefined : e.coinId}
+                              status={status}
+                              onChanged={() => { void refresh(); }}
+                            />
+                          );
                         })}
                       </div>
                     ) : null}
@@ -938,62 +958,8 @@ function PeerVaultsSection({
         </div>
         </>
       )}
+      <BurnVaultList />
     </div>
-  );
-}
-
-function VaultEntryRow({ hash, entry, viewable }: { hash: string; entry: VaultIndexEntry; viewable?: boolean }) {
-  const mime = entry.mime || 'unknown';
-  const raw = entry.name || entry.ref || hash;
-  const label = raw.length > 28 ? raw.slice(0, 28) + '…' : raw;
-  const archived = entry.coinId.startsWith('archive:');
-  const pending = entry.pending || archived;
-  const [viewerOpen, setViewerOpen] = useState(false);
-  const canView = Boolean(viewable) && !pending;
-
-  const body = (
-    <>
-      {mimeIcon(mime)}
-      <span className="text-[0.65rem] font-mono truncate flex-1 text-foreground/70 text-left" title={entry.name || hash}>
-        {label}
-      </span>
-      {pending && (
-        <span className="text-[0.5rem] uppercase tracking-widest text-amber-400/80 border border-amber-500/30 rounded px-1 py-[1px]">
-          {archived ? 'Archive' : 'Pending'}
-        </span>
-      )}
-      {canView && (
-        <span className="text-[0.5rem] uppercase tracking-widest text-emerald-300/80 border border-emerald-500/30 rounded px-1 py-[1px]">
-          View
-        </span>
-      )}
-      <span className="text-[0.55rem] text-foreground/40 shrink-0">
-        {formatBytes(entry.length || 0)}
-      </span>
-    </>
-  );
-
-  if (!canView) {
-    return (
-      <div className="flex items-center gap-2 rounded border border-foreground/5 bg-foreground/[0.02] px-2 py-1">
-        {body}
-      </div>
-    );
-  }
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setViewerOpen(true)}
-        className="w-full flex items-center gap-2 rounded border border-foreground/5 bg-foreground/[0.02] px-2 py-1 hover:bg-foreground/[0.06] transition-colors"
-      >
-        {body}
-      </button>
-      {viewerOpen && (
-        <VaultMediaViewerDialog open={viewerOpen} onOpenChange={setViewerOpen} hash={hash} entry={entry} />
-      )}
-    </>
   );
 }
 

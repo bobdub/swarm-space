@@ -16,6 +16,7 @@
 
 import type { MeshTransportAdapter } from "./torrentSwarm.standalone";
 import { isCallActive } from "./callActivity";
+import { isContentBurned } from "@/lib/blockchain/burnVaultStore";
 import type { StandaloneSwarmMesh } from "./swarmMesh.standalone";
 import type { StandaloneBuilderMode } from "./builderMode.standalone-archived";
 
@@ -46,6 +47,12 @@ export function createMeshTorrentAdapter(
 
     isCallActive(): boolean {
       return isCallActive();
+    },
+
+    // Burn Vault: a file retired on this device is never pulled again, even
+    // when a peer announces it as a torrent.
+    isContentRefused(manifestId: string): boolean {
+      return isContentBurned(manifestId);
     },
 
     rankPeers(peerIds: string[]): string[] {
