@@ -72,4 +72,5 @@
 
 Roadmap audit (December 13, 2026): 15 focused test files / 87 checks passed. Deposit success is also user-confirmed; no app behavior changed. Remaining live mining/payout and guest-contact tasks above are not implied complete by deposit verification.
 
+- [x] Burn Vault and older Peer Vault files: Held status, View/Download/Support/Burn, burned files refused (torrent announcements included); focused checks pass. Not opened on a device with real held files; no undo for a burn yet.
 - [ ] Finish Media Coin distribution: collapsed namespaces, per-carrier confirmed relay stages, preview/download/retirement and support provenance; run focused regressions.
