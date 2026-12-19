@@ -107,6 +107,13 @@ export interface MergeUnionBundle extends MergeUnionData {
    * the next mesh replay. Each is re-verified on the master.
    */
   custody?: SwarmTransaction[];
+  /**
+   * The retiring account's own ledger history as its device holds it (what
+   * it received and sent, mined or still pending), so the master's ledger
+   * can fund the transfers even when it has not synced that history yet.
+   * Each entry is re-checked on the master exactly as a peer's would be.
+   */
+  history?: SwarmTransaction[];
 }
 
 export interface MergeIdentityRef {
@@ -127,6 +134,8 @@ export const MAX_MERGE_CONTACTS = 1000;
 /** Imported token definitions and custody records a bundle may carry. */
 export const MAX_MERGE_TOKENS = 64;
 export const MAX_MERGE_CUSTODY_RECORDS = 512;
+/** Ledger history entries a bundle may carry (the most recent ones). */
+export const MAX_MERGE_HISTORY_RECORDS = 4096;
 export const GUEST_MERGE_MESSAGE = "Guests cannot merge accounts. Create an account first, then merge.";
 const ALIASES_KEY = (masterId: string) => `account:aliases:${masterId}`;
 const RETIRED_KEY = (userId: string) => `account-merge:retired:${userId}`;
@@ -411,6 +420,8 @@ export interface AssetSweepResult {
   tokens: CustomToken[];
   /** Custody sync records backing the imported-token tips. */
   custody: SwarmTransaction[];
+  /** The retiring account's ledger history, so the master can fund the transfers. */
+  history: SwarmTransaction[];
 }
 
 /**
@@ -579,6 +590,7 @@ export async function sweepAssetsToMaster(master: MergeIdentityRef, onStep?: (st
   }
 
   if (txs.length > MAX_MERGE_TX_IDS - 1) throw new Error("Too many merge transfers to list in one attestation.");
+  const history = await ledgerHistoryFor(user.id, new Set(txs.map((tx) => tx.id)));
   return {
     swarm,
     credits: creditBalance > 0 ? creditBalance : 0,
@@ -591,7 +603,30 @@ export async function sweepAssetsToMaster(master: MergeIdentityRef, onStep?: (st
     staying: plan.staying.map((a) => ({ assetId: a.id, ticker: a.ticker, amount: a.balance })),
     tokens,
     custody,
+    history,
   };
+}
+
+/**
+ * The retiring account's ledger history on this device: every entry that
+ * credits or debits it, mined or pending, credits first so a replay funds
+ * the debits. Mining rewards and self-issued mints are left out (no peer
+ * accepts them outside a block), as are the merge transfers themselves.
+ */
+export async function ledgerHistoryFor(userId: string, exclude: ReadonlySet<string> = new Set()): Promise<SwarmTransaction[]> {
+  const [{ getSwarmChain }, { isSelfIssuedSwarmMint }] = await Promise.all([import("./chain"), import("./issuance")]);
+  const chain = getSwarmChain();
+  await chain.whenReady();
+  const seen = new Set(exclude);
+  const entries: SwarmTransaction[] = [];
+  for (const tx of [...chain.getChain().flatMap((b) => b.transactions), ...chain.getPendingTransactions()]) {
+    if (!tx || seen.has(tx.id) || (tx.to !== userId && tx.from !== userId)) continue;
+    if (tx.type === "mining_reward" || isSelfIssuedSwarmMint(tx)) continue;
+    seen.add(tx.id);
+    entries.push(tx);
+  }
+  const recent = entries.slice(-MAX_MERGE_HISTORY_RECORDS);
+  return [...recent.filter((tx) => tx.to === userId), ...recent.filter((tx) => tx.to !== userId)];
 }
 
 /** The retiring account's custody sync records for the given imported-token asset ids, oldest first. */
@@ -780,13 +815,35 @@ export async function acceptMergeOnMaster(input: {
     }
   }
 
+  // The retiring account's ledger history: replay what this device lacks
+  // (each entry checked as a peer's would be), so its balance here matches
+  // the balance it spent from. Without it a master that has not synced
+  // that history yet can never fund the transfers below.
+  const history = (input.bundle.history ?? []).slice(-MAX_MERGE_HISTORY_RECORDS)
+    .filter((tx) => !!tx && (tx.to === attestation.retiringId || tx.from === attestation.retiringId));
+  if (history.length > 0) {
+    const { getSwarmChain } = await import("./chain");
+    const chain = getSwarmChain();
+    await chain.whenReady();
+    const added = await chain.acceptPeerHistory(history).catch(() => [] as SwarmTransaction[]);
+    if (added.length > 0) {
+      try {
+        const { applyMarketTransaction } = await import("./coinMarket");
+        for (const tx of added) await applyMarketTransaction(tx).catch(() => undefined);
+        const { derivePoolFromChain } = await import("./storage");
+        await derivePoolFromChain();
+      } catch { /* market view catches up on the next sync */ }
+    }
+  }
+
   let txsAccepted = 0;
   const { receiveWalletTip } = await import("./wallets/walletTips");
   const listed = new Set(attestation.transfers.txIds);
   for (const tx of (input.bundle.txs ?? []).slice(0, MAX_MERGE_TX_IDS)) {
     if (!tx || !listed.has(tx.id)) continue;
     if (tx.from !== attestation.retiringId || tx.to !== me.id || !(await receiveWalletTip(tx).catch(() => false))) {
-      throw new Error("This device could not record one of the retiring account's transfers yet (its ledger history has not synced here). Nothing was retired. Wait a minute with both devices connected and run the merge again.");
+      const what = `${Number(tx.amount) || 0} ${String(tx.meta?.ticker ?? "")}`.trim();
+      throw new Error(`This device could not record the retiring account's ${what} transfer yet (its ledger history has not synced here). Nothing was retired. Wait a minute with both devices connected and run the merge again.`);
     }
     txsAccepted++;
   }

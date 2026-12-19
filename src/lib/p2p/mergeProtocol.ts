@@ -39,6 +39,8 @@ const UNION_PART_BYTES = 48 * 1024;
 const MAX_MERGE_POSTS = 20_000;
 /** Mirrors accountMerge.MAX_MERGE_CUSTODY_RECORDS. */
 const MAX_MERGE_CUSTODY_RECORDS = 512;
+/** Mirrors accountMerge.MAX_MERGE_HISTORY_RECORDS. */
+const MAX_MERGE_HISTORY_RECORDS = 4096;
 export const GUEST_MERGE_MESSAGE = "Guests cannot merge accounts. Create an account first, then merge.";
 
 // ── Code + proofs ──────────────────────────────────────────────────────
@@ -108,7 +110,8 @@ export type MergeMessage =
   | { kind: "merge:progress"; sessionId: string; step: string }
   | { kind: "merge:union-part"; sessionId: string; index: number; total: number; posts: MergeUnionBundle["posts"] }
   | { kind: "merge:custody-part"; sessionId: string; index: number; total: number; records: NonNullable<MergeUnionBundle["custody"]> }
-  | { kind: "merge:union"; sessionId: string; parts: number; custodyParts?: number; bundle: Omit<MergeUnionBundle, "posts" | "custody"> }
+  | { kind: "merge:history-part"; sessionId: string; index: number; total: number; records: NonNullable<MergeUnionBundle["history"]> }
+  | { kind: "merge:union"; sessionId: string; parts: number; custodyParts?: number; historyParts?: number; bundle: Omit<MergeUnionBundle, "posts" | "custody" | "history"> }
   | { kind: "merge:ack"; sessionId: string; ack: MasterMergeAck; result: { postsReattributed: number; contactsAdded: number } }
   | { kind: "merge:complete"; sessionId: string; tombstoned: boolean }
   | { kind: "merge:failed"; sessionId: string; error: string };
@@ -175,8 +178,10 @@ export interface MergeExecutor {
     mintmeOnChain: MergeUnionBundle["mintmeOnChain"];
     /** Imported token definitions and their custody records (optional for older executors). */
     tokens?: MergeUnionBundle["tokens"]; custody?: MergeUnionBundle["custody"];
+    /** The retiring account's ledger history (optional for older executors). */
+    history?: MergeUnionBundle["history"];
   }>;
-  collect(retiringId: string): Promise<Omit<MergeUnionBundle, "attestation" | "txs" | "mintmeOnChain" | "tokens" | "custody">>;
+  collect(retiringId: string): Promise<Omit<MergeUnionBundle, "attestation" | "txs" | "mintmeOnChain" | "tokens" | "custody" | "history">>;
   attest(input: { retiringId: string; masterId: string; transfers: AccountMergedAttestation["transfers"]; privateKey: string; publicKey: string }): Promise<AccountMergedAttestation>;
   acceptOnMaster(input: { bundle: MergeUnionBundle; privateKey: string; retiring: { userId: string; username: string } }): Promise<{ ack: MasterMergeAck; postsReattributed: number; contactsAdded: number }>;
   retire(input: { privateKey: string; attestation: AccountMergedAttestation; ack: MasterMergeAck; masterUsername: string }): Promise<{ tombstoned: boolean }>;
@@ -226,6 +231,7 @@ export class MergeController {
   private privateKey: string | null = null;
   private unionParts = new Map<number, MergeUnionBundle["posts"]>();
   private custodyParts = new Map<number, NonNullable<MergeUnionBundle["custody"]>>();
+  private historyParts = new Map<number, NonNullable<MergeUnionBundle["history"]>>();
   private pendingAck: ((ack: MasterMergeAck | null) => void) | null = null;
   private lastActivity = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -447,6 +453,7 @@ export class MergeController {
     this.selectSeq = 0;
     this.unionParts.clear();
     this.custodyParts.clear();
+    this.historyParts.clear();
     this.pendingAck?.(null);
     this.pendingAck = null;
   }
@@ -518,6 +525,8 @@ export class MergeController {
       parts.forEach((posts, index) => this.sendRemote({ kind: "merge:union-part", sessionId: s.sessionId, index, total: parts.length, posts }));
       const custodyParts = chunkBySize((sweep.custody ?? []).slice(-MAX_MERGE_CUSTODY_RECORDS));
       custodyParts.forEach((records, index) => this.sendRemote({ kind: "merge:custody-part", sessionId: s.sessionId, index, total: custodyParts.length, records }));
+      const historyParts = chunkBySize((sweep.history ?? []).slice(-MAX_MERGE_HISTORY_RECORDS));
+      historyParts.forEach((records, index) => this.sendRemote({ kind: "merge:history-part", sessionId: s.sessionId, index, total: historyParts.length, records }));
       const ackPromise = new Promise<MasterMergeAck | null>((resolve) => {
         this.pendingAck = resolve;
         setTimeout(() => resolve(null), MERGE_ACK_TIMEOUT_MS);
@@ -527,6 +536,7 @@ export class MergeController {
         sessionId: s.sessionId,
         parts: parts.length,
         custodyParts: custodyParts.length,
+        historyParts: historyParts.length,
         bundle: {
           attestation, txs: sweep.txs, mintmeOnChain: sweep.mintmeOnChain,
           favorites: data.favorites, connections: data.connections, library: data.library,
@@ -694,6 +704,11 @@ export class MergeController {
         if (!Number.isSafeInteger(msg.index) || msg.index < 0 || msg.index >= MAX_MERGE_CUSTODY_RECORDS) return;
         this.custodyParts.set(msg.index, msg.records);
         return;
+      case "merge:history-part":
+        if (s.phase !== "executing" || !this.isLocalMaster() || !Array.isArray(msg.records)) return;
+        if (!Number.isSafeInteger(msg.index) || msg.index < 0 || msg.index >= MAX_MERGE_HISTORY_RECORDS) return;
+        this.historyParts.set(msg.index, msg.records);
+        return;
       case "merge:union": {
         if (s.phase !== "executing" || !this.isLocalMaster() || !this.privateKey || !s.remote) return;
         const parts = Number(msg.parts) || 0;
@@ -711,10 +726,14 @@ export class MergeController {
         const custody: NonNullable<MergeUnionBundle["custody"]> = [];
         for (let i = 0; i < custodyCount; i++) custody.push(...(this.custodyParts.get(i) ?? []));
         this.custodyParts.clear();
+        const historyCount = Math.min(Number(msg.historyParts) || 0, MAX_MERGE_HISTORY_RECORDS);
+        const history: NonNullable<MergeUnionBundle["history"]> = [];
+        for (let i = 0; i < historyCount; i++) history.push(...(this.historyParts.get(i) ?? []));
+        this.historyParts.clear();
         try {
           this.update({ progress: [...(this.session?.progress ?? []), "Verifying attestation and absorbing data"] });
           const result = await this.executor.acceptOnMaster({
-            bundle: { ...msg.bundle, posts, custody: custody.slice(0, MAX_MERGE_CUSTODY_RECORDS) } as MergeUnionBundle,
+            bundle: { ...msg.bundle, posts, custody: custody.slice(0, MAX_MERGE_CUSTODY_RECORDS), history: history.slice(-MAX_MERGE_HISTORY_RECORDS) } as MergeUnionBundle,
             privateKey: this.privateKey,
             retiring: { userId: s.remote.userId, username: s.remote.username },
           });
@@ -789,7 +808,7 @@ export async function ensureMergeAttached(): Promise<MergeController> {
     unlock: (password) => merge.unlockForMerge(password),
     sweep: async (master, onStep) => {
       const r = await merge.sweepAssetsToMaster(master, onStep);
-      return { txs: r.txs, creditTxId: r.creditTxId, swarm: r.swarm, credits: r.credits, mintme: r.mintme, mintmeOnChain: r.mintmeOnChain, tokens: r.tokens, custody: r.custody };
+      return { txs: r.txs, creditTxId: r.creditTxId, swarm: r.swarm, credits: r.credits, mintme: r.mintme, mintmeOnChain: r.mintmeOnChain, tokens: r.tokens, custody: r.custody, history: r.history };
     },
     collect: (retiringId) => merge.collectUnionData(retiringId),
     attest: (input) => merge.signMergeAttestation(input),

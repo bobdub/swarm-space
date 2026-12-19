@@ -49,6 +49,7 @@ function pair(opts: { bExtra?: Partial<MergeAccountSummary> } = {}) {
         txs: [], creditTxId: "credit-1", swarm: 3.2, credits: 450, mintme: 0, mintmeOnChain: null,
         tokens: [{ address: "0x" + "d".repeat(40), symbol: "DREAMS", decimals: 12, addedAt: 1 }],
         custody: Array.from({ length: 3 }, (_, i) => ({ id: `sync-${i}`, type: "external_deposit", from: "x", to: id, amount: 1, timestamp: "t", nonce: i, fee: 0, signature: "", publicKey: "", meta: { custody: "custom-token", pad: "y".repeat(30_000) } }) as unknown as MergeUnionBundle["txs"][number]),
+        history: Array.from({ length: 3 }, (_, i) => ({ id: `hist-${i}`, type: "wallet_tip", from: "x", to: id, amount: 1, timestamp: "t", nonce: i, fee: 0, signature: "", publicKey: "", meta: { pad: "z".repeat(30_000) } }) as unknown as MergeUnionBundle["txs"][number]),
       };
     },
     collect: async () => ({ posts: [{ id: "p1", author: id, type: "text", content: "x".repeat(60_000), createdAt: "2026-11-18T00:00:00.000Z" }, { id: "p2", author: id, type: "text", content: "hi", createdAt: "2026-11-18T00:00:00.000Z" }], favorites: ["f1"], connections: [], library: [] }),
@@ -214,6 +215,10 @@ describe("merge handshake", () => {
     expect(bundles[0].tokens?.map((t) => t.symbol)).toEqual(["DREAMS"]);
     expect(bundles[0].custody?.map((r) => r.id)).toEqual(["sync-0", "sync-1", "sync-2"]);
     expect(log.filter((m) => m.kind === "merge:custody-part").length).toBeGreaterThan(1);
+    // The retiring account's ledger history travels the same way, so the
+    // master can fund the transfers without waiting on a mesh sync.
+    expect(bundles[0].history?.map((r) => r.id)).toEqual(["hist-0", "hist-1", "hist-2"]);
+    expect(log.filter((m) => m.kind === "merge:history-part").length).toBeGreaterThan(1);
   });
 
   it("refuses to pair with a guest, which must create an account first", async () => {
