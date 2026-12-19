@@ -1,5 +1,28 @@
-- [x] Finish Cromo lineage: persisted anchors/coins, epoch and generation on Chain Braids, blockchain guidance and Memory Garden are present; focused lineage regressions pass. Live two-device mining remains separate below.
+# Roadmap
+
+Status cleanup: December 19, 2026. Checked items below record completed implementation and historical checks, not a guarantee of real-device behavior. No application behavior changed in this cleanup.
+
+## Remaining work
+
 - [ ] Live two-device anchored-block mining — awaits coordinated user devices; automated adoption and lineage checks cover the local flow.
+- [ ] Live three-participant guest/member contact verification — awaits coordinated user testing; audio, camera and weather remain outside this isolated fix.
+- [ ] Enable live MintMe testing/payouts — blocked by a deployed community WSS bridge, configured community receiving address, actual confirmed pool receipt, custody authorization and verified network-wide membership feed. Signed native MINTME transfer and community batch entry points exist; automatic live pool ingestion/distribution and real accepted shares remain unverified.
+- [ ] Live two-device Q Encryption trial — awaits two real devices entangling a conversation; only simulated links have been checked.
+- [ ] Real-device Peer Vault review — View/Download/Support/Burn and the Burn Vault list have automated coverage; the dashboard has not been checked with real held files.
+- [ ] Live Media Coin relay — verify receipt, acknowledged onward relay/return and Support Coin provenance between devices. New Media Coins remain separate from torrent distribution.
+- [ ] Live four-person audio/video and peer-join performance — automated room mapping and recovery checks exist; verify every person hears everyone, including after refresh, and check Firefox responsiveness.
+
+## Completion boundaries
+
+- Q Encryption is wired into direct messages as an opt-in outer shell over Base Encryption. Its timing model is experimental; simulated checks are not independent security validation.
+- Burn is permanent media removal on this device; no undo is planned. Holding incoming files is free; supporting them is optional and uses a free mined coin.
+- MintMe deposit success is user-confirmed. Keep the existing manual deposit controls and automatic checks unchanged. Deposits do not prove community mining/payout readiness.
+- The live MintMe prerequisites above come from the existing roadmap; this cleanup did not inspect an external bridge deployment or funded service.
+- Older files under `docs/project-plans/` remain design references, not the active task queue. Their individual checkboxes were not exhaustively reconciled in this cleanup.
+
+## Completed implementation
+
+- [x] Finish Cromo lineage: persisted anchors/coins, epoch and generation on Chain Braids, blockchain guidance and Memory Garden are present; focused lineage regressions pass. Live two-device mining remains separate above.
 - [x] Fix Brain remote-boat dropout/recovery and stale helm handoff rejection; focused dropout/recovery checks and all 95 sea/boat tests pass, preview build clean, sailing physics unchanged.
 - [x] Persist up to 32 validated Cromo braid observations locally and restore them after reload without changing chain state.
 - [x] Rebuild and deduplicate braids on both devices from the existing bidirectional chain exchange, without trusting copied health flags; converged chains remove stale braids.
@@ -22,12 +45,10 @@
 - [x] Default guest Infinity to text only and add one-time disconnected-chat manual peer prompt (13 checks passed; browser verified learned reply, text-only default, manual request and dismissal; live peer handshake unverified).
 - [x] Add copyable Brain join links beneath online peers, host-first dialing and honest chat-panel connection status (9 focused tests; browser guest entry, copied URL and retry indicator verified; real two-device handshake unverified).
 - [x] Isolated stability Step 1: retain exchanged contact identity, reconcile library-only updates and keep panel edits in the live map; 46 focused checks passed; preview build clean. No audio/scene changes.
-- [ ] Live three-participant guest/member contact verification — awaits coordinated user testing; audio, camera and weather remain outside this isolated fix.
 - [x] Audit account-free MintMe distribution: existing mining votes check positive block height, not MintMe funds or global membership; community-login payout code cannot satisfy the requested authority model.
 - [x] Automatic mesh-agreed MINTME payouts: nodes read the community vault, majority (min. two) signed votes pay 95% equally to SWARM wallets and keep 5%; numbered rounds prevent double payment. Removed the extra checkpoint/custody/backend layers. 6 new + 42 existing automated checks pass; live payout left to user testing.
 - [x] Wire signed native MINTME transfers, receipt-verified custody deposits and atomic community batch entry point; remove obsolete native-transfer warning and unbacked migration. 20 focused checks pass; live funded wallet and network-wide distribution remain unverified.
 - [x] Correct MintMe pool custody, remove wallet unlock gate and user-supplied hashing fields; 14 focused Vitest checks pass and preview build clean; real pool flow not exercised.
-- [ ] Enable live MintMe testing/payouts — blocked by a deployed community WSS bridge, configured community receiving address, actual confirmed pool receipt, custody authorization and verified network-wide membership feed. Signed native MINTME transfer and community batch entry points exist; automatic live pool ingestion/distribution and real accepted shares remain unverified.
 - [x] Replace MintMe 80/15/5 share attribution with a 25 MINTME community payout policy: 5% retained, 95% evenly distributed among connected peers; 36 focused checks pass and preview build clean. Real wallet distribution remains blocked by verified funds, authoritative recipient membership and authorized payout service.
 - [x] Step 2: bundle pinned Lyra2v2-Webchain WASM with native-reference self-tests, wire full-target pool jobs/eight-byte nonces/shares, reject stale work and preserve submitted difficulty; 34 focused checks pass and preview compiles. Brain/native mining untouched; no browser sessions opened.
 - [x] Add Gun.js community mining bridge discovery, mesh-only lifecycle and quiet Node dashboard connection details; 25 focused checks pass, preview build clean. Live external bridge, hashing and payout flow remain blocked by the existing prerequisites above.
@@ -69,9 +90,14 @@
 
 - [x] Four-way WebRTC repair and Gun.js room graph: room mapping and four-node simulation checks pass; real multi-device audio/video remains for user verification.
 - [x] Q Encryption (Custom Secure Q) wraps live direct messages as an opt-in outer shell over Base Encryption: Entangle / Un-entangle in Messenger, 3-loop calibration on the shared network clock, accept / hold / discard gate; 22 focused checks pass (December 19, 2026).
-- [ ] Live two-device Q Encryption trial — awaits two real devices entangling a conversation; only simulated links have been checked.
-
-Roadmap audit (December 13, 2026): 15 focused test files / 87 checks passed. Deposit success is also user-confirmed; no app behavior changed. Remaining live mining/payout and guest-contact tasks above are not implied complete by deposit verification.
 
 - [x] Burn Vault and older Peer Vault files: Held status, View/Download/Support/Burn, burned files refused (torrent announcements included); focused checks pass. Not opened on a device with real held files. A burn has no undo by design: burning is removal of media.
 - [x] Media Coin distribution: collapsed namespaces, per-carrier confirmed relay stages, preview/download/retirement and support provenance; 15 focused checks pass. Live device relay remains for user testing.
+
+## Current verification
+
+December 19, 2026: 16 focused test files / 109 tests passed for Q Encryption, Burn Vault, older-file controls, Media Coin lifecycle/runtime, Cromo braids/lineage, room graph/four-node calls and account merge/status. The current typecheck passed and the latest preview build entry reports build OK. No live device trial or full-suite run was performed in this cleanup.
+
+## Historical audit
+
+Roadmap audit (December 13, 2026): 15 focused test files / 87 checks passed. Deposit success is also user-confirmed; no app behavior changed. Remaining live mining/payout and guest-contact tasks above are not implied complete by deposit verification.
