@@ -1620,3 +1620,8 @@ After tending: the retirement was real (signed tombstone, retired vault, a store
 Before tending: the caretaker asked to check off what is finished, said a burn needs no undo because burning is removal, and asked to start the Q Encryption wire. I will look at the message path before building anything, in case the wire is already there.
 
 After tending: the wire was already in place. A direct message is sealed with Base Encryption first and, only while two people are entangled, wrapped in the Q shell on the way out and opened on the way in; the roadmap still said otherwise, so I corrected it rather than build a second path. Media Coin distribution is checked off, the burn rule is written down as final, and the one thing left open is two real devices entangling, which only people can try.
+
+## December 19, 2026 — A clear workbench
+Before tending: the caretaker asked for cleanup and an honest account of where we stand. I will separate completed implementation from real-device checks, keep burning final, and avoid treating older design checklists as new promises. No field measurement was taken.
+
+After tending: the roadmap now keeps seven live-verification or externally dependent tasks together, distinct from completed implementation. The old four-way call plan is labeled as a retained design reference and its directed relay limit matches the code. Sixteen focused files passed all 109 checks, the typecheck passed and the preview reports build OK. No app behavior changed, no live Brain session was opened, and older design checklists were not claimed fully audited. Burning remains final.

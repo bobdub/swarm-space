@@ -1,5 +1,7 @@
 # Four-way calls: fix the missing peer and add a Gun.js room graph
 
+Status (December 19, 2026): implementation is recorded complete in `roadmap.md`; real four-device audio/video verification remains open there. This is a retained design reference, not a new work request. Directed call setup now has a four-hop relay budget; room announcements retain two hops.
+
 ## Goal
 In a call with 4 people, everyone hears and sees everyone. Refreshing must not move the "left out" spot to someone else.
 
@@ -22,7 +24,7 @@ In a call with 4 people, everyone hears and sees everyone. Refreshing must not m
    - Uses the existing dial rules (backoff, limits, Auto-connect), never a redial storm.
 
 3. **Fix multi-hop drops**
-   - Call setup messages try: direct link first, then Gun inbox, then the existing 2-hop relay. Whichever arrives first wins; duplicates are ignored by ID.
+   - Call setup messages try: direct link first, then Gun inbox, then the existing directed relay (up to 4 hops for call setup). Whichever arrives first wins; duplicates are ignored by ID.
 
 4. **Consistent "who starts" rule**
    - Both sides compare the same kind of ID (mesh peer ID) so two devices never both wait or both start.
