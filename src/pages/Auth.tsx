@@ -12,7 +12,8 @@ import {
 import { setFeatureFlag } from "@/config/featureFlags";
 import { loadConnectionState, updateConnectionState } from "@/lib/p2p/connectionState";
 import { toast } from "sonner";
-import { Loader2, Key, Shield, UserPlus, Gift, History } from "lucide-react";
+import { Loader2, Key, Shield, UserPlus, Gift, History, Archive } from "lucide-react";
+import type { RetiredRecord } from "@/lib/blockchain/accountMerge";
 import { usePreview } from "@/contexts/PreviewContext";
 import { useAuthReady } from "@/hooks/useAuthReady";
 import { SignupWizard } from "@/components/onboarding/SignupWizard";
@@ -23,6 +24,9 @@ export default function Auth() {
   const [isLoading, setIsLoading] = useState(false);
   const [checkingAccounts, setCheckingAccounts] = useState(true);
   const [storedAccounts, setStoredAccounts] = useState<UserMeta[]>([]);
+  // Accounts on this browser that a merge retired, keyed by id: signing back
+  // in to one leads nowhere, so the list offers its master instead.
+  const [retiredById, setRetiredById] = useState<Record<string, RetiredRecord>>({});
   const [signupOpen, setSignupOpen] = useState(() => new URLSearchParams(window.location.search).get('signup') === '1');
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -62,6 +66,13 @@ export default function Auth() {
       try {
         const accounts = await getStoredAccounts();
         if (!cancelled) setStoredAccounts(accounts);
+        try {
+          const { getRetiredRecord } = await import("@/lib/blockchain/accountMerge");
+          const records = await Promise.all(accounts.map((a) => getRetiredRecord(a.id)));
+          const retired: Record<string, RetiredRecord> = {};
+          records.forEach((record, i) => { if (record) retired[accounts[i].id] = record; });
+          if (!cancelled) setRetiredById(retired);
+        } catch { /* merge records unavailable: list every account as usual */ }
       } finally {
         if (!cancelled) setCheckingAccounts(false);
       }
@@ -69,6 +80,20 @@ export default function Auth() {
     loadAccounts();
     return () => { cancelled = true; };
   }, []);
+
+  const handleRemoveRetired = async (accountId: string) => {
+    setIsLoading(true);
+    try {
+      const { removeRetiredAccountFromDevice } = await import("@/lib/blockchain/accountMerge");
+      await removeRetiredAccountFromDevice(accountId);
+      setStoredAccounts((list) => list.filter((a) => a.id !== accountId));
+      toast.success("The retired account was removed from this browser.");
+    } catch {
+      toast.error("Could not remove that account. Try again.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const handleRestore = async (accountId: string) => {
     setIsLoading(true);
@@ -152,7 +177,30 @@ export default function Auth() {
                   <strong>Existing identities found.</strong> Pick one to continue.
                 </div>
                 <div className="space-y-2">
-                  {normalizedAccounts.map((account) => (
+                  {normalizedAccounts.map((account) => {
+                    const retired = retiredById[account.id];
+                    if (retired) return (
+                      <div key={account.id} className="space-y-2 rounded-md border border-amber-500/40 bg-amber-500/5 p-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 truncate text-sm font-medium">
+                            <Archive className="h-3.5 w-3.5 text-amber-500" />
+                            {account.displayName ?? account.username}
+                          </div>
+                          <div className="text-xs text-muted-foreground">
+                            @{account.username} is retired: it was merged into @{retired.masterUsername}.
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <Button size="sm" onClick={() => navigate(`/recover?id=${encodeURIComponent(retired.masterId)}`)} disabled={isLoading || checkingAccounts}>
+                            Sign in as @{retired.masterUsername}
+                          </Button>
+                          <Button size="sm" variant="ghost" onClick={() => void handleRemoveRetired(account.id)} disabled={isLoading || checkingAccounts}>
+                            Remove from this browser
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                    return (
                     <div key={account.id} className="flex items-center justify-between gap-3">
                       <div className="min-w-0">
                         <div className="truncate text-sm font-medium">
@@ -169,7 +217,8 @@ export default function Auth() {
                         Continue
                       </Button>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </AlertDescription>
             </Alert>

@@ -1615,3 +1615,8 @@ After tending: the master checks each transfer against its own ledger, and nothi
 Before tending: the merge finally said it succeeded, but the caretaker could not see that the account was retired. I will look at what each device shows once the merge wizard is closed.
 
 After tending: the retirement was real (signed tombstone, retired vault, a stored record), but only the open wizard ever said so; closing it left Settings looking as if nothing had happened, and the master never listed what it absorbed. The Merge Account card now reads the stored record: a retired account says it is retired, into whom and when, and offers to install the master here or sign out and remove it; a master lists the accounts merged into it.
+
+## December 19, 2026 — The sign-in list after a merge
+Before tending: after signing out of the retired account, the caretaker found only that account on the sign-in screen, and Continue put them straight back into it; the master account was nowhere to be picked.
+
+After tending: the sign-in list only knows accounts stored in this browser, and the master had never lived in this one. A retired account is now marked as retired there, with "Sign in as @master", which opens the recovery page for the master's vault, and "Remove from this browser", in place of Continue.
