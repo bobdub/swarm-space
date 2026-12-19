@@ -14,6 +14,8 @@ import { BrainNoWorldNotice } from '@/components/brain/BrainNoWorldNotice';
 
 interface Props {
   children: ReactNode;
+  /** Shown instead of the Brain notice, for small canvases such as avatar previews. */
+  fallback?: ReactNode;
 }
 
 interface State {
@@ -35,6 +37,7 @@ export class BrainCanvasBoundary extends Component<Props, State> {
 
   render() {
     if (!this.state.error) return this.props.children;
+    if (this.props.fallback !== undefined) return this.props.fallback;
     const noWebGL = isWebGLContextError(this.state.error);
     return (
       <BrainNoWorldNotice

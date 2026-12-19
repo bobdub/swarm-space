@@ -3,24 +3,40 @@ import '@/lib/three/devAttributeShield';
 import { Canvas } from "@react-three/fiber";
 import { AVATAR_REGISTRY, type AvatarDefinition } from "@/lib/virtualHub/avatars";
 import { cn } from "@/lib/utils";
-import { Lock } from "lucide-react";
+import { Lock, User } from "lucide-react";
+import { hasWebGLSupport } from "@/lib/brain/webglSupport";
+import { BrainCanvasBoundary } from "@/components/brain/BrainCanvasBoundary";
 
 interface AvatarSelectorProps {
   selectedId: string;
   onSelect: (id: string) => void;
 }
 
-function PreviewCanvas({ avatar }: { avatar: AvatarDefinition }) {
+/** Stands in for a 3D preview when this browser cannot draw WebGL. */
+function PreviewPlaceholder({ avatar }: { avatar: AvatarDefinition }) {
   return (
-    <Canvas
-      camera={{ position: [0, 1.2, 2.4], fov: 35 }}
-      dpr={[1, 1.5]}
-      style={{ width: "100%", height: "100%" }}
-    >
-      <ambientLight intensity={0.7} />
-      <directionalLight position={[3, 4, 2]} intensity={0.8} />
-      <group position={[0, -0.6, 0]}>{avatar.preview({ scale: 0.9 })}</group>
-    </Canvas>
+    <div className="flex h-full w-full items-center justify-center" aria-label={`${avatar.name} preview unavailable`}>
+      <User className="h-1/3 w-1/3 text-muted-foreground" aria-hidden="true" />
+    </div>
+  );
+}
+
+function PreviewCanvas({ avatar }: { avatar: AvatarDefinition }) {
+  // The Brain entry modal shows these before the world mounts, so a browser
+  // without WebGL must still be able to pick an avatar and enter.
+  if (!hasWebGLSupport()) return <PreviewPlaceholder avatar={avatar} />;
+  return (
+    <BrainCanvasBoundary fallback={<PreviewPlaceholder avatar={avatar} />}>
+      <Canvas
+        camera={{ position: [0, 1.2, 2.4], fov: 35 }}
+        dpr={[1, 1.5]}
+        style={{ width: "100%", height: "100%" }}
+      >
+        <ambientLight intensity={0.7} />
+        <directionalLight position={[3, 4, 2]} intensity={0.8} />
+        <group position={[0, -0.6, 0]}>{avatar.preview({ scale: 0.9 })}</group>
+      </Canvas>
+    </BrainCanvasBoundary>
   );
 }
 
