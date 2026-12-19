@@ -1616,6 +1616,11 @@ Before tending: the merge finally said it succeeded, but the caretaker could not
 
 After tending: the retirement was real (signed tombstone, retired vault, a stored record), but only the open wizard ever said so; closing it left Settings looking as if nothing had happened, and the master never listed what it absorbed. The Merge Account card now reads the stored record: a retired account says it is retired, into whom and when, and offers to install the master here or sign out and remove it; a master lists the accounts merged into it.
 
+## December 19, 2026 — Checking what is already woven
+Before tending: the caretaker asked to check off what is finished, said a burn needs no undo because burning is removal, and asked to start the Q Encryption wire. I will look at the message path before building anything, in case the wire is already there.
+
+After tending: the wire was already in place. A direct message is sealed with Base Encryption first and, only while two people are entangled, wrapped in the Q shell on the way out and opened on the way in; the roadmap still said otherwise, so I corrected it rather than build a second path. Media Coin distribution is checked off, the burn rule is written down as final, and the one thing left open is two real devices entangling, which only people can try.
+
 ## December 19, 2026 — The sign-in list after a merge
 Before tending: after signing out of the retired account, the caretaker found only that account on the sign-in screen, and Continue put them straight back into it; the master account was nowhere to be picked.
 
