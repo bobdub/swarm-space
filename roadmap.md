@@ -68,9 +68,10 @@
 - [x] Prevent blank screens on Brain exit: app-screen and Settings-tab boundaries, simplified Security link and denied-gamepad guard are present; focused boundary/gamepad checks pass. No live Brain session opened.
 
 - [x] Four-way WebRTC repair and Gun.js room graph: room mapping and four-node simulation checks pass; real multi-device audio/video remains for user verification.
-- [x] Custom Secure Q standalone, saved preference and honest article; live traffic wrapping is not enabled and is outside this completion audit.
+- [x] Q Encryption (Custom Secure Q) wraps live direct messages as an opt-in outer shell over Base Encryption: Entangle / Un-entangle in Messenger, 3-loop calibration on the shared network clock, accept / hold / discard gate; 22 focused checks pass (December 19, 2026).
+- [ ] Live two-device Q Encryption trial — awaits two real devices entangling a conversation; only simulated links have been checked.
 
 Roadmap audit (December 13, 2026): 15 focused test files / 87 checks passed. Deposit success is also user-confirmed; no app behavior changed. Remaining live mining/payout and guest-contact tasks above are not implied complete by deposit verification.
 
-- [x] Burn Vault and older Peer Vault files: Held status, View/Download/Support/Burn, burned files refused (torrent announcements included); focused checks pass. Not opened on a device with real held files; no undo for a burn yet.
-- [ ] Finish Media Coin distribution: collapsed namespaces, per-carrier confirmed relay stages, preview/download/retirement and support provenance; run focused regressions.
+- [x] Burn Vault and older Peer Vault files: Held status, View/Download/Support/Burn, burned files refused (torrent announcements included); focused checks pass. Not opened on a device with real held files. A burn has no undo by design: burning is removal of media.
+- [x] Media Coin distribution: collapsed namespaces, per-carrier confirmed relay stages, preview/download/retirement and support provenance; 15 focused checks pass. Live device relay remains for user testing.
