@@ -1001,6 +1001,32 @@ export class SwarmChain {
     }
   }
 
+  /**
+   * Ledger entries a peer offers as history (an account merge sends the
+   * retiring account's, so this device can settle its transfers). Each goes
+   * through the same checks a re-admitted entry passes: signed spends must
+   * be funded here, mining rewards and self-issued mints never come in.
+   * Entries that depend on a later one get a second pass. Returns the
+   * entries this ledger did not hold before and now does.
+   */
+  async acceptPeerHistory(txs: readonly SwarmTransaction[]): Promise<SwarmTransaction[]> {
+    return this.exclusive(async () => {
+      const accepted: SwarmTransaction[] = [];
+      let waiting = txs.filter((tx) => !!tx && typeof tx.id === "string" && typeof tx.type === "string");
+      for (let pass = 0; pass < 3 && waiting.length > 0; pass++) {
+        const retry: SwarmTransaction[] = [];
+        for (const tx of waiting) {
+          if (this.hasTransaction(tx.id)) continue;
+          if (await this.readmitTransaction(tx)) accepted.push(tx);
+          else retry.push(tx);
+        }
+        if (retry.length === waiting.length) break;
+        waiting = retry;
+      }
+      return accepted;
+    });
+  }
+
   /** Run chain mutations one at a time, so concurrent appends can't interleave. */
   private mutation: Promise<unknown> = Promise.resolve();
   private exclusive<T>(fn: () => Promise<T>): Promise<T> {
