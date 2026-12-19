@@ -1003,11 +1003,15 @@ export class SwarmChain {
 
   /**
    * Ledger entries a peer offers as history (an account merge sends the
-   * retiring account's, so this device can settle its transfers). Each goes
-   * through the same checks a re-admitted entry passes: signed spends must
-   * be funded here, mining rewards and self-issued mints never come in.
-   * Entries that depend on a later one get a second pass. Returns the
-   * entries this ledger did not hold before and now does.
+   * retiring account's, so this device can settle its transfers). The peer
+   * gains from what it offers, so only entries this device can verify on
+   * its own come in, each through its verified acceptance path: signed
+   * wallet tips, legacy reward claims, custody records, and members' signed
+   * SWARM transfers and vault donations, all funded here. Anything that
+   * would need a block's provenance (mining rewards, system or vault
+   * entries, unsigned transfers) is refused. Entries that depend on a later
+   * one get another pass. Returns the entries this ledger did not hold
+   * before and now does.
    */
   async acceptPeerHistory(txs: readonly SwarmTransaction[]): Promise<SwarmTransaction[]> {
     return this.exclusive(async () => {
@@ -1017,7 +1021,7 @@ export class SwarmChain {
         const retry: SwarmTransaction[] = [];
         for (const tx of waiting) {
           if (this.hasTransaction(tx.id)) continue;
-          if (await this.readmitTransaction(tx)) accepted.push(tx);
+          if (await this.acceptVerifiedHistoryEntry(tx)) accepted.push(tx);
           else retry.push(tx);
         }
         if (retry.length === waiting.length) break;
@@ -1025,6 +1029,26 @@ export class SwarmChain {
       }
       return accepted;
     });
+  }
+
+  /** One history entry, only through a path that verifies it without a block. */
+  private async acceptVerifiedHistoryEntry(tx: SwarmTransaction): Promise<boolean> {
+    try {
+      if (tx.type === "mining_reward" || isSelfIssuedSwarmMint(tx)) return false;
+      if (tx.type === "wallet_tip") return await this.acceptWalletTip(tx);
+      if (isLegacyRewardClaim(tx)) return await this.acceptLegacyRewardClaim(tx);
+      if (isNativeMintMeDeposit(tx)) return await this.acceptNativeMintMeDeposit(tx);
+      if (isNativeEthCustody(tx)) return await this.acceptNativeEthCustody(tx);
+      if (isCustomTokenSync(tx)) return await this.acceptCustomTokenDeposit(tx);
+      // Members' spends carry their signature; vault and system accounts have
+      // no key, so their entries are trusted only inside a block.
+      if (!isMemberAddress(tx.from)) return false;
+      if (tx.type === "pool_donate") return await this.acceptPoolDonation(tx);
+      if (tx.type === "token_transfer") return await this.acceptSwarmTransfer(tx);
+      return false;
+    } catch {
+      return false;
+    }
   }
 
   /** Run chain mutations one at a time, so concurrent appends can't interleave. */

@@ -47,14 +47,24 @@ test("a master that never saw the retiring account's history funds the merge tra
   expect(masterLedger.getBalance(retiring.id)).toBe(0);
 });
 
-test("replayed history never admits unsigned spends, mining rewards or a double spend", async () => {
+test("replayed history admits only entries this device can verify on its own", async () => {
   const retiring = await member();
   const chain = new SwarmChain();
   await chain.whenReady();
   const forged = { ...(await tip(retiring, "aabbccddeeff0011", 5, "forged", 1)), amount: 50 };
   const reward = { id: "reward", type: "mining_reward", from: "system", to: retiring.id, amount: 50,
     fee: 0, nonce: 0, publicKey: "", signature: "", timestamp: new Date().toISOString() };
-  const accepted = await chain.acceptPeerHistory([forged, reward as never]);
+  const entry = (id: string, type: string, from: string) => ({ id, type, from, to: retiring.id, amount: 50,
+    fee: 0, nonce: 0, publicKey: "", signature: "", timestamp: new Date().toISOString() }) as never;
+  // Entries that only a block could vouch for: unsigned transfers, system
+  // mints and vault payouts are refused, even where gossip would take them.
+  const unverifiable = [
+    entry("coin", "coin_transfer", "aabbccddeeff0011"),
+    entry("unsigned", "token_transfer", "aabbccddeeff0011"),
+    entry("mint", "token_mint", "system"),
+    entry("vault", "token_transfer", "vault:market:global"),
+  ];
+  const accepted = await chain.acceptPeerHistory([forged, reward as never, ...unverifiable]);
   expect(accepted).toEqual([]);
   expect(chain.getBalance(retiring.id)).toBe(0);
 });
