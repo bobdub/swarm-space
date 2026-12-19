@@ -22,7 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { AlertTriangle, Copy, Download, Info, KeyRound, Link2, Loader2, QrCode, RefreshCw, ShieldCheck } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Copy, Download, Info, KeyRound, Link2, Loader2, LogOut, QrCode, RefreshCw, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { getCachedPrivateKey, getCurrentUser, loginUser, type UserMeta, type WrappedKey } from "@/lib/auth";
 import { unwrapPrivateKey, wrapPrivateKey } from "@/lib/crypto";
@@ -41,6 +41,7 @@ import { AccountMergeWizard } from "./AccountMergeWizard";
 import { Link } from "react-router-dom";
 import { Switch } from "@/components/ui/switch";
 import { isCustomSecureQEnabled, setCustomSecureQEnabled } from "@/lib/security/manifoldPad.standalone";
+import type { LinkedAlias, RetiredRecord } from "@/lib/blockchain/accountMerge";
 
 const MIN_RECOVERY_PASSPHRASE = 12;
 const card = "rounded-3xl border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,8%,0.45)] p-6";
@@ -116,6 +117,12 @@ export function SovereignSecurityPanel() {
   const [currentPassword, setCurrentPassword] = useState("");
   const [savingPassword, setSavingPassword] = useState(false);
   const [mergeOpen, setMergeOpen] = useState(false);
+  // What a finished merge left on this device: this account retired into a
+  // master, or other accounts folded into this one. Read again whenever the
+  // merge wizard closes.
+  const [retired, setRetired] = useState<RetiredRecord | null>(null);
+  const [linkedAliases, setLinkedAliases] = useState<LinkedAlias[]>([]);
+  const [signingOut, setSigningOut] = useState(false);
   const [secureQ, setSecureQ] = useState(isCustomSecureQEnabled);
   const [showQr, setShowQr] = useState(false);
   const connectedPeers = useConnectedPeerIds();
@@ -133,6 +140,35 @@ export function SovereignSecurityPanel() {
         : [],
     );
     setLoaded(true);
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId || mergeOpen) return;
+    let cancelled = false;
+    void import("@/lib/blockchain/accountMerge").then(async ({ getRetiredRecord, getLinkedAliases }) => {
+      const [record, aliases] = await Promise.all([getRetiredRecord(userId), getLinkedAliases(userId)]);
+      if (cancelled) return;
+      setRetired(record);
+      setLinkedAliases([...aliases].sort((a, b) => a.mergedAt.localeCompare(b.mergedAt)));
+    }).catch(() => { /* merge state unavailable */ });
+    return () => { cancelled = true; };
+  }, [userId, mergeOpen]);
+
+  const signOutRetired = useCallback(async () => {
+    if (!userId) return;
+    setSigningOut(true);
+    try {
+      const [{ removeRetiredAccountFromDevice }, { logoutUser }] = await Promise.all([
+        import("@/lib/blockchain/accountMerge"),
+        import("@/lib/auth"),
+      ]);
+      await removeRetiredAccountFromDevice(userId);
+      logoutUser();
+      window.location.assign("/");
+    } catch {
+      setSigningOut(false);
+      toast.error("Could not sign out. Try again.");
+    }
   }, [userId]);
 
   // Retire legacy recovery leftovers (chunk dumps, SWRM keys and a phrase
@@ -447,14 +483,57 @@ export function SovereignSecurityPanel() {
 
       <Card className={card}>
         <h2 className="mb-1 text-xl font-bold">Merge Account</h2>
-        <p className="mb-4 text-sm text-foreground/60">
-          Fold a second account into this one (or this one into it). Both devices must be connected; balances move
-          with signed ledger transfers and the retiring identity signs its own tombstone.
-        </p>
-        <Button variant="outline" className="gap-2" onClick={() => setMergeOpen(true)}>
-          <Link2 className="h-4 w-4" />
-          Merge Account
-        </Button>
+        {retired ? (
+          <div className="space-y-3">
+            <Alert className="border-amber-500/40 bg-amber-500/10">
+              <AlertTriangle className="h-4 w-4 text-amber-500" />
+              <AlertDescription className="text-sm">
+                This account is retired. It was merged into <strong>@{retired.masterUsername}</strong> on{" "}
+                {new Date(retired.retiredAt).toLocaleString()}, and its balances, posts and contacts now live there.
+                {!retired.tombstoned && " Its tombstone could not be signed on this device, so peers may keep its old posts for now."}
+              </AlertDescription>
+            </Alert>
+            <p className="text-sm text-foreground/60">
+              Finish on this device: install the master account here (it opens with the master's Recovery Passphrase), or
+              sign out and remove the retired account from this browser.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild className="gap-2">
+                <Link to={`/recover?id=${encodeURIComponent(retired.masterId)}`}>
+                  <RefreshCw className="h-4 w-4" /> Install @{retired.masterUsername} on this device
+                </Link>
+              </Button>
+              <Button variant="outline" className="gap-2" disabled={signingOut} onClick={() => void signOutRetired()}>
+                {signingOut ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogOut className="h-4 w-4" />}
+                Sign out and remove this account
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <p className="mb-4 text-sm text-foreground/60">
+              Fold a second account into this one (or this one into it). Both devices must be connected; balances move
+              with signed ledger transfers and the retiring identity signs its own tombstone.
+            </p>
+            {linkedAliases.length > 0 && (
+              <div className="mb-4 space-y-1">
+                <p className="text-sm font-semibold">Merged into this account</p>
+                <ul className="space-y-1 text-sm text-foreground/70">
+                  {linkedAliases.map((alias) => (
+                    <li key={alias.retiringId} className="flex items-center gap-2">
+                      <CheckCircle2 className="h-4 w-4 text-green-500" />
+                      @{alias.username} retired on {new Date(alias.mergedAt).toLocaleString()}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            <Button variant="outline" className="gap-2" onClick={() => setMergeOpen(true)}>
+              <Link2 className="h-4 w-4" />
+              Merge Account
+            </Button>
+          </>
+        )}
       </Card>
 
       <Card className={card}>
