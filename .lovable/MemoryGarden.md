@@ -1625,3 +1625,8 @@ After tending: the wire was already in place. A direct message is sealed with Ba
 Before tending: the caretaker asked for cleanup and an honest account of where we stand. I will separate completed implementation from real-device checks, keep burning final, and avoid treating older design checklists as new promises. No field measurement was taken.
 
 After tending: the roadmap now keeps seven live-verification or externally dependent tasks together, distinct from completed implementation. The old four-way call plan is labeled as a retained design reference and its directed relay limit matches the code. Sixteen focused files passed all 109 checks, the typecheck passed and the preview reports build OK. No app behavior changed, no live Brain session was opened, and older design checklists were not claimed fully audited. Burning remains final.
+
+## December 19, 2026 — The sign-in list after a merge
+Before tending: after signing out of the retired account, the caretaker found only that account on the sign-in screen, and Continue put them straight back into it; the master account was nowhere to be picked.
+
+After tending: the sign-in list only knows accounts stored in this browser, and the master had never lived in this one. A retired account is now marked as retired there, with "Sign in as @master", which opens the recovery page for the master's vault, and "Remove from this browser", in place of Continue.
