@@ -16,6 +16,7 @@
 
 import type { MeshTransportAdapter } from "./torrentSwarm.standalone";
 import { isCallActive } from "./callActivity";
+import { registerPeerBacklogProbe } from "./peerBacklog";
 import { isContentBurned } from "@/lib/blockchain/burnVaultStore";
 import type { StandaloneSwarmMesh } from "./swarmMesh.standalone";
 import type { StandaloneBuilderMode } from "./builderMode.standalone-archived";
@@ -26,6 +27,15 @@ export function createMeshTorrentAdapter(
   mesh: AnyMesh,
   localPeerId: string
 ): MeshTransportAdapter {
+  // One read-only total for ambient work that yields to the network: bytes
+  // waiting to go out to every connected peer. No peer or message is exposed.
+  registerPeerBacklogProbe(() => {
+    const m = mesh as AnyMesh & { getBufferedAmount?: (id: string) => number };
+    if (typeof m.getBufferedAmount !== "function") return 0;
+    let total = 0;
+    for (const id of mesh.getConnectedPeerIds()) total += m.getBufferedAmount(id);
+    return total;
+  });
   return {
     localPeerId,
 

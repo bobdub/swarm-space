@@ -79,6 +79,8 @@ import { SunLight } from '@/components/brain/SunLight';
 import { SurfaceTree } from '@/components/brain/SurfaceTree';
 import { DockLayer } from '@/components/brain/sea/DockLayer';
 import { SeaLifeLayer } from '@/components/brain/sea/SeaLifeLayer';
+import { CellLifeLayer } from '@/components/brain/evolution/CellLifeLayer';
+import { CellLifeHud } from '@/components/brain/evolution/CellLifeHud';
 import { ChickenLayer } from '@/components/brain/land/ChickenLayer';
 import { BoatHoldButton, JumpButton } from '@/components/brain/sea/BoatControls';
 import { TradingStandPrompt } from '@/components/brain/TradingStandModal';
@@ -778,6 +780,8 @@ const VillageProps = memo(function VillageProps({ selfId }: { selfId: string | n
   <DockLayer />
   {/* Schools of fish and sharks in the open sea, on the shared clock. */}
   <SeaLifeLayer selfId={selfId} />
+  {/* Living cell colonies in the open-ocean nurseries: one ancestor, shared clock, nothing sent. */}
+  <CellLifeLayer />
   {/* Free-range hens on the land, on the shared clock. A Stone Knife catches one. */}
   <ChickenLayer />
   <PubDrinkProps />
@@ -2698,6 +2702,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
 
       {/* Star hunt: hold ring + find toast (constellations in the sky), and the star log. */}
       <StarHuntHud />
+      {/* Nearest living cell, shown only beside an ocean nursery. */}
+      <CellLifeHud />
       {starLogOpen && <StarLogPanel onClose={() => setStarLogOpen(false)} />}
 
       {/* 3-D scene. Without WebGL (or if the world throws) only this view is

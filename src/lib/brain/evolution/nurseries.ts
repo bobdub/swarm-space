@@ -172,7 +172,7 @@ export function getNurseries(): Nursery[] {
   if (cached) return cached;
   const out: Nursery[] = [];
   let volcano: Vec3 | null = null;
-  try { volcano = getEarthLocalSiteFrame(SHARED_VOLCANO_ANCHOR_ID).normal; } catch { volcano = null; }
+  try { volcano = getVolcanoOrgan(SHARED_VOLCANO_ANCHOR_ID).centerNormal; } catch { volcano = null; }
   const add = (id: string, home: Vec3, nearVillage: boolean): boolean => {
     if (!isNurseryWater(home)) return false;
     for (const o of out) if (arcM(o.home, home) < NURSERY_SPACING_M) return false;
@@ -199,7 +199,9 @@ export function getNurseries(): Nursery[] {
   }
   // The wider ocean.
   for (let i = 0; i < LATTICE && out.length < MAX_NURSERIES; i++) {
-    add(`nursery-${i}`, normalize(fibonacci(i + 0.61, LATTICE)), false);
+    // Visit the lattice in a scattered order so the nurseries spread over the globe.
+    const k = (i * 37 + 5) % LATTICE;
+    add(`nursery-${k}`, normalize(fibonacci(k + 0.61, LATTICE)), false);
   }
   cached = out;
   return out;

@@ -94,6 +94,8 @@ Status cleanup: December 19, 2026. Checked items below record completed implemen
 - [x] Burn Vault and older Peer Vault files: Held status, View/Download/Support/Burn, burned files refused (torrent announcements included); focused checks pass. Not opened on a device with real held files. A burn has no undo by design: burning is removal of media.
 - [x] Media Coin distribution: collapsed namespaces, per-carrier confirmed relay stages, preview/download/retirement and support provenance; 15 focused checks pass. Live device relay remains for user testing.
 
+- [x] Cellular evolution: one base cell in eight open-ocean nurseries (one 120 m off the village berth), continuous genomes, feeding, fission, death, dormancy, lineages and species on the shared clock; known life as landmark coordinates only; nothing sent or stored; calls, hidden tabs and device strain pause only this device's drawing. 29 focused checks pass and the cell shader compiles in a plain test canvas (December 20, 2026). Not opened in a live Brain: how the cells look and move at sea, the size of the magnification and the readout's place on a phone are for user review. Enclosed-water exclusion is checked only against the real terrain, which has no lake to test it on.
+
 ## Current verification
 
 December 19, 2026: 16 focused test files / 109 tests passed for Q Encryption, Burn Vault, older-file controls, Media Coin lifecycle/runtime, Cromo braids/lineage, room graph/four-node calls and account merge/status. The current typecheck passed and the latest preview build entry reports build OK. No live device trial or full-suite run was performed in this cleanup.
