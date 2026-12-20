@@ -32,7 +32,7 @@ import {
   Coins,
   Activity,
 } from "lucide-react";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, lazy, Suspense } from "react";
 import {
   getCurrentUser,
   createLocalAccount,
@@ -70,6 +70,9 @@ import {
 } from "@/lib/settings/loadingPriority";
 import { LoadingChainEditor } from "@/components/settings/LoadingChainEditor";
 import { wipeLocalDatabases, describeLocalWipe, markPendingAccountWipe, type LocalWipeSummary } from "@/lib/account/localWipe";
+
+// Life & Biology reads Brain modules; load it only when the Account tab renders.
+const LifeBiologyCard = lazy(() => import("@/components/brain/life/LifeBiologyCard"));
 
 const Settings = () => {
   useScrollToHash();
@@ -566,6 +569,12 @@ const Settings = () => {
                       <Input value={user.id} disabled className="font-mono text-xs" />
                     </div>
                   </div>
+                </Card>
+
+                <Card className="rounded-3xl border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,8%,0.45)] p-6">
+                  <Suspense fallback={null}>
+                    <LifeBiologyCard userId={user.id} />
+                  </Suspense>
                 </Card>
 
                 <Card id="blocked-users" className="scroll-mt-24 space-y-4 rounded-3xl border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,8%,0.45)] p-6">
