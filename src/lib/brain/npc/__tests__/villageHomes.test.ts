@@ -76,9 +76,10 @@ describe('home building on the shared clock', () => {
         expect(build.tx).toBeCloseTo(homeSpot(spec.name).tx, 9);
         expect(build.tz).toBeCloseTo(homeSpot(spec.name).tz, 9);
       }
-      // Home finished: back to the circle, and nothing before arrival either.
-      expect(villagePlan(v, atVillager(spec.name, first + BUILD_EVENINGS, 20), SPEED).drive).toBe('socialise');
-      expect(villagePlan(v, atVillager(spec.name, first - 1, 20), SPEED).drive).toBe('socialise');
+      // Home finished: the evening is its own again, and nothing before arrival either.
+      for (const day of [first + BUILD_EVENINGS, first - 1]) {
+        expect(['craft', 'build']).not.toContain(villagePlan(v, atVillager(spec.name, day, 20), SPEED).drive);
+      }
     }
   });
 
@@ -190,15 +191,20 @@ describe('villagers sleep inside finished homes', () => {
       expect(home?.meta.occupied).toBe(true);
     }
 
-    // Morning: everyone steps out and the hearths go dark.
+    // Morning: a hearth stays lit only while its owner is inside, asleep or at a meal.
     const morning = atVillager('Aria', firstBuildDay('Aria') + BUILD_EVENINGS, 9);
     setEarthPoseTime(morning);
     vi.setSystemTime(EARTH_EPOCH_MS + Math.round(morning * 1000));
     vi.advanceTimersByTime(1250);
+    let out = 0;
     for (const npc of listNpcs()) {
-      expect(npc.indoors).toBe(false);
-      expect(engine.getBlock(homeBodyId(npc.id))?.meta.occupied).toBe(false);
+      const p = villagePlan(npc, morning, npcWalkSpeed(npc));
+      const inside = (p.drive === 'rest' || p.drive === 'eat') && p.arrived;
+      if (!inside) out += 1;
+      expect(npc.indoors).toBe(inside);
+      expect(engine.getBlock(homeBodyId(npc.id))?.meta.occupied).toBe(inside);
     }
+    expect(out).toBeGreaterThan(4);
   });
 });
 

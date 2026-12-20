@@ -80,14 +80,18 @@ describe('villagePlan', () => {
     expect(moved).toBeGreaterThan(50);
   });
 
-  it('works at real resource sites by day and eats food it can find', () => {
+  it('drinks at a real spring and works at real resource sites by day', () => {
     const v = villager('Cleo');
-    const morning = villagePlan(v, at(6, 9), SPEED);
     const [w1, w2] = workDrives(v.seed);
-    expect([w1, w2]).toContain(morning.drive);
-    const dawn = villagePlan(v, at(6, 6.5), SPEED);
-    expect(dawn.drive).toBe('drink');
-    expect(dawn.siteId).toMatch(/^water-/);
+    let drank = false;
+    let worked = false;
+    for (let h = 5; h < 18; h += 0.25) {
+      const p = villagePlan(v, at(6, h), SPEED);
+      if (p.drive === 'drink') { expect(p.siteId).toMatch(/^water-/); drank = true; }
+      if (p.drive === w1 || p.drive === w2) worked = true;
+    }
+    expect(drank).toBe(true);
+    expect(worked).toBe(true);
   });
 
   it('always gives a villager one food-bringing work', () => {

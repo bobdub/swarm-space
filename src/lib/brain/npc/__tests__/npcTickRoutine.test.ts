@@ -25,8 +25,8 @@ import { npcIdForName } from '../npcIdentity';
 describe('NPC heartbeat follows the shared routine', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    // Solar 05:40 on day 30: villagers are leaving home for the springs.
-    const dawn = villageNoonSeconds() + (30 + (5.67 - 12) / 24) * GAME_DAY_SECONDS;
+    // Solar 07:42 on day 30: villagers are up and moving between water, meals and work.
+    const dawn = villageNoonSeconds() + (30 + (7.7 - 12) / 24) * GAME_DAY_SECONDS;
     vi.setSystemTime(EARTH_EPOCH_MS + Math.round(dawn * 1000));
     _resetRegistryForTest();
     _resetTickSchedulerForTest();

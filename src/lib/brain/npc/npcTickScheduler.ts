@@ -10,7 +10,7 @@
  * Per tick, for every NPC:
  *   1. derive DriveSignals from the live field (deficits ramp)
  *   2. fetch a dropped tool it lacks, except during a scheduled meal
- *   3. otherwise follow the shared daily routine (`villageSchedule.ts`):
+ *   3. otherwise follow the shared, needs-driven routine (`villageSchedule.ts`, `villageNeeds.ts`):
  *      position and drive are a pure function of name, personality and
  *      the shared clock, so every peer sees the same village
  *   4. once per WORK_PERIOD_S on the block's spot, do the wet work and
@@ -329,8 +329,8 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
     qDelta = contacted ? 0 : 0.05;
   }
 
-  // Asleep inside: resting on the home spot once the home is finished.
-  const indoors = picked === 'rest' && plan.arrived && onSpot && homeFinished(npc.name, frame.seconds);
+  // Inside: asleep or at a meal in the finished home (the hearth is lit).
+  const indoors = (picked === 'rest' || picked === 'eat') && plan.arrived && onSpot && homeFinished(npc.name, frame.seconds);
 
   // Aging in brain-years — no clamp; mortality is a smooth logistic.
   const aged: Npc = {

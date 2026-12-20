@@ -9,28 +9,23 @@
  * agree on the clock put every villager on the same spot at the same
  * moment without sending a byte.
  *
- *   night      rest at home
- *   dawn       drink at a spring
- *   morning    first work (personality picks it: gather, hunt, fish,
- *              craft or grow)
- *   midday     eat at home
- *   afternoon  second work (always a food source when the first isn't)
- *   late day   drink at a spring
- *   evening    eat at home
- *   twilight   gather in the village circle, or, until the villager's
- *              home is finished, turn raw stock into a home material at
- *              a craft-yard station and then build at home
- *              (`villageCraftYard.ts`, `villageHomes.ts`)
- *   late night rest at home (inside, once the home is finished)
+ * What it does is decided by its needs (`villageNeeds.ts`): thirst,
+ * hunger and fatigue rise and fall through its solar day, and it drinks
+ * at a spring when thirsty, eats at home when hungry, works (personality
+ * picks the work, hunger turns it toward food), gathers in the village
+ * circle at twilight and sleeps at home when it is dark. Until its home
+ * is finished it spends its evenings turning raw stock into a home
+ * material at the workshop and then building at home
+ * (`villageCraftYard.ts`, `villageHomes.ts`).
  *
- * Block edges are shifted by up to ±0.4 h per villager so the village
- * doesn't move in lockstep, and the first and second work swap on odd
- * days. Springs, woods and game come from the deterministic resource
- * sites (`baseResources.ts`), picked by hash rather than by local yield,
- * because yield is per-device state.
+ * The villager's clock is shifted by up to ±0.4 h and its metabolism is
+ * its own, so the village doesn't move in lockstep. Springs, woods and
+ * game come from the deterministic resource sites (`baseResources.ts`),
+ * picked by hash rather than by local yield, because yield is per-device
+ * state.
  *
- * Between blocks a villager walks in the village's tangent plane at its
- * own speed, leaving at the start of the block, on a route that bends
+ * Between activities a villager walks in the village's tangent plane at its
+ * own speed, leaving when the activity starts, on a route that bends
  * round every home, the workshop and the bar (`villagePaths.ts`). It
  * enters its own home through the door and reaches the workshop from
  * the front, so it never walks through a wall.
@@ -52,22 +47,15 @@ import { stationWorkSpot, workshopApproach, type StationId } from './villageCraf
 import { HUT_BED_BACK_M, HUT_SETBACK_M } from './villageHomeShape';
 import { alongPath, outsideBar, routeAround, type PathPoint } from './villagePaths';
 import type { NpcDrive, PersonalitySeed } from './npcTypes';
+import {
+  EVENING_CRAFT_H, EVENING_BUILD_H, NIGHT_REST_H,
+  dayNeeds, segmentAt, workDrives, type NeedSegment, type NeedState,
+} from './villageNeeds';
+
+export { EVENING_CRAFT_H, EVENING_BUILD_H, NIGHT_REST_H, workDrives };
 
 type Place = 'home' | 'circle' | 'garden' | ResourceKind;
 
-interface Block {
-  /** Solar hour the block starts (before the per-villager shift). */
-  start: number;
-  /** Fixed drive, which personality work slot fills it, or an evening slot. */
-  drive: NpcDrive | 'work1' | 'work2' | 'evening1' | 'evening2';
-}
-
-/** Solar hour a building evening's craft step starts. */
-export const EVENING_CRAFT_H = 18;
-/** Solar hour the build step starts, at home. */
-export const EVENING_BUILD_H = 19.5;
-/** Solar hour the late-night rest starts (end of the build step). */
-export const NIGHT_REST_H = 21.5;
 /** Building evenings a home takes: footing and frame, walls, roof. */
 export const BUILD_EVENINGS = 3;
 /**
@@ -84,28 +72,14 @@ export const DIG_SITE_PREFIX = 'dig:';
 /** `siteId` prefix of a craft-yard station. */
 export const STATION_SITE_PREFIX = 'station:';
 
-const DAY_PLAN: readonly Block[] = [
-  { start: 0, drive: 'rest' },
-  { start: 5.5, drive: 'drink' },
-  { start: 7, drive: 'work1' },
-  { start: 10.5, drive: 'eat' },
-  { start: 11.5, drive: 'work2' },
-  { start: 15, drive: 'drink' },
-  { start: 16.5, drive: 'eat' },
-  // Twilight in the circle, or craft then build while the home is unfinished.
-  { start: EVENING_CRAFT_H, drive: 'evening1' },
-  { start: EVENING_BUILD_H, drive: 'evening2' },
-  { start: 21.5, drive: 'rest' },
-];
-
 /** Largest per-villager shift of the block edges (solar hours). */
 const MAX_SHIFT_H = 0.4;
 /** Spread of the standing spots around a site (m), inside ARRIVE_RADIUS. */
 const SITE_SPREAD_M = 0.8;
 /** Radius of the twilight circle around the village centre (m). */
 const CIRCLE_RADIUS_M = 3.5;
-
-const FOOD_WORK: ReadonlySet<NpcDrive> = new Set(['hunt', 'fish']);
+/** How far to the side of the hearth a villager sits to eat (m). */
+const MEAL_SIDE_M = 0.9;
 
 export interface VillagerRef {
   /** Cross-device identity. */
@@ -125,8 +99,10 @@ export interface VillagePlan {
   arrived: boolean;
   /** Solar day number (shared). */
   day: number;
-  /** Index of the block in the day plan. */
+  /** Index of the activity in the villager's day. */
   block: number;
+  /** Thirst, hunger and fatigue when this activity started (0 sated, 1 critical). */
+  needs: NeedState;
 }
 
 // ── Solar time over the village ────────────────────────────────────────
@@ -208,9 +184,9 @@ export function buildEveningIndex(name: string, day: number): number | null {
 }
 
 /** Where a craft block works on `day`: a building evening's station, else a daytime craft. */
-function craftWork(name: string, day: number, block: number): { station: StationId } | { day: DayCraft } {
+function craftWork(name: string, day: number, block: number, duty: boolean): { station: StationId } | { day: DayCraft } {
   const k = buildEveningIndex(name, day);
-  if (k !== null && DAY_PLAN[block]?.drive === 'evening1') return { station: BUILD_STATIONS[k] };
+  if (k !== null && duty) return { station: BUILD_STATIONS[k] };
   return { day: DAY_CRAFTS[Math.floor(hash01(`${name}:${day}:${block}:craft`) * DAY_CRAFTS.length)] };
 }
 
@@ -231,10 +207,10 @@ function stationSpot(id: StationId, name: string): Spot {
   };
 }
 
-/** True once the villager's home is finished at the start of `block` on `day`. */
-function homeDoneAt(name: string, day: number, block: number): boolean {
+/** True once the villager's home is finished at solar hour `start` on `day`. */
+function homeDoneAt(name: string, day: number, start: number): boolean {
   const k = day - firstBuildDay(name);
-  return k >= BUILD_EVENINGS || (k === BUILD_EVENINGS - 1 && DAY_PLAN[block].start >= NIGHT_REST_H);
+  return k >= BUILD_EVENINGS || (k === BUILD_EVENINGS - 1 && start >= NIGHT_REST_H);
 }
 
 /** Where the villager rests inside its finished home: behind the hearth, reached through the door. */
@@ -245,26 +221,15 @@ export function bedSpot(name: string): { tx: number; tz: number } {
   return { tx: h.tx + (h.tx / r) * d, tz: h.tz + (h.tz / r) * d };
 }
 
-/** The two work drives a personality leans toward, strongest first. */
-export function workDrives(seed: PersonalitySeed): [NpcDrive, NpcDrive] {
-  const pos = (n: number) => Math.max(0, n);
-  const scored: Array<[NpcDrive, number]> = [
-    ['gather', 0.5 + 0.4 * pos(seed.empathy)],
-    ['hunt', 0.45 + 0.5 * pos(seed.riskTolerance)],
-    ['fish', 0.45 + 0.5 * pos(seed.curiosity)],
-    ['craft', 0.4 + 0.6 * pos(seed.inventiveHarmony)],
-    ['grow', 0.4 + 0.5 * pos(seed.relationalWarmth)],
-  ];
-  // Stable order on ties: the list order above.
-  const ranked = scored
-    .map(([d, s], i) => ({ d, s, i }))
-    .sort((a, b) => b.s - a.s || a.i - b.i)
-    .map((x) => x.d);
-  const first = ranked[0];
-  const second = FOOD_WORK.has(first)
-    ? ranked[1]
-    : ranked.find((d) => FOOD_WORK.has(d)) ?? 'fish';
-  return [first, second];
+/** Where the villager eats inside its finished home: beside the hearth, reached through the door. */
+export function mealSpot(name: string): { tx: number; tz: number } {
+  const h = homeSpot(name);
+  const r = Math.hypot(h.tx, h.tz) || 1;
+  const side = hash01(`${name}:table`) < 0.5 ? -1 : 1;
+  return {
+    tx: h.tx + (h.tx / r) * HUT_SETBACK_M + (-h.tz / r) * MEAL_SIDE_M * side,
+    tz: h.tz + (h.tz / r) * HUT_SETBACK_M + (h.tx / r) * MEAL_SIDE_M * side,
+  };
 }
 
 function placeFor(drive: NpcDrive): Place {
@@ -286,18 +251,21 @@ export function homeSpot(name: string): { tx: number; tz: number } {
   return { tx: p.tx, tz: p.tz };
 }
 
-function spotFor(name: string, drive: NpcDrive, day: number, block: number): Spot {
+function spotFor(name: string, seg: NeedSegment, day: number, block: number): Spot {
+  const drive = seg.drive;
   let place: Place = placeFor(drive);
   if (drive === 'craft') {
-    const work = craftWork(name, day, block);
+    const work = craftWork(name, day, block, seg.duty);
     if ('station' in work) return stationSpot(work.station, name);
     if (work.day === 'sawpit') return stationSpot('sawpit', name);
     if (work.day === 'clay') return { ...digSpot(name), siteId: `${DIG_SITE_PREFIX}${name}` };
     place = work.day;
   }
   if (place === 'home') {
-    // Meals and building are at the door; sleep is inside once there is an inside.
-    if (drive === 'rest' && homeDoneAt(name, day, block)) return { ...bedSpot(name), siteId: null, via: homeSpot(name) };
+    // Building is at the door; sleep and meals are inside once there is an inside.
+    if (drive !== 'build' && homeDoneAt(name, day, seg.start)) {
+      return { ...(drive === 'eat' ? mealSpot(name) : bedSpot(name)), siteId: null, via: homeSpot(name) };
+    }
     return { ...homeSpot(name), siteId: null };
   }
   if (place === 'garden') {
@@ -321,17 +289,9 @@ function spotFor(name: string, drive: NpcDrive, day: number, block: number): Spo
   };
 }
 
-function driveOf(name: string, block: Block, work: [NpcDrive, NpcDrive], day: number): NpcDrive {
-  if (block.drive === 'evening1' || block.drive === 'evening2') {
-    if (buildEveningIndex(name, day) === null) return 'socialise';
-    return block.drive === 'evening1' ? 'craft' : 'build';
-  }
-  if (block.drive === 'work1' || block.drive === 'work2') {
-    const swap = (day & 1) === 1;
-    const first = block.drive === 'work1';
-    return work[first !== swap ? 0 : 1];
-  }
-  return block.drive;
+/** The villager's activities on solar `day`, each started by its most pressing need. */
+export function villagerDay(villager: VillagerRef, day: number): NeedSegment[] {
+  return dayNeeds(villager.name, villager.seed, day, buildEveningIndex(villager.name, day) !== null);
 }
 
 /**
@@ -339,26 +299,32 @@ function driveOf(name: string, block: Block, work: [NpcDrive, NpcDrive], day: nu
  * `speed` m/s between spots. Pure: same inputs, same answer, any device.
  */
 export function villagePlan(villager: VillagerRef, seconds: number, speed: number): VillagePlan {
-  const { name, seed } = villager;
+  const { name } = villager;
   const { day, hour } = villagerClock(name, seconds);
-  let block = 0;
-  for (let i = DAY_PLAN.length - 1; i >= 0; i--) {
-    if (hour >= DAY_PLAN[i].start) { block = i; break; }
-  }
-  const work = workDrives(seed);
-  const drive = driveOf(name, DAY_PLAN[block], work, day);
-  const to = spotFor(name, drive, day, block);
+  const today = villagerDay(villager, day);
+  const block = segmentAt(today, hour);
+  const seg = today[block];
+  const drive = seg.drive;
+  const to = spotFor(name, seg, day, block);
 
+  // Where it was before: the activity before this one, yesterday's last at midnight.
   const prevDay = block === 0 ? day - 1 : day;
-  const prevBlock = block === 0 ? DAY_PLAN.length - 1 : block - 1;
-  const from = spotFor(name, driveOf(name, DAY_PLAN[prevBlock], work, prevDay), prevDay, prevBlock);
+  const before = block === 0 ? villagerDay(villager, prevDay) : today;
+  const prevBlock = block === 0 ? before.length - 1 : block - 1;
+  const from = spotFor(name, before[prevBlock], prevDay, prevBlock);
 
-  const sinceStart = ((hour - DAY_PLAN[block].start) / 24) * GAME_DAY_SECONDS;
+  const sinceStart = ((hour - seg.start) / 24) * GAME_DAY_SECONDS;
   // Out through the last spot's door, round whatever stands between, in through the next one's.
   const points: PathPoint[] = [];
-  if (from.via) points.push(from.via);
-  points.push(...routeAround(from.via ?? from, to.via ?? to));
-  if (to.via) points.push({ tx: to.tx, tz: to.tz });
+  const sameRoom = !!from.via && !!to.via && from.via.tx === to.via.tx && from.via.tz === to.via.tz;
+  if (sameRoom) {
+    // Bed to table inside its own home: straight across the floor, not out and back in.
+    points.push({ tx: to.tx, tz: to.tz });
+  } else {
+    if (from.via) points.push(from.via);
+    points.push(...routeAround(from.via ?? from, to.via ?? to));
+    if (to.via) points.push({ tx: to.tx, tz: to.tz });
+  }
   const walked = speed > 0 ? Math.max(0, sinceStart) * speed : Infinity;
   const at = alongPath(from, points, walked);
   return {
@@ -369,6 +335,7 @@ export function villagePlan(villager: VillagerRef, seconds: number, speed: numbe
     arrived: walked >= at.length,
     day,
     block,
+    needs: seg.needs,
   };
 }
 
