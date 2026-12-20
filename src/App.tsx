@@ -169,7 +169,6 @@ function AppContent() {
       <MintMeMiningService />
       <CoinEngravingService />
       <BrainChunkPreloader />
-      <BrainInviteConnection />
       <ManualConnectionRunner />
       {/* SWARM links navigate in-app so a Brain meeting keeps running. */}
       <SwarmLinkInterceptor />
@@ -258,10 +257,15 @@ function AppContent() {
 function AppScreen() {
   const location = useLocation();
   return (
-    <AppScreenErrorBoundary resetKey={location.key}>
-      <AppContent />
-      <WalkthroughModal />
-    </AppScreenErrorBoundary>
+    <>
+      {/* Outside the screen boundary: a screen that fails (for example a
+          Brain that cannot create WebGL) must not drop an invite mid-dial. */}
+      <BrainInviteConnection />
+      <AppScreenErrorBoundary resetKey={location.key}>
+        <AppContent />
+        <WalkthroughModal />
+      </AppScreenErrorBoundary>
+    </>
   );
 }
 

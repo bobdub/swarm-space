@@ -221,6 +221,9 @@ import { seatedTransform } from '@/lib/pub/seatLock';
 import { selfLearnable } from '@/lib/brain/agent/learnConsent';
 import { enqueueMemory } from '@/lib/brain/infinityMemory';
 import { causalNow, networkNow } from '@/lib/time/networkClock';
+import { hasWebGLSupport } from '@/lib/brain/webglSupport';
+import { BrainCanvasBoundary } from '@/components/brain/BrainCanvasBoundary';
+import { BrainNoWorldNotice } from '@/components/brain/BrainNoWorldNotice';
 import {
   isOverheadView,
   SPECTATOR_BACK_M,
@@ -1461,6 +1464,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     return isBrainEntryComplete();
   })();
   const [ready, setReady] = useState<boolean>(entryAlreadyComplete);
+  const [webglSupported] = useState(hasWebGLSupport);
   const [entryOpen, setEntryOpen] = useState<boolean>(!entryAlreadyComplete);
   // Gamepad → existing intent globals. No-op on mobile / Safari iOS.
   useGamepadIntent({
@@ -2694,8 +2698,10 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       <StarHuntHud />
       {starLogOpen && <StarLogPanel onClose={() => setStarLogOpen(false)} />}
 
-      {/* 3-D scene */}
-      {ready && <Canvas
+      {/* 3-D scene. Without WebGL (or if the world throws) only this view is
+          replaced, so chat, voice and an incoming invite keep running. */}
+      {ready && !webglSupported && <BrainNoWorldNotice reason="no-webgl" />}
+      {ready && webglSupported && <BrainCanvasBoundary><Canvas
         // The world keeps running behind a full-size screen share. Pausing
         // and resuming it on every open and close stalled the browser.
         dpr={canvasDpr}
@@ -2777,7 +2783,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         {selfId && <SelfAvatarBody selfId={selfId} username={user ? brainDisplayName(user) : 'You'} />}
         </Suspense>
         <RenderGovernorProbe />
-      </Canvas>}
+      </Canvas></BrainCanvasBoundary>}
 
       {/* Video grid — pops down beneath the camera button */}
       {ready && (
