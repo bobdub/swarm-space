@@ -31,6 +31,7 @@ import {
 import { VILLAGE_FOUNDED_MS, arrivalMs } from '../villageArrival';
 import { buildStage, homeFinished, homeProgress, hutPlacement } from '../villageHomes';
 import { homeBodyId } from '../villageHomeBlocks';
+import { HUT_R, HUT_ROOF_R, HUT_SETBACK_M } from '../villageHomeShape';
 import { seedFromString } from '../personalitySeed';
 import { INITIAL_NPCS } from '../seedCommunity';
 import { listNpcs, _resetRegistryForTest } from '../npcRegistry';
@@ -103,9 +104,10 @@ describe('home building on the shared clock', () => {
     for (const spec of INITIAL_NPCS) {
       const h = homeSpot(spec.name);
       const hut = hutPlacement(spec.name);
-      const door = [hut.tx + Math.sin(hut.yaw) * 0.95, hut.tz + Math.cos(hut.yaw) * 0.95];
+      const door = [hut.tx + Math.sin(hut.yaw) * HUT_R, hut.tz + Math.cos(hut.yaw) * HUT_R];
       expect(Math.hypot(door[0], door[1])).toBeLessThan(Math.hypot(hut.tx, hut.tz));
-      expect(Math.hypot(door[0] - h.tx, door[1] - h.tz)).toBeLessThan(0.5);
+      // The door step is one stride outside the doorway.
+      expect(Math.hypot(door[0] - h.tx, door[1] - h.tz)).toBeCloseTo(HUT_SETBACK_M - HUT_R, 6);
     }
   });
 });
@@ -143,7 +145,7 @@ describe('crafting makes home materials', () => {
     });
   });
 
-  it('lays out four signed stations clear of every home', () => {
+  it('gives the one workshop four bays, clear of every home', () => {
     const labels = craftStations().map((s) => s.label);
     expect(labels).toEqual(['Sawpit', 'Stonecutter', 'Brickworks', 'Thatcher']);
     for (const spec of INITIAL_NPCS) {
@@ -173,7 +175,7 @@ describe('villagers sleep inside finished homes', () => {
     vi.useRealTimers();
   });
 
-  it('hides every resting villager indoors and shows its finished home', () => {
+  it('rests every villager inside its finished home with the hearth lit', () => {
     startNpcTickScheduler();
     setEarthPoseTime(t);
     vi.advanceTimersByTime(250);
@@ -209,11 +211,11 @@ describe('home plots', () => {
     expect(plots.length).toBeGreaterThanOrEqual(NPC_CAP);
     const huts = plots.map((p) => {
       const r = Math.hypot(p.tx, p.tz);
-      return { x: p.tx * (1 + 1.3 / r), z: p.tz * (1 + 1.3 / r) };
+      return { x: p.tx * (1 + HUT_SETBACK_M / r), z: p.tz * (1 + HUT_SETBACK_M / r) };
     });
     for (let i = 0; i < huts.length; i++) {
       for (let j = i + 1; j < huts.length; j++) {
-        expect(Math.hypot(huts[i].x - huts[j].x, huts[i].z - huts[j].z)).toBeGreaterThan(2.8);
+        expect(Math.hypot(huts[i].x - huts[j].x, huts[i].z - huts[j].z)).toBeGreaterThan(HUT_ROOF_R * 2 + 1);
       }
     }
     const anchor = 'swarm-shared-village';

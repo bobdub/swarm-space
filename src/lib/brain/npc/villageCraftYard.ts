@@ -1,41 +1,50 @@
 /**
- * villageCraftYard — the village's four crafting stations, side by side
- * in a small yard between the village circle and the homes.
+ * villageCraftYard — the village's one shared workshop: a roofed bench
+ * east of the village circle, on the way to the homes, with a bay for
+ * each craft.
  *
  * Daytime crafters gather raw material from the world (rock from the
  * biome's boulders, clay and dirt dug beside home, fiber from the grass)
- * and work the Sawpit. On a building evening a villager goes to the
- * station for that evening's material and turns its raw stock into
- * something it can build with:
+ * and saw planks at the Sawpit bay. On a building evening a villager
+ * goes to the bay for that evening's material and turns its raw stock
+ * into something it can build with:
  *
  *   Stonecutter  rock          → dressed stone   (footing)
  *   Brickworks   clay + dirt   → mud bricks      (walls)
  *   Thatcher     fiber         → thatch          (roof)
  *   Sawpit       wood          → planks          (frame)
  *
- * Fixed positions on the shared village frame, so every device agrees.
- * Members may craft here too in a later step.
+ * One fixed position on the shared village frame, so every device
+ * agrees. The workshop belongs to the whole village: the heartbeat puts
+ * it back whenever it is missing and a villager is alive
+ * (`villageHomeBlocks.syncCraftYard`). Members may craft here too in a
+ * later step.
  */
 
 export type StationId = 'stonecutter' | 'brickworks' | 'thatcher' | 'sawpit';
 
 export interface CraftStation {
   id: StationId;
-  /** Words on its sign. */
+  /** Name of its bay. */
   label: string;
-  /** Tangent-plane centre (m from the village anchor). */
+  /** Tangent-plane centre of the bay (m from the village anchor). */
   tx: number;
   tz: number;
   /** Yaw (radians about local up) that turns its front (+z) to the village centre. */
   yaw: number;
 }
 
-/** Direction of the yard from the village centre (radians, in the tx/tz plane). */
-const YARD_ANGLE = (230 * Math.PI) / 180;
-/** Distance of the stations from the village centre (m). */
-const YARD_RADIUS_M = 8.6;
-/** Spacing between neighbouring stations along the arc (m). */
-const STATION_SPACING_M = 3.2;
+/** Words on the workshop's sign. */
+export const WORKSHOP_LABEL = 'Village Workshop';
+/** Centre of the workshop (m from the village anchor; +tx is east). */
+const WORKSHOP_TX = 27.5;
+const WORKSHOP_TZ = 6.5;
+/** Spacing between neighbouring bays along the bench (m). */
+export const BAY_SPACING_M = 1.5;
+/** Villagers on their way elsewhere keep this far from the workshop's centre (m). */
+export const WORKSHOP_CLEAR_M = 3.4;
+/** How far in front of the bench (towards the village centre) a villager turns in (m). */
+const APPROACH_M = WORKSHOP_CLEAR_M + 0.4;
 
 const ORDER: ReadonlyArray<{ id: StationId; label: string }> = [
   { id: 'sawpit', label: 'Sawpit' },
@@ -44,17 +53,45 @@ const ORDER: ReadonlyArray<{ id: StationId; label: string }> = [
   { id: 'thatcher', label: 'Thatcher' },
 ];
 
+export interface WorkshopSite {
+  tx: number;
+  tz: number;
+  /** Yaw that turns the bench's front (+z) to the village centre. */
+  yaw: number;
+  /** Unit vector from the village centre out through the workshop. */
+  ux: number;
+  uz: number;
+}
+
+/** Where the workshop stands. */
+export function workshopSite(): WorkshopSite {
+  const r = Math.hypot(WORKSHOP_TX, WORKSHOP_TZ);
+  const ux = WORKSHOP_TX / r;
+  const uz = WORKSHOP_TZ / r;
+  return { tx: WORKSHOP_TX, tz: WORKSHOP_TZ, yaw: Math.atan2(-ux, -uz), ux, uz };
+}
+
+/** Where a villager turns in to the bench: in front of it, clear of its roof posts. */
+export function workshopApproach(): { tx: number; tz: number } {
+  const w = workshopSite();
+  return { tx: w.tx - w.ux * APPROACH_M, tz: w.tz - w.uz * APPROACH_M };
+}
+
+/** Offset of bay `i` along the bench (m, local +x). */
+export function bayOffset(i: number): number {
+  return (i - (ORDER.length - 1) / 2) * BAY_SPACING_M;
+}
+
 let _stations: CraftStation[] | null = null;
 
-/** The four stations, in a fixed order. */
+/** The four bays of the workshop, in a fixed order along its bench. */
 export function craftStations(): CraftStation[] {
   if (_stations) return _stations;
-  const step = STATION_SPACING_M / YARD_RADIUS_M;
+  const w = workshopSite();
   _stations = ORDER.map((s, i) => {
-    const a = YARD_ANGLE + (i - (ORDER.length - 1) / 2) * step;
-    const ux = Math.cos(a);
-    const uz = Math.sin(a);
-    return { ...s, tx: ux * YARD_RADIUS_M, tz: uz * YARD_RADIUS_M, yaw: Math.atan2(-ux, -uz) };
+    const along = bayOffset(i);
+    // Local +x runs along (−uz, ux) once the bench faces the centre.
+    return { ...s, tx: w.tx - w.uz * along, tz: w.tz + w.ux * along, yaw: w.yaw };
   });
   return _stations;
 }
@@ -63,13 +100,11 @@ export function craftStation(id: StationId): CraftStation {
   return craftStations().find((s) => s.id === id)!;
 }
 
-/** Where `name` stands to work at a station: in front of it, a little to one side. */
+/** Where `name` stands to work at a bay: in front of it, a little to one side. */
 export function stationWorkSpot(id: StationId, name: string, side: number): { tx: number; tz: number } {
   const s = craftStation(id);
-  const r = Math.hypot(s.tx, s.tz) || 1;
-  const ux = s.tx / r;
-  const uz = s.tz / r;
-  // 1.1 m towards the centre (the front), up to ±0.6 m along the bench.
-  const along = (side * 2 - 1) * 0.6;
-  return { tx: s.tx - ux * 1.1 - uz * along, tz: s.tz - uz * 1.1 + ux * along };
+  const w = workshopSite();
+  // 1.1 m towards the centre (the front), up to ±0.45 m along the bench.
+  const along = (side * 2 - 1) * 0.45;
+  return { tx: s.tx - w.ux * 1.1 - w.uz * along, tz: s.tz - w.uz * 1.1 + w.ux * along };
 }

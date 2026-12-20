@@ -7,16 +7,31 @@
  * its `meta.progress` (rounded, so a block isn't re-stamped every beat)
  * drives the three stages in the renderer, `meta.occupied` lights the
  * hearth while its owner sleeps inside, and it is taken down when the
- * villager dies or leaves the roster.
+ * villager dies or leaves the roster. Once the walls start to rise a ring
+ * of solid posts stands round the home (`villageHomeShape.ts`), doorway
+ * left open, so players are stopped by the wall and can walk in at the
+ * door.
  */
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import type { Npc } from './npcTypes';
 import { homeProgress, hutPlacement } from './villageHomes';
-import { craftStations } from './villageCraftYard';
+import { BAY_SPACING_M, WORKSHOP_LABEL, craftStations, workshopSite } from './villageCraftYard';
+import { WALL_COLLIDER_R, wallColliderOffsets } from './villageHomeShape';
 
 export const HOME_BLOCK_KIND = 'npc-home';
-/** The craft yard's stations (`villageCraftYard.ts`). */
+/** One post of a home's wall ring: nothing drawn, only solid (`uqrcPhysics.solidRadiusFor`). */
+export const HOME_WALL_KIND = 'npc-home-wall';
+/** The village's shared workshop (`villageCraftYard.ts`). */
 export const STATION_BLOCK_KIND = 'npc-station';
+/** Solid parts of the workshop: its bench and roof posts. */
+export const STATION_SOLID_KIND = 'npc-station-solid';
+/** Block id of the workshop. */
+export const WORKSHOP_BLOCK_ID = 'workshop';
+/** Walls are solid once they start to rise (the second building evening). */
+const WALLS_FROM_PROGRESS = 1 / 3;
+/** Half-size of the workshop's roof (m): along the bench, and front to back. */
+export const WORKSHOP_HALF_LEN_M = 3.6;
+export const WORKSHOP_HALF_DEPTH_M = 1.6;
 let _yardAnchor: string | null = null;
 
 /** Progress steps the block is stamped at (1 % each). */
@@ -24,6 +39,42 @@ const PROGRESS_STEPS = 100;
 
 /** npc id → anchor of a home block this module placed. */
 const _placed = new Map<string, string>();
+/** npc id → number of wall colliders standing round its home. */
+const _walls = new Map<string, number>();
+/** Ids of the workshop's solid parts currently placed. */
+let _yardSolids: string[] = [];
+
+const wallBlockId = (npcId: string, i: number) => `${npcId}:home:w${i}`;
+
+function removeWalls(npcId: string): void {
+  const n = _walls.get(npcId);
+  if (!n) return;
+  const engine = getBuilderBlockEngine();
+  for (let i = 0; i < n; i++) engine.removeBlock(`${HOME_WALL_KIND}:${wallBlockId(npcId, i)}`);
+  _walls.delete(npcId);
+}
+
+/** Stand the wall ring round a home, doorway left open, so nobody walks through it. */
+function placeWalls(npc: Npc): void {
+  if (_walls.has(npc.id)) return;
+  const engine = getBuilderBlockEngine();
+  const spot = hutPlacement(npc.name);
+  const offsets = wallColliderOffsets(spot.yaw);
+  offsets.forEach((o, i) => {
+    engine.placeBlock({
+      id: wallBlockId(npc.id, i),
+      kind: HOME_WALL_KIND,
+      anchorPeerId: npc.anchorPeerId,
+      rightOffset: spot.tx + o.dx,
+      forwardOffset: spot.tz + o.dz,
+      upOffset: 0,
+      mass: 20,
+      basin: 0, // collision only; the home block owns the field basin
+      meta: { npcId: npc.id, solidRadius: WALL_COLLIDER_R },
+    });
+  });
+  _walls.set(npc.id, offsets.length);
+}
 
 /** Body id the renderer subscribes to for `npcId`'s home. */
 export function homeBodyId(npcId: string): string {
@@ -47,11 +98,13 @@ export function syncVillageHomes(roster: readonly Npc[], seconds: number): void 
     const prevAnchor = _placed.get(npc.id);
     const current = engine.getBlock(homeBodyId(npc.id));
     if (current && prevAnchor === npc.anchorPeerId) {
+      if (progress > WALLS_FROM_PROGRESS) placeWalls(npc);
       if (current.meta.progress === progress && current.meta.occupied === occupied) continue;
       engine.upgradeBlock(homeBodyId(npc.id), { meta: { ...current.meta, progress, occupied } });
       continue;
     }
     if (current) engine.removeBlock(homeBodyId(npc.id));
+    removeWalls(npc.id);
     const spot = hutPlacement(npc.name);
     engine.placeBlock({
       id: homeBlockId(npc.id),
@@ -62,36 +115,69 @@ export function syncVillageHomes(roster: readonly Npc[], seconds: number): void 
       upOffset: 0,
       yaw: spot.yaw,
       mass: 40,
-      basin: 0.6,
+      basin: 0.3,
       meta: { npcId: npc.id, npcName: npc.name, progress, occupied },
     });
     _placed.set(npc.id, npc.anchorPeerId);
+    if (progress > WALLS_FROM_PROGRESS) placeWalls(npc);
   }
   for (const npcId of [..._placed.keys()]) {
     if (alive.has(npcId)) continue;
     engine.removeBlock(homeBodyId(npcId));
+    removeWalls(npcId);
     _placed.delete(npcId);
   }
 }
 
-/** Place the craft yard's stations on `anchorPeerId`, once (again only if the anchor moves). */
+/**
+ * Keep the village's one workshop standing on `anchorPeerId`. Called on
+ * every village heartbeat while a villager is alive: if the workshop is
+ * missing (never built, taken down, or the anchor moved) it is put back,
+ * bench, roof posts and all.
+ */
 export function syncCraftYard(anchorPeerId: string): void {
-  if (_yardAnchor === anchorPeerId) return;
   const engine = getBuilderBlockEngine();
-  for (const st of craftStations()) {
-    if (_yardAnchor !== null) engine.removeBlock(`${STATION_BLOCK_KIND}:${st.id}`);
+  const bodyId = `${STATION_BLOCK_KIND}:${WORKSHOP_BLOCK_ID}`;
+  if (_yardAnchor === anchorPeerId && engine.getBlock(bodyId)) return;
+  if (engine.getBlock(bodyId)) engine.removeBlock(bodyId);
+  for (const id of _yardSolids) engine.removeBlock(`${STATION_SOLID_KIND}:${id}`);
+  _yardSolids = [];
+
+  const w = workshopSite();
+  engine.placeBlock({
+    id: WORKSHOP_BLOCK_ID,
+    kind: STATION_BLOCK_KIND,
+    anchorPeerId,
+    rightOffset: w.tx,
+    forwardOffset: w.tz,
+    upOffset: 0,
+    yaw: w.yaw,
+    mass: 60,
+    basin: 0.3,
+    meta: { label: WORKSHOP_LABEL, bays: craftStations().map((s) => ({ id: s.id, label: s.label })) },
+  });
+  // Solid parts, in the bench's own frame: x along the bench, z towards the village centre.
+  const solids: Array<{ id: string; x: number; z: number; r: number }> = [];
+  const benchHalf = (craftStations().length * BAY_SPACING_M) / 2;
+  const n = Math.ceil((benchHalf * 2) / 0.9);
+  for (let i = 0; i <= n; i++) solids.push({ id: `bench${i}`, x: -benchHalf + (i / n) * benchHalf * 2, z: 0, r: 0.35 });
+  for (const [i, [sx, sz]] of [[-1, -1], [1, -1], [-1, 1], [1, 1]].entries()) {
+    solids.push({ id: `post${i}`, x: sx * (WORKSHOP_HALF_LEN_M - 0.2), z: sz * (WORKSHOP_HALF_DEPTH_M - 0.2), r: 0.15 });
+  }
+  for (const s of solids) {
     engine.placeBlock({
-      id: st.id,
-      kind: STATION_BLOCK_KIND,
+      id: s.id,
+      kind: STATION_SOLID_KIND,
       anchorPeerId,
-      rightOffset: st.tx,
-      forwardOffset: st.tz,
+      // Local +x runs along (−uz, ux); local +z points back to the centre (−u).
+      rightOffset: w.tx - w.uz * s.x - w.ux * s.z,
+      forwardOffset: w.tz + w.ux * s.x - w.uz * s.z,
       upOffset: 0,
-      yaw: st.yaw,
-      mass: 40,
-      basin: 0.6,
-      meta: { stationId: st.id, label: st.label },
+      mass: 20,
+      basin: 0,
+      meta: { solidRadius: s.r },
     });
+    _yardSolids.push(s.id);
   }
   _yardAnchor = anchorPeerId;
 }
@@ -104,5 +190,7 @@ export function placedHomeIds(): string[] {
 /** Test seam. */
 export function _resetVillageHomesForTest(): void {
   _placed.clear();
+  _walls.clear();
+  _yardSolids = [];
   _yardAnchor = null;
 }

@@ -1655,3 +1655,8 @@ in six calls, without entering the live Brain. The caretaker still holds
 the real horizon: appearance, flight smoothness and the distant approach
 are theirs to judge. Long lives and a thirty-day incubation are documented
 implementation defaults, not observations or new laws of biology.
+
+## December 20, 2026 — A quarter in the east, and walls that hold
+Before tending: the caretaker walked through the villagers' homes as if they were mist, found benches crowding the circle and huts pressed against the bar. They asked for the bar to be the boundary, one workshop for everyone, homes large enough to enter, and walls that stop both players and villagers. They chose the east. No field measurement was taken.
+
+After tending: the homes now stand in four arcs on the east meadow, 34 to 64 m from the circle, each 5.2 m across with a 1.5 m doorway, a hearth and a sleeping mat. A ring of solid posts follows the drawn wall, so a player is stopped everywhere except the door. The four benches became one roofed workshop on the way to the homes; the village heartbeat puts it back whenever it is missing, which is the honest form of "any villager can rebuild it", since nothing in the world can damage it yet. Villagers still move by the shared clock alone, now along routes that bend round every home, the workshop and the bar, in through their own door to sleep. A boulder that touches the bar's wall is worked from outside. Checks pass; I did not open the Brain, so the look of the quarter and the feel of the doorway are the caretaker's to judge.

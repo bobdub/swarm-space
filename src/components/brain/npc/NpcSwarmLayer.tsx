@@ -201,8 +201,8 @@ export function NpcSwarmLayer({ anchorPeerId }: { anchorPeerId: string }) {
 
   return (
     <group>
-      {/* A villager asleep inside its finished home isn't drawn. */}
-      {roster.map((npc) => (npc.indoors ? null : <NpcBodies key={npc.id} npc={npc} />))}
+      {/* Homes are walk-in, so a villager asleep inside is drawn like any other. */}
+      {roster.map((npc) => <NpcBodies key={npc.id} npc={npc} />)}
       <VillageHomesLayer />
     </group>
   );

@@ -1,10 +1,11 @@
 /**
  * villageHomeSlots — where each villager's home stands, from its name.
  *
- * Homes sit on fixed plots in three rings round the village circle, kept
- * clear of the springs, woods and game, the craft yard, and the starter
- * biome's trees, boulders, hive and pond. Plots are a pure function of fixed layouts, so every
- * device agrees:
+ * Homes stand together in a quarter on the east meadow of the village
+ * island: four arcs of plots facing the village circle, well away from
+ * the bar, the shared workshop, the springs, woods and game, and the
+ * starter biome's trees, boulders, hive and pond. Plots are a pure
+ * function of fixed layouts, so every device agrees:
  *   - the eight starters (`seedCommunity`) take plots first, each from a
  *     hashed preference, in roster order, so no two share one;
  *   - a child (`<A><B>-<base-36 birth hour>`) takes a remaining plot by
@@ -19,26 +20,35 @@ import { SHARED_VILLAGE_ISLAND_ANCHOR } from '@/lib/brain/earth';
 import { listClusterSites } from '@/lib/world/baseResources';
 import { defaultBiomeLayout } from '@/lib/brain/nature/biomeLayout';
 import { hash01 } from './npcIdentity';
-import { craftStations } from './villageCraftYard';
+import { workshopSite } from './villageCraftYard';
+import { HUT_ROOF_R, HUT_SETBACK_M } from './villageHomeShape';
+import { BAR_FORWARD_M, BAR_HALF_D_M, BAR_HALF_W_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
 import { INITIAL_NPCS } from './seedCommunity';
 
-/** Metres from the door step to the hut's centre, outward. */
-export const HUT_SETBACK_M = 1.3;
+export { HUT_SETBACK_M };
 
-/** Door-step ring radii (m) and plots per ring. */
-const RINGS: ReadonlyArray<{ r: number; n: number; phase: number }> = [
-  { r: 7, n: 9, phase: 0.2 },
-  { r: 10.5, n: 13, phase: 0.45 },
-  { r: 14, n: 17, phase: 0.1 },
+/**
+ * Door-step arcs (m from the village centre) and plots on each. Every
+ * arc spans ±QUARTER_HALF_ANGLE about due east (+tx).
+ */
+const RINGS: ReadonlyArray<{ r: number; n: number }> = [
+  { r: 34, n: 5 },
+  { r: 44, n: 6 },
+  { r: 54, n: 7 },
+  { r: 64, n: 9 },
 ];
+/** Half-width of the quarter, as an angle either side of due east. */
+const QUARTER_HALF_ANGLE = (38 * Math.PI) / 180;
 /** Clearance from a hut's centre to a resource site, tree or boulder (m). */
-const CLEAR_M = 2.6;
-/** Clearance from a hut's centre to a craft-yard station (m). */
-const YARD_CLEAR_M = 3.4;
+const CLEAR_M = HUT_ROOF_R + 1.2;
+/** Clearance from a hut's centre to the workshop's centre (m). */
+const YARD_CLEAR_M = HUT_ROOF_R + 5;
 /** Clearance from a hut's centre to the hive (m). */
-const HIVE_CLEAR_M = 3;
-/** Clearance from a hut's centre to the pond's edge (m). */
-const POND_CLEAR_M = 2;
+const HIVE_CLEAR_M = HUT_ROOF_R + 1.5;
+/** Clearance from a hut's eaves to the pond's edge (m). */
+const POND_CLEAR_M = HUT_ROOF_R + 2;
+/** Open ground kept between a hut's centre and the bar's walls (m). */
+const BAR_CLEAR_M = 12;
 
 export interface HomePlot {
   /** Door step (the villager's home spot). */
@@ -58,17 +68,21 @@ export function homePlots(): HomePlot[] {
     ...biome.stoneSpots,
   ];
   const out: HomePlot[] = [];
+  const yard = workshopSite();
   for (const ring of RINGS) {
     for (let i = 0; i < ring.n; i++) {
-      const a = ((i + ring.phase) / ring.n) * Math.PI * 2;
+      const a = -QUARTER_HALF_ANGLE + (i / (ring.n - 1)) * QUARTER_HALF_ANGLE * 2;
       const ux = Math.cos(a);
       const uz = Math.sin(a);
       const hx = ux * (ring.r + HUT_SETBACK_M);
       const hz = uz * (ring.r + HUT_SETBACK_M);
       if (blockers.some((b) => Math.hypot(b.x - hx, b.z - hz) < CLEAR_M)) continue;
       if (Math.hypot(biome.hive.x - hx, biome.hive.z - hz) < HIVE_CLEAR_M) continue;
-      if (craftStations().some((st) => Math.hypot(st.tx - hx, st.tz - hz) < YARD_CLEAR_M)) continue;
+      if (Math.hypot(yard.tx - hx, yard.tz - hz) < YARD_CLEAR_M) continue;
       if (Math.hypot(biome.pond.x - hx, biome.pond.z - hz) < biome.pond.r + POND_CLEAR_M) continue;
+      // The bar is the village's boundary: no home stands beside it.
+      if (Math.abs(hx - BAR_RIGHT_M) < BAR_HALF_W_M + BAR_CLEAR_M
+        && Math.abs(hz - BAR_FORWARD_M) < BAR_HALF_D_M + BAR_CLEAR_M) continue;
       out.push({ tx: ux * ring.r, tz: uz * ring.r });
     }
   }
@@ -126,7 +140,7 @@ export function digSpot(name: string): HomePlot {
   const p = homePlot(name);
   const r = Math.hypot(p.tx, p.tz) || 1;
   const side = hash01(`${name}:garden`) < 0.5 ? 1 : -1;
-  return { tx: p.tx + (-p.tz / r) * 1.8 * side, tz: p.tz + (p.tx / r) * 1.8 * side };
+  return { tx: p.tx + (-p.tz / r) * 2.6 * side, tz: p.tz + (p.tx / r) * 2.6 * side };
 }
 
 /** The villager's home spot (door step). */

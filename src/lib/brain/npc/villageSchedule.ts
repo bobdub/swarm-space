@@ -29,9 +29,11 @@
  * sites (`baseResources.ts`), picked by hash rather than by local yield,
  * because yield is per-device state.
  *
- * Between blocks a villager walks a straight line in the village's
- * tangent plane (the geodesic at village scale, under 40 m) at its own
- * speed, leaving at the start of the block.
+ * Between blocks a villager walks in the village's tangent plane at its
+ * own speed, leaving at the start of the block, on a route that bends
+ * round every home, the workshop and the bar (`villagePaths.ts`). It
+ * enters its own home through the door and reaches the workshop from
+ * the front, so it never walks through a wall.
  */
 import {
   GAME_DAY_SECONDS,
@@ -46,7 +48,9 @@ import { listResourceSites, type ResourceKind } from '@/lib/world/baseResources'
 import { hash01 } from './npcIdentity';
 import { arrivalPoseSeconds } from './villageArrival';
 import { digSpot, homePlot } from './villageHomeSlots';
-import { stationWorkSpot, type StationId } from './villageCraftYard';
+import { stationWorkSpot, workshopApproach, type StationId } from './villageCraftYard';
+import { HUT_BED_BACK_M, HUT_SETBACK_M } from './villageHomeShape';
+import { alongPath, outsideBar, routeAround, type PathPoint } from './villagePaths';
 import type { NpcDrive, PersonalitySeed } from './npcTypes';
 
 type Place = 'home' | 'circle' | 'garden' | ResourceKind;
@@ -210,8 +214,35 @@ function craftWork(name: string, day: number, block: number): { station: Station
   return { day: DAY_CRAFTS[Math.floor(hash01(`${name}:${day}:${block}:craft`) * DAY_CRAFTS.length)] };
 }
 
-function stationSpot(id: StationId, name: string): { tx: number; tz: number; siteId: string } {
-  return { ...stationWorkSpot(id, name, hash01(`${name}:${id}:side`)), siteId: `${STATION_SITE_PREFIX}${id}` };
+/** A spot the routine sends a villager to. */
+interface Spot {
+  tx: number;
+  tz: number;
+  siteId: string | null;
+  /** Point the villager passes on its way in and out: its door step, or the front of the workshop. */
+  via?: PathPoint;
+}
+
+function stationSpot(id: StationId, name: string): Spot {
+  return {
+    ...stationWorkSpot(id, name, hash01(`${name}:${id}:side`)),
+    siteId: `${STATION_SITE_PREFIX}${id}`,
+    via: workshopApproach(),
+  };
+}
+
+/** True once the villager's home is finished at the start of `block` on `day`. */
+function homeDoneAt(name: string, day: number, block: number): boolean {
+  const k = day - firstBuildDay(name);
+  return k >= BUILD_EVENINGS || (k === BUILD_EVENINGS - 1 && DAY_PLAN[block].start >= NIGHT_REST_H);
+}
+
+/** Where the villager rests inside its finished home: behind the hearth, reached through the door. */
+export function bedSpot(name: string): { tx: number; tz: number } {
+  const h = homeSpot(name);
+  const r = Math.hypot(h.tx, h.tz) || 1;
+  const d = HUT_SETBACK_M + HUT_BED_BACK_M;
+  return { tx: h.tx + (h.tx / r) * d, tz: h.tz + (h.tz / r) * d };
 }
 
 /** The two work drives a personality leans toward, strongest first. */
@@ -255,7 +286,7 @@ export function homeSpot(name: string): { tx: number; tz: number } {
   return { tx: p.tx, tz: p.tz };
 }
 
-function spotFor(name: string, drive: NpcDrive, day: number, block: number): { tx: number; tz: number; siteId: string | null } {
+function spotFor(name: string, drive: NpcDrive, day: number, block: number): Spot {
   let place: Place = placeFor(drive);
   if (drive === 'craft') {
     const work = craftWork(name, day, block);
@@ -264,13 +295,17 @@ function spotFor(name: string, drive: NpcDrive, day: number, block: number): { t
     if (work.day === 'clay') return { ...digSpot(name), siteId: `${DIG_SITE_PREFIX}${name}` };
     place = work.day;
   }
-  if (place === 'home') return { ...homeSpot(name), siteId: null };
+  if (place === 'home') {
+    // Meals and building are at the door; sleep is inside once there is an inside.
+    if (drive === 'rest' && homeDoneAt(name, day, block)) return { ...bedSpot(name), siteId: null, via: homeSpot(name) };
+    return { ...homeSpot(name), siteId: null };
+  }
   if (place === 'garden') {
     // Beside the hut, to one side of the door, not inside it.
     const h = homeSpot(name);
     const r = Math.hypot(h.tx, h.tz) || 1;
     const side = hash01(`${name}:garden`) < 0.5 ? -1 : 1;
-    return { tx: h.tx + (-h.tz / r) * 2 * side, tz: h.tz + (h.tx / r) * 2 * side, siteId: null };
+    return { tx: h.tx + (-h.tz / r) * 2.6 * side, tz: h.tz + (h.tx / r) * 2.6 * side, siteId: null };
   }
   if (place === 'circle') {
     const a = hash01(`${name}:circle`) * Math.PI * 2;
@@ -281,8 +316,7 @@ function spotFor(name: string, drive: NpcDrive, day: number, block: number): { t
   const site = sites[Math.floor(hash01(`${name}:${day}:${block}:site`) * sites.length)];
   const a = hash01(`${name}:${site.id}:stand`) * Math.PI * 2;
   return {
-    tx: site.tx + Math.cos(a) * SITE_SPREAD_M,
-    tz: site.tz + Math.sin(a) * SITE_SPREAD_M,
+    ...outsideBar({ tx: site.tx + Math.cos(a) * SITE_SPREAD_M, tz: site.tz + Math.sin(a) * SITE_SPREAD_M }),
     siteId: site.id,
   };
 }
@@ -320,15 +354,19 @@ export function villagePlan(villager: VillagerRef, seconds: number, speed: numbe
   const from = spotFor(name, driveOf(name, DAY_PLAN[prevBlock], work, prevDay), prevDay, prevBlock);
 
   const sinceStart = ((hour - DAY_PLAN[block].start) / 24) * GAME_DAY_SECONDS;
-  const dist = Math.hypot(to.tx - from.tx, to.tz - from.tz);
-  const travel = speed > 0 ? dist / speed : 0;
-  const f = travel <= 0 ? 1 : Math.min(1, Math.max(0, sinceStart / travel));
+  // Out through the last spot's door, round whatever stands between, in through the next one's.
+  const points: PathPoint[] = [];
+  if (from.via) points.push(from.via);
+  points.push(...routeAround(from.via ?? from, to.via ?? to));
+  if (to.via) points.push({ tx: to.tx, tz: to.tz });
+  const walked = speed > 0 ? Math.max(0, sinceStart) * speed : Infinity;
+  const at = alongPath(from, points, walked);
   return {
     drive,
     siteId: to.siteId,
-    tx: from.tx + (to.tx - from.tx) * f,
-    tz: from.tz + (to.tz - from.tz) * f,
-    arrived: f >= 1,
+    tx: at.tx,
+    tz: at.tz,
+    arrived: walked >= at.length,
     day,
     block,
   };

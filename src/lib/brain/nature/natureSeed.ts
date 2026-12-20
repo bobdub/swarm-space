@@ -19,6 +19,7 @@ import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { buildGrowthLayout, registerGrowthLayout } from '@/lib/brain/nature/natureGrowth';
 import { NATURE_CATALOG } from './natureCatalog';
 import { homeHutSpots } from '@/lib/brain/npc/villageHomeSlots';
+import { workshopSite } from '@/lib/brain/npc/villageCraftYard';
 import { defaultBiomeLayout, type PlaceArgs } from './biomeLayout';
 
 export { biomeTreeSpots, defaultBiomeLayout, STONE_COUNT, WORKER_BEES, type BiomeLayout, type PlaceArgs } from './biomeLayout';
@@ -67,7 +68,9 @@ export function seedDefaultBiome(anchorPeerId: string): SeededBiome {
         { c: { x: 0, z: 0 }, r: 8 },
         ...stoneSpots.map((c) => ({ c, r: 1.8 })),
         // Villager home plots (huts stand there once built).
-        ...homeHutSpots().map((c) => ({ c, r: 2.2 })),
+        ...homeHutSpots().map((c) => ({ c, r: 4.2 })),
+        // The shared workshop.
+        { c: { x: workshopSite().tx, z: workshopSite().tz }, r: 6 },
       ],
     ),
     starters: trees.map((t) => ({ id: `tree:${t.id}`, x: t.x, z: t.z })),

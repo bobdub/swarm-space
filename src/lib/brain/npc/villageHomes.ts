@@ -27,7 +27,7 @@ import {
   villagerClock,
 } from './villageSchedule';
 import type { InventoryKind } from './npcChemistry';
-import { HUT_SETBACK_M } from './villageHomeSlots';
+import { HUT_SETBACK_M } from './villageHomeShape';
 
 export { HUT_SETBACK_M };
 

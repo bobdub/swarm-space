@@ -23,6 +23,8 @@ Status cleanup: December 19, 2026. Checked items below record completed implemen
 
 ## Completed implementation
 
+- [x] Rebuild the NPC village: homes moved to an east quarter away from the bar, enlarged to walk-in size with solid walls and an open doorway, one shared roofed workshop that is put back when missing, and villager routes that bend round homes, the workshop and the bar. 363 village/world/nature checks pass; look and feel in the live Brain remain for user review.
+
 - [x] Add polar dragons: both share the farthest-pole icy roost (South), two-life cap, 100-game-year stored fertilization, lone-survivor egg succession, shared-clock flight and map landmark. 31 placement/lifecycle/evolution checks pass; actual geometry renders in isolation at six animal draw calls. Procedural appearance and real-device flight remain for user review; no live Brain opened.
 
 - [x] Finish Cromo lineage: persisted anchors/coins, epoch and generation on Chain Braids, blockchain guidance and Memory Garden are present; focused lineage regressions pass. Live two-device mining remains separate above.

@@ -10,6 +10,7 @@ import { registerPubAnchor, registerPubSeatAnchor } from '@/lib/world/pubAnchors
 import { useActiveTableId } from '@/lib/pub/activeTableStore';
 import { barStoolOffsets, barStoolTableId, counterColliderOffsets } from '@/lib/pub/barStools';
 import { PubLeaveHold } from '@/components/pub/PubLeaveHold';
+import { BAR_FORWARD_M, BAR_HALF_D_M, BAR_HALF_W_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
 import { BarSignArt, DonorLeaderboardBoard, DrinksMenuBoard, BAR_SIGN_ASPECT } from '@/components/brain/BarSignage';
 import { StarChartBoard } from '@/components/brain/StarChartBoard';
 import { setIndoors } from '@/lib/brain/starHuntStore';
@@ -32,8 +33,8 @@ import { useFrame } from '@react-three/fiber';
 // Sized for future fit-out: bar counter along the back wall, a cluster
 // of tables + stools in the middle, a games nook to one side, and
 // plenty of circulation space for avatars.
-const HALF_W = 12;     // half-width along right axis (X) → 24 m wide
-const HALF_D = 10;     // half-depth along forward axis (Z) → 20 m deep
+const HALF_W = BAR_HALF_W_M; // half-width along right axis (X) → 24 m wide
+const HALF_D = BAR_HALF_D_M; // half-depth along forward axis (Z) → 20 m deep
 const WALL_H = 4.0;    // wall height
 const WALL_T = 0.5;    // wall thickness
 const SEG_LEN = 2.5;   // length of one wall segment / basin spacing
@@ -178,8 +179,8 @@ function buildSegments(): SegmentSpec[] {
 
 export const SurfaceBar = memo(function SurfaceBar({
   anchorPeerId,
-  rightOffset = -22,
-  forwardOffset = 26,
+  rightOffset = BAR_RIGHT_M,
+  forwardOffset = BAR_FORWARD_M,
   id = 'bar-01',
 }: {
   anchorPeerId: string;

@@ -1,6 +1,6 @@
 /**
- * VillageHomesLayer — draws each villager's home, and the craft yard's
- * signed stations, from their builder blocks.
+ * VillageHomesLayer — draws each villager's home, and the village's one
+ * shared workshop, from their builder blocks.
  *
  * Read-only: `villageHomeBlocks` places and updates the blocks from the
  * shared clock; this only draws them. A round hut, door on local +z
@@ -9,8 +9,9 @@
  *   0 – ⅓  stone footing ring and wood frame posts rise
  *   ⅓ – ⅔  clay and dirt brick walls rise, leaving a doorway
  *   ⅔ – 1  fiber thatch roof settles on
- * While the owner sleeps inside (`meta.occupied`) the doorway glows with
- * the hearth fire. No lights are added (a light per hut costs every
+ * The home is big enough to walk into (`villageHomeShape.ts`): an open
+ * doorway, a hearth and a sleeping mat. While the owner sleeps inside
+ * (`meta.occupied`) the hearth fire is lit. No lights are added (a light per hut costs every
  * material in the scene); the glow is emissive.
  */
 import { useEffect, useMemo, useState } from 'react';
@@ -19,15 +20,20 @@ import { getBuilderBlockEngine, type BuilderBlock } from '@/lib/brain/builderBlo
 import { BuilderBlockView } from '@/components/brain/builder/BuilderBlockView';
 import { HOME_BLOCK_KIND, STATION_BLOCK_KIND } from '@/lib/brain/npc/villageHomeBlocks';
 import { Text } from '@/components/brain/SafeText';
+import * as SHAPE from '@/lib/brain/npc/villageHomeShape';
+import { bayOffset, BAY_SPACING_M } from '@/lib/brain/npc/villageCraftYard';
+import { WORKSHOP_HALF_DEPTH_M, WORKSHOP_HALF_LEN_M } from '@/lib/brain/npc/villageHomeBlocks';
 
-const HUT_R = 0.95;
-const WALL_H = 1.15;
-const ROOF_H = 1.0;
-const ROOF_R = 1.25;
-const POSTS = 6;
+const HUT_R = SHAPE.HUT_R;
+const WALL_H = SHAPE.HUT_WALL_H;
+const ROOF_H = SHAPE.HUT_ROOF_H;
+const ROOF_R = SHAPE.HUT_ROOF_R;
+const POSTS = 10;
 /** Doorway width as an angle of the wall ring (radians). */
-const DOOR_GAP = 0.7;
-const DOOR_H = 1.0;
+const DOOR_GAP = SHAPE.HUT_DOOR_ANGLE;
+const DOOR_H = SHAPE.HUT_DOOR_H;
+/** Wall thickness (m). */
+const WALL_T = 0.3;
 
 const STONE = '#8d8a83';
 const WOOD = '#7a4f2a';
@@ -56,58 +62,77 @@ function Hut({ progress, occupied }: { progress: number; occupied: boolean }) {
   }, []);
   const postH = (WALL_H - 0.02) * frame;
 
+  const doorHalf = Math.sin(DOOR_GAP / 2) * HUT_R;
+  const wallH = WALL_H * walls;
   return (
     <group>
-      {/* Stone footing: a low ring, laid first. */}
-      <mesh position={[0, 0.04, 0]} scale={[1, Math.max(0.05, Math.min(1, frame * 3)), 1]} receiveShadow castShadow>
-        <cylinderGeometry args={[HUT_R + 0.12, HUT_R + 0.16, 0.18, 20, 1]} />
-        <meshStandardMaterial color={STONE} roughness={0.95} />
+      {/* Stone footing: a low ring, laid first, open at the door. */}
+      <mesh position={[0, 0.06, 0]} scale={[1, Math.max(0.05, Math.min(1, frame * 3)), 1]} receiveShadow castShadow>
+        <cylinderGeometry args={[HUT_R + 0.25, HUT_R + 0.3, 0.2, 28, 1, true, DOOR_GAP / 2, Math.PI * 2 - DOOR_GAP]} />
+        <meshStandardMaterial color={STONE} roughness={0.95} side={THREE.DoubleSide} />
+      </mesh>
+      {/* Packed-earth floor. */}
+      <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <circleGeometry args={[HUT_R + 0.2, 28]} />
+        <meshStandardMaterial color="#6f5a43" roughness={1} />
       </mesh>
       {/* Wood frame: posts rise through the first evening. */}
       {postH > 0.02 && posts.map(([x, z], i) => (
         <mesh key={i} position={[x, 0.1 + postH / 2, z]} castShadow>
-          <boxGeometry args={[0.09, postH, 0.09]} />
+          <boxGeometry args={[0.16, postH, 0.16]} />
           <meshStandardMaterial color={WOOD} roughness={0.85} />
         </mesh>
       ))}
       {/* Lintel over the doorway, once the frame is up. */}
       {frame >= 1 && (
-        <mesh position={[0, 0.1 + DOOR_H + 0.05, HUT_R]} castShadow>
-          <boxGeometry args={[Math.sin(DOOR_GAP / 2) * HUT_R * 2 + 0.12, 0.08, 0.1]} />
+        <mesh position={[0, 0.1 + DOOR_H + 0.08, Math.cos(DOOR_GAP / 2) * HUT_R]} castShadow>
+          <boxGeometry args={[doorHalf * 2 + 0.3, 0.16, 0.2]} />
           <meshStandardMaterial color={WOOD} roughness={0.85} />
         </mesh>
       )}
-      {/* Brick walls: rise course by course, doorway left open on +z. */}
-      {walls > 0.01 && (
-        <mesh position={[0, 0.1 + (WALL_H * walls) / 2, 0]} castShadow receiveShadow>
-          <cylinderGeometry args={[HUT_R, HUT_R, WALL_H * walls, 24, 1, true, DOOR_GAP / 2, Math.PI * 2 - DOOR_GAP]} />
-          <meshStandardMaterial color={CLAY} roughness={0.95} side={THREE.DoubleSide} />
+      {/* Brick walls: rise course by course, doorway left open on +z. An
+          outer and an inner face, so the wall has thickness from inside too. */}
+      {walls > 0.01 && [HUT_R + WALL_T / 2, HUT_R - WALL_T / 2].map((r, i) => (
+        <mesh key={i} position={[0, 0.1 + wallH / 2, 0]} castShadow={i === 0} receiveShadow>
+          <cylinderGeometry args={[r, r, wallH, 32, 1, true, DOOR_GAP / 2, Math.PI * 2 - DOOR_GAP]} />
+          <meshStandardMaterial color={i === 0 ? CLAY : '#b98258'} roughness={0.95} side={THREE.DoubleSide} />
         </mesh>
-      )}
+      ))}
       {/* Above the doorway, once the walls reach it. */}
-      {walls >= 1 && (
-        <mesh position={[0, 0.1 + DOOR_H + 0.1 + (WALL_H - DOOR_H - 0.1) / 2, 0]} castShadow>
-          <cylinderGeometry args={[HUT_R, HUT_R, Math.max(0.01, WALL_H - DOOR_H - 0.1), 8, 1, true, -DOOR_GAP / 2, DOOR_GAP]} />
+      {walls >= 1 && WALL_H - DOOR_H - 0.16 > 0.02 && (
+        <mesh position={[0, 0.1 + DOOR_H + 0.16 + (WALL_H - DOOR_H - 0.16) / 2, 0]} castShadow>
+          <cylinderGeometry args={[HUT_R, HUT_R, WALL_H - DOOR_H - 0.16, 8, 1, true, -DOOR_GAP / 2, DOOR_GAP]} />
           <meshStandardMaterial color={CLAY} roughness={0.95} side={THREE.DoubleSide} />
         </mesh>
       )}
-      {/* Doorway: dark inside, warm with the hearth while someone sleeps. */}
+      {/* Inside, once the walls are up: a hearth in the middle and a sleeping mat at the back. */}
       {walls >= 1 && (
-        <mesh position={[0, 0.1 + DOOR_H / 2, HUT_R - 0.06]}>
-          <planeGeometry args={[Math.sin(DOOR_GAP / 2) * HUT_R * 2 - 0.04, DOOR_H]} />
-          <meshStandardMaterial
-            color={occupied ? HEARTH : DOOR_DARK}
-            emissive={occupied ? HEARTH : '#000000'}
-            emissiveIntensity={occupied ? 1.6 : 0}
-            roughness={1}
-          />
-        </mesh>
+        <group>
+          <mesh position={[0, 0.1, 0.25]} receiveShadow>
+            <cylinderGeometry args={[0.42, 0.46, 0.14, 12]} />
+            <meshStandardMaterial color={STONE} roughness={0.95} />
+          </mesh>
+          <mesh position={[0, 0.2, 0.25]}>
+            <coneGeometry args={[0.24, occupied ? 0.5 : 0.12, 8]} />
+            <meshStandardMaterial
+              color={occupied ? HEARTH : DOOR_DARK}
+              emissive={occupied ? HEARTH : '#000000'}
+              emissiveIntensity={occupied ? 2.2 : 0}
+              roughness={1}
+            />
+          </mesh>
+          <mesh position={[-1.25, 0.08, -0.9]} rotation={[0, 0.5, 0]} receiveShadow>
+            <boxGeometry args={[0.8, 0.08, 1.8]} />
+            <meshStandardMaterial color={THATCH} roughness={1} />
+          </mesh>
+        </group>
       )}
-      {/* Thatch roof: settles on through the last evening. */}
+      {/* Thatch roof: settles on through the last evening. Drawn on both
+          faces so it is a ceiling from inside. */}
       {roof > 0.01 && (
-        <mesh position={[0, 0.1 + WALL_H + (ROOF_H * roof) / 2 - 0.05, 0]} castShadow>
-          <coneGeometry args={[ROOF_R * (0.5 + 0.5 * roof), ROOF_H * roof, 20, 1]} />
-          <meshStandardMaterial color={THATCH} roughness={1} />
+        <mesh position={[0, 0.1 + WALL_H + (ROOF_H * roof) / 2 - 0.08, 0]} castShadow>
+          <coneGeometry args={[ROOF_R * (0.5 + 0.5 * roof), ROOF_H * roof, 24, 1, true]} />
+          <meshStandardMaterial color={THATCH} roughness={1} side={THREE.DoubleSide} />
         </mesh>
       )}
     </group>
@@ -128,19 +153,15 @@ function HomeView({ bodyId }: { bodyId: string }) {
 
 const BRICK = '#9b4a2c';
 
-/** A wooden sign on a post, beside the bench, its board facing the village. */
-function StationSign({ label }: { label: string }) {
+/** The workshop's own sign, over the middle of its front eave. */
+function WorkshopSign({ label }: { label: string }) {
   return (
-    <group position={[0.95, 0, 0.15]}>
-      <mesh position={[0, 0.8, 0]} castShadow>
-        <boxGeometry args={[0.07, 1.6, 0.07]} />
-        <meshStandardMaterial color={WOOD} roughness={0.85} />
-      </mesh>
-      <mesh position={[0, 1.55, 0.05]} castShadow>
-        <boxGeometry args={[1.0, 0.3, 0.05]} />
+    <group position={[0, 2.25, WORKSHOP_HALF_DEPTH_M + 0.12]}>
+      <mesh castShadow>
+        <boxGeometry args={[2.6, 0.42, 0.06]} />
         <meshStandardMaterial color="#c49a63" roughness={0.9} />
       </mesh>
-      <Text position={[0, 1.55, 0.085]} fontSize={0.14} color="#2a1a0d" anchorX="center" anchorY="middle" maxWidth={0.95}>
+      <Text position={[0, 0, 0.04]} fontSize={0.2} color="#2a1a0d" anchorX="center" anchorY="middle" maxWidth={2.5}>
         {label}
       </Text>
     </group>
@@ -218,22 +239,58 @@ function StationProps({ id }: { id: string }) {
   );
 }
 
-/** A workbench with its tools and stock, and a sign saying what it is. */
-function Station({ id, label }: { id: string; label: string }) {
+const BAY_IDS = ['sawpit', 'stonecutter', 'brickworks', 'thatcher'] as const;
+
+/**
+ * The village's one workshop: a thatched lean-to over a long bench with a
+ * bay for each craft, open at the front (local +z, towards the village).
+ */
+function Workshop({ label }: { label: string }) {
+  const benchLen = BAY_IDS.length * BAY_SPACING_M + 0.4;
+  const px = WORKSHOP_HALF_LEN_M - 0.2;
+  const pz = WORKSHOP_HALF_DEPTH_M - 0.2;
+  const legs: Array<[number, number]> = [];
+  for (let i = 0; i <= BAY_IDS.length; i++) {
+    const x = -benchLen / 2 + 0.1 + (i / BAY_IDS.length) * (benchLen - 0.2);
+    legs.push([x, -0.28], [x, 0.28]);
+  }
   return (
     <group>
+      {/* Trodden floor. */}
+      <mesh position={[0, 0.03, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[WORKSHOP_HALF_LEN_M * 2, WORKSHOP_HALF_DEPTH_M * 2 + 1.6]} />
+        <meshStandardMaterial color="#6f5a43" roughness={1} />
+      </mesh>
+      {/* Roof posts: tall at the front (+z), shorter at the back. */}
+      {[[-px, -pz, 2.3], [px, -pz, 2.3], [-px, pz, 2.9], [px, pz, 2.9]].map(([x, z, h], i) => (
+        <mesh key={i} position={[x, h / 2, z]} castShadow>
+          <boxGeometry args={[0.18, h, 0.18]} />
+          <meshStandardMaterial color={WOOD} roughness={0.85} />
+        </mesh>
+      ))}
+      {/* Thatch roof, pitched down to the back. */}
+      <mesh position={[0, 2.68, 0]} rotation={[-Math.atan2(0.6, pz * 2), 0, 0]} castShadow>
+        <boxGeometry args={[WORKSHOP_HALF_LEN_M * 2 + 0.5, 0.16, WORKSHOP_HALF_DEPTH_M * 2 + 0.7]} />
+        <meshStandardMaterial color={THATCH} roughness={1} />
+      </mesh>
+      {/* One long bench. */}
       <mesh position={[0, 0.72, 0]} castShadow receiveShadow>
-        <boxGeometry args={[1.4, 0.08, 0.6]} />
+        <boxGeometry args={[benchLen, 0.08, 0.7]} />
         <meshStandardMaterial color="#8a5a32" roughness={0.85} />
       </mesh>
-      {[[-0.62, -0.24], [0.62, -0.24], [-0.62, 0.24], [0.62, 0.24]].map(([x, z], i) => (
+      {legs.map(([x, z], i) => (
         <mesh key={i} position={[x, 0.35, z]} castShadow>
           <boxGeometry args={[0.07, 0.7, 0.07]} />
           <meshStandardMaterial color={WOOD} roughness={0.85} />
         </mesh>
       ))}
-      <StationProps id={id} />
-      <StationSign label={label} />
+      {/* Each craft's tools on the bench and stock under it. */}
+      {BAY_IDS.map((id, i) => (
+        <group key={id} position={[bayOffset(i) + 0.35, 0, 0]}>
+          <StationProps id={id} />
+        </group>
+      ))}
+      <WorkshopSign label={label} />
     </group>
   );
 }
@@ -243,7 +300,7 @@ function StationView({ bodyId }: { bodyId: string }) {
     <BuilderBlockView bodyId={bodyId}>
       {(block) => (
         <group rotation={[0, block.yaw, 0]}>
-          <Station id={String(block.meta.stationId ?? '')} label={String(block.meta.label ?? '')} />
+          <Workshop label={String(block.meta.label ?? '')} />
         </group>
       )}
     </BuilderBlockView>
