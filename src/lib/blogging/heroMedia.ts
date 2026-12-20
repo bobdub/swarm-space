@@ -20,6 +20,8 @@ export interface BlogHeroMedia {
   url: string;
   kind: "image" | "video";
   mime: string;
+  /** Attachment this media was decrypted from, so reloads can reuse it. */
+  manifestId?: string;
 }
 
 export interface BlogHeroLoadResult {
@@ -30,22 +32,50 @@ export interface BlogHeroLoadResult {
   pendingManifestIds: string[];
 }
 
+export interface BlogMediaLoadResult {
+  /** Every displayable attachment that could be decrypted, in attachment order. */
+  media: BlogHeroMedia[];
+  pendingManifestIds: string[];
+}
+
+export interface BlogMediaLoadOptions {
+  /**
+   * Media already decrypted on an earlier pass, keyed by manifest id. These are
+   * returned as-is instead of being decrypted again, so retries while other
+   * attachments are still syncing keep the same blob URLs.
+   */
+  reuse?: ReadonlyMap<string, BlogHeroMedia>;
+  /** Stop after this many displayable items (the hero needs only one). */
+  limit?: number;
+}
+
 /**
- * Resolve the best banner hero for a blog post from local store / mesh.
- * Accepts both images and short video clips — the first attachment of a
- * displayable type wins, so authors control the banner by attachment order.
+ * Resolve every displayable attachment (images and short video clips) of a
+ * blog post from local store / mesh, in the order the author attached them.
+ * The first item is the banner; the rest belong in the post's gallery.
  */
-export async function loadBlogHeroImage(
+export async function loadBlogMedia(
   manifestIds: string[] | undefined,
   ensureManifest: EnsureManifestFn,
-): Promise<BlogHeroLoadResult> {
+  options: BlogMediaLoadOptions = {},
+): Promise<BlogMediaLoadResult> {
   if (!Array.isArray(manifestIds) || manifestIds.length === 0) {
-    return { heroUrl: null, hero: null, pendingManifestIds: [] };
+    return { media: [], pendingManifestIds: [] };
   }
 
+  const { reuse, limit = Infinity } = options;
+  const media: BlogHeroMedia[] = [];
   const pendingManifestIds = new Set<string>();
 
   for (const manifestId of manifestIds) {
+    if (media.length >= limit) break;
+
+    const reused = reuse?.get(manifestId);
+    if (reused) {
+      media.push(reused);
+      continue;
+    }
+
     let manifest = await get<StoredManifest>("manifests", manifestId);
     const manifestIncomplete = !manifest?.fileKey || !manifest?.chunks?.length;
 
@@ -82,25 +112,38 @@ export async function loadBlogHeroImage(
       };
       const blob = await decryptAndReassembleFile(decryptableManifest, fileKey);
       reportDeliveryEvent({ kind: 'manifest-resolved', manifestId });
-      const url = URL.createObjectURL(blob);
-      return {
-        heroUrl: url,
-        hero: { url, kind, mime },
-        pendingManifestIds: Array.from(pendingManifestIds),
-      };
+      media.push({ url: URL.createObjectURL(blob), kind, mime, manifestId });
     } catch (error) {
       // Chunks may not have arrived yet — this is expected during P2P sync.
       // Demote to debug to avoid console spam on the explore feed.
-      console.debug(`[BlogHero] Manifest ${manifestId} pending sync:`, error);
+      console.debug(`[BlogMedia] Manifest ${manifestId} pending sync:`, error);
       pendingManifestIds.add(manifestId);
       reportDeliveryEvent({ kind: 'manifest-pending', manifestId });
       reportDeliveryEvent({ kind: 'decrypt-retry', manifestId });
     }
   }
 
-  return {
-    heroUrl: null,
-    hero: null,
-    pendingManifestIds: Array.from(pendingManifestIds),
-  };
+  return { media, pendingManifestIds: Array.from(pendingManifestIds) };
+}
+
+/**
+ * Resolve the best banner hero for a blog post from local store / mesh.
+ * Accepts both images and short video clips — the first attachment of a
+ * displayable type wins, so authors control the banner by attachment order.
+ */
+export async function loadBlogHeroImage(
+  manifestIds: string[] | undefined,
+  ensureManifest: EnsureManifestFn,
+): Promise<BlogHeroLoadResult> {
+  const { media, pendingManifestIds } = await loadBlogMedia(manifestIds, ensureManifest, { limit: 1 });
+  const hero = media[0] ?? null;
+  return { heroUrl: hero?.url ?? null, hero, pendingManifestIds };
+}
+
+/** Revoke blob URLs in `previous` that are no longer present in `next`. */
+export function revokeDroppedMedia(previous: BlogHeroMedia[], next: BlogHeroMedia[]): void {
+  const keep = new Set(next.map((item) => item.url));
+  for (const item of previous) {
+    if (!keep.has(item.url)) URL.revokeObjectURL(item.url);
+  }
 }

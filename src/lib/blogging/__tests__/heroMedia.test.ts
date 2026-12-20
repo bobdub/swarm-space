@@ -15,7 +15,7 @@ vi.mock("@/lib/pipeline/deliveryTelemetry", () => ({
   reportDeliveryEvent: vi.fn(),
 }));
 
-import { loadBlogHeroImage } from "../heroMedia";
+import { loadBlogHeroImage, loadBlogMedia } from "../heroMedia";
 
 function makeManifest(fileId: string, mime: string) {
   return { fileId, mime, size: 10, originalName: fileId, fileKey: "k", chunks: [{ id: "c1" }] };
@@ -30,7 +30,7 @@ describe("loadBlogHeroImage", () => {
   it("resolves a video manifest as a video hero", async () => {
     manifests.set("v1", makeManifest("v1", "video/mp4"));
     const res = await loadBlogHeroImage(["v1"], async () => null);
-    expect(res.hero).toEqual({ url: "blob:hero", kind: "video", mime: "video/mp4" });
+    expect(res.hero).toEqual({ url: "blob:hero", kind: "video", mime: "video/mp4", manifestId: "v1" });
     expect(res.heroUrl).toBe("blob:hero");
   });
 
@@ -44,5 +44,39 @@ describe("loadBlogHeroImage", () => {
     manifests.set("p1", makeManifest("p1", "application/pdf"));
     const res = await loadBlogHeroImage(["p1"], async () => null);
     expect(res.hero).toBeNull();
+  });
+});
+
+describe("loadBlogMedia", () => {
+  beforeEach(() => {
+    manifests.clear();
+    let n = 0;
+    globalThis.URL.createObjectURL = vi.fn(() => `blob:m${++n}`) as unknown as typeof URL.createObjectURL;
+  });
+
+  it("returns every picture and clip in attachment order", async () => {
+    manifests.set("i1", makeManifest("i1", "image/png"));
+    manifests.set("p1", makeManifest("p1", "application/pdf"));
+    manifests.set("i2", makeManifest("i2", "image/jpeg"));
+    const res = await loadBlogMedia(["i1", "p1", "i2"], async () => null);
+    expect(res.media.map((m) => m.manifestId)).toEqual(["i1", "i2"]);
+    expect(res.pendingManifestIds).toEqual([]);
+  });
+
+  it("keeps the ones it has and reports the rest as pending", async () => {
+    manifests.set("i1", makeManifest("i1", "image/png"));
+    const res = await loadBlogMedia(["i1", "i2"], async () => null);
+    expect(res.media).toHaveLength(1);
+    expect(res.pendingManifestIds).toEqual(["i2"]);
+  });
+
+  it("reuses media decrypted on an earlier pass", async () => {
+    manifests.set("i2", makeManifest("i2", "image/png"));
+    const earlier = { url: "blob:old", kind: "image" as const, mime: "image/png", manifestId: "i1" };
+    const res = await loadBlogMedia(["i1", "i2"], async () => null, {
+      reuse: new Map([["i1", earlier]]),
+    });
+    expect(res.media[0]).toBe(earlier);
+    expect(res.media[1].manifestId).toBe("i2");
   });
 });
