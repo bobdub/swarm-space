@@ -22,6 +22,10 @@ Roadmap update: December 20, 2026. Added the next world-building tasks and the d
 - **Great-circle distance:** approximately **3,973 m (4.0 km)**.
 - Check the icy roost, dragon appearance, shared-clock flight/resting and map/compass guidance; report phone and desktop results separately.
 
+### Water reflection
+
+- [ ] Stand on the jetty or sail by day, dusk and night: check the sea mirrors the sky, and that the jetty, boats and people nearby show in the water within about 35 m. Report phone and desktop separately, and whether the Brain feels as smooth as before.
+
 ### Current unlanded
 
 - [ ] Live two-device anchored-block mining — awaits coordinated user devices; automated adoption and lineage checks cover the local flow.
@@ -42,6 +46,7 @@ Roadmap update: December 20, 2026. Added the next world-building tasks and the d
 
 ## Completed implementation
 
+- [x] Water reflection as a standalone (`sea/waterReflection.ts`, bound once in the sea material): Fresnel sky reflection on the shared clock, plus the jetty, boat hulls and masts and nearby people traced as analytic shapes within a 35 m sight limit, with no second render. The render governor shortens the limit to 10 m when stressed and to sky only when strained; the medium is a descriptor so other liquids can follow. Sails, rails, jetty piles and land are not reflected yet. 11 focused checks pass and an isolated render showed the reflections; the live Brain is for user review.
 - [x] Rebuild the NPC village: homes moved to an east quarter away from the bar, enlarged to walk-in size with solid walls and an open doorway, one shared roofed workshop that is put back when missing, and villager routes that bend round homes, the workshop and the bar. 363 village/world/nature checks pass; look and feel in the live Brain remain for user review.
 
 - [x] Add player life metrics (Health, Hunger, Stamina) with ghost phase and rebirth, Brain Bar and Life & Biology card, from the Brain developer's design. Device-local only. Live Brain feel, phone layout and dragon fairness left for review. Home-guarding villagers and peers seeing a ghost are follow-up work.

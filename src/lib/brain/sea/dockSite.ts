@@ -26,6 +26,10 @@ import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '../volcanoOrgan';
 
 /** Walkable top of the jetty planks (m above sea level). */
 export const JETTY_TOP = 0.6;
+/** Thickness of the jetty planks (m). */
+export const JETTY_PLANK_T = 0.18;
+/** Colour of the jetty planks. */
+export const JETTY_PLANK_COLOR = '#8a6640';
 /** Jetty width (m). */
 export const JETTY_WIDTH = 2.2;
 /** Water depth the moored boat needs under its keel (m). */

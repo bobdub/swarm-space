@@ -424,7 +424,7 @@ export function EarthBody() {
           (sea/seaSurface.ts) — the same tide swimmers and boats float on. Out at sea the terrain below is the sea
           floor (shallows → shelf → deep ocean bed), seen through the water;
           over land the terrain is higher and hides this sphere by depth. */}
-      <mesh ref={seaRef} renderOrder={1} rotation-y={initialPose.spinAngle}>
+      <mesh ref={seaRef} renderOrder={1} rotation-y={initialPose.spinAngle} onBeforeRender={sea.onBeforeRender}>
         <primitive object={seaGeometry} attach="geometry" />
         <primitive object={sea.mat} attach="material" />
       </mesh>

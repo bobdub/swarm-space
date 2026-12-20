@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { SEA_SWELL_GLSL, SEA_TIDE_GLSL } from '@/lib/brain/sea/seaSurface';
+import { bindWaterReflection } from './waterReflectionBinding';
 
 /** Visual slope gain on the swell normals: real 10 cm swells barely tilt
  *  the surface, so the glints are drawn a few times steeper than the
@@ -12,6 +13,10 @@ const SWELL_SLOPE_GAIN = 4;
  * its vertices and the swell tilting its normals. Everything comes from
  * `sea/seaSurface.ts` on the shared clock, so every peer sees one sea and
  * swimmers and hulls float on the same tide the water is drawn at.
+ *
+ * What the surface reflects (sky, jetty, boats, people) is the standalone
+ * `lib/brain/sea/waterReflection.ts`, bound here in one call; this file
+ * only hands it the swell normal (`seaLocalNormal`).
  */
 export function makeSeaMaterial(color: THREE.Color) {
   const uniforms = {
@@ -21,6 +26,7 @@ export function makeSeaMaterial(color: THREE.Color) {
     uSea: { value: 1 },
     uSlopeGain: { value: SWELL_SLOPE_GAIN },
   };
+  const reflection = bindWaterReflection();
   const mat = new THREE.MeshPhongMaterial({
     color,
     emissive: color,
@@ -31,7 +37,7 @@ export function makeSeaMaterial(color: THREE.Color) {
     depthWrite: false,
   });
   mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, uniforms, reflection.uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         ${SEA_TIDE_GLSL}
@@ -48,13 +54,16 @@ export function makeSeaMaterial(color: THREE.Color) {
         uniform float uSlopeGain;
         uniform mat3 normalMatrix;
         varying vec3 vSeaLocal;
-        varying float vSeaDist;`)
+        varying float vSeaDist;
+        vec3 seaLocalNormal;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
           vec3 seaN = normalize(vSeaLocal);
           vec3 seaG = seaSwellSlope(seaN, vSeaDist) * uSlopeGain;
-          normal = normalize(normalMatrix * normalize(seaN - seaG));
+          seaLocalNormal = normalize(seaN - seaG);
+          normal = normalize(normalMatrix * seaLocalNormal);
         }`);
+    reflection.patch(shader);
   };
-  return { mat, uniforms };
+  return { mat, uniforms, onBeforeRender: reflection.onBeforeRender };
 }

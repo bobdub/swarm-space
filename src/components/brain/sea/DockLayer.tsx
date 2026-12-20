@@ -20,6 +20,8 @@ import * as THREE from 'three';
 import { EARTH_RADIUS, getEarthPose, getEarthPoseTime, type Vec3 } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
 import {
+  JETTY_PLANK_COLOR,
+  JETTY_PLANK_T,
   JETTY_TOP,
   JETTY_WIDTH,
   getVillageDockSite,
@@ -44,10 +46,10 @@ import {
 import { makeRippleMaterial } from './rippleMaterial';
 import { BoatMesh } from './BoatMesh';
 
-const PLANK = '#8a6640';
+const PLANK = JETTY_PLANK_COLOR;
 const PILE = '#4a3420';
 const SEGMENT_M = 3;
-const PLANK_T = 0.18;
+const PLANK_T = JETTY_PLANK_T;
 
 /** World-from-local rotation for a frame with `up` and `forward` (−Z). */
 function frameQuat(up: Vec3, forward: Vec3): THREE.Quaternion {
