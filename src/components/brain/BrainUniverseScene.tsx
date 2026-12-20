@@ -208,7 +208,7 @@ import {
 } from '@/lib/brain/infinityVoice';
 import { commutatorNorm3D, entropyHessianNorm3D, FIELD3D_LAMBDA } from '@/lib/uqrc/field3D';
 import { bindLifeUser, flushLife, isGhost, onLifeDeath, onLifeRebirth } from '@/lib/brain/life/lifeStore';
-import { teleportBody } from '@/lib/pub/seating';
+import { isSeated, leaveSeat, teleportBody } from '@/lib/pub/seating';
 import type { DeathCause } from '@/lib/brain/life/lifeMetrics';
 import { LifeMetricsDriver } from '@/components/brain/life/LifeMetricsDriver';
 import { GhostTint } from '@/components/brain/life/GhostTint';
@@ -1978,6 +1978,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     if (!selfId) return;
     bindLifeUser(selfId);
     const offDeath = onLifeDeath((cause: DeathCause) => {
+      // Stand up first: a seat pin would pull the body back to its stool.
+      if (isSeated()) leaveSeat();
       teleportBody(selfId, spawnNearSharedVillage(selfId, getEarthPose()));
       const why = cause === 'starvation' ? 'You starved.'
         : cause === 'drowning' ? 'You drowned.'
