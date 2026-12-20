@@ -19,6 +19,29 @@ import {
 } from '@/lib/brain/earth';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
+import { craterArcAt } from '@/lib/brain/craterCarve';
+
+/**
+ * Ground lift under a block, remembered per block object. The baked
+ * terrain is fixed, so a block that has not moved stands on the same
+ * height; re-casting it into the terrain mesh for every block on every
+ * physics tick and every drawn frame was most of the engine's cost.
+ * Inside the crater rim the ground follows the magma, so it is never
+ * remembered there.
+ */
+const liftCache = new WeakMap<object, { x: number; y: number; z: number; lift: number }>();
+
+function cachedGroundLift(spec: object, localUnit: [number, number, number]): number {
+  const hit = liftCache.get(spec);
+  if (hit && hit.x === localUnit[0] && hit.y === localUnit[1] && hit.z === localUnit[2]) return hit.lift;
+  const lift = groundElevationAt(localUnit);
+  if (craterArcAt(localUnit) === Infinity) {
+    liftCache.set(spec, { x: localUnit[0], y: localUnit[1], z: localUnit[2], lift });
+  } else {
+    liftCache.delete(spec);
+  }
+  return lift;
+}
 
 export interface BuilderBlockSpec {
   /** Stable id (engine prefixes with kind for the underlying body id). */
@@ -99,7 +122,7 @@ function computeWorldPos(spec: Required<Pick<BuilderBlockSpec,
     localPos[1] / EARTH_RADIUS,
     localPos[2] / EARTH_RADIUS,
   ];
-  const lift = groundElevationAt(localUnit);
+  const lift = cachedGroundLift(spec, localUnit);
   const k = (FEET_SHELL_RADIUS + lift + spec.upOffset) / r;
   return [
     pose.center[0] + dx * k,

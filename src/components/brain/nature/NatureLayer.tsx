@@ -96,7 +96,10 @@ export function NatureLayer({ anchorPeerId }: { anchorPeerId: string }) {
 }
 
 /** How often (ms) the wild patches round the viewer are brought up to date. */
-const WILD_SYNC_MS = 1500;
+const WILD_SYNC_MS = 300;
+/** New patches brought in per update: one at a time, so streaming never
+ *  mounts a crowd of pieces in a single frame while you walk. */
+const WILD_NEW_PATCHES_PER_SYNC = 1;
 /** Above this altitude (m) the camera is off the ground and nothing streams in. */
 const WILD_VIEW_ALT_M = 250;
 
@@ -115,7 +118,7 @@ function WildLandStreamer() {
         // Only for a viewer down on the ground, not one looking from orbit.
         const alt = Math.hypot(p.x - pose.center[0], p.y - pose.center[1], p.z - pose.center[2]) - EARTH_RADIUS;
         if (alt > WILD_VIEW_ALT_M) return;
-        syncWildLand(worldPosToLocalNormal([p.x, p.y, p.z], pose));
+        syncWildLand(worldPosToLocalNormal([p.x, p.y, p.z], pose), Date.now(), WILD_NEW_PATCHES_PER_SYNC);
       } catch (err) {
         console.warn('[wildLand] sync failed', err);
       }

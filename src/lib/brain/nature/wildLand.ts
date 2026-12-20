@@ -384,8 +384,13 @@ function pieceState(bodyId: string, kind: WildKind, fells: Map<string, number>, 
  * Bring the wild patches round `viewer` (Earth-local unit normal) into the
  * block engine and take down the ones left behind. Cheap enough to call
  * every second or two.
+ *
+ * `maxNewPatches` caps how many patches not yet placed are brought in by
+ * this call, nearest first. The streamer calls often with a cap of one, so
+ * a walker's trees and rocks arrive a patch at a time instead of dozens of
+ * pieces mounting in one frame, which froze the walk for a moment.
  */
-export function syncWildLand(viewer: Vec3, now = Date.now()): void {
+export function syncWildLand(viewer: Vec3, now = Date.now(), maxNewPatches = Infinity): void {
   watchHarvests();
   const engine = getBuilderBlockEngine();
   const fells = wildFells(now);
@@ -401,9 +406,21 @@ export function syncWildLand(viewer: Vec3, now = Date.now()): void {
     loaded.delete(i);
   }
 
-  for (const i of wildPatchesNear(viewer, WILD_LOAD_M)) {
+  const near = wildPatchesNear(viewer, WILD_LOAD_M);
+  if (Number.isFinite(maxNewPatches)) {
+    const l = getLattice();
+    const closeness = (i: number) => l[i * 3] * viewer[0] + l[i * 3 + 1] * viewer[1] + l[i * 3 + 2] * viewer[2];
+    near.sort((a, b) => closeness(b) - closeness(a));
+  }
+  let newPatches = 0;
+  for (const i of near) {
+    const isNew = !loaded.has(i);
+    if (isNew && newPatches >= maxNewPatches) continue;
     const patch = wildPatch(i);
+    // Bare patches (water, ice, the village clearing) never load, so they
+    // must not use up the budget or the patches behind them never arrive.
     if (!patch) continue;
+    if (isNew) newPatches++;
     registerLocalSiteFrame(patch.anchorId, patch.normal, patch.forward, patch.right);
     let ids = loaded.get(i);
     if (!ids) { ids = new Set(); loaded.set(i, ids); }
