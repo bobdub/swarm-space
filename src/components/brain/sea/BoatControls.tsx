@@ -225,17 +225,18 @@ export function JumpButton({ selfId, mobile }: { selfId: string; mobile: boolean
       aria-label="Jump (Space)"
       title="Jump (Space)"
       onPointerDown={(e) => { e.preventDefault(); getBrainPhysics().jump(selfId); }}
-      className="absolute z-[70] flex h-14 w-14 items-center justify-center rounded-full border-2 text-white"
+      className="absolute z-[70] flex h-10 w-10 items-center justify-center rounded-full border-2 text-white"
       style={{
         background: 'hsla(265,70%,8%,0.7)',
         borderColor: 'hsla(180,80%,60%,0.4)',
         touchAction: 'none',
         ...(mobile
-          ? { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 8rem)', left: '5rem' }
-          : { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 14rem)', right: '5rem' }),
+          ? { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 8rem)', left: '4rem' }
+          // Desktop: left edge, just above the mouse joystick (bottom-left).
+          : { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 8rem)', left: '1rem' }),
       }}
     >
-      <ArrowUp className="h-5 w-5" />
+      <ArrowUp className="h-4 w-4" />
     </button>
   );
 }

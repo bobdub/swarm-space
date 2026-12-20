@@ -1054,7 +1054,7 @@ function RunPill({ onPress, mobile }: { onPress: () => void; mobile: boolean }) 
       aria-label="Run / Flash"
       title={active ? 'Sprinting' : cooling ? 'Cooling down' : 'Run / Flash (Shift)'}
       className={
-        'absolute z-[70] h-14 w-14 overflow-hidden rounded-full border-2 ' +
+        'absolute z-[70] h-10 w-10 overflow-hidden rounded-full border-2 ' +
         (active
           ? 'border-amber-400 bg-amber-500/40'
           : cooling
@@ -1062,15 +1062,15 @@ function RunPill({ onPress, mobile }: { onPress: () => void; mobile: boolean }) 
             : 'border-[hsla(180,80%,60%,0.4)] bg-[hsla(265,70%,8%,0.7)]')
       }
       // Mobile parks the bolt on the left so the right-thumb joystick stays clear.
-      // Desktop sits it left of the Jump button so the held-tool rail on the
-      // right edge (Use / Drop) never ends up under the bolt.
+      // Desktop stacks it on Jump at the left edge, above the mouse joystick,
+      // so the held-tool rail on the right edge (Use / Drop) stays clear.
       style={
         mobile
           ? { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 8rem)', left: '1rem' }
-          : { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 14rem)', right: '9rem' }
+          : { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 11rem)', left: '1rem' }
       }
     >
-      <span className="relative z-10"><Zap className="h-5 w-5" /></span>
+      <span className="relative z-10"><Zap className="h-4 w-4" /></span>
       <span
         className="pointer-events-none absolute inset-x-0 bottom-0 bg-amber-400/30"
         style={{ height: `${pct}%`, transition: 'height 100ms linear' }}
