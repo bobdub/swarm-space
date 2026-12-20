@@ -98,6 +98,21 @@ describe('wild land', () => {
     expect(engine.listBlocks((b) => b.anchorPeerId === `wild:${landPatch}`)).toHaveLength(0);
   });
 
+  it('streams one new patch per call when capped, nearest first, until all are in', () => {
+    const landPatch = Array.from({ length: WILD_PATCH_COUNT }, (_, i) => i).find((i) => (wildPatch(i)?.pieces.length ?? 0) > 8)!;
+    const here = wildPatchCentre(landPatch);
+    const full = wildPatchesNear(here, 95).filter((i) => wildPatch(i)).length;
+    expect(full).toBeGreaterThan(1);
+
+    syncWildLand(here, 1_000_000, 1);
+    expect(loadedWildPatchCount()).toBe(1);
+    // The patch the viewer stands in comes first.
+    expect(getBuilderBlockEngine().listBlocks((b) => b.anchorPeerId === `wild:${landPatch}`).length).toBeGreaterThan(0);
+
+    for (let n = 1; n < full; n++) syncWildLand(here, 1_000_000, 1);
+    expect(loadedWildPatchCount()).toBe(full);
+  });
+
   it('stands a remotely felled tree up again when the tab slept through its regrow', () => {
     const engine = getBuilderBlockEngine();
     const i = Array.from({ length: WILD_PATCH_COUNT }, (_, k) => k).find((k) => wildPatch(k)?.pieces.some((p) => p.kind === 'tree'))!;

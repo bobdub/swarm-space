@@ -1635,3 +1635,8 @@ After tending: the sign-in list only knows accounts stored in this browser, and 
 Before tending: the caretaker saw the craft stations, villagers and trees drawn almost black at every hour, while the grass stayed bright. They asked that nothing in the UQRC field or the physics change. I will look only at the light.
 
 After tending: the Sun was a point light that fades with the square of distance, and after the world grew it sat about 10 km away, so it reached ordinary materials at about 0.00005 of its strength. The grass shader only asks which way the Sun is, which is why it looked fine. A directional light now follows the same `EarthPose.sun` toward the camera, so lit objects and the ground agree on day and night. Nothing outside the drawing reads these lights; the field, the physics and the shared clock are untouched.
+
+## December 20, 2026 — Walking without the stalls
+Before tending: the caretaker held W and the avatar walked, stalled, then walked again, and worried the world already had too much to do.
+
+After tending: a 60-second walk measured in a test browser kept a smooth speed in the physics; the stalls lined up with frames where the trees and rocks ahead were brought in. Two pieces of repeated work were lifted. Every block re-cast its ground height into the terrain mesh on every physics tick and every frame, although the ground under a resting block never changes; that height is now remembered per block (never inside the crater, where it follows the magma), which halved the physics tick's time. The wild land streamer brought in whole batches every 1.5 s; it now updates every 0.3 s and brings in one new patch at a time, nearest first. Nothing shared changed: the same patches and pieces appear on every device.
