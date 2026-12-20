@@ -47,6 +47,11 @@ export interface BlogMediaLoadOptions {
   reuse?: ReadonlyMap<string, BlogHeroMedia>;
   /** Stop after this many displayable items (the hero needs only one). */
   limit?: number;
+  /**
+   * Called with the media resolved so far each time another item resolves,
+   * so callers can show the banner without waiting for slower attachments.
+   */
+  onProgress?: (media: BlogHeroMedia[]) => void;
 }
 
 /**
@@ -63,7 +68,7 @@ export async function loadBlogMedia(
     return { media: [], pendingManifestIds: [] };
   }
 
-  const { reuse, limit = Infinity } = options;
+  const { reuse, limit = Infinity, onProgress } = options;
   const media: BlogHeroMedia[] = [];
   const pendingManifestIds = new Set<string>();
 
@@ -73,6 +78,7 @@ export async function loadBlogMedia(
     const reused = reuse?.get(manifestId);
     if (reused) {
       media.push(reused);
+      onProgress?.([...media]);
       continue;
     }
 
@@ -113,6 +119,7 @@ export async function loadBlogMedia(
       const blob = await decryptAndReassembleFile(decryptableManifest, fileKey);
       reportDeliveryEvent({ kind: 'manifest-resolved', manifestId });
       media.push({ url: URL.createObjectURL(blob), kind, mime, manifestId });
+      onProgress?.([...media]);
     } catch (error) {
       // Chunks may not have arrived yet — this is expected during P2P sync.
       // Demote to debug to avoid console spam on the explore feed.

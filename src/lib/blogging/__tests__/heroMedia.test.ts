@@ -80,3 +80,14 @@ describe("loadBlogMedia", () => {
     expect(res.media[1].manifestId).toBe("i2");
   });
 });
+
+describe("loadBlogMedia progress", () => {
+  it("reports each item as it resolves", async () => {
+    manifests.clear();
+    manifests.set("i1", makeManifest("i1", "image/png"));
+    manifests.set("i2", makeManifest("i2", "image/png"));
+    const seen: number[] = [];
+    await loadBlogMedia(["i1", "i2"], async () => null, { onProgress: (m) => seen.push(m.length) });
+    expect(seen).toEqual([1, 2]);
+  });
+});
