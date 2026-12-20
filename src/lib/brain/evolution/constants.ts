@@ -1,0 +1,109 @@
+/**
+ * Cellular evolution: every tuned number in one place.
+ *
+ * Time has two fixed scales on the shared Earth clock:
+ *   - a TICK (20 s) is one step of the visible colony: cells feed, grow,
+ *     divide and die;
+ *   - an EPOCH (150 ticks, 50 min) is one step of the lineages: at each
+ *     epoch boundary a nursery is a deterministic checkpoint of at most
+ *     MAX_LINEAGES lineage anchors, and the visible colony is founded
+ *     again from it.
+ * Catching up therefore costs one cheap lineage step per missed epoch and
+ * at most EPOCH_TICKS colony ticks, never a replay of every birth.
+ */
+
+/** Continuous genes per genome, each in [0, 1]. */
+export const GENOME_LENGTH = 16;
+/** [H, C, N, O, P, S] */
+export const CHEM_COUNT = 6;
+export const CHEM_SYMBOLS = ['H', 'C', 'N', 'O', 'P', 'S'] as const;
+/** Morphospace axes: locomotion, trophic, rigidity, hydrology, symbiosis, mass. */
+export const AXES = 6;
+
+/** Life begins here on the shared pose clock (s): 20 December 2026, 00:00 UTC. */
+export const LIFE_GENESIS_S = 353 * 86400;
+export const TICK_SECONDS = 20;
+export const EPOCH_TICKS = 150;
+export const EPOCH_SECONDS = TICK_SECONDS * EPOCH_TICKS;
+/** One in-game solar day (s); the same value as earth.ts GAME_DAY_SECONDS. */
+export const GAME_DAY_S = 86400 / 7;
+/** Seed of all canonical life. */
+export const LIFE_WORLD_SEED = 0x5eed11fe;
+
+// ── Caps (part of the canonical rules, identical on every device) ──────
+export const MAX_CELLS = 48;
+export const FOUNDER_CELLS = 20;
+export const MAX_LINEAGES = 12;
+export const MAX_NURSERIES = 8;
+export const MAX_BIRTHS_PER_TICK = 3;
+
+// ── Nursery geometry ───────────────────────────────────────────────────
+export const NURSERY_RADIUS_M = 9;
+/** Crowding grid over the nursery square, and cells one grid square holds. */
+export const GRID = 6;
+export const LOCAL_CAP = 5;
+/** Water this deep (m) over the whole nursery disc. */
+export const NURSERY_MIN_DEPTH_M = 4;
+/** Nurseries keep this far apart (m). */
+export const NURSERY_SPACING_M = 500;
+
+// ── Metabolism ─────────────────────────────────────────────────────────
+export const KAPPA = 1.8;
+export const GAMMA0 = 0.06;
+export const COMPETE = 1.5;
+export const CHEM_GAIN = 1;
+export const HET_GAIN = 1.2;
+/** Energy never exceeds this multiple of the fission threshold. */
+export const ENERGY_CAP = 1.25;
+export const MIN_AGE_TICKS = 4;
+export const HAZARD = 0.006;
+/** How much those that absorb others raise everyone's risk of dying. */
+export const PREDATION = 6;
+/** Population share of capacity at which the colony goes dormant. */
+export const DORMANT_PRESSURE = 0.9;
+export const DORMANT_METABOLISM = 0.25;
+/** Ticks a cell stays dormant after pressure lifts (plus 0–3 by its id). */
+export const WAKE_TICKS = 3;
+/** Metres a fully motile cell moves per tick, and the passive drift. */
+export const MOVE_M = 0.3;
+export const DRIFT_M = 0.04;
+/** Daughters part by this much (m, at display scale). */
+export const FISSION_SEPARATION_M = 0.3;
+
+// ── Mutation (UQRC operator) ───────────────────────────────────────────
+export const SIGMA_BASE = 0.02;
+export const SIGMA_MAX = 0.16;
+/** Curvature above this is an excursion; mutation rises with its square. */
+export const SPIKE_THRESHOLD = 0.72;
+export const SPIKE_GAIN = 9;
+/** Epochs between curvature lattice points. */
+export const CURVATURE_PERIOD = 6;
+export const UQRC_NU = 0.05;
+export const UQRC_DRIFT = 0.03;
+export const UQRC_REACT = 0.4;
+
+// ── Lineages and species ───────────────────────────────────────────────
+export const MIN_SHARE = 0.02;
+export const BRANCH_MIN_SHARE = 0.08;
+export const BRANCH_FRACTION = 0.5;
+export const BRANCH_BASE = 0.1;
+export const BRANCH_SPIKE = 0.7;
+export const SELECT = 0.05;
+/** Chance share drift per epoch: a nursery holds few cells, so luck matters. */
+export const SHARE_DRIFT = 0.12;
+export const REPRO_RATE = 1 / 6;
+export const VIABLE_SHARE = 0.06;
+/** Accumulated genome distance from the branch ancestor before a new species… */
+export const SPECIES_DIVERGENCE = 0.3;
+/** …and epochs the lineage must have held a viable population. */
+export const SPECIES_MIN_EPOCHS = 4;
+
+// ── Landmarks ──────────────────────────────────────────────────────────
+export const BASIN_RADIUS = 0.2;
+
+// ── Display (never part of the canonical rules) ────────────────────────
+export const DISPLAY_MIN_M = 0.07;
+export const DISPLAY_MAX_M = 0.42;
+export const VIEW_M = 170;
+export const INSPECT_M = 30;
+export const MAX_DRAWN = 96;
