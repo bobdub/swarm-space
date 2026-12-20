@@ -232,7 +232,8 @@ export function JumpButton({ selfId, mobile }: { selfId: string; mobile: boolean
         touchAction: 'none',
         ...(mobile
           ? { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 8rem)', left: '4rem' }
-          : { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 14rem)', right: '4rem' }),
+          // Desktop: left edge, just above the mouse joystick (bottom-left).
+          : { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 8rem)', left: '1rem' }),
       }}
     >
       <ArrowUp className="h-4 w-4" />

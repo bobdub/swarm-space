@@ -1062,12 +1062,12 @@ function RunPill({ onPress, mobile }: { onPress: () => void; mobile: boolean }) 
             : 'border-[hsla(180,80%,60%,0.4)] bg-[hsla(265,70%,8%,0.7)]')
       }
       // Mobile parks the bolt on the left so the right-thumb joystick stays clear.
-      // Desktop sits it left of the Jump button so the held-tool rail on the
-      // right edge (Use / Drop) never ends up under the bolt.
+      // Desktop stacks it on Jump at the left edge, above the mouse joystick,
+      // so the held-tool rail on the right edge (Use / Drop) stays clear.
       style={
         mobile
           ? { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 8rem)', left: '1rem' }
-          : { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 14rem)', right: '7rem' }
+          : { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 11rem)', left: '1rem' }
       }
     >
       <span className="relative z-10"><Zap className="h-4 w-4" /></span>
