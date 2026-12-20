@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { formatDistanceToNow } from "date-fns";
 import { BookOpen, ExternalLink, Loader2, Lock, MessageCircle, Pencil, Trash2 } from "lucide-react";
@@ -19,9 +19,10 @@ import {
 import { canViewWalledPost } from "@/lib/blockchain/walledPost";
 import { useAuth } from "@/hooks/useAuth";
 import type { Post } from "@/types";
-import { useP2PContext } from "@/contexts/P2PContext";
 import blogQuillIcon from "@/assets/blog-quill-icon.png";
-import { loadBlogHeroImage, type BlogHeroMedia } from "@/lib/blogging/heroMedia";
+import type { BlogHeroMedia } from "@/lib/blogging/heroMedia";
+import { useBlogMedia } from "@/hooks/useBlogMedia";
+import { ShareButton } from "@/components/ShareButton";
 import { firstYoutubeVideoId, stripYoutubeLinks } from "@/lib/blogging/youtube";
 import { BlogVideoHero } from "@/components/blogging/BlogVideoHero";
 import { BlogMediaHero } from "@/components/blogging/BlogMediaHero";
@@ -166,6 +167,11 @@ export function BlogPostCard({ post }: BlogPostCardProps) {
               </span>
             )}
             <span className="ml-auto text-[10px] text-foreground/35">{timeAgo}</span>
+            {!post._privateProject && (
+              <div onClick={stop}>
+                <ShareButton type="post" postId={post.id} variant="ghost" size="icon" />
+              </div>
+            )}
             {isAuthor && (
               <div className="flex items-center gap-1">
                 <Button
@@ -217,79 +223,14 @@ function HeroSection({
   firstUrl: string | null;
   classification: BlogClassification;
 }) {
-  const [hero, setHero] = useState<BlogHeroMedia | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [pendingManifestIds, setPendingManifestIds] = useState<string[]>([]);
-  const { ensureManifest } = useP2PContext();
+  const { media, loading } = useBlogMedia(post.manifestIds, hasMedia);
   const youtubeId = useMemo(() => firstYoutubeVideoId(post.content ?? ""), [post.content]);
+  const hero = media[0] ?? null;
 
-  const loadHeroImage = useCallback(async () => {
-    if (!hasMedia || !post.manifestIds || post.manifestIds.length === 0) {
-      setPendingManifestIds([]);
-      setHero((prev) => {
-        if (prev) URL.revokeObjectURL(prev.url);
-        return null;
-      });
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const { hero: nextHero, pendingManifestIds: pending } = await loadBlogHeroImage(
-        post.manifestIds,
-        ensureManifest,
-      );
-
-      setPendingManifestIds(pending);
-      setHero((prev) => {
-        if (prev && prev.url !== nextHero?.url) {
-          URL.revokeObjectURL(prev.url);
-        }
-        return nextHero;
-      });
-    } catch (error) {
-      console.warn("[BlogPostCard] Failed to load hero image:", error);
-    } finally {
-      setLoading(false);
-    }
-  }, [hasMedia, post.manifestIds, ensureManifest]);
-
-  useEffect(() => {
-    void loadHeroImage();
-  }, [loadHeroImage]);
-
-  useEffect(() => {
-    if (pendingManifestIds.length === 0) return;
-
-    const retryTimeout = window.setTimeout(() => {
-      void loadHeroImage();
-    }, 2500);
-
-    return () => {
-      window.clearTimeout(retryTimeout);
-    };
-  }, [pendingManifestIds, loadHeroImage]);
-
-  useEffect(() => {
-    if (pendingManifestIds.length === 0) return;
-
-    const handlePostsUpdated = () => {
-      void loadHeroImage();
-    };
-
-    window.addEventListener("p2p-posts-updated", handlePostsUpdated);
-    return () => {
-      window.removeEventListener("p2p-posts-updated", handlePostsUpdated);
-    };
-  }, [pendingManifestIds.length, loadHeroImage]);
-
-  useEffect(() => {
-    return () => {
-      if (hero) {
-        URL.revokeObjectURL(hero.url);
-      }
-    };
-  }, [hero]);
+  // Several pictures or clips: show them all as a grid
+  if (media.length > 1) {
+    return <MediaGrid media={media} />;
+  }
 
   // Decrypted hero media loaded successfully
   if (hero) {
@@ -375,6 +316,50 @@ function HeroSection({
         className="h-20 w-20 object-contain drop-shadow-[0_0_24px_hsla(326,71%,62%,0.4)]"
       />
       <div className="absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-[hsla(245,70%,8%,0.95)] to-transparent" />
+    </div>
+  );
+}
+
+// ── Multi-media grid ─────────────────────────────────────────────
+
+function MediaGrid({ media }: { media: BlogHeroMedia[] }) {
+  const shown = media.slice(0, 4);
+  const extra = media.length - shown.length;
+  const tall = shown.length === 3;
+
+  return (
+    <div className="relative grid h-56 grid-cols-2 grid-rows-2 gap-0.5 overflow-hidden">
+      {shown.map((item, index) => {
+        const span =
+          shown.length === 2 || (tall && index === 0) ? "row-span-2" : "";
+        const isVideo = item.kind === "video";
+        return (
+          <div
+            key={item.url}
+            className={`relative overflow-hidden ${span}`}
+            onClick={isVideo ? (event) => {
+              event.preventDefault();
+              event.stopPropagation();
+            } : undefined}
+          >
+            <BlogMediaHero
+              hero={item}
+              compact
+              className={
+                isVideo
+                  ? "h-full w-full bg-black object-contain"
+                  : "h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+              }
+            />
+            {extra > 0 && index === shown.length - 1 && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/50 text-lg font-display text-white">
+                +{extra}
+              </div>
+            )}
+          </div>
+        );
+      })}
+      <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-[hsla(245,70%,8%,0.95)] to-transparent" />
     </div>
   );
 }

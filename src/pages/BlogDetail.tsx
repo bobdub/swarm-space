@@ -24,7 +24,8 @@ import { useAuth } from "@/hooks/useAuth";
 import { useP2PContext } from "@/contexts/P2PContext";
 import type { Post } from "@/types";
 import blogQuillIcon from "@/assets/blog-quill-icon.png";
-import { loadBlogHeroImage, type BlogHeroMedia } from "@/lib/blogging/heroMedia";
+import { useBlogMedia } from "@/hooks/useBlogMedia";
+import { ShareButton } from "@/components/ShareButton";
 import { firstYoutubeVideoId } from "@/lib/blogging/youtube";
 import { BlogVideoHero } from "@/components/blogging/BlogVideoHero";
 import { BlogMediaHero } from "@/components/blogging/BlogMediaHero";
@@ -40,8 +41,6 @@ export default function BlogDetail() {
   const [searchParams] = useSearchParams();
   const { user } = useAuth();
   const [post, setPost] = useState<Post | null>(null);
-  const [hero, setHero] = useState<BlogHeroMedia | null>(null);
-  const [pendingManifestIds, setPendingManifestIds] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isUnlockModalOpen, setIsUnlockModalOpen] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -51,7 +50,7 @@ export default function BlogDetail() {
   const [isEncrypting, setIsEncrypting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const { ensureManifest, broadcastPost, announceContent } = useP2PContext();
+  const { broadcastPost, announceContent } = useP2PContext();
 
   const loadPost = useCallback(async () => {
     if (!postId) {
@@ -73,66 +72,6 @@ export default function BlogDetail() {
 
   useEffect(() => { void loadPost(); }, [loadPost]);
 
-  const loadHero = useCallback(async () => {
-    if (!post?.manifestIds?.length) {
-      setPendingManifestIds([]);
-      setHero((prev) => {
-        if (prev) URL.revokeObjectURL(prev.url);
-        return null;
-      });
-      return;
-    }
-
-    const { hero: nextHero, pendingManifestIds: pending } = await loadBlogHeroImage(
-      post.manifestIds,
-      ensureManifest,
-    );
-
-    setPendingManifestIds(pending);
-    setHero((prev) => {
-      if (prev && prev.url !== nextHero?.url) {
-        URL.revokeObjectURL(prev.url);
-      }
-      return nextHero;
-    });
-  }, [ensureManifest, post?.manifestIds]);
-
-  useEffect(() => {
-    void loadHero();
-  }, [loadHero, post?.id]);
-
-  useEffect(() => {
-    if (pendingManifestIds.length === 0) return;
-
-    const retryTimeout = window.setTimeout(() => {
-      void loadHero();
-    }, 2500);
-
-    return () => {
-      window.clearTimeout(retryTimeout);
-    };
-  }, [pendingManifestIds, loadHero]);
-
-  useEffect(() => {
-    if (pendingManifestIds.length === 0) return;
-
-    const handlePostsUpdated = async () => {
-      await loadHero();
-    };
-
-    window.addEventListener("p2p-posts-updated", handlePostsUpdated);
-    return () => {
-      window.removeEventListener("p2p-posts-updated", handlePostsUpdated);
-    };
-  }, [pendingManifestIds.length, loadHero]);
-
-  useEffect(() => {
-    return () => {
-      if (hero) {
-        URL.revokeObjectURL(hero.url);
-      }
-    };
-  }, [hero]);
 
   const classification = useMemo(() => (post ? classifyPost(post).classification : "post"), [post]);
   const isBlogPost = classification === "blog" || classification === "book";
@@ -142,6 +81,9 @@ export default function BlogDetail() {
   const isWalled = post?.walled === true && !post?.walledCommunityUnlocked;
   const canView = post ? canViewWalledPost(post, user?.id) : true;
   const isWalledHidden = isWalled && !canView;
+  const { media } = useBlogMedia(post?.manifestIds, Boolean(post));
+  const hero = media[0] ?? null;
+  const galleryMedia = media.slice(1);
 
   const title = useMemo(() => (post ? extractBlogTitle(post.content) : ""), [post]);
 
@@ -417,6 +359,11 @@ export default function BlogDetail() {
                 </div>
                 <span className="text-foreground/20">|</span>
                 <span>{timeAgo}</span>
+                {!post._privateProject && !isWalledHidden && (
+                  <div className="ml-auto">
+                    <ShareButton type="post" postId={post.id} variant="outline" size="sm" showLabel />
+                  </div>
+                )}
               </div>
             </header>
 
@@ -567,6 +514,31 @@ export default function BlogDetail() {
                     );
                   })}
                 </section>
+
+                {/* Remaining pictures and clips (the first one is the banner above) */}
+                {galleryMedia.length > 0 && (
+                  <section
+                    aria-label="More pictures"
+                    className={`grid gap-4 ${galleryMedia.length > 1 ? "sm:grid-cols-2" : ""}`}
+                  >
+                    {galleryMedia.map((item, index) => (
+                      <div
+                        key={item.url}
+                        className="overflow-hidden rounded-2xl border border-[hsla(174,59%,56%,0.12)]"
+                      >
+                        <BlogMediaHero
+                          hero={item}
+                          title={`${title} (${index + 2} of ${media.length})`}
+                          className={
+                            item.kind === "video"
+                              ? "max-h-[520px] w-full bg-black object-contain"
+                              : "h-auto max-h-[520px] w-full object-contain bg-black/20"
+                          }
+                        />
+                      </div>
+                    ))}
+                  </section>
+                )}
 
                 {/* Book notice */}
                 {isBook && (
