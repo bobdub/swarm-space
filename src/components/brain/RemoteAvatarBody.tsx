@@ -19,6 +19,7 @@ import { BRAIN_PHYSICS_VERSION } from '@/lib/brain/brainPersistence';
 import { Html } from '@react-three/drei';
 import { Text } from './SafeText';
 import { subscribeSwingFx } from '@/lib/world/swingFxBus';
+import { registerReflectable } from '@/lib/brain/mirrorReflectables';
 
 interface Props {
   position: [number, number, number];
@@ -72,6 +73,12 @@ export function RemoteAvatarBody({
   // looks like teleport hops if applied directly; we lerp toward the latest
   // sample every frame so motion reads continuous.
   const groupRef = useRef<THREE.Group>(null);
+  // Let the bar's mirrors show this avatar where it is drawn.
+  useEffect(() => {
+    const object = groupRef.current;
+    if (!object) return;
+    return registerReflectable({ object, color: new THREE.Color(color), self: intentDriven });
+  }, [color, intentDriven]);
   const seeded = useRef(false);
   // Both translation AND rotation are removed from cached targets.
   const targetRel = useRef(new THREE.Vector3());

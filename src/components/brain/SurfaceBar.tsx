@@ -15,6 +15,8 @@ import { BarSignArt, DonorLeaderboardBoard, DrinksMenuBoard, BAR_SIGN_ASPECT } f
 import { StarChartBoard } from '@/components/brain/StarChartBoard';
 import { setIndoors } from '@/lib/brain/starHuntStore';
 import { useFrame } from '@react-three/fiber';
+import { BarMirror } from '@/components/brain/BarMirror';
+import { MIRROR_RIGHTS, MIRROR_UP, type BarRoomLayout, type V3 } from '@/lib/brain/barMirror';
 
 /**
  * SurfaceBar — minimal walkable bar: four walls, a flat roof, and an
@@ -130,6 +132,9 @@ export const STAR_CHART_FORWARD = -6.6;
  * (−rightOffset) sits on local +X, like the dartboard's.
  */
 export const STAR_CHART_YAW = -Math.PI / 2;
+
+/** The back-bar mirrors hang flush on the back wall, glass 3 cm proud of the stone. */
+export const MIRROR_FORWARD = HALF_D - WALL_T / 2 - 0.03;
 
 // One pub table + 2 stools in the middle of the room.
 const TABLE_R = 0.7;
@@ -417,6 +422,14 @@ export const SurfaceBar = memo(function SurfaceBar({
   const starsBlockId = `${id}:stars:${anchorPeerId}`;
   const starsBodyId = `bar-stars:${starsBlockId}`;
 
+  // Back-bar mirrors, either side of the sign. Each is a block on the wall
+  // (the wall segments behind it are its collider) and carries the room's
+  // layout so its glass can trace reflections without re-rendering.
+  const mirrors = useMemo(() => MIRROR_RIGHTS.map((right, i) => {
+    const blockId = `${id}:mirror-${i}:${anchorPeerId}`;
+    return { blockId, bodyId: `bar-mirror:${blockId}`, site: [right, MIRROR_UP, MIRROR_FORWARD] as V3 };
+  }), [id, anchorPeerId]);
+
   // ── Interior lighting state ───────────────────────────────────────
   // Driven by a plain external store toggled from a DOM overlay button
   // in BrainUniverseScene. Keeping the toggle outside the 3D scene
@@ -458,6 +471,49 @@ export const SurfaceBar = memo(function SurfaceBar({
     }
     return list;
   }, []);
+
+  // The interior as the mirrors trace it, in the site frame (right, up
+  // from the floor, forward). It mirrors the furniture and lights above.
+  const mirrorRoom = useMemo<BarRoomLayout>(() => {
+    const roofY = WALL_H + 0.15;
+    const stoolCyl = (r: number, f: number) => ({ r, f, radius: STOOL_R, height: STOOL_H, color: STOOL_COLOR });
+    const wallX = -HALF_W + WALL_T / 2;
+    return {
+      halfW: HALF_W,
+      halfD: HALF_D,
+      wallH: WALL_H,
+      wallT: WALL_T,
+      doorHalf: DOOR_HALF,
+      doorH: roofY - 0.75,
+      wallColor: STONE,
+      floorColor: '#3f6b2a',
+      ceilingColor: ROOF_COLOR,
+      boxes: [
+        { min: [-COUNTER_LEN / 2, 0, COUNTER_FORWARD - COUNTER_DEPTH / 2], max: [COUNTER_LEN / 2, COUNTER_H, COUNTER_FORWARD + COUNTER_DEPTH / 2], color: COUNTER_COLOR },
+        { min: [-COUNTER_LEN / 2, COUNTER_H, COUNTER_FORWARD - COUNTER_DEPTH / 2 - 0.075], max: [COUNTER_LEN / 2, COUNTER_H + 0.06, COUNTER_FORWARD + COUNTER_DEPTH / 2 + 0.075], color: COUNTER_TOP_COLOR },
+        // Dartboard on the west wall: backing, then the playing face.
+        { min: [wallX, DARTS_H - DARTS_R - 0.08, -3 - DARTS_R - 0.08], max: [wallX + 0.09, DARTS_H + DARTS_R + 0.08, -3 + DARTS_R + 0.08], color: '#1d1206' },
+        { min: [wallX, DARTS_H - DARTS_R * 0.8, -3 - DARTS_R * 0.8], max: [wallX + 0.11, DARTS_H + DARTS_R * 0.8, -3 + DARTS_R * 0.8], color: '#b8ae98' },
+        // The four star charts beside it.
+        { min: [wallX, 2.0 - STARS_H - STARS_GAP / 2, STAR_CHART_FORWARD - STAR_GRID_HALF], max: [wallX + 0.06, 2.0 + STARS_H + STARS_GAP / 2, STAR_CHART_FORWARD + STAR_GRID_HALF], color: '#1b2440' },
+      ],
+      cylinders: [
+        ...barStoolOffsets(COUNTER_LEN).map((r) => stoolCyl(r, STOOL_FORWARD)),
+        { r: 2, f: -2, radius: TABLE_R, height: TABLE_H, color: TABLE_COLOR },
+        stoolCyl(0.6, -2),
+        stoolCyl(3.4, -2),
+        { r: -HALF_W + 3.5, f: 3, radius: CARD_TABLE_R, height: CARD_TABLE_H, color: '#14532d' },
+        ...Array.from({ length: 4 }, (_, i) => {
+          const a = (Math.PI / 2) * i + Math.PI / 4;
+          return stoolCyl(-HALF_W + 3.5 + Math.cos(a) * 1.6, 3 + Math.sin(a) * 1.6);
+        }),
+      ],
+      lamps: [
+        ...ceilingFixtures.map((f) => ({ pos: [f.x, roofY - 0.2, f.z] as V3, color: CEILING_LIGHT_COLOR, intensity: 0.32, range: 12, radius: 0.3 })),
+        ...wallSconces.map((sc) => ({ pos: [sc.x, roofY - WALL_H * 0.35, sc.z] as V3, color: SCONCE_LIGHT_COLOR, intensity: 0.2, range: 7, radius: 0.2 })),
+      ],
+    };
+  }, [ceilingFixtures, wallSconces]);
 
 
   useEffect(() => {
@@ -556,6 +612,19 @@ export const SurfaceBar = memo(function SurfaceBar({
       basin: 0,
       meta: { width: STAR_GRID_HALF * 2, height: STARS_H * 2 + STARS_GAP },
     });
+    for (const m of mirrors) {
+      engine.placeBlock({
+        id: m.blockId,
+        kind: 'bar-mirror',
+        anchorPeerId,
+        rightOffset: rightOffset + m.site[0],
+        forwardOffset: forwardOffset + m.site[2],
+        upOffset: m.site[1],
+        mass: 8,
+        basin: 0,
+        meta: {},
+      });
+    }
     return () => {
       for (const { blockId } of blocks) engine.removeBlock(blockId, 'bar-wall');
       engine.removeBlock(roofBlockId, 'bar-roof');
@@ -565,8 +634,9 @@ export const SurfaceBar = memo(function SurfaceBar({
       engine.removeBlock(outSignBlockId, 'bar-sign');
       engine.removeBlock(donorBlockId, 'bar-donors');
       engine.removeBlock(starsBlockId, 'bar-stars');
+      for (const m of mirrors) engine.removeBlock(m.blockId, 'bar-mirror');
     };
-  }, [blocks, anchorPeerId, rightOffset, forwardOffset, roofBlockId, furniture, counterColliders, signBlockId, outSignBlockId, donorBlockId, starsBlockId]);
+  }, [blocks, anchorPeerId, rightOffset, forwardOffset, roofBlockId, furniture, counterColliders, signBlockId, outSignBlockId, donorBlockId, starsBlockId, mirrors]);
 
   return (
     <>
@@ -890,6 +960,11 @@ export const SurfaceBar = memo(function SurfaceBar({
           </group>
         )}
       </BuilderBlockView>
+      {mirrors.map((m) => (
+        <BuilderBlockView key={m.bodyId} bodyId={m.bodyId}>
+          {() => <BarMirror room={mirrorRoom} site={m.site} lightsOn={lightsOn} />}
+        </BuilderBlockView>
+      ))}
       <BuilderBlockView bodyId={starsBodyId}>
         {() => (
           <group rotation={[0, STAR_CHART_YAW, 0]}>

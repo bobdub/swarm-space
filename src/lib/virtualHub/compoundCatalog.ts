@@ -207,3 +207,37 @@ export const COMPOUND_TABLE: Record<HubPieceKind, Compound> = TABLE;
 export function getCompound(kind: HubPieceKind): Compound {
   return COMPOUND_TABLE[kind];
 }
+
+function compoundFrom(d: CompoundDef): Compound {
+  return {
+    id: d.id,
+    name: d.name,
+    formula: d.formula,
+    constituents: d.constituents,
+    color: blendColor(d.constituents),
+    density: d.density,
+    shellTags: shellTagsOf(d.constituents),
+  };
+}
+
+/**
+ * Fixed fixtures that are not builder pieces. Same rules as the piece
+ * table: every constituent is in the baked periodic table.
+ *
+ * `mirror_specular` is a back-silvered laminate: a soda-lime glass front
+ * (Na₂O·CaO·6SiO₂, n ≈ 1.52) over a reflective metal coat. Silver is not
+ * in the field's table (it stops at the n = 3 shell), so the coat is
+ * aluminium, which real mirrors also use (R ≈ 0.9 across the visible).
+ */
+export const FIXTURE_COMPOUNDS = {
+  mirror_specular: compoundFrom({
+    id: "mirror_specular",
+    name: "Back-Silvered Mirror",
+    formula: "Na₂O·CaO·6SiO₂ | Al",
+    constituents: [
+      { symbol: "Na", count: 2 }, { symbol: "Ca", count: 1 }, { symbol: "Si", count: 6 }, { symbol: "O", count: 14 },
+      { symbol: "Al", count: 4 },
+    ],
+    density: 2.55,
+  }),
+} as const satisfies Record<string, Compound>;
