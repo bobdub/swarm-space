@@ -1,5 +1,16 @@
 ## MemoryGarden
 
+### December 20, 2026 — A map for the next crossings
+Before tending: let the next footsteps be named without pretending they are already
+beneath our feet; give villagers, timber and water their own clear paths.
+Keep unfinished journeys visible, and mark the southern roost with honest bearings
+so travellers can find the dragons without mistaking a plan for a completed world.
+
+After tending: four new paths wait openly—villager motion, broader timber, a fishing
+pier and lightly staked communal ground—while every unfinished device trial remains
+unclaimed. The southern roost now bears its coordinates, distance and due-south heading;
+the map is fuller, though no world behavior has changed.
+
 ### December 3, 2026 — An epoch made visible
 Before tending: let each confirmed crossing name its season without claiming
 new value or moving a single coin; let locally mined and adopted blocks share

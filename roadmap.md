@@ -2,8 +2,27 @@
 
 Status cleanup: December 19, 2026. Checked items below record completed implementation and historical checks, not a guarantee of real-device behavior. No application behavior changed in this cleanup.
 
-## Remaining work
+Roadmap update: December 20, 2026. Added the next world-building tasks and the dragon field check; no application behavior changed.
 
+## Next build roadmap
+
+- [ ] **NPC rendering and animation** — add velocity-driven walking with alternating legs, counter-swinging arms and speed-scaled stride; breathing, horizontal sleep, work swings and hearth-side eating poses; earthen clothing, varied hair/head shapes and subtle silhouette differences. Preserve the shared clock and needs-driven UQRC decisions.
+- [ ] **Jetty enlargement** — widen the single-plank jetty into staggered timber decking with reinforced pilings. Align the walkable deck with the visible boards so players and NPCs can pass, step ashore and board without narrow edges.
+- [ ] **Village fishing pier** — extend an angled pier or T-head toward shelf water and coastal fish schools, using the existing deck/support and fishing systems. Add moorings and edge perches for villagers and players.
+- [ ] **NPC civilization: light plotting, harvesting and building** — mark communal gardens, a timber yard beside the shared workshop and future east-quarter homes with lightweight stakes and rope rather than heavy colliders. Add small resource caches that reflect real harvested materials, and let surveyed plots support village growth without replacing needs-driven behavior.
+
+## User testing
+
+### Dragon expedition
+
+- [ ] Open the map and follow the **🐉 Dragon roost** landmark to find both dragons.
+- **Compass heading from the village:** **180° S (due south)**.
+- **Village Q / Earth-local coordinates:** `[0.538, 0.693, 0.480]`.
+- **Roost Q / Earth-local coordinates:** `[0.000, -1.000, 0.000]` (South Pole).
+- **Great-circle distance:** approximately **3,973 m (4.0 km)**.
+- Check the icy roost, dragon appearance, shared-clock flight/resting and map/compass guidance; report phone and desktop results separately.
+
+### Current unlanded
 
 - [ ] Live two-device anchored-block mining — awaits coordinated user devices; automated adoption and lineage checks cover the local flow.
 - [ ] Live three-participant guest/member contact verification — awaits coordinated user testing; audio, camera and weather remain outside this isolated fix.
