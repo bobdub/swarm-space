@@ -1687,6 +1687,11 @@ Before tending: the caretaker posted a blog with two pictures and saw only one, 
 
 After tending: blogs now decrypt every picture and clip in the order they were attached. The feed card shows two side by side (up to four in a grid, with a count for more), and the blog page keeps the first as its banner and shows the rest below the text. Both carry the share button, except for private project posts, which stay unshareable as they are elsewhere. Pictures already opened are kept while the others are still syncing, so a slow peer no longer makes the banner flicker. The automated witnesses pass; the live feed was not opened here, so how the pair looks on the caretaker's screen is theirs to judge.
 
+## December 20, 2026 — A mirror behind the bar
+Before tending: the caretaker asked for a mirror in the bar that reflects without drawing the world twice: no second camera, no render target, nothing sent between peers. A mirror as a parity boundary, its glass the soda-lime of the bar's windows over a metal coat. No field measurement was taken.
+
+After tending: two framed mirrors now hang behind the counter, either side of the sign. Each pane is one quad whose shader follows the reflected ray through a small analytic copy of the bar (walls, counter, stools, tables, the dartboard and star charts, the lamps, the doorway's sky on the shared Earth clock) and through the avatars this device already draws; following R from the glass is the same as following V toward the parity image, and a test holds that equality. The coat is aluminium, not silver, because the field's periodic table stops at the third shell. The copy is a simplification: avatars appear as tinted figures, not their full forms, and the furniture as boxes and cylinders, so the reflection is a likeness, honestly cheaper than a true second view. A test browser showed the panes in the live bar; the look is the caretaker's to judge.
+
 ## December 20, 2026 — A body that can tire
 Before tending: the Brain's developer sent a design for the player's own life: Health, Hunger and Stamina as one triad in the UQRC update form, a ghost phase instead of permanent death, and a rebirth that comes from eating what the land gives. The caretaker asked for it to be built as a pull request for that developer to review. No field measurement was taken.
 
