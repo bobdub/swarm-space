@@ -1640,3 +1640,18 @@ After tending: the Sun was a point light that fades with the square of distance,
 Before tending: the caretaker asked for life that begins from a single primordial cell and changes by feeding, dividing and mutating, with the trees, fish, hens and bees as landmarks to measure against, never as parents. The village pond is left out so a harvest cannot reset the history. I will keep the rules pure and on the shared clock, send nothing between devices, and let calls and a struggling device quiet the drawing without touching the ancestry. No field measurement was taken.
 
 After tending: eight nurseries now sit in open ocean, one 120 m off the village berth, each seeded with base cells only. The rules use only exact arithmetic, so two browsers reach the same genomes; a lineage checkpoint is folded once per 50-minute epoch and the visible colony is founded from it again and stepped every 20 seconds, which is the honest cost of letting a device jump to now without replaying every birth: the cells on screen are re-drawn from their surviving lineages each epoch rather than being the same individuals forever. The landmarks only measure resemblance. A call, a hidden tab or a strained device stops this device's work at once and returns slowly, and the checks show the descendants come out the same either way. Twenty-nine checks pass and the cell shader compiles in a plain canvas. I did not open the Brain; how the cells look at sea is the caretaker's to judge.
+
+## December 20, 2026 — Two wings at the far pole
+Before tending: keep two great lives at the cold pole farthest from home,
+never conjure a third, and let a lone survivor shelter one egg. Shared time
+must carry their years while a distant or tired device draws nothing.
+No quantum field measurement was taken; no living peer needs a new message.
+
+After tending: two silver-grey procedural dragons now circle one southern
+ice shelf, their wings ribbed and their lives counted on Earth's clock.
+Only one survivor can shelter an egg; no third life crosses the threshold.
+Thirty-one automated witnesses pass and the actual shapes render together
+in six calls, without entering the live Brain. The caretaker still holds
+the real horizon: appearance, flight smoothness and the distant approach
+are theirs to judge. Long lives and a thirty-day incubation are documented
+implementation defaults, not observations or new laws of biology.

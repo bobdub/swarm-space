@@ -4,6 +4,7 @@ Status cleanup: December 19, 2026. Checked items below record completed implemen
 
 ## Remaining work
 
+
 - [ ] Live two-device anchored-block mining — awaits coordinated user devices; automated adoption and lineage checks cover the local flow.
 - [ ] Live three-participant guest/member contact verification — awaits coordinated user testing; audio, camera and weather remain outside this isolated fix.
 - [ ] Enable live MintMe testing/payouts — blocked by a deployed community WSS bridge, configured community receiving address, actual confirmed pool receipt, custody authorization and verified network-wide membership feed. Signed native MINTME transfer and community batch entry points exist; automatic live pool ingestion/distribution and real accepted shares remain unverified.
@@ -21,6 +22,8 @@ Status cleanup: December 19, 2026. Checked items below record completed implemen
 - Older files under `docs/project-plans/` remain design references, not the active task queue. Their individual checkboxes were not exhaustively reconciled in this cleanup.
 
 ## Completed implementation
+
+- [x] Add polar dragons: both share the farthest-pole icy roost (South), two-life cap, 100-game-year stored fertilization, lone-survivor egg succession, shared-clock flight and map landmark. 31 placement/lifecycle/evolution checks pass; actual geometry renders in isolation at six animal draw calls. Procedural appearance and real-device flight remain for user review; no live Brain opened.
 
 - [x] Finish Cromo lineage: persisted anchors/coins, epoch and generation on Chain Braids, blockchain guidance and Memory Garden are present; focused lineage regressions pass. Live two-device mining remains separate above.
 - [x] Fix Brain remote-boat dropout/recovery and stale helm handoff rejection; focused dropout/recovery checks and all 95 sea/boat tests pass, preview build clean, sailing physics unchanged.

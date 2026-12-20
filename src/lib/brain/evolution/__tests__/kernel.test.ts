@@ -296,7 +296,7 @@ describe('landmarks', () => {
       expect(r.distance).toBe(0);
       expect(r.novel).toBe(false);
     }
-    expect(LANDMARKS.map((l) => l.key)).toEqual(['tree', 'flower', 'fruit', 'fish', 'shark', 'bee', 'chicken', 'egg']);
+    expect(LANDMARKS.map((l) => l.key)).toEqual(['tree', 'flower', 'fruit', 'fish', 'shark', 'bee', 'chicken', 'egg', 'dragon']);
   });
 
   it('leaves viable life outside every basin as novel, and never moves a genome', () => {

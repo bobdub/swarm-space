@@ -1,5 +1,7 @@
 # Brain and Infinity guidance
 
+- Polar dragons (`dragons.ts`, `components/brain/DragonLayer.tsx`) reconstruct two fixed life slots from the shared Earth clock; never send or persist their routine state, because distant wildlife must not disrupt calls. Rendering stays on the existing three.js stack and `3d-game` skill; the polar ice shelf uses the shared walkable-surface registry so drawing and foot support agree.
+
 - Infinity never posts canned template filler; when learning yields nothing it stays silent — random stock phrases misrepresent what it has learned.
 - Infinity memory is passive ingestion of text already on the device (idle-time batched, capped, private posts skipped) and never initiates mesh requests, so it cannot compete with user connections.
 - Infinity learns from memory in small idle-time batches and marks pieces learned; text already fed live is stored pre-marked, so nothing is learned twice.

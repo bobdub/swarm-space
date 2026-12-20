@@ -24,6 +24,7 @@ export const LANDMARKS: readonly Landmark[] = [
   { key: 'bee', name: 'Bee', coord: [0.75, 0.6, 0.55, 0.2, 0.98, 0.05] },
   { key: 'chicken', name: 'Chicken', coord: [0.45, 0.5, 0.6, 0.25, 0.5, 0.4] },
   { key: 'egg', name: 'Chicken egg', coord: [0.0, 0.0, 0.8, 0.7, 0.7, 0.08] },
+  { key: 'dragon', name: 'Dragon', coord: [0.95, 0.1, 0.9, 0.15, 0.05, 0.98] },
 ];
 
 /** Axis weights of the distance d_k = ‖p − P_k‖_W. */

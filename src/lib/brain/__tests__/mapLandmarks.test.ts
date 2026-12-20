@@ -10,6 +10,11 @@ const arcM = (a: number[], b: number[]) =>
   Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * EARTH_RADIUS;
 
 describe('mapLandmarks', () => {
+  it('marks the single shared southern dragon roost', () => {
+    const roosts = getMapLandmarks().filter(l => l.kind === 'dragonRoost');
+    expect(roosts).toHaveLength(1);
+    expect(roosts[0].n).toEqual([0, -1, 0]);
+  });
   it('puts home on the shared village', () => {
     const home = getMapLandmarks().find((l) => l.kind === 'home');
     expect(home).toBeDefined();

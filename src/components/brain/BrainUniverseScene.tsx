@@ -82,6 +82,7 @@ import { SeaLifeLayer } from '@/components/brain/sea/SeaLifeLayer';
 import { CellLifeLayer } from '@/components/brain/evolution/CellLifeLayer';
 import { CellLifeHud } from '@/components/brain/evolution/CellLifeHud';
 import { ChickenLayer } from '@/components/brain/land/ChickenLayer';
+import { DragonLayer } from '@/components/brain/DragonLayer';
 import { BoatHoldButton, JumpButton } from '@/components/brain/sea/BoatControls';
 import { TradingStandPrompt } from '@/components/brain/TradingStandModal';
 import { CrewJoystickSkin, ShipControls, useCrewRole } from '@/components/brain/sea/ShipWheel';
@@ -784,6 +785,7 @@ const VillageProps = memo(function VillageProps({ selfId }: { selfId: string | n
   <CellLifeLayer />
   {/* Free-range hens on the land, on the shared clock. A Stone Knife catches one. */}
   <ChickenLayer />
+  <DragonLayer />
   <PubDrinkProps />
     </>
   );

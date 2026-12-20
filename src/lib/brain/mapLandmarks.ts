@@ -12,8 +12,9 @@ import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from './volcanoOrgan';
 import { FIRE_PIT_ID } from './prefabHouseCatalog';
 import { getHens } from './land/chickens';
 import { isFireLit } from '@/lib/world/fireStore';
+import { dragonHabitat } from './dragons';
 
-export type LandmarkKind = 'home' | 'volcano' | 'bar' | 'firePit' | 'hive' | 'nest' | 'mountain';
+export type LandmarkKind = 'home' | 'volcano' | 'bar' | 'firePit' | 'hive' | 'nest' | 'mountain' | 'dragonRoost';
 
 export interface MapLandmark {
   kind: LandmarkKind;
@@ -53,6 +54,7 @@ export function getMapLandmarks(now = Date.now()): MapLandmark[] {
   const attempt = (fn: () => void) => { try { fn(); } catch { /* source not ready */ } };
 
   attempt(() => out.push({ kind: 'home', key: 'home', n: getHomeNormal(), label: 'Home' }));
+  attempt(() => out.push({ kind: 'dragonRoost', key: 'polar-dragon-roost', n: dragonHabitat(), label: 'Dragon roost' }));
   attempt(() => out.push({
     kind: 'volcano', key: 'volcano', n: getVolcanoOrgan(SHARED_VOLCANO_ANCHOR_ID).centerNormal, label: 'Volcano',
   }));
