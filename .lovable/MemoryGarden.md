@@ -1630,3 +1630,8 @@ After tending: the roadmap now keeps seven live-verification or externally depen
 Before tending: after signing out of the retired account, the caretaker found only that account on the sign-in screen, and Continue put them straight back into it; the master account was nowhere to be picked.
 
 After tending: the sign-in list only knows accounts stored in this browser, and the master had never lived in this one. A retired account is now marked as retired there, with "Sign in as @master", which opens the recovery page for the master's vault, and "Remove from this browser", in place of Continue.
+
+## December 20, 2026 — Letting the sunlight reach the village
+Before tending: the caretaker saw the craft stations, villagers and trees drawn almost black at every hour, while the grass stayed bright. They asked that nothing in the UQRC field or the physics change. I will look only at the light.
+
+After tending: the Sun was a point light that fades with the square of distance, and after the world grew it sat about 10 km away, so it reached ordinary materials at about 0.00005 of its strength. The grass shader only asks which way the Sun is, which is why it looked fine. A directional light now follows the same `EarthPose.sun` toward the camera, so lit objects and the ground agree on day and night. Nothing outside the drawing reads these lights; the field, the physics and the shared clock are untouched.
