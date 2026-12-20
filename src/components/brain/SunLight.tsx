@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getEarthPose } from '@/lib/brain/earth';
 import { COSMO_COMPOUNDS } from '@/lib/brain/cosmoChemistry';
+import { skyCadenceAt } from '@/lib/brain/skyCadence';
 
 const SUN_LIGHT_COLOR = COSMO_COMPOUNDS.sun.color;
 
@@ -26,7 +27,8 @@ const _toSun = new THREE.Vector3();
  *
  * Visual only: nothing in physics, the field engine or game logic reads
  * these lights. Both follow `EarthPose.sun`, the same source the terrain
- * shader uses, so lit objects and the ground agree on day and night.
+ * shader uses, and the directional light fades with the sky's local
+ * daylight, so lit objects and the ground agree on day and night.
  */
 export function SunLight() {
   const pointRef = useRef<THREE.PointLight>(null);
@@ -34,7 +36,8 @@ export function SunLight() {
   const target = useMemo(() => new THREE.Object3D(), []);
   const initial = getEarthPose().sun;
   useFrame(({ camera }) => {
-    const sun = getEarthPose().sun;
+    const pose = getEarthPose();
+    const sun = pose.sun;
     pointRef.current?.position.set(sun[0], sun[1], sun[2]);
     const dir = dirRef.current;
     if (!dir) return;
@@ -44,6 +47,14 @@ export function SunLight() {
     target.position.copy(camera.position);
     target.updateMatrixWorld();
     dir.position.copy(camera.position).addScaledVector(_toSun, SUNLIGHT_OFFSET_M);
+    // The planet casts no shadow here, so fade the light out as the Sun
+    // sets at the camera, on the same local horizon the sky uses. Without
+    // this, sun-facing walls would stay lit through the Earth at night.
+    const { daylight } = skyCadenceAt(
+      [camera.position.x, camera.position.y, camera.position.z],
+      pose,
+    );
+    dir.intensity = SUNLIGHT_INTENSITY * daylight;
   });
   return (
     <>
