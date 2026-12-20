@@ -21,6 +21,7 @@ import { getMantlePressure } from '@/lib/brain/lavaMantle';
 import { ventGlowAt } from '@/lib/brain/eruptionCycle';
 import { swellPhases, tideFrameAt } from '@/lib/brain/sea/seaSurface';
 import { makeSeaMaterial } from '@/components/brain/sea/seaMaterial';
+import { SUN_SHADOW_GLSL, sunShadowUniforms } from '@/components/brain/sunShadowBinding';
 import { seaStateFor } from '@/lib/brain/sea/vessel';
 import { weatherCurvatureBoost, windAt } from '@/lib/world/weather';
 import { BEACH_LOW_M, BEACH_TOP_M } from '@/lib/brain/beach';
@@ -96,6 +97,7 @@ const earthFragment = /* glsl */ `
   // crater patch (same shader, CRATER_PATCH defined) from the carved
   // heights physics walks on (craterCarve.ts).
   uniform float uCraterHoleCos;
+  ${SUN_SHADOW_GLSL}
 
   // Cheap value noise — enough for a believable continents pattern.
   float hash(vec3 p) {
@@ -192,6 +194,9 @@ const earthFragment = /* glsl */ `
     // matches wherever the <pointLight> actually is.
     vec3 lightDir = normalize(uSunPos - vWorldPos);
     float diff = max(dot(normalize(vNormalWorld), lightDir), 0.0);
+    // The same rays every lit body reads: where something stands between
+    // this ground and the Sun, the direct light is gone and sky fill stays.
+    diff *= sunShadow(vWorldPos, normalize(vNormalWorld));
     float ambient = 0.25;
     col *= (ambient + diff * 1.1);
     // Custom terrain shaders do not receive scene point lights automatically.
@@ -251,6 +256,7 @@ export function EarthBody() {
       // so every channel still reads water as H₂O-blended.
       const waterRgb = hexToRgb01(COSMO_COMPOUNDS.water.color);
       return {
+        ...sunShadowUniforms,
         uTime: { value: 0 },
         // Sourced from the shared-epoch pose Sun (updated each frame) so shader,
         // scene light, and daylight-biased spawn can never disagree.
@@ -401,7 +407,7 @@ export function EarthBody() {
       ref={groupRef}
       position={initialPose.center}
     >
-      <mesh ref={ref} castShadow receiveShadow rotation-y={initialPose.spinAngle}>
+      <mesh ref={ref} rotation-y={initialPose.spinAngle}>
         {/* High-tessellation sphere so the volcano vertex displacement
             actually resolves a cone instead of falling between vertices.
             Segment counts come from earth.ts so SURFACE_TESS_CLEARANCE
@@ -431,7 +437,7 @@ export function EarthBody() {
       {/* Moon — orbits Earth, lit by the same Sun, gives the dark side
           of Earth a celestial reference + faint reflected fill light */}
       <group ref={moonGroupRef} position={initialMoonPos}>
-        <mesh castShadow receiveShadow>
+        <mesh>
           <sphereGeometry args={[MOON_RADIUS, 32, 24]} />
           <shaderMaterial
             ref={moonMatRef}

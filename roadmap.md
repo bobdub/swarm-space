@@ -22,9 +22,10 @@ Roadmap update: December 20, 2026. Added the next world-building tasks and the d
 - **Great-circle distance:** approximately **3,973 m (4.0 km)**.
 - Check the icy roost, dragon appearance, shared-clock flight/resting and map/compass guidance; report phone and desktop results separately.
 
-### Water reflection
-
-- [ ] Stand on the jetty or sail by day, dusk and night: check the sea mirrors the sky, and that the jetty, boats and people nearby show in the water within about 35 m. Report phone and desktop separately, and whether the Brain feels as smooth as before.
+### Sunlight on water and land
+- [ ] By day, stand by the jetty or a boat: its shadow should fall on the water and the ground on the side away from the Sun, and the Sun's glint should vanish inside it.
+- [ ] Check a deck, a hut interior and a person: shadows should fall on them too, and interiors should be dimmer than before.
+- [ ] Watch smoothness on a phone; shadows rest by themselves after eight seconds of sustained strain.
 
 ### Current unlanded
 
@@ -46,7 +47,7 @@ Roadmap update: December 20, 2026. Added the next world-building tasks and the d
 
 ## Completed implementation
 
-- [x] Water reflection as a standalone (`sea/waterReflection.ts`, bound once in the sea material): Fresnel sky reflection on the shared clock, plus the jetty, boat hulls and masts and nearby people traced as analytic shapes within a 35 m sight limit, with no second render. The render governor shortens the limit to 10 m when stressed and to sky only when strained; the medium is a descriptor so other liquids can follow. Sails, rails, jetty piles and land are not reflected yet. 11 focused checks pass and an isolated render showed the reflections; the live Brain is for user review.
+- [x] Water and sunlight by physics: the sea reflects only the sky by Fresnel's law (`sea/waterReflection.ts`, medium descriptor kept for other liquids); the hand-made boat, jetty and people shapes were removed. The Sun's light now casts real shadows from one traced record (`sunShadow.ts`, `SunLight.tsx`) onto water, ground and every lit body, resting at night, from orbit and under sustained strain. Hills do not shade each other yet, and objects are not mirrored in the water. 12 focused checks pass and an isolated render showed the shadows; the live Brain is for user review.
 - [x] Rebuild the NPC village: homes moved to an east quarter away from the bar, enlarged to walk-in size with solid walls and an open doorway, one shared roofed workshop that is put back when missing, and villager routes that bend round homes, the workshop and the bar. 363 village/world/nature checks pass; look and feel in the live Brain remain for user review.
 
 - [x] Add polar dragons: both share the farthest-pole icy roost (South), two-life cap, 100-game-year stored fertilization, lone-survivor egg succession, shared-clock flight and map landmark. 31 placement/lifecycle/evolution checks pass; actual geometry renders in isolation at six animal draw calls. Procedural appearance and real-device flight remain for user review; no live Brain opened.

@@ -14,9 +14,11 @@ const SWELL_SLOPE_GAIN = 4;
  * `sea/seaSurface.ts` on the shared clock, so every peer sees one sea and
  * swimmers and hulls float on the same tide the water is drawn at.
  *
- * What the surface reflects (sky, jetty, boats, people) is the standalone
+ * What the surface reflects (the sky, by Fresnel's law) is the standalone
  * `lib/brain/sea/waterReflection.ts`, bound here in one call; this file
- * only hands it the swell normal (`seaLocalNormal`).
+ * only hands it the swell normal (`seaLocalNormal`). Shadows on the water
+ * are the Sun's own (`lib/brain/sunShadow.ts`): being Phong, the surface
+ * loses the Sun's diffuse light and glint wherever a ray was blocked.
  */
 export function makeSeaMaterial(color: THREE.Color) {
   const uniforms = {
