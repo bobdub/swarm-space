@@ -14,6 +14,7 @@
  * something you can no longer afford.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { isGhost } from '@/lib/brain/life/lifeStore';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
@@ -155,6 +156,13 @@ function PendingGhost({ record, selfId }: { record: PendingBuild; selfId?: strin
     const afford = checkAffordable(cost);
     if (!afford.ok) {
       setBlocked(describeMissing(afford.missing));
+      progressRef.current = 0;
+      setProgress(0);
+      completedRef.current = false;
+      return;
+    }
+    if (isGhost()) {
+      setBlocked('Ghosts cannot build. Eat harvested food to be reborn.');
       progressRef.current = 0;
       setProgress(0);
       completedRef.current = false;

@@ -1,0 +1,73 @@
+# Life metrics: Health, Hunger and Stamina
+
+The player's body in the Brain is a vector in `[0, 1000]³`, starting full:
+
+```
+u(t) = (H, N, S) = (Health, Hunger, Stamina),   u(0) = (1000, 1000, 1000)
+u(t+1) = u(t) + O_UQRC(u) + Σ_μ D_μ u + L_damage
+```
+
+Code: `src/lib/brain/life/` (pure model `lifeMetrics.ts`, device store `lifeStore.ts`, dragon checks `lifeHazards.ts`) and `src/components/brain/life/` (scene driver, ghost tint, Brain Bar, Life & Biology card, Eat button).
+
+## Drift (D)
+
+| Metric | Drains | Rate | Refills |
+|---|---|---|---|
+| Hunger | always, while in the Brain | 1000 over 3 in-game days = 3 × `GAME_DAY_SECONDS` ≈ 37 029 s ≈ 0.027 /s | cooked meals |
+| Stamina | only while `isSwimmingAt` (deep water, not on a deck) | 1000 over the swim range: 25 km = 0.04 /m | full in 10 min out of deep water |
+
+Only *active presence* counts: the driver steps in the Canvas frame loop, a hidden tab draws no frames, and one step covers at most 2 s, so time away from the Brain never empties anyone's belly.
+
+### Endurance
+
+Lifetime metres swum (saved with the rest of the state) widen the range:
+
+| Lifetime swum | Range | Drain |
+|---|---|---|
+| 0 km | 25 km | 0.040 /m |
+| 25 km | 30 km | 0.033 /m |
+| 100 km | 40 km | 0.025 /m |
+| 250 km | 50 km | 0.020 /m (the 50% cap) |
+
+## Coupling (O_UQRC)
+
+- Hunger at 0 erodes Health at 0.5 /s (only for the seconds actually spent at 0).
+- Stamina at 0 in deep water erodes Health at 5 /s (minor drowning) until the swimmer reaches a hull, a jetty or the shallows.
+
+## Damage (L_damage)
+
+- Shark bite: −200 Health, on top of the existing 2 m shove and Food theft (`SeaLifeLayer`). Sharks ignore ghosts.
+- Polar dragon: −350 Health for a wing buffet (within half the wingspan + 4 m of its body) or breath (standing within 18 m of the point under it). Each dragon then leaves you alone for 20 s. Dragon flight is already a pure function of the shared clock, so this check needs nothing from the network.
+- Home-guarding villagers: **not built yet.** Players cannot attack villagers today, so there is nothing for them to defend against.
+
+## Food
+
+Raw food (fruit, honey, raw fish) fills bags, builds and rows boats, but does not satisfy hunger. Cooked meals from the grill do, from the Gathered tab's **Eat** button:
+
+| Meal | Hunger |
+|---|---|
+| Fried Egg | +250 |
+| Grilled Fish | +400 |
+| Roast Chicken | +550 |
+| Shark Steak | +800 |
+
+Eating on a full belly is refused and spends nothing. Sushi is not in the game yet; when it lands it only needs an entry in `MEAL_HUNGER`.
+
+## Death, ghost and rebirth
+
+1. Health reaches 0 (starvation, drowning, shark or dragon).
+2. The body is carried to the village circle (`spawnNearSharedVillage`), `u = (0, 0, 0)`, `ghost: true`.
+3. The avatar is drawn spectral: opacity 0.45, cyan-to-violet glow (`GhostTint`).
+4. Tool and weapon swings and building are refused (`applyToolToTarget`, build staging, `PendingBuildsLayer`). Gather tools on nature still work, so fruit, honey and pond fish can be foraged.
+5. Eating **any** harvested food (fruit, honey, fish, eggs or a meal) resets `u` to full and clears the ghost.
+
+There is no permanent death and no time limit on being a ghost.
+
+## Where to see it
+
+- **Brain Bar:** three thin stacked meters under the Brain status readout. Ruby `#ef4444` Health, amber `#f59e0b` Hunger, azure `#06b6d4` Stamina (dim when full on land, pulsing while swimming). A ghost sees one spectral line.
+- **Settings → Account → Life & Biology** and **Builder → Options:** exact points, time until starving, swim distance left, total swum, endurance tier and the next one, times fallen.
+
+## Storage and the network
+
+State lives in `localStorage` under `brain-life-v1:<userId>`, per device, like the bag. Nothing is sent to peers, written to the ledger or engraved. Other players do not see your ghost form yet: that needs a presence field and is listed as follow-up work.

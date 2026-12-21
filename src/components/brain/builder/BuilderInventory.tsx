@@ -39,6 +39,7 @@ import { getToolAny } from '@/lib/brain/toolCatalog';
 import { subscribeHarvested } from '@/lib/remix/harvestedInventory';
 import { isOnlinePlay, subscribePlayMode } from '@/lib/world/playMode';
 import { COOKABLE_FOODS, cookedTotals } from '@/lib/world/cooking';
+import { EatButton } from '@/components/brain/life/EatButton';
 import { BuilderOptionsPanel } from '@/components/brain/builder/BuilderOptionsPanel';
 import { ToolPurchaseCard } from '@/components/brain/builder/ToolPurchaseCard';
 import { ownsTool, TOOL_PURCHASE_EVENT } from '@/lib/world/toolPurchases';
@@ -360,6 +361,7 @@ export function BuilderInventory({
                     <span className="text-[13px] font-semibold tabular-nums text-primary">
                       {totals[m.id]}
                     </span>
+                    {m.id === 'food' && <EatButton foodId="food" label="fruit" held={totals.food} />}
                     {offlineMode && offlineHeld.materials[m.id] > 0 && (
                       <OfflineMark count={offlineHeld.materials[m.id]} testId={`gathered-offline-${m.id}`} />
                     )}
@@ -374,6 +376,7 @@ export function BuilderInventory({
                     <span className="text-2xl" aria-hidden="true">{g.icon}</span>
                     <span className="text-[12px] font-medium">{g.label}</span>
                     <span className="text-[13px] font-semibold tabular-nums text-primary">{goods[g.id]}</span>
+                    <EatButton foodId={g.id} label={g.label.toLowerCase()} held={goods[g.id]} />
                     {offlineMode && offlineHeld.goods[g.id] > 0 && (
                       <OfflineMark count={offlineHeld.goods[g.id]} testId={`gathered-offline-${g.id}`} />
                     )}
@@ -389,6 +392,7 @@ export function BuilderInventory({
                     <span className="text-2xl" aria-hidden="true">{f.cookedIcon}</span>
                     <span className="text-[12px] font-medium">{f.label}</span>
                     <span className="text-[13px] font-semibold tabular-nums text-primary">{cooked[f.cooked]}</span>
+                    <EatButton foodId={f.cooked} label={`a ${f.label}`} held={cooked[f.cooked]} />
                     {offlineMode && offlineHeld.cooked[f.cooked] > 0 && (
                       <OfflineMark count={offlineHeld.cooked[f.cooked]} testId={`cooked-offline-${f.cooked}`} />
                     )}
