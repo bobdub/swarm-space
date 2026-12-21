@@ -44,8 +44,9 @@ export function bindWaterReflection(medium: ReflectiveMedium = SEA_WATER) {
         ${WATER_REFLECTION_GLSL}`)
       .replace('#include <opaque_fragment>', `{
           vec4 wr = waterReflection(vWrPos, seaLocalNormal, vSeaDist);
-          // The Sun's and Moon's glints ride on top of the reflected sky;
-          // in a shadow the scene's light has already removed them.
+          // The celestial ray's glint (solar by day, lunar by night) rides
+          // on top of the reflected sky; in a shadow the scene's light has
+          // already removed it.
           outgoingLight = mix(outgoingLight - reflectedLight.directSpecular, wr.rgb, wr.a)
             + reflectedLight.directSpecular;
           diffuseColor.a = mix(diffuseColor.a, 1.0, wr.a);

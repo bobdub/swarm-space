@@ -75,7 +75,7 @@ import { StarLogPanel } from '@/components/brain/StarLogPanel';
 import { GalaxyVisual } from '@/components/brain/GalaxyVisual';
 import { EarthBody } from '@/components/brain/EarthBody';
 import { AtmosphereSky } from '@/components/brain/AtmosphereSky';
-import { SunLight } from '@/components/brain/SunLight';
+import { CelestialLight } from '@/components/brain/CelestialLight';
 import { SurfaceTree } from '@/components/brain/SurfaceTree';
 import { DockLayer } from '@/components/brain/sea/DockLayer';
 import { SeaLifeLayer } from '@/components/brain/sea/SeaLifeLayer';
@@ -748,10 +748,9 @@ const WorldBackdrop = memo(function WorldBackdrop({ selfId }: { selfId: string |
   {/* Cat, Dragon, Pirate Ship and Flask: fixed sky, shared Earth clock. */}
   <Constellations />
   <AtmosphereSky />
-  {/* Real point-light "Sun" — placed off the galactic plane, casts on
-      Earth and standard materials. No abstract sky dome, no painted
-      sun: the planet is lit by an actual light source in the scene. */}
-  <SunLight />
+  {/* The one celestial ray: the Sun by day, sunlight off the Moon by
+      night, with its shadows and the sea's glint (celestialRay.ts). */}
+  <CelestialLight />
   {/* Soft hemisphere fill so the night side / underside isn't pitch black */}
   <hemisphereLight args={['hsl(210, 70%, 55%)', 'hsl(30, 30%, 25%)', 0.45]} />
   <ambientLight intensity={0.25} color="hsl(220, 40%, 60%)" />

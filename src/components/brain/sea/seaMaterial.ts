@@ -8,8 +8,9 @@ import { bindWaterReflection } from './waterReflectionBinding';
 const SWELL_SLOPE_GAIN = 4;
 
 /**
- * The see-through sea: Phong (so the scene's Sun, Moon light and sky fill
- * light it and its highlights glint off both), with the shared tide lifting
+ * The see-through sea: Phong (so the celestial ray, the Sun's by day and the
+ * Moon's by night, and the sky fill light it, and its highlight is that
+ * ray's glint), with the shared tide lifting
  * its vertices and the swell tilting its normals. Everything comes from
  * `sea/seaSurface.ts` on the shared clock, so every peer sees one sea and
  * swimmers and hulls float on the same tide the water is drawn at.
@@ -17,8 +18,9 @@ const SWELL_SLOPE_GAIN = 4;
  * What the surface reflects (the sky, by Fresnel's law) is the standalone
  * `lib/brain/sea/waterReflection.ts`, bound here in one call; this file
  * only hands it the swell normal (`seaLocalNormal`). Shadows on the water
- * are the Sun's own (`lib/brain/sunShadow.ts`): being Phong, the surface
- * loses the Sun's diffuse light and glint wherever a ray was blocked.
+ * are the ray's own (`lib/brain/sunShadow.ts`): being Phong, the surface
+ * loses the ray's diffuse light and glint wherever it was blocked, by day
+ * or by night.
  */
 export function makeSeaMaterial(color: THREE.Color) {
   const uniforms = {

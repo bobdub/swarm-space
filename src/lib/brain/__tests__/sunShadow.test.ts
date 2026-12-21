@@ -49,11 +49,13 @@ describe('who stands in the Sun', () => {
 });
 
 describe('when the rays are traced', () => {
-  it('only with the Sun up, inside the air, on a device that is coping', () => {
-    expect(sunShadowActive({ daylight: 1, spaceMix: 0, resting: false })).toBe(true);
-    expect(sunShadowActive({ daylight: 0, spaceMix: 0, resting: false })).toBe(false);
-    expect(sunShadowActive({ daylight: 1, spaceMix: 1, resting: false })).toBe(false);
-    expect(sunShadowActive({ daylight: 1, spaceMix: 0, resting: true })).toBe(false);
+  it('only while the ray carries light, inside the air, on a device that is coping', () => {
+    expect(sunShadowActive({ light: 2.2, spaceMix: 0, resting: false })).toBe(true);
+    expect(sunShadowActive({ light: 0, spaceMix: 0, resting: false })).toBe(false);
+    // Moonlight is a ray too: a full Moon traces shadows at night.
+    expect(sunShadowActive({ light: 0.3, spaceMix: 0, resting: false })).toBe(true);
+    expect(sunShadowActive({ light: 2.2, spaceMix: 1, resting: false })).toBe(false);
+    expect(sunShadowActive({ light: 2.2, spaceMix: 0, resting: true })).toBe(false);
   });
   it('the traced box stays inside the horizon', () => {
     expect(SUN_SHADOW_HALF_M).toBeLessThan(HORIZON_M);

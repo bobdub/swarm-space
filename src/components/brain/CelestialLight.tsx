@@ -3,8 +3,13 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getEarthPose } from '@/lib/brain/earth';
 import { COSMO_COMPOUNDS } from '@/lib/brain/cosmoChemistry';
-import { skyCadenceAt } from '@/lib/brain/skyCadence';
 import { renderGovernor } from '@/lib/brain/renderGovernor';
+import {
+  MOONLIGHT_INTENSITY,
+  SUNLIGHT_INTENSITY,
+  celestialRayAt,
+  moonlightColor,
+} from '@/lib/brain/celestialRay';
 import {
   SUN_SHADOW_DEPTH_BIAS,
   SUN_SHADOW_DEPTH_M,
@@ -16,39 +21,40 @@ import {
   StrainLatch,
   sunShadowActive,
 } from '@/lib/brain/sunShadow';
-import { markSunShadows, sunShadowUniforms } from './sunShadowBinding';
+import { celestialRayUniforms, markSunShadows, sunShadowUniforms } from './sunShadowBinding';
 
 const SUN_LIGHT_COLOR = COSMO_COMPOUNDS.sun.color;
-
-/**
- * Strength of the sunlight that reaches the ground. The point light below
- * fades with the square of distance, and after the world was scaled up the
- * Sun sits ~10 km from the village, so on its own it lit standard materials
- * (trees, villagers, stations, homes) at ~0.00005 and they read as black.
- * Sunlight is parallel at that range, so this directional light carries it.
- */
-const SUNLIGHT_INTENSITY = 2.2;
 /** Seconds between looks for new bodies standing in the light. */
 const MARK_EVERY_S = 0.5;
+/** The ground shader's direct-light gain per unit of scene light (1.1 at full sun). */
+const GROUND_GAIN = 1.1 / SUNLIGHT_INTENSITY;
 
-const _toSun = new THREE.Vector3();
+const _moonLinear = new THREE.Color();
 
 /**
- * The scene's real Sun. It is not static: it rides the solar system along
- * Earth's galactic orbit while Earth revolves around it, so its position
- * is read from the shared-epoch pose every frame.
+ * The world's one direct ray of light (`lib/brain/celestialRay.ts`): the
+ * Sun's by day, and by night the Sun's light again, scattered back off the
+ * Moon's regolith, scaled by the lunar phase and gone in an eclipse. Dusk
+ * and dawn hand the ray from one body to the other at the instant it
+ * carries no light, so nothing jumps.
  *
  * Its parallel rays are also the world's shadows (`lib/brain/sunShadow.ts`):
- * the light records the first surface each ray meets in a box that follows
- * the viewer, and everything lit (water, ground, decks, walls, people)
- * loses the direct ray behind it. No object is listed by hand.
+ * one directional light records the first surface each ray meets in a box
+ * that follows the viewer, and everything lit (water, ground, decks,
+ * walls, people) loses the direct ray behind it, under the Sun or the
+ * Moon alike. No object is listed by hand. The sea is Phong, so its glint
+ * is this same light's highlight, masked by the same map: solar glint by
+ * day, lunar glint by night, dark where a hull stands in the way.
+ *
+ * The Sun's point light stays for the planet seen from space; the ground
+ * shader reads the Sun, the Moon and this map through `sunShadowUniforms`
+ * and `celestialRayUniforms`.
  *
  * Visual only: nothing in physics, the field engine or game logic reads
- * these lights. Both follow `EarthPose.sun`, the same source the terrain
- * shader uses, and the directional light fades with the sky's local
- * daylight, so lit objects and the ground agree on day and night.
+ * these lights. Every position comes from `EarthPose` on the shared clock,
+ * so every peer sees the same light.
  */
-export function SunLight() {
+export function CelestialLight() {
   const pointRef = useRef<THREE.PointLight>(null);
   const dirRef = useRef<THREE.DirectionalLight>(null);
   const target = useMemo(() => new THREE.Object3D(), []);
@@ -82,6 +88,7 @@ export function SunLight() {
     return () => {
       sunShadowUniforms.uSunShadowOn.value = 0;
       sunShadowUniforms.uSunShadowMap.value = null;
+      celestialRayUniforms.uMoonLight.value.set(0, 0, 0);
       gl.shadowMap.enabled = was.enabled;
       gl.shadowMap.type = was.type;
     };
@@ -91,30 +98,41 @@ export function SunLight() {
     const pose = getEarthPose();
     const sun = pose.sun;
     pointRef.current?.position.set(sun[0], sun[1], sun[2]);
+
+    const ray = celestialRayAt([camera.position.x, camera.position.y, camera.position.z], pose);
+
+    // The ground shader lights itself: hand it the Moon and its light.
+    celestialRayUniforms.uRayMoon.value = ray.source === 'moon' ? 1 : 0;
+    celestialRayUniforms.uMoonPos.value.set(pose.moon[0], pose.moon[1], pose.moon[2]);
+    celestialRayUniforms.uEarthCenter.value.set(pose.center[0], pose.center[1], pose.center[2]);
+    const [mr, mg, mb] = moonlightColor();
+    _moonLinear.setRGB(mr, mg, mb, THREE.SRGBColorSpace);
+    celestialRayUniforms.uMoonLight.value
+      .set(_moonLinear.r, _moonLinear.g, _moonLinear.b)
+      .multiplyScalar(MOONLIGHT_INTENSITY * ray.moonOutput * GROUND_GAIN);
+
     const dir = dirRef.current;
     if (!dir) return;
-    // Aim from the Sun toward what the camera sees, so the light's
-    // direction matches the terrain shader's per-pixel `uSunPos - pos`.
-    _toSun.set(sun[0], sun[1], sun[2]).sub(camera.position).normalize();
+    // Aim from the active body toward what the camera sees, so the light's
+    // direction matches the ground shader's per-pixel direction.
     target.position.copy(camera.position);
     target.updateMatrixWorld();
-    dir.position.copy(camera.position).addScaledVector(_toSun, SUN_SHADOW_STANDOFF_M);
-    // The planet itself is not in the traced box, so fade the light out as
-    // the Sun sets at the camera, on the same local horizon the sky uses.
-    // Without this, sun-facing walls would stay lit through the Earth at night.
-    const { daylight, spaceMix } = skyCadenceAt(
-      [camera.position.x, camera.position.y, camera.position.z],
-      pose,
-    );
-    dir.intensity = SUNLIGHT_INTENSITY * daylight;
+    dir.position.copy(camera.position);
+    dir.position.x += ray.toSource[0] * SUN_SHADOW_STANDOFF_M;
+    dir.position.y += ray.toSource[1] * SUN_SHADOW_STANDOFF_M;
+    dir.position.z += ray.toSource[2] * SUN_SHADOW_STANDOFF_M;
+    // The planet itself is not in the traced box, so the ray fades as its
+    // body sets at the camera, on the same local horizon the sky uses.
+    dir.intensity = ray.intensity;
+    dir.color.setRGB(ray.color[0], ray.color[1], ray.color[2], THREE.SRGBColorSpace);
 
     // New bodies take their place in the light.
     markIn.current -= dt;
     if (markIn.current <= 0) { markIn.current = MARK_EVERY_S; markSunShadows(scene); }
 
-    // Trace the rays only while there is sunlight to block.
+    // Trace the rays only while there is light to block.
     const resting = latch.step(dt, renderGovernor.pressure() === 'strained');
-    const active = sunShadowActive({ daylight, spaceMix, resting });
+    const active = sunShadowActive({ light: ray.intensity, spaceMix: ray.spaceMix, resting });
     const sh = dir.shadow;
     if (active !== tracing.current) {
       tracing.current = active;
