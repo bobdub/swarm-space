@@ -20,7 +20,7 @@ import {
 } from '@/lib/brain/nature/natureGrowth';
 import { seedMountains } from '@/lib/brain/nature/mountainSeed';
 import { seedVolcanoes } from '@/lib/brain/nature/volcanoSeed';
-import { NATURE_CATALOG, type NatureKind } from '@/lib/brain/nature/natureCatalog';
+import { NATURE_CATALOG, natureColor, type NatureKind } from '@/lib/brain/nature/natureCatalog';
 import {
   getVolcanoOrgan,
   SHARED_VOLCANO_ANCHOR_ID,
@@ -138,7 +138,7 @@ function NaturePiece({ block }: { block: BuilderBlock }) {
   if (block.kind === 'hive_husk') return <HiveHusk block={block} />;
   const kind = block.kind as NatureKind;
   const spec = NATURE_CATALOG[kind];
-  const color = spec?.color ?? '#888';
+  const color = natureColor(spec);
   switch (kind) {
     case 'water': return <Water color={color} />;
     case 'grass': return <Grass color={color} />;
