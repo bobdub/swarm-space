@@ -21,7 +21,13 @@ import { getMantlePressure } from '@/lib/brain/lavaMantle';
 import { ventGlowAt } from '@/lib/brain/eruptionCycle';
 import { swellPhases, tideFrameAt } from '@/lib/brain/sea/seaSurface';
 import { makeSeaMaterial } from '@/components/brain/sea/seaMaterial';
-import { SUN_SHADOW_GLSL, sunShadowUniforms } from '@/components/brain/sunShadowBinding';
+import {
+  CELESTIAL_RAY_GLSL,
+  SUN_SHADOW_GLSL,
+  celestialRayUniforms,
+  sunShadowUniforms,
+} from '@/components/brain/sunShadowBinding';
+import { lunarEclipse } from '@/lib/brain/celestialRay';
 import { seaStateFor } from '@/lib/brain/sea/vessel';
 import { weatherCurvatureBoost, windAt } from '@/lib/world/weather';
 import { BEACH_LOW_M, BEACH_TOP_M } from '@/lib/brain/beach';
@@ -98,6 +104,7 @@ const earthFragment = /* glsl */ `
   // heights physics walks on (craterCarve.ts).
   uniform float uCraterHoleCos;
   ${SUN_SHADOW_GLSL}
+  ${CELESTIAL_RAY_GLSL}
 
   // Cheap value noise — enough for a believable continents pattern.
   float hash(vec3 p) {
@@ -192,13 +199,20 @@ const earthFragment = /* glsl */ `
     // Sun direction derived from the real scene Sun's world position —
     // no abstract sky box, no painted sun. The lit hemisphere of Earth
     // matches wherever the <pointLight> actually is.
+    vec3 nW = normalize(vNormalWorld);
     vec3 lightDir = normalize(uSunPos - vWorldPos);
-    float diff = max(dot(normalize(vNormalWorld), lightDir), 0.0);
+    float diff = max(dot(nW, lightDir), 0.0);
+    // By night the same sunlight arrives second hand, scattered off the
+    // Moon's regolith (celestialRay.ts).
+    vec3 moonlight = moonlightAt(vWorldPos, nW, uSunPos);
     // The same rays every lit body reads: where something stands between
-    // this ground and the Sun, the direct light is gone and sky fill stays.
-    diff *= sunShadow(vWorldPos, normalize(vNormalWorld));
+    // this ground and the active body (Sun by day, Moon by night), the
+    // direct light is gone and sky fill stays.
+    float shade = sunShadow(vWorldPos, nW);
+    diff *= mix(shade, 1.0, uRayMoon);
+    moonlight *= mix(1.0, shade, uRayMoon);
     float ambient = 0.25;
-    col *= (ambient + diff * 1.1);
+    col *= (vec3(ambient + diff * 1.1) + moonlight);
     // Custom terrain shaders do not receive scene point lights automatically.
     // Add local incandescent fill with Lambert incidence and inverse-square falloff.
     vec3 toLava = uLavaPos - vWorldPos;
@@ -257,6 +271,7 @@ export function EarthBody() {
       const waterRgb = hexToRgb01(COSMO_COMPOUNDS.water.color);
       return {
         ...sunShadowUniforms,
+        ...celestialRayUniforms,
         uTime: { value: 0 },
         // Sourced from the shared-epoch pose Sun (updated each frame) so shader,
         // scene light, and daylight-biased spawn can never disagree.
@@ -334,6 +349,9 @@ export function EarthBody() {
   const moonUniforms = useMemo(
     () => ({
       uSunPos: { value: new THREE.Vector3(...initialPose.sun) },
+      // 1 while Earth's shadow covers the Moon: the same eclipse that takes
+      // moonlight off the ground (celestialRay.ts).
+      uEclipse: { value: lunarEclipse(initialPose) },
       // Lunar regolith compound colour — Si/O/Fe/Mg/Al/Ca blend.
       uRegolith: {
         value: new THREE.Vector3(...hexToRgb01(COSMO_COMPOUNDS.moon.color)),
@@ -390,6 +408,7 @@ export function EarthBody() {
     }
     if (moonMatRef.current) {
       (moonMatRef.current.uniforms.uSunPos.value as THREE.Vector3).set(pose.sun[0], pose.sun[1], pose.sun[2]);
+      moonMatRef.current.uniforms.uEclipse.value = lunarEclipse(pose);
     }
 
     // Moon orbit from the shared-epoch pose — relative to Earth's group.
@@ -434,8 +453,8 @@ export function EarthBody() {
         <primitive object={seaGeometry} attach="geometry" />
         <primitive object={sea.mat} attach="material" />
       </mesh>
-      {/* Moon — orbits Earth, lit by the same Sun, gives the dark side
-          of Earth a celestial reference + faint reflected fill light */}
+      {/* Moon — orbits Earth, lit by the same Sun; what it scatters back
+          is the night's celestial ray (lib/brain/celestialRay.ts). */}
       <group ref={moonGroupRef} position={initialMoonPos}>
         <mesh>
           <sphereGeometry args={[MOON_RADIUS, 32, 24]} />
@@ -457,6 +476,7 @@ export function EarthBody() {
               varying vec3 vWorldPos;
               uniform vec3 uSunPos;
               uniform vec3 uRegolith;
+              uniform float uEclipse;
               float hash(vec3 p) {
                 p = fract(p * vec3(443.8975, 397.2973, 491.1871));
                 p += dot(p, p.yzx + 19.19);
@@ -479,16 +499,17 @@ export function EarthBody() {
                 vec3 lite = uRegolith * 1.10;
                 vec3 base = mix(dark, lite, craters);
                 vec3 lightDir = normalize(uSunPos - vWorldPos);
-                float diff = max(dot(n, lightDir), 0.0);
-                vec3 col = base * (0.12 + diff * 1.0);
+                float diff = max(dot(n, lightDir), 0.0) * (1.0 - uEclipse);
+                // In Earth's shadow the Moon keeps a dim copper glow: sunlight
+                // bent and reddened through Earth's air.
+                vec3 col = base * (0.12 + diff * 1.0) + base * vec3(0.35, 0.12, 0.05) * uEclipse;
                 gl_FragColor = vec4(col, 1.0);
               }
             `}
           />
         </mesh>
-        {/* Faint reflected "moonlight" — a soft point light pointed back
-            toward Earth, so the dark side picks up cool fill. */}
-        <pointLight intensity={120} decay={2} color="hsl(220, 60%, 85%)" />
+        {/* Moonlight is not a light of its own here: it is the celestial
+            ray (CelestialLight.tsx) carrying sunlight off the regolith. */}
       </group>
     </group>
   );

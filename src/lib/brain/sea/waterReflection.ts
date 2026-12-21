@@ -6,8 +6,9 @@
  * swell normal) in the Earth-local frame into the sky on the shared Earth
  * clock, and Fresnel's law (Schlick's curve) says how much of that light
  * the surface returns: about 2% looking straight down, nearly all of it
- * at a grazing angle. The Sun's and Moon's glints are the sea's own
- * highlights from the scene's lights, and the Sun's shadows fall on the
+ * at a grazing angle. The glint is the sea's own highlight
+ * from the one celestial ray (`lib/brain/celestialRay.ts`: the Sun by day,
+ * sunlight off the Moon by night), and that ray's shadows fall on the
  * water by the same rays that light everything else
  * (`lib/brain/sunShadow.ts`): inside a shadow the direct light and the
  * glint are gone and only the reflected sky remains.

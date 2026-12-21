@@ -12,7 +12,9 @@ import {
  * code once a mesh is marked (`markSunShadows`). Hand-written shaders (the
  * ground) read the very same map through `sunShadowUniforms` and
  * `SUN_SHADOW_GLSL`, so the ground, the water and every lit body agree on
- * one set of rays. `SunLight.tsx` owns the light and fills the uniforms.
+ * one set of rays. `CelestialLight.tsx` owns the light and fills the uniforms.
+ * The map is traced along the celestial ray (`lib/brain/celestialRay.ts`):
+ * the Sun's by day, the Moon's by night.
  */
 
 /** Shared by every hand-written shader that receives the Sun's shadow. */
@@ -22,6 +24,42 @@ export const sunShadowUniforms = {
   uSunShadowTexel: { value: 1 / 2048 },
   uSunShadowOn: { value: 0 },
 };
+
+/**
+ * The celestial ray for hand-written shaders that light themselves (the
+ * ground). `uRayMoon` is 1 while the shadow map is traced along the Moon's
+ * ray, 0 along the Sun's; `uMoonPos` is the Moon's world position and
+ * `uMoonLight` the linear colour × strength of full-height moonlight
+ * leaving it toward Earth now (phase and eclipse included, horizon not).
+ * `uEarthCenter` gives each fragment its own local up.
+ */
+export const celestialRayUniforms = {
+  uRayMoon: { value: 0 },
+  uMoonPos: { value: new THREE.Vector3(0, 1e6, 0) },
+  uMoonLight: { value: new THREE.Vector3() },
+  uEarthCenter: { value: new THREE.Vector3() },
+};
+
+/**
+ * Fragment declarations and `vec3 moonlightAt(vec3 worldPos, vec3 worldNormal, vec3 sunPos)`:
+ * the direct moonlight a ground fragment receives, before shadow. It counts
+ * only where the Sun has set below civil dusk at that fragment, as the
+ * moonlit light in `celestialRay.ts` does for the viewer.
+ */
+export const CELESTIAL_RAY_GLSL = /* glsl */ `
+uniform float uRayMoon;
+uniform vec3 uMoonPos;
+uniform vec3 uMoonLight;
+uniform vec3 uEarthCenter;
+vec3 moonlightAt(vec3 worldPos, vec3 worldNormal, vec3 sunPos) {
+  vec3 up = normalize(worldPos - uEarthCenter);
+  float sunEl = dot(up, normalize(sunPos - worldPos));
+  float dusk = 1.0 - smoothstep(${Math.sin((-12 * Math.PI) / 180).toFixed(5)}, ${Math.sin((-6 * Math.PI) / 180).toFixed(5)}, sunEl);
+  vec3 toMoon = normalize(uMoonPos - worldPos);
+  float moonUp = smoothstep(${Math.sin((-1 * Math.PI) / 180).toFixed(5)}, ${Math.sin((6 * Math.PI) / 180).toFixed(5)}, dot(up, toMoon));
+  return uMoonLight * max(dot(worldNormal, toMoon), 0.0) * dusk * moonUp;
+}
+`;
 
 /**
  * Fragment declarations and `float sunShadow(vec3 worldPos, vec3 worldNormal)`:

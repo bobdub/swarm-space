@@ -72,7 +72,7 @@ Investigation found two root causes:
   the solar day at exactly one game day and the phase cycle at 28 game days;
   the Moon rises ~27 times per 28 days, like the real one.
 - **Live positions.** `EarthPose` now carries `sun` and `moon`; the scene
-  light (`SunLight.tsx`), Earth/Moon/atmosphere shaders, minimap, spawn,
+  light (`CelestialLight.tsx`), Earth/Moon/atmosphere shaders, minimap, spawn,
   lightspeed probes and weather read them. `SUN_POSITION` is the epoch value.
 - **Weather pacing** (`src/lib/world/weather.ts`): rates are per in-game hour
   times `WEATHER_TICK_GAME_HOURS`; `NUCLEATION_SCORE` 0.06 → 0.6; clouds start

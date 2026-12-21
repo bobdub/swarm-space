@@ -1,5 +1,9 @@
 /**
- * sunShadow — the rules of the Sun's shadows, as a pure standalone.
+ * sunShadow — the rules of the celestial ray's shadows, as a pure standalone.
+ *
+ * The ray is the Sun's by day and the Moon's (reflected sunlight) by night
+ * (`celestialRay.ts`); the names below say "Sun" because sunlight is what
+ * every ray carries, first or second hand.
  *
  * Light is the field; things are what stand in it. Nothing here lists
  * boats, jetties or people: the Sun's one directional light looks at the
@@ -12,13 +16,13 @@
  * This file decides who can block a ray and who can show its absence
  * (`shadowRoleFor`), and when the pass runs at all (`sunShadowActive`,
  * `StrainLatch`). The three.js side is `components/brain/sunShadowBinding.ts`
- * and `SunLight.tsx`. Nothing is sent, stored or learned.
+ * and `CelestialLight.tsx`. Nothing is sent, stored or learned.
  */
 
 /** Half-width of the lit box that follows the viewer (m). The horizon of
  *  this small Earth is about 74 m, so this reaches most of what is seen. */
 export const SUN_SHADOW_HALF_M = 60;
-/** How far the light stands off along the ray (m), as SunLight places it. */
+/** How far the light stands off along the ray (m), as CelestialLight places it. */
 export const SUN_SHADOW_STANDOFF_M = 500;
 /** Blockers this far either side of the viewer along the ray are kept (m). */
 export const SUN_SHADOW_DEPTH_M = 120;
@@ -72,13 +76,17 @@ export function shadowRoleFor(s: ShadowSubject): ShadowRole {
   return { cast, receive: true };
 }
 
+/** Below this ray strength nothing is traced (scene light units). */
+export const SUN_SHADOW_MIN_LIGHT = 0.002;
+
 /**
- * Whether the Sun's rays are traced now: only while the Sun is up where
- * the viewer stands, the viewer is inside the air (from orbit the box is
+ * Whether the celestial ray is traced now: only while it carries light
+ * where the viewer stands (sunlight by day, moonlight by night, see
+ * `celestialRay.ts`), the viewer is inside the air (from orbit the box is
  * a speck), and the device has not asked for rest.
  */
-export function sunShadowActive(o: { daylight: number; spaceMix: number; resting: boolean }): boolean {
-  return !o.resting && o.daylight > 0.001 && o.spaceMix < 1;
+export function sunShadowActive(o: { light: number; spaceMix: number; resting: boolean }): boolean {
+  return !o.resting && o.light > SUN_SHADOW_MIN_LIGHT && o.spaceMix < 1;
 }
 
 /** Latches once strain has lasted `SUN_SHADOW_STRAIN_LATCH_S` without a break. */
