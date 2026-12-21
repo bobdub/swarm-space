@@ -1,0 +1,180 @@
+/**
+ * lifeStore — the signed-in player's life triad on this device.
+ *
+ * Holds one `LifeState` per user in localStorage (`brain-life-v1:<userId>`),
+ * so a reload keeps Health, Hunger, Stamina, the ghost phase and the
+ * lifetime distance swum. Nothing here is sent to peers or written to the
+ * ledger: life is the player's own, like their bag.
+ *
+ * Time only passes while the Brain is open and visible (the scene's
+ * `LifeMetricsDriver` calls `tickLife`), so Hunger counts active presence,
+ * not wall-clock time away.
+ */
+import { spendMaterials, materialTotals } from '@/lib/world/materials';
+import { getHarvested, spendHarvested } from '@/lib/remix/harvestedInventory';
+import {
+  applyDamage,
+  eat,
+  freshLife,
+  isGhostFood,
+  normalizeLife,
+  stepLife,
+  type DeathCause,
+  type EatOutcome,
+  type LifeChange,
+  type LifeState,
+  type LifeStepInput,
+} from './lifeMetrics';
+
+const KEY_PREFIX = 'brain-life-v1:';
+/** Longest gap one tick may cover (s): a frozen tab does not starve you. */
+export const MAX_TICK_S = 2;
+/** How often drift alone is written to storage (ms). */
+const SAVE_EVERY_MS = 5_000;
+
+type Listener = (s: LifeState) => void;
+type DeathListener = (cause: DeathCause, s: LifeState) => void;
+
+let userId: string | null = null;
+let state: LifeState = freshLife();
+let lastSavedAt = 0;
+let swimmingNow = false;
+const listeners = new Set<Listener>();
+const deathListeners = new Set<DeathListener>();
+const rebirthListeners = new Set<Listener>();
+
+function storageKey(id: string): string {
+  return `${KEY_PREFIX}${id}`;
+}
+
+function read(id: string): LifeState {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(storageKey(id)) : null;
+    return raw ? normalizeLife(JSON.parse(raw)) : freshLife();
+  } catch {
+    return freshLife();
+  }
+}
+
+function save(force = false): void {
+  if (!userId) return;
+  const now = Date.now();
+  if (!force && now - lastSavedAt < SAVE_EVERY_MS) return;
+  lastSavedAt = now;
+  try { localStorage.setItem(storageKey(userId), JSON.stringify(state)); } catch { /* storage full or blocked */ }
+}
+
+function notify(): void {
+  for (const fn of listeners) { try { fn(state); } catch { /* listener error */ } }
+}
+
+function commit(change: LifeChange, forceSave = false): void {
+  const wasGhost = state.ghost;
+  state = change.state;
+  save(forceSave || change.died !== null || wasGhost !== state.ghost);
+  notify();
+  if (change.died) for (const fn of deathListeners) { try { fn(change.died, state); } catch { /* listener error */ } }
+  if (wasGhost && !state.ghost) for (const fn of rebirthListeners) { try { fn(state); } catch { /* listener error */ } }
+}
+
+/** Load (or switch to) a user's life. Safe to call repeatedly. */
+export function bindLifeUser(id: string | null | undefined): LifeState {
+  const next = id || null;
+  if (next === userId) return state;
+  if (userId) save(true);
+  userId = next;
+  state = next ? read(next) : freshLife();
+  lastSavedAt = Date.now();
+  notify();
+  return state;
+}
+
+export function getLife(): LifeState {
+  return state;
+}
+
+export function isGhost(): boolean {
+  return state.ghost;
+}
+
+/** Was the body in deep water at the last tick? */
+export function isSwimmingNow(): boolean {
+  return swimmingNow;
+}
+
+export function subscribeLife(fn: Listener): () => void {
+  listeners.add(fn);
+  try { fn(state); } catch { /* listener error */ }
+  return () => { listeners.delete(fn); };
+}
+
+/** Health reached 0. The scene moves the body to the village. */
+export function onLifeDeath(fn: DeathListener): () => void {
+  deathListeners.add(fn);
+  return () => { deathListeners.delete(fn); };
+}
+
+export function onLifeRebirth(fn: Listener): () => void {
+  rebirthListeners.add(fn);
+  return () => { rebirthListeners.delete(fn); };
+}
+
+/** One step of presence. `dt` is capped at MAX_TICK_S. */
+export function tickLife(input: LifeStepInput): void {
+  if (!userId) return;
+  const dt = Math.min(MAX_TICK_S, Math.max(0, input.dt));
+  swimmingNow = input.swimming;
+  commit(stepLife(state, { ...input, dt }));
+}
+
+export function damageLife(amount: number, cause: DeathCause): LifeChange {
+  const change = applyDamage(state, amount, cause);
+  if (change.state !== state) commit(change, true);
+  return change;
+}
+
+/** Bag key for a food id: `food` is the Food material, the rest are goods. */
+function heldOf(foodId: string): number {
+  if (foodId === 'food') return Math.floor(materialTotals().food);
+  return Math.floor(getHarvested(`good:${foodId}`));
+}
+
+function spendOne(foodId: string): boolean {
+  if (foodId === 'food') return spendMaterials({ food: 1 });
+  return spendHarvested([{ symbol: `good:${foodId}`, count: 1 }]);
+}
+
+export type EatFromBagResult = EatOutcome | 'none';
+
+/**
+ * Eat one item from the bag. The item is spent only when eating does
+ * something (a meal fills Hunger, or a ghost is reborn).
+ */
+export function eatFromBag(foodId: string): EatFromBagResult {
+  if (heldOf(foodId) < 1) return 'none';
+  const { state: next, outcome } = eat(state, foodId);
+  if (outcome !== 'fed' && outcome !== 'reborn') return outcome;
+  if (!spendOne(foodId)) return 'none';
+  commit({ state: next, died: null }, true);
+  return outcome;
+}
+
+/** Can this item be eaten right now (by a ghost: anything harvested)? */
+export function canEatNow(foodId: string): boolean {
+  return state.ghost ? isGhostFood(foodId) : eat(state, foodId).outcome === 'fed';
+}
+
+/** Persist now (unmount, tab hide). */
+export function flushLife(): void {
+  save(true);
+}
+
+export function _resetLifeForTest(): void {
+  userId = null;
+  state = freshLife();
+  lastSavedAt = 0;
+  swimmingNow = false;
+  listeners.clear();
+  deathListeners.clear();
+  rebirthListeners.clear();
+}

@@ -28,6 +28,8 @@ import {
   type Vec3,
 } from '@/lib/brain/earth';
 import { isSwimmingAt } from '@/lib/brain/groundHeight';
+import { SHARK_BITE_DAMAGE } from '@/lib/brain/life/lifeMetrics';
+import { damageLife, isGhost } from '@/lib/brain/life/lifeStore';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { teleportBody } from '@/lib/pub/seating';
 import { materialTotals, spendMaterials } from '@/lib/world/materials';
@@ -329,7 +331,8 @@ export function SeaLifeLayer({ selfId }: { selfId: string }) {
           const dz = body.pos[2] - pose.center[2];
           const r = Math.hypot(dx, dy, dz);
           const feet = r - EARTH_RADIUS - BODY_CENTER_HEIGHT;
-          if (isSwimmingAt(n, feet)) {
+          // Sharks pass through a ghost.
+          if (!isGhost() && isSwimmingAt(n, feet)) {
             const nowMs = Date.now();
             const bite = trySharkBite(n, t, nowMs);
             if (bite) {
@@ -339,10 +342,14 @@ export function SeaLifeLayer({ selfId }: { selfId: string }) {
               const p = quatRotate(pose.spinQuat, [bite.shoveTo[0] * r, bite.shoveTo[1] * r, bite.shoveTo[2] * r]);
               teleportBody(selfId, [p[0] + pose.center[0], p[1] + pose.center[1], p[2] + pose.center[2]]);
               w.lastAt = now;
-              toast.error('A shark bit you!', {
-                id: 'shark-warning',
-                description: lost > 0 ? `You lost ${lost} Food. Get out of the water, or swing your knife at it.` : 'Get out of the water, or swing your knife at it.',
-              });
+              const hurt = damageLife(SHARK_BITE_DAMAGE, 'shark');
+              if (!hurt.died) {
+                const losses = [`−${SHARK_BITE_DAMAGE} Health`, ...(lost > 0 ? [`${lost} Food`] : [])].join(' and ');
+                toast.error('A shark bit you!', {
+                  id: 'shark-warning',
+                  description: `You lost ${losses}. Get out of the water, or swing your knife at it.`,
+                });
+              }
             } else if (now - w.lastAt > WARN_COOLDOWN_S && threateningShark(n, t, nowMs, SHARK_WARN_M)) {
               w.lastAt = now;
               toast.warning('Shark nearby! Swim for a boat or the shore, or ready your knife.', { id: 'shark-warning' });

@@ -207,6 +207,12 @@ import {
   primeInfinityVoice,
 } from '@/lib/brain/infinityVoice';
 import { commutatorNorm3D, entropyHessianNorm3D, FIELD3D_LAMBDA } from '@/lib/uqrc/field3D';
+import { bindLifeUser, flushLife, isGhost, onLifeDeath, onLifeRebirth } from '@/lib/brain/life/lifeStore';
+import { isSeated, leaveSeat, teleportBody } from '@/lib/pub/seating';
+import type { DeathCause } from '@/lib/brain/life/lifeMetrics';
+import { LifeMetricsDriver } from '@/components/brain/life/LifeMetricsDriver';
+import { GhostTint } from '@/components/brain/life/GhostTint';
+import { BrainLifeBar } from '@/components/brain/life/BrainLifeBar';
 import {
   pinInfinityIntoField,
   sampleFieldForInfinity,
@@ -1965,6 +1971,41 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     };
   }, [guestCandidateId, physics, ready]);
 
+  // ── Life triad (Health / Hunger / Stamina): death and rebirth ──────
+  // Health 0 rescues the body to the village circle as a ghost; eating any
+  // harvested food brings it back (`lib/brain/life/`). Device-local only.
+  useEffect(() => {
+    if (!selfId) return;
+    bindLifeUser(selfId);
+    const offDeath = onLifeDeath((cause: DeathCause) => {
+      // Stand up first: a seat pin would pull the body back to its stool.
+      if (isSeated()) leaveSeat();
+      teleportBody(selfId, spawnNearSharedVillage(selfId, getEarthPose()));
+      const why = cause === 'starvation' ? 'You starved.'
+        : cause === 'drowning' ? 'You drowned.'
+        : cause === 'shark' ? 'A shark took you.'
+        : 'A dragon struck you down.';
+      try {
+        toast.message('You became a ghost', {
+          id: 'life-death',
+          description: `${why} You were carried back to the village circle. Tools and building are put away; gather fruit, honey or fish and eat it to be reborn.`,
+          duration: 10_000,
+        });
+      } catch { /* ignore */ }
+    });
+    const offRebirth = onLifeRebirth(() => {
+      try { toast.success('Reborn!', { id: 'life-death', description: 'Health, Hunger and Stamina are full again.' }); } catch { /* ignore */ }
+    });
+    const onHide = () => { if (document.visibilityState === 'hidden') flushLife(); };
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      offDeath();
+      offRebirth();
+      document.removeEventListener('visibilitychange', onHide);
+      flushLife();
+    };
+  }, [selfId]);
+
   // ── Periodic field snapshot save (no per-tick scene state) ─────────
   // Throttled to the project's 2.5 min write cadence: serialising three
   // dense Float32Array grids into IndexedDB every few seconds made Firefox's
@@ -2407,6 +2448,10 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       yaw: record.yaw,
       upOffset: record.upOffset ?? 0,
       onConfirm: async (hit, yaw, _payload, upOffset) => {
+        if (isGhost()) {
+          toast.message('You are a ghost', { id: 'life-ghost-tool', description: 'Ghosts cannot build. Eat harvested food to be reborn.' });
+          return;
+        }
         // Land gate — one shared permission check for every mutation.
         {
           const perm = canBuildAtWorldPoint(hit, selfId);
@@ -2696,6 +2741,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
               <div className="flex flex-wrap justify-end gap-x-1">
                 <BrainStatusReadout title={title} selfId={selfId} voiceCount={voicePeers.length + 1} compact />
               </div>
+              {/* Brain Bar: Health, Hunger and swimming Stamina. */}
+              <div className="ml-auto mt-1 w-40 max-w-full"><BrainLifeBar /></div>
               <div ref={setBoatReadoutTarget} className={crewRole ? 'mt-0.5' : 'hidden'} />
             </div>
           </div>
@@ -2790,7 +2837,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         {selfId && <BodyLayer selfId={selfId} onPortalEnter={handlePortalEnter} portals={portals} />}
         {selfId && <RemoteAvatarLayer peers={visibleVoicePeers} />}
         <AvatarShaderWarmup />
-        {selfId && <SelfAvatarBody selfId={selfId} username={user ? brainDisplayName(user) : 'You'} />}
+        {selfId && <GhostTint><SelfAvatarBody selfId={selfId} username={user ? brainDisplayName(user) : 'You'} /></GhostTint>}
+        {selfId && <LifeMetricsDriver selfId={selfId} />}
         </Suspense>
         <RenderGovernorProbe />
       </Canvas></BrainCanvasBoundary>}

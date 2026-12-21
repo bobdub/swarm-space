@@ -6,6 +6,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { _resetPlayModeForTest } from '@/lib/world/playMode';
+import { _resetLifeForTest, bindLifeUser, damageLife } from '@/lib/brain/life/lifeStore';
 
 const toastFns = vi.hoisted(() => ({ message: vi.fn(), success: vi.fn(), error: vi.fn() }));
 vi.mock('sonner', () => ({ toast: toastFns }));
@@ -98,6 +99,7 @@ const beach: ToolTarget = { kind: 'surface', id: 'surface:beach', label: 'Beach'
 
 beforeEach(() => {
   _resetHarvestedForTest();
+  _resetLifeForTest();
   _resetPlayModeForTest({ online: true });
   _resetSwingFeedbackForTest();
   setToolTarget(null);
@@ -307,5 +309,16 @@ describe('new goods reach the tally and the stand', () => {
     expect(getTradingGood(id)).toBeDefined();
     recordHarvestForResource(id, 3);
     expect(heldGood(id)).toBe(3);
+  });
+});
+
+describe('a ghost cannot dig', () => {
+  it('turns every non-gather tool away before any swing', async () => {
+    bindLifeUser('ghost-tester');
+    damageLife(5000, 'shark');
+    expect(await applyToolToTarget(SHOVEL, ground)).toBe(false);
+    expect(impact.calls).toBe(0);
+    expect(getHarvested('good:dirt')).toBe(0);
+    expect(toastFns.message.mock.calls.at(-1)?.[0]).toBe('You are a ghost');
   });
 });

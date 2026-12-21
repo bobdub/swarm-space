@@ -27,6 +27,7 @@ import {
   isStoneBroken,
 } from '@/lib/world/stoneMineStore';
 import { recordPlayerHarvest } from '@/lib/world/playerHarvest';
+import { isGhost } from '@/lib/brain/life/lifeStore';
 import { swingProgress, swingResisted, swingSuccess } from '@/lib/world/swingFeedback';
 import { playerSwingEnergy } from '@/lib/world/swingEnergy';
 
@@ -484,6 +485,15 @@ async function knifeAtShark(toolPrefabId: string, selfId?: string): Promise<bool
 }
 
 export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget | null, selfId?: string): Promise<boolean> {
+  // A ghost (life triad at 0, `lib/brain/life/`) cannot swing tools or
+  // weapons; it can only forage (bucket / gather tools on nature).
+  if (isGhost() && (verbFor(toolPrefabId) !== 'gather' || target?.kind === 'placement')) {
+    toast.message('You are a ghost', {
+      id: 'life-ghost-tool',
+      description: 'Your hands pass through it. Forage fruit, honey or fish and eat it to be reborn.',
+    });
+    return false;
+  }
   if (await knifeAtShark(toolPrefabId, selfId)) return true;
   // A knife swung within reach of a free-range hen catches her, unless it
   // is aimed at something the player built.

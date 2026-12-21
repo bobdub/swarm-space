@@ -61,6 +61,8 @@ import {
   DEFAULT_AVATAR_ID,
 } from '@/lib/virtualHub/avatars';
 
+import { LifeBiologyCard } from '@/components/brain/life/LifeBiologyCard';
+
 interface BuilderOptionsPanelProps {
   builder: UseBrainBuilder;
   selfId?: string;
@@ -279,6 +281,9 @@ export function BuilderOptionsPanel({
         Claim land: pick up the Boundary Marker from Tools, then press and hold a grid block
         ({BOX_PRICE_SWARM} SWARM per block).
       </p>
+      <div className="rounded-lg border border-border/40 bg-muted/20 p-2">
+        <LifeBiologyCard compact />
+      </div>
     </div>
 
   );
