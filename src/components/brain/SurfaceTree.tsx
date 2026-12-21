@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { COMPOUND_TABLE, blendColor } from '@/lib/virtualHub/compoundCatalog';
+import { BARK_APPEARANCE, LEAF_APPEARANCE } from '@/lib/brain/nature/natureCatalog';
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { BuilderBlockView } from '@/components/brain/builder/BuilderBlockView';
 
@@ -44,19 +44,11 @@ export function SurfaceTree({
   const blockId = useMemo(() => `${id}:${anchorPeerId}`, [id, anchorPeerId]);
   const bodyId = useMemo(() => `tree:${blockId}`, [blockId]);
 
-  // Trunk compound: oak / cellulose (already in catalog).
-  const trunkColor = COMPOUND_TABLE.door_single.color;
-  // Leaf "compound": chlorophyll-ish blend from real periodic-table elements.
-  const leafColor = useMemo(
-    () =>
-      blendColor([
-        { symbol: 'C', count: 55 },
-        { symbol: 'H', count: 72 },
-        { symbol: 'O', count: 5 },
-        { symbol: 'N', count: 4 },
-      ]),
-    [],
-  );
+  // Bark as light sees it (lignin and tannins return brown).
+  const trunkColor = BARK_APPEARANCE;
+  // Leaves are drawn as light sees them: chlorophyll returns green
+  // (natureCatalog's LEAF_APPEARANCE), not the white-grey of their atoms.
+  const leafColor = LEAF_APPEARANCE;
 
   // Place the block once via the BuilderBlockEngine. The engine owns
   // body registration, pinning, and cleanup. Render is delegated to
