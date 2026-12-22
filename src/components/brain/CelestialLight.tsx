@@ -67,9 +67,10 @@ export function CelestialLight() {
   useLayoutEffect(() => {
     const dir = dirRef.current;
     if (!dir) return;
-    const was = { enabled: gl.shadowMap.enabled, type: gl.shadowMap.type };
-    gl.shadowMap.enabled = true;
-    gl.shadowMap.type = THREE.PCFShadowMap;
+    // The renderer's shadow switch belongs to the Canvas (`shadows`
+    // prop in BrainUniverseScene): r3f re-applies it on every Canvas
+    // render, so a value set here would be undone and the map would
+    // freeze while the Earth moves on.
     const coarse = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
     const size = coarse ? SUN_SHADOW_MAP_SIZE_COARSE : SUN_SHADOW_MAP_SIZE;
     const sh = dir.shadow;
@@ -89,8 +90,6 @@ export function CelestialLight() {
       sunShadowUniforms.uSunShadowOn.value = 0;
       sunShadowUniforms.uSunShadowMap.value = null;
       celestialRayUniforms.uMoonLight.value.set(0, 0, 0);
-      gl.shadowMap.enabled = was.enabled;
-      gl.shadowMap.type = was.type;
     };
   }, [gl]);
 
@@ -132,7 +131,10 @@ export function CelestialLight() {
 
     // Trace the rays only while there is light to block.
     const resting = latch.step(dt, renderGovernor.pressure() === 'strained');
-    const active = sunShadowActive({ light: ray.intensity, spaceMix: ray.spaceMix, resting });
+    // Without the renderer's shadow pass the map is never redrawn, and an
+    // old map would leave shadows behind as the Earth moves: trace nothing.
+    const active = gl.shadowMap.enabled
+      && sunShadowActive({ light: ray.intensity, spaceMix: ray.spaceMix, resting });
     const sh = dir.shadow;
     if (active !== tracing.current) {
       tracing.current = active;

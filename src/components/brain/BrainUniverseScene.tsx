@@ -2761,6 +2761,11 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         // The world keeps running behind a full-size screen share. Pausing
         // and resuming it on every open and close stalled the browser.
         dpr={canvasDpr}
+        // The celestial ray's shadow map (CelestialLight). The Canvas
+        // re-applies this on every render, so it must be set here: a
+        // renderer flag set from inside the scene is switched back off the
+        // next time the Canvas renders, and the map then freezes in place.
+        shadows="percentage"
         camera={{ position: initialCameraPosition, fov: 60, near: 0.1, far: 50000 }}
         gl={{ antialias: true, alpha: false }}
         onCreated={handleCanvasCreated}
