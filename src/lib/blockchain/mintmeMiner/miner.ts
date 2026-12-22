@@ -6,7 +6,6 @@
 import { getMintMeMinerEnabled, onMintMeMinerEnabledChange, getMintMeBridgeUrl } from "@/lib/mining/mintmeMinerPreference";
 import { StratumClient, MINTME_POOL_LOW_DIFF, type StratumJob } from "./stratum";
 import { ShareTracker, type MeshLike } from "./shareTracker";
-import { getMintMeCommunityVaultAddress } from "./communityCustody";
 import { fromHex, meetsTarget } from "./hashEngine";
 
 export type MinerStatus = "off" | "idle" | "needs-mesh" | "needs-vault" | "needs-proxy" | "needs-hasher" | "connecting" | "mining" | "error";
@@ -21,6 +20,8 @@ export interface MinerSnapshot {
   peerShares: number;
   acceptedWeight: number;
 }
+
+export const MINTME_NEEDS_WALLET_MESSAGE = "Unlock your wallet once so mining earnings have somewhere to go.";
 
 type Listener = (s: MinerSnapshot) => void;
 
@@ -43,12 +44,13 @@ export class MintMeMiner {
   get snapshot() { return this.snap; }
   subscribe(l: Listener) { this.listeners.add(l); l(this.snap); return () => { this.listeners.delete(l); }; }
 
-  start(opts: { peerId: string; mesh: (MeshLike & { getConnectedPeers(): string[] }) | null; proxyUrl?: string | null }): void {
+  /** `payoutAddress` is the miner's own receiving address: the pool pays it directly. */
+  start(opts: { peerId: string; payoutAddress: string | null; mesh: (MeshLike & { getConnectedPeers(): string[] }) | null; proxyUrl?: string | null }): void {
     if (!getMintMeMinerEnabled()) { this.set({ status: "off" }); return; }
     if (!opts.mesh?.getConnectedPeers().length) { this.stop("needs-mesh", "Waiting for a mesh connection."); return; }
     if (this.client || this.worker) return;
-    const address = getMintMeCommunityVaultAddress();
-    if (!address) { this.set({ status: "needs-vault", message: "The community MintMe receiving address has not been configured. Mining is paused." }); return; }
+    const address = opts.payoutAddress;
+    if (!address || !/^0x[0-9a-f]{40}$/i.test(address) || /^0x0{40}$/i.test(address)) { this.set({ status: "needs-vault", message: MINTME_NEEDS_WALLET_MESSAGE }); return; }
     const proxyUrl = opts.proxyUrl ?? getMintMeBridgeUrl();
     if (!proxyUrl) { this.set({ status: "needs-proxy", message: "Attach a public personal server to mine. Find it in Settings → Storage → Personal Servers." }); return; }
 
@@ -83,7 +85,7 @@ export class MintMeMiner {
         if (!opts.mesh?.getConnectedPeers().length) { this.stop("needs-mesh", "Waiting for a mesh connection."); return; }
         if (e.data.type === "ready" && !this.ready) {
           this.ready = true;
-          this.set({ message: "Hashing engine verified. Connecting to the community pool…" });
+          this.set({ message: "Hashing engine verified. Connecting to the MintMe pool…" });
           this.client?.connect();
         }
         else this.onWorker(e.data);

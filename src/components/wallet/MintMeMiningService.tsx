@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useAuthReady } from "@/hooks/useAuthReady";
+import { WALLET_LOCK_EVENT } from "@/lib/auth";
 import { isGuestUser } from "@/lib/preview/guestAccess";
 import { getMintMeBridgeUrl, getMintMeMinerEnabled, onMintMeMinerEnabledChange } from "@/lib/mining/mintmeMinerPreference";
 
@@ -14,11 +15,24 @@ export function MintMeMiningService() {
       import("@/lib/p2p/swarmMesh.standalone"),
       import("@/lib/blockchain/mintmeMiner/miner"),
       import("@/lib/storage/providers/personalServerStore"),
-    ]).then(([meshModule, minerModule, serverStore]) => {
+      import("@/lib/blockchain/wallets/coldKey"),
+    ]).then(([meshModule, minerModule, serverStore, coldKey]) => {
       if (cancelled) return;
       const mesh = meshModule.getSwarmMeshStandalone();
       const miner = minerModule.getMintMeMiner();
       let attemptedContext = "";
+      // Earnings go to this member's own receiving address, never a shared one.
+      let payoutAddress: string | null = null;
+      let loadingAddress = false;
+      const loadPayoutAddress = async () => {
+        if (loadingAddress) return;
+        loadingAddress = true;
+        try { payoutAddress = await coldKey.getColdKeyReceivingAddress(user.id); } catch { /* locked: retried after unlock */ }
+        loadingAddress = false;
+        if (cancelled || !getMintMeMinerEnabled()) return;
+        if (payoutAddress) reconcile();
+        else { attemptedContext = ""; miner.stop("needs-vault", minerModule.MINTME_NEEDS_WALLET_MESSAGE); }
+      };
       const reconcile = () => {
         if (!getMintMeMinerEnabled()) { attemptedContext = ""; miner.stop("off"); return; }
         // Mining runs only through the bridge on the user's own personal server.
@@ -34,18 +48,20 @@ export function MintMeMiningService() {
         }
         const peerId = mesh.getPeerId();
         if (!peerId) return;
+        if (!payoutAddress) { void loadPayoutAddress(); return; }
         const context = `${peerId}:${endpoint}`;
         if (attemptedContext === context) return;
         if (attemptedContext) miner.stop();
         attemptedContext = context;
-        miner.start({ peerId, mesh, proxyUrl: endpoint });
+        miner.start({ peerId, mesh, proxyUrl: endpoint, payoutAddress });
       };
       const unsubs = [
         mesh.onPeersChange(reconcile), mesh.onPhaseChange(reconcile), onMintMeMinerEnabledChange(reconcile),
         serverStore.subscribePersonalServers(reconcile),
       ];
+      window.addEventListener(WALLET_LOCK_EVENT, reconcile);
       reconcile();
-      cleanup = () => { unsubs.forEach(unsub => unsub()); miner.stop(); };
+      cleanup = () => { window.removeEventListener(WALLET_LOCK_EVENT, reconcile); unsubs.forEach(unsub => unsub()); miner.stop(); };
     });
     return () => { cancelled = true; cleanup(); };
   }, [isReady, user?.id]);

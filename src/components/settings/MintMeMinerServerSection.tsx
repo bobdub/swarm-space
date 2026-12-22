@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Pickaxe } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import type { PersonalServer } from "@/lib/storage/providers/personalServerStore";
@@ -10,22 +12,40 @@ import {
   getMintMeMinerServerId,
   setMintMeMinerServerId,
   mintMeBridgeUrlForServer,
+  getMintMeBridgeOverride,
+  setMintMeBridgeOverride,
 } from "@/lib/mining/mintmeMinerPreference";
 import { getMintMeMiner } from "@/lib/blockchain/mintmeMiner/miner";
 import { MINTME_POOL_LOW_DIFF } from "@/lib/blockchain/mintmeMiner/stratum";
-import { getMintMeCommunityVaultAddress } from "@/lib/blockchain/mintmeMiner/communityCustody";
+import { getColdKeyReceivingAddress } from "@/lib/blockchain/wallets/coldKey";
+import { getCurrentUser } from "@/lib/auth";
 
 /** MintMe miner switch. Only rendered when at least one personal server is attached. */
 export function MintMeMinerServerSection({ servers }: { servers: PersonalServer[] }) {
   const [enabled, setEnabled] = useState(() => getMintMeMinerEnabled());
   const [serverId, setServerId] = useState(() => getMintMeMinerServerId());
   const [snapshot, setSnapshot] = useState(() => getMintMeMiner().snapshot);
-  useEffect(() => onMintMeMinerEnabledChange((on) => { setEnabled(on); setServerId(getMintMeMinerServerId()); }), []);
+  const [override, setOverride] = useState(() => getMintMeBridgeOverride());
+  const [draft, setDraft] = useState(() => getMintMeBridgeOverride() ?? "");
+  const [draftError, setDraftError] = useState(false);
+  const [payoutAddress, setPayoutAddress] = useState<string | null>(null);
+  useEffect(() => onMintMeMinerEnabledChange((on) => { setEnabled(on); setServerId(getMintMeMinerServerId()); setOverride(getMintMeBridgeOverride()); }), []);
+  useEffect(() => {
+    let active = true;
+    const userId = getCurrentUser()?.id;
+    if (userId) void getColdKeyReceivingAddress(userId).then((a) => { if (active) setPayoutAddress(a); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
   useEffect(() => getMintMeMiner().subscribe(setSnapshot), []);
 
   const server = servers.find((s) => s.id === serverId) ?? servers[0];
   if (!server) return null;
-  const bridge = mintMeBridgeUrlForServer(server);
+  const bridge = override ?? mintMeBridgeUrlForServer(server);
+  const saveBridge = () => {
+    const ok = setMintMeBridgeOverride(draft);
+    setDraftError(!ok);
+    if (ok) setDraft(getMintMeBridgeOverride() ?? "");
+  };
   const status = !enabled
     ? "Miner off"
     : snapshot.message || (snapshot.status === "mining" ? "Mining" : "Getting ready to mine");
@@ -64,17 +84,36 @@ export function MintMeMinerServerSection({ servers }: { servers: PersonalServer[
         </div>
       ) : null}
 
+      <div className="mt-3 space-y-1">
+        <Label htmlFor="mintme-miner-bridge" className="text-xs">Bridge address (optional)</Label>
+        <div className="flex gap-2">
+          <Input
+            id="mintme-miner-bridge"
+            className="h-8 text-xs"
+            placeholder={mintMeBridgeUrlForServer(server) ?? "wss://your-server.example:8443/mintme-bridge"}
+            value={draft}
+            onChange={(event) => { setDraft(event.target.value); setDraftError(false); }}
+          />
+          <Button type="button" size="sm" variant="secondary" className="h-8" onClick={saveBridge}>Save</Button>
+        </div>
+        {draftError ? (
+          <p role="alert" className="text-xs text-destructive">Use a wss:// address with a host name, such as wss://your-server.example:8443/mintme-bridge.</p>
+        ) : (
+          <p className="text-xs text-muted-foreground">Fill this in only if the bridge runs on a different port or host than your storage.</p>
+        )}
+      </div>
+
       <div className="mt-3 space-y-1 text-xs text-muted-foreground">
         <p className="break-all">Bridge: {bridge ?? "Not available"}</p>
         {!bridge ? (
           <p className="text-amber-400/90">
             This server uses a local or non-HTTPS address, so the miner cannot use it.
-            Expose it over public HTTPS to mine.
+            Expose it over public HTTPS, or enter a bridge address above.
           </p>
         ) : null}
         <p role="status">{status}</p>
         <p>Pool: {MINTME_POOL_LOW_DIFF} · difficulty 12,500</p>
-        <p className="break-all">Community vault: {getMintMeCommunityVaultAddress() ?? "Not configured"}</p>
+        <p className="break-all">Earnings go to: {payoutAddress ?? "your wallet, once you unlock it"}</p>
         <p>Your server needs a WebSocket to pool bridge at the path shown above.</p>
       </div>
     </div>

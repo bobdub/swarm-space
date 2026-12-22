@@ -6,8 +6,6 @@ import { Pickaxe } from "lucide-react";
 import { getMintMeMinerEnabled, onMintMeMinerEnabledChange } from "@/lib/mining/mintmeMinerPreference";
 import { getMintMeMiner, type MinerSnapshot } from "@/lib/blockchain/mintmeMiner/miner";
 import { MINTME_POOL_LOW_DIFF } from "@/lib/blockchain/mintmeMiner/stratum";
-import { MINTME_PAYOUT_THRESHOLD, MINTME_PAYOUT_PERCENT } from "@/lib/blockchain/mintmeMiner/payoutPolicy";
-import { INFINITY_VAULTS, infinityVaultEvmAddress } from "@/lib/blockchain/infinity/vaults";
 
 export const MINTME_TOGGLE_OFF_MESSAGE = "Turn on the miner in Settings → Storage → Personal Servers. It needs a personal server.";
 
@@ -37,7 +35,7 @@ export function MintMeMiningCard({ connectedPeers }: { connectedPeers: number })
           <span className="flex items-center gap-2"><Pickaxe className="h-4 w-4" /> MintMe Miner</span>
           <Badge variant={snap.status === "mining" ? "default" : "secondary"}>{snap.status}</Badge>
         </CardTitle>
-        <CardDescription>MintMe community mining · {MINTME_POOL_LOW_DIFF} · target difficulty 12,500</CardDescription>
+        <CardDescription>MintMe mining · {MINTME_POOL_LOW_DIFF} · target difficulty 12,500</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
         <div className="grid grid-cols-3 gap-2">
@@ -46,14 +44,9 @@ export function MintMeMiningCard({ connectedPeers }: { connectedPeers: number })
           <Stat label="Rejected" value={String(snap.rejected)} />
         </div>
         <div className="rounded-lg border border-border/50 bg-muted/30 p-3 space-y-1">
-          <div className="font-medium">Community payout</div>
-          <Row label="Pool threshold" value={`${MINTME_PAYOUT_THRESHOLD} MINTME`} />
-          <Row label="Community retains" value={`${MINTME_PAYOUT_PERCENT.community}%`} />
-          <Row label="Connected network peers" value={`${MINTME_PAYOUT_PERCENT.peers}% · equal shares`} />
+          <div className="font-medium">Your earnings</div>
           <Row label="Your mesh connections" value={String(connectedPeers)} />
-          <p className="text-xs text-muted-foreground">Infinity holds the community pool. After members have been online together for 30 minutes and agree the pool holds {MINTME_PAYOUT_THRESHOLD}+ MINTME, 95% is shared to each member's SWARM wallet and 5% goes to the market. Infinity breaks ties by checking the pool across the mesh.</p>
-          <p className="text-xs text-muted-foreground break-all">Infinity MintMe vault: {infinityVaultEvmAddress(INFINITY_VAULTS.mintme)}</p>
-          <p className="text-xs text-muted-foreground">Rewards join your one MINTME balance and can be tipped or sent right away. Your wallet claims them from the MintMe reward contract automatically while unlocked; on-chain release to outside addresses is coming soon.</p>
+          <p className="text-xs text-muted-foreground">The pool pays what this device mines straight to your own MintMe receiving address. Payments show up in your MINTME balance as deposits.</p>
         </div>
         <Link className="text-xs text-primary underline" to="/settings?tab=storage">Mining connection details</Link>
       </CardContent>

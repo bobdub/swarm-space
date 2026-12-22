@@ -188,4 +188,13 @@ https://files.example.org:8443 →  wss://files.example.org:8443/mintme-bridge
 The app connects to `wss://<host>/mintme-bridge?pool=pool.webchain.network:2222`
 and sends newline-delimited Stratum JSON as text frames. Serve that path with
 any WebSocket → TCP relay that forwards text to `pool.webchain.network:2222`,
-and only to that pool. Local and plain-HTTP servers cannot be used for mining.
+and only to that pool. Send each pool message as whole lines: the app does not
+rejoin a line split across frames. Local and plain-HTTP servers cannot be used
+for mining.
+
+If the storage server already owns its port (MinIO serving HTTPS itself, for
+example), run the bridge on another port and enter its address in **Bridge
+address**, such as `wss://files.example.org:8443/mintme-bridge`.
+
+The pool pays each miner directly at their own MintMe receiving address (the one
+shown at the top of the wallet).

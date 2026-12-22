@@ -5,7 +5,7 @@ import { MintMeMiningService } from "./MintMeMiningService";
 const state = vi.hoisted(() => ({
   peers: ["host"], enabled: true, bridge: "wss://files.example.org/mintme-bridge" as string | null,
   peerListener: () => {}, preferenceListener: () => {}, serverListener: () => {},
-  start: vi.fn(), stop: vi.fn(),
+  start: vi.fn(), stop: vi.fn(), address: vi.fn(),
   nativeSync: vi.fn(), ethSync: vi.fn(), customSync: vi.fn(), notify: vi.fn(),
 }));
 vi.mock("@/hooks/useAuthReady", () => ({ useAuthReady: () => ({ isReady: true, user: { id: "member" } }) }));
@@ -20,7 +20,8 @@ vi.mock("@/lib/p2p/swarmMesh.standalone", () => ({ getSwarmMeshStandalone: () =>
   onPeersChange: (listener: () => void) => { state.peerListener = listener; listener(); return () => {}; },
   onPhaseChange: () => () => {},
 }) }));
-vi.mock("@/lib/blockchain/mintmeMiner/miner", () => ({ getMintMeMiner: () => ({ start: state.start, stop: state.stop }) }));
+vi.mock("@/lib/blockchain/mintmeMiner/miner", () => ({ MINTME_NEEDS_WALLET_MESSAGE: "Unlock", getMintMeMiner: () => ({ start: state.start, stop: state.stop }) }));
+vi.mock("@/lib/blockchain/wallets/coldKey", () => ({ getColdKeyReceivingAddress: state.address }));
 vi.mock("@/lib/blockchain/wallets/nativeMintmeDirect", () => ({ syncNativeMintMeDeposits: state.nativeSync }));
 vi.mock("@/lib/blockchain/wallets/nativeEth", () => ({ syncNativeEthDeposits: state.ethSync }));
 vi.mock("@/lib/blockchain/deposits/customTokens", () => ({
@@ -37,7 +38,7 @@ vi.mock("@/lib/storage/providers/personalServerStore", () => ({
   subscribePersonalServers: (listener: () => void) => { state.serverListener = listener; return () => {}; },
 }));
 
-beforeEach(() => { vi.clearAllMocks(); state.peers = ["host"]; state.enabled = true; state.bridge = "wss://files.example.org/mintme-bridge"; state.nativeSync.mockResolvedValue(0); state.ethSync.mockResolvedValue(0); state.customSync.mockResolvedValue(0); });
+beforeEach(() => { vi.clearAllMocks(); state.peers = ["host"]; state.enabled = true; state.bridge = "wss://files.example.org/mintme-bridge"; state.address.mockResolvedValue("0xown"); state.nativeSync.mockResolvedValue(0); state.ethSync.mockResolvedValue(0); state.customSync.mockResolvedValue(0); });
 afterEach(() => vi.useRealTimers());
 describe("app-wide MintMe lifecycle", () => {
   it("checks every imported contract every two minutes, even when native sync fails", async () => {
@@ -66,6 +67,16 @@ describe("app-wide MintMe lifecycle", () => {
     expect(state.stop).toHaveBeenLastCalledWith("needs-mesh", "Waiting for a mesh connection.");
     act(() => { state.peers = ["host"]; state.peerListener(); });
     expect(state.start).toHaveBeenCalledTimes(2);
+    view.unmount();
+  });
+  it("mines to the member's own address, and waits for an unlock when it is unknown", async () => {
+    state.address.mockRejectedValueOnce(new Error("locked"));
+    const view = render(<MintMeMiningService />);
+    await waitFor(() => expect(state.stop).toHaveBeenLastCalledWith("needs-vault", "Unlock"));
+    expect(state.start).not.toHaveBeenCalled();
+    act(() => { window.dispatchEvent(new Event("wallet-lock-changed")); });
+    await waitFor(() => expect(state.start).toHaveBeenCalledWith(expect.objectContaining({ payoutAddress: "0xown" })));
+    expect(state.address).toHaveBeenCalledWith("member");
     view.unmount();
   });
   it("stops mining when the switch turns off", async () => {

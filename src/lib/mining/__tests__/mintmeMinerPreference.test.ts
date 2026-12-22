@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   getMintMeMinerEnabled, setMintMeMinerEnabled, onMintMeMinerEnabledChange,
   mintMeBridgeUrlForServer, getMintMeBridgeUrl, setMintMeMinerServerId,
+  getMintMeBridgeOverride, setMintMeBridgeOverride,
 } from "../mintmeMinerPreference";
 import { upsertPersonalServer, type PersonalServer } from "@/lib/storage/providers/personalServerStore";
 
@@ -35,6 +36,17 @@ describe("MintMe miner switch", () => {
     expect(getMintMeBridgeUrl()).toBe("wss://a.example.org/mintme-bridge");
     setMintMeMinerServerId("b");
     expect(getMintMeBridgeUrl()).toBe("wss://b.example.org/mintme-bridge");
+  });
+
+  it("uses a bridge address set by hand, and goes back to the server's when cleared", () => {
+    upsertPersonalServer(server("a", "https://a.example.org:9000"));
+    expect(setMintMeBridgeOverride(" wss://a.example.org:8443/mintme-bridge ")).toBe(true);
+    expect(getMintMeBridgeUrl()).toBe("wss://a.example.org:8443/mintme-bridge");
+    expect(setMintMeBridgeOverride("ws://a.example.org/x")).toBe(false);
+    expect(getMintMeBridgeUrl()).toBe("wss://a.example.org:8443/mintme-bridge");
+    expect(setMintMeBridgeOverride("")).toBe(true);
+    expect(getMintMeBridgeOverride()).toBeNull();
+    expect(getMintMeBridgeUrl()).toBe("wss://a.example.org:9000/mintme-bridge");
   });
 
   it("remembers being turned off and back on", () => {
