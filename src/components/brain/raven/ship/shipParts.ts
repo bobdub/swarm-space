@@ -8,8 +8,8 @@
 import * as THREE from 'three';
 import {
   BOW_Z, BULKHEADS, BULKHEAD_T, BUNK, BUNKS_Z, BUNK_DOOR, CEILING, CHEST, CONSOLE, CORRIDOR_T, CORRIDOR_X,
-  BASIN, COUNTER, DESK, DOOR_H, DOOR_HALF, HULL_STATIONS, LOG_SCREEN, PILOT_SEAT, RAMP_HALF, RAMP_RAIL_ABOVE, RAMP_SLOPE,
-  REACTORS, REACTOR_R, SHOWER, SIDE_CONSOLE, STERN_Z, TREADMILL, VALVES, WALL_T, WEIGHTS, hullHalfWidthAt,
+  BASIN, COUNTER, DESK, DOOR_H, DOOR_HALF, HOME_BUTTON, HULL_STATIONS, LOG_SCREEN, PILOT_SEAT, RAMP_HALF, RAMP_RAIL_ABOVE, RAMP_SLOPE,
+  REACTORS, REACTOR_R, SHOWER, SIDE_CONSOLE, SINK_Z, STERN_Z, STEW_POT_Z, TREADMILL, VALVES, WALL_PANEL, WALL_T, WEIGHTS, hullHalfWidthAt,
 } from '@/lib/raven/ship/shipLayout';
 import { BELLY_T } from '@/lib/raven/ship/berth';
 import { ball, box, loft, place, tube, type Part, type V3 } from './bake';
@@ -201,6 +201,15 @@ function shell(glass: Glass[]): Part[] {
       box([w, CEILING, 0.08], HULL, [side * (RAMP_HALF + w / 2), CEILING / 2, STERN_Z + WALL_T + 0.03], undefined, 'hull'),
       box([0.1, DOOR_H, 0.06], AMBER, [side * (RAMP_HALF + 0.12), DOOR_H / 2, STERN_Z + WALL_T + 0.1], undefined, 'glow'),
     );
+    // The way home: a big button by the back door.
+    if (side === 1) {
+      const { x, y } = HOME_BUTTON;
+      parts.push(
+        box([0.7, 0.86, 0.05], PLATE, [x, y + 0.08, STERN_Z - 0.025]),
+        tube(0.17, 0.17, 0.05, BRASS, [x, y, STERN_Z - 0.06], [Math.PI / 2, 0, 0]),
+        tube(0.125, 0.135, 0.07, '#ff6a3a', [x, y, STERN_Z - 0.1], [Math.PI / 2, 0, 0], 'glow'),
+      );
+    }
     // Strip lights and pipes the length of the ship.
     parts.push(
       box([0.12, 0.05, 23.6], AMBER, [side * 2.6, CEILING - 0.03, 1.9], undefined, 'glow'),
@@ -316,15 +325,19 @@ function galley(): Part[] {
     box([w, t - 0.06, len], '#5b4431', [x, (t - 0.06) / 2, mid]),
     box([w + 0.08, 0.06, len + 0.06], '#b58a5a', [x - 0.03, t - 0.03, mid]),
     // Sink and tap
-    box([0.5, 0.02, 0.75], STEEL, [x, t + 0.005, -8.2]),
-    tube(0.02, 0.02, 0.32, STEEL, [x + 0.28, t + 0.16, -8.2]),
-    box([0.24, 0.03, 0.03], STEEL, [x + 0.17, t + 0.31, -8.2]),
+    box([0.5, 0.02, 0.75], STEEL, [x, t + 0.005, SINK_Z]),
+    tube(0.02, 0.02, 0.32, STEEL, [x + 0.28, t + 0.16, SINK_Z]),
+    box([0.24, 0.03, 0.03], STEEL, [x + 0.17, t + 0.31, SINK_Z]),
+    tube(0.045, 0.035, 0.13, '#bfe4ee', [x - 0.33, t + 0.065, SINK_Z + 0.2]),
     // Stove, a ring alight and a kettle
     box([0.62, 0.04, 1.05], '#171310', [x, t + 0.02, -6.2]),
     { shape: new THREE.TorusGeometry(0.12, 0.022, 6, 20), colour: '#59b4ff', at: [x, t + 0.05, -5.95], turn: [Math.PI / 2, 0, 0], finish: 'glow' },
     ball(0.17, '#b0562c', [x, t + 0.2, -5.95], [1, 0.85, 1]),
     tube(0.03, 0.05, 0.2, '#b0562c', [x - 0.2, t + 0.24, -5.95], [0, 0, 0.9]),
-    tube(0.18, 0.14, 0.22, STEEL, [x, t + 0.15, -6.5]),
+    // The stew pot everyone shares, and its ladle
+    tube(0.23, 0.2, 0.28, STEEL, [x, t + 0.18, STEW_POT_Z]),
+    tube(0.21, 0.21, 0.02, '#b0702c', [x, t + 0.315, STEW_POT_Z]),
+    tube(0.012, 0.012, 0.36, BRASS, [x + 0.1, t + 0.42, STEW_POT_Z + 0.05], [0, 0, -0.5]),
     // Bread bin, jars and mugs
     box([0.4, 0.26, 0.5], '#8a6238', [x + 0.05, t + 0.13, -4.6]),
   ];
@@ -521,6 +534,45 @@ function engineRoom(): Part[] {
       tube(0.12, 0.12, 0.04, BRASS, [v.x0 - 0.01, 1.5, z], [0, 0, Math.PI / 2]),
       tube(0.1, 0.1, 0.045, '#fff0c8', [v.x0 - 0.015, 1.5, z], [0, 0, Math.PI / 2], 'glow'),
       box([0.012, 0.09, 0.014], '#1b0f05', [v.x0 - 0.045, 1.53, z], [0.5 - i * 0.4, 0, 0], 'glow'),
+    );
+  }
+  parts.push(...wallPanels());
+  return parts;
+}
+
+/** The two crew posts on the shower wall: air tanks for life support, and the engineer's levers. */
+function wallPanels(): Part[] {
+  const { x0, x1, top, life, engines } = WALL_PANEL;
+  const deep = x1 - x0;
+  const parts: Part[] = [];
+  for (const { z0, z1 } of [life, engines]) {
+    const cz = (z0 + z1) / 2;
+    parts.push(
+      box([deep, top, z1 - z0], PLATE, [x0 + deep / 2, top / 2, cz]),
+      box([0.02, 0.05, z1 - z0 - 0.1], AMBER, [x1 + 0.012, 0.55, cz], undefined, 'glow'),
+      box([0.02, 0.46, z1 - z0 - 0.3], '#1b0f05', [x1 + 0.01, 1.56, cz]),
+    );
+  }
+  // Four air tanks, and a level for each
+  for (let i = 0; i < 4; i++) {
+    const z = life.z0 + 0.25 + i * 0.3;
+    const level = [0.3, 0.24, 0.33, 0.2][i];
+    parts.push(
+      tube(0.11, 0.11, 0.55, ['#5a8fc9', '#5a8fc9', '#5fae7a', '#5fae7a'][i], [x1 + 0.06, 0.95, z]),
+      ball(0.11, STEEL, [x1 + 0.06, 1.22, z], [1, 0.6, 1]),
+      box([0.02, level, 0.1], i < 2 ? '#7fc4ff' : '#6fe39a', [x1 + 0.022, 1.38 + level / 2, z], undefined, 'glow'),
+    );
+  }
+  // Three levers and the dials they answer to
+  for (let i = 0; i < 3; i++) {
+    const z = engines.z0 + 0.3 + i * 0.4;
+    parts.push(
+      box([0.02, 0.4, 0.07], '#1b0f05', [x1 + 0.01, 1, z]),
+      tube(0.016, 0.016, 0.26, STEEL, [x1 + 0.12, 1.06, z], [0, 0, -1.1]),
+      ball(0.045, ['#b0402c', BRASS, '#b0402c'][i], [x1 + 0.23, 1.12, z]),
+      tube(0.14, 0.14, 0.03, BRASS, [x1 + 0.02, 1.56, z], [0, 0, Math.PI / 2]),
+      tube(0.12, 0.12, 0.035, '#fff0c8', [x1 + 0.022, 1.56, z], [0, 0, Math.PI / 2], 'glow'),
+      box([0.012, 0.1, 0.014], '#1b0f05', [x1 + 0.045, 1.59, z], [0.7 - i * 0.5, 0, 0], 'glow'),
     );
   }
   return parts;

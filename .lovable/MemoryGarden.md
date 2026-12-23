@@ -1851,8 +1851,12 @@ Before tending: the caretaker asked for the help tips to leave the screen and wa
 
 After tending: the line about dragging and walking, the row of flying keys, the lift-off reminder and the build panel's footer are gone from view. Every key and touch now has its place under Controls in the Options tab, with keys on a desktop and touches on a phone. Prompts you press, and the reasons The Raven gives when she cannot land, stay where they were. Boundary, stated plainly: someone new to the Brain is no longer told how to walk until they open that tab; it was looked at in a software-drawn Brain, not on a real phone.
 
-
 ## December 23, 2026 — A clock everyone can read
 Before tending: the caretaker asked for one clock and calendar for the whole world, thirteen moons of twenty-eight days and a Year Day, hung in the bar and aboard The Raven. The shared time was already there; it only needed a face. No field measurement was taken.
 
 After tending: the bar and The Raven's bridge show the same minute, date and Moon, worked out on each device from the clock they already share. Counting from the epoch alone would have struck midnight at noon, so the hours follow the village sun, as the villagers do. Boundaries, stated plainly: it was looked at in a software-drawn Brain, not on a real phone, and a device whose own clock is wrong shows the wrong hour until the network corrects it.
+
+## December 24, 2026 — Six places and a night's sleep
+Before tending: the caretaker asked for a crew of six on The Raven, then for a timetable kept by the village sun, a night's sleep that cannot be hurried, a button on the back door that leads home, a pot to share food in, and water to drink. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: five posts wait beside the pilot's, and each helps the others in a small way. If the pilot vanishes the ship holds still until somebody takes over, and whoever dropped out may come back. Breakfast and the shower belong to the morning, talk and exercise to daylight, sleep to the dark; eight hours in a bunk take about 69 real minutes and mend Health. What one person puts in the stew pot another can eat. Boundaries, stated plainly: it was tried by two linked, software-drawn browsers on one machine, not by six people on real connections; a whole night was never slept through, only its first seconds and its sums; if everyone who knew what was in the pot is away, a newcomer finds it empty until one of them comes back; and nothing aboard pays anything.

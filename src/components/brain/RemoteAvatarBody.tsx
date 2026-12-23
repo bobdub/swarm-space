@@ -24,7 +24,7 @@ import { registerReflectable } from '@/lib/brain/mirrorReflectables';
 interface Props {
   position: [number, number, number];
   /** Read self physics in the render frame, without React position updates. */
-  samplePose?: () => { position: [number, number, number]; pinned: boolean; movementDirection?: [number, number, number] } | undefined;
+  samplePose?: () => { position: [number, number, number]; pinned: boolean; movementDirection?: [number, number, number]; lying?: boolean } | undefined;
   trust: number;
   label?: string;
   avatarId?: string;
@@ -41,7 +41,12 @@ interface Props {
   intentDriven?: boolean;
   /** Active world-space travel direction. Omitted while input is idle. */
   movementDirection?: [number, number, number];
+  /** Asleep on their back in a bunk of The Raven, feet towards `movementDirection`. */
+  lying?: boolean;
 }
+
+/** Top of a bunk's mattress over the deck, and half a body's thickness (m). */
+const BED_M = 0.62 + 0.2;
 
 /**
  * Renders a remote peer's chosen avatar (dragon/rabbit/etc.) standing
@@ -59,6 +64,7 @@ export function RemoteAvatarBody({
   pinned,
   intentDriven = false,
   movementDirection,
+  lying,
 }: Props) {
   const def = useMemo(() => getAvatarById(avatarId), [avatarId]);
   const color = useMemo(() => `hsl(${Math.floor((trust * 200) % 360)}, 70%, 60%)`, [trust]);
@@ -154,6 +160,10 @@ export function RemoteAvatarBody({
     const live = samplePose?.();
     if (samplePose && !live) { g.visible = false; return; }
     g.visible = true;
+    if (body && (live?.lying ?? lying)) {
+      body.rotation.set(-Math.PI / 2, 0, 0);
+      body.position.y = FEET_DROP + BED_M;
+    }
     const seatLocked = live?.pinned ?? !!pinned;
     if (live) {
       // Self already has physics grounding and interpolation; never re-solve it here.

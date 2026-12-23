@@ -1,11 +1,22 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
-import { _resetLifeForTest, bindLifeUser, damageLife, getLife, isGhost, tickLife } from '@/lib/brain/life/lifeStore';
+import { villageNoonSeconds, villageSolarHour } from '@/lib/brain/npc/villageSchedule';
+import { _resetLifeForTest, bindLifeUser, damageLife, getLife, heldFood, isGhost, mendLife, spendFood, tickLife } from '@/lib/brain/life/lifeStore';
 import { recordHarvest, getHarvested } from '@/lib/remix/harvestedInventory';
-import { ShipDayLog, TASKS, shipMealsLeft } from './shipDay';
+import { SLEEP_S, ShipDayLog, TASKS, dayAboard, shipClock, shipMealsLeft, taskState } from './shipDay';
+import { StewPot } from './stewPot';
 
-const T0 = 5000;
-const day = (n: number) => T0 + (n - 1) * GAME_DAY_SECONDS + 60;
+/** Shared-clock second of an hour on the `n`th day (dawn to dawn: hours 24..30 are after midnight). */
+const at = (n: number, hour: number) => villageNoonSeconds() + (n + 100 + (hour - 12) / 24) * GAME_DAY_SECONDS;
+/** She sets off at eight on the first morning. */
+const T0 = at(1, 8);
+
+const starve = () => { for (let i = 0; i < 1000; i++) tickLife({ dt: 2, swimming: false, swimMetres: 0 }); };
+const under = (now: number) => {
+  const log = new ShipDayLog('u1');
+  log.sync(T0, now);
+  return log;
+};
 
 beforeEach(() => {
   localStorage.clear();
@@ -13,66 +24,171 @@ beforeEach(() => {
   bindLifeUser('u1');
 });
 
+describe('the ship’s clock', () => {
+  it('is the village sun, and a ship’s day runs from dawn to dawn', () => {
+    for (const h of [6.1, 11.9, 12.1, 17.9, 18.1, 23, 25, 29.9]) {
+      expect(shipClock(at(3, h)).hour).toBeCloseTo(villageSolarHour(at(3, h)), 5);
+      expect(dayAboard(T0, at(3, h))).toBe(3);
+    }
+    expect([5.9, 6.1, 11.9, 12.1, 17.9, 18.1].map((h) => shipClock(at(3, h)).part)).toEqual(['night', 'morning', 'morning', 'afternoon', 'afternoon', 'night']);
+    expect(dayAboard(T0, at(1, 29.9))).toBe(1);
+    expect(dayAboard(T0, at(2, 6.1))).toBe(2);
+    // Setting off at night: the first dawn is already day two.
+    expect(dayAboard(at(1, 28), at(2, 7))).toBe(2);
+  });
+});
+
 describe('the ship’s day', () => {
-  it('has the five tasks, each done once a day, and begins again the next', () => {
+  it('has seven tasks, each done once a day, and begins again at dawn', () => {
     const log = new ShipDayLog('u1');
-    expect(log.complete('shower')).toBe(false); // not under way
-    expect(log.sync(T0, day(1))).toBe('voyage');
-    expect(TASKS.map((t) => t.id).sort()).toEqual(['eat', 'engine', 'exercise', 'shower', 'talk']);
-    expect(log.complete('shower')).toBe(true);
-    expect(log.complete('shower')).toBe(false);
-    expect(log.sync(T0, day(1) + 5)).toBeNull();
-    expect(log.sync(T0, day(2))).toBe('day');
-    expect(log.get()).toMatchObject({ day: 2, done: [] });
+    expect(log.complete('shower', T0)).toBe(false); // not under way
+    expect(log.sync(T0, T0)).toBe('voyage');
+    expect(TASKS.map((t) => t.id)).toEqual(['eat', 'water', 'shower', 'exercise', 'engine', 'talk', 'sleep']);
+    expect(log.complete('shower', T0)).toBe(true);
+    expect(log.complete('shower', T0)).toBe(false);
+    expect(log.sync(T0, at(1, 29))).toBeNull();
+    expect(log.sync(T0, at(2, 6.1))).toBe('day');
+    expect(log.get()).toMatchObject({ day: 2, done: [], slept: 0 });
+  });
+
+  it('keeps each task to its hours', () => {
+    const states = (hour: number, eaten: boolean) => {
+      localStorage.clear();
+      const log = under(at(1, 8));
+      if (eaten) log.eat(at(1, 8));
+      const d = log.get()!;
+      return TASKS.map((t) => `${t.id}:${taskState(d, t.id, shipClock(at(1, hour)).part)}`).join(' ');
+    };
+    expect(states(9, false)).toBe('eat:open water:open shower:open exercise:later engine:open talk:open sleep:later');
+    expect(states(9, true)).toBe('eat:done water:open shower:open exercise:open engine:open talk:open sleep:later');
+    expect(states(14, true)).toBe('eat:done water:open shower:missed exercise:open engine:open talk:open sleep:later');
+    expect(states(14, false)).toBe('eat:missed water:open shower:missed exercise:missed engine:open talk:open sleep:later');
+    expect(states(20, true)).toBe('eat:done water:open shower:missed exercise:missed engine:open talk:missed sleep:open');
+    localStorage.clear();
+    const log = under(at(1, 8));
+    expect(log.complete('exercise', at(1, 9))).toBe(false); // not before breakfast
+    expect(log.complete('shower', at(1, 13))).toBe(false);
+    expect(log.complete('talk', at(1, 19))).toBe(false);
+    expect(log.complete('engine', at(1, 26))).toBe(true);
   });
 
   it('is kept over a reload, and a new voyage starts at day one', () => {
-    const log = new ShipDayLog('u1');
-    log.sync(T0, day(2));
-    log.complete('talk');
+    const log = under(at(2, 8));
+    log.complete('talk', at(2, 8));
     const again = new ShipDayLog('u1');
-    expect(again.sync(T0, day(2))).toBeNull();
+    expect(again.sync(T0, at(2, 9))).toBeNull();
     expect(again.get()!.done).toEqual(['talk']);
     expect(new ShipDayLog('u2').get()).toBeNull();
-    expect(again.sync(T0 + 9e5, T0 + 9e5)).toBe('voyage');
-    expect(again.get()).toMatchObject({ day: 1, done: [], served: 0 });
+    expect(again.sync(at(5, 8), at(5, 8))).toBe('voyage');
+    expect(again.get()).toMatchObject({ day: 1, done: [], served: 0, meals: 0 });
   });
+});
 
-  it('feeds you for two days, one meal a day, then you eat your own', () => {
-    const log = new ShipDayLog('u1');
-    log.sync(T0, day(1));
+describe('food aboard', () => {
+  it('gives you two breakfasts, one a day, then you eat your own', () => {
+    const log = under(at(1, 8));
     expect(shipMealsLeft(log.get()!)).toBe(2);
     // Even with a full stomach: the ship's meal is there to be enjoyed.
-    expect(log.eat().ate).toBe(true);
+    expect(log.eat(at(1, 8)).ate).toBe(true);
     expect(log.get()!.done).toContain('eat');
-    expect(log.eat().ate).toBe(false);
-    expect(shipMealsLeft(log.get()!)).toBe(1);
-    log.sync(T0, day(2));
-    expect(log.eat().ate).toBe(true);
+    expect(log.eat(at(1, 9)).ate).toBe(false);
+    log.sync(T0, at(2, 8));
+    expect(log.eat(at(2, 8)).ate).toBe(true);
     expect(shipMealsLeft(log.get()!)).toBe(0);
-    log.sync(T0, day(3));
-    expect(log.eat()).toMatchObject({ ate: false });
+    log.sync(T0, at(3, 8));
+    expect(log.eat(at(3, 8)).ate).toBe(false);
     recordHarvest('good:cooked_fish', 2);
-    for (let i = 0; i < 1000; i++) tickLife({ dt: 2, swimming: false, swimMetres: 0 });
+    starve();
     const hungry = getLife().hunger;
-    expect(log.eat().ate).toBe(true);
+    expect(log.eat(at(3, 8)).ate).toBe(true);
     expect(getLife().hunger).toBeGreaterThan(hungry);
     expect(getHarvested('good:cooked_fish')).toBe(1);
     expect(log.get()!.done).toContain('eat');
   });
 
-  it('a missed meal from the ship is not saved up', () => {
+  it('serves only in the morning, but a late start still has both breakfasts to come', () => {
     const log = new ShipDayLog('u1');
-    log.sync(T0, day(2));
-    expect(shipMealsLeft(log.get()!)).toBe(1);
+    log.sync(at(1, 15), at(1, 15));
+    expect(log.eat(at(1, 15)).ate).toBe(false);
+    log.sync(at(1, 15), at(2, 7));
+    expect(shipMealsLeft(log.get()!)).toBe(2);
   });
 
-  it('a ship’s meal brings a ghost back', () => {
-    const log = new ShipDayLog('u1');
-    log.sync(T0, day(1));
+  it('feeds a ghost at any hour, though that is not breakfast', () => {
+    const log = under(at(1, 20));
     damageLife(5000, 'shark');
     expect(isGhost()).toBe(true);
-    expect(log.eat().ate).toBe(true);
+    expect(log.eat(at(1, 20)).ate).toBe(true);
     expect(isGhost()).toBe(false);
+    expect(log.get()!.done).toEqual([]);
+  });
+
+  it('serves from the shared pot when the ship’s breakfast is gone', () => {
+    const log = under(at(1, 8));
+    const pot = new StewPot();
+    recordHarvest('good:fish', 1);
+    pot.share('fish', at(1, 8));
+    log.eat(at(1, 8), false, pot);
+    expect(pot.bowls()).toBe(1);
+    expect(log.eat(at(1, 9), false, pot)).toMatchObject({ ate: false }); // full
+    expect(pot.bowls()).toBe(1);
+    starve();
+    expect(log.eat(at(1, 9), false, pot).text).toContain('The pot is empty');
+    expect(pot.bowls()).toBe(0);
+  });
+
+  it('feeds nobody from a pot that went off while it was left', () => {
+    const log = under(at(1, 8));
+    const pot = new StewPot();
+    recordHarvest('good:fish', 1);
+    pot.share('fish', at(1, 8));
+    for (const day of [1, 2]) {
+      log.sync(T0, at(day, 9));
+      starve();
+      expect(log.eat(at(day, 9), false, pot).ate).toBe(true);
+    }
+    // More than a real day later the bowl is still on the books until someone looks.
+    log.sync(T0, at(12, 8));
+    starve();
+    expect(pot.bowls()).toBe(1);
+    spendFood('cooked_fish', heldFood('cooked_fish')); // nothing of your own either
+    const before = getLife();
+    expect(log.eat(at(12, 8), false, pot)).toMatchObject({ ate: false, text: expect.stringContaining('the pot is empty') });
+    expect(getLife()).toEqual(before);
+    expect(log.get()!.done).not.toContain('eat');
+    expect(pot.bowls()).toBe(0);
+  });
+});
+
+describe('sleeping', () => {
+  it('counts only at night, adds up over one night, and takes 8 game hours', () => {
+    const log = under(at(1, 17));
+    expect(log.sleep(600, at(1, 17))).toBe(false);
+    expect(log.get()!.slept).toBe(0);
+    expect(log.sleep(SLEEP_S * 0.6, at(1, 23))).toBe(false);
+    expect(log.sleep(SLEEP_S * 0.3, at(1, 27))).toBe(false);
+    expect(log.get()!.done).toEqual([]);
+    expect(log.sleep(SLEEP_S * 0.1 + 1, at(1, 29))).toBe(true);
+    expect(log.get()!.done).toEqual(['sleep']);
+    expect(log.sleep(60, at(1, 29.5))).toBe(false);
+    expect(SLEEP_S).toBeCloseTo(GAME_DAY_SECONDS / 3, 6);
+  });
+});
+
+describe('a cook and life support', () => {
+  it('gives a second helping, and mends Health but never a ghost', () => {
+    const log = under(at(1, 8));
+    for (let i = 0; i < 15000; i++) tickLife({ dt: 2, swimming: false, swimMetres: 0 });
+    const hungry = getLife().hunger;
+    expect(log.eat(at(1, 8), true).text).toContain('second helping');
+    expect(getLife().hunger - hungry).toBeCloseTo(800, 0);
+    damageLife(300, 'shark');
+    const hurt = getLife().health;
+    mendLife(10);
+    expect(getLife().health).toBeCloseTo(hurt + 10, 3);
+    damageLife(5000, 'shark');
+    mendLife(10);
+    expect(isGhost()).toBe(true);
+    expect(getLife().health).toBe(0);
   });
 });

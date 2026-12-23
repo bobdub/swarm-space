@@ -134,15 +134,43 @@ const box = (id: string, x: number, z: number, half: number, top: number): Solid
   id, x0: x - half, x1: x + half, z0: z - half, z1: z + half, top,
 });
 
+/** The shared stew pot, on the stove. */
+export const STEW_POT_Z = -6.5;
+/** The sink, with drinking water at its tap. */
+export const SINK_Z = -8.5;
 /** Things to do aboard: stand within `reach` (m) of the spot, facing it, and hold. */
-export type StationId = 'pilot' | 'eat' | 'exercise' | 'shower' | 'engine';
+export type StationId = 'pilot' | 'eat' | 'exercise' | 'shower' | 'engine' | 'home' | 'stew' | 'water';
+/** The button beside the back door that takes you home to the village. */
+export const HOME_BUTTON = { x: RAMP_HALF + 0.55, y: 1.35 } as const;
 export const STATIONS: ReadonlyArray<{ id: StationId; x: number; y: number; z: number; reach: number }> = [
   { id: 'pilot', x: 0, y: 1.75, z: -15.8, reach: 2.2 },
-  { id: 'eat', x: COUNTER.x0, y: 1.6, z: -7.6, reach: 1.7 },
+  { id: 'eat', x: COUNTER.x0, y: 1.6, z: -7.4, reach: 1.7 },
+  { id: 'water', x: COUNTER.x0, y: 1.6, z: SINK_Z, reach: 1.6 },
+  { id: 'stew', x: COUNTER.x0, y: 1.6, z: STEW_POT_Z, reach: 1.5 },
   { id: 'exercise', x: TREADMILL.x, y: 1.55, z: TREADMILL.z0, reach: 1.6 },
   { id: 'shower', x: -3.4, y: 1.9, z: 13.5, reach: 1.7 },
   { id: 'engine', x: VALVES.x0, y: 1.7, z: 12.9, reach: 1.6 },
+  { id: 'home', x: HOME_BUTTON.x, y: HOME_BUTTON.y + 0.45, z: STERN_Z - 0.05, reach: 1.5 },
 ];
+/** Panels on the engine room's side of the shower wall: life support forward, the engines aft. */
+export const WALL_PANEL = { x0: SHOWER.x + SHOWER.t / 2, x1: -1.32, top: 1.9, life: { z0: 6.4, z1: 7.8 }, engines: { z0: 11.4, z1: 12.8 } } as const;
+/** Posts for the players who are not flying her (`crew.ts`): stand by one and hold to take it. */
+export type PostId = 'navigator' | 'engineer' | 'cook' | 'life' | 'lookout';
+export const POST_SPOTS: ReadonlyArray<{ id: PostId; x: number; y: number; z: number; reach: number }> = [
+  { id: 'navigator', x: -SIDE_CONSOLE.inner, y: 1.5, z: -12, reach: 1.7 },
+  { id: 'lookout', x: SIDE_CONSOLE.inner, y: 1.5, z: -13.9, reach: 1.7 },
+  { id: 'cook', x: COUNTER.x0, y: 1.6, z: -4.2, reach: 1.6 },
+  { id: 'engineer', x: WALL_PANEL.x1, y: 1.6, z: 12.1, reach: 1.6 },
+  { id: 'life', x: WALL_PANEL.x1, y: 1.6, z: 7.1, reach: 1.6 },
+];
+/** The six bunks, one sleeper to each: where you stand to lie down (`x`, `z`), and where your feet are while you sleep, your head aft on the pillow. */
+export type BunkId = 'bunk0' | 'bunk1' | 'bunk2' | 'bunk3' | 'bunk4' | 'bunk5';
+export const BUNK_SPOTS: ReadonlyArray<{ id: BunkId; x: number; y: number; z: number; reach: number; lie: { x: number; z: number }; up: { x: number; z: number } }> =
+  [1, -1].flatMap((side, s) => BUNKS_Z.map((z, i) => ({
+    id: `bunk${s * 3 + i}` as BunkId, x: side * BUNK.inner, y: 1.2, z, reach: 1.4,
+    lie: { x: side * (BUNK.inner + hullHalfWidthAt(z)) / 2, z: z - 0.6 },
+    up: { x: side * (BUNK.inner - 0.4), z },
+  })));
 /** Where the pilot's feet are held, between the seat and the console. */
 export const HELM = { x: 0, z: -16.08 } as const;
 
@@ -159,6 +187,8 @@ export const SOLIDS: readonly Solid[] = [
   { id: 'shower-fore', x0: SHOWER.x - SHOWER.t / 2, x1: SHOWER.x + SHOWER.t / 2, z0: 6, z1: SHOWER.door.from, top: CEILING },
   { id: 'shower-aft', x0: SHOWER.x - SHOWER.t / 2, x1: SHOWER.x + SHOWER.t / 2, z0: SHOWER.door.to, z1: STERN_Z, top: CEILING },
   { id: 'shower-screen', x0: -OUT, x1: SHOWER.opening, z0: SHOWER.stall - 0.04, z1: SHOWER.stall + 0.04, top: 2.1 },
+  { id: 'panel-life', x0: WALL_PANEL.x0, x1: WALL_PANEL.x1, ...WALL_PANEL.life, top: WALL_PANEL.top },
+  { id: 'panel-engines', x0: WALL_PANEL.x0, x1: WALL_PANEL.x1, ...WALL_PANEL.engines, top: WALL_PANEL.top },
   { id: 'basin', x0: -OUT, x1: BASIN.x1, z0: BASIN.z0, z1: BASIN.z1, top: BASIN.top },
   { id: 'valves', x0: VALVES.x0, x1: OUT, z0: VALVES.z0, z1: VALVES.z1, top: VALVES.top },
   { id: 'desk', ...DESK },
