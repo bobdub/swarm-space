@@ -1,7 +1,8 @@
 /**
  * ShipLife — what you can do aboard: walk up to someone and talk, up to the
- * bridge's log stand and read it, take the pilot's controls, or do one of the
- * day's tasks at its station (`shipDay.ts`). The words hang in the air beside whoever
+ * bridge's log stand and read it, take the pilot's controls, share food for
+ * the stew pot, do one of the day's tasks at its station (`shipDay.ts`), lie
+ * down in a bunk, or press the button by the back door to go home. The words hang in the air beside whoever
  * is speaking; walk away and they stop. Nothing here takes the controls.
  * Everything is press-and-hold, with the same ring as building, so a stray key
  * or tap never starts anything; a task takes as long as its ring.
@@ -12,12 +13,14 @@ import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { HoldProgressRing } from '@/components/ui/HoldProgressRing';
 import { getEarthPoseTime } from '@/lib/brain/earth';
+import { getLife, heldFood } from '@/lib/brain/life/lifeStore';
 import type { Line } from '@/lib/raven/crew';
 import { usePrefs } from '@/lib/raven/prefs';
 import type { CrewMind, Remark } from '@/lib/raven/ship/crewMind';
 import type { RavenFlight } from '@/lib/raven/ship/flight';
-import { shipMealToday, type ShipDay, type ShipDayLog } from '@/lib/raven/ship/shipDay';
-import { CREW_SPOTS, LOG_SCREEN, POST_SPOTS, STATIONS, roomAt, type AboardCrewId, type StationId } from '@/lib/raven/ship/shipLayout';
+import { shipClock, shipMealToday, taskState, type DayPart, type ShipDay, type ShipDayLog } from '@/lib/raven/ship/shipDay';
+import { POT_FOODS, POT_MAX_BOWLS, type StewPot } from '@/lib/raven/ship/stewPot';
+import { BUNK_SPOTS, CREW_SPOTS, LOG_SCREEN, POST_SPOTS, STATIONS, roomAt, type AboardCrewId, type BunkId, type StationId } from '@/lib/raven/ship/shipLayout';
 import { talkLines } from '@/lib/raven/talk';
 import { nextTalk } from '@/lib/raven/talkCount';
 import type { Voyage } from '@/lib/raven/voyage';
@@ -25,34 +28,78 @@ import { postName, type PostId } from '@/lib/raven/ship/crew';
 import { crewName } from './CrewHud';
 import { headHeight } from './crewParts';
 
-type Spot = { id: AboardCrewId | StationId | PostId | 'log'; name: string; x: number; y: number; z: number; reach?: number };
+type Spot = { id: AboardCrewId | StationId | PostId | BunkId | 'log'; name: string; x: number; y: number; z: number; reach?: number };
 
 const SPOTS: readonly Spot[] = [
   ...CREW_SPOTS.map((c) => ({ id: c.id, name: c.name, x: c.x, y: c.y + headHeight(c.id), z: c.z })),
   { id: 'log', name: 'Ship log', x: LOG_SCREEN.x, y: 2.05, z: LOG_SCREEN.z },
   ...STATIONS.map((s) => ({ ...s, name: '' })),
   ...POST_SPOTS.map((s) => ({ ...s, name: '' })),
+  ...BUNK_SPOTS.map(({ id, x, y, z, reach }) => ({ id, x, y, z, reach, name: '' })),
 ];
 const isPost = (id: Spot['id']): id is PostId => POST_SPOTS.some((s) => s.id === id);
+const isBunk = (id: Spot['id']): id is BunkId => BUNK_SPOTS.some((s) => s.id === id);
 const POST_S = 0.8;
 /** How long (s) each station takes. */
-const STATION_S: Record<StationId, number> = { pilot: 0.8, eat: 2, shower: 5, engine: 5, exercise: 8 };
+const STATION_S: Record<StationId, number> = { pilot: 0.8, eat: 2, shower: 5, engine: 5, exercise: 8, stew: 0.6, home: 1.2 };
 const isStation = (id: Spot['id']): id is StationId => id in STATION_S;
-const DOING: Record<StationId, { ask: string; done: string }> = {
-  pilot: { ask: 'Hold to fly The Raven', done: '' },
-  eat: { ask: 'Hold to eat from your bag', done: '' },
-  shower: { ask: 'Hold to take a shower', done: 'Showered today' },
-  engine: { ask: 'Hold to look after the engines', done: 'Engines looked after today' },
-  exercise: { ask: 'Hold to exercise', done: 'Exercised today' },
-};
+interface Offer { label: string; ready: boolean }
+const offer = (label: string): Offer => ({ label, ready: true });
+/** Words only, nothing to hold. */
+const closed = (label: string): Offer => ({ label, ready: false });
+const NOT_YET = closed('Your day aboard starts when she flies');
 
-/** What a station offers now. Not `ready`: words only, nothing to hold. */
-function stationOffer(id: StationId, day: ShipDay | null, underWay: boolean, taken: boolean): { label: string; ready: boolean } {
-  if (id === 'pilot') return taken ? { label: 'Someone else is flying her', ready: false } : { label: DOING.pilot.ask, ready: true };
-  if (!underWay || !day) return { label: 'Your day aboard starts when she flies', ready: false };
-  if (id === 'eat') return { label: shipMealToday(day) ? 'Hold to eat the ship’s stew' : DOING.eat.ask, ready: true };
-  return day.done.includes(id) ? { label: DOING[id].done, ready: false } : { label: DOING[id].ask, ready: true };
+/** What a station offers now, and why not when it doesn't. */
+function stationOffer(id: StationId, day: ShipDay | null, underWay: boolean, taken: boolean, part: DayPart, bowls: number): Offer {
+  if (id === 'pilot') return taken ? closed('Someone else is flying her') : offer('Hold to fly The Raven');
+  if (id === 'home') return offer('Hold to go back to the village');
+  if (id === 'stew') return offer(`Hold to share your food · ${bowls} in the pot`);
+  if (!underWay || !day) return NOT_YET;
+  if (id === 'eat') {
+    if (part !== 'morning' && !getLife().ghost) return closed('The galley opens again in the morning');
+    return offer(shipMealToday(day) || bowls > 0 ? 'Hold to eat ship’s stew' : 'Hold to eat from your bag');
+  }
+  const state = taskState(day, id, part);
+  switch (id) {
+    case 'shower': return state === 'open' ? offer('Hold to take a shower') : closed(state === 'done' ? 'Showered today' : 'Showers are before midday');
+    case 'engine': return state === 'open' ? offer('Hold to look after the engines') : closed('Engines looked after today');
+    case 'exercise':
+      return state === 'open' ? offer('Hold to exercise')
+        : closed(state === 'done' ? 'Exercised today' : part === 'night' ? 'The gym is closed for the night' : state === 'later' ? 'Eat breakfast before you exercise' : 'No exercise today without breakfast');
+  }
 }
+
+function bunkOffer(sleeper: string | null, underWay: boolean, part: DayPart): Offer {
+  return sleeper ? closed(`${sleeper} is asleep here`) : !underWay ? NOT_YET : part === 'night' ? offer('Hold to sleep') : closed('The bunks are for the night');
+}
+
+/** The food in your bag that can go in the pot, one tap at a time. */
+function ShareFood({ pot, bowls }: { pot: StewPot; bowls: number }) {
+  const mine = POT_FOODS.map((f) => ({ ...f, held: heldFood(f.id) })).filter((f) => f.held >= f.needs);
+  return (
+    <div data-raven-pot="" className="w-60 rounded-xl border border-[#6b5230] bg-[#1a130d]/95 p-2.5">
+      <p role="status" className="mb-2 text-sm"><strong className="text-[#ffc56a]">Stew pot</strong> · {bowls} {bowls === 1 ? 'bowl' : 'bowls'}</p>
+      {bowls >= POT_MAX_BOWLS ? <p className="text-sm text-[#d2bf9f]">The pot is full.</p>
+        : !mine.length ? <p className="text-sm text-[#d2bf9f]">You have no food in your bag for the pot.</p> : (
+          <div className="flex max-h-40 flex-wrap justify-center gap-1.5 overflow-y-auto overscroll-contain">
+            {mine.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                aria-label={`Put ${f.needs} ${f.label} in the pot, you have ${f.held}`}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => pot.share(f.id, getEarthPoseTime())}
+                className="min-h-11 rounded-lg border border-[#6b5230] bg-[#2d241a] px-2.5 text-xs font-semibold text-[#ffd9a0] active:bg-[#4a3a26]"
+              >
+                {f.icon} {f.needs} {f.label} <span className="font-normal text-[#d2bf9f]">of {f.held}</span>
+              </button>
+            ))}
+          </div>
+        )}
+    </div>
+  );
+}
+
 /** How close (m) you must stand, in the same room. */
 const REACH_M = 2.6;
 const HOLD_M = 0.4;
@@ -87,17 +134,22 @@ export interface ShipLifeProps {
   day: ShipDayLog;
   /** The station being worked this moment, or null. */
   onWork: (id: StationId | null) => void;
+  /** Take the player back to the village. */
+  onHome: () => void;
   /** True while the player's hands are full (building, placing). */
   busy: boolean;
 }
 
-export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLog, flight, day, onWork, busy }: ShipLifeProps) {
+export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLog, flight, day, onWork, onHome, busy }: ShipLifeProps) {
   const [near, setNear] = useState<Spot | null>(null);
   const [said, setSaid] = useState<Line[] | null>(null);
   const [meal, setMeal] = useState<string | null>(null);
   const today = useSyncExternalStore(day.subscribe, day.get);
+  const bowls = useSyncExternalStore(flight.pot.subscribe, flight.pot.bowls);
+  const [sharing, setSharing] = useState(false);
+  const [part, setPart] = useState<DayPart>('morning');
   const [taken, setTaken] = useState(false);
-  /** Who already has the post in front of you. */
+  /** Who already has the post or bunk in front of you. */
   const [postedBy, setPostedBy] = useState<string | null>(null);
   const [underWay, setUnderWay] = useState(false);
   const working = useRef<StationId | null>(null);
@@ -113,21 +165,25 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     if (!near) return;
     if (near.id === 'log') return onOpenLog();
     if (near.id === 'pilot') { flight.takeControls(); return; }
-    if (near.id === 'eat') return setMeal(day.eat(flight.crew.manned('cook')).text);
+    if (near.id === 'eat') return setMeal(day.eat(getEarthPoseTime(), flight.crew.manned('cook'), flight.pot).text);
+    if (near.id === 'home') return onHome();
+    if (near.id === 'stew') return setSharing(true);
+    if (isBunk(near.id)) { flight.lieDown(near.id); return; }
     if (isPost(near.id)) { flight.crew.take(near.id, getEarthPoseTime()); return; }
-    if (isStation(near.id)) { day.complete(near.id); return; }
+    if (isStation(near.id)) { day.complete(near.id, getEarthPoseTime()); return; }
     if (!voyage) return;
     // Asking for more is how they learn what you like hearing about.
     if (remark.current) mind.react(remark.current.who, remark.current.topic, true);
     const noticed = prefs.dialogue ? mind.remark(near.id) : null;
     remark.current = noticed && { ...noticed, who: near.id, at: Date.now() };
     setSaid(noticed?.lines ?? talkLines(near.id, voyage, nextTalk(near.id), prefs));
-    day.complete('talk');
-  }, [near, voyage, mind, prefs, onOpenLog, flight, day]);
+    day.complete('talk', getEarthPoseTime());
+  }, [near, voyage, mind, prefs, onOpenLog, onHome, flight, day]);
 
   const station = !near ? null
-    : isStation(near.id) ? stationOffer(near.id, today, underWay, taken)
-    : isPost(near.id) ? (postedBy ? { label: `${postName(near.id)}: ${postedBy}`, ready: false } : { label: `Hold to be the ${postName(near.id).toLowerCase()}`, ready: true })
+    : isStation(near.id) ? stationOffer(near.id, today, underWay, taken, part, bowls)
+    : isBunk(near.id) ? bunkOffer(postedBy, underWay, part)
+    : isPost(near.id) ? (postedBy ? closed(`${postName(near.id)}: ${postedBy}`) : offer(`Hold to be the ${postName(near.id).toLowerCase()}`))
     : null;
   const ready = !station || station.ready;
 
@@ -141,12 +197,14 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     if (group.current) camera.getWorldDirection(look).applyQuaternion(group.current.getWorldQuaternion(turn).invert());
     const other = flight.flownByOther();
     if (other !== taken) setTaken(other);
-    const holder = near && isPost(near.id) ? flight.crew.holder(near.id) : null;
+    const holder = near && (isPost(near.id) || isBunk(near.id)) ? flight.crew.holder(near.id) : null;
     const who = holder && !holder.self ? crewName(holder.id) : null;
     if (who !== postedBy) setPostedBy(who);
+    const hours = shipClock(getEarthPoseTime()).part;
+    if (hours !== part) setPart(hours);
     const mine = flight.crew.myPost();
     if ((flight.voyage() !== null) !== underWay) setUnderWay(!underWay);
-    if (me && room && !busy && !logOpen && !flight.piloting() && group.current) {
+    if (me && room && !busy && !logOpen && !flight.piloting() && !flight.crew.myBunk() && group.current) {
       for (const s of SPOTS) {
         if (s.id === mine) continue;
         // Whoever you are already facing keeps a little slack, so the prompt never flickers at the edge.
@@ -165,6 +223,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
       setNear(best);
       setSaid(null);
       setMeal(null);
+      setSharing(false);
       const r = remark.current;
       if (r && Date.now() - r.at < WALKED_OFF_MS) mind.react(r.who, r.topic, false);
       remark.current = null;
@@ -173,7 +232,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
       hold.current.spent = hold.current.down;
     }
     const h = hold.current;
-    const takes = !near ? HOLD_S : isStation(near.id) ? STATION_S[near.id] : isPost(near.id) ? POST_S : HOLD_S;
+    const takes = !near ? HOLD_S : isStation(near.id) ? STATION_S[near.id] : isPost(near.id) || isBunk(near.id) ? POST_S : HOLD_S;
     const held = !!best && best.id === near?.id && ready && h.down && !h.spent;
     const now = held && near && isStation(near.id) ? near.id : null;
     if (now !== working.current) onWork(working.current = now);
@@ -219,7 +278,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
               </div>
             )}
             {meal && <p role="status" className="rounded-xl border border-[#6b5230] bg-[#1a130d]/90 px-3 py-2">{meal}</p>}
-            {!ready ? <p className="rounded-lg border border-[#6b5230]/70 bg-[#1a130d]/90 px-3 py-1.5 text-sm text-[#d2bf9f]">{label}</p> : <button
+            {sharing ? <ShareFood pot={flight.pot} bowls={bowls} /> : !ready ? <p className="rounded-lg border border-[#6b5230]/70 bg-[#1a130d]/90 px-3 py-1.5 text-sm text-[#d2bf9f]">{label}</p> : <button
               type="button"
               onPointerDown={(e) => {
                 e.stopPropagation();

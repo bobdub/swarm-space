@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import type { CabinScene } from '@/lib/raven/boarding';
 import { groundUnderShip, type Berth } from '@/lib/raven/ship/berth';
-import { BULKHEADS, BULKHEAD_T, CEILING, CREW_SPOTS, DOOR_H, LOG_SCREEN, RAMP_HALF, SHIP_ROOMS, SHOWER, SIDE_CONSOLE, STERN_Z, WALL_PANEL, WALL_T, hullHalfWidthAt } from '@/lib/raven/ship/shipLayout';
+import { BULKHEADS, BULKHEAD_T, CEILING, CREW_SPOTS, DOOR_H, HOME_BUTTON, LOG_SCREEN, RAMP_HALF, SHIP_ROOMS, SHOWER, SIDE_CONSOLE, STERN_Z, WALL_PANEL, WALL_T, hullHalfWidthAt } from '@/lib/raven/ship/shipLayout';
 import { bake, type Finish, type Part, type V3 } from './bake';
 import { crewParts } from './crewParts';
 import { LOG_TURN, SHOWER_HEAD, chestParts, flyingParts, landingParts, shipParts } from './shipParts';
@@ -117,6 +117,7 @@ export function RavenShip({ landed, scene, motion, showering }: { landed: Berth 
       <Sign text="ENGINES" at={[WALL_PANEL.x1 + 0.02, 2.02, 12.1]} width={0.9} turnY={Math.PI / 2} />
       <Sign text="NAVIGATOR" at={[-SIDE_CONSOLE.inner + 0.02, 0.66, -12]} width={0.8} turnY={Math.PI / 2} />
       <Sign text="LOOKOUT" at={[SIDE_CONSOLE.inner - 0.02, 0.66, -13.6]} width={0.7} turnY={-Math.PI / 2} />
+      <Sign text="VILLAGE" at={[HOME_BUTTON.x, HOME_BUTTON.y + 0.3, STERN_Z - 0.03]} width={0.62} turnY={Math.PI} />
       <LogPage />
       {CREW_SPOTS.map((c, i) => (
         <group key={c.id} position={[c.x, c.y, c.z]} rotation-y={c.turn} name={`crew-${c.id}`}>

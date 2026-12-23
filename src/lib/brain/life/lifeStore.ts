@@ -142,14 +142,14 @@ export function mendLife(amount: number): void {
 }
 
 /** Bag key for a food id: `food` is the Food material, the rest are goods. */
-function heldOf(foodId: string): number {
+export function heldFood(foodId: string): number {
   if (foodId === 'food') return Math.floor(materialTotals().food);
   return Math.floor(getHarvested(`good:${foodId}`));
 }
 
-function spendOne(foodId: string): boolean {
-  if (foodId === 'food') return spendMaterials({ food: 1 });
-  return spendHarvested([{ symbol: `good:${foodId}`, count: 1 }]);
+export function spendFood(foodId: string, count = 1): boolean {
+  if (foodId === 'food') return spendMaterials({ food: count });
+  return spendHarvested([{ symbol: `good:${foodId}`, count }]);
 }
 
 export type EatFromBagResult = EatOutcome | 'none';
@@ -159,10 +159,10 @@ export type EatFromBagResult = EatOutcome | 'none';
  * something (a meal fills Hunger, or a ghost is reborn).
  */
 export function eatFromBag(foodId: string): EatFromBagResult {
-  if (heldOf(foodId) < 1) return 'none';
+  if (heldFood(foodId) < 1) return 'none';
   const { state: next, outcome } = eat(state, foodId);
   if (outcome !== 'fed' && outcome !== 'reborn') return outcome;
-  if (!spendOne(foodId)) return 'none';
+  if (!spendFood(foodId)) return 'none';
   commit({ state: next, died: null }, true);
   return outcome;
 }

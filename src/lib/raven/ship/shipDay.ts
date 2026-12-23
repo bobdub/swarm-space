@@ -1,55 +1,116 @@
 /**
- * shipDay — a day aboard The Raven: five things to do, and what there is to
- * eat. It begins for everyone aboard when a pilot takes the controls, and
- * starts afresh each day of the world (24 game hours from setting off). Each
- * player's own day is kept on their own device. It is practice: nothing is
- * earned, and missing a task costs nothing but a rumbling stomach.
+ * shipDay — a day aboard The Raven: six things to do, each at its time of
+ * day, and what there is to eat. It begins for everyone aboard when a pilot
+ * takes the controls. Each player's own day is kept on their own device. It
+ * is practice: nothing is earned, and missing a task costs nothing but a
+ * rumbling stomach.
  *
- * The ship's stores feed you for the first two days, one meal a day. From
- * the third day you eat what you brought, so more food means a longer trip.
+ * The hours are the world's own, wherever she flies: the sun over the
+ * village on the shared clock. A ship's day runs from one dawn to the next,
+ * so a night is never cut in two. Breakfast and a shower before midday,
+ * exercise once you have eaten and before night, a talk before night, the
+ * engines at any time, and sleep once it is night. Sleep passes on the
+ * shared clock and nothing hurries it.
+ *
+ * The ship's stores hold two breakfasts for you, one a day. After that you
+ * eat from the pot everyone shares (`stewPot.ts`) or what you brought, so
+ * more food means a longer trip.
  */
+import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
 import { eatFromBag, eatServed, getLife } from '@/lib/brain/life/lifeStore';
+import { villageNoonSeconds } from '@/lib/brain/npc/villageSchedule';
 import { COOKABLE_FOODS, cookedTotals } from '@/lib/world/cooking';
-import { dayAboard } from './flight';
+import type { StewPot } from './stewPot';
 
-export type TaskId = 'shower' | 'eat' | 'engine' | 'talk' | 'exercise';
+export type TaskId = 'eat' | 'shower' | 'exercise' | 'engine' | 'talk' | 'sleep';
 
-export const TASKS: ReadonlyArray<{ id: TaskId; label: string; where: string }> = [
-  { id: 'shower', label: 'Take a shower', where: 'Engine room, port side' },
-  { id: 'eat', label: 'Eat a meal', where: 'Galley counter' },
-  { id: 'engine', label: 'Look after the engines', where: 'Engine room valves' },
-  { id: 'talk', label: 'Talk to one of the crew', where: 'Anywhere aboard' },
-  { id: 'exercise', label: 'Exercise', where: 'Gym, in the galley' },
+/** In the order of the day. */
+export const TASKS: ReadonlyArray<{ id: TaskId; label: string; when: string; where: string }> = [
+  { id: 'eat', label: 'Eat breakfast', when: 'Morning', where: 'galley counter' },
+  { id: 'shower', label: 'Take a shower', when: 'Before midday', where: 'engine room, port side' },
+  { id: 'exercise', label: 'Exercise', when: 'After breakfast, before night', where: 'gym' },
+  { id: 'engine', label: 'Look after the engines', when: 'Any time', where: 'engine room valves' },
+  { id: 'talk', label: 'Talk to one of the crew', when: 'Before night', where: 'anywhere aboard' },
+  { id: 'sleep', label: 'Sleep 8 hours', when: 'Night', where: 'bunks' },
 ];
 
-/** The ship feeds you for this many days. */
-export const SHIP_FOOD_DAYS = 2;
+/** Hours of the village sun at which the parts of the day begin. */
+export const DAWN_H = 6;
+export const MIDDAY_H = 12;
+export const NIGHT_H = 18;
+const HOUR_S = GAME_DAY_SECONDS / 24;
+/** A night's sleep: 8 game hours, about 69 minutes. Broken sleep adds up within one night. */
+export const SLEEP_S = 8 * HOUR_S;
+/** Health (of 1000) that sleep gives back each second. */
+export const SLEEP_MEND_PER_S = 0.5;
+
+/** The ship has this many breakfasts for you. */
+export const SHIP_MEALS = 2;
 const SHIP_MEAL = 'cooked_fish' as const;
+
+export type DayPart = 'morning' | 'afternoon' | 'night';
+export interface ShipClock {
+  /** Hour of the village sun, 0..24. */
+  hour: number;
+  part: DayPart;
+  /** Dawns since the world's clock began: the same number from one dawn to the next. */
+  dawn: number;
+}
+
+export function shipClock(now: number): ShipClock {
+  const days = (now - villageNoonSeconds()) / GAME_DAY_SECONDS + (MIDDAY_H - DAWN_H) / 24;
+  const dawn = Math.floor(days);
+  const hour = ((days - dawn) * 24 + DAWN_H) % 24;
+  const part = hour < DAWN_H || hour >= NIGHT_H ? 'night' : hour < MIDDAY_H ? 'morning' : 'afternoon';
+  return { hour, part, dawn };
+}
+
+/** The first day lasts until the first dawn after she sets off. */
+export const dayAboard = (since: number, now: number): number => Math.max(1, shipClock(now).dawn - shipClock(since).dawn + 1);
 
 export interface ShipDay {
   /** When the voyage began (shared clock, s). Another number is another voyage. */
   since: number;
   day: number;
   done: TaskId[];
-  /** Day of the last meal from the ship's stores. */
+  /** Day of the last meal from the ship's stores, and how many you have had. */
   served: number;
+  meals: number;
+  /** Seconds slept this night. */
+  slept: number;
 }
 
 export function freshDay(since: number, day: number): ShipDay {
-  return { since, day, done: [], served: 0 };
+  return { since, day, done: [], served: 0, meals: 0, slept: 0 };
 }
 
 /** The day as it stands at `now`: a new voyage or a new day starts clean. */
 export function rollShipDay(d: ShipDay | null, since: number, now: number): ShipDay {
   const day = dayAboard(since, now);
   if (!d || d.since !== since) return freshDay(since, day);
-  return d.day === day ? d : { ...d, day, done: [] };
+  return d.day === day ? d : { ...d, day, done: [], slept: 0 };
+}
+
+export type TaskState = 'done' | 'open' | 'later' | 'missed';
+/** Can this task be done now? */
+export function taskState(d: ShipDay, id: TaskId, part: DayPart): TaskState {
+  if (d.done.includes(id)) return 'done';
+  switch (id) {
+    case 'eat':
+    case 'shower': return part === 'morning' ? 'open' : 'missed';
+    case 'exercise':
+      if (part === 'night') return 'missed';
+      return d.done.includes('eat') ? 'open' : part === 'morning' ? 'later' : 'missed';
+    case 'talk': return part === 'night' ? 'missed' : 'open';
+    case 'engine': return 'open';
+    case 'sleep': return part === 'night' ? 'open' : 'later';
+  }
 }
 
 /** Is there a meal from the ship's stores for you today? */
-export const shipMealToday = (d: ShipDay): boolean => d.day <= SHIP_FOOD_DAYS && d.served !== d.day;
+export const shipMealToday = (d: ShipDay): boolean => d.meals < SHIP_MEALS && d.served !== d.day;
 /** Ship's meals still to come, today's included. */
-export const shipMealsLeft = (d: ShipDay): number => Math.max(0, SHIP_FOOD_DAYS - d.day) + (shipMealToday(d) ? 1 : 0);
+export const shipMealsLeft = (d: ShipDay): number => Math.max(0, SHIP_MEALS - d.meals);
 
 const isTask = (x: unknown): x is TaskId => TASKS.some((t) => t.id === x);
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
@@ -57,8 +118,8 @@ const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFin
 function parse(raw: string | null): ShipDay | null {
   try {
     const d = JSON.parse(raw ?? 'null') as Partial<ShipDay> | null;
-    if (!d || !isNum(d.since) || !isNum(d.day) || !isNum(d.served) || !Array.isArray(d.done)) return null;
-    return { since: d.since, day: d.day, served: d.served, done: d.done.filter(isTask) };
+    if (!d || !isNum(d.since) || !isNum(d.day) || !isNum(d.served) || !isNum(d.meals) || !isNum(d.slept) || !Array.isArray(d.done)) return null;
+    return { since: d.since, day: d.day, served: d.served, meals: d.meals, slept: d.slept, done: d.done.filter(isTask) };
   } catch {
     return null;
   }
@@ -73,7 +134,7 @@ export class ShipDayLog {
   private key: string | null;
 
   constructor(userId: string | null) {
-    this.key = userId && `raven-ship-day-v1:${userId}`;
+    this.key = userId && `raven-ship-day-v2:${userId}`;
     try { this.state = this.key ? parse(localStorage.getItem(this.key)) : null; } catch { this.state = null; }
   }
 
@@ -98,34 +159,55 @@ export class ShipDayLog {
     return next === old ? null : old?.since === since ? 'day' : 'voyage';
   }
 
-  /** Returns true when that was the first time today. */
-  complete(task: TaskId): boolean {
+  /** Returns true when that was the first time today, at its proper time. */
+  complete(task: TaskId, now: number): boolean {
     const d = this.state;
-    if (!d || d.done.includes(task)) return false;
+    if (!d || taskState(d, task, shipClock(now).part) !== 'open') return false;
     this.set({ ...d, done: [...d.done, task] });
     return true;
   }
 
-  /** Eat at the galley: today's meal from the ship while she still has one for you, else a cooked meal you brought. With a cook at work (`cook`) there is a second helping. */
-  eat(cook = false): Meal {
+  /** `seconds` asleep, up to `now`. Counts only at night. Returns true when that makes a full night's sleep. */
+  sleep(seconds: number, now: number): boolean {
+    const d = this.state;
+    if (!d || !(seconds > 0) || shipClock(now).part !== 'night') return false;
+    const slept = Math.min(SLEEP_S, d.slept + seconds);
+    if (slept !== d.slept) this.set({ ...d, slept });
+    return slept >= SLEEP_S && this.complete('sleep', now);
+  }
+
+  /**
+   * Breakfast at the galley: a meal from the ship while she still has one for
+   * you, then a bowl from the shared pot, else a cooked meal you brought. With a cook at work (`cook`) there is
+   * a second helping. A ghost is fed at any hour.
+   */
+  eat(now: number, cook = false, pot: StewPot | null = null): Meal {
     const d = this.state;
     if (!d) return { ate: false, text: 'The galley opens once she is under way.' };
+    const wasGhost = getLife().ghost;
+    if (shipClock(now).part !== 'morning' && !wasGhost) return { ate: false, text: 'The galley opens again in the morning.' };
     if (shipMealToday(d)) {
-      const wasGhost = getLife().ghost;
       eatServed(SHIP_MEAL);
       if (cook) eatServed(SHIP_MEAL);
-      this.set({ ...d, served: d.day });
-      this.complete('eat');
-      const left = shipMealsLeft(this.state!);
-      const next = left ? 'The ship has food for one more day.' : 'That was the last of the ship’s food. From tomorrow you eat what you brought.';
+      this.set({ ...d, served: d.day, meals: d.meals + 1 });
+      this.complete('eat', now);
+      const next = shipMealsLeft(this.state!) ? 'The ship has one more breakfast for you.' : 'That was the ship’s last breakfast for you. From tomorrow you eat from the shared pot, or what you brought.';
       return { ate: true, text: `${wasGhost ? 'You are back among the living. ' : ''}Robert’s fish stew${cook ? ', and a second helping from the cook' : ''}. ${next}` };
+    }
+    if (pot && pot.bowls() > 0) {
+      if (eatServed(SHIP_MEAL) === 'full') return { ate: false, text: 'You are full. Come back when you are hungry.' };
+      pot.serve(now);
+      if (cook) eatServed(SHIP_MEAL);
+      this.complete('eat', now);
+      const left = pot.bowls();
+      return { ate: true, text: `${wasGhost ? 'You are back among the living. ' : ''}A bowl of ship’s stew${cook ? ', and a second helping from the cook' : ''}. ${left ? `${left} left in the pot.` : 'The pot is empty.'}` };
     }
     const held = cookedTotals();
     const mine = COOKABLE_FOODS.filter((f) => held[f.cooked] > 0);
     if (!mine.length) {
       return {
         ate: false,
-        text: d.day <= SHIP_FOOD_DAYS ? 'You have had today’s meal from the ship.' : 'The ship’s food is gone and you have none cooked. Land, catch something and cook it on a fire pit.',
+        text: shipMealsLeft(d) ? 'You have had today’s meal from the ship.' : 'The ship’s food is gone, the pot is empty and you have none cooked. Land and find something for the pot.',
       };
     }
     for (const f of mine) {
@@ -133,7 +215,7 @@ export class ShipDayLog {
       if (outcome === 'full') return { ate: false, text: 'You are full. Come back when you are hungry.' };
       if (outcome === 'fed' || outcome === 'reborn') {
         if (cook) eatServed(f.cooked);
-        this.complete('eat');
+        this.complete('eat', now);
         return { ate: true, text: `${f.label}, from your own bag${cook ? ', and a second helping from the cook' : ''}.` };
       }
     }

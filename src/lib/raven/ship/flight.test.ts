@@ -7,7 +7,7 @@ import { travel } from '@/lib/brain/sea/dockSite';
 import type { Body } from '@/lib/brain/uqrcPhysics';
 import { earthToShip, getRavenBerth, shipToEarth } from './berth';
 import { HOME_FROM_AIR_S, PILOT_SILENT_S, RavenFlight, SPEED_MAX, decodeAboard, decodeRaven, landingAt, newer } from './flight';
-import { HELM, STERN_Z, confineInShip, shipCameraReach } from './shipLayout';
+import { BUNK_SPOTS, HELM, STERN_Z, confineInShip, shipCameraReach } from './shipLayout';
 
 const berth = getRavenBerth()!;
 const DT = 1 / 60;
@@ -398,6 +398,44 @@ describe('a crew of six', () => {
     other.raven.hear({ rv: rv() }, other.now, 'ann');
     other.run(0.5);
     expect(other.raven.canReturn()).toBe(false);
+  });
+
+  it('holds a sleeper in their bunk, one to a bunk, until they get up', () => {
+    const w = aloft();
+    w.put('peer-bob', 3, BUNK_SPOTS[0].z);
+    tell(w, 'bob', { j: 1, p: 'bunk0', q: 2 });
+    w.run(DT);
+    expect(w.raven.asleep('bob')).not.toBeNull();
+    expect(w.raven.lieDown('bunk1', w.now)).toBe(false); // at the controls
+    w.raven.leaveControls(w.now);
+    w.put('ann', 3, BUNK_SPOTS[1].z);
+    w.run(DT);
+    expect(w.raven.lieDown('bunk0', w.now)).toBe(false);
+    expect(w.raven.lieDown('bunk1', w.now)).toBe(true);
+    w.run(1);
+    expect(w.raven.presence()!.rd).toMatchObject({ p: 'bunk1' });
+    // Pushed about by the walls, but still in bed; and never drawn standing.
+    w.put('ann', 2, BUNK_SPOTS[1].z);
+    w.run(DT);
+    expect(w.where('ann').x).toBeCloseTo(BUNK_SPOTS[1].lie.x, 2);
+    expect(dot(w.raven.asleep(null)!, w.raven.asleep('bob')!)).toBeCloseTo(1, 6);
+    w.raven.getUp(w);
+    w.run(DT);
+    expect(w.where('ann').x).toBeCloseTo(BUNK_SPOTS[1].up.x, 2);
+    expect(w.raven.asleep(null)).toBeNull();
+    for (const b of BUNK_SPOTS) expect(confineInShip(b.up.x, b.up.z, 0, 0.3, 0)).toBeNull();
+  });
+
+  it('gives your place up when you go home by the back door', () => {
+    const w = aloft();
+    w.raven.leaveControls(w.now);
+    w.run(1);
+    w.raven.goAshore();
+    w.put('ann', 60, 0, -30);
+    w.run(3);
+    expect(w.raven.aboard()).toBeNull();
+    expect(w.raven.canReturn()).toBe(false);
+    expect(w.raven.voyage()).not.toBeNull(); // she flies on
   });
 
   it('forgets your place when you walk off, not when you are swept away in the air', () => {

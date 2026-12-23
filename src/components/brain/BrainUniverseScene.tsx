@@ -1025,7 +1025,8 @@ function SelfAvatarBody({ selfId, username }: { selfId: string; username: string
         pushForward[2] * intent.fwd + pushRight[2] * intent.right,
       ];
     }
-    return { position: pos, pinned: !!seat, movementDirection };
+    const lying = getRaven()?.asleep(null) ?? undefined;
+    return { position: pos, pinned: !!seat, movementDirection: lying ?? movementDirection, lying: !!lying };
   }, [physics, selfId]);
   const body = (
     <RemoteAvatarBody
@@ -1071,11 +1072,15 @@ function RemoteAvatarLayer({ peers }: { peers: { peerId: string; username: strin
         if (!body && !seat) return null;
         const pos = seat ?? physics.getBodyRenderPos(id);
         if (!pos) return null;
+        // Asleep in one of The Raven's bunks.
+        const lying = getRaven()?.asleep(p.peerId) ?? undefined;
         return (
           <GhostTint key={id} ghost={p.ghost === true}>
             <RemoteAvatarBody
               position={pos}
               pinned={!!seat}
+              lying={!!lying}
+              movementDirection={lying}
               trust={body?.trust ?? 0.5}
               label={p.username}
               avatarId={p.avatarId}
@@ -1609,6 +1614,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
   // The Raven: public village only.
   const raven = useRavenHost(variant, user?.id ?? null);
   const flying = usePilotingRaven();
+  const toVillage = useCallback(() => { if (selfId) teleportBody(selfId, spawnNearSharedVillage(selfId, getEarthPose())); }, [selfId]);
   // People chatting from the main menu share this room's chat (lobby only);
   // list them beside the people in the Brain.
   const chatPeers = useNetworkChatPeers(ready, roomId);
@@ -2896,7 +2902,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
             BuilderBlock with a curvature basin, so the avatar collides
             via 𝒞_collide(u) instead of phasing through decorative mesh. */}
         <VillageProps selfId={selfId} />
-        {raven.enabled && <RavenWorld host={raven} selfId={selfId} busy={!!crewRole || isBuilding || !!pendingCast} />}
+        {raven.enabled && <RavenWorld host={raven} selfId={selfId} busy={!!crewRole || isBuilding || !!pendingCast} toVillage={toVillage} />}
         {isBuilding && (
           <BuildGridOverlay
             selfId={selfId}

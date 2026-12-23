@@ -1,18 +1,21 @@
 /**
  * CrewHud — who is aboard and at which post, the panel of the post you hold,
- * and the way back for someone who dropped out. Says so when somebody comes
+ * the bunk you sleep in, and the way back for someone who dropped out. Says so when somebody comes
  * or goes, and when the controls change hands.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import { getMapLandmarks, type MapLandmark } from '@/lib/brain/mapLandmarks';
 import { mendLife } from '@/lib/brain/life/lifeStore';
+import { moveInput } from '@/lib/brain/moveInput';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import {
   CREW_MAX, LIFE_SUPPORT_PER_S, POSTS, bearingTo, postName, sayBearing, type CrewMember, type PostId,
 } from '@/lib/raven/ship/crew';
+import { SLEEP_MEND_PER_S, shipClock, type ShipDayLog } from '@/lib/raven/ship/shipDay';
+import { saySlept } from './ShipDayCard';
 import type { PilotNote, RavenFlight } from '@/lib/raven/ship/flight';
 
 const LOOK_MS = 500;
@@ -98,7 +101,8 @@ export function CrewCard({ seen, open, onToggle }: { seen: Seen; open: boolean; 
   const Icon = open ? ChevronUp : ChevronDown;
   const say = (m: CrewMember) => (m.self ? 'You' : crewName(m.id));
   const flying = crew.find((m) => m.id === pilot);
-  const idle = crew.filter((m) => m !== flying && !m.post);
+  const idle = crew.filter((m) => m !== flying && !m.post && !m.bunk);
+  const sleeping = crew.filter((m) => m.bunk);
   const row = (key: string, name: string, who: CrewMember | undefined, doing: string) => (
     <li key={key}>
       <div className="flex justify-between gap-2">
@@ -120,6 +124,9 @@ export function CrewCard({ seen, open, onToggle }: { seen: Seen; open: boolean; 
             {row('pilot', 'Pilot', flying, 'At the controls')}
             {POSTS.map((p) => row(p.id, p.name, crew.find((m) => m.post === p.id), p.doing))}
           </ul>
+          {sleeping.length > 0 && (
+            <p className="mt-2 border-t border-[#4a3a26] pt-2 text-xs text-[#d2bf9f]">Asleep: {sleeping.map(say).join(', ')}</p>
+          )}
           {idle.length > 0 && (
             <p className="mt-2 border-t border-[#4a3a26] pt-2 text-xs text-[#d2bf9f]">Also aboard: {idle.map(say).join(', ')}</p>
           )}
@@ -184,6 +191,56 @@ export function PostPanel({ raven, post, underWay, mobile }: { raven: RavenFligh
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Keys that walk you about: pressing one gets you up. */
+const WALK = /^(Key[WASD]|Arrow(Up|Down|Left|Right)|Space)$/;
+/** The longest stretch (s) one look can count: a page out of sight is looked at about once a minute. */
+const SLEEP_LOOK_MAX_S = 90;
+
+/**
+ * Asleep in a bunk: the shared clock passes, Health mends, and dawn wakes
+ * you. The time slept is the time that really went by, so nothing hurries it.
+ */
+export function SleepPanel({ raven, day, mobile }: { raven: RavenFlight; day: ShipDayLog; mobile: boolean }) {
+  const today = useSyncExternalStore(day.subscribe, day.get);
+  useEffect(() => {
+    const getUp = () => raven.getUp(getBrainPhysics());
+    let last = getEarthPoseTime();
+    let lastReal = performance.now();
+    const look = () => {
+      const now = getEarthPoseTime();
+      const real = performance.now();
+      const slept = Math.max(0, Math.min(now - last, (real - lastReal) / 1000, SLEEP_LOOK_MAX_S));
+      last = now;
+      lastReal = real;
+      if (raven.voyage() === null || shipClock(now).part !== 'night') return getUp();
+      mendLife(SLEEP_MEND_PER_S * slept);
+      if (day.sleep(slept, now)) toast.message('A full night’s sleep', { id: 'raven-sleep', description: 'You can get up, or sleep on until dawn.' });
+      if (Math.hypot(moveInput.fwd, moveInput.right) > 0.5) getUp();
+    };
+    const id = window.setInterval(look, LOOK_MS);
+    const onKey = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLElement && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName));
+      if (!e.repeat && !typing && !e.metaKey && !e.ctrlKey && !e.altKey && WALK.test(e.code)) getUp();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [raven, day]);
+  return (
+    <div
+      data-raven-sleep=""
+      data-no-look="true"
+      className="absolute left-1/2 z-[70] flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl border border-[#6b5230] bg-[#1a130d]/90 p-1 pl-3 text-sm text-[#f6ecd9]"
+      style={{ bottom: `calc(env(safe-area-inset-bottom, 0px) + ${mobile ? '16.5rem' : '5.5rem'})` }}
+    >
+      <p role="status" className="tabular-nums"><strong className="text-[#ffc56a]">Asleep</strong> · {saySlept(today?.slept ?? 0)}</p>
+      <button type="button" onClick={() => raven.getUp(getBrainPhysics())} className="min-h-11 rounded-lg bg-[#c9983f] px-3 font-semibold text-[#1a130d]">Get up</button>
     </div>
   );
 }

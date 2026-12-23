@@ -15,11 +15,13 @@
  * - Whoever stands aboard moves with her as one rigid piece each physics tick,
  *   so walking about in flight is the same as on the ground. They send where
  *   on her deck they stand (`rd`), and others draw them there.
+ * - A sleeper is held in their bunk as the pilot is at the controls, in the
+ *   air or on the ground, until they get up.
  * - She has six places (`crew.ts`). A seventh is set down at the foot of the
  *   ramp. Whoever drops out on the way may come back to the same voyage.
  */
 import {
-  ATMOSPHERE_RADIUS, BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, GAME_DAY_SECONDS, earthLocalToWorld, getEarthPose, getEarthPoseTime,
+  ATMOSPHERE_RADIUS, BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, earthLocalToWorld, getEarthPose, getEarthPoseTime,
   quatRotate, worldPosToLocalNormal, type Vec3,
 } from '@/lib/brain/earth';
 import { blockWorldPos, getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
@@ -30,7 +32,8 @@ import type { UqrcPhysics } from '@/lib/brain/uqrcPhysics';
 import { waterLevelAt } from '@/lib/brain/waterLevel';
 import { BELLY_T, earthToShip, getRavenBerth, shipToEarth, standAt, type Berth, type ShipPose, type Stand } from './berth';
 import { CREW_MAX, ENGINEER_BOOST, RavenCrew, type Course, type CrewWire } from './crew';
-import { BOW_Z, CEILING, HELM, STERN_Z, hullHalfWidthAt } from './shipLayout';
+import { StewPot, type PotWire } from './stewPot';
+import { BOW_Z, BUNK_SPOTS, CEILING, HELM, STERN_Z, hullHalfWidthAt, type BunkId } from './shipLayout';
 
 // ── Wire format ─────────────────────────────────────────────────────
 
@@ -298,6 +301,8 @@ export class RavenFlight {
   private faceBow = false;
   private drawn: DrawnPose | null = null;
   readonly crew = new RavenCrew();
+  /** The galley's stew pot. */
+  readonly pot = new StewPot();
   private berthed: Place | null = null;
   private leftFor: number | null = null;
   private refused = 0;
@@ -352,6 +357,33 @@ export class RavenFlight {
       this.called = { at: now, why: landingAt(this.motion.n, this.motion.h, this.mine ? this.obstacles : readObstacles()).why };
     }
     return this.called.why;
+  }
+
+  // ── Sleeping, and going home ──────────────────────────────────────
+
+  /** Lie down in a bunk nobody else has. */
+  lieDown(id: BunkId, now = getEarthPoseTime()): boolean {
+    return !this.seated && !!this.self && this.crew.take(id, now);
+  }
+  /** Out of the bunk, on your feet beside it. */
+  getUp(physics: Pick<UqrcPhysics, 'getBody'>): void {
+    const id = this.crew.myBunk();
+    if (!id) return;
+    this.crew.leavePost();
+    if (this.self) this.set(physics, { ...spotOf(id).up, y: 0 });
+  }
+  /** For someone asleep aboard, which way their feet point (world), else null. */
+  asleep(peer: string | null): Vec3 | null {
+    const m = this.crew.aboard().find((c) => (peer === null ? c.self : c.id === peer));
+    return m?.bunk ? quatRotate(getEarthPose().spinQuat, this.at.pose.heading) : null;
+  }
+  /** You chose to go home: your place in this voyage is given up. */
+  goAshore(): void {
+    this.leaveControls();
+    this.crew.leaveShip();
+    this.self = null;
+    this.leftFor = null;
+    this.forgetPlace();
   }
 
   setInput(input: PilotInput): void { this.input = input; }
@@ -420,15 +452,17 @@ export class RavenFlight {
   // ── The network ───────────────────────────────────────────────────
 
   /** What to put in this player's presence. */
-  presence(): { rv?: RavenWire; rd?: AboardWire & Partial<CrewWire>; rc?: Course } | undefined {
+  presence(): { rv?: RavenWire; rd?: AboardWire & Partial<CrewWire>; rc?: Course; rk?: PotWire } | undefined {
     const w = this.wire;
     if (!w && !this.self) return undefined;
-    const out: { rv?: RavenWire; rd?: AboardWire & Partial<CrewWire>; rc?: Course } = {};
+    const out: { rv?: RavenWire; rd?: AboardWire & Partial<CrewWire>; rc?: Course; rk?: PotWire } = {};
     if (w) out.rv = w;
     if (this.self) {
       out.rd = { x: round(this.self.x, 1e3), y: round(this.self.y, 1e3), z: round(this.self.z, 1e3), ...this.crew.wire() };
       const course = this.crew.courseWire();
       if (course && this.voyage() !== null) out.rc = course;
+      const pot = this.pot.wire();
+      if (pot) out.rk = pot;
     }
     return out;
   }
@@ -443,8 +477,9 @@ export class RavenFlight {
    * Returns the world position to draw them at when they are aboard. `from` is their peer id.
    */
   hear(raw: unknown, now = getEarthPoseTime(), from?: string): [number, number, number] | null {
-    const { rv, rd, rc } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const { rv, rd, rc, rk } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
     if (from) this.crew.hear(from, rd, rc, now);
+    this.pot.hear(rk, now);
     if (!raw || typeof raw !== 'object') return null;
     const w = decodeRaven(rv, now);
     if (w && (!this.wire || newer(w, this.wire)) && (!w.o || now - w.t < HOME_NEWS_S)) this.take(w, now);
@@ -505,7 +540,7 @@ export class RavenFlight {
 
     this.before = old;
     const next = this.at.pose;
-    if (next !== old || this.seated) this.carry(physics, riders, old, next);
+    if (next !== old || this.seated || this.crew.myBunk()) this.carry(physics, riders, old, next);
     this.mind(dt, now, riders.length > 0);
     this.reboard(physics, dt);
     this.keepPlace(dt);
@@ -677,8 +712,9 @@ export class RavenFlight {
     for (const p of riders) {
       const body = physics.getBody(p.id);
       if (!body) continue;
-      const pinned = this.seated && p.id === this.selfId();
-      if (pinned) Object.assign(p, { ...HELM, y: 0 });
+      const bunk = p.id === this.selfId() ? this.crew.myBunk() : null;
+      const pinned = !!bunk || (this.seated && p.id === this.selfId());
+      if (pinned) Object.assign(p, { ...(bunk ? spotOf(bunk).lie : HELM), y: 0 });
       // The ramp is coming in: whoever stood on it is indoors now.
       else if (shut && p.z > STERN_Z - 0.4) Object.assign(p, { y: Math.max(0, p.y), z: STERN_Z - 0.4 });
       else if (old === next) continue;
@@ -748,6 +784,7 @@ export class RavenFlight {
 
   /** Pick up where this device left her, if that was a moment ago. */
   recall(now = getEarthPoseTime()): void {
+    this.pot.recall(now);
     try {
       const p = JSON.parse(localStorage.getItem(PLACE_KEY) ?? 'null') as { at?: number; s?: unknown; j?: unknown; spot?: unknown } | null;
       const spot = decodeAboard(p?.spot);
@@ -815,13 +852,12 @@ export class RavenFlight {
   faced(): void { this.faceBow = false; }
 }
 
+const spotOf = (id: BunkId) => BUNK_SPOTS.find((b) => b.id === id)!;
+
 /** Height (m above sea level) of ground, water or a deck at a point: what she must stay above. */
 function surfaceAt(n: Vec3): number {
   return Math.max(groundElevationAt(n), waterLevelAt(n), deckElevationAt(n, undefined, 'the-raven'));
 }
-
-/** Days aboard are the world's own days, counted from the start of the voyage. */
-export const dayAboard = (since: number, now: number) => Math.max(1, Math.floor((now - since) / GAME_DAY_SECONDS) + 1);
 
 // ── The one Raven of this world ─────────────────────────────────────
 

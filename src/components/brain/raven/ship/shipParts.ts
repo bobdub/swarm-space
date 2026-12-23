@@ -8,8 +8,8 @@
 import * as THREE from 'three';
 import {
   BOW_Z, BULKHEADS, BULKHEAD_T, BUNK, BUNKS_Z, BUNK_DOOR, CEILING, CHEST, CONSOLE, CORRIDOR_T, CORRIDOR_X,
-  BASIN, COUNTER, DESK, DOOR_H, DOOR_HALF, HULL_STATIONS, LOG_SCREEN, PILOT_SEAT, RAMP_HALF, RAMP_RAIL_ABOVE, RAMP_SLOPE,
-  REACTORS, REACTOR_R, SHOWER, SIDE_CONSOLE, STERN_Z, TREADMILL, VALVES, WALL_PANEL, WALL_T, WEIGHTS, hullHalfWidthAt,
+  BASIN, COUNTER, DESK, DOOR_H, DOOR_HALF, HOME_BUTTON, HULL_STATIONS, LOG_SCREEN, PILOT_SEAT, RAMP_HALF, RAMP_RAIL_ABOVE, RAMP_SLOPE,
+  REACTORS, REACTOR_R, SHOWER, SIDE_CONSOLE, STERN_Z, STEW_POT_Z, TREADMILL, VALVES, WALL_PANEL, WALL_T, WEIGHTS, hullHalfWidthAt,
 } from '@/lib/raven/ship/shipLayout';
 import { BELLY_T } from '@/lib/raven/ship/berth';
 import { ball, box, loft, place, tube, type Part, type V3 } from './bake';
@@ -201,6 +201,15 @@ function shell(glass: Glass[]): Part[] {
       box([w, CEILING, 0.08], HULL, [side * (RAMP_HALF + w / 2), CEILING / 2, STERN_Z + WALL_T + 0.03], undefined, 'hull'),
       box([0.1, DOOR_H, 0.06], AMBER, [side * (RAMP_HALF + 0.12), DOOR_H / 2, STERN_Z + WALL_T + 0.1], undefined, 'glow'),
     );
+    // The way home: a big button by the back door.
+    if (side === 1) {
+      const { x, y } = HOME_BUTTON;
+      parts.push(
+        box([0.5, 0.86, 0.05], PLATE, [x, y + 0.08, STERN_Z - 0.025]),
+        tube(0.17, 0.17, 0.05, BRASS, [x, y, STERN_Z - 0.06], [Math.PI / 2, 0, 0]),
+        tube(0.125, 0.135, 0.07, '#ff6a3a', [x, y, STERN_Z - 0.1], [Math.PI / 2, 0, 0], 'glow'),
+      );
+    }
     // Strip lights and pipes the length of the ship.
     parts.push(
       box([0.12, 0.05, 23.6], AMBER, [side * 2.6, CEILING - 0.03, 1.9], undefined, 'glow'),
@@ -324,7 +333,10 @@ function galley(): Part[] {
     { shape: new THREE.TorusGeometry(0.12, 0.022, 6, 20), colour: '#59b4ff', at: [x, t + 0.05, -5.95], turn: [Math.PI / 2, 0, 0], finish: 'glow' },
     ball(0.17, '#b0562c', [x, t + 0.2, -5.95], [1, 0.85, 1]),
     tube(0.03, 0.05, 0.2, '#b0562c', [x - 0.2, t + 0.24, -5.95], [0, 0, 0.9]),
-    tube(0.18, 0.14, 0.22, STEEL, [x, t + 0.15, -6.5]),
+    // The stew pot everyone shares, and its ladle
+    tube(0.23, 0.2, 0.28, STEEL, [x, t + 0.18, STEW_POT_Z]),
+    tube(0.21, 0.21, 0.02, '#b0702c', [x, t + 0.315, STEW_POT_Z]),
+    tube(0.012, 0.012, 0.36, BRASS, [x + 0.1, t + 0.42, STEW_POT_Z + 0.05], [0, 0, -0.5]),
     // Bread bin, jars and mugs
     box([0.4, 0.26, 0.5], '#8a6238', [x + 0.05, t + 0.13, -4.6]),
   ];

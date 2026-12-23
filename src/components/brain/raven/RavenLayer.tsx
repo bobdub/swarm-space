@@ -20,11 +20,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { toast } from 'sonner';
 import { RavenPanel } from './RavenPanel';
 import { RavenShip } from './ship/RavenShip';
 import { ShipLife } from './ship/ShipLife';
 import { PilotControls } from './ship/PilotControls';
-import { CrewCard, PostPanel, ReturnCard, useCrewWatch } from './ship/CrewHud';
+import { CrewCard, PostPanel, ReturnCard, SleepPanel, useCrewWatch } from './ship/CrewHud';
 import { ShipDayCard } from './ship/ShipDayCard';
 import { cabinScene } from '@/lib/raven/boarding';
 import { usePrefs } from '@/lib/raven/prefs';
@@ -106,7 +107,7 @@ const useRaven = (): RavenFlight | null => useSyncExternalStore(subscribeRaven, 
 export const usePilotingRaven = (): boolean => useSyncExternalStore(subscribeRaven, isPilotingRaven);
 
 /** Inside the Brain's Canvas: the ship, her decks and walls, and her crew. */
-export function RavenWorld({ host, selfId, busy }: { host: RavenHost; selfId: string; busy: boolean }) {
+export function RavenWorld({ host, selfId, busy, toVillage }: { host: RavenHost; selfId: string; busy: boolean; toVillage: () => void }) {
   const raven = useRaven();
   const landed = useSyncExternalStore(subscribeRaven, () => getRaven()?.landed() ?? null);
   const earthRef = useRef<THREE.Group>(null);
@@ -150,13 +151,23 @@ export function RavenWorld({ host, selfId, busy }: { host: RavenHost; selfId: st
     return me && me.y > -0.5 && me.y < 3 ? me : null;
   }, []);
 
+  // The button by the back door: home to the village, wherever she is.
+  const goHome = useCallback(() => {
+    const ship = getRaven();
+    if (!ship) return;
+    const alone = ship.crew.othersAboard() === 0 && !ship.landed();
+    ship.goAshore();
+    toVillage();
+    toast.message('You are back in the village', { id: 'raven-home', description: alone ? 'With nobody aboard, The Raven will fly herself home.' : undefined });
+  }, [toVillage]);
+
   if (!raven) return null;
   return (
     <group ref={earthRef}>
       <group ref={shipRef}>
         <RavenShip landed={landed} scene={scene} motion={prefs.motion} showering={work === 'shower'} />
         <ShipLife
-          whereAmI={whereAmI} voyage={voyage} mind={host.mind} flight={raven} day={host.day} onWork={setWork}
+          whereAmI={whereAmI} voyage={voyage} mind={host.mind} flight={raven} day={host.day} onWork={setWork} onHome={goHome}
           logOpen={host.logOpen} onOpenLog={host.openLog} onCloseLog={host.closeLog} busy={busy}
         />
       </group>
@@ -176,7 +187,7 @@ function Hud({ raven, host, flying, mobile }: { raven: RavenFlight; host: RavenH
   // One card open at a time; both start folded on a small screen.
   const [card, setCard] = useState<'day' | 'crew' | null>(() => (!mobile && window.innerHeight > 720 ? 'day' : null));
   const toggle = (id: 'day' | 'crew') => () => setCard((c) => (c === id ? null : id));
-  const post = seen.crew.find((m) => m.self)?.post;
+  const { post, bunk } = seen.crew.find((m) => m.self) ?? {};
   return (
     <>
       {!host.logOpen && (
@@ -187,6 +198,7 @@ function Hud({ raven, host, flying, mobile }: { raven: RavenFlight; host: RavenH
       )}
       {flying && <PilotControls raven={raven} mobile={mobile} />}
       {post && !host.logOpen && <PostPanel raven={raven} post={post} underWay={seen.underWay} mobile={mobile} />}
+      {bunk && <SleepPanel raven={raven} day={host.day} mobile={mobile} />}
       {seen.canReturn && <ReturnCard raven={raven} mobile={mobile} />}
     </>
   );

@@ -1,9 +1,10 @@
 /**
  * crew — who is aboard The Raven and what each of them is looking after.
  * She has six places. One of the six flies her; the others may each take a
- * post, one person to a post, and leave it by walking away.
+ * post, one person to a post, and leave it by walking away. A bunk is held
+ * the same way, so nobody lies down in one that is taken.
  *
- * Everyone sends when they came aboard (`j`) and their post (`p`, taken at
+ * Everyone sends when they came aboard (`j`) and their post or bunk (`p`, taken at
  * `q`) beside where they stand (`rd`, see flight.ts). All of it settles the
  * same way on every device: the first six to come aboard have the places,
  * and whoever took a post first has it. The navigator's course (`rc`) is
@@ -14,7 +15,7 @@
  */
 import { EARTH_RADIUS, type Vec3 } from '@/lib/brain/earth';
 import type { ShipPose } from './berth';
-import { POST_SPOTS, type PostId } from './shipLayout';
+import { BUNK_SPOTS, POST_SPOTS, type BunkId, type PostId } from './shipLayout';
 
 export type { PostId } from './shipLayout';
 
@@ -32,7 +33,7 @@ export const postName = (id: PostId): string => POSTS.find((p) => p.id === id)!.
 /** An engineer makes her answer the controls this much faster. Her top speed is the same. */
 export const ENGINEER_BOOST = 1.5;
 /** Health (of 1000) that life support gives everyone aboard each second. */
-export const LIFE_SUPPORT_PER_S = 1;
+export const LIFE_SUPPORT_PER_S = 0.25;
 
 /** Further than this (m) from it, you have left your post. */
 const POST_LEAVE_M = 2.8;
@@ -42,19 +43,22 @@ const GONE_S = 2;
 const FORGET_S = 30;
 const AHEAD_S = 10;
 
+/** What one person holds: a post or a bunk. */
+export type ClaimId = PostId | BunkId;
 /** Sent inside `rd`. */
-export interface CrewWire { j: number; p?: PostId; q?: number }
+export interface CrewWire { j: number; p?: ClaimId; q?: number }
 /** Where the navigator is taking her. An empty name is no course. */
 export interface Course { n: Vec3; name: string; t: number }
 
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const isPost = (x: unknown): x is PostId => POSTS.some((p) => p.id === x);
+const isBunk = (x: unknown): x is BunkId => BUNK_SPOTS.some((b) => b.id === x);
 
 export function decodeCrew(raw: unknown, now: number): CrewWire | null {
   if (!raw || typeof raw !== 'object') return null;
   const { j, p, q } = raw as Record<string, unknown>;
   if (!isNum(j) || j < 0 || j > now + AHEAD_S) return null;
-  return isPost(p) && isNum(q) && q >= 0 && q <= now + AHEAD_S ? { j, p, q } : { j };
+  return (isPost(p) || isBunk(p)) && isNum(q) && q >= 0 && q <= now + AHEAD_S ? { j, p, q } : { j };
 }
 
 const COURSE_NAME_MAX = 24;
@@ -71,6 +75,8 @@ export interface CrewMember {
   id: string;
   self: boolean;
   post: PostId | null;
+  /** The bunk they are asleep in. */
+  bunk: BunkId | null;
   joined: number;
 }
 
@@ -82,7 +88,7 @@ export class RavenCrew {
   private told = new Map<string, Told>();
   private joined: number | null = null;
   private gone = 0;
-  private post: { id: PostId; since: number } | null = null;
+  private held: { id: ClaimId; since: number } | null = null;
   private list: CrewMember[] = [];
   private heading: Course | null = null;
   /** A place kept from before a reload or a dropped connection. */
@@ -90,10 +96,11 @@ export class RavenCrew {
 
   /** Everyone aboard, first come first. */
   aboard = (): readonly CrewMember[] => this.list;
-  myPost = (): PostId | null => this.post?.id ?? null;
+  myPost = (): PostId | null => (isPost(this.held?.id) ? this.held!.id as PostId : null);
+  myBunk = (): BunkId | null => (isBunk(this.held?.id) ? this.held!.id as BunkId : null);
   joinedAt = (): number | null => this.joined;
-  holder = (post: PostId): CrewMember | null => this.list.find((m) => m.post === post) ?? null;
-  manned = (post: PostId): boolean => this.holder(post) !== null;
+  holder = (id: ClaimId): CrewMember | null => this.list.find((m) => m.post === id || m.bunk === id) ?? null;
+  manned = (post: ClaimId): boolean => this.holder(post) !== null;
   othersAboard = (): number => this.list.filter((m) => !m.self).length;
   /** Is there no place left for this player? */
   over = (): boolean => this.list.findIndex((m) => m.self) >= CREW_MAX;
@@ -112,25 +119,31 @@ export class RavenCrew {
 
   wire(): CrewWire | null {
     if (this.joined === null) return null;
-    return this.post ? { j: this.joined, p: this.post.id, q: this.post.since } : { j: this.joined };
+    return this.held ? { j: this.joined, p: this.held.id, q: this.held.since } : { j: this.joined };
   }
   courseWire = (): Course | null => this.heading;
 
-  take(post: PostId, now: number): boolean {
-    if (this.joined === null || this.manned(post)) return false;
-    this.post = { id: post, since: now };
-    const me = this.list.find((m) => m.self);
-    if (me) me.post = post;
+  /** Take a post, or lie down in a bunk. */
+  take(id: ClaimId, now: number): boolean {
+    if (this.joined === null || this.manned(id)) return false;
+    this.held = { id, since: now };
+    this.mark(id);
     return true;
   }
+  /** Leave the post, or get up. */
   leavePost(): void {
-    this.post = null;
+    this.held = null;
+    this.mark(null);
+  }
+  private mark(id: ClaimId | null): void {
     const me = this.list.find((m) => m.self);
-    if (me) me.post = null;
+    if (!me) return;
+    me.post = isPost(id) ? id : null;
+    me.bunk = isBunk(id) ? id : null;
   }
 
   setCourse(n: Vec3 | null, name: string, now: number): void {
-    if (this.post?.id !== 'navigator') return;
+    if (this.held?.id !== 'navigator') return;
     const later = Math.max(now, (this.heading?.t ?? 0) + 0.001);
     this.heading = { n: n ?? [0, 1, 0], name: n ? name.slice(0, COURSE_NAME_MAX) : '', t: Math.round(later * 1000) / 1000 };
   }
@@ -139,7 +152,7 @@ export class RavenCrew {
 
   leaveShip(): void {
     this.joined = null;
-    this.post = null;
+    this.held = null;
   }
 
   /** Each physics tick: where you stand aboard (null: ashore) and the peer ids of everyone else aboard. */
@@ -149,26 +162,29 @@ export class RavenCrew {
       this.joined ??= this.kept ?? Math.round(now * 1000) / 1000;
       this.kept = null;
     } else if (this.joined !== null && (this.gone += dt) > GONE_S) this.leaveShip();
-    if (this.post && me) {
-      const at = POST_SPOTS.find((s) => s.id === this.post!.id)!;
-      if (Math.hypot(me.x - at.x, me.z - at.z) > POST_LEAVE_M) this.post = null;
+    if (this.held && me) {
+      const at = [...POST_SPOTS, ...BUNK_SPOTS].find((s) => s.id === this.held!.id)!;
+      if (Math.hypot(me.x - at.x, me.z - at.z) > POST_LEAVE_M) this.held = null;
     }
     for (const [id, t] of this.told) if (now - t.at > FORGET_S) this.told.delete(id);
 
     // Someone on an older version says nothing of when they came aboard: they keep their place.
     const all = others.map((id) => ({ id, self: false, said: this.told.get(id) ?? ({ j: 0 } as CrewWire) }));
     if (this.joined !== null) all.push({ id: selfPeer, self: true, said: this.wire()! });
-    const holders = new Map<PostId, { t: number; id: string }>();
+    const holders = new Map<ClaimId, { t: number; id: string }>();
     for (const m of all) {
       if (!m.said.p) continue;
       const claim = { t: m.said.q!, id: m.id };
       const held = holders.get(m.said.p);
       if (!held || first(claim, held) < 0) holders.set(m.said.p, claim);
     }
-    if (this.post && holders.get(this.post.id)?.id !== selfPeer) this.post = null;
+    if (this.held && holders.get(this.held.id)?.id !== selfPeer) this.held = null;
     this.list = all
       .sort((a, b) => first({ t: a.said.j, id: a.id }, { t: b.said.j, id: b.id }))
-      .map((m) => ({ id: m.id, self: m.self, joined: m.said.j, post: m.said.p && holders.get(m.said.p)!.id === m.id ? m.said.p : null }));
+      .map((m) => {
+        const has = m.said.p && holders.get(m.said.p)!.id === m.id ? m.said.p : null;
+        return { id: m.id, self: m.self, joined: m.said.j, post: isPost(has) ? has : null, bunk: isBunk(has) ? has : null };
+      });
   }
 }
 
