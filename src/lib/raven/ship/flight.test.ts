@@ -1,3 +1,4 @@
+import { daylightAt, timeOfDaylight } from './daylight';
 import { POST_FILLS_S, SUPPLY_LASTS_S } from './supplies';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, SHARED_VILLAGE_ISLAND_ANCHOR, earthLocalToWorld, getEarthPose, getEarthPoseTime, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/earth';
@@ -276,14 +277,14 @@ describe('the same flight for everyone', () => {
     const a = aloft();
     const b = new World('bob');
     b.put('bob', 0, 0);
-    const later = SUPPLY_LASTS_S * 0.8;
-    a.now += later;
+    const later = (t: number) => timeOfDaylight(daylightAt(t) + SUPPLY_LASTS_S * 0.8);
+    a.now = later(a.now);
     a.raven.supplies.done('engine', a.now);
     together(a, b, 1);
     expect(b.raven.level('power', b.now)).toBeGreaterThan(0.99);
     expect(b.raven.level('air', b.now)).toBeCloseTo(0.2, 1);
     expect(b.raven.runOut(b.now)).toEqual([]);
-    expect(b.raven.runOut(b.now + later)).toEqual(['air', 'heat']);
+    expect(b.raven.runOut(later(b.now))).toEqual(['air', 'heat']);
     expect(b.raven.keepsGhost()).toBe(true);
   });
 

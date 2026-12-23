@@ -122,9 +122,13 @@ export function onLifeRebirth(fn: Listener): () => void {
   return () => { rebirthListeners.delete(fn); };
 }
 
+/** Asleep through the night aboard The Raven: neither hunger nor anything else of living goes on. */
+let resting = false;
+export function setLifeResting(on: boolean): void { resting = on; }
+
 /** One step of presence. `dt` is capped at MAX_TICK_S. */
 export function tickLife(input: LifeStepInput): void {
-  if (!userId) return;
+  if (!userId || resting) return;
   const dt = Math.min(MAX_TICK_S, Math.max(0, input.dt));
   swimmingNow = input.swimming;
   commit(stepLife(state, { ...input, dt }));
@@ -199,6 +203,7 @@ export function _resetLifeForTest(): void {
   state = freshLife();
   lastSavedAt = 0;
   swimmingNow = false;
+  resting = false;
   listeners.clear();
   deathListeners.clear();
   rebirthListeners.clear();

@@ -211,7 +211,7 @@ import { armChatChirpAudio, chirpForRemoteLine } from '@/lib/brain/chatChirp';
 import { isBrainSynced, syncBrainRoom } from '@/lib/brain/brainSyncStore';
 import type { BrainVariant } from '@/lib/brain/variants';
 // The Raven: the ship by the village jetty and her log (docs/features/the-raven.md).
-import { RavenHud, RavenLog, RavenWorld, usePilotingRaven, useRavenHost } from '@/components/brain/raven/RavenLayer';
+import { RavenHud, RavenLog, RavenWorld, useOnRope, usePilotingRaven, useRavenHost } from '@/components/brain/raven/RavenLayer';
 import { carrierOf, footingById, type Footing } from '@/lib/brain/footing';
 import { FootingView } from '@/lib/brain/footingView';
 import { getRaven, isPilotingRaven } from '@/lib/raven/ship/flight';
@@ -1652,6 +1652,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
   // The Raven: public village only.
   const raven = useRavenHost(variant, user?.id ?? null);
   const flying = usePilotingRaven();
+  const onRope = useOnRope();
   const toVillage = useCallback(() => { if (selfId) teleportBody(selfId, spawnNearSharedVillage(selfId, getEarthPose())); }, [selfId]);
   // People chatting from the main menu share this room's chat (lobby only);
   // list them beside the people in the Brain.
@@ -3160,7 +3161,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
             onPress={() => { tryStartRun(performance.now()); forceRunRender((n) => (n + 1) & 0xfff); }}
           />}
           {/* Jump (Space) and the boat's hold-to-board / climb-aboard ring. */}
-          {!crewRole && !flying && <JumpButton selfId={selfId} mobile={isMobile} />}
+          {!crewRole && !flying && !onRope && <JumpButton selfId={selfId} mobile={isMobile} />}
           <BoatHoldButton selfId={selfId} mobile={isMobile} />
           {raven.enabled && <RavenHud toVillage={toVillage} host={raven} mobile={isMobile} />}
           {!crewRole && !flying && <PondRodPrompt selfId={selfId} mobile={isMobile} />}

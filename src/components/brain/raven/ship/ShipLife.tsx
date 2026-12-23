@@ -2,7 +2,8 @@
  * ShipLife — what you can do aboard: walk up to someone and talk, up to the
  * bridge's log stand and read it, take the pilot's controls, share food for
  * the stew pot, do one of the day's tasks at its station (`shipDay.ts`), lie
- * down in a bunk, or press the button by the back door to go home. The words hang in the air beside whoever
+ * down in a bunk, or press the button by the back door: home to the village or, in
+ * space, outside on a rope (`Ropes.tsx`). The words hang in the air beside whoever
  * is speaking; walk away and they stop. Nothing here takes the controls.
  * Everything is press-and-hold, with the same ring as building, so a stray key
  * or tap never starts anything; a task takes as long as its ring.
@@ -11,13 +12,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
+import { toast } from 'sonner';
 import { HoldProgressRing } from '@/components/ui/HoldProgressRing';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import { getLife, heldFood } from '@/lib/brain/life/lifeStore';
 import type { Line } from '@/lib/raven/crew';
 import { usePrefs } from '@/lib/raven/prefs';
 import type { CrewMind, Remark } from '@/lib/raven/ship/crewMind';
-import type { RavenFlight } from '@/lib/raven/ship/flight';
+import { isRavenInSpace, subscribeRaven, type RavenFlight } from '@/lib/raven/ship/flight';
 import { shipClock, shipMealToday, taskState, type DayPart, type ShipDay, type ShipDayLog } from '@/lib/raven/ship/shipDay';
 import { POT_FOODS, POT_MAX_BOWLS, type StewPot } from '@/lib/raven/ship/stewPot';
 import { BUNK_SPOTS, CREW_SPOTS, EPISODE_SCREEN, LOG_SCREEN, POST_SPOTS, STATIONS, TAVERN_DOOR, roomAt, type AboardCrewId, type BunkId, type StationId } from '@/lib/raven/ship/shipLayout';
@@ -31,7 +33,8 @@ import { headHeight } from './crewParts';
 type Spot = { id: AboardCrewId | StationId | PostId | BunkId | 'log' | 'tavern' | 'screen'; name: string; x: number; y: number; z: number; reach?: number };
 
 const SPOTS: readonly Spot[] = [
-  ...CREW_SPOTS.map((c) => ({ id: c.id, name: c.name, x: c.x, y: c.y + headHeight(c.id), z: c.z })),
+  // Bob is wherever she lies (`bobCat.ts`).
+  ...CREW_SPOTS.filter((c) => c.id !== 'bob').map((c) => ({ id: c.id, name: c.name, x: c.x, y: c.y + headHeight(c.id), z: c.z })),
   { id: 'log', name: 'Ship log', x: LOG_SCREEN.x, y: 2.05, z: LOG_SCREEN.z },
   // A step in from the hull, so it counts as in the room.
   { id: 'tavern', name: 'Tavern door', x: TAVERN_DOOR.x - 0.2, y: 1.5, z: TAVERN_DOOR.z, reach: 1.9 },
@@ -53,9 +56,9 @@ const closed = (label: string): Offer => ({ label, ready: false });
 const NOT_YET = closed('Your day aboard starts when she flies');
 
 /** What a station offers now, and why not when it doesn't. */
-function stationOffer(id: StationId, day: ShipDay | null, underWay: boolean, taken: boolean, part: DayPart, bowls: number, mates: boolean, calendar: 'open' | 'you' | 'crew'): Offer {
+function stationOffer(id: StationId, day: ShipDay | null, underWay: boolean, taken: boolean, part: DayPart, bowls: number, mates: boolean, calendar: 'open' | 'you' | 'crew', inSpace: boolean): Offer {
   if (id === 'pilot') return taken ? closed('Someone else is flying her') : offer('Hold to fly The Raven');
-  if (id === 'home') return offer('Hold to go back to the village');
+  if (id === 'home') return offer(inSpace ? 'Hold to go outside' : 'Hold to go back to the village');
   if (id === 'stew') return offer(`Hold to share your food · ${bowls} in the pot`);
   if (!underWay || !day) return NOT_YET;
   if (id === 'eat') {
@@ -122,6 +125,7 @@ const KEEP_M = 0.15;
 const LOG_LEAVE_M = 4.5;
 /** How long (s) to hold before they speak, and how fast the ring empties when you let go. */
 const HOLD_S = 0.6;
+const SHOO_S = 0.8;
 const RELEASE_RATE = 2;
 /** Walking off within this long (ms) of a remark tells them it did not interest you. */
 const WALKED_OFF_MS = 1500;
@@ -153,7 +157,7 @@ export interface ShipLifeProps {
   day: ShipDayLog;
   /** The station being worked this moment, or null. */
   onWork: (id: StationId | null) => void;
-  /** Take the player back to the village. */
+  /** The button by the back door: to the village, or out on a rope. */
   onHome: () => void;
   /** True while the player's hands are full (building, placing). */
   busy: boolean;
@@ -165,6 +169,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
   const [meal, setMeal] = useState<string | null>(null);
   const today = useSyncExternalStore(day.subscribe, day.get);
   const bowls = useSyncExternalStore(flight.pot.subscribe, flight.pot.bowls);
+  const inSpace = useSyncExternalStore(subscribeRaven, isRavenInSpace);
   const [sharing, setSharing] = useState(false);
   const [part, setPart] = useState<DayPart>('morning');
   const [taken, setTaken] = useState(false);
@@ -178,6 +183,8 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
   const [progress, setProgress] = useState(0);
   /** `spent` once a hold has done its work, until you let go. */
   const hold = useRef({ down: false, spent: false, value: 0 });
+  /** Whether what is held is the shooing of the cat, not the talking to her. */
+  const [shooing, setShooing] = useState(false);
   const remark = useRef<(Remark & { who: AboardCrewId; at: number }) | null>(null);
   const group = useRef<THREE.Group>(null);
   const { look, turn } = useMemo(() => ({ look: new THREE.Vector3(), turn: new THREE.Quaternion() }), []);
@@ -204,8 +211,14 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     day.complete('talk', getEarthPoseTime());
   }, [near, voyage, mind, prefs, onOpenLog, onTavern, onOpenScreen, onHome, flight, day]);
 
+  const shoo = useCallback(() => {
+    const me = whereAmI();
+    const to = me && flight.cat.shoo(me.x, me.z, getEarthPoseTime());
+    if (to) toast.message(`Bob gets up and heads for ${to.name}`, { id: 'raven-cat' });
+  }, [whereAmI, flight]);
+
   const station = !near ? null
-    : isStation(near.id) ? stationOffer(near.id, today, underWay, taken, part, bowls, mates, calendar)
+    : isStation(near.id) ? stationOffer(near.id, today, underWay, taken, part, bowls, mates, calendar, inSpace)
     : isBunk(near.id) ? bunkOffer(postedBy, underWay)
     : isPost(near.id) ? (postedBy ? closed(`${postName(near.id)}: ${postedBy}`) : offer(`Hold to be the ${postName(near.id).toLowerCase()}`))
     : null;
@@ -233,7 +246,9 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     const mine = flight.crew.myPost();
     if ((flight.voyage() !== null) !== underWay) setUnderWay(!underWay);
     if (me && room && !busy && !logOpen && !flight.piloting() && !flight.crew.myBunk() && group.current) {
-      for (const s of SPOTS) {
+      const cat = flight.cat.at(getEarthPoseTime());
+      const bob: Spot[] = cat.walking ? [] : [{ id: 'bob', name: 'Bob the Green Cat', x: cat.x, y: cat.y + headHeight('bob'), z: cat.z }];
+      for (const s of [...SPOTS, ...bob]) {
         if (s.id === mine) continue;
         const held = s.id === near?.id;
         const away = Math.hypot(me.x - s.x, me.z - s.z);
@@ -263,28 +278,36 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
       hold.current.spent = hold.current.down;
     }
     const h = hold.current;
-    const takes = !near ? HOLD_S : isStation(near.id) ? STATION_S[near.id] : isPost(near.id) || isBunk(near.id) ? POST_S : HOLD_S;
-    const held = !!best && best.id === near?.id && ready && h.down && !h.spent;
+    const takes = !near ? HOLD_S : shooing ? SHOO_S : isStation(near.id) ? STATION_S[near.id] : isPost(near.id) || isBunk(near.id) ? POST_S : HOLD_S;
+    const held = !!best && best.id === near?.id && (shooing ? near.id === 'bob' : ready) && h.down && !h.spent;
     const now = held && near && isStation(near.id) ? near.id : null;
     if (now !== working.current) onWork(working.current = now);
     if (held) {
       h.value = Math.min(1, h.value + Math.min(delta, 0.05) / takes);
       if (h.value === 1) {
         h.spent = true;
-        act();
+        if (shooing) shoo();
+        else act();
       }
     } else if (h.value > 0) h.value = Math.max(0, h.value - (Math.min(delta, 0.05) / takes) * RELEASE_RATE);
     if (h.value !== progress) setProgress(h.value);
   });
 
-  const press = () => { hold.current.down = true; hold.current.spent = false; };
+  const press = (cat = false) => {
+    setShooing((was) => {
+      if (was !== cat) hold.current.value = 0;
+      return cat;
+    });
+    hold.current.down = true;
+    hold.current.spent = false;
+  };
   const release = () => { hold.current.down = false; hold.current.spent = false; };
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
-      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== 'e' || isTyping(e.target)) return;
-      press();
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || !/^[eq]$/i.test(e.key) || isTyping(e.target)) return;
+      press(e.key.toLowerCase() === 'q');
     };
-    const onUp = (e: KeyboardEvent) => { if (e.key.toLowerCase() === 'e') release(); };
+    const onUp = (e: KeyboardEvent) => { if (/^[eq]$/i.test(e.key)) release(); };
     window.addEventListener('keydown', onDown);
     window.addEventListener('keyup', onUp);
     window.addEventListener('blur', release);
@@ -329,8 +352,25 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
               onClick={(e) => { if (e.detail === 0) act(); }}
               className="flex min-h-11 touch-none items-center gap-2 rounded-lg border border-[#6b5230] bg-[#2d241a]/95 px-3.5 py-2 font-semibold text-[#ffd9a0]"
             >
-              <HoldProgressRing value={progress} />
+              <HoldProgressRing value={shooing ? 0 : progress} />
               {label} <kbd className="hidden rounded border border-[#ffd9a0]/60 px-1.5 text-xs sm:inline">E</kbd>
+            </button>}
+            {near.id === 'bob' && <button
+              type="button"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                e.currentTarget.setPointerCapture(e.pointerId);
+                press(true);
+              }}
+              onPointerUp={release}
+              onPointerCancel={release}
+              onLostPointerCapture={release}
+              onContextMenu={(e) => e.preventDefault()}
+              onClick={(e) => { if (e.detail === 0) shoo(); }}
+              className="flex min-h-11 touch-none items-center gap-2 rounded-lg border border-[#6b5230] bg-[#2d241a]/95 px-3.5 py-2 font-semibold text-[#ffd9a0]"
+            >
+              <HoldProgressRing value={shooing ? progress : 0} />
+              Hold to shoo her off <kbd className="hidden rounded border border-[#ffd9a0]/60 px-1.5 text-xs sm:inline">Q</kbd>
             </button>}
           </div>
         </Html>

@@ -1923,3 +1923,13 @@ After tending: the bunks are open at any hour and nobody is woken, not by the ho
 Before tending: the caretaker asked for a thirteen-month calendar on the galley side of the bridge door, where one of the crew each day may check off the day for a reward. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: the month, the year and every ticked day hang on the galley wall, the same for all who sail together. The first to check a day has it, and in company it pays ten practice Credits, which are worth nothing. Boundaries, stated plainly: there is no server, so crews who never meet keep different ticks, and two crews may each reward someone on the same day; it was looked at in one software-drawn browser and passed between devices only in tests.
+
+## December 24, 2026 — Quiet nights, and a rope to the stars
+Before tending: the caretaker asked two things of The Raven. Nobody asleep at night should have a reason to wake, so air, power and heat must not run down then. And in space the button by the back door should put you outside on a rope to look at the stars, with a press and hold on the rope to come back aboard. No field measurement was taken.
+
+After tending: her gauges count daylight only and stand still from 18:00 to 6:00; an empty one takes no Health by night, and a sleeper does not grow hungry then. In space the button lets you out on a 16 m rope, still one of the crew, and holding the rope hauls you in. On the ground and in the air it still leads to the village. Boundaries, stated plainly: that a sleeping night also stills hunger was my reading, not the caretaker's words; both were tried in software-drawn browsers with the ship set down in space by hand, not flown there by a crew.
+
+## December 24, 2026 — A cat who can be asked to move
+Before tending: the caretaker asked that people be able to shoo Bob the Green Cat off a place, and that she go to a new resting place. She had only ever had one, on the pilot's console. No field measurement was taken.
+
+After tending: she has six. Hold the prompt beside her and she gets up, trots through the ship's doors to another, and stays until she is shooed again; everyone aboard is told of the same move. Boundary, stated plainly: tried between two linked software-drawn browsers. A crew who sail without anyone who saw her move will find her where their own devices last knew her.

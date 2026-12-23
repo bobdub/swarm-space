@@ -3,10 +3,12 @@
  * that moves with her. Her windows are openings: what you see through them is
  * the village, the sea and the sky themselves, because she stands in them.
  */
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import type { CabinScene } from '@/lib/raven/boarding';
+import { getEarthPoseTime } from '@/lib/brain/earth';
+import { getRaven, isRavenInSpace, subscribeRaven } from '@/lib/raven/ship/flight';
 import { groundUnderShip, type Berth } from '@/lib/raven/ship/berth';
 import { BRIDGE_CLOCK, BULKHEADS, BULKHEAD_T, CEILING, CREW_SPOTS, DOOR_H, EPISODE_SCREEN, HOME_BUTTON, LOG_SCREEN, RAMP_HALF, SHIP_ROOMS, SHOWER, SIDE_CONSOLE, STERN_Z, TAVERN_DOOR, WALL_PANEL, WALL_T, hullHalfWidthAt } from '@/lib/raven/ship/shipLayout';
 import { CalendarBoard } from './CalendarBoard';
@@ -92,6 +94,7 @@ const jobLamps = (lit: number): Part[] => [0, 1, 2].map((i) => ({
 /** `landed` is where she stands on her legs, or null in the air. `showering` runs the water. */
 export function RavenShip({ landed, scene, motion, showering }: { landed: Berth | null; scene: CabinScene | null; motion: boolean; showering: boolean }) {
   const drawing = useMemo(shipParts, []);
+  const inSpace = useSyncExternalStore(subscribeRaven, isRavenInSpace);
   const { glass } = shipMaterials();
   const chart = scene ? `${scene.chart.join()}|${scene.chartRanks.join()}` : '';
   const chestOpen = scene?.chestOpen ?? false;
@@ -130,7 +133,7 @@ export function RavenShip({ landed, scene, motion, showering }: { landed: Berth 
       <Sign text="NAVIGATOR" at={[-SIDE_CONSOLE.inner + 0.02, 0.66, -12]} width={0.8} turnY={Math.PI / 2} />
       <Sign text="CO-PILOT" at={[-SIDE_CONSOLE.inner + 0.02, 0.66, -13.8]} width={0.75} turnY={Math.PI / 2} />
       <Sign text="LOOKOUT" at={[SIDE_CONSOLE.inner - 0.02, 0.66, -13.6]} width={0.7} turnY={-Math.PI / 2} />
-      <Sign text="VILLAGE" at={[HOME_BUTTON.x, HOME_BUTTON.y + 0.32, STERN_Z - 0.075]} width={0.62} turnY={Math.PI} />
+      <Sign text={inSpace ? 'SPACEWALK' : 'VILLAGE'} at={[HOME_BUTTON.x, HOME_BUTTON.y + 0.32, STERN_Z - 0.075]} width={0.62} turnY={Math.PI} />
       <LogPage />
       <EpisodeScreen />
       {/* The ship's chronometer: on the bridge, beside the door to the galley, where the log screen does not hide it from the pilot. */}
@@ -139,13 +142,37 @@ export function RavenShip({ landed, scene, motion, showering }: { landed: Berth 
       </group>
       <GaugeBoard />
       <CalendarBoard />
-      {CREW_SPOTS.map((c, i) => (
+      <Bob motion={motion} />
+      {CREW_SPOTS.map((c, i) => c.id !== 'bob' && (
         <group key={c.id} position={[c.x, c.y, c.z]} rotation-y={c.turn} name={`crew-${c.id}`}>
           <Breathing motion={motion} phase={i * 1.3}>
             <Baked build={() => crewParts(c.id)} deps={[c.id]} />
           </Breathing>
         </group>
       ))}
+    </group>
+  );
+}
+
+/** Bob, asleep on whatever you wanted to use, or on her way to the next place. */
+function Bob({ motion }: { motion: boolean }) {
+  const ref = useRef<THREE.Group>(null);
+  useFrame(({ clock }, delta) => {
+    const g = ref.current;
+    const raven = getRaven();
+    if (!g || !raven) return;
+    const at = raven.cat.at(getEarthPoseTime(), !motion);
+    const step = at.walking ? clock.getElapsedTime() * 13 : 0;
+    g.position.set(at.x, at.y + Math.abs(Math.sin(step)) * 0.05, at.z);
+    const off = Math.atan2(Math.sin(at.turn - g.rotation.y), Math.cos(at.turn - g.rotation.y));
+    g.rotation.y += off * (1 - Math.exp(-10 * delta));
+    g.rotation.x = Math.sin(step) * 0.08;
+  });
+  return (
+    <group ref={ref} name="crew-bob">
+      <Breathing motion={motion} phase={2.6}>
+        <Baked build={() => crewParts('bob')} deps={[]} />
+      </Breathing>
     </group>
   );
 }

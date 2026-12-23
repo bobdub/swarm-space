@@ -1,6 +1,7 @@
 /**
- * supplies — the air, power and heat aboard The Raven. Each runs down over a
- * day and a half of the world's clock while a voyage lasts, and the day's
+ * supplies — the air, power and heat aboard The Raven. Each runs down over 36
+ * hours of daylight while a voyage lasts and holds still all night
+ * (`daylight.ts`), so a sleeper has nothing to get up for. The day's
  * tasks fill it again: a shower the air, the engines the power, exercise the
  * heat. Two posts bring them back more slowly at any hour, for when a task was
  * missed. Standing on the Earth with the ramp down, air and warmth come in at
@@ -12,6 +13,7 @@
  * the same for everyone, whatever order the news arrives in.
  */
 import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
+import { daylightAt, timeOfDaylight } from './daylight';
 import type { TaskId } from './shipDay';
 import type { PostId } from './shipLayout';
 
@@ -22,7 +24,7 @@ export const SUPPLIES: ReadonlyArray<{ id: SupplyId; name: string; task: TaskId;
   { id: 'heat', name: 'Heat', task: 'exercise', low: 'It is getting cold aboard', out: 'The Raven has gone cold', fix: 'Exercise before night warms her. So does life support, or landing on Earth.' },
 ];
 
-/** From full to empty (s): one person doing each task once a day, at any time in its hours, never runs out. */
+/** From full to empty (s of daylight): one person doing each task once a day, at any time in its hours, never runs out. */
 export const SUPPLY_LASTS_S = 1.5 * GAME_DAY_SECONDS;
 /** A post fills an empty one in this long (s). */
 export const POST_FILLS_S = 600;
@@ -55,7 +57,7 @@ export class Supplies {
   /** Share of full, 0..1. She sets off with everything full. */
   level(id: SupplyId, since: number, now: number): number {
     const t = Math.max(since, this.full[id]);
-    return Math.max(0, Math.min(1, 1 - (now - t) / SUPPLY_LASTS_S));
+    return Math.max(0, Math.min(1, 1 - (daylightAt(now) - daylightAt(t)) / SUPPLY_LASTS_S));
   }
 
   private raise(id: SupplyId, t: number): void {
@@ -75,8 +77,9 @@ export class Supplies {
     for (const { id } of SUPPLIES) {
       if (open && id !== 'power') this.raise(id, now);
       else if (post === POST[id]) {
-        const from = Math.max(since, this.full[id], now - SUPPLY_LASTS_S);
-        this.raise(id, Math.min(now, from + (dt * SUPPLY_LASTS_S) / POST_FILLS_S));
+        const light = daylightAt(now);
+        const from = Math.max(daylightAt(Math.max(since, this.full[id])), light - SUPPLY_LASTS_S);
+        this.raise(id, Math.min(now, timeOfDaylight(Math.min(light, from + (dt * SUPPLY_LASTS_S) / POST_FILLS_S))));
       }
     }
   }

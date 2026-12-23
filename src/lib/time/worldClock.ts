@@ -59,9 +59,14 @@ export interface WorldClock {
 
 const mod = (n: number, m: number) => ((n % m) + m) % m;
 
+/** Real seconds since the midnight that began Year 1. */
+export function worldSecondsAt(seconds: number = getEarthPoseTime()): number {
+  return seconds - villageNoonSeconds() + GAME_HOUR_SECONDS * 12;
+}
+
 /** Whole game minutes since the midnight that began Year 1. Changes exactly when a clock face does. */
 export function worldMinuteAt(seconds: number = getEarthPoseTime()): number {
-  return Math.floor((seconds - villageNoonSeconds()) / GAME_MINUTE_SECONDS + DAY_MINUTES / 2 + EDGE);
+  return Math.floor(worldSecondsAt(seconds) / GAME_MINUTE_SECONDS + EDGE);
 }
 
 /** Angle of the Moon ahead of the Sun as seen from Earth, as a share of a turn. */

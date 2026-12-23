@@ -61,6 +61,7 @@ export const CONTROL_GROUPS: ControlGroup[] = [
     label: 'The Raven',
     controls: [
       { does: 'Talk, use a station, take a post or the controls, go through the tavern door', keys: ['E'], also: 'Hold it, or hold the prompt', touch: 'Press and hold the prompt' },
+      { does: 'Shoo Bob the cat off her place', keys: ['Q'], also: 'Hold it beside her, or hold the prompt', touch: 'Press and hold the prompt beside her' },
       { does: 'Leave a post', also: 'Walk away from it', touch: 'Walk away from it' },
       { does: 'Get out of a bunk', keys: ['W', 'A', 'S', 'D'], also: 'or "Get up"', touch: 'Tap "Get up", or use the joystick' },
       { does: 'Lift off and climb', keys: ['Space'], also: 'Hold it, or the up button', touch: 'Hold the up button' },
@@ -69,6 +70,9 @@ export const CONTROL_GROUPS: ControlGroup[] = [
       { does: 'Turn', keys: ['A', 'D'], also: 'or the joystick', touch: 'Joystick left and right' },
       { does: 'In space: tip her nose up or down', keys: ['Space', 'C'], also: 'or hold the up and down buttons', touch: 'Hold the up or down button' },
       { does: 'In space: go faster, or slow down', keys: ['W', 'S'], also: 'She keeps her speed when you let go of the key', touch: 'Joystick up and down. She keeps her speed when you let go' },
+      { does: 'In space: go outside on a rope', keys: ['E'], also: 'Hold it at the button by the back door', touch: 'Press and hold the prompt at the button by the back door' },
+      { does: 'Outside: push off the way you look', keys: ['W', 'A', 'S', 'D'], also: 'or the joystick', touch: 'Joystick' },
+      { does: 'Outside: come back aboard', keys: ['E'], also: 'Hold it, or hold the rope', touch: 'Press and hold the rope, or its button' },
       { does: 'Let go of the controls', keys: ['E'], also: 'Hold it, or hold "Let go"', touch: 'Press and hold "Let go"' },
     ],
   },
