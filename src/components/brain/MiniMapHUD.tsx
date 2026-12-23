@@ -460,11 +460,6 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
           )}
         </div>
       )}
-      {!small && (
-      <p className="mt-2 max-w-[220px] md:max-w-[280px] text-[10px] text-foreground/50">
-        {inSpace ? 'Seen from above · the bow is up · ▲ above you, ▼ below you · map width shown bottom-left · ☀ and your found star figures sit at the edge, on the way to them' : <>North is up · ➤ you (pointing the way you face) · map width shown bottom-left · 🏠 home · 🚩 your land · 🌋 volcano · 🍺 bar · 🔥 fire pit (dim = cold) · 🐝 hive · 🥚 nest · ▲ mountain · violet = peers · amber = portals · gold = your boat · white = others&rsquo; boats</>}
-      </p>
-      )}
     </div>
   );
 }
