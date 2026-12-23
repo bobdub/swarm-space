@@ -103,7 +103,8 @@ export function PilotControls({ raven, mobile }: { raven: RavenFlight; mobile: b
     </button>
   );
 
-  const hint = read.landed ? (mobile ? 'Hold the up button to lift off' : 'Hold Space or the up button to lift off') : read.note && PILOT_NOTES[read.note];
+  // Why she won't do as asked, never how to fly her: the keys are in the builder's Options tab.
+  const note = !read.landed && read.note && PILOT_NOTES[read.note];
   return (
     <>
       <div
@@ -111,11 +112,10 @@ export function PilotControls({ raven, mobile }: { raven: RavenFlight; mobile: b
         className="pointer-events-none absolute left-1/2 z-[70] flex w-max max-w-[min(20rem,calc(100vw-8rem))] -translate-x-1/2 flex-col items-center gap-1 text-center text-[#f6ecd9]"
         style={{ bottom: `calc(env(safe-area-inset-bottom, 0px) + ${mobile ? '16.5rem' : '5.5rem'})` }}
       >
-        {hint && <p role="status" className="rounded-lg bg-[#1a130d]/85 px-3 py-1.5 text-sm">{hint}</p>}
+        {note && <p role="status" className="rounded-lg bg-[#1a130d]/85 px-3 py-1.5 text-sm">{note}</p>}
         <p className="rounded-lg bg-[#1a130d]/75 px-3 py-1 text-sm tabular-nums">
           {read.landed ? 'On the ground' : `${Math.round(read.speed * 3.6)} km/h · ${Math.round(read.height)} m up`}
         </p>
-        {!mobile && <p className="rounded bg-[#1a130d]/60 px-2 py-0.5 text-xs text-[#d2bf9f]">W S speed · A D turn · Space up · C down</p>}
       </div>
       {/* The same places as a boat's wheel (sea/ShipWheel.tsx): joystick above, compass and "Let go" below. */}
       <div

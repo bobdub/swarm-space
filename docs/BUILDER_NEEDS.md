@@ -11,7 +11,7 @@ The Brain builder's current status and what it still needs. This is the live che
   - Bucket → flower / grass (2.8 m), water (3.2 m). Flowers and grass are removed when you collect them. Pond fish are caught only with the Fishing Rod (`docs/features/player-buildings.md`).
 - **Solid obstacles:** trees, walls, doors, fences, houses and rocks push the walker back sideways (`resolveSolidObstacles` in `uqrcPhysics.ts`). The size of each object comes from `solidRadiusFor()`; set `meta.solidRadius` on a piece to override it.
 - You can walk and place: the build ghost follows you, and you can rotate it, place it or cancel.
-- Builder Options tab: grid & physics, land, camera, and avatar choice (Rabbit / Cat / Dragon).
+- Builder Options tab: controls (every key and touch), grid & physics, land, camera, and avatar choice (Rabbit / Cat / Dragon).
 
 ## Open needs (priority order)
 1. **Fruit.** The world has no fruit yet. Add a `fruit` nature kind that hangs on trees and falls as a `food` drop. The Bucket or Knife should collect it and remove it.

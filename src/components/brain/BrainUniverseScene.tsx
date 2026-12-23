@@ -1170,6 +1170,8 @@ function MobileJoystick() {
       el.removeEventListener('touchstart', onStart);
       el.removeEventListener('touchmove', onMove);
       el.removeEventListener('touchend', onEnd);
+      // Hidden mid-drag (the build panel or ship log opened): its touchend never comes.
+      onEnd();
     };
   }, []);
   return (
@@ -2964,8 +2966,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           {/* Only a pointer-positioned ghost needs the look layer inert; a
               following ghost tracks the avatar, so looking stays free. */}
           <TouchLookOverlay inert={scenePlacementArmed && !pendingCast?.follow} />
-          {/* The ship log fills the bottom of a phone, where the joystick is. */}
-          {!builder.pendingPlot && !raven.logOpen && <MobileJoystick />}
+          {/* The ship log and the build panel fill the part of a phone where the joystick is. */}
+          {!builder.pendingPlot && !raven.logOpen && !inventoryOpen && <MobileJoystick />}
         </>
       )}
 
@@ -3159,13 +3161,6 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
 
       {/* Held tool HUD — bottom-right chip with Use / Drop */}
       {ready && <HeldToolHUD selectedPlacementId={builder.selectedBlockId} selfId={selfId} />}
-
-      {/* Hint */}
-      {!chatOpen && !isMobile && (
-        <div className="absolute bottom-4 left-1/2 z-10 -translate-x-1/2 rounded-full bg-[hsla(265,70%,8%,0.6)] px-4 py-1.5 text-xs text-foreground/60">
-          Drag to look · WASD or joystick to move
-        </div>
-      )}
 
       {/* UQRC physics debug overlay — read-only, gated by ?debug=physics */}
       <PhysicsDebugOverlay selfId={selfId} />
