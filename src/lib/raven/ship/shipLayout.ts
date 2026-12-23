@@ -162,6 +162,12 @@ export function confineInShip(x0: number, z0: number, y: number, radius: number,
   let x = x0;
   let z = z0;
   if (z > STERN_Z) {
+    // Beside the ramp at deck level: a fast step that jumped the stern wall.
+    if (Math.abs(x) >= RAMP_HALF + radius && z < STERN_Z + CATCH_M && y >= -STEP && y <= CEILING
+      && Math.abs(x) <= hullHalfWidthAt(STERN_Z) + CATCH_M) {
+      const half = hullHalfWidthAt(STERN_Z) - radius;
+      return { x: Math.max(-half, Math.min(half, x)), z: STERN_Z - 0.05 - radius };
+    }
     if (z > STERN_Z + rampLength || Math.abs(x) >= RAMP_HALF + radius) return null;
     const ramp = rampHeight(z);
     if (y >= ramp - STEP) {

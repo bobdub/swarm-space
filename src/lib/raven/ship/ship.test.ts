@@ -123,6 +123,9 @@ describe('walking aboard', () => {
   it('only opens at the stern where the ramp is', () => {
     expect(confineInShip(0, STERN_Z - 0.1, 0, R, rampLength)).toBeNull();
     expect(confineInShip(3, STERN_Z - 0.1, 0, R, rampLength)!.z).toBeLessThan(STERN_Z - R);
+    // A sprinting step that lands past the stern wall is put back; the ground outside is free.
+    for (const v of [0.05, 0.5, 0.9]) expect(confineInShip(3, STERN_Z + v, 0, R, rampLength)!.z).toBeLessThan(STERN_Z - R);
+    expect(confineInShip(3, STERN_Z + 0.5, -3, R, rampLength)).toBeNull();
     expect(deckHeightAt(RAMP_HALF + 0.5, STERN_Z + 1, rampLength)).toBeNull();
   });
 
