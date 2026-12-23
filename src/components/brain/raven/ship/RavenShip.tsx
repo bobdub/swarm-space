@@ -1,6 +1,6 @@
 /**
  * RavenShip — The Raven drawn in the live world, at full size, in the group
- * her berth stands in. Her windows are openings: what you see through them is
+ * that moves with her. Her windows are openings: what you see through them is
  * the village, the sea and the sky themselves, because she stands in them.
  */
 import { useEffect, useMemo, useRef } from 'react';
@@ -8,10 +8,10 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import type { CabinScene } from '@/lib/raven/boarding';
 import { groundUnderShip, type Berth } from '@/lib/raven/ship/berth';
-import { BULKHEADS, BULKHEAD_T, CEILING, CREW_SPOTS, DOOR_H, LOG_SCREEN, RAMP_HALF, SHIP_ROOMS, STERN_Z, WALL_T } from '@/lib/raven/ship/shipLayout';
+import { BULKHEADS, BULKHEAD_T, CEILING, CREW_SPOTS, DOOR_H, LOG_SCREEN, RAMP_HALF, SHIP_ROOMS, SHOWER, STERN_Z, WALL_T, hullHalfWidthAt } from '@/lib/raven/ship/shipLayout';
 import { bake, type Finish, type Part, type V3 } from './bake';
 import { crewParts } from './crewParts';
-import { LOG_TURN, chestParts, landingParts, shipParts } from './shipParts';
+import { LOG_TURN, SHOWER_HEAD, chestParts, flyingParts, landingParts, shipParts } from './shipParts';
 
 /** How much of a surface's own colour shows with no daylight on it: the lamps' share, indoors and out. */
 const LAMPLIGHT = { metal: 1, hull: 0.3 } as const;
@@ -83,8 +83,8 @@ const jobLamps = (lit: number): Part[] => [0, 1, 2].map((i) => ({
   shape: new THREE.SphereGeometry(0.06, 12, 8), colour: i < lit ? '#ffc24a' : '#4a3a20', at: [0.75 + i * 0.3, 1.22, -17.3] as V3, finish: i < lit ? 'glow' : 'metal',
 }));
 
-export function RavenShip({ berth, scene, motion }: { berth: Berth; scene: CabinScene | null; motion: boolean }) {
-  const { pose, rampLength } = berth;
+/** `landed` is where she stands on her legs, or null in the air. `showering` runs the water. */
+export function RavenShip({ landed, scene, motion, showering }: { landed: Berth | null; scene: CabinScene | null; motion: boolean; showering: boolean }) {
   const drawing = useMemo(shipParts, []);
   const { glass } = shipMaterials();
   const chart = scene ? `${scene.chart.join()}|${scene.chartRanks.join()}` : '';
@@ -93,7 +93,8 @@ export function RavenShip({ berth, scene, motion }: { berth: Berth; scene: Cabin
   return (
     <group name="the-raven">
       <Baked build={() => drawing.parts} deps={[drawing]} />
-      <Baked build={() => landingParts((x, z) => groundUnderShip(pose, x, z), rampLength)} deps={[berth]} />
+      <Baked build={() => (landed ? landingParts((x, z) => groundUnderShip(landed.pose, x, z), landed.rampLength) : flyingParts())} deps={[landed]} />
+      {showering && <Water motion={motion} />}
       <Baked build={() => chestParts(chestOpen)} deps={[chestOpen]} />
       <Baked build={() => [...(scene ? starChart(scene) : []), ...jobLamps(lamps)]} deps={[chart, lamps]} />
       {drawing.glass.map((g, i) => (
@@ -109,6 +110,8 @@ export function RavenShip({ berth, scene, motion }: { berth: Berth; scene: Cabin
           <Sign text={SHIP_ROOMS.find((r) => r.from === z)!.name} at={[0, CEILING - 0.18, z - BULKHEAD_T / 2 - 0.07]} width={1.5} turnY={Math.PI} />
         </group>
       ))}
+      <Sign text="SHOWER" at={[SHOWER.x + SHOWER.t / 2 + 0.07, CEILING - 0.18, (SHOWER.door.from + SHOWER.door.to) / 2]} width={1.3} turnY={Math.PI / 2} />
+      <Sign text="GYM" at={[-hullHalfWidthAt(-3.6) + 0.04, 1.7, -3.6]} width={0.9} turnY={Math.PI / 2} />
       <Sign text="STAR CHART" at={[2.4, 2.6, 5.83]} width={1.2} turnY={Math.PI} />
       <LogPage />
       {CREW_SPOTS.map((c, i) => (
@@ -119,6 +122,32 @@ export function RavenShip({ berth, scene, motion }: { berth: Berth; scene: Cabin
         </group>
       ))}
     </group>
+  );
+}
+
+const DROPS = 90;
+const FALL_M = 2.3;
+/** Hot water from the shower head, while someone holds the taps. */
+function Water({ motion }: { motion: boolean }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const m = useMemo(() => new THREE.Matrix4(), []);
+  useFrame(({ clock }) => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    const t = motion ? clock.getElapsedTime() : 0;
+    for (let i = 0; i < DROPS; i++) {
+      const a = i * 2.4;
+      const fall = (i / DROPS + t * 1.6) % 1;
+      const r = 0.1 * Math.sqrt(((i * 7) % DROPS) / DROPS) * (1 + fall * 2.2);
+      mesh.setMatrixAt(i, m.makeTranslation(SHOWER_HEAD[0] + Math.cos(a) * r, SHOWER_HEAD[1] - 0.06 - fall * FALL_M, SHOWER_HEAD[2] + Math.sin(a) * r));
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, DROPS]} frustumCulled={false}>
+      <boxGeometry args={[0.012, 0.16, 0.012]} />
+      <meshBasicMaterial color="#cfeef5" transparent opacity={0.6} depthWrite={false} />
+    </instancedMesh>
   );
 }
 

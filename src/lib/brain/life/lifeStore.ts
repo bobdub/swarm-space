@@ -24,6 +24,7 @@ import {
   type LifeChange,
   type LifeState,
   type LifeStepInput,
+  type MealId,
 } from './lifeMetrics';
 
 const KEY_PREFIX = 'brain-life-v1:';
@@ -156,6 +157,16 @@ export function eatFromBag(foodId: string): EatFromBagResult {
   if (outcome !== 'fed' && outcome !== 'reborn') return outcome;
   if (!spendOne(foodId)) return 'none';
   commit({ state: next, died: null }, true);
+  return outcome;
+}
+
+/**
+ * Eat a cooked meal that is served, not carried (The Raven's galley). It fills
+ * Hunger or brings a ghost back like any other; a full player just enjoys it.
+ */
+export function eatServed(meal: MealId): EatOutcome {
+  const { state: next, outcome } = eat(state, meal);
+  if (outcome === 'fed' || outcome === 'reborn') commit({ state: next, died: null }, true);
   return outcome;
 }
 

@@ -54,7 +54,7 @@ export function hullHalfWidthAt(z: number): number {
   return s[s.length - 1].half;
 }
 
-export type ShipRoomId = 'bridge' | 'galley' | 'bunks' | 'engine';
+export type ShipRoomId = 'bridge' | 'galley' | 'bunks' | 'engine' | 'shower';
 
 /** The rooms, bow to stern, one doorway after another on the centreline. */
 export const SHIP_ROOMS: ReadonlyArray<{ id: ShipRoomId; name: string; from: number; to: number }> = [
@@ -64,9 +64,13 @@ export const SHIP_ROOMS: ReadonlyArray<{ id: ShipRoomId; name: string; from: num
   { id: 'engine', name: 'ENGINE ROOM', from: 6, to: STERN_Z },
 ];
 
+/** The port half of the engine room, walled off as the shower compartment, with a doorway in its long wall. */
+export const SHOWER = { x: -1.7, t: 0.16, door: { from: 8.4, to: 10 }, stall: 11.6, opening: -3.1 } as const;
+
 export function roomAt(x: number, z: number): ShipRoomId | null {
   if (Math.abs(x) > hullHalfWidthAt(z)) return null;
-  return SHIP_ROOMS.find((r) => z >= r.from && z < r.to)?.id ?? null;
+  const room = SHIP_ROOMS.find((r) => z >= r.from && z < r.to)?.id ?? null;
+  return room === 'engine' && x < SHOWER.x ? 'shower' : room;
 }
 
 /** Something solid standing on the deck: a rectangle from the deck up to `top`. */
@@ -93,12 +97,18 @@ export const BUNK_DOOR = { from: 1.1, to: 2.9 } as const;
 export const BUNKS_Z: readonly number[] = [-0.65, 2, 4.65];
 export const BUNK = { inner: 3.45, length: 2.1, top: 0.6 } as const;
 export const COUNTER = { x0: 3.6, z0: -9, z1: -3.4, top: 0.95 } as const;
-export const TABLE = { x0: -3.5, x1: -2.1, z0: -7.4, z1: -4.6, top: 0.78 } as const;
+/** The gym, along the galley's port side: a treadmill facing the bow, a weight rack and a mat. */
+export const TREADMILL = { x: -3.1, half: 0.5, z0: -7.4, z1: -5.2, rail: 0.18, top: 1.2 } as const;
+export const WEIGHTS = { x1: -4, z0: -4.5, z1: -2.7, top: 0.95 } as const;
 export const DESK = { x0: -3.3, x1: -1.5, z0: 5.2, z1: 6, top: 0.8 } as const;
 export const CONSOLE = { half: 2.05, z0: -17.5, z1: -16.5, top: 1 } as const;
 export const SIDE_CONSOLE = { inner: 3.1, z0: -14.2, z1: -11, top: 0.95 } as const;
 export const PILOT_SEAT = { x: 0, z: -15.3 } as const;
-export const REACTORS = [{ x: -3.1, z: 9.6 }, { x: 3.1, z: 9.6 }] as const;
+/** Both reactors stand to starboard: the shower has the port half. */
+export const REACTORS = [{ x: 3.3, z: 7.9 }, { x: 3.3, z: 10.9 }] as const;
+/** The valves and gauges you work to keep the engines sweet. */
+export const VALVES = { x0: 4.1, z0: 12.2, z1: 13.6, top: 1.9 } as const;
+export const BASIN = { x1: -3.85, z0: 6.7, z1: 7.8, top: 0.9 } as const;
 export const REACTOR_R = 0.8;
 export const LOG_SCREEN = { x: 1.75, z: -12.4 } as const;
 export const CHEST = { x: -3.5, z: -10.55 } as const;
@@ -113,7 +123,7 @@ export const CREW_SPOTS: ReadonlyArray<{ id: AboardCrewId; name: string; x: numb
   { id: 'robert', name: 'Robert the Wizard', x: 2.7, y: 0, z: -5.6, turn: -0.7 },
   { id: 'dan', name: 'Dan', x: -3.2, y: 0, z: -8.7, turn: 0.9 },
   { id: 'edworthy', name: 'Lord Edworthy', x: -2.5, y: 0, z: 4.3, turn: 2.5 },
-  { id: 'mike', name: 'Mike', x: -2.7, y: 0, z: 12.1, turn: 0.9 },
+  { id: 'mike', name: 'Mike', x: 2.05, y: 0, z: 9.4, turn: -0.9 },
 ];
 
 const both = (id: string, x0: number, x1: number, z0: number, z1: number, top: number): Solid[] => [
@@ -124,6 +134,18 @@ const box = (id: string, x: number, z: number, half: number, top: number): Solid
   id, x0: x - half, x1: x + half, z0: z - half, z1: z + half, top,
 });
 
+/** Things to do aboard: stand within `reach` (m) of the spot, facing it, and hold. */
+export type StationId = 'pilot' | 'eat' | 'exercise' | 'shower' | 'engine';
+export const STATIONS: ReadonlyArray<{ id: StationId; x: number; y: number; z: number; reach: number }> = [
+  { id: 'pilot', x: 0, y: 1.75, z: -15.8, reach: 2.2 },
+  { id: 'eat', x: COUNTER.x0, y: 1.6, z: -7.6, reach: 1.7 },
+  { id: 'exercise', x: TREADMILL.x, y: 1.55, z: TREADMILL.z0, reach: 1.6 },
+  { id: 'shower', x: -3.4, y: 1.9, z: 13.5, reach: 1.7 },
+  { id: 'engine', x: VALVES.x0, y: 1.7, z: 12.9, reach: 1.6 },
+];
+/** Where the pilot's feet are held, between the seat and the console. */
+export const HELM = { x: 0, z: -16.08 } as const;
+
 export const SOLIDS: readonly Solid[] = [
   ...BULKHEADS.flatMap((z) => both(`bulkhead${z}`, DOOR_HALF, OUT, z - BULKHEAD_T / 2, z + BULKHEAD_T / 2, CEILING))
     .map((s) => ({ ...s, door: DOOR_HALF })),
@@ -132,7 +154,13 @@ export const SOLIDS: readonly Solid[] = [
   ...both('corridor-aft', CORRIDOR_X - CORRIDOR_T / 2, CORRIDOR_X + CORRIDOR_T / 2, BUNK_DOOR.to, 6, CEILING),
   ...BUNKS_Z.flatMap((z, i) => both(`bunk${i}`, BUNK.inner, OUT, z - BUNK.length / 2, z + BUNK.length / 2, BUNK.top)),
   { id: 'counter', x0: COUNTER.x0, x1: OUT, z0: COUNTER.z0, z1: COUNTER.z1, top: COUNTER.top },
-  { id: 'table', ...TABLE },
+  { id: 'treadmill', x0: TREADMILL.x - TREADMILL.half, x1: TREADMILL.x + TREADMILL.half, z0: TREADMILL.z0, z1: TREADMILL.z0 + TREADMILL.rail, top: TREADMILL.top },
+  { id: 'weights', x0: -OUT, x1: WEIGHTS.x1, z0: WEIGHTS.z0, z1: WEIGHTS.z1, top: WEIGHTS.top },
+  { id: 'shower-fore', x0: SHOWER.x - SHOWER.t / 2, x1: SHOWER.x + SHOWER.t / 2, z0: 6, z1: SHOWER.door.from, top: CEILING },
+  { id: 'shower-aft', x0: SHOWER.x - SHOWER.t / 2, x1: SHOWER.x + SHOWER.t / 2, z0: SHOWER.door.to, z1: STERN_Z, top: CEILING },
+  { id: 'shower-screen', x0: -OUT, x1: SHOWER.opening, z0: SHOWER.stall - 0.04, z1: SHOWER.stall + 0.04, top: 2.1 },
+  { id: 'basin', x0: -OUT, x1: BASIN.x1, z0: BASIN.z0, z1: BASIN.z1, top: BASIN.top },
+  { id: 'valves', x0: VALVES.x0, x1: OUT, z0: VALVES.z0, z1: VALVES.z1, top: VALVES.top },
   { id: 'desk', ...DESK },
   { id: 'console', x0: -CONSOLE.half, x1: CONSOLE.half, z0: BOW_Z - 1, z1: CONSOLE.z1, top: CONSOLE.top },
   ...both('side-console', SIDE_CONSOLE.inner, OUT, SIDE_CONSOLE.z0, SIDE_CONSOLE.z1, SIDE_CONSOLE.top),
@@ -155,12 +183,17 @@ export function deckHeightAt(x: number, z: number, rampLength: number): number |
 }
 
 /**
- * The walls. `y` is the height of a walker's feet above the deck. Returns
- * where they may stand, or null when nothing touches them.
+ * The walls. `y` is the height of a walker's feet above the deck; with no
+ * ramp out (`rampLength` 0) the stern is shut. Returns where they may stand, or null when nothing touches them.
  */
 export function confineInShip(x0: number, z0: number, y: number, radius: number, rampLength: number): { x: number; z: number } | null {
   let x = x0;
   let z = z0;
+  const shut = rampLength === 0;
+  if (shut && z > STERN_Z - 0.05 - radius) {
+    if (z > STERN_Z + CATCH_M || y < -STEP || y > CEILING || Math.abs(x) > hullHalfWidthAt(STERN_Z) + CATCH_M) return null;
+    z = STERN_Z - 0.05 - radius;
+  }
   if (z > STERN_Z) {
     // Beside the ramp at deck level: a fast step that jumped the stern wall.
     if (Math.abs(x) >= RAMP_HALF + radius && z < STERN_Z + CATCH_M && y >= -STEP && y <= CEILING
@@ -216,15 +249,15 @@ export function confineInShip(x0: number, z0: number, y: number, radius: number,
 /** Room kept between the camera and a wall (m). */
 const EYE_GAP = 0.22;
 
-function eyeClear(x: number, z: number): boolean {
-  if (z > STERN_Z - EYE_GAP) return Math.abs(x) < RAMP_HALF - EYE_GAP;
+function eyeClear(x: number, z: number, shut: boolean): boolean {
+  if (z > STERN_Z - EYE_GAP) return !shut && Math.abs(x) < RAMP_HALF - EYE_GAP;
   if (z < BOW_Z + EYE_GAP || Math.abs(x) > hullHalfWidthAt(z) - EYE_GAP) return false;
   return !SOLIDS.some((s) => s.top >= CEILING
     && x > s.x0 - EYE_GAP && x < s.x1 + EYE_GAP && z > s.z0 - EYE_GAP && z < s.z1 + EYE_GAP);
 }
 
 /** How far (0..1) the camera may pull back from a walker aboard at `a` towards `b` before a wall. */
-export function shipCameraReach(a: { x: number; z: number }, b: { x: number; z: number }, y: number): number {
+export function shipCameraReach(a: { x: number; z: number }, b: { x: number; z: number }, y: number, shut = false): number {
   if (y < -STEP || y > CEILING || a.z > STERN_Z || !roomAt(a.x, a.z)) return 1;
   const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.1));
   let clear = 0;
@@ -232,8 +265,8 @@ export function shipCameraReach(a: { x: number; z: number }, b: { x: number; z: 
     const t = i / steps;
     const z = a.z + (b.z - a.z) * t;
     // Out through the open stern and down the ramp side: nothing more in the way.
-    if (z > STERN_Z + WALL_T) return 1;
-    if (!eyeClear(a.x + (b.x - a.x) * t, z)) break;
+    if (!shut && z > STERN_Z + WALL_T) return 1;
+    if (!eyeClear(a.x + (b.x - a.x) * t, z, shut)) break;
     clear = t;
   }
   return clear;

@@ -1,12 +1,12 @@
 /**
- * berth — where The Raven stands: on her legs on the open ground beside the
+ * berth — where The Raven stands when she is home: on her legs on the open ground beside the
  * village jetty, lying along the shore with one side to the sea and the
  * other to the village, her stern ramp coming down beside the path between
  * the two. Worked out from terrain every peer shares, so nothing is sent.
  *
  * Also the conversions between the ship's frame (`shipLayout.ts`) and
- * Earth-local space. They only read `ShipPose`, so a ship that moves needs a
- * new pose and nothing else.
+ * Earth-local space. They only read `ShipPose`, so `flight.ts` moves her by
+ * giving a new pose and nothing else.
  */
 import { EARTH_RADIUS, type Vec3 } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
@@ -25,7 +25,7 @@ export interface ShipPose {
 
 export interface Berth {
   pose: ShipPose;
-  /** Length of the ramp along the ground (m), from the stern to where it lands. */
+  /** Length of the ramp along the ground (m), from the stern to where it lands. 0: drawn up and the stern shut, in the air. */
   rampLength: number;
 }
 
@@ -54,6 +54,29 @@ export function groundUnderShip(pose: ShipPose, x: number, z: number): number {
   return dot(n, pose.up) * (EARTH_RADIUS + groundElevationAt(n)) - pose.deckRadius;
 }
 
+/** How she would stand with her legs on the ground at a spot, facing a way. */
+export interface Stand extends Berth {
+  /** Lowest and highest ground under her (m above sea level). */
+  low: number;
+  high: number;
+}
+
+export function standAt(up: Vec3, heading: Vec3): Stand {
+  const pose: ShipPose = { up, heading, starboard: starboardOf(up, heading), deckRadius: EARTH_RADIUS };
+  let low = Infinity;
+  let high = -Infinity;
+  for (let z = BOW_Z - 6; z <= STERN_Z; z += 2) {
+    const half = hullHalfWidthAt(z) + 1;
+    for (const x of [-half, 0, half]) {
+      const g = groundUnderShip(pose, x, z);
+      low = Math.min(low, g);
+      high = Math.max(high, g);
+    }
+  }
+  pose.deckRadius = EARTH_RADIUS + high + CLEARANCE_M + BELLY_T;
+  return { pose, rampLength: rampLengthFor(pose), low, high };
+}
+
 /** Clear height under the belly at the highest ground (m), and the belly's thickness. */
 const CLEARANCE_M = 2.1;
 export const BELLY_T = 0.4;
@@ -75,7 +98,7 @@ function findBerth(): Berth | null {
   const site = getVillageDockSite();
   if (!site) return null;
   const inland = site.jettyDir.map((v) => -v) as Vec3;
-  let best: { pose: ShipPose; span: number } | null = null;
+  let best: Stand | null = null;
   for (const back of [26, 30, 34, 38, 42]) {
     const onPath = travel(site.jettyStart, inland, back);
     const right = starboardOf(onPath, travelTangent(site.jettyStart, inland, back));
@@ -84,25 +107,14 @@ function findBerth(): Berth | null {
       const off = PATH_CLEAR_M + RAMP_ALLOWANCE_M + STERN_Z;
       const up = travel(onPath, away, off);
       const heading = travelTangent(onPath, away, off);
-      const pose: ShipPose = { up, heading, starboard: starboardOf(up, heading), deckRadius: EARTH_RADIUS };
-      let low = Infinity;
-      let high = -Infinity;
-      for (let z = BOW_Z - 6; z <= STERN_Z; z += 2) {
-        const half = hullHalfWidthAt(z) + 1;
-        for (const x of [-half, 0, half]) {
-          const g = groundUnderShip(pose, x, z);
-          low = Math.min(low, g);
-          high = Math.max(high, g);
-        }
-      }
-      if (low < JETTY_TOP + 0.3) continue; // in the wash
+      const stand = standAt(up, heading);
+      if (stand.low < JETTY_TOP + 0.3) continue; // in the wash
       // The flattest ground wins: shorter legs and a shorter ramp.
-      if (best && high - low >= best.span - 0.05) continue;
-      pose.deckRadius = EARTH_RADIUS + high + CLEARANCE_M + BELLY_T;
-      best = { pose, span: high - low };
+      if (best && stand.high - stand.low >= best.high - best.low - 0.05) continue;
+      best = stand;
     }
   }
-  return best && { pose: best.pose, rampLength: rampLengthFor(best.pose) };
+  return best && { pose: best.pose, rampLength: best.rampLength };
 }
 
 /** Where the ramp, falling at its fixed slope, meets the ground right across its width. */

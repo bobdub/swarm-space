@@ -20,8 +20,9 @@ export function skyCadenceAt(position: Position, pose: Pick<EarthPose, 'center' 
   const solarElevation = radius > 0 && sunDistance > 0
     ? Math.max(-1, Math.min(1, (rx * sx + ry * sy + rz * sz) / (radius * sunDistance)))
     : 1;
-  const spaceMix = Math.max(0, Math.min(1,
-    (radius - EARTH_RADIUS) / Math.max(1, ATMOSPHERE_RADIUS - EARTH_RADIUS)));
+  // Most of the air lies low: the sky stays a sky over treetops and hills, and
+  // thins to space over the upper half of the atmosphere.
+  const spaceMix = smoothstep(0.4, 1, (radius - EARTH_RADIUS) / Math.max(1, ATMOSPHERE_RADIUS - EARTH_RADIUS));
   // Civil twilight (-6°) to a Sun 10° above the horizon.
   const daylight = smoothstep(Math.sin(-Math.PI / 30), Math.sin(Math.PI / 18), solarElevation);
   // Stars emerge from civil twilight to astronomical night (-18°).
