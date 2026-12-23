@@ -69,6 +69,17 @@ describe('the Fishing Rod in the hand', () => {
     expect(waterAt(findCastSpot(bank, g.forward)!.n)).not.toBeNull();
   });
 
+  it('casts the way the player has turned, not the way the village faces', () => {
+    stand(shore, flip(site.jettyDir));
+    const intent = getBrainPhysics().getIntent('self')!;
+    const up = quatRotate(getEarthPose().spinQuat, shore);
+    const f = intent.basis!.forward;
+    const right: Vec3 = [f[1] * up[2] - f[2] * up[1], f[2] * up[0] - f[0] * up[2], f[0] * up[1] - f[1] * up[0]];
+    expect(castSpotFor('self').ok).toBe(false);
+    vi.spyOn(getBrainPhysics(), 'getIntent').mockReturnValue({ yaw: Math.PI, basis: { forward: f, right, up } } as never);
+    expect(castSpotFor('self').ok).toBe(true);
+  });
+
   it('waits, hooks, fights and lands the catch with the fishing engine', () => {
     const got: string[] = [];
     setFishingReward((kind: string) => { got.push(kind); return null as never; });

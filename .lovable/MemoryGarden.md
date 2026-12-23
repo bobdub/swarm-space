@@ -1866,6 +1866,11 @@ Before tending: the caretaker noticed that the figures aboard The Raven did not 
 
 After tending: seven players may come aboard, and an eighth is turned away. The seventh has a post of their own, co-pilot, who helps the pilot swing her round faster, and a bunk of their own, the fourth on the starboard side. The bunks are a little shorter to make room. Boundary, stated plainly: the counting was tested in numbers and the room looked at in a software-drawn Brain; seven people on real connections have not yet flown her together.
 
+## December 23, 2026 — Rods by the pond
+Before tending: the caretaker asked for fishing rods by the village pond. The pond has had living fish for days, but only someone who had already made a rod could fish there. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: a small rack with four rods stands on the bank nearest the village, and anyone may borrow one. It goes home to the rack when it is put down or carried away. Trying it out showed that a rod always cast the same way, whichever way its angler looked; now it casts where they face. Boundary, stated plainly: the rack never runs out, and one person taking a rod does not show on another's screen.
+
 ## December 24, 2026 — A door that remembers the way back
 Before tending: bobdub, who made The Raven's story, once walked into her control room and could not find the way back, and followed Bob's paw prints to a room that was not the tavern. Now that she is one ship you walk, the paw prints needed somewhere true to lead. This reflection was written while the work was under way, not before it. No field measurement was taken.
 

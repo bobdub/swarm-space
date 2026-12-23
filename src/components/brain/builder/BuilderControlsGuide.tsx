@@ -87,6 +87,7 @@ export const CONTROL_GROUPS: ControlGroup[] = [
     label: 'Fishing',
     controls: [
       { does: 'Cast, hook and reel', keys: ['F'], also: 'or the Cast button', touch: 'Tap the Cast button' },
+      { does: 'Borrow a rod', also: 'Hold the prompt at the rack by the village pond', touch: 'Hold the prompt at the rack by the village pond' },
       { does: 'Land a fish', also: 'Strike while the marker is in the gold', touch: 'Strike while the marker is in the gold' },
     ],
   },
