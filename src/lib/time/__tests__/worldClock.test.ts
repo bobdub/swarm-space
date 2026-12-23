@@ -4,7 +4,7 @@ import {
   getEarthPoseAt, getMoonIllumination, setEarthPoseTime,
 } from '@/lib/brain/earth';
 import { villageNoonSeconds, villageSolarHour } from '@/lib/brain/npc/villageSchedule';
-import { GAME_MINUTE_SECONDS, MONTHS_PER_YEAR, MONTH_DAYS, getWorldClock, worldDateLabel, worldMinuteAt } from '../worldClock';
+import { GAME_MINUTE_SECONDS, MONTHS_PER_YEAR, MONTH_DAYS, MONTH_NAMES, getWorldClock, worldDateLabel, worldMinuteAt } from '../worldClock';
 
 /** Epoch seconds of `hour` on day `day` (0 = Year 1, Month 1, Day 1). */
 const at = (day: number, hour = 0) => villageNoonSeconds() + day * GAME_DAY_SECONDS + (hour - 12) * GAME_HOUR_SECONDS;
@@ -50,6 +50,16 @@ describe('the world clock', () => {
     expect(worldDateLabel(getWorldClock(at(364)))).toBe('Year Day');
     expect(date(at(365) - 0.01)).toEqual([1, null, null, 365, '23:59']);
     expect(date(at(365))).toEqual([2, 1, 1, 1, '00:00']);
+  });
+
+  it('names each month, from Felis to Vesperis', () => {
+    expect(new Set(MONTH_NAMES).size).toBe(MONTHS_PER_YEAR);
+    MONTH_NAMES.forEach((name, m) => {
+      expect(worldDateLabel(getWorldClock(at(m * MONTH_DAYS)))).toBe(`1 ${name}`);
+      expect(worldDateLabel(getWorldClock(at(m * MONTH_DAYS + 27, 23)))).toBe(`28 ${name}`);
+    });
+    expect(worldDateLabel(getWorldClock(at(0)))).toBe('1 Felis');
+    expect(worldDateLabel(getWorldClock(at(363)))).toBe('28 Vesperis');
   });
 
   it('moves on one minute every game minute', () => {
