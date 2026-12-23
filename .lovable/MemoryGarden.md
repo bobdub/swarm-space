@@ -1865,3 +1865,8 @@ After tending: five posts wait beside the pilot's, and each helps the others in 
 Before tending: the caretaker noticed that the figures aboard The Raven did not add up. She was built for six players, a pilot and five posts, with six bunks; yet seven of her crew stand about her decks and seven tasks fill her day. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: seven players may come aboard, and an eighth is turned away. The seventh has a post of their own, co-pilot, who helps the pilot swing her round faster, and a bunk of their own, the fourth on the starboard side. The bunks are a little shorter to make room. Boundary, stated plainly: the counting was tested in numbers and the room looked at in a software-drawn Brain; seven people on real connections have not yet flown her together.
+
+## December 23, 2026 — Rods by the pond
+Before tending: the caretaker asked for fishing rods by the village pond. The pond has had living fish for days, but only someone who had already made a rod could fish there. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: a small rack with four rods stands on the bank nearest the village, and anyone may borrow one. It goes home to the rack when it is put down or carried away. Trying it out showed that a rod always cast the same way, whichever way its angler looked; now it casts where they face. Boundary, stated plainly: the rack never runs out, and one person taking a rod does not show on another's screen.

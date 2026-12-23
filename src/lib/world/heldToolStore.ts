@@ -17,6 +17,11 @@ export interface HeldTool {
   prefabId: string;
   /** The original placement record so we can drop it back later. */
   source: PlacementRecord;
+  /**
+   * On loan from the pond's rack (`brain/nature/pondRods.ts`): it goes back
+   * there, never onto the ground, and `before` returns to the hand.
+   */
+  borrowed?: { before: HeldTool | null };
 }
 
 let held: HeldTool | null = null;

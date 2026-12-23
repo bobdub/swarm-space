@@ -35,7 +35,8 @@ import { recordLocalPlacement, removeLocalPlacement, type PlacementRecord } from
 import { placePrefabAtHit } from '@/lib/world/placementController';
 import { canBuildAtWorldPoint } from '@/lib/world/landPermissions';
 import type { ToolTarget } from '@/lib/world/toolTargets';
-import { getBrainPhysics, type Intent } from '@/lib/brain/uqrcPhysics';
+import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
+import { facingForward } from '@/lib/brain/facing';
 import { emitImpactFx, emitSwingFx, type ImpactMaterial } from '@/lib/world/swingFxBus';
 import {
   carveCell,
@@ -232,24 +233,6 @@ function emitTargetImpact(
   });
 }
 
-
-/**
- * The way the player faces. The intent carries the unturned surface basis
- * plus the camera yaw (physics turns the basis by the yaw once), so the
- * basis forward alone points the same way whichever way the player looks.
- */
-function facingForward(intent: Intent | undefined): Vec3 | null {
-  const basis = intent?.basis;
-  if (!basis?.forward) return null;
-  const yaw = intent && Number.isFinite(intent.yaw) ? intent.yaw : 0;
-  if (!basis.right || yaw === 0) return [basis.forward[0], basis.forward[1], basis.forward[2]];
-  const cy = Math.cos(yaw), sy = Math.sin(yaw);
-  return [
-    cy * basis.forward[0] - sy * basis.right[0],
-    cy * basis.forward[1] - sy * basis.right[1],
-    cy * basis.forward[2] - sy * basis.right[2],
-  ];
-}
 
 function pointInFrontOfSelf(selfId: string | undefined, reach: number): { point: Vec3; up: Vec3 } | null {
   if (!selfId) return null;

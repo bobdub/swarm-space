@@ -14,6 +14,7 @@ import {
   quatRotate, worldPosToLocalNormal, type Vec3,
 } from '../earth';
 import { FISHING_ROD_ID } from '../prefabHouseCatalog';
+import { facingForward } from '../facing';
 import { getBrainPhysics } from '../uqrcPhysics';
 import { SWIM_FEET_DEPTH, groundElevationAt } from '../groundHeight';
 import { getBuilderBlockEngine, type BuilderBlock } from '../builderBlockEngine';
@@ -114,7 +115,7 @@ export function handFloat(): CastSpot | null {
 function standing(selfId: string): { n: Vec3; facing: Vec3; feet: number } | null {
   const physics = getBrainPhysics();
   const body = physics.getBody(selfId);
-  const facing = physics.getIntent(selfId)?.basis?.forward;
+  const facing = facingForward(physics.getIntent(selfId));
   if (!body || !facing) return null;
   const pose = getEarthPose();
   const p = body.pos;
