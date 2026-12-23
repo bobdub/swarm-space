@@ -2776,7 +2776,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
             </Button>
           )}
           {/* Boat readings share the compact Brain display, never a separate panel. */}
-          <div className="flex w-full justify-end">
+          <div className="relative flex w-full justify-end">
             <div className="pointer-events-none max-w-[min(22rem,calc(100vw-2rem))] rounded-lg border border-accent/25 bg-background/70 px-2 py-1 text-[9px] leading-3 font-mono tracking-normal text-foreground/80 [&_span]:tracking-normal">
               <div className="flex flex-wrap justify-end gap-x-1">
                 <BrainStatusReadout title={title} selfId={selfId} voiceCount={voicePeers.length + 1} compact />
@@ -2785,6 +2785,19 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
               <div className="ml-auto mt-1 w-40 max-w-full"><BrainLifeBar /></div>
               <div ref={setBoatReadoutTarget} className={crewRole ? 'mt-0.5' : 'hidden'} />
             </div>
+            {/* Hangs from the readout, so it clears it however tall it grows
+                (ghost line, boat readings, wrapped buttons on a phone). */}
+            {ready && (
+              <BrainVideoGrid
+                participants={visibleRtcParticipants}
+                localStream={localStream}
+                localUsername={user?.username ?? 'You'}
+                localMuted={isMuted}
+                cameraOn={cameraOn}
+                localScreenStream={screenStream}
+                nameByPeerId={voiceNameByPeerId}
+              />
+            )}
           </div>
         </div>
       </div>
@@ -2894,19 +2907,6 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         </Suspense>
         <RenderGovernorProbe />
       </Canvas></BrainCanvasBoundary>}
-
-      {/* Video grid — pops down beneath the camera button */}
-      {ready && (
-        <BrainVideoGrid
-          participants={visibleRtcParticipants}
-          localStream={localStream}
-          localUsername={user?.username ?? 'You'}
-          localMuted={isMuted}
-          cameraOn={cameraOn}
-          localScreenStream={screenStream}
-          nameByPeerId={voiceNameByPeerId}
-        />
-      )}
 
       {ready && (
         <BrainSyncScreens
