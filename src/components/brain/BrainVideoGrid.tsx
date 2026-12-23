@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Maximize2, Mic, MicOff, MonitorUp, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { VideoParticipant } from "@/lib/webrtc/types";
@@ -211,7 +212,7 @@ export function BrainVideoGrid({
     <>
       <div
         className={cn(
-          "pointer-events-none absolute right-3 top-14 z-20 flex max-w-[80vw] flex-wrap justify-end gap-2",
+          "pointer-events-none absolute right-0 top-full mt-2 flex max-w-[80vw] flex-wrap justify-end gap-2",
           "animate-in fade-in slide-in-from-top-2 duration-200",
         )}
       >
@@ -220,7 +221,9 @@ export function BrainVideoGrid({
         ))}
       </div>
 
-      {expanded && (
+      {expanded && createPortal(
+        // On the body, so the top bar this grid hangs from cannot hold the
+        // full-size view beneath the rest of the HUD.
         // Opaque and without backdrop-filter on purpose: a blur over the live
         // WebGL scene makes the compositor re-blur the whole viewport on every
         // frame, under a full-size video, for as long as the viewer is open.
@@ -246,7 +249,8 @@ export function BrainVideoGrid({
             screenView="full"
             className="min-h-0 w-full flex-1 rounded-md bg-black object-contain"
           />
-        </div>
+        </div>,
+        document.body,
       )}
     </>
   );
