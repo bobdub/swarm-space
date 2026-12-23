@@ -1789,3 +1789,8 @@ After tending: a newborn works on its home straight through from its birth hour,
 Before tending: the caretaker watched the first walkers and learned two things: life moved too slowly for a visitor to see it change, and the creatures had no faces. No field measurement was taken.
 
 After tending: the clock of life runs five times faster, and land is a riskier place than the sea. The walkers have spread to eight beaches, one on the village island, and each beach goes its own way. Species come about once an hour on each and most are gone within a few, some to drought, famine, hunters or sickness. Every creature now inherits its eyes, colour, spots, horns, spines and legs, and on land these help it or cost it. Nobody drew the first walker's face: replayed through the same history, it came ashore with two eyes, horns and spines already its own. Boundaries, stated plainly: how much each look helps or costs was the tender's judgement, and they still keep to their beaches. They were seen in a software-drawn Brain; how they look on a real screen is the caretaker's to judge.
+
+## December 24, 2026 — Ghosts can see each other
+Before tending: the caretaker wanted to see a friend's ghost as well as their own. Until now a ghost was visible only to itself; friends still saw a living avatar. No field measurement was taken.
+
+After tending: one small word now travels with where a person stands: ghost, or not. It is sent the moment someone falls or is reborn, and everyone in the room draws them spectral with their name still above. How hungry or hurt they are stays on their own device. The look was checked in a drawn preview and the message in tests; two people meeting as ghosts in the village is for the caretaker and a friend to see.

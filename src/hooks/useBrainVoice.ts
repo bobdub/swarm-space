@@ -21,6 +21,7 @@ import { isBrainSynced } from "@/lib/brain/brainSyncStore";
 import { ENTITY_DISPLAY_NAME, ENTITY_USER_ID } from '@/lib/p2p/entityVoice';
 import { brainDisplayName } from '@/lib/preview/guestAccess';
 import { selfLearnStamp } from "@/lib/brain/agent/learnConsent";
+import { isGhost, subscribeLife } from "@/lib/brain/life/lifeStore";
 
 import { BRAIN_ROOM_ID } from "@/lib/chat/networkChatRoom";
 
@@ -45,6 +46,8 @@ export interface BrainVoicePeer {
   /** Boat state from presence (owned boat, deck spot, oar stroke); validate
    *  with `decodeBoatPresence`. */
   boat?: unknown;
+  /** True while the peer is a ghost (see `lib/brain/life`). */
+  ghost?: boolean;
   /** Camera state reported by the peer. */
   cameraOn?: boolean;
   /** Microphone muted state reported by the peer. */
@@ -52,7 +55,7 @@ export interface BrainVoicePeer {
 }
 
 /** The roster part of a presence: who a peer is, not where they stand. */
-type PresenceMeta = Pick<RoomPresence, "peerId" | "username" | "avatarId" | "color" | "pv">;
+type PresenceMeta = Pick<RoomPresence, "peerId" | "username" | "avatarId" | "color" | "pv" | "ghost">;
 
 const metaOf = (p: RoomPresence): PresenceMeta => ({
   peerId: p.peerId,
@@ -60,10 +63,12 @@ const metaOf = (p: RoomPresence): PresenceMeta => ({
   avatarId: p.avatarId,
   color: p.color,
   pv: p.pv,
+  ghost: p.ghost,
 });
 
 const sameMeta = (a: PresenceMeta, b: PresenceMeta): boolean =>
-  a.username === b.username && a.avatarId === b.avatarId && a.color === b.color && a.pv === b.pv;
+  a.username === b.username && a.avatarId === b.avatarId && a.color === b.color && a.pv === b.pv
+  && a.ghost === b.ghost;
 
 /**
  * P2P voice chat for the Brain. Reuses the existing WebRTCManager exactly
@@ -128,6 +133,7 @@ export function useBrainVoice(
           local: lastSelfLocalRef.current,
           pv: BRAIN_PHYSICS_VERSION,
           boat: lastSelfBoatRef.current,
+          ghost: isGhost() || undefined,
         });
       } catch (err) {
         console.warn("[BrainVoice] presence broadcast failed", err);
@@ -145,6 +151,14 @@ export function useBrainVoice(
       if (msg.type === "peer-joined" && joinedRef.current) {
         broadcastSelfPresence();
       }
+    });
+
+    // Dying or being reborn reaches the room at once, not at the next step.
+    let wasGhost = isGhost();
+    const unsubLife = subscribeLife((s) => {
+      if (s.ghost === wasGhost) return;
+      wasGhost = s.ghost;
+      if (joinedRef.current) broadcastSelfPresence();
     });
 
     const presence = presenceRef.current;
@@ -225,6 +239,7 @@ export function useBrainVoice(
     return () => {
       cancelled = true;
       unsub();
+      unsubLife();
       unsubPresence();
       unsubRemoved();
       if (joinedRef.current) {
@@ -300,6 +315,7 @@ export function useBrainVoice(
         presenceTs: pres?.ts,
         pv: pres?.pv,
         boat: pres?.boat,
+        ghost: pres?.ghost,
         cameraOn: p.isVideoEnabled,
         muted: p.isMuted,
       };
@@ -324,6 +340,7 @@ export function useBrainVoice(
         presenceTs: pres.ts,
         pv: pres.pv,
         boat: pres.boat,
+        ghost: pres.ghost,
         cameraOn: false,
         muted: true,
       }));
@@ -412,6 +429,7 @@ export function useBrainVoice(
           local,
           pv: BRAIN_PHYSICS_VERSION,
           boat,
+          ghost: isGhost() || undefined,
         });
       } catch (err) {
         console.warn("[BrainVoice] position broadcast failed", err);
