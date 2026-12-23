@@ -699,7 +699,8 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
     let right = kRight + moveInput.right;
     // At the helm or the oars the same keys and joystick work the boat
     // (ShipWheel.tsx); the body stays at its station.
-    const crewing = getCrewRole() !== null;
+    // Aboard The Raven the body waits at the dock, even mid-sprint.
+    const crewing = getCrewRole() !== null || isRavenAboard();
     if (crewing) { fwd = 0; right = 0; }
     // Run / Flash: Shift (desktop) or HUD pill multiplies intent magnitude.
     const now = performance.now();
