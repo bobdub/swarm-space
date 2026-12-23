@@ -3,8 +3,8 @@
  *
  * Holds one `LifeState` per user in localStorage (`brain-life-v1:<userId>`),
  * so a reload keeps Health, Hunger, Stamina, the ghost phase and the
- * lifetime distance swum. Nothing here is sent to peers or written to the
- * ledger: life is the player's own, like their bag.
+ * lifetime distance swum. Nothing here is written to the ledger, and peers
+ * are only told whether the player is a ghost (room presence `ghost`).
  *
  * Time only passes while the Brain is open and visible (the scene's
  * `LifeMetricsDriver` calls `tickLife`), so Hunger counts active presence,
