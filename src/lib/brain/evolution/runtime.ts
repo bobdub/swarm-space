@@ -38,11 +38,16 @@ export const BACKLOG_MINIMAL_BYTES = 1024 * 1024;
 /** Calm readings in a row before life steps back up one level. */
 export const RELAX_READINGS = 6;
 
-/** The level these readings ask for, with no memory. */
+/**
+ * The level these readings ask for, with no memory. Only a hidden tab stops
+ * life. A call reduces it and no more: `callActive` is true whenever another
+ * player is connected, talking or not, so stopping for it would empty the
+ * world for everyone who is not alone in it.
+ */
 export function stressTarget(i: StressInputs): LifeLevel {
-  if (i.callActive || i.hidden || i.browser === 'critical') return 3;
-  if (i.browser === 'degrade' || i.render === 'strained' || i.backlogBytes >= BACKLOG_MINIMAL_BYTES) return 2;
-  if (i.browser === 'warn' || i.render === 'stressed' || i.backlogBytes >= BACKLOG_REDUCED_BYTES) return 1;
+  if (i.hidden) return 3;
+  if (i.browser === 'critical' || i.browser === 'degrade' || i.render === 'strained' || i.backlogBytes >= BACKLOG_MINIMAL_BYTES) return 2;
+  if (i.callActive || i.browser === 'warn' || i.render === 'stressed' || i.backlogBytes >= BACKLOG_REDUCED_BYTES) return 1;
   return 0;
 }
 

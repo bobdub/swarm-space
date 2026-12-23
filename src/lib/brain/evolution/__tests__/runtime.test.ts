@@ -21,11 +21,18 @@ function cells(life: NurseryLife) {
 }
 
 describe('stress governor', () => {
-  it('suspends for a call, a hidden tab or a critical browser', () => {
+  it('suspends only for a hidden tab', () => {
     expect(stressTarget(CALM_INPUTS)).toBe(0);
-    expect(stressTarget({ ...CALM_INPUTS, callActive: true })).toBe(3);
     expect(stressTarget({ ...CALM_INPUTS, hidden: true })).toBe(3);
-    expect(stressTarget({ ...CALM_INPUTS, browser: 'critical' })).toBe(3);
+  });
+
+  it('keeps life in sight while other players are connected, and on a struggling browser', () => {
+    // `callActive` is true with anyone else in the Brain, so it must never empty the world.
+    expect(stressTarget({ ...CALM_INPUTS, callActive: true })).toBe(1);
+    const worst = stressTarget({ callActive: true, hidden: false, browser: 'critical', render: 'strained', backlogBytes: 1e9 });
+    expect(worst).toBe(2);
+    expect(LIFE_BUDGETS[worst].nurseries).toBeGreaterThan(0);
+    expect(LIFE_BUDGETS[worst].instances).toBeGreaterThan(0);
   });
 
   it('reduces step by step with warning, degraded health, render strain and peer backlog', () => {
@@ -45,11 +52,11 @@ describe('stress governor', () => {
     expect(LIFE_BUDGETS[3]).toMatchObject({ nurseries: 0, instances: 0, epochs: 0, ticks: 0 });
   });
 
-  it('stops at once when a call starts and returns slowly, without flicker', () => {
+  it('stops at once when the tab is hidden and returns slowly, without flicker', () => {
     const g = new StressGovernor();
     expect(g.update(CALM_INPUTS)).toBe(0);
-    expect(g.update({ ...CALM_INPUTS, callActive: true })).toBe(3);
-    // The call ends: one level back per run of calm readings.
+    expect(g.update({ ...CALM_INPUTS, hidden: true })).toBe(3);
+    // The tab is back: one level back per run of calm readings.
     for (let i = 0; i < RELAX_READINGS - 1; i++) expect(g.update(CALM_INPUTS)).toBe(3);
     expect(g.update(CALM_INPUTS)).toBe(2);
     for (let i = 0; i < RELAX_READINGS * 2; i++) g.update(CALM_INPUTS);
@@ -61,7 +68,7 @@ describe('stress governor', () => {
 });
 
 describe('local stress never changes canonical life', () => {
-  it('reaches the same descendants whether the device was calm, strained or on a call', () => {
+  it('reaches the same descendants whether the device was calm, strained or hidden', () => {
     const target = at(30, 90);
     const truth = cells(lifeAt(nursery.env, 30, 90));
 
@@ -71,13 +78,13 @@ describe('local stress never changes canonical life', () => {
     const strained = new LifeRuntime();
     for (let guard = 0; guard < 5000; guard++) if (strained.step(target, [nursery], 2)[0].ready) break;
 
-    // On a call from epoch 5 to epoch 30: no work at all, then recovery under strain.
-    const onCall = new LifeRuntime();
-    while (!onCall.step(at(5, 40), [nursery], 0)[0].ready) { /* catch up */ }
-    for (let e = 6; e <= 30; e++) expect(onCall.step(at(e, 10), [nursery], 3)).toEqual([]);
+    // Hidden from epoch 5 to epoch 30: no work at all, then recovery under strain.
+    const hidden = new LifeRuntime();
+    while (!hidden.step(at(5, 40), [nursery], 0)[0].ready) { /* catch up */ }
+    for (let e = 6; e <= 30; e++) expect(hidden.step(at(e, 10), [nursery], 3)).toEqual([]);
     let recovered: NurseryLife | null = null;
     for (let guard = 0; guard < 5000 && !recovered; guard++) {
-      const r = onCall.step(target, [nursery], guard % 3 === 0 ? 2 : 1)[0];
+      const r = hidden.step(target, [nursery], guard % 3 === 0 ? 2 : 1)[0];
       if (r.ready) recovered = r.life;
     }
 
@@ -91,7 +98,7 @@ describe('local stress never changes canonical life', () => {
     let life: NurseryLife | null = null;
     while (!life) { const r = rt.step(at(2, 30), [nursery], 0)[0]; if (r.ready) life = r.life; }
     const before = { ...life.ops };
-    // A long call: 400 epochs pass with nothing done.
+    // A long time hidden: 400 epochs pass with nothing done.
     for (let e = 3; e < 403; e += 7) rt.step(at(e, 0), [nursery], 3);
     expect(life.ops).toEqual(before);
 

@@ -10,8 +10,8 @@
  * across, so they are drawn magnified. No text is shown about them.
  *
  * The manifold-stress governor decides how much this device does: a live
- * call, a hidden tab or a struggling browser reduces or stops the work and
- * the drawing here, and never changes the cells themselves.
+ * call or a struggling browser reduces the work and the drawing here, a
+ * hidden tab stops it, and none of them changes the cells themselves.
  *
  * On the shores the same bodies walk: a head, eyes, legs, snout, horns, ears,
  * spines, spots and colour are drawn from the looks they inherit
