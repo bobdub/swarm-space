@@ -29,7 +29,7 @@ function parse(raw: string | null): PurseState {
   }
 }
 
-/** One player's pay aboard. A guest has no account to pay into, and earns nothing. */
+/** One player's pay aboard. `userId` is a member's: a guest has an id too, but no account to pay into, so theirs is given as null and earns nothing. */
 export class Purse {
   private state: PurseState = EMPTY;
   private key: string | null;

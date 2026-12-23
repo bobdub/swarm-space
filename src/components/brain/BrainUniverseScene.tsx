@@ -1673,7 +1673,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     });
   }, [micOn, toggleMute, enableMic]);
   // The Raven: public village only.
-  const raven = useRavenHost(variant, user?.id ?? null);
+  const raven = useRavenHost(variant, user?.id ?? null, isGuestUser(user));
   const flying = usePilotingRaven();
   const onRope = useOnRope();
   const toVillage = useCallback(() => { if (selfId) teleportBody(selfId, spawnNearSharedVillage(selfId, getEarthPose())); }, [selfId]);

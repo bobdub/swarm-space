@@ -582,7 +582,7 @@ export async function awardHostingCredits(userId: string, bytesHosted: number): 
   });
 }
 
-/** One award at a time: checking the record and writing it are separate steps. */
+/** One award at a time, in every tab: checking the record and writing it are separate steps. */
 let taskAwards: Promise<unknown> = Promise.resolve();
 
 /**
@@ -615,7 +615,9 @@ export function awardTaskCredits(userId: string, amount: number, key: string, de
     void notifyAchievements({ type: "credits:earned", userId, amount, source: "task", transactionId: id });
     return true;
   };
-  const run = taskAwards.then(pay);
+  const run = taskAwards.then(() => (typeof navigator !== "undefined" && navigator.locks
+    ? navigator.locks.request(`credits:task:${userId}`, pay) as Promise<boolean>
+    : pay()));
   taskAwards = run.catch(() => undefined);
   return run;
 }

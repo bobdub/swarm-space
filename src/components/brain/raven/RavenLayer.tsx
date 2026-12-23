@@ -76,12 +76,12 @@ const unpaid = (err: unknown): void => {
 };
 
 /** One hook call in the scene: the switch, the save and whether the ship log is open. */
-export function useRavenHost(variant: BrainVariant, userId: string | null): RavenHost {
+export function useRavenHost(variant: BrainVariant, userId: string | null, guest: boolean): RavenHost {
   const enabled = useMemo(() => isRavenEnabled(variant), [variant]);
   const voyageLog = useVoyage(enabled ? userId : null);
   const mind = useMemo(() => new CrewMind(enabled ? userId : null), [enabled, userId]);
   const day = useMemo(() => new ShipDayLog(enabled ? userId : null), [enabled, userId]);
-  const purse = useMemo(() => new Purse(enabled ? userId : null), [enabled, userId]);
+  const purse = useMemo(() => new Purse(enabled && !guest ? userId : null), [enabled, guest, userId]);
   const { reset } = voyageLog;
   const resetAll = useCallback(async () => {
     mind.forget();

@@ -1,8 +1,8 @@
 import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
 import { villageNoonSeconds } from '@/lib/brain/npc/villageSchedule';
-import { getCreditBalance, getCreditTransactions } from '@/lib/credits';
+import { awardTaskCredits, getCreditBalance, getCreditTransactions } from '@/lib/credits';
 import { DAY_PAY_MAX, Purse, TASK_PAY } from './purse';
 import { CHECK_IN, TASKS } from './shipDay';
 
@@ -35,6 +35,23 @@ describe('Credits for a day aboard', () => {
     localStorage.clear();
     expect(await new Purse(u).pay('water', at(1, 20), true)).toBe(0);
     expect(await getCreditBalance(u)).toBe(TASK_PAY);
+  });
+
+  it('pay a task once when two tabs do it at the same moment', async () => {
+    let last: Promise<unknown> = Promise.resolve();
+    const request = (_name: string, task: () => Promise<unknown>) => { const run = last.then(task); last = run.catch(() => undefined); return run; };
+    Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true });
+    try {
+      // A tab has the modules to itself, and shares only storage and the browser's locks.
+      vi.resetModules();
+      const other = await import('@/lib/credits');
+      expect(other.awardTaskCredits).not.toBe(awardTaskCredits);
+      const paid = await Promise.all([awardTaskCredits(u, 10, 'k', 'x'), other.awardTaskCredits(u, 10, 'k', 'x')]);
+      expect(paid.filter(Boolean)).toHaveLength(1);
+      expect(await getCreditBalance(u)).toBe(10);
+    } finally {
+      delete (navigator as { locks?: unknown }).locks;
+    }
   });
 
   it('pay nothing without company', async () => {
