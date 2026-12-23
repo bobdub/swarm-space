@@ -2,7 +2,8 @@
  * useSurvival — what the voyage does to you while you are aboard: begins each
  * day, warns when air, power, heat or food runs low, takes Health while one of
  * the first three is gone, and sends a ghost home who has not eaten in time.
- * Only time spent aboard with the page in view counts against anyone.
+ * Only time spent aboard with the page in view counts against anyone, or time
+ * asleep in a bunk, since that mends them out of view.
  */
 import { useEffect } from 'react';
 import { toast } from 'sonner';
@@ -12,6 +13,7 @@ import type { RavenFlight } from '@/lib/raven/ship/flight';
 import { shipMealsLeft, type ShipDayLog } from '@/lib/raven/ship/shipDay';
 import { EMPTY_HEALTH_PER_S, SUPPLIES, SUPPLY_LOW } from '@/lib/raven/ship/supplies';
 import { totalCookedServings } from '@/lib/world/cooking';
+import { SLEEP_LOOK_MAX_S } from './CrewHud';
 
 const LOOK_MS = 500;
 const MAX_STEP_S = 2;
@@ -31,7 +33,8 @@ export function useSurvival(raven: RavenFlight, day: ShipDayLog, toVillage: () =
     };
     const look = () => {
       const real = performance.now();
-      const dt = Math.min(MAX_STEP_S, (real - last) / 1000);
+      const asleep = !!raven.crew.myBunk();
+      const dt = Math.min(asleep ? SLEEP_LOOK_MAX_S : MAX_STEP_S, (real - last) / 1000);
       last = real;
       const since = raven.voyage();
       if (since === null || !raven.aboard()) { aboardFor = 0; return; }
@@ -56,7 +59,7 @@ export function useSurvival(raven: RavenFlight, day: ShipDayLog, toVillage: () =
       }
       const meals = shipMealsLeft(day.get()!) + raven.pot.bowls() + totalCookedServings();
       tell('food', meals ? 0 : 1, 'There is no food left for you', 'Put some in the stew pot, or land and find some.');
-      if (gone.length && inView) damageLife(EMPTY_HEALTH_PER_S * gone.length * dt, 'ship');
+      if (gone.length && (inView || asleep)) damageLife(EMPTY_HEALTH_PER_S * gone.length * dt, 'ship');
     };
     look();
     const id = window.setInterval(look, LOOK_MS);

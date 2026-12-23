@@ -10,8 +10,8 @@
  * village on the shared clock. A ship's day runs from one dawn to the next,
  * so a night is never cut in two. Breakfast and a shower before midday,
  * exercise once you have eaten and before night, a talk before night, water
- * and the engines at any time, and sleep once it is night. Sleep passes on the
- * shared clock and nothing hurries it.
+ * the engines and sleep at any time. Sleep passes on the shared clock: nothing
+ * hurries it, and nobody is woken.
  *
  * The ship's stores hold two breakfasts for you, one a day. After that you
  * eat from the pot everyone shares (`stewPot.ts`) or what you brought, so
@@ -36,7 +36,7 @@ export const TASKS: ReadonlyArray<{ id: TaskId; label: string; when: string; whe
   { id: 'exercise', label: 'Exercise', when: 'After breakfast, before night', where: 'gym' },
   { id: 'engine', label: 'Look after the engines', when: 'Any time', where: 'engine room valves' },
   { id: 'talk', label: 'Talk to one of the crew', when: 'Before night', where: 'anywhere aboard' },
-  { id: 'sleep', label: 'Sleep for an hour', when: 'Night', where: 'bunks' },
+  { id: 'sleep', label: 'Sleep for an hour', when: 'Any time', where: 'bunks' },
 ];
 
 /** Beside the seven tasks: checking in at the bridge clock, with a crewmate aboard. */
@@ -51,10 +51,10 @@ export const DAWN_H = 6;
 export const MIDDAY_H = 12;
 export const NIGHT_H = 18;
 const HOUR_S = GAME_DAY_SECONDS / 24;
-/** A sleep: one game hour, about 8½ minutes. Broken sleep adds up within one night. */
+/** Asleep this long, the day's sleep is done: one game hour, about 8½ minutes. Broken sleep adds up within a day; you may sleep on. */
 export const SLEEP_S = HOUR_S;
-/** Health (of 1000) that sleep gives back each second. */
-export const SLEEP_MEND_PER_S = 0.5;
+/** Health (of 1000) that sleep gives back each second: always less than hunger, or any one thing the ship runs out of, takes. */
+export const SLEEP_MEND_PER_S = 0.2;
 
 /** The ship has this many breakfasts for you. */
 export const SHIP_MEALS = 2;
@@ -89,7 +89,7 @@ export interface ShipDay {
   /** Day of the last meal from the ship's stores, and how many you have had. */
   served: number;
   meals: number;
-  /** Seconds slept this night. */
+  /** Seconds slept this day. */
   slept: number;
   /** Dawns seen aboard as a ghost, since last alive. */
   dawns: number;
@@ -119,8 +119,8 @@ export function taskState(d: ShipDay, id: TaskId, part: DayPart): TaskState {
       return d.done.includes('eat') ? 'open' : part === 'morning' ? 'later' : 'missed';
     case 'talk': return part === 'night' ? 'missed' : 'open';
     case 'water':
-    case 'engine': return 'open';
-    case 'sleep': return part === 'night' ? 'open' : 'later';
+    case 'engine':
+    case 'sleep': return 'open';
   }
 }
 
@@ -200,10 +200,10 @@ export class ShipDayLog {
     return true;
   }
 
-  /** `seconds` asleep, up to `now`. Counts only at night. Returns true when that makes the whole hour. */
+  /** `seconds` asleep, up to `now`. Returns true when that makes the whole hour. */
   sleep(seconds: number, now: number): boolean {
     const d = this.state;
-    if (!d || !(seconds > 0) || shipClock(now).part !== 'night') return false;
+    if (!d || !(seconds > 0)) return false;
     const slept = Math.min(SLEEP_S, d.slept + seconds);
     if (slept !== d.slept) this.set({ ...d, slept });
     return slept >= SLEEP_S && this.complete('sleep', now);
