@@ -1,6 +1,7 @@
 /**
  * CalendarBoard — the crew's wall calendar, on the galley side of the bridge
- * door: this month's days large, and all thirteen months beside it. A checked
+ * door: this month's picture and its days large, and all thirteen months beside
+ * them, each with its own small picture. A checked
  * day has a tick; today has a bright frame. It is redrawn only when the day
  * turns or somebody checks one off.
  */
@@ -10,11 +11,12 @@ import { getEarthPoseTime } from '@/lib/brain/earth';
 import { getRaven } from '@/lib/raven/ship/flight';
 import { CREW_CALENDAR } from '@/lib/raven/ship/shipLayout';
 import { MONTH_DAYS, MONTH_NAMES, getWorldClock, type WorldClock } from '@/lib/time/worldClock';
+import { drawMonth } from './monthArt';
 import { canvasTexture } from './RavenShip';
 
 const LOOK_S = 1;
 const W = 1280;
-const H = 800;
+const H = 1000;
 const INK = '#ffc56a';
 const SOFT = '#d2bf9f';
 const DIM = '#4a3a20';
@@ -45,19 +47,27 @@ function draw(g: CanvasRenderingContext2D, c: WorldClock, checked: ReadonlySet<n
   // This month, seven days to a row.
   const left = 50;
   const cell = 98;
-  g.fillStyle = INK;
+  const wide = 7 * cell - 8;
+  if (c.month === null) {
+    g.fillStyle = '#3a2a14';
+    g.fillRect(left, 40, wide, 290);
+  } else {
+    drawMonth(g, MONTH_NAMES[c.month - 1], left, 40, wide, 290, 0.96);
+  }
   g.textAlign = 'left';
-  font(76, 700);
-  g.fillText(c.month === null ? 'Year Day' : MONTH_NAMES[c.month - 1], left, 90);
-  g.textAlign = 'right';
-  g.fillStyle = SOFT;
+  g.shadowColor = 'rgba(0,0,0,0.85)';
+  g.shadowBlur = 14;
+  g.fillStyle = '#fff3dc';
+  font(80, 700);
+  g.fillText(c.month === null ? 'Year Day' : MONTH_NAMES[c.month - 1], left + 26, 156);
   font(38);
-  g.fillText(`Year ${c.year}`, left + 7 * cell - 8, 96);
+  g.fillText(`Year ${c.year}`, left + 30, 222);
+  g.shadowBlur = 0;
   const first = c.month === null ? YEAR_DAY : (c.month - 1) * MONTH_DAYS + 1;
   for (let i = 0; i < (c.month === null ? 1 : MONTH_DAYS); i++) {
     const day = first + i;
     const x = left + (i % 7) * cell;
-    const y = 158 + Math.floor(i / 7) * 118;
+    const y = 350 + Math.floor(i / 7) * 118;
     const now = day === c.dayOfYear;
     g.fillStyle = now ? '#3a2a14' : '#22170d';
     g.fillRect(x, y, cell - 8, 110);
@@ -75,36 +85,42 @@ function draw(g: CanvasRenderingContext2D, c: WorldClock, checked: ReadonlySet<n
   g.fillStyle = checked.has(c.dayOfYear) ? TICK : INK;
   g.textAlign = 'left';
   font(40);
-  g.fillText(checked.has(c.dayOfYear) ? 'Today is checked off' : 'Today is not checked off yet', left, 690);
+  g.fillText(checked.has(c.dayOfYear) ? 'Today is checked off' : 'Today is not checked off yet', left, 868);
   g.fillStyle = SOFT;
   font(32, 500);
-  g.fillText(`Day ${c.dayOfYear} of 365 · ${checked.size} checked this year`, left, 742);
+  g.fillText(`Day ${c.dayOfYear} of 365 · ${checked.size} checked this year`, left, 924);
 
   // The year: a row to a month, a dot to a day.
   const list = 790;
-  const dot = 10.2;
+  const names = list + 68;
+  const dots = list + 206;
+  const dot = 8.8;
   MONTH_NAMES.forEach((name, m) => {
-    const y = 66 + m * 50;
+    const y = 68 + m * 66;
     const here = c.month === m + 1;
     if (here) {
       g.fillStyle = '#3a2a14';
-      g.fillRect(list - 14, y - 23, W - list - 22, 46);
+      g.fillRect(list - 14, y - 32, W - list - 18, 64);
     }
+    drawMonth(g, name, list - 4, y - 28, 56, 56);
+    g.strokeStyle = here ? INK : '#6b5432';
+    g.lineWidth = 3;
+    g.strokeRect(list - 4, y - 28, 56, 56);
     g.textAlign = 'left';
     g.fillStyle = here ? INK : SOFT;
     font(31, here ? 700 : 500);
-    g.fillText(name, list, y);
+    g.fillText(name, names, y);
     for (let i = 0; i < MONTH_DAYS; i++) {
       const day = m * MONTH_DAYS + i + 1;
       g.fillStyle = checked.has(day) ? TICK : day === c.dayOfYear ? INK : day < c.dayOfYear ? '#7a6242' : DIM;
-      g.fillRect(list + 152 + i * dot, y - 11, dot - 3, 22);
+      g.fillRect(dots + i * dot, y - 13, dot - 2.6, 26);
     }
   });
   g.fillStyle = c.month === null ? INK : SOFT;
   font(31, c.month === null ? 700 : 500);
-  g.fillText('Year Day', list, 726);
+  g.fillText('Year Day', names, 926);
   g.fillStyle = checked.has(YEAR_DAY) ? TICK : c.month === null ? INK : DIM;
-  g.fillRect(list + 152, 715, dot - 3, 22);
+  g.fillRect(dots, 913, dot - 2.6, 26);
 }
 
 export function CalendarBoard() {
