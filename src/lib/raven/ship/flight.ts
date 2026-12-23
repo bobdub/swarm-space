@@ -112,6 +112,9 @@ const isUnit = (v: unknown): v is Vec3 =>
   Array.isArray(v) && v.length === 3 && v.every(isNum) && Math.abs(Math.hypot(v[0], v[1], v[2]) - 1) < 1e-3;
 const within = (x: unknown, low: number, high: number): x is number => isNum(x) && x >= low && x <= high;
 
+/** No world's ground lies further than this under its mean radius (m) where someone can stand or land. */
+const LOWEST_M = 30;
+
 /** Room for the epoch and clock of a peer whose clock runs a little ahead (s). */
 const AHEAD_S = 10;
 
@@ -130,7 +133,7 @@ export function decodeRaven(raw: unknown, now: number): RavenWire | null {
     if (!free || !within(o.r, 0, SPACE_EDGE_M + 200)) return null;
   } else {
     const world = WORLDS[realm];
-    if (!within(o.r, world.radius - 10, free ? world.far + 200 : world.radius + world.level + 100)) return null;
+    if (!within(o.r, world.radius - LOWEST_M, free ? world.far + 200 : world.radius + world.level + 100)) return null;
   }
   const lean = o.i;
   if (lean !== undefined && !(Array.isArray(lean) && lean.length === 3 && lean.every((x) => within(x, -4, 4)))) return null;
@@ -159,7 +162,7 @@ export function decodeWalk(world: unknown, raw: unknown): Walk | null {
   if (!isWorld(world) || world === 'earth' || !Array.isArray(raw) || raw.length !== 3 || !raw.every(isNum)) return null;
   const at = raw as Vec3;
   const { radius } = WORLDS[world];
-  return within(Math.hypot(...at), radius - 30, radius + PLANET_REACH_M) ? { world, at } : null;
+  return within(Math.hypot(...at), radius - LOWEST_M, radius + PLANET_REACH_M) ? { world, at } : null;
 }
 
 export function decodeAboard(raw: unknown): AboardWire | null {

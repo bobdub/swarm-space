@@ -752,6 +752,26 @@ describe('word of her in space', () => {
 let arrived = 0;
 
 describe('the planets', () => {
+  it('she can be told of wherever she may land, down to the lowest ground', () => {
+    const wire = { e: 1, b: 'pilot', m: 0, v: 0, c: 0, w: 0, l: 0, t: 1, s: 1 };
+    let low = Infinity;
+    for (const id of PLANET_IDS) {
+      for (let i = 0; i < 600; i++) {
+        const y = 1 - (2 * (i + 0.5)) / 600;
+        const s = Math.sqrt(1 - y * y);
+        const n: Vec3 = [s * Math.cos(i * 2.4), y, s * Math.sin(i * 2.4)];
+        const l = Math.hypot(n[0], n[2]);
+        const h: Vec3 = [-n[2] / l, 0, n[0] / l];
+        const { stand, why } = landingAt(n, h, [], WORLDS[id]);
+        if (why) continue;
+        const r = stand.pose.deckRadius;
+        low = Math.min(low, r - WORLDS[id].radius);
+        expect(decodeRaven({ ...wire, n, h, r, k: id }, 20), `${id} ${n}`).not.toBeNull();
+      }
+    }
+    expect(low).toBeLessThan(-10);
+  });
+
   it.each(PLANET_IDS)('%s: she flies there, lands upright, lets you walk in its own gravity, and goes home', (id) => {
     const w = inSpace();
     let top = 0;
