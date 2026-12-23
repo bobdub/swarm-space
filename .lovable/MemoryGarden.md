@@ -1752,6 +1752,14 @@ Before tending: the caretaker asked for the second half of the water plan: real 
 
 After tending: the water has no colour of its own any more. Its catalog entry now says how it bends light and how much red, green and blue each metre takes and scatters, from a published table. Light goes down to the sand and comes back changed: clear in the shallows, green over a few metres, deep blue where the floor falls away. The jetty's shadow lies on the sand, bent as the ray was bent. Polar ice floats and stays white. Boundaries, stated plainly: this is the clearest natural water, so the sea is darker offshore than before; things under it are tinted but not shifted by refraction; and the pond keeps its old look. It was seen in a software-drawn Brain by day, by night and from orbit; how it feels on a real screen is the caretaker's to judge.
 
+## December 24, 2026 — The raven comes down to stand among us
+Before tending: a painted cabin was laid over the world and called a ship; let her have weight,
+a ramp that meets the grass, and windows that show the very sea outside them.
+
+After tending: The Raven stands on her own legs beside the jetty, and the village is simply there
+through her glass. Her walls and her drawing are one set of numbers; her crew wait in four lamplit
+rooms; the trees have stepped back from her berth. She does not fly yet, and says so.
+
 ## December 23, 2026 — The volcano keeps its word
 Before tending: the caretaker fell into the volcano and woke in the village as if nothing had happened, while a shark, a dragon, hunger or deep water would have left a ghost. No field measurement was taken.
 
@@ -1762,10 +1770,7 @@ Before tending: the caretaker asked for the pond to be made real, with depth, wh
 
 After tending: the ground itself now dips into a hollow, shallow at the bank and just over two metres in the middle, and it holds the same water as the sea, only fresh and without a tide. You can wade in, and in the middle you float. The bed darkens with depth because the water takes the light; shadows lie on the bottom; the sky, the bird and a person on the far bank are in its surface. All ten fish swim, each round its own home, between the surface and the bed, in the same place for everyone. Boundaries, stated plainly: a scoop of water no longer empties the pond, but a fish that is caught is still gone until the world is loaded again; the fish do not yet feed, breed or flee; and this was seen in a software-drawn Brain, so real screens are the caretaker's to judge.
 
-## December 24, 2026 — The raven comes down to stand among us
-Before tending: a painted cabin was laid over the world and called a ship; let her have weight,
-a ramp that meets the grass, and windows that show the very sea outside them.
+## December 23, 2026 — A bed before the first night
+Before tending: the caretaker saw villagers standing frozen outside when they should have been asleep at home. The cause was read from the code and a replay of the village clock: a child born here was given three evenings to build its home, so for its first nights it lay down on its own doorstep. Older villagers also lingered at a spring for a few minutes after dark. No field measurement was taken.
 
-After tending: The Raven stands on her own legs beside the jetty, and the village is simply there
-through her glass. Her walls and her drawing are one set of numbers; her crew wait in four lamplit
-rooms; the trees have stepped back from her berth. She does not fly yet, and says so.
+After tending: a newborn works on its home straight through from its birth hour, day or night, about fifty real minutes, and only lies down once there is a roof. Everyone turns in a little earlier, nobody sets out for water late in the evening, and a dropped tool no longer calls a sleeper out of bed. Witnesses follow the eight founders and twenty-four children through two weeks of nights and find each one inside. Boundaries, stated plainly: a newborn's hut is no longer a three-day story, and this was checked in tests rather than watched in a live Brain.
