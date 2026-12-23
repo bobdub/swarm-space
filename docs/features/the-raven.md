@@ -17,7 +17,8 @@ Walk up to the front console and hold E (or press and hold the prompt) to take t
 joystick that walk you about now steer her:
 
 - W and S for speed, A and D to turn, Space or the up button to lift off and climb, C or the down button
-  to come down. Phones use the joystick and the two buttons.
+  to come down. The joystick and both buttons are on desktop and phone alike, at the lower right as at a
+  boat's wheel; the keys are there if you prefer them.
 - Over open, fairly flat, dry ground she lands, puts down her legs and ramp, and you can walk off. If she
   can't land there, she says why.
 - She rises over hills, trees and houses by herself, and stops climbing at the edge of the air.
