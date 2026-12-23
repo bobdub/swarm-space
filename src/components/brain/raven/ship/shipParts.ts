@@ -8,10 +8,11 @@
 import * as THREE from 'three';
 import {
   BOW_Z, BULKHEADS, BULKHEAD_T, BUNK, BUNKS_Z, BUNK_DOOR, CEILING, CHEST, CONSOLE, CORRIDOR_T, CORRIDOR_X,
-  BASIN, COUNTER, DESK, DOOR_H, DOOR_HALF, HULL_STATIONS, LOG_SCREEN, PILOT_SEAT, RAMP_HALF, RAMP_RAIL_ABOVE, RAMP_SLOPE,
-  REACTORS, REACTOR_R, SHOWER, SIDE_CONSOLE, STERN_Z, TREADMILL, VALVES, WALL_T, WEIGHTS, hullHalfWidthAt,
+  BASIN, COUNTER, DESK, DOOR_H, DOOR_HALF, HULL_STATIONS, LOG_SCREEN, EPISODE_SCREEN, PILOT_SEAT, RAMP_HALF, RAMP_RAIL_ABOVE, RAMP_SLOPE,
+  REACTORS, REACTOR_R, SHOWER, SIDE_CONSOLE, STERN_Z, TAVERN_DOOR, TREADMILL, VALVES, WALL_T, WEIGHTS, hullHalfWidthAt,
 } from '@/lib/raven/ship/shipLayout';
 import { BELLY_T } from '@/lib/raven/ship/berth';
+import { tavernDoorParts } from './tavernDoorParts';
 import { ball, box, loft, place, tube, type Part, type V3 } from './bake';
 
 const HULL = '#3b332e';
@@ -78,6 +79,8 @@ const RUN_WINDOWS: Opening[][] = [
   [{ from: 0.4, to: 2.75, low: 1.1, high: 2.7 }],
   [{ from: 0.35, to: 4.85, low: 1.1, high: 2.85 }],
 ];
+/** To starboard the tavern door takes the after end of the bridge's window. */
+const BRIDGE_WINDOW_STARBOARD: Opening[] = [{ from: 3.2, to: 4.85, low: 1.1, high: 2.85 }];
 
 /** A flat plate the shape of the deck, `grow` wider all round. */
 function deckPlate(top: number, thick: number, colour: string, grow: number): Part {
@@ -192,7 +195,7 @@ function shell(glass: Glass[]): Part[] {
     for (let i = 0; i + 1 < HULL_STATIONS.length; i++) {
       const p = HULL_STATIONS[i];
       const q = HULL_STATIONS[i + 1];
-      parts.push(...wallRun({ x: side * p.half, z: p.z }, { x: side * q.half, z: q.z }, RUN_WINDOWS[i], side, glass));
+      parts.push(...wallRun({ x: side * p.half, z: p.z }, { x: side * q.half, z: q.z }, side === 1 && i === 4 ? BRIDGE_WINDOW_STARBOARD : RUN_WINDOWS[i], side, glass));
     }
     // Stern wall, either side of the ramp.
     const w = HULL_STATIONS[0].half + WALL_T - RAMP_HALF;
@@ -294,6 +297,7 @@ function bridge(): Part[] {
       parts.push(tube(0.24, 0.24, 0.1, LEATHER, [side * 2.75, 0.52, z]), tube(0.05, 0.14, 0.48, '#1b1612', [side * 2.75, 0.24, z]));
     }
   }
+  parts.push(...place(tavernDoorParts(), [TAVERN_DOOR.x, 0, TAVERN_DOOR.z], TAVERN_DOOR.turn));
   // The ship log's stand. Its lit page is drawn separately.
   parts.push(...place([
     box([0.16, 1.2, 0.12], RIB, [0, 0.6, -0.08]),
@@ -466,6 +470,12 @@ function bunks(): Part[] {
   }
   // The board the star chart hangs on
   parts.push(box([1.7, 1.25, 0.05], '#1a1c30', [2.4, 1.85, 5.86]), box([1.8, 1.35, 0.03], BRASS, [2.4, 1.85, 5.875]));
+  // The DWMW screen's frame. Its picture is drawn separately.
+  const e = EPISODE_SCREEN;
+  parts.push(
+    box([e.width + 0.16, e.height + 0.16, 0.05], BRASS, [e.x, e.y, e.z + 0.025]),
+    box([e.width + 0.04, e.height + 0.04, 0.03], '#0c0805', [e.x, e.y, e.z + 0.045]),
+  );
   // Lord Edworthy's desk: letters, a flask and a very long list
   const dx = (DESK.x0 + DESK.x1) / 2;
   parts.push(

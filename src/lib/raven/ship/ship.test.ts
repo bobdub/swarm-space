@@ -7,7 +7,7 @@ import { wildPatch, wildPatchesNear } from '@/lib/brain/nature/wildLand';
 import { earthToShip, getRavenBerth, groundUnderShip, isUnderRaven, shipToEarth } from './berth';
 import { ravenDeck } from './shipDeck';
 import {
-  BOW_Z, CREW_SPOTS, LOG_SCREEN, RAMP_HALF, RAMP_SLOPE, SHIP_ROOMS, STERN_Z,
+  BOW_Z, CREW_SPOTS, EPISODE_SCREEN, LOG_SCREEN, RAMP_HALF, RAMP_SLOPE, SHIP_ROOMS, STERN_Z, TAVERN_DOOR, TAVERN_LANDING,
   confineInShip, deckHeightAt, hullHalfWidthAt, roomAt, shipCameraReach,
 } from './shipLayout';
 
@@ -127,6 +127,21 @@ describe('walking aboard', () => {
     for (const v of [0.05, 0.5, 0.9]) expect(confineInShip(3, STERN_Z + v, 0, R, rampLength)!.z).toBeLessThan(STERN_Z - R);
     expect(confineInShip(3, STERN_Z + 0.5, -3, R, rampLength)).toBeNull();
     expect(deckHeightAt(RAMP_HALF + 0.5, STERN_Z + 1, rampLength)).toBeNull();
+  });
+
+  it('lets you walk up to the tavern door and the DWMW screen, and back out again', () => {
+    const door = walk({ x: 0, z: -9 }, { x: 0.8, z: -13.2 });
+    const at = walk(door, { x: TAVERN_DOOR.x - 0.7, z: TAVERN_DOOR.z });
+    expect(roomAt(at.x, at.z)).toBe('bridge');
+    expect(Math.hypot(at.x - TAVERN_DOOR.x, at.z - TAVERN_DOOR.z)).toBeLessThan(1.2);
+    const screen = walk({ x: 0, z: 2 }, { x: EPISODE_SCREEN.x, z: 2 });
+    const near = walk(screen, { x: EPISODE_SCREEN.x, z: -0.6 });
+    expect(roomAt(near.x, near.z)).toBe('bunks');
+    expect(near.z - EPISODE_SCREEN.z).toBeLessThan(1.6);
+    // Set down through the door, you stand clear of everything and can walk out to the galley.
+    expect(confineInShip(TAVERN_LANDING.x, TAVERN_LANDING.z, 0, R, rampLength)).toBeNull();
+    const out = walk(walk(TAVERN_LANDING, { x: 0.8, z: -13.2 }), { x: 0, z: -6 });
+    expect(roomAt(out.x, out.z)).toBe('galley');
   });
 
   it('leaves room to reach the ship log and every one of the crew', () => {

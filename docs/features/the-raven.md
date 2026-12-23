@@ -11,6 +11,23 @@ in them. Walk up to someone and hold E (or press and hold the prompt) until the 
 fills to talk, the same way you raise a building. On the bridge, the **ship log** stand opens the
 voyage: everyday goals that earn stars and move the story on. Walking away closes it.
 
+## The tavern door
+
+On the bridge's starboard wall, ahead of you as you walk in, is a wooden door signed **TAVERN**. Hold E (or the
+prompt) and you step into The Green Cat & Red Dragon, the real pub in the village. The same door stands on
+the pub's east wall, signed **THE RAVEN**, and brings you back to the bridge wherever she is, in the air too. If you
+leave her flying with nobody aboard, she goes home by herself as usual.
+
+Once your voyage follows Bob's paw prints, they run from the bunk under the star chart to the door, and on from
+the door to the pub's counter, and the lamp over it turns green. Only you see your own prints.
+
+## The DWMW screen
+
+On the forward wall of the starboard bunk room, across from the star chart, a screen plays Dude, Where's My Wallet?
+over the whole window: every episode, oldest first. **Back to the ship** or Esc closes it and stops the episode.
+It is also in the ship log, under **Watch DWMW**. Watching is just for you: it is not shared like the pub's screen
+upstairs, nothing about it is saved, and it earns nothing.
+
 ## Flying her
 
 Walk up to the front console and hold E (or press and hold the prompt) to take the controls. The keys and
@@ -76,14 +93,16 @@ The tasks are practice: nothing is paid, and missing one costs nothing yet.
 - She is drawn part way between two physics ticks, exactly as bodies are (`renderBlend` in `uqrcPhysics.ts`).
   Draw anything aboard inside her group or it will shake at speed.
 - `src/lib/raven/ship/shipDay.ts`: the tasks and the food, one save per account on this device.
+- `src/lib/raven/ship/tavernDoor.ts`: the door between the bridge and the pub. Going through moves only your own
+  body; `TavernDoorAshore.tsx` draws the pub's side and `PubGameLayer` prompts for it like the rest of the pub.
 - `src/lib/raven/ship/shipDeck.ts`: registers her with `sea/deckSupport.ts`, the same surfaces as the jetty,
   the boats and the pub's upstairs, so the floor, other people's feet and the camera agree.
 - `src/components/brain/raven/ship/`: the drawing, baked into a few meshes. Windows are real gaps in the
   hull. Lamplight is part of her material; do not add point lights, which every surface in the world pays for.
 - Wild trees and boulders keep clear of her berth (`isUnderRaven` in `nature/wildLand.ts`).
 
-Not yet: stations for six, space, and rewards for the ship's day. The tavern has no room aboard yet, so
-its story is told in the ship log.
+Not yet: stations for six, space, and rewards for the ship's day. The tavern
+chapter's story (the floorboard and its clues) is still told in the ship log, not in the pub itself.
 
 ## Switching it off
 

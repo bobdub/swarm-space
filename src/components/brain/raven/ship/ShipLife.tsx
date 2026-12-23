@@ -16,17 +16,20 @@ import { usePrefs } from '@/lib/raven/prefs';
 import type { CrewMind, Remark } from '@/lib/raven/ship/crewMind';
 import type { RavenFlight } from '@/lib/raven/ship/flight';
 import { shipMealToday, type ShipDay, type ShipDayLog } from '@/lib/raven/ship/shipDay';
-import { CREW_SPOTS, LOG_SCREEN, STATIONS, roomAt, type AboardCrewId, type StationId } from '@/lib/raven/ship/shipLayout';
+import { CREW_SPOTS, EPISODE_SCREEN, LOG_SCREEN, STATIONS, TAVERN_DOOR, roomAt, type AboardCrewId, type StationId } from '@/lib/raven/ship/shipLayout';
 import { talkLines } from '@/lib/raven/talk';
 import { nextTalk } from '@/lib/raven/talkCount';
 import type { Voyage } from '@/lib/raven/voyage';
 import { headHeight } from './crewParts';
 
-type Spot = { id: AboardCrewId | StationId | 'log'; name: string; x: number; y: number; z: number; reach?: number };
+type Spot = { id: AboardCrewId | StationId | 'log' | 'tavern' | 'screen'; name: string; x: number; y: number; z: number; reach?: number };
 
 const SPOTS: readonly Spot[] = [
   ...CREW_SPOTS.map((c) => ({ id: c.id, name: c.name, x: c.x, y: c.y + headHeight(c.id), z: c.z })),
   { id: 'log', name: 'Ship log', x: LOG_SCREEN.x, y: 2.05, z: LOG_SCREEN.z },
+  // A step in from the hull, so it counts as in the room.
+  { id: 'tavern', name: 'Tavern door', x: TAVERN_DOOR.x - 0.2, y: 1.5, z: TAVERN_DOOR.z, reach: 1.9 },
+  { id: 'screen', name: 'DWMW screen', x: EPISODE_SCREEN.x, y: 1, z: EPISODE_SCREEN.z + 0.1 },
   ...STATIONS.map((s) => ({ ...s, name: '' })),
 ];
 /** How long (s) each station takes. */
@@ -47,6 +50,7 @@ function stationOffer(id: StationId, day: ShipDay | null, underWay: boolean, tak
   if (id === 'eat') return { label: shipMealToday(day) ? 'Hold to eat the ship’s stew' : DOING.eat.ask, ready: true };
   return day.done.includes(id) ? { label: DOING[id].done, ready: false } : { label: DOING[id].ask, ready: true };
 }
+const PLACES = { log: 'Hold to read the ship log', tavern: 'Hold to go to the tavern', screen: 'Hold to watch DWMW' };
 /** How close (m) you must stand, in the same room. */
 const REACH_M = 2.6;
 const HOLD_M = 0.4;
@@ -77,6 +81,10 @@ export interface ShipLifeProps {
   logOpen: boolean;
   onOpenLog: () => void;
   onCloseLog: () => void;
+  /** Go through the door to the tavern. */
+  onTavern: () => void;
+  /** Play DWMW from the bunk room's screen. */
+  onOpenScreen: () => void;
   flight: RavenFlight;
   day: ShipDayLog;
   /** The station being worked this moment, or null. */
@@ -85,7 +93,7 @@ export interface ShipLifeProps {
   busy: boolean;
 }
 
-export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLog, flight, day, onWork, busy }: ShipLifeProps) {
+export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLog, onTavern, onOpenScreen, flight, day, onWork, busy }: ShipLifeProps) {
   const [near, setNear] = useState<Spot | null>(null);
   const [said, setSaid] = useState<Line[] | null>(null);
   const [meal, setMeal] = useState<string | null>(null);
@@ -104,6 +112,8 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
   const act = useCallback(() => {
     if (!near) return;
     if (near.id === 'log') return onOpenLog();
+    if (near.id === 'tavern') return onTavern();
+    if (near.id === 'screen') return onOpenScreen();
     if (near.id === 'pilot') { flight.takeControls(); return; }
     if (near.id === 'eat') return setMeal(day.eat().text);
     if (isStation(near.id)) { day.complete(near.id); return; }
@@ -114,7 +124,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     remark.current = noticed && { ...noticed, who: near.id, at: Date.now() };
     setSaid(noticed?.lines ?? talkLines(near.id, voyage, nextTalk(near.id), prefs));
     day.complete('talk');
-  }, [near, voyage, mind, prefs, onOpenLog, flight, day]);
+  }, [near, voyage, mind, prefs, onOpenLog, onTavern, onOpenScreen, flight, day]);
 
   const station = near && isStation(near.id) ? stationOffer(near.id, today, underWay, taken) : null;
   const ready = !station || station.ready;
@@ -188,7 +198,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     };
   }, []);
 
-  const label = !near ? '' : station ? station.label : near.id === 'log' ? 'Hold to read the ship log' : said ? 'Hold for more' : `Hold to talk to ${near.name}`;
+  const label = !near ? '' : station ? station.label : near.id in PLACES ? PLACES[near.id as keyof typeof PLACES] : said ? 'Hold for more' : `Hold to talk to ${near.name}`;
   return (
     <group ref={group}>
       {near && (

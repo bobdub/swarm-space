@@ -283,6 +283,8 @@ export class RavenFlight {
   private listeners = new Set<() => void>();
   private lastAngle: number | null = null;
   private faceBow = false;
+  /** Ashore: the way to turn the view (rad from the village's north, to the left), after the tavern door. */
+  private faceAshore: number | null = null;
   private drawn: DrawnPose | null = null;
 
   constructor(berth: Berth, private selfId: () => string, private peerId: () => string = selfId) {
@@ -664,16 +666,42 @@ export class RavenFlight {
     this.boardingFor -= dt;
     const body = physics.getBody(this.selfId());
     if (body && this.voyage() !== null) {
-      const w = this.standOn({ ...this.boarding, y: Math.max(0, this.boarding.y), z: Math.min(STERN_Z - 0.5, this.boarding.z) });
-      const earth = getEarthPose();
-      const l = quatRotate(earth.invSpinQuat, [w[0] - earth.center[0], w[1] - earth.center[1], w[2] - earth.center[2]]);
-      body.pos = [...w];
-      body.prevPos = [...w];
-      body.vel = [0, 0, 0];
-      body.local = [l[0], l[1], l[2]];
-      body.prevLocal = [l[0], l[1], l[2]];
+      this.put(body, { ...this.boarding, y: Math.max(0, this.boarding.y), z: Math.min(STERN_Z - 0.5, this.boarding.z) });
       this.boarding = null;
     } else if (this.boardingFor < 0) this.boarding = null;
+  }
+
+  /** Set a body down aboard, at rest. */
+  private put(body: NonNullable<ReturnType<UqrcPhysics['getBody']>>, spot: AboardWire): void {
+    const w = this.standOn(spot);
+    const earth = getEarthPose();
+    const l = quatRotate(earth.invSpinQuat, [w[0] - earth.center[0], w[1] - earth.center[1], w[2] - earth.center[2]]);
+    body.pos = [...w];
+    body.prevPos = [...w];
+    body.vel = [0, 0, 0];
+    body.local = [l[0], l[1], l[2]];
+    body.prevLocal = [l[0], l[1], l[2]];
+  }
+
+  // ── The tavern door (tavernDoor.ts) ───────────────────────────────
+
+  /** The player steps aboard at `spot`, wherever she is, facing the bow. */
+  stepAboard(physics: Pick<UqrcPhysics, 'getBody'>, spot: AboardWire): boolean {
+    const body = physics.getBody(this.selfId());
+    if (!body) return false;
+    this.put(body, spot);
+    this.self = { id: this.selfId(), ...spot };
+    this.lastAngle = null;
+    this.faceAshore = null;
+    this.faceBow = true;
+    return true;
+  }
+
+  /** The player has just been set down ashore: turn their view to `face`. */
+  steppedAshore(face: number): void {
+    this.self = null;
+    this.faceBow = false;
+    this.faceAshore = face;
   }
 
   // ── Drawing and the view ──────────────────────────────────────────
@@ -699,7 +727,7 @@ export class RavenFlight {
     if (!this.self) {
       this.lastAngle = null;
       this.faceBow = false;
-      return { turn: 0, face: null };
+      return { turn: 0, face: this.faceAshore };
     }
     const h = quatRotate(getEarthPose().spinQuat, this.drawing().heading);
     const angle = Math.atan2(dot(h, right), dot(h, ahead));
@@ -709,7 +737,10 @@ export class RavenFlight {
     return { turn, face: this.faceBow ? -angle : null };
   }
 
-  faced(): void { this.faceBow = false; }
+  faced(): void {
+    this.faceBow = false;
+    this.faceAshore = null;
+  }
 }
 
 /** Height (m above sea level) of ground, water or a deck at a point: what she must stay above. */

@@ -8,9 +8,10 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import type { CabinScene } from '@/lib/raven/boarding';
 import { groundUnderShip, type Berth } from '@/lib/raven/ship/berth';
-import { BULKHEADS, BULKHEAD_T, CEILING, CREW_SPOTS, DOOR_H, LOG_SCREEN, RAMP_HALF, SHIP_ROOMS, SHOWER, STERN_Z, WALL_T, hullHalfWidthAt } from '@/lib/raven/ship/shipLayout';
+import { BULKHEADS, BULKHEAD_T, CEILING, CREW_SPOTS, DOOR_H, EPISODE_SCREEN, LOG_SCREEN, RAMP_HALF, SHIP_ROOMS, SHOWER, STERN_Z, TAVERN_DOOR, WALL_T, hullHalfWidthAt } from '@/lib/raven/ship/shipLayout';
 import { bake, type Finish, type Part, type V3 } from './bake';
 import { crewParts } from './crewParts';
+import { DOOR_SIGN_AT, SHIP_TRAIL, doorLampParts, pawParts } from './tavernDoorParts';
 import { LOG_TURN, SHOWER_HEAD, chestParts, flyingParts, landingParts, shipParts } from './shipParts';
 
 /** How much of a surface's own colour shows with no daylight on it: the lamps' share, indoors and out. */
@@ -55,7 +56,7 @@ function useBaked(build: () => Part[], deps: unknown[]) {
   return baked;
 }
 
-function Baked({ build, deps }: { build: () => Part[]; deps: unknown[] }) {
+export function Baked({ build, deps }: { build: () => Part[]; deps: unknown[] }) {
   const baked = useBaked(build, deps);
   const m = shipMaterials();
   return (
@@ -90,6 +91,7 @@ export function RavenShip({ landed, scene, motion, showering }: { landed: Berth 
   const chart = scene ? `${scene.chart.join()}|${scene.chartRanks.join()}` : '';
   const chestOpen = scene?.chestOpen ?? false;
   const lamps = scene?.bridgeLamps ?? 0;
+  const trail = scene?.pawTrail ?? false;
   return (
     <group name="the-raven">
       <Baked build={() => drawing.parts} deps={[drawing]} />
@@ -97,6 +99,11 @@ export function RavenShip({ landed, scene, motion, showering }: { landed: Berth 
       {showering && <Water motion={motion} />}
       <Baked build={() => chestParts(chestOpen)} deps={[chestOpen]} />
       <Baked build={() => [...(scene ? starChart(scene) : []), ...jobLamps(lamps)]} deps={[chart, lamps]} />
+      {trail && <Baked build={() => pawParts(SHIP_TRAIL, 0.022)} deps={[]} />}
+      <group position={[TAVERN_DOOR.x, 0, TAVERN_DOOR.z]} rotation-y={TAVERN_DOOR.turn} name="tavern-door">
+        <Baked build={() => doorLampParts(trail)} deps={[trail]} />
+        <Sign text="TAVERN" at={DOOR_SIGN_AT} width={1.3} />
+      </group>
       {drawing.glass.map((g, i) => (
         <mesh key={i} position={g.at} rotation-y={g.turnY} material={glass}>
           <planeGeometry args={[g.width, g.height]} />
@@ -114,6 +121,7 @@ export function RavenShip({ landed, scene, motion, showering }: { landed: Berth 
       <Sign text="GYM" at={[-hullHalfWidthAt(-3.6) + 0.04, 1.7, -3.6]} width={0.9} turnY={Math.PI / 2} />
       <Sign text="STAR CHART" at={[2.4, 2.6, 5.83]} width={1.2} turnY={Math.PI} />
       <LogPage />
+      <EpisodeScreen />
       {CREW_SPOTS.map((c, i) => (
         <group key={c.id} position={[c.x, c.y, c.z]} rotation-y={c.turn} name={`crew-${c.id}`}>
           <Breathing motion={motion} phase={i * 1.3}>
@@ -176,7 +184,7 @@ function canvasTexture(width: number, height: number, draw: (g: CanvasRenderingC
   return t;
 }
 
-function Sign({ text, at, width, turnY = 0 }: { text: string; at: V3; width: number; turnY?: number }) {
+export function Sign({ text, at, width, turnY = 0 }: { text: string; at: V3; width: number; turnY?: number }) {
   const map = useMemo(() => canvasTexture(512, 88, (g) => {
     g.fillStyle = '#170f08';
     g.fillRect(0, 0, 512, 88);
@@ -220,5 +228,34 @@ function LogPage() {
       <planeGeometry args={[0.92, 0.61]} />
       <meshBasicMaterial map={map} toneMapped={false} />
     </mesh>
+  );
+}
+
+/** The DWMW screen in the bunk room: a still of the ship and a play button. Holding the prompt plays it (`EpisodeCinema`). */
+function EpisodeScreen() {
+  const { x, y, z, width, height } = EPISODE_SCREEN;
+  const still = useMemo(() => {
+    const t = new THREE.TextureLoader().load('/raven/scenes/raven-hull.webp');
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }, []);
+  useEffect(() => () => still.dispose(), [still]);
+  const play = useMemo(() => new THREE.Shape([[-0.13, -0.17], [0.19, 0], [-0.13, 0.17]].map(([a, b]) => new THREE.Vector2(a, b))), []);
+  return (
+    <group position={[x, y, z + 0.07]} name="episode-screen">
+      <mesh>
+        <planeGeometry args={[width, height]} />
+        <meshBasicMaterial map={still} toneMapped={false} />
+      </mesh>
+      <mesh position={[0, 0, 0.01]}>
+        <circleGeometry args={[0.3, 32]} />
+        <meshBasicMaterial color="#140e08" transparent opacity={0.75} />
+      </mesh>
+      <mesh position={[0, 0, 0.02]}>
+        <shapeGeometry args={[play]} />
+        <meshBasicMaterial color="#ffc56a" toneMapped={false} />
+      </mesh>
+      <Sign text="WATCH DWMW" at={[0, height / 2 + 0.24, 0]} width={1.5} />
+    </group>
   );
 }

@@ -24,6 +24,7 @@ import { PubScreenPanel } from '@/components/pub/PubScreenPanel';
 import { PubScreenBar } from '@/components/pub/PubScreenBar';
 import { setPubScreenName, usePubScreenLocal } from '@/lib/pub/pubScreenLocal';
 import { usePubScreen } from '@/lib/pub/pubScreenStore';
+import { boardFromTavern, isRavenDoorTable } from '@/lib/raven/ship/tavernDoor';
 import { isSeated, leaveSeat, takeSeatAt } from '@/lib/pub/seating';
 import { getSeatPose, subscribeSeat } from '@/lib/pub/seatStore';
 import { barTableForStool, isBarStoolTable } from '@/lib/pub/barStools';
@@ -94,6 +95,8 @@ export function PubGameLayer({
     }
     // The remote is not a table either: it never takes your seat or your game.
     if (nearTableId.startsWith('pub:screen:')) { setRemoteOpen(true); return; }
+    // The Raven's door is a way out, not a game.
+    if (isRavenDoorTable(nearTableId)) { boardFromTavern(); return; }
     orderedFromStool.current = atStool ? openTableId : null;
     setOpenTableId(nearTableId);
   }, [nearTableId, selfId, atStool, openTableId]);
