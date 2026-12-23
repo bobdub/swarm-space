@@ -7,6 +7,10 @@ import { useSyncExternalStore } from 'react';
 export interface CellInspection {
   /** 'resting' when this device has paused cell life (call, hidden tab, strain). */
   state: 'live' | 'resting' | 'waking';
+  /** A walker on the first shore, rather than a cell in the sea. */
+  onLand: boolean;
+  /** Still the species that first came ashore, not one that arose on land since. */
+  firstSpecies: boolean;
   species: string;
   lineage: string;
   generation: number;

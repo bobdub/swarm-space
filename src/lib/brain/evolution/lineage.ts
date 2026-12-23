@@ -16,10 +16,10 @@
  */
 import {
   BRANCH_BASE, BRANCH_FRACTION, BRANCH_MIN_SHARE, BRANCH_SPIKE, CHEM_GAIN, COMPETE, EPOCH_TICKS, HAZARD,
-  HET_GAIN, KAPPA, MAX_LINEAGES, MIN_SHARE, PREDATION, REPRO_RATE, SELECT, SHARE_DRIFT, SPECIES_DIVERGENCE, SPECIES_MIN_EPOCHS,
+  HET_GAIN, KAPPA, LANDING_SHARE, MAX_LINEAGES, MIN_SHARE, PREDATION, REPRO_RATE, SELECT, SHARE_DRIFT, SPECIES_DIVERGENCE, SPECIES_MIN_EPOCHS,
   VIABLE_SHARE,
 } from './constants';
-import { MEAN_DAYLIGHT, type NurseryEnv } from './environment';
+import { MEAN_DAYLIGHT, type Founder, type NurseryEnv } from './environment';
 import {
   D_CHEM, D_CHEMFLUX, D_EFIS, D_EMIN, D_GAMMA, D_HET, D_INTAKE, D_LIFESPAN, D_LIGHT, D_RISK, D_VIABLE,
   DERIVED, baseGenome, derive,
@@ -81,12 +81,70 @@ function baseLineage(env: NurseryEnv, epoch: number): Lineage {
   };
 }
 
-/** Epoch 0 of a nursery: base cells only. */
+/** The walker that came ashore, as the first lineage of a shore. */
+function landedLineage(env: NurseryEnv, f: Founder, epoch: number): Lineage {
+  const genome = Float64Array.from(f.genome);
+  return {
+    id: hash32(f.lineageId, env.seed, epoch, 0x1a2d),
+    parentId: f.lineageId,
+    rootId: BASE_CELL_ID,
+    speciesId: f.speciesId,
+    speciesParentId: f.speciesId,
+    genome,
+    ancestor: genome,
+    share: LANDING_SHARE,
+    generation: f.generation,
+    bornEpoch: epoch,
+    divergence: 0,
+    viableEpochs: 0,
+    depth: f.depth + 1,
+  };
+}
+
+function firstLineage(env: NurseryEnv, epoch: number): Lineage {
+  return env.founder ? landedLineage(env, env.founder, epoch) : baseLineage(env, epoch);
+}
+
+/** The start of a nursery: base cells at epoch 0, or on a shore the walker at its landing. */
 export function genesisCheckpoint(env: NurseryEnv): Checkpoint {
-  return { epoch: 0, lineages: [baseLineage(env, 0)], speciations: 0, extinctions: 0 };
+  const epoch = env.founder ? env.founder.epoch : 0;
+  return { epoch, lineages: [firstLineage(env, epoch)], speciations: 0, extinctions: 0 };
 }
 
 const row = new Float64Array(DERIVED * MAX_LINEAGES);
+
+/** What light, chemicals and other cells offer once those living here have had their share. */
+function foodFields(env: NurseryEnv, dP: number, dC: number, dH: number, occupancy: number) {
+  return {
+    fP: (env.latLight * MEAN_DAYLIGHT * 3) / (1 + COMPETE * dP),
+    fC: CHEM_GAIN / (1 + COMPETE * dC),
+    fH: (HET_GAIN * occupancy) / (1 + COMPETE * dH),
+  };
+}
+
+/** Births and deaths per tick of the body derived at `d[o…]`, and whether it can live here at all. */
+function vitalRates(d: Float64Array, o: number, fP: number, fC: number, fH: number, dH: number) {
+  const phi = d[o + D_LIGHT] * fP * MEAN_DAYLIGHT + d[o + D_CHEM] * d[o + D_CHEMFLUX] * fC + d[o + D_HET] * fH;
+  const steady = (KAPPA * d[o + D_INTAKE] * phi) / d[o + D_GAMMA];
+  const viable = d[o + D_VIABLE] > 0 && steady >= d[o + D_EMIN];
+  const surplus = steady / d[o + D_EFIS] - 1;
+  const repro = viable && surplus > 0 ? (surplus > 1 ? 1 : surplus) * REPRO_RATE : 0;
+  const death = HAZARD * (1 + PREDATION * dH) * d[o + D_RISK] + 1 / d[o + D_LIFESPAN] + (viable ? 0 : 0.2);
+  return { viable, repro, death };
+}
+
+/**
+ * Could this genome settle `env` alone, holding `share` of it? True when
+ * its body can live there, it can feed there, and births outrun deaths.
+ */
+export function canSettle(genome: Float64Array, env: NurseryEnv, share: number): boolean {
+  const d = new Float64Array(DERIVED);
+  derive(genome, 0, env, d, 0);
+  const dH = share * d[D_HET];
+  const { fP, fC, fH } = foodFields(env, share * d[D_LIGHT], share * d[D_CHEM], dH, share);
+  const { viable, repro, death } = vitalRates(d, 0, fP, fC, fH, dH);
+  return viable && repro > death;
+}
 
 /** One epoch of selection, extinction, branching and speciation. Pure. */
 export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
@@ -102,9 +160,7 @@ export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
     dH += s * row[i * DERIVED + D_HET];
     occupancy += s;
   }
-  const fP = (env.latLight * MEAN_DAYLIGHT * 3) / (1 + COMPETE * dP);
-  const fC = CHEM_GAIN / (1 + COMPETE * dC);
-  const fH = (HET_GAIN * occupancy) / (1 + COMPETE * dH);
+  const { fP, fC, fH } = foodFields(env, dP, dC, dH, occupancy);
 
   // Selection: energy taken in against energy spent decides who holds more.
   const next: Lineage[] = [];
@@ -112,12 +168,7 @@ export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
   for (let i = 0; i < n; i++) {
     const o = i * DERIVED;
     const l = src[i];
-    const phi = row[o + D_LIGHT] * fP * MEAN_DAYLIGHT + row[o + D_CHEM] * row[o + D_CHEMFLUX] * fC + row[o + D_HET] * fH;
-    const steady = (KAPPA * row[o + D_INTAKE] * phi) / row[o + D_GAMMA];
-    const viable = row[o + D_VIABLE] > 0 && steady >= row[o + D_EMIN];
-    const surplus = steady / row[o + D_EFIS] - 1;
-    const repro = viable && surplus > 0 ? (surplus > 1 ? 1 : surplus) * REPRO_RATE : 0;
-    const death = HAZARD * (1 + PREDATION * dH) * row[o + D_RISK] + 1 / row[o + D_LIFESPAN] + (viable ? 0 : 0.2);
+    const { viable, repro, death } = vitalRates(row, o, fP, fC, fH, dH);
     let net = (repro - death) * EPOCH_TICKS * SELECT;
     net = net < -0.6 ? -0.6 : net > 1 ? 1 : net;
     // Luck: with so few cells, a lineage's share also wanders by chance.
@@ -190,8 +241,9 @@ export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
     speciations++;
   }
 
-  // An empty nursery is seeded by the base cell again, never by a landmark.
-  if (alive.length === 0) alive = [baseLineage(env, epoch + 1)];
+  // An empty nursery is seeded by the base cell again (an empty shore by the
+  // same walker from the sea), never by a landmark.
+  if (alive.length === 0) alive = [firstLineage(env, epoch + 1)];
   return { epoch: epoch + 1, lineages: alive, speciations, extinctions };
 }
 
