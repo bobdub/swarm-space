@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Html } from '@react-three/drei';
 import { BuilderBlockView } from '@/components/brain/builder/BuilderBlockView';
+import { usePondFish } from '@/components/brain/nature/usePondFish';
 import { useBlockList } from '@/components/brain/builder/useBlockList';
 import type { BuilderBlock } from '@/lib/brain/builderBlockEngine';
 import { getHeldTool, subscribeHeldTool } from '@/lib/world/heldToolStore';
@@ -63,6 +64,12 @@ export function WorldToolTargetsLayer() {
   );
 }
 
+/** Carries a fish's click box along with the fish; its middle is the fish's. */
+function WithFish({ block, h, children }: { block: BuilderBlock; h: number; children: ReactNode }) {
+  const ref = usePondFish(block);
+  return <group ref={ref}><group position={[0, -h / 2, 0]}>{children}</group></group>;
+}
+
 function NatureTarget({ block: listed, selected }: { block: BuilderBlock; selected: boolean }) {
   // Read size and label from the live block the view hands us: a seed that
   // grows into a tree is upgraded in place, and this list no longer
@@ -72,11 +79,14 @@ function NatureTarget({ block: listed, selected }: { block: BuilderBlock; select
       {(block) => {
         const [w, h, d] = colliderFor(block.kind);
         const label = labelFor(block.kind);
-        return (
+        const box = (
           <group>
             <mesh
+              userData={{ natureTarget: block.kind }}
               position={[0, h / 2, 0]}
               onClick={(e) => {
+                // A fish seen through the water is what was clicked, not the water over it.
+                if (block.kind === 'water' && e.intersections.some((i) => i.eventObject.userData.natureTarget === 'fish')) return;
                 e.stopPropagation();
                 setToolTarget(selected ? null : {
                   kind: 'nature',
@@ -98,6 +108,7 @@ function NatureTarget({ block: listed, selected }: { block: BuilderBlock; select
             )}
           </group>
         );
+        return block.kind === 'fish' ? <WithFish block={block} h={h}>{box}</WithFish> : box;
       }}
     </BuilderBlockView>
   );

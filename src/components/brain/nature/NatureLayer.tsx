@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, useThree } from '@react-three/fiber';
 import { BuilderBlockView } from '@/components/brain/builder/BuilderBlockView';
+import { usePondFish } from '@/components/brain/nature/usePondFish';
 import { useBlockList } from '@/components/brain/builder/useBlockList';
 import { blockOffsetInFrame } from '@/lib/brain/blockFrame';
 import { beePoseAt, nearestFlowers, type V3 } from '@/lib/brain/nature/beeFlight';
@@ -140,11 +141,13 @@ function NaturePiece({ block }: { block: BuilderBlock }) {
   const spec = NATURE_CATALOG[kind];
   const color = natureColor(spec);
   switch (kind) {
-    case 'water': return <Water color={color} />;
+    // The pond is drawn as ground and water (EarthBody, pondCarve.ts); its
+    // blocks are only what a bucket scoops.
+    case 'water': return null;
     case 'grass': return <Grass color={color} />;
     case 'flower': return <Flower color={color} block={block} />;
     case 'tree': return <Tree color={color} block={block} />;
-    case 'fish': return <Fish color={color} sex={(block.meta?.sex as string) ?? 'female'} />;
+    case 'fish': return <Fish block={block} color={color} sex={(block.meta?.sex as string) ?? 'female'} />;
     // Keyed by host tree so a hive that moved house starts fresh.
     case 'hive': return <Hive key={String(block.meta?.treeId ?? '')} color={color} block={block} />;
     // Bees are drawn by the hive's swarm (flying between hive and
@@ -164,15 +167,6 @@ function NaturePiece({ block }: { block: BuilderBlock }) {
     case 'mountain': return <Mountain color={color} height={(block.meta?.height as number) ?? 12} />;
     default: return null;
   }
-}
-
-function Water({ color }: { color: string }) {
-  return (
-    <mesh position={[0, 0.02, 0]} receiveShadow rotation={[-Math.PI / 2, 0, 0]}>
-      <circleGeometry args={[1.6, 18]} />
-      <meshStandardMaterial color={color} roughness={0.2} metalness={0.1} transparent opacity={0.85} />
-    </mesh>
-  );
 }
 
 function Grass({ color }: { color: string }) {
@@ -328,16 +322,18 @@ function Tree({ color, block }: { color: string; block: BuilderBlock }) {
 }
 
 
-function Fish({ color, sex }: { color: string; sex: string }) {
+/** Swims in the pond on the shared clock; the water it is in tints it (`underwaterBinding.ts`). */
+function Fish({ block, color, sex }: { block: BuilderBlock; color: string; sex: string }) {
+  const ref = usePondFish(block);
   const accent = sex === 'male' ? '#3b82f6' : '#f472b6';
   return (
-    <group position={[0, 0.18, 0]} rotation={[0, 0, 0]}>
-      <mesh castShadow>
-        <sphereGeometry args={[0.18, 10, 8]} />
+    <group ref={ref}>
+      <mesh castShadow scale={[1.3, 0.75, 0.5]}>
+        <sphereGeometry args={[0.18, 14, 10]} />
         <meshStandardMaterial color={color} roughness={0.4} metalness={0.25} />
       </mesh>
       {/* tail */}
-      <mesh position={[-0.22, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+      <mesh position={[-0.27, 0, 0]} rotation={[0, 0, -Math.PI / 2]} scale={[1, 1, 0.25]}>
         <coneGeometry args={[0.1, 0.18, 6]} />
         <meshStandardMaterial color={accent} roughness={0.5} />
       </mesh>

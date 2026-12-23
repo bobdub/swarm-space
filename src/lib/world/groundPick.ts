@@ -13,7 +13,8 @@
  */
 import { EARTH_RADIUS, getEarthPose, quatRotate, type EarthPose, type Vec3 } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
-import { seaLevelAt } from '@/lib/brain/sea/seaSurface';
+import { waterLevelAt } from '@/lib/brain/waterLevel';
+import { pondDepthAt } from '@/lib/brain/nature/pondCarve';
 import { sampleSurfaceClass } from '@/lib/brain/surfaceClass';
 import { isBeachAt } from '@/lib/brain/beach';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '@/lib/brain/volcanoOrgan';
@@ -22,7 +23,7 @@ import type { ToolTarget } from '@/lib/world/toolTargets';
 
 /** Metres above sea level of what a tool lands on: the ground, or the water over it. */
 function surfaceElevationAt(localN: Vec3): number {
-  return Math.max(groundElevationAt(localN), seaLevelAt(localN));
+  return Math.max(groundElevationAt(localN), waterLevelAt(localN));
 }
 
 function toLocal(p: Vec3, pose: EarthPose): { n: Vec3; r: number } {
@@ -91,12 +92,13 @@ export function groundToolTargetAt(
   const { n: local } = toLocal(hit, pose);
   const surfaceClass = sampleSurfaceClass(local);
   const beach = isBeachAt(local, getVolcanoOrgan(SHARED_VOLCANO_ANCHOR_ID));
-  const isWater = beach || surfaceClass === 'ocean' || surfaceClass === 'shore';
+  const pond = pondDepthAt(local) > 0;
+  const isWater = pond || beach || surfaceClass === 'ocean' || surfaceClass === 'shore';
   if (isWater) {
     return {
       kind: 'surface',
       id: `surface:water:${hit.map((v) => v.toFixed(2)).join(':')}`,
-      label: beach ? 'Beach · dig sand for salt' : surfaceClass === 'shore' ? 'Shore · water' : 'Water surface',
+      label: pond ? 'Pond · water' : beach ? 'Beach · dig sand for salt' : surfaceClass === 'shore' ? 'Shore · water' : 'Water surface',
       surfaceKind: 'water',
       point: hit,
     };
