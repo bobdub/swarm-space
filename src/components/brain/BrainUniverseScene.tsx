@@ -82,7 +82,6 @@ import { DockLayer } from '@/components/brain/sea/DockLayer';
 import { SeaLifeLayer } from '@/components/brain/sea/SeaLifeLayer';
 import { CellLifeLayer } from '@/components/brain/evolution/CellLifeLayer';
 import { PondLifeHud } from '@/components/brain/evolution/PondLifeHud';
-import { CellLifeHud } from '@/components/brain/evolution/CellLifeHud';
 import { ChickenLayer } from '@/components/brain/land/ChickenLayer';
 import { DragonLayer } from '@/components/brain/DragonLayer';
 import { BoatHoldButton, JumpButton } from '@/components/brain/sea/BoatControls';
@@ -2775,7 +2774,6 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       {/* Star hunt: hold ring + find toast (constellations in the sky), and the star log. */}
       <StarHuntHud />
       {/* Nearest living cell, shown only beside an ocean nursery. */}
-      <CellLifeHud />
       <PondLifeHud />
       {starLogOpen && <StarLogPanel onClose={() => setStarLogOpen(false)} />}
 

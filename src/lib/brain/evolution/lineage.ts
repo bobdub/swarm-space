@@ -15,7 +15,8 @@
  * population for several epochs.
  */
 import {
-  BRANCH_BASE, BRANCH_FRACTION, BRANCH_MIN_SHARE, BRANCH_SPIKE, CHEM_GAIN, COMPETE, EPOCH_TICKS, HAZARD,
+  BRANCH_BASE, BRANCH_FRACTION, BRANCH_MIN_SHARE, BRANCH_SPIKE, LAND_BRANCH_BASE, LAND_MIN_SHARE, LAND_SHARE_DRIFT, LAND_SIGMA,
+  LAND_SPECIES_DIVERGENCE, LAND_SPECIES_MIN_EPOCHS, SIGMA_MAX, CHEM_GAIN, COMPETE, EPOCH_TICKS, HAZARD,
   HET_GAIN, KAPPA, LANDING_SHARE, MAX_LINEAGES, MIN_SHARE, PREDATION, REPRO_RATE, SELECT, SHARE_DRIFT, SPECIES_DIVERGENCE, SPECIES_MIN_EPOCHS,
   VIABLE_SHARE,
 } from './constants';
@@ -25,6 +26,8 @@ import {
   DERIVED, baseGenome, derive,
 } from './model';
 import { curvatureAt, excursion, genomeDistance, genomeHash, hash32, mutateGenome, noise, sigmaFor, u01 } from './operators';
+import { exposureTo, hardSeasonAt } from './seasons';
+import { BASE_TRAITS, applyTraits } from './traits';
 
 /** The one ancestor of all life. */
 export const BASE_CELL_ID = 0xba5ece11;
@@ -41,6 +44,9 @@ export interface Lineage {
   genome: Float64Array;
   /** Genome of the branch ancestor its divergence is measured from. */
   ancestor: Float64Array;
+  /** Looks of its anchor, and of the branch ancestor (`traits.ts`). Never mutated in place. */
+  traits: Float64Array;
+  ancestorTraits: Float64Array;
   /** Share of the nursery's capacity, in (0, 1]. */
   share: number;
   /** Cell generations since the base cell. */
@@ -57,13 +63,16 @@ export interface Lineage {
 export interface Checkpoint {
   epoch: number;
   lineages: Lineage[];
-  /** Running totals, for the readout and the tests. */
+  /** Running totals, for the tests. */
   speciations: number;
   extinctions: number;
+  /** Species that have died out here. */
+  lostSpecies: number;
 }
 
 function baseLineage(env: NurseryEnv, epoch: number): Lineage {
   const genome = baseGenome();
+  const traits = Float64Array.from(BASE_TRAITS);
   return {
     id: hash32(BASE_CELL_ID, env.seed, epoch, 0xba5e),
     parentId: BASE_CELL_ID,
@@ -72,6 +81,8 @@ function baseLineage(env: NurseryEnv, epoch: number): Lineage {
     speciesParentId: ROOT_SPECIES_ID,
     genome,
     ancestor: genome,
+    traits,
+    ancestorTraits: traits,
     share: 0.4,
     generation: 0,
     bornEpoch: epoch,
@@ -84,6 +95,7 @@ function baseLineage(env: NurseryEnv, epoch: number): Lineage {
 /** The walker that came ashore, as the first lineage of a shore. */
 function landedLineage(env: NurseryEnv, f: Founder, epoch: number): Lineage {
   const genome = Float64Array.from(f.genome);
+  const traits = Float64Array.from(f.traits);
   return {
     id: hash32(f.lineageId, env.seed, epoch, 0x1a2d),
     parentId: f.lineageId,
@@ -92,6 +104,8 @@ function landedLineage(env: NurseryEnv, f: Founder, epoch: number): Lineage {
     speciesParentId: f.speciesId,
     genome,
     ancestor: genome,
+    traits,
+    ancestorTraits: traits,
     share: LANDING_SHARE,
     generation: f.generation,
     bornEpoch: epoch,
@@ -108,7 +122,7 @@ function firstLineage(env: NurseryEnv, epoch: number): Lineage {
 /** The start of a nursery: base cells at epoch 0, or on a shore the walker at its landing. */
 export function genesisCheckpoint(env: NurseryEnv): Checkpoint {
   const epoch = env.founder ? env.founder.epoch : 0;
-  return { epoch, lineages: [firstLineage(env, epoch)], speciations: 0, extinctions: 0 };
+  return { epoch, lineages: [firstLineage(env, epoch)], speciations: 0, extinctions: 0, lostSpecies: 0 };
 }
 
 const row = new Float64Array(DERIVED * MAX_LINEAGES);
@@ -146,6 +160,14 @@ export function canSettle(genome: Float64Array, env: NurseryEnv, share: number):
   return viable && repro > death;
 }
 
+/** How far two lineages are apart: by body in the sea, by body and looks on land, where looks matter. */
+function lineageDistance(a: Lineage, genome: Float64Array, traits: Float64Array, env: NurseryEnv): number {
+  const body = genomeDistance(a.genome, 0, genome, 0);
+  if (!env.land) return body;
+  const looks = genomeDistance(a.traits, 0, traits, 0);
+  return Math.sqrt((body * body + looks * looks) / 2);
+}
+
 /** One epoch of selection, extinction, branching and speciation. Pure. */
 export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
   const epoch = cp.epoch;
@@ -154,6 +176,7 @@ export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
   let dP = 0, dC = 0, dH = 0, occupancy = 0;
   for (let i = 0; i < n; i++) {
     derive(src[i].genome, 0, env, row, i * DERIVED);
+    applyTraits(src[i].traits, 0, env, row, i * DERIVED);
     const s = src[i].share;
     dP += s * row[i * DERIVED + D_LIGHT];
     dC += s * row[i * DERIVED + D_CHEM];
@@ -161,6 +184,10 @@ export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
     occupancy += s;
   }
   const { fP, fC, fH } = foodFields(env, dP, dC, dH, occupancy);
+
+  const land = env.land === true;
+  const drift = land ? LAND_SHARE_DRIFT : SHARE_DRIFT;
+  const season = hardSeasonAt(env, epoch);
 
   // Selection: energy taken in against energy spent decides who holds more.
   const next: Lineage[] = [];
@@ -172,7 +199,12 @@ export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
     let net = (repro - death) * EPOCH_TICKS * SELECT;
     net = net < -0.6 ? -0.6 : net > 1 ? 1 : net;
     // Luck: with so few cells, a lineage's share also wanders by chance.
-    const share = l.share * (1 + net) * (1 + SHARE_DRIFT * noise(hash32(env.seed, l.id, epoch, 0xd7)) / 3.47);
+    let share = l.share * (1 + net) * (1 + drift * noise(hash32(env.seed, l.id, epoch, 0xd7)) / 3.47);
+    if (season) {
+      let held = 0;
+      for (const m of src) if (m.speciesId === l.speciesId) held += m.share;
+      share *= 1 - season.severity * exposureTo(season.kind, l.genome, l.traits, row, o, held);
+    }
     total += share;
     next.push({
       ...l,
@@ -186,12 +218,12 @@ export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
 
   // Extinction.
   let extinctions = cp.extinctions;
-  let alive = next.filter((l) => l.share >= MIN_SHARE);
+  let alive = next.filter((l) => l.share >= (land ? LAND_MIN_SHARE : MIN_SHARE));
   extinctions += next.length - alive.length;
 
   // Branching: the UQRC operator on a living lineage's genome.
   const curvature = curvatureAt(env.seed, epoch);
-  const pBranch = BRANCH_BASE + BRANCH_SPIKE * excursion(curvature);
+  const pBranch = (land ? LAND_BRANCH_BASE : BRANCH_BASE) + BRANCH_SPIKE * excursion(curvature);
   const born: Lineage[] = [];
   for (let i = 0; i < alive.length; i++) {
     const p = alive[i];
@@ -199,8 +231,11 @@ export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
     if (u01(hash32(env.seed, p.id, epoch, 0xb4)) >= pBranch) continue;
     const share = p.share * BRANCH_FRACTION;
     const genome = new Float64Array(p.genome.length);
-    const sigma = sigmaFor(curvature, p.genome[14]);
+    const calm = sigmaFor(curvature, p.genome[14]);
+    const sigma = land ? Math.min(SIGMA_MAX, calm * LAND_SIGMA) : calm;
     mutateGenome(p.genome, 0, genome, 0, sigma, hash32(env.seed, p.id, epoch, 0x9e));
+    const traits = new Float64Array(p.traits.length);
+    mutateGenome(p.traits, 0, traits, 0, sigma, hash32(env.seed, p.id, epoch, 0x7a));
     p.share -= share;
     born.push({
       id: hash32(p.id, epoch, genomeHash(genome), 0x11),
@@ -210,10 +245,12 @@ export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
       speciesParentId: p.speciesParentId,
       genome,
       ancestor: p.ancestor,
+      traits,
+      ancestorTraits: p.ancestorTraits,
       share,
       generation: p.generation,
       bornEpoch: epoch + 1,
-      divergence: p.divergence + genomeDistance(genome, 0, p.genome, 0),
+      divergence: p.divergence + lineageDistance(p, genome, traits, env),
       viableEpochs: 0,
       depth: p.depth + 1,
     });
@@ -231,20 +268,31 @@ export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
 
   // Speciation: far enough from the branch ancestor, and sustained.
   let speciations = cp.speciations;
+  const far = land ? LAND_SPECIES_DIVERGENCE : SPECIES_DIVERGENCE;
+  const held = land ? LAND_SPECIES_MIN_EPOCHS : SPECIES_MIN_EPOCHS;
   for (const l of alive) {
-    if (l.divergence < SPECIES_DIVERGENCE || l.viableEpochs < SPECIES_MIN_EPOCHS) continue;
-    if (genomeDistance(l.genome, 0, l.ancestor, 0) < SPECIES_DIVERGENCE * 0.5) continue;
+    if (l.divergence < far || l.viableEpochs < held) continue;
+    if (lineageDistance(l, l.ancestor, l.ancestorTraits, env) < far * 0.5) continue;
     l.speciesParentId = l.speciesId;
     l.speciesId = hash32(genomeHash(l.genome), epoch + 1, 0x5bec);
     l.ancestor = l.genome;
+    l.ancestorTraits = l.traits;
     l.divergence = 0;
     speciations++;
+  }
+
+  // Species that were here before and are not any more.
+  let lostSpecies = cp.lostSpecies;
+  for (let i = 0; i < n; i++) {
+    const s = src[i].speciesId;
+    if (src.findIndex((l) => l.speciesId === s) !== i) continue;
+    if (!alive.some((l) => l.speciesId === s)) lostSpecies++;
   }
 
   // An empty nursery is seeded by the base cell again (an empty shore by the
   // same walker from the sea), never by a landmark.
   if (alive.length === 0) alive = [firstLineage(env, epoch + 1)];
-  return { epoch: epoch + 1, lineages: alive, speciations, extinctions };
+  return { epoch: epoch + 1, lineages: alive, speciations, extinctions, lostSpecies };
 }
 
 /** Cells each lineage founds this epoch: largest remainders of `count` by share. */
@@ -270,8 +318,4 @@ export function founderQuotas(cp: Checkpoint, count: number): number[] {
 export function speciesName(speciesId: number): string {
   if (speciesId === ROOT_SPECIES_ID) return 'Primordial cell';
   return `Species ${(speciesId >>> 0).toString(16).padStart(8, '0').slice(0, 6)}`;
-}
-
-export function lineageName(id: number): string {
-  return (id >>> 0).toString(16).padStart(8, '0').slice(0, 6);
 }

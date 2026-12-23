@@ -2,9 +2,9 @@
  * Cellular evolution: every tuned number in one place.
  *
  * Time has two fixed scales on the shared Earth clock:
- *   - a TICK (20 s) is one step of the visible colony: cells feed, grow,
+ *   - a TICK (4 s) is one step of the visible colony: cells feed, grow,
  *     divide and die;
- *   - an EPOCH (150 ticks, 50 min) is one step of the lineages: at each
+ *   - an EPOCH (150 ticks, 10 min) is one step of the lineages: at each
  *     epoch boundary a nursery is a deterministic checkpoint of at most
  *     MAX_LINEAGES lineage anchors, and the visible colony is founded
  *     again from it.
@@ -20,7 +20,7 @@ export const CHEM_SYMBOLS = ['H', 'C', 'N', 'O', 'P', 'S'] as const;
 /** Morphospace axes: locomotion, trophic, rigidity, hydrology, symbiosis, mass. */
 export const AXES = 6;
 
-export const TICK_SECONDS = 20;
+export const TICK_SECONDS = 4;
 export const EPOCH_TICKS = 150;
 export const EPOCH_SECONDS = TICK_SECONDS * EPOCH_TICKS;
 /**
@@ -42,6 +42,8 @@ export const MAX_CELLS = 48;
 export const FOUNDER_CELLS = 20;
 export const MAX_LINEAGES = 12;
 export const MAX_NURSERIES = 8;
+/** Nurseries and the shore beside each. */
+export const MAX_LIFE_SITES = 2 * MAX_NURSERIES;
 export const MAX_BIRTHS_PER_TICK = 3;
 
 // ── Nursery geometry ───────────────────────────────────────────────────
@@ -88,9 +90,24 @@ export const LAND_MIN_STRIDE = 0.3;
 /** Mass below this is a lone cell or a film of them, not a body that walks. */
 export const LAND_MIN_MASS = 0.1;
 /** Metres a fully motile walker covers per tick. */
-export const LAND_MOVE_M = 8;
+export const LAND_MOVE_M = 3;
 /** Share of the shore a lineage holds when it first comes ashore. */
 export const LANDING_SHARE = 0.4;
+/** Metres the first walkers spread along the coasts per epoch. */
+export const SPREAD_M_PER_EPOCH = 100;
+/**
+ * Land is a faster, riskier place than the sea: more branching and larger
+ * mutations, sooner a new species, and more luck, a higher floor below
+ * which a lineage is lost, and hard seasons (`seasons.ts`).
+ */
+export const LAND_BRANCH_BASE = 0.28;
+export const LAND_SIGMA = 1.8;
+export const LAND_SPECIES_DIVERGENCE = 0.16;
+export const LAND_SPECIES_MIN_EPOCHS = 2;
+export const LAND_SHARE_DRIFT = 0.25;
+export const LAND_MIN_SHARE = 0.04;
+/** Chance that an epoch on a shore is a hard season. */
+export const HARD_SEASON_CHANCE = 0.08;
 
 // ── Mutation (UQRC operator) ───────────────────────────────────────────
 export const SIGMA_BASE = 0.02;
@@ -127,5 +144,4 @@ export const BASIN_RADIUS = 0.2;
 export const DISPLAY_MIN_M = 0.07;
 export const DISPLAY_MAX_M = 0.42;
 export const VIEW_M = 170;
-export const INSPECT_M = 30;
 export const MAX_DRAWN = 96;

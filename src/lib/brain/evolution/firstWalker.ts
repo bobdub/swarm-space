@@ -46,14 +46,14 @@ export function findFirstWalker(
       const { id, l } = found;
       return {
         nurseryId: id, epoch, lineageId: l.id, speciesId: l.speciesId, generation: l.generation, depth: l.depth,
-        genome: Array.from(l.genome),
+        genome: Array.from(l.genome), traits: Array.from(l.traits),
       };
     }
   }
   return null;
 }
 
-/** Found in epoch 3030: 105 days of shared clock after the base cell, two game years. */
+/** Found in epoch 3030, about 21 days of shared clock (147 in-game days) after the base cell. */
 export const FIRST_WALKER: Walker = {
   nurseryId: 'nursery-34',
   epoch: LANDING_EPOCH,
@@ -66,5 +66,11 @@ export const FIRST_WALKER: Walker = {
     0.4053273185191473, 0.18450161417089578, 1, 0.866763272684501,
     0.37672009786470173, 0.4860134702823317, 0.7243997180067234, 0.8140001591570332,
     0.3726818419581785, 0.006608798887787285, 0.6497245073294594, 0.12059336594773332,
+  ],
+  traits: [
+    0.7137014552303671, 0.4711974414270036, 0.4365794535897912, 0.6804038703113942,
+    0.1489614917876161, 0.43961531621218985, 0.04068636198753813, 0.36797548084601883,
+    0.3201576047417368, 0, 0.1286880396835136, 0.04429041605009701,
+    0.5795041360098333, 0.7022647898596253, 0.34879207582226357, 0.043583359356826744,
   ],
 };

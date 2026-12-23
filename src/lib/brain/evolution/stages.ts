@@ -27,7 +27,7 @@ export const EVOLUTION_STAGES: readonly EvolutionStage[] = [
   { key: 'cell', from: null, name: 'Cell', step: 'feeds, divides and mutates', home: 'the open-ocean nurseries', beganAtS: LIFE_GENESIS_S },
   { key: 'fish', from: 'cell', name: 'Fish', step: 'swims, and breeds from two parents', home: 'the village pond', beganAtS: POND_GENESIS_S },
   // Straight from the ocean's cells (`firstWalker.ts`), not from the fish.
-  { key: 'walker', from: 'cell', name: 'First walkers', step: 'leaves the sea and carries itself on land', home: 'the first shore', beganAtS: LANDING_S },
+  { key: 'walker', from: 'cell', name: 'First walkers', step: 'leaves the sea and carries itself on land', home: 'beaches around the world', beganAtS: LANDING_S },
 ];
 
 /** The line of stages that leads to `key`, such as "Cell → Fish". */

@@ -7,9 +7,9 @@ leave the sea, and the shared life clock is set so that moment is
 
 | | |
 |---|---|
-| Found in | epoch 3,030 of 3,000 s each: 105 real days, about 736 in-game days (two game years) after the base cell |
+| Found in | epoch 3,030 of 10 minutes each: 21 real days, 147 in-game days after the base cell |
 | From | `nursery-34`, about 40,000 cell generations and 109 branchings from the base cell |
-| Comes ashore | the beach nearest that nursery (first walkers pin on the mini-map) |
+| Comes ashore | the beach nearest that nursery ("First walkers" pin on the mini-map) |
 | Nearest known form | Chicken, 0.20 away in morphospace (only a resemblance) |
 
 ## What counts as walking on land
@@ -28,9 +28,28 @@ steers a lineage toward them. A different limit would pick a different walker.
 
 ## From then on
 
-The walker founds a colony on its beach and evolves there under the same rules
-of mutation, selection and speciation, with the land limits in place of the
-water ones. The oceans carry on from the same epoch. Every device computes the
+The walker founds a colony on its beach, and over the next hours its kind
+spreads to the beach nearest each other nursery, eight in all, one of them on
+the village island. Every beach has its own seed, so they grow apart.
+
+Land is faster and riskier than the sea. In long runs a beach holds about four
+species at a time, a new one arises about once an hour, and a typical species
+lasts about two hours; a few last most of a day. Now and then a **hard season**
+strikes for one epoch: drought (leaky skins), famine (heavy bodies), hunters
+(showy bodies that see poorly) or sickness (whatever is most common). If a
+beach ever loses everything, the first walkers settle it again.
+
+## Looks
+
+Each lineage inherits sixteen looks beside its genome (`traits.ts`): number,
+size and colour of eyes, body colour, spots, ears, horns, spines, snout, neck,
+tail, and the length and number of legs. They mutate as genes do. On land they
+matter: eyes find food and danger but cost energy, sand colours hide a body and
+bright ones breed sooner, horns and spines protect but are heavy, long legs
+cover ground. In the sea they only drift. No text is shown about a
+creature: what you see of it is all there is.
+
+The oceans carry on from the same epoch. Every device computes the
 same walkers from the shared clock; nothing is sent or stored.
 
 If the ocean rules change, `shore.test.ts` fails until `FIRST_WALKER` and

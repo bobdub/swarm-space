@@ -24,9 +24,12 @@ import {
   D_MUTABILITY, D_RISK, D_VIABLE, DERIVED, compositionTarget, derive,
 } from './model';
 import { curvatureAt, hash32, mutateGenome, sigmaFor, u01 } from './operators';
+import { TRAITS, applyTraits } from './traits';
 
 export interface CellBuffers {
   genome: Float64Array;
+  /** Looks (`traits.ts`), TRAITS per cell. */
+  traits: Float64Array;
   derived: Float64Array;
   comp: Float64Array;
   energy: Float64Array;
@@ -48,6 +51,7 @@ export interface CellBuffers {
 function buffers(): CellBuffers {
   return {
     genome: new Float64Array(MAX_CELLS * GENOME_LENGTH),
+    traits: new Float64Array(MAX_CELLS * TRAITS),
     derived: new Float64Array(MAX_CELLS * DERIVED),
     comp: new Float64Array(MAX_CELLS * CHEM_COUNT),
     energy: new Float64Array(MAX_CELLS),
@@ -121,7 +125,9 @@ export function foundColony(colony: Colony, cp: Checkpoint, env: NurseryEnv): vo
     for (let q = 0; q < quotas[li] && j < MAX_CELLS; q++, j++) {
       const id = hash32(l.id, cp.epoch, q, 0xf0) || 1;
       c.genome.set(l.genome, j * GENOME_LENGTH);
+      c.traits.set(l.traits, j * TRAITS);
       derive(c.genome, j * GENOME_LENGTH, env, c.derived, j * DERIVED);
+      applyTraits(c.traits, j * TRAITS, env, c.derived, j * DERIVED);
       compositionTarget(c.genome, j * GENOME_LENGTH, env, c.comp, j * CHEM_COUNT);
       c.energy[j] = c.derived[j * DERIVED + D_EFIS] * (0.45 + 0.4 * u01(hash32(id, 1)));
       c.phase[j] = u01(hash32(id, 2));
@@ -146,6 +152,7 @@ export function foundColony(colony: Colony, cp: Checkpoint, env: NurseryEnv): vo
 
 function copyCell(a: CellBuffers, i: number, b: CellBuffers, j: number): void {
   for (let k = 0; k < GENOME_LENGTH; k++) b.genome[j * GENOME_LENGTH + k] = a.genome[i * GENOME_LENGTH + k];
+  for (let k = 0; k < TRAITS; k++) b.traits[j * TRAITS + k] = a.traits[i * TRAITS + k];
   for (let k = 0; k < DERIVED; k++) b.derived[j * DERIVED + k] = a.derived[i * DERIVED + k];
   for (let k = 0; k < CHEM_COUNT; k++) b.comp[j * CHEM_COUNT + k] = a.comp[i * CHEM_COUNT + k];
   b.phase[j] = a.phase[i];
@@ -223,7 +230,9 @@ export function stepTick(colony: Colony, env: NurseryEnv, trace?: LifeTrace): nu
         const did = hash32(id, epoch, tick, d + 1) || 1;
         ids[d] = did;
         mutateGenome(A.genome, i * GENOME_LENGTH, B.genome, j * GENOME_LENGTH, sigma, hash32(did, env.seed, 0x6d));
+        mutateGenome(A.traits, i * TRAITS, B.traits, j * TRAITS, sigma, hash32(did, env.seed, 0x7a));
         derive(B.genome, j * GENOME_LENGTH, env, B.derived, j * DERIVED);
+        applyTraits(B.traits, j * TRAITS, env, B.derived, j * DERIVED);
         for (let k = 0; k < CHEM_COUNT; k++) B.comp[j * CHEM_COUNT + k] = A.comp[i * CHEM_COUNT + k];
         const s = d === 0 ? 1 : -1;
         B.vx[j] = s * dir[0] * FISSION_SEPARATION_M;

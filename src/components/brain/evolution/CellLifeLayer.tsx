@@ -7,17 +7,18 @@
  * realises the nurseries near the viewer and draws them: every shape,
  * colour, opacity and motion is a continuous function of a cell's
  * phenotype, there is no mesh per species. Real cells are micrometres
- * across, so they are drawn magnified (the readout says by how much).
+ * across, so they are drawn magnified. No text is shown about them.
  *
  * The manifold-stress governor decides how much this device does: a live
  * call, a hidden tab or a struggling browser reduces or stops the work and
  * the drawing here, and never changes the cells themselves.
  *
- * On the first shore the same bodies walk: they are drawn on the ground on
- * legs whose length and thickness follow the same phenotype.
+ * On the shores the same bodies walk: a head, eyes, legs, snout, horns, ears,
+ * spines, spots and colour are drawn from the looks they inherit
+ * (`evolution/traits.ts`), each a continuous size, never a mesh per species.
  *
- * Four instanced meshes with fixed buffers (bodies and lobes, nuclei,
- * tails, legs); no per-cell React objects and nothing allocated per cell while
+ * Five instanced meshes with fixed buffers (bodies, small round parts, tails,
+ * legs, spikes); no per-cell React objects and nothing allocated per cell while
  * drawing. Far from every nursery the meshes draw nothing.
  */
 import { useEffect, useMemo, useRef } from 'react';
@@ -26,26 +27,30 @@ import * as THREE from 'three';
 import { EARTH_RADIUS, getEarthPose, getEarthPoseTime, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { renderGovernor } from '@/lib/brain/renderGovernor';
-import { DISPLAY_MAX_M, DISPLAY_MIN_M, INSPECT_M, MAX_DRAWN, VIEW_M } from '@/lib/brain/evolution/constants';
-import { setCellInspection, type CellInspection } from '@/lib/brain/evolution/inspectStore';
-import { classify } from '@/lib/brain/evolution/landmarks';
-import { lifeClockAt, type NurseryLife } from '@/lib/brain/evolution/lifecycle';
-import { lineageName, speciesName } from '@/lib/brain/evolution/lineage';
+import { DISPLAY_MAX_M, DISPLAY_MIN_M, MAX_DRAWN, VIEW_M } from '@/lib/brain/evolution/constants';
+import {
+  TRAITS, T_EARS, T_EYE_HUE, T_EYE_SIZE, T_HORNS, T_HUE, T_LEG_LENGTH, T_LIGHTNESS, T_NECK, T_PATTERN, T_PATTERN_HUE,
+  T_SATURATION, T_SNOUT, T_SPINES, T_TAIL, eyeCount, legPairs,
+} from '@/lib/brain/evolution/traits';
+import { lifeClockAt } from '@/lib/brain/evolution/lifecycle';
 import {
   D_CHEM, D_DENSITY, D_EFIS, D_HET, D_LIGHT, D_PHENO, D_RADIUS, DERIVED,
 } from '@/lib/brain/evolution/model';
 import { arcM, getNurseries, type Nursery } from '@/lib/brain/evolution/nurseries';
-import { getFirstShore, lifeSitesNear } from '@/lib/brain/evolution/shore';
+import { getShores, lifeSitesNear } from '@/lib/brain/evolution/shore';
 import { LIFE_BUDGETS, LifeRuntime, StressGovernor, type LifeLevel, type Realized } from '@/lib/brain/evolution/runtime';
 import { readStressInputs } from '@/lib/brain/evolution/stressProbes';
 
 /** Lobes a clustered body may show besides itself. */
 const MAX_LOBES = 3;
 const MAX_BODIES = MAX_DRAWN * (1 + MAX_LOBES);
-const LEGS = 4;
+/** Most legs, small round parts (nucleus, eyes, pupils, spots) and spikes one body shows. */
+const MAX_LEGS = 8;
+const MAX_DOTS = 18;
+const MAX_SPIKES = 10;
 /** Metres walked per full stride, as a multiple of leg length. */
 const STRIDE_PER_LEG = 2.4;
-/** Seconds between health readings, nursery picks and readout updates. */
+/** Seconds between health readings and nursery picks. */
 const POLL_S = 0.5;
 
 /** Displayed radius (m) of a cell from its mass axis and how full of energy it is. */
@@ -63,6 +68,10 @@ export function makeCellMeshes() {
   // Leg: hip at the origin, hanging down one unit and tapering to the foot.
   const limb = new THREE.CylinderGeometry(1, 0.6, 1, 6);
   limb.translate(0, -0.5, 0);
+
+  // Spike: base at the origin, pointing up; horns, ears, spines and snouts.
+  const cusp = new THREE.ConeGeometry(1, 1, 7);
+  cusp.translate(0, 0.5, 0);
 
   const opacity = new THREE.InstancedBufferAttribute(new Float32Array(MAX_BODIES).fill(1), 1);
   opacity.setUsage(THREE.DynamicDrawUsage);
@@ -92,15 +101,17 @@ export function makeCellMeshes() {
   return {
     opacity,
     body: make(sphere, membrane, MAX_BODIES),
-    nucleus: make(nucleusGeo, new THREE.MeshStandardMaterial({ roughness: 0.6 }), MAX_DRAWN),
+    nucleus: make(nucleusGeo, new THREE.MeshStandardMaterial({ roughness: 0.35 }), MAX_DRAWN * MAX_DOTS),
     tail: make(cone, new THREE.MeshStandardMaterial({ roughness: 0.5 }), MAX_DRAWN),
-    leg: make(limb, new THREE.MeshStandardMaterial({ roughness: 0.7 }), MAX_DRAWN * LEGS),
+    leg: make(limb, new THREE.MeshStandardMaterial({ roughness: 0.7 }), MAX_DRAWN * MAX_LEGS),
+    spike: make(cusp, new THREE.MeshStandardMaterial({ roughness: 0.55 }), MAX_DRAWN * MAX_SPIKES),
     dispose() {
-      sphere.dispose(); cone.dispose(); limb.dispose(); nucleusGeo.dispose();
+      sphere.dispose(); cone.dispose(); limb.dispose(); cusp.dispose(); nucleusGeo.dispose();
       membrane.dispose();
       (this.nucleus.material as THREE.Material).dispose();
       (this.tail.material as THREE.Material).dispose();
       (this.leg.material as THREE.Material).dispose();
+      (this.spike.material as THREE.Material).dispose();
     },
   };
 }
@@ -129,7 +140,9 @@ export function CellLifeLayer() {
   const tmp = useMemo(() => ({
     p: new THREE.Vector3(), s: new THREE.Vector3(), q: new THREE.Quaternion(), spin: new THREE.Quaternion(), gait: new THREE.Quaternion(),
     m: new THREE.Matrix4(), c: new THREE.Color(), yAxis: new THREE.Vector3(0, 1, 0), xAxis: new THREE.Vector3(1, 0, 0),
-    off: new THREE.Vector3(),
+    off: new THREE.Vector3(), zAxis: new THREE.Vector3(0, 0, 1),
+    own: new THREE.Color(), dark: new THREE.Color(), mark: new THREE.Color(), iris: new THREE.Color(),
+    white: new THREE.Color('#f4f1e8'), bone: new THREE.Color('#d9cfb4'),
   }), []);
   const state = useRef({ poll: Infinity, frame: 0, level: 0 as LifeLevel, near: [] as Nursery[], viewN: [0, 1, 0] as Vec3 });
 
@@ -137,7 +150,7 @@ export function CellLifeLayer() {
   const ready = useRef(false);
   useEffect(() => {
     const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
-    const run = () => { try { getNurseries(); getFirstShore(); ready.current = true; } catch (err) { console.warn('[cell-life] nurseries unavailable', err); } };
+    const run = () => { try { getNurseries(); getShores(); ready.current = true; } catch (err) { console.warn('[cell-life] nurseries unavailable', err); } };
     if (w.requestIdleCallback) {
       const id = w.requestIdleCallback(run, { timeout: 4000 });
       return () => w.cancelIdleCallback?.(id);
@@ -148,12 +161,11 @@ export function CellLifeLayer() {
   useEffect(() => () => {
     runtime.release();
     meshes.dispose();
-    setCellInspection(null);
   }, [meshes, runtime]);
 
   const draw = useMemo(() => (list: Realized<Nursery>[], fraction: number, time: number, cap: number) => {
-    let b = 0, k = 0, tl = 0, lg = 0;
-    const { body, nucleus, tail, leg, opacity } = meshes;
+    let b = 0, k = 0, tl = 0, lg = 0, dt = 0, sp = 0;
+    const { body, nucleus, tail, leg, spike, opacity } = meshes;
     for (const r of list) {
       if (!r.ready) continue;
       const n = r.nursery;
@@ -185,7 +197,9 @@ export function CellLifeLayer() {
           n.home[1] + (n.e1[1] * x + n.e2[1] * z) / EARTH_RADIUS,
           n.home[2] + (n.e1[2] * x + n.e2[2] * z) / EARTH_RADIUS,
         ).normalize();
-        const legLen = land ? rd * (0.6 + 0.6 * rigid) : 0;
+        const tr = i * TRAITS;
+        const look = c.traits;
+        const legLen = land ? rd * (0.45 + 1.3 * look[tr + T_LEG_LENGTH]) : 0;
         if (land) {
           // On the ground, held up by its legs.
           const g = groundElevationAt([tmp.p.x, tmp.p.y, tmp.p.z]);
@@ -198,95 +212,154 @@ export function CellLifeLayer() {
         tmp.spin.setFromAxisAngle(tmp.yAxis, heading);
         tmp.q.copy(nq).multiply(tmp.spin);
 
-        // Colour: what it lives on (light green, chemicals amber, others magenta).
-        const sP = c.derived[o + D_LIGHT], sC = c.derived[o + D_CHEM], sH = c.derived[o + D_HET];
-        const sum = sP + sC + sH + 1e-6;
-        const glow = (land ? 0.8 : asleep ? 0.45 : 0.7) + 0.3 * full;
-        tmp.c.setRGB(
-          ((0.25 * sP + 0.95 * sC + 0.9 * sH) / sum) * glow,
-          ((0.85 * sP + 0.62 * sC + 0.2 * sH) / sum) * glow,
-          ((0.35 * sP + 0.18 * sC + 0.75 * sH) / sum) * glow,
-        );
-        // A little of its species in the hue, so lineages can be told apart.
-        tmp.c.offsetHSL(((c.species[i] & 255) / 255 - 0.5) * 0.08, 0, 0);
-        // Skin that holds water in is not see-through; in the sea it is a membrane.
-        const alpha = land ? 1 : (0.42 + 0.5 * rigid) * (asleep ? 0.75 : 1);
-
-        // Body: rounder when rigid, longer when it swims.
-        tmp.s.set(rd * (1 - 0.15 * loc), rd * (0.85 + 0.15 * rigid), rd * (1 + 0.9 * loc));
-        tmp.m.compose(tmp.p, tmp.q, tmp.s);
-        body.setMatrixAt(b, tmp.m);
-        body.setColorAt(b, tmp.c);
-        opacity.array[b] = alpha;
-        b++;
-        // Lobes: bodies that hold together bud smaller bodies round themselves.
-        const lobes = Math.min(MAX_LOBES, Math.floor(symb * 2.2 + mass * 6));
-        for (let l = 0; l < lobes; l++) {
-          const a = ph + (l * Math.PI * 2) / lobes + 0.2 * Math.sin(wob + l);
-          if (land) {
-            // A walker carries them in line: a head in front, the rest behind.
-            tmp.off.set(0, (l === 0 ? 0.35 : 0.05) * rd, (l === 0 ? -1.25 : 0.55 + 0.45 * l) * rd * (1 + 0.5 * loc));
-          } else {
-            tmp.off.set(Math.cos(a) * rd * 0.85, 0.1 * rd * Math.sin(wob + l * 2), Math.sin(a) * rd * 0.85);
+        const put = (
+          mesh: THREE.InstancedMesh, at: number, x0: number, y0: number, z0: number, sx: number, sy: number, sz: number,
+          color: THREE.Color, turn?: THREE.Quaternion,
+        ) => {
+          tmp.off.set(x0, y0, z0).applyQuaternion(tmp.q).add(tmp.p);
+          if (turn) tmp.gait.copy(tmp.q).multiply(turn);
+          else tmp.gait.copy(tmp.q);
+          mesh.setMatrixAt(at, tmp.m.compose(tmp.off, tmp.gait, tmp.s.set(sx, sy, sz)));
+          mesh.setColorAt(at, color);
+        };
+        // Its own inherited colour.
+        tmp.own.setHSL(look[tr + T_HUE], 0.1 + 0.8 * look[tr + T_SATURATION], 0.2 + 0.55 * look[tr + T_LIGHTNESS]);
+        const eyes = eyeCount(look, tr);
+        const eyeR = 0.22 + 0.26 * look[tr + T_EYE_SIZE];
+        /** Eyes in pairs on a ball of radius `r` centred at (0, cy, cz), looking forward and out. */
+        const drawEyes = (cy: number, cz: number, r: number) => {
+          for (let e = 0; e < eyes; e++) {
+            const row = e >> 1;
+            const side = eyes === 1 ? 0 : e & 1 ? 1 : -1;
+            const er = r * eyeR * (1 - 0.18 * row);
+            const dx = side * (0.55 + 0.08 * row), dy = 0.35 + 0.3 * row, dz = -0.72 + 0.3 * row;
+            const n3 = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            const ux = dx / n3, uy = dy / n3, uz = dz / n3;
+            put(nucleus, dt++, ux * r * 0.88, cy + uy * r * 0.88, cz + uz * r * 0.88, er, er, er, tmp.white);
+            tmp.iris.setHSL(look[tr + T_EYE_HUE], 0.7, 0.14);
+            const out = r * 0.88 + er * 0.62;
+            // The pupil looks a little more forward than the eye does.
+            put(nucleus, dt++, ux * out, cy + uy * out - er * 0.05, cz + uz * out - er * 0.2, er * 0.55, er * 0.55, er * 0.55, tmp.iris);
           }
-          tmp.off.applyQuaternion(tmp.q).add(tmp.p);
-          const lr = rd * (0.45 + 0.25 * mass);
-          tmp.m.compose(tmp.off, tmp.q, tmp.s.set(lr, lr, lr));
-          body.setMatrixAt(b, tmp.m);
-          body.setColorAt(b, tmp.c);
+        };
+
+        if (!land) {
+          // Colour: what it lives on (light green, chemicals amber, others magenta), and its own.
+          const sP = c.derived[o + D_LIGHT], sC = c.derived[o + D_CHEM], sH = c.derived[o + D_HET];
+          const sum = sP + sC + sH + 1e-6;
+          tmp.c.setRGB(
+            (0.25 * sP + 0.95 * sC + 0.9 * sH) / sum,
+            (0.85 * sP + 0.62 * sC + 0.2 * sH) / sum,
+            (0.35 * sP + 0.18 * sC + 0.75 * sH) / sum,
+          ).lerp(tmp.own, 0.5).multiplyScalar((asleep ? 0.45 : 0.7) + 0.3 * full);
+          const alpha = (0.42 + 0.5 * rigid) * (asleep ? 0.75 : 1);
+          // Body: rounder when rigid, longer when it swims.
           opacity.array[b] = alpha;
-          b++;
-        }
-        if (land) tmp.c.multiplyScalar(0.7);
-        // Nucleus.
-        const nr = rd * 0.36;
-        tmp.m.compose(tmp.p, tmp.q, tmp.s.set(nr, nr, nr));
-        nucleus.setMatrixAt(k, tmp.m);
-        if (!land) tmp.c.multiplyScalar(0.45);
-        nucleus.setColorAt(k, tmp.c);
-        // Legs: a diagonal trot, swung by the ground it covers.
-        if (land) {
+          put(body, b++, 0, 0, 0, rd * (1 - 0.15 * loc), rd * (0.85 + 0.15 * rigid), rd * (1 + 0.9 * loc), tmp.c);
+          // Lobes: bodies that hold together bud smaller bodies round themselves.
+          const lobes = Math.min(MAX_LOBES, Math.floor(symb * 2.2 + mass * 6));
+          for (let l = 0; l < lobes; l++) {
+            const a = ph + (l * Math.PI * 2) / lobes + 0.2 * Math.sin(wob + l);
+            const lr = rd * (0.45 + 0.25 * mass);
+            opacity.array[b] = alpha;
+            put(body, b++, Math.cos(a) * rd * 0.85, 0.1 * rd * Math.sin(wob + l * 2), Math.sin(a) * rd * 0.85, lr, lr, lr, tmp.c);
+          }
+          drawEyes(0, -0.9 * loc * rd * 0.6, rd * 0.85);
+          tmp.c.multiplyScalar(0.45);
+          put(nucleus, dt++, 0, 0, 0, rd * 0.36, rd * 0.36, rd * 0.36, tmp.c);
+        } else {
+          const long = 1 + 0.5 * loc;
+          const wide = rd * (0.8 + 0.2 * symb);
+          tmp.c.copy(tmp.own);
+          tmp.dark.copy(tmp.own).multiplyScalar(0.6);
+          tmp.mark.setHSL(look[tr + T_PATTERN_HUE], 0.25 + 0.6 * look[tr + T_SATURATION], look[tr + T_LIGHTNESS] > 0.5 ? 0.24 : 0.68);
+          // Body, neck and head.
+          opacity.array[b] = 1;
+          put(body, b++, 0, 0, 0, wide, rd * 0.85, rd * long, tmp.c);
+          const neck = look[tr + T_NECK];
+          const hz = -rd * (long + 0.2), hy = rd * (0.3 + 1.1 * neck);
+          const hr = rd * 0.55;
+          opacity.array[b] = 1;
+          put(body, b++, 0, hy * 0.5, hz * 0.72, rd * 0.34, rd * (0.4 + 0.5 * neck), rd * 0.4, tmp.c);
+          opacity.array[b] = 1;
+          put(body, b++, 0, hy, hz, hr, hr, hr * 1.1, tmp.c);
+          drawEyes(hy, hz, hr);
+          // Snout or beak.
+          tmp.spin.setFromAxisAngle(tmp.xAxis, -Math.PI / 2);
+          const snout = look[tr + T_SNOUT];
+          put(spike, sp++, 0, hy - hr * 0.15, hz - hr * 0.75, hr * 0.42, hr * (0.45 + 1.5 * snout), hr * 0.34, tmp.dark, tmp.spin);
+          // Ears stand to the sides, horns between them, once they are more than a bump.
+          const ears = look[tr + T_EARS], horns = look[tr + T_HORNS];
+          for (let s = -1; s <= 1; s += 2) {
+            if (ears > 0.2) {
+              tmp.spin.setFromAxisAngle(tmp.zAxis, -s * 0.55);
+              put(spike, sp++, s * hr * 0.6, hy + hr * 0.6, hz + hr * 0.25, hr * 0.28, hr * 1.7 * ears, hr * 0.12, tmp.dark, tmp.spin);
+            }
+            if (horns > 0.35) {
+              tmp.spin.setFromAxisAngle(tmp.zAxis, -s * 0.22);
+              put(spike, sp++, s * hr * 0.32, hy + hr * 0.75, hz - hr * 0.15, hr * 0.16, hr * 1.6 * horns, hr * 0.16, tmp.bone, tmp.spin);
+            }
+          }
+          // Spines along the back.
+          const spines = look[tr + T_SPINES];
+          if (spines > 0.3) {
+            for (let s = 0; s < 5; s++) {
+              const u = (s - 2) / 2.6;
+              put(spike, sp++, 0, rd * 0.8 * Math.sqrt(1 - u * u), u * rd * long, rd * 0.09, rd * 0.75 * spines * (1 - 0.4 * u * u), rd * 0.17, tmp.mark);
+            }
+          }
+          // Spots on both flanks, placed by its species so relatives match.
+          const pattern = look[tr + T_PATTERN];
+          if (pattern > 0.35) {
+            for (let s = 0; s < 5; s++) {
+              const h = (c.species[i] >>> (s * 5)) & 31;
+              const u = (s - 2) * 0.32 + (h / 31 - 0.5) * 0.16;
+              const v = 0.15 + 0.6 * ((h * 7) % 32) / 32;
+              const ring = Math.sqrt(1 - u * u);
+              const sx = (s & 1 ? 1 : -1) * wide * ring * Math.sqrt(1 - v * v) * 0.93;
+              const sr = rd * (0.1 + 0.2 * pattern);
+              put(nucleus, dt++, sx, rd * 0.85 * ring * v * 0.95, u * rd * long, sr * 0.6, sr, sr, tmp.mark);
+            }
+          }
+          // Legs: neighbours swing in turn, by the ground they cover.
           const step = Math.hypot(c.vx[i], c.vz[i]);
           const swing = step > 0.01 ? 0.55 * Math.min(1, step / legLen) : 0;
           const stride = ph + (fraction * step * Math.PI * 2) / (STRIDE_PER_LEG * legLen);
           const thick = rd * (0.1 + 0.12 * rigid);
-          for (let l = 0; l < LEGS; l++) {
+          const pairs = legPairs(look, tr);
+          for (let l = 0; l < pairs * 2; l++) {
             const side = l & 1 ? 1 : -1;
-            const front = l < 2 ? -1 : 1;
-            const pair = side * front > 0 ? 0 : Math.PI;
-            tmp.off.set(side * rd * 0.6, -rd * 0.35, front * rd * 0.65 * (1 + 0.5 * loc)).applyQuaternion(tmp.q).add(tmp.p);
-            tmp.spin.setFromAxisAngle(tmp.xAxis, swing * Math.sin(stride + pair));
-            tmp.gait.copy(tmp.q).multiply(tmp.spin);
-            tmp.m.compose(tmp.off, tmp.gait, tmp.s.set(thick, legLen + rd * 0.25, thick));
-            leg.setMatrixAt(lg, tmp.m);
-            leg.setColorAt(lg, tmp.c);
-            lg++;
+            const row = l >> 1;
+            const lz = pairs === 1 ? 0 : (row / (pairs - 1) - 0.5) * 1.3 * rd * long;
+            tmp.spin.setFromAxisAngle(tmp.xAxis, swing * Math.sin(stride + ((l & 1) !== (row & 1) ? Math.PI : 0)));
+            put(leg, lg++, side * wide * 0.62, -rd * 0.35, lz, thick, legLen + rd * 0.25, thick, tmp.dark, tmp.spin);
           }
         }
-        // Tail: only those that move themselves have one.
-        if (loc > 0.1) {
+        // Tail: swimmers beat it, walkers sway the one they inherit.
+        const tailLen = land ? 2.6 * look[tr + T_TAIL] : loc > 0.1 ? 0.8 + 2.4 * loc : 0;
+        if (tailLen > 0.25) {
           tmp.spin.setFromAxisAngle(tmp.yAxis, (land ? 0.2 : 0.5) * Math.sin(time * (land ? 1.5 : 4 + 6 * loc) + ph));
-          tmp.off.set(0, 0, rd * (1 + 0.9 * loc) * 0.9).applyQuaternion(tmp.q).add(tmp.p);
-          tmp.m.compose(tmp.off, tmp.q.multiply(tmp.spin), tmp.s.set(rd * 0.6, rd * 0.6, rd * (0.8 + 2.4 * loc)));
-          tail.setMatrixAt(tl, tmp.m);
-          tail.setColorAt(tl, tmp.c);
-          tl++;
+          const wideTail = rd * (land ? 1.1 : 0.6);
+          put(tail, tl++, 0, 0, rd * (1 + (land ? 0.5 : 0.9) * loc) * 0.9, wideTail, wideTail, rd * tailLen, land ? tmp.dark : tmp.c, tmp.spin);
         }
       }
     }
     body.count = b;
-    nucleus.count = k;
+    nucleus.count = dt;
     tail.count = tl;
     leg.count = lg;
+    spike.count = sp;
     body.instanceMatrix.needsUpdate = true;
     nucleus.instanceMatrix.needsUpdate = true;
     tail.instanceMatrix.needsUpdate = true;
     leg.instanceMatrix.needsUpdate = true;
+    spike.instanceMatrix.needsUpdate = true;
     opacity.needsUpdate = true;
     if (body.instanceColor) body.instanceColor.needsUpdate = true;
     if (nucleus.instanceColor) nucleus.instanceColor.needsUpdate = true;
     if (tail.instanceColor) tail.instanceColor.needsUpdate = true;
     if (leg.instanceColor) leg.instanceColor.needsUpdate = true;
+    if (spike.instanceColor) spike.instanceColor.needsUpdate = true;
   }, [meshes, frames, tmp]);
 
   useFrame((_s, delta) => {
@@ -302,22 +375,17 @@ export function CellLifeLayer() {
 
     // Twice a second: read this device's health and which nurseries are near.
     st.poll += delta;
-    const polled = st.poll >= POLL_S;
-    if (polled) {
+    if (st.poll >= POLL_S) {
       st.poll = 0;
       st.level = governor.update(readStressInputs());
       st.viewN = worldPosToLocalNormal([camera.position.x, camera.position.y, camera.position.z], pose);
       st.near = lifeSitesNear(st.viewN, VIEW_M);
     }
     const budget = LIFE_BUDGETS[st.level];
-    const hide = () => { meshes.body.count = 0; meshes.nucleus.count = 0; meshes.tail.count = 0; meshes.leg.count = 0; };
+    const hide = () => { meshes.body.count = 0; meshes.nucleus.count = 0; meshes.tail.count = 0; meshes.leg.count = 0; meshes.spike.count = 0; };
     if (st.level === 3 || st.near.length === 0) {
       // Suspended or nothing near: no evaluation and nothing drawn.
       hide();
-      if (polled) {
-        const beside = st.near.length > 0 && arcM(st.viewN, st.near[0].home) <= INSPECT_M;
-        setCellInspection(beside ? restingInspection() : null);
-      }
       return;
     }
 
@@ -327,7 +395,6 @@ export function CellLifeLayer() {
 
     st.frame++;
     if (st.frame % budget.everyFrames === 0) draw(realized, clock.fraction, t, budget.instances);
-    if (polled) setCellInspection(inspect(realized, st.viewN));
     renderGovernor.observeSubsystem('cell-life', performance.now() - g0);
   });
 
@@ -337,61 +404,9 @@ export function CellLifeLayer() {
       <primitive object={meshes.nucleus} />
       <primitive object={meshes.tail} />
       <primitive object={meshes.leg} />
+      <primitive object={meshes.spike} />
     </group>
   );
-}
-
-function restingInspection(): CellInspection {
-  return {
-    state: 'resting', onLand: false, firstSpecies: false, species: '', lineage: '', generation: 0, energy: 0, dormant: false,
-    resemblance: '', novel: false, magnification: 0, cells: 0, lineages: 0,
-  };
-}
-
-/** The cell nearest the viewer, when the viewer is beside a nursery. */
-function inspect(list: Realized<Nursery>[], viewN: Vec3): CellInspection | null {
-  for (const r of list) {
-    const n = r.nursery;
-    if (arcM(viewN, n.home) > INSPECT_M) continue;
-    if (!r.ready) return { ...restingInspection(), state: 'waking' };
-    const life: NurseryLife = r.life;
-    const col = life.colony;
-    if (col.count === 0) return null;
-    // Viewer's place in the nursery's plane (m).
-    const dx = viewN[0] - n.home[0], dy = viewN[1] - n.home[1], dz = viewN[2] - n.home[2];
-    const vx = (dx * n.e1[0] + dy * n.e1[1] + dz * n.e1[2]) * EARTH_RADIUS;
-    const vz = (dx * n.e2[0] + dy * n.e2[1] + dz * n.e2[2]) * EARTH_RADIUS;
-    const c = col.cells;
-    let best = 0, bd = Infinity;
-    for (let i = 0; i < col.count; i++) {
-      const d = (c.x[i] - vx) * (c.x[i] - vx) + (c.z[i] - vz) * (c.z[i] - vz);
-      if (d < bd) { bd = d; best = i; }
-    }
-    const o = best * DERIVED;
-    const like = classify(c.derived, o + D_PHENO);
-    const full = Math.min(1, c.energy[best] / c.derived[o + D_EFIS]);
-    const shown = displayRadius(c.derived[o + D_PHENO + 5], full);
-    const mag = shown / c.derived[o + D_RADIUS];
-    return {
-      state: 'live',
-      onLand: n.env.land === true,
-      firstSpecies: c.species[best] === n.env.founder?.speciesId,
-      species: speciesName(c.species[best]),
-      lineage: lineageName(c.lineage[best]),
-      generation: c.generation[best],
-      energy: full,
-      dormant: c.dormant[best] > 0,
-      resemblance: like.novel
-        ? `Novel form (nearest known: ${like.nearest.name}, ${like.distance.toFixed(2)} away)`
-        : `Resembles ${like.nearest.name} (${like.distance.toFixed(2)} away)`,
-      novel: like.novel,
-      // Two significant figures: the exact number would flicker as it feeds.
-      magnification: Number(mag.toPrecision(2)),
-      cells: col.count,
-      lineages: life.checkpoint.lineages.length,
-    };
-  }
-  return null;
 }
 
 export default CellLifeLayer;

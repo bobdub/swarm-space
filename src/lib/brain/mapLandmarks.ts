@@ -13,7 +13,7 @@ import { FIRE_PIT_ID } from './prefabHouseCatalog';
 import { getHens } from './land/chickens';
 import { isFireLit } from '@/lib/world/fireStore';
 import { dragonHabitat } from './dragons';
-import { getFirstShore } from './evolution/shore';
+import { FIRST_SHORE_ID, knownShores } from './evolution/shore';
 import { landHoldings, tangentToNormal } from '@/lib/world/landFences';
 import { landClaimsVersion } from '@/lib/world/landClaimsStore';
 import { loadLandPlots } from '@/lib/world/landPlots';
@@ -77,8 +77,9 @@ export function getMapLandmarks(now = Date.now()): MapLandmark[] {
   attempt(() => out.push({ kind: 'home', key: 'home', n: getHomeNormal(), label: 'Home' }));
   attempt(() => out.push({ kind: 'dragonRoost', key: 'polar-dragon-roost', n: dragonHabitat(), label: 'Dragon roost' }));
   attempt(() => {
-    const shore = getFirstShore();
-    if (shore) out.push({ kind: 'firstWalkers', key: shore.id, n: shore.home, label: 'First walkers' });
+    for (const s of knownShores()) {
+      out.push({ kind: 'firstWalkers', key: s.id, n: s.home, label: s.id === FIRST_SHORE_ID ? 'First walkers' : 'Walkers' });
+    }
   });
   attempt(() => out.push({
     kind: 'volcano', key: 'volcano', n: getVolcanoOrgan(SHARED_VOLCANO_ANCHOR_ID).centerNormal, label: 'Volcano',

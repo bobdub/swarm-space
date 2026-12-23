@@ -1793,6 +1793,11 @@ Before tending: the caretaker saw villagers standing frozen outside when they sh
 
 After tending: a newborn works on its home straight through from its birth hour, day or night, about fifty real minutes, and only lies down once there is a roof. Everyone turns in a little earlier, nobody sets out for water late in the evening, and a dropped tool no longer calls a sleeper out of bed. Witnesses follow the eight founders and twenty-four children through two weeks of nights and find each one inside. Boundaries, stated plainly: a newborn's hut is no longer a three-day story, and this was checked in tests rather than watched in a live Brain.
 
+## December 24, 2026 — Eyes, colours and quick lives
+Before tending: the caretaker watched the first walkers and learned two things: life moved too slowly for a visitor to see it change, and the creatures had no faces. No field measurement was taken.
+
+After tending: the clock of life runs five times faster, and land is a riskier place than the sea. The walkers have spread to eight beaches, one on the village island, and each beach goes its own way. Species come about once an hour on each and most are gone within a few, some to drought, famine, hunters or sickness. Every creature now inherits its eyes, colour, spots, horns, spines and legs, and on land these help it or cost it. Nobody drew the first walker's face: replayed through the same history, it came ashore with two eyes, horns and spines already its own. Boundaries, stated plainly: how much each look helps or costs was the tender's judgement, and they still keep to their beaches. They were seen in a software-drawn Brain; how they look on a real screen is the caretaker's to judge.
+
 ## December 24, 2026 — The bucket lets the fish go
 Before tending: the caretaker asked that fish no longer be caught with a bucket, because fishing rods are coming. No field measurement was taken.
 

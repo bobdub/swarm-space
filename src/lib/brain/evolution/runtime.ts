@@ -14,7 +14,7 @@
  * while stepping back up waits for several calm readings, so life does
  * not flicker.
  */
-import { MAX_DRAWN, MAX_NURSERIES } from './constants';
+import { MAX_DRAWN, MAX_LIFE_SITES } from './constants';
 import type { NurseryEnv } from './environment';
 import { NurseryLife, type LifeClock } from './lifecycle';
 import type { Checkpoint } from './lineage';
@@ -79,9 +79,9 @@ export interface LifeBudgets {
 }
 
 export const LIFE_BUDGETS: Record<LifeLevel, LifeBudgets> = {
-  0: { nurseries: 2, instances: MAX_DRAWN, epochs: 96, ticks: 8, everyFrames: 1 },
-  1: { nurseries: 1, instances: 48, epochs: 48, ticks: 4, everyFrames: 2 },
-  2: { nurseries: 1, instances: 20, epochs: 16, ticks: 2, everyFrames: 4 },
+  0: { nurseries: 2, instances: MAX_DRAWN, epochs: 400, ticks: 8, everyFrames: 1 },
+  1: { nurseries: 1, instances: 48, epochs: 200, ticks: 4, everyFrames: 2 },
+  2: { nurseries: 1, instances: 20, epochs: 80, ticks: 2, everyFrames: 4 },
   3: { nurseries: 0, instances: 0, epochs: 0, ticks: 0, everyFrames: 1 },
 };
 
@@ -140,7 +140,7 @@ export class LifeRuntime {
   private remember(id: string, cp: Checkpoint): void {
     this.checkpoints.delete(id);
     this.checkpoints.set(id, cp);
-    while (this.checkpoints.size > MAX_NURSERIES) {
+    while (this.checkpoints.size > MAX_LIFE_SITES) {
       const oldest = this.checkpoints.keys().next().value as string;
       this.checkpoints.delete(oldest);
     }

@@ -14,6 +14,8 @@ export interface Founder {
   /** Branchings between it and the base cell. */
   depth: number;
   genome: readonly number[];
+  /** Its looks (`traits.ts`). */
+  traits: readonly number[];
 }
 
 export interface NurseryEnv {
