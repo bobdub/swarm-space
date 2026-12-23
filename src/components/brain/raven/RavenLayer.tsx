@@ -267,7 +267,7 @@ function Hud({ raven, host, flying, mobile, toVillage }: { raven: RavenFlight; h
       {post && !host.logOpen && <PostPanel raven={raven} post={post} underWay={seen.underWay} mobile={mobile} />}
       {bunk && <SleepPanel raven={raven} day={host.day} purse={host.purse} mobile={mobile} />}
       {seen.canReturn && <ReturnCard raven={raven} mobile={mobile} />}
-      {seen.stranded && <StrandedCard mobile={mobile} toVillage={toVillage} />}
+      {seen.stranded && <StrandedCard world={seen.stranded} mobile={mobile} toVillage={toVillage} />}
     </>
   );
 }

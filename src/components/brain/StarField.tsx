@@ -10,6 +10,8 @@ const vertexShader = /* glsl */ `
   uniform float uSizeScale;
   void main() {
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    // Behind every world, however far off: the planets lie beyond the shell the stars are drawn on.
+    gl_Position.z = gl_Position.w * 0.9999999;
     // Stars are distant light sources, not metre-sized particles that vanish
     // under perspective. Keep a stable, softly rounded pixel footprint.
     gl_PointSize = clamp(size * uSizeScale, 1.0, 2.6);

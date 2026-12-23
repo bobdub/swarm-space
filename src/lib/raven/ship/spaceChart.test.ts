@@ -3,7 +3,7 @@ import { EARTH_RADIUS, MOON_ORBIT_RADIUS, setEarthPoseTime, type Vec3 } from '@/
 import { getHomeNormal } from '@/lib/brain/mapLandmarks';
 import { logFind } from '@/lib/brain/starHuntStore';
 import { starboardOf } from '@/lib/brain/sea/dockSite';
-import { chartFrom, getSpaceChart, moonStance } from './spaceChart';
+import { chartFrom, getSpaceChart, stanceOn } from './spaceChart';
 import type { ShipPose } from './berth';
 import { WORLDS } from './worlds';
 
@@ -51,10 +51,10 @@ describe('the chart of space', () => {
     setEarthPoseTime(5000);
     const { origin, y } = WORLDS.moon.frame();
     const at = origin.map((v, i) => v + y[i] * WORLDS.moon.radius) as Vec3;
-    const chart = chartFrom(moonStance(at, null));
+    const chart = chartFrom(stanceOn(WORLDS.moon, at, null));
     expect(chart.worlds[1].above).toBeCloseTo(-WORLDS.moon.radius, 1);
     expect(Math.hypot(chart.worlds[1].x, chart.worlds[1].ahead)).toBeLessThan(0.01);
-    expect(getSpaceChart(at, true, null)).not.toBeNull();
-    expect(getSpaceChart([0, EARTH_RADIUS, 0], false, null)).toBeNull();
+    expect(getSpaceChart(at, 'moon', null)).not.toBeNull();
+    expect(getSpaceChart([0, EARTH_RADIUS, 0], undefined, null)).toBeNull();
   });
 });

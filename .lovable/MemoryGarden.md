@@ -1966,3 +1966,8 @@ After tending: whoever takes the controls looks out from ahead of her beak, thro
 Before tending: the caretaker found that out in space the mini-map still showed the ground of the Earth, and nothing to steer by. No field measurement was taken.
 
 After tending: off the Earth the map is a chart of what lies around you, with The Raven's bow up: the Earth and Moon to scale and how far above or below, the Sun and the star figures you have found at the edge, and the way to each world in words. Figures not yet found are not given away. What its signs mean is told in the Controls guide, not under the map; the Earth map's key moved there too. Boundary, stated plainly: only the Earth and the Moon can be reached, so only they have distances; looked at in software-drawn browsers with the ship set down in space by hand, and on the Moon only in tests.
+
+## December 24, 2026 — Three far places to stand
+Before tending: the caretaker asked for new planets in distant regions of space, three to begin with, whose pull and turning the physics itself works out, so that people may walk on them; and for space that can be flown even where there is nothing to land on. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: Cindra, Verdane and Nivara go round the Sun beyond the Moon. Each is described only by what it is, and its weight, its year and its sunrise follow. The same sum, asked about the Moon, gives back the pull the Moon already had. Space is open to 200 km from the Sun, and the map keeps the way home. Boundary, stated plainly: the whole journey out, down, and home was flown in tests with the game's own physics; in a software-drawn browser the ship was set down near each planet by hand.

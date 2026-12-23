@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { MoonBody } from './MoonBody';
+import { PlanetBodies } from './PlanetBodies';
 import {
   EARTH_RADIUS,
   EARTH_SPHERE_RINGS,
@@ -472,6 +473,8 @@ export function EarthBody() {
       {/* Moon — orbits Earth, lit by the same Sun; what it scatters back
           is the night's celestial ray (lib/brain/celestialRay.ts). */}
       <MoonBody />
+      {/* Cindra, Verdane and Nivara, far out round the same Sun. */}
+      <PlanetBodies />
     </group>
   );
 }

@@ -251,7 +251,8 @@ const PIVOT_SCRAPE_M = 0.2;
 export function keelClearance(n: Vec3, heading: Vec3, sink = 0): number {
   const draft = BOAT_DRAFT + sink;
   let worst = Infinity;
-  for (const along of [-BOAT_LENGTH / 2 + 0.4, 0, BOAT_LENGTH / 2 - 0.4]) {
+  const end = BOAT_LENGTH / 2 - 0.4; // Not in the loop's head: see `shower` in shipParts.ts.
+  for (const along of [-end, 0, end]) {
     const p = along === 0 ? n : travel(n, heading, along);
     worst = Math.min(worst, -groundElevationAt(p) - draft);
   }

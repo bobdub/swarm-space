@@ -80,7 +80,8 @@ export function sharkDiveAt(id: string, t: number): number {
 export function distanceToShark(n: Vec3, c: SeaCreature, t: number): number {
   const p = seaPoseAt(c, t);
   let best = arcMetres(n, p.n);
-  for (const along of [-SHARK_HALF_LEN, -SHARK_HALF_LEN / 2, SHARK_HALF_LEN / 2, SHARK_HALF_LEN]) {
+  const half = SHARK_HALF_LEN / 2; // Not in the loop's head: see `shower` in shipParts.ts.
+  for (const along of [-SHARK_HALF_LEN, -half, half, SHARK_HALF_LEN]) {
     best = Math.min(best, arcMetres(n, travel(p.n, p.heading, along)));
   }
   return best;

@@ -3,7 +3,7 @@
  * north and the ground mean nothing, so the chart hangs from The Raven: you
  * are in the middle, her bow is up, and it looks down on her decks. How far
  * above or below the decks a thing is, is told beside it. On foot on the Moon
- * the way you look is up instead.
+ * or a planet the way you look is up instead.
  */
 import { EARTH_RADIUS, getEarthPose, getSunDirection, quatRotate, type Vec3 } from '@/lib/brain/earth';
 import { CONSTELLATIONS, constellationCentre } from '@/lib/brain/constellations';
@@ -14,7 +14,7 @@ import { starboardOf } from '@/lib/brain/sea/dockSite';
 import { earthToShip, originOf, type ShipPose } from './berth';
 import { sightOf, type Sight } from './crew';
 import { getRaven } from './flight';
-import { WORLDS, type WorldId } from './worlds';
+import { WORLDS, WORLD_IDS, isWorld, type World, type WorldId } from './worlds';
 
 /** A place on the chart (m): to starboard, ahead, and above the decks. */
 export interface ChartPoint { x: number; ahead: number; above: number }
@@ -51,7 +51,7 @@ export function chartFrom(from: ShipPose, ship: Vec3 | null = null): SpaceChart 
   const seen = h[0] * o[0] + h[1] * o[1] + h[2] * o[2] > EARTH_RADIUS;
   const found = getStarHunt().log;
   return {
-    worlds: (['earth', 'moon'] as const).map((id) => {
+    worlds: WORLD_IDS.map((id) => {
       const w = WORLDS[id];
       return { id, name: w.name, radius: w.radius, sight: sightOf(from, w), ...point(from, w.frame().origin) };
     }),
@@ -64,9 +64,9 @@ export function chartFrom(from: ShipPose, ship: Vec3 | null = null): SpaceChart 
   };
 }
 
-/** Where a walker on the Moon at `at` (Earth-local) stands, looking along `look` (world). */
-export function moonStance(at: Vec3, look: Vec3 | null): ShipPose {
-  const frame = WORLDS.moon.frame();
+/** Where a walker on `world` at `at` (Earth-local) stands, looking along `look` (world axes). */
+export function stanceOn(world: World, at: Vec3, look: Vec3 | null): ShipPose {
+  const frame = world.frame();
   const c = toFrame(frame, at);
   const r = Math.hypot(...c) || 1;
   const above = fromFrame(frame, c.map((v) => (v * (r + 1)) / r) as Vec3);
@@ -75,7 +75,7 @@ export function moonStance(at: Vec3, look: Vec3 | null): ShipPose {
     const d = v[0] * up[0] + v[1] * up[1] + v[2] * up[2];
     return v.map((q, i) => q - up[i] * d) as Vec3;
   };
-  // Looking straight up or down the Moon's north will do, and at its poles the way out from the Earth.
+  // Looking straight up or down that world's north will do, and at its poles any way.
   const flats = [...(look ? [quatRotate(getEarthPose().invSpinQuat, look)] : []), frame.y, frame.x].map(flat);
   const best = flats.find((v) => Math.hypot(...v) > 0.05)!;
   const l = Math.hypot(...best);
@@ -83,9 +83,9 @@ export function moonStance(at: Vec3, look: Vec3 | null): ShipPose {
   return { up, heading, starboard: starboardOf(up, heading), deckRadius: Math.hypot(...at), origin: at };
 }
 
-/** The chart for you, or null while the Earth's own map serves: on it, or flying in its air. `at` is your body (Earth-local), `onMoon` whether you stand on the Moon. */
-export function getSpaceChart(at: Vec3, onMoon: boolean, look: Vec3 | null): SpaceChart | null {
+/** The chart for you, or null while the Earth's own map serves: on it, or flying in its air. `at` is your body (Earth-local), `on` what you stand on when it is not the Earth. */
+export function getSpaceChart(at: Vec3, on: string | undefined, look: Vec3 | null): SpaceChart | null {
   const raven = getRaven();
-  if (raven?.aboard()) return raven.inSpace() || raven.world().id === 'moon' ? chartFrom({ ...raven.drawing(), deckRadius: 0 }) : null;
-  return onMoon ? chartFrom(moonStance(at, look), raven && originOf(raven.now().pose)) : null;
+  if (raven?.aboard()) return raven.inSpace() || raven.world().id !== 'earth' ? chartFrom({ ...raven.drawing(), deckRadius: 0 }) : null;
+  return isWorld(on) ? chartFrom(stanceOn(WORLDS[on], at, look), raven && originOf(raven.now().pose)) : null;
 }

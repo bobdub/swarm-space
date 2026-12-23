@@ -7,11 +7,11 @@
  * E, or the button, lets go; she stops and hovers where she is.
  */
 import { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronUp } from 'lucide-react';
 import { HoldProgressRing } from '@/components/ui/HoldProgressRing';
 import { usePressAndHold } from '@/hooks/usePressAndHold';
 import { moveInput } from '@/lib/brain/moveInput';
-import { courseLine, groundCall, skyLine } from './CrewHud';
+import { courseLine, groundCall, nextWorld, skyLine } from './CrewHud';
 import { PILOT_NOTES, type PilotNote, type RavenFlight } from '@/lib/raven/ship/flight';
 
 const KEYS: Record<string, 'ahead' | 'astern' | 'port' | 'starboard' | 'up' | 'down'> = {
@@ -136,7 +136,18 @@ export function PilotControls({ raven, mobile }: { raven: RavenFlight; mobile: b
         <p className="rounded-lg bg-[#1a130d]/75 px-3 py-1 text-sm tabular-nums">
           {read.landed ? 'On the ground' : `${Math.round(read.speed * 3.6)} km/h · ${read.space && read.height >= 1000 ? `${(read.height / 1000).toFixed(1)} km` : `${Math.round(read.height)} m`} up`}
         </p>
-        {read.sky && <p data-raven-sky="" className="rounded-lg bg-[#1a130d]/75 px-3 py-1 text-sm tabular-nums text-[#ffc56a]">{read.sky}</p>}
+        {read.sky && (
+          <button
+            type="button"
+            data-raven-sky=""
+            data-no-look="true"
+            title="Next world"
+            onClick={(e) => { nextWorld(raven); e.currentTarget.blur(); }}
+            className="pointer-events-auto flex min-h-11 items-center gap-1 rounded-lg bg-[#1a130d]/75 pl-3 pr-1.5 text-sm tabular-nums text-[#ffc56a] sm:min-h-8"
+          >
+            {read.sky}<ChevronRight aria-label="Next world" className="h-4 w-4 shrink-0" />
+          </button>
+        )}
         {read.course && <p data-raven-course="" className="rounded-lg bg-[#1a130d]/75 px-3 py-1 text-sm tabular-nums text-[#ffc56a]">{read.course}</p>}
         {read.call && <p className="rounded-lg bg-[#1a130d]/75 px-3 py-1 text-xs">Lookout: {read.call}</p>}
       </div>

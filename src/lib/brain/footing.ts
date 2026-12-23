@@ -1,6 +1,6 @@
 /**
- * footing — ground that is not the Earth's: the Moon, and The Raven once she
- * carries her own gravity.
+ * footing — ground that is not the Earth's: the Moon, the planets, and The Raven
+ * once she carries her own gravity.
  *
  * Everyone in the Brain walks on the Earth unless a footing holds them. A
  * footing is a frame of its own that moves through the world (the Moon on its
@@ -30,6 +30,8 @@ export interface Footing {
   id: string;
   /** Pull towards the floor (m/s²). */
   gravity: number;
+  /** The same at one point of the frame, where it is not alike everywhere. */
+  pull?(c: Vec3): number;
   /** The fastest you walk there (m/s), when it is not as on the Earth. */
   pace?: number;
   /** The frame on the physics clock, and as drawn this frame. */
@@ -123,7 +125,7 @@ export function walkOn(f: Footing, w: Walker, p: Push, dt: number, radius: numbe
     const most = p.pace * Math.min(2, Math.max(1, size));
     if (speed > most) flat = flat.map((v) => (v * most) / speed) as Vec3;
   }
-  rise = standing ? 0 : rise - f.gravity * dt;
+  rise = standing ? 0 : rise - (f.pull?.(w.at) ?? f.gravity) * dt;
   let at = [0, 1, 2].map((i) => w.at[i] + (flat[i] + up[i] * rise) * dt) as Vec3;
   const fixed = f.confine?.(at, radius);
   if (fixed) at = fixed;
