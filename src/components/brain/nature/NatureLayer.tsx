@@ -10,7 +10,6 @@ import { getBuilderBlockEngine, type BuilderBlock } from '@/lib/brain/builderBlo
 import { seedDefaultBiome } from '@/lib/brain/nature/natureSeed';
 import { hiveBuildProgress, HUSK_MS } from '@/lib/brain/nature/hiveRehome';
 import { syncPondFish } from '@/lib/brain/nature/pondShoal';
-import { PondLifeWatch } from '@/components/brain/evolution/PondLifeWatch';
 import { syncNatureWorld } from '@/lib/brain/nature/natureWorld';
 import { subscribeNatureEvents } from '@/lib/world/natureEventsStore';
 import {
@@ -103,7 +102,6 @@ export function NatureLayer({ anchorPeerId }: { anchorPeerId: string }) {
           that belong above the crater. */}
       <VolcanoOverlay anchorPeerId={anchorPeerId} />
       <WildLandStreamer />
-      <PondLifeWatch />
     </>
   );
 }

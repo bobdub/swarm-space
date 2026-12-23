@@ -313,9 +313,3 @@ export function founderQuotas(cp: Checkpoint, count: number): number[] {
   for (let k = 0; given < count && k < rest.length; k++, given++) quotas[rest[k].i]++;
   return quotas;
 }
-
-/** Stable short name of a species, from its id alone. */
-export function speciesName(speciesId: number): string {
-  if (speciesId === ROOT_SPECIES_ID) return 'Primordial cell';
-  return `Species ${(speciesId >>> 0).toString(16).padStart(8, '0').slice(0, 6)}`;
-}

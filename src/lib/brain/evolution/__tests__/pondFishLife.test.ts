@@ -8,7 +8,7 @@ import {
   ADULT_SPAWNS, HISTORY_SPAWNS, POND_FISH_CAP, POND_GENESIS_S, PondLife, SPAWN_SECONDS,
   pondGenesis, presentFish, replacementId, spawnAt, stepPond, type PondFish,
 } from '../pondFishLife';
-import { EVOLUTION_STAGES, stagePath } from '../stages';
+import { EVOLUTION_STAGES } from '../stages';
 
 const lifeAt = (spawn: number, budget = 1e9) => {
   const l = new PondLife();
@@ -30,8 +30,7 @@ describe('the pond fish descend from the base cell', () => {
   it('are the second stage of evolution', () => {
     expect(EVOLUTION_STAGES.map((s) => s.key)).toEqual(['cell', 'fish', 'walker']);
     for (let i = 1; i < EVOLUTION_STAGES.length; i++) expect(EVOLUTION_STAGES[i].beganAtS).toBeGreaterThanOrEqual(EVOLUTION_STAGES[i - 1].beganAtS);
-    expect(stagePath('fish')).toBe('Cell → Fish');
-    expect(stagePath('walker')).toBe('Cell → First walkers');
+    expect(EVOLUTION_STAGES.map((s) => s.from)).toEqual([null, 'cell', 'cell']);
   });
 });
 
