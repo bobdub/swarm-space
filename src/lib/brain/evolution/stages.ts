@@ -13,7 +13,7 @@ export interface EvolutionStage {
   key: string;
   /** The stage it arose from; null for the first. */
   from: string | null;
-  /** Short name, for the readouts. */
+  /** Short name. */
   name: string;
   /** What is new about it. */
   step: string;
@@ -29,15 +29,3 @@ export const EVOLUTION_STAGES: readonly EvolutionStage[] = [
   // Straight from the ocean's cells (`firstWalker.ts`), not from the fish.
   { key: 'walker', from: 'cell', name: 'First walkers', step: 'leaves the sea and carries itself on land', home: 'beaches around the world', beganAtS: LANDING_S },
 ];
-
-/** The line of stages that leads to `key`, such as "Cell → Fish". */
-export function stagePath(key: string): string {
-  const names: string[] = [];
-  let at = EVOLUTION_STAGES.find((s) => s.key === key);
-  while (at) {
-    names.unshift(at.name);
-    const { from } = at;
-    at = EVOLUTION_STAGES.find((s) => s.key === from);
-  }
-  return names.join(' → ');
-}

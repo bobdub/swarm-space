@@ -1798,6 +1798,11 @@ Before tending: the caretaker watched the first walkers and learned two things: 
 
 After tending: the clock of life runs five times faster, and land is a riskier place than the sea. The walkers have spread to eight beaches, one on the village island, and each beach goes its own way. Species come about once an hour on each and most are gone within a few, some to drought, famine, hunters or sickness. Every creature now inherits its eyes, colour, spots, horns, spines and legs, and on land these help it or cost it. Nobody drew the first walker's face: replayed through the same history, it came ashore with two eyes, horns and spines already its own. Boundaries, stated plainly: how much each look helps or costs was the tender's judgement, and they still keep to their beaches. They were seen in a software-drawn Brain; how they look on a real screen is the caretaker's to judge.
 
+## December 24, 2026 — No labels on living things
+Before tending: the caretaker asked that no evolved creature carry a text panel. The walkers' panel had just gone; the pond still had a few lines beside it about its fish. No field measurement was taken.
+
+After tending: the lines beside the pond are gone, and the fish go on breeding as before. What a creature is can be learned only by watching it. The mini-map still marks the beaches where the walkers live.
+
 ## December 24, 2026 — The bucket lets the fish go
 Before tending: the caretaker asked that fish no longer be caught with a bucket, because fishing rods are coming. No field measurement was taken.
 
