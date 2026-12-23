@@ -55,12 +55,18 @@ export function bindWaterReflection(medium: ReflectiveMedium = SEA_WATER) {
         outgoingLight = wr.rgb;
         diffuseColor.a = 1.0;
         #include <opaque_fragment>`)
-      .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>
+      .replace('#include <fog_fragment>', `#include <fog_fragment>
         #if defined( TONE_MAPPING )
           wrGlint = toneMapping(wrGlint);
         #endif
-        // Weighted for a One / OneMinusSrcAlpha blend: the glint adds.
-        gl_FragColor = vec4(gl_FragColor.rgb * wr.a + linearToOutputTexel(vec4(wrGlint, 1.0)).rgb, wr.a);`);
+        wrGlint = linearToOutputTexel(vec4(wrGlint, 1.0)).rgb;
+        #ifdef USE_FOG
+          wrGlint *= 1.0 - fogFactor;
+        #endif
+        // Weighted for a One / OneMinusSrcAlpha blend: the glint adds. This
+        // comes after the fog, or fog would add in full where nothing is
+        // reflected (the whole sea, from orbit).
+        gl_FragColor = vec4(gl_FragColor.rgb * wr.a + wrGlint, wr.a);`);
   }
 
   const camWorld = new THREE.Vector3();
