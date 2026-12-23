@@ -202,12 +202,6 @@ function fairy(g: G) {
   star(g, '#fff07a', 80, 82, 5);
 }
 
-function cloud(g: G, colour: string, x: number, y: number, s: number) {
-  oval(g, colour, x - 14 * s, y, 11 * s, 9 * s);
-  oval(g, colour, x - 2 * s, y - 7 * s, 14 * s, 13 * s);
-  oval(g, colour, x + 13 * s, y - 1 * s, 11 * s, 10 * s);
-  oval(g, colour, x, y + 4 * s, 23 * s, 6.5 * s);
-}
 /** Infinity as they look in the world (`InfinityBody.tsx`): a violet body in a net of light, seen face on. */
 function infinityBody(g: G, x: number, y: number, r: number) {
   glow(g, '120,255,250', 0.9, x, y, r * 1.8);
@@ -217,31 +211,46 @@ function infinityBody(g: G, x: number, y: number, r: number) {
   for (const i of [0, 2, 4]) for (const to of [i - 1, i, i + 1]) net.push(`M${at(i, r * 0.6)}L${at(to, r)}`);
   line(g, '#7ff7f2', 1.2, ...net);
 }
+/** The Milky Way from one corner of the sky to the other, with Infinity at its heart. */
 function heavens(g: G) {
-  glow(g, '255,240,170', 1, 50, 38, 50);
   g.save();
-  g.translate(50, 38);
-  for (let i = 0; i < 16; i++) {
-    g.rotate(TAU / 16);
-    fill(g, 'rgba(255,248,205,0.45)', i % 2 ? 'M-2 -14L2 -14L4 -38L-4 -38Z' : 'M-2 -14L2 -14L5 -50L-5 -50Z');
+  g.translate(50, 50);
+  g.rotate(-0.72);
+  // Along the band: how far out, how thick, and what light.
+  for (const [x, far, thick, rgb, strength] of [
+    [0, 92, 0.36, '70,95,215', 0.8], [0, 76, 0.24, '165,95,225', 0.75], [-36, 30, 0.34, '90,190,255', 0.5],
+    [38, 30, 0.34, '240,110,190', 0.5], [0, 58, 0.17, '255,205,225', 0.75], [0, 30, 0.6, '255,225,165', 0.95],
+  ] as const) {
+    g.save();
+    g.translate(x, 0);
+    g.scale(1, thick);
+    glow(g, rgb, strength, 0, 0, far);
+    g.restore();
+  }
+  // The dark lane of dust down its middle, which forks.
+  fill(g, 'rgba(22,10,42,0.62)',
+    'M-80 1Q-62 -4 -48 0Q-36 4 -24 0Q-12 -4 -2 0Q10 4 22 0Q36 -5 50 0Q62 4 80 0Q62 9 48 5Q36 1 24 5Q12 9 0 4Q-12 1 -24 5Q-36 9 -48 4Q-62 1 -80 1Z',
+    'M8 2Q24 -8 40 -8Q54 -8 66 -12Q54 -4 40 -5Q26 -4 14 4Z', 'M-14 2Q-28 11 -42 10Q-54 9 -64 13Q-54 6 -42 7Q-30 7 -20 1Z');
+  // Its stars, scattered by the golden angle so that they are the same every time, thickest in the band.
+  for (let i = 1; i <= 190; i++) {
+    const across = ((i * 0.618034) % 1) * 2 - 1;
+    const band = i % 5 !== 0;
+    const x = (((i * 0.7548777) % 1) * 2 - 1) * 72;
+    const y = band ? across * Math.abs(across) * 19 : across * 70;
+    oval(g, i % 7 === 0 ? '#ffe3b0' : i % 4 === 0 ? '#bcd6ff' : '#ffffff', x, y, 0.3 + ((i * 0.56984) % 1) * 0.55);
   }
   g.restore();
-  const loop = 'M50 38C58 26 66 20 75 20C85 20 91 28 91 38C91 48 85 56 75 56C66 56 58 50 50 38C42 26 34 20 25 20C15 20 9 28 9 38C9 48 15 56 25 56C34 56 42 50 50 38Z';
-  line(g, 'rgba(255,255,255,0.95)', 11, loop);
-  const light = g.createLinearGradient(9, 0, 91, 0);
+  for (const [x, y, r] of [[18, 20, 4], [84, 78, 4.5], [30, 90, 3], [70, 10, 3], [90, 46, 2.6], [9, 52, 2.6]] as const) star(g, '#ffffff', x, y, r);
+  const loop = 'M50 50C55 42.5 60 39 65.5 39C72 39 76 44 76 50C76 56 72 61 65.5 61C60 61 55 57.5 50 50C45 42.5 40 39 34.5 39C28 39 24 44 24 50C24 56 28 61 34.5 61C40 61 45 57.5 50 50Z';
+  line(g, 'rgba(255,255,255,0.95)', 6.5, loop);
+  const light = g.createLinearGradient(24, 0, 76, 0);
   light.addColorStop(0, '#18b9d6');
   light.addColorStop(0.5, '#7a35ee');
   light.addColorStop(1, '#18b9d6');
-  g.lineWidth = 7;
+  g.lineWidth = 4;
   g.strokeStyle = light;
   g.stroke(new Path2D(loop));
-  infinityBody(g, 50, 38, 13);
-  cloud(g, '#dcecff', 22, 78, 1.05);
-  cloud(g, '#dcecff', 79, 78, 1.05);
-  cloud(g, '#ffffff', 50, 85, 1.2);
-  cloud(g, '#ffffff', 12, 90, 0.9);
-  cloud(g, '#ffffff', 89, 90, 0.9);
-  fill(g, '#ffffff', 'M0 89L100 89L100 100L0 100Z');
+  infinityBody(g, 50, 50, 8.5);
 }
 
 /** The dragon the world's own night sky has, from the chart that the bar's board and the star hunt use too. */
@@ -334,7 +343,7 @@ export const MONTH_ART: Readonly<Record<MonthName, MonthArt>> = {
   Mortis: { sky: ['#1c2b30', '#0a1013'], draw: reaper },
   Olympis: { sky: ['#2a1330', '#a83a22'], ground: ['#2a1b20', 90], draw: volcano },
   Faelune: { sky: ['#2d7a5e', '#123a3a'], draw: fairy },
-  Aetheris: { sky: ['#2f74d6', '#bfe2ff'], ground: ['#ffffff', 89], draw: heavens },
+  Aetheris: { sky: ['#0a0a2c', '#23114a'], draw: heavens },
   Noctara: { sky: ['#070a24', '#1b1f57'], draw: night },
   Solvaris: { sky: ['#e8641b', '#ffb13d'], draw: sun },
   Lunaris: { sky: ['#101b3d', '#33457c'], draw: moon },
