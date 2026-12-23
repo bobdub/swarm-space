@@ -8,10 +8,12 @@
  * from the shared claims, so every peer draws the same fence with nothing
  * extra stored or sent. Commons (roads) are public ground and get no fence.
  */
-import { EARTH_RADIUS, getEarthLocalSiteFrame, type Vec3 } from '@/lib/brain/earth';
+import { EARTH_RADIUS, type Vec3 } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
-import { WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
-import { tangentToSurfaceLocal } from '@/lib/world/landPermissions';
+import {
+  blocksAcrossJoin, chordMetres, joinLinks, landFaceOfTangent, landFaces, normalToTangent, tangentDirection,
+  tangentOnFace, tangentToSurfaceLocal,
+} from '@/lib/world/landGrid';
 import { PLOT_CELL, plotKind, type LandPlot } from '@/lib/world/landPlots';
 
 /** Fences stand this far inside the line, so two neighbours never share one. */
@@ -52,13 +54,12 @@ export function edgeMid(e: Pick<FenceEdge, 'cx' | 'cz' | 'ox' | 'oz'>): { tx: nu
 }
 
 /**
- * The edge nearest a grid position. Ties go to the lowest key, so peers
+ * The edge with the smallest distance. Ties go to the lowest key, so peers
  * that found the blocks in another order agree.
  */
-function closest(edges: FenceEdge[], to: { tx: number; tz: number }): FenceEdge {
-  const far = (e: FenceEdge) => { const m = edgeMid(e); return Math.hypot(m.tx - to.tx, m.tz - to.tz); };
+function closest(edges: FenceEdge[], far: (mid: { tx: number; tz: number }) => number): FenceEdge {
   return edges.reduce((best, e) => {
-    const d = far(e) - far(best);
+    const d = far(edgeMid(e)) - far(edgeMid(best));
     return d < -1e-6 || (d <= 1e-6 && e.key < best.key) ? e : best;
   });
 }
@@ -77,6 +78,8 @@ export function landHoldings(plots: LandPlot[]): LandHolding[] {
     }
   }
 
+  const village = landFaces()[0].normal;
+  const links = joinLinks([...owner.values()].filter((c) => c.ownerId));
   const out: LandHolding[] = [];
   const seen = new Set<string>();
   for (const [k, start] of owner) {
@@ -91,30 +94,44 @@ export function landHoldings(plots: LandPlot[]): LandHolding[] {
         const next = owner.get(nk);
         if (next?.ownerId === start.ownerId) {
           if (!seen.has(nk)) { seen.add(nk); cells.push(next); }
-        } else {
+        } else if (!blocksAcrossJoin(c.cx, c.cz, ox, oz).some((o) => owner.get(`${o.cx}:${o.cz}`)?.ownerId === start.ownerId)) {
           edges.push({ key: `${c.cx}:${c.cz}:${ox}:${oz}`, ownerId: start.ownerId, cx: c.cx, cz: c.cz, ox, oz, open: false, gate: false });
         }
       }
+      // Land that goes on across a join of the grid is one holding.
+      for (const nk of links.get(`${c.cx}:${c.cz}`) ?? []) {
+        const next = owner.get(nk)!;
+        if (next.ownerId === start.ownerId && !seen.has(nk)) { seen.add(nk); cells.push(next); }
+      }
     }
 
+    // Measure on one face of the grid: the one with most of the land.
+    const faceOf = (c: { cx: number }) => landFaceOfTangent((c.cx + 0.5) * PLOT_CELL);
+    const count = new Map<number, number>();
+    for (const c of cells) count.set(faceOf(c), (count.get(faceOf(c)) ?? 0) + 1);
+    const face = [...count].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0][0];
+    const main = cells.filter((c) => faceOf(c) === face);
     let sx = 0, sz = 0;
-    for (const c of cells) { sx += c.cx; sz += c.cz; }
-    sx /= cells.length; sz /= cells.length;
-    let mid = cells[0];
-    for (const c of cells) {
+    for (const c of main) { sx += c.cx; sz += c.cz; }
+    sx /= main.length; sz /= main.length;
+    let mid = main[0];
+    for (const c of main) {
       const d = Math.hypot(c.cx - sx, c.cz - sz) - Math.hypot(mid.cx - sx, mid.cz - sz);
       if (d < -1e-6 || (d <= 1e-6 && (c.cz - mid.cz || c.cx - mid.cx) < 0)) mid = c;
     }
     const centre = { tx: (mid.cx + 0.5) * PLOT_CELL, tz: (mid.cz + 0.5) * PLOT_CELL };
 
     // One opening per side, in line with the middle of the land; the one
-    // nearest the village (the grid's origin) is the gate.
-    const openings = SIDES.map(([ox, oz]) => {
-      const e = closest(edges.filter((x) => x.ox === ox && x.oz === oz), centre);
+    // nearest the village is the gate.
+    const openings = SIDES.flatMap(([ox, oz]) => {
+      const side = edges.filter((x) => x.ox === ox && x.oz === oz && faceOf(x) === face);
+      if (side.length === 0) return []; // that side runs on across a join
+      const e = closest(side, (m) => Math.hypot(m.tx - centre.tx, m.tz - centre.tz));
       e.open = true;
-      return e;
+      return [e];
     });
-    const gate = closest(openings, { tx: 0, tz: 0 });
+    const gate = closest(openings.length > 0 ? openings : edges, (m) => chordMetres(tangentDirection(m.tx, m.tz), village));
+    gate.open = true;
     gate.gate = true;
 
     out.push({
@@ -145,15 +162,6 @@ function groundPoint(tx: number, tz: number): Vec3 {
   return [n[0] * r, n[1] * r, n[2] * r];
 }
 
-/** Grid position of an Earth-local normal, or null on the far side of the planet. */
-export function normalToTangent(n: Vec3): { tx: number; tz: number } | null {
-  const f = getEarthLocalSiteFrame(WORLD_GRID_ORIGIN_ANCHOR);
-  const dot = (a: Vec3) => a[0] * n[0] + a[1] * n[1] + a[2] * n[2];
-  if (dot(f.normal) <= 0) return null;
-  const r = EARTH_RADIUS + groundElevationAt(n);
-  return { tx: dot(f.right) * r, tz: dot(f.forward) * r };
-}
-
 /**
  * Column-major Earth-local transform of a panel: x runs along the fence
  * (0 → `PLOT_CELL`) from ground to ground, y is up, z points out of the land.
@@ -182,6 +190,17 @@ export interface BuildFootprint {
   uz: number;
   halfWidth: number;
   halfDepth: number;
+  /** Where it stands and which way its width runs, Earth-local: for a build beside a join of the grid. */
+  at?: { n: Vec3; width: Vec3 };
+}
+
+/** Unit direction of `w` along the right / forward axes of a face. */
+function onFaceAxes(w: Vec3, face: number): { ux: number; uz: number } {
+  const f = landFaces()[face];
+  const ux = w[0] * f.right[0] + w[1] * f.right[1] + w[2] * f.right[2];
+  const uz = w[0] * f.forward[0] + w[1] * f.forward[1] + w[2] * f.forward[2];
+  const l = Math.hypot(ux, uz) || 1;
+  return { ux: ux / l, uz: uz / l };
 }
 
 /**
@@ -194,16 +213,14 @@ export function placementFootprint(
 ): BuildFootprint | null {
   if (!p.localNormal || !p.localForward) return null;
   const at = normalToTangent(p.localNormal);
-  if (!at) return null;
   const n = p.localNormal, f = p.localForward;
   const right: Vec3 = [n[1] * f[2] - n[2] * f[1], n[2] * f[0] - n[0] * f[2], n[0] * f[1] - n[1] * f[0]];
   const c = Math.cos(p.yaw || 0), s = Math.sin(p.yaw || 0);
   const w: Vec3 = [right[0] * c - f[0] * s, right[1] * c - f[1] * s, right[2] * c - f[2] * s];
-  const grid = getEarthLocalSiteFrame(WORLD_GRID_ORIGIN_ANCHOR);
-  const ux = w[0] * grid.right[0] + w[1] * grid.right[1] + w[2] * grid.right[2];
-  const uz = w[0] * grid.forward[0] + w[1] * grid.forward[1] + w[2] * grid.forward[2];
-  const l = Math.hypot(ux, uz) || 1;
-  return { ...at, ux: ux / l, uz: uz / l, halfWidth: size.width / 2, halfDepth: size.depth / 2 };
+  return {
+    ...at, ...onFaceAxes(w, landFaceOfTangent(at.tx)),
+    halfWidth: size.width / 2, halfDepth: size.depth / 2, at: { n, width: w },
+  };
 }
 
 /** Does something built here reach this side, so a panel would run through it? */
@@ -213,7 +230,15 @@ export function edgeBlocked(e: FenceEdge, builds: ReadonlyArray<BuildFootprint>)
   const half = PLOT_CELL / 2 - 0.25;
   const dx = e.oz ? half : 0;
   const dz = e.ox ? half : 0;
-  return builds.some((b) => {
+  const face = landFaceOfTangent((e.cx + 0.5) * PLOT_CELL);
+  const beside = tangentDirection(m.tx, m.tz);
+  return builds.some((build) => {
+    let b = build;
+    if (b.at && landFaceOfTangent(b.tx) !== face) {
+      // Standing across a join: measure it on this side's face when it is near.
+      if (chordMetres(beside, b.at.n) > PLOT_CELL + Math.hypot(b.halfWidth, b.halfDepth)) return false;
+      b = { ...b, ...tangentOnFace(b.at.n, face), ...onFaceAxes(b.at.width, face) };
+    }
     // The panel's line in the build's own axes, clipped against its rectangle.
     const px = m.tx - e.ox * FENCE_INSET_M - b.tx;
     const pz = m.tz - e.oz * FENCE_INSET_M - b.tz;

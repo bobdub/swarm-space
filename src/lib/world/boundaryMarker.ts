@@ -21,7 +21,7 @@ import { burnSwarm, getSwarmBalance } from '@/lib/blockchain/token';
 import { sampleSurfaceClass } from '@/lib/brain/surfaceClass';
 import { POND_CENTRE, POND_RIM_M } from '@/lib/brain/nature/pond';
 import type { Vec3 } from '@/lib/brain/earth';
-import { tangentToSurfaceLocal } from '@/lib/world/landPermissions';
+import { blockExists, blockIsWhole, tangentToSurfaceLocal } from '@/lib/world/landGrid';
 import { getCachedPrivateKey, getCurrentUser } from '@/lib/auth';
 import {
   BOX_PRICE_SWARM,
@@ -73,11 +73,12 @@ export function blockTouchesPond(cx: number, cz: number): boolean {
 
 /**
  * True when any part of the block is water: the village pond touches it,
- * or its centre or any of its four corners is ocean or shore (beach).
+ * or its centre or any of its four corners is ocean or shore (beach). A
+ * number no ground has (`blockExists`) counts as water: nobody can own it.
  * Terrain and pond are pure functions, so every peer gives the same answer.
  */
 export function isWaterBlock(cx: number, cz: number): boolean {
-  if (blockTouchesPond(cx, cz)) return true;
+  if (!blockExists(cx, cz) || blockTouchesPond(cx, cz)) return true;
   try {
     const x0 = cx * PLOT_CELL, z0 = cz * PLOT_CELL;
     const pts: Array<[number, number]> = [
@@ -275,7 +276,7 @@ export function nearestFreeLandBlock(
         if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
         const x = cx + dx, z = cz + dz;
         if (taken.has(`${x}:${z}`)) continue;
-        if (getPlotAtCell(x, z)) continue;
+        if (!blockIsWhole(x, z) || getPlotAtCell(x, z)) continue;
         if (isWater(x, z)) continue;
         return { cx: x, cz: z };
       }

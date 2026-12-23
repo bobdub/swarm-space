@@ -24,7 +24,7 @@ import {
   replaceLegacyLandPlots,
   type LandPlot,
 } from '../landPlots';
-import { tangentToSurfaceLocal } from '../landPermissions';
+import { normalToTangent, tangentToSurfaceLocal } from '../landGrid';
 import {
   BLOCK_PRICE_SWARM,
   claimBlockWithMarker,
@@ -330,15 +330,13 @@ describe('displaced blocks move to the next free land block', () => {
 
 describe('land grid projection', () => {
   it('draws a block exactly where ownership reads it, far from the origin', () => {
-    const ref = {
-      normal: [0, 1, 0] as [number, number, number],
-      right: [1, 0, 0] as [number, number, number],
-      forward: [0, 0, 1] as [number, number, number],
-    };
-    for (const [tx, tz] of [[0, 0], [37.5, -12.5], [1000, 0], [-640, 820]]) {
-      const p = tangentToSurfaceLocal(tx, tz, 0.05, ref);
-      expect(p[0]).toBeCloseTo(tx, 6);
-      expect(p[2]).toBeCloseTo(tz, 6);
+    // Village side, then two faces of the grid further round the planet.
+    for (const [tx, tz] of [[0, 0], [37.5, -12.5], [850, 0], [-540, 520], [5100, 300], [55_200, -410]]) {
+      const p = tangentToSurfaceLocal(tx, tz, 0.05);
+      const l = Math.hypot(...p);
+      const back = normalToTangent([p[0] / l, p[1] / l, p[2] / l]);
+      expect(Math.abs(back.tx - tx)).toBeLessThan(0.01);
+      expect(Math.abs(back.tz - tz)).toBeLessThan(0.01);
     }
   });
 });

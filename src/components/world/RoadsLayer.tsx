@@ -11,8 +11,7 @@ import * as THREE from 'three';
 import { EARTH_RADIUS, getEarthPose, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { PLOT_CELL, subscribeLandPlots } from '@/lib/world/landPlots';
-import { tangentToSurfaceLocal } from '@/lib/world/landPermissions';
-import { normalToTangent } from '@/lib/world/structureFrame';
+import { chordMetres, tangentDirection, tangentToSurfaceLocal } from '@/lib/world/landGrid';
 
 const VIEW_M = 180;
 /** Walk this far before the near blocks are picked again. */
@@ -96,12 +95,14 @@ export function RoadsLayer() {
     material.dispose();
   }, [mesh, material]);
 
-  const cells = useRef<Array<{ cx: number; cz: number }>>([]);
-  const pickedAt = useRef<{ tx: number; tz: number } | null>(null);
+  const cells = useRef<Array<{ cx: number; cz: number; n: Vec3 }>>([]);
+  const pickedAt = useRef<Vec3 | null>(null);
   useEffect(() => subscribeLandPlots((plots) => {
     cells.current = plots.filter((p) => p.id.startsWith('road:')).flatMap(({ cellRect: r }) => {
-      const out: Array<{ cx: number; cz: number }> = [];
-      for (let cz = r.cz0; cz < r.cz1; cz++) for (let cx = r.cx0; cx < r.cx1; cx++) out.push({ cx, cz });
+      const out: Array<{ cx: number; cz: number; n: Vec3 }> = [];
+      for (let cz = r.cz0; cz < r.cz1; cz++) for (let cx = r.cx0; cx < r.cx1; cx++) {
+        out.push({ cx, cz, n: tangentDirection((cx + 0.5) * PLOT_CELL, (cz + 0.5) * PLOT_CELL) });
+      }
       return out;
     });
     pickedAt.current = null;
@@ -114,12 +115,12 @@ export function RoadsLayer() {
     g.position.set(pose.center[0], pose.center[1], pose.center[2]);
     g.quaternion.set(pose.spinQuat[0], pose.spinQuat[1], pose.spinQuat[2], pose.spinQuat[3]);
     if (cells.current.length === 0) { mesh.visible = false; return; }
-    const eye = normalToTangent(worldPosToLocalNormal([camera.position.x, camera.position.y, camera.position.z], pose) as Vec3);
+    const eye = worldPosToLocalNormal([camera.position.x, camera.position.y, camera.position.z], pose) as Vec3;
     const last = pickedAt.current;
-    if (last && Math.hypot(eye.tx - last.tx, eye.tz - last.tz) < REPICK_M) return;
+    if (last && chordMetres(eye, last) < REPICK_M) return;
     pickedAt.current = eye;
     const near = cells.current
-      .map((c) => ({ c, d: Math.hypot((c.cx + 0.5) * PLOT_CELL - eye.tx, (c.cz + 0.5) * PLOT_CELL - eye.tz) }))
+      .map((c) => ({ c, d: chordMetres(c.n, eye) }))
       .filter((x) => x.d < VIEW_M)
       .sort((a, b) => a.d - b.d)
       .slice(0, MAX_BLOCKS)

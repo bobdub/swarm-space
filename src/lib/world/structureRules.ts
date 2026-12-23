@@ -23,10 +23,11 @@ import { HUT_R, HUT_ROOF_R } from '@/lib/brain/npc/villageHomeShape';
 import { homeHutSpots } from '@/lib/brain/npc/villageHomeSlots';
 import { isUnderRaven } from '@/lib/raven/ship/berth';
 import { WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
+import { joinLinks, normalToTangent } from '@/lib/world/landGrid';
 import { getPlotAtTangent, loadLandPlots, plotKind, tangentToCell, type LandPlot } from '@/lib/world/landPlots';
 import { buildingShape, isStructure, type BuildingShape } from '@/lib/world/structureShape';
 import {
-  fitToGround, normalToSite, normalToTangent, siteToNormal, structureFrame, yawFacing,
+  fitToGround, normalToSite, siteToNormal, structureFrame, yawFacing,
 } from '@/lib/world/structureFrame';
 
 /** Connected owned blocks a house needs. */
@@ -105,22 +106,23 @@ export function connectedOwnedBlocks(plots: readonly LandPlot[], ownerId: string
   const own = ownedCells(plots, ownerId);
   const first = `${start.cx}:${start.cz}`;
   if (!own.has(first)) return 0;
+  const links = joinLinks(own.values());
   const seen = new Set([first]);
-  const queue = [start];
+  const queue = [first];
   for (let i = 0; i < queue.length; i++) {
-    const { cx, cz } = queue[i];
-    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-      const k = `${cx + dx}:${cz + dz}`;
-      if (own.has(k) && !seen.has(k)) { seen.add(k); queue.push({ cx: cx + dx, cz: cz + dz }); }
+    const { cx, cz } = own.get(queue[i])!;
+    const next = [`${cx + 1}:${cz}`, `${cx - 1}:${cz}`, `${cx}:${cz + 1}`, `${cx}:${cz - 1}`];
+    for (const k of next.concat(links.get(queue[i]) ?? [])) {
+      if (own.has(k) && !seen.has(k)) { seen.add(k); queue.push(k); }
     }
   }
   return seen.size;
 }
 
 /** The actor's private blocks. The first plot over a block owns it, as in `getPlotAtCell`. */
-function ownedCells(plots: readonly LandPlot[], ownerId: string): Set<string> {
+function ownedCells(plots: readonly LandPlot[], ownerId: string): Map<string, { cx: number; cz: number }> {
   const taken = new Set<string>();
-  const own = new Set<string>();
+  const own = new Map<string, { cx: number; cz: number }>();
   for (const p of plots) {
     const mine = p.ownerId === ownerId && plotKind(p) === 'private';
     for (let cz = p.cellRect.cz0; cz < p.cellRect.cz1; cz++) {
@@ -128,21 +130,14 @@ function ownedCells(plots: readonly LandPlot[], ownerId: string): Set<string> {
         const k = `${cx}:${cz}`;
         if (taken.has(k)) continue;
         taken.add(k);
-        if (mine) own.add(k);
+        if (mine) own.set(k, { cx, cz });
       }
     }
   }
   return own;
 }
 
-/** The land grid is flat and lies over one half of the planet only. */
-function onLandGrid(dir: Vec3): boolean {
-  const n = getEarthLocalSiteFrame(WORLD_GRID_ORIGIN_ANCHOR).normal;
-  return dir[0] * n[0] + dir[1] * n[1] + dir[2] * n[2] > 0.05;
-}
-
 function checkLand(q: StructureCheck, s: BuildingShape, label: string, minBlocks: number): StructureVerdict {
-  if (!onLandGrid(q.dir)) return no(`Land can only be claimed on the village's side of the planet, so a ${label} can't stand here.`);
   const plots = q.plots ?? loadLandPlots();
   const own = ownedCells(plots, q.actorId);
   const cells = footprintCells(q.dir, q.yaw, s);

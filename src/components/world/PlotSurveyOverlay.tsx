@@ -20,13 +20,10 @@ import * as THREE from 'three';
 import {
   earthLocalToWorld,
   getEarthPose,
-  getEarthLocalSiteFrame,
-  worldDisplacementToEarthLocal,
-  EARTH_RADIUS,
 } from '@/lib/brain/earth';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
-import { sampleSurfaceLift } from '@/lib/brain/surfaceProfile';
-import { WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
+import { landFaceOfTangent, tangentToSurfaceLocal } from '@/lib/world/landGrid';
+import { worldPointToTangent } from '@/lib/world/landPermissions';
 import {
   PLOT_CELL,
   cellRectFromTrail,
@@ -133,17 +130,12 @@ export function PlotSurveyOverlay({
     const body = physics.getBody(selfId);
     if (!body) return;
     const pose = getEarthPose();
-    const ref = getEarthLocalSiteFrame(WORLD_GRID_ORIGIN_ANCHOR);
-
-    // Player local position → tangent coords against lattice origin.
-    const disp: [number, number, number] = [
-      body.pos[0] - pose.center[0],
-      body.pos[1] - pose.center[1],
-      body.pos[2] - pose.center[2],
-    ];
-    const local = worldDisplacementToEarthLocal(disp, pose);
-    const tx = local[0] * ref.right[0] + local[1] * ref.right[1] + local[2] * ref.right[2];
-    const tz = local[0] * ref.forward[0] + local[1] * ref.forward[1] + local[2] * ref.forward[2];
+    const here = worldPointToTangent(body.pos as [number, number, number]);
+    if (!here) return;
+    const { tx, tz } = here;
+    // One loop is one rectangle, so it stays on the face of the grid it began on.
+    const begun = trailRef.current[0];
+    const offFace = !!begun && landFaceOfTangent(begun.tx) !== landFaceOfTangent(tx);
 
     // Claimed-land guard — foreign private plots AND communal land are
     // both un-claimable (commons stay walkable for everyone).
@@ -152,7 +144,7 @@ export function PlotSurveyOverlay({
     // Any claimed cell blocks the survey — overlapping claims are never
     // allowed, and holdings grow by claiming *adjacent* ground (which the
     // store then merges into one parcel).
-    if (owning) {
+    if (owning || offFace) {
       rejectFlashUntilRef.current = performance.now() + REJECT_FLASH_MS;
       // Don't push — line just stops extending here.
     } else {
@@ -229,15 +221,7 @@ export function PlotSurveyOverlay({
     let count = 0;
     for (let i = 0; i < trail.length; i++) {
       const p = trail[i];
-      // Local position on the unit normal + tangent offsets, lifted to terrain.
-      const nx = ref.normal[0] + (ref.right[0] * p.tx + ref.forward[0] * p.tz) / EARTH_RADIUS;
-      const ny = ref.normal[1] + (ref.right[1] * p.tx + ref.forward[1] * p.tz) / EARTH_RADIUS;
-      const nz = ref.normal[2] + (ref.right[2] * p.tx + ref.forward[2] * p.tz) / EARTH_RADIUS;
-      const nLen = Math.hypot(nx, ny, nz) || 1;
-      const un: [number, number, number] = [nx / nLen, ny / nLen, nz / nLen];
-      const lift = sampleSurfaceLift(un);
-      const r = EARTH_RADIUS + lift + 0.05;
-      const worldPos = earthLocalToWorld([un[0] * r, un[1] * r, un[2] * r], pose);
+      const worldPos = earthLocalToWorld(tangentToSurfaceLocal(p.tx, p.tz, 0.05), pose);
       arr[count * 3 + 0] = worldPos[0];
       arr[count * 3 + 1] = worldPos[1];
       arr[count * 3 + 2] = worldPos[2];
@@ -261,14 +245,7 @@ export function PlotSurveyOverlay({
         const fillArr = (fillGeometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
         for (let i = 0; i < 4; i++) {
           const [ctx, ctz] = corners[i];
-          const nx = ref.normal[0] + (ref.right[0] * ctx + ref.forward[0] * ctz) / EARTH_RADIUS;
-          const ny = ref.normal[1] + (ref.right[1] * ctx + ref.forward[1] * ctz) / EARTH_RADIUS;
-          const nz = ref.normal[2] + (ref.right[2] * ctx + ref.forward[2] * ctz) / EARTH_RADIUS;
-          const nLen = Math.hypot(nx, ny, nz) || 1;
-          const un: [number, number, number] = [nx / nLen, ny / nLen, nz / nLen];
-          const lift = sampleSurfaceLift(un);
-          const r = EARTH_RADIUS + lift + 0.03;
-          const w = earthLocalToWorld([un[0] * r, un[1] * r, un[2] * r], pose);
+          const w = earthLocalToWorld(tangentToSurfaceLocal(ctx, ctz, 0.03), pose);
           fillArr[i * 3 + 0] = w[0];
           fillArr[i * 3 + 1] = w[1];
           fillArr[i * 3 + 2] = w[2];
@@ -284,14 +261,7 @@ export function PlotSurveyOverlay({
     // Start marker — place at the first sample (if any) lifted onto terrain.
     if (startMarkerRef.current && trail.length > 0) {
       const p = trail[0];
-      const nx = ref.normal[0] + (ref.right[0] * p.tx + ref.forward[0] * p.tz) / EARTH_RADIUS;
-      const ny = ref.normal[1] + (ref.right[1] * p.tx + ref.forward[1] * p.tz) / EARTH_RADIUS;
-      const nz = ref.normal[2] + (ref.right[2] * p.tx + ref.forward[2] * p.tz) / EARTH_RADIUS;
-      const nLen = Math.hypot(nx, ny, nz) || 1;
-      const un: [number, number, number] = [nx / nLen, ny / nLen, nz / nLen];
-      const lift = sampleSurfaceLift(un);
-      const r = EARTH_RADIUS + lift + 0.1;
-      const worldPos = earthLocalToWorld([un[0] * r, un[1] * r, un[2] * r], pose);
+      const worldPos = earthLocalToWorld(tangentToSurfaceLocal(p.tx, p.tz, 0.1), pose);
       startMarkerRef.current.position.set(worldPos[0], worldPos[1], worldPos[2]);
       startMarkerRef.current.visible = true;
     } else if (startMarkerRef.current) {
