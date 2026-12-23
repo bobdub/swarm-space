@@ -84,6 +84,14 @@ export class Supplies {
     }
   }
 
+  /** Nobody was aboard from `left` until now: nothing was used in that time. */
+  pause(left: number, since: number, now: number): void {
+    for (const { id } of SUPPLIES) {
+      const used = daylightAt(left) - daylightAt(Math.max(since, this.full[id]));
+      if (used >= 0) this.raise(id, Math.min(now, timeOfDaylight(daylightAt(now) - used)));
+    }
+  }
+
   wire(): SuppliesWire {
     return { air: Math.floor(this.full.air), power: Math.floor(this.full.power), heat: Math.floor(this.full.heat) };
   }

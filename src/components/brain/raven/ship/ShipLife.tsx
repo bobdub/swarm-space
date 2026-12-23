@@ -56,9 +56,9 @@ const closed = (label: string): Offer => ({ label, ready: false });
 const NOT_YET = closed('Your day aboard starts when she flies');
 
 /** What a station offers now, and why not when it doesn't. */
-function stationOffer(id: StationId, day: ShipDay | null, underWay: boolean, taken: boolean, part: DayPart, bowls: number, mates: boolean, calendar: 'open' | 'you' | 'crew', inSpace: boolean): Offer {
+function stationOffer(id: StationId, day: ShipDay | null, underWay: boolean, taken: boolean, part: DayPart, bowls: number, mates: boolean, calendar: 'open' | 'you' | 'crew', inSpace: boolean, aloft: boolean): Offer {
   if (id === 'pilot') return taken ? closed('Someone else is flying her') : offer('Hold to fly The Raven');
-  if (id === 'home') return offer(inSpace ? 'Hold to go outside' : 'Hold to go back to the village');
+  if (id === 'home') return inSpace ? offer('Hold to go outside') : aloft ? closed('In the air, the tavern door is the way off') : offer('Hold to go back to the village');
   if (id === 'stew') return offer(`Hold to share your food · ${bowls} in the pot`);
   if (!underWay || !day) return NOT_YET;
   if (id === 'eat') {
@@ -170,6 +170,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
   const today = useSyncExternalStore(day.subscribe, day.get);
   const bowls = useSyncExternalStore(flight.pot.subscribe, flight.pot.bowls);
   const inSpace = useSyncExternalStore(subscribeRaven, isRavenInSpace);
+  const aloft = useSyncExternalStore(subscribeRaven, () => !flight.landed());
   const [sharing, setSharing] = useState(false);
   const [part, setPart] = useState<DayPart>('morning');
   const [taken, setTaken] = useState(false);
@@ -218,7 +219,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
   }, [whereAmI, flight]);
 
   const station = !near ? null
-    : isStation(near.id) ? stationOffer(near.id, today, underWay, taken, part, bowls, mates, calendar, inSpace)
+    : isStation(near.id) ? stationOffer(near.id, today, underWay, taken, part, bowls, mates, calendar, inSpace, aloft)
     : isBunk(near.id) ? bunkOffer(postedBy, underWay)
     : isPost(near.id) ? (postedBy ? closed(`${postName(near.id)}: ${postedBy}`) : offer(`Hold to be the ${postName(near.id).toLowerCase()}`))
     : null;

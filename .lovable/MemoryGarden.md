@@ -1933,3 +1933,8 @@ After tending: her gauges count daylight only and stand still from 18:00 to 6:00
 Before tending: the caretaker asked that people be able to shoo Bob the Green Cat off a place, and that she go to a new resting place. She had only ever had one, on the pilot's console. No field measurement was taken.
 
 After tending: she has six. Hold the prompt beside her and she gets up, trots through the ship's doors to another, and stays until she is shooed again; everyone aboard is told of the same move. Boundary, stated plainly: tried between two linked software-drawn browsers. A crew who sail without anyone who saw her move will find her where their own devices last knew her.
+
+## December 24, 2026 — You wake where you fell asleep, and the pilot can see
+Before tending: the caretaker asked three things. Once under way, the only way off The Raven should be the tavern door, so that a refresh or a look at Explore brings you back aboard. The pilot should see outside, not a small window. And Bob should choose a place of her own every day. No field measurement was taken.
+
+After tending: whoever was aboard is put back where they stood, by themselves, for up to a day, and a ship nobody was in has used nothing meanwhile; in the air the button by the back door points to the tavern instead of the village. At the controls the one camera swings out behind the whole ship, or over her beak in first person. Each dawn Bob walks to a new favourite, worked out from the day itself. Boundary, stated plainly: tried in software-drawn browsers with the ship set down in space by hand; a crew parting and meeting again was tried only in tests.

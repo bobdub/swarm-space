@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { BobCat, CAT_PLACES, catPath, decodeCat } from './bobCat';
+import { BobCat, CAT_PLACES, catPath, decodeCat, placeOfDay } from './bobCat';
+import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
+import { dayOf } from './daylight';
 import { BUNK_SPOTS, CREW_SPOTS, POST_SPOTS, SOLIDS, STATIONS, confineInShip, roomAt } from './shipLayout';
 
-const T0 = 50_000;
+/** A little after a dawn. */
+const T0 = dayOf(50_000).dawn + 60;
 /** Long enough to trot anywhere aboard. */
 const LONG = 30;
 beforeEach(() => localStorage.clear());
@@ -36,6 +39,35 @@ describe('Bob’s places', () => {
   });
 });
 
+describe('her choice of the day', () => {
+  it('is another place every dawn, and each of them often enough', () => {
+    const seen = CAT_PLACES.map(() => 0);
+    for (let n = -10; n < 600; n++) {
+      const p = placeOfDay(n);
+      seen[p]++;
+      expect(p, `day ${n}`).not.toBe(placeOfDay(n - 1));
+    }
+    for (const times of seen) expect(times).toBeGreaterThan(50);
+  });
+
+  it('is where she walks at dawn, from wherever the night left her, the same for everyone', () => {
+    const { n, dawn } = dayOf(T0);
+    const [ann, bob] = [new BobCat(), new BobCat()];
+    expect(ann.place(T0)).toBe(CAT_PLACES[placeOfDay(n)]);
+    ann.shoo(0, 0, T0);
+    bob.hear(ann.wire(), T0);
+    const next = dawn + GAME_DAY_SECONDS;
+    const night = ann.at(next - 0.01);
+    for (const t of [0.01, 1, 3, LONG]) expect(ann.at(next + t)).toEqual(bob.at(next + t));
+    const up = ann.at(next + 0.01);
+    expect(Math.hypot(up.x - night.x, up.y - night.y, up.z - night.z)).toBeLessThan(0.2);
+    const today = CAT_PLACES[placeOfDay(n + 1)];
+    expect(ann.at(next + LONG)).toMatchObject({ x: today.x, z: today.z, walking: false });
+    // Shooed again, she goes from there.
+    expect(ann.shoo(today.x, today.z, next + LONG)).not.toBe(today);
+  });
+});
+
 describe('shooing her', () => {
   it('sends her off at once to another place away from you, and she stays there', () => {
     for (let pick = 0; pick < 1; pick += 0.1) {
@@ -52,7 +84,7 @@ describe('shooing her', () => {
       }
       expect(cat.shoo(0, 0, T0 + 0.5)).toBeNull();
       expect(cat.at(T0 + LONG)).toMatchObject({ x: to.x, y: to.y, z: to.z, walking: false });
-      expect(cat.at(T0 + 1e6).walking).toBe(false);
+      expect(cat.at(T0 + GAME_DAY_SECONDS - 120)).toMatchObject({ x: to.x, walking: false }); // until the next dawn
       expect(cat.at(T0 + 1, true)).toMatchObject({ x: to.x, walking: false });
     }
   });
@@ -60,8 +92,9 @@ describe('shooing her', () => {
   it('always leaves her somewhere to go, from anywhere, again and again', () => {
     const cat = new BobCat();
     for (let i = 0; i < 60; i++) {
-      const was = cat.place();
-      expect(cat.shoo(was.x, was.z, T0 + i * LONG)).not.toBe(was);
+      const now = T0 + i * LONG;
+      const was = cat.place(now);
+      expect(cat.shoo(was.x, was.z, now)).not.toBe(was);
     }
   });
 
@@ -79,7 +112,7 @@ describe('shooing her', () => {
     expect(cat.wire()).toEqual(bob.wire());
     const again = new BobCat();
     again.recall(T0 + LONG);
-    expect(again.place()).toBe(bob.place());
+    expect(again.place(T0 + LONG)).toBe(bob.place(T0 + LONG));
   });
 
   it('believes nothing impossible from the network', () => {

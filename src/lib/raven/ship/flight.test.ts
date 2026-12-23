@@ -1,7 +1,7 @@
 import { daylightAt, timeOfDaylight } from './daylight';
 import { POST_FILLS_S, SUPPLY_LASTS_S } from './supplies';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, SHARED_VILLAGE_ISLAND_ANCHOR, earthLocalToWorld, getEarthPose, getEarthPoseTime, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/earth';
+import { quatRotate, BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, SHARED_VILLAGE_ISLAND_ANCHOR, earthLocalToWorld, getEarthPose, getEarthPoseTime, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/earth';
 import { BAR_FORWARD_M, BAR_HALF_W_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
 import { blockWorldPos, getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
@@ -12,7 +12,8 @@ import { loungeDeck } from '@/lib/pub/pubLounge';
 import { earthToShip, getRavenBerth, shipToEarth } from './berth';
 import { HOME_FROM_AIR_S, PILOT_SILENT_S, RavenFlight, SPEED_MAX, decodeAboard, decodeRaven, landingAt, newer } from './flight';
 import { CREW_MAX } from './crew';
-import { BUNK_SPOTS, HELM, SOLIDS, STERN_Z, TAVERN_LANDING, WALL_PANEL, confineInShip, shipCameraReach } from './shipLayout';
+import { WORLDS } from './worlds';
+import { BOW_Z, BUNK_SPOTS, HELM, SOLIDS, STERN_Z, TAVERN_LANDING, WALL_PANEL, confineInShip, shipCameraReach } from './shipLayout';
 import { PUB_DOOR, pubLandingPos } from './tavernDoor';
 
 const berth = getRavenBerth()!;
@@ -396,6 +397,54 @@ describe('left alone', () => {
     expect(again.where('ann').z).toBeCloseTo(3, 3);
     expect(again.raven.aboard()).not.toBeNull();
   });
+
+  it('keeps your journey for a day while you are away, but not an empty ship', () => {
+    const w = aloft();
+    w.raven.leaveControls(w.now);
+    w.run(2);
+    const back = (hours: number, spot: object | null) => {
+      const wire = w.raven.presence()!.rv;
+      localStorage.setItem('raven-flight-v1', JSON.stringify({ at: Date.now() - hours * 3_600_000, wire, spot, supplies: w.raven.supplies.wire() }));
+      const again = new World('ann');
+      again.now = w.now + hours * 3600;
+      again.put('ann', 40, 0, -2);
+      again.raven.recall(again.now);
+      again.run(1);
+      return again;
+    };
+    const spot = { x: 1, y: 0, z: 3 };
+    const later = back(9, spot);
+    expect(later.where('ann').z).toBeCloseTo(3, 2);
+    // Alone, nobody used her air while you were gone.
+    expect(later.raven.level('air', later.now)).toBeLessThan(0.5);
+    later.run(8);
+    expect(later.raven.level('air', later.now)).toBeGreaterThan(0.95);
+    expect(back(25, spot).raven.voyage()).toBeNull();
+    expect(back(1, null).raven.voyage()).toBeNull();
+    expect(back(0.1, null).raven.voyage()).not.toBeNull();
+    // Someone who could not see you aboard has sent her home meanwhile: you still have your journey.
+    const news = back(1, spot);
+    const rv = { ...JSON.parse(JSON.stringify(news.raven.presence()!.rv)), b: 'zed', o: 1, t: news.now };
+    rv.e += 5;
+    news.raven.hear({ rv }, news.now, 'zed');
+    news.run(1);
+    expect(news.raven.voyage()).not.toBeNull();
+    expect(news.raven.aboard()).not.toBeNull();
+  });
+
+  it('gives the pilot a clear view: past the bow, or from behind and never under the ground', () => {
+    const w = aloft();
+    const { pose } = w.raven.now();
+    const at = (ahead: Vec3, outside: boolean) => earthToShip(pose, w.raven.pilotEye(quatRotate(getEarthPose().spinQuat, ahead), outside));
+    expect(at(pose.heading, false).z).toBeLessThan(BOW_Z);
+    const back = at(pose.heading, true);
+    expect(back.z).toBeGreaterThan(STERN_Z + 15);
+    expect(back.y).toBeGreaterThan(6);
+    // Looking up from low over the ground, the eye would swing down into it.
+    const eye = w.raven.pilotEye(quatRotate(getEarthPose().spinQuat, pose.up), true);
+    const r = Math.hypot(...eye);
+    expect(r).toBeGreaterThan(EARTH_RADIUS + WORLDS.earth.surface(eye.map((v) => v / r) as Vec3) + 1.9);
+  });
 });
 
 describe('the tavern door', () => {
@@ -543,9 +592,7 @@ describe('a crew of seven', () => {
     expect(back.raven.canReturn()).toBe(false); // nothing heard of her yet
     back.raven.hear({ rv: rv() }, back.now, 'ann');
     back.run(0.5);
-    expect(back.raven.canReturn()).toBe(true);
-    back.raven.comeBack();
-    back.run(0.5);
+    expect(back.raven.aboard()).not.toBeNull(); // by itself
     expect(back.where('bob').x).toBeCloseTo(1, 2);
     expect(back.where('bob').z).toBeCloseTo(3, 2);
     expect(back.raven.presence()!.rd!.j).toBe(7);
@@ -598,15 +645,15 @@ describe('a crew of seven', () => {
     expect(w.raven.voyage()).not.toBeNull(); // she flies on
   });
 
-  it('forgets your place when you walk off, not when you are swept away in the air', () => {
+  it('forgets your place when you walk off, and puts you back when you are swept away in the air', () => {
     const w = aloft();
     w.raven.leaveControls(w.now);
     w.run(1);
+    const stood = w.where('ann');
     w.put('ann', 60, 0, -30);
-    w.run(3);
-    expect(w.raven.canReturn()).toBe(true);
-    w.raven.comeBack();
     w.run(1);
+    expect(w.where('ann').x).toBeCloseTo(stood.x, 1);
+    expect(w.raven.aboard()).not.toBeNull();
     w.raven.takeControls(w.now);
     w.raven.setInput({ ahead: 0, turn: 0, lift: -1 });
     w.run(25);

@@ -28,6 +28,13 @@ export function timeOfDaylight(light: number): number {
   return days * GAME_DAY_SECONDS + (light - days * LIGHT_S) + DAWN_H * HOUR_S - worldSecondsAt(0);
 }
 
+/** Which day it is, dawn to dawn, and the shared time its dawn broke. */
+export function dayOf(now: number): { n: number; dawn: number } {
+  const t = worldSecondsAt(now) - DAWN_H * HOUR_S;
+  const n = Math.floor(t / GAME_DAY_SECONDS);
+  return { n, dawn: now - (t - n * GAME_DAY_SECONDS) };
+}
+
 /** Is the sun down over the village? */
 export const isNight = (now: number): boolean => {
   const hour = (((worldSecondsAt(now) / HOUR_S) % 24) + 24) % 24;
