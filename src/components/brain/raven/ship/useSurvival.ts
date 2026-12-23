@@ -3,12 +3,15 @@
  * day, warns when air, power, heat or food runs low, takes Health while one of
  * the first three is gone, and sends a ghost home who has not eaten in time.
  * Only time spent aboard with the page in view counts against anyone, or time
- * asleep in a bunk, since that mends them out of view.
+ * asleep in a bunk, since that mends them out of view. At night nothing here
+ * costs anyone anything or says a word.
  */
 import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import type { RavenFlight } from '@/lib/raven/ship/flight';
+import { setLifeResting } from '@/lib/brain/life/lifeStore';
+import { isNight } from '@/lib/raven/ship/daylight';
 import { liveAboard, shipMealsLeft, type ShipDayLog } from '@/lib/raven/ship/shipDay';
 import { SUPPLIES, SUPPLY_LOW } from '@/lib/raven/ship/supplies';
 import { totalCookedServings } from '@/lib/world/cooking';
@@ -36,8 +39,10 @@ export function useSurvival(raven: RavenFlight, day: ShipDayLog, toVillage: () =
       const dt = Math.min(asleep ? SLEEP_LOOK_MAX_S : MAX_STEP_S, (real - last) / 1000);
       last = real;
       const since = raven.voyage();
-      if (since === null || !raven.aboard()) { aboardFor = 0; return; }
+      if (since === null || !raven.aboard()) { aboardFor = 0; setLifeResting(false); return; }
       const now = getEarthPoseTime();
+      const night = isNight(now);
+      setLifeResting(asleep && night);
       const inView = document.visibilityState === 'visible';
       if (day.sync(since, now, inView) === 'day' && !day.ghostMustLeave()) {
         toast.message(`Day ${day.get()!.day} aboard The Raven`, { id: 'raven-day', description: 'Good morning. The day’s tasks begin again.' });
@@ -51,8 +56,8 @@ export function useSurvival(raven: RavenFlight, day: ShipDayLog, toVillage: () =
       aboardFor += dt;
       const gone = aboardFor < SETTLE_S ? [] : raven.runOut(now);
       const unseen = !inView || dt > MAX_STEP_S;
-      if (inView || asleep) liveAboard(dt, gone.length, asleep, unseen);
-      if (aboardFor < SETTLE_S) return;
+      if (inView || asleep) liveAboard(dt, gone.length, asleep, unseen, night);
+      if (aboardFor < SETTLE_S || night) return;
       for (const s of SUPPLIES) {
         const level = raven.level(s.id, now);
         const state = raven.openToAir() || level > SUPPLY_LOW ? 0 : level > 0 ? 1 : 2;
@@ -63,6 +68,9 @@ export function useSurvival(raven: RavenFlight, day: ShipDayLog, toVillage: () =
     };
     look();
     const id = window.setInterval(look, LOOK_MS);
-    return () => window.clearInterval(id);
+    return () => {
+      window.clearInterval(id);
+      setLifeResting(false);
+    };
   }, [raven, day, toVillage]);
 }

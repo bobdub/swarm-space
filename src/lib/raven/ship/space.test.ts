@@ -16,7 +16,7 @@ import { RavenFlight, SPACE_MAX, SPEED_MAX, decodeMoonwalk, decodeRaven, landing
 import * as flightModule from './flight';
 import { boardFromTavern, goToTavern, pubLandingPos } from './tavernDoor';
 import { INTO_THE_PUB } from './tavernDoorSite';
-import { ravenDeck, shipFooting } from './shipDeck';
+import { ravenDeck, ropeFooting, shipFooting } from './shipDeck';
 import { HELM, STERN_Z, TAVERN_LANDING } from './shipLayout';
 import { WORLDS } from './worlds';
 
@@ -52,7 +52,7 @@ class World {
     else setEarthPoseTime(this.now);
     this.raven = new RavenFlight(berth, () => me, () => me);
     this.off = registerFooting(shipFooting(this.raven), true);
-    offs.push(this.off);
+    offs.push(this.off, registerFooting(ropeFooting(this.raven), true));
     worlds.push(this);
   }
   ride(from: EarthPose, to: EarthPose) {
@@ -607,6 +607,102 @@ describe('the tavern teleporter on a moving world', () => {
     stillInPub();
     expect(w.raven.voyage()).toBe(since);
   }, 30000);
+});
+
+describe('outside on a rope', () => {
+  /** Ann flies her out; Bob goes out of the back door. Each hears the other three times a second. */
+  function crew() {
+    const a = inSpace();
+    const b = new World('bob');
+    const tell = () => {
+      for (const [from, to, id] of [[a, b, 'ann'], [b, a, 'bob']] as const) {
+        const at = to.raven.hear(JSON.parse(JSON.stringify(from.raven.presence() ?? null)), to.now, id);
+        if (!at) continue;
+        if (!to.physics.getBody(`peer-${id}`)) to.add(`peer-${id}`, 0, 0);
+        to.physics.getBody(`peer-${id}`)!.pos = [...at];
+      }
+    };
+    const both = (seconds: number) => {
+      for (let i = 0; i < Math.round(seconds / DT); i++) {
+        if (i % 20 === 0) tell();
+        const now = a.now + DT;
+        turnClock(now);
+        for (const w of [a, b]) { w.now = now; w.raven.tick(w.physics, DT, now); }
+      }
+    };
+    both(0.5);
+    b.add('bob', 2, 12.8);
+    both(1);
+    expect(b.raven.aboard()).not.toBeNull();
+    return { a, b, both };
+  }
+
+  it('is still aboard: carried along, seen by the crew, and hauled back in', () => {
+    const { a, b, both } = crew();
+    expect(b.raven.goOutside(b.physics)).toBe(true);
+    both(5);
+    expect(b.raven.onRope()).toBe(true);
+    expect(b.raven.goOutside(b.physics)).toBe(false);
+    expect(b.raven.takeControls(b.now)).toBe(false);
+    expect(b.where('bob').z).toBeGreaterThan(STERN_Z + 5);
+    // Ann turns and speeds away with him: he stays where he is behind her.
+    const was = b.where('bob');
+    a.fly(1, 0.6, 0.4);
+    both(6);
+    const is = b.where('bob');
+    expect(Math.hypot(is.x - was.x, is.y - was.y, is.z - was.z)).toBeLessThan(2);
+    expect(a.raven.crew.aboard().map((m) => m.id).sort()).toEqual(['ann', 'bob']);
+    expect(b.raven.crew.aboard()).toHaveLength(2);
+    expect(a.raven.outside().map((p) => p.id)).toEqual(['peer-bob']);
+    const seen = a.where('peer-bob');
+    expect(Math.hypot(seen.x - is.x, seen.y - is.y, seen.z - is.z)).toBeLessThan(0.5);
+    b.raven.haul(true);
+    both(6);
+    expect(b.raven.onRope()).toBe(false);
+    expect(b.where('bob').z).toBeLessThan(STERN_Z);
+    expect(b.where('bob').y).toBeCloseTo(0, 1);
+    expect(a.raven.outside()).toHaveLength(0);
+  });
+
+  it('brings you in by itself when she leaves space, and is only for space', () => {
+    const { a, b, both } = crew();
+    expect(b.raven.goOutside(b.physics)).toBe(true);
+    for (let i = 0; i < 240 && a.raven.inSpace(); i++) {
+      const to = a.aim('earth');
+      a.fly(to.off < 0.3 ? 1 : 0, to.turn, to.lift);
+      both(0.25);
+      if (b.raven.inSpace()) expect(b.raven.onRope()).toBe(true);
+    }
+    expect(a.raven.inSpace()).toBe(false);
+    both(1);
+    expect(b.raven.inSpace()).toBe(false);
+    expect(b.raven.onRope()).toBe(false);
+    expect(b.raven.aboard()).not.toBeNull();
+    expect(b.where('bob').z).toBeLessThan(STERN_Z);
+    expect(b.raven.goOutside(b.physics)).toBe(false);
+  });
+
+  it('floats you the way you look, under the game’s own physics, wherever the Earth is', () => {
+    const w = inSpace();
+    w.raven.leaveControls(w.now);
+    w.move('ann', 2, 12.8);
+    w.run(1, undefined, true);
+    expect(w.raven.goOutside(w.physics)).toBe(true);
+    w.run(4, undefined, true);
+    const from = w.where('ann');
+    w.raven.setGaze([0, 1, 0], [1, 0, 0]);
+    const { up, starboard, heading } = w.raven.now().pose;
+    w.physics.setIntent('ann', { fwd: 1, right: 0, yaw: 0, basis: { up, forward: heading, right: starboard } });
+    w.run(3, undefined, true);
+    expect(w.physics.getBody('ann')!.footing?.id).toBe('raven-rope');
+    expect(w.where('ann').y - from.y).toBeGreaterThan(3);
+    expect(Math.abs(w.where('ann').x - from.x)).toBeLessThan(1);
+    // Taken elsewhere, the rope lets go.
+    w.physics.getBody('ann')!.footing = undefined;
+    w.move('ann', 0, 500);
+    w.run(DT);
+    expect(w.raven.onRope()).toBe(false);
+  });
 });
 
 describe('word of her in space', () => {

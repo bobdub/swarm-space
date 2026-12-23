@@ -24,6 +24,7 @@ import { toast } from 'sonner';
 import { RavenPanel } from './RavenPanel';
 import { RavenShip } from './ship/RavenShip';
 import { ShipLife } from './ship/ShipLife';
+import { RopePanel, Ropes } from './ship/Ropes';
 import { PilotControls } from './ship/PilotControls';
 import { EpisodeCinema } from './ship/EpisodeCinema';
 import { TavernDoorAshore } from './ship/TavernDoorAshore';
@@ -36,12 +37,12 @@ import { statusMessage } from '@/lib/raven/useShipLog';
 import { useVoyage, type UseVoyage } from '@/lib/raven/useVoyage';
 import { CrewMind } from '@/lib/raven/ship/crewMind';
 import { watchGame } from '@/lib/raven/ship/gameMoments';
-import { getRaven, isPilotingRaven, launchRaven, subscribeRaven, type RavenFlight } from '@/lib/raven/ship/flight';
+import { getRaven, isOnRope, isPilotingRaven, launchRaven, subscribeRaven, type RavenFlight } from '@/lib/raven/ship/flight';
 import { ShipDayLog } from '@/lib/raven/ship/shipDay';
 import { Purse } from '@/lib/raven/ship/purse';
 import { goToTavern } from '@/lib/raven/ship/tavernDoor';
 import type { StationId } from '@/lib/raven/ship/shipLayout';
-import { ravenDeck, shipFooting } from '@/lib/raven/ship/shipDeck';
+import { ravenDeck, ropeFooting, shipFooting } from '@/lib/raven/ship/shipDeck';
 import { registerFooting } from '@/lib/brain/footing';
 import { getEarthPose } from '@/lib/brain/earth';
 import { getLocalMeshPeerId } from '@/lib/streaming/webrtcSignalingBridge.standalone';
@@ -129,6 +130,8 @@ export function useRavenHost(variant: BrainVariant, userId: string | null): Rave
 const useRaven = (): RavenFlight | null => useSyncExternalStore(subscribeRaven, getRaven);
 /** Is this player at her controls? */
 export const usePilotingRaven = (): boolean => useSyncExternalStore(subscribeRaven, isPilotingRaven);
+/** Are they outside her on a rope? */
+export const useOnRope = (): boolean => useSyncExternalStore(subscribeRaven, isOnRope);
 
 /** Inside the Brain's Canvas: the ship, her decks and walls, and her crew. */
 export function RavenWorld({ host, selfId, busy, toVillage }: { host: RavenHost; selfId: string; busy: boolean; toVillage: () => void }) {
@@ -148,12 +151,14 @@ export function RavenWorld({ host, selfId, busy, toVillage }: { host: RavenHost;
     if (!land || !made) return;
     const physics = getBrainPhysics();
     const offDeck = registerDeckSurface(ravenDeck(made.now));
+    const offRope = registerFooting(ropeFooting(made), true);
     const offFooting = registerFooting(shipFooting(made), true);
     const offTick = physics.subscribe(() => made.tick(physics, 1 / PHYSICS_HZ));
     return () => {
       offTick();
       offDeck();
       offFooting();
+      offRope();
       land();
     };
   }, [selfId]);
@@ -174,13 +179,14 @@ export function RavenWorld({ host, selfId, busy, toVillage }: { host: RavenHost;
 
   const whereAmI = useCallback(() => {
     const me = getRaven()?.aboard() ?? null;
-    return me && me.y > -0.5 && me.y < 3 ? me : null;
+    return me && !me.out && me.y > -0.5 && me.y < 3 ? me : null;
   }, []);
 
-  // The button by the back door: home to the village, wherever she is.
+  // The button by the back door: home to the village or, out in space, through the door on a rope.
   const goHome = useCallback(() => {
     const ship = getRaven();
     if (!ship) return;
+    if (ship.inSpace()) { ship.goOutside(getBrainPhysics()); return; }
     const alone = ship.crew.othersAboard() === 0 && !ship.landed();
     ship.goAshore();
     toVillage();
@@ -204,6 +210,7 @@ export function RavenWorld({ host, selfId, busy, toVillage }: { host: RavenHost;
             logOpen={host.logOpen} onOpenLog={host.openLog} onCloseLog={host.closeLog} busy={busy || host.screenOn}
             onTavern={tavern} onOpenScreen={host.openScreen}
           />
+          <Ropes raven={raven} />
         </group>
       </group>
     </>
@@ -218,6 +225,7 @@ export function RavenHud({ host, mobile, toVillage }: { host: RavenHost; mobile:
 }
 
 function Hud({ raven, host, flying, mobile, toVillage }: { raven: RavenFlight; host: RavenHost; flying: boolean; mobile: boolean; toVillage: () => void }) {
+  const outside = useOnRope();
   const seen = useCrewWatch(raven);
   useSurvival(raven, host.day, toVillage);
   // One card open at a time; both start folded on a small screen.
@@ -234,6 +242,7 @@ function Hud({ raven, host, flying, mobile, toVillage }: { raven: RavenFlight; h
         </div>
       )}
       {flying && <PilotControls raven={raven} mobile={mobile} />}
+      {outside && <RopePanel raven={raven} mobile={mobile} />}
       {post && !host.logOpen && <PostPanel raven={raven} post={post} underWay={seen.underWay} mobile={mobile} />}
       {bunk && <SleepPanel raven={raven} day={host.day} purse={host.purse} mobile={mobile} />}
       {seen.canReturn && <ReturnCard raven={raven} mobile={mobile} />}

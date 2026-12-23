@@ -60,7 +60,12 @@ far it is and which way: point her at it. When the Earth stands
 between, the line leads you round it instead.
 
 - **The floor stays the floor**, whichever way she points. Walk about, cook, sleep and talk as before. The day
-  aboard keeps the village's hours, and the button by the back door still takes you home.
+  aboard keeps the village's hours, and the tavern door on the bridge still leads home.
+- **Outside on a rope.** In space, hold the button by the back door and out you go, tied to a ring beside the door by a
+  16 m rope. Look anywhere, and the walking controls push you the way you look; you drift on until the rope brings you
+  up. Hold the rope (E, the button on the screen, or the rope itself) and you haul yourself in; let go and you stay out.
+  You are still aboard: she takes you along however she turns, you keep your place, and the crew see you and your rope.
+  If she comes down out of space, you are brought in. You leave your post when you go out.
 - **Coming down** to the Moon or the Earth she slows, and rights herself with the ground below. Then hold C
   over a flat place, as anywhere else.
 - **On the Moon** you walk down the ramp onto its real ground. You weigh a sixth, so a jump goes high and slow.
@@ -90,7 +95,8 @@ told. Someone who drops out while she is under way is offered "Go back aboard" f
 lasts, up to a day, if there is still room. Walking off while she stands gives your place up, and so does the
 button below.
 
-**The button by the back door** takes you home to the village circle from wherever she is. Hold it.
+**The button by the back door** takes you home to the village circle, on the ground or in the air. Hold it. Out in
+space it lets you out on a rope instead (see "Outside on a rope"); from there the way home is the tavern door.
 
 ## A day aboard
 
@@ -112,8 +118,8 @@ shows the time and ticks the tasks off.
 **Sleep** passes on the shared clock and cannot be hurried: one game hour is about 8½ real minutes. Broken
 sleep adds up within one day. That hour does the day's task, but nothing wakes you: sleep as long as you like, and
 walk or press "Get up" when you want to. It counts only while Swarm Space is open in a tab, in the background or not.
-It slowly mends Health, about 100 of 1000 an hour. Hunger and an empty ship take Health faster than sleep gives it
-back, so someone who sleeps on without eating, or while the crew's tasks go undone, gets worse. One person
+It slowly mends Health, about 100 of 1000 an hour. By day, hunger and an empty ship take Health faster than sleep
+gives it back, so someone who sleeps on past dawn without eating, or while the crew's tasks go undone, gets worse. One person
 to a bunk.
 
 **Food.** The ship has two breakfasts for you, one a day. After that you eat from the **stew pot** on the
@@ -124,8 +130,8 @@ A ghost is fed at any hour. Hunger works as it does ashore.
 
 ## Staying alive
 
-She sets off full of **air, power and heat**. Each runs down over a day and a half of village time (about five real
-hours), the same for everyone aboard, and three of the day's tasks fill it again:
+She sets off full of **air, power and heat**. Each runs down over 36 hours of daylight, the same for everyone aboard,
+and **holds still all night**, from 18:00 to 6:00. Three of the day's tasks fill it again:
 
 | Supply | Filled by | Brought back slowly, at any hour, by |
 | --- | --- | --- |
@@ -136,7 +142,9 @@ hours), the same for everyone aboard, and three of the day's tasks fill it again
 A post fills an empty one in about ten minutes. One person who does each task once a day, in its hours, never runs
 out. The gauges are on the bridge, across the galley door from the clock, and on the day card. At a quarter left the
 ship warns everyone aboard. When one is gone, everyone aboard loses Health: 1000 points in about 42 minutes, faster
-when two or three are gone. Without power the lamps also burn low. Nothing is lost while she stands on the Earth with
+when two or three are gone. Without power the lamps also burn low. At night an empty
+one costs nobody anything, and someone asleep does not grow hungry either, so nothing gives a sleeper a reason to get
+up before morning. Nothing is lost while she stands on the Earth with
 her ramp down, and you lose none while you are ashore, offline or have the page out of view, unless you are asleep in a bunk. The ship
 herself goes on using air while anyone is aboard.
 

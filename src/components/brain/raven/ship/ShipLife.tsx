@@ -2,7 +2,8 @@
  * ShipLife — what you can do aboard: walk up to someone and talk, up to the
  * bridge's log stand and read it, take the pilot's controls, share food for
  * the stew pot, do one of the day's tasks at its station (`shipDay.ts`), lie
- * down in a bunk, or press the button by the back door to go home. The words hang in the air beside whoever
+ * down in a bunk, or press the button by the back door: home to the village or, in
+ * space, outside on a rope (`Ropes.tsx`). The words hang in the air beside whoever
  * is speaking; walk away and they stop. Nothing here takes the controls.
  * Everything is press-and-hold, with the same ring as building, so a stray key
  * or tap never starts anything; a task takes as long as its ring.
@@ -17,7 +18,7 @@ import { getLife, heldFood } from '@/lib/brain/life/lifeStore';
 import type { Line } from '@/lib/raven/crew';
 import { usePrefs } from '@/lib/raven/prefs';
 import type { CrewMind, Remark } from '@/lib/raven/ship/crewMind';
-import type { RavenFlight } from '@/lib/raven/ship/flight';
+import { isRavenInSpace, subscribeRaven, type RavenFlight } from '@/lib/raven/ship/flight';
 import { shipClock, shipMealToday, taskState, type DayPart, type ShipDay, type ShipDayLog } from '@/lib/raven/ship/shipDay';
 import { POT_FOODS, POT_MAX_BOWLS, type StewPot } from '@/lib/raven/ship/stewPot';
 import { BUNK_SPOTS, CREW_SPOTS, EPISODE_SCREEN, LOG_SCREEN, POST_SPOTS, STATIONS, TAVERN_DOOR, roomAt, type AboardCrewId, type BunkId, type StationId } from '@/lib/raven/ship/shipLayout';
@@ -53,9 +54,9 @@ const closed = (label: string): Offer => ({ label, ready: false });
 const NOT_YET = closed('Your day aboard starts when she flies');
 
 /** What a station offers now, and why not when it doesn't. */
-function stationOffer(id: StationId, day: ShipDay | null, underWay: boolean, taken: boolean, part: DayPart, bowls: number, mates: boolean): Offer {
+function stationOffer(id: StationId, day: ShipDay | null, underWay: boolean, taken: boolean, part: DayPart, bowls: number, mates: boolean, inSpace: boolean): Offer {
   if (id === 'pilot') return taken ? closed('Someone else is flying her') : offer('Hold to fly The Raven');
-  if (id === 'home') return offer('Hold to go back to the village');
+  if (id === 'home') return offer(inSpace ? 'Hold to go outside' : 'Hold to go back to the village');
   if (id === 'stew') return offer(`Hold to share your food · ${bowls} in the pot`);
   if (!underWay || !day) return NOT_YET;
   if (id === 'eat') {
@@ -149,7 +150,7 @@ export interface ShipLifeProps {
   day: ShipDayLog;
   /** The station being worked this moment, or null. */
   onWork: (id: StationId | null) => void;
-  /** Take the player back to the village. */
+  /** The button by the back door: to the village, or out on a rope. */
   onHome: () => void;
   /** True while the player's hands are full (building, placing). */
   busy: boolean;
@@ -161,6 +162,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
   const [meal, setMeal] = useState<string | null>(null);
   const today = useSyncExternalStore(day.subscribe, day.get);
   const bowls = useSyncExternalStore(flight.pot.subscribe, flight.pot.bowls);
+  const inSpace = useSyncExternalStore(subscribeRaven, isRavenInSpace);
   const [sharing, setSharing] = useState(false);
   const [part, setPart] = useState<DayPart>('morning');
   const [taken, setTaken] = useState(false);
@@ -199,7 +201,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
   }, [near, voyage, mind, prefs, onOpenLog, onTavern, onOpenScreen, onHome, flight, day]);
 
   const station = !near ? null
-    : isStation(near.id) ? stationOffer(near.id, today, underWay, taken, part, bowls, mates)
+    : isStation(near.id) ? stationOffer(near.id, today, underWay, taken, part, bowls, mates, inSpace)
     : isBunk(near.id) ? bunkOffer(postedBy, underWay)
     : isPost(near.id) ? (postedBy ? closed(`${postName(near.id)}: ${postedBy}`) : offer(`Hold to be the ${postName(near.id).toLowerCase()}`))
     : null;

@@ -21,6 +21,9 @@
  * - Whoever stands aboard moves with her as one rigid piece each physics tick,
  *   so walking about in flight is the same as on the ground. They send where
  *   on her deck they stand (`rd`), and others draw them there.
+ * - In space the button by the back door lets you out on a rope
+ *   (`spacewalk.ts`). You are still aboard: you keep your place, she takes you
+ *   along, and `rd` carries a `t`. You are brought in when she leaves space.
  * - A sleeper is held in their bunk as the pilot is at the controls, in the
  *   air or on the ground, until they get up.
  * - She has seven places (`crew.ts`). An eighth is set down at the foot of the
@@ -47,6 +50,7 @@ import { INTO_THE_PUB, pubLandingPos } from './tavernDoorSite';
 import { StewPot, type PotWire } from './stewPot';
 import { SUPPLIES, Supplies, type SuppliesWire, type SupplyId } from './supplies';
 import { BOW_Z, BUNK_SPOTS, CEILING, HELM, STERN_Z, isInside, type BunkId } from './shipLayout';
+import { REBOARD_SPOT, inRopeReach, pushedOff, stepRope, type Rope } from './spacewalk';
 import { MOON_FAR_M, MOON_NEAR_M, SPACE_EDGE_M, WORLDS, type World, type WorldId } from './worlds';
 
 // ── Wire format ─────────────────────────────────────────────────────
@@ -84,7 +88,7 @@ export interface RavenWire {
 }
 
 /** Where a player stands aboard, in the ship frame. */
-export interface AboardWire { x: number; y: number; z: number }
+export interface AboardWire { x: number; y: number; z: number; /** Outside, on a rope. */ t?: 1 }
 
 const round = (x: number, d: number) => Math.round(x * d) / d;
 const vec = (v: Vec3): Vec3 => [round(v[0], 1e8), round(v[1], 1e8), round(v[2], 1e8)];
@@ -138,7 +142,8 @@ export function decodeMoonwalk(raw: unknown): Vec3 | null {
 
 export function decodeAboard(raw: unknown): AboardWire | null {
   if (!raw || typeof raw !== 'object') return null;
-  const { x, y, z } = raw as Record<string, unknown>;
+  const { x, y, z, t } = raw as Record<string, unknown>;
+  if (t === 1) return isNum(x) && isNum(y) && isNum(z) && inRopeReach(x, y, z) ? { x, y, z, t } : null;
   return within(x, -6, 6) && within(y, -10, CEILING) && within(z, BOW_Z - 1, STERN_Z + 25) ? { x, y, z } : null;
 }
 
@@ -381,8 +386,11 @@ function readObstacles(): Obstacle[] {
   return out;
 }
 
+/** The footing (`shipDeck.ts`) that holds whoever is outside on a rope. */
+export const ROPE_FOOTING = 'raven-rope';
+
 /** Whoever walks, swims or stands: the player and everyone they can see. */
-type Passenger = { id: string; x: number; y: number; z: number };
+type Passenger = { id: string; x: number; y: number; z: number; /** Outside, on a rope. */ out?: boolean };
 
 export const PILOT_NOTES = {
   room: 'No room to land here: something is in the way. Find open ground.',
@@ -434,6 +442,8 @@ export class RavenFlight {
   /** True while this device moves her: at the controls, or coasting to a stop after. */
   private mine = false;
   private motion: Motion;
+  /** Was she in space when last placed? */
+  private free = false;
   private ease: { off: Vec3; turn: Vec3 } | null = null;
   private seated = false;
   private input: PilotInput = { ahead: 0, turn: 0, lift: 0 };
@@ -451,6 +461,11 @@ export class RavenFlight {
   private fromTavern = false;
   /** Where this player walks on the Moon, in its frame. */
   private moonwalk: Vec3 | null = null;
+  /** This player's rope while they are outside, which way they look (ship frame: ahead, right), and whether they are hauling in. */
+  private rope: Rope | null = null;
+  private gaze: { ahead: Vec3; right: Vec3 } = { ahead: [0, 0, 1], right: [-1, 0, 0] };
+  private hauling = false;
+  private out: readonly Passenger[] = [];
   private boarding: AboardWire | null = null;
   private boardingFor = 0;
   private savedAt = 0;
@@ -557,7 +572,7 @@ export class RavenFlight {
 
   /** Lie down in a bunk nobody else has. */
   lieDown(id: BunkId, now = getEarthPoseTime()): boolean {
-    return !this.seated && !!this.self && this.crew.take(id, now);
+    return !this.seated && !!this.self && !this.self.out && this.crew.take(id, now);
   }
   /** Out of the bunk, on your feet beside it. */
   getUp(physics: Pick<UqrcPhysics, 'getBody'>): void {
@@ -574,6 +589,7 @@ export class RavenFlight {
   /** You chose to go home: your place in this voyage is given up. */
   goAshore(): void {
     this.leaveControls();
+    this.rope = null;
     this.crew.leaveShip();
     this.self = null;
     this.aboardNow.delete(this.selfId());
@@ -583,13 +599,56 @@ export class RavenFlight {
     this.forgetPlace();
   }
 
+  // ── Out on a rope ─────────────────────────────────────────────────
+
+  /** Out through the back door, tied on. Only in space. */
+  goOutside(physics: PlacementPhysics): boolean {
+    if (!this.motion.free || !this.self || this.seated || this.rope || this.crew.myBunk()) return false;
+    const rope = pushedOff();
+    const [x, y, z] = rope.at;
+    if (!this.set(physics, { x, y, z, t: 1 })) return false;
+    this.crew.leavePost();
+    this.hauling = false;
+    this.rope = rope;
+    this.emit();
+    return true;
+  }
+  /** Is this player outside on a rope? */
+  onRope = (): boolean => !!this.rope;
+  /** Holding the rope hauls you in; let go and you drift. */
+  haul(on: boolean): void { this.hauling = on; }
+  /** Which way this player looks (ship frame): the way they push off out there. */
+  setGaze(ahead: Vec3, right: Vec3): void { this.gaze = { ahead, right }; }
+  /** Everyone outside on a rope, by body id: their feet in the ship frame. */
+  outside = (): readonly Passenger[] => this.out;
+
+  /** This player's step outside. True when they come in: hauled to the door, or she has left space. */
+  private float(physics: Partial<Pick<UqrcPhysics, 'getIntent'>>, dt: number): boolean {
+    const me = this.self;
+    if (!me?.out) {
+      if (this.rope) { this.rope = null; this.emit(); }
+      return false;
+    }
+    if (!this.rope) { this.rope = { at: [me.x, me.y, me.z], vel: NIL, held: 0 }; this.emit(); }
+    const go = physics.getIntent?.(this.selfId());
+    const { ahead, right } = this.gaze;
+    const want = plus(scale(ahead, go?.fwd ?? 0), right, go?.right ?? 0);
+    const push = scale(want, 1 / Math.max(1, Math.hypot(...want)));
+    if (this.motion.free && !stepRope(this.rope, push, this.hauling, dt)) return false;
+    this.rope = null;
+    this.hauling = false;
+    Object.assign(me, REBOARD_SPOT, { out: false });
+    this.emit();
+    return true;
+  }
+
   setInput(input: PilotInput): void { this.input = input; }
 
   // ── Taking and leaving the controls ───────────────────────────────
 
   takeControls(now = getEarthPoseTime()): boolean {
     if (this.seated) return true;
-    if (!this.self || this.flownByOther(now)) return false;
+    if (!this.self || this.self.out || this.flownByOther(now)) return false;
     this.seated = true;
     this.crew.leavePost();
     this.faceBow = true;
@@ -647,11 +706,13 @@ export class RavenFlight {
   /** Put her where her motion says: standing on `stand`, or in the air or space. */
   private place(stand: Berth | null): void {
     const was = this.stood;
+    const wasFree = this.free;
+    this.free = !!this.motion.free;
     this.stood = stand;
     this.rig = rigOf(this.motion);
     const pose = this.earthPose();
     this.at = stand && !pose.origin ? stand : { pose, rampLength: stand?.rampLength ?? 0 };
-    if (was !== stand) this.emit();
+    if (was !== stand || wasFree !== this.free) this.emit();
   }
 
   /** Her pose, Earth-local. Level over the Earth it needs nothing more than the ground under her. */
@@ -673,7 +734,7 @@ export class RavenFlight {
     if (this.voyage() !== null) out.ra = this.supplies.wire();
     if (this.moonwalk) out.rm = [round(this.moonwalk[0], 1e3), round(this.moonwalk[1], 1e3), round(this.moonwalk[2], 1e3)];
     if (this.self) {
-      out.rd = { x: round(this.self.x, 1e3), y: round(this.self.y, 1e3), z: round(this.self.z, 1e3), ...this.crew.wire() };
+      out.rd = { x: round(this.self.x, 1e3), y: round(this.self.y, 1e3), z: round(this.self.z, 1e3), ...(this.self.out ? { t: 1 as const } : {}), ...this.crew.wire() };
       const course = this.crew.courseWire();
       if (course && this.voyage() !== null) out.rc = course;
       const pot = this.pot.wire();
@@ -739,7 +800,7 @@ export class RavenFlight {
 
   // ── Every physics tick ────────────────────────────────────────────
 
-  tick(physics: Pick<UqrcPhysics, 'getBodies'> & PlacementPhysics, dt: number, now = getEarthPoseTime()): void {
+  tick(physics: Pick<UqrcPhysics, 'getBodies'> & Partial<Pick<UqrcPhysics, 'getIntent'>> & PlacementPhysics, dt: number, now = getEarthPoseTime()): void {
     const old = this.at.pose;
     this.before = this.rig;
     const riders = this.riders(physics);
@@ -771,7 +832,10 @@ export class RavenFlight {
     // The Moon goes on round the Earth, and she with it.
     if (this.motion.world === 'moon') this.at = { pose: this.earthPose(), rampLength: this.at.rampLength };
     const next = this.at.pose;
-    if (next !== old || this.seated || this.crew.myBunk()) this.carry(physics, riders, old, next);
+    const cameIn = this.float(physics, dt);
+    if (next !== old || this.seated || this.rope || this.crew.myBunk()) this.carry(physics, riders, old, next);
+    if (cameIn) this.set(physics, REBOARD_SPOT);
+    this.out = riders.filter((p) => p.out);
     this.mind(dt, now, riders.length > 0 || (this.motion.world === 'moon' && physics.getBodies().some((b) => b.footing?.id === 'moon')));
     const since = this.voyage();
     if (this.self && since !== null) this.supplies.tick(since, now, dt, this.openToAir(), this.crew.myPost());
@@ -795,8 +859,8 @@ export class RavenFlight {
         const r = Math.hypot(p[0], p[1], p[2]) || 1;
         f = earthToShip(pose, scale(p, (r - BODY_SHELL_RADIUS - FOOT_CUSHION + EARTH_RADIUS) / r));
       }
-      if (!isInside(f.x, f.y, f.z, rampLength)) continue;
-      out.push({ id: b.id, ...f });
+      if (isInside(f.x, f.y, f.z, rampLength)) out.push({ id: b.id, ...f });
+      else if (this.motion.free && inRopeReach(f.x, f.y, f.z)) out.push({ id: b.id, ...f, out: true });
     }
     return out;
   }
@@ -807,7 +871,7 @@ export class RavenFlight {
     const onShip = !!pose.origin && isInside(at.x, at.y, at.z, rampLength);
     const local: Vec3 = [at.x, at.y + BODY_LIFT_M, at.z];
     return placeBody(physics, this.selfId(), this.standOn(at),
-      onShip ? { id: 'the-raven', prev: [...local], now: [...local] } : undefined);
+      onShip || at.t ? { id: at.t ? ROPE_FOOTING : 'the-raven', prev: [...local], now: [...local] } : undefined);
   }
 
   /** Resolve simultaneous last-place claims safely, even with no ramp below. */
@@ -1020,10 +1084,12 @@ export class RavenFlight {
       const body = physics.getBody(p.id);
       if (!body) continue;
       const bunk = p.id === this.selfId() ? this.crew.myBunk() : null;
-      const pinned = !!bunk || (this.seated && p.id === this.selfId());
-      if (pinned) Object.assign(p, { ...(bunk ? spotOf(bunk).lie : HELM), y: 0 });
+      const rope = p.id === this.selfId() ? this.rope : null;
+      const pinned = !!bunk || !!rope || (this.seated && p.id === this.selfId());
+      if (rope) [p.x, p.y, p.z] = rope.at;
+      else if (pinned) Object.assign(p, { ...(bunk ? spotOf(bunk).lie : HELM), y: 0 });
       // The ramp is coming in: whoever stood on it is indoors now.
-      else if (shut && p.z > STERN_Z - 0.4) Object.assign(p, { y: Math.max(0, p.y), z: STERN_Z - 0.4 });
+      else if (shut && !p.out && p.z > STERN_Z - 0.4) Object.assign(p, { y: Math.max(0, p.y), z: STERN_Z - 0.4 });
       else if (old === next) continue;
       const w = this.standOn(p);
       body.pos[0] = w[0]; body.pos[1] = w[1]; body.pos[2] = w[2];
@@ -1032,7 +1098,7 @@ export class RavenFlight {
         const l = quatRotate(earth.invSpinQuat, [w[0] - earth.center[0], w[1] - earth.center[1], w[2] - earth.center[2]]);
         body.local[0] = l[0]; body.local[1] = l[1]; body.local[2] = l[2];
       }
-      if (body.footing?.id === 'the-raven') body.footing.now = [p.x, p.y + BODY_LIFT_M, p.z];
+      if (body.footing?.id === 'the-raven' || body.footing?.id === ROPE_FOOTING) body.footing.now = [p.x, p.y + BODY_LIFT_M, p.z];
     }
   }
 
@@ -1054,7 +1120,7 @@ export class RavenFlight {
     try {
       if (this.self && this.berthed) localStorage.setItem(PLACE_KEY, JSON.stringify({ at, ...this.berthed }));
       if (this.voyage() === null) localStorage.removeItem(STORE_KEY);
-      else localStorage.setItem(STORE_KEY, JSON.stringify({ at, wire: this.wire, spot: this.self ?? this.boarding, supplies: this.supplies.wire() }));
+      else localStorage.setItem(STORE_KEY, JSON.stringify({ at, wire: this.wire, spot: this.self?.out ? REBOARD_SPOT : this.self ?? this.boarding, supplies: this.supplies.wire() }));
     } catch { /* storage full or blocked */ }
   }
 
@@ -1063,7 +1129,7 @@ export class RavenFlight {
     const s = this.voyage();
     if (this.self && s !== null) {
       this.leftFor = 0;
-      this.berthed = { s, j: this.crew.joinedAt() ?? 0, spot: { x: this.self.x, y: Math.max(0, this.self.y), z: Math.min(STERN_Z - 0.5, this.self.z) } };
+      this.berthed = { s, j: this.crew.joinedAt() ?? 0, spot: this.self.out ? REBOARD_SPOT : { x: this.self.x, y: Math.max(0, this.self.y), z: Math.min(STERN_Z - 0.5, this.self.z) } };
     } else if (this.leftFor !== null) {
       // In the air nobody walks off, and from the Moon nobody walks home: whatever took you, you may come back.
       if (this.at.rampLength === 0 || this.motion.world === 'moon') this.leftFor = null;
@@ -1229,3 +1295,5 @@ export function subscribeRaven(fn: () => void): () => void {
 }
 
 export const isPilotingRaven = (): boolean => raven?.piloting() ?? false;
+export const isRavenInSpace = (): boolean => raven?.inSpace() ?? false;
+export const isOnRope = (): boolean => raven?.onRope() ?? false;

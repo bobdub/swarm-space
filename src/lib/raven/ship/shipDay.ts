@@ -22,6 +22,7 @@
  */
 import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
 import { damageLife, eatFromBag, eatServed, getLife, mendLife, passLife } from '@/lib/brain/life/lifeStore';
+import { DAWN_H, NIGHT_H } from './daylight';
 import { getWorldClock, worldMinuteAt } from '@/lib/time/worldClock';
 import { COOKABLE_FOODS, cookedTotals } from '@/lib/world/cooking';
 import type { StewPot } from './stewPot';
@@ -47,10 +48,8 @@ export const GHOST_DAWNS = 2;
 /** Away from the ship longer than this (s), a dawn does not count against a ghost. */
 const AWAY_S = 150;
 
-/** Hours of the village sun at which the parts of the day begin. */
-export const DAWN_H = 6;
+/** Hour of the village sun at which the afternoon begins (dawn and night: `daylight.ts`). */
 export const MIDDAY_H = 12;
-export const NIGHT_H = 18;
 const HOUR_S = GAME_DAY_SECONDS / 24;
 /** Asleep this long, the day's sleep is done: one game hour, about 8½ minutes. Broken sleep adds up within a day; you may sleep on. */
 export const SLEEP_S = HOUR_S;
@@ -61,9 +60,11 @@ export const SLEEP_MEND_PER_S = 0.2;
  * `seconds` aboard with `gone` of air, power and heat run out. Asleep, what sleep gives and what the ship
  * takes are weighed together, so a long step (a page out of view) comes to the same as many short ones.
  * `unseen`: the scene drew no frames in that time, so it counted no hunger.
+ * `night`: the ship takes nothing from anyone, and a sleeper does not hunger (`setLifeResting` for the frames that are drawn).
  */
-export function liveAboard(seconds: number, gone: number, asleep: boolean, unseen: boolean): void {
-  if (asleep && unseen) passLife(seconds);
+export function liveAboard(seconds: number, gone: number, asleep: boolean, unseen: boolean, night = false): void {
+  if (night) gone = 0;
+  if (asleep && unseen && !night) passLife(seconds);
   const mend = asleep && getLife().hunger > 0 ? SLEEP_MEND_PER_S : 0;
   const net = (mend - EMPTY_HEALTH_PER_S * gone) * seconds;
   if (net < 0) damageLife(-net, 'ship');

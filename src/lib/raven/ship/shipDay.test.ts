@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
 import { villageNoonSeconds, villageSolarHour } from '@/lib/brain/npc/villageSchedule';
-import { _resetLifeForTest, bindLifeUser, damageLife, getLife, heldFood, isGhost, mendLife, passLife, spendFood, tickLife } from '@/lib/brain/life/lifeStore';
+import { _resetLifeForTest, bindLifeUser, damageLife, getLife, heldFood, isGhost, mendLife, passLife, setLifeResting, spendFood, tickLife } from '@/lib/brain/life/lifeStore';
 import { recordHarvest, getHarvested } from '@/lib/remix/harvestedInventory';
 import { SLEEP_S, ShipDayLog, TASKS, dayAboard, liveAboard, shipClock, shipMealsLeft, taskState } from './shipDay';
 import { StewPot } from './stewPot';
@@ -188,6 +188,14 @@ describe('sleeping', () => {
     damageLife(getLife().health - 20, 'shark');
     liveAboard(60, 1, true, true);
     expect(getLife().health).toBeCloseTo(8, 0);
+    // By night the ship takes nothing, and a sleeper does not hunger.
+    const fed = getLife().hunger;
+    liveAboard(60, 3, true, true, true);
+    expect(getLife().health).toBeCloseTo(20, 0);
+    setLifeResting(true);
+    tickLife({ dt: 2, swimming: false, swimMetres: 0 });
+    setLifeResting(false);
+    expect(getLife().hunger).toBe(fed);
     passLife(60_000); // days without a meal
     expect(isGhost()).toBe(true);
   });
