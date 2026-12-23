@@ -1,0 +1,145 @@
+/**
+ * BuilderControlsGuide — every control in the Brain, in the builder's
+ * Options tab. The world itself carries no help tips: the only words on
+ * screen are buttons, and what is happening right now.
+ *
+ * Desktop lists the keys, a phone lists the touches. When a control is added
+ * or changed, change its line here.
+ */
+import { useState } from 'react';
+import { ChevronDown, ChevronUp, Gamepad2 } from 'lucide-react';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { BOX_PRICE_SWARM } from '@/lib/world/landPlots';
+
+interface Control {
+  does: string;
+  /** Keys that do it on desktop; `also` is the mouse way. */
+  keys?: string[];
+  also: string;
+  /** How it is done by touch. */
+  touch: string;
+}
+
+interface ControlGroup {
+  id: string;
+  label: string;
+  controls: Control[];
+}
+
+export const CONTROL_GROUPS: ControlGroup[] = [
+  {
+    id: 'walking',
+    label: 'Moving and looking',
+    controls: [
+      { does: 'Walk', keys: ['W', 'A', 'S', 'D'], also: 'or the arrow keys, or drag the joystick', touch: 'Drag the joystick' },
+      { does: 'Look around', also: 'Drag the world', touch: 'Drag the world' },
+      { does: 'Run', keys: ['Shift'], also: 'or the bolt button', touch: 'Tap the bolt button' },
+      { does: 'Jump', keys: ['Space'], also: 'or the up arrow button', touch: 'Tap the up arrow button' },
+      { does: 'Close-up or over-the-shoulder view', keys: ['V'], also: 'or the view button at the top', touch: 'Tap the view button at the top' },
+      { does: 'Star log', keys: ['L'], also: 'or the star log button at the top', touch: 'Tap the star log button at the top' },
+      { does: 'Use what a prompt offers', also: 'Press and hold it until the ring fills', touch: 'Press and hold it until the ring fills' },
+    ],
+  },
+  {
+    id: 'building',
+    label: 'Building',
+    controls: [
+      { does: 'Open or close this panel', keys: ['B'], also: 'Esc closes it too', touch: 'Tap the hammer' },
+      { does: 'Place an item', also: 'Pick it here, walk it into place, then Place', touch: 'Pick it here, walk it into place, then tap Place' },
+      { does: 'Turn it', keys: ['R'], also: 'or the turn buttons', touch: 'Tap the turn buttons' },
+      { does: 'Put it back', keys: ['Esc'], also: 'or the cross', touch: 'Tap the cross' },
+      { does: 'Raise a ghost building', also: 'Press and hold its prompt', touch: 'Press and hold its prompt' },
+      {
+        does: `Claim land, ${BOX_PRICE_SWARM} SWARM a block`,
+        also: 'Take the Boundary Marker from Tools, then press and hold a grid block',
+        touch: 'Take the Boundary Marker from Tools, then press and hold its flag button',
+      },
+    ],
+  },
+  {
+    id: 'raven',
+    label: 'The Raven',
+    controls: [
+      { does: 'Talk, use a station, take the controls', keys: ['E'], also: 'Hold it, or hold the prompt', touch: 'Press and hold the prompt' },
+      { does: 'Lift off and climb', keys: ['Space'], also: 'Hold it, or the up button', touch: 'Hold the up button' },
+      { does: 'Come down and land', keys: ['C'], also: 'Hold it, or the down button', touch: 'Hold the down button' },
+      { does: 'Speed', keys: ['W', 'S'], also: 'or the joystick', touch: 'Joystick up and down' },
+      { does: 'Turn', keys: ['A', 'D'], also: 'or the joystick', touch: 'Joystick left and right' },
+      { does: 'Let go of the controls', keys: ['E'], also: 'Hold it, or hold "Let go"', touch: 'Press and hold "Let go"' },
+    ],
+  },
+  {
+    id: 'boat',
+    label: 'Boats',
+    controls: [
+      { does: 'Sail up or down, at the wheel', keys: ['W', 'S'], also: 'or hold the arrow buttons', touch: 'Hold the arrow buttons' },
+      { does: 'Steer, at the wheel', keys: ['A', 'D'], also: 'or the joystick', touch: 'Joystick left and right' },
+      { does: 'Anchor', keys: ['G'], also: 'or the anchor button', touch: 'Tap the anchor button' },
+      { does: 'Row, at the oars', keys: ['W', 'A', 'S', 'D'], also: 'or the joystick', touch: 'Drag the joystick' },
+      { does: 'Push off when stuck', keys: ['R'], also: 'or "Push off"', touch: 'Tap "Push off"' },
+      { does: 'Step ashore or over the side', keys: ['X'], also: 'or hold the prompt', touch: 'Press and hold the prompt' },
+    ],
+  },
+  {
+    id: 'fishing',
+    label: 'Fishing',
+    controls: [
+      { does: 'Cast, hook and reel', keys: ['F'], also: 'or the Cast button', touch: 'Tap the Cast button' },
+      { does: 'Land a fish', also: 'Strike while the marker is in the gold', touch: 'Strike while the marker is in the gold' },
+    ],
+  },
+  {
+    id: 'pub',
+    label: 'In the bar',
+    controls: [
+      { does: 'Sit or play', also: 'Press and hold the prompt', touch: 'Press and hold the prompt' },
+      { does: 'Leave the table or stand up', keys: ['Q'], also: 'or walk away', touch: 'Walk away, or tap "Stand up"' },
+    ],
+  },
+];
+
+export function BuilderControlsGuide() {
+  const mobile = useIsMobile();
+  const [open, setOpen] = useState<string | null>('walking');
+
+  return (
+    <section aria-label="Controls" className="rounded-lg border border-border/40 bg-muted/20 p-2" data-testid="builder-controls">
+      <h3 className="mb-1 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <Gamepad2 className="h-3 w-3" aria-hidden="true" /> Controls
+      </h3>
+      {CONTROL_GROUPS.map((g) => {
+        const shown = open === g.id;
+        const Icon = shown ? ChevronUp : ChevronDown;
+        return (
+          <div key={g.id} className="border-t border-border/30 first-of-type:border-t-0">
+            <button
+              type="button"
+              aria-expanded={shown}
+              data-testid={`builder-controls-${g.id}`}
+              onClick={() => setOpen(shown ? null : g.id)}
+              className="flex min-h-9 w-full items-center justify-between text-left text-[12px] font-medium text-foreground"
+            >
+              {g.label}
+              <Icon className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+            </button>
+            {shown && (
+              <dl className="space-y-2 pb-2">
+                {g.controls.map((c) => (
+                  <div key={c.does} className="grid gap-x-3 gap-y-0.5 text-[11px] leading-snug sm:grid-cols-2">
+                    <dt className="text-foreground">{c.does}</dt>
+                    <dd className="flex flex-wrap items-center gap-1 text-muted-foreground">
+                      {!mobile && c.keys?.map((k) => (
+                        <kbd key={k} className="rounded border border-border/70 bg-background/60 px-1.5 font-sans text-[10px] text-foreground">{k}</kbd>
+                      ))}
+                      <span>{mobile ? c.touch : c.also}</span>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </div>
+        );
+      })}
+    </section>
+  );
+}

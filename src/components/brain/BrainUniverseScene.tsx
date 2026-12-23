@@ -1141,7 +1141,10 @@ function RunPill({ onPress, mobile }: { onPress: () => void; mobile: boolean }) 
 }
 
 function MobileJoystick() {
-  const role = useCrewRole();
+  // At a boat's station or The Raven's controls it joins the others at the lower right.
+  const crewing = useCrewRole() !== null;
+  const flying = usePilotingRaven();
+  const atWheel = crewing || flying;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -1167,15 +1170,17 @@ function MobileJoystick() {
       el.removeEventListener('touchstart', onStart);
       el.removeEventListener('touchmove', onMove);
       el.removeEventListener('touchend', onEnd);
+      // Hidden mid-drag (the build panel or ship log opened): its touchend never comes.
+      onEnd();
     };
   }, []);
   return (
     <div
       ref={ref}
       // z-[90] sits above the live-chat tray (z-50); 8rem clears the chat dock.
-      className={`absolute z-[90] flex h-24 w-24 items-center justify-center rounded-full border-2 border-accent/40 bg-background/80 ${role ? 'right-6' : 'right-4'}`}
+      className={`absolute z-[90] flex h-24 w-24 items-center justify-center rounded-full border-2 border-accent/40 bg-background/80 ${atWheel ? 'right-6' : 'right-4'}`}
       data-no-look="true"
-      style={{ bottom: role ? 'calc(env(safe-area-inset-bottom, 0px) + 9.5rem)' : 'calc(env(safe-area-inset-bottom, 0px) + 8rem)' }}
+      style={{ bottom: atWheel ? 'calc(env(safe-area-inset-bottom, 0px) + 9.5rem)' : 'calc(env(safe-area-inset-bottom, 0px) + 8rem)' }}
     >
       <div className="h-10 w-10 rounded-full bg-[hsla(180,90%,60%,0.5)]" />
       <CrewJoystickSkin />
@@ -1264,7 +1269,10 @@ function DesktopLookOverlay({ inert = false }: { inert?: boolean }) {
  * drag. Updates the same `moveInput` globals as WASD so both work in parallel.
  */
 function DesktopJoystick() {
-  const role = useCrewRole();
+  // At a boat's station or The Raven's controls it joins the others at the lower right.
+  const crewing = useCrewRole() !== null;
+  const flying = usePilotingRaven();
+  const atWheel = crewing || flying;
   const ref = useRef<HTMLDivElement>(null);
   const knobRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -1313,9 +1321,9 @@ function DesktopJoystick() {
   return (
     <div
       ref={ref}
-      className={`absolute z-[70] flex h-24 w-24 cursor-pointer items-center justify-center rounded-full border-2 border-accent/40 bg-background/80 ${role ? 'right-6 bottom-[calc(env(safe-area-inset-bottom,0px)+9.5rem)]' : 'bottom-4 left-4'}`}
+      className={`absolute z-[70] flex h-24 w-24 cursor-pointer items-center justify-center rounded-full border-2 border-accent/40 bg-background/80 ${atWheel ? 'right-6 bottom-[calc(env(safe-area-inset-bottom,0px)+9.5rem)]' : 'bottom-4 left-4'}`}
       data-no-look="true"
-      title={role ? undefined : 'Drag to move'}
+      title={atWheel ? undefined : 'Drag to move'}
     >
       <div ref={knobRef} className="pointer-events-none h-10 w-10 rounded-full bg-[hsla(180,90%,60%,0.5)] transition-transform duration-75" />
       <CrewJoystickSkin />
@@ -2958,8 +2966,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           {/* Only a pointer-positioned ghost needs the look layer inert; a
               following ghost tracks the avatar, so looking stays free. */}
           <TouchLookOverlay inert={scenePlacementArmed && !pendingCast?.follow} />
-          {/* The ship log fills the bottom of a phone, where the joystick is. */}
-          {!builder.pendingPlot && !raven.logOpen && <MobileJoystick />}
+          {/* The ship log and the build panel fill the part of a phone where the joystick is. */}
+          {!builder.pendingPlot && !raven.logOpen && !inventoryOpen && <MobileJoystick />}
         </>
       )}
 
@@ -3097,7 +3105,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       {/* Compass + Mini-Map (always available once spawned) */}
       {ready && selfId && !isBuilding && (
         <>
-          <CompassHUD selfId={selfId} atWheel={!!crewRole} onOpenMap={() => setMapOpen((v) => !v)} />
+          <CompassHUD selfId={selfId} atWheel={!!crewRole || flying} onOpenMap={() => setMapOpen((v) => !v)} />
           {mapOpen && <MiniMapHUD selfId={selfId} onClose={() => setMapOpen(false)} />}
           {/* Run / Flash pill — taps trigger sprint, also reflects Shift / RT. */}
           {!crewRole && !flying && <RunPill
@@ -3153,13 +3161,6 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
 
       {/* Held tool HUD — bottom-right chip with Use / Drop */}
       {ready && <HeldToolHUD selectedPlacementId={builder.selectedBlockId} selfId={selfId} />}
-
-      {/* Hint */}
-      {!chatOpen && !isMobile && (
-        <div className="absolute bottom-4 left-1/2 z-10 -translate-x-1/2 rounded-full bg-[hsla(265,70%,8%,0.6)] px-4 py-1.5 text-xs text-foreground/60">
-          Drag to look · WASD or joystick to move
-        </div>
-      )}
 
       {/* UQRC physics debug overlay — read-only, gated by ?debug=physics */}
       <PhysicsDebugOverlay selfId={selfId} />

@@ -97,44 +97,42 @@ export function PilotControls({ raven, mobile }: { raven: RavenFlight; mobile: b
       onPointerCancel={() => { button.current = 0; }}
       onLostPointerCapture={() => { button.current = 0; }}
       onContextMenu={(e) => e.preventDefault()}
-      className="flex h-14 w-14 touch-none select-none items-center justify-center rounded-full border-2 border-[#c9983f]/70 bg-[#1a130d]/85 text-[#ffd9a0] active:bg-[#4a3a26]"
+      className="flex h-11 w-11 shrink-0 touch-none select-none items-center justify-center rounded-full border border-[#c9983f]/70 bg-[#1a130d]/85 text-[#ffd9a0] active:bg-[#4a3a26]"
     >
       {icon}
     </button>
   );
 
-  const hint = read.landed ? (mobile ? 'Hold the up button to lift off' : 'Hold Space to lift off') : read.note && PILOT_NOTES[read.note];
+  // Why she won't do as asked, never how to fly her: the keys are in the builder's Options tab.
+  const note = !read.landed && read.note && PILOT_NOTES[read.note];
   return (
     <>
       <div
         data-raven-pilot=""
         className="pointer-events-none absolute left-1/2 z-[70] flex w-max max-w-[min(20rem,calc(100vw-8rem))] -translate-x-1/2 flex-col items-center gap-1 text-center text-[#f6ecd9]"
-        style={{ bottom: `calc(env(safe-area-inset-bottom, 0px) + ${mobile ? '14.5rem' : '5.5rem'})` }}
+        style={{ bottom: `calc(env(safe-area-inset-bottom, 0px) + ${mobile ? '16.5rem' : '5.5rem'})` }}
       >
-        {hint && <p role="status" className="rounded-lg bg-[#1a130d]/85 px-3 py-1.5 text-sm">{hint}</p>}
+        {note && <p role="status" className="rounded-lg bg-[#1a130d]/85 px-3 py-1.5 text-sm">{note}</p>}
         <p className="rounded-lg bg-[#1a130d]/75 px-3 py-1 text-sm tabular-nums">
           {read.landed ? 'On the ground' : `${Math.round(read.speed * 3.6)} km/h · ${Math.round(read.height)} m up`}
         </p>
-        {!mobile && <p className="rounded bg-[#1a130d]/60 px-2 py-0.5 text-xs text-[#d2bf9f]">W S speed · A D turn · Space up · C down</p>}
       </div>
+      {/* The same places as a boat's wheel (sea/ShipWheel.tsx): joystick above, compass and "Let go" below. */}
       <div
         data-no-look="true"
-        // Phone: under the left thumb, beside the compass. Desktop: beside the joystick.
-        className={`absolute z-[90] flex gap-2 ${mobile ? 'left-4' : 'left-32'}`}
-        style={{ bottom: `calc(env(safe-area-inset-bottom, 0px) + ${mobile ? '8rem' : '2rem'})` }}
+        className="absolute right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+6.25rem)] z-[90] flex h-11 w-28 items-center justify-center gap-1"
       >
-        {lift(1, 'Climb (Space)', <ChevronUp className="h-7 w-7" />)}
-        {lift(-1, 'Come down (C)', <ChevronDown className="h-7 w-7" />)}
+        {lift(1, 'Climb (Space)', <ChevronUp className="h-5 w-5" />)}
+        {lift(-1, 'Come down (C)', <ChevronDown className="h-5 w-5" />)}
       </div>
       <button
         type="button"
         data-no-look="true"
         {...leave.bind}
         onClick={(e) => { if (e.detail === 0) raven.leaveControls(); }}
-        className="absolute right-4 z-[90] flex min-h-11 touch-none select-none items-center gap-2 rounded-lg border border-[#6b5230] bg-[#2d241a]/95 px-3 py-2 text-sm font-semibold text-[#ffd9a0]"
-        style={{ bottom: `calc(env(safe-area-inset-bottom, 0px) + ${mobile ? '20rem' : '13rem'})` }}
+        className="absolute right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] z-[90] flex h-9 w-28 touch-none select-none items-center justify-center gap-1.5 rounded-full border border-[#6b5230] bg-[#2d241a]/95 px-2 text-xs font-semibold text-[#ffd9a0]"
       >
-        <HoldProgressRing value={Math.max(leave.progress, keyHold)} />
+        <HoldProgressRing value={Math.max(leave.progress, keyHold)} size={16} />
         Let go {!mobile && <kbd className="rounded border border-[#ffd9a0]/60 px-1.5 text-xs">E</kbd>}
       </button>
     </>

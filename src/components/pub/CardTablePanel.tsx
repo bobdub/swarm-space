@@ -107,7 +107,7 @@ export function CardTablePanel({
 
       <p className="mt-2 text-[10px] leading-snug text-muted-foreground">
         Free play by default. Texas Hold'em dealing arrives next phase — seats, dealer and
-        table sync are live now. Press [Q] or walk away to leave.
+        table sync are live now.
       </p>
     </div>
   );

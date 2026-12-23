@@ -17,11 +17,14 @@ Walk up to the front console and hold E (or press and hold the prompt) to take t
 joystick that walk you about now steer her:
 
 - W and S for speed, A and D to turn, Space or the up button to lift off and climb, C or the down button
-  to come down. Phones use the joystick and the two buttons.
+  to come down. The joystick and both buttons are on desktop and phone alike, at the lower right as at a
+  boat's wheel; the keys are there if you prefer them.
 - Over open, fairly flat, dry ground she lands, puts down her legs and ramp, and you can walk off. If she
   can't land there, she says why.
 - She rises over hills, trees and houses by herself, and stops climbing at the edge of the air.
 - Hold E or "Let go" to leave the controls. She hovers where she is.
+- The screen shows her speed and height, and why she can't land. The keys are listed under Controls in the
+  builder's Options tab.
 - Everyone aboard goes with her and can walk about. One person flies at a time; if they leave or drop out,
   anyone aboard can take over.
 - With nobody aboard she flies herself home: after 2 minutes in the air, or 20 minutes on the ground.
