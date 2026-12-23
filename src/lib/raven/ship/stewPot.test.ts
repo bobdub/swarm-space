@@ -65,6 +65,22 @@ describe('the stew pot', () => {
     expect(again.bowls()).toBe(0);
   });
 
+  it('serves nobody the tally has no room for, so every tally sent can be read', () => {
+    const crowd = Object.fromEntries(Array.from({ length: 64 }, (_, i) => [`eater${i}`, [1, 0, T]]));
+    const pot = new StewPot();
+    pot.hear(crowd, T);
+    expect(pot.bowls()).toBe(64);
+    expect(pot.canServe(T)).toBe(false);
+    expect(pot.serve(T)).toBe(false);
+    expect(decodePot(pot.wire(), T)).not.toBeNull();
+    // Someone already in it still eats.
+    localStorage.setItem('raven-stew-v1', JSON.stringify({ me: 'eater3', tally: crowd }));
+    const known = new StewPot();
+    known.recall(T);
+    expect(known.serve(T)).toBe(true);
+    expect(decodePot(known.wire(), T)).not.toBeNull();
+  });
+
   it('ignores nonsense from the network', () => {
     expect(decodePot({ abcd: [1, 0, T] }, T)).toEqual({ abcd: [1, 0, T] });
     for (const bad of [null, [], 'x', { abcd: [1.5, 0, T] }, { abcd: [-1, 0, T] }, { abcd: [1, 0, T + 99] }, { 'no spaces': [1, 0, T] }, { abcd: 5 }, { abcd: [1e9, 0, T] }]) {

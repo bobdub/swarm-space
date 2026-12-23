@@ -133,17 +133,25 @@ export class StewPot {
   share(foodId: string, now: number): number {
     const food = POT_FOODS.find((f) => f.id === foodId);
     this.expire(now);
-    if (!food || this.bowls() + food.bowls > POT_MAX_BOWLS || (!this.tally.has(this.me) && this.tally.size >= PEOPLE_MAX)) return 0;
+    if (!food || this.bowls() + food.bowls > POT_MAX_BOWLS || !this.hasLine()) return 0;
     if (heldFood(food.id) < food.needs || !spendFood(food.id, food.needs)) return 0;
     // Two people may have had the last bowl at the same moment: that debt is not yours.
     this.count(food.bowls + Math.max(0, -this.net()), 0, now);
     return food.bowls;
   }
 
+  /** Is there a line in the tally for you, or room for one? One too many and nobody would take the tally at all. */
+  hasLine = (): boolean => this.tally.has(this.me) || this.tally.size < PEOPLE_MAX;
+
+  /** Is there a bowl for you now? Ask before feeding anyone: a pot left for a day is thrown out first. */
+  canServe(now: number): boolean {
+    this.expire(now);
+    return this.bowls() > 0 && this.hasLine();
+  }
+
   /** Take a bowl out. */
   serve(now: number): boolean {
-    this.expire(now);
-    if (this.bowls() < 1) return false;
+    if (!this.canServe(now)) return false;
     this.count(0, 1, now);
     return true;
   }

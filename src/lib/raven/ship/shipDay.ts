@@ -197,7 +197,7 @@ export class ShipDayLog {
       const next = shipMealsLeft(this.state!) ? 'The ship has one more breakfast for you.' : 'That was the ship’s last breakfast for you. From tomorrow you eat from the shared pot, or what you brought.';
       return { ate: true, text: `${wasGhost ? 'You are back among the living. ' : ''}Robert’s fish stew${cook ? ', and a second helping from the cook' : ''}. ${next}` };
     }
-    if (pot && pot.bowls() > 0) {
+    if (pot?.canServe(now)) {
       if (eatServed(SHIP_MEAL) === 'full') return { ate: false, text: 'You are full. Come back when you are hungry.' };
       pot.serve(now);
       if (cook) eatServed(SHIP_MEAL);
@@ -210,7 +210,9 @@ export class ShipDayLog {
     if (!mine.length) {
       return {
         ate: false,
-        text: shipMealsLeft(d) ? 'You have had today’s meal from the ship.' : 'The ship’s food is gone, the pot is empty and you have none cooked. Land and find something for the pot.',
+        text: shipMealsLeft(d) ? 'You have had today’s meal from the ship.'
+          : pot?.bowls() ? 'Too many people have shared this pot for one more. Eat something of your own.'
+          : 'The ship’s food is gone, the pot is empty and you have none cooked. Land and find something for the pot.',
       };
     }
     for (const f of mine) {

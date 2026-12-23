@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
 import { villageNoonSeconds, villageSolarHour } from '@/lib/brain/npc/villageSchedule';
-import { _resetLifeForTest, bindLifeUser, damageLife, getLife, isGhost, mendLife, tickLife } from '@/lib/brain/life/lifeStore';
+import { _resetLifeForTest, bindLifeUser, damageLife, getLife, heldFood, isGhost, mendLife, spendFood, tickLife } from '@/lib/brain/life/lifeStore';
 import { recordHarvest, getHarvested } from '@/lib/remix/harvestedInventory';
 import { SLEEP_S, ShipDayLog, TASKS, dayAboard, shipClock, shipMealsLeft, taskState } from './shipDay';
 import { StewPot } from './stewPot';
@@ -134,6 +134,28 @@ describe('food aboard', () => {
     expect(pot.bowls()).toBe(1);
     starve();
     expect(log.eat(at(1, 9), false, pot).text).toContain('The pot is empty');
+    expect(pot.bowls()).toBe(0);
+  });
+
+  it('feeds nobody from a pot that went off while it was left', () => {
+    const log = under(at(1, 8));
+    const pot = new StewPot();
+    recordHarvest('good:fish', 1);
+    pot.share('fish', at(1, 8));
+    for (const day of [1, 2]) {
+      log.sync(T0, at(day, 9));
+      starve();
+      expect(log.eat(at(day, 9), false, pot).ate).toBe(true);
+    }
+    // More than a real day later the bowl is still on the books until someone looks.
+    log.sync(T0, at(12, 8));
+    starve();
+    expect(pot.bowls()).toBe(1);
+    spendFood('cooked_fish', heldFood('cooked_fish')); // nothing of your own either
+    const before = getLife();
+    expect(log.eat(at(12, 8), false, pot)).toMatchObject({ ate: false, text: expect.stringContaining('the pot is empty') });
+    expect(getLife()).toEqual(before);
+    expect(log.get()!.done).not.toContain('eat');
     expect(pot.bowls()).toBe(0);
   });
 });
