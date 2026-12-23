@@ -84,7 +84,7 @@ export function useRavenHost(variant: BrainVariant, userId: string | null, guest
   const enabled = useMemo(() => isRavenEnabled(variant), [variant]);
   const voyageLog = useVoyage(enabled ? userId : null);
   const mind = useMemo(() => new CrewMind(enabled ? userId : null), [enabled, userId]);
-  const chats = useMemo(() => new CrewChatLog(enabled ? userId : null), [enabled, userId]);
+  const chats = useMemo(() => new CrewChatLog(enabled && !guest ? userId : null), [enabled, guest, userId]);
   const day = useMemo(() => new ShipDayLog(enabled ? userId : null), [enabled, userId]);
   const purse = useMemo(() => new Purse(enabled && !guest ? userId : null), [enabled, guest, userId]);
   const { reset } = voyageLog;
@@ -332,7 +332,7 @@ export function RavenLog({ host }: { host: RavenHost }) {
       {log.voyage && raven && (
         <ShipLogPanel
           raven={raven} day={host.day} mind={host.mind} chats={host.chats}
-          voyage={log.voyage} onAction={log.dispatch} onReset={log.reset} saved={log.status !== 'temporary'}
+          voyage={log.voyage} onAction={log.dispatch} onReset={log.reset} saved={log.status !== 'temporary'} guest={host.purse.guest}
         />
       )}
     </aside>

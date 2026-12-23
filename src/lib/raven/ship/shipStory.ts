@@ -11,7 +11,7 @@ import { COURSES, courseOffered } from '../crew';
 import { catalogueQuest } from '../questCatalogue';
 import { progress, silverTarget } from '../rewards';
 import { chestLook } from '../rooms';
-import { gentleOn, hasBrassKey, isComplete, roomOpen, type Course, type Voyage, type VoyageAction } from '../voyage';
+import { MAX_GOALS, gentleOn, hasBrassKey, isComplete, roomOpen, type Course, type Voyage, type VoyageAction } from '../voyage';
 import type { AboardCrewId } from './shipLayout';
 
 /** Who sets the goal, in turn, and what they say about it. */
@@ -52,6 +52,7 @@ export function recordTask(read: () => Voyage | null, dispatch: (a: VoyageAction
   if (!gentleOn(before)) dispatch({ type: 'keepGentle', on: true });
   // Two tabs at once can leave one behind.
   for (const g of before.goals) if (g.label?.startsWith(MARK)) dispatch({ type: 'remove', id: g.id });
+  makeRoom(read, dispatch);
   dispatch({ type: 'add', label: MARK + label });
   const mine = read()?.goals.find((g) => g.label === MARK + label);
   if (mine) {
@@ -61,6 +62,16 @@ export function recordTask(read: () => Voyage | null, dispatch: (a: VoyageAction
   const found = all ? nextClue(read, dispatch) : none;
   const now = read();
   return { ...found, offer: !!now && courseOffered(now) && (all || !courseOffered(before)) };
+}
+
+/**
+ * The voyage lists at most `MAX_GOALS`, and an old save may be full of goals that
+ * are no longer shown. One the player never worded goes first; what it earned stays.
+ */
+function makeRoom(read: () => Voyage | null, dispatch: (a: VoyageAction) => void): void {
+  const goals = read()?.goals ?? [];
+  if (goals.length < MAX_GOALS) return;
+  dispatch({ type: 'remove', id: (goals.find((g) => !g.label) ?? goals[goals.length - 1]).id });
 }
 
 function nextClue(read: () => Voyage | null, dispatch: (a: VoyageAction) => void): Found {

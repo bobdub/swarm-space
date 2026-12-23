@@ -42,11 +42,13 @@ export interface ShipLogPanelProps {
   voyage: Voyage;
   onAction: (action: VoyageAction) => void;
   onReset: () => Promise<void>;
-  /** False for a guest: nothing is saved. */
+  /** False where this browser keeps no private saves. */
   saved: boolean;
+  /** A guest's chats last for the visit. */
+  guest: boolean;
 }
 
-export function ShipLogPanel({ raven, day, mind, chats, voyage, onAction, onReset, saved }: ShipLogPanelProps) {
+export function ShipLogPanel({ raven, day, mind, chats, voyage, onAction, onReset, saved, guest }: ShipLogPanelProps) {
   const [who, setWho] = useState<CrewId | null>(null);
   const read = useCallback(() => readNews(raven, day.get(), crewName), [raven, day]);
   const [news, setNews] = useState<ShipNews>(read);
@@ -64,7 +66,7 @@ export function ShipLogPanel({ raven, day, mind, chats, voyage, onAction, onRese
       <GoalCard news={news} />
       <CrewList chats={chats} news={news} onPick={setWho} />
       <StoryCard voyage={voyage} onAction={onAction} />
-      <Settings saved={saved} onReset={onReset} />
+      <Settings saved={saved} guest={guest} onReset={onReset} />
       <RealHelp />
     </div>
   );
@@ -265,7 +267,7 @@ const RealHelp = () => (
   </Fold>
 );
 
-function Settings({ saved, onReset }: { saved: boolean; onReset: () => Promise<void> }) {
+function Settings({ saved, guest, onReset }: { saved: boolean; guest: boolean; onReset: () => Promise<void> }) {
   const [prefs, setPrefs] = usePrefs();
   const [sure, setSure] = useState(false);
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
@@ -285,7 +287,8 @@ function Settings({ saved, onReset }: { saved: boolean; onReset: () => Promise<v
         <button type="button" className={BUTTON} aria-pressed={prefs.dialogue} onClick={() => setPrefs({ dialogue: !prefs.dialogue })}>Crew talk about the ship: {prefs.dialogue ? 'on' : 'off'}</button>
         <button type="button" className={BUTTON} aria-pressed={prefs.motion} onClick={() => setPrefs({ motion: !prefs.motion })}>Motion: {prefs.motion ? 'on' : 'off'}</button>
       </div>
-      <p>{saved ? 'Your story and chats are encrypted on this device only. They are never sent to other people or to Infinity.' : 'You are a guest, so your story and chats are gone when you close the page.'}</p>
+      <p>{!saved ? 'This browser keeps no private saves, so your story and chats are gone when you close the page.'
+        : `Your story ${guest ? 'is' : 'and chats are'} encrypted on this device only and never sent to other people or to Infinity.${guest ? ' As a guest, your chats are gone when you close the page.' : ''}`}</p>
       {sure ? (
         <div role="group" aria-label="Confirm reset" className="space-y-2">
           <p>Erase your stars, story, chats and all the crew have learned about you? This cannot be undone.</p>

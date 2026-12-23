@@ -2,7 +2,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { configureSaves } from '../save';
 import { CREW_ROSTER, type CrewId } from '../talk';
-import { applyAction, startVoyage, type Voyage, type VoyageAction } from '../voyage';
+import { MAX_GOALS, applyAction, startVoyage, type Voyage, type VoyageAction } from '../voyage';
 import { ASKS, greet, knowNothing, learn, newsFrom, reply, subjectOf, type ChatContext, type ChatLine, type Known } from './crewChat';
 import { CrewChatLog } from './crewChatLog';
 import type { ShipNews } from './shipNews';
@@ -111,6 +111,18 @@ describe('the goal and the story', () => {
     s.task('Eat breakfast');
     expect(s.read().stars.filter((x) => x.colour === 'green')).toHaveLength(2);
     expect(s.read().goals).toEqual(before);
+  });
+
+  it('goes on for an old save whose list is full', () => {
+    const s = sail();
+    for (let i = 0; i < 30; i++) s.dispatch({ type: 'add', label: `My own ${i}` });
+    expect(s.read().goals).toHaveLength(MAX_GOALS);
+    s.day();
+    storySoFar(s.read()).choices[0].does.forEach(s.dispatch);
+    const stars = s.read().stars.length;
+    expect(s.day().clue).toBeTruthy();
+    expect(s.read().stars.length).toBeGreaterThanOrEqual(stars + TASKS.length);
+    expect(s.read().goals.filter((g) => g.label?.startsWith('My own'))).toHaveLength(MAX_GOALS - 5);
   });
 
   it('goes from the first tasks to a heading, a clue a day, the finale and the chest', () => {
