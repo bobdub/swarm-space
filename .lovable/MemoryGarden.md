@@ -1785,6 +1785,11 @@ Before tending: the caretaker saw villagers standing frozen outside when they sh
 
 After tending: a newborn works on its home straight through from its birth hour, day or night, about fifty real minutes, and only lies down once there is a roof. Everyone turns in a little earlier, nobody sets out for water late in the evening, and a dropped tool no longer calls a sleeper out of bed. Witnesses follow the eight founders and twenty-four children through two weeks of nights and find each one inside. Boundaries, stated plainly: a newborn's hut is no longer a three-day story, and this was checked in tests rather than watched in a live Brain.
 
+## December 24, 2026 — The bucket lets the fish go
+Before tending: the caretaker asked that fish no longer be caught with a bucket, because fishing rods are coming. No field measurement was taken.
+
+After tending: the bucket takes water and leaves the fish, and no other tool in hand can reach them either. They go on breeding undisturbed until there is a rod to catch them with; the shared record of a catch is kept ready for it. Boundary, stated plainly: until then nobody can take a fish from the pond at all, and fish for the table come only from the boat at sea.
+
 ## December 24, 2026 — Ghosts can see each other
 Before tending: the caretaker wanted to see a friend's ghost as well as their own. Until now a ghost was visible only to itself; friends still saw a living avatar. No field measurement was taken.
 
