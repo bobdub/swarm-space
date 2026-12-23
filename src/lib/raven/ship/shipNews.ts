@@ -42,6 +42,8 @@ const far = (m: number) => (m < 1000 ? `${Math.max(0, Math.round(m / 10) * 10)} 
 
 /** How many places besides the village are told. */
 const WAYS_ON_EARTH = 2;
+/** How many of the worlds nearest her are told, beside the Earth and the Moon. */
+const NEAREST_WORLDS = 2;
 
 function placeOf(raven: RavenFlight): { place: string; ways: string[] } {
   const here = raven.world();
@@ -49,11 +51,13 @@ function placeOf(raven: RavenFlight): { place: string; ways: string[] } {
   const pose = raven.now().pose;
   if (space || here.id !== 'earth') {
     const others = Object.values(WORLDS).filter((w) => space || w.id !== here.id);
-    const ways = others.map((w) => ({ w, s: sightOf(pose, w) })).sort((a, b) => a.s.metres - b.s.metres);
+    const all = others.map((w) => ({ w, s: sightOf(pose, w) })).sort((a, b) => a.s.metres - b.s.metres);
+    // The two nearest, and always the way back to the Earth and the Moon.
+    const ways = all.filter(({ w }, i) => i < NEAREST_WORLDS || w.id === 'earth' || w.id === 'moon');
     return {
-      place: space ? `We are out in space, ${far(ways[0].s.metres)} from the ${ways[0].w.name}`
-        : landed ? `We are standing on the ${here.name}` : `We are flying over the ${here.name}, ${far(height)} up`,
-      ways: ways.map(({ w, s }) => saySight(`The ${w.name}`, s)),
+      place: space ? `We are out in space, ${far(ways[0].s.metres)} from ${ways[0].w.called}`
+        : landed ? `We are standing on ${here.called}` : `We are flying over ${here.called}, ${far(height)} up`,
+      ways: ways.map(({ w, s }) => saySight(w.called[0].toUpperCase() + w.called.slice(1), s)),
     };
   }
   const ways = getMapLandmarks()

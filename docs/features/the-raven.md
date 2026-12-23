@@ -86,7 +86,7 @@ joystick that walk you about now steer her:
 Climb past 240 m and she lets go of level flight. W and S now add and take off speed, and she keeps what she
 has when you let go; A and D turn her, and Space and C (or the two buttons) lift and lower her nose. She is
 faster the farther out she is, up to 324 km/h, so the Moon is a minute or two away. The pilot's line says how
-far it is and which way: point her at it. When the Earth stands
+far it is and which way: point her at it. Click or tap the line to choose another world. When a world stands
 between, the line leads you round it instead.
 
 - **The floor stays the floor**, whichever way she points. Walk about, cook, sleep and talk as before. The day
@@ -103,6 +103,32 @@ between, the line leads you round it instead.
   There is no building there yet.
 - **She waits** while anyone walks on the Moon. If she has gone without you, "Go back aboard" or "Back to the
   village" gets you off it.
+
+## The three planets
+
+Far past the Moon three small planets go round the same Sun. Choose one on the pilot's line, or let the navigator
+set the course from anywhere, and point her at it. More than 3 km from every world she goes faster still, up to
+1,440 km/h, and slows by herself as she nears one, so each is a few minutes out.
+
+| Planet | What it is | Pull (Earth 9.81) | Its day | From the Earth |
+| --- | --- | --- | --- | --- |
+| Cindra | iron and ash, cracks that still glow, burnt-out cones | 4.6 m/s² | 45 minutes | 17 to 37 km |
+| Verdane | copper-green tablelands in steps | 3.3 m/s² | 24 minutes | 25 to 45 km |
+| Nivara | a shell of ice with sunken cracks and low domes | 1.7 m/s² | 80 minutes | 34 to 54 km |
+
+You land, walk down the ramp and go home from them as on the Moon. Each has its own weight, so you walk and jump
+differently, and each turns: stay a while and the Sun sets. She waits while anyone walks there.
+
+**Space goes on past them.** You may fly anywhere, with nothing to land on, out to 200 km from the Sun. The space map
+always shows the way back to the Earth and the Moon.
+
+How it works: `src/lib/brain/planets.ts` holds only each planet's size, density, distance from the Sun, day and tilt.
+Its mass, pull and year are worked out from those, with the constant of gravity that gives this Earth its 9.81 m/s²
+(the same sum gives the Moon's pull to within 2%). The pull weakens with height, and the spin takes a little off it at
+the equator. The ground is one mesh for drawing and walking (`globe.ts`, shared with the Moon). A frame that turns with
+the planet carries the ship and everyone on it. Between worlds she is reckoned from the Sun against the stars
+(`ship/worlds.ts`). Nothing new is sent but `k` in her state and `rw`, where you walk on a planet. Someone on an older
+version does not see her past the Moon.
 
 ## A crew of seven
 
@@ -273,7 +299,7 @@ seconds later, once that is settled.
   up and its own gravity, and the physics steps a body inside it. The Moon is one, always; the ship is one while
   she carries her own gravity (`ShipPose.origin` is set). The camera, the avatars and the shadows ask it which
   way is up. Add a new place to stand here, not in the physics.
-- `src/lib/brain/moon.ts`: the Moon's shape, craters and ground. `moonGeometry.ts` draws the very triangles
+- `src/lib/brain/moon.ts`: the Moon's shape, craters and ground. `globe.ts` and `globeGeometry.ts` draw the very triangles
   that `moonGroundAt` stands you on.
 - `src/lib/raven/ship/worlds.ts`: what the flight knows of a world it can land on. Space begins at its `level`.
 - `src/lib/raven/ship/tavernDoor.ts`: the door between the bridge and the pub. Going through moves only your own

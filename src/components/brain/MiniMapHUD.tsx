@@ -42,8 +42,8 @@ function readSmall(): boolean {
 const MAP_RANGES_M = [300, 600, 1500, 2700] as const;
 const DEFAULT_RANGE_INDEX = 1;
 const RANGE_KEY = 'swarm:minimap:range';
-/** The same out in space: the widest holds the Earth and the Moon from wherever you may be. */
-const SPACE_RANGES_M = [1000, 3000, 9000, 18_000] as const;
+/** The same out in space: the widest holds the planets too. */
+const SPACE_RANGES_M = [1000, 3000, 9000, 18_000, 60_000] as const;
 const DEFAULT_SPACE_RANGE_INDEX = 2;
 const SPACE_RANGE_KEY = 'swarm:minimap:space-range';
 
@@ -66,7 +66,7 @@ function readRangeIndex(key: string, ranges: readonly number[], normal: number):
  * bar, fire pits, hives, nests, mountains, your own land) come from
  * `mapLandmarks.ts`. Your nearest land is pinned to the edge when it is off the map.
  *
- * Out in space, and on the Moon, it is a chart of what lies around you instead
+ * Out in space, and on any other world, it is a chart of what lies around you instead
  * (`spaceChart.ts`): The Raven's bow is up, and north means nothing.
  */
 export function MiniMapHUD({ selfId, onClose }: Props) {
@@ -191,13 +191,15 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
         if (!body) throw new Error('no self body yet');
         const pose = getEarthPose();
         const now = Date.now();
-        const chart = getSpaceChart(worldToEarthLocal(body.pos as Vec3, pose), body.footing?.id === 'moon', getViewForward());
+        const chart = getSpaceChart(worldToEarthLocal(body.pos as Vec3, pose), body.footing?.id, getViewForward());
         if (chart) {
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           drawSpaceChart(ctx, chart, size, spaceRangeRef.current);
           if (now - navAt > 250) {
             navAt = now;
-            const said = chart.worlds.map((w) => saySight(w.name, w.sight));
+            // The way home always, and to the Moon; on the small map only the nearest of the planets besides.
+            const planets = chart.worlds.slice(2).sort((a, b) => a.sight.metres - b.sight.metres);
+            const said = [...chart.worlds.slice(0, 2), ...(small ? planets.slice(0, 1) : planets)].map((w) => saySight(w.name, w.sight));
             setSpace((old) => (old?.join() === said.join() ? old : said));
           }
           raf = requestAnimationFrame(draw);

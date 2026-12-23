@@ -411,7 +411,9 @@ function shower(): Part[] {
   const { x, t, door, stall, opening } = SHOWER;
   const wall = hullHalfWidthAt(10);
   const parts: Part[] = [];
-  for (const [a, b] of [[6 + BULKHEAD_T / 2, door.from], [door.to, STERN_Z]]) {
+  // Never divide a named value in the head of a `for…of`: if the minifier calls it `of`, Vite cannot read the build.
+  const fore = 6 + BULKHEAD_T / 2;
+  for (const [a, b] of [[fore, door.from], [door.to, STERN_Z]]) {
     parts.push(
       box([t / 2, CEILING, b - a], PANEL, [x + t / 4, CEILING / 2, (a + b) / 2]),
       box([t / 2, CEILING, b - a], TILE, [x - t / 4, CEILING / 2, (a + b) / 2]),

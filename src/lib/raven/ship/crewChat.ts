@@ -214,17 +214,17 @@ const list = (xs: string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slic
 const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
 
 export function tellWhere(n: ShipNews): string {
-  return [`${n.place}.`, ...n.ways.map((w) => `${w}.`), n.course ? `Our course is set for ${lower(n.course)}.` : ''].filter(Boolean).join(' ');
+  return [`${n.place}.`, ...n.ways.map((w) => `${w}.`), n.course ? `Our course is set for ${n.course.replace(/^The /, 'the ')}.` : ''].filter(Boolean).join(' ');
 }
 
 export function tellTasks(n: ShipNews): { text: string; all: boolean } {
   if (!n.day) return { text: 'The tasks begin when someone takes her up, and there is a new goal every ship’s day.', all: false };
-  const of = (s: string) => n.tasks.filter((t) => t.state === s);
-  const done = of('done').length;
+  const those = (s: string) => n.tasks.filter((t) => t.state === s);
+  const done = those('done').length;
   if (done === n.tasks.length) return { text: `Day ${n.day}: all ${done} tasks are done. A new goal comes at dawn.`, all: true };
-  const open = of('open').map((t) => `${lower(t.label)} (${t.where})`);
-  const later = of('later').map((t) => `${lower(t.label)} (${lower(t.when)})`);
-  const missed = of('missed').map((t) => lower(t.label));
+  const open = those('open').map((t) => `${lower(t.label)} (${t.where})`);
+  const later = those('later').map((t) => `${lower(t.label)} (${lower(t.when)})`);
+  const missed = those('missed').map((t) => lower(t.label));
   return {
     all: false,
     text: [

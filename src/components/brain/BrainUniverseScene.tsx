@@ -263,6 +263,8 @@ const runState = { active: false, until: 0, cooldownUntil: 0 };
 /** The lens (degrees, up and down): walking about, and at The Raven's controls, where it is wider. */
 const VIEW_FOV = 60;
 const PILOT_FOV = 75;
+/** Far enough (m) to see any world from any other, and from well past the last of them. */
+const VIEW_FAR_M = 160_000;
 const RUN_DURATION_MS = 4000;
 const RUN_COOLDOWN_MS = 6000;
 // Bolt sprint scales intent by 2.0. Combined with the 3× base walk
@@ -2947,7 +2949,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         // renderer flag set from inside the scene is switched back off the
         // next time the Canvas renders, and the map then freezes in place.
         shadows="percentage"
-        camera={{ position: initialCameraPosition, fov: VIEW_FOV, near: 0.1, far: 50000 }}
+        camera={{ position: initialCameraPosition, fov: VIEW_FOV, near: 0.1, far: VIEW_FAR_M }}
         // alpha: the pub's screen (PubScreen) plays its video on the page
         // behind the world and clears a window in the canvas to show it, so
         // walls and avatars in front cover it. The page behind is black.

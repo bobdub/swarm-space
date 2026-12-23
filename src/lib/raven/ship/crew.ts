@@ -150,8 +150,8 @@ export class RavenCrew {
     me.bunk = isBunk(id) ? id : null;
   }
 
-  setCourse(n: Vec3 | null, name: string, now: number): void {
-    if (this.held?.id !== 'navigator') return;
+  setCourse(n: Vec3 | null, name: string, now: number, piloting = false): void {
+    if (this.held?.id !== 'navigator' && !piloting) return;
     const later = Math.max(now, (this.heading?.t ?? 0) + 0.001);
     this.heading = { n: n ?? [0, 1, 0], name: n ? name.slice(0, COURSE_NAME_MAX) : '', t: Math.round(later * 1000) / 1000 };
   }
@@ -211,19 +211,28 @@ export function bearingTo(pose: ShipPose, n: Vec3): { metres: number; turn: numb
 const ROUND_M = 300;
 
 /** Where to point her for another world: how far to its surface (m), how far round to starboard and how far up from her bow (rad). */
-export interface Sight { metres: number; turn: number; rise: number; /** The world in the way: the direction is the way round it. */ behind?: string }
+export interface Sight { metres: number; turn: number; rise: number; /** The world in the way ("the Earth"): the direction is the way round it. */ behind?: string }
 
 export function sightOf(pose: ShipPose, world: World): Sight {
   const from = originOf(pose);
   const to = world.frame().origin;
-  const past = Object.values(WORLDS).find((w) => w !== world)!;
-  const round = wayRound(from, to, past.frame().origin, past.radius + past.level + ROUND_M);
+  // Of the worlds in the way, the nearest is the one to go round first.
+  let past: World | null = null;
+  let round: Vec3 | null = null;
+  let near = Infinity;
+  for (const w of Object.values(WORLDS)) {
+    if (w === world) continue;
+    const middle = w.frame().origin;
+    const far = Math.hypot(...minus(middle, from));
+    const way = far < near ? wayRound(from, to, middle, w.radius + w.level + ROUND_M) : null;
+    if (way) [past, round, near] = [w, way, far];
+  }
   const p = earthToShip(pose, round ?? to);
   return {
     metres: Math.max(0, Math.hypot(from[0] - to[0], from[1] - to[1], from[2] - to[2]) - world.radius),
     turn: Math.atan2(p.x, -p.z),
     rise: Math.atan2(p.y, Math.hypot(p.x, p.z)),
-    ...(round && { behind: past.name }),
+    ...(past && { behind: past.called }),
   };
 }
 
@@ -259,7 +268,7 @@ export function saySight(name: string, { metres, turn, rise, behind }: Sight): s
     steep || deg < 5 ? '' : deg > 175 ? 'astern' : `${deg}° to ${turn > 0 ? 'starboard' : 'port'}`,
     Math.abs(up) < 5 ? '' : `${Math.abs(up)}° ${up > 0 ? 'up' : 'down'}`,
   ].filter(Boolean).join(', ');
-  return `${name}: ${sayFar(metres)}, ${behind ? `round the ${behind}, ` : ''}${way || 'dead ahead'}`;
+  return `${name}: ${sayFar(metres)}, ${behind ? `round ${behind}, ` : ''}${way || 'dead ahead'}`;
 }
 
 const sayFar = (metres: number) => (metres < 1000 ? `${Math.round(metres / 10) * 10} m` : `${(metres / 1000).toFixed(1)} km`);

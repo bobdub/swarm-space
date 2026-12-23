@@ -36,6 +36,7 @@
  */
 import { COSMO_COMPOUNDS, hexToRgb01 } from './cosmoChemistry';
 import { EARTH_RADIUS, MOON_RADIUS, type EarthPose, type Vec3 } from './earth';
+import { PLANETS, PLANET_IDS, planetPose } from './planets';
 import { skyCadenceAt } from './skyCadence';
 
 /** Directional strength of full, high sunlight in the scene's light units. */
@@ -154,10 +155,17 @@ function sunPast(from: Position, toSun: Vec3, centre: Vec3, radius: number): num
   return smoothstep(radius * 0.96, radius, off);
 }
 
+/** The same past each of the planets, when the pose says what time it is. */
+function sunPastPlanets(from: Position, toSun: Vec3, { sun, seconds }: Pick<EarthPose, 'sun'> & Partial<Pick<EarthPose, 'seconds'>>): number {
+  if (seconds === undefined) return 1;
+  const when = { sun, seconds };
+  return PLANET_IDS.reduce((lit, id) => lit * sunPast(from, toSun, planetPose(id, when).at, PLANETS[id].radius), 1);
+}
+
 /** The one celestial ray a viewer at world `position` receives under `pose`. */
 export function celestialRayAt(
   position: Position,
-  pose: Pick<EarthPose, 'center' | 'sun' | 'moon'>,
+  pose: Pick<EarthPose, 'center' | 'sun' | 'moon'> & Partial<Pick<EarthPose, 'seconds'>>,
 ): CelestialRay {
   const cadence = skyCadenceAt(position, pose);
   const up = unit(position[0] - pose.center[0], position[1] - pose.center[1], position[2] - pose.center[2]);
@@ -185,6 +193,7 @@ export function celestialRayAt(
   const daylight = spaceMix > 0
     ? cadence.daylight * (1 - spaceMix)
       + spaceMix * sunPast(position, toSun, pose.center, EARTH_RADIUS) * sunPast(position, toSun, pose.moon, MOON_RADIUS)
+        * sunPastPlanets(position, toSun, pose)
     : cadence.daylight;
   const sunIntensity = SUNLIGHT_INTENSITY * daylight;
   const moonIntensity = MOONLIGHT_INTENSITY * moonOutput * moonUp * dusk * (1 - spaceMix);

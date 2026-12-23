@@ -1,12 +1,16 @@
 /** Draws the chart of space (`spaceChart.ts`) on the mini-map: you in the middle, the bow up. */
 import { edgePin, formatDistance } from '@/lib/brain/navigation';
 import type { ChartPoint, SpaceChart } from '@/lib/raven/ship/spaceChart';
+import type { WorldId } from '@/lib/raven/ship/worlds';
 
 const DARK = 'hsla(265, 70%, 8%, 0.95)';
 const WORLD = {
   earth: { fill: 'hsla(205, 75%, 42%, 0.85)', edge: 'hsl(190, 85%, 70%)', hue: 200, glyph: '🌍' },
   moon: { fill: 'hsla(30, 10%, 62%, 0.9)', edge: 'hsl(40, 25%, 88%)', hue: 40, glyph: '🌕' },
-} as const;
+  cindra: { fill: 'hsla(12, 65%, 30%, 0.95)', edge: 'hsl(16, 95%, 62%)', hue: 16, glyph: '🌋' },
+  verdane: { fill: 'hsla(160, 45%, 34%, 0.95)', edge: 'hsl(155, 60%, 65%)', hue: 155, glyph: '🪐' },
+  nivara: { fill: 'hsla(205, 55%, 72%, 0.95)', edge: 'hsl(200, 80%, 90%)', hue: 200, glyph: '❄️' },
+} satisfies Record<WorldId, { fill: string; edge: string; hue: number; glyph: string }>;
 const SKY: Record<string, string> = { sun: '☀️', cat: '🐈', dragon: '🐉', ship: '⛵', flask: '⚗️' };
 /** Above or below the decks by less than this (m) goes unsaid. */
 const LEVEL_M = 50;

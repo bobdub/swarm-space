@@ -12,8 +12,8 @@ import * as THREE from 'three';
 import { lunarEclipse } from '@/lib/brain/celestialRay';
 import { COSMO_COMPOUNDS, hexToRgb01 } from '@/lib/brain/cosmoChemistry';
 import { getEarthPose } from '@/lib/brain/earth';
-import { moonAxes } from '@/lib/brain/moon';
-import { moonGeometry } from '@/lib/brain/moonGeometry';
+import { globeGeometry } from '@/lib/brain/globeGeometry';
+import { MOON_GLOBE, moonAxes } from '@/lib/brain/moon';
 import { SUN_SHADOW_GLSL, sunShadowUniforms } from './sunShadowBinding';
 
 /** The ground is drawn whole within this distance of the Moon's middle (m), and coarser past the second. */
@@ -85,7 +85,7 @@ const fragmentShader = /* glsl */ `
 export function MoonBody() {
   const group = useRef<THREE.Group>(null);
   const [near, setNear] = useState(false);
-  const geometry = useMemo(() => moonGeometry(near ? 1 : COARSE), [near]);
+  const geometry = useMemo(() => globeGeometry(MOON_GLOBE, near ? 1 : COARSE), [near]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   const uniforms = useMemo(() => ({
     ...sunShadowUniforms,

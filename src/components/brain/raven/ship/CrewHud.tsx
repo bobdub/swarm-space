@@ -14,9 +14,10 @@ import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import {
   CREW_MAX, LIFE_SUPPORT_PER_S, POSTS, bearingTo, postName, sayBearing, saySight, sightOf, type CrewMember, type PostId,
 } from '@/lib/raven/ship/crew';
-import { WORLDS } from '@/lib/raven/ship/worlds';
+import { WORLDS, WORLD_IDS, type World } from '@/lib/raven/ship/worlds';
 import { type ShipDayLog } from '@/lib/raven/ship/shipDay';
 import { sayAsleep } from './ShipDayCard';
+import type { ShipPose } from '@/lib/raven/ship/berth';
 import type { Purse } from '@/lib/raven/ship/purse';
 import type { PilotNote, RavenFlight } from '@/lib/raven/ship/flight';
 
@@ -42,34 +43,54 @@ export function groundCall(why: PilotNote): string {
 export function courseLine(raven: RavenFlight): string | null {
   const c = raven.crew.course();
   if (!c) return null;
-  // Out in space, and to the Moon, the way there is a line through the sky: the pilot sees it anyway in space.
-  if (c.name === TO_MOON) return raven.inSpace() || raven.world().id === 'moon' ? null : saySight(TO_MOON, sightOf(raven.now().pose, WORLDS.moon));
-  return raven.inSpace() || raven.world().id === 'moon' ? null : `${c.name}: ${sayBearing(bearingTo(raven.now().pose, c.n))}`;
+  // Out in space, and near another world, the pilot's line (`skyLine`) says the way there.
+  if (raven.inSpace() || raven.world().id !== 'earth') return null;
+  const world = worldNamed(c.name);
+  return world ? saySight(c.name, sightOf(raven.now().pose, world)) : `${c.name}: ${sayBearing(bearingTo(raven.now().pose, c.n))}`;
 }
-/** The course that leads off the map. */
-const TO_MOON = 'The Moon';
+/** A world as the name of a course: "The Moon", "Cindra". */
+const courseName = (w: World): string => w.called[0].toUpperCase() + w.called.slice(1);
+/** The world a course leads to, or null when it leads somewhere on the Earth. */
+const worldNamed = (name: string | undefined): World | null => WORLD_IDS.map((id) => WORLDS[id]).find((w) => courseName(w) === name) ?? null;
+/** Worlds have no place on the Earth: any direction will do for one. */
+const NOWHERE: [number, number, number] = [0, 1, 0];
 
-/** In space, and around the Moon: where to find the other world. */
+/** The world she stands on or flies low over. Out in space there is none. */
+const here = (raven: RavenFlight): World | null => (raven.inSpace() ? null : raven.world());
+/** Where she is bound for off the Earth: the course if it leads to a world, else home, or from near home the Moon. */
+function bound(raven: RavenFlight): World {
+  const set = worldNamed(raven.crew.course()?.name);
+  if (set && set !== here(raven)) return set;
+  const near = raven.world().id;
+  return near === 'earth' ? WORLDS.moon : WORLDS.earth;
+}
+/** In space, and around any world but the Earth: where to find the one she is bound for. */
 export function skyLine(raven: RavenFlight): string | null {
-  const here = raven.world();
-  if (!raven.inSpace() && here.id === 'earth') return null;
-  const other = here.id === 'moon' ? WORLDS.earth : WORLDS.moon;
-  return saySight(`The ${other.name}`, sightOf(raven.now().pose, other));
+  if (here(raven)?.id === 'earth') return null;
+  const to = bound(raven);
+  return saySight(courseName(to), sightOf(raven.now().pose, to));
+}
+/** Set her course for the next world along. */
+export function nextWorld(raven: RavenFlight): void {
+  const from = here(raven);
+  const all = WORLD_IDS.map((id) => WORLDS[id]).filter((w) => w !== from);
+  const to = all[(all.indexOf(bound(raven)) + 1) % all.length];
+  raven.crew.setCourse(NOWHERE, courseName(to), getEarthPoseTime(), raven.piloting());
 }
 
 interface Seen {
   aboard: boolean;
   underWay: boolean;
   canReturn: boolean;
-  /** On the Moon, with no ship there and no place aboard her. */
-  stranded: boolean;
+  /** The world you were left on, with no ship there and no place aboard her. */
+  stranded: string | null;
   pilot: string | null;
   crew: readonly CrewMember[];
 }
 
 /** Watches the ship twice a second, mends Health while life support is worked, and tells the news. */
 export function useCrewWatch(raven: RavenFlight): Seen {
-  const [seen, setSeen] = useState<Seen>({ aboard: false, underWay: false, canReturn: false, stranded: false, pilot: null, crew: [] });
+  const [seen, setSeen] = useState<Seen>({ aboard: false, underWay: false, canReturn: false, stranded: null, pilot: null, crew: [] });
   const old = useRef<Seen | null>(null);
   useEffect(() => {
     old.current = null;
@@ -79,8 +100,9 @@ export function useCrewWatch(raven: RavenFlight): Seen {
       const now = performance.now();
       const dt = Math.min(2, (now - last) / 1000);
       last = now;
+      const on = raven.walkingOn();
       const next: Seen = {
-        aboard: raven.aboard() !== null, underWay: raven.voyage() !== null, canReturn: raven.canReturn(), stranded: raven.onMoon() && !raven.canReturn() && !(raven.landed() && raven.world().id === 'moon'), pilot: raven.pilot(),
+        aboard: raven.aboard() !== null, underWay: raven.voyage() !== null, canReturn: raven.canReturn(), stranded: on && !raven.canReturn() && !(raven.landed() && raven.world() === on) ? on.called : null, pilot: raven.pilot(),
         crew: raven.crew.aboard().map((m) => ({ ...m })),
       };
       if (next.aboard && next.underWay && raven.crew.manned('life') && !raven.runOut().length) mendLife(LIFE_SUPPORT_PER_S * dt);
@@ -163,14 +185,20 @@ export function CrewCard({ seen, open, onToggle }: { seen: Seen; open: boolean; 
   );
 }
 
-/** Places a navigator can set a course for: the Moon, and the nearest of each kind. None out in space, where both worlds are in sight. */
+/** Places a navigator can set a course for: the other worlds, and over the Earth the nearest of each kind. */
 function places(raven: RavenFlight): Pick<MapLandmark, 'key' | 'label' | 'n'>[] {
-  if (raven.inSpace() || raven.world().id === 'moon') return [];
+  const at = here(raven);
+  const worlds = WORLD_IDS.filter((id) => id !== at?.id).map((id) => ({ key: id, label: courseName(WORLDS[id]), n: NOWHERE }));
+  if (at?.id !== 'earth') return worlds;
   const { pose } = raven.now();
   const near = getMapLandmarks().map((m) => ({ m, d: bearingTo(pose, m.n).metres })).sort((a, b) => a.d - b.d);
   const seen = new Set<string>();
-  const moon = { key: 'moon', label: TO_MOON, n: [0, 1, 0] as [number, number, number] };
-  return [moon, ...near.filter(({ m }) => !seen.has(m.label) && seen.add(m.label)).slice(0, 8).map(({ m }) => m)];
+  return [...worlds, ...near.filter(({ m }) => !seen.has(m.label) && seen.add(m.label)).slice(0, 8).map(({ m }) => m)];
+}
+
+function sayPlace(pose: ShipPose, { label, n }: Pick<MapLandmark, 'label' | 'n'>): string {
+  const world = worldNamed(label);
+  return world ? saySight(label, sightOf(pose, world)) : sayBearing(bearingTo(pose, n));
 }
 
 /** The panel of the post you hold, in the pilot's own place on the screen. */
@@ -210,7 +238,7 @@ export function PostPanel({ raven, post, underWay, mobile }: { raven: RavenFligh
                 key={m.key}
                 type="button"
                 aria-pressed={on}
-                title={m.label === TO_MOON ? saySight(TO_MOON, sightOf(pose, WORLDS.moon)) : sayBearing(bearingTo(pose, m.n))}
+                title={sayPlace(pose, m)}
                 onClick={() => { raven.crew.setCourse(on ? null : m.n, m.label, getEarthPoseTime()); tick((n) => n + 1); }}
                 className={`min-h-11 rounded-lg border px-3 text-xs font-semibold sm:min-h-9 ${on ? 'border-[#ffc56a] bg-[#4a3a26] text-[#ffc56a]' : 'border-[#6b5230] bg-[#2d241a]/95 text-[#ffd9a0]'}`}
               >
@@ -296,8 +324,8 @@ export function ReturnCard({ raven, mobile }: { raven: RavenFlight; mobile: bool
   );
 }
 
-/** The Raven went without you, and you have no place aboard: the one other way off the Moon. */
-export function StrandedCard({ mobile, toVillage }: { mobile: boolean; toVillage: () => void }) {
+/** The Raven went without you, and you have no place aboard: the one other way off a world. */
+export function StrandedCard({ world, mobile, toVillage }: { world: string; mobile: boolean; toVillage: () => void }) {
   return (
     <div
       data-raven-stranded=""
@@ -305,7 +333,7 @@ export function StrandedCard({ mobile, toVillage }: { mobile: boolean; toVillage
       className="absolute left-1/2 z-[70] flex w-max max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-1 rounded-xl border border-[#6b5230] bg-[#1a130d]/95 p-1 pl-3 text-sm text-[#f6ecd9]"
       style={{ bottom: `calc(env(safe-area-inset-bottom, 0px) + ${mobile ? '16.5rem' : '5.5rem'})` }}
     >
-      <span>The Raven has left the Moon</span>
+      <span>The Raven has left {world}</span>
       <button type="button" onClick={toVillage} className="ml-2 min-h-11 shrink-0 rounded-lg bg-[#c9983f] px-3 font-semibold text-[#1a130d]">Back to the village</button>
     </div>
   );

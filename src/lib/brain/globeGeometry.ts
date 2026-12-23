@@ -1,16 +1,15 @@
 import * as THREE from 'three';
-import { MOON_RADIUS } from './earth';
-import { MOON_GRID, moonCorner, moonCornerHeight } from './moon';
+import type { Globe } from './globe';
 
-/** One mesh of the Moon keeping every `step`th corner. */
-export function moonGeometry(step: number): THREE.BufferGeometry {
-  const cols = MOON_GRID.round / step;
-  const rows = MOON_GRID.rows / step;
+/** One mesh of a globe keeping every `step`th corner. */
+export function globeGeometry(globe: Globe, step: number): THREE.BufferGeometry {
+  const cols = globe.round / step;
+  const rows = globe.rows / step;
   const position = new Float32Array((cols + 1) * (rows + 1) * 3);
   for (let row = 0, i = 0; row <= rows; row++) {
     for (let col = 0; col <= cols; col++, i += 3) {
-      const n = moonCorner(col * step, row * step);
-      const r = MOON_RADIUS + moonCornerHeight(col * step, row * step);
+      const n = globe.corner(col * step, row * step);
+      const r = globe.radius + globe.cornerHeight(col * step, row * step);
       position[i] = n[0] * r;
       position[i + 1] = n[1] * r;
       position[i + 2] = n[2] * r;
@@ -20,7 +19,7 @@ export function moonGeometry(step: number): THREE.BufferGeometry {
   const at = (col: number, row: number) => row * (cols + 1) + col;
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
-      // The same cut as `moonGroundAt`: from the corner nearest the pole to the one opposite.
+      // The same cut as `groundAt`: from the corner nearest the pole to the one opposite.
       if (row < rows - 1) index.push(at(col, row), at(col + 1, row + 1), at(col, row + 1));
       if (row > 0) index.push(at(col, row), at(col + 1, row), at(col + 1, row + 1));
     }
