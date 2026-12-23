@@ -22,6 +22,7 @@ import {
   type Vec3,
   worldPosToLocalNormal,
 } from '@/lib/brain/earth';
+import { facingForward } from '@/lib/brain/facing';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { PLOT_CELL, tangentToCell } from '@/lib/world/landPlots';
 import { worldPointToTangent } from '@/lib/world/landPermissions';
@@ -195,7 +196,7 @@ function MarkerControls({ selfId }: { selfId: string }) {
 
     // Fallback target: the block one step in front of the player.
     let aim: Cell | null = null;
-    const fwd = physics.getIntent(selfId)?.basis?.forward;
+    const fwd = facingForward(physics.getIntent(selfId));
     if (fwd) {
       aim = cellAtWorld([
         pos[0] + fwd[0] * PLOT_CELL,

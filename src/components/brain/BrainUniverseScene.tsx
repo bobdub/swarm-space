@@ -121,7 +121,7 @@ import {
   type PendingCast,
 } from '@/lib/world/assetCaster';
 import { BLANK_BAR_ID, getPrefab } from '@/lib/brain/prefabHouseCatalog';
-import { canBuildAtWorldPoint } from '@/lib/world/landPermissions';
+import { canBuildAtWorldPoint, canClearAtWorldPoint } from '@/lib/world/landPermissions';
 import { movedPlacementHandle, placementLocalDir, placementWorldPoint } from '@/lib/world/placementController';
 import { ownsPlacement } from '@/lib/world/buildOwnership';
 import { isDev } from '@/lib/world/devRoles';
@@ -2513,7 +2513,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
 
   const handleDeleteWorldPlacement = useCallback(async (record: PlacementRecord) => {
     if (!ownsPlacement(record, selfId)) return;
-    const perm = canBuildAtWorldPoint(placementWorldPoint(record), selfId);
+    const perm = canClearAtWorldPoint(placementWorldPoint(record), selfId);
     if (!perm.ok) {
       toast.error(perm.reason ?? 'You cannot alter buildings here.');
       return;
@@ -2527,7 +2527,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     if (!ownsPlacement(record, selfId)) return;
     const prefab = getPrefab(record.prefabId);
     if (!prefab) return;
-    const entryPerm = canBuildAtWorldPoint(placementWorldPoint(record), selfId);
+    const entryPerm = canClearAtWorldPoint(placementWorldPoint(record), selfId);
     if (!entryPerm.ok) {
       toast.error(entryPerm.reason ?? 'You cannot alter buildings here.');
       return;

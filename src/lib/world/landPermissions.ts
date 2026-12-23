@@ -8,7 +8,7 @@
  * building.
  */
 import { getEarthPose, worldDisplacementToEarthLocal, type Vec3 } from '@/lib/brain/earth';
-import { canBuildAtTangent, type LandPlot } from '@/lib/world/landPlots';
+import { canBuildAtTangent, plotKind, type LandPlot } from '@/lib/world/landPlots';
 import { normalToTangent } from '@/lib/world/landGrid';
 import { isDev } from '@/lib/world/devRoles';
 
@@ -43,4 +43,14 @@ export function canBuildAtWorldPoint(point: Vec3, actorId: string): PlotPermissi
   const t = worldPointToTangent(point);
   if (!t) return { ok: true };
   return canBuildAtTangent(t.tx, t.tz, actorId, { isDev: isDev(actorId) });
+}
+
+/**
+ * May someone take away or pick up a piece of their own here? As building,
+ * except that public ground lets them: a piece placed before the ground
+ * became public must not be stuck there. The caller checks whose piece it is.
+ */
+export function canClearAtWorldPoint(point: Vec3, actorId: string): PlotPermission {
+  const perm = canBuildAtWorldPoint(point, actorId);
+  return perm.plot && plotKind(perm.plot) === 'commons' ? { ...perm, ok: true } : perm;
 }

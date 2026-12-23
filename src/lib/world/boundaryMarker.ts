@@ -19,7 +19,6 @@
  */
 import { burnSwarm, getSwarmBalance } from '@/lib/blockchain/token';
 import { sampleSurfaceClass } from '@/lib/brain/surfaceClass';
-import { POND_CENTRE, POND_RIM_M } from '@/lib/brain/nature/pond';
 import type { Vec3 } from '@/lib/brain/earth';
 import { blockExists, blockIsWhole, tangentToSurfaceLocal } from '@/lib/world/landGrid';
 import { getCachedPrivateKey, getCurrentUser } from '@/lib/auth';
@@ -32,6 +31,7 @@ import {
   replaceLegacyLandPlots,
   type LandPlot,
 } from '@/lib/world/landPlots';
+import { blockTouchesPond } from '@/lib/world/pondLand';
 import {
   LAND_CLAIM_TYPE,
   getLandClaim,
@@ -61,14 +61,6 @@ function surfaceIsWet(tx: number, tz: number): boolean {
   const cls = sampleSurfaceClass(n);
   // Shore is the beach / shallows band; it counts as water too.
   return cls === 'ocean' || cls === 'shore';
-}
-
-/** Does the block's square touch the village pond? (The pond sits on the grid-origin anchor.) */
-export function blockTouchesPond(cx: number, cz: number): boolean {
-  const x0 = cx * PLOT_CELL, z0 = cz * PLOT_CELL;
-  const nx = Math.max(x0, Math.min(POND_CENTRE.right, x0 + PLOT_CELL));
-  const nz = Math.max(z0, Math.min(POND_CENTRE.forward, z0 + PLOT_CELL));
-  return Math.hypot(nx - POND_CENTRE.right, nz - POND_CENTRE.forward) < POND_RIM_M;
 }
 
 /**
