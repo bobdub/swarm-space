@@ -1756,3 +1756,8 @@ After tending: the water has no colour of its own any more. Its catalog entry no
 Before tending: the caretaker fell into the volcano and woke in the village as if nothing had happened, while a shark, a dragon, hunger or deep water would have left a ghost. No field measurement was taken.
 
 After tending: the fall is a death like the others. The magma takes all Health at once, the body is carried to the village as a ghost, and eating something gathered brings it back. A ghost who falls in again is only carried home. This was checked with the real physics in a test, not by jumping in on a screen; how the moment feels is the caretaker's to judge.
+
+## December 24, 2026 — The pond gets a bottom
+Before tending: the caretaker asked for the pond to be made real, with depth, while its fish go on living in it. It was twelve blue discs lying on the grass, and the fish were beads resting on top. No field measurement was taken.
+
+After tending: the ground itself now dips into a hollow, shallow at the bank and just over two metres in the middle, and it holds the same water as the sea, only fresh and without a tide. You can wade in, and in the middle you float. The bed darkens with depth because the water takes the light; shadows lie on the bottom; the sky, the bird and a person on the far bank are in its surface. All ten fish swim, each round its own home, between the surface and the bed, in the same place for everyone. Boundaries, stated plainly: a scoop of water no longer empties the pond, but a fish that is caught is still gone until the world is loaded again; the fish do not yet feed, breed or flee; and this was seen in a software-drawn Brain, so real screens are the caretaker's to judge.

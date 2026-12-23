@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { SEA_SWELL_GLSL, SEA_TIDE_GLSL } from '@/lib/brain/sea/seaSurface';
+import { FRESH_WATER } from '@/lib/brain/sea/waterReflection';
+import { pondMirrorOn } from './waterMirrorBinding';
 import { bindWaterReflection } from './waterReflectionBinding';
 
 /** Visual slope gain on the swell normals: real 10 cm swells barely tilt
@@ -21,8 +23,12 @@ const SWELL_SLOPE_GAIN = 4;
  * the bodies below carry the water's colour and the shadows
  * (`lib/brain/sea/waterOptics.ts`). Being Phong, the surface still loses the
  * ray's glint wherever the ray was blocked, by day or by night.
+ *
+ * `pond` makes the village pond's surface instead: fresh water, no tide,
+ * and its own share of the mirror picture. Its ripples are the same trains
+ * at a much smaller `uSea`, because no wind has room to raise a swell there.
  */
-export function makeSeaMaterial() {
+export function makeSeaMaterial({ pond = false }: { pond?: boolean } = {}) {
   const uniforms = {
     uTideMoon: { value: new THREE.Vector3(0, 1, 0) },
     uTideSun: { value: new THREE.Vector3(1, 0, 0) },
@@ -30,7 +36,7 @@ export function makeSeaMaterial() {
     uSea: { value: 1 },
     uSlopeGain: { value: SWELL_SLOPE_GAIN },
   };
-  const reflection = bindWaterReflection();
+  const reflection = pond ? bindWaterReflection(FRESH_WATER, pondMirrorOn) : bindWaterReflection();
   const mat = new THREE.MeshPhongMaterial({
     color: 0x000000,
     transparent: true,
@@ -49,7 +55,7 @@ export function makeSeaMaterial() {
         varying float vSeaDist;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vSeaLocal = position;
-        transformed += normalize(position) * seaTide(normalize(position));`)
+        ${pond ? '' : 'transformed += normalize(position) * seaTide(normalize(position));'}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vSeaDist = length((modelMatrix * vec4(transformed, 1.0)).xyz - cameraPosition);`);
     shader.fragmentShader = shader.fragmentShader
@@ -71,5 +77,7 @@ export function makeSeaMaterial() {
         }`);
     reflection.patch(shader);
   };
+  // The two shaders differ, and three tells programs apart by this key.
+  mat.customProgramCacheKey = () => (pond ? 'pond-surface' : 'sea-surface');
   return { mat, uniforms, onBeforeRender: reflection.onBeforeRender };
 }
