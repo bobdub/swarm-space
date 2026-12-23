@@ -90,10 +90,17 @@ export function edgePin(eastM: number, northM: number, sizePx: number, insetPx: 
 // ── Live facing, shared by the camera rig, the compass and the map ──────
 
 let _heading: number | null = null;
+let _forward: Vec3 | null = null;
 
 /** Called by the camera rig every frame with the player's facing bearing. */
-export function setViewHeading(bearing: number | null): void {
+export function setViewHeading(bearing: number | null, forward: Vec3 | null = null): void {
   _heading = bearing;
+  _forward = forward;
+}
+
+/** The way the camera looks (world, unit), for places where north means nothing. */
+export function getViewForward(): Vec3 | null {
+  return _forward;
 }
 
 /** The player's facing bearing (radians clockwise from true north), or null before the first frame. */

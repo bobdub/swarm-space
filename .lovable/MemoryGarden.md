@@ -1961,3 +1961,8 @@ After tending: each task done on time pays 10 Credits into the player's own bala
 Before tending: the caretaker still could not see where they were steering The Raven. They asked that the pilot's view be outside the window, with the solar system and the horizon before them. The view given earlier today followed from behind, and the ship herself stood in front of the way ahead. No field measurement was taken.
 
 After tending: whoever takes the controls looks out from ahead of her beak, through a wider lens, and high up the view tips to keep the Earth's edge in it until they look about. The view from behind is on the camera switch. Boundary, stated plainly: looked at in software-drawn browsers, on a desktop and an upright phone, with the ship set down in space by hand.
+
+## December 24, 2026 — A map for where there is no north
+Before tending: the caretaker found that out in space the mini-map still showed the ground of the Earth, and nothing to steer by. No field measurement was taken.
+
+After tending: off the Earth the map is a chart of what lies around you, with The Raven's bow up: the Earth and Moon to scale and how far above or below, the Sun and the star figures you have found at the edge, and the way to each world in words. Figures not yet found are not given away. What its signs mean is told in the Controls guide, not under the map; the Earth map's key moved there too. Boundary, stated plainly: only the Earth and the Moon can be reached, so only they have distances; looked at in software-drawn browsers with the ship set down in space by hand, and on the Moon only in tests.

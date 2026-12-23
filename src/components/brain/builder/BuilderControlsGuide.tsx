@@ -77,6 +77,21 @@ export const CONTROL_GROUPS: ControlGroup[] = [
     ],
   },
   {
+    id: 'map',
+    label: 'The map',
+    controls: [
+      { does: 'Open or close it, make it larger, zoom', also: 'The compass button, then the buttons on the map', touch: 'Tap the compass button, then the buttons on the map' },
+      ...([
+        ['On the Earth', 'North is up. The arrow is you, pointing the way you face. The map’s width is shown at the bottom left'],
+        ['Places', '🏠 home, 🚩 your land, 🌋 volcano, 🍺 bar, 🔥 fire pit (dim when cold), 🐝 hive, 🥚 nest, ▲ mountain'],
+        ['Colours', 'Violet: other people. Amber: portals. Gold: your boat. White: others’ boats'],
+        ['In space and on the Moon', 'You are in the middle, seen from above, with the ship’s bow up. On foot on the Moon the way you look is up'],
+        ['Above and below you', '▲ is above you, ▼ is below you'],
+        ['At the edge of the space map', 'The way to the Sun (☀), to the star figures you have found, and to anything off the map'],
+      ] as const).map(([does, says]) => ({ does, also: says, touch: says })),
+    ],
+  },
+  {
     id: 'boat',
     label: 'Boats',
     controls: [
