@@ -311,7 +311,7 @@ function syncRemotePeerBody(
     const deckBoat = boatInfo?.d ? fleet.resolveDeck(boatInfo.d) : undefined;
     deckPos = deckBoat && boatInfo?.d ? deckPointOn(deckBoat, boatInfo.d.x, boatInfo.d.z) : null;
     // The Raven's flight, and where aboard her they stand.
-    deckPos = getRaven()?.hear(p.boat) ?? deckPos;
+    deckPos = getRaven()?.hear(p.boat, undefined, p.peerId) ?? deckPos;
   }
   const meta = { username: p.username, peerId: p.peerId, avatarId: p.avatarId };
   const existing = physics.getBody(id);

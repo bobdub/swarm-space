@@ -143,6 +143,17 @@ export const STATIONS: ReadonlyArray<{ id: StationId; x: number; y: number; z: n
   { id: 'shower', x: -3.4, y: 1.9, z: 13.5, reach: 1.7 },
   { id: 'engine', x: VALVES.x0, y: 1.7, z: 12.9, reach: 1.6 },
 ];
+/** Panels on the engine room's side of the shower wall: life support forward, the engines aft. */
+export const WALL_PANEL = { x0: SHOWER.x + SHOWER.t / 2, x1: -1.32, top: 1.9, life: { z0: 6.4, z1: 7.8 }, engines: { z0: 11.4, z1: 12.8 } } as const;
+/** Posts for the players who are not flying her (`crew.ts`): stand by one and hold to take it. */
+export type PostId = 'navigator' | 'engineer' | 'cook' | 'life' | 'lookout';
+export const POST_SPOTS: ReadonlyArray<{ id: PostId; x: number; y: number; z: number; reach: number }> = [
+  { id: 'navigator', x: -SIDE_CONSOLE.inner, y: 1.5, z: -12, reach: 1.7 },
+  { id: 'lookout', x: SIDE_CONSOLE.inner, y: 1.5, z: -13.9, reach: 1.7 },
+  { id: 'cook', x: COUNTER.x0, y: 1.6, z: -4.2, reach: 1.6 },
+  { id: 'engineer', x: WALL_PANEL.x1, y: 1.6, z: 12.1, reach: 1.6 },
+  { id: 'life', x: WALL_PANEL.x1, y: 1.6, z: 7.1, reach: 1.6 },
+];
 /** Where the pilot's feet are held, between the seat and the console. */
 export const HELM = { x: 0, z: -16.08 } as const;
 
@@ -159,6 +170,8 @@ export const SOLIDS: readonly Solid[] = [
   { id: 'shower-fore', x0: SHOWER.x - SHOWER.t / 2, x1: SHOWER.x + SHOWER.t / 2, z0: 6, z1: SHOWER.door.from, top: CEILING },
   { id: 'shower-aft', x0: SHOWER.x - SHOWER.t / 2, x1: SHOWER.x + SHOWER.t / 2, z0: SHOWER.door.to, z1: STERN_Z, top: CEILING },
   { id: 'shower-screen', x0: -OUT, x1: SHOWER.opening, z0: SHOWER.stall - 0.04, z1: SHOWER.stall + 0.04, top: 2.1 },
+  { id: 'panel-life', x0: WALL_PANEL.x0, x1: WALL_PANEL.x1, ...WALL_PANEL.life, top: WALL_PANEL.top },
+  { id: 'panel-engines', x0: WALL_PANEL.x0, x1: WALL_PANEL.x1, ...WALL_PANEL.engines, top: WALL_PANEL.top },
   { id: 'basin', x0: -OUT, x1: BASIN.x1, z0: BASIN.z0, z1: BASIN.z1, top: BASIN.top },
   { id: 'valves', x0: VALVES.x0, x1: OUT, z0: VALVES.z0, z1: VALVES.z1, top: VALVES.top },
   { id: 'desk', ...DESK },

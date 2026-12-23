@@ -24,6 +24,7 @@ import { RavenPanel } from './RavenPanel';
 import { RavenShip } from './ship/RavenShip';
 import { ShipLife } from './ship/ShipLife';
 import { PilotControls } from './ship/PilotControls';
+import { CrewCard, PostPanel, ReturnCard, useCrewWatch } from './ship/CrewHud';
 import { ShipDayCard } from './ship/ShipDayCard';
 import { cabinScene } from '@/lib/raven/boarding';
 import { usePrefs } from '@/lib/raven/prefs';
@@ -163,15 +164,30 @@ export function RavenWorld({ host, selfId, busy }: { host: RavenHost; selfId: st
   );
 }
 
-/** Over the view: the controls while you fly her, and your day aboard. */
+/** Over the view: the controls while you fly her, your post, your day aboard and the crew. */
 export function RavenHud({ host, mobile }: { host: RavenHost; mobile: boolean }) {
   const raven = useRaven();
   const flying = usePilotingRaven();
-  if (!raven) return null;
+  return raven && <Hud raven={raven} host={host} flying={flying} mobile={mobile} />;
+}
+
+function Hud({ raven, host, flying, mobile }: { raven: RavenFlight; host: RavenHost; flying: boolean; mobile: boolean }) {
+  const seen = useCrewWatch(raven);
+  // One card open at a time; both start folded on a small screen.
+  const [card, setCard] = useState<'day' | 'crew' | null>(() => (!mobile && window.innerHeight > 720 ? 'day' : null));
+  const toggle = (id: 'day' | 'crew') => () => setCard((c) => (c === id ? null : id));
+  const post = seen.crew.find((m) => m.self)?.post;
   return (
     <>
-      {!host.logOpen && <ShipDayCard raven={raven} day={host.day} mobile={mobile} />}
+      {!host.logOpen && (
+        <div className="absolute left-3 z-[60] w-56 space-y-1.5 text-sm text-[#f6ecd9]" style={{ top: mobile ? '10.5rem' : '7rem' }}>
+          <ShipDayCard raven={raven} day={host.day} open={card === 'day'} onToggle={toggle('day')} />
+          {seen.aboard && (seen.underWay || seen.crew.length > 1 || post) && <CrewCard seen={seen} open={card === 'crew'} onToggle={toggle('crew')} />}
+        </div>
+      )}
       {flying && <PilotControls raven={raven} mobile={mobile} />}
+      {post && !host.logOpen && <PostPanel raven={raven} post={post} underWay={seen.underWay} mobile={mobile} />}
+      {seen.canReturn && <ReturnCard raven={raven} mobile={mobile} />}
     </>
   );
 }

@@ -332,3 +332,95 @@ describe('left alone', () => {
     expect(again.raven.aboard()).not.toBeNull();
   });
 });
+
+describe('a crew of six', () => {
+  const tell = (w: World, id: string, rd: object) => w.raven.hear({ rd: { x: 0, y: 0, z: 0, ...rd } }, w.now, id);
+
+  it('turns a seventh away at the ramp, and lets them on when someone leaves', () => {
+    const w = new World('zed');
+    for (let i = 0; i < 6; i++) {
+      w.put(`peer-p${i}`, 0, i);
+      tell(w, `p${i}`, { j: 10 + i });
+    }
+    w.put('zed', 0, STERN_Z - 1);
+    w.run(0.5);
+    expect(w.raven.turnedAway()).toBe(1);
+    expect(w.raven.aboard()).toBeNull();
+    expect(w.where('zed').z).toBeGreaterThan(STERN_Z + berth.rampLength);
+    w.bodies.delete('peer-p3');
+    w.put('zed', 0, STERN_Z - 1);
+    w.run(0.5);
+    expect(w.raven.aboard()).not.toBeNull();
+    expect(w.raven.crew.aboard()).toHaveLength(6);
+  });
+
+  it('climbs faster with an engineer at work', () => {
+    const climb = (engineer: boolean) => {
+      const w = new World('ann');
+      w.put('ann', 0, -14.5);
+      w.put('peer-bob', 0, 12);
+      w.run(DT);
+      w.raven.takeControls(w.now);
+      w.raven.setInput({ ahead: 0, turn: 0, lift: 1 });
+      if (engineer) tell(w, 'bob', { j: 1, p: 'engineer', q: 2 });
+      w.run(3);
+      return w.raven.readout().climb;
+    };
+    expect(climb(true)).toBeGreaterThan(climb(false) * 1.3);
+  });
+
+  it('lets someone who dropped out come back to the same voyage, and nobody else', () => {
+    const pilot = aloft();
+    const rv = () => JSON.parse(JSON.stringify(pilot.raven.presence()!.rv));
+    const s = pilot.raven.voyage()!;
+    localStorage.setItem('raven-place-v1', JSON.stringify({ at: Date.now() - 3_600_000, s, j: 7, spot: { x: 1, y: 0, z: 3 } }));
+    localStorage.removeItem('raven-flight-v1');
+    const back = new World('bob');
+    back.now = pilot.now;
+    back.put('bob', 40, 0, -2);
+    back.raven.recall(back.now);
+    back.run(0.5);
+    expect(back.raven.canReturn()).toBe(false); // nothing heard of her yet
+    back.raven.hear({ rv: rv() }, back.now, 'ann');
+    back.run(0.5);
+    expect(back.raven.canReturn()).toBe(true);
+    back.raven.comeBack();
+    back.run(0.5);
+    expect(back.where('bob').x).toBeCloseTo(1, 2);
+    expect(back.where('bob').z).toBeCloseTo(3, 2);
+    expect(back.raven.presence()!.rd!.j).toBe(7);
+
+    const other = new World('cat');
+    other.now = pilot.now;
+    localStorage.setItem('raven-place-v1', JSON.stringify({ at: Date.now(), s: s - 500, j: 7, spot: { x: 1, y: 0, z: 3 } }));
+    localStorage.removeItem('raven-flight-v1');
+    other.raven.recall(other.now);
+    other.raven.hear({ rv: rv() }, other.now, 'ann');
+    other.run(0.5);
+    expect(other.raven.canReturn()).toBe(false);
+  });
+
+  it('forgets your place when you walk off, not when you are swept away in the air', () => {
+    const w = aloft();
+    w.raven.leaveControls(w.now);
+    w.run(1);
+    w.put('ann', 60, 0, -30);
+    w.run(3);
+    expect(w.raven.canReturn()).toBe(true);
+    w.raven.comeBack();
+    w.run(1);
+    w.raven.takeControls(w.now);
+    w.raven.setInput({ ahead: 0, turn: 0, lift: -1 });
+    w.run(25);
+    expect(w.raven.landed()).not.toBeNull();
+    w.raven.leaveControls(w.now);
+    w.put('ann', 60, 0, -3);
+    w.run(3);
+    expect(w.raven.canReturn()).toBe(false);
+  });
+
+  it('knows the ground below for the lookout', () => {
+    const w = aloft();
+    expect(w.raven.groundBelow(w.now)).toBeNull();
+  });
+});

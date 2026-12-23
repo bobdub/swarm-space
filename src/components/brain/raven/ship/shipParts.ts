@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import {
   BOW_Z, BULKHEADS, BULKHEAD_T, BUNK, BUNKS_Z, BUNK_DOOR, CEILING, CHEST, CONSOLE, CORRIDOR_T, CORRIDOR_X,
   BASIN, COUNTER, DESK, DOOR_H, DOOR_HALF, HULL_STATIONS, LOG_SCREEN, PILOT_SEAT, RAMP_HALF, RAMP_RAIL_ABOVE, RAMP_SLOPE,
-  REACTORS, REACTOR_R, SHOWER, SIDE_CONSOLE, STERN_Z, TREADMILL, VALVES, WALL_T, WEIGHTS, hullHalfWidthAt,
+  REACTORS, REACTOR_R, SHOWER, SIDE_CONSOLE, STERN_Z, TREADMILL, VALVES, WALL_PANEL, WALL_T, WEIGHTS, hullHalfWidthAt,
 } from '@/lib/raven/ship/shipLayout';
 import { BELLY_T } from '@/lib/raven/ship/berth';
 import { ball, box, loft, place, tube, type Part, type V3 } from './bake';
@@ -521,6 +521,45 @@ function engineRoom(): Part[] {
       tube(0.12, 0.12, 0.04, BRASS, [v.x0 - 0.01, 1.5, z], [0, 0, Math.PI / 2]),
       tube(0.1, 0.1, 0.045, '#fff0c8', [v.x0 - 0.015, 1.5, z], [0, 0, Math.PI / 2], 'glow'),
       box([0.012, 0.09, 0.014], '#1b0f05', [v.x0 - 0.045, 1.53, z], [0.5 - i * 0.4, 0, 0], 'glow'),
+    );
+  }
+  parts.push(...wallPanels());
+  return parts;
+}
+
+/** The two crew posts on the shower wall: air tanks for life support, and the engineer's levers. */
+function wallPanels(): Part[] {
+  const { x0, x1, top, life, engines } = WALL_PANEL;
+  const deep = x1 - x0;
+  const parts: Part[] = [];
+  for (const { z0, z1 } of [life, engines]) {
+    const cz = (z0 + z1) / 2;
+    parts.push(
+      box([deep, top, z1 - z0], PLATE, [x0 + deep / 2, top / 2, cz]),
+      box([0.02, 0.05, z1 - z0 - 0.1], AMBER, [x1 + 0.012, 0.55, cz], undefined, 'glow'),
+      box([0.02, 0.46, z1 - z0 - 0.3], '#1b0f05', [x1 + 0.01, 1.56, cz]),
+    );
+  }
+  // Four air tanks, and a level for each
+  for (let i = 0; i < 4; i++) {
+    const z = life.z0 + 0.25 + i * 0.3;
+    const level = [0.3, 0.24, 0.33, 0.2][i];
+    parts.push(
+      tube(0.11, 0.11, 0.55, ['#5a8fc9', '#5a8fc9', '#5fae7a', '#5fae7a'][i], [x1 + 0.06, 0.95, z]),
+      ball(0.11, STEEL, [x1 + 0.06, 1.22, z], [1, 0.6, 1]),
+      box([0.02, level, 0.1], i < 2 ? '#7fc4ff' : '#6fe39a', [x1 + 0.022, 1.38 + level / 2, z], undefined, 'glow'),
+    );
+  }
+  // Three levers and the dials they answer to
+  for (let i = 0; i < 3; i++) {
+    const z = engines.z0 + 0.3 + i * 0.4;
+    parts.push(
+      box([0.02, 0.4, 0.07], '#1b0f05', [x1 + 0.01, 1, z]),
+      tube(0.016, 0.016, 0.26, STEEL, [x1 + 0.12, 1.06, z], [0, 0, -1.1]),
+      ball(0.045, ['#b0402c', BRASS, '#b0402c'][i], [x1 + 0.23, 1.12, z]),
+      tube(0.14, 0.14, 0.03, BRASS, [x1 + 0.02, 1.56, z], [0, 0, Math.PI / 2]),
+      tube(0.12, 0.12, 0.035, '#fff0c8', [x1 + 0.022, 1.56, z], [0, 0, Math.PI / 2], 'glow'),
+      box([0.012, 0.1, 0.014], '#1b0f05', [x1 + 0.045, 1.59, z], [0.7 - i * 0.5, 0, 0], 'glow'),
     );
   }
   return parts;

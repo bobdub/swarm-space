@@ -106,18 +106,19 @@ export class ShipDayLog {
     return true;
   }
 
-  /** Eat at the galley: today's meal from the ship while she still has one for you, else a cooked meal you brought. */
-  eat(): Meal {
+  /** Eat at the galley: today's meal from the ship while she still has one for you, else a cooked meal you brought. With a cook at work (`cook`) there is a second helping. */
+  eat(cook = false): Meal {
     const d = this.state;
     if (!d) return { ate: false, text: 'The galley opens once she is under way.' };
     if (shipMealToday(d)) {
       const wasGhost = getLife().ghost;
       eatServed(SHIP_MEAL);
+      if (cook) eatServed(SHIP_MEAL);
       this.set({ ...d, served: d.day });
       this.complete('eat');
       const left = shipMealsLeft(this.state!);
       const next = left ? 'The ship has food for one more day.' : 'That was the last of the ship’s food. From tomorrow you eat what you brought.';
-      return { ate: true, text: `${wasGhost ? 'You are back among the living. ' : ''}Robert’s fish stew. ${next}` };
+      return { ate: true, text: `${wasGhost ? 'You are back among the living. ' : ''}Robert’s fish stew${cook ? ', and a second helping from the cook' : ''}. ${next}` };
     }
     const held = cookedTotals();
     const mine = COOKABLE_FOODS.filter((f) => held[f.cooked] > 0);
@@ -131,8 +132,9 @@ export class ShipDayLog {
       const outcome = eatFromBag(f.cooked);
       if (outcome === 'full') return { ate: false, text: 'You are full. Come back when you are hungry.' };
       if (outcome === 'fed' || outcome === 'reborn') {
+        if (cook) eatServed(f.cooked);
         this.complete('eat');
-        return { ate: true, text: `${f.label}, from your own bag.` };
+        return { ate: true, text: `${f.label}, from your own bag${cook ? ', and a second helping from the cook' : ''}.` };
       }
     }
     return { ate: false, text: 'Nothing here you can eat.' };

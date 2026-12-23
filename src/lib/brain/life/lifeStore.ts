@@ -13,6 +13,7 @@
 import { spendMaterials, materialTotals } from '@/lib/world/materials';
 import { getHarvested, spendHarvested } from '@/lib/remix/harvestedInventory';
 import {
+  LIFE_MAX,
   applyDamage,
   eat,
   freshLife,
@@ -132,6 +133,12 @@ export function damageLife(amount: number, cause: DeathCause): LifeChange {
   const change = applyDamage(state, amount, cause);
   if (change.state !== state) commit(change, true);
   return change;
+}
+
+/** Health given back a little at a time (The Raven's life support). Not to a ghost, nor to anyone starving. */
+export function mendLife(amount: number): void {
+  if (!userId || state.ghost || state.hunger <= 0 || state.health >= LIFE_MAX || !(amount > 0)) return;
+  commit({ state: { ...state, health: Math.min(LIFE_MAX, state.health + amount) }, died: null });
 }
 
 /** Bag key for a food id: `food` is the Food material, the rest are goods. */

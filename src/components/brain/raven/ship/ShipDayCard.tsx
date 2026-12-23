@@ -1,7 +1,7 @@
 /**
  * ShipDayCard — your day aboard: the five tasks, where each is done, and how
  * much food the ship and your bag still hold. Shown while you are aboard and
- * under way; it folds down to one line, and starts that way on a small screen.
+ * under way; it folds down to one line.
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Check, ChevronDown, ChevronUp } from 'lucide-react';
@@ -13,9 +13,8 @@ import { totalCookedServings } from '@/lib/world/cooking';
 
 const meals = (n: number) => `${n} meal${n === 1 ? '' : 's'}`;
 
-export function ShipDayCard({ raven, day, mobile }: { raven: RavenFlight; day: ShipDayLog; mobile: boolean }) {
+export function ShipDayCard({ raven, day, open, onToggle }: { raven: RavenFlight; day: ShipDayLog; open: boolean; onToggle: () => void }) {
   const [shown, setShown] = useState(false);
-  const [open, setOpen] = useState(() => !mobile && window.innerHeight > 720);
   const [bag, setBag] = useState(0);
   const today = useSyncExternalStore(day.subscribe, day.get);
 
@@ -44,10 +43,9 @@ export function ShipDayCard({ raven, day, mobile }: { raven: RavenFlight; day: S
       data-no-look="true"
       data-raven-day=""
       aria-label="Your day aboard The Raven"
-      className="absolute left-3 z-[60] w-56 rounded-xl border border-[#4a3a26] bg-[#120e0b]/85 text-sm text-[#f6ecd9]"
-      style={{ top: mobile ? '10.5rem' : '7rem' }}
+      className="rounded-xl border border-[#4a3a26] bg-[#120e0b]/85"
     >
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex min-h-11 w-full items-center justify-between px-3">
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex min-h-11 w-full items-center justify-between px-3">
         <strong className="text-[#e9a94c]">Day {today.day} aboard</strong>
         <span className="flex items-center gap-1 tabular-nums">{done} of {TASKS.length}<Icon className="h-4 w-4" /></span>
       </button>

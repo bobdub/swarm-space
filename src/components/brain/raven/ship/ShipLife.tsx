@@ -11,24 +11,30 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { HoldProgressRing } from '@/components/ui/HoldProgressRing';
+import { getEarthPoseTime } from '@/lib/brain/earth';
 import type { Line } from '@/lib/raven/crew';
 import { usePrefs } from '@/lib/raven/prefs';
 import type { CrewMind, Remark } from '@/lib/raven/ship/crewMind';
 import type { RavenFlight } from '@/lib/raven/ship/flight';
 import { shipMealToday, type ShipDay, type ShipDayLog } from '@/lib/raven/ship/shipDay';
-import { CREW_SPOTS, LOG_SCREEN, STATIONS, roomAt, type AboardCrewId, type StationId } from '@/lib/raven/ship/shipLayout';
+import { CREW_SPOTS, LOG_SCREEN, POST_SPOTS, STATIONS, roomAt, type AboardCrewId, type StationId } from '@/lib/raven/ship/shipLayout';
 import { talkLines } from '@/lib/raven/talk';
 import { nextTalk } from '@/lib/raven/talkCount';
 import type { Voyage } from '@/lib/raven/voyage';
+import { postName, type PostId } from '@/lib/raven/ship/crew';
+import { crewName } from './CrewHud';
 import { headHeight } from './crewParts';
 
-type Spot = { id: AboardCrewId | StationId | 'log'; name: string; x: number; y: number; z: number; reach?: number };
+type Spot = { id: AboardCrewId | StationId | PostId | 'log'; name: string; x: number; y: number; z: number; reach?: number };
 
 const SPOTS: readonly Spot[] = [
   ...CREW_SPOTS.map((c) => ({ id: c.id, name: c.name, x: c.x, y: c.y + headHeight(c.id), z: c.z })),
   { id: 'log', name: 'Ship log', x: LOG_SCREEN.x, y: 2.05, z: LOG_SCREEN.z },
   ...STATIONS.map((s) => ({ ...s, name: '' })),
+  ...POST_SPOTS.map((s) => ({ ...s, name: '' })),
 ];
+const isPost = (id: Spot['id']): id is PostId => POST_SPOTS.some((s) => s.id === id);
+const POST_S = 0.8;
 /** How long (s) each station takes. */
 const STATION_S: Record<StationId, number> = { pilot: 0.8, eat: 2, shower: 5, engine: 5, exercise: 8 };
 const isStation = (id: Spot['id']): id is StationId => id in STATION_S;
@@ -91,6 +97,8 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
   const [meal, setMeal] = useState<string | null>(null);
   const today = useSyncExternalStore(day.subscribe, day.get);
   const [taken, setTaken] = useState(false);
+  /** Who already has the post in front of you. */
+  const [postedBy, setPostedBy] = useState<string | null>(null);
   const [underWay, setUnderWay] = useState(false);
   const working = useRef<StationId | null>(null);
   const [prefs] = usePrefs();
@@ -105,7 +113,8 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     if (!near) return;
     if (near.id === 'log') return onOpenLog();
     if (near.id === 'pilot') { flight.takeControls(); return; }
-    if (near.id === 'eat') return setMeal(day.eat().text);
+    if (near.id === 'eat') return setMeal(day.eat(flight.crew.manned('cook')).text);
+    if (isPost(near.id)) { flight.crew.take(near.id, getEarthPoseTime()); return; }
     if (isStation(near.id)) { day.complete(near.id); return; }
     if (!voyage) return;
     // Asking for more is how they learn what you like hearing about.
@@ -116,7 +125,10 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     day.complete('talk');
   }, [near, voyage, mind, prefs, onOpenLog, flight, day]);
 
-  const station = near && isStation(near.id) ? stationOffer(near.id, today, underWay, taken) : null;
+  const station = !near ? null
+    : isStation(near.id) ? stationOffer(near.id, today, underWay, taken)
+    : isPost(near.id) ? (postedBy ? { label: `${postName(near.id)}: ${postedBy}`, ready: false } : { label: `Hold to be the ${postName(near.id).toLowerCase()}`, ready: true })
+    : null;
   const ready = !station || station.ready;
 
   useFrame(({ camera }, delta) => {
@@ -129,9 +141,14 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     if (group.current) camera.getWorldDirection(look).applyQuaternion(group.current.getWorldQuaternion(turn).invert());
     const other = flight.flownByOther();
     if (other !== taken) setTaken(other);
+    const holder = near && isPost(near.id) ? flight.crew.holder(near.id) : null;
+    const who = holder && !holder.self ? crewName(holder.id) : null;
+    if (who !== postedBy) setPostedBy(who);
+    const mine = flight.crew.myPost();
     if ((flight.voyage() !== null) !== underWay) setUnderWay(!underWay);
     if (me && room && !busy && !logOpen && !flight.piloting() && group.current) {
       for (const s of SPOTS) {
+        if (s.id === mine) continue;
         // Whoever you are already facing keeps a little slack, so the prompt never flickers at the edge.
         const held = s.id === near?.id;
         const d = Math.hypot(me.x - s.x, me.z - s.z) - (held ? HOLD_M : 0);
@@ -156,7 +173,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
       hold.current.spent = hold.current.down;
     }
     const h = hold.current;
-    const takes = near && isStation(near.id) ? STATION_S[near.id] : HOLD_S;
+    const takes = !near ? HOLD_S : isStation(near.id) ? STATION_S[near.id] : isPost(near.id) ? POST_S : HOLD_S;
     const held = !!best && best.id === near?.id && ready && h.down && !h.spent;
     const now = held && near && isStation(near.id) ? near.id : null;
     if (now !== working.current) onWork(working.current = now);
