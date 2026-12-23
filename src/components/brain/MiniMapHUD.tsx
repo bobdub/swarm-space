@@ -8,7 +8,7 @@ import {
 import { MAP_SURFACE_FILL, sampleMapSurface } from '@/lib/brain/mapSurface';
 import { getHomeNormal, getMapLandmarks, getOwnLandLandmarks, type LandmarkKind, type MapLandmark } from '@/lib/brain/mapLandmarks';
 import {
-  bearingTo, compassPoint, edgePin, formatBearing, formatDistance, getViewHeading,
+  bearingTo, compassPoint, edgePin, formatBearing, formatDistance, getViewForward, getViewHeading,
 } from '@/lib/brain/navigation';
 import { getWeather, isWeatherFallback } from '@/lib/world/weather';
 import { fahrenheitToCelsius } from '@/lib/world/temperature';
@@ -20,6 +20,10 @@ import { getFleet } from '@/lib/brain/sea/fleet';
 import { travel } from '@/lib/brain/sea/dockSite';
 import { listBerths } from '@/lib/brain/sea/berths';
 import { getCrewBoatKey } from '@/lib/brain/sea/crew';
+import { worldToEarthLocal } from '@/lib/brain/footing';
+import { saySight } from '@/lib/raven/ship/crew';
+import { getSpaceChart } from '@/lib/raven/ship/spaceChart';
+import { drawSpaceChart } from './spaceMapDraw';
 
 interface Props {
   selfId: string;
@@ -38,13 +42,18 @@ function readSmall(): boolean {
 const MAP_RANGES_M = [300, 600, 1500, 2700] as const;
 const DEFAULT_RANGE_INDEX = 1;
 const RANGE_KEY = 'swarm:minimap:range';
+/** The same out in space: the widest holds the Earth and the Moon from wherever you may be. */
+const SPACE_RANGES_M = [1000, 3000, 9000, 18_000] as const;
+const DEFAULT_SPACE_RANGE_INDEX = 2;
+const SPACE_RANGE_KEY = 'swarm:minimap:space-range';
 
-function readRangeIndex(): number {
+function readRangeIndex(key: string, ranges: readonly number[], normal: number): number {
   try {
-    const v = Number(localStorage.getItem(RANGE_KEY));
-    if (Number.isInteger(v) && v >= 0 && v < MAP_RANGES_M.length) return v;
+    const saved = localStorage.getItem(key);
+    const v = Number(saved);
+    if (saved !== null && Number.isInteger(v) && v >= 0 && v < ranges.length) return v;
   } catch { /* storage unavailable */ }
-  return DEFAULT_RANGE_INDEX;
+  return normal;
 }
 
 /**
@@ -56,14 +65,24 @@ function readRangeIndex(): number {
  * are hull arrows and the jetty is a brown line. Landmarks (home, volcano,
  * bar, fire pits, hives, nests, mountains, your own land) come from
  * `mapLandmarks.ts`. Your nearest land is pinned to the edge when it is off the map.
+ *
+ * Out in space, and on the Moon, it is a chart of what lies around you instead
+ * (`spaceChart.ts`): The Raven's bow is up, and north means nothing.
  */
 export function MiniMapHUD({ selfId, onClose }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const physics = useMemo(() => getBrainPhysics(), []);
   const isMobile = useIsMobile();
   const [wx, setWx] = useState<LocalWeather | null>(null);
-  const [rangeIndex, setRangeIndex] = useState(readRangeIndex);
-  const rangeRef = useRef<number>(MAP_RANGES_M[rangeIndex]);
+  /** Off the Earth: the way to each world, in words. */
+  const [space, setSpace] = useState<string[] | null>(null);
+  const [earthRange, setEarthRange] = useState(() => readRangeIndex(RANGE_KEY, MAP_RANGES_M, DEFAULT_RANGE_INDEX));
+  const [spaceRange, setSpaceRange] = useState(() => readRangeIndex(SPACE_RANGE_KEY, SPACE_RANGES_M, DEFAULT_SPACE_RANGE_INDEX));
+  const inSpace = space !== null;
+  const ranges = inSpace ? SPACE_RANGES_M : MAP_RANGES_M;
+  const rangeIndex = inSpace ? spaceRange : earthRange;
+  const rangeRef = useRef<number>(MAP_RANGES_M[earthRange]);
+  const spaceRangeRef = useRef<number>(SPACE_RANGES_M[spaceRange]);
   const [nav, setNav] = useState<NavLine | null>(null);
   const [small, setSmall] = useState(readSmall);
   const toggleSmall = useCallback(() => {
@@ -76,13 +95,16 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
   // The small map draws at screen density so its glyphs stay sharp.
   const dpr = small && typeof window !== 'undefined' ? Math.min(2, Math.max(1, window.devicePixelRatio || 1)) : 1;
   const zoom = useCallback((step: number) => {
-    setRangeIndex((i) => {
-      const next = Math.max(0, Math.min(MAP_RANGES_M.length - 1, i + step));
-      try { localStorage.setItem(RANGE_KEY, String(next)); } catch { /* storage unavailable */ }
+    (inSpace ? setSpaceRange : setEarthRange)((i) => {
+      const next = Math.max(0, Math.min((inSpace ? SPACE_RANGES_M : MAP_RANGES_M).length - 1, i + step));
+      try { localStorage.setItem(inSpace ? SPACE_RANGE_KEY : RANGE_KEY, String(next)); } catch { /* storage unavailable */ }
       return next;
     });
-  }, []);
-  useEffect(() => { rangeRef.current = MAP_RANGES_M[rangeIndex]; }, [rangeIndex]);
+  }, [inSpace]);
+  useEffect(() => {
+    rangeRef.current = MAP_RANGES_M[earthRange];
+    spaceRangeRef.current = SPACE_RANGES_M[spaceRange];
+  }, [earthRange, spaceRange]);
   // Wheel over the map zooms (needs a non-passive listener to stop page scroll).
   useEffect(() => {
     const cv = canvasRef.current;
@@ -168,6 +190,20 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
         const body = physics.getBody(selfId);
         if (!body) throw new Error('no self body yet');
         const pose = getEarthPose();
+        const now = Date.now();
+        const chart = getSpaceChart(worldToEarthLocal(body.pos as Vec3, pose), body.footing?.id === 'moon', getViewForward());
+        if (chart) {
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          drawSpaceChart(ctx, chart, size, spaceRangeRef.current);
+          if (now - navAt > 250) {
+            navAt = now;
+            const said = chart.worlds.map((w) => saySight(w.name, w.sight));
+            setSpace((old) => (old?.join() === said.join() ? old : said));
+          }
+          raf = requestAnimationFrame(draw);
+          return;
+        }
+        setSpace(null);
         const self = worldToLocalNormal(body.pos as Vec3, pose);
         const frame = getNorthFrame(self, frameRef);
         frameRef = frame;
@@ -207,7 +243,6 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
         };
 
         // Landmarks: small ones first so home, the bar and the volcano sit on top.
-        const now = Date.now();
         if (now - landmarksAt > 1000) {
           ownLand = getOwnLandLandmarks(selfId);
           landmarks = [...getMapLandmarks(now), ...ownLand];
@@ -338,7 +373,7 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
     >
       <div className={`${small ? 'mb-1' : 'mb-2'} flex items-center justify-between gap-1`}>
         <span className="cursor-grab text-[10px] font-bold uppercase tracking-widest text-[hsl(174,59%,66%)]">
-          ⠿ {small ? 'Map' : 'Mini Map'}
+          ⠿ {inSpace ? (small ? 'Space' : 'Space Map') : small ? 'Map' : 'Mini Map'}
         </span>
         <div className="flex items-center">
           <Button
@@ -353,7 +388,7 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
           </Button>
         </div>
       </div>
-      {wx && small && (
+      {wx && !inSpace && small && (
         <div
           className="mb-1 flex items-center justify-between gap-1 rounded-md bg-foreground/5 px-1.5 py-0.5 text-[10px] text-foreground/90"
           title={`${wx.label} · ${wx.tempF}°F / ${wx.tempC}°C · ${wx.rainChance}% ${wx.tempF <= 32 ? 'snow' : 'rain'}`}
@@ -362,7 +397,7 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
           <span className="text-foreground/60">{wx.rainChance}% {wx.tempF <= 32 ? '❄' : '☂'}</span>
         </div>
       )}
-      {wx && !small && (
+      {wx && !inSpace && !small && (
         <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-foreground/5 px-2 py-1.5 text-xs text-foreground/90">
           <span className="font-semibold">{wx.icon} {wx.label}</span>
           <span className="font-bold">{wx.tempF}°F / {wx.tempC}°C</span>
@@ -387,17 +422,22 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
             <Plus className="h-3 w-3" />
           </Button>
           <span className={`text-center font-semibold text-foreground/80 ${small ? 'min-w-[2.25rem] text-[9px]' : 'min-w-[3.25rem] text-[10px]'}`}>
-            {formatDistance(MAP_RANGES_M[rangeIndex] * 2)}
+            {formatDistance(ranges[rangeIndex] * 2)}
           </span>
           <Button
             type="button" variant="ghost" size="icon" className={small ? 'h-5 w-5' : 'h-6 w-6'}
-            aria-label="Zoom out" onClick={() => zoom(1)} disabled={rangeIndex === MAP_RANGES_M.length - 1}
+            aria-label="Zoom out" onClick={() => zoom(1)} disabled={rangeIndex === ranges.length - 1}
           >
             <Minus className="h-3 w-3" />
           </Button>
         </div>
       </div>
-      {nav && small && (
+      {space && (
+        <div className={`rounded-md bg-foreground/5 px-1.5 py-1 font-semibold text-foreground/90 ${small ? 'mt-1 max-w-[140px] text-[10px]' : 'mt-2 max-w-[220px] text-xs md:max-w-[280px]'}`}>
+          {space.map((line) => <p key={line}>{line}</p>)}
+        </div>
+      )}
+      {nav && !inSpace && small && (
         <div
           className="mt-1 flex items-center justify-between gap-1 rounded-md bg-foreground/5 px-1.5 py-0.5 text-[10px] text-foreground/90"
           title={nav.homeDistanceM < 15 ? 'You are home' : `Home ${formatDistance(nav.homeDistanceM)} ${compassPoint(nav.homeBearing)} · ${formatBearing(nav.homeBearing)}`}
@@ -408,7 +448,7 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
           {nav.heading !== null && <span className="text-foreground/60">➤ {compassPoint(nav.heading)}</span>}
         </div>
       )}
-      {nav && !small && (
+      {nav && !inSpace && !small && (
         <div className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-foreground/5 px-2 py-1.5 text-xs text-foreground/90">
           <span className="font-semibold">
             🏠 {nav.homeDistanceM < 15
@@ -422,7 +462,7 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
       )}
       {!small && (
       <p className="mt-2 max-w-[220px] md:max-w-[280px] text-[10px] text-foreground/50">
-        North is up · ➤ you (pointing the way you face) · map width shown bottom-left · 🏠 home · 🚩 your land · 🌋 volcano · 🍺 bar · 🔥 fire pit (dim = cold) · 🐝 hive · 🥚 nest · ▲ mountain · violet = peers · amber = portals · gold = your boat · white = others' boats
+        {inSpace ? 'Seen from above · the bow is up · ▲ above you, ▼ below you · map width shown bottom-left · ☀ and your found star figures sit at the edge, on the way to them' : <>North is up · ➤ you (pointing the way you face) · map width shown bottom-left · 🏠 home · 🚩 your land · 🌋 volcano · 🍺 bar · 🔥 fire pit (dim = cold) · 🐝 hive · 🥚 nest · ▲ mountain · violet = peers · amber = portals · gold = your boat · white = others&rsquo; boats</>}
       </p>
       )}
     </div>

@@ -46,6 +46,10 @@ joystick that walk you about now steer her:
 - At the controls your view is outside the window, ahead of her beak and wider than on foot, with nothing of her in
   the way. High up it tips down a little, so the edge of the world stays in sight, until you look about yourself. The
   camera switch (V) shows the whole ship from behind instead. Letting go gives you back the view you had.
+- **The map becomes a chart of space** (the compass button) out there and on the Moon. You are in the middle with her
+  bow up, seen from above her decks: the Earth and the Moon to scale, how far above (▲) or below (▼) you they lie, and
+  the way to each in words. What is off the chart sits on its edge, on the way to it, and so do the Sun and the star
+  figures you have found. Zoom from 2 km to 36 km across. Back in the air it is the Earth's map again.
 - Hold E or "Let go" to leave the controls. She hovers where she is.
 - The screen shows her speed and height, and why she can't land. The keys are listed under Controls in the
   builder's Options tab.
@@ -237,6 +241,7 @@ seconds later, once that is settled.
   passed on as `rk`. The counts only go up and the higher wins, so the order news arrives in does not matter.
 - `src/lib/raven/ship/supplies.ts`: air, power and heat. Only the moment each was last full is kept and passed on
   (`ra`); the latest wins, so the gauges agree on every device. `useSurvival.ts` is what they do to you.
+- `src/lib/raven/ship/spaceChart.ts`: what the map shows off the Earth; drawn by `src/components/brain/spaceMapDraw.ts` in `MiniMapHUD.tsx`.
 - `src/lib/raven/ship/purse.ts`: what a day pays and when. It pays only through `awardTaskCredits` in `src/lib/credits.ts`.
 - `src/lib/raven/ship/shipDay.ts`: the hours (`shipClock`), the tasks and the food, one save per account on this device.
 - `src/lib/brain/footing.ts`: standing on something other than the Earth. A footing has its own frame, its own

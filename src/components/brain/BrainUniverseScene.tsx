@@ -677,7 +677,7 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
     try {
       const vf = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
       const vu = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-      setViewHeading(headingFromCamera([vf.x, vf.y, vf.z], [vu.x, vu.y, vu.z], source as [number, number, number], pose));
+      setViewHeading(headingFromCamera([vf.x, vf.y, vf.z], [vu.x, vu.y, vu.z], source as [number, number, number], pose), [vf.x, vf.y, vf.z]);
     } catch { /* heading is best-effort */ }
 
     // 4. Position camera at eye height above the body. Single source of
