@@ -98,7 +98,7 @@ export function PubGameLayer({
     if (nearTableId.startsWith('pub:screen:')) { setRemoteOpen(true); return; }
     // The Raven's door is a way out, not a game.
     if (isRavenDoorTable(nearTableId)) {
-      const shut = boardFromTavern();
+      const shut = boardFromTavern((why) => toast.message(why, { id: 'raven-door' }));
       if (shut) toast.message(shut, { id: 'raven-door' });
       return;
     }

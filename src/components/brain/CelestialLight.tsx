@@ -3,6 +3,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getEarthPose } from '@/lib/brain/earth';
 import { COSMO_COMPOUNDS } from '@/lib/brain/cosmoChemistry';
+import { footingAt, worldToEarthLocal } from '@/lib/brain/footing';
 import { renderGovernor } from '@/lib/brain/renderGovernor';
 import {
   MOONLIGHT_INTENSITY,
@@ -134,10 +135,12 @@ export function CelestialLight() {
 
     // Trace the rays only while there is light to block.
     const resting = latch.step(dt, renderGovernor.pressure() === 'strained');
+    // Out of the air there is still something to trace on the Moon and aboard a ship.
+    const grounded = ray.spaceMix > 0 && !!footingAt(worldToEarthLocal([camera.position.x, camera.position.y, camera.position.z], pose), pose);
     // Without the renderer's shadow pass the map is never redrawn, and an
     // old map would leave shadows behind as the Earth moves: trace nothing.
     const active = gl.shadowMap.enabled
-      && sunShadowActive({ light: ray.intensity, spaceMix: ray.spaceMix, resting });
+      && sunShadowActive({ light: ray.intensity, spaceMix: grounded ? 0 : ray.spaceMix, resting });
     const sh = dir.shadow;
     if (active !== tracing.current) {
       tracing.current = active;

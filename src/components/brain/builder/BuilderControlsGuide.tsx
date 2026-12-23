@@ -67,6 +67,8 @@ export const CONTROL_GROUPS: ControlGroup[] = [
       { does: 'Come down and land', keys: ['C'], also: 'Hold it, or the down button', touch: 'Hold the down button' },
       { does: 'Speed', keys: ['W', 'S'], also: 'or the joystick', touch: 'Joystick up and down' },
       { does: 'Turn', keys: ['A', 'D'], also: 'or the joystick', touch: 'Joystick left and right' },
+      { does: 'In space: tip her nose up or down', keys: ['Space', 'C'], also: 'or hold the up and down buttons', touch: 'Hold the up or down button' },
+      { does: 'In space: go faster, or slow down', keys: ['W', 'S'], also: 'She keeps her speed when you let go of the key', touch: 'Joystick up and down. She keeps her speed when you let go' },
       { does: 'Let go of the controls', keys: ['E'], also: 'Hold it, or hold "Let go"', touch: 'Press and hold "Let go"' },
     ],
   },
@@ -87,6 +89,7 @@ export const CONTROL_GROUPS: ControlGroup[] = [
     label: 'Fishing',
     controls: [
       { does: 'Cast, hook and reel', keys: ['F'], also: 'or the Cast button', touch: 'Tap the Cast button' },
+      { does: 'Borrow a rod', also: 'Hold the prompt at the rack by the village pond', touch: 'Hold the prompt at the rack by the village pond' },
       { does: 'Land a fish', also: 'Strike while the marker is in the gold', touch: 'Strike while the marker is in the gold' },
     ],
   },

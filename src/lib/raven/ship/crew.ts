@@ -14,7 +14,8 @@
  * reads the engineer and the co-pilot, your own reads the cook and life support.
  */
 import { EARTH_RADIUS, type Vec3 } from '@/lib/brain/earth';
-import type { ShipPose } from './berth';
+import { earthToShip, originOf, type ShipPose } from './berth';
+import { WORLDS, type World } from './worlds';
 import { BUNK_SPOTS, POST_SPOTS, type BunkId, type PostId } from './shipLayout';
 
 export type { PostId } from './shipLayout';
@@ -191,19 +192,77 @@ export class RavenCrew {
   }
 }
 
-/** How far (m) a place is, and how far round from her bow (rad, to starboard). */
+const d3 = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** How far (m) a place on the Earth is, and how far round from her bow (rad, to starboard). */
 export function bearingTo(pose: ShipPose, n: Vec3): { metres: number; turn: number } {
-  const d = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const at = originOf(pose);
   return {
-    metres: Math.acos(Math.max(-1, Math.min(1, d(pose.up, n)))) * EARTH_RADIUS,
-    turn: Math.atan2(d(n, pose.starboard), d(n, pose.heading)),
+    metres: Math.acos(Math.max(-1, Math.min(1, d3(at, n) / (Math.hypot(...at) || 1)))) * EARTH_RADIUS,
+    turn: Math.atan2(d3(n, pose.starboard), d3(n, pose.heading)),
   };
 }
 
+/** How far over a world that stands in the way (m, above where space begins) the way round it goes. */
+const ROUND_M = 300;
+
+/** Where to point her for another world: how far to its surface (m), how far round to starboard and how far up from her bow (rad). */
+export interface Sight { metres: number; turn: number; rise: number; /** The world in the way: the direction is the way round it. */ behind?: string }
+
+export function sightOf(pose: ShipPose, world: World): Sight {
+  const from = originOf(pose);
+  const to = world.frame().origin;
+  const past = Object.values(WORLDS).find((w) => w !== world)!;
+  const round = wayRound(from, to, past.frame().origin, past.radius + past.level + ROUND_M);
+  const p = earthToShip(pose, round ?? to);
+  return {
+    metres: Math.max(0, Math.hypot(from[0] - to[0], from[1] - to[1], from[2] - to[2]) - world.radius),
+    turn: Math.atan2(p.x, -p.z),
+    rise: Math.atan2(p.y, Math.hypot(p.x, p.z)),
+    ...(round && { behind: past.name }),
+  };
+}
+
+/** A point to steer for when the ball at `middle` stands between `from` and `to`: just over its edge, on the shorter way. Null when nothing does. */
+function wayRound(from: Vec3, to: Vec3, middle: Vec3, radius: number): Vec3 | null {
+  const out = minus(from, middle);
+  const r = Math.hypot(...out);
+  const up = out.map((v) => v / r) as Vec3;
+  const way = minus(to, from);
+  const far = Math.hypot(...way);
+  const sink = -dotOf(way, up) / far;
+  const edge = Math.sqrt(Math.max(0, 1 - (radius / r) ** 2));
+  // Nothing is in the way of a line that clears its edge. Inside `radius`, level is the edge.
+  if (sink <= (r > radius ? edge : 0) || far * sink < r - radius) return null;
+  let along = way.map((v, i) => v + up[i] * sink * far) as Vec3;
+  // Straight below: any way round will do.
+  if (Math.hypot(...along) < far * 1e-3) along = Math.abs(up[1]) < 0.9 ? [-up[1] * up[0], 1 - up[1] * up[1], -up[1] * up[2]] : [1 - up[0] * up[0], -up[0] * up[1], -up[0] * up[2]];
+  const l = Math.hypot(...along);
+  const down = r > radius ? edge : -0.25;
+  const level = Math.sqrt(1 - down * down);
+  return from.map((v, i) => v + 1000 * ((along[i] / l) * level - up[i] * down)) as Vec3;
+}
+
+const minus = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dotOf = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** "The Moon: 5.2 km, 40° to port, 15° up". */
+export function saySight(name: string, { metres, turn, rise, behind }: Sight): string {
+  const up = Math.round((rise * 180) / Math.PI / 5) * 5;
+  const deg = Math.round(Math.abs((turn * 180) / Math.PI) / 5) * 5;
+  const steep = Math.abs(up) > 80;
+  const way = [
+    steep || deg < 5 ? '' : deg > 175 ? 'astern' : `${deg}° to ${turn > 0 ? 'starboard' : 'port'}`,
+    Math.abs(up) < 5 ? '' : `${Math.abs(up)}° ${up > 0 ? 'up' : 'down'}`,
+  ].filter(Boolean).join(', ');
+  return `${name}: ${sayFar(metres)}, ${behind ? `round the ${behind}, ` : ''}${way || 'dead ahead'}`;
+}
+
+const sayFar = (metres: number) => (metres < 1000 ? `${Math.round(metres / 10) * 10} m` : `${(metres / 1000).toFixed(1)} km`);
+
 export function sayBearing({ metres, turn }: { metres: number; turn: number }): string {
-  const far = metres < 1000 ? `${Math.round(metres / 10) * 10} m` : `${(metres / 1000).toFixed(1)} km`;
   if (metres < 40) return 'right below';
   const deg = Math.round(Math.abs((turn * 180) / Math.PI) / 5) * 5;
   const way = deg < 5 ? 'dead ahead' : deg > 175 ? 'astern' : `${deg}° to ${turn > 0 ? 'starboard' : 'port'}`;
-  return `${far}, ${way}`;
+  return `${sayFar(metres)}, ${way}`;
 }

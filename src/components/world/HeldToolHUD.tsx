@@ -18,6 +18,9 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { FightBar, castLabel, castText, fishingLine, useFishing } from '@/components/brain/sea/FishingHud';
 import { getCrewRole } from '@/lib/brain/sea/crew';
 import { castSpotFor, handFloat, handRodPress, isFishingRod, putHandRodAway, tickHandRod } from '@/lib/brain/sea/handRod';
+import { returnPondRod, returnPondRodIfFar } from '@/lib/brain/nature/pondRods';
+import { getEarthPose, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/earth';
+import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { ROAD_BLOCK_PRICE_SWARM } from '@/lib/world/roads';
 import { toolIconFor } from '@/components/world/toolIcon';
 import { Button } from '@/components/ui/button';
@@ -165,6 +168,11 @@ function FishingRodHUD({ selfId, held, label, color }: { selfId: string; held: H
   useEffect(() => {
     const look = () => {
       tickHandRod(selfId);
+      const pos = getBrainPhysics().getBody(selfId)?.pos;
+      if (pos && returnPondRodIfFar(worldPosToLocalNormal([pos[0], pos[1], pos[2]], getEarthPose()) as Vec3)) {
+        toast.message('The rod went back to the pond', { id: 'fishing-rod' });
+        return;
+      }
       const at = handFloat() ? null : castSpotFor(selfId);
       setReady(at && at.ok === false ? at.reason : null);
     };
@@ -185,6 +193,7 @@ function FishingRodHUD({ selfId, held, label, color }: { selfId: string; held: H
   }, [press]);
   const onDrop = async () => {
     putHandRodAway();
+    if (returnPondRod()) return;
     await dropHeldToolOnGround(held, selfId);
     setHeldTool(null);
     setToolTarget(null);
@@ -218,7 +227,7 @@ function FishingRodHUD({ selfId, held, label, color }: { selfId: string; held: H
         <span className="flex h-5 w-5 items-center justify-center rounded-full border border-border/50" style={{ backgroundColor: color }} aria-hidden="true">
           <Fish className="h-3 w-3 text-foreground/80" />
         </span>
-        <Button type="button" size="icon" variant="ghost" onClick={onDrop} className="h-6 w-6" aria-label={`Drop ${label}`} title="Drop rod">
+        <Button type="button" size="icon" variant="ghost" onClick={onDrop} className="h-6 w-6" aria-label={held.borrowed ? `Put the ${label} back` : `Drop ${label}`} title={held.borrowed ? 'Put it back' : 'Drop rod'}>
           <X className="h-3 w-3" />
         </Button>
       </div>

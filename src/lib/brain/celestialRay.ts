@@ -35,7 +35,7 @@
  * learned.
  */
 import { COSMO_COMPOUNDS, hexToRgb01 } from './cosmoChemistry';
-import { EARTH_RADIUS, type EarthPose, type Vec3 } from './earth';
+import { EARTH_RADIUS, MOON_RADIUS, type EarthPose, type Vec3 } from './earth';
 import { skyCadenceAt } from './skyCadence';
 
 /** Directional strength of full, high sunlight in the scene's light units. */
@@ -145,6 +145,15 @@ export function moonlightColor(): [number, number, number] {
   return moonColorCache;
 }
 
+/** How much of the Sun a viewer in space sees past a world: 0 behind it, 1 clear of it. */
+function sunPast(from: Position, toSun: Vec3, centre: Vec3, radius: number): number {
+  const c: Vec3 = [centre[0] - from[0], centre[1] - from[1], centre[2] - from[2]];
+  const along = dot(c, toSun);
+  if (along <= 0) return 1;
+  const off = Math.sqrt(Math.max(0, dot(c, c) - along * along));
+  return smoothstep(radius * 0.96, radius, off);
+}
+
 /** The one celestial ray a viewer at world `position` receives under `pose`. */
 export function celestialRayAt(
   position: Position,
@@ -171,10 +180,16 @@ export function celestialRayAt(
   // Moonlight only counts once sunlight and the bright sky have gone.
   const dusk = 1 - smoothstep(SIN_DUSK_NAUTICAL, SIN_DUSK_CIVIL, cadence.solarElevation);
 
-  const sunIntensity = SUNLIGHT_INTENSITY * cadence.daylight;
-  const moonIntensity = MOONLIGHT_INTENSITY * moonOutput * moonUp * dusk;
-  // daylight is 0 wherever dusk is above 0, so exactly one term is live.
-  const source: RaySource = cadence.daylight > 0 ? 'sun' : 'moon';
+  // Out of the air there is no horizon: the Sun shines unless a world stands in front of it.
+  const { spaceMix } = cadence;
+  const daylight = spaceMix > 0
+    ? cadence.daylight * (1 - spaceMix)
+      + spaceMix * sunPast(position, toSun, pose.center, EARTH_RADIUS) * sunPast(position, toSun, pose.moon, MOON_RADIUS)
+    : cadence.daylight;
+  const sunIntensity = SUNLIGHT_INTENSITY * daylight;
+  const moonIntensity = MOONLIGHT_INTENSITY * moonOutput * moonUp * dusk * (1 - spaceMix);
+  // Inside the air daylight is 0 wherever dusk is above 0, so exactly one term is live.
+  const source: RaySource = daylight > 0 && sunIntensity >= moonIntensity ? 'sun' : 'moon';
   const sunColor = hexToRgb01(COSMO_COMPOUNDS.sun.color);
   return {
     source,
@@ -190,6 +205,6 @@ export function celestialRayAt(
     solarElevation: cadence.solarElevation,
     lunarElevation,
     spaceMix: cadence.spaceMix,
-    daylight: cadence.daylight,
+    daylight,
   };
 }

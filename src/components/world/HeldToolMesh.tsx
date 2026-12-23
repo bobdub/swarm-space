@@ -13,11 +13,13 @@ import * as THREE from 'three';
 import { getHeldTool, subscribeHeldTool, type HeldTool } from '@/lib/world/heldToolStore';
 import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import { getToolAny } from '@/lib/brain/toolCatalog';
+import { facingForward } from '@/lib/brain/facing';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { EARTH_RADIUS, EYE_LIFT, earthLocalToWorld, getEarthPose, getEarthPoseTime } from '@/lib/brain/earth';
 import { getFishing } from '@/lib/brain/sea/fishing';
 import { handFloat, isFishingRod } from '@/lib/brain/sea/handRod';
 import { waterLevelAt } from '@/lib/brain/waterLevel';
+import { FishingRodModel, ROD_TIP_M } from '@/components/world/FishingRodModel';
 import { subscribeSwingFx } from '@/lib/world/swingFxBus';
 
 interface Props {
@@ -66,8 +68,9 @@ export function HeldToolMesh({ selfId }: Props) {
     let up: [number, number, number];
     let anchor: [number, number, number];
 
-    if (bp && basis?.forward && basis?.up) {
-      fwd = [basis.forward[0], basis.forward[1], basis.forward[2]];
+    const facing = facingForward(intent);
+    if (bp && facing && basis?.up) {
+      fwd = facing;
       up = [basis.up[0], basis.up[1], basis.up[2]];
       anchor = [bp[0] + up[0] * EYE_LIFT, bp[1] + up[1] * EYE_LIFT, bp[2] + up[2] * EYE_LIFT];
     } else {
@@ -162,23 +165,11 @@ export function HeldToolMesh({ selfId }: Props) {
 
 /** The rod: a long tapering pole held out over the water. */
 function RodInHand({ tipRef }: { tipRef: React.RefObject<THREE.Group> }) {
-  const L = 1.7;
   return (
     // The pivot tips tools forward for a chop; a rod points up and ahead.
     <group rotation={[-0.55, 0, 0]}>
-      <mesh position={[0, L / 2 - 0.25, 0]} castShadow>
-        <cylinderGeometry args={[0.006, 0.018, L, 8]} />
-        <meshStandardMaterial color="#b98a4a" roughness={0.7} />
-      </mesh>
-      <mesh position={[0, -0.18, 0]}>
-        <cylinderGeometry args={[0.024, 0.026, 0.24, 10]} />
-        <meshStandardMaterial color="#5a3a22" roughness={0.9} />
-      </mesh>
-      <mesh position={[0, -0.02, 0.04]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.035, 0.035, 0.03, 14]} />
-        <meshStandardMaterial color="#8d949c" metalness={0.7} roughness={0.35} />
-      </mesh>
-      <group ref={tipRef} position={[0, L - 0.25, 0]} />
+      <FishingRodModel />
+      <group ref={tipRef} position={[0, ROD_TIP_M, 0]} />
     </group>
   );
 }
