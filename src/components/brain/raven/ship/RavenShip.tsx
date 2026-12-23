@@ -94,7 +94,7 @@ export function RavenShip({ landed, scene, motion, showering }: { landed: Berth 
   return (
     <group name="the-raven">
       <Baked build={() => drawing.parts} deps={[drawing]} />
-      <Baked build={() => (landed ? landingParts((x, z) => groundUnderShip(landed.pose, x, z), landed.rampLength) : flyingParts())} deps={[landed]} />
+      <Baked build={() => (landed ? landingParts((x, z) => groundUnderShip(landed.pose, x, z, landed.world), landed.rampLength) : flyingParts())} deps={[landed]} />
       {showering && <Water motion={motion} />}
       <Baked build={() => chestParts(chestOpen)} deps={[chestOpen]} />
       <Baked build={() => [...(scene ? starChart(scene) : []), ...jobLamps(lamps)]} deps={[chart, lamps]} />

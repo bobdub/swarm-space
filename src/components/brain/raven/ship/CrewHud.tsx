@@ -12,8 +12,9 @@ import { mendLife } from '@/lib/brain/life/lifeStore';
 import { moveInput } from '@/lib/brain/moveInput';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import {
-  CREW_MAX, LIFE_SUPPORT_PER_S, POSTS, bearingTo, postName, sayBearing, type CrewMember, type PostId,
+  CREW_MAX, LIFE_SUPPORT_PER_S, POSTS, bearingTo, postName, sayBearing, saySight, sightOf, type CrewMember, type PostId,
 } from '@/lib/raven/ship/crew';
+import { WORLDS } from '@/lib/raven/ship/worlds';
 import { SLEEP_MEND_PER_S, shipClock, type ShipDayLog } from '@/lib/raven/ship/shipDay';
 import { saySlept } from './ShipDayCard';
 import type { PilotNote, RavenFlight } from '@/lib/raven/ship/flight';
@@ -39,20 +40,35 @@ export function groundCall(why: PilotNote): string {
 /** Where the navigator is taking her, as seen from her bow. */
 export function courseLine(raven: RavenFlight): string | null {
   const c = raven.crew.course();
-  return c && `${c.name}: ${sayBearing(bearingTo(raven.now().pose, c.n))}`;
+  if (!c) return null;
+  // Out in space, and to the Moon, the way there is a line through the sky: the pilot sees it anyway in space.
+  if (c.name === TO_MOON) return raven.inSpace() || raven.world().id === 'moon' ? null : saySight(TO_MOON, sightOf(raven.now().pose, WORLDS.moon));
+  return raven.inSpace() || raven.world().id === 'moon' ? null : `${c.name}: ${sayBearing(bearingTo(raven.now().pose, c.n))}`;
+}
+/** The course that leads off the map. */
+const TO_MOON = 'The Moon';
+
+/** In space, and around the Moon: where to find the other world. */
+export function skyLine(raven: RavenFlight): string | null {
+  const here = raven.world();
+  if (!raven.inSpace() && here.id === 'earth') return null;
+  const other = here.id === 'moon' ? WORLDS.earth : WORLDS.moon;
+  return saySight(`The ${other.name}`, sightOf(raven.now().pose, other));
 }
 
 interface Seen {
   aboard: boolean;
   underWay: boolean;
   canReturn: boolean;
+  /** On the Moon, with no ship there and no place aboard her. */
+  stranded: boolean;
   pilot: string | null;
   crew: readonly CrewMember[];
 }
 
 /** Watches the ship twice a second, mends Health while life support is worked, and tells the news. */
 export function useCrewWatch(raven: RavenFlight): Seen {
-  const [seen, setSeen] = useState<Seen>({ aboard: false, underWay: false, canReturn: false, pilot: null, crew: [] });
+  const [seen, setSeen] = useState<Seen>({ aboard: false, underWay: false, canReturn: false, stranded: false, pilot: null, crew: [] });
   const old = useRef<Seen | null>(null);
   useEffect(() => {
     old.current = null;
@@ -63,7 +79,7 @@ export function useCrewWatch(raven: RavenFlight): Seen {
       const dt = Math.min(2, (now - last) / 1000);
       last = now;
       const next: Seen = {
-        aboard: raven.aboard() !== null, underWay: raven.voyage() !== null, canReturn: raven.canReturn(), pilot: raven.pilot(),
+        aboard: raven.aboard() !== null, underWay: raven.voyage() !== null, canReturn: raven.canReturn(), stranded: raven.onMoon() && !raven.canReturn() && !(raven.landed() && raven.world().id === 'moon'), pilot: raven.pilot(),
         crew: raven.crew.aboard().map((m) => ({ ...m })),
       };
       if (next.aboard && next.underWay && raven.crew.manned('life')) mendLife(LIFE_SUPPORT_PER_S * dt);
@@ -77,7 +93,7 @@ export function useCrewWatch(raven: RavenFlight): Seen {
         for (const m of was.crew) if (!m.self && !next.crew.some((o) => o.id === m.id)) toast.message(`${crewName(m.id)} left the ship`, { id: `raven-crew-${m.id}` });
         const mine = next.crew.find((m) => m.self)?.id;
         if (was.pilot !== next.pilot && was.pilot !== mine && next.pilot !== mine) {
-          if (next.pilot) toast.message(`${crewName(next.pilot)} has the controls`, { id: 'raven-pilot' });
+          if (next.pilot) toast.message(`${crewName(next.pilot)} has the controls`, { id: 'raven-pilot', description: undefined });
           else if (next.underWay && was.pilot) {
             toast.message(`${crewName(was.pilot)} let go of the controls`, {
               id: 'raven-pilot', description: raven.landed() ? 'The front console is free.' : 'She is holding steady. The front console is free.',
@@ -136,18 +152,20 @@ export function CrewCard({ seen, open, onToggle }: { seen: Seen; open: boolean; 
   );
 }
 
-/** Places a navigator can set a course for: the nearest of each kind. */
-function places(raven: RavenFlight): MapLandmark[] {
+/** Places a navigator can set a course for: the Moon, and the nearest of each kind. None out in space, where both worlds are in sight. */
+function places(raven: RavenFlight): Pick<MapLandmark, 'key' | 'label' | 'n'>[] {
+  if (raven.inSpace() || raven.world().id === 'moon') return [];
   const { pose } = raven.now();
   const near = getMapLandmarks().map((m) => ({ m, d: bearingTo(pose, m.n).metres })).sort((a, b) => a.d - b.d);
   const seen = new Set<string>();
-  return near.filter(({ m }) => !seen.has(m.label) && seen.add(m.label)).slice(0, 8).map(({ m }) => m);
+  const moon = { key: 'moon', label: TO_MOON, n: [0, 1, 0] as [number, number, number] };
+  return [moon, ...near.filter(({ m }) => !seen.has(m.label) && seen.add(m.label)).slice(0, 8).map(({ m }) => m)];
 }
 
 /** The panel of the post you hold, in the pilot's own place on the screen. */
 export function PostPanel({ raven, post, underWay, mobile }: { raven: RavenFlight; post: PostId; underWay: boolean; mobile: boolean }) {
   const [, tick] = useState(0);
-  const [marks, setMarks] = useState<MapLandmark[]>([]);
+  const [marks, setMarks] = useState<ReturnType<typeof places>>([]);
   useEffect(() => {
     const look = () => {
       if (post === 'navigator') setMarks(places(raven));
@@ -161,8 +179,8 @@ export function PostPanel({ raven, post, underWay, mobile }: { raven: RavenFligh
   const { pose, rampLength } = raven.now();
   const course = raven.crew.course();
   const state = !underWay ? 'Waiting for a pilot'
-    : post === 'navigator' ? courseLine(raven) ?? 'No course set'
-    : post === 'lookout' ? (rampLength > 0 ? 'On the ground' : groundCall(raven.groundBelow()))
+    : post === 'navigator' ? skyLine(raven) ?? courseLine(raven) ?? 'No course set'
+    : post === 'lookout' ? (rampLength > 0 ? 'On the ground' : raven.inSpace() ? 'Nothing below but stars' : groundCall(raven.groundBelow()))
     : POSTS.find((p) => p.id === post)!.doing;
   return (
     <div
@@ -181,7 +199,7 @@ export function PostPanel({ raven, post, underWay, mobile }: { raven: RavenFligh
                 key={m.key}
                 type="button"
                 aria-pressed={on}
-                title={sayBearing(bearingTo(pose, m.n))}
+                title={m.label === TO_MOON ? saySight(TO_MOON, sightOf(pose, WORLDS.moon)) : sayBearing(bearingTo(pose, m.n))}
                 onClick={() => { raven.crew.setCourse(on ? null : m.n, m.label, getEarthPoseTime()); tick((n) => n + 1); }}
                 className={`min-h-11 rounded-lg border px-3 text-xs font-semibold sm:min-h-9 ${on ? 'border-[#ffc56a] bg-[#4a3a26] text-[#ffc56a]' : 'border-[#6b5230] bg-[#2d241a]/95 text-[#ffd9a0]'}`}
               >
@@ -257,6 +275,21 @@ export function ReturnCard({ raven, mobile }: { raven: RavenFlight; mobile: bool
       <span>The Raven is still under way</span>
       <button type="button" onClick={() => raven.comeBack()} className="ml-2 min-h-11 shrink-0 rounded-lg bg-[#c9983f] px-3 font-semibold text-[#1a130d]">Go back aboard</button>
       <button type="button" aria-label="Stay here" onClick={() => raven.forgetPlace()} className="flex h-11 w-11 shrink-0 items-center justify-center text-[#d2bf9f]"><X className="h-4 w-4" /></button>
+    </div>
+  );
+}
+
+/** The Raven went without you, and you have no place aboard: the one other way off the Moon. */
+export function StrandedCard({ mobile, toVillage }: { mobile: boolean; toVillage: () => void }) {
+  return (
+    <div
+      data-raven-stranded=""
+      data-no-look="true"
+      className="absolute left-1/2 z-[70] flex w-max max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-1 rounded-xl border border-[#6b5230] bg-[#1a130d]/95 p-1 pl-3 text-sm text-[#f6ecd9]"
+      style={{ bottom: `calc(env(safe-area-inset-bottom, 0px) + ${mobile ? '16.5rem' : '5.5rem'})` }}
+    >
+      <span>The Raven has left the Moon</span>
+      <button type="button" onClick={toVillage} className="ml-2 min-h-11 shrink-0 rounded-lg bg-[#c9983f] px-3 font-semibold text-[#1a130d]">Back to the village</button>
     </div>
   );
 }

@@ -2,15 +2,16 @@
  * PilotControls — flying The Raven. The keys and the joystick that walk you
  * about steer her while you are at her controls: ahead and astern, and to
  * either side to turn. Space or the up button climbs, C or the down button
- * comes down, and close to open ground she lands. Holding E, or the button,
- * lets go; she hovers where she is.
+ * comes down, and close to open ground she lands. Out in space the same two
+ * tip her nose up and down, and she keeps the speed you leave her at. Holding
+ * E, or the button, lets go; she stops and hovers where she is.
  */
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { HoldProgressRing } from '@/components/ui/HoldProgressRing';
 import { usePressAndHold } from '@/hooks/usePressAndHold';
 import { moveInput } from '@/lib/brain/moveInput';
-import { courseLine, groundCall } from './CrewHud';
+import { courseLine, groundCall, skyLine } from './CrewHud';
 import { PILOT_NOTES, type PilotNote, type RavenFlight } from '@/lib/raven/ship/flight';
 
 const KEYS: Record<string, 'ahead' | 'astern' | 'port' | 'starboard' | 'up' | 'down'> = {
@@ -31,7 +32,7 @@ type Held = Partial<Record<(typeof KEYS)[string], boolean>>;
 export function PilotControls({ raven, mobile }: { raven: RavenFlight; mobile: boolean }) {
   const held = useRef<Held>({});
   const button = useRef(0);
-  const [read, setRead] = useState({ speed: 0, climb: 0, height: 0, landed: true, note: null as PilotNote, course: null as string | null, call: null as string | null });
+  const [read, setRead] = useState({ speed: 0, climb: 0, height: 0, landed: true, space: false, sky: null as string | null, note: null as PilotNote, course: null as string | null, call: null as string | null });
   const leave = usePressAndHold(() => raven.leaveControls(), { durationMs: LEAVE_MS });
   const [keyHold, setKeyHold] = useState(0);
 
@@ -85,8 +86,8 @@ export function PilotControls({ raven, mobile }: { raven: RavenFlight; mobile: b
       }
       if (frame++ % 8 === 0) {
         const now = raven.readout();
-        const call = !now.landed && raven.crew.manned('lookout') ? groundCall(raven.groundBelow()) : null;
-        setRead({ ...now, note: raven.note(), course: courseLine(raven), call });
+        const call = !now.landed && !now.space && raven.crew.manned('lookout') ? groundCall(raven.groundBelow()) : null;
+        setRead({ ...now, sky: skyLine(raven), note: raven.note(), course: courseLine(raven), call });
       }
       raf = requestAnimationFrame(loop);
     };
@@ -133,8 +134,9 @@ export function PilotControls({ raven, mobile }: { raven: RavenFlight; mobile: b
       >
         {note && <p role="status" className="rounded-lg bg-[#1a130d]/85 px-3 py-1.5 text-sm">{note}</p>}
         <p className="rounded-lg bg-[#1a130d]/75 px-3 py-1 text-sm tabular-nums">
-          {read.landed ? 'On the ground' : `${Math.round(read.speed * 3.6)} km/h · ${Math.round(read.height)} m up`}
+          {read.landed ? 'On the ground' : `${Math.round(read.speed * 3.6)} km/h · ${read.space && read.height >= 1000 ? `${(read.height / 1000).toFixed(1)} km` : `${Math.round(read.height)} m`} up`}
         </p>
+        {read.sky && <p data-raven-sky="" className="rounded-lg bg-[#1a130d]/75 px-3 py-1 text-sm tabular-nums text-[#ffc56a]">{read.sky}</p>}
         {read.course && <p data-raven-course="" className="rounded-lg bg-[#1a130d]/75 px-3 py-1 text-sm tabular-nums text-[#ffc56a]">{read.course}</p>}
         {read.call && <p className="rounded-lg bg-[#1a130d]/75 px-3 py-1 text-xs">Lookout: {read.call}</p>}
       </div>
@@ -143,8 +145,8 @@ export function PilotControls({ raven, mobile }: { raven: RavenFlight; mobile: b
         data-no-look="true"
         className="absolute right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+6.25rem)] z-[90] flex h-11 w-28 items-center justify-center gap-1"
       >
-        {lift(1, 'Climb (Space)', <ChevronUp className="h-5 w-5" />)}
-        {lift(-1, 'Come down (C)', <ChevronDown className="h-5 w-5" />)}
+        {lift(1, read.space ? 'Nose up (Space)' : 'Climb (Space)', <ChevronUp className="h-5 w-5" />)}
+        {lift(-1, read.space ? 'Nose down (C)' : 'Come down (C)', <ChevronDown className="h-5 w-5" />)}
       </div>
       <button
         type="button"

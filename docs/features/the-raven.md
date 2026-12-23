@@ -21,7 +21,7 @@ joystick that walk you about now steer her:
   boat's wheel; the keys are there if you prefer them.
 - Over open, fairly flat, dry ground she lands, puts down her legs and ramp, and you can walk off. If she
   can't land there, she says why.
-- She rises over hills, trees and houses by herself, and stops climbing at the edge of the air.
+- She rises over hills, trees and houses by herself. Keep climbing past 240 m and she is in space.
 - Hold E or "Let go" to leave the controls. She hovers where she is.
 - The screen shows her speed and height, and why she can't land. The keys are listed under Controls in the
   builder's Options tab.
@@ -29,6 +29,23 @@ joystick that walk you about now steer her:
   anyone aboard can take over.
 - With nobody aboard she flies herself home: after 2 minutes in the air, or 20 minutes on the ground.
 - Reload the page aboard, and within 15 minutes you are back where you stood.
+
+## To the Moon
+
+Climb past 240 m and she lets go of level flight. W and S now add and take off speed, and she keeps what she
+has when you let go; A and D turn her, and Space and C (or the two buttons) lift and lower her nose. She is
+faster the farther out she is, up to 324 km/h, so the Moon is a minute or two away. The pilot's line says how
+far it is and which way: point her at it, or let the navigator choose "The Moon".
+
+- **The floor stays the floor**, whichever way she points. Walk about, cook, sleep and talk as before. The day
+  aboard keeps the village's hours, and the button by the back door still takes you home.
+- **Coming down** to the Moon or the Earth she slows, and rights herself with the ground below. Then hold C
+  over a flat place, as anywhere else.
+- **On the Moon** you walk down the ramp onto its real ground. You weigh a sixth, so a jump goes high and slow.
+  Craters are where you see them, the Sun throws your shadow, and the Earth hangs in the sky of the near side.
+  There is no building there yet.
+- **She waits** while anyone walks on the Moon. If she has gone without you, "Go back aboard" or "Back to the
+  village" gets you off it.
 
 ## A crew of seven
 
@@ -124,13 +141,20 @@ in the bar (`docs/features/world-clock.md`).
 - `src/lib/raven/ship/stewPot.ts`: the pot. Bowls put in and eaten, counted per device under a random id and
   passed on as `rk`. The counts only go up and the higher wins, so the order news arrives in does not matter.
 - `src/lib/raven/ship/shipDay.ts`: the hours (`shipClock`), the tasks and the food, one save per account on this device.
+- `src/lib/brain/footing.ts`: standing on something other than the Earth. A footing has its own frame, its own
+  up and its own gravity, and the physics steps a body inside it. The Moon is one, always; the ship is one while
+  she carries her own gravity (`ShipPose.origin` is set). The camera, the avatars and the shadows ask it which
+  way is up. Add a new place to stand here, not in the physics.
+- `src/lib/brain/moon.ts`: the Moon's shape, craters and ground. `moonGeometry.ts` draws the very triangles
+  that `moonGroundAt` stands you on.
+- `src/lib/raven/ship/worlds.ts`: what the flight knows of a world it can land on. Space begins at its `level`.
 - `src/lib/raven/ship/shipDeck.ts`: registers her with `sea/deckSupport.ts`, the same surfaces as the jetty,
   the boats and the pub's upstairs, so the floor, other people's feet and the camera agree.
 - `src/components/brain/raven/ship/`: the drawing, baked into a few meshes. Windows are real gaps in the
   hull. Lamplight is part of her material; do not add point lights, which every surface in the world pays for.
 - Wild trees and boulders keep clear of her berth (`isUnderRaven` in `nature/wildLand.ts`).
 
-Not yet: space, and rewards for the ship's day. The tavern has no room aboard yet, so
+Not yet: air, power and heat that run down in space, and rewards for the ship's day. The tavern has no room aboard yet, so
 its story is told in the ship log.
 
 ## Switching it off

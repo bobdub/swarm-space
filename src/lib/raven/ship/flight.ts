@@ -9,8 +9,14 @@
  *   latest epoch wins; in a tie the smaller peer id does. A pilot who goes
  *   silent for PILOT_SILENT_S has let go: she hovers and anyone may take over.
  * - Everyone who knows where she is passes it on, so she outlives her pilot.
- * - She is always level. She climbs over rising ground and treetops by
- *   herself, and lands only on dry, fairly flat ground with room for her.
+ * - Low over the Earth or the Moon (`worlds.ts`) she is level. She climbs
+ *   over rising ground and treetops by herself, and lands only on dry, fairly
+ *   flat ground with room for her.
+ * - Higher up is space: she points wherever the pilot turns her and keeps her
+ *   speed until told otherwise. From there on she carries her own gravity, so
+ *   the floor stays the floor (`shipFooting` in `shipDeck.ts`). Coming down to
+ *   a world she slows, and rights herself with it below her.
+ * - Near the Moon she is reckoned in the Moon's own frame, and goes with it.
  * - With nobody aboard she flies herself home to the berth after a while.
  * - Whoever stands aboard moves with her as one rigid piece each physics tick,
  *   so walking about in flight is the same as on the ground. They send where
@@ -21,19 +27,22 @@
  *   ramp. Whoever drops out on the way may come back to the same voyage.
  */
 import {
-  ATMOSPHERE_RADIUS, BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, earthLocalToWorld, getEarthPose, getEarthPoseTime,
+  BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, MOON_RADIUS, earthLocalToWorld, getEarthPose, getEarthPoseTime,
   quatRotate, worldPosToLocalNormal, type Vec3,
 } from '@/lib/brain/earth';
+import { BODY_LIFT_M, dirFromFrame, dirToFrame, fromFrame, toFrame, worldToEarthLocal } from '@/lib/brain/footing';
+import { MOON_REACH_M, moonFrame } from '@/lib/brain/moon';
 import { blockWorldPos, getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { deckElevationAt } from '@/lib/brain/sea/deckSupport';
 import { starboardOf, travel } from '@/lib/brain/sea/dockSite';
 import type { UqrcPhysics } from '@/lib/brain/uqrcPhysics';
 import { waterLevelAt } from '@/lib/brain/waterLevel';
-import { BELLY_T, earthToShip, getRavenBerth, shipToEarth, standAt, type Berth, type ShipPose, type Stand } from './berth';
+import { BELLY_T, earthToShip, getRavenBerth, originOf, shipToEarth, standAt, type Berth, type ShipPose, type Stand } from './berth';
 import { COPILOT_BOOST, CREW_MAX, ENGINEER_BOOST, RavenCrew, type Course, type CrewWire } from './crew';
 import { StewPot, type PotWire } from './stewPot';
-import { BOW_Z, BUNK_SPOTS, CEILING, HELM, STERN_Z, hullHalfWidthAt, type BunkId } from './shipLayout';
+import { BOW_Z, BUNK_SPOTS, CEILING, HELM, STERN_Z, isInside, type BunkId } from './shipLayout';
+import { MOON_FAR_M, MOON_NEAR_M, SPACE_EDGE_M, WORLDS, type World, type WorldId } from './worlds';
 
 // ── Wire format ─────────────────────────────────────────────────────
 
@@ -45,10 +54,10 @@ export interface RavenWire {
   b: string;
   /** 1 while they are at the controls. */
   m: 0 | 1;
-  /** Under her origin (Earth-local unit normal), and her heading (unit tangent). */
+  /** Under her origin (unit normal in her world's frame), and her heading (unit tangent; in space, where she points). */
   n: Vec3;
   h: Vec3;
-  /** Her deck's distance from the Earth's centre (m). */
+  /** Her deck's distance from her world's centre (m). */
   r: number;
   /** Speed ahead and climb (m/s), and turn to starboard (rad/s). */
   v: number;
@@ -61,6 +70,12 @@ export interface RavenWire {
   s: number;
   /** Back at her berth: the voyage is over. */
   o?: 1;
+  /** Reckoned from the Moon, not the Earth. */
+  k?: 'm';
+  /** Still righting herself: how far she leans from level (rad, about an axis in her world's frame). */
+  i?: Vec3;
+  /** In space: her own up, where she is really going (m/s), and how fast her nose comes up (rad/s). */
+  f?: { u: Vec3; d: Vec3; q: number };
 }
 
 /** Where a player stands aboard, in the ship frame. */
@@ -82,13 +97,38 @@ export function decodeRaven(raw: unknown, now: number): RavenWire | null {
   const o = raw as Record<string, unknown>;
   if (typeof o.b !== 'string' || !o.b || o.b.length >= 128) return null;
   if (!within(o.e, 1, (now + AHEAD_S) * 10) || !within(o.t, 0, now + AHEAD_S) || !within(o.s, 0, now + AHEAD_S)) return null;
-  if (!isUnit(o.n) || !isUnit(o.h) || Math.abs(dot(o.n, o.h)) > 1e-3) return null;
-  if (!within(o.r, EARTH_RADIUS - 5, EARTH_RADIUS + 2000)) return null;
-  if (!within(o.v, -SPEED_MAX, SPEED_MAX) || !within(o.c, -LIFT_HARD, LIFT_HARD) || !within(o.w, -2, 2) || !within(o.l, 0, 25)) return null;
+  if (!isUnit(o.n) || !isUnit(o.h) || (o.f === undefined && Math.abs(dot(o.n, o.h)) > 1e-3)) return null;
+  const world = WORLDS[o.k === 'm' ? 'moon' : 'earth'];
+  const free = o.f === undefined ? null : decodeFree(o.f, o.h);
+  if (free === undefined) return null;
+  const top = !free ? world.radius + world.level + 100 : world.id === 'moon' ? MOON_FAR_M + 200 : SPACE_EDGE_M + 200;
+  if (!within(o.r, world.radius - 10, top)) return null;
+  const lean = o.i;
+  if (lean !== undefined && !(Array.isArray(lean) && lean.length === 3 && lean.every((x) => within(x, -4, 4)))) return null;
+  const most = free ? SPACE_MAX : SPEED_MAX;
+  if (!within(o.v, -most, most) || !within(o.c, -LIFT_HARD, LIFT_HARD) || !within(o.w, -2, 2) || !within(o.l, 0, 25)) return null;
   return {
-    e: o.e, b: o.b, m: o.m === 1 ? 1 : 0, n: norm(o.n), h: norm(tangentAt(o.h, o.n)), r: o.r, v: o.v, c: o.c, w: o.w, l: o.l, t: o.t, s: o.s,
+    e: o.e, b: o.b, m: o.m === 1 ? 1 : 0, n: norm(o.n), h: free ? norm(o.h) : norm(tangentAt(o.h, o.n)), r: o.r, v: o.v, c: o.c, w: o.w, l: o.l, t: o.t, s: o.s,
     ...(o.o === 1 ? { o: 1 as const } : {}),
+    ...(world.id === 'moon' ? { k: 'm' as const } : {}),
+    ...(lean ? { i: lean as Vec3 } : {}),
+    ...(free ? { f: free } : {}),
   };
+}
+
+/** Undefined when it makes no sense. */
+function decodeFree(raw: unknown, h: Vec3): RavenWire['f'] {
+  const { u, d, q } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  if (!isUnit(u) || Math.abs(dot(u, h)) > 1e-3 || !within(q, -2, 2)) return undefined;
+  if (!Array.isArray(d) || d.length !== 3 || !d.every((x) => within(x, -2 * SPACE_MAX, 2 * SPACE_MAX))) return undefined;
+  return { u: norm(tangentAt(u, h)), d: d as Vec3, q };
+}
+
+/** Where a player walks on the Moon: their body's centre in its frame. */
+export function decodeMoonwalk(raw: unknown): Vec3 | null {
+  if (!Array.isArray(raw) || raw.length !== 3 || !raw.every(isNum)) return null;
+  const p = raw as Vec3;
+  return within(Math.hypot(...p), MOON_RADIUS - 10, MOON_RADIUS + MOON_REACH_M) ? p : null;
 }
 
 export function decodeAboard(raw: unknown): AboardWire | null {
@@ -108,16 +148,32 @@ export function newer(a: RavenWire, b: RavenWire): boolean {
 /** Top speed ahead and astern (m/s). */
 export const SPEED_MAX = 40;
 const ASTERN_MAX = 8;
-/** Climb and descent (m/s), and how hard she may shove herself up off a hill. */
+/** Climb and descent (m/s) near the ground, how much of that each metre of height adds, and the most she ever does. */
 export const LIFT_MAX = 12;
-const LIFT_HARD = 30;
+const LIFT_PER_M = 0.15;
+const LIFT_FREE_M = 60;
+const LIFT_HARD = 45;
+/** Shoving herself up off a hill (m/s). */
+const LIFT_SHOVE = 30;
 export const TURN_MAX = 0.55;
 /** How fast she answers the controls: m/s², m/s², rad/s². */
 const THRUST = 9;
 const LIFT = 9;
 const TWIST = 0.9;
-/** Space comes in a later phase: she keeps to the air, this high (m) above the sea, or just over higher ground. */
-export const HEIGHT_MAX = Math.round((ATMOSPHERE_RADIUS - EARTH_RADIUS) * 0.9);
+/** Top speed ahead and astern in space (m/s), how much of it she has for each metre above the last of the air, and her thrust (m/s²). */
+export const SPACE_MAX = 90;
+const SPACE_ASTERN = 20;
+const SPACE_PER_M = 0.15;
+const SPACE_THRUST = 12;
+/** Nose up and down in space (rad/s). */
+const PITCH_MAX = 0.5;
+/** How quickly the way she goes comes round to the way she points (1/s). */
+const ALIGN = 1.5;
+/** She rights herself a little lower than she lets go of level, so she never dithers between the two (m). */
+const LEVEL_KEEP_M = 15;
+/** Righting herself: the most she turns (rad/s), and the least before she is there. */
+const RIGHT_MAX = 0.6;
+const RIGHT_MIN = 0.08;
 /** Room kept under her belly (m): hovering, and at speed over treetops. */
 const HOVER_M = 4;
 const CRUISE_M = 15;
@@ -175,10 +231,93 @@ function turned(h: Vec3, n: Vec3, a: number): Vec3 {
 const approach = (value: number, target: number, step: number) => value + Math.max(-step, Math.min(step, target - value));
 const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
 
-interface Motion { n: Vec3; h: Vec3; r: number; v: number; c: number; w: number }
+/** Rotate `v` about the axis and by the angle of `a`. */
+function spun(v: Vec3, a: Vec3): Vec3 {
+  const l = Math.hypot(...a);
+  if (l < 1e-12) return v;
+  const [x, y, z] = [a[0] / l, a[1] / l, a[2] / l];
+  const c = Math.cos(l);
+  const s = Math.sin(l);
+  const d = (x * v[0] + y * v[1] + z * v[2]) * (1 - c);
+  return [
+    v[0] * c + (y * v[2] - z * v[1]) * s + x * d,
+    v[1] * c + (z * v[0] - x * v[2]) * s + y * d,
+    v[2] * c + (x * v[1] - y * v[0]) * s + z * d,
+  ];
+}
+const scale = (v: Vec3, k: number): Vec3 => [v[0] * k, v[1] * k, v[2] * k];
+const plus = (a: Vec3, b: Vec3, k = 1): Vec3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const NIL: Vec3 = [0, 0, 0];
+
+/** The shortest turn that takes unit `a` to unit `b`, about `spare` when they are opposite. */
+function turnTo(a: Vec3, b: Vec3, spare: Vec3): Vec3 {
+  const x = cross(a, b);
+  const s = Math.hypot(...x);
+  const angle = Math.atan2(s, dot(a, b));
+  return s < 1e-6 ? (angle > 1 ? scale(spare, Math.PI) : NIL) : scale(x, angle / s);
+}
+
+/** Where she is and how she lies, in the frame of the world she is reckoned from. */
+interface Rig { world: WorldId; origin: Vec3; up: Vec3; heading: Vec3 }
+
+/** The turn that takes one rig's axes to another's. */
+function turnBetween(from: Rig, to: Rig): Vec3 {
+  const first = turnTo(from.up, to.up, from.heading);
+  const rest = turnTo(norm(spun(from.heading, first)), to.heading, to.up);
+  // Both are small here: hand-overs and corrections.
+  return plus(first, rest);
+}
+
+function inWorld(rig: Rig, world: WorldId): Rig {
+  if (rig.world === world) return rig;
+  const a = WORLDS[rig.world].frame();
+  const b = WORLDS[world].frame();
+  const dir = (v: Vec3) => dirToFrame(b, dirFromFrame(a, v));
+  return { world, origin: toFrame(b, fromFrame(a, rig.origin)), up: dir(rig.up), heading: dir(rig.heading) };
+}
+
+/**
+ * How she moves. Level: `n` is under her, `h` her level heading, `v` and `c`
+ * ahead and up, and `lean` how far she still is from upright. In space
+ * (`free`): `n`·`r` is where she is, `h` and `u` where she and her decks
+ * point, `v` the speed asked for and `d` her real way through space.
+ */
+interface Motion {
+  world: WorldId; n: Vec3; h: Vec3; r: number; v: number; c: number; w: number; lean: Vec3;
+  free: { u: Vec3; d: Vec3; q: number } | null;
+}
+
+const rigOf = (m: Motion): Rig => ({
+  world: m.world, origin: scale(m.n, m.r),
+  up: m.free ? m.free.u : spun(m.n, m.lean), heading: m.free ? m.h : spun(m.h, m.lean),
+});
+const still = (m: Motion) => !m.v && !m.c && !m.w && !m.lean.some(Boolean) && (!m.free || (!m.free.q && !m.free.d.some(Boolean)));
 
 /** Her course for `dt` seconds with the controls held as they are. */
 function advance(m: Motion, dt: number): void {
+  const { free } = m;
+  if (free) {
+    if (m.w) m.h = turned(m.h, free.u, m.w * dt);
+    if (free.q) {
+      const tip = scale(starboardOf(free.u, m.h), free.q * dt);
+      m.h = norm(spun(m.h, tip));
+      free.u = spun(free.u, tip);
+    }
+    free.u = norm(tangentAt(free.u, m.h));
+    const want = scale(m.h, m.v);
+    free.d = lerp(free.d, want, 1 - Math.exp(-ALIGN * dt));
+    if (!m.v && Math.hypot(...free.d) < 0.02) free.d = NIL;
+    const p = plus(scale(m.n, m.r), free.d, dt);
+    m.r = Math.hypot(...p);
+    m.n = norm(p);
+    return;
+  }
+  const over = Math.hypot(...m.lean);
+  if (over) {
+    const less = clamp(over * 1.2, RIGHT_MIN, RIGHT_MAX) * dt;
+    m.lean = less >= over ? NIL : scale(m.lean, 1 - less / over);
+  }
   if (m.w !== 0) m.h = turned(m.h, m.n, m.w * dt);
   const arc = (m.v * dt * EARTH_RADIUS) / m.r;
   if (Math.abs(arc) > 1e-9) {
@@ -193,8 +332,10 @@ function advance(m: Motion, dt: number): void {
 
 /** Where a state sent as `w` puts her at shared time `now`. */
 export function reckon(w: RavenWire, now: number): Motion {
-  const m: Motion = { n: w.n, h: w.h, r: w.r, v: w.v, c: w.c, w: w.w };
-  if (w.l > 0 || (!w.v && !w.c && !w.w)) return m;
+  const m: Motion = {
+    world: w.k === 'm' ? 'moon' : 'earth', n: w.n, h: w.h, r: w.r, v: w.v, c: w.c, w: w.w, lean: w.i ?? NIL, free: w.f ? { ...w.f } : null,
+  };
+  if (w.l > 0 || still(m)) return m;
   const run = clamp(now - w.t, 0, PILOT_SILENT_S);
   const steps = Math.ceil(run / 0.1);
   for (let i = 0; i < steps; i++) advance(m, run / steps);
@@ -242,13 +383,13 @@ export const PILOT_NOTES = {
   room: 'No room to land here: something is in the way. Find open ground.',
   steep: 'Too steep to land here. Find flatter ground.',
   wet: 'She can’t stand in the water. Find dry ground.',
-  high: 'The edge of the air. That is as high as she goes for now.',
+  edge: 'That is as far out as she goes for now. Turn back for the Moon or home.',
 } as const;
 export type PilotNote = keyof typeof PILOT_NOTES | null;
 
 /** Is there room, on dry level ground, for her to stand? */
-export function landingAt(n: Vec3, h: Vec3, obstacles: readonly Obstacle[]): { stand: Stand; why: PilotNote } {
-  const stand = standAt(n, h);
+export function landingAt(n: Vec3, h: Vec3, obstacles: readonly Obstacle[], world: World = WORLDS.earth): { stand: Stand; why: PilotNote } {
+  const stand = standAt(n, h, world);
   const { pose } = stand;
   const clear = Math.cos(45 / EARTH_RADIUS);
   const blocked = obstacles.some((o) => {
@@ -257,9 +398,9 @@ export function landingAt(n: Vec3, h: Vec3, obstacles: readonly Obstacle[]): { s
     return p.z > BOW_Z - 7 && p.z < STERN_Z + stand.rampLength + 1 && Math.abs(p.x) < (p.z > STERN_Z ? 2.6 : 8.5);
   });
   // A jetty, a boat or a rooftop is not ground.
-  const onDeck = [BOW_Z, -8, 2, STERN_Z].some((z) => deckElevationAt(norm(shipToEarth(pose, 0, 0, z)), undefined, 'the-raven') > -Infinity);
+  const onDeck = world.id === 'earth' && [BOW_Z, -8, 2, STERN_Z].some((z) => deckElevationAt(norm(shipToEarth(pose, 0, 0, z)), undefined, 'the-raven') > -Infinity);
   const why = blocked || onDeck ? 'room'
-    : stand.low < waterLevelAt(n) + 0.3 ? 'wet'
+    : world.id === 'earth' && stand.low < waterLevelAt(n) + 0.3 ? 'wet'
     : stand.high - stand.low > LANDING_SPAN_M || stand.rampLength > LANDING_RAMP_M ? 'steep'
     : null;
   return { stand, why };
@@ -272,16 +413,23 @@ export interface DrawnPose { origin: Vec3; up: Vec3; heading: Vec3; starboard: V
 
 const lerp = (a: Vec3, b: Vec3, k: number): Vec3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 
+/** What a player's presence says of her. `rm`: where they walk on the Moon. */
+interface RavenPresence { rv?: RavenWire; rd?: AboardWire & Partial<CrewWire>; rc?: Course; rk?: PotWire; rm?: Vec3 }
+
 export class RavenFlight {
   readonly berth: Berth;
+  /** Earth-local, whatever world she is at. */
   private at: Berth;
-  private before: ShipPose;
+  /** The ground she stands on, while she stands: in that world's frame, and the same object until she leaves. */
+  private stood: Berth | null;
+  private rig: Rig;
+  private before: Rig;
   /** The latest state known, or null while she has not left her berth. */
   private wire: RavenWire | null = null;
   /** True while this device moves her: at the controls, or coasting to a stop after. */
   private mine = false;
   private motion: Motion;
-  private ease: { dn: Vec3; dh: number; dr: number } | null = null;
+  private ease: { off: Vec3; turn: Vec3 } | null = null;
   private seated = false;
   private input: PilotInput = { ahead: 0, turn: 0, lift: 0 };
   private noted: PilotNote = null;
@@ -293,9 +441,14 @@ export class RavenFlight {
   private obstaclesIn = 0;
   private alone = 0;
   private self: Passenger | null = null;
+  private aboardNow = new Set<string>();
+  /** Where this player walks on the Moon, in its frame. */
+  private moonwalk: Vec3 | null = null;
   private boarding: AboardWire | null = null;
   private boardingFor = 0;
   private savedAt = 0;
+  /** The landing last heard of, so it is worked out once. */
+  private heard: Vec3 | null = null;
   private listeners = new Set<() => void>();
   private lastAngle: number | null = null;
   private faceBow = false;
@@ -311,8 +464,9 @@ export class RavenFlight {
   constructor(berth: Berth, private selfId: () => string, private peerId: () => string = selfId) {
     this.berth = berth;
     this.at = berth;
-    this.before = berth.pose;
-    this.motion = { n: berth.pose.up, h: berth.pose.heading, r: berth.pose.deckRadius, v: 0, c: 0, w: 0 };
+    this.stood = berth;
+    this.motion = this.atBerth();
+    this.rig = this.before = rigOf(this.motion);
   }
 
   subscribe = (fn: () => void): (() => void) => {
@@ -321,10 +475,22 @@ export class RavenFlight {
   };
   private emit(): void { for (const fn of this.listeners) fn(); }
 
+  private atBerth(): Motion {
+    const { up, heading, deckRadius } = this.berth.pose;
+    return { world: 'earth', n: up, h: heading, r: deckRadius, v: 0, c: 0, w: 0, lean: NIL, free: null };
+  }
+
   /** Where she is now: the frame of her decks and walls. */
   now = (): Berth => this.at;
-  /** Where she stands, while she stands. */
-  landed = (): Berth | null => (this.at.rampLength > 0 ? this.at : null);
+  /** Where she stands, while she stands, in the frame of the world she stands on. */
+  landed = (): Berth | null => this.stood;
+  /** The world she is over or nearest to, and whether she is out in space. */
+  world = (): World => WORLDS[this.motion.world];
+  inSpace = (): boolean => !!this.motion.free;
+  /** Is this body (by its physics id) aboard? */
+  carries = (bodyId: string): boolean => this.aboardNow.has(bodyId);
+  /** Is this player walking on the Moon, outside her? */
+  onMoon = (): boolean => !!this.moonwalk;
   piloting = (): boolean => this.seated;
   /** When this voyage began (shared clock, s), or null while she is home. */
   voyage = (): number | null => (this.wire && !this.wire.o ? this.wire.s : null);
@@ -332,10 +498,14 @@ export class RavenFlight {
   aboard = (): Passenger | null => this.self;
   note = (): PilotNote => this.noted;
 
-  /** Ground speed and climb (m/s), and height of her belly over what is below (m). */
-  readout(): { speed: number; climb: number; height: number; landed: boolean } {
-    const { v, c, r, n } = this.motion;
-    return { speed: Math.abs(v), climb: c, height: Math.max(0, r - BELLY_T - EARTH_RADIUS - surfaceAt(n)), landed: this.at.rampLength > 0 };
+  /** Ground speed and climb (m/s), and height of her belly over what is below (m). In space, her speed whichever way. */
+  readout(): { speed: number; climb: number; height: number; landed: boolean; space: boolean } {
+    const { v, c, r, n, free } = this.motion;
+    const world = this.world();
+    return {
+      speed: free ? Math.hypot(...free.d) : Math.abs(v), climb: c, height: Math.max(0, r - BELLY_T - world.radius - world.surface(n)),
+      landed: this.at.rampLength > 0, space: !!free,
+    };
   }
 
   /** Is someone else at the controls? */
@@ -354,10 +524,12 @@ export class RavenFlight {
   /** Could she stand on what is below her? Null: yes, and she is in the air. */
   groundBelow(now = getEarthPoseTime()): PilotNote {
     if (!this.called || Math.abs(now - this.called.at) > CALL_EVERY_S) {
-      this.called = { at: now, why: landingAt(this.motion.n, this.motion.h, this.mine ? this.obstacles : readObstacles()).why };
+      this.called = { at: now, why: this.motion.free ? null : landingAt(this.motion.n, this.motion.h, this.mine ? this.obstacles : this.readGround(), this.world()).why };
     }
     return this.called.why;
   }
+
+  private readGround(): Obstacle[] { return this.motion.world === 'earth' ? readObstacles() : []; }
 
   // ── Sleeping, and going home ──────────────────────────────────────
 
@@ -405,8 +577,8 @@ export class RavenFlight {
 
   /** Start a new epoch written by this device, from where she is shown now. */
   private own(now: number, since: number): void {
-    const { pose, rampLength } = this.at;
-    if (!this.mine) this.motion = { n: pose.up, h: pose.heading, r: pose.deckRadius, v: this.wire?.l ? 0 : this.motion.v, c: this.motion.c, w: this.motion.w };
+    const { rampLength } = this.at;
+    if (rampLength > 0) Object.assign(this.motion, { v: 0, c: 0, w: 0, lean: NIL, free: null });
     this.mine = true;
     this.ease = null;
     this.obstaclesIn = 0;
@@ -415,10 +587,14 @@ export class RavenFlight {
   }
 
   private write(now: number, e: number, s: number, l: number): RavenWire {
-    const { n, h, r, v, c, w } = this.motion;
+    const { world, n, h, r, v, c, w, lean, free } = this.motion;
+    const near = (a: Vec3, d: number): Vec3 => [round(a[0], d), round(a[1], d), round(a[2], d)];
     return {
       e, b: this.peerId(), m: this.seated ? 1 : 0, n: vec(n), h: vec(h), r: round(r, 1e4),
       v: round(v, 1e4), c: round(c, 1e4), w: round(w, 1e5), l: round(l, 1e3), t: round(now, 1e4), s,
+      ...(world === 'moon' ? { k: 'm' as const } : {}),
+      ...(lean.some(Boolean) ? { i: near(lean, 1e5) } : {}),
+      ...(free ? { f: { u: vec(free.u), d: near(free.d, 1e4), q: round(free.q, 1e5) } } : {}),
     };
   }
 
@@ -433,8 +609,8 @@ export class RavenFlight {
   }
 
   private goHome(now: number): void {
-    const { pose, rampLength } = this.berth;
-    this.motion = { n: pose.up, h: pose.heading, r: pose.deckRadius, v: 0, c: 0, w: 0 };
+    const { rampLength } = this.berth;
+    this.motion = this.atBerth();
     this.seated = false;
     this.wire = { ...this.write(now, Math.max((this.wire?.e ?? 0) + 1, Math.floor(now * 10)), this.wire?.s ?? now, rampLength), o: 1 };
     this.mine = false;
@@ -443,20 +619,33 @@ export class RavenFlight {
     this.place(this.berth);
   }
 
-  private place(next: Berth): void {
-    const changed = next.rampLength !== this.at.rampLength || (next.rampLength > 0 && next.pose !== this.at.pose);
-    this.at = next;
-    if (changed) this.emit();
+  /** Put her where her motion says: standing on `stand`, or in the air or space. */
+  private place(stand: Berth | null): void {
+    const was = this.stood;
+    this.stood = stand;
+    this.rig = rigOf(this.motion);
+    const pose = this.earthPose();
+    this.at = stand && !pose.origin ? stand : { pose, rampLength: stand?.rampLength ?? 0 };
+    if (was !== stand) this.emit();
+  }
+
+  /** Her pose, Earth-local. Level over the Earth it needs nothing more than the ground under her. */
+  private earthPose(): ShipPose {
+    const m = this.motion;
+    if (m.world === 'earth' && !m.free && !m.lean.some(Boolean)) return poseOf(m);
+    const { origin, up, heading } = inWorld(this.rig, 'earth');
+    return { up, heading, starboard: starboardOf(up, heading), deckRadius: Math.hypot(...origin), origin };
   }
 
   // ── The network ───────────────────────────────────────────────────
 
   /** What to put in this player's presence. */
-  presence(): { rv?: RavenWire; rd?: AboardWire & Partial<CrewWire>; rc?: Course; rk?: PotWire } | undefined {
+  presence(): RavenPresence | undefined {
     const w = this.wire;
-    if (!w && !this.self) return undefined;
-    const out: { rv?: RavenWire; rd?: AboardWire & Partial<CrewWire>; rc?: Course; rk?: PotWire } = {};
+    if (!w && !this.self && !this.moonwalk) return undefined;
+    const out: RavenPresence = {};
     if (w) out.rv = w;
+    if (this.moonwalk) out.rm = [round(this.moonwalk[0], 1e3), round(this.moonwalk[1], 1e3), round(this.moonwalk[2], 1e3)];
     if (this.self) {
       out.rd = { x: round(this.self.x, 1e3), y: round(this.self.y, 1e3), z: round(this.self.z, 1e3), ...this.crew.wire() };
       const course = this.crew.courseWire();
@@ -473,18 +662,21 @@ export class RavenFlight {
   }
 
   /**
-   * Another player's word on where she is, and where they stand aboard.
-   * Returns the world position to draw them at when they are aboard. `from` is their peer id.
+   * Another player's word on where she is, and where they stand aboard or walk on the Moon.
+   * Returns the world position to draw them at when they are. `from` is their peer id.
    */
   hear(raw: unknown, now = getEarthPoseTime(), from?: string): [number, number, number] | null {
-    const { rv, rd, rc, rk } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const { rv, rd, rc, rk, rm } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
     if (from) this.crew.hear(from, rd, rc, now);
     this.pot.hear(rk, now);
     if (!raw || typeof raw !== 'object') return null;
     const w = decodeRaven(rv, now);
     if (w && (!this.wire || newer(w, this.wire)) && (!w.o || now - w.t < HOME_NEWS_S)) this.take(w, now);
     const spot = this.voyage() === null ? null : decodeAboard(rd);
-    return spot && this.standOn(spot);
+    if (spot) return this.standOn(spot);
+    const walk = decodeMoonwalk(rm);
+    const earth = getEarthPose();
+    return walk && earthLocalToWorld(fromFrame(moonFrame(earth), walk), earth);
   }
 
   private take(w: RavenWire, now: number): void {
@@ -499,18 +691,20 @@ export class RavenFlight {
     this.seated = false;
     this.mine = false;
     this.wire = w;
-    const to = reckon(w, now);
-    const shown = this.at.pose;
-    const off = tangentAt([shown.up[0] - to.n[0], shown.up[1] - to.n[1], shown.up[2] - to.n[2]], to.n);
-    const h = norm(tangentAt(shown.heading, to.n));
+    const m = reckon(w, now);
+    const to = rigOf(m);
+    const shown = inWorld(this.rig, m.world);
     // Hand over from where she is shown without a jump, unless it is another place altogether.
-    this.ease = w.o || w.l > 0 || Math.hypot(...off) * EARTH_RADIUS > 80 ? null
-      : { dn: off, dh: Math.atan2(dot(h, starboardOf(to.n, to.h)), dot(h, to.h)), dr: shown.deckRadius - to.r };
+    const off = plus(shown.origin, to.origin, -1);
+    this.ease = w.o || w.l > 0 || Math.hypot(...off) > (m.free ? 200 : 80) ? null : { off, turn: turnBetween(to, shown) };
     if (lost) this.emit();
   }
 
+  /** Where a body's centre is (world) with its feet at `p` aboard. */
   private standOn(p: AboardWire): [number, number, number] {
-    const q = shipToEarth(this.at.pose, p.x, p.y, p.z);
+    const { pose } = this.at;
+    if (pose.origin) return earthLocalToWorld(shipToEarth(pose, p.x, p.y + BODY_LIFT_M, p.z), getEarthPose());
+    const q = shipToEarth(pose, p.x, p.y, p.z);
     const r = Math.hypot(q[0], q[1], q[2]);
     const k = (r + BODY_SHELL_RADIUS - EARTH_RADIUS + FOOT_CUSHION) / r;
     return earthLocalToWorld([q[0] * k, q[1] * k, q[2] * k], getEarthPose());
@@ -520,8 +714,12 @@ export class RavenFlight {
 
   tick(physics: Pick<UqrcPhysics, 'getBodies' | 'getBody'>, dt: number, now = getEarthPoseTime()): void {
     const old = this.at.pose;
+    this.before = this.rig;
     const riders = this.riders(physics);
+    this.aboardNow = new Set(riders.map((p) => p.id));
     this.self = riders.find((p) => p.id === this.selfId()) ?? null;
+    const me = this.self ? undefined : physics.getBody(this.selfId())?.footing;
+    this.moonwalk = me?.id === 'moon' ? me.now : null;
     this.crew.update(this.self, riders.filter((p) => p !== this.self).map((p) => peerOf(p.id)), this.peerId(), now, dt);
     if (this.voyage() === null) this.crew.clearCourse();
     if (this.self && this.crew.over() && this.at.rampLength > 0) this.turnAway(physics, riders);
@@ -530,18 +728,22 @@ export class RavenFlight {
     if (this.wire && this.mine) {
       if (this.wire.b !== this.peerId()) this.own(now, this.wire.s); // our id changed as the mesh connected
       this.fly(dt);
-      const still = !this.motion.v && !this.motion.c && !this.motion.w;
+      const stopped = still(this.motion);
       if (this.mine) this.wire = this.write(now, this.wire.e, this.wire.s, this.at.rampLength);
-      if (!this.seated && still) this.mine = false;
+      if (!this.seated && stopped) this.mine = false;
     } else if (this.wire?.o) {
-      if (this.at !== this.berth) this.place(this.berth);
+      if (this.at !== this.berth) {
+        this.motion = this.atBerth();
+        this.place(this.berth);
+      }
       if (now - this.wire.t > HOME_NEWS_S) this.wire = null;
     } else if (this.wire) this.follow(this.wire, dt, now);
 
-    this.before = old;
+    // The Moon goes on round the Earth, and she with it.
+    if (this.motion.world === 'moon') this.at = { pose: this.earthPose(), rampLength: this.at.rampLength };
     const next = this.at.pose;
     if (next !== old || this.seated || this.crew.myBunk()) this.carry(physics, riders, old, next);
-    this.mind(dt, now, riders.length > 0);
+    this.mind(dt, now, riders.length > 0 || (this.motion.world === 'moon' && physics.getBodies().some((b) => b.footing?.id === 'moon')));
     this.reboard(physics, dt);
     this.keepPlace(dt);
     this.remember();
@@ -553,13 +755,16 @@ export class RavenFlight {
     const { pose, rampLength } = this.at;
     for (const b of physics.getBodies()) {
       if ((b.kind !== 'self' && b.kind !== 'avatar') || b.meta?.attachedTo !== 'earth-surface') continue;
-      const p = quatRotate(earth.invSpinQuat, [b.pos[0] - earth.center[0], b.pos[1] - earth.center[1], b.pos[2] - earth.center[2]]);
-      const r = Math.hypot(p[0], p[1], p[2]) || 1;
-      const k = (r - BODY_SHELL_RADIUS - FOOT_CUSHION + EARTH_RADIUS) / r;
-      const f = earthToShip(pose, [p[0] * k, p[1] * k, p[2] * k]);
-      const floor = f.z > STERN_Z ? -(f.z - STERN_Z) * 0.3 : 0;
-      if (f.y < floor - 0.6 || f.y > floor + CEILING || f.z < BOW_Z - 0.5 || f.z > STERN_Z + rampLength) continue;
-      if (Math.abs(f.x) > (f.z > STERN_Z ? 1.7 : hullHalfWidthAt(f.z) + 0.3)) continue;
+      const p = worldToEarthLocal(b.pos, earth);
+      let f: { x: number; y: number; z: number };
+      if (pose.origin) {
+        f = earthToShip(pose, p);
+        f.y -= BODY_LIFT_M;
+      } else {
+        const r = Math.hypot(p[0], p[1], p[2]) || 1;
+        f = earthToShip(pose, scale(p, (r - BODY_SHELL_RADIUS - FOOT_CUSHION + EARTH_RADIUS) / r));
+      }
+      if (!isInside(f.x, f.y, f.z, rampLength)) continue;
       out.push({ id: b.id, ...f });
     }
     return out;
@@ -576,6 +781,7 @@ export class RavenFlight {
     body.vel = [0, 0, 0];
     body.local = [l[0], l[1], l[2]];
     body.prevLocal = [l[0], l[1], l[2]];
+    body.footing = undefined;
     return true;
   }
 
@@ -596,13 +802,15 @@ export class RavenFlight {
     if (this.at.rampLength > 0) {
       if (!(this.seated && lift > 0.3)) { m.v = m.c = m.w = 0; return; }
       // Up: the ramp comes in and she is off.
-      this.place({ pose: poseOf(m), rampLength: 0 });
+      this.place(null);
       this.lookIn = this.obstaclesIn = 0;
     }
+    if (m.free) { this.cruise(m, m.free, dt); return; }
+    const world = this.world();
     this.obstaclesIn -= dt;
     if (this.obstaclesIn <= 0) {
       this.obstaclesIn = OBSTACLES_EVERY_S;
-      this.obstacles = readObstacles();
+      this.obstacles = this.readGround();
     }
     this.lookIn -= dt;
     if (this.lookIn <= 0) {
@@ -611,7 +819,7 @@ export class RavenFlight {
     }
     const down = lift < -0.3;
     const site = down ? this.spot : null;
-    const settle = !!site && !site.why;
+    const settle = !!site && !site.why && !m.lean.some(Boolean);
     const power = this.crew.manned('engineer') ? ENGINEER_BOOST : 1;
     const hands = this.crew.manned('copilot') ? COPILOT_BOOST : 1;
     // Near the ground and coming down, she straightens up and stops for the landing.
@@ -619,41 +827,105 @@ export class RavenFlight {
     m.v = approach(m.v, wantV, THRUST * power * dt);
     m.w = approach(m.w, settle ? 0 : turn * TURN_MAX * hands, TWIST * hands * dt);
     const floor = settle ? site!.stand.pose.deckRadius : this.floor;
-    const ceiling = Math.max(EARTH_RADIUS + HEIGHT_MAX, floor + CRUISE_M);
-    let want = lift * LIFT_MAX * (lift > 0 ? power : 1);
-    // Ease onto the floor and up to the ceiling; below the floor, climb.
+    // Ease onto the floor; below the floor, climb. High up she climbs and drops faster.
     const gap = m.r - floor;
-    want = Math.max(want, gap < 0 ? Math.min(LIFT_HARD, 1 - gap * 1.5) : -Math.max(gap * 1.2, settle ? 0.25 : 0));
-    want = Math.min(want, Math.max((ceiling - m.r) * 1.2, gap < 0 ? LIFT_HARD : -LIFT_MAX));
+    const most = Math.min(LIFT_HARD, LIFT_MAX * (lift > 0 ? power : 1) + Math.max(0, gap - LIFT_FREE_M) * LIFT_PER_M);
+    let want = lift * most;
+    want = Math.max(want, gap < 0 ? Math.min(LIFT_SHOVE, 1 - gap * 1.5) : -Math.max(gap * 1.2, settle ? 0.25 : 0));
+    // Coming in from space faster than that, she brakes.
+    if (m.c < -most) want = Math.max(want, -most);
     m.c = approach(m.c, want, (gap < 0 ? 4 : 1) * LIFT * power * dt);
     if (Math.abs(m.c) < 0.002 && want === 0) m.c = 0;
     advance(m, dt);
     if (settle && m.r <= floor + 0.03 && !m.v && !m.w) {
-      const { stand, why } = landingAt(m.n, m.h, this.obstacles);
+      const { stand, why } = landingAt(m.n, m.h, this.obstacles, world);
       if (!why) {
         m.r = stand.pose.deckRadius;
         m.c = 0;
         this.noted = null;
-        this.place({ pose: stand.pose, rampLength: stand.rampLength });
+        this.place({ pose: stand.pose, rampLength: stand.rampLength, world });
         return;
       }
     }
-    this.noted = down && site?.why && gap < 3 ? site.why : lift > 0.3 && ceiling - m.r < 3 ? 'high' : null;
-    this.place({ pose: poseOf(m), rampLength: 0 });
+    this.noted = down && site?.why && gap < 3 ? site.why : null;
+    // Above the last of the air she is free to point where she likes.
+    if (m.r - world.radius > world.level && m.c > 0) {
+      const { up, heading } = rigOf(m);
+      m.free = { u: up, d: plus(scale(m.n, m.c), scale(m.h, m.v)), q: 0 };
+      m.h = heading;
+      m.c = 0;
+      m.lean = NIL;
+    }
+    this.place(null);
+  }
+
+  /** Out in space: turn and tip her any way, and she keeps the speed she has until told otherwise. */
+  private cruise(m: Motion, free: NonNullable<Motion['free']>, dt: number): void {
+    const { ahead, turn, lift } = this.input;
+    const power = this.crew.manned('engineer') ? ENGINEER_BOOST : 1;
+    const hands = this.crew.manned('copilot') ? COPILOT_BOOST : 1;
+    m.w = approach(m.w, turn * TURN_MAX * hands, TWIST * hands * dt);
+    free.q = approach(free.q, lift * PITCH_MAX * hands, TWIST * hands * dt);
+    if (!this.seated) m.v = approach(m.v, 0, SPACE_THRUST * dt);
+    else if (Math.abs(ahead) > 0.1) m.v += ahead * SPACE_THRUST * power * dt;
+    else if (Math.abs(m.v) < 1) m.v = 0;
+    // Slower the nearer she is to a world, so there is always time to right herself.
+    let world = this.world();
+    const most = clamp(SPEED_MAX + (m.r - world.radius - world.level) * SPACE_PER_M, SPEED_MAX, SPACE_MAX);
+    m.v = clamp(m.v, -SPACE_ASTERN, most);
+    advance(m, dt);
+    this.noted = null;
+    if (m.world === 'earth' && m.r > SPACE_EDGE_M) {
+      m.r = SPACE_EDGE_M;
+      free.d = plus(free.d, m.n, -Math.max(0, dot(free.d, m.n)));
+      this.noted = 'edge';
+    }
+    this.nearest(m, free);
+    world = this.world();
+    if (m.r - world.radius < world.level - LEVEL_KEEP_M) this.straighten(m, free);
+    this.place(null);
+  }
+
+  /** Reckon her from whichever world has her now. */
+  private nearest(m: Motion, free: NonNullable<Motion['free']>): void {
+    const moon = m.world === 'moon' ? m.r : Math.hypot(...inWorld(rigOf(m), 'moon').origin);
+    const to: WorldId = m.world === 'moon' ? (moon > MOON_FAR_M ? 'earth' : 'moon') : moon < MOON_NEAR_M ? 'moon' : 'earth';
+    if (to === m.world) return;
+    const rig = inWorld(rigOf(m), to);
+    const way = inWorld({ ...rigOf(m), up: free.d }, to).up;
+    m.world = to;
+    m.r = Math.hypot(...rig.origin);
+    m.n = norm(rig.origin);
+    m.h = norm(rig.heading);
+    free.u = norm(tangentAt(rig.up, m.h));
+    free.d = way;
+  }
+
+  /** Low enough over a world to have a down: she rights herself, keeping the way she has on. */
+  private straighten(m: Motion, free: NonNullable<Motion['free']>): void {
+    const right = turnTo(free.u, m.n, starboardOf(free.u, m.h));
+    const h = norm(tangentAt(spun(m.h, right), m.n));
+    m.lean = scale(right, -1);
+    m.h = h;
+    m.c = clamp(dot(free.d, m.n), -LIFT_HARD, LIFT_HARD);
+    m.v = clamp(dot(free.d, h), -ASTERN_MAX, SPEED_MAX);
+    m.free = null;
+    this.lookIn = this.obstaclesIn = 0;
   }
 
   /** What is under her and ahead: how low she may be, how fast she may go, and whether she could land. */
   private look(down: boolean): void {
     const m = this.motion;
+    const world = this.world();
     const fast = clamp((Math.abs(m.v) - 2) / 8, 0, 1);
     const room = BELLY_T + HOVER_M + (CRUISE_M - HOVER_M) * fast;
     const pose = poseOf(m);
     const tops = this.nearby(m);
-    const heightAt = (x: number, z: number) => surfaceAt(norm(shipToEarth(pose, x, 0, z)));
+    const heightAt = (x: number, z: number) => world.surface(norm(shipToEarth(pose, x, 0, z)));
     let under = -Infinity;
     for (let z = BOW_Z - 6; z <= STERN_Z + 2; z += 4) for (const x of [-6, 0, 6]) under = Math.max(under, heightAt(x, z));
     for (const o of tops) if (Math.abs(o.x) < 10 && o.z > BOW_Z - 9 && o.z < STERN_Z + 3) under = Math.max(under, o.top);
-    this.floor = EARTH_RADIUS + under + room;
+    this.floor = world.radius + under + room;
     // Rising ground ahead: climb in good time, and slow down if there is not enough.
     this.slow = SPEED_MAX;
     if (m.v > 1) {
@@ -662,15 +934,15 @@ export class RavenFlight {
         const z = BOW_Z - 6 - d;
         let top = Math.max(heightAt(-6, z), heightAt(0, z), heightAt(6, z));
         for (const o of tops) if (Math.abs(o.x) < 10 && Math.abs(o.z - z) < 7) top = Math.max(top, o.top);
-        const rise = EARTH_RADIUS + top + room - m.r;
+        const rise = world.radius + top + room - m.r;
         if (rise <= 0) continue;
         const inTime = (d * LIFT_MAX * 0.8) / rise;
         this.slow = Math.max(3, Math.min(this.slow, inTime));
         // By now she must have climbed enough to clear it at her best climb.
-        this.floor = Math.max(this.floor, EARTH_RADIUS + top + room - (Math.max(0, d - 10) / Math.max(1, m.v)) * LIFT_MAX * 0.8);
+        this.floor = Math.max(this.floor, world.radius + top + room - (Math.max(0, d - 10) / Math.max(1, m.v)) * LIFT_MAX * 0.8);
       }
     }
-    this.spot = down && Math.abs(m.v) < 6 && m.r - EARTH_RADIUS - under < LANDING_FROM_M ? landingAt(m.n, m.h, this.obstacles) : null;
+    this.spot = down && Math.abs(m.v) < 6 && m.r - world.radius - under < LANDING_FROM_M ? landingAt(m.n, m.h, this.obstacles, world) : null;
   }
 
   private nearby(m: Motion): { x: number; z: number; top: number }[] {
@@ -687,23 +959,29 @@ export class RavenFlight {
 
   /** Someone else flies her, or she hovers: follow the last word on where she is. */
   private follow(w: RavenWire, dt: number, now: number): void {
-    if (w.l > 0 && this.at.rampLength === w.l && this.at.pose.up === w.n) return;
+    if (w.l > 0 && this.stood && this.heard === w.n) return;
+    this.heard = w.n;
     const m = reckon(w, now);
-    const silent = now - w.t > PILOT_SILENT_S;
     if (this.ease) {
       const k = Math.exp(-dt / EASE_S);
-      const { dn, dh, dr } = this.ease;
-      this.ease = Math.hypot(...dn) * EARTH_RADIUS < 1e-3 && Math.abs(dh) < 1e-5 && Math.abs(dr) < 1e-3 ? null
-        : { dn: [dn[0] * k, dn[1] * k, dn[2] * k], dh: dh * k, dr: dr * k };
+      const { off, turn } = this.ease;
+      this.ease = Math.hypot(...off) < 1e-3 && Math.hypot(...turn) < 1e-5 ? null : { off: scale(off, k), turn: scale(turn, k) };
     }
     if (this.ease) {
-      const { dn, dh, dr } = this.ease;
-      m.n = norm([m.n[0] + dn[0], m.n[1] + dn[1], m.n[2] + dn[2]]);
-      m.h = turned(norm(tangentAt(m.h, m.n)), m.n, dh);
-      m.r += dr;
+      const { off, turn } = this.ease;
+      const p = plus(scale(m.n, m.r), off);
+      m.r = Math.hypot(...p);
+      m.n = norm(p);
+      m.h = norm(spun(m.h, turn));
+      if (m.free) m.free.u = norm(tangentAt(spun(m.free.u, turn), m.h));
+      else m.h = norm(tangentAt(m.h, m.n));
     }
-    this.motion = { ...m, v: silent ? 0 : w.v, c: silent ? 0 : w.c, w: silent ? 0 : w.w };
-    this.place({ pose: poseOf(m), rampLength: w.l });
+    if (now - w.t > PILOT_SILENT_S) {
+      m.v = m.c = m.w = 0;
+      if (m.free) Object.assign(m.free, { d: NIL, q: 0 });
+    }
+    this.motion = m;
+    this.place(w.l > 0 ? { pose: poseOf(m), rampLength: w.l, world: this.world() } : null);
   }
 
   /** Everyone aboard goes with her as one rigid piece; the pilot is held at the controls. */
@@ -726,6 +1004,7 @@ export class RavenFlight {
         const l = quatRotate(earth.invSpinQuat, [w[0] - earth.center[0], w[1] - earth.center[1], w[2] - earth.center[2]]);
         body.local[0] = l[0]; body.local[1] = l[1]; body.local[2] = l[2];
       }
+      if (body.footing?.id === 'the-raven') body.footing.now = [p.x, p.y + BODY_LIFT_M, p.z];
     }
   }
 
@@ -733,7 +1012,7 @@ export class RavenFlight {
   private mind(dt: number, now: number, attended: boolean): void {
     if (this.voyage() === null || attended || this.flownByOther(now) || this.boarding) { this.alone = 0; return; }
     this.alone += dt;
-    const beside = dot(this.at.pose.up, this.berth.pose.up) > Math.cos(BESIDE_BERTH_M / EARTH_RADIUS);
+    const beside = this.motion.world === 'earth' && dot(this.motion.n, this.berth.pose.up) > Math.cos(BESIDE_BERTH_M / EARTH_RADIUS);
     const limit = this.at.rampLength === 0 ? HOME_FROM_AIR_S : beside ? HOME_FROM_BERTH_S : HOME_FROM_LAND_S;
     if (this.alone > limit) this.goHome(now);
   }
@@ -758,8 +1037,8 @@ export class RavenFlight {
       this.leftFor = 0;
       this.berthed = { s, j: this.crew.joinedAt() ?? 0, spot: { x: this.self.x, y: Math.max(0, this.self.y), z: Math.min(STERN_Z - 0.5, this.self.z) } };
     } else if (this.leftFor !== null) {
-      // In the air nobody walks off: whatever took you, you may come back.
-      if (this.at.rampLength === 0) this.leftFor = null;
+      // In the air nobody walks off, and from the Moon nobody walks home: whatever took you, you may come back.
+      if (this.at.rampLength === 0 || this.motion.world === 'moon') this.leftFor = null;
       else if ((this.leftFor += dt) > ASHORE_S) {
         this.leftFor = null;
         this.forgetPlace();
@@ -770,6 +1049,8 @@ export class RavenFlight {
   /** You were aboard for this voyage, dropped out, and there is room to come back. */
   canReturn(): boolean {
     const s = this.voyage();
+    // Walking about beside her on the Moon you have her ramp.
+    if (this.moonwalk && this.stood && this.motion.world === 'moon') return false;
     return !!this.berthed && s === this.berthed.s && !this.self && !this.boarding && this.leftFor === null && this.crew.othersAboard() < CREW_MAX;
   }
   comeBack(): void {
@@ -821,15 +1102,16 @@ export class RavenFlight {
 
   /** Where to draw her, `k` (0..1) of the way from the last physics tick to this one: the same blend as bodies. */
   sample(k: number): DrawnPose {
-    const a = this.before;
-    const b = this.at.pose;
+    const b = this.rig;
+    const a = inWorld(this.before, b.world);
     const up = norm(lerp(a.up, b.up, k));
     const heading = norm(tangentAt(lerp(a.heading, b.heading, k), up));
-    this.drawn = { origin: lerp(shipToEarth(a, 0, 0, 0), shipToEarth(b, 0, 0, 0), k), up, heading, starboard: starboardOf(up, heading) };
+    const at = inWorld({ world: b.world, origin: lerp(a.origin, b.origin, k), up, heading }, 'earth');
+    this.drawn = { origin: at.origin, up: at.up, heading: at.heading, starboard: starboardOf(at.up, at.heading) };
     return this.drawn;
   }
 
-  drawing(): DrawnPose { return this.drawn ?? this.sample(1); }
+  drawing = (): DrawnPose => this.drawn ?? this.sample(1);
 
   /**
    * The camera turns with the ship you stand in. `ahead` and `right` are the
@@ -851,14 +1133,11 @@ export class RavenFlight {
   }
 
   faced(): void { this.faceBow = false; }
+  /** The view was measured afresh: start counting her turns from here. */
+  viewKept(): void { this.lastAngle = null; }
 }
 
 const spotOf = (id: BunkId) => BUNK_SPOTS.find((b) => b.id === id)!;
-
-/** Height (m above sea level) of ground, water or a deck at a point: what she must stay above. */
-function surfaceAt(n: Vec3): number {
-  return Math.max(groundElevationAt(n), waterLevelAt(n), deckElevationAt(n, undefined, 'the-raven'));
-}
 
 // ── The one Raven of this world ─────────────────────────────────────
 

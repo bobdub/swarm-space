@@ -2,11 +2,17 @@
  * shipDeck — The Raven as walkable ground with walls, on the same surface
  * registry as the jetty, the boats and the pub's upstairs. The physics
  * floor, every avatar's feet and the camera read her from here.
+ *
+ * While she carries her own gravity she is not part of the Earth's ground at
+ * all: `shipFooting` holds everyone aboard to her own floor, whichever way
+ * she points.
  */
 import { EARTH_RADIUS, type Vec3 } from '@/lib/brain/earth';
 import type { DeckSurface } from '@/lib/brain/sea/deckSupport';
-import { earthToShip, shipToEarth, type Berth } from './berth';
-import { confineInShip, deckHeightAt, shipCameraReach } from './shipLayout';
+import { BODY_LIFT_M, type Footing, type Frame } from '@/lib/brain/footing';
+import { earthToShip, originOf, shipToEarth, type Berth, type ShipPose } from './berth';
+import type { RavenFlight } from './flight';
+import { confineInShip, deckHeightAt, isInside, shipCameraReach } from './shipLayout';
 
 /** Cheap reject: nothing of the ship lies further than this (m) from her origin. */
 const REACH_M = 45;
@@ -17,6 +23,7 @@ export function ravenDeck(berth: () => Berth): DeckSurface {
   const at = (n: Vec3, feet: number) => {
     const { pose } = berth();
     const { up } = pose;
+    if (pose.origin) return null;
     if (n[0] * up[0] + n[1] * up[1] + n[2] * up[2] < minDot) return null;
     const r = EARTH_RADIUS + feet;
     return earthToShip(pose, [n[0] * r, n[1] * r, n[2] * r]);
@@ -45,5 +52,42 @@ export function ravenDeck(berth: () => Berth): DeckSurface {
       const b = a && at(to, feet);
       return a && b ? shipCameraReach(a, b, a.y, berth().rampLength === 0) : 1;
     },
+  };
+}
+
+/** Gravity aboard, once it is her own (m/s²): as at home. */
+const DECK_GRAVITY = 9.81;
+
+/** Everyone aboard stands on this while she carries her own gravity. */
+export function shipFooting(raven: Pick<RavenFlight, 'now' | 'drawing' | 'carries'>): Footing {
+  const frameOf = (origin: Vec3, { up, heading, starboard }: Pick<ShipPose, 'up' | 'heading' | 'starboard'>): Frame =>
+    ({ origin, x: starboard, y: up, z: [-heading[0], -heading[1], -heading[2]] });
+  const feet = (c: Vec3) => c[1] - BODY_LIFT_M;
+  return {
+    id: 'the-raven',
+    gravity: DECK_GRAVITY,
+    ahead: [0, 0, -1],
+    frame: () => frameOf(originOf(raven.now().pose), raven.now().pose),
+    drawn: () => {
+      const at = raven.drawing();
+      return frameOf(at.origin, at);
+    },
+    holds: (p) => {
+      const { pose, rampLength } = raven.now();
+      if (!pose.origin) return false;
+      const q = earthToShip(pose, p);
+      return isInside(q.x, q.y - BODY_LIFT_M, q.z, rampLength);
+    },
+    up: () => [0, 1, 0],
+    clearance: (c) => {
+      const floor = deckHeightAt(c[0], c[2], raven.now().rampLength);
+      return floor === null ? Infinity : feet(c) - floor;
+    },
+    confine: (c, radius) => {
+      const fixed = confineInShip(c[0], c[2], feet(c), radius, raven.now().rampLength);
+      return fixed && [fixed.x, c[1], fixed.z];
+    },
+    reach: (from, to) => shipCameraReach({ x: from[0], z: from[2] }, { x: to[0], z: to[2] }, feet(from), raven.now().rampLength === 0),
+    carries: (id) => raven.carries(id),
   };
 }
