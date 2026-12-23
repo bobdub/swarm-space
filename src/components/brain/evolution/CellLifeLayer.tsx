@@ -7,7 +7,7 @@
  * realises the nurseries near the viewer and draws them: every shape,
  * colour, opacity and motion is a continuous function of a cell's
  * phenotype, there is no mesh per species. Real cells are micrometres
- * across, so they are drawn magnified (the readout says by how much).
+ * across, so they are drawn magnified. No text is shown about them.
  *
  * The manifold-stress governor decides how much this device does: a live
  * call, a hidden tab or a struggling browser reduces or stops the work and
@@ -27,16 +27,12 @@ import * as THREE from 'three';
 import { EARTH_RADIUS, getEarthPose, getEarthPoseTime, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { renderGovernor } from '@/lib/brain/renderGovernor';
-import { DISPLAY_MAX_M, DISPLAY_MIN_M, INSPECT_M, MAX_DRAWN, VIEW_M } from '@/lib/brain/evolution/constants';
-import { setCellInspection, type CellInspection } from '@/lib/brain/evolution/inspectStore';
-import { hardSeasonAt } from '@/lib/brain/evolution/seasons';
+import { DISPLAY_MAX_M, DISPLAY_MIN_M, MAX_DRAWN, VIEW_M } from '@/lib/brain/evolution/constants';
 import {
   TRAITS, T_EARS, T_EYE_HUE, T_EYE_SIZE, T_HORNS, T_HUE, T_LEG_LENGTH, T_LIGHTNESS, T_NECK, T_PATTERN, T_PATTERN_HUE,
-  T_SATURATION, T_SNOUT, T_SPINES, T_TAIL, describeTraits, eyeCount, legPairs,
+  T_SATURATION, T_SNOUT, T_SPINES, T_TAIL, eyeCount, legPairs,
 } from '@/lib/brain/evolution/traits';
-import { classify } from '@/lib/brain/evolution/landmarks';
-import { lifeClockAt, type NurseryLife } from '@/lib/brain/evolution/lifecycle';
-import { lineageName, speciesName } from '@/lib/brain/evolution/lineage';
+import { lifeClockAt } from '@/lib/brain/evolution/lifecycle';
 import {
   D_CHEM, D_DENSITY, D_EFIS, D_HET, D_LIGHT, D_PHENO, D_RADIUS, DERIVED,
 } from '@/lib/brain/evolution/model';
@@ -54,7 +50,7 @@ const MAX_DOTS = 18;
 const MAX_SPIKES = 10;
 /** Metres walked per full stride, as a multiple of leg length. */
 const STRIDE_PER_LEG = 2.4;
-/** Seconds between health readings, nursery picks and readout updates. */
+/** Seconds between health readings and nursery picks. */
 const POLL_S = 0.5;
 
 /** Displayed radius (m) of a cell from its mass axis and how full of energy it is. */
@@ -165,7 +161,6 @@ export function CellLifeLayer() {
   useEffect(() => () => {
     runtime.release();
     meshes.dispose();
-    setCellInspection(null);
   }, [meshes, runtime]);
 
   const draw = useMemo(() => (list: Realized<Nursery>[], fraction: number, time: number, cap: number) => {
@@ -380,8 +375,7 @@ export function CellLifeLayer() {
 
     // Twice a second: read this device's health and which nurseries are near.
     st.poll += delta;
-    const polled = st.poll >= POLL_S;
-    if (polled) {
+    if (st.poll >= POLL_S) {
       st.poll = 0;
       st.level = governor.update(readStressInputs());
       st.viewN = worldPosToLocalNormal([camera.position.x, camera.position.y, camera.position.z], pose);
@@ -392,10 +386,6 @@ export function CellLifeLayer() {
     if (st.level === 3 || st.near.length === 0) {
       // Suspended or nothing near: no evaluation and nothing drawn.
       hide();
-      if (polled) {
-        const beside = st.near.length > 0 && arcM(st.viewN, st.near[0].home) <= INSPECT_M;
-        setCellInspection(beside ? restingInspection() : null);
-      }
       return;
     }
 
@@ -405,7 +395,6 @@ export function CellLifeLayer() {
 
     st.frame++;
     if (st.frame % budget.everyFrames === 0) draw(realized, clock.fraction, t, budget.instances);
-    if (polled) setCellInspection(inspect(realized, st.viewN));
     renderGovernor.observeSubsystem('cell-life', performance.now() - g0);
   });
 
@@ -418,63 +407,6 @@ export function CellLifeLayer() {
       <primitive object={meshes.spike} />
     </group>
   );
-}
-
-function restingInspection(): CellInspection {
-  return {
-    state: 'resting', onLand: false, firstSpecies: false, species: '', look: '', speciesHere: 0, speciesLost: 0, season: null, lineage: '', generation: 0, energy: 0, dormant: false,
-    resemblance: '', novel: false, magnification: 0, cells: 0, lineages: 0,
-  };
-}
-
-/** The cell nearest the viewer, when the viewer is beside a nursery. */
-function inspect(list: Realized<Nursery>[], viewN: Vec3): CellInspection | null {
-  for (const r of list) {
-    const n = r.nursery;
-    if (arcM(viewN, n.home) > INSPECT_M) continue;
-    if (!r.ready) return { ...restingInspection(), state: 'waking' };
-    const life: NurseryLife = r.life;
-    const col = life.colony;
-    if (col.count === 0) return null;
-    // Viewer's place in the nursery's plane (m).
-    const dx = viewN[0] - n.home[0], dy = viewN[1] - n.home[1], dz = viewN[2] - n.home[2];
-    const vx = (dx * n.e1[0] + dy * n.e1[1] + dz * n.e1[2]) * EARTH_RADIUS;
-    const vz = (dx * n.e2[0] + dy * n.e2[1] + dz * n.e2[2]) * EARTH_RADIUS;
-    const c = col.cells;
-    let best = 0, bd = Infinity;
-    for (let i = 0; i < col.count; i++) {
-      const d = (c.x[i] - vx) * (c.x[i] - vx) + (c.z[i] - vz) * (c.z[i] - vz);
-      if (d < bd) { bd = d; best = i; }
-    }
-    const o = best * DERIVED;
-    const like = classify(c.derived, o + D_PHENO);
-    const full = Math.min(1, c.energy[best] / c.derived[o + D_EFIS]);
-    const shown = displayRadius(c.derived[o + D_PHENO + 5], full);
-    const mag = shown / c.derived[o + D_RADIUS];
-    return {
-      state: 'live',
-      onLand: n.env.land === true,
-      firstSpecies: c.species[best] === n.env.founder?.speciesId,
-      species: speciesName(c.species[best]),
-      look: n.env.land ? describeTraits(c.traits, best * TRAITS) : '',
-      speciesHere: new Set(life.checkpoint.lineages.map((l) => l.speciesId)).size,
-      speciesLost: life.checkpoint.lostSpecies,
-      season: hardSeasonAt(n.env, life.checkpoint.epoch)?.kind ?? null,
-      lineage: lineageName(c.lineage[best]),
-      generation: c.generation[best],
-      energy: full,
-      dormant: c.dormant[best] > 0,
-      resemblance: like.novel
-        ? `Novel form (nearest known: ${like.nearest.name}, ${like.distance.toFixed(2)} away)`
-        : `Resembles ${like.nearest.name} (${like.distance.toFixed(2)} away)`,
-      novel: like.novel,
-      // Two significant figures: the exact number would flicker as it feeds.
-      magnification: Number(mag.toPrecision(2)),
-      cells: col.count,
-      lineages: life.checkpoint.lineages.length,
-    };
-  }
-  return null;
 }
 
 export default CellLifeLayer;

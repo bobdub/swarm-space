@@ -63,7 +63,7 @@ export interface Lineage {
 export interface Checkpoint {
   epoch: number;
   lineages: Lineage[];
-  /** Running totals, for the readout and the tests. */
+  /** Running totals, for the tests. */
   speciations: number;
   extinctions: number;
   /** Species that have died out here. */
@@ -318,8 +318,4 @@ export function founderQuotas(cp: Checkpoint, count: number): number[] {
 export function speciesName(speciesId: number): string {
   if (speciesId === ROOT_SPECIES_ID) return 'Primordial cell';
   return `Species ${(speciesId >>> 0).toString(16).padStart(8, '0').slice(0, 6)}`;
-}
-
-export function lineageName(id: number): string {
-  return (id >>> 0).toString(16).padStart(8, '0').slice(0, 6);
 }

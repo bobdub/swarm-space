@@ -8,10 +8,11 @@ import { FIRST_WALKER, findFirstWalker } from '../firstWalker';
 import { NurseryLife, lifeAt, lifeClockAt } from '../lifecycle';
 import { BASE_CELL_ID, canSettle, genesisCheckpoint, stepCheckpoint } from '../lineage';
 import { D_GAMMA, D_HET, D_VIABLE, DERIVED, baseGenome, derive } from '../model';
+import { genomeDistance } from '../operators';
 import { arcM, bearing, getNurseries } from '../nurseries';
 import { hardSeasonAt } from '../seasons';
 import { JETTY_CLEAR_M, SHORE_MIN_HEIGHT_M, SHORE_SPACING_M, getFirstShore, getShores, lifeSitesNear } from '../shore';
-import { TRAITS, T_EYES, T_HUE, applyTraits, describeTraits, eyeCount } from '../traits';
+import { TRAITS, T_EYES, applyTraits, eyeCount } from '../traits';
 
 const walker = Float64Array.from(FIRST_WALKER.genome);
 const sea = getNurseries().find((n) => n.id === FIRST_WALKER.nurseryId)!;
@@ -147,9 +148,11 @@ describe('all shores', () => {
     const top = shores.map((s) => {
       let cp = genesisCheckpoint(s.env);
       for (let i = 0; i < 400; i++) cp = stepCheckpoint(cp, s.env);
-      return describeTraits(cp.lineages.reduce((a, b) => (b.share > a.share ? b : a)).traits);
+      return cp.lineages.reduce((a, b) => (b.share > a.share ? b : a)).traits;
     });
-    expect(new Set(top).size).toBeGreaterThan(shores.length / 2);
+    for (let i = 0; i < top.length; i++) {
+      for (let j = 0; j < i; j++) expect(genomeDistance(top[i], 0, top[j], 0)).toBeGreaterThan(0.1);
+    }
   });
 
   it('have hard seasons now and then, never at sea', () => {
@@ -181,12 +184,7 @@ describe('looks', () => {
     expect(Array.from(row(seeing, false))).toEqual(Array.from(row(blind, false)));
   });
 
-  it('are put into words', () => {
-    const t = Float64Array.from(FIRST_WALKER.traits);
-    expect(eyeCount(t)).toBe(2);
-    expect(describeTraits(t)).toContain('2 eyes');
-    t[T_HUE] = 0.6;
-    t[3] = 0.9;
-    expect(describeTraits(t)).toContain('blue');
+  it('gave the first walker two eyes', () => {
+    expect(eyeCount(FIRST_WALKER.traits)).toBe(2);
   });
 });

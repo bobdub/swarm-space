@@ -144,5 +144,4 @@ export const BASIN_RADIUS = 0.2;
 export const DISPLAY_MIN_M = 0.07;
 export const DISPLAY_MAX_M = 0.42;
 export const VIEW_M = 170;
-export const INSPECT_M = 30;
 export const MAX_DRAWN = 96;

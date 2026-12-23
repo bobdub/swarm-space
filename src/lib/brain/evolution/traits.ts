@@ -83,23 +83,3 @@ export function applyTraits(t: ArrayLike<number>, off: number, env: NurseryEnv, 
   d[o + D_EFIS] *= 1 - 0.2 * show;
   d[o + D_MOTILITY] = clamp01(d[o + D_MOTILITY] * (0.75 + 0.5 * legs));
 }
-
-const HUES: ReadonlyArray<readonly [number, string]> = [
-  [0.04, 'red'], [0.11, 'orange'], [0.19, 'yellow'], [0.43, 'green'], [0.54, 'teal'], [0.7, 'blue'], [0.82, 'purple'], [0.94, 'pink'], [1.01, 'red'],
-];
-
-/** The look in a few words, for the readout: "blue, spotted · 2 large eyes · horns". */
-export function describeTraits(t: ArrayLike<number>, off = 0): string {
-  const at = (k: number) => t[off + k];
-  const tone = at(T_LIGHTNESS) < 0.25 ? 'dark ' : at(T_LIGHTNESS) > 0.75 ? 'pale ' : '';
-  const hue = HUES.find(([h]) => at(T_HUE) < h)![1];
-  const colour = at(T_SATURATION) < 0.12 ? 'grey' : hue;
-  const parts = [`${tone}${colour}${at(T_PATTERN) > 0.35 ? ', spotted' : ''}`];
-  const n = eyeCount(t, off);
-  const size = at(T_EYE_SIZE) > 0.65 ? 'large ' : at(T_EYE_SIZE) < 0.25 ? 'tiny ' : '';
-  parts.push(n === 0 ? 'no eyes' : `${n} ${size}${n === 1 ? 'eye' : 'eyes'}`);
-  if (at(T_HORNS) > 0.45) parts.push('horns');
-  if (at(T_EARS) > 0.4) parts.push('ears');
-  if (at(T_SPINES) > 0.4) parts.push('spines');
-  return parts.join(' · ');
-}
