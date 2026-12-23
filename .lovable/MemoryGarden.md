@@ -1760,6 +1760,14 @@ After tending: The Raven stands on her own legs beside the jetty, and the villag
 through her glass. Her walls and her drawing are one set of numbers; her crew wait in four lamplit
 rooms; the trees have stepped back from her berth. She does not fly yet, and says so.
 
+## December 24, 2026 — The crew begin to notice
+Before tending: the caretaker asked that talk aboard be a thing you hold for, as you hold to raise
+a wall, and that the crew learn from the game instead of only reciting.
+
+After tending: a ring fills and then they speak. They have a small mind of their own now, kept on
+this device: it hears the fish landed and the roof raised, finds what usually follows what, and
+leans toward the stories you stay for. The words are still written by hand; the choosing is learned.
+
 ## December 23, 2026 — The volcano keeps its word
 Before tending: the caretaker fell into the volcano and woke in the village as if nothing had happened, while a shark, a dragon, hunger or deep water would have left a ghost. No field measurement was taken.
 

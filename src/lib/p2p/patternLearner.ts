@@ -30,7 +30,9 @@ export type PatternEventType =
   | 'trust_increase'
   | 'trust_decrease'
   | 'chunk_transferred'
-  | 'gossip_sent';
+  | 'gossip_sent'
+  /** Something done in the 3D world, learned by the Raven's crew (`raven/ship/crewMind.ts`). */
+  | `game_${string}`;
 
 export interface PatternEvent {
   type: PatternEventType;
