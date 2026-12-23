@@ -7,6 +7,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 const R = 1000;
 const LIFT = 6;
+// This made-up planet has no village, so no pond.
+vi.mock('@/lib/brain/nature/pondCarve', () => ({ pondLevelAt: () => null, pondGroundAt: () => null, pondDepthAt: () => 0 }));
 vi.mock('@/lib/brain/earth', () => ({
   EARTH_RADIUS: 1000,
   getEarthPose: () => ({ center: [0, 0, 0], spinQuat: [0, 0, 0, 1], invSpinQuat: [0, 0, 0, 1] }),

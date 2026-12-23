@@ -50,6 +50,7 @@ import { getToolTarget, setToolTarget } from '@/lib/world/toolTargetStore';
 import { groundToolTargetAt, nearestPitTarget, projectToGround } from '@/lib/world/groundPick';
 import { weatherCurvatureBoost } from '@/lib/world/weather';
 import { isBeachAt } from '@/lib/brain/beach';
+import { pondDepthAt } from '@/lib/brain/nature/pondCarve';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '@/lib/brain/volcanoOrgan';
 import { tryCatchNearbyHen, tryTakeNestEgg } from '@/lib/world/henHunting';
 
@@ -192,8 +193,9 @@ export function goldToolRefusal(toolPrefabId: string, shellId: string, toolLabel
 }
 
 function isSurfaceGatherable(point: Vec3): boolean {
-  const surface = sampleSurfaceClass(worldPosToLocalNormal(point, getEarthPose()));
-  return surface === 'ocean' || surface === 'shore';
+  const n = worldPosToLocalNormal(point, getEarthPose());
+  const surface = sampleSurfaceClass(n);
+  return surface === 'ocean' || surface === 'shore' || pondDepthAt(n) > 0;
 }
 
 function resolveSwingProbe(point: Vec3, up: Vec3, color: string, toolMass: number) {
@@ -570,8 +572,11 @@ export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget
     const up = unitFrom(point);
     const probe = resolveSwingProbe(point, up, prefab.color, prefab.mass);
     emitTargetImpact(point, up, prefab.color, probe.intensity, 'collect', true, materialForKind(target.natureKind));
-    getBuilderBlockEngine().removeBlock(target.blockId);
-    clearTargetIfBlock(target.blockId);
+    // A bucket never empties the pond: the water closes over the scoop.
+    if (gathered !== 'water') {
+      getBuilderBlockEngine().removeBlock(target.blockId);
+      clearTargetIfBlock(target.blockId);
+    }
     recordPlayerHarvest(gathered, 1);
     swingSuccess(
       toolPrefabId,

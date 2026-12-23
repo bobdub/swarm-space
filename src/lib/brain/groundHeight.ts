@@ -3,11 +3,26 @@ import { craterGroundAt } from './craterCarve';
 import { deckElevationAt } from './sea/deckSupport';
 import { WATER_WADE_DEPTH, WATER_WALK_SCALE } from './surfaceProfile';
 import { seaLevelAt } from './sea/seaSurface';
+import { waterLevelAt } from './waterLevel';
+import { pondGroundAt, pondLevelAt } from './nature/pondCarve';
+
+/** Water this deep over the pond's bed gives its full drag (m). */
+const POND_WADE_M = 0.6;
+
+/** Solid ground, with everything that is carved into the baked terrain. */
+function solidGroundAt(localN: [number, number, number], feet?: number): number {
+  return pondGroundAt(localN) ?? craterGroundAt(localN, undefined, feet);
+}
 
 /** Water drag follows the same baked ground as the walker and renderer. */
 export function groundWalkScaleAt(localN: [number, number, number], feet?: number): number {
   // Planks are dry: full walking speed on a jetty or deck.
   if (deckElevationAt(localN, feet) > -Infinity) return 1;
+  const pond = pondLevelAt(localN);
+  if (pond !== null) {
+    const wade = Math.min(1, Math.max(0, (pond - groundElevationAt(localN)) / POND_WADE_M));
+    return 1 - (1 - WATER_WALK_SCALE) * wade;
+  }
   const t = Math.min(1, Math.max(0, (groundElevationAt(localN) - seaLevelAt(localN) - 0.05) / (WATER_WADE_DEPTH - 0.05)));
   const dry = t * t * (3 - 2 * t);
   return WATER_WALK_SCALE + (1 - WATER_WALK_SCALE) * dry;
@@ -21,10 +36,11 @@ export function groundWalkScaleAt(localN: [number, number, number], feet?: numbe
  * summit the crater is carved into it (`craterCarve.ts`): a bowl you can
  * walk down into, and over the vent no ground until the magma head far
  * down the shaft. Solid everywhere else, so nothing can fall into the
- * planet.
+ * planet. The village pond's bed is carved into it too
+ * (`nature/pondCarve.ts`).
  */
 export function groundElevationAt(localN: [number, number, number]): number {
-  return craterGroundAt(localN);
+  return solidGroundAt(localN);
 }
 
 /**
@@ -54,12 +70,12 @@ export const SWIM_FEET_DEPTH = SWIM_BODY_DEPTH + BODY_CENTER_HEIGHT + FOOT_CUSHI
  * so a swimmer under the jetty or beside a hull stays in the water.
  */
 export function supportElevationAt(localN: [number, number, number], feet?: number): number {
-  return Math.max(craterGroundAt(localN, undefined, feet), seaLevelAt(localN) - SWIM_FEET_DEPTH, deckElevationAt(localN, feet));
+  return Math.max(solidGroundAt(localN, feet), waterLevelAt(localN) - SWIM_FEET_DEPTH, deckElevationAt(localN, feet));
 }
 
 /** True when the walker at this point is swimming rather than standing. */
 export function isSwimmingAt(localN: [number, number, number], feet?: number): boolean {
-  return groundElevationAt(localN) < seaLevelAt(localN) - SWIM_FEET_DEPTH && deckElevationAt(localN, feet) === -Infinity;
+  return groundElevationAt(localN) < waterLevelAt(localN) - SWIM_FEET_DEPTH && deckElevationAt(localN, feet) === -Infinity;
 }
 
 /**
@@ -78,6 +94,6 @@ export function feetRadiusAt(localN: [number, number, number], feet?: number): n
  * so a floor overhead never lifts anyone standing beneath it.
  */
 export function feetRadiusBelowAt(localN: [number, number, number], feet: number): number {
-  const support = Math.max(craterGroundAt(localN), seaLevelAt(localN) - SWIM_FEET_DEPTH, deckElevationAt(localN, feet));
+  const support = Math.max(solidGroundAt(localN), waterLevelAt(localN) - SWIM_FEET_DEPTH, deckElevationAt(localN, feet));
   return FEET_SHELL_RADIUS + support + FOOT_CUSHION;
 }

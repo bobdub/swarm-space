@@ -22,9 +22,14 @@ import { waterMirrorUniforms } from './waterMirrorBinding';
 
 interface ShaderLike { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }
 
-export function bindWaterReflection(medium: ReflectiveMedium = SEA_WATER) {
+/** `mirrorOn` is this surface's own share of the mirror picture (0..1). */
+export function bindWaterReflection(
+  medium: ReflectiveMedium = SEA_WATER,
+  mirrorOn: THREE.IUniform<number> = waterMirrorUniforms.uWmOn,
+) {
   const uniforms = {
     ...waterMirrorUniforms,
+    uWmOn: mirrorOn,
     uWrCam: { value: new THREE.Vector3(0, 1e6, 0) },
     uWrR0: { value: mediumR0(medium) },
     uWrTint: { value: new THREE.Vector3(...medium.tint) },

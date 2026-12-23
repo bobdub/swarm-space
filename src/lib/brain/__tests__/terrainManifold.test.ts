@@ -139,8 +139,9 @@ describe('the village island', () => {
       expect(wadeable).toBeGreaterThan(2); // ≥ 15 m of wading shallows
       expect(groundOut(bearing, 260)).toBeLessThan(0);
       expect(groundOut(bearing, 330)).toBeLessThan(groundOut(bearing, 230));
-      let prev = groundOut(bearing, 0);
-      for (let m = 10; m <= 400; m += 10) {
+      // From past the village pond, whose bank is steeper by design.
+      let prev = groundOut(bearing, 40);
+      for (let m = 50; m <= 400; m += 10) {
         const g = groundOut(bearing, m);
         // Beach and shallows are gentle (under ~7°); the drop-off beyond is
         // steeper, like a real island slope, but never a cliff.

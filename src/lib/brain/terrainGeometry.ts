@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { EARTH_RADIUS } from './earth';
-import { getTerrainGrid } from './terrainMesh';
+import { getTerrainGrid, terrainHitAt } from './terrainMesh';
+import { POND_RIM_M } from './nature/pond';
+import { getPondCarve, pondBowlWeight, pondGroundAt, pondNormal } from './nature/pondCarve';
 import { carvedGroundAt, getCraterCarve } from './craterCarve';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID, sampleVolcanoElevation } from './volcanoOrgan';
 import { sampleContinents } from './surfaceProfile';
@@ -96,6 +98,128 @@ export function buildCraterPatchGeometry(): THREE.BufferGeometry {
   geom.setAttribute('aContinents', new THREE.BufferAttribute(continents, 1));
   geom.setAttribute('aVolcano', new THREE.BufferAttribute(volcano, 1));
   geom.setIndex(index);
+  geom.computeVertexNormals();
+  geom.computeBoundingSphere();
+  return geom;
+}
+
+/** Rings from the pond's centre to its rim (≈ 0.28 m apart), and segments round it. */
+export const POND_PATCH_RINGS = 24;
+export const POND_PATCH_SEGMENTS = 72;
+
+/**
+ * The pond's carved bed and bank (`nature/pondCarve.ts`) as Earth-local
+ * geometry with the Earth mesh's attributes, so the same shader draws it.
+ * `earth` is the drawn Earth mesh: the rim takes its interpolated corners
+ * (height, normal, land values), so the meadow runs into the bank unseen.
+ */
+export function buildPondPatchGeometry(earth: THREE.BufferGeometry): THREE.BufferGeometry {
+  const k = getPondCarve();
+  const R = POND_PATCH_RINGS;
+  const S = POND_PATCH_SEGMENTS;
+  const count = 1 + R * S;
+  const positions = new Float32Array(count * 3);
+  const normals = new Float32Array(count * 3);
+  const continents = new Float32Array(count);
+  const volcano = new Float32Array(count);
+  const at = {
+    normal: earth.getAttribute('normal'),
+    continents: earth.getAttribute('aContinents'),
+    volcano: earth.getAttribute('aVolcano'),
+  };
+  const right = new THREE.Vector3(...k.right);
+  const forward = new THREE.Vector3(...k.forward);
+  const n = new THREE.Vector3();
+  const corner = new THREE.Vector3();
+
+  const put = (i: number, s: number, phi: number) => {
+    const c = Math.cos(phi), sn = Math.sin(phi);
+    const d = pondNormal(k, c * s, sn * s);
+    const hit = terrainHitAt(d)!;
+    const baked = hit.t - EARTH_RADIUS;
+    const r = EARTH_RADIUS + (pondGroundAt(d) ?? baked);
+    positions.set([d[0] * r, d[1] * r, d[2] * r], i * 3);
+    n.set(0, 0, 0);
+    hit.ids.forEach((id, j) => {
+      const w = hit.weights[j];
+      n.addScaledVector(corner.fromBufferAttribute(at.normal, id), w);
+      continents[i] += w * at.continents.getX(id);
+      volcano[i] += w * at.volcano.getX(id);
+    });
+    // The meadow's own normal, tilted by the slope of the hollow.
+    const h = 0.05;
+    const slope = ((k.floor - baked) * (pondBowlWeight(s + h) - pondBowlWeight(Math.max(0, s - h)))) / (2 * h);
+    n.normalize().addScaledVector(right, -slope * c).addScaledVector(forward, -slope * sn).normalize();
+    normals.set([n.x, n.y, n.z], i * 3);
+  };
+
+  put(0, 0, 0);
+  for (let ring = 1; ring <= R; ring++) {
+    for (let j = 0; j < S; j++) put(1 + (ring - 1) * S + j, (POND_RIM_M * ring) / R, (j / S) * Math.PI * 2);
+  }
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geom.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  geom.setAttribute('aContinents', new THREE.BufferAttribute(continents, 1));
+  geom.setAttribute('aVolcano', new THREE.BufferAttribute(volcano, 1));
+  geom.setIndex(discIndex(R, S, outwardDisc(k)));
+  geom.computeBoundingSphere();
+  return geom;
+}
+
+/** Whether counting round from `right` to `forward` runs anticlockwise seen from above. */
+function outwardDisc(k: { center: number[]; right: number[]; forward: number[] }): boolean {
+  const [a, b, c] = [k.right, k.forward, k.center];
+  return (a[1] * b[2] - a[2] * b[1]) * c[0] + (a[2] * b[0] - a[0] * b[2]) * c[1] + (a[0] * b[1] - a[1] * b[0]) * c[2] > 0;
+}
+
+/** Triangles of a disc: vertex 0 in the middle, then `rings` rings of `segments`, facing up. */
+function discIndex(rings: number, segments: number, anticlockwise: boolean): number[] {
+  const index: number[] = [];
+  const tri = (a: number, b: number, c: number) => { index.push(a, ...(anticlockwise ? [b, c] : [c, b])); };
+  for (let j = 0; j < segments; j++) {
+    const j1 = (j + 1) % segments;
+    tri(0, 1 + j, 1 + j1);
+    for (let r = 0; r < rings - 1; r++) {
+      const a = 1 + r * segments;
+      const b = a + segments;
+      tri(a + j, b + j, a + j1);
+      tri(a + j1, b + j, b + j1);
+    }
+  }
+  return index;
+}
+
+/**
+ * The pond's water surface, in the same Earth-local frame: level, and
+ * ending just inside the bank all the way round, so no edge of it shows.
+ */
+export function buildPondSurfaceGeometry(): THREE.BufferGeometry {
+  const k = getPondCarve();
+  const S = POND_PATCH_SEGMENTS;
+  const RINGS = 6;
+  const r = EARTH_RADIUS + k.level;
+  const positions = new Float32Array((1 + RINGS * S) * 3);
+  const put = (i: number, s: number, phi: number) => {
+    const d = pondNormal(k, Math.cos(phi) * s, Math.sin(phi) * s);
+    positions.set([d[0] * r, d[1] * r, d[2] * r], i * 3);
+  };
+  put(0, 0, 0);
+  for (let j = 0; j < S; j++) {
+    const phi = (j / S) * Math.PI * 2;
+    // Where the bank comes up through the water on this bearing.
+    let wet = 0, dry = POND_RIM_M;
+    for (let i = 0; i < 24; i++) {
+      const mid = (wet + dry) / 2;
+      const ground = pondGroundAt(pondNormal(k, Math.cos(phi) * mid, Math.sin(phi) * mid));
+      if (ground !== null && ground < k.level) wet = mid; else dry = mid;
+    }
+    const shore = Math.min(POND_RIM_M, dry + 0.06);
+    for (let ring = 1; ring <= RINGS; ring++) put(1 + (ring - 1) * S + j, (shore * ring) / RINGS, phi);
+  }
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geom.setIndex(discIndex(RINGS, S, outwardDisc(k)));
   geom.computeVertexNormals();
   geom.computeBoundingSphere();
   return geom;

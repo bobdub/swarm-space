@@ -132,6 +132,23 @@ export function seaInView(bearings: readonly number[], yaw: number, pitch: numbe
   return bearings.some((b) => Math.abs(Math.atan2(Math.sin(b - yaw), Math.cos(b - yaw))) <= reach);
 }
 
+/** The pond is mirrored from this near (m); further off it is a sliver of sky. */
+export const POND_SIGHT_M = 60;
+
+/**
+ * Bearings (radians, as in `seaBearings`) under which a small round water
+ * lies, whose centre is `ahead` and `right` metres from the eye: its middle
+ * and both sides, or every way when the eye is over it.
+ */
+export function discBearings(ahead: number, right: number, radius: number): number[] {
+  const d = Math.hypot(ahead, right);
+  if (d > POND_SIGHT_M) return [];
+  if (d <= radius) return Array.from({ length: SIGHT_BEARINGS }, (_, b) => (b / SIGHT_BEARINGS) * 2 * Math.PI);
+  const middle = Math.atan2(right, ahead);
+  const half = Math.asin(radius / d);
+  return [middle - half, middle, middle + half];
+}
+
 /** Whether the pass is wanted now. */
 export function mirrorWanted(o: { eyeHeight: number; seaInSight: boolean; paused: boolean }): boolean {
   return !o.paused && o.seaInSight && mirrorHeightFade(o.eyeHeight) > 0;

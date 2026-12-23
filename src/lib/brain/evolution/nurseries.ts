@@ -15,7 +15,8 @@ import {
   EARTH_RADIUS, SHARED_VILLAGE_ISLAND_ANCHOR, VILLAGE_ISLAND_RADIUS_M, getEarthLocalSiteFrame, type Vec3,
 } from '../earth';
 import { groundElevationAt } from '../groundHeight';
-import { POND_CENTRE, POND_RADIUS } from '../nature/pond';
+import { POND_RADIUS } from '../nature/pond';
+import { getPondCarve } from '../nature/pondCarve';
 import { solarHourAt } from '../nature/wildClock';
 import { getVillageDockSite, starboardOf, travel } from '../sea/dockSite';
 import { sampleSurfaceClass } from '../surfaceClass';
@@ -76,16 +77,7 @@ export function bearing(e1: Vec3, e2: Vec3, k: number, of: number): Vec3 {
 
 /** Centre of the village pond as an Earth-local unit normal. */
 export function pondCentre(): Vec3 {
-  const f = getEarthLocalSiteFrame(SHARED_VILLAGE_ISLAND_ANCHOR);
-  const x = POND_CENTRE.right, z = POND_CENTRE.forward;
-  const d = Math.hypot(x, z);
-  if (d < 1e-9) return f.normal;
-  const t = normalize([
-    (f.right[0] * x + f.forward[0] * z) / d,
-    (f.right[1] * x + f.forward[1] * z) / d,
-    (f.right[2] * x + f.forward[2] * z) / d,
-  ]);
-  return travel(f.normal, t, d);
+  return getPondCarve().center;
 }
 
 /** True for the pond, any water on the village island, ice and non-ocean surface. */
