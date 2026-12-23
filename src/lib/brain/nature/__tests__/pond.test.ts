@@ -18,7 +18,9 @@ import { seedDefaultBiome } from '../natureSeed';
 import { getBuilderBlockEngine } from '../../builderBlockEngine';
 import { POND_CENTRE, POND_RIM_M } from '../pond';
 import { POND_DEPTH_M, getPondCarve, pondDepthAt, pondNormal } from '../pondCarve';
-import { FISH_MARGIN_M, FISH_WANDER_M, pondFishAt } from '../pondFish';
+import * as THREE from 'three';
+import { blockWorldBasis } from '../../blockFrame';
+import { FISH_MARGIN_M, FISH_WANDER_M, pondFishAt, pondFishInBlock } from '../pondFish';
 
 const at = (s: number, phi: number) => pondNormal(getPondCarve(), Math.cos(phi) * s, Math.sin(phi) * s);
 const AZ = [0, 0.9, 2.2, 3.4, 4.6, 5.7];
@@ -161,6 +163,30 @@ describe('the fish live in it', () => {
       else {
         expect(e).toBeLessThan(k.level - 0.1);
         expect(e).toBeGreaterThan(groundElevationAt(worldPosToLocalNormal(w)) + 0.1);
+      }
+    }
+  });
+
+  it('are drawn, in their blocks’ own frame, in the water and nose first', () => {
+    setEarthPoseTime(1000);
+    seedDefaultBiome(SHARED_VILLAGE_ISLAND_ANCHOR);
+    const c = getEarthPose().center;
+    for (const b of getBuilderBlockEngine().listBlocks((x) => x.kind === 'fish')) {
+      const { worldPos, m } = blockWorldBasis(b);
+      const drawn = (t: number) => {
+        const p = pondFishInBlock(b, t);
+        return new THREE.Vector3(p.x, p.y, p.z).applyMatrix4(m).add(new THREE.Vector3(...worldPos));
+      };
+      for (let t = 0; t < 3000; t += 47) {
+        const w = drawn(t);
+        const e = w.distanceTo(new THREE.Vector3(...c)) - EARTH_RADIUS;
+        expect(e).toBeLessThan(getPondCarve().level - 0.1);
+        expect(e).toBeGreaterThan(groundElevationAt(worldPosToLocalNormal([w.x, w.y, w.z])) + 0.1);
+        const nose = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), pondFishInBlock(b, t).yaw).applyMatrix4(m);
+        const step = drawn(t + 0.2).sub(w);
+        const up = new THREE.Vector3(0, 1, 0).applyMatrix4(m);
+        step.addScaledVector(up, -step.dot(up));
+        if (step.length() > 1e-3) expect(nose.dot(step.normalize())).toBeGreaterThan(0.95);
       }
     }
   });

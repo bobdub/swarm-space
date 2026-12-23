@@ -47,3 +47,38 @@ export function pondFishAt(id: string, homeX: number, homeZ: number, t: number):
   const depth = FISH_MARGIN_M + Math.max(0, water - 2 * FISH_MARGIN_M) * share;
   return { x: x + POND_CENTRE.right, z: z + POND_CENTRE.forward, depth };
 }
+
+/** How far the body swings to either side as it swims (rad). */
+const SWAY_RAD = 0.16;
+
+/** What a fish's block tells about it. */
+export interface FishHome {
+  id: string;
+  rightOffset: number;
+  forwardOffset: number;
+  upOffset: number;
+}
+
+/**
+ * The same swim in the frame the fish's block is drawn in
+ * (`blockFrame.ts`): x is up × forward there, which need not be the way the
+ * village frame's `right` points. `yaw` turns a fish modelled nose along +x
+ * the way it is going.
+ */
+export function pondFishInBlock(fish: FishHome, t: number): { x: number; y: number; z: number; yaw: number } {
+  const { center: u, right: r, forward: f } = getPondCarve();
+  const side = Math.sign(
+    (u[1] * f[2] - u[2] * f[1]) * r[0] + (u[2] * f[0] - u[0] * f[2]) * r[1] + (u[0] * f[1] - u[1] * f[0]) * r[2],
+  );
+  const { rightOffset, forwardOffset } = fish;
+  const here = pondFishAt(fish.id, rightOffset, forwardOffset, t);
+  const next = pondFishAt(fish.id, rightOffset, forwardOffset, t + 0.2);
+  // The block sits `upOffset` over the bed; the fish's depth counts from the surface.
+  const water = pondDepthAt(pondNormal(getPondCarve(), rightOffset - POND_CENTRE.right, forwardOffset - POND_CENTRE.forward));
+  return {
+    x: side * (here.x - rightOffset),
+    y: water - here.depth - fish.upOffset,
+    z: here.z - forwardOffset,
+    yaw: Math.atan2(here.z - next.z, side * (next.x - here.x)) + SWAY_RAD * Math.sin(5 * t + rightOffset * 7),
+  };
+}
