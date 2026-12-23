@@ -13,6 +13,7 @@
 - Session restoration rechecks the current identity before applying an asynchronous result, because guest entry or member login may have completed while the durable read was pending.
 - The Global Cell Bus dials via `dialViaBus()` (backoff-respecting), never the manual `connectToPeer()` path; manual connect registers in the library and pulses presence before dialing — this keeps every flow on the working library pattern and prevents redial storms.
 - Brain invites use the shared one-shot invite coordinator at signaling readiness before general discovery; already-running sessions use its guarded manual path, and chat status follows the named host connection rather than aggregate peer counts.
+- A placement's `hitPoint` is only true at its `placedAtPoseTime`, because Earth spins and orbits: read live positions with `placementWorldPoint` / `placementLocalDir`, and move a piece with `movedPlacementHandle` (`src/lib/world/placementController.ts`), never by swapping `hitPoint` alone.
 - Gate placement changes by maker identity; scope drafts by owner and room. Wall DOM occlusion ignores invisible targets and respects solid avatars.
 - Read scoped subdirectory `AGENTS.md` before edits.
 - Relay fallback is per-peer, only for stalled new dials, and never touches open connections (details in `src/lib/p2p/AGENTS.md`).

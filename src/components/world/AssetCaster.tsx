@@ -25,6 +25,8 @@ import {
   type Vec3,
 } from '@/lib/brain/earth';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
+import { groundElevationAt } from '@/lib/brain/groundHeight';
+import { rayHitGround } from '@/lib/world/groundPick';
 import { sampleSurfaceLift } from '@/lib/brain/surfaceProfile';
 import { CELL, Y_STEP, WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
 import { BUILDER_MODE_EVENT, type BuilderModeEventDetail } from '@/lib/brain/useBrainBuilder';
@@ -40,11 +42,14 @@ import {
   type PendingCast,
 } from '@/lib/world/assetCaster';
 import { listPlacements } from '@/lib/world/worldPlacementsStore';
+import { placementLocalDir } from '@/lib/world/placementController';
 import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import { getBuilderTopView } from '@/lib/brain/builderCameraStore';
 
 const RAYCAST_RADIUS = EARTH_RADIUS + 1.2;
 const SURFACE_CLEARANCE = 0.03;
+/** How far (m) from the camera the pointer may pick a spot. */
+const PICK_REACH_M = 200;
 /** Distance (m) in front of the avatar to seed the ghost. Two grid
  *  cells keeps the prefab on the first visible grid line ahead of the
  *  player instead of half-way to the horizon. */
@@ -93,6 +98,8 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
   const localDirRef = useRef<Vec3 | null>(null);
   /** Snapped destination the displayed ghost eases toward. */
   const targetDirRef = useRef<Vec3 | null>(null);
+  /** The session the ghost was seeded for (its handler is stable across updates). */
+  const seededForRef = useRef<PendingCast['onConfirm'] | null>(null);
   /** Last committed lattice cell — powers boundary hysteresis. */
   const lastCellRef = useRef<{ ix: number; iz: number } | null>(null);
   /** Manual stack level override (null = auto-stack). */
@@ -115,11 +122,16 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
     if (!next) {
       localDirRef.current = null;
       targetDirRef.current = null;
+      seededForRef.current = null;
       lastCellRef.current = null;
       manualLevelRef.current = null;
       setStackUp(0);
     }
   }), []);
+
+  /** The placement being moved, if this session edits one. It must not
+   *  attract or stack its own ghost. */
+  const movingId = (cast?.payload as { placementId?: string } | undefined)?.placementId;
 
   // Convert a world-space hit on the shell into an Earth-local unit dir.
   const worldHitToLocalDir = (hit: Vec3): Vec3 => {
@@ -255,8 +267,8 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
     if (!here) return localDir;
     let best: { tx: number; tz: number; d: number } | null = null;
     for (const rec of listPlacements()) {
-      const nd = worldHitToLocalDir(rec.hitPoint);
-      const t = tangentOf(nd);
+      if (rec.placementId === movingId) continue;
+      const t = tangentOf(placementLocalDir(rec));
       if (!t) continue;
       const d = Math.hypot(t.tx - here.tx, t.tz - here.tz);
       if (d > 0.05 && d < MAGNET_RADIUS_M && (!best || d < best.d)) best = { ...t, d };
@@ -292,9 +304,12 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
     if (!here) return 0;
     let top = 0;
     for (const rec of listPlacements()) {
+      if (rec.placementId === movingId) continue;
       const prefab = getPrefab(rec.prefabId);
       if (!prefab) continue;
-      const t = tangentOf(worldHitToLocalDir(rec.hitPoint));
+      // Dropped tools, food, pits and stands are not something to build on.
+      if (prefab.sectionId === 'tools' || prefab.sectionId === 'consumables') continue;
+      const t = tangentOf(placementLocalDir(rec));
       if (!t) continue;
       if (Math.abs(t.tx - here.tx) > CELL * 0.5) continue;
       if (Math.abs(t.tz - here.tz) > CELL * 0.5) continue;
@@ -352,8 +367,13 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
   // riding there until the user places them.
   useEffect(() => {
     if (!cast) return;
+    // Seed once per session. Later updates (hover, rotate, stack) carry a
+    // world hit from an earlier frame; re-reading it would nudge the ghost.
+    if (seededForRef.current === cast.onConfirm) return;
+    seededForRef.current = cast.onConfirm;
+    lastCellRef.current = null;
     if (cast.hitPoint) {
-      const seeded = worldHitToLocalDir(cast.hitPoint);
+      const seeded = cast.localDir ?? worldHitToLocalDir(cast.hitPoint);
       localDirRef.current = seeded;
       targetDirRef.current = seeded;
       return;
@@ -437,7 +457,8 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
       if (ld && cast) {
         // Re-apply current spin to keep ghost glued to the surface.
         const wd = quatRotate(pose.spinQuat, ld);
-        const radius = surfaceRadiusFor(ld) + (cast.upOffset ?? 0);
+        // Drawn on the same terrain the finished piece will stand on.
+        const radius = EARTH_RADIUS + groundElevationAt(ld) + SURFACE_CLEARANCE + (cast.upOffset ?? 0);
         const wx = pose.center[0] + wd[0] * radius;
         const wy = pose.center[1] + wd[1] * radius;
         const wz = pose.center[2] + wd[2] * radius;
@@ -497,8 +518,17 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
   if (!cast) return null;
 
   const writeHit = (e: ThreeEvent<PointerEvent>, isPositioned: boolean) => {
-    const rawHit: Vec3 = [e.point.x, e.point.y, e.point.z];
-    const snapped = snapLocalDirToGrid(worldHitToLocalDir(rawHit));
+    // The invisible shell sits below the lifted land, so its own hit point
+    // lands well past the cursor. March to the ground the player sees; a ray
+    // that meets none (sky, horizon) leaves the ghost where it is.
+    const { origin, direction } = e.ray;
+    const hit = rayHitGround(
+      [origin.x, origin.y, origin.z],
+      [direction.x, direction.y, direction.z],
+      PICK_REACH_M,
+    );
+    if (!hit) return;
+    const snapped = snapLocalDirToGrid(worldHitToLocalDir(hit));
     targetDirRef.current = snapped;
     if (!localDirRef.current) localDirRef.current = snapped;
     // Auto-lift onto whatever already occupies this cell, unless the user
@@ -508,6 +538,12 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
     setStackUp(up);
     setCastUpOffset(up);
     updateCastHit(localDirToWorldHit(snapped), isPositioned);
+  };
+  /** Commit on the ghost's spot as it stands in the current Earth pose. */
+  const commitCast = () => {
+    const dir = targetDirRef.current ?? localDirRef.current;
+    if (dir) setCastHitSilent(localDirToWorldHit(dir), !!cast.isPositioned);
+    confirmCast();
   };
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
@@ -538,7 +574,7 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
     if (Math.hypot(dx, dy) <= CLICK_SLOP_PX) {
       e.stopPropagation();
       if (!cast.follow) writeHit(e, true);
-      confirmCast();
+      commitCast();
     }
   };
 
@@ -605,7 +641,7 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
             >▼</button>
 
             <button type="button" onClick={() => clearPendingCast()} style={{ ...btnStyle, color: '#fda4af' }}>✕</button>
-            <button type="button" onClick={() => confirmCast()} style={{ ...btnStyle, background: 'hsl(265,80%,55%)', color: 'white' }}>✓</button>
+            <button type="button" onClick={commitCast} style={{ ...btnStyle, background: 'hsl(265,80%,55%)', color: 'white' }}>✓</button>
           </div>
         </Html>}
       </group>
