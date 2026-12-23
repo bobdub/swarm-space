@@ -56,7 +56,7 @@ export function LifeBiologyCard({ userId, compact = false }: { userId?: string |
       {life.ghost ? (
         <div className="rounded-xl border border-cyan-400/30 bg-cyan-400/10 p-3 text-sm text-cyan-100">
           You are a ghost. Wander as long as you like: tools and building are put away, but you can still gather
-          fruit, honey and fish. Eat anything you have harvested to be reborn at full strength.
+          fruit and honey. Eat anything you have harvested to be reborn at full strength.
         </div>
       ) : (
         <div className="space-y-1.5">

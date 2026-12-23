@@ -1,7 +1,6 @@
 /**
  * pondShoal — puts the pond's living fish (`evolution/pondFishLife.ts`) into
- * the world as blocks, so the bucket, the click boxes and the drawing all
- * use the same fish.
+ * the world as blocks, so everything that needs a fish uses the same one.
  *
  * Who is in the pond follows from the shared clock and the shared
  * `fish-caught` events, so every peer agrees. Safe to call as often as you
@@ -99,7 +98,11 @@ export function syncPondFish(anchorPeerId: string, now = networkNow()): boolean 
   return true;
 }
 
-/** Tell everyone this fish was caught. Does nothing for a block that is not one of the pond's. */
+/**
+ * Tell everyone this fish was caught. Only the Fishing Rod (`sea/handRod.ts`)
+ * catches pond fish, and a fry (`fishGrowth` below 1) gets away. Does nothing
+ * for a block that is not one of the pond's.
+ */
 export function recordFishCaught(bodyId: string, anchorPeerId: string): void {
   if (fishIdOf(bodyId) !== undefined) recordNatureEvent('fish-caught', bodyId, anchorPeerId, 0, 0, networkNow());
 }

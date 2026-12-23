@@ -8,7 +8,7 @@ The Brain builder's current status and what it still needs. This is the live che
 - **Swing-to-hit:** press Use near something you can work and the tool hits it without tapping it first (`resolveNearbyTarget` in `toolActions.ts`). It picks the closest thing in reach and favours what you are facing.
   - Axe → tree, 4.2 m reach. Three cuts fell the tree, then 3 wood drops land on the ground.
   - Pick → mountain (14 m) / volcano (18 m), 1 stone drop per bite.
-  - Bucket → flower / grass (2.8 m), fish / water (3.2 m). The item is removed from the world when you collect it.
+  - Bucket → flower / grass (2.8 m), water (3.2 m). Flowers and grass are removed when you collect them. Pond fish are caught only with the Fishing Rod (`docs/features/player-buildings.md`).
 - **Solid obstacles:** trees, walls, doors, fences, houses and rocks push the walker back sideways (`resolveSolidObstacles` in `uqrcPhysics.ts`). The size of each object comes from `solidRadiusFor()`; set `meta.solidRadius` on a piece to override it.
 - You can walk and place: the build ghost follows you, and you can rotate it, place it or cancel.
 - Builder Options tab: grid & physics, land, camera, and avatar choice (Rabbit / Cat / Dragon).

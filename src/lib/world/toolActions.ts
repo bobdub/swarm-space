@@ -18,8 +18,6 @@ import { spawnDrop } from '@/lib/world/worldDropsStore';
 import { isTreeGrown, pickFruit, fruitAt, isFruitPicked } from '@/lib/brain/nature/natureGrowth';
 import { hiveBuildProgress } from '@/lib/brain/nature/hiveRehome';
 import { canCollectHoney, collectHoney } from '@/lib/world/honeyStore';
-import { recordFishCaught } from '@/lib/brain/nature/pondShoal';
-import { fishGrowth } from '@/lib/brain/nature/pondFish';
 import { recordNatureEvent } from '@/lib/world/natureEventsStore';
 import {
   HITS_TO_BREAK,
@@ -384,33 +382,24 @@ export async function applyToolToPlacement(toolPrefabId: string, target: Placeme
 }
 
 /** What one bucket/hand gather of a nature block adds to the Gathered tally. */
-export const GATHER_YIELD: Record<string, 'water' | 'fish' | 'fibre'> = {
+export const GATHER_YIELD: Record<string, 'water' | 'fibre'> = {
   water: 'water',
-  // A pond fish is Fish, the same good a fish caught at sea is.
-  fish: 'fish',
   flower: 'fibre',
   grass: 'fibre',
 };
 
-const GATHER_LABEL: Record<'water' | 'fish' | 'fibre', string> = {
+const GATHER_LABEL: Record<'water' | 'fibre', string> = {
   water: 'Water',
-  fish: 'Fish',
   fibre: 'Fibre',
 };
 
-/** A pond fish is caught only once it is grown. */
-function fishIsGrown(block: { meta: Record<string, unknown> }): boolean {
-  return block.meta.bornAtS === undefined || fishGrowth(block.meta, getEarthPoseTime()) >= 1;
-}
-
-/** Is there fruit or honey to take, or a grown fish? Other gatherables are always ready. */
+/** Is there fruit or honey to take? Other gatherables are always ready. */
 function gatherReady(block: { kind: string; bodyId: string; id: string; meta: Record<string, unknown> }): boolean {
   const now = Date.now();
   if (block.kind === 'tree') {
     const f = fruitAt(block.bodyId, now);
     return f.ripe && !isFruitPicked(block.bodyId, f.crop);
   }
-  if (block.kind === 'fish') return fishIsGrown(block);
   if (block.kind === 'hive') {
     return hiveBuildProgress(block.meta?.builtAt, now) >= 1 && canCollectHoney(block.id, now);
   }
@@ -428,7 +417,7 @@ const AUTO_REACH: Record<ToolVerb, Record<string, number>> = {
   mine: { stone: 3.4, mountain: 14, volcano: 18 },
   // Trees (for fruit) and the hive (for honey) are only offered when there
   // is something to take — see `gatherReady`.
-  gather: { flower: 2.8, grass: 2.8, fish: 3.2, water: 3.2, tree: 4.2, hive: 3.6 },
+  gather: { flower: 2.8, grass: 2.8, water: 3.2, tree: 4.2, hive: 3.6 },
   whittle: {},
   dig: {},
   sharpen: {},
@@ -500,7 +489,7 @@ export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget
   if (isGhost() && (verbFor(toolPrefabId) !== 'gather' || target?.kind === 'placement')) {
     toast.message('You are a ghost', {
       id: 'life-ghost-tool',
-      description: 'Your hands pass through it. Forage fruit, honey or fish and eat it to be reborn.',
+      description: 'Your hands pass through it. Forage fruit or honey and eat it to be reborn.',
     });
     return false;
   }
@@ -562,6 +551,12 @@ export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget
 
 
 
+  // Pond fish are for the fishing rod: no tool in hand takes or hurts one.
+  if (target.natureKind === 'fish') {
+    clearTargetIfBlock(target.blockId);
+    return false;
+  }
+
   // Fruit from a grown tree, honey from the hive. Neither is used up: the
   // tree ripens a new crop and the hive refills by tomorrow.
   if (verb === 'gather' && (target.natureKind === 'tree' || target.natureKind === 'hive')) {
@@ -571,14 +566,9 @@ export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget
   const gathered = verb === 'gather' ? GATHER_YIELD[target.natureKind] : undefined;
   if (gathered) {
     // A stale target (already collected) must not pay out a second time.
-    const block = getBuilderBlockEngine().getBlock(target.blockId);
-    if (!block) {
+    if (!getBuilderBlockEngine().getBlock(target.blockId)) {
       clearTargetIfBlock(target.blockId);
       return false;
-    }
-    if (gathered === 'fish' && !fishIsGrown(block)) {
-      swingProgress(toolPrefabId, prefab.label, 'That one is still a fry. It slips away to grow up and breed.');
-      return true;
     }
     const body = getBrainPhysics().getBody(target.blockId);
     const point = body ? ([body.pos[0], body.pos[1], body.pos[2]] as Vec3) : ([0, 0, 0] as Vec3);
@@ -587,7 +577,6 @@ export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget
     emitTargetImpact(point, up, prefab.color, probe.intensity, 'collect', true, materialForKind(target.natureKind));
     // A bucket never empties the pond: the water closes over the scoop.
     if (gathered !== 'water') {
-      if (gathered === 'fish') recordFishCaught(block.bodyId, block.anchorPeerId);
       getBuilderBlockEngine().removeBlock(target.blockId);
       clearTargetIfBlock(target.blockId);
     }

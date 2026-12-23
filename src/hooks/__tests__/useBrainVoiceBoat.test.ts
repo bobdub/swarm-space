@@ -31,6 +31,8 @@ vi.mock('@/lib/streaming/webrtcSignalingBridge.standalone', () => ({
 }));
 
 import { useBrainVoice } from '../useBrainVoice';
+import { _resetLifeForTest, bindLifeUser, damageLife, eatFromBag } from '@/lib/brain/life/lifeStore';
+import { recordHarvestForResource } from '@/lib/remix/harvestedInventory';
 
 beforeEach(() => { sent.length = 0; });
 
@@ -49,5 +51,25 @@ describe('presence announcements keep the boat', () => {
     sent.length = 0;
     act(() => { onMsg?.({ type: 'peer-joined' }); });
     expect(sent[0].boat).toBeUndefined();
+  });
+});
+
+describe('ghosts are announced', () => {
+  it('tells the room at once on death and on rebirth, and nothing in between', async () => {
+    _resetLifeForTest();
+    bindLifeUser('u1');
+    const { result } = renderHook(() => useBrainVoice(true, 'room-ghost', { audio: false }));
+    await waitFor(() => expect(result.current.joined).toBe(true));
+    sent.length = 0;
+    act(() => { damageLife(100, 'shark'); });
+    expect(sent).toHaveLength(0);
+    act(() => { damageLife(5000, 'volcano'); });
+    expect(sent.map((p) => p.ghost)).toEqual([true]);
+    act(() => { result.current.broadcastSelfPosition([1, 2, 3]); });
+    expect(sent[1].ghost).toBe(true);
+    recordHarvestForResource('food', 1);
+    act(() => { eatFromBag('food'); });
+    expect(sent[2].ghost).toBeUndefined();
+    expect(sent).toHaveLength(3);
   });
 });

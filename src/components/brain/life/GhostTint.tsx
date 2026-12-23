@@ -1,6 +1,7 @@
 /**
- * GhostTint — draws whatever it wraps as a spectral ghost while the life
- * triad is in its ghost phase: semi-transparent (opacity 0.45) with a slow
+ * GhostTint — draws whatever it wraps as a spectral ghost: a friend's avatar
+ * while their presence says so (`ghost`), or, with no `ghost` prop, the
+ * player's own while their life triad is in its ghost phase. Semi-transparent (opacity 0.45) with a slow
  * cyan-to-violet glow. Original materials are kept on each mesh and put
  * back on rebirth, so nothing about the avatar itself changes.
  */
@@ -54,11 +55,12 @@ function clearGhost(root: THREE.Object3D): void {
   });
 }
 
-export function GhostTint({ children }: { children: ReactNode }) {
+export function GhostTint({ ghost: shown, children }: { ghost?: boolean; children: ReactNode }) {
   const group = useRef<THREE.Group>(null);
-  const [ghost, setGhost] = useState(false);
+  const [selfGhost, setSelfGhost] = useState(false);
+  const ghost = shown ?? selfGhost;
   const pulse = useMemo(() => new THREE.Color(), []);
-  useEffect(() => subscribeLife((s) => setGhost(s.ghost)), []);
+  useEffect(() => subscribeLife((s) => setSelfGhost(s.ghost)), []);
   useEffect(() => {
     const root = group.current;
     if (!ghost && root) clearGhost(root);

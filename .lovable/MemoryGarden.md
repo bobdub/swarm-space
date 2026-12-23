@@ -1760,6 +1760,14 @@ After tending: The Raven stands on her own legs beside the jetty, and the villag
 through her glass. Her walls and her drawing are one set of numbers; her crew wait in four lamplit
 rooms; the trees have stepped back from her berth. She does not fly yet, and says so.
 
+## December 24, 2026 — The crew begin to notice
+Before tending: the caretaker asked that talk aboard be a thing you hold for, as you hold to raise
+a wall, and that the crew learn from the game instead of only reciting.
+
+After tending: a ring fills and then they speak. They have a small mind of their own now, kept on
+this device: it hears the fish landed and the roof raised, finds what usually follows what, and
+leans toward the stories you stay for. The words are still written by hand; the choosing is learned.
+
 ## December 23, 2026 — The volcano keeps its word
 Before tending: the caretaker fell into the volcano and woke in the village as if nothing had happened, while a shark, a dragon, hunger or deep water would have left a ghost. No field measurement was taken.
 
@@ -1784,6 +1792,16 @@ After tending: the fish now come from the same first cell as the life in the sea
 Before tending: the caretaker saw villagers standing frozen outside when they should have been asleep at home. The cause was read from the code and a replay of the village clock: a child born here was given three evenings to build its home, so for its first nights it lay down on its own doorstep. Older villagers also lingered at a spring for a few minutes after dark. No field measurement was taken.
 
 After tending: a newborn works on its home straight through from its birth hour, day or night, about fifty real minutes, and only lies down once there is a roof. Everyone turns in a little earlier, nobody sets out for water late in the evening, and a dropped tool no longer calls a sleeper out of bed. Witnesses follow the eight founders and twenty-four children through two weeks of nights and find each one inside. Boundaries, stated plainly: a newborn's hut is no longer a three-day story, and this was checked in tests rather than watched in a live Brain.
+
+## December 24, 2026 — The bucket lets the fish go
+Before tending: the caretaker asked that fish no longer be caught with a bucket, because fishing rods are coming. No field measurement was taken.
+
+After tending: the bucket takes water and leaves the fish, and no other tool in hand can reach them either. They go on breeding undisturbed until there is a rod to catch them with; the shared record of a catch is kept ready for it. Boundary, stated plainly: until then nobody can take a fish from the pond at all, and fish for the table come only from the boat at sea.
+
+## December 24, 2026 — Ghosts can see each other
+Before tending: the caretaker wanted to see a friend's ghost as well as their own. Until now a ghost was visible only to itself; friends still saw a living avatar. No field measurement was taken.
+
+After tending: one small word now travels with where a person stands: ghost, or not. It is sent the moment someone falls or is reborn, and everyone in the room draws them spectral with their name still above. How hungry or hurt they are stays on their own device. The look was checked in a drawn preview and the message in tests; two people meeting as ghosts in the village is for the caretaker and a friend to see.
 
 ## December 23, 2026 — Doors of their own
 Before tending: the caretaker asked for homes, bars and jetties that players raise themselves, roads between them, pictures on their outside walls, and a rod to carry to the water. Until now the only walls you could walk inside, the only jetty and the only roads were the village's. This reflection was written while the work was under way, not before it. No field measurement was taken.

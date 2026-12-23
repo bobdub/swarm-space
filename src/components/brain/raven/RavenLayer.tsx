@@ -12,6 +12,8 @@
  * - The voyage is saved per Swarm Space account on this device (`useVoyage`
  *   keyed by the signed-in user id); guests get a disposable demo. The ship
  *   log on the bridge is where it is read and written.
+ * - The crew learn from what the player does in the world (`crewMind.ts`), on
+ *   this device only. Resetting the voyage makes them forget.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
@@ -24,6 +26,8 @@ import { usePrefs } from '@/lib/raven/prefs';
 import { statusMessage } from '@/lib/raven/useShipLog';
 import { useVoyage, type UseVoyage } from '@/lib/raven/useVoyage';
 import { earthToShip, getRavenBerth, shipToEarth, type ShipPose } from '@/lib/raven/ship/berth';
+import { CrewMind } from '@/lib/raven/ship/crewMind';
+import { watchGame } from '@/lib/raven/ship/gameMoments';
 import { ravenDeck } from '@/lib/raven/ship/shipDeck';
 import { BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, getEarthPose, type Vec3 } from '@/lib/brain/earth';
 import { registerDeckSurface } from '@/lib/brain/sea/deckSupport';
@@ -34,6 +38,8 @@ import { isRavenEnabled } from '@/lib/raven/flag';
 export interface RavenHost {
   enabled: boolean;
   log: UseVoyage;
+  /** What the crew have learned from this player. */
+  mind: CrewMind;
   logOpen: boolean;
   openLog: () => void;
   closeLog: () => void;
@@ -42,7 +48,14 @@ export interface RavenHost {
 /** One hook call in the scene: the switch, the save and whether the ship log is open. */
 export function useRavenHost(variant: BrainVariant, userId: string | null): RavenHost {
   const enabled = useMemo(() => isRavenEnabled(variant), [variant]);
-  const log = useVoyage(enabled ? userId : null);
+  const voyageLog = useVoyage(enabled ? userId : null);
+  const mind = useMemo(() => new CrewMind(enabled ? userId : null), [enabled, userId]);
+  const { reset } = voyageLog;
+  const resetAll = useCallback(async () => {
+    mind.forget();
+    await reset();
+  }, [mind, reset]);
+  const log = useMemo(() => ({ ...voyageLog, reset: resetAll }), [voyageLog, resetAll]);
   const [logOpen, setLogOpen] = useState(false);
   const openLog = useCallback(() => setLogOpen(true), []);
   const closeLog = useCallback(() => setLogOpen(false), []);
@@ -60,7 +73,20 @@ export function useRavenHost(variant: BrainVariant, userId: string | null): Rave
     };
   }, [enabled, refreshDay]);
 
-  return { enabled, log, logOpen, openLog, closeLog };
+  // The crew notice what you do anywhere in the world, aboard or not.
+  useEffect(() => {
+    if (!enabled) return;
+    const stop = watchGame((topic) => mind.notice(topic));
+    const save = () => mind.save();
+    window.addEventListener('pagehide', save);
+    return () => {
+      stop();
+      save();
+      window.removeEventListener('pagehide', save);
+    };
+  }, [enabled, mind]);
+
+  return { enabled, log, mind, logOpen, openLog, closeLog };
 }
 
 function shipTransform(pose: ShipPose): { position: THREE.Vector3; quaternion: THREE.Quaternion } {
@@ -105,7 +131,7 @@ export function RavenWorld({ host, selfId, busy }: { host: RavenHost; selfId: st
     <group ref={earthRef}>
       <group position={at.position} quaternion={at.quaternion}>
         <RavenShip berth={berth} scene={scene} motion={prefs.motion} />
-        <ShipLife whereAmI={whereAmI} voyage={voyage} logOpen={host.logOpen} onOpenLog={host.openLog} onCloseLog={host.closeLog} busy={busy} />
+        <ShipLife whereAmI={whereAmI} voyage={voyage} mind={host.mind} logOpen={host.logOpen} onOpenLog={host.openLog} onCloseLog={host.closeLog} busy={busy} />
       </group>
     </group>
   );

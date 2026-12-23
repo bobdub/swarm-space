@@ -1031,7 +1031,7 @@ function SelfAvatarBody({ selfId, username }: { selfId: string; username: string
  * Earth-clamped capsule. Avatar mesh = the dragon/rabbit/etc. each peer
  * chose at the entry gate, broadcast via room presence.
  */
-function RemoteAvatarLayer({ peers }: { peers: { peerId: string; username: string; avatarId?: string; pv?: number }[] }) {
+function RemoteAvatarLayer({ peers }: { peers: { peerId: string; username: string; avatarId?: string; pv?: number; ghost?: boolean }[] }) {
   const physics = getBrainPhysics();
   const [, force] = useState(0);
   // Tick the layer at ~10 Hz so React reconciles new position props
@@ -1055,15 +1055,16 @@ function RemoteAvatarLayer({ peers }: { peers: { peerId: string; username: strin
         const pos = seat ?? physics.getBodyRenderPos(id);
         if (!pos) return null;
         return (
-          <RemoteAvatarBody
-            key={id}
-            position={pos}
-            pinned={!!seat}
-            trust={body?.trust ?? 0.5}
-            label={p.username}
-            avatarId={p.avatarId}
-            peerPv={p.pv}
-          />
+          <GhostTint key={id} ghost={p.ghost === true}>
+            <RemoteAvatarBody
+              position={pos}
+              pinned={!!seat}
+              trust={body?.trust ?? 0.5}
+              label={p.username}
+              avatarId={p.avatarId}
+              peerPv={p.pv}
+            />
+          </GhostTint>
         );
       })}
     </>
@@ -2018,7 +2019,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       try {
         toast.message('You became a ghost', {
           id: 'life-death',
-          description: `${why} You were carried back to the village circle. Tools and building are put away; gather fruit, honey or fish and eat it to be reborn.`,
+          description: `${why} You were carried back to the village circle. Tools and building are put away; gather fruit or honey and eat it to be reborn.`,
           duration: 10_000,
         });
       } catch { /* ignore */ }
