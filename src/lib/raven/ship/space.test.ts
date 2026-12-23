@@ -1,15 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
-  EARTH_RADIUS, GAME_DAY_SECONDS, MOON_ORBIT_RADIUS, MOON_RADIUS, earthLocalToWorld, getEarthPose, getEarthPoseAt, setEarthPoseTime, type Vec3,
+  EARTH_RADIUS, GAME_DAY_SECONDS, MOON_ORBIT_RADIUS, MOON_RADIUS, earthLocalToWorld, getEarthPose, getEarthPoseAt, setEarthPoseTime,
+  type EarthPose, type Vec3,
 } from '@/lib/brain/earth';
 import * as THREE from 'three';
-import { BODY_LIFT_M, footingAt, fromFrame, registerFooting, toFrame, worldToEarthLocal } from '@/lib/brain/footing';
+import { BODY_LIFT_M, EARTH_FRAME, footingAt, footingById, fromFrame, registerFooting, toFrame, worldToEarthLocal } from '@/lib/brain/footing';
 import { MOON_GRAVITY, moonFrame, moonGroundAt, moonShapeAt } from '@/lib/brain/moon';
 import { moonGeometry } from '@/lib/brain/moonGeometry';
 import { _resetDecksForTest } from '@/lib/brain/sea/deckSupport';
 import { JUMP_SPEED, UqrcPhysics, type Body } from '@/lib/brain/uqrcPhysics';
 import { earthToShip, getRavenBerth, originOf } from './berth';
-import { sightOf } from './crew';
+import { saySight, sightOf } from './crew';
 import { RavenFlight, SPACE_MAX, decodeMoonwalk, decodeRaven, landingAt } from './flight';
 import { shipFooting } from './shipDeck';
 import { HELM, STERN_Z } from './shipLayout';
@@ -19,19 +20,43 @@ const berth = getRavenBerth()!;
 const DT = 1 / 60;
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const unit = (v: Vec3): Vec3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };
-const START = 5000;
+/** The hours of a day, from the Moon at its highest over the berth to its lowest. */
+const HOURS = Array.from({ length: 200 }, (_, i) => (i * GAME_DAY_SECONDS) / 200)
+  .map((t) => ({ t, up: dot(berth.pose.up, unit(moonFrame(getEarthPoseAt(t)).origin)) }))
+  .sort((a, b) => b.up - a.up);
+const START = HOURS[0].t;
+/** And one with it on the far side of the Earth. */
+const MOON_DOWN = HOURS[HOURS.length - 1].t;
+
+/** Every world of the test: they share one clock, and so one Earth and one Moon. */
+const worlds: World[] = [];
+/** The clock moves on, and whoever stands still goes with what they stand on, as the physics takes them. */
+function turnClock(now: number, stepped?: World) {
+  const from = getEarthPose();
+  setEarthPoseTime(now);
+  const to = getEarthPose();
+  for (const w of worlds) if (w !== stepped) w.ride(from, to);
+}
 
 /** One player's world with the game's own physics under them, on a clock the test turns. */
 class World {
   physics = new UqrcPhysics();
   raven: RavenFlight;
-  now = START;
   private off: () => void;
-  constructor(public me: string) {
-    setEarthPoseTime(this.now);
+  constructor(public me: string, public now = START) {
+    if (worlds.length) this.now = worlds[0].now;
+    else setEarthPoseTime(this.now);
     this.raven = new RavenFlight(berth, () => me, () => me);
     this.off = registerFooting(shipFooting(this.raven), true);
     offs.push(this.off);
+    worlds.push(this);
+  }
+  ride(from: EarthPose, to: EarthPose) {
+    for (const b of this.physics.getBodies()) {
+      const on = footingById(b.footing?.id);
+      const frame = (pose: EarthPose) => on?.frame(pose) ?? EARTH_FRAME;
+      b.pos = [...earthLocalToWorld(fromFrame(frame(to), toFrame(frame(from), worldToEarthLocal(b.pos, from))), to)] as Vec3;
+    }
   }
   add(id: string, x: number, z: number, y = 0) {
     this.physics.addBody({ id, kind: id === this.me ? 'self' : 'avatar', pos: [0, 0, 0], vel: [0, 0, 0], mass: 1, trust: 1, meta: { attachedTo: 'earth-surface' } } as Body);
@@ -52,7 +77,7 @@ class World {
     const step = this.physics as unknown as { tick(): void };
     for (let i = 0; i < Math.round(seconds / DT); i++) {
       this.now += DT;
-      setEarthPoseTime(this.now);
+      turnClock(this.now, walk ? this : undefined);
       each?.();
       if (walk) step.tick();
       this.raven.tick(this.physics, DT, this.now);
@@ -68,16 +93,16 @@ class World {
 }
 const offs: (() => void)[] = [];
 
-function pilot(me = 'ann') {
-  const w = new World(me);
+function pilot(me = 'ann', start = START) {
+  const w = new World(me, start);
   w.add(me, 0, -14.5);
   w.run(DT);
   expect(w.raven.takeControls(w.now)).toBe(true);
   return w;
 }
 /** Up through the last of the air. */
-function inSpace(me = 'ann') {
-  const w = pilot(me);
+function inSpace(me = 'ann', start = START) {
+  const w = pilot(me, start);
   w.fly(0, 0, 1);
   for (let i = 0; i < 60 && !w.raven.inSpace(); i++) w.run(1);
   expect(w.raven.inSpace()).toBe(true);
@@ -106,6 +131,7 @@ function toMoon(w: World) {
 beforeEach(() => localStorage.clear());
 afterEach(() => {
   offs.splice(0).forEach((f) => f());
+  worlds.length = 0;
   _resetDecksForTest();
   setEarthPoseTime(null);
 });
@@ -299,7 +325,6 @@ describe('the Moon and back', () => {
   it('is in the same place for a friend all the way, and carries them', () => {
     const a = inSpace('ann');
     const b = new World('bob');
-    b.now = a.now;
     const post: { at: number; raw: unknown }[] = [];
     let next = 0;
     let worst = 0;
@@ -326,6 +351,27 @@ describe('the Moon and back', () => {
     expect(jump).toBeLessThan(SPACE_MAX * 1.8);
     expect(b.where('bob').x).toBeCloseTo(1, 2);
     expect(b.where('bob').z).toBeCloseTo(3, 2);
+  }, 30000);
+
+  it('shows the way round when the Earth stands between, and it leads there', () => {
+    const w = inSpace('ann', MOON_DOWN);
+    const look = () => sightOf(w.raven.now().pose, WORLDS.moon);
+    expect(look().behind).toBe('Earth');
+    expect(saySight('The Moon', look())).toMatch(/^The Moon: \d+\.\d km, round the Earth, /);
+    const from = w.now;
+    let there = 0;
+    let level = 0;
+    w.run(400, () => {
+      if (there) return;
+      if (w.raven.world().id === 'moon') { there = w.now - from; return; }
+      if (!w.raven.inSpace()) level += DT;
+      const a = w.aim('moon');
+      w.fly(a.off < 0.3 ? 1 : 0, a.turn, a.lift);
+    });
+    expect(look().behind).toBeUndefined();
+    expect(there).toBeGreaterThan(60);
+    expect(there).toBeLessThan(300);
+    expect(level).toBe(0); // never sank back into the air on the way
   }, 30000);
 
   it('draws a friend where they walk on the Moon', () => {

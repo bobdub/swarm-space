@@ -53,7 +53,8 @@ joystick that walk you about now steer her:
 Climb past 240 m and she lets go of level flight. W and S now add and take off speed, and she keeps what she
 has when you let go; A and D turn her, and Space and C (or the two buttons) lift and lower her nose. She is
 faster the farther out she is, up to 324 km/h, so the Moon is a minute or two away. The pilot's line says how
-far it is and which way: point her at it, or let the navigator choose "The Moon".
+far it is and which way: point her at it. When the Earth stands
+between, the line leads you round it instead.
 
 - **The floor stays the floor**, whichever way she points. Walk about, cook, sleep and talk as before. The day
   aboard keeps the village's hours, and the button by the back door still takes you home.

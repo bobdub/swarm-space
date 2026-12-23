@@ -378,6 +378,8 @@ let _poseTimeOverride: number | null = null;
  * freeze the clock; pass `null` (or omit) to restore shared-epoch derivation.
  */
 export function setEarthPoseTime(seconds: number | null): void {
+  // A pose pinned from the real clock (at import, say) would outlive the change.
+  endEarthFrame();
   if (seconds === null || seconds === undefined) {
     _poseTimeOverride = null;
     return;
