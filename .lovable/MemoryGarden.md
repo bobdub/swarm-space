@@ -1760,6 +1760,14 @@ After tending: The Raven stands on her own legs beside the jetty, and the villag
 through her glass. Her walls and her drawing are one set of numbers; her crew wait in four lamplit
 rooms; the trees have stepped back from her berth. She does not fly yet, and says so.
 
+## December 24, 2026 — The crew begin to notice
+Before tending: the caretaker asked that talk aboard be a thing you hold for, as you hold to raise
+a wall, and that the crew learn from the game instead of only reciting.
+
+After tending: a ring fills and then they speak. They have a small mind of their own now, kept on
+this device: it hears the fish landed and the roof raised, finds what usually follows what, and
+leans toward the stories you stay for. The words are still written by hand; the choosing is learned.
+
 ## December 23, 2026 — The volcano keeps its word
 Before tending: the caretaker fell into the volcano and woke in the village as if nothing had happened, while a shark, a dragon, hunger or deep water would have left a ghost. No field measurement was taken.
 
@@ -1789,6 +1797,11 @@ After tending: a newborn works on its home straight through from its birth hour,
 Before tending: the caretaker watched the first walkers and learned two things: life moved too slowly for a visitor to see it change, and the creatures had no faces. No field measurement was taken.
 
 After tending: the clock of life runs five times faster, and land is a riskier place than the sea. The walkers have spread to eight beaches, one on the village island, and each beach goes its own way. Species come about once an hour on each and most are gone within a few, some to drought, famine, hunters or sickness. Every creature now inherits its eyes, colour, spots, horns, spines and legs, and on land these help it or cost it. Nobody drew the first walker's face: replayed through the same history, it came ashore with two eyes, horns and spines already its own. Boundaries, stated plainly: how much each look helps or costs was the tender's judgement, and they still keep to their beaches. They were seen in a software-drawn Brain; how they look on a real screen is the caretaker's to judge.
+
+## December 24, 2026 — The bucket lets the fish go
+Before tending: the caretaker asked that fish no longer be caught with a bucket, because fishing rods are coming. No field measurement was taken.
+
+After tending: the bucket takes water and leaves the fish, and no other tool in hand can reach them either. They go on breeding undisturbed until there is a rod to catch them with; the shared record of a catch is kept ready for it. Boundary, stated plainly: until then nobody can take a fish from the pond at all, and fish for the table come only from the boat at sea.
 
 ## December 24, 2026 — Ghosts can see each other
 Before tending: the caretaker wanted to see a friend's ghost as well as their own. Until now a ghost was visible only to itself; friends still saw a living avatar. No field measurement was taken.

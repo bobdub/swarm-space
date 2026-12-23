@@ -1,7 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { Html } from '@react-three/drei';
 import { BuilderBlockView } from '@/components/brain/builder/BuilderBlockView';
-import { usePondFish } from '@/components/brain/nature/usePondFish';
 import { useBlockList } from '@/components/brain/builder/useBlockList';
 import type { BuilderBlock } from '@/lib/brain/builderBlockEngine';
 import { getHeldTool, subscribeHeldTool } from '@/lib/world/heldToolStore';
@@ -21,8 +20,6 @@ function colliderFor(kind: string): [number, number, number] {
     case 'flower':
     case 'grass':
       return [1.2, 1.2, 1.2];
-    case 'fish':
-      return [1.1, 0.8, 1.1];
     case 'mountain':
       return [8, 14, 8];
     case 'stone':
@@ -39,8 +36,9 @@ function labelFor(kind: string): string {
   return kind.split('_').map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
 }
 
+/** Pond fish are left out: tools work the water round them, and only a fishing rod will catch one. */
 function isToolTargetBlock(block: BuilderBlock): boolean {
-  return !String(block.id).startsWith('place:') && block.kind !== 'hive_husk';
+  return !String(block.id).startsWith('place:') && block.kind !== 'hive_husk' && block.kind !== 'fish';
 }
 
 export function WorldToolTargetsLayer() {
@@ -64,12 +62,6 @@ export function WorldToolTargetsLayer() {
   );
 }
 
-/** Carries a fish's click box along with the fish; its middle is the fish's. */
-function WithFish({ block, h, children }: { block: BuilderBlock; h: number; children: ReactNode }) {
-  const ref = usePondFish(block);
-  return <group ref={ref}><group position={[0, -h / 2, 0]}>{children}</group></group>;
-}
-
 function NatureTarget({ block: listed, selected }: { block: BuilderBlock; selected: boolean }) {
   // Read size and label from the live block the view hands us: a seed that
   // grows into a tree is upgraded in place, and this list no longer
@@ -79,14 +71,11 @@ function NatureTarget({ block: listed, selected }: { block: BuilderBlock; select
       {(block) => {
         const [w, h, d] = colliderFor(block.kind);
         const label = labelFor(block.kind);
-        const box = (
+        return (
           <group>
             <mesh
-              userData={{ natureTarget: block.kind }}
               position={[0, h / 2, 0]}
               onClick={(e) => {
-                // A fish seen through the water is what was clicked, not the water over it.
-                if (block.kind === 'water' && e.intersections.some((i) => i.eventObject.userData.natureTarget === 'fish')) return;
                 e.stopPropagation();
                 setToolTarget(selected ? null : {
                   kind: 'nature',
@@ -108,7 +97,6 @@ function NatureTarget({ block: listed, selected }: { block: BuilderBlock; select
             )}
           </group>
         );
-        return block.kind === 'fish' ? <WithFish block={block} h={h}>{box}</WithFish> : box;
       }}
     </BuilderBlockView>
   );

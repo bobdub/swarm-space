@@ -7,8 +7,7 @@ import { fishScale, pondFishInBlock } from '@/lib/brain/nature/pondFish';
 
 /**
  * Moves a group, inside a fish block's own frame, to where that fish swims
- * now (`pondFish.ts`), nose first, at the size it has grown to. The drawn fish and the box a tool clicks
- * both use it, so what you see is what you catch.
+ * now (`pondFish.ts`), nose first, at the size it has grown to.
  */
 export function usePondFish(block: BuilderBlock): RefObject<THREE.Group> {
   const ref = useRef<THREE.Group>(null);

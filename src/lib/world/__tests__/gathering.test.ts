@@ -63,7 +63,7 @@ vi.mock('@/lib/world/weather', () => ({ weatherCurvatureBoost: () => 0 }));
 // No hens in this stubbed world (hen hunting has its own tests).
 vi.mock('@/lib/world/henHunting', () => ({ tryCatchNearbyHen: () => false, tryTakeNestEgg: () => false }));
 
-import { applyToolToTarget, WOOD_PER_TREE, FIBRE_PER_TREE } from '@/lib/world/toolActions';
+import { applyToolToTarget, WOOD_PER_TREE, FIBRE_PER_TREE, GATHER_YIELD } from '@/lib/world/toolActions';
 import { _resetHarvestedForTest, getHarvested, recordHarvestForResource } from '@/lib/remix/harvestedInventory';
 import { materialTotals } from '@/lib/world/materials';
 import { _resetDropsForTest, collectDrop, listDrops, spawnDrop } from '@/lib/world/worldDropsStore';
@@ -168,21 +168,31 @@ describe('collecting water and food', () => {
     expect(materialTotals().fibre).toBe(0);
   });
 
-  it('water block → +1 Water, pond fish → +1 Fish, grass → +1 Fibre', async () => {
+  it('water block → +1 Water, grass → +1 Fibre', async () => {
     await applyToolToTarget(BUCKET, nature('w', 'water'));
-    await applyToolToTarget(BUCKET, nature('f', 'fish'));
     await applyToolToTarget(BUCKET, nature('g', 'grass'));
     expect(materialTotals()).toEqual({ wood: 0, stone: 0, water: 1, fibre: 1, food: 0 });
-    expect(getHarvested('good:fish')).toBe(1);
+  });
+
+  it('no tool takes a pond fish: they wait for the fishing rod', async () => {
+    for (const tool of [BUCKET, AXE, 'tool_knife_stone']) {
+      const fish = nature('f', 'fish');
+      setToolTarget(fish);
+      expect(await applyToolToTarget(tool, fish)).toBe(false);
+      expect(blocks.has(fish.blockId)).toBe(true);
+      expect(getToolTarget()).toBeNull();
+    }
+    expect(GATHER_YIELD.fish).toBeUndefined();
+    expect(getHarvested('good:fish')).toBe(0);
   });
 
   it('a stale target that was already collected does not pay out again', async () => {
-    const fish = nature('f2', 'fish');
-    setToolTarget(fish);
-    expect(await applyToolToTarget(BUCKET, fish)).toBe(true);
+    const grass = nature('g2', 'grass');
+    setToolTarget(grass);
+    expect(await applyToolToTarget(BUCKET, grass)).toBe(true);
     expect(getToolTarget()).toBeNull();
-    expect(await applyToolToTarget(BUCKET, fish)).toBe(false);
-    expect(getHarvested('good:fish')).toBe(1);
+    expect(await applyToolToTarget(BUCKET, grass)).toBe(false);
+    expect(materialTotals().fibre).toBe(1);
   });
 });
 
