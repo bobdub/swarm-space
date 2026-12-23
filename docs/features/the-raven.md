@@ -42,6 +42,9 @@ food in your own bag, so bring some for a longer trip. Hunger works as it does a
 
 The tasks are practice: nothing is paid, and missing one costs nothing yet.
 
+The clock on the bridge, beside the door to the galley, shows the world's time and date, the same as the one
+in the bar (`docs/features/world-clock.md`).
+
 ## Good to know
 
 - **Where:** the public village (`/brain`) only, not project hubs or live-chat rooms.

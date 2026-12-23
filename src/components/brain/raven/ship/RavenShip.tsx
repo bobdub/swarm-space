@@ -9,6 +9,7 @@ import { useFrame } from '@react-three/fiber';
 import type { CabinScene } from '@/lib/raven/boarding';
 import { groundUnderShip, type Berth } from '@/lib/raven/ship/berth';
 import { BULKHEADS, BULKHEAD_T, CEILING, CREW_SPOTS, DOOR_H, LOG_SCREEN, RAMP_HALF, SHIP_ROOMS, SHOWER, STERN_Z, WALL_T, hullHalfWidthAt } from '@/lib/raven/ship/shipLayout';
+import { WorldClockFace } from '@/components/brain/WorldClockFace';
 import { bake, type Finish, type Part, type V3 } from './bake';
 import { crewParts } from './crewParts';
 import { LOG_TURN, SHOWER_HEAD, chestParts, flyingParts, landingParts, shipParts } from './shipParts';
@@ -114,6 +115,10 @@ export function RavenShip({ landed, scene, motion, showering }: { landed: Berth 
       <Sign text="GYM" at={[-hullHalfWidthAt(-3.6) + 0.04, 1.7, -3.6]} width={0.9} turnY={Math.PI / 2} />
       <Sign text="STAR CHART" at={[2.4, 2.6, 5.83]} width={1.2} turnY={Math.PI} />
       <LogPage />
+      {/* The ship's chronometer: on the bridge, beside the door to the galley, where the log screen does not hide it from the pilot. */}
+      <group position={[1.72, 2.05, BULKHEADS[0] - BULKHEAD_T / 2 - 0.05]} rotation-y={Math.PI}>
+        <WorldClockFace width={0.95} look="ship" />
+      </group>
       {CREW_SPOTS.map((c, i) => (
         <group key={c.id} position={[c.x, c.y, c.z]} rotation-y={c.turn} name={`crew-${c.id}`}>
           <Breathing motion={motion} phase={i * 1.3}>

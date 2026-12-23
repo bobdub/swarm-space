@@ -1850,3 +1850,9 @@ After tending: twelve sheets now cover the whole planet, and the village's is th
 Before tending: the caretaker asked for the help tips to leave the screen and wait in the builder's options, in an area of their own for controls. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: the line about dragging and walking, the row of flying keys, the lift-off reminder and the build panel's footer are gone from view. Every key and touch now has its place under Controls in the Options tab, with keys on a desktop and touches on a phone. Prompts you press, and the reasons The Raven gives when she cannot land, stay where they were. Boundary, stated plainly: someone new to the Brain is no longer told how to walk until they open that tab; it was looked at in a software-drawn Brain, not on a real phone.
+
+
+## December 23, 2026 — A clock everyone can read
+Before tending: the caretaker asked for one clock and calendar for the whole world, thirteen moons of twenty-eight days and a Year Day, hung in the bar and aboard The Raven. The shared time was already there; it only needed a face. No field measurement was taken.
+
+After tending: the bar and The Raven's bridge show the same minute, date and Moon, worked out on each device from the clock they already share. Counting from the epoch alone would have struck midnight at noon, so the hours follow the village sun, as the villagers do. Boundaries, stated plainly: it was looked at in a software-drawn Brain, not on a real phone, and a device whose own clock is wrong shows the wrong hour until the network corrects it.
