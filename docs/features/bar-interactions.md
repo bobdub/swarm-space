@@ -71,6 +71,12 @@ Prompts are gated on `status !== 'planned'`.
 - YouTube refuses to embed some videos and may show ads at different times on
   different accounts; sync resumes when the film does.
 
+## World clock and calendar
+
+- A clock and calendar hang on the back wall in the east corner, across from
+  the donor board; The Raven has a matching one on her bridge. See
+  `docs/features/world-clock.md`.
+
 ## Out of scope (this scaffold)
 
 - Minigame implementations (darts, pool).
