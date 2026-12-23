@@ -23,8 +23,8 @@ owner can rename it later. Tap your building to move, refresh or delete it.
 
 - No building stands on the village's own bar, workshop or huts, on The Raven, on another building, on
   steep ground, or over the bees' tree. Trees, boulders and flowers under a new building are cleared.
-- Land can be claimed on the village's half of the planet only, so houses and bars stand there too.
-  Jetties go anywhere.
+- Land can be claimed on any dry ground on the planet (see [the land grid](land-grid.md)), so houses, bars
+  and roads can go on any continent.
 - Two players who were apart may each build a bar or jetty within 800 m. Everyone then keeps the older
   one. The younger is not raised, and its owner sees its ghost with a note, to move or delete it.
 

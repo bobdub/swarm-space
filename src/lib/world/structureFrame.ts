@@ -3,10 +3,10 @@
  * faces, as pure Earth-local maths shared by the ghost, the finished
  * building, its walls and the placement rules.
  */
-import { EARTH_RADIUS, getEarthLocalSiteFrame, type Vec3 } from '@/lib/brain/earth';
+import { EARTH_RADIUS, type Vec3 } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
-import { CELL, WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
-import { tangentToSurfaceLocal } from '@/lib/world/landPermissions';
+import { CELL } from '@/lib/world/buildGrid';
+import { landFrameAt, normalToTangent, tangentToSurfaceLocal } from '@/lib/world/landGrid';
 import { FLOOR_RISE_M, type BuildingShape } from '@/lib/world/structureShape';
 
 /** Site frame of a building: `forward` points to its back wall. */
@@ -46,8 +46,7 @@ export function yawFacing(normal: Vec3, dir: Vec3): number {
 
 /** The yaw at `normal` that squares a building up with the land grid, nearest `yaw`. */
 export function gridAlignedYaw(normal: Vec3, yaw: number): number {
-  const grid = getEarthLocalSiteFrame(WORLD_GRID_ORIGIN_ANCHOR);
-  if (dot(normal, grid.normal) <= 0.05) return yaw;
+  const grid = landFrameAt(normal);
   const zero = yawFacing(normal, grid.forward);
   const quarter = Math.PI / 2;
   return zero + Math.round((yaw - zero) / quarter) * quarter;
@@ -71,21 +70,13 @@ export function normalToSite(frame: StructureFrame, n: Vec3): { r: number; f: nu
   return { r: dot(n, frame.right) * k, f: dot(n, frame.forward) * k };
 }
 
-/** Coordinates of an Earth-local direction on the land grid (metres). */
-export function normalToTangent(n: Vec3): { tx: number; tz: number } {
-  const grid = getEarthLocalSiteFrame(WORLD_GRID_ORIGIN_ANCHOR);
-  const r = EARTH_RADIUS + Math.max(0, groundElevationAt(n));
-  return { tx: dot(n, grid.right) * r, tz: dot(n, grid.forward) * r };
-}
-
 /**
  * The nearest spot where a building's walls line up with the land blocks:
  * an odd number of blocks across centres on a block, an even number on a
  * grid corner. `yaw` must already be grid aligned.
  */
 export function snapStructureDir(dir: Vec3, yaw: number, shape: BuildingShape): Vec3 {
-  const grid = getEarthLocalSiteFrame(WORLD_GRID_ORIGIN_ANCHOR);
-  if (dot(dir, grid.normal) <= 0.05) return dir; // the land grid covers one side of the planet
+  const grid = landFrameAt(dir);
   const { tx, tz } = normalToTangent(dir);
   const fwd = structureFrame(dir, yaw).forward;
   const alongZ = Math.abs(dot(fwd, grid.forward)) >= Math.abs(dot(fwd, grid.right));

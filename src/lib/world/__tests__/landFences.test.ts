@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { EARTH_RADIUS, getEarthLocalSiteFrame } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { WORLD_GRID_ORIGIN_ANCHOR } from '../buildGrid';
+import { landFaceOfTangent, normalToTangent } from '../landGrid';
 import { PLOT_CELL, type LandPlot } from '../landPlots';
 import {
-  edgeBlocked, edgeMid, fencePanelMatrix, landHoldings, normalToTangent, placementFootprint, tangentToNormal,
+  edgeBlocked, edgeMid, fencePanelMatrix, landHoldings, placementFootprint, tangentToNormal,
 } from '../landFences';
 
 const plot = (ownerId: string, cx0: number, cz0: number, cx1: number, cz1: number, kind: LandPlot['kind'] = 'private'): LandPlot => ({
@@ -81,12 +82,12 @@ describe('fencePanelMatrix', () => {
     }
   });
 
-  it('round-trips the grid and ignores the far side of the planet', () => {
+  it('round-trips the grid, and numbers the far side apart', () => {
     const n = tangentToNormal(40, -25);
-    const t = normalToTangent(n)!;
+    const t = normalToTangent(n);
     expect(t.tx).toBeCloseTo(40, 0);
     expect(t.tz).toBeCloseTo(-25, 0);
-    expect(normalToTangent([-n[0], -n[1], -n[2]])).toBeNull();
+    expect(landFaceOfTangent(normalToTangent([-n[0], -n[1], -n[2]]).tx)).toBe(11);
   });
 });
 

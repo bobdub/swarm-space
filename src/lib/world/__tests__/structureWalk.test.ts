@@ -7,7 +7,7 @@ import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { USER_HOUSE_ID } from '@/lib/brain/prefabHouseCatalog';
 import { _resetDecksForTest, registerDeckSurface } from '@/lib/brain/sea/deckSupport';
 import { PHYSICS_HZ, UqrcPhysics } from '@/lib/brain/uqrcPhysics';
-import { tangentToSurfaceLocal } from '../landPermissions';
+import { tangentToSurfaceLocal } from '../landGrid';
 import { structureDeck } from '../structureDeck';
 import { fitToGround, normalToSite, siteToNormal, structureFrame } from '../structureFrame';
 import { buildingShape } from '../structureShape';

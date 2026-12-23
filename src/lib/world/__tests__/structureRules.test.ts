@@ -5,7 +5,7 @@ import { BLANK_BAR_ID, JETTY_ID, USER_HOUSE_ID } from '@/lib/brain/prefabHouseCa
 import { getVillageDockSite, travel } from '@/lib/brain/sea/dockSite';
 import { WORLD_GRID_ORIGIN_ANCHOR } from '../buildGrid';
 import type { LandPlot } from '../landPlots';
-import { tangentToSurfaceLocal } from '../landPermissions';
+import { landFaces, tangentToSurfaceLocal } from '../landGrid';
 import {
   BAR_MIN_BLOCKS, HOUSE_MIN_BLOCKS, LANDMARK_SPACING_M, arcMetres, checkStructure, cleanStructureName,
   connectedOwnedBlocks, crowdedOut, footprintCells, villageLandmark, type PlacedStructure, type StructureCheck,
@@ -86,9 +86,26 @@ describe('User House', () => {
     expect(reason(check({ prefabId: USER_HOUSE_ID, dir, yaw, plots }))).toMatch(/village building/);
   });
 
-  it('is refused off the land grid, on the far side of the planet', () => {
-    const n = getEarthLocalSiteFrame(WORLD_GRID_ORIGIN_ANCHOR).normal;
-    expect(reason(check({ prefabId: USER_HOUSE_ID, dir: [-n[0], -n[1], -n[2]], yaw: 0 }))).toMatch(/side of the planet/);
+  it('stands on your own land on any side of the planet, on the block lines there', () => {
+    const v = landFaces()[0].normal;
+    let stood = 0;
+    for (const f of landFaces()) {
+      for (let k = 0; k < 40; k++) {
+        const near = unit([0, 1, 2].map((i) => f.normal[i] + f.right[i] * 0.03 * (k % 7 - 3) + f.forward[i] * 0.03 * (Math.floor(k / 7) - 3)) as Vec3);
+        const yaw = gridAlignedYaw(near, 0);
+        const dir = snapStructureDir(near, yaw, HOUSE);
+        const own = footprintCells(dir, yaw, HOUSE);
+        const cx0 = Math.min(...own.map((c) => c.cx)), cz0 = Math.min(...own.map((c) => c.cz));
+        const q = { prefabId: USER_HOUSE_ID, dir, yaw, plots: [plot(cx0, cz0, 4, 4)] };
+        const v1 = check(q);
+        if (v1.ok === false) { expect(v1.reason).toMatch(/steep|sea|water|village|dry/i); continue; }
+        expect(own.length).toBeLessThanOrEqual(12);
+        expect(reason(check({ ...q, plots: [] }))).toMatch(/your own land/);
+        if (dir[0] * v[0] + dir[1] * v[1] + dir[2] * v[2] < 0) stood += 1;
+        break;
+      }
+    }
+    expect(stood).toBeGreaterThan(1);
   });
 });
 

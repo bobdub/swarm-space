@@ -7,7 +7,7 @@ import {
 import { sampleSurfaceLift } from '@/lib/brain/surfaceProfile';
 import { TRADING_STAND_ID } from '@/lib/brain/prefabHouseCatalog';
 import { blockWorldPos, getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
-import { tangentToSurfaceLocal } from '@/lib/world/landPermissions';
+import { tangentToSurfaceLocal } from '@/lib/world/landGrid';
 import { movedPlacementHandle, placePrefabAtHit, placementWorldPoint } from '@/lib/world/placementController';
 import {
   _resetWorldPlacementsForTest, listPlacements, recordLocalPlacement, setActiveUniverse, updateLocalPlacement,

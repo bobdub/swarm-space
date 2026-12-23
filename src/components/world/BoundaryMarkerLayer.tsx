@@ -19,13 +19,13 @@ import { toast } from 'sonner';
 import {
   earthLocalToWorld,
   getEarthPose,
-  getEarthLocalSiteFrame,
   type Vec3,
+  worldPosToLocalNormal,
 } from '@/lib/brain/earth';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
-import { WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
 import { PLOT_CELL, tangentToCell } from '@/lib/world/landPlots';
-import { tangentToSurfaceLocal, worldPointToTangent } from '@/lib/world/landPermissions';
+import { worldPointToTangent } from '@/lib/world/landPermissions';
+import { chordMetres, tangentDirection, tangentToSurfaceLocal } from '@/lib/world/landGrid';
 import { getHeldTool, subscribeHeldTool } from '@/lib/world/heldToolStore';
 import { ROAD_BLOCK_PRICE_SWARM, layRoadBlock } from '@/lib/world/roads';
 import {
@@ -133,17 +133,11 @@ function MarkerControls({ selfId }: { selfId: string }) {
     };
   }, []);
 
-  const bodyTangent = (): { tx: number; tz: number } | null => {
-    const body = getBrainPhysics().getBody(selfId);
-    return body ? worldPointToTangent(body.pos as Vec3) : null;
-  };
-
   const inReach = (c: Cell): boolean => {
-    const t = bodyTangent();
-    if (!t) return false;
-    const mx = (c.cx + 0.5) * PLOT_CELL;
-    const mz = (c.cz + 0.5) * PLOT_CELL;
-    return Math.hypot(mx - t.tx, mz - t.tz) <= REACH_M;
+    const body = getBrainPhysics().getBody(selfId);
+    if (!body) return false;
+    const mid = tangentDirection((c.cx + 0.5) * PLOT_CELL, (c.cz + 0.5) * PLOT_CELL);
+    return chordMetres(mid, worldPosToLocalNormal(body.pos as Vec3, getEarthPose()) as Vec3) <= REACH_M;
   };
 
   const onMove = (e: ThreeEvent<PointerEvent>) => {

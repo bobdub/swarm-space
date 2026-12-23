@@ -21,9 +21,7 @@ import * as THREE from 'three';
 import {
   earthLocalToWorld,
   getEarthPose,
-  getEarthLocalSiteFrame,
 } from '@/lib/brain/earth';
-import { WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
 import {
   PLOT_CELL,
   loadLandPlots,
@@ -37,7 +35,7 @@ import { subscribeShowLandMarkers } from '@/lib/world/landOverlayStore';
 import { getBuilderTopView } from '@/lib/brain/builderCameraStore';
 import { subscribeHeldTool } from '@/lib/world/heldToolStore';
 import { isBoundaryMarker } from '@/lib/world/boundaryMarker';
-import { tangentToSurfaceLocal } from '@/lib/world/landPermissions';
+import { tangentToSurfaceLocal } from '@/lib/world/landGrid';
 
 interface LandPlotsOverlayProps {
   selfId: string;
@@ -116,11 +114,10 @@ function shortId(id: string): string {
 function tangentToWorld(
   tx: number,
   tz: number,
-  ref: ReturnType<typeof getEarthLocalSiteFrame>,
   pose: ReturnType<typeof getEarthPose>,
   extraLift: number,
 ): [number, number, number] {
-  return earthLocalToWorld(tangentToSurfaceLocal(tx, tz, extraLift, ref), pose);
+  return earthLocalToWorld(tangentToSurfaceLocal(tx, tz, extraLift), pose);
 }
 
 function plotCentreTangent(plot: LandPlot): { tx: number; tz: number } {
@@ -155,9 +152,8 @@ export function LandPlotsOverlay({ selfId, emphasized = false }: LandPlotsOverla
     const cam = state.camera.position;
     const scored: Array<{ plot: LandPlot; d: number }> = [];
     for (const p of plots) {
-      const ref = getEarthLocalSiteFrame(p.anchorId || WORLD_GRID_ORIGIN_ANCHOR);
       const c = plotCentreTangent(p);
-      const w = tangentToWorld(c.tx, c.tz, ref, pose, 0);
+      const w = tangentToWorld(c.tx, c.tz, pose, 0);
       const d = Math.hypot(w[0] - cam.x, w[1] - cam.y, w[2] - cam.z);
       const { cx0, cz0, cx1, cz1 } = p.cellRect;
       const halfSpan = 0.5 * Math.hypot((cx1 - cx0) * PLOT_CELL, (cz1 - cz0) * PLOT_CELL);
@@ -372,11 +368,10 @@ function PlotMarker({
     const force = first.current;
     first.current = false;
     if (!gate(pose, force)) return;
-    const ref = getEarthLocalSiteFrame(plot.anchorId || WORLD_GRID_ORIGIN_ANCHOR);
 
     const lineArr = (lineGeometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
     for (let i = 0; i < tangentPoints.length; i++) {
-      const w = tangentToWorld(tangentPoints[i][0], tangentPoints[i][1], ref, pose, 0.05);
+      const w = tangentToWorld(tangentPoints[i][0], tangentPoints[i][1], pose, 0.05);
       lineArr[i * 3] = w[0]; lineArr[i * 3 + 1] = w[1]; lineArr[i * 3 + 2] = w[2];
     }
     (lineGeometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
@@ -384,7 +379,7 @@ function PlotMarker({
 
     const fillArr = (fillGeometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
     for (let i = 0; i < fillTangent.length; i++) {
-      const w = tangentToWorld(fillTangent[i][0], fillTangent[i][1], ref, pose, 0.03);
+      const w = tangentToWorld(fillTangent[i][0], fillTangent[i][1], pose, 0.03);
       fillArr[i * 3] = w[0]; fillArr[i * 3 + 1] = w[1]; fillArr[i * 3 + 2] = w[2];
     }
     (fillGeometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
@@ -394,7 +389,7 @@ function PlotMarker({
       sprite.visible = false;
     } else {
       const top = getBuilderTopView();
-      const lw = tangentToWorld(labelCentre.tx, labelCentre.tz, ref, pose, top ? 0.6 : 1.6);
+      const lw = tangentToWorld(labelCentre.tx, labelCentre.tz, pose, top ? 0.6 : 1.6);
       sprite.position.set(lw[0], lw[1], lw[2]);
       const k = top ? TOP_VIEW_LABEL_SCALE : 1;
       sprite.scale.set(baseScale.current[0] * k, baseScale.current[1] * k, 1);

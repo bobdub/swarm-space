@@ -29,6 +29,7 @@ import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { rayHitGround } from '@/lib/world/groundPick';
 import { sampleSurfaceLift } from '@/lib/brain/surfaceProfile';
 import { CELL, Y_STEP, WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
+import { normalToTangent, tangentToSurfaceLocal } from '@/lib/world/landGrid';
 import { BUILDER_MODE_EVENT, type BuilderModeEventDetail } from '@/lib/brain/useBrainBuilder';
 import {
   getPendingCast,
@@ -276,35 +277,17 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
     return worldHitToLocalDir(targetWorld);
   };
 
-  /** Global tangent coordinates (metres) of an Earth-local unit dir,
-   *  measured against the shared lattice anchor frame. */
-  const tangentOf = (localDir: Vec3): { tx: number; tz: number } | null => {
-    try {
-      const ref = getEarthLocalSiteFrame(WORLD_GRID_ORIGIN_ANCHOR);
-      const r = surfaceRadiusFor(localDir);
-      const p: Vec3 = [localDir[0] * r, localDir[1] * r, localDir[2] * r];
-      return {
-        tx: p[0] * ref.right[0] + p[1] * ref.right[1] + p[2] * ref.right[2],
-        tz: p[0] * ref.forward[0] + p[1] * ref.forward[1] + p[2] * ref.forward[2],
-      };
-    } catch {
-      return null;
-    }
-  };
-
   /**
    * Free Build: keep continuous sub-cell movement, but pull gently toward
    * the lattice when a neighbouring placement is close, so pieces still
    * seat cleanly against foundations and owned-plot edges.
    */
   const magnetiseFreeDir = (localDir: Vec3): Vec3 => {
-    const here = tangentOf(localDir);
-    if (!here) return localDir;
+    const here = normalToTangent(localDir);
     let best: { tx: number; tz: number; d: number } | null = null;
     for (const rec of listPlacements()) {
       if (rec.placementId === movingId) continue;
-      const t = tangentOf(placementLocalDir(rec));
-      if (!t) continue;
+      const t = normalToTangent(placementLocalDir(rec));
       const d = Math.hypot(t.tx - here.tx, t.tz - here.tz);
       if (d > 0.05 && d < MAGNET_RADIUS_M && (!best || d < best.d)) best = { ...t, d };
     }
@@ -313,31 +296,15 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
     const pull = 1 - best.d / MAGNET_RADIUS_M;
     const latX = best.tx + Math.round((here.tx - best.tx) / CELL) * CELL;
     const latZ = best.tz + Math.round((here.tz - best.tz) / CELL) * CELL;
-    const tx = here.tx + (latX - here.tx) * pull;
-    const tz = here.tz + (latZ - here.tz) * pull;
-    try {
-      const ref = getEarthLocalSiteFrame(WORLD_GRID_ORIGIN_ANCHOR);
-      const r = surfaceRadiusFor(localDir);
-      const up: Vec3 = [
-        localDir[0] * r - (here.tx * ref.right[0] + here.tz * ref.forward[0]),
-        localDir[1] * r - (here.tx * ref.right[1] + here.tz * ref.forward[1]),
-        localDir[2] * r - (here.tx * ref.right[2] + here.tz * ref.forward[2]),
-      ];
-      const px = up[0] + tx * ref.right[0] + tz * ref.forward[0];
-      const py = up[1] + tx * ref.right[1] + tz * ref.forward[1];
-      const pz = up[2] + tx * ref.right[2] + tz * ref.forward[2];
-      const n = Math.hypot(px, py, pz) || 1;
-      return [px / n, py / n, pz / n];
-    } catch {
-      return localDir;
-    }
+    const p = tangentToSurfaceLocal(here.tx + (latX - here.tx) * pull, here.tz + (latZ - here.tz) * pull);
+    const n = Math.hypot(p[0], p[1], p[2]) || 1;
+    return [p[0] / n, p[1] / n, p[2] / n];
   };
 
   /** Tallest existing stack top (m) in the ghost's current cell. */
   const autoStackHeight = (localDir: Vec3): number => {
     if (structureId) return 0; // buildings stand on the ground
-    const here = tangentOf(localDir);
-    if (!here) return 0;
+    const here = normalToTangent(localDir);
     let top = 0;
     for (const rec of listPlacements()) {
       if (rec.placementId === movingId) continue;
@@ -345,8 +312,7 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
       if (!prefab) continue;
       // Dropped tools, food, pits and stands are not something to build on.
       if (prefab.sectionId === 'tools' || prefab.sectionId === 'consumables') continue;
-      const t = tangentOf(placementLocalDir(rec));
-      if (!t) continue;
+      const t = normalToTangent(placementLocalDir(rec));
       if (Math.abs(t.tx - here.tx) > CELL * 0.5) continue;
       if (Math.abs(t.tz - here.tz) > CELL * 0.5) continue;
       top = Math.max(top, (rec.upOffset ?? 0) + prefab.height);

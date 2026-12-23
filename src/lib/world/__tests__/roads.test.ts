@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { tangentDirection } from '../landGrid';
 import { arrayBufferToBase64, computeUserId } from '@/lib/crypto';
 import {
   LAND_CLAIM_TYPE, _resetLandClaimsForTest, listLandClaims, mergeLandClaims, signLandClaim, verifyLandClaim,
@@ -81,8 +82,8 @@ describe('roads anyone can lay', () => {
   });
 
   it('can start beside a place', () => {
-    expect(roadConnects(400, 400, 'x', [], [{ tx: 1001, tz: 1001, reachM: 5 }])).toBe(true);
-    expect(roadConnects(410, 400, 'x', [], [{ tx: 1001, tz: 1001, reachM: 5 }])).toBe(false);
+    expect(roadConnects(400, 400, 'x', [], [{ n: tangentDirection(1001, 1001), reachM: 5 }])).toBe(true);
+    expect(roadConnects(410, 400, 'x', [], [{ n: tangentDirection(1001, 1001), reachM: 5 }])).toBe(false);
   });
 
   it('signs the kind, so a peer cannot turn land into road or back', async () => {

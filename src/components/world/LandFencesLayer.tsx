@@ -20,13 +20,13 @@ import {
   edgeMid,
   fencePanelMatrix,
   landHoldings,
-  normalToTangent,
   placementFootprint,
   type BuildFootprint,
   type FenceEdge,
   type LandHolding,
 } from '@/lib/world/landFences';
 import { useLandOwnerName } from '@/lib/world/landOwnerName';
+import { chordMetres, tangentDirection } from '@/lib/world/landGrid';
 import { PLOT_CELL, loadLandPlots, subscribeLandPlots } from '@/lib/world/landPlots';
 import { listPlacements, subscribePlacements } from '@/lib/world/worldPlacementsStore';
 
@@ -160,14 +160,14 @@ export function LandFencesLayer() {
 
     const { holdings, builds } = world.current;
     const eye = holdings.length > 0
-      ? normalToTangent(worldPosToLocalNormal([camera.position.x, camera.position.y, camera.position.z], pose))
+      ? worldPosToLocalNormal([camera.position.x, camera.position.y, camera.position.z], pose)
       : null;
     const near: Array<{ e: FenceEdge; d: number }> = [];
     if (eye) {
       for (const h of holdings) {
         for (const e of h.edges) {
           const m = edgeMid(e);
-          const d = Math.hypot(m.tx - eye.tx, m.tz - eye.tz);
+          const d = chordMetres(tangentDirection(m.tx, m.tz), eye);
           if (d <= VIEW_M) near.push({ e, d });
         }
       }
