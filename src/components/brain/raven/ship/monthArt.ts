@@ -207,22 +207,34 @@ function cloud(g: G, colour: string, x: number, y: number, s: number) {
   oval(g, colour, x + 13 * s, y - 1 * s, 11 * s, 10 * s);
   oval(g, colour, x, y + 4 * s, 23 * s, 6.5 * s);
 }
+/** Infinity as they look in the world (`InfinityBody.tsx`): a violet body in a net of light, seen face on. */
+function infinityBody(g: G, x: number, y: number, r: number) {
+  glow(g, '120,255,250', 0.9, x, y, r * 1.8);
+  oval(g, '#5a22c8', x, y, r);
+  const at = (step: number, far: number) => `${x + Math.sin((step * TAU) / 6) * far} ${y - Math.cos((step * TAU) / 6) * far}`;
+  const net = [`M${[0, 1, 2, 3, 4, 5].map((i) => at(i, r)).join('L')}Z`, `M${[0, 2, 4].map((i) => at(i, r * 0.6)).join('L')}Z`];
+  for (const i of [0, 2, 4]) for (const to of [i - 1, i, i + 1]) net.push(`M${at(i, r * 0.6)}L${at(to, r)}`);
+  line(g, '#7ff7f2', 1.2, ...net);
+}
 function heavens(g: G) {
-  glow(g, '255,240,170', 1, 50, 30, 48);
+  glow(g, '255,240,170', 1, 50, 38, 50);
   g.save();
-  g.translate(50, 30);
+  g.translate(50, 38);
   for (let i = 0; i < 16; i++) {
     g.rotate(TAU / 16);
-    fill(g, 'rgba(255,248,205,0.6)', i % 2 ? 'M-2 -14L2 -14L4 -34L-4 -34Z' : 'M-2 -14L2 -14L5 -46L-5 -46Z');
+    fill(g, 'rgba(255,248,205,0.45)', i % 2 ? 'M-2 -14L2 -14L4 -38L-4 -38Z' : 'M-2 -14L2 -14L5 -50L-5 -50Z');
   }
   g.restore();
-  // The gates, standing on the clouds.
-  both(g, () => {
-    fill(g, '#fffaf0', 'M26 36L33 36L33 74L26 74Z');
-    fill(g, '#ffd76a', 'M24 33L35 33L35 37L24 37Z');
-    oval(g, '#ffd76a', 29.5, 29.5, 3.6);
-    line(g, '#e0a52c', 1.9, 'M34 41Q46 38 49 27L49 74', 'M39 41L39 74', 'M44 38L44 74', 'M34 56L49 56');
-  });
+  const loop = 'M50 38C58 26 66 20 75 20C85 20 91 28 91 38C91 48 85 56 75 56C66 56 58 50 50 38C42 26 34 20 25 20C15 20 9 28 9 38C9 48 15 56 25 56C34 56 42 50 50 38Z';
+  line(g, 'rgba(255,255,255,0.95)', 11, loop);
+  const light = g.createLinearGradient(9, 0, 91, 0);
+  light.addColorStop(0, '#18b9d6');
+  light.addColorStop(0.5, '#7a35ee');
+  light.addColorStop(1, '#18b9d6');
+  g.lineWidth = 7;
+  g.strokeStyle = light;
+  g.stroke(new Path2D(loop));
+  infinityBody(g, 50, 38, 13);
   cloud(g, '#dcecff', 22, 78, 1.05);
   cloud(g, '#dcecff', 79, 78, 1.05);
   cloud(g, '#ffffff', 50, 85, 1.2);
@@ -330,7 +342,7 @@ export const MONTH_ART: Readonly<Record<MonthName, MonthArt>> = {
   Mortis: { sky: ['#1c2b30', '#0a1013'], draw: reaper },
   Olympis: { sky: ['#2a1330', '#a83a22'], ground: ['#2a1b20', 90], draw: volcano },
   Faelune: { sky: ['#2d7a5e', '#123a3a'], draw: fairy },
-  Aetheris: { sky: ['#3f8fe0', '#bfe2ff'], ground: ['#ffffff', 89], draw: heavens },
+  Aetheris: { sky: ['#2f74d6', '#bfe2ff'], ground: ['#ffffff', 89], draw: heavens },
   Noctara: { sky: ['#070a24', '#1b1f57'], draw: night },
   Solvaris: { sky: ['#e8641b', '#ffb13d'], draw: sun },
   Lunaris: { sky: ['#101b3d', '#33457c'], draw: moon },

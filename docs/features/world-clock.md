@@ -32,7 +32,7 @@ on The Raven's bridge (beside the door to the galley).
 | 5 | Mortis | Death: endings and transformation | Death with a scythe |
 | 6 | Olympis | Zeus: authority, thunder and divinity | A volcano |
 | 7 | Faelune | The Fairy: magic and nature | A fairy |
-| 8 | Aetheris | The heavens: the unknown and the cosmos | The gates of the heavens |
+| 8 | Aetheris | The heavens: the unknown and the cosmos | Infinity in the sky, above the clouds |
 | 9 | Noctara | The night: darkness and mystery | The stars of Draco, the dragon |
 | 10 | Solvaris | The Sun: light and life | The Sun |
 | 11 | Lunaris | The Moon: cycles and change | The Moon |
