@@ -1,0 +1,120 @@
+name: Raven sync proposal
+
+on:
+  schedule:
+    - cron: '15 4 * * *'
+  workflow_dispatch:
+    inputs:
+      upstream_sha:
+        description: 'Optional full commit SHA from the-raven main (blank = its current main tip)'
+        type: string
+        required: false
+      create_draft:
+        description: 'Create a draft pull request (requires repository opt-in)'
+        type: boolean
+        default: false
+
+# The inspection and patch job has no write permissions. It does not execute
+# the upstream source. The optional draft job needs repository opt-in.
+permissions:
+  contents: read
+
+concurrency:
+  group: raven-sync-proposal
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      changed: ${{ steps.prepare.outputs.changed }}
+      target: ${{ steps.prepare.outputs.target }}
+      swarm: ${{ steps.prepare.outputs.swarm }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Test sync safeguards
+        run: node --test scripts/__tests__/raven-sync.test.mjs
+      - name: Plan and prepare a patch
+        id: prepare
+        env:
+          REQUESTED_SHA: ${{ inputs.upstream_sha }}
+        run: |
+          set -euo pipefail
+          # The upstream is public: no token or upstream workflow is needed.
+          upstream="$RUNNER_TEMP/the-raven"
+          git clone --no-checkout --single-branch --branch main https://github.com/bobdub/the-raven.git "$upstream"
+          target="${REQUESTED_SHA:-$(git -C "$upstream" rev-parse refs/remotes/origin/main)}"
+          [[ "$target" =~ ^[a-f0-9]{40}$ ]] || { echo 'Expected a full upstream SHA'; exit 1; }
+          swarm="$(git rev-parse HEAD)"
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+          echo "swarm=$swarm" >> "$GITHUB_OUTPUT"
+          git switch -c "review/raven-sync-$target"
+          node scripts/raven-sync.mjs --upstream "$upstream" --target "$target"
+          node scripts/raven-sync.mjs --upstream "$upstream" --target "$target" --apply
+          git add -N -- .
+          if git diff --quiet; then
+            echo 'changed=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+            git diff --binary > "$RUNNER_TEMP/raven-sync.patch"
+            git diff --stat
+          fi
+      - name: Upload review patch
+        if: steps.prepare.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: raven-sync-patch
+          path: ${{ runner.temp }}/raven-sync.patch
+          if-no-files-found: error
+
+  draft:
+    # Default is a patch only. An owner must explicitly opt into drafts.
+    if: needs.prepare.outputs.changed == 'true' && vars.RAVEN_SYNC_DRAFT_PRS == 'true' && (github.event_name == 'schedule' || inputs.create_draft == true)
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.swarm }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: raven-sync-patch
+          path: ${{ runner.temp }}/raven-sync-review
+      - name: Publish isolated draft, never merge
+        env:
+          TARGET_SHA: ${{ needs.prepare.outputs.target }}
+          SWARM_SHA: ${{ needs.prepare.outputs.swarm }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$TARGET_SHA" =~ ^[a-f0-9]{40}$ && "$SWARM_SHA" =~ ^[a-f0-9]{40}$ ]]
+          # Refuse stale patches and never overwrite a pre-existing branch.
+          git fetch --no-tags origin main
+          [[ "$(git rev-parse FETCH_HEAD)" == "$SWARM_SHA" ]] || { echo 'Main advanced; rerun preparation'; exit 1; }
+          branch="automation/raven-sync-$TARGET_SHA"
+          if git ls-remote --exit-code --heads origin "$branch" >/dev/null; then
+            echo "Review branch already exists: $branch; leaving it untouched."
+            exit 0
+          else
+            status="$?"
+            [[ "$status" == 2 ]] || exit "$status"
+          fi
+          git switch -c "$branch"
+          patch="$RUNNER_TEMP/raven-sync-review/raven-sync.patch"
+          git apply --check "$patch"
+          git apply "$patch"
+          git add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Propose Raven sync $TARGET_SHA"
+          git push origin "HEAD:refs/heads/$branch"
+          gh pr create --draft --base main --head "$branch" --title "Review Raven sync ${TARGET_SHA:0:12}" --body "Pinned upstream commit: $TARGET_SHA. Review the explicit portable-path diff, run PR checks, and verify the Swarm ship and privacy boundaries before merging. This workflow never merges or deploys."
