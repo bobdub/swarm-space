@@ -7,7 +7,8 @@ import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import type { CabinScene } from '@/lib/raven/boarding';
-import { isRavenInSpace, subscribeRaven } from '@/lib/raven/ship/flight';
+import { getEarthPoseTime } from '@/lib/brain/earth';
+import { getRaven, isRavenInSpace, subscribeRaven } from '@/lib/raven/ship/flight';
 import { groundUnderShip, type Berth } from '@/lib/raven/ship/berth';
 import { BRIDGE_CLOCK, BULKHEADS, BULKHEAD_T, CEILING, CREW_SPOTS, DOOR_H, EPISODE_SCREEN, HOME_BUTTON, LOG_SCREEN, RAMP_HALF, SHIP_ROOMS, SHOWER, SIDE_CONSOLE, STERN_Z, TAVERN_DOOR, WALL_PANEL, WALL_T, hullHalfWidthAt } from '@/lib/raven/ship/shipLayout';
 import { WorldClockFace } from '@/components/brain/WorldClockFace';
@@ -139,13 +140,37 @@ export function RavenShip({ landed, scene, motion, showering }: { landed: Berth 
         <WorldClockFace width={0.95} look="ship" />
       </group>
       <GaugeBoard />
-      {CREW_SPOTS.map((c, i) => (
+      <Bob motion={motion} />
+      {CREW_SPOTS.map((c, i) => c.id !== 'bob' && (
         <group key={c.id} position={[c.x, c.y, c.z]} rotation-y={c.turn} name={`crew-${c.id}`}>
           <Breathing motion={motion} phase={i * 1.3}>
             <Baked build={() => crewParts(c.id)} deps={[c.id]} />
           </Breathing>
         </group>
       ))}
+    </group>
+  );
+}
+
+/** Bob, asleep on whatever you wanted to use, or on her way to the next place. */
+function Bob({ motion }: { motion: boolean }) {
+  const ref = useRef<THREE.Group>(null);
+  useFrame(({ clock }, delta) => {
+    const g = ref.current;
+    const raven = getRaven();
+    if (!g || !raven) return;
+    const at = raven.cat.at(getEarthPoseTime(), !motion);
+    const step = at.walking ? clock.getElapsedTime() * 13 : 0;
+    g.position.set(at.x, at.y + Math.abs(Math.sin(step)) * 0.05, at.z);
+    const off = Math.atan2(Math.sin(at.turn - g.rotation.y), Math.cos(at.turn - g.rotation.y));
+    g.rotation.y += off * (1 - Math.exp(-10 * delta));
+    g.rotation.x = Math.sin(step) * 0.08;
+  });
+  return (
+    <group ref={ref} name="crew-bob">
+      <Breathing motion={motion} phase={2.6}>
+        <Baked build={() => crewParts('bob')} deps={[]} />
+      </Breathing>
     </group>
   );
 }
