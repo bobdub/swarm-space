@@ -6,7 +6,7 @@ import {
   canvasToMap, getNorthFrame, mapToCanvas, projectToMap, unprojectFromMap, worldToLocalNormal, type NorthFrame,
 } from '@/lib/brain/mapProjection';
 import { MAP_SURFACE_FILL, sampleMapSurface } from '@/lib/brain/mapSurface';
-import { getHomeNormal, getMapLandmarks, type LandmarkKind, type MapLandmark } from '@/lib/brain/mapLandmarks';
+import { getHomeNormal, getMapLandmarks, getOwnLandLandmarks, type LandmarkKind, type MapLandmark } from '@/lib/brain/mapLandmarks';
 import {
   bearingTo, compassPoint, edgePin, formatBearing, formatDistance, getViewHeading,
 } from '@/lib/brain/navigation';
@@ -53,7 +53,8 @@ function readRangeIndex(): number {
  * spins. Land and sea come from the same ground height the world is
  * built from (`mapSurface.ts`). Peers are violet, portals amber, boats
  * are hull arrows and the jetty is a brown line. Landmarks (home, volcano,
- * bar, fire pits, hives, nests, mountains) come from `mapLandmarks.ts`.
+ * bar, fire pits, hives, nests, mountains, your own land) come from
+ * `mapLandmarks.ts`. Your nearest land is pinned to the edge when it is off the map.
  */
 export function MiniMapHUD({ selfId, onClose }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -156,6 +157,7 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
 
     // Landmarks change slowly (a fire lit, a hive moved): re-read once a second.
     let landmarks: MapLandmark[] = [];
+    let ownLand: MapLandmark[] = [];
     let landmarksAt = 0;
     let navAt = 0;
 
@@ -206,7 +208,8 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
         // Landmarks: small ones first so home, the bar and the volcano sit on top.
         const now = Date.now();
         if (now - landmarksAt > 1000) {
-          landmarks = getMapLandmarks(now);
+          ownLand = getOwnLandLandmarks(selfId);
+          landmarks = [...getMapLandmarks(now), ...ownLand];
           landmarksAt = now;
         }
         const ordered = [...landmarks].sort((a, b) => LANDMARK_STYLE[a.kind].z - LANDMARK_STYLE[b.kind].z);
@@ -260,12 +263,23 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
           ctx.restore();
         }
 
+        // Your nearest land off the map: the same kind of pin, in green.
+        let land: { n: Vec3; distanceM: number } | null = null;
+        for (const lm of ownLand) {
+          const { distanceM } = bearingTo(frame, lm.n);
+          if (!land || distanceM < land.distanceM) land = { n: lm.n, distanceM };
+        }
+        if (land) {
+          const [le, ln] = projectToMap(frame, land.n);
+          if (Math.abs(le) > range || Math.abs(ln) > range) drawEdgePin(ctx, le, ln, land.distanceM, size, '🚩', 130);
+        }
+
         // Home off the map: pin an arrow to the edge pointing the way, with the distance.
         const home = getHomeNormal();
         const toHome = bearingTo(frame, home);
         const [he, hn] = projectToMap(frame, home);
         if (Math.abs(he) > range || Math.abs(hn) > range) {
-          drawHomePin(ctx, he, hn, toHome.distanceM, size);
+          drawEdgePin(ctx, he, hn, toHome.distanceM, size, '🏠', 180);
         }
 
         // You, at the centre: an arrow pointing the way you face.
@@ -408,7 +422,7 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
       )}
       {!small && (
       <p className="mt-2 max-w-[220px] md:max-w-[280px] text-[10px] text-foreground/50">
-        North is up · ➤ you (pointing the way you face) · map width shown bottom-left · 🏠 home · 🌋 volcano · 🍺 bar · 🔥 fire pit (dim = cold) · 🐝 hive · 🥚 nest · ▲ mountain · violet = peers · amber = portals · gold = your boat · white = others' boats
+        North is up · ➤ you (pointing the way you face) · map width shown bottom-left · 🏠 home · 🚩 your land · 🌋 volcano · 🍺 bar · 🔥 fire pit (dim = cold) · 🐝 hive · 🥚 nest · ▲ mountain · violet = peers · amber = portals · gold = your boat · white = others' boats
       </p>
       )}
     </div>
@@ -440,31 +454,33 @@ function drawSelf(ctx: CanvasRenderingContext2D, heading: number | null, size: n
   ctx.restore();
 }
 
-/** Home is off the map: a house and arrow pinned to the edge in its direction, with the distance. */
-function drawHomePin(ctx: CanvasRenderingContext2D, eastM: number, northM: number, distanceM: number, size: number): void {
+/** A place off the map: its icon and an arrow pinned to the edge in its direction, with the distance. */
+function drawEdgePin(
+  ctx: CanvasRenderingContext2D, eastM: number, northM: number, distanceM: number, size: number, glyph: string, hue: number,
+): void {
   const [x, y] = edgePin(eastM, northM, size, 16);
-  const ang = Math.atan2(-northM, eastM); // canvas angle toward home
+  const ang = Math.atan2(-northM, eastM); // canvas angle toward the place
   ctx.save();
-  // Arrow tip pointing outward past the house.
+  // Arrow tip pointing outward past the icon.
   ctx.translate(x, y);
   ctx.save();
   ctx.rotate(ang);
-  ctx.fillStyle = 'hsl(180, 90%, 65%)';
+  ctx.fillStyle = `hsl(${hue}, 90%, 65%)`;
   ctx.strokeStyle = 'hsla(265, 70%, 8%, 0.95)';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(15, 0); ctx.lineTo(8, -6); ctx.lineTo(8, 6); ctx.closePath();
   ctx.fill(); ctx.stroke();
   ctx.restore();
-  ctx.fillStyle = 'hsla(180, 90%, 30%, 0.92)';
-  ctx.strokeStyle = 'hsl(180, 90%, 65%)';
+  ctx.fillStyle = `hsla(${hue}, 90%, 30%, 0.92)`;
+  ctx.strokeStyle = `hsl(${hue}, 90%, 65%)`;
   ctx.beginPath();
   ctx.arc(0, 0, 9.5, 0, Math.PI * 2);
   ctx.fill(); ctx.stroke();
   ctx.font = '13px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('🏠', 0, 1);
+  ctx.fillText(glyph, 0, 1);
   // Distance label on the inward side so it never runs off the map.
   const label = formatDistance(distanceM);
   ctx.font = 'bold 10px sans-serif';
@@ -486,6 +502,7 @@ const LANDMARK_STYLE: Record<LandmarkKind, { glyph: string; size: number; z: num
   firePit: { glyph: '🔥', size: 12, z: 2, showLabel: false },
   bar: { glyph: '🍺', size: 13, z: 3, showLabel: true },
   volcano: { glyph: '🌋', size: 15, z: 4, showLabel: true },
+  land: { glyph: '🚩', size: 13, z: 4, showLabel: true },
   home: { glyph: '🏠', size: 15, z: 5, showLabel: true },
 };
 
