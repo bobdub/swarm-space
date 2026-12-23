@@ -272,7 +272,7 @@ export function SleepPanel({ raven, day, purse, mobile }: { raven: RavenFlight; 
       style={{ bottom: `calc(env(safe-area-inset-bottom, 0px) + ${mobile ? '16.5rem' : '5.5rem'})` }}
     >
       <div role="status" className="tabular-nums">
-        <p data-raven-total=""><strong className="text-lg text-[#ffc56a]">{purse.today(getEarthPoseTime())}</strong> practice Credits today</p>
+        <p data-raven-total=""><strong className="text-lg text-[#ffc56a]">{purse.today(getEarthPoseTime())}</strong> Credits today</p>
         <p className="text-xs text-[#d2bf9f]">Asleep · {sayAsleep(asleep)}</p>
       </div>
       <button type="button" onClick={() => raven.getUp(getBrainPhysics())} className="min-h-11 rounded-lg bg-[#c9983f] px-3 font-semibold text-[#1a130d]">Get up</button>

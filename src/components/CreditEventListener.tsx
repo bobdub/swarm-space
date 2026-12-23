@@ -13,6 +13,7 @@ const CREDIT_TYPE_COPY: Partial<Record<CreditNotificationPayload["type"], string
   earned_post: "Post reward",
   earned_hosting: "Hosting reward",
   achievement_reward: "Achievement",
+  earned_task: "Task reward",
 };
 
 async function resolveUserName(userId: string): Promise<string> {

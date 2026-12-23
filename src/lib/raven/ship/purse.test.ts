@@ -1,52 +1,78 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import 'fake-indexeddb/auto';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
 import { villageNoonSeconds } from '@/lib/brain/npc/villageSchedule';
+import { awardTaskCredits, getCreditBalance, getCreditTransactions } from '@/lib/credits';
 import { DAY_PAY_MAX, Purse, TASK_PAY } from './purse';
 import { CHECK_IN, TASKS } from './shipDay';
 
 const at = (n: number, hour: number) => villageNoonSeconds() + (n + 100 + (hour - 12) / 24) * GAME_DAY_SECONDS;
 const ALL = [CHECK_IN.id, ...TASKS.map((t) => t.id)];
 
-beforeEach(() => localStorage.clear());
+let n = 0;
+let u = '';
+beforeEach(() => { localStorage.clear(); window.__p2pStatus = 'online'; u = `u${++n}`; });
 
-describe('practice Credits', () => {
-  it('are ten a task, eighty for a whole day, and each task pays once', () => {
-    const p = new Purse('u1');
-    expect(ALL.reduce((n, t) => n + p.pay(t, at(1, 9), 1), 0)).toBe(DAY_PAY_MAX);
-    expect(ALL.reduce((n, t) => n + p.pay(t, at(1, 29), 6), 0)).toBe(0); // before the next dawn
-    expect(p.today(at(1, 29))).toBe(80);
+describe('Credits for a day aboard', () => {
+  it('are ten a task, eighty for a whole day, paid into the player\'s own Credits', async () => {
+    const p = new Purse(u);
+    let sum = 0;
+    for (const t of ALL) sum += await p.pay(t, at(1, 9), true);
+    expect(sum).toBe(DAY_PAY_MAX);
+    expect(await getCreditBalance(u)).toBe(80);
+    expect(p.today(at(1, 29))).toBe(80); // until the next dawn
     expect(p.today(at(2, 7))).toBe(0);
-    expect(p.pay('water', at(2, 7), 1)).toBe(10);
-    expect(p.get().total).toBe(90);
+    expect(await p.pay('water', at(2, 7), true)).toBe(TASK_PAY);
+    expect(await getCreditBalance(u)).toBe(90);
+    const [tx] = await getCreditTransactions(u);
+    expect(tx).toMatchObject({ type: 'earned_task', amount: TASK_PAY, toUserId: u });
   });
 
-  it('pay nothing alone', () => {
-    const p = new Purse('u1');
-    expect(p.pay('engine', at(1, 9), 0)).toBe(0);
-    expect(p.get().total).toBe(0);
+  it('pay each task once a day, even at the same moment, in another tab, or after the browser forgot', async () => {
+    const [p, tab] = [new Purse(u), new Purse(u)];
+    const paid = await Promise.all([p.pay('water', at(1, 9), true), p.pay('water', at(1, 9), true), tab.pay('water', at(1, 9), true)]);
+    expect(paid.reduce((a, b) => a + b)).toBe(TASK_PAY);
+    localStorage.clear();
+    expect(await new Purse(u).pay('water', at(1, 20), true)).toBe(0);
+    expect(await getCreditBalance(u)).toBe(TASK_PAY);
   });
 
-  it('pay once for each day checked off on the calendar, beside the tasks', () => {
-    const p = new Purse('u1');
-    expect(p.payCalendar(300, at(1, 9))).toBe(TASK_PAY);
-    expect(p.payCalendar(300, at(1, 9))).toBe(0);
-    expect(p.pay('water', at(1, 9), 1)).toBe(TASK_PAY);
-    const again = new Purse('u1');
-    expect(again.payCalendar(300, at(1, 9))).toBe(0);
-    expect(again.payCalendar(301, at(1, 9))).toBe(TASK_PAY);
-    expect(again.get().total).toBe(3 * TASK_PAY);
-    expect([again.today(at(1, 20)), again.today(at(2, 9))]).toEqual([3 * TASK_PAY, 0]);
+  it('pay a task once when two tabs do it at the same moment', async () => {
+    let last: Promise<unknown> = Promise.resolve();
+    const request = (_name: string, task: () => Promise<unknown>) => { const run = last.then(task); last = run.catch(() => undefined); return run; };
+    Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true });
+    try {
+      // A tab has the modules to itself, and shares only storage and the browser's locks.
+      vi.resetModules();
+      const other = await import('@/lib/credits');
+      expect(other.awardTaskCredits).not.toBe(awardTaskCredits);
+      const paid = await Promise.all([awardTaskCredits(u, 10, 'k', 'x'), other.awardTaskCredits(u, 10, 'k', 'x')]);
+      expect(paid.filter(Boolean)).toHaveLength(1);
+      expect(await getCreditBalance(u)).toBe(10);
+    } finally {
+      delete (navigator as { locks?: unknown }).locks;
+    }
   });
 
-  it('are kept per account, and never for a guest', () => {
-    new Purse('u1').pay('talk', at(1, 9), 1);
-    expect(new Purse('u1').get().total).toBe(10);
-    expect(new Purse('u2').get().total).toBe(0);
-    const guest = new Purse(null);
-    guest.pay('talk', at(1, 9), 1);
-    expect(guest.get().total).toBe(10);
-    expect(new Purse(null).get().total).toBe(0);
-    localStorage.setItem('raven-practice-credits-v1:u3', '{"total":"lots"}');
-    expect(new Purse('u3').get().total).toBe(0);
+  it('pay nothing without company', async () => {
+    expect(await new Purse(u).pay('engine', at(1, 9), false)).toBe(0);
+    expect(await getCreditBalance(u)).toBe(0);
+  });
+
+  it('pay once for each day checked off on the calendar, beside the tasks', async () => {
+    const p = new Purse(u);
+    expect(await p.payCalendar(300, at(1, 9))).toBe(TASK_PAY);
+    expect(await p.payCalendar(300, at(2, 9))).toBe(0);
+    expect(await p.pay('water', at(1, 9), true)).toBe(TASK_PAY);
+    expect(new Purse(u).today(at(1, 20))).toBe(2 * TASK_PAY);
+  });
+
+  it('are never for a guest, and practice ones are not carried over', async () => {
+    expect(await new Purse(null).pay('talk', at(1, 9), true)).toBe(0);
+    localStorage.setItem(`raven-practice-credits-v1:${u}`, '{"dawn":1,"paid":["talk"],"total":500}');
+    localStorage.setItem(`raven-credits-v1:${u}`, '{"paid":"lots"}');
+    const p = new Purse(u);
+    expect([p.today(at(1, 9)), await getCreditBalance(u)]).toEqual([0, 0]);
+    expect(localStorage.getItem(`raven-practice-credits-v1:${u}`)).toBeNull();
   });
 });

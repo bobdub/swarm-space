@@ -52,6 +52,7 @@ import { INTO_THE_PUB, pubLandingPos } from './tavernDoorSite';
 import { BobCat, type CatWire } from './bobCat';
 import { CrewCalendar, type CalendarWire } from './crewCalendar';
 import { StewPot, type PotWire } from './stewPot';
+import { isOnlinePlay } from '@/lib/world/playMode';
 import { SUPPLIES, Supplies, type SuppliesWire, type SupplyId } from './supplies';
 import { BOW_Z, BUNK_SPOTS, CEILING, HELM, STERN_Z, isInside, type BunkId } from './shipLayout';
 import { REBOARD_SPOT, inRopeReach, pushedOff, stepRope, type Rope } from './spacewalk';
@@ -1287,14 +1288,14 @@ export class RavenFlight {
   }
 
   /**
-   * Where the pilot sees from (Earth-local): `outside`, behind and over the
-   * whole ship, swinging round her with the view (`ahead`, world); otherwise
-   * over her beak, clear of the window frames. Never under the ground.
+   * Where the pilot sees from (Earth-local): outside the bow window, ahead of
+   * her beak, with nothing of her in the way; or, `behind`, back and above the whole
+   * ship, swinging round her with the view (`ahead`, world). Never under the ground.
    * `narrow`: a phone held upright needs more room for her.
    */
-  pilotEye(ahead: Vec3, outside: boolean, narrow = false): Vec3 {
+  pilotEye(ahead: Vec3, behind: boolean, narrow = false): Vec3 {
     const d = this.drawing();
-    if (!outside) return plus(plus(d.origin, d.up, EYE_BOW.y), d.heading, -EYE_BOW.z);
+    if (!behind) return plus(plus(d.origin, d.up, EYE_BOW.y), d.heading, -EYE_BOW.z);
     const way = quatRotate(getEarthPose().invSpinQuat, ahead);
     const eye = plus(plus(d.origin, d.up, EYE_OUT.up), way, narrow ? -EYE_OUT.narrow : -EYE_OUT.back);
     const world = this.world();
@@ -1305,6 +1306,18 @@ export class RavenFlight {
     return Math.hypot(...p) >= low ? eye : fromFrame(frame, scale(n, low));
   }
 
+  /** How far to tip the pilot's view down (rad) so that the edge of the world below stays in it, when she is high and upright. */
+  horizonTip(): number {
+    const d = this.drawing();
+    const world = this.world();
+    const frame = world.frame();
+    const p = toFrame(frame, d.origin);
+    const r = Math.hypot(...p);
+    const up = plus(toFrame(frame, plus(d.origin, d.up, 1)), p, -1);
+    if (r <= world.radius || dot(up, norm(p)) < 0.9) return 0;
+    return clamp(Math.acos(world.radius / r) - TIP_FROM, 0, TIP_MAX);
+  }
+
   faced(): void {
     this.faceBow = false;
     this.faceAshore = null;
@@ -1313,8 +1326,11 @@ export class RavenFlight {
   viewKept(): void { this.lastAngle = null; }
 }
 
-/** The pilot's eye (m, ship frame): just ahead of the bow window, and out behind the ship. */
-const EYE_BOW = { y: 2.1, z: BOW_Z - 1.6 };
+/** The pilot's eye (m, ship frame): off the tip of her beak, and out behind the ship. */
+const EYE_BOW = { y: 2, z: BOW_Z - 7.5 };
+/** The horizon may sink this far (rad) below the middle before the view tips after it, and by no more than the second: the way ahead stays in sight. */
+const TIP_FROM = (22 * Math.PI) / 180;
+const TIP_MAX = (28 * Math.PI) / 180;
 const EYE_OUT = { up: 9, back: 38, narrow: 58, clear: 2 };
 
 const spotOf = (id: BunkId) => BUNK_SPOTS.find((b) => b.id === id)!;
@@ -1350,4 +1366,6 @@ export function subscribeRaven(fn: () => void): () => void {
 
 export const isPilotingRaven = (): boolean => raven?.piloting() ?? false;
 export const isRavenInSpace = (): boolean => raven?.inSpace() ?? false;
+/** Joined to another person's device, with a crewmate aboard: the only time a task pays. */
+export const inCompany = (): boolean => isOnlinePlay() && (raven?.crew.othersAboard() ?? 0) > 0;
 export const isOnRope = (): boolean => raven?.onRope() ?? false;

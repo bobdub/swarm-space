@@ -329,7 +329,7 @@ export interface CreditTransaction {
   fromUserId: string;
   toUserId: string;
   amount: number;
-  type: "tip" | "hype" | "earned_post" | "earned_hosting" | "transfer" | "achievement_reward" | "earned_achievement";
+  type: "tip" | "hype" | "earned_post" | "earned_hosting" | "transfer" | "achievement_reward" | "earned_achievement" | "earned_task";
   postId?: string;
   createdAt: string;
   meta?: {

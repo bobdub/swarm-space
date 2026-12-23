@@ -260,6 +260,9 @@ const BRAIN_FIELD_SAVE_MS = 2.5 * 60 * 1000;
 const lookInput = { yaw: 0, pitch: 0 };
 /** Run/Flash sprint state — toggled by Shift / on-screen pill. */
 const runState = { active: false, until: 0, cooldownUntil: 0 };
+/** The lens (degrees, up and down): walking about, and at The Raven's controls, where it is wider. */
+const VIEW_FOV = 60;
+const PILOT_FOV = 75;
 const RUN_DURATION_MS = 4000;
 const RUN_COOLDOWN_MS = 6000;
 // Bolt sprint scales intent by 2.0. Combined with the 3× base walk
@@ -434,9 +437,13 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
   // Eased 0..1 blend into the over-the-shoulder boom. Default view in the
   // Brain, so it starts fully engaged rather than swinging out on entry.
   const thirdBlend = useRef(getCameraView() === 'third' ? 1 : 0);
-  // Eased 0..1 blend to the pilot's view of The Raven: behind her, or over her bow.
+  // Eased 0..1 blend to the pilot's view from The Raven: out ahead of her window, or behind her.
   const pilotBlend = useRef(0);
   const wasPiloting = useRef(false);
+  /** The view to go back to when the pilot lets go. */
+  const viewBefore = useRef(getCameraView());
+  /** Until the pilot looks about, the view tips to keep the horizon in sight. */
+  const pilotLooked = useRef(false);
   const pitchTarget = useRef(0);
   // True only while easing toward a fresh mode target (top view, seat,
   // spectator). Once reached, or once the player looks around, the glide
@@ -493,7 +500,10 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
     };
   }, []);
 
-  useFrame(() => {
+  // Leaving the Brain while flying: the view is one for the whole app.
+  useEffect(() => () => { if (wasPiloting.current) setCameraView(viewBefore.current); }, []);
+
+  useFrame((_, dt) => {
     // 1. Drain drag deltas into persistent yaw/pitch state.
     const topView = getBuilderTopView();
     if (topView !== prevTopView.current) {
@@ -523,11 +533,26 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
     const atHelm = isPilotingRaven();
     if (atHelm !== wasPiloting.current) {
       wasPiloting.current = atHelm;
-      pitchTarget.current = atHelm && getCameraView() === 'third' ? -0.16 : 0;
+      // She is flown from outside her window, with nothing of her in the way.
+      if (atHelm) {
+        viewBefore.current = getCameraView();
+        setCameraView('first');
+      } else setCameraView(viewBefore.current);
+      pilotLooked.current = false;
+      pitchTarget.current = 0;
       pitchGliding.current = true;
     }
-    pilotBlend.current += ((atHelm ? 1 : 0) - pilotBlend.current) * 0.08;
-    if (pilotBlend.current < 0.002) pilotBlend.current = 0;
+    if (lookInput.pitch !== 0) pilotLooked.current = true;
+    if (atHelm && !pilotLooked.current) {
+      pitchTarget.current = getCameraView() === 'third' ? -0.16 : -(getRaven()?.horizonTip() ?? 0);
+      pitchGliding.current = true;
+    }
+    // By the clock, not the frame: out through the window in a moment on any device.
+    pilotBlend.current += ((atHelm ? 1 : 0) - pilotBlend.current) * (1 - Math.exp(-6 * Math.min(dt, 0.25)));
+    if (Math.abs(pilotBlend.current - (atHelm ? 1 : 0)) < 0.004) pilotBlend.current = atHelm ? 1 : 0;
+    const lens = camera as THREE.PerspectiveCamera;
+    const fov = VIEW_FOV + (PILOT_FOV - VIEW_FOV) * pilotBlend.current;
+    if (Math.abs(lens.fov - fov) > 0.01) { lens.fov = fov; lens.updateProjectionMatrix(); }
     // Glide pitch toward a freshly set mode target, then hand control
     // back to the player. Any look input cancels the glide immediately.
     if (lookInput.pitch !== 0) pitchGliding.current = false;
@@ -734,13 +759,13 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
       }
     }
     // At The Raven's controls you see where she is going, not the inside of her
-    // bridge: from behind the whole ship or, in first person, over her beak.
+    // bridge: from outside the window or, by the camera switch, from behind the whole ship.
     if (raven && pilotBlend.current > 0) {
       const ahead = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
       const narrow = (camera as THREE.PerspectiveCamera).aspect < 1;
       // Between the two views it cuts: a glide would go through the length of the ship.
       const w = earthLocalToWorld(raven.pilotEye([ahead.x, ahead.y, ahead.z], getCameraView() === 'third', narrow), pose);
-      const k = pilotBlend.current > 0.995 ? 1 : pilotBlend.current;
+      const k = pilotBlend.current;
       eyeX += (w[0] - eyeX) * k;
       eyeY += (w[1] - eyeY) * k;
       eyeZ += (w[2] - eyeZ) * k;
@@ -1673,7 +1698,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     });
   }, [micOn, toggleMute, enableMic]);
   // The Raven: public village only.
-  const raven = useRavenHost(variant, user?.id ?? null);
+  const raven = useRavenHost(variant, user?.id ?? null, isGuestUser(user));
   const flying = usePilotingRaven();
   const onRope = useOnRope();
   const toVillage = useCallback(() => { if (selfId) teleportBody(selfId, spawnNearSharedVillage(selfId, getEarthPose())); }, [selfId]);
@@ -2922,7 +2947,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         // renderer flag set from inside the scene is switched back off the
         // next time the Canvas renders, and the map then freezes in place.
         shadows="percentage"
-        camera={{ position: initialCameraPosition, fov: 60, near: 0.1, far: 50000 }}
+        camera={{ position: initialCameraPosition, fov: VIEW_FOV, near: 0.1, far: 50000 }}
         // alpha: the pub's screen (PubScreen) plays its video on the page
         // behind the world and clears a window in the canvas to show it, so
         // walls and avatars in front cover it. The page behind is black.

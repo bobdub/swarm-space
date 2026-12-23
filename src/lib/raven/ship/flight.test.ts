@@ -1,6 +1,6 @@
 import { daylightAt, timeOfDaylight } from './daylight';
 import { POST_FILLS_S, SUPPLY_LASTS_S } from './supplies';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { quatRotate, BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, SHARED_VILLAGE_ISLAND_ANCHOR, earthLocalToWorld, getEarthPose, getEarthPoseTime, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/earth';
 import { BAR_FORWARD_M, BAR_HALF_W_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
 import { blockWorldPos, getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
@@ -440,6 +440,12 @@ describe('left alone', () => {
     const back = at(pose.heading, true);
     expect(back.z).toBeGreaterThan(STERN_Z + 15);
     expect(back.y).toBeGreaterThan(6);
+    // Low down the horizon is level with the eye; high up the view tips after it.
+    expect(w.raven.horizonTip()).toBe(0);
+    const high = vi.spyOn(w.raven, 'drawing').mockReturnValue({ ...pose, origin: pose.up.map((v) => v * (EARTH_RADIUS + 1500)) as Vec3 } as never);
+    expect(w.raven.horizonTip()).toBeGreaterThan(0.2);
+    expect(w.raven.horizonTip()).toBeLessThan(0.5);
+    high.mockRestore();
     // Looking up from low over the ground, the eye would swing down into it.
     const eye = w.raven.pilotEye(quatRotate(getEarthPose().spinQuat, pose.up), true);
     const r = Math.hypot(...eye);
