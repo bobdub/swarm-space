@@ -71,3 +71,13 @@ export function isSwimmingAt(localN: [number, number, number], feet?: number): b
 export function feetRadiusAt(localN: [number, number, number], feet?: number): number {
   return FEET_SHELL_RADIUS + supportElevationAt(localN, feet) + FOOT_CUSHION;
 }
+
+/**
+ * `feetRadiusAt` for something near a walker whose feet are at `feet` (the
+ * camera behind them, a remote avatar): decks count only up to their level,
+ * so a floor overhead never lifts anyone standing beneath it.
+ */
+export function feetRadiusBelowAt(localN: [number, number, number], feet: number): number {
+  const support = Math.max(craterGroundAt(localN), seaLevelAt(localN) - SWIM_FEET_DEPTH, deckElevationAt(localN, feet));
+  return FEET_SHELL_RADIUS + support + FOOT_CUSHION;
+}

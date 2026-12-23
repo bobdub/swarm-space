@@ -12,7 +12,7 @@
  * is per-id.
  */
 
-export type BarInteractionId = 'sit' | 'order' | 'darts' | 'cards' | 'pool' | 'jukebox';
+export type BarInteractionId = 'sit' | 'order' | 'darts' | 'cards' | 'pool' | 'jukebox' | 'screen' | 'sofa';
 
 export interface BarInteraction {
   id: BarInteractionId;
@@ -34,6 +34,8 @@ export const BAR_INTERACTIONS: ReadonlyArray<BarInteraction> = [
   { id: 'order',   label: 'Order a drink', anchorTag: 'bar-counter', status: 'beta',   radiusM: 1.8 },
   { id: 'darts',   label: 'Play darts',   anchorTag: 'darts-board', status: 'beta',    radiusM: 3.5 },
   { id: 'cards',   label: 'Sit at cards', anchorTag: 'card-table',  status: 'beta',    radiusM: 3.0 },
+  { id: 'screen',  label: 'Pick a video', anchorTag: 'pub-screen',  status: 'beta',    radiusM: 9.0 },
+  { id: 'sofa',    label: 'Sit',          anchorTag: 'lounge-sofa', status: 'beta',    radiusM: 1.0 },
   { id: 'pool',    label: 'Play pool',    anchorTag: 'pool-table',  status: 'planned', radiusM: 2.0 },
   { id: 'jukebox', label: 'Pick a song',  anchorTag: 'jukebox',     status: 'planned', radiusM: 1.5 },
 ];

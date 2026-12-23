@@ -880,7 +880,10 @@ export class UqrcPhysics {
         if (Math.abs(dx) > minD + 6 || Math.abs(dy) > minD + 6 || Math.abs(dz) > minD + 6) continue;
         // Project onto the local tangent plane (ignore height).
         const along = dx * ux + dy * uy + dz * uz;
-        if (along > 8 || along < -4) continue; // standing on a roof / far below
+        // `solidTop`: how far above the piece's centre it still blocks, for
+        // walls and counters with a floor above them.
+        const top = typeof s.meta?.solidTop === 'number' ? s.meta.solidTop : 8;
+        if (along > top || along < -4) continue; // standing on a roof / far below
         dx -= along * ux; dy -= along * uy; dz -= along * uz;
         const d = Math.hypot(dx, dy, dz);
         if (d >= minD) continue;

@@ -1,5 +1,5 @@
-import { HUMAN_HEIGHT, worldDisplacementToEarthLocal, type EarthPose } from './earth';
-import { feetRadiusAt } from './groundHeight';
+import { FEET_SHELL_RADIUS, FOOT_CUSHION, HUMAN_HEIGHT, worldDisplacementToEarthLocal, type EarthPose } from './earth';
+import { feetRadiusBelowAt } from './groundHeight';
 
 type Vec3 = [number, number, number];
 
@@ -11,8 +11,8 @@ export function avatarLocalTarget(position: Vec3, pose: EarthPose, pinned: boole
   if (pinned) return local;
   const length = Math.hypot(...local) || 1;
   const normal: Vec3 = [local[0] / length, local[1] / length, local[2] / length];
-  const feet = feetRadiusAt(normal);
   const broadcastFeet = length - HUMAN_HEIGHT / 2;
+  const feet = feetRadiusBelowAt(normal, broadcastFeet - FEET_SHELL_RADIUS - FOOT_CUSHION);
   const radius = (!stale && broadcastFeet - feet > 0.3 ? broadcastFeet : feet) + HUMAN_HEIGHT / 2;
   return [normal[0] * radius, normal[1] * radius, normal[2] * radius];
 }

@@ -34,7 +34,16 @@ export function barStoolTableId(barId: string, index: number): string {
   return `${PREFIX}${barId}:${index}`;
 }
 
-/** True when `tableId` is a counter stool rather than a game table. */
+/** Seat ids for the lounge's sofas share the stools' one-seat plumbing. */
+const LOUNGE_BAR = 'lounge@';
+export function loungeSeatTableId(barId: string, index: number): string {
+  return barStoolTableId(`${LOUNGE_BAR}${barId}`, index);
+}
+export function isLoungeSeat(tableId: string | null | undefined): boolean {
+  return !!tableId && tableId.startsWith(PREFIX + LOUNGE_BAR);
+}
+
+/** True when `tableId` is a counter stool (or sofa seat) rather than a game table. */
 export function isBarStoolTable(tableId: string | null | undefined): boolean {
   return !!tableId && tableId.startsWith(PREFIX);
 }
@@ -53,12 +62,15 @@ export function counterColliderOffsets(
 }
 
 /**
- * The bar-counter table (drinks menu) a stool faces, so a seated player
- * can order without getting up. Null for anything that isn't a stool.
+ * What a seated player can use without getting up: the bar counter (drinks
+ * menu) from a stool, the screen's remote from a sofa. Null for anything
+ * that isn't one of those seats.
  */
 export function barTableForStool(tableId: string | null | undefined): string | null {
   if (!isBarStoolTable(tableId)) return null;
   const rest = (tableId as string).slice(PREFIX.length);
   const cut = rest.lastIndexOf(':');
-  return cut > 0 ? `pub:bar:${rest.slice(0, cut)}` : null;
+  if (cut <= 0) return null;
+  const barId = rest.slice(0, cut);
+  return barId.startsWith(LOUNGE_BAR) ? `pub:screen:${barId.slice(LOUNGE_BAR.length)}` : `pub:bar:${barId}`;
 }

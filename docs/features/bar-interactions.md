@@ -49,6 +49,28 @@ Prompts are gated on `status !== 'planned'`.
   plus `pub:table:sync-request/response` backfill for late joiners.
 - Free play only so far: `stake` exists on the table but nothing debits it yet.
 
+## Viewing lounge and watch-party screen
+
+- The lounge is the pub's second floor, over its east half; stairs run up
+  the front wall just right of the door. Its shape lives in
+  `src/lib/pub/pubLounge.ts` (drawn by `PubLounge.tsx`) and is registered as
+  a walkable deck (`sea/deckSupport.ts`) with walls and a camera limit.
+- What is on the 5.6 m screen is one shared state per universe
+  (`pubScreenStore.ts`): video id, playing, position and the network-clock
+  moment it was there. Newest `rev` wins, ties by `id`. It travels on
+  `pub:screen` with `pub:screen:sync-request/response` for late joiners.
+- Each device plays the film itself from YouTube and `pubScreenSync.ts` keeps
+  it on the shared clock, so no video or sound crosses the mesh.
+- The player exists only while you are in the lounge, so games downstairs
+  stay quiet. Mute, volume and "hide for me" are per device
+  (`pubScreenLocal.ts`). Anyone in the lounge may use the remote.
+- A browser that blocks sound until a tap shows a **Join** button.
+- The film sits on the page behind the canvas, seen through a window cut in
+  the 3D picture, so avatars and sofas in front cover it. The canvas needs
+  `alpha: true` for this.
+- YouTube refuses to embed some videos and may show ads at different times on
+  different accounts; sync resumes when the film does.
+
 ## Out of scope (this scaffold)
 
 - Minigame implementations (darts, pool).

@@ -8,7 +8,7 @@ import { useBarLightsOn } from '@/lib/brain/barLightsStore';
 import { BarLightSwitchButton } from '@/components/brain/BarLightSwitchButton';
 import { registerPubAnchor, registerPubSeatAnchor } from '@/lib/world/pubAnchors';
 import { useActiveTableId } from '@/lib/pub/activeTableStore';
-import { barStoolOffsets, barStoolTableId, counterColliderOffsets } from '@/lib/pub/barStools';
+import { barStoolOffsets, barStoolTableId, loungeSeatTableId, counterColliderOffsets } from '@/lib/pub/barStools';
 import { PubLeaveHold } from '@/components/pub/PubLeaveHold';
 import { BAR_FORWARD_M, BAR_HALF_D_M, BAR_HALF_W_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
 import { BarSignArt, DonorLeaderboardBoard, DrinksMenuBoard, BAR_SIGN_ASPECT } from '@/components/brain/BarSignage';
@@ -16,6 +16,10 @@ import { StarChartBoard } from '@/components/brain/StarChartBoard';
 import { setIndoors } from '@/lib/brain/starHuntStore';
 import { useFrame } from '@react-three/fiber';
 import { BarMirror } from '@/components/brain/BarMirror';
+import { LoungePresenceProbe, PubScreen, SCREEN_H, SCREEN_W } from '@/components/brain/PubScreen';
+import { PubLounge } from '@/components/brain/PubLounge';
+import { registerDeckSurface } from '@/lib/brain/sea/deckSupport';
+import { LOUNGE, LOUNGE_FLOOR, LOUNGE_SEATS, LOUNGE_WALL_H, loungeDeck, SCREEN_F, SEAT_H, STAIRS, stairHeight } from '@/lib/pub/pubLounge';
 import { MIRROR_RIGHTS, MIRROR_UP, type BarRoomLayout, type V3 } from '@/lib/brain/barMirror';
 
 /**
@@ -133,8 +137,26 @@ export const STAR_CHART_FORWARD = -6.6;
  */
 export const STAR_CHART_YAW = -Math.PI / 2;
 
+/** The watch-party screen hangs on the lounge's east wall, upstairs. */
+export const SCREEN_RIGHT = HALF_W - WALL_T / 2 - 0.08;
+const SCREEN_UP = LOUNGE_FLOOR + 1.9;
+/** Turns the screen's face (local +Z) to local +X, west into the room. */
+export const SCREEN_YAW = Math.PI / 2;
+
 /** The back-bar mirrors hang flush on the back wall, glass 3 cm proud of the stone. */
 export const MIRROR_FORWARD = HALF_D - WALL_T / 2 - 0.03;
+
+/** The roof around the stairwell: [west, east, south, north] in the site frame. */
+const ROOF_SLABS: Array<[number, number, number, number]> = (() => {
+  const w = HALF_W + WALL_T / 2;
+  const d = HALF_D + WALL_T / 2;
+  return [
+    [-w, w, STAIRS.north, d],
+    [-w, w, -d, STAIRS.south],
+    [-w, STAIRS.west, STAIRS.south, STAIRS.north],
+    [STAIRS.east, w, STAIRS.south, STAIRS.north],
+  ];
+})();
 
 // One pub table + 2 stools in the middle of the room.
 const TABLE_R = 0.7;
@@ -341,6 +363,28 @@ export const SurfaceBar = memo(function SurfaceBar({
     return items;
   }, [id, anchorPeerId]);
 
+  // The lounge's sofa seats: one block each, so sitting works like a stool.
+  const loungeSeats = useMemo(() => LOUNGE_SEATS.map((seat, i) => {
+    const blockId = `${id}:sofa-${i}:${anchorPeerId}`;
+    return { ...seat, blockId, bodyId: `pub-sofa:${blockId}` };
+  }), [id, anchorPeerId]);
+  useEffect(() => {
+    const cleanups = loungeSeats.flatMap((seat, i) => {
+      const tableId = loungeSeatTableId(id, i);
+      return [
+        registerPubAnchor({ key: seat.bodyId, tag: 'lounge-sofa', bodyId: seat.bodyId, tableId }),
+        registerPubSeatAnchor({ tableId, index: 0, bodyId: seat.bodyId, height: SEAT_H }),
+      ];
+    });
+    return () => cleanups.forEach((fn) => fn());
+  }, [loungeSeats, id]);
+
+  // The lounge floor, its stairs and walls are ground you can walk on.
+  useEffect(
+    () => registerDeckSurface(loungeDeck(`pub-lounge:${id}`, anchorPeerId, rightOffset, forwardOffset)),
+    [id, anchorPeerId, rightOffset, forwardOffset],
+  );
+
   // Proximity anchors — the pub IS the interface, so interactables
   // register their live BuilderBlock body and the proximity hook does
   // the rest. Tags match src/lib/world/barInteractions.ts.
@@ -422,6 +466,16 @@ export const SurfaceBar = memo(function SurfaceBar({
   const starsBlockId = `${id}:stars:${anchorPeerId}`;
   const starsBodyId = `bar-stars:${starsBlockId}`;
 
+  // The watch-party screen on the east wall.
+  const screenBlockId = `${id}:screen:${anchorPeerId}`;
+  const screenBodyId = `pub-screen:${screenBlockId}`;
+  useEffect(() => registerPubAnchor({
+    key: screenBodyId,
+    tag: 'pub-screen',
+    bodyId: screenBodyId,
+    tableId: `pub:screen:${id}`,
+  }), [screenBodyId, id]);
+
   // Back-bar mirrors, either side of the sign. Each is a block on the wall
   // (the wall segments behind it are its collider) and carries the room's
   // layout so its glass can trace reflections without re-rendering.
@@ -460,10 +514,9 @@ export const SurfaceBar = memo(function SurfaceBar({
     for (const x of [-HALF_W * 0.6, +HALF_W * 0.6]) {
       list.push({ x, z: +HALF_D - 0.3, nx: 0, nz: -1 });
     }
-    // South wall (front) — 2 sconces, skipping the doorway
-    for (const x of [-HALF_W * 0.6, +HALF_W * 0.6]) {
-      list.push({ x, z: -HALF_D + 0.3, nx: 0, nz: +1 });
-    }
+    // South wall (front) — the west side only (+x here); the stairs to the
+    // lounge climb the east side.
+    list.push({ x: +HALF_W * 0.6, z: -HALF_D + 0.3, nx: 0, nz: +1 });
     // East/West walls — 2 each
     for (const z of [-HALF_D * 0.5, +HALF_D * 0.5]) {
       list.push({ x: +HALF_W - 0.3, z, nx: -1, nz: 0 });
@@ -496,6 +549,12 @@ export const SurfaceBar = memo(function SurfaceBar({
         { min: [wallX, DARTS_H - DARTS_R * 0.8, -3 - DARTS_R * 0.8], max: [wallX + 0.11, DARTS_H + DARTS_R * 0.8, -3 + DARTS_R * 0.8], color: '#b8ae98' },
         // The four star charts beside it.
         { min: [wallX, 2.0 - STARS_H - STARS_GAP / 2, STAR_CHART_FORWARD - STAR_GRID_HALF], max: [wallX + 0.06, 2.0 + STARS_H + STARS_GAP / 2, STAR_CHART_FORWARD + STAR_GRID_HALF], color: '#1b2440' },
+        // The stairs to the lounge, as three blocks.
+        ...[0, 1, 2].map((i) => {
+          const third = (STAIRS.east - STAIRS.west) / 3;
+          const r = STAIRS.west + third * i;
+          return { min: [r, 0, STAIRS.south] as V3, max: [r + third, stairHeight(r + third / 2)!, STAIRS.north] as V3, color: '#6b4527' };
+        }),
       ],
       cylinders: [
         ...barStoolOffsets(COUNTER_LEN).map((r) => stoolCyl(r, STOOL_FORWARD)),
@@ -508,9 +567,10 @@ export const SurfaceBar = memo(function SurfaceBar({
           return stoolCyl(-HALF_W + 3.5 + Math.cos(a) * 1.6, 3 + Math.sin(a) * 1.6);
         }),
       ],
+      // Fixtures sit in the block frame, whose +x is the site's left.
       lamps: [
-        ...ceilingFixtures.map((f) => ({ pos: [f.x, roofY - 0.2, f.z] as V3, color: CEILING_LIGHT_COLOR, intensity: 0.32, range: 12, radius: 0.3 })),
-        ...wallSconces.map((sc) => ({ pos: [sc.x, roofY - WALL_H * 0.35, sc.z] as V3, color: SCONCE_LIGHT_COLOR, intensity: 0.2, range: 7, radius: 0.2 })),
+        ...ceilingFixtures.map((f) => ({ pos: [-f.x, roofY - 0.2, f.z] as V3, color: CEILING_LIGHT_COLOR, intensity: 0.32, range: 12, radius: 0.3 })),
+        ...wallSconces.map((sc) => ({ pos: [-sc.x, roofY - WALL_H * 0.35, sc.z] as V3, color: SCONCE_LIGHT_COLOR, intensity: 0.2, range: 7, radius: 0.2 })),
       ],
     };
   }, [ceilingFixtures, wallSconces]);
@@ -528,7 +588,9 @@ export const SurfaceBar = memo(function SurfaceBar({
         upOffset: WALL_H / 2,
         mass: 40,
         basin: SEG_BASIN,
-        meta: { axis: seg.axis, length: seg.length },
+        // Solid for the ground floor only: the lounge above has its own walls.
+        // The front wall beside the stairs is solid through `loungeDeck`.
+        meta: { axis: seg.axis, length: seg.length, solidTop: 2, ...(seg.id.startsWith('wall-s-r') ? { solidRadius: 0 } : null) },
       });
     }
     engine.placeBlock({
@@ -565,7 +627,7 @@ export const SurfaceBar = memo(function SurfaceBar({
         upOffset: COUNTER_H / 2,
         mass: 30,
         basin: 0, // collision only; the counter segments own the field basin
-        meta: { solidRadius: COUNTER_COLLIDER_R },
+        meta: { solidRadius: COUNTER_COLLIDER_R, solidTop: 2 },
       });
     }
     engine.placeBlock({
@@ -612,6 +674,30 @@ export const SurfaceBar = memo(function SurfaceBar({
       basin: 0,
       meta: { width: STAR_GRID_HALF * 2, height: STARS_H * 2 + STARS_GAP },
     });
+    engine.placeBlock({
+      id: screenBlockId,
+      kind: 'pub-screen',
+      anchorPeerId,
+      rightOffset: rightOffset + SCREEN_RIGHT,
+      forwardOffset: forwardOffset + SCREEN_F,
+      upOffset: SCREEN_UP,
+      mass: 8,
+      basin: 0,
+      meta: { width: SCREEN_W, height: SCREEN_H },
+    });
+    for (const seat of loungeSeats) {
+      engine.placeBlock({
+        id: seat.blockId,
+        kind: 'pub-sofa',
+        anchorPeerId,
+        rightOffset: rightOffset + seat.r,
+        forwardOffset: forwardOffset + seat.f,
+        upOffset: LOUNGE_FLOOR + SEAT_H / 2,
+        mass: 6,
+        basin: 0,
+        meta: {},
+      });
+    }
     for (const m of mirrors) {
       engine.placeBlock({
         id: m.blockId,
@@ -634,9 +720,11 @@ export const SurfaceBar = memo(function SurfaceBar({
       engine.removeBlock(outSignBlockId, 'bar-sign');
       engine.removeBlock(donorBlockId, 'bar-donors');
       engine.removeBlock(starsBlockId, 'bar-stars');
+      engine.removeBlock(screenBlockId, 'pub-screen');
+      for (const seat of loungeSeats) engine.removeBlock(seat.blockId, 'pub-sofa');
       for (const m of mirrors) engine.removeBlock(m.blockId, 'bar-mirror');
     };
-  }, [blocks, anchorPeerId, rightOffset, forwardOffset, roofBlockId, furniture, counterColliders, signBlockId, outSignBlockId, donorBlockId, starsBlockId, mirrors]);
+  }, [blocks, anchorPeerId, rightOffset, forwardOffset, roofBlockId, furniture, counterColliders, signBlockId, outSignBlockId, donorBlockId, starsBlockId, screenBlockId, loungeSeats, mirrors]);
 
   return (
     <>
@@ -661,11 +749,22 @@ export const SurfaceBar = memo(function SurfaceBar({
         {() => (
           <group>
             <IndoorsProbe />
-            {/* Flat roof slab */}
-            <mesh position={[0, 0, 0]} castShadow receiveShadow>
-              <boxGeometry args={[HALF_W * 2 + WALL_T, 0.3, HALF_D * 2 + WALL_T]} />
-              <meshStandardMaterial color={ROOF_COLOR} roughness={0.7} side={THREE.DoubleSide} />
-            </mesh>
+            <LoungePresenceProbe />
+            {/* Flat roof slab, which is the lounge's floor, open over the stairs. */}
+            {ROOF_SLABS.map((slab) => (
+              <mesh key={slab.join()} position={[-(slab[0] + slab[1]) / 2, 0, (slab[2] + slab[3]) / 2]} castShadow receiveShadow>
+                <boxGeometry args={[slab[1] - slab[0], 0.3, slab[3] - slab[2]]} />
+                <meshStandardMaterial color={ROOF_COLOR} roughness={0.7} side={THREE.DoubleSide} />
+              </mesh>
+            ))}
+            <group position={[0, -(WALL_H + 0.15), 0]}>
+              <PubLounge />
+              {/* Drawn in the wall's own frame, not its block's, whose up leans
+                  with the planet and would sink the top into the wall. */}
+              <group position={[-SCREEN_RIGHT, SCREEN_UP, SCREEN_F]} rotation={[0, SCREEN_YAW, 0]}>
+                <PubScreen />
+              </group>
+            </group>
             {/* Doorway lintel — visual cap above the open south doorway. */}
             <mesh
               position={[0, -0.45, -HALF_D]}
@@ -1038,7 +1137,10 @@ function IndoorsProbe() {
     if (!ref.current) return;
     local.copy(camera.position);
     ref.current.worldToLocal(local);
-    setIndoors(Math.abs(local.x) < HALF_W + WALL_T && Math.abs(local.z) < HALF_D + WALL_T && local.y < 0);
+    const inBar = Math.abs(local.x) < HALF_W + WALL_T && Math.abs(local.z) < HALF_D + WALL_T;
+    // The lounge covers the east half (−x here), one storey up.
+    const inLounge = -local.x > LOUNGE.west && local.y < LOUNGE_WALL_H + 0.15;
+    setIndoors(inBar && (local.y < 0 || inLounge));
   });
   useEffect(() => () => setIndoors(false), []);
   return <group ref={ref} />;
