@@ -236,6 +236,8 @@ const SUN_OFFSET_0: Vec3 = [
   SUN_POSITION[1] - EARTH_POSITION[1],
   SUN_POSITION[2] - EARTH_POSITION[2],
 ];
+/** From the Earth to the Sun (m). */
+export const SUN_DISTANCE = Math.hypot(...SUN_OFFSET_0);
 /** Moon radius (m). */
 export const MOON_RADIUS = EARTH_RADIUS * 0.27;
 /** Moon orbit radius around Earth's centre (m). */
@@ -352,6 +354,8 @@ export interface EarthPose {
   sun: Vec3;
   /** Moon world position (orbits Earth). */
   moon: Vec3;
+  /** The shared-epoch time (s) this is the pose of: what else moves up there is worked out from it. */
+  seconds: number;
 }
 
 /**
@@ -442,7 +446,7 @@ export function getEarthPoseAt(seconds: number): EarthPose {
   const sun = sunPositionAt(center, t);
   const mo = getMoonOffsetAt(t);
   const moon: Vec3 = [center[0] + mo[0], center[1] + mo[1], center[2] + mo[2]];
-  return { center, spinQuat, invSpinQuat, spinAngle, orbitPhase, sun, moon };
+  return { center, spinQuat, invSpinQuat, spinAngle, orbitPhase, sun, moon, seconds };
 }
 
 /** Unit vector from Earth's centre toward the Sun for a pose. */
@@ -679,6 +683,7 @@ export function getEarthLocalSiteFrame(anchorId: string): {
     orbitPhase: EARTH_ORBIT_PHASE_0,
     sun: [...SITE_FRAME_SUN_POSITION],
     moon: [EARTH_POSITION[0] + MOON_ORBIT_RADIUS, EARTH_POSITION[1], EARTH_POSITION[2]],
+    seconds: 0,
   };
   const worldAtZero = spawnOnEarth(anchorId, zeroPose);
   const localPos: Vec3 = [

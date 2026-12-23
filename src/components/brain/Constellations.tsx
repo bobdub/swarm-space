@@ -47,6 +47,8 @@ const starVertexShader = /* glsl */ `
   varying float vMag;
   void main() {
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    // Behind every world, however far off: the planets lie beyond the shell the stars are drawn on.
+    gl_Position.z = gl_Position.w * 0.9999999;
     // Shared-clock twinkle: uTime is the pose clock folded into one period,
     // so every peer's stars brighten and dim together.
     float twinkle = 0.9 + 0.1 * sin(uTime * 1.7 + phase) * sin(uTime * 0.6 + phase * 2.3);

@@ -9,14 +9,16 @@
  *   latest epoch wins; in a tie the smaller peer id does. A pilot who goes
  *   silent for PILOT_SILENT_S has let go: she hovers and anyone may take over.
  * - Everyone who knows where she is passes it on, so she outlives her pilot.
- * - Low over the Earth or the Moon (`worlds.ts`) she is level. She climbs
+ * - Low over a world (`worlds.ts`) she is level. She climbs
  *   over rising ground and treetops by herself, and lands only on dry, fairly
  *   flat ground with room for her.
  * - Higher up is space: she points wherever the pilot turns her and keeps her
  *   speed until told otherwise. From there on she carries her own gravity, so
  *   the floor stays the floor (`shipFooting` in `shipDeck.ts`). Coming down to
  *   a world she slows, and rights herself with it below her.
- * - Near the Moon she is reckoned in the Moon's own frame, and goes with it.
+ * - Near a world she is reckoned in that world's own frame, and goes and turns
+ *   with it. Between the Earth and the planets she is reckoned from the Sun
+ *   against the stars, and the farther from every world the faster she may go.
  * - With nobody aboard she flies herself home to the berth after a while.
  * - Whoever stands aboard moves with her as one rigid piece each physics tick,
  *   so walking about in flight is the same as on the ground. They send where
@@ -33,11 +35,11 @@
  *   (a reload, another page, a lost connection), you are put back where you stood.
  */
 import {
-  BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, MOON_RADIUS, earthLocalToWorld, getEarthPose, getEarthPoseTime,
+  BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, earthLocalToWorld, getEarthPose, getEarthPoseTime,
   quatRotate, worldPosToLocalNormal, type Vec3,
 } from '@/lib/brain/earth';
-import { BODY_LIFT_M, dirFromFrame, dirToFrame, fromFrame, toFrame, worldToEarthLocal } from '@/lib/brain/footing';
-import { MOON_REACH_M, moonFrame } from '@/lib/brain/moon';
+import { BODY_LIFT_M, fromFrame, toFrame, worldToEarthLocal } from '@/lib/brain/footing';
+import { PLANET_REACH_M } from '@/lib/brain/planets';
 import { blockWorldPos, getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { deckElevationAt } from '@/lib/brain/sea/deckSupport';
@@ -56,7 +58,9 @@ import { isOnlinePlay } from '@/lib/world/playMode';
 import { SUPPLIES, Supplies, type SuppliesWire, type SupplyId } from './supplies';
 import { BOW_Z, BUNK_SPOTS, CEILING, HELM, STERN_Z, isInside, type BunkId } from './shipLayout';
 import { REBOARD_SPOT, inRopeReach, pushedOff, stepRope, type Rope } from './spacewalk';
-import { MOON_FAR_M, MOON_NEAR_M, SPACE_EDGE_M, WORLDS, type World, type WorldId } from './worlds';
+import {
+  SPACE_EDGE_M, WORLDS, frameOf, isWorld, nearestWorld, realmAt, turnInto, wayIn, type Realm, type World, type WorldId,
+} from './worlds';
 
 // ── Wire format ─────────────────────────────────────────────────────
 
@@ -84,13 +88,19 @@ export interface RavenWire {
   s: number;
   /** Back at her berth: the voyage is over. */
   o?: 1;
-  /** Reckoned from the Moon, not the Earth. */
-  k?: 'm';
+  /** What she is reckoned from when it is not the Earth: the Moon, the Sun out in deep space, or a planet. */
+  k?: RealmKey;
   /** Still righting herself: how far she leans from level (rad, about an axis in her world's frame). */
   i?: Vec3;
   /** In space: her own up, where she is really going (m/s), and how fast her nose comes up (rad/s). */
   f?: { u: Vec3; d: Vec3; q: number };
 }
+
+/** As sent: older versions know `m`. */
+type RealmKey = 'm' | 's' | Exclude<WorldId, 'earth' | 'moon'>;
+const realmKey = (r: Realm): RealmKey | undefined => (r === 'earth' ? undefined : r === 'moon' ? 'm' : r === 'space' ? 's' : r);
+const realmOf = (k: unknown): Realm | null =>
+  k === undefined ? 'earth' : k === 'm' ? 'moon' : k === 's' ? 'space' : isWorld(k) && k !== 'earth' && k !== 'moon' ? k : null;
 
 /** Where a player stands aboard, in the ship frame. */
 export interface AboardWire { x: number; y: number; z: number; /** Outside, on a rope. */ t?: 1 }
@@ -112,19 +122,24 @@ export function decodeRaven(raw: unknown, now: number): RavenWire | null {
   if (typeof o.b !== 'string' || !o.b || o.b.length >= 128) return null;
   if (!within(o.e, 1, (now + AHEAD_S) * 10) || !within(o.t, 0, now + AHEAD_S) || !within(o.s, 0, now + AHEAD_S)) return null;
   if (!isUnit(o.n) || !isUnit(o.h) || (o.f === undefined && Math.abs(dot(o.n, o.h)) > 1e-3)) return null;
-  const world = WORLDS[o.k === 'm' ? 'moon' : 'earth'];
+  const realm = realmOf(o.k);
+  if (!realm) return null;
   const free = o.f === undefined ? null : decodeFree(o.f, o.h);
   if (free === undefined) return null;
-  const top = !free ? world.radius + world.level + 100 : world.id === 'moon' ? MOON_FAR_M + 200 : SPACE_EDGE_M + 200;
-  if (!within(o.r, world.radius - 10, top)) return null;
+  if (realm === 'space') {
+    if (!free || !within(o.r, 0, SPACE_EDGE_M + 200)) return null;
+  } else {
+    const world = WORLDS[realm];
+    if (!within(o.r, world.radius - 10, free ? world.far + 200 : world.radius + world.level + 100)) return null;
+  }
   const lean = o.i;
   if (lean !== undefined && !(Array.isArray(lean) && lean.length === 3 && lean.every((x) => within(x, -4, 4)))) return null;
-  const most = free ? SPACE_MAX : SPEED_MAX;
+  const most = free ? DEEP_MAX : SPEED_MAX;
   if (!within(o.v, -most, most) || !within(o.c, -LIFT_HARD, LIFT_HARD) || !within(o.w, -2, 2) || !within(o.l, 0, 25)) return null;
   return {
     e: o.e, b: o.b, m: o.m === 1 ? 1 : 0, n: norm(o.n), h: free ? norm(o.h) : norm(tangentAt(o.h, o.n)), r: o.r, v: o.v, c: o.c, w: o.w, l: o.l, t: o.t, s: o.s,
     ...(o.o === 1 ? { o: 1 as const } : {}),
-    ...(world.id === 'moon' ? { k: 'm' as const } : {}),
+    ...(realm === 'earth' ? {} : { k: realmKey(realm) }),
     ...(lean ? { i: lean as Vec3 } : {}),
     ...(free ? { f: free } : {}),
   };
@@ -134,15 +149,17 @@ export function decodeRaven(raw: unknown, now: number): RavenWire | null {
 function decodeFree(raw: unknown, h: Vec3): RavenWire['f'] {
   const { u, d, q } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   if (!isUnit(u) || Math.abs(dot(u, h)) > 1e-3 || !within(q, -2, 2)) return undefined;
-  if (!Array.isArray(d) || d.length !== 3 || !d.every((x) => within(x, -2 * SPACE_MAX, 2 * SPACE_MAX))) return undefined;
+  if (!Array.isArray(d) || d.length !== 3 || !d.every((x) => within(x, -2 * DEEP_MAX, 2 * DEEP_MAX))) return undefined;
   return { u: norm(tangentAt(u, h)), d: d as Vec3, q };
 }
 
-/** Where a player walks on the Moon: their body's centre in its frame. */
-export function decodeMoonwalk(raw: unknown): Vec3 | null {
-  if (!Array.isArray(raw) || raw.length !== 3 || !raw.every(isNum)) return null;
-  const p = raw as Vec3;
-  return within(Math.hypot(...p), MOON_RADIUS - 10, MOON_RADIUS + MOON_REACH_M) ? p : null;
+/** Where a player walks on a world that is not the Earth: their body's centre in its frame. */
+export interface Walk { world: WorldId; at: Vec3 }
+export function decodeWalk(world: unknown, raw: unknown): Walk | null {
+  if (!isWorld(world) || world === 'earth' || !Array.isArray(raw) || raw.length !== 3 || !raw.every(isNum)) return null;
+  const at = raw as Vec3;
+  const { radius } = WORLDS[world];
+  return within(Math.hypot(...at), radius - 30, radius + PLANET_REACH_M) ? { world, at } : null;
 }
 
 export function decodeAboard(raw: unknown): AboardWire | null {
@@ -180,6 +197,10 @@ export const SPACE_MAX = 90;
 const SPACE_ASTERN = 20;
 const SPACE_PER_M = 0.15;
 const SPACE_THRUST = 12;
+/** Farther than this (m) from every world she may go faster still: how much for each metre, and the most (m/s). */
+const DEEP_FROM_M = 3000;
+const DEEP_PER_M = 0.05;
+export const DEEP_MAX = 400;
 /** Nose up and down in space (rad/s). */
 const PITCH_MAX = 0.5;
 /** How quickly the way she goes comes round to the way she points (1/s). */
@@ -275,8 +296,8 @@ function turnTo(a: Vec3, b: Vec3, spare: Vec3): Vec3 {
   return s < 1e-6 ? (angle > 1 ? scale(spare, Math.PI) : NIL) : scale(x, angle / s);
 }
 
-/** Where she is and how she lies, in the frame of the world she is reckoned from. */
-interface Rig { world: WorldId; origin: Vec3; up: Vec3; heading: Vec3 }
+/** Where she is and how she lies, in the frame she is reckoned in. */
+interface Rig { world: Realm; origin: Vec3; up: Vec3; heading: Vec3 }
 
 /** The turn that takes one rig's axes to another's. */
 function turnBetween(from: Rig, to: Rig): Vec3 {
@@ -286,11 +307,11 @@ function turnBetween(from: Rig, to: Rig): Vec3 {
   return plus(first, rest);
 }
 
-function inWorld(rig: Rig, world: WorldId): Rig {
+function inWorld(rig: Rig, world: Realm): Rig {
   if (rig.world === world) return rig;
-  const a = WORLDS[rig.world].frame();
-  const b = WORLDS[world].frame();
-  const dir = (v: Vec3) => dirToFrame(b, dirFromFrame(a, v));
+  const a = frameOf(rig.world);
+  const b = frameOf(world);
+  const dir = (v: Vec3) => turnInto(a, b, v);
   return { world, origin: toFrame(b, fromFrame(a, rig.origin)), up: dir(rig.up), heading: dir(rig.heading) };
 }
 
@@ -301,7 +322,7 @@ function inWorld(rig: Rig, world: WorldId): Rig {
  * point, `v` the speed asked for and `d` her real way through space.
  */
 interface Motion {
-  world: WorldId; n: Vec3; h: Vec3; r: number; v: number; c: number; w: number; lean: Vec3;
+  world: Realm; n: Vec3; h: Vec3; r: number; v: number; c: number; w: number; lean: Vec3;
   free: { u: Vec3; d: Vec3; q: number } | null;
 }
 
@@ -350,7 +371,7 @@ function advance(m: Motion, dt: number): void {
 /** Where a state sent as `w` puts her at shared time `now`. */
 export function reckon(w: RavenWire, now: number): Motion {
   const m: Motion = {
-    world: w.k === 'm' ? 'moon' : 'earth', n: w.n, h: w.h, r: w.r, v: w.v, c: w.c, w: w.w, lean: w.i ?? NIL, free: w.f ? { ...w.f } : null,
+    world: realmOf(w.k) ?? 'earth', n: w.n, h: w.h, r: w.r, v: w.v, c: w.c, w: w.w, lean: w.i ?? NIL, free: w.f ? { ...w.f } : null,
   };
   if (w.l > 0 || still(m)) return m;
   const run = clamp(now - w.t, 0, PILOT_SILENT_S);
@@ -403,7 +424,7 @@ export const PILOT_NOTES = {
   room: 'No room to land here: something is in the way. Find open ground.',
   steep: 'Too steep to land here. Find flatter ground.',
   wet: 'She can’t stand in the water. Find dry ground.',
-  edge: 'That is as far out as she goes for now. Turn back for the Moon or home.',
+  edge: 'That is as far out as she goes. Turn back for a world, or home.',
 } as const;
 export type PilotNote = keyof typeof PILOT_NOTES | null;
 
@@ -433,8 +454,8 @@ export interface DrawnPose { origin: Vec3; up: Vec3; heading: Vec3; starboard: V
 
 const lerp = (a: Vec3, b: Vec3, k: number): Vec3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 
-/** What a player's presence says of her. `rm`: where they walk on the Moon. */
-interface RavenPresence { rv?: RavenWire; rd?: AboardWire & Partial<CrewWire>; rc?: Course; rk?: PotWire; rb?: CatWire; rn?: CalendarWire; ra?: SuppliesWire; rm?: Vec3 }
+/** What a player's presence says of her. `rm`: where they walk on the Moon; `rw`: which planet they walk on, and where. */
+interface RavenPresence { rv?: RavenWire; rd?: AboardWire & Partial<CrewWire>; rc?: Course; rk?: PotWire; rb?: CatWire; rn?: CalendarWire; ra?: SuppliesWire; rm?: Vec3; rw?: { k: WorldId; p: Vec3 } }
 
 export class RavenFlight {
   readonly berth: Berth;
@@ -466,8 +487,8 @@ export class RavenFlight {
   private aboardNow = new Set<string>();
   /** A portal boarder who loses a simultaneous last-berth claim goes back to the pub. */
   private fromTavern = false;
-  /** Where this player walks on the Moon, in its frame. */
-  private moonwalk: Vec3 | null = null;
+  /** Where this player walks on another world. */
+  private walk: Walk | null = null;
   /** This player's rope while they are outside, which way they look (ship frame: ahead, right), and whether they are hauling in. */
   private rope: Rope | null = null;
   private gaze: { ahead: Vec3; right: Vec3 } = { ahead: [0, 0, 1], right: [-1, 0, 0] };
@@ -524,12 +545,15 @@ export class RavenFlight {
   /** Where she stands, while she stands, in the frame of the world she stands on. */
   landed = (): Berth | null => this.stood;
   /** The world she is over or nearest to, and whether she is out in space. */
-  world = (): World => WORLDS[this.motion.world];
+  world = (): World => {
+    const { world, n, r } = this.motion;
+    return world === 'space' ? nearestWorld(world, scale(n, r)).world : WORLDS[world];
+  };
   inSpace = (): boolean => !!this.motion.free;
   /** Is this body (by its physics id) aboard? */
   carries = (bodyId: string): boolean => this.aboardNow.has(bodyId);
-  /** Is this player walking on the Moon, outside her? */
-  onMoon = (): boolean => !!this.moonwalk;
+  /** The world this player walks on outside her, when it is not the Earth. */
+  walkingOn = (): World | null => this.walk && WORLDS[this.walk.world];
   piloting = (): boolean => this.seated;
   /** When this voyage began (shared clock, s), or null while she is home. */
   voyage = (): number | null => (this.wire && !this.wire.o ? this.wire.s : null);
@@ -552,8 +576,9 @@ export class RavenFlight {
   readout(): { speed: number; climb: number; height: number; landed: boolean; space: boolean } {
     const { v, c, r, n, free } = this.motion;
     const world = this.world();
+    const p = this.motion.world === 'space' ? toFrame(world.frame(), this.at.pose.origin!) : scale(n, r);
     return {
-      speed: free ? Math.hypot(...free.d) : Math.abs(v), climb: c, height: Math.max(0, r - BELLY_T - world.radius - world.surface(n)),
+      speed: free ? Math.hypot(...free.d) : Math.abs(v), climb: c, height: Math.max(0, Math.hypot(...p) - BELLY_T - world.radius - world.surface(norm(p))),
       landed: this.at.rampLength > 0, space: !!free,
     };
   }
@@ -607,7 +632,7 @@ export class RavenFlight {
     this.self = null;
     this.aboardNow.delete(this.selfId());
     this.fromTavern = false;
-    this.moonwalk = null;
+    this.walk = null;
     this.leftFor = null;
     this.forgetPlace();
   }
@@ -689,7 +714,7 @@ export class RavenFlight {
     return {
       e, b: this.peerId(), m: this.seated ? 1 : 0, n: vec(n), h: vec(h), r: round(r, 1e4),
       v: round(v, 1e4), c: round(c, 1e4), w: round(w, 1e5), l: round(l, 1e3), t: round(now, 1e4), s,
-      ...(world === 'moon' ? { k: 'm' as const } : {}),
+      ...(world === 'earth' ? {} : { k: realmKey(world) }),
       ...(lean.some(Boolean) ? { i: near(lean, 1e5) } : {}),
       ...(free ? { f: { u: vec(free.u), d: near(free.d, 1e4), q: round(free.q, 1e5) } } : {}),
     };
@@ -741,11 +766,15 @@ export class RavenFlight {
   /** What to put in this player's presence. */
   presence(): RavenPresence | undefined {
     const w = this.wire;
-    if (!w && !this.self && !this.moonwalk) return undefined;
+    if (!w && !this.self && !this.walk) return undefined;
     const out: RavenPresence = {};
     if (w) out.rv = w;
     if (this.voyage() !== null) out.ra = this.supplies.wire();
-    if (this.moonwalk) out.rm = [round(this.moonwalk[0], 1e3), round(this.moonwalk[1], 1e3), round(this.moonwalk[2], 1e3)];
+    if (this.walk) {
+      const at = this.walk.at.map((v) => round(v, 1e3)) as Vec3;
+      if (this.walk.world === 'moon') out.rm = at;
+      else out.rw = { k: this.walk.world, p: at };
+    }
     if (this.self) {
       out.rd = { x: round(this.self.x, 1e3), y: round(this.self.y, 1e3), z: round(this.self.z, 1e3), ...(this.self.out ? { t: 1 as const } : {}), ...this.crew.wire() };
       const course = this.crew.courseWire();
@@ -766,11 +795,11 @@ export class RavenFlight {
   }
 
   /**
-   * Another player's word on where she is, and where they stand aboard or walk on the Moon.
+   * Another player's word on where she is, and where they stand aboard or walk on another world.
    * Returns the world position to draw them at when they are. `from` is their peer id.
    */
   hear(raw: unknown, now = getEarthPoseTime(), from?: string): [number, number, number] | null {
-    const { rv, rd, rb, rc, rk, rn, ra, rm } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const { rv, rd, rb, rc, rk, rn, ra, rm, rw } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
     if (from) this.crew.hear(from, rd, rc, now);
     this.pot.hear(rk, now);
     this.cat.hear(rb, now);
@@ -781,9 +810,10 @@ export class RavenFlight {
     if (w && (!this.wire || newer(w, this.wire)) && (!w.o || now - w.t < HOME_NEWS_S)) this.take(w, now);
     const spot = this.voyage() === null ? null : decodeAboard(rd);
     if (spot) return this.standOn(spot);
-    const walk = decodeMoonwalk(rm);
+    const { k, p } = (rw && typeof rw === 'object' ? rw : {}) as Record<string, unknown>;
+    const walk = decodeWalk('moon', rm) ?? decodeWalk(k, p);
     const earth = getEarthPose();
-    return walk && earthLocalToWorld(fromFrame(moonFrame(earth), walk), earth);
+    return walk && earthLocalToWorld(fromFrame(WORLDS[walk.world].frame(earth), walk.at), earth);
   }
 
   private take(w: RavenWire, now: number): void {
@@ -826,7 +856,7 @@ export class RavenFlight {
     this.aboardNow = new Set(riders.map((p) => p.id));
     this.self = riders.find((p) => p.id === this.selfId()) ?? null;
     const me = this.self ? undefined : physics.getBody(this.selfId())?.footing;
-    this.moonwalk = me?.id === 'moon' ? me.now : null;
+    this.walk = me && isWorld(me.id) ? { world: me.id, at: me.now } : null;
     this.crew.ghost = isGhost();
     this.crew.update(this.self, riders.filter((p) => p !== this.self).map((p) => peerOf(p.id)), this.peerId(), now, dt);
     if (this.voyage() === null) this.crew.clearCourse();
@@ -848,14 +878,14 @@ export class RavenFlight {
       if (now - this.wire.t > HOME_NEWS_S) this.wire = null;
     } else if (this.wire) this.follow(this.wire, dt, now);
 
-    // The Moon goes on round the Earth, and she with it.
-    if (this.motion.world === 'moon') this.at = { pose: this.earthPose(), rampLength: this.at.rampLength };
+    // The Moon and the planets go on their way, and she with them.
+    if (this.motion.world !== 'earth') this.at = { pose: this.earthPose(), rampLength: this.at.rampLength };
     const next = this.at.pose;
     const cameIn = this.float(physics, dt);
     if (next !== old || this.seated || this.rope || this.crew.myBunk()) this.carry(physics, riders, old, next);
     if (cameIn) this.set(physics, REBOARD_SPOT);
     this.out = riders.filter((p) => p.out);
-    this.mind(dt, now, riders.length > 0 || (this.motion.world === 'moon' && physics.getBodies().some((b) => b.footing?.id === 'moon')));
+    this.mind(dt, now, riders.length > 0 || physics.getBodies().some((b) => b.footing?.id === this.motion.world));
     const since = this.voyage();
     if (this.self && since !== null) this.supplies.tick(since, now, dt, this.openToAir(), this.crew.myPost());
     this.reboard(physics, dt);
@@ -981,29 +1011,30 @@ export class RavenFlight {
     else if (Math.abs(ahead) > 0.1) m.v += ahead * SPACE_THRUST * power * dt;
     else if (Math.abs(m.v) < 1) m.v = 0;
     // Slower the nearer she is to a world, so there is always time to right herself.
-    let world = this.world();
-    const most = clamp(SPEED_MAX + (m.r - world.radius - world.level) * SPACE_PER_M, SPEED_MAX, SPACE_MAX);
+    const { above } = nearestWorld(m.world, scale(m.n, m.r));
+    const most = clamp(SPEED_MAX + above * SPACE_PER_M, SPEED_MAX, SPACE_MAX)
+      + clamp((above - DEEP_FROM_M) * DEEP_PER_M, 0, DEEP_MAX - SPACE_MAX);
     m.v = clamp(m.v, -SPACE_ASTERN, most);
     advance(m, dt);
     this.noted = null;
-    if (m.world === 'earth' && m.r > SPACE_EDGE_M) {
+    if (m.world === 'space' && m.r > SPACE_EDGE_M) {
       m.r = SPACE_EDGE_M;
       free.d = plus(free.d, m.n, -Math.max(0, dot(free.d, m.n)));
       this.noted = 'edge';
     }
     this.nearest(m, free);
-    world = this.world();
+    if (m.world === 'space') { this.place(null); return; }
+    const world = WORLDS[m.world];
     if (m.r - world.radius < world.level - LEVEL_KEEP_M) this.straighten(m, free);
     this.place(null);
   }
 
-  /** Reckon her from whichever world has her now. */
+  /** Reckon her from whichever world has her now, or from the Sun when none does. */
   private nearest(m: Motion, free: NonNullable<Motion['free']>): void {
-    const moon = m.world === 'moon' ? m.r : Math.hypot(...inWorld(rigOf(m), 'moon').origin);
-    const to: WorldId = m.world === 'moon' ? (moon > MOON_FAR_M ? 'earth' : 'moon') : moon < MOON_NEAR_M ? 'moon' : 'earth';
+    const to = realmAt(m.world, scale(m.n, m.r));
     if (to === m.world) return;
     const rig = inWorld(rigOf(m), to);
-    const way = inWorld({ ...rigOf(m), up: free.d }, to).up;
+    const way = wayIn(m.world, to, scale(m.n, m.r), free.d);
     m.world = to;
     m.r = Math.hypot(...rig.origin);
     m.n = norm(rig.origin);
@@ -1150,8 +1181,8 @@ export class RavenFlight {
       this.leftFor = 0;
       this.berthed = { s, j: this.crew.joinedAt() ?? 0, spot: this.self.out ? REBOARD_SPOT : { x: this.self.x, y: Math.max(0, this.self.y), z: Math.min(STERN_Z - 0.5, this.self.z) } };
     } else if (this.leftFor !== null) {
-      // In the air nobody walks off, and from the Moon nobody walks home: whatever took you, you may come back.
-      if (this.at.rampLength === 0 || this.motion.world === 'moon') this.leftFor = null;
+      // In the air nobody walks off, and from another world nobody walks home: whatever took you, you may come back.
+      if (this.at.rampLength === 0 || this.motion.world !== 'earth') this.leftFor = null;
       else if ((this.leftFor += dt) > ASHORE_S) {
         this.leftFor = null;
         this.forgetPlace();
@@ -1162,8 +1193,8 @@ export class RavenFlight {
   /** You were aboard for this voyage, dropped out, and there is room to come back. */
   canReturn(): boolean {
     const s = this.voyage();
-    // Walking about beside her on the Moon you have her ramp.
-    if (this.moonwalk && this.stood && this.motion.world === 'moon') return false;
+    // Walking about on the world she stands on, you have her ramp.
+    if (this.walk && this.stood && this.motion.world === this.walk.world) return false;
     return !!this.berthed && s === this.berthed.s && !this.self && !this.boarding && this.leftFor === null && this.crew.othersAboard() < CREW_MAX;
   }
   comeBack(): void {
@@ -1213,7 +1244,7 @@ export class RavenFlight {
       if (since !== null && !this.crew.othersAboard()) this.supplies.pause(this.adrift.since, since, getEarthPoseTime());
       this.adrift = null;
     }
-    if (this.canReturn() && !this.moonwalk && physics.getBody(this.selfId())) this.comeBack();
+    if (this.canReturn() && !this.walk && physics.getBody(this.selfId())) this.comeBack();
     if (!this.boarding) return;
     this.boardingFor -= dt;
     if (this.voyage() !== null && this.crew.othersAboard() >= CREW_MAX) {
@@ -1239,7 +1270,7 @@ export class RavenFlight {
     this.self = { id: this.selfId(), ...spot };
     this.aboardNow.add(this.selfId());
     this.fromTavern = true;
-    this.moonwalk = null;
+    this.walk = null;
     this.lastAngle = null;
     this.faceAshore = null;
     this.faceBow = true;
