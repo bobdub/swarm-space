@@ -32,6 +32,9 @@ export interface DeckSurface {
    *  elevation (m above sea level) and body radius (m), return the
    *  corrected unit normal when a wall pushes them, else null. */
   confine?(localN: Vec3, feet: number, radius: number): Vec3 | null;
+  /** Optional room. How far (0..1) a camera may pull back from a walker at
+   *  `from` towards `to` before a wall of this deck's room is in the way. */
+  cameraReach?(from: Vec3, to: Vec3, feet: number): number;
 }
 
 const decks = new Map<string, DeckSurface>();
@@ -82,6 +85,15 @@ export function confineToDecks(localN: Vec3, feet: number, radius: number): Vec3
     if (next) { n = next; moved = true; }
   }
   return moved ? n : null;
+}
+
+/** How far (0..1) the camera may pull back from `from` towards `to`. */
+export function deckCameraReach(from: Vec3, to: Vec3, feet: number): number {
+  let reach = 1;
+  for (const deck of decks.values()) {
+    if (deck.cameraReach) reach = Math.min(reach, deck.cameraReach(from, to, feet));
+  }
+  return reach;
 }
 
 /** True when any registered deck has walls (lets physics skip the pass). */

@@ -20,6 +20,10 @@ import { setActiveTable } from '@/lib/pub/activeTableStore';
 import { DartsPanel } from '@/components/pub/DartsPanel';
 import { CardTablePanel } from '@/components/pub/CardTablePanel';
 import { BarMenuPanel } from '@/components/pub/BarMenuPanel';
+import { PubScreenPanel } from '@/components/pub/PubScreenPanel';
+import { PubScreenBar } from '@/components/pub/PubScreenBar';
+import { setPubScreenName, usePubScreenLocal } from '@/lib/pub/pubScreenLocal';
+import { usePubScreen } from '@/lib/pub/pubScreenStore';
 import { isSeated, leaveSeat, takeSeatAt } from '@/lib/pub/seating';
 import { getSeatPose, subscribeSeat } from '@/lib/pub/seatStore';
 import { barTableForStool, isBarStoolTable } from '@/lib/pub/barStools';
@@ -60,6 +64,17 @@ export function PubGameLayer({
   useEffect(() => subscribeSpectator(() => forceSpec((n) => (n + 1) & 0xfff)), []);
   const debugOn = isSeatDebugOn();
 
+  // The watch-party screen: its remote opens from the wall, or from the
+  // little bar that shows while something is on and you are in the lounge.
+  const [remoteOpen, setRemoteOpen] = useState(false);
+  const insideLounge = usePubScreenLocal().inside;
+  const screenOn = !!usePubScreen()?.videoId;
+  // While a film is on, its bar holds the remote, so no prompt sits over it.
+  const watching = insideLounge && screenOn;
+  const showPrompt = !!near && !(watching && nearTableId?.startsWith('pub:screen:'));
+  useEffect(() => { setPubScreenName(username); }, [username]);
+  useEffect(() => { if (!insideLounge) setRemoteOpen(false); }, [insideLounge]);
+
   // Let the mesh bridge know who we are so peer intents can be routed
   // to whichever table we happen to be hosting.
   useEffect(() => { setLocalPeerId(selfId); }, [selfId]);
@@ -77,6 +92,8 @@ export function PubGameLayer({
     if (isBarStoolTable(nearTableId)) {
       if (!takeSeatAt(nearTableId, 0, selfId)) return;
     }
+    // The remote is not a table either: it never takes your seat or your game.
+    if (nearTableId.startsWith('pub:screen:')) { setRemoteOpen(true); return; }
     orderedFromStool.current = atStool ? openTableId : null;
     setOpenTableId(nearTableId);
   }, [nearTableId, selfId, atStool, openTableId]);
@@ -135,7 +152,7 @@ export function PubGameLayer({
   // Press-and-hold to sit or play, the same gesture as raising a build.
   const hold = usePressAndHold(open, {
     durationMs: SIT_HOLD_MS,
-    enabled: (!openTableId || atStool) && !!nearTableId,
+    enabled: (!openTableId || atStool) && !!nearTableId && !remoteOpen && showPrompt,
   });
 
   // Keyboard: Q still leaves. Joining is press-and-hold only.
@@ -161,9 +178,18 @@ export function PubGameLayer({
       {/* Overhead view + seat debug now live in the builder Options tab. */}
 
 
-      {(!openTableId && near) || atStool ? (
-        <div className="pointer-events-none fixed inset-x-0 bottom-40 z-40 flex flex-wrap justify-center gap-2 px-3">
-          {(!openTableId || atStool) && near && (
+      {watching && !remoteOpen && <PubScreenBar onOpen={() => setRemoteOpen(true)} />}
+      {insideLounge && remoteOpen && typeof document !== 'undefined' &&
+        createPortal(
+          <div className="pointer-events-none fixed inset-0 z-[100] flex items-end justify-center p-3 sm:items-center sm:justify-start">
+            <PubScreenPanel username={username} onClose={() => setRemoteOpen(false)} />
+          </div>,
+          document.body,
+        )}
+
+      {!remoteOpen && ((!openTableId && showPrompt) || atStool) ? (
+        <div className={`pointer-events-none fixed inset-x-0 bottom-40 z-40 flex flex-wrap justify-center gap-2 px-3 ${watching ? 'sm:bottom-16' : ''}`}>
+          {(!openTableId || atStool) && near && showPrompt && (
             <button
               type="button"
               {...hold.bind}

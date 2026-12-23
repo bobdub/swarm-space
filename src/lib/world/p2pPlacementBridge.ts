@@ -18,6 +18,7 @@ import {
   mergePlacementSnapshot,
   type PlacementRecord,
   type PlacementTombstone,
+  getActiveUniverse,
 } from '@/lib/world/worldPlacementsStore';
 import {
   attachToolGossip,
@@ -40,6 +41,13 @@ import {
   type PubTable,
   type PubIntent,
 } from '@/lib/pub/gameTableStore';
+import {
+  attachPubScreenAsk,
+  attachPubScreenGossip,
+  acceptPeerPubScreen,
+  pubScreenMessage,
+  type PubScreenMessage,
+} from '@/lib/pub/pubScreenStore';
 import {
   attachDrinkGossip,
   acceptPeerDrink,
@@ -66,6 +74,7 @@ import {
   mergeLandClaims,
   type LandClaim,
 } from '@/lib/world/landClaimsStore';
+import { networkNow } from '@/lib/time/networkClock';
 import { installLandClaimRules } from '@/lib/world/boundaryMarker';
 import {
   attachDroppedToolGossip,
@@ -88,6 +97,9 @@ const PUBTABLE_INTENT_CHANNEL = 'pub:table:intent';
 const PUBTABLE_SYNC_REQUEST = 'pub:table:sync-request';
 const PUBTABLE_SYNC_RESPONSE = 'pub:table:sync-response';
 const PUBDRINK_CHANNEL = 'pub:drink';
+const PUBSCREEN_CHANNEL = 'pub:screen';
+const PUBSCREEN_SYNC_REQUEST = 'pub:screen:sync-request';
+const PUBSCREEN_SYNC_RESPONSE = 'pub:screen:sync-response';
 const NATURE_CHANNEL = 'nature:event';
 const NATURE_SYNC_REQUEST = 'nature:events:sync-request';
 const NATURE_SYNC_RESPONSE = 'nature:events:sync-response';
@@ -180,6 +192,14 @@ export function bootPlacementGossipBridge(): void {
     attachDrinkGossip((evt: DrinkEvent) => {
       try { mesh!.broadcast(PUBDRINK_CHANNEL, evt); } catch { /* noop */ }
     });
+    // Pub screen: what is on and where it is up to. Someone in the pub asks
+    // for it on the way in and now and then while they stay.
+    attachPubScreenGossip((msg: PubScreenMessage) => {
+      try { mesh!.broadcast(PUBSCREEN_CHANNEL, msg); } catch { /* noop */ }
+    });
+    attachPubScreenAsk((scope) => {
+      try { mesh!.broadcast(PUBSCREEN_SYNC_REQUEST, { scope }); } catch { /* noop */ }
+    });
     // Nature: felled trees and chopped hives, so every peer sees the same forest.
     attachNatureEventGossip((evt: NatureEvent) => {
       try { mesh!.broadcast(NATURE_CHANNEL, evt); } catch { /* noop */ }
@@ -271,6 +291,25 @@ export function bootPlacementGossipBridge(): void {
     // ── Drinks: fire-and-forget gesture events ────────────────────
     mesh.onMessage(PUBDRINK_CHANNEL, (_peerId, payload) => {
       try { acceptPeerDrink(payload); } catch { /* noop */ }
+    });
+
+    // ── Pub screen: live gossip + backfill for whoever walks in ─────
+    const takePubScreen = (_peerId: string, payload: unknown) => {
+      const receivedAt = networkNow();
+      const scope = (payload as PubScreenMessage | undefined)?.state?.scope;
+      if (typeof scope !== 'string') return;
+      void isAcceptableScope(scope).then((ok) => {
+        if (!ok) return;
+        try { acceptPeerPubScreen(payload, receivedAt); } catch { /* noop */ }
+      });
+    };
+    mesh.onMessage(PUBSCREEN_CHANNEL, takePubScreen);
+    mesh.onMessage(PUBSCREEN_SYNC_RESPONSE, takePubScreen);
+    mesh.onMessage(PUBSCREEN_SYNC_REQUEST, (peerId, payload) => {
+      const scope = (payload as { scope?: unknown } | undefined)?.scope;
+      if (typeof scope !== 'string') return;
+      const msg = pubScreenMessage(scope);
+      if (msg) void mesh!.send(PUBSCREEN_SYNC_RESPONSE, peerId, msg);
     });
 
     // ── Nature events: live gossip + newcomer backfill ──────────────
@@ -386,6 +425,7 @@ export function bootPlacementGossipBridge(): void {
           void mesh!.send(SYNC_REQUEST_CHANNEL, id, {});
           void mesh!.send(BARLIGHTS_SYNC_REQUEST, id, {});
           void mesh!.send(PUBTABLE_SYNC_REQUEST, id, {});
+          void mesh!.send(PUBSCREEN_SYNC_REQUEST, id, { scope: getActiveUniverse() });
           void mesh!.send(NATURE_SYNC_REQUEST, id, {});
           void mesh!.send(FIRE_SYNC_REQUEST, id, {});
           void mesh!.send(LAND_SYNC_REQUEST, id, {});

@@ -170,6 +170,7 @@ import {
   EYE_LIFT,
   getEarthSpawnTransform,
   BODY_SHELL_RADIUS,
+  FOOT_CUSHION,
   STRUCTURE_SHELL_RADIUS,
   projectToStructureShell,
   anchorOnEarth,
@@ -179,7 +180,8 @@ import {
 import { getLiveSiteFrame } from '@/lib/brain/earth';
 import { quatRotate } from '@/lib/brain/earth';
 import { worldPosToLocalNormal } from '@/lib/brain/earth';
-import { feetRadiusAt, supportElevationAt } from '@/lib/brain/groundHeight';
+import { deckCameraReach } from '@/lib/brain/sea/deckSupport';
+import { feetRadiusBelowAt, supportElevationAt } from '@/lib/brain/groundHeight';
 import { RemoteAvatarBody } from '@/components/brain/RemoteAvatarBody';
 
 // Legacy SurfaceApartment was removed (non-wet-work artifact). The debug
@@ -643,6 +645,19 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
       boomY = -by * back;
       boomZ = -bz * back;
     }
+    // Indoors, stop the over-the-shoulder boom short of the wall behind you.
+    if (thirdAmt > 0 && boomAmt === 0 && specAmt === 0) {
+      try {
+        const reach = deckCameraReach(
+          worldPosToLocalNormal([source[0], source[1], source[2]], pose),
+          worldPosToLocalNormal([source[0] + boomX, source[1] + boomY, source[2] + boomZ], pose),
+          radialLen - BODY_SHELL_RADIUS - FOOT_CUSHION,
+        );
+        boomX *= reach;
+        boomY *= reach;
+        boomZ *= reach;
+      } catch { /* no room data: keep the full boom */ }
+    }
     let eyeX = source[0] + upN[0] * eyeLift + boomX;
     let eyeY = source[1] + upN[1] * eyeLift + boomY;
     let eyeZ = source[2] + upN[2] * eyeLift + boomZ;
@@ -660,7 +675,7 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
       let terrainR = 0;
       try {
         const eyeLocalN = worldPosToLocalNormal([eyeX, eyeY, eyeZ], pose);
-        terrainR = feetRadiusAt(eyeLocalN) + 1.2;
+        terrainR = feetRadiusBelowAt(eyeLocalN, bodyR - BODY_SHELL_RADIUS - FOOT_CUSHION) + 1.2;
       } catch { /* organ unavailable — fall back to body-relative floor */ }
       const minR = Math.max(bodyR + 0.9, terrainR);
       if (eyeR < minR) {
@@ -2765,7 +2780,10 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         // next time the Canvas renders, and the map then freezes in place.
         shadows="percentage"
         camera={{ position: initialCameraPosition, fov: 60, near: 0.1, far: 50000 }}
-        gl={{ antialias: true, alpha: false }}
+        // alpha: the pub's screen (PubScreen) plays its video on the page
+        // behind the world and clears a window in the canvas to show it, so
+        // walls and avatars in front cover it. The page behind is black.
+        gl={{ antialias: true, alpha: true }}
         onCreated={handleCanvasCreated}
       >
         {/* Anything in the 3D scene that waits on a download must wait

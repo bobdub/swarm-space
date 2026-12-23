@@ -9,6 +9,7 @@
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { getEarthPose, worldDisplacementToEarthLocal } from '@/lib/brain/earth';
 import { pubSeatWorldPos } from '@/lib/world/pubAnchors';
+import { isLoungeSeat } from './barStools';
 import { sitDown, standUp } from './seatStore';
 import { seatLockFor } from './seatLock';
 
@@ -77,7 +78,8 @@ export function takeSeatAt(tableId: string, index: number, selfId: string): bool
   // The pinned body already sits a stool-height above the floor, so the
   // eye drops a little rather than rising: the old +0.45 m lift put the
   // third-person camera (another +1.2 m) up through the 4 m bar roof.
-  sitDown(SEATED_EYE_LIFT, -0.35);
+  // From a sofa you look at the screen, not down at a tabletop.
+  sitDown(SEATED_EYE_LIFT, isLoungeSeat(tableId) ? 0 : -0.35);
   if (placed) {
     pin = { tableId, index, selfId };
     // Run in the physics clock, after each integration step. An independent

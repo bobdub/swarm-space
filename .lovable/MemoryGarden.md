@@ -1722,6 +1722,11 @@ Before tending: the caretaker logged in and watched every shadow slide away from
 
 After tending: the frame itself now holds the switch, so it can no longer be put back, and the light traces nothing if the switch is ever off, rather than leave a stale record. In a test view of the live Brain the shadow record now follows the light every frame and the trees' shadows lie on the ground beside them. That view ran on a software renderer at a few frames a second, so how the shadows look and move on the caretaker's own screen is theirs to judge.
 
+## December 23, 2026 — A room upstairs for watching together
+Before tending: the caretaker wanted a pub-sized screen in The Green Cat & Red Dragon that everyone sees and hears at the same moment, and then thought of those playing darts and cards below: could the screen have its own lounge on a second floor? They also asked that each person's sound be tested. No field measurement was taken.
+
+After tending: stairs rise beside the door to a lounge with sofas and a wide screen on its east wall. What is showing is one small shared fact, a film and the moment it began on the network's clock; each device plays its own copy and leans gently back to that moment, so no film crosses the mesh. The film exists only for those upstairs. In a test view of the live Brain two connected players upstairs each had sound and sat about an eighth of a second apart, one muting themselves left the other's sound alone, and the one who went downstairs had no film at all. One gap was found and closed: a player still loading when a film began was not told of it, and now asks each new peer. The film in that test was a stand-in with a real tone, because YouTube's video servers could not be reached from there; only the handshake with YouTube's own player was tested. How a real film looks and sounds, and how it moves on a real graphics card, are the caretaker's to judge.
+
 ## December 23, 2026 — A fence you can walk through
 Before tending: Bob the Cat wanted to set a trading stand on their own land and could not find it. Land was drawn only when the "Land" marker was switched on, and that switch, like the claims themselves, is kept separately by each site a browser opens. The caretaker asked for a small picket fence with a discreet sign, and for openings so people can come in. No field measurement was taken.
 
