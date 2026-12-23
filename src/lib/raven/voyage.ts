@@ -16,6 +16,7 @@
 import { awardMilestones, progress } from "./rewards"
 import { catalogueQuest, questsFor, questsIn } from "./questCatalogue"
 import { earnsStar, type GentleSpan } from "./pace"
+import { COMPANY_GOAL, changeCompany, countsForStar, type CompanyBook, type CompanyChange } from "./company"
 import { formConstellations, hangLantern, nameConstellation, sendLight, stowLantern, type Lantern, type SkyEntry } from "./sky"
 
 export const VOYAGE_VERSION = 1 as const
@@ -105,6 +106,8 @@ export interface Voyage {
   sky?: SkyEntry[]
   /** Lights other people sent, oldest first: small lanterns in the cabin. */
   lanterns?: Lantern[]
+  /** Voyage 3: today's signal, company kept and stars from friends (company.ts). */
+  company?: CompanyBook
 }
 
 /** Ship rooms you can walk to once Voyage 2 begins. Their quests belong to no chapter. */
@@ -133,6 +136,7 @@ export type VoyageAction =
   | { type: "sendLight"; until: string; to: string; line: string }
   | { type: "hangLantern"; lantern: Lantern }
   | { type: "stowLantern"; id: string }
+  | { type: "company"; change: CompanyChange }
 
 /** Shared props for the HTML ship log (task 5). */
 export interface RavenPanelProps {
@@ -526,6 +530,19 @@ export function setMainGoal(v: Voyage, text: string): Voyage {
   return mainGoal === v.mainGoal ? v : { ...v, mainGoal }
 }
 
+/**
+ * Record a change to company. The first thing that counts each day (asking,
+ * offering, or answering either way) logs one Company goal with its Green
+ * Star, whatever the pace. Everything after it that day is just company.
+ */
+export function companyChange(v: Voyage, change: CompanyChange): Voyage {
+  const next = changeCompany(v, change)
+  const occurrence = occurrenceId(v.day, COMPANY_GOAL)
+  if (!countsForStar(v, next, change) || next.completed.some((c) => c.occurrence === occurrence)) return next
+  const goal: Goal = { id: COMPANY_GOAL }
+  return complete(next, goal, [...next.stars, greenStar(goal, occurrence, occurrence)], next.steps)
+}
+
 /** Single entry point for UI dispatch. Usable directly as a React reducer. */
 export function applyAction(v: Voyage, a: VoyageAction): Voyage {
   switch (a.type) {
@@ -550,5 +567,6 @@ export function applyAction(v: Voyage, a: VoyageAction): Voyage {
     case "sendLight": return sendLight(v, a.until, a.to, a.line)
     case "hangLantern": return hangLantern(v, a.lantern)
     case "stowLantern": return stowLantern(v, a.id)
+    case "company": return companyChange(v, a.change)
   }
 }

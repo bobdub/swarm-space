@@ -188,15 +188,17 @@ chapter's story (the floorboard and its clues) is still told in the ship log, no
 
 ## Where the code comes from
 
-The voyage game (goals, story, ship log) is developed in [`bobdub/the-raven`](https://github.com/bobdub/the-raven)
-and copied here from commit `2b5f10d`. To update, copy `src/lib/raven/`, `public/raven/` and, from
-`src/components/brain/raven/`, only `RavenPanel`, `RavenSky`, `CrewLine` and `CrewPortrait`. These belong
-to Swarm Space, so keep them: the ship (`src/lib/raven/ship/`, `src/components/brain/raven/ship/`),
-`RavenLayer.tsx`, `flag.ts`, `flag.test.ts` and the small `SaveError` change in `save.ts` for this repo's
-older TypeScript target. Leave out `offline.ts` and the cabin, bridge, galley, tavern and dock views: the
-ship replaces them.
+The voyage game (goals, story, ship log) is developed in [`bobdub/the-raven`](https://github.com/bobdub/the-raven).
+The last imported source commit and exact shared paths are in `scripts/raven-sync.manifest.json`.
+Use [Raven sync proposals](raven-sync.md) for updates, not a whole-directory copy. The Swarm-owned
+ship directories, `RavenLayer.tsx`, the feature flag and the local licence must remain as they are;
+the sync preserves the `SaveError` compatibility patch. The standalone offline helper, cabin, bridge,
+galley, tavern and dock views remain excluded because the real ship replaces them.
 
-Passing a light to a crewmate is not offered here yet: the standalone game uses fictional crewmates.
+Passing a light or offering company to real crewmates is not offered here yet. The standalone adapters
+are simulations, and the native Swarm host does not pass CompanyControls or fictional crewmates into the log.
+The imported Voyage 3 logic, UI and simulation tests are available for a later native mesh adapter, not active
+in-world player interaction.
 
 The Raven's art, text and code are [CC BY 4.0](../../public/raven/LICENSE.txt):
 The Raven · Dude, Where's My Wallet? (DWMW), by bobdub and the DWMW crew.
