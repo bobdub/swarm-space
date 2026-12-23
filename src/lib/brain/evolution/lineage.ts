@@ -286,7 +286,7 @@ export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
   for (let i = 0; i < n; i++) {
     const s = src[i].speciesId;
     if (src.findIndex((l) => l.speciesId === s) !== i) continue;
-    if (!alive.some((l) => l.speciesId === s || l.speciesParentId === s)) lostSpecies++;
+    if (!alive.some((l) => l.speciesId === s)) lostSpecies++;
   }
 
   // An empty nursery is seeded by the base cell again (an empty shore by the
