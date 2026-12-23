@@ -15,7 +15,8 @@
  *     the water it refills;
  *   - O_UQRC, coupling: an empty Hunger erodes Health (starvation), and an
  *     empty Stamina in deep water erodes Health (drowning);
- *   - L_damage: shark bites, dragon strikes and falling into the volcano.
+ *   - L_damage: shark bites, dragon strikes, falling into the volcano, and The
+ *     Raven run out of air, power or heat.
  *
  * When Health reaches 0 the player becomes a ghost, u = (0, 0, 0): nothing
  * drifts, nothing hurts, tools and building are put away and only foraging
@@ -109,7 +110,7 @@ export interface LifeState {
   deaths: number;
 }
 
-export type DeathCause = 'starvation' | 'drowning' | 'shark' | 'dragon' | 'volcano';
+export type DeathCause = 'starvation' | 'drowning' | 'shark' | 'dragon' | 'volcano' | 'ship';
 
 export function freshLife(): LifeState {
   return { v: 1, health: LIFE_MAX, hunger: LIFE_MAX, stamina: LIFE_MAX, ghost: false, swumM: 0, deaths: 0 };

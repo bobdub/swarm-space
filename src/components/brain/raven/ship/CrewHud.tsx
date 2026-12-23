@@ -82,7 +82,7 @@ export function useCrewWatch(raven: RavenFlight): Seen {
         aboard: raven.aboard() !== null, underWay: raven.voyage() !== null, canReturn: raven.canReturn(), stranded: raven.onMoon() && !raven.canReturn() && !(raven.landed() && raven.world().id === 'moon'), pilot: raven.pilot(),
         crew: raven.crew.aboard().map((m) => ({ ...m })),
       };
-      if (next.aboard && next.underWay && raven.crew.manned('life')) mendLife(LIFE_SUPPORT_PER_S * dt);
+      if (next.aboard && next.underWay && raven.crew.manned('life') && !raven.runOut().length) mendLife(LIFE_SUPPORT_PER_S * dt);
       if (raven.turnedAway() !== turned) {
         turned = raven.turnedAway();
         toast.message('The Raven is full', { id: 'raven-full', description: 'All seven places are taken. Someone has to step off first.' });
@@ -101,7 +101,13 @@ export function useCrewWatch(raven: RavenFlight): Seen {
           }
         }
       }
-      for (const m of next.crew) if (!m.self) crewName(m.id);
+      for (const m of next.crew) {
+        if (m.self) continue;
+        const name = crewName(m.id);
+        if (next.aboard && m.ghost && !was?.crew.some((o) => o.id === m.id && o.ghost)) {
+          toast.message(`${name} is a ghost`, { id: `raven-ghost-${m.id}`, description: 'A meal brings them back. Share food in the stew pot if there is none.' });
+        }
+      }
       old.current = next;
       setSeen((s) => (JSON.stringify(s) === JSON.stringify(next) ? s : next));
     };
@@ -119,6 +125,7 @@ export function CrewCard({ seen, open, onToggle }: { seen: Seen; open: boolean; 
   const flying = crew.find((m) => m.id === pilot);
   const idle = crew.filter((m) => m !== flying && !m.post && !m.bunk);
   const sleeping = crew.filter((m) => m.bunk);
+  const ghosts = crew.filter((m) => m.ghost);
   const row = (key: string, name: string, who: CrewMember | undefined, doing: string) => (
     <li key={key}>
       <div className="flex justify-between gap-2">
@@ -140,6 +147,9 @@ export function CrewCard({ seen, open, onToggle }: { seen: Seen; open: boolean; 
             {row('pilot', 'Pilot', flying, 'At the controls')}
             {POSTS.map((p) => row(p.id, p.name, crew.find((m) => m.post === p.id), p.doing))}
           </ul>
+          {ghosts.length > 0 && (
+            <p className="mt-2 border-t border-[#4a3a26] pt-2 text-xs text-[#a5e3ea]">{ghosts.length > 1 ? 'Ghosts' : 'Ghost'}, until fed: {ghosts.map(say).join(', ')}</p>
+          )}
           {sleeping.length > 0 && (
             <p className="mt-2 border-t border-[#4a3a26] pt-2 text-xs text-[#d2bf9f]">Asleep: {sleeping.map(say).join(', ')}</p>
           )}
@@ -235,7 +245,7 @@ export function SleepPanel({ raven, day, mobile }: { raven: RavenFlight; day: Sh
       last = now;
       lastReal = real;
       if (raven.voyage() === null || shipClock(now).part !== 'night') return getUp();
-      mendLife(SLEEP_MEND_PER_S * slept);
+      if (!raven.runOut().length) mendLife(SLEEP_MEND_PER_S * slept);
       if (day.sleep(slept, now)) toast.message('A full night’s sleep', { id: 'raven-sleep', description: 'You can get up, or sleep on until dawn.' });
       if (Math.hypot(moveInput.fwd, moveInput.right) > 0.5) getUp();
     };

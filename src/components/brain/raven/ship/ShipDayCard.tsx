@@ -1,14 +1,16 @@
 /**
- * ShipDayCard — your day aboard: the time by the village sun, the seven tasks,
- * when and where each is done, and how much food there still is. Shown while you are aboard and
+ * ShipDayCard — your day aboard: the time by the village sun, her air, power,
+ * heat and food, the seven tasks and the morning check-in, when and where each
+ * is done, and the practice Credits earned. Shown while you are aboard and
  * under way; it folds down to one line.
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Check, ChevronDown, ChevronUp } from 'lucide-react';
-import { toast } from 'sonner';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import type { RavenFlight } from '@/lib/raven/ship/flight';
-import { SLEEP_S, TASKS, shipClock, shipMealsLeft, taskState, type ShipClock, type ShipDayLog } from '@/lib/raven/ship/shipDay';
+import { DAY_PAY_MAX, type Purse } from '@/lib/raven/ship/purse';
+import { SUPPLIES, SUPPLY_LOW } from '@/lib/raven/ship/supplies';
+import { CHECK_IN, SLEEP_S, TASKS, shipClock, shipMealsLeft, taskState, type ShipClock, type ShipDayLog } from '@/lib/raven/ship/shipDay';
 import { totalCookedServings } from '@/lib/world/cooking';
 
 const STEP_MIN = 10;
@@ -20,13 +22,16 @@ function sayTime(hour: number): string {
 }
 /** Hours slept, of eight. */
 export const saySlept = (slept: number) => `${(Math.floor((slept / SLEEP_S) * 80) / 10).toFixed(1)} of 8 hours`;
-const meals = (n: number) => `${n} meal${n === 1 ? '' : 's'}`;
 
-export function ShipDayCard({ raven, day, open, onToggle }: { raven: RavenFlight; day: ShipDayLog; open: boolean; onToggle: () => void }) {
+export function ShipDayCard({ raven, day, purse, open, onToggle }: { raven: RavenFlight; day: ShipDayLog; purse: Purse; open: boolean; onToggle: () => void }) {
   const [shown, setShown] = useState(false);
   const [bag, setBag] = useState(0);
+  const [mates, setMates] = useState(false);
   const [clock, setClock] = useState<ShipClock>(() => shipClock(getEarthPoseTime()));
   const bowls = useSyncExternalStore(raven.pot.subscribe, raven.pot.bowls);
+  /** Percent left of each supply. */
+  const [levels, setLevels] = useState<number[]>([]);
+  const money = useSyncExternalStore(purse.subscribe, purse.get);
   const today = useSyncExternalStore(day.subscribe, day.get);
 
   useEffect(() => {
@@ -36,12 +41,12 @@ export function ShipDayCard({ raven, day, open, onToggle }: { raven: RavenFlight
       setShown(on);
       if (!on) return;
       setBag(totalCookedServings());
+      setMates(raven.crew.othersAboard() > 0);
       const now = getEarthPoseTime();
       const at = shipClock(now);
       setClock((c) => (sayTime(c.hour) === sayTime(at.hour) ? c : at));
-      if (day.sync(since, now) === 'day') {
-        toast.message(`Day ${day.get()!.day} aboard The Raven`, { id: 'raven-day', description: 'Good morning. The day’s tasks begin again.' });
-      }
+      const left = SUPPLIES.map((s) => Math.ceil(raven.level(s.id, now) * 100));
+      setLevels((l) => (l.join() === left.join() ? l : left));
     };
     look();
     const id = window.setInterval(look, 500);
@@ -49,7 +54,13 @@ export function ShipDayCard({ raven, day, open, onToggle }: { raven: RavenFlight
   }, [raven, day]);
 
   if (!shown || !today) return null;
-  const done = today.done.length;
+  const done = TASKS.filter((t) => today.done.includes(t.id)).length;
+  const food = shipMealsLeft(today) + bowls + bag;
+  const low = [
+    ...SUPPLIES.filter((_, i) => levels[i] <= SUPPLY_LOW * 100).map((s) => `${s.name} ${levels[SUPPLIES.indexOf(s)]}%`),
+    ...(food ? [] : ['No food']),
+  ];
+  const earned = purse.today(getEarthPoseTime());
   const Icon = open ? ChevronUp : ChevronDown;
   return (
     <section
@@ -62,11 +73,30 @@ export function ShipDayCard({ raven, day, open, onToggle }: { raven: RavenFlight
         <strong className="text-[#e9a94c]">Day {today.day} <span className="font-normal tabular-nums text-[#d2bf9f]">{sayTime(clock.hour)}</span></strong>
         <span className="flex items-center gap-1 tabular-nums">{done} of {TASKS.length}<Icon className="h-4 w-4" /></span>
       </button>
+      {!open && low.length > 0 && <p className="px-3 pb-2 text-xs font-semibold text-[#ff9a80]">{low.join(' · ')}</p>}
       {open && (
         <div className="max-h-[min(26rem,40dvh)] overflow-y-auto overscroll-contain px-3 pb-3">
-          <p className="mb-2 text-xs text-[#d2bf9f]">{PARTS[clock.part]} in the village</p>
+          <ul aria-label="Supplies" className="mb-2 space-y-1 text-xs">
+            {SUPPLIES.map((s, i) => {
+              const bad = levels[i] <= SUPPLY_LOW * 100;
+              return (
+                <li key={s.id} className="flex items-center gap-2">
+                  <span className="w-10">{s.name}</span>
+                  <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
+                    <span className="block h-full rounded-full" style={{ width: `${levels[i]}%`, backgroundColor: bad ? '#ff7a5c' : '#5fe08a' }} />
+                  </span>
+                  <span className={`w-9 text-right tabular-nums ${bad ? 'font-semibold text-[#ff9a80]' : 'text-[#d2bf9f]'}`}>{levels[i]}%</span>
+                </li>
+              );
+            })}
+            <li className="flex gap-2">
+              <span className="w-10">Food</span>
+              <span className={`flex-1 ${food ? 'text-[#d2bf9f]' : 'font-semibold text-[#ff9a80]'}`}>{shipMealsLeft(today)} from the ship, {bowls} in the pot, {bag} in your bag</span>
+            </li>
+          </ul>
+          <p className="mb-2 border-t border-[#4a3a26] pt-2 text-xs text-[#d2bf9f]">{PARTS[clock.part]} in the village</p>
           <ul className="space-y-1.5">
-            {TASKS.map((t) => {
+            {[CHECK_IN, ...TASKS].map((t) => {
               const state = taskState(today, t.id, clock.part);
               const did = state === 'done';
               const asleep = t.id === 'sleep' && today.slept > 0;
@@ -84,7 +114,7 @@ export function ShipDayCard({ raven, day, open, onToggle }: { raven: RavenFlight
             })}
           </ul>
           <p className="mt-2 border-t border-[#4a3a26] pt-2 text-xs text-[#d2bf9f]">
-            Food: {meals(shipMealsLeft(today))} from the ship, {bowls} {bowls === 1 ? 'bowl' : 'bowls'} in the stew pot, {meals(bag)} in your bag
+            Practice Credits: {earned} of {DAY_PAY_MAX} today, {money.total} in all. {mates ? 'They have no value.' : 'Tasks pay only with a crewmate aboard.'}
           </p>
         </div>
       )}

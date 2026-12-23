@@ -1,9 +1,10 @@
 /**
  * shipDay — a day aboard The Raven: seven things to do, each at its time of
  * day, and what there is to eat. It begins for everyone aboard when a pilot
- * takes the controls. Each player's own day is kept on their own device. It
- * is practice: nothing is earned, and missing a task costs nothing but a
- * rumbling stomach.
+ * takes the controls. Each player's own day is kept on their own device.
+ * Three of the tasks keep the ship fit to live in (`supplies.ts`), and with a
+ * crewmate aboard they pay practice Credits (`purse.ts`). The morning check-in
+ * on the bridge is a reward for being there, beside the seven.
  *
  * The hours are the world's own, wherever she flies: the sun over the
  * village on the shared clock. A ship's day runs from one dawn to the next,
@@ -15,6 +16,9 @@
  * The ship's stores hold two breakfasts for you, one a day. After that you
  * eat from the pot everyone shares (`stewPot.ts`) or what you brought, so
  * more food means a longer trip.
+ *
+ * Whoever dies aboard stays aboard as a ghost, does none of the tasks, and is
+ * fed at any hour. A ghost who has seen two dawns without eating is taken home.
  */
 import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
 import { eatFromBag, eatServed, getLife } from '@/lib/brain/life/lifeStore';
@@ -22,7 +26,7 @@ import { getWorldClock, worldMinuteAt } from '@/lib/time/worldClock';
 import { COOKABLE_FOODS, cookedTotals } from '@/lib/world/cooking';
 import type { StewPot } from './stewPot';
 
-export type TaskId = 'eat' | 'water' | 'shower' | 'exercise' | 'engine' | 'talk' | 'sleep';
+export type TaskId = 'eat' | 'water' | 'shower' | 'exercise' | 'engine' | 'talk' | 'sleep' | 'morning';
 
 /** In the order of the day. */
 export const TASKS: ReadonlyArray<{ id: TaskId; label: string; when: string; where: string }> = [
@@ -34,6 +38,13 @@ export const TASKS: ReadonlyArray<{ id: TaskId; label: string; when: string; whe
   { id: 'talk', label: 'Talk to one of the crew', when: 'Before night', where: 'anywhere aboard' },
   { id: 'sleep', label: 'Sleep 8 hours', when: 'Night', where: 'bunks' },
 ];
+
+/** Beside the seven tasks: checking in at the bridge clock, with a crewmate aboard. */
+export const CHECK_IN = { id: 'morning', label: 'Morning check-in', when: 'Morning, with a crewmate', where: 'bridge clock' } as const;
+/** A ghost aboard goes home at this many dawns: the end of the day after it happened. */
+export const GHOST_DAWNS = 2;
+/** Away from the ship longer than this (s), a dawn does not count against a ghost. */
+const AWAY_S = 150;
 
 /** Hours of the village sun at which the parts of the day begin. */
 export const DAWN_H = 6;
@@ -80,10 +91,12 @@ export interface ShipDay {
   meals: number;
   /** Seconds slept this night. */
   slept: number;
+  /** Dawns seen aboard as a ghost, since last alive. */
+  dawns: number;
 }
 
 export function freshDay(since: number, day: number): ShipDay {
-  return { since, day, done: [], served: 0, meals: 0, slept: 0 };
+  return { since, day, done: [], served: 0, meals: 0, slept: 0, dawns: 0 };
 }
 
 /** The day as it stands at `now`: a new voyage or a new day starts clean. */
@@ -98,6 +111,7 @@ export type TaskState = 'done' | 'open' | 'later' | 'missed';
 export function taskState(d: ShipDay, id: TaskId, part: DayPart): TaskState {
   if (d.done.includes(id)) return 'done';
   switch (id) {
+    case 'morning':
     case 'eat':
     case 'shower': return part === 'morning' ? 'open' : 'missed';
     case 'exercise':
@@ -115,14 +129,14 @@ export const shipMealToday = (d: ShipDay): boolean => d.meals < SHIP_MEALS && d.
 /** Ship's meals still to come, today's included. */
 export const shipMealsLeft = (d: ShipDay): number => Math.max(0, SHIP_MEALS - d.meals);
 
-const isTask = (x: unknown): x is TaskId => TASKS.some((t) => t.id === x);
+const isTask = (x: unknown): x is TaskId => x === CHECK_IN.id || TASKS.some((t) => t.id === x);
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 
 function parse(raw: string | null): ShipDay | null {
   try {
     const d = JSON.parse(raw ?? 'null') as Partial<ShipDay> | null;
     if (!d || !isNum(d.since) || !isNum(d.day) || !isNum(d.served) || !isNum(d.meals) || !isNum(d.slept) || !Array.isArray(d.done)) return null;
-    return { since: d.since, day: d.day, served: d.served, meals: d.meals, slept: d.slept, done: d.done.filter(isTask) };
+    return { since: d.since, day: d.day, served: d.served, meals: d.meals, slept: d.slept, dawns: isNum(d.dawns) ? d.dawns : 0, done: d.done.filter(isTask) };
   } catch {
     return null;
   }
@@ -135,6 +149,8 @@ export class ShipDayLog {
   private state: ShipDay | null;
   private listeners = new Set<() => void>();
   private key: string | null;
+  private doers = new Set<(task: TaskId, now: number) => void>();
+  private seen: number | null = null;
 
   constructor(userId: string | null) {
     this.key = userId && `raven-ship-day-v2:${userId}`;
@@ -147,6 +163,12 @@ export class ShipDayLog {
     return () => { this.listeners.delete(fn); };
   };
 
+  /** Called each time a task is done in its proper time. */
+  onDone = (fn: (task: TaskId, now: number) => void): (() => void) => {
+    this.doers.add(fn);
+    return () => { this.doers.delete(fn); };
+  };
+
   private set(next: ShipDay): void {
     if (next === this.state) return;
     this.state = next;
@@ -157,16 +179,24 @@ export class ShipDayLog {
   /** Aboard, under way. Returns 'voyage' or 'day' when a new one has just begun. */
   sync(since: number, now: number): 'voyage' | 'day' | null {
     const old = this.state;
-    const next = rollShipDay(old, since, now);
+    let next = rollShipDay(old, since, now);
+    const here = this.seen !== null && Math.abs(now - this.seen) < AWAY_S;
+    this.seen = now;
+    const dawns = !getLife().ghost ? 0 : next.dawns + (here && next !== old && old?.since === since ? 1 : 0);
+    if (dawns !== next.dawns) next = { ...next, dawns };
     this.set(next);
-    return next === old ? null : old?.since === since ? 'day' : 'voyage';
+    return old?.since !== since ? 'voyage' : old.day !== next.day ? 'day' : null;
   }
+
+  /** A ghost aboard who has not eaten in time: back to the village with them. */
+  ghostMustLeave = (): boolean => getLife().ghost && (this.state?.dawns ?? 0) >= GHOST_DAWNS;
 
   /** Returns true when that was the first time today, at its proper time. */
   complete(task: TaskId, now: number): boolean {
     const d = this.state;
-    if (!d || taskState(d, task, shipClock(now).part) !== 'open') return false;
+    if (!d || getLife().ghost || taskState(d, task, shipClock(now).part) !== 'open') return false;
     this.set({ ...d, done: [...d.done, task] });
+    this.doers.forEach((fn) => fn(task, now));
     return true;
   }
 

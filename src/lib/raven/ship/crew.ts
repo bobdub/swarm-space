@@ -50,7 +50,7 @@ const AHEAD_S = 10;
 /** What one person holds: a post or a bunk. */
 export type ClaimId = PostId | BunkId;
 /** Sent inside `rd`. */
-export interface CrewWire { j: number; p?: ClaimId; q?: number }
+export interface CrewWire { j: number; p?: ClaimId; q?: number; /** They are a ghost. */ g?: 1 }
 /** Where the navigator is taking her. An empty name is no course. */
 export interface Course { n: Vec3; name: string; t: number }
 
@@ -60,9 +60,9 @@ const isBunk = (x: unknown): x is BunkId => BUNK_SPOTS.some((b) => b.id === x);
 
 export function decodeCrew(raw: unknown, now: number): CrewWire | null {
   if (!raw || typeof raw !== 'object') return null;
-  const { j, p, q } = raw as Record<string, unknown>;
+  const { j, p, q, g } = raw as Record<string, unknown>;
   if (!isNum(j) || j < 0 || j > now + AHEAD_S) return null;
-  return (isPost(p) || isBunk(p)) && isNum(q) && q >= 0 && q <= now + AHEAD_S ? { j, p, q } : { j };
+  return { j, ...((isPost(p) || isBunk(p)) && isNum(q) && q >= 0 && q <= now + AHEAD_S ? { p, q } : {}), ...(g === 1 ? { g: 1 as const } : {}) };
 }
 
 const COURSE_NAME_MAX = 24;
@@ -81,6 +81,8 @@ export interface CrewMember {
   post: PostId | null;
   /** The bunk they are asleep in. */
   bunk: BunkId | null;
+  /** Dead, until they eat. */
+  ghost: boolean;
   joined: number;
 }
 
@@ -95,6 +97,8 @@ export class RavenCrew {
   private held: { id: ClaimId; since: number } | null = null;
   private list: CrewMember[] = [];
   private heading: Course | null = null;
+  /** Is this player a ghost? */
+  ghost = false;
   /** A place kept from before a reload or a dropped connection. */
   private kept: number | null = null;
 
@@ -123,7 +127,7 @@ export class RavenCrew {
 
   wire(): CrewWire | null {
     if (this.joined === null) return null;
-    return this.held ? { j: this.joined, p: this.held.id, q: this.held.since } : { j: this.joined };
+    return { j: this.joined, ...(this.held && { p: this.held.id, q: this.held.since }), ...(this.ghost && { g: 1 as const }) };
   }
   courseWire = (): Course | null => this.heading;
 
@@ -187,7 +191,7 @@ export class RavenCrew {
       .sort((a, b) => first({ t: a.said.j, id: a.id }, { t: b.said.j, id: b.id }))
       .map((m) => {
         const has = m.said.p && holders.get(m.said.p)!.id === m.id ? m.said.p : null;
-        return { id: m.id, self: m.self, joined: m.said.j, post: isPost(has) ? has : null, bunk: isBunk(has) ? has : null };
+        return { id: m.id, self: m.self, joined: m.said.j, ghost: m.said.g === 1, post: isPost(has) ? has : null, bunk: isBunk(has) ? has : null };
       });
   }
 }

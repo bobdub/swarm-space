@@ -29,6 +29,7 @@ import { EpisodeCinema } from './ship/EpisodeCinema';
 import { TavernDoorAshore } from './ship/TavernDoorAshore';
 import { CrewCard, PostPanel, ReturnCard, SleepPanel, StrandedCard, useCrewWatch } from './ship/CrewHud';
 import { ShipDayCard } from './ship/ShipDayCard';
+import { useSurvival } from './ship/useSurvival';
 import { cabinScene } from '@/lib/raven/boarding';
 import { usePrefs } from '@/lib/raven/prefs';
 import { statusMessage } from '@/lib/raven/useShipLog';
@@ -37,6 +38,7 @@ import { CrewMind } from '@/lib/raven/ship/crewMind';
 import { watchGame } from '@/lib/raven/ship/gameMoments';
 import { getRaven, isPilotingRaven, launchRaven, subscribeRaven, type RavenFlight } from '@/lib/raven/ship/flight';
 import { ShipDayLog } from '@/lib/raven/ship/shipDay';
+import { Purse } from '@/lib/raven/ship/purse';
 import { goToTavern } from '@/lib/raven/ship/tavernDoor';
 import type { StationId } from '@/lib/raven/ship/shipLayout';
 import { ravenDeck, shipFooting } from '@/lib/raven/ship/shipDeck';
@@ -55,6 +57,8 @@ export interface RavenHost {
   mind: CrewMind;
   /** This player's day aboard. */
   day: ShipDayLog;
+  /** Their practice Credits. */
+  purse: Purse;
   logOpen: boolean;
   openLog: () => void;
   closeLog: () => void;
@@ -70,6 +74,7 @@ export function useRavenHost(variant: BrainVariant, userId: string | null): Rave
   const voyageLog = useVoyage(enabled ? userId : null);
   const mind = useMemo(() => new CrewMind(enabled ? userId : null), [enabled, userId]);
   const day = useMemo(() => new ShipDayLog(enabled ? userId : null), [enabled, userId]);
+  const purse = useMemo(() => new Purse(enabled ? userId : null), [enabled, userId]);
   const { reset } = voyageLog;
   const resetAll = useCallback(async () => {
     mind.forget();
@@ -96,6 +101,14 @@ export function useRavenHost(variant: BrainVariant, userId: string | null): Rave
     };
   }, [enabled, refreshDay]);
 
+  // A task done looks after the ship for everyone, and pays when a crewmate is aboard.
+  useEffect(() => day.onDone((task, now) => {
+    const raven = getRaven();
+    raven?.supplies.done(task, now);
+    const paid = purse.pay(task, now, raven?.crew.othersAboard() ?? 0);
+    if (paid) toast.success(`+${paid} practice Credits`, { id: 'raven-paid', description: task === 'morning' ? 'Good morning. Practice Credits have no value.' : undefined });
+  }), [day, purse]);
+
   // The crew notice what you do anywhere in the world, aboard or not.
   useEffect(() => {
     if (!enabled) return;
@@ -109,7 +122,7 @@ export function useRavenHost(variant: BrainVariant, userId: string | null): Rave
     };
   }, [enabled, mind]);
 
-  return { enabled, log, mind, day, logOpen, openLog, closeLog, screenOn, openScreen, closeScreen };
+  return { enabled, log, mind, day, purse, logOpen, openLog, closeLog, screenOn, openScreen, closeScreen };
 }
 
 /** The Raven, once she is in the world. */
@@ -206,6 +219,7 @@ export function RavenHud({ host, mobile, toVillage }: { host: RavenHost; mobile:
 
 function Hud({ raven, host, flying, mobile, toVillage }: { raven: RavenFlight; host: RavenHost; flying: boolean; mobile: boolean; toVillage: () => void }) {
   const seen = useCrewWatch(raven);
+  useSurvival(raven, host.day, toVillage);
   // One card open at a time; both start folded on a small screen.
   const [card, setCard] = useState<'day' | 'crew' | null>(() => (!mobile && window.innerHeight > 720 ? 'day' : null));
   const toggle = (id: 'day' | 'crew') => () => setCard((c) => (c === id ? null : id));
@@ -215,7 +229,7 @@ function Hud({ raven, host, flying, mobile, toVillage }: { raven: RavenFlight; h
       {host.screenOn && <EpisodeCinema onClose={host.closeScreen} />}
       {!host.logOpen && (
         <div className="absolute left-3 z-[60] w-56 space-y-1.5 text-sm text-[#f6ecd9]" style={{ top: mobile ? '10.5rem' : '7rem' }}>
-          <ShipDayCard raven={raven} day={host.day} open={card === 'day'} onToggle={toggle('day')} />
+          <ShipDayCard raven={raven} day={host.day} purse={host.purse} open={card === 'day'} onToggle={toggle('day')} />
           {seen.aboard && (seen.underWay || seen.crew.length > 1 || post) && <CrewCard seen={seen} open={card === 'crew'} onToggle={toggle('crew')} />}
         </div>
       )}
