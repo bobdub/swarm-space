@@ -35,7 +35,7 @@ describe('binding to the sea shader', () => {
     };
     patch(shader);
     expect(shader.vertexShader).toContain('vWrPos = transformed;');
-    expect(shader.fragmentShader).toContain('waterReflection(vWrPos, seaLocalNormal, vSeaDist)');
+    expect(shader.fragmentShader).toContain('waterReflection(vWrPos, seaLocalNormal, seaTrueNormal, vSeaDist)');
     expect(shader.fragmentShader).toContain(WATER_REFLECTION_GLSL);
     expect(uniforms.uWrR0.value).toBeCloseTo(mediumR0(SEA_WATER), 9);
   });
@@ -43,7 +43,8 @@ describe('binding to the sea shader', () => {
   it('lists no scene objects: the water knows only light and its own surface', () => {
     const { uniforms } = bindWaterReflection();
     expect(Object.keys(uniforms).sort()).toEqual(
-      ['uWrAir', 'uWrCam', 'uWrDaylight', 'uWrR0', 'uWrSkyTint', 'uWrSun', 'uWrTint', 'uWrTwilight'],
+      ['uWmColor', 'uWmDepth', 'uWmExposure', 'uWmEye', 'uWmHorizon', 'uWmInverse', 'uWmLevel', 'uWmMatrix', 'uWmOn',
+        'uWrAir', 'uWrCam', 'uWrDaylight', 'uWrR0', 'uWrSkyTint', 'uWrSun', 'uWrTint', 'uWrTwilight'],
     );
     expect(WATER_REFLECTION_GLSL).not.toMatch(/Box|Ellipsoid|uWrCenter|uWrCount/);
   });

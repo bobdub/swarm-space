@@ -21,6 +21,7 @@ import { getMantlePressure } from '@/lib/brain/lavaMantle';
 import { ventGlowAt } from '@/lib/brain/eruptionCycle';
 import { swellPhases, tideFrameAt } from '@/lib/brain/sea/seaSurface';
 import { makeSeaMaterial } from '@/components/brain/sea/seaMaterial';
+import { groundMaterials, setSeaMesh } from '@/components/brain/sea/waterMirrorBinding';
 import {
   CELESTIAL_RAY_GLSL,
   SUN_SHADOW_GLSL,
@@ -343,6 +344,12 @@ export function EarthBody() {
   const sea = useMemo(() => makeSeaMaterial(waterColor), [waterColor]);
   useEffect(() => () => sea.mat.dispose(), [sea]);
   const seaRef = useRef<THREE.Mesh>(null);
+  useEffect(() => { setSeaMesh(seaRef.current); return () => setSeaMesh(null); }, []);
+  useEffect(() => {
+    const ground = [matRef.current, craterMat].filter((m): m is THREE.ShaderMaterial => !!m);
+    ground.forEach((m) => groundMaterials.add(m));
+    return () => ground.forEach((m) => groundMaterials.delete(m));
+  }, [craterMat]);
   const seaStateAt = useRef(-Infinity);
   const swellPhase = useMemo<number[]>(() => [], []);
   const camWorld = useMemo(() => new THREE.Vector3(), []);

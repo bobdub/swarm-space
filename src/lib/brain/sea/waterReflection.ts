@@ -2,6 +2,9 @@
  * waterReflection — what the sea's surface reflects, as a standalone.
  *
  * Only light and the surface are described here; no object is listed.
+ * What really stands over the water nearby is found along the same ray in
+ * a mirrored view of the live scene (`waterMirror.ts`); the sky answers for
+ * every ray that meets nothing there.
  * Each water fragment follows its reflected ray R = V − 2(V·N̂)N̂ (N̂ the
  * swell normal) in the Earth-local frame into the sky on the shared Earth
  * clock, and Fresnel's law (Schlick's curve) says how much of that light
@@ -24,6 +27,7 @@
  */
 import { fresnelR0, schlick } from '../barMirror';
 import { COSMO_COMPOUNDS } from '../cosmoChemistry';
+import { WATER_MIRROR_GLSL } from './waterMirror';
 
 // ── The medium ──────────────────────────────────────────────────────
 
@@ -57,12 +61,15 @@ export function surfaceReflectance(cosTheta: number, medium: ReflectiveMedium = 
 // ── GLSL ────────────────────────────────────────────────────────────
 
 /**
- * Fragment declarations and `vec4 waterReflection(vec3 p, vec3 n, float dist)`:
- * rgb is the sky light the surface at Earth-local `p` with Earth-local unit
+ * Fragment declarations and `vec4 waterReflection(vec3 p, vec3 n, vec3 nTrue, float dist)`:
+ * rgb is the light (scene or sky) the surface at Earth-local `p` with Earth-local unit
  * normal `n` sends to the eye, a is the fraction of light it reflects
- * (Fresnel).
+ * (Fresnel). `n` may be drawn steeper than the sea for the sake of the
+ * glint; `nTrue` is the swell's real slope, and the mirrored scene follows
+ * it, because an image is torn apart by a slope the glint merely enjoys.
  */
 export const WATER_REFLECTION_GLSL = /* glsl */ `
+${WATER_MIRROR_GLSL}
 uniform vec3 uWrCam;
 uniform float uWrR0;
 uniform vec3 uWrTint;
@@ -83,17 +90,21 @@ vec3 wrSky(vec3 d, vec3 up) {
   return pow(c, vec3(2.2));
 }
 
-vec4 waterReflection(vec3 p, vec3 n, float dist) {
+vec4 waterReflection(vec3 p, vec3 n, vec3 nTrue, float dist) {
   vec3 up = normalize(p);
   vec3 v = normalize(p - uWrCam);
   // Far crests are smaller than a pixel: what reaches the eye is their
   // average, so the mirror calms toward the mean surface with distance.
-  vec3 nr = normalize(mix(n, up, 0.85 * smoothstep(12.0, 60.0, dist)));
+  float calm = 0.85 * smoothstep(12.0, 60.0, dist);
+  vec3 nr = normalize(mix(n, up, calm));
   vec3 r = reflect(v, nr);
   float cosT = clamp(-dot(v, nr), 0.0, 1.0);
   float fres = uWrR0 + (1.0 - uWrR0) * pow(1.0 - cosT, 5.0);
   // A steep swell face can turn the ray under the surface; lift it back.
   r = normalize(r + up * max(0.0, 0.02 - dot(r, up)));
-  return vec4(wrSky(r, up) * uWrTint, fres * uWrAir);
+  vec3 rm = reflect(v, normalize(mix(nTrue, up, calm)));
+  rm = normalize(rm + up * max(0.0, 0.002 - dot(rm, up)));
+  vec4 near = waterMirror(p, rm, dist);
+  return vec4(mix(wrSky(r, up), near.rgb, near.a) * uWrTint, fres * uWrAir);
 }
 `;
