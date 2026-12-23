@@ -15,7 +15,7 @@ const SWELL_SLOPE_GAIN = 4;
  * `sea/seaSurface.ts` on the shared clock, so every peer sees one sea and
  * swimmers and hulls float on the same tide the water is drawn at.
  *
- * What the surface reflects (the sky, by Fresnel's law) is the standalone
+ * What the surface reflects (the scene nearby and the sky, by Fresnel's law) is the standalone
  * `lib/brain/sea/waterReflection.ts`, bound here in one call; this file
  * only hands it the swell normal (`seaLocalNormal`). Shadows on the water
  * are the ray's own (`lib/brain/sunShadow.ts`): being Phong, the surface
@@ -59,12 +59,14 @@ export function makeSeaMaterial(color: THREE.Color) {
         uniform mat3 normalMatrix;
         varying vec3 vSeaLocal;
         varying float vSeaDist;
-        vec3 seaLocalNormal;`)
+        vec3 seaLocalNormal;
+        vec3 seaTrueNormal;`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
           vec3 seaN = normalize(vSeaLocal);
-          vec3 seaG = seaSwellSlope(seaN, vSeaDist) * uSlopeGain;
-          seaLocalNormal = normalize(seaN - seaG);
+          vec3 seaG = seaSwellSlope(seaN, vSeaDist);
+          seaTrueNormal = normalize(seaN - seaG);
+          seaLocalNormal = normalize(seaN - seaG * uSlopeGain);
           normal = normalize(normalMatrix * seaLocalNormal);
         }`);
     reflection.patch(shader);

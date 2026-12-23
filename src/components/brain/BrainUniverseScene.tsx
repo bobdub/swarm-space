@@ -77,6 +77,7 @@ import { GalaxyVisual } from '@/components/brain/GalaxyVisual';
 import { EarthBody } from '@/components/brain/EarthBody';
 import { AtmosphereSky } from '@/components/brain/AtmosphereSky';
 import { CelestialLight } from '@/components/brain/CelestialLight';
+import { MirrorOnly, MirrorSky, WaterMirrorPass } from '@/components/brain/sea/WaterMirrorPass';
 import { SurfaceTree } from '@/components/brain/SurfaceTree';
 import { DockLayer } from '@/components/brain/sea/DockLayer';
 import { SeaLifeLayer } from '@/components/brain/sea/SeaLifeLayer';
@@ -771,10 +772,14 @@ function EarthPoseTicker() {
 const WorldBackdrop = memo(function WorldBackdrop({ selfId }: { selfId: string | null }) {
   return (
     <>
-  <StarField />
-  {/* Cat, Dragon, Pirate Ship and Flask: fixed sky, shared Earth clock. */}
-  <Constellations />
-  <AtmosphereSky />
+  <MirrorSky>
+    <StarField />
+    {/* Cat, Dragon, Pirate Ship and Flask: fixed sky, shared Earth clock. */}
+    <Constellations />
+    <AtmosphereSky />
+  </MirrorSky>
+  {/* What stands over the water nearby, mirrored in it (sea/waterMirror.ts). */}
+  <WaterMirrorPass />
   {/* The one celestial ray: the Sun by day, sunlight off the Moon by
       night, with its shadows and the sea's glint (celestialRay.ts). */}
   <CelestialLight />
@@ -1000,8 +1005,7 @@ function SelfAvatarBody({ selfId, username }: { selfId: string; username: string
     }
     return { position: pos, pinned: !!seat, movementDirection };
   }, [physics, selfId]);
-  if (view === 'first') return null;
-  return (
+  const body = (
     <RemoteAvatarBody
       position={renderPos.current}
       samplePose={samplePose}
@@ -1012,6 +1016,8 @@ function SelfAvatarBody({ selfId, username }: { selfId: string; username: string
       peerPv={BRAIN_PHYSICS_VERSION}
     />
   );
+  // Behind your own eyes you do not see yourself, but the water does.
+  return view === 'first' ? <MirrorOnly>{body}</MirrorOnly> : body;
 }
 
 /**

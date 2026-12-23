@@ -8,20 +8,23 @@ import {
   mediumR0,
   type ReflectiveMedium,
 } from '@/lib/brain/sea/waterReflection';
+import { waterMirrorUniforms } from './waterMirrorBinding';
 
 /**
  * The one place the sea material meets `waterReflection.ts`: the uniforms,
  * the two shader patches, and the per-draw update of where the eye and the
  * Sun are. The host shader must provide `vec3 seaLocalNormal` (Earth-local
- * swell normal) and `varying float vSeaDist`. No scene object is listed
+ * swell normal as drawn), `vec3 seaTrueNormal` (at its real slope) and `varying float vSeaDist`. No scene object is listed
  * here: what stands in the Sun's light reaches the water as its shadow,
- * through the scene's own light.
+ * through the scene's own light, and what stands over the water reaches
+ * it through the mirrored view (`WaterMirrorPass.tsx`).
  */
 
 interface ShaderLike { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }
 
 export function bindWaterReflection(medium: ReflectiveMedium = SEA_WATER) {
   const uniforms = {
+    ...waterMirrorUniforms,
     uWrCam: { value: new THREE.Vector3(0, 1e6, 0) },
     uWrR0: { value: mediumR0(medium) },
     uWrTint: { value: new THREE.Vector3(...medium.tint) },
@@ -43,7 +46,7 @@ export function bindWaterReflection(medium: ReflectiveMedium = SEA_WATER) {
         varying vec3 vWrPos;
         ${WATER_REFLECTION_GLSL}`)
       .replace('#include <opaque_fragment>', `{
-          vec4 wr = waterReflection(vWrPos, seaLocalNormal, vSeaDist);
+          vec4 wr = waterReflection(vWrPos, seaLocalNormal, seaTrueNormal, vSeaDist);
           // The celestial ray's glint (solar by day, lunar by night) rides
           // on top of the reflected sky; in a shadow the scene's light has
           // already removed it.
