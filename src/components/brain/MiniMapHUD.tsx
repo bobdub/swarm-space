@@ -503,6 +503,7 @@ const LANDMARK_STYLE: Record<LandmarkKind, { glyph: string; size: number; z: num
   bar: { glyph: '🍺', size: 13, z: 3, showLabel: true },
   volcano: { glyph: '🌋', size: 15, z: 4, showLabel: true },
   firstWalkers: { glyph: '🦎', size: 14, z: 4, showLabel: true },
+  firstPlants: { glyph: '🌱', size: 14, z: 4, showLabel: true },
   land: { glyph: '🚩', size: 13, z: 4, showLabel: true },
   home: { glyph: '🏠', size: 15, z: 5, showLabel: true },
 };

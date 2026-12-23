@@ -13,12 +13,12 @@ import { FIRE_PIT_ID } from './prefabHouseCatalog';
 import { getHens } from './land/chickens';
 import { isFireLit } from '@/lib/world/fireStore';
 import { dragonHabitat } from './dragons';
-import { FIRST_SHORE_ID, knownShores } from './evolution/shore';
+import { FIRST_MEADOW_ID, FIRST_SHORE_ID, knownMeadows, knownShores } from './evolution/shore';
 import { landHoldings, tangentToNormal } from '@/lib/world/landFences';
 import { landClaimsVersion } from '@/lib/world/landClaimsStore';
 import { loadLandPlots } from '@/lib/world/landPlots';
 
-export type LandmarkKind = 'home' | 'volcano' | 'bar' | 'firePit' | 'hive' | 'nest' | 'mountain' | 'dragonRoost' | 'land' | 'firstWalkers';
+export type LandmarkKind = 'home' | 'volcano' | 'bar' | 'firePit' | 'hive' | 'nest' | 'mountain' | 'dragonRoost' | 'land' | 'firstWalkers' | 'firstPlants';
 
 export interface MapLandmark {
   kind: LandmarkKind;
@@ -79,6 +79,13 @@ export function getMapLandmarks(now = Date.now()): MapLandmark[] {
   attempt(() => {
     for (const s of knownShores()) {
       out.push({ kind: 'firstWalkers', key: s.id, n: s.home, label: s.id === FIRST_SHORE_ID ? 'First walkers' : 'Walkers' });
+    }
+  });
+  attempt(() => {
+    // Only the first meadow and the one on the village island: eight more pins would crowd the map.
+    for (const m of knownMeadows()) {
+      if (m.id === FIRST_MEADOW_ID) out.push({ kind: 'firstPlants', key: m.id, n: m.home, label: 'First plants' });
+      else if (m.nearVillage) out.push({ kind: 'firstPlants', key: m.id, n: m.home, label: 'Plants' });
     }
   });
   attempt(() => out.push({

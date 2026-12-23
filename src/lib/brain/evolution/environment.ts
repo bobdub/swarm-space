@@ -5,7 +5,7 @@
 import { hash32 } from './operators';
 import { CHEM_COUNT, EPOCH_SECONDS, GAME_DAY_S, LIFE_GENESIS_S, TICK_SECONDS } from './constants';
 
-/** The lineage a shore descends from: the sea's first walker, not a landmark. */
+/** The lineage a shore or meadow descends from: the sea's first walker or first plant, not a landmark. */
 export interface Founder {
   epoch: number;
   lineageId: number;
@@ -31,6 +31,8 @@ export interface NurseryEnv {
   solarPhase: number;
   /** True on a shore: no water to hold a body up or keep it wet. */
   land?: boolean;
+  /** True on a meadow: land where only bodies that stay in one place live, on light, soil and litter. */
+  rooted?: boolean;
   /** Who first settled here. Without one, the base cell did. */
   founder?: Founder;
   /** Chemical availability [H, C, N, O, P, S], each in [0, 1]. */
@@ -43,6 +45,11 @@ export interface NurseryEnv {
  */
 export function shoreEnvOf(sea: NurseryEnv, founder?: Founder): NurseryEnv {
   return { ...sea, seed: hash32(sea.seed, 0x5402e), depthM: 0, land: true, founder, chem: sea.chem.map((c) => c / 2) };
+}
+
+/** The meadow behind that shore: the same air and food, for bodies that stay where they are. */
+export function meadowEnvOf(sea: NurseryEnv, founder?: Founder): NurseryEnv {
+  return { ...shoreEnvOf(sea, founder), seed: hash32(sea.seed, 0x6a55), rooted: true };
 }
 
 /** Mean over a day of the daylight curve below. */

@@ -14,7 +14,7 @@
 import {
   CHEM_COUNT, CHEM_GAIN, COMPETE, DORMANT_METABOLISM, DORMANT_PRESSURE, DRIFT_M, ENERGY_CAP, EPOCH_SECONDS,
   EPOCH_TICKS, FISSION_SEPARATION_M, FOUNDER_CELLS, GENOME_LENGTH, GRID, HAZARD, HET_GAIN, KAPPA, LAND_MOVE_M,
-  LIFE_GENESIS_S, LOCAL_CAP, MAX_BIRTHS_PER_TICK, MAX_CELLS, MIN_AGE_TICKS, MOVE_M, NURSERY_RADIUS_M, PREDATION,
+  LITTER, SPORE_M, SPROUT_TICKS, LIFE_GENESIS_S, LOCAL_CAP, MAX_BIRTHS_PER_TICK, MAX_CELLS, MIN_AGE_TICKS, MOVE_M, NURSERY_RADIUS_M, PREDATION,
   TICK_SECONDS, WAKE_TICKS,
 } from './constants';
 import { lightAt, type NurseryEnv } from './environment';
@@ -131,11 +131,13 @@ export function foundColony(colony: Colony, cp: Checkpoint, env: NurseryEnv): vo
       compositionTarget(c.genome, j * GENOME_LENGTH, env, c.comp, j * CHEM_COUNT);
       c.energy[j] = c.derived[j * DERIVED + D_EFIS] * (0.45 + 0.4 * u01(hash32(id, 1)));
       c.phase[j] = u01(hash32(id, 2));
-      c.x[j] = (2 * u01(hash32(id, 3)) - 1) * NURSERY_RADIUS_M * 0.65;
-      c.z[j] = (2 * u01(hash32(id, 4)) - 1) * NURSERY_RADIUS_M * 0.65;
+      // A rooted lineage stands where it stood last epoch.
+      const place = env.rooted ? hash32(l.id, q, 0xf1) : id;
+      c.x[j] = (2 * u01(hash32(place, 3)) - 1) * NURSERY_RADIUS_M * 0.65;
+      c.z[j] = (2 * u01(hash32(place, 4)) - 1) * NURSERY_RADIUS_M * 0.65;
       c.vx[j] = 0;
       c.vz[j] = 0;
-      c.age[j] = Math.floor(u01(hash32(id, 5)) * MIN_AGE_TICKS * 2);
+      c.age[j] = Math.floor(u01(hash32(id, 5)) * MIN_AGE_TICKS * 2) + (env.rooted ? SPROUT_TICKS : 0);
       c.generation[j] = l.generation;
       c.lineage[j] = l.id;
       c.species[j] = l.speciesId;
@@ -189,7 +191,8 @@ export function stepTick(colony: Colony, env: NurseryEnv, trace?: LifeTrace): nu
   const pressure = n / MAX_CELLS;
   const fP = lightAt(env, epoch, tick) / (1 + (COMPETE * dP) / MAX_CELLS);
   const fC = CHEM_GAIN / (1 + (COMPETE * dC) / MAX_CELLS);
-  const fH = (HET_GAIN * pressure) / (1 + (COMPETE * dH) / MAX_CELLS);
+  const rooted = env.rooted === true;
+  const fH = (HET_GAIN * (pressure + (rooted ? LITTER : 0))) / (1 + (COMPETE * dH) / MAX_CELLS);
   const curvature = curvatureAt(env.seed, epoch, tick);
   const risk = HAZARD * (1 + (PREDATION * dH) / MAX_CELLS);
 
@@ -229,20 +232,30 @@ export function stepTick(colony: Colony, env: NurseryEnv, trace?: LifeTrace): nu
         const j = out++;
         const did = hash32(id, epoch, tick, d + 1) || 1;
         ids[d] = did;
-        mutateGenome(A.genome, i * GENOME_LENGTH, B.genome, j * GENOME_LENGTH, sigma, hash32(did, env.seed, 0x6d));
-        mutateGenome(A.traits, i * TRAITS, B.traits, j * TRAITS, sigma, hash32(did, env.seed, 0x7a));
+        // Rooted: the first of the two is the parent itself, unchanged and still ageing.
+        const same = rooted && d === 0;
+        if (same) {
+          for (let k = 0; k < GENOME_LENGTH; k++) B.genome[j * GENOME_LENGTH + k] = A.genome[i * GENOME_LENGTH + k];
+          for (let k = 0; k < TRAITS; k++) B.traits[j * TRAITS + k] = A.traits[i * TRAITS + k];
+        } else {
+          mutateGenome(A.genome, i * GENOME_LENGTH, B.genome, j * GENOME_LENGTH, sigma, hash32(did, env.seed, 0x6d));
+          mutateGenome(A.traits, i * TRAITS, B.traits, j * TRAITS, sigma, hash32(did, env.seed, 0x7a));
+        }
         derive(B.genome, j * GENOME_LENGTH, env, B.derived, j * DERIVED);
         applyTraits(B.traits, j * TRAITS, env, B.derived, j * DERIVED);
         for (let k = 0; k < CHEM_COUNT; k++) B.comp[j * CHEM_COUNT + k] = A.comp[i * CHEM_COUNT + k];
-        const s = d === 0 ? 1 : -1;
-        B.vx[j] = s * dir[0] * FISSION_SEPARATION_M;
-        B.vz[j] = s * dir[1] * FISSION_SEPARATION_M;
-        B.x[j] = A.x[i] + B.vx[j];
-        B.z[j] = A.z[i] + B.vz[j];
+        // Rooted: one stays, the other takes hold a little way off.
+        const s = rooted ? d * (SPORE_M / FISSION_SEPARATION_M) : d === 0 ? 1 : -1;
+        const dx = s * dir[0] * FISSION_SEPARATION_M;
+        const dz = s * dir[1] * FISSION_SEPARATION_M;
+        B.vx[j] = rooted ? 0 : dx;
+        B.vz[j] = rooted ? 0 : dz;
+        B.x[j] = A.x[i] + dx;
+        B.z[j] = A.z[i] + dz;
         confine(B, j);
         B.energy[j] = half;
         B.phase[j] = A.phase[i] + 0.5 * d - Math.floor(A.phase[i] + 0.5 * d);
-        B.age[j] = 0;
+        B.age[j] = same ? age : 0;
         B.generation[j] = A.generation[i] + 1;
         B.lineage[j] = A.lineage[i];
         B.species[j] = A.species[i];
@@ -274,7 +287,7 @@ export function stepTick(colony: Colony, env: NurseryEnv, trace?: LifeTrace): nu
     }
     // Movement: a heading held for four ticks. Dormant cells only drift;
     // on land a crowded walker stops breeding but walks on at half pace.
-    const speed = env.land
+    const speed = rooted ? 0 : env.land
       ? LAND_MOVE_M * A.derived[o + D_MOTILITY] * (dormant > 0 ? 0.5 : 1)
       : DRIFT_M + (dormant > 0 ? 0 : MOVE_M * A.derived[o + D_MOTILITY]);
     const dir = DIRS[hash32(id, epoch, tick >> 2, 0x77) & 7];

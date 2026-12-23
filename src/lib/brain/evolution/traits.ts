@@ -8,6 +8,9 @@
  * energy, a colour close to the sand hides a body while a bright one breeds
  * sooner, horns and spines protect but are heavy, long legs cover ground.
  *
+ * On a meadow the same values shape a rooted body: neck is its stem, ears the
+ * spread of its leaves or cap, spines its thorns; eyes and legs only drift.
+ *
  * Kernel rules apply: exact arithmetic, no clock, no chance.
  */
 import { GENOME_LENGTH } from './constants';
@@ -73,6 +76,19 @@ export function applyTraits(t: ArrayLike<number>, off: number, env: NurseryEnv, 
   if (!env.land) return;
   const sight = sightOf(t, off);
   const show = showinessOf(t, off);
+  if (env.rooted) {
+    // A rooted body has no use for eyes or legs. Height and spread gather more
+    // but cost upkeep, thorns protect, and a showy one is found sooner by what
+    // carries its spores, and by grazers.
+    const stem = t[off + T_NECK];
+    const spread = t[off + T_EARS];
+    const thorns = t[off + T_SPINES];
+    d[o + D_INTAKE] *= 1 + 0.15 * stem + 0.2 * spread;
+    d[o + D_GAMMA] *= 1 + 0.12 * stem + 0.12 * spread + 0.1 * thorns;
+    d[o + D_RISK] *= (0.7 + 0.6 * show) / (1 + 0.6 * thorns);
+    d[o + D_EFIS] *= 1 - 0.2 * show;
+    return;
+  }
   const horns = t[off + T_HORNS];
   const spines = t[off + T_SPINES];
   const legs = t[off + T_LEG_LENGTH];
