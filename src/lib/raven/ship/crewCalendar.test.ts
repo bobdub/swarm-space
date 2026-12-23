@@ -48,6 +48,38 @@ describe('the crew calendar', () => {
     expect([ann.due(now + 10), bob.due(now + 10)]).toEqual([9, null]);
   });
 
+  it('settles two check-offs made just before midnight, also at the turn of a year', () => {
+    for (const day of [9, GAME_YEAR_DAYS]) {
+      const [ann, bob] = [new CrewCalendar(), new CrewCalendar()];
+      const midnight = at(day + 1, 0);
+      ann.check(midnight - 2, true);
+      bob.check(midnight - 1, true);
+      const [fromAnn, fromBob] = [ann.wire(midnight + 0.1), bob.wire(midnight + 0.1)];
+      ann.hear(fromBob, midnight + 0.1);
+      bob.hear(fromAnn, midnight + 0.1);
+      expect([ann.due(midnight + 10), bob.due(midnight + 10)]).toEqual([day, null]);
+      expect(ann.today(midnight + 10)).toBe('open');
+      // Said on the old year's page, heard on the new one.
+      const [cat, dan] = [new CrewCalendar(), new CrewCalendar()];
+      cat.check(midnight - 2, true);
+      dan.check(midnight - 1, true);
+      dan.hear(cat.wire(midnight - 0.5), midnight + 0.1);
+      expect(dan.due(midnight + 10)).toBeNull();
+    }
+  });
+
+  it('keeps yesterday’s reward when the next day is checked before it is paid', () => {
+    const midnight = at(10, 0);
+    for (const paid of [true, false]) {
+      const ann = new CrewCalendar();
+      ann.check(midnight - 2, true);
+      ann.check(midnight + 1, paid);
+      const again = new CrewCalendar();
+      again.recall(midnight + 2);
+      expect([again.due(midnight + 10), again.due(midnight + 11)]).toEqual([9, paid ? 10 : null]);
+    }
+  });
+
   it('pays nothing for a check-off made alone', () => {
     const ann = new CrewCalendar();
     expect(ann.check(at(5), false)).toBe(true);
@@ -79,8 +111,8 @@ describe('the crew calendar', () => {
     const all = 'f'.repeat(92);
     for (const bad of [null, 3, {}, { y: 1 }, { y: 2, d: all }, { y: 1, d: 'f' }, { y: 1, d: 'z'.repeat(92) }]) expect(decodeCalendar(bad, now)).toBeNull();
     expect(decodeCalendar({ y: 1, d: all }, now)!.days).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-    for (const c of [[11, now, 'abcd'], [10, now + 60, 'abcd'], [10, at(9), 'abcd'], [10, now, '<b>'], 'x']) {
-      expect(decodeCalendar({ y: 1, d: all, c }, now)!.claim).toBeNull();
+    for (const c of [[11, now, 'abcd'], [8, at(8), 'abcd'], [10, now + 60, 'abcd'], [10, at(9), 'abcd'], [10, now, '<b>'], 'x']) {
+      expect(decodeCalendar({ y: 1, d: all, c: [c] }, now)!.claims).toEqual([]);
     }
   });
 });
