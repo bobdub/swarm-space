@@ -36,7 +36,8 @@ export function useSurvival(raven: RavenFlight, day: ShipDayLog, toVillage: () =
       const since = raven.voyage();
       if (since === null || !raven.aboard()) { aboardFor = 0; return; }
       const now = getEarthPoseTime();
-      if (day.sync(since, now) === 'day' && !day.ghostMustLeave()) {
+      const inView = document.visibilityState === 'visible';
+      if (day.sync(since, now, inView) === 'day' && !day.ghostMustLeave()) {
         toast.message(`Day ${day.get()!.day} aboard The Raven`, { id: 'raven-day', description: 'Good morning. The day’s tasks begin again.' });
       }
       if (day.ghostMustLeave()) {
@@ -55,7 +56,7 @@ export function useSurvival(raven: RavenFlight, day: ShipDayLog, toVillage: () =
       }
       const meals = shipMealsLeft(day.get()!) + raven.pot.bowls() + totalCookedServings();
       tell('food', meals ? 0 : 1, 'There is no food left for you', 'Put some in the stew pot, or land and find some.');
-      if (gone.length && document.visibilityState === 'visible') damageLife(EMPTY_HEALTH_PER_S * gone.length * dt, 'ship');
+      if (gone.length && inView) damageLife(EMPTY_HEALTH_PER_S * gone.length * dt, 'ship');
     };
     look();
     const id = window.setInterval(look, LOOK_MS);

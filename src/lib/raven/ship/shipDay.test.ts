@@ -161,7 +161,7 @@ describe('food aboard', () => {
 });
 
 describe('sleeping', () => {
-  it('counts only at night, adds up over one night, and takes 8 game hours', () => {
+  it('counts only at night, adds up over one night, and takes one game hour', () => {
     const log = under(at(1, 17));
     expect(log.sleep(600, at(1, 17))).toBe(false);
     expect(log.get()!.slept).toBe(0);
@@ -171,7 +171,7 @@ describe('sleeping', () => {
     expect(log.sleep(SLEEP_S * 0.1 + 1, at(1, 29))).toBe(true);
     expect(log.get()!.done).toEqual(['sleep']);
     expect(log.sleep(60, at(1, 29.5))).toBe(false);
-    expect(SLEEP_S).toBeCloseTo(GAME_DAY_SECONDS / 3, 6);
+    expect(SLEEP_S).toBeCloseTo(GAME_DAY_SECONDS / 24, 6);
   });
 });
 
@@ -214,6 +214,14 @@ describe('a ghost aboard', () => {
     expect(isGhost()).toBe(false);
     stay(log, at(2, 20), at(3, 8));
     expect(log.ghostMustLeave()).toBe(false);
+    expect(log.get()!.dawns).toBe(0);
+  });
+
+  it('loses no time while the page is out of view', () => {
+    const log = under(at(1, 20));
+    damageLife(1000, 'ship');
+    for (let t = at(1, 20); t <= at(3, 8); t += 60) log.sync(T0, t, false);
+    log.sync(T0, at(3, 8) + 1);
     expect(log.get()!.dawns).toBe(0);
   });
 

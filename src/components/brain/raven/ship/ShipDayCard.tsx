@@ -1,14 +1,14 @@
 /**
  * ShipDayCard — your day aboard: the time by the village sun, her air, power,
  * heat and food, the seven tasks and the morning check-in, when and where each
- * is done, and the practice Credits earned. Shown while you are aboard and
+ * is done. What the day has earned is told when you sleep (`SleepPanel`). Shown while you are aboard and
  * under way; it folds down to one line.
  */
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import type { RavenFlight } from '@/lib/raven/ship/flight';
-import { DAY_PAY_MAX, type Purse } from '@/lib/raven/ship/purse';
+import { TASK_PAY } from '@/lib/raven/ship/purse';
 import { SUPPLIES, SUPPLY_LOW } from '@/lib/raven/ship/supplies';
 import { CHECK_IN, SLEEP_S, TASKS, shipClock, shipMealsLeft, taskState, type ShipClock, type ShipDayLog } from '@/lib/raven/ship/shipDay';
 import { totalCookedServings } from '@/lib/world/cooking';
@@ -20,10 +20,10 @@ function sayTime(hour: number): string {
   const min = Math.floor((hour * 60) / STEP_MIN) * STEP_MIN;
   return `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 }
-/** Hours slept, of eight. */
-export const saySlept = (slept: number) => `${(Math.floor((slept / SLEEP_S) * 80) / 10).toFixed(1)} of 8 hours`;
+/** Game minutes slept, of the hour. */
+export const saySlept = (slept: number) => `${Math.floor((slept / SLEEP_S) * 60)} of 60 minutes`;
 
-export function ShipDayCard({ raven, day, purse, open, onToggle }: { raven: RavenFlight; day: ShipDayLog; purse: Purse; open: boolean; onToggle: () => void }) {
+export function ShipDayCard({ raven, day, open, onToggle }: { raven: RavenFlight; day: ShipDayLog; open: boolean; onToggle: () => void }) {
   const [shown, setShown] = useState(false);
   const [bag, setBag] = useState(0);
   const [mates, setMates] = useState(false);
@@ -31,7 +31,6 @@ export function ShipDayCard({ raven, day, purse, open, onToggle }: { raven: Rave
   const bowls = useSyncExternalStore(raven.pot.subscribe, raven.pot.bowls);
   /** Percent left of each supply. */
   const [levels, setLevels] = useState<number[]>([]);
-  const money = useSyncExternalStore(purse.subscribe, purse.get);
   const today = useSyncExternalStore(day.subscribe, day.get);
 
   useEffect(() => {
@@ -60,7 +59,6 @@ export function ShipDayCard({ raven, day, purse, open, onToggle }: { raven: Rave
     ...SUPPLIES.filter((_, i) => levels[i] <= SUPPLY_LOW * 100).map((s) => `${s.name} ${levels[SUPPLIES.indexOf(s)]}%`),
     ...(food ? [] : ['No food']),
   ];
-  const earned = purse.today(getEarthPoseTime());
   const Icon = open ? ChevronUp : ChevronDown;
   return (
     <section
@@ -114,7 +112,7 @@ export function ShipDayCard({ raven, day, purse, open, onToggle }: { raven: Rave
             })}
           </ul>
           <p className="mt-2 border-t border-[#4a3a26] pt-2 text-xs text-[#d2bf9f]">
-            Practice Credits: {earned} of {DAY_PAY_MAX} today, {money.total} in all. {mates ? 'They have no value.' : 'Tasks pay only with a crewmate aboard.'}
+            {mates ? `Each pays ${TASK_PAY} practice Credits, done on time. They have no value.` : 'Tasks pay only with a crewmate aboard.'}
           </p>
         </div>
       )}

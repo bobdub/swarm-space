@@ -1,4 +1,4 @@
-import { SUPPLY_LASTS_S } from './supplies';
+import { POST_FILLS_S, SUPPLY_LASTS_S } from './supplies';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, SHARED_VILLAGE_ISLAND_ANCHOR, earthLocalToWorld, getEarthPose, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/earth';
 import { BAR_FORWARD_M, BAR_HALF_W_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
@@ -11,7 +11,7 @@ import { loungeDeck } from '@/lib/pub/pubLounge';
 import { earthToShip, getRavenBerth, shipToEarth } from './berth';
 import { HOME_FROM_AIR_S, PILOT_SILENT_S, RavenFlight, SPEED_MAX, decodeAboard, decodeRaven, landingAt, newer } from './flight';
 import { CREW_MAX } from './crew';
-import { BUNK_SPOTS, HELM, SOLIDS, STERN_Z, TAVERN_LANDING, confineInShip, shipCameraReach } from './shipLayout';
+import { BUNK_SPOTS, HELM, SOLIDS, STERN_Z, TAVERN_LANDING, WALL_PANEL, confineInShip, shipCameraReach } from './shipLayout';
 import { PUB_DOOR, pubLandingPos } from './tavernDoor';
 
 const berth = getRavenBerth()!;
@@ -272,6 +272,19 @@ describe('the same flight for everyone', () => {
     expect(b.raven.runOut(b.now)).toEqual([]);
     expect(b.raven.runOut(b.now + later)).toEqual(['air', 'heat']);
     expect(b.raven.keepsGhost()).toBe(true);
+  });
+
+  it('refills from a post no faster with more people aboard', () => {
+    const a = aloft();
+    const b = new World('bob');
+    together(a, b, 1);
+    b.put('bob', WALL_PANEL.x1 + 0.6, 12.1);
+    a.now += 2 * SUPPLY_LASTS_S;
+    together(a, b, 1);
+    expect(b.raven.crew.take('engineer', b.now)).toBe(true);
+    const before = a.raven.level('power', a.now);
+    together(a, b, 30);
+    for (const w of [a, b]) expect(w.raven.level('power', w.now) - before).toBeCloseTo(30 / POST_FILLS_S, 2);
   });
 
   it('moves smoothly for a passenger', () => {

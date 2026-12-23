@@ -107,11 +107,12 @@ shows the time and ticks the tasks off.
 | Exercise | after breakfast, before 18:00 | gym |
 | Look after the engines | any time | engine room valves |
 | Talk to one of the crew | before 18:00 | anywhere aboard |
-| Sleep 8 hours | 18:00 to 6:00 | bunks |
+| Sleep for an hour | 18:00 to 6:00 | bunks |
 
-**Sleep** passes on the shared clock and cannot be hurried: 8 game hours are about 69 real minutes. Broken
+**Sleep** passes on the shared clock and cannot be hurried: one game hour is about 8½ real minutes. Broken
 sleep adds up within one night. It counts only while Swarm Space is open in a tab, in the background or not.
-It mends Health while you lie there. Walking or "Get up" gets you out of bed, and dawn wakes you. One person
+It slowly mends Health while you lie there, about 260 of 1000 in the hour. You wake after the hour, or at dawn, and can
+lie down again. Walking or "Get up" gets you out of bed sooner. One person
 to a bunk.
 
 **Food.** The ship has two breakfasts for you, one a day. After that you eat from the **stew pot** on the
@@ -142,12 +143,12 @@ herself goes on using air while anyone is aboard.
 a post and share food, but not do the day's tasks. Eating brings you back: a breakfast from the ship if you have one
 left, a bowl from the pot, or your own food, so a crewmate can save you by sharing theirs. The Crew card says who is a
 ghost. A ghost who has not eaten by the end of the next day goes back to the village, with all their stars, Credits
-and belongings. A dawn you were not aboard for does not count.
+and belongings. A dawn you were not aboard for, or had the page out of view for, does not count.
 
 ## Practice Credits
 
-Each of the seven tasks pays 0.5, and the **morning check-in** at the bridge clock (6:00 to 12:00) pays 1.5: 5 for a
-whole day. A task pays only when it is done at its place, in its hours, with a crewmate aboard, and once a day however
+Each of the seven tasks pays 10, and so does the **morning check-in** at the bridge clock (6:00 to 12:00): 80 for a
+whole day. While you sleep you see the day's total, and it goes when you wake. A task pays only when it is done at its place, in its hours, with a crewmate aboard, and once a day however
 many voyages you make. Alone you earn nothing. A day here is a game day, and there are seven to a real one.
 
 They are **practice**: they have no value, are kept on this device per account, and never touch Credits, SWARM or the

@@ -774,7 +774,7 @@ export class RavenFlight {
     if (next !== old || this.seated || this.crew.myBunk()) this.carry(physics, riders, old, next);
     this.mind(dt, now, riders.length > 0 || (this.motion.world === 'moon' && physics.getBodies().some((b) => b.footing?.id === 'moon')));
     const since = this.voyage();
-    if (this.self && since !== null) this.supplies.tick(since, now, dt, this.openToAir(), this.crew.manned);
+    if (this.self && since !== null) this.supplies.tick(since, now, dt, this.openToAir(), this.crew.myPost());
     this.reboard(physics, dt);
     this.keepPlace(dt);
     this.remember();

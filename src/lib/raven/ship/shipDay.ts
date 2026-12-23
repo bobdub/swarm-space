@@ -36,7 +36,7 @@ export const TASKS: ReadonlyArray<{ id: TaskId; label: string; when: string; whe
   { id: 'exercise', label: 'Exercise', when: 'After breakfast, before night', where: 'gym' },
   { id: 'engine', label: 'Look after the engines', when: 'Any time', where: 'engine room valves' },
   { id: 'talk', label: 'Talk to one of the crew', when: 'Before night', where: 'anywhere aboard' },
-  { id: 'sleep', label: 'Sleep 8 hours', when: 'Night', where: 'bunks' },
+  { id: 'sleep', label: 'Sleep for an hour', when: 'Night', where: 'bunks' },
 ];
 
 /** Beside the seven tasks: checking in at the bridge clock, with a crewmate aboard. */
@@ -51,8 +51,8 @@ export const DAWN_H = 6;
 export const MIDDAY_H = 12;
 export const NIGHT_H = 18;
 const HOUR_S = GAME_DAY_SECONDS / 24;
-/** A night's sleep: 8 game hours, about 69 minutes. Broken sleep adds up within one night. */
-export const SLEEP_S = 8 * HOUR_S;
+/** A sleep: one game hour, about 8½ minutes. Broken sleep adds up within one night. */
+export const SLEEP_S = HOUR_S;
 /** Health (of 1000) that sleep gives back each second. */
 export const SLEEP_MEND_PER_S = 0.5;
 
@@ -176,12 +176,12 @@ export class ShipDayLog {
     this.listeners.forEach((fn) => fn());
   }
 
-  /** Aboard, under way. Returns 'voyage' or 'day' when a new one has just begun. */
-  sync(since: number, now: number): 'voyage' | 'day' | null {
+  /** Aboard, under way. `inView`: the page is on screen; a dawn out of view does not count against a ghost. Returns 'voyage' or 'day' when a new one has just begun. */
+  sync(since: number, now: number, inView = true): 'voyage' | 'day' | null {
     const old = this.state;
     let next = rollShipDay(old, since, now);
-    const here = this.seen !== null && Math.abs(now - this.seen) < AWAY_S;
-    this.seen = now;
+    const here = inView && this.seen !== null && Math.abs(now - this.seen) < AWAY_S;
+    this.seen = inView ? now : null;
     const dawns = !getLife().ghost ? 0 : next.dawns + (here && next !== old && old?.since === since ? 1 : 0);
     if (dawns !== next.dawns) next = { ...next, dawns };
     this.set(next);
@@ -200,7 +200,7 @@ export class ShipDayLog {
     return true;
   }
 
-  /** `seconds` asleep, up to `now`. Counts only at night. Returns true when that makes a full night's sleep. */
+  /** `seconds` asleep, up to `now`. Counts only at night. Returns true when that makes the whole hour. */
   sleep(seconds: number, now: number): boolean {
     const d = this.state;
     if (!d || !(seconds > 0) || shipClock(now).part !== 'night') return false;
