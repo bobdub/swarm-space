@@ -176,12 +176,12 @@ export class ShipDayLog {
     this.listeners.forEach((fn) => fn());
   }
 
-  /** Aboard, under way. Returns 'voyage' or 'day' when a new one has just begun. */
-  sync(since: number, now: number): 'voyage' | 'day' | null {
+  /** Aboard, under way. `inView`: the page is on screen; a dawn out of view does not count against a ghost. Returns 'voyage' or 'day' when a new one has just begun. */
+  sync(since: number, now: number, inView = true): 'voyage' | 'day' | null {
     const old = this.state;
     let next = rollShipDay(old, since, now);
-    const here = this.seen !== null && Math.abs(now - this.seen) < AWAY_S;
-    this.seen = now;
+    const here = inView && this.seen !== null && Math.abs(now - this.seen) < AWAY_S;
+    this.seen = inView ? now : null;
     const dawns = !getLife().ghost ? 0 : next.dawns + (here && next !== old && old?.since === since ? 1 : 0);
     if (dawns !== next.dawns) next = { ...next, dawns };
     this.set(next);

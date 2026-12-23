@@ -142,7 +142,7 @@ herself goes on using air while anyone is aboard.
 a post and share food, but not do the day's tasks. Eating brings you back: a breakfast from the ship if you have one
 left, a bowl from the pot, or your own food, so a crewmate can save you by sharing theirs. The Crew card says who is a
 ghost. A ghost who has not eaten by the end of the next day goes back to the village, with all their stars, Credits
-and belongings. A dawn you were not aboard for does not count.
+and belongings. A dawn you were not aboard for, or had the page out of view for, does not count.
 
 ## Practice Credits
 

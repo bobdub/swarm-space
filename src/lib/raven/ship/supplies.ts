@@ -13,6 +13,7 @@
  */
 import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
 import type { TaskId } from './shipDay';
+import type { PostId } from './shipLayout';
 
 export type SupplyId = 'air' | 'power' | 'heat';
 export const SUPPLIES: ReadonlyArray<{ id: SupplyId; name: string; task: TaskId; low: string; out: string; fix: string }> = [
@@ -66,11 +67,14 @@ export class Supplies {
     for (const s of SUPPLIES) if (s.task === task) this.raise(s.id, now);
   }
 
-  /** While you are aboard. `open`: she stands on the Earth with the ramp down. */
-  tick(since: number, now: number, dt: number, open: boolean, manned: (post: 'life' | 'engineer') => boolean): void {
+  /**
+   * While you are aboard. `open`: she stands on the Earth with the ramp down. Only whoever holds a post
+   * (`post`: yours) refills from it; the rest hear of it, or the same minute would count once per person.
+   */
+  tick(since: number, now: number, dt: number, open: boolean, post: PostId | null): void {
     for (const { id } of SUPPLIES) {
       if (open && id !== 'power') this.raise(id, now);
-      else if (manned(POST[id])) {
+      else if (post === POST[id]) {
         const from = Math.max(since, this.full[id], now - SUPPLY_LASTS_S);
         this.raise(id, Math.min(now, from + (dt * SUPPLY_LASTS_S) / POST_FILLS_S));
       }

@@ -217,6 +217,14 @@ describe('a ghost aboard', () => {
     expect(log.get()!.dawns).toBe(0);
   });
 
+  it('loses no time while the page is out of view', () => {
+    const log = under(at(1, 20));
+    damageLife(1000, 'ship');
+    for (let t = at(1, 20); t <= at(3, 8); t += 60) log.sync(T0, t, false);
+    log.sync(T0, at(3, 8) + 1);
+    expect(log.get()!.dawns).toBe(0);
+  });
+
   it('loses no time while they are away', () => {
     const log = under(at(1, 20));
     damageLife(1000, 'ship');
