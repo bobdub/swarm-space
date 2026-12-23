@@ -5,7 +5,7 @@ She is part of the world: you see her from the beach, walk up her ramp with the 
 the village with, and look out of her windows at the village, the sea and the sky as they are at that
 moment. There is no Board button, no second camera and no separate scene.
 
-From the ramp, one doorway after another: engine room, bunks (six), galley, bridge. The port half of the
+From the ramp, one doorway after another: engine room, bunks (seven), galley, bridge. The port half of the
 engine room is the shower, and the galley's port side is a small gym. The crew stand about
 in them. Walk up to someone and hold E (or press and hold the prompt) until the ring
 fills to talk, the same way you raise a building. On the bridge, the **ship log** stand opens the
@@ -30,14 +30,15 @@ joystick that walk you about now steer her:
 - With nobody aboard she flies herself home: after 2 minutes in the air, or 20 minutes on the ground.
 - Reload the page aboard, and within 15 minutes you are back where you stood.
 
-## A crew of six
+## A crew of seven
 
-She has six places. The first six aboard have them; a seventh is set down at the foot of the ramp and told she
-is full. One of the six flies, and each of the others can take a post: stand by it and hold. One person to a
+She has seven places. The first seven aboard have them; an eighth is set down at the foot of the ramp and told she
+is full. One of the seven flies, and each of the others can take a post: stand by it and hold. One person to a
 post, and walking away leaves it.
 
 | Post | Where | What it does |
 | --- | --- | --- |
+| Co-pilot | port console by the front window, bridge | she turns half as fast again |
 | Navigator | port console, bridge | picks a place to go; the pilot sees its distance and direction |
 | Lookout | starboard console, bridge | tells the pilot whether the ground below is fit to land on |
 | Cook | galley counter | second helpings for everyone who eats |
@@ -118,7 +119,7 @@ in the bar (`docs/features/world-clock.md`).
   so she outlives her pilot. It runs after each physics tick and moves everyone aboard as one rigid piece.
 - She is drawn part way between two physics ticks, exactly as bodies are (`renderBlend` in `uqrcPhysics.ts`).
   Draw anything aboard inside her group or it will shake at speed.
-- `src/lib/raven/ship/crew.ts`: who has the six places, the posts and the bunks, settled the same way on every
+- `src/lib/raven/ship/crew.ts`: who has the seven places, the posts and the bunks, settled the same way on every
   device from what each person sends in `rd` (when they came aboard, what they hold and since when).
 - `src/lib/raven/ship/stewPot.ts`: the pot. Bowls put in and eaten, counted per device under a random id and
   passed on as `rk`. The counts only go up and the higher wins, so the order news arrives in does not matter.

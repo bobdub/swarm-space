@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import {
-  BOW_Z, BULKHEADS, BULKHEAD_T, BUNK, BUNKS_Z, BUNK_DOOR, CEILING, CHEST, CONSOLE, CORRIDOR_T, CORRIDOR_X,
+  BOW_Z, BULKHEADS, BULKHEAD_T, BUNK, BUNKS, BUNK_DOOR, CEILING, CHEST, CONSOLE, CORRIDOR_T, CORRIDOR_X,
   BASIN, COUNTER, DESK, DOOR_H, DOOR_HALF, HOME_BUTTON, HULL_STATIONS, LOG_SCREEN, PILOT_SEAT, RAMP_HALF, RAMP_RAIL_ABOVE, RAMP_SLOPE,
   REACTORS, REACTOR_R, SHOWER, SIDE_CONSOLE, SINK_Z, STERN_Z, STEW_POT_Z, TREADMILL, VALVES, WALL_PANEL, WALL_T, WEIGHTS, hullHalfWidthAt,
 } from '@/lib/raven/ship/shipLayout';
@@ -303,6 +303,11 @@ function bridge(): Part[] {
       parts.push(tube(0.24, 0.24, 0.1, LEATHER, [side * 2.75, 0.52, z]), tube(0.05, 0.14, 0.48, '#1b1612', [side * 2.75, 0.24, z]));
     }
   }
+  // The co-pilot's stick, forward on the port console
+  parts.push(
+    tube(0.025, 0.04, 0.3, '#15110e', [-SIDE_CONSOLE.inner - 0.2, SIDE_CONSOLE.top + 0.13, -13.9], [0, 0, 0.25]),
+    ball(0.05, BRASS, [-SIDE_CONSOLE.inner - 0.16, SIDE_CONSOLE.top + 0.29, -13.9]),
+  );
   // The ship log's stand. Its lit page is drawn separately.
   parts.push(...place([
     box([0.16, 1.2, 0.12], RIB, [0, 0.6, -0.08]),
@@ -343,8 +348,8 @@ function galley(): Part[] {
   ];
   ['#7fae5a', '#c96a3a', '#d9b45a'].forEach((c, i) => parts.push(tube(0.07, 0.07, 0.2, c, [x + 0.15, t + 0.1, -7.5 + i * 0.22])));
   for (let i = 0; i < 6; i++) parts.push(box([0.02, 0.6, 0.78], i % 2 ? '#6a5039' : '#614832', [COUNTER.x0 - 0.01, 0.45, COUNTER.z0 + 0.47 + i * 0.93]));
-  // Six mugs, one for each berth
-  for (let i = 0; i < 6; i++) parts.push(tube(0.045, 0.04, 0.1, ['#c9543a', '#d9b45a', '#5fae7a', '#5a8fc9', '#a06ac0', '#e0d6c4'][i], [COUNTER.x0 + 0.13 + (i % 2) * 0.14, t + 0.05, -5.5 + Math.floor(i / 2) * 0.17]));
+  // Seven mugs, one for each berth
+  for (let i = 0; i < 7; i++) parts.push(tube(0.045, 0.04, 0.1, ['#c9543a', '#d9b45a', '#5fae7a', '#5a8fc9', '#a06ac0', '#e0d6c4', '#d98a4a'][i], [COUNTER.x0 + 0.13 + (i % 2) * 0.14, t + 0.05, -5.5 + Math.floor(i / 2) * 0.17]));
   // Dan's flower, in a slipper
   const fz = -3.75;
   parts.push(
@@ -433,8 +438,8 @@ function shower(): Part[] {
     ball(0.06, '#ffd9a0', [-wall + 0.12, 2.3, bz], undefined, 'glow'),
   );
   // Towels, one for each berth, on a warm rail
-  parts.push(tube(0.02, 0.02, 2.1, BRASS, [-wall + 0.14, 1.75, 9.7], [Math.PI / 2, 0, 0]));
-  for (let i = 0; i < 6; i++) parts.push(box([0.05, 0.62, 0.26], BLANKETS[i], [-wall + 0.14, 1.45, 8.85 + i * 0.34]));
+  parts.push(tube(0.02, 0.02, 2.44, BRASS, [-wall + 0.14, 1.75, 9.87], [Math.PI / 2, 0, 0]));
+  for (let i = 0; i < BLANKETS.length; i++) parts.push(box([0.05, 0.62, 0.26], BLANKETS[i], [-wall + 0.14, 1.45, 8.85 + i * 0.34]));
   // The stall: a screen, a tray, the head and its taps
   const sx = (-wall + opening) / 2;
   const mid = (stall + STERN_Z) / 2;
@@ -453,7 +458,7 @@ function shower(): Part[] {
 }
 export const SHOWER_HEAD: V3 = [-3.4, 2.4, STERN_Z - 0.68];
 
-const BLANKETS = ['#8a3a34', '#3f6a8a', '#5a7a3a', '#8a6a2c', '#6a4a8a', '#3a7a72'];
+const BLANKETS = ['#8a3a34', '#3f6a8a', '#5a7a3a', '#8a6a2c', '#6a4a8a', '#3a7a72', '#8a5a78'];
 function bunks(): Part[] {
   const parts: Part[] = [];
   const wall = hullHalfWidthAt(2);
@@ -466,16 +471,16 @@ function bunks(): Part[] {
       );
     }
     for (const z of [BUNK_DOOR.from, BUNK_DOOR.to]) parts.push(box([CORRIDOR_T + 0.1, CEILING, 0.1], RIB, [side * CORRIDOR_X, CEILING / 2, z]));
-    BUNKS_Z.forEach((z, i) => {
-      const x = side * (BUNK.inner + w / 2);
-      parts.push(
-        box([w, 0.36, BUNK.length], '#5b4431', [x, 0.18, z]),
-        box([w - 0.08, 0.2, BUNK.length - 0.08], '#e2d8c4', [x, 0.46, z]),
-        box([w - 0.04, 0.12, BUNK.length * 0.62], BLANKETS[(side > 0 ? 0 : 3) + i], [x, 0.54, z - 0.38]),
-        box([w * 0.7, 0.14, 0.42], '#f4ecdc', [x, 0.62, z + 0.72], [0.12, 0, 0]),
-        ball(0.06, '#ffd9a0', [side * (wall - 0.07), 0.98, z + 0.95], undefined, 'glow'),
-      );
-    });
+  }
+  for (const { id, side, z } of BUNKS) {
+    const x = side * (BUNK.inner + w / 2);
+    parts.push(
+      box([w, 0.36, BUNK.length], '#5b4431', [x, 0.18, z]),
+      box([w - 0.08, 0.2, BUNK.length - 0.08], '#e2d8c4', [x, 0.46, z]),
+      box([w - 0.04, 0.12, BUNK.length * 0.62], BLANKETS[Number(id.slice(4))], [x, 0.54, z - BUNK.length * 0.18]),
+      box([w * 0.7, 0.14, 0.42], '#f4ecdc', [x, 0.62, z + BUNK.length / 2 - 0.32], [0.12, 0, 0]),
+      ball(0.06, '#ffd9a0', [side * (wall - 0.07), 0.98, z + BUNK.length / 2 - 0.1], undefined, 'glow'),
+    );
   }
   // The board the star chart hangs on
   parts.push(box([1.7, 1.25, 0.05], '#1a1c30', [2.4, 1.85, 5.86]), box([1.8, 1.35, 0.03], BRASS, [2.4, 1.85, 5.875]));

@@ -94,8 +94,13 @@ export const CORRIDOR_X = 1.1;
 export const CORRIDOR_T = 0.16;
 /** The gap in each corridor wall that lets you into the bunk rooms. */
 export const BUNK_DOOR = { from: 1.1, to: 2.9 } as const;
-export const BUNKS_Z: readonly number[] = [-0.65, 2, 4.65];
-export const BUNK = { inner: 3.45, length: 2.1, top: 0.6 } as const;
+/** `inner` is the edge you stand at. */
+export const BUNK = { inner: 3.45, length: 1.9, top: 0.6 } as const;
+/** Seven bunks, four to starboard and three to port, where Lord Edworthy has his desk. */
+export const BUNKS: ReadonlyArray<{ id: BunkId; side: 1 | -1; z: number }> = [
+  { id: 'bunk0', side: 1, z: -0.9 }, { id: 'bunk1', side: 1, z: 1.04 }, { id: 'bunk2', side: 1, z: 2.98 }, { id: 'bunk6', side: 1, z: 4.92 },
+  { id: 'bunk3', side: -1, z: -0.65 }, { id: 'bunk4', side: -1, z: 2 }, { id: 'bunk5', side: -1, z: 4.65 },
+];
 export const COUNTER = { x0: 3.6, z0: -9, z1: -3.4, top: 0.95 } as const;
 /** The gym, along the galley's port side: a treadmill facing the bow, a weight rack and a mat. */
 export const TREADMILL = { x: -3.1, half: 0.5, z0: -7.4, z1: -5.2, rail: 0.18, top: 1.2 } as const;
@@ -155,22 +160,23 @@ export const STATIONS: ReadonlyArray<{ id: StationId; x: number; y: number; z: n
 /** Panels on the engine room's side of the shower wall: life support forward, the engines aft. */
 export const WALL_PANEL = { x0: SHOWER.x + SHOWER.t / 2, x1: -1.32, top: 1.9, life: { z0: 6.4, z1: 7.8 }, engines: { z0: 11.4, z1: 12.8 } } as const;
 /** Posts for the players who are not flying her (`crew.ts`): stand by one and hold to take it. */
-export type PostId = 'navigator' | 'engineer' | 'cook' | 'life' | 'lookout';
+export type PostId = 'navigator' | 'engineer' | 'cook' | 'life' | 'lookout' | 'copilot';
 export const POST_SPOTS: ReadonlyArray<{ id: PostId; x: number; y: number; z: number; reach: number }> = [
   { id: 'navigator', x: -SIDE_CONSOLE.inner, y: 1.5, z: -12, reach: 1.7 },
+  { id: 'copilot', x: -SIDE_CONSOLE.inner, y: 1.5, z: -13.9, reach: 1.7 },
   { id: 'lookout', x: SIDE_CONSOLE.inner, y: 1.5, z: -13.9, reach: 1.7 },
   { id: 'cook', x: COUNTER.x0, y: 1.6, z: -4.2, reach: 1.6 },
   { id: 'engineer', x: WALL_PANEL.x1, y: 1.6, z: 12.1, reach: 1.6 },
   { id: 'life', x: WALL_PANEL.x1, y: 1.6, z: 7.1, reach: 1.6 },
 ];
-/** The six bunks, one sleeper to each: where you stand to lie down (`x`, `z`), and where your feet are while you sleep, your head aft on the pillow. */
-export type BunkId = 'bunk0' | 'bunk1' | 'bunk2' | 'bunk3' | 'bunk4' | 'bunk5';
+/** The bunks, one sleeper to each: where you stand to lie down (`x`, `z`), and where your feet are while you sleep, your head aft on the pillow. */
+export type BunkId = 'bunk0' | 'bunk1' | 'bunk2' | 'bunk3' | 'bunk4' | 'bunk5' | 'bunk6';
 export const BUNK_SPOTS: ReadonlyArray<{ id: BunkId; x: number; y: number; z: number; reach: number; lie: { x: number; z: number }; up: { x: number; z: number } }> =
-  [1, -1].flatMap((side, s) => BUNKS_Z.map((z, i) => ({
-    id: `bunk${s * 3 + i}` as BunkId, x: side * BUNK.inner, y: 1.2, z, reach: 1.4,
-    lie: { x: side * (BUNK.inner + hullHalfWidthAt(z)) / 2, z: z - 0.6 },
+  BUNKS.map(({ id, side, z }) => ({
+    id, x: side * BUNK.inner, y: 1.2, z, reach: 1.4,
+    lie: { x: side * (BUNK.inner + hullHalfWidthAt(z)) / 2, z: z - 0.65 },
     up: { x: side * (BUNK.inner - 0.4), z },
-  })));
+  }));
 /** Where the pilot's feet are held, between the seat and the console. */
 export const HELM = { x: 0, z: -16.08 } as const;
 
@@ -180,7 +186,9 @@ export const SOLIDS: readonly Solid[] = [
   ...both('stern', RAMP_HALF, OUT, STERN_Z - 0.05, STERN_Z + WALL_T, CEILING).map((s) => ({ ...s, door: RAMP_HALF })),
   ...both('corridor-fore', CORRIDOR_X - CORRIDOR_T / 2, CORRIDOR_X + CORRIDOR_T / 2, -2, BUNK_DOOR.from, CEILING),
   ...both('corridor-aft', CORRIDOR_X - CORRIDOR_T / 2, CORRIDOR_X + CORRIDOR_T / 2, BUNK_DOOR.to, 6, CEILING),
-  ...BUNKS_Z.flatMap((z, i) => both(`bunk${i}`, BUNK.inner, OUT, z - BUNK.length / 2, z + BUNK.length / 2, BUNK.top)),
+  ...BUNKS.map(({ id, side, z }) => ({
+    id, x0: side > 0 ? BUNK.inner : -OUT, x1: side > 0 ? OUT : -BUNK.inner, z0: z - BUNK.length / 2, z1: z + BUNK.length / 2, top: BUNK.top,
+  })),
   { id: 'counter', x0: COUNTER.x0, x1: OUT, z0: COUNTER.z0, z1: COUNTER.z1, top: COUNTER.top },
   { id: 'treadmill', x0: TREADMILL.x - TREADMILL.half, x1: TREADMILL.x + TREADMILL.half, z0: TREADMILL.z0, z1: TREADMILL.z0 + TREADMILL.rail, top: TREADMILL.top },
   { id: 'weights', x0: -OUT, x1: WEIGHTS.x1, z0: WEIGHTS.z0, z1: WEIGHTS.z1, top: WEIGHTS.top },

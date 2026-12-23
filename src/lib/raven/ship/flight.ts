@@ -17,7 +17,7 @@
  *   on her deck they stand (`rd`), and others draw them there.
  * - A sleeper is held in their bunk as the pilot is at the controls, in the
  *   air or on the ground, until they get up.
- * - She has six places (`crew.ts`). A seventh is set down at the foot of the
+ * - She has seven places (`crew.ts`). An eighth is set down at the foot of the
  *   ramp. Whoever drops out on the way may come back to the same voyage.
  */
 import {
@@ -31,7 +31,7 @@ import { starboardOf, travel } from '@/lib/brain/sea/dockSite';
 import type { UqrcPhysics } from '@/lib/brain/uqrcPhysics';
 import { waterLevelAt } from '@/lib/brain/waterLevel';
 import { BELLY_T, earthToShip, getRavenBerth, shipToEarth, standAt, type Berth, type ShipPose, type Stand } from './berth';
-import { CREW_MAX, ENGINEER_BOOST, RavenCrew, type Course, type CrewWire } from './crew';
+import { COPILOT_BOOST, CREW_MAX, ENGINEER_BOOST, RavenCrew, type Course, type CrewWire } from './crew';
 import { StewPot, type PotWire } from './stewPot';
 import { BOW_Z, BUNK_SPOTS, CEILING, HELM, STERN_Z, hullHalfWidthAt, type BunkId } from './shipLayout';
 
@@ -579,7 +579,7 @@ export class RavenFlight {
     return true;
   }
 
-  /** All six places are taken: set the player down at the foot of the ramp. */
+  /** All seven places are taken: set the player down at the foot of the ramp. */
   private turnAway(physics: Pick<UqrcPhysics, 'getBody'>, riders: Passenger[]): void {
     const { rampLength } = this.at;
     if (!this.set(physics, { x: 0, y: -rampLength * 0.3, z: STERN_Z + rampLength + 1.5 })) return;
@@ -613,10 +613,11 @@ export class RavenFlight {
     const site = down ? this.spot : null;
     const settle = !!site && !site.why;
     const power = this.crew.manned('engineer') ? ENGINEER_BOOST : 1;
+    const hands = this.crew.manned('copilot') ? COPILOT_BOOST : 1;
     // Near the ground and coming down, she straightens up and stops for the landing.
     const wantV = settle ? 0 : clamp(ahead > 0 ? ahead * SPEED_MAX : ahead * ASTERN_MAX, -ASTERN_MAX, this.slow);
     m.v = approach(m.v, wantV, THRUST * power * dt);
-    m.w = approach(m.w, settle ? 0 : turn * TURN_MAX, TWIST * dt);
+    m.w = approach(m.w, settle ? 0 : turn * TURN_MAX * hands, TWIST * hands * dt);
     const floor = settle ? site!.stand.pose.deckRadius : this.floor;
     const ceiling = Math.max(EARTH_RADIUS + HEIGHT_MAX, floor + CRUISE_M);
     let want = lift * LIFT_MAX * (lift > 0 ? power : 1);

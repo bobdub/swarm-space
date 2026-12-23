@@ -117,6 +117,7 @@ export function RavenShip({ landed, scene, motion, showering }: { landed: Berth 
       <Sign text="LIFE SUPPORT" at={[WALL_PANEL.x1 + 0.02, 2.02, 7.1]} width={1.1} turnY={Math.PI / 2} />
       <Sign text="ENGINES" at={[WALL_PANEL.x1 + 0.02, 2.02, 12.1]} width={0.9} turnY={Math.PI / 2} />
       <Sign text="NAVIGATOR" at={[-SIDE_CONSOLE.inner + 0.02, 0.66, -12]} width={0.8} turnY={Math.PI / 2} />
+      <Sign text="CO-PILOT" at={[-SIDE_CONSOLE.inner + 0.02, 0.66, -13.8]} width={0.75} turnY={Math.PI / 2} />
       <Sign text="LOOKOUT" at={[SIDE_CONSOLE.inner - 0.02, 0.66, -13.6]} width={0.7} turnY={-Math.PI / 2} />
       <Sign text="VILLAGE" at={[HOME_BUTTON.x, HOME_BUTTON.y + 0.32, STERN_Z - 0.075]} width={0.62} turnY={Math.PI} />
       <LogPage />
