@@ -209,7 +209,8 @@ import { armChatChirpAudio, chirpForRemoteLine } from '@/lib/brain/chatChirp';
 import { isBrainSynced, syncBrainRoom } from '@/lib/brain/brainSyncStore';
 import type { BrainVariant } from '@/lib/brain/variants';
 // The Raven: the ship by the village jetty and her log (docs/features/the-raven.md).
-import { RavenLog, RavenWorld, useRavenHost } from '@/components/brain/raven/RavenLayer';
+import { RavenHud, RavenLog, RavenWorld, usePilotingRaven, useRavenHost } from '@/components/brain/raven/RavenLayer';
+import { getRaven, isPilotingRaven } from '@/lib/raven/ship/flight';
 import {
   speakInfinity,
   cancelInfinity,
@@ -309,6 +310,8 @@ function syncRemotePeerBody(
     if (boatInfo?.po) fleet.remotePushOff(p.peerId, boatInfo.po);
     const deckBoat = boatInfo?.d ? fleet.resolveDeck(boatInfo.d) : undefined;
     deckPos = deckBoat && boatInfo?.d ? deckPointOn(deckBoat, boatInfo.d.x, boatInfo.d.z) : null;
+    // The Raven's flight, and where aboard her they stand.
+    deckPos = getRaven()?.hear(p.boat) ?? deckPos;
   }
   const meta = { username: p.username, peerId: p.peerId, avatarId: p.avatarId };
   const existing = physics.getBody(id);
@@ -598,6 +601,20 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
       fwdN[0] * upN[1] - fwdN[1] * upN[0],
     ];
 
+    // Aboard The Raven your view turns with her, and taking the controls
+    // brings it round to the bow.
+    const raven = getRaven();
+    if (raven) {
+      raven.sample(physics.renderBlend(performance.now()));
+      const { turn, face } = raven.viewTurn(fwdN, rightN);
+      yawRef.current += turn;
+      if (face !== null) {
+        const off = Math.atan2(Math.sin(face - yawRef.current), Math.cos(face - yawRef.current));
+        yawRef.current += off * 0.12;
+        if (Math.abs(off) < 0.02) raven.faced();
+      }
+    }
+
     // 3. Build the camera quaternion = basis × yaw × pitch (no lookAt).
     // Basis matrix columns: right, up, -forward (THREE looks down -Z).
     const m = new THREE.Matrix4().makeBasis(
@@ -702,7 +719,8 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
     let right = kRight + moveInput.right;
     // At the helm or the oars the same keys and joystick work the boat
     // (ShipWheel.tsx); the body stays at its station.
-    const crewing = getCrewRole() !== null;
+    // The Raven's controls likewise (raven/ship/PilotControls.tsx).
+    const crewing = getCrewRole() !== null || isPilotingRaven();
     if (crewing) { fwd = 0; right = 0; }
     // Run / Flash: Shift (desktop) or HUD pill multiplies intent magnitude.
     const now = performance.now();
@@ -749,6 +767,7 @@ function EarthPoseTicker() {
   useFrame(() => {
     try {
       beginEarthFrame();
+      getBrainPhysics().beginFrame(performance.now());
     } catch {
       /* best-effort */
     }
@@ -1581,6 +1600,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
   }, [micOn, toggleMute, enableMic]);
   // The Raven: public village only.
   const raven = useRavenHost(variant, user?.id ?? null);
+  const flying = usePilotingRaven();
   // People chatting from the main menu share this room's chat (lobby only);
   // list them beside the people in the Brain.
   const chatPeers = useNetworkChatPeers(ready, roomId);
@@ -2148,11 +2168,14 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       if (!body) return;
       const world: [number, number, number] = [body.pos[0], body.pos[1], body.pos[2]];
       const now = Date.now();
-      const boat = fleet.presenceFor(world);
+      const raven = getRaven();
+      const flight = raven?.presence();
+      const boats = fleet.presenceFor(world);
+      const boat = flight ? { ...boats, ...flight } : boats;
       // Boats go out at 3 Hz while moving, crewed, rowing or stood on;
-      // 1 Hz for an owned boat at anchor. Walking stays at 1.5 s.
+      // 1 Hz for an owned boat at anchor. Aboard The Raven under way, 3 Hz too. Walking stays at 1.5 s.
       const mine = fleet.mine();
-      const busy = !!boat && (!!boat.d || !!boat.r || !!boat.hm || (mine ? Math.hypot(...mine.vessel.motion.vel) > 0.05 : false));
+      const busy = !!boat && (!!raven?.lively() || !!boat.d || !!boat.r || !!boat.hm || (mine ? Math.hypot(...mine.vessel.motion.vel) > 0.05 : false));
       const period = busy ? 333 : boat ? 1000 : 1500;
       if (now - lastAt < period - 5) return;
       // Measured on the ground (Earth-local), not in world space: Earth's
@@ -3077,14 +3100,15 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           <CompassHUD selfId={selfId} atWheel={!!crewRole} onOpenMap={() => setMapOpen((v) => !v)} />
           {mapOpen && <MiniMapHUD selfId={selfId} onClose={() => setMapOpen(false)} />}
           {/* Run / Flash pill — taps trigger sprint, also reflects Shift / RT. */}
-          {!crewRole && <RunPill
+          {!crewRole && !flying && <RunPill
             mobile={isMobile}
             onPress={() => { tryStartRun(performance.now()); forceRunRender((n) => (n + 1) & 0xfff); }}
           />}
           {/* Jump (Space) and the boat's hold-to-board / climb-aboard ring. */}
-          {!crewRole && <JumpButton selfId={selfId} mobile={isMobile} />}
+          {!crewRole && !flying && <JumpButton selfId={selfId} mobile={isMobile} />}
           <BoatHoldButton selfId={selfId} mobile={isMobile} />
-          {!crewRole && <TradingStandPrompt selfId={selfId} mobile={isMobile} />}
+          {raven.enabled && <RavenHud host={raven} mobile={isMobile} />}
+          {!crewRole && !flying && <TradingStandPrompt selfId={selfId} mobile={isMobile} />}
           <ShipControls mobile={isMobile} readoutTarget={boatReadoutTarget} />
         </>
       )}

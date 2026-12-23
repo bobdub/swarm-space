@@ -2,10 +2,12 @@
  * The Raven · Swarm Space adapter.
  *
  * Everything Raven-specific the Brain needs lives here, so the scene only
- * calls `useRavenHost` once and mounts `RavenWorld` (inside the Canvas) and
- * `RavenLog` (as HTML beside it), both only when the switch is on.
+ * calls `useRavenHost` once and mounts `RavenWorld` (inside the Canvas),
+ * `RavenHud` and `RavenLog` (as HTML beside it), only when the switch is on.
+ * Her flight (`lib/raven/ship/flight.ts`) also has one line each in the
+ * scene's camera, walking input and presence.
  *
- * - The ship is part of the world: she stands in the village, her decks and
+ * - The ship is part of the world: she stands in the village until flown, her decks and
  *   walls are on the same surface registry as the jetty and the boats, and
  *   you walk aboard with the same controls. There is no boarding step, no
  *   second camera and no separate scene.
@@ -15,23 +17,28 @@
  * - The crew learn from what the player does in the world (`crewMind.ts`), on
  *   this device only. Resetting the voyage makes them forget.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RavenPanel } from './RavenPanel';
 import { RavenShip } from './ship/RavenShip';
 import { ShipLife } from './ship/ShipLife';
+import { PilotControls } from './ship/PilotControls';
+import { ShipDayCard } from './ship/ShipDayCard';
 import { cabinScene } from '@/lib/raven/boarding';
 import { usePrefs } from '@/lib/raven/prefs';
 import { statusMessage } from '@/lib/raven/useShipLog';
 import { useVoyage, type UseVoyage } from '@/lib/raven/useVoyage';
-import { earthToShip, getRavenBerth, shipToEarth, type ShipPose } from '@/lib/raven/ship/berth';
 import { CrewMind } from '@/lib/raven/ship/crewMind';
 import { watchGame } from '@/lib/raven/ship/gameMoments';
+import { getRaven, isPilotingRaven, launchRaven, subscribeRaven, type RavenFlight } from '@/lib/raven/ship/flight';
+import { ShipDayLog } from '@/lib/raven/ship/shipDay';
+import type { StationId } from '@/lib/raven/ship/shipLayout';
 import { ravenDeck } from '@/lib/raven/ship/shipDeck';
-import { BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, getEarthPose, type Vec3 } from '@/lib/brain/earth';
+import { getEarthPose } from '@/lib/brain/earth';
+import { getLocalMeshPeerId } from '@/lib/streaming/webrtcSignalingBridge.standalone';
 import { registerDeckSurface } from '@/lib/brain/sea/deckSupport';
-import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
+import { PHYSICS_HZ, getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import type { BrainVariant } from '@/lib/brain/variants';
 import { isRavenEnabled } from '@/lib/raven/flag';
 
@@ -40,6 +47,8 @@ export interface RavenHost {
   log: UseVoyage;
   /** What the crew have learned from this player. */
   mind: CrewMind;
+  /** This player's day aboard. */
+  day: ShipDayLog;
   logOpen: boolean;
   openLog: () => void;
   closeLog: () => void;
@@ -50,6 +59,7 @@ export function useRavenHost(variant: BrainVariant, userId: string | null): Rave
   const enabled = useMemo(() => isRavenEnabled(variant), [variant]);
   const voyageLog = useVoyage(enabled ? userId : null);
   const mind = useMemo(() => new CrewMind(enabled ? userId : null), [enabled, userId]);
+  const day = useMemo(() => new ShipDayLog(enabled ? userId : null), [enabled, userId]);
   const { reset } = voyageLog;
   const resetAll = useCallback(async () => {
     mind.forget();
@@ -86,54 +96,83 @@ export function useRavenHost(variant: BrainVariant, userId: string | null): Rave
     };
   }, [enabled, mind]);
 
-  return { enabled, log, mind, logOpen, openLog, closeLog };
+  return { enabled, log, mind, day, logOpen, openLog, closeLog };
 }
 
-function shipTransform(pose: ShipPose): { position: THREE.Vector3; quaternion: THREE.Quaternion } {
-  const aft = new THREE.Vector3(...pose.heading).negate();
-  const basis = new THREE.Matrix4().makeBasis(new THREE.Vector3(...pose.starboard), new THREE.Vector3(...pose.up), aft);
-  return {
-    position: new THREE.Vector3(...shipToEarth(pose, 0, 0, 0)),
-    quaternion: new THREE.Quaternion().setFromRotationMatrix(basis),
-  };
-}
+/** The Raven, once she is in the world. */
+const useRaven = (): RavenFlight | null => useSyncExternalStore(subscribeRaven, getRaven);
+/** Is this player at her controls? */
+export const usePilotingRaven = (): boolean => useSyncExternalStore(subscribeRaven, isPilotingRaven);
 
 /** Inside the Brain's Canvas: the ship, her decks and walls, and her crew. */
 export function RavenWorld({ host, selfId, busy }: { host: RavenHost; selfId: string; busy: boolean }) {
-  const berth = useMemo(getRavenBerth, []);
-  const at = useMemo(() => berth && shipTransform(berth.pose), [berth]);
+  const raven = useRaven();
+  const landed = useSyncExternalStore(subscribeRaven, () => getRaven()?.landed() ?? null);
   const earthRef = useRef<THREE.Group>(null);
+  const shipRef = useRef<THREE.Group>(null);
   const [prefs] = usePrefs();
+  const [work, setWork] = useState<StationId | null>(null);
   const { voyage } = host.log;
   const scene = useMemo(() => voyage && cabinScene(voyage), [voyage]);
 
-  useEffect(() => (berth ? registerDeckSurface(ravenDeck(() => berth)) : undefined), [berth]);
+  // She takes to the world with her decks, and moves on the physics clock.
+  useEffect(() => {
+    const land = launchRaven(() => selfId, () => getLocalMeshPeerId() ?? selfId);
+    const made = getRaven();
+    if (!land || !made) return;
+    const physics = getBrainPhysics();
+    const offDeck = registerDeckSurface(ravenDeck(made.now));
+    const offTick = physics.subscribe(() => made.tick(physics, 1 / PHYSICS_HZ));
+    return () => {
+      offTick();
+      offDeck();
+      land();
+    };
+  }, [selfId]);
 
+  const { basis, axes } = useMemo(() => ({ basis: new THREE.Matrix4(), axes: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] as const }), []);
   useFrame(() => {
     const pose = getEarthPose();
     earthRef.current?.position.set(...pose.center);
     earthRef.current?.quaternion.set(...pose.spinQuat);
+    const ship = shipRef.current;
+    if (!raven || !ship) return;
+    // The camera has already placed her for this frame (BrainUniverseScene).
+    const at = raven.drawing();
+    ship.position.set(...at.origin);
+    basis.makeBasis(axes[0].set(...at.starboard), axes[1].set(...at.up), axes[2].set(...at.heading).negate());
+    ship.quaternion.setFromRotationMatrix(basis);
   });
 
   const whereAmI = useCallback(() => {
-    // Earth-local, as the physics last left it, so it never lags the turning planet.
-    const p = selfId ? getBrainPhysics().getBody(selfId)?.local : undefined;
-    if (!berth || !p) return null;
-    const r = Math.hypot(p[0], p[1], p[2]) || 1;
-    const k = (r - BODY_SHELL_RADIUS - FOOT_CUSHION + EARTH_RADIUS) / r;
-    const feet = earthToShip(berth.pose, [p[0] * k, p[1] * k, p[2] * k] as Vec3);
-    // On her deck, not under her belly.
-    return feet.y > -0.5 && feet.y < 3 ? feet : null;
-  }, [berth, selfId]);
+    const me = getRaven()?.aboard() ?? null;
+    return me && me.y > -0.5 && me.y < 3 ? me : null;
+  }, []);
 
-  if (!berth || !at) return null;
+  if (!raven) return null;
   return (
     <group ref={earthRef}>
-      <group position={at.position} quaternion={at.quaternion}>
-        <RavenShip berth={berth} scene={scene} motion={prefs.motion} />
-        <ShipLife whereAmI={whereAmI} voyage={voyage} mind={host.mind} logOpen={host.logOpen} onOpenLog={host.openLog} onCloseLog={host.closeLog} busy={busy} />
+      <group ref={shipRef}>
+        <RavenShip landed={landed} scene={scene} motion={prefs.motion} showering={work === 'shower'} />
+        <ShipLife
+          whereAmI={whereAmI} voyage={voyage} mind={host.mind} flight={raven} day={host.day} onWork={setWork}
+          logOpen={host.logOpen} onOpenLog={host.openLog} onCloseLog={host.closeLog} busy={busy}
+        />
       </group>
     </group>
+  );
+}
+
+/** Over the view: the controls while you fly her, and your day aboard. */
+export function RavenHud({ host, mobile }: { host: RavenHost; mobile: boolean }) {
+  const raven = useRaven();
+  const flying = usePilotingRaven();
+  if (!raven) return null;
+  return (
+    <>
+      {!host.logOpen && <ShipDayCard raven={raven} day={host.day} mobile={mobile} />}
+      {flying && <PilotControls raven={raven} mobile={mobile} />}
+    </>
   );
 }
 

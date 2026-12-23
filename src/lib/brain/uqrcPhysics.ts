@@ -378,6 +378,25 @@ export class UqrcPhysics {
     }
   }
 
+  /** The clock of the frame being drawn, so everything in it is blended alike. */
+  private frameMs = 0;
+
+  /**
+   * Pin the clock for the frame about to be drawn. Reading the time again for
+   * each body put the ones drawn later a few centimetres further on whenever
+   * they all moved fast together, as everyone aboard a flying ship does.
+   */
+  beginFrame(nowMs: number): void {
+    this.frameMs = nowMs;
+  }
+
+  /** How far (0..1) the frame at `nowMs` lies between the last two steps. */
+  renderBlend(nowMs: number): number {
+    const at = Math.abs(nowMs - this.frameMs) < 50 ? this.frameMs : nowMs;
+    const a = (at - this.lastStepAtMs) / (dt * 1000);
+    return a < 0 ? 0 : a > 1 ? 1 : a;
+  }
+
   /**
    * Visually smoothed body position for renderers.
    *
@@ -400,8 +419,7 @@ export class UqrcPhysics {
       target[0] = b.pos[0]; target[1] = b.pos[1]; target[2] = b.pos[2];
       return target;
     }
-    const alphaRaw = (nowMs - this.lastStepAtMs) / (dt * 1000);
-    const a = alphaRaw < 0 ? 0 : alphaRaw > 1 ? 1 : alphaRaw;
+    const a = this.renderBlend(nowMs);
     // Prefer the Earth-local track. Interpolating in world space would
     // leave the body at the Earth pose of the last TICK while the ground
     // is drawn at the pose of THIS FRAME; Earth's centre translates along

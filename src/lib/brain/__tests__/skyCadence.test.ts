@@ -51,6 +51,15 @@ describe('local sky cadence', () => {
     expect(sky.atmosphereOpacity).toBeCloseTo(0.02);
   });
 
+  it('keeps a blue sky over treetops and hills, thinning only high up', () => {
+    const air = ATMOSPHERE_RADIUS - EARTH_RADIUS;
+    const at = (k: number) => skyCadenceAt([EARTH_RADIUS + air * k, 0, 0], pose);
+    expect(at(0.35).spaceMix).toBe(0);
+    expect(at(0.35).starOpacity).toBe(0);
+    expect(at(0.7).spaceMix).toBeCloseTo(0.5);
+    expect(at(0.9).spaceMix).toBeLessThan(1);
+  });
+
   it('uses translated shared Sun and Earth positions, not an origin or a calendar hour', () => {
     setEarthPoseTime(42);
     const live = getEarthPose();

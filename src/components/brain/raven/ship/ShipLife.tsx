@@ -1,11 +1,12 @@
 /**
- * ShipLife — what you can do aboard: walk up to someone and talk, or up to
- * the bridge's log stand and read it. The words hang in the air beside whoever
+ * ShipLife — what you can do aboard: walk up to someone and talk, up to the
+ * bridge's log stand and read it, take the pilot's controls, or do one of the
+ * day's tasks at its station (`shipDay.ts`). The words hang in the air beside whoever
  * is speaking; walk away and they stop. Nothing here takes the controls.
- * Talking is press-and-hold, with the same ring as building, so a stray key or
- * tap never starts a conversation.
+ * Everything is press-and-hold, with the same ring as building, so a stray key
+ * or tap never starts anything; a task takes as long as its ring.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
@@ -13,18 +14,39 @@ import { HoldProgressRing } from '@/components/ui/HoldProgressRing';
 import type { Line } from '@/lib/raven/crew';
 import { usePrefs } from '@/lib/raven/prefs';
 import type { CrewMind, Remark } from '@/lib/raven/ship/crewMind';
-import { CREW_SPOTS, LOG_SCREEN, roomAt, type AboardCrewId } from '@/lib/raven/ship/shipLayout';
+import type { RavenFlight } from '@/lib/raven/ship/flight';
+import { shipMealToday, type ShipDay, type ShipDayLog } from '@/lib/raven/ship/shipDay';
+import { CREW_SPOTS, LOG_SCREEN, STATIONS, roomAt, type AboardCrewId, type StationId } from '@/lib/raven/ship/shipLayout';
 import { talkLines } from '@/lib/raven/talk';
 import { nextTalk } from '@/lib/raven/talkCount';
 import type { Voyage } from '@/lib/raven/voyage';
 import { headHeight } from './crewParts';
 
-type Spot = { id: AboardCrewId | 'log'; name: string; x: number; y: number; z: number };
+type Spot = { id: AboardCrewId | StationId | 'log'; name: string; x: number; y: number; z: number; reach?: number };
 
 const SPOTS: readonly Spot[] = [
   ...CREW_SPOTS.map((c) => ({ id: c.id, name: c.name, x: c.x, y: c.y + headHeight(c.id), z: c.z })),
   { id: 'log', name: 'Ship log', x: LOG_SCREEN.x, y: 2.05, z: LOG_SCREEN.z },
+  ...STATIONS.map((s) => ({ ...s, name: '' })),
 ];
+/** How long (s) each station takes. */
+const STATION_S: Record<StationId, number> = { pilot: 0.8, eat: 2, shower: 5, engine: 5, exercise: 8 };
+const isStation = (id: Spot['id']): id is StationId => id in STATION_S;
+const DOING: Record<StationId, { ask: string; done: string }> = {
+  pilot: { ask: 'Hold to fly The Raven', done: '' },
+  eat: { ask: 'Hold to eat from your bag', done: '' },
+  shower: { ask: 'Hold to take a shower', done: 'Showered today' },
+  engine: { ask: 'Hold to look after the engines', done: 'Engines looked after today' },
+  exercise: { ask: 'Hold to exercise', done: 'Exercised today' },
+};
+
+/** What a station offers now. Not `ready`: words only, nothing to hold. */
+function stationOffer(id: StationId, day: ShipDay | null, underWay: boolean, taken: boolean): { label: string; ready: boolean } {
+  if (id === 'pilot') return taken ? { label: 'Someone else is flying her', ready: false } : { label: DOING.pilot.ask, ready: true };
+  if (!underWay || !day) return { label: 'Your day aboard starts when she flies', ready: false };
+  if (id === 'eat') return { label: shipMealToday(day) ? 'Hold to eat the ship’s stew' : DOING.eat.ask, ready: true };
+  return day.done.includes(id) ? { label: DOING[id].done, ready: false } : { label: DOING[id].ask, ready: true };
+}
 /** How close (m) you must stand, in the same room. */
 const REACH_M = 2.6;
 const HOLD_M = 0.4;
@@ -55,13 +77,22 @@ export interface ShipLifeProps {
   logOpen: boolean;
   onOpenLog: () => void;
   onCloseLog: () => void;
+  flight: RavenFlight;
+  day: ShipDayLog;
+  /** The station being worked this moment, or null. */
+  onWork: (id: StationId | null) => void;
   /** True while the player's hands are full (building, placing). */
   busy: boolean;
 }
 
-export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLog, busy }: ShipLifeProps) {
+export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLog, flight, day, onWork, busy }: ShipLifeProps) {
   const [near, setNear] = useState<Spot | null>(null);
   const [said, setSaid] = useState<Line[] | null>(null);
+  const [meal, setMeal] = useState<string | null>(null);
+  const today = useSyncExternalStore(day.subscribe, day.get);
+  const [taken, setTaken] = useState(false);
+  const [underWay, setUnderWay] = useState(false);
+  const working = useRef<StationId | null>(null);
   const [prefs] = usePrefs();
   const [progress, setProgress] = useState(0);
   /** `spent` once a hold has done its work, until you let go. */
@@ -73,13 +104,20 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
   const act = useCallback(() => {
     if (!near) return;
     if (near.id === 'log') return onOpenLog();
+    if (near.id === 'pilot') { flight.takeControls(); return; }
+    if (near.id === 'eat') return setMeal(day.eat().text);
+    if (isStation(near.id)) { day.complete(near.id); return; }
     if (!voyage) return;
     // Asking for more is how they learn what you like hearing about.
     if (remark.current) mind.react(remark.current.who, remark.current.topic, true);
     const noticed = prefs.dialogue ? mind.remark(near.id) : null;
     remark.current = noticed && { ...noticed, who: near.id, at: Date.now() };
     setSaid(noticed?.lines ?? talkLines(near.id, voyage, nextTalk(near.id), prefs));
-  }, [near, voyage, mind, prefs, onOpenLog]);
+    day.complete('talk');
+  }, [near, voyage, mind, prefs, onOpenLog, flight, day]);
+
+  const station = near && isStation(near.id) ? stationOffer(near.id, today, underWay, taken) : null;
+  const ready = !station || station.ready;
 
   useFrame(({ camera }, delta) => {
     const me = whereAmI();
@@ -89,12 +127,15 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     const room = me && roomAt(me.x, me.z);
     // Which way you are looking, in the ship frame.
     if (group.current) camera.getWorldDirection(look).applyQuaternion(group.current.getWorldQuaternion(turn).invert());
-    if (me && room && !busy && !logOpen && group.current) {
+    const other = flight.flownByOther();
+    if (other !== taken) setTaken(other);
+    if ((flight.voyage() !== null) !== underWay) setUnderWay(!underWay);
+    if (me && room && !busy && !logOpen && !flight.piloting() && group.current) {
       for (const s of SPOTS) {
         // Whoever you are already facing keeps a little slack, so the prompt never flickers at the edge.
         const held = s.id === near?.id;
         const d = Math.hypot(me.x - s.x, me.z - s.z) - (held ? HOLD_M : 0);
-        if (d >= bestD || roomAt(s.x, s.z) !== room) continue;
+        if (d >= Math.min(bestD, s.reach ?? REACH_M) || roomAt(s.x, s.z) !== room) continue;
         // Only what you are facing, so E never answers for something behind.
         // Measured from you, not from the camera hanging back over your shoulder.
         const facing = (look.x * (s.x - me.x) + look.z * (s.z - me.z)) / (Math.hypot(look.x, look.z) * Math.hypot(me.x - s.x, me.z - s.z) || 1);
@@ -106,6 +147,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     if (best?.id !== near?.id) {
       setNear(best);
       setSaid(null);
+      setMeal(null);
       const r = remark.current;
       if (r && Date.now() - r.at < WALKED_OFF_MS) mind.react(r.who, r.topic, false);
       remark.current = null;
@@ -114,13 +156,17 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
       hold.current.spent = hold.current.down;
     }
     const h = hold.current;
-    if (best && best.id === near?.id && h.down && !h.spent) {
-      h.value = Math.min(1, h.value + Math.min(delta, 0.05) / HOLD_S);
+    const takes = near && isStation(near.id) ? STATION_S[near.id] : HOLD_S;
+    const held = !!best && best.id === near?.id && ready && h.down && !h.spent;
+    const now = held && near && isStation(near.id) ? near.id : null;
+    if (now !== working.current) onWork(working.current = now);
+    if (held) {
+      h.value = Math.min(1, h.value + Math.min(delta, 0.05) / takes);
       if (h.value === 1) {
         h.spent = true;
         act();
       }
-    } else if (h.value > 0) h.value = Math.max(0, h.value - (Math.min(delta, 0.05) / HOLD_S) * RELEASE_RATE);
+    } else if (h.value > 0) h.value = Math.max(0, h.value - (Math.min(delta, 0.05) / takes) * RELEASE_RATE);
     if (h.value !== progress) setProgress(h.value);
   });
 
@@ -142,7 +188,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     };
   }, []);
 
-  const label = !near ? '' : near.id === 'log' ? 'Hold to read the ship log' : said ? 'Hold for more' : `Hold to talk to ${near.name}`;
+  const label = !near ? '' : station ? station.label : near.id === 'log' ? 'Hold to read the ship log' : said ? 'Hold for more' : `Hold to talk to ${near.name}`;
   return (
     <group ref={group}>
       {near && (
@@ -155,7 +201,8 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
                 )) : <p>{near.name} nods. Crew dialogue is off in the ship log’s settings.</p>}
               </div>
             )}
-            <button
+            {meal && <p role="status" className="rounded-xl border border-[#6b5230] bg-[#1a130d]/90 px-3 py-2">{meal}</p>}
+            {!ready ? <p className="rounded-lg border border-[#6b5230]/70 bg-[#1a130d]/90 px-3 py-1.5 text-sm text-[#d2bf9f]">{label}</p> : <button
               type="button"
               onPointerDown={(e) => {
                 e.stopPropagation();
@@ -172,7 +219,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
             >
               <HoldProgressRing value={progress} />
               {label} <kbd className="hidden rounded border border-[#ffd9a0]/60 px-1.5 text-xs sm:inline">E</kbd>
-            </button>
+            </button>}
           </div>
         </Html>
       )}

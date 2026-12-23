@@ -43,7 +43,7 @@ export function ravenDeck(berth: () => Berth): DeckSurface {
     cameraReach(from, to, feet) {
       const a = at(from, feet);
       const b = a && at(to, feet);
-      return a && b ? shipCameraReach(a, b, a.y) : 1;
+      return a && b ? shipCameraReach(a, b, a.y, berth().rampLength === 0) : 1;
     },
   };
 }

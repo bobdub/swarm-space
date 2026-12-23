@@ -1768,6 +1768,19 @@ After tending: a ring fills and then they speak. They have a small mind of their
 this device: it hears the fish landed and the roof raised, finds what usually follows what, and
 leans toward the stories you stay for. The words are still written by hand; the choosing is learned.
 
+## December 24, 2026 — She leaves the ground
+Before tending: the caretaker asked to walk up to the front console, hold, and fly; and that a day aboard
+should begin with the flight: a shower, a meal, the engines, a word with someone, some exercise. Two days
+of food from the ship, and after that whatever you thought to bring. No field measurement was taken.
+
+After tending: she lifts, turns, hovers and comes down on open ground, and everyone standing in her goes
+too, wherever they stand. There is one of her for everybody; when a pilot falls silent she waits in the air
+for the next hand. Half the engine room is a shower now, and the crew's table made way for a treadmill.
+The sky stays blue a little higher than it did. Boundaries, stated plainly: she stops at the edge of the
+air, the tasks pay nothing, and a missed one costs nothing yet. Two worlds were flown side by side in a
+test, not by two people on two machines; and she was seen in a software-drawn Brain, so how she handles
+on a real screen is the caretaker's to judge.
+
 ## December 23, 2026 — The volcano keeps its word
 Before tending: the caretaker fell into the volcano and woke in the village as if nothing had happened, while a shark, a dragon, hunger or deep water would have left a ghost. No field measurement was taken.
 
