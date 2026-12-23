@@ -5,7 +5,7 @@
  * frame (`WORLD_GRID_ORIGIN_ANCHOR`), expressed in integer
  * WALL_PITCH-sized cells. One "box" = WALL_PITCH × WALL_PITCH.
  *
- * Two sources feed it:
+ * Three sources feed it:
  *   • Block claims (`landClaimsStore`) — one signed, peer-synced claim
  *     per grid block, made with the Boundary marker tool at
  *     `BOX_PRICE_SWARM` each. They are folded into rectangles here
@@ -14,8 +14,10 @@
  *     localStorage. A member's own private legacy plots are carried
  *     into block claims by `migrateLegacyPlots` so they sync too;
  *     dev-laid commons (roads) stay here, local, as before.
+ *   • The village pond (`pondLand`) — public land, the same everywhere.
  */
 import { WALL_PITCH, WORLD_GRID_ORIGIN_ANCHOR } from './buildGrid';
+import { pondPlots } from './pondLand';
 import {
   landClaimsVersion,
   listLandClaims,
@@ -163,7 +165,7 @@ function claimPlots(): LandPlot[] {
   return plots;
 }
 
-/** Everything that owns land in `ns`: block claims (global only) + legacy plots. */
+/** Everything that owns land in `ns`: block claims and the pond (global only) + legacy plots. */
 function read(ns?: string): LandPlot[] {
   const legacy = readLegacy(ns);
   if (!isGlobalNs(ns)) return legacy;
@@ -171,7 +173,7 @@ function read(ns?: string): LandPlot[] {
   // Signed block claims come first: lookups take the first match, so a
   // synced claim always outranks a local legacy plot over the same cell
   // (a legacy plot kept for a retried migration never splits ownership).
-  return claimed.length === 0 ? legacy : claimed.concat(legacy);
+  return claimed.concat(pondPlots(), legacy);
 }
 
 function readLegacy(ns?: string): LandPlot[] {

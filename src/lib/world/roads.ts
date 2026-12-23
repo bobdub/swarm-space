@@ -21,6 +21,7 @@ import {
   blockStatus, defaultClaimDeps, isWaterBlock, signAs, type ClaimDeps, type ClaimResult,
 } from '@/lib/world/boundaryMarker';
 import { underVillageBuilding } from '@/lib/world/structureRules';
+import { isPondPlot } from '@/lib/world/pondLand';
 import { siteToNormal } from '@/lib/world/structureFrame';
 import { blocksAcrossJoin, chordMetres, tangentDirection } from '@/lib/world/landGrid';
 import { buildingShape } from '@/lib/world/structureShape';
@@ -72,10 +73,11 @@ export async function layRoadBlock(
 ): Promise<ClaimResult> {
   const { cx, cz, ownerId } = input;
   if (!ownerId) return { ok: false, reason: 'Sign in to lay a road.' };
-  const { status } = blockStatus(cx, cz, ownerId, deps.isWater ?? isWaterBlock);
+  const { status, plot } = blockStatus(cx, cz, ownerId, deps.isWater ?? isWaterBlock);
   if (status === 'water') return { ok: false, reason: "A road can't cross water." };
   if (status === 'own') return { ok: false, reason: 'This block is your private land. A road can run up to it.' };
   if (status === 'foreign') return { ok: false, reason: 'This block belongs to another player.' };
+  if (isPondPlot(plot)) return { ok: false, reason: 'The village pond is public land. A road can run up to it.' };
   if (status === 'commons') return { ok: false, reason: 'There is already a road here.' };
   // Any corner or the middle under a wall: the road goes round, up to the door.
   for (const [dx, dz] of [[0.5, 0.5], [0.05, 0.05], [0.95, 0.05], [0.05, 0.95], [0.95, 0.95]]) {
