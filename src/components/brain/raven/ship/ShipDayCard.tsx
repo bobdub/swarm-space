@@ -1,5 +1,5 @@
 /**
- * ShipDayCard — your day aboard: the time by the village sun, the six tasks,
+ * ShipDayCard — your day aboard: the time by the village sun, the seven tasks,
  * when and where each is done, and how much food there still is. Shown while you are aboard and
  * under way; it folds down to one line.
  */
@@ -59,11 +59,11 @@ export function ShipDayCard({ raven, day, open, onToggle }: { raven: RavenFlight
       className="rounded-xl border border-[#4a3a26] bg-[#120e0b]/85"
     >
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex min-h-11 w-full items-center justify-between px-3">
-        <strong className="text-[#e9a94c]">Day {today.day} aboard <span className="font-normal tabular-nums text-[#d2bf9f]">{sayTime(clock.hour)}</span></strong>
+        <strong className="text-[#e9a94c]">Day {today.day} <span className="font-normal tabular-nums text-[#d2bf9f]">{sayTime(clock.hour)}</span></strong>
         <span className="flex items-center gap-1 tabular-nums">{done} of {TASKS.length}<Icon className="h-4 w-4" /></span>
       </button>
       {open && (
-        <div className="px-3 pb-3">
+        <div className="max-h-[min(26rem,40dvh)] overflow-y-auto overscroll-contain px-3 pb-3">
           <p className="mb-2 text-xs text-[#d2bf9f]">{PARTS[clock.part]} in the village</p>
           <ul className="space-y-1.5">
             {TASKS.map((t) => {

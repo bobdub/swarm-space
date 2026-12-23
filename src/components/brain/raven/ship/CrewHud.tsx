@@ -251,12 +251,12 @@ export function ReturnCard({ raven, mobile }: { raven: RavenFlight; mobile: bool
     <div
       data-raven-return=""
       data-no-look="true"
-      className="absolute left-1/2 z-[70] flex w-max -translate-x-1/2 items-center gap-1 rounded-xl border border-[#6b5230] bg-[#1a130d]/95 p-1 pl-3 text-sm text-[#f6ecd9]"
+      className="absolute left-1/2 z-[70] flex w-max max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-1 rounded-xl border border-[#6b5230] bg-[#1a130d]/95 p-1 pl-3 text-sm text-[#f6ecd9]"
       style={{ bottom: `calc(env(safe-area-inset-bottom, 0px) + ${mobile ? '16.5rem' : '5.5rem'})` }}
     >
-      The Raven is still under way
-      <button type="button" onClick={() => raven.comeBack()} className="ml-2 min-h-11 rounded-lg bg-[#c9983f] px-3 font-semibold text-[#1a130d]">Go back aboard</button>
-      <button type="button" aria-label="Stay here" onClick={() => raven.forgetPlace()} className="flex h-11 w-11 items-center justify-center text-[#d2bf9f]"><X className="h-4 w-4" /></button>
+      <span>The Raven is still under way</span>
+      <button type="button" onClick={() => raven.comeBack()} className="ml-2 min-h-11 shrink-0 rounded-lg bg-[#c9983f] px-3 font-semibold text-[#1a130d]">Go back aboard</button>
+      <button type="button" aria-label="Stay here" onClick={() => raven.forgetPlace()} className="flex h-11 w-11 shrink-0 items-center justify-center text-[#d2bf9f]"><X className="h-4 w-4" /></button>
     </div>
   );
 }

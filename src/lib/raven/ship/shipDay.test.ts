@@ -39,11 +39,11 @@ describe('the ship’s clock', () => {
 });
 
 describe('the ship’s day', () => {
-  it('has six tasks, each done once a day, and begins again at dawn', () => {
+  it('has seven tasks, each done once a day, and begins again at dawn', () => {
     const log = new ShipDayLog('u1');
     expect(log.complete('shower', T0)).toBe(false); // not under way
     expect(log.sync(T0, T0)).toBe('voyage');
-    expect(TASKS.map((t) => t.id)).toEqual(['eat', 'shower', 'exercise', 'engine', 'talk', 'sleep']);
+    expect(TASKS.map((t) => t.id)).toEqual(['eat', 'water', 'shower', 'exercise', 'engine', 'talk', 'sleep']);
     expect(log.complete('shower', T0)).toBe(true);
     expect(log.complete('shower', T0)).toBe(false);
     expect(log.sync(T0, at(1, 29))).toBeNull();
@@ -59,11 +59,11 @@ describe('the ship’s day', () => {
       const d = log.get()!;
       return TASKS.map((t) => `${t.id}:${taskState(d, t.id, shipClock(at(1, hour)).part)}`).join(' ');
     };
-    expect(states(9, false)).toBe('eat:open shower:open exercise:later engine:open talk:open sleep:later');
-    expect(states(9, true)).toBe('eat:done shower:open exercise:open engine:open talk:open sleep:later');
-    expect(states(14, true)).toBe('eat:done shower:missed exercise:open engine:open talk:open sleep:later');
-    expect(states(14, false)).toBe('eat:missed shower:missed exercise:missed engine:open talk:open sleep:later');
-    expect(states(20, true)).toBe('eat:done shower:missed exercise:missed engine:open talk:missed sleep:open');
+    expect(states(9, false)).toBe('eat:open water:open shower:open exercise:later engine:open talk:open sleep:later');
+    expect(states(9, true)).toBe('eat:done water:open shower:open exercise:open engine:open talk:open sleep:later');
+    expect(states(14, true)).toBe('eat:done water:open shower:missed exercise:open engine:open talk:open sleep:later');
+    expect(states(14, false)).toBe('eat:missed water:open shower:missed exercise:missed engine:open talk:open sleep:later');
+    expect(states(20, true)).toBe('eat:done water:open shower:missed exercise:missed engine:open talk:missed sleep:open');
     localStorage.clear();
     const log = under(at(1, 8));
     expect(log.complete('exercise', at(1, 9))).toBe(false); // not before breakfast

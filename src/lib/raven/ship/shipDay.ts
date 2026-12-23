@@ -1,5 +1,5 @@
 /**
- * shipDay — a day aboard The Raven: six things to do, each at its time of
+ * shipDay — a day aboard The Raven: seven things to do, each at its time of
  * day, and what there is to eat. It begins for everyone aboard when a pilot
  * takes the controls. Each player's own day is kept on their own device. It
  * is practice: nothing is earned, and missing a task costs nothing but a
@@ -8,8 +8,8 @@
  * The hours are the world's own, wherever she flies: the sun over the
  * village on the shared clock. A ship's day runs from one dawn to the next,
  * so a night is never cut in two. Breakfast and a shower before midday,
- * exercise once you have eaten and before night, a talk before night, the
- * engines at any time, and sleep once it is night. Sleep passes on the
+ * exercise once you have eaten and before night, a talk before night, water
+ * and the engines at any time, and sleep once it is night. Sleep passes on the
  * shared clock and nothing hurries it.
  *
  * The ship's stores hold two breakfasts for you, one a day. After that you
@@ -22,11 +22,12 @@ import { villageNoonSeconds } from '@/lib/brain/npc/villageSchedule';
 import { COOKABLE_FOODS, cookedTotals } from '@/lib/world/cooking';
 import type { StewPot } from './stewPot';
 
-export type TaskId = 'eat' | 'shower' | 'exercise' | 'engine' | 'talk' | 'sleep';
+export type TaskId = 'eat' | 'water' | 'shower' | 'exercise' | 'engine' | 'talk' | 'sleep';
 
 /** In the order of the day. */
 export const TASKS: ReadonlyArray<{ id: TaskId; label: string; when: string; where: string }> = [
   { id: 'eat', label: 'Eat breakfast', when: 'Morning', where: 'galley counter' },
+  { id: 'water', label: 'Drink water', when: 'Any time', where: 'galley tap' },
   { id: 'shower', label: 'Take a shower', when: 'Before midday', where: 'engine room, port side' },
   { id: 'exercise', label: 'Exercise', when: 'After breakfast, before night', where: 'gym' },
   { id: 'engine', label: 'Look after the engines', when: 'Any time', where: 'engine room valves' },
@@ -102,6 +103,7 @@ export function taskState(d: ShipDay, id: TaskId, part: DayPart): TaskState {
       if (part === 'night') return 'missed';
       return d.done.includes('eat') ? 'open' : part === 'morning' ? 'later' : 'missed';
     case 'talk': return part === 'night' ? 'missed' : 'open';
+    case 'water':
     case 'engine': return 'open';
     case 'sleep': return part === 'night' ? 'open' : 'later';
   }

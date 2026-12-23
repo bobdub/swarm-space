@@ -136,13 +136,16 @@ const box = (id: string, x: number, z: number, half: number, top: number): Solid
 
 /** The shared stew pot, on the stove. */
 export const STEW_POT_Z = -6.5;
+/** The sink, with drinking water at its tap. */
+export const SINK_Z = -8.5;
 /** Things to do aboard: stand within `reach` (m) of the spot, facing it, and hold. */
-export type StationId = 'pilot' | 'eat' | 'exercise' | 'shower' | 'engine' | 'home' | 'stew';
+export type StationId = 'pilot' | 'eat' | 'exercise' | 'shower' | 'engine' | 'home' | 'stew' | 'water';
 /** The button beside the back door that takes you home to the village. */
 export const HOME_BUTTON = { x: RAMP_HALF + 0.55, y: 1.35 } as const;
 export const STATIONS: ReadonlyArray<{ id: StationId; x: number; y: number; z: number; reach: number }> = [
   { id: 'pilot', x: 0, y: 1.75, z: -15.8, reach: 2.2 },
-  { id: 'eat', x: COUNTER.x0, y: 1.6, z: -7.6, reach: 1.7 },
+  { id: 'eat', x: COUNTER.x0, y: 1.6, z: -7.4, reach: 1.7 },
+  { id: 'water', x: COUNTER.x0, y: 1.6, z: SINK_Z, reach: 1.6 },
   { id: 'stew', x: COUNTER.x0, y: 1.6, z: STEW_POT_Z, reach: 1.5 },
   { id: 'exercise', x: TREADMILL.x, y: 1.55, z: TREADMILL.z0, reach: 1.6 },
   { id: 'shower', x: -3.4, y: 1.9, z: 13.5, reach: 1.7 },
@@ -165,7 +168,7 @@ export type BunkId = 'bunk0' | 'bunk1' | 'bunk2' | 'bunk3' | 'bunk4' | 'bunk5';
 export const BUNK_SPOTS: ReadonlyArray<{ id: BunkId; x: number; y: number; z: number; reach: number; lie: { x: number; z: number }; up: { x: number; z: number } }> =
   [1, -1].flatMap((side, s) => BUNKS_Z.map((z, i) => ({
     id: `bunk${s * 3 + i}` as BunkId, x: side * BUNK.inner, y: 1.2, z, reach: 1.4,
-    lie: { x: side * (BUNK.inner + hullHalfWidthAt(z)) / 2, z: z - 0.85 },
+    lie: { x: side * (BUNK.inner + hullHalfWidthAt(z)) / 2, z: z - 0.6 },
     up: { x: side * (BUNK.inner - 0.4), z },
   })));
 /** Where the pilot's feet are held, between the seat and the console. */

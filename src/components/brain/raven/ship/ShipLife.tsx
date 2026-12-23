@@ -41,7 +41,7 @@ const isPost = (id: Spot['id']): id is PostId => POST_SPOTS.some((s) => s.id ===
 const isBunk = (id: Spot['id']): id is BunkId => BUNK_SPOTS.some((s) => s.id === id);
 const POST_S = 0.8;
 /** How long (s) each station takes. */
-const STATION_S: Record<StationId, number> = { pilot: 0.8, eat: 2, shower: 5, engine: 5, exercise: 8, stew: 0.6, home: 1.2 };
+const STATION_S: Record<StationId, number> = { pilot: 0.8, eat: 2, shower: 5, engine: 5, exercise: 8, water: 1.5, stew: 0.6, home: 1.2 };
 const isStation = (id: Spot['id']): id is StationId => id in STATION_S;
 interface Offer { label: string; ready: boolean }
 const offer = (label: string): Offer => ({ label, ready: true });
@@ -62,6 +62,7 @@ function stationOffer(id: StationId, day: ShipDay | null, underWay: boolean, tak
   const state = taskState(day, id, part);
   switch (id) {
     case 'shower': return state === 'open' ? offer('Hold to take a shower') : closed(state === 'done' ? 'Showered today' : 'Showers are before midday');
+    case 'water': return state === 'open' ? offer('Hold to drink water') : closed('You have had your water today');
     case 'engine': return state === 'open' ? offer('Hold to look after the engines') : closed('Engines looked after today');
     case 'exercise':
       return state === 'open' ? offer('Hold to exercise')
@@ -103,6 +104,9 @@ function ShareFood({ pot, bowls }: { pot: StewPot; bowls: number }) {
 /** How close (m) you must stand, in the same room. */
 const REACH_M = 2.6;
 const HOLD_M = 0.4;
+/** Between two within reach: how far (m) off to the side counts against one, and how much the one already offered is favoured. */
+const ASIDE_M = 1.2;
+const KEEP_M = 0.15;
 /** The open log closes once you are this far (m) from its stand. */
 const LOG_LEAVE_M = 4.5;
 /** How long (s) to hold before they speak, and how fast the ring empties when you let go. */
@@ -191,7 +195,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     const me = whereAmI();
     if (logOpen && (!me || Math.hypot(me.x - LOG_SCREEN.x, me.z - LOG_SCREEN.z) > LOG_LEAVE_M)) onCloseLog();
     let best: Spot | null = null;
-    let bestD = REACH_M;
+    let bestScore = Infinity;
     const room = me && roomAt(me.x, me.z);
     // Which way you are looking, in the ship frame.
     if (group.current) camera.getWorldDirection(look).applyQuaternion(group.current.getWorldQuaternion(turn).invert());
@@ -207,16 +211,19 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     if (me && room && !busy && !logOpen && !flight.piloting() && !flight.crew.myBunk() && group.current) {
       for (const s of SPOTS) {
         if (s.id === mine) continue;
-        // Whoever you are already facing keeps a little slack, so the prompt never flickers at the edge.
         const held = s.id === near?.id;
-        const d = Math.hypot(me.x - s.x, me.z - s.z) - (held ? HOLD_M : 0);
-        if (d >= Math.min(bestD, s.reach ?? REACH_M) || roomAt(s.x, s.z) !== room) continue;
+        const away = Math.hypot(me.x - s.x, me.z - s.z);
+        // Whoever you are already facing keeps a little slack, so the prompt never flickers at the edge.
+        if (away - (held ? HOLD_M : 0) >= (s.reach ?? REACH_M) || roomAt(s.x, s.z) !== room) continue;
         // Only what you are facing, so E never answers for something behind.
         // Measured from you, not from the camera hanging back over your shoulder.
-        const facing = (look.x * (s.x - me.x) + look.z * (s.z - me.z)) / (Math.hypot(look.x, look.z) * Math.hypot(me.x - s.x, me.z - s.z) || 1);
+        const facing = (look.x * (s.x - me.x) + look.z * (s.z - me.z)) / (Math.hypot(look.x, look.z) * away || 1);
         if (facing < (held ? 0.3 : 0.6)) continue;
+        // Side by side on the galley counter, the one straight ahead wins.
+        const score = away + (1 - facing) * ASIDE_M - (held ? KEEP_M : 0);
+        if (score >= bestScore) continue;
         best = s;
-        bestD = d;
+        bestScore = score;
       }
     }
     if (best?.id !== near?.id) {
@@ -246,7 +253,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     if (h.value !== progress) setProgress(h.value);
   });
 
-  const press = () => { hold.current.down = true; };
+  const press = () => { hold.current.down = true; hold.current.spent = false; };
   const release = () => { hold.current.down = false; hold.current.spent = false; };
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
@@ -257,10 +264,15 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     window.addEventListener('keydown', onDown);
     window.addEventListener('keyup', onUp);
     window.addEventListener('blur', release);
+    // A finished task takes its button away from under the finger: the letting go is heard here.
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
     return () => {
       window.removeEventListener('keydown', onDown);
       window.removeEventListener('keyup', onUp);
       window.removeEventListener('blur', release);
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
     };
   }, []);
 

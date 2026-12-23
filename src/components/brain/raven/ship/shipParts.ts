@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import {
   BOW_Z, BULKHEADS, BULKHEAD_T, BUNK, BUNKS_Z, BUNK_DOOR, CEILING, CHEST, CONSOLE, CORRIDOR_T, CORRIDOR_X,
   BASIN, COUNTER, DESK, DOOR_H, DOOR_HALF, HOME_BUTTON, HULL_STATIONS, LOG_SCREEN, PILOT_SEAT, RAMP_HALF, RAMP_RAIL_ABOVE, RAMP_SLOPE,
-  REACTORS, REACTOR_R, SHOWER, SIDE_CONSOLE, STERN_Z, STEW_POT_Z, TREADMILL, VALVES, WALL_PANEL, WALL_T, WEIGHTS, hullHalfWidthAt,
+  REACTORS, REACTOR_R, SHOWER, SIDE_CONSOLE, SINK_Z, STERN_Z, STEW_POT_Z, TREADMILL, VALVES, WALL_PANEL, WALL_T, WEIGHTS, hullHalfWidthAt,
 } from '@/lib/raven/ship/shipLayout';
 import { BELLY_T } from '@/lib/raven/ship/berth';
 import { ball, box, loft, place, tube, type Part, type V3 } from './bake';
@@ -205,7 +205,7 @@ function shell(glass: Glass[]): Part[] {
     if (side === 1) {
       const { x, y } = HOME_BUTTON;
       parts.push(
-        box([0.5, 0.86, 0.05], PLATE, [x, y + 0.08, STERN_Z - 0.025]),
+        box([0.7, 0.86, 0.05], PLATE, [x, y + 0.08, STERN_Z - 0.025]),
         tube(0.17, 0.17, 0.05, BRASS, [x, y, STERN_Z - 0.06], [Math.PI / 2, 0, 0]),
         tube(0.125, 0.135, 0.07, '#ff6a3a', [x, y, STERN_Z - 0.1], [Math.PI / 2, 0, 0], 'glow'),
       );
@@ -325,9 +325,10 @@ function galley(): Part[] {
     box([w, t - 0.06, len], '#5b4431', [x, (t - 0.06) / 2, mid]),
     box([w + 0.08, 0.06, len + 0.06], '#b58a5a', [x - 0.03, t - 0.03, mid]),
     // Sink and tap
-    box([0.5, 0.02, 0.75], STEEL, [x, t + 0.005, -8.2]),
-    tube(0.02, 0.02, 0.32, STEEL, [x + 0.28, t + 0.16, -8.2]),
-    box([0.24, 0.03, 0.03], STEEL, [x + 0.17, t + 0.31, -8.2]),
+    box([0.5, 0.02, 0.75], STEEL, [x, t + 0.005, SINK_Z]),
+    tube(0.02, 0.02, 0.32, STEEL, [x + 0.28, t + 0.16, SINK_Z]),
+    box([0.24, 0.03, 0.03], STEEL, [x + 0.17, t + 0.31, SINK_Z]),
+    tube(0.045, 0.035, 0.13, '#bfe4ee', [x - 0.33, t + 0.065, SINK_Z + 0.2]),
     // Stove, a ring alight and a kettle
     box([0.62, 0.04, 1.05], '#171310', [x, t + 0.02, -6.2]),
     { shape: new THREE.TorusGeometry(0.12, 0.022, 6, 20), colour: '#59b4ff', at: [x, t + 0.05, -5.95], turn: [Math.PI / 2, 0, 0], finish: 'glow' },
