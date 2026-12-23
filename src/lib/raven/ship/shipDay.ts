@@ -18,7 +18,7 @@
  */
 import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
 import { eatFromBag, eatServed, getLife } from '@/lib/brain/life/lifeStore';
-import { villageNoonSeconds } from '@/lib/brain/npc/villageSchedule';
+import { getWorldClock, worldMinuteAt } from '@/lib/time/worldClock';
 import { COOKABLE_FOODS, cookedTotals } from '@/lib/world/cooking';
 import type { StewPot } from './stewPot';
 
@@ -59,9 +59,10 @@ export interface ShipClock {
 }
 
 export function shipClock(now: number): ShipClock {
-  const days = (now - villageNoonSeconds()) / GAME_DAY_SECONDS + (MIDDAY_H - DAWN_H) / 24;
-  const dawn = Math.floor(days);
-  const hour = ((days - dawn) * 24 + DAWN_H) % 24;
+  // The same minute the clock on the bridge shows.
+  const { hour: h, minute } = getWorldClock(now);
+  const hour = h + minute / 60;
+  const dawn = Math.floor((worldMinuteAt(now) - DAWN_H * 60) / (24 * 60));
   const part = hour < DAWN_H || hour >= NIGHT_H ? 'night' : hour < MIDDAY_H ? 'morning' : 'afternoon';
   return { hour, part, dawn };
 }

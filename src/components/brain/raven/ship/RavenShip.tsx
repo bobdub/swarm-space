@@ -9,6 +9,7 @@ import { useFrame } from '@react-three/fiber';
 import type { CabinScene } from '@/lib/raven/boarding';
 import { groundUnderShip, type Berth } from '@/lib/raven/ship/berth';
 import { BULKHEADS, BULKHEAD_T, CEILING, CREW_SPOTS, DOOR_H, HOME_BUTTON, LOG_SCREEN, RAMP_HALF, SHIP_ROOMS, SHOWER, SIDE_CONSOLE, STERN_Z, WALL_PANEL, WALL_T, hullHalfWidthAt } from '@/lib/raven/ship/shipLayout';
+import { WorldClockFace } from '@/components/brain/WorldClockFace';
 import { bake, type Finish, type Part, type V3 } from './bake';
 import { crewParts } from './crewParts';
 import { LOG_TURN, SHOWER_HEAD, chestParts, flyingParts, landingParts, shipParts } from './shipParts';
@@ -119,6 +120,10 @@ export function RavenShip({ landed, scene, motion, showering }: { landed: Berth 
       <Sign text="LOOKOUT" at={[SIDE_CONSOLE.inner - 0.02, 0.66, -13.6]} width={0.7} turnY={-Math.PI / 2} />
       <Sign text="VILLAGE" at={[HOME_BUTTON.x, HOME_BUTTON.y + 0.32, STERN_Z - 0.075]} width={0.62} turnY={Math.PI} />
       <LogPage />
+      {/* The ship's chronometer: on the bridge, beside the door to the galley, where the log screen does not hide it from the pilot. */}
+      <group position={[1.72, 2.05, BULKHEADS[0] - BULKHEAD_T / 2 - 0.05]} rotation-y={Math.PI}>
+        <WorldClockFace width={0.95} look="ship" />
+      </group>
       {CREW_SPOTS.map((c, i) => (
         <group key={c.id} position={[c.x, c.y, c.z]} rotation-y={c.turn} name={`crew-${c.id}`}>
           <Breathing motion={motion} phase={i * 1.3}>

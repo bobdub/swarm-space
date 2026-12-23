@@ -15,6 +15,7 @@ import {
   COUNTER_COLOR, COUNTER_TOP_COLOR, TABLE_COLOR, STOOL_COLOR, COUNTER_LEN, COUNTER_DEPTH, COUNTER_H, COUNTER_FORWARD, COUNTER_COLLIDER_R, STOOL_R, STOOL_H, STOOL_FORWARD, DARTS_H, DARTS_R, CARD_TABLE_R, CARD_TABLE_H, TABLE_R, TABLE_H,
 } from '@/components/brain/BarFurniture';
 import { BarSignArt, DonorLeaderboardBoard, BAR_SIGN_ASPECT } from '@/components/brain/BarSignage';
+import { WorldClockFace } from '@/components/brain/WorldClockFace';
 import { StarChartBoard } from '@/components/brain/StarChartBoard';
 import { setIndoors } from '@/lib/brain/starHuntStore';
 import { useFrame } from '@react-three/fiber';
@@ -76,6 +77,12 @@ const DONOR_H = 2.8;
 export const DONOR_RIGHT = -HALF_W + 2.75;
 /** Turns the board's face (local +Z) to −forward, south into the room. */
 export const DONOR_BOARD_YAW = Math.PI;
+/**
+ * The clock and calendar hang on the back wall in the east corner, as far
+ * from the middle as the donor board is on the other side, and face the door.
+ */
+export const CLOCK_RIGHT = HALF_W - 2.75;
+const CLOCK_W = 1.9;
 /**
  * The four star charts (one per constellation, for the star hunt) hang in a
  * 2 × 2 grid on the west wall in the games nook, to the left of the
@@ -244,6 +251,9 @@ export const SurfaceBar = memo(function SurfaceBar({
   // Donor leaderboard on the back wall behind the card table, facing the door.
   const donorBlockId = `${id}:donors:${anchorPeerId}`;
   const donorBodyId = `bar-donors:${donorBlockId}`;
+  // The world clock and calendar, on the back wall across from the donor board.
+  const clockBlockId = `${id}:clock:${anchorPeerId}`;
+  const clockBodyId = `bar-clock:${clockBlockId}`;
   // The four star charts for the star hunt, beside the dartboard facing into the room.
   const starsBlockId = `${id}:stars:${anchorPeerId}`;
   const starsBodyId = `bar-stars:${starsBlockId}`;
@@ -446,6 +456,17 @@ export const SurfaceBar = memo(function SurfaceBar({
       meta: { width: DONOR_W, height: DONOR_H },
     });
     engine.placeBlock({
+      id: clockBlockId,
+      kind: 'bar-clock',
+      anchorPeerId,
+      rightOffset: rightOffset + CLOCK_RIGHT,
+      forwardOffset: forwardOffset + HALF_D - WALL_T / 2 - 0.08,
+      upOffset: 2.0,
+      mass: 4,
+      basin: 0,
+      meta: { width: CLOCK_W },
+    });
+    engine.placeBlock({
       id: starsBlockId,
       kind: 'bar-stars',
       anchorPeerId,
@@ -501,12 +522,13 @@ export const SurfaceBar = memo(function SurfaceBar({
       engine.removeBlock(signBlockId, 'bar-sign');
       engine.removeBlock(outSignBlockId, 'bar-sign');
       engine.removeBlock(donorBlockId, 'bar-donors');
+      engine.removeBlock(clockBlockId, 'bar-clock');
       engine.removeBlock(starsBlockId, 'bar-stars');
       engine.removeBlock(screenBlockId, 'pub-screen');
       for (const seat of loungeSeats) engine.removeBlock(seat.blockId, 'pub-sofa');
       for (const m of mirrors) engine.removeBlock(m.blockId, 'bar-mirror');
     };
-  }, [blocks, anchorPeerId, rightOffset, forwardOffset, roofBlockId, furniture, counterColliders, signBlockId, outSignBlockId, donorBlockId, starsBlockId, screenBlockId, loungeSeats, mirrors]);
+  }, [blocks, anchorPeerId, rightOffset, forwardOffset, roofBlockId, furniture, counterColliders, signBlockId, outSignBlockId, donorBlockId, clockBlockId, starsBlockId, screenBlockId, loungeSeats, mirrors]);
 
   return (
     <>
@@ -649,6 +671,13 @@ export const SurfaceBar = memo(function SurfaceBar({
           // Inside face of the back wall, turned to face south toward the door.
           <group rotation={[0, DONOR_BOARD_YAW, 0]}>
             <DonorLeaderboardBoard width={DONOR_W} height={DONOR_H} />
+          </group>
+        )}
+      </BuilderBlockView>
+      <BuilderBlockView bodyId={clockBodyId}>
+        {() => (
+          <group rotation={[0, DONOR_BOARD_YAW, 0]}>
+            <WorldClockFace width={CLOCK_W} look="tavern" />
           </group>
         )}
       </BuilderBlockView>
