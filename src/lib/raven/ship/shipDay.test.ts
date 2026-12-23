@@ -3,8 +3,7 @@ import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
 import { villageNoonSeconds, villageSolarHour } from '@/lib/brain/npc/villageSchedule';
 import { _resetLifeForTest, bindLifeUser, damageLife, getLife, heldFood, isGhost, mendLife, passLife, spendFood, tickLife } from '@/lib/brain/life/lifeStore';
 import { recordHarvest, getHarvested } from '@/lib/remix/harvestedInventory';
-import { SLEEP_MEND_PER_S, SLEEP_S, ShipDayLog, TASKS, dayAboard, shipClock, shipMealsLeft, taskState } from './shipDay';
-import { EMPTY_HEALTH_PER_S } from './supplies';
+import { SLEEP_S, ShipDayLog, TASKS, dayAboard, liveAboard, shipClock, shipMealsLeft, taskState } from './shipDay';
 import { StewPot } from './stewPot';
 
 /** Shared-clock second of an hour on the `n`th day (dawn to dawn: hours 24..30 are after midnight). */
@@ -176,18 +175,19 @@ describe('sleeping', () => {
 
   it('mends Health, but slower than hunger or an empty ship takes it', () => {
     damageLife(500, 'shark');
-    /** Ten minutes asleep, looked in on now and then. */
-    const night = (without: boolean) => {
+    /** Ten minutes asleep, looked in on every `step` seconds. */
+    const night = (gone: number, step: number) => {
       const before = getLife().health;
-      for (let i = 0; i < 60; i++) {
-        passLife(10);
-        if (without) damageLife(EMPTY_HEALTH_PER_S * 10, 'ship');
-        mendLife(SLEEP_MEND_PER_S * 10);
-      }
+      for (let t = 0; t < 600; t += step) liveAboard(step, gone, true, true);
       return getLife().health - before;
     };
-    expect(night(false)).toBeCloseTo(120, 0);
-    expect(night(true)).toBeCloseTo(-120, 0);
+    expect(night(0, 0.5)).toBeCloseTo(120, 0);
+    expect(night(1, 0.5)).toBeCloseTo(-120, 0);
+    expect(night(1, 60)).toBeCloseTo(-120, 0);
+    // Close to the end, one long look kills nobody that short ones would not.
+    damageLife(getLife().health - 20, 'shark');
+    liveAboard(60, 1, true, true);
+    expect(getLife().health).toBeCloseTo(8, 0);
     passLife(60_000); // days without a meal
     expect(isGhost()).toBe(true);
   });

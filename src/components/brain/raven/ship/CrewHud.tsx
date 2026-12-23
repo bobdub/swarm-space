@@ -8,14 +8,14 @@ import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import { getMapLandmarks, type MapLandmark } from '@/lib/brain/mapLandmarks';
-import { MAX_TICK_S, mendLife, passLife } from '@/lib/brain/life/lifeStore';
+import { mendLife } from '@/lib/brain/life/lifeStore';
 import { moveInput } from '@/lib/brain/moveInput';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import {
   CREW_MAX, LIFE_SUPPORT_PER_S, POSTS, bearingTo, postName, sayBearing, saySight, sightOf, type CrewMember, type PostId,
 } from '@/lib/raven/ship/crew';
 import { WORLDS } from '@/lib/raven/ship/worlds';
-import { SLEEP_MEND_PER_S, type ShipDayLog } from '@/lib/raven/ship/shipDay';
+import { type ShipDayLog } from '@/lib/raven/ship/shipDay';
 import { sayAsleep } from './ShipDayCard';
 import type { Purse } from '@/lib/raven/ship/purse';
 import type { PilotNote, RavenFlight } from '@/lib/raven/ship/flight';
@@ -233,7 +233,7 @@ export const SLEEP_LOOK_MAX_S = 90;
  * Asleep in a bunk: the shared clock passes, Health slowly mends, and you see
  * what the day has earned. Nothing wakes you: you sleep until you get up, and
  * whatever the ship or your stomach lacks goes on costing you more than sleep
- * gives back, whether the page is in view or not. The time slept is the time that really went by, so nothing hurries it.
+ * gives back, whether the page is in view or not (`useSurvival`). The time slept is the time that really went by, so nothing hurries it.
  */
 export function SleepPanel({ raven, day, purse, mobile }: { raven: RavenFlight; day: ShipDayLog; purse: Purse; mobile: boolean }) {
   useSyncExternalStore(purse.subscribe, purse.get);
@@ -249,9 +249,6 @@ export function SleepPanel({ raven, day, purse, mobile }: { raven: RavenFlight; 
       last = now;
       lastReal = real;
       if (raven.voyage() === null) return getUp();
-      // No frames, no hunger: the scene is not counting this time (`LifeMetricsDriver`).
-      if (document.visibilityState === 'hidden' || slept > MAX_TICK_S) passLife(slept);
-      mendLife(SLEEP_MEND_PER_S * slept);
       day.sleep(slept, now);
       setAsleep((s) => s + slept);
       if (Math.hypot(moveInput.fwd, moveInput.right) > 0.5) getUp();

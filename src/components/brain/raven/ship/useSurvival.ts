@@ -8,10 +8,9 @@
 import { useEffect } from 'react';
 import { toast } from 'sonner';
 import { getEarthPoseTime } from '@/lib/brain/earth';
-import { damageLife } from '@/lib/brain/life/lifeStore';
 import type { RavenFlight } from '@/lib/raven/ship/flight';
-import { shipMealsLeft, type ShipDayLog } from '@/lib/raven/ship/shipDay';
-import { EMPTY_HEALTH_PER_S, SUPPLIES, SUPPLY_LOW } from '@/lib/raven/ship/supplies';
+import { liveAboard, shipMealsLeft, type ShipDayLog } from '@/lib/raven/ship/shipDay';
+import { SUPPLIES, SUPPLY_LOW } from '@/lib/raven/ship/supplies';
 import { totalCookedServings } from '@/lib/world/cooking';
 import { SLEEP_LOOK_MAX_S } from './CrewHud';
 
@@ -50,8 +49,10 @@ export function useSurvival(raven: RavenFlight, day: ShipDayLog, toVillage: () =
         return;
       }
       aboardFor += dt;
+      const gone = aboardFor < SETTLE_S ? [] : raven.runOut(now);
+      const unseen = !inView || dt > MAX_STEP_S;
+      if (inView || asleep) liveAboard(dt, gone.length, asleep, unseen);
       if (aboardFor < SETTLE_S) return;
-      const gone = raven.runOut(now);
       for (const s of SUPPLIES) {
         const level = raven.level(s.id, now);
         const state = raven.openToAir() || level > SUPPLY_LOW ? 0 : level > 0 ? 1 : 2;
@@ -59,7 +60,6 @@ export function useSurvival(raven: RavenFlight, day: ShipDayLog, toVillage: () =
       }
       const meals = shipMealsLeft(day.get()!) + raven.pot.bowls() + totalCookedServings();
       tell('food', meals ? 0 : 1, 'There is no food left for you', 'Put some in the stew pot, or land and find some.');
-      if (gone.length && (inView || asleep)) damageLife(EMPTY_HEALTH_PER_S * gone.length * dt, 'ship');
     };
     look();
     const id = window.setInterval(look, LOOK_MS);

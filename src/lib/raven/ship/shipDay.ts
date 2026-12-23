@@ -21,10 +21,11 @@
  * fed at any hour. A ghost who has seen two dawns without eating is taken home.
  */
 import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
-import { eatFromBag, eatServed, getLife } from '@/lib/brain/life/lifeStore';
+import { damageLife, eatFromBag, eatServed, getLife, mendLife, passLife } from '@/lib/brain/life/lifeStore';
 import { getWorldClock, worldMinuteAt } from '@/lib/time/worldClock';
 import { COOKABLE_FOODS, cookedTotals } from '@/lib/world/cooking';
 import type { StewPot } from './stewPot';
+import { EMPTY_HEALTH_PER_S } from './supplies';
 
 export type TaskId = 'eat' | 'water' | 'shower' | 'exercise' | 'engine' | 'talk' | 'sleep' | 'morning';
 
@@ -55,6 +56,19 @@ const HOUR_S = GAME_DAY_SECONDS / 24;
 export const SLEEP_S = HOUR_S;
 /** Health (of 1000) that sleep gives back each second: always less than hunger, or any one thing the ship runs out of, takes. */
 export const SLEEP_MEND_PER_S = 0.2;
+
+/**
+ * `seconds` aboard with `gone` of air, power and heat run out. Asleep, what sleep gives and what the ship
+ * takes are weighed together, so a long step (a page out of view) comes to the same as many short ones.
+ * `unseen`: the scene drew no frames in that time, so it counted no hunger.
+ */
+export function liveAboard(seconds: number, gone: number, asleep: boolean, unseen: boolean): void {
+  if (asleep && unseen) passLife(seconds);
+  const mend = asleep && getLife().hunger > 0 ? SLEEP_MEND_PER_S : 0;
+  const net = (mend - EMPTY_HEALTH_PER_S * gone) * seconds;
+  if (net < 0) damageLife(-net, 'ship');
+  else mendLife(net);
+}
 
 /** The ship has this many breakfasts for you. */
 export const SHIP_MEALS = 2;
