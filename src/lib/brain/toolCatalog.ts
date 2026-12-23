@@ -19,8 +19,9 @@ import { ELEMENT_COLORS, blendColor } from '@/lib/virtualHub/compoundCatalog';
  * `claim` is the Boundary marker: it marks land instead of striking anything.
  * `gather` is a sickle-style tool forged in the Lab: it forages herbs,
  * flowers, fibre, fruit and honey, like the bucket does for water.
+ * `fish` is the Fishing Rod: it casts from the shore (`sea/handRod.ts`).
  */
-export type ToolActionKind = 'whittle' | 'chop' | 'dig' | 'mine' | 'gather' | 'claim';
+export type ToolActionKind = 'whittle' | 'chop' | 'dig' | 'mine' | 'gather' | 'claim' | 'fish';
 
 export interface ToolPart {
   role: 'handle' | 'head' | 'binding';
@@ -210,6 +211,20 @@ const SPECS: ToolSpec[] = [
     width: 0.06, depth: 0.06, height: 0.9,
     headAspect: 1.0,
   },
+  {
+    // Fishing rod — an ash pole, an iron hook and a silk line. It never
+    // strikes; near water it casts (`sea/handRod.ts`).
+    id: 'tool_fishing_rod',
+    label: 'Fishing Rod',
+    actionKind: 'fish',
+    parts: [
+      { role: 'handle',  symbol: 'C',  count: 10 },
+      { role: 'head',    symbol: 'Fe', count: 1 },
+      { role: 'binding', symbol: 'N',  count: 1 },
+    ],
+    width: 0.05, depth: 0.05, height: 1.8,
+    headAspect: 1.0,
+  },
 ];
 
 const TOOLS: Tool[] = SPECS.map((s) => {
@@ -245,6 +260,7 @@ export const STONE_HAND_TOOL_IDS: ReadonlySet<string> = new Set([
   'tool_pick_stone',
   // Not stone, but held the same way: it goes straight into the hand.
   'tool_pick_prospector',
+  'tool_fishing_rod',
 ]);
 
 export function isStoneHandTool(id: string | null | undefined): boolean {

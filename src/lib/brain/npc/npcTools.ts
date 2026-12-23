@@ -54,14 +54,15 @@ export interface LooseTool {
 
 /**
  * The kind of a holdable tool prefab, or null for anything NPCs leave
- * alone (the Boundary Marker claims land, the fire pit is built, not
+ * alone (the Boundary Marker claims land, a Fishing Rod is a player's, the fire pit is built, not
  * carried, and blocks are not tools).
  */
 export function toolKindOf(prefabId: string): NpcToolKind | null {
   if (prefabId === FIRE_PIT_ID) return null;
   const tool = getToolAny(prefabId);
   if (tool) {
-    if (tool.actionKind === 'claim') return null;
+    // Claiming land and fishing are the players' own work.
+    if (tool.actionKind === 'claim' || tool.actionKind === 'fish') return null;
     // A forged sickle forages; NPCs carry it home like a bucket.
     if (tool.actionKind === 'gather') return 'carry';
     return tool.actionKind;

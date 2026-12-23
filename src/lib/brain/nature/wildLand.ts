@@ -34,6 +34,7 @@ import { BEACH_TOP_M } from '../beach';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '../volcanoOrgan';
 import { getBuilderBlockEngine } from '../builderBlockEngine';
 import { NATURE_CATALOG } from './natureCatalog';
+import { hasClearedGround, isGroundCleared } from './clearedGround';
 import { HEN_EVENT_TTL_MS, WILD_ANCHOR_PREFIX, listNatureEvents } from '@/lib/world/natureEventsStore';
 import { STUMP_FADE_MS, TOPPLE_MS, clearTreeChop, isTreeFelled, markTreeFelled } from '@/lib/world/treeChopStore';
 
@@ -297,6 +298,12 @@ const loaded = new Map<number, Set<string>>();
 /** Body id → when this player took it (gathered or broke it). */
 let taken: Map<string, number> | null = null;
 /** True while this module itself removes a block (not a harvest). */
+/** Earth-local unit normal a piece stands on. */
+function pieceNormal(p: WildPatch, piece: WildPiece): Vec3 {
+  const at = (k: 0 | 1 | 2) => p.normal[k] * EARTH_RADIUS + p.right[k] * piece.x + p.forward[k] * piece.z;
+  return normalize([at(0), at(1), at(2)]);
+}
+
 let selfRemoving = false;
 let unsubEngine: (() => void) | null = null;
 
@@ -426,7 +433,8 @@ export function syncWildLand(viewer: Vec3, now = Date.now(), maxNewPatches = Inf
     if (!ids) { ids = new Set(); loaded.set(i, ids); }
     for (const piece of patch.pieces) {
       const bodyId = `${piece.kind}:${piece.id}`;
-      const state = pieceState(bodyId, piece.kind, fells, now);
+      const built = hasClearedGround() && isGroundCleared(pieceNormal(patch, piece), piece.kind);
+      const state = built ? 'gone' : pieceState(bodyId, piece.kind, fells, now);
       const present = engine.getBlock(bodyId) !== undefined;
       if (state === 'gone') {
         if (present) {

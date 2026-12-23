@@ -41,7 +41,8 @@ export const MATERIALS: MaterialDef[] = [
 /**
  * Gathered goods that are not building materials: kept in the bag under
  * `good:` keys (see `harvestedInventory`), shown in the Gathered tally and
- * traded at the Trading Stand, never spent on builds.
+ * traded at the Trading Stand. A build costs them only where its prefab says
+ * so (`goodCost`, `extraGoods`).
  */
 export type GatheredGoodId =
   | 'honey' | 'egg' | 'chicken' | 'fish' | 'shark' | 'gem'
@@ -185,6 +186,8 @@ export function prefabCostFor(prefab: Prefab): MaterialCost {
     const units = Math.ceil((atoms[m.id] * size) / ATOMS_PER_UNIT[m.id]);
     if (units > 0) cost[m.id] = units;
   }
+  // Gathered goods a piece needs besides its materials (clay, salt, honey).
+  if (prefab.extraGoods) Object.assign(cost, prefab.extraGoods);
   return cost;
 }
 

@@ -51,38 +51,18 @@ import { recordPlayerHarvest } from '@/lib/world/playerHarvest';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import { toast } from 'sonner';
 import {
-  BITE_WINDOW_S,
-  FIGHT_MISSES,
   castOrReel,
-  getFishing,
-  markerAt,
   setFishingReward,
   setSharkCheck,
-  subscribeFishing,
-  type FishingState,
 } from '@/lib/brain/sea/fishing';
 import { crewedBoatStuck, fishingDepth, fishingSchoolNear, fishingShark, fishingSharkStillThere, pushOffMyBoat } from '@/lib/brain/sea/villageBoat';
 import { recordSharkCaught } from '@/lib/brain/sea/sharks';
+import { handRodSharkStillThere } from '@/lib/brain/sea/handRod';
+import { FightBar, castLabel, castText, fishingLine, useFishing } from './FishingHud';
 
 /** The one press at a rod: cast, hook, strike or wind in. */
 function rodPress(): void {
   castOrReel(getEarthPoseTime(), fishingDepth(), fishingSchoolNear(), fishingShark());
-}
-
-function useFishing(): FishingState {
-  const [f, setF] = useState<FishingState>({ ...getFishing() });
-  useEffect(() => subscribeFishing(() => setF({ ...getFishing() })), []);
-  return f;
-}
-
-function fishingLine(f: FishingState): string {
-  const shark = f.on === 'shark';
-  if (f.phase === 'caught') return shark ? 'Shark +1' : 'Fish +1';
-  if (f.phase === 'missed') return 'It got away.';
-  if (f.phase === 'bite') return shark ? 'Shark bite!' : 'Fish bite!';
-  if (f.phase === 'fight') return shark ? 'Shark · reeling' : 'Fish · reeling';
-  if (f.phase === 'waiting') return f.tooFast ? 'Too fast · slow down' : 'Waiting for a bite';
-  return 'Line ready';
 }
 
 export function useCrewRole(): CrewRole | null {
@@ -104,61 +84,6 @@ function toggleAnchor(): void {
   setAnchor(down);
   if (down) toast.message('Anchor down', { description: 'She will wait here. Jump over the side to swim ashore, and climb back aboard by the ladder.', id: 'anchor' });
   else toast.message('Anchor up', { id: 'anchor' });
-}
-
-/** The reeling fight: strike while the marker is inside the gold zone. */
-function FightBar({ fishing, mobile }: { fishing: FishingState; mobile: boolean }) {
-  const markerRef = useRef<HTMLDivElement>(null);
-  const f = fishing.fight;
-  useEffect(() => {
-    let raf = 0;
-    const loop = () => {
-      const el = markerRef.current;
-      if (el) el.style.left = `${markerAt(getEarthPoseTime()) * 100}%`;
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, []);
-  if (fishing.phase !== 'fight' || !f) return null;
-  const flash = f.last && getEarthPoseTime() - f.lastAt < 0.6 ? f.last : null;
-  return (
-    <div
-      className="absolute z-[70] right-36 bottom-[calc(env(safe-area-inset-bottom,0px)+6.25rem)] flex flex-col items-center gap-1 select-none"
-    >
-      <div className="flex gap-3 text-xs text-white" aria-live="polite">
-        <span data-testid="fight-hits">{(fishing.on === 'shark' ? '🦈' : '🐟').repeat(f.hits)}{'·'.repeat(Math.max(0, f.need - f.hits))} {f.hits}/{f.need}</span>
-        <span className="text-rose-300" data-testid="fight-misses">{'✕'.repeat(f.misses)}{'·'.repeat(FIGHT_MISSES - f.misses)}</span>
-      </div>
-      <button
-        type="button"
-        data-testid="fight-bar"
-        aria-label="Strike while the marker is in the gold zone"
-        onPointerDown={(e) => { e.preventDefault(); rodPress(); }}
-        className="relative h-7 rounded-full border overflow-hidden"
-        style={{
-          width: `min(${mobile ? 180 : 220}px, calc(100vw - 10rem))`,
-          background: 'hsla(265,70%,8%,0.85)',
-          borderColor: flash === 'hit' ? 'hsla(140,80%,60%,0.95)' : flash === 'miss' ? 'hsla(0,80%,60%,0.95)' : 'hsla(180,80%,60%,0.55)',
-          touchAction: 'none',
-        }}
-      >
-        <div
-          className="absolute inset-y-0"
-          style={{
-            left: `${(f.zoneC - f.zoneW / 2) * 100}%`,
-            width: `${f.zoneW * 100}%`,
-            background: 'hsla(42,95%,55%,0.75)',
-          }}
-        />
-        <div
-          ref={markerRef}
-          className="absolute inset-y-0 -translate-x-1/2"
-          style={{ width: 4, background: 'white', boxShadow: '0 0 6px white' }}
-        />
-      </button>
-    </div>
-  );
 }
 
 /** A ship's wheel drawn over the joystick while you hold the helm. */
@@ -226,7 +151,8 @@ export function ShipControls({ mobile, readoutTarget }: { mobile: boolean; reado
       // A landed shark is gone from the sea for everyone for a while.
       if (kind === 'shark' && sharkId) recordSharkCaught(sharkId);
     });
-    setSharkCheck(fishingSharkStillThere);
+    // The hand rod's float, when its line is out, else the boat.
+    setSharkCheck((id) => handRodSharkStillThere(id) ?? fishingSharkStillThere(id));
     return () => { setFoodPurse(null); setFishingReward(null); setSharkCheck(null); };
   }, []);
   const fishing = useFishing();
@@ -333,7 +259,6 @@ export function ShipControls({ mobile, readoutTarget }: { mobile: boolean; reado
   const knots = readout.speed * 1.944;
   const deg = Math.round((readout.windFrom * 180) / Math.PI);
   const windSide = Math.abs(deg) < 3 ? 'dead ahead' : Math.abs(deg) > 177 ? 'astern' : `${Math.abs(deg)}° ${deg > 0 ? 'starboard' : 'port'}`;
-  const lineOut = fishing.phase === 'waiting' || fishing.phase === 'bite' || fishing.phase === 'fight';
   const hot = fishing.phase === 'bite' || fishing.phase === 'fight';
   const castButton = role === 'rod' ? (
     <Button
@@ -342,9 +267,9 @@ export function ShipControls({ mobile, readoutTarget }: { mobile: boolean; reado
       data-testid="fishing-cast"
       onPointerDown={(e) => { e.preventDefault(); rodPress(); }}
       className="h-11 w-28 shrink-0 rounded-full border-accent/50 bg-background/80 px-2 text-[11px] text-foreground select-none touch-none"
-      aria-label={fishing.phase === 'bite' ? `Hook the fish (${BITE_WINDOW_S} seconds)` : fishing.phase === 'fight' ? 'Strike' : lineOut ? 'Reel in the line' : 'Cast the line'}
+      aria-label={castLabel(fishing)}
     >
-      {fishing.phase === 'bite' ? 'Hook!' : fishing.phase === 'fight' ? 'Reel!' : lineOut ? 'Reel in' : 'Cast'}
+      {castText(fishing)}
     </Button>
   ) : null;
   const sailButton = (dir: 1 | -1, label: string) => (
@@ -418,7 +343,7 @@ export function ShipControls({ mobile, readoutTarget }: { mobile: boolean; reado
         </div>
       )}
     </div>
-    {role === 'rod' && <FightBar fishing={fishing} mobile={mobile} />}
+    {role === 'rod' && <FightBar fishing={fishing} mobile={mobile} onStrike={rodPress} />}
     {readoutTarget && createPortal(
       <div data-testid="ship-readout" className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 tabular-nums">
         <span>{role === 'helm' ? 'Helm' : role === 'oars' ? 'Oars' : 'Fishing'}</span>

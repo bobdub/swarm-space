@@ -38,7 +38,8 @@ export interface PlotCellRect {
   cz1: number;
 }
 
-/** Private plots are owner-only; commons are dev-laid public ground. */
+/** Private plots are owner-only; commons are public ground: dev-laid squares
+ *  and the roads any player lays (`roads.ts`). */
 export type LandPlotKind = 'private' | 'commons';
 
 export interface LandPlot {
@@ -75,21 +76,27 @@ function isGlobalNs(ns?: string): boolean {
   return !ns || ns === 'global';
 }
 
+/** Prefix that keeps an owner's roads apart from their land while folding. */
+const ROAD_KEY = '\u0001road:';
+
 /**
  * Fold single-block claims into rectangles: horizontal runs per row for
- * each owner, then runs with the same span stacked across consecutive
+ * each owner and kind (land, or road), then runs with the same span stacked across consecutive
  * rows. Deterministic, so every peer draws the same parcels.
  */
 export function claimsToPlots(list: LandClaim[]): LandPlot[] {
   const byOwner = new Map<string, LandClaim[]>();
   for (const c of list) {
-    const arr = byOwner.get(c.ownerId);
-    if (arr) arr.push(c); else byOwner.set(c.ownerId, [c]);
+    const key = c.kind === 'road' ? `${ROAD_KEY}${c.ownerId}` : c.ownerId;
+    const arr = byOwner.get(key);
+    if (arr) arr.push(c); else byOwner.set(key, [c]);
   }
   const out: LandPlot[] = [];
   const owners = [...byOwner.keys()].sort();
-  for (const ownerId of owners) {
-    const cells = byOwner.get(ownerId)!.slice().sort((a, b) => a.cz - b.cz || a.cx - b.cx);
+  for (const key of owners) {
+    const road = key.startsWith(ROAD_KEY);
+    const ownerId = road ? key.slice(ROAD_KEY.length) : key;
+    const cells = byOwner.get(key)!.slice().sort((a, b) => a.cz - b.cz || a.cx - b.cx);
     // Row runs, then stack a run onto the rect directly above it when
     // the span matches exactly; otherwise it starts a new rect.
     type Group = { rect: PlotCellRect; claims: LandClaim[] };
@@ -132,14 +139,15 @@ export function claimsToPlots(list: LandClaim[]): LandPlot[] {
       let at = Infinity;
       for (const c of claims) { price += c.priceSwarm; if (c.claimedAt < at) at = c.claimedAt; }
       out.push({
-        id: `claim:${ownerId}:${rect.cx0}:${rect.cz0}:${rect.cx1}:${rect.cz1}`,
+        id: `${road ? 'road' : 'claim'}:${ownerId}:${rect.cx0}:${rect.cz0}:${rect.cx1}:${rect.cz1}`,
         ownerId,
         cellRect: rect,
         anchorId: WORLD_GRID_ORIGIN_ANCHOR,
         priceSwarm: price,
         claimedAt: at,
-        unlocksLandmarks: true,
-        kind: 'private',
+        unlocksLandmarks: !road,
+        kind: road ? 'commons' : 'private',
+        ...(road ? { label: 'Road' } : null),
       });
     }
   }

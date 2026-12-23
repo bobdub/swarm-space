@@ -125,7 +125,7 @@ export interface ClaimDeps {
   isWater?: (cx: number, cz: number) => boolean;
 }
 
-const defaultDeps: ClaimDeps = {
+export const defaultClaimDeps: ClaimDeps = {
   getUser: () => getCurrentUser(),
   getPrivateKey: () => getCachedPrivateKey().catch(() => null),
   getBalance: (id) => getSwarmBalance(id),
@@ -133,7 +133,8 @@ const defaultDeps: ClaimDeps = {
   now: () => Date.now(),
 };
 
-async function signAs(
+/** Sign claims as `ownerId`, or null while their key is locked. */
+export async function signAs(
   deps: ClaimDeps,
   ownerId: string,
   unsigned: Omit<Parameters<typeof signLandClaim>[0], 'ownerId' | 'type'>[],
@@ -154,7 +155,7 @@ async function signAs(
 /** Claim one grid block for `ownerId`, paying `BLOCK_PRICE_SWARM`. */
 export async function claimBlockWithMarker(
   input: { cx: number; cz: number; ownerId: string },
-  deps: ClaimDeps = defaultDeps,
+  deps: ClaimDeps = defaultClaimDeps,
 ): Promise<ClaimResult> {
   const { cx, cz, ownerId } = input;
   if (!ownerId) return { ok: false, reason: 'Sign in to claim land.' };
@@ -297,7 +298,7 @@ let reconciling = false;
  */
 export async function reconcileDeeds(
   ownerId: string,
-  deps: ClaimDeps = defaultDeps,
+  deps: ClaimDeps = defaultClaimDeps,
 ): Promise<{ moved: number; restored: number }> {
   const out = { moved: 0, restored: 0 };
   if (!ownerId || reconciling) return out;
@@ -358,7 +359,7 @@ const MAX_MIGRATE_CELLS_PER_PLOT = 4096;
  */
 export async function migrateLegacyPlots(
   ownerId: string,
-  deps: ClaimDeps = defaultDeps,
+  deps: ClaimDeps = defaultClaimDeps,
 ): Promise<number> {
   if (!ownerId) return 0;
   const legacy = loadLegacyLandPlots();
@@ -421,11 +422,13 @@ export interface MarkerHoldState {
   progress: number;
   /** True while the claim is being signed / paid. */
   busy: boolean;
+  /** What the marker lays: private land, or a road for everyone. */
+  mode: 'land' | 'road';
   /** The HUD's hold button is pressed (claims the block in front of you). */
   hudPressed: boolean;
 }
 
-let hold: MarkerHoldState = { target: null, progress: 0, busy: false, hudPressed: false };
+let hold: MarkerHoldState = { target: null, progress: 0, busy: false, hudPressed: false, mode: 'land' };
 const holdListeners = new Set<(s: MarkerHoldState) => void>();
 
 export function getMarkerHold(): MarkerHoldState { return hold; }
@@ -436,6 +439,7 @@ export function setMarkerHold(patch: Partial<MarkerHoldState>): void {
     next.progress === hold.progress
     && next.busy === hold.busy
     && next.hudPressed === hold.hudPressed
+    && next.mode === hold.mode
     && next.target?.cx === hold.target?.cx
     && next.target?.cz === hold.target?.cz
   ) return;
@@ -445,7 +449,7 @@ export function setMarkerHold(patch: Partial<MarkerHoldState>): void {
   }
 }
 
-/** Clear everything (marker put away). */
+/** Clear everything (marker put away). The land / road choice is kept. */
 export function resetMarkerHold(): void {
   setMarkerHold({ target: null, progress: 0, busy: false, hudPressed: false });
 }

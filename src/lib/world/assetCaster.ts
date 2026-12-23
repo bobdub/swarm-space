@@ -134,6 +134,11 @@ export function rotateCast(delta: number): void {
   }
 }
 
+/** Set the yaw the next confirm hands over, without a React notify. */
+export function setCastYawSilent(yaw: number): void {
+  if (pending) pending.yaw = yaw;
+}
+
 /** Set the ghost's vertical stack offset (m). Notifies listeners. */
 export function setCastUpOffset(up: number): void {
   if (!pending) return;

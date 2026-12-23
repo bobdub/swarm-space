@@ -182,7 +182,14 @@ export function placePrefabAtHit(input: PlaceAtHitInput): PlacedHandle | null {
     yaw: input.yaw ?? 0,
     mass: prefab.mass,
     basin: prefab.basin,
-    meta: { prefabId: prefab.id, placedBy: input.actorId, hitPoint: input.hitPoint },
+    meta: {
+      prefabId: prefab.id,
+      placedBy: input.actorId,
+      hitPoint: input.hitPoint,
+      // A building is walked into: its walls are solid through its own deck
+      // (`structureDeck.ts`), never as one round post in the middle.
+      ...(prefab.sectionId === 'buildings' ? { solidRadius: 0 } : null),
+    },
   });
 
   // Labour weight for placement is small but non-zero — credits the

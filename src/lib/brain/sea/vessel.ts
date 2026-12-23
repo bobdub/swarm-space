@@ -48,7 +48,7 @@ import { EARTH_RADIUS, type Vec3 } from '../earth';
 import { groundElevationAt } from '../groundHeight';
 import { BOAT_BEAM, BOAT_DECK_Y, BOAT_DRAFT, BOAT_LENGTH } from './boatSpec';
 import { WATERPLANE_AREA } from './boatHull';
-import { getVillageDockSite, starboardOf, travel } from './dockSite';
+import { getVillageDockSite, starboardOf, travel, type DockSite } from './dockSite';
 import { tideAt } from './seaSurface';
 
 /** Sea water density (kg/m³). */
@@ -684,9 +684,8 @@ export function getVillageBoat(): Vessel {
   return getDockVessel();
 }
 
-/** A fresh boat moored at the village berth. */
-export function newDockVessel(id: string): Vessel {
-  const site = getVillageDockSite();
+/** A fresh boat moored at a berth: the village's, or the one at `site`. */
+export function newDockVessel(id: string, site: DockSite | null = getVillageDockSite()): Vessel {
   return new Vessel(id, 0, site ? { n: site.boatCenter, heading: site.boatHeading } : undefined);
 }
 

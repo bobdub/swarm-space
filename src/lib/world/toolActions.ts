@@ -66,11 +66,11 @@ function verbFor(toolPrefabId: string): ToolVerb {
   // Lab-forged tools carry their purpose in their spec (Cut, Pick, Dig,
   // Gather), so the swing runs the matching interaction.
   const kind = getToolAny(toolPrefabId)?.actionKind;
-  if (kind && kind !== 'claim') return FORGED_VERB[kind];
+  if (kind && kind !== 'claim' && kind !== 'fish') return FORGED_VERB[kind];
   return 'none';
 }
 
-const FORGED_VERB: Record<Exclude<ToolActionKind, 'claim'>, ToolVerb> = {
+const FORGED_VERB: Record<Exclude<ToolActionKind, 'claim' | 'fish'>, ToolVerb> = {
   chop: 'chop',
   mine: 'mine',
   dig: 'dig',

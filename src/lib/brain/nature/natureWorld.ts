@@ -22,6 +22,8 @@ import {
   type TreeIncarnation,
 } from '@/lib/brain/nature/natureGrowth';
 import { resolveHive, HUSK_MS, TREE_CLEAR_MS } from '@/lib/brain/nature/hiveRehome';
+import { EARTH_RADIUS, getEarthLocalSiteFrame, type Vec3 } from '@/lib/brain/earth';
+import { hasClearedGround, isGroundCleared } from '@/lib/brain/nature/clearedGround';
 import { listNatureEvents } from '@/lib/world/natureEventsStore';
 import { clearTreeChop, markTreeFelled } from '@/lib/world/treeChopStore';
 
@@ -61,14 +63,36 @@ function treeMeta(inc: TreeIncarnation): Record<string, unknown> {
   return { stage: 'growing', growth: { start: inc.appearsAt, life: STARTER_LIFE_MS, grow: TREE_GROW_MS } };
 }
 
+/** Does a building stand where this piece of the biome would? */
+function builtOver(anchorPeerId: string, kind: string, x: number, z: number): boolean {
+  if (!hasClearedGround()) return false;
+  const { normal: n, right: r, forward: f } = getEarthLocalSiteFrame(anchorPeerId);
+  const v = [0, 1, 2].map((k) => n[k] * EARTH_RADIUS + r[k] * x + f[k] * z);
+  const l = Math.hypot(v[0], v[1], v[2]) || 1;
+  return isGroundCleared([v[0] / l, v[1] / l, v[2] / l] as Vec3, kind);
+}
+
+/** Boulders, flowers and grass under a new building go; they are back on the next visit after it. */
+function clearUnderBuildings(anchorPeerId: string): void {
+  if (!hasClearedGround()) return;
+  const engine = getBuilderBlockEngine();
+  for (const b of engine.listBlocks((x) => x.anchorPeerId === anchorPeerId && x.meta?.biome === BIOME_TAG
+    && (x.kind === 'stone' || x.kind === 'flower' || x.kind === 'grass'))) {
+    if (builtOver(anchorPeerId, b.kind, b.rightOffset, b.forwardOffset)) engine.removeBlock(b.bodyId);
+  }
+}
+
 function syncTrees(anchorPeerId: string, now: number, fells: FellMap): void {
   const layout = getGrowthLayout(anchorPeerId);
   if (!layout) return;
   const engine = getBuilderBlockEngine();
   const spec = NATURE_CATALOG.tree;
   const want = new Set<string>();
+  const hiveTree = engine.getBlock(HIVE_BODY_ID)?.meta?.treeId;
 
   for (const inc of treesAt(layout, now, fells, TREE_CLEAR_MS)) {
+    // The bees keep their tree: nobody may build over it (standingStructures).
+    if (inc.id !== hiveTree && builtOver(anchorPeerId, 'tree', inc.x, inc.z)) continue;
     want.add(inc.id);
     if (!engine.getBlock(inc.id)) {
       engine.placeBlock({
@@ -166,4 +190,5 @@ export function syncNatureWorld(anchorPeerId: string, now = Date.now()): void {
   syncFlowers(anchorPeerId, now);
   syncTrees(anchorPeerId, now, fells);
   syncHive(anchorPeerId, now, fells, hiveDowns);
+  clearUnderBuildings(anchorPeerId);
 }

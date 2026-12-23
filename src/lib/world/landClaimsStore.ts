@@ -48,6 +48,12 @@ export interface UnsignedLandClaim {
   claimedAt: number;
   /** SWARM paid for this block (0 for blocks carried over from old plots). */
   priceSwarm: number;
+  /**
+   * 'road' lays the block as public ground (a `commons` plot) instead of
+   * private land. Part of the signature only when set, so land claims sign
+   * exactly as before, and nobody can turn one kind into the other.
+   */
+  kind?: 'road';
 }
 
 export interface LandClaim extends UnsignedLandClaim {
@@ -79,6 +85,7 @@ function signingPayload(c: UnsignedLandClaim): Uint8Array {
     ownerId: c.ownerId,
     claimedAt: c.claimedAt,
     priceSwarm: c.priceSwarm,
+    ...(c.kind === 'road' ? { kind: c.kind } : null),
   });
 }
 
@@ -133,6 +140,7 @@ export function isLandClaimShape(v: unknown): v is LandClaim {
     && isShortString(c.ownerId, 200)
     && Number.isFinite(c.claimedAt) && c.claimedAt > 0
     && Number.isFinite(c.priceSwarm) && c.priceSwarm >= 0
+    && (c.kind === undefined || c.kind === 'road')
     && isShortString(c.signerPublicKey, 1024)
     && isShortString(c.signature, 1024);
 }
@@ -245,6 +253,7 @@ function copyClaim(c: LandClaim): LandClaim {
     ownerId: c.ownerId,
     claimedAt: c.claimedAt,
     priceSwarm: c.priceSwarm,
+    ...(c.kind === 'road' ? { kind: c.kind } : null),
     signerPublicKey: c.signerPublicKey,
     signature: c.signature,
   };

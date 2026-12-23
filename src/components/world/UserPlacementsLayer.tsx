@@ -20,6 +20,9 @@ import { useBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
 import { useUnsupportedPosts } from '@/lib/content/unsupportedPostsStore';
 import { idleDays, isMainBrainScope, MAIN_BRAIN_IDLE_MS } from '@/lib/world/placementActivity';
 import { getPrefab, FIRE_PIT_ID, TRADING_STAND_ID } from '@/lib/brain/prefabHouseCatalog';
+import { StructurePlacement } from '@/components/world/StructurePlacement';
+import { crowdedPlacements } from '@/lib/world/standingStructures';
+import { isStructure } from '@/lib/world/structureShape';
 import { TradingStandView } from '@/components/world/TradingStandView';
 import { FirePitView, FirePitControls } from '@/components/world/FirePitView';
 import {
@@ -44,7 +47,9 @@ interface UserPlacementsLayerProps {
   onEditPlacement: (record: PlacementRecord) => void;
   onDeletePlacement: (record: PlacementRecord) => void;
   /** Walls only — opens the in-world post composer. */
-  onDecoratePlacement?: (record: PlacementRecord) => void;
+  onDecoratePlacement?: (record: PlacementRecord, slot?: string) => void;
+  /** Bars only — opens the dialog that names the sign. */
+  onRenamePlacement?: (record: PlacementRecord) => void;
   /** When true, suppress the selection action chip (used while the
    *  decorate composer is open so the popover doesn't sit behind it). */
   suppressActionChip?: boolean;
@@ -57,6 +62,7 @@ export function UserPlacementsLayer({
   onEditPlacement,
   onDeletePlacement,
   onDecoratePlacement,
+  onRenamePlacement,
   suppressActionChip = false,
 }: UserPlacementsLayerProps) {
   const [records, setRecords] = useState<PlacementRecord[]>(() => listPlacements());
@@ -90,6 +96,8 @@ export function UserPlacementsLayer({
   // Light mode: no placement meshes, colliders or <Html> layers at all.
   if (renderMode === 'light') return null;
 
+  const crowded = crowdedPlacements(records);
+
   return (
     <>
       {records.map((rec) => {
@@ -100,6 +108,23 @@ export function UserPlacementsLayer({
         // no box, no collider, no billboard — so the room opens up.
         if (isPlacementSuppressed(rec)) return null;
         const bodyId = `${prefab.id}:${rec.placementId}`;
+        if (isStructure(prefab.id)) {
+          return (
+            <StructurePlacement
+              key={bodyId}
+              record={rec}
+              selfId={selfId}
+              selected={selectedPlacementId === rec.placementId}
+              crowded={crowded.has(rec.placementId)}
+              showChip={!held && !suppressActionChip}
+              onSelect={onSelectPlacement}
+              onEdit={onEditPlacement}
+              onDelete={onDeletePlacement}
+              onDecorate={onDecoratePlacement}
+              onRename={onRenamePlacement}
+            />
+          );
+        }
         const owned = ownsPlacement(rec, selfId);
         const isFirePit = prefab.id === FIRE_PIT_ID;
         const isStand = prefab.id === TRADING_STAND_ID;

@@ -1,9 +1,10 @@
 /**
- * DockLayer — the village jetty and the boat moored alongside it.
+ * DockLayer — the village jetty, the jetties players build, and the boats
+ * moored alongside them.
  *
  * The whole layer lives in Earth-local coordinates: one group follows the
  * planet's centre and spin each frame, and everything inside it is placed
- * once from `getVillageDockSite()`. The jetty planks are registered as a
+ * once from each berth's `DockSite`. The jetty planks are registered as a
  * deck surface on mount, so walkers stand on them through the same
  * `supportElevationAt` the physics floor, avatar feet and camera use.
  *
@@ -17,19 +18,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { EARTH_RADIUS, getEarthPose, getEarthPoseTime, type Vec3 } from '@/lib/brain/earth';
-import { groundElevationAt } from '@/lib/brain/groundHeight';
-import {
-  JETTY_PLANK_COLOR,
-  JETTY_PLANK_T,
-  JETTY_TOP,
-  JETTY_WIDTH,
-  getVillageDockSite,
-  starboardOf,
-  travel,
-  travelTangent,
-  type DockSite,
-} from '@/lib/brain/sea/dockSite';
+import { EARTH_RADIUS, getEarthPoseTime } from '@/lib/brain/earth';
+import { JETTY_TOP, JETTY_WIDTH, type DockSite } from '@/lib/brain/sea/dockSite';
+import { VILLAGE_BERTH, berthIdFor, listBerths, setBuiltBerths, subscribeBerths } from '@/lib/brain/sea/berths';
+import { JETTY_ID } from '@/lib/brain/prefabHouseCatalog';
+import { useMutedPeers } from '@/lib/brain/mutedPeersStore';
+import { subscribePlacements } from '@/lib/world/worldPlacementsStore';
+import { standingStructures } from '@/lib/world/standingStructures';
+import { jettySiteAt } from '@/lib/world/structureRules';
 import { registerDeckSurface, straightDeck } from '@/lib/brain/sea/deckSupport';
 import { frameOf, getFleet, type FleetBoat } from '@/lib/brain/sea/fleet';
 import { getCrewBoatKey, stopMastHold } from '@/lib/brain/sea/crew';
@@ -45,126 +41,55 @@ import {
 } from '@/lib/brain/sea/wake';
 import { makeRippleMaterial } from './rippleMaterial';
 import { BoatMesh } from './BoatMesh';
+import { EarthLocalGroup, JettyMesh, at, frameQuat } from './JettyMesh';
 
-const PLANK = JETTY_PLANK_COLOR;
-const PILE = '#4a3420';
-const SEGMENT_M = 3;
-const PLANK_T = JETTY_PLANK_T;
-
-/** World-from-local rotation for a frame with `up` and `forward` (−Z). */
-function frameQuat(up: Vec3, forward: Vec3): THREE.Quaternion {
-  const u = new THREE.Vector3(...up).normalize();
-  const f = new THREE.Vector3(...forward).normalize();
-  const r = new THREE.Vector3().crossVectors(f, u).normalize(); // right = forward × up
-  const back = f.clone().negate();
-  const m = new THREE.Matrix4().makeBasis(r, u, back);
-  return new THREE.Quaternion().setFromRotationMatrix(m);
-}
-
-function at(n: Vec3, elevation: number): THREE.Vector3 {
-  const r = EARTH_RADIUS + elevation;
-  return new THREE.Vector3(n[0] * r, n[1] * r, n[2] * r);
-}
-
-interface JettyPiece {
-  position: THREE.Vector3;
-  quaternion: THREE.Quaternion;
-  length: number;
-}
-
-interface Pile {
-  position: THREE.Vector3;
-  quaternion: THREE.Quaternion;
-  height: number;
-}
-
-function buildJetty(site: DockSite): { planks: JettyPiece[]; piles: Pile[] } {
-  const planks: JettyPiece[] = [];
-  const piles: Pile[] = [];
-  const count = Math.max(1, Math.ceil(site.jettyLength / SEGMENT_M));
-  const step = site.jettyLength / count;
-  for (let i = 0; i < count; i++) {
-    const mid = (i + 0.5) * step;
-    const n = travel(site.jettyStart, site.jettyDir, mid);
-    const t = travelTangent(site.jettyStart, site.jettyDir, mid);
-    planks.push({
-      position: at(n, JETTY_TOP - PLANK_T / 2),
-      quaternion: frameQuat(n, t),
-      length: step + 0.02,
-    });
-  }
-  for (let i = 0; i <= count; i++) {
-    const along = i * step;
-    const n = travel(site.jettyStart, site.jettyDir, along);
-    const t = travelTangent(site.jettyStart, site.jettyDir, along);
-    const side = starboardOf(n, t);
-    for (const s of [1, -1]) {
-      const pn = travel(n, side, (s * (JETTY_WIDTH / 2 - 0.12)));
-      const floor = groundElevationAt(pn);
-      const top = JETTY_TOP + 0.35; // posts stand a little proud of the planks
-      if (floor >= JETTY_TOP - 0.05) continue; // on dry land: no pile needed
-      const height = top - floor;
-      piles.push({ position: at(pn, floor + height / 2), quaternion: frameQuat(pn, t), height });
-    }
-  }
-  return { planks, piles };
+/** Lay the berth of every standing player-built jetty. */
+function syncBuiltBerths(): void {
+  setBuiltBerths(standingStructures({ visibleOnly: true })
+    .filter((r) => r.prefabId === JETTY_ID)
+    .sort((a, b) => (a.placementId < b.placementId ? -1 : 1))
+    .flatMap((r) => {
+      const found = jettySiteAt(r.localNormal, r.yaw ?? 0);
+      return found.ok ? [{ id: berthIdFor(r.placementId), site: found.site }] : [];
+    }));
 }
 
 export function DockLayer() {
-  const site = useMemo(() => getVillageDockSite(), []);
-  const earthRef = useRef<THREE.Group>(null);
+  const [berths, setBerths] = useState(listBerths);
+  const muted = useMutedPeers();
+  useEffect(() => subscribeBerths(() => setBerths(listBerths())), []);
+  useEffect(() => subscribePlacements(syncBuiltBerths), [muted]);
+  useEffect(() => () => setBuiltBerths([]), []);
 
-  // The jetty planks are walkable ground.
-  useEffect(() => {
-    if (!site) return;
-    return registerDeckSurface(
-      straightDeck({
-        id: 'village-jetty',
-        start: site.jettyStart,
-        dir: site.jettyDir,
-        length: site.jettyLength,
-        width: JETTY_WIDTH,
-        top: JETTY_TOP,
-        radius: EARTH_RADIUS,
-      }),
-    );
-  }, [site]);
-
-  // The boat's deck is walkable and its float steps with the physics.
-  useEffect(() => {
-    if (!site) return;
-    // Wind is the weather field's own: the vector the clouds ride.
-    return mountVillageBoat(getBrainPhysics(), { wind: (n) => windAt(n), sea: (n) => weatherCurvatureBoost(n) });
-  }, [site]);
-
-  const jetty = useMemo(() => (site ? buildJetty(site) : null), [site]);
-
-  useFrame(() => {
-    const pose = getEarthPose();
-    if (earthRef.current) {
-      earthRef.current.position.set(pose.center[0], pose.center[1], pose.center[2]);
-      earthRef.current.quaternion.set(pose.spinQuat[0], pose.spinQuat[1], pose.spinQuat[2], pose.spinQuat[3]);
-    }
-  });
-
-  if (!site || !jetty) return null;
-  return (
-    <group ref={earthRef}>
-      {jetty.planks.map((p, i) => (
-        <mesh key={`plank-${i}`} position={p.position} quaternion={p.quaternion} receiveShadow castShadow>
-          <boxGeometry args={[JETTY_WIDTH, PLANK_T, p.length]} />
-          <meshStandardMaterial color={PLANK} roughness={0.92} />
-        </mesh>
-      ))}
-      {jetty.piles.map((p, i) => (
-        <mesh key={`pile-${i}`} position={p.position} quaternion={p.quaternion}>
-          <cylinderGeometry args={[0.11, 0.13, p.height, 8]} />
-          <meshStandardMaterial color={PILE} roughness={0.95} />
-        </mesh>
-      ))}
-      <FleetBoats />
-    </group>
+  // Every boat's deck is walkable and its float steps with the physics.
+  // Wind is the weather field's own: the vector the clouds ride.
+  useEffect(
+    () => mountVillageBoat(getBrainPhysics(), { wind: (n) => windAt(n), sea: (n) => weatherCurvatureBoost(n) }),
+    [],
   );
+
+  return (
+    <EarthLocalGroup>
+      {berths.map((b) => <Jetty key={b.id} id={b.id} site={b.site} />)}
+      <FleetBoats />
+    </EarthLocalGroup>
+  );
+}
+
+function Jetty({ id, site }: { id: string; site: DockSite }) {
+  // The planks are walkable ground.
+  useEffect(() => registerDeckSurface(
+    straightDeck({
+      id: id === VILLAGE_BERTH ? 'village-jetty' : `jetty:${id}`,
+      start: site.jettyStart,
+      dir: site.jettyDir,
+      length: site.jettyLength,
+      width: JETTY_WIDTH,
+      top: JETTY_TOP,
+      radius: EARTH_RADIUS,
+    }),
+  ), [id, site]);
+  return <JettyMesh site={site} />;
 }
 
 /** Every boat in this world: the dock boat, yours, everyone else's. */

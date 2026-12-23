@@ -24,6 +24,7 @@ vi.mock('@/lib/brain/sea/fishing', () => ({
   getFishing: () => ({ phase: 'idle' }), markerAt: () => 0.5,
   setFishingReward: vi.fn(), setSharkCheck: vi.fn(), subscribeFishing: () => () => {},
 }));
+vi.mock('@/lib/brain/sea/handRod', () => ({ handRodSharkStillThere: () => null }));
 vi.mock('@/lib/brain/sea/villageBoat', () => ({
   fishingDepth: () => 12, fishingSchoolNear: () => true, fishingShark: () => null,
   fishingSharkStillThere: () => false, crewedBoatStuck: () => null, pushOffMyBoat: vi.fn(),

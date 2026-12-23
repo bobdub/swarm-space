@@ -38,6 +38,7 @@ import { BuildGridOverlay } from '@/components/world/BuildGridOverlay';
 import { PlotSurveyOverlay } from '@/components/world/PlotSurveyOverlay';
 import { LandPlotsOverlay } from '@/components/world/LandPlotsOverlay';
 import { LandFencesLayer } from '@/components/world/LandFencesLayer';
+import { RoadsLayer } from '@/components/world/RoadsLayer';
 import { useBrainBuilder, type PendingPlot } from '@/lib/brain/useBrainBuilder';
 import { claimLandPlot, ownedFootprintSpanM, subscribeLandPlots } from '@/lib/world/landPlots';
 import { WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
@@ -91,6 +92,9 @@ import { getCrewRole } from '@/lib/brain/sea/crew';
 import { decodeBoatPresence, deckPointOn, getFleet } from '@/lib/brain/sea/fleet';
 import { getLocalMeshPeerId } from '@/lib/streaming/webrtcSignalingBridge.standalone';
 import { moveInput } from '@/lib/brain/moveInput';
+import { BarNameDialog } from '@/components/world/BarNameDialog';
+import { checkStructureHere, worldPointToDir } from '@/lib/world/standingStructures';
+import { wallPanel } from '@/lib/world/structureShape';
 import { SurfaceBar } from '@/components/brain/SurfaceBar';
 import { PubGameLayer } from '@/components/pub/PubGameLayer';
 import { PubDrinkProps } from '@/components/pub/PubDrinkProps';
@@ -115,7 +119,7 @@ import {
   subscribeCast,
   type PendingCast,
 } from '@/lib/world/assetCaster';
-import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
+import { BLANK_BAR_ID, getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import { canBuildAtWorldPoint } from '@/lib/world/landPermissions';
 import { movedPlacementHandle, placementLocalDir, placementWorldPoint } from '@/lib/world/placementController';
 import { ownsPlacement } from '@/lib/world/buildOwnership';
@@ -769,7 +773,9 @@ function EarthPoseTicker() {
 // why the Brain ran slower the more connected it was. These layers take no
 // props that change with mesh traffic, so memo keeps them out of it; each
 // still updates itself from its own stores and frame loop.
-const WorldBackdrop = memo(function WorldBackdrop({ selfId }: { selfId: string | null }) {
+const WorldBackdrop = memo(function WorldBackdrop({ selfId, onBuilt }: {
+  selfId: string | null; onBuilt: (record: PlacementRecord) => void;
+}) {
   return (
     <>
   <MirrorSky>
@@ -791,7 +797,7 @@ const WorldBackdrop = memo(function WorldBackdrop({ selfId }: { selfId: string |
   <ElementsVisual />
   <EarthBody />
   <AssetCaster selfId={selfId || undefined} />
-  <PendingBuildsLayer selfId={selfId || undefined} />
+  <PendingBuildsLayer selfId={selfId || undefined} onBuilt={onBuilt} />
   <WorldDropsLayer selfId={selfId || undefined} />
   <WorldToolTargetsLayer />
   <ToolSwingFX />
@@ -2490,6 +2496,13 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
             return;
           }
         }
+        const fits = checkStructureHere({
+          prefabId: record.prefabId, dir: worldPointToDir(hit), yaw, actorId: selfId, ignoreId: record.placementId,
+        });
+        if (fits.ok === false) {
+          toast.error(fits.reason);
+          return;
+        }
         const updated = movedPlacementHandle(record, hit, yaw, upOffset ?? record.upOffset ?? 0);
         const saved = await updateLocalPlacement(updated);
         if (!saved) return;
@@ -2509,7 +2522,14 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
   // composer pins the new post to the wall + routes it to the project /
   // Explore feed via the standard PostComposer pipeline.
   const [decorateTarget, setDecorateTarget] = useState<PlacementRecord | null>(null);
-  const handleDecorateWorldPlacement = useCallback((record: PlacementRecord) => {
+  /** The outside wall of a building being decorated, or null for a plain wall. */
+  const [decorateSlot, setDecorateSlot] = useState<string | null>(null);
+  const [namingBar, setNamingBar] = useState<PlacementRecord | null>(null);
+  // A finished bar asks its builder for a name at once.
+  const handleBuilt = useCallback((record: PlacementRecord) => {
+    if (record.prefabId === BLANK_BAR_ID) setNamingBar(record);
+  }, []);
+  const handleDecorateWorldPlacement = useCallback((record: PlacementRecord, slot?: string) => {
     if (!ownsPlacement(record, selfId)) return;
     const perm = canBuildAtWorldPoint(placementWorldPoint(record), selfId);
     if (!perm.ok) {
@@ -2519,6 +2539,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     editingPlacementRef.current = null;
     decoratingPlacementRef.current = record;
     builder.selectBlock(record.placementId);
+    setDecorateSlot(slot ?? null);
     setDecorateTarget(record);
   }, [builder, selfId]);
 
@@ -2820,7 +2841,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         <color attach="background" args={['#05060f']} />
         {/* Long, soft fog so distant galaxy fades but nearby ground reads crisp */}
         <fog attach="fog" args={['#05060f', 80, WORLD_SIZE * 1.5]} />
-        <WorldBackdrop selfId={selfId} />
+        <WorldBackdrop selfId={selfId} onBuilt={handleBuilt} />
         <UserPlacementsLayer
           selfId={selfId}
           selectedPlacementId={builder.selectedBlockId}
@@ -2828,6 +2849,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           onEditPlacement={handleEditWorldPlacement}
           onDeletePlacement={handleDeleteWorldPlacement}
           onDecoratePlacement={handleDecorateWorldPlacement}
+          onRenamePlacement={setNamingBar}
           suppressActionChip={!!decorateTarget || !!editingPlacementRef.current}
         />
         {/* Landmarks + apartment use a *shared* anchor seed so every
@@ -2855,6 +2877,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           />
         )}
         <LandFencesLayer />
+        <RoadsLayer />
         {selfId && <LandPlotsOverlay selfId={selfId} emphasized={isBuilding} />}
         {isPlotting && selfId && !builder.pendingPlot && (
           <PlotSurveyOverlay
@@ -2969,14 +2992,19 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       {decorateTarget && (
         <WallDecorateComposer
           placementId={decorateTarget.placementId}
+          slot={decorateSlot ?? undefined}
           projectId={projectId}
-          wallLabel={getPrefab(decorateTarget.prefabId)?.label}
+          wallLabel={(decorateSlot && wallPanel(decorateTarget.prefabId, decorateSlot)?.label) || getPrefab(decorateTarget.prefabId)?.label}
           onDecorated={() => builder.selectBlock(null)}
           onClose={() => {
             decoratingPlacementRef.current = null;
             setDecorateTarget(null);
           }}
         />
+      )}
+
+      {namingBar && (
+        <BarNameDialog key={namingBar.placementId} record={namingBar} onClose={() => setNamingBar(null)} />
       )}
 
       {/* Cast-armed HUD pill — selection first, click/tap drop second,

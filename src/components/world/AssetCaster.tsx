@@ -35,6 +35,7 @@ import {
   subscribeCast,
   setCastHitSilent,
   setCastUpOffset,
+  setCastYawSilent,
   updateCastHit,
   rotateCast,
   confirmCast,
@@ -43,7 +44,14 @@ import {
 } from '@/lib/world/assetCaster';
 import { listPlacements } from '@/lib/world/worldPlacementsStore';
 import { placementLocalDir } from '@/lib/world/placementController';
-import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
+import { toast } from 'sonner';
+import { JETTY_ID, getPrefab } from '@/lib/brain/prefabHouseCatalog';
+import { buildingShape, isStructure } from '@/lib/world/structureShape';
+import { gridAlignedYaw, snapStructureDir, yawFacing } from '@/lib/world/structureFrame';
+import { checkStructureHere } from '@/lib/world/standingStructures';
+import { jettySiteAt, type StructureVerdict } from '@/lib/world/structureRules';
+import { StructureGhost, orientStructure } from '@/components/world/StructureGhost';
+import { EarthLocalGroup, JettyMesh } from '@/components/brain/sea/JettyMesh';
 import { getBuilderTopView } from '@/lib/brain/builderCameraStore';
 
 const RAYCAST_RADIUS = EARTH_RADIUS + 1.2;
@@ -64,6 +72,9 @@ const GHOST_EASE = 0.18;
 const GHOST_EASE_TOP = 0.1;
 /** Radius (m) inside which a neighbouring placement magnetises the ghost. */
 const MAGNET_RADIUS_M = CELL * 1.2;
+
+/** How often (s) a building's ghost is checked against the placement rules. */
+const STRUCTURE_CHECK_S = 0.3;
 
 /** Intersect a ray (origin, dir) with a sphere; return the near hit or null. */
 function intersectShell(
@@ -125,6 +136,8 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
       seededForRef.current = null;
       lastCellRef.current = null;
       manualLevelRef.current = null;
+      checkedRef.current = { at: 0, key: '' };
+      setVerdict(null);
       setStackUp(0);
     }
   }), []);
@@ -132,6 +145,26 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
   /** The placement being moved, if this session edits one. It must not
    *  attract or stack its own ghost. */
   const movingId = (cast?.payload as { placementId?: string } | undefined)?.placementId;
+
+  // Houses, bars and jetties: they square up with the land blocks, start out
+  // facing the player, and say why a spot won't do before anything is placed.
+  const castPrefabId = (cast?.payload as { prefabId?: string } | undefined)?.prefabId ?? '';
+  const structureId = cast?.kind === 'prefab' && isStructure(castPrefabId) ? castPrefabId : null;
+  const structureShape = structureId ? buildingShape(structureId) : null;
+  /** The way the player faces (Earth-local) while the ghost follows them. */
+  const facingRef = useRef<Vec3 | null>(null);
+  const [verdict, setVerdict] = useState<StructureVerdict | null>(null);
+  const checkedRef = useRef<{ at: number; key: string }>({ at: 0, key: '' });
+
+  /** A building's real yaw at `dir`: the player's turn on top of their facing. */
+  const structureYaw = (dir: Vec3): number => {
+    const turned = (cast?.yaw ?? 0) + (cast?.follow && facingRef.current ? yawFacing(dir, facingRef.current) : 0);
+    return structureShape ? gridAlignedYaw(dir, turned) : turned;
+  };
+
+  const structureVerdict = (dir: Vec3): StructureVerdict => (structureId && selfId
+    ? checkStructureHere({ prefabId: structureId, dir, yaw: structureYaw(dir), actorId: selfId, ignoreId: movingId })
+    : { ok: true });
 
   // Convert a world-space hit on the shell into an Earth-local unit dir.
   const worldHitToLocalDir = (hit: Vec3): Vec3 => {
@@ -180,6 +213,8 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
    *  This keeps the ghost near the avatar; the old global-tangent
    *  reconstruction could jump the asset back toward the grid origin. */
   const snapLocalDirToGrid = (localDir: Vec3): Vec3 => {
+    if (structureShape) return snapStructureDir(localDir, structureYaw(localDir), structureShape);
+    if (structureId) return localDir;
     if (freeBuildRef.current) return magnetiseFreeDir(localDir);
     const pose = getEarthPose();
     const centerN = localBodyNormal() ?? localDir;
@@ -300,6 +335,7 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
 
   /** Tallest existing stack top (m) in the ghost's current cell. */
   const autoStackHeight = (localDir: Vec3): number => {
+    if (structureId) return 0; // buildings stand on the ground
     const here = tangentOf(localDir);
     if (!here) return 0;
     let top = 0;
@@ -352,11 +388,14 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
     } else {
       tfx = 1; tfy = 0; tfz = 0;
     }
-    // 3. Walk SPAWN_FORWARD_M along the tangent and re-normalise.
+    facingRef.current = [tfx, tfy, tfz];
+    // A building starts far enough ahead that its door is in front of you.
+    const reach = structureShape ? structureShape.halfD + SPAWN_FORWARD_M : SPAWN_FORWARD_M;
+    // 3. Walk that far along the tangent and re-normalise.
     const baseRadius = surfaceRadiusFor(n);
-    const ax = n[0] * baseRadius + tfx * SPAWN_FORWARD_M;
-    const ay = n[1] * baseRadius + tfy * SPAWN_FORWARD_M;
-    const az = n[2] * baseRadius + tfz * SPAWN_FORWARD_M;
+    const ax = n[0] * baseRadius + tfx * reach;
+    const ay = n[1] * baseRadius + tfy * reach;
+    const az = n[2] * baseRadius + tfz * reach;
     const ar = Math.hypot(ax, ay, az) || 1;
     return [ax / ar, ay / ar, az / ar];
   };
@@ -426,7 +465,7 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
 
   // Keep the raycast shell + ghost glued to the live Earth pose, and
   // orient the ghost tangent to the surface so it sits flat.
-  useFrame(() => {
+  useFrame(({ clock }) => {
     const pose = getEarthPose();
     if (sphereRef.current) {
       sphereRef.current.position.set(pose.center[0], pose.center[1], pose.center[2]);
@@ -479,12 +518,23 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
         const base = new THREE.Quaternion().setFromRotationMatrix(m);
         const yawQ = new THREE.Quaternion().setFromAxisAngle(up, cast.yaw ?? 0);
         ghostRef.current.quaternion.copy(yawQ).multiply(base);
+        if (structureId) {
+          const yaw = structureYaw(commitDir);
+          orientStructure(ghostRef.current, ld, yaw);
+          const key = `${commitDir.map((v) => v.toFixed(7)).join()}|${yaw.toFixed(3)}`;
+          const since = clock.elapsedTime - checkedRef.current.at;
+          if (key !== checkedRef.current.key && (since < 0 || since >= STRUCTURE_CHECK_S)) {
+            checkedRef.current = { at: clock.elapsedTime, key };
+            setVerdict(structureVerdict(commitDir));
+          }
+        }
       }
     }
   });
 
   const ghostMesh = useMemo(() => {
     if (!cast) return null;
+    if (structureId) return <StructureGhost prefabId={structureId} ok={verdict?.ok !== false} />;
     if (cast.ghost.kind === 'box') {
       const { w, h, d, color } = cast.ghost;
       return (
@@ -513,7 +563,7 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
         />
       </mesh>
     );
-  }, [cast]);
+  }, [cast, structureId, verdict]);
 
   if (!cast) return null;
 
@@ -543,6 +593,17 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
   const commitCast = () => {
     const dir = targetDirRef.current ?? localDirRef.current;
     if (dir) setCastHitSilent(localDirToWorldHit(dir), !!cast.isPositioned);
+    if (dir && structureId) {
+      // Refused here, the ghost stays in hand to try another spot.
+      const v = structureVerdict(dir);
+      setVerdict(v);
+      if (v.ok === false) {
+        toast.error(v.reason, { id: 'structure-placement' });
+        return;
+      }
+      setCastYawSilent(structureYaw(dir));
+      setCastUpOffset(0);
+    }
     confirmCast();
   };
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
@@ -579,6 +640,13 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
   };
 
 
+  // Buildings turn a quarter at a time; everything else 15°.
+  const turnStep = structureShape ? Math.PI / 2 : Math.PI / 12;
+  // Where a jetty would really run from here, drawn on the water.
+  const jettyDir = structureId === JETTY_ID && verdict?.ok ? targetDirRef.current : null;
+  const jettyFound = jettyDir ? jettySiteAt(jettyDir, structureYaw(jettyDir)) : null;
+  const jettyPreview = jettyFound?.ok ? jettyFound.site : null;
+
   return (
     <>
       <mesh
@@ -593,7 +661,9 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
       <group ref={ghostRef} visible={!!cast.hitPoint}>
         {ghostMesh}
         {cast.isPositioned && <Html
-          position={[0, cast.ghost.kind === 'box' ? cast.ghost.h + 0.6 : 1.2, 0]}
+          position={structureId
+            ? [0, 1.8, -(structureShape?.halfD ?? 0) - 1]
+            : [0, cast.ghost.kind === 'box' ? cast.ghost.h + 0.6 : 1.2, 0]}
           center
           distanceFactor={8}
           zIndexRange={[100, 0]}
@@ -615,9 +685,9 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
               whiteSpace: 'nowrap',
             }}
           >
-            <button type="button" onClick={() => rotateCast(-Math.PI / 12)} style={btnStyle}>⟲</button>
-            <button type="button" onClick={() => rotateCast(Math.PI / 12)} style={btnStyle}>⟳</button>
-            <button
+            <button type="button" onClick={() => rotateCast(-turnStep)} style={btnStyle}>⟲</button>
+            <button type="button" onClick={() => rotateCast(turnStep)} style={btnStyle}>⟳</button>
+            {!structureId && <button
               type="button"
               title="Stack up"
               onClick={() => {
@@ -627,8 +697,8 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
                 setCastUpOffset(next);
               }}
               style={btnStyle}
-            >▲</button>
-            <button
+            >▲</button>}
+            {!structureId && <button
               type="button"
               title="Stack down"
               onClick={() => {
@@ -638,13 +708,22 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
                 setCastUpOffset(next);
               }}
               style={btnStyle}
-            >▼</button>
+            >▼</button>}
 
             <button type="button" onClick={() => clearPendingCast()} style={{ ...btnStyle, color: '#fda4af' }}>✕</button>
             <button type="button" onClick={commitCast} style={{ ...btnStyle, background: 'hsl(265,80%,55%)', color: 'white' }}>✓</button>
           </div>
+          {verdict?.ok === false && (
+            <div role="status" style={{ marginTop: 6, maxWidth: 300, padding: '6px 10px', borderRadius: 10,
+              background: 'hsla(0,60%,14%,0.92)', color: '#fecaca', fontSize: 13, lineHeight: 1.35 }}>
+              {verdict.reason}
+            </div>
+          )}
         </Html>}
       </group>
+      {jettyPreview && (
+        <EarthLocalGroup><JettyMesh site={jettyPreview} ghost /></EarthLocalGroup>
+      )}
     </>
   );
 }

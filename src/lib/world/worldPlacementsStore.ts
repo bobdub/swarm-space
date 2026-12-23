@@ -15,7 +15,7 @@ import {
 import { isPlacementIdle, lastPlacementActivityAt } from '@/lib/world/placementActivity';
 import { isPlacementUnsupported, isPostUnsupported, subscribeUnsupportedPosts } from '@/lib/content/unsupportedPostsStore';
 import { isLightBuilderMode, subscribeBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
-import { TRADING_STAND_ID } from '@/lib/brain/prefabHouseCatalog';
+import { TRADING_STAND_ID, getPrefab } from '@/lib/brain/prefabHouseCatalog';
 
 const DB_NAME = 'swarm-world-placements';
 const STORE = 'placements';
@@ -31,6 +31,11 @@ export interface PlacementRecord extends PlacedHandle {
   _origin: 'local' | 'peer';
   /** Wall decoration: a Post pinned to this wall's front face. */
   decoration?: { postId: string; updatedAt: number };
+  /** Posts pinned to the outside walls of a building, by wall panel
+   *  (`structureShape.exteriorPanels`). */
+  wallArt?: Record<string, { postId: string; updatedAt: number }>;
+  /** The name its builder gave a bar, painted on its sign. */
+  structureName?: string;
   /** Universe scope this placement belongs to (e.g. 'global', 'project-<id>',
    *  'liveroom-<id>'). Legacy rows without this field are treated as 'global'. */
   universeKey?: string;
@@ -120,6 +125,12 @@ export function isPlacementSuppressed(
   if (isLightBuilderMode()) return true;
   if (isPlacementUnsupported(rec.placementId)) return true;
   return isPostUnsupported(rec.decoration?.postId);
+}
+
+/** A building's art without the posts this node stopped supporting, so they aren't relayed. */
+function supportedWallArt(rec: PlacementRecord): Pick<PlacementRecord, 'wallArt'> | null {
+  if (!rec.wallArt) return null;
+  return { wallArt: Object.fromEntries(Object.entries(rec.wallArt).filter(([, a]) => !isPostUnsupported(a?.postId))) };
 }
 
 /** Own placements never go idle on the author's device, so the author can
@@ -520,7 +531,7 @@ export async function updateLocalPlacement(handle: PlacedHandle): Promise<Placem
  */
 export async function patchLocalPlacementMeta(
   placementId: string,
-  patch: Partial<Pick<PlacementRecord, 'decoration'>>,
+  patch: Partial<Pick<PlacementRecord, 'decoration' | 'wallArt' | 'structureName'>>,
 ): Promise<PlacementRecord | null> {
   const prev = records.get(placementId);
   if (!prev || !ownsPlacement(prev, getCurrentUser()?.id)) return null;
@@ -636,14 +647,14 @@ export const STAND_KEEPALIVE_MS = 24 * 60 * 60 * 1000;
  * device kept drawing it (own placements never idle locally) but stopped
  * seeding it to peers, so each player saw only their own stand. Here the
  * owner's device refreshes its own Main Brain stands, at most about once a
- * day, so they are gossiped and backfilled to every peer again. Returns
- * how many stands were refreshed.
+ * day, so they are gossiped and backfilled to every peer again. Houses,
+ * bars and jetties are kept the same way. Returns how many were refreshed.
  */
 export async function keepOwnStandsOpen(now = Date.now()): Promise<number> {
   const selfId = getCurrentUser()?.id;
   if (!selfId) return 0;
   const due = [...records.values()].filter((rec) =>
-    rec.prefabId === TRADING_STAND_ID
+    (rec.prefabId === TRADING_STAND_ID || getPrefab(rec.prefabId)?.sectionId === 'buildings')
     && scopeOf(rec) === 'global'
     && !isTombstoned(rec)
     && ownsPlacement(rec, selfId)
@@ -747,6 +758,7 @@ export function buildGlobalPlacementSnapshot(): Omit<PlacementRecord, '_origin'>
     // doesn't judge an actively used wall idle.
     .map(({ _origin: _ignored, ...rest }) => ({
       ...rest,
+      ...supportedWallArt(rest as PlacementRecord),
       universeKey: 'global',
       activityAt: Math.max(rest.activityAt ?? 0, lastPlacementActivityAt(rest)),
     }));

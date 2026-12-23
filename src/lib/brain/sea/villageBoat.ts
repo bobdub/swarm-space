@@ -27,7 +27,8 @@ import {
 import { PHYSICS_HZ, type UqrcPhysics } from '../uqrcPhysics';
 import { HALF_L, hullHalfBeam, railHalfWidthAt, tAt } from './boatHull';
 import { fromBoatFrame, toBoatFrame, type BoatFrame } from './boatDeck';
-import { BERTH_OFFSET, JETTY_TOP, JETTY_WIDTH, getVillageDockSite } from './dockSite';
+import { BERTH_OFFSET, JETTY_TOP, JETTY_WIDTH, type DockSite } from './dockSite';
+import { berthNear } from './berths';
 import { getCrewBoatKey, getCrewRole, type CrewRole } from './crew';
 import { HELM_SPOT, OARS_SPOT, OAR_SPOTS, nearestOarSpot } from './boatLayout';
 import {
@@ -57,7 +58,7 @@ export const CLIMB_SIDE_REACH_M = 1.4;
 /** Extra reach (m) allowed when a hold completes, so a swimmer drifting
  *  a little while holding still gets aboard. */
 export const HOLD_SLACK_M = 1.0;
-/** A boat whose centre lies this close to the village berth (m), heading
+/** A boat whose centre lies this close to a berth (m), heading
  *  along the jetty, is docked: the jetty beside her offers Board. */
 export const DOCKED_M = 2.0;
 /** Along the jetty, Board shows from this far (m) before a docked boat's
@@ -104,7 +105,7 @@ export interface MountOptions {
 /** Run the fleet on the physics clock. Returns the cleanup. */
 export function mountVillageBoat(physics: UqrcPhysics, opts: MountOptions = {}): () => void {
   const fleet = getFleet();
-  if (!fleet.dock()) return () => {};
+  fleet.dock();
   fleet.attachAllDecks();
   const wind = opts.wind ?? (() => [0, 0, 0] as Vec3);
   const sea = opts.sea ?? (() => 0);
@@ -134,12 +135,11 @@ const dot3 = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
  * frame of a boat lying exactly at the berth): `z` along the berth (bow −),
  * or null when it is not standing on the jetty planks beside the berth.
  */
-function jettySpot(pos: [number, number, number]): { z: number } | null {
-  const site = getVillageDockSite();
-  if (!site) return null;
+function jettySpot(pos: [number, number, number]): { z: number; site: DockSite } | null {
   const pose = getEarthPose();
   const n = worldPosToLocalNormal(pos, pose) as Vec3;
-  if (dot3(n, site.boatCenter) < Math.cos((HALF_L + 12) / EARTH_RADIUS)) return null;
+  const site = berthNear(n, HALF_L + 12)?.site;
+  if (!site) return null;
   const r = Math.hypot(pos[0] - pose.center[0], pos[1] - pose.center[1], pos[2] - pose.center[2]);
   const feet = r - BODY_SHELL_RADIUS - FOOT_CUSHION;
   // On the planks (or hopping on them), not swimming under them.
@@ -149,18 +149,16 @@ function jettySpot(pos: [number, number, number]): { z: number } | null {
   // The jetty runs along one side of the berth, BERTH_OFFSET out.
   const jettyX = toBoatFrame(berth, site.jettyStart, EARTH_RADIUS).x < 0 ? -BERTH_OFFSET : BERTH_OFFSET;
   if (Math.abs(x - jettyX) > JETTY_WIDTH / 2 + 0.2) return null;
-  return { z };
+  return { z, site };
 }
 
-/** True when `boat` lies at the village berth, alongside the jetty. */
-function dockedAtJetty(boat: FleetBoat): boolean {
-  const site = getVillageDockSite();
-  if (!site) return false;
+/** The berth `boat` lies at, alongside its jetty, or null. */
+function dockedAt(boat: FleetBoat): DockSite | null {
   const { n, heading } = boat.vessel.motion;
-  const off = Math.acos(Math.min(1, dot3(n, site.boatCenter))) * EARTH_RADIUS;
-  if (off > DOCKED_M) return false;
+  const site = berthNear(n, DOCKED_M)?.site;
+  if (!site) return null;
   // Lying along the jetty, bow either way.
-  return Math.abs(dot3(heading, site.boatHeading)) > Math.cos(Math.PI / 9);
+  return Math.abs(dot3(heading, site.boatHeading)) > Math.cos(Math.PI / 9) ? site : null;
 }
 
 function actionOn(
@@ -168,7 +166,7 @@ function actionOn(
   pos: [number, number, number],
   t: number,
   slack = 0,
-  jetty: { z: number } | null = null,
+  jetty: { z: number; site: DockSite } | null = null,
 ): BoatAction | null {
   const p = placeOn(boat, pos, t);
   if (!p) return null;
@@ -207,7 +205,7 @@ function actionOn(
     // Anywhere else on deck: a way off. The gates only open onto the
     // jetty, and the rail holds a jumper in at sea, so without this there
     // is no way off a boat lying at anchor.
-    if (dockedAtJetty(boat)) return { kind: 'ashore', boatKey: boat.key };
+    if (dockedAt(boat)) return { kind: 'ashore', boatKey: boat.key };
     return { kind: 'overboard', boatKey: boat.key, side: p.x < 0 ? -1 : 1 };
   }
   const gateX = railHalfWidthAt(0);
@@ -236,7 +234,7 @@ function actionOn(
   // On the jetty beside a docked boat: Board from anywhere along her,
   // not only by the gate. The jetty never overlaps the deck, so this can't
   // cover the wheel, oars, sail or rod prompts aboard.
-  if (!action && jetty && Math.abs(jetty.z) <= HALF_L + JETTY_BOARD_MARGIN_M + slack && dockedAtJetty(boat)) {
+  if (!action && jetty && Math.abs(jetty.z) <= HALF_L + JETTY_BOARD_MARGIN_M + slack && dockedAt(boat) === jetty.site) {
     action = { kind: 'board', boatKey: boat.key };
   }
   if (action && !boat.vessel.canBoard()) return { kind: 'full', boatKey: boat.key };
@@ -301,7 +299,7 @@ export function disembarkSpot(action: BoatAction, pos: [number, number, number])
     return earthLocalToWorld([localN[0] * r, localN[1] * r, localN[2] * r], pose) as [number, number, number];
   };
   if (action.kind === 'ashore') {
-    const site = getVillageDockSite();
+    const site = dockedAt(boat) ?? berthNear(boat.vessel.motion.n, HALF_L + 12)?.site;
     if (!site) return null;
     const berth: BoatFrame = { center: site.boatCenter, heading: site.boatHeading };
     const jettyX = toBoatFrame(berth, site.jettyStart, EARTH_RADIUS).x < 0 ? -BERTH_OFFSET : BERTH_OFFSET;
