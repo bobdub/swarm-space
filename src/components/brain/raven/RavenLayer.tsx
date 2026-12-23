@@ -106,7 +106,7 @@ export function useRavenHost(variant: BrainVariant, userId: string | null): Rave
     const raven = getRaven();
     raven?.supplies.done(task, now);
     const paid = purse.pay(task, now, raven?.crew.othersAboard() ?? 0);
-    if (paid) toast.success(`+${paid} practice Credits`, { id: 'raven-paid', description: task === 'morning' ? 'Good morning. Practice Credits have no value.' : undefined });
+    if (paid) toast.success(`+${paid} practice Credits`, { id: 'raven-paid', description: task === 'morning' ? 'Good morning. Practice Credits have no value.' : task === 'sleep' ? `That makes ${purse.today(now)} today.` : undefined });
   }), [day, purse]);
 
   // The crew notice what you do anywhere in the world, aboard or not.
@@ -229,13 +229,13 @@ function Hud({ raven, host, flying, mobile, toVillage }: { raven: RavenFlight; h
       {host.screenOn && <EpisodeCinema onClose={host.closeScreen} />}
       {!host.logOpen && (
         <div className="absolute left-3 z-[60] w-56 space-y-1.5 text-sm text-[#f6ecd9]" style={{ top: mobile ? '10.5rem' : '7rem' }}>
-          <ShipDayCard raven={raven} day={host.day} purse={host.purse} open={card === 'day'} onToggle={toggle('day')} />
+          <ShipDayCard raven={raven} day={host.day} open={card === 'day'} onToggle={toggle('day')} />
           {seen.aboard && (seen.underWay || seen.crew.length > 1 || post) && <CrewCard seen={seen} open={card === 'crew'} onToggle={toggle('crew')} />}
         </div>
       )}
       {flying && <PilotControls raven={raven} mobile={mobile} />}
       {post && !host.logOpen && <PostPanel raven={raven} post={post} underWay={seen.underWay} mobile={mobile} />}
-      {bunk && <SleepPanel raven={raven} day={host.day} mobile={mobile} />}
+      {bunk && <SleepPanel raven={raven} day={host.day} purse={host.purse} mobile={mobile} />}
       {seen.canReturn && <ReturnCard raven={raven} mobile={mobile} />}
       {seen.stranded && <StrandedCard mobile={mobile} toVillage={toVillage} />}
     </>

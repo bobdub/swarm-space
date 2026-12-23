@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
+import type { PostId } from './shipLayout';
 import { POST_FILLS_S, SUPPLIES, SUPPLY_LASTS_S, Supplies, decodeSupplies } from './supplies';
 
 const T0 = 50_000;
 const HOUR = GAME_DAY_SECONDS / 24;
-const nobody = () => false;
 
 describe('air, power and heat', () => {
   it('are full when she sets off, run down with the clock, and are never less than empty', () => {
@@ -38,8 +38,8 @@ describe('air, power and heat', () => {
   it('come back slowly from a post, and at once at an open door', () => {
     const s = new Supplies();
     let now = T0 + SUPPLY_LASTS_S * 2;
-    const run = (seconds: number, open: boolean, post: string | null) => {
-      for (let i = 0; i < seconds * 10; i++) s.tick(T0, now += 0.1, 0.1, open, (p) => p === post);
+    const run = (seconds: number, open: boolean, post: PostId | null) => {
+      for (let i = 0; i < seconds * 10; i++) s.tick(T0, now += 0.1, 0.1, open, post);
     };
     run(POST_FILLS_S / 2, false, 'life');
     expect(s.level('air', T0, now)).toBeCloseTo(0.5, 1);
@@ -49,7 +49,7 @@ describe('air, power and heat', () => {
     expect(s.level('power', T0, now)).toBeGreaterThan(0.95);
     run(1, true, null);
     expect(s.level('air', T0, now)).toBeCloseTo(1, 3);
-    s.tick(T0, now, 0.1, false, nobody);
+    s.tick(T0, now, 0.1, false, null);
     expect(s.level('power', T0, now)).toBeCloseTo(1, 1);
   });
 

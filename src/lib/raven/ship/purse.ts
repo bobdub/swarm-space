@@ -5,14 +5,13 @@
  *
  * A task pays when it is done in its hours, at its place, with a crewmate
  * aboard, and once a day, however many voyages the day holds. Done alone it
- * pays nothing. The seven tasks and the morning check-in come to 5 a day.
+ * pays nothing. Each of the seven tasks pays 10, and so does the morning
+ * check-in: 80 for a whole day. The day's total is shown to a sleeper.
  */
-import { shipClock, type TaskId } from './shipDay';
+import { CHECK_IN, TASKS, shipClock, type TaskId } from './shipDay';
 
-export const TASK_PAY = 0.5;
-export const MORNING_PAY = 1.5;
-export const DAY_PAY_MAX = 5;
-export const payFor = (task: TaskId): number => (task === 'morning' ? MORNING_PAY : TASK_PAY);
+export const TASK_PAY = 10;
+export const DAY_PAY_MAX = TASK_PAY * [CHECK_IN, ...TASKS].length;
 
 /** `dawn` is the day `paid` belongs to (`shipClock`). */
 export interface PurseState { dawn: number; paid: TaskId[]; total: number }
@@ -46,18 +45,17 @@ export class Purse {
   };
 
   today(now: number): number {
-    return this.state.dawn === shipClock(now).dawn ? this.state.paid.reduce((n, t) => n + payFor(t), 0) : 0;
+    return this.state.dawn === shipClock(now).dawn ? this.state.paid.length * TASK_PAY : 0;
   }
 
   /** A task was just done. Returns what it paid. */
   pay(task: TaskId, now: number, crewmates: number): number {
     const { dawn } = shipClock(now);
     const paid = this.state.dawn === dawn ? this.state.paid : [];
-    const amount = Math.min(payFor(task), DAY_PAY_MAX - this.today(now));
-    if (crewmates < 1 || paid.includes(task) || amount <= 0) return 0;
-    this.state = { dawn, paid: [...paid, task], total: this.state.total + amount };
+    if (crewmates < 1 || paid.includes(task)) return 0;
+    this.state = { dawn, paid: [...paid, task], total: this.state.total + TASK_PAY };
     try { if (this.key) localStorage.setItem(this.key, JSON.stringify(this.state)); } catch { /* storage full or blocked */ }
     this.listeners.forEach((fn) => fn());
-    return amount;
+    return TASK_PAY;
   }
 }
