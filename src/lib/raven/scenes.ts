@@ -29,6 +29,7 @@ import { CHAPTERS, finaleLines, openingLines, progressText } from "./chapters"
 import { catalogueQuest } from "./questCatalogue"
 import { CHEST } from "./rooms"
 import { FORMING_LINES, constellations, huntHint, namedLine } from "./constellations"
+import { COMPANY_DONE, COMPANY_GOAL, COMPANY_LABEL } from "./company"
 import { crewmateName } from "./lights"
 import { CHEST_ART } from "./chestArt"
 import { chapterOpen, cluesFound, CLUES_TO_FINALE, labelFor, type Course, type GoalId, type LocalDay, type StarColour, type Voyage } from "./voyage"
@@ -92,15 +93,17 @@ export function responseFor(before: Voyage, after: Voyage, prefs: CrewPrefs = DE
   if (newDone.length) {
     const c = newDone[0]
     const goal = after.goals.find((g) => g.id === c.goal)
-    title = `${goal ? labelFor(goal) : String(c.goal)} · logged`
-    lines.push(...doneLines(c.goal, prefs, timesDone(after, c.goal)))
-    results.push(resultFor(c.goal))
+    const company = c.goal === COMPANY_GOAL
+    title = `${company ? COMPANY_LABEL : goal ? labelFor(goal) : String(c.goal)} · logged`
+    if (company) lines.push(...speak([...COMPANY_DONE[(timesDone(after, c.goal) - 1) % COMPANY_DONE.length]], prefs))
+    else lines.push(...doneLines(c.goal, prefs, timesDone(after, c.goal)))
+    results.push(company ? "Today’s Company star lands on the chart. It’s yours whatever the answer." : resultFor(c.goal))
     if (c.rank === 3) {
       const hard = after.completed.filter((x) => x.rank === 3).length
       lines.push(...speak(HARD_LINES[(hard - 1) % HARD_LINES.length], prefs))
     }
     const pace = paceOn(after)
-    const nudge = paceLine(pace.tier, after.completed.length - 1)
+    const nudge = c.goal === COMPANY_GOAL ? null : paceLine(pace.tier, after.completed.length - 1)
     if (nudge) lines.push(...speak([nudge], prefs))
     if (!after.stars.some((s) => s.occurrence === c.occurrence)) {
       results.push(`Logged and counted towards your next Silver Star. At the ${PACE[pace.tier].name.toLowerCase()} pace, the smaller version earns no Green Star; the usual version or a stretch does.`)
@@ -162,6 +165,12 @@ export function responseFor(before: Voyage, after: Voyage, prefs: CrewPrefs = DE
   if (hung) {
     title = `A light from ${hung.from}`
     results.push(`There’s a small lantern in your cabin. The line on it reads: “${hung.line}” No reply is needed.`)
+  }
+
+  const friendly = after.company?.stars.find((s) => !before.company?.stars.some((b) => b.id === s.id))
+  if (friendly) {
+    title = `A star from ${friendly.name}`
+    results.push(friendly.line ? `${friendly.name} sent you a star. “${friendly.line}” No reply is needed.` : `${friendly.name} sent you a star. No reply is needed.`)
   }
 
   if (after.course && !before.course) {

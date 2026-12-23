@@ -51,12 +51,15 @@ import { hasBrassKey, roomOpen, type ShipRoom } from "../../../lib/raven/voyage"
 import { CLUES_TO_FINALE, MAX_GOALS, weekStart } from "../../../lib/raven/voyage"
 import { chartStars } from "../../../lib/raven/sky"
 import { unnamed } from "../../../lib/raven/constellations"
+import { COMPANY_GOAL, COMPANY_LABEL } from "../../../lib/raven/company"
+import type { CompanyControls } from "../../../lib/raven/useCompany"
 import type { Crewmate } from "../../../lib/raven/lights"
 import { nextTalk } from "../../../lib/raven/talkCount"
 import { DWMW_CHANNEL, SCREENING_LINES, episodesPlayerUrl } from "../../../lib/raven/screenings"
 import { usePrefs } from "../../../lib/raven/prefs"
 import { CrewPortrait, usePrefersReducedMotion } from "./CrewPortrait"
 import { Speaker } from "./CrewLine"
+import { CompanyCard, CompanyNow, friendsShown } from "./CompanyPanel"
 import { NameSky, SkyCard } from "./RavenSky"
 import "./RavenPanel.css"
 
@@ -74,6 +77,8 @@ export interface RavenLogProps extends RavenPanelProps {
   inspect?: (Inspect & { nonce: number }) | null
   /** The people a light can go to: the player's own connections. Lights are hidden when not provided. */
   crewmates?: readonly Crewmate[]
+  /** Company with people the player knows (useCompany.ts). Hidden when not provided. */
+  company?: CompanyControls
   /** The player's local day, for the welcome-back line. Defaults to today. */
   today?: string
   /** Aboard with 3D: which room the view shows, and a way to walk between them. Hidden when not provided. */
@@ -125,7 +130,7 @@ function useTapGuard(onAction: RavenPanelProps["onAction"]): RavenPanelProps["on
   }, [])
 }
 
-export function RavenPanel({ voyage, onAction: rawAction, layout = "log", storage, onReset, inspect, today, room, onRoom, crewmates }: RavenLogProps) {
+export function RavenPanel({ voyage, onAction: rawAction, layout = "log", storage, onReset, inspect, today, room, onRoom, crewmates, company }: RavenLogProps) {
   const onAction = useTapGuard(rawAction)
   const [prefs] = usePrefs()
   const [view, setView] = useState<"next" | "all">("next")
@@ -243,6 +248,9 @@ export function RavenPanel({ voyage, onAction: rawAction, layout = "log", storag
   // Worth showing from the first Silver Star, or if somebody has sent a light.
   const sky = (progress(voyage).milestones > 0 || !!voyage.lanterns?.length) && <SkyCard voyage={voyage} onAction={onAction} crewmates={crewmates} />
 
+  // From the first Silver Star, so nothing social meets a new player on their first morning.
+  const friends = company && friendsShown(voyage) && <CompanyCard voyage={voyage} company={company} onAction={onAction} />
+
   const rest = (
     <>
       {naming}
@@ -256,6 +264,7 @@ export function RavenPanel({ voyage, onAction: rawAction, layout = "log", storag
       ))}
       {voyage.chestOpen && <StarBook voyage={voyage} />}
       <StarChart voyage={voyage} />
+      {friends}
       {sky}
       <Aboard voyage={voyage} />
       <LookAround voyage={voyage} onPick={scene.show} />
@@ -279,6 +288,7 @@ export function RavenPanel({ voyage, onAction: rawAction, layout = "log", storag
 
       {nextTask}
       <RealHelp />
+      {company && friendsShown(voyage) && <CompanyNow voyage={voyage} company={company} />}
       {scene.current && <CrewScene scene={scene.current.scene} motion={prefs.motion} onClose={scene.clear} reveal={scene.reveal} />}
       {cinema && <Cinema onClose={() => setCinema(false)} />}
 
@@ -315,6 +325,11 @@ export function RavenPanel({ voyage, onAction: rawAction, layout = "log", storag
               <Pace voyage={voyage} onAction={onAction} />
               <StarChart voyage={voyage} />
             </Fold>
+            {friends && (
+              <Fold id="company" title="Company" open={fold} onOpen={setFold}>
+                {friends}
+              </Fold>
+            )}
             {sky && (
               <Fold id="sky" title="Your sky" open={fold} onOpen={setFold}>
                 {sky}
@@ -674,7 +689,7 @@ function starTitle(s: Star, v: Voyage): string {
   const goal = v.goals.find((g) => g.id === goalId)
   const step = s.source.length > s.occurrence.length ? ` (${s.source.slice(s.occurrence.length + 1)})` : ""
   const rank = s.rank
-  return `${goal ? labelFor(goal) : "a goal"}${step}, ${day}${rank ? `, ${rankLabel(rank).toLowerCase()}` : ""}`
+  return `${goalId === COMPANY_GOAL ? COMPANY_LABEL : goal ? labelFor(goal) : "a goal"}${step}, ${day}${rank ? `, ${rankLabel(rank).toLowerCase()}` : ""}`
 }
 
 function Aboard({ voyage }: { voyage: Voyage }) {
@@ -1059,7 +1074,7 @@ function Settings({ storage, voyage, onAction }: { storage?: "private" | "demo" 
       {storage && (
         <p className="raven-panel__giver">
           {storage === "private"
-            ? "Saved privately on this device only, encrypted. Nothing is sent to other crew, peers or a wallet."
+            ? "Saved privately on this device only, encrypted. Your goals are never sent to other crew, peers or a wallet."
             : "Demo storage: this voyage is not saved and resets when you close the page. Use fictional goals."}
         </p>
       )}

@@ -21,6 +21,7 @@ import { castSpotFor, handFloat, handRodPress, isFishingRod, putHandRodAway, tic
 import { returnPondRod, returnPondRodIfFar } from '@/lib/brain/nature/pondRods';
 import { getEarthPose, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/earth';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
+import { isPondPlot } from '@/lib/world/pondLand';
 import { ROAD_BLOCK_PRICE_SWARM } from '@/lib/world/roads';
 import { toolIconFor } from '@/components/world/toolIcon';
 import { Button } from '@/components/ui/button';
@@ -263,12 +264,13 @@ function BoundaryMarkerHUD({ selfId, label, color }: { selfId?: string; label: s
   useEffect(() => subscribeMarkerHold(setHold), []);
   useEffect(() => () => setMarkerHold({ hudPressed: false }), []);
 
-  const status = hold?.target && selfId ? blockStatus(hold.target.cx, hold.target.cz, selfId).status : null;
+  const block = hold?.target && selfId ? blockStatus(hold.target.cx, hold.target.cz, selfId) : null;
+  const status = block?.status ?? null;
   const road = hold?.mode === 'road';
   const text = hold?.busy
     ? road ? 'Laying…' : 'Claiming…'
     : status
-      ? (road ? ROAD_TEXT : STATUS_TEXT)[status]
+      ? isPondPlot(block?.plot) ? 'Village pond · public land' : (road ? ROAD_TEXT : STATUS_TEXT)[status]
       : 'Point at a block';
   const pct = Math.round((hold?.progress ?? 0) * 100);
   const press = (down: boolean) => setMarkerHold({ hudPressed: down });

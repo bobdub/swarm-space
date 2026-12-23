@@ -35,6 +35,9 @@ jobs:
         with:
           bun-version-file: .bun-version
 
+      - name: Raven sync guard tests
+        run: node --test scripts/__tests__/raven-sync.test.mjs
+
       - name: Install (frozen bun.lock)
         run: bash scripts/ci-bun-install.sh
 

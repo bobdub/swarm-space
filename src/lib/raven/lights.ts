@@ -3,7 +3,7 @@
  *
  * In Swarm Space a light would go straight to a person the player is already
  * connected with, over the mesh. There is no mesh here, so this file stands
- * in for it: three fictional crewmates, and a letterbox for each in this
+ * in for it: four fictional crewmates, and a letterbox for each in this
  * browser's own storage. Open the game with `?member=fern` to be Fern and
  * find the lantern in their cabin. Nothing leaves the browser.
  *
@@ -23,9 +23,16 @@ export const CREWMATES: readonly Crewmate[] = [
   { id: "fern", name: "Fern" },
   { id: "moss", name: "Moss" },
   { id: "juniper", name: "Juniper" },
+  { id: "wren", name: "Wren" },
 ]
 
 export const crewmateName = (id: string) => CREWMATES.find((c) => c.id === id)?.name ?? id
+
+/** The id a player goes by with crewmates when they opened the game without `?member=`. */
+export const NAMELESS = "crewmate"
+
+/** A crewmate's name, for company. */
+export const companyMateName = (id: string) => (id === NAMELESS ? "Crewmate" : crewmateName(id))
 
 /** Lines to pick from. The player can write their own instead. */
 export const LIGHT_LINES: readonly string[] = [

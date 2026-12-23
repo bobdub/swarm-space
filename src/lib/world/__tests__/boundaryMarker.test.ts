@@ -1,3 +1,4 @@
+import { blockTouchesPond } from '@/lib/world/pondLand';
 import { describe, it, expect, beforeEach } from 'vitest';
 import { arrayBufferToBase64, computeUserId } from '@/lib/crypto';
 import {
@@ -28,7 +29,6 @@ import { normalToTangent, tangentToSurfaceLocal } from '../landGrid';
 import {
   BLOCK_PRICE_SWARM,
   claimBlockWithMarker,
-  blockTouchesPond,
   installLandClaimRules,
   loadDeeds,
   migrateLegacyPlots,

@@ -20,6 +20,8 @@ own flat sheet. Every block stays close to square: a side is between 2.5 m and a
 
 - A player still on an older version sees claims on the new faces in the wrong place, or not at all, until
   they update.
+- The village pond is public land (`src/lib/world/pondLand.ts`): walk, fish and scoop water there, but nobody claims,
+  digs or builds on it. A road can run up to it. Your own pieces already there can still be moved or removed.
 - Block numbers no ground has are refused like water (`blockExists`), here and from peers.
 - Ordinary builder pieces snap to the grid drawn round the player, which away from the village does not line
   up with the land blocks. Houses and bars do line up.

@@ -10,6 +10,7 @@
  *
  * Private: built only from the save on this device. Pure, so it ports as-is.
  */
+import { COMPANY_GOAL, COMPANY_LABEL } from "./company"
 import { giverFor } from "./crew"
 import { catalogueQuest, type LifeArea } from "./questCatalogue"
 import { DEFAULT_GOALS, labelFor, rankLabel, type GoalId, type Rank, type StarColour, type Voyage } from "./voyage"
@@ -30,7 +31,7 @@ export const CHARTS: readonly Chart[] = [
   { id: "galley", title: "Galley", about: "food, drink and the kitchen" },
   { id: "miles", title: "Miles Travelled", about: "moving about" },
   { id: "promises", title: "Promises Kept", about: "work, plans and reminders" },
-  { id: "friends", title: "Friends Aboard", about: "greetings and kind lines" },
+  { id: "friends", title: "Friends Aboard", about: "greetings, company and kind lines" },
   { id: "poems", title: "First Poems", about: "noticing, songs and good things" },
   { id: "own", title: "Your own heading", about: "goals you added yourself" },
   { id: "silver", title: "Silver Stars", about: "every practice milestone" },
@@ -47,7 +48,7 @@ const AREA_CHART: Record<LifeArea, ChartId> = {
   creative: "poems",
 }
 
-const DEFAULT_CHART: Record<string, ChartId> = { bed: "first-steps", wash: "shipshape", galley: "galley", work: "promises", greeting: "friends" }
+const DEFAULT_CHART: Record<string, ChartId> = { bed: "first-steps", wash: "shipshape", galley: "galley", work: "promises", greeting: "friends", [COMPANY_GOAL]: "friends" }
 
 /** Which chart a goal's stars go on. */
 export function chartFor(id: GoalId): ChartId {
@@ -80,6 +81,7 @@ export interface StarPage {
 const COLOUR_NAME: Record<StarColour, string> = { green: "Green", silver: "Silver", gold: "Gold" }
 
 function goalLabel(v: Voyage, id: GoalId): string {
+  if (id === COMPANY_GOAL) return COMPANY_LABEL
   const g = v.goals.find((x) => x.id === id)
   if (g) return labelFor(g)
   if (DEFAULT_GOALS.some((d) => d.id === id) || catalogueQuest(id)) return labelFor({ id })
@@ -100,7 +102,7 @@ export function starBook(v: Voyage): StarPage[] {
       const goal = s.occurrence.slice(11)
       const step = s.source.length > s.occurrence.length ? s.source.slice(s.occurrence.length + 1) : null
       chart = chartFor(goal)
-      entry = { source: s.source, colour: s.colour, label: goalLabel(v, goal), step, day, giver: giverFor(goal), rank: s.rank ?? null }
+      entry = { source: s.source, colour: s.colour, label: goalLabel(v, goal), step, day, giver: goal === COMPANY_GOAL ? "Mike" : giverFor(goal), rank: s.rank ?? null }
     }
     byChart.set(chart, [...(byChart.get(chart) ?? []), entry])
   }
