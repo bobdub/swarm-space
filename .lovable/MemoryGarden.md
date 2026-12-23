@@ -1956,3 +1956,8 @@ After tending: it says VILLAGE only while she stands on the ground, where it doe
 Before tending: the caretaker saw "practice Credits" on falling asleep and asked that they be real ones, since people now have to do the tasks, in a set time. They can be earned only while connected to another peer. No field measurement was taken.
 
 After tending: each task done on time pays 10 Credits into the player's own balance, once a day, with an open link to another peer and a crewmate aboard; alone, offline or as a guest it pays nothing. Practice totals were not carried over. Boundaries, stated plainly: a ship's day is about three and a half real hours, so someone aboard round the clock in company could earn some 630 in a real day; and there is no server, so each device vouches for itself and people who mean to cheat cannot be stopped.
+
+## December 24, 2026 — Outside the window
+Before tending: the caretaker still could not see where they were steering The Raven. They asked that the pilot's view be outside the window, with the solar system and the horizon before them. The view given earlier today followed from behind, and the ship herself stood in front of the way ahead. No field measurement was taken.
+
+After tending: whoever takes the controls looks out from ahead of her beak, through a wider lens, and high up the view tips to keep the Earth's edge in it until they look about. The view from behind is on the camera switch. Boundary, stated plainly: looked at in software-drawn browsers, on a desktop and an upright phone, with the ship set down in space by hand.

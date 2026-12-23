@@ -43,8 +43,9 @@ joystick that walk you about now steer her:
 - Over open, fairly flat, dry ground she lands, puts down her legs and ramp, and you can walk off. If she
   can't land there, she says why.
 - She rises over hills, trees and houses by herself. Keep climbing past 240 m and she is in space.
-- At the controls you see out: from behind and above the whole ship, and looking about swings you round her. In first
-  person (the camera switch) you look out over her beak, with no window frames in the way.
+- At the controls your view is outside the window, ahead of her beak and wider than on foot, with nothing of her in
+  the way. High up it tips down a little, so the edge of the world stays in sight, until you look about yourself. The
+  camera switch (V) shows the whole ship from behind instead. Letting go gives you back the view you had.
 - Hold E or "Let go" to leave the controls. She hovers where she is.
 - The screen shows her speed and height, and why she can't land. The keys are listed under Controls in the
   builder's Options tab.
