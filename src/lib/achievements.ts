@@ -387,7 +387,7 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
         event.userId
       );
       const meaningfulCredits = receivedTransactions.filter((tx) =>
-        ["earned_post", "earned_hosting", "achievement_reward", "tip"].includes(tx.type)
+        ["earned_post", "earned_hosting", "earned_task", "achievement_reward", "tip"].includes(tx.type)
       );
       const unlocked = meaningfulCredits.length >= 1;
       return {

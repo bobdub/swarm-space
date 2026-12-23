@@ -31,7 +31,8 @@ function recordCreditTransaction(transaction: CreditTransaction): void {
   if (
     transaction.type === "achievement_reward" ||
     transaction.type === "earned_post" ||
-    transaction.type === "earned_hosting"
+    transaction.type === "earned_hosting" ||
+    transaction.type === "earned_task"
   ) {
     try {
       recordToBlockchain({

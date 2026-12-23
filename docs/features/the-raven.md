@@ -164,15 +164,21 @@ left, a bowl from the pot, or your own food, so a crewmate can save you by shari
 ghost. A ghost who has not eaten by the end of the next day goes back to the village, with all their stars, Credits
 and belongings. A dawn you were not aboard for, or had the page out of view for, does not count.
 
-## Practice Credits
+## Credits
 
-Each of the seven tasks pays 10, and so does the **morning check-in** at the bridge clock (6:00 to 12:00): 80 for a
-whole day. While you sleep you see the day's total, and it goes when you wake. A task pays only when it is done at its place, in its hours, with a crewmate aboard, and once a day however
-many voyages you make. Alone you earn nothing. A day here is a game day, and there are seven to a real one.
+Each of the seven tasks pays 10 Credits, and so does the **morning check-in** at the bridge clock (6:00 to 12:00): 80
+for a whole day. While you sleep you see the day's total, and it goes when you wake.
 
-They are **practice**: they have no value, are kept on this device per account, and never touch Credits, SWARM or the
-ledger. Real Credits wait for the lead developer's agreement. Before then, two things need settling: whether the limit
-is per game day or per real day, and that two people who agree to cheat cannot be stopped, because there is no server.
+A task pays only when it is done at its place, in its hours, **while you are connected to another person and a
+crewmate is aboard**, and once a day however many voyages you make. Alone or offline you earn nothing, and nothing is
+paid later for it. A guest has no account to pay into, so earns nothing.
+
+These are real Credits. They go into your balance like a post reward, show in Wallet history as "The Raven: ..." and
+are noted on the ledger. The practice Credits that came before had no value and were not carried over.
+
+**What to know about the numbers.** A day here is a game day, and there are seven to a real one, so somebody aboard in
+company round the clock could earn 560, or 630 with the calendar. There is no server: each device works out its own
+pay, so two people who agree to cheat, or one person with two devices, cannot be stopped.
 
 The clock on the bridge, beside the door to the galley, shows the world's time and date, the same as the one
 in the bar (`docs/features/world-clock.md`).
@@ -182,7 +188,7 @@ in the bar (`docs/features/world-clock.md`).
 On the galley side of the wall the clock hangs on, a calendar shows this month's 28 days and all 13 months of the
 year. Once a day, one person aboard can **check the day off**: stand at it and hold. The date turns at the village's
 midnight, not at dawn. The first to do it has it for the whole crew, and with a crewmate aboard it pays them 10
-practice Credits, beside the day's tasks. A day nobody checked stays blank, and a new year starts a clean page.
+Credits, beside the day's tasks. A day nobody checked stays blank, and a new year starts a clean page.
 
 The ticks pass between people who are aboard together and are kept on each device, so two crews who have never met may
 have different ticks. If two people check at the same moment the earlier one counts. The reward comes about six
@@ -205,7 +211,7 @@ seconds later, once that is settled.
   Each subject also leaves a small trace in this device's UQRC field, as every learning event does.
   Ship log goals are never fed in, a Shy Node teaches the crew nothing, and resetting the voyage makes
   them forget. Two players' crews therefore know different things.
-- **Rewards are simulated.** Nothing aboard touches Credits, SWARM or the ledger.
+- **The voyage's own rewards are simulated.** Stars and goals never touch Credits, SWARM or the ledger. Only the ship's daily tasks pay (see "Credits").
 - **The call carries on.** Going aboard is only walking; the voice room never changes.
 - **YouTube** loads only when someone presses play on the DWMW screen.
 
@@ -229,7 +235,7 @@ seconds later, once that is settled.
   passed on as `rk`. The counts only go up and the higher wins, so the order news arrives in does not matter.
 - `src/lib/raven/ship/supplies.ts`: air, power and heat. Only the moment each was last full is kept and passed on
   (`ra`); the latest wins, so the gauges agree on every device. `useSurvival.ts` is what they do to you.
-- `src/lib/raven/ship/purse.ts`: practice Credits. Keep it apart from the real ones.
+- `src/lib/raven/ship/purse.ts`: what a day pays and when. It pays only through `awardTaskCredits` in `src/lib/credits.ts`.
 - `src/lib/raven/ship/shipDay.ts`: the hours (`shipClock`), the tasks and the food, one save per account on this device.
 - `src/lib/brain/footing.ts`: standing on something other than the Earth. A footing has its own frame, its own
   up and its own gravity, and the physics steps a body inside it. The Moon is one, always; the ship is one while
@@ -246,8 +252,7 @@ seconds later, once that is settled.
   hull. Lamplight is part of her material; do not add point lights, which every surface in the world pays for.
 - Wild trees and boulders keep clear of her berth (`isUnderRaven` in `nature/wildLand.ts`).
 
-Not yet: real Credits for the ship's day. The tavern
-chapter's story (the floorboard and its clues) is still told in the ship log, not in the pub itself.
+Not yet: the tavern chapter's story (the floorboard and its clues) is still told in the ship log, not in the pub itself.
 
 ## Switching it off
 

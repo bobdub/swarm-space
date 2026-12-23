@@ -3,7 +3,7 @@
  * day, and what there is to eat. It begins for everyone aboard when a pilot
  * takes the controls. Each player's own day is kept on their own device.
  * Three of the tasks keep the ship fit to live in (`supplies.ts`), and with a
- * crewmate aboard they pay practice Credits (`purse.ts`). The morning check-in
+ * crewmate aboard they pay Credits (`purse.ts`). The morning check-in
  * on the bridge is a reward for being there, beside the seven.
  *
  * The hours are the world's own, wherever she flies: the sun over the

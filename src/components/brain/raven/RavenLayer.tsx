@@ -37,9 +37,10 @@ import { statusMessage } from '@/lib/raven/useShipLog';
 import { useVoyage, type UseVoyage } from '@/lib/raven/useVoyage';
 import { CrewMind } from '@/lib/raven/ship/crewMind';
 import { watchGame } from '@/lib/raven/ship/gameMoments';
-import { getRaven, isOnRope, isPilotingRaven, launchRaven, subscribeRaven, type RavenFlight } from '@/lib/raven/ship/flight';
+import { getRaven, inCompany, isOnRope, isPilotingRaven, launchRaven, subscribeRaven, type RavenFlight } from '@/lib/raven/ship/flight';
 import { ShipDayLog } from '@/lib/raven/ship/shipDay';
 import { Purse } from '@/lib/raven/ship/purse';
+import { isOnlinePlay } from '@/lib/world/playMode';
 import { goToTavern } from '@/lib/raven/ship/tavernDoor';
 import type { StationId } from '@/lib/raven/ship/shipLayout';
 import { ravenDeck, ropeFooting, shipFooting } from '@/lib/raven/ship/shipDeck';
@@ -58,7 +59,7 @@ export interface RavenHost {
   mind: CrewMind;
   /** This player's day aboard. */
   day: ShipDayLog;
-  /** Their practice Credits. */
+  /** The Credits their day aboard has paid. */
   purse: Purse;
   logOpen: boolean;
   openLog: () => void;
@@ -68,6 +69,11 @@ export interface RavenHost {
   openScreen: () => void;
   closeScreen: () => void;
 }
+
+const unpaid = (err: unknown): void => {
+  console.warn('[raven] A task could not be paid', err);
+  toast.error('Your Credits could not be saved', { id: 'raven-paid', description: 'This browser refused to store them.' });
+};
 
 /** One hook call in the scene: the switch, the save and whether the ship log is open. */
 export function useRavenHost(variant: BrainVariant, userId: string | null): RavenHost {
@@ -106,17 +112,20 @@ export function useRavenHost(variant: BrainVariant, userId: string | null): Rave
   useEffect(() => day.onDone((task, now) => {
     const raven = getRaven();
     raven?.supplies.done(task, now);
-    const paid = purse.pay(task, now, raven?.crew.othersAboard() ?? 0);
-    if (paid) toast.success(`+${paid} practice Credits`, { id: 'raven-paid', description: task === 'morning' ? 'Good morning. Practice Credits have no value.' : task === 'sleep' ? `That makes ${purse.today(now)} today.` : undefined });
+    void purse.pay(task, now, inCompany()).then((paid) => {
+      if (paid) toast.success(`+${paid} Credits`, { id: 'raven-paid', description: task === 'morning' ? 'Good morning.' : task === 'sleep' ? `That makes ${purse.today(now)} today.` : undefined });
+    }, unpaid);
   }), [day, purse]);
 
   // Checking off the crew's calendar pays the one whose mark stands.
   useEffect(() => {
     const look = () => {
+      if (!isOnlinePlay()) return;
       const now = getEarthPoseTime();
       const due = getRaven()?.calendar.due(now);
-      const paid = due ? purse.payCalendar(due, now) : 0;
-      if (paid) toast.success(`+${paid} practice Credits`, { id: 'raven-paid', description: 'You checked off the crew’s calendar today.' });
+      if (due) void purse.payCalendar(due, now).then((paid) => {
+        if (paid) toast.success(`+${paid} Credits`, { id: 'raven-paid', description: 'You checked off the crew’s calendar today.' });
+      }, unpaid);
     };
     const id = window.setInterval(look, 1000);
     return () => window.clearInterval(id);
@@ -249,7 +258,7 @@ function Hud({ raven, host, flying, mobile, toVillage }: { raven: RavenFlight; h
       {host.screenOn && <EpisodeCinema onClose={host.closeScreen} />}
       {!host.logOpen && (
         <div className="absolute left-3 z-[60] w-56 space-y-1.5 text-sm text-[#f6ecd9]" style={{ top: mobile ? '10.5rem' : '7rem' }}>
-          <ShipDayCard raven={raven} day={host.day} open={card === 'day'} onToggle={toggle('day')} />
+          <ShipDayCard raven={raven} day={host.day} guest={host.purse.guest} open={card === 'day'} onToggle={toggle('day')} />
           {seen.aboard && (seen.underWay || seen.crew.length > 1 || post) && <CrewCard seen={seen} open={card === 'crew'} onToggle={toggle('crew')} />}
         </div>
       )}

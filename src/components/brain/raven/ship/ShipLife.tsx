@@ -19,7 +19,7 @@ import { getLife, heldFood } from '@/lib/brain/life/lifeStore';
 import type { Line } from '@/lib/raven/crew';
 import { usePrefs } from '@/lib/raven/prefs';
 import type { CrewMind, Remark } from '@/lib/raven/ship/crewMind';
-import { isRavenInSpace, subscribeRaven, type RavenFlight } from '@/lib/raven/ship/flight';
+import { inCompany, isRavenInSpace, subscribeRaven, type RavenFlight } from '@/lib/raven/ship/flight';
 import { shipClock, shipMealToday, taskState, type DayPart, type ShipDay, type ShipDayLog } from '@/lib/raven/ship/shipDay';
 import { POT_FOODS, POT_MAX_BOWLS, type StewPot } from '@/lib/raven/ship/stewPot';
 import { BUNK_SPOTS, CREW_SPOTS, EPISODE_SCREEN, LOG_SCREEN, POST_SPOTS, STATIONS, TAVERN_DOOR, roomAt, type AboardCrewId, type BunkId, type StationId } from '@/lib/raven/ship/shipLayout';
@@ -199,7 +199,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     if (near.id === 'eat') return setMeal(day.eat(getEarthPoseTime(), flight.crew.manned('cook'), flight.pot).text);
     if (near.id === 'home') return onHome();
     if (near.id === 'stew') return setSharing(true);
-    if (near.id === 'calendar') { flight.calendar.check(getEarthPoseTime(), flight.crew.othersAboard() > 0); return; }
+    if (near.id === 'calendar') { flight.calendar.check(getEarthPoseTime(), inCompany()); return; }
     if (isBunk(near.id)) { flight.lieDown(near.id); return; }
     if (isPost(near.id)) { flight.crew.take(near.id, getEarthPoseTime()); return; }
     if (isStation(near.id)) { day.complete(near.id, getEarthPoseTime()); return; }
@@ -235,7 +235,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     if (group.current) camera.getWorldDirection(look).applyQuaternion(group.current.getWorldQuaternion(turn).invert());
     const other = flight.flownByOther();
     if (other !== taken) setTaken(other);
-    const company = flight.crew.othersAboard() > 0;
+    const company = inCompany();
     if (company !== mates) setMates(company);
     const page = flight.calendar.today(getEarthPoseTime());
     if (page !== calendar) setCalendar(page);

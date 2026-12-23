@@ -7,7 +7,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 import { getEarthPoseTime } from '@/lib/brain/earth';
-import type { RavenFlight } from '@/lib/raven/ship/flight';
+import { inCompany, type RavenFlight } from '@/lib/raven/ship/flight';
 import { TASK_PAY } from '@/lib/raven/ship/purse';
 import { SUPPLIES, SUPPLY_LOW } from '@/lib/raven/ship/supplies';
 import { CHECK_IN, SLEEP_S, TASKS, shipClock, shipMealsLeft, taskState, type ShipClock, type ShipDayLog } from '@/lib/raven/ship/shipDay';
@@ -28,7 +28,7 @@ export const sayAsleep = (s: number) => {
   return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
 };
 
-export function ShipDayCard({ raven, day, open, onToggle }: { raven: RavenFlight; day: ShipDayLog; open: boolean; onToggle: () => void }) {
+export function ShipDayCard({ raven, day, guest, open, onToggle }: { raven: RavenFlight; day: ShipDayLog; guest: boolean; open: boolean; onToggle: () => void }) {
   const [shown, setShown] = useState(false);
   const [bag, setBag] = useState(0);
   const [mates, setMates] = useState(false);
@@ -45,7 +45,7 @@ export function ShipDayCard({ raven, day, open, onToggle }: { raven: RavenFlight
       setShown(on);
       if (!on) return;
       setBag(totalCookedServings());
-      setMates(raven.crew.othersAboard() > 0);
+      setMates(inCompany());
       const now = getEarthPoseTime();
       const at = shipClock(now);
       setClock((c) => (sayTime(c.hour) === sayTime(at.hour) ? c : at));
@@ -117,7 +117,7 @@ export function ShipDayCard({ raven, day, open, onToggle }: { raven: RavenFlight
             })}
           </ul>
           <p className="mt-2 border-t border-[#4a3a26] pt-2 text-xs text-[#d2bf9f]">
-            {mates ? `Each pays ${TASK_PAY} practice Credits, done on time. They have no value.` : 'Tasks pay only with a crewmate aboard.'}
+            {guest ? 'Sign in to earn Credits for these.' : mates ? `Each pays ${TASK_PAY} Credits, done on time.` : 'Tasks pay Credits only while you are connected, with a crewmate aboard.'}
           </p>
         </div>
       )}

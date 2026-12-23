@@ -582,6 +582,44 @@ export async function awardHostingCredits(userId: string, bytesHosted: number): 
   });
 }
 
+/** One award at a time: checking the record and writing it are separate steps. */
+let taskAwards: Promise<unknown> = Promise.resolve();
+
+/**
+ * Award credits for a task done in the shared world. `key` names the task and
+ * the day it was for, so each is paid once, whatever asks and however often.
+ * Returns whether it was paid now.
+ */
+export function awardTaskCredits(userId: string, amount: number, key: string, description: string): Promise<boolean> {
+  const pay = async (): Promise<boolean> => {
+    const id = `task:${userId}:${key}`;
+    if (amount <= 0 || await get<CreditTransaction>("creditTransactions", id)) return false;
+    const transaction: CreditTransaction = {
+      id,
+      fromUserId: "system",
+      toUserId: userId,
+      amount,
+      type: "earned_task",
+      createdAt: new Date().toISOString(),
+      meta: { description },
+    };
+
+    await put("creditTransactions", transaction);
+    await updateBalance(userId, amount, "earned");
+
+    // Dispatch event for blockchain sync
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("credit-transaction", { detail: transaction }));
+    }
+
+    void notifyAchievements({ type: "credits:earned", userId, amount, source: "task", transactionId: id });
+    return true;
+  };
+  const run = taskAwards.then(pay);
+  taskAwards = run.catch(() => undefined);
+  return run;
+}
+
 interface AchievementCreditParams {
   userId: string;
   amount: number;

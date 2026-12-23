@@ -47,6 +47,7 @@ Earn **SWARM tokens** (credits) by contributing to the network:
 - **+1 credit** for creating a post
 - **+0.2 credits** per comment (max 2 per day)
 - **+1 credit** per achievement unlocked
+- **+10 credits** per task done on time aboard The Raven, with a crewmate
 - **Mining rewards** for network participation
 
 ### 🎨 Creator Tokens & NFTs

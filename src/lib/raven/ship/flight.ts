@@ -52,6 +52,7 @@ import { INTO_THE_PUB, pubLandingPos } from './tavernDoorSite';
 import { BobCat, type CatWire } from './bobCat';
 import { CrewCalendar, type CalendarWire } from './crewCalendar';
 import { StewPot, type PotWire } from './stewPot';
+import { isOnlinePlay } from '@/lib/world/playMode';
 import { SUPPLIES, Supplies, type SuppliesWire, type SupplyId } from './supplies';
 import { BOW_Z, BUNK_SPOTS, CEILING, HELM, STERN_Z, isInside, type BunkId } from './shipLayout';
 import { REBOARD_SPOT, inRopeReach, pushedOff, stepRope, type Rope } from './spacewalk';
@@ -1350,4 +1351,6 @@ export function subscribeRaven(fn: () => void): () => void {
 
 export const isPilotingRaven = (): boolean => raven?.piloting() ?? false;
 export const isRavenInSpace = (): boolean => raven?.inSpace() ?? false;
+/** Joined to another person's device, with a crewmate aboard: the only time a task pays. */
+export const inCompany = (): boolean => isOnlinePlay() && (raven?.crew.othersAboard() ?? 0) > 0;
 export const isOnRope = (): boolean => raven?.onRope() ?? false;

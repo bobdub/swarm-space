@@ -1943,3 +1943,8 @@ After tending: whoever was aboard is put back where they stood, by themselves, f
 Before tending: the caretaker noticed that the button by The Raven's back door, which now puts you out into space, still said VILLAGE. The sign changed only at the edge of space, so all the way up it named a place it no longer led to. No field measurement was taken.
 
 After tending: it says VILLAGE only while she stands on the ground, where it does lead home, and SPACEWALK from lift-off. Boundary, stated plainly: in the air below space it is still shut, and its prompt says so and points to the tavern door; looked at in one software-drawn browser.
+
+## December 24, 2026 — A day's work aboard pays for real
+Before tending: the caretaker saw "practice Credits" on falling asleep and asked that they be real ones, since people now have to do the tasks, in a set time. They can be earned only while connected to another peer. No field measurement was taken.
+
+After tending: each task done on time pays 10 Credits into the player's own balance, once a day, with an open link to another peer and a crewmate aboard; alone, offline or as a guest it pays nothing. Practice totals were not carried over. Boundaries, stated plainly: a ship's day is about three and a half real hours, so someone aboard round the clock in company could earn some 630 in a real day; and there is no server, so each device vouches for itself and people who mean to cheat cannot be stopped.

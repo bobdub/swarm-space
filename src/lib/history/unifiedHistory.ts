@@ -93,6 +93,7 @@ function creditKind(tx: CreditTransaction): HistoryKind {
     case "earned_post":
       return tx.meta?.description?.startsWith("Converted") ? "conversion" : "reward";
     case "earned_hosting":
+    case "earned_task":
     case "earned_achievement":
     case "achievement_reward":
       return "reward";
@@ -120,6 +121,8 @@ function creditLabel(tx: CreditTransaction, incoming: boolean): string {
       if (tx.meta?.transactions) return "Mining reward: transactions";
       if (tx.meta?.megabytesHosted) return "Mining reward: storage";
       return "Mining reward";
+    case "earned_task":
+      return description ?? "Task reward";
     case "earned_achievement":
     case "achievement_reward":
       return tx.meta?.achievementTitle ? `Achievement: ${tx.meta.achievementTitle}` : "Achievement reward";
