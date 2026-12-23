@@ -5,6 +5,8 @@ import {
   LAND_FACE_COUNT, blockExists, blocksAcrossJoin, chordMetres, joinLinks, landFaceAt, landFaceOfTangent,
   landFaces, normalToTangent, tangentDirection, tangentToSurfaceLocal,
 } from '../landGrid';
+import { arrayBufferToBase64, computeUserId } from '@/lib/crypto';
+import { LAND_CLAIM_TYPE, recordLocalLandClaims, signLandClaim } from '../landClaimsStore';
 import { landHoldings } from '../landFences';
 import { PLOT_CELL, clearLandPlotsCache, replaceLegacyLandPlots, tangentToCell, type LandPlot } from '../landPlots';
 import { MAX_RELOCATE_RING, isWaterBlock, nearestFreeLandBlock } from '../boundaryMarker';
@@ -103,6 +105,24 @@ describe('land claimed far out on the old sheet', () => {
     const c = cellAt(there);
     replaceLegacyLandPlots([...plot('a', [old], 20), ...plot('b', [c], 10)]);
     expect(cellAt(there)).toEqual(c);
+  });
+});
+
+describe('two signed claims over one far spot', () => {
+  it('compares the two blocks, not an older block folded in beside one', async () => {
+    const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    const priv = arrayBufferToBase64(await crypto.subtle.exportKey('pkcs8', pair.privateKey));
+    const pub = arrayBufferToBase64(await crypto.subtle.exportKey('spki', pair.publicKey));
+    const ownerId = await computeUserId(pub);
+    const there = tangentDirection(540.5 * PLOT_CELL, 20.5 * PLOT_CELL);
+    const c = cellAt(there);
+    const sign = (cx: number, cz: number, claimedAt: number) => signLandClaim(
+      { type: LAND_CLAIM_TYPE, cx, cz, ownerId, claimedAt, priceSwarm: 3 }, priv, pub,
+    );
+    recordLocalLandClaims([await sign(540, 20, 20), await sign(c.cx, c.cz, 30)], Date.now());
+    expect(cellAt(there)).toEqual({ cx: 540, cz: 20 });
+    recordLocalLandClaims([await sign(c.cx + 1, c.cz, 10)], Date.now());
+    expect(cellAt(there)).toEqual({ cx: 540, cz: 20 });
   });
 });
 
