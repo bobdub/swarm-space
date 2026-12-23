@@ -56,7 +56,7 @@ import type { UqrcPhysics } from '../uqrcPhysics';
 import { HALF_L, railHalfWidthAt } from './boatHull';
 import { boatDeck, fromBoatFrame, toBoatFrame, type BoatFrame } from './boatDeck';
 import { registerDeckSurface } from './deckSupport';
-import { JETTY_WIDTH, starboardOf, travel } from './dockSite';
+import { JETTY_WIDTH, starboardOf, travel, type DockSite } from './dockSite';
 import { VILLAGE_BERTH, berthById, listBerths } from './berths';
 import {
   PUSH_OFF_SPEED,
@@ -292,6 +292,8 @@ export interface FleetBoat {
   kind: BoatKind;
   /** The berth a dock boat lies at (`berths.ts`). */
   berth?: string;
+  /** The site it was moored at, to tell when its jetty has been moved. */
+  mooredAt?: DockSite;
   vessel: Vessel;
   /** False while the dock boat waits for the berth to clear. */
   visible: boolean;
@@ -386,6 +388,11 @@ export interface FleetOptions {
   localCrew?: boolean;
 }
 
+/** Do two sites moor the boat in the same place, facing the same way? */
+function sameMooring(a: DockSite, b: DockSite | undefined): boolean {
+  return !!b && (a === b || [0, 1, 2].every((k) => a.boatCenter[k] === b.boatCenter[k] && a.boatHeading[k] === b.boatHeading[k]));
+}
+
 export class Fleet {
   boats = new Map<string, FleetBoat>();
   private dockSeq = 0;
@@ -477,16 +484,16 @@ export class Fleet {
     for (const b of this.boats.values()) if (b.kind === 'dock' && b.berth === berthId) return b;
     const key = `dock-${++this.dockSeq}`;
     return this.add({
-      key, wireId: key, owner: null, kind: 'dock', berth: berthId,
+      key, wireId: key, owner: null, kind: 'dock', berth: berthId, mooredAt: berth.site,
       vessel: newDockVessel(key, berth.site), visible: true, rowers: new Map(),
     });
   }
 
-  /** A boat at every berth; one whose jetty is gone goes with it. */
+  /** A boat at every berth; one whose jetty is gone or moved goes with it. */
   private stockBerths(): FleetBoat[] {
     const berths = listBerths();
     for (const b of this.list()) {
-      if (b.kind === 'dock' && !berths.some((o) => o.id === b.berth)) this.remove(b.key);
+      if (b.kind === 'dock' && !berths.some((o) => o.id === b.berth && sameMooring(o.site, b.mooredAt))) this.remove(b.key);
     }
     return berths.map((o) => this.dock(o.id)).filter((b): b is FleetBoat => !!b);
   }
@@ -535,6 +542,7 @@ export class Fleet {
     dock.kind = 'mine';
     dock.owner = this.selfPeer();
     dock.berth = undefined;
+    dock.mooredAt = undefined;
     dock.visible = true;
     // The dock refills (hidden until the berth is clear).
     const fresh = this.dock(berthId);

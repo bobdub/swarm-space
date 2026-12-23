@@ -141,6 +141,12 @@ export function handRodPress(selfId: string, now = Date.now()): string | null {
   const t = getEarthPoseTime();
   if (handFloat()) {
     const { n, depth, pond } = line!.spot;
+    // The engine pays out as it lands a fish, so make sure one is still there:
+    // another player may have caught the last grown one meanwhile.
+    if (pond && getFishing().phase !== 'waiting' && !pondFishNear(n, t).length) {
+      putHandRodAway();
+      return 'It got away: only fry are left in the pond just now.';
+    }
     castOrReel(t, depth);
     if (pond && getFishing().phase === 'caught') takePondFish(n, t);
     return null;

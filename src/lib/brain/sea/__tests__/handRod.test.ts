@@ -121,6 +121,27 @@ describe('the Fishing Rod in the hand', () => {
     expect(listNatureEvents().filter((e) => e.kind === 'fish-caught').map((e) => e.blockId)).toEqual([gone[0].bodyId]);
   });
 
+  it('pays nothing when someone else takes the last grown fish mid-fight', () => {
+    const got: string[] = [];
+    setFishingReward((kind: string) => { got.push(kind); return null as never; });
+    const now = Date.UTC(2026, 11, 23, 12);
+    let t = (now - EARTH_EPOCH_MS) / 1000;
+    const g = getEarthLocalSiteFrame(WORLD_GRID_ORIGIN_ANCHOR);
+    const bank = siteToNormal(g, POND_CENTRE.right, POND_CENTRE.forward - POND_RADIUS - 1.5);
+    time(t);
+    stand(bank, g.forward);
+    for (let i = 0; i < 200 && !syncPondFish(WORLD_GRID_ORIGIN_ANCHOR, now); i++);
+    expect(handRodPress('self')).toBeNull();
+    for (let i = 0; i < 600 && getFishing().phase === 'waiting'; i++) { t += 0.2; time(t); stand(bank, g.forward); tickHandRod('self'); }
+    handRodPress('self');
+    expect(getFishing().phase).toBe('fight');
+    const engine = getBuilderBlockEngine();
+    for (const b of engine.listBlocks((x) => x.kind === 'fish')) engine.removeBlock(b.bodyId);
+    expect(handRodPress('self')).toMatch(/got away/);
+    expect(getFishing().phase).toBe('idle');
+    expect(got).toEqual([]);
+  });
+
   it('winds in when you walk off, put it away, or take a station aboard', () => {
     stand(shore, site.jettyDir);
     handRodPress('self');

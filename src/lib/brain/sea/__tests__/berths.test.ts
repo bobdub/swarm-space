@@ -41,6 +41,23 @@ describe('a jetty a player built', () => {
     expect(fleet.dock(ID)).toBe(boat);
   });
 
+  it('brings its boat along when the jetty is moved', () => {
+    const site = farJetty();
+    setBuiltBerths([{ id: ID, site }]);
+    const fleet = new Fleet();
+    const stock = (fleet as unknown as { stockBerths(): unknown }).stockBerths.bind(fleet);
+    stock();
+    const before = fleet.dock(ID)!;
+    setBuiltBerths([{ id: ID, site: { ...site } }]);
+    stock();
+    expect(fleet.dock(ID)).toBe(before);
+    const moved = { ...site, boatCenter: travel(site.boatCenter, site.boatHeading, 40) };
+    setBuiltBerths([{ id: ID, site: moved }]);
+    stock();
+    expect(fleet.dock(ID)).not.toBe(before);
+    expect(fleet.dock(ID)!.vessel.motion.n).toEqual(moved.boatCenter);
+  });
+
   it('gives its boat to whoever sails it, and moors a fresh one', () => {
     setBuiltBerths([{ id: ID, site: farJetty() }]);
     const fleet = new Fleet();
