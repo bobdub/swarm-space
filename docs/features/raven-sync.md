@@ -1,6 +1,6 @@
 # Bringing The Raven's standalone changes into Swarm Space
 
-The standalone app owns the portable voyage rules, ship log, shared character UI and art. Swarm Space owns the physical ship, flight and physics, native identity, rooms and integration. These are distinct layers: the ship does not get replaced when the standalone app changes.
+The standalone app owns the portable voyage rules, its own ship log, shared character UI and art. Swarm Space owns the physical ship and the log on her bridge (`ship/ShipLogPanel.tsx`), flight and physics, native identity, rooms and integration. These are distinct layers: the ship does not get replaced when the standalone app changes.
 
 The explicit file manifest at `scripts/raven-sync.manifest.json` records the last imported **full upstream SHA**. No glob can silently import a newly added file. The script compares each reviewed file against that exact baseline, confirms the proposed target descends from it, and stops before writing anything on divergence, unclassified upstream or host paths, deletions, unsupported file modes, new imports outside the portable boundary, or changed upstream dependency declarations. It reapplies the existing ES-compatible `SaveError.cause` adjustment and requires a fresh review if the patch stops matching. The ship directories, RavenLayer, feature flag and local licence cannot be added to the shared manifest.
 
