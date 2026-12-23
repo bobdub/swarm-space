@@ -1,5 +1,6 @@
 // Dev preview tools tag JSX with data-* attributes; keep R3F from choking on them.
 import '@/lib/three/devAttributeShield';
+import { blocksBrainKeyboard, hasOpenBrainDialog } from '@/lib/brain/keyboardTarget';
 import { RenderGovernorProbe, useAdaptiveDpr } from './useGovernedFrame';
 import { blocksLook } from '@/lib/brain/lookGuard';
 import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -458,14 +459,10 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
       KeyW: 'KeyW', KeyA: 'KeyA', KeyS: 'KeyS', KeyD: 'KeyD',
       ArrowUp: 'KeyW', ArrowLeft: 'KeyA', ArrowDown: 'KeyS', ArrowRight: 'KeyD',
     };
-    const isTyping = (e: KeyboardEvent) => {
-      const t = e.target as HTMLElement | null;
-      return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
-    };
     const resolve = (e: KeyboardEvent) =>
       CODE_MAP[e.code] ?? KEY_MAP[(e.key || '').toLowerCase()];
     const onDown = (e: KeyboardEvent) => {
-      if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (blocksBrainKeyboard(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
       const k = resolve(e);
       if (k) {
         keys.current[k] = true;
@@ -730,6 +727,8 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
 
     // 5. Push intent — yaw is local within the surface basis. Pass the
     // basis so physics moves us along the tangent plane, not world XZ.
+    const modal = hasOpenBrainDialog();
+    if (modal) { keys.current = {}; runState.active = false; }
     const kFwd = (keys.current['KeyW'] ? 1 : 0) - (keys.current['KeyS'] ? 1 : 0);
     const kRight = (keys.current['KeyD'] ? 1 : 0) - (keys.current['KeyA'] ? 1 : 0);
     let fwd = kFwd + moveInput.fwd;
@@ -738,7 +737,7 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
     // (ShipWheel.tsx); the body stays at its station.
     // The Raven's controls likewise (raven/ship/PilotControls.tsx).
     const crewing = getCrewRole() !== null || isPilotingRaven();
-    if (crewing) { fwd = 0; right = 0; }
+    if (crewing || modal) { fwd = 0; right = 0; }
     // Run / Flash: Shift (desktop) or HUD pill multiplies intent magnitude.
     const now = performance.now();
     if (runState.active && now > runState.until) runState.active = false;

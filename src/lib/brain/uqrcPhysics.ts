@@ -488,6 +488,9 @@ export class UqrcPhysics {
     this.stableSurfaceLocal.delete(id);
   }
 
+  /** Hard placement begins on a new floor, not in the middle of an old jump. */
+  resetAirborne(id: string): void { this.airborne.delete(id); }
+
   setIntent(id: string, i: Intent): void {
     this.intent.set(id, i);
   }

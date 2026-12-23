@@ -24,7 +24,8 @@
  * - A sleeper is held in their bunk as the pilot is at the controls, in the
  *   air or on the ground, until they get up.
  * - She has seven places (`crew.ts`). An eighth is set down at the foot of the
- *   ramp. Whoever drops out on the way may come back to the same voyage.
+ *   ramp, or safely back in the tavern if they arrived through the portal or
+ *   there is no ramp. Whoever drops out on the way may come back to the voyage.
  */
 import {
   BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, MOON_RADIUS, earthLocalToWorld, getEarthPose, getEarthPoseTime,
@@ -37,9 +38,11 @@ import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { deckElevationAt } from '@/lib/brain/sea/deckSupport';
 import { starboardOf, travel } from '@/lib/brain/sea/dockSite';
 import type { UqrcPhysics } from '@/lib/brain/uqrcPhysics';
+import { placeBody, type PlacementPhysics } from '@/lib/brain/placeBody';
 import { waterLevelAt } from '@/lib/brain/waterLevel';
 import { BELLY_T, earthToShip, getRavenBerth, originOf, shipToEarth, standAt, type Berth, type ShipPose, type Stand } from './berth';
 import { COPILOT_BOOST, CREW_MAX, ENGINEER_BOOST, RavenCrew, type Course, type CrewWire } from './crew';
+import { INTO_THE_PUB, pubLandingPos } from './tavernDoorSite';
 import { StewPot, type PotWire } from './stewPot';
 import { BOW_Z, BUNK_SPOTS, CEILING, HELM, STERN_Z, isInside, type BunkId } from './shipLayout';
 import { MOON_FAR_M, MOON_NEAR_M, SPACE_EDGE_M, WORLDS, type World, type WorldId } from './worlds';
@@ -442,6 +445,8 @@ export class RavenFlight {
   private alone = 0;
   private self: Passenger | null = null;
   private aboardNow = new Set<string>();
+  /** A portal boarder who loses a simultaneous last-berth claim goes back to the pub. */
+  private fromTavern = false;
   /** Where this player walks on the Moon, in its frame. */
   private moonwalk: Vec3 | null = null;
   private boarding: AboardWire | null = null;
@@ -556,6 +561,9 @@ export class RavenFlight {
     this.leaveControls();
     this.crew.leaveShip();
     this.self = null;
+    this.aboardNow.delete(this.selfId());
+    this.fromTavern = false;
+    this.moonwalk = null;
     this.leftFor = null;
     this.forgetPlace();
   }
@@ -714,7 +722,7 @@ export class RavenFlight {
 
   // ── Every physics tick ────────────────────────────────────────────
 
-  tick(physics: Pick<UqrcPhysics, 'getBodies' | 'getBody'>, dt: number, now = getEarthPoseTime()): void {
+  tick(physics: Pick<UqrcPhysics, 'getBodies'> & PlacementPhysics, dt: number, now = getEarthPoseTime()): void {
     const old = this.at.pose;
     this.before = this.rig;
     const riders = this.riders(physics);
@@ -724,7 +732,8 @@ export class RavenFlight {
     this.moonwalk = me?.id === 'moon' ? me.now : null;
     this.crew.update(this.self, riders.filter((p) => p !== this.self).map((p) => peerOf(p.id)), this.peerId(), now, dt);
     if (this.voyage() === null) this.crew.clearCourse();
-    if (this.self && this.crew.over() && this.at.rampLength > 0) this.turnAway(physics, riders);
+    if (!this.self) this.fromTavern = false;
+    if (this.self && this.crew.over()) this.turnAway(physics, riders);
     if (this.seated && !this.self) this.leaveControls(now);
 
     if (this.wire && this.mine) {
@@ -772,28 +781,25 @@ export class RavenFlight {
     return out;
   }
 
-  private set(physics: Pick<UqrcPhysics, 'getBody'>, at: AboardWire): boolean {
-    const body = physics.getBody(this.selfId());
-    if (!body) return false;
-    const w = this.standOn(at);
-    const earth = getEarthPose();
-    const l = quatRotate(earth.invSpinQuat, [w[0] - earth.center[0], w[1] - earth.center[1], w[2] - earth.center[2]]);
-    body.pos = [...w];
-    body.prevPos = [...w];
-    body.vel = [0, 0, 0];
-    body.local = [l[0], l[1], l[2]];
-    body.prevLocal = [l[0], l[1], l[2]];
-    body.footing = undefined;
-    return true;
+  private set(physics: PlacementPhysics, at: AboardWire): boolean {
+    const { pose, rampLength } = this.at;
+    // A portal arrives directly on the ship's own floor, even before the next physics step.
+    const onShip = !!pose.origin && isInside(at.x, at.y, at.z, rampLength);
+    const local: Vec3 = [at.x, at.y + BODY_LIFT_M, at.z];
+    return placeBody(physics, this.selfId(), this.standOn(at),
+      onShip ? { id: 'the-raven', prev: [...local], now: [...local] } : undefined);
   }
 
-  /** All seven places are taken: set the player down at the foot of the ramp. */
-  private turnAway(physics: Pick<UqrcPhysics, 'getBody'>, riders: Passenger[]): void {
+  /** Resolve simultaneous last-place claims safely, even with no ramp below. */
+  private turnAway(physics: PlacementPhysics, riders: Passenger[]): void {
     const { rampLength } = this.at;
-    if (!this.set(physics, { x: 0, y: -rampLength * 0.3, z: STERN_Z + rampLength + 1.5 })) return;
+    const viaPub = this.fromTavern || rampLength === 0;
+    if (viaPub
+      ? !placeBody(physics, this.selfId(), pubLandingPos())
+      : !this.set(physics, { x: 0, y: -rampLength * 0.3, z: STERN_Z + rampLength + 1.5 })) return;
     riders.splice(riders.indexOf(this.self!), 1);
-    this.self = null;
-    this.crew.leaveShip();
+    if (viaPub) this.steppedAshore(INTO_THE_PUB);
+    else this.goAshore();
     this.refused++;
   }
 
@@ -1103,21 +1109,18 @@ export class RavenFlight {
 
   // ── The tavern door (tavernDoor.ts) ───────────────────────────────
 
-  /**
-   * Why the door is shut, or null when it is open. It keeps to the ramp's
-   * rules: only while she stands, and only while there is a place aboard. It does
-   * not reach the Moon: that way there is no short cut, only the button home.
-   */
-  doorShut(): string | null {
-    if (!this.landed()) return this.self ? 'The tavern door opens when she has landed' : 'The Raven is in the air. The door opens when she has landed';
-    if (this.motion.world !== 'earth') return this.self ? 'The tavern door opens when she stands on the Earth again' : 'The Raven is on the Moon. The door opens when she is back';
-    return !this.self && this.crew.othersAboard() >= CREW_MAX ? 'The Raven is full: all seven places are taken' : null;
+  /** Every place aboard is someone else's, so there is none for you. */
+  full(): boolean {
+    return !this.self && this.crew.othersAboard() >= CREW_MAX;
   }
 
-  /** The player steps aboard at `spot`, facing the bow. */
-  stepAboard(physics: Pick<UqrcPhysics, 'getBody'>, spot: AboardWire): boolean {
-    if (this.doorShut() || !this.set(physics, spot)) return false;
+  /** The player steps aboard at `spot`, wherever she is, facing the bow. */
+  stepAboard(physics: PlacementPhysics, spot: AboardWire): boolean {
+    if (this.full() || !this.set(physics, spot)) return false;
     this.self = { id: this.selfId(), ...spot };
+    this.aboardNow.add(this.selfId());
+    this.fromTavern = true;
+    this.moonwalk = null;
     this.lastAngle = null;
     this.faceAshore = null;
     this.faceBow = true;

@@ -21,7 +21,7 @@ export function EpisodeCinema({ onClose }: { onClose: () => void }) {
       data-no-look="true"
       aria-label={`${DWMW_CHANNEL.name} on The Raven’s screen`}
       onClose={onClose}
-      // Keys pressed here never walk you about the ship.
+      // Keys pressed here never work the ship; the scene's walking keys skip an open dialog themselves.
       onKeyDown={(e) => e.stopPropagation()}
       className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none flex-col gap-3 border-0 bg-[#050302] p-3 text-[#f6ecd9] backdrop:bg-[#050302] open:flex"
     >

@@ -1,50 +1,40 @@
 /**
  * tavernDoor — the door between The Raven's bridge and The Green Cat & Red
- * Dragon, the real pub in the village. It works both ways while she stands on
- * the ground and has a place free (`doorShut` in flight.ts), as her ramp does.
+ * Dragon, the real pub in the village. It is a teleporter: it works both ways
+ * wherever she is, on Earth, in the air, in space or on the Moon, so anyone can leave or join a
+ * journey late, at no cost. The one thing it cannot do is make an eighth place.
  */
-import { BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, SHARED_VILLAGE_ISLAND_ANCHOR } from '@/lib/brain/earth';
-import { BAR_FORWARD_M, BAR_HALF_W_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
-import { blockWorldPos } from '@/lib/brain/builderBlockEngine';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
-import { teleportBody } from '@/lib/pub/seating';
+import { teleportBody, leaveSeat, isSeated } from '@/lib/pub/seating';
 import { getRaven } from './flight';
 import { TAVERN_LANDING } from './shipLayout';
+import { INTO_THE_PUB, pubLandingPos } from './tavernDoorSite';
 
-/** Its place in the pub (metres in the bar's site frame): the bare east wall, under the lounge. */
-export const PUB_DOOR = { r: BAR_HALF_W_M - 0.25, f: 0 } as const;
-/** Where you stand once you are through, a step in from the wall. */
-const PUB_LANDING_R = PUB_DOOR.r - 1.5;
-/** North along the wall, a little into the room: the counter ahead, the door beside you, and no wall behind the camera. */
-const INTO_THE_PUB = 0.25;
-
-export const RAVEN_DOOR_TABLE = 'pub:raven-door';
-export const isRavenDoorTable = (tableId: string): boolean => tableId === RAVEN_DOOR_TABLE;
-
-/** Where feet meet the floor just inside the pub's side of the door, as a body's world position. */
-export const pubLandingPos = (): [number, number, number] => blockWorldPos({
-  anchorPeerId: SHARED_VILLAGE_ISLAND_ANCHOR,
-  rightOffset: BAR_RIGHT_M + PUB_LANDING_R,
-  forwardOffset: BAR_FORWARD_M + PUB_DOOR.f,
-  upOffset: BODY_SHELL_RADIUS - EARTH_RADIUS + FOOT_CUSHION,
-});
+export { PUB_DOOR, pubLandingPos, RAVEN_DOOR_TABLE, isRavenDoorTable } from './tavernDoorSite';
 
 /** From the bridge to the pub. Returns why not, or null if you are on your way. */
 export function goToTavern(selfId: string): string | null {
   const raven = getRaven();
-  const shut = raven ? raven.doorShut() : NO_SHIP;
-  if (!raven || shut) return shut;
-  if (raven.piloting() || !getBrainPhysics().getBody(selfId)) return STUCK;
-  afterStep(() => { if (teleportBody(selfId, pubLandingPos())) raven.steppedAshore(INTO_THE_PUB); });
+  if (!raven) return NO_SHIP;
+  if (!raven.aboard() || raven.piloting() || !getBrainPhysics().getBody(selfId)) return STUCK;
+  afterStep(() => {
+    if (getRaven() === raven && raven.aboard() && !raven.piloting()
+      && teleportBody(selfId, pubLandingPos())) raven.steppedAshore(INTO_THE_PUB);
+  });
   return null;
 }
 
 /** From the pub to the bridge. Returns why not, or null if you are on your way. */
-export function boardFromTavern(): string | null {
+export function boardFromTavern(onRefused?: (why: string) => void): string | null {
   const raven = getRaven();
-  const shut = raven ? raven.doorShut() : NO_SHIP;
-  if (!raven || shut) return shut;
-  afterStep(() => raven.stepAboard(getBrainPhysics(), { ...TAVERN_LANDING }));
+  if (!raven) return NO_SHIP;
+  if (raven.full()) return FULL;
+  afterStep(() => {
+    if (getRaven() !== raven) { onRefused?.(NO_SHIP); return; }
+    if (raven.full()) { onRefused?.(FULL); return; }
+    if (isSeated()) leaveSeat();
+    if (!raven.stepAboard(getBrainPhysics(), { ...TAVERN_LANDING })) onRefused?.(STUCK);
+  });
   return null;
 }
 
@@ -57,5 +47,6 @@ function afterStep(move: () => void): void {
   const off = getBrainPhysics().subscribe(() => { off(); move(); });
 }
 
+const FULL = 'The Raven is full: all seven places are taken';
 const NO_SHIP = 'The Raven is not here';
 const STUCK = 'The door is stuck. Try again in a moment';

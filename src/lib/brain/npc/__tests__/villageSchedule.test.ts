@@ -187,5 +187,5 @@ describe('everyone is home before they sleep', () => {
       }
       expect([...seen]).toEqual(['station:stonecutter', 'station:brickworks', 'station:thatcher']);
     }
-  });
+  }, 30_000); // thousands of plans per child: about 5 s on a busy machine
 });

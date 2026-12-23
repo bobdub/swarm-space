@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   EARTH_RADIUS, GAME_DAY_SECONDS, MOON_ORBIT_RADIUS, MOON_RADIUS, beginEarthFrame, earthLocalToWorld, getEarthPose, getEarthPoseAt, setEarthPoseTime,
   type EarthPose, type Vec3,
@@ -7,13 +7,17 @@ import * as THREE from 'three';
 import { BODY_LIFT_M, EARTH_FRAME, footingAt, footingById, fromFrame, registerFooting, toFrame, worldToEarthLocal } from '@/lib/brain/footing';
 import { MOON_GRAVITY, moonFrame, moonGroundAt, moonShapeAt } from '@/lib/brain/moon';
 import { moonGeometry } from '@/lib/brain/moonGeometry';
-import { _resetDecksForTest } from '@/lib/brain/sea/deckSupport';
+import { _resetDecksForTest, registerDeckSurface } from '@/lib/brain/sea/deckSupport';
 import { JUMP_SPEED, UqrcPhysics, type Body } from '@/lib/brain/uqrcPhysics';
+import * as physicsModule from '@/lib/brain/uqrcPhysics';
 import { earthToShip, getRavenBerth, originOf } from './berth';
 import { saySight, sightOf } from './crew';
 import { RavenFlight, SPACE_MAX, SPEED_MAX, decodeMoonwalk, decodeRaven, landingAt } from './flight';
-import { shipFooting } from './shipDeck';
-import { HELM, STERN_Z } from './shipLayout';
+import * as flightModule from './flight';
+import { boardFromTavern, goToTavern, pubLandingPos } from './tavernDoor';
+import { INTO_THE_PUB } from './tavernDoorSite';
+import { ravenDeck, shipFooting } from './shipDeck';
+import { HELM, STERN_Z, TAVERN_LANDING } from './shipLayout';
 import { WORLDS } from './worlds';
 
 const berth = getRavenBerth()!;
@@ -150,6 +154,7 @@ function recoverSteepLanding(w: World) {
 
 beforeEach(() => localStorage.clear());
 afterEach(() => {
+  vi.restoreAllMocks();
   offs.splice(0).forEach((f) => f());
   worlds.length = 0;
   _resetDecksForTest();
@@ -332,7 +337,7 @@ describe('the Moon and back', () => {
     const landed = w.raven.landed()!;
     expect(landed.world).toBe(WORLDS.moon);
     expect(landed.rampLength).toBeGreaterThan(1);
-    expect(w.raven.doorShut()).toMatch(/on the Earth again/); // no short cut to the village's pub
+    expect(w.raven.full()).toBe(false); // a teleporter has no world/altitude restriction
     const { pose } = w.raven.now();
     const moon = moonFrame(getEarthPose());
     const c = toFrame(moon, originOf(pose));
@@ -480,6 +485,128 @@ describe('the Moon and back', () => {
     expect(w.raven.voyage()).toBeNull();
     expect(w.raven.now()).toBe(berth);
   }, 60000);
+});
+
+describe('the tavern teleporter on a moving world', () => {
+  for (const where of ['Earth airborne', 'deep space', 'on the Moon'] as const) {
+    it(`takes you to the village pub and back ${where}, on the same voyage`, () => {
+      const w = where === 'on the Moon' ? onMoon()
+        : where === 'deep space' ? inSpace() : pilot();
+      if (where === 'Earth airborne') {
+        w.fly(0, 0, 1); w.run(7); w.fly(0, 0, 0); w.run(1);
+        expect(w.raven.landed()).toBeNull();
+        expect(w.raven.inSpace()).toBe(false);
+      } else if (where === 'deep space') {
+        w.run(3, () => w.fly(0.7, 0.4, 0.2));
+        expect(w.raven.inSpace()).toBe(true);
+      } else {
+        expect(w.raven.landed()?.world).toBe(WORLDS.moon);
+      }
+      offs.push(registerDeckSurface(ravenDeck(w.raven.now)));
+      const since = w.raven.voyage();
+      expect(since).not.toBeNull();
+      w.raven.leaveControls(w.now);
+      w.move('ann', TAVERN_LANDING.x, TAVERN_LANDING.z, 0);
+      w.run(0.2, undefined, true);
+      // Use the real physics listener ordering in RavenLayer, rather than an
+      // immediate fake placement: ship moves first, then the one-shot door.
+      vi.spyOn(physicsModule, 'getBrainPhysics').mockReturnValue(w.physics);
+      vi.spyOn(flightModule, 'getRaven').mockReturnValue(w.raven);
+      const off = w.physics.subscribe(() => w.raven.tick(w.physics, DT, w.now));
+      offs.push(off);
+      const tick = () => {
+        w.now += DT;
+        turnClock(w.now, w);
+        (w.physics as unknown as { tick(): void }).tick();
+      };
+      const body = w.physics.getBody('ann')!;
+      // For space/Moon, the existing ship footing must be replaced at the door.
+      if (where !== 'Earth airborne') expect(body.footing?.id).toBe('the-raven');
+      expect(goToTavern('ann')).toBeNull();
+      tick();
+      const pub = pubLandingPos();
+      expect(Math.hypot(...body.pos.map((v, i) => v - pub[i]))).toBeLessThan(0.01);
+      expect(body.prevPos).toEqual(body.pos);
+      expect(body.footing).toBeUndefined();
+      expect(body.vel).toEqual([0, 0, 0]);
+      const drawn = w.physics.getBodyRenderPos('ann', performance.now())!;
+      expect(Math.hypot(...drawn.map((v, i) => v - pub[i]))).toBeLessThan(0.01);
+      expect(w.raven.aboard()).toBeNull();
+      expect(w.raven.onMoon()).toBe(false);
+      expect(w.raven.viewTurn([1, 0, 0], [0, 0, 1]).face).toBe(INTO_THE_PUB);
+
+      tick();
+      expect(w.raven.aboard()).toBeNull();
+      expect(w.raven.voyage()).toBe(since);
+      expect(boardFromTavern()).toBeNull();
+      tick();
+      // The new footing and both interpolation tracks are correct on the
+      // first rendered frame, before another physics step can repair them.
+      expect(w.raven.aboard()).toMatchObject({ x: TAVERN_LANDING.x, z: TAVERN_LANDING.z });
+      expect(body.footing?.id).toBe(where === 'Earth airborne' ? undefined : 'the-raven');
+      if (where !== 'Earth airborne') expect(body.footing?.now).toEqual([
+        TAVERN_LANDING.x, BODY_LIFT_M, TAVERN_LANDING.z,
+      ]);
+      expect(body.prevPos).toEqual(body.pos);
+      expect(w.raven.viewTurn([1, 0, 0], [0, 0, 1]).face).not.toBeNull();
+
+      for (let i = 0; i < 30; i++) tick();
+      expect(w.raven.voyage()).toBe(since);
+      expect(w.raven.aboard()).not.toBeNull();
+      expect(w.raven.aboard()!.x).toBeCloseTo(TAVERN_LANDING.x, 1);
+      expect(w.raven.aboard()!.z).toBeCloseTo(TAVERN_LANDING.z, 1);
+      if (where !== 'Earth airborne') expect(body.footing?.id).toBe('the-raven');
+    }, 30000);
+  }
+
+  it('refuses the eighth late boarder, including a simultaneous arrival or delayed peer update', () => {
+    const w = inSpace();
+    const since = w.raven.voyage();
+    w.raven.leaveControls(w.now);
+    w.move('ann', TAVERN_LANDING.x, TAVERN_LANDING.z);
+    w.run(DT, undefined, true);
+    for (let i = 0; i < 6; i++) w.add(`peer-p${i}`, 0, i - 5);
+    w.run(DT);
+    vi.spyOn(physicsModule, 'getBrainPhysics').mockReturnValue(w.physics);
+    vi.spyOn(flightModule, 'getRaven').mockReturnValue(w.raven);
+    offs.push(w.physics.subscribe(() => w.raven.tick(w.physics, DT, w.now)));
+    const tick = () => {
+      w.now += DT;
+      turnClock(w.now, w);
+      (w.physics as unknown as { tick(): void }).tick();
+    };
+    expect(goToTavern('ann')).toBeNull();
+    tick(); tick();
+    const body = w.physics.getBody('ann')!;
+    const stillInPub = () => {
+      const pub = pubLandingPos();
+      expect(Math.hypot(...body.pos.map((v, i) => v - pub[i]))).toBeLessThan(0.1);
+      expect(body.footing).toBeUndefined();
+      expect(w.raven.aboard()).toBeNull();
+    };
+    stillInPub();
+    // One last place when they use the door; a peer takes it before the
+    // next physics step. The player remains in the pub and gets a reason.
+    const refused = vi.fn();
+    expect(boardFromTavern(refused)).toBeNull();
+    w.add('peer-p6', 0, 2);
+    tick();
+    expect(refused).toHaveBeenCalledWith(expect.stringContaining('seven'));
+    stillInPub();
+    expect(boardFromTavern()).toMatch(/seven/);
+    // Later the place frees, then a delayed remote pose proves someone else
+    // had already arrived. Return the late boarder to the pub, not to space.
+    w.physics.removeBody('peer-p6');
+    tick();
+    expect(boardFromTavern()).toBeNull();
+    tick();
+    expect(w.raven.aboard()).not.toBeNull();
+    w.add('peer-p6', 0, 2);
+    tick();
+    expect(w.raven.turnedAway()).toBe(1);
+    stillInPub();
+    expect(w.raven.voyage()).toBe(since);
+  }, 30000);
 });
 
 describe('word of her in space', () => {
