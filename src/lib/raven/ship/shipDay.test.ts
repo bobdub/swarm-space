@@ -3,6 +3,7 @@ import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
 import { villageNoonSeconds, villageSolarHour } from '@/lib/brain/npc/villageSchedule';
 import { _resetLifeForTest, bindLifeUser, damageLife, getLife, heldFood, isGhost, mendLife, passLife, setLifeResting, spendFood, tickLife } from '@/lib/brain/life/lifeStore';
 import { recordHarvest, getHarvested } from '@/lib/remix/harvestedInventory';
+import { daylightIn } from './daylight';
 import { SLEEP_S, ShipDayLog, TASKS, dayAboard, liveAboard, shipClock, shipMealsLeft, taskState } from './shipDay';
 import { StewPot } from './stewPot';
 
@@ -190,12 +191,22 @@ describe('sleeping', () => {
     expect(getLife().health).toBeCloseTo(8, 0);
     // By night the ship takes nothing, and a sleeper does not hunger.
     const fed = getLife().hunger;
-    liveAboard(60, 3, true, true, true);
+    liveAboard(60, 3, true, true, 0);
     expect(getLife().health).toBeCloseTo(20, 0);
     setLifeResting(true);
     tickLife({ dt: 2, swimming: false, swimMetres: 0 });
     setLifeResting(false);
     expect(getLife().hunger).toBe(fed);
+    // One long look across dawn counts only the light: here its last ten seconds.
+    const dawn = at(9, 6);
+    expect(daylightIn(90, dawn + 10)).toBeCloseTo(10, 3);
+    expect(daylightIn(90, dawn)).toBeCloseTo(0, 3);
+    expect(daylightIn(90, at(9, 18) + 80)).toBeCloseTo(10, 3);
+    expect(daylightIn(90, at(9, 12))).toBeCloseTo(90, 3);
+    const rested = getLife().health;
+    liveAboard(90, 3, true, true, daylightIn(90, dawn + 10));
+    expect(getLife().health - rested).toBeCloseTo(90 * 0.2 - 10 * 1.2, 1);
+    expect(fed - getLife().hunger).toBeLessThan(1);
     passLife(60_000); // days without a meal
     expect(isGhost()).toBe(true);
   });

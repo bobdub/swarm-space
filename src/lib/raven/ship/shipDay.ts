@@ -60,13 +60,12 @@ export const SLEEP_MEND_PER_S = 0.2;
  * `seconds` aboard with `gone` of air, power and heat run out. Asleep, what sleep gives and what the ship
  * takes are weighed together, so a long step (a page out of view) comes to the same as many short ones.
  * `unseen`: the scene drew no frames in that time, so it counted no hunger.
- * `night`: the ship takes nothing from anyone, and a sleeper does not hunger (`setLifeResting` for the frames that are drawn).
+ * `lit`: how much of it was daylight. By night the ship takes nothing from anyone, and a sleeper does not hunger (`setLifeResting` for the frames that are drawn).
  */
-export function liveAboard(seconds: number, gone: number, asleep: boolean, unseen: boolean, night = false): void {
-  if (night) gone = 0;
-  if (asleep && unseen && !night) passLife(seconds);
+export function liveAboard(seconds: number, gone: number, asleep: boolean, unseen: boolean, lit = seconds): void {
+  if (asleep && unseen) passLife(lit);
   const mend = asleep && getLife().hunger > 0 ? SLEEP_MEND_PER_S : 0;
-  const net = (mend - EMPTY_HEALTH_PER_S * gone) * seconds;
+  const net = mend * seconds - EMPTY_HEALTH_PER_S * gone * lit;
   if (net < 0) damageLife(-net, 'ship');
   else mendLife(net);
 }

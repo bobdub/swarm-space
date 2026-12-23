@@ -19,6 +19,9 @@ export function daylightAt(now: number): number {
   return days * LIGHT_S + Math.min(LIGHT_S, t - days * GAME_DAY_SECONDS);
 }
 
+/** How much of the last `seconds` was daylight: a page out of view looks in rarely, and may sleep across dawn. */
+export const daylightIn = (seconds: number, now: number): number => Math.max(0, daylightAt(now) - daylightAt(now - seconds));
+
 /** The first shared time by which there have been `light` seconds of daylight. */
 export function timeOfDaylight(light: number): number {
   const days = Math.ceil(light / LIGHT_S) - 1;

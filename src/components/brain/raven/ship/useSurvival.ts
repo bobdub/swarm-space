@@ -11,7 +11,7 @@ import { toast } from 'sonner';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import type { RavenFlight } from '@/lib/raven/ship/flight';
 import { setLifeResting } from '@/lib/brain/life/lifeStore';
-import { isNight } from '@/lib/raven/ship/daylight';
+import { daylightIn, isNight } from '@/lib/raven/ship/daylight';
 import { liveAboard, shipMealsLeft, type ShipDayLog } from '@/lib/raven/ship/shipDay';
 import { SUPPLIES, SUPPLY_LOW } from '@/lib/raven/ship/supplies';
 import { totalCookedServings } from '@/lib/world/cooking';
@@ -56,7 +56,7 @@ export function useSurvival(raven: RavenFlight, day: ShipDayLog, toVillage: () =
       aboardFor += dt;
       const gone = aboardFor < SETTLE_S ? [] : raven.runOut(now);
       const unseen = !inView || dt > MAX_STEP_S;
-      if (inView || asleep) liveAboard(dt, gone.length, asleep, unseen, night);
+      if (inView || asleep) liveAboard(dt, gone.length, asleep, unseen, daylightIn(dt, now));
       if (aboardFor < SETTLE_S || night) return;
       for (const s of SUPPLIES) {
         const level = raven.level(s.id, now);
