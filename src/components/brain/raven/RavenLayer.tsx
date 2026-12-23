@@ -27,7 +27,7 @@ import { ShipLife } from './ship/ShipLife';
 import { PilotControls } from './ship/PilotControls';
 import { EpisodeCinema } from './ship/EpisodeCinema';
 import { TavernDoorAshore } from './ship/TavernDoorAshore';
-import { CrewCard, PostPanel, ReturnCard, SleepPanel, useCrewWatch } from './ship/CrewHud';
+import { CrewCard, PostPanel, ReturnCard, SleepPanel, StrandedCard, useCrewWatch } from './ship/CrewHud';
 import { ShipDayCard } from './ship/ShipDayCard';
 import { cabinScene } from '@/lib/raven/boarding';
 import { usePrefs } from '@/lib/raven/prefs';
@@ -39,7 +39,8 @@ import { getRaven, isPilotingRaven, launchRaven, subscribeRaven, type RavenFligh
 import { ShipDayLog } from '@/lib/raven/ship/shipDay';
 import { goToTavern } from '@/lib/raven/ship/tavernDoor';
 import type { StationId } from '@/lib/raven/ship/shipLayout';
-import { ravenDeck } from '@/lib/raven/ship/shipDeck';
+import { ravenDeck, shipFooting } from '@/lib/raven/ship/shipDeck';
+import { registerFooting } from '@/lib/brain/footing';
 import { getEarthPose } from '@/lib/brain/earth';
 import { getLocalMeshPeerId } from '@/lib/streaming/webrtcSignalingBridge.standalone';
 import { registerDeckSurface } from '@/lib/brain/sea/deckSupport';
@@ -134,10 +135,12 @@ export function RavenWorld({ host, selfId, busy, toVillage }: { host: RavenHost;
     if (!land || !made) return;
     const physics = getBrainPhysics();
     const offDeck = registerDeckSurface(ravenDeck(made.now));
+    const offFooting = registerFooting(shipFooting(made), true);
     const offTick = physics.subscribe(() => made.tick(physics, 1 / PHYSICS_HZ));
     return () => {
       offTick();
       offDeck();
+      offFooting();
       land();
     };
   }, [selfId]);
@@ -195,13 +198,13 @@ export function RavenWorld({ host, selfId, busy, toVillage }: { host: RavenHost;
 }
 
 /** Over the view: the controls while you fly her, your post, your day aboard and the crew. */
-export function RavenHud({ host, mobile }: { host: RavenHost; mobile: boolean }) {
+export function RavenHud({ host, mobile, toVillage }: { host: RavenHost; mobile: boolean; toVillage: () => void }) {
   const raven = useRaven();
   const flying = usePilotingRaven();
-  return raven && <Hud raven={raven} host={host} flying={flying} mobile={mobile} />;
+  return raven && <Hud raven={raven} host={host} flying={flying} mobile={mobile} toVillage={toVillage} />;
 }
 
-function Hud({ raven, host, flying, mobile }: { raven: RavenFlight; host: RavenHost; flying: boolean; mobile: boolean }) {
+function Hud({ raven, host, flying, mobile, toVillage }: { raven: RavenFlight; host: RavenHost; flying: boolean; mobile: boolean; toVillage: () => void }) {
   const seen = useCrewWatch(raven);
   // One card open at a time; both start folded on a small screen.
   const [card, setCard] = useState<'day' | 'crew' | null>(() => (!mobile && window.innerHeight > 720 ? 'day' : null));
@@ -220,6 +223,7 @@ function Hud({ raven, host, flying, mobile }: { raven: RavenFlight; host: RavenH
       {post && !host.logOpen && <PostPanel raven={raven} post={post} underWay={seen.underWay} mobile={mobile} />}
       {bunk && <SleepPanel raven={raven} day={host.day} mobile={mobile} />}
       {seen.canReturn && <ReturnCard raven={raven} mobile={mobile} />}
+      {seen.stranded && <StrandedCard mobile={mobile} toVillage={toVillage} />}
     </>
   );
 }

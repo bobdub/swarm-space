@@ -14,6 +14,7 @@ import {
   worldDisplacementToEarthLocal,
   earthLocalToWorld,
 } from '@/lib/brain/earth';
+import { EARTH_FRAME, dirFromFrame, dirToFrame, fromFrame, toFrame, worldToEarthLocal, type Footing } from '@/lib/brain/footing';
 import { avatarLocalTarget, avatarTrackingAlpha } from '@/lib/brain/avatarTracking';
 import { BRAIN_PHYSICS_VERSION } from '@/lib/brain/brainPersistence';
 import { Html } from '@react-three/drei';
@@ -25,6 +26,8 @@ interface Props {
   position: [number, number, number];
   /** Read self physics in the render frame, without React position updates. */
   samplePose?: () => { position: [number, number, number]; pinned: boolean; movementDirection?: [number, number, number]; lying?: boolean } | undefined;
+  /** What holds or carries them when it is not the Earth: they are followed in its frame. */
+  footing?: Footing | null | React.RefObject<Footing | null>;
   trust: number;
   label?: string;
   avatarId?: string;
@@ -45,6 +48,8 @@ interface Props {
   lying?: boolean;
 }
 
+const footingNow = (f: Props['footing']): Footing | null => (f && 'current' in f ? (f as React.RefObject<Footing | null>).current : (f as Footing | null | undefined) ?? null);
+
 /** Top of a bunk's mattress over the deck, and half a body's thickness (m). */
 const BED_M = 0.62 + 0.2;
 
@@ -57,6 +62,7 @@ const BED_M = 0.62 + 0.2;
 export function RemoteAvatarBody({
   position,
   samplePose,
+  footing,
   trust,
   label,
   avatarId,
@@ -88,12 +94,17 @@ export function RemoteAvatarBody({
   const seeded = useRef(false);
   // Both translation AND rotation are removed from cached targets.
   const targetRel = useRef(new THREE.Vector3());
+  /** Whose frame the target and the smoothed track are in. */
+  const targetOn = useRef<Footing | null>(null);
+  const smoothOn = useRef<Footing | null>(null);
   const smoothRel = useRef(new THREE.Vector3());
   useMemo(() => {
     if (samplePose) return;
-    const local = avatarLocalTarget(position, getEarthPose(), !!pinned, isStale);
-    targetRel.current.set(...local);
-  }, [position, isStale, pinned, samplePose]);
+    const pose = getEarthPose();
+    const f = footingNow(footing);
+    targetRel.current.set(...(f ? toFrame(f.drawn(pose), worldToEarthLocal(position, pose)) : avatarLocalTarget(position, pose, !!pinned, isStale)));
+    targetOn.current = f;
+  }, [position, isStale, pinned, samplePose, footing]);
 
   // Facing: derived from the smoothed Earth-relative track, so it works
   // identically for the local player and for peers whose positions arrive
@@ -170,8 +181,23 @@ export function RemoteAvatarBody({
       const local = worldDisplacementToEarthLocal([
         live.position[0] - pose.center[0], live.position[1] - pose.center[1], live.position[2] - pose.center[2],
       ], pose);
-      targetRel.current.set(...local);
+      const f = footingNow(footing);
+      targetOn.current = f;
+      targetRel.current.set(...(f ? toFrame(f.drawn(pose), local) : local));
     }
+    const on = targetOn.current;
+    if (on !== smoothOn.current) {
+      // Stepped onto other ground: carry on from the same place, facing the same way.
+      const from = smoothOn.current?.drawn(pose) ?? EARTH_FRAME;
+      const to = on?.drawn(pose) ?? EARTH_FRAME;
+      const h = headingRef.current;
+      if (h.lengthSq() > 0.5) h.set(...dirToFrame(to, dirFromFrame(from, [h.x, h.y, h.z])));
+      smoothOn.current = on;
+      seeded.current = false;
+      rotationSeeded.current = false;
+      prevTargetLocal.current = null;
+    }
+    const frame = on?.drawn(pose) ?? null;
     const alpha = avatarTrackingAlpha(delta, intentDriven || seatLocked);
     if (!seeded.current) {
       smoothRel.current.copy(targetRel.current);
@@ -179,10 +205,13 @@ export function RemoteAvatarBody({
     } else smoothRel.current.lerp(targetRel.current, alpha);
 
     targetLocal.current.copy(targetRel.current);
-    const localUp = _localUp.current.copy(smoothRel.current).normalize();
+    const localUp = _localUp.current.copy(smoothRel.current);
+    if (on) localUp.set(...on.up([localUp.x, localUp.y, localUp.z]));
+    else localUp.normalize();
     const direction = live?.movementDirection ?? (samplePose ? undefined : movementDirection);
     if (direction) {
-      const localDirection = worldDisplacementToEarthLocal(direction, pose);
+      const earthward = worldDisplacementToEarthLocal(direction, pose);
+      const localDirection = frame ? dirToFrame(frame, earthward) : earthward;
       const d = _fwd.current.set(...localDirection);
       d.addScaledVector(localUp, -d.dot(localUp));
       if (d.lengthSq() > 1e-8) headingRef.current.copy(d).normalize();
@@ -210,8 +239,13 @@ export function RemoteAvatarBody({
     } else localRotation.current.slerp(facingQuat.current, alpha);
     const spin = pose.spinQuat;
     g.quaternion.set(spin[0], spin[1], spin[2], spin[3]);
+    if (frame) {
+      _m.current.makeBasis(_right.current.set(...frame.x), _localUp.current.set(...frame.y), _fwd.current.set(...frame.z));
+      g.quaternion.multiply(facingQuat.current.setFromRotationMatrix(_m.current));
+    }
     g.quaternion.multiply(localRotation.current);
-    const world = earthLocalToWorld([smoothRel.current.x, smoothRel.current.y, smoothRel.current.z], pose);
+    const at: [number, number, number] = [smoothRel.current.x, smoothRel.current.y, smoothRel.current.z];
+    const world = earthLocalToWorld(frame ? fromFrame(frame, at) : at, pose);
     g.position.set(...world);
   });
 

@@ -296,6 +296,13 @@ export function confineInShip(x0: number, z0: number, y: number, radius: number,
   return x === x0 && z === z0 ? null : { x, z };
 }
 
+/** Are feet at this point of the ship frame aboard: on a deck, in the rooms or on the ramp? */
+export function isInside(x: number, y: number, z: number, rampLength: number): boolean {
+  const floor = z > STERN_Z ? rampHeight(z) : 0;
+  if (y < floor - 0.6 || y > floor + CEILING || z < BOW_Z - 0.5 || z > STERN_Z + rampLength) return false;
+  return Math.abs(x) <= (z > STERN_Z ? 1.7 : hullHalfWidthAt(z) + 0.3);
+}
+
 /** Room kept between the camera and a wall (m). */
 const EYE_GAP = 0.22;
 

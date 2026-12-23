@@ -75,6 +75,10 @@ import { FOOT_CUSHION, getEarthPoseTime } from './earth';
 import { groundWalkScaleAt, isSwimmingAt, supportElevationAt } from './groundHeight';
 import { confineToDecks, hasDeckWalls } from './sea/deckSupport';
 import { containInVent, inMagmaAt } from './craterCarve';
+import {
+  dirFromFrame, dirToFrame, earthLocalPointToWorld, footingAt, footingById, fromFrame, toFrame, walkOn, worldToEarthLocal,
+} from './footing';
+import './moon'; // the Moon is ground too
 
 /** Why a body was rescued back to the village. */
 export type RescueReason = 'core' | 'lava';
@@ -126,6 +130,12 @@ export interface Body {
    * collision, terrain settle or obstacle push-out.
    */
   kinematic?: boolean;
+  /**
+   * Standing on something other than the Earth (`footing.ts`): which, and the
+   * body's centre in that footing's own frame at the START and END of the step.
+   * Written by the tick; renderers interpolate in it, as in `local`.
+   */
+  footing?: { id: string; prev: [number, number, number]; now: [number, number, number] };
 }
 
 
@@ -420,6 +430,16 @@ export class UqrcPhysics {
       return target;
     }
     const a = this.renderBlend(nowMs);
+    const held = b.footing && footingById(b.footing.id);
+    if (held) {
+      const { prev: p, now: q } = b.footing!;
+      const pose = getEarthPose();
+      const w = earthLocalPointToWorld(fromFrame(held.drawn(pose), [
+        p[0] + (q[0] - p[0]) * a, p[1] + (q[1] - p[1]) * a, p[2] + (q[2] - p[2]) * a,
+      ]), pose);
+      target[0] = w[0]; target[1] = w[1]; target[2] = w[2];
+      return target;
+    }
     // Prefer the Earth-local track. Interpolating in world space would
     // leave the body at the Earth pose of the last TICK while the ground
     // is drawn at the pose of THIS FRAME; Earth's centre translates along
@@ -485,6 +505,16 @@ export class UqrcPhysics {
     if (b.meta?.attachedTo !== 'earth-surface') return false;
     if (this.airborne.has(id)) return false;
     const pose = getEarthPose();
+    const held = footingAt(worldToEarthLocal(b.pos, pose), pose);
+    if (held) {
+      const f = held.frame(pose);
+      const c = toFrame(f, worldToEarthLocal(b.pos, pose));
+      if (held.clearance(c) > 0.2) return false;
+      const up = quatRotate(pose.spinQuat, dirFromFrame(f, held.up(c)));
+      for (let i = 0; i < 3; i++) b.vel[i] += up[i] * speed;
+      this.airborne.set(id, 0);
+      return true;
+    }
     const rx = b.pos[0] - pose.center[0];
     const ry = b.pos[1] - pose.center[1];
     const rz = b.pos[2] - pose.center[2];
@@ -816,11 +846,54 @@ export class UqrcPhysics {
 
   // ── private ────────────────────────────────────────────────────
 
+  /**
+   * Someone standing on the Moon, or aboard a ship with her own gravity, is
+   * stepped inside that frame and the frame carries them (`footing.ts`). The
+   * field is the Earth's and has no say there. Returns false on the Earth.
+   */
+  private stepOnFooting(b: Body, prevPose: EarthPose, pose: EarthPose): boolean {
+    if (!b.pos.every(Number.isFinite) || !b.vel.every(Number.isFinite)) return false;
+    const from = worldToEarthLocal(b.pos, prevPose);
+    const f = footingAt(from, prevPose);
+    if (!f) {
+      if (b.footing) this.airborne.delete(b.id);
+      b.footing = undefined;
+      return false;
+    }
+    const start = f.frame(prevPose);
+    const end = f.frame(pose);
+    const at = toFrame(start, from);
+    let next = at;
+    if (!b.kinematic) {
+      const intent = this.intent.get(b.id);
+      let wish: [number, number, number] = [0, 0, 0];
+      if (intent?.basis) {
+        const { forward, right } = intent.basis;
+        const cy = Math.cos(intent.yaw), sy = Math.sin(intent.yaw);
+        const push = [0, 1, 2].map((i) =>
+          (cy * forward[i] - sy * right[i]) * intent.fwd + (cy * right[i] + sy * forward[i]) * intent.right) as [number, number, number];
+        // The same push and drag as on the Earth, so your feet answer alike.
+        wish = dirToFrame(start, quatRotate(prevPose.invSpinQuat, push));
+      }
+      const step = walkOn(f, {
+        at, vel: dirToFrame(start, quatRotate(prevPose.invSpinQuat, b.vel)), airborne: this.airborne.has(b.id),
+      }, { wish, push: INTENT_COUPLING, drag: GAMMA_BASE, pace: f.pace ?? SURFACE_WALK_SPEED }, dt, DECK_BODY_RADIUS);
+      next = step.at;
+      b.vel = quatRotate(pose.spinQuat, dirFromFrame(end, step.vel));
+      if (step.airborne) this.airborne.set(b.id, (this.airborne.get(b.id) ?? 0) + dt);
+      else this.airborne.delete(b.id);
+    }
+    const w = earthLocalPointToWorld(fromFrame(end, next), pose);
+    b.pos[0] = w[0]; b.pos[1] = w[1]; b.pos[2] = w[2];
+    b.footing = { id: f.id, prev: b.footing?.id === f.id ? b.footing.now : at, now: next };
+    return true;
+  }
+
   private resolveDeckWalls(pose: EarthPose): void {
     if (!hasDeckWalls()) return;
     for (const b of this.bodies.values()) {
       if (b.kind !== 'self' && b.kind !== 'avatar') continue;
-      if (b.kinematic) continue;
+      if (b.kinematic || b.footing) continue;
       if (b.meta?.attachedTo !== 'earth-surface') continue;
       if (!b.pos.every(Number.isFinite)) continue;
       const rx = b.pos[0] - pose.center[0];
@@ -999,6 +1072,7 @@ export class UqrcPhysics {
         const isSurfaceHumanoid =
           (b.kind === 'self' || b.kind === 'avatar') &&
           b.meta?.attachedTo === 'earth-surface';
+        if (isSurfaceHumanoid && this.stepOnFooting(b, prevPose, pose)) continue;
         if (b.kinematic) {
           // Remote avatars are authoritative on their own device. Hold the
           // last received transform on the same patch of ground while

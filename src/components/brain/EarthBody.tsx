@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { MoonBody } from './MoonBody';
 import {
   EARTH_RADIUS,
   EARTH_SPHERE_RINGS,
   EARTH_SPHERE_SEGMENTS,
   getEarthPose,
   getEarthPoseTime,
-  MOON_RADIUS,
   WORLD_SCALE,
   worldPosToLocalNormal,
 } from '@/lib/brain/earth';
@@ -32,7 +32,6 @@ import {
   celestialRayUniforms,
   sunShadowUniforms,
 } from '@/components/brain/sunShadowBinding';
-import { lunarEclipse } from '@/lib/brain/celestialRay';
 import { seaStateFor } from '@/lib/brain/sea/vessel';
 import { weatherCurvatureBoost, windAt } from '@/lib/world/weather';
 import { BEACH_LOW_M, BEACH_TOP_M } from '@/lib/brain/beach';
@@ -271,8 +270,6 @@ const POND_RIPPLE = 0.3;
 export function EarthBody() {
   const ref = useRef<THREE.Mesh>(null);
   const groupRef = useRef<THREE.Group>(null);
-  const moonGroupRef = useRef<THREE.Group>(null);
-  const moonMatRef = useRef<THREE.ShaderMaterial>(null);
   const matRef = useRef<THREE.ShaderMaterial>(null);
   // Spawn Coherence: capture the live pose ONCE at mount so the first
   // painted frame already places Earth at its live center / spin angle.
@@ -297,11 +294,6 @@ export function EarthBody() {
   useEffect(() => () => seaGeometry.dispose(), [seaGeometry]);
   // The Moon is placed from the shared-epoch pose (earth.ts), never from
   // local elapsed time, so every peer sees the same Moon in the same phase.
-  const initialMoonPos = useMemo<[number, number, number]>(() => [
-    initialPose.moon[0] - initialPose.center[0],
-    initialPose.moon[1] - initialPose.center[1],
-    initialPose.moon[2] - initialPose.center[2],
-  ], [initialPose]);
   const uniforms = useMemo(
     () => {
       const organ = getVolcanoOrgan(SHARED_VOLCANO_ANCHOR_ID);
@@ -392,20 +384,6 @@ export function EarthBody() {
   const seaStateAt = useRef(-Infinity);
   const swellPhase = useMemo<number[]>(() => [], []);
   const camWorld = useMemo(() => new THREE.Vector3(), []);
-  const moonUniforms = useMemo(
-    () => ({
-      uSunPos: { value: new THREE.Vector3(...initialPose.sun) },
-      // 1 while Earth's shadow covers the Moon: the same eclipse that takes
-      // moonlight off the ground (celestialRay.ts).
-      uEclipse: { value: lunarEclipse(initialPose) },
-      // Lunar regolith compound colour — Si/O/Fe/Mg/Al/Ca blend.
-      uRegolith: {
-        value: new THREE.Vector3(...hexToRgb01(COSMO_COMPOUNDS.moon.color)),
-      },
-    }),
-    [initialPose],
-  );
-
   useFrame(({ camera }, dt) => {
     if (matRef.current) {
       (matRef.current.uniforms.uTime.value as number) += dt;
@@ -454,19 +432,6 @@ export function EarthBody() {
       matRef.current.uniforms.uLavaPower.value = (1 + 19 * ventGlowAt(tNow))
         * (0.85 + 0.3 * Math.max(0, Math.min(1, getMantlePressure(tNow))));
     }
-    if (moonMatRef.current) {
-      (moonMatRef.current.uniforms.uSunPos.value as THREE.Vector3).set(pose.sun[0], pose.sun[1], pose.sun[2]);
-      moonMatRef.current.uniforms.uEclipse.value = lunarEclipse(pose);
-    }
-
-    // Moon orbit from the shared-epoch pose — relative to Earth's group.
-    if (moonGroupRef.current) {
-      moonGroupRef.current.position.set(
-        pose.moon[0] - pose.center[0],
-        pose.moon[1] - pose.center[1],
-        pose.moon[2] - pose.center[2],
-      );
-    }
   });
 
   return (
@@ -506,62 +471,7 @@ export function EarthBody() {
       </mesh>
       {/* Moon — orbits Earth, lit by the same Sun; what it scatters back
           is the night's celestial ray (lib/brain/celestialRay.ts). */}
-      <group ref={moonGroupRef} position={initialMoonPos}>
-        <mesh>
-          <sphereGeometry args={[MOON_RADIUS, 32, 24]} />
-          <shaderMaterial
-            ref={moonMatRef}
-            uniforms={moonUniforms}
-            vertexShader={/* glsl */ `
-              varying vec3 vNormalLocal;
-              varying vec3 vWorldPos;
-              void main() {
-                vNormalLocal = normalize(position);
-                vec4 wp = modelMatrix * vec4(position, 1.0);
-                vWorldPos = wp.xyz;
-                gl_Position = projectionMatrix * viewMatrix * wp;
-              }
-            `}
-            fragmentShader={/* glsl */ `
-              varying vec3 vNormalLocal;
-              varying vec3 vWorldPos;
-              uniform vec3 uSunPos;
-              uniform vec3 uRegolith;
-              uniform float uEclipse;
-              float hash(vec3 p) {
-                p = fract(p * vec3(443.8975, 397.2973, 491.1871));
-                p += dot(p, p.yzx + 19.19);
-                return fract((p.x + p.y) * p.z);
-              }
-              float noise(vec3 x) {
-                vec3 i = floor(x); vec3 f = fract(x);
-                vec3 u = f * f * (3.0 - 2.0 * f);
-                return mix(
-                  mix(mix(hash(i+vec3(0,0,0)),hash(i+vec3(1,0,0)),u.x),
-                      mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),u.x),u.y),
-                  mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),u.x),
-                      mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),u.x),u.y),u.z);
-              }
-              void main() {
-                vec3 n = normalize(vNormalLocal);
-                float craters = noise(n * 6.0) * 0.6 + noise(n * 18.0) * 0.3 + noise(n * 40.0) * 0.1;
-                // Regolith compound colour modulated by crater shadow noise.
-                vec3 dark = uRegolith * 0.55;
-                vec3 lite = uRegolith * 1.10;
-                vec3 base = mix(dark, lite, craters);
-                vec3 lightDir = normalize(uSunPos - vWorldPos);
-                float diff = max(dot(n, lightDir), 0.0) * (1.0 - uEclipse);
-                // In Earth's shadow the Moon keeps a dim copper glow: sunlight
-                // bent and reddened through Earth's air.
-                vec3 col = base * (0.12 + diff * 1.0) + base * vec3(0.35, 0.12, 0.05) * uEclipse;
-                gl_FragColor = vec4(col, 1.0);
-              }
-            `}
-          />
-        </mesh>
-        {/* Moonlight is not a light of its own here: it is the celestial
-            ray (CelestialLight.tsx) carrying sunlight off the regolith. */}
-      </group>
+      <MoonBody />
     </group>
   );
 }

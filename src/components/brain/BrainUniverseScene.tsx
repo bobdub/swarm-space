@@ -211,6 +211,8 @@ import { isBrainSynced, syncBrainRoom } from '@/lib/brain/brainSyncStore';
 import type { BrainVariant } from '@/lib/brain/variants';
 // The Raven: the ship by the village jetty and her log (docs/features/the-raven.md).
 import { RavenHud, RavenLog, RavenWorld, usePilotingRaven, useRavenHost } from '@/components/brain/raven/RavenLayer';
+import { carrierOf, footingById, type Footing } from '@/lib/brain/footing';
+import { FootingView } from '@/lib/brain/footingView';
 import { getRaven, isPilotingRaven } from '@/lib/raven/ship/flight';
 import {
   speakInfinity,
@@ -421,6 +423,8 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
   const pitchRef = useRef(0);
   /** Scratch buffer for the interpolated body position (no per-frame alloc). */
   const renderPos = useRef<[number, number, number]>([0, 0, 0]);
+  /** Which way is up, on the Earth or off it (`footingView.ts`). */
+  const footingView = useMemo(() => new FootingView(), []);
 
   const prevTopView = useRef(false);
   // Eased 0..1 blend into the overhead boom so entering/leaving Top view
@@ -552,6 +556,9 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
     // 2. Compute the local surface basis (smoothed) for the body.
     const pose = getEarthPose();
     const body = physics.getBody(selfId);
+    // The Raven is placed for this frame first: aboard her in space, you are drawn in her frame.
+    const raven = getRaven();
+    raven?.sample(physics.renderBlend(performance.now()));
     // Physics owns body grounding — the camera rig is a read-only consumer.
     // (Removed render-layer body.pos mutation that was fighting the sim.)
     // Read the INTERPOLATED pose: the sim advances in fixed steps and this
@@ -572,7 +579,10 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
     const radialDy = source[1] - pose.center[1];
     const radialDz = source[2] - pose.center[2];
     const radialLen = Math.hypot(radialDx, radialDy, radialDz) || 1;
-    const liveUp: [number, number, number] = [
+    // On the Moon, or aboard The Raven in space, "up" is theirs and not the Earth's.
+    const footing = footingById(body?.footing?.id);
+    const off = footingView.look(footing, source as [number, number, number], pose);
+    const liveUp: [number, number, number] = off?.up ?? [
       radialDx / radialLen,
       radialDy / radialLen,
       radialDz / radialLen,
@@ -591,7 +601,7 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
     // The interpolated body and frozen village frame already provide smooth
     // motion. World-space damping here trails Earth's spin and drags the eye.
     const upN = liveUp;
-    const fwdN = liveFwd;
+    const fwdN = off?.forward ?? liveFwd;
     // right = forward × up
     // Using up × forward creates a reflected basis (determinant < 0), which
     // makes the camera quaternion solve against an invalid frame and can roll
@@ -604,9 +614,11 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
 
     // Aboard The Raven your view turns with her, and taking the controls
     // brings it round to the bow.
-    const raven = getRaven();
+    // Stepping from one kind of ground to another keeps your eyes where they were.
+    const kept = footingView.settle(upN, fwdN, rightN);
+    if (kept !== null) yawRef.current = kept;
     if (raven) {
-      raven.sample(physics.renderBlend(performance.now()));
+      if (kept !== null) raven.viewKept();
       const { turn, face } = raven.viewTurn(fwdN, rightN);
       yawRef.current += turn;
       if (face !== null) {
@@ -627,6 +639,7 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
     const viewEuler = new THREE.Euler(pitchRef.current, yawRef.current, 0, 'YXZ');
     const viewQuat = new THREE.Quaternion().setFromEuler(viewEuler);
     camera.quaternion.copy(basisQuat).multiply(viewQuat);
+    footingView.ease(camera.quaternion);
     // Share which way you face (against true north) with the compass and map.
     try {
       const vf = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -672,7 +685,7 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
     // Indoors, stop the over-the-shoulder boom short of the wall behind you.
     if (thirdAmt > 0 && boomAmt === 0 && specAmt === 0) {
       try {
-        const reach = deckCameraReach(
+        const reach = footing ? footingView.reach(footing, source as [number, number, number], [boomX, boomY, boomZ], pose) : deckCameraReach(
           worldPosToLocalNormal([source[0], source[1], source[2]], pose),
           worldPosToLocalNormal([source[0] + boomX, source[1] + boomY, source[2] + boomZ], pose),
           radialLen - BODY_SHELL_RADIUS - FOOT_CUSHION,
@@ -688,7 +701,10 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
     // Terrain pull-in: swinging the boom backwards over rising ground can
     // bury the eye. Keep it a clear margin above the local surface by
     // shortening the boom radially — never by moving the body.
-    if (needsBoomClearance(boomAmt, specAmt, thirdAmt)) {
+    if (footing) {
+      const [x, y, z] = footingView.clearOf(footing, [eyeX, eyeY, eyeZ], pose);
+      eyeX = x; eyeY = y; eyeZ = z;
+    } else if (needsBoomClearance(boomAmt, specAmt, thirdAmt)) {
       const ex = eyeX - pose.center[0];
       const ey = eyeY - pose.center[1];
       const ez = eyeZ - pose.center[2];
@@ -1000,6 +1016,7 @@ function SelfAvatarBody({ selfId, username }: { selfId: string; username: string
   }, [avatarId, physics, selfId]);
 
 
+  const footing = useRef<Footing | null>(null);
   const samplePose = useCallback(() => {
     const body = physics.getBody(selfId);
     const intent = physics.getIntent(selfId);
@@ -1029,12 +1046,14 @@ function SelfAvatarBody({ selfId, username }: { selfId: string; username: string
       ];
     }
     const lying = getRaven()?.asleep(null) ?? undefined;
+    footing.current = footingById(body?.footing?.id);
     return { position: pos, pinned: !!seat, movementDirection: lying ?? movementDirection, lying: !!lying };
   }, [physics, selfId]);
   const body = (
     <RemoteAvatarBody
       position={renderPos.current}
       samplePose={samplePose}
+      footing={footing}
       intentDriven
       trust={0.6}
       label={username}
@@ -1081,6 +1100,7 @@ function RemoteAvatarLayer({ peers }: { peers: { peerId: string; username: strin
           <GhostTint key={id} ghost={p.ghost === true}>
             <RemoteAvatarBody
               position={pos}
+              footing={seat ? null : carrierOf(id, body?.footing?.id)}
               pinned={!!seat}
               lying={!!lying}
               movementDirection={lying}
@@ -1408,6 +1428,22 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+  // Land and blocks belong to the Earth: there is nothing to build on out there yet.
+  const { exitBuild } = builder;
+  useEffect(() => {
+    if (!isBuilding || !selfId) return;
+    const physics = getBrainPhysics();
+    const look = () => {
+      if (!physics.getBody(selfId)?.footing) return;
+      off();
+      exitBuild();
+      toast.message('Nothing can be built out here yet', { id: 'off-earth-build' });
+    };
+    // Someone else may fly you off the Earth in the middle of building.
+    const off = physics.subscribe(look);
+    look();
+    return off;
+  }, [isBuilding, selfId, exitBuild]);
   const isPlotting = isBuilding && builder.plotting;
   // SWARM balance for the plot Confirm panel — refreshed when the
   // pending plot appears (so the user sees the live amount).
@@ -3124,7 +3160,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           {/* Jump (Space) and the boat's hold-to-board / climb-aboard ring. */}
           {!crewRole && !flying && <JumpButton selfId={selfId} mobile={isMobile} />}
           <BoatHoldButton selfId={selfId} mobile={isMobile} />
-          {raven.enabled && <RavenHud host={raven} mobile={isMobile} />}
+          {raven.enabled && <RavenHud toVillage={toVillage} host={raven} mobile={isMobile} />}
           {!crewRole && !flying && <PondRodPrompt selfId={selfId} mobile={isMobile} />}
           {!crewRole && !flying && <TradingStandPrompt selfId={selfId} mobile={isMobile} />}
           <ShipControls mobile={isMobile} readoutTarget={boatReadoutTarget} />
