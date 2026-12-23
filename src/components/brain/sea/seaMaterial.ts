@@ -8,21 +8,21 @@ import { bindWaterReflection } from './waterReflectionBinding';
 const SWELL_SLOPE_GAIN = 4;
 
 /**
- * The see-through sea: Phong (so the celestial ray, the Sun's by day and the
- * Moon's by night, and the sky fill light it, and its highlight is that
- * ray's glint), with the shared tide lifting
+ * The see-through sea: Phong (so its highlight is the glint of the celestial
+ * ray, the Sun's by day and the Moon's by night), with the shared tide lifting
  * its vertices and the swell tilting its normals. Everything comes from
  * `sea/seaSurface.ts` on the shared clock, so every peer sees one sea and
  * swimmers and hulls float on the same tide the water is drawn at.
  *
  * What the surface reflects (the scene nearby and the sky, by Fresnel's law) is the standalone
  * `lib/brain/sea/waterReflection.ts`, bound here in one call; this file
- * only hands it the swell normal (`seaLocalNormal`). Shadows on the water
- * are the ray's own (`lib/brain/sunShadow.ts`): being Phong, the surface
- * loses the ray's diffuse light and glint wherever it was blocked, by day
- * or by night.
+ * only hands it the swell normal (`seaLocalNormal`). The surface has no
+ * colour of its own: light it does not reflect goes in, and the seabed and
+ * the bodies below carry the water's colour and the shadows
+ * (`lib/brain/sea/waterOptics.ts`). Being Phong, the surface still loses the
+ * ray's glint wherever the ray was blocked, by day or by night.
  */
-export function makeSeaMaterial(color: THREE.Color) {
+export function makeSeaMaterial() {
   const uniforms = {
     uTideMoon: { value: new THREE.Vector3(0, 1, 0) },
     uTideSun: { value: new THREE.Vector3(1, 0, 0) },
@@ -32,11 +32,11 @@ export function makeSeaMaterial(color: THREE.Color) {
   };
   const reflection = bindWaterReflection();
   const mat = new THREE.MeshPhongMaterial({
-    color,
-    emissive: color,
-    emissiveIntensity: 0.25,
+    color: 0x000000,
     transparent: true,
-    opacity: 0.6,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneMinusSrcAlphaFactor,
     shininess: 80,
     depthWrite: false,
   });

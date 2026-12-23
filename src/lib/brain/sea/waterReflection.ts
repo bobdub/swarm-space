@@ -28,6 +28,7 @@
 import { fresnelR0, schlick } from '../barMirror';
 import { COSMO_COMPOUNDS } from '../cosmoChemistry';
 import { WATER_MIRROR_GLSL } from './waterMirror';
+import { SEA_OPTICS } from './waterOptics';
 
 // ── The medium ──────────────────────────────────────────────────────
 
@@ -44,7 +45,7 @@ export interface ReflectiveMedium {
 export const SEA_WATER: ReflectiveMedium = {
   id: COSMO_COMPOUNDS.water.id,
   formula: COSMO_COMPOUNDS.water.formula,
-  ior: 1.34,
+  ior: SEA_OPTICS.ior,
   tint: [1, 1, 1],
 };
 

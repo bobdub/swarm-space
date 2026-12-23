@@ -21,6 +21,8 @@ import { getMantlePressure } from '@/lib/brain/lavaMantle';
 import { ventGlowAt } from '@/lib/brain/eruptionCycle';
 import { swellPhases, tideFrameAt } from '@/lib/brain/sea/seaSurface';
 import { makeSeaMaterial } from '@/components/brain/sea/seaMaterial';
+import { WATER_OPTICS_GLSL } from '@/lib/brain/sea/waterOptics';
+import { underwaterUniforms } from '@/components/brain/sea/underwaterBinding';
 import { groundMaterials, setSeaMesh } from '@/components/brain/sea/waterMirrorBinding';
 import {
   CELESTIAL_RAY_GLSL,
@@ -82,7 +84,6 @@ const earthFragment = /* glsl */ `
   // surface; the channel decides RGB. Hard-coded literals are *gone*
   // from the fragment so e.g. a volcano over an ocean reads volcLand,
   // not the underlying ocean blue. Source of truth = OBSERVATION_PALETTES.
-  uniform vec3 uColOcean;
   uniform vec3 uColShore;
   uniform vec3 uColLand;
   uniform vec3 uColVolc;
@@ -106,6 +107,7 @@ const earthFragment = /* glsl */ `
   uniform float uCraterHoleCos;
   ${SUN_SHADOW_GLSL}
   ${CELESTIAL_RAY_GLSL}
+  ${WATER_OPTICS_GLSL}
 
   // Cheap value noise — enough for a believable continents pattern.
   float hash(vec3 p) {
@@ -138,10 +140,10 @@ const earthFragment = /* glsl */ `
     float shoreMask = smoothstep(0.42, 0.50, continents) * (1.0 - smoothstep(0.50, 0.58, continents));
     // Mix ocean → shore → land, then overlay volcLand where uplift is
     // tall enough to count as dry surface. Polar ice last (latitude wins).
-    // Sea floor colour by depth: sandy shallows fade to the deep ocean
-    // bed. The see-through water surface is drawn separately at sea level.
+    // The sea floor's own material: sand, then darker silt with depth. The
+    // blue over it is the water's doing (waterOptics.ts, below).
     float seaDepth = max(0.0, uEarthR - length(vLocalPos));
-    vec3 seaFloor = mix(uColShore * 0.85, uColOcean * 0.55, smoothstep(0.6, 14.0, seaDepth));
+    vec3 seaFloor = mix(uColShore * 0.85, uColShore * 0.6, smoothstep(2.0, 25.0, seaDepth));
     vec3 col = mix(seaFloor, uColShore, shoreMask);
     col = mix(col, uColLand, landMask);
     float volcMask = smoothstep(2.0, 8.0, volcLift);
@@ -156,8 +158,6 @@ const earthFragment = /* glsl */ `
     vec3 sand = uColShore * 1.12;
     col = mix(col, sand, beachMask);
     col = mix(col, uColIce, polar);
-    // Local refs for downstream near-camera blending.
-    vec3 ocean = uColOcean;
 
     // Near-camera ground detail: a high-frequency noise octave that only
     // contributes when the viewer is close. From orbit you see continents;
@@ -209,17 +209,39 @@ const earthFragment = /* glsl */ `
     // The same rays every lit body reads: where something stands between
     // this ground and the active body (Sun by day, Moon by night), the
     // direct light is gone and sky fill stays.
-    float shade = sunShadow(vWorldPos, nW);
+    // Under water the ray was bent at the surface, so its shadow is looked
+    // up where it came through.
+    vec3 fromCenter = vWorldPos - uUwCenter;
+    float water = 0.0;
+#ifndef CRATER_PATCH
+    // Polar ice floats: it is seen dry, whatever lies under it.
+    water = max(0.0, uwDepth(fromCenter)) * (1.0 - polar);
+#endif
+    vec3 toSurface = vec3(0.0);
+    if (water > 0.0) {
+      vec3 toLight = mix(lightDir, normalize(uMoonPos - vWorldPos), uRayMoon);
+      toSurface = uwToSurface(normalize(fromCenter), toLight, water);
+    }
+    float shade = sunShadow(vWorldPos + toSurface, nW);
     diff *= mix(shade, 1.0, uRayMoon);
     moonlight *= mix(1.0, shade, uRayMoon);
     float ambient = 0.25;
-    col *= (vec3(ambient + diff * 1.1) + moonlight);
+    // This shader lights in display space; water works on linear light.
+    vec3 rayLeft = pow(uwLeft(length(toSurface)), vec3(1.0 / 2.2));
+    vec3 skyLeft = pow(uwLeft(water * 1.2), vec3(1.0 / 2.2));
+    col *= ambient * skyLeft + (diff * 1.1 + moonlight) * rayLeft;
     // Custom terrain shaders do not receive scene point lights automatically.
     // Add local incandescent fill with Lambert incidence and inverse-square falloff.
     vec3 toLava = uLavaPos - vWorldPos;
     float lavaDistanceSq = max(dot(toLava, toLava), 0.01);
     float lavaIncidence = max(dot(normalize(vNormalWorld), normalize(toLava)), 0.0);
     col += uLavaColor * uColVolc * lavaIncidence * uLavaPower / lavaDistanceSq;
+
+    if (water > 0.0) {
+      vec3 up = normalize(fromCenter);
+      vec3 entering = vec3(ambient + 1.1 * max(dot(up, lightDir), 0.0)) + moonlightAt(vWorldPos, up, uSunPos);
+      col = pow(uwSeen(pow(max(col, 0.0), vec3(2.2)), pow(entering, vec3(2.2)), fromCenter, cameraPosition - uUwCenter, water), vec3(1.0 / 2.2));
+    }
 
     gl_FragColor = vec4(col, 1.0);
   }
@@ -266,13 +288,10 @@ export function EarthBody() {
       const channel = detectDefaultChannel();
       const palette = OBSERVATION_PALETTES[channel];
       const v3 = (rgb: readonly number[]) => new THREE.Vector3(rgb[0], rgb[1], rgb[2]);
-      // Water bodies are literally H₂O — pull the colour from the
-      // cosmoChemistry compound instead of the channel's "ocean" tint
-      // so every channel still reads water as H₂O-blended.
-      const waterRgb = hexToRgb01(COSMO_COMPOUNDS.water.color);
       return {
         ...sunShadowUniforms,
         ...celestialRayUniforms,
+        ...underwaterUniforms,
         uTime: { value: 0 },
         // Sourced from the shared-epoch pose Sun (updated each frame) so shader,
         // scene light, and daylight-biased spawn can never disagree.
@@ -300,17 +319,6 @@ export function EarthBody() {
         // Observation channel palette — per-channel colors for each
         // physics SurfaceClass. Switching the channel never alters the
         // classification, only the rendered RGB.
-        // Water must read BLUE. The H₂O compound colour (white H + red O)
-        // washes the ocean out to pale pink-gray at a 50/50 blend, so
-        // weight the channel's ocean blue 4:1 — chemistry stays present
-        // as a faint tint without drowning the blue.
-        uColOcean: {
-          value: new THREE.Vector3(
-            palette.ocean[0] * 0.8 + waterRgb[0] * 0.2,
-            palette.ocean[1] * 0.8 + waterRgb[1] * 0.2,
-            palette.ocean[2] * 0.8 + waterRgb[2] * 0.2,
-          ),
-        },
         uColShore: { value: v3(palette.shore) },
         uColLand:  { value: v3(palette.land) },
         uColVolc:  { value: v3(palette.volcLand) },
@@ -335,13 +343,7 @@ export function EarthBody() {
   useEffect(() => () => craterMat.dispose(), [craterMat]);
   // Moon shader: cratered grey lit by the same Sun. Direction recomputed
   // each frame against the moon's live world position.
-  // Sea surface uses the same blue as the ocean channel (ocean palette
-  // with a faint H₂O tint), so the water reads blue and matches orbit view.
-  const waterColor = useMemo(() => {
-    const o = uniforms.uColOcean.value as THREE.Vector3;
-    return new THREE.Color(o.x, o.y, o.z);
-  }, [uniforms]);
-  const sea = useMemo(() => makeSeaMaterial(waterColor), [waterColor]);
+  const sea = useMemo(() => makeSeaMaterial(), []);
   useEffect(() => () => sea.mat.dispose(), [sea]);
   const seaRef = useRef<THREE.Mesh>(null);
   useEffect(() => { setSeaMesh(seaRef.current); return () => setSeaMesh(null); }, []);

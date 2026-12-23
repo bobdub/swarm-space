@@ -40,6 +40,19 @@ describe('binding to the sea shader', () => {
     expect(uniforms.uWrR0.value).toBeCloseTo(mediumR0(SEA_WATER), 9);
   });
 
+  it('weights the reflection by Fresnel only after the fog', () => {
+    const { patch } = bindWaterReflection();
+    const shader = {
+      uniforms: {},
+      vertexShader: THREE.ShaderLib.phong.vertexShader,
+      fragmentShader: THREE.ShaderLib.phong.fragmentShader,
+    };
+    patch(shader);
+    const weighted = shader.fragmentShader.indexOf('gl_FragColor.rgb * wr.a');
+    expect(weighted).toBeGreaterThan(shader.fragmentShader.indexOf('#include <fog_fragment>'));
+    expect(shader.fragmentShader).toContain('#include <fog_fragment>');
+  });
+
   it('lists no scene objects: the water knows only light and its own surface', () => {
     const { uniforms } = bindWaterReflection();
     expect(Object.keys(uniforms).sort()).toEqual(

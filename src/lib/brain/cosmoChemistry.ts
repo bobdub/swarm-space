@@ -29,6 +29,19 @@ export type CosmoBodyKind =
   | "water"
   | "vent_gas";
 
+/**
+ * How a body made of this compound treats visible light, measured, in
+ * three bands: red 610 nm, green 550 nm, blue 450 nm.
+ */
+export interface OpticalProperties {
+  /** Index of refraction against air. */
+  ior: number;
+  /** Light absorbed per metre (1/m). */
+  absorption: readonly [number, number, number];
+  /** Light scattered per metre (1/m); its balance is the scattering tint. */
+  scattering: readonly [number, number, number];
+}
+
 export interface CosmoCompound {
   id: string;
   name: string;
@@ -38,6 +51,8 @@ export interface CosmoCompound {
   color: string;
   /** Approximate bulk density g/cm³ — informational only. */
   density: number;
+  /** Measured optics, where light passes through the body. */
+  optics?: OpticalProperties;
 }
 
 const DEFS: Record<CosmoBodyKind, Omit<CosmoCompound, "color">> = {
@@ -125,6 +140,13 @@ const DEFS: Record<CosmoBodyKind, Omit<CosmoCompound, "color">> = {
       { symbol: "O", count: 1 },
     ],
     density: 1.0,
+    // Clearest natural waters: Smith & Baker 1981, Applied Optics 20(2),
+    // Table I (a_w and b_m).
+    optics: {
+      ior: 1.333,
+      absorption: [0.289, 0.0638, 0.0145],
+      scattering: [0.0013, 0.0019, 0.0045],
+    },
   },
   vent_gas: {
     // Stratovolcano emission blend — H₂O dominant, CO₂ + SO₂ trace.
