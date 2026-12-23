@@ -90,6 +90,8 @@ const OUT = 7;
 
 export const BULKHEADS: readonly number[] = [-10, -2, 6];
 export const BULKHEAD_T = 0.24;
+/** The after face of the bulkhead between the galley and the bunks. */
+const BULKHEAD_FACE_AFT = -2 + BULKHEAD_T / 2;
 export const CORRIDOR_X = 1.1;
 export const CORRIDOR_T = 0.16;
 /** The gap in each corridor wall that lets you into the bunk rooms. */
@@ -116,6 +118,16 @@ export const VALVES = { x0: 4.1, z0: 12.2, z1: 13.6, top: 1.9 } as const;
 export const BASIN = { x1: -3.85, z0: 6.7, z1: 7.8, top: 0.9 } as const;
 export const REACTOR_R = 0.8;
 export const LOG_SCREEN = { x: 1.75, z: -12.4 } as const;
+/** The tavern door, on the starboard wall of the bridge: ahead of you as you come in. `turn` faces it into the room. */
+export const TAVERN_DOOR = (() => {
+  const z = -15;
+  const slope = (hullHalfWidthAt(-13) - hullHalfWidthAt(BOW_Z)) / (-13 - BOW_Z);
+  return { x: hullHalfWidthAt(z), z, turn: Math.atan2(-1, slope), half: 0.65 } as const;
+})();
+/** Where you stand once you have come through it from the tavern. */
+export const TAVERN_LANDING = { x: 2.55, y: 0, z: -14.6 } as const;
+/** The DWMW screen, on the forward wall of the starboard bunk room, across from the star chart. */
+export const EPISODE_SCREEN = { x: 2.3, y: 1.8, z: BULKHEAD_FACE_AFT, width: 2, height: 1.125 } as const;
 export const CHEST = { x: -3.5, z: -10.55 } as const;
 
 export type AboardCrewId = 'otto' | 'roger' | 'bob' | 'robert' | 'dan' | 'edworthy' | 'mike';

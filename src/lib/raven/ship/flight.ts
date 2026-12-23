@@ -299,6 +299,8 @@ export class RavenFlight {
   private listeners = new Set<() => void>();
   private lastAngle: number | null = null;
   private faceBow = false;
+  /** Ashore: the way to turn the view (rad from the village's north, to the left), after the tavern door. */
+  private faceAshore: number | null = null;
   private drawn: DrawnPose | null = null;
   readonly crew = new RavenCrew();
   /** The galley's stew pot. */
@@ -817,6 +819,35 @@ export class RavenFlight {
     } else if (this.boardingFor < 0) this.boarding = null;
   }
 
+
+  // ── The tavern door (tavernDoor.ts) ───────────────────────────────
+
+  /**
+   * Why the door is shut, or null when it is open. It keeps to the ramp's
+   * rules: only while she stands, and only while there is a place aboard.
+   */
+  doorShut(): string | null {
+    if (!this.landed()) return this.self ? 'The tavern door opens when she has landed' : 'The Raven is in the air. The door opens when she has landed';
+    return !this.self && this.crew.othersAboard() >= CREW_MAX ? 'The Raven is full: all seven places are taken' : null;
+  }
+
+  /** The player steps aboard at `spot`, facing the bow. */
+  stepAboard(physics: Pick<UqrcPhysics, 'getBody'>, spot: AboardWire): boolean {
+    if (this.doorShut() || !this.set(physics, spot)) return false;
+    this.self = { id: this.selfId(), ...spot };
+    this.lastAngle = null;
+    this.faceAshore = null;
+    this.faceBow = true;
+    return true;
+  }
+
+  /** The player has just been set down ashore: turn their view to `face`. */
+  steppedAshore(face: number): void {
+    this.goAshore();
+    this.faceBow = false;
+    this.faceAshore = face;
+  }
+
   // ── Drawing and the view ──────────────────────────────────────────
 
   /** Where to draw her, `k` (0..1) of the way from the last physics tick to this one: the same blend as bodies. */
@@ -840,7 +871,7 @@ export class RavenFlight {
     if (!this.self) {
       this.lastAngle = null;
       this.faceBow = false;
-      return { turn: 0, face: null };
+      return { turn: 0, face: this.faceAshore };
     }
     const h = quatRotate(getEarthPose().spinQuat, this.drawing().heading);
     const angle = Math.atan2(dot(h, right), dot(h, ahead));
@@ -850,7 +881,10 @@ export class RavenFlight {
     return { turn, face: this.faceBow ? -angle : null };
   }
 
-  faced(): void { this.faceBow = false; }
+  faced(): void {
+    this.faceBow = false;
+    this.faceAshore = null;
+  }
 }
 
 const spotOf = (id: BunkId) => BUNK_SPOTS.find((b) => b.id === id)!;

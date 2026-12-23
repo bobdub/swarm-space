@@ -20,7 +20,7 @@ import type { CrewMind, Remark } from '@/lib/raven/ship/crewMind';
 import type { RavenFlight } from '@/lib/raven/ship/flight';
 import { shipClock, shipMealToday, taskState, type DayPart, type ShipDay, type ShipDayLog } from '@/lib/raven/ship/shipDay';
 import { POT_FOODS, POT_MAX_BOWLS, type StewPot } from '@/lib/raven/ship/stewPot';
-import { BUNK_SPOTS, CREW_SPOTS, LOG_SCREEN, POST_SPOTS, STATIONS, roomAt, type AboardCrewId, type BunkId, type StationId } from '@/lib/raven/ship/shipLayout';
+import { BUNK_SPOTS, CREW_SPOTS, EPISODE_SCREEN, LOG_SCREEN, POST_SPOTS, STATIONS, TAVERN_DOOR, roomAt, type AboardCrewId, type BunkId, type StationId } from '@/lib/raven/ship/shipLayout';
 import { talkLines } from '@/lib/raven/talk';
 import { nextTalk } from '@/lib/raven/talkCount';
 import type { Voyage } from '@/lib/raven/voyage';
@@ -28,11 +28,14 @@ import { postName, type PostId } from '@/lib/raven/ship/crew';
 import { crewName } from './CrewHud';
 import { headHeight } from './crewParts';
 
-type Spot = { id: AboardCrewId | StationId | PostId | BunkId | 'log'; name: string; x: number; y: number; z: number; reach?: number };
+type Spot = { id: AboardCrewId | StationId | PostId | BunkId | 'log' | 'tavern' | 'screen'; name: string; x: number; y: number; z: number; reach?: number };
 
 const SPOTS: readonly Spot[] = [
   ...CREW_SPOTS.map((c) => ({ id: c.id, name: c.name, x: c.x, y: c.y + headHeight(c.id), z: c.z })),
   { id: 'log', name: 'Ship log', x: LOG_SCREEN.x, y: 2.05, z: LOG_SCREEN.z },
+  // A step in from the hull, so it counts as in the room.
+  { id: 'tavern', name: 'Tavern door', x: TAVERN_DOOR.x - 0.2, y: 1.5, z: TAVERN_DOOR.z, reach: 1.9 },
+  { id: 'screen', name: 'DWMW screen', x: EPISODE_SCREEN.x, y: 1, z: EPISODE_SCREEN.z + 0.1 },
   ...STATIONS.map((s) => ({ ...s, name: '' })),
   ...POST_SPOTS.map((s) => ({ ...s, name: '' })),
   ...BUNK_SPOTS.map(({ id, x, y, z, reach }) => ({ id, x, y, z, reach, name: '' })),
@@ -69,6 +72,7 @@ function stationOffer(id: StationId, day: ShipDay | null, underWay: boolean, tak
         : closed(state === 'done' ? 'Exercised today' : part === 'night' ? 'The gym is closed for the night' : state === 'later' ? 'Eat breakfast before you exercise' : 'No exercise today without breakfast');
   }
 }
+const PLACES = { log: 'Hold to read the ship log', tavern: 'Hold to go to the tavern', screen: 'Hold to watch DWMW' };
 
 function bunkOffer(sleeper: string | null, underWay: boolean, part: DayPart): Offer {
   return sleeper ? closed(`${sleeper} is asleep here`) : !underWay ? NOT_YET : part === 'night' ? offer('Hold to sleep') : closed('The bunks are for the night');
@@ -134,6 +138,10 @@ export interface ShipLifeProps {
   logOpen: boolean;
   onOpenLog: () => void;
   onCloseLog: () => void;
+  /** Go through the door to the tavern. */
+  onTavern: () => void;
+  /** Play DWMW from the bunk room's screen. */
+  onOpenScreen: () => void;
   flight: RavenFlight;
   day: ShipDayLog;
   /** The station being worked this moment, or null. */
@@ -144,7 +152,7 @@ export interface ShipLifeProps {
   busy: boolean;
 }
 
-export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLog, flight, day, onWork, onHome, busy }: ShipLifeProps) {
+export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLog, onTavern, onOpenScreen, flight, day, onWork, onHome, busy }: ShipLifeProps) {
   const [near, setNear] = useState<Spot | null>(null);
   const [said, setSaid] = useState<Line[] | null>(null);
   const [meal, setMeal] = useState<string | null>(null);
@@ -153,6 +161,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
   const [sharing, setSharing] = useState(false);
   const [part, setPart] = useState<DayPart>('morning');
   const [taken, setTaken] = useState(false);
+  const [doorShut, setDoorShut] = useState<string | null>(null);
   /** Who already has the post or bunk in front of you. */
   const [postedBy, setPostedBy] = useState<string | null>(null);
   const [underWay, setUnderWay] = useState(false);
@@ -168,6 +177,8 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
   const act = useCallback(() => {
     if (!near) return;
     if (near.id === 'log') return onOpenLog();
+    if (near.id === 'tavern') return onTavern();
+    if (near.id === 'screen') return onOpenScreen();
     if (near.id === 'pilot') { flight.takeControls(); return; }
     if (near.id === 'eat') return setMeal(day.eat(getEarthPoseTime(), flight.crew.manned('cook'), flight.pot).text);
     if (near.id === 'home') return onHome();
@@ -182,11 +193,12 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     remark.current = noticed && { ...noticed, who: near.id, at: Date.now() };
     setSaid(noticed?.lines ?? talkLines(near.id, voyage, nextTalk(near.id), prefs));
     day.complete('talk', getEarthPoseTime());
-  }, [near, voyage, mind, prefs, onOpenLog, onHome, flight, day]);
+  }, [near, voyage, mind, prefs, onOpenLog, onTavern, onOpenScreen, onHome, flight, day]);
 
   const station = !near ? null
     : isStation(near.id) ? stationOffer(near.id, today, underWay, taken, part, bowls)
     : isBunk(near.id) ? bunkOffer(postedBy, underWay, part)
+    : near.id === 'tavern' && doorShut ? closed(doorShut)
     : isPost(near.id) ? (postedBy ? closed(`${postName(near.id)}: ${postedBy}`) : offer(`Hold to be the ${postName(near.id).toLowerCase()}`))
     : null;
   const ready = !station || station.ready;
@@ -201,6 +213,8 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     if (group.current) camera.getWorldDirection(look).applyQuaternion(group.current.getWorldQuaternion(turn).invert());
     const other = flight.flownByOther();
     if (other !== taken) setTaken(other);
+    const shut = near?.id === 'tavern' ? flight.doorShut() : null;
+    if (shut !== doorShut) setDoorShut(shut);
     const holder = near && (isPost(near.id) || isBunk(near.id)) ? flight.crew.holder(near.id) : null;
     const who = holder && !holder.self ? crewName(holder.id) : null;
     if (who !== postedBy) setPostedBy(who);
@@ -276,7 +290,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     };
   }, []);
 
-  const label = !near ? '' : station ? station.label : near.id === 'log' ? 'Hold to read the ship log' : said ? 'Hold for more' : `Hold to talk to ${near.name}`;
+  const label = !near ? '' : station ? station.label : near.id in PLACES ? PLACES[near.id as keyof typeof PLACES] : said ? 'Hold for more' : `Hold to talk to ${near.name}`;
   return (
     <group ref={group}>
       {near && (
