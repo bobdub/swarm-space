@@ -10,6 +10,9 @@ Status: **live** in the Brain world. The full design and build history is in
 - **The boat.** 11 m long and 3.8 m in the beam. Bow to stern: two rod
   holders, the mast, a gate each side midships, three rowing benches, the
   wheel and the stern ladder. An aisle runs down the middle for walking.
+- **Your own jetty.** Players can build a jetty with a boat on another
+  shore, 800 m or more from the next one (`player-buildings.md`). Its boat
+  works exactly like the village's.
 - **Boarding.** While a boat is docked at the jetty, the Board ring is
   attached to the jetty: it comes up as you walk out along the planks,
   from 2 m before her stern to her bow, and stays off the deck so it never

@@ -43,7 +43,11 @@ import {
   type PendingBuild,
 } from '@/lib/world/pendingBuildsStore';
 import { placePrefabAtHit } from '@/lib/world/placementController';
-import { recordLocalPlacement } from '@/lib/world/worldPlacementsStore';
+import { recordLocalPlacement, type PlacementRecord } from '@/lib/world/worldPlacementsStore';
+import { checkStructureHere } from '@/lib/world/standingStructures';
+import { buildingShape, isStructure } from '@/lib/world/structureShape';
+import { structureFrame } from '@/lib/world/structureFrame';
+import { StructureGhost, orientStructure } from '@/components/world/StructureGhost';
 import { canBuildAtWorldPoint } from '@/lib/world/landPermissions';
 import { ownsPendingBuild } from '@/lib/world/buildOwnership';
 import { getActiveUniverse, subscribePlacements } from '@/lib/world/worldPlacementsStore';
@@ -69,7 +73,11 @@ function worldPosFor(rec: PendingBuild): Vec3 {
   ];
 }
 
-export function PendingBuildsLayer({ selfId }: { selfId?: string }) {
+export function PendingBuildsLayer({ selfId, onBuilt }: {
+  selfId?: string;
+  /** A piece was raised and saved. */
+  onBuilt?: (record: PlacementRecord) => void;
+}) {
   const [pending, setPending] = useState<PendingBuild[]>([]);
   const [universeKey, setUniverseKey] = useState(getActiveUniverse);
   useEffect(() => subscribePlacements(() => setUniverseKey(getActiveUniverse())), []);
@@ -85,13 +93,17 @@ export function PendingBuildsLayer({ selfId }: { selfId?: string }) {
   return (
     <>
       {pending.filter((rec) => ownsPendingBuild(rec, selfId, universeKey)).map((rec) => (
-        <PendingGhost key={rec.id} record={rec} selfId={selfId} />
+        <PendingGhost key={rec.id} record={rec} selfId={selfId} onBuilt={onBuilt} />
       ))}
     </>
   );
 }
 
-function PendingGhost({ record, selfId }: { record: PendingBuild; selfId?: string }) {
+function PendingGhost({ record, selfId, onBuilt }: {
+  record: PendingBuild; selfId?: string; onBuilt?: (record: PlacementRecord) => void;
+}) {
+  const structure = isStructure(record.prefabId);
+  const shape = buildingShape(record.prefabId);
   const prefab = useMemo(() => getPrefab(record.prefabId), [record.prefabId]);
   const groupRef = useRef<THREE.Group>(null);
   const holdingRef = useRef(false);
@@ -124,6 +136,7 @@ function PendingGhost({ record, selfId }: { record: PendingBuild; selfId?: strin
     );
     const yawQ = new THREE.Quaternion().setFromAxisAngle(up, record.yaw ?? 0);
     group.quaternion.copy(yawQ).multiply(base);
+    if (structure) orientStructure(group, record.localDir, record.yaw ?? 0);
 
     // Proximity gate for the prompt.
     const body = selfId ? getBrainPhysics().getBody(selfId) : undefined;
@@ -178,6 +191,16 @@ function PendingGhost({ record, selfId }: { record: PendingBuild; selfId?: strin
         return;
       }
     }
+    const fits = checkStructureHere({
+      prefabId: record.prefabId, dir: record.localDir, yaw: record.yaw ?? 0, actorId: selfId,
+    });
+    if (fits.ok === false) {
+      setBlocked(fits.reason);
+      progressRef.current = 0;
+      setProgress(0);
+      completedRef.current = false;
+      return;
+    }
     if (!spendMaterials(cost)) {
       setBlocked('Materials were used elsewhere.');
       progressRef.current = 0;
@@ -185,12 +208,16 @@ function PendingGhost({ record, selfId }: { record: PendingBuild; selfId?: strin
       completedRef.current = false;
       return;
     }
+    // A building stands on the exact spot that was checked, not on one read
+    // back from a moving world point.
+    const frame = structure ? structureFrame(record.localDir, 0) : null;
     const handle = placePrefabAtHit({
       hitPoint: pos,
       prefabId: record.prefabId,
       actorId: selfId ?? 'local',
       yaw: record.yaw ?? 0,
       upOffset: record.upOffset ?? 0,
+      ...(frame ? { localNormal: frame.normal, localForward: frame.forward, localRight: frame.right } : null),
     });
     if (!handle) {
       setBlocked('That piece could not be raised here.');
@@ -199,7 +226,7 @@ function PendingGhost({ record, selfId }: { record: PendingBuild; selfId?: strin
       setProgress(0);
       return;
     }
-    void recordLocalPlacement(handle);
+    void recordLocalPlacement(handle).then(onBuilt);
     removePendingBuild(record.id, selfId, getActiveUniverse());
   };
 
@@ -210,7 +237,7 @@ function PendingGhost({ record, selfId }: { record: PendingBuild; selfId?: strin
 
   return (
     <group ref={groupRef}>
-      <mesh position={[0, prefab.height / 2, 0]}>
+      {structure ? <StructureGhost prefabId={record.prefabId} opacity={0.3 + progress * 0.5} /> : <mesh position={[0, prefab.height / 2, 0]}>
         <boxGeometry args={[prefab.width, prefab.height, prefab.depth]} />
         <meshStandardMaterial
           color={prefab.color}
@@ -220,7 +247,7 @@ function PendingGhost({ record, selfId }: { record: PendingBuild; selfId?: strin
           emissiveIntensity={0.25 + progress * 0.8}
           depthWrite={false}
         />
-      </mesh>
+      </mesh>}
       {/* Footprint outline so a staged piece reads as "not built yet". */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]}>
         <ringGeometry args={[Math.max(prefab.width, prefab.depth) * 0.55, Math.max(prefab.width, prefab.depth) * 0.62, 32]} />
@@ -229,7 +256,7 @@ function PendingGhost({ record, selfId }: { record: PendingBuild; selfId?: strin
 
       {near && (
         <Html
-          position={[0, prefab.height + 0.55, 0]}
+          position={structure ? [0, 1.7, -(shape?.halfD ?? 0) - 1] : [0, prefab.height + 0.55, 0]}
           center
           distanceFactor={11}
           zIndexRange={[90, 0]}

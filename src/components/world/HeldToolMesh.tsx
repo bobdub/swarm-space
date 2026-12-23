@@ -14,7 +14,10 @@ import { getHeldTool, subscribeHeldTool, type HeldTool } from '@/lib/world/heldT
 import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import { getToolAny } from '@/lib/brain/toolCatalog';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
-import { EYE_LIFT } from '@/lib/brain/earth';
+import { EARTH_RADIUS, EYE_LIFT, earthLocalToWorld, getEarthPose, getEarthPoseTime } from '@/lib/brain/earth';
+import { getFishing } from '@/lib/brain/sea/fishing';
+import { handFloat, isFishingRod } from '@/lib/brain/sea/handRod';
+import { waterLevelAt } from '@/lib/brain/waterLevel';
 import { subscribeSwingFx } from '@/lib/world/swingFxBus';
 
 interface Props {
@@ -28,6 +31,7 @@ export function HeldToolMesh({ selfId }: Props) {
   const groupRef = useRef<THREE.Group>(null);
   const pivotRef = useRef<THREE.Group>(null);
   const swingStart = useRef(0);
+  const tipRef = useRef<THREE.Group>(null);
 
   useEffect(() => subscribeSwingFx((fx) => {
     if (fx.variant === 'swing') swingStart.current = fx.startedAt;
@@ -117,6 +121,14 @@ export function HeldToolMesh({ selfId }: Props) {
   });
 
   if (!held || !prefab) return null;
+  if (isFishingRod(held.prefabId)) {
+    return (
+      <>
+        <group ref={groupRef}><group ref={pivotRef}><RodInHand tipRef={tipRef} /></group></group>
+        <RodLine tipRef={tipRef} />
+      </>
+    );
+  }
   const headColor = prefab.color;
 
   return (
@@ -145,6 +157,86 @@ export function HeldToolMesh({ selfId }: Props) {
         </mesh>
       </group>
     </group>
+  );
+}
+
+/** The rod: a long tapering pole held out over the water. */
+function RodInHand({ tipRef }: { tipRef: React.RefObject<THREE.Group> }) {
+  const L = 1.7;
+  return (
+    // The pivot tips tools forward for a chop; a rod points up and ahead.
+    <group rotation={[-0.55, 0, 0]}>
+      <mesh position={[0, L / 2 - 0.25, 0]} castShadow>
+        <cylinderGeometry args={[0.006, 0.018, L, 8]} />
+        <meshStandardMaterial color="#b98a4a" roughness={0.7} />
+      </mesh>
+      <mesh position={[0, -0.18, 0]}>
+        <cylinderGeometry args={[0.024, 0.026, 0.24, 10]} />
+        <meshStandardMaterial color="#5a3a22" roughness={0.9} />
+      </mesh>
+      <mesh position={[0, -0.02, 0.04]} rotation={[0, 0, Math.PI / 2]}>
+        <cylinderGeometry args={[0.035, 0.035, 0.03, 14]} />
+        <meshStandardMaterial color="#8d949c" metalness={0.7} roughness={0.35} />
+      </mesh>
+      <group ref={tipRef} position={[0, L - 0.25, 0]} />
+    </group>
+  );
+}
+
+const LINE_POINTS = 12;
+
+/** The line from the rod's tip to its float, and the float itself. */
+function RodLine({ tipRef }: { tipRef: React.RefObject<THREE.Group> }) {
+  const floatRef = useRef<THREE.Group>(null);
+  const line = useMemo(() => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(LINE_POINTS * 3), 3));
+    const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: '#f1f5f9', transparent: true, opacity: 0.8 }));
+    l.frustumCulled = false;
+    l.visible = false;
+    return l;
+  }, []);
+  useEffect(() => () => { line.geometry.dispose(); (line.material as THREE.Material).dispose(); }, [line]);
+  const tip = useMemo(() => new THREE.Vector3(), []);
+  useFrame(() => {
+    const spot = handFloat();
+    const f = floatRef.current;
+    line.visible = !!spot;
+    if (f) f.visible = !!spot;
+    if (!spot || !f || !tipRef.current) return;
+    const t = getEarthPoseTime();
+    const { phase } = getFishing();
+    // On the bite the float is pulled under; while it fights it darts about.
+    const dip = phase === 'bite' ? -0.12 : phase === 'fight' ? -0.05 + Math.sin(t * 9) * 0.05 : Math.sin(t * 2) * 0.02;
+    const r = EARTH_RADIUS + waterLevelAt(spot.n) + dip;
+    const w = earthLocalToWorld([spot.n[0] * r, spot.n[1] * r, spot.n[2] * r], getEarthPose());
+    f.position.set(w[0], w[1], w[2]);
+    const c = getEarthPose().center;
+    const up = new THREE.Vector3(w[0] - c[0], w[1] - c[1], w[2] - c[2]).normalize();
+    f.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
+    tipRef.current.getWorldPosition(tip);
+    // Taut in a fight, slack while it waits. Points sit relative to the float.
+    line.position.copy(f.position);
+    const sag = phase === 'fight' ? 0.05 : 0.5;
+    const pos = line.geometry.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < LINE_POINTS; i++) {
+      const k = i / (LINE_POINTS - 1);
+      const s = sag * 4 * k * (1 - k);
+      pos.setXYZ(i,
+        (tip.x - w[0]) * k - up.x * s,
+        (tip.y - w[1]) * k - up.y * s,
+        (tip.z - w[2]) * k - up.z * s);
+    }
+    pos.needsUpdate = true;
+  });
+  return (
+    <>
+      <primitive object={line} />
+      <group ref={floatRef} visible={false}>
+        <mesh position={[0, 0.05, 0]}><sphereGeometry args={[0.07, 14, 10]} /><meshStandardMaterial color="#ef4444" emissive="#ef4444" emissiveIntensity={0.35} /></mesh>
+        <mesh position={[0, -0.02, 0]}><sphereGeometry args={[0.068, 14, 10]} /><meshStandardMaterial color="#f8fafc" /></mesh>
+      </group>
+    </>
   );
 }
 

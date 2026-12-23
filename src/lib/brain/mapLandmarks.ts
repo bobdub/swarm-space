@@ -89,13 +89,14 @@ export function getMapLandmarks(now = Date.now()): MapLandmark[] {
     const blocks = getBuilderBlockEngine().listBlocks();
     // The bar is many pieces; show one icon at the middle of its counters.
     const counters = blocks.filter((b) => b.kind === 'bar-counter');
-    if (counters.length > 0) {
+    // Players build bars too: one icon each, by the site their pieces stand on.
+    for (const site of new Set(counters.map((b) => b.anchorPeerId))) {
       const sum: Vec3 = [0, 0, 0];
-      for (const b of counters) {
+      for (const b of counters.filter((c) => c.anchorPeerId === site)) {
         const n = blockLocalNormal(b);
         sum[0] += n[0]; sum[1] += n[1]; sum[2] += n[2];
       }
-      out.push({ kind: 'bar', key: 'bar', n: normalize(sum), label: 'Bar' });
+      out.push({ kind: 'bar', key: site.startsWith('bar-site:') ? `bar:${site}` : 'bar', n: normalize(sum), label: 'Bar' });
     }
     for (const b of blocks) {
       if (b.kind === FIRE_PIT_ID) {

@@ -11,8 +11,14 @@
  *
  * Pure UI seam; physics + verb logic live in `toolActions.ts`.
  */
-import { useEffect, useState } from 'react';
-import { Hand, X, Flag } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Fish, Hand, X, Flag } from 'lucide-react';
+import { toast } from 'sonner';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { FightBar, castLabel, castText, fishingLine, useFishing } from '@/components/brain/sea/FishingHud';
+import { getCrewRole } from '@/lib/brain/sea/crew';
+import { castSpotFor, handFloat, handRodPress, isFishingRod, putHandRodAway, tickHandRod } from '@/lib/brain/sea/handRod';
+import { ROAD_BLOCK_PRICE_SWARM } from '@/lib/world/roads';
 import { toolIconFor } from '@/components/world/toolIcon';
 import { Button } from '@/components/ui/button';
 import {
@@ -59,6 +65,10 @@ export function HeldToolHUD({ selectedPlacementId, selfId }: HeldToolHUDProps) {
   if (!prefab) return null;
   if (isBoundaryMarker(held.prefabId)) {
     return <BoundaryMarkerHUD selfId={selfId} label={prefab.label} color={prefab.color} />;
+  }
+
+  if (isFishingRod(held.prefabId) && selfId) {
+    return <FishingRodHUD selfId={selfId} held={held} label={prefab.label} color={prefab.color} />;
   }
 
   const ToolIcon = toolIconFor(held.prefabId);
@@ -140,6 +150,91 @@ export function HeldToolHUD({ selectedPlacementId, selfId }: HeldToolHUDProps) {
   );
 }
 
+/**
+ * Fishing Rod chip: cast at the water you face, then hook and fight as at a
+ * boat's rod holder. F does the same as the button.
+ */
+function FishingRodHUD({ selfId, held, label, color }: { selfId: string; held: HeldTool; label: string; color: string }) {
+  const fishing = useFishing();
+  const mobile = useIsMobile();
+  const [ready, setReady] = useState<string | null>(null);
+  const press = useCallback(() => {
+    const refused = handRodPress(selfId);
+    if (refused) toast.message('No cast', { id: 'fishing-rod', description: refused });
+  }, [selfId]);
+  useEffect(() => {
+    const look = () => {
+      tickHandRod(selfId);
+      const at = handFloat() ? null : castSpotFor(selfId);
+      setReady(at && at.ok === false ? at.reason : null);
+    };
+    look();
+    const timer = window.setInterval(look, 200);
+    return () => { window.clearInterval(timer); putHandRodAway(); };
+  }, [selfId]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'KeyF' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+      if (getCrewRole()) return; // the boat's rod has F while you crew her
+      press();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [press]);
+  const onDrop = async () => {
+    putHandRodAway();
+    await dropHeldToolOnGround(held, selfId);
+    setHeldTool(null);
+    setToolTarget(null);
+  };
+  const hot = fishing.phase === 'bite' || fishing.phase === 'fight';
+  const crewed = !!getCrewRole();
+  return (
+    <>
+      <div
+        role="form"
+        aria-label="Fishing rod"
+        data-testid="fishing-rod-hud"
+        className="pointer-events-auto absolute right-2 top-1/2 z-30 flex w-24 -translate-y-1/2 flex-col items-center gap-1 rounded-2xl border border-primary/40 bg-background/80 p-1.5 shadow-md backdrop-blur"
+      >
+        <Button
+          type="button"
+          variant={hot ? 'secondary' : 'default'}
+          data-testid="rod-cast"
+          disabled={crewed}
+          onPointerDown={(e) => { e.preventDefault(); press(); }}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(); } }}
+          className="h-11 w-full touch-none select-none rounded-full px-1 text-xs"
+          aria-label={castLabel(fishing)}
+          title={mobile ? undefined : 'F'}
+        >
+          {castText(fishing)}
+        </Button>
+        <span className="text-center text-[10px] leading-tight text-foreground/90" aria-live="polite" data-testid="rod-status">
+          {fishing.phase === 'idle' ? ready ?? 'Line ready' : fishingLine(fishing)}
+        </span>
+        <span className="flex h-5 w-5 items-center justify-center rounded-full border border-border/50" style={{ backgroundColor: color }} aria-hidden="true">
+          <Fish className="h-3 w-3 text-foreground/80" />
+        </span>
+        <Button type="button" size="icon" variant="ghost" onClick={onDrop} className="h-6 w-6" aria-label={`Drop ${label}`} title="Drop rod">
+          <X className="h-3 w-3" />
+        </Button>
+      </div>
+      {!crewed && <FightBar fishing={fishing} mobile={mobile} onStrike={press} />}
+    </>
+  );
+}
+
+const ROAD_TEXT = {
+  free: `Hold to lay road · ${ROAD_BLOCK_PRICE_SWARM} SWARM`,
+  own: 'Your private land',
+  foreign: "Another player's block",
+  commons: 'Public road',
+  water: "A road can't cross water",
+} as const;
+
 const STATUS_TEXT = {
   free: `Hold to claim · ${BLOCK_PRICE_SWARM} SWARM`,
   own: 'Your block',
@@ -160,10 +255,11 @@ function BoundaryMarkerHUD({ selfId, label, color }: { selfId?: string; label: s
   useEffect(() => () => setMarkerHold({ hudPressed: false }), []);
 
   const status = hold?.target && selfId ? blockStatus(hold.target.cx, hold.target.cz, selfId).status : null;
+  const road = hold?.mode === 'road';
   const text = hold?.busy
-    ? 'Claiming…'
+    ? road ? 'Laying…' : 'Claiming…'
     : status
-      ? STATUS_TEXT[status]
+      ? (road ? ROAD_TEXT : STATUS_TEXT)[status]
       : 'Point at a block';
   const pct = Math.round((hold?.progress ?? 0) * 100);
   const press = (down: boolean) => setMarkerHold({ hudPressed: down });
@@ -183,8 +279,8 @@ function BoundaryMarkerHUD({ selfId, label, color }: { selfId?: string; label: s
     >
       <button
         type="button"
-        aria-label={`Hold to claim this block with the ${label}`}
-        title="Press and hold to claim the highlighted block"
+        aria-label={road ? `Hold to lay road here with the ${label}` : `Hold to claim this block with the ${label}`}
+        title={road ? 'Press and hold to lay road on the highlighted block' : 'Press and hold to claim the highlighted block'}
         data-testid="boundary-marker-hold"
         disabled={hold?.busy || status !== 'free'}
         onPointerDown={(e) => { e.preventDefault(); press(true); }}
@@ -205,6 +301,20 @@ function BoundaryMarkerHUD({ selfId, label, color }: { selfId?: string; label: s
       <span className="max-w-[92px] text-center text-[10px] leading-tight text-foreground/90" data-testid="boundary-marker-status">
         {text}
       </span>
+      <div className="flex overflow-hidden rounded-full border border-border/60 text-[10px]" role="group" aria-label="What the marker lays">
+        {(['land', 'road'] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            aria-pressed={(hold?.mode ?? 'land') === m}
+            data-testid={`boundary-marker-mode-${m}`}
+            onClick={() => setMarkerHold({ mode: m })}
+            className={`px-2 py-1 ${(hold?.mode ?? 'land') === m ? 'bg-primary text-primary-foreground' : 'text-foreground/70'}`}
+          >
+            {m === 'land' ? 'Land' : 'Road'}
+          </button>
+        ))}
+      </div>
       <span
         className="flex h-5 w-5 items-center justify-center rounded-full border border-border/50"
         style={{ backgroundColor: color }}

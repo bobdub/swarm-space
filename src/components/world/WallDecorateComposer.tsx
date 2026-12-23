@@ -10,12 +10,15 @@ import { useEffect } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PostComposer } from '@/components/PostComposer';
-import { decorateWall } from '@/lib/world/wallDecorations';
+import { decorateBuildingWall, decorateWall } from '@/lib/world/wallDecorations';
+import { wallArtKey } from '@/lib/world/structureShape';
 import { toast } from 'sonner';
 import type { Post } from '@/types';
 
 interface WallDecorateComposerProps {
   placementId: string;
+  /** The outside wall panel of a building; absent for a plain wall. */
+  slot?: string;
   projectId?: string | null;
   wallLabel?: string;
   onClose: () => void;
@@ -24,6 +27,7 @@ interface WallDecorateComposerProps {
 
 export function WallDecorateComposer({
   placementId,
+  slot,
   projectId,
   wallLabel,
   onClose,
@@ -43,7 +47,9 @@ export function WallDecorateComposer({
       // The post is already signed, stored and broadcast with
       // `wallPlacementId` set by PostComposer — it is an ordinary feed post
       // that also happens to be pinned here. Only the pin is written now.
-      const pinned = await decorateWall(placementId, post.id);
+      const pinned = slot
+        ? await decorateBuildingWall(placementId, slot, post.id)
+        : await decorateWall(placementId, post.id);
       if (!pinned) throw new Error('Wall is no longer owned by this account.');
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('p2p-posts-updated'));
@@ -87,7 +93,7 @@ export function WallDecorateComposer({
         <PostComposer
           autoFocus
           defaultProjectId={projectId ?? null}
-          wallPlacementId={placementId}
+          wallPlacementId={slot ? wallArtKey(placementId, slot) : placementId}
           onCancel={onClose}
           onPostCreated={(post) => { void handlePostCreated(post); }}
         />

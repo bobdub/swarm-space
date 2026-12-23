@@ -10,7 +10,7 @@
  * HUD's hold button drives the same fill.
  *
  * Highlight colours: green = free, blue = already yours, red = someone
- * else's, slate = communal or water (water can never be claimed). Moving to another block mid-hold restarts it.
+ * else's, gold = free and about to become a road, slate = communal or water (water can never be claimed). Moving to another block mid-hold restarts it.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
@@ -27,6 +27,7 @@ import { WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
 import { PLOT_CELL, tangentToCell } from '@/lib/world/landPlots';
 import { tangentToSurfaceLocal, worldPointToTangent } from '@/lib/world/landPermissions';
 import { getHeldTool, subscribeHeldTool } from '@/lib/world/heldToolStore';
+import { ROAD_BLOCK_PRICE_SWARM, layRoadBlock } from '@/lib/world/roads';
 import {
   BLOCK_PRICE_SWARM,
   CLAIM_HOLD_MS,
@@ -50,6 +51,8 @@ const STATUS_COLOR: Record<BlockStatus, string> = {
   commons: '#94a3b8',
   water: '#64748b',
 };
+
+const ROAD_COLOR = '#f59e0b';
 
 type Cell = { cx: number; cz: number };
 
@@ -164,8 +167,12 @@ function MarkerControls({ selfId }: { selfId: string }) {
     busyRef.current = true;
     setMarkerHold({ busy: true });
     try {
-      const res = await claimBlockWithMarker({ cx: cell.cx, cz: cell.cz, ownerId: selfId });
-      if (res.ok) toast.success(`Block claimed · ${BLOCK_PRICE_SWARM} SWARM`);
+      const road = getMarkerHold().mode === 'road';
+      const input = { cx: cell.cx, cz: cell.cz, ownerId: selfId };
+      const res = road ? await layRoadBlock(input) : await claimBlockWithMarker(input);
+      if (res.ok) {
+        toast.success(road ? `Road laid · ${ROAD_BLOCK_PRICE_SWARM} SWARM` : `Block claimed · ${BLOCK_PRICE_SWARM} SWARM`);
+      }
       else if ('reason' in res) toast.error(res.reason);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not claim this block.');
@@ -236,7 +243,8 @@ function MarkerControls({ selfId }: { selfId: string }) {
       return;
     }
     const { status } = blockStatus(target.cx, target.cz, selfId);
-    const color = STATUS_COLOR[status];
+    // A free block about to become road shows gold instead of green.
+    const color = status === 'free' && getMarkerHold().mode === 'road' ? ROAD_COLOR : STATUS_COLOR[status];
     fillMaterial.color.set(color);
     edgeMaterial.color.set(color);
     fillMaterial.opacity = 0.18 + progressRef.current * 0.55;

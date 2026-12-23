@@ -1,5 +1,6 @@
 /**
- * dockSite — where the village boat is moored, worked out from terrain
+ * dockSite — where the village boat (and any player-built jetty's boat,
+ * `findJettySite`) is moored, worked out from terrain
  * every peer already shares, so every peer finds the same spot without
  * sending anything.
  *
@@ -119,16 +120,23 @@ function tryBearing(center: Vec3, fwd: Vec3, right: Vec3, bearing: number): Dock
     fwd[1] * cb + right[1] * sb,
     fwd[2] * cb + right[2] * sb,
   ]);
+  return runJetty(center, dir, SEARCH_FROM_M, SEARCH_TO_M, bearing);
+}
 
+/**
+ * Lay a jetty along the great circle from `center` in direction `dir`,
+ * looking for the shoreline between `fromM` and `toM` metres out.
+ */
+function runJetty(center: Vec3, dir: Vec3, fromM: number, toM: number, bearing: number): DockSite | null {
   // 1. The jetty starts at the last point (walking out) where the ground
   //    still stands at plank height or above.
-  let startArc = -1;
-  for (let s = SEARCH_FROM_M; s <= SEARCH_TO_M; s += STEP_M) {
+  let startArc: number | null = null;
+  for (let s = fromM; s <= toM; s += STEP_M) {
     const h = groundElevationAt(travel(center, dir, s));
     if (h >= JETTY_TOP) startArc = s;
-    else if (startArc >= 0 && h < 0) break; // past the beach
+    else if (startArc !== null && h < 0) break; // past the beach
   }
-  if (startArc < 0) return null;
+  if (startArc === null) return null;
 
   // 2. Walk on until a full boat length beside the jetty lies in water
   //    deep enough to berth.
@@ -193,6 +201,67 @@ export function getVillageDockSite(): DockSite | null {
   }
   cached = site;
   return site;
+}
+
+// ── Player-built jetties ────────────────────────────────────────────────
+
+/** Water share (0..1) of the ground round the spot that makes it a shoreline. */
+export const SHORE_WATER_MIN = 0.25;
+export const SHORE_WATER_MAX = 0.85;
+/** Rings (m) round the spot where land and water are counted. */
+const SHORE_RINGS_M = [15, 30, 45];
+/** The shoreline must lie this close to the chosen spot (m). */
+export const SHORE_REACH_M = 30;
+
+/** Share of the ground within 45 m of `n` that lies under mean sea level. */
+export function shoreWaterRatio(n: Vec3): number {
+  const ref: Vec3 = Math.abs(n[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0];
+  const x = starboardOf(n, normalize(sub(ref, scale(n, dot(ref, n)))));
+  const z = starboardOf(n, x);
+  let wet = 0;
+  let all = 0;
+  for (const m of SHORE_RINGS_M) {
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const t = normalize([
+        x[0] * Math.cos(a) + z[0] * Math.sin(a),
+        x[1] * Math.cos(a) + z[1] * Math.sin(a),
+        x[2] * Math.cos(a) + z[2] * Math.sin(a),
+      ]);
+      all++;
+      if (groundElevationAt(travel(n, t, m)) < 0) wet++;
+    }
+  }
+  return wet / all;
+}
+
+export type JettySiteResult = { ok: true; site: DockSite } | { ok: false; reason: string };
+
+/**
+ * A jetty and berth at the shoreline by `spot`, running out along `heading`
+ * (an Earth-local tangent) or the nearest bearing to it that reaches water
+ * deep enough for the boat. Pure terrain, so every peer lays the same
+ * jetty from the same saved spot.
+ */
+export function findJettySite(spot: Vec3, heading: Vec3): JettySiteResult {
+  const water = shoreWaterRatio(spot);
+  if (water < SHORE_WATER_MIN) return { ok: false, reason: 'A jetty needs a shoreline. Move closer to the sea.' };
+  if (water > SHORE_WATER_MAX) return { ok: false, reason: 'There is too little land here to hold a jetty.' };
+  const fwd = normalize(sub(heading, scale(spot, dot(heading, spot))));
+  const right = starboardOf(spot, fwd);
+  const STEP = (15 * Math.PI) / 180;
+  for (let k = 0; k <= 12; k++) {
+    // 0, +15°, −15° … ±90° from the way it was pointed.
+    const a = k === 0 ? 0 : Math.ceil(k / 2) * STEP * (k % 2 === 1 ? 1 : -1);
+    const dir = normalize([
+      fwd[0] * Math.cos(a) + right[0] * Math.sin(a),
+      fwd[1] * Math.cos(a) + right[1] * Math.sin(a),
+      fwd[2] * Math.cos(a) + right[2] * Math.sin(a),
+    ]);
+    const site = runJetty(spot, dir, -SHORE_REACH_M, SHORE_REACH_M, a);
+    if (site) return { ok: true, site };
+  }
+  return { ok: false, reason: `The water is too shallow here for a boat within ${MAX_JETTY_M} m. Point it another way or try a steeper shore.` };
 }
 
 export function _resetDockSiteForTest(): void {

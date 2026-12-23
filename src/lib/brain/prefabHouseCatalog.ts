@@ -27,6 +27,7 @@ import { SHELL_DEFS, INNER_SYMBOLS } from '@/lib/brain/elements';
 import { ELEMENT_COLORS, blendColor } from '@/lib/virtualHub/compoundCatalog';
 
 export type PrefabSectionId =
+  | 'buildings'
   | 'foundations'
   | 'floors'
   | 'walls'
@@ -69,6 +70,17 @@ export interface PrefabSpec {
    * `GatheredGoodId`s from `src/lib/world/materials.ts`.
    */
   goodCost?: Partial<Record<string, number>>;
+  /**
+   * Gathered goods needed on top of the derived cost (clay daub for a
+   * house, bait for a fishing rod). Same keys as `goodCost`.
+   */
+  extraGoods?: Partial<Record<string, number>>;
+  /**
+   * Share of the bounding volume that is material (0..1, default 1). A
+   * building is mostly air: without this a house would weigh as a solid
+   * block of its own outside size.
+   */
+  solidFraction?: number;
   /**
    * Bought from the Market rather than built: costs this much SWARM (or
    * the same value in Credits at the live spot rate) once, then it is the
@@ -133,7 +145,70 @@ export const FIRE_PIT_ID = 'fire_pit_stone';
 /** The buildable Trading Stand booth. Built, not carried, like the fire pit. */
 export const TRADING_STAND_ID = 'trading_stand_wood';
 
+/** Ready-made buildings (rules in `src/lib/world/structureRules.ts`). */
+export const USER_HOUSE_ID = 'structure_user_house';
+export const JETTY_ID = 'structure_jetty';
+export const BLANK_BAR_ID = 'structure_blank_bar';
+/** The portable rod (`src/lib/brain/sea/handRod.ts`). */
+export const FISHING_ROD_ID = 'tool_fishing_rod';
+
 const SPECS: PrefabSpec[] = [
+  // Buildings: whole structures raised in one piece. Bounding sizes are the
+  // outside of the walls (house, bar) or the shore end of the jetty; the
+  // chemistry is the mix of what they are made of.
+  {
+    // Timber frame (cellulose) and thatch on a fieldstone footing, lime
+    // mortar, iron nails, and hide glue (the nitrogen).
+    id: USER_HOUSE_ID,
+    label: 'User House',
+    sectionId: 'buildings',
+    formula: 'C₁₈H₁₆O₉N·Si₆Ca₂Fe',
+    constituents: [
+      { symbol: 'C', count: 18 }, { symbol: 'H', count: 16 }, { symbol: 'O', count: 9 }, { symbol: 'N', count: 1 },
+      { symbol: 'Si', count: 6 }, { symbol: 'Ca', count: 2 }, { symbol: 'Fe', count: 1 },
+    ],
+    density: 0.95,
+    width: 6, depth: 6, height: 4.4,
+    solidFraction: 0.18,
+    yawSnapStep: Math.PI / 2,
+    compositeCost: true,
+    extraGoods: { clay: 6 },
+  },
+  {
+    // Oak piles and planks, hemp rope, tar, limewash and iron spikes; salt
+    // cures the timber. The moored boat comes with it.
+    id: JETTY_ID,
+    label: 'Jetty & Boat',
+    sectionId: 'buildings',
+    formula: 'C₂₄H₁₆O₈·CaSiFe₂',
+    constituents: [
+      { symbol: 'C', count: 24 }, { symbol: 'H', count: 16 }, { symbol: 'O', count: 8 },
+      { symbol: 'Ca', count: 1 }, { symbol: 'Si', count: 1 }, { symbol: 'Fe', count: 2 },
+    ],
+    density: 0.8,
+    width: 2.2, depth: 6, height: 1.2,
+    solidFraction: 0.3,
+    yawSnapStep: Math.PI / 12,
+    compositeCost: true,
+    extraGoods: { salt: 4 },
+  },
+  {
+    // Stone walls and slab roof, oak fittings, and honey for the first mead.
+    id: BLANK_BAR_ID,
+    label: 'Blank Bar',
+    sectionId: 'buildings',
+    formula: 'C₃₀H₂₀O₁₄N₂·Si₁₄Ca₆Al₂Fe₂',
+    constituents: [
+      { symbol: 'C', count: 30 }, { symbol: 'H', count: 20 }, { symbol: 'O', count: 14 }, { symbol: 'N', count: 2 },
+      { symbol: 'Si', count: 14 }, { symbol: 'Ca', count: 6 }, { symbol: 'Al', count: 2 }, { symbol: 'Fe', count: 2 },
+    ],
+    density: 1.8,
+    width: 24, depth: 20, height: 4.3,
+    solidFraction: 0.12,
+    yawSnapStep: Math.PI / 2,
+    compositeCost: true,
+    extraGoods: { clay: 12, honey: 4 },
+  },
   // Foundations — granite slab (Si + O + Fe trace)
   {
     id: 'foundation_granite',
@@ -266,6 +341,23 @@ const SPECS: PrefabSpec[] = [
     yawSnapStep: Math.PI / 4,
     priceSwarm: 30,
   },
+  {
+    // Ash pole and cork float (cellulose), silk line (the nitrogen) and an
+    // iron hook. The worms come out of a spadeful of Dirt.
+    id: FISHING_ROD_ID,
+    label: 'Fishing Rod',
+    sectionId: 'tools',
+    formula: 'C₁₀H₁₆O₄N·Fe',
+    constituents: [
+      { symbol: 'C', count: 10 }, { symbol: 'H', count: 16 }, { symbol: 'O', count: 4 },
+      { symbol: 'N', count: 1 }, { symbol: 'Fe', count: 1 },
+    ],
+    density: 0.7,
+    width: 0.05, depth: 0.05, height: 1.8,
+    yawSnapStep: Math.PI / 4,
+    compositeCost: true,
+    extraGoods: { dirt: 1 },
+  },
   // Fire Pit — a ring of fieldstones. Placed from the Tools tab like any
   // build; once standing, anyone nearby can light it with gathered Wood
   // (see `src/lib/world/fireStore.ts`). All mineral, so the pit itself
@@ -359,7 +451,7 @@ function clamp01(x: number): number { return Math.max(0, Math.min(1, x)); }
 
 function deriveMass(s: PrefabSpec): number {
   // density g/cm³ → kg/m³ = ×1000.
-  return volumeM3(s) * s.density * 1000;
+  return volumeM3(s) * (s.solidFraction ?? 1) * s.density * 1000;
 }
 
 function deriveBasin(s: PrefabSpec): number {
@@ -432,6 +524,7 @@ const BY_ID: Record<string, Prefab> = (() => {
 })();
 
 export const PREFAB_SECTIONS: { id: PrefabSectionId; label: string }[] = [
+  { id: 'buildings', label: 'Buildings' },
   { id: 'foundations', label: 'Foundations' },
   { id: 'floors', label: 'Floors' },
   { id: 'walls', label: 'Walls' },

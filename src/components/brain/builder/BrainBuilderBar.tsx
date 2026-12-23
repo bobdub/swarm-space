@@ -21,6 +21,7 @@ import {
   listPrefabsBySection,
   type PrefabSectionId,
   type Prefab,
+  getPrefab,
 } from '@/lib/brain/prefabHouseCatalog';
 import { classifySize, SIZE_TIER_META } from '@/lib/brain/assetSizing';
 import type { UseBrainBuilder } from '@/lib/brain/useBrainBuilder';
@@ -31,11 +32,14 @@ import {
 import { labUrlFor } from '@/lib/remix/labProjectBridge';
 import {
   loadLandPlots,
+  plotKind,
   subscribeLandPlots,
   type LandPlot,
 } from '@/lib/world/landPlots';
 import { LANDMARK_CATALOG, type LandmarkPrefab } from '@/lib/world/landmarkCatalog';
 import { getToolAny } from '@/lib/brain/toolCatalog';
+import { toast } from 'sonner';
+import { craftTool } from '@/lib/world/craftedTools';
 import { setHeldTool } from '@/lib/world/heldToolStore';
 import { getEarthPose } from '@/lib/brain/earth';
 import { poseTimeFromCreatedAt } from '@/lib/world/placementController';
@@ -49,6 +53,12 @@ import type { PlacementRecord } from '@/lib/world/worldPlacementsStore';
  * record, so dropping it still lands a real placement in the world.
  */
 export function equipCatalogTool(prefabId: string, actorId: string): void {
+  const prefab = getPrefab(prefabId);
+  const missing = prefab ? craftTool(prefab, actorId) : null;
+  if (missing) {
+    toast.error(missing);
+    return;
+  }
   const now = Date.now();
   const source: PlacementRecord = {
     placementId: `equip-${prefabId}-${now}`,
@@ -135,7 +145,7 @@ export function BrainBuilderBar({
   // Overhead build camera — resets to off when the bar unmounts (build exit).
   useEffect(() => () => setBuilderTopView(false), []);
   const ownsAnyPlot = useMemo(
-    () => !!selfId && plots.some((p) => p.ownerId === selfId),
+    () => !!selfId && plots.some((p) => p.ownerId === selfId && plotKind(p) === 'private'),
     [plots, selfId],
   );
 

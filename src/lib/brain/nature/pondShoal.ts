@@ -99,8 +99,9 @@ export function syncPondFish(anchorPeerId: string, now = networkNow()): boolean 
 }
 
 /**
- * Tell everyone this fish was caught. For the fishing rod to come: nothing
- * catches pond fish yet, and a fry (`fishGrowth` below 1) should get away. Does nothing for a block that is not one of the pond's.
+ * Tell everyone this fish was caught. Only the Fishing Rod (`sea/handRod.ts`)
+ * catches pond fish, and a fry (`fishGrowth` below 1) gets away. Does nothing
+ * for a block that is not one of the pond's.
  */
 export function recordFishCaught(bodyId: string, anchorPeerId: string): void {
   if (fishIdOf(bodyId) !== undefined) recordNatureEvent('fish-caught', bodyId, anchorPeerId, 0, 0, networkNow());

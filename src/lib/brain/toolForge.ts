@@ -99,7 +99,7 @@ export const FORGE_TOOL_ACTIONS: { id: ForgeToolAction; label: string; tool: str
 ];
 
 const TOOL_NOUN: Record<ToolActionKind, string> = {
-  whittle: 'Knife', chop: 'Axe', mine: 'Pickaxe', dig: 'Shovel', gather: 'Sickle', claim: 'Marker',
+  whittle: 'Knife', chop: 'Axe', mine: 'Pickaxe', dig: 'Shovel', gather: 'Sickle', claim: 'Marker', fish: 'Rod',
 };
 
 export interface ForgeToolOptions {

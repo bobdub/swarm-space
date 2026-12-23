@@ -1,0 +1,60 @@
+# Player buildings, roads and the Fishing Rod
+
+Any player can raise a house, a bar or a jetty in the Brain, join them with roads, and hang art on the
+outside walls. Buildings are in Builder Mode under **Buildings**; the Fishing Rod is under **Tools**.
+
+| Item | Prefab id | Where it may stand | Cost |
+| --- | --- | --- | --- |
+| User House | `structure_user_house` | 6 × 6 m, wholly on your own land, in a holding of at least 12 connected blocks | Wood 36, Stone 18, Water 12, Fibre 16, Food 2, Clay 6 |
+| Jetty & Boat | `structure_jetty` | A shoreline with 25 to 85% water round it and a deep enough berth, 800 m or more from any other jetty | Wood 48, Stone 8, Water 11, Fibre 16, Salt 4 |
+| Blank Bar | `structure_blank_bar` | 24 × 20 m, wholly on your own land (at least 80 connected blocks), 800 m or more from any other bar | Wood 60, Stone 48, Water 19, Fibre 20, Food 4, Honey 4, Clay 12 |
+| Fishing Rod | `tool_fishing_rod` | Carried | Made once from its materials and 1 Dirt (the worms), then free on that device |
+
+Costs, mass, curvature basin, water resistance and flammability are all derived from each item's elements
+(`constituents` in `prefabHouseCatalog.ts`). `solidFraction` is the share of a building's box that is
+material, so a house does not weigh as a solid block; `extraGoods` are gathered goods on top.
+
+## Building
+
+Pick the building and a ghost squares itself up with the land blocks, door towards you. The turn buttons
+go a quarter at a time (a jetty turns freely). If it can't stand there, the ghost says why. Place it,
+walk over and hold to build. A new bar asks for its name; until it has one its sign is blank, and the
+owner can rename it later. Tap your building to move, refresh or delete it.
+
+- No building stands on the village's own bar, workshop or huts, on The Raven, on another building, on
+  steep ground, or over the bees' tree. Trees, boulders and flowers under a new building are cleared.
+- Land can be claimed on the village's half of the planet only, so houses and bars stand there too.
+  Jetties go anywhere.
+- Two players who were apart may each build a bar or jetty within 800 m. Everyone then keeps the older
+  one. The younger is not raised, and its owner sees its ghost with a note, to move or delete it.
+
+## Outside walls
+
+Every stretch of outside wall is a panel (`exteriorPanels`): a house has five, a bar's long walls are split
+into bays. Tap one of your own to pin a post or picture with the ordinary wall composer. Panels show even
+when the door is shut, and a post you stopped supporting is neither shown nor passed on.
+
+## Roads
+
+Hold the Boundary Marker and switch it from **Land** to **Road**. Each block costs 1 SWARM and is public
+ground: anyone walks on it, nobody builds on it, and it has no fence. A block must touch a road, your
+own land, or the ground beside a building or jetty, and can't cross water, private land or a building.
+
+## Fishing Rod
+
+Stand by the sea or the village pond, face the water and press **Cast** (or F). Hook the bite and fight it
+as at a boat's rod holder. Walking off, swapping tools or taking a station aboard winds the line in. In
+the pond a grown fish that really lives there is caught, for everyone; fry are left to grow.
+
+## Where it lives
+
+| Part | File |
+| --- | --- |
+| Walls, door, panels | `src/lib/world/structureShape.ts` |
+| Frame, snapping, ground fit | `src/lib/world/structureFrame.ts` |
+| Floor and walls for physics | `src/lib/world/structureDeck.ts` |
+| Placement rules | `src/lib/world/structureRules.ts`, `standingStructures.ts` |
+| Drawing | `src/components/world/StructureView.tsx`, `StructurePlacement.tsx`, `StructureGhost.tsx` |
+| Jetty berths and boats | `src/lib/brain/sea/berths.ts`, `fleet.ts` |
+| Roads | `src/lib/world/roads.ts`, `src/components/world/RoadsLayer.tsx` |
+| Rod | `src/lib/brain/sea/handRod.ts`, `src/lib/world/craftedTools.ts` |

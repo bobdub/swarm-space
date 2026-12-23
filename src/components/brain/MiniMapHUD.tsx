@@ -17,7 +17,8 @@ import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '@/lib/brain/volcanoOr
 import { useIsMobile } from '@/hooks/use-mobile';
 import { NO_LOOK } from '@/lib/brain/lookGuard';
 import { getFleet } from '@/lib/brain/sea/fleet';
-import { getVillageDockSite, travel } from '@/lib/brain/sea/dockSite';
+import { travel } from '@/lib/brain/sea/dockSite';
+import { listBerths } from '@/lib/brain/sea/berths';
 import { getCrewBoatKey } from '@/lib/brain/sea/crew';
 
 interface Props {
@@ -231,9 +232,8 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
           ctx.fill();
         }
 
-        // The jetty and the boats (already Earth-local): the hull points along her heading.
-        const site = getVillageDockSite();
-        if (site) {
+        // The jetties and the boats (already Earth-local): the hull points along her heading.
+        for (const { site } of listBerths()) {
           const a = toMap(site.jettyStart, 1.2);
           const b = toMap(travel(site.jettyStart, site.jettyDir, site.jettyLength), 1.2);
           if (a && b) {

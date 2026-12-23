@@ -29,7 +29,6 @@ import {
   gatheredGoodTotals,
   materialTotals,
   subscribeMaterials,
-  prefabCostFor,
   formatCost,
   checkAffordable,
   describeMissing,
@@ -42,6 +41,7 @@ import { COOKABLE_FOODS, cookedTotals } from '@/lib/world/cooking';
 import { EatButton } from '@/components/brain/life/EatButton';
 import { BuilderOptionsPanel } from '@/components/brain/builder/BuilderOptionsPanel';
 import { ToolPurchaseCard } from '@/components/brain/builder/ToolPurchaseCard';
+import { costToTake } from '@/lib/world/craftedTools';
 import { ownsTool, TOOL_PURCHASE_EVENT } from '@/lib/world/toolPurchases';
 import { subscribeMintedPrefabs, type MintedRecord } from '@/lib/remix/mintedPrefabsStore';
 import { subscribeForgedTools, type ForgedToolRecord } from '@/lib/brain/toolMintStore';
@@ -59,6 +59,7 @@ export interface InventorySection {
 export const INVENTORY_SECTIONS: InventorySection[] = [
   { id: 'gathered', label: 'Gathered', sources: [] },
   { id: 'structures', label: 'Structures', sources: ['foundations', 'floors', 'walls'] },
+  { id: 'buildings', label: 'Buildings', sources: ['buildings'] },
   { id: 'openings', label: 'Doors & Windows', sources: ['doors', 'windows'] },
   { id: 'roofs', label: 'Roofs', sources: ['roofs'] },
   { id: 'tools', label: 'Tools', sources: ['tools', 'consumables'] },
@@ -338,6 +339,7 @@ export function BuilderInventory({
                   <InventoryTile
                     key={p.id}
                     prefab={p}
+                    selfId={selfId}
                     totals={totals}
                     selected={builder.selectedPrefabId === p.id}
                     onPick={() => pick(p)}
@@ -413,6 +415,7 @@ export function BuilderInventory({
                   <InventoryTile
                     key={p.id}
                     prefab={p}
+                    selfId={selfId}
                     totals={totals}
                     selected={builder.selectedPrefabId === p.id}
                     owned={owned[p.id]}
@@ -455,23 +458,26 @@ function OfflineMark({ count, testId, compact = false }: { count: number; testId
 
 function InventoryTile({
   prefab,
+  selfId,
   totals,
   selected,
   owned,
   onPick,
 }: {
   prefab: Prefab;
+  selfId?: string;
   totals: Record<MaterialId, number>;
   selected: boolean;
   /** For a Market tool: whether this player has bought it. */
   owned?: boolean;
   onPick: () => void;
 }) {
-  const cost = useMemo(() => prefabCostFor(prefab), [prefab]);
+  // Read fresh: a tool made once costs nothing the next time.
+  const cost = costToTake(prefab, selfId);
   const priceLine = prefab.priceSwarm
     ? (owned ? 'Owned' : `${prefab.priceSwarm} SWARM or Credits`)
     : formatCost(cost);
-  const afford = useMemo(() => checkAffordable(cost, totals), [cost, totals]);
+  const afford = checkAffordable(cost, totals);
   const missing = describeMissing(afford.missing);
 
   return (

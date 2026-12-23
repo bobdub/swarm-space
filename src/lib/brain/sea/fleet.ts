@@ -7,6 +7,8 @@
  * - The dock boat lies at the village berth, the same in every world.
  *   Taking its wheel or its oars makes it yours, and the dock refills: a
  *   fresh boat appears at the berth once yours has sailed clear.
+ * - Every jetty a player builds is a berth like the village's, with a boat
+ *   of its own (`berths.ts`).
  * - One boat each. Taking the dock boat again recalls your old boat if it
  *   is empty; if people are aboard it stays and you are told so.
  * - Your boat is simulated here (`vessel.ts`) and sent to the room in your
@@ -54,7 +56,8 @@ import type { UqrcPhysics } from '../uqrcPhysics';
 import { HALF_L, railHalfWidthAt } from './boatHull';
 import { boatDeck, fromBoatFrame, toBoatFrame, type BoatFrame } from './boatDeck';
 import { registerDeckSurface } from './deckSupport';
-import { JETTY_WIDTH, getVillageDockSite, starboardOf, travel } from './dockSite';
+import { JETTY_WIDTH, starboardOf, travel, type DockSite } from './dockSite';
+import { VILLAGE_BERTH, berthById, listBerths } from './berths';
 import {
   PUSH_OFF_SPEED,
   Vessel,
@@ -111,7 +114,7 @@ export interface VesselWire {
 }
 
 /** Where a player stands on a deck. `o` is the owner's peer id (null for
- *  the dock boat, which is the same boat in every world). */
+ *  a boat at its berth, the same boat in every world; `id` is the berth). */
 export interface DeckWire {
   o: string | null;
   id: string;
@@ -284,9 +287,13 @@ export interface FleetBoat {
   key: string;
   /** Id the owner uses on the wire. */
   wireId: string;
-  /** Owner's peer id; null for the dock boat. */
+  /** Owner's peer id; null for a boat at its berth. */
   owner: string | null;
   kind: BoatKind;
+  /** The berth a dock boat lies at (`berths.ts`). */
+  berth?: string;
+  /** The site it was moored at, to tell when its jetty has been moved. */
+  mooredAt?: DockSite;
   vessel: Vessel;
   /** False while the dock boat waits for the berth to clear. */
   visible: boolean;
@@ -381,6 +388,11 @@ export interface FleetOptions {
   localCrew?: boolean;
 }
 
+/** Do two sites moor the boat in the same place, facing the same way? */
+function sameMooring(a: DockSite, b: DockSite | undefined): boolean {
+  return !!b && (a === b || [0, 1, 2].every((k) => a.boatCenter[k] === b.boatCenter[k] && a.boatHeading[k] === b.boatHeading[k]));
+}
+
 export class Fleet {
   boats = new Map<string, FleetBoat>();
   private dockSeq = 0;
@@ -465,15 +477,25 @@ export class Fleet {
     this.emit();
   }
 
-  /** The dock boat (created on demand). */
-  dock(): FleetBoat | null {
-    if (!getVillageDockSite()) return null;
-    for (const b of this.boats.values()) if (b.kind === 'dock') return b;
+  /** The boat at a berth, the village's unless named (created on demand). */
+  dock(berthId: string = VILLAGE_BERTH): FleetBoat | null {
+    const berth = berthById(berthId);
+    if (!berth) return null;
+    for (const b of this.boats.values()) if (b.kind === 'dock' && b.berth === berthId) return b;
     const key = `dock-${++this.dockSeq}`;
     return this.add({
-      key, wireId: key, owner: null, kind: 'dock', vessel: newDockVessel(key),
-      visible: true, rowers: new Map(),
+      key, wireId: key, owner: null, kind: 'dock', berth: berthId, mooredAt: berth.site,
+      vessel: newDockVessel(key, berth.site), visible: true, rowers: new Map(),
     });
+  }
+
+  /** A boat at every berth; one whose jetty is gone or moved goes with it. */
+  private stockBerths(): FleetBoat[] {
+    const berths = listBerths();
+    for (const b of this.list()) {
+      if (b.kind === 'dock' && !berths.some((o) => o.id === b.berth && sameMooring(o.site, b.mooredAt))) this.remove(b.key);
+    }
+    return berths.map((o) => this.dock(o.id)).filter((b): b is FleetBoat => !!b);
   }
 
   mine(): FleetBoat | undefined {
@@ -482,8 +504,7 @@ export class Fleet {
   }
 
   get(key: string): FleetBoat | undefined {
-    if (key === 'dock') return this.dock() ?? undefined;
-    return this.boats.get(key);
+    return this.boats.get(key) ?? this.dock(key) ?? undefined;
   }
 
   list(): FleetBoat[] {
@@ -507,11 +528,11 @@ export class Fleet {
   }
 
   /**
-   * Make the dock boat this player's. Returns the claimed boat, or null
-   * when the old boat still has people aboard.
+   * Make the boat at a berth this player's. Returns the claimed boat, or
+   * null when the old boat still has people aboard.
    */
-  claimDock(): FleetBoat | null {
-    const dock = this.dock();
+  claimDock(berthId: string = VILLAGE_BERTH): FleetBoat | null {
+    const dock = this.dock(berthId);
     if (!dock) return null;
     const old = this.mine();
     if (old) {
@@ -520,9 +541,11 @@ export class Fleet {
     }
     dock.kind = 'mine';
     dock.owner = this.selfPeer();
+    dock.berth = undefined;
+    dock.mooredAt = undefined;
     dock.visible = true;
     // The dock refills (hidden until the berth is clear).
-    const fresh = this.dock();
+    const fresh = this.dock(berthId);
     if (fresh) fresh.visible = false;
     this.emit();
     return dock;
@@ -724,7 +747,7 @@ export class Fleet {
 
   /** The boat a deck reference from the wire points to in this world. */
   resolveDeck(d: DeckWire): FleetBoat | undefined {
-    if (d.o === null) return this.dock() ?? undefined;
+    if (d.o === null) return this.dock(d.id) ?? undefined;
     if (d.o === this.selfPeer()) {
       const mine = this.mine();
       return mine && mine.wireId === d.id ? mine : undefined;
@@ -753,7 +776,7 @@ export class Fleet {
         const b = on.boat;
         out.d = {
           o: b.kind === 'dock' ? null : b.kind === 'mine' ? this.selfPeer() : b.owner,
-          id: b.kind === 'dock' ? 'dock' : b.wireId,
+          id: b.kind === 'dock' ? b.berth ?? VILLAGE_BERTH : b.wireId,
           x: r6(on.place.x),
           z: r6(on.place.z),
         };
@@ -779,10 +802,8 @@ export class Fleet {
     return out.v || out.d || out.r || out.hm || out.po ? out : undefined;
   }
 
-  private jettyCapsule(): Capsule | null {
-    const site = getVillageDockSite();
-    if (!site) return null;
-    return { a: site.jettyStart, b: site.jettyEnd, radius: JETTY_WIDTH / 2 };
+  private jettyCapsules(): Capsule[] {
+    return listBerths().map(({ site }) => ({ a: site.jettyStart, b: site.jettyEnd, radius: JETTY_WIDTH / 2 }));
   }
 
   /**
@@ -795,28 +816,28 @@ export class Fleet {
     seaFn: (n: Vec3) => number = () => 0,
   ): void {
     const t = getEarthPoseTime();
-    const dock = this.dock();
+    const docks = this.stockBerths();
+    const dock = docks[0] ?? null;
 
     // A crew role on the dock boat claims it.
     let crewKey = this.crewKey();
     const role = this.crewRole();
-    if (role && crewKey === 'dock' && dock) { crewKey = dock.key; setCrewBoatKey(crewKey); }
+    if (role && crewKey === VILLAGE_BERTH && dock) { crewKey = dock.key; setCrewBoatKey(crewKey); }
     if (role && crewKey) {
       const b = this.boats.get(crewKey);
       if (!b) leaveRole();
       else if (b.kind === 'dock' && role !== 'rod') {
         // The wheel or the oars make the dock boat yours; fishing off it
         // does not.
-        if (!this.claimDock()) leaveRole();
+        if (!this.claimDock(b.berth)) leaveRole();
       } else if (role === 'helm' && this.helmTaken(b, t)) {
         leaveRole(); // someone else is already steering
       }
     }
     crewKey = this.crewKey();
 
-    // The fresh dock boat shows once the berth is clear.
-    const fresh = this.dock();
-    if (fresh) {
+    // A fresh dock boat shows once its berth is clear.
+    for (const fresh of this.stockBerths()) {
       const berth = fresh.vessel.motion.n;
       let clear = true;
       for (const b of this.boats.values()) {
@@ -856,7 +877,7 @@ export class Fleet {
 
     const input = getCrewInput();
     const selfId = getCrewSelfId();
-    const jetty = this.jettyCapsule();
+    const jetties = this.jettyCapsules();
     for (const b of this.boats.values()) {
       const v = b.vessel;
       const before = frameOf(b);
@@ -930,7 +951,7 @@ export class Fleet {
             if (o === b || !o.visible) continue;
             v.motion = resolveHullContact(v.motion, hullCapsule(o.vessel.motion.n, o.vessel.motion.heading));
           }
-          if (jetty) v.motion = resolveHullContact(v.motion, jetty);
+          for (const jetty of jetties) v.motion = resolveHullContact(v.motion, jetty);
           // Remember a contact, and which way it shoved her, for a push off.
           const shove = tangentAt([v.motion.n[0] - free[0], v.motion.n[1] - free[1], v.motion.n[2] - free[2]], v.motion.n);
           if (Math.hypot(shove[0], shove[1], shove[2]) * EARTH_RADIUS > 1e-6) b.contact = { at: t, away: norm(shove) };

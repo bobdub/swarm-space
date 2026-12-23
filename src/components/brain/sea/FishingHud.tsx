@@ -1,0 +1,91 @@
+/**
+ * FishingHud — what a line in the water shows, shared by the rod holders on
+ * a boat (`ShipWheel`) and the Fishing Rod in the hand (`HeldToolHUD`).
+ */
+/* eslint-disable react-refresh/only-export-components */
+import { useEffect, useRef, useState } from 'react';
+import { getEarthPoseTime } from '@/lib/brain/earth';
+import {
+  BITE_WINDOW_S, FIGHT_MISSES, getFishing, markerAt, subscribeFishing, type FishingState,
+} from '@/lib/brain/sea/fishing';
+
+export function useFishing(): FishingState {
+  const [f, setF] = useState<FishingState>({ ...getFishing() });
+  useEffect(() => subscribeFishing(() => setF({ ...getFishing() })), []);
+  return f;
+}
+
+export function fishingLine(f: FishingState): string {
+  const shark = f.on === 'shark';
+  if (f.phase === 'caught') return shark ? 'Shark +1' : 'Fish +1';
+  if (f.phase === 'missed') return 'It got away.';
+  if (f.phase === 'bite') return shark ? 'Shark bite!' : 'Fish bite!';
+  if (f.phase === 'fight') return shark ? 'Shark · reeling' : 'Fish · reeling';
+  if (f.phase === 'waiting') return f.tooFast ? 'Too fast · slow down' : 'Waiting for a bite';
+  return 'Line ready';
+}
+
+const lineOut = (f: FishingState) => f.phase === 'waiting' || f.phase === 'bite' || f.phase === 'fight';
+
+/** What the one fishing button says now, and its spoken label. */
+export function castText(f: FishingState): string {
+  return f.phase === 'bite' ? 'Hook!' : f.phase === 'fight' ? 'Reel!' : lineOut(f) ? 'Reel in' : 'Cast';
+}
+export function castLabel(f: FishingState): string {
+  return f.phase === 'bite' ? `Hook the fish (${BITE_WINDOW_S} seconds)` : f.phase === 'fight' ? 'Strike' : lineOut(f) ? 'Reel in the line' : 'Cast the line';
+}
+
+/** The reeling fight: strike while the marker is inside the gold zone. */
+export function FightBar({ fishing, mobile, onStrike }: { fishing: FishingState; mobile: boolean; onStrike: () => void }) {
+  const markerRef = useRef<HTMLDivElement>(null);
+  const f = fishing.fight;
+  useEffect(() => {
+    let raf = 0;
+    const loop = () => {
+      const el = markerRef.current;
+      if (el) el.style.left = `${markerAt(getEarthPoseTime()) * 100}%`;
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  if (fishing.phase !== 'fight' || !f) return null;
+  const flash = f.last && getEarthPoseTime() - f.lastAt < 0.6 ? f.last : null;
+  return (
+    <div
+      className="absolute z-[70] right-36 bottom-[calc(env(safe-area-inset-bottom,0px)+6.25rem)] flex flex-col items-center gap-1 select-none"
+    >
+      <div className="flex gap-3 text-xs text-white" aria-live="polite">
+        <span data-testid="fight-hits">{(fishing.on === 'shark' ? '🦈' : '🐟').repeat(f.hits)}{'·'.repeat(Math.max(0, f.need - f.hits))} {f.hits}/{f.need}</span>
+        <span className="text-rose-300" data-testid="fight-misses">{'✕'.repeat(f.misses)}{'·'.repeat(FIGHT_MISSES - f.misses)}</span>
+      </div>
+      <button
+        type="button"
+        data-testid="fight-bar"
+        aria-label="Strike while the marker is in the gold zone"
+        onPointerDown={(e) => { e.preventDefault(); onStrike(); }}
+        className="relative h-7 rounded-full border overflow-hidden"
+        style={{
+          width: `min(${mobile ? 180 : 220}px, calc(100vw - 10rem))`,
+          background: 'hsla(265,70%,8%,0.85)',
+          borderColor: flash === 'hit' ? 'hsla(140,80%,60%,0.95)' : flash === 'miss' ? 'hsla(0,80%,60%,0.95)' : 'hsla(180,80%,60%,0.55)',
+          touchAction: 'none',
+        }}
+      >
+        <div
+          className="absolute inset-y-0"
+          style={{
+            left: `${(f.zoneC - f.zoneW / 2) * 100}%`,
+            width: `${f.zoneW * 100}%`,
+            background: 'hsla(42,95%,55%,0.75)',
+          }}
+        />
+        <div
+          ref={markerRef}
+          className="absolute inset-y-0 -translate-x-1/2"
+          style={{ width: 4, background: 'white', boxShadow: '0 0 6px white' }}
+        />
+      </button>
+    </div>
+  );
+}
