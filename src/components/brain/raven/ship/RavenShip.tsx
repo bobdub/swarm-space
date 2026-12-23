@@ -3,12 +3,12 @@
  * that moves with her. Her windows are openings: what you see through them is
  * the village, the sea and the sky themselves, because she stands in them.
  */
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import type { CabinScene } from '@/lib/raven/boarding';
 import { getEarthPoseTime } from '@/lib/brain/earth';
-import { getRaven, isRavenInSpace, subscribeRaven } from '@/lib/raven/ship/flight';
+import { getRaven } from '@/lib/raven/ship/flight';
 import { groundUnderShip, type Berth } from '@/lib/raven/ship/berth';
 import { BRIDGE_CLOCK, BULKHEADS, BULKHEAD_T, CEILING, CREW_SPOTS, DOOR_H, EPISODE_SCREEN, HOME_BUTTON, LOG_SCREEN, RAMP_HALF, SHIP_ROOMS, SHOWER, SIDE_CONSOLE, STERN_Z, TAVERN_DOOR, WALL_PANEL, WALL_T, hullHalfWidthAt } from '@/lib/raven/ship/shipLayout';
 import { CalendarBoard } from './CalendarBoard';
@@ -94,7 +94,6 @@ const jobLamps = (lit: number): Part[] => [0, 1, 2].map((i) => ({
 /** `landed` is where she stands on her legs, or null in the air. `showering` runs the water. */
 export function RavenShip({ landed, scene, motion, showering }: { landed: Berth | null; scene: CabinScene | null; motion: boolean; showering: boolean }) {
   const drawing = useMemo(shipParts, []);
-  const inSpace = useSyncExternalStore(subscribeRaven, isRavenInSpace);
   const { glass } = shipMaterials();
   const chart = scene ? `${scene.chart.join()}|${scene.chartRanks.join()}` : '';
   const chestOpen = scene?.chestOpen ?? false;
@@ -133,7 +132,8 @@ export function RavenShip({ landed, scene, motion, showering }: { landed: Berth 
       <Sign text="NAVIGATOR" at={[-SIDE_CONSOLE.inner + 0.02, 0.66, -12]} width={0.8} turnY={Math.PI / 2} />
       <Sign text="CO-PILOT" at={[-SIDE_CONSOLE.inner + 0.02, 0.66, -13.8]} width={0.75} turnY={Math.PI / 2} />
       <Sign text="LOOKOUT" at={[SIDE_CONSOLE.inner - 0.02, 0.66, -13.6]} width={0.7} turnY={-Math.PI / 2} />
-      <Sign text={inSpace ? 'SPACEWALK' : 'VILLAGE'} at={[HOME_BUTTON.x, HOME_BUTTON.y + 0.32, STERN_Z - 0.075]} width={0.62} turnY={Math.PI} />
+      {/* Only on the ground does it lead home: once she is off it, the way through is out on the rope. */}
+      <Sign text={landed ? 'VILLAGE' : 'SPACEWALK'} at={[HOME_BUTTON.x, HOME_BUTTON.y + 0.32, STERN_Z - 0.075]} width={0.62} turnY={Math.PI} />
       <LogPage />
       <EpisodeScreen />
       {/* The ship's chronometer: on the bridge, beside the door to the galley, where the log screen does not hide it from the pilot. */}

@@ -99,8 +99,9 @@ told. Someone who drops out while she is under way is put back aboard when they 
 lasts, up to a day, if there is still room. Walking off while she stands gives your place up, and so does the
 button below.
 
-**The button by the back door** takes you home to the village circle while she stands on the ground. Hold it. In
-the air the tavern door is the way off. Out in
+**The button by the back door** takes you home to the village circle while she stands on the ground. Hold it. Its
+sign says VILLAGE there and SPACEWALK from the moment she lifts off. In the air it stays shut and the tavern door is
+the way off. Out in
 space it lets you out on a rope instead (see "Outside on a rope"); from there the way home is the tavern door.
 
 **Bob the Green Cat** chooses a place each dawn, never the same two days running. Stand by her and hold "shoo her off" (Q) and she trots to another of her six
