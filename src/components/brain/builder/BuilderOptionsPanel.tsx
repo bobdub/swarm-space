@@ -45,13 +45,13 @@ import {
   toggleShowLandMarkers,
 } from '@/lib/world/landOverlayStore';
 import { isDev, grantDev } from '@/lib/world/devRoles';
-import { BOX_PRICE_SWARM } from '@/lib/world/landPlots';
 import {
   subscribeBuilderTopView,
   toggleBuilderTopView,
 } from '@/lib/brain/builderCameraStore';
 import type { UseBrainBuilder } from '@/lib/brain/useBrainBuilder';
 import { BuilderDeviceOptions } from '@/components/brain/builder/BuilderDeviceOptions';
+import { BuilderControlsGuide } from '@/components/brain/builder/BuilderControlsGuide';
 import { RemixBrainOption } from '@/components/brain/builder/RemixBrainOption';
 import {
   AVATAR_REGISTRY,
@@ -111,6 +111,9 @@ export function BuilderOptionsPanel({
 
   return (
     <div className={`flex flex-col gap-2 ${className}`} data-testid="builder-options-panel">
+      {/* Controls — every key and touch; the world itself shows no help tips */}
+      <BuilderControlsGuide />
+
       {/* Remix — start your own project from this Brain */}
       <RemixBrainOption projectId={projectId} projectName={projectName} />
 
@@ -277,10 +280,6 @@ export function BuilderOptionsPanel({
         onClick={toggleSeatDebug}
       />
       </div>
-      <p className="text-[10px] leading-snug text-muted-foreground" data-testid="builder-land-hint">
-        Claim land: pick up the Boundary Marker from Tools, then press and hold a grid block
-        ({BOX_PRICE_SWARM} SWARM per block).
-      </p>
       <div className="rounded-lg border border-border/40 bg-muted/20 p-2">
         <LifeBiologyCard compact />
       </div>

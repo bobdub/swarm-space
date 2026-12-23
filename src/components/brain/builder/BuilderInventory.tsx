@@ -431,10 +431,6 @@ export function BuilderInventory({
             )}
           </div>
         </div>
-
-        <div className="border-t border-border/40 px-3 py-1.5 text-center text-[10px] text-muted-foreground">
-          Pick an item to place a ghost · B or Esc to close
-        </div>
       </div>
     </div>
   );

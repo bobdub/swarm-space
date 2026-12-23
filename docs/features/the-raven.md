@@ -23,6 +23,8 @@ joystick that walk you about now steer her:
   can't land there, she says why.
 - She rises over hills, trees and houses by herself, and stops climbing at the edge of the air.
 - Hold E or "Let go" to leave the controls. She hovers where she is.
+- The screen shows her speed and height, and why she can't land. The keys are listed under Controls in the
+  builder's Options tab.
 - Everyone aboard goes with her and can walk about. One person flies at a time; if they leave or drop out,
   anyone aboard can take over.
 - With nobody aboard she flies herself home: after 2 minutes in the air, or 20 minutes on the ground.

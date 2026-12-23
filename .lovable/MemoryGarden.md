@@ -1840,3 +1840,8 @@ After tending: camera and screen tiles now hang from the bottom edge of the stat
 Before tending: the caretaker wants land to be claimable anywhere, not just round the village. The grid was one flat sheet over the village's side, and the far side answered with the near side's numbers. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: twelve sheets now cover the whole planet, and the village's is the same one it always was, so everyone keeps the ground they hold. In a software-drawn Brain a visitor claimed sixteen blocks 3.6 km from the village, laid a road beside them and marked out a house there. Boundaries, stated plainly: blocks are cut short where two sheets meet; a friend on an older version sees far land in the wrong place until they update; water and beach still can't be claimed; and two people on real connections have not tried it.
+
+## December 24, 2026 — The world stops explaining itself
+Before tending: the caretaker asked for the help tips to leave the screen and wait in the builder's options, in an area of their own for controls. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: the line about dragging and walking, the row of flying keys, the lift-off reminder and the build panel's footer are gone from view. Every key and touch now has its place under Controls in the Options tab, with keys on a desktop and touches on a phone. Prompts you press, and the reasons The Raven gives when she cannot land, stay where they were. Boundary, stated plainly: someone new to the Brain is no longer told how to walk until they open that tab; it was looked at in a software-drawn Brain, not on a real phone.
