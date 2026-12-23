@@ -1,0 +1,205 @@
+/* The Raven · ship log. Dark curved metal and amber instruments, after the bridge art.
+   Sized in rem so 200% text reflows; wraps down to 360px. */
+.raven-panel {
+  --raven-bg: #120e0b;
+  --raven-card: #1f1914;
+  --raven-edge: #4a3a26;
+  --raven-ink: #f6ecd9;
+  --raven-muted: #d2bf9f;
+  --raven-amber: #e9a94c;
+  --raven-accent: #6fe39a;
+  --raven-focus: #ffd166;
+  box-sizing: border-box;
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 1rem;
+  color: var(--raven-ink);
+  background: var(--raven-bg);
+  font: 1rem/1.5 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.raven-panel--aboard { background: transparent; padding: 0; max-width: none; }
+.raven-panel *, .raven-panel *::before, .raven-panel *::after { box-sizing: inherit; }
+.raven-panel h2, .raven-panel h3 { margin: 0 0 0.5rem; line-height: 1.25; }
+.raven-panel h2 { font-size: 1.5rem; color: var(--raven-amber); letter-spacing: 0.02em; }
+.raven-panel h3 { font-size: 1.125rem; }
+.raven-panel p { margin: 0 0 0.5rem; }
+.raven-panel__card {
+  background: linear-gradient(180deg, #241d16, var(--raven-card));
+  border: 1px solid var(--raven-edge);
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
+  margin: 0 0 0.75rem;
+}
+.raven-panel__card--next { border-color: #6b5230; }
+.raven-panel__card--scene { border-color: var(--raven-amber); box-shadow: 0 0 0 1px rgba(233, 169, 76, 0.25), 0 0 1.5rem rgba(233, 169, 76, 0.12); }
+.raven-panel__card--reward, .raven-panel__card--milestone { border: 2px solid #d9dde8; }
+.raven-panel__row { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0 0 0.5rem; }
+.raven-panel__row--split { justify-content: space-between; }
+.raven-panel__row--split h3 { margin: 0; }
+.raven-panel__giver, .raven-panel__said { color: var(--raven-muted); }
+.raven-panel__said { min-height: 1.5em; margin: 0 0 0.5rem; }
+.raven-panel__summary { color: var(--raven-muted); }
+.raven-panel__crew { display: flex; gap: 0.75rem; align-items: flex-start; margin: 0.25rem 0 0; }
+.raven-panel__crew > div { min-width: 0; }
+.raven-panel__say { font-style: italic; margin: 0 0 0.25rem; }
+.raven-panel__clues, .raven-panel__rewards { margin: 0 0 0.5rem; padding-left: 1.25rem; }
+.raven-panel__list { list-style: none; margin: 0 0 0.5rem; padding: 0; }
+.raven-panel__item { border-top: 1px solid var(--raven-edge); padding-top: 0.5rem; margin-top: 0.5rem; }
+.raven-panel__item:first-child { border-top: 0; margin-top: 0; padding-top: 0; }
+/* Finished goals: quiet one-line footnotes with their reward beside the name. */
+.raven-panel__done { border-top: 1px solid var(--raven-edge); margin-top: 0.75rem; padding-top: 0.5rem; font-size: 0.875rem; color: var(--raven-muted); }
+.raven-panel__done h4 { margin: 0; font-size: 0.875rem; font-weight: 600; }
+.raven-panel__done ul { list-style: none; margin: 0; padding: 0; }
+.raven-panel .raven-panel__note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.75rem;
+  width: 100%;
+  padding: 0.25rem 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+.raven-panel .raven-panel__note:hover { background: none; color: var(--raven-ink); }
+.raven-panel__earned { display: flex; flex-wrap: wrap; gap: 0 0.75rem; }
+.raven-panel__lines, .raven-panel__roster { list-style: none; margin: 0 0 0.5rem; padding: 0; }
+.raven-line, .raven-panel__roster li { display: flex; gap: 0.625rem; align-items: flex-start; margin: 0 0 0.5rem; }
+.raven-line p, .raven-panel__roster p { margin: 0; }
+.raven-line strong { color: var(--raven-amber); }
+.raven-line__action { font-style: italic; color: var(--raven-muted); }
+.raven-panel__result { color: var(--raven-ink); border-left: 3px solid var(--raven-amber); padding-left: 0.625rem; }
+.raven-panel__landed { font-weight: 600; }
+.raven-panel__landed .raven-star { font-size: 1.5rem; display: inline-block; }
+.raven-panel__steps { border: 0; margin: 0 0 0.5rem; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.raven-panel__steps legend { padding: 0; margin-bottom: 0.25rem; font-weight: 600; }
+.raven-panel button {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  padding: 0.5rem 0.875rem;
+  border-radius: 0.5rem;
+  border: 1px solid #6b5230;
+  background: #2d241a;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.raven-panel button:hover { background: #3a2e20; }
+.raven-panel button[aria-pressed="true"] { background: #5a4322; border-color: var(--raven-amber); }
+.raven-panel button:disabled { opacity: 0.5; cursor: default; }
+.raven-panel .raven-panel__primary {
+  display: block;
+  width: 100%;
+  margin: 0 0 0.5rem;
+  background: var(--raven-accent);
+  border-color: var(--raven-accent);
+  color: #0d2516;
+  font-weight: 700;
+  font-size: 1.125rem;
+}
+.raven-panel .raven-panel__primary:hover { background: #8cf0b2; }
+.raven-panel__steps .raven-panel__primary { width: auto; margin: 0; }
+.raven-panel .raven-panel__choice { flex: 1 1 14rem; text-align: left; border-color: var(--raven-amber); }
+.raven-panel .raven-panel__choice span { display: block; font-size: 0.875rem; }
+.raven-panel .raven-panel__danger { background: #6e2222; border-color: #c25b5b; }
+.raven-panel input {
+  min-height: 2.75rem;
+  flex: 1 1 12rem;
+  padding: 0.5rem;
+  border-radius: 0.5rem;
+  border: 1px solid #6b5230;
+  background: #fff;
+  color: #111;
+  font: inherit;
+}
+.raven-panel :focus-visible { outline: 3px solid var(--raven-focus); outline-offset: 2px; }
+.raven-panel__folds { display: flex; flex-direction: column; gap: 0.375rem; }
+.raven-panel__more { margin: 0; border: 1px solid var(--raven-edge); border-radius: 0.5rem; padding: 0 0.75rem; }
+.raven-panel__more[open] { padding-bottom: 0.5rem; }
+.raven-panel__more > summary { cursor: pointer; min-height: 2.75rem; display: flex; align-items: center; color: var(--raven-amber); font-weight: 600; }
+.raven-panel__stars { display: flex; flex-wrap: wrap; gap: 0.25rem; list-style: none; margin: 0; padding: 0; font-size: 1.5rem; }
+.raven-star--green { color: #4cd07d; }
+.raven-star--silver { color: #d9dde8; }
+.raven-star--gold { color: #ffcf4a; }
+/* Star ranks: the harder the player said it was, the bigger the star. */
+.raven-star--rank1 { font-size: 0.8em; }
+.raven-star--rank3 { font-size: 1.35em; text-shadow: 0 0 0.35em currentColor; }
+.raven-panel__stars { align-items: center; }
+.raven-rank { letter-spacing: 0.05em; color: var(--raven-muted); white-space: nowrap; }
+.raven-rank__on { color: var(--raven-accent); }
+.raven-panel .raven-rank__popup {
+  width: min(24rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  overflow: auto;
+  color: var(--raven-ink);
+  background: var(--raven-card);
+  border: 1px solid var(--raven-amber);
+  border-radius: 0.75rem;
+}
+.raven-rank__popup::backdrop { background: rgba(0, 0, 0, 0.6); }
+.raven-rank__body { padding: 1rem; }
+.raven-rank__choices { display: grid; gap: 0.5rem; margin: 0.75rem 0; }
+.raven-panel .raven-rank__choices button { text-align: left; }
+.raven-star { animation: raven-pop 300ms ease-out; }
+@keyframes raven-pop { from { transform: scale(0.4); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .raven-star { animation: none; } }
+.raven-meter { display: flex; gap: 0.375rem; margin: 0 0 0.5rem; }
+.raven-meter span { flex: 1; height: 0.625rem; border-radius: 0.3rem; background: #3a2e20; border: 1px solid var(--raven-edge); }
+.raven-meter .raven-meter__on { background: var(--raven-accent); border-color: var(--raven-accent); }
+.raven-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.raven-panel__row--views { margin: 0.75rem 0 0; }
+.raven-panel__art { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 0.5rem; margin: 0 0 0.75rem; border: 1px solid var(--raven-edge); }
+
+/* The screening wall */
+.raven-panel__player { box-sizing: border-box; display: block; width: 100%; aspect-ratio: 16 / 9; min-height: 202px; border: 1px solid var(--raven-amber); border-radius: 0.5rem; margin: 0 0 0.75rem; background: #000; }
+.raven-panel__link { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--raven-focus); }
+
+/* The tavern's screen, over the whole window */
+.raven-cinema[open] { position: fixed; inset: 0; width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; margin: 0; padding: 0.75rem; border: 0; display: flex; flex-direction: column; gap: 0.75rem; background: #050302; color: var(--raven-ink); }
+.raven-cinema::backdrop { background: #050302; }
+.raven-cinema__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; }
+.raven-cinema__player { flex: 1 1 auto; width: 100%; min-height: 0; border: 0; background: #000; }
+.raven-panel .raven-cinema p { margin: 0; font-size: 0.875rem; color: var(--raven-muted); }
+
+/* Voyage 2 chapters */
+.raven-panel__card--chapter { border-color: var(--raven-amber); }
+.raven-panel__card--chapter h4 { margin: 0.75rem 0 0.25rem; font-size: 1rem; }
+.raven-panel__offers { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+.raven-panel__offers .raven-panel__say { margin: 0.125rem 0 0.375rem; }
+
+/* Voyage 2 · Botty's chest and the star book */
+.raven-panel__chest { margin: 0.5rem 0; padding: 0.5rem 0.75rem; border-left: 3px solid var(--raven-amber); }
+.raven-panel__card--book { border-color: var(--raven-amber); }
+.raven-panel__card--book input[type="search"] { flex: 1 1 12rem; min-width: 0; }
+.raven-book__page h4 { margin: 0.75rem 0 0.25rem; font-size: 1rem; }
+.raven-book__entries { list-style: none; margin: 0; padding: 0; }
+.raven-book__entries li { padding: 0.15rem 0; overflow-wrap: anywhere; }
+.raven-panel__help { margin: 0 0 0.75rem; }
+.raven-panel__help a { color: var(--raven-amber); }
+.raven-panel__check { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; white-space: nowrap; }
+.raven-panel .raven-panel__check input { flex: none; width: 1.25rem; height: 1.25rem; min-height: 0; }
+
+/* The player's own sky */
+.raven-panel__card--sky { border-color: #6f8fbd; background: linear-gradient(180deg, #161a2c, #120f1c); }
+.raven-panel__card--sky h4 { margin: 0.75rem 0 0.25rem; font-size: 1rem; }
+.raven-sky__shape { width: 3rem; height: 3rem; flex: none; }
+.raven-sky__shape polyline { fill: none; stroke: #8fb4e8; stroke-width: 0.18; opacity: 0.8; }
+.raven-sky__shape circle { fill: #fff3cf; }
+.raven-sky__ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.5rem; margin: 0 0 0.75rem; }
+.raven-panel .raven-sky__ideas button { display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 0.375rem; background: #1b2138; border-color: #6f8fbd; }
+.raven-panel .raven-sky__ideas button:hover { background: #28304f; }
+.raven-sky__list { list-style: none; margin: 0 0 0.5rem; padding: 0; display: grid; gap: 0.375rem; }
+.raven-sky__list > li > .raven-panel__more > summary { gap: 0.75rem; padding: 0.375rem 0; }
+.raven-panel__card--sky .raven-panel__more .raven-panel__more { margin: 0 0 0.5rem; }
+.raven-sky__lines { display: grid; gap: 0.375rem; margin: 0 0 0.5rem; }
+.raven-panel .raven-sky__lines button { text-align: left; }
