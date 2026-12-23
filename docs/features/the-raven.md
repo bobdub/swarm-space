@@ -98,6 +98,10 @@ button below.
 **The button by the back door** takes you home to the village circle, on the ground or in the air. Hold it. Out in
 space it lets you out on a rope instead (see "Outside on a rope"); from there the way home is the tavern door.
 
+**Bob the Green Cat** lies where she likes. Stand by her and hold "shoo her off" (Q) and she trots to another of her six
+places, away from you: the pilot's or lookout's console, the gym mat, Lord Edworthy's desk, the washbasin or beside the
+warm reactor. She stays there until someone shoos her again, and everyone aboard sees her in the same spot.
+
 ## A day aboard
 
 Taking the controls begins the voyage, and a day's tasks for everyone aboard. The hours are the world's own,
@@ -167,6 +171,17 @@ is per game day or per real day, and that two people who agree to cheat cannot b
 The clock on the bridge, beside the door to the galley, shows the world's time and date, the same as the one
 in the bar (`docs/features/world-clock.md`).
 
+## The crew's calendar
+
+On the galley side of the wall the clock hangs on, a calendar shows this month's 28 days and all 13 months of the
+year. Once a day, one person aboard can **check the day off**: stand at it and hold. The date turns at the village's
+midnight, not at dawn. The first to do it has it for the whole crew, and with a crewmate aboard it pays them 10
+practice Credits, beside the day's tasks. A day nobody checked stays blank, and a new year starts a clean page.
+
+The ticks pass between people who are aboard together and are kept on each device, so two crews who have never met may
+have different ticks. If two people check at the same moment the earlier one counts. The reward comes about six
+seconds later, once that is settled.
+
 ## Good to know
 
 - **Where:** the public village (`/brain`) only, not project hubs or live-chat rooms.
@@ -202,6 +217,8 @@ in the bar (`docs/features/world-clock.md`).
   Draw anything aboard inside her group or it will shake at speed.
 - `src/lib/raven/ship/crew.ts`: who has the seven places, the posts and the bunks, settled the same way on every
   device from what each person sends in `rd` (when they came aboard, what they hold and since when).
+- `src/lib/raven/ship/crewCalendar.ts`: the year's checked days and who has today's, passed on in presence (`rn`).
+  Days are only ever added, and the earliest check-off wins.
 - `src/lib/raven/ship/stewPot.ts`: the pot. Bowls put in and eaten, counted per device under a random id and
   passed on as `rk`. The counts only go up and the higher wins, so the order news arrives in does not matter.
 - `src/lib/raven/ship/supplies.ts`: air, power and heat. Only the moment each was last full is kept and passed on

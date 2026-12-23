@@ -48,6 +48,7 @@ import { BELLY_T, earthToShip, getRavenBerth, originOf, shipToEarth, standAt, ty
 import { COPILOT_BOOST, CREW_MAX, ENGINEER_BOOST, RavenCrew, type Course, type CrewWire } from './crew';
 import { INTO_THE_PUB, pubLandingPos } from './tavernDoorSite';
 import { BobCat, type CatWire } from './bobCat';
+import { CrewCalendar, type CalendarWire } from './crewCalendar';
 import { StewPot, type PotWire } from './stewPot';
 import { SUPPLIES, Supplies, type SuppliesWire, type SupplyId } from './supplies';
 import { BOW_Z, BUNK_SPOTS, CEILING, HELM, STERN_Z, isInside, type BunkId } from './shipLayout';
@@ -428,7 +429,7 @@ export interface DrawnPose { origin: Vec3; up: Vec3; heading: Vec3; starboard: V
 const lerp = (a: Vec3, b: Vec3, k: number): Vec3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 
 /** What a player's presence says of her. `rm`: where they walk on the Moon. */
-interface RavenPresence { rv?: RavenWire; rd?: AboardWire & Partial<CrewWire>; rc?: Course; rk?: PotWire; rb?: CatWire; ra?: SuppliesWire; rm?: Vec3 }
+interface RavenPresence { rv?: RavenWire; rd?: AboardWire & Partial<CrewWire>; rc?: Course; rk?: PotWire; rb?: CatWire; rn?: CalendarWire; ra?: SuppliesWire; rm?: Vec3 }
 
 export class RavenFlight {
   readonly berth: Berth;
@@ -483,6 +484,8 @@ export class RavenFlight {
   readonly cat = new BobCat();
   /** The galley's stew pot. */
   readonly pot = new StewPot();
+  /** The calendar on the galley wall. */
+  readonly calendar = new CrewCalendar();
   /** Her air, power and heat. */
   readonly supplies = new Supplies();
   private berthed: Place | null = null;
@@ -744,6 +747,8 @@ export class RavenFlight {
       if (pot) out.rk = pot;
       const cat = this.cat.wire();
       if (cat) out.rb = cat;
+      const page = this.calendar.wire(getEarthPoseTime());
+      if (page) out.rn = page;
     }
     return out;
   }
@@ -758,10 +763,11 @@ export class RavenFlight {
    * Returns the world position to draw them at when they are. `from` is their peer id.
    */
   hear(raw: unknown, now = getEarthPoseTime(), from?: string): [number, number, number] | null {
-    const { rv, rd, rc, rb, rk, ra, rm } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const { rv, rd, rb, rc, rk, rn, ra, rm } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
     if (from) this.crew.hear(from, rd, rc, now);
     this.pot.hear(rk, now);
     this.cat.hear(rb, now);
+    this.calendar.hear(rn, now);
     this.supplies.hear(ra, now);
     if (!raw || typeof raw !== 'object') return null;
     const w = decodeRaven(rv, now);
@@ -1168,6 +1174,7 @@ export class RavenFlight {
   recall(now = getEarthPoseTime()): void {
     this.pot.recall(now);
     this.cat.recall(now);
+    this.calendar.recall(now);
     try {
       const p = JSON.parse(localStorage.getItem(PLACE_KEY) ?? 'null') as { at?: number; s?: unknown; j?: unknown; spot?: unknown } | null;
       const spot = decodeAboard(p?.spot);
