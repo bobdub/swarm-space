@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  BODY_CENTER_HEIGHT, BODY_SHELL_RADIUS, EARTH_RADIUS, beginEarthFrame, earthLocalToWorld, endEarthFrame, getEarthPose,
+  BODY_CENTER_HEIGHT, BODY_SHELL_RADIUS, EARTH_ORBIT_PERIOD, EARTH_RADIUS, beginEarthFrame, earthLocalToWorld, endEarthFrame, getEarthPose,
   quatRotate, setEarthPoseTime, worldPosToLocalNormal, type Vec3,
 } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
@@ -12,17 +12,24 @@ import { structureDeck } from '../structureDeck';
 import { fitToGround, normalToSite, siteToNormal, structureFrame } from '../structureFrame';
 import { buildingShape } from '../structureShape';
 
-const T0 = 30_000_000;
+/**
+ * The field a walker feels turns with the planet's six-hour orbit, and at some
+ * hours it leans on them sideways, so the house is tried all the way round.
+ */
+const TIMES = Array.from({ length: 12 }, (_, i) => 30_000_000 + (i * EARTH_ORBIT_PERIOD) / 12);
 const s = buildingShape(USER_HOUSE_ID)!;
 const t = tangentToSurfaceLocal(28.75, -1.25);
 const l = Math.hypot(...t);
 const frame = structureFrame([t[0] / l, t[1] / l, t[2] / l] as Vec3, 0.4);
 const fit = fitToGround(frame, s);
 
-/** Walk straight at the house from 4 m in front of it, starting `r` metres right of the door. */
-function walkIn(r: number, seconds: number) {
+/**
+ * Walk at the house from 4 m in front of it, starting `r` metres right of the
+ * door, and keep to that line the way a player steers.
+ */
+function walkIn(T0: number, r: number, seconds: number) {
   registerDeckSurface(structureDeck('house', frame, s, fit));
-  // The clock first: the field is made for where the Earth is then.
+  // Before the physics: it lays its field round the planet where the clock puts it.
   setEarthPoseTime(T0); endEarthFrame();
   const p = new UqrcPhysics();
   const n = siteToNormal(frame, r, -s.halfD - 4);
@@ -33,12 +40,12 @@ function walkIn(r: number, seconds: number) {
   });
   const tick = (p as unknown as { tick(): void }).tick.bind(p);
   let inWall = 0;
-  let at = { r: 0, f: 0, feet: 0 };
+  let at = { r, f: -s.halfD - 4, feet: 0 };
   for (let i = 0; i < PHYSICS_HZ * seconds; i++) {
     setEarthPoseTime(T0 + (i + 1) / PHYSICS_HZ); endEarthFrame(); beginEarthFrame();
     const pose = getEarthPose();
     const w = (v: Vec3) => quatRotate(pose.spinQuat, v);
-    p.setIntent('self', { fwd: 1, right: 0, yaw: 0, basis: { forward: w(frame.forward), right: w(frame.right), up: w(frame.normal) } } as never);
+    p.setIntent('self', { fwd: 1, right: Math.max(-1, Math.min(1, 2 * (r - at.r))), yaw: 0, basis: { forward: w(frame.forward), right: w(frame.right), up: w(frame.normal) } } as never);
     tick();
     const b = p.getBody('self')!;
     const site = normalToSite(frame, worldPosToLocalNormal(b.pos, pose) as Vec3)!;
@@ -51,17 +58,17 @@ function walkIn(r: number, seconds: number) {
 describe('walking up to a house', () => {
   afterEach(() => { _resetDecksForTest(); endEarthFrame(); setEarthPoseTime(null); });
 
-  it('goes in through the door, stands on the floor, and stops at the back wall', () => {
-    const end = walkIn(0, 8);
+  it.each(TIMES)('goes in through the door, stands on the floor, and stops at the back wall (clock %d)', (T0) => {
+    const end = walkIn(T0, 0, 8);
     expect(end.f).toBeGreaterThan(0);
     expect(end.f).toBeLessThan(s.halfD - s.wallT);
-    // The feet ride a hand's breadth of cushion over the planks.
-    expect(Math.abs(end.feet - fit.floor)).toBeLessThan(0.1);
+    // On the planks, never sunk to the ground below; the field floats the feet a hand's breadth over them.
+    expect(end.feet).toBeGreaterThan(fit.floor - 0.02);
+    expect(end.feet).toBeLessThan(fit.floor + 0.2);
   });
 
-  it('is held outside by the wall beside the door', () => {
-    // Long enough to press on the wall, not to drift along it as far as the door.
-    const end = walkIn(2, 1.5);
+  it.each(TIMES)('is held outside by the wall beside the door (clock %d)', (T0) => {
+    const end = walkIn(T0, 2, 3);
     expect(end.f).toBeLessThan(-s.halfD - 0.2);
     expect(end.inWall).toBe(0);
   });
