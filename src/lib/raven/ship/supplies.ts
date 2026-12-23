@@ -69,7 +69,7 @@ export class Supplies {
 
   /**
    * While you are aboard. `open`: she stands on the Earth with the ramp down. Only whoever holds a post
-   * (`post`: yours) refills from it; the rest hear of it, or the same minute would count once per person.
+   * (`post`: yours) refills from it and the rest hear of it, so no minute can count twice.
    */
   tick(since: number, now: number, dt: number, open: boolean, post: PostId | null): void {
     for (const { id } of SUPPLIES) {
