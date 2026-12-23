@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, SHARED_VILLAGE_ISLAND_ANCHOR,
+  BODY_SHELL_RADIUS, EARTH_EPOCH_MS, EARTH_RADIUS, FOOT_CUSHION, SHARED_VILLAGE_ISLAND_ANCHOR,
   beginEarthFrame, earthLocalToWorld, endEarthFrame, getEarthPose, setEarthPoseTime, worldPosToLocalNormal,
 } from '../../earth';
 import { groundElevationAt, groundWalkScaleAt, isSwimmingAt, supportElevationAt, SWIM_FEET_DEPTH } from '../../groundHeight';
@@ -13,14 +13,16 @@ import { PHYSICS_HZ, UqrcPhysics } from '../../uqrcPhysics';
 import { blockWorldPos } from '../../builderBlockEngine';
 import { routeAround } from '../../npc/villagePaths';
 import { groundToolTargetAt, projectToGround } from '@/lib/world/groundPick';
-import { defaultBiomeLayout } from '../biomeLayout';
+import { POND_GENESIS_S, SPAWN_SECONDS, replacementId } from '../../evolution/pondFishLife';
+import { _resetNatureEventsForTest, listNatureEvents, recordNatureEvent } from '@/lib/world/natureEventsStore';
+import { fishBlockId, fishIdOf, syncPondFish } from '../pondShoal';
 import { seedDefaultBiome } from '../natureSeed';
 import { getBuilderBlockEngine } from '../../builderBlockEngine';
 import { POND_CENTRE, POND_RIM_M } from '../pond';
 import { POND_DEPTH_M, getPondCarve, pondDepthAt, pondNormal } from '../pondCarve';
 import * as THREE from 'three';
 import { blockWorldBasis } from '../../blockFrame';
-import { FISH_MARGIN_M, FISH_WANDER_M, pondFishAt, pondFishInBlock } from '../pondFish';
+import { FISH_MARGIN_M, FISH_WANDER_M, fishScale, pondFishAt, pondFishInBlock } from '../pondFish';
 
 const at = (s: number, phi: number) => pondNormal(getPondCarve(), Math.cos(phi) * s, Math.sin(phi) * s);
 const AZ = [0, 0.9, 2.2, 3.4, 4.6, 5.7];
@@ -129,10 +131,12 @@ describe('the drawn pond', () => {
 });
 
 describe('the fish live in it', () => {
-  const fish = defaultBiomeLayout(SHARED_VILLAGE_ISLAND_ANCHOR).places.filter((p) => p.kind === 'fish');
+  const now = EARTH_EPOCH_MS + (POND_GENESIS_S + 40 * SPAWN_SECONDS) * 1000;
+  syncPondFish(SHARED_VILLAGE_ISLAND_ANCHOR, now);
+  const fish = getBuilderBlockEngine().listBlocks((b) => b.kind === 'fish');
 
-  it('are all ten there, always between the surface and the bed, near home and never still', () => {
-    expect(fish).toHaveLength(10);
+  it('are there, always between the surface and the bed, near home and never still', () => {
+    expect(fish.length).toBeGreaterThanOrEqual(6);
     for (const f of fish) {
       let moved = 0;
       for (let t = 0; t < 4000; t += 13) {
@@ -150,11 +154,49 @@ describe('the fish live in it', () => {
     }
   });
 
+  it('grow up from fry, and are replaced for everyone when caught', () => {
+    _resetNatureEventsForTest();
+    const engine = getBuilderBlockEngine();
+    const ids = () => engine.listBlocks((b) => b.kind === 'fish').map((b) => b.bodyId);
+    const f = fish.reduce((a, b) => ((a.meta.bornAtS as number) > (b.meta.bornAtS as number) ? a : b));
+    const born = f.meta.bornAtS as number;
+    expect(fishScale(f.meta, born)).toBeLessThan(0.3 * fishScale(f.meta, born + 1e5));
+    recordNatureEvent('fish-caught', f.bodyId, SHARED_VILLAGE_ISLAND_ANCHOR, 0, 0, now);
+    expect(listNatureEvents()).toHaveLength(1);
+    syncPondFish(SHARED_VILLAGE_ISLAND_ANCHOR, now);
+    expect(ids()).toHaveLength(fish.length - 1);
+    expect(ids()).not.toContain(f.bodyId);
+    syncPondFish(SHARED_VILLAGE_ISLAND_ANCHOR, now + SPAWN_SECONDS * 1000);
+    expect(ids()).not.toContain(f.bodyId);
+    expect(ids().length).toBeGreaterThanOrEqual(fish.length - 1);
+    // Undo, for the tests below.
+    _resetNatureEventsForTest();
+    syncPondFish(SHARED_VILLAGE_ISLAND_ANCHOR, now);
+    expect(ids().sort()).toEqual(fish.map((b) => b.bodyId).sort());
+  });
+
+  it('settle on the same replacement whichever catch is heard of first', () => {
+    const catchAt = (id: string, spawn: number) =>
+      recordNatureEvent('fish-caught', id, SHARED_VILLAGE_ISLAND_ANCHOR, 0, 0, EARTH_EPOCH_MS + (POND_GENESIS_S + (spawn + 0.5) * SPAWN_SECONDS) * 1000);
+    const old = fish.reduce((a, b) => ((a.meta.bornAtS as number) < (b.meta.bornAtS as number) ? a : b));
+    const id = `fish:${fishBlockId(replacementId(fishIdOf(old.bodyId)!))}`;
+    const born = () => getBuilderBlockEngine().getBlock(id)!.meta.bornAtS;
+    _resetNatureEventsForTest();
+    catchAt(old.bodyId, 38);
+    syncPondFish(SHARED_VILLAGE_ISLAND_ANCHOR, now);
+    expect(born()).toBe(POND_GENESIS_S + 39 * SPAWN_SECONDS);
+    catchAt(old.bodyId, 35);
+    syncPondFish(SHARED_VILLAGE_ISLAND_ANCHOR, now);
+    expect(born()).toBe(POND_GENESIS_S + 36 * SPAWN_SECONDS);
+    _resetNatureEventsForTest();
+    syncPondFish(SHARED_VILLAGE_ISLAND_ANCHOR, now);
+  });
+
   it('have their blocks in the water, with the scoops of water at its surface', () => {
     seedDefaultBiome(SHARED_VILLAGE_ISLAND_ANCHOR);
     const k = getPondCarve();
     const blocks = getBuilderBlockEngine().listBlocks((b) => b.kind === 'fish' || b.kind === 'water');
-    expect(blocks).toHaveLength(22);
+    expect(blocks).toHaveLength(12 + fish.length);
     const c = getEarthPose().center;
     for (const b of blocks) {
       const w = blockWorldPos(b);

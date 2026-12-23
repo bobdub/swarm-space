@@ -81,6 +81,7 @@ import { SurfaceTree } from '@/components/brain/SurfaceTree';
 import { DockLayer } from '@/components/brain/sea/DockLayer';
 import { SeaLifeLayer } from '@/components/brain/sea/SeaLifeLayer';
 import { CellLifeLayer } from '@/components/brain/evolution/CellLifeLayer';
+import { PondLifeHud } from '@/components/brain/evolution/PondLifeHud';
 import { CellLifeHud } from '@/components/brain/evolution/CellLifeHud';
 import { ChickenLayer } from '@/components/brain/land/ChickenLayer';
 import { DragonLayer } from '@/components/brain/DragonLayer';
@@ -2789,6 +2790,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       <StarHuntHud />
       {/* Nearest living cell, shown only beside an ocean nursery. */}
       <CellLifeHud />
+      <PondLifeHud />
       {starLogOpen && <StarLogPanel onClose={() => setStarLogOpen(false)} />}
 
       {/* 3-D scene. Without WebGL (or if the world throws) only this view is

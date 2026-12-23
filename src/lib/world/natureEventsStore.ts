@@ -21,12 +21,15 @@
  * no longer changes anything and every peer drops it (and refuses it from
  * a backfill), keeping the list small however many hens are hunted.
  *
+ * A caught pond fish (`fish-caught`) is kept for five hours, longer than any
+ * fish lives.
+ *
  * Every newly learned event is passed on to the other connected peers, so
  * it reaches peers that are not directly connected to whoever made it.
  * Peers drop events they already hold, so the relay stops by itself.
  */
 
-export type NatureEventKind = 'fell' | 'hive-down' | 'hen-caught' | 'shark-caught' | 'egg-taken';
+export type NatureEventKind = 'fell' | 'hive-down' | 'hen-caught' | 'shark-caught' | 'egg-taken' | 'fish-caught';
 
 /**
  * Catches and taken eggs only matter for minutes, and a felled wild tree
@@ -35,6 +38,7 @@ export type NatureEventKind = 'fell' | 'hive-down' | 'hen-caught' | 'shark-caugh
  */
 function isShortLived(e: Pick<NatureEvent, 'kind' | 'anchorPeerId'>): boolean {
   return e.kind === 'hen-caught' || e.kind === 'shark-caught' || e.kind === 'egg-taken'
+    || e.kind === 'fish-caught'
     || (e.kind === 'fell' && typeof e.anchorPeerId === 'string' && e.anchorPeerId.startsWith(WILD_ANCHOR_PREFIX));
 }
 
@@ -43,6 +47,16 @@ export const WILD_ANCHOR_PREFIX = 'wild:';
 
 /** Hen catches older than this are forgotten (well past any respawn). */
 export const HEN_EVENT_TTL_MS = 60 * 60_000;
+/**
+ * A pond fish's catch counts for as long as the fish could still have been
+ * alive (`evolution/pondFishLife.ts`), or it would be back in the water.
+ */
+export const FISH_EVENT_TTL_MS = 5 * 60 * 60_000;
+
+/** True once a short-lived event no longer changes anything. */
+function isSpent(e: NatureEvent, now: number): boolean {
+  return isShortLived(e) && now - e.at > (e.kind === 'fish-caught' ? FISH_EVENT_TTL_MS : HEN_EVENT_TTL_MS);
+}
 
 export interface NatureEvent {
   /** Unique: `${kind}:${blockId}:${at}`. */
@@ -74,7 +88,7 @@ function isEvent(v: unknown): v is NatureEvent {
   const e = v as NatureEvent | null;
   return !!e
     && typeof e.id === 'string'
-    && (e.kind === 'fell' || e.kind === 'hive-down' || e.kind === 'hen-caught' || e.kind === 'shark-caught' || e.kind === 'egg-taken')
+    && (e.kind === 'fell' || e.kind === 'hive-down' || e.kind === 'hen-caught' || e.kind === 'shark-caught' || e.kind === 'egg-taken' || e.kind === 'fish-caught')
     && typeof e.blockId === 'string' && e.blockId.length > 0 && e.blockId.length < 200
     && typeof e.anchorPeerId === 'string' && e.anchorPeerId.length < 200
     && Number.isFinite(e.at)
@@ -107,7 +121,7 @@ function persist(): void {
 
 function prune(now = Date.now()): void {
   for (const e of events.values()) {
-    if (isShortLived(e) && now - e.at > HEN_EVENT_TTL_MS) events.delete(e.id);
+    if (isSpent(e, now)) events.delete(e.id);
   }
   if (events.size > MAX_EVENTS) {
     const oldest = [...events.values()].sort((a, b) => a.at - b.at).slice(0, events.size - MAX_EVENTS);
@@ -126,7 +140,7 @@ function add(e: NatureEvent, now: number): boolean {
   // Ignore anything claiming to come from the future.
   if (e.at - now > 5 * 60_000) return false;
   // A long-past hen catch changes nothing: the hen is back.
-  if (isShortLived(e) && now - e.at > HEN_EVENT_TTL_MS) return false;
+  if (isSpent(e, now)) return false;
   events.set(e.id, e);
   prune(now);
   persist();
