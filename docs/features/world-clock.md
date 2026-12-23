@@ -23,23 +23,24 @@ on The Raven's bridge (beside the door to the galley).
 
 ## The months
 
-| | Month | Stands for |
-| --- | --- | --- |
-| 1 | Felis | The Cat: curiosity and independence |
-| 2 | Drakon | The Dragon: strength and power |
-| 3 | Phialis | The Flask: creation, knowledge and alchemy |
-| 4 | Corsair | The Pirate Ship: exploration and adventure |
-| 5 | Mortis | Death: endings and transformation |
-| 6 | Olympis | Zeus: authority, thunder and divinity |
-| 7 | Faelune | The Fairy: magic and nature |
-| 8 | Aetheris | The heavens: the unknown and the cosmos |
-| 9 | Noctara | The night: darkness and mystery |
-| 10 | Solvaris | The Sun: light and life |
-| 11 | Lunaris | The Moon: cycles and change |
-| 12 | Eternis | Eternity: timelessness |
-| 13 | Vesperis | Twilight: transitions and the boundary between worlds |
+| | Month | Stands for | Picture |
+| --- | --- | --- | --- |
+| 1 | Felis | The Cat: curiosity and independence | A green cat |
+| 2 | Drakon | The Dragon: strength and power | A red dragon |
+| 3 | Phialis | The Flask: creation, knowledge and alchemy | A flask |
+| 4 | Corsair | The Pirate Ship: exploration and adventure | A pirate ship |
+| 5 | Mortis | Death: endings and transformation | Death with a scythe |
+| 6 | Olympis | Zeus: authority, thunder and divinity | A volcano |
+| 7 | Faelune | The Fairy: magic and nature | A fairy |
+| 8 | Aetheris | The heavens: the unknown and the cosmos | The Milky Way, with Infinity at its heart |
+| 9 | Noctara | The night: darkness and mystery | The Dragon constellation, as on the chart in the bar |
+| 10 | Solvaris | The Sun: light and life | The Sun |
+| 11 | Lunaris | The Moon: cycles and change | The Moon |
+| 12 | Eternis | Eternity: timelessness | A brain |
+| 13 | Vesperis | Twilight: transitions and the boundary between worlds | A sunset |
 
-The crew of The Raven keep a calendar of the whole year in the galley (`docs/features/the-raven.md`).
+The crew of The Raven keep a calendar of the whole year in the galley (`docs/features/the-raven.md`), which shows
+the pictures (`src/components/brain/raven/ship/monthArt.ts`).
 
 ## How it is built
 

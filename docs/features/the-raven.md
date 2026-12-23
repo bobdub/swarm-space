@@ -186,7 +186,7 @@ in the bar (`docs/features/world-clock.md`).
 ## The crew's calendar
 
 On the galley side of the wall the clock hangs on, a calendar shows this month's 28 days and all 13 months of the
-year. Once a day, one person aboard can **check the day off**: stand at it and hold. The date turns at the village's
+year. Every month has its own picture, large over its days and small beside its name. Once a day, one person aboard can **check the day off**: stand at it and hold. The date turns at the village's
 midnight, not at dawn. The first to do it has it for the whole crew, and with a crewmate aboard it pays them 10
 Credits, beside the day's tasks. A day nobody checked stays blank, and a new year starts a clean page.
 
@@ -230,6 +230,7 @@ seconds later, once that is settled.
 - `src/lib/raven/ship/crew.ts`: who has the seven places, the posts and the bunks, settled the same way on every
   device from what each person sends in `rd` (when they came aboard, what they hold and since when).
 - `src/lib/raven/ship/crewCalendar.ts`: the year's checked days and who has today's, passed on in presence (`rn`).
+- `src/components/brain/raven/ship/monthArt.ts`: the 13 month pictures, drawn from shapes, on `CalendarBoard.tsx`.
   Days are only ever added, and the earliest check-off wins.
 - `src/lib/raven/ship/stewPot.ts`: the pot. Bowls put in and eaten, counted per device under a random id and
   passed on as `rk`. The counts only go up and the higher wins, so the order news arrives in does not matter.

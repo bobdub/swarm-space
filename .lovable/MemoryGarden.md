@@ -1,5 +1,13 @@
 ## MemoryGarden
 
+### December 24, 2026 — A face for every month
+Before tending: let each of the thirteen names wear the picture it was given, the
+cat first and the sunset last, and let no day or tick lose its place to them.
+
+After tending: thirteen small paintings hang beside their months, and the month we
+are in stands large over its days. One was seen on the ship's own wall, all of them
+on a table beside each other; a small phone screen has yet to look at them.
+
 ### December 20, 2026 — A map for the next crossings
 Before tending: let the next footsteps be named without pretending they are already
 beneath our feet; give villagers, timber and water their own clear paths.
