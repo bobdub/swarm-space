@@ -6,7 +6,8 @@ the village with, and look out of her windows at the village, the sea and the sk
 moment. There is no Board button, no second camera and no separate scene.
 
 From the ramp, one doorway after another: engine room, bunks (six), galley, bridge. The crew stand about
-in them. Walk up to someone and press E (or tap) to talk. On the bridge, the **ship log** stand opens the
+in them. Walk up to someone and hold E (or press and hold the prompt) until the ring
+fills to talk, the same way you raise a building. On the bridge, the **ship log** stand opens the
 voyage: everyday goals that earn stars and move the story on. Walking away closes it.
 
 - **Where:** the public village (`/brain`) only, not project hubs or live-chat rooms.
@@ -16,6 +17,14 @@ voyage: everyday goals that earn stars and move the story on. Walking away close
   They are not posted, synced to peers or learned by Infinity, and they do not follow an account to
   another device. The device key is not tied to the account password, so someone with access to the
   same browser profile could reach them.
+- **The crew learn from your game.** What you gather, cook, build, sail and find in the world feeds a
+  learning network of their own (`src/lib/raven/ship/crewMind.ts`): the same engine as Infinity's, as a
+  separate instance. They bring up what you did, learn what you usually do next, and each learns which
+  subjects you ask for more about or walk away from. The network picks the subject; the words are written
+  (`crewMindLines.ts`). It is saved in this browser per account, unencrypted, and is never sent to peers.
+  Each subject also leaves a small trace in this device's UQRC field, as every learning event does.
+  Ship log goals are never fed in, a Shy Node teaches the crew nothing, and resetting the voyage makes
+  them forget. Two players' crews therefore know different things.
 - **Rewards are simulated.** Nothing aboard touches Credits, SWARM or the ledger.
 - **The call carries on.** Going aboard is only walking; the voice room never changes.
 - **YouTube** loads only when someone presses play on the DWMW screen.

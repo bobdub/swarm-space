@@ -42,6 +42,14 @@ export const HARVEST_LABOUR_PER_UNIT: Record<string, number> = {
   salt: 0.03,
 };
 
+const listeners = new Set<(kind: string, qty: number) => void>();
+
+/** Told of every gather by the local player, online or offline. Returns the unsubscribe. */
+export function onPlayerHarvest(fn: (kind: string, qty: number) => void): () => void {
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
+}
+
 function localUserId(): string | null {
   try { return getCurrentUser()?.id ?? null; } catch { return null; }
 }
@@ -50,6 +58,9 @@ export function recordPlayerHarvest(kind: string, qty: number, userId: string | 
   if (!Number.isFinite(qty) || qty <= 0) return;
   const origin = currentHarvestOrigin();
   recordHarvestForResource(kind, qty, origin);
+  for (const fn of listeners) {
+    try { fn(kind, qty); } catch (err) { console.warn('[playerHarvest] listener failed', err); }
+  }
   if (!userId || origin === 'offline') return;
   const perUnit = HARVEST_LABOUR_PER_UNIT[kind];
   if (perUnit) {
