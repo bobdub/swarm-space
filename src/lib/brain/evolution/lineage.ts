@@ -17,7 +17,7 @@
 import {
   BRANCH_BASE, BRANCH_FRACTION, BRANCH_MIN_SHARE, BRANCH_SPIKE, LAND_BRANCH_BASE, LAND_MIN_SHARE, LAND_SHARE_DRIFT, LAND_SIGMA,
   LAND_SPECIES_DIVERGENCE, LAND_SPECIES_MIN_EPOCHS, SIGMA_MAX, CHEM_GAIN, COMPETE, EPOCH_TICKS, HAZARD,
-  HET_GAIN, KAPPA, LANDING_SHARE, MAX_LINEAGES, MIN_SHARE, PREDATION, REPRO_RATE, SELECT, SHARE_DRIFT, SPECIES_DIVERGENCE, SPECIES_MIN_EPOCHS,
+  HET_GAIN, KAPPA, LANDING_SHARE, LITTER, MAX_LINEAGES, MIN_SHARE, PREDATION, REPRO_RATE, SELECT, SHARE_DRIFT, SPECIES_DIVERGENCE, SPECIES_MIN_EPOCHS,
   VIABLE_SHARE,
 } from './constants';
 import { MEAN_DAYLIGHT, type Founder, type NurseryEnv } from './environment';
@@ -92,7 +92,7 @@ function baseLineage(env: NurseryEnv, epoch: number): Lineage {
   };
 }
 
-/** The walker that came ashore, as the first lineage of a shore. */
+/** The walker or plant that came ashore, as the first lineage of its place. */
 function landedLineage(env: NurseryEnv, f: Founder, epoch: number): Lineage {
   const genome = Float64Array.from(f.genome);
   const traits = Float64Array.from(f.traits);
@@ -132,7 +132,8 @@ function foodFields(env: NurseryEnv, dP: number, dC: number, dH: number, occupan
   return {
     fP: (env.latLight * MEAN_DAYLIGHT * 3) / (1 + COMPETE * dP),
     fC: CHEM_GAIN / (1 + COMPETE * dC),
-    fH: (HET_GAIN * occupancy) / (1 + COMPETE * dH),
+    // Rooted absorbers live on litter in the soil as well as on each other's remains.
+    fH: (HET_GAIN * (occupancy + (env.rooted ? LITTER : 0))) / (1 + COMPETE * dH),
   };
 }
 
@@ -203,7 +204,7 @@ export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
     if (season) {
       let held = 0;
       for (const m of src) if (m.speciesId === l.speciesId) held += m.share;
-      share *= 1 - season.severity * exposureTo(season.kind, l.genome, l.traits, row, o, held);
+      share *= 1 - season.severity * exposureTo(season.kind, env, l.genome, l.traits, row, o, held);
     }
     total += share;
     next.push({

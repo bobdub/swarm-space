@@ -17,15 +17,17 @@ import { LANDING_EPOCH, LANDING_SHARE, SPECIES_MIN_EPOCHS } from './constants';
 import { shoreEnvOf, type Founder, type NurseryEnv } from './environment';
 import { canSettle, genesisCheckpoint, stepCheckpoint, type Lineage } from './lineage';
 
-export interface Walker extends Founder {
+/** A lineage found in the sea that can live on land. */
+export interface Lander extends Founder {
   nurseryId: string;
 }
 
-export function findFirstWalker(
-  nurseries: ReadonlyArray<{ id: string; env: NurseryEnv }>, maxEpochs: number,
-): Walker | null {
+/** The first lineage of any nursery able to settle the land `landOf` makes beside it. */
+export function findFirstLander(
+  nurseries: ReadonlyArray<{ id: string; env: NurseryEnv }>, maxEpochs: number, landOf: (sea: NurseryEnv) => NurseryEnv,
+): Lander | null {
   const seas = nurseries.map((n) => ({
-    id: n.id, env: n.env, shore: shoreEnvOf(n.env), cp: genesisCheckpoint(n.env), tried: new Map<number, boolean>(),
+    id: n.id, env: n.env, land: landOf(n.env), cp: genesisCheckpoint(n.env), tried: new Map<number, boolean>(),
   }));
   for (let epoch = 1; epoch <= maxEpochs; epoch++) {
     let found: { id: string; l: Lineage } | null = null;
@@ -35,7 +37,7 @@ export function findFirstWalker(
         if (l.viableEpochs < SPECIES_MIN_EPOCHS) continue;
         let able = s.tried.get(l.id);
         if (able === undefined) {
-          able = canSettle(l.genome, s.shore, LANDING_SHARE);
+          able = canSettle(l.genome, s.land, LANDING_SHARE);
           s.tried.set(l.id, able);
         }
         // Several in one epoch: the largest population lands first.
@@ -53,8 +55,11 @@ export function findFirstWalker(
   return null;
 }
 
+export const findFirstWalker = (nurseries: ReadonlyArray<{ id: string; env: NurseryEnv }>, maxEpochs: number) =>
+  findFirstLander(nurseries, maxEpochs, (sea) => shoreEnvOf(sea));
+
 /** Found in epoch 3030, about 21 days of shared clock (147 in-game days) after the base cell. */
-export const FIRST_WALKER: Walker = {
+export const FIRST_WALKER: Lander = {
   nurseryId: 'nursery-34',
   epoch: LANDING_EPOCH,
   lineageId: 1595082246,

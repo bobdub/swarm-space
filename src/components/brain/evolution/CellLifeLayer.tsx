@@ -17,6 +17,10 @@
  * spines, spots and colour are drawn from the looks they inherit
  * (`evolution/traits.ts`), each a continuous size, never a mesh per species.
  *
+ * In the meadows bodies are rooted: a stalk, with leaves as far as it makes its
+ * own food and a cap as far as it absorbs it, so plant and mushroom are two ends
+ * of one shape.
+ *
  * Five instanced meshes with fixed buffers (bodies, small round parts, tails,
  * legs, spikes); no per-cell React objects and nothing allocated per cell while
  * drawing. Far from every nursery the meshes draw nothing.
@@ -26,10 +30,11 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { EARTH_RADIUS, getEarthPose, getEarthPoseTime, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
+import { isGroundCleared } from '@/lib/brain/nature/clearedGround';
 import { renderGovernor } from '@/lib/brain/renderGovernor';
-import { DISPLAY_MAX_M, DISPLAY_MIN_M, MAX_DRAWN, VIEW_M } from '@/lib/brain/evolution/constants';
+import { DISPLAY_MAX_M, DISPLAY_MIN_M, MAX_DRAWN, SPROUT_TICKS, VIEW_M } from '@/lib/brain/evolution/constants';
 import {
-  TRAITS, T_EARS, T_EYE_HUE, T_EYE_SIZE, T_HORNS, T_HUE, T_LEG_LENGTH, T_LIGHTNESS, T_NECK, T_PATTERN, T_PATTERN_HUE,
+  TRAITS, T_EARS, T_EYE_HUE, T_EYE_SIZE, T_HORNS, T_HUE, T_LEG_LENGTH, T_LEG_PAIRS, T_LIGHTNESS, T_NECK, T_PATTERN, T_PATTERN_HUE,
   T_SATURATION, T_SNOUT, T_SPINES, T_TAIL, eyeCount, legPairs,
 } from '@/lib/brain/evolution/traits';
 import { lifeClockAt } from '@/lib/brain/evolution/lifecycle';
@@ -37,7 +42,7 @@ import {
   D_CHEM, D_DENSITY, D_EFIS, D_HET, D_LIGHT, D_PHENO, D_RADIUS, DERIVED,
 } from '@/lib/brain/evolution/model';
 import { arcM, getNurseries, type Nursery } from '@/lib/brain/evolution/nurseries';
-import { getShores, lifeSitesNear } from '@/lib/brain/evolution/shore';
+import { getMeadows, getShores, lifeSitesNear } from '@/lib/brain/evolution/shore';
 import { LIFE_BUDGETS, LifeRuntime, StressGovernor, type LifeLevel, type Realized } from '@/lib/brain/evolution/runtime';
 import { readStressInputs } from '@/lib/brain/evolution/stressProbes';
 
@@ -50,12 +55,20 @@ const MAX_DOTS = 18;
 const MAX_SPIKES = 10;
 /** Metres walked per full stride, as a multiple of leg length. */
 const STRIDE_PER_LEG = 2.4;
+/** Most leaves on one stalk; with its thorns they fit in MAX_SPIKES. */
+const MAX_LEAVES = 7;
 /** Seconds between health readings and nursery picks. */
 const POLL_S = 0.5;
 
 /** Displayed radius (m) of a cell from its mass axis and how full of energy it is. */
 function displayRadius(mass: number, fullness: number): number {
   return (DISPLAY_MIN_M + (DISPLAY_MAX_M - DISPLAY_MIN_M) * Math.sqrt(mass)) * (0.8 + 0.3 * fullness);
+}
+
+/** 0 at `a`, 1 at `b`, smooth between. */
+function ramp(a: number, b: number, v: number): number {
+  const u = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return u * u * (3 - 2 * u);
 }
 
 export function makeCellMeshes() {
@@ -150,7 +163,7 @@ export function CellLifeLayer() {
   const ready = useRef(false);
   useEffect(() => {
     const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
-    const run = () => { try { getNurseries(); getShores(); ready.current = true; } catch (err) { console.warn('[cell-life] nurseries unavailable', err); } };
+    const run = () => { try { getNurseries(); getShores(); getMeadows(); ready.current = true; } catch (err) { console.warn('[cell-life] nurseries unavailable', err); } };
     if (w.requestIdleCallback) {
       const id = w.requestIdleCallback(run, { timeout: 4000 });
       return () => w.cancelIdleCallback?.(id);
@@ -200,7 +213,12 @@ export function CellLifeLayer() {
         const tr = i * TRAITS;
         const look = c.traits;
         const legLen = land ? rd * (0.45 + 1.3 * look[tr + T_LEG_LENGTH]) : 0;
-        if (land) {
+        if (n.env.rooted) {
+          const at: Vec3 = [tmp.p.x, tmp.p.y, tmp.p.z];
+          // Nothing grows through a building's floor.
+          if (isGroundCleared(at, 'flower')) continue;
+          tmp.p.multiplyScalar(EARTH_RADIUS + groundElevationAt(at));
+        } else if (land) {
           // On the ground, held up by its legs.
           const g = groundElevationAt([tmp.p.x, tmp.p.y, tmp.p.z]);
           tmp.p.multiplyScalar(EARTH_RADIUS + g + legLen + rd * 0.6);
@@ -224,6 +242,66 @@ export function CellLifeLayer() {
         };
         // Its own inherited colour.
         tmp.own.setHSL(look[tr + T_HUE], 0.1 + 0.8 * look[tr + T_SATURATION], 0.2 + 0.55 * look[tr + T_LIGHTNESS]);
+        if (n.env.rooted) {
+          const makes = c.derived[o + D_PHENO + 1];
+          const leafy = ramp(0.35, 0.6, makes), capped = 1 - ramp(0.4, 0.62, makes);
+          const spread = look[tr + T_EARS], pattern = look[tr + T_PATTERN], thorns = look[tr + T_SPINES];
+          const R = displayRadius(mass, 0.7) * (0.2 + 0.8 * ramp(0, SPROUT_TICKS, c.age[i] + fraction));
+          const tall = R * (1.3 + 3.2 * look[tr + T_NECK]);
+          const turnAt = (c.x[i] * 2.3 + c.z[i] * 3.7) % (Math.PI * 2);
+          // Rooted, it only sways.
+          tmp.spin.setFromAxisAngle(tmp.xAxis, 0.05 * Math.sin(time * 0.9 + turnAt));
+          tmp.q.copy(nq).multiply(tmp.spin);
+          tmp.dark.setHSL(0.31, 0.65, 0.27).lerp(tmp.own, 0.15);
+          tmp.c.copy(tmp.bone).lerp(tmp.dark, leafy);
+          tmp.mark.setHSL(look[tr + T_PATTERN_HUE], 0.35 + 0.55 * look[tr + T_SATURATION], look[tr + T_LIGHTNESS] > 0.5 ? 0.35 : 0.72);
+          // Stalk, thicker under a cap.
+          const thick = R * (0.09 + 0.08 * rigid + 0.16 * capped);
+          tmp.spin.setFromAxisAngle(tmp.xAxis, Math.PI);
+          put(leg, lg++, 0, 0, 0, thick, tall, thick, tmp.c, tmp.spin);
+          if (capped > 0.05) {
+            const w = R * (0.65 + 0.9 * spread) * capped, h = R * 0.6 * capped;
+            opacity.array[b] = 1;
+            put(body, b++, 0, tall, 0, w, h, w, tmp.own);
+            // Gills: a paler disc just under the rim.
+            opacity.array[b] = 1;
+            put(body, b++, 0, tall - h * 0.4, 0, w * 0.9, h * 0.45, w * 0.9, tmp.bone);
+            if (pattern > 0.35) {
+              for (let s = 0; s < 6; s++) {
+                const a = turnAt + s * 2.4, u = 0.2 + 0.11 * s;
+                const sr = w * (0.06 + 0.12 * pattern);
+                put(nucleus, dt++, Math.cos(a) * u * w, tall + h * Math.sqrt(1 - u * u), Math.sin(a) * u * w, sr, sr * 0.5, sr, tmp.mark);
+              }
+            }
+          }
+          if (leafy > 0.05) {
+            const leaves = Math.min(MAX_LEAVES, 3 + Math.floor(look[tr + T_LEG_PAIRS] * 5));
+            for (let l = 0; l < leaves; l++) {
+              tmp.spin.setFromAxisAngle(tmp.yAxis, turnAt + l * 2.4);
+              tmp.gait.setFromAxisAngle(tmp.zAxis, -(1.15 - (0.5 * l) / leaves));
+              tmp.spin.multiply(tmp.gait);
+              put(spike, sp++, 0, tall * (0.12 + (0.7 * l) / leaves), 0, R * 0.1, R * (0.8 + 1.3 * spread) * leafy, R * 0.42, tmp.dark, tmp.spin);
+            }
+            // A bud, and petals round it once it has a pattern to show.
+            const bud = R * 0.3 * leafy;
+            put(nucleus, dt++, 0, tall, 0, bud, bud, bud, tmp.own);
+            if (pattern > 0.35) {
+              for (let s = 0; s < 5; s++) {
+                const a = turnAt + (s * Math.PI * 2) / 5;
+                put(nucleus, dt++, Math.cos(a) * bud * 1.4, tall, Math.sin(a) * bud * 1.4, bud * (0.6 + pattern), bud * 0.4, bud * (0.6 + pattern), tmp.mark);
+              }
+            }
+          }
+          if (thorns > 0.3) {
+            for (let s = 0; s < 3; s++) {
+              tmp.spin.setFromAxisAngle(tmp.yAxis, turnAt + 1 + s * 2.1);
+              tmp.gait.setFromAxisAngle(tmp.zAxis, -1.3);
+              tmp.spin.multiply(tmp.gait);
+              put(spike, sp++, 0, tall * (0.25 + 0.2 * s), 0, R * 0.05, thick + R * 0.35 * thorns, R * 0.05, tmp.bone, tmp.spin);
+            }
+          }
+          continue;
+        }
         const eyes = eyeCount(look, tr);
         const eyeR = 0.22 + 0.26 * look[tr + T_EYE_SIZE];
         /** Eyes in pairs on a ball of radius `r` centred at (0, cy, cz), looking forward and out. */

@@ -1811,6 +1811,11 @@ Before tending: the caretaker watched the first walkers and learned two things: 
 
 After tending: the clock of life runs five times faster, and land is a riskier place than the sea. The walkers have spread to eight beaches, one on the village island, and each beach goes its own way. Species come about once an hour on each and most are gone within a few, some to drought, famine, hunters or sickness. Every creature now inherits its eyes, colour, spots, horns, spines and legs, and on land these help it or cost it. Nobody drew the first walker's face: replayed through the same history, it came ashore with two eyes, horns and spines already its own. Boundaries, stated plainly: how much each look helps or costs was the tender's judgement, and they still keep to their beaches. They were seen in a software-drawn Brain; how they look on a real screen is the caretaker's to judge.
 
+## December 24, 2026 — The first green thing
+Before tending: the caretaker asked for the first plant life, and guessed it would be a mushroom. No field measurement was taken.
+
+After tending: the sea's history was replayed, and the first body that could live rooted on land came sixteen days before the first walker. It fed on the ground and the light, so it was a plant. The guess was not far off: mushrooms arose from it within a day, by themselves, once there was litter to live on. Eight meadows now grow behind the beaches, some leafy and some mostly caps. Boundaries, stated plainly: how much litter the soil holds was the tender's judgement, the walkers do not eat the plants yet, and nobody can pick them.
+
 ## December 24, 2026 — No labels on living things
 Before tending: the caretaker asked that no evolved creature carry a text panel. The walkers' panel had just gone; the pond still had a few lines beside it about its fish. No field measurement was taken.
 

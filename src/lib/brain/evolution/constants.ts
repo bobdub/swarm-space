@@ -32,6 +32,13 @@ export const LANDING_EPOCH = 3030;
 export const LANDING_S = 356 * 86400;
 /** So the base cell lived this long before it: all of the ocean's history is already past. */
 export const LIFE_GENESIS_S = LANDING_S - LANDING_EPOCH * EPOCH_SECONDS;
+/**
+ * The epoch in which the first body able to live rooted on land comes ashore
+ * (`firstPlant.ts`): long before anything walked. 7 December 2026.
+ */
+export const SPROUT_EPOCH = 734;
+/** The epoch in which a meadow first holds a lineage that absorbs more than it makes: the first mushroom. */
+export const MUSHROOM_EPOCH = 821;
 /** One in-game solar day (s); the same value as earth.ts GAME_DAY_SECONDS. */
 export const GAME_DAY_S = 86400 / 7;
 /** Seed of all canonical life. */
@@ -42,8 +49,8 @@ export const MAX_CELLS = 48;
 export const FOUNDER_CELLS = 20;
 export const MAX_LINEAGES = 12;
 export const MAX_NURSERIES = 8;
-/** Nurseries and the shore beside each. */
-export const MAX_LIFE_SITES = 2 * MAX_NURSERIES;
+/** Nurseries, and the shore and the meadow beside each. */
+export const MAX_LIFE_SITES = 3 * MAX_NURSERIES;
 export const MAX_BIRTHS_PER_TICK = 3;
 
 // ── Nursery geometry ───────────────────────────────────────────────────
@@ -108,6 +115,14 @@ export const LAND_SHARE_DRIFT = 0.25;
 export const LAND_MIN_SHARE = 0.04;
 /** Chance that an epoch on a shore is a hard season. */
 export const HARD_SEASON_CHANCE = 0.08;
+
+// ── Rooted life ────────────────────────────────────────────────────────
+/** Dead matter in a meadow's soil, for whatever lives by absorbing it, as a share of a full nursery. */
+export const LITTER = 0.5;
+/** Metres from its parent that a rooted body's young takes hold. */
+export const SPORE_M = 1.6;
+/** Ticks a rooted body takes to grow to full height. */
+export const SPROUT_TICKS = 12;
 
 // ── Mutation (UQRC operator) ───────────────────────────────────────────
 export const SIGMA_BASE = 0.02;
