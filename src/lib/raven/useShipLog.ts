@@ -3,13 +3,17 @@
  * their saved voyage, and a new day when the player comes back to the tab.
  */
 import { useCallback, useEffect, useMemo } from "react"
-import { CREWMATES, emptyLetterbox, memberName, postLight, waitingLights, type Crewmate } from "./lights"
-import { standInOwner, useVoyage, type UseVoyage } from "./useVoyage"
+import { isBlocked } from "./company"
+import { simulatedLink } from "./companyLink"
+import { CREWMATES, NAMELESS, companyMateName, crewmateName, emptyLetterbox, memberName, postLight, waitingLights, type Crewmate } from "./lights"
+import { useCompany, type CompanyControls } from "./useCompany"
+import { playerStore, standInOwner, useVoyage, type UseVoyage } from "./useVoyage"
 import { applyAction, localDay, rollDay, type VoyageAction } from "./voyage"
 
 export interface ShipLog extends UseVoyage {
   /** The people this player could pass a light to. */
   crewmates: readonly Crewmate[]
+  company: CompanyControls
 }
 
 export function useShipLog(): ShipLog {
@@ -29,6 +33,11 @@ export function useShipLog(): ShipLog {
   // Lights, simulated: post one when it is sent, and hang up any that are waiting (lights.ts).
   const me = memberName(owner)
   const { voyage, status, dispatch: change } = state
+  // On today's date, so a signal ends with its day even in a tab left open overnight.
+  const voyageNow = useCallback(() => {
+    const v = playerStore(owner).getSnapshot().voyage
+    return v && rollDay(v, localDay(new Date()))
+  }, [owner])
   const dispatch = useCallback(
     (action: VoyageAction) => {
       if (action.type === "sendLight" && voyage) {
@@ -43,12 +52,16 @@ export function useShipLog(): ShipLog {
     if (status !== "ready" || !me) return
     const waiting = waitingLights(me)
     if (!waiting.length) return
-    waiting.forEach((lantern) => change({ type: "hangLantern", lantern }))
+    // A light carries a name, not an id, so a blocked sender is matched by it. It is put aside without a word.
+    const blocked = (voyageNow()?.company?.blocked ?? []).map((id) => crewmateName(id))
+    waiting.filter((l) => !blocked.includes(l.from)).forEach((lantern) => change({ type: "hangLantern", lantern }))
     emptyLetterbox(me)
-  }, [status, me, change])
+  }, [status, me, change, voyageNow])
 
-  const crewmates = useMemo(() => CREWMATES.filter((c) => c.id !== me?.toLowerCase()), [me])
-  return { ...state, dispatch, crewmates }
+  const link = useMemo(() => simulatedLink(me?.toLowerCase() ?? NAMELESS), [me])
+  const company = useCompany({ link, nameOf: companyMateName, voyage, read: voyageNow, dispatch: change, simulated: true })
+  const crewmates = useMemo(() => CREWMATES.filter((c) => c.id !== me?.toLowerCase() && !(voyage && isBlocked(voyage, c.id))), [me, voyage])
+  return { ...state, dispatch, crewmates, company }
 }
 
 /** Plain words for every storage state, for both views. */
