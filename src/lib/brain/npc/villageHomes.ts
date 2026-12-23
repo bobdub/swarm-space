@@ -1,10 +1,11 @@
 /**
  * villageHomes — each villager's home, from the shared clock alone.
  *
- * A villager builds its home over its first BUILD_EVENINGS evenings in
- * the village (`villageSchedule.ts` swaps twilight in the circle for a
- * craft step at a material site and a build step at home). How far the
- * home has got is the time spent in those build steps so far, so it is a
+ * A villager builds its home in craft steps at the workshop and build
+ * steps at home (`buildSteps` in `villageSchedule.ts`): a founder over
+ * its first BUILD_EVENINGS evenings, a villager born here straight
+ * through from its birth hour, before it first sleeps. How far the home
+ * has got is the time spent in those build steps so far, so it is a
  * pure function of (name, epoch seconds): every device shows the same
  * huts at the same stage without a byte on the wire. The materials the
  * villager crafts and spends live in its per-device stores and never
@@ -20,9 +21,7 @@
  */
 import {
   BUILD_EVENINGS,
-  EVENING_BUILD_H,
-  NIGHT_REST_H,
-  firstBuildDay,
+  buildSteps,
   homeSpot,
   villagerClock,
 } from './villageSchedule';
@@ -31,22 +30,18 @@ import { HUT_SETBACK_M } from './villageHomeShape';
 
 export { HUT_SETBACK_M };
 
-/** Build-step hours one evening contributes. */
-const BUILD_HOURS = NIGHT_REST_H - EVENING_BUILD_H;
-
 /** 0 → 1 build progress of the villager's home at epoch `seconds`. */
 export function homeProgress(name: string, seconds: number): number {
   const { day, hour } = villagerClock(name, seconds);
-  const first = firstBuildDay(name);
-  if (day < first) return 0;
+  const now = day * 24 + hour;
   let built = 0;
-  for (let k = 0; k < BUILD_EVENINGS; k++) {
-    const d = first + k;
-    if (d > day) break;
-    const h = d < day ? 24 : hour;
-    built += Math.min(BUILD_HOURS, Math.max(0, h - EVENING_BUILD_H));
+  let total = 0;
+  for (const s of buildSteps(name)) {
+    if (s.drive !== 'build') continue;
+    total += s.to - s.from;
+    built += Math.min(s.to - s.from, Math.max(0, now - s.from));
   }
-  return Math.min(1, built / (BUILD_EVENINGS * BUILD_HOURS));
+  return Math.min(1, built / total);
 }
 
 /** True once the home is finished. */
