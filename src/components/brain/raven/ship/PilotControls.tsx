@@ -10,6 +10,7 @@ import { ChevronDown, ChevronUp } from 'lucide-react';
 import { HoldProgressRing } from '@/components/ui/HoldProgressRing';
 import { usePressAndHold } from '@/hooks/usePressAndHold';
 import { moveInput } from '@/lib/brain/moveInput';
+import { courseLine, groundCall } from './CrewHud';
 import { PILOT_NOTES, type PilotNote, type RavenFlight } from '@/lib/raven/ship/flight';
 
 const KEYS: Record<string, 'ahead' | 'astern' | 'port' | 'starboard' | 'up' | 'down'> = {
@@ -18,6 +19,8 @@ const KEYS: Record<string, 'ahead' | 'astern' | 'port' | 'starboard' | 'up' | 'd
   Space: 'up', KeyC: 'down',
 };
 const LEAVE_MS = 700;
+/** With the page out of sight this long (ms), the pilot has let go. */
+const AWAY_MS = 10_000;
 
 const isTyping = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
@@ -28,7 +31,7 @@ type Held = Partial<Record<(typeof KEYS)[string], boolean>>;
 export function PilotControls({ raven, mobile }: { raven: RavenFlight; mobile: boolean }) {
   const held = useRef<Held>({});
   const button = useRef(0);
-  const [read, setRead] = useState({ speed: 0, climb: 0, height: 0, landed: true, note: null as PilotNote });
+  const [read, setRead] = useState({ speed: 0, climb: 0, height: 0, landed: true, note: null as PilotNote, course: null as string | null, call: null as string | null });
   const leave = usePressAndHold(() => raven.leaveControls(), { durationMs: LEAVE_MS });
   const [keyHold, setKeyHold] = useState(0);
 
@@ -55,6 +58,16 @@ export function PilotControls({ raven, mobile }: { raven: RavenFlight; mobile: b
     window.addEventListener('keydown', down, true);
     window.addEventListener('keyup', up, true);
     window.addEventListener('blur', clear);
+    // No frames run while the page is hidden: she stops, and soon the controls are free for someone else.
+    let away = 0;
+    const onHide = () => {
+      window.clearTimeout(away);
+      if (!document.hidden) return;
+      clear();
+      raven.setInput({ ahead: 0, turn: 0, lift: 0 });
+      away = window.setTimeout(() => raven.leaveControls(), AWAY_MS);
+    };
+    document.addEventListener('visibilitychange', onHide);
     let raf = 0;
     let frame = 0;
     const loop = (now: number) => {
@@ -70,7 +83,11 @@ export function PilotControls({ raven, mobile }: { raven: RavenFlight; mobile: b
         eSince = null;
         raven.leaveControls();
       }
-      if (frame++ % 8 === 0) setRead({ ...raven.readout(), note: raven.note() });
+      if (frame++ % 8 === 0) {
+        const now = raven.readout();
+        const call = !now.landed && raven.crew.manned('lookout') ? groundCall(raven.groundBelow()) : null;
+        setRead({ ...now, note: raven.note(), course: courseLine(raven), call });
+      }
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
@@ -79,6 +96,8 @@ export function PilotControls({ raven, mobile }: { raven: RavenFlight; mobile: b
       window.removeEventListener('keydown', down, true);
       window.removeEventListener('keyup', up, true);
       window.removeEventListener('blur', clear);
+      document.removeEventListener('visibilitychange', onHide);
+      window.clearTimeout(away);
       raven.setInput({ ahead: 0, turn: 0, lift: 0 });
     };
   }, [raven]);
@@ -116,6 +135,8 @@ export function PilotControls({ raven, mobile }: { raven: RavenFlight; mobile: b
         <p className="rounded-lg bg-[#1a130d]/75 px-3 py-1 text-sm tabular-nums">
           {read.landed ? 'On the ground' : `${Math.round(read.speed * 3.6)} km/h · ${Math.round(read.height)} m up`}
         </p>
+        {read.course && <p data-raven-course="" className="rounded-lg bg-[#1a130d]/75 px-3 py-1 text-sm tabular-nums text-[#ffc56a]">{read.course}</p>}
+        {read.call && <p className="rounded-lg bg-[#1a130d]/75 px-3 py-1 text-xs">Lookout: {read.call}</p>}
       </div>
       {/* The same places as a boat's wheel (sea/ShipWheel.tsx): joystick above, compass and "Let go" below. */}
       <div

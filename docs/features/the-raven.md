@@ -5,7 +5,7 @@ She is part of the world: you see her from the beach, walk up her ramp with the 
 the village with, and look out of her windows at the village, the sea and the sky as they are at that
 moment. There is no Board button, no second camera and no separate scene.
 
-From the ramp, one doorway after another: engine room, bunks (six), galley, bridge. The port half of the
+From the ramp, one doorway after another: engine room, bunks (seven), galley, bridge. The port half of the
 engine room is the shower, and the galley's port side is a small gym. The crew stand about
 in them. Walk up to someone and hold E (or press and hold the prompt) until the ring
 fills to talk, the same way you raise a building. On the bridge, the **ship log** stand opens the
@@ -15,8 +15,9 @@ voyage: everyday goals that earn stars and move the story on. Walking away close
 
 On the bridge's starboard wall, ahead of you as you walk in, is a wooden door signed **TAVERN**. Hold E (or the
 prompt) and you step into The Green Cat & Red Dragon, the real pub in the village. The same door stands on
-the pub's east wall, signed **THE RAVEN**, and brings you back to the bridge wherever she is, in the air too. If you
-leave her flying with nobody aboard, she goes home by herself as usual.
+the pub's east wall, signed **THE RAVEN**, and brings you back to the bridge. Like the ramp, the door is open only while
+she stands on the ground, and an eighth person is refused; it says why. To let it work in the air as well, take out
+the `landed()` checks in `doorShut` (`flight.ts`).
 
 Once your voyage follows Bob's paw prints, they run from the bunk under the star chart to the door, and on from
 the door to the pub's counter, and the lamp over it turns green. Only you see your own prints.
@@ -47,17 +48,61 @@ joystick that walk you about now steer her:
 - With nobody aboard she flies herself home: after 2 minutes in the air, or 20 minutes on the ground.
 - Reload the page aboard, and within 15 minutes you are back where you stood.
 
+## A crew of seven
+
+She has seven places. The first seven aboard have them; an eighth is set down at the foot of the ramp and told she
+is full. One of the seven flies, and each of the others can take a post: stand by it and hold. One person to a
+post, and walking away leaves it.
+
+| Post | Where | What it does |
+| --- | --- | --- |
+| Co-pilot | port console by the front window, bridge | she turns half as fast again |
+| Navigator | port console, bridge | picks a place to go; the pilot sees its distance and direction |
+| Lookout | starboard console, bridge | tells the pilot whether the ground below is fit to land on |
+| Cook | galley counter | second helpings for everyone who eats |
+| Life support | panel in the engine room | everyone aboard slowly mends Health |
+| Engineer | panel in the engine room | she speeds up and climbs half as fast again |
+
+The Crew card at the top left lists who is aboard, who has each post and who is asleep. If the pilot lets go,
+drops out or leaves the page for ten seconds, she holds steady and anyone aboard can take over; everyone is
+told. Someone who drops out while she is under way is offered "Go back aboard" for as long as that voyage
+lasts, up to a day, if there is still room. Walking off while she stands gives your place up, and so does the
+button below.
+
+**The button by the back door** takes you home to the village circle from wherever she is. Hold it.
+
 ## A day aboard
 
-Taking the controls begins the voyage, and a day's tasks for everyone aboard: take a shower, eat, look after
-the engines, talk to one of the crew, exercise. Each is a longer hold at its place on the ship. The card at
-the top left ticks them off. They begin again each game day (about 3 hours 26 minutes), counted from
-setting off.
+Taking the controls begins the voyage, and a day's tasks for everyone aboard. The hours are the world's own,
+read from the sun over the village on the shared clock, wherever she flies. A game day is about 3 hours 26
+minutes. The ship's day turns over at dawn, so a night is never cut in two, and the card at the top left
+shows the time and ticks the tasks off.
 
-The ship feeds you one meal a day for the first two days. From the third day the galley serves the cooked
-food in your own bag, so bring some for a longer trip. Hunger works as it does ashore.
+| Task | When | Where |
+| --- | --- | --- |
+| Eat breakfast | 6:00 to 12:00 | galley counter |
+| Drink water | any time | galley tap |
+| Take a shower | 6:00 to 12:00 | engine room, port side |
+| Exercise | after breakfast, before 18:00 | gym |
+| Look after the engines | any time | engine room valves |
+| Talk to one of the crew | before 18:00 | anywhere aboard |
+| Sleep 8 hours | 18:00 to 6:00 | bunks |
+
+**Sleep** passes on the shared clock and cannot be hurried: 8 game hours are about 69 real minutes. Broken
+sleep adds up within one night. It counts only while Swarm Space is open in a tab, in the background or not.
+It mends Health while you lie there. Walking or "Get up" gets you out of bed, and dawn wakes you. One person
+to a bunk.
+
+**Food.** The ship has two breakfasts for you, one a day. After that you eat from the **stew pot** on the
+stove, or cooked food from your own bag. Anyone aboard can put food from their bag in the pot, at any time,
+and anyone can eat from it: a fish or a chicken makes one bowl, a shark two, and fruit, honey and eggs go in by
+the handful. What is in the pot is the same for everyone, and is thrown out a day after anyone last touched it.
+A ghost is fed at any hour. Hunger works as it does ashore.
 
 The tasks are practice: nothing is paid, and missing one costs nothing yet.
+
+The clock on the bridge, beside the door to the galley, shows the world's time and date, the same as the one
+in the bar (`docs/features/world-clock.md`).
 
 ## Good to know
 
@@ -92,7 +137,11 @@ The tasks are practice: nothing is paid, and missing one costs nothing yet.
   so she outlives her pilot. It runs after each physics tick and moves everyone aboard as one rigid piece.
 - She is drawn part way between two physics ticks, exactly as bodies are (`renderBlend` in `uqrcPhysics.ts`).
   Draw anything aboard inside her group or it will shake at speed.
-- `src/lib/raven/ship/shipDay.ts`: the tasks and the food, one save per account on this device.
+- `src/lib/raven/ship/crew.ts`: who has the seven places, the posts and the bunks, settled the same way on every
+  device from what each person sends in `rd` (when they came aboard, what they hold and since when).
+- `src/lib/raven/ship/stewPot.ts`: the pot. Bowls put in and eaten, counted per device under a random id and
+  passed on as `rk`. The counts only go up and the higher wins, so the order news arrives in does not matter.
+- `src/lib/raven/ship/shipDay.ts`: the hours (`shipClock`), the tasks and the food, one save per account on this device.
 - `src/lib/raven/ship/tavernDoor.ts`: the door between the bridge and the pub. Going through moves only your own
   body; `TavernDoorAshore.tsx` draws the pub's side and `PubGameLayer` prompts for it like the rest of the pub.
 - `src/lib/raven/ship/shipDeck.ts`: registers her with `sea/deckSupport.ts`, the same surfaces as the jetty,
@@ -101,7 +150,7 @@ The tasks are practice: nothing is paid, and missing one costs nothing yet.
   hull. Lamplight is part of her material; do not add point lights, which every surface in the world pays for.
 - Wild trees and boulders keep clear of her berth (`isUnderRaven` in `nature/wildLand.ts`).
 
-Not yet: stations for six, space, and rewards for the ship's day. The tavern
+Not yet: space, and rewards for the ship's day. The tavern
 chapter's story (the floorboard and its clues) is still told in the ship log, not in the pub itself.
 
 ## Switching it off

@@ -1,0 +1,209 @@
+/**
+ * crew — who is aboard The Raven and what each of them is looking after.
+ * She has seven places. One of the seven flies her; the others may each take a
+ * post, one person to a post, and leave it by walking away. A bunk is held
+ * the same way, so nobody lies down in one that is taken.
+ *
+ * Everyone sends when they came aboard (`j`) and their post or bunk (`p`, taken at
+ * `q`) beside where they stand (`rd`, see flight.ts). All of it settles the
+ * same way on every device: the first seven to come aboard have the places,
+ * and whoever took a post first has it. The navigator's course (`rc`) is
+ * passed on by everyone aboard, and the newest one wins.
+ *
+ * What a post does is worked out by whoever it helps: the pilot's device
+ * reads the engineer and the co-pilot, your own reads the cook and life support.
+ */
+import { EARTH_RADIUS, type Vec3 } from '@/lib/brain/earth';
+import type { ShipPose } from './berth';
+import { BUNK_SPOTS, POST_SPOTS, type BunkId, type PostId } from './shipLayout';
+
+export type { PostId } from './shipLayout';
+
+export const CREW_MAX = 7;
+/** Posts, in the order the crew card lists them. `doing` is said of a post someone holds, under way. */
+export const POSTS: ReadonlyArray<{ id: PostId; name: string; doing: string }> = [
+  { id: 'copilot', name: 'Co-pilot', doing: 'Second hand on the wheel' },
+  { id: 'navigator', name: 'Navigator', doing: 'Setting the course' },
+  { id: 'engineer', name: 'Engineer', doing: 'Engines at full power' },
+  { id: 'cook', name: 'Cook', doing: 'Second helpings for all' },
+  { id: 'life', name: 'Life support', doing: 'Health is mending' },
+  { id: 'lookout', name: 'Lookout', doing: 'Watching for landing ground' },
+];
+export const postName = (id: PostId): string => POSTS.find((p) => p.id === id)!.name;
+
+/** An engineer makes her answer the controls this much faster. Her top speed is the same. */
+export const ENGINEER_BOOST = 1.5;
+/** A co-pilot swings her round this much faster. */
+export const COPILOT_BOOST = 1.5;
+/** Health (of 1000) that life support gives everyone aboard each second. */
+export const LIFE_SUPPORT_PER_S = 0.25;
+
+/** Further than this (m) from it, you have left your post. */
+const POST_LEAVE_M = 2.8;
+/** Off the ship this long (s), you have left her. */
+const GONE_S = 2;
+/** What a peer said is forgotten this long (s) after they last said anything. */
+const FORGET_S = 30;
+const AHEAD_S = 10;
+
+/** What one person holds: a post or a bunk. */
+export type ClaimId = PostId | BunkId;
+/** Sent inside `rd`. */
+export interface CrewWire { j: number; p?: ClaimId; q?: number }
+/** Where the navigator is taking her. An empty name is no course. */
+export interface Course { n: Vec3; name: string; t: number }
+
+const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+const isPost = (x: unknown): x is PostId => POSTS.some((p) => p.id === x);
+const isBunk = (x: unknown): x is BunkId => BUNK_SPOTS.some((b) => b.id === x);
+
+export function decodeCrew(raw: unknown, now: number): CrewWire | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const { j, p, q } = raw as Record<string, unknown>;
+  if (!isNum(j) || j < 0 || j > now + AHEAD_S) return null;
+  return (isPost(p) || isBunk(p)) && isNum(q) && q >= 0 && q <= now + AHEAD_S ? { j, p, q } : { j };
+}
+
+const COURSE_NAME_MAX = 24;
+export function decodeCourse(raw: unknown, now: number): Course | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const { n, name, t } = raw as Record<string, unknown>;
+  if (typeof name !== 'string' || !isNum(t) || t < 0 || t > now + AHEAD_S) return null;
+  if (!Array.isArray(n) || n.length !== 3 || !n.every(isNum) || Math.abs(Math.hypot(n[0], n[1], n[2]) - 1) > 1e-3) return null;
+  return { n: [n[0], n[1], n[2]], name: name.slice(0, COURSE_NAME_MAX), t };
+}
+
+export interface CrewMember {
+  /** Mesh peer id, as others know them. */
+  id: string;
+  self: boolean;
+  post: PostId | null;
+  /** The bunk they are asleep in. */
+  bunk: BunkId | null;
+  joined: number;
+}
+
+type Told = CrewWire & { at: number };
+/** Did `a` come first? The same answer on every device. */
+const first = (a: { t: number; id: string }, b: { t: number; id: string }) => a.t - b.t || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+export class RavenCrew {
+  private told = new Map<string, Told>();
+  private joined: number | null = null;
+  private gone = 0;
+  private held: { id: ClaimId; since: number } | null = null;
+  private list: CrewMember[] = [];
+  private heading: Course | null = null;
+  /** A place kept from before a reload or a dropped connection. */
+  private kept: number | null = null;
+
+  /** Everyone aboard, first come first. */
+  aboard = (): readonly CrewMember[] => this.list;
+  myPost = (): PostId | null => (isPost(this.held?.id) ? this.held!.id as PostId : null);
+  myBunk = (): BunkId | null => (isBunk(this.held?.id) ? this.held!.id as BunkId : null);
+  joinedAt = (): number | null => this.joined;
+  holder = (id: ClaimId): CrewMember | null => this.list.find((m) => m.post === id || m.bunk === id) ?? null;
+  manned = (post: ClaimId): boolean => this.holder(post) !== null;
+  othersAboard = (): number => this.list.filter((m) => !m.self).length;
+  /** Is there no place left for this player? */
+  over = (): boolean => this.list.findIndex((m) => m.self) >= CREW_MAX;
+  course = (): Course | null => (this.heading?.name ? this.heading : null);
+
+  /** You are coming back: your place dates from when you first came aboard. */
+  keepPlace(joined: number): void { this.kept = joined; }
+
+  hear(from: string, rd: unknown, rc: unknown, now: number): void {
+    const said = decodeCrew(rd, now);
+    if (said) this.told.set(from, { ...said, at: now });
+    else this.told.delete(from);
+    const course = decodeCourse(rc, now);
+    if (course && (!this.heading || course.t > this.heading.t)) this.heading = course;
+  }
+
+  wire(): CrewWire | null {
+    if (this.joined === null) return null;
+    return this.held ? { j: this.joined, p: this.held.id, q: this.held.since } : { j: this.joined };
+  }
+  courseWire = (): Course | null => this.heading;
+
+  /** Take a post, or lie down in a bunk. */
+  take(id: ClaimId, now: number): boolean {
+    if (this.joined === null || this.manned(id)) return false;
+    this.held = { id, since: now };
+    this.mark(id);
+    return true;
+  }
+  /** Leave the post, or get up. */
+  leavePost(): void {
+    this.held = null;
+    this.mark(null);
+  }
+  private mark(id: ClaimId | null): void {
+    const me = this.list.find((m) => m.self);
+    if (!me) return;
+    me.post = isPost(id) ? id : null;
+    me.bunk = isBunk(id) ? id : null;
+  }
+
+  setCourse(n: Vec3 | null, name: string, now: number): void {
+    if (this.held?.id !== 'navigator') return;
+    const later = Math.max(now, (this.heading?.t ?? 0) + 0.001);
+    this.heading = { n: n ?? [0, 1, 0], name: n ? name.slice(0, COURSE_NAME_MAX) : '', t: Math.round(later * 1000) / 1000 };
+  }
+  /** The voyage is over. */
+  clearCourse(): void { this.heading = null; }
+
+  leaveShip(): void {
+    this.joined = null;
+    this.held = null;
+  }
+
+  /** Each physics tick: where you stand aboard (null: ashore) and the peer ids of everyone else aboard. */
+  update(me: { x: number; z: number } | null, others: readonly string[], selfPeer: string, now: number, dt: number): void {
+    if (me) {
+      this.gone = 0;
+      this.joined ??= this.kept ?? Math.round(now * 1000) / 1000;
+      this.kept = null;
+    } else if (this.joined !== null && (this.gone += dt) > GONE_S) this.leaveShip();
+    if (this.held && me) {
+      const at = [...POST_SPOTS, ...BUNK_SPOTS].find((s) => s.id === this.held!.id)!;
+      if (Math.hypot(me.x - at.x, me.z - at.z) > POST_LEAVE_M) this.held = null;
+    }
+    for (const [id, t] of this.told) if (now - t.at > FORGET_S) this.told.delete(id);
+
+    // Someone on an older version says nothing of when they came aboard: they keep their place.
+    const all = others.map((id) => ({ id, self: false, said: this.told.get(id) ?? ({ j: 0 } as CrewWire) }));
+    if (this.joined !== null) all.push({ id: selfPeer, self: true, said: this.wire()! });
+    const holders = new Map<ClaimId, { t: number; id: string }>();
+    for (const m of all) {
+      if (!m.said.p) continue;
+      const claim = { t: m.said.q!, id: m.id };
+      const held = holders.get(m.said.p);
+      if (!held || first(claim, held) < 0) holders.set(m.said.p, claim);
+    }
+    if (this.held && holders.get(this.held.id)?.id !== selfPeer) this.held = null;
+    this.list = all
+      .sort((a, b) => first({ t: a.said.j, id: a.id }, { t: b.said.j, id: b.id }))
+      .map((m) => {
+        const has = m.said.p && holders.get(m.said.p)!.id === m.id ? m.said.p : null;
+        return { id: m.id, self: m.self, joined: m.said.j, post: isPost(has) ? has : null, bunk: isBunk(has) ? has : null };
+      });
+  }
+}
+
+/** How far (m) a place is, and how far round from her bow (rad, to starboard). */
+export function bearingTo(pose: ShipPose, n: Vec3): { metres: number; turn: number } {
+  const d = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  return {
+    metres: Math.acos(Math.max(-1, Math.min(1, d(pose.up, n)))) * EARTH_RADIUS,
+    turn: Math.atan2(d(n, pose.starboard), d(n, pose.heading)),
+  };
+}
+
+export function sayBearing({ metres, turn }: { metres: number; turn: number }): string {
+  const far = metres < 1000 ? `${Math.round(metres / 10) * 10} m` : `${(metres / 1000).toFixed(1)} km`;
+  if (metres < 40) return 'right below';
+  const deg = Math.round(Math.abs((turn * 180) / Math.PI) / 5) * 5;
+  const way = deg < 5 ? 'dead ahead' : deg > 175 ? 'astern' : `${deg}° to ${turn > 0 ? 'starboard' : 'port'}`;
+  return `${far}, ${way}`;
+}

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { blockWorldBasis } from '@/lib/brain/blockFrame';
 import { DARTS_BOARD_ROLL } from './BarFurniture';
-import { DONOR_BOARD_YAW, DONOR_RIGHT, STAR_CHART_FORWARD, STAR_CHART_RIGHT, STAR_CHART_YAW, STAR_GRID_HALF } from './SurfaceBar';
+import { CLOCK_RIGHT, DONOR_BOARD_YAW, DONOR_RIGHT, STAR_CHART_FORWARD, STAR_CHART_RIGHT, STAR_CHART_YAW, STAR_GRID_HALF } from './SurfaceBar';
 
 // Wall-hung bar pieces must face the bar's centre. The render frame's local
 // +X is the site frame's left, so a piece placed at +rightOffset sits on
@@ -29,6 +29,12 @@ describe('bar wall pieces face the room', () => {
     expect(facing([DONOR_RIGHT, 9.6], [DONOR_RIGHT, 0], face)).toBeGreaterThan(0.95);
     // And it is in view from the doorway in the middle of the front wall.
     expect(facing([DONOR_RIGHT, 9.6], [0, -9.6], face)).toBeGreaterThan(0.7);
+  });
+
+  it('clock and calendar on the back wall face the room and the door', () => {
+    const face = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(0, DONOR_BOARD_YAW, 0));
+    expect(facing([CLOCK_RIGHT, 9.6], [CLOCK_RIGHT, 0], face)).toBeGreaterThan(0.95);
+    expect(facing([CLOCK_RIGHT, 9.6], [0, -9.6], face)).toBeGreaterThan(0.7);
   });
 
   it('dartboard on the west wall shows its rings, not its backing', () => {

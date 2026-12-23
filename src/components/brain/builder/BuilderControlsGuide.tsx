@@ -60,7 +60,9 @@ export const CONTROL_GROUPS: ControlGroup[] = [
     id: 'raven',
     label: 'The Raven',
     controls: [
-      { does: 'Talk, use a station, take the controls, go through the tavern door', keys: ['E'], also: 'Hold it, or hold the prompt', touch: 'Press and hold the prompt' },
+      { does: 'Talk, use a station, take a post or the controls, go through the tavern door', keys: ['E'], also: 'Hold it, or hold the prompt', touch: 'Press and hold the prompt' },
+      { does: 'Leave a post', also: 'Walk away from it', touch: 'Walk away from it' },
+      { does: 'Get out of a bunk', keys: ['W', 'A', 'S', 'D'], also: 'or "Get up"', touch: 'Tap "Get up", or use the joystick' },
       { does: 'Lift off and climb', keys: ['Space'], also: 'Hold it, or the up button', touch: 'Hold the up button' },
       { does: 'Come down and land', keys: ['C'], also: 'Hold it, or the down button', touch: 'Hold the down button' },
       { does: 'Speed', keys: ['W', 'S'], also: 'or the joystick', touch: 'Joystick up and down' },

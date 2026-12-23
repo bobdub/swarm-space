@@ -13,6 +13,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { toast } from 'sonner';
 import { useNearbyInteractable } from '@/hooks/useNearbyInteractable';
 import { usePressAndHold } from '@/hooks/usePressAndHold';
 import { HoldProgressRing } from '@/components/ui/HoldProgressRing';
@@ -96,7 +97,11 @@ export function PubGameLayer({
     // The remote is not a table either: it never takes your seat or your game.
     if (nearTableId.startsWith('pub:screen:')) { setRemoteOpen(true); return; }
     // The Raven's door is a way out, not a game.
-    if (isRavenDoorTable(nearTableId)) { boardFromTavern(); return; }
+    if (isRavenDoorTable(nearTableId)) {
+      const shut = boardFromTavern();
+      if (shut) toast.message(shut, { id: 'raven-door' });
+      return;
+    }
     orderedFromStool.current = atStool ? openTableId : null;
     setOpenTableId(nearTableId);
   }, [nearTableId, selfId, atStool, openTableId]);
