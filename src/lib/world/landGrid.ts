@@ -17,7 +17,8 @@
 import { EARTH_RADIUS, getEarthLocalSiteFrame, type Vec3 } from '@/lib/brain/earth';
 import { sampleSurfaceLift } from '@/lib/brain/surfaceProfile';
 import { WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
-import { PLOT_CELL, getPlotAtCell, tangentToCell } from '@/lib/world/landPlots';
+import { getLandClaim } from '@/lib/world/landClaimsStore';
+import { PLOT_CELL, getPlotAtCell, tangentToCell, type LandPlot } from '@/lib/world/landPlots';
 
 export interface LandFace { normal: Vec3; right: Vec3; forward: Vec3 }
 type Cell = { cx: number; cz: number };
@@ -100,7 +101,9 @@ export function normalToTangent(n: Vec3): { tx: number; tz: number } {
   if (!held) return at;
   const c = tangentToCell(at.tx, at.tz);
   const here = getPlotAtCell(c.cx, c.cz);
-  return here && here.claimedAt < held.claimedAt ? at : old;
+  // The block's own claim time: a plot carries the oldest time of all its blocks.
+  const since = (cell: Cell, plot: LandPlot) => getLandClaim(cell.cx, cell.cz)?.claimedAt ?? plot.claimedAt;
+  return here && since(c, here) < since(oldCell, held) ? at : old;
 }
 
 /** The face whose block lines run past `n`, for squaring a building up with its land. */
