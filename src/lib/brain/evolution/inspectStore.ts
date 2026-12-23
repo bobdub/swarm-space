@@ -12,6 +12,13 @@ export interface CellInspection {
   /** Still the species that first came ashore, not one that arose on land since. */
   firstSpecies: boolean;
   species: string;
+  /** Its look in a few words. */
+  look: string;
+  /** Species living here now, and how many have died out here. */
+  speciesHere: number;
+  speciesLost: number;
+  /** The hard season this shore is in, if any. */
+  season: string | null;
   lineage: string;
   generation: number;
   /** Energy as a share of what it needs to divide, 0–1. */

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  EPOCH_TICKS, FOUNDER_CELLS, GENOME_LENGTH, LIFE_GENESIS_S, MAX_BIRTHS_PER_TICK, MAX_CELLS, MAX_LINEAGES, MIN_AGE_TICKS, SIGMA_MAX, WAKE_TICKS,
+  EPOCH_SECONDS, EPOCH_TICKS, FOUNDER_CELLS, GENOME_LENGTH, LIFE_GENESIS_S, MAX_BIRTHS_PER_TICK, MAX_CELLS, MAX_LINEAGES, MIN_AGE_TICKS, SIGMA_MAX, TICK_SECONDS, WAKE_TICKS,
 } from '../constants';
 import { defaultEnv, type NurseryEnv } from '../environment';
 import { classify, LANDMARKS } from '../landmarks';
@@ -90,7 +90,7 @@ describe('determinism', () => {
   it('reads the shared clock into fixed epochs and ticks', () => {
     expect(lifeClockAt(LIFE_GENESIS_S - 1).alive).toBe(false);
     expect(lifeClockAt(LIFE_GENESIS_S)).toMatchObject({ alive: true, epoch: 0, tick: 0 });
-    expect(lifeClockAt(LIFE_GENESIS_S + 3000 * 12 + 20 * 5 + 10)).toMatchObject({ epoch: 12, tick: 5, fraction: 0.5 });
+    expect(lifeClockAt(LIFE_GENESIS_S + EPOCH_SECONDS * 12 + TICK_SECONDS * 5.5)).toMatchObject({ epoch: 12, tick: 5, fraction: 0.5 });
   });
 });
 
@@ -345,12 +345,12 @@ describe('cost and silence', () => {
 
   it('keeps the kernel pure: exact arithmetic only, no clock, no chance, no outside imports', () => {
     const dir = join(__dirname, '..');
-    const kernel = ['constants.ts', 'operators.ts', 'environment.ts', 'model.ts', 'landmarks.ts', 'lineage.ts', 'lifecycle.ts'];
+    const kernel = ['constants.ts', 'operators.ts', 'environment.ts', 'model.ts', 'landmarks.ts', 'lineage.ts', 'lifecycle.ts', 'traits.ts', 'seasons.ts'];
     for (const f of kernel) {
       const src = readFileSync(join(dir, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
       expect(src, f).not.toMatch(/Math\.(random|sin|cos|tan|exp|pow|log|tanh|atan2?|hypot|cbrt)\b/);
       expect(src, f).not.toMatch(/Date\.now|performance\.now|new Date|networkNow|getEarthPoseTime/);
-      for (const m of src.matchAll(/from '([^']+)'/g)) expect(m[1], f).toMatch(/^\.\/(constants|operators|environment|model|landmarks|lineage|lifecycle)$/);
+      for (const m of src.matchAll(/from '([^']+)'/g)) expect(m[1], f).toMatch(/^\.\/(constants|operators|environment|model|landmarks|lineage|lifecycle|traits|seasons)$/);
     }
     // The whole module reaches the network layer only through two read-only probes.
     for (const f of readdirSync(dir).filter((n) => n.endsWith('.ts'))) {

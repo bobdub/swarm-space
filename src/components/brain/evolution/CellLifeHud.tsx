@@ -24,10 +24,17 @@ export function CellLifeHud() {
       <div className="text-foreground">
         {cell.species} · generation {cell.generation.toLocaleString()}
       </div>
+      {cell.look && <div>{cell.look}</div>}
       <div>
         energy {Math.round(cell.energy * 100)}%{cell.dormant ? (cell.onLand ? ' · not breeding (crowded)' : ' · dormant') : ''} · lineage {cell.lineage}
       </div>
       <div>{cell.resemblance}</div>
+      {cell.onLand && (
+        <div>
+          {cell.speciesHere} species here · {cell.speciesLost.toLocaleString()} gone extinct
+          {cell.season ? <span className="text-accent"> · {cell.season}</span> : null}
+        </div>
+      )}
       <div className="text-foreground/60">
         {cell.cells} {cell.onLand ? 'walkers' : 'cells'} · {cell.lineages} {cell.lineages === 1 ? 'lineage' : 'lineages'} · shown ×{cell.magnification.toLocaleString()}
       </div>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EPOCH_TICKS, GENOME_LENGTH, MAX_DRAWN, MAX_NURSERIES } from '../constants';
+import { EPOCH_TICKS, GENOME_LENGTH, MAX_DRAWN, MAX_LIFE_SITES } from '../constants';
 import { defaultEnv } from '../environment';
 import { lifeAt, type NurseryLife } from '../lifecycle';
 import {
@@ -123,7 +123,7 @@ describe('local stress never changes canonical life', () => {
         const out = rt.step(at(1, 5), wanted, level);
         expect(out.length).toBe(LIFE_BUDGETS[level].nurseries);
         expect(rt.size).toBeLessThanOrEqual(LIFE_BUDGETS[level].nurseries);
-        expect(rt.cachedCheckpoints).toBeLessThanOrEqual(MAX_NURSERIES);
+        expect(rt.cachedCheckpoints).toBeLessThanOrEqual(MAX_LIFE_SITES);
       }
     }
     rt.release();
