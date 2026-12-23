@@ -12,8 +12,10 @@ import {
   worldPosToLocalNormal,
 } from '@/lib/brain/earth';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '@/lib/brain/volcanoOrgan';
-import { buildCraterPatchGeometry, buildTerrainGeometry } from '@/lib/brain/terrainGeometry';
+import { buildCraterPatchGeometry, buildPondPatchGeometry, buildPondSurfaceGeometry, buildTerrainGeometry } from '@/lib/brain/terrainGeometry';
 import { getCraterCarve } from '@/lib/brain/craterCarve';
+import { POND_RIM_M } from '@/lib/brain/nature/pond';
+import { getPondCarve } from '@/lib/brain/nature/pondCarve';
 import { OBSERVATION_PALETTES, detectDefaultChannel } from '@/lib/brain/observationBias';
 import { COSMO_COMPOUNDS, hexToRgb01 } from '@/lib/brain/cosmoChemistry';
 import { volcanoLavaRadius } from '@/lib/brain/volcanoEffects';
@@ -23,7 +25,7 @@ import { swellPhases, tideFrameAt } from '@/lib/brain/sea/seaSurface';
 import { makeSeaMaterial } from '@/components/brain/sea/seaMaterial';
 import { WATER_OPTICS_GLSL } from '@/lib/brain/sea/waterOptics';
 import { underwaterUniforms } from '@/components/brain/sea/underwaterBinding';
-import { groundMaterials, setSeaMesh } from '@/components/brain/sea/waterMirrorBinding';
+import { groundMaterials, setPondMesh, setSeaMesh } from '@/components/brain/sea/waterMirrorBinding';
 import {
   CELESTIAL_RAY_GLSL,
   SUN_SHADOW_GLSL,
@@ -103,8 +105,10 @@ const earthFragment = /* glsl */ `
   uniform float uBeachLow;
   // The summit crater is cut out of the baked Earth mesh and drawn by the
   // crater patch (same shader, CRATER_PATCH defined) from the carved
-  // heights physics walks on (craterCarve.ts).
+  // heights physics walks on (craterCarve.ts). The village pond likewise
+  // (POND_PATCH, nature/pondCarve.ts).
   uniform float uCraterHoleCos;
+  uniform vec4 uPondHole; // centre (Earth-local unit normal), radius (m)
   ${SUN_SHADOW_GLSL}
   ${CELESTIAL_RAY_GLSL}
   ${WATER_OPTICS_GLSL}
@@ -128,13 +132,15 @@ const earthFragment = /* glsl */ `
 
   void main() {
     vec3 n = normalize(vNormalLocal);
-#ifndef CRATER_PATCH
+#if !defined(CRATER_PATCH) && !defined(POND_PATCH)
     if (dot(n, uVolcCenter) > uCraterHoleCos) discard;
+    if (distance(n, uPondHole.xyz) * uEarthR < uPondHole.w) discard;
 #endif
     // Land / volcano classification comes from the same baked values that
     // displaced the vertices, so colour and height can never disagree.
     float continents = vContinents;
     float landMask = smoothstep(0.48, 0.55, continents);
+    vec3 fromCenter = vWorldPos - uUwCenter;
     float volcLift = vVolcano;
     // Shore band — landMask transition zone.
     float shoreMask = smoothstep(0.42, 0.50, continents) * (1.0 - smoothstep(0.50, 0.58, continents));
@@ -144,6 +150,13 @@ const earthFragment = /* glsl */ `
     // blue over it is the water's doing (waterOptics.ts, below).
     float seaDepth = max(0.0, uEarthR - length(vLocalPos));
     vec3 seaFloor = mix(uColShore * 0.85, uColShore * 0.6, smoothstep(2.0, 25.0, seaDepth));
+#ifdef POND_PATCH
+    // The pond's bed: turf to the waterline, then wet sand, then the dark
+    // silt that settles where still water is deep.
+    float pondDepth = uwDepth(fromCenter);
+    landMask *= 1.0 - smoothstep(-0.05, 0.08, pondDepth);
+    seaFloor = mix(uColShore * 0.75, uColShore * 0.38, smoothstep(0.1, 1.5, pondDepth));
+#endif
     vec3 col = mix(seaFloor, uColShore, shoreMask);
     col = mix(col, uColLand, landMask);
     float volcMask = smoothstep(2.0, 8.0, volcLift);
@@ -211,7 +224,6 @@ const earthFragment = /* glsl */ `
     // direct light is gone and sky fill stays.
     // Under water the ray was bent at the surface, so its shadow is looked
     // up where it came through.
-    vec3 fromCenter = vWorldPos - uUwCenter;
     float water = 0.0;
 #ifndef CRATER_PATCH
     // Polar ice floats: it is seen dry, whatever lies under it.
@@ -251,6 +263,10 @@ const earthFragment = /* glsl */ `
 const SEA_STATE_EVERY_S = 0.5;
 /** How far inside the rim the Earth mesh's crater hole starts (m). */
 const CRATER_HOLE_OVERLAP_M = 0.6;
+/** The same for the pond's bank, which leaves the meadow very gently (m). */
+const POND_HOLE_OVERLAP_M = 0.12;
+/** Share of the open sea's waves that a few metres of pond can raise. */
+const POND_RIPPLE = 0.3;
 
 export function EarthBody() {
   const ref = useRef<THREE.Mesh>(null);
@@ -273,6 +289,10 @@ export function EarthBody() {
   useEffect(() => () => terrainGeometry.dispose(), [terrainGeometry]);
   const craterGeometry = useMemo(() => buildCraterPatchGeometry(), []);
   useEffect(() => () => craterGeometry.dispose(), [craterGeometry]);
+  const pondBed = useMemo(() => buildPondPatchGeometry(terrainGeometry), [terrainGeometry]);
+  useEffect(() => () => pondBed.dispose(), [pondBed]);
+  const pondSurface = useMemo(() => buildPondSurfaceGeometry(), []);
+  useEffect(() => () => pondSurface.dispose(), [pondSurface]);
   const seaGeometry = useMemo(() => new THREE.SphereGeometry(EARTH_RADIUS, EARTH_SPHERE_SEGMENTS, EARTH_SPHERE_RINGS), []);
   useEffect(() => () => seaGeometry.dispose(), [seaGeometry]);
   // The Moon is placed from the shared-epoch pose (earth.ts), never from
@@ -315,6 +335,7 @@ export function EarthBody() {
         uBeachTop: { value: BEACH_TOP_M },
         uBeachLow: { value: BEACH_LOW_M },
         // Hole a little inside the rim: the patch overlaps the mesh there.
+        uPondHole: { value: new THREE.Vector4(...getPondCarve().center, POND_RIM_M - POND_HOLE_OVERLAP_M) },
         uCraterHoleCos: { value: Math.cos((getCraterCarve().rimR - CRATER_HOLE_OVERLAP_M) / EARTH_RADIUS) },
         // Observation channel palette — per-channel colors for each
         // physics SurfaceClass. Switching the channel never alters the
@@ -341,17 +362,33 @@ export function EarthBody() {
     polygonOffsetUnits: -1,
   }), [uniforms]);
   useEffect(() => () => craterMat.dispose(), [craterMat]);
+  // The pond's bed and bank: the Earth shader again, over the pond's hole.
+  const pondMat = useMemo(() => new THREE.ShaderMaterial({
+    vertexShader: earthVertex,
+    fragmentShader: earthFragment,
+    uniforms,
+    defines: { POND_PATCH: 1 },
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  }), [uniforms]);
+  useEffect(() => () => pondMat.dispose(), [pondMat]);
   // Moon shader: cratered grey lit by the same Sun. Direction recomputed
   // each frame against the moon's live world position.
   const sea = useMemo(() => makeSeaMaterial(), []);
   useEffect(() => () => sea.mat.dispose(), [sea]);
+  const pondWater = useMemo(() => makeSeaMaterial({ pond: true }), []);
+  useEffect(() => () => pondWater.mat.dispose(), [pondWater]);
+  const pondRef = useRef<THREE.Mesh>(null);
+  useEffect(() => { setPondMesh(pondRef.current); return () => setPondMesh(null); }, []);
   const seaRef = useRef<THREE.Mesh>(null);
   useEffect(() => { setSeaMesh(seaRef.current); return () => setSeaMesh(null); }, []);
   useEffect(() => {
-    const ground = [matRef.current, craterMat].filter((m): m is THREE.ShaderMaterial => !!m);
+    const ground = [matRef.current, craterMat, pondMat].filter((m): m is THREE.ShaderMaterial => !!m);
     ground.forEach((m) => groundMaterials.add(m));
     return () => ground.forEach((m) => groundMaterials.delete(m));
-  }, [craterMat]);
+  }, [craterMat, pondMat]);
   const seaStateAt = useRef(-Infinity);
   const swellPhase = useMemo<number[]>(() => [], []);
   const camWorld = useMemo(() => new THREE.Vector3(), []);
@@ -391,6 +428,7 @@ export function EarthBody() {
     sea.uniforms.uTideSun.value.set(tide.sun[0], tide.sun[1], tide.sun[2]);
     swellPhases(tNow, swellPhase);
     sea.uniforms.uSwellPhase.value.set(swellPhase[0], swellPhase[1], swellPhase[2]);
+    pondWater.uniforms.uSwellPhase.value.copy(sea.uniforms.uSwellPhase.value);
     // Sea state where the viewer is: the same rule that rocks the boats.
     if (Math.abs(tNow - seaStateAt.current) >= SEA_STATE_EVERY_S) {
       seaStateAt.current = tNow;
@@ -398,6 +436,7 @@ export function EarthBody() {
       const n = worldPosToLocalNormal([camWorld.x, camWorld.y, camWorld.z], pose);
       const w = windAt(n);
       sea.uniforms.uSea.value = seaStateFor(Math.hypot(w[0], w[1], w[2]), weatherCurvatureBoost(n));
+      pondWater.uniforms.uSea.value = sea.uniforms.uSea.value * POND_RIPPLE;
     }
 
     // The Sun travels with the solar system — keep both shaders lit by
@@ -453,6 +492,9 @@ export function EarthBody() {
         {/* Summit crater: the bowl and the open vent mouth, carved from the
             same heights the walker stands on (craterCarve.ts). */}
         <mesh geometry={craterGeometry} material={craterMat} />
+        {/* The village pond: its bed, and the still water over it. */}
+        <mesh geometry={pondBed} material={pondMat} />
+        <mesh ref={pondRef} geometry={pondSurface} material={pondWater.mat} renderOrder={1} onBeforeRender={pondWater.onBeforeRender} />
       </mesh>
       {/* Sea surface at sea level, raised and lowered by the shared tide
           (sea/seaSurface.ts) — the same tide swimmers and boats float on. Out at sea the terrain below is the sea

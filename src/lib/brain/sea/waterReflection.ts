@@ -49,6 +49,9 @@ export const SEA_WATER: ReflectiveMedium = {
   tint: [1, 1, 1],
 };
 
+/** The pond's water: the same H₂O without the salt. */
+export const FRESH_WATER: ReflectiveMedium = { ...SEA_WATER, ior: COSMO_COMPOUNDS.water.optics!.ior };
+
 /** Normal-incidence reflectance of a medium's surface in air. */
 export function mediumR0(medium: ReflectiveMedium): number {
   return fresnelR0(medium.ior);

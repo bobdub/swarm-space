@@ -38,6 +38,7 @@ Lifetime metres swum (saved with the rest of the state) widen the range:
 
 - Shark bite: −200 Health, on top of the existing 2 m shove and Food theft (`SeaLifeLayer`). Sharks ignore ghosts.
 - Polar dragon: −350 Health for a wing buffet (within half the wingspan + 4 m of its body) or breath (standing within 18 m of the point under it). Each dragon then leaves you alone for 20 s. Dragon flight is already a pure function of the shared clock, so this check needs nothing from the network.
+- The volcano: falling down the vent into the magma, or through to the core, takes all Health at once (`volcanoFall.ts`). A ghost who falls in is only carried back to the village.
 - Home-guarding villagers: **not built yet.** Players cannot attack villagers today, so there is nothing for them to defend against.
 
 ## Food
@@ -55,7 +56,7 @@ Eating on a full belly is refused and spends nothing. Sushi is not in the game y
 
 ## Death, ghost and rebirth
 
-1. Health reaches 0 (starvation, drowning, shark or dragon).
+1. Health reaches 0 (starvation, drowning, shark, dragon or volcano).
 2. The body is carried to the village circle (`spawnNearSharedVillage`), `u = (0, 0, 0)`, `ghost: true`.
 3. The avatar is drawn spectral: opacity 0.45, cyan-to-violet glow (`GhostTint`).
 4. Tool and weapon swings and building are refused (`applyToolToTarget`, build staging, `PendingBuildsLayer`). Gather tools on nature still work, so fruit, honey and pond fish can be foraged.

@@ -1,17 +1,21 @@
 import * as THREE from 'three';
-import { EARTH_RADIUS, getEarthPose, worldPosToLocalNormal } from '@/lib/brain/earth';
+import { EARTH_RADIUS, getEarthPose, quatRotate, worldPosToLocalNormal } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
+import { POND_RIM_M } from '@/lib/brain/nature/pond';
+import { getPondCarve } from '@/lib/brain/nature/pondCarve';
 import { seaLevelAt } from '@/lib/brain/sea/seaSurface';
 import { WATER_OPTICS_GLSL } from '@/lib/brain/sea/waterOptics';
 
 /**
  * The three.js side of `lib/brain/sea/waterOptics.ts`. The ground shader
  * reads these uniforms itself. A body made of a stock material joins when
- * part of it is under the sea (`markSubmerged`): no body is listed.
+ * part of it is under the sea or the pond (`markSubmerged`): no body is listed.
  */
 export const underwaterUniforms = {
   uUwCenter: { value: new THREE.Vector3() },
   uUwLevel: { value: EARTH_RADIUS },
+  uUwPond: { value: new THREE.Vector3(0, 1, 0) },
+  uUwPondSize: { value: new THREE.Vector2(0, 0) },
   /** Light entering the water at the viewer, for bodies the scene lights. */
   uUwLight: { value: new THREE.Vector3() },
 };
@@ -25,10 +29,14 @@ export function updateUnderwater(
   camera: THREE.Vector3,
   ray: { intensity: number; color: readonly number[]; toSource: readonly number[] },
 ): void {
-  const c = getEarthPose().center;
+  const pose = getEarthPose();
+  const c = pose.center;
   const centre = underwaterUniforms.uUwCenter.value.set(c[0], c[1], c[2]);
   const n = worldPosToLocalNormal([camera.x, camera.y, camera.z]);
   underwaterUniforms.uUwLevel.value = EARTH_RADIUS + seaLevelAt(n);
+  const pond = getPondCarve();
+  underwaterUniforms.uUwPond.value.set(...quatRotate(pose.spinQuat, pond.center));
+  underwaterUniforms.uUwPondSize.value.set(EARTH_RADIUS + pond.level, POND_RIM_M);
   const rx = camera.x - centre.x, ry = camera.y - centre.y, rz = camera.z - centre.z;
   const s = ray.toSource;
   const height = Math.max(0, (rx * s[0] + ry * s[1] + rz * s[2]) / (Math.hypot(rx, ry, rz) || 1));
@@ -78,11 +86,14 @@ export function submerge(mat: THREE.Material): void {
 /** Bodies farther off than this are not looked at (m). */
 const REACH_M = 150;
 const sphere = new THREE.Sphere();
+const pondCentre = new THREE.Vector3();
 
-/** Let every nearby body that reaches into the sea join. Returns how many materials did. */
+/** Let every nearby body that reaches into the sea or the pond join. Returns how many materials did. */
 export function markSubmerged(root: THREE.Object3D, camera: THREE.Vector3): number {
   const centre = underwaterUniforms.uUwCenter.value;
   const level = underwaterUniforms.uUwLevel.value;
+  const pondSize = underwaterUniforms.uUwPondSize.value;
+  pondCentre.copy(underwaterUniforms.uUwPond.value).multiplyScalar(pondSize.x).add(centre);
   let count = 0;
   root.traverseVisible((obj) => {
     const mesh = obj as THREE.Mesh;
@@ -93,10 +104,14 @@ export function markSubmerged(root: THREE.Object3D, camera: THREE.Vector3): numb
     if (fresh.length === 0 || !bounds) return;
     sphere.copy(bounds).applyMatrix4(mesh.matrixWorld);
     if (sphere.center.distanceTo(camera) - sphere.radius > REACH_M) return;
-    if (sphere.center.distanceTo(centre) - sphere.radius > level) return;
-    // Below sea level inland (a cellar, the crater) there is no water.
     const p = sphere.center;
-    if (groundElevationAt(worldPosToLocalNormal([p.x, p.y, p.z])) >= 0) return;
+    const low = p.distanceTo(centre) - sphere.radius;
+    const inPond = low < pondSize.x && p.distanceTo(pondCentre) < pondSize.y + sphere.radius;
+    if (!inPond) {
+      if (low > level) return;
+      // Below sea level inland (a cellar, the crater) there is no water.
+      if (groundElevationAt(worldPosToLocalNormal([p.x, p.y, p.z])) >= 0) return;
+    }
     fresh.forEach(submerge);
     count += fresh.length;
   });

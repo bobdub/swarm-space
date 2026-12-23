@@ -5,9 +5,12 @@ import { renderGovernor } from '@/lib/brain/renderGovernor';
 import { EARTH_RADIUS } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { seaLevelAt } from '@/lib/brain/sea/seaSurface';
+import { POND_RIM_M } from '@/lib/brain/nature/pond';
+import { getPondCarve } from '@/lib/brain/nature/pondCarve';
 import {
   MIRROR_FAR_M,
   MirrorBudget,
+  discBearings,
   SEA_SIGHT_EVERY_S,
   mirrorHeightFade,
   mirrorWanted,
@@ -19,9 +22,11 @@ import {
 import {
   MIRROR_ONLY_LAYER,
   detachMirrorPicture,
+  getPondMesh,
   getSeaMesh,
   groundMaterials,
   isMirrorRunning,
+  pondMirrorOn,
   setMirrorRunning,
   subscribeMirrorRunning,
   waterMirrorUniforms as u,
@@ -35,7 +40,9 @@ const EASE_S = 0.4;
 /**
  * Draws the scene once more from the eye's mirror image under the local
  * sea surface (`lib/brain/sea/waterMirror.ts` says how, when and at what
- * cost). Everything in the scene takes part by being there.
+ * cost). Everything in the scene takes part by being there. By the village
+ * pond the picture is taken in the pond's level instead: one picture, one
+ * level at a time, and whichever water has it fades it out before it moves.
  *
  * It runs from `scene.onBeforeRender`: after every object has moved for
  * this frame and before the screen is touched, so phones do not have to
@@ -86,6 +93,8 @@ export function WaterMirrorPass(): null {
     let amount = 0;
     let frame = 0;
     let drawn = false;
+    /** Which water the picture is of. */
+    let ofPond = false;
     let busy = false;
     let bearings: number[] = [];
     let lookIn = 0;
@@ -161,6 +170,8 @@ export function WaterMirrorPass(): null {
 
       const background = scene.background;
       const seaVisible = sea.visible;
+      const pond = getPondMesh();
+      const pondVisible = pond?.visible ?? false;
       const autoUpdate = scene.matrixWorldAutoUpdate;
       const previous = gl.getRenderTarget();
       const alpha = gl.getClearAlpha();
@@ -173,6 +184,7 @@ export function WaterMirrorPass(): null {
         scene.background = null;
         scene.matrixWorldAutoUpdate = false;
         sea.visible = false;
+        if (pond) pond.visible = false;
         if (sky) sky.visible = false;
         // Only the culling state changes; the program stays the same.
         groundMaterials.forEach((m) => { m.side = THREE.FrontSide; });
@@ -186,6 +198,7 @@ export function WaterMirrorPass(): null {
         groundMaterials.forEach((m) => { m.side = THREE.DoubleSide; });
         if (sky) sky.visible = skyVisible;
         sea.visible = seaVisible;
+        if (pond) pond.visible = pondVisible;
         scene.matrixWorldAutoUpdate = autoUpdate;
         scene.background = background;
         busy = false;
@@ -194,29 +207,47 @@ export function WaterMirrorPass(): null {
       u.uWmDepth.value = target.depthTexture;
     }
 
-    /** Is there water in front of this camera? (`local` holds the eye.) */
-    function seaInSight(camera: THREE.PerspectiveCamera, sea: THREE.Object3D, height: number, tide: number): boolean {
+    /** The viewer's north and east in the Earth's frame. (`local` holds the eye.) */
+    function takeBearings(): void {
       const n = point.copy(local).normalize();
       east.set(n.z, 0, -n.x);
       if (east.lengthSq() < 1e-6) east.set(1, 0, 0);
       east.normalize();
       north.crossVectors(n, east).normalize();
-      if (lookIn <= 0) {
-        lookIn = SEA_SIGHT_EVERY_S;
-        bearings = mirrorHeightFade(height) > 0
-          ? seaBearings(n.toArray(), north.toArray(), east.toArray(), height, (at) => groundElevationAt(at) - tide)
-          : [];
-      }
+    }
+
+    /** Is any of these bearings inside the view? */
+    function looksAt(camera: THREE.PerspectiveCamera, sea: THREE.Object3D, at: readonly number[]): boolean {
       gaze.set(0, 0, -1).transformDirection(camera.matrixWorld)
         .transformDirection(toLocal.copy(sea.matrixWorld).invert());
       const halfV = (camera.getEffectiveFOV() * THREE.MathUtils.DEG2RAD) / 2;
       return seaInView(
-        bearings,
+        at,
         Math.atan2(gaze.dot(east), gaze.dot(north)),
-        Math.asin(THREE.MathUtils.clamp(gaze.dot(n), -1, 1)),
+        Math.asin(THREE.MathUtils.clamp(gaze.dot(point), -1, 1)),
         halfV,
         Math.atan(Math.tan(halfV) * camera.aspect),
       );
+    }
+
+    /** Is the pond in front of this camera, and the camera over its level and the ground? */
+    function pondInSight(camera: THREE.PerspectiveCamera, sea: THREE.Object3D, elevation: number): boolean {
+      if (!getPondMesh()) return false;
+      const c = getPondCarve().center;
+      gaze.set(c[0], c[1], c[2]).multiplyScalar(EARTH_RADIUS).addScaledVector(point, -EARTH_RADIUS);
+      const at = discBearings(gaze.dot(north), gaze.dot(east), POND_RIM_M);
+      return at.length > 0 && looksAt(camera, sea, at) && groundElevationAt([point.x, point.y, point.z]) < elevation;
+    }
+
+    /** Is there open water in front of this camera? */
+    function seaInSight(camera: THREE.PerspectiveCamera, sea: THREE.Object3D, height: number, tide: number): boolean {
+      if (lookIn <= 0) {
+        lookIn = SEA_SIGHT_EVERY_S;
+        bearings = mirrorHeightFade(height) > 0
+          ? seaBearings(point.toArray(), north.toArray(), east.toArray(), height, (at) => groundElevationAt(at) - tide)
+          : [];
+      }
+      return looksAt(camera, sea, bearings);
     }
 
     function beforeRender(_r: unknown, _s: unknown, camera: THREE.Camera, into: unknown): void {
@@ -227,25 +258,29 @@ export function WaterMirrorPass(): null {
       sea.worldToLocal(local.copy(camPos));
       const radius = local.length() || 1;
       const tide = seaLevelAt([local.x / radius, local.y / radius, local.z / radius]);
-      const level = EARTH_RADIUS + tide;
-      const height = radius - level;
       up.copy(local).divideScalar(radius).transformDirection(sea.matrixWorld);
 
       lookIn -= dt;
-      const wanted = mirrorWanted({
-        eyeHeight: height,
-        seaInSight: seaInSight(camera, sea, height, tide),
-        paused: budget.paused,
-      });
+      takeBearings();
+      const pondLevel = getPondCarve().level;
+      // The pond first: beside it, the open sea is behind the village's trees.
+      const toPond = pondInSight(camera, sea, radius - EARTH_RADIUS);
+      const inSight = toPond || seaInSight(camera, sea, radius - EARTH_RADIUS - tide, tide);
+      if (inSight && toPond !== ofPond && amount === 0) { ofPond = toPond; drawn = false; }
+      const level = EARTH_RADIUS + (ofPond ? pondLevel : tide);
+      const height = radius - level;
+      const wanted = mirrorWanted({ eyeHeight: height, seaInSight: inSight, paused: budget.paused });
       budget.step(dt, renderGovernor.pressure(), wanted);
       setMirrorRunning(wanted);
       // Come in only over a picture drawn since the last rest.
       if (!wanted && amount === 0) drawn = false;
-      const goal = wanted && drawn ? 1 : 0;
+      const goal = wanted && drawn && toPond === ofPond ? 1 : 0;
       amount = goal > amount ? Math.min(goal, amount + dt / EASE_S) : Math.max(goal, amount - dt / EASE_S);
       dt = 0;
       if (wanted && (frame++ % budget.every === 0 || !drawn)) draw(camera, sea, height, level);
-      u.uWmOn.value = amount * mirrorHeightFade(height);
+      const on = amount * mirrorHeightFade(height);
+      u.uWmOn.value = ofPond ? 0 : on;
+      pondMirrorOn.value = ofPond ? on : 0;
     }
 
     mirror.current = { step: (d) => { dt += d; } };

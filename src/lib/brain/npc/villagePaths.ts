@@ -4,11 +4,12 @@
  *
  * The routine (`villageSchedule.ts`) names two spots; this turns the
  * straight line between them into a short polyline that bends round
- * every home, the shared workshop and the village bar. The obstacles are
+ * every home, the shared workshop, the village bar and the pond. The obstacles are
  * fixed layouts (every home plot, built on or not), so the route is a
  * pure function of its two ends and every device walks the same one.
  */
 import { BAR_FORWARD_M, BAR_HALF_D_M, BAR_HALF_W_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
+import { POND_CENTRE, POND_RIM_M } from '@/lib/brain/nature/pond';
 import { homeHutSpots } from './villageHomeSlots';
 import { HUT_R } from './villageHomeShape';
 import { WORKSHOP_CLEAR_M, workshopSite } from './villageCraftYard';
@@ -69,6 +70,7 @@ export function villageObstacles(): PathObstacle[] {
   _obstacles = [
     ...homeHutSpots().map((h) => ({ x: h.x, z: h.z, r: HUT_R + BODY_M })),
     { x: w.tx, z: w.tz, r: WORKSHOP_CLEAR_M },
+    { x: POND_CENTRE.right, z: POND_CENTRE.forward, r: POND_RIM_M },
     ...barObstacles(),
   ];
   return _obstacles;

@@ -87,7 +87,7 @@ BuilderBlockEngine. World gains visible biome but nothing grows or moves yet.
 
 **Starter biome**
 
-- Pond of water tiles
+- Pond carved into the ground (`nature/pondCarve.ts`), with fish swimming in it (`nature/pondFish.ts`)
 - Grass blades scattered around
 - 18 flowers
 - 10 fish (7 ♀, 3 ♂)
