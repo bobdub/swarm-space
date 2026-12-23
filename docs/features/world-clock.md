@@ -25,8 +25,8 @@ on The Raven's bridge (beside the door to the galley).
 
 | | Month | Stands for | Picture |
 | --- | --- | --- | --- |
-| 1 | Felis | The Cat: curiosity and independence | A cat |
-| 2 | Drakon | The Dragon: strength and power | A dragon |
+| 1 | Felis | The Cat: curiosity and independence | A green cat |
+| 2 | Drakon | The Dragon: strength and power | A red dragon |
 | 3 | Phialis | The Flask: creation, knowledge and alchemy | A flask |
 | 4 | Corsair | The Pirate Ship: exploration and adventure | A pirate ship |
 | 5 | Mortis | Death: endings and transformation | Death with a scythe |
