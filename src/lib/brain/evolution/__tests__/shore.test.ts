@@ -132,12 +132,15 @@ describe('all shores', () => {
     for (const s of shores.slice(0, 3)) {
       let cp = genesisCheckpoint(s.env);
       let living = 0;
+      let outOfRange = 0;
       const N = 1000;
       for (let i = 0; i < N; i++) {
         cp = stepCheckpoint(cp, s.env);
         living += new Set(cp.lineages.map((l) => l.speciesId)).size;
-        for (const l of cp.lineages) for (let t = 0; t < TRAITS; t++) expect(l.traits[t] >= 0 && l.traits[t] <= 1).toBe(true);
+        // Counted, then asserted once: an expect per value is most of the run time.
+        for (const l of cp.lineages) for (let t = 0; t < TRAITS; t++) if (!(l.traits[t] >= 0 && l.traits[t] <= 1)) outOfRange++;
       }
+      expect(outOfRange).toBe(0);
       expect(living / N).toBeGreaterThan(2);
       expect(cp.speciations).toBeGreaterThan(N / 15);
       expect(cp.lostSpecies).toBeGreaterThan(cp.speciations / 2);
