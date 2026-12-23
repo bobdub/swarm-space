@@ -1428,9 +1428,18 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
   // Land and blocks belong to the Earth: there is nothing to build on out there yet.
   const { exitBuild } = builder;
   useEffect(() => {
-    if (!isBuilding || !selfId || !getBrainPhysics().getBody(selfId)?.footing) return;
-    exitBuild();
-    toast.message('Nothing can be built out here yet', { id: 'off-earth-build' });
+    if (!isBuilding || !selfId) return;
+    const physics = getBrainPhysics();
+    const look = () => {
+      if (!physics.getBody(selfId)?.footing) return;
+      off();
+      exitBuild();
+      toast.message('Nothing can be built out here yet', { id: 'off-earth-build' });
+    };
+    // Someone else may fly you off the Earth in the middle of building.
+    const off = physics.subscribe(look);
+    look();
+    return off;
   }, [isBuilding, selfId, exitBuild]);
   const isPlotting = isBuilding && builder.plotting;
   // SWARM balance for the plot Confirm panel — refreshed when the
