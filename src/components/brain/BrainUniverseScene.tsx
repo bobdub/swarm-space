@@ -223,7 +223,7 @@ import {
 import { commutatorNorm3D, entropyHessianNorm3D, FIELD3D_LAMBDA } from '@/lib/uqrc/field3D';
 import { bindLifeUser, flushLife, isGhost, onLifeDeath, onLifeRebirth } from '@/lib/brain/life/lifeStore';
 import { isSeated, leaveSeat, teleportBody } from '@/lib/pub/seating';
-import type { DeathCause } from '@/lib/brain/life/lifeMetrics';
+import { GHOST_WAY_BACK, type DeathCause } from '@/lib/brain/life/lifeMetrics';
 import { fallIntoVolcano } from '@/lib/brain/life/volcanoFall';
 import { LifeMetricsDriver } from '@/components/brain/life/LifeMetricsDriver';
 import { GhostTint } from '@/components/brain/life/GhostTint';
@@ -2041,7 +2041,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           teleportBody(id, spawnNearSharedVillage(id, getEarthPose()));
           try {
             toast.info('You fell into the volcano — carried back to the village', {
-              description: 'You are still a ghost. Eat something you gathered to be reborn.',
+              description: `You are still a ghost. ${GHOST_WAY_BACK}`,
             });
           } catch { /* ignore */ }
         });
@@ -2143,7 +2143,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       try {
         toast.message('You became a ghost', {
           id: 'life-death',
-          description: aboard ? `${why} You can still move about the ship. Eat in the galley to come back. If you have not eaten by the end of tomorrow, you go home to the village.` : `${why} You were carried back to the village circle. Tools and building are put away; gather fruit or honey and eat it to be reborn.`,
+          description: aboard ? `${why} You can still move about the ship. Eat in the galley to come back. If you have not eaten by the end of tomorrow, you go home to the village.` : `${why} You were carried back to the village circle. ${GHOST_WAY_BACK}`,
           duration: 10_000,
         });
       } catch { /* ignore */ }
@@ -2608,7 +2608,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       upOffset: record.upOffset ?? 0,
       onConfirm: async (hit, yaw, _payload, upOffset) => {
         if (isGhost()) {
-          toast.message('You are a ghost', { id: 'life-ghost-tool', description: 'Ghosts cannot build. Eat harvested food to be reborn.' });
+          toast.message('You are a ghost', { id: 'life-ghost-tool', description: `Ghosts cannot build. ${GHOST_WAY_BACK}` });
           return;
         }
         // Land gate — one shared permission check for every mutation.

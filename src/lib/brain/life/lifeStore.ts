@@ -18,7 +18,6 @@ import {
   applyDamage,
   eat,
   freshLife,
-  isGhostFood,
   normalizeLife,
   stepLife,
   type DeathCause,
@@ -167,7 +166,7 @@ export type EatFromBagResult = EatOutcome | 'none';
 
 /**
  * Eat one item from the bag. The item is spent only when eating does
- * something (a meal fills Hunger, or a ghost is reborn).
+ * something (it fills Hunger or Health, or a ghost is reborn).
  */
 export function eatFromBag(foodId: string): EatFromBagResult {
   if (heldFood(foodId) < 1) return 'none';
@@ -186,11 +185,6 @@ export function eatServed(meal: MealId): EatOutcome {
   const { state: next, outcome } = eat(state, meal);
   if (outcome === 'fed' || outcome === 'reborn') commit({ state: next, died: null }, true);
   return outcome;
-}
-
-/** Can this item be eaten right now (by a ghost: anything harvested)? */
-export function canEatNow(foodId: string): boolean {
-  return state.ghost ? isGhostFood(foodId) : eat(state, foodId).outcome === 'fed';
 }
 
 /** Persist now (unmount, tab hide). */

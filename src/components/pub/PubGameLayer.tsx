@@ -21,6 +21,7 @@ import { setActiveTable } from '@/lib/pub/activeTableStore';
 import { DartsPanel } from '@/components/pub/DartsPanel';
 import { CardTablePanel } from '@/components/pub/CardTablePanel';
 import { BarMenuPanel } from '@/components/pub/BarMenuPanel';
+import { useIsGhost } from '@/hooks/useIsGhost';
 import { PubScreenPanel } from '@/components/pub/PubScreenPanel';
 import { PubScreenBar } from '@/components/pub/PubScreenBar';
 import { setPubScreenName, usePubScreenLocal } from '@/lib/pub/pubScreenLocal';
@@ -60,6 +61,8 @@ export function PubGameLayer({
   const orderedFromStool = useRef<string | null>(null);
 
   const nearTableId = near?.anchor.tableId ?? null;
+  const ghost = useIsGhost();
+  const promptLabel = ghost && near?.interaction.id === 'order' ? 'Get a free meal' : near?.interaction.label ?? '';
 
   // Camera-only QA modes: overhead spectator view + seat debug read-out.
   const [, forceSpec] = useState(0);
@@ -202,15 +205,15 @@ export function PubGameLayer({
               type="button"
               {...hold.bind}
               data-testid="pub-hold-prompt"
-              aria-label={`Press and hold to ${near.interaction.label}`}
+              aria-label={`Press and hold to ${promptLabel}`}
               style={{ touchAction: 'none', WebkitTouchCallout: 'none' }}
               className="pointer-events-auto flex select-none items-center gap-2 rounded-full border border-primary/60 bg-[hsla(265,70%,8%,0.92)] py-1.5 pl-1.5 pr-4 text-xs font-semibold uppercase tracking-wide text-foreground shadow-[0_0_20px_hsla(265,70%,55%,0.4)]"
             >
               <HoldProgressRing value={hold.progress} size={24} />
               <span>
                 {hold.progress > 0
-                  ? `${near.interaction.label} · ${Math.round(hold.progress * 100)}%`
-                  : `${mobile ? 'Touch' : 'Press'} and hold to ${near.interaction.label}`}
+                  ? `${promptLabel} · ${Math.round(hold.progress * 100)}%`
+                  : `${mobile ? 'Touch' : 'Press'} and hold to ${promptLabel}`}
               </span>
             </button>
           )}

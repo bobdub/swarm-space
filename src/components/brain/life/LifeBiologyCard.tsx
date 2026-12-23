@@ -8,8 +8,10 @@ import {
   enduranceFor,
   ENDURANCE_TIERS,
   HUNGER_SECONDS,
+  GHOST_WAY_BACK,
   LIFE_MAX,
   MEAL_HUNGER,
+  RAW_FOOD_POINTS,
   secondsUntilStarving,
   swimMetresLeft,
   type LifeState,
@@ -55,8 +57,7 @@ export function LifeBiologyCard({ userId, compact = false }: { userId?: string |
       </div>
       {life.ghost ? (
         <div className="rounded-xl border border-cyan-400/30 bg-cyan-400/10 p-3 text-sm text-cyan-100">
-          You are a ghost. Wander as long as you like: tools and building are put away, but you can still gather
-          fruit and honey. Eat anything you have harvested to be reborn at full strength.
+          You are a ghost. Wander as long as you like: tools and building are put away. {GHOST_WAY_BACK}
         </div>
       ) : (
         <div className="space-y-1.5">
@@ -81,7 +82,8 @@ export function LifeBiologyCard({ userId, compact = false }: { userId?: string |
       </div>
       {!compact && (
         <p className="text-xs text-foreground/50">
-          A full belly lasts {formatDuration(HUNGER_SECONDS)} in the Brain (three in-game days). Only cooked meals fill it:{' '}
+          A full belly lasts {formatDuration(HUNGER_SECONDS)} in the Brain (three in-game days). Eating fills it, and heals Health by as much:{' '}
+          🍎 Fruit +{RAW_FOOD_POINTS.food}, 🍯 Honey +{RAW_FOOD_POINTS.honey}, 🥚 raw Egg +{RAW_FOOD_POINTS.egg}, 🐟 raw Fish +{RAW_FOOD_POINTS.fish},{' '}
           {COOKABLE_FOODS.map((f) => `${f.cookedIcon} ${f.label} +${MEAL_HUNGER[f.cooked]}`).join(', ')}. Stamina only drains
           while swimming in deep water and refills out of it.
         </p>

@@ -13,7 +13,7 @@ Code: `src/lib/brain/life/` (pure model `lifeMetrics.ts`, device store `lifeStor
 
 | Metric | Drains | Rate | Refills |
 |---|---|---|---|
-| Hunger | always, while in the Brain | 1000 over 3 in-game days = 3 × `GAME_DAY_SECONDS` ≈ 37 029 s ≈ 0.027 /s | cooked meals |
+| Hunger | always, while in the Brain | 1000 over 3 in-game days = 3 × `GAME_DAY_SECONDS` ≈ 37 029 s ≈ 0.027 /s | food |
 | Stamina | only while `isSwimmingAt` (deep water, not on a deck) | 1000 over the swim range: 25 km = 0.04 /m | full in 10 min out of deep water |
 
 Only *active presence* counts: the driver steps in the Canvas frame loop, a hidden tab draws no frames, and one step covers at most 2 s, so time away from the Brain never empties anyone's belly.
@@ -43,24 +43,29 @@ Lifetime metres swum (saved with the rest of the state) widen the range:
 
 ## Food
 
-Raw food (fruit, honey, raw fish) fills bags, builds and rows boats, but does not satisfy hunger. Cooked meals from the grill do, from the Gathered tab's **Eat** button:
+Eat from the Gathered tab's **Eat** button. Each food fills Hunger and heals Health by the same points (`FOOD_POINTS`), so food is how a hurt player heals. Raw chicken and shark must be cooked first.
 
-| Meal | Hunger |
+| Food | Hunger and Health |
 |---|---|
+| Fruit | +60 |
+| Raw Egg | +80 |
+| Raw Fish | +100 |
+| Honey | +120 |
 | Fried Egg | +250 |
 | Grilled Fish | +400 |
 | Roast Chicken | +550 |
 | Shark Steak | +800 |
 
-Eating on a full belly is refused and spends nothing. Sushi is not in the game yet; when it lands it only needs an entry in `MEAL_HUNGER`.
+Eating with Hunger and Health both full is refused and spends nothing. Sushi is not in the game yet; when it lands it only needs an entry in `MEAL_HUNGER`.
 
 ## Death, ghost and rebirth
 
 1. Health reaches 0 (starvation, drowning, shark, dragon, volcano, or The Raven run out of air, power or heat). Aboard The Raven under way the ghost stays on the ship instead of going to the village (`docs/features/the-raven.md`).
 2. The body is carried to the village circle (`spawnNearSharedVillage`), `u = (0, 0, 0)`, `ghost: true`.
 3. The avatar is drawn spectral: opacity 0.45, cyan-to-violet glow (`GhostTint`).
-4. Tool and weapon swings and building are refused (`applyToolToTarget`, build staging, `PendingBuildsLayer`). Gather tools on nature still work, so fruit, honey and pond fish can be foraged.
+4. Tool and weapon swings and building are refused (`applyToolToTarget`, build staging, `PendingBuildsLayer`). Gather tools on nature still work, so fruit and honey can be foraged with the Wooden Bucket (a free starter tool a ghost can still take in hand), and the pond's rod rack lends to ghosts too.
 5. Eating **any** harvested food (fruit, honey, fish, eggs or a meal) resets `u` to full and clears the ghost.
+6. The village bar always has a free meal for a ghost (`GHOST_BAR_MEAL`, in `BarMenuPanel`): no payment, no bar tab, no mesh needed. Fruit may be green and the hive empty, so this is the way back that never runs out. Every ghost message says so (`GHOST_WAY_BACK`).
 
 There is no permanent death and no time limit on being a ghost.
 

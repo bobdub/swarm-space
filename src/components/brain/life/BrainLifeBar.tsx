@@ -37,7 +37,7 @@ export function BrainLifeBar() {
     return (
       <div className="w-full" data-testid="brain-life-bar" data-ghost="true">
         <div className="h-[5px] w-full animate-pulse rounded-full bg-gradient-to-r from-cyan-400/70 via-violet-400/70 to-cyan-400/70" />
-        <div className="mt-0.5 text-right text-[9px] text-cyan-200/90">Ghost · eat any harvested food to be reborn</div>
+        <div className="mt-0.5 text-right text-[9px] text-cyan-200/90">Ghost · free meal at the village bar</div>
       </div>
     );
   }
