@@ -22,8 +22,9 @@ const fit = fitToGround(frame, s);
 /** Walk straight at the house from 4 m in front of it, starting `r` metres right of the door. */
 function walkIn(r: number, seconds: number) {
   registerDeckSurface(structureDeck('house', frame, s, fit));
-  const p = new UqrcPhysics();
+  // The clock first: the field is made for where the Earth is then.
   setEarthPoseTime(T0); endEarthFrame();
+  const p = new UqrcPhysics();
   const n = siteToNormal(frame, r, -s.halfD - 4);
   const h = BODY_SHELL_RADIUS + Math.max(0, groundElevationAt(n)) + 0.05;
   p.addBody({
@@ -59,7 +60,8 @@ describe('walking up to a house', () => {
   });
 
   it('is held outside by the wall beside the door', () => {
-    const end = walkIn(2, 3);
+    // Long enough to press on the wall, not to drift along it as far as the door.
+    const end = walkIn(2, 1.5);
     expect(end.f).toBeLessThan(-s.halfD - 0.2);
     expect(end.inWall).toBe(0);
   });
