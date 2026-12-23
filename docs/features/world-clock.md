@@ -15,11 +15,29 @@ on The Raven's bridge (beside the door to the galley).
 
 - **Hours are the village's.** 12:00 is noon over the village and the date changes at its midnight. These are
   the hours the villagers and The Raven's timetable keep. The shared epoch (1 January 2026, 00:00 UTC) falls at
-  11:40 on Year 1, Month 1, Day 1. Elsewhere on the planet the sun stands at another height, but the clock
+  11:40 on 1 Felis, Year 1. Elsewhere on the planet the sun stands at another height, but the clock
   still shows village time, so two people can agree on when to meet.
 - **Year Day** is day 365. It belongs to no month.
 - **The Moon** on the clock is the one in the sky. Within a year each phase keeps its day of the month. Year Day
   moves the phases one day earlier every year, so they are never worked out from the date.
+
+## The months
+
+| | Month | Stands for |
+| --- | --- | --- |
+| 1 | Felis | The Cat: curiosity and independence |
+| 2 | Drakon | The Dragon: strength and power |
+| 3 | Phialis | The Flask: creation, knowledge and alchemy |
+| 4 | Corsair | The Pirate Ship: exploration and adventure |
+| 5 | Mortis | Death: endings and transformation |
+| 6 | Olympis | Zeus: authority, thunder and divinity |
+| 7 | Faelune | The Fairy: magic and nature |
+| 8 | Aetheris | The heavens: the unknown and the cosmos |
+| 9 | Noctara | The night: darkness and mystery |
+| 10 | Solvaris | The Sun: light and life |
+| 11 | Lunaris | The Moon: cycles and change |
+| 12 | Eternis | Eternity: timelessness |
+| 13 | Vesperis | Twilight: transitions and the boundary between worlds |
 
 ## How it is built
 

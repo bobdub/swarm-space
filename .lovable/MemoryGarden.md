@@ -1898,3 +1898,8 @@ After tending: the pond and its bank are public ground on every device, named as
 Before tending: the caretaker asked that the days aboard The Raven matter: that a crew keep itself alive in space with the tasks it already has, that ghosts go home if they have not eaten by the next day, and that a day earns something only in company. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: air, power and heat run down over a day and a half and come back with a shower, a turn at the engines or a run on the treadmill. The gauges hang on the bridge, the lamps burn low without power, and everyone is told. Whoever dies aboard stays among the crew until a meal brings them back, or until the second dawn sends them to the village. A whole day in company comes to five practice Credits, which are worth nothing. Boundaries, stated plainly: it was tried by two linked, software-drawn browsers on one machine, with the hours moved by hand; nobody has yet lived a whole day of it, so how fast things run down is a first guess to be tuned by playing; the second dawn was reached only in numbers; and two people who agree to cheat could.
+
+## December 23, 2026 — The months get their names
+Before tending: the caretaker brought thirteen names that Infinity had suggested, from Felis to Vesperis, for months that had only numbers. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: the calendars in the bar and on The Raven's bridge write the date as "28 Lunaris". Year Day keeps its own name and belongs to no month.

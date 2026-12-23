@@ -28,6 +28,12 @@ const DAY_MINUTES = 24 * 60;
 /** Minutes: keeps an exact boundary from rounding down into the minute before. */
 const EDGE = 1e-6;
 
+/** The months in order, first to thirteenth. What each stands for is in `docs/features/world-clock.md`. */
+export const MONTH_NAMES = [
+  'Felis', 'Drakon', 'Phialis', 'Corsair', 'Mortis', 'Olympis', 'Faelune',
+  'Aetheris', 'Noctara', 'Solvaris', 'Lunaris', 'Eternis', 'Vesperis',
+] as const;
+
 export const MOON_PHASES = [
   'New Moon', 'Waxing Crescent', 'First Quarter', 'Waxing Gibbous',
   'Full Moon', 'Waning Gibbous', 'Last Quarter', 'Waning Crescent',
@@ -87,7 +93,7 @@ export function getWorldClock(seconds: number = getEarthPoseTime()): WorldClock 
   };
 }
 
-/** "Month 11, Day 28", or "Year Day". */
+/** "28 Lunaris", or "Year Day". */
 export function worldDateLabel(c: WorldClock): string {
-  return c.month === null ? 'Year Day' : `Month ${c.month}, Day ${c.dayOfMonth}`;
+  return c.month === null ? 'Year Day' : `${c.dayOfMonth} ${MONTH_NAMES[c.month - 1]}`;
 }
