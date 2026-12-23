@@ -1170,6 +1170,8 @@ function MobileJoystick() {
       el.removeEventListener('touchstart', onStart);
       el.removeEventListener('touchmove', onMove);
       el.removeEventListener('touchend', onEnd);
+      // Hidden mid-drag (the build panel or ship log opened): its touchend never comes.
+      onEnd();
     };
   }, []);
   return (
