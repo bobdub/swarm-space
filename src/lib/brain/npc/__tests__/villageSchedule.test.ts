@@ -7,7 +7,11 @@ import {
   getSunDirection,
   quatRotate,
 } from '@/lib/brain/earth';
-import { homeSpot, villageNoonSeconds, villagePlan, villageSolarHour, workDrives } from '../villageSchedule';
+import { buildSteps, homeSpot, villageNoonSeconds, villagePlan, villageSolarHour, villagerClock, workDrives } from '../villageSchedule';
+import { homeFinished, hutPlacement } from '../villageHomes';
+import { HUT_R } from '../villageHomeShape';
+import { DAWN_H, NIGHT_REST_H } from '../villageNeeds';
+import { VILLAGE_FOUNDED_MS } from '../villageArrival';
 import { npcIdForName } from '../npcIdentity';
 import { seedFromString } from '../personalitySeed';
 import { INITIAL_NPCS } from '../seedCommunity';
@@ -127,5 +131,61 @@ describe('npc identity', () => {
     expect(register(make('one')).ok).toBe(true);
     expect(register(make('two'))).toEqual({ ok: false, reason: 'duplicate-id' });
     _resetRegistryForTest();
+  });
+});
+
+describe('everyone is home before they sleep', () => {
+  /** Epoch seconds at which `name`'s own clock reads `hours` since its day 0. */
+  const atOwn = (name: string, hours: number) => {
+    const t0 = villageNoonSeconds();
+    const c = villagerClock(name, t0);
+    return t0 + ((hours - (c.day * 24 + c.hour)) / 24) * GAME_DAY_SECONDS;
+  };
+  const isHome = (v: ReturnType<typeof villager>, t: number) => {
+    // Inside its own finished walls: in bed, at the table or crossing the floor between them.
+    const p = villagePlan(v, t, SPEED);
+    const hut = hutPlacement(v.name);
+    return Math.hypot(p.tx - hut.tx, p.tz - hut.tz) < HUT_R && homeFinished(v.name, t);
+  };
+  // Children born at every hour of the solar day (it turns seven times a real day).
+  const bornSlot = Math.floor(VILLAGE_FOUNDED_MS / 3_600_000) + 60;
+  const children = Array.from({ length: 24 }, (_, i) => `${'ABCDE'[i % 5]}${'ABC'[i % 3]}-${(bornSlot + i).toString(36)}`);
+
+  it('has every villager indoors from full dark to dawn', () => {
+    for (const name of [...INITIAL_NPCS.map((s) => s.name), ...children]) {
+      const v = villager(name);
+      const steps = buildSteps(name);
+      const first = Math.ceil(steps[steps.length - 1].to / 24);
+      for (let day = first; day < first + 14; day++) {
+        for (let h = NIGHT_REST_H; h < 24 + DAWN_H; h += 0.05) {
+          if (!isHome(v, atOwn(name, day * 24 + h))) throw new Error(`${name} is out at ${(h % 24).toFixed(2)} on day ${day}`);
+        }
+      }
+    }
+  });
+
+  it('never rests a newborn outside: it builds until it has a home to sleep in', () => {
+    for (const name of children) {
+      const v = villager(name);
+      const steps = buildSteps(name);
+      const end = steps[steps.length - 1].to;
+      const walk = 0.25; // time to get in through the door
+      const seen = new Set<string>();
+      let prev: { tx: number; tz: number } | null = null;
+      const dt = (0.01 / 24) * GAME_DAY_SECONDS;
+      // The birth hour is the earliest a child can exist, so start there.
+      for (let h = steps[0].from + 0.005; h < steps[0].from + 30; h += 0.01) {
+        const t = atOwn(name, h);
+        const p = villagePlan(v, t, SPEED);
+        if (h < end) { expect(['craft', 'build']).toContain(p.drive); if (p.siteId) seen.add(p.siteId); }
+        else if (p.drive === 'rest' && p.arrived) expect(homeFinished(name, t)).toBe(true);
+        const hour = villagerClock(name, t).hour;
+        if (h > end + walk && (hour >= NIGHT_REST_H || hour < DAWN_H)) expect(isHome(v, t)).toBe(true);
+        // Shifts that run over midnight must not make it jump.
+        if (prev) expect(Math.hypot(p.tx - prev.tx, p.tz - prev.tz)).toBeLessThan(SPEED * dt + 1e-6);
+        prev = p;
+      }
+      expect([...seen]).toEqual(['station:stonecutter', 'station:brickworks', 'station:thatcher']);
+    }
   });
 });

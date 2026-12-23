@@ -13,10 +13,12 @@
  * hunger and fatigue rise and fall through its solar day, and it drinks
  * at a spring when thirsty, eats at home when hungry, works (personality
  * picks the work, hunger turns it toward food), gathers in the village
- * circle at twilight and sleeps at home when it is dark. Until its home
- * is finished it spends its evenings turning raw stock into a home
- * material at the workshop and then building at home
- * (`villageCraftYard.ts`, `villageHomes.ts`).
+ * circle at twilight and is home in bed before it is dark. Until its home
+ * is finished it owes it time (`buildSteps`): turning raw stock into a
+ * home material at the workshop and then building at home
+ * (`villageCraftYard.ts`, `villageHomes.ts`). The founders did that over
+ * three evenings; a villager born here builds straight through from its
+ * birth hour, so it never has to sleep outside.
  *
  * The villager's clock is shifted by up to ±0.4 h and its metabolism is
  * its own, so the village doesn't move in lockstep. Springs, woods and
@@ -41,23 +43,26 @@ import {
 } from '@/lib/brain/earth';
 import { listResourceSites, type ResourceKind } from '@/lib/world/baseResources';
 import { hash01 } from './npcIdentity';
-import { arrivalPoseSeconds } from './villageArrival';
+import { arrivalPoseSeconds, isVillageBorn } from './villageArrival';
 import { digSpot, homePlot } from './villageHomeSlots';
 import { stationWorkSpot, workshopApproach, type StationId } from './villageCraftYard';
 import { HUT_BED_BACK_M, HUT_SETBACK_M } from './villageHomeShape';
 import { alongPath, outsideBar, routeAround, type PathPoint } from './villagePaths';
 import type { NpcDrive, PersonalitySeed } from './npcTypes';
 import {
-  EVENING_CRAFT_H, EVENING_BUILD_H, NIGHT_REST_H,
-  dayNeeds, segmentAt, workDrives, type NeedSegment, type NeedState,
+  EVENING_CRAFT_H, EVENING_BUILD_H, NEED_STEP_H, NIGHT_REST_H,
+  dayNeeds, segmentAt, workDrives, type Duty, type NeedSegment, type NeedState,
 } from './villageNeeds';
 
 export { EVENING_CRAFT_H, EVENING_BUILD_H, NIGHT_REST_H, workDrives };
 
 type Place = 'home' | 'circle' | 'garden' | ResourceKind;
 
-/** Building evenings a home takes: footing and frame, walls, roof. */
+/** Building evenings a founder's home takes: footing and frame, walls, roof. */
 export const BUILD_EVENINGS = 3;
+/** Solar hours a village-born villager crafts, then builds, for each of the three stages. */
+const BORN_CRAFT_H = 0.75;
+const BORN_BUILD_H = 1.25;
 /**
  * Where a daytime crafter works: gathering rock at the biome's boulders,
  * clay and dirt dug beside its own home, fiber at the grass, or sawing
@@ -65,7 +70,7 @@ export const BUILD_EVENINGS = 3;
  */
 type DayCraft = 'stone' | 'clay' | 'fiber' | 'sawpit';
 const DAY_CRAFTS: readonly DayCraft[] = ['stone', 'clay', 'fiber', 'sawpit'];
-/** Station each building evening crafts at, in order: footing, walls, roof. */
+/** Station each building stage crafts at, in order: footing, walls, roof. */
 const BUILD_STATIONS: readonly StationId[] = ['stonecutter', 'brickworks', 'thatcher'];
 /** `siteId` prefix of a villager's own clay dig beside its home. */
 export const DIG_SITE_PREFIX = 'dig:';
@@ -177,16 +182,62 @@ export function firstBuildDay(name: string): number {
   return hour <= EVENING_CRAFT_H ? day : day + 1;
 }
 
-/** Which building evening (0, 1, 2) `day` is for the villager, or null. */
-export function buildEveningIndex(name: string, day: number): number | null {
-  const k = day - firstBuildDay(name);
-  return k >= 0 && k < BUILD_EVENINGS ? k : null;
+/** One craft or build step on a villager's own home, in its clock's hours since day 0. */
+export interface BuildStep {
+  from: number;
+  to: number;
+  drive: 'craft' | 'build';
+  /** 0: footing and frame, 1: walls, 2: roof. */
+  stage: number;
 }
 
-/** Where a craft block works on `day`: a building evening's station, else a daytime craft. */
-function craftWork(name: string, day: number, block: number, duty: boolean): { station: StationId } | { day: DayCraft } {
-  const k = buildEveningIndex(name, day);
-  if (k !== null && duty) return { station: BUILD_STATIONS[k] };
+const _buildSteps = new Map<string, BuildStep[]>();
+
+/**
+ * Every step of building the villager's home, in order. A founder crafts
+ * and builds one stage on each of its first three evenings. A villager
+ * born here works straight through from its birth hour, day or night, so
+ * the home is finished before it first lies down.
+ */
+export function buildSteps(name: string): readonly BuildStep[] {
+  const hit = _buildSteps.get(name);
+  if (hit) return hit;
+  const steps: BuildStep[] = [];
+  const stage = (k: number, craft: number, build: number, end: number) => {
+    steps.push({ from: craft, to: build, drive: 'craft', stage: k }, { from: build, to: end, drive: 'build', stage: k });
+  };
+  if (isVillageBorn(name)) {
+    const { day, hour } = villagerClock(name, arrivalPoseSeconds(name));
+    let at = day * 24 + Math.floor(hour / NEED_STEP_H) * NEED_STEP_H;
+    for (let k = 0; k < BUILD_STATIONS.length; k++) {
+      stage(k, at, at + BORN_CRAFT_H, at + BORN_CRAFT_H + BORN_BUILD_H);
+      at += BORN_CRAFT_H + BORN_BUILD_H;
+    }
+  } else {
+    for (let k = 0; k < BUILD_EVENINGS; k++) {
+      const midnight = (firstBuildDay(name) + k) * 24;
+      stage(k, midnight + EVENING_CRAFT_H, midnight + EVENING_BUILD_H, midnight + NIGHT_REST_H);
+    }
+  }
+  _buildSteps.set(name, steps);
+  return steps;
+}
+
+/** The hours of solar `day` the villager owes its unfinished home. */
+function dutiesOn(name: string, day: number): Duty[] {
+  const midnight = day * 24;
+  return buildSteps(name)
+    .filter((s) => s.to > midnight && s.from < midnight + 24)
+    .map((s) => ({ from: Math.max(0, s.from - midnight), to: Math.min(24, s.to - midnight), drive: s.drive }));
+}
+
+/** Where a craft block works: its building stage's station, else a daytime craft. */
+function craftWork(name: string, seg: NeedSegment, day: number, block: number): { station: StationId } | { day: DayCraft } {
+  if (seg.duty) {
+    const at = day * 24 + seg.start;
+    const step = buildSteps(name).find((s) => at >= s.from && at < s.to);
+    if (step) return { station: BUILD_STATIONS[step.stage] };
+  }
   return { day: DAY_CRAFTS[Math.floor(hash01(`${name}:${day}:${block}:craft`) * DAY_CRAFTS.length)] };
 }
 
@@ -209,8 +260,8 @@ function stationSpot(id: StationId, name: string): Spot {
 
 /** True once the villager's home is finished at solar hour `start` on `day`. */
 function homeDoneAt(name: string, day: number, start: number): boolean {
-  const k = day - firstBuildDay(name);
-  return k >= BUILD_EVENINGS || (k === BUILD_EVENINGS - 1 && start >= NIGHT_REST_H);
+  const steps = buildSteps(name);
+  return day * 24 + start >= steps[steps.length - 1].to;
 }
 
 /** Where the villager rests inside its finished home: behind the hearth, reached through the door. */
@@ -255,7 +306,7 @@ function spotFor(name: string, seg: NeedSegment, day: number, block: number): Sp
   const drive = seg.drive;
   let place: Place = placeFor(drive);
   if (drive === 'craft') {
-    const work = craftWork(name, day, block, seg.duty);
+    const work = craftWork(name, seg, day, block);
     if ('station' in work) return stationSpot(work.station, name);
     if (work.day === 'sawpit') return stationSpot('sawpit', name);
     if (work.day === 'clay') return { ...digSpot(name), siteId: `${DIG_SITE_PREFIX}${name}` };
@@ -291,7 +342,7 @@ function spotFor(name: string, seg: NeedSegment, day: number, block: number): Sp
 
 /** The villager's activities on solar `day`, each started by its most pressing need. */
 export function villagerDay(villager: VillagerRef, day: number): NeedSegment[] {
-  return dayNeeds(villager.name, villager.seed, day, buildEveningIndex(villager.name, day) !== null);
+  return dayNeeds(villager.name, villager.seed, day, dutiesOn(villager.name, day));
 }
 
 /**
@@ -342,4 +393,5 @@ export function villagePlan(villager: VillagerRef, seconds: number, speed: numbe
 /** Test seam. */
 export function _resetVillageScheduleForTest(): void {
   _noonSeconds = null;
+  _buildSteps.clear();
 }

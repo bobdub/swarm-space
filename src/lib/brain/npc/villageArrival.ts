@@ -5,8 +5,9 @@
  * Starter villagers (Aria, Bren, …) all arrived when the village was
  * founded (`VILLAGE_FOUNDED_MS`). A child is named `<A><B>-<slot>` by
  * `reproductionScheduler`, where `slot` is the base-36 epoch hour it was
- * born in, so its arrival is the end of that hour (never before the
- * birth itself). Used to start each villager's home building.
+ * born in, so its arrival is the start of that hour: work on its home is
+ * already under way when it is born, however late in the hour that is.
+ * Used to start each villager's home building.
  */
 import { EARTH_EPOCH_MS } from '@/lib/brain/earth';
 
@@ -29,9 +30,14 @@ export function arrivalMs(name: string): number {
   const m = CHILD_NAME.exec(name);
   if (m) {
     const slot = parseInt(m[1], 36);
-    if (Number.isFinite(slot)) return Math.max(VILLAGE_FOUNDED_MS, (slot + 1) * HOUR_MS);
+    if (Number.isFinite(slot)) return Math.max(VILLAGE_FOUNDED_MS, slot * HOUR_MS);
   }
   return VILLAGE_FOUNDED_MS;
+}
+
+/** True for a villager born in the village rather than one of its founders. */
+export function isVillageBorn(name: string): boolean {
+  return CHILD_NAME.test(name);
 }
 
 /** Arrival on the Earth pose clock (`getEarthPoseTime()` seconds). */
