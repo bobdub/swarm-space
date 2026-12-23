@@ -6,11 +6,13 @@
  *
  * Add a stage at the end when its life is really in the Brain.
  */
-import { LIFE_GENESIS_S } from './constants';
+import { LANDING_S, LIFE_GENESIS_S } from './constants';
 import { POND_GENESIS_S } from './pondFishLife';
 
 export interface EvolutionStage {
   key: string;
+  /** The stage it arose from; null for the first. */
+  from: string | null;
   /** Short name, for the readouts. */
   name: string;
   /** What is new about it. */
@@ -22,12 +24,20 @@ export interface EvolutionStage {
 }
 
 export const EVOLUTION_STAGES: readonly EvolutionStage[] = [
-  { key: 'cell', name: 'Cell', step: 'feeds, divides and mutates', home: 'the open-ocean nurseries', beganAtS: LIFE_GENESIS_S },
-  { key: 'fish', name: 'Fish', step: 'swims, and breeds from two parents', home: 'the village pond', beganAtS: POND_GENESIS_S },
+  { key: 'cell', from: null, name: 'Cell', step: 'feeds, divides and mutates', home: 'the open-ocean nurseries', beganAtS: LIFE_GENESIS_S },
+  { key: 'fish', from: 'cell', name: 'Fish', step: 'swims, and breeds from two parents', home: 'the village pond', beganAtS: POND_GENESIS_S },
+  // Straight from the ocean's cells (`firstWalker.ts`), not from the fish.
+  { key: 'walker', from: 'cell', name: 'First walkers', step: 'leaves the sea and carries itself on land', home: 'the first shore', beganAtS: LANDING_S },
 ];
 
-/** Names up to and including `key`, such as "Cell → Fish". */
+/** The line of stages that leads to `key`, such as "Cell → Fish". */
 export function stagePath(key: string): string {
-  const i = EVOLUTION_STAGES.findIndex((s) => s.key === key);
-  return EVOLUTION_STAGES.slice(0, i + 1).map((s) => s.name).join(' → ');
+  const names: string[] = [];
+  let at = EVOLUTION_STAGES.find((s) => s.key === key);
+  while (at) {
+    names.unshift(at.name);
+    const { from } = at;
+    at = EVOLUTION_STAGES.find((s) => s.key === from);
+  }
+  return names.join(' → ');
 }

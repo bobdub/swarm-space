@@ -28,9 +28,10 @@ describe('the pond fish descend from the base cell', () => {
   });
 
   it('are the second stage of evolution', () => {
-    expect(EVOLUTION_STAGES.slice(0, 2).map((s) => s.key)).toEqual(['cell', 'fish']);
-    expect(EVOLUTION_STAGES[1].beganAtS).toBeGreaterThanOrEqual(EVOLUTION_STAGES[0].beganAtS);
+    expect(EVOLUTION_STAGES.map((s) => s.key)).toEqual(['cell', 'fish', 'walker']);
+    for (let i = 1; i < EVOLUTION_STAGES.length; i++) expect(EVOLUTION_STAGES[i].beganAtS).toBeGreaterThanOrEqual(EVOLUTION_STAGES[i - 1].beganAtS);
     expect(stagePath('fish')).toBe('Cell → Fish');
+    expect(stagePath('walker')).toBe('Cell → First walkers');
   });
 });
 

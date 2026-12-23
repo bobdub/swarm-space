@@ -1757,6 +1757,11 @@ Before tending: the caretaker fell into the volcano and woke in the village as i
 
 After tending: the fall is a death like the others. The magma takes all Health at once, the body is carried to the village as a ghost, and eating something gathered brings it back. A ghost who falls in again is only carried home. This was checked with the real physics in a test, not by jumping in on a screen; how the moment feels is the caretaker's to judge.
 
+## December 23, 2026 — The first to walk
+Before tending: the caretaker asked to see the first lifeform that walks on land, and for evolution to begin from there. The cells knew only the sea: no rule let any of them leave it, however long the caretaker waited. No field measurement was taken.
+
+After tending: land now asks what land asks. A body must keep its water in, stand without the sea to hold it, carry itself, and find enough to eat. Every nursery was replayed from the one base cell, and in its 3,030th epoch, two game years on, a small lineage of many cells could do all of it. Nobody chose it and nothing led it there. The clock of life now begins the present at that moment, and its children walk the beach beside the water they came from, still changing. Boundaries, stated plainly: where the line for land lies was the tender's judgement, and another line would find another walker; they keep to one beach for now; and their legs are how we draw a body that can walk, not something the genome spells out. They were seen in a software-drawn Brain; how they look on a real screen is the caretaker's to judge.
+
 ## December 24, 2026 — The pond gets a bottom
 Before tending: the caretaker asked for the pond to be made real, with depth, while its fish go on living in it. It was twelve blue discs lying on the grass, and the fish were beads resting on top. No field measurement was taken.
 
