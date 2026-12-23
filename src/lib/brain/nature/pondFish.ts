@@ -51,6 +51,19 @@ export function pondFishAt(id: string, homeX: number, homeZ: number, t: number):
 /** How far the body swings to either side as it swims (rad). */
 const SWAY_RAD = 0.16;
 
+/** How grown a fish is at pose time `t` (s), 0–1, from its block's meta. */
+export function fishGrowth(meta: Record<string, unknown> | undefined, t: number): number {
+  const born = meta?.bornAtS, grow = meta?.growS;
+  if (typeof born !== 'number' || typeof grow !== 'number' || !(grow > 0)) return 1;
+  return Math.min(1, Math.max(0, (t - born) / grow));
+}
+
+/** Size it is drawn at: a fry starts at a quarter, a heavier line grows bigger. */
+export function fishScale(meta: Record<string, unknown> | undefined, t: number): number {
+  const mass = typeof meta?.bodyMass === 'number' ? meta.bodyMass : 0.35;
+  return (0.8 + 0.6 * mass) * (0.25 + 0.75 * fishGrowth(meta, t));
+}
+
 /** What a fish's block tells about it. */
 export interface FishHome {
   id: string;
