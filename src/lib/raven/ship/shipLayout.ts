@@ -156,10 +156,12 @@ export const STEW_POT_Z = -6.5;
 /** The sink, with drinking water at its tap. */
 export const SINK_Z = -8.5;
 /** Things to do aboard: stand within `reach` (m) of the spot, facing it, and hold. */
-export type StationId = 'pilot' | 'eat' | 'exercise' | 'shower' | 'engine' | 'home' | 'stew' | 'water' | 'morning';
+export type StationId = 'pilot' | 'eat' | 'exercise' | 'shower' | 'engine' | 'home' | 'stew' | 'water' | 'morning' | 'calendar';
 /** The bridge clock, on the starboard side of the door to the galley, and the board of gauges on the other. */
 export const BRIDGE_CLOCK = { x: 1.72, y: 2.05, z: BULKHEADS[0] - BULKHEAD_T / 2 - 0.05 } as const;
 export const GAUGE_BOARD = { x: -1.72, y: 2.05, z: BRIDGE_CLOCK.z, width: 0.95, height: 0.72 } as const;
+/** The crew's calendar, on the galley side of the wall the bridge clock hangs on. */
+export const CREW_CALENDAR = { x: 2.35, y: 1.85, z: BULKHEADS[0] + BULKHEAD_T / 2 + 0.03, width: 2.1 } as const;
 /** The button beside the back door that takes you home to the village. */
 export const HOME_BUTTON = { x: RAMP_HALF + 0.55, y: 1.35 } as const;
 export const STATIONS: ReadonlyArray<{ id: StationId; x: number; y: number; z: number; reach: number }> = [
@@ -171,6 +173,7 @@ export const STATIONS: ReadonlyArray<{ id: StationId; x: number; y: number; z: n
   { id: 'shower', x: -3.4, y: 1.9, z: 13.5, reach: 1.7 },
   { id: 'engine', x: VALVES.x0, y: 1.7, z: 12.9, reach: 1.6 },
   { id: 'morning', x: BRIDGE_CLOCK.x, y: 1.6, z: BRIDGE_CLOCK.z, reach: 1.8 },
+  { id: 'calendar', x: CREW_CALENDAR.x, y: 1.4, z: CREW_CALENDAR.z, reach: 1.9 },
   { id: 'home', x: HOME_BUTTON.x, y: HOME_BUTTON.y + 0.45, z: STERN_Z - 0.05, reach: 1.5 },
 ];
 /** Panels on the engine room's side of the shower wall: life support forward, the engines aft. */
