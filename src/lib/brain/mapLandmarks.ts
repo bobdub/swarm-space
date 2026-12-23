@@ -13,8 +13,11 @@ import { FIRE_PIT_ID } from './prefabHouseCatalog';
 import { getHens } from './land/chickens';
 import { isFireLit } from '@/lib/world/fireStore';
 import { dragonHabitat } from './dragons';
+import { landHoldings, tangentToNormal } from '@/lib/world/landFences';
+import { landClaimsVersion } from '@/lib/world/landClaimsStore';
+import { loadLandPlots } from '@/lib/world/landPlots';
 
-export type LandmarkKind = 'home' | 'volcano' | 'bar' | 'firePit' | 'hive' | 'nest' | 'mountain' | 'dragonRoost';
+export type LandmarkKind = 'home' | 'volcano' | 'bar' | 'firePit' | 'hive' | 'nest' | 'mountain' | 'dragonRoost' | 'land';
 
 export interface MapLandmark {
   kind: LandmarkKind;
@@ -46,6 +49,23 @@ export function blockLocalNormal(b: Pick<BuilderBlock, 'anchorPeerId' | 'rightOf
 /** Earth-local normal of home: the shared village, where everyone spawns. */
 export function getHomeNormal(): Vec3 {
   return getEarthLocalSiteFrame(SHARED_VILLAGE_ISLAND_ANCHOR).normal;
+}
+
+let ownLandCache: { key: string; marks: MapLandmark[] } | null = null;
+
+/** One marker for each separate piece of land `ownerId` holds. */
+export function getOwnLandLandmarks(ownerId: string): MapLandmark[] {
+  const plots = loadLandPlots();
+  const key = `${ownerId}|${landClaimsVersion()}|${plots.length}`;
+  if (ownLandCache?.key !== key) {
+    ownLandCache = {
+      key,
+      marks: landHoldings(plots.filter((p) => p.ownerId === ownerId)).map((h) => ({
+        kind: 'land', key: `land:${h.key}`, n: tangentToNormal(h.centre.tx, h.centre.tz), label: 'Your land',
+      })),
+    };
+  }
+  return ownLandCache.marks;
 }
 
 /** Every landmark currently in the world. Each source is best-effort. */
