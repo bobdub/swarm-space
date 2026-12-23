@@ -21,7 +21,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { toast } from 'sonner';
-import { RavenPanel } from './RavenPanel';
 import { RavenShip } from './ship/RavenShip';
 import { ShipLife } from './ship/ShipLife';
 import { RopePanel, Ropes } from './ship/Ropes';
@@ -30,15 +29,18 @@ import { EpisodeCinema } from './ship/EpisodeCinema';
 import { TavernDoorAshore } from './ship/TavernDoorAshore';
 import { CrewCard, PostPanel, ReturnCard, SleepPanel, StrandedCard, useCrewWatch } from './ship/CrewHud';
 import { ShipDayCard } from './ship/ShipDayCard';
+import { ShipLogPanel } from './ship/ShipLogPanel';
 import { useSurvival } from './ship/useSurvival';
 import { cabinScene } from '@/lib/raven/boarding';
 import { usePrefs } from '@/lib/raven/prefs';
 import { statusMessage } from '@/lib/raven/useShipLog';
-import { useVoyage, type UseVoyage } from '@/lib/raven/useVoyage';
+import { playerStore, useVoyage, type UseVoyage } from '@/lib/raven/useVoyage';
+import { CrewChatLog } from '@/lib/raven/ship/crewChatLog';
 import { CrewMind } from '@/lib/raven/ship/crewMind';
 import { watchGame } from '@/lib/raven/ship/gameMoments';
 import { getRaven, inCompany, isOnRope, isPilotingRaven, launchRaven, subscribeRaven, type RavenFlight } from '@/lib/raven/ship/flight';
-import { ShipDayLog } from '@/lib/raven/ship/shipDay';
+import { ShipDayLog, TASKS } from '@/lib/raven/ship/shipDay';
+import { recordTask } from '@/lib/raven/ship/shipStory';
 import { Purse } from '@/lib/raven/ship/purse';
 import { isOnlinePlay } from '@/lib/world/playMode';
 import { goToTavern } from '@/lib/raven/ship/tavernDoor';
@@ -57,6 +59,8 @@ export interface RavenHost {
   log: UseVoyage;
   /** What the crew have learned from this player. */
   mind: CrewMind;
+  /** What they and this player have written to each other. */
+  chats: CrewChatLog;
   /** This player's day aboard. */
   day: ShipDayLog;
   /** The Credits their day aboard has paid. */
@@ -80,13 +84,15 @@ export function useRavenHost(variant: BrainVariant, userId: string | null, guest
   const enabled = useMemo(() => isRavenEnabled(variant), [variant]);
   const voyageLog = useVoyage(enabled ? userId : null);
   const mind = useMemo(() => new CrewMind(enabled ? userId : null), [enabled, userId]);
+  const chats = useMemo(() => new CrewChatLog(enabled ? userId : null), [enabled, userId]);
   const day = useMemo(() => new ShipDayLog(enabled ? userId : null), [enabled, userId]);
   const purse = useMemo(() => new Purse(enabled && !guest ? userId : null), [enabled, guest, userId]);
   const { reset } = voyageLog;
   const resetAll = useCallback(async () => {
     mind.forget();
+    await chats.forget();
     await reset();
-  }, [mind, reset]);
+  }, [mind, chats, reset]);
   const log = useMemo(() => ({ ...voyageLog, reset: resetAll }), [voyageLog, resetAll]);
   const [logOpen, setLogOpen] = useState(false);
   const openLog = useCallback(() => setLogOpen(true), []);
@@ -117,6 +123,17 @@ export function useRavenHost(variant: BrainVariant, userId: string | null, guest
     }, unpaid);
   }), [day, purse]);
 
+  // It also lights a star, and a day with every task done moves the story on.
+  const { dispatch, owner } = log;
+  useEffect(() => day.onDone((task) => {
+    const done = TASKS.find((t) => t.id === task);
+    if (!done) return;
+    const all = TASKS.every((t) => day.get()?.done.includes(t.id));
+    const { clue, finale, offer } = recordTask(() => playerStore(owner).getSnapshot().voyage, dispatch, done.label, all);
+    if (all) toast.success('Every task done today', { id: 'raven-goal', description: finale ?? clue ?? (offer ? 'Captain Otto wants a heading from you. He is in the ship log.' : 'A new goal comes at dawn.') });
+    else if (offer) toast.message('Captain Otto wants a heading from you', { id: 'raven-goal', description: 'He is in the ship log.' });
+  }), [day, dispatch, owner]);
+
   // Checking off the crew's calendar pays the one whose mark stands.
   useEffect(() => {
     const look = () => {
@@ -144,7 +161,7 @@ export function useRavenHost(variant: BrainVariant, userId: string | null, guest
     };
   }, [enabled, mind]);
 
-  return { enabled, log, mind, day, purse, logOpen, openLog, closeLog, screenOn, openScreen, closeScreen };
+  return { enabled, log, mind, chats, day, purse, logOpen, openLog, closeLog, screenOn, openScreen, closeScreen };
 }
 
 /** The Raven, once she is in the world. */
@@ -278,6 +295,7 @@ function Hud({ raven, host, flying, mobile, toVillage }: { raven: RavenFlight; h
  */
 export function RavenLog({ host }: { host: RavenHost }) {
   const { log, logOpen, closeLog } = host;
+  const raven = useRaven();
   useEffect(() => {
     if (!logOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -296,33 +314,27 @@ export function RavenLog({ host }: { host: RavenHost }) {
       className="absolute inset-x-0 bottom-0 z-[80] flex h-[55%] flex-col rounded-t-xl border border-[#4a3a26] bg-[#120e0b]/95 text-[#f6ecd9] md:inset-x-auto md:bottom-3 md:right-3 md:top-20 md:h-auto md:w-[26rem] md:rounded-xl"
     >
       <div className="flex items-center justify-between border-b border-[#4a3a26] py-1 pl-4 pr-1">
-        <strong className="text-[#e9a94c]">On the bridge</strong>
+        <strong className="text-[#e9a94c]">Ship log</strong>
         <button type="button" onClick={closeLog} className="min-h-11 rounded-lg px-3 text-[#d2bf9f] hover:text-[#f6ecd9]">
           Close
         </button>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">
-        {message && (
-          <p role={log.status === 'loading' ? 'status' : 'alert'} className="mb-2 rounded-lg bg-black/40 px-3 py-2 text-sm">
-            {message}
-            {log.status === 'save-error' && (
-              <button type="button" onClick={log.retry} className="ml-2 underline">
-                Try again
-              </button>
-            )}
-          </p>
-        )}
-        {log.voyage && (
-          <RavenPanel
-            voyage={log.voyage}
-            onAction={log.dispatch}
-            layout="aboard"
-            room="bridge"
-            storage={log.status === 'temporary' ? 'demo' : 'private'}
-            onReset={log.reset}
-          />
-        )}
-      </div>
+      {message && (
+        <p role={log.status === 'loading' ? 'status' : 'alert'} className="m-3 mb-0 rounded-lg bg-black/40 px-3 py-2 text-sm">
+          {message}
+          {log.status === 'save-error' && (
+            <button type="button" onClick={log.retry} className="ml-2 underline">
+              Try again
+            </button>
+          )}
+        </p>
+      )}
+      {log.voyage && raven && (
+        <ShipLogPanel
+          raven={raven} day={host.day} mind={host.mind} chats={host.chats}
+          voyage={log.voyage} onAction={log.dispatch} onReset={log.reset} saved={log.status !== 'temporary'}
+        />
+      )}
     </aside>
   );
 }

@@ -9,7 +9,28 @@ From the ramp, one doorway after another: engine room, bunks (seven), galley, br
 engine room is the shower, and the galley's port side is a small gym. The crew stand about
 in them. Walk up to someone and hold E (or press and hold the prompt) until the ring
 fills to talk, the same way you raise a building. On the bridge, the **ship log** stand opens the
-voyage: everyday goals that earn stars and move the story on. Walking away closes it.
+day's goal, a chat with each of the crew and the story so far. Walking away closes it.
+
+## The ship log
+
+- **The goal** is to complete all seven of the day's tasks. It is new every ship's day, at dawn, and each day another of
+  the crew sets it. There is nothing to tick: a task counts when you do it at its place aboard. The morning check-in pays too,
+  but needs a crewmate, so it is not part of the goal.
+- **The crew** are listed under it: Captain Otto, Mike, Bob, Roger, Robert, Lord Edworthy, Dan, Storyella and Death. Choose
+  one and write to them. Each says hello and tells you how things stand, and you can ask where you are, what is left
+  to do today, how the story goes, what the ship is short of, who is aboard, the time, or anything you like. Their facts
+  are read from the ship at that moment; their manner is written. They are characters, not a language model, so they
+  understand simple questions and say so when they don't.
+- **They learn from it.** If they don't understand you, what you ask next teaches them what those words meant. What you
+  ask one of them most is what they lead with next time. They remember your name, what you say you like and what you ask
+  them to remember, and tell each other. "What do you know about me?" shows it, and "forget everything" erases it.
+- **The story** moves with the work: every task lights a star, and the first few bring Captain Otto's choice of heading.
+  After that, each day with all seven tasks done turns up the next clue, and three clues end a chapter.
+- Chatting here is not the day's "Talk to one of the crew": for that you walk up to them.
+- Someone who writes that they want to harm themselves is answered out of character and shown where to find real help.
+
+The everyday goals that were ticked by hand ("Get out of bed", "Start work"), their demo tokens and goals of your own are no
+longer in the log. Stars and story earned with them are kept.
 
 ## The tavern door
 
@@ -29,7 +50,7 @@ the door to the pub's counter, and the lamp over it turns green. Only you see yo
 
 On the forward wall of the starboard bunk room, across from the star chart, a screen plays Dude, Where's My Wallet?
 over the whole window: every episode, oldest first. **Back to the ship** or Esc closes it and stops the episode.
-It is also in the ship log, under **Watch DWMW**. Watching is just for you: it is not shared like the pub's screen
+Watching is just for you: it is not shared like the pub's screen
 upstairs, nothing about it is saved, and it earns nothing.
 
 ## Flying her
@@ -202,9 +223,9 @@ seconds later, once that is settled.
 ## Good to know
 
 - **Where:** the public village (`/brain`) only, not project hubs or live-chat rooms.
-- **Shared:** the ship and where everyone stands aboard are the same for all players. Your goals, the
+- **Shared:** the ship and where everyone stands aboard are the same for all players. Your chats, the
   day aboard, the stars on the bunk room's chart, the console lamps and Botty's chest are your own and only you see them.
-- **Private:** goals and progress are encrypted in this browser's own storage, one save per account.
+- **Private:** your story and your chats with the crew are encrypted in this browser's own storage, one save per account.
   They are not posted, synced to peers or learned by Infinity, and they do not follow an account to
   another device. The device key is not tied to the account password, so someone with access to the
   same browser profile could reach them.
@@ -214,9 +235,10 @@ seconds later, once that is settled.
   subjects you ask for more about or walk away from. The network picks the subject; the words are written
   (`crewMindLines.ts`). It is saved in this browser per account, unencrypted, and is never sent to peers.
   Each subject also leaves a small trace in this device's UQRC field, as every learning event does.
-  Ship log goals are never fed in, a Shy Node teaches the crew nothing, and resetting the voyage makes
+  Of the ship log's chats it is told only which of these subjects you brought up; the words stay in the encrypted
+  record (`crewChatLog.ts`). A Shy Node teaches the crew nothing, and resetting the voyage makes
   them forget. Two players' crews therefore know different things.
-- **The voyage's own rewards are simulated.** Stars and goals never touch Credits, SWARM or the ledger. Only the ship's daily tasks pay (see "Credits").
+- **Stars are only stars.** They never touch Credits, SWARM or the ledger. Only the ship's daily tasks pay (see "Credits").
 - **The call carries on.** Going aboard is only walking; the voice room never changes.
 - **YouTube** loads only when someone presses play on the DWMW screen.
 
@@ -244,6 +266,9 @@ seconds later, once that is settled.
 - `src/lib/raven/ship/spaceChart.ts`: what the map shows off the Earth; drawn by `src/components/brain/spaceMapDraw.ts` in `MiniMapHUD.tsx`.
 - `src/lib/raven/ship/purse.ts`: what a day pays and when. It pays only through `awardTaskCredits` in `src/lib/credits.ts`.
 - `src/lib/raven/ship/shipDay.ts`: the hours (`shipClock`), the tasks and the food, one save per account on this device.
+- `src/lib/raven/ship/shipStory.ts`: the day's goal, and how a task done moves the voyage's story, through the voyage's own rules.
+- `src/lib/raven/ship/crewChat.ts`: what a message is about, what each of the crew answers and what they learn. The facts come
+  from `shipNews.ts`; the record is `crewChatLog.ts`, encrypted by `save.ts` beside the voyage.
 - `src/lib/brain/footing.ts`: standing on something other than the Earth. A footing has its own frame, its own
   up and its own gravity, and the physics steps a body inside it. The Moon is one, always; the ship is one while
   she carries her own gravity (`ShipPose.origin` is set). The camera, the avatars and the shadows ask it which
@@ -268,7 +293,9 @@ Not yet: the tavern chapter's story (the floorboard and its clues) is still told
 
 ## Where the code comes from
 
-The voyage game (goals, story, ship log) is developed in [`bobdub/the-raven`](https://github.com/bobdub/the-raven).
+The voyage's rules, story and characters are developed in [`bobdub/the-raven`](https://github.com/bobdub/the-raven).
+The ship log is Swarm Space's own (`ShipLogPanel.tsx`): the imported `RavenPanel.tsx` and its hand-ticked goals are still
+copied, for the sync to work, but no longer shown.
 The last imported source commit and exact shared paths are in `scripts/raven-sync.manifest.json`.
 Use [Raven sync proposals](raven-sync.md) for updates, not a whole-directory copy. The Swarm-owned
 ship directories, `RavenLayer.tsx`, the feature flag and the local licence must remain as they are;
