@@ -45,16 +45,22 @@ export function bindWaterReflection(medium: ReflectiveMedium = SEA_WATER) {
       .replace('#include <common>', `#include <common>
         varying vec3 vWrPos;
         ${WATER_REFLECTION_GLSL}`)
-      .replace('#include <opaque_fragment>', `{
-          vec4 wr = waterReflection(vWrPos, seaLocalNormal, seaTrueNormal, vSeaDist);
-          // The celestial ray's glint (solar by day, lunar by night) rides
-          // on top of the reflected sky; in a shadow the scene's light has
-          // already removed it.
-          outgoingLight = mix(outgoingLight - reflectedLight.directSpecular, wr.rgb, wr.a)
-            + reflectedLight.directSpecular;
-          diffuseColor.a = mix(diffuseColor.a, 1.0, wr.a);
-        }
-        #include <opaque_fragment>`);
+      .replace('#include <opaque_fragment>', `
+        // The surface only reflects: Fresnel's share of the ray's light, and
+        // the celestial ray's glint, which a shadow has already removed.
+        // The rest of the light goes in, and what lies below answers for it
+        // (waterOptics.ts), so nothing else is drawn here.
+        vec4 wr = waterReflection(vWrPos, seaLocalNormal, seaTrueNormal, vSeaDist);
+        vec3 wrGlint = reflectedLight.directSpecular;
+        outgoingLight = wr.rgb;
+        diffuseColor.a = 1.0;
+        #include <opaque_fragment>`)
+      .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>
+        #if defined( TONE_MAPPING )
+          wrGlint = toneMapping(wrGlint);
+        #endif
+        // Weighted for a One / OneMinusSrcAlpha blend: the glint adds.
+        gl_FragColor = vec4(gl_FragColor.rgb * wr.a + linearToOutputTexel(vec4(wrGlint, 1.0)).rgb, wr.a);`);
   }
 
   const camWorld = new THREE.Vector3();

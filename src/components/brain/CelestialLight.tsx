@@ -21,6 +21,7 @@ import {
   StrainLatch,
   sunShadowActive,
 } from '@/lib/brain/sunShadow';
+import { markSubmerged, updateUnderwater } from './sea/underwaterBinding';
 import { celestialRayUniforms, markSunShadows, sunShadowUniforms } from './sunShadowBinding';
 
 const SUN_LIGHT_COLOR = COSMO_COMPOUNDS.sun.color;
@@ -110,6 +111,8 @@ export function CelestialLight() {
       .set(_moonLinear.r, _moonLinear.g, _moonLinear.b)
       .multiplyScalar(MOONLIGHT_INTENSITY * ray.moonOutput * GROUND_GAIN);
 
+    updateUnderwater(camera.position, ray);
+
     const dir = dirRef.current;
     if (!dir) return;
     // Aim from the active body toward what the camera sees, so the light's
@@ -127,7 +130,7 @@ export function CelestialLight() {
 
     // New bodies take their place in the light.
     markIn.current -= dt;
-    if (markIn.current <= 0) { markIn.current = MARK_EVERY_S; markSunShadows(scene); }
+    if (markIn.current <= 0) { markIn.current = MARK_EVERY_S; markSunShadows(scene); markSubmerged(scene, camera.position); }
 
     // Trace the rays only while there is light to block.
     const resting = latch.step(dt, renderGovernor.pressure() === 'strained');
