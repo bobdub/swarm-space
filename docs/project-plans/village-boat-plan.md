@@ -196,7 +196,7 @@ measured sea wind, target 6–9 m/s in a normal wind.
   with `spendMaterials({ food: 1 })` (`materials.ts`; Food = N atoms in
   `harvestedInventory.ts`) on the rower's device. A small Food meter beside the
   oars. At 0 Food the oars stop pushing: "Out of food: gather fruit, fish or
-  honey." Fish can be gathered from the deck with a bucket.
+  honey." Fish are caught with a rod, never a bucket.
 
 ### 5. Controls (`src/components/brain/sea/ShipWheel.tsx`, new)
 

@@ -2018,7 +2018,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       try {
         toast.message('You became a ghost', {
           id: 'life-death',
-          description: `${why} You were carried back to the village circle. Tools and building are put away; gather fruit, honey or fish and eat it to be reborn.`,
+          description: `${why} You were carried back to the village circle. Tools and building are put away; gather fruit or honey and eat it to be reborn.`,
           duration: 10_000,
         });
       } catch { /* ignore */ }

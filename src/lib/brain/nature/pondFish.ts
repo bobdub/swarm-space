@@ -1,7 +1,7 @@
 /**
  * pondFish — where a pond fish swims, on the shared Earth clock.
  *
- * Each fish keeps to a home spot (its block, which the bucket and every
+ * Each fish keeps to a home spot (its block, which every
  * other rule reads) and wanders round it on a slow closed-form path, so
  * every peer sees it in the same place and nothing is sent. It stays in
  * the water by construction: its path never leaves `FISH_RANGE_M` of the
