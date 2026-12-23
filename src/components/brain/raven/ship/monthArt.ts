@@ -3,6 +3,7 @@
  * calendar. Each is drawn from shapes on a 100 by 100 square, so the same
  * picture is sharp as a small tile and as the large one over the days.
  */
+import { CONSTELLATIONS } from '@/lib/brain/constellations';
 import type { MONTH_NAMES } from '@/lib/time/worldClock';
 
 export type MonthName = (typeof MONTH_NAMES)[number];
@@ -243,36 +244,27 @@ function heavens(g: G) {
   fill(g, '#ffffff', 'M0 89L100 89L100 100L0 100Z');
 }
 
-/**
- * Draco's main stars, [x, y, size], placed from their true positions in the
- * sky (J2000, stereographic) and turned so that the head is uppermost: the
- * four of the head from Grumium round, then down the body to the tail's tip.
- */
-const DRACO = [
-  [19, 42.2, 3.6], [16.7, 48.7, 3.2], [11.1, 50.5, 4.4], [8, 42.7, 5],
-  [41.3, 24.3, 6], [48.3, 19.5, 5], [50.6, 34.2, 5], [38.7, 48.9, 6], [34.7, 61.3, 6.5],
-  [32.3, 69, 4.5], [38.6, 76.3, 6], [60.2, 80.5, 5.5], [80.8, 76.4, 5], [92, 77.6, 5],
-] as const;
+/** The dragon the world's own night sky has, from the chart that the bar's board and the star hunt use too. */
+const DRAGON = CONSTELLATIONS.find((c) => c.id === 'dragon')!;
 
 function night(g: G) {
-  glow(g, '120,90,220', 0.55, 30, 42, 42);
-  glow(g, '60,130,220', 0.45, 66, 66, 36);
-  const through = (stars: ReadonlyArray<(typeof DRACO)[number]>) => `M${stars.map(([x, y]) => `${x} ${y}`).join('L')}`;
-  const head = `${through(DRACO.slice(0, 4))}Z`;
-  const body = through([DRACO[0], ...DRACO.slice(4)]);
+  glow(g, '120,90,220', 0.55, 36, 40, 42);
+  glow(g, '60,130,220', 0.45, 68, 62, 36);
+  // From the chart's degrees, north up, to the picture.
+  const stars = DRAGON.stars.map(({ x, y, mag }) => ({ x: 50.9 + x * 3.4, y: 66 - y * 3.4, r: 2.6 + mag * 4 }));
+  const lines = DRAGON.lines.map(([from, to]) => `M${stars[from].x} ${stars[from].y}L${stars[to].x} ${stars[to].y}`);
   // The dragon himself, faintly, behind his stars.
-  line(g, 'rgba(120,170,255,0.2)', 8, body, head);
-  fill(g, 'rgba(120,170,255,0.2)', head);
-  line(g, 'rgba(190,210,255,0.75)', 1.2, body, head);
-  for (const [x, y, r] of DRACO) star(g, '#ffffff', x, y, r);
+  line(g, 'rgba(120,170,255,0.2)', 7, lines.join(''));
+  line(g, 'rgba(190,210,255,0.8)', 1.2, ...lines);
+  for (const { x, y, r } of stars) star(g, '#ffffff', x, y, r);
   // A falling star.
-  const tail = g.createLinearGradient(95, 12, 70, 36);
+  const tail = g.createLinearGradient(96, 5, 74, 22);
   tail.addColorStop(0, 'rgba(255,240,180,0)');
   tail.addColorStop(1, '#fff0b4');
   g.fillStyle = tail;
-  g.fill(new Path2D('M96 11L69 33.5L72 37Z'));
-  star(g, '#fff6cf', 70, 36, 8);
-  for (const [x, y, r] of [[10, 14, 1.3], [26, 24, 1], [30, 9, 1.6], [66, 14, 1.2], [90, 40, 1.6], [84, 58, 1.1], [14, 76, 1.5], [22, 90, 1], [58, 92, 1.5], [88, 91, 1.1], [62, 56, 1.2], [52, 62, 0.9]] as const) oval(g, '#dfe7ff', x, y, r);
+  g.fill(new Path2D('M97 4L73 19.5L75.5 23Z'));
+  star(g, '#fff6cf', 74, 21.5, 7);
+  for (const [x, y, r] of [[10, 14, 1.3], [24, 22, 1], [32, 9, 1.6], [58, 12, 1.2], [90, 32, 1.4], [12, 40, 1.1], [14, 90, 1.5], [30, 92, 1], [56, 91, 1.5], [88, 88, 1.1], [80, 74, 1.2], [26, 58, 0.9]] as const) oval(g, '#dfe7ff', x, y, r);
 }
 
 function sun(g: G) {

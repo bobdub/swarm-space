@@ -33,7 +33,7 @@ on The Raven's bridge (beside the door to the galley).
 | 6 | Olympis | Zeus: authority, thunder and divinity | A volcano |
 | 7 | Faelune | The Fairy: magic and nature | A fairy |
 | 8 | Aetheris | The heavens: the unknown and the cosmos | Infinity in the sky, above the clouds |
-| 9 | Noctara | The night: darkness and mystery | The stars of Draco, the dragon |
+| 9 | Noctara | The night: darkness and mystery | The Dragon constellation, as on the chart in the bar |
 | 10 | Solvaris | The Sun: light and life | The Sun |
 | 11 | Lunaris | The Moon: cycles and change | The Moon |
 | 12 | Eternis | Eternity: timelessness | A brain |
