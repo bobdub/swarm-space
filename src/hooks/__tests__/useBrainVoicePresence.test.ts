@@ -54,6 +54,12 @@ describe('walking presence stays out of React', () => {
     expect(seen).toEqual([1, 2, 3]);
     expect(result.current.getPeerPresence('peer-a')?.position).toEqual([2, 0, 0]);
 
+    // Becoming a ghost and being reborn are roster changes.
+    act(() => { presenceHandler?.({ ...presence(3.2, [2, 0, 0]), ghost: true }); });
+    expect(result.current.participants[0].ghost).toBe(true);
+    act(() => { presenceHandler?.(presence(3.4, [2, 0, 0])); });
+    expect(result.current.participants[0].ghost).toBeUndefined();
+
     // A new avatar is a roster change.
     act(() => { presenceHandler?.(presence(4, [2, 0, 0], 'cat')); });
     expect(result.current.participants).not.toBe(roster);

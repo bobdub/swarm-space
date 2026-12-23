@@ -36,6 +36,18 @@ describe('Brain presence positions', () => {
     expect(b?.local).toEqual([4, 5, 6]);
   });
 
+  it('carries the ghost flag, and only a real true', () => {
+    const a = makeMesh('A', ['B']);
+    startSignalingBridge(a.mesh as never);
+    announceJoinRoom('brain', 'uA', 'A');
+    const t0 = Date.now();
+    const ghostOf = () => getRoomPresences('brain').find((p) => p.peerId === 'B')?.ghost;
+    a.deliver('B', { msgType: 'presence', from: 'B', roomId: 'brain', ts: t0, data: { ghost: true } });
+    expect(ghostOf()).toBe(true);
+    a.deliver('B', { msgType: 'presence', from: 'B', roomId: 'brain', ts: t0 + 1, data: { ghost: 'yes' } });
+    expect(ghostOf()).toBeUndefined();
+  });
+
   it('a late relayed copy never moves an avatar back', () => {
     const a = makeMesh('A', ['B', 'C']);
     startSignalingBridge(a.mesh as never);
