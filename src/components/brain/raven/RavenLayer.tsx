@@ -25,6 +25,8 @@ import { RavenPanel } from './RavenPanel';
 import { RavenShip } from './ship/RavenShip';
 import { ShipLife } from './ship/ShipLife';
 import { PilotControls } from './ship/PilotControls';
+import { EpisodeCinema } from './ship/EpisodeCinema';
+import { TavernDoorAshore } from './ship/TavernDoorAshore';
 import { CrewCard, PostPanel, ReturnCard, SleepPanel, StrandedCard, useCrewWatch } from './ship/CrewHud';
 import { ShipDayCard } from './ship/ShipDayCard';
 import { cabinScene } from '@/lib/raven/boarding';
@@ -35,6 +37,7 @@ import { CrewMind } from '@/lib/raven/ship/crewMind';
 import { watchGame } from '@/lib/raven/ship/gameMoments';
 import { getRaven, isPilotingRaven, launchRaven, subscribeRaven, type RavenFlight } from '@/lib/raven/ship/flight';
 import { ShipDayLog } from '@/lib/raven/ship/shipDay';
+import { goToTavern } from '@/lib/raven/ship/tavernDoor';
 import type { StationId } from '@/lib/raven/ship/shipLayout';
 import { ravenDeck, shipFooting } from '@/lib/raven/ship/shipDeck';
 import { registerFooting } from '@/lib/brain/footing';
@@ -55,6 +58,10 @@ export interface RavenHost {
   logOpen: boolean;
   openLog: () => void;
   closeLog: () => void;
+  /** Is DWMW playing over the view? */
+  screenOn: boolean;
+  openScreen: () => void;
+  closeScreen: () => void;
 }
 
 /** One hook call in the scene: the switch, the save and whether the ship log is open. */
@@ -72,6 +79,9 @@ export function useRavenHost(variant: BrainVariant, userId: string | null): Rave
   const [logOpen, setLogOpen] = useState(false);
   const openLog = useCallback(() => setLogOpen(true), []);
   const closeLog = useCallback(() => setLogOpen(false), []);
+  const [screenOn, setScreenOn] = useState(false);
+  const openScreen = useCallback(() => setScreenOn(true), []);
+  const closeScreen = useCallback(() => setScreenOn(false), []);
 
   // A new day when the player comes back to the tab.
   const { refreshDay } = log;
@@ -99,7 +109,7 @@ export function useRavenHost(variant: BrainVariant, userId: string | null): Rave
     };
   }, [enabled, mind]);
 
-  return { enabled, log, mind, day, logOpen, openLog, closeLog };
+  return { enabled, log, mind, day, logOpen, openLog, closeLog, screenOn, openScreen, closeScreen };
 }
 
 /** The Raven, once she is in the world. */
@@ -164,17 +174,26 @@ export function RavenWorld({ host, selfId, busy, toVillage }: { host: RavenHost;
     toast.message('You are back in the village', { id: 'raven-home', description: alone ? 'With nobody aboard, The Raven will fly herself home.' : undefined });
   }, [toVillage]);
 
+  const tavern = useCallback(() => {
+    const shut = goToTavern(selfId);
+    if (shut) toast.message(shut, { id: 'raven-door' });
+  }, [selfId]);
+
   if (!raven) return null;
   return (
-    <group ref={earthRef}>
-      <group ref={shipRef}>
-        <RavenShip landed={landed} scene={scene} motion={prefs.motion} showering={work === 'shower'} />
-        <ShipLife
-          whereAmI={whereAmI} voyage={voyage} mind={host.mind} flight={raven} day={host.day} onWork={setWork} onHome={goHome}
-          logOpen={host.logOpen} onOpenLog={host.openLog} onCloseLog={host.closeLog} busy={busy}
-        />
+    <>
+      <TavernDoorAshore trail={scene?.pawTrail ?? false} />
+      <group ref={earthRef}>
+        <group ref={shipRef}>
+          <RavenShip landed={landed} scene={scene} motion={prefs.motion} showering={work === 'shower'} />
+          <ShipLife
+            whereAmI={whereAmI} voyage={voyage} mind={host.mind} flight={raven} day={host.day} onWork={setWork} onHome={goHome}
+            logOpen={host.logOpen} onOpenLog={host.openLog} onCloseLog={host.closeLog} busy={busy || host.screenOn}
+            onTavern={tavern} onOpenScreen={host.openScreen}
+          />
+        </group>
       </group>
-    </group>
+    </>
   );
 }
 
@@ -193,6 +212,7 @@ function Hud({ raven, host, flying, mobile, toVillage }: { raven: RavenFlight; h
   const { post, bunk } = seen.crew.find((m) => m.self) ?? {};
   return (
     <>
+      {host.screenOn && <EpisodeCinema onClose={host.closeScreen} />}
       {!host.logOpen && (
         <div className="absolute left-3 z-[60] w-56 space-y-1.5 text-sm text-[#f6ecd9]" style={{ top: mobile ? '10.5rem' : '7rem' }}>
           <ShipDayCard raven={raven} day={host.day} open={card === 'day'} onToggle={toggle('day')} />

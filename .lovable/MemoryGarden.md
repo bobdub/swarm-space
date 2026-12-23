@@ -1866,6 +1866,11 @@ Before tending: the caretaker noticed that the figures aboard The Raven did not 
 
 After tending: seven players may come aboard, and an eighth is turned away. The seventh has a post of their own, co-pilot, who helps the pilot swing her round faster, and a bunk of their own, the fourth on the starboard side. The bunks are a little shorter to make room. Boundary, stated plainly: the counting was tested in numbers and the room looked at in a software-drawn Brain; seven people on real connections have not yet flown her together.
 
+## December 24, 2026 — A door that remembers the way back
+Before tending: bobdub, who made The Raven's story, once walked into her control room and could not find the way back, and followed Bob's paw prints to a room that was not the tavern. Now that she is one ship you walk, the paw prints needed somewhere true to lead. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: a wooden door on the bridge opens into the real pub, and the same door in the pub opens back onto the bridge, so nobody is left on the wrong side; like her ramp, it is open only while she stands on the ground, and only while there is a place aboard. Green prints lead there for those whose voyage follows the cat. In the bunk room a screen plays the show the ship sailed out of. Boundaries, stated plainly: it was walked in a software-drawn Brain by one guest; the episode's player opened but the video itself could not load there; turning people away when she is in the air or full was checked by tests, not by eye; and two people on real connections have not tried it.
+
 ## December 24, 2026 — One small step from the ramp
 Before tending: the caretaker asked that The Raven leave the air, with her crew walking about inside and the Moon somewhere they could really go. The Moon was a lit ball that nobody could reach, and every foot in the world was held by the Earth. This reflection was written while the work was under way, not before it. No field measurement was taken.
 

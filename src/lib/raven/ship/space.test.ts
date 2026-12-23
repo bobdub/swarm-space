@@ -245,6 +245,7 @@ describe('the Moon and back', () => {
     const landed = w.raven.landed()!;
     expect(landed.world).toBe(WORLDS.moon);
     expect(landed.rampLength).toBeGreaterThan(1);
+    expect(w.raven.doorShut()).toMatch(/on the Earth again/); // no short cut to the village's pub
     const { pose } = w.raven.now();
     const moon = moonFrame(getEarthPose());
     const c = toFrame(moon, originOf(pose));
