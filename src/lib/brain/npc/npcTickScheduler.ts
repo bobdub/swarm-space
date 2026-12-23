@@ -9,7 +9,7 @@
  *
  * Per tick, for every NPC:
  *   1. derive DriveSignals from the live field (deficits ramp)
- *   2. fetch a dropped tool it lacks, except during a scheduled meal
+ *   2. fetch a dropped tool it lacks, except during a scheduled meal or sleep
  *   3. otherwise follow the shared, needs-driven routine (`villageSchedule.ts`, `villageNeeds.ts`):
  *      position and drive are a pure function of name, personality and
  *      the shared clock, so every peer sees the same village
@@ -116,8 +116,8 @@ export function npcWalkSpeed(npc: Npc): number {
   return uqrcSpeed(npc, 1.0) * BRAIN_TIME_SCALE;
 }
 
-/** Routine blocks a tool detour never interrupts (the villager's meals). */
-const MEAL_DRIVES: ReadonlySet<NpcDrive> = new Set(['drink', 'eat']);
+/** Routine blocks a tool detour never interrupts: the villager's meals and its sleep. */
+const UNINTERRUPTED_DRIVES: ReadonlySet<NpcDrive> = new Set(['drink', 'eat', 'rest']);
 /** How often unwanted dropped tools are checked for vanishing. */
 const VANISH_SWEEP_MS = 1000;
 
@@ -265,12 +265,12 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
   const plan = villagePlan(npc, frame.seconds, speed);
 
   // A dropped tool nearby that this NPC has no kind of yet: go and get it,
-  // except during its scheduled drink or meal, which every peer agrees on
-  // (deficits are per device, so they can't gate this). Picking it up
+  // except during its scheduled drink, meal or sleep, which every peer
+  // agrees on (deficits are per device, so they can't gate this). Picking it up
   // counts as gathering.
-  const mealtime = MEAL_DRIVES.has(plan.drive);
-  if (mealtime) releaseFetch(npc.id);
-  const fetched = mealtime ? null : fetchTool(npc, owned, dtSeconds);
+  const busy = UNINTERRUPTED_DRIVES.has(plan.drive);
+  if (busy) releaseFetch(npc.id);
+  const fetched = busy ? null : fetchTool(npc, owned, dtSeconds);
   if (fetched) {
     const moved: Npc = {
       ...npc,

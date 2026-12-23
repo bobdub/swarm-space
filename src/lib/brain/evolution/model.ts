@@ -14,7 +14,9 @@
  *   9 storage · 10 motility · 11 buoyancy · 12 sensing · 13 fission
  *   threshold · 14 mutability · 15 cooperation
  */
-import { AXES, CHEM_COUNT, GAMMA0, GENOME_LENGTH } from './constants';
+import {
+  AXES, CHEM_COUNT, GAMMA0, GENOME_LENGTH, LAND_MAX_LOSS, LAND_MIN_MASS, LAND_MIN_STRIDE, LAND_STAND, LAND_STAND_PER_MASS,
+} from './constants';
 import { MEAN_DAYLIGHT, type NurseryEnv } from './environment';
 import { clamp01 } from './operators';
 
@@ -96,7 +98,14 @@ export function derive(g: Float64Array, off: number, env: NurseryEnv, out: Float
   const lysis = 0.9 - (perm - wall);
   const station = 0.14 + 0.3 * mot + 0.3 * buoy - Math.abs(density - 1);
   const thermal = 0.3 + 0.5 * wall - Math.abs(T - 0.5);
-  out[outOff + D_VIABLE] = Math.min(lysis, station, thermal);
+  if (env.land) {
+    // In air a body must keep its water in, hold itself up and carry itself.
+    const skin = LAND_MAX_LOSS - perm * (1 - 0.8 * wall);
+    const stand = out[outOff + D_PHENO + 2] - (LAND_STAND + LAND_STAND_PER_MASS * mass);
+    out[outOff + D_VIABLE] = Math.min(skin, stand, thermal, loc - LAND_MIN_STRIDE, mass - LAND_MIN_MASS);
+  } else {
+    out[outOff + D_VIABLE] = Math.min(lysis, station, thermal);
+  }
   out[outOff + D_RADIUS] = 1e-6 * (1 + 999 * mass);
   out[outOff + D_DENSITY] = density;
   out[outOff + D_MOTILITY] = loc;

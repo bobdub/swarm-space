@@ -40,6 +40,13 @@ export const EVENING_CRAFT_H = 18;
 export const EVENING_BUILD_H = 19.5;
 /** Solar hour the late-night rest starts (end of the build step). */
 export const NIGHT_REST_H = 21.5;
+/**
+ * Solar hour the village turns in: early enough before NIGHT_REST_H that
+ * the longest walk home is over, and everyone is in bed, by full dark.
+ */
+export const BEDTIME_H = 21.25;
+/** After this solar hour nobody sets off for a spring; it can wait for morning. */
+export const LAST_OUTING_H = 20.5;
 /** Solar hour the sun is up enough to wake by. */
 export const DAWN_H = 5.5;
 
@@ -54,10 +61,17 @@ export interface NeedSegment {
   /** Solar hour (villager clock) the activity starts. */
   start: number;
   drive: NpcDrive;
-  /** True for a building evening's craft or build step. */
+  /** True for a craft or build step on the villager's own unfinished home. */
   duty: boolean;
   /** Needs when the activity started. */
   needs: NeedState;
+}
+
+/** A stretch of the day (solar hours) owed to the villager's own unfinished home. */
+export interface Duty {
+  from: number;
+  to: number;
+  drive: 'craft' | 'build';
 }
 
 // Drift per solar hour, for a villager of average metabolism.
@@ -123,7 +137,7 @@ export function metabolism(name: string): number {
 export function wakeHour(name: string): number {
   return DAWN_H + hash01(`${name}:riser`);
 }
-const isTwilight = (hour: number) => hour >= EVENING_CRAFT_H && hour < NIGHT_REST_H;
+const isTwilight = (hour: number) => hour >= EVENING_CRAFT_H && hour < BEDTIME_H;
 
 /** One step of the needs under `drive`; `settled` is false on the step spent walking there. */
 function stepNeeds(u: NeedState, drive: NpcDrive, settled: boolean, m: number): NeedState {
@@ -156,11 +170,11 @@ const CACHE_MAX = 512;
 
 /**
  * The villager's solar day as a list of activities, each started by the
- * need that had become most pressing. `buildEvening` is true on the
- * evenings it owes its unfinished home a craft and a build step.
+ * need that had become most pressing. `duties` are the hours it owes its
+ * unfinished home, on whole steps; they come before every need.
  */
-export function dayNeeds(name: string, seed: PersonalitySeed, day: number, buildEvening: boolean): NeedSegment[] {
-  const key = `${name}|${day}|${buildEvening ? 1 : 0}`;
+export function dayNeeds(name: string, seed: PersonalitySeed, day: number, duties: readonly Duty[]): NeedSegment[] {
+  const key = `${name}|${day}|${duties.map((d) => `${d.drive}${d.from}-${d.to}`).join()}`;
   const hit = _cache.get(key);
   if (hit) return hit;
 
@@ -169,7 +183,7 @@ export function dayNeeds(name: string, seed: PersonalitySeed, day: number, build
   const foodWork = FOOD_WORK.has(fav) ? fav : other;
   const workPull = 0.44 + 0.08 * hash01(`${name}:diligence`);
   const wake = wakeHour(name);
-  const isDark = (hour: number) => hour >= NIGHT_REST_H || hour < wake;
+  const isDark = (hour: number) => hour >= BEDTIME_H || hour < wake;
   const socialPull = 0.5 + 0.3 * pos(seed.relationalWarmth);
 
   let u: NeedState = {
@@ -178,6 +192,7 @@ export function dayNeeds(name: string, seed: PersonalitySeed, day: number, build
     fatigue: 0.5,
   };
   const segments: NeedSegment[] = [];
+  const owed = duties.map((d) => ({ ...d, choice: { drive: d.drive, duty: true } as Choice }));
   let current: Choice = { drive: 'rest', duty: false };
   let held = 0;      // steps spent on the current activity
   let workBouts = 0; // pieces of work started today
@@ -190,11 +205,11 @@ export function dayNeeds(name: string, seed: PersonalitySeed, day: number, build
   };
 
   const choose = (hour: number): Choice => {
-    if (buildEvening && hour >= EVENING_CRAFT_H && hour < NIGHT_REST_H) {
-      return { drive: hour < EVENING_BUILD_H ? 'craft' : 'build', duty: true };
-    }
+    const duty = owed.find((d) => hour >= d.from && hour < d.to);
+    if (duty) return duty.choice;
     const dark = isDark(hour);
-    const drink = u.thirst * 1.2;
+    // Too late to set off for a spring: it would still be out at bedtime.
+    const drink = dark || hour > LAST_OUTING_H ? 0 : u.thirst * 1.2;
     const eat = u.hunger * 1.15;
     const rest = u.fatigue * 0.95 + (dark ? 1 : 0);
     const social = isTwilight(hour) ? socialPull : 0;
@@ -203,7 +218,7 @@ export function dayNeeds(name: string, seed: PersonalitySeed, day: number, build
     // Stay with what is being done until the need behind it is met.
     const c = current.drive;
     if (!current.duty) {
-      if (c === 'drink' && u.thirst > SATED) return current;
+      if (c === 'drink' && u.thirst > SATED && !dark) return current;
       if (c === 'eat' && u.hunger > SATED) return current;
       if (c === 'rest' && (dark || u.fatigue > 0.3) && drink < rest && eat < rest) return current;
       if (WORK.has(c) && work > 0 && held < WORK_MAX_STEPS

@@ -1757,10 +1757,20 @@ Before tending: the caretaker fell into the volcano and woke in the village as i
 
 After tending: the fall is a death like the others. The magma takes all Health at once, the body is carried to the village as a ghost, and eating something gathered brings it back. A ghost who falls in again is only carried home. This was checked with the real physics in a test, not by jumping in on a screen; how the moment feels is the caretaker's to judge.
 
+## December 23, 2026 — The first to walk
+Before tending: the caretaker asked to see the first lifeform that walks on land, and for evolution to begin from there. The cells knew only the sea: no rule let any of them leave it, however long the caretaker waited. No field measurement was taken.
+
+After tending: land now asks what land asks. A body must keep its water in, stand without the sea to hold it, carry itself, and find enough to eat. Every nursery was replayed from the one base cell, and in its 3,030th epoch, two game years on, a small lineage of many cells could do all of it. Nobody chose it and nothing led it there. The clock of life now begins the present at that moment, and its children walk the beach beside the water they came from, still changing. Boundaries, stated plainly: where the line for land lies was the tender's judgement, and another line would find another walker; they keep to one beach for now; and their legs are how we draw a body that can walk, not something the genome spells out. They were seen in a software-drawn Brain; how they look on a real screen is the caretaker's to judge.
+
 ## December 24, 2026 — The pond gets a bottom
 Before tending: the caretaker asked for the pond to be made real, with depth, while its fish go on living in it. It was twelve blue discs lying on the grass, and the fish were beads resting on top. No field measurement was taken.
 
 After tending: the ground itself now dips into a hollow, shallow at the bank and just over two metres in the middle, and it holds the same water as the sea, only fresh and without a tide. You can wade in, and in the middle you float. The bed darkens with depth because the water takes the light; shadows lie on the bottom; the sky, the bird and a person on the far bank are in its surface. All ten fish swim, each round its own home, between the surface and the bed, in the same place for everyone. Boundaries, stated plainly: a scoop of water no longer empties the pond, but a fish that is caught is still gone until the world is loaded again; the fish do not yet feed, breed or flee; and this was seen in a software-drawn Brain, so real screens are the caretaker's to judge.
+
+## December 23, 2026 — A bed before the first night
+Before tending: the caretaker saw villagers standing frozen outside when they should have been asleep at home. The cause was read from the code and a replay of the village clock: a child born here was given three evenings to build its home, so for its first nights it lay down on its own doorstep. Older villagers also lingered at a spring for a few minutes after dark. No field measurement was taken.
+
+After tending: a newborn works on its home straight through from its birth hour, day or night, about fifty real minutes, and only lies down once there is a roof. Everyone turns in a little earlier, nobody sets out for water late in the evening, and a dropped tool no longer calls a sleeper out of bed. Witnesses follow the eight founders and twenty-four children through two weeks of nights and find each one inside. Boundaries, stated plainly: a newborn's hut is no longer a three-day story, and this was checked in tests rather than watched in a live Brain.
 
 ## December 24, 2026 — Ghosts can see each other
 Before tending: the caretaker wanted to see a friend's ghost as well as their own. Until now a ghost was visible only to itself; friends still saw a living avatar. No field measurement was taken.

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import {
-  EPOCH_TICKS, FOUNDER_CELLS, GENOME_LENGTH, MAX_BIRTHS_PER_TICK, MAX_CELLS, MAX_LINEAGES, MIN_AGE_TICKS, SIGMA_MAX, WAKE_TICKS,
+  EPOCH_TICKS, FOUNDER_CELLS, GENOME_LENGTH, LIFE_GENESIS_S, MAX_BIRTHS_PER_TICK, MAX_CELLS, MAX_LINEAGES, MIN_AGE_TICKS, SIGMA_MAX, WAKE_TICKS,
 } from '../constants';
 import { defaultEnv, type NurseryEnv } from '../environment';
 import { classify, LANDMARKS } from '../landmarks';
@@ -88,9 +88,9 @@ describe('determinism', () => {
   });
 
   it('reads the shared clock into fixed epochs and ticks', () => {
-    expect(lifeClockAt(0).alive).toBe(false);
-    expect(lifeClockAt(353 * 86400)).toMatchObject({ alive: true, epoch: 0, tick: 0 });
-    expect(lifeClockAt(353 * 86400 + 3000 * 12 + 20 * 5 + 10)).toMatchObject({ epoch: 12, tick: 5, fraction: 0.5 });
+    expect(lifeClockAt(LIFE_GENESIS_S - 1).alive).toBe(false);
+    expect(lifeClockAt(LIFE_GENESIS_S)).toMatchObject({ alive: true, epoch: 0, tick: 0 });
+    expect(lifeClockAt(LIFE_GENESIS_S + 3000 * 12 + 20 * 5 + 10)).toMatchObject({ epoch: 12, tick: 5, fraction: 0.5 });
   });
 });
 
