@@ -1819,6 +1819,11 @@ Before tending: the caretaker watched the first walkers and learned two things: 
 
 After tending: the clock of life runs five times faster, and land is a riskier place than the sea. The walkers have spread to eight beaches, one on the village island, and each beach goes its own way. Species come about once an hour on each and most are gone within a few, some to drought, famine, hunters or sickness. Every creature now inherits its eyes, colour, spots, horns, spines and legs, and on land these help it or cost it. Nobody drew the first walker's face: replayed through the same history, it came ashore with two eyes, horns and spines already its own. Boundaries, stated plainly: how much each look helps or costs was the tender's judgement, and they still keep to their beaches. They were seen in a software-drawn Brain; how they look on a real screen is the caretaker's to judge.
 
+## December 24, 2026 — Life stays when friends arrive
+Before tending: the caretaker could no longer see the first plants or walkers. They were all alive. The world stopped drawing them on any device connected to another player, because that counted as a call, and on a browser under heavy strain. No field measurement was taken.
+
+After tending: company only makes them fewer in the picture and a little less smooth, and strain a little more so. Only a hidden tab stops them. Boundary, stated plainly: this was seen with a pretended connection in a software-drawn Brain, not with two real players.
+
 ## December 24, 2026 — The first green thing
 Before tending: the caretaker asked for the first plant life, and guessed it would be a mushroom. No field measurement was taken.
 
