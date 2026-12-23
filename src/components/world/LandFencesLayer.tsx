@@ -13,6 +13,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Text } from '@/components/brain/SafeText';
+import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import { getEarthPose, worldPosToLocalNormal } from '@/lib/brain/earth';
 import {
   edgeBlocked,
@@ -20,6 +21,8 @@ import {
   fencePanelMatrix,
   landHoldings,
   normalToTangent,
+  placementFootprint,
+  type BuildFootprint,
   type FenceEdge,
   type LandHolding,
 } from '@/lib/world/landFences';
@@ -124,7 +127,7 @@ export function LandFencesLayer() {
   }, [meshes]);
 
   // Land and builds change rarely: rebuild what they decide only then.
-  const world = useRef<{ holdings: LandHolding[]; builds: Array<{ tx: number; tz: number }> }>({ holdings: [], builds: [] });
+  const world = useRef<{ holdings: LandHolding[]; builds: BuildFootprint[] }>({ holdings: [], builds: [] });
   const matrices = useRef(new Map<string, THREE.Matrix4>());
   const pickedAt = useRef(-Infinity);
   useEffect(() => {
@@ -137,8 +140,9 @@ export function LandFencesLayer() {
   }, []);
   useEffect(() => subscribePlacements(() => {
     world.current.builds = listPlacements().flatMap((r) => {
-      const t = r.localNormal ? normalToTangent(r.localNormal) : null;
-      return t ? [t] : [];
+      const prefab = getPrefab(r.prefabId);
+      const print = prefab && placementFootprint(r, prefab);
+      return print ? [print] : [];
     });
     pickedAt.current = -Infinity;
   }), []);

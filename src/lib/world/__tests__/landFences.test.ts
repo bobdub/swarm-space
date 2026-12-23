@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { EARTH_RADIUS } from '@/lib/brain/earth';
+import { EARTH_RADIUS, getEarthLocalSiteFrame } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { WORLD_GRID_ORIGIN_ANCHOR } from '../buildGrid';
 import { PLOT_CELL, type LandPlot } from '../landPlots';
 import {
-  edgeBlocked, edgeMid, fencePanelMatrix, landHoldings, normalToTangent, tangentToNormal,
+  edgeBlocked, edgeMid, fencePanelMatrix, landHoldings, normalToTangent, placementFootprint, tangentToNormal,
 } from '../landFences';
 
 const plot = (ownerId: string, cx0: number, cz0: number, cx1: number, cz1: number, kind: LandPlot['kind'] = 'private'): LandPlot => ({
@@ -91,10 +91,38 @@ describe('fencePanelMatrix', () => {
 });
 
 describe('edgeBlocked', () => {
-  it('gives way to a build on the line but not to one in the middle of the plot', () => {
-    const [h] = landHoldings([plot('a', 0, 0, 1, 1)]);
-    const e = h.edges[0];
-    expect(edgeBlocked(e, [edgeMid(e)])).toBe(true);
-    expect(edgeBlocked(e, [h.centre])).toBe(false);
+  const [h] = landHoldings([plot('a', 0, 0, 1, 1)]);
+  const side = (ox: number, oz: number) => h.edges.find((e) => e.ox === ox && e.oz === oz)!;
+  // A w × d build centred at (tx, tz), turned `deg` degrees on the grid.
+  const build = (tx: number, tz: number, w: number, d: number, deg = 0) => ({
+    tx, tz, ux: Math.cos((deg * Math.PI) / 180), uz: Math.sin((deg * Math.PI) / 180), halfWidth: w / 2, halfDepth: d / 2,
+  });
+  const blocked = (b: ReturnType<typeof build>) => h.edges.filter((e) => edgeBlocked(e, [b])).map((e) => `${e.ox}:${e.oz}`);
+
+  it('gives way to a wide build reaching the line from 1 m inside', () => {
+    expect(edgeBlocked(side(1, 0), [build(PLOT_CELL - 1, PLOT_CELL / 2, 2.4, 2.4)])).toBe(true);
+  });
+
+  it('keeps every panel round a small build in the middle', () => {
+    expect(blocked(build(PLOT_CELL / 2, PLOT_CELL / 2, 1, 1))).toEqual([]);
+  });
+
+  it('removes only its own panel for a wall on the line', () => {
+    expect(blocked(build(PLOT_CELL, PLOT_CELL / 2, 0.2, PLOT_CELL))).toEqual(['1:0']);
+  });
+
+  it('follows the way the build is turned', () => {
+    const plank = (deg: number) => build(PLOT_CELL / 2, PLOT_CELL / 2, 2.4, 0.2, deg);
+    expect(blocked(plank(0)).sort()).toEqual(['-1:0', '1:0']);
+    expect(blocked(plank(90)).sort()).toEqual(['0:-1', '0:1']);
+    expect(blocked(plank(45))).toEqual([]);
+  });
+
+  it('reads a placement\'s size and turn onto the grid', () => {
+    const f = getEarthLocalSiteFrame(WORLD_GRID_ORIGIN_ANCHOR);
+    const at = (yaw: number) => placementFootprint({ localNormal: f.normal, localForward: f.forward, yaw }, { width: 4, depth: 1 })!;
+    expect(at(0)).toMatchObject({ halfWidth: 2, halfDepth: 0.5 });
+    expect(Math.abs(at(0).ux)).toBeCloseTo(1);
+    expect(Math.abs(at(Math.PI / 2).uz)).toBeCloseTo(1);
   });
 });

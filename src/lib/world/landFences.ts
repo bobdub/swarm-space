@@ -16,8 +16,8 @@ import { PLOT_CELL, plotKind, type LandPlot } from '@/lib/world/landPlots';
 
 /** Fences stand this far inside the line, so two neighbours never share one. */
 export const FENCE_INSET_M = 0.06;
-/** A build this close to a panel replaces it (a house wall on the line, a stand). */
-export const FENCE_CLEARANCE_M = 0.8;
+/** A panel gives way to a build whose footprint comes this close to it. */
+export const FENCE_CLEARANCE_M = 0.1;
 
 /** One 2.5 m side of a block on the outside of a holding. */
 export interface FenceEdge {
@@ -173,13 +173,63 @@ export function fencePanelMatrix(e: Pick<FenceEdge, 'cx' | 'cz' | 'ox' | 'oz'>):
   return [...x, 0, ...y, 0, ...z, 0, ...a, 1];
 }
 
-/** Is something built on this side, so a panel would run through it? */
-export function edgeBlocked(e: FenceEdge, builds: ReadonlyArray<{ tx: number; tz: number }>): boolean {
+/** The ground a build covers: a rectangle turned to the way it faces, on the land grid. */
+export interface BuildFootprint {
+  tx: number;
+  tz: number;
+  /** Unit direction of its width along the grid's right / forward axes. */
+  ux: number;
+  uz: number;
+  halfWidth: number;
+  halfDepth: number;
+}
+
+/**
+ * Footprint of a placement, or null when it can't be placed on the grid.
+ * Its axes match the drawn block: right = up × forward, then turned by yaw.
+ */
+export function placementFootprint(
+  p: { localNormal?: Vec3; localForward?: Vec3; yaw: number },
+  size: { width: number; depth: number },
+): BuildFootprint | null {
+  if (!p.localNormal || !p.localForward) return null;
+  const at = normalToTangent(p.localNormal);
+  if (!at) return null;
+  const n = p.localNormal, f = p.localForward;
+  const right: Vec3 = [n[1] * f[2] - n[2] * f[1], n[2] * f[0] - n[0] * f[2], n[0] * f[1] - n[1] * f[0]];
+  const c = Math.cos(p.yaw || 0), s = Math.sin(p.yaw || 0);
+  const w: Vec3 = [right[0] * c - f[0] * s, right[1] * c - f[1] * s, right[2] * c - f[2] * s];
+  const grid = getEarthLocalSiteFrame(WORLD_GRID_ORIGIN_ANCHOR);
+  const ux = w[0] * grid.right[0] + w[1] * grid.right[1] + w[2] * grid.right[2];
+  const uz = w[0] * grid.forward[0] + w[1] * grid.forward[1] + w[2] * grid.forward[2];
+  const l = Math.hypot(ux, uz) || 1;
+  return { ...at, ux: ux / l, uz: uz / l, halfWidth: size.width / 2, halfDepth: size.depth / 2 };
+}
+
+/** Does something built here reach this side, so a panel would run through it? */
+export function edgeBlocked(e: FenceEdge, builds: ReadonlyArray<BuildFootprint>): boolean {
   const m = edgeMid(e);
-  const half = PLOT_CELL / 2;
+  // Stop short of the corners, so a wall on the next side only removes its own panel.
+  const half = PLOT_CELL / 2 - 0.25;
+  const dx = e.oz ? half : 0;
+  const dz = e.ox ? half : 0;
   return builds.some((b) => {
-    const along = Math.max(0, Math.abs(e.ox ? b.tz - m.tz : b.tx - m.tx) - half);
-    const across = Math.abs(e.ox ? b.tx - m.tx : b.tz - m.tz);
-    return Math.hypot(along, across) < FENCE_CLEARANCE_M;
+    // The panel's line in the build's own axes, clipped against its rectangle.
+    const px = m.tx - e.ox * FENCE_INSET_M - b.tx;
+    const pz = m.tz - e.oz * FENCE_INSET_M - b.tz;
+    let from = -1, to = 1;
+    for (const [at, step, reach] of [
+      [px * b.ux + pz * b.uz, dx * b.ux + dz * b.uz, b.halfWidth + FENCE_CLEARANCE_M],
+      [pz * b.ux - px * b.uz, dz * b.ux - dx * b.uz, b.halfDepth + FENCE_CLEARANCE_M],
+    ]) {
+      if (Math.abs(step) < 1e-9) {
+        if (Math.abs(at) > reach) return false;
+        continue;
+      }
+      const a = (-reach - at) / step, c = (reach - at) / step;
+      from = Math.max(from, Math.min(a, c));
+      to = Math.min(to, Math.max(a, c));
+    }
+    return from <= to;
   });
 }
