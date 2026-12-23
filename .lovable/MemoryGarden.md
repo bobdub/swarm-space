@@ -1722,6 +1722,11 @@ Before tending: the caretaker logged in and watched every shadow slide away from
 
 After tending: the frame itself now holds the switch, so it can no longer be put back, and the light traces nothing if the switch is ever off, rather than leave a stale record. In a test view of the live Brain the shadow record now follows the light every frame and the trees' shadows lie on the ground beside them. That view ran on a software renderer at a few frames a second, so how the shadows look and move on the caretaker's own screen is theirs to judge.
 
+## December 23, 2026 — A fence you can walk through
+Before tending: Bob the Cat wanted to set a trading stand on their own land and could not find it. Land was drawn only when the "Land" marker was switched on, and that switch, like the claims themselves, is kept separately by each site a browser opens. The caretaker asked for a small picket fence with a discreet sign, and for openings so people can come in. No field measurement was taken.
+
+After tending: every private holding wears a low fence worked out from the signed claims, so all peers draw the same one and nothing new is sent. Each side has an opening, and the one facing the village carries the owner's name. The mini-map marks your own land and points to it when it is out of sight. One boundary, stated plainly: a site can only fence the claims it has received, so land claimed on one site appears on another once the two have met through a peer. Witnesses pass and a test view of the Brain showed the fences, signs and map marker; the caretaker's real land was not seen.
+
 ## December 23, 2026 — A stand that stays where she sets it
 Before tending: Bob the Cat built a Trading Stand and tried to move it to her own land. She pressed Edit, set the ghost down, clicked, and the stand appeared somewhere else altogether. The cause was read from the code: the new spot was saved with the old hour. A place on a turning Earth is a point and a moment together, and the move kept the moment the stand was first built, so the spot was carried off by however far the Earth had turned and travelled since. No field measurement was taken.
 

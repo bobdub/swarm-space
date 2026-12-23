@@ -37,6 +37,7 @@ import { isStoneHandTool } from '@/lib/brain/toolCatalog';
 import { BuildGridOverlay } from '@/components/world/BuildGridOverlay';
 import { PlotSurveyOverlay } from '@/components/world/PlotSurveyOverlay';
 import { LandPlotsOverlay } from '@/components/world/LandPlotsOverlay';
+import { LandFencesLayer } from '@/components/world/LandFencesLayer';
 import { useBrainBuilder, type PendingPlot } from '@/lib/brain/useBrainBuilder';
 import { claimLandPlot, ownedFootprintSpanM, subscribeLandPlots } from '@/lib/world/landPlots';
 import { WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
@@ -2810,6 +2811,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
             fallbackAnchorPeerId={WORLD_GRID_ORIGIN_ANCHOR}
           />
         )}
+        <LandFencesLayer />
         {selfId && <LandPlotsOverlay selfId={selfId} emphasized={isBuilding} />}
         {isPlotting && selfId && !builder.pendingPlot && (
           <PlotSurveyOverlay
