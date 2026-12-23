@@ -1,6 +1,6 @@
 import { POST_FILLS_S, SUPPLY_LASTS_S } from './supplies';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, SHARED_VILLAGE_ISLAND_ANCHOR, earthLocalToWorld, getEarthPose, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/earth';
+import { BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, SHARED_VILLAGE_ISLAND_ANCHOR, earthLocalToWorld, getEarthPose, getEarthPoseTime, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/earth';
 import { BAR_FORWARD_M, BAR_HALF_W_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
 import { blockWorldPos, getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
@@ -69,6 +69,19 @@ afterEach(() => {
   _resetDecksForTest();
   const engine = getBuilderBlockEngine();
   for (const b of engine.listBlocks()) engine.removeBlock(b.id);
+});
+
+describe('the crew calendar aboard', () => {
+  it('reaches a crewmate in presence, and is not sent from ashore', () => {
+    const [ann, bob] = [new World('ann'), new World('bob')];
+    ann.put('ann', 0, -8);
+    ann.run(DT);
+    const now = getEarthPoseTime();
+    expect(ann.raven.calendar.check(now, true)).toBe(true);
+    bob.raven.hear(JSON.parse(JSON.stringify(ann.raven.presence())), now + 1, 'ann');
+    expect(bob.raven.calendar.today(now + 1)).toBe('crew');
+    expect(bob.raven.presence()?.rn).toBeUndefined();
+  });
 });
 
 describe('taking the controls', () => {

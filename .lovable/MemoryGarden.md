@@ -1918,3 +1918,8 @@ After tending: the seven tasks and the morning check-in pay ten practice Credits
 Before tending: the caretaker made sleep aboard The Raven plainer: it is not a timed event, people may sleep as long as they like, and it must give Health back more slowly than hunger and undone tasks take it. The first version woke a sleeper after an hour and did not weigh its costs fairly: it mended out of view while hunger stood still. No field measurement was taken.
 
 After tending: the bunks are open at any hour and nobody is woken, not by the hour and not by dawn. An hour asleep still does the day's task. Sleep mends about a tenth of full Health an hour, half or less of what hunger or any one empty gauge takes, and for a sleeper those costs count out of view too. Boundaries, stated plainly: it was tried in one software-drawn browser with its hours moved by hand, not slept through; and going without water still costs nothing.
+
+## December 24, 2026 — A calendar somebody has to tick
+Before tending: the caretaker asked for a thirteen-month calendar on the galley side of the bridge door, where one of the crew each day may check off the day for a reward. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: the month, the year and every ticked day hang on the galley wall, the same for all who sail together. The first to check a day has it, and in company it pays ten practice Credits, which are worth nothing. Boundaries, stated plainly: there is no server, so crews who never meet keep different ticks, and two crews may each reward someone on the same day; it was looked at in one software-drawn browser and passed between devices only in tests.

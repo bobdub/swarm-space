@@ -39,6 +39,8 @@ on The Raven's bridge (beside the door to the galley).
 | 12 | Eternis | Eternity: timelessness |
 | 13 | Vesperis | Twilight: transitions and the boundary between worlds |
 
+The crew of The Raven keep a calendar of the whole year in the galley (`docs/features/the-raven.md`).
+
 ## How it is built
 
 - `src/lib/time/worldClock.ts`: `getWorldClock(seconds)`, a pure reading of `getEarthPoseTime()`. Nothing is

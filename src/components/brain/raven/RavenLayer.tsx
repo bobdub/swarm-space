@@ -43,7 +43,7 @@ import { goToTavern } from '@/lib/raven/ship/tavernDoor';
 import type { StationId } from '@/lib/raven/ship/shipLayout';
 import { ravenDeck, shipFooting } from '@/lib/raven/ship/shipDeck';
 import { registerFooting } from '@/lib/brain/footing';
-import { getEarthPose } from '@/lib/brain/earth';
+import { getEarthPose, getEarthPoseTime } from '@/lib/brain/earth';
 import { getLocalMeshPeerId } from '@/lib/streaming/webrtcSignalingBridge.standalone';
 import { registerDeckSurface } from '@/lib/brain/sea/deckSupport';
 import { PHYSICS_HZ, getBrainPhysics } from '@/lib/brain/uqrcPhysics';
@@ -108,6 +108,18 @@ export function useRavenHost(variant: BrainVariant, userId: string | null): Rave
     const paid = purse.pay(task, now, raven?.crew.othersAboard() ?? 0);
     if (paid) toast.success(`+${paid} practice Credits`, { id: 'raven-paid', description: task === 'morning' ? 'Good morning. Practice Credits have no value.' : task === 'sleep' ? `That makes ${purse.today(now)} today.` : undefined });
   }), [day, purse]);
+
+  // Checking off the crew's calendar pays the one whose mark stands.
+  useEffect(() => {
+    const look = () => {
+      const now = getEarthPoseTime();
+      const due = getRaven()?.calendar.due(now);
+      const paid = due ? purse.payCalendar(due, now) : 0;
+      if (paid) toast.success(`+${paid} practice Credits`, { id: 'raven-paid', description: 'You checked off the crew’s calendar today.' });
+    };
+    const id = window.setInterval(look, 1000);
+    return () => window.clearInterval(id);
+  }, [purse]);
 
   // The crew notice what you do anywhere in the world, aboard or not.
   useEffect(() => {

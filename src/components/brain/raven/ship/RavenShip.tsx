@@ -9,6 +9,7 @@ import { useFrame } from '@react-three/fiber';
 import type { CabinScene } from '@/lib/raven/boarding';
 import { groundUnderShip, type Berth } from '@/lib/raven/ship/berth';
 import { BRIDGE_CLOCK, BULKHEADS, BULKHEAD_T, CEILING, CREW_SPOTS, DOOR_H, EPISODE_SCREEN, HOME_BUTTON, LOG_SCREEN, RAMP_HALF, SHIP_ROOMS, SHOWER, SIDE_CONSOLE, STERN_Z, TAVERN_DOOR, WALL_PANEL, WALL_T, hullHalfWidthAt } from '@/lib/raven/ship/shipLayout';
+import { CalendarBoard } from './CalendarBoard';
 import { WorldClockFace } from '@/components/brain/WorldClockFace';
 import { bake, type Finish, type Part, type V3 } from './bake';
 import { crewParts } from './crewParts';
@@ -137,6 +138,7 @@ export function RavenShip({ landed, scene, motion, showering }: { landed: Berth 
         <WorldClockFace width={0.95} look="ship" />
       </group>
       <GaugeBoard />
+      <CalendarBoard />
       {CREW_SPOTS.map((c, i) => (
         <group key={c.id} position={[c.x, c.y, c.z]} rotation-y={c.turn} name={`crew-${c.id}`}>
           <Breathing motion={motion} phase={i * 1.3}>
