@@ -2,7 +2,19 @@
  * What a nursery offers its cells. Every field is quantised when the
  * nursery is seeded, so the kernel reads only exact numbers.
  */
+import { hash32 } from './operators';
 import { CHEM_COUNT, EPOCH_SECONDS, GAME_DAY_S, LIFE_GENESIS_S, TICK_SECONDS } from './constants';
+
+/** The lineage a shore descends from: the sea's first walker, not a landmark. */
+export interface Founder {
+  epoch: number;
+  lineageId: number;
+  speciesId: number;
+  generation: number;
+  /** Branchings between it and the base cell. */
+  depth: number;
+  genome: readonly number[];
+}
 
 export interface NurseryEnv {
   /** Seed of this nursery's lineages. */
@@ -15,8 +27,20 @@ export interface NurseryEnv {
   latLight: number;
   /** Solar day fraction at pose time 0, in [0, 1). */
   solarPhase: number;
+  /** True on a shore: no water to hold a body up or keep it wet. */
+  land?: boolean;
+  /** Who first settled here. Without one, the base cell did. */
+  founder?: Founder;
   /** Chemical availability [H, C, N, O, P, S], each in [0, 1]. */
   chem: number[];
+}
+
+/**
+ * The shore beside a nursery: the same light and warmth, no water, and half
+ * the dissolved food, as the tide leaves it on the sand.
+ */
+export function shoreEnvOf(sea: NurseryEnv, founder?: Founder): NurseryEnv {
+  return { ...sea, seed: hash32(sea.seed, 0x5402e), depthM: 0, land: true, founder, chem: sea.chem.map((c) => c / 2) };
 }
 
 /** Mean over a day of the daylight curve below. */

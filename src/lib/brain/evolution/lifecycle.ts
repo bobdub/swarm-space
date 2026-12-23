@@ -13,7 +13,7 @@
  */
 import {
   CHEM_COUNT, CHEM_GAIN, COMPETE, DORMANT_METABOLISM, DORMANT_PRESSURE, DRIFT_M, ENERGY_CAP, EPOCH_SECONDS,
-  EPOCH_TICKS, FISSION_SEPARATION_M, FOUNDER_CELLS, GENOME_LENGTH, GRID, HAZARD, HET_GAIN, KAPPA,
+  EPOCH_TICKS, FISSION_SEPARATION_M, FOUNDER_CELLS, GENOME_LENGTH, GRID, HAZARD, HET_GAIN, KAPPA, LAND_MOVE_M,
   LIFE_GENESIS_S, LOCAL_CAP, MAX_BIRTHS_PER_TICK, MAX_CELLS, MIN_AGE_TICKS, MOVE_M, NURSERY_RADIUS_M, PREDATION,
   TICK_SECONDS, WAKE_TICKS,
 } from './constants';
@@ -263,8 +263,11 @@ export function stepTick(colony: Colony, env: NurseryEnv, trace?: LifeTrace): nu
       const c = j * CHEM_COUNT + k;
       B.comp[c] = A.comp[i * CHEM_COUNT + k] + 0.1 * (B.comp[c] / total - A.comp[i * CHEM_COUNT + k]);
     }
-    // Movement: a heading held for four ticks; dormant cells only drift.
-    const speed = DRIFT_M + (dormant > 0 ? 0 : MOVE_M * A.derived[o + D_MOTILITY]);
+    // Movement: a heading held for four ticks. Dormant cells only drift;
+    // on land a crowded walker stops breeding but walks on at half pace.
+    const speed = env.land
+      ? LAND_MOVE_M * A.derived[o + D_MOTILITY] * (dormant > 0 ? 0.5 : 1)
+      : DRIFT_M + (dormant > 0 ? 0 : MOVE_M * A.derived[o + D_MOTILITY]);
     const dir = DIRS[hash32(id, epoch, tick >> 2, 0x77) & 7];
     const px = B.x[j];
     const pz = B.z[j];
@@ -328,6 +331,8 @@ export class NurseryLife {
   advanceTo(epoch: number, tick: number, budget: LifeBudget, trace?: LifeTrace): boolean {
     if (epoch < 0) return false;
     if (this.checkpoint.epoch > epoch) this.checkpoint = genesisCheckpoint(this.env);
+    // Before anything came ashore there is nothing to show.
+    if (this.checkpoint.epoch > epoch) return false;
     let epochs = budget.epochs;
     while (this.checkpoint.epoch < epoch) {
       if (epochs-- <= 0) return false;

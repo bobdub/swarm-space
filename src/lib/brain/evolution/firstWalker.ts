@@ -1,0 +1,70 @@
+/**
+ * The first lifeform on land.
+ *
+ * `findFirstWalker` replays every ocean nursery from the base cell, one
+ * lineage step per epoch, and returns the first lineage that could leave
+ * the sea: a body of many cells that keeps its water in, stands without
+ * water to hold it up and carries itself (the land branch of `derive`),
+ * that could feed and out-breed its deaths on the shore beside its nursery
+ * (`canSettle`), and that has held a viable population in the sea for
+ * SPECIES_MIN_EPOCHS. Nothing steers a lineage toward land.
+ *
+ * `FIRST_WALKER` is the recorded result, so a device need not search. The
+ * tests run the search again and require the same answer: if a change to
+ * the ocean rules moves it, record the new one here and in LANDING_EPOCH.
+ */
+import { LANDING_EPOCH, LANDING_SHARE, SPECIES_MIN_EPOCHS } from './constants';
+import { shoreEnvOf, type Founder, type NurseryEnv } from './environment';
+import { canSettle, genesisCheckpoint, stepCheckpoint, type Lineage } from './lineage';
+
+export interface Walker extends Founder {
+  nurseryId: string;
+}
+
+export function findFirstWalker(
+  nurseries: ReadonlyArray<{ id: string; env: NurseryEnv }>, maxEpochs: number,
+): Walker | null {
+  const seas = nurseries.map((n) => ({
+    id: n.id, env: n.env, shore: shoreEnvOf(n.env), cp: genesisCheckpoint(n.env), tried: new Map<number, boolean>(),
+  }));
+  for (let epoch = 1; epoch <= maxEpochs; epoch++) {
+    let found: { id: string; l: Lineage } | null = null;
+    for (const s of seas) {
+      s.cp = stepCheckpoint(s.cp, s.env);
+      for (const l of s.cp.lineages) {
+        if (l.viableEpochs < SPECIES_MIN_EPOCHS) continue;
+        let able = s.tried.get(l.id);
+        if (able === undefined) {
+          able = canSettle(l.genome, s.shore, LANDING_SHARE);
+          s.tried.set(l.id, able);
+        }
+        // Several in one epoch: the largest population lands first.
+        if (able && (!found || l.share > found.l.share)) found = { id: s.id, l };
+      }
+    }
+    if (found) {
+      const { id, l } = found;
+      return {
+        nurseryId: id, epoch, lineageId: l.id, speciesId: l.speciesId, generation: l.generation, depth: l.depth,
+        genome: Array.from(l.genome),
+      };
+    }
+  }
+  return null;
+}
+
+/** Found in epoch 3030: 105 days of shared clock after the base cell, two game years. */
+export const FIRST_WALKER: Walker = {
+  nurseryId: 'nursery-34',
+  epoch: LANDING_EPOCH,
+  lineageId: 1595082246,
+  speciesId: 3734304539,
+  generation: 40160,
+  depth: 109,
+  genome: [
+    0.7469483807292004, 0.8786313806620376, 0.9048757238865173, 0.510359796035469,
+    0.4053273185191473, 0.18450161417089578, 1, 0.866763272684501,
+    0.37672009786470173, 0.4860134702823317, 0.7243997180067234, 0.8140001591570332,
+    0.3726818419581785, 0.006608798887787285, 0.6497245073294594, 0.12059336594773332,
+  ],
+};
