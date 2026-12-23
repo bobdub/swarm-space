@@ -28,6 +28,9 @@ export interface PendingCast {
    *  until the user explicitly clicks/taps the grid; edits may seed it from
    *  the existing placement position. */
   hitPoint: Vec3 | null;
+  /** Earth-local direction to seed the ghost at (edits). Unlike `hitPoint`
+   *  it stays true while Earth moves. */
+  localDir?: Vec3;
   /** True only after the user has explicitly dropped/positioned the ghost. */
   isPositioned: boolean;
   /** Yaw rotation (radians) around the surface normal. */
