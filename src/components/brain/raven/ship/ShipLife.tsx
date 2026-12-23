@@ -161,7 +161,6 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
   const [sharing, setSharing] = useState(false);
   const [part, setPart] = useState<DayPart>('morning');
   const [taken, setTaken] = useState(false);
-  const [doorShut, setDoorShut] = useState<string | null>(null);
   /** Who already has the post or bunk in front of you. */
   const [postedBy, setPostedBy] = useState<string | null>(null);
   const [underWay, setUnderWay] = useState(false);
@@ -198,7 +197,6 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
   const station = !near ? null
     : isStation(near.id) ? stationOffer(near.id, today, underWay, taken, part, bowls)
     : isBunk(near.id) ? bunkOffer(postedBy, underWay, part)
-    : near.id === 'tavern' && doorShut ? closed(doorShut)
     : isPost(near.id) ? (postedBy ? closed(`${postName(near.id)}: ${postedBy}`) : offer(`Hold to be the ${postName(near.id).toLowerCase()}`))
     : null;
   const ready = !station || station.ready;
@@ -213,8 +211,6 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     if (group.current) camera.getWorldDirection(look).applyQuaternion(group.current.getWorldQuaternion(turn).invert());
     const other = flight.flownByOther();
     if (other !== taken) setTaken(other);
-    const shut = near?.id === 'tavern' ? flight.doorShut() : null;
-    if (shut !== doorShut) setDoorShut(shut);
     const holder = near && (isPost(near.id) || isBunk(near.id)) ? flight.crew.holder(near.id) : null;
     const who = holder && !holder.self ? crewName(holder.id) : null;
     if (who !== postedBy) setPostedBy(who);

@@ -338,17 +338,36 @@ describe('left alone', () => {
 });
 
 describe('the tavern door', () => {
-  it('sets you down aboard, facing the bow', () => {
-    const w = new World('ann');
-    w.put('ann', 0, 120, -5);
-    w.run(DT);
+  it('sets you down aboard, on the ground or under way, facing the bow', () => {
+    for (const w of [new World('ann'), aloft('ann')]) {
+      w.raven.leaveControls(w.now);
+      w.raven.goAshore();
+      w.put('ann', 0, 120, -5);
+      w.run(DT);
+      expect(w.raven.aboard()).toBeNull();
+      expect(w.raven.stepAboard(w as never, { ...TAVERN_LANDING })).toBe(true);
+      w.run(1);
+      expect(w.raven.aboard()).not.toBeNull();
+      expect(w.where('ann').x).toBeCloseTo(TAVERN_LANDING.x, 2);
+      expect(w.where('ann').z).toBeCloseTo(TAVERN_LANDING.z, 2);
+      expect(w.raven.viewTurn([1, 0, 0], [0, 0, 1]).face).not.toBeNull();
+    }
+  });
+
+  it('lets you leave mid-journey and come back to the same voyage', () => {
+    const w = aloft('ann');
+    const since = w.raven.voyage();
+    w.raven.leaveControls(w.now);
+    w.raven.steppedAshore(0);
+    w.put('ann', 60, 0, -30);
+    w.run(10);
     expect(w.raven.aboard()).toBeNull();
+    expect(w.raven.landed()).toBeNull();
     expect(w.raven.stepAboard(w as never, { ...TAVERN_LANDING })).toBe(true);
     w.run(1);
     expect(w.raven.aboard()).not.toBeNull();
-    expect(w.where('ann').x).toBeCloseTo(TAVERN_LANDING.x, 2);
-    expect(w.where('ann').z).toBeCloseTo(TAVERN_LANDING.z, 2);
-    expect(w.raven.viewTurn([1, 0, 0], [0, 0, 1]).face).not.toBeNull();
+    expect(w.raven.voyage()).toBe(since);
+    expect(w.raven.takeControls(w.now)).toBe(true);
   });
 
   it('turns your view into the pub once, then leaves it to you', () => {
@@ -372,24 +391,16 @@ describe('the tavern door', () => {
     expect(Math.hypot(pos[0] - door[0], pos[1] - door[1], pos[2] - door[2])).toBeLessThan(2.2);
   });
 
-  it('is shut in the air, both ways, and to an eighth person', () => {
-    const w = aloft('ann');
-    expect(w.raven.doorShut()).toMatch(/landed/);
-    w.raven.leaveControls(w.now);
-    w.raven.goAshore();
-    w.put('ann', 60, 0, -30);
-    w.run(DT);
-    expect(w.raven.stepAboard(w as never, { ...TAVERN_LANDING })).toBe(false);
-
+  it('has no place for an eighth person until someone leaves', () => {
     const zed = new World('zed');
     for (let i = 0; i < CREW_MAX; i++) zed.put(`peer-p${i}`, 0, i);
     zed.put('zed', 60, 0, -5);
     zed.run(DT);
-    expect(zed.raven.doorShut()).toMatch(/full/);
+    expect(zed.raven.full()).toBe(true);
     expect(zed.raven.stepAboard(zed as never, { ...TAVERN_LANDING })).toBe(false);
     zed.bodies.delete('peer-p3');
     zed.run(DT);
-    expect(zed.raven.doorShut()).toBeNull();
+    expect(zed.raven.full()).toBe(false);
   });
 });
 

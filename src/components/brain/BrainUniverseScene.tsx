@@ -455,7 +455,8 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
     };
     const isTyping = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+      // Keys pressed in an open <dialog> (the ship's DWMW screen) belong to it.
+      return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable || !!t.closest?.('dialog[open]'));
     };
     const resolve = (e: KeyboardEvent) =>
       CODE_MAP[e.code] ?? KEY_MAP[(e.key || '').toLowerCase()];

@@ -822,18 +822,14 @@ export class RavenFlight {
 
   // ── The tavern door (tavernDoor.ts) ───────────────────────────────
 
-  /**
-   * Why the door is shut, or null when it is open. It keeps to the ramp's
-   * rules: only while she stands, and only while there is a place aboard.
-   */
-  doorShut(): string | null {
-    if (!this.landed()) return this.self ? 'The tavern door opens when she has landed' : 'The Raven is in the air. The door opens when she has landed';
-    return !this.self && this.crew.othersAboard() >= CREW_MAX ? 'The Raven is full: all seven places are taken' : null;
+  /** Every place aboard is someone else's, so there is none for you. */
+  full(): boolean {
+    return !this.self && this.crew.othersAboard() >= CREW_MAX;
   }
 
-  /** The player steps aboard at `spot`, facing the bow. */
+  /** The player steps aboard at `spot`, wherever she is, facing the bow. */
   stepAboard(physics: Pick<UqrcPhysics, 'getBody'>, spot: AboardWire): boolean {
-    if (this.doorShut() || !this.set(physics, spot)) return false;
+    if (this.full() || !this.set(physics, spot)) return false;
     this.self = { id: this.selfId(), ...spot };
     this.lastAngle = null;
     this.faceAshore = null;

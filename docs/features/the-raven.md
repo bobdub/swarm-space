@@ -15,9 +15,11 @@ voyage: everyday goals that earn stars and move the story on. Walking away close
 
 On the bridge's starboard wall, ahead of you as you walk in, is a wooden door signed **TAVERN**. Hold E (or the
 prompt) and you step into The Green Cat & Red Dragon, the real pub in the village. The same door stands on
-the pub's east wall, signed **THE RAVEN**, and brings you back to the bridge. Like the ramp, the door is open only while
-she stands on the ground, and an eighth person is refused; it says why. To let it work in the air as well, take out
-the `landed()` checks in `doorShut` (`flight.ts`).
+the pub's east wall, signed **THE RAVEN**, and brings you back to the bridge. It is a teleporter:
+it works both ways wherever she is, on the ground, in the air or, one day, in space, so anyone can leave a
+journey or join it late. Neither costs anything: your ship's day is where you left it if the voyage is still
+under way. She still has seven places, so an eighth person is told she is full. If nobody is left aboard she flies
+herself home as usual, which ends the voyage.
 
 Once your voyage follows Bob's paw prints, they run from the bunk under the star chart to the door, and on from
 the door to the pub's counter, and the lamp over it turns green. Only you see your own prints.
