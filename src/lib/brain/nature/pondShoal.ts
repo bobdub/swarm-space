@@ -69,7 +69,20 @@ export function syncPondFish(anchorPeerId: string, now = networkNow()): boolean 
   }
   for (const f of shoal) {
     const id = fishBlockId(f.id);
-    if (engine.getBlock(`fish:${id}`)) continue;
+    const meta = {
+      biome: BIOME_TAG,
+      species: 'fish',
+      sex: f.sex,
+      bornAtS: POND_GENESIS_S + f.born * SPAWN_SECONDS,
+      growS: ADULT_SPAWNS * SPAWN_SECONDS,
+      bodyMass: f.derived[D_PHENO + 5],
+    };
+    const old = engine.getBlock(`fish:${id}`);
+    if (old) {
+      // Hearing of an earlier catch late moves when its replacement was born, and to whom.
+      if (old.meta.bornAtS !== meta.bornAtS || old.meta.bodyMass !== meta.bodyMass) engine.upgradeBlock(old.bodyId, { meta });
+      continue;
+    }
     const { x, z } = fishHome(f.id);
     engine.placeBlock({
       id,
@@ -80,14 +93,7 @@ export function syncPondFish(anchorPeerId: string, now = networkNow()): boolean 
       upOffset: pondDepthAt(pondNormal(getPondCarve(), x - POND_CENTRE.right, z - POND_CENTRE.forward)) * 0.5,
       mass: NATURE_CATALOG.fish.mass,
       basin: NATURE_CATALOG.fish.basin,
-      meta: {
-        biome: BIOME_TAG,
-        species: 'fish',
-        sex: f.sex,
-        bornAtS: POND_GENESIS_S + f.born * SPAWN_SECONDS,
-        growS: ADULT_SPAWNS * SPAWN_SECONDS,
-        bodyMass: f.derived[D_PHENO + 5],
-      },
+      meta,
     });
   }
   return true;

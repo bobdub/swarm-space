@@ -13,9 +13,9 @@ import { PHYSICS_HZ, UqrcPhysics } from '../../uqrcPhysics';
 import { blockWorldPos } from '../../builderBlockEngine';
 import { routeAround } from '../../npc/villagePaths';
 import { groundToolTargetAt, projectToGround } from '@/lib/world/groundPick';
-import { POND_GENESIS_S, SPAWN_SECONDS } from '../../evolution/pondFishLife';
+import { POND_GENESIS_S, SPAWN_SECONDS, replacementId } from '../../evolution/pondFishLife';
 import { _resetNatureEventsForTest, listNatureEvents, recordNatureEvent } from '@/lib/world/natureEventsStore';
-import { syncPondFish } from '../pondShoal';
+import { fishBlockId, fishIdOf, syncPondFish } from '../pondShoal';
 import { seedDefaultBiome } from '../natureSeed';
 import { getBuilderBlockEngine } from '../../builderBlockEngine';
 import { POND_CENTRE, POND_RIM_M } from '../pond';
@@ -173,6 +173,23 @@ describe('the fish live in it', () => {
     _resetNatureEventsForTest();
     syncPondFish(SHARED_VILLAGE_ISLAND_ANCHOR, now);
     expect(ids().sort()).toEqual(fish.map((b) => b.bodyId).sort());
+  });
+
+  it('settle on the same replacement whichever catch is heard of first', () => {
+    const catchAt = (id: string, spawn: number) =>
+      recordNatureEvent('fish-caught', id, SHARED_VILLAGE_ISLAND_ANCHOR, 0, 0, EARTH_EPOCH_MS + (POND_GENESIS_S + (spawn + 0.5) * SPAWN_SECONDS) * 1000);
+    const old = fish.reduce((a, b) => ((a.meta.bornAtS as number) < (b.meta.bornAtS as number) ? a : b));
+    const id = `fish:${fishBlockId(replacementId(fishIdOf(old.bodyId)!))}`;
+    const born = () => getBuilderBlockEngine().getBlock(id)!.meta.bornAtS;
+    _resetNatureEventsForTest();
+    catchAt(old.bodyId, 38);
+    syncPondFish(SHARED_VILLAGE_ISLAND_ANCHOR, now);
+    expect(born()).toBe(POND_GENESIS_S + 39 * SPAWN_SECONDS);
+    catchAt(old.bodyId, 35);
+    syncPondFish(SHARED_VILLAGE_ISLAND_ANCHOR, now);
+    expect(born()).toBe(POND_GENESIS_S + 36 * SPAWN_SECONDS);
+    _resetNatureEventsForTest();
+    syncPondFish(SHARED_VILLAGE_ISLAND_ANCHOR, now);
   });
 
   it('have their blocks in the water, with the scoops of water at its surface', () => {
