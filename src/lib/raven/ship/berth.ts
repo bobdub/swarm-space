@@ -1,0 +1,122 @@
+/**
+ * berth — where The Raven stands: on her legs on the open ground beside the
+ * village jetty, lying along the shore with one side to the sea and the
+ * other to the village, her stern ramp coming down beside the path between
+ * the two. Worked out from terrain every peer shares, so nothing is sent.
+ *
+ * Also the conversions between the ship's frame (`shipLayout.ts`) and
+ * Earth-local space. They only read `ShipPose`, so a ship that moves needs a
+ * new pose and nothing else.
+ */
+import { EARTH_RADIUS, type Vec3 } from '@/lib/brain/earth';
+import { groundElevationAt } from '@/lib/brain/groundHeight';
+import { JETTY_TOP, getVillageDockSite, starboardOf, travel, travelTangent } from '@/lib/brain/sea/dockSite';
+import { BOW_Z, RAMP_HALF, RAMP_SLOPE, STERN_Z, hullHalfWidthAt } from './shipLayout';
+
+export interface ShipPose {
+  /** Earth-local unit normal under the ship's origin. */
+  up: Vec3;
+  /** Earth-local unit tangents: towards the beak, and to starboard. */
+  heading: Vec3;
+  starboard: Vec3;
+  /** The deck's distance from the Earth's centre at the origin (m). */
+  deckRadius: number;
+}
+
+export interface Berth {
+  pose: ShipPose;
+  /** Length of the ramp along the ground (m), from the stern to where it lands. */
+  rampLength: number;
+}
+
+const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** Ship frame → Earth-local position (m from the Earth's centre). */
+export function shipToEarth(pose: ShipPose, x: number, y: number, z: number): Vec3 {
+  const { up, heading, starboard, deckRadius } = pose;
+  const r = deckRadius + y;
+  return [0, 1, 2].map((i) => up[i] * r + starboard[i] * x - heading[i] * z) as Vec3;
+}
+
+/** Earth-local position → ship frame. */
+export function earthToShip(pose: ShipPose, p: Vec3): { x: number; y: number; z: number } {
+  return { x: dot(p, pose.starboard), y: dot(p, pose.up) - pose.deckRadius, z: -dot(p, pose.heading) };
+}
+
+const unit = (v: Vec3): Vec3 => {
+  const l = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / l, v[1] / l, v[2] / l];
+};
+
+/** Height of the ground (m, ship frame) under a point of the ship. */
+export function groundUnderShip(pose: ShipPose, x: number, z: number): number {
+  const n = unit(shipToEarth(pose, x, 0, z));
+  return dot(n, pose.up) * (EARTH_RADIUS + groundElevationAt(n)) - pose.deckRadius;
+}
+
+/** Clear height under the belly at the highest ground (m), and the belly's thickness. */
+const CLEARANCE_M = 2.1;
+export const BELLY_T = 0.4;
+/** The ramp's foot stays this far (m) from the middle of the path to the jetty. */
+const PATH_CLEAR_M = 5;
+const RAMP_ALLOWANCE_M = 11;
+/** The outline kept clear of growth and off the beach: wings, beak and engines. */
+const FOOTPRINT = { half: 13, bow: -25, stern: STERN_Z + RAMP_ALLOWANCE_M };
+
+let cached: Berth | null | undefined;
+
+/** The Raven's berth, or null when the island has no jetty to stand beside. */
+export function getRavenBerth(): Berth | null {
+  if (cached === undefined) cached = findBerth();
+  return cached;
+}
+
+function findBerth(): Berth | null {
+  const site = getVillageDockSite();
+  if (!site) return null;
+  const inland = site.jettyDir.map((v) => -v) as Vec3;
+  let best: { pose: ShipPose; span: number } | null = null;
+  for (const back of [26, 30, 34, 38, 42]) {
+    const onPath = travel(site.jettyStart, inland, back);
+    const right = starboardOf(onPath, travelTangent(site.jettyStart, inland, back));
+    for (const side of [1, -1]) {
+      const away = right.map((v) => v * side) as Vec3;
+      const off = PATH_CLEAR_M + RAMP_ALLOWANCE_M + STERN_Z;
+      const up = travel(onPath, away, off);
+      const heading = travelTangent(onPath, away, off);
+      const pose: ShipPose = { up, heading, starboard: starboardOf(up, heading), deckRadius: EARTH_RADIUS };
+      let low = Infinity;
+      let high = -Infinity;
+      for (let z = BOW_Z - 6; z <= STERN_Z; z += 2) {
+        const half = hullHalfWidthAt(z) + 1;
+        for (const x of [-half, 0, half]) {
+          const g = groundUnderShip(pose, x, z);
+          low = Math.min(low, g);
+          high = Math.max(high, g);
+        }
+      }
+      if (low < JETTY_TOP + 0.3) continue; // in the wash
+      // The flattest ground wins: shorter legs and a shorter ramp.
+      if (best && high - low >= best.span - 0.05) continue;
+      pose.deckRadius = EARTH_RADIUS + high + CLEARANCE_M + BELLY_T;
+      best = { pose, span: high - low };
+    }
+  }
+  return best && { pose: best.pose, rampLength: rampLengthFor(best.pose) };
+}
+
+/** Where the ramp, falling at its fixed slope, meets the ground right across its width. */
+function rampLengthFor(pose: ShipPose): number {
+  const landed = (l: number) => [-RAMP_HALF, 0, RAMP_HALF].every((x) => groundUnderShip(pose, x, STERN_Z + l) >= -l * RAMP_SLOPE);
+  let l = 1;
+  while (l < 25 && !landed(l)) l += 0.1;
+  return l;
+}
+
+/** True when an Earth-local unit normal lies where the ship stands, so nothing grows up through her. */
+export function isUnderRaven(n: Vec3): boolean {
+  const berth = getRavenBerth();
+  if (!berth || dot(n, berth.pose.up) < 0.999) return false;
+  const { x, z } = earthToShip(berth.pose, n.map((v) => v * EARTH_RADIUS) as Vec3);
+  return Math.abs(x) < FOOTPRINT.half && z > FOOTPRINT.bow && z < FOOTPRINT.stern;
+}

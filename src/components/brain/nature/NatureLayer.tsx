@@ -9,6 +9,8 @@ import { beePoseAt, nearestFlowers, type V3 } from '@/lib/brain/nature/beeFlight
 import { getBuilderBlockEngine, type BuilderBlock } from '@/lib/brain/builderBlockEngine';
 import { seedDefaultBiome } from '@/lib/brain/nature/natureSeed';
 import { hiveBuildProgress, HUSK_MS } from '@/lib/brain/nature/hiveRehome';
+import { syncPondFish } from '@/lib/brain/nature/pondShoal';
+import { PondLifeWatch } from '@/components/brain/evolution/PondLifeWatch';
 import { syncNatureWorld } from '@/lib/brain/nature/natureWorld';
 import { subscribeNatureEvents } from '@/lib/world/natureEventsStore';
 import {
@@ -70,12 +72,21 @@ export function NatureLayer({ anchorPeerId }: { anchorPeerId: string }) {
     // Seedlings, new flowers, old trees dying back, trees felled by anyone
     // and where the hive hangs all follow the shared clock and the shared
     // nature events; check every couple of seconds and on every new event.
-    syncNatureWorld(anchorPeerId);
-    const growTimer = window.setInterval(() => syncNatureWorld(anchorPeerId), 2000);
-    const unsubEvents = subscribeNatureEvents(() => syncNatureWorld(anchorPeerId));
+    let catchUp = 0;
+    const sync = () => {
+      syncNatureWorld(anchorPeerId);
+      window.clearTimeout(catchUp);
+      // The pond's history is replayed a little at a time, with room for frames in between.
+      const fish = () => { if (!syncPondFish(anchorPeerId)) catchUp = window.setTimeout(fish, 50); };
+      fish();
+    };
+    sync();
+    const growTimer = window.setInterval(sync, 2000);
+    const unsubEvents = subscribeNatureEvents(sync);
     return () => {
       unsubEvents();
       window.clearInterval(growTimer);
+      window.clearTimeout(catchUp);
     };
   }, [anchorPeerId]);
 
@@ -92,6 +103,7 @@ export function NatureLayer({ anchorPeerId }: { anchorPeerId: string }) {
           that belong above the crater. */}
       <VolcanoOverlay anchorPeerId={anchorPeerId} />
       <WildLandStreamer />
+      <PondLifeWatch />
     </>
   );
 }
