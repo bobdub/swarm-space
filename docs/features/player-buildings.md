@@ -46,6 +46,10 @@ Stand by the sea or the village pond, face the water and press **Cast** (or F). 
 as at a boat's rod holder. Walking off, swapping tools or taking a station aboard winds the line in. In
 the pond a grown fish that really lives there is caught, for everyone; fry are left to grow.
 
+A rack of rods stands on the village side of the pond. Hold **Borrow a rod** beside it to fish without
+making one. A borrowed rod goes back to the rack when you put it down or walk about 20 m from the pond,
+and whatever you were carrying returns to your hand.
+
 ## Where it lives
 
 | Part | File |
@@ -58,3 +62,4 @@ the pond a grown fish that really lives there is caught, for everyone; fry are l
 | Jetty berths and boats | `src/lib/brain/sea/berths.ts`, `fleet.ts` |
 | Roads | `src/lib/world/roads.ts`, `src/components/world/RoadsLayer.tsx` |
 | Rod | `src/lib/brain/sea/handRod.ts`, `src/lib/world/craftedTools.ts` |
+| Rack by the pond | `src/lib/brain/nature/pondRods.ts`, `src/components/brain/nature/PondRodRack.tsx` |

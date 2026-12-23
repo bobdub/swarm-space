@@ -97,6 +97,7 @@ import { wallPanel } from '@/lib/world/structureShape';
 import { SurfaceBar } from '@/components/brain/SurfaceBar';
 import { PubGameLayer } from '@/components/pub/PubGameLayer';
 import { PubDrinkProps } from '@/components/pub/PubDrinkProps';
+import { PondRodPrompt, PondRodRack } from '@/components/brain/nature/PondRodRack';
 import { NatureLayer } from '@/components/brain/nature/NatureLayer';
 import { AssetCaster } from '@/components/world/AssetCaster';
 import { UserPlacementsLayer } from '@/components/world/UserPlacementsLayer';
@@ -866,6 +867,8 @@ const VillageLife = memo(function VillageLife() {
   <SurfaceTree anchorPeerId={SHARED_VILLAGE_ANCHOR_ID} />
   {/* Phase 2 — static nature biome (pond, grass, flowers, trees, fish, hive, bees). */}
   <NatureLayer anchorPeerId={SHARED_VILLAGE_ANCHOR_ID} />
+  {/* Fishing rods to borrow, on the pond's bank. */}
+  <PondRodRack />
   {/* Phase 7 — live NPC roster + deterministic resource clusters. */}
   <NpcSwarmLayer anchorPeerId={SHARED_VILLAGE_ANCHOR_ID} />
     </>
@@ -3158,6 +3161,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           {!crewRole && !flying && <JumpButton selfId={selfId} mobile={isMobile} />}
           <BoatHoldButton selfId={selfId} mobile={isMobile} />
           {raven.enabled && <RavenHud toVillage={toVillage} host={raven} mobile={isMobile} />}
+          {!crewRole && !flying && <PondRodPrompt selfId={selfId} mobile={isMobile} />}
           {!crewRole && !flying && <TradingStandPrompt selfId={selfId} mobile={isMobile} />}
           <ShipControls mobile={isMobile} readoutTarget={boatReadoutTarget} />
         </>
