@@ -157,21 +157,10 @@ export function defaultBiomeLayout(anchorPeerId: string): BiomeLayout {
     ids.push(id);
   }
 
-  // ── Fish: 10 inside the pond (7 female, 3 male) ──
-  for (let i = 0; i < 10; i++) {
-    const a = r() * Math.PI * 2;
-    const rr = r() * (POND_R - 0.6);
-    const id = `fish-${i}`;
-    place({
-      anchorPeerId,
-      kind: 'fish',
-      id,
-      rightOffset: PCX + Math.cos(a) * rr,
-      forwardOffset: PCZ + Math.sin(a) * rr,
-      meta: { sex: i < 7 ? 'female' : 'male' },
-    });
-    ids.push(id);
-  }
+  // The pond's fish are born, not placed (`pondShoal.ts`). Ten used to be
+  // scattered here; their draws are still taken so that everything placed
+  // after them stays where it is.
+  for (let i = 0; i < 20; i++) r();
 
   // ── Hive + bees: wild hives hang from a branch, not sit on the grass.
   // Pick the tree closest to the hive's old meadow spot and hang the hive

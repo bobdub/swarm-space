@@ -7,7 +7,7 @@ import { getVillageDockSite, travel } from '../../sea/dockSite';
 import { sampleSurfaceClass } from '../../surfaceClass';
 import { SHARED_VOLCANO_ANCHOR_ID, getVolcanoOrgan } from '../../volcanoOrgan';
 import {
-  GAME_DAY_S, LIFE_GENESIS_S, MAX_NURSERIES, NURSERY_MIN_DEPTH_M, NURSERY_RADIUS_M, NURSERY_SPACING_M,
+  EPOCH_SECONDS, GAME_DAY_S, LANDING_EPOCH, LIFE_GENESIS_S, MAX_NURSERIES, NURSERY_MIN_DEPTH_M, NURSERY_RADIUS_M, NURSERY_SPACING_M,
 } from '../constants';
 import { lifeAt } from '../lifecycle';
 import {
@@ -106,6 +106,7 @@ describe('ocean nurseries', () => {
 
   it('keeps the life clock on the shared Earth clock', () => {
     expect(GAME_DAY_S).toBe(GAME_DAY_SECONDS);
-    expect(LIFE_GENESIS_S).toBe((Date.UTC(2026, 11, 20) - EARTH_EPOCH_MS) / 1000);
+    // Life began so that the first landing falls on 23 December 2026.
+    expect(LIFE_GENESIS_S + LANDING_EPOCH * EPOCH_SECONDS).toBe((Date.UTC(2026, 11, 23) - EARTH_EPOCH_MS) / 1000);
   });
 });

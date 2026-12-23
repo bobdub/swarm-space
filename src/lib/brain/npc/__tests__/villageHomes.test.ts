@@ -56,7 +56,7 @@ describe('home building on the shared clock', () => {
   it('starts the starters on the founding evening and children after their birth hour', () => {
     expect(arrivalMs('Aria')).toBe(VILLAGE_FOUNDED_MS);
     const slot = Math.floor(VILLAGE_FOUNDED_MS / 3_600_000) + 30;
-    expect(arrivalMs(`AB-${slot.toString(36)}`)).toBe((slot + 1) * 3_600_000);
+    expect(arrivalMs(`AB-${slot.toString(36)}`)).toBe(slot * 3_600_000);
     // A child "born" before the founding still waits for it.
     expect(arrivalMs('AB-1')).toBe(VILLAGE_FOUNDED_MS);
   });

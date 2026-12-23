@@ -18,6 +18,8 @@ import { spawnDrop } from '@/lib/world/worldDropsStore';
 import { isTreeGrown, pickFruit, fruitAt, isFruitPicked } from '@/lib/brain/nature/natureGrowth';
 import { hiveBuildProgress } from '@/lib/brain/nature/hiveRehome';
 import { canCollectHoney, collectHoney } from '@/lib/world/honeyStore';
+import { recordFishCaught } from '@/lib/brain/nature/pondShoal';
+import { fishGrowth } from '@/lib/brain/nature/pondFish';
 import { recordNatureEvent } from '@/lib/world/natureEventsStore';
 import {
   HITS_TO_BREAK,
@@ -50,6 +52,7 @@ import { getToolTarget, setToolTarget } from '@/lib/world/toolTargetStore';
 import { groundToolTargetAt, nearestPitTarget, projectToGround } from '@/lib/world/groundPick';
 import { weatherCurvatureBoost } from '@/lib/world/weather';
 import { isBeachAt } from '@/lib/brain/beach';
+import { pondDepthAt } from '@/lib/brain/nature/pondCarve';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '@/lib/brain/volcanoOrgan';
 import { tryCatchNearbyHen, tryTakeNestEgg } from '@/lib/world/henHunting';
 
@@ -192,8 +195,9 @@ export function goldToolRefusal(toolPrefabId: string, shellId: string, toolLabel
 }
 
 function isSurfaceGatherable(point: Vec3): boolean {
-  const surface = sampleSurfaceClass(worldPosToLocalNormal(point, getEarthPose()));
-  return surface === 'ocean' || surface === 'shore';
+  const n = worldPosToLocalNormal(point, getEarthPose());
+  const surface = sampleSurfaceClass(n);
+  return surface === 'ocean' || surface === 'shore' || pondDepthAt(n) > 0;
 }
 
 function resolveSwingProbe(point: Vec3, up: Vec3, color: string, toolMass: number) {
@@ -394,13 +398,19 @@ const GATHER_LABEL: Record<'water' | 'fish' | 'fibre', string> = {
   fibre: 'Fibre',
 };
 
-/** Is there fruit or honey to take? Other gatherables are always ready. */
+/** A pond fish is caught only once it is grown. */
+function fishIsGrown(block: { meta: Record<string, unknown> }): boolean {
+  return block.meta.bornAtS === undefined || fishGrowth(block.meta, getEarthPoseTime()) >= 1;
+}
+
+/** Is there fruit or honey to take, or a grown fish? Other gatherables are always ready. */
 function gatherReady(block: { kind: string; bodyId: string; id: string; meta: Record<string, unknown> }): boolean {
   const now = Date.now();
   if (block.kind === 'tree') {
     const f = fruitAt(block.bodyId, now);
     return f.ripe && !isFruitPicked(block.bodyId, f.crop);
   }
+  if (block.kind === 'fish') return fishIsGrown(block);
   if (block.kind === 'hive') {
     return hiveBuildProgress(block.meta?.builtAt, now) >= 1 && canCollectHoney(block.id, now);
   }
@@ -561,17 +571,26 @@ export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget
   const gathered = verb === 'gather' ? GATHER_YIELD[target.natureKind] : undefined;
   if (gathered) {
     // A stale target (already collected) must not pay out a second time.
-    if (!getBuilderBlockEngine().getBlock(target.blockId)) {
+    const block = getBuilderBlockEngine().getBlock(target.blockId);
+    if (!block) {
       clearTargetIfBlock(target.blockId);
       return false;
+    }
+    if (gathered === 'fish' && !fishIsGrown(block)) {
+      swingProgress(toolPrefabId, prefab.label, 'That one is still a fry. It slips away to grow up and breed.');
+      return true;
     }
     const body = getBrainPhysics().getBody(target.blockId);
     const point = body ? ([body.pos[0], body.pos[1], body.pos[2]] as Vec3) : ([0, 0, 0] as Vec3);
     const up = unitFrom(point);
     const probe = resolveSwingProbe(point, up, prefab.color, prefab.mass);
     emitTargetImpact(point, up, prefab.color, probe.intensity, 'collect', true, materialForKind(target.natureKind));
-    getBuilderBlockEngine().removeBlock(target.blockId);
-    clearTargetIfBlock(target.blockId);
+    // A bucket never empties the pond: the water closes over the scoop.
+    if (gathered !== 'water') {
+      if (gathered === 'fish') recordFishCaught(block.bodyId, block.anchorPeerId);
+      getBuilderBlockEngine().removeBlock(target.blockId);
+      clearTargetIfBlock(target.blockId);
+    }
     recordPlayerHarvest(gathered, 1);
     swingSuccess(
       toolPrefabId,

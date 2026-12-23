@@ -19,16 +19,17 @@ export function CellLifeHud() {
     );
   }
   return (
-    <div className={box} role="status" aria-label="Nearest living cell">
+    <div className={box} role="status" aria-label={cell.onLand ? 'Nearest land walker' : 'Nearest living cell'}>
+      {cell.onLand && <div className="text-accent">{cell.firstSpecies ? 'First life to walk on land' : 'Descended from the first life on land'}</div>}
       <div className="text-foreground">
         {cell.species} · generation {cell.generation.toLocaleString()}
       </div>
       <div>
-        energy {Math.round(cell.energy * 100)}%{cell.dormant ? ' · dormant' : ''} · lineage {cell.lineage}
+        energy {Math.round(cell.energy * 100)}%{cell.dormant ? (cell.onLand ? ' · not breeding (crowded)' : ' · dormant') : ''} · lineage {cell.lineage}
       </div>
       <div>{cell.resemblance}</div>
       <div className="text-foreground/60">
-        {cell.cells} cells · {cell.lineages} {cell.lineages === 1 ? 'lineage' : 'lineages'} · shown ×{cell.magnification.toLocaleString()}
+        {cell.cells} {cell.onLand ? 'walkers' : 'cells'} · {cell.lineages} {cell.lineages === 1 ? 'lineage' : 'lineages'} · shown ×{cell.magnification.toLocaleString()}
       </div>
     </div>
   );

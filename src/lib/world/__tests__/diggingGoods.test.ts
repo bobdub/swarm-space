@@ -9,6 +9,8 @@ import { _resetPlayModeForTest } from '@/lib/world/playMode';
 import { _resetLifeForTest, bindLifeUser, damageLife } from '@/lib/brain/life/lifeStore';
 
 const toastFns = vi.hoisted(() => ({ message: vi.fn(), success: vi.fn(), error: vi.fn() }));
+// This made-up planet has no village, so no pond.
+vi.mock('@/lib/brain/nature/pondCarve', () => ({ pondLevelAt: () => null, pondGroundAt: () => null, pondDepthAt: () => 0 }));
 vi.mock('sonner', () => ({ toast: toastFns }));
 vi.mock('@/lib/brain/builderBlockEngine', () => ({
   getBuilderBlockEngine: () => ({ getBlock: () => undefined, removeBlock: vi.fn(), listBlocks: () => [], upgradeBlock: vi.fn() }),

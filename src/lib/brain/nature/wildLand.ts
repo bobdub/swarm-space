@@ -26,12 +26,14 @@
  *     (`WILD_REGROW_MS`).
  *
  * Nothing grows on the beach (beach.ts), in the water, on steep slopes,
- * on the volcano, on polar ice or in the village, which has its own meadow.
+ * on the volcano, on polar ice, where The Raven stands or in the village,
+ * which has its own meadow.
  */
 import { EARTH_RADIUS, SHARED_VILLAGE_ISLAND_ANCHOR, getEarthLocalSiteFrame, registerLocalSiteFrame, type Vec3 } from '../earth';
 import { groundElevationAt } from '../groundHeight';
 import { BEACH_TOP_M } from '../beach';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '../volcanoOrgan';
+import { isUnderRaven } from '@/lib/raven/ship/berth';
 import { getBuilderBlockEngine } from '../builderBlockEngine';
 import { NATURE_CATALOG } from './natureCatalog';
 import { hasClearedGround, isGroundCleared } from './clearedGround';
@@ -283,8 +285,10 @@ function buildPatch(i: number): WildPatch | null {
       made++;
     }
   }
-  if (pieces.length === 0) return null;
-  return { index: i, anchorId: `${WILD_ANCHOR_PREFIX}${i}`, normal, forward, right, character, pieces };
+  // Taken out afterwards, so the rest of the patch grows where it always did.
+  const clear = pieces.filter((o) => !isUnderRaven(pointAt(normal, forward, right, o.x, o.z)));
+  if (clear.length === 0) return null;
+  return { index: i, anchorId: `${WILD_ANCHOR_PREFIX}${i}`, normal, forward, right, character, pieces: clear };
 }
 
 // ── Streaming the patches round the viewer into the block engine ─────

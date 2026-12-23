@@ -106,10 +106,10 @@ function vertexPos(g: TerrainGrid, idx: number): Vec3 {
 
 /**
  * Ray (from the centre along unit `d`) against triangle (a, b, c).
- * Returns the hit distance and the most negative barycentric weight
- * (≥ 0 means the ray passes inside the triangle).
+ * Returns the hit distance, the barycentric weights of b and c, and the
+ * most negative weight (≥ 0 means the ray passes inside the triangle).
  */
-function rayTriangle(d: Vec3, a: Vec3, b: Vec3, c: Vec3): { t: number; inside: number } | null {
+function rayTriangle(d: Vec3, a: Vec3, b: Vec3, c: Vec3): { t: number; inside: number; v: number; w: number } | null {
   const e1x = b[0] - a[0], e1y = b[1] - a[1], e1z = b[2] - a[2];
   const e2x = c[0] - a[0], e2y = c[1] - a[1], e2z = c[2] - a[2];
   // Plane normal n = e1 × e2; t = (n·a)/(n·d).
@@ -131,7 +131,16 @@ function rayTriangle(d: Vec3, a: Vec3, b: Vec3, c: Vec3): { t: number; inside: n
   const v = (d11 * d20 - d01 * d21) / den;
   const w = (d00 * d21 - d01 * d20) / den;
   const u = 1 - v - w;
-  return { t, inside: Math.min(u, v, w) };
+  return { t, inside: Math.min(u, v, w), v, w };
+}
+
+/** The drawn triangle an Earth-local direction passes through. */
+interface TerrainHit {
+  /** Distance from the planet's centre to the triangle (m). */
+  t: number;
+  /** Grid indices of its corners, and how much each counts at the hit. */
+  ids: [number, number, number];
+  weights: [number, number, number];
 }
 
 /**
@@ -141,6 +150,12 @@ function rayTriangle(d: Vec3, a: Vec3, b: Vec3, c: Vec3): { t: number; inside: n
  * negative out at sea, where the ground is the sea floor.
  */
 export function sampleTerrainLift(localN: Vec3): number {
+  const hit = terrainHitAt(localN);
+  return hit ? hit.t - EARTH_RADIUS : 0;
+}
+
+/** The triangle the GPU draws along an Earth-local normal, for anything that must match its corners. */
+export function terrainHitAt(localN: Vec3): TerrainHit | null {
   const g = getTerrainGrid();
   const { W, H } = g;
   const len = Math.hypot(localN[0], localN[1], localN[2]) || 1;
@@ -153,7 +168,8 @@ export function sampleTerrainLift(localN: Vec3): number {
   ix = Math.min(W - 1, Math.max(0, ix));
   iy = Math.min(H - 1, Math.max(0, iy));
 
-  let best: { t: number; inside: number } | null = null;
+  let best: { t: number; inside: number; v: number; w: number } | null = null;
+  let i0 = 0, i1 = 0, i2 = 0;
   // Test this cell and its neighbours: floating-point rounding at a cell
   // edge must never pick a triangle the ray does not pass through.
   for (let oy = -1; oy <= 1; oy++) {
@@ -169,14 +185,14 @@ export function sampleTerrainLift(localN: Vec3): number {
       // the top cap row, (b,c,d) except on the bottom cap row.
       if (cy !== 0) {
         const hit = rayTriangle(d, vertexPos(g, a), vertexPos(g, b), vertexPos(g, dd));
-        if (hit && hit.t > 0 && (!best || hit.inside > best.inside)) best = hit;
+        if (hit && hit.t > 0 && (!best || hit.inside > best.inside)) { best = hit; i0 = a; i1 = b; i2 = dd; }
       }
       if (cy !== H - 1) {
         const hit = rayTriangle(d, vertexPos(g, b), vertexPos(g, c), vertexPos(g, dd));
-        if (hit && hit.t > 0 && (!best || hit.inside > best.inside)) best = hit;
+        if (hit && hit.t > 0 && (!best || hit.inside > best.inside)) { best = hit; i0 = b; i1 = c; i2 = dd; }
       }
     }
   }
-  if (!best) return 0;
-  return best.t - EARTH_RADIUS;
+  if (!best) return null;
+  return { t: best.t, ids: [i0, i1, i2], weights: [1 - best.v - best.w, best.v, best.w] };
 }

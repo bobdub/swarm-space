@@ -1,0 +1,49 @@
+/**
+ * shipDeck — The Raven as walkable ground with walls, on the same surface
+ * registry as the jetty, the boats and the pub's upstairs. The physics
+ * floor, every avatar's feet and the camera read her from here.
+ */
+import { EARTH_RADIUS, type Vec3 } from '@/lib/brain/earth';
+import type { DeckSurface } from '@/lib/brain/sea/deckSupport';
+import { earthToShip, shipToEarth, type Berth } from './berth';
+import { confineInShip, deckHeightAt, shipCameraReach } from './shipLayout';
+
+/** Cheap reject: nothing of the ship lies further than this (m) from her origin. */
+const REACH_M = 45;
+
+export function ravenDeck(berth: () => Berth): DeckSurface {
+  const minDot = Math.cos(REACH_M / EARTH_RADIUS);
+  /** Ship-frame position of feet at `feet` metres above sea level, or null when nowhere near. */
+  const at = (n: Vec3, feet: number) => {
+    const { pose } = berth();
+    const { up } = pose;
+    if (n[0] * up[0] + n[1] * up[1] + n[2] * up[2] < minDot) return null;
+    const r = EARTH_RADIUS + feet;
+    return earthToShip(pose, [n[0] * r, n[1] * r, n[2] * r]);
+  };
+  return {
+    id: 'the-raven',
+    elevationAt(n) {
+      const { pose, rampLength } = berth();
+      const p = at(n, pose.deckRadius - EARTH_RADIUS);
+      const y = p && deckHeightAt(p.x, p.z, rampLength);
+      if (p === null || y === null) return null;
+      const q = shipToEarth(pose, p.x, y, p.z);
+      return Math.hypot(q[0], q[1], q[2]) - EARTH_RADIUS;
+    },
+    confine(n, feet, radius) {
+      const { pose, rampLength } = berth();
+      const p = at(n, feet);
+      const fixed = p && confineInShip(p.x, p.z, p.y, radius, rampLength);
+      if (!fixed) return null;
+      const q = shipToEarth(pose, fixed.x, p.y, fixed.z);
+      const l = Math.hypot(q[0], q[1], q[2]);
+      return [q[0] / l, q[1] / l, q[2] / l];
+    },
+    cameraReach(from, to, feet) {
+      const a = at(from, feet);
+      const b = a && at(to, feet);
+      return a && b ? shipCameraReach(a, b, a.y) : 1;
+    },
+  };
+}

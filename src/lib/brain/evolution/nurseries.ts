@@ -15,7 +15,8 @@ import {
   EARTH_RADIUS, SHARED_VILLAGE_ISLAND_ANCHOR, VILLAGE_ISLAND_RADIUS_M, getEarthLocalSiteFrame, type Vec3,
 } from '../earth';
 import { groundElevationAt } from '../groundHeight';
-import { POND_CENTRE, POND_RADIUS } from '../nature/pond';
+import { POND_RADIUS } from '../nature/pond';
+import { getPondCarve } from '../nature/pondCarve';
 import { solarHourAt } from '../nature/wildClock';
 import { getVillageDockSite, starboardOf, travel } from '../sea/dockSite';
 import { sampleSurfaceClass } from '../surfaceClass';
@@ -61,14 +62,14 @@ export function arcM(a: Vec3, b: Vec3): number {
   return Math.atan2(Math.hypot(cx, cy, cz), a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) * EARTH_RADIUS;
 }
 
-function tangents(n: Vec3): [Vec3, Vec3] {
+export function tangents(n: Vec3): [Vec3, Vec3] {
   const ref: Vec3 = Math.abs(n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
   const d = ref[0] * n[0] + ref[1] * n[1] + ref[2] * n[2];
   const a = normalize([ref[0] - n[0] * d, ref[1] - n[1] * d, ref[2] - n[2] * d]);
   return [a, starboardOf(n, a)];
 }
 
-function bearing(e1: Vec3, e2: Vec3, k: number, of: number): Vec3 {
+export function bearing(e1: Vec3, e2: Vec3, k: number, of: number): Vec3 {
   const a = (k / of) * Math.PI * 2;
   const c = Math.cos(a), s = Math.sin(a);
   return normalize([e1[0] * c + e2[0] * s, e1[1] * c + e2[1] * s, e1[2] * c + e2[2] * s]);
@@ -76,16 +77,7 @@ function bearing(e1: Vec3, e2: Vec3, k: number, of: number): Vec3 {
 
 /** Centre of the village pond as an Earth-local unit normal. */
 export function pondCentre(): Vec3 {
-  const f = getEarthLocalSiteFrame(SHARED_VILLAGE_ISLAND_ANCHOR);
-  const x = POND_CENTRE.right, z = POND_CENTRE.forward;
-  const d = Math.hypot(x, z);
-  if (d < 1e-9) return f.normal;
-  const t = normalize([
-    (f.right[0] * x + f.forward[0] * z) / d,
-    (f.right[1] * x + f.forward[1] * z) / d,
-    (f.right[2] * x + f.forward[2] * z) / d,
-  ]);
-  return travel(f.normal, t, d);
+  return getPondCarve().center;
 }
 
 /** True for the pond, any water on the village island, ice and non-ocean surface. */

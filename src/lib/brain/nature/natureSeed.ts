@@ -6,11 +6,12 @@
  * (golden-angle scatter, hashed by anchor). No behavior, no motion.
  *
  * Biome composition:
- *   - 1 pond (cluster of water tiles)
+ *   - 1 pond: its bed and water are ground (`pondCarve.ts`); 12 water
+ *     blocks at its surface are what a bucket scoops
  *   - 18 flowers
  *   - 30 grass blades
  *   - 10 tree seeds (rendered as mature trees in Phase 2)
- *   - 10 fish (7 ♀ + 3 ♂) clustered inside the pond
+ *   - the pond's fish are born and bred there instead (`pondShoal.ts`)
  *   - 1 hive hanging from a branch of the tree nearest the meadow's
  *     north-east corner, + 1 queen + 8 worker bees that forage the flowers
  *   - 8 granite boulders (gatherable stone), kept off the pond and hive
@@ -21,13 +22,23 @@ import { NATURE_CATALOG } from './natureCatalog';
 import { homeHutSpots } from '@/lib/brain/npc/villageHomeSlots';
 import { workshopSite } from '@/lib/brain/npc/villageCraftYard';
 import { defaultBiomeLayout, type PlaceArgs } from './biomeLayout';
+import { getPondCarve, pondDepthAt, pondNormal } from './pondCarve';
+import { POND_CENTRE } from './pond';
 
 export { biomeTreeSpots, defaultBiomeLayout, STONE_COUNT, WORKER_BEES, type BiomeLayout, type PlaceArgs } from './biomeLayout';
 
 /** Sentinel meta tag so we can tell biome-placed blocks apart from one-offs. */
 const BIOME_TAG = 'nature.biome.v1';
 
-function placeBlock({ anchorPeerId, kind, id, rightOffset, forwardOffset, meta }: PlaceArgs) {
+/** Height over the bed (m) that puts a scoop of water at the pond's surface. */
+function pondUpOffset({ kind, rightOffset, forwardOffset }: PlaceArgs): number {
+  if (kind !== 'water') return 0;
+  const n = pondNormal(getPondCarve(), rightOffset - POND_CENTRE.right, forwardOffset - POND_CENTRE.forward);
+  return pondDepthAt(n);
+}
+
+function placeBlock(args: PlaceArgs) {
+  const { anchorPeerId, kind, id, rightOffset, forwardOffset, meta } = args;
   const spec = NATURE_CATALOG[kind];
   return getBuilderBlockEngine().placeBlock({
     id,
@@ -35,6 +46,7 @@ function placeBlock({ anchorPeerId, kind, id, rightOffset, forwardOffset, meta }
     anchorPeerId,
     rightOffset,
     forwardOffset,
+    upOffset: pondUpOffset(args),
     mass: spec.mass,
     basin: spec.basin,
     meta: { ...(meta ?? {}), biome: BIOME_TAG, species: kind },

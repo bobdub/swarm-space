@@ -20,11 +20,18 @@ export const CHEM_SYMBOLS = ['H', 'C', 'N', 'O', 'P', 'S'] as const;
 /** Morphospace axes: locomotion, trophic, rigidity, hydrology, symbiosis, mass. */
 export const AXES = 6;
 
-/** Life begins here on the shared pose clock (s): 20 December 2026, 00:00 UTC. */
-export const LIFE_GENESIS_S = 353 * 86400;
 export const TICK_SECONDS = 20;
 export const EPOCH_TICKS = 150;
 export const EPOCH_SECONDS = TICK_SECONDS * EPOCH_TICKS;
+/**
+ * The epoch in which the first body able to walk on land comes ashore, found
+ * by replaying every ocean nursery from the base cell (`firstWalker.ts`).
+ */
+export const LANDING_EPOCH = 3030;
+/** That epoch falls here on the shared pose clock (s): 23 December 2026, 00:00 UTC. */
+export const LANDING_S = 356 * 86400;
+/** So the base cell lived this long before it: all of the ocean's history is already past. */
+export const LIFE_GENESIS_S = LANDING_S - LANDING_EPOCH * EPOCH_SECONDS;
 /** One in-game solar day (s); the same value as earth.ts GAME_DAY_SECONDS. */
 export const GAME_DAY_S = 86400 / 7;
 /** Seed of all canonical life. */
@@ -69,6 +76,21 @@ export const MOVE_M = 0.3;
 export const DRIFT_M = 0.04;
 /** Daughters part by this much (m, at display scale). */
 export const FISSION_SEPARATION_M = 0.3;
+
+// ── Land ───────────────────────────────────────────────────────────────
+/** Most water a body may lose through its skin and still live in air. */
+export const LAND_MAX_LOSS = 0.25;
+/** Stiffness that holds a body up without water round it: this, and more by its mass. */
+export const LAND_STAND = 0.4;
+export const LAND_STAND_PER_MASS = 0.4;
+/** Locomotion below this cannot carry a body over ground. */
+export const LAND_MIN_STRIDE = 0.3;
+/** Mass below this is a lone cell or a film of them, not a body that walks. */
+export const LAND_MIN_MASS = 0.1;
+/** Metres a fully motile walker covers per tick. */
+export const LAND_MOVE_M = 8;
+/** Share of the shore a lineage holds when it first comes ashore. */
+export const LANDING_SHARE = 0.4;
 
 // ── Mutation (UQRC operator) ───────────────────────────────────────────
 export const SIGMA_BASE = 0.02;
