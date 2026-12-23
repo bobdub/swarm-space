@@ -14,7 +14,9 @@
  *   is something new to say.
  *
  * The network chooses the subject; the words are written (`crewMindLines.ts`).
- * Ship log goals are never fed in. A Shy Node teaches the crew nothing.
+ * What you write to them in the ship log stays in its own encrypted record
+ * (`crewChatLog.ts`); only which subject you brought up is told here. A Shy
+ * Node teaches the crew nothing.
  */
 import { NeuralStateEngine, type NeuralStateDigest } from '@/lib/p2p/neuralStateEngine';
 import type { PatternEventType } from '@/lib/p2p/patternLearner';
