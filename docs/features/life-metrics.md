@@ -56,7 +56,7 @@ Eating on a full belly is refused and spends nothing. Sushi is not in the game y
 
 ## Death, ghost and rebirth
 
-1. Health reaches 0 (starvation, drowning, shark, dragon or volcano).
+1. Health reaches 0 (starvation, drowning, shark, dragon, volcano, or The Raven run out of air, power or heat). Aboard The Raven under way the ghost stays on the ship instead of going to the village (`docs/features/the-raven.md`).
 2. The body is carried to the village circle (`spawnNearSharedVillage`), `u = (0, 0, 0)`, `ghost: true`.
 3. The avatar is drawn spectral: opacity 0.45, cyan-to-violet glow (`GhostTint`).
 4. Tool and weapon swings and building are refused (`applyToolToTarget`, build staging, `PendingBuildsLayer`). Gather tools on nature still work, so fruit, honey and pond fish can be foraged.

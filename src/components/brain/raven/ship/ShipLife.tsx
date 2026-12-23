@@ -44,7 +44,7 @@ const isPost = (id: Spot['id']): id is PostId => POST_SPOTS.some((s) => s.id ===
 const isBunk = (id: Spot['id']): id is BunkId => BUNK_SPOTS.some((s) => s.id === id);
 const POST_S = 0.8;
 /** How long (s) each station takes. */
-const STATION_S: Record<StationId, number> = { pilot: 0.8, eat: 2, shower: 5, engine: 5, exercise: 8, water: 1.5, stew: 0.6, home: 1.2 };
+const STATION_S: Record<StationId, number> = { pilot: 0.8, eat: 2, morning: 1.2, shower: 5, engine: 5, exercise: 8, water: 1.5, stew: 0.6, home: 1.2 };
 const isStation = (id: Spot['id']): id is StationId => id in STATION_S;
 interface Offer { label: string; ready: boolean }
 const offer = (label: string): Offer => ({ label, ready: true });
@@ -53,7 +53,7 @@ const closed = (label: string): Offer => ({ label, ready: false });
 const NOT_YET = closed('Your day aboard starts when she flies');
 
 /** What a station offers now, and why not when it doesn't. */
-function stationOffer(id: StationId, day: ShipDay | null, underWay: boolean, taken: boolean, part: DayPart, bowls: number): Offer {
+function stationOffer(id: StationId, day: ShipDay | null, underWay: boolean, taken: boolean, part: DayPart, bowls: number, mates: boolean): Offer {
   if (id === 'pilot') return taken ? closed('Someone else is flying her') : offer('Hold to fly The Raven');
   if (id === 'home') return offer('Hold to go back to the village');
   if (id === 'stew') return offer(`Hold to share your food · ${bowls} in the pot`);
@@ -62,8 +62,11 @@ function stationOffer(id: StationId, day: ShipDay | null, underWay: boolean, tak
     if (part !== 'morning' && !getLife().ghost) return closed('The galley opens again in the morning');
     return offer(shipMealToday(day) || bowls > 0 ? 'Hold to eat ship’s stew' : 'Hold to eat from your bag');
   }
+  if (getLife().ghost) return closed('You are a ghost. Eat in the galley first');
   const state = taskState(day, id, part);
   switch (id) {
+    case 'morning': return state === 'done' ? closed('Checked in this morning') : state !== 'open' ? closed('Check in here in the morning')
+      : mates ? offer('Hold to check in for the morning') : closed('The morning reward needs a crewmate aboard');
     case 'shower': return state === 'open' ? offer('Hold to take a shower') : closed(state === 'done' ? 'Showered today' : 'Showers are before midday');
     case 'water': return state === 'open' ? offer('Hold to drink water') : closed('You have had your water today');
     case 'engine': return state === 'open' ? offer('Hold to look after the engines') : closed('Engines looked after today');
@@ -161,6 +164,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
   const [sharing, setSharing] = useState(false);
   const [part, setPart] = useState<DayPart>('morning');
   const [taken, setTaken] = useState(false);
+  const [mates, setMates] = useState(false);
   /** Who already has the post or bunk in front of you. */
   const [postedBy, setPostedBy] = useState<string | null>(null);
   const [underWay, setUnderWay] = useState(false);
@@ -195,7 +199,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
   }, [near, voyage, mind, prefs, onOpenLog, onTavern, onOpenScreen, onHome, flight, day]);
 
   const station = !near ? null
-    : isStation(near.id) ? stationOffer(near.id, today, underWay, taken, part, bowls)
+    : isStation(near.id) ? stationOffer(near.id, today, underWay, taken, part, bowls, mates)
     : isBunk(near.id) ? bunkOffer(postedBy, underWay, part)
     : isPost(near.id) ? (postedBy ? closed(`${postName(near.id)}: ${postedBy}`) : offer(`Hold to be the ${postName(near.id).toLowerCase()}`))
     : null;
@@ -211,6 +215,8 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     if (group.current) camera.getWorldDirection(look).applyQuaternion(group.current.getWorldQuaternion(turn).invert());
     const other = flight.flownByOther();
     if (other !== taken) setTaken(other);
+    const company = flight.crew.othersAboard() > 0;
+    if (company !== mates) setMates(company);
     const holder = near && (isPost(near.id) || isBunk(near.id)) ? flight.crew.holder(near.id) : null;
     const who = holder && !holder.self ? crewName(holder.id) : null;
     if (who !== postedBy) setPostedBy(who);

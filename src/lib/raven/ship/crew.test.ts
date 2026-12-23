@@ -83,9 +83,17 @@ describe('the crew', () => {
     expect(get('bob').crew.course()).toBeNull();
   });
 
+  it('knows a ghost among them', () => {
+    const { step, get } = crewOf('ann', 'bob');
+    get('bob').crew.ghost = true;
+    step(); step();
+    expect(get('ann').crew.aboard().map((m) => m.ghost)).toEqual([false, true]);
+  });
+
   it('believes nothing impossible from the network', () => {
     expect(decodeCrew({ j: 5, p: 'cook', q: 6 }, 10)).toEqual({ j: 5, p: 'cook', q: 6 });
     expect(decodeCrew({ j: 5, p: 'king', q: 6 }, 10)).toEqual({ j: 5 });
+    expect(decodeCrew({ j: 5, p: 'cook', q: 6, g: 1 }, 10)).toEqual({ j: 5, p: 'cook', q: 6, g: 1 });
     for (const bad of [null, {}, { j: -1 }, { j: 1e9 }, { j: 'x' }]) expect(decodeCrew(bad, 10)).toBeNull();
     expect(decodeCourse({ n: [0, 1, 0], name: 'x'.repeat(99), t: 5 }, 10)?.name).toHaveLength(24);
     for (const bad of [{ n: [0, 3, 0], name: 'a', t: 5 }, { n: [0, 1, 0], name: 4, t: 5 }, { n: [0, 1, 0], name: 'a', t: 99 }]) expect(decodeCourse(bad, 10)).toBeNull();

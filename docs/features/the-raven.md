@@ -120,7 +120,39 @@ and anyone can eat from it: a fish or a chicken makes one bowl, a shark two, and
 the handful. What is in the pot is the same for everyone, and is thrown out a day after anyone last touched it.
 A ghost is fed at any hour. Hunger works as it does ashore.
 
-The tasks are practice: nothing is paid, and missing one costs nothing yet.
+## Staying alive
+
+She sets off full of **air, power and heat**. Each runs down over a day and a half of village time (about five real
+hours), the same for everyone aboard, and three of the day's tasks fill it again:
+
+| Supply | Filled by | Brought back slowly, at any hour, by |
+| --- | --- | --- |
+| Air | a shower | the life support post, or at once by landing on Earth |
+| Power | looking after the engines | the engineer's post |
+| Heat | exercise | the life support post, or at once by landing on Earth |
+
+A post fills an empty one in about ten minutes. One person who does each task once a day, in its hours, never runs
+out. The gauges are on the bridge, across the galley door from the clock, and on the day card. At a quarter left the
+ship warns everyone aboard. When one is gone, everyone aboard loses Health: 1000 points in about 42 minutes, faster
+when two or three are gone. Without power the lamps also burn low. Nothing is lost while she stands on the Earth with
+her ramp down, and you lose none while you are ashore, offline or have the page out of view. The ship
+herself goes on using air while anyone is aboard.
+
+**Ghosts.** If your Health reaches zero aboard, you stay with the ship as a ghost. You can walk about, fly her, take
+a post and share food, but not do the day's tasks. Eating brings you back: a breakfast from the ship if you have one
+left, a bowl from the pot, or your own food, so a crewmate can save you by sharing theirs. The Crew card says who is a
+ghost. A ghost who has not eaten by the end of the next day goes back to the village, with all their stars, Credits
+and belongings. A dawn you were not aboard for does not count.
+
+## Practice Credits
+
+Each of the seven tasks pays 0.5, and the **morning check-in** at the bridge clock (6:00 to 12:00) pays 1.5: 5 for a
+whole day. A task pays only when it is done at its place, in its hours, with a crewmate aboard, and once a day however
+many voyages you make. Alone you earn nothing. A day here is a game day, and there are seven to a real one.
+
+They are **practice**: they have no value, are kept on this device per account, and never touch Credits, SWARM or the
+ledger. Real Credits wait for the lead developer's agreement. Before then, two things need settling: whether the limit
+is per game day or per real day, and that two people who agree to cheat cannot be stopped, because there is no server.
 
 The clock on the bridge, beside the door to the galley, shows the world's time and date, the same as the one
 in the bar (`docs/features/world-clock.md`).
@@ -162,6 +194,9 @@ in the bar (`docs/features/world-clock.md`).
   device from what each person sends in `rd` (when they came aboard, what they hold and since when).
 - `src/lib/raven/ship/stewPot.ts`: the pot. Bowls put in and eaten, counted per device under a random id and
   passed on as `rk`. The counts only go up and the higher wins, so the order news arrives in does not matter.
+- `src/lib/raven/ship/supplies.ts`: air, power and heat. Only the moment each was last full is kept and passed on
+  (`ra`); the latest wins, so the gauges agree on every device. `useSurvival.ts` is what they do to you.
+- `src/lib/raven/ship/purse.ts`: practice Credits. Keep it apart from the real ones.
 - `src/lib/raven/ship/shipDay.ts`: the hours (`shipClock`), the tasks and the food, one save per account on this device.
 - `src/lib/brain/footing.ts`: standing on something other than the Earth. A footing has its own frame, its own
   up and its own gravity, and the physics steps a body inside it. The Moon is one, always; the ship is one while
@@ -178,7 +213,7 @@ in the bar (`docs/features/world-clock.md`).
   hull. Lamplight is part of her material; do not add point lights, which every surface in the world pays for.
 - Wild trees and boulders keep clear of her berth (`isUnderRaven` in `nature/wildLand.ts`).
 
-Not yet: air, power and heat that run down in space, and rewards for the ship's day. The tavern
+Not yet: real Credits for the ship's day. The tavern
 chapter's story (the floorboard and its clues) is still told in the ship log, not in the pub itself.
 
 ## Switching it off

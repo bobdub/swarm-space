@@ -8,11 +8,12 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import type { CabinScene } from '@/lib/raven/boarding';
 import { groundUnderShip, type Berth } from '@/lib/raven/ship/berth';
-import { BULKHEADS, BULKHEAD_T, CEILING, CREW_SPOTS, DOOR_H, EPISODE_SCREEN, HOME_BUTTON, LOG_SCREEN, RAMP_HALF, SHIP_ROOMS, SHOWER, SIDE_CONSOLE, STERN_Z, TAVERN_DOOR, WALL_PANEL, WALL_T, hullHalfWidthAt } from '@/lib/raven/ship/shipLayout';
+import { BRIDGE_CLOCK, BULKHEADS, BULKHEAD_T, CEILING, CREW_SPOTS, DOOR_H, EPISODE_SCREEN, HOME_BUTTON, LOG_SCREEN, RAMP_HALF, SHIP_ROOMS, SHOWER, SIDE_CONSOLE, STERN_Z, TAVERN_DOOR, WALL_PANEL, WALL_T, hullHalfWidthAt } from '@/lib/raven/ship/shipLayout';
 import { WorldClockFace } from '@/components/brain/WorldClockFace';
 import { bake, type Finish, type Part, type V3 } from './bake';
 import { crewParts } from './crewParts';
 import { DOOR_SIGN_AT, SHIP_TRAIL, doorLampParts, pawParts } from './tavernDoorParts';
+import { GaugeBoard, lamps as lampPower } from './GaugeBoard';
 import { LOG_TURN, SHOWER_HEAD, chestParts, flyingParts, landingParts, shipParts } from './shipParts';
 
 /** How much of a surface's own colour shows with no daylight on it: the lamps' share, indoors and out. */
@@ -25,9 +26,11 @@ const LAMPLIGHT = { metal: 1, hull: 0.3 } as const;
 function lamplit(kind: keyof typeof LAMPLIGHT): THREE.Material {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.65, side: THREE.DoubleSide });
   m.onBeforeCompile = (shader) => {
+    shader.uniforms.uLamps = lampPower;
+    shader.fragmentShader = `uniform float uLamps;\n${shader.fragmentShader}`;
     shader.fragmentShader = shader.fragmentShader.replace(
       '#include <emissivemap_fragment>',
-      `#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += vColor.rgb * vec3(1.0, 0.86, 0.68) * ${LAMPLIGHT[kind].toFixed(2)};`,
+      `#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += vColor.rgb * vec3(1.0, 0.86, 0.68) * ${LAMPLIGHT[kind].toFixed(2)} * uLamps;`,
     );
   };
   m.customProgramCacheKey = () => `raven-${kind}`;
@@ -130,9 +133,10 @@ export function RavenShip({ landed, scene, motion, showering }: { landed: Berth 
       <LogPage />
       <EpisodeScreen />
       {/* The ship's chronometer: on the bridge, beside the door to the galley, where the log screen does not hide it from the pilot. */}
-      <group position={[1.72, 2.05, BULKHEADS[0] - BULKHEAD_T / 2 - 0.05]} rotation-y={Math.PI}>
+      <group position={[BRIDGE_CLOCK.x, BRIDGE_CLOCK.y, BRIDGE_CLOCK.z]} rotation-y={Math.PI}>
         <WorldClockFace width={0.95} look="ship" />
       </group>
+      <GaugeBoard />
       {CREW_SPOTS.map((c, i) => (
         <group key={c.id} position={[c.x, c.y, c.z]} rotation-y={c.turn} name={`crew-${c.id}`}>
           <Breathing motion={motion} phase={i * 1.3}>
@@ -182,7 +186,7 @@ function Breathing({ motion, phase, children }: { motion: boolean; phase: number
   return <group ref={ref}>{children}</group>;
 }
 
-function canvasTexture(width: number, height: number, draw: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture | null {
+export function canvasTexture(width: number, height: number, draw: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture | null {
   const c = document.createElement('canvas');
   c.width = width;
   c.height = height;

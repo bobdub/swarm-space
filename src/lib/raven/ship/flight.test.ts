@@ -1,3 +1,4 @@
+import { SUPPLY_LASTS_S } from './supplies';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, SHARED_VILLAGE_ISLAND_ANCHOR, earthLocalToWorld, getEarthPose, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/earth';
 import { BAR_FORWARD_M, BAR_HALF_W_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
@@ -158,6 +159,24 @@ describe('flying', () => {
   });
 });
 
+describe('her air, power and heat', () => {
+  it('are full at home, run down in the air, and hurt nobody on the ground', () => {
+    const w = new World('ann');
+    w.put('ann', 0, -14.5);
+    w.run(DT);
+    expect(w.raven.level('air', w.now + 1e6)).toBe(1);
+    expect(w.raven.keepsGhost()).toBe(false);
+    w.raven.takeControls(w.now);
+    w.run(1);
+    const late = w.now + 2 * SUPPLY_LASTS_S;
+    expect(w.raven.level('power', late)).toBe(0);
+    expect(w.raven.level('air', late)).toBe(1);
+    expect(w.raven.runOut(late)).toEqual([]);
+    const up = aloft();
+    expect(up.raven.runOut(up.now + 2 * SUPPLY_LASTS_S)).toEqual(['air', 'power', 'heat']);
+  });
+});
+
 describe('landing', () => {
   it('comes down on open ground beside her berth, puts the ramp out and lets you off', () => {
     const w = aloft();
@@ -238,6 +257,21 @@ describe('the same flight for everyone', () => {
     b.put('bob', 0, -14.5);
     b.run(DT);
     expect(b.raven.takeControls(b.now)).toBe(false);
+  });
+
+  it('tells everyone aboard the same air, power and heat', () => {
+    const a = aloft();
+    const b = new World('bob');
+    b.put('bob', 0, 0);
+    const later = SUPPLY_LASTS_S * 0.8;
+    a.now += later;
+    a.raven.supplies.done('engine', a.now);
+    together(a, b, 1);
+    expect(b.raven.level('power', b.now)).toBeGreaterThan(0.99);
+    expect(b.raven.level('air', b.now)).toBeCloseTo(0.2, 1);
+    expect(b.raven.runOut(b.now)).toEqual([]);
+    expect(b.raven.runOut(b.now + later)).toEqual(['air', 'heat']);
+    expect(b.raven.keepsGhost()).toBe(true);
   });
 
   it('moves smoothly for a passenger', () => {

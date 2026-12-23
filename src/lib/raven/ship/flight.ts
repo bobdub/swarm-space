@@ -40,10 +40,12 @@ import { starboardOf, travel } from '@/lib/brain/sea/dockSite';
 import type { UqrcPhysics } from '@/lib/brain/uqrcPhysics';
 import { placeBody, type PlacementPhysics } from '@/lib/brain/placeBody';
 import { waterLevelAt } from '@/lib/brain/waterLevel';
+import { isGhost } from '@/lib/brain/life/lifeStore';
 import { BELLY_T, earthToShip, getRavenBerth, originOf, shipToEarth, standAt, type Berth, type ShipPose, type Stand } from './berth';
 import { COPILOT_BOOST, CREW_MAX, ENGINEER_BOOST, RavenCrew, type Course, type CrewWire } from './crew';
 import { INTO_THE_PUB, pubLandingPos } from './tavernDoorSite';
 import { StewPot, type PotWire } from './stewPot';
+import { SUPPLIES, Supplies, type SuppliesWire, type SupplyId } from './supplies';
 import { BOW_Z, BUNK_SPOTS, CEILING, HELM, STERN_Z, isInside, type BunkId } from './shipLayout';
 import { MOON_FAR_M, MOON_NEAR_M, SPACE_EDGE_M, WORLDS, type World, type WorldId } from './worlds';
 
@@ -417,7 +419,7 @@ export interface DrawnPose { origin: Vec3; up: Vec3; heading: Vec3; starboard: V
 const lerp = (a: Vec3, b: Vec3, k: number): Vec3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 
 /** What a player's presence says of her. `rm`: where they walk on the Moon. */
-interface RavenPresence { rv?: RavenWire; rd?: AboardWire & Partial<CrewWire>; rc?: Course; rk?: PotWire; rm?: Vec3 }
+interface RavenPresence { rv?: RavenWire; rd?: AboardWire & Partial<CrewWire>; rc?: Course; rk?: PotWire; ra?: SuppliesWire; rm?: Vec3 }
 
 export class RavenFlight {
   readonly berth: Berth;
@@ -463,6 +465,8 @@ export class RavenFlight {
   readonly crew = new RavenCrew();
   /** The galley's stew pot. */
   readonly pot = new StewPot();
+  /** Her air, power and heat. */
+  readonly supplies = new Supplies();
   private berthed: Place | null = null;
   private leftFor: number | null = null;
   private refused = 0;
@@ -501,6 +505,17 @@ export class RavenFlight {
   piloting = (): boolean => this.seated;
   /** When this voyage began (shared clock, s), or null while she is home. */
   voyage = (): number | null => (this.wire && !this.wire.o ? this.wire.s : null);
+  /** Standing on the Earth with the ramp down: fresh air and warmth come in. */
+  openToAir = (): boolean => !!this.stood && this.motion.world === 'earth';
+  /** How full (0..1) her air, power or heat is. At home everything is full. */
+  level(id: SupplyId, now = getEarthPoseTime()): number {
+    const since = this.voyage();
+    return since === null || (id !== 'power' && this.openToAir()) ? 1 : this.supplies.level(id, since, now);
+  }
+  /** What she has run out of. Standing on the Earth, nobody aboard is the worse for it. */
+  runOut = (now = getEarthPoseTime()): SupplyId[] => (this.openToAir() ? [] : SUPPLIES.filter((s) => this.level(s.id, now) === 0).map((s) => s.id));
+  /** Someone who dies aboard, under way, stays aboard as a ghost. */
+  keepsGhost = (): boolean => !!this.self && this.voyage() !== null;
   /** Is the player aboard, and where? */
   aboard = (): Passenger | null => this.self;
   note = (): PilotNote => this.noted;
@@ -655,6 +670,7 @@ export class RavenFlight {
     if (!w && !this.self && !this.moonwalk) return undefined;
     const out: RavenPresence = {};
     if (w) out.rv = w;
+    if (this.voyage() !== null) out.ra = this.supplies.wire();
     if (this.moonwalk) out.rm = [round(this.moonwalk[0], 1e3), round(this.moonwalk[1], 1e3), round(this.moonwalk[2], 1e3)];
     if (this.self) {
       out.rd = { x: round(this.self.x, 1e3), y: round(this.self.y, 1e3), z: round(this.self.z, 1e3), ...this.crew.wire() };
@@ -676,9 +692,10 @@ export class RavenFlight {
    * Returns the world position to draw them at when they are. `from` is their peer id.
    */
   hear(raw: unknown, now = getEarthPoseTime(), from?: string): [number, number, number] | null {
-    const { rv, rd, rc, rk, rm } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    const { rv, rd, rc, rk, ra, rm } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
     if (from) this.crew.hear(from, rd, rc, now);
     this.pot.hear(rk, now);
+    this.supplies.hear(ra, now);
     if (!raw || typeof raw !== 'object') return null;
     const w = decodeRaven(rv, now);
     if (w && (!this.wire || newer(w, this.wire)) && (!w.o || now - w.t < HOME_NEWS_S)) this.take(w, now);
@@ -730,6 +747,7 @@ export class RavenFlight {
     this.self = riders.find((p) => p.id === this.selfId()) ?? null;
     const me = this.self ? undefined : physics.getBody(this.selfId())?.footing;
     this.moonwalk = me?.id === 'moon' ? me.now : null;
+    this.crew.ghost = isGhost();
     this.crew.update(this.self, riders.filter((p) => p !== this.self).map((p) => peerOf(p.id)), this.peerId(), now, dt);
     if (this.voyage() === null) this.crew.clearCourse();
     if (!this.self) this.fromTavern = false;
@@ -755,6 +773,8 @@ export class RavenFlight {
     const next = this.at.pose;
     if (next !== old || this.seated || this.crew.myBunk()) this.carry(physics, riders, old, next);
     this.mind(dt, now, riders.length > 0 || (this.motion.world === 'moon' && physics.getBodies().some((b) => b.footing?.id === 'moon')));
+    const since = this.voyage();
+    if (this.self && since !== null) this.supplies.tick(since, now, dt, this.openToAir(), this.crew.manned);
     this.reboard(physics, dt);
     this.keepPlace(dt);
     this.remember();
@@ -1034,7 +1054,7 @@ export class RavenFlight {
     try {
       if (this.self && this.berthed) localStorage.setItem(PLACE_KEY, JSON.stringify({ at, ...this.berthed }));
       if (this.voyage() === null) localStorage.removeItem(STORE_KEY);
-      else localStorage.setItem(STORE_KEY, JSON.stringify({ at, wire: this.wire, spot: this.self ?? this.boarding }));
+      else localStorage.setItem(STORE_KEY, JSON.stringify({ at, wire: this.wire, spot: this.self ?? this.boarding, supplies: this.supplies.wire() }));
     } catch { /* storage full or blocked */ }
   }
 
@@ -1081,11 +1101,12 @@ export class RavenFlight {
       if (p && spot && isNum(p.at) && isNum(p.s) && isNum(p.j) && Date.now() - p.at < PLACE_MS) this.berthed = { s: p.s, j: p.j, spot };
     } catch { /* nothing usable */ }
     try {
-      const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null') as { at?: number; wire?: unknown; spot?: unknown } | null;
+      const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null') as { at?: number; wire?: unknown; spot?: unknown; supplies?: unknown } | null;
       if (!saved || !isNum(saved.at) || Date.now() - saved.at > REMEMBER_MS) return;
       const w = decodeRaven(saved.wire, now);
       if (!w || w.o || (this.wire && !newer(w, this.wire))) return;
       this.wire = { ...w, m: 0 };
+      this.supplies.hear(saved.supplies, now);
       this.ease = null;
       this.boarding = decodeAboard(saved.spot);
       this.boardingFor = 20;

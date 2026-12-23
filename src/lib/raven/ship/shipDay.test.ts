@@ -192,3 +192,57 @@ describe('a cook and life support', () => {
     expect(getLife().health).toBe(0);
   });
 });
+
+describe('a ghost aboard', () => {
+  /** Look in every minute, as the page does, from one time to another. */
+  const stay = (log: ShipDayLog, from: number, to: number) => { for (let t = from; t <= to; t += 60) log.sync(T0, t); };
+
+  it('goes home at the end of the day after, not before', () => {
+    const log = under(at(1, 20));
+    damageLife(1000, 'ship');
+    stay(log, at(1, 20), at(2, 29.8));
+    expect(log.ghostMustLeave()).toBe(false);
+    stay(log, at(2, 29.8), at(3, 6.2));
+    expect(log.ghostMustLeave()).toBe(true);
+  });
+
+  it('is saved by a meal, at any hour', () => {
+    const log = under(at(1, 20));
+    damageLife(1000, 'ship');
+    stay(log, at(1, 20), at(2, 20));
+    expect(log.eat(at(2, 20)).ate).toBe(true);
+    expect(isGhost()).toBe(false);
+    stay(log, at(2, 20), at(3, 8));
+    expect(log.ghostMustLeave()).toBe(false);
+    expect(log.get()!.dawns).toBe(0);
+  });
+
+  it('loses no time while they are away', () => {
+    const log = under(at(1, 20));
+    damageLife(1000, 'ship');
+    log.sync(T0, at(1, 20));
+    log.sync(T0, at(4, 8)); // back after three dawns
+    expect(log.ghostMustLeave()).toBe(false);
+    expect(log.get()!.dawns).toBe(0);
+  });
+
+  it('does none of the tasks', () => {
+    const log = under(at(1, 9));
+    damageLife(1000, 'ship');
+    expect(log.complete('engine', at(1, 9))).toBe(false);
+  });
+});
+
+describe('the morning check-in', () => {
+  it('is for the morning, once, and tells whoever listens', () => {
+    const log = under(at(1, 9));
+    const heard: string[] = [];
+    log.onDone((task) => heard.push(task));
+    expect(log.complete('morning', at(1, 9))).toBe(true);
+    expect(log.complete('morning', at(1, 9))).toBe(false);
+    log.eat(at(1, 9));
+    log.sync(T0, at(2, 13));
+    expect(log.complete('morning', at(2, 13))).toBe(false);
+    expect(heard).toEqual(['morning', 'eat']);
+  });
+});

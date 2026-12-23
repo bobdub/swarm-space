@@ -2080,16 +2080,19 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     const offDeath = onLifeDeath((cause: DeathCause) => {
       // Stand up first: a seat pin would pull the body back to its stool.
       if (isSeated()) leaveSeat();
-      teleportBody(selfId, spawnNearSharedVillage(selfId, getEarthPose()));
+      // Under way aboard The Raven a ghost stays with the crew, who can feed them.
+      const aboard = getRaven()?.keepsGhost() ?? false;
+      if (!aboard) teleportBody(selfId, spawnNearSharedVillage(selfId, getEarthPose()));
       const why = cause === 'starvation' ? 'You starved.'
         : cause === 'drowning' ? 'You drowned.'
         : cause === 'shark' ? 'A shark took you.'
         : cause === 'volcano' ? 'You fell into the volcano.'
+        : cause === 'ship' ? 'The Raven could not keep you alive.'
         : 'A dragon struck you down.';
       try {
         toast.message('You became a ghost', {
           id: 'life-death',
-          description: `${why} You were carried back to the village circle. Tools and building are put away; gather fruit or honey and eat it to be reborn.`,
+          description: aboard ? `${why} You can still move about the ship. Eat in the galley to come back. If you have not eaten by the end of tomorrow, you go home to the village.` : `${why} You were carried back to the village circle. Tools and building are put away; gather fruit or honey and eat it to be reborn.`,
           duration: 10_000,
         });
       } catch { /* ignore */ }
