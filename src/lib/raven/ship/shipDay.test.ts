@@ -161,7 +161,7 @@ describe('food aboard', () => {
 });
 
 describe('sleeping', () => {
-  it('counts only at night, adds up over one night, and takes 8 game hours', () => {
+  it('counts only at night, adds up over one night, and takes one game hour', () => {
     const log = under(at(1, 17));
     expect(log.sleep(600, at(1, 17))).toBe(false);
     expect(log.get()!.slept).toBe(0);
@@ -171,7 +171,7 @@ describe('sleeping', () => {
     expect(log.sleep(SLEEP_S * 0.1 + 1, at(1, 29))).toBe(true);
     expect(log.get()!.done).toEqual(['sleep']);
     expect(log.sleep(60, at(1, 29.5))).toBe(false);
-    expect(SLEEP_S).toBeCloseTo(GAME_DAY_SECONDS / 3, 6);
+    expect(SLEEP_S).toBeCloseTo(GAME_DAY_SECONDS / 24, 6);
   });
 });
 

@@ -1903,3 +1903,8 @@ After tending: air, power and heat run down over a day and a half and come back 
 Before tending: a reviewer of The Raven's new gauges warned that a post might refill her faster the more people were aboard, because every device counted the same minutes, and that a ghost's days ran on while their page was out of view. The second was true. The first was taken as true too quickly: worked through in numbers, it happens only if word travels between devices instantly, and at the ship's real pace it does not. No field measurement was taken.
 
 After tending: only the device of whoever holds the post counts its minutes, which leaves the question no room to come back; a dawn nobody was looking at is not held against a ghost. Boundary, stated plainly: both were checked in tests of the shared numbers, not by a crew on real connections.
+
+## December 24, 2026 — A shorter night, and the day's tally by the pillow
+Before tending: the caretaker asked that each task aboard The Raven be worth ten, that the day's total show when someone goes to sleep and vanish when they wake, and that a sleep last one game hour, not eight, slowly restoring Health. No field measurement was taken.
+
+After tending: the seven tasks and the morning check-in pay ten practice Credits each, on time and in company. The total is told only to a sleeper. An hour's sleep is about eight and a half real minutes, still on the shared clock and still not to be hurried, and gives back about a quarter of a full Health. Boundary, stated plainly: the Credits are still practice and worth nothing; the sleep was tried in one software-drawn browser, with most of its hour moved by hand, and an empty total, since nobody else was aboard.
