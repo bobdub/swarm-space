@@ -69,7 +69,7 @@ export function useCrewWatch(raven: RavenFlight): Seen {
       if (next.aboard && next.underWay && raven.crew.manned('life')) mendLife(LIFE_SUPPORT_PER_S * dt);
       if (raven.turnedAway() !== turned) {
         turned = raven.turnedAway();
-        toast.message('The Raven is full', { id: 'raven-full', description: 'All six places are taken. Someone has to step off first.' });
+        toast.message('The Raven is full', { id: 'raven-full', description: 'All seven places are taken. Someone has to step off first.' });
       }
       const was = old.current;
       if (was?.aboard && next.aboard) {

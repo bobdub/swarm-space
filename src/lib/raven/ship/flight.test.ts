@@ -7,7 +7,8 @@ import { travel } from '@/lib/brain/sea/dockSite';
 import type { Body } from '@/lib/brain/uqrcPhysics';
 import { earthToShip, getRavenBerth, shipToEarth } from './berth';
 import { HOME_FROM_AIR_S, PILOT_SILENT_S, RavenFlight, SPEED_MAX, decodeAboard, decodeRaven, landingAt, newer } from './flight';
-import { BUNK_SPOTS, HELM, STERN_Z, confineInShip, shipCameraReach } from './shipLayout';
+import { CREW_MAX } from './crew';
+import { BUNK_SPOTS, HELM, SOLIDS, STERN_Z, confineInShip, shipCameraReach } from './shipLayout';
 
 const berth = getRavenBerth()!;
 const DT = 1 / 60;
@@ -333,12 +334,12 @@ describe('left alone', () => {
   });
 });
 
-describe('a crew of six', () => {
+describe('a crew of seven', () => {
   const tell = (w: World, id: string, rd: object) => w.raven.hear({ rd: { x: 0, y: 0, z: 0, ...rd } }, w.now, id);
 
-  it('turns a seventh away at the ramp, and lets them on when someone leaves', () => {
+  it('turns an eighth away at the ramp, and lets them on when someone leaves', () => {
     const w = new World('zed');
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 7; i++) {
       w.put(`peer-p${i}`, 0, i);
       tell(w, `p${i}`, { j: 10 + i });
     }
@@ -351,7 +352,35 @@ describe('a crew of six', () => {
     w.put('zed', 0, STERN_Z - 1);
     w.run(0.5);
     expect(w.raven.aboard()).not.toBeNull();
-    expect(w.raven.crew.aboard()).toHaveLength(6);
+    expect(w.raven.crew.aboard()).toHaveLength(CREW_MAX);
+  });
+
+  it('comes round faster with a co-pilot at work', () => {
+    const turned = (copilot: boolean) => {
+      const w = new World('ann');
+      w.put('ann', 0, -14.5);
+      w.put('peer-bob', -2.6, -13.9);
+      w.run(DT);
+      w.raven.takeControls(w.now);
+      w.raven.setInput({ ahead: 0, turn: 0, lift: 1 });
+      w.run(6);
+      if (copilot) tell(w, 'bob', { j: 1, p: 'copilot', q: 2 });
+      w.raven.setInput({ ahead: 0, turn: 1, lift: 0 });
+      const before = w.raven.now().pose.heading;
+      w.run(2);
+      return Math.acos(Math.min(1, dot(before, w.raven.now().pose.heading)));
+    };
+    expect(turned(true)).toBeGreaterThan(turned(false) * 1.3);
+  });
+
+  it('has a bunk for each of the crew, none of them in another or across a doorway', () => {
+    expect(BUNK_SPOTS).toHaveLength(CREW_MAX);
+    const bunks = SOLIDS.filter((s) => s.id.startsWith('bunk'));
+    for (const [i, a] of bunks.entries()) {
+      for (const b of [...bunks.slice(i + 1), ...SOLIDS.filter((s) => !bunks.includes(s))]) {
+        expect(a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1, `${a.id} and ${b.id}`).toBe(false);
+      }
+    }
   });
 
   it('climbs faster with an engineer at work', () => {

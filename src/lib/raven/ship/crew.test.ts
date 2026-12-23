@@ -56,14 +56,14 @@ describe('the crew', () => {
     expect(get('bob').crew.aboard().map((m) => m.id)).toEqual(['bob']);
   });
 
-  it('has six places, for the first six aboard, the same on every device', () => {
-    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+  it('has seven places, for the first seven aboard, the same on every device', () => {
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
     const { all, get, step } = crewOf(...ids);
     for (const a of all) a.me = null;
     for (const id of [...ids].reverse()) { get(id).me = { x: 0, z: 0 }; step(); }
     step(); step();
     expect(all.filter((a) => a.crew.over()).map((a) => a.id)).toEqual(['a']);
-    for (const a of all) expect(a.crew.aboard().map((m) => m.id)).toEqual(['g', 'f', 'e', 'd', 'c', 'b', 'a']);
+    for (const a of all) expect(a.crew.aboard().map((m) => m.id)).toEqual(['h', 'g', 'f', 'e', 'd', 'c', 'b', 'a']);
   });
 
   it('shares the newest course, set only by the navigator', () => {

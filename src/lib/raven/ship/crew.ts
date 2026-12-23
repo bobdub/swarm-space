@@ -1,17 +1,17 @@
 /**
  * crew — who is aboard The Raven and what each of them is looking after.
- * She has six places. One of the six flies her; the others may each take a
+ * She has seven places. One of the seven flies her; the others may each take a
  * post, one person to a post, and leave it by walking away. A bunk is held
  * the same way, so nobody lies down in one that is taken.
  *
  * Everyone sends when they came aboard (`j`) and their post or bunk (`p`, taken at
  * `q`) beside where they stand (`rd`, see flight.ts). All of it settles the
- * same way on every device: the first six to come aboard have the places,
+ * same way on every device: the first seven to come aboard have the places,
  * and whoever took a post first has it. The navigator's course (`rc`) is
  * passed on by everyone aboard, and the newest one wins.
  *
  * What a post does is worked out by whoever it helps: the pilot's device
- * reads the engineer, your own reads the cook and life support.
+ * reads the engineer and the co-pilot, your own reads the cook and life support.
  */
 import { EARTH_RADIUS, type Vec3 } from '@/lib/brain/earth';
 import type { ShipPose } from './berth';
@@ -19,9 +19,10 @@ import { BUNK_SPOTS, POST_SPOTS, type BunkId, type PostId } from './shipLayout';
 
 export type { PostId } from './shipLayout';
 
-export const CREW_MAX = 6;
+export const CREW_MAX = 7;
 /** Posts, in the order the crew card lists them. `doing` is said of a post someone holds, under way. */
 export const POSTS: ReadonlyArray<{ id: PostId; name: string; doing: string }> = [
+  { id: 'copilot', name: 'Co-pilot', doing: 'Second hand on the wheel' },
   { id: 'navigator', name: 'Navigator', doing: 'Setting the course' },
   { id: 'engineer', name: 'Engineer', doing: 'Engines at full power' },
   { id: 'cook', name: 'Cook', doing: 'Second helpings for all' },
@@ -32,6 +33,8 @@ export const postName = (id: PostId): string => POSTS.find((p) => p.id === id)!.
 
 /** An engineer makes her answer the controls this much faster. Her top speed is the same. */
 export const ENGINEER_BOOST = 1.5;
+/** A co-pilot swings her round this much faster. */
+export const COPILOT_BOOST = 1.5;
 /** Health (of 1000) that life support gives everyone aboard each second. */
 export const LIFE_SUPPORT_PER_S = 0.25;
 
