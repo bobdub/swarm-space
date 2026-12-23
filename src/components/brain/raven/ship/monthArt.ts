@@ -63,7 +63,7 @@ function cat(g: G) {
     fill(g, '#f7b3c2', 'M23 36L23.5 18L37 28Z');
   });
   oval(g, '#6fce3f', 50, 54, 35, 32);
-  fill(g, '#2f8a2b', 'M46.5 23L53.5 23L51.5 38Q50 40 48.5 38Z', 'M36 25L42 23.500L43 34Q42 36 41 34Z', 'M64 25L58 23.500L57 34Q58 36 59 34Z');
+  fill(g, '#2f8a2b', 'M46.5 23L53.5 23L51.5 38Q50 40 48.5 38Z', 'M36 25L42 23.5L43 34Q42 36 41 34Z', 'M64 25L58 23.5L57 34Q58 36 59 34Z');
   both(g, () => fill(g, '#2f8a2b', 'M15.5 50L28 53Q30 54 28 55L15 56Z', 'M17 63L28 61Q30 61.5 28.5 63L20 69Z'));
   oval(g, '#f1ffe0', 42.5, 69, 10.5, 9);
   oval(g, '#f1ffe0', 57.5, 69, 10.5, 9);
@@ -73,8 +73,8 @@ function cat(g: G) {
     oval(g, '#ffffff', 37, 48.5, 1.5);
     line(g, '#f1ffe0', 1.3, 'M34 68L10 64', 'M34 72L11 75');
   });
-  fill(g, '#d9566a', 'M45 60.500Q50 58.5 55 60.500L50 66.500Z');
-  line(g, '#1d4a1a', 1.8, 'M50 66.500L50 69Q46 75 42 71', 'M50 69Q54 75 58 71');
+  fill(g, '#d9566a', 'M45 60.5Q50 58.5 55 60.5L50 66.5Z');
+  line(g, '#1d4a1a', 1.8, 'M50 66.5L50 69Q46 75 42 71', 'M50 69Q54 75 58 71');
 }
 
 function dragon(g: G) {
@@ -96,8 +96,8 @@ function dragon(g: G) {
   both(g, () => fill(g, '#ffe3a3', 'M42 21Q32 16 33 5Q38 13 47 16Z'));
   fill(g, '#e0323a', 'M37 24Q38 14 50 14Q62 14 63 24Q62 31 57 34L55.5 42Q50 46 44.5 42L43 34Q38 31 37 24Z');
   both(g, () => {
-    fill(g, '#ffe14d', 'M40 23L47.5 26.500Q42 30 40 23Z');
-    line(g, '#17130f', 1.4, 'M43.7 24.800L43.7 27');
+    fill(g, '#ffe14d', 'M40 23L47.5 26.5Q42 30 40 23Z');
+    line(g, '#17130f', 1.4, 'M43.7 24.8L43.7 27');
     oval(g, '#5e0b14', 47.5, 38.5, 1.1);
   });
 }
@@ -157,7 +157,7 @@ function reaper(g: G) {
     oval(g, '#0c0b10', 44.8, 46.5, 3.9, 4.3, 0.2);
     oval(g, '#6ff0c0', 44.8, 46.8, 1.4);
   });
-  fill(g, '#0c0b10', 'M50 51L52 55.500L48 55.500Z');
+  fill(g, '#0c0b10', 'M50 51L52 55.5L48 55.5Z');
   line(g, '#0c0b10', 1, 'M46.8 60L46.8 65', 'M50 60L50 66', 'M53.2 60L53.2 65');
   line(g, '#4a4558', 1.8, 'M36 72Q32 84 33 99', 'M64 72Q68 84 67 99', 'M50 77L50 99');
   oval(g, '#efe7d2', 80.5, 70, 4.5, 5.5);
@@ -231,20 +231,36 @@ function heavens(g: G) {
   fill(g, '#ffffff', 'M0 89L100 89L100 100L0 100Z');
 }
 
+/**
+ * Draco's main stars, [x, y, size], placed from their true positions in the
+ * sky (J2000, stereographic) and turned so that the head is uppermost: the
+ * four of the head from Grumium round, then down the body to the tail's tip.
+ */
+const DRACO = [
+  [19, 42.2, 3.6], [16.7, 48.7, 3.2], [11.1, 50.5, 4.4], [8, 42.7, 5],
+  [41.3, 24.3, 6], [48.3, 19.5, 5], [50.6, 34.2, 5], [38.7, 48.9, 6], [34.7, 61.3, 6.5],
+  [32.3, 69, 4.5], [38.6, 76.3, 6], [60.2, 80.5, 5.5], [80.8, 76.4, 5], [92, 77.6, 5],
+] as const;
+
 function night(g: G) {
-  glow(g, '120,90,220', 0.55, 36, 40, 42);
-  glow(g, '60,130,220', 0.45, 68, 58, 36);
-  const path = [[14, 60], [30, 50], [43, 57], [57, 47], [78, 52], [73, 71], [54, 67]] as const;
-  line(g, 'rgba(190,210,255,0.65)', 1.2, `M${path.map((p) => p.join(' ')).join('L')}L57 47`);
-  for (const [x, y] of path) star(g, '#ffffff', x, y, 6.5);
+  glow(g, '120,90,220', 0.55, 30, 42, 42);
+  glow(g, '60,130,220', 0.45, 66, 66, 36);
+  const through = (stars: ReadonlyArray<(typeof DRACO)[number]>) => `M${stars.map(([x, y]) => `${x} ${y}`).join('L')}`;
+  const head = `${through(DRACO.slice(0, 4))}Z`;
+  const body = through([DRACO[0], ...DRACO.slice(4)]);
+  // The dragon himself, faintly, behind his stars.
+  line(g, 'rgba(120,170,255,0.2)', 8, body, head);
+  fill(g, 'rgba(120,170,255,0.2)', head);
+  line(g, 'rgba(190,210,255,0.75)', 1.2, body, head);
+  for (const [x, y, r] of DRACO) star(g, '#ffffff', x, y, r);
   // A falling star.
-  const tail = g.createLinearGradient(90, 8, 50, 28);
+  const tail = g.createLinearGradient(95, 12, 70, 36);
   tail.addColorStop(0, 'rgba(255,240,180,0)');
   tail.addColorStop(1, '#fff0b4');
   g.fillStyle = tail;
-  g.fill(new Path2D('M92 7L51 25.500L53 30Z'));
-  star(g, '#fff6cf', 50, 28.5, 10);
-  for (const [x, y, r] of [[12, 16, 1.3], [27, 28, 1], [30, 10, 1.6], [70, 34, 1.2], [88, 30, 1.6], [90, 66, 1.1], [20, 76, 1.5], [40, 82, 1], [64, 85, 1.5], [86, 84, 1.1], [8, 40, 1], [47, 40, 0.9]] as const) oval(g, '#dfe7ff', x, y, r);
+  g.fill(new Path2D('M96 11L69 33.5L72 37Z'));
+  star(g, '#fff6cf', 70, 36, 8);
+  for (const [x, y, r] of [[10, 14, 1.3], [26, 24, 1], [30, 9, 1.6], [66, 14, 1.2], [90, 40, 1.6], [84, 58, 1.1], [14, 76, 1.5], [22, 90, 1], [58, 92, 1.5], [88, 91, 1.1], [62, 56, 1.2], [52, 62, 0.9]] as const) oval(g, '#dfe7ff', x, y, r);
 }
 
 function sun(g: G) {
