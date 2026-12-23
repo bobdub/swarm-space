@@ -121,6 +121,8 @@ export interface RoomPresence {
    * by `decodeBoatPresence` (lib/brain/sea/fleet.ts) on the way in.
    */
   boat?: unknown;
+  /** True while this peer is a ghost (Health 0); drawn spectral for everyone. */
+  ghost?: boolean;
   ts: number;
 }
 type RoomPresenceHandler = (presence: RoomPresence) => void;
@@ -964,6 +966,7 @@ function handleIncoming(fromPeerId: string, raw: unknown): void {
         local?: unknown;
         pv?: unknown;
         boat?: unknown;
+        ghost?: unknown;
       };
       const vec3 = (v: unknown): [number, number, number] | undefined =>
         Array.isArray(v) && v.length === 3
@@ -984,6 +987,7 @@ function handleIncoming(fromPeerId: string, raw: unknown): void {
         local,
         pv,
         boat: data.boat && typeof data.boat === 'object' ? data.boat : undefined,
+        ghost: data.ghost === true ? true : undefined,
         ts: envelope.ts,
       };
       let bucket = roomPresenceLog.get(envelope.roomId);
@@ -1037,6 +1041,7 @@ function handleIncoming(fromPeerId: string, raw: unknown): void {
               local: mine.local,
               pv: mine.pv,
               boat: mine.boat,
+              ghost: mine.ghost,
             },
             ts: Date.now(),
           });
@@ -1398,6 +1403,7 @@ export function startSignalingBridge(mesh: MeshLike): () => void {
               local: mine.local,
               pv: mine.pv,
               boat: mine.boat,
+              ghost: mine.ghost,
             },
             ts: Date.now(),
           } satisfies SignalEnvelope).catch(() => undefined);
@@ -1728,6 +1734,7 @@ export function sendRoomPresence(
     local?: [number, number, number];
     pv?: number;
     boat?: unknown;
+    ghost?: boolean;
   },
 ): void {
   if (!meshRef) return;
@@ -1745,6 +1752,7 @@ export function sendRoomPresence(
       local: presence.local,
       pv: presence.pv,
       boat: presence.boat,
+      ghost: presence.ghost,
     },
     ts,
   };
@@ -1765,6 +1773,7 @@ export function sendRoomPresence(
     local: presence.local,
     pv: presence.pv,
     boat: presence.boat,
+    ghost: presence.ghost,
     ts,
   };
   bucket.set(meshRef.getPeerId(), mineEntry);

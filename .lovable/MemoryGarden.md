@@ -1752,6 +1752,14 @@ Before tending: the caretaker asked for the second half of the water plan: real 
 
 After tending: the water has no colour of its own any more. Its catalog entry now says how it bends light and how much red, green and blue each metre takes and scatters, from a published table. Light goes down to the sand and comes back changed: clear in the shallows, green over a few metres, deep blue where the floor falls away. The jetty's shadow lies on the sand, bent as the ray was bent. Polar ice floats and stays white. Boundaries, stated plainly: this is the clearest natural water, so the sea is darker offshore than before; things under it are tinted but not shifted by refraction; and the pond keeps its old look. It was seen in a software-drawn Brain by day, by night and from orbit; how it feels on a real screen is the caretaker's to judge.
 
+## December 24, 2026 — The raven comes down to stand among us
+Before tending: a painted cabin was laid over the world and called a ship; let her have weight,
+a ramp that meets the grass, and windows that show the very sea outside them.
+
+After tending: The Raven stands on her own legs beside the jetty, and the village is simply there
+through her glass. Her walls and her drawing are one set of numbers; her crew wait in four lamplit
+rooms; the trees have stepped back from her berth. She does not fly yet, and says so.
+
 ## December 23, 2026 — The volcano keeps its word
 Before tending: the caretaker fell into the volcano and woke in the village as if nothing had happened, while a shark, a dragon, hunger or deep water would have left a ghost. No field measurement was taken.
 
@@ -1781,3 +1789,8 @@ After tending: a newborn works on its home straight through from its birth hour,
 Before tending: the caretaker asked that fish no longer be caught with a bucket, because fishing rods are coming. No field measurement was taken.
 
 After tending: the bucket takes water and leaves the fish, and no other tool in hand can reach them either. They go on breeding undisturbed until there is a rod to catch them with; the shared record of a catch is kept ready for it. Boundary, stated plainly: until then nobody can take a fish from the pond at all, and fish for the table come only from the boat at sea.
+
+## December 24, 2026 — Ghosts can see each other
+Before tending: the caretaker wanted to see a friend's ghost as well as their own. Until now a ghost was visible only to itself; friends still saw a living avatar. No field measurement was taken.
+
+After tending: one small word now travels with where a person stands: ghost, or not. It is sent the moment someone falls or is reborn, and everyone in the room draws them spectral with their name still above. How hungry or hurt they are stays on their own device. The look was checked in a drawn preview and the message in tests; two people meeting as ghosts in the village is for the caretaker and a friend to see.
