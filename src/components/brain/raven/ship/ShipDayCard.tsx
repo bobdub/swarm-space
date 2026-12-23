@@ -22,6 +22,11 @@ function sayTime(hour: number): string {
 }
 /** Game minutes slept, of the hour. */
 export const saySlept = (slept: number) => `${Math.floor((slept / SLEEP_S) * 60)} of 60 minutes`;
+/** How long asleep, in game time. */
+export const sayAsleep = (s: number) => {
+  const min = Math.floor((s / SLEEP_S) * 60);
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
+};
 
 export function ShipDayCard({ raven, day, open, onToggle }: { raven: RavenFlight; day: ShipDayLog; open: boolean; onToggle: () => void }) {
   const [shown, setShown] = useState(false);

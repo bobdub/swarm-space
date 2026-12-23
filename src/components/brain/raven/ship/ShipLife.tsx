@@ -77,8 +77,8 @@ function stationOffer(id: StationId, day: ShipDay | null, underWay: boolean, tak
 }
 const PLACES = { log: 'Hold to read the ship log', tavern: 'Hold to go to the tavern', screen: 'Hold to watch DWMW' };
 
-function bunkOffer(sleeper: string | null, underWay: boolean, part: DayPart): Offer {
-  return sleeper ? closed(`${sleeper} is asleep here`) : !underWay ? NOT_YET : part === 'night' ? offer('Hold to sleep') : closed('The bunks are for the night');
+function bunkOffer(sleeper: string | null, underWay: boolean): Offer {
+  return sleeper ? closed(`${sleeper} is asleep here`) : !underWay ? NOT_YET : offer('Hold to sleep');
 }
 
 /** The food in your bag that can go in the pot, one tap at a time. */
@@ -200,7 +200,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
 
   const station = !near ? null
     : isStation(near.id) ? stationOffer(near.id, today, underWay, taken, part, bowls, mates)
-    : isBunk(near.id) ? bunkOffer(postedBy, underWay, part)
+    : isBunk(near.id) ? bunkOffer(postedBy, underWay)
     : isPost(near.id) ? (postedBy ? closed(`${postName(near.id)}: ${postedBy}`) : offer(`Hold to be the ${postName(near.id).toLowerCase()}`))
     : null;
   const ready = !station || station.ready;

@@ -1908,3 +1908,8 @@ After tending: only the device of whoever holds the post counts its minutes, whi
 Before tending: the caretaker asked that each task aboard The Raven be worth ten, that the day's total show when someone goes to sleep and vanish when they wake, and that a sleep last one game hour, not eight, slowly restoring Health. No field measurement was taken.
 
 After tending: the seven tasks and the morning check-in pay ten practice Credits each, on time and in company. The total is told only to a sleeper. An hour's sleep is about eight and a half real minutes, still on the shared clock and still not to be hurried, and gives back about a quarter of a full Health. Boundary, stated plainly: the Credits are still practice and worth nothing; the sleep was tried in one software-drawn browser, with most of its hour moved by hand, and an empty total, since nobody else was aboard.
+
+## December 24, 2026 — Nobody is woken
+Before tending: the caretaker made sleep aboard The Raven plainer: it is not a timed event, people may sleep as long as they like, and it must give Health back more slowly than hunger and undone tasks take it. The first version woke a sleeper after an hour and did not weigh its costs fairly: it mended out of view while hunger stood still. No field measurement was taken.
+
+After tending: the bunks are open at any hour and nobody is woken, not by the hour and not by dawn. An hour asleep still does the day's task. Sleep mends about a tenth of full Health an hour, half or less of what hunger or any one empty gauge takes, and for a sleeper those costs count out of view too. Boundaries, stated plainly: it was tried in one software-drawn browser with its hours moved by hand, not slept through; and going without water still costs nothing.

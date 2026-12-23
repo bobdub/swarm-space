@@ -8,7 +8,8 @@
  *
  * Time only passes while the Brain is open and visible (the scene's
  * `LifeMetricsDriver` calls `tickLife`), so Hunger counts active presence,
- * not wall-clock time away.
+ * not wall-clock time away. The one exception is sleep aboard The Raven
+ * (`passLife`), which mends Health out of view and so hungers there too.
  */
 import { spendMaterials, materialTotals } from '@/lib/world/materials';
 import { getHarvested, spendHarvested } from '@/lib/remix/harvestedInventory';
@@ -127,6 +128,12 @@ export function tickLife(input: LifeStepInput): void {
   const dt = Math.min(MAX_TICK_S, Math.max(0, input.dt));
   swimmingNow = input.swimming;
   commit(stepLife(state, { ...input, dt }));
+}
+
+/** Time on land that no frame was drawn for: asleep aboard The Raven in a page out of view. */
+export function passLife(seconds: number): void {
+  if (!userId || !(seconds > 0)) return;
+  commit(stepLife(state, { dt: seconds, swimming: false, swimMetres: 0 }));
 }
 
 export function damageLife(amount: number, cause: DeathCause): LifeChange {

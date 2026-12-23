@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
 import { villageNoonSeconds, villageSolarHour } from '@/lib/brain/npc/villageSchedule';
-import { _resetLifeForTest, bindLifeUser, damageLife, getLife, heldFood, isGhost, mendLife, spendFood, tickLife } from '@/lib/brain/life/lifeStore';
+import { _resetLifeForTest, bindLifeUser, damageLife, getLife, heldFood, isGhost, mendLife, passLife, spendFood, tickLife } from '@/lib/brain/life/lifeStore';
 import { recordHarvest, getHarvested } from '@/lib/remix/harvestedInventory';
-import { SLEEP_S, ShipDayLog, TASKS, dayAboard, shipClock, shipMealsLeft, taskState } from './shipDay';
+import { SLEEP_S, ShipDayLog, TASKS, dayAboard, liveAboard, shipClock, shipMealsLeft, taskState } from './shipDay';
 import { StewPot } from './stewPot';
 
 /** Shared-clock second of an hour on the `n`th day (dawn to dawn: hours 24..30 are after midnight). */
@@ -59,10 +59,10 @@ describe('the ship’s day', () => {
       const d = log.get()!;
       return TASKS.map((t) => `${t.id}:${taskState(d, t.id, shipClock(at(1, hour)).part)}`).join(' ');
     };
-    expect(states(9, false)).toBe('eat:open water:open shower:open exercise:later engine:open talk:open sleep:later');
-    expect(states(9, true)).toBe('eat:done water:open shower:open exercise:open engine:open talk:open sleep:later');
-    expect(states(14, true)).toBe('eat:done water:open shower:missed exercise:open engine:open talk:open sleep:later');
-    expect(states(14, false)).toBe('eat:missed water:open shower:missed exercise:missed engine:open talk:open sleep:later');
+    expect(states(9, false)).toBe('eat:open water:open shower:open exercise:later engine:open talk:open sleep:open');
+    expect(states(9, true)).toBe('eat:done water:open shower:open exercise:open engine:open talk:open sleep:open');
+    expect(states(14, true)).toBe('eat:done water:open shower:missed exercise:open engine:open talk:open sleep:open');
+    expect(states(14, false)).toBe('eat:missed water:open shower:missed exercise:missed engine:open talk:open sleep:open');
     expect(states(20, true)).toBe('eat:done water:open shower:missed exercise:missed engine:open talk:missed sleep:open');
     localStorage.clear();
     const log = under(at(1, 8));
@@ -161,17 +161,35 @@ describe('food aboard', () => {
 });
 
 describe('sleeping', () => {
-  it('counts only at night, adds up over one night, and takes one game hour', () => {
+  it('counts at any hour, adds up over one day, and takes one game hour', () => {
     const log = under(at(1, 17));
-    expect(log.sleep(600, at(1, 17))).toBe(false);
-    expect(log.get()!.slept).toBe(0);
-    expect(log.sleep(SLEEP_S * 0.6, at(1, 23))).toBe(false);
+    expect(log.sleep(SLEEP_S * 0.2, at(1, 17))).toBe(false);
+    expect(log.sleep(SLEEP_S * 0.4, at(1, 23))).toBe(false);
     expect(log.sleep(SLEEP_S * 0.3, at(1, 27))).toBe(false);
     expect(log.get()!.done).toEqual([]);
     expect(log.sleep(SLEEP_S * 0.1 + 1, at(1, 29))).toBe(true);
     expect(log.get()!.done).toEqual(['sleep']);
     expect(log.sleep(60, at(1, 29.5))).toBe(false);
     expect(SLEEP_S).toBeCloseTo(GAME_DAY_SECONDS / 24, 6);
+  });
+
+  it('mends Health, but slower than hunger or an empty ship takes it', () => {
+    damageLife(500, 'shark');
+    /** Ten minutes asleep, looked in on every `step` seconds. */
+    const night = (gone: number, step: number) => {
+      const before = getLife().health;
+      for (let t = 0; t < 600; t += step) liveAboard(step, gone, true, true);
+      return getLife().health - before;
+    };
+    expect(night(0, 0.5)).toBeCloseTo(120, 0);
+    expect(night(1, 0.5)).toBeCloseTo(-120, 0);
+    expect(night(1, 60)).toBeCloseTo(-120, 0);
+    // Close to the end, one long look kills nobody that short ones would not.
+    damageLife(getLife().health - 20, 'shark');
+    liveAboard(60, 1, true, true);
+    expect(getLife().health).toBeCloseTo(8, 0);
+    passLife(60_000); // days without a meal
+    expect(isGhost()).toBe(true);
   });
 });
 

@@ -107,12 +107,13 @@ shows the time and ticks the tasks off.
 | Exercise | after breakfast, before 18:00 | gym |
 | Look after the engines | any time | engine room valves |
 | Talk to one of the crew | before 18:00 | anywhere aboard |
-| Sleep for an hour | 18:00 to 6:00 | bunks |
+| Sleep for an hour | any time | bunks |
 
 **Sleep** passes on the shared clock and cannot be hurried: one game hour is about 8½ real minutes. Broken
-sleep adds up within one night. It counts only while Swarm Space is open in a tab, in the background or not.
-It slowly mends Health while you lie there, about 260 of 1000 in the hour. You wake after the hour, or at dawn, and can
-lie down again. Walking or "Get up" gets you out of bed sooner. One person
+sleep adds up within one day. That hour does the day's task, but nothing wakes you: sleep as long as you like, and
+walk or press "Get up" when you want to. It counts only while Swarm Space is open in a tab, in the background or not.
+It slowly mends Health, about 100 of 1000 an hour. Hunger and an empty ship take Health faster than sleep gives it
+back, so someone who sleeps on without eating, or while the crew's tasks go undone, gets worse. One person
 to a bunk.
 
 **Food.** The ship has two breakfasts for you, one a day. After that you eat from the **stew pot** on the
@@ -136,7 +137,7 @@ A post fills an empty one in about ten minutes. One person who does each task on
 out. The gauges are on the bridge, across the galley door from the clock, and on the day card. At a quarter left the
 ship warns everyone aboard. When one is gone, everyone aboard loses Health: 1000 points in about 42 minutes, faster
 when two or three are gone. Without power the lamps also burn low. Nothing is lost while she stands on the Earth with
-her ramp down, and you lose none while you are ashore, offline or have the page out of view. The ship
+her ramp down, and you lose none while you are ashore, offline or have the page out of view, unless you are asleep in a bunk. The ship
 herself goes on using air while anyone is aboard.
 
 **Ghosts.** If your Health reaches zero aboard, you stay with the ship as a ghost. You can walk about, fly her, take

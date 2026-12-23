@@ -8,16 +8,15 @@ import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import { getMapLandmarks, type MapLandmark } from '@/lib/brain/mapLandmarks';
-import { LIFE_MAX } from '@/lib/brain/life/lifeMetrics';
-import { getLife, mendLife } from '@/lib/brain/life/lifeStore';
+import { mendLife } from '@/lib/brain/life/lifeStore';
 import { moveInput } from '@/lib/brain/moveInput';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import {
   CREW_MAX, LIFE_SUPPORT_PER_S, POSTS, bearingTo, postName, sayBearing, saySight, sightOf, type CrewMember, type PostId,
 } from '@/lib/raven/ship/crew';
 import { WORLDS } from '@/lib/raven/ship/worlds';
-import { SLEEP_MEND_PER_S, SLEEP_S, shipClock, type ShipDayLog } from '@/lib/raven/ship/shipDay';
-import { saySlept } from './ShipDayCard';
+import { type ShipDayLog } from '@/lib/raven/ship/shipDay';
+import { sayAsleep } from './ShipDayCard';
 import type { Purse } from '@/lib/raven/ship/purse';
 import type { PilotNote, RavenFlight } from '@/lib/raven/ship/flight';
 
@@ -228,17 +227,17 @@ export function PostPanel({ raven, post, underWay, mobile }: { raven: RavenFligh
 /** Keys that walk you about: pressing one gets you up. */
 const WALK = /^(Key[WASD]|Arrow(Up|Down|Left|Right)|Space)$/;
 /** The longest stretch (s) one look can count: a page out of sight is looked at about once a minute. */
-const SLEEP_LOOK_MAX_S = 90;
+export const SLEEP_LOOK_MAX_S = 90;
 
 /**
  * Asleep in a bunk: the shared clock passes, Health slowly mends, and you see
- * what the day has earned until you wake, after an hour or at dawn. The time slept is the time that really went by, so nothing hurries it.
+ * what the day has earned. Nothing wakes you: you sleep until you get up, and
+ * whatever the ship or your stomach lacks goes on costing you more than sleep
+ * gives back, whether the page is in view or not (`useSurvival`). The time slept is the time that really went by, so nothing hurries it.
  */
 export function SleepPanel({ raven, day, purse, mobile }: { raven: RavenFlight; day: ShipDayLog; purse: Purse; mobile: boolean }) {
   useSyncExternalStore(purse.subscribe, purse.get);
-  /** Seconds of this sleep: it goes on from a broken one, and starts again after a whole one. */
-  const [asleep, setAsleep] = useState(() => { const s = day.get()?.slept ?? 0; return s < SLEEP_S ? s : 0; });
-  const stay = useRef(asleep);
+  const [asleep, setAsleep] = useState(0);
   useEffect(() => {
     const getUp = () => raven.getUp(getBrainPhysics());
     let last = getEarthPoseTime();
@@ -249,15 +248,9 @@ export function SleepPanel({ raven, day, purse, mobile }: { raven: RavenFlight; 
       const slept = Math.max(0, Math.min(now - last, (real - lastReal) / 1000, SLEEP_LOOK_MAX_S));
       last = now;
       lastReal = real;
-      if (raven.voyage() === null || shipClock(now).part !== 'night') return getUp();
-      if (!raven.runOut().length) mendLife(SLEEP_MEND_PER_S * slept);
+      if (raven.voyage() === null) return getUp();
       day.sleep(slept, now);
-      stay.current += slept;
-      setAsleep(stay.current);
-      if (stay.current >= SLEEP_S) {
-        toast.message('You slept a whole hour', { id: 'raven-sleep', description: getLife().health < LIFE_MAX ? 'Lie down again to mend more Health.' : undefined });
-        return getUp();
-      }
+      setAsleep((s) => s + slept);
       if (Math.hypot(moveInput.fwd, moveInput.right) > 0.5) getUp();
     };
     const id = window.setInterval(look, LOOK_MS);
@@ -280,7 +273,7 @@ export function SleepPanel({ raven, day, purse, mobile }: { raven: RavenFlight; 
     >
       <div role="status" className="tabular-nums">
         <p data-raven-total=""><strong className="text-lg text-[#ffc56a]">{purse.today(getEarthPoseTime())}</strong> practice Credits today</p>
-        <p className="text-xs text-[#d2bf9f]">Asleep · {saySlept(asleep)}</p>
+        <p className="text-xs text-[#d2bf9f]">Asleep · {sayAsleep(asleep)}</p>
       </div>
       <button type="button" onClick={() => raven.getUp(getBrainPhysics())} className="min-h-11 rounded-lg bg-[#c9983f] px-3 font-semibold text-[#1a130d]">Get up</button>
     </div>
