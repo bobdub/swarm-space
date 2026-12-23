@@ -1751,3 +1751,8 @@ After tending: the world near the water is drawn once more, small, from the eye'
 Before tending: the caretaker asked for the second half of the water plan: real optical properties in the catalog, so light goes into the water, shadows rest on the seabed and nothing paints dark glass across the surface. No field measurement was taken.
 
 After tending: the water has no colour of its own any more. Its catalog entry now says how it bends light and how much red, green and blue each metre takes and scatters, from a published table. Light goes down to the sand and comes back changed: clear in the shallows, green over a few metres, deep blue where the floor falls away. The jetty's shadow lies on the sand, bent as the ray was bent. Polar ice floats and stays white. Boundaries, stated plainly: this is the clearest natural water, so the sea is darker offshore than before; things under it are tinted but not shifted by refraction; and the pond keeps its old look. It was seen in a software-drawn Brain by day, by night and from orbit; how it feels on a real screen is the caretaker's to judge.
+
+## December 23, 2026 — The volcano keeps its word
+Before tending: the caretaker fell into the volcano and woke in the village as if nothing had happened, while a shark, a dragon, hunger or deep water would have left a ghost. No field measurement was taken.
+
+After tending: the fall is a death like the others. The magma takes all Health at once, the body is carried to the village as a ghost, and eating something gathered brings it back. A ghost who falls in again is only carried home. This was checked with the real physics in a test, not by jumping in on a screen; how the moment feels is the caretaker's to judge.
