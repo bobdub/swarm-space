@@ -1,0 +1,234 @@
+/**
+ * shipLayout — the shape of The Raven that you can walk on and bump into,
+ * in the ship's own frame. `ShipMesh` draws it and `shipDeck.ts` makes it
+ * solid, so what you see and what holds you up are the same numbers.
+ *
+ * Ship frame, metres: x to starboard, y up from the deck, z towards the
+ * stern. The bow (the beak) is at negative z. The frame is rigid: the deck
+ * is one flat plane, so the whole ship can be moved as a piece.
+ */
+
+/** Inside of the pressure hull, bow to stern. The beak and engines stand outside it. */
+export const BOW_Z = -18;
+export const STERN_Z = 14;
+export const CEILING = 3.4;
+export const WALL_T = 0.3;
+/** Doorways reach nearly to the ceiling, so the camera follows you through. */
+export const DOOR_H = 3.05;
+export const DOOR_HALF = 0.9;
+/** The ramp and the opening it comes up through. */
+export const RAMP_HALF = 1.6;
+export const RAMP_SLOPE = 0.3;
+/** Above this height over the ramp's foot it has handrails. */
+export const RAMP_RAIL_ABOVE = 1.2;
+
+/** How far below the deck feet can be and still count as on it. */
+const STEP = 0.45;
+/** Just outside the hull at deck level: a fast sprint that jumped the wall. */
+const CATCH_M = 1.5;
+/** Pressing into a wall this close (m) beside a doorway slides you along to it, this far (m) a step. */
+const DOOR_EASE_M = 0.7;
+const DOOR_EASE_STEP_M = 0.04;
+/** Room a walker needs under the ramp (m). */
+const HEADROOM = 1.85;
+
+/** Inner half-width of the hull at stations along its length. */
+export const HULL_STATIONS: ReadonlyArray<{ z: number; half: number }> = [
+  { z: STERN_Z, half: 4.5 },
+  { z: 6, half: 4.5 },
+  { z: -2, half: 4.5 },
+  { z: -10, half: 4.5 },
+  { z: -13, half: 4.2 },
+  { z: BOW_Z, half: 2.6 },
+];
+
+export function hullHalfWidthAt(z: number): number {
+  const s = HULL_STATIONS;
+  if (z >= s[0].z) return s[0].half;
+  for (let i = 1; i < s.length; i++) {
+    if (z >= s[i].z) {
+      const t = (z - s[i].z) / (s[i - 1].z - s[i].z);
+      return s[i].half + t * (s[i - 1].half - s[i].half);
+    }
+  }
+  return s[s.length - 1].half;
+}
+
+export type ShipRoomId = 'bridge' | 'galley' | 'bunks' | 'engine';
+
+/** The rooms, bow to stern, one doorway after another on the centreline. */
+export const SHIP_ROOMS: ReadonlyArray<{ id: ShipRoomId; name: string; from: number; to: number }> = [
+  { id: 'bridge', name: 'BRIDGE', from: BOW_Z, to: -10 },
+  { id: 'galley', name: 'GALLEY', from: -10, to: -2 },
+  { id: 'bunks', name: 'BUNKS', from: -2, to: 6 },
+  { id: 'engine', name: 'ENGINE ROOM', from: 6, to: STERN_Z },
+];
+
+export function roomAt(x: number, z: number): ShipRoomId | null {
+  if (Math.abs(x) > hullHalfWidthAt(z)) return null;
+  return SHIP_ROOMS.find((r) => z >= r.from && z < r.to)?.id ?? null;
+}
+
+/** Something solid standing on the deck: a rectangle from the deck up to `top`. */
+export interface Solid {
+  id: string;
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  top: number;
+  /** Half-width of the doorway beside this wall on the centreline, if it has one. */
+  door?: number;
+}
+
+/** Past the hull, so nobody is pushed out of a fitting into the wall behind it. */
+const OUT = 7;
+
+export const BULKHEADS: readonly number[] = [-10, -2, 6];
+export const BULKHEAD_T = 0.24;
+export const CORRIDOR_X = 1.1;
+export const CORRIDOR_T = 0.16;
+/** The gap in each corridor wall that lets you into the bunk rooms. */
+export const BUNK_DOOR = { from: 1.1, to: 2.9 } as const;
+export const BUNKS_Z: readonly number[] = [-0.65, 2, 4.65];
+export const BUNK = { inner: 3.45, length: 2.1, top: 0.6 } as const;
+export const COUNTER = { x0: 3.6, z0: -9, z1: -3.4, top: 0.95 } as const;
+export const TABLE = { x0: -3.5, x1: -2.1, z0: -7.4, z1: -4.6, top: 0.78 } as const;
+export const DESK = { x0: -3.3, x1: -1.5, z0: 5.2, z1: 6, top: 0.8 } as const;
+export const CONSOLE = { half: 2.05, z0: -17.5, z1: -16.5, top: 1 } as const;
+export const SIDE_CONSOLE = { inner: 3.1, z0: -14.2, z1: -11, top: 0.95 } as const;
+export const PILOT_SEAT = { x: 0, z: -15.3 } as const;
+export const REACTORS = [{ x: -3.1, z: 9.6 }, { x: 3.1, z: 9.6 }] as const;
+export const REACTOR_R = 0.8;
+export const LOG_SCREEN = { x: 1.75, z: -12.4 } as const;
+export const CHEST = { x: -3.5, z: -10.55 } as const;
+
+export type AboardCrewId = 'otto' | 'roger' | 'bob' | 'robert' | 'dan' | 'edworthy' | 'mike';
+
+/** Where each of the crew stands. `turn` is about the vertical: 0 looks aft, towards the door you came in by. */
+export const CREW_SPOTS: ReadonlyArray<{ id: AboardCrewId; name: string; x: number; y: number; z: number; turn: number }> = [
+  { id: 'otto', name: 'Captain Otto', x: -1.7, y: 0, z: -13.4, turn: 0.45 },
+  { id: 'roger', name: 'Roger', x: 1.7, y: 0, z: -15.6, turn: -0.4 },
+  { id: 'bob', name: 'Bob the Green Cat', x: -1.15, y: CONSOLE.top, z: -16.95, turn: 0.2 },
+  { id: 'robert', name: 'Robert the Wizard', x: 2.7, y: 0, z: -5.6, turn: -0.7 },
+  { id: 'dan', name: 'Dan', x: -3.2, y: 0, z: -8.7, turn: 0.9 },
+  { id: 'edworthy', name: 'Lord Edworthy', x: -2.5, y: 0, z: 4.3, turn: 2.5 },
+  { id: 'mike', name: 'Mike', x: -2.7, y: 0, z: 12.1, turn: 0.9 },
+];
+
+const both = (id: string, x0: number, x1: number, z0: number, z1: number, top: number): Solid[] => [
+  { id: `${id}-port`, x0: -x1, x1: -x0, z0, z1, top },
+  { id: `${id}-starboard`, x0, x1, z0, z1, top },
+];
+const box = (id: string, x: number, z: number, half: number, top: number): Solid => ({
+  id, x0: x - half, x1: x + half, z0: z - half, z1: z + half, top,
+});
+
+export const SOLIDS: readonly Solid[] = [
+  ...BULKHEADS.flatMap((z) => both(`bulkhead${z}`, DOOR_HALF, OUT, z - BULKHEAD_T / 2, z + BULKHEAD_T / 2, CEILING))
+    .map((s) => ({ ...s, door: DOOR_HALF })),
+  ...both('stern', RAMP_HALF, OUT, STERN_Z - 0.05, STERN_Z + WALL_T, CEILING).map((s) => ({ ...s, door: RAMP_HALF })),
+  ...both('corridor-fore', CORRIDOR_X - CORRIDOR_T / 2, CORRIDOR_X + CORRIDOR_T / 2, -2, BUNK_DOOR.from, CEILING),
+  ...both('corridor-aft', CORRIDOR_X - CORRIDOR_T / 2, CORRIDOR_X + CORRIDOR_T / 2, BUNK_DOOR.to, 6, CEILING),
+  ...BUNKS_Z.flatMap((z, i) => both(`bunk${i}`, BUNK.inner, OUT, z - BUNK.length / 2, z + BUNK.length / 2, BUNK.top)),
+  { id: 'counter', x0: COUNTER.x0, x1: OUT, z0: COUNTER.z0, z1: COUNTER.z1, top: COUNTER.top },
+  { id: 'table', ...TABLE },
+  { id: 'desk', ...DESK },
+  { id: 'console', x0: -CONSOLE.half, x1: CONSOLE.half, z0: BOW_Z - 1, z1: CONSOLE.z1, top: CONSOLE.top },
+  ...both('side-console', SIDE_CONSOLE.inner, OUT, SIDE_CONSOLE.z0, SIDE_CONSOLE.z1, SIDE_CONSOLE.top),
+  box('pilot-seat', PILOT_SEAT.x, PILOT_SEAT.z, 0.38, 1.3),
+  ...REACTORS.map((r, i) => box(`reactor${i}`, r.x, r.z, REACTOR_R, CEILING)),
+  box('log-screen', LOG_SCREEN.x, LOG_SCREEN.z, 0.3, 1.6),
+  { id: 'chest', x0: -OUT, x1: CHEST.x + 0.55, z0: CHEST.z - 0.35, z1: CHEST.z + 0.45, top: 0.6 },
+  ...CREW_SPOTS.filter((c) => c.y === 0).map((c) => box(`crew-${c.id}`, c.x, c.z, 0.22, 1.8)),
+];
+
+/** Height of the ramp (0 at the deck, falling aft) at `z`. */
+export const rampHeight = (z: number) => -(z - STERN_Z) * RAMP_SLOPE;
+
+/** Walkable height at (x, z) in the ship frame, or null when off the ship. */
+export function deckHeightAt(x: number, z: number, rampLength: number): number | null {
+  if (z > STERN_Z) {
+    return z <= STERN_Z + rampLength && Math.abs(x) <= RAMP_HALF ? rampHeight(z) : null;
+  }
+  return z >= BOW_Z - WALL_T && Math.abs(x) <= hullHalfWidthAt(z) + WALL_T ? 0 : null;
+}
+
+/**
+ * The walls. `y` is the height of a walker's feet above the deck. Returns
+ * where they may stand, or null when nothing touches them.
+ */
+export function confineInShip(x0: number, z0: number, y: number, radius: number, rampLength: number): { x: number; z: number } | null {
+  let x = x0;
+  let z = z0;
+  if (z > STERN_Z) {
+    if (z > STERN_Z + rampLength || Math.abs(x) >= RAMP_HALF + radius) return null;
+    const ramp = rampHeight(z);
+    if (y >= ramp - STEP) {
+      // On the ramp: a handrail each side where the drop is worth one.
+      const railed = ramp + rampLength * RAMP_SLOPE > RAMP_RAIL_ABOVE && y < ramp + 1.5;
+      if (railed && Math.abs(x) > RAMP_HALF - radius) x = Math.sign(x) * (RAMP_HALF - radius);
+    } else if (ramp - y < HEADROOM) {
+      x = (x < 0 ? -1 : 1) * (RAMP_HALF + radius);
+    }
+    return x === x0 ? null : { x, z };
+  }
+  // Under the ship, or over the top of her: nothing to touch.
+  if (y < -STEP || y > CEILING) return null;
+  if (z < BOW_Z - CATCH_M || Math.abs(x) > hullHalfWidthAt(z) + CATCH_M) return null;
+
+  const hull = () => {
+    z = Math.max(BOW_Z + radius, z);
+    const half = hullHalfWidthAt(z) - radius;
+    x = Math.max(-half, Math.min(half, x));
+  };
+  hull();
+  // Twice, for a corner where one push leads into the next piece.
+  for (let pass = 0; pass < 2; pass++) {
+    for (const s of SOLIDS) {
+      if (y >= s.top - 0.05) continue;
+      const left = x - (s.x0 - radius);
+      const right = s.x1 + radius - x;
+      const fore = z - (s.z0 - radius);
+      const aft = s.z1 + radius - z;
+      if (left <= 0 || right <= 0 || fore <= 0 || aft <= 0) continue;
+      const least = Math.min(left, right, fore, aft);
+      if (least === left) x -= left;
+      else if (least === right) x += right;
+      else {
+        z += least === fore ? -fore : aft;
+        // Not quite lined up with the doorway: slide along to it, not stick on its edge.
+        const past = s.door === undefined ? 0 : Math.abs(x) - (s.door - radius);
+        if (past > 0 && past < DOOR_EASE_M) x -= Math.sign(x) * Math.min(past, DOOR_EASE_STEP_M);
+      }
+    }
+    hull();
+  }
+  return x === x0 && z === z0 ? null : { x, z };
+}
+
+/** Room kept between the camera and a wall (m). */
+const EYE_GAP = 0.22;
+
+function eyeClear(x: number, z: number): boolean {
+  if (z > STERN_Z - EYE_GAP) return Math.abs(x) < RAMP_HALF - EYE_GAP;
+  if (z < BOW_Z + EYE_GAP || Math.abs(x) > hullHalfWidthAt(z) - EYE_GAP) return false;
+  return !SOLIDS.some((s) => s.top >= CEILING
+    && x > s.x0 - EYE_GAP && x < s.x1 + EYE_GAP && z > s.z0 - EYE_GAP && z < s.z1 + EYE_GAP);
+}
+
+/** How far (0..1) the camera may pull back from a walker aboard at `a` towards `b` before a wall. */
+export function shipCameraReach(a: { x: number; z: number }, b: { x: number; z: number }, y: number): number {
+  if (y < -STEP || y > CEILING || a.z > STERN_Z || !roomAt(a.x, a.z)) return 1;
+  const steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.1));
+  let clear = 0;
+  for (let i = 1; i <= steps; i++) {
+    const t = i / steps;
+    const z = a.z + (b.z - a.z) * t;
+    // Out through the open stern and down the ramp side: nothing more in the way.
+    if (z > STERN_Z + WALL_T) return 1;
+    if (!eyeClear(a.x + (b.x - a.x) * t, z)) break;
+    clear = t;
+  }
+  return clear;
+}

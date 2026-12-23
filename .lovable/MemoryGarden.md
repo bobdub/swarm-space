@@ -1751,3 +1751,11 @@ After tending: the world near the water is drawn once more, small, from the eye'
 Before tending: the caretaker asked for the second half of the water plan: real optical properties in the catalog, so light goes into the water, shadows rest on the seabed and nothing paints dark glass across the surface. No field measurement was taken.
 
 After tending: the water has no colour of its own any more. Its catalog entry now says how it bends light and how much red, green and blue each metre takes and scatters, from a published table. Light goes down to the sand and comes back changed: clear in the shallows, green over a few metres, deep blue where the floor falls away. The jetty's shadow lies on the sand, bent as the ray was bent. Polar ice floats and stays white. Boundaries, stated plainly: this is the clearest natural water, so the sea is darker offshore than before; things under it are tinted but not shifted by refraction; and the pond keeps its old look. It was seen in a software-drawn Brain by day, by night and from orbit; how it feels on a real screen is the caretaker's to judge.
+
+## December 24, 2026 — The raven comes down to stand among us
+Before tending: a painted cabin was laid over the world and called a ship; let her have weight,
+a ramp that meets the grass, and windows that show the very sea outside them.
+
+After tending: The Raven stands on her own legs beside the jetty, and the village is simply there
+through her glass. Her walls and her drawing are one set of numbers; her crew wait in four lamplit
+rooms; the trees have stepped back from her berth. She does not fly yet, and says so.

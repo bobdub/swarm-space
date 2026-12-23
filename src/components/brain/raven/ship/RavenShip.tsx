@@ -1,0 +1,195 @@
+/**
+ * RavenShip — The Raven drawn in the live world, at full size, in the group
+ * her berth stands in. Her windows are openings: what you see through them is
+ * the village, the sea and the sky themselves, because she stands in them.
+ */
+import { useEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import { useFrame } from '@react-three/fiber';
+import type { CabinScene } from '@/lib/raven/boarding';
+import { groundUnderShip, type Berth } from '@/lib/raven/ship/berth';
+import { BULKHEADS, BULKHEAD_T, CEILING, CREW_SPOTS, DOOR_H, LOG_SCREEN, RAMP_HALF, SHIP_ROOMS, STERN_Z, WALL_T } from '@/lib/raven/ship/shipLayout';
+import { bake, type Finish, type Part, type V3 } from './bake';
+import { crewParts } from './crewParts';
+import { LOG_TURN, chestParts, landingParts, shipParts } from './shipParts';
+
+/** How much of a surface's own colour shows with no daylight on it: the lamps' share, indoors and out. */
+const LAMPLIGHT = { metal: 1, hull: 0.3 } as const;
+
+/**
+ * Lit by the ship's own lamps as well as the sky, without point lights,
+ * which every other surface in the world would have to pay for.
+ */
+function lamplit(kind: keyof typeof LAMPLIGHT): THREE.Material {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.1, roughness: 0.65, side: THREE.DoubleSide });
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      `#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += vColor.rgb * vec3(1.0, 0.86, 0.68) * ${LAMPLIGHT[kind].toFixed(2)};`,
+    );
+  };
+  m.customProgramCacheKey = () => `raven-${kind}`;
+  return m;
+}
+
+let materials: Record<Finish | 'glass', THREE.Material> | null = null;
+function shipMaterials() {
+  materials ??= {
+    metal: lamplit('metal'),
+    hull: lamplit('hull'),
+    glow: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
+    glass: new THREE.MeshBasicMaterial({ color: '#ffd9a0', transparent: true, opacity: 0.045, depthWrite: false, side: THREE.DoubleSide }),
+  };
+  return materials;
+}
+
+const FINISHES: readonly Finish[] = ['metal', 'hull', 'glow'];
+
+function useBaked(build: () => Part[], deps: unknown[]) {
+  const baked = useMemo(() => {
+    const parts = build();
+    return FINISHES.map((finish) => ({ finish, geometry: bake(parts.filter((p) => (p.finish ?? 'metal') === finish)) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  useEffect(() => () => baked.forEach((b) => b.geometry?.dispose()), [baked]);
+  return baked;
+}
+
+function Baked({ build, deps }: { build: () => Part[]; deps: unknown[] }) {
+  const baked = useBaked(build, deps);
+  const m = shipMaterials();
+  return (
+    <>
+      {baked.map(({ finish, geometry }) => geometry && (
+        <mesh key={finish} geometry={geometry} material={m[finish]} castShadow={finish !== 'glow'} receiveShadow={finish !== 'glow'} />
+      ))}
+    </>
+  );
+}
+
+const STAR = { green: '#5fe08a', silver: '#d9dde8', gold: '#ffcf4a' } as const;
+/** The stars your own goals have earned, on the chart in the starboard bunk room. */
+function starChart(scene: CabinScene): Part[] {
+  return scene.chart.map((colour, i) => ({
+    shape: new THREE.CircleGeometry(0.045 * (scene.chartRanks[i] === 3 ? 1.5 : scene.chartRanks[i] === 1 ? 0.8 : 1), 5),
+    colour: STAR[colour],
+    at: [2.95 - (i % 5) * 0.27, 2.15 - Math.floor(i / 5) * 0.32 + ((i * 7) % 3) * 0.04, 5.83] as V3,
+    turn: [0, Math.PI, 0] as V3,
+    finish: 'glow' as const,
+  }));
+}
+/** One lamp on the console for each bridge job done. */
+const jobLamps = (lit: number): Part[] => [0, 1, 2].map((i) => ({
+  shape: new THREE.SphereGeometry(0.06, 12, 8), colour: i < lit ? '#ffc24a' : '#4a3a20', at: [0.75 + i * 0.3, 1.22, -17.3] as V3, finish: i < lit ? 'glow' : 'metal',
+}));
+
+export function RavenShip({ berth, scene, motion }: { berth: Berth; scene: CabinScene | null; motion: boolean }) {
+  const { pose, rampLength } = berth;
+  const drawing = useMemo(shipParts, []);
+  const { glass } = shipMaterials();
+  const chart = scene ? `${scene.chart.join()}|${scene.chartRanks.join()}` : '';
+  const chestOpen = scene?.chestOpen ?? false;
+  const lamps = scene?.bridgeLamps ?? 0;
+  return (
+    <group name="the-raven">
+      <Baked build={() => drawing.parts} deps={[drawing]} />
+      <Baked build={() => landingParts((x, z) => groundUnderShip(pose, x, z), rampLength)} deps={[berth]} />
+      <Baked build={() => chestParts(chestOpen)} deps={[chestOpen]} />
+      <Baked build={() => [...(scene ? starChart(scene) : []), ...jobLamps(lamps)]} deps={[chart, lamps]} />
+      {drawing.glass.map((g, i) => (
+        <mesh key={i} position={g.at} rotation-y={g.turnY} material={glass}>
+          <planeGeometry args={[g.width, g.height]} />
+        </mesh>
+      ))}
+      <Sign text="THE RAVEN" at={[0, DOOR_H + 0.16, STERN_Z + WALL_T + 0.12]} width={RAMP_HALF * 1.7} />
+      {BULKHEADS.map((z) => (
+        // Each names the room you walk into, from either side.
+        <group key={z}>
+          <Sign text={SHIP_ROOMS.find((r) => r.to === z)!.name} at={[0, CEILING - 0.18, z + BULKHEAD_T / 2 + 0.07]} width={1.5} />
+          <Sign text={SHIP_ROOMS.find((r) => r.from === z)!.name} at={[0, CEILING - 0.18, z - BULKHEAD_T / 2 - 0.07]} width={1.5} turnY={Math.PI} />
+        </group>
+      ))}
+      <Sign text="STAR CHART" at={[2.4, 2.6, 5.83]} width={1.2} turnY={Math.PI} />
+      <LogPage />
+      {CREW_SPOTS.map((c, i) => (
+        <group key={c.id} position={[c.x, c.y, c.z]} rotation-y={c.turn} name={`crew-${c.id}`}>
+          <Breathing motion={motion} phase={i * 1.3}>
+            <Baked build={() => crewParts(c.id)} deps={[c.id]} />
+          </Breathing>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function Breathing({ motion, phase, children }: { motion: boolean; phase: number; children: React.ReactNode }) {
+  const ref = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => {
+    const g = ref.current;
+    if (!g) return;
+    const t = motion ? clock.getElapsedTime() + phase : 0;
+    g.scale.y = 1 + Math.sin(t * 1.5) * 0.008;
+    g.rotation.y = Math.sin(t * 0.35) * 0.07;
+  });
+  return <group ref={ref}>{children}</group>;
+}
+
+function canvasTexture(width: number, height: number, draw: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture | null {
+  const c = document.createElement('canvas');
+  c.width = width;
+  c.height = height;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  draw(g);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+function Sign({ text, at, width, turnY = 0 }: { text: string; at: V3; width: number; turnY?: number }) {
+  const map = useMemo(() => canvasTexture(512, 88, (g) => {
+    g.fillStyle = '#170f08';
+    g.fillRect(0, 0, 512, 88);
+    g.fillStyle = '#ffc56a';
+    g.font = '600 54px system-ui, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(text.split('').join('\u200a'), 256, 47, 480);
+  }), [text]);
+  useEffect(() => () => map?.dispose(), [map]);
+  return (
+    <mesh position={at} rotation-y={turnY}>
+      <planeGeometry args={[width, (width * 88) / 512]} />
+      <meshBasicMaterial map={map} toneMapped={false} />
+    </mesh>
+  );
+}
+
+/** The lit page of the ship log, on its stand on the bridge. */
+function LogPage() {
+  const map = useMemo(() => canvasTexture(512, 340, (g) => {
+    g.fillStyle = '#1b0f05';
+    g.fillRect(0, 0, 512, 340);
+    g.fillStyle = '#ffc56a';
+    g.textAlign = 'center';
+    g.font = '600 60px system-ui, sans-serif';
+    g.fillText('SHIP LOG', 256, 82);
+    g.fillRect(56, 108, 400, 3);
+    for (let i = 0; i < 4; i++) {
+      g.globalAlpha = 0.9;
+      g.strokeStyle = '#ffc56a';
+      g.lineWidth = 4;
+      g.strokeRect(62, 138 + i * 46, 24, 24);
+      g.globalAlpha = 0.55;
+      g.fillRect(106, 144 + i * 46, 330 - ((i * 67) % 130), 12);
+    }
+  }), []);
+  useEffect(() => () => map?.dispose(), [map]);
+  return (
+    <mesh position={[LOG_SCREEN.x + Math.sin(LOG_TURN) * 0.012, 1.45, LOG_SCREEN.z + Math.cos(LOG_TURN) * 0.012]} rotation-y={LOG_TURN}>
+      <planeGeometry args={[0.92, 0.61]} />
+      <meshBasicMaterial map={map} toneMapped={false} />
+    </mesh>
+  );
+}

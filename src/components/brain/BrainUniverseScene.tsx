@@ -206,9 +206,8 @@ import { isPeerMuted, useMutedPeers } from '@/lib/brain/mutedPeersStore';
 import { armChatChirpAudio, chirpForRemoteLine } from '@/lib/brain/chatChirp';
 import { isBrainSynced, syncBrainRoom } from '@/lib/brain/brainSyncStore';
 import type { BrainVariant } from '@/lib/brain/variants';
-// The Raven: dock in the public village, cabin and ship log (docs/features/the-raven.md).
-import { RavenOverlay, RavenWorld, useRavenHost } from '@/components/brain/raven/RavenLayer';
-import { isRavenAboard } from '@/lib/raven/flag';
+// The Raven: the ship by the village jetty and her log (docs/features/the-raven.md).
+import { RavenLog, RavenWorld, useRavenHost } from '@/components/brain/raven/RavenLayer';
 import {
   speakInfinity,
   cancelInfinity,
@@ -455,7 +454,7 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
     const resolve = (e: KeyboardEvent) =>
       CODE_MAP[e.code] ?? KEY_MAP[(e.key || '').toLowerCase()];
     const onDown = (e: KeyboardEvent) => {
-      if (isTyping(e) || isRavenAboard() || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isTyping(e) || e.metaKey || e.ctrlKey || e.altKey) return;
       const k = resolve(e);
       if (k) {
         keys.current[k] = true;
@@ -700,8 +699,7 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
     let right = kRight + moveInput.right;
     // At the helm or the oars the same keys and joystick work the boat
     // (ShipWheel.tsx); the body stays at its station.
-    // Aboard The Raven the body waits at the dock, even mid-sprint.
-    const crewing = getCrewRole() !== null || isRavenAboard();
+    const crewing = getCrewRole() !== null;
     if (crewing) { fwd = 0; right = 0; }
     // Run / Flash: Shift (desktop) or HUD pill multiplies intent magnitude.
     const now = performance.now();
@@ -1575,12 +1573,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       else toast.error("Couldn't turn on your mic. Check the browser's microphone permission.");
     });
   }, [micOn, toggleMute, enableMic]);
-  // The Raven: public village only; the call status shown aboard is this room's own.
+  // The Raven: public village only.
   const raven = useRavenHost(variant, user?.id ?? null);
-  const ravenStatus = useMemo(
-    () => ({ lobby: variant.kind === 'lobby', onBoat: !!crewRole, placing: isBuilding || !!pendingCast }),
-    [variant.kind, crewRole, isBuilding, pendingCast],
-  );
   // People chatting from the main menu share this room's chat (lobby only);
   // list them beside the people in the Brain.
   const chatPeers = useNetworkChatPeers(ready, roomId);
@@ -2777,16 +2771,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         </div>
       </div>
 
-      {raven.enabled && (
-        <RavenOverlay
-          host={raven}
-          call={{
-            label: voicePeers.length ? `In the hub call with ${voicePeers.length}` : 'In the hub (no one else here)',
-            muted: !micOn || isMuted,
-            onToggleMute: onMicButton,
-          }}
-        />
-      )}
+      {raven.enabled && <RavenLog host={raven} />}
 
       {/* Star hunt: hold ring + find toast (constellations in the sky), and the star log. */}
       <StarHuntHud />
@@ -2850,7 +2835,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
             BuilderBlock with a curvature basin, so the avatar collides
             via 𝒞_collide(u) instead of phasing through decorative mesh. */}
         <VillageProps selfId={selfId} />
-        {raven.enabled && <RavenWorld host={raven} selfId={selfId} status={ravenStatus} />}
+        {raven.enabled && <RavenWorld host={raven} selfId={selfId} busy={!!crewRole || isBuilding || !!pendingCast} />}
         {isBuilding && (
           <BuildGridOverlay
             selfId={selfId}
@@ -2922,7 +2907,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           {/* Look-drag and movement stay live in Builder Mode — the ghost
               rides in front of you while you walk it into place. */}
           <DesktopLookOverlay />
-          {!builder.pendingPlot && !raven.aboard && <DesktopJoystick />}
+          {!builder.pendingPlot && <DesktopJoystick />}
         </>
       )}
 
@@ -2932,7 +2917,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           {/* Only a pointer-positioned ghost needs the look layer inert; a
               following ghost tracks the avatar, so looking stays free. */}
           <TouchLookOverlay inert={scenePlacementArmed && !pendingCast?.follow} />
-          {!builder.pendingPlot && !raven.aboard && <MobileJoystick />}
+          {/* The ship log fills the bottom of a phone, where the joystick is. */}
+          {!builder.pendingPlot && !raven.logOpen && <MobileJoystick />}
         </>
       )}
 
@@ -3063,7 +3049,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       )}
 
       {/* Compass + Mini-Map (always available once spawned) */}
-      {ready && selfId && !isBuilding && !raven.aboard && (
+      {ready && selfId && !isBuilding && (
         <>
           <CompassHUD selfId={selfId} atWheel={!!crewRole} onOpenMap={() => setMapOpen((v) => !v)} />
           {mapOpen && <MiniMapHUD selfId={selfId} onClose={() => setMapOpen(false)} />}
