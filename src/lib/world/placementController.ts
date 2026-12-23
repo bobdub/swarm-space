@@ -10,6 +10,8 @@
  */
 import {
   EARTH_EPOCH_MS,
+  STRUCTURE_SHELL_RADIUS,
+  getEarthPose,
   getEarthPoseAt,
   getEarthPoseTime,
   registerLocalSiteFrame,
@@ -18,6 +20,7 @@ import {
 } from '@/lib/brain/earth';
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
+import { sampleSurfaceLift } from '@/lib/brain/surfaceProfile';
 import { emitWorldMutation } from '@/lib/world/world.bus';
 
 export interface PlaceAtHitInput {
@@ -92,6 +95,58 @@ export interface PlacedHandle {
 
 export function poseTimeFromCreatedAt(createdAt: number): number {
   return Math.max(0, (createdAt - EARTH_EPOCH_MS) / 1000);
+}
+
+type AnchoredPlacement = Pick<PlacedHandle, 'hitPoint' | 'placedAtPoseTime' | 'localNormal'>;
+
+/** Earth-local direction a placement stands at. Never changes as Earth spins. */
+export function placementLocalDir(rec: AnchoredPlacement): Vec3 {
+  return rec.localNormal ?? deriveLocalFrame(rec.hitPoint, rec.placedAtPoseTime).normal;
+}
+
+/**
+ * World point on the ground where a placement stands right now. The stored
+ * `hitPoint` is only true at `placedAtPoseTime`: Earth has spun and orbited
+ * since, so read this whenever a live world position is needed.
+ */
+export function placementWorldPoint(rec: AnchoredPlacement): Vec3 {
+  const dir = placementLocalDir(rec);
+  const pose = getEarthPose();
+  const r = STRUCTURE_SHELL_RADIUS + sampleSurfaceLift(dir);
+  const wd = quatRotate(pose.spinQuat, dir);
+  return [pose.center[0] + wd[0] * r, pose.center[1] + wd[1] * r, pose.center[2] + wd[2] * r];
+}
+
+/**
+ * The handle for an existing placement moved to a live world hit. The hit is
+ * re-stamped with the pose time it was chosen at; keeping the original build
+ * time would turn the new spot by however far Earth has spun since then.
+ */
+export function movedPlacementHandle<T extends PlacedHandle>(
+  rec: T,
+  hit: Vec3,
+  yaw: number,
+  upOffset: number,
+): T {
+  // Read the hit in the pose the pointer and ghost used, then restate it at
+  // the exact pose time that is stored, so the pair always agree.
+  const from = getEarthPose();
+  const d: Vec3 = [hit[0] - from.center[0], hit[1] - from.center[1], hit[2] - from.center[2]];
+  const placedAtPoseTime = getEarthPoseTime();
+  const to = getEarthPoseAt(placedAtPoseTime);
+  const w = quatRotate(to.spinQuat, quatRotate(from.invSpinQuat, d));
+  const hitPoint: Vec3 = [to.center[0] + w[0], to.center[1] + w[1], to.center[2] + w[2]];
+  const frame = deriveLocalFrame(hitPoint, placedAtPoseTime);
+  return {
+    ...rec,
+    hitPoint,
+    placedAtPoseTime,
+    localNormal: frame.normal,
+    localForward: frame.forward,
+    localRight: frame.right,
+    yaw,
+    upOffset,
+  };
 }
 
 /**

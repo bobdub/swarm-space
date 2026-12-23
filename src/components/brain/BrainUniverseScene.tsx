@@ -116,6 +116,7 @@ import {
 } from '@/lib/world/assetCaster';
 import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import { canBuildAtWorldPoint } from '@/lib/world/landPermissions';
+import { movedPlacementHandle, placementLocalDir, placementWorldPoint } from '@/lib/world/placementController';
 import { ownsPlacement } from '@/lib/world/buildOwnership';
 import { isDev } from '@/lib/world/devRoles';
 import {
@@ -2408,7 +2409,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
 
   const handleDeleteWorldPlacement = useCallback(async (record: PlacementRecord) => {
     if (!ownsPlacement(record, selfId)) return;
-    const perm = canBuildAtWorldPoint(record.hitPoint, selfId);
+    const perm = canBuildAtWorldPoint(placementWorldPoint(record), selfId);
     if (!perm.ok) {
       toast.error(perm.reason ?? 'You cannot alter buildings here.');
       return;
@@ -2422,7 +2423,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     if (!ownsPlacement(record, selfId)) return;
     const prefab = getPrefab(record.prefabId);
     if (!prefab) return;
-    const entryPerm = canBuildAtWorldPoint(record.hitPoint, selfId);
+    const entryPerm = canBuildAtWorldPoint(placementWorldPoint(record), selfId);
     if (!entryPerm.ok) {
       toast.error(entryPerm.reason ?? 'You cannot alter buildings here.');
       return;
@@ -2443,7 +2444,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         d: prefab.depth,
         color: prefab.color,
       },
-      hitPoint: record.hitPoint,
+      hitPoint: placementWorldPoint(record),
+      localDir: placementLocalDir(record),
       yaw: record.yaw,
       upOffset: record.upOffset ?? 0,
       onConfirm: async (hit, yaw, _payload, upOffset) => {
@@ -2459,12 +2461,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
             return;
           }
         }
-        const updated = {
-          ...record,
-          hitPoint: hit,
-          yaw,
-          upOffset: upOffset ?? record.upOffset ?? 0,
-        };
+        const updated = movedPlacementHandle(record, hit, yaw, upOffset ?? record.upOffset ?? 0);
         const saved = await updateLocalPlacement(updated);
         if (!saved) return;
         editingPlacementRef.current = null;
@@ -2485,7 +2482,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
   const [decorateTarget, setDecorateTarget] = useState<PlacementRecord | null>(null);
   const handleDecorateWorldPlacement = useCallback((record: PlacementRecord) => {
     if (!ownsPlacement(record, selfId)) return;
-    const perm = canBuildAtWorldPoint(record.hitPoint, selfId);
+    const perm = canBuildAtWorldPoint(placementWorldPoint(record), selfId);
     if (!perm.ok) {
       toast.error(perm.reason ?? 'You cannot decorate on this land.');
       return;
