@@ -51,7 +51,6 @@ import {
   getBrainPhysics,
   FIELD_HZ,
   WORLD_SIZE,
-  type RescueReason,
 } from '@/lib/brain/uqrcPhysics';
 import { C_LIGHT } from '@/lib/brain/lightspeed';
 import {
@@ -218,6 +217,7 @@ import { commutatorNorm3D, entropyHessianNorm3D, FIELD3D_LAMBDA } from '@/lib/uq
 import { bindLifeUser, flushLife, isGhost, onLifeDeath, onLifeRebirth } from '@/lib/brain/life/lifeStore';
 import { isSeated, leaveSeat, teleportBody } from '@/lib/pub/seating';
 import type { DeathCause } from '@/lib/brain/life/lifeMetrics';
+import { fallIntoVolcano } from '@/lib/brain/life/volcanoFall';
 import { LifeMetricsDriver } from '@/components/brain/life/LifeMetricsDriver';
 import { GhostTint } from '@/components/brain/life/GhostTint';
 import { BrainLifeBar } from '@/components/brain/life/BrainLifeBar';
@@ -1909,23 +1909,19 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         mass: selfMass, trust: 0.6,
         meta: spawnInit.meta,
       });
-      // Wire core-escape rescue: if the body falls through the volcano and
-      // dwells inside the inner core, respawn it at the shared village.
-      physics.setCoreRescue((rescuedId: string, reason: RescueReason) => {
+      // Down the vent into the magma, or through to the inner core: a death
+      // (`onLifeDeath` below carries the body to the village as a ghost). A
+      // player who is a ghost already is only carried back.
+      physics.setCoreRescue((rescuedId: string) => {
         if (rescuedId !== id) return;
-        const livePoseRescue = getEarthPose();
-        const respawn = spawnNearSharedVillage(rescuedId, livePoseRescue);
-        const body = physics.getBody(rescuedId);
-        if (body) {
-          body.pos[0] = respawn[0];
-          body.pos[1] = respawn[1];
-          body.pos[2] = respawn[2];
-          body.vel[0] = 0; body.vel[1] = 0; body.vel[2] = 0;
-        }
-        const message = reason === 'lava'
-          ? 'You fell into the volcano\'s lava — respawned at the village'
-          : 'You fell through the volcano — respawned at the village';
-        try { toast.info(message); } catch { /* ignore */ }
+        fallIntoVolcano(() => {
+          teleportBody(id, spawnNearSharedVillage(id, getEarthPose()));
+          try {
+            toast.info('You fell into the volcano — carried back to the village', {
+              description: 'You are still a ghost. Eat something you gathered to be reborn.',
+            });
+          } catch { /* ignore */ }
+        });
       });
       // Surface support is owned by the Earth field (lava-mantle basin)
       // and the per-block volumetric basins written by the
@@ -2016,6 +2012,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       const why = cause === 'starvation' ? 'You starved.'
         : cause === 'drowning' ? 'You drowned.'
         : cause === 'shark' ? 'A shark took you.'
+        : cause === 'volcano' ? 'You fell into the volcano.'
         : 'A dragon struck you down.';
       try {
         toast.message('You became a ghost', {
