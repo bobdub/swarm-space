@@ -199,10 +199,10 @@ export function RavenWorld({ host, selfId, busy, toVillage }: { host: RavenHost;
     const ship = getRaven();
     if (!ship) return;
     if (ship.inSpace()) { ship.goOutside(getBrainPhysics()); return; }
-    const alone = ship.crew.othersAboard() === 0 && !ship.landed();
+    if (!ship.landed()) return;
     ship.goAshore();
     toVillage();
-    toast.message('You are back in the village', { id: 'raven-home', description: alone ? 'With nobody aboard, The Raven will fly herself home.' : undefined });
+    toast.message('You are back in the village', { id: 'raven-home' });
   }, [toVillage]);
 
   const tavern = useCallback(() => {

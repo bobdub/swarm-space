@@ -183,7 +183,7 @@ import {
   FEET_SHELL_RADIUS,
 } from '@/lib/brain/earth';
 import { getLiveSiteFrame } from '@/lib/brain/earth';
-import { quatRotate } from '@/lib/brain/earth';
+import { earthLocalToWorld, quatRotate } from '@/lib/brain/earth';
 import { worldPosToLocalNormal } from '@/lib/brain/earth';
 import { deckCameraReach } from '@/lib/brain/sea/deckSupport';
 import { feetRadiusBelowAt, supportElevationAt } from '@/lib/brain/groundHeight';
@@ -434,6 +434,9 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
   // Eased 0..1 blend into the over-the-shoulder boom. Default view in the
   // Brain, so it starts fully engaged rather than swinging out on entry.
   const thirdBlend = useRef(getCameraView() === 'third' ? 1 : 0);
+  // Eased 0..1 blend to the pilot's view of The Raven: behind her, or over her bow.
+  const pilotBlend = useRef(0);
+  const wasPiloting = useRef(false);
   const pitchTarget = useRef(0);
   // True only while easing toward a fresh mode target (top view, seat,
   // spectator). Once reached, or once the player looks around, the glide
@@ -517,6 +520,14 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
     }
     specBlend.current += ((overhead ? 1 : 0) - specBlend.current) * 0.1;
     if (specBlend.current < 0.001) specBlend.current = 0;
+    const atHelm = isPilotingRaven();
+    if (atHelm !== wasPiloting.current) {
+      wasPiloting.current = atHelm;
+      pitchTarget.current = atHelm && getCameraView() === 'third' ? -0.16 : 0;
+      pitchGliding.current = true;
+    }
+    pilotBlend.current += ((atHelm ? 1 : 0) - pilotBlend.current) * 0.08;
+    if (pilotBlend.current < 0.002) pilotBlend.current = 0;
     // Glide pitch toward a freshly set mode target, then hand control
     // back to the player. Any look input cancels the glide immediately.
     if (lookInput.pitch !== 0) pitchGliding.current = false;
@@ -721,6 +732,18 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
         eyeY = pose.center[1] + ey * k;
         eyeZ = pose.center[2] + ez * k;
       }
+    }
+    // At The Raven's controls you see where she is going, not the inside of her
+    // bridge: from behind the whole ship or, in first person, over her beak.
+    if (raven && pilotBlend.current > 0) {
+      const ahead = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+      const narrow = (camera as THREE.PerspectiveCamera).aspect < 1;
+      // Between the two views it cuts: a glide would go through the length of the ship.
+      const w = earthLocalToWorld(raven.pilotEye([ahead.x, ahead.y, ahead.z], getCameraView() === 'third', narrow), pose);
+      const k = pilotBlend.current > 0.995 ? 1 : pilotBlend.current;
+      eyeX += (w[0] - eyeX) * k;
+      eyeY += (w[1] - eyeY) * k;
+      eyeZ += (w[2] - eyeZ) * k;
     }
     camera.position.set(eyeX, eyeY, eyeZ);
     camera.up.set(upN[0], upN[1], upN[2]);

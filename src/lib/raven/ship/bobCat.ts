@@ -1,13 +1,15 @@
 /**
  * bobCat — where Bob the Green Cat is lying aboard The Raven. She has a few
- * favourite spots. Shoo her off one and she gets up and trots to another, well
- * away from whoever shooed her, and there she stays until somebody shoos her
- * again.
+ * favourite spots, and chooses one of them each dawn: which one follows from
+ * the day itself, so every device knows it without a word sent. Shoo her off
+ * and she gets up and trots to another, well away from whoever shooed her, and
+ * there she stays until somebody shoos her again or the next dawn.
  *
- * All that is kept is her last move: from where, to where, and when on the
- * shared clock. It is passed on in presence (`rb`) and the latest one wins, so
- * everyone sees her in the same place, on the way too.
+ * All that is kept is the last time she was shooed: from where, to where, and
+ * when on the shared clock. It is passed on in presence (`rb`) and the latest
+ * one wins, so everyone sees her in the same place, on the way too.
  */
+import { dayOf } from './daylight';
 import { BASIN, CONSOLE, DESK, SIDE_CONSOLE } from './shipLayout';
 
 export interface CatPlace {
@@ -35,6 +37,24 @@ const CLEAR_M = 4;
 
 const STORE_KEY = 'raven-cat-v1';
 const AHEAD_S = 10;
+
+function roll(k: number): number {
+  let h = Math.imul(k ^ 0x5bd1e995, 0x9e3779b1);
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+  return (h ^ (h >>> 13)) >>> 0;
+}
+/** One round of days: every place once, in an order of its own. */
+const round = (r: number): number[] =>
+  CAT_PLACES.map((_, i) => ({ i, by: roll(r * CAT_PLACES.length + i) })).sort((p, q) => p.by - q.by || p.i - q.i).map((p) => p.i);
+
+/** The place she likes on day `n`: never the one she liked the day before. */
+export function placeOfDay(n: number): number {
+  const count = CAT_PLACES.length;
+  const r = Math.floor(n / count);
+  const order = round(r);
+  if (order[0] === round(r - 1)[count - 1]) [order[0], order[1]] = [order[1], order[0]];
+  return order[n - r * count];
+}
 
 /** Her last move: from, to (numbers in `CAT_PLACES`), and when (shared clock, s). */
 export interface CatWire { a: number; b: number; t: number }
@@ -64,7 +84,7 @@ export interface CatNow { x: number; y: number; z: number; turn: number; walking
 
 export class BobCat {
   private move: CatWire | null = null;
-  private path: Path | null = null;
+  private path: { of: string; path: Path } | null = null;
 
   wire = (): CatWire | null => this.move;
   hear(raw: unknown, now: number): void {
@@ -78,19 +98,30 @@ export class BobCat {
   private take(move: CatWire): void {
     if (this.move && !later(move, this.move)) return;
     this.move = move;
-    this.path = catPath(move.a, move.b);
     try { localStorage.setItem(STORE_KEY, JSON.stringify(move)); } catch { /* storage full or blocked */ }
   }
 
+  /** What last moved her: whoever shooed her today, or else the dawn. */
+  private latest(now: number): CatWire {
+    const { n, dawn } = dayOf(now);
+    const { move } = this;
+    if (move && move.t >= dawn) return move;
+    const yesterday = move && dayOf(move.t).n === n - 1 ? move.b : placeOfDay(n - 1);
+    return { a: yesterday, b: placeOfDay(n), t: dawn };
+  }
+
   /** Where she lies, or is on her way to. */
-  place = (): CatPlace => CAT_PLACES[this.move?.b ?? 0];
+  place = (now: number): CatPlace => CAT_PLACES[this.latest(now).b];
 
   /** Where she is this moment. `still`: no walking about for someone who has asked for less motion. */
   at(now: number, still = false): CatNow {
-    const { x, y, z, turn } = this.place();
-    const { move, path } = this;
-    const gone = move ? Math.max(0, now - move.t) * TROT_MS : Infinity;
-    if (!path || still || gone >= path.long) return { x, y, z, turn, walking: false };
+    const { a, b, t } = this.latest(now);
+    const { x, y, z, turn } = CAT_PLACES[b];
+    const of = `${a}-${b}`;
+    if (this.path?.of !== of) this.path = { of, path: catPath(a, b) };
+    const { path } = this.path;
+    const gone = Math.max(0, now - t) * TROT_MS;
+    if (a === b || still || gone >= path.long) return { x, y, z, turn, walking: false };
     const i = path.ends.findIndex((e) => gone < e);
     const [p, q] = [path.points[i], path.points[i + 1]];
     const start = i ? path.ends[i - 1] : 0;
@@ -105,10 +136,10 @@ export class BobCat {
   /** Off she goes, away from whoever stands at (x, z). Returns where to, or null while she is already on her way. */
   shoo(x: number, z: number, now: number, pick = Math.random()): CatPlace | null {
     if (this.at(now).walking) return null;
-    const a = this.move?.b ?? 0;
+    const a = this.latest(now).b;
     const free = CAT_PLACES.flatMap((p, i) => (i !== a && Math.hypot(p.x - x, p.z - z) > CLEAR_M ? [i] : []));
     // A clock a little behind the one that moved her last must still count as later.
     this.take({ a, b: free[Math.min(free.length - 1, Math.floor(pick * free.length))], t: Math.max(Math.round(now * 100) / 100, (this.move?.t ?? 0) + 0.01) });
-    return this.place();
+    return this.place(now);
   }
 }

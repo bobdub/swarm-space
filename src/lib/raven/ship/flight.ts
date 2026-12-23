@@ -28,7 +28,9 @@
  *   air or on the ground, until they get up.
  * - She has seven places (`crew.ts`). An eighth is set down at the foot of the
  *   ramp, or safely back in the tavern if they arrived through the portal or
- *   there is no ramp. Whoever drops out on the way may come back to the voyage.
+ *   there is no ramp.
+ * - Under way the tavern door is the only way off. Whatever else takes you away
+ *   (a reload, another page, a lost connection), you are put back where you stood.
  */
 import {
   BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, MOON_RADIUS, earthLocalToWorld, getEarthPose, getEarthPoseTime,
@@ -210,12 +212,14 @@ const HOME_FROM_BERTH_S = 15;
 const BESIDE_BERTH_M = 18;
 /** News that she is home is passed on this long (s). */
 const HOME_NEWS_S = 60;
-/** A reload within this long (ms) finds her where she was. */
+/** With nobody of this device aboard, a reload within this long (ms) finds her where she was. Someone aboard has a day (`PLACE_MS`). */
 const REMEMBER_MS = 15 * 60 * 1000;
 const STORE_KEY = 'raven-flight-v1';
 /** Your place in a voyage you dropped out of, kept while that voyage lasts, up to a day (ms). */
 const PLACE_KEY = 'raven-place-v1';
 const PLACE_MS = 24 * 60 * 60 * 1000;
+/** Back after a while, this long (s) to hear of anyone else aboard. */
+const ADRIFT_WAIT_S = 6;
 /** Ashore this long (s) beside her while she stands, you have left the voyage. */
 const ASHORE_S = 2;
 /** How often (s) the ground below is judged for the lookout. */
@@ -470,6 +474,8 @@ export class RavenFlight {
   private out: readonly Passenger[] = [];
   private boarding: AboardWire | null = null;
   private boardingFor = 0;
+  /** Alone, you were away since then (shared clock, s): nobody used her air, power and heat. `wait`: first see who else is aboard (s). */
+  private adrift: { since: number; wait: number } | null = null;
   private savedAt = 0;
   /** The landing last heard of, so it is worked out once. */
   private heard: Vec3 | null = null;
@@ -781,7 +787,7 @@ export class RavenFlight {
 
   private take(w: RavenWire, now: number): void {
     // Someone who can't see that you are aboard sent her home: she stays.
-    if (w.o && this.self && this.wire && !this.wire.o) {
+    if (w.o && (this.self || this.boarding) && this.wire && !this.wire.o) {
       const since = this.wire.s;
       this.wire = { ...this.wire, e: w.e };
       this.own(now, since);
@@ -1167,6 +1173,8 @@ export class RavenFlight {
   }
   forgetPlace(): void {
     this.berthed = null;
+    this.boarding = null;
+    this.savedAt = 0;
     try { localStorage.removeItem(PLACE_KEY); } catch { /* blocked */ }
   }
 
@@ -1182,20 +1190,29 @@ export class RavenFlight {
     } catch { /* nothing usable */ }
     try {
       const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null') as { at?: number; wire?: unknown; spot?: unknown; supplies?: unknown } | null;
-      if (!saved || !isNum(saved.at) || Date.now() - saved.at > REMEMBER_MS) return;
+      const spot = decodeAboard(saved?.spot);
+      if (!saved || !isNum(saved.at) || Date.now() - saved.at > (spot ? PLACE_MS : REMEMBER_MS)) return;
       const w = decodeRaven(saved.wire, now);
       if (!w || w.o || (this.wire && !newer(w, this.wire))) return;
       this.wire = { ...w, m: 0 };
       this.supplies.hear(saved.supplies, now);
       this.ease = null;
-      this.boarding = decodeAboard(saved.spot);
+      this.boarding = spot;
       this.boardingFor = 20;
+      const away = (Date.now() - saved.at) / 1000;
+      if (spot && away > HOME_FROM_AIR_S) this.adrift = { since: now - away, wait: ADRIFT_WAIT_S };
       if (this.boarding && this.berthed?.s === w.s) this.crew.keepPlace(this.berthed.j);
     } catch { /* nothing usable */ }
   }
 
   /** You were aboard when the page closed: be there again, not in the village. */
   private reboard(physics: Pick<UqrcPhysics, 'getBody'>, dt: number): void {
+    if (this.adrift && this.self && (this.adrift.wait -= dt) <= 0) {
+      const since = this.voyage();
+      if (since !== null && !this.crew.othersAboard()) this.supplies.pause(this.adrift.since, since, getEarthPoseTime());
+      this.adrift = null;
+    }
+    if (this.canReturn() && !this.moonwalk && physics.getBody(this.selfId())) this.comeBack();
     if (!this.boarding) return;
     this.boardingFor -= dt;
     if (this.voyage() !== null && this.crew.othersAboard() >= CREW_MAX) {
@@ -1269,6 +1286,25 @@ export class RavenFlight {
     return { turn, face: this.faceBow ? -angle : null };
   }
 
+  /**
+   * Where the pilot sees from (Earth-local): `outside`, behind and over the
+   * whole ship, swinging round her with the view (`ahead`, world); otherwise
+   * over her beak, clear of the window frames. Never under the ground.
+   * `narrow`: a phone held upright needs more room for her.
+   */
+  pilotEye(ahead: Vec3, outside: boolean, narrow = false): Vec3 {
+    const d = this.drawing();
+    if (!outside) return plus(plus(d.origin, d.up, EYE_BOW.y), d.heading, -EYE_BOW.z);
+    const way = quatRotate(getEarthPose().invSpinQuat, ahead);
+    const eye = plus(plus(d.origin, d.up, EYE_OUT.up), way, narrow ? -EYE_OUT.narrow : -EYE_OUT.back);
+    const world = this.world();
+    const frame = world.frame();
+    const p = toFrame(frame, eye);
+    const n = norm(p);
+    const low = world.radius + world.surface(n) + EYE_OUT.clear;
+    return Math.hypot(...p) >= low ? eye : fromFrame(frame, scale(n, low));
+  }
+
   faced(): void {
     this.faceBow = false;
     this.faceAshore = null;
@@ -1276,6 +1312,10 @@ export class RavenFlight {
   /** The view was measured afresh: start counting her turns from here. */
   viewKept(): void { this.lastAngle = null; }
 }
+
+/** The pilot's eye (m, ship frame): just ahead of the bow window, and out behind the ship. */
+const EYE_BOW = { y: 2.1, z: BOW_Z - 1.6 };
+const EYE_OUT = { up: 9, back: 38, narrow: 58, clear: 2 };
 
 const spotOf = (id: BunkId) => BUNK_SPOTS.find((b) => b.id === id)!;
 

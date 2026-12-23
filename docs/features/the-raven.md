@@ -43,13 +43,17 @@ joystick that walk you about now steer her:
 - Over open, fairly flat, dry ground she lands, puts down her legs and ramp, and you can walk off. If she
   can't land there, she says why.
 - She rises over hills, trees and houses by herself. Keep climbing past 240 m and she is in space.
+- At the controls you see out: from behind and above the whole ship, and looking about swings you round her. In first
+  person (the camera switch) you look out over her beak, with no window frames in the way.
 - Hold E or "Let go" to leave the controls. She hovers where she is.
 - The screen shows her speed and height, and why she can't land. The keys are listed under Controls in the
   builder's Options tab.
 - Everyone aboard goes with her and can walk about. One person flies at a time; if they leave or drop out,
   anyone aboard can take over.
 - With nobody aboard she flies herself home: after 2 minutes in the air, or 20 minutes on the ground.
-- Reload the page aboard, and within 15 minutes you are back where you stood.
+- Under way, the tavern door is the only way off. Reload the page, open Explore or lose your connection, and when you
+  come back you are aboard again, where you stood, for up to a day. You come
+  back to the deck, not to the controls. If nobody else was aboard, no air, power or heat was used while you were away.
 
 ## To the Moon
 
@@ -91,16 +95,17 @@ post, and walking away leaves it.
 
 The Crew card at the top left lists who is aboard, who has each post and who is asleep. If the pilot lets go,
 drops out or leaves the page for ten seconds, she holds steady and anyone aboard can take over; everyone is
-told. Someone who drops out while she is under way is offered "Go back aboard" for as long as that voyage
+told. Someone who drops out while she is under way is put back aboard when they return, for as long as that voyage
 lasts, up to a day, if there is still room. Walking off while she stands gives your place up, and so does the
 button below.
 
-**The button by the back door** takes you home to the village circle, on the ground or in the air. Hold it. Out in
+**The button by the back door** takes you home to the village circle while she stands on the ground. Hold it. In
+the air the tavern door is the way off. Out in
 space it lets you out on a rope instead (see "Outside on a rope"); from there the way home is the tavern door.
 
-**Bob the Green Cat** lies where she likes. Stand by her and hold "shoo her off" (Q) and she trots to another of her six
+**Bob the Green Cat** chooses a place each dawn, never the same two days running. Stand by her and hold "shoo her off" (Q) and she trots to another of her six
 places, away from you: the pilot's or lookout's console, the gym mat, Lord Edworthy's desk, the washbasin or beside the
-warm reactor. She stays there until someone shoos her again, and everyone aboard sees her in the same spot.
+warm reactor. She stays there until someone shoos her again or the next dawn, and everyone aboard sees her in the same spot.
 
 ## A day aboard
 
