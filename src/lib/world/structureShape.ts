@@ -128,8 +128,8 @@ export function wallBoxes(s: BuildingShape): SolidBox[] {
     { r0: -w, r1: w, f0: d - t, f1: d, top },
     { r0: -w, r1: -doorHalf, f0: -d, f1: -d + t, top },
     { r0: doorHalf, r1: w, f0: -d, f1: -d + t, top },
-    { r0: -w, r1: -w + t, f0: -d, f1: d, top },
-    { r0: w - t, r1: w, f0: -d, f1: d, top },
+    { r0: -w, r1: -w + t, f0: -d + t, f1: d - t, top },
+    { r0: w - t, r1: w, f0: -d + t, f1: d - t, top },
   ];
 }
 

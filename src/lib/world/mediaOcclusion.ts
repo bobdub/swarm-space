@@ -7,6 +7,8 @@ export function isMediaOccluded(scene: THREE.Scene, camera: THREE.Camera, point:
   const distance = origin.distanceTo(point);
   if (distance < 0.001) return false;
   const ray = new THREE.Raycaster(origin, point.clone().sub(origin).normalize(), 0, distance - 0.005);
+  // Sprites (land labels) are raycast against a camera; without one they throw.
+  ray.camera = camera;
   return ray.intersectObjects(scene.children, true).some(({ object, face }) => {
     if (!(object instanceof THREE.Mesh)) return false;
     for (let parent: THREE.Object3D | null = object; parent; parent = parent.parent) {

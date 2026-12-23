@@ -118,8 +118,9 @@ function Shell({ shape: s, fit, colors: c }: { shape: BuildingShape; fit: Ground
       </mesh>
       <mesh position={[0, -0.02, 0]} receiveShadow>
         <boxGeometry args={[w * 2, 0.04, d * 2]} />
-        <meshStandardMaterial color={c.floor} roughness={0.85} />
+        <meshStandardMaterial color={c.floor} emissive={c.floor} emissiveIntensity={0.3} roughness={0.85} />
       </mesh>
+      <Lining shape={s} color={c.wall} />
       {walls.map((b, i) => (
         <mesh key={i} position={[-(b.r0 + b.r1) / 2, b.top / 2, (b.f0 + b.f1) / 2]} castShadow receiveShadow>
           <boxGeometry args={[b.r1 - b.r0, b.top, b.f1 - b.f0]} />
@@ -148,6 +149,30 @@ function Shell({ shape: s, fit, colors: c }: { shape: BuildingShape; fit: Ground
         <meshStandardMaterial color={c.trim} roughness={0.9} />
       </mesh>
     </group>
+  );
+}
+
+/** The inside face of each wall, lit as the lamps would light it. */
+function Lining({ shape: s, color }: { shape: BuildingShape; color: string }) {
+  const w = s.halfW - s.wallT - 0.01, d = s.halfD - s.wallT - 0.01;
+  const side = w - s.doorHalf;
+  const panels: { key: string; x: number; y: number; z: number; yaw: number; width: number; height: number }[] = [
+    { key: 'back', x: 0, y: s.wallH / 2, z: d, yaw: Math.PI, width: w * 2, height: s.wallH },
+    { key: 'left', x: w, y: s.wallH / 2, z: 0, yaw: -Math.PI / 2, width: d * 2, height: s.wallH },
+    { key: 'right', x: -w, y: s.wallH / 2, z: 0, yaw: Math.PI / 2, width: d * 2, height: s.wallH },
+    { key: 'front-a', x: s.doorHalf + side / 2, y: s.wallH / 2, z: -d, yaw: 0, width: side, height: s.wallH },
+    { key: 'front-b', x: -s.doorHalf - side / 2, y: s.wallH / 2, z: -d, yaw: 0, width: side, height: s.wallH },
+    { key: 'lintel', x: 0, y: (s.doorH + s.wallH) / 2, z: -d, yaw: 0, width: s.doorHalf * 2, height: s.wallH - s.doorH },
+  ];
+  return (
+    <>
+      {panels.map((p) => (
+        <mesh key={p.key} position={[p.x, p.y, p.z]} rotation={[0, p.yaw, 0]} receiveShadow>
+          <planeGeometry args={[p.width, p.height]} />
+          <meshStandardMaterial color={color} emissive={color} emissiveIntensity={0.4} roughness={0.9} />
+        </mesh>
+      ))}
+    </>
   );
 }
 

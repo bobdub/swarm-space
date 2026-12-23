@@ -19,8 +19,9 @@ import { BAR_FORWARD_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
 import { BLANK_BAR_ID, JETTY_ID } from '@/lib/brain/prefabHouseCatalog';
 import { findJettySite, getVillageDockSite, travel, type JettySiteResult } from '@/lib/brain/sea/dockSite';
 import { WORKSHOP_CLEAR_M, workshopSite } from '@/lib/brain/npc/villageCraftYard';
-import { HUT_ROOF_R } from '@/lib/brain/npc/villageHomeShape';
+import { HUT_R, HUT_ROOF_R } from '@/lib/brain/npc/villageHomeShape';
 import { homeHutSpots } from '@/lib/brain/npc/villageHomeSlots';
+import { isUnderRaven } from '@/lib/raven/ship/berth';
 import { WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
 import { getPlotAtTangent, loadLandPlots, plotKind, tangentToCell, type LandPlot } from '@/lib/world/landPlots';
 import { buildingShape, isStructure, type BuildingShape } from '@/lib/world/structureShape';
@@ -169,7 +170,16 @@ function checkSpacing(q: StructureCheck, label: string): StructureVerdict {
   return no(`A ${label} must be ${LANDMARK_SPACING_M} m or more from any other. ${name[0].toUpperCase()}${name.slice(1)} is ${Math.round(nearest)} m away.`);
 }
 
-/** Does the village itself stand here: its bar, workshop, or a villager's hut? */
+/** Is this spot of the land grid (m) under one of the village's own buildings? */
+export function underVillageBuilding(tx: number, tz: number): boolean {
+  const { halfW, halfD } = buildingShape(BLANK_BAR_ID)!;
+  if (Math.abs(tx - BAR_RIGHT_M) < halfW && Math.abs(tz - BAR_FORWARD_M) < halfD) return true;
+  const shop = workshopSite();
+  return Math.hypot(tx - shop.tx, tz - shop.tz) < WORKSHOP_CLEAR_M
+    || homeHutSpots().some((h) => Math.hypot(tx - h.x, tz - h.z) < HUT_R);
+}
+
+/** Does the village itself stand here: its bar, workshop, The Raven, or a villager's hut? */
 function hitsVillage(q: StructureCheck, s: BuildingShape): boolean {
   const grid = getEarthLocalSiteFrame(WORLD_GRID_ORIGIN_ANCHOR);
   const bar = villageLandmark(BLANK_BAR_ID)!;
@@ -178,6 +188,9 @@ function hitsVillage(q: StructureCheck, s: BuildingShape): boolean {
     others: [{ placementId: 'village-bar', prefabId: BLANK_BAR_ID, localNormal: bar, yaw: yawFacing(bar, grid.forward), createdAt: 0 }],
   }, s)) return true;
   const frame = structureFrame(q.dir, q.yaw);
+  for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+    if (isUnderRaven(siteToNormal(frame, (s.halfW * i) / 2, (s.halfD * j) / 2))) return true;
+  }
   const shop = workshopSite();
   return [
     { x: shop.tx, z: shop.tz, r: WORKSHOP_CLEAR_M },

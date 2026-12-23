@@ -20,6 +20,12 @@ describe('wall media line of sight', () => {
     body.material.depthWrite = true;
     body.visible = false;
     expect(isMediaOccluded(scene, camera, poster)).toBe(false);
+    // A land label in the way neither hides the media nor breaks the frame.
+    const label = new THREE.Sprite();
+    label.position.z = 1;
+    scene.add(label);
+    scene.updateMatrixWorld(true);
+    expect(isMediaOccluded(scene, camera, poster)).toBe(false);
     body.geometry.dispose();
     body.material.dispose();
   });

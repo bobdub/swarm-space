@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, earthLocalToWorld, endEarthFrame, getEarthLocalSiteFrame, getEarthPose, quatRotate,
+  BODY_SHELL_RADIUS, EARTH_EPOCH_MS, EARTH_RADIUS, FOOT_CUSHION, earthLocalToWorld, endEarthFrame, getEarthLocalSiteFrame, getEarthPose, quatRotate,
   setEarthPoseTime, type Vec3,
 } from '../../earth';
+import { getBuilderBlockEngine } from '../../builderBlockEngine';
+import { syncPondFish } from '../../nature/pondShoal';
+import { fishGrowth } from '../../nature/pondFish';
+import { listNatureEvents } from '@/lib/world/natureEventsStore';
 import { groundElevationAt } from '../../groundHeight';
 import { POND_CENTRE, POND_RADIUS } from '../../nature/pond';
 import { getBrainPhysics } from '../../uqrcPhysics';
@@ -86,6 +90,35 @@ describe('the Fishing Rod in the hand', () => {
     expect(getFishing().phase).toBe('caught');
     expect(got).toHaveLength(1);
     expect(handFloat()).toBeNull();
+  });
+
+  it('catches a grown fish that lives in the pond, and takes it out for everyone', () => {
+    const now = Date.UTC(2026, 11, 23, 12);
+    const t0 = (now - EARTH_EPOCH_MS) / 1000;
+    const fish = () => getBuilderBlockEngine().listBlocks((b) => b.kind === 'fish');
+    const g = getEarthLocalSiteFrame(WORLD_GRID_ORIGIN_ANCHOR);
+    const bank = siteToNormal(g, POND_CENTRE.right, POND_CENTRE.forward - POND_RADIUS - 1.5);
+    time(t0);
+    stand(bank, g.forward);
+    // No grown fish, no cast.
+    expect(handRodPress('self')).toMatch(/fry/);
+    for (let i = 0; i < 200 && !syncPondFish(WORLD_GRID_ORIGIN_ANCHOR, now); i++);
+    const before = fish();
+    expect(before.length).toBeGreaterThan(0);
+    expect(handRodPress('self')).toBeNull();
+    let t = t0;
+    const step = (dt: number) => { t += dt; time(t); stand(bank, g.forward); tickHandRod('self'); };
+    for (let i = 0; i < 600 && getFishing().phase === 'waiting'; i++) step(0.2);
+    handRodPress('self');
+    for (let i = 0; i < 40 * FIGHT_SWEEP_S && getFishing().phase === 'fight'; i++) {
+      step(0.05);
+      if (getFishing().phase === 'fight' && markerInZone(t)) handRodPress('self');
+    }
+    expect(getFishing().phase).toBe('caught');
+    const gone = before.filter((b) => !fish().some((f) => f.bodyId === b.bodyId));
+    expect(gone).toHaveLength(1);
+    expect(fishGrowth(gone[0].meta, t)).toBe(1);
+    expect(listNatureEvents().filter((e) => e.kind === 'fish-caught').map((e) => e.blockId)).toEqual([gone[0].bodyId]);
   });
 
   it('winds in when you walk off, put it away, or take a station aboard', () => {

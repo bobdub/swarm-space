@@ -4,6 +4,7 @@ import {
   LAND_CLAIM_TYPE, _resetLandClaimsForTest, listLandClaims, mergeLandClaims, signLandClaim, verifyLandClaim,
 } from '../landClaimsStore';
 import { canBuildAtCell, clearLandPlotsCache, getPlotAtCell, loadLandPlots, plotKind } from '../landPlots';
+import { BAR_FORWARD_M, BAR_HALF_W_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
 import type { ClaimDeps } from '../boundaryMarker';
 import { ROAD_BLOCK_PRICE_SWARM, layRoadBlock, roadConnects } from '../roads';
 
@@ -70,6 +71,13 @@ describe('roads anyone can lay', () => {
     expect(poor.burned).toEqual([]);
     expect(await lay(201)).toMatchObject({ ok: true });
     expect(await lay(201)).toMatchObject({ ok: false, reason: expect.stringMatching(/already a road/) });
+  });
+
+  it('goes round the village bar, not through it', async () => {
+    const cx = Math.floor(BAR_RIGHT_M / 2.5), cz = Math.floor(BAR_FORWARD_M / 2.5);
+    const lay = (x: number, z: number) => layRoadBlock({ cx: x, cz: z, ownerId: alice.id }, depsFor(alice));
+    expect(await lay(cx, cz)).toMatchObject({ ok: false, reason: expect.stringMatching(/building/) });
+    expect(await lay(Math.floor((BAR_RIGHT_M - BAR_HALF_W_M) / 2.5) - 1, cz)).toMatchObject({ ok: true });
   });
 
   it('can start beside a place', () => {

@@ -3,7 +3,9 @@
  *
  * Face any water within reach, the sea or the village pond, and cast: the
  * float lands there and the ordinary fishing engine (`fishing.ts`) runs the
- * wait, the bite and the fight, exactly as at a boat's rod holder. Only
+ * wait, the bite and the fight, exactly as at a boat's rod holder. What
+ * bites in the pond is one of its own grown fish (`nature/pondShoal.ts`), so
+ * landing it takes that fish out for everyone; fry are left alone. Only
  * one line is ever out, so taking a station on a boat winds this one in,
  * and so does walking off or putting the rod away.
  */
@@ -14,7 +16,11 @@ import {
 import { FISHING_ROD_ID } from '../prefabHouseCatalog';
 import { getBrainPhysics } from '../uqrcPhysics';
 import { SWIM_FEET_DEPTH, groundElevationAt } from '../groundHeight';
-import { POND_CENTRE, POND_RADIUS } from '../nature/pond';
+import { getBuilderBlockEngine, type BuilderBlock } from '../builderBlockEngine';
+import { pondDepthAt } from '../nature/pondCarve';
+import { fishGrowth, pondFishAt } from '../nature/pondFish';
+import { fishIdOf, recordFishCaught } from '../nature/pondShoal';
+import { normalToSite } from '@/lib/world/structureFrame';
 import { WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
 import { getCrewRole } from './crew';
 import { castOrReel, getFishing, stopFishing, updateFishing } from './fishing';
@@ -29,8 +35,8 @@ export const CAST_REACH_M = 8;
 export const MIN_CAST_DEPTH_M = 0.1;
 /** Walk this far from where you cast (m) and the line comes in. */
 export const LINE_SLACK_M = 1.5;
-/** Water depth the village pond counts as. */
-export const POND_DEPTH_M = 1.5;
+/** A grown pond fish this close to the float (m) takes the bait sooner, like a school at sea. */
+const POND_NEAR_M = 2;
 /** Feet this far below the sea's surface (m) are swimming, not wading. */
 const SWIM_M = SWIM_FEET_DEPTH - 0.1;
 
@@ -45,22 +51,34 @@ export function isFishingRod(prefabId: string | null | undefined): boolean {
   return prefabId === FISHING_ROD_ID;
 }
 
-/** Metres from the middle of the village pond. */
-function pondDistance(n: Vec3): number {
-  const g = getEarthLocalSiteFrame(WORLD_GRID_ORIGIN_ANCHOR);
-  const up = n[0] * g.normal[0] + n[1] * g.normal[1] + n[2] * g.normal[2];
-  if (up < 0.9) return Infinity;
-  const k = EARTH_RADIUS / up;
-  const r = (n[0] * g.right[0] + n[1] * g.right[1] + n[2] * g.right[2]) * k;
-  const f = (n[0] * g.forward[0] + n[1] * g.forward[1] + n[2] * g.forward[2]) * k;
-  return Math.hypot(r - POND_CENTRE.right, f - POND_CENTRE.forward);
-}
-
 /** Water at a spot: how deep, and whether it is the pond's. Null on dry land. */
 export function waterAt(n: Vec3): { depth: number; pond: boolean } | null {
-  if (pondDistance(n) < POND_RADIUS - 0.4) return { depth: POND_DEPTH_M, pond: true };
+  const inPond = pondDepthAt(n);
+  if (inPond > 0) return inPond >= MIN_CAST_DEPTH_M ? { depth: inPond, pond: true } : null;
   const depth = -groundElevationAt(n);
   return depth >= MIN_CAST_DEPTH_M ? { depth, pond: false } : null;
+}
+
+/** The pond's grown fish, nearest the float first, as where they swim now (m from it). */
+function pondFishNear(n: Vec3, t: number): { block: BuilderBlock; metres: number }[] {
+  const grid = getEarthLocalSiteFrame(WORLD_GRID_ORIGIN_ANCHOR);
+  const at = normalToSite(grid, n);
+  if (!at) return [];
+  return getBuilderBlockEngine()
+    .listBlocks((b) => b.kind === 'fish' && fishIdOf(b.bodyId) !== undefined && fishGrowth(b.meta, t) >= 1)
+    .map((block) => {
+      const p = pondFishAt(block.id, block.rightOffset, block.forwardOffset, t);
+      return { block, metres: Math.hypot(p.x - at.r, p.z - at.f) };
+    })
+    .sort((a, b) => a.metres - b.metres);
+}
+
+/** The fish landed from the pond is one that lived there: it is gone for everyone. */
+function takePondFish(n: Vec3, t: number): void {
+  const caught = pondFishNear(n, t)[0]?.block;
+  if (!caught) return;
+  recordFishCaught(caught.bodyId, caught.anchorPeerId);
+  getBuilderBlockEngine().removeBlock(caught.bodyId);
 }
 
 /**
@@ -122,7 +140,9 @@ export function castSpotFor(selfId: string): { ok: true; spot: CastSpot } | { ok
 export function handRodPress(selfId: string, now = Date.now()): string | null {
   const t = getEarthPoseTime();
   if (handFloat()) {
-    castOrReel(t, line!.spot.depth);
+    const { n, depth, pond } = line!.spot;
+    castOrReel(t, depth);
+    if (pond && getFishing().phase === 'caught') takePondFish(n, t);
     return null;
   }
   const at = castSpotFor(selfId);
@@ -130,9 +150,11 @@ export function handRodPress(selfId: string, now = Date.now()): string | null {
   const me = standing(selfId);
   if (!me) return null;
   const { n, depth, pond } = at.spot;
+  const shoal = pond ? pondFishNear(n, t) : [];
+  if (pond && !shoal.length) return 'Only fry in the pond just now. Let them grow and come back.';
   if (getFishing().phase !== 'idle') stopFishing(t); // clear the last catch's note
   line = { spot: at.spot, from: me.n };
-  castOrReel(t, depth, !pond && schoolNear(n, t), pond ? null : hookableShark(n, depth, t, now));
+  castOrReel(t, depth, pond ? shoal[0].metres < POND_NEAR_M : schoolNear(n, t), pond ? null : hookableShark(n, depth, t, now));
   return null;
 }
 

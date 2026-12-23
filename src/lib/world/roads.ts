@@ -19,6 +19,7 @@ import { PLOT_CELL, getPlotAtCell, loadLandPlots, plotKind, type LandPlot } from
 import {
   blockStatus, defaultClaimDeps, isWaterBlock, signAs, type ClaimDeps, type ClaimResult,
 } from '@/lib/world/boundaryMarker';
+import { underVillageBuilding } from '@/lib/world/structureRules';
 import { normalToTangent } from '@/lib/world/structureFrame';
 import { buildingShape } from '@/lib/world/structureShape';
 import { standingStructures } from '@/lib/world/standingStructures';
@@ -73,6 +74,12 @@ export async function layRoadBlock(
   if (status === 'own') return { ok: false, reason: 'This block is your private land. A road can run up to it.' };
   if (status === 'foreign') return { ok: false, reason: 'This block belongs to another player.' };
   if (status === 'commons') return { ok: false, reason: 'There is already a road here.' };
+  // Any corner or the middle under a wall: the road goes round, up to the door.
+  for (const [dx, dz] of [[0.5, 0.5], [0.05, 0.05], [0.95, 0.05], [0.05, 0.95], [0.95, 0.95]]) {
+    if (underVillageBuilding((cx + dx) * PLOT_CELL, (cz + dz) * PLOT_CELL)) {
+      return { ok: false, reason: "A road can't run through a building." };
+    }
+  }
   if (!roadConnects(cx, cz, ownerId)) {
     return { ok: false, reason: 'Start a road beside another road, your own land, a building or a jetty.' };
   }
