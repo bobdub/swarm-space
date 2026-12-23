@@ -1818,6 +1818,11 @@ Before tending: the caretaker asked for homes, bars and jetties that players rai
 
 After tending: a player with twelve joined blocks can raise a house with a door that opens, a bed, a table and a stove; with eighty, far from the next bar, a bar that waits for its name. A jetty finds its own way out to deep water and a boat lies beside it. Roads grow a block at a time and belong to everyone. The rod casts into the sea or the pond, and what it lifts from the pond is a fish that lived there. Boundaries, stated plainly: land lies over one half of the planet, so houses and bars do too; when two players build too close while apart, the older building stands and the younger waits as a ghost; the rod is remembered on one device only; and this was walked through in a software-drawn Brain by one visitor, not by two people on real connections.
 
+## December 23, 2026 — Room for the screen and the ghost
+Before tending: the caretaker sent a picture from the Brain where their own shared screen lay on top of the small status card, hiding whether they were a ghost. The cause was read from the code: the screen tile had a fixed place near the top, chosen before the card beneath the buttons grew. No field measurement was taken.
+
+After tending: camera and screen tiles now hang from the bottom edge of the status card, so they move down when it grows and never cover it.
+
 ## December 24, 2026 — Land on every shore
 Before tending: the caretaker wants land to be claimable anywhere, not just round the village. The grid was one flat sheet over the village's side, and the far side answered with the near side's numbers. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
