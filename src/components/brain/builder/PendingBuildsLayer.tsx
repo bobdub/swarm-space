@@ -47,6 +47,7 @@ import { recordLocalPlacement, type PlacementRecord } from '@/lib/world/worldPla
 import { checkStructureHere } from '@/lib/world/standingStructures';
 import { buildingShape, isStructure } from '@/lib/world/structureShape';
 import { structureFrame } from '@/lib/world/structureFrame';
+import { BucketModel, isBucket } from '@/components/world/BucketModel';
 import { StructureGhost, orientStructure } from '@/components/world/StructureGhost';
 import { canBuildAtWorldPoint } from '@/lib/world/landPermissions';
 import { ownsPendingBuild } from '@/lib/world/buildOwnership';
@@ -237,7 +238,9 @@ function PendingGhost({ record, selfId, onBuilt }: {
 
   return (
     <group ref={groupRef}>
-      {structure ? <StructureGhost prefabId={record.prefabId} opacity={0.3 + progress * 0.5} /> : <mesh position={[0, prefab.height / 2, 0]}>
+      {structure ? <StructureGhost prefabId={record.prefabId} opacity={0.3 + progress * 0.5} />
+        : isBucket(record.prefabId) ? <BucketModel opacity={0.4 + progress * 0.5} glow={0.25 + progress * 0.4} />
+        : <mesh position={[0, prefab.height / 2, 0]}>
         <boxGeometry args={[prefab.width, prefab.height, prefab.depth]} />
         <meshStandardMaterial
           color={prefab.color}

@@ -41,6 +41,7 @@ import {
 } from '@/lib/world/landPlots';
 import { LANDMARK_CATALOG, type LandmarkPrefab } from '@/lib/world/landmarkCatalog';
 import { getToolAny } from '@/lib/brain/toolCatalog';
+import { PrefabIcon } from '@/components/world/PrefabIcon';
 import { toast } from 'sonner';
 import { craftTool } from '@/lib/world/craftedTools';
 import { setHeldTool } from '@/lib/world/heldToolStore';
@@ -566,11 +567,7 @@ function PrefabTile({
           : 'border-border/50 bg-background/60 hover:border-border',
       ].join(' ')}
     >
-      <span
-        className="h-7 w-7 rounded-sm border border-border/40"
-        style={{ backgroundColor: prefab.color }}
-        aria-hidden="true"
-      />
+      <PrefabIcon prefab={prefab} className="h-7 w-7" />
       <span className="max-w-[80px] truncate text-[10px] font-medium text-foreground/90">
         {prefab.label}
       </span>

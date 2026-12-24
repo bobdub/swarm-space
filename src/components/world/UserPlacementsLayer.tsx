@@ -20,6 +20,7 @@ import { useBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
 import { useUnsupportedPosts } from '@/lib/content/unsupportedPostsStore';
 import { idleDays, isMainBrainScope, MAIN_BRAIN_IDLE_MS } from '@/lib/world/placementActivity';
 import { getPrefab, FIRE_PIT_ID, TRADING_STAND_ID } from '@/lib/brain/prefabHouseCatalog';
+import { BucketModel, isBucket } from '@/components/world/BucketModel';
 import { StructurePlacement } from '@/components/world/StructurePlacement';
 import { crowdedPlacements } from '@/lib/world/standingStructures';
 import { isStructure } from '@/lib/world/structureShape';
@@ -178,6 +179,8 @@ export function UserPlacementsLayer({
                       height={prefab.height}
                       highlight={selected || targeted}
                     />
+                  ) : isBucket(prefab.id) ? (
+                    <BucketModel glow={selected ? 0.28 : targeted ? 0.2 : 0} />
                   ) : (
                   <mesh
                     position={[0, prefab.height / 2, 0]}
