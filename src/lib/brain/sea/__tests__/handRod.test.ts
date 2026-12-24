@@ -20,6 +20,7 @@ import {
   CAST_REACH_M, _resetHandRodForTest, castSpotFor, findCastSpot, handFloat, handRodPress, putHandRodAway, tickHandRod, waterAt,
 } from '../handRod';
 
+import { fishingLine } from '@/components/brain/sea/FishingHud';
 import { registerCustomTool } from '../../toolCatalog';
 import { deriveForgedTool } from '../../toolForge';
 import { compositionToMolecule } from '@/lib/remix/labMaterials';
@@ -266,6 +267,22 @@ describe('a rod drawn in the Lab', () => {
     }
     expect(getFishing().phase).toBe('caught');
     expect(got).toEqual([['shark', shark.id]]);
+  });
+
+  it('can hook evolved shark-kin, but never announces them', () => {
+    vi.spyOn(evolved, 'nearestEvolvedShark').mockReturnValue({ id: 'evolved:s:1', metres: 2 });
+    vi.spyOn(evolved, 'evolvedStillThere').mockReturnValue(true);
+    stand(shore, site.jettyDir);
+    expect(sharkAhead('self')).toBeNull();
+    expect(handRodPress('self')).toBeNull();
+    let t = T0;
+    const told = new Set<string>();
+    while (getFishing().phase === 'waiting' && t < T0 + 60) {
+      t += 0.2; time(t); stand(shore, site.jettyDir); tickHandRod('self');
+      if (getFishing().phase === 'waiting') told.add(fishingLine(getFishing()));
+    }
+    expect(getFishing()).toMatchObject({ phase: 'bite', on: 'shark', sharkId: 'evolved:s:1' });
+    expect([...told]).toEqual(['Waiting for a bite']);
   });
 
   it('finds no shark where none swims, nor one already caught', () => {

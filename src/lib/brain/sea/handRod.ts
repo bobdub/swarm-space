@@ -87,11 +87,14 @@ export function sharkNearFloat(n: Vec3, depth: number, t: number, now = Date.now
   return kin && (!sea || kin.metres < sea.metres) ? kin : sea;
 }
 
-/** Before a cast: the shark nearest where the Lab rod in hand would drop its float. */
+/**
+ * Before a cast: the shark of the sea nearest where the Lab rod in hand would
+ * drop its float. Shark-kin may be hooked too, but are never announced.
+ */
 export function sharkAhead(selfId: string): NearShark | null {
   const at = heldRod() ? castSpotFor(selfId) : null;
   if (!at || at.ok === false || at.spot.pond || at.spot.ashore) return null;
-  return sharkNearFloat(at.spot.n, at.spot.depth, getEarthPoseTime());
+  return at.spot.depth >= SHARK_LURE_DEPTH_M ? sharkNearest(at.spot.n, getEarthPoseTime(), Date.now()) : null;
 }
 
 /** Water at a spot: how deep, and whether it is the pond's. Null on dry land. */

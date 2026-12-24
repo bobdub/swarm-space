@@ -8,6 +8,7 @@ import { getEarthPoseTime } from '@/lib/brain/earth';
 import {
   BITE_WINDOW_S, getFishing, lineLeft, markerAt, sharkComing, subscribeFishing, type FishingState,
 } from '@/lib/brain/sea/fishing';
+import { isEvolvedRef } from '@/lib/world/evolvedHarvest';
 
 export function useFishing(): FishingState {
   const [f, setF] = useState<FishingState>({ ...getFishing() });
@@ -22,16 +23,18 @@ export function sharkLine(near: { metres: number }, range: number): string {
 }
 
 export function fishingLine(f: FishingState): string {
+  // Evolved life is never announced or measured, only caught.
+  const told = f.near && !isEvolvedRef(f.near.id) ? f.near : null;
   const shark = f.on === 'shark';
   if (f.phase === 'caught') return shark ? 'Shark +1' : 'Fish +1';
   if (f.phase === 'missed') return 'It got away.';
   if (f.phase === 'bite') return shark ? 'Shark bite!' : 'Fish bite!';
-  if (f.phase === 'fight' && shark && lineLeft(f.fight) > 0) return `Shark · ${Math.ceil(lineLeft(f.fight))} m of line to win`;
+  if (f.phase === 'fight' && shark && told && lineLeft(f.fight) > 0) return `Shark · ${Math.ceil(lineLeft(f.fight))} m of line to win`;
   if (f.phase === 'fight') return shark ? 'Shark · reeling' : 'Fish · reeling';
   if (f.phase === 'waiting') {
     if (f.tooFast) return 'Too fast · slow down';
-    if (f.near && f.interest > 0) return `Shark coming · ${Math.ceil(sharkComing(f))} m`;
-    if (f.rod && f.near) return sharkLine(f.near, f.rod.sharkRange);
+    if (told && f.interest > 0) return `Shark coming · ${Math.ceil(sharkComing(f))} m`;
+    if (f.rod && told) return sharkLine(told, f.rod.sharkRange);
     return 'Waiting for a bite';
   }
   return 'Line ready';
