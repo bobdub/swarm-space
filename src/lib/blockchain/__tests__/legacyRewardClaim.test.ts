@@ -7,6 +7,9 @@ vi.mock("@/lib/time/networkClock", () => ({ networkNow: () => clock.now }));
 const session = vi.hoisted(() => ({ user: null as null | { id: string; publicKey: string }, privateKey: null as null | string }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: () => session.user, getCachedPrivateKey: async () => session.privateKey }));
 
+const { SWARM_CONFIG } = await import("../types");
+// Rules, not hashing: mine cheaply (see sharedChain.test.ts).
+SWARM_CONFIG.difficulty = 2;
 const { SwarmChain } = await import("../chain");
 const { claimLegacyRewards } = await import("../legacyRewardClaim");
 const { signWalletTip } = await import("../wallets/tipSignature");
