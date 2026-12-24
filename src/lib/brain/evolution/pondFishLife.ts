@@ -21,7 +21,7 @@
  * Kernel rules apply: exact arithmetic only (see `operators.ts`), no clock,
  * no chance, no imports from outside.
  */
-import { CHEM_GAIN, GENOME_LENGTH, HET_GAIN, SPECIES_DIVERGENCE } from './constants';
+import { CHEM_GAIN, GENOME_LENGTH, HET_GAIN, SPECIES_DIVERGENCE, STABLE_EPOCHS } from './constants';
 import { MEAN_DAYLIGHT, type NurseryEnv } from './environment';
 import { BASE_CELL_ID } from './lineage';
 import {
@@ -49,6 +49,9 @@ const POND_HAZARD = 0.16;
 const POND_FOOD = 2.5;
 /** Spawnings a changed population must hold together before it is a new species. */
 const SPECIES_MIN_SPAWNS = 20;
+/** A species that has held the pond this many spawnings is stable; its fry then differ from their parents by only this share as much. */
+export const STABLE_SPAWNS = STABLE_EPOCHS;
+const STABLE_SIGMA = 0.1;
 /** Curvature the mutation operator reads here: calm water, quiet drift. */
 const POND_CURVATURE = 0;
 
@@ -148,13 +151,16 @@ function pick(list: readonly PondFish[], h: number): PondFish {
 }
 
 /** A fry: each gene from one parent or the other, then a mutation. */
-export function breed(mother: PondFish, father: PondFish, id: number, sex: FishSex, born: number): PondFish {
+export function breed(mother: PondFish, father: PondFish, id: number, sex: FishSex, born: number, stable = false): PondFish {
   const mixed = new Float64Array(GENOME_LENGTH);
   for (let i = 0; i < GENOME_LENGTH; i++) mixed[i] = (hash32(id, i, 0x9e7e) & 1 ? mother : father).genome[i];
   const g = new Float64Array(GENOME_LENGTH);
-  mutateGenome(mixed, 0, g, 0, sigmaFor(POND_CURVATURE, mixed[14]), hash32(id, 0x6d));
+  mutateGenome(mixed, 0, g, 0, sigmaFor(POND_CURVATURE, mixed[14]) * (stable ? STABLE_SIGMA : 1), hash32(id, 0x6d));
   return makeFish(id, mother.id, father.id, sex, born, (mother.generation > father.generation ? mother : father).generation + 1, g);
 }
+
+/** Has the pond's present species held long enough to be stable? */
+export const isPondStable = (p: Pick<PondPopulation, 'spawn' | 'speciesSince'>) => p.spawn - p.speciesSince >= STABLE_SPAWNS;
 
 /** The next spawning: some die, then the grown fish breed. */
 export function stepPond(p: PondPopulation): PondPopulation {
@@ -182,15 +188,15 @@ export function stepPond(p: PondPopulation): PondPopulation {
     const females = alive.filter((f) => f.sex === 'female').length;
     const share = females / alive.length;
     const sex: FishSex = share < 0.35 ? 'female' : share > 0.65 ? 'male' : hash32(id, 0x5e) & 1 ? 'female' : 'male';
-    alive.push(breed(pick(mothers, hash32(id, 1)), pick(fathers, hash32(id, 2)), id, sex, spawn));
+    alive.push(breed(pick(mothers, hash32(id, 1)), pick(fathers, hash32(id, 2)), id, sex, spawn, isPondStable(p)));
     births++;
   }
   return nameSpecies({ ...p, spawn, fish: alive, births, deaths });
 }
 
-/** One breeding pond is one species; it takes a new name once its mean genome has moved far enough. */
+/** One breeding pond is one species; it takes a new name once its mean genome has moved far enough, until it is stable. */
 function nameSpecies(p: PondPopulation): PondPopulation {
-  if (p.spawn - p.speciesSince < SPECIES_MIN_SPAWNS) return p;
+  if (p.spawn - p.speciesSince < SPECIES_MIN_SPAWNS || isPondStable(p)) return p;
   const mean = new Float64Array(GENOME_LENGTH);
   for (const f of p.fish) for (let i = 0; i < GENOME_LENGTH; i++) mean[i] += f.genome[i];
   for (let i = 0; i < GENOME_LENGTH; i++) mean[i] /= p.fish.length;
@@ -268,5 +274,5 @@ function replacement(life: PondLife, caught: ReadonlyMap<number, number>, gone: 
     // With every one of them caught, the eggs already laid carry the pond on.
     return pick(free.length ? free : grown.length ? grown : then.fish, hash32(id, salt));
   };
-  return breed(parent('female', 1), parent('male', 2), id, gone.sex, born);
+  return breed(parent('female', 1), parent('male', 2), id, gone.sex, born, isPondStable(then));
 }

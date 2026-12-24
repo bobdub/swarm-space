@@ -29,7 +29,7 @@ import { HALF_L, hullHalfBeam, railHalfWidthAt, tAt } from './boatHull';
 import { fromBoatFrame, toBoatFrame, type BoatFrame } from './boatDeck';
 import { BERTH_OFFSET, JETTY_TOP, JETTY_WIDTH, type DockSite } from './dockSite';
 import { berthNear } from './berths';
-import { getCrewBoatKey, getCrewRole, type CrewRole } from './crew';
+import { getCrewBoatKey, getCrewRole, getCrewSpot, type CrewRole } from './crew';
 import { HELM_SPOT, OARS_SPOT, OAR_SPOTS, nearestOarSpot } from './boatLayout';
 import {
   deckPointOn,
@@ -37,14 +37,16 @@ import {
   getFleet,
   isOnDeck,
   placeOn,
+  setSharkSeeker,
   type FleetBoat,
 } from './fleet';
 import { setFocusBoatResolver } from './vessel';
-import { ROD_SPOTS } from './fishing';
+import { ROD_SPOTS, getFishing } from './fishing';
+import { sharkNearFloat } from './handRod';
 import { SWIM_FEET_DEPTH, groundElevationAt } from '../groundHeight';
 import { seaLevelAt } from './seaSurface';
 import { schoolNear } from './seaLife';
-import { hookableShark, sharkStillHookable } from './sharks';
+import { hookableShark, sharkGone, sharkStillHookable } from './sharks';
 import { evolvedFishNear, evolvedStillThere, hookableEvolvedShark, isEvolvedRef } from '@/lib/world/evolvedHarvest';
 
 export { HELM_SPOT, OARS_SPOT, OAR_SPOTS, ROD_SPOTS, isOnDeck };
@@ -367,6 +369,8 @@ export function fishingSharkStillThere(id: string): boolean {
   const b = getFleet().focus();
   if (!b) return false;
   if (isEvolvedRef(id)) return evolvedStillThere(id, b.vessel.motion.n);
+  // On a Lab rod's hook it stays there, unless someone else landed it.
+  if (getFishing().rod) return !sharkGone(id, Date.now());
   return sharkStillHookable(id, b.vessel.motion.n, fishingDepth(), getEarthPoseTime(), Date.now());
 }
 
@@ -374,6 +378,23 @@ export function fishingSharkStillThere(id: string): boolean {
 export function fishingPlace(): Vec3 | null {
   return getFleet().focus()?.vessel.motion.n ?? null;
 }
+
+/** How far out from the rail (m) a line from a rod holder lies. */
+const RAIL_CAST_M = 4;
+
+/** Where the float of a line from this boat's rod holder lies, on the angler's side. */
+function floatBeside(b: FleetBoat): Vec3 {
+  const [x, z] = getCrewSpot() ?? ROD_SPOTS[0];
+  return fromBoatFrame(frameOf(b), x + Math.sign(x) * RAIL_CAST_M, z, EARTH_RADIUS);
+}
+
+/** The float of this player's line at a boat's rod holder, or null when they hold none. */
+export function fishingFloat(): Vec3 | null {
+  const b = getCrewRole() === 'rod' ? getFleet().focus() : null;
+  return b && floatBeside(b);
+}
+
+setSharkSeeker((b) => sharkNearFloat(floatBeside(b), fishingDepth(), getEarthPoseTime()));
 
 /** Water depth (m) under this player's boat, for a cast. */
 export function fishingDepth(): number {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EARTH_EPOCH_MS } from '../../earth';
 import { groundElevationAt } from '../../groundHeight';
 import { getVillageDockSite, travel } from '../../sea/dockSite';
-import { LANDING_EPOCH, LANDING_S, LANDING_SHARE, MAX_CELLS, NURSERY_RADIUS_M, SPECIES_MIN_EPOCHS } from '../constants';
+import { LANDING_EPOCH, LANDING_S, LANDING_SHARE, MAX_CELLS, NURSERY_RADIUS_M, SETTLING_EPOCH, SPECIES_MIN_EPOCHS } from '../constants';
 import { shoreEnvOf } from '../environment';
 import { FIRST_WALKER, findFirstWalker } from '../firstWalker';
 import { NurseryLife, lifeAt, lifeClockAt } from '../lifecycle';
@@ -128,12 +128,12 @@ describe('all shores', () => {
     });
   });
 
-  it('turn species over quickly: new ones arise, most die out, several live at once', () => {
+  it('turn species over quickly in the first days: new ones arise, most die out, several live at once', () => {
     for (const s of shores.slice(0, 3)) {
       let cp = genesisCheckpoint(s.env);
       let living = 0;
       let outOfRange = 0;
-      const N = 1000;
+      const N = SETTLING_EPOCH - cp.epoch;
       for (let i = 0; i < N; i++) {
         cp = stepCheckpoint(cp, s.env);
         living += new Set(cp.lineages.map((l) => l.speciesId)).size;

@@ -116,6 +116,27 @@ export const LAND_MIN_SHARE = 0.04;
 /** Chance that an epoch on a shore is a hard season. */
 export const HARD_SEASON_CHANCE = 0.08;
 
+// ── Settling ───────────────────────────────────────────────────────────
+/**
+ * From this epoch on species last, and any of them can become stable: 27
+ * December 2026, 00:00 UTC. Everything before it stays as it was, so this
+ * must never be moved once it has passed.
+ */
+export const SETTLING_EPOCH = LANDING_EPOCH + 4 * 144;
+/**
+ * How fast lineages change from then on, against before: luck, selection,
+ * branching and hard seasons all slow together. Tuned so that a species that
+ * never becomes stable typically lasts about 49 in-game days (7 real days).
+ */
+export const LAND_PACE = 1 / 170;
+export const SEA_PACE = 1 / 60;
+/** Epochs a species must live well, its births outrunning its deaths, to become stable: 98 in-game days. */
+export const STABLE_EPOCHS = 2016;
+/** Share of its place a species must hold at that moment. */
+export const STABLE_MIN_SHARE = 0.15;
+/** Share a stable species never falls below for long. */
+export const STABLE_REFUGE = 0.1;
+
 // ── Rooted life ────────────────────────────────────────────────────────
 /** Dead matter in a meadow's soil, for whatever lives by absorbing it, as a share of a full nursery. */
 export const LITTER = 0.5;

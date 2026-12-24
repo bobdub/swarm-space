@@ -354,6 +354,12 @@ export function hookableEvolvedShark(n: Vec3): string | null {
   return b && refOf(b);
 }
 
+/** The shark-kin nearest `n`, as a shark id, and how far off it is (m). */
+export function nearestEvolvedShark(n: Vec3): { id: string; metres: number } | null {
+  const b = nearestCatch(n, 'shark', EVOLVED_HOOK_M, undefined, false);
+  return b && { id: refOf(b), metres: arc(b.n, n) };
+}
+
 /** Is a body of that lineage still about `n`? */
 export function evolvedStillThere(ref: string, n: Vec3): boolean {
   return nearestCatch(n, 'fish', EVOLVED_HOOK_M, ref) !== null || nearestCatch(n, 'shark', EVOLVED_HOOK_M, ref) !== null;

@@ -144,7 +144,7 @@ export function HeldToolMesh({ selfId }: Props) {
   if (isFishingRod(held.prefabId)) {
     return (
       <>
-        <group ref={groupRef}><group ref={pivotRef}><RodInHand tipRef={tipRef} /></group></group>
+        <group ref={groupRef}><group ref={pivotRef}><RodInHand tipRef={tipRef} prefabId={held.prefabId} /></group></group>
         <RodLine tipRef={tipRef} />
       </>
     );
@@ -192,11 +192,11 @@ export function HeldToolMesh({ selfId }: Props) {
 }
 
 /** The rod: a long tapering pole held out over the water. */
-function RodInHand({ tipRef }: { tipRef: React.RefObject<THREE.Group> }) {
+function RodInHand({ tipRef, prefabId }: { tipRef: React.RefObject<THREE.Group>; prefabId: string }) {
   return (
     // The pivot tips tools forward for a chop; a rod points up and ahead.
     <group rotation={[-0.55, 0, 0]}>
-      <FishingRodModel />
+      <FishingRodModel prefabId={prefabId} />
       <group ref={tipRef} position={[0, ROD_TIP_M, 0]} />
     </group>
   );
