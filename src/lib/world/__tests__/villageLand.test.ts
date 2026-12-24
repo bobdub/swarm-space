@@ -1,28 +1,32 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EARTH_RADIUS, earthLocalToWorld, getEarthPose } from '@/lib/brain/earth';
+import { groundElevationAt } from '@/lib/brain/groundHeight';
+import { TIDE_MAX_M } from '@/lib/brain/sea/seaSurface';
 import { VILLAGE_CENTRE, VILLAGE_RECT } from '@/lib/brain/npc/villageSite';
-import { blockStatus, claimBlockWithMarker, defaultClaimDeps, isWaterBlock } from '../boundaryMarker';
+import { blockStatus, claimBlockWithMarker, defaultClaimDeps } from '../boundaryMarker';
 import { canBuildAtCell, claimLandPlot, clearLandPlotsCache, getPlotAtCell, loadLandPlots } from '../landPlots';
 import { landHoldings } from '../landFences';
-import { tangentToSurfaceLocal } from '../landGrid';
+import { WALL_PITCH } from '../buildGrid';
+import { tangentDirection, tangentToSurfaceLocal } from '../landGrid';
 import { canClearAtWorldPoint } from '../landPermissions';
 import { pondPlots } from '../pondLand';
 import { layRoadBlock, roadConnects } from '../roads';
 import { NPC_VILLAGE_OWNER, isVillagePlot } from '../villageLand';
 
-const MID = { cx: 34, cz: -12 };
+const MID = { cx: 33, cz: 37 };
 
 beforeEach(() => { localStorage.clear(); clearLandPlotsCache(); });
 
 describe("the NPC village's plot", () => {
-  it('is dry land, clear of the pond', () => {
+  it('is land the tide never covers, clear of the pond', () => {
     for (let cz = VILLAGE_RECT.cz0; cz < VILLAGE_RECT.cz1; cz++) {
       for (let cx = VILLAGE_RECT.cx0; cx < VILLAGE_RECT.cx1; cx++) {
-        expect(isWaterBlock(cx, cz)).toBe(false);
+        const mid = tangentDirection((cx + 0.5) * WALL_PITCH, (cz + 0.5) * WALL_PITCH);
+        expect(groundElevationAt(mid)).toBeGreaterThan(TIDE_MAX_M);
         expect(isVillagePlot(getPlotAtCell(cx, cz))).toBe(true);
       }
     }
-    for (const p of pondPlots()) expect(p.cellRect.cx1).toBeLessThan(VILLAGE_RECT.cx0);
+    for (const p of pondPlots()) expect(p.cellRect.cz1).toBeLessThan(VILLAGE_RECT.cz0);
     expect(getPlotAtCell(VILLAGE_RECT.cx0 - 1, MID.cz)).toBeNull();
     expect(loadLandPlots('some-project')).toEqual([]);
   });
@@ -49,7 +53,7 @@ describe("the NPC village's plot", () => {
     expect(h.ownerId).toBe(NPC_VILLAGE_OWNER);
     expect(h.edges.length).toBe(4 * (VILLAGE_RECT.cx1 - VILLAGE_RECT.cx0));
     expect(h.edges.filter((e) => e.open).length).toBe(4);
-    expect(h.edges.find((e) => e.gate)).toMatchObject({ ox: -1, oz: 0 });
+    expect(h.edges.find((e) => e.gate)).toMatchObject({ ox: 0, oz: -1 });
   });
 
   it("leaves a player's own land around it alone", () => {

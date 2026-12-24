@@ -2046,3 +2046,8 @@ After tending: every payment and Credits record is stamped from the network cloc
 Before tending: the caretaker asked for a bench where anyone can draw a fishing rod from what they gather, and for sharks that are met where they swim instead of drawn by lot. No field measurement was taken.
 
 After tending: the Lab draws rods as well as pictures, and each keeps what it was made of: gold and gems for sharks, fiber and honey for fish. With such a rod in hand a shark comes because it swims near the float, and is won or lost on the line. In the running world one could turn tail with the bait nearly in its mouth, so now a shark that sets off keeps coming. Boundary, stated plainly: the shark at your float is your own view, and others see it on its old path until it is landed; it was looked at in a software-drawn browser with the boat set down by hand.
+
+## December 25, 2026 — Where the picture was taken
+Before tending: the caretaker said the village was still too close to the bar and asked for it to stand where their screenshot showed. The first move had read that picture only as a mood. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: the picture was matched to the ground by its coastline, the volcano, one boulder and six flowers, which put it on the north-east shore. The village plot now covers that spot, and its springs, woods and game lie on the inland side. Crafters use the wild boulders and grass that grow round it. Boundary, stated plainly: the grass there runs down to the beach, so the middle of the village is about 25 m inland of where the picture was taken, with the fence's sea corner on the sand just above the highest tide.
