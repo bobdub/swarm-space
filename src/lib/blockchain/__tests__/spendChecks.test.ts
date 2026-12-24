@@ -6,6 +6,9 @@ vi.mock("../chainHealthBridge", () => ({ recordBlockAccepted: () => {}, bootstra
 const clock = vi.hoisted(() => ({ now: Date.parse("2026-12-10T12:00:00Z") }));
 vi.mock("@/lib/time/networkClock", () => ({ networkNow: () => clock.now }));
 
+const { SWARM_CONFIG } = await import("../types");
+// Rules, not hashing: mine cheaply (see sharedChain.test.ts).
+SWARM_CONFIG.difficulty = 2;
 const { SwarmChain } = await import("../chain");
 const { calculateMerkleRoot } = await import("../crypto");
 const { genIdentityKeyPair, computeUserId } = await import("@/lib/crypto");
@@ -27,7 +30,7 @@ async function newMember() {
 
 async function forge(on: Chain, prev: Block, transactions: unknown[], timestamp: string, signer: Signer): Promise<Block> {
   const block = {
-    index: prev.index + 1, timestamp, transactions, previousHash: prev.hash, hash: "", nonce: 0, difficulty: 4,
+    index: prev.index + 1, timestamp, transactions, previousHash: prev.hash, hash: "", nonce: 0, difficulty: SWARM_CONFIG.difficulty,
     miner: signer.userId, merkleRoot: await calculateMerkleRoot(transactions as never),
     ...headerFor(prev, Date.parse(timestamp), signer),
   };
