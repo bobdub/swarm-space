@@ -31,7 +31,7 @@ export interface Nursery {
   id: string;
   /** Earth-local unit normal at its centre. */
   home: Vec3;
-  /** Unit tangents at `home` spanning the colony's plane. */
+  /** Tangents at `home` spanning the colony's plane: unit ones, but shorter in the pond, so the colony fits its bed. */
   e1: Vec3;
   e2: Vec3;
   env: NurseryEnv;

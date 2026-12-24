@@ -19,7 +19,9 @@
  *
  * In the meadows bodies are rooted: a stalk, with leaves as far as it makes its
  * own food and a cap as far as it absorbs it, so plant and mushroom are two ends
- * of one shape.
+ * of one shape. In the village pond they stand on its bed under water: the more
+ * buoyant a body, the nearer its stalk comes to the surface, and there its
+ * leaves lie flat as pads.
  *
  * What the player has gathered or caught (`lib/world/evolvedHarvest.ts`) is left
  * out, and dragon-kin that hunt the player are drawn off their usual spot; both on
@@ -34,6 +36,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { EARTH_RADIUS, getEarthPose, getEarthPoseTime, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
+import { pondDepthAt } from '@/lib/brain/nature/pondCarve';
 import { isGroundCleared } from '@/lib/brain/nature/clearedGround';
 import { renderGovernor } from '@/lib/brain/renderGovernor';
 import { DISPLAY_MAX_M, DISPLAY_MIN_M, MAX_DRAWN, SPROUT_TICKS, TICK_SECONDS, VIEW_M } from '@/lib/brain/evolution/constants';
@@ -43,7 +46,7 @@ import {
 } from '@/lib/brain/evolution/traits';
 import { lifeClockAt } from '@/lib/brain/evolution/lifecycle';
 import {
-  D_CHEM, D_DENSITY, D_EFIS, D_HET, D_LIGHT, D_PHENO, D_RADIUS, DERIVED,
+  D_CHEM, D_DENSITY, D_EFIS, D_HET, D_LIGHT, D_PHENO, D_RADIUS, DERIVED, liftOf,
 } from '@/lib/brain/evolution/model';
 import { arcM, getNurseries, type Nursery } from '@/lib/brain/evolution/nurseries';
 import { getMeadows, getShores, lifeSitesNear } from '@/lib/brain/evolution/shore';
@@ -62,6 +65,8 @@ const MAX_SPIKES = 10;
 const STRIDE_PER_LEG = 2.4;
 /** Most leaves on one stalk; with its thorns they fit in MAX_SPIKES. */
 const MAX_LEAVES = 7;
+/** Pads one floating plant lays on the water. */
+const PADS = 5;
 /** Seconds between health readings and nursery picks. */
 const POLL_S = 0.5;
 
@@ -224,11 +229,14 @@ export function CellLifeLayer() {
         ).normalize();
         const tr = i * TRAITS;
         const look = c.traits;
+        /** Water over a rooted body's foot (m); 0 on dry land. */
+        let water = 0;
         const legLen = land ? rd * (0.45 + 1.3 * look[tr + T_LEG_LENGTH]) : 0;
         if (n.env.rooted) {
           const at: Vec3 = [tmp.p.x, tmp.p.y, tmp.p.z];
           // Nothing grows through a building's floor.
           if (isGroundCleared(at, 'flower')) continue;
+          if (n.env.wet) water = pondDepthAt(at);
           tmp.p.multiplyScalar(EARTH_RADIUS + groundElevationAt(at));
         } else if (land) {
           // On the ground, held up by its legs.
@@ -258,11 +266,19 @@ export function CellLifeLayer() {
           const makes = c.derived[o + D_PHENO + 1];
           const leafy = ramp(0.35, 0.6, makes), capped = 1 - ramp(0.4, 0.62, makes);
           const spread = look[tr + T_EARS], pattern = look[tr + T_PATTERN], thorns = look[tr + T_SPINES];
-          const R = displayRadius(mass, 0.7) * (0.2 + 0.8 * ramp(0, SPROUT_TICKS, c.age[i] + fraction));
-          const tall = R * (1.3 + 3.2 * look[tr + T_NECK]);
+          const grown = ramp(0, SPROUT_TICKS, c.age[i] + fraction);
+          const R = displayRadius(mass, 0.7) * (0.2 + 0.8 * grown);
+          let tall = R * (1.3 + 3.2 * look[tr + T_NECK]);
+          let pads = 0;
+          if (n.env.wet) {
+            // Water carries the stalk up as far as the body is buoyant, and no further than its surface.
+            tall = Math.min(tall, water * 0.85);
+            tall += (water - tall) * ramp(0.05, 0.4, liftOf(c.derived[o + D_DENSITY])) * grown;
+            pads = leafy * ramp(0.75, 1, tall / water);
+          }
           const turnAt = (c.x[i] * 2.3 + c.z[i] * 3.7) % (Math.PI * 2);
           // Rooted, it only sways.
-          tmp.spin.setFromAxisAngle(tmp.xAxis, 0.05 * Math.sin(time * 0.9 + turnAt));
+          tmp.spin.setFromAxisAngle(tmp.xAxis, 0.05 * (1 - pads) * Math.sin(time * 0.9 + turnAt));
           tmp.q.copy(nq).multiply(tmp.spin);
           tmp.dark.setHSL(0.31, 0.65, 0.27).lerp(tmp.own, 0.15);
           tmp.c.copy(tmp.bone).lerp(tmp.dark, leafy);
@@ -293,6 +309,12 @@ export function CellLifeLayer() {
               tmp.gait.setFromAxisAngle(tmp.zAxis, -(1.15 - (0.5 * l) / leaves));
               tmp.spin.multiply(tmp.gait);
               put(spike, sp++, 0, tall * (0.12 + (0.7 * l) / leaves), 0, R * 0.1, R * (0.8 + 1.3 * spread) * leafy, R * 0.42, tmp.dark, tmp.spin);
+            }
+            // Pads round the top, just out of the water.
+            for (let l = 0; pads > 0.05 && l < PADS; l++) {
+              const a = turnAt + l * 2.4;
+              const pr = R * (0.45 + 0.6 * spread) * pads * (1 - 0.09 * l);
+              put(nucleus, dt++, Math.cos(a) * pr * 1.15, tall + 0.012 + 0.004 * l, Math.sin(a) * pr * 1.15, pr, 0.012, pr, tmp.dark);
             }
             // A bud, and petals round it once it has a pattern to show.
             const bud = R * 0.3 * leafy;

@@ -148,7 +148,9 @@ function* bodies(near: Vec3, withinM: number, changing = false): Generator<{ bod
       const l = Math.hypot(v[0], v[1], v[2]);
       const n: Vec3 = [v[0] / l, v[1] / l, v[2] / l];
       if (arc(n, near) > withinM) continue;
-      const kin = bodyKin(life.checkpoint, site.env, c.lineage[i], c.derived, i);
+      let kin = bodyKin(life.checkpoint, site.env, c.lineage[i], c.derived, i);
+      // A line in the pond is for its fish, never for a plant that resembles one.
+      if (site.env.wet && (kin === 'fish' || kin === 'shark')) kin = null;
       if ((!kin && !changing) || (site.env.rooted && isGroundCleared(n, 'flower'))) continue;
       yield {
         site, x, z, settled: kin !== null,

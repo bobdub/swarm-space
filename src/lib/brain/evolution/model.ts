@@ -98,7 +98,11 @@ export function derive(g: Float64Array, off: number, env: NurseryEnv, out: Float
   const lysis = 0.9 - (perm - wall);
   const station = 0.14 + 0.3 * mot + 0.3 * buoy - Math.abs(density - 1);
   const thermal = 0.3 + 0.5 * wall - Math.abs(T - 0.5);
-  if (env.land) {
+  if (env.wet) {
+    // Rooted under water: nothing to dry it out or weigh it down, and what floats up gets more light.
+    out[outOff + D_VIABLE] = Math.min(lysis, thermal, LAND_MIN_STRIDE - loc, mass - LAND_MIN_MASS);
+    out[outOff + D_INTAKE] *= 0.9 + 0.3 * liftOf(density);
+  } else if (env.land) {
     // In air a body must keep its water in, hold itself up and carry itself, or else stay rooted.
     const skin = LAND_MAX_LOSS - perm * (1 - 0.8 * wall);
     const stand = out[outOff + D_PHENO + 2] - (LAND_STAND + LAND_STAND_PER_MASS * mass);
@@ -113,6 +117,11 @@ export function derive(g: Float64Array, off: number, env: NurseryEnv, out: Float
   out[outOff + D_MUTABILITY] = mutab;
   // A wall, a larger body and speed all make a cell harder to take.
   out[outOff + D_RISK] = 1 / (1 + 3 * mass + 1.5 * wall + loc);
+}
+
+/** How far water carries a rooted body up from the bed: 0 stays on it, 1 floats at the surface. */
+export function liftOf(density: number): number {
+  return clamp01((1.04 - density) / 0.16);
 }
 
 /** Just the six morphospace coordinates of a genome in an environment. */

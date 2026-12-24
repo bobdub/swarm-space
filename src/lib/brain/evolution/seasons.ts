@@ -32,7 +32,8 @@ export function hardSeasonAt(env: NurseryEnv, epoch: number): HardSeason | null 
 export function exposureTo(
   kind: SeasonKind, env: NurseryEnv, genome: Float64Array, traits: Float64Array, d: Float64Array, o: number, held: number,
 ): number {
-  if (kind === 'drought') return clamp01(0.2 + 4 * genome[0] * (1 - 0.8 * genome[1]));
+  // The pond never dries out.
+  if (kind === 'drought') return env.wet ? 0 : clamp01(0.2 + 4 * genome[0] * (1 - 0.8 * genome[1]));
   if (kind === 'famine') return clamp01(0.2 + 1.6 * d[o + D_PHENO + 5]);
   if (kind === 'hunters') return clamp01(0.3 + showinessOf(traits) - (env.rooted ? 0.4 * traits[T_SPINES] : 0.4 * sightOf(traits)) + 0.3 * d[o + D_RISK]);
   // Sickness runs through whatever is most common.

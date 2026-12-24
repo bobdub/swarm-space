@@ -2001,3 +2001,8 @@ After tending: a bucket, axe or knife that does nothing to a creature beside you
 Before tending: the caretaker said it plainly: on the beach the bucket must aim at the water. The last tending had pointed them at the creatures instead, which was not what they were reaching for. No field measurement was taken.
 
 After tending: a bucket near the sea's edge or the pond scoops the nearest water by itself, ahead of any creature it cannot work, and dry sand no longer counts as sea, nor the sea as dry sand. Too far up the beach it says to walk down to the water. Boundary, stated plainly: it reaches about six metres; tried at the village beach in a software-drawn browser, with the player set down there by hand.
+
+## December 24, 2026 — Something green in the pond
+Before tending: the caretaker stood over the pond and saw fish and bare silt: no evolved plant had ever reached it, because the meadows were kept clear of the water. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: the first plant's kind now stands on the pond's bed, settled from the village meadow long ago on the shared clock, and has gone its own way there: under water nothing dries out, what floats reaches more light, and the fish leave little for mushrooms. The fish and their bloodline are as they were. Boundary, stated plainly: what grows there changes by the hour and nobody chooses it, so some hours it is all flowers and some hours a few pale caps stand among them; it was looked at in a software-drawn browser with the player set down there by hand.

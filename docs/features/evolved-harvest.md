@@ -1,6 +1,6 @@
 # Gathering and hunting evolved life
 
-Life that evolved in the ocean nurseries, on the beaches and in the meadows can
+Life that evolved in the ocean nurseries, on the beaches, in the meadows and on the pond's bed can
 be gathered, fished and hunted once it has settled.
 
 ## Who may be touched

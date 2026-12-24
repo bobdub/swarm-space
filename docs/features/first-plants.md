@@ -32,5 +32,22 @@ Height, spread, thorns, spots and colours are inherited. No text is shown. Each
 10 minutes a meadow is founded again from its lineages: a lineage's own plants
 keep their places, and their scattered young do not.
 
+## In the village pond
+
+The same first plant also took hold on the bed of the village pond, 1 epoch per
+100 m on from the village island's meadow, and has evolved there since
+(`getPondBed` in `shore.ts`, `env.wet`). Water changes three things:
+
+- nothing dries out or needs to hold itself up, and drought never comes;
+- buoyant bodies rise toward the light and gain by it (`liftOf`); one that
+  reaches the surface lays its leaves flat on it as pads;
+- the pond's fish eat most of what dies (`POND_LEFTOVERS`), so there is little
+  for mushrooms to live on. They still arise now and then.
+
+They are gathered like any evolved plant, with a Bucket, Axe or Knife by their
+nearest kin. One that most resembles a fish can only be watched, so a line in
+the pond is always for its fish. They are drawn within 45 m of the pond. The
+pond's fish and their bloodline are untouched.
+
 If the ocean rules change, `meadow.test.ts` fails until the results are
 recorded again.
