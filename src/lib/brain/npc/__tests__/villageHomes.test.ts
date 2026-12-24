@@ -33,7 +33,8 @@ import { buildStage, homeFinished, homeProgress, hutPlacement } from '../village
 import { homeBodyId } from '../villageHomeBlocks';
 import { HUT_R, HUT_ROOF_R, HUT_SETBACK_M } from '../villageHomeShape';
 import { seedFromString } from '../personalitySeed';
-import { VILLAGE_RANGE_M, fromVillageCentre } from '../villageSite';
+import { wildPatch, wildPatchesNear } from '@/lib/brain/nature/wildLand';
+import { VILLAGE_CENTRE, VILLAGE_RANGE_M, fromVillageCentre } from '../villageSite';
 import { BEACH_TOP_M } from '@/lib/brain/beach';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { tangentDirection } from '@/lib/world/landGrid';
@@ -120,8 +121,15 @@ describe('home building on the shared clock', () => {
 describe('crafting makes home materials', () => {
   beforeEach(() => { _resetChemistryForTest(); _resetResourceSitesForTest(); });
 
-  it('gathers rock, clay, dirt and fiber from the ground round the village', () => {
+  it('gathers rock, clay, dirt and fiber from the world, without new sites', () => {
     const sites = listResourceSites();
+    // Rock and fiber come from boulders and grass that really grow there.
+    const wild = new Map(wildPatchesNear(tangentDirection(VILLAGE_CENTRE.tx, VILLAGE_CENTRE.tz), 120)
+      .flatMap((i) => wildPatch(i)?.pieces ?? []).map((p) => [p.id, p.kind]));
+    for (const s of sites.filter((x) => x.kind === 'stone')) expect(wild.get(s.id)).toBe('stone');
+    for (const s of sites.filter((x) => x.kind === 'fiber')) expect(wild.get(s.id)).toBe('grass');
+    expect(sites.filter((s) => s.kind === 'stone').length).toBeGreaterThan(3);
+    expect(sites.filter((s) => s.kind === 'fiber').length).toBeGreaterThan(5);
     // On grass, not out on the beach or in the sea, and within a villager's range.
     for (const s of sites) {
       expect(groundElevationAt(tangentDirection(s.tx, s.tz))).toBeGreaterThan(BEACH_TOP_M);

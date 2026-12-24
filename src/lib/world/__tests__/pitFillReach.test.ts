@@ -14,7 +14,7 @@ vi.mock('@/lib/brain/builderBlockEngine', () => ({
   getBuilderBlockEngine: () => ({ getBlock: () => undefined, removeBlock: vi.fn(), listBlocks: () => [], upgradeBlock: vi.fn() }),
 }));
 vi.mock('@/lib/brain/surfaceClass', () => ({ sampleSurfaceClass: () => 'land' }));
-vi.mock('@/lib/brain/beach', () => ({ isBeachAt: () => false }));
+vi.mock('@/lib/brain/beach', () => ({ isBeachAt: () => false, BEACH_TOP_M: 2 }));
 vi.mock('@/lib/brain/volcanoOrgan', () => ({ getVolcanoOrgan: () => ({}), SHARED_VOLCANO_ANCHOR_ID: 'volcano' }));
 vi.mock('@/lib/brain/groundHeight', () => ({ groundElevationAt: () => 0 }));
 vi.mock('@/lib/brain/sea/seaSurface', () => ({ seaLevelAt: () => -1 }));

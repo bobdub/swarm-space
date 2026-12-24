@@ -12,8 +12,8 @@
  */
 
 /**
- * water / wood / animal feed the village. stone and fiber are where
- * crafters make home-building materials;
+ * water / wood / animal feed the village. stone (wild boulders) and fiber
+ * (wild grass) are where crafters make home-building materials;
  * clay and dirt are dug beside each villager's own home, so they have no
  * shared site (see `villageSchedule.ts`).
  */
@@ -35,7 +35,10 @@ export interface ResourceSite {
   regrowSeconds: number;
 }
 
-import { VILLAGE_CENTRE } from '@/lib/brain/npc/villageSite';
+import { EARTH_RADIUS, type Vec3 } from '@/lib/brain/earth';
+import { wildPatch, wildPatchesNear, WILD_PATCH_RADIUS_M } from '@/lib/brain/nature/wildLand';
+import { VILLAGE_CENTRE, fromVillageCentre } from '@/lib/brain/npc/villageSite';
+import { normalToTangent, tangentDirection } from './landGrid';
 
 const SEED_DEFAULT = 'swarm-shared-village/base-resources/v1';
 
@@ -66,12 +69,16 @@ const CLUSTERS: ClusterSpec[] = [
   { kind: 'water',  count: 3, rMin: 42, rMax: 48, yieldMax: 12, regrowSeconds: 6 },
   { kind: 'wood',   count: 5, rMin: 42, rMax: 52, yieldMax: 6,  regrowSeconds: 25 },
   { kind: 'animal', count: 4, rMin: 43, rMax: 52, yieldMax: 3,  regrowSeconds: 40 },
-  { kind: 'stone',  count: 5, rMin: 42, rMax: 52, yieldMax: 8,  regrowSeconds: 30 },
-  { kind: 'fiber',  count: 8, rMin: 42, rMax: 52, yieldMax: 4,  regrowSeconds: 20 },
 ];
 
+/** Crafting yield of a wild boulder / grass tuft before it needs to regrow. */
+const STONE_SITE = { yieldMax: 8, regrowSeconds: 30 };
+const FIBER_SITE = { yieldMax: 4, regrowSeconds: 20 };
+/** Crafters use the wild boulders and grass within this far of the village circle (m). */
+const CRAFT_REACH_M = 70;
+
 /**
- * The village stands on the shore, so its sites lie on the island side of
+ * The village stands on the shore, so its springs, woods and game lie on the island side of
  * it: within this arc (radians) round the way inland (south-west).
  */
 const INLAND_ANGLE = (5 * Math.PI) / 4;
@@ -80,8 +87,8 @@ const INLAND_ARC = (170 * Math.PI) / 180;
 let _sites: ResourceSite[] | null = null;
 
 /**
- * The village's springs, woods, game, rock and fiber, in a band just
- * outside its homes on the dry side: a pure function of the seed.
+ * The village's springs, woods and game, in a band just outside its homes
+ * on the dry side: a pure function of the seed.
  */
 export function listClusterSites(seed: string = SEED_DEFAULT): ResourceSite[] {
   const out: ResourceSite[] = [];
@@ -106,9 +113,34 @@ export function listClusterSites(seed: string = SEED_DEFAULT): ResourceSite[] {
   return out;
 }
 
+/**
+ * The boulders (stone) and grass tufts (fiber) that grow wild round the
+ * village (`wildLand.ts`): the same on every device.
+ */
+function listCraftSites(): ResourceSite[] {
+  const out: ResourceSite[] = [];
+  const centre = tangentDirection(VILLAGE_CENTRE.tx, VILLAGE_CENTRE.tz);
+  for (const i of wildPatchesNear(centre, CRAFT_REACH_M + WILD_PATCH_RADIUS_M)) {
+    const patch = wildPatch(i);
+    for (const piece of patch?.pieces ?? []) {
+      if (piece.kind !== 'stone' && piece.kind !== 'grass') continue;
+      const { normal: n, right: r, forward: f } = patch!;
+      const at = (k: 0 | 1 | 2) => n[k] * EARTH_RADIUS + r[k] * piece.x + f[k] * piece.z;
+      const p: Vec3 = [at(0), at(1), at(2)];
+      const l = Math.hypot(p[0], p[1], p[2]);
+      const { tx, tz } = normalToTangent([p[0] / l, p[1] / l, p[2] / l]);
+      if (fromVillageCentre(tx, tz) > CRAFT_REACH_M) continue;
+      const stone = piece.kind === 'stone';
+      const spec = stone ? STONE_SITE : FIBER_SITE;
+      out.push({ id: piece.id, kind: stone ? 'stone' : 'fiber', tx, tz, yieldLeft: spec.yieldMax, lastHarvestedAt: 0, ...spec });
+    }
+  }
+  return out;
+}
+
 /** Deterministic resource site list (cached), with each site's live yield. */
 export function listResourceSites(seed: string = SEED_DEFAULT): ResourceSite[] {
-  return (_sites ??= listClusterSites(seed));
+  return (_sites ??= [...listClusterSites(seed), ...listCraftSites()]);
 }
 
 /** Consume one unit from a site. Returns true iff yield was available. */
