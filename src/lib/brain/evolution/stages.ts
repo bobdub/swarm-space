@@ -7,6 +7,7 @@
  * Add a stage, in order of when it began, when its life is really in the Brain.
  */
 import { EPOCH_SECONDS, LANDING_S, LIFE_GENESIS_S, MUSHROOM_EPOCH, SPROUT_EPOCH } from './constants';
+import { BEE_GENESIS_S } from './beeLife';
 import { POND_GENESIS_S } from './pondFishLife';
 
 export interface EvolutionStage {
@@ -31,4 +32,6 @@ export const EVOLUTION_STAGES: readonly EvolutionStage[] = [
   { key: 'fish', from: 'cell', name: 'Fish', step: 'swims, and breeds from two parents', home: 'the village pond', beganAtS: POND_GENESIS_S },
   // Straight from the ocean's cells (`firstWalker.ts`), not from the fish.
   { key: 'walker', from: 'cell', name: 'First walkers', step: 'leaves the sea and carries itself on land', home: 'beaches around the world', beganAtS: LANDING_S },
+  // Its line runs from the base cell to the bees the village always had (`beeLife.ts`).
+  { key: 'bee', from: 'cell', name: 'Bees', step: 'lives as one family, and spreads by its queens', home: 'the village hive, and the trees its swarms reach', beganAtS: BEE_GENESIS_S },
 ];

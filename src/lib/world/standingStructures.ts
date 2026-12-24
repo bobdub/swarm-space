@@ -9,7 +9,6 @@
 import type { Vec3 } from '@/lib/brain/earth';
 import { getEarthLocalSiteFrame, getEarthPose, quatRotate } from '@/lib/brain/earth';
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
-import { HIVE_BODY_ID } from '@/lib/brain/nature/natureWorld';
 import { isPeerMuted } from '@/lib/brain/mutedPeersStore';
 import { placementLocalDir } from '@/lib/world/placementController';
 import { isPlacementSuppressed, listPlacements, type PlacementRecord } from '@/lib/world/worldPlacementsStore';
@@ -45,15 +44,17 @@ export function standingStructures(opts: { visibleOnly?: boolean } = {}): Locate
     && !(opts.visibleOnly && (isPeerMuted(r.actorId) || isPlacementSuppressed(r))));
 }
 
-/** Would this building stand over the tree the bees live in? */
+/** Would this building stand over a tree bees live in? */
 function coversHive(q: { prefabId: string; dir: Vec3; yaw: number }): boolean {
   const s = buildingShape(q.prefabId);
-  const hive = s && getBuilderBlockEngine().getBlock(HIVE_BODY_ID);
-  if (!s || !hive) return false;
-  const meta = hive.meta as { trunkRight?: number; trunkForward?: number } | undefined;
-  const tree = siteToNormal(getEarthLocalSiteFrame(hive.anchorPeerId), meta?.trunkRight ?? hive.rightOffset, meta?.trunkForward ?? hive.forwardOffset);
-  const at = normalToSite(structureFrame(q.dir, q.yaw), tree);
-  return !!at && Math.abs(at.r) < s.halfW + 2 && Math.abs(at.f) < s.halfD + 2;
+  if (!s) return false;
+  const frame = structureFrame(q.dir, q.yaw);
+  return getBuilderBlockEngine().listBlocks((b) => b.kind === 'hive').some((hive) => {
+    const meta = hive.meta as { trunkRight?: number; trunkForward?: number } | undefined;
+    const tree = siteToNormal(getEarthLocalSiteFrame(hive.anchorPeerId), hive.rightOffset + (meta?.trunkRight ?? 0), hive.forwardOffset + (meta?.trunkForward ?? 0));
+    const at = normalToSite(frame, tree);
+    return !!at && Math.abs(at.r) < s.halfW + 2 && Math.abs(at.f) < s.halfD + 2;
+  });
 }
 
 /** The placement rules against everything that stands now. */

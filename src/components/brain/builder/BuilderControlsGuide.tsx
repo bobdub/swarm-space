@@ -70,6 +70,7 @@ export const CONTROL_GROUPS: ControlGroup[] = [
       ['Catch a chicken', 'Use a Stone Knife beside it'],
       ['Catch fish and sharks', 'Cast a Fishing Rod. Any other tool leaves them be'],
       ['Break a hive', 'Any tool but a Bucket. No honey, and the bees move house'],
+      ['Meet a queen bee', 'With any tool in hand, click or tap a hive to learn which queen rules it and where she came from. The dot on her back shows her generation: white, yellow, red, green, blue, then white again'],
       ['Evolved creatures and plants', 'Work them by what they are most like. Kinds that are still changing can only be watched, and each kind gives once in about 10 minutes'],
       ['Discover a species', 'With any tool in hand, click or tap an evolved creature or plant. It goes in the Discovered tab here, where you can name it while connected if no one has'],
       ['Dragons', 'Not for hunting: they hunt you. Run'],

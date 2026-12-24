@@ -1,0 +1,132 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { EARTH_EPOCH_MS, SHARED_VILLAGE_ISLAND_ANCHOR, getEarthLocalSiteFrame } from '@/lib/brain/earth';
+import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
+import { VILLAGE_SITE, beeDayStart, beeGenesis, stepBees } from '@/lib/brain/evolution/beeLife';
+import { GAME_DAY_S } from '@/lib/brain/evolution/constants';
+import { villageSolarHour } from '@/lib/brain/npc/villageSchedule';
+import { HEN_EVENT_TTL_MS, acceptPeerNatureEvent, eventId, listNatureEvents, type NatureEvent } from '@/lib/world/natureEventsStore';
+import { HIVE_REACH, TREE_CLEAR_MS } from '../hiveRehome';
+import { solarHourAt } from '../wildClock';
+import {
+  SWARM_GATHER_S, WIND_RANGE_M, beeGround, flightOf, hostTrees, resolveWildHive, siteNormal, swarmPlaceAt, wildHiveId,
+} from '../wildHives';
+import { syncWildLand, wildPatch, clearWildLand, isWildPieceTaken } from '../wildLand';
+
+const T0 = EARTH_EPOCH_MS + beeDayStart(30) * 1000;
+const colony = 0xabc123;
+/** The first wild place the village's bees can reach. */
+const site = beeGround.near(VILLAGE_SITE, false).find((s) => wildPatch(s)!.pieces.filter((p) => p.kind === 'tree').length >= 3)!;
+const patch = wildPatch(site)!;
+const ev = (kind: NatureEvent['kind'], blockId: string, at: number, x = 0, z = 0): NatureEvent =>
+  ({ id: eventId(kind, blockId, at), kind, blockId, anchorPeerId: patch.anchorId, at, x, z });
+const at = (events: NatureEvent[], now: number, foundedAt = -Infinity) => resolveWildHive(patch, colony, foundedAt, events, now)!;
+
+describe('the days bees keep', () => {
+  it('turn at the village midnight', () => {
+    for (const d of [0, 1, 500]) {
+      const h = villageSolarHour(beeDayStart(d) + 1);
+      expect(Math.min(h, 24 - h)).toBeLessThan(0.05);
+    }
+  });
+});
+
+describe('spreading over the real ground', () => {
+  let p = beeGenesis(beeGround);
+  const founded: ReturnType<typeof flightOf>[] = [];
+  const early: number[] = [];
+  for (let i = 0; i < 120; i++) {
+    p = stepBees(p, beeGround);
+    early.push(p.colonies.length);
+    for (const c of p.colonies) if (c.founded === p.day) founded.push(flightOf(c));
+  }
+
+  it('has a first daughter hive within days, and fills the village island', () => {
+    expect(early[2]).toBeGreaterThan(1);
+    expect(Math.max(...early.slice(0, 60))).toBeGreaterThan(12);
+  });
+
+  it('flies by daylight, within the day the hive is founded, tree to tree', () => {
+    expect(founded.length).toBeGreaterThan(20);
+    for (const f of founded) {
+      const start = beeDayStart(f!.colony.founded);
+      expect(f!.gathersAt).toBeGreaterThanOrEqual(start);
+      expect(f!.arrivesAt).toBeLessThan(start + GAME_DAY_S);
+      expect(f!.leavesAt - f!.gathersAt).toBeCloseTo(SWARM_GATHER_S, 3);
+      const hour = solarHourAt(siteNormal(f!.colony.parentSite), f!.leavesAt);
+      expect(hour).toBeGreaterThan(9);
+      expect(hour).toBeLessThan(15);
+      expect(f!.arrivesAt).toBeGreaterThan(f!.leavesAt);
+      const a = swarmPlaceAt(f!, f!.leavesAt), b = swarmPlaceAt(f!, f!.arrivesAt);
+      a.n.forEach((v, k) => expect(v).toBeCloseTo(f!.from[k], 9));
+      b.n.forEach((v, k) => expect(v).toBeCloseTo(f!.to[k], 9));
+    }
+  });
+
+  it('lets the wind carry a swarm to other land', () => {
+    const near = new Set(beeGround.near(VILLAGE_SITE, false));
+    const far = beeGround.near(VILLAGE_SITE, true);
+    expect(WIND_RANGE_M).toBeGreaterThan(1000);
+    expect(far.some((s) => !near.has(s))).toBe(true);
+  });
+});
+
+describe('a wild hive', () => {
+  const [first, second] = hostTrees(patch, colony);
+
+  it('hangs one branch out from a standing tree of its patch', () => {
+    const h = at([], T0);
+    expect(h.treeId).toBe(`tree:${first.id}`);
+    expect(Math.hypot(h.trunkRight, h.trunkForward)).toBeCloseTo(HIVE_REACH, 6);
+    expect([h.x + h.trunkRight, h.z + h.trunkForward].map((v, i) => v - [first.x, first.z][i]).every((v) => Math.abs(v) < 1e-9)).toBe(true);
+    expect(h.builtAt).toBeUndefined();
+  });
+
+  it('moves to the next tree once its own is felled and cleared, and back when that has grown again', () => {
+    const e = [ev('fell', `tree:${first.id}`, T0)];
+    expect(at(e, T0 + 1000).treeId).toBe(`tree:${first.id}`);
+    const moved = at(e, T0 + TREE_CLEAR_MS + 1);
+    expect(moved).toMatchObject({ treeId: `tree:${second.id}`, builtAt: T0 + TREE_CLEAR_MS, left: { at: T0 + TREE_CLEAR_MS } });
+    expect(at(e, T0 + HEN_EVENT_TTL_MS)).toMatchObject({ treeId: `tree:${first.id}`, builtAt: T0 + HEN_EVENT_TTL_MS });
+  });
+
+  it('moves when it is broken, and is the same whatever order the news arrives in', () => {
+    const id = `hive:${wildHiveId(colony)}`;
+    const a = at([], T0);
+    const broken = ev('hive-down', id, T0, a.x, a.z);
+    const b = at([broken], T0 + 1);
+    expect(b).toMatchObject({ treeId: `tree:${second.id}`, builtAt: T0 });
+    const again = ev('hive-down', id, T0 + 60_000, b.x, b.z);
+    const c = at([broken, again], T0 + 60_001);
+    expect(c.treeId).not.toBe(b.treeId);
+    expect(at([again, broken], T0 + 60_001)).toEqual(c);
+  });
+
+  it('is gone while no tree is left, and ignores what happened before the bees came', () => {
+    const all = hostTrees(patch, colony).map((t, i) => ev('fell', `tree:${t.id}`, T0 + i));
+    expect(resolveWildHive(patch, colony, -Infinity, all, T0 + TREE_CLEAR_MS + 100)).toBeNull();
+    expect(at([ev('hive-down', `hive:${wildHiveId(colony)}`, T0, at([], T0).x, at([], T0).z)], T0 + 5000, T0 + 2000).treeId).toBe(`tree:${first.id}`);
+  });
+
+  it('is forgotten as broken after an hour, unlike the village hive', () => {
+    const old = ev('hive-down', `hive:${wildHiveId(colony)}`, T0);
+    expect(acceptPeerNatureEvent(old, T0 + HEN_EVENT_TTL_MS + 1)).toBe(false);
+    expect(acceptPeerNatureEvent(old, T0 + 1)).toBe(true);
+    expect(listNatureEvents(patch.anchorId)).toHaveLength(1);
+  });
+});
+
+describe('hive blocks', () => {
+  beforeEach(() => syncWildLand(siteNormal(site), T0));
+  afterEach(() => clearWildLand());
+
+  it('are not remembered as a piece this player took when the bees move on', () => {
+    const engine = getBuilderBlockEngine();
+    engine.placeBlock({ id: 'bee-test', kind: 'hive', anchorPeerId: patch.anchorId, rightOffset: 0, forwardOffset: 0, meta: { wild: true } });
+    engine.removeBlock('hive:bee-test');
+    expect(isWildPieceTaken('hive:bee-test', 'stone', Date.now())).toBe(false);
+  });
+});
+
+it('starts from the village frame', () => {
+  expect(siteNormal(VILLAGE_SITE)).toEqual(getEarthLocalSiteFrame(SHARED_VILLAGE_ISLAND_ANCHOR).normal);
+});

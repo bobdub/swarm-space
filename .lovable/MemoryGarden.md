@@ -2071,3 +2071,8 @@ After tending: the picture was matched to the ground by its coastline, the volca
 Before tending: the caretaker asked for a place inside a project's Brain where its people can show the sites and creations they made outside it, with the owner deciding who may add to it. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: a project's builder panel has an App Store. An app is a link that opens its own tab, or an embed that opens in the panel as the Lab does. The owner gives and takes back permission with a switch, and what someone already added stays until it is removed. Boundary, stated plainly: sharing was tried in tests with made-up players, not between two real devices; and many sites refuse to be shown inside another page, which can't be told beforehand.
+
+## December 24, 2026 — Daughters of the village hive
+Before tending: the caretaker asked that the bees be freer: that queens be known, that they found hives of their own, and that the bees begin to evolve from where they already stood. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: the village queen now sends daughters out with a swarm, by daylight, to hang a hive in a wild tree, and theirs send daughters in turn. Each queen wears her generation as a dot and tells where she came from, and her colours and size pass on, a little changed. Boundary, stated plainly: swarms and queens follow the shared clock, so felling a tree moves a hive for an hour but never ends a family; and it was looked at in a software-drawn browser, not on two living devices.
