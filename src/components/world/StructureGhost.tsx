@@ -6,17 +6,22 @@
  */
 import { useMemo } from 'react';
 import * as THREE from 'three';
-import { getEarthPose, quatRotate, type Vec3 } from '@/lib/brain/earth';
+import type { Vec3 } from '@/lib/brain/earth';
+import { dirToScene, type LandWorldId } from '@/lib/brain/worldGround';
 import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import { buildingShape, wallBoxes } from '@/lib/world/structureShape';
-import { structureFrame } from '@/lib/world/structureFrame';
+import { structureFrame, type StructureFrame } from '@/lib/world/structureFrame';
 
-/** Turn `obj` the way a structure at `dir` with `yaw` stands right now. */
-export function orientStructure(obj: THREE.Object3D, dir: Vec3, yaw: number): void {
-  const { spinQuat } = getEarthPose();
-  const frame = structureFrame(dir, yaw);
-  const up = new THREE.Vector3(...quatRotate(spinQuat, dir)).normalize();
-  const fwd = new THREE.Vector3(...quatRotate(spinQuat, frame.forward)).normalize();
+/** Turn `obj` the way a structure at `dir` of a world with `yaw` stands right now. */
+export function orientStructure(obj: THREE.Object3D, dir: Vec3, yaw: number, world: LandWorldId = 'earth'): void {
+  orientSite(obj, structureFrame(dir, yaw, world));
+}
+
+/** Turn `obj` the way its site lies right now. */
+export function orientSite(obj: THREE.Object3D, frame: StructureFrame): void {
+  const { normal, forward, world = 'earth' } = frame;
+  const up = new THREE.Vector3(...dirToScene(normal, world)).normalize();
+  const fwd = new THREE.Vector3(...dirToScene(forward, world)).normalize();
   const left = new THREE.Vector3().crossVectors(up, fwd);
   obj.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(left, up, fwd));
 }

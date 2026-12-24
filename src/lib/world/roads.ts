@@ -24,7 +24,7 @@ import { underVillageBuilding } from '@/lib/world/structureRules';
 import { isPondPlot } from '@/lib/world/pondLand';
 import { isVillagePlot } from '@/lib/world/villageLand';
 import { siteToNormal } from '@/lib/world/structureFrame';
-import { blocksAcrossJoin, chordMetres, landWorldOfBlock, tangentDirection } from '@/lib/world/landGrid';
+import { blocksAcrossJoin, chordMetres, landWorldOfBlock, tangentDirection, type LandWorldId } from '@/lib/world/landGrid';
 import { buildingShape } from '@/lib/world/structureShape';
 import { standingStructures } from '@/lib/world/standingStructures';
 
@@ -32,7 +32,11 @@ import { standingStructures } from '@/lib/world/standingStructures';
 export const ROAD_BLOCK_PRICE_SWARM = 1;
 
 /** Ground a road may start from: this close (m) to the middle of a place. */
-export interface RoadPlace { n: Vec3; reachM: number }
+export interface RoadPlace {
+  n: Vec3; reachM: number;
+  /** The world it is on, when that is not the Earth. */
+  world?: LandWorldId;
+}
 
 /** Places a road can lead to: the village bar and jetty, and everything built. */
 export function roadPlaces(): RoadPlace[] {
@@ -42,12 +46,12 @@ export function roadPlaces(): RoadPlace[] {
   // A jetty starts on the beach, which can't be claimed, so its road may
   // begin on the first dry ground behind it.
   const JETTY_REACH_M = 25;
-  const add = (n: Vec3, reachM: number) => out.push({ n, reachM });
+  const add = (n: Vec3, reachM: number, world?: LandWorldId) => out.push({ n, reachM, world });
   const dock = getVillageDockSite();
   if (dock) add(dock.jettyStart, JETTY_REACH_M);
   for (const r of standingStructures()) {
     const s = buildingShape(r.prefabId);
-    add(r.localNormal, s ? Math.hypot(s.halfW, s.halfD) + PLOT_CELL : JETTY_REACH_M);
+    add(r.localNormal, s ? Math.hypot(s.halfW, s.halfD) + PLOT_CELL : JETTY_REACH_M, r.world);
   }
   return out;
 }
@@ -63,10 +67,9 @@ export function roadConnects(
       if (plot && (plotKind(plot) === 'commons' || plot.ownerId === ownerId)) return true;
     }
   }
-  // Every place to start from is on the Earth.
-  if (landWorldOfBlock(cx) !== 'earth') return false;
+  const world = landWorldOfBlock(cx);
   const mid = tangentDirection((cx + 0.5) * PLOT_CELL, (cz + 0.5) * PLOT_CELL);
-  return places.some((p) => chordMetres(p.n, mid) <= p.reachM);
+  return places.some((p) => (p.world ?? 'earth') === world && chordMetres(p.n, mid, world) <= p.reachM);
 }
 
 /** Lay one block of road as `ownerId`, paying `ROAD_BLOCK_PRICE_SWARM`. */

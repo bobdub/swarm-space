@@ -90,6 +90,11 @@ import {
 import { acceptSpeciesNameMessage, attachSpeciesNameGossip } from '@/lib/world/speciesNameLookup';
 
 const PLACEMENT_CHANNEL = 'world:placement';
+/**
+ * Pieces off the Earth go by a channel of their own: a version that does not
+ * know them would draw them on the Earth's ground.
+ */
+const PLACEMENT_AWAY_CHANNEL = 'world:placement:away';
 const PLACEMENT_DELETE_CHANNEL = 'world:placement:delete';
 const TOOL_CHANNEL = 'tools:forged';
 const SYNC_REQUEST_CHANNEL = 'world:placements:sync-request';
@@ -184,7 +189,7 @@ export function bootPlacementGossipBridge(): void {
 
     // Outbound — every new local placement / forged tool is relayed.
     attachPlacementGossip((rec: PlacementRecord) => {
-      try { mesh!.broadcast(PLACEMENT_CHANNEL, rec); } catch { /* noop */ }
+      try { mesh!.broadcast(rec.world ? PLACEMENT_AWAY_CHANNEL : PLACEMENT_CHANNEL, rec); } catch { /* noop */ }
     });
     attachPlacementDeleteGossip((tomb: PlacementTombstone) => {
       try { mesh!.broadcast(PLACEMENT_DELETE_CHANNEL, tomb); } catch { /* noop */ }
@@ -261,7 +266,7 @@ export function bootPlacementGossipBridge(): void {
     // Inbound — funnel peer records through the same accept-plug points
     // the BroadcastChannel cross-tab path uses, so the local-protect
     // guard and BuilderBlockEngine replay logic still apply.
-    mesh.onMessage(PLACEMENT_CHANNEL, (_peerId, payload) => {
+    const takePlacement = (_peerId: string, payload: unknown) => {
       const rec = payload as PlacementRecord | undefined;
       if (!rec || !rec.placementId || !rec.prefabId) return;
       void isAcceptableScope(rec.universeKey).then((ok) => {
@@ -270,7 +275,9 @@ export function bootPlacementGossipBridge(): void {
           console.warn('[placementBridge] accept placement failed', err);
         }
       });
-    });
+    };
+    mesh.onMessage(PLACEMENT_CHANNEL, takePlacement);
+    mesh.onMessage(PLACEMENT_AWAY_CHANNEL, takePlacement);
     mesh.onMessage(TOOL_CHANNEL, (_peerId, payload) => {
       const rec = payload as ForgedToolRecord | undefined;
       if (!rec || !rec.id || !rec.tool) return;
@@ -446,20 +453,22 @@ export function bootPlacementGossipBridge(): void {
         const snapshot = buildGlobalPlacementSnapshot();
         const tombs = buildGlobalTombstoneSnapshot();
         if (snapshot.length === 0 && tombs.length === 0) return;
-        void mesh!.send(SYNC_RESPONSE_CHANNEL, peerId, { placements: snapshot, tombstones: tombs });
+        void mesh!.send(SYNC_RESPONSE_CHANNEL, peerId, {
+          placements: snapshot.filter((r) => !r.world), away: snapshot.filter((r) => r.world), tombstones: tombs,
+        });
       } catch (err) {
         console.warn('[placementBridge] sync-request failed', err);
       }
     });
 
     mesh.onMessage(SYNC_RESPONSE_CHANNEL, (_peerId, payload) => {
-      const body = payload as { placements?: unknown; tombstones?: unknown } | undefined;
-      const list = body?.placements;
+      const body = payload as { placements?: unknown; away?: unknown; tombstones?: unknown } | undefined;
+      const list = [body?.placements, body?.away].filter(Array.isArray).flat() as PlacementRecord[];
       const tombs = Array.isArray(body?.tombstones) ? (body!.tombstones as PlacementTombstone[]) : null;
-      if (!Array.isArray(list) && !tombs) return;
+      if (list.length === 0 && !tombs) return;
       try {
         const n = mergePlacementSnapshot(
-          Array.isArray(list) ? (list as PlacementRecord[]) : [],
+          list,
           tombs,
         );
         if (n > 0) console.log(`[placementBridge] merged ${n} lobby placement(s) from peer`);

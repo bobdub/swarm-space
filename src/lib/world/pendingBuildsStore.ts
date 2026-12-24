@@ -7,13 +7,14 @@
  * `getBuilderBlockEngine().placeBlock(...)` via `placePrefabAtHit` — still
  * the single writer to the lattice — and the pending record is dropped.
  *
- * Position is stored as an Earth-LOCAL unit direction plus a vertical
+ * Position is stored as a unit direction in its world's own frame plus a vertical
  * offset, exactly like placements, so a staged ghost stays glued to the
  * turning planet instead of drifting in world space.
  *
  * Throttled IDB writes per the project browser-performance rule.
  */
 import type { Vec3 } from '@/lib/brain/earth';
+import type { LandWorldId } from '@/lib/brain/worldGround';
 import { ownsPendingBuild } from '@/lib/world/buildOwnership';
 
 const DB_NAME = 'swarm-pending-builds';
@@ -26,8 +27,10 @@ export interface PendingBuild {
   universeKey?: string;
   id: string;
   prefabId: string;
-  /** Earth-local unit direction of the ground cell under the ghost. */
+  /** Unit direction of the ground cell under the ghost, in its world's frame (Earth-local on the Earth). */
   localDir: Vec3;
+  /** The world it waits on, when that is not the Earth. */
+  world?: LandWorldId;
   /** Yaw around the local surface normal, radians. */
   yaw: number;
   /** Vertical stack offset above the local surface, metres. */
@@ -105,6 +108,7 @@ export function stagePendingBuild(
     id: input.id ?? `pending:${input.prefabId}:${Date.now().toString(36)}:${Math.floor(Math.random() * 1e6).toString(36)}`,
     prefabId: input.prefabId,
     localDir: input.localDir,
+    ...(input.world && input.world !== 'earth' ? { world: input.world } : null),
     yaw: input.yaw ?? 0,
     upOffset: input.upOffset ?? 0,
     createdAt: Date.now(),

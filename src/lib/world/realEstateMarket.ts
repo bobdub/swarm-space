@@ -92,7 +92,7 @@ export function listingProblem(blocks: readonly Block[], ownerId: string): strin
   for (const s of standingStructures()) {
     const shape = buildingShape(s.prefabId);
     if (!shape) continue;
-    const under = footprintCells(s.localNormal, s.yaw, shape);
+    const under = footprintCells(s.localNormal, s.yaw, shape, s.world);
     const inside = under.filter((c) => has(blocks, c)).length;
     if (inside > 0 && inside < under.length) {
       return `A ${s.prefabId === BLANK_BAR_ID ? 'bar' : s.prefabId === USER_HOUSE_ID ? 'house' : 'building'} stands partly on this land. Sell all the land under it together.`;
@@ -253,7 +253,7 @@ function heirOf(record: { actorId: string }): string {
   if (!rec.placementId || !Array.isArray(rec.hitPoint) || rec.prefabId === TRADING_STAND_ID || !isMainBrainScope(rec)) return rec.actorId;
   const known = heirs.get(rec);
   if (known?.version === landClaimsVersion()) return known.ownerId;
-  const t = normalToTangent(placementLocalDir(rec));
+  const t = normalToTangent(placementLocalDir(rec), rec.world);
   const { cx, cz } = tangentToCell(t.tx, t.tz);
   const ownerId = ownerAfterSales(cx, cz, rec.actorId, rec.createdAt);
   heirs.set(rec, { version: landClaimsVersion(), ownerId });

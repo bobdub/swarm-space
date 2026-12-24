@@ -40,8 +40,8 @@ import {
 } from '@/lib/brain/earth';
 import { BODY_LIFT_M, fromFrame, toFrame, worldToEarthLocal } from '@/lib/brain/footing';
 import { PLANET_REACH_M } from '@/lib/brain/planets';
-import { blockWorldPos, getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
-import { groundElevationAt } from '@/lib/brain/groundHeight';
+import { blockAway, blockWorldPos, getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
+import { groundOver } from '@/lib/brain/worldGround';
 import { deckElevationAt } from '@/lib/brain/sea/deckSupport';
 import { starboardOf, travel } from '@/lib/brain/sea/dockSite';
 import type { UqrcPhysics } from '@/lib/brain/uqrcPhysics';
@@ -405,14 +405,16 @@ function obstacleHeight(kind: string): number {
   return 4;
 }
 
-function readObstacles(): Obstacle[] {
+/** What stands on a world, in that world's frame. */
+export function readObstacles(world: WorldId): Obstacle[] {
   const out: Obstacle[] = [];
   const pose = getEarthPose();
   for (const b of getBuilderBlockEngine().listBlocks()) {
     const height = obstacleHeight(b.kind);
-    if (!height) continue;
-    const n = worldPosToLocalNormal(blockWorldPos(b), pose);
-    out.push({ n, top: groundElevationAt(n) + Math.max(0, b.upOffset) + height });
+    const away = blockAway(b);
+    if (!height || (away?.world ?? 'earth') !== world) continue;
+    const n = away ? norm(away.at) : worldPosToLocalNormal(blockWorldPos(b), pose);
+    out.push({ n, top: groundOver(n, world) + Math.max(0, b.upOffset) + height });
   }
   return out;
 }
@@ -435,10 +437,10 @@ export type PilotNote = keyof typeof PILOT_NOTES | null;
 export function landingAt(n: Vec3, h: Vec3, obstacles: readonly Obstacle[], world: World = WORLDS.earth): { stand: Stand; why: PilotNote } {
   const stand = standAt(n, h, world);
   const { pose } = stand;
-  const clear = Math.cos(45 / EARTH_RADIUS);
+  const clear = Math.cos(45 / world.radius);
   const blocked = obstacles.some((o) => {
     if (dot(o.n, n) < clear) return false;
-    const p = earthToShip(pose, o.n.map((x) => x * EARTH_RADIUS) as Vec3);
+    const p = earthToShip(pose, o.n.map((x) => x * world.radius) as Vec3);
     return p.z > BOW_Z - 7 && p.z < STERN_Z + stand.rampLength + 1 && Math.abs(p.x) < (p.z > STERN_Z ? 2.6 : 8.5);
   });
   // A jetty, a boat or a rooftop is not ground.
@@ -607,7 +609,7 @@ export class RavenFlight {
     return this.called.why;
   }
 
-  private readGround(): Obstacle[] { return this.motion.world === 'earth' ? readObstacles() : []; }
+  private readGround(): Obstacle[] { return this.motion.world === 'space' ? [] : readObstacles(this.motion.world); }
 
   // ── Sleeping, and going home ──────────────────────────────────────
 
@@ -888,7 +890,7 @@ export class RavenFlight {
     if (next !== old || this.seated || this.rope || this.crew.myBunk()) this.carry(physics, riders, old, next);
     if (cameIn) this.set(physics, REBOARD_SPOT);
     this.out = riders.filter((p) => p.out);
-    this.mind(dt, now, riders.length > 0 || physics.getBodies().some((b) => b.footing?.id === this.motion.world));
+    this.mind(dt, now, riders.length > 0 || physics.getBodies().some((b) => b.kind !== 'piece' && b.footing?.id === this.motion.world));
     const since = this.voyage();
     if (this.self && since !== null) this.supplies.tick(since, now, dt, this.openToAir(), this.crew.myPost());
     this.reboard(physics, dt);
@@ -1091,12 +1093,13 @@ export class RavenFlight {
   }
 
   private nearby(m: Motion): { x: number; z: number; top: number }[] {
-    const near = Math.cos(260 / EARTH_RADIUS);
-    const pose = { ...poseOf(m), deckRadius: EARTH_RADIUS };
+    const { radius } = this.world();
+    const near = Math.cos(260 / radius);
+    const pose = { ...poseOf(m), deckRadius: radius };
     const out: { x: number; z: number; top: number }[] = [];
     for (const o of this.obstacles) {
       if (dot(o.n, m.n) < near) continue;
-      const p = earthToShip(pose, o.n.map((x) => x * EARTH_RADIUS) as Vec3);
+      const p = earthToShip(pose, o.n.map((x) => x * radius) as Vec3);
       out.push({ x: p.x, z: p.z, top: o.top });
     }
     return out;

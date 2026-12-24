@@ -211,7 +211,7 @@ export interface BuildFootprint {
   uz: number;
   halfWidth: number;
   halfDepth: number;
-  /** Where it stands and which way its width runs, Earth-local: for a build beside a join of the grid. */
+  /** Where it stands and which way its width runs, in its world's frame: for a build beside a join of the grid. */
   at?: { n: Vec3; width: Vec3 };
 }
 
@@ -229,11 +229,11 @@ function onFaceAxes(w: Vec3, face: number): { ux: number; uz: number } {
  * Its axes match the drawn block: right = up × forward, then turned by yaw.
  */
 export function placementFootprint(
-  p: { localNormal?: Vec3; localForward?: Vec3; yaw: number },
+  p: { localNormal?: Vec3; localForward?: Vec3; yaw: number; world?: LandWorldId },
   size: { width: number; depth: number },
 ): BuildFootprint | null {
   if (!p.localNormal || !p.localForward) return null;
-  const at = normalToTangent(p.localNormal);
+  const at = normalToTangent(p.localNormal, p.world);
   const n = p.localNormal, f = p.localForward;
   const right: Vec3 = [n[1] * f[2] - n[2] * f[1], n[2] * f[0] - n[0] * f[2], n[0] * f[1] - n[1] * f[0]];
   const c = Math.cos(p.yaw || 0), s = Math.sin(p.yaw || 0);
@@ -253,13 +253,13 @@ export function edgeBlocked(e: FenceEdge, builds: ReadonlyArray<BuildFootprint>)
   const dz = e.ox ? half : 0;
   const face = landFaceOfTangent((e.cx + 0.5) * PLOT_CELL);
   const beside = tangentDirection(m.tx, m.tz);
-  // Everything built stands on the Earth.
-  if (landWorldOfBlock(e.cx) !== 'earth') return false;
+  const world = landWorldOfBlock(e.cx);
   return builds.some((build) => {
+    if (landWorldOfTangent(build.tx) !== world) return false;
     let b = build;
     if (b.at && landFaceOfTangent(b.tx) !== face) {
       // Standing across a join: measure it on this side's face when it is near.
-      if (chordMetres(beside, b.at.n) > PLOT_CELL + Math.hypot(b.halfWidth, b.halfDepth)) return false;
+      if (chordMetres(beside, b.at.n, world) > PLOT_CELL + Math.hypot(b.halfWidth, b.halfDepth)) return false;
       b = { ...b, ...tangentOnFace(b.at.n, face), ...onFaceAxes(b.at.width, face) };
     }
     // The panel's line in the build's own axes, clipped against its rectangle.

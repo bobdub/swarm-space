@@ -6,6 +6,8 @@
  */
 import type { EarthPose, Vec3 } from './earth';
 import { BODY_LIFT_M, type Footing, type Frame } from './footing';
+import { confineToDecks, deckCameraReach, deckElevationAt } from './sea/deckSupport';
+import type { LandWorldId } from './worldGround';
 
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -82,12 +84,17 @@ export function makeGlobe(radius: number, round: number, shape: (n: Vec3) => num
   return { radius, round, rows, corner, cornerHeight, groundAt };
 }
 
-/** Standing on one: up is away from its middle, and its pull reaches `reach` m over its ground. */
+/**
+ * Standing on one: up is away from its middle, and its pull reaches `reach` m
+ * over its ground. Floors and walls players built there hold you as well.
+ */
 export function globeFooting(o: {
-  id: string; globe: Globe; gravity: number; pace: number; reach: number;
+  id: Exclude<LandWorldId, 'earth'>; globe: Globe; gravity: number; pace: number; reach: number;
   frame(pose?: EarthPose): Frame; pull?(c: Vec3): number;
 }): Footing {
   const { radius, groundAt } = o.globe;
+  /** The way out to a body's centre, and how high its feet are over `radius`. */
+  const stance = (c: Vec3) => ({ n: unit(c), feet: Math.hypot(c[0], c[1], c[2]) - BODY_LIFT_M - radius });
   return {
     id: o.id,
     gravity: o.gravity,
@@ -100,6 +107,16 @@ export function globeFooting(o: {
       return Math.hypot(p[0] - origin[0], p[1] - origin[1], p[2] - origin[2]) < radius + o.reach;
     },
     up: unit,
-    clearance: (c) => Math.hypot(c[0], c[1], c[2]) - BODY_LIFT_M - radius - groundAt(unit(c)),
+    clearance: (c) => {
+      const { n, feet } = stance(c);
+      return feet - Math.max(groundAt(n), deckElevationAt(n, feet, undefined, o.id));
+    },
+    confine: (c, girth) => {
+      const { n, feet } = stance(c);
+      const fixed = confineToDecks(n, feet, girth, o.id);
+      const r = Math.hypot(c[0], c[1], c[2]);
+      return fixed && [fixed[0] * r, fixed[1] * r, fixed[2] * r];
+    },
+    reach: (from, to) => deckCameraReach(unit(from), unit(to), stance(from).feet, o.id),
   };
 }

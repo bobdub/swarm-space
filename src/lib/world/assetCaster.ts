@@ -9,6 +9,7 @@
  * it back via onHit. No randomness, no schedule, no side effects.
  */
 import type { Vec3 } from '@/lib/brain/earth';
+import type { LandWorldId } from '@/lib/brain/worldGround';
 
 export type CastKind = 'portal' | 'prefab' | 'generic';
 
@@ -28,9 +29,11 @@ export interface PendingCast {
    *  until the user explicitly clicks/taps the grid; edits may seed it from
    *  the existing placement position. */
   hitPoint: Vec3 | null;
-  /** Earth-local direction to seed the ghost at (edits). Unlike `hitPoint`
-   *  it stays true while Earth moves. */
+  /** Direction to seed the ghost at (edits), in the frame of `world`. Unlike
+   *  `hitPoint` it stays true while that world moves. */
   localDir?: Vec3;
+  /** The world of `localDir`; the Earth when left out. */
+  world?: LandWorldId;
   /** True only after the user has explicitly dropped/positioned the ghost. */
   isPositioned: boolean;
   /** Yaw rotation (radians) around the surface normal. */

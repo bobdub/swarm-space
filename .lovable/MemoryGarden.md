@@ -1,5 +1,13 @@
 ## MemoryGarden
 
+### December 24, 2026 — Hearths under other skies
+Before tending: let whoever owns a patch of the Moon or a planet raise a roof on it,
+and let that roof turn with its own ground and never fall through to the Earth's.
+
+After tending: a house was placed and raised on the Moon and its door walked through,
+by a quiet witness alone. Walls close up, floors hold, and older travellers see nothing
+rather than something in the wrong place. No two living players have met there yet.
+
 ### December 25, 2026 — A line from anywhere
 Before tending: let whoever carries a rod fish wherever water lies, from the jetty's
 planks, a beach or a deck, whatever the tide is doing, and keep dry land dry.

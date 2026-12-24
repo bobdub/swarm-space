@@ -16,10 +16,13 @@ import {
   getEarthPose,
   getEarthLocalSiteFrame,
   earthLocalToWorld,
+  type SiteFrame,
+  type Vec3,
 } from '@/lib/brain/earth';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { craterArcAt } from '@/lib/brain/craterCarve';
+import { drawnGroundRadius, pointToScene, type LandWorldId } from '@/lib/brain/worldGround';
 
 /**
  * Ground lift under a block, remembered per block object. The baked
@@ -98,9 +101,32 @@ export function blockWorldPos(spec: Required<Pick<BuilderBlockSpec,
   return computeWorldPos(spec);
 }
 
-function computeWorldPos(spec: Required<Pick<BuilderBlockSpec,
-  'anchorPeerId' | 'rightOffset' | 'forwardOffset' | 'upOffset'>>): [number, number, number] {
+type Placed = Required<Pick<BuilderBlockSpec, 'anchorPeerId' | 'rightOffset' | 'forwardOffset' | 'upOffset'>>;
 
+/** Where a block off the Earth stands in its world's frame, remembered while it does not move. */
+const awayCache = new WeakMap<object, { lf: SiteFrame; key: string; at: Vec3 }>();
+
+/** The world a block stands on, and its place in that world's frame; null on the Earth. */
+export function blockAway(spec: Placed): { world: LandWorldId; at: Vec3 } | null {
+  const lf = getEarthLocalSiteFrame(spec.anchorPeerId);
+  const { world, normal: n, forward: f, right: x } = lf;
+  if (!world) return null;
+  const key = `${spec.rightOffset}|${spec.forwardOffset}|${spec.upOffset}`;
+  const hit = awayCache.get(spec);
+  if (hit && hit.lf === lf && hit.key === key) return { world, at: hit.at };
+  const base = drawnGroundRadius(n, world);
+  const p = [0, 1, 2].map((i) => n[i] * base + f[i] * spec.forwardOffset + x[i] * spec.rightOffset);
+  const l = Math.hypot(...p);
+  const u: Vec3 = [p[0] / l, p[1] / l, p[2] / l];
+  const r = drawnGroundRadius(u, world) + spec.upOffset;
+  const at: Vec3 = [u[0] * r, u[1] * r, u[2] * r];
+  awayCache.set(spec, { lf, key, at });
+  return { world, at };
+}
+
+function computeWorldPos(spec: Placed): [number, number, number] {
+  const away = blockAway(spec);
+  if (away) return pointToScene(away.at, away.world);
   const pose = getEarthPose();
   const lf = getEarthLocalSiteFrame(spec.anchorPeerId);
   const localPos: [number, number, number] = [
@@ -158,8 +184,9 @@ class BuilderBlockEngine {
       const body = physics.getBody(block.bodyId);
       if (body) {
         // Keep bodies co-moving every tick, but only rewrite field cells
-        // when the rounded lattice centre actually changes.
-        block.support = physics.moveSupportBasin(block.support, body.pos, newPos, block.basin);
+        // when the rounded lattice centre actually changes. The field is the
+        // Earth's: a block on another world leaves no mark in it.
+        if (!body.footing) block.support = physics.moveSupportBasin(block.support, body.pos, newPos, block.basin);
         body.pos[0] = newPos[0];
         body.pos[1] = newPos[1];
         body.pos[2] = newPos[2];
@@ -189,6 +216,7 @@ class BuilderBlockEngine {
     }
     const physics = getBrainPhysics();
     const worldPos = computeWorldPos(filled);
+    const away = blockAway(filled);
     physics.addBody({
       id: bodyId,
       kind: 'piece',
@@ -202,10 +230,12 @@ class BuilderBlockEngine {
         anchorPeerId: filled.anchorPeerId,
         ...filled.meta,
       },
+      // Off the Earth it is solid to whoever walks there, in that world's frame.
+      ...(away ? { footing: { id: away.world, prev: away.at, now: away.at } } : null),
     });
     // Volumetric basin written into the field — the support comes from
     // the local geometric region, not a single-cell pin.
-    const support = physics.pinSupportBasin(worldPos, filled.basin, 0.6);
+    const support = away ? { id: -1, cells: [] } : physics.pinSupportBasin(worldPos, filled.basin, 0.6);
     const block: BuilderBlock = {
       bodyId,
       ...filled,
@@ -265,7 +295,11 @@ class BuilderBlockEngine {
       const newBasin = patch.basin ?? block.basin;
       const newPos = computeWorldPos(block);
       const body = physics.getBody(block.bodyId);
-      if (body && newBasin === block.basin) {
+      const away = blockAway(block);
+      if (away) {
+        try { physics.unpinSupportBasin(block.support); } catch { /* ignore */ }
+        block.support = { id: -1, cells: [] };
+      } else if (body && newBasin === block.basin && !body.footing) {
         // Pure moves (NPC footsteps, drifting hives) only re-stamp the field
         // when the rounded lattice centre changes; a sub-cell step keeps the
         // existing basin instead of a full unpin/repin recomposition.
@@ -280,6 +314,7 @@ class BuilderBlockEngine {
         body.pos[0] = newPos[0];
         body.pos[1] = newPos[1];
         body.pos[2] = newPos[2];
+        body.footing = away ? { id: away.world, prev: away.at, now: away.at } : undefined;
         if (patch.mass !== undefined) body.mass = patch.mass;
         if (patch.kind !== undefined && body.meta) {
           (body.meta as Record<string, unknown>).structure = patch.kind;

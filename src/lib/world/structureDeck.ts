@@ -15,11 +15,11 @@ import {
 const EYE_GAP = 0.25;
 
 /** Walkable elevation at (r, f), or null off the building. */
-export function floorElevation(s: BuildingShape, fit: GroundFit, r: number, f: number): number | null {
-  if (Math.abs(r) <= s.halfW && Math.abs(f) <= s.halfD) return fit.floor + floorBulge(r, f);
+export function floorElevation(s: BuildingShape, fit: GroundFit, r: number, f: number, radius?: number): number | null {
+  if (Math.abs(r) <= s.halfW && Math.abs(f) <= s.halfD) return fit.floor + floorBulge(r, f, radius);
   const out = -s.halfD - f;
   if (Math.abs(r) > s.doorHalf || out < 0 || out > fit.rampLen) return null;
-  const top = fit.floor + floorBulge(r, -s.halfD);
+  const top = fit.floor + floorBulge(r, -s.halfD, radius);
   return top + (fit.rampFoot - top) * (out / fit.rampLen);
 }
 
@@ -55,9 +55,10 @@ export function structureDeck(
   };
   return {
     id,
+    world: frame.world,
     elevationAt(n) {
       const at = near(n);
-      return at ? floorElevation(s, fit, at.r, at.f) : null;
+      return at ? floorElevation(s, fit, at.r, at.f, frame.radius) : null;
     },
     confine(n, feet, radius) {
       const at = near(n);

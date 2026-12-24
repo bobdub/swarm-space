@@ -18,12 +18,15 @@
  */
 
 import type { Vec3 } from '../earth';
+import type { LandWorldId } from '../worldGround';
 
 /** How far below a deck's top your feet can be and still step onto it (m). */
 export const DECK_STEP_UP = 0.45;
 
 export interface DeckSurface {
   id: string;
+  /** The world it stands on, when that is not the Earth: directions are then in that world's frame and heights over its radius. */
+  world?: LandWorldId;
   /** Elevation (m above sea level) of the walkable top at `localN`, or
    *  null when `localN` is not over this deck. `localN` is an Earth-local
    *  unit normal. */
@@ -38,6 +41,7 @@ export interface DeckSurface {
 }
 
 const decks = new Map<string, DeckSurface>();
+const isOn = (deck: DeckSurface, world: LandWorldId) => (deck.world ?? 'earth') === world;
 
 export function registerDeckSurface(deck: DeckSurface): () => void {
   decks.set(deck.id, deck);
@@ -55,10 +59,10 @@ export function unregisterDeckSurface(id: string): void {
  * `feet`, or −Infinity. With `feet` omitted every deck counts; the deck
  * `excludeId` (a boat asking what lies beside it) never does.
  */
-export function deckElevationAt(localN: Vec3, feet?: number, excludeId?: string): number {
+export function deckElevationAt(localN: Vec3, feet?: number, excludeId?: string, world: LandWorldId = 'earth'): number {
   let best = -Infinity;
   for (const deck of decks.values()) {
-    if (excludeId !== undefined && deck.id === excludeId) continue;
+    if (!isOn(deck, world) || (excludeId !== undefined && deck.id === excludeId)) continue;
     const h = deck.elevationAt(localN);
     if (h === null || h <= best) continue;
     if (feet !== undefined && feet < h - DECK_STEP_UP) continue;
@@ -76,11 +80,11 @@ export function isOverDeck(localN: Vec3, feet?: number): boolean {
  * Apply every deck's walls to a walker. Returns the corrected Earth-local
  * unit normal, or null when no wall touched them.
  */
-export function confineToDecks(localN: Vec3, feet: number, radius: number): Vec3 | null {
+export function confineToDecks(localN: Vec3, feet: number, radius: number, world: LandWorldId = 'earth'): Vec3 | null {
   let n = localN;
   let moved = false;
   for (const deck of decks.values()) {
-    if (!deck.confine) continue;
+    if (!deck.confine || !isOn(deck, world)) continue;
     const next = deck.confine(n, feet, radius);
     if (next) { n = next; moved = true; }
   }
@@ -88,17 +92,17 @@ export function confineToDecks(localN: Vec3, feet: number, radius: number): Vec3
 }
 
 /** How far (0..1) the camera may pull back from `from` towards `to`. */
-export function deckCameraReach(from: Vec3, to: Vec3, feet: number): number {
+export function deckCameraReach(from: Vec3, to: Vec3, feet: number, world: LandWorldId = 'earth'): number {
   let reach = 1;
   for (const deck of decks.values()) {
-    if (deck.cameraReach) reach = Math.min(reach, deck.cameraReach(from, to, feet));
+    if (deck.cameraReach && isOn(deck, world)) reach = Math.min(reach, deck.cameraReach(from, to, feet));
   }
   return reach;
 }
 
-/** True when any registered deck has walls (lets physics skip the pass). */
+/** True when any deck on the Earth has walls (lets physics skip the pass). */
 export function hasDeckWalls(): boolean {
-  for (const deck of decks.values()) if (deck.confine) return true;
+  for (const deck of decks.values()) if (deck.confine && isOn(deck, 'earth')) return true;
   return false;
 }
 

@@ -18,20 +18,21 @@
  * other. Every peer then keeps the older one (`standingStructures`): the
  * younger is not raised anywhere, and only its owner sees where it was.
  */
-import { EARTH_RADIUS, getEarthLocalSiteFrame, type Vec3 } from '@/lib/brain/earth';
+import { getEarthLocalSiteFrame, type Vec3 } from '@/lib/brain/earth';
 import { BAR_FORWARD_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
 import { BLANK_BAR_ID, FIRE_PIT_ID, JETTY_ID, getPrefab, isCarriedPrefab, type Prefab } from '@/lib/brain/prefabHouseCatalog';
 import { findJettySite, getVillageDockSite, travel, type JettySiteResult } from '@/lib/brain/sea/dockSite';
 import { WORKSHOP_CLEAR_M, workshopSite } from '@/lib/brain/npc/villageCraftYard';
 import { HUT_R, HUT_ROOF_R } from '@/lib/brain/npc/villageHomeShape';
 import { homeHutSpots } from '@/lib/brain/npc/villageHomeSlots';
+import { worldRadius, type LandWorldId } from '@/lib/brain/worldGround';
 import { isUnderRaven } from '@/lib/raven/ship/berth';
 import { WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
 import { joinLinks, normalToTangent } from '@/lib/world/landGrid';
 import { getPlotAtTangent, loadLandPlots, plotKind, tangentToCell, type LandPlot } from '@/lib/world/landPlots';
 import { buildingShape, isStructure, type BuildingShape } from '@/lib/world/structureShape';
 import {
-  fitToGround, normalToSite, siteToNormal, structureFrame, yawFacing,
+  fitToGround, normalToSite, pieceFrame, siteToNormal, structureFrame, yawFacing,
 } from '@/lib/world/structureFrame';
 
 /** Connected owned blocks a house needs. */
@@ -48,12 +49,16 @@ export interface PlacedStructure {
   localNormal?: Vec3;
   yaw: number;
   createdAt: number;
+  /** The world it stands on, when that is not the Earth; `localNormal` is then in that world's frame. */
+  world?: LandWorldId;
 }
 
 export interface StructureCheck {
   prefabId: string;
-  /** Earth-local unit direction of the middle of the building. */
+  /** Unit direction of the middle of the building, in the frame of its world (Earth-local on the Earth). */
   dir: Vec3;
+  /** The Earth when left out. */
+  world?: LandWorldId;
   yaw: number;
   actorId: string;
   /** Everything already placed. */
@@ -67,10 +72,10 @@ export type StructureVerdict = { ok: true } | { ok: false; reason: string };
 
 const no = (reason: string): StructureVerdict => ({ ok: false, reason });
 
-/** Metres over the ground between two Earth-local directions. */
-export function arcMetres(a: Vec3, b: Vec3): number {
+/** Metres over the ground between two directions of one world. */
+export function arcMetres(a: Vec3, b: Vec3, world: LandWorldId = 'earth'): number {
   const d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-  return Math.acos(Math.max(-1, Math.min(1, d))) * EARTH_RADIUS;
+  return Math.acos(Math.max(-1, Math.min(1, d))) * worldRadius(world);
 }
 
 let villageBar: Vec3 | null = null;
@@ -89,15 +94,15 @@ function isSpaced(prefabId: string): boolean {
 }
 
 /** Land blocks a building's walls stand on, on the land grid. */
-export function footprintCells(dir: Vec3, yaw: number, s: BuildingShape): { cx: number; cz: number }[] {
-  const frame = structureFrame(dir, yaw);
+export function footprintCells(dir: Vec3, yaw: number, s: BuildingShape, world: LandWorldId = 'earth'): { cx: number; cz: number }[] {
+  const frame = structureFrame(dir, yaw, world);
   const seen = new Map<string, { cx: number; cz: number }>();
   // Just inside the walls, so a wall on a block's edge doesn't need the next block.
   const w = s.halfW - 0.1, d = s.halfD - 0.1;
   const nr = Math.ceil(w * 2), nf = Math.ceil(d * 2);
   for (let i = 0; i <= nr; i++) {
     for (let j = 0; j <= nf; j++) {
-      const t = normalToTangent(siteToNormal(frame, -w + (2 * w * i) / nr, -d + (2 * d * j) / nf));
+      const t = normalToTangent(siteToNormal(frame, -w + (2 * w * i) / nr, -d + (2 * d * j) / nf), world);
       const c = tangentToCell(t.tx, t.tz);
       seen.set(`${c.cx}:${c.cz}`, c);
     }
@@ -144,7 +149,7 @@ function ownedCells(plots: readonly LandPlot[], ownerId: string): Map<string, { 
 function checkLand(q: StructureCheck, s: BuildingShape, label: string, minBlocks: number): StructureVerdict {
   const plots = q.plots ?? loadLandPlots();
   const own = ownedCells(plots, q.actorId);
-  const cells = footprintCells(q.dir, q.yaw, s);
+  const cells = footprintCells(q.dir, q.yaw, s, q.world);
   const off = cells.filter((c) => !own.has(`${c.cx}:${c.cz}`)).length;
   if (off > 0) {
     return no(`The whole ${label} must stand on your own land. ${off} of its ${cells.length} blocks ${off === 1 ? 'is' : 'are'} not yours yet; claim ${off === 1 ? 'it' : 'them'} with the Boundary Marker.`);
@@ -182,13 +187,13 @@ function checkPiece(q: StructureCheck, prefab: Prefab): StructureVerdict {
     return held.get(k);
   };
   const mine = (p?: LandPlot) => !!p && p.ownerId === q.actorId && plotKind(p) === 'private';
-  // Placed pieces are always drawn unturned, whatever yaw was saved.
-  const frame = structureFrame(q.dir, 0);
+  // On the Earth placed pieces are always drawn unturned, whatever yaw was saved.
+  const { frame } = pieceFrame(q.dir, q.yaw, q.world ?? 'earth');
   const w = prefab.width / 2, d = prefab.depth / 2;
   const nr = Math.ceil(prefab.width / PIECE_SAMPLE_M), nf = Math.ceil(prefab.depth / PIECE_SAMPLE_M);
   for (let i = 0; i <= nr; i++) {
     for (let j = 0; j <= nf; j++) {
-      const { tx, tz } = normalToTangent(siteToNormal(frame, -w + (2 * w * i) / nr, -d + (2 * d * j) / nf));
+      const { tx, tz } = normalToTangent(siteToNormal(frame, -w + (2 * w * i) / nr, -d + (2 * d * j) / nf), q.world);
       const here = holder(tx, tz);
       if (mine(here)) continue;
       if (here) {
@@ -204,13 +209,16 @@ function checkPiece(q: StructureCheck, prefab: Prefab): StructureVerdict {
   return { ok: true };
 }
 
+/** The world something stands on. */
+const on = (p: { world?: LandWorldId }): LandWorldId => p.world ?? 'earth';
+
 function checkSpacing(q: StructureCheck, label: string): StructureVerdict {
-  const village = villageLandmark(q.prefabId);
+  const village = on(q) === 'earth' ? villageLandmark(q.prefabId) : null;
   let nearest = village ? arcMetres(q.dir, village) : Infinity;
   let name = `the village ${label}`;
   for (const o of q.others) {
-    if (o.prefabId !== q.prefabId || o.placementId === q.ignoreId || !o.localNormal) continue;
-    const d = arcMetres(q.dir, o.localNormal);
+    if (o.prefabId !== q.prefabId || o.placementId === q.ignoreId || !o.localNormal || on(o) !== on(q)) continue;
+    const d = arcMetres(q.dir, o.localNormal, q.world);
     if (d < nearest) { nearest = d; name = `the next ${label}`; }
   }
   if (nearest >= LANDMARK_SPACING_M) return { ok: true };
@@ -228,6 +236,7 @@ export function underVillageBuilding(tx: number, tz: number): boolean {
 
 /** Does the village itself stand here: its bar, workshop, The Raven, or a villager's hut? */
 function hitsVillage(q: StructureCheck, s: BuildingShape): boolean {
+  if (on(q) !== 'earth') return false;
   const grid = getEarthLocalSiteFrame(WORLD_GRID_ORIGIN_ANCHOR);
   const bar = villageLandmark(BLANK_BAR_ID)!;
   if (hitsAnother({
@@ -251,12 +260,12 @@ function hitsVillage(q: StructureCheck, s: BuildingShape): boolean {
 
 /** Would the walls run through a building that already stands? */
 function hitsAnother(q: StructureCheck, s: BuildingShape): boolean {
-  const frame = structureFrame(q.dir, q.yaw);
+  const frame = structureFrame(q.dir, q.yaw, q.world);
   for (const o of q.others) {
-    if (o.placementId === q.ignoreId || !o.localNormal) continue;
+    if (o.placementId === q.ignoreId || !o.localNormal || on(o) !== on(q)) continue;
     const os = buildingShape(o.prefabId);
-    if (!os || arcMetres(q.dir, o.localNormal) > Math.hypot(s.halfW, s.halfD) + Math.hypot(os.halfW, os.halfD)) continue;
-    const of = structureFrame(o.localNormal, o.yaw);
+    if (!os || arcMetres(q.dir, o.localNormal, q.world) > Math.hypot(s.halfW, s.halfD) + Math.hypot(os.halfW, os.halfD)) continue;
+    const of = structureFrame(o.localNormal, o.yaw, o.world);
     const overlaps = (a: BuildingShape, af: typeof frame, b: BuildingShape, bf: typeof frame) => {
       for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) {
         const at = normalToSite(bf, siteToNormal(af, a.halfW * (i / 4 - 1), a.halfD * (j / 4 - 1)));
@@ -289,6 +298,7 @@ export function checkStructure(q: StructureCheck): StructureVerdict {
     return prefab && isLandBoundPiece(q.prefabId) ? checkPiece(q, prefab) : { ok: true };
   }
   if (q.prefabId === JETTY_ID) {
+    if (on(q) !== 'earth') return no('A jetty needs a shore, and there is no water here.');
     const spaced = checkSpacing(q, 'jetty');
     if (spaced.ok === false) return spaced;
     const found = jettySiteAt(q.dir, q.yaw);
@@ -314,7 +324,7 @@ export function checkStructure(q: StructureCheck): StructureVerdict {
   if (land.ok === false) return land;
   if (hitsVillage(q, s)) return no('A village building stands here.');
   if (hitsAnother(q, s)) return no('Another building already stands here.');
-  const { drop } = fitToGround(structureFrame(q.dir, q.yaw), s);
+  const { drop } = fitToGround(structureFrame(q.dir, q.yaw, q.world), s);
   if (drop > s.maxDropM) {
     return no(`The ground is too steep here (${drop.toFixed(1)} m from side to side). Find a flatter spot.`);
   }
@@ -334,7 +344,7 @@ export function crowdedOut<T extends PlacedStructure>(list: readonly T[]): Set<s
   const out = new Set<string>();
   const kept: T[] = [];
   for (const rec of list.filter((r) => isSpaced(r.prefabId) && r.localNormal).sort(elder)) {
-    const clash = kept.some((k) => k.prefabId === rec.prefabId && arcMetres(k.localNormal!, rec.localNormal!) < LANDMARK_SPACING_M);
+    const clash = kept.some((k) => k.prefabId === rec.prefabId && on(k) === on(rec) && arcMetres(k.localNormal!, rec.localNormal!, rec.world) < LANDMARK_SPACING_M);
     if (clash) out.add(rec.placementId); else kept.push(rec);
   }
   return out;

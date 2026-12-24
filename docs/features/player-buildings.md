@@ -44,6 +44,20 @@ owner can rename it later. Tap your building to move, refresh or delete it.
 - Two players who were apart may each build a bar or jetty within 800 m. Everyone then keeps the older
   one. The younger is not raised, and its owner sees its ghost with a note, to move or delete it.
 
+## On the Moon and the planets
+
+Every piece, the house and the bar can be built on your own land on the Moon, Cindra, Verdane and Nivara, in the same way.
+Only a jetty can't: there is no water. Portals stay on the Earth, and nothing can be dug.
+
+- A placement off the Earth carries `world`, and its directions are in that world's own frame (`src/lib/brain/worldGround.ts`),
+  which turns with its ground. Without `world` it is on the Earth, as every older record is.
+- The rules look at one world at a time: bars keep their 800 m from bars of the same world, and the village counts only on the Earth.
+- Pieces square up with the land blocks (`snapPieceDir`), walls on their lines. The blocks there are up to 3.25 m wide and a wall fills
+  2.5 m, so beside something already built the squares are its own: what is built closes up. A piece is lifted onto what lies under it (`piecesOverlap`).
+- Floors and walls hold whoever stands in that world's footing (`globeFooting`), and single pieces push walkers in the same frame.
+- They travel between players on a channel of their own (`world:placement:away`), so a player on an older version doesn't see them at
+  all, rather than on the Earth's ground. That player does not pass them on either.
+
 ## Outside walls
 
 Every stretch of outside wall is a panel (`exteriorPanels`): a house has five, a bar's long walls are split

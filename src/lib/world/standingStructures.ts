@@ -7,7 +7,8 @@
  * while apart) is missing everywhere at once.
  */
 import type { Vec3 } from '@/lib/brain/earth';
-import { getEarthLocalSiteFrame, getEarthPose, quatRotate } from '@/lib/brain/earth';
+import { getEarthLocalSiteFrame } from '@/lib/brain/earth';
+import type { LandWorldId } from '@/lib/brain/worldGround';
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { isPeerMuted } from '@/lib/brain/mutedPeersStore';
 import { placementLocalDir } from '@/lib/world/placementController';
@@ -45,7 +46,8 @@ export function standingStructures(opts: { visibleOnly?: boolean } = {}): Locate
 }
 
 /** Would this building stand over a tree bees live in? */
-function coversHive(q: { prefabId: string; dir: Vec3; yaw: number }): boolean {
+function coversHive(q: { prefabId: string; dir: Vec3; yaw: number; world?: LandWorldId }): boolean {
+  if (q.world && q.world !== 'earth') return false;
   const s = buildingShape(q.prefabId);
   if (!s) return false;
   const frame = structureFrame(q.dir, q.yaw);
@@ -59,17 +61,9 @@ function coversHive(q: { prefabId: string; dir: Vec3; yaw: number }): boolean {
 
 /** The placement rules against everything that stands now. */
 export function checkStructureHere(q: {
-  prefabId: string; dir: Vec3; yaw: number; actorId: string; ignoreId?: string;
+  prefabId: string; dir: Vec3; yaw: number; actorId: string; ignoreId?: string; world?: LandWorldId;
 }): StructureVerdict {
   if (!isStructure(q.prefabId)) return checkStructure({ ...q, others: [] });
   if (coversHive(q)) return { ok: false, reason: "The bees' tree stands here. Build a little way off." };
   return checkStructure({ ...q, others: standingStructures() });
-}
-
-/** Earth-local direction of a live world point. */
-export function worldPointToDir(p: Vec3): Vec3 {
-  const pose = getEarthPose();
-  const d = [p[0] - pose.center[0], p[1] - pose.center[1], p[2] - pose.center[2]];
-  const r = Math.hypot(d[0], d[1], d[2]) || 1;
-  return quatRotate(pose.invSpinQuat, [d[0] / r, d[1] / r, d[2] / r]);
 }

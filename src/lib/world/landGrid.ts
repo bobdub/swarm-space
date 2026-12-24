@@ -21,57 +21,24 @@
  * its own world's frame, which turns with its ground; `gridToWorldPoint`
  * takes them out into the scene.
  */
+import { EARTH_RADIUS, getEarthLocalSiteFrame, getEarthPose, type EarthPose, type Vec3 } from '@/lib/brain/earth';
 import {
-  EARTH_RADIUS, MOON_RADIUS, getEarthLocalSiteFrame, getEarthPose, type EarthPose, type Vec3,
-} from '@/lib/brain/earth';
-import {
-  EARTH_FRAME, earthLocalPointToWorld, fromFrame, toFrame, worldToEarthLocal, type Frame,
-} from '@/lib/brain/footing';
-import { groundElevationAt } from '@/lib/brain/groundHeight';
-import { MOON_REACH_M, moonFrame, moonGroundAt } from '@/lib/brain/moon';
-import { PLANETS, PLANET_REACH_M, planetFrame, type PlanetId } from '@/lib/brain/planets';
+  LAND_WORLDS, drawnGroundRadius, pointToScene, worldRadius, type LandWorldId,
+} from '@/lib/brain/worldGround';
 import { sampleSurfaceLift } from '@/lib/brain/surfaceProfile';
 import { WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
 import { getLandClaim } from '@/lib/world/landClaimsStore';
 import { PLOT_CELL, getPlotAtCell, tangentToCell, type LandPlot } from '@/lib/world/landPlots';
 
+export {
+  LAND_WORLDS, drawnGroundRadius, landUnder, landWorldFrame, landWorldName, type LandWorldId,
+} from '@/lib/brain/worldGround';
+
 export interface LandFace { normal: Vec3; right: Vec3; forward: Vec3 }
 type Cell = { cx: number; cz: number };
 
-/** Faces of one world. */
+/** Faces of one world: world k of `LAND_WORLDS` has faces 12k to 12k + 11. */
 export const LAND_FACE_COUNT = 12;
-
-export type LandWorldId = 'earth' | 'moon' | PlanetId;
-/** World k has faces 12k to 12k + 11. Never change the order: every signed claim depends on it. */
-export const LAND_WORLDS: readonly LandWorldId[] = ['earth', 'moon', 'cindra', 'verdane', 'nivara'];
-
-interface Ground {
-  /** As said in the middle of a sentence. */
-  called: string;
-  radius: number;
-  /** Its land goes this far up (m over `radius`): a point above it is over no land of it. */
-  reach: number;
-  /** Height (m over `radius`) of the drawn ground. */
-  drawn(n: Vec3): number;
-  /** Its frame, Earth-local. */
-  frame(pose: EarthPose): Frame;
-}
-const planet = (id: PlanetId): Ground => ({
-  called: PLANETS[id].name, radius: PLANETS[id].radius, reach: PLANET_REACH_M,
-  drawn: PLANETS[id].globe.groundAt, frame: (pose) => planetFrame(id, pose),
-});
-const GROUND: Record<LandWorldId, Ground> = {
-  earth: { called: 'the Earth', radius: EARTH_RADIUS, reach: Infinity, drawn: (n) => groundElevationAt(n), frame: () => EARTH_FRAME },
-  moon: { called: 'the Moon', radius: MOON_RADIUS, reach: MOON_REACH_M, drawn: moonGroundAt, frame: moonFrame },
-  cindra: planet('cindra'),
-  verdane: planet('verdane'),
-  nivara: planet('nivara'),
-};
-export const landWorldName = (id: LandWorldId): string => GROUND[id].called;
-export const landWorldFrame = (id: LandWorldId, pose: EarthPose = getEarthPose()): Frame => GROUND[id].frame(pose);
-
-/** Metres from the middle of its world to the drawn ground, in a direction of that world's frame. */
-export const drawnGroundRadius = (n: Vec3, world: LandWorldId): number => GROUND[world].radius + GROUND[world].drawn(n);
 
 /**
  * How far out (m) the sheets of a world are laid. The Earth's follow its
@@ -79,7 +46,7 @@ export const drawnGroundRadius = (n: Vec3, world: LandWorldId): number => GROUND
  * cliffs and crater walls are too steep to number blocks by.
  */
 const sheetRadius = (n: Vec3, world: LandWorldId): number =>
-  (world === 'earth' ? EARTH_RADIUS + sampleSurfaceLift(n) : GROUND[world].radius);
+  (world === 'earth' ? EARTH_RADIUS + sampleSurfaceLift(n) : worldRadius(world));
 /** Metres from the middle of its world to the ground as the land grid has it. */
 const landRadius = (n: Vec3, world: LandWorldId): number =>
   (world === 'earth' ? sheetRadius(n, world) : drawnGroundRadius(n, world));
@@ -141,18 +108,6 @@ export const landWorldOfBlock = (cx: number): LandWorldId => landWorldOfTangent(
 /** The middle of a world's first face: the village on the Earth, the north pole elsewhere. */
 export const landWorldHome = (world: LandWorldId): Vec3 => landFaces()[LAND_WORLDS.indexOf(world) * LAND_FACE_COUNT].normal;
 
-/** The world whose land is under a point of the scene, and which way it lies there in that world's frame. */
-export function landUnder(point: Vec3, pose: EarthPose = getEarthPose()): { world: LandWorldId; n: Vec3 } {
-  const p = worldToEarthLocal(point, pose);
-  for (const world of LAND_WORLDS) {
-    if (world === 'earth') continue;
-    const { radius, reach, frame } = GROUND[world];
-    const c = toFrame(frame(pose), p);
-    if (Math.hypot(...c) < radius + reach) return { world, n: unit(c) };
-  }
-  return { world: 'earth', n: unit(p) };
-}
-
 /** The face a spot belongs to: the one whose middle is nearest. */
 export function landFaceAt(n: Vec3, world: LandWorldId = 'earth'): number {
   const all = landFaces();
@@ -195,8 +150,8 @@ export function normalToTangent(n: Vec3, world: LandWorldId = 'earth'): { tx: nu
 }
 
 /** The face whose block lines run past `n`, for squaring a building up with its land. */
-export function landFrameAt(n: Vec3): LandFace {
-  return landFaces()[landFaceOfTangent(normalToTangent(n).tx)];
+export function landFrameAt(n: Vec3, world: LandWorldId = 'earth'): LandFace {
+  return landFaces()[landFaceOfTangent(normalToTangent(n, world).tx)];
 }
 
 /** The direction at a grid position, on a sphere `r` metres round. */
@@ -216,24 +171,24 @@ function directionAt(tx: number, tz: number, r: number): Vec3 {
 
 /** Quick direction of a grid position, ignoring the terrain: for distances and views. */
 export function tangentDirection(tx: number, tz: number): Vec3 {
-  return directionAt(tx, tz, GROUND[landWorldOfTangent(tx)].radius);
+  return directionAt(tx, tz, worldRadius(landWorldOfTangent(tx)));
 }
 
 /** Metres in a straight line between two directions of one world (the Earth, unless named), at sea level. */
 export function chordMetres(a: Vec3, b: Vec3, world: LandWorldId = 'earth'): number {
-  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * GROUND[world].radius;
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * worldRadius(world);
 }
 
 /** Metres over the ground between two directions of one world. */
 export function groundMetres(a: Vec3, b: Vec3, world: LandWorldId): number {
-  return Math.acos(Math.max(-1, Math.min(1, dot(a, b)))) * GROUND[world].radius;
+  return Math.acos(Math.max(-1, Math.min(1, dot(a, b)))) * worldRadius(world);
 }
 
 /** Share of a world's surface its flat sheets come to: each leans away from the ground towards its rim. */
 const SHEET_SHARE = 0.9;
 /** Blocks there are on a world with no water. */
 export const blocksOnWorld = (world: LandWorldId): number =>
-  Math.round((4 * Math.PI * GROUND[world].radius ** 2 * SHEET_SHARE) / PLOT_CELL ** 2);
+  Math.round((4 * Math.PI * worldRadius(world) ** 2 * SHEET_SHARE) / PLOT_CELL ** 2);
 
 /**
  * Inverse of `normalToTangent`: the point on the visible ground (plus
@@ -242,7 +197,7 @@ export const blocksOnWorld = (world: LandWorldId): number =>
  */
 export function tangentToSurfaceLocal(tx: number, tz: number, extraLift = 0): Vec3 {
   const world = landWorldOfTangent(tx);
-  let r = GROUND[world].radius;
+  let r = worldRadius(world);
   let n = directionAt(tx, tz, r);
   // The radius depends on the terrain at the point, so settle it: at once on
   // the flat, in a few more passes on a beach.
@@ -258,7 +213,7 @@ export function tangentToSurfaceLocal(tx: number, tz: number, extraLift = 0): Ve
 
 /** The same point in the scene, whichever world it is on. */
 export function gridToWorldPoint(tx: number, tz: number, extraLift = 0, pose: EarthPose = getEarthPose()): Vec3 {
-  return earthLocalPointToWorld(fromFrame(GROUND[landWorldOfTangent(tx)].frame(pose), tangentToSurfaceLocal(tx, tz, extraLift)), pose);
+  return pointToScene(tangentToSurfaceLocal(tx, tz, extraLift), landWorldOfTangent(tx), pose);
 }
 
 /** Exact direction of a grid position. */
@@ -274,7 +229,7 @@ export function blockExists(cx: number, cz: number): boolean {
   const face = landFaceOfTangent((cx + 0.5) * PLOT_CELL);
   if (face === 0) return true;
   if (face < 0 || face >= landFaces().length) return false;
-  const world = landWorldOfFace(face), { radius } = GROUND[world];
+  const world = landWorldOfFace(face), radius = worldRadius(world);
   const x = (cx + 0.5) * PLOT_CELL - face * FACE_SPAN_M, z = (cz + 0.5) * PLOT_CELL;
   if (Math.hypot(x, z) > radius * 0.7) return false;
   // Its middle is on the face, or within half a block's diagonal of it.

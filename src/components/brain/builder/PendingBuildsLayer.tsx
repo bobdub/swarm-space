@@ -43,13 +43,14 @@ import {
   hydratePendingBuilds,
   type PendingBuild,
 } from '@/lib/world/pendingBuildsStore';
-import { placePrefabAtHit } from '@/lib/world/placementController';
+import { placePrefabAtHit, standingFrame } from '@/lib/world/placementController';
+import { dirToScene, groundToScene } from '@/lib/brain/worldGround';
 import { recordLocalPlacement, type PlacementRecord } from '@/lib/world/worldPlacementsStore';
 import { checkStructureHere } from '@/lib/world/standingStructures';
 import { buildingShape, isStructure } from '@/lib/world/structureShape';
-import { structureFrame } from '@/lib/world/structureFrame';
+import { pieceFrame } from '@/lib/world/structureFrame';
 import { BucketModel, isBucket } from '@/components/world/BucketModel';
-import { StructureGhost, orientStructure } from '@/components/world/StructureGhost';
+import { StructureGhost, orientSite, orientStructure } from '@/components/world/StructureGhost';
 import { canBuildAtWorldPoint } from '@/lib/world/landPermissions';
 import { ownsPendingBuild } from '@/lib/world/buildOwnership';
 import { getActiveUniverse, subscribePlacements } from '@/lib/world/worldPlacementsStore';
@@ -77,6 +78,7 @@ function surfaceRadiusFor(localDir: Vec3): number {
 
 function worldPosFor(rec: PendingBuild): Vec3 {
   const pose = getEarthPose();
+  if (rec.world) return groundToScene(rec.localDir, rec.world, SURFACE_CLEARANCE + (rec.upOffset ?? 0), pose);
   const wd = quatRotate(pose.spinQuat, rec.localDir);
   const radius = surfaceRadiusFor(rec.localDir) + (rec.upOffset ?? 0);
   return [
@@ -135,7 +137,7 @@ function PendingGhost({ record, selfId, onBuilt }: {
     if (!group || !prefab) return;
 
     const pose = getEarthPose();
-    const wd = quatRotate(pose.spinQuat, record.localDir);
+    const wd = dirToScene(record.localDir, record.world ?? 'earth', pose);
     const pos = worldPosFor(record);
     group.position.set(pos[0], pos[1], pos[2]);
 
@@ -149,7 +151,8 @@ function PendingGhost({ record, selfId, onBuilt }: {
     );
     const yawQ = new THREE.Quaternion().setFromAxisAngle(up, record.yaw ?? 0);
     group.quaternion.copy(yawQ).multiply(base);
-    if (structure) orientStructure(group, record.localDir, record.yaw ?? 0);
+    if (structure) orientStructure(group, record.localDir, record.yaw ?? 0, record.world);
+    else if (record.world) orientSite(group, pieceFrame(record.localDir, record.yaw ?? 0, record.world).frame);
 
     // Proximity gate for the prompt.
     const body = selfId ? getBrainPhysics().getBody(selfId) : undefined;
@@ -205,7 +208,7 @@ function PendingGhost({ record, selfId, onBuilt }: {
       }
     }
     const fits = checkStructureHere({
-      prefabId: record.prefabId, dir: record.localDir, yaw: record.yaw ?? 0, actorId: selfId,
+      prefabId: record.prefabId, dir: record.localDir, yaw: record.yaw ?? 0, actorId: selfId, world: record.world,
     });
     if (fits.ok === false) {
       setBlocked(fits.reason);
@@ -221,16 +224,17 @@ function PendingGhost({ record, selfId, onBuilt }: {
       completedRef.current = false;
       return;
     }
-    // A building stands on the exact spot that was checked, not on one read
-    // back from a moving world point.
-    const frame = structure ? structureFrame(record.localDir, 0) : null;
+    // A building, and anything off the Earth, stands on the exact spot that
+    // was checked, not on one read back from a moving world point.
+    const frame = structure || record.world
+      ? standingFrame(record.prefabId, record.localDir, record.yaw ?? 0, record.world ?? 'earth') : null;
     const handle = placePrefabAtHit({
       hitPoint: pos,
       prefabId: record.prefabId,
       actorId: selfId ?? 'local',
       yaw: record.yaw ?? 0,
       upOffset: record.upOffset ?? 0,
-      ...(frame ? { localNormal: frame.normal, localForward: frame.forward, localRight: frame.right } : null),
+      ...frame,
     });
     if (!handle) {
       setBlocked('That piece could not be raised here.');
