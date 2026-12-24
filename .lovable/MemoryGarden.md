@@ -2046,3 +2046,8 @@ After tending: every payment and Credits record is stamped from the network cloc
 Before tending: the caretaker said the village was still too close to the bar and asked for it to stand where their screenshot showed. The first move had read that picture only as a mood. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: the picture was matched to the ground by its coastline, the volcano, one boulder and six flowers, which put it on the north-east shore. The village plot now covers that spot, and its springs, woods and game lie on the inland side. Crafters use the wild boulders and grass that grow round it. Boundary, stated plainly: the grass there runs down to the beach, so the middle of the village is about 25 m inland of where the picture was taken, with the fence's sea corner on the sand just above the highest tide.
+
+## December 24, 2026 — A shelf for what was made elsewhere
+Before tending: the caretaker asked for a place inside a project's Brain where its people can show the sites and creations they made outside it, with the owner deciding who may add to it. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: a project's builder panel has an App Store. An app is a link that opens its own tab, or an embed that opens in the panel as the Lab does. The owner gives and takes back permission with a switch, and what someone already added stays until it is removed. Boundary, stated plainly: sharing was tried in tests with made-up players, not between two real devices; and many sites refuse to be shown inside another page, which can't be told beforehand.

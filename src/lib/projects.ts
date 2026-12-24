@@ -525,6 +525,18 @@ export async function removeProjectMember(
     if (user.id === userId) noteProjectLeft(user.id, projectId);
     else noteGuestRevoked(user.id, projectId, userId);
   }
+  if (user.id === project.owner) {
+    // Whoever is taken out can no longer add to the project's App Store.
+    try {
+      const { listAppEditors, setAppEditor } = await import("./remix/projectAppsStore");
+      if (listAppEditors(projectId, project.owner).includes(userId)) {
+        const revoked = await setAppEditor(updatedProject, userId, false);
+        if (revoked.ok === false) console.warn("[projects] App Store permission not removed:", revoked.reason);
+      }
+    } catch (error) {
+      console.warn("[projects] App Store permission not removed", error);
+    }
+  }
   // A removed guest of a private project still gets this last copy, so their
   // device sees they are no longer a member and drops the project.
   void broadcastProjectChange(updatedProject, [userId]);
