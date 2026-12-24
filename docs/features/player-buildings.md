@@ -14,6 +14,17 @@ Costs, mass, curvature basin, water resistance and flammability are all derived 
 (`constituents` in `prefabHouseCatalog.ts`). `solidFraction` is the share of a building's box that is
 material, so a house does not weigh as a solid block; `extraGoods` are gathered goods on top.
 
+## Single pieces
+
+Foundations, floors, walls, doors, windows, roofs, the Trading Stand and Lab builds go only on
+your own land, edge to edge (`checkPiece` in `structureRules.ts`). A piece may lie up to 0.2 m over the line
+onto free ground, so a wall can stand on your border, but not onto public land or another player's. The ghost
+turns red and says why. The same check runs when you place, when you finish the build and when you move a
+piece. Pieces built before this rule stay where they are; their owner can remove them, or move them onto
+owned land. Tools and other carried things may be put down anywhere.
+
+A Fire Pit may also go on free ground, where it lasts 3 in-game days (see [fire pits](fire-pits.md)).
+
 ## Building
 
 Pick the building and a ghost squares itself up with the land blocks, door towards you. The turn buttons

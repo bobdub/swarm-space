@@ -578,5 +578,14 @@ export function getPrefab(id: string): Prefab | undefined {
   return RUNTIME.get(id) ?? BY_ID[id];
 }
 
+/**
+ * Carried in the hand (tools, salt) rather than built in place. The Fire Pit
+ * and the Trading Stand sit in the Tools tab but are built.
+ */
+export function isCarriedPrefab(prefab: Pick<PrefabSpec, 'id' | 'sectionId'>): boolean {
+  return prefab.id !== FIRE_PIT_ID && prefab.id !== TRADING_STAND_ID
+    && (prefab.sectionId === 'tools' || prefab.sectionId === 'consumables');
+}
+
 /** Test seam — exposes the periodic guardrail without importing privates. */
 export function _periodicSymbolsForTest(): Set<string> { return PERIODIC_SYMBOLS; }

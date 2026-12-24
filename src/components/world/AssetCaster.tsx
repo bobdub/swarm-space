@@ -39,6 +39,7 @@ import {
   setCastYawSilent,
   updateCastHit,
   rotateCast,
+  setCastCommitter,
   confirmCast,
   clearPendingCast,
   type PendingCast,
@@ -51,7 +52,7 @@ import { BucketModel, isBucket } from '@/components/world/BucketModel';
 import { buildingShape, isStructure } from '@/lib/world/structureShape';
 import { gridAlignedYaw, snapStructureDir, yawFacing } from '@/lib/world/structureFrame';
 import { checkStructureHere } from '@/lib/world/standingStructures';
-import { jettySiteAt, type StructureVerdict } from '@/lib/world/structureRules';
+import { isLandBoundPiece, jettySiteAt, type StructureVerdict } from '@/lib/world/structureRules';
 import { StructureGhost, orientStructure } from '@/components/world/StructureGhost';
 import { EarthLocalGroup, JettyMesh } from '@/components/brain/sea/JettyMesh';
 import { getBuilderTopView } from '@/lib/brain/builderCameraStore';
@@ -152,6 +153,8 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
   // facing the player, and say why a spot won't do before anything is placed.
   const castPrefabId = (cast?.payload as { prefabId?: string } | undefined)?.prefabId ?? '';
   const structureId = cast?.kind === 'prefab' && isStructure(castPrefabId) ? castPrefabId : null;
+  // Every other built piece only has to stand on the player's own land.
+  const ruledId = structureId ?? (cast?.kind === 'prefab' && isLandBoundPiece(castPrefabId) ? castPrefabId : null);
   const structureShape = structureId ? buildingShape(structureId) : null;
   /** The way the player faces (Earth-local) while the ghost follows them. */
   const facingRef = useRef<Vec3 | null>(null);
@@ -164,8 +167,8 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
     return structureShape ? gridAlignedYaw(dir, turned) : turned;
   };
 
-  const structureVerdict = (dir: Vec3): StructureVerdict => (structureId && selfId
-    ? checkStructureHere({ prefabId: structureId, dir, yaw: structureYaw(dir), actorId: selfId, ignoreId: movingId })
+  const structureVerdict = (dir: Vec3): StructureVerdict => (ruledId && selfId
+    ? checkStructureHere({ prefabId: ruledId, dir, yaw: structureYaw(dir), actorId: selfId, ignoreId: movingId })
     : { ok: true });
 
   // Convert a world-space hit on the shell into an Earth-local unit dir.
@@ -488,6 +491,9 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
         if (structureId) {
           const yaw = structureYaw(commitDir);
           orientStructure(ghostRef.current, ld, yaw);
+        }
+        if (ruledId) {
+          const yaw = structureYaw(commitDir);
           const key = `${commitDir.map((v) => v.toFixed(7)).join()}|${yaw.toFixed(3)}`;
           const since = clock.elapsedTime - checkedRef.current.at;
           if (key !== checkedRef.current.key && (since < 0 || since >= STRUCTURE_CHECK_S)) {
@@ -505,14 +511,15 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
     if (isBucket(castPrefabId)) return <BucketModel opacity={0.6} glow={0.35} />;
     if (cast.ghost.kind === 'box') {
       const { w, h, d, color } = cast.ghost;
+      const tint = verdict?.ok === false ? '#ef4444' : color;
       return (
         <mesh position={[0, h / 2, 0]} castShadow>
           <boxGeometry args={[w, h, d]} />
           <meshStandardMaterial
-            color={color}
+            color={tint}
             transparent
             opacity={0.55}
-            emissive={color}
+            emissive={tint}
             emissiveIntensity={0.35}
           />
         </mesh>
@@ -532,6 +539,11 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
       </mesh>
     );
   }, [cast, castPrefabId, structureId, verdict]);
+
+  // The Place button above the scene commits through the same check.
+  const commitRef = useRef<() => void>(confirmCast);
+  const casting = !!cast;
+  useEffect(() => (casting ? setCastCommitter(() => commitRef.current()) : undefined), [casting]);
 
   if (!cast) return null;
 
@@ -561,7 +573,7 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
   const commitCast = () => {
     const dir = targetDirRef.current ?? localDirRef.current;
     if (dir) setCastHitSilent(localDirToWorldHit(dir), !!cast.isPositioned);
-    if (dir && structureId) {
+    if (dir && ruledId) {
       // Refused here, the ghost stays in hand to try another spot.
       const v = structureVerdict(dir);
       setVerdict(v);
@@ -569,11 +581,14 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
         toast.error(v.reason, { id: 'structure-placement' });
         return;
       }
+    }
+    if (dir && structureId) {
       setCastYawSilent(structureYaw(dir));
       setCastUpOffset(0);
     }
     confirmCast();
   };
+  commitRef.current = commitCast;
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
     e.stopPropagation();
     draggingRef.current = true;

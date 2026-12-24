@@ -118,12 +118,14 @@ import {
   setPendingCast,
   clearPendingCast,
   confirmCast,
+  requestCastCommit,
   rotateCast,
   getPendingCast,
   subscribeCast,
   type PendingCast,
 } from '@/lib/world/assetCaster';
-import { BLANK_BAR_ID, getPrefab } from '@/lib/brain/prefabHouseCatalog';
+import { BLANK_BAR_ID, FIRE_PIT_ID, getPrefab } from '@/lib/brain/prefabHouseCatalog';
+import { FIRE_PIT_DAYS, isOwnGround } from '@/lib/world/firePitLife';
 import { canBuildAtWorldPoint, canClearAtWorldPoint } from '@/lib/world/landPermissions';
 import { movedPlacementHandle, placementLocalDir, placementWorldPoint } from '@/lib/world/placementController';
 import { ownsPlacement } from '@/lib/world/buildOwnership';
@@ -2741,6 +2743,11 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
             return;
           }
         }
+        const fits = checkStructureHere({ prefabId: id, dir: worldPointToDir(hit), yaw, actorId: selfId });
+        if (fits.ok === false) {
+          toast.error(fits.reason);
+          return;
+        }
         // Placing does not raise the piece — it stages a private ghost the
         // owner then builds by press-and-hold. Materials are spent, and
         // the lattice written, only at the end of that hold.
@@ -2758,7 +2765,9 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           yaw,
           upOffset: upOffset ?? 0,
         });
-        toast(`${prefab.label} ready — walk over and hold to build.`);
+        toast(`${prefab.label} ready — walk over and hold to build.`, id === FIRE_PIT_ID && !isOwnGround(localDir, selfId)
+          ? { description: `Off your own land it lasts ${FIRE_PIT_DAYS} in-game days.` }
+          : undefined);
         builder.selectPrefab(null);
         // The item is down — drop out of Builder Mode so the grid goes
         // with the ghost instead of lingering over the world.
@@ -3212,7 +3221,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
             </button>
             <button
               type="button"
-              onClick={() => confirmCast()}
+              onClick={() => requestCastCommit()}
               className="h-7 rounded-full bg-primary px-3 text-[11px] font-semibold text-primary-foreground hover:bg-primary/90"
             >
               Place

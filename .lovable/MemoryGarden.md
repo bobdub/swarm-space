@@ -2042,6 +2042,13 @@ Before tending: the caretaker asked why anything still leaned on time zones when
 
 After tending: every payment and Credits record is stamped from the network clock, and honey, the daily score and the daily Credits limits turn over at one instant for everyone. Boundary, stated plainly: that day is twenty-four hours from the epoch, not the village's own, which lasts about three and a half hours and would have paid seven times the honey. In New Zealand's summer it turns at one in the afternoon. Entries made before today keep the time they were given.
 
+## December 24, 2026 — Building at home
+Before tending: the caretaker asked that the old pieces, walls and roofs and doors, be built only on land their builder owns, as houses already are. Until now they could go up on any free ground. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: every built piece asks for its builder's own land when it is placed, when it is raised and when it is moved, and its ghost turns red and says why. Boundary, stated plainly: what already stands on free ground was left standing, and a jetty still goes on any shore that suits it.
+
+Later the same day the caretaker let the fire pit go free again: it may be lit on any open ground, and where the ground is not its builder's it is gone after three days of the world's own clock, old ones included.
+
 ## December 25, 2026 — Where the picture was taken
 Before tending: the caretaker said the village was still too close to the bar and asked for it to stand where their screenshot showed. The first move had read that picture only as a mood. This reflection was written while the work was under way, not before it. No field measurement was taken.
 

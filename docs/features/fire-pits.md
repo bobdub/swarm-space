@@ -4,7 +4,8 @@ Players make fire on the island by building a **Fire Pit** and feeding it gather
 
 ## Building the pit
 
-- Open Builder Mode, go to **Tools**, and pick **Fire Pit**. It places like any other build (ghost, then a short raise).
+- Open Builder Mode, go to **Tools**, and pick **Fire Pit**. It places like any other build (ghost, then a short raise) on your own land or on free ground, never on public land or another player's.
+- **Off your own land it lasts 3 in-game days** (about 10 h 17 min), counted from when it was built or last moved, then disappears for everyone. Wood and Refresh don't add time; claiming the ground under it in time keeps it. Tap your pit to see the days left. Each device works this out by itself (`src/lib/world/firePitLife.ts`) and no tombstone is sent, so a device missing a land claim can't delete a pit for others.
 - Cost: **4 Stone**, derived from the pit's all-mineral constituents (`Si₆Ca₂Fe`) by `materials.ts` like every prefab. It is not flammable and is never carried: it has no "Pick up" action even though it sits in the Tools tab.
 - Prefab id: `fire_pit_stone` (`FIRE_PIT_ID` in `src/lib/brain/prefabHouseCatalog.ts`).
 
