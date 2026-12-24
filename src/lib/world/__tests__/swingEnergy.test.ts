@@ -51,6 +51,12 @@ describe('player swing energy', () => {
     expect(dig(shovel, 'soil').cut).toBe(true);
   });
 
+  it('each layer of a hole gives way to its own tool', () => {
+    for (const id of ['dirt', 'mixed_earth']) expect(dig(shovel, id).cut, id).toBe(true);
+    for (const id of ['bedrock', 'coal', 'oil', 'mixed_minerals']) expect(dig(pick, id).cut, id).toBe(true);
+    expect(dig(getToolAny('tool_pick_prospector')!, 'gold').cut).toBe(true);
+  });
+
   it('hard shells still refuse', () => {
     // A Stone Pick still bounces off the Gold Vein: that takes the Prospector's Pick.
     expect(dig(pick, 'gold').cut).toBe(false);

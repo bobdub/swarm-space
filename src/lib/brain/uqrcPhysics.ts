@@ -544,7 +544,7 @@ export class UqrcPhysics {
 
   /** What holds a walker's feet: the ground, water or a deck, or the floor of a dug hole. */
   private supportFor(b: Body, n: [number, number, number], feet: number): number {
-    // Holes are saved on this device, so only its own player stands in them.
+    // Everyone else is placed by their own device, so only the local player is held here.
     if (b.kind !== 'self' || !this.pits) return supportElevationAt(n, feet);
     const pit = pitStandAt(this.pits, n, feet, this.pitHeld.get(b.id) ?? null);
     if (pit?.held) this.pitHeld.set(b.id, pit.cellKey);

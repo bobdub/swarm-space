@@ -96,12 +96,8 @@ function toBuffer(view: Uint8Array): ArrayBuffer {
   return copy.buffer;
 }
 
-/** Sign with the identity key (base64 PKCS#8 P-256) and its public key (base64). */
-export async function signLandClaim(
-  unsigned: UnsignedLandClaim,
-  privateKey: string,
-  publicKey: string,
-): Promise<LandClaim> {
+/** Sign bytes with the identity key (base64 PKCS#8 P-256). Returns the signature in base64. */
+export async function signWithIdentity(bytes: Uint8Array, privateKey: string): Promise<string> {
   const key = await crypto.subtle.importKey(
     'pkcs8',
     base64ToArrayBuffer(privateKey),
@@ -109,12 +105,38 @@ export async function signLandClaim(
     false,
     ['sign'],
   );
-  const signature = await crypto.subtle.sign(
-    { name: 'ECDSA', hash: 'SHA-256' },
-    key,
-    toBuffer(signingPayload(unsigned)),
-  );
-  return { ...unsigned, signerPublicKey: publicKey, signature: arrayBufferToBase64(signature) };
+  return arrayBufferToBase64(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, toBuffer(bytes)));
+}
+
+/** True when `publicKey` is `ownerId`'s own and it signed these bytes. */
+export async function signedByOwner(
+  bytes: Uint8Array,
+  signature: string,
+  publicKey: string,
+  ownerId: string,
+): Promise<boolean> {
+  try {
+    if ((await computeUserId(publicKey)) !== ownerId) return false;
+    const key = await importVerifyKey(publicKey);
+    return await crypto.subtle.verify(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      key,
+      base64ToArrayBuffer(signature),
+      toBuffer(bytes),
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Sign with the identity key (base64 PKCS#8 P-256) and its public key (base64). */
+export async function signLandClaim(
+  unsigned: UnsignedLandClaim,
+  privateKey: string,
+  publicKey: string,
+): Promise<LandClaim> {
+  const signature = await signWithIdentity(signingPayload(unsigned), privateKey);
+  return { ...unsigned, signerPublicKey: publicKey, signature };
 }
 
 async function importVerifyKey(publicKey: string): Promise<CryptoKey> {
@@ -149,18 +171,7 @@ export function isLandClaimShape(v: unknown): v is LandClaim {
 /** A claim is valid when its key hashes to the owner id and the signature verifies. */
 export async function verifyLandClaim(value: unknown): Promise<boolean> {
   if (!isLandClaimShape(value)) return false;
-  try {
-    if ((await computeUserId(value.signerPublicKey)) !== value.ownerId) return false;
-    const key = await importVerifyKey(value.signerPublicKey);
-    return await crypto.subtle.verify(
-      { name: 'ECDSA', hash: 'SHA-256' },
-      key,
-      base64ToArrayBuffer(value.signature),
-      toBuffer(signingPayload(value)),
-    );
-  } catch {
-    return false;
-  }
+  return signedByOwner(signingPayload(value), value.signature, value.signerPublicKey, value.ownerId);
 }
 
 // ── Ordering ────────────────────────────────────────────────────────────
