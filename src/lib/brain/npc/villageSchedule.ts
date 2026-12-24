@@ -12,8 +12,8 @@
  * What it does is decided by its needs (`villageNeeds.ts`): thirst,
  * hunger and fatigue rise and fall through its solar day, and it drinks
  * at a spring when thirsty, eats at home when hungry, works (personality
- * picks the work, hunger turns it toward food), strolls round the whole
- * village once a day, gathers in the village circle at twilight and is
+ * picks the work, hunger turns it toward food), strolls once a day
+ * (round the whole village one day, over the home island the next), gathers in the village circle at twilight and is
  * home in bed before it is dark. Until its home is finished it owes it
  * time (`buildSteps`): turning raw stock into a home material at the
  * workshop and then building at home
@@ -52,6 +52,7 @@ import { alongPath, isClear, outsideBar, routeAround, type PathPoint } from './v
 import {
   VILLAGE_CENTRE, VILLAGE_HALF_M, VILLAGE_RANGE_M, fromVillageCentre, outwardFrom,
 } from './villageSite';
+import { ISLAND_WEDGES, islandSpot, strollable } from './homeIsland';
 import type { NpcDrive, PersonalitySeed } from './npcTypes';
 import {
   EVENING_CRAFT_H, EVENING_BUILD_H, NEED_STEP_H, NIGHT_REST_H,
@@ -312,11 +313,35 @@ export function homeSpot(name: string): { tx: number; tz: number } {
   return { tx: p.tx, tz: p.tz };
 }
 
+/** Every other day the stroll goes out over the island; half the village is out on any one day. */
+function roamsIsland(name: string, day: number): boolean {
+  return ((day + (hash01(`${name}:roam`) < 0.5 ? 0 : 1)) & 1) === 0;
+}
+
+/**
+ * Stop `k` of a stroll over the home island: on round it, one wedge at a
+ * time, from a wedge and in a direction of the day's own.
+ */
+function islandStop(name: string, day: number, block: number, k: number): Spot | null {
+  const key = `${name}:${day}:${block}:island`;
+  const turn = hash01(`${key}:turn`) < 0.5 ? 1 : -1;
+  const wedge = Math.floor(hash01(key) * ISLAND_WEDGES) + turn * k;
+  for (let i = 0; i < 16; i++) {
+    const p = islandSpot(wedge, hash01(`${key}:${k}:${i}`), hash01(`${key}:${k}:${i}:x`), hash01(`${key}:${k}:${i}:z`));
+    if (strollable(p) && isClear(p)) return { ...p, siteId: null };
+  }
+  return null;
+}
+
 /**
  * Stop `k` of a stroll round the village: another square of the plot each
  * time, and a spot in it clear of every home and the workshop.
  */
 function strollSpot(name: string, day: number, block: number, k: number): Spot {
+  if (roamsIsland(name, day)) {
+    const out = islandStop(name, day, block, k);
+    if (out) return out;
+  }
   const squares = STROLL_GRID * STROLL_GRID;
   // 7 shares no factor with 16, so a long stroll repeats no square.
   const sq = (Math.floor(hash01(`${name}:${day}:${block}:stroll`) * squares) + k * 7) % squares;

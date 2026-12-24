@@ -58,6 +58,7 @@ import {
   type LooseTool,
   type NpcToolKind,
 } from './npcTools';
+import { stepToward } from './villagePaths';
 import { resolveLocalAnchorId } from './localAnchor';
 import { isNpcSceneActive } from './npcSceneGate';
 import { needsTopUp, topUpVillage } from './villageFloor';
@@ -188,8 +189,7 @@ function fetchTool(
   const dz = target.tz - npc.tz;
   const d = Math.hypot(dx, dz);
   if (d > TOOL_PICKUP_RADIUS_M) {
-    const step = Math.min(d, uqrcSpeed(npc, 1.0) * dtSeconds);
-    return { tx: npc.tx + (dx / d) * step, tz: npc.tz + (dz / d) * step };
+    return stepToward(npc, { tx: target.tx, tz: target.tz }, uqrcSpeed(npc, 1.0) * dtSeconds);
   }
   _fetching.delete(target.placementId);
   // Drop it from this tick's list either way: it's ours, or a peer's NPC won.
@@ -264,7 +264,7 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
   const speed = npcWalkSpeed(npc);
   const plan = villagePlan(npc, frame.seconds, speed);
 
-  // A dropped tool nearby that this NPC has no kind of yet: go and get it,
+  // A dropped tool anywhere on the island that this NPC has no kind of yet: go and get it,
   // except during its scheduled drink, meal or sleep, which every peer
   // agrees on (deficits are per device, so they can't gate this). Picking it up
   // counts as gathering.
@@ -297,8 +297,9 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
     const d = Math.hypot(dx, dz);
     const reach = (speed + speed * CATCHUP_FACTOR) * frame.wallDt;
     if (d > reach) {
-      nextTx = npc.tx + (dx / d) * reach;
-      nextTz = npc.tz + (dz / d) * reach;
+      const on = stepToward(npc, plan, reach);
+      nextTx = on.tx;
+      nextTz = on.tz;
     }
   }
   const onSpot = nextTx === plan.tx && nextTz === plan.tz;

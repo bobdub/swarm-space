@@ -99,16 +99,17 @@ describe('villagePlan', () => {
     expect(worked).toBe(true);
   });
 
-  it('strolls every part of the village over a couple of weeks, and works no farther than its range', () => {
+  it('strolls every part of the village over a few weeks, and works no farther than its range', () => {
     const cells = 4;
     for (const spec of INITIAL_NPCS) {
       const v = villager(spec.name);
       const seen = new Set<string>();
-      for (let s = 0; s < 14 * GAME_DAY_SECONDS; s += 20) {
+      for (let s = 0; s < 40 * GAME_DAY_SECONDS; s += 20) {
         const p = villagePlan(v, at(30, 0) + s, SPEED);
-        expect(fromVillageCentre(p.tx, p.tz)).toBeLessThan(VILLAGE_RANGE_M + 10);
-        if (p.drive !== 'explore' || !p.arrived) continue;
-        expect(onVillagePlot(p.tx, p.tz)).toBe(true);
+        if (!p.arrived) continue;
+        if (p.drive !== 'explore') { expect(fromVillageCentre(p.tx, p.tz)).toBeLessThan(VILLAGE_RANGE_M + 10); continue; }
+        // Every other stroll is out over the island (`homeIsland.test.ts`).
+        if (!onVillagePlot(p.tx, p.tz)) continue;
         const cell = (d: number) => Math.floor(((d + VILLAGE_HALF_M) / (VILLAGE_HALF_M * 2)) * cells);
         seen.add(`${cell(p.tx - VILLAGE_CENTRE.tx)}:${cell(p.tz - VILLAGE_CENTRE.tz)}`);
       }

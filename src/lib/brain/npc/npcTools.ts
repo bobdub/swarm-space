@@ -2,8 +2,8 @@
  * npcTools — village NPCs collect tools players dropped, and use them.
  *
  * A tool lying on the ground is a world placement of a holdable tool
- * prefab. An NPC that does not own that kind of tool yet walks over and
- * picks it up; the pickup is a shared fact (droppedToolsStore), so only
+ * prefab. An NPC that does not own that kind of tool yet walks over,
+ * wherever on the home island it lies, and picks it up; the pickup is a shared fact (droppedToolsStore), so only
  * one NPC across all peers ends up with it. From then on the NPC carries
  * it and works with it (see wetWork: an axe fells more wood, a knife
  * dresses more game, a bucket carries more water).
@@ -32,16 +32,11 @@ import {
   UNWANTED_TOOL_TTL_MS,
 } from '@/lib/world/droppedToolsStore';
 import type { Npc } from './npcTypes';
-import { fromVillageCentre } from './villageSite';
+import { onHomeIsland } from './homeIsland';
 
 /** What a tool is for, as far as village work is concerned. */
 export type NpcToolKind = 'chop' | 'whittle' | 'dig' | 'mine' | 'carry';
 
-/**
- * NPCs only go after tools lying within this distance (m) of the village
- * circle: far enough to take in the bar and the meadow players arrive on.
- */
-export const TOOL_FETCH_RADIUS_M = 175;
 /** Inside this distance the NPC is close enough to pick the tool up. */
 export const TOOL_PICKUP_RADIUS_M = 1.2;
 
@@ -51,7 +46,7 @@ export interface LooseTool {
   universeKey: string;
   kind: NpcToolKind;
   createdAt: number;
-  /** Village tangent position, or null when the tool lies far away. */
+  /** Village tangent position, or null when the tool lies off the home island. */
   tx: number | null;
   tz: number | null;
 }
@@ -88,14 +83,15 @@ function localNormalOf(rec: PlacementRecord): Vec3 | null {
   }
 }
 
-/** Village tangent position of a point on Earth, or null if it is far. */
+/** Village tangent position of a point on the villagers' home island, or null anywhere else (`homeIsland.ts`). */
 export function villageTangentOf(localNormal: Vec3, anchorId: string): { tx: number; tz: number } | null {
   const lf = getEarthLocalSiteFrame(anchorId);
   // Only the near side of the village frame projects meaningfully.
-  if (dot(localNormal, lf.normal) < 0.95) return null;
-  const tx = dot(localNormal, lf.right) * EARTH_RADIUS;
-  const tz = dot(localNormal, lf.forward) * EARTH_RADIUS;
-  if (fromVillageCentre(tx, tz) > TOOL_FETCH_RADIUS_M) return null;
+  const up = dot(localNormal, lf.normal);
+  if (up < 0.95) return null;
+  const tx = (dot(localNormal, lf.right) / up) * EARTH_RADIUS;
+  const tz = (dot(localNormal, lf.forward) / up) * EARTH_RADIUS;
+  if (!onHomeIsland(tx, tz)) return null;
   return { tx, tz };
 }
 
@@ -141,7 +137,7 @@ export function ownedToolFor(npcName: string, kind: NpcToolKind): string | null 
 
 /**
  * The nearest loose tool this NPC wants: a kind it does not own yet,
- * lying near the village, and not already being fetched by another NPC
+ * lying on the home island, and not already being fetched by another NPC
  * on this device. Pure; the caller supplies the claims.
  */
 export function pickToolToFetch(

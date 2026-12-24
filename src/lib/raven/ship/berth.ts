@@ -142,6 +142,19 @@ function rampLengthFor(pose: ShipPose, world: World): number {
   return l;
 }
 
+/** Circles (Earth-local middle, radius in m) that together cover where the ship stands, for walkers to go round. */
+export function ravenFootprintCircles(): Array<{ n: Vec3; r: number }> {
+  const berth = getRavenBerth();
+  if (!berth) return [];
+  const count = 4;
+  const step = (FOOTPRINT.stern - FOOTPRINT.bow) / count;
+  return Array.from({ length: count }, (_, i) => {
+    const p = shipToEarth(berth.pose, 0, 0, FOOTPRINT.bow + (i + 0.5) * step);
+    const l = Math.hypot(p[0], p[1], p[2]);
+    return { n: [p[0] / l, p[1] / l, p[2] / l] as Vec3, r: Math.hypot(FOOTPRINT.half, step / 2) };
+  });
+}
+
 /** True when an Earth-local unit normal lies where the ship stands, so nothing grows up through her. */
 export function isUnderRaven(n: Vec3): boolean {
   const berth = getRavenBerth();

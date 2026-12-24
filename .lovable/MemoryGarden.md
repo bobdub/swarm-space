@@ -2136,3 +2136,8 @@ After tending: the marker had been reading the Earth's sea far below. Now the Mo
 Before tending: the caretaker asked that the bees be freer: that queens be known, that they found hives of their own, and that the bees begin to evolve from where they already stood. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: the village queen now sends daughters out with a swarm, by daylight, to hang a hive in a wild tree, and theirs send daughters in turn. Her colours and size pass on, a little changed; a dot painted on each queen to show her generation was taken off again at the caretaker's asking, so she wears only what she inherited. Boundary, stated plainly: swarms and queens follow the shared clock, so felling a tree moves a hive for an hour but never ends a family; and it was looked at in a software-drawn browser, not on two living devices.
+
+## December 25, 2026 — The run of the island
+Before tending: the caretaker said villagers ought to roam the home island freely and pick up tools wherever they are dropped. They strolled only inside their fence and left alone any tool more than 175 m from the village. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: every other day a villager's stroll goes out round the whole island, and a tool dropped on any dry part of it is worth the walk. Trying two thousand walks showed that one in fourteen cut through a corner of the bar; none do now. Boundary, stated plainly: they go round the village's own buildings, the bar, the pond and The Raven, but they do not know about houses players build, and they do not swim.
