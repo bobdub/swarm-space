@@ -2,7 +2,14 @@ import { quoteLines, type LandQuote } from '@/lib/world/realEstatePricing';
 
 /** What makes up a land price: the plain blocks, then each factor that moved it, biggest first. */
 export function QuoteLines({ quote, max = 8, className = '' }: { quote: LandQuote; max?: number; className?: string }) {
-  const rows = [{ id: 'base', label: 'Plain land', swarm: quote.base }, ...quoteLines(quote).slice(0, max)];
+  const lines = quoteLines(quote);
+  // What doesn't fit is one line, so the figures still add up to the price.
+  const rest = lines.length > max ? lines.slice(max).reduce((sum, l) => sum + l.swarm, 0) : 0;
+  const rows = [
+    { id: 'base', label: 'Plain land', swarm: quote.base },
+    ...lines.slice(0, max),
+    ...(Math.abs(rest) >= 0.005 ? [{ id: 'rest', label: 'Other', swarm: rest }] : []),
+  ];
   return (
     <dl className={`leading-snug text-muted-foreground ${className}`} data-testid="land-quote-lines">
       {rows.map((r) => (

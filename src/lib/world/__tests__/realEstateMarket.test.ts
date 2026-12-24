@@ -314,6 +314,15 @@ describe('what goes with the land', () => {
   });
 });
 
+it('never charges twice for land whose payment is on the ledger but whose sale was not kept', async () => {
+  const l = await listLand(PLOT, 9);
+  chain.addTransaction(await swarmPayment(buyer, seller.id, 9, l.id));
+  as(buyer);
+  await expect(buyListing(l, 'SWARM')).rejects.toThrow('no longer for sale');
+  expect(h.pending).toHaveLength(1);
+  expect(ownerOf()).toBe(buyer.id);
+});
+
 it('survives a reload: listings and sales are read back from this device', async () => {
   const l = await listLand(PLOT, 9);
   as(buyer);

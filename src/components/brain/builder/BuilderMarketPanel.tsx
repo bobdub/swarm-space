@@ -18,7 +18,7 @@ import { tangentToCell } from '@/lib/world/landPlots';
 import { titleAt } from '@/lib/world/landSales';
 import { appraiseLand, blockDirection, type Block } from '@/lib/world/realEstateAppraisal';
 import {
-  buyListing, cancelListing, creditsPerSwarm, inCredits, listLand, openListings, ownLand, type LandCurrency,
+  buyListing, cancelListing, creditsPerSwarm, inCredits, listLand, openListings, ownLand, startRealEstateMarket, type LandCurrency,
 } from '@/lib/world/realEstateMarket';
 import { tierLabel, type LandQuote } from '@/lib/world/realEstatePricing';
 import { arcMetres } from '@/lib/world/structureRules';
@@ -192,6 +192,7 @@ export function BuilderMarketPanel({ selfId, className = '' }: { selfId?: string
   const [tick, setTick] = useState(0);
   const refresh = useCallback(() => setTick((n) => n + 1), []);
   useEffect(() => {
+    startRealEstateMarket(); // the world's own start may still be on its way
     const offClaims = subscribeLandClaims(refresh);
     const offListings = subscribeListings(refresh);
     const t = setInterval(refresh, REFRESH_MS);

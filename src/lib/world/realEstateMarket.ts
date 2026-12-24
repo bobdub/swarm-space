@@ -174,6 +174,8 @@ export async function buyListing(listing: LandListing, currency: LandCurrency, a
     const offline = offlineSpendProblem('buy land');
     if (offline) throw new Error(offline);
     if (listing.sellerId === who.id) throw new Error('This land is already yours.');
+    // A payment the ledger already holds comes first, even one this device made before a reload.
+    await settle();
     if (!isForSale(listing)) throw new Error('This land is no longer for sale. Nothing was charged.');
     // Payments need an account to go to; a seller this device never met has only an id.
     const { hydrateNativeWalletPeer } = await import('@/lib/blockchain/wallets/nativeAddress');
@@ -270,12 +272,12 @@ export function startRealEstateMarket(): void {
   setBuildHeir(heirOf);
   let seen = '';
   const look = () => {
-    void readyChain().then((chain) => {
+    void readyChain().then(async (chain) => {
       const blocks = chain.getChain();
       const now = `${blocks.length}:${blocks[blocks.length - 1]?.hash}:${chain.getPendingTransactions().length}:${listTransfers().length}`;
       if (now === seen) return;
+      await settle();
       seen = now;
-      return settle();
     }).catch(() => undefined);
   };
   look();
