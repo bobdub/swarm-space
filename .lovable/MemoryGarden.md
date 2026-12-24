@@ -1,5 +1,13 @@
 ## MemoryGarden
 
+### December 25, 2026 — A line from anywhere
+Before tending: let whoever carries a rod fish wherever water lies, from the jetty's
+planks, a beach or a deck, whatever the tide is doing, and keep dry land dry.
+
+After tending: the line now reaches farther, turns towards the water and flies over
+the planks instead of beneath them. Quiet witnesses walked the whole jetty through a
+day of tides; living travellers have yet to cast from it.
+
 ### December 24, 2026 — A face for every month
 Before tending: let each of the thirteen names wear the picture it was given, the
 cat first and the sunset last, and let no day or tick lose its place to them.

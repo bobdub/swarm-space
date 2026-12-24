@@ -1,8 +1,8 @@
 /**
  * handRod — the Fishing Rod carried in the hand (`tool_fishing_rod`).
  *
- * Face any water within reach, the sea or the village pond, and cast: the
- * float lands there and the ordinary fishing engine (`fishing.ts`) runs the
+ * Stand anywhere near water, the sea or the village pond, on a beach, a
+ * jetty or a deck, and cast roughly towards it: the float lands there and the ordinary fishing engine (`fishing.ts`) runs the
  * wait, the bite and the fight, exactly as at a boat's rod holder. What
  * bites in the pond is one of its own grown fish (`nature/pondShoal.ts`), so
  * landing it takes that fish out for everyone; fry are left alone. Only
@@ -26,6 +26,9 @@ import { getHeldTool } from '@/lib/world/heldToolStore';
 import { facingForward } from '../facing';
 import { getBrainPhysics } from '../uqrcPhysics';
 import { SWIM_FEET_DEPTH, groundElevationAt } from '../groundHeight';
+import { waterLevelAt } from '../waterLevel';
+import { isOverDeck } from './deckSupport';
+import { seaLevelAt } from './seaSurface';
 import { getBuilderBlockEngine, type BuilderBlock } from '../builderBlockEngine';
 import { pondDepthAt } from '../nature/pondCarve';
 import { fishGrowth, pondFishAt } from '../nature/pondFish';
@@ -38,14 +41,20 @@ import { getFleet } from './fleet';
 import { readRodMix, rodHandling, type RodHandling } from './rodCraft';
 import { schoolNear } from './seaLife';
 import { hookableShark, sharkGone, sharkNearest, sharkStillHookable } from './sharks';
-import { travel } from './dockSite';
+import { starboardOf, travel } from './dockSite';
 import {
   evolvedFishNear, evolvedStillThere, hookableEvolvedShark, isEvolvedRef, landEvolvedFish, nearestEvolvedShark, strandedCatch,
 } from '@/lib/world/evolvedHarvest';
 import { discoverEvolved } from '@/lib/world/speciesDiscovery';
 
-/** The float lands at most this far ahead (m). */
+/** With water close by, the float lands at most this far ahead (m). */
 export const CAST_REACH_M = 8;
+/** With none that close, a long cast still reaches water this far off (m). */
+export const LONG_CAST_M = 28;
+/** A long cast lands this far past the water's edge (m), if the water goes on. */
+const LONG_CAST_IN_M = 3;
+/** Not facing the water squarely, the cast turns towards it by up to the last of these (rad). */
+const CAST_TURNS = [15, 30, 45, 60].map((d) => (d * Math.PI) / 180);
 /** Water shallower than this (m) holds no float. Beaches slope gently, so
  *  a line cast from the water's edge lies in little more. */
 export const MIN_CAST_DEPTH_M = 0.1;
@@ -101,7 +110,7 @@ export function sharkAhead(selfId: string): NearShark | null {
 export function waterAt(n: Vec3): { depth: number; pond: boolean } | null {
   const inPond = pondDepthAt(n);
   if (inPond > 0) return inPond >= MIN_CAST_DEPTH_M ? { depth: inPond, pond: true } : null;
-  const depth = -groundElevationAt(n);
+  const depth = waterLevelAt(n) - groundElevationAt(n);
   return depth >= MIN_CAST_DEPTH_M ? { depth, pond: false } : null;
 }
 
@@ -127,25 +136,52 @@ function takePondFish(n: Vec3, t: number): void {
   getBuilderBlockEngine().removeBlock(caught.bodyId);
 }
 
-/**
- * Where a cast from `from` along `dir` (Earth-local) lands: as far
- * out over the first water that way as the reach allows. Null when there is
- * none.
- */
-export function findCastSpot(from: Vec3, dir: Vec3): CastSpot | null {
+/** The direction `dir` along the ground at `from`, or null when it points straight up or down. */
+function level(from: Vec3, dir: Vec3): Vec3 | null {
   const along = dir[0] * from[0] + dir[1] * from[1] + dir[2] * from[2];
   const t: Vec3 = [dir[0] - from[0] * along, dir[1] - from[1] * along, dir[2] - from[2] * along];
   const l = Math.hypot(t[0], t[1], t[2]);
-  if (!(l > 1e-6)) return null;
-  const unit: Vec3 = [t[0] / l, t[1] / l, t[2] / l];
+  return l > 1e-6 ? [t[0] / l, t[1] / l, t[2] / l] : null;
+}
+
+/**
+ * Where a cast from `from` along `dir` (Earth-local) lands: as far out over
+ * the first water that way as `CAST_REACH_M` allows or, when the water starts
+ * farther off than that, just past its edge, when that is within `reach` m. The
+ * line flies over a jetty or a boat, never under it. Null when there is no water.
+ */
+export function findCastSpot(from: Vec3, dir: Vec3, reach = CAST_REACH_M): CastSpot | null {
+  const unit = level(from, dir);
+  if (!unit) return null;
   let best: CastSpot | null = null;
-  for (let m = 1; m <= CAST_REACH_M; m += 0.5) {
+  let end = CAST_REACH_M;
+  for (let m = 1; m <= Math.max(end, best ? 0 : reach); m += best || m < CAST_REACH_M ? 0.5 : 1) {
     const n = travel(from, unit, m);
     const w = waterAt(n);
     if (!w) { if (best) break; continue; }
+    if (isOverDeck(n)) continue;
+    if (!best && m > end) end = m + LONG_CAST_IN_M;
     best = { n, ...w };
   }
   return best;
+}
+
+/** Water off to either side of `dir`, or farther than an ordinary cast: the least turn that finds some. */
+function findCastSpotAround(from: Vec3, dir: Vec3): CastSpot | null {
+  const ahead = level(from, dir);
+  if (!ahead) return null;
+  const far = findCastSpot(from, ahead, LONG_CAST_M);
+  if (far) return far;
+  const side = starboardOf(from, ahead);
+  for (const turn of CAST_TURNS) {
+    const c = Math.cos(turn);
+    for (const q of [Math.sin(turn), -Math.sin(turn)]) {
+      const way: Vec3 = [ahead[0] * c + side[0] * q, ahead[1] * c + side[1] * q, ahead[2] * c + side[2] * q];
+      const spot = findCastSpot(from, way, LONG_CAST_M);
+      if (spot) return spot;
+    }
+  }
+  return null;
 }
 
 /** The float while this rod's line is out, and where its angler stood. */
@@ -177,11 +213,13 @@ export function castSpotFor(selfId: string): { ok: true; spot: CastSpot } | { ok
   if (getCrewRole()) return { ok: false, reason: 'You are busy aboard. Let go of your station first.' };
   const me = standing(selfId);
   if (!me) return { ok: false, reason: 'Stand still a moment, then cast.' };
-  if (me.feet < -SWIM_M) return { ok: false, reason: 'You can\'t fish while you swim.' };
+  if (me.feet < seaLevelAt(me.n) - SWIM_M) return { ok: false, reason: 'You can\'t fish while you swim.' };
   const spot = findCastSpot(me.n, me.facing);
   if (spot) return { ok: true, spot };
   const beast = strandedCatch(me.n, me.facing, CAST_REACH_M);
-  return beast ? { ok: true, spot: { n: beast.n, depth: 0, pond: false, ashore: beast } } : { ok: false, reason: 'Face some water and step closer to it.' };
+  if (beast) return { ok: true, spot: { n: beast.n, depth: 0, pond: false, ashore: beast } };
+  const around = findCastSpotAround(me.n, me.facing);
+  return around ? { ok: true, spot: around } : { ok: false, reason: 'Turn towards some water, or step closer to it.' };
 }
 
 /** The one press: cast, hook, strike or wind in. Returns why it could not, if so. */
