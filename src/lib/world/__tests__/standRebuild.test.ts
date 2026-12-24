@@ -115,6 +115,18 @@ describe('rebuilding a deleted stand', () => {
     expect(await stockOf('c4')).toMatchObject({ egg: 0, fish: 5 });
   });
 
+  it('brings back the last closed first, even if that stand never traded', async () => {
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+    await build('g1'); await stock('g1', 'fish', 5);
+    await build('g2'); await stock('g2', 'egg', 4);
+    await removeLocalPlacement('g1'); await tick();
+    await build('g3'); // holds the fish, and is never traded at
+    await removeLocalPlacement('g2'); await tick();
+    await removeLocalPlacement('g3');
+    await build('g4');
+    expect(await stockOf('g4')).toMatchObject({ fish: 5, egg: 0 });
+  });
+
   it('leaves a stand already in use alone', async () => {
     await build('d1'); await stock('d1', 'fish', 5);
     await recordLocalPlacement(handle('d2')); await stock('d2', 'egg', 1);

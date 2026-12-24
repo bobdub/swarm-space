@@ -70,6 +70,8 @@ export interface PlacementTombstone {
   placementId: string;
   universeKey: string;
   deletedAt: number;
+  /** The vault a deleted Trading Stand had taken over, closed with it. */
+  standVaultId?: string;
 }
 
 type Listener = (records: PlacementRecord[]) => void;
@@ -368,6 +370,7 @@ function applyTombstone(
     placementId: tomb.placementId,
     universeKey: tomb.universeKey || 'global',
     deletedAt: typeof tomb.deletedAt === 'number' ? tomb.deletedAt : Date.now(),
+    ...(typeof tomb.standVaultId === 'string' ? { standVaultId: tomb.standVaultId } : null),
   };
   const prev = tombstones.get(normalized.placementId);
   if (prev && prev.deletedAt >= normalized.deletedAt) return false;
@@ -584,6 +587,7 @@ export async function removeLocalPlacement(placementId: string): Promise<void> {
     placementId,
     universeKey: scopeOf(rec),
     deletedAt: Date.now(),
+    ...(rec.standVaultId ? { standVaultId: rec.standVaultId } : null),
   };
   tombstones.set(placementId, tomb);
   records.delete(placementId);
@@ -626,12 +630,15 @@ export function retirePlacement(placementId: string, universeKey: string, at: nu
 
 /**
  * When each deleted placement this device knows of was deleted. Reads the
- * stored deletions too, which outlast the 30 days kept in memory.
+ * stored deletions too, which outlast the 30 days kept in memory. A deleted
+ * stand also closes the vault it had taken over, so that id counts as well.
  */
 export async function deletedPlacementTimes(): Promise<Map<string, number>> {
   const out = new Map<string, number>();
   for (const tomb of [...(await dbAllTombs()), ...tombstones.values()]) {
-    out.set(tomb.placementId, Math.max(tomb.deletedAt, out.get(tomb.placementId) ?? 0));
+    for (const id of [tomb.placementId, tomb.standVaultId]) {
+      if (id) out.set(id, Math.max(tomb.deletedAt, out.get(id) ?? 0));
+    }
   }
   return out;
 }
