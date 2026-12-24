@@ -7,14 +7,14 @@ import {
 import { canBuildAtCell, clearLandPlotsCache, getPlotAtCell, loadLandPlots, plotKind } from '../landPlots';
 import { BAR_FORWARD_M, BAR_HALF_W_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
 import { FIRE_PIT_ID } from '@/lib/brain/prefabHouseCatalog';
-import { claimBlockWithMarker, loadDeeds, reconcileDeeds, type ClaimDeps } from '../boundaryMarker';
+import { blockStatus, claimBlockWithMarker, loadDeeds, reconcileDeeds, type ClaimDeps } from '../boundaryMarker';
 import { _resetCarvedCellsForTest, carveCell } from '../carvedCellsStore';
 import { blockPitNormal } from '../digPit';
-import { _resetLandRoadsForTest, acceptLandRoads, listLandRoads, signLandRoad, type LandRoad } from '../landRoads';
+import { _resetLandRoadsForTest, acceptLandRoads, listLandRoads, signLandRoad, signPaving, type LandRoad } from '../landRoads';
 import { titleAt } from '../landSales';
 import { listingProblem } from '../realEstateMarket';
 import { _resetWorldPlacementsForTest, acceptPeerPlacement } from '../worldPlacementsStore';
-import { ROAD_BLOCK_PRICE_SWARM, layRoadBlock, roadConnects } from '../roads';
+import { ROAD_BLOCK_PRICE_SWARM, breakRoadBlock, canPave, layRoadBlock, roadConnects } from '../roads';
 
 interface Identity { id: string; publicKey: string; privateKey: string }
 async function makeIdentity(): Promise<Identity> {
@@ -148,6 +148,61 @@ describe('roads on land you own', () => {
     // And after a reload.
     _resetLandRoadsForTest(); clearLandPlotsCache();
     expect(plotKind(getPlotAtCell(201, 200)!)).toBe('commons');
+  });
+
+  describe('broken and laid again', () => {
+    const smash = (who: Identity, cx: number, now = T) => breakRoadBlock({ cx, cz: 200, actorId: who.id }, { ...depsFor(who), now: () => now });
+
+    it('can be broken by anyone and stays public, for anyone to pave again', async () => {
+      await own(alice, [200, 200], [201, 200]);
+      await lay(alice, 201);
+      expect(await smash(bob, 200)).toMatchObject({ ok: false, reason: expect.stringMatching(/no road/) });
+      expect(await smash(bob, 201)).toMatchObject({ ok: true });
+      const bare = getPlotAtCell(201, 200)!;
+      expect([plotKind(bare), bare.id.startsWith('bare:')]).toEqual(['commons', true]);
+      expect(canPave(blockStatus(201, 200, bob.id, () => false))).toBe(true);
+      // Still nobody's: not to build on, claim or sell, not even for the one who paid for it.
+      for (const who of [alice, bob]) {
+        expect(canBuildAtCell(201, 200, who.id).ok).toBe(false);
+        expect(await claimBlockWithMarker({ cx: 201, cz: 200, ownerId: who.id }, depsFor(who))).toMatchObject({ ok: false });
+      }
+      expect(titleAt(201, 200)).toBeNull();
+      expect(await smash(bob, 201)).toMatchObject({ ok: false });
+
+      const deps = depsFor(bob);
+      expect(await lay(bob, 201, deps)).toMatchObject({ ok: true });
+      expect(deps.burned).toEqual([ROAD_BLOCK_PRICE_SWARM]);
+      expect(getPlotAtCell(201, 200)!.id).toMatch(/^road:/);
+      expect(await smash(alice, 201)).toMatchObject({ ok: true });
+    });
+
+    it('works on roads laid the old way, but not on the pond or in the NPC village', async () => {
+      await mergeLandClaims([await claim(alice, 300, 200, 'road')]);
+      expect(await smash(bob, 300)).toMatchObject({ ok: true });
+      expect(getPlotAtCell(300, 200)!.id).toMatch(/^bare:/);
+      expect(await lay(bob, 300)).toMatchObject({ ok: true });
+      expect(await breakRoadBlock({ cx: 33, cz: 37, actorId: bob.id }, depsFor(bob))).toMatchObject({ ok: false });
+      expect(await lay(bob, 33, undefined, 37)).toMatchObject({ ok: false, reason: expect.stringMatching(/NPC village/) });
+    });
+
+    it('ends the same on every device: the latest record wins, and none makes land public', async () => {
+      await own(alice, [200, 200], [201, 200]);
+      await lay(alice, 201);
+      await smash(bob, 201, T + 10);
+      await lay(bob, 201, { ...depsFor(bob), now: () => T + 20 });
+      const claims = listLandClaims();
+      const records = JSON.parse(JSON.stringify(listLandRoads())) as unknown[];
+      const older = await signPaving({ cx: 201, cz: 200, laid: false, at: T + 10 }, bob);
+      const onPrivate = await signPaving({ cx: 200, cz: 200, laid: true, at: T + 30 }, bob);
+      _resetLandClaimsForTest(); _resetLandRoadsForTest(); localStorage.clear(); clearLandPlotsCache();
+      expect(await acceptLandRoads({ ...older, laid: true })).toBe(0);
+      await acceptLandRoads([...records.reverse(), older, onPrivate]);
+      await mergeLandClaims(claims);
+      expect(getPlotAtCell(201, 200)!.id).toMatch(/^road:/);
+      expect(plotKind(getPlotAtCell(200, 200)!)).toBe('private');
+      _resetLandRoadsForTest(); clearLandPlotsCache();
+      expect(getPlotAtCell(201, 200)!.id).toMatch(/^road:/);
+    });
   });
 
   it('can start beside a place', () => {

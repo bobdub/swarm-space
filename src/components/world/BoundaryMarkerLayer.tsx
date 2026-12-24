@@ -10,7 +10,7 @@
  * HUD's hold button drives the same fill.
  *
  * Highlight colours: green = free, blue = already yours, red = someone
- * else's, gold = your own and about to become a road, slate = communal or water (water can never be claimed). Moving to another block mid-hold restarts it.
+ * else's, gold = your own or bare public land, about to become a road, slate = communal or water (water can never be claimed). Moving to another block mid-hold restarts it.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
@@ -28,7 +28,7 @@ import { PLOT_CELL, tangentToCell } from '@/lib/world/landPlots';
 import { worldPointToTangent } from '@/lib/world/landPermissions';
 import { chordMetres, tangentDirection, tangentToSurfaceLocal } from '@/lib/world/landGrid';
 import { getHeldTool, subscribeHeldTool } from '@/lib/world/heldToolStore';
-import { ROAD_BLOCK_PRICE_SWARM, layRoadBlock } from '@/lib/world/roads';
+import { ROAD_BLOCK_PRICE_SWARM, canPave, layRoadBlock } from '@/lib/world/roads';
 import {
   CLAIM_HOLD_MS,
   blockStatus,
@@ -166,7 +166,7 @@ function MarkerControls({ selfId }: { selfId: string }) {
       if (getMarkerHold().mode === 'road') {
         const res = await layRoadBlock(input);
         if ('reason' in res) toast.error(res.reason);
-        else toast.success(`Road laid · ${ROAD_BLOCK_PRICE_SWARM} SWARM. This block is public land now.`);
+        else toast.success(`Road laid · ${ROAD_BLOCK_PRICE_SWARM} SWARM. This block is public land.`);
       } else {
         const res = await claimBlockWithMarker({ ...input, agreedPrice: glanceAtBlock(cell.cx, cell.cz).price });
         if ('reason' in res) toast.error(res.reason);
@@ -240,10 +240,11 @@ function MarkerControls({ selfId }: { selfId: string }) {
       edge.visible = false;
       return;
     }
-    const { status } = blockStatus(target.cx, target.cz, selfId);
-    // Set to Road, your own block shows gold (it can be paved) and free land slate (buy it first).
+    const block = blockStatus(target.cx, target.cz, selfId);
+    const { status } = block;
+    // Set to Road, ground that can be paved shows gold and free land slate (buy it first).
     const road = getMarkerHold().mode === 'road';
-    const color = road && status === 'own' ? ROAD_COLOR : STATUS_COLOR[road && status === 'free' ? 'commons' : status];
+    const color = road && canPave(block) ? ROAD_COLOR : STATUS_COLOR[road && status === 'free' ? 'commons' : status];
     fillMaterial.color.set(color);
     edgeMaterial.color.set(color);
     fillMaterial.opacity = 0.18 + progressRef.current * 0.55;

@@ -26,12 +26,12 @@ import { VAULT_CREDITS_CURRENCY } from '@/lib/blockchain/poolLedger';
 import { CREDIT_TO_SWARM_RATIO, type SwarmBlock, type SwarmTransaction } from '@/lib/blockchain/types';
 import { networkNow } from '@/lib/time/networkClock';
 import {
-  bumpLandClaims, getLandClaim, landCellKey, landClaimsVersion, listLandClaims, type LandClaim,
+  bumpLandClaims, getLandClaim, landCellKey, landClaimsVersion, listLandClaims, type LandClaim, type LandHolding,
 } from '@/lib/world/landClaimsStore';
 import {
   SETTLE_GRACE_MS, cancelledAt, getListing, isListingShape, subscribeListings, verifyListing, type LandListing,
 } from '@/lib/world/landListings';
-import { listLandRoads, roadLaidAt } from '@/lib/world/landRoads';
+import { anyLandRoads, pavingBroken, roadLaidAt } from '@/lib/world/landRoads';
 
 export const LAND_TRANSFER_TYPE = 'land_transfer';
 const STORAGE_KEY = 'brain-land-sales-v1';
@@ -200,20 +200,33 @@ export function salesOf(cx: number, cz: number): readonly SaleStep[] {
   return out;
 }
 
-/** The claim on a block as it stands today: with its present owner and what they paid, or as the road they made of it. */
-export function holdingAt(cx: number, cz: number): LandClaim | null {
+/** The claim on a block with its present owner and what they paid. */
+function ownedAt(cx: number, cz: number): LandClaim | null {
   const claim = getLandClaim(cx, cz);
-  if (!claim || claim.kind === 'road') return claim;
-  const last = salesOf(cx, cz).at(-1);
-  const held = last ? { ...claim, ownerId: last.to, priceSwarm: last.priceSwarm } : claim;
-  const paved = roadLaidAt(cx, cz, held.ownerId, last?.title ?? landTitle(claim)) !== null;
-  return paved ? { ...held, kind: 'road' } : held;
+  const last = claim && salesOf(cx, cz).at(-1);
+  return claim && last ? { ...claim, ownerId: last.to, priceSwarm: last.priceSwarm } : claim;
 }
 
-export function listHoldings(): LandClaim[] {
+/** When a block became public ground: its owner paved it, or it was laid as road in the first place. Null when it isn't. */
+export function publicSince(cx: number, cz: number): number | null {
+  const held = ownedAt(cx, cz);
+  if (!held) return null;
+  if (held.kind === 'road') return held.claimedAt;
+  return roadLaidAt(cx, cz, held.ownerId, salesOf(cx, cz).at(-1)?.title ?? landTitle(held));
+}
+
+/** A block as it stands today: its present owner's, or the public ground they made of it. */
+export function holdingAt(cx: number, cz: number): LandHolding | null {
+  const held = ownedAt(cx, cz);
+  const since = publicSince(cx, cz);
+  if (!held || since === null) return held;
+  return { ...held, kind: 'road', ...(pavingBroken(cx, cz, since) ? { bare: true as const } : null) };
+}
+
+export function listHoldings(): LandHolding[] {
   hydrate();
   const claims = listLandClaims();
-  return sales.size === 0 && listLandRoads().length === 0 ? claims : claims.map((c) => holdingAt(c.cx, c.cz) ?? c);
+  return sales.size === 0 && !anyLandRoads() ? claims : claims.map((c) => holdingAt(c.cx, c.cz) ?? c);
 }
 
 /** The title a block is held under now, for a new listing. A road has none. */

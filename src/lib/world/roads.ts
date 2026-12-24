@@ -8,8 +8,13 @@
  * the ground developers lay, so nobody can build on it, it gets no fence, and
  * every peer holds it. What the land cost is not given back.
  *
+ * Anyone may break a road with an axe or a pick (`breakRoadBlock`,
+ * from `toolActions.ts`). The ground stays public, and anyone may pave it again for
+ * the same fee, without buying anything.
+ *
  * Roads run between places: a new block must touch a road, more of your own
- * land, or the ground beside a building or jetty.
+ * land, or the ground beside a building or jetty. Ground that is already public
+ * can be paved wherever it lies.
  */
 import { getEarthLocalSiteFrame, type Vec3 } from '@/lib/brain/earth';
 import { getPrefab, isCarriedPrefab } from '@/lib/brain/prefabHouseCatalog';
@@ -19,11 +24,11 @@ import { networkNow } from '@/lib/time/networkClock';
 import { WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
 import { ownsPlacement } from '@/lib/world/buildOwnership';
 import { CLOSED_EPS_M, getCarvedDepth } from '@/lib/world/carvedCellsStore';
-import { PLOT_CELL, cellInRect, loadLandPlots, plotKind, type LandPlot } from '@/lib/world/landPlots';
-import { blockStatus, defaultClaimDeps, isWaterBlock, type ClaimDeps } from '@/lib/world/boundaryMarker';
-import { listUpListings } from '@/lib/world/landListings';
-import { acceptLandRoads, signLandRoad, verifyLandRoad, type LandRoad } from '@/lib/world/landRoads';
-import { holdingAt, salesOf, titleAt } from '@/lib/world/landSales';
+import { PLOT_CELL, cellInRect, getPlotAtCell, isBarePublicLand, loadLandPlots, plotKind, type LandPlot } from '@/lib/world/landPlots';
+import { blockStatus, defaultClaimDeps, isWaterBlock, type BlockStatus, type ClaimDeps } from '@/lib/world/boundaryMarker';
+import { listUpListings, type SigningIdentity } from '@/lib/world/landListings';
+import { acceptLandRoads, signLandRoad, verifyLandRoad, latestPaving, signPaving, verifyPaving, type LandRoadRecord } from '@/lib/world/landRoads';
+import { holdingAt, publicSince, salesOf, titleAt } from '@/lib/world/landSales';
 import { placementLocalDir } from '@/lib/world/placementController';
 import { PIECE_EDGE_SLACK_M, footprintCells, underVillageBuilding } from '@/lib/world/structureRules';
 import { isPondPlot } from '@/lib/world/pondLand';
@@ -34,7 +39,7 @@ import { buildingShape, isStructure } from '@/lib/world/structureShape';
 import { standingStructures } from '@/lib/world/standingStructures';
 import { listPlacements } from '@/lib/world/worldPlacementsStore';
 
-export type RoadResult = { ok: true; road: LandRoad } | { ok: false; reason: string };
+export type RoadResult = { ok: true; road: LandRoadRecord } | { ok: false; reason: string };
 
 /** SWARM burned for paving one block, on top of what the land itself cost. */
 export const ROAD_BLOCK_PRICE_SWARM = 1;
@@ -99,12 +104,31 @@ function builtOn(cx: number, cz: number, ownerId: string): boolean {
   });
 }
 
+/** Can the marker lay road on a block that stands like this? Your own land, or public ground with no road on it. */
+export function canPave(block: { status: BlockStatus; plot: LandPlot | null }): boolean {
+  return block.status === 'own' || isBarePublicLand(block.plot);
+}
+
+/** The signed-in player's keys when they are `actorId`, or null while locked. */
+async function signer(deps: ClaimDeps, actorId: string): Promise<SigningIdentity | null> {
+  const user = deps.getUser();
+  if (!user?.publicKey || user.id !== actorId) return null;
+  const privateKey = await deps.getPrivateKey();
+  return privateKey ? { id: user.id, publicKey: user.publicKey, privateKey } : null;
+}
+
+/** A stamp after everything known of the block, so a slow clock can't make a new record lose to an old one. */
+function nextStamp(cx: number, cz: number, now: number): number {
+  return Math.max(now, (latestPaving(cx, cz)?.at ?? 0) + 1, (publicSince(cx, cz) ?? 0) + 1);
+}
+
 /** Paving is ordered against payments for the land, which are stamped by the network clock. */
 const defaultRoadDeps: ClaimDeps = { ...defaultClaimDeps, now: networkNow };
 
 /**
- * Pave one block of `ownerId`'s own land, paying `ROAD_BLOCK_PRICE_SWARM`. The
- * block becomes public ground for good and what they paid for it is not returned.
+ * Pave one block, paying `ROAD_BLOCK_PRICE_SWARM`: `ownerId`'s own land, which
+ * becomes public ground for good with nothing given back for it, or public
+ * ground whose road was broken, which anyone may pave.
  */
 export async function layRoadBlock(
   input: { cx: number; cz: number; ownerId: string },
@@ -118,32 +142,32 @@ export async function layRoadBlock(
   if (status === 'foreign') return no('This block belongs to another player.');
   if (isPondPlot(plot)) return no('The village pond is public land. A road can run up to it.');
   if (isVillagePlot(plot)) return no('This land belongs to the NPC village. A road can run up to it.');
-  if (status === 'commons') return no('There is already a road here.');
+  const again = isBarePublicLand(plot);
+  if (status === 'commons' && !again) return no('There is already a road here.');
   // Any corner or the middle under a wall: the road goes round, up to the door.
   for (const [dx, dz] of [[0.5, 0.5], [0.05, 0.05], [0.95, 0.05], [0.05, 0.95], [0.95, 0.95]]) {
     if (underVillageBuilding((cx + dx) * PLOT_CELL, (cz + dz) * PLOT_CELL)) return no("A road can't run through a building.");
   }
   if (status === 'free') return no('Buy this land first: switch the marker to Land and claim it.');
-  const title = titleAt(cx, cz);
-  if (!title || holdingAt(cx, cz)?.ownerId !== ownerId) return no("This land's claim is not ready yet. Try again in a moment.");
-  if (salesOf(cx, cz).at(-1)?.settled === false) return no('Your payment for this land is still waiting for a block. Try again soon.');
-  if (listUpListings().some((l) => l.sellerId === ownerId && l.blocks.some((b) => b.cx === cx && b.cz === cz && b.title === title))) {
-    return no('This land is up for sale. Take it off the Market first.');
+  const title = again ? null : titleAt(cx, cz);
+  if (!again) {
+    const problem = ownLandProblem(cx, cz, ownerId, title);
+    if (problem) return no(problem);
   }
-  if (builtOn(cx, cz, ownerId)) return no('Something is built on this block. Move it off first.');
-  if (getCarvedDepth(`block:${cx}:${cz}`) > CLOSED_EPS_M) return no('Fill the hole in this block first.');
-  if (!roadConnects(cx, cz, ownerId)) return no('Start a road beside another road, more of your own land, a building or a jetty.');
   const price = ROAD_BLOCK_PRICE_SWARM;
   if ((await deps.getBalance(ownerId).catch(() => 0)) < price) return no(`A block of road costs ${price} SWARM.`);
 
-  const user = deps.getUser();
-  const privateKey = user?.publicKey && user.id === ownerId ? await deps.getPrivateKey() : null;
-  if (!user?.publicKey || !privateKey) return no('Unlock your account to lay a road.');
+  const who = await signer(deps, ownerId);
+  if (!who) return no('Unlock your account to lay a road.');
   // Signed first, so a locked or wrong key never costs SWARM.
-  const road = await signLandRoad({ cx, cz, title, laidAt: deps.now() }, { id: ownerId, publicKey: user.publicKey, privateKey });
-  if (!(await verifyLandRoad(road))) return no('Unlock your account to lay a road.');
-  // Re-check: an earlier claim or a sale may have arrived while signing.
-  if (holdingAt(cx, cz)?.ownerId !== ownerId || titleAt(cx, cz) !== title) return no('This block just changed hands.');
+  const road = title
+    ? await signLandRoad({ cx, cz, title, laidAt: deps.now() }, who)
+    : await signPaving({ cx, cz, laid: true, at: nextStamp(cx, cz, deps.now()) }, who);
+  if (!(await (title ? verifyLandRoad(road) : verifyPaving(road)))) return no('Unlock your account to lay a road.');
+  // Re-check: an earlier claim, a sale or somebody else's road may have arrived while signing.
+  if (title ? holdingAt(cx, cz)?.ownerId !== ownerId || titleAt(cx, cz) !== title : !isBarePublicLand(getPlotAtCell(cx, cz))) {
+    return no('This block just changed.');
+  }
   try {
     await deps.burn({ from: ownerId, amount: price, reason: 'road-block' });
   } catch (err) {
@@ -151,4 +175,35 @@ export async function layRoadBlock(
   }
   await acceptLandRoads(road);
   return { ok: true, road };
+}
+
+/** Why the player can't turn this block of theirs into road, or null when they can. */
+function ownLandProblem(cx: number, cz: number, ownerId: string, title: string | null): string | null {
+  if (!title || holdingAt(cx, cz)?.ownerId !== ownerId) return "This land's claim is not ready yet. Try again in a moment.";
+  if (salesOf(cx, cz).at(-1)?.settled === false) return 'Your payment for this land is still waiting for a block. Try again soon.';
+  if (listUpListings().some((l) => l.sellerId === ownerId && l.blocks.some((b) => b.cx === cx && b.cz === cz && b.title === title))) {
+    return 'This land is up for sale. Take it off the Market first.';
+  }
+  if (builtOn(cx, cz, ownerId)) return 'Something is built on this block. Move it off first.';
+  if (getCarvedDepth(`block:${cx}:${cz}`) > CLOSED_EPS_M) return 'Fill the hole in this block first.';
+  if (!roadConnects(cx, cz, ownerId)) return 'Start a road beside another road, more of your own land, a building or a jetty.';
+  return null;
+}
+
+/** Is there paving here that a tool can break? Not the pond, the NPC village or ground a maintainer marked. */
+export function isPavedRoad(cx: number, cz: number): boolean {
+  return !!getPlotAtCell(cx, cz)?.id.startsWith('road:');
+}
+
+/** Break the paving of a block. Anyone may; the ground stays public. */
+export async function breakRoadBlock(
+  input: { cx: number; cz: number; actorId: string }, deps: ClaimDeps = defaultRoadDeps,
+): Promise<RoadResult> {
+  const { cx, cz, actorId } = input;
+  if (!isPavedRoad(cx, cz)) return { ok: false, reason: 'There is no road here.' };
+  const who = await signer(deps, actorId);
+  if (!who) return { ok: false, reason: 'Unlock your account to break a road.' };
+  const road = await signPaving({ cx, cz, laid: false, at: nextStamp(cx, cz, deps.now()) }, who);
+  if (!(await verifyPaving(road))) return { ok: false, reason: 'Unlock your account to break a road.' };
+  return (await acceptLandRoads(road)) > 0 ? { ok: true, road } : { ok: false, reason: 'This road could not be broken.' };
 }

@@ -23,7 +23,8 @@ import { getEarthPose, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/eart
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { isPondPlot } from '@/lib/world/pondLand';
 import { isVillagePlot } from '@/lib/world/villageLand';
-import { ROAD_BLOCK_PRICE_SWARM } from '@/lib/world/roads';
+import { isBarePublicLand } from '@/lib/world/landPlots';
+import { ROAD_BLOCK_PRICE_SWARM, canPave } from '@/lib/world/roads';
 import { toolIconFor } from '@/components/world/toolIcon';
 import { Button } from '@/components/ui/button';
 import {
@@ -252,6 +253,11 @@ const ROAD_TEXT = {
   water: "A road can't cross water",
 } as const;
 
+const BARE_TEXT = {
+  road: `Public land · hold to lay road · ${ROAD_BLOCK_PRICE_SWARM} SWARM`,
+  land: 'Public land · not for sale',
+} as const;
+
 const STATUS_TEXT = {
   free: 'Hold to claim',
   own: 'Your block',
@@ -281,7 +287,8 @@ function BoundaryMarkerHUD({ selfId, label, color }: { selfId?: string; label: s
     ? road ? 'Laying…' : 'Claiming…'
     : status
       ? isPondPlot(block?.plot) ? 'Village pond · public land'
-        : isVillagePlot(block?.plot) ? 'NPC village · not for sale' : (road ? ROAD_TEXT : STATUS_TEXT)[status]
+        : isVillagePlot(block?.plot) ? 'NPC village · not for sale'
+          : isBarePublicLand(block?.plot) ? BARE_TEXT[road ? 'road' : 'land'] : (road ? ROAD_TEXT : STATUS_TEXT)[status]
       : 'Point at a block';
   const priced = quote && !hold?.busy ? `${text} · ${quote.price} SWARM` : listing ? `For sale · ${listing.priceSwarm} SWARM` : text;
   const pct = Math.round((hold?.progress ?? 0) * 100);
@@ -303,9 +310,9 @@ function BoundaryMarkerHUD({ selfId, label, color }: { selfId?: string; label: s
       <button
         type="button"
         aria-label={road ? `Hold to lay road here with the ${label}` : `Hold to claim this block with the ${label}`}
-        title={road ? 'Press and hold to turn the highlighted block of your land into public road' : 'Press and hold to claim the highlighted block'}
+        title={road ? 'Press and hold to lay public road on the highlighted block' : 'Press and hold to claim the highlighted block'}
         data-testid="boundary-marker-hold"
-        disabled={hold?.busy || status !== (road ? 'own' : 'free')}
+        disabled={hold?.busy || !block || (road ? !canPave(block) : status !== 'free')}
         onPointerDown={(e) => { e.preventDefault(); press(true); }}
         onPointerUp={() => press(false)}
         onPointerLeave={() => press(false)}

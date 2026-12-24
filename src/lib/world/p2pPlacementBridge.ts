@@ -76,7 +76,7 @@ import {
 } from '@/lib/world/landClaimsStore';
 import { acceptPeerPits, listSharedPits, startSharingPits } from '@/lib/world/sharedPits';
 import { attachListingGossip, acceptListingRecords, listListingRecords, type ListingRecord } from '@/lib/world/landListings';
-import { acceptLandRoads, attachLandRoadGossip, listLandRoads, type LandRoad } from '@/lib/world/landRoads';
+import { acceptLandRoads, attachLandRoadGossip, listLandRoads, type LandRoadRecord } from '@/lib/world/landRoads';
 import { attachTransferGossip, listTransfers, type LandTransfer } from '@/lib/world/landSales';
 import { acceptPeerTransfers, startRealEstateMarket } from '@/lib/world/realEstateMarket';
 import { networkNow } from '@/lib/time/networkClock';
@@ -127,7 +127,7 @@ const LAND_SYNC_PAGE = 500;
 const LAND_LISTING_CHANNEL = 'land:listing';
 const LAND_TRANSFER_CHANNEL = 'land:transfer';
 const LAND_MARKET_PAGE = 50;
-/** Land its owner paved: live gossip, and part of the newcomer backfill. */
+/** Land its owner paved, and roads broken or laid again: live gossip, and part of the newcomer backfill. */
 const LAND_ROAD_CHANNEL = 'land:road';
 const PIT_CHANNEL = 'land:pit';
 const PIT_SYNC_REQUEST = 'land:pits:sync-request';
@@ -242,7 +242,7 @@ export function bootPlacementGossipBridge(): void {
     attachListingGossip((rec: ListingRecord) => {
       try { mesh!.broadcast(LAND_LISTING_CHANNEL, rec); } catch { /* noop */ }
     });
-    attachLandRoadGossip((road: LandRoad) => {
+    attachLandRoadGossip((road: LandRoadRecord) => {
       try { mesh!.broadcast(LAND_ROAD_CHANNEL, road); } catch { /* noop */ }
     });
     attachTransferGossip((sale: LandTransfer) => {

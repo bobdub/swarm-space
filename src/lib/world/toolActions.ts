@@ -33,7 +33,9 @@ import { playerSwingEnergy } from '@/lib/world/swingEnergy';
 
 import { recordLocalPlacement, removeLocalPlacement, type PlacementRecord } from '@/lib/world/worldPlacementsStore';
 import { placePrefabAtHit } from '@/lib/world/placementController';
-import { canBuildAtWorldPoint, canDigAtNormal } from '@/lib/world/landPermissions';
+import { tangentToCell } from '@/lib/world/landPlots';
+import { canBuildAtWorldPoint, canDigAtNormal, worldPointToTangent } from '@/lib/world/landPermissions';
+import { breakRoadBlock, isPavedRoad } from '@/lib/world/roads';
 import { addSaltScoop } from '@/lib/world/saltScoops';
 import type { ToolTarget } from '@/lib/world/toolTargets';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
@@ -283,6 +285,43 @@ export function groundInFrontTarget(toolPrefabId: string, selfId?: string): Tool
   const target = groundAhead(selfId);
   if (!target || (verb === 'gather' && target.depth > 0)) return null;
   return canDigAtNormal(target.localNormal, selfId).ok ? target : null;
+}
+
+/**
+ * An axe or a pick on a paved block, picked or just ahead: a few swings break
+ * the paving. Anyone may, and the ground stays public (`roads.ts`). False when
+ * there is no road there.
+ */
+async function strikeRoad(toolPrefabId: string, picked: Vec3 | undefined, selfId?: string): Promise<boolean> {
+  const verb = verbFor(toolPrefabId);
+  const prefab = getPrefab(toolPrefabId);
+  if (!prefab || !selfId || (verb !== 'chop' && verb !== 'mine')) return false;
+  const ahead = picked ? null : pointInFrontOfSelf(selfId, 1.25);
+  const point = picked ?? (ahead && projectToGround(ahead.point));
+  const t = point && !isStaleGroundTarget(point, selfId) ? worldPointToTangent(point) : null;
+  if (!point || !t) return false;
+  const { cx, cz } = tangentToCell(t.tx, t.tz);
+  if (!isPavedRoad(cx, cz)) return false;
+
+  const id = `road:${cx}:${cz}`;
+  // The last swing is still being written down.
+  if (isStoneBroken(id)) return true;
+  const up = unitFrom(point);
+  const probe = resolveSwingProbe(point, up, prefab.color, prefab.mass);
+  emitTargetImpact(point, up, prefab.color, probe.intensity, 'break', true, 'stone');
+  const left = HITS_TO_BREAK - registerStoneHit(id).hits;
+  if (left > 0) {
+    swingProgress(toolPrefabId, prefab.label, `The road cracks. ${left} more ${left === 1 ? 'swing' : 'swings'}.`);
+    return true;
+  }
+  try {
+    const broken = await breakRoadBlock({ cx, cz, actorId: selfId });
+    if ('reason' in broken) toast.error(broken.reason);
+    else swingSuccess(toolPrefabId, prefab.label, 'The road breaks up. This is still public land, and anyone can lay a road here.');
+  } finally {
+    clearStoneMine(id);
+  }
+  return true;
 }
 
 /** The floor under a player who is down a hole, for the tools that work it. */
@@ -711,6 +750,9 @@ export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget
   if (gathering && (!target || ((target.kind === 'surface' || target.kind === 'shell') && !isSurfaceGatherable(target.point)))) {
     target = waterInReach(selfId) ?? target;
   }
+  // An axe or a pick on a road breaks its paving.
+  const ground = target?.kind === 'surface' || target?.kind === 'shell' ? target.point : undefined;
+  if (!underfoot && (!target || ground) && await strikeRoad(toolPrefabId, ground, selfId)) return true;
   // Nothing for the tool to do but a creature beside the player: they meant that.
   if ((!target || (target.kind === 'surface' && !(gathering && isSurfaceGatherable(target.point))))
     && wrongToolForEvolved(toolPrefabId, selfId)) return true;

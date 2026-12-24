@@ -71,9 +71,13 @@ player), then switch the marker from **Land** to **Road** and hold on your block
   no fence. What you paid for the land is not given back.
 - A block must touch a road, more of your own land, or the ground beside a building or jetty.
 - It can't be paved while it is up for sale, has something of yours built on it, or has an open hole.
+- Anyone can break a road with an axe or a pick: five swings a block. The ground stays public.
+- Anyone can pave public ground where a road was broken, for the same 1 SWARM, without buying it. Water, the
+  village pond and the NPC village's plot can't be paved.
 - Roads laid before land had to be bought first stay as they are.
 
-Paving is a signed `land_road` record (`landRoads.ts`) on top of the claim, which is never changed. If a buyer's
+Breaking and re-laying are signed `land_paving` records in the same file; the latest one for a block decides.
+Turning land public is a signed `land_road` record (`landRoads.ts`) on top of the claim, which is never changed. If a buyer's
 payment for the same land was already made, or is held by a block, the sale stands and the road does not. A device
 on an older release goes on showing the block as private land, and can still lay a road the old way, until it updates.
 

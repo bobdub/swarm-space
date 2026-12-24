@@ -64,6 +64,12 @@ export interface LandClaim extends UnsignedLandClaim {
   signature: string;
 }
 
+/** A claim as the block stands today (`landSales.holdingAt`). */
+export interface LandHolding extends LandClaim {
+  /** Public ground (`kind: 'road'`) whose paving was broken. Worked out here, never signed or sent. */
+  bare?: true;
+}
+
 export function landCellKey(cx: number, cz: number): string {
   return `${cx}:${cz}`;
 }

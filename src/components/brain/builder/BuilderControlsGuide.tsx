@@ -59,6 +59,11 @@ export const CONTROL_GROUPS: ControlGroup[] = [
         also: 'Claim the land first, then set the Boundary Marker to Road and press and hold your block. The land becomes public for good, with no refund',
         touch: 'Claim the land first, then set the Boundary Marker to Road and press and hold its flag button. The land becomes public for good, with no refund',
       },
+      {
+        does: 'Break or re-lay a road',
+        also: 'Swing an axe or a pick at it. The ground stays public, and anyone can lay a road on it again',
+        touch: 'Tap the road, then swing an axe or a pick. The ground stays public, and anyone can lay a road on it again',
+      },
       { does: 'Buy land', also: 'Click its For Sale sign, or open the Market tab here', touch: 'Tap its For Sale sign, or open the Market tab here' },
       { does: 'Sell land', also: 'Open the Market tab here. The whole price goes to you', touch: 'Open the Market tab here. The whole price goes to you' },
     ],
