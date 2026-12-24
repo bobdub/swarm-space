@@ -101,8 +101,44 @@ export function exteriorPanels(prefabId: string): WallPanel[] {
   return out;
 }
 
+const insideCache = new Map<string, WallPanel[]>();
+
+/** The same stretches of wall seen from the room, for Lab pictures only. */
+export function interiorPanels(prefabId: string): WallPanel[] {
+  const cached = insideCache.get(prefabId);
+  if (cached) return cached;
+  const s = buildingShape(prefabId);
+  const out = !s ? [] : exteriorPanels(prefabId).map((p): WallPanel => {
+    // Walls meet at the corners, so an end panel loses the crossing wall's thickness.
+    const half = p.of ? s.halfW : s.halfD;
+    const along = p.of ? p.r : p.f;
+    const from = Math.max(along - p.width / 2, -half + s.wallT);
+    const to = Math.min(along + p.width / 2, half - s.wallT);
+    const mid = (from + to) / 2;
+    const face = s.wallT + 0.015;
+    return {
+      slot: `in-${p.slot}`,
+      label: `inside of the ${p.label}`,
+      r: p.of ? mid : p.r - p.or * face,
+      f: p.of ? p.f - p.of * face : mid,
+      or: -p.or as WallPanel['or'],
+      of: -p.of as WallPanel['of'],
+      width: to - from,
+      height: p.height,
+    };
+  });
+  insideCache.set(prefabId, out);
+  return out;
+}
+
+export function isInteriorSlot(slot: string): boolean {
+  return slot.startsWith('in-');
+}
+
+/** Any panel of a building, outside or in. */
 export function wallPanel(prefabId: string, slot: string): WallPanel | null {
-  return exteriorPanels(prefabId).find((p) => p.slot === slot) ?? null;
+  return (isInteriorSlot(slot) ? interiorPanels(prefabId) : exteriorPanels(prefabId))
+    .find((p) => p.slot === slot) ?? null;
 }
 
 /** Turns a panel's art (local +Z) to face out of its wall, in the block frame. */

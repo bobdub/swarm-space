@@ -9,15 +9,18 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import type { DrawnStroke } from '@/lib/world/labPicture';
 import { Eraser, Maximize2, Minimize2 } from 'lucide-react';
 
-interface Point { x: number; y: number; pressure: number; }
-interface Stroke { points: Point[]; color: string; }
+type Stroke = DrawnStroke;
 
 interface VectorCanvasProps {
   strokeColor: string;
-  /** Called when a stroke commits, with approximate length in canvas px. */
-  onStrokeCommit?: (lengthPx: number) => void;
+  /** Called when a stroke commits, with approximate length in canvas px.
+   *  Return false to refuse it: the stroke is taken off the canvas. */
+  onStrokeCommit?: (lengthPx: number) => boolean | void;
+  /** The strokes on the canvas, whenever they change. */
+  onStrokesChange?: (strokes: DrawnStroke[]) => void;
   /** Called when the user clears the canvas with the eraser. */
   onClear?: () => void;
   /** Bump to clear the canvas from outside (after a mint, on Reset). */
@@ -47,6 +50,7 @@ function safeStroke(color: string): string {
 export function VectorCanvas({
   strokeColor,
   onStrokeCommit,
+  onStrokesChange,
   onClear,
   clearSignal = 0,
   expanded = false,
@@ -84,6 +88,7 @@ export function VectorCanvas({
   }, [strokes]);
 
   useEffect(() => { redraw(); }, [redraw]);
+  useEffect(() => { onStrokesChange?.(strokes); }, [strokes, onStrokesChange]);
 
   useEffect(() => {
     const c = canvasRef.current;
@@ -131,10 +136,13 @@ export function VectorCanvas({
       for (let i = 1; i < pts.length; i++) {
         len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
       }
-      setStrokes((prev) => [...prev, currentRef.current!]);
-      try { onStrokeCommit?.(len); } catch { /* noop */ }
+      const stroke = currentRef.current;
+      let kept = true;
+      try { kept = onStrokeCommit?.(len) !== false; } catch { /* noop */ }
+      if (kept) setStrokes((prev) => [...prev, stroke]);
     }
     currentRef.current = null;
+    redraw();
   };
 
   const clearAll = () => {

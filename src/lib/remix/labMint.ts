@@ -16,6 +16,7 @@ import type {
   PrefabConstituent,
   PrefabSectionId,
 } from '@/lib/brain/prefabHouseCatalog';
+import type { LabPicture } from '@/lib/world/labPicture';
 import { classifySize } from '@/lib/brain/assetSizing';
 
 /** Atomic-mass proxy (g/mol). Mirrors prefabHouseCatalog. */
@@ -64,6 +65,8 @@ export interface LabMintOptions {
   section?: PrefabSectionId;
   /** Size preset — overrides width/depth/height when set. */
   sizePreset?: SizePreset;
+  /** The drawing itself, kept when the creation is a picture to hang. */
+  picture?: LabPicture;
 }
 
 export type SizePreset = 'small' | 'standard' | 'structure' | 'painting';
@@ -75,15 +78,13 @@ export interface SizePresetSpec {
   height: number;
   /** Inferred Builder Bar section for this tier. */
   section: PrefabSectionId;
-  /** Painting hangs on walls — surfaces this hint for placement. */
-  mountable?: boolean;
 }
 
 export const SIZE_PRESETS: Record<SizePreset, SizePresetSpec> = {
   small:     { label: 'Small (tool)',     width: 0.25, depth: 0.25, height: 0.30, section: 'tools' },
   standard:  { label: 'Standard (wall)',  width: 1.00, depth: 0.20, height: 2.40, section: 'walls' },
   structure: { label: 'Structure',        width: 4.00, depth: 4.00, height: 3.00, section: 'walls' },
-  painting:  { label: 'Painting (mount)', width: 1.20, depth: 0.05, height: 0.80, section: 'consumables', mountable: true },
+  painting:  { label: 'Picture (hang)',   width: 1.20, depth: 0.05, height: 0.80, section: 'consumables' },
 };
 
 /** Derive a runtime Prefab from a Molecule. Pure. */
@@ -131,5 +132,6 @@ export function deriveMintedPrefab(mol: Molecule, opts: LabMintOptions = {}): Pr
     waterResistance,
     flammability,
     shellTags: mol.shellTags.slice(),
-  } as Prefab & { mountable?: boolean };
+    ...(opts.picture ? { picture: opts.picture } : {}),
+  };
 }

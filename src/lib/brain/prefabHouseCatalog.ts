@@ -23,6 +23,7 @@
  * physics engine, or React. Placement flows through
  * `getBuilderBlockEngine().placeBlock(...)`.
  */
+import type { LabPicture } from '@/lib/world/labPicture';
 import { SHELL_DEFS, INNER_SYMBOLS } from '@/lib/brain/elements';
 import { ELEMENT_COLORS, blendColor } from '@/lib/virtualHub/compoundCatalog';
 
@@ -87,6 +88,8 @@ export interface PrefabSpec {
    * player's to pick up. No material cost. See `src/lib/world/toolPurchases.ts`.
    */
   priceSwarm?: number;
+  /** A Lab picture's drawing: it hangs on a wall instead of standing on the ground. */
+  picture?: LabPicture;
 }
 
 export interface PrefabDerived {

@@ -139,6 +139,9 @@ import { NpcSwarmLayer } from '@/components/brain/npc/NpcSwarmLayer';
 import { BrainChatPanel, type BrainChatLine } from '@/components/brain/BrainChatPanel';
 import { useBrainAppUpdate } from './useBrainAppUpdate';
 import { DropPortalModal } from '@/components/brain/DropPortalModal';
+import { HangPictureBar } from '@/components/world/HangPictureBar';
+import { getPictureInHand, setPictureInHand } from '@/lib/world/pictureHanging';
+import { hangPicture } from '@/lib/world/wallDecorations';
 import { WallDecorateComposer } from '@/components/world/WallDecorateComposer';
 import { getCurrentUser } from '@/lib/auth';
 import {
@@ -2680,6 +2683,22 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     setDecorateTarget(record);
   }, [builder, selfId]);
 
+  // A Lab picture in hand: the wall just tapped takes it.
+  const handleHangPicture = useCallback((record: PlacementRecord, slot?: string) => {
+    const held = getPictureInHand();
+    if (!held || !ownsPlacement(record, selfId)) return;
+    const perm = canBuildAtWorldPoint(placementWorldPoint(record), selfId);
+    if (!perm.ok) {
+      toast.error(perm.reason ?? 'You cannot decorate on this land.');
+      return;
+    }
+    setPictureInHand(null);
+    void hangPicture(record.placementId, slot ?? null, held.picture).then((hung) => {
+      if (hung) toast(`${held.name} is on the wall.`);
+      else toast.error('Could not hang the picture on this wall.');
+    });
+  }, [selfId]);
+
   // Clear any pending cast when the scene unmounts so stale cast state
   // doesn't leak across navigations.
   useEffect(() => () => clearPendingCast(), []);
@@ -2988,6 +3007,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           onEditPlacement={handleEditWorldPlacement}
           onDeletePlacement={handleDeleteWorldPlacement}
           onDecoratePlacement={handleDecorateWorldPlacement}
+          onHangPicture={handleHangPicture}
           onRenamePlacement={setNamingBar}
           suppressActionChip={!!decorateTarget || !!editingPlacementRef.current}
         />
@@ -3272,6 +3292,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           }}
         />
       )}
+
+      {ready && <HangPictureBar />}
 
       {/* Held tool HUD — bottom-right chip with Use / Drop */}
       {ready && <HeldToolHUD selectedPlacementId={builder.selectedBlockId} selfId={selfId} />}

@@ -4,13 +4,17 @@
  * `PostComposer` so authors get text + media + walled-post features
  * for free. On post creation, pins the new post to the wall via
  * `decorateWall(...)` and routes the post to the project / Explore feed
- * exactly as PostComposer already does.
+ * exactly as PostComposer already does. Pictures made in the Lab are
+ * offered above the composer and hang without a post.
  */
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PostComposer } from '@/components/PostComposer';
-import { decorateBuildingWall, decorateWall } from '@/lib/world/wallDecorations';
+import { LabPictureThumb } from '@/components/world/LabPictureView';
+import { subscribeMintedPrefabs, type MintedRecord } from '@/lib/remix/mintedPrefabsStore';
+import { pictureOfPrefab, type LabPicture } from '@/lib/world/labPicture';
+import { decorateBuildingWall, decorateWall, hangPicture } from '@/lib/world/wallDecorations';
 import { wallArtKey } from '@/lib/world/structureShape';
 import { toast } from 'sonner';
 import type { Post } from '@/types';
@@ -41,6 +45,23 @@ export function WallDecorateComposer({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+
+  const [mints, setMints] = useState<MintedRecord[]>([]);
+  useEffect(() => subscribeMintedPrefabs(setMints), []);
+  // The same creations the Builder's Lab tab lists for this Brain.
+  const pictures = useMemo(() => mints
+    .filter((r) => (projectId ? r.projectId === projectId : !r.projectId))
+    .flatMap((r) => {
+      const picture = pictureOfPrefab(r.prefab);
+      return picture ? [{ id: r.id, name: r.prefab.label, picture }] : [];
+    }), [mints, projectId]);
+
+  const handleHang = async (picture: LabPicture) => {
+    const hung = await hangPicture(placementId, slot ?? null, picture);
+    if (hung) onDecorated?.();
+    else toast.error('Could not hang the picture on this wall.');
+    onClose();
+  };
 
   const handlePostCreated = async (post: Post) => {
     try {
@@ -90,6 +111,25 @@ export function WallDecorateComposer({
             <X className="h-4 w-4" />
           </Button>
         </div>
+        {pictures.length > 0 && (
+          <div className="mb-3" data-testid="decorate-lab-pictures">
+            <p className="mb-1.5 text-xs text-muted-foreground">Hang a picture from your Lab (no post)</p>
+            <div className="flex gap-2 overflow-x-auto pb-1">
+              {pictures.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => { void handleHang(p.picture); }}
+                  title={`Hang ${p.name}`}
+                  className="flex w-24 shrink-0 flex-col items-center gap-1 rounded-lg border border-border/60 bg-muted/30 p-2 hover:border-primary/60 hover:bg-primary/10"
+                >
+                  <LabPictureThumb picture={p.picture} className="h-12 w-auto max-w-full rounded-sm" />
+                  <span className="w-full truncate text-center text-[11px]">{p.name}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <PostComposer
           autoFocus
           defaultProjectId={projectId ?? null}

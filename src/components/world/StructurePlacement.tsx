@@ -4,7 +4,7 @@
  * decorates that wall, moves, names, refreshes or removes the building.
  * The jetty itself and its boat are drawn by `DockLayer`; here is its post.
  */
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import { Html } from '@react-three/drei';
 import { BuilderBlockView } from '@/components/brain/builder/BuilderBlockView';
 import { StructurePieces, StructureView, useStructureSite } from '@/components/world/StructureView';
@@ -13,9 +13,10 @@ import { BLANK_BAR_ID, JETTY_ID, getPrefab } from '@/lib/brain/prefabHouseCatalo
 import { getHeldTool } from '@/lib/world/heldToolStore';
 import { ownsPlacement } from '@/lib/world/buildOwnership';
 import { idleDays, isMainBrainScope } from '@/lib/world/placementActivity';
-import { clearBuildingWall, buildingWallPostId } from '@/lib/world/wallDecorations';
+import { clearBuildingWall, buildingWallPostId, hungPicture } from '@/lib/world/wallDecorations';
+import { getPictureInHand, subscribePictureInHand } from '@/lib/world/pictureHanging';
 import { cleanStructureName } from '@/lib/world/structureRules';
-import { panelYaw, wallPanel, type WallPanel } from '@/lib/world/structureShape';
+import { isInteriorSlot, panelYaw, wallPanel, type WallPanel } from '@/lib/world/structureShape';
 import { touchLocalPlacement, type PlacementRecord } from '@/lib/world/worldPlacementsStore';
 
 export interface StructurePlacementProps {
@@ -30,6 +31,8 @@ export interface StructurePlacementProps {
   onDelete: (rec: PlacementRecord) => void;
   onDecorate?: (rec: PlacementRecord, slot: string) => void;
   onRename?: (rec: PlacementRecord) => void;
+  /** Hang the picture in hand on this wall. */
+  onHang?: (rec: PlacementRecord, slot: string) => void;
 }
 
 const FRONT = 'front-right';
@@ -37,11 +40,16 @@ const FRONT = 'front-right';
 export function StructurePlacement(props: StructurePlacementProps) {
   const { record: rec, selfId, selected, crowded, showChip, onSelect } = props;
   const [slot, setSlot] = useState<string>(FRONT);
+  const hanging = !!useSyncExternalStore(subscribePictureInHand, getPictureInHand);
   const owned = ownsPlacement(rec, selfId);
   const prefab = getPrefab(rec.prefabId);
   if (!prefab || (crowded && !owned)) return null;
   const bodyId = `${rec.prefabId}:${rec.placementId}`;
   const pick = (p: WallPanel) => {
+    if (hanging) {
+      props.onHang?.(rec, p.slot);
+      return;
+    }
     if (getHeldTool()) return;
     const same = selected && slot === p.slot;
     setSlot(p.slot);
@@ -91,8 +99,9 @@ export function StructurePlacement(props: StructurePlacementProps) {
             selfId={selfId}
             selectedSlot={selected && owned ? slot : null}
             onPickPanel={owned ? pick : undefined}
+            hanging={hanging && owned}
           >
-            {selected && owned && showChip && <WallChip {...props} slot={slot} />}
+            {selected && owned && showChip && !hanging && <WallChip {...props} slot={slot} />}
             {isBar && owned && !cleanStructureName(rec.structureName) && !selected && props.onRename && (
               <NameYourBar rec={rec} onRename={props.onRename} />
             )}
@@ -139,18 +148,27 @@ function WallChip(props: StructurePlacementProps & { slot: string }) {
 function OwnerChip({ record: rec, panel, position, onEdit, onDelete, onDecorate, onRename }: StructurePlacementProps & {
   panel?: WallPanel; position: [number, number, number];
 }) {
-  const art = panel ? buildingWallPostId(rec, panel.slot) : null;
+  const picture = panel ? hungPicture(rec, panel.slot) : null;
+  const art = panel ? picture ?? buildingWallPostId(rec, panel.slot) : null;
   const days = idleDays(rec);
+  if (panel && isInteriorSlot(panel.slot)) {
+    // Seen from a step or two away, so small, flat to the wall and only about the picture.
+    return picture && (
+      <Chip position={[0, 0.75, 0.12]} size={2.6}>
+        <button type="button" style={btn} onClick={() => { void clearBuildingWall(rec.placementId, panel.slot); }}>Take picture down</button>
+      </Chip>
+    );
+  }
   return (
     <Chip position={position}>
-      {panel && onDecorate && (
-        <button type="button" style={{ ...btn, color: '#7dd3fc' }} title={`Pin a post to the ${panel.label}`}
+      {panel && onDecorate && !isInteriorSlot(panel.slot) && (
+        <button type="button" style={{ ...btn, color: '#7dd3fc' }} title={`Pin a post or hang a picture on the ${panel.label}`}
           onClick={() => onDecorate(rec, panel.slot)}>
           {art ? 'Change this wall' : 'Decorate this wall'}
         </button>
       )}
       {panel && art && (
-        <button type="button" style={btn} onClick={() => { void clearBuildingWall(rec.placementId, panel.slot); }}>Clear wall</button>
+        <button type="button" style={btn} onClick={() => { void clearBuildingWall(rec.placementId, panel.slot); }}>{picture ? 'Take picture down' : 'Clear wall'}</button>
       )}
       {rec.prefabId === BLANK_BAR_ID && onRename && (
         <button type="button" style={{ ...btn, color: '#fde68a' }} onClick={() => onRename(rec)}>
@@ -180,9 +198,9 @@ function NameYourBar({ rec, onRename }: { rec: PlacementRecord; onRename: (rec: 
   );
 }
 
-function Chip({ position, children }: { position: [number, number, number]; children: React.ReactNode }) {
+function Chip({ position, size = 8, children }: { position: [number, number, number]; size?: number; children: React.ReactNode }) {
   return (
-    <Html position={position} center distanceFactor={8} occlude zIndexRange={[100, 0]} style={{ pointerEvents: 'auto', userSelect: 'none' }}>
+    <Html position={position} center distanceFactor={size} occlude zIndexRange={[100, 0]} style={{ pointerEvents: 'auto', userSelect: 'none' }}>
       <div
         onPointerDown={(e) => e.stopPropagation()}
         style={{

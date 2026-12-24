@@ -10,6 +10,7 @@
  * Nothing here writes element counts directly; every spend goes through
  * `spendHarvested`, so existing amounts carry over untouched.
  */
+import { pictureOfPrefab } from './labPicture';
 import {
   getHarvested,
   listHarvested,
@@ -169,6 +170,8 @@ export function isStarterTool(prefabId: string): boolean {
 export function prefabCostFor(prefab: Prefab): MaterialCost {
   // Lab-forged tools were paid for at the bench, stroke by stroke.
   if (isStarterTool(prefab.id) || prefab.id.startsWith('forge:')) return {};
+  // So was a picture: hanging it costs nothing more.
+  if (pictureOfPrefab(prefab)) return {};
   // Bought with SWARM or Credits (`toolPurchases.ts`), never with materials.
   if (prefab.priceSwarm) return {};
   // A piece made from a gathered good costs that good, not derived atoms.

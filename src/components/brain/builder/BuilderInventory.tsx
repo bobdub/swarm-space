@@ -17,6 +17,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { X, Hammer, Plus } from 'lucide-react';
+import { toast } from 'sonner';
 import {
   getPrefab,
   listPrefabsBySection,
@@ -46,6 +47,9 @@ import { costToTake } from '@/lib/world/craftedTools';
 import { ownsTool, TOOL_PURCHASE_EVENT } from '@/lib/world/toolPurchases';
 import { subscribeMintedPrefabs, type MintedRecord } from '@/lib/remix/mintedPrefabsStore';
 import { subscribeForgedTools, type ForgedToolRecord } from '@/lib/brain/toolMintStore';
+import { LabPictureThumb } from '@/components/world/LabPictureView';
+import { pictureOfPrefab } from '@/lib/world/labPicture';
+import { ownsAnyWall, setPictureInHand } from '@/lib/world/pictureHanging';
 import { LabTab } from '@/components/remix/LabTab';
 import type { UseBrainBuilder } from '@/lib/brain/useBrainBuilder';
 
@@ -213,6 +217,18 @@ export function BuilderInventory({
     if (getToolAny(prefab.id)) {
       onEquipTool?.(prefab.id);
       onClose();
+      return;
+    }
+    // A picture goes on a wall, not on the ground: carry it to one.
+    const picture = pictureOfPrefab(prefab);
+    if (picture) {
+      if (!ownsAnyWall()) {
+        toast.message('No wall to hang it on yet', { description: 'Build a wall, a house or a bar here first, then pick the picture again.' });
+        return;
+      }
+      builder.selectPrefab(null);
+      setPictureInHand({ name: prefab.label, picture });
+      (onExit ?? onClose)();
       return;
     }
     builder.selectPrefab(prefab.id);
@@ -480,6 +496,7 @@ function InventoryTile({
     : formatCost(cost);
   const afford = checkAffordable(cost, totals);
   const missing = describeMissing(afford.missing);
+  const picture = pictureOfPrefab(prefab);
 
   return (
     <button
@@ -497,17 +514,19 @@ function InventoryTile({
         selected ? 'ring-2 ring-primary' : '',
       ].join(' ')}
     >
-      <span
+      {picture ? (
+        <LabPictureThumb picture={picture} className="h-9 w-auto max-w-full rounded-sm border border-white/15" />
+      ) : <span
         aria-hidden="true"
         className="h-9 w-9 rounded-md border border-white/15"
         style={{
           background: prefab.color,
           boxShadow: `0 0 14px -4px ${prefab.color}`,
         }}
-      />
+      />}
       <span className="w-full truncate text-[12px] font-medium">{prefab.label}</span>
       <span className="w-full text-[10px] leading-tight text-muted-foreground">
-        {priceLine}
+        {picture ? 'Hang on a wall' : priceLine}
       </span>
       {!afford.ok && (
         <span className="w-full text-[9px] leading-tight text-amber-400/90">{missing}</span>

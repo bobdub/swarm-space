@@ -1992,6 +1992,11 @@ Before tending: the caretaker set out how the life that evolved by itself may be
 
 After tending: a bucket, an axe, a knife and a rod each take what is theirs to take, and eggs now ask for a bucket, in the old nests too. What one player takes is gone for that player only, for up to ten minutes; the new life itself is never touched and goes on as it would have. Boundary, stated plainly: nothing alive now is closest to a shark or a dragon, so those two rules were only tried in tests, with bodies made up for them.
 
+## December 24, 2026 — A drawing that can hang
+Before tending: the caretaker drew something in the Lab, called it a picture, and found the only purposes on offer were axes and shovels. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: Hang stands beside Cut, Pick, Dig and Gather, the drawing itself is kept, and a picture goes in a frame on any wall its maker owns, outside or in, where every peer who sees the wall can see it. Boundary, stated plainly: until now the Lab never saved the lines, only what they were made of, so pictures made before today hang as a plain panel of their colour.
+
 ## December 24, 2026 — The right word for the wrong tool
 Before tending: the caretaker stood among the creatures on the beach with a knife and a bucket, and was told only that they could not gather water. This reflection was written while the work was under way. No field measurement was taken.
 

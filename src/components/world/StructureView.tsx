@@ -22,16 +22,17 @@ import { BLANK_BAR_ID } from '@/lib/brain/prefabHouseCatalog';
 import { useActiveTableId } from '@/lib/pub/activeTableStore';
 import { BuilderBlockView } from '@/components/brain/builder/BuilderBlockView';
 import { BarFurnitureMesh, buildBarFurniture, useBarFurnitureAnchors } from '@/components/brain/BarFurniture';
+import { HungPicture } from '@/components/world/LabPictureView';
 import { NameSign } from '@/components/world/NameSign';
 import { WallPostBillboard } from '@/components/world/WallPostBillboard';
 import { isPostUnsupported } from '@/lib/content/unsupportedPostsStore';
-import { buildingWallPostId } from '@/lib/world/wallDecorations';
+import { buildingWallPostId, hungPicture } from '@/lib/world/wallDecorations';
 import { placementLocalDir } from '@/lib/world/placementController';
 import type { PlacementRecord } from '@/lib/world/worldPlacementsStore';
 import { structureDeck } from '@/lib/world/structureDeck';
 import { fitToGround, floorBulge, normalToSite, siteToNormal, structureFrame, type GroundFit, type StructureFrame } from '@/lib/world/structureFrame';
 import {
-  buildingShape, exteriorPanels, HOUSE_BED, HOUSE_STOVE, HOUSE_TABLE, panelYaw, wallArtKey, wallBoxes,
+  buildingShape, exteriorPanels, interiorPanels, HOUSE_BED, HOUSE_STOVE, HOUSE_TABLE, isInteriorSlot, panelYaw, wallArtKey, wallBoxes,
   type BuildingShape, type WallPanel,
 } from '@/lib/world/structureShape';
 import { cleanStructureName } from '@/lib/world/structureRules';
@@ -50,8 +51,10 @@ interface StructureViewProps {
   selfId: string;
   /** The panel the owner picked, outlined. */
   selectedSlot?: string | null;
-  /** The owner tapped an outside wall. */
+  /** The owner tapped a wall. */
   onPickPanel?: (panel: WallPanel) => void;
+  /** A picture is in the owner's hands: every wall, inside too, lights up to take it. */
+  hanging?: boolean;
   /** More to draw against the picked panel, in the building's frame. */
   children?: React.ReactNode;
 }
@@ -71,7 +74,7 @@ export function useStructureSite(record: PlacementRecord) {
   }, [key]);
 }
 
-export function StructureView({ record, selfId, selectedSlot, onPickPanel, children }: StructureViewProps) {
+export function StructureView({ record, selfId, selectedSlot, onPickPanel, hanging, children }: StructureViewProps) {
   const site = useStructureSite(record);
   useEffect(() => {
     if (!site) return;
@@ -95,7 +98,7 @@ export function StructureView({ record, selfId, selectedSlot, onPickPanel, child
           : <HouseInterior shape={shape} />}
         {!isBar && <SwingDoor shape={shape} selfId={selfId} />}
         <WallArt record={record} />
-        {onPickPanel && <PanelTaps prefabId={record.prefabId} selectedSlot={selectedSlot} onPick={onPickPanel} />}
+        {onPickPanel && <PanelTaps record={record} selectedSlot={selectedSlot} hanging={hanging} onPick={onPickPanel} />}
         {children}
       </group>
     </group>
@@ -389,11 +392,20 @@ function BarPieces({ record, frame, shape, fit }: {
   );
 }
 
-/** The posts pinned to the outside walls. */
+/** The posts pinned to the outside walls, and the pictures hung on any. */
 function WallArt({ record }: { record: PlacementRecord }) {
   return (
     <>
-      {exteriorPanels(record.prefabId).map((p) => {
+      {[...exteriorPanels(record.prefabId), ...interiorPanels(record.prefabId)].map((p) => {
+        const picture = hungPicture(record, p.slot);
+        if (picture) {
+          return (
+            <group key={p.slot} position={[-p.r, 0, p.f]} rotation={[0, panelYaw(p), 0]}>
+              <HungPicture picture={picture} wallWidth={p.width} wallHeight={p.height} />
+            </group>
+          );
+        }
+        if (isInteriorSlot(p.slot)) return null;
         const postId = buildingWallPostId(record, p.slot);
         if (!postId || isPostUnsupported(postId)) return null;
         const height = p.height - ART_SILL_M * 2;
@@ -413,21 +425,31 @@ function WallArt({ record }: { record: PlacementRecord }) {
   );
 }
 
-/** Tap targets over the outside faces; they face out, so the room inside stays free. */
-function PanelTaps({ prefabId, selectedSlot, onPick }: {
-  prefabId: string; selectedSlot?: string | null; onPick: (p: WallPanel) => void;
+/**
+ * Tap targets over the outside faces; they face out, so the room inside
+ * stays free. An inside wall takes taps only while a picture is being hung
+ * or already hangs there.
+ */
+function PanelTaps({ record, selectedSlot, hanging, onPick }: {
+  record: PlacementRecord; selectedSlot?: string | null; hanging?: boolean; onPick: (p: WallPanel) => void;
 }) {
+  const inside = interiorPanels(record.prefabId).filter((p) => hanging || p.slot === selectedSlot || hungPicture(record, p.slot));
   return (
     <>
-      {exteriorPanels(prefabId).map((p) => (
+      {[...exteriorPanels(record.prefabId), ...inside].map((p) => (
         <mesh
           key={p.slot}
           position={[-p.r + -p.or * 0.09, p.height / 2, p.f + p.of * 0.09]}
           rotation={[0, panelYaw(p), 0]}
-          onClick={(e) => { e.stopPropagation(); onPick(p); }}
+          onClick={(e) => {
+            e.stopPropagation();
+            // Looking around ends in a click too: don't hang a picture with it.
+            if (hanging && e.delta > 8) return;
+            onPick(p);
+          }}
         >
           <planeGeometry args={[p.width, p.height]} />
-          <meshBasicMaterial color="#a78bfa" transparent opacity={p.slot === selectedSlot ? 0.25 : 0} depthWrite={false} />
+          <meshBasicMaterial color="#a78bfa" transparent opacity={hanging || p.slot === selectedSlot ? 0.25 : 0} depthWrite={false} />
         </mesh>
       ))}
     </>

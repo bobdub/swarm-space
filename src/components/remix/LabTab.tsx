@@ -9,14 +9,15 @@
  *   • minted as a placeable asset into the chosen Brain (Main Brain or one
  *     of your projects), or
  *   • forged into a tool whose purpose (Cut, Pick, Dig, Gather) is stamped
- *     into its spec, so its swing runs the matching interaction in-world.
+ *     into its spec, so its swing runs the matching interaction in-world, or
+ *   • kept as a picture (Hang), strokes and all, to hang on a wall you own.
  *
  * The target defaults to the Brain the Lab was opened from: the project
  * when launched from a project, otherwise the Main Brain.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Sparkles, RotateCcw, ArrowLeft, Hammer, Lock } from 'lucide-react';
+import { Sparkles, RotateCcw, ArrowLeft, Frame, Hammer, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -53,6 +54,7 @@ import {
   type LabComposition,
   type LabMaterialId,
 } from '@/lib/remix/labMaterials';
+import { pictureFromStrokes, type DrawnStroke } from '@/lib/world/labPicture';
 import type { SizePreset } from '@/lib/remix/labMint';
 import { SIZE_PRESETS } from '@/lib/remix/labMint';
 import { getCurrentUser } from '@/lib/auth';
@@ -88,6 +90,10 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
   const [name, setName] = useState('');
   const [toolAction, setToolAction] = useState<ForgeToolAction>('chop');
   const [sizePreset, setSizePreset] = useState<SizePreset>('small');
+  /** Purpose "Hang" and size "Picture" are one choice, shown in both places. */
+  const isPicture = sizePreset === 'painting';
+  const strokesRef = useRef<DrawnStroke[]>([]);
+  const keepStrokes = useCallback((s: DrawnStroke[]) => { strokesRef.current = s; }, []);
   const [stats, setStats] = useState<LabFieldStats>({ ticks: 0, qScore: 0 });
   const [busy, setBusy] = useState<'mint' | 'forge' | null>(null);
   const [expanded, setExpanded] = useState(false);
@@ -148,18 +154,19 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
   const targetLabel = onMainBrain ? 'Main Brain' : 'Project';
   const creationName = name.trim() || defaultCreationName(composition);
 
-  const handleStrokeCommit = (lengthPx: number) => {
+  const handleStrokeCommit = (lengthPx: number): boolean => {
     const units = unitsForStroke(lengthPx);
-    if (units <= 0) return;
+    if (units <= 0) return true;
     if (!spendLabMaterial(materialId, units)) {
       toast({
         title: `Not enough ${material.label}`,
         description: `That stroke needs ${units} ${material.label}. Gather more in the world.`,
         variant: 'destructive',
       });
-      return;
+      return false;
     }
     setComposition((c) => ({ ...c, [materialId]: (c[materialId] ?? 0) + units }));
+    return true;
   };
 
   /** Clear the drawing. Unminted materials go back to the bag. */
@@ -176,6 +183,7 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
   const handleMint = async () => {
     if (!molecule || busy) return;
     setBusy('mint');
+    const picture = isPicture ? pictureFromStrokes(strokesRef.current) ?? undefined : undefined;
     // Reserve the drawing's materials now: leaving or clearing the Lab while
     // this awaits must not refund them on top of the finished asset.
     const reserved = composition;
@@ -185,13 +193,15 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
       const who = actorId();
       if (onMainBrain) {
         // No project tag: the asset joins the shared Main Brain catalog.
-        await mintMolecule({ molecule, actorId: who, sizePreset });
+        await mintMolecule({ molecule, actorId: who, sizePreset, picture });
       } else {
-        await submitMoleculeToProject({ projectId: target, molecule, actorId: who, sizePreset });
+        await submitMoleculeToProject({ projectId: target, molecule, actorId: who, sizePreset, picture });
       }
       toast({
-        title: `Minted to ${onMainBrain ? 'the Main Brain' : 'your project'}`,
-        description: `${molecule.name} is ready in the Builder's Lab tab.`,
+        title: isPicture ? 'Picture made' : `Minted to ${onMainBrain ? 'the Main Brain' : 'your project'}`,
+        description: isPicture
+          ? `Pick ${molecule.name} in the Builder's Lab tab, then tap one of your walls to hang it.`
+          : `${molecule.name} is ready in the Builder's Lab tab.`,
       });
       setClearSignal((n) => n + 1);
       setName('');
@@ -239,6 +249,7 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
       <VectorCanvas
         strokeColor={material.color}
         onStrokeCommit={handleStrokeCommit}
+        onStrokesChange={keepStrokes}
         onClear={() => clearDrawing(true)}
         clearSignal={clearSignal}
         expanded={expanded}
@@ -350,38 +361,47 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
               disabled={!molecule || busy !== null}
               onClick={handleMint}
               className="h-8 gap-1 text-[11px]"
-              title={molecule ? `Mint ${creationName} into the ${targetLabel}` : 'Draw something first'}
+              title={!molecule ? 'Draw something first' : isPicture ? `Make ${creationName} a picture to hang` : `Mint ${creationName} into the ${targetLabel}`}
               data-testid="lab-mint"
             >
-              <Sparkles className="h-3.5 w-3.5" />
-              {busy === 'mint' ? 'Minting…' : `Mint to ${targetLabel}`}
+              {isPicture ? <Frame className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
+              {isPicture ? (busy === 'mint' ? 'Making…' : 'Make picture') : busy === 'mint' ? 'Minting…' : `Mint to ${targetLabel}`}
             </Button>
           </div>
         </div>
 
-        {/* Tool purpose — stamped into the forged tool */}
-        <div className="flex flex-wrap items-center gap-2 rounded-md border border-border/30 bg-background/40 px-2 py-1.5" role="radiogroup" aria-label="Tool purpose">
-          <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Tool purpose</span>
+        {/* Purpose — stamped into the forged tool, or Hang for a picture */}
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-border/30 bg-background/40 px-2 py-1.5" role="radiogroup" aria-label="Purpose">
+          <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Purpose</span>
           {FORGE_TOOL_ACTIONS.map((a) => (
             <button
               key={a.id}
               type="button"
               role="radio"
-              aria-checked={toolAction === a.id}
+              aria-checked={!isPicture && toolAction === a.id}
               data-testid={`lab-tool-action-${a.id}`}
-              onClick={() => setToolAction(a.id)}
+              onClick={() => { setToolAction(a.id); if (isPicture) setSizePreset('small'); }}
               title={`${a.label} (${a.tool}): ${a.hint}`}
               className={[
                 'rounded-full border px-2.5 py-0.5 text-[11px] transition-colors',
-                toolAction === a.id
-                  ? 'border-primary/60 bg-primary/15 text-primary'
-                  : 'border-border/50 bg-muted/30 text-muted-foreground hover:bg-muted/60',
+                purposePill(!isPicture && toolAction === a.id),
               ].join(' ')}
             >
               {a.label} <span className="opacity-60">· {a.tool}</span>
             </button>
           ))}
-          <Button
+          <button
+            type="button"
+            role="radio"
+            aria-checked={isPicture}
+            data-testid="lab-purpose-hang"
+            onClick={() => setSizePreset('painting')}
+            title="Hang (Picture): your drawing in a frame, for any wall you own."
+            className={`rounded-full border px-2.5 py-0.5 text-[11px] transition-colors ${purposePill(isPicture)}`}
+          >
+            Hang <span className="opacity-60">· Picture</span>
+          </button>
+          {!isPicture && <Button
             type="button"
             size="sm"
             variant="outline"
@@ -393,7 +413,7 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
           >
             <Hammer className="h-3.5 w-3.5" />
             {busy === 'forge' ? 'Forging…' : 'Forge Tool'}
-          </Button>
+          </Button>}
         </div>
       </div>
 
@@ -435,6 +455,12 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
       </aside>
     </div>
   );
+}
+
+function purposePill(on: boolean): string {
+  return on
+    ? 'border-primary/60 bg-primary/15 text-primary'
+    : 'border-border/50 bg-muted/30 text-muted-foreground hover:bg-muted/60';
 }
 
 function MaterialChips({
