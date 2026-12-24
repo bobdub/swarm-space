@@ -119,6 +119,7 @@ export function registerDefaultPoints(): void {
     start: async () => {
       await import('@/lib/world/worldPlacementsStore').then((m) => m.hydrateWorldPlacements()).catch(() => {});
       await import('@/lib/world/p2pPlacementBridge').then((m) => m.bootPlacementGossipBridge()).catch(() => {});
+      await import('@/lib/remix/projectAppsBridge').then((m) => m.bootProjectAppsBridge()).catch(() => {});
       await import('@/lib/brain/npc/bootNpcWorld').then((m) => m.bootNpcWorld('swarm-shared-village')).catch(() => {});
     },
   });

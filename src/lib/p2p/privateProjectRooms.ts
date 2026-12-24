@@ -91,7 +91,18 @@ export function setPrivateRoomIncomingHandler(handler: ((fromPeerId: string, pay
   incoming = handler;
 }
 
+let appsHandler: ((fromPeerId: string, payload: unknown) => void) | null = null;
+
+/** The App Store registers where a private project's app records go. */
+export function setPrivateProjectAppsHandler(handler: ((fromPeerId: string, payload: unknown) => void) | null): void {
+  appsHandler = handler;
+}
+
 export function deliverPrivateRoomSignal(fromPeerId: string, payload: unknown): void {
+  if ((payload as { type?: unknown } | null)?.type === 'project-apps') {
+    appsHandler?.(fromPeerId, payload);
+    return;
+  }
   incoming?.(fromPeerId, payload);
 }
 
@@ -100,4 +111,5 @@ export function _resetPrivateProjectRoomsForTests(): void {
   rooms.clear();
   transport = null;
   incoming = null;
+  appsHandler = null;
 }
