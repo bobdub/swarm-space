@@ -54,6 +54,9 @@ export function BuilderDiscoveredPanel({ selfId, className = '' }: { selfId?: st
 function DiscoveredEntry({ entry, selfId }: { entry: Discovery; selfId?: string }) {
   const { speciesId, swatch, rooted, elements, discoveredAt } = entry;
   const named = getSpeciesName(speciesId);
+  const online = useSyncExternalStore(subscribePlayMode, isOnlinePlay);
+  // Asked when the entry comes into view and after a reconnect, also with a name: a peer may hold an earlier one.
+  useEffect(() => { if (online) requestSpeciesName(speciesId); }, [online, speciesId]);
   const mine = !!named && !!selfId && named.namedBy === selfId;
   const clock = getWorldClock(poseTimeFromCreatedAt(discoveredAt));
   return (
@@ -104,8 +107,7 @@ function Naming({ speciesId, selfId }: { speciesId: number; selfId?: string }) {
   const lookups = useSyncExternalStore(subscribeSpeciesLookups, speciesLookupsVersion);
   const state = lookupState(speciesId);
   const [draft, setDraft] = useState('');
-  // Asked when the entry comes into view, and again after a reconnect or once the mesh is attached.
-  useEffect(() => { if (online) requestSpeciesName(speciesId); }, [online, speciesId]);
+  // Asked again when an earlier check was dropped, or once the mesh is attached.
   useEffect(() => { if (online && state === 'unasked') requestSpeciesName(speciesId); }, [online, state, speciesId, lookups]);
 
   if (!online || !selfId) {

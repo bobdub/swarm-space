@@ -63,7 +63,8 @@ describe('the Discovered tab', () => {
     expect(screen.getByTestId('discovered-name').textContent).toBe('Theirs');
     expect(screen.queryByTestId('discovered-gold')).toBeNull();
     expect(screen.queryByLabelText('Species name')).toBeNull();
-    expect(send).not.toHaveBeenCalled();
+    // Only asked whether anyone holds an earlier one.
+    expect(send.mock.calls).toEqual([[{ type: 'species-name-query', speciesId: 7 }]]);
   });
 
   it('offline it only says to connect, and asks as soon as there is a peer', () => {

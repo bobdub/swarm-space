@@ -107,6 +107,22 @@ describe('asking and naming', () => {
     expect(sent).toEqual([]);
   });
 
+  it('two names given apart settle on the earlier one, whichever side asks', () => {
+    const reply = vi.fn();
+    mergeSpeciesName(rec(NOW, 'Ours'), NOW);
+    requestSpeciesName(7);
+    requestSpeciesName(7);
+    expect(sent).toEqual([{ type: 'species-name-query', speciesId: 7 }]);
+    // The peer's is later: it hears ours. The same record again needs no answer.
+    acceptSpeciesNameMessage({ type: 'species-name-record', ...rec(NOW + 5, 'Theirs') }, reply);
+    expect(reply).toHaveBeenCalledWith({ type: 'species-name-record', ...rec(NOW, 'Ours') });
+    acceptSpeciesNameMessage({ type: 'species-name-record', ...rec(NOW, 'Ours') }, reply);
+    // The peer's is earlier: ours gives way, and nothing is sent back.
+    acceptSpeciesNameMessage({ type: 'species-name-record', ...rec(NOW - 5, 'First') }, reply);
+    expect(speciesLabel(7)).toBe('First');
+    expect(reply).toHaveBeenCalledTimes(1);
+  });
+
   it('offline: asks nothing, names nothing, and starts over once connected again', () => {
     recordDiscovery(7, LOOK, NOW);
     requestSpeciesName(7);

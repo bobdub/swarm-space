@@ -176,7 +176,8 @@ export function speciesLabel(speciesId: number): string {
   return getSpeciesName(speciesId)?.name ?? UNKNOWN_SPECIES;
 }
 
-function isEarlier(a: SpeciesName, b: SpeciesName): boolean {
+/** Does `a` win over `b`? A strict order, so two devices never both think so. */
+export function isEarlier(a: SpeciesName, b: SpeciesName): boolean {
   if (a.namedAt !== b.namedAt) return a.namedAt < b.namedAt;
   if (a.namedBy !== b.namedBy) return a.namedBy < b.namedBy;
   return a.name < b.name;

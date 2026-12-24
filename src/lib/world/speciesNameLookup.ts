@@ -5,12 +5,13 @@
  * Only one species is ever asked about at a time, when it is discovered or its
  * unnamed entry is looked at; name lists are never exchanged. A peer that
  * holds no name stays silent, so "no name" means nobody answered in
- * `LOOKUP_WAIT_MS`. The mesh itself is attached by `p2pPlacementBridge.ts`.
+ * `LOOKUP_WAIT_MS`. A named species is asked about too, quietly, so two names
+ * given apart meet: whoever holds the earlier one tells the other. The mesh itself is attached by `p2pPlacementBridge.ts`.
  */
 import { networkNow } from '@/lib/time/networkClock';
 import { isOnlinePlay, subscribePlayMode } from '@/lib/world/playMode';
 import {
-  cleanSpeciesName, getSpeciesName, isDiscovered, isSpeciesId, mergeSpeciesName, type SpeciesName,
+  cleanSpeciesName, getSpeciesName, isDiscovered, isEarlier, isSpeciesId, mergeSpeciesName, type SpeciesName,
 } from '@/lib/world/speciesNamesStore';
 
 export interface SpeciesNameQuery { type: 'species-name-query'; speciesId: number }
@@ -32,6 +33,8 @@ const asking = new Map<number, ReturnType<typeof setTimeout>>();
 const queue: number[] = [];
 /** When each check ended without an answer. */
 const unanswered = new Map<number, number>();
+/** When peers were last asked about a species that has a name here. */
+const compared = new Map<number, number>();
 const listeners = new Set<() => void>();
 let version = 0;
 
@@ -59,6 +62,7 @@ function forgetChecks(): void {
   asking.clear();
   queue.length = 0;
   unanswered.clear();
+  compared.clear();
   changed();
 }
 
@@ -79,9 +83,15 @@ function askNext(): void {
   }
 }
 
-/** Ask connected peers for a species' name, unless it has one or was just asked about. */
+/** Ask connected peers for a species' name, or whether they hold an earlier one, unless just asked. */
 export function requestSpeciesName(speciesId: number): void {
-  if (!broadcast || !isOnlinePlay() || getSpeciesName(speciesId) || lookupState(speciesId) === 'asking') return;
+  if (!broadcast || !isOnlinePlay() || lookupState(speciesId) === 'asking') return;
+  if (getSpeciesName(speciesId)) {
+    if (Date.now() - (compared.get(speciesId) ?? -Infinity) < LOOKUP_FRESH_MS) return;
+    compared.set(speciesId, Date.now());
+    broadcast({ type: 'species-name-query', speciesId });
+    return;
+  }
   const last = unanswered.get(speciesId);
   if (last !== undefined && Date.now() - last < LOOKUP_FRESH_MS) return;
   unanswered.delete(speciesId);
@@ -115,7 +125,13 @@ export function acceptSpeciesNameMessage(payload: unknown, reply: (msg: SpeciesN
     if (held) reply({ type: 'species-name-record', ...held });
     return;
   }
-  if (msg.type !== 'species-name-record' || !mergeSpeciesName(msg, networkNow())) return;
+  if (msg.type !== 'species-name-record') return;
+  if (!mergeSpeciesName(msg, networkNow())) {
+    // The sender holds a later name than ours: tell it, so both end up with the same one.
+    const held = getSpeciesName(msg.speciesId);
+    if (held && isEarlier(held, msg)) reply({ type: 'species-name-record', ...held });
+    return;
+  }
   const timer = asking.get(msg.speciesId);
   if (timer !== undefined) clearTimeout(timer);
   asking.delete(msg.speciesId);

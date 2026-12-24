@@ -39,8 +39,10 @@ it to answer others. Lists of names are never exchanged. Without a connection
 the entry only says to connect with other players.
 
 A name can't be changed. If two players named the same species while apart, the
-earliest `namedAt` wins wherever the two records meet, so the later name, and
-its gold mark, gives way.
+earliest `namedAt` wins, so the later name, and its gold mark, gives way. The two
+records meet when either player, connected to the other, clicks the species or
+looks at its entry: a named species is asked about too (at most once a minute),
+and a peer that receives a later name than its own answers with the earlier one.
 
 Records are not signed. `namedBy` and `namedAt` are what the sender says; times
 before naming existed (24 December 2026) or more than 5 minutes ahead are
