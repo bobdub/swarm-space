@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { arrayBufferToBase64, computeUserId } from '@/lib/crypto';
 import {
-  _resetProjectAppsForTest, acceptProjectApps, appFrameDocument, appSandbox, attachProjectAppsGossip, canAddApps, listAppEditors,
+  _resetProjectAppsForTest, acceptProjectApps, attachProjectAppsGossip, canAddApps, listAppEditors,
   listProjectApps, normalizeAppUrl, projectAppsBundle, removeProjectApp, saveProjectApp, setAppEditor,
   type ProjectAppsBundle,
 } from '../projectAppsStore';
@@ -158,19 +158,5 @@ describe('addresses', () => {
     for (const bad of ['', 'http://example.com', 'javascript:alert(1)', 'data:text/html,x', 'https://localhost', 'https://a:b@example.com']) {
       expect(normalizeAppUrl(bad)).toBeNull();
     }
-  });
-
-  it('holds an embed to its own site, whatever it redirects to', () => {
-    const doc = new DOMParser().parseFromString(appFrameDocument('https://example.com/?a="><b>&c=1', 'A "quoted" <app>', 'https://bobdub.github.io'), 'text/html');
-    expect(doc.querySelector('meta[http-equiv]')!.getAttribute('content')).toMatch(/frame-src https:\/\/example\.com https:\/\/www\.example\.com$/);
-    expect(doc.querySelectorAll('body *')).toHaveLength(1);
-    expect(doc.querySelector('iframe')!.title).toBe('A "quoted" <app>');
-    expect(appFrameDocument('https://www.swarm.example/', 'x', 'https://swarm.example')).toContain('frame-src https://www.swarm.example"');
-  });
-
-  it('never gives a page on our own host our origin', () => {
-    expect(appSandbox('https://bobdub.github.io/other/', 'https://bobdub.github.io')).not.toContain('allow-same-origin');
-    expect(appSandbox('https://example.com/', 'https://bobdub.github.io')).toContain('allow-same-origin');
-    expect(appSandbox('https://example.com/', 'https://bobdub.github.io')).not.toContain('top-navigation');
   });
 });

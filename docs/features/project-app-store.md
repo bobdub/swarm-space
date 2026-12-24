@@ -14,13 +14,12 @@ one of two ways to open:
   inside another page; the browser does not say so to us, so **New tab** is
   always there.
 
-Embeds run sandboxed. They cannot move the Swarm Space tab and get no camera or
-microphone. A page on Swarm Space's own origin (for example another project on
-the same GitHub Pages host) gets an origin of its own, so it cannot read this
-app's storage or keys; it also cannot keep its own. An embed is also held to its
-own site (`appFrameDocument`): a redirect to any other site, ours included, is
-blocked, so an address that forwards elsewhere should be added as a link or by
-its final address.
+Embeds run sandboxed, with an origin of their own (`APP_SANDBOX`). So do every
+page they redirect to, every frame inside them and every window they open. None
+of them can read Swarm Space's storage or keys, even a page on the same host
+(for example another GitHub Pages project), and they cannot move the Swarm Space
+tab or use the camera or microphone. The cost: an embed cannot keep a login or
+save data in the browser. Sites that need that should be added as a link.
 
 ## Who may add
 

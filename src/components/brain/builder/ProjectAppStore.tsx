@@ -18,7 +18,7 @@ import { useLandOwnerName } from '@/lib/world/landOwnerName';
 import { watchProjectApps } from '@/lib/remix/projectAppsBridge';
 import {
   MAX_APP_DESCRIPTION, MAX_APP_NAME, MAX_APP_URL,
-  appFrameDocument, canAddApps, listAppEditors, listProjectApps, projectAppsVersion, removeProjectApp, saveProjectApp,
+  APP_SANDBOX, canAddApps, listAppEditors, listProjectApps, projectAppsVersion, removeProjectApp, saveProjectApp,
   setAppEditor, subscribeProjectApps,
   type ProjectApp, type ProjectAppMode,
 } from '@/lib/remix/projectAppsStore';
@@ -166,7 +166,7 @@ function AppCard({ project, app, canEdit, canRemove, onOpen, onEdit }: {
 
 const MODES: { id: ProjectAppMode; label: string; hint: string }[] = [
   { id: 'link', label: 'Link', hint: 'Opens in a new browser tab. Works for every site.' },
-  { id: 'embed', label: 'Embed', hint: 'Opens here in the panel. Some sites do not allow this, or forward to another site; use a link for those.' },
+  { id: 'embed', label: 'Embed', hint: 'Opens here in the panel. Sites that need a login, save data or refuse to be embedded need a link.' },
 ];
 
 function AppForm({ project, app, onDone }: { project: Project; app?: ProjectApp; onDone: () => void }) {
@@ -321,7 +321,7 @@ function ProjectAppView({ app, onBack }: { app: ProjectApp; onBack: () => void }
           href={app.url}
           target="_blank"
           rel="noopener noreferrer"
-          title="Blank or refused? Some sites only open in their own tab."
+          title="Blank or not working? Some sites only work in their own tab."
           className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-2 text-[12px] text-muted-foreground hover:bg-muted/60 hover:text-foreground"
         >
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" /> <span className="sr-only sm:not-sr-only">New tab</span>
@@ -331,9 +331,11 @@ function ProjectAppView({ app, onBack }: { app: ProjectApp; onBack: () => void }
         </Button>
       </div>
       <iframe
-        srcDoc={appFrameDocument(app.url, app.name)}
+        src={app.url}
         title={app.name}
+        sandbox={APP_SANDBOX}
         allow="autoplay; fullscreen; gamepad"
+        referrerPolicy="strict-origin-when-cross-origin"
         className="min-h-0 w-full flex-1 rounded-lg border border-border/40 bg-white"
       />
     </div>
