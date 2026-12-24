@@ -39,12 +39,12 @@ strikes for one epoch: drought (leaky skins), famine (heavy bodies), hunters
 (showy bodies that see poorly) or sickness (whatever is most common). If a
 beach ever loses everything, the first walkers settle it again.
 
-That was the first four days ashore. From 27 December 2026, 00:00 UTC, life
+That was the first two days ashore. From 25 December 2026, 02:00 UTC, life
 settles (next section); nothing before that moment changes.
 
 ## Becoming stable
 
-From epoch 3,606 (`SETTLING_EPOCH`) luck, selection, branching and hard seasons
+From epoch 3,330 (`SETTLING_EPOCH`) luck, selection, branching and hard seasons
 all run far slower (`LAND_PACE`, `SEA_PACE`), so a species that never becomes
 stable typically lasts about 49 in-game days (7 real days).
 

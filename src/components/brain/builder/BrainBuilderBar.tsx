@@ -11,12 +11,14 @@
  * Lab with the project pre-wired; the rest render as normal PrefabTiles.
  *
  * Discovered section: a virtual tab with the Species Wiki.
+ * Market section: a virtual tab with land for sale.
  */
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { X, FlaskConical, Plus, LandPlot as LandPlotIcon, Footprints, SlidersHorizontal, Dna } from 'lucide-react';
+import { X, FlaskConical, Plus, LandPlot as LandPlotIcon, Footprints, SlidersHorizontal, Dna, Store } from 'lucide-react';
 import { setBuilderTopView } from '@/lib/brain/builderCameraStore';
 import { BuilderOptionsPanel } from '@/components/brain/builder/BuilderOptionsPanel';
+import { BuilderMarketPanel } from '@/components/brain/builder/BuilderMarketPanel';
 import { BuilderDiscoveredPanel } from '@/components/brain/builder/BuilderDiscoveredPanel';
 import { Button } from '@/components/ui/button';
 import {
@@ -85,12 +87,14 @@ const LAB_SECTION = 'lab' as const;
 const LANDMARKS_SECTION = 'landmarks' as const;
 const OPTIONS_SECTION = 'options' as const;
 const DISCOVERED_SECTION = 'discovered' as const;
+const MARKET_SECTION = 'market' as const;
 type BarSectionId =
   | PrefabSectionId
   | typeof LAB_SECTION
   | typeof LANDMARKS_SECTION
   | typeof OPTIONS_SECTION
-  | typeof DISCOVERED_SECTION;
+  | typeof DISCOVERED_SECTION
+  | typeof MARKET_SECTION;
 
 interface BrainBuilderBarProps {
   builder: UseBrainBuilder;
@@ -138,7 +142,7 @@ export function BrainBuilderBar({
    *  section list. They live outside `PREFAB_SECTIONS` so they don't
    *  collide with the catalog tabs. */
   const [virtualTab, setVirtualTab] = useState<
-    typeof LAB_SECTION | typeof LANDMARKS_SECTION | typeof OPTIONS_SECTION | typeof DISCOVERED_SECTION | null
+    typeof LAB_SECTION | typeof LANDMARKS_SECTION | typeof OPTIONS_SECTION | typeof DISCOVERED_SECTION | typeof MARKET_SECTION | null
   >(null);
   const currentTab: BarSectionId = virtualTab ?? activeSection;
 
@@ -350,6 +354,23 @@ export function BrainBuilderBar({
           <button
             type="button"
             role="tab"
+            aria-selected={virtualTab === MARKET_SECTION}
+            data-testid="builder-tab-market"
+            onClick={() => setVirtualTab(virtualTab === MARKET_SECTION ? null : MARKET_SECTION)}
+            className={[
+              'whitespace-nowrap rounded-full px-3 py-1 text-[11px] transition-colors inline-flex items-center gap-1',
+              virtualTab === MARKET_SECTION
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-muted/40 text-muted-foreground hover:bg-muted/70',
+            ].join(' ')}
+            data-section-id={MARKET_SECTION}
+            title="Market — land for sale"
+          >
+            <Store className="h-3 w-3" /> Market
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={virtualTab === OPTIONS_SECTION}
             data-testid="builder-tab-options"
             onClick={() =>
@@ -384,6 +405,8 @@ export function BrainBuilderBar({
         <BuilderOptionsPanel builder={builder} selfId={selfId} projectId={projectId} className="pb-1" />
       ) : currentTab === DISCOVERED_SECTION ? (
         <BuilderDiscoveredPanel selfId={selfId} className="max-h-[40vh] overflow-y-auto pb-1" />
+      ) : currentTab === MARKET_SECTION ? (
+        <BuilderMarketPanel selfId={selfId} className="max-h-[40vh] overflow-y-auto pb-1" />
       ) : !hideCatalog ? (
       <>
       {/* Asset tiles */}

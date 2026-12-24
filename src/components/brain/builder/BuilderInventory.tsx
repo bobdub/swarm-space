@@ -41,6 +41,7 @@ import { isOnlinePlay, subscribePlayMode } from '@/lib/world/playMode';
 import { COOKABLE_FOODS, cookedTotals } from '@/lib/world/cooking';
 import { EatButton } from '@/components/brain/life/EatButton';
 import { BuilderDiscoveredPanel } from '@/components/brain/builder/BuilderDiscoveredPanel';
+import { BuilderMarketPanel } from '@/components/brain/builder/BuilderMarketPanel';
 import { BuilderOptionsPanel } from '@/components/brain/builder/BuilderOptionsPanel';
 import { ToolPurchaseCard } from '@/components/brain/builder/ToolPurchaseCard';
 import { costToTake } from '@/lib/world/craftedTools';
@@ -77,6 +78,8 @@ export const INVENTORY_SECTIONS: InventorySection[] = [
   { id: 'apps', label: 'App Store', sources: [] },
   // The evolved species you have met, and their names.
   { id: 'discovered', label: 'Discovered', sources: [] },
+  // Land for sale, and what land is worth.
+  { id: 'market', label: 'Market', sources: [] },
   { id: 'options', label: 'Options', sources: [] },
 ];
 
@@ -349,6 +352,8 @@ export function BuilderInventory({
               <BuilderOptionsPanel builder={builder} selfId={selfId} projectId={projectId} projectName={projectName} />
             ) : section.id === 'discovered' ? (
               <BuilderDiscoveredPanel selfId={selfId} />
+            ) : section.id === 'market' ? (
+              <BuilderMarketPanel selfId={selfId} />
             ) : section.id === 'apps' && projectId ? (
               <ProjectAppStore projectId={projectId} openAppId={openAppId} onOpenApp={setOpenAppId} />
             ) : section.id === 'lab' && labOpen ? (

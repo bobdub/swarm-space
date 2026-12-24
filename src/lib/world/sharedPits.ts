@@ -9,7 +9,8 @@
  * on that block (`landClaimsStore`) is theirs too, so nobody can dig up
  * someone else's land. The newest record wins; a hole filled level is a
  * record of depth 0, and one grassing over closes by the clock everywhere
- * with nothing sent.
+ * with nothing sent. A hole stays when the land is sold: what a former owner
+ * dug before the sale counts until the new owner digs or fills there.
  *
  * A record can arrive before the claim it rests on. It waits in memory, is
  * not passed on, and is judged again whenever the claims change.
@@ -23,8 +24,9 @@ import {
 } from '@/lib/world/carvedCellsStore';
 import { blockPitNormal } from '@/lib/world/digPit';
 import {
-  getLandClaim, landRecordsReadable, signWithIdentity, signedByOwner, subscribeLandClaims,
+  landRecordsReadable, signWithIdentity, signedByOwner, subscribeLandClaims,
 } from '@/lib/world/landClaimsStore';
+import { holdingAt, salesOf } from '@/lib/world/landSales';
 
 const TYPE = 'land_pit';
 const STORAGE_KEY = 'brain-shared-pits-v1';
@@ -91,14 +93,15 @@ function isPitShape(v: unknown): v is SharedPit {
     && isText(p.signature, 1024);
 }
 
-/** Does the block's signed claim belong to whoever signed this hole? */
+/** Was the block theirs when they dug: whoever signed this hole holds it now, or sold it afterwards? */
 function onOwnLand(p: UnsignedPit): boolean {
-  const claim = getLandClaim(p.cx, p.cz);
-  return !!claim && claim.kind !== 'road' && claim.ownerId === p.ownerId;
+  const held = holdingAt(p.cx, p.cz);
+  if (!held || held.kind === 'road') return false;
+  return held.ownerId === p.ownerId || salesOf(p.cx, p.cz).some((s) => s.from === p.ownerId && p.updatedAt <= s.paidAt);
 }
 
 function newer(a: SharedPit, b: SharedPit | undefined): boolean {
-  if (!b || a.ownerId !== b.ownerId) return true;
+  if (!b || (a.ownerId !== b.ownerId && !onOwnLand(b))) return true;
   return a.updatedAt !== b.updatedAt ? a.updatedAt > b.updatedAt : a.signature > b.signature;
 }
 
@@ -219,14 +222,14 @@ export async function shareOwnPits(): Promise<number> {
       if (!m) continue;
       const at = { cx: Number(m[1]), cz: Number(m[2]), ownerId: user.id };
       const last = pits.get(c.cellKey);
-      if (last?.ownerId === user.id && last.updatedAt >= c.updatedAt) continue;
+      if (last && last.updatedAt >= c.updatedAt) continue;
       const grass = isGrassingOver(c) ? { grassFrom: c.grassFrom, grassDepth: c.grassDepth, grassRate: c.grassRate } : null;
       const pit = { ...at, depth: Math.min(c.depth, DIG_MAX_DEPTH_M), updatedAt: c.updatedAt, filledDirt: c.filledDirt, ...grass };
       if (onOwnLand(pit)) due.push(pit);
     }
     // Shared as open, but filled level here since.
     for (const [key, p] of pits) {
-      if (p.ownerId !== user.id || getCarvedCell(key) || liveDepth(cellOf(p)) <= CLOSED_EPS_M) continue;
+      if (holdingAt(p.cx, p.cz)?.ownerId !== user.id || getCarvedCell(key) || liveDepth(cellOf(p)) <= CLOSED_EPS_M) continue;
       due.push({ cx: p.cx, cz: p.cz, ownerId: user.id, depth: 0, updatedAt: Math.max(Date.now(), p.updatedAt + 1) });
     }
     if (due.length === 0) return 0;

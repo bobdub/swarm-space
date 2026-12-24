@@ -27,7 +27,6 @@ import {
 } from '../landPlots';
 import { normalToTangent, tangentToSurfaceLocal } from '../landGrid';
 import {
-  BLOCK_PRICE_SWARM,
   claimBlockWithMarker,
   installLandClaimRules,
   loadDeeds,
@@ -68,6 +67,7 @@ function depsFor(who: Identity, balance = 100): ClaimDeps & { burned: number[] }
     },
     now: () => 1_700_000_000_000,
     isWater: () => false,
+    priceOf: () => BOX_PRICE_SWARM,
   };
 }
 
@@ -171,7 +171,7 @@ describe('claimBlockWithMarker', () => {
     const deps = depsFor(alice);
     const res = await claimBlockWithMarker({ cx: 2, cz: -1, ownerId: alice.id }, deps);
     expect(res.ok).toBe(true);
-    expect(deps.burned).toEqual([BLOCK_PRICE_SWARM]);
+    expect(deps.burned).toEqual([BOX_PRICE_SWARM]);
     expect(getPlotAtCell(2, -1)?.ownerId).toBe(alice.id);
     expect(getPlotAtCell(3, -1)).toBeNull();
     expect(listLandClaims()).toHaveLength(1);
@@ -186,7 +186,7 @@ describe('claimBlockWithMarker', () => {
   });
 
   it('refuses when SWARM is short, without claiming', async () => {
-    const deps = depsFor(alice, BLOCK_PRICE_SWARM - 1);
+    const deps = depsFor(alice, BOX_PRICE_SWARM - 1);
     const res = await claimBlockWithMarker({ cx: 0, cz: 9, ownerId: alice.id }, deps);
     expect(res.ok).toBe(false);
     expect(getPlotAtCell(0, 9)).toBeNull();
@@ -310,7 +310,7 @@ describe('displaced blocks move to the next free land block', () => {
     expect(mine).toHaveLength(1);
     expect(Math.max(Math.abs(mine[0].cx - 5), Math.abs(mine[0].cz - 5))).toBe(1);
     expect(loadDeeds(alice.id)[0]).toMatchObject({ cx: mine[0].cx, cz: mine[0].cz, moves: 1 });
-    expect(deps.burned).toEqual([BLOCK_PRICE_SWARM]);
+    expect(deps.burned).toEqual([BOX_PRICE_SWARM]);
     // Nothing left to do.
     expect((await reconcileDeeds(alice.id, deps)).moved).toBe(0);
   });

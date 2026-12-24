@@ -47,7 +47,6 @@ import { useOnlinePlay } from '@/lib/world/useOnlinePlay';
 import {
   TRADING_STAND_EVENT,
   buyFromStand,
-  standVaultScope,
   donateGoodsToStand,
   donateToStandVault,
   type StandDonationAsset,
@@ -57,6 +56,7 @@ import {
   sellToStand,
   type StandScope,
 } from '@/lib/world/tradingStand/tradingStandStore';
+import { currentStandVault, restoreClosedStand } from '@/lib/world/tradingStand/standVaults';
 
 function useNearbyStand(selfId: string, held: string | null): { near: string | null; left: boolean } {
   const [near, setNear] = useState<string | null>(null);
@@ -199,7 +199,12 @@ export function TradingStandModal({ open, onOpenChange, selfId, placementId }: {
       // Each stand trades from its own vault, and only from a stand: there is
       // no fallback to the viewer's room or Cell market.
       if (!standId) return;
-      const s = standVaultScope(standId, resolveStand(standId)?.ownerName);
+      const at = resolveStand(standId);
+      if (!at) return;
+      // The owner's empty stand takes back what their deleted stand held, if
+      // that did not already happen when it was built.
+      if (at.ownerId === selfId) await restoreClosedStand(standId).catch(() => false);
+      const s = await currentStandVault(at);
       const [vault, local, bal] = await Promise.all([getStandVaultState(s), getStandLocalStock(s), getPlayerBalances(selfId)]);
       // A reply for a stand the window has since moved off is dropped.
       if (currentStand.current !== standId) return;

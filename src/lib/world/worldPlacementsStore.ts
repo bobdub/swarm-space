@@ -6,7 +6,7 @@
  */
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { getCurrentUser } from '@/lib/auth';
-import { ownsPlacement } from '@/lib/world/buildOwnership';
+import { buildOwnerId, ownsPlacement } from '@/lib/world/buildOwnership';
 import {
   placePrefabAtHit,
   poseTimeFromCreatedAt,
@@ -49,6 +49,9 @@ export interface PlacementRecord extends PlacedHandle {
   /** The builder's display name when placed, for labels such as a
    *  Trading Stand's awning. Display only: ownership is `actorId`. */
   ownerName?: string;
+  /** A Trading Stand that took over a deleted stand's vault: that vault's id
+   *  (`tradingStand/standVaults.ts`). Without it a stand's vault is its own. */
+  standVaultId?: string;
 }
 
 /** The signed-in user's display name, trimmed for a world label. */
@@ -67,6 +70,8 @@ export interface PlacementTombstone {
   placementId: string;
   universeKey: string;
   deletedAt: number;
+  /** The vault a deleted Trading Stand had taken over, closed with it. */
+  standVaultId?: string;
 }
 
 type Listener = (records: PlacementRecord[]) => void;
@@ -365,6 +370,7 @@ function applyTombstone(
     placementId: tomb.placementId,
     universeKey: tomb.universeKey || 'global',
     deletedAt: typeof tomb.deletedAt === 'number' ? tomb.deletedAt : Date.now(),
+    ...(typeof tomb.standVaultId === 'string' ? { standVaultId: tomb.standVaultId } : null),
   };
   const prev = tombstones.get(normalized.placementId);
   if (prev && prev.deletedAt >= normalized.deletedAt) return false;
@@ -413,7 +419,8 @@ const MAX_PITS_ASIDE = 500;
 function ingest(rec: PlacementRecord, opts: { replay?: boolean } = {}): void {
   if (isTombstoned(rec)) return;
   const existing = records.get(rec.placementId);
-  if (existing && existing._origin === 'local' && rec._origin === 'peer') return;
+  // Our own copy stands, unless the building was sold with its land: then its new owner's does.
+  if (existing && existing._origin === 'local' && rec._origin === 'peer' && buildOwnerId(existing) === existing.actorId) return;
   // A Fire Pit off its builder's land is gone after 3 in-game days.
   if (isFirePitSpent(rec)) {
     if (existing) dropPlacementHere(existing);
@@ -506,7 +513,10 @@ export async function recordLocalPlacement(handle: PlacedHandle): Promise<Placem
 export async function updateLocalPlacement(handle: PlacedHandle): Promise<PlacementRecord | null> {
   const prev = records.get(handle.placementId);
   if (!prev || !ownsPlacement(prev, getCurrentUser()?.id) || handle.actorId !== prev.actorId) return null;
-  if (prev) getBuilderBlockEngine().removeBlock(handle.placementId, prev.prefabId);
+  getBuilderBlockEngine().removeBlock(handle.placementId, prev.prefabId);
+  // A building bought with its land is put in the buyer's name before it moves:
+  // away from that land, nothing else would say whose it is.
+  const actorId = buildOwnerId(prev);
   // On move/edit the hitPoint changed but the cached local frame is
   // still the original one — using it would re-anchor the prefab at
   // the OLD spot and the "move" would visibly snap back. Drop the
@@ -515,7 +525,7 @@ export async function updateLocalPlacement(handle: PlacedHandle): Promise<Placem
   const refreshed = placePrefabAtHit({
     hitPoint: handle.hitPoint,
     prefabId: handle.prefabId,
-    actorId: handle.actorId,
+    actorId,
     placedAtPoseTime: handle.placedAtPoseTime,
     yaw: handle.yaw,
     upOffset: handle.upOffset ?? 0,
@@ -523,6 +533,7 @@ export async function updateLocalPlacement(handle: PlacedHandle): Promise<Placem
   });
   const rec: PlacementRecord = {
     ...handle,
+    actorId,
     localNormal: refreshed?.localNormal ?? handle.localNormal,
     localForward: refreshed?.localForward ?? handle.localForward,
     localRight: refreshed?.localRight ?? handle.localRight,
@@ -531,7 +542,8 @@ export async function updateLocalPlacement(handle: PlacedHandle): Promise<Placem
     _origin: 'local',
     universeKey: prev?.universeKey ?? activeUniverse,
     activityAt: Date.now(),
-    ownerName: prev?.ownerName ?? currentOwnerName(),
+    ownerName: (actorId === prev.actorId ? prev.ownerName : undefined) ?? currentOwnerName(),
+    ...(prev.standVaultId ? { standVaultId: prev.standVaultId } : null),
   };
   records.set(rec.placementId, rec);
   if (isPlacementSuppressed(rec)) {
@@ -553,7 +565,7 @@ export async function updateLocalPlacement(handle: PlacedHandle): Promise<Placem
  */
 export async function patchLocalPlacementMeta(
   placementId: string,
-  patch: Partial<Pick<PlacementRecord, 'decoration' | 'wallArt' | 'structureName'>>,
+  patch: Partial<Pick<PlacementRecord, 'decoration' | 'wallArt' | 'structureName' | 'standVaultId'>>,
 ): Promise<PlacementRecord | null> {
   const prev = records.get(placementId);
   if (!prev || !ownsPlacement(prev, getCurrentUser()?.id)) return null;
@@ -580,6 +592,7 @@ export async function removeLocalPlacement(placementId: string): Promise<void> {
     placementId,
     universeKey: scopeOf(rec),
     deletedAt: Date.now(),
+    ...(rec.standVaultId ? { standVaultId: rec.standVaultId } : null),
   };
   tombstones.set(placementId, tomb);
   records.delete(placementId);
@@ -618,6 +631,21 @@ export function retirePlacement(placementId: string, universeKey: string, at: nu
     try { deleteGossipBridge?.(tomb); } catch (err) { console.warn('[worldPlacements] delete gossip error', err); }
   }
   return true;
+}
+
+/**
+ * When each deleted placement this device knows of was deleted. Reads the
+ * stored deletions too, which outlast the 30 days kept in memory. A deleted
+ * stand also closes the vault it had taken over, so that id counts as well.
+ */
+export async function deletedPlacementTimes(): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  for (const tomb of [...(await dbAllTombs()), ...tombstones.values()]) {
+    for (const id of [tomb.placementId, tomb.standVaultId]) {
+      if (id) out.set(id, Math.max(tomb.deletedAt, out.get(id) ?? 0));
+    }
+  }
+  return out;
 }
 
 /** Every placement held on this device, in every universe scope. */

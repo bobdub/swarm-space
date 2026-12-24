@@ -9,12 +9,14 @@
  * the others; it sets the pit aside and takes it up once the claim arrives.
  *
  * The days run from when it was built or last moved. Wood and Refresh do
- * not add to them. Claiming the ground in time keeps the pit for good.
+ * not add to them. Claiming the ground in time keeps the pit for good, and
+ * a pit sold with its land is the buyer's (`landSales.ts`), so it stays too.
  */
 import { GAME_DAY_SECONDS, getEarthPoseTime, type Vec3 } from '@/lib/brain/earth';
 import { FIRE_PIT_ID } from '@/lib/brain/prefabHouseCatalog';
 import { normalToTangent } from '@/lib/world/landGrid';
-import { getPlotAtTangent, plotKind } from '@/lib/world/landPlots';
+import { getPlotAtTangent, plotKind, tangentToCell } from '@/lib/world/landPlots';
+import { ownerAfterSales } from '@/lib/world/landSales';
 import { placementLocalDir, poseTimeFromCreatedAt, type PlacedHandle } from '@/lib/world/placementController';
 
 /** In-game days a Fire Pit lasts off its builder's own land (about 10 h 17 min in all). */
@@ -33,7 +35,11 @@ export function isOwnGround(dir: Vec3, ownerId: string): boolean {
 
 /** In-game days before this pit is gone, or null when it stays (or is no pit). */
 export function firePitDaysLeft(rec: Pit, now = getEarthPoseTime()): number | null {
-  if (rec.prefabId !== FIRE_PIT_ID || isOwnGround(placementLocalDir(rec), rec.actorId)) return null;
+  if (rec.prefabId !== FIRE_PIT_ID) return null;
+  const dir = placementLocalDir(rec);
+  const { tx, tz } = normalToTangent(dir);
+  const { cx, cz } = tangentToCell(tx, tz);
+  if (isOwnGround(dir, ownerAfterSales(cx, cz, rec.actorId, rec.createdAt))) return null;
   const since = rec.placedAtPoseTime ?? poseTimeFromCreatedAt(rec.createdAt);
   const age = since > now + MAX_AHEAD_S ? Infinity : now - since;
   return Math.max(0, FIRE_PIT_DAYS - age / GAME_DAY_SECONDS);
