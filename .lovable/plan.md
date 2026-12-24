@@ -1,47 +1,55 @@
-# Four-way calls: fix the missing peer and add a Gun.js room graph
+# Digging: your own land, real holes, and depth stages
 
-Status (December 19, 2026): implementation is recorded complete in `roadmap.md`; real four-device audio/video verification remains open there. This is a retained design reference, not a new work request. Directed call setup now has a four-hop relay budget; room announcements retain two hops.
+## How I read your points
+- **Salt:** beach sand is washed back by the tide, so salt digging needs no land and leaves no lasting hole.
+- **Old holes:** holes that are not on claimed land are removed.
+- **Depth stages:** planned here as Phase 2, built after Phase 1.
 
-## Goal
-In a call with 4 people, everyone hears and sees everyone. Refreshing must not move the "left out" spot to someone else.
+## Phase 1: fix digging
 
-## What changes for users
-- Every person in a room connects straight to every other person (a web, not a line).
-- If one link fails, it repairs itself quietly without dropping the rest of the call.
-- A person who joins or refreshes reaches all others within seconds.
+### 1. Dig only on your own land
+- Digging, gold included, and filling holes work only on land you have claimed.
+- The whole hole, edge included, must be inside your land.
+- Unclaimed ground, roads, the pond and other players' land refuse, and tell you to claim the block with the Boundary Marker.
+- Chopping trees, breaking rocks and building stay as they are now.
 
-## Plan
+### 2. Salt and the tide
+- Anyone can scoop salt with a shovel on beach sand, as now.
+- Each scoop leaves a small shallow mark, and the next high tide smooths it away (about every 1.7 real hours).
+- The tide only rises about 0.3 m, so higher up the beach the sand smooths over at the same moment without getting wet.
 
-1. **Gun.js room graph (new, added on top)**
-   - Each room gets a small shared Gun node listing who is present (peer ID, mic/camera state, heartbeat time).
-   - Every member watches it, so a new or refreshed peer is seen by all others at once, without passing messages through other browsers.
-   - Each peer also gets a room inbox in Gun for call setup messages (offer, answer, network candidates). These are only used when no direct data link exists to that person yet.
-   - Records carry a timestamp and are ignored after 30 seconds, and are cleared on leave, so old setup messages never come back.
-   - Audio and video never go through Gun; only short setup messages do.
+### 3. Remove old holes on unowned land
+- Holes on unclaimed ground, roads, the pond or the beach are removed when the world next loads.
+- Holes on claimed land stay.
+- Nothing is removed if your land records have not loaded.
+- Dirt, Clay and Gold you already gathered stay in your bag.
 
-2. **Web closure: everyone dials everyone in the room**
-   - When the graph shows a room member with no call link to us, the side with the lower peer ID starts the call (one agreed starter, no collisions).
-   - Uses the existing dial rules (backoff, limits, Auto-connect), never a redial storm.
+### 4. Make the holes real
+- The ground is cut open so you can see down through the layers.
+- The flat ring around each hole is removed, and the edge sits at true ground height.
+- You can step into a hole and stand on its floor.
+- One dig is 3.4 m deep, twice your height, so a **Climb out** button appears when you are inside.
 
-3. **Fix multi-hop drops**
-   - Call setup messages try: direct link first, then Gun inbox, then the existing directed relay (up to 4 hops for call setup). Whichever arrives first wins; duplicates are ignored by ID.
+Holes are saved on your own device, so other players still see solid ground there, as today. Villagers also keep walking over them.
 
-4. **Consistent "who starts" rule**
-   - Both sides compare the same kind of ID (mesh peer ID) so two devices never both wait or both start.
+## Phase 2: depth stages
 
-5. **Track and playback guards**
-   - A live incoming audio track clears any leftover "muted" placeholder so audible people are not silenced.
-   - Re-try audio playback when a track arrives or changes, using the single shared audio setup.
-   - Per-pair health check: if one pair has no incoming sound for a while, repair just that pair.
+| Stage | Depth | Tool |
+|---|---|---|
+| Top layer (untouched ground) | the first dig | Shovel or bucket |
+| Small hole | after that, down to about 408 m | Shovel |
+| Near the gold | about 408 m down to the bottom of the gold | Pick-axe |
 
-6. **Tests**
-   - Four-peer simulation with joins in different orders and one peer refreshing: every pair (all 6) ends up connected with audio both ways.
-   - Gun graph tests: stale records ignored, inbox delivery when no direct link, no duplicate handling.
+- About 408 m is where the Stone Shovel already stops today, one layer above the gold (about 545 m).
+- The Stone Pick digs the layer above the gold. The gold itself still needs the Prospector's Pick.
+- A bucket still takes water when water is in reach, and digs only on dry ground.
+- The wrong tool tells you which tool to use.
+- Reaching gold takes about 80 to 160 digs. This stays as it is unless you want gold closer to the surface.
 
 ## Technical details
-- New `src/lib/streaming/roomGraph.ts` using the existing `GunAdapter` (native WebSocket, all relays kept incl. `relay.peer.ooo`). Keys: `swarm-space/rooms/<roomId>/peers/<peerId>` and `swarm-space/rooms/<roomId>/inbox/<targetPeerId>/<fromPeerId>`.
-- `webrtcSignalingBridge.standalone.ts`: subscribe on room join, route directed signals direct -> Gun inbox -> `relayDirected`, dedup by existing keys.
-- `manager.ts`: lower-mesh-ID offerer rule for graph-discovered members; `isPolite` uses mesh IDs on both sides; per-pair inbound RTP repair reuses existing bounded recovery.
-- `PersistentAudioLayer.tsx`: unmute/replay guards on track events.
-- The stalled-dial relay rule stays: Gun mesh relay edges still never carry media; the room inbox is a separate signaling-only path. Update `src/lib/p2p/AGENTS.md` with the room graph rule.
-- Tests in `src/lib/webrtc/__tests__/` and `src/lib/streaming/__tests__/`; no live browser tests while you are testing Brain.
+- New fail-closed dig check in `src/lib/world/landPermissions.ts` (missing player, missing position, unclaimed, commons or foreign land all refuse). Used by `digShell`, `fillPitWithDirt` and `groundInFrontTarget` in `toolActions.ts`.
+- A pure sweep in `carvedCellsStore.ts` that drops pits outside private claims, run only after the land claim store has loaded.
+- Pit depth applies to the player's floor only. `groundElevationAt` stays unchanged, because terrain, water, beach, map and villagers read it. Pit walls hold the player in, as the volcano shaft does, and the camera stays inside the shaft. Holes stay dry below sea level.
+- `EarthBody.tsx` cuts the nearest open pits out of the ground (a fixed-size list, the same way the pond is cut). `CarvedCellsLayer.tsx` loses the ring and seats pits at the drawn ground height.
+- Salt scoop marks are local and unsaved, cleared at the next high water from the shared tide.
+- Automated tests for the dig check, the sweep, the pit floor and climbing out, plus an update to the digging rule in `AGENTS.md`. You confirm the look and feel in the Brain.
