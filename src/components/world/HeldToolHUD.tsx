@@ -23,8 +23,9 @@ import { getEarthPose, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/eart
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { isPondPlot } from '@/lib/world/pondLand';
 import { isVillagePlot } from '@/lib/world/villageLand';
+import { isBarePublicLand } from '@/lib/world/landPlots';
+import { ROAD_BLOCK_PRICE_SWARM, canPave } from '@/lib/world/roads';
 import { landWorldName, landWorldOfBlock } from '@/lib/world/landGrid';
-import { ROAD_BLOCK_PRICE_SWARM } from '@/lib/world/roads';
 import { toolIconFor } from '@/components/world/toolIcon';
 import { Button } from '@/components/ui/button';
 import {
@@ -246,11 +247,16 @@ function FishingRodHUD({ selfId, held, label, color }: { selfId: string; held: H
 }
 
 const ROAD_TEXT = {
-  free: `Hold to lay road · ${ROAD_BLOCK_PRICE_SWARM} SWARM`,
-  own: 'Your private land',
+  free: 'Buy this land first (switch to Land)',
+  own: `Hold to lay road · ${ROAD_BLOCK_PRICE_SWARM} SWARM. The land becomes public, no refund`,
   foreign: "Another player's block",
   commons: 'Public road',
   water: "A road can't cross water",
+} as const;
+
+const BARE_TEXT = {
+  road: `Public land · hold to lay road · ${ROAD_BLOCK_PRICE_SWARM} SWARM`,
+  land: 'Public land · not for sale',
 } as const;
 
 const STATUS_TEXT = {
@@ -282,7 +288,8 @@ function BoundaryMarkerHUD({ selfId, label, color }: { selfId?: string; label: s
     ? road ? 'Laying…' : 'Claiming…'
     : status
       ? isPondPlot(block?.plot) ? 'Village pond · public land'
-        : isVillagePlot(block?.plot) ? 'NPC village · not for sale' : (road ? ROAD_TEXT : STATUS_TEXT)[status]
+        : isVillagePlot(block?.plot) ? 'NPC village · not for sale'
+          : isBarePublicLand(block?.plot) ? BARE_TEXT[road ? 'road' : 'land'] : (road ? ROAD_TEXT : STATUS_TEXT)[status]
       : 'Point at a block';
   const world = hold?.target ? landWorldOfBlock(hold.target.cx) : 'earth';
   const priced = quote && !hold?.busy ? `${text} · ${quote.price} SWARM` : listing ? `For sale · ${listing.priceSwarm} SWARM` : text;
@@ -305,9 +312,9 @@ function BoundaryMarkerHUD({ selfId, label, color }: { selfId?: string; label: s
       <button
         type="button"
         aria-label={road ? `Hold to lay road here with the ${label}` : `Hold to claim this block with the ${label}`}
-        title={road ? 'Press and hold to lay road on the highlighted block' : 'Press and hold to claim the highlighted block'}
+        title={road ? 'Press and hold to lay public road on the highlighted block' : 'Press and hold to claim the highlighted block'}
         data-testid="boundary-marker-hold"
-        disabled={hold?.busy || status !== 'free'}
+        disabled={hold?.busy || !block || (road ? !canPave(block) : status !== 'free')}
         onPointerDown={(e) => { e.preventDefault(); press(true); }}
         onPointerUp={() => press(false)}
         onPointerLeave={() => press(false)}

@@ -2090,6 +2090,11 @@ Before tending: the caretaker asked that a block of land be worth more beside a 
 
 After tending: a price is worked out when somebody asks for it, from how much land is taken, what stands near, what stands on it and what has been dug out. A seller signs an offer at whatever price they like and may then go away; the buyer pays them the whole of it, in SWARM or Credits, and the land and its buildings follow. Boundary, stated plainly: sales were tried with made-up players in tests, not between two real devices; peers can check a SWARM payment in full, but of Credits only the signature and the amount; and a device on an older release goes on seeing the first owner until it updates.
 
+## December 24, 2026 — Ground given to everyone
+Before tending: the caretaker asked that whoever builds a road first buy the land it runs on, and that the land then belong to everybody, with nothing given back. Until now a road was laid straight onto free ground. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: a road is a signed note laid over the owner's own claim, saying that this block is public from now on. The claim beneath is left as it was, so every device still agrees on who came first. The caretaker then asked that the stones not be forever: anyone may break them with an axe or a pick and lay them again, and only the giving of the ground stays. Boundary, stated plainly: this was tried with made-up players in tests, not between two real devices; roads laid the old way stay; and a device on an older release goes on seeing private land until it updates.
+
 ## December 24, 2026 — A deed on the Moon
 Before tending: the caretaker stood on the Moon with the Boundary Marker and was told it was water. This reflection was written while the work was under way, not before it. No field measurement was taken.
 

@@ -64,9 +64,22 @@ panel in their material's colour.
 
 ## Roads
 
-Hold the Boundary Marker and switch it from **Land** to **Road**. Each block costs 1 SWARM and is public
-ground: anyone walks on it, nobody builds on it, and it has no fence. A block must touch a road, your
-own land, or the ground beside a building or jetty, and can't cross water, private land or a building.
+A road is built on land you own. Buy the land first (claim it with the Boundary Marker, or buy it from another
+player), then switch the marker from **Land** to **Road** and hold on your block. Paving costs 1 SWARM a block.
+
+- The block becomes public ground for good: anyone walks on it, nobody builds, digs or sells there, and it has
+  no fence. What you paid for the land is not given back.
+- A block must touch a road, more of your own land, or the ground beside a building or jetty.
+- It can't be paved while it is up for sale, has something of yours built on it, or has an open hole.
+- Anyone can break a road with an axe or a pick: five swings a block. The ground stays public.
+- Anyone can pave public ground where a road was broken, for the same 1 SWARM, without buying it. Water, the
+  village pond and the NPC village's plot can't be paved.
+- Roads laid before land had to be bought first stay as they are.
+
+Breaking and re-laying are signed `land_paving` records in the same file; the latest one for a block decides.
+Turning land public is a signed `land_road` record (`landRoads.ts`) on top of the claim, which is never changed. If a buyer's
+payment for the same land was already made, or is held by a block, the sale stands and the road does not. A device
+on an older release goes on showing the block as private land, and can still lay a road the old way, until it updates.
 
 ## Fishing Rod
 
@@ -113,6 +126,6 @@ and whatever you were carrying returns to your hand.
 | Placement rules | `src/lib/world/structureRules.ts`, `standingStructures.ts` |
 | Drawing | `src/components/world/StructureView.tsx`, `StructurePlacement.tsx`, `StructureGhost.tsx` |
 | Jetty berths and boats | `src/lib/brain/sea/berths.ts`, `fleet.ts` |
-| Roads | `src/lib/world/roads.ts`, `src/components/world/RoadsLayer.tsx` |
+| Roads | `src/lib/world/roads.ts`, `src/lib/world/landRoads.ts`, `src/components/world/RoadsLayer.tsx` |
 | Rod | `src/lib/brain/sea/handRod.ts`, `src/lib/world/craftedTools.ts` |
 | Rack by the pond | `src/lib/brain/nature/pondRods.ts`, `src/components/brain/nature/PondRodRack.tsx` |

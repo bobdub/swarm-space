@@ -23,7 +23,7 @@ import { listHoldings } from './landSales';
 import {
   landClaimsVersion,
   subscribeLandClaims,
-  type LandClaim,
+  type LandHolding,
 } from './landClaimsStore';
 
 /** SWARM for a plain block. What a block really costs is worked out by `realEstateAppraisal.ts`. */
@@ -82,28 +82,36 @@ function isGlobalNs(ns?: string): boolean {
 
 /** Prefix that keeps an owner's roads apart from their land while folding. */
 const ROAD_KEY = '\u0001road:';
+/** The same for public ground whose road was broken. */
+const BARE_KEY = '\u0001bare:';
+
+/** Public ground with no paving on it: a road was broken here, and anyone may lay one again. */
+export function isBarePublicLand(plot: Pick<LandPlot, 'id'> | null | undefined): boolean {
+  return !!plot?.id.startsWith('bare:');
+}
 
 /**
  * Fold single-block claims into rectangles: horizontal runs per row for
  * each owner and kind (land, or road), then runs with the same span stacked across consecutive
  * rows. Deterministic, so every peer draws the same parcels.
  */
-export function claimsToPlots(list: LandClaim[]): LandPlot[] {
-  const byOwner = new Map<string, LandClaim[]>();
+export function claimsToPlots(list: LandHolding[]): LandPlot[] {
+  const byOwner = new Map<string, LandHolding[]>();
   for (const c of list) {
-    const key = c.kind === 'road' ? `${ROAD_KEY}${c.ownerId}` : c.ownerId;
+    const key = c.kind === 'road' ? `${c.bare ? BARE_KEY : ROAD_KEY}${c.ownerId}` : c.ownerId;
     const arr = byOwner.get(key);
     if (arr) arr.push(c); else byOwner.set(key, [c]);
   }
   const out: LandPlot[] = [];
   const owners = [...byOwner.keys()].sort();
   for (const key of owners) {
-    const road = key.startsWith(ROAD_KEY);
+    const bare = key.startsWith(BARE_KEY);
+    const road = bare || key.startsWith(ROAD_KEY);
     const ownerId = road ? key.slice(ROAD_KEY.length) : key;
     const cells = byOwner.get(key)!.slice().sort((a, b) => a.cz - b.cz || a.cx - b.cx);
     // Row runs, then stack a run onto the rect directly above it when
     // the span matches exactly; otherwise it starts a new rect.
-    type Group = { rect: PlotCellRect; claims: LandClaim[] };
+    type Group = { rect: PlotCellRect; claims: LandHolding[] };
     const done: Group[] = [];
     let active = new Map<string, Group>();
     let next = new Map<string, Group>();
@@ -117,7 +125,7 @@ export function claimsToPlots(list: LandClaim[]): LandPlot[] {
         row = c0.cz;
       }
       // Extend one horizontal run.
-      const run: LandClaim[] = [c0];
+      const run: LandHolding[] = [c0];
       let j = i + 1;
       while (j < cells.length && cells[j].cz === c0.cz && cells[j].cx === cells[j - 1].cx + 1) {
         run.push(cells[j]);
@@ -143,7 +151,7 @@ export function claimsToPlots(list: LandClaim[]): LandPlot[] {
       let at = Infinity;
       for (const c of claims) { price += c.priceSwarm; if (c.claimedAt < at) at = c.claimedAt; }
       out.push({
-        id: `${road ? 'road' : 'claim'}:${ownerId}:${rect.cx0}:${rect.cz0}:${rect.cx1}:${rect.cz1}`,
+        id: `${bare ? 'bare' : road ? 'road' : 'claim'}:${ownerId}:${rect.cx0}:${rect.cz0}:${rect.cx1}:${rect.cz1}`,
         ownerId,
         cellRect: rect,
         anchorId: WORLD_GRID_ORIGIN_ANCHOR,
@@ -151,7 +159,7 @@ export function claimsToPlots(list: LandClaim[]): LandPlot[] {
         claimedAt: at,
         unlocksLandmarks: !road,
         kind: road ? 'commons' : 'private',
-        ...(road ? { label: 'Road' } : null),
+        ...(road ? { label: bare ? 'Public land' : 'Road' } : null),
       });
     }
   }
