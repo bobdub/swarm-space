@@ -21,6 +21,10 @@
  * own food and a cap as far as it absorbs it, so plant and mushroom are two ends
  * of one shape.
  *
+ * What the player has gathered or caught (`lib/world/evolvedHarvest.ts`) is left
+ * out, and dragon-kin that hunt the player are drawn off their usual spot; both on
+ * this device only.
+ *
  * Five instanced meshes with fixed buffers (bodies, small round parts, tails,
  * legs, spikes); no per-cell React objects and nothing allocated per cell while
  * drawing. Far from every nursery the meshes draw nothing.
@@ -32,7 +36,7 @@ import { EARTH_RADIUS, getEarthPose, getEarthPoseTime, worldPosToLocalNormal, ty
 import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { isGroundCleared } from '@/lib/brain/nature/clearedGround';
 import { renderGovernor } from '@/lib/brain/renderGovernor';
-import { DISPLAY_MAX_M, DISPLAY_MIN_M, MAX_DRAWN, SPROUT_TICKS, VIEW_M } from '@/lib/brain/evolution/constants';
+import { DISPLAY_MAX_M, DISPLAY_MIN_M, MAX_DRAWN, SPROUT_TICKS, TICK_SECONDS, VIEW_M } from '@/lib/brain/evolution/constants';
 import {
   TRAITS, T_EARS, T_EYE_HUE, T_EYE_SIZE, T_HORNS, T_HUE, T_LEG_LENGTH, T_LEG_PAIRS, T_LIGHTNESS, T_NECK, T_PATTERN, T_PATTERN_HUE,
   T_SATURATION, T_SNOUT, T_SPINES, T_TAIL, eyeCount, legPairs,
@@ -44,6 +48,7 @@ import {
 import { arcM, getNurseries, type Nursery } from '@/lib/brain/evolution/nurseries';
 import { getMeadows, getShores, lifeSitesNear } from '@/lib/brain/evolution/shore';
 import { LIFE_BUDGETS, LifeRuntime, StressGovernor, type LifeLevel, type Realized } from '@/lib/brain/evolution/runtime';
+import { followLife, isTaken, leanOf, publishLife, stepHunt } from '@/lib/world/evolvedHarvest';
 import { readStressInputs } from '@/lib/brain/evolution/stressProbes';
 
 /** Lobes a clustered body may show besides itself. */
@@ -172,6 +177,7 @@ export function CellLifeLayer() {
     return () => window.clearTimeout(id);
   }, []);
   useEffect(() => () => {
+    publishLife([], 0, 0, 0);
     runtime.release();
     meshes.dispose();
   }, [meshes, runtime]);
@@ -190,6 +196,7 @@ export function CellLifeLayer() {
       const col = r.life.colony;
       const c = col.cells;
       for (let i = 0; i < col.count && k < cap; i++, k++) {
+        if (isTaken(n.id, c.id[i])) continue;
         const o = i * DERIVED;
         const loc = c.derived[o + D_PHENO];
         const rigid = c.derived[o + D_PHENO + 2];
@@ -202,8 +209,13 @@ export function CellLifeLayer() {
         const back = 1 - fraction;
         const ph = c.phase[i] * Math.PI * 2;
         const wob = time * (0.35 + 0.9 * loc) + ph;
-        const x = c.x[i] - c.vx[i] * back + (land ? 0 : 0.05 * Math.sin(wob * 0.7));
-        const z = c.z[i] - c.vz[i] * back + (land ? 0 : 0.05 * Math.cos(wob * 0.9));
+        const lean = leanOf(n.id, c.id[i]);
+        const running = lean !== undefined && Math.hypot(lean.vx, lean.vz) > 0.1;
+        /** Metres it covers per tick, and which way. */
+        const mvx = running ? lean.vx * TICK_SECONDS : c.vx[i];
+        const mvz = running ? lean.vz * TICK_SECONDS : c.vz[i];
+        const x = c.x[i] - c.vx[i] * back + (lean?.x ?? 0) + (land ? 0 : 0.05 * Math.sin(wob * 0.7));
+        const z = c.z[i] - c.vz[i] * back + (lean?.z ?? 0) + (land ? 0 : 0.05 * Math.cos(wob * 0.9));
         const depth = 0.25 + Math.min(1.1, Math.max(0, (c.derived[o + D_DENSITY] - 0.85) * 4)) + 0.06 * Math.sin(wob * 0.5);
         tmp.p.set(
           n.home[0] + (n.e1[0] * x + n.e2[0] * z) / EARTH_RADIUS,
@@ -226,7 +238,7 @@ export function CellLifeLayer() {
           tmp.p.multiplyScalar(EARTH_RADIUS - depth);
         }
         // Head along the way it last moved.
-        const heading = Math.atan2(-c.vx[i], -c.vz[i] * sign) + (land ? 0.06 : 0.25) * Math.sin(wob);
+        const heading = Math.atan2(-mvx, -mvz * sign) + (land ? 0.06 : 0.25) * Math.sin(wob);
         tmp.spin.setFromAxisAngle(tmp.yAxis, heading);
         tmp.q.copy(nq).multiply(tmp.spin);
 
@@ -400,7 +412,7 @@ export function CellLifeLayer() {
             }
           }
           // Legs: neighbours swing in turn, by the ground they cover.
-          const step = Math.hypot(c.vx[i], c.vz[i]);
+          const step = Math.hypot(mvx, mvz);
           const swing = step > 0.01 ? 0.55 * Math.min(1, step / legLen) : 0;
           const stride = ph + (fraction * step * Math.PI * 2) / (STRIDE_PER_LEG * legLen);
           const thick = rd * (0.1 + 0.12 * rigid);
@@ -464,12 +476,15 @@ export function CellLifeLayer() {
     if (st.level === 3 || st.near.length === 0) {
       // Suspended or nothing near: no evaluation and nothing drawn.
       hide();
+      publishLife([], 0, 0, 0);
       return;
     }
 
     const t = getEarthPoseTime();
     const clock = lifeClockAt(t);
-    const realized = runtime.step(clock, st.near, st.level);
+    const realized = runtime.step(clock, st.near, st.level, followLife);
+    publishLife(realized, clock.epoch, clock.fraction, budget.instances);
+    stepHunt(delta, t);
 
     st.frame++;
     if (st.frame % budget.everyFrames === 0) draw(realized, clock.fraction, t, budget.instances);

@@ -1,0 +1,369 @@
+/**
+ * evolvedHarvest — gathering, fishing and hunting among evolved life.
+ *
+ * `CellLifeLayer` hands over the colonies it draws (`publishLife`); this
+ * module finds the settled body in reach (`evolution/kin.ts`) and remembers
+ * what this player has taken. The colonies themselves are never touched: a
+ * taken body goes on living in the shared rules and is only no longer drawn
+ * or offered here, until the next epoch founds its place again. Each lineage
+ * gives once per place and epoch (10 minutes). That memory is this device's
+ * own (localStorage, so a reload does not refill a beach); nothing is sent.
+ *
+ * Dragon-kin are never prey. They leave their usual spot to come at a player
+ * in sight, on that player's device only, like a shark backing off
+ * (`sea/sharks.ts`), and strike in reach.
+ */
+import { EARTH_RADIUS, type Vec3 } from '@/lib/brain/earth';
+import { groundElevationAt } from '@/lib/brain/groundHeight';
+import { isGroundCleared } from '@/lib/brain/nature/clearedGround';
+import { SPROUT_TICKS } from '@/lib/brain/evolution/constants';
+import { bodyKin, settledKin, type KinKey } from '@/lib/brain/evolution/kin';
+import type { LifeTrace } from '@/lib/brain/evolution/lifecycle';
+import type { Nursery } from '@/lib/brain/evolution/nurseries';
+import type { Realized } from '@/lib/brain/evolution/runtime';
+
+/** Reach (m, over the ground) of a tool to a body, and most it may be above or below the feet. */
+export const EVOLVED_REACH_M = 2.8;
+const REACH_HEIGHT_M = 3.5;
+/** A line reaches fish-kin and shark-kin this far from the float (m): about a nursery's width. */
+export const EVOLVED_HOOK_M = 20;
+/** How far dragon-kin see a player, how far they leave their spot, and how fast they run (m, m/s). */
+export const DRAGON_SIGHT_M = 14;
+export const DRAGON_LEASH_M = 12;
+export const DRAGON_RUN_MPS = 3.2;
+export const DRAGON_STRIKE_M = 1.4;
+/** Seconds all dragon-kin leave a player alone after one of them strikes. */
+export const DRAGON_KIN_REST_S = 20;
+
+export interface EvolvedBody {
+  siteId: string;
+  id: number;
+  lineage: number;
+  kin: KinKey;
+  /** Earth-local unit normal where it stands, and its height over mean sea level (m). */
+  n: Vec3;
+  height: number;
+  /** Grown enough to bear fruit. */
+  grown: boolean;
+}
+
+interface Lean { x: number; z: number; vx: number; vz: number }
+interface Taken { epoch: number; gone: Set<string>; rest: Set<string> }
+
+const STORE_KEY = 'brain-evolved-takes-v1';
+
+let list: ReadonlyArray<Realized<Nursery>> = [];
+let fraction = 0;
+let cap = 0;
+let taken: Taken | null = null;
+/** Cuts landed on each tree-kin body, this session. */
+const cuts = new Map<string, number>();
+/** How far each dragon-kin has left its spot, in its site's metres. */
+const leans = new Map<string, Lean>();
+let prey: { n: Vec3; swimming: boolean; height: number } | null = null;
+let dragonsRestUntil = -Infinity;
+
+const bodyKey = (siteId: string, id: number) => `${siteId}:${id}`;
+const restKey = (b: Pick<EvolvedBody, 'siteId' | 'lineage'>, what = '') => `${b.siteId}:${b.lineage}${what}`;
+
+function load(): Taken {
+  if (taken) return taken;
+  taken = { epoch: -1, gone: new Set(), rest: new Set() };
+  try {
+    const v = JSON.parse(globalThis.localStorage?.getItem(STORE_KEY) ?? 'null');
+    if (v && Number.isInteger(v.epoch) && Array.isArray(v.gone) && Array.isArray(v.rest)) {
+      taken = { epoch: v.epoch, gone: new Set(v.gone), rest: new Set(v.rest) };
+    }
+  } catch { /* storage blocked or unreadable: start empty */ }
+  return taken;
+}
+
+function save(): void {
+  const t = load();
+  try {
+    globalThis.localStorage?.setItem(STORE_KEY, JSON.stringify({ epoch: t.epoch, gone: [...t.gone], rest: [...t.rest] }));
+  } catch { /* storage blocked: remembered until reload */ }
+}
+
+/** The colonies on screen now, and how many bodies of them are drawn at most. */
+export function publishLife(realized: ReadonlyArray<Realized<Nursery>>, epoch: number, tickFraction: number, drawn: number): void {
+  list = realized;
+  fraction = tickFraction;
+  cap = drawn;
+  if (!realized.length) return;
+  const t = load();
+  if (t.epoch === epoch) return;
+  // A new epoch founds every place again: all that was taken has grown back.
+  const had = t.gone.size + t.rest.size > 0;
+  taken = { epoch, gone: new Set(), rest: new Set() };
+  cuts.clear();
+  leans.clear();
+  if (had) save();
+}
+
+/** Has this player taken the body? Then it is not drawn. */
+export function isTaken(siteId: string, id: number): boolean {
+  return load().gone.has(bodyKey(siteId, id));
+}
+
+/** Follow a body through its divisions, so what was taken stays taken and a hunter keeps its place. */
+export function followLife(siteId: string, e: Parameters<LifeTrace>[0]): void {
+  if (e.type !== 'fission') return;
+  const from = bodyKey(siteId, e.parentId);
+  const { gone } = load();
+  const lean = leans.get(from);
+  const cut = cuts.get(from);
+  for (const id of e.daughters) {
+    const key = bodyKey(siteId, id);
+    if (gone.has(from)) gone.add(key);
+    if (lean) leans.set(key, { ...lean });
+    if (cut) cuts.set(key, cut);
+  }
+  leans.delete(from);
+  cuts.delete(from);
+}
+
+/** How far a dragon-kin body stands from its usual spot on this device. */
+export function leanOf(siteId: string, id: number): Readonly<Lean> | undefined {
+  return leans.size ? leans.get(bodyKey(siteId, id)) : undefined;
+}
+
+function arc(a: Vec3, b: Vec3): number {
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * EARTH_RADIUS;
+}
+
+/** Every settled body on screen near `near`, where it is drawn now. */
+function* bodies(near: Vec3, withinM: number): Generator<{ body: EvolvedBody; site: Nursery; x: number; z: number }> {
+  let k = 0;
+  for (const r of list) {
+    if (!r.ready) continue;
+    const { nursery: site, life } = r;
+    const { cells: c, count } = life.colony;
+    for (let i = 0; i < count && k < cap; i++, k++) {
+      if (isTaken(site.id, c.id[i])) continue;
+      const lean = leanOf(site.id, c.id[i]);
+      const x = c.x[i] - c.vx[i] * (1 - fraction) + (lean?.x ?? 0);
+      const z = c.z[i] - c.vz[i] * (1 - fraction) + (lean?.z ?? 0);
+      const v: Vec3 = [0, 1, 2].map((a) => site.home[a] + (site.e1[a] * x + site.e2[a] * z) / EARTH_RADIUS) as Vec3;
+      const l = Math.hypot(v[0], v[1], v[2]);
+      const n: Vec3 = [v[0] / l, v[1] / l, v[2] / l];
+      if (arc(n, near) > withinM) continue;
+      const kin = bodyKin(life.checkpoint, site.env, c.lineage[i], c.derived, i);
+      if (!kin || (site.env.rooted && isGroundCleared(n, 'flower'))) continue;
+      yield {
+        site, x, z,
+        body: {
+          siteId: site.id, id: c.id[i], lineage: c.lineage[i], kin, n,
+          height: site.env.land ? groundElevationAt(n) : -0.5,
+          grown: c.age[i] >= SPROUT_TICKS,
+        },
+      };
+    }
+  }
+}
+
+/** What each way of working takes. Everything but a bucket breaks a bees' home. */
+export type EvolvedWork = 'gather' | 'chop' | 'hunt' | 'other';
+const WORKS: Record<EvolvedWork, readonly KinKey[]> = {
+  gather: ['tree', 'flower', 'fruit', 'bee', 'egg'],
+  chop: ['tree', 'bee'],
+  hunt: ['chicken', 'bee'],
+  other: ['bee'],
+};
+
+const FRUIT = ':fruit';
+
+function rested(b: EvolvedBody, work: EvolvedWork): boolean {
+  const { rest } = load();
+  if (rest.has(restKey(b))) return true;
+  return work === 'gather' && (b.kin === 'tree' || b.kin === 'bee') && rest.has(restKey(b, FRUIT));
+}
+
+/**
+ * The nearest body within reach of feet at `n`, `height` m above mean sea level, that `work`
+ * applies to. `spent` is true when all in reach have given what they have.
+ */
+export function findEvolved(n: Vec3, height: number, work: EvolvedWork): { body: EvolvedBody | null; spent: boolean } {
+  let best: EvolvedBody | null = null;
+  let bestD = Infinity;
+  let spent = false;
+  for (const { body } of bodies(n, EVOLVED_REACH_M)) {
+    if (!WORKS[work].includes(body.kin) || Math.abs(body.height - height) > REACH_HEIGHT_M) continue;
+    if (rested(body, work)) { spent = true; continue; }
+    const d = arc(body.n, n);
+    if (d < bestD) { best = body; bestD = d; }
+  }
+  return { body: best, spent: !best && spent };
+}
+
+/** The body is gone for this player, and its lineage rests here until the next epoch. */
+export function takeEvolved(b: EvolvedBody): void {
+  const t = load();
+  t.gone.add(bodyKey(b.siteId, b.id));
+  t.rest.add(restKey(b));
+  save();
+}
+
+/** Fruit or honey: the body stays, and its lineage has no more here until the next epoch. */
+export function pickEvolved(b: EvolvedBody): void {
+  load().rest.add(restKey(b, FRUIT));
+  save();
+}
+
+/** The bees' home is broken: the whole colony of that lineage leaves, and settles elsewhere next epoch. */
+export function scatterEvolved(b: EvolvedBody): void {
+  const t = load();
+  for (const r of list) {
+    if (r.nursery.id !== b.siteId) continue;
+    const { cells, count } = r.life.colony;
+    for (let i = 0; i < count; i++) if (cells.lineage[i] === b.lineage) t.gone.add(bodyKey(b.siteId, cells.id[i]));
+  }
+  t.rest.add(restKey(b));
+  save();
+}
+
+/** One more cut on a tree-kin body; returns how many it has. */
+export function cutEvolved(b: EvolvedBody): number {
+  const key = bodyKey(b.siteId, b.id);
+  const n = (cuts.get(key) ?? 0) + 1;
+  cuts.set(key, n);
+  return n;
+}
+
+// ── Fishing ────────────────────────────────────────────────────────────
+
+const REF = 'evolved:';
+
+/** Is this shark id of the fishing engine an evolved lineage's? */
+export function isEvolvedRef(id: string): boolean {
+  return id.startsWith(REF);
+}
+
+const refOf = (b: EvolvedBody) => `${REF}${b.siteId}:${b.lineage}`;
+
+function nearestCatch(n: Vec3, kin: 'fish' | 'shark', withinM: number, ref?: string, land?: boolean): EvolvedBody | null {
+  let best: EvolvedBody | null = null;
+  let bestD = Infinity;
+  for (const { body, site } of bodies(n, withinM)) {
+    if (body.kin !== kin || rested(body, 'other') || (ref && refOf(body) !== ref)) continue;
+    if (land !== undefined && land !== (site.env.land === true)) continue;
+    const d = arc(body.n, n);
+    if (d < bestD) { best = body; bestD = d; }
+  }
+  return best;
+}
+
+/** True when fish-kin swim by the float: the bite comes as soon as over a school. */
+export function evolvedFishNear(n: Vec3): boolean {
+  return nearestCatch(n, 'fish', EVOLVED_HOOK_M, undefined, false) !== null;
+}
+
+/** Shark-kin that could take a bait at `n`, as a shark id for the fishing engine. */
+export function hookableEvolvedShark(n: Vec3): string | null {
+  const b = nearestCatch(n, 'shark', EVOLVED_HOOK_M, undefined, false);
+  return b && refOf(b);
+}
+
+/** Is a body of that lineage still about `n`? */
+export function evolvedStillThere(ref: string, n: Vec3): boolean {
+  return nearestCatch(n, 'fish', EVOLVED_HOOK_M, ref) !== null || nearestCatch(n, 'shark', EVOLVED_HOOK_M, ref) !== null;
+}
+
+/** A fish came up at `n`: when fish-kin swim there it was one of them. */
+export function landEvolvedFish(n: Vec3, ref?: string): void {
+  const b = nearestCatch(n, 'fish', EVOLVED_HOOK_M, ref, ref ? undefined : false);
+  if (b) takeEvolved(b);
+}
+
+/** A shark-kin was landed near `n`. */
+export function landEvolvedShark(ref: string, n: Vec3): void {
+  const b = nearestCatch(n, 'shark', EVOLVED_HOOK_M, ref);
+  if (b) takeEvolved(b);
+}
+
+/** Fish-kin or shark-kin that went ashore, ahead of an angler at `n` facing `dir` (Earth-local). */
+export function strandedCatch(n: Vec3, dir: Vec3, reachM: number): { n: Vec3; ref: string; kin: 'fish' | 'shark' } | null {
+  let best: EvolvedBody | null = null;
+  let bestD = Infinity;
+  for (const { body, site } of bodies(n, reachM)) {
+    if (!site.env.land || (body.kin !== 'fish' && body.kin !== 'shark') || rested(body, 'other')) continue;
+    const d = arc(body.n, n);
+    const ahead = ((body.n[0] - n[0]) * dir[0] + (body.n[1] - n[1]) * dir[1] + (body.n[2] - n[2]) * dir[2]) * EARTH_RADIUS;
+    if (ahead < d * 0.7 || d >= bestD) continue;
+    best = body;
+    bestD = d;
+  }
+  return best && { n: best.n, ref: refOf(best), kin: best.kin as 'fish' | 'shark' };
+}
+
+// ── Dragon-kin ─────────────────────────────────────────────────────────
+
+/** Where the player is, for dragon-kin to hunt; null when there is no one to hunt (a ghost, or away). */
+export function setPrey(p: { n: Vec3; swimming: boolean; height: number } | null): void {
+  prey = p;
+}
+
+/** Can dragon-kin of this place get at the player? Those of the sea at swimmers, those ashore at walkers. */
+function withinGrasp(site: Nursery, b: EvolvedBody): boolean {
+  if (!prey) return false;
+  return site.env.land ? !prey.swimming && Math.abs(prey.height - b.height) <= 2.5 : prey.swimming;
+}
+
+/** Is there any dragon-kin on screen? Hardly ever, so ask this first. */
+function dragonsAbout(): boolean {
+  return list.some((r) => r.ready && [...settledKin(r.life.checkpoint, r.nursery.env).values()].includes('dragon'));
+}
+
+/** One frame of the hunt: dragon-kin in sight run at the player, the rest go back to their spots. */
+export function stepHunt(dt: number, t: number): void {
+  if (leans.size === 0 && (!prey || !dragonsAbout())) return;
+  const near = prey?.n ?? list[0]?.nursery.home;
+  if (!near || !(dt > 0)) return;
+  const step = DRAGON_RUN_MPS * Math.min(dt, 0.25);
+  const seen = new Set<string>();
+  for (const { body, site, x, z } of bodies(near, DRAGON_SIGHT_M + DRAGON_LEASH_M)) {
+    if (body.kin !== 'dragon' || site.env.rooted) continue;
+    const key = bodyKey(body.siteId, body.id);
+    seen.add(key);
+    const lean = leans.get(key) ?? { x: 0, z: 0, vx: 0, vz: 0 };
+    let wx = -lean.x, wz = -lean.z;
+    if (prey && t >= dragonsRestUntil && withinGrasp(site, body) && arc(body.n, prey.n) <= DRAGON_SIGHT_M) {
+      const d = [0, 1, 2].map((a) => (prey!.n[a] - site.home[a]) * EARTH_RADIUS);
+      const px = d[0] * site.e1[0] + d[1] * site.e1[1] + d[2] * site.e1[2];
+      const pz = d[0] * site.e2[0] + d[1] * site.e2[1] + d[2] * site.e2[2];
+      wx = px - x;
+      wz = pz - z;
+    }
+    const w = Math.hypot(wx, wz);
+    const go = w > 1e-6 ? Math.min(1, step / w) : 0;
+    let nx = lean.x + wx * go, nz = lean.z + wz * go;
+    const far = Math.hypot(nx, nz);
+    if (far > DRAGON_LEASH_M) { nx *= DRAGON_LEASH_M / far; nz *= DRAGON_LEASH_M / far; }
+    if (Math.hypot(nx, nz) < 1e-3) leans.delete(key);
+    else leans.set(key, { x: nx, z: nz, vx: (nx - lean.x) / dt, vz: (nz - lean.z) / dt });
+  }
+  for (const key of leans.keys()) if (!seen.has(key)) leans.delete(key);
+}
+
+/** Does a dragon-kin body strike the player now (shared time `t`)? All of them then rest a while. */
+export function tryDragonKinStrike(t: number): boolean {
+  if (!prey || t < dragonsRestUntil || !dragonsAbout()) return false;
+  for (const { body, site } of bodies(prey.n, DRAGON_STRIKE_M)) {
+    if (body.kin !== 'dragon' || !withinGrasp(site, body)) continue;
+    dragonsRestUntil = t + DRAGON_KIN_REST_S;
+    return true;
+  }
+  return false;
+}
+
+export function _resetEvolvedHarvestForTest(forgetStored = true): void {
+  list = [];
+  fraction = 0;
+  cap = 0;
+  taken = null;
+  cuts.clear();
+  leans.clear();
+  prey = null;
+  dragonsRestUntil = -Infinity;
+  if (forgetStored) try { globalThis.localStorage?.removeItem(STORE_KEY); } catch { /* storage blocked */ }
+}

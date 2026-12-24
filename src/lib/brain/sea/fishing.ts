@@ -99,6 +99,8 @@ export interface FishingState {
   on: CatchKind;
   /** The shark on the line, or the one about that could take the bait. */
   sharkId: string | null;
+  /** Cast right at that shark: nothing else can take the bait. */
+  sharkOnly: boolean;
   /** The fight while a fish is on (phase 'fight'), else null. */
   fight: FishFight | null;
 }
@@ -114,7 +116,7 @@ export function meanBiteWait(depth: number, schoolNear = false): number {
   return BITE_WAIT_SHALLOW_S + (BITE_WAIT_DEEP_S - BITE_WAIT_SHALLOW_S) * u;
 }
 
-const state: FishingState = { phase: 'idle', since: 0, biteAt: Infinity, tooFast: false, catches: 0, on: 'fish', sharkId: null, fight: null };
+const state: FishingState = { phase: 'idle', since: 0, biteAt: Infinity, tooFast: false, catches: 0, on: 'fish', sharkId: null, sharkOnly: false, fight: null };
 let rng: () => number = Math.random;
 type Reward = (food: number, kind: CatchKind, sharkId: string | null) => void;
 let reward: Reward = () => {};
@@ -167,9 +169,11 @@ function to(phase: FishingPhase, t: number): void {
 /**
  * Cast at shared time `t` over `depth` metres of water. `sharkId` is a
  * shark close enough to take the bait (`sharks.hookableShark`), if any.
+ * `sharkOnly` is a cast at that shark itself.
  */
-export function cast(t: number, depth: number, schoolNear = false, sharkId: string | null = null): void {
+export function cast(t: number, depth: number, schoolNear = false, sharkId: string | null = null, sharkOnly = false): void {
   state.sharkId = sharkId;
+  state.sharkOnly = sharkOnly;
   state.on = 'fish';
   // Exponential wait: bites come at random, more often in deep water.
   const u = Math.min(0.999999, Math.max(1e-6, rng()));
@@ -271,10 +275,10 @@ export function strike(t: number): 'hit' | 'miss' | 'landed' | 'lost' | null {
 }
 
 /** The one press: cast, hook, strike, or wind in, as the moment needs. */
-export function castOrReel(t: number, depth: number, schoolNear = false, sharkId: string | null = null): void {
+export function castOrReel(t: number, depth: number, schoolNear = false, sharkId: string | null = null, sharkOnly = false): void {
   if (state.phase === 'fight') strike(t);
   else if (state.phase === 'waiting' || state.phase === 'bite') reel(t);
-  else cast(t, depth, schoolNear, sharkId);
+  else cast(t, depth, schoolNear, sharkId, sharkOnly);
 }
 
 /** Advance at shared time `t` with the boat making `speed` m/s. */
@@ -287,8 +291,9 @@ export function updateFishing(t: number, speed: number): void {
     else if (t >= state.biteAt) {
       // A shark about takes the bait now and then.
       const id = state.sharkId;
-      state.on = id && rng() < SHARK_BITE_CHANCE && sharkStillThere(id) ? 'shark' : 'fish';
-      to('bite', t);
+      state.on = id && (state.sharkOnly || rng() < SHARK_BITE_CHANCE) && sharkStillThere(id) ? 'shark' : 'fish';
+      // Cast at a shark that has gone since: nothing is there to bite.
+      to(state.sharkOnly && state.on !== 'shark' ? 'missed' : 'bite', t);
     }
   } else if (state.phase === 'bite' && t - state.since > BITE_WINDOW_S) {
     to('missed', t);
@@ -313,6 +318,7 @@ export function _resetFishingForTest(): void {
   state.fight = null;
   state.on = 'fish';
   state.sharkId = null;
+  state.sharkOnly = false;
   sharkStillThere = () => true;
   rng = Math.random;
   reward = () => {};

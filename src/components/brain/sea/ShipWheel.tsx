@@ -52,17 +52,22 @@ import { getEarthPoseTime } from '@/lib/brain/earth';
 import { toast } from 'sonner';
 import {
   castOrReel,
+  getFishing,
   setFishingReward,
   setSharkCheck,
 } from '@/lib/brain/sea/fishing';
-import { crewedBoatStuck, fishingDepth, fishingSchoolNear, fishingShark, fishingSharkStillThere, pushOffMyBoat } from '@/lib/brain/sea/villageBoat';
+import { crewedBoatStuck, fishingDepth, fishingPlace, fishingSchoolNear, fishingShark, fishingSharkStillThere, pushOffMyBoat } from '@/lib/brain/sea/villageBoat';
 import { recordSharkCaught } from '@/lib/brain/sea/sharks';
-import { handRodSharkStillThere } from '@/lib/brain/sea/handRod';
+import { handFloat, handRodSharkStillThere } from '@/lib/brain/sea/handRod';
+import { isEvolvedRef, landEvolvedFish, landEvolvedShark } from '@/lib/world/evolvedHarvest';
 import { FightBar, castLabel, castText, fishingLine, useFishing } from './FishingHud';
 
 /** The one press at a rod: cast, hook, strike or wind in. */
 function rodPress(): void {
   castOrReel(getEarthPoseTime(), fishingDepth(), fishingSchoolNear(), fishingShark());
+  const { phase, on } = getFishing();
+  const at = fishingPlace();
+  if (phase === 'caught' && on === 'fish' && at) landEvolvedFish(at);
 }
 
 export function useCrewRole(): CrewRole | null {
@@ -148,8 +153,11 @@ export function ShipControls({ mobile, readoutTarget }: { mobile: boolean; reado
     setFishingReward((_food, kind, sharkId) => {
       // A catch is its own good (sold at the Trading Stand), not Food.
       recordPlayerHarvest(kind === 'shark' ? 'shark' : 'fish', 1);
-      // A landed shark is gone from the sea for everyone for a while.
-      if (kind === 'shark' && sharkId) recordSharkCaught(sharkId);
+      if (kind !== 'shark' || !sharkId) return;
+      const at = handFloat()?.n ?? fishingPlace();
+      // One of the evolved is gone for this player only; a shark of the sea for everyone, for a while.
+      if (!isEvolvedRef(sharkId)) recordSharkCaught(sharkId);
+      else if (at) landEvolvedShark(sharkId, at);
     });
     // The hand rod's float, when its line is out, else the boat.
     setSharkCheck((id) => handRodSharkStillThere(id) ?? fishingSharkStillThere(id));

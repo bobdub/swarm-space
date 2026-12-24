@@ -24,9 +24,10 @@ vi.mock('@/lib/brain/sea/fishing', () => ({
   getFishing: () => ({ phase: 'idle' }), markerAt: () => 0.5,
   setFishingReward: vi.fn(), setSharkCheck: vi.fn(), subscribeFishing: () => () => {},
 }));
-vi.mock('@/lib/brain/sea/handRod', () => ({ handRodSharkStillThere: () => null }));
+vi.mock('@/lib/brain/sea/handRod', () => ({ handFloat: () => null, handRodSharkStillThere: () => null }));
+vi.mock('@/lib/world/evolvedHarvest', () => ({ isEvolvedRef: () => false, landEvolvedFish: vi.fn(), landEvolvedShark: vi.fn() }));
 vi.mock('@/lib/brain/sea/villageBoat', () => ({
-  fishingDepth: () => 12, fishingSchoolNear: () => true, fishingShark: () => null,
+  fishingDepth: () => 12, fishingPlace: () => null, fishingSchoolNear: () => true, fishingShark: () => null,
   fishingSharkStillThere: () => false, crewedBoatStuck: () => null, pushOffMyBoat: vi.fn(),
 }));
 

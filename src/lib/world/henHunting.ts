@@ -93,7 +93,7 @@ export function tryCatchNearbyHen(toolPrefabId: string, selfId?: string, now = D
 
 /**
  * If the player stands at a flock's nest with an egg in it, take the
- * oldest egg for Food. Any held tool will do: it is a hand's work. The
+ * oldest egg. Only a bucket collects eggs (`toolActions.ts` asks for one). The
  * take is shared, so the egg is gone from the nest for everyone and will
  * not hatch. Returns false when there is no egg within reach.
  */

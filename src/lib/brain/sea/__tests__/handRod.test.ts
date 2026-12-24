@@ -14,7 +14,8 @@ import { WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
 import { siteToNormal } from '@/lib/world/structureFrame';
 import { _resetCrewForTest, takeRole } from '../crew';
 import { getVillageDockSite, travel } from '../dockSite';
-import { FIGHT_SWEEP_S, _resetFishingForTest, getFishing, markerInZone, setFishingRandom, setFishingReward } from '../fishing';
+import { FIGHT_SWEEP_S, _resetFishingForTest, getFishing, markerInZone, setFishingRandom, setFishingReward, setSharkCheck } from '../fishing';
+import * as evolved from '@/lib/world/evolvedHarvest';
 import {
   CAST_REACH_M, _resetHandRodForTest, castSpotFor, findCastSpot, handFloat, handRodPress, putHandRodAway, tickHandRod, waterAt,
 } from '../handRod';
@@ -49,7 +50,38 @@ beforeEach(() => {
   time(T0);
   setFishingRandom(() => 0.5);
 });
-afterEach(() => { vi.restoreAllMocks(); setFishingRandom(null); setFishingReward(null); time(T0); setEarthPoseTime(null); });
+afterEach(() => { vi.restoreAllMocks(); setFishingRandom(null); setFishingReward(null); setSharkCheck(null); time(T0); setEarthPoseTime(null); });
+
+describe('evolved life on the line', () => {
+  it.each(['fish', 'shark'] as const)('casts right at %s-kin ashore, and they are gone once landed', (kin) => {
+    const inland = flip(site.jettyDir);
+    let there = true;
+    vi.spyOn(evolved, 'strandedCatch').mockImplementation(() => (there ? { n: travel(shore, inland, 4), ref: 'evolved:s:1', kin } : null));
+    vi.spyOn(evolved, 'evolvedStillThere').mockImplementation(() => there);
+    const landed = vi.spyOn(evolved, 'landEvolvedFish').mockImplementation(() => {});
+    const got: string[] = [];
+    setFishingReward((_food, kind, id) => { got.push(`${kind} ${id}`); });
+    setSharkCheck(() => there);
+    stand(shore, inland);
+    const fight = () => {
+      expect(handRodPress('self')).toBeNull();
+      let t = getFishing().biteAt + 0.1;
+      time(t); stand(shore, inland); tickHandRod('self');
+      expect(getFishing()).toMatchObject({ phase: 'bite', on: kin });
+      expect(handRodPress('self')).toBeNull();
+      for (let i = 0; i < 4000 && getFishing().phase === 'fight'; i++) {
+        t += 0.05; time(t);
+        if (markerInZone(t)) handRodPress('self');
+      }
+    };
+    fight();
+    expect(got).toEqual([kin === 'shark' ? 'shark evolved:s:1' : 'fish null']);
+    expect(landed).toHaveBeenCalledTimes(kin === 'fish' ? 1 : 0);
+    there = false;
+    putHandRodAway();
+    expect(castSpotFor('self').ok).toBe(false);
+  });
+});
 
 describe('the Fishing Rod in the hand', () => {
   it('casts into the sea from the beach, and not inland', () => {

@@ -16,7 +16,7 @@
  */
 import { MAX_DRAWN, MAX_LIFE_SITES } from './constants';
 import type { NurseryEnv } from './environment';
-import { NurseryLife, type LifeClock } from './lifecycle';
+import { NurseryLife, type LifeClock, type LifeTrace } from './lifecycle';
 import type { Checkpoint } from './lineage';
 
 /** 0 full · 1 reduced · 2 minimal · 3 suspended */
@@ -115,8 +115,10 @@ export class LifeRuntime {
   get size(): number { return this.lives.size; }
   get cachedCheckpoints(): number { return this.checkpoints.size; }
 
-  /** One slice of work toward `clock` for the wanted nurseries (nearest first). */
-  step<T extends NurseryRef>(clock: LifeClock, wanted: readonly T[], level: LifeLevel): Realized<T>[] {
+  /** One slice of work toward `clock` for the wanted nurseries (nearest first). `watch` only sees births and deaths. */
+  step<T extends NurseryRef>(
+    clock: LifeClock, wanted: readonly T[], level: LifeLevel, watch?: (siteId: string, e: Parameters<LifeTrace>[0]) => void,
+  ): Realized<T>[] {
     const budget = LIFE_BUDGETS[level];
     const out: Realized<T>[] = [];
     if (!clock.alive || budget.nurseries === 0) return out;
@@ -134,7 +136,7 @@ export class LifeRuntime {
         this.lives.set(nursery.id, life);
       }
       const before = { e: life.ops.epochSteps, t: life.ops.ticks };
-      const ready = life.advanceTo(clock.epoch, clock.tick, left);
+      const ready = life.advanceTo(clock.epoch, clock.tick, left, watch && ((e) => watch(nursery.id, e)));
       left.epochs -= life.ops.epochSteps - before.e;
       left.ticks -= life.ops.ticks - before.t;
       out.push({ nursery, life, ready });

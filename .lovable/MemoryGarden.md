@@ -1986,3 +1986,8 @@ After tending: the log holds one goal, the ship's own seven tasks, set each dawn
 Before tending: the caretaker told of a player who fell into the volcano and could not find a way back: no food, and no harvest. The way existed, a free bucket or a borrowed rod, but nothing in the world said so, and fruit can be green when it is needed. No field measurement was taken.
 
 After tending: the village bar now feeds any ghost who asks, for free, with no wallet, no tab and no connection needed, and every message a ghost sees says where to go. Gathering for yourself still works. The caretaker also found that raw food could not be eaten and that a meal never healed: now fruit, honey, eggs and fish can be eaten as they are, and whatever fills the belly mends the body by as much. This was checked in tests, not walked through on a screen; whether the welcome feels warm is the caretaker's to judge.
+
+## December 24, 2026 — What may be taken from new life
+Before tending: the caretaker set out how the life that evolved by itself may be gathered, fished and hunted: only kinds that have settled, each by the rules of what it is most like, and with dragons hunting us instead. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: a bucket, an axe, a knife and a rod each take what is theirs to take, and eggs now ask for a bucket, in the old nests too. What one player takes is gone for that player only, for up to ten minutes; the new life itself is never touched and goes on as it would have. Boundary, stated plainly: nothing alive now is closest to a shark or a dragon, so those two rules were only tried in tests, with bodies made up for them.
