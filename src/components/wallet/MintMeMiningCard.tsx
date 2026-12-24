@@ -1,15 +1,17 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router-dom";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import { Pickaxe } from "lucide-react";
-import { getMintMeMinerEnabled, onMintMeMinerEnabledChange } from "@/lib/mining/mintmeMinerPreference";
+import { getMintMeBridgeUrl, getMintMeMinerEnabled, onMintMeMinerEnabledChange, setMintMeMinerEnabled } from "@/lib/mining/mintmeMinerPreference";
+import { getSharedMintMeBridgeUrl, onSharedMintMeBridgeChange } from "@/lib/mining/mintmeSharedBridge";
 import { getMintMeMiner, type MinerSnapshot } from "@/lib/blockchain/mintmeMiner/miner";
 import { MINTME_POOL_LOW_DIFF } from "@/lib/blockchain/mintmeMiner/stratum";
 import { MINTME_PAYOUT_THRESHOLD, MINTME_PAYOUT_PERCENT } from "@/lib/blockchain/mintmeMiner/payoutPolicy";
 import { INFINITY_VAULTS, infinityVaultEvmAddress } from "@/lib/blockchain/infinity/vaults";
 
-export const MINTME_TOGGLE_OFF_MESSAGE = "Turn on the miner in Settings → Storage → Personal Servers. It needs a personal server.";
+export const MINTME_TOGGLE_OFF_MESSAGE = "Connect to a peer who shares their MintMe mining, or attach a personal server in Settings → Storage → Personal Servers.";
 
 export function MintMeMiningCard({ connectedPeers }: { connectedPeers: number }) {
   const [enabled, setEnabled] = useState(getMintMeMinerEnabled());
@@ -17,15 +19,23 @@ export function MintMeMiningCard({ connectedPeers }: { connectedPeers: number })
 
   useEffect(() => onMintMeMinerEnabledChange(setEnabled), []);
   useEffect(() => getMintMeMiner().subscribe(setSnap), []);
-
+  const shared = useSyncExternalStore(onSharedMintMeBridgeChange, getSharedMintMeBridgeUrl);
+  const own = getMintMeBridgeUrl();
+  const toggle = <Switch aria-label="MintMe Miner" checked={enabled} onCheckedChange={setMintMeMinerEnabled} />;
+  const route = own
+    ? "Mines through your personal server."
+    : shared ? `Mines through ${new URL(shared).host}, shared by a connected peer.` : null;
 
   if (!enabled) {
     return (
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="flex items-center gap-2 text-base"><Pickaxe className="h-4 w-4" /> MintMe Miner</CardTitle>
+          <CardTitle className="flex items-center justify-between gap-2 text-base">
+            <span className="flex items-center gap-2"><Pickaxe className="h-4 w-4" /> MintMe Miner</span>
+            {route ? toggle : null}
+          </CardTitle>
         </CardHeader>
-        <CardContent><p className="text-sm text-muted-foreground">{MINTME_TOGGLE_OFF_MESSAGE}</p></CardContent>
+        <CardContent><p className="text-sm text-muted-foreground">{route ? `${route} Turn it on to mine with this device.` : MINTME_TOGGLE_OFF_MESSAGE}</p></CardContent>
       </Card>
     );
   }
@@ -35,11 +45,16 @@ export function MintMeMiningCard({ connectedPeers }: { connectedPeers: number })
       <CardHeader className="pb-2">
         <CardTitle className="flex items-center justify-between gap-2 text-base">
           <span className="flex items-center gap-2"><Pickaxe className="h-4 w-4" /> MintMe Miner</span>
-          <Badge variant={snap.status === "mining" ? "default" : "secondary"}>{snap.status}</Badge>
+          <span className="flex items-center gap-2">
+            <Badge variant={snap.status === "mining" ? "default" : "secondary"}>{snap.status}</Badge>
+            {toggle}
+          </span>
         </CardTitle>
         <CardDescription>MintMe community mining · {MINTME_POOL_LOW_DIFF} · target difficulty 12,500</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
+        {route ? <p className="text-xs text-muted-foreground break-all">{route}</p> : null}
+        {snap.message ? <p role="status" className="text-xs text-muted-foreground">{snap.message}</p> : null}
         <div className="grid grid-cols-3 gap-2">
           <Stat label="Hashrate" value={`${snap.hashrate.toFixed(1)} H/s`} />
           <Stat label="Accepted" value={String(snap.accepted)} />

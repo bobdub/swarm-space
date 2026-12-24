@@ -50,7 +50,7 @@ export class MintMeMiner {
     const address = getMintMeCommunityVaultAddress();
     if (!address) { this.set({ status: "needs-vault", message: "The community MintMe receiving address has not been configured. Mining is paused." }); return; }
     const proxyUrl = opts.proxyUrl ?? getMintMeBridgeUrl();
-    if (!proxyUrl) { this.set({ status: "needs-proxy", message: "Attach a public personal server to mine. Find it in Settings → Storage → Personal Servers." }); return; }
+    if (!proxyUrl) { this.set({ status: "needs-proxy", message: "Waiting for a bridge. Connect to a peer who shares one, or attach a public personal server in Settings → Storage." }); return; }
 
     this.tracker = new ShareTracker(opts.mesh, () => this.set({ peerShares: this.tracker?.fromPeers.length ?? 0 }));
     this.client = new StratumClient({
