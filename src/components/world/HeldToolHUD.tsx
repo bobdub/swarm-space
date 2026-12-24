@@ -15,9 +15,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Fish, Hand, X, Flag } from 'lucide-react';
 import { toast } from 'sonner';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { FightBar, castLabel, castText, fishingLine, useFishing } from '@/components/brain/sea/FishingHud';
+import { FightBar, castLabel, castText, fishingLine, sharkLine, useFishing } from '@/components/brain/sea/FishingHud';
 import { getCrewRole } from '@/lib/brain/sea/crew';
-import { castSpotFor, handFloat, handRodPress, isFishingRod, putHandRodAway, tickHandRod } from '@/lib/brain/sea/handRod';
+import { castSpotFor, handFloat, handRodPress, heldRod, isFishingRod, putHandRodAway, sharkAhead, tickHandRod } from '@/lib/brain/sea/handRod';
 import { returnPondRod, returnPondRodIfFar } from '@/lib/brain/nature/pondRods';
 import { getEarthPose, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/earth';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
@@ -159,7 +159,8 @@ export function HeldToolHUD({ selectedPlacementId, selfId }: HeldToolHUDProps) {
 
 /**
  * Fishing Rod chip: cast at the water you face, then hook and fight as at a
- * boat's rod holder. F does the same as the button.
+ * boat's rod holder. F does the same as the button. With a rod from the Lab it
+ * also says how far off the nearest shark is.
  */
 function FishingRodHUD({ selfId, held, label, color }: { selfId: string; held: HeldTool; label: string; color: string }) {
   const fishing = useFishing();
@@ -178,12 +179,15 @@ function FishingRodHUD({ selfId, held, label, color }: { selfId: string; held: H
         return;
       }
       const at = handFloat() ? null : castSpotFor(selfId);
-      setReady(at && at.ok === false ? at.reason : null);
+      const near = at?.ok ? sharkAhead(selfId) : null;
+      const rod = near && heldRod();
+      setReady(at && at.ok === false ? at.reason : near && rod ? sharkLine(near, rod.sharkRange) : null);
     };
     look();
     const timer = window.setInterval(look, 200);
     return () => { window.clearInterval(timer); putHandRodAway(); };
-  }, [selfId]);
+    // Another rod in the hand is another line.
+  }, [selfId, held.prefabId]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.code !== 'KeyF' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;

@@ -5,6 +5,7 @@
  */
 import type { ReactNode } from 'react';
 import { getToolAny, type ToolActionKind } from '@/lib/brain/toolCatalog';
+import { rodColors } from '@/components/world/rodColors';
 import { FIRE_PIT_ID, FISHING_ROD_ID, TRADING_STAND_ID, type Prefab } from '@/lib/brain/prefabHouseCatalog';
 
 const WOOD = '#a86f3b';
@@ -59,12 +60,25 @@ const sickle = (head: string) => (
   </g>
 );
 
+const rod = (pole: string) => (
+  <>
+    <path d="M2.5 22L18.5 2" stroke={pole} strokeWidth="1.5" strokeLinecap="round" />
+    <path d="M2.5 22L6.5 17" stroke={DARK_WOOD} strokeWidth="2.8" strokeLinecap="round" />
+    <circle cx="9" cy="15.8" r="1.8" fill={IRON} {...EDGE} />
+    <path d="M18.5 2Q20.5 8 19.5 13" stroke="#e2e8f0" strokeWidth="0.7" fill="none" />
+    <circle cx="19.5" cy="14.8" r="2" fill="#f8fafc" />
+    <path d="M17.5 14.8a2 2 0 0 1 4 0Z" fill="#ef4444" />
+    <path d="M19.5 16.8V20.4a1.5 1.5 0 0 1-3 0" stroke={STONE} strokeWidth="0.9" fill="none" strokeLinecap="round" />
+  </>
+);
+
 const BY_ACTION: Partial<Record<ToolActionKind, (head: string) => ReactNode>> = {
   whittle: knife,
   chop: axe,
   dig: shovel,
   mine: pick,
   gather: sickle,
+  fish: rod,
 };
 
 const BY_ID: Record<string, ReactNode> = {
@@ -93,17 +107,7 @@ const BY_ID: Record<string, ReactNode> = {
       <ellipse cx="12" cy="8.5" rx="8.4" ry="2.5" fill={DARK_WOOD} stroke="#c58d55" strokeWidth="1" />
     </>
   ),
-  [FISHING_ROD_ID]: (
-    <>
-      <path d="M2.5 22L18.5 2" stroke={WOOD} strokeWidth="1.5" strokeLinecap="round" />
-      <path d="M2.5 22L6.5 17" stroke={DARK_WOOD} strokeWidth="2.8" strokeLinecap="round" />
-      <circle cx="9" cy="15.8" r="1.8" fill={IRON} {...EDGE} />
-      <path d="M18.5 2Q20.5 8 19.5 13" stroke="#e2e8f0" strokeWidth="0.7" fill="none" />
-      <circle cx="19.5" cy="14.8" r="2" fill="#f8fafc" />
-      <path d="M17.5 14.8a2 2 0 0 1 4 0Z" fill="#ef4444" />
-      <path d="M19.5 16.8V20.4a1.5 1.5 0 0 1-3 0" stroke={STONE} strokeWidth="0.9" fill="none" strokeLinecap="round" />
-    </>
-  ),
+  [FISHING_ROD_ID]: rod(WOOD),
   [FIRE_PIT_ID]: (
     <>
       <path d="M12 1.5Q18.5 8 17 13.5Q16 17.5 12 17.5Q8 17.5 7 13.5Q6.4 10.5 9 8Q9.4 10 10.6 10.4Q9.8 5.5 12 1.5Z" fill="#f97316" />
@@ -141,6 +145,8 @@ const BY_ID: Record<string, ReactNode> = {
 function drawingFor(prefabId: string): ReactNode {
   if (BY_ID[prefabId]) return BY_ID[prefabId];
   const tool = getToolAny(prefabId);
+  // A rod is mostly pole, so it shows what that is made of.
+  if (tool?.rod) return rod(rodColors(prefabId).pole);
   return (tool && BY_ACTION[tool.actionKind]?.(tool.color)) ?? null;
 }
 

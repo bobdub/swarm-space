@@ -130,6 +130,8 @@ export const CONTROL_GROUPS: ControlGroup[] = [
     controls: [
       { does: 'Cast, hook and reel', keys: ['F'], also: 'or the Cast button', touch: 'Tap the Cast button' },
       { does: 'Borrow a rod', also: 'Hold the prompt at the rack by the village pond', touch: 'Hold the prompt at the rack by the village pond' },
+      { does: 'Make your own rod', also: 'Choose Fish in the Lab and draw it. Strong materials suit sharks, supple ones fish', touch: 'Choose Fish in the Lab and draw it. Strong materials suit sharks, supple ones fish' },
+      { does: 'Catch a shark', also: 'Hold your own rod and cast near a fin, then haul it in', touch: 'Hold your own rod and cast near a fin, then haul it in' },
       { does: 'Land a fish', also: 'Strike while the marker is in the gold', touch: 'Strike while the marker is in the gold' },
     ],
   },

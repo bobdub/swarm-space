@@ -12,6 +12,7 @@
  * through `getBuilderBlockEngine().placeBlock`).
  */
 
+import type { RodMix } from './sea/rodCraft';
 import { SHELL_DEFS, INNER_SYMBOLS } from './elements';
 import { ELEMENT_COLORS, blendColor } from '@/lib/virtualHub/compoundCatalog';
 
@@ -47,6 +48,8 @@ export interface ToolSpec {
    * host rock's resistance. Only the Prospector's Pick has it.
    */
   oreVeins?: boolean;
+  /** A rod drawn in the Lab: what it was made of (`sea/rodCraft.ts`). */
+  rod?: RodMix;
 }
 
 export interface ToolDerived {

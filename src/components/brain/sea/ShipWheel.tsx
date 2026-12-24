@@ -16,7 +16,8 @@
  * - F or the Cast button casts; when a fish bites, F or "Hook it!" hooks
  *   it. Then it fights: strike (F, the Reel button, or a click on the bar)
  *   while the marker is in the gold zone. Three good strikes land it for
- *   +1 Food; two bad ones and it gets away (`sea/fishing.ts`).
+ *   +1 Food; two bad ones and it gets away (`sea/fishing.ts`). With a rod
+ *   from the Lab in hand, that rod is the one in the holder.
  * Aground, or pinned against another boat or the jetty (any boat, at the
  * wheel or the oars):
  * - R or the "Push off (R)" button shoves her off toward deeper water, or
@@ -58,14 +59,14 @@ import {
 } from '@/lib/brain/sea/fishing';
 import { crewedBoatStuck, fishingDepth, fishingPlace, fishingSchoolNear, fishingShark, fishingSharkStillThere, pushOffMyBoat } from '@/lib/brain/sea/villageBoat';
 import { recordSharkCaught } from '@/lib/brain/sea/sharks';
-import { handFloat, handRodSharkStillThere } from '@/lib/brain/sea/handRod';
+import { handFloat, handRodSharkStillThere, heldRod } from '@/lib/brain/sea/handRod';
 import { isEvolvedRef, landEvolvedFish, landEvolvedShark } from '@/lib/world/evolvedHarvest';
 import { discoverEvolved } from '@/lib/world/speciesDiscovery';
 import { FightBar, castLabel, castText, fishingLine, useFishing } from './FishingHud';
 
 /** The one press at a rod: cast, hook, strike or wind in. */
 function rodPress(): void {
-  castOrReel(getEarthPoseTime(), fishingDepth(), fishingSchoolNear(), fishingShark());
+  castOrReel(getEarthPoseTime(), fishingDepth(), fishingSchoolNear(), fishingShark(), false, heldRod());
   const { phase, on } = getFishing();
   const at = fishingPlace();
   const caught = phase === 'caught' && on === 'fish' && at ? landEvolvedFish(at) : null;

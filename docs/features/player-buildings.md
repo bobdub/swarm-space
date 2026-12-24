@@ -23,6 +23,11 @@ turns red and says why. The same check runs when you place, when you finish the 
 piece. Pieces built before this rule stay where they are; their owner can remove them, or move them onto
 owned land. Tools and other carried things may be put down anywhere.
 
+Deleting a Trading Stand loses nothing it held. Its stock, SWARM, Credits and tokens stay on the ledger, and
+the next stand its owner builds, anywhere, opens with exactly what was left (`tradingStand/standVaults.ts`).
+Delete two and build two, and both come back, the last one deleted first. A stand that has already been
+stocked or funded keeps its own goods, so a deleted stand's stock waits for the next new one.
+
 A Fire Pit may also go on free ground, where it lasts 3 in-game days (see [fire pits](fire-pits.md)).
 
 ## Building
@@ -65,9 +70,34 @@ own land, or the ground beside a building or jetty, and can't cross water, priva
 
 ## Fishing Rod
 
-Stand by the sea or the village pond, face the water and press **Cast** (or F). Hook the bite and fight it
+Stand near any water, the sea or the village pond, on a beach, a jetty or a deck, and press **Cast** (or F).
+The float lands up to 8 m ahead; with no water that close, a long cast reaches water up to 28 m off, and
+turns up to 60° towards it. It never lands under a jetty or a boat. Hook the bite and fight it
 as at a boat's rod holder. Walking off, swapping tools or taking a station aboard winds the line in. In
 the pond a grown fish that really lives there is caught, for everyone; fry are left to grow.
+
+### Rods from the Lab
+
+In the Lab, choose **Fish · Rod and reel** (or the size **Fishing rod**, under Picture), draw the rod and
+press **Make rod**. It joins your Tools and Lab tabs and costs nothing more to take up. What you drew it
+from decides how it fishes, shown as you draw (`src/lib/brain/sea/rodCraft.ts`):
+
+| Material | Fish | Shark |
+| --- | --- | --- |
+| Gold | 6 | 10 |
+| Gems | 7 | 9 |
+| Stone | 3 | 6 |
+| Wood | 5 | 4 |
+| Fiber | 9 | 3 |
+| Honey | 8 | 1 |
+| Water | 1 | 1 |
+
+A mix averages its materials by share, and a rod needs 12 units for its full strength. A higher fish rating
+brings bites sooner and widens the gold zone. A higher shark rating draws sharks from farther away (20 to
+55 m), widens the zone, slows the marker, wins back more line with each strike and forgives more misses
+(1 to 4). The rod keeps its materials (`Tool.rod`), and every device works the ratings out from them.
+
+With a Lab rod in hand sharks are never a matter of luck: see [fishing for sharks](boats.md).
 
 A rack of rods stands on the village side of the pond. Hold **Borrow a rod** beside it to fish without
 making one. A borrowed rod goes back to the rack when you put it down or walk about 20 m from the pond,

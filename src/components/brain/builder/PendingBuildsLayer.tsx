@@ -18,6 +18,7 @@ import { isGhost } from '@/lib/brain/life/lifeStore';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
+import { toast } from 'sonner';
 import {
   STRUCTURE_SHELL_RADIUS,
   getEarthPose,
@@ -26,7 +27,7 @@ import {
 } from '@/lib/brain/earth';
 import { sampleSurfaceLift } from '@/lib/brain/surfaceProfile';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
-import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
+import { TRADING_STAND_ID, getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import {
   buildSeconds,
   checkAffordable,
@@ -58,6 +59,17 @@ const PROMPT_RANGE_M = 4.2;
 const SURFACE_CLEARANCE = 0.03;
 /** Progress eases back at this fraction of the fill rate when released. */
 const RELEASE_DECAY = 0.55;
+
+/** A new stand opens with everything its owner's last deleted stand held. */
+async function bringBackStandStock(placementId: string): Promise<void> {
+  try {
+    const { restoreClosedStand } = await import('@/lib/world/tradingStand/standVaults');
+    if (await restoreClosedStand(placementId)) toast.success("Your last stand's stock and funds are back on this one.");
+  } catch (err) {
+    // Tried again whenever the owner opens the stand.
+    console.warn('[PendingBuilds] stand stock not restored yet', err);
+  }
+}
 
 function surfaceRadiusFor(localDir: Vec3): number {
   return STRUCTURE_SHELL_RADIUS + sampleSurfaceLift(localDir) + SURFACE_CLEARANCE;
@@ -227,7 +239,10 @@ function PendingGhost({ record, selfId, onBuilt }: {
       setProgress(0);
       return;
     }
-    void recordLocalPlacement(handle).then(onBuilt);
+    void recordLocalPlacement(handle).then((rec) => {
+      onBuilt?.(rec);
+      if (rec.prefabId === TRADING_STAND_ID) void bringBackStandStock(rec.placementId);
+    });
     removePendingBuild(record.id, selfId, getActiveUniverse());
   };
 

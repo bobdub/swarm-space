@@ -13,12 +13,18 @@
  * never parents. A branch becomes a new species only after its genome has
  * moved far enough from its branch ancestor and it has held a viable
  * population for several epochs.
+ *
+ * From SETTLING_EPOCH on all of this runs slower, so a species lasts, and
+ * one that has lived well for STABLE_EPOCHS becomes stable: its largest
+ * lineage keeps its genome, its name and a refuge, whatever luck, hard
+ * seasons or newcomers bring. It still branches now and then, and a branch
+ * that moves far enough is a new species with its own way to go.
  */
 import {
-  BRANCH_BASE, BRANCH_FRACTION, BRANCH_MIN_SHARE, BRANCH_SPIKE, LAND_BRANCH_BASE, LAND_MIN_SHARE, LAND_SHARE_DRIFT, LAND_SIGMA,
+  BRANCH_BASE, BRANCH_FRACTION, BRANCH_MIN_SHARE, BRANCH_SPIKE, LAND_BRANCH_BASE, LAND_MIN_SHARE, LAND_PACE, LAND_SHARE_DRIFT, LAND_SIGMA,
   LAND_SPECIES_DIVERGENCE, LAND_SPECIES_MIN_EPOCHS, SIGMA_MAX, CHEM_GAIN, COMPETE, EPOCH_TICKS, HAZARD,
-  HET_GAIN, KAPPA, LANDING_SHARE, MAX_LINEAGES, MIN_SHARE, PREDATION, REPRO_RATE, SELECT, SHARE_DRIFT, SPECIES_DIVERGENCE, SPECIES_MIN_EPOCHS,
-  VIABLE_SHARE,
+  HET_GAIN, KAPPA, LANDING_SHARE, MAX_LINEAGES, MIN_SHARE, PREDATION, REPRO_RATE, SEA_PACE, SELECT, SETTLING_EPOCH, SHARE_DRIFT,
+  SPECIES_DIVERGENCE, SPECIES_MIN_EPOCHS, STABLE_EPOCHS, STABLE_MIN_SHARE, STABLE_REFUGE, VIABLE_SHARE,
 } from './constants';
 import { MEAN_DAYLIGHT, remainsAt, type Founder, type NurseryEnv } from './environment';
 import {
@@ -56,6 +62,10 @@ export interface Lineage {
   divergence: number;
   /** Consecutive epochs holding a viable population. */
   viableEpochs: number;
+  /** Epochs since SETTLING_EPOCH that its species has lived well in this line. */
+  provenEpochs: number;
+  /** True once its species is stable here and this lineage carries it on. */
+  stable: boolean;
   /** Branchings between this lineage and the base cell. */
   depth: number;
 }
@@ -88,6 +98,8 @@ function baseLineage(env: NurseryEnv, epoch: number): Lineage {
     bornEpoch: epoch,
     divergence: 0,
     viableEpochs: 0,
+    provenEpochs: 0,
+    stable: false,
     depth: 0,
   };
 }
@@ -111,6 +123,8 @@ function landedLineage(env: NurseryEnv, f: Founder, epoch: number): Lineage {
     bornEpoch: epoch,
     divergence: 0,
     viableEpochs: 0,
+    provenEpochs: 0,
+    stable: false,
     depth: f.depth + 1,
   };
 }
@@ -168,6 +182,21 @@ function lineageDistance(a: Lineage, genome: Float64Array, traits: Float64Array,
   return Math.sqrt((body * body + looks * looks) / 2);
 }
 
+/** A species proven for long enough becomes stable, carried on by its largest lineage. */
+function settleSpecies(alive: Lineage[]): void {
+  for (const l of alive) {
+    if (l.stable || l.provenEpochs < STABLE_EPOCHS) continue;
+    let held = 0;
+    let carrier = true;
+    for (const m of alive) {
+      if (m.speciesId !== l.speciesId) continue;
+      held += m.share;
+      if (m.stable || m.share > l.share || (m.share === l.share && m.id < l.id)) carrier = false;
+    }
+    if (carrier && held >= STABLE_MIN_SHARE) l.stable = true;
+  }
+}
+
 /** One epoch of selection, extinction, branching and speciation. Pure. */
 export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
   const epoch = cp.epoch;
@@ -186,7 +215,10 @@ export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
   const { fP, fC, fH } = foodFields(env, dP, dC, dH, occupancy);
 
   const land = env.land === true;
-  const drift = land ? LAND_SHARE_DRIFT : SHARE_DRIFT;
+  const settling = epoch >= SETTLING_EPOCH;
+  const pace = !settling ? 1 : land ? LAND_PACE : SEA_PACE;
+  // Chance adds up by its square, so this slows wandering by `pace`.
+  const luck = (land ? LAND_SHARE_DRIFT : SHARE_DRIFT) * Math.sqrt(pace);
   const season = hardSeasonAt(env, epoch);
 
   // Selection: energy taken in against energy spent decides who holds more.
@@ -198,8 +230,10 @@ export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
     const { viable, repro, death } = vitalRates(row, o, fP, fC, fH, dH);
     let net = (repro - death) * EPOCH_TICKS * SELECT;
     net = net < -0.6 ? -0.6 : net > 1 ? 1 : net;
+    // A body that cannot live here is gone as fast as ever.
+    if (viable) net *= pace;
     // Luck: with so few cells, a lineage's share also wanders by chance.
-    let share = l.share * (1 + net) * (1 + drift * noise(hash32(env.seed, l.id, epoch, 0xd7)) / 3.47);
+    let share = l.share * (1 + net) * (1 + luck * noise(hash32(env.seed, l.id, epoch, 0xd7)) / 3.47);
     if (season) {
       let held = 0;
       for (const m of src) if (m.speciesId === l.speciesId) held += m.share;
@@ -211,14 +245,20 @@ export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
       share,
       generation: l.generation + Math.round(repro * (1 - 0.5 * (occupancy > 1 ? 1 : occupancy)) * EPOCH_TICKS),
       viableEpochs: viable && share >= VIABLE_SHARE ? l.viableEpochs + 1 : 0,
+      provenEpochs: settling && viable && repro > death ? l.provenEpochs + 1 : l.provenEpochs,
     });
+  }
+  for (const l of next) {
+    if (!l.stable || l.share >= STABLE_REFUGE) continue;
+    total += STABLE_REFUGE - l.share;
+    l.share = STABLE_REFUGE;
   }
   // Carrying capacity: shares never sum past the whole nursery.
   if (total > 1) for (const l of next) l.share /= total;
 
   // Extinction.
   let extinctions = cp.extinctions;
-  let alive = next.filter((l) => l.share >= (land ? LAND_MIN_SHARE : MIN_SHARE));
+  let alive = next.filter((l) => l.stable || l.share >= (land ? LAND_MIN_SHARE : MIN_SHARE));
   extinctions += next.length - alive.length;
 
   // Branching: the UQRC operator on a living lineage's genome.
@@ -228,7 +268,7 @@ export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
   for (let i = 0; i < alive.length; i++) {
     const p = alive[i];
     if (p.share < BRANCH_MIN_SHARE) continue;
-    if (u01(hash32(env.seed, p.id, epoch, 0xb4)) >= pBranch) continue;
+    if (u01(hash32(env.seed, p.id, epoch, 0xb4)) >= pBranch * pace) continue;
     const share = p.share * BRANCH_FRACTION;
     const genome = new Float64Array(p.genome.length);
     const calm = sigmaFor(curvature, p.genome[14]);
@@ -252,6 +292,8 @@ export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
       bornEpoch: epoch + 1,
       divergence: p.divergence + lineageDistance(p, genome, traits, env),
       viableEpochs: 0,
+      provenEpochs: p.provenEpochs,
+      stable: false,
       depth: p.depth + 1,
     });
   }
@@ -259,8 +301,8 @@ export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
   if (born.length) {
     alive = alive.concat(born);
     if (alive.length > MAX_LINEAGES) {
-      // Full: only the MAX_LINEAGES largest stay (ties by id).
-      alive.sort((a, b) => b.share - a.share || a.id - b.id);
+      // Full: the stable and then the largest stay, MAX_LINEAGES in all (ties by id).
+      alive.sort((a, b) => Number(b.stable) - Number(a.stable) || b.share - a.share || a.id - b.id);
       extinctions += alive.length - MAX_LINEAGES;
       alive.length = MAX_LINEAGES;
     }
@@ -269,17 +311,19 @@ export function stepCheckpoint(cp: Checkpoint, env: NurseryEnv): Checkpoint {
   // Speciation: far enough from the branch ancestor, and sustained.
   let speciations = cp.speciations;
   const far = land ? LAND_SPECIES_DIVERGENCE : SPECIES_DIVERGENCE;
-  const held = land ? LAND_SPECIES_MIN_EPOCHS : SPECIES_MIN_EPOCHS;
+  const held = (land ? LAND_SPECIES_MIN_EPOCHS : SPECIES_MIN_EPOCHS) / pace;
   for (const l of alive) {
-    if (l.divergence < far || l.viableEpochs < held) continue;
+    if (l.stable || l.divergence < far || l.viableEpochs < held) continue;
     if (lineageDistance(l, l.ancestor, l.ancestorTraits, env) < far * 0.5) continue;
     l.speciesParentId = l.speciesId;
     l.speciesId = hash32(genomeHash(l.genome), epoch + 1, 0x5bec);
     l.ancestor = l.genome;
     l.ancestorTraits = l.traits;
     l.divergence = 0;
+    l.provenEpochs = 0;
     speciations++;
   }
+  if (settling) settleSpecies(alive);
 
   // Species that were here before and are not any more.
   let lostSpecies = cp.lostSpecies;

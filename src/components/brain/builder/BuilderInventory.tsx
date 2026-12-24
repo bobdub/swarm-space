@@ -51,8 +51,10 @@ import { subscribeForgedTools, type ForgedToolRecord } from '@/lib/brain/toolMin
 import { PrefabIcon } from '@/components/world/PrefabIcon';
 import { LabPictureThumb } from '@/components/world/LabPictureView';
 import { pictureOfPrefab } from '@/lib/world/labPicture';
+import { readRodMix, rodRatings, rodScore } from '@/lib/brain/sea/rodCraft';
 import { ownsAnyWall, setPictureInHand } from '@/lib/world/pictureHanging';
 import { LabTab } from '@/components/remix/LabTab';
+import { ProjectAppStore } from '@/components/brain/builder/ProjectAppStore';
 import type { UseBrainBuilder } from '@/lib/brain/useBrainBuilder';
 
 export interface InventorySection {
@@ -72,6 +74,8 @@ export const INVENTORY_SECTIONS: InventorySection[] = [
   { id: 'tools', label: 'Tools', sources: ['tools', 'consumables'] },
   // Right below Tools: your minted prefabs, forged tools and the canvas.
   { id: 'lab', label: 'Lab', sources: [] },
+  // Outside sites and creations a project promotes; project Brains only.
+  { id: 'apps', label: 'App Store', sources: [] },
   // The evolved species you have met, and their names.
   { id: 'discovered', label: 'Discovered', sources: [] },
   // Land for sale, and what land is worth.
@@ -110,6 +114,10 @@ export function BuilderInventory({
   /** The Lab canvas, opened in place inside the Lab section. */
   const [labOpen, setLabOpen] = useState(false);
   useEffect(() => { if (!open || sectionId !== 'lab') setLabOpen(false); }, [open, sectionId]);
+  /** The App Store embed on screen, opened in place like the Lab canvas. */
+  const [openAppId, setOpenAppId] = useState<string | null>(null);
+  useEffect(() => { if (!open || sectionId !== 'apps') setOpenAppId(null); }, [open, sectionId]);
+  const wide = labOpen || openAppId !== null;
   const [totals, setTotals] = useState<Record<MaterialId, number>>(() => materialTotals());
 
   useEffect(() => subscribeMaterials(setTotals), []);
@@ -151,14 +159,15 @@ export function BuilderInventory({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        // Lab canvas open: Esc goes back to the Lab list, and only that.
-        // (The fullscreen canvas catches its own Esc before this runs.)
-        if (labOpen) {
-          // Fullscreen canvas open: leave this Esc to LabTab, which only
+        // Lab canvas or embedded app open: Esc goes back to its list, and
+        // only that. (Fullscreen catches its own Esc before this runs.)
+        if (wide) {
+          // Fullscreen: leave this Esc to the canvas or app, which only
           // exits fullscreen (and stops it), whichever listener runs first.
-          if (document.querySelector('[data-testid="lab-canvas-fullscreen"]')) return;
+          if (document.querySelector('[data-testid="lab-canvas-fullscreen"], [data-panel-fullscreen]')) return;
           e.stopImmediatePropagation();
           setLabOpen(false);
+          setOpenAppId(null);
           return;
         }
         onClose();
@@ -167,7 +176,7 @@ export function BuilderInventory({
     // Capture phase, so the Lab's "back" wins over the scene's close-on-Esc.
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [open, onClose, labOpen]);
+  }, [open, onClose, wide]);
 
   const section = useMemo(
     () => INVENTORY_SECTIONS.find((s) => s.id === sectionId) ?? INVENTORY_SECTIONS[1],
@@ -241,7 +250,7 @@ export function BuilderInventory({
 
   return (
     <div
-      className={`pointer-events-none absolute inset-0 ${labOpen ? 'z-[120]' : 'z-[35]'} flex items-center justify-center p-3 animate-in fade-in duration-200`}
+      className={`pointer-events-none absolute inset-0 ${wide ? 'z-[120]' : 'z-[35]'} flex items-center justify-center p-3 animate-in fade-in duration-200`}
       data-testid="builder-inventory"
     >
       <div
@@ -249,9 +258,9 @@ export function BuilderInventory({
         aria-label="Build inventory"
         className={[
           'pointer-events-auto flex flex-col overflow-hidden rounded-2xl border border-primary/30 shadow-[0_24px_80px_-24px_rgba(0,0,0,0.8)]',
-          // The Lab canvas needs more room; no backdrop blur there, so its
-          // fullscreen mode can cover the whole viewport.
-          labOpen
+          // The Lab canvas and embedded apps need more room; no backdrop blur
+          // there, so their fullscreen mode can cover the whole viewport.
+          wide
             ? 'max-h-[92vh] w-[min(98vw,1100px)] bg-background/95'
             : 'max-h-[76vh] w-[min(96vw,860px)] bg-background/55 backdrop-blur-md',
         ].join(' ')}
@@ -317,7 +326,7 @@ export function BuilderInventory({
             aria-label="Inventory sections"
             className="flex w-[132px] shrink-0 flex-col gap-1 border-r border-border/40 p-2"
           >
-            {INVENTORY_SECTIONS.map((s) => (
+            {INVENTORY_SECTIONS.filter((s) => s.id !== 'apps' || projectId).map((s) => (
               <button
                 key={s.id}
                 type="button"
@@ -345,6 +354,8 @@ export function BuilderInventory({
               <BuilderDiscoveredPanel selfId={selfId} />
             ) : section.id === 'market' ? (
               <BuilderMarketPanel selfId={selfId} />
+            ) : section.id === 'apps' && projectId ? (
+              <ProjectAppStore projectId={projectId} openAppId={openAppId} onOpenApp={setOpenAppId} />
             ) : section.id === 'lab' && labOpen ? (
               <LabTab embedded projectId={projectId} onBack={() => setLabOpen(false)} />
             ) : section.id === 'lab' ? (
@@ -503,6 +514,8 @@ function InventoryTile({
   const afford = checkAffordable(cost, totals);
   const missing = describeMissing(afford.missing);
   const picture = pictureOfPrefab(prefab);
+  const rodMix = readRodMix(getToolAny(prefab.id)?.rod);
+  const rod = rodMix && rodRatings(rodMix);
 
   return (
     <button
@@ -525,7 +538,7 @@ function InventoryTile({
       ) : <PrefabIcon prefab={prefab} className="h-9 w-9" />}
       <span className="w-full truncate text-[12px] font-medium">{prefab.label}</span>
       <span className="w-full text-[10px] leading-tight text-muted-foreground">
-        {picture ? 'Hang on a wall' : priceLine}
+        {picture ? 'Hang on a wall' : rod ? `Fish ${rodScore(rod.fish)} · Shark ${rodScore(rod.shark)}` : priceLine}
       </span>
       {!afford.ok && (
         <span className="w-full text-[9px] leading-tight text-amber-400/90">{missing}</span>

@@ -97,7 +97,9 @@ export function standScopeFor(input: { universeKey?: string; cell?: (Pick<UserCe
  * Every stand keeps its own vault: its stock, SWARM and Credits all sit at
  * `trading-stand:stand:<placementId>`, so what its owner funds is what it
  * trades with. (The room/Cell scopes above are the first stands' shared
- * vaults, kept so their ledger records still read.)
+ * vaults, kept so their ledger records still read.) A stand rebuilt after
+ * its owner deleted one trades from the deleted stand's vault instead: read a
+ * placed stand's vault with `currentStandVault` (`standVaults.ts`).
  */
 export function standVaultScope(placementId: string, ownerName?: string): StandScope {
   const key = `stand:${placementId}`;
@@ -105,8 +107,8 @@ export function standVaultScope(placementId: string, ownerName?: string): StandS
 }
 
 /** The vault of the stand being traded at. Without a stand, the room or Cell's shared scope. */
-export async function currentStandScope(stand?: { placementId: string; ownerName?: string } | null): Promise<StandScope> {
-  if (stand?.placementId) return standVaultScope(stand.placementId, stand.ownerName);
+export async function currentStandScope(stand?: { placementId: string; ownerId: string; ownerName?: string } | null): Promise<StandScope> {
+  if (stand?.placementId) return (await import('./standVaults')).currentStandVault(stand);
   const [{ getActiveUniverse }, { getActiveUserCell }] = await Promise.all([
     import('@/lib/world/worldPlacementsStore'),
     import('@/lib/p2p/userCell'),
@@ -319,6 +321,11 @@ function assertOwnVault(scope: StandScope) {
   if (scope.settlesMain) throw new Error('Trade at a placed Trading Stand: each stand is its own market. Nothing was charged.');
 }
 
+/** Stock and funding go only into the vault the stand trades from right now. */
+async function assertStandVault(scope: StandScope, stand: { placementId: string; ownerId: string }) {
+  if (scope.key !== (await currentStandScope(stand)).key) throw new Error('Stock or fund a stand from that stand. Nothing was taken.');
+}
+
 function assertSupported(currency: string): asserts currency is StandCurrency {
   if (currency !== 'SWARM' && currency !== 'CREDITS') {
     throw new Error('The Trading Stand settles only in SWARM, Credits or a token it holds. Nothing was charged.');
@@ -336,7 +343,7 @@ async function assertSignedIn(userId: string) {
   if (!userId || getCurrentUser()?.id !== userId) throw new Error('Sign in to trade at the stand.');
 }
 
-function lockFor(scope: StandScope) {
+export function standLockFor(scope: StandScope) {
   // Main-vault trades share the Market Vault's lock, so a stand trade and a
   // Market trade can never spend the same pool at once.
   return scope.settlesMain ? 'swarm-market-vault' : `trading-stand:${scope.key}`;
@@ -373,7 +380,7 @@ export async function buyFromStand(req: StandTradeRequest): Promise<StandQuote> 
 async function buyInStandCurrency(req: StandTradeRequest & { currency: StandCurrency }): Promise<StandQuote> {
   if (!getTradingGood(req.good)) throw new Error('The stand does not trade this good.');
   const { withCreatorMarketOperation } = await import('@/lib/blockchain/creatorMarketOperation');
-  return withCreatorMarketOperation(lockFor(req.scope), async () => {
+  return withCreatorMarketOperation(standLockFor(req.scope), async () => {
     await assertSignedIn(req.userId);
     const chain = await readyChain();
     const shared = sharedStandVaultState(chain, req.scope);
@@ -457,7 +464,7 @@ export async function sellToStand(req: StandTradeRequest): Promise<StandQuote> {
 async function sellInStandCurrency(req: StandTradeRequest & { currency: StandCurrency }): Promise<StandQuote> {
   if (!getTradingGood(req.good)) throw new Error('The stand does not trade this good.');
   const { withCreatorMarketOperation } = await import('@/lib/blockchain/creatorMarketOperation');
-  return withCreatorMarketOperation(lockFor(req.scope), async () => {
+  return withCreatorMarketOperation(standLockFor(req.scope), async () => {
     await assertSignedIn(req.userId);
     const chain = await readyChain();
     const shared = sharedStandVaultState(chain, req.scope);
@@ -530,7 +537,7 @@ async function tokenBalanceOf(userId: string, currency: string): Promise<number>
 async function buyFromStandWithToken(req: StandTradeRequest, token: string): Promise<StandTokenQuote> {
   if (!getTradingGood(req.good)) throw new Error('The stand does not trade this good.');
   const { withCreatorMarketOperation } = await import('@/lib/blockchain/creatorMarketOperation');
-  return withCreatorMarketOperation(lockFor(req.scope), async () => {
+  return withCreatorMarketOperation(standLockFor(req.scope), async () => {
     await assertSignedIn(req.userId);
     const chain = await readyChain();
     const shared = sharedStandVaultState(chain, req.scope);
@@ -568,7 +575,7 @@ async function buyFromStandWithToken(req: StandTradeRequest, token: string): Pro
 async function sellToStandForToken(req: StandTradeRequest, token: string): Promise<StandTokenQuote> {
   if (!getTradingGood(req.good)) throw new Error('The stand does not trade this good.');
   const { withCreatorMarketOperation } = await import('@/lib/blockchain/creatorMarketOperation');
-  return withCreatorMarketOperation(lockFor(req.scope), async () => {
+  return withCreatorMarketOperation(standLockFor(req.scope), async () => {
     await assertSignedIn(req.userId);
     const chain = await readyChain();
     const shared = sharedStandVaultState(chain, req.scope);
@@ -609,12 +616,15 @@ export async function donateGoodsToStand(
   assertOnlineStand('stock the stand');
   // Only a stand's owner stocks it, and only into that stand's own vault.
   if (!stand || stand.ownerId !== userId) throw new Error('Only the stand\'s owner can stock it.');
-  if (scope.settlesMain || scope.key !== standVaultScope(stand.placementId).key) throw new Error('Stock a stand from that stand.');
+  if (scope.settlesMain) throw new Error('Stock a stand from that stand.');
+  await assertStandVault(scope, stand);
   if (!getTradingGood(good)) throw new Error('The stand does not trade this good.');
   if (!Number.isSafeInteger(qty) || qty <= 0) throw new Error('Enter a whole number of units.');
   const { withCreatorMarketOperation } = await import('@/lib/blockchain/creatorMarketOperation');
-  await withCreatorMarketOperation(lockFor(scope), async () => {
+  await withCreatorMarketOperation(standLockFor(scope), async () => {
     await assertSignedIn(userId);
+    // Again under the lock: the vault may have come back meanwhile.
+    await assertStandVault(scope, stand);
     if (!takeGood(good, qty)) throw new Error(shortGoodMessage(good, qty));
     try {
       const tx = await addRecord({ from: userId, to: scope.address, amount: qty, currency: goodCurrency(good),
@@ -664,8 +674,9 @@ export async function donateToStandVault(
   if (scope.settlesMain) throw new Error('This stand has no vault of its own to fund.');
   if (!Number.isFinite(amount) || amount <= 0) throw new Error('Enter an amount above zero.');
   const { withCreatorMarketOperation } = await import('@/lib/blockchain/creatorMarketOperation');
-  await withCreatorMarketOperation(lockFor(scope), async () => {
+  await withCreatorMarketOperation(standLockFor(scope), async () => {
     await assertSignedIn(userId);
+    await assertStandVault(scope, stand);
     const meta = { tradingStand: true, standKey: scope.key, standId: stand.placementId, direction: 'donation', operationId: crypto.randomUUID() };
     let tx: SwarmTransaction;
     if (asset.kind === 'SWARM') {

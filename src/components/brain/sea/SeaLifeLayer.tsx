@@ -40,6 +40,7 @@ import {
   threateningShark,
   trySharkBite,
 } from '@/lib/brain/sea/sharks';
+import { sharkDrawPose, stepSharkLure } from '@/lib/brain/sea/sharkLure';
 import {
   SHARK_WARN_M,
   arcMetres,
@@ -294,10 +295,11 @@ export function SeaLifeLayer({ selfId }: { selfId: string }) {
 
     // ── Sharks ──
     let s = 0;
+    stepSharkLure(t);
     for (const c of nr.sharks) {
       if (s >= MAX_SHARKS) break;
       if (sharkGone(c.id, Date.now())) continue;
-      const sp = seaPoseAt(c, t);
+      const sp = sharkDrawPose(c, t);
       if (arcMetres(viewN, sp.n) > SHARK_VIEW_M) continue;
       const g = sharkRefs.current[s];
       if (!g) break;
