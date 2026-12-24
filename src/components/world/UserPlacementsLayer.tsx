@@ -4,7 +4,7 @@
  * `BuilderBlockView` so the engine's tick-derived world transform drives
  * a simple box mesh sized + coloured from the prefab catalog.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Html } from '@react-three/drei';
 import { getCurrentUser } from '@/lib/auth';
 import { BuilderBlockView } from '@/components/brain/builder/BuilderBlockView';
@@ -34,6 +34,9 @@ import {
 import { getToolTarget, setToolTarget, subscribeToolTarget } from '@/lib/world/toolTargetStore';
 import { toolTargetFromPlacement, type ToolTarget } from '@/lib/world/toolTargets';
 import { WallPostBillboard } from '@/components/world/WallPostBillboard';
+import { HungPicture } from '@/components/world/LabPictureView';
+import { getPictureInHand, subscribePictureInHand } from '@/lib/world/pictureHanging';
+import { clearWallDecoration, hungPicture } from '@/lib/world/wallDecorations';
 import { ownsPlacement } from '@/lib/world/buildOwnership';
 import { WallViewerControls } from '@/components/world/WallViewerControls';
 import { listWallInteractions, recordWallView, subscribeWallInteractions } from '@/lib/world/wallInteractionsStore';
@@ -48,6 +51,8 @@ interface UserPlacementsLayerProps {
   onDeletePlacement: (record: PlacementRecord) => void;
   /** Walls only — opens the in-world post composer. */
   onDecoratePlacement?: (record: PlacementRecord, slot?: string) => void;
+  /** Hang the Lab picture in hand on a wall (`slot` for a building's panel). */
+  onHangPicture?: (record: PlacementRecord, slot?: string) => void;
   /** Bars only — opens the dialog that names the sign. */
   onRenamePlacement?: (record: PlacementRecord) => void;
   /** When true, suppress the selection action chip (used while the
@@ -62,6 +67,7 @@ export function UserPlacementsLayer({
   onEditPlacement,
   onDeletePlacement,
   onDecoratePlacement,
+  onHangPicture,
   onRenamePlacement,
   suppressActionChip = false,
 }: UserPlacementsLayerProps) {
@@ -73,6 +79,7 @@ export function UserPlacementsLayer({
   const mutedPeers = useMutedPeers();
   const [held, setHeld] = useState<HeldTool | null>(() => getHeldTool());
   useEffect(() => subscribeHeldTool(setHeld), []);
+  const hanging = !!useSyncExternalStore(subscribePictureInHand, getPictureInHand);
   const [toolTarget, setSelectedToolTarget] = useState<ToolTarget | null>(() => getToolTarget());
   useEffect(() => subscribeToolTarget(setSelectedToolTarget), []);
   const [, setInteractionTick] = useState(0);
@@ -122,6 +129,7 @@ export function UserPlacementsLayer({
               onDelete={onDeletePlacement}
               onDecorate={onDecoratePlacement}
               onRename={onRenamePlacement}
+              onHang={onHangPicture}
             />
           );
         }
@@ -133,6 +141,7 @@ export function UserPlacementsLayer({
           !isFirePit && !isStand && (prefab.sectionId === 'tools' || prefab.sectionId === 'consumables');
         const isWall = prefab.sectionId === 'walls';
         const decorationPostId = rec.decoration?.postId ?? null;
+        const picture = isWall ? hungPicture(rec) : null;
         const visitor = isWall && canViewerInteract(rec, selfId);
         const interactions = isWall ? listWallInteractions(rec.placementId, rec.actorId) : [];
         const reinforceCount = interactions.filter((i) => i.kind === 'reinforce').length;
@@ -186,6 +195,14 @@ export function UserPlacementsLayer({
                     />
                   </mesh>
                   )}
+                  {/* On both faces: a plain wall can't be turned, so its front may face away from its owner. */}
+                  {picture && [0, Math.PI].map((turn) => (
+                    <group key={turn} rotation={[0, turn, 0]}>
+                      <group position={[0, 0, prefab.depth / 2]}>
+                        <HungPicture picture={picture} wallWidth={prefab.width} wallHeight={prefab.height} />
+                      </group>
+                    </group>
+                  ))}
                   {isWall && decorationPostId && (
                     <WallPostBillboard
                       postId={decorationPostId}
@@ -200,6 +217,11 @@ export function UserPlacementsLayer({
                       position={[0, prefab.height / 2, 0]}
                       onClick={(e) => {
                         e.stopPropagation();
+                        if (hanging && isWall) {
+                          // Looking around ends in a click too: don't hang with it.
+                          if (e.delta <= 8) onHangPicture?.(rec);
+                          return;
+                        }
                         if (held) {
                             setToolTarget(
                               targeted ? null : toolTargetFromPlacement(rec, prefab.label),
@@ -211,7 +233,7 @@ export function UserPlacementsLayer({
                       }}
                     >
                       <boxGeometry args={[tapWidth, tapHeight, tapDepth]} />
-                      <meshBasicMaterial transparent opacity={0} depthWrite={false} side={2} />
+                      <meshBasicMaterial color="#a78bfa" transparent opacity={hanging && isWall ? 0.25 : 0} depthWrite={false} side={2} />
                     </mesh>
                   )}
                   {visitor && (
@@ -270,7 +292,7 @@ export function UserPlacementsLayer({
                       />
                     </Html>
                   )}
-                  {selected && !held && !suppressActionChip && (
+                  {selected && !held && !hanging && !suppressActionChip && (
                     <>
                       <mesh position={[0, prefab.height / 2, 0]}>
                         <boxGeometry args={[prefab.width + 0.08, prefab.height + 0.08, prefab.depth + 0.08]} />
@@ -326,7 +348,12 @@ export function UserPlacementsLayer({
                               onClick={() => onDecoratePlacement(rec)}
                               style={{ ...btnStyle, color: '#7dd3fc' }}
                             >
-                              {decorationPostId ? 'Re-decorate' : 'Decorate'}
+                              {decorationPostId || picture ? 'Re-decorate' : 'Decorate'}
+                            </button>
+                          )}
+                          {picture && (
+                            <button type="button" onClick={() => { void clearWallDecoration(rec.placementId); }} style={btnStyle}>
+                              Take picture down
                             </button>
                           )}
                           {isMainBrainScope(rec) && (

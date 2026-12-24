@@ -10,6 +10,7 @@
  *    so the shared field still feels the recipe (no business-logic
  *    rewrites elsewhere — coin/labour/forge stay as today).
  */
+import type { LabPicture } from '@/lib/world/labPicture';
 import type { Molecule } from './moleculeCatalog';
 import { emitLabRecipe, mintMolecule } from './lab.bus';
 import type { SizePreset } from './labMint';
@@ -133,6 +134,7 @@ export interface SubmitMoleculeInput {
   molecule: Molecule;
   actorId: string;
   sizePreset?: SizePreset;
+  picture?: LabPicture;
 }
 
 export async function submitMoleculeToProject(
@@ -161,6 +163,7 @@ export async function submitMoleculeToProject(
       actorId: input.actorId,
       projectId: input.projectId,
       sizePreset: input.sizePreset,
+      picture: input.picture,
     });
   } catch (err) {
     console.warn('[labProjectBridge] auto-mint failed', err);

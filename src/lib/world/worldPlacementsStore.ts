@@ -12,6 +12,7 @@ import {
   poseTimeFromCreatedAt,
   type PlacedHandle,
 } from '@/lib/world/placementController';
+import type { LabPicture } from '@/lib/world/labPicture';
 import { isPlacementIdle, lastPlacementActivityAt } from '@/lib/world/placementActivity';
 import { isPlacementUnsupported, isPostUnsupported, subscribeUnsupportedPosts } from '@/lib/content/unsupportedPostsStore';
 import { isLightBuilderMode, subscribeBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
@@ -27,13 +28,15 @@ const TOMB_SNAPSHOT_KEY = 'swarm:world:placements:tombstones';
 /** Tombstones older than this are pruned to keep storage bounded. */
 const TOMB_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
+/** One thing on one wall: a post, or a Lab picture (read it with `readPicture`). */
+export interface WallArtEntry { postId?: string; picture?: LabPicture; updatedAt: number }
+
 export interface PlacementRecord extends PlacedHandle {
   _origin: 'local' | 'peer';
-  /** Wall decoration: a Post pinned to this wall's front face. */
-  decoration?: { postId: string; updatedAt: number };
-  /** Posts pinned to the outside walls of a building, by wall panel
-   *  (`structureShape.exteriorPanels`). */
-  wallArt?: Record<string, { postId: string; updatedAt: number }>;
+  /** Wall decoration: a Post or a Lab picture on this wall's front face. */
+  decoration?: WallArtEntry;
+  /** What hangs on a building's walls, by wall panel (`structureShape.wallPanel`). */
+  wallArt?: Record<string, WallArtEntry>;
   /** The name its builder gave a bar, painted on its sign. */
   structureName?: string;
   /** Universe scope this placement belongs to (e.g. 'global', 'project-<id>',

@@ -2006,3 +2006,8 @@ After tending: a bucket near the sea's edge or the pond scoops the nearest water
 Before tending: the caretaker stood over the pond and saw fish and bare silt: no evolved plant had ever reached it, because the meadows were kept clear of the water. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: the first plant's kind now stands on the pond's bed, settled from the village meadow long ago on the shared clock, and has gone its own way there: under water nothing dries out, what floats reaches more light, and the fish leave little for mushrooms. The fish and their bloodline are as they were. Boundary, stated plainly: what grows there changes by the hour and nobody chooses it, so some hours it is all flowers and some hours a few pale caps stand among them; it was looked at in a software-drawn browser with the player set down there by hand.
+
+## December 24, 2026 — A drawing that can hang
+Before tending: the caretaker drew something in the Lab, called it a picture, and found the only purposes on offer were axes and shovels. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: Hang stands beside Cut, Pick, Dig and Gather, the drawing itself is kept, and a picture goes in a frame on any wall its maker owns, outside or in, where every peer who sees the wall can see it. Boundary, stated plainly: until now the Lab never saved the lines, only what they were made of, so pictures made before today hang as a plain panel of their colour.

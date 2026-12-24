@@ -26,7 +26,7 @@ export interface ActivityFields {
   createdAt: number;
   universeKey?: string;
   activityAt?: number;
-  decoration?: { postId: string; updatedAt: number };
+  decoration?: { updatedAt: number };
 }
 
 /** Allowed clock skew between peers. */

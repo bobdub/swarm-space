@@ -34,6 +34,18 @@ Every stretch of outside wall is a panel (`exteriorPanels`): a house has five, a
 into bays. Tap one of your own to pin a post or picture with the ordinary wall composer. Panels show even
 when the door is shut, and a post you stopped supporting is neither shown nor passed on.
 
+## Pictures from the Lab
+
+In the Lab, choose **Hang · Picture** and draw. The picture then sits in the Builder's Lab tab: pick it and
+tap any wall you own (a plain wall, or a building's wall outside or inside) to hang it framed. The wall
+composer also offers your pictures. A plain wall shows its picture on both faces. Tap a hung picture for **Take picture down**. Materials are paid while
+drawing, so hanging is free.
+
+The strokes, thinned to at most 900 points (`src/lib/world/labPicture.ts`), are saved in the wall's own
+record, so peers see the picture with the wall and need no post or file. Inside walls (`interiorPanels`,
+slots `in-…`) take pictures only, never posts. Pictures made before drawings were kept hang as a plain
+panel in their material's colour.
+
 ## Roads
 
 Hold the Boundary Marker and switch it from **Land** to **Road**. Each block costs 1 SWARM and is public
