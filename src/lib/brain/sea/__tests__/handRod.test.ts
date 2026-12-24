@@ -8,12 +8,15 @@ import { syncPondFish } from '../../nature/pondShoal';
 import { fishGrowth } from '../../nature/pondFish';
 import { listNatureEvents } from '@/lib/world/natureEventsStore';
 import { groundElevationAt } from '../../groundHeight';
+import { waterLevelAt } from '../../waterLevel';
+import { isOverDeck, registerDeckSurface } from '../deckSupport';
+import { tideAt } from '../seaSurface';
 import { POND_CENTRE, POND_RADIUS } from '../../nature/pond';
 import { getBrainPhysics } from '../../uqrcPhysics';
 import { WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
 import { siteToNormal } from '@/lib/world/structureFrame';
 import { _resetCrewForTest, takeRole } from '../crew';
-import { getVillageDockSite, travel } from '../dockSite';
+import { JETTY_TOP, getVillageDockSite, starboardOf, travel } from '../dockSite';
 import { FIGHT_SWEEP_S, _resetFishingForTest, getFishing, markerInZone, setFishingRandom, setFishingReward, setSharkCheck } from '../fishing';
 import * as evolved from '@/lib/world/evolvedHarvest';
 import {
@@ -98,9 +101,51 @@ describe('the Fishing Rod in the hand', () => {
   it('casts into the sea from the beach, and not inland', () => {
     const spot = findCastSpot(shore, site.jettyDir)!;
     expect(spot.pond).toBe(false);
-    expect(-groundElevationAt(spot.n)).toBeCloseTo(spot.depth, 6);
+    expect(waterLevelAt(spot.n) - groundElevationAt(spot.n)).toBeCloseTo(spot.depth, 6);
     expect(Math.acos(shore[0] * spot.n[0] + shore[1] * spot.n[1] + shore[2] * spot.n[2]) * EARTH_RADIUS).toBeLessThanOrEqual(CAST_REACH_M + 0.01);
     expect(findCastSpot(shore, flip(site.jettyDir))).toBeNull();
+  });
+
+  it('casts off the whole jetty, seaward or to either side, at any tide, and never under the planks', () => {
+    const side = starboardOf(site.jettyStart, site.jettyDir);
+    const off = registerDeckSurface({
+      id: 'test-jetty',
+      elevationAt: (n) => {
+        const d = [0, 1, 2].map((i) => (n[i] - site.jettyStart[i]) * EARTH_RADIUS);
+        const out = d[0] * site.jettyDir[0] + d[1] * site.jettyDir[1] + d[2] * site.jettyDir[2];
+        const across = d[0] * side[0] + d[1] * side[1] + d[2] * side[2];
+        return out >= 0 && out <= site.jettyLength && Math.abs(across) <= 1.1 ? JETTY_TOP : null;
+      },
+    });
+    const refused: string[] = [];
+    // One in-game day, high water to low.
+    for (let k = 0; k < 6; k++) {
+      time(T0 + k * 2000);
+      for (let m = 0; m <= site.jettyLength; m += 3) {
+        const n = travel(site.jettyStart, site.jettyDir, m);
+        // From where the planks reach the wet sand, both sides fish as well.
+        for (const [name, dir] of [['sea', site.jettyDir], ...(m >= 30 ? [['right', side], ['left', flip(side)]] : [])] as [string, Vec3][]) {
+          stand(n, dir, JETTY_TOP - Math.max(0, groundElevationAt(n)));
+          const at = castSpotFor('self');
+          if (at.ok === false) refused.push(`${name} at ${m} m, tide ${tideAt(n).toFixed(2)}: ${at.reason}`);
+          else if (isOverDeck(at.spot.n)) refused.push(`${name} at ${m} m: under the planks`);
+        }
+      }
+    }
+    off();
+    expect(refused).toEqual([]);
+  });
+
+  it('throws a long cast from up the beach, turned half away, but never inland', () => {
+    const up = travel(shore, flip(site.jettyDir), 12);
+    const side = starboardOf(up, site.jettyDir);
+    expect(findCastSpot(up, site.jettyDir)).toBeNull();
+    stand(up, site.jettyDir);
+    expect(castSpotFor('self').ok).toBe(true);
+    stand(shore, [0, 1, 2].map((i) => site.jettyDir[i] * 0.5 + side[i] * 0.87) as Vec3);
+    expect(castSpotFor('self').ok).toBe(true);
+    stand(up, flip(site.jettyDir));
+    expect(castSpotFor('self').ok).toBe(false);
   });
 
   it('casts into the village pond', () => {

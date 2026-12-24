@@ -65,7 +65,9 @@ own land, or the ground beside a building or jetty, and can't cross water, priva
 
 ## Fishing Rod
 
-Stand by the sea or the village pond, face the water and press **Cast** (or F). Hook the bite and fight it
+Stand near any water, the sea or the village pond, on a beach, a jetty or a deck, and press **Cast** (or F).
+The float lands up to 8 m ahead; with no water that close, a long cast reaches water up to 28 m off, and
+turns up to 60° towards it. It never lands under a jetty or a boat. Hook the bite and fight it
 as at a boat's rod holder. Walking off, swapping tools or taking a station aboard winds the line in. In
 the pond a grown fish that really lives there is caught, for everyone; fry are left to grow.
 
