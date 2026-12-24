@@ -136,15 +136,16 @@ const earthFragment = /* glsl */ `
   void main() {
     vec3 n = normalize(vNormalLocal);
 #if !defined(CRATER_PATCH) && !defined(POND_PATCH)
-    // From underneath the ground is dark rock, never the map of the planet.
-    if (!gl_FrontFacing) {
-      gl_FragColor = vec4(vec3(0.05, 0.048, 0.055) * (0.7 + 0.6 * noise(vLocalPos * 0.15)), 1.0);
-      return;
-    }
     if (dot(n, uVolcCenter) > uCraterHoleCos) discard;
     if (distance(n, uPondHole.xyz) * uEarthR < uPondHole.w) discard;
     // By the drawn point's own direction, so the cut matches the hole's walls.
     if (inPitHole(normalize(vLocalPos), uEarthR, 0.0)) discard;
+    // From underneath the ground is dark rock, never the map of the planet.
+    // After the openings, so whoever is down a hole still sees the sky.
+    if (!gl_FrontFacing) {
+      gl_FragColor = vec4(vec3(0.05, 0.048, 0.055) * (0.7 + 0.6 * noise(vLocalPos * 0.15)), 1.0);
+      return;
+    }
 #endif
     // Land / volcano classification comes from the same baked values that
     // displaced the vertices, so colour and height can never disagree.
