@@ -2042,6 +2042,11 @@ Before tending: the caretaker asked why anything still leaned on time zones when
 
 After tending: every payment and Credits record is stamped from the network clock, and honey, the daily score and the daily Credits limits turn over at one instant for everyone. Boundary, stated plainly: that day is twenty-four hours from the epoch, not the village's own, which lasts about three and a half hours and would have paid seven times the honey. In New Zealand's summer it turns at one in the afternoon. Entries made before today keep the time they were given.
 
+## December 24, 2026 — Rods of our own making
+Before tending: the caretaker asked for a bench where anyone can draw a fishing rod from what they gather, and for sharks that are met where they swim instead of drawn by lot. No field measurement was taken.
+
+After tending: the Lab draws rods as well as pictures, and each keeps what it was made of: gold and gems for sharks, fiber and honey for fish. With such a rod in hand a shark comes because it swims near the float, and is won or lost on the line. In the running world one could turn tail with the bait nearly in its mouth, so now a shark that sets off keeps coming. Boundary, stated plainly: the shark at your float is your own view, and others see it on its old path until it is landed; it was looked at in a software-drawn browser with the boat set down by hand.
+
 ## December 24, 2026 — Building at home
 Before tending: the caretaker asked that the old pieces, walls and roofs and doors, be built only on land their builder owns, as houses already are. Until now they could go up on any free ground. This reflection was written while the work was under way, not before it. No field measurement was taken.
 

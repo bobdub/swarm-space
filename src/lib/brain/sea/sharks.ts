@@ -12,7 +12,9 @@
  * - Catching: in water at least SHARK_CATCH_DEPTH deep with a shark within
  *   SHARK_HOOK_RANGE_M, about one bite in ten is that shark (see
  *   `fishing.ts`). A landed shark is recorded as a shared nature event, so
- *   it is gone from the sea for everyone for SHARK_GONE_MS.
+ *   it is gone from the sea for everyone for SHARK_GONE_MS. A rod drawn in
+ *   the Lab leaves nothing to chance: it takes the shark nearest its float
+ *   (`sharkNearest`), wherever that swims.
  *
  * Backing off and fleeing are this device's own: they matter to the
  * player the shark met, and other peers keep seeing it on its usual path.
@@ -149,6 +151,12 @@ export function knifeShark(n: Vec3, t: number, nowMs: number): string | null {
 export function hookableShark(n: Vec3, depth: number, t: number, nowMs: number): string | null {
   if (depth < SHARK_CATCH_DEPTH) return null;
   return nearestShark(n, t, nowMs, SHARK_HOOK_RANGE_M, () => true)?.c.id ?? null;
+}
+
+/** The shark nearest `n` that is not keeping away, and how far off it swims (m). */
+export function sharkNearest(n: Vec3, t: number, nowMs: number, withinM = SHARK_HOOK_RANGE_M): { id: string; metres: number } | null {
+  const hit = threateningShark(n, t, nowMs, withinM);
+  return hit && { id: hit.c.id, metres: hit.d };
 }
 
 /** True when shark `id` could still take a bait cast over `depth` m at `n`. */

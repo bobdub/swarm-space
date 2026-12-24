@@ -85,6 +85,16 @@ Status: **live** in the Brain world. The full design and build history is in
     fights harder: five good strikes, with a smaller zone (20% down to 9%)
     and a quicker marker. Landing it gives +5 Food, and that shark is gone
     from the sea for everyone for ten minutes.
+  - Sharks on a rod from the Lab ([how to make one](player-buildings.md)):
+    no luck is involved. Cast from the shore, a deck or a rod holder, with
+    the rod in your hand, and the readout says how far off the nearest shark
+    swims. Once it is within the rod's range of the float (in 3 m of water or
+    more) it comes for the bait, in about 4 s right beside it and 20 s from
+    the edge of the range, and only a boat under way outruns it. Fish keep
+    clear meanwhile. The farther off it came from, the more line it runs out
+    with (3 to 8 good strikes), and a stronger rod wins more each time.
+    You see the shark leave its path for your float; others still see it on
+    its path until you land it.
 - **Sea life.** Schools of fish swim just under the surface all over the
   sea, with a few close to the jetty, and now and then one leaps clear.
   Sharks patrol deep water well out past the shelf, their fins cutting the
@@ -132,6 +142,8 @@ Status: **live** in the Brain world. The full design and build history is in
 | Hold-ring actions | `villageBoat.ts` (`boatActionFor`) |
 | Crew roles (helm, oars, rod) and Food | `crew.ts` |
 | Fishing | `fishing.ts` |
+| Rods from the Lab: ratings and handling | `rodCraft.ts` |
+| Drawing the shark that comes for the bait | `sharkLure.ts` |
 | Fish schools and sharks | `seaLife.ts`, drawn by `components/brain/sea/SeaLifeLayer.tsx` |
 | Shark bites, the knife, hooking a shark | `sharks.ts` (knife hook-in: `world/toolActions.ts`) |
 | Wake | `wake.ts` |

@@ -70,7 +70,7 @@ import {
   type Capsule,
 } from './vessel';
 import { HELM_SPOT, OARS_SPOT } from './boatLayout';
-import { ROD_SPOTS, updateFishing } from './fishing';
+import { ROD_SPOTS, updateFishing, type NearShark } from './fishing';
 import {
   canRow,
   chargeRowing,
@@ -961,7 +961,7 @@ export class Fleet {
       }
 
       // The local angler's line on this boat.
-      if (role === 'rod' && crewKey === b.key) updateFishing(t, v.speed());
+      if (role === 'rod' && crewKey === b.key) updateFishing(t, v.speed(), sharkSeeker ? () => sharkSeeker!(b) : undefined);
 
       // Food for the local rower on this boat.
       if (role === 'oars' && crewKey === b.key && (Math.abs(input.row) > 0.05 || Math.abs(input.rowTurn) > 0.05)) {
@@ -1026,6 +1026,12 @@ function approach(value: number, target: number, rate: number, dt: number): numb
 }
 
 let fleet: Fleet | null = null;
+
+/** Finds the shark nearest the line at a boat's rod holder, for a Lab rod (`villageBoat.ts`). */
+let sharkSeeker: ((b: FleetBoat) => NearShark | null) | null = null;
+export function setSharkSeeker(fn: typeof sharkSeeker): void {
+  sharkSeeker = fn;
+}
 
 export function getFleet(): Fleet {
   if (!fleet) fleet = new Fleet();

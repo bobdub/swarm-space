@@ -12,12 +12,17 @@
  * Evolved life (`lib/world/evolvedHarvest.ts`) closest to fish or shark is
  * caught the same way, in its own waters or, once it has gone ashore, by
  * casting right at it.
+ *
+ * A rod drawn in the Lab (`rodCraft.ts`) is held and cast the same way. The
+ * one in hand also counts at a boat's rod holder (`heldRod`).
  */
 import {
   BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, getEarthLocalSiteFrame, getEarthPose, getEarthPoseTime,
   quatRotate, worldPosToLocalNormal, type Vec3,
 } from '../earth';
 import { FISHING_ROD_ID } from '../prefabHouseCatalog';
+import { getToolAny } from '../toolCatalog';
+import { getHeldTool } from '@/lib/world/heldToolStore';
 import { facingForward } from '../facing';
 import { getBrainPhysics } from '../uqrcPhysics';
 import { SWIM_FEET_DEPTH, groundElevationAt } from '../groundHeight';
@@ -28,12 +33,14 @@ import { fishIdOf, recordFishCaught } from '../nature/pondShoal';
 import { normalToSite } from '@/lib/world/structureFrame';
 import { WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
 import { getCrewRole } from './crew';
-import { castOrReel, getFishing, stopFishing, updateFishing } from './fishing';
+import { castOrReel, getFishing, stopFishing, updateFishing, type NearShark } from './fishing';
+import { getFleet } from './fleet';
+import { readRodMix, rodHandling, type RodHandling } from './rodCraft';
 import { schoolNear } from './seaLife';
-import { hookableShark, sharkStillHookable } from './sharks';
+import { hookableShark, sharkGone, sharkNearest, sharkStillHookable } from './sharks';
 import { travel } from './dockSite';
 import {
-  evolvedFishNear, evolvedStillThere, hookableEvolvedShark, isEvolvedRef, landEvolvedFish, strandedCatch,
+  evolvedFishNear, evolvedStillThere, hookableEvolvedShark, isEvolvedRef, landEvolvedFish, nearestEvolvedShark, strandedCatch,
 } from '@/lib/world/evolvedHarvest';
 import { discoverEvolved } from '@/lib/world/speciesDiscovery';
 
@@ -44,6 +51,10 @@ export const CAST_REACH_M = 8;
 export const MIN_CAST_DEPTH_M = 0.1;
 /** Walk this far from where you cast (m) and the line comes in. */
 export const LINE_SLACK_M = 1.5;
+/** On a deck the boat drifts under the angler, so the line pays out this far (m). */
+export const LINE_SLACK_ABOARD_M = 12;
+/** A shark of the sea won't come into water shallower than this (m) at the float. */
+export const SHARK_LURE_DEPTH_M = 3;
 /** A grown pond fish this close to the float (m) takes the bait sooner, like a school at sea. */
 const POND_NEAR_M = 2;
 /** Feet this far below the sea's surface (m) are swimming, not wading. */
@@ -59,7 +70,31 @@ export interface CastSpot {
 }
 
 export function isFishingRod(prefabId: string | null | undefined): boolean {
-  return prefabId === FISHING_ROD_ID;
+  return prefabId === FISHING_ROD_ID || (!!prefabId && getToolAny(prefabId)?.actionKind === 'fish');
+}
+
+/** How the Lab rod in hand fishes, or null with none (or an ordinary one) there. */
+export function heldRod(): RodHandling | null {
+  const id = getHeldTool()?.prefabId;
+  const mix = id ? readRodMix(getToolAny(id)?.rod) : null;
+  return mix && rodHandling(mix);
+}
+
+/** The shark nearest a float at `n` over `depth` m: one of the sea's, or shark-kin in their own water. */
+export function sharkNearFloat(n: Vec3, depth: number, t: number, now = Date.now()): NearShark | null {
+  const sea = depth >= SHARK_LURE_DEPTH_M ? sharkNearest(n, t, now) : null;
+  const kin = nearestEvolvedShark(n);
+  return kin && (!sea || kin.metres < sea.metres) ? kin : sea;
+}
+
+/**
+ * Before a cast: the shark of the sea nearest where the Lab rod in hand would
+ * drop its float. Shark-kin may be hooked too, but are never announced.
+ */
+export function sharkAhead(selfId: string): NearShark | null {
+  const at = heldRod() ? castSpotFor(selfId) : null;
+  if (!at || at.ok === false || at.spot.pond || at.spot.ashore) return null;
+  return at.spot.depth >= SHARK_LURE_DEPTH_M ? sharkNearest(at.spot.n, getEarthPoseTime(), Date.now()) : null;
 }
 
 /** Water at a spot: how deep, and whether it is the pond's. Null on dry land. */
@@ -183,10 +218,17 @@ export function handRodPress(selfId: string, now = Date.now()): string | null {
   if (pond && !shoal.length) return 'Only fry in the pond just now. Let them grow and come back.';
   if (getFishing().phase !== 'idle') stopFishing(t); // clear the last catch's note
   line = { spot: at.spot, from: me.n };
-  if (ashore) castOrReel(t, depth, true, ashore.kin === 'shark' ? ashore.ref : null, ashore.kin === 'shark');
-  else if (pond) castOrReel(t, depth, shoal[0].metres < POND_NEAR_M);
+  const rod = heldRod();
+  if (ashore) castOrReel(t, depth, true, ashore.kin === 'shark' ? ashore.ref : null, ashore.kin === 'shark', rod);
+  else if (pond) castOrReel(t, depth, shoal[0].metres < POND_NEAR_M, null, false, rod);
+  else if (rod) castOrReel(t, depth, schoolNear(n, t) || evolvedFishNear(n), null, false, rod);
   else castOrReel(t, depth, schoolNear(n, t) || evolvedFishNear(n), hookableShark(n, depth, t, now) ?? hookableEvolvedShark(n));
   return null;
+}
+
+function aboard(selfId: string): boolean {
+  const pos = getBrainPhysics().getBody(selfId)?.pos;
+  return !!pos && getFleet().boatUnder([pos[0], pos[1], pos[2]]) !== null;
 }
 
 /** Keep the line going; call a few times a second while the rod is held. */
@@ -201,11 +243,13 @@ export function tickHandRod(selfId: string): void {
   }
   const me = standing(selfId);
   const d = me ? me.n[0] * line.from[0] + me.n[1] * line.from[1] + me.n[2] * line.from[2] : 1;
-  if (Math.acos(Math.min(1, d)) * EARTH_RADIUS > LINE_SLACK_M) {
+  const moved = Math.acos(Math.min(1, d)) * EARTH_RADIUS;
+  if (moved > LINE_SLACK_M && (moved > LINE_SLACK_ABOARD_M || !aboard(selfId))) {
     putHandRodAway();
     return;
   }
-  updateFishing(t, 0);
+  const { n, depth, pond, ashore } = line.spot;
+  updateFishing(t, 0, pond || ashore ? undefined : () => sharkNearFloat(n, depth, t));
   if (getFishing().phase === 'idle') line = null;
 }
 
@@ -220,6 +264,8 @@ export function putHandRodAway(): void {
 export function handRodSharkStillThere(id: string): boolean | null {
   const spot = handFloat();
   if (spot && isEvolvedRef(id)) return evolvedStillThere(id, spot.n);
+  // On a Lab rod's hook it stays there, unless someone else landed it.
+  if (spot && getFishing().rod) return !sharkGone(id, Date.now());
   return spot ? sharkStillHookable(id, spot.n, spot.depth, getEarthPoseTime(), Date.now()) : null;
 }
 

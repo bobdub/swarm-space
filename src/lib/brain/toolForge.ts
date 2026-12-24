@@ -25,6 +25,7 @@ import {
 } from './toolCatalog';
 import { ELEMENT_COLORS, blendColor } from '@/lib/virtualHub/compoundCatalog';
 import type { Prefab } from './prefabHouseCatalog';
+import { readRodMix, type RodMix } from './sea/rodCraft';
 
 const ATOMIC_MASS: Record<string, number> = {
   H: 1, He: 4, Li: 7, Be: 9, B: 11, C: 12, N: 14, O: 16, F: 19, Ne: 20,
@@ -82,6 +83,7 @@ function dimsForAction(kind: ToolActionKind): { width: number; depth: number; he
   if (kind === 'chop')    return { width: 0.18, depth: 0.06, height: 0.55, headAspect: 3.5 };
   if (kind === 'mine')    return { width: 0.12, depth: 0.04, height: 0.70, headAspect: 4.5 };
   if (kind === 'gather')  return { width: 0.16, depth: 0.03, height: 0.45, headAspect: 6.0 };
+  if (kind === 'fish')    return { width: 0.05, depth: 0.05, height: 1.80, headAspect: 1.0 };
   return                       { width: 0.22, depth: 0.04, height: 0.95, headAspect: 2.0 };
 }
 
@@ -89,13 +91,14 @@ function dimsForAction(kind: ToolActionKind): { width: number; depth: number; he
  * The purposes a player can stamp into a Lab-forged tool. Each maps to the
  * in-world interaction its swing runs (see `toolActions.verbFor`).
  */
-export type ForgeToolAction = 'chop' | 'mine' | 'dig' | 'gather';
+export type ForgeToolAction = 'chop' | 'mine' | 'dig' | 'gather' | 'fish';
 
 export const FORGE_TOOL_ACTIONS: { id: ForgeToolAction; label: string; tool: string; hint: string }[] = [
   { id: 'chop', label: 'Cut', tool: 'Axe', hint: 'Chops trees and fells wood.' },
   { id: 'mine', label: 'Pick', tool: 'Pickaxe', hint: 'Breaks boulders and rock faces, frees minerals.' },
   { id: 'dig', label: 'Dig', tool: 'Shovel', hint: 'Excavates ground and earth terrain.' },
   { id: 'gather', label: 'Gather', tool: 'Sickle', hint: 'Forages herbs, wild flowers and fibres.' },
+  { id: 'fish', label: 'Fish', tool: 'Rod and reel', hint: 'Casts for fish and sharks. Its materials decide how well.' },
 ];
 
 const TOOL_NOUN: Record<ToolActionKind, string> = {
@@ -105,6 +108,8 @@ const TOOL_NOUN: Record<ToolActionKind, string> = {
 export interface ForgeToolOptions {
   /** Purpose stamped into the tool. Defaults to the mass-derived kind. */
   actionKind?: ForgeToolAction;
+  /** What a rod was drawn from; it decides how the rod fishes. */
+  rodMix?: RodMix;
 }
 
 function totalAtomicMass(c: MoleculeConstituent[]): number {
@@ -156,9 +161,12 @@ export function deriveForgedTool(mol: Molecule, opts: ForgeToolOptions = {}): To
   // The purpose is part of the id, so one material can be forged into an
   // axe and a pickaxe without the second replacing the first.
   const id = opts.actionKind ? `forge:${mol.id}:${kind}` : `forge:${mol.id}`;
+  const rod = kind === 'fish' ? readRodMix(opts.rodMix) : null;
+  // "Shark Rod" stays "Shark Rod".
+  const named = kind === 'fish' && /\brod$/i.test(mol.name);
   return {
     id,
-    label: `${mol.name} ${TOOL_NOUN[kind]}`,
+    label: named ? mol.name : `${mol.name} ${TOOL_NOUN[kind]}`,
     actionKind: kind,
     parts,
     width: dims.width,
@@ -170,6 +178,7 @@ export function deriveForgedTool(mol: Molecule, opts: ForgeToolOptions = {}): To
     basin,
     baseSharpness,
     headDensity,
+    ...(rod ? { rod } : {}),
   };
 }
 /**

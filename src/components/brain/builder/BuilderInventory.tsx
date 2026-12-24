@@ -50,6 +50,7 @@ import { subscribeForgedTools, type ForgedToolRecord } from '@/lib/brain/toolMin
 import { PrefabIcon } from '@/components/world/PrefabIcon';
 import { LabPictureThumb } from '@/components/world/LabPictureView';
 import { pictureOfPrefab } from '@/lib/world/labPicture';
+import { readRodMix, rodRatings, rodScore } from '@/lib/brain/sea/rodCraft';
 import { ownsAnyWall, setPictureInHand } from '@/lib/world/pictureHanging';
 import { LabTab } from '@/components/remix/LabTab';
 import type { UseBrainBuilder } from '@/lib/brain/useBrainBuilder';
@@ -498,6 +499,8 @@ function InventoryTile({
   const afford = checkAffordable(cost, totals);
   const missing = describeMissing(afford.missing);
   const picture = pictureOfPrefab(prefab);
+  const rodMix = readRodMix(getToolAny(prefab.id)?.rod);
+  const rod = rodMix && rodRatings(rodMix);
 
   return (
     <button
@@ -520,7 +523,7 @@ function InventoryTile({
       ) : <PrefabIcon prefab={prefab} className="h-9 w-9" />}
       <span className="w-full truncate text-[12px] font-medium">{prefab.label}</span>
       <span className="w-full text-[10px] leading-tight text-muted-foreground">
-        {picture ? 'Hang on a wall' : priceLine}
+        {picture ? 'Hang on a wall' : rod ? `Fish ${rodScore(rod.fish)} · Shark ${rodScore(rod.shark)}` : priceLine}
       </span>
       {!afford.ok && (
         <span className="w-full text-[9px] leading-tight text-amber-400/90">{missing}</span>
