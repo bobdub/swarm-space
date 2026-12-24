@@ -4,32 +4,24 @@
  * Project rules: `role="form"` (no native <form>), every button `type="button"`.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Building2, ChevronDown, Shovel } from 'lucide-react';
-import { toast } from 'sonner';
-import { QuoteLines } from '@/components/world/LandQuoteLines';
+import {
+  Badges, Breakdown, CARD, ListingCard, PRIMARY, PayWith, blocksText, metresText, swarmText, useCreditsRate, useLandActions,
+} from '@/components/world/LandListingCard';
 import type { Vec3 } from '@/lib/brain/earth';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { blockStatus } from '@/lib/world/boundaryMarker';
 import { subscribeLandClaims } from '@/lib/world/landClaimsStore';
-import { subscribeListings, type LandListing } from '@/lib/world/landListings';
-import { useLandOwnerName } from '@/lib/world/landOwnerName';
+import { subscribeListings } from '@/lib/world/landListings';
 import { worldPointToTangent } from '@/lib/world/landPermissions';
 import { tangentToCell } from '@/lib/world/landPlots';
 import { titleAt } from '@/lib/world/landSales';
 import { appraiseLand, blockDirection, type Block } from '@/lib/world/realEstateAppraisal';
-import {
-  buyListing, cancelListing, creditsPerSwarm, inCredits, listLand, openListings, ownLand, startRealEstateMarket, type LandCurrency,
-} from '@/lib/world/realEstateMarket';
-import { tierLabel, type LandQuote } from '@/lib/world/realEstatePricing';
+import { listLand, openListings, ownLand, startRealEstateMarket, type LandCurrency } from '@/lib/world/realEstateMarket';
 import { arcMetres } from '@/lib/world/structureRules';
 
 /** Distances and prices are read again this often while the tab is open. */
 const REFRESH_MS = 5000;
 const MAX_SHOWN = 30;
-
-const blocksText = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'block' : 'blocks'}`;
-const metresText = (m: number) => (m < 10 ? 'here' : m < 1000 ? `${Math.round(m / 10) * 10} m away` : `${(m / 1000).toFixed(1)} km away`);
-const swarmText = (n: number) => `${n.toLocaleString(undefined, { maximumFractionDigits: 2 })} SWARM`;
 
 function standingOn(selfId?: string): Block | null {
   const body = selfId ? getBrainPhysics().getBody(selfId) : undefined;
@@ -51,82 +43,7 @@ const STANDING: Record<ReturnType<typeof blockStatus>['status'], string> = {
   water: "Water can't be claimed",
 };
 
-function Badges({ quote }: { quote: LandQuote }) {
-  return (
-    <>
-      <span className="inline-flex items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-medium text-primary" data-testid="land-tier">
-        <Building2 className="h-3 w-3" aria-hidden="true" /> {tierLabel(quote.tier)}
-      </span>
-      {quote.dirtToFill > 0 && (
-        <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-medium text-amber-300" data-testid="land-holes">
-          <Shovel className="h-3 w-3" aria-hidden="true" /> Fill with {quote.dirtToFill} Dirt
-        </span>
-      )}
-    </>
-  );
-}
-
-/** A price's make-up, folded away until asked for. */
-function Breakdown({ quote }: { quote: LandQuote }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center gap-1 py-1 text-[11px] text-muted-foreground hover:text-foreground"
-      >
-        How the price is made <ChevronDown className={`h-3 w-3 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
-      </button>
-      {open && <QuoteLines quote={quote} className="max-w-[260px] text-[11px]" />}
-    </div>
-  );
-}
-
-const CARD = 'rounded-xl border border-border/50 bg-muted/25 p-3 text-[12px]';
 const HEADING = 'mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground';
-const PRIMARY = 'min-h-9 rounded-lg bg-primary px-3 py-1.5 text-[12px] font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50';
-const SECONDARY = 'min-h-9 rounded-lg border border-border/60 px-3 py-1.5 text-[12px] hover:bg-muted/50 disabled:opacity-50';
-
-function ListingCard({ listing, distance, currency, rate, mine, busy, onBuy, onCancel }: {
-  listing: LandListing; distance: number; currency: LandCurrency; rate: number | null; mine: boolean; busy: boolean;
-  onBuy: () => void; onCancel: () => void;
-}) {
-  const seller = useLandOwnerName(listing.sellerId);
-  const quote = appraiseLand(listing.blocks);
-  const against = Math.round((listing.priceSwarm / quote.price - 1) * 100);
-  const price = currency === 'SWARM' ? swarmText(listing.priceSwarm)
-    : rate ? `${inCredits(listing.priceSwarm, rate).toLocaleString()} Credits` : '…';
-  return (
-    <li className={CARD} data-testid="land-listing">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <span className="font-semibold">{blocksText(listing.blocks.length)}</span>
-        {Number.isFinite(distance) && <span className="text-muted-foreground">{metresText(distance)}</span>}
-        <Badges quote={quote} />
-      </div>
-      <div className="mt-1 text-[11px] text-muted-foreground">
-        {mine ? 'Your listing' : `Sold by ${seller ?? 'a player'}`} · Market price {swarmText(quote.price)}
-        {against !== 0 && (
-          <span className={against > 0 ? 'text-amber-300' : 'text-emerald-400'}> · {Math.abs(against)}% {against > 0 ? 'above' : 'below'}</span>
-        )}
-      </div>
-      <Breakdown quote={quote} />
-      <div className="mt-1 flex flex-wrap items-center gap-2">
-        {mine ? (
-          <>
-            <span className="font-semibold tabular-nums">{swarmText(listing.priceSwarm)}</span>
-            <button type="button" disabled={busy} onClick={onCancel} data-testid="land-cancel" className={SECONDARY}>Stop selling</button>
-          </>
-        ) : (
-          <button type="button" disabled={busy || (currency === 'CREDITS' && !rate)} onClick={onBuy} data-testid="land-buy" className={PRIMARY}>
-            Buy · {price}
-          </button>
-        )}
-      </div>
-    </li>
-  );
-}
 
 function SellCard({ blocks, here, busy, onSell }: {
   blocks: Block[]; here: Block | null; busy: boolean; onSell: (blocks: Block[], price: number) => void;
@@ -199,15 +116,8 @@ export function BuilderMarketPanel({ selfId, className = '' }: { selfId?: string
     return () => { offClaims(); offListings(); clearInterval(t); };
   }, [refresh]);
   const [currency, setCurrency] = useState<LandCurrency>('SWARM');
-  const [rate, setRate] = useState<number | null>(null);
-  useEffect(() => {
-    let live = true;
-    const look = () => { void creditsPerSwarm().then((r) => { if (live) setRate(r); }); };
-    look();
-    const t = setInterval(look, 30_000);
-    return () => { live = false; clearInterval(t); };
-  }, []);
-  const [busy, setBusy] = useState(false);
+  const rate = useCreditsRate();
+  const { busy, run, buy, cancel } = useLandActions(rate, refresh);
 
   const view = useMemo(() => {
     void tick;
@@ -227,19 +137,6 @@ export function BuilderMarketPanel({ selfId, className = '' }: { selfId?: string
         : [],
     };
   }, [tick, selfId]);
-
-  const run = async (act: () => Promise<unknown>, done: string, failed: string) => {
-    setBusy(true);
-    try {
-      await act();
-      toast.success(done);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : failed);
-    } finally {
-      setBusy(false);
-      refresh();
-    }
-  };
 
   const { here, standing, quote, listings, own } = view;
   return (
@@ -263,20 +160,7 @@ export function BuilderMarketPanel({ selfId, className = '' }: { selfId?: string
       <section aria-label="Land for sale">
         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
           <h3 className={`${HEADING} mb-0`}>For sale</h3>
-          <div className="inline-flex overflow-hidden rounded-full border border-border/60 text-[11px]" role="group" aria-label="Pay with">
-            {(['SWARM', 'CREDITS'] as const).map((c) => (
-              <button
-                key={c}
-                type="button"
-                aria-pressed={currency === c}
-                onClick={() => setCurrency(c)}
-                data-testid={`land-pay-${c.toLowerCase()}`}
-                className={`px-3 py-1 ${currency === c ? 'bg-primary text-primary-foreground' : 'text-foreground/70'}`}
-              >
-                {c === 'SWARM' ? 'SWARM' : 'Credits'}
-              </button>
-            ))}
-          </div>
+          <PayWith currency={currency} onChange={setCurrency} />
         </div>
         {listings.length === 0 ? (
           <p className="text-[12px] text-muted-foreground">No land is for sale right now.</p>
@@ -291,11 +175,8 @@ export function BuilderMarketPanel({ selfId, className = '' }: { selfId?: string
                 rate={rate}
                 mine={l.sellerId === selfId}
                 busy={busy}
-                onBuy={() => void run(
-                  () => buyListing(l, currency, rate ? inCredits(l.priceSwarm, rate) : undefined),
-                  `${blocksText(l.blocks.length)} bought. The land is yours.`, 'Could not buy this land.',
-                )}
-                onCancel={() => void run(() => cancelListing(l), 'Your land is no longer for sale.', 'Could not take this down.')}
+                onBuy={() => void buy(l, currency)}
+                onCancel={() => void cancel(l)}
               />
             ))}
           </ul>

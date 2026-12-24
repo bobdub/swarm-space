@@ -38,6 +38,7 @@ import { isStoneHandTool } from '@/lib/brain/toolCatalog';
 import { BuildGridOverlay } from '@/components/world/BuildGridOverlay';
 import { PlotSurveyOverlay } from '@/components/world/PlotSurveyOverlay';
 import { LandPlotsOverlay } from '@/components/world/LandPlotsOverlay';
+import { ForSaleSignsLayer, LandSaleDialog } from '@/components/world/ForSaleSigns';
 import { LandFencesLayer } from '@/components/world/LandFencesLayer';
 import { RoadsLayer } from '@/components/world/RoadsLayer';
 import { useBrainBuilder, type PendingPlot } from '@/lib/brain/useBrainBuilder';
@@ -3045,6 +3046,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           />
         )}
         <LandFencesLayer />
+        <ForSaleSignsLayer />
         <RoadsLayer />
         {selfId && <LandPlotsOverlay selfId={selfId} emphasized={isBuilding} />}
         {isPlotting && selfId && !builder.pendingPlot && (
@@ -3277,6 +3279,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           hideCatalog
         />
       )}
+
+      <LandSaleDialog selfId={selfId || undefined} />
 
       {/* Inventory panel — the place you choose what to make */}
       {ready && (

@@ -54,7 +54,8 @@ export const CONTROL_GROUPS: ControlGroup[] = [
         also: 'Take the Boundary Marker from Tools, then press and hold a grid block. It shows the price',
         touch: 'Take the Boundary Marker from Tools, then press and hold its flag button. It shows the price',
       },
-      { does: 'Buy or sell land', also: 'Open the Market tab here. The whole price goes to the seller', touch: 'Open the Market tab here. The whole price goes to the seller' },
+      { does: 'Buy land', also: 'Click its For Sale sign, or open the Market tab here', touch: 'Tap its For Sale sign, or open the Market tab here' },
+      { does: 'Sell land', also: 'Open the Market tab here. The whole price goes to you', touch: 'Open the Market tab here. The whole price goes to you' },
     ],
   },
   {
