@@ -168,6 +168,16 @@ async function sharedWith(mesh: CreationMesh, peerId: string, projectId: string 
   }
 }
 
+/** `sharedWith` for many creations at once: each project is looked up once. */
+function sharedWithPeer(mesh: CreationMesh, peerId: string): (projectId: string | undefined) => Promise<boolean> {
+  const allowed = new Map<string, boolean>();
+  return async (projectId) => {
+    const key = projectId ?? '';
+    if (!allowed.has(key)) allowed.set(key, await sharedWith(mesh, peerId, projectId));
+    return allowed.get(key)!;
+  };
+}
+
 async function sendNew(mesh: CreationMesh, channel: string, rec: SharedMint | SharedTool): Promise<void> {
   if (!rec.projectId) { mesh.broadcast(channel, rec); return; }
   for (const peerId of mesh.getConnectedPeerIds()) {
@@ -193,12 +203,7 @@ async function answer(mesh: CreationMesh, peerId: string, payload: unknown): Pro
   const have = (payload as { have?: unknown } | null | undefined)?.have;
   const known = new Set<unknown>(Array.isArray(have) ? have.slice(0, MAX_KNOWN_IDS) : []);
   await hydrateBoth();
-  const allowed = new Map<string, boolean>();
-  const mayHave = async (projectId: string | undefined) => {
-    const key = projectId ?? '';
-    if (!allowed.has(key)) allowed.set(key, await sharedWith(mesh, peerId, projectId));
-    return allowed.get(key)!;
-  };
+  const mayHave = sharedWithPeer(mesh, peerId);
   let page: { mints: SharedMint[]; tools: SharedTool[] } = { mints: [], tools: [] };
   let chars = 0;
   const flush = () => {
@@ -246,7 +251,10 @@ export function wireCreationSync(mesh: CreationMesh): (peerId: string) => Promis
 
   return async (peerId) => {
     await hydrateBoth();
-    const have = [...listMintedPrefabs(), ...listForgedTools()].map((r) => r.id);
+    // An id spells out its creation's name, so a project's ids stay in the project too.
+    const mayKnow = sharedWithPeer(mesh, peerId);
+    const have: string[] = [];
+    for (const r of [...listMintedPrefabs(), ...listForgedTools()]) if (await mayKnow(r.projectId)) have.push(r.id);
     await mesh.send(CREATIONS_REQUEST, peerId, { have });
   };
 }

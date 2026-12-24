@@ -99,14 +99,21 @@ describe('Lab creations on the mesh', () => {
     await alice.mintMolecule({ molecule: mol('Secret'), actorId: 'alice', projectId: 'p1' });
     await alice.forgeMoleculeAsTool({ molecule: mol('Secret Axe'), actorId: 'alice', actionKind: 'chop', projectId: 'p1' });
     await mallory.ask('alice');
+    await alice.ask('mallory');
     await settle();
-    expect(net.sent.filter((m) => m.to === 'mallory')).toEqual([]);
+    // Not even the ids go out: they spell the creations' names.
+    expect(net.sent.filter((m) => m.to === 'mallory').map((m) => m.payload)).toEqual([{ have: [] }]);
 
     net.link('alice', 'bob');
     await bob.ask('alice');
     await settle();
     expect(bob.listMintedPrefabs()[0]).toMatchObject({ projectId: 'p1', prefab: { label: 'Secret' } });
     expect(bob.listForgedTools()).toHaveLength(1);
+    net.sent = [];
+    await bob.ask('alice');
+    await settle();
+    expect((net.sent[0].payload as { have: string[] }).have).toHaveLength(2);
+    expect(net.sent.filter((m) => m.to === 'bob')).toEqual([]);
   });
 
   it('keeps received creations through a reload without marking them as its own', async () => {
