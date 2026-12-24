@@ -20,7 +20,7 @@ own flat sheet. Every block stays close to square: a side is between 2.5 m and a
 
 They are cut into twelve faces each in the same way, numbered on from the Earth's (`LAND_WORLDS`): the Moon has faces 12
 to 23, Cindra 24 to 35, Verdane 36 to 47 and Nivara 48 to 59. The block number alone says which world a claim is on, so
-claims, signatures, fences, signs and roads are the same records as at home. A block costs the same there.
+claims, signatures, fences, signs and roads are the same records as at home. What a block costs there is in [real estate](real-estate.md).
 
 - Their sheets lie on the bare sphere, not on the terrain: crater walls and cliffs are too steep to number blocks by.
   The first face of each looks north. A fence's sign hangs on the side nearest that pole.

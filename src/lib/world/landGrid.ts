@@ -224,6 +224,17 @@ export function chordMetres(a: Vec3, b: Vec3, world: LandWorldId = 'earth'): num
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * GROUND[world].radius;
 }
 
+/** Metres over the ground between two directions of one world. */
+export function groundMetres(a: Vec3, b: Vec3, world: LandWorldId): number {
+  return Math.acos(Math.max(-1, Math.min(1, dot(a, b)))) * GROUND[world].radius;
+}
+
+/** Share of a world's surface its flat sheets come to: each leans away from the ground towards its rim. */
+const SHEET_SHARE = 0.9;
+/** Blocks there are on a world with no water. */
+export const blocksOnWorld = (world: LandWorldId): number =>
+  Math.round((4 * Math.PI * GROUND[world].radius ** 2 * SHEET_SHARE) / PLOT_CELL ** 2);
+
 /**
  * Inverse of `normalToTangent`: the point on the visible ground (plus
  * `extraLift` m) at a grid position, in the frame of the world it is on. Anything drawn on the land grid

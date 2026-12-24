@@ -39,7 +39,7 @@ import { WallPostBillboard } from '@/components/world/WallPostBillboard';
 import { HungPicture } from '@/components/world/LabPictureView';
 import { getPictureInHand, subscribePictureInHand } from '@/lib/world/pictureHanging';
 import { clearWallDecoration, hungPicture } from '@/lib/world/wallDecorations';
-import { ownsPlacement } from '@/lib/world/buildOwnership';
+import { buildOwnerId, ownsPlacement } from '@/lib/world/buildOwnership';
 import { WallViewerControls } from '@/components/world/WallViewerControls';
 import { listWallInteractions, recordWallView, subscribeWallInteractions } from '@/lib/world/wallInteractionsStore';
 import { canViewerInteract, goldLustre, VIEWER_REACH_M } from '@/lib/world/wallInteractionRules';
@@ -143,8 +143,8 @@ export function UserPlacementsLayer({
         const isWall = prefab.sectionId === 'walls';
         const decorationPostId = rec.decoration?.postId ?? null;
         const picture = isWall ? hungPicture(rec) : null;
-        const visitor = isWall && canViewerInteract(rec, selfId);
-        const interactions = isWall ? listWallInteractions(rec.placementId, rec.actorId) : [];
+        const visitor = isWall && canViewerInteract({ actorId: buildOwnerId(rec) }, selfId);
+        const interactions = isWall ? listWallInteractions(rec.placementId, buildOwnerId(rec)) : [];
         const reinforceCount = interactions.filter((i) => i.kind === 'reinforce').length;
         const gold = goldLustre(reinforceCount);
         const stamps = interactions.filter((i) => i.kind === 'graffiti');
@@ -288,7 +288,7 @@ export function UserPlacementsLayer({
                       style={{ pointerEvents: 'auto', userSelect: 'none' }}>
                       <WallViewerControls
                         placementId={rec.placementId}
-                        ownerId={rec.actorId}
+                        ownerId={buildOwnerId(rec)}
                         selfId={selfId}
                         postId={decorationPostId}
                         priorStamps={myStamps}

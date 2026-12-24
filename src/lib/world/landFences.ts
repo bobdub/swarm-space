@@ -186,6 +186,22 @@ export function fencePanelMatrix(e: Pick<FenceEdge, 'cx' | 'cz' | 'ox' | 'oz'>):
   return [...x, 0, ...y, 0, ...z, 0, ...a, 1];
 }
 
+/**
+ * The side of land for sale where its For Sale sign stands: the outer side
+ * nearest the village that nothing is built across, so it is the same for everyone.
+ */
+export function saleSignEdge(
+  blocks: ReadonlyArray<{ cx: number; cz: number }>, builds: ReadonlyArray<BuildFootprint> = [],
+): FenceEdge {
+  const inside = new Set(blocks.map((b) => `${b.cx}:${b.cz}`));
+  const edges = blocks.flatMap(({ cx, cz }) => SIDES
+    .filter(([ox, oz]) => !inside.has(`${cx + ox}:${cz + oz}`))
+    .map(([ox, oz]): FenceEdge => ({ key: `${cx}:${cz}:${ox}:${oz}`, ownerId: '', cx, cz, ox, oz, open: false, gate: false })));
+  const clear = edges.filter((e) => !edgeBlocked(e, builds));
+  const home = landWorldHome(landWorldOfBlock(blocks[0].cx));
+  return closest(clear.length > 0 ? clear : edges, (m) => chordMetres(tangentDirection(m.tx, m.tz), home));
+}
+
 /** The ground a build covers: a rectangle turned to the way it faces, on the land grid. */
 export interface BuildFootprint {
   tx: number;

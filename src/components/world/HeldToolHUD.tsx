@@ -45,13 +45,15 @@ import { subscribeHarvested } from '@/lib/remix/harvestedInventory';
 import { getToolTarget, setToolTarget, subscribeToolTarget } from '@/lib/world/toolTargetStore';
 import type { ToolTarget } from '@/lib/world/toolTargets';
 import {
-  BLOCK_PRICE_SWARM,
   blockStatus,
   isBoundaryMarker,
   setMarkerHold,
   subscribeMarkerHold,
   type MarkerHoldState,
 } from '@/lib/world/boundaryMarker';
+import { glanceAtBlock } from '@/lib/world/realEstateAppraisal';
+import { openListings } from '@/lib/world/realEstateMarket';
+import { QuoteLines } from '@/components/world/LandQuoteLines';
 
 interface HeldToolHUDProps {
   selectedPlacementId: string | null;
@@ -252,7 +254,7 @@ const ROAD_TEXT = {
 } as const;
 
 const STATUS_TEXT = {
-  free: `Hold to claim · ${BLOCK_PRICE_SWARM} SWARM`,
+  free: 'Hold to claim',
   own: 'Your block',
   foreign: "Another player's block",
   commons: 'Communal land',
@@ -273,6 +275,9 @@ function BoundaryMarkerHUD({ selfId, label, color }: { selfId?: string; label: s
   const block = hold?.target && selfId ? blockStatus(hold.target.cx, hold.target.cz, selfId) : null;
   const status = block?.status ?? null;
   const road = hold?.mode === 'road';
+  const quote = !road && status === 'free' && hold?.target ? glanceAtBlock(hold.target.cx, hold.target.cz) : null;
+  const listing = !road && status === 'foreign' && hold?.target
+    ? openListings().find((l) => l.blocks.some((b) => b.cx === hold.target?.cx && b.cz === hold.target.cz)) : undefined;
   const text = hold?.busy
     ? road ? 'Laying…' : 'Claiming…'
     : status
@@ -280,6 +285,7 @@ function BoundaryMarkerHUD({ selfId, label, color }: { selfId?: string; label: s
         : isVillagePlot(block?.plot) ? 'NPC village · not for sale' : (road ? ROAD_TEXT : STATUS_TEXT)[status]
       : 'Point at a block';
   const world = hold?.target ? landWorldOfBlock(hold.target.cx) : 'earth';
+  const priced = quote && !hold?.busy ? `${text} · ${quote.price} SWARM` : listing ? `For sale · ${listing.priceSwarm} SWARM` : text;
   const pct = Math.round((hold?.progress ?? 0) * 100);
   const press = (down: boolean) => setMarkerHold({ hudPressed: down });
 
@@ -319,8 +325,9 @@ function BoundaryMarkerHUD({ selfId, label, color }: { selfId?: string; label: s
       </button>
       <span className="max-w-[92px] text-center text-[10px] leading-tight text-foreground/90" data-testid="boundary-marker-status">
         {world !== 'earth' && <span className="block font-semibold first-letter:uppercase">{landWorldName(world)}</span>}
-        {text}
+        {priced}
       </span>
+      {quote && <QuoteLines quote={quote} max={3} className="w-[104px] text-[9px]" />}
       <div className="flex overflow-hidden rounded-full border border-border/60 text-[10px]" role="group" aria-label="What the marker lays">
         {(['land', 'road'] as const).map((m) => (
           <button

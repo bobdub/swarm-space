@@ -118,11 +118,11 @@ export const HARD_SEASON_CHANCE = 0.08;
 
 // ── Settling ───────────────────────────────────────────────────────────
 /**
- * From this epoch on species last, and any of them can become stable: 27
- * December 2026, 00:00 UTC. Everything before it stays as it was, so this
+ * From this epoch on species last, and any of them can become stable: 25
+ * December 2026, 02:00 UTC. Everything before it stays as it was, so this
  * must never be moved once it has passed.
  */
-export const SETTLING_EPOCH = LANDING_EPOCH + 4 * 144;
+export const SETTLING_EPOCH = LANDING_EPOCH + 300;
 /**
  * How fast lineages change from then on, against before: luck, selection,
  * branching and hard seasons all slow together. Tuned so that a species that

@@ -2077,6 +2077,11 @@ Before tending: the caretaker asked that a trading stand's goods outlive the sta
 
 After tending: the goods had never left the ledger; each new stand simply opened a new, empty shelf beside the old one. Now a new stand takes up the shelf its owner last closed, with its stock, its funds and its entries still waiting for a block. Boundary, stated plainly: a stand already stocked keeps its own shelf, so an older one waits for the next stand built, and a device must know a stand was deleted before it hands its shelf on.
 
+## December 24, 2026 — Land with a price of its own
+Before tending: the caretaker asked that a block of land be worth more beside a bar than in the wilds, less with a hole in it, and that players could sell land to one another. Every block had cost three SWARM wherever it lay, and nothing could change hands. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: a price is worked out when somebody asks for it, from how much land is taken, what stands near, what stands on it and what has been dug out. A seller signs an offer at whatever price they like and may then go away; the buyer pays them the whole of it, in SWARM or Credits, and the land and its buildings follow. Boundary, stated plainly: sales were tried with made-up players in tests, not between two real devices; peers can check a SWARM payment in full, but of Credits only the signature and the amount; and a device on an older release goes on seeing the first owner until it updates.
+
 ## December 24, 2026 — A deed on the Moon
 Before tending: the caretaker stood on the Moon with the Boundary Marker and was told it was water. This reflection was written while the work was under way, not before it. No field measurement was taken.
 

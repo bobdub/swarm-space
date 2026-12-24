@@ -24,7 +24,7 @@ import { underVillageBuilding } from '@/lib/world/structureRules';
 import { isPondPlot } from '@/lib/world/pondLand';
 import { isVillagePlot } from '@/lib/world/villageLand';
 import { siteToNormal } from '@/lib/world/structureFrame';
-import { blocksAcrossJoin, chordMetres, tangentDirection } from '@/lib/world/landGrid';
+import { blocksAcrossJoin, chordMetres, landWorldOfBlock, tangentDirection } from '@/lib/world/landGrid';
 import { buildingShape } from '@/lib/world/structureShape';
 import { standingStructures } from '@/lib/world/standingStructures';
 
@@ -63,6 +63,8 @@ export function roadConnects(
       if (plot && (plotKind(plot) === 'commons' || plot.ownerId === ownerId)) return true;
     }
   }
+  // Every place to start from is on the Earth.
+  if (landWorldOfBlock(cx) !== 'earth') return false;
   const mid = tangentDirection((cx + 0.5) * PLOT_CELL, (cz + 0.5) * PLOT_CELL);
   return places.some((p) => chordMetres(p.n, mid) <= p.reachM);
 }
@@ -88,7 +90,12 @@ export async function layRoadBlock(
     }
   }
   if (!roadConnects(cx, cz, ownerId)) {
-    return { ok: false, reason: 'Start a road beside another road, your own land, a building or a jetty.' };
+    return {
+      ok: false,
+      reason: landWorldOfBlock(cx) === 'earth'
+        ? 'Start a road beside another road, your own land, a building or a jetty.'
+        : 'Start a road beside another road or your own land.',
+    };
   }
   const price = ROAD_BLOCK_PRICE_SWARM;
   if ((await deps.getBalance(ownerId).catch(() => 0)) < price) {

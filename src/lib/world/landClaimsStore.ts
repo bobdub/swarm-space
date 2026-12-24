@@ -5,7 +5,9 @@
  * the cell indices `landPlots.tangentToCell` produces) owned by one
  * identity. Claims are made with the Boundary marker tool
  * (`boundaryMarker.ts`): hold it, press and hold a block, pay
- * `BOX_PRICE_SWARM`, and the block is yours.
+ * what it is worth (`realEstateAppraisal.ts`), and the block is yours.
+ * Land that was sold on belongs to its buyer: this store keeps the claim as
+ * it was made, and `landSales.holdingAt` says whose it is now.
  *
  * Trust model:
  *   • Every claim is signed with the owner's identity P-256 key, and a
@@ -279,7 +281,7 @@ function copyClaim(c: LandClaim): LandClaim {
 
 // ── Public API ──────────────────────────────────────────────────────────
 
-/** The winning claim on a cell, or null. */
+/** The winning claim on a cell as it was made, or null. For the present owner see `landSales.holdingAt`. */
 export function getLandClaim(cx: number, cz: number): LandClaim | null {
   hydrate();
   return claims.get(landCellKey(cx, cz)) ?? null;
@@ -294,6 +296,12 @@ export function listLandClaims(): LandClaim[] {
 export function landClaimsVersion(): number {
   hydrate();
   return version;
+}
+
+/** Who owns a claimed block changed without a new claim (`landSales.ts`): let every reader look again. */
+export function bumpLandClaims(): void {
+  hydrate();
+  notify();
 }
 
 /**

@@ -6,14 +6,16 @@ import { arrayBufferToBase64, computeUserId } from '@/lib/crypto';
 import { WORLDS } from '@/lib/raven/ship/worlds';
 import { chartFrom, stanceOn } from '@/lib/raven/ship/spaceChart';
 import { blockStatus, claimBlockWithMarker, installLandClaimRules, isWaterBlock, type ClaimDeps } from '../boundaryMarker';
-import { fencePanelMatrix, landHoldings } from '../landFences';
+import { fencePanelMatrix, landHoldings, saleSignEdge } from '../landFences';
 import {
-  LAND_FACE_COUNT, LAND_WORLDS, blockExists, blockIsWhole, blocksAcrossJoin, chordMetres, drawnGroundRadius,
+  LAND_FACE_COUNT, LAND_WORLDS, blockExists, blockIsWhole, blocksAcrossJoin, blocksOnWorld, chordMetres, drawnGroundRadius,
   gridToWorldPoint, landFaceOfTangent, landFaces, landUnder, landWorldFrame, landWorldOfBlock, normalToTangent,
   tangentDirection, tangentToSurfaceLocal, type LandWorldId,
 } from '../landGrid';
 import { _resetLandClaimsForTest, acceptPeerLandClaim, isLandClaimShape, listLandClaims } from '../landClaimsStore';
 import { canBuildAtWorldPoint, worldPointToTangent } from '../landPermissions';
+import { appraiseBlock, metresBetween } from '../realEstateAppraisal';
+import { layRoadBlock, roadConnects } from '../roads';
 import { PLOT_CELL, clearLandPlotsCache, loadLandPlots, tangentToCell } from '../landPlots';
 
 const AWAY = LAND_WORLDS.filter((w) => w !== 'earth');
@@ -143,6 +145,48 @@ describe('the numbers of the worlds', () => {
 
   it('leave a point over the Earth to the Earth', () => {
     expect(landUnder(earthLocalToWorld([0, 1700, 0], getEarthPose())).world).toBe('earth');
+  });
+});
+
+describe('the land market off the Earth', () => {
+  it('counts the blocks of a world by what its sheets come to', () => {
+    const all = landFaces().slice(12, 24);
+    const lean = spots(50_000).map((n) => Math.max(...all.map(({ normal: f }) => n[0] * f[0] + n[1] * f[1] + n[2] * f[2])));
+    const share = lean.reduce((a, b) => a + b, 0) / lean.length;
+    const { radius } = WORLDS.moon;
+    expect(blocksOnWorld('moon') / ((4 * Math.PI * radius ** 2 * share) / PLOT_CELL ** 2)).toBeCloseTo(1, 1);
+  });
+
+  it('prices a block by its own world alone', async () => {
+    const { id, deps } = await buyer();
+    const cell = cellAt(unit([0.3, 0.5, -0.8]), 'moon');
+    const wild = appraiseBlock(cell.cx, cell.cz);
+    expect(wild.price).toBe(3);
+    expect(wild.factors).toMatchObject({ bar: 0, jetty: 0, village: 0 });
+    // The same way out from the middle of the Earth and of Cindra.
+    const home = cellAt(unit([0.3, 0.5, -0.8]), 'earth');
+    const before = appraiseBlock(home.cx, home.cz).price;
+    for (let i = 0; i < 16; i++) {
+      const res = await claimBlockWithMarker({ cx: cell.cx + (i % 4), cz: cell.cz + 1 + Math.floor(i / 4), ownerId: id }, deps);
+      expect(res.ok).toBe(true);
+    }
+    expect(appraiseBlock(cell.cx, cell.cz).tier).toBe('settlement');
+    expect(appraiseBlock(home.cx, home.cz).price).toBe(before);
+    const far = cellAt(unit([0.3, 0.5, -0.8]), 'cindra');
+    expect(appraiseBlock(far.cx, far.cz).price).toBe(3);
+    expect(metresBetween(cell, { cx: cell.cx + 4, cz: cell.cz })).toBeGreaterThan(9.9);
+    expect(metresBetween(cell, { cx: cell.cx + 4, cz: cell.cz })).toBeLessThan(13);
+    expect(metresBetween(cell, home)).toBe(Infinity);
+    expect(landWorldOfBlock(saleSignEdge([cell]).cx)).toBe('moon');
+  });
+
+  it('starts a road from your own land, not from a building on the Earth', async () => {
+    const { id, deps } = await buyer();
+    const cell = cellAt(unit([0.3, 0.5, -0.8]), 'nivara');
+    expect(roadConnects(cell.cx, cell.cz, id, [], [{ n: tangentDirection((cell.cx + 0.5) * PLOT_CELL, (cell.cz + 0.5) * PLOT_CELL), reachM: 25 }])).toBe(false);
+    await claimBlockWithMarker({ ...cell, ownerId: id }, deps);
+    expect((await layRoadBlock({ cx: cell.cx + 1, cz: cell.cz, ownerId: id }, deps)).ok).toBe(true);
+    expect((await layRoadBlock({ cx: cell.cx + 9, cz: cell.cz, ownerId: id }, deps)).ok).toBe(false);
   });
 });
 

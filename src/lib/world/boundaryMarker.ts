@@ -3,8 +3,8 @@
  *
  * The Boundary marker is a held tool (`BOUNDARY_MARKER_ID`). With it in
  * hand the player presses and holds on a grid block; when the hold
- * completes (`CLAIM_HOLD_MS`) that one block is claimed for
- * `BOX_PRICE_SWARM` SWARM:
+ * completes (`CLAIM_HOLD_MS`) that one block is claimed for what it is
+ * worth just then (`realEstateAppraisal.ts`), in SWARM:
  *
  *   1. the block must be free (no block claim, no legacy plot, no commons);
  *   2. the claim is signed with the identity key (so it can sync);
@@ -23,7 +23,6 @@ import type { Vec3 } from '@/lib/brain/earth';
 import { blockExists, blockIsWhole, landWorldOfBlock, tangentToSurfaceLocal } from '@/lib/world/landGrid';
 import { getCachedPrivateKey, getCurrentUser } from '@/lib/auth';
 import {
-  BOX_PRICE_SWARM,
   PLOT_CELL,
   getPlotAtCell,
   loadLegacyLandPlots,
@@ -35,19 +34,18 @@ import { blockTouchesPond } from '@/lib/world/pondLand';
 import { isVillagePlot } from '@/lib/world/villageLand';
 import {
   LAND_CLAIM_TYPE,
-  getLandClaim,
-  listLandClaims,
   recordLocalLandClaims,
   setLandClaimValidator,
   signLandClaim,
   verifyLandClaim,
   type LandClaim,
 } from '@/lib/world/landClaimsStore';
+import { holdingAt, listHoldings, saleSpot, soldBy } from '@/lib/world/landSales';
+import { appraiseBlock } from '@/lib/world/realEstateAppraisal';
 
 export const BOUNDARY_MARKER_ID = 'tool_boundary_marker';
 /** How long the press must be held to claim a block. */
 export const CLAIM_HOLD_MS = 1200;
-export const BLOCK_PRICE_SWARM = BOX_PRICE_SWARM;
 
 export function isBoundaryMarker(prefabId: string | null | undefined): boolean {
   return prefabId === BOUNDARY_MARKER_ID;
@@ -116,6 +114,8 @@ export interface ClaimDeps {
   now: () => number;
   /** Is this block water? Defaults to the real terrain (`isWaterBlock`). */
   isWater?: (cx: number, cz: number) => boolean;
+  /** What a free block costs (SWARM). Defaults to its appraisal. */
+  priceOf?: (cx: number, cz: number) => number;
 }
 
 export const defaultClaimDeps: ClaimDeps = {
@@ -145,9 +145,12 @@ export async function signAs(
   return out;
 }
 
-/** Claim one grid block for `ownerId`, paying `BLOCK_PRICE_SWARM`. */
+/**
+ * Claim one grid block for `ownerId` at its price now. With `agreedPrice`
+ * (the one the player saw), a block that has since become dearer is left alone.
+ */
 export async function claimBlockWithMarker(
-  input: { cx: number; cz: number; ownerId: string },
+  input: { cx: number; cz: number; ownerId: string; agreedPrice?: number },
   deps: ClaimDeps = defaultClaimDeps,
 ): Promise<ClaimResult> {
   const { cx, cz, ownerId } = input;
@@ -159,13 +162,17 @@ export async function claimBlockWithMarker(
   if (isVillagePlot(plot)) return { ok: false, reason: 'This land belongs to the NPC village.' };
   if (status === 'commons') return { ok: false, reason: 'This is communal land.' };
 
+  const price = deps.priceOf ? deps.priceOf(cx, cz) : appraiseBlock(cx, cz).price;
+  if (input.agreedPrice !== undefined && price > input.agreedPrice) {
+    return { ok: false, reason: `The price just went up to ${price} SWARM. Nothing was charged.` };
+  }
   const balance = await deps.getBalance(ownerId).catch(() => 0);
-  if (balance < BLOCK_PRICE_SWARM) {
-    return { ok: false, reason: `Claiming a block costs ${BLOCK_PRICE_SWARM} SWARM.` };
+  if (balance < price) {
+    return { ok: false, reason: `Claiming this block costs ${price} SWARM.` };
   }
 
   const signed = await signAs(deps, ownerId, [{
-    cx, cz, claimedAt: deps.now(), priceSwarm: BLOCK_PRICE_SWARM,
+    cx, cz, claimedAt: deps.now(), priceSwarm: price,
   }]);
   if (!signed) return { ok: false, reason: 'Unlock your account to claim land.' };
   const claim = signed[0];
@@ -174,7 +181,7 @@ export async function claimBlockWithMarker(
   if (getPlotAtCell(cx, cz)) return { ok: false, reason: 'Someone just claimed this block.' };
 
   try {
-    await deps.burn({ from: ownerId, amount: BLOCK_PRICE_SWARM, reason: 'land-block-claim' });
+    await deps.burn({ from: ownerId, amount: price, reason: 'land-block-claim' });
   } catch (err) {
     return { ok: false, reason: err instanceof Error ? err.message : 'Could not charge SWARM.' };
   }
@@ -182,7 +189,7 @@ export async function claimBlockWithMarker(
   // the block is moved to the next free land block instead of lost.
   addDeeds(ownerId, [{
     id: `marker:${cx}:${cz}:${claim.claimedAt}`,
-    cx, cz, claimedAt: claim.claimedAt, priceSwarm: BLOCK_PRICE_SWARM,
+    cx, cz, claimedAt: claim.claimedAt, priceSwarm: price,
   }]);
   const kept = recordLocalLandClaims([claim], deps.now());
   if (kept.length === 0) {
@@ -215,6 +222,8 @@ export interface LandDeed {
   legacyPlotId?: string;
   /** Times this deed has been moved. */
   moves?: number;
+  /** Bought from another player: the signature of the payment (`landSales.ts`). */
+  payment?: string;
 }
 
 const DEEDS_KEY = 'brain-land-deeds-v1';
@@ -237,12 +246,26 @@ function saveDeeds(ownerId: string, deeds: LandDeed[]): void {
   try { globalThis.localStorage?.setItem(deedsKey(ownerId), JSON.stringify(deeds)); } catch { /* storage blocked */ }
 }
 
+/** Deeds for blocks just bought from another player. */
+export function addPurchaseDeeds(
+  ownerId: string, blocks: readonly { cx: number; cz: number }[], sale: { payment: string; paidAt: number; priceSwarm: number },
+): void {
+  addDeeds(ownerId, blocks.map(({ cx, cz }) => ({
+    id: `sale:${sale.payment}:${cx}:${cz}`,
+    cx, cz, claimedAt: sale.paidAt, priceSwarm: sale.priceSwarm / blocks.length, payment: sale.payment,
+  })));
+}
+
 /** Write one deed back by id against current storage (never a stale snapshot). */
 function updateDeed(ownerId: string, deed: LandDeed): void {
   const deeds = loadDeeds(ownerId);
   const i = deeds.findIndex((d) => d.id === deed.id);
   if (i >= 0) deeds[i] = deed; else deeds.push(deed);
   saveDeeds(ownerId, deeds);
+}
+
+function dropDeed(ownerId: string, id: string): void {
+  saveDeeds(ownerId, loadDeeds(ownerId).filter((d) => d.id !== id));
 }
 
 function addDeeds(ownerId: string, add: LandDeed[]): void {
@@ -253,7 +276,7 @@ function addDeeds(ownerId: string, add: LandDeed[]): void {
 }
 
 function heldBy(cx: number, cz: number, ownerId: string): boolean {
-  return getLandClaim(cx, cz)?.ownerId === ownerId;
+  return holdingAt(cx, cz)?.ownerId === ownerId;
 }
 
 /**
@@ -288,6 +311,9 @@ let reconciling = false;
  *   1. claim its own block again with its claim time (wins if no earlier
  *      claim exists there and it is not water), else
  *   2. move it to the nearest free land block and claim that, now.
+ * Land the owner sold is no longer theirs to keep, so its deed goes. Land
+ * they bought is moved only once their payment is in a block and the land
+ * still isn't theirs: someone else's payment came first.
  * Returns how many deeds were moved. A locked key just waits.
  */
 export async function reconcileDeeds(
@@ -303,8 +329,17 @@ export async function reconcileDeeds(
     const taken = new Set<string>();
     for (const deed of deeds) {
       if (heldBy(deed.cx, deed.cz, ownerId) && !isWater(deed.cx, deed.cz)) continue;
+      const sold = soldBy(deed.cx, deed.cz, ownerId);
+      if (sold) {
+        if (sold === 'settled') dropDeed(ownerId, deed.id);
+        continue;
+      }
+      if (deed.payment) {
+        const spot = saleSpot(deed.payment);
+        if (!spot || spot === 'pending') continue;
+      }
       // 1. Our own spot, at our own claim time.
-      if (!isWater(deed.cx, deed.cz)) {
+      if (!deed.payment && !isWater(deed.cx, deed.cz)) {
         const signed = await signAs(deps, ownerId, [{
           cx: deed.cx, cz: deed.cz, claimedAt: deed.claimedAt, priceSwarm: deed.priceSwarm,
         }]);
@@ -323,6 +358,7 @@ export async function reconcileDeeds(
         deed.cx = spot.cx;
         deed.cz = spot.cz;
         deed.claimedAt = at;
+        delete deed.payment;
         deed.moves = (deed.moves ?? 0) + 1;
         // Persist each move at once, so an early exit (locked key) or a
         // purchase made meanwhile can never be overwritten or replayed.
@@ -403,7 +439,7 @@ export async function migrateLegacyPlots(
 
 function listLandClaimsCount(ownerId: string): number {
   let n = 0;
-  for (const c of listLandClaims()) if (c.ownerId === ownerId) n += 1;
+  for (const c of listHoldings()) if (c.ownerId === ownerId) n += 1;
   return n;
 }
 
