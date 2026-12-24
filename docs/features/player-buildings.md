@@ -23,6 +23,11 @@ turns red and says why. The same check runs when you place, when you finish the 
 piece. Pieces built before this rule stay where they are; their owner can remove them, or move them onto
 owned land. Tools and other carried things may be put down anywhere.
 
+Deleting a Trading Stand loses nothing it held. Its stock, SWARM, Credits and tokens stay on the ledger, and
+the next stand its owner builds, anywhere, opens with exactly what was left (`tradingStand/standVaults.ts`).
+Delete two and build two, and both come back, the last one deleted first. A stand that has already been
+stocked or funded keeps its own goods, so a deleted stand's stock waits for the next new one.
+
 A Fire Pit may also go on free ground, where it lasts 3 in-game days (see [fire pits](fire-pits.md)).
 
 ## Building
