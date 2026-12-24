@@ -1,4 +1,5 @@
 // Profile Token NFT Image System - Lock images as collectible NFTs
+import { networkIso } from "@/lib/time/networkStamp";
 import { generateTransactionId, generateTokenId } from "./crypto";
 import { getSwarmChain } from "./chain";
 import type { SwarmTransaction, NFTMetadata } from "./types";
@@ -83,7 +84,7 @@ export async function createProfileTokenNFTImage(params: {
     to: params.userId,
     amount: params.tokensToLock,
     tokenId: nftId,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
     signature: "",
     publicKey: params.userId,
     nonce: Date.now(),

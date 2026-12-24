@@ -17,6 +17,7 @@
  * escrow lands in Phase 2.
  */
 
+import { networkIso } from "@/lib/time/networkStamp";
 import type {
   CoinListing,
   CoinListingStatus,
@@ -220,7 +221,7 @@ function recordMarketTx(
     to: params.to,
     amount: params.amount ?? 0,
     tokenId: params.listing.coinId,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
     signature: "",
     publicKey: params.from,
     nonce: Date.now(),

@@ -18,6 +18,7 @@
  *   - Creator tokens: 10:1 to SWARM (TOKEN_TO_SWARM_RATIO)
  */
 
+import { networkIso } from "@/lib/time/networkStamp";
 import { getAll, get, put } from "../store";
 import { validateMineHealth } from "./mineHealthValidator";
 import { generateTransactionId } from "./crypto";
@@ -315,7 +316,7 @@ export async function lockPost(
     from: userId,
     to: "community-pool",
     amount: WALLED_POST_SWARM_FEE,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
     signature: "",
     publicKey: userId,
     nonce: Date.now(),
@@ -536,7 +537,7 @@ export async function unlockPost(
     to: lock.creatorId,
     amount: paymentInUserAsset,
     tokenId: paymentAsset.id,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
     signature: "",
     publicKey: userId,
     nonce: Date.now(),
@@ -610,7 +611,7 @@ export async function extractWalledPostPayments(
     from: lock.coinId,
     to: userId,
     amount: extractTx.amount,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
     signature: "",
     publicKey: userId,
     nonce: Date.now(),

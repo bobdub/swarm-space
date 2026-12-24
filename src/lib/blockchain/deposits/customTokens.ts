@@ -1,4 +1,5 @@
 /** Native custom-token inventory, historical ledger reads and cold-key withdrawals. */
+import { networkNow } from "@/lib/time/networkClock";
 import { isDepositSynced, markDepositsSynced, connectedPeerCount } from "./depositSync";
 import { getSwarmChain } from "../chain";
 import { generateTransactionId } from "../crypto";
@@ -193,7 +194,7 @@ export function syncCustomTokenDeposits(userId: string, tokenRefOrAddress: strin
     const { wallet, address: signer } = await deriveColdKey(userId);
     if (signer.toLowerCase() !== address) throw new Error("This receiving address does not match your unlocked wallet.");
     const cumulative = flows.inflow + units;
-    const at = Date.now();
+    const at = networkNow();
     const tx: SwarmTransaction = {
       id: `token-sync:${ref}:${address}:${cumulative}`, type: "external_deposit", from: address, to: userId,
       amount, chainId: "SWARM", timestamp: new Date(at).toISOString(), publicKey: address, nonce: at, fee: 0,
@@ -243,7 +244,7 @@ export async function withdrawCustomToken(p: { swarmId: string; token: CustomTok
   const txHash = await sendColdKeyTokenTransfer({
     wallet, tokenAddress: token.address, symbol: token.symbol, to, units, network,
   });
-  const at = Date.now();
+  const at = networkNow();
   const currency = tokenCurrency(ref);
   const tx: SwarmTransaction = {
     id: generateTransactionId(), type: "external_withdraw", from: swarmId, to,

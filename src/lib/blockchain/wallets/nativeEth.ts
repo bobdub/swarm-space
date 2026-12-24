@@ -13,6 +13,7 @@
  * lowers what the address holds, so it can delay crediting a later ETH deposit
  * but never credits ETH that is not there.
  */
+import { networkNow } from "@/lib/time/networkClock";
 import { formatUnits, getAddress, isAddress, parseUnits, verifyMessage, type FallbackProvider } from "ethers";
 import type { SwarmTransaction } from "../types";
 import { ethereumFallbackProvider } from "./ethereumRpc";
@@ -195,7 +196,7 @@ export async function syncNativeEthDeposits(userId: string): Promise<number> {
   const { wallet, address: signer } = await deriveColdKey(userId);
   if (signer.toLowerCase() !== address) throw new Error("This receiving address does not match your unlocked wallet.");
   const cumulative = flows.inflow + credit;
-  const at = Date.now();
+  const at = networkNow();
   const tx: SwarmTransaction = {
     id: `eth-sync:${address}:${cumulative}`, type: "external_deposit", from: address, to: userId,
     amount: ethAmount(credit), chainId: "SWARM", timestamp: new Date(at).toISOString(),
@@ -232,7 +233,7 @@ export async function withdrawNativeEth(p: { userId: string; to: string; amount:
     if (!receipt || receipt.status !== 1) throw new Error("Ethereum rejected the transfer. Nothing was debited.");
     const units = value + receipt.gasUsed * (receipt.gasPrice ?? gasPrice);
     const hash = sent.hash.toLowerCase();
-    const at = Date.now();
+    const at = networkNow();
     const tx: SwarmTransaction = {
       id: `eth-withdraw:${hash}`, type: "external_withdraw", from: p.userId, to: to.toLowerCase(),
       amount: ethAmount(units), chainId: "SWARM", timestamp: new Date(at).toISOString(),

@@ -3,6 +3,7 @@
  * MetaMask self-transfers on Ethereum mainnet, then signs a claim that the SWARM
  * chain records. Coins stay in the user's MetaMask.
  */
+import { networkNow } from "@/lib/time/networkClock";
 import { verifyMessage } from "ethers";
 import { getSwarmChain } from "../chain";
 import { generateTransactionId } from "../crypto";
@@ -63,7 +64,7 @@ export async function depositEth(params: { swarmId: string; amount: number }): P
     { from: link.address, to: link.address, value: ethToWeiHex(amount), chainId: ETHEREUM_CHAIN_ID_HEX },
   ]));
   const observed = await readEthBalance(link.address);
-  const at = Date.now();
+  const at = networkNow();
   const claim = { type: "deposit", currency: ETH, swarmId, address: link.address, amount, txHash, reportedBalance: observed ?? before ?? 0, at };
   const message = `Swarm-Space ETH record\n${JSON.stringify(claim, Object.keys(claim).sort())}`;
   const signature = String(await requestMetaMask<string>("personal_sign", [message, link.address]));

@@ -4,6 +4,7 @@
  * linked MetaMask address; only that MetaMask key can sign it back. No RPC
  * server is involved — MetaMask is used purely as a signer.
  */
+import { networkNow } from "@/lib/time/networkClock";
 import { verifyMessage } from "ethers";
 import { getSwarmChain } from "../chain";
 import { generateTransactionId } from "../crypto";
@@ -27,7 +28,7 @@ async function signedMove(kind: "withdraw" | "deposit", swarmId: string, amount:
   await chain.whenReady();
   const source = kind === "withdraw" ? swarmId : link.address;
   if (chain.getBalance(source) < amount) throw new Error("Not enough SWARM for this move");
-  const at = Date.now();
+  const at = networkNow();
   const claim = { type: kind, currency: "SWARM", swarmId, address: link.address, amount: round8(amount), at };
   const message = buildSwarmMoveMessage(claim);
   const signature = String(await requestMetaMask<string>("personal_sign", [message, link.address]));

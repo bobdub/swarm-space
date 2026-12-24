@@ -2031,3 +2031,8 @@ After tending: the village stands on its own fenced plot on the east meadow, abo
 Before tending: the caretaker saw a coin test fail some days and pass on others, and asked that the network clock be checked before anyone gave it more time. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: the clock was not at fault: the same block takes the same work in either time zone. The tests were digging real coins at the live difficulty, a matter of luck each time, and resting two thirds of the while. They now dig shallow ones, and what used to take over a minute takes about a second. Boundary, stated plainly: only the tests changed; the live difficulty is still four, and a test now says so.
+
+## December 24, 2026 — One clock for what we give and gather
+Before tending: the caretaker asked why anything still leaned on time zones when the mesh keeps a clock of its own. Blocks already followed it; payments, honey and the daily score did not. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: every payment and Credits record is stamped from the network clock, and honey, the daily score and the daily Credits limits turn over at one instant for everyone. Boundary, stated plainly: that day is twenty-four hours from the epoch, not the village's own, which lasts about three and a half hours and would have paid seven times the honey. In New Zealand's summer it turns at one in the afternoon. Entries made before today keep the time they were given.

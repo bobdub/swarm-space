@@ -14,6 +14,7 @@
  * back from the ledger (mined blocks plus this device's unmined entries),
  * so a bought tool stays bought on every device that has the chain.
  */
+import { networkIso } from "@/lib/time/networkStamp";
 import { CREDIT_TO_SWARM_RATIO, type SwarmBlock, type SwarmTransaction } from '@/lib/blockchain/types';
 import { spotCreditsPerSwarm, type MarketVaultState } from '@/lib/blockchain/marketVaultPricing';
 import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
@@ -112,7 +113,7 @@ export async function buyTool(userId: string, prefabId: string, currency: ToolPu
     const chain = await readyChain();
     chain.addTransaction({
       id: generateTransactionId(), type: 'custom_token_transfer', from: userId, to: COMMUNITY_POOL, amount: quote.credits,
-      timestamp: new Date().toISOString(), signature: '', publicKey: userId, nonce: Date.now(), fee: 0,
+      timestamp: networkIso(), signature: '', publicKey: userId, nonce: Date.now(), fee: 0,
       meta: { currency: VAULT_CREDITS_CURRENCY, ...meta },
     });
   }

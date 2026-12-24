@@ -2,11 +2,8 @@ import "fake-indexeddb/auto";
 import { describe, it, expect } from "vitest";
 import { ab2b64Yielding, LARGE_WORK_SLICE_BYTES } from "../torrentSwarm.standalone";
 
-function wholeBase64(bytes: Uint8Array): string {
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-  return btoa(binary);
-}
+/** Node's own encoder: independent of the code under test, and far faster than jsdom's btoa. */
+const wholeBase64 = (bytes: Uint8Array): string => Buffer.from(bytes).toString("base64");
 
 describe("large-file base64 without one long task", () => {
   it("matches whole-buffer base64 exactly, whatever the length", async () => {
