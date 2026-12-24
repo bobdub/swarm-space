@@ -13,8 +13,10 @@
  *   - any other name prefers a remaining plot by hash.
  * Two villagers never share a plot: as each joins the village
  * (`settleHome`, oldest first) it steps on to the next free plot when its
- * preferred one is taken, and it keeps that plot until it leaves. There
- * are more plots than villagers (`NPC_CAP`).
+ * preferred one is taken, and it keeps that plot until it leaves: the
+ * plot is saved with it (`Npc.homePlot`), so its house stays put when a
+ * neighbour's falls free. With the starters' plots kept for them, there is
+ * still one for every other villager there can be (`NPC_CAP`).
  * The returned spot is the villager's door step; the hut stands
  * HUT_SETBACK_M further out (`villageHomes.ts`).
  */
@@ -28,7 +30,7 @@ export { HUT_SETBACK_M };
 /** Door-step rings (m from the village circle) and evenly spaced plots on each. */
 const RINGS: ReadonlyArray<{ r: number; n: number }> = [
   { r: 18, n: 12 },
-  { r: 30, n: 18 },
+  { r: 30, n: 22 },
 ];
 
 export interface HomePlot {
@@ -72,16 +74,24 @@ const CHILD_NAME = /^[^-]+-([0-9a-z]+)$/;
 /** Plots of the villagers living here now, by name. */
 const _settled = new Map<string, number>();
 
-/** Give a villager joining the village its plot: the one it prefers, or the next free one. */
-export function settleHome(name: string): void {
-  if (_settled.has(name)) return;
+/**
+ * Give a villager joining the village its plot: the one it had before
+ * (`saved`), else the one it prefers, else the next free one.
+ */
+export function settleHome(name: string, saved?: number): number {
+  const has = _settled.get(name);
+  if (has !== undefined) return has;
   const starters = starterPlots();
   const taken = new Set([...starters.values(), ..._settled.values()]);
   const n = homePlots().length;
   let i = preferredPlot(name);
   // A starter's plot is kept for it, whether or not it is alive.
-  if (!starters.has(name)) for (let k = 0; k < n && taken.has(i); k++) i = (i + 1) % n;
+  if (!starters.has(name)) {
+    if (saved !== undefined && homePlots()[saved] && !taken.has(saved)) i = saved;
+    for (let k = 0; k < n && taken.has(i); k++) i = (i + 1) % n;
+  }
   _settled.set(name, i);
+  return i;
 }
 
 /** Free the plot of a villager that died or left. */

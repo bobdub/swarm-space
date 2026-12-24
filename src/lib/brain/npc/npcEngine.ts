@@ -94,6 +94,8 @@ export interface SpawnArgs {
   ageYears?: number;
   /** Original birth time (ISO), when restoring a saved villager. */
   bornAt?: string;
+  /** Home plot it already had, when restoring a saved villager. */
+  homePlot?: number;
 }
 
 export type SpawnResult =
@@ -131,6 +133,7 @@ export function spawnNpc(args: SpawnArgs): SpawnResult {
       ? args.ageYears
       : 0,
     bornAt: args.bornAt ?? new Date().toISOString(),
+    homePlot: args.homePlot,
   };
 
   const result = register(npc);

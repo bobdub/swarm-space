@@ -282,4 +282,35 @@ describe('home plots', () => {
     syncVillageHomes([], later);
     _resetRegistryForTest();
   });
+
+  it('has a plot for every villager even when no starter is left', async () => {
+    const { settleHome, vacateHome } = await import('../villageHomeSlots');
+    const { NPC_CAP } = await import('../npcTypes');
+    const names = Array.from({ length: NPC_CAP }, (_, i) => `AB-${(9_000 + i * 3).toString(36)}`);
+    const plots = names.map((n) => settleHome(n));
+    expect(new Set(plots).size).toBe(NPC_CAP);
+    names.forEach(vacateHome);
+  });
+
+  it('keeps a restored villager on its plot after the neighbour who wanted it died', async () => {
+    const { homePlotIndex, settleHome, vacateHome } = await import('../villageHomeSlots');
+    const { spawnNpc, despawnNpc } = await import('../npcEngine');
+    _resetRegistryForTest();
+    const first = 'AB-255s';
+    const wanted = settleHome(first);
+    // Another child that prefers the same plot, and so was moved on.
+    const second = Array.from({ length: 200 }, (_, i) => `CB-${(9_000 + i).toString(36)}`)
+      .find((n) => homePlotIndex(n) === wanted)!;
+    const born = spawnNpc({ name: second, sex: 'male', anchorPeerId: 'swarm-shared-village', seed: 'x' });
+    if (!born.ok) throw new Error('spawn failed');
+    const saved = born.npc.homePlot;
+    expect(saved).not.toBe(wanted);
+    // The page closes; the first child is gone when it opens again.
+    despawnNpc(born.npc.id);
+    vacateHome(first);
+    const back = spawnNpc({ name: second, sex: 'male', anchorPeerId: 'swarm-shared-village', seed: 'x', homePlot: saved });
+    expect(back.ok && back.npc.homePlot).toBe(saved);
+    expect(homePlotIndex(second)).toBe(saved);
+    if (back.ok) despawnNpc(back.npc.id);
+  });
 });

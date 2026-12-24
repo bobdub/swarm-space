@@ -50,7 +50,7 @@ export function register(npc: Npc): RegisterResult {
   if (_npcs.size >= NPC_CAP) return { ok: false, reason: 'cap-reached' };
   if (!isSeedUnique(npc.seed)) return { ok: false, reason: 'duplicate-personality' };
   _npcs.set(npc.id, npc);
-  settleHome(npc.name); // one home plot each, never shared
+  npc.homePlot = settleHome(npc.name, npc.homePlot); // one home plot each, never shared
   notify();
   return { ok: true, npc };
 }
