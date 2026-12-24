@@ -138,3 +138,9 @@ December 19, 2026: 16 focused test files / 109 tests passed for Q Encryption, Bu
 ## Historical audit
 
 Roadmap audit (December 13, 2026): 15 focused test files / 87 checks passed. Deposit success is also user-confirmed; no app behavior changed. Remaining live mining/payout and guest-contact tasks above are not implied complete by deposit verification.
+
+## Digging
+- [x] Dig and fill only on claimed land, real holes with Climb out, salt marks, tool by depth.
+- [ ] Inside of holes looks very dark in a private test view.
+- [ ] Check holes, Climb out and salt marks in the Brain on a real device.
+
