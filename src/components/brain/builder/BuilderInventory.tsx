@@ -48,6 +48,7 @@ import { costToTake } from '@/lib/world/craftedTools';
 import { ownsTool, TOOL_PURCHASE_EVENT } from '@/lib/world/toolPurchases';
 import { subscribeMintedPrefabs, type MintedRecord } from '@/lib/remix/mintedPrefabsStore';
 import { subscribeForgedTools, type ForgedToolRecord } from '@/lib/brain/toolMintStore';
+import { PrefabIcon } from '@/components/world/PrefabIcon';
 import { LabPictureThumb } from '@/components/world/LabPictureView';
 import { pictureOfPrefab } from '@/lib/world/labPicture';
 import { ownsAnyWall, setPictureInHand } from '@/lib/world/pictureHanging';
@@ -521,14 +522,7 @@ function InventoryTile({
     >
       {picture ? (
         <LabPictureThumb picture={picture} className="h-9 w-auto max-w-full rounded-sm border border-white/15" />
-      ) : <span
-        aria-hidden="true"
-        className="h-9 w-9 rounded-md border border-white/15"
-        style={{
-          background: prefab.color,
-          boxShadow: `0 0 14px -4px ${prefab.color}`,
-        }}
-      />}
+      ) : <PrefabIcon prefab={prefab} className="h-9 w-9" />}
       <span className="w-full truncate text-[12px] font-medium">{prefab.label}</span>
       <span className="w-full text-[10px] leading-tight text-muted-foreground">
         {picture ? 'Hang on a wall' : priceLine}

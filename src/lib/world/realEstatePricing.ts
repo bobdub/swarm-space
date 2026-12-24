@@ -76,7 +76,7 @@ export const FACTOR_LABELS: Record<FactorId, string> = {
   scarcity: 'Land taken',
   bar: 'Near a bar',
   jetty: 'Near a jetty',
-  village: 'Near the village',
+  village: 'Near the centre',
   local: 'Neighbourhood',
   structures: 'Buildings on it',
   mining: 'Holes to fill',

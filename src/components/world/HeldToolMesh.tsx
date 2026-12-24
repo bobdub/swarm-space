@@ -20,12 +20,16 @@ import { getFishing } from '@/lib/brain/sea/fishing';
 import { handFloat, isFishingRod } from '@/lib/brain/sea/handRod';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { waterLevelAt } from '@/lib/brain/waterLevel';
+import { BUCKET_GRIP_Y, BucketModel, isBucket } from '@/components/world/BucketModel';
 import { FishingRodModel, ROD_TIP_M } from '@/components/world/FishingRodModel';
 import { subscribeSwingFx } from '@/lib/world/swingFxBus';
 
 interface Props {
   selfId?: string;
 }
+
+/** Under a metre from the eye, a full-size bucket would hide the ground. */
+const BUCKET_CLOSE_SCALE = 0.5;
 
 export function HeldToolMesh({ selfId }: Props) {
   const [held, setHeld] = useState<HeldTool | null>(() => getHeldTool());
@@ -97,7 +101,12 @@ export function HeldToolMesh({ selfId }: Props) {
     // i.e. permanently off-screen.
     const bob = Math.sin(performance.now() / 900) * 0.03;
     const OUT = 0.78;   // forward from the eye
-    const SIDE = 0.16;  // to the right hand (portrait fov is narrow)
+    // To the right hand (portrait fov is narrow). Seen over the shoulder, a
+    // bucket goes wider still, or the avatar's own head hides it; close up it
+    // is broader than a handle, so it sits further in.
+    const overShoulder = Math.hypot(camera.position.x - anchor[0], camera.position.y - anchor[1], camera.position.z - anchor[2]) > 1;
+    const bucket = isBucket(held?.prefabId);
+    const SIDE = bucket ? (overShoulder ? 0.42 : 0.11) : 0.16;
     const DROP = 0.30 - bob;  // below eye line
     g.position.set(
       anchor[0] + fwd[0] * OUT + (rx / rLen) * SIDE - up[0] * DROP,
@@ -119,8 +128,15 @@ export function HeldToolMesh({ selfId }: Props) {
     if (p) {
       const dt = (performance.now() - swingStart.current) / 380;
       const swing = dt >= 0 && dt <= 1 ? Math.sin(dt * Math.PI) : 0;
-      p.rotation.x = -0.35 - swing * 1.5;
-      p.rotation.z = swing * 0.25;
+      if (bucket) {
+        p.scale.setScalar(overShoulder ? 1 : BUCKET_CLOSE_SCALE);
+        // Scoop: dip the mouth forward and bring it back up.
+        p.rotation.x = 0.3 - swing * 1.5;
+        p.position.set(0, -swing * 0.06, -swing * 0.18);
+      } else {
+        p.rotation.x = -0.35 - swing * 1.5;
+        p.rotation.z = swing * 0.25;
+      }
     }
   });
 
@@ -131,6 +147,17 @@ export function HeldToolMesh({ selfId }: Props) {
         <group ref={groupRef}><group ref={pivotRef}><RodInHand tipRef={tipRef} /></group></group>
         <RodLine tipRef={tipRef} />
       </>
+    );
+  }
+  if (isBucket(held.prefabId)) {
+    return (
+      <group ref={groupRef}>
+        <group ref={pivotRef}>
+          <group position={[0, -BUCKET_GRIP_Y * 0.5, 0]} rotation={[0, 0.35, 0]}>
+            <BucketModel raised glow={0.12} />
+          </group>
+        </group>
+      </group>
     );
   }
   const headColor = prefab.color;

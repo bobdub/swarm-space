@@ -18,7 +18,7 @@ held between 0.25× and 10× the base.
 | --- | --- |
 | Land taken | `1 + 10 × owned / available`. Available is `BUILDABLE_BLOCKS` (dry blocks on the planet, counted once) less those owned. A test counts it again. |
 | Near a bar, a jetty | Up to +60 % and +40 %, falling to about a third every 150 m over the ground. Player-built ones count. |
-| Near the village | Up to +80 %, falling to about a third every 250 m. |
+| Near the centre | From where the land grid starts, by the old bar (`landFaces()[0]`), not the NPC village. Up to +80 %, falling to about a third every 250 m. |
 | Neighbourhood | Claimed blocks within 60 m, each building counting as 12. From 12: Settlement (+15 %), 80: Town (+40 %), 300: City (+80 %). |
 | Buildings on it | House +50 %, bar +75 %, jetty +50 % on the blocks they cover; loose pieces +5 % each, up to +50 %. Trading Stands and tools do not count. |
 | Holes to fill | −10 % for each dig step in the block, −3 % for each in the blocks beside it. Nothing once the hole is filled level. |
