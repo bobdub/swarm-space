@@ -1,6 +1,7 @@
 // Creator Vault — Profile User Markets economy.
 // Splits every purchase 40/40/15/5, enforces the Buyback Ladder,
 // and lets the creator withdraw earnings.
+import { networkIso } from "@/lib/time/networkStamp";
 import { get, put, getAll } from "../store";
 // `get` is used by getCreatorVault below.
 import {
@@ -30,7 +31,7 @@ import { creatorVaultBacking } from "./creatorVaultBacking";
 const VAULT_STORE = "creatorVaults";
 
 function nowIso() {
-  return new Date().toISOString();
+  return networkIso();
 }
 
 function round6(n: number) {

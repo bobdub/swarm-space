@@ -1,3 +1,4 @@
+import { networkIso } from "@/lib/time/networkStamp";
 import { getCurrentUser, getCachedPrivateKey } from "@/lib/auth";
 import { getCreditBalance, tipUser, transferCredits, CREDIT_REWARDS } from "@/lib/credits";
 import { getSwarmChain } from "../chain";
@@ -158,7 +159,7 @@ export async function sendWalletTip(params: {
     const tx = await signWalletTip({
       id: crypto.randomUUID(), type: "wallet_tip", from: user.id, to: recipient.id,
       amount: params.amount, chainId: asset.chainId ?? "SWARM", tokenId: asset.tokenId,
-      timestamp: new Date().toISOString(), nonce: Date.now(), fee: 0,
+      timestamp: networkIso(), nonce: Date.now(), fee: 0,
       signature: "", publicKey: user.publicKey,
       meta: { assetId: asset.id, ticker: asset.ticker, creatorUserId: asset.creatorUserId ?? null,
         ...(asset.id === NATIVE_MINTME_ASSET_ID ? { currency: "MINTME", amountUnits: mintMeUnits(params.amount).toString() } : {}),

@@ -29,6 +29,7 @@
  * confirms it, not instantly.
  */
 
+import { networkIso } from "@/lib/time/networkStamp";
 import type { AccountMergedAttestation, Post } from "@/types";
 import type { SwarmTransaction } from "./types";
 import type { TipAsset } from "./wallets/tipRules";
@@ -208,7 +209,7 @@ export async function signMergeAttestation(input: {
     version: 1 as const,
     retiringId: input.retiringId,
     masterId: input.masterId,
-    timestamp: input.timestamp ?? new Date().toISOString(),
+    timestamp: input.timestamp ?? networkIso(),
     transfers: { ...input.transfers, txIds: [...input.transfers.txIds] },
   };
   const signature = await signBytes(input.privateKey, attestationPayload(unsigned));
@@ -246,7 +247,7 @@ export async function signMasterAck(input: {
     masterId: input.attestation.masterId,
     retiringId: input.attestation.retiringId,
     attestationSignature: input.attestation.signature,
-    timestamp: input.timestamp ?? new Date().toISOString(),
+    timestamp: input.timestamp ?? networkIso(),
   };
   const signature = await signBytes(input.privateKey, ackPayload(unsigned));
   return { ...unsigned, signerPublicKey: input.publicKey, signature };

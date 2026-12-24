@@ -1,4 +1,5 @@
 // Profile Token Hype System - Use profile tokens to hype posts
+import { networkIso } from "@/lib/time/networkStamp";
 import { getUserProfileTokenHoldings, saveProfileTokenHolding } from "./profileTokenBalance";
 import { generateTransactionId } from "./crypto";
 import { getSwarmChain } from "./chain";
@@ -77,7 +78,7 @@ export async function hypePostWithProfileTokens(params: {
     to: params.postAuthor,
     amount: params.amount,
     tokenId: params.tokenId,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
     signature: "",
     publicKey: params.userId,
     nonce: Date.now(),

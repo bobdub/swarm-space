@@ -19,6 +19,7 @@
  *      update made while offline, or while the recipient was offline, is
  *      delivered the moment a connection exists — no polling interval.
  */
+import { networkNow } from "@/lib/time/networkClock";
 import { isVaultDonationRecord } from "@/lib/blockchain/wallets/tipSignature";
 import type { CreditTransaction } from "@/types";
 import type { SwarmTransaction } from "@/lib/blockchain/types";
@@ -131,7 +132,7 @@ export class CreditGossip {
   private readonly storage: Pick<Storage, "getItem" | "setItem"> | null;
 
   constructor(private mesh: GossipMesh, private deps: CreditGossipDeps) {
-    this.now = deps.now ?? (() => Date.now());
+    this.now = deps.now ?? networkNow;
     this.storage = deps.storage === undefined ? safeLocalStorage() : deps.storage;
     this.load();
   }

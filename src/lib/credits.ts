@@ -1,4 +1,6 @@
 // Credits system implementation
+import { networkNow } from "@/lib/time/networkClock";
+import { epochDay, networkIso } from "@/lib/time/networkStamp";
 import { get, put, getAll } from "./store";
 import { CreditTransaction, CreditBalance, User, Post } from "@/types";
 import { recordPostCredit } from "./postMetrics";
@@ -318,7 +320,7 @@ export async function deductCredits(
     toUserId: "system",
     amount,
     type: "transfer",
-    createdAt: new Date().toISOString(),
+    createdAt: networkIso(),
     meta: {
       description: reason,
     },
@@ -407,7 +409,7 @@ export async function awardVaultCredits(userId: string, amount: number, reason: 
     toUserId: userId,
     amount,
     type: "transfer",
-    createdAt: new Date().toISOString(),
+    createdAt: networkIso(),
     meta: { description: reason },
   };
   await put("creditTransactions", transaction);
@@ -433,7 +435,7 @@ export async function awardGenesisCredits(userId: string): Promise<void> {
     toUserId: userId,
     amount: CREDIT_REWARDS.GENESIS_ALLOCATION,
     type: "earned_post",
-    createdAt: new Date().toISOString(),
+    createdAt: networkIso(),
     meta: {
       description: "Genesis allocation",
     },
@@ -467,7 +469,7 @@ export async function awardPostCredits(postId: string, userId: string): Promise<
     amount: CREDIT_REWARDS.POST_CREATE,
     type: "earned_post",
     postId,
-    createdAt: new Date().toISOString(),
+    createdAt: networkIso(),
   };
 
   await put("creditTransactions", transaction);
@@ -497,7 +499,7 @@ export async function awardPostCredits(postId: string, userId: string): Promise<
  */
 export async function awardCommentCredits(commentId: string, postId: string, userId: string): Promise<void> {
   // Check daily comment reward limit
-  const today = new Date().toISOString().split('T')[0];
+  const today = epochDay();
   const allTxs = await getAll<CreditTransaction>("creditTransactions");
   const todayCommentRewards = allTxs.filter(tx => 
     tx.toUserId === userId && 
@@ -520,7 +522,7 @@ export async function awardCommentCredits(commentId: string, postId: string, use
     amount: CREDIT_REWARDS.COMMENT_CREATE,
     type: "earned_post",
     postId,
-    createdAt: new Date().toISOString(),
+    createdAt: networkIso(),
     meta: {
       commentId,
       description: "Comment reward",
@@ -559,7 +561,7 @@ export async function awardHostingCredits(userId: string, bytesHosted: number): 
     toUserId: userId,
     amount,
     type: "earned_hosting",
-    createdAt: new Date().toISOString(),
+    createdAt: networkIso(),
     meta: {
       description: `Hosting ${bytesHosted} bytes`,
     },
@@ -600,7 +602,7 @@ export function awardTaskCredits(userId: string, amount: number, key: string, de
       toUserId: userId,
       amount,
       type: "earned_task",
-      createdAt: new Date().toISOString(),
+      createdAt: networkIso(),
       meta: { description },
     };
 
@@ -642,7 +644,7 @@ export async function awardAchievementCredits(params: AchievementCreditParams): 
     toUserId: params.userId,
     amount: params.amount,
     type: "achievement_reward",
-    createdAt: new Date().toISOString(),
+    createdAt: networkIso(),
     meta: {
       achievementId: params.achievementId,
       achievementSlug: params.achievementSlug,
@@ -698,7 +700,7 @@ export async function hymePost(postId: string, amount: number = CREDIT_REWARDS.H
 
   const burnAmount = Math.floor(amount * CREDIT_REWARDS.HYPE_BURN_PERCENTAGE);
   const postLoadAmount = amount - burnAmount;
-  const createdAt = new Date();
+  const createdAt = new Date(networkNow());
   const transaction: CreditTransaction = {
     id: crypto.randomUUID(),
     fromUserId: user.id,
@@ -848,7 +850,7 @@ async function executeCreditTransfer(
     toUserId,
     amount,
     type: kind,
-    createdAt: new Date().toISOString(),
+    createdAt: networkIso(),
     meta: message || mode === "account_merge"
       ? {
           ...(message ? { description: message } : {}),

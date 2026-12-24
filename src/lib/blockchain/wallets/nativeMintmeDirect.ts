@@ -1,6 +1,7 @@
 /** Direct MintMe ⇄ native wallet, no MetaMask: the user's own cold key
  * receives from any MintMe wallet and signs withdrawals; the network holds no key.
  */
+import { networkNow } from "@/lib/time/networkClock";
 import { getAddress, isAddress } from "ethers";
 import { getSwarmChain } from "../chain";
 import type { SwarmTransaction } from "../types";
@@ -38,12 +39,12 @@ export async function syncNativeMintMeDeposits(userId: string): Promise<number> 
   const { wallet, address: signer } = await deriveColdKey(userId);
   if (signer.toLowerCase() !== address) return 0;
   const cumulative = flows.synced + credit;
-  const at = Date.now();
+  const at = networkNow();
   const tx: SwarmTransaction = {
     id: `mintme-sync:${address}:${cumulative}`, type: "external_deposit", from: address, to: userId,
     amount: mintMeAmount(credit), chainId: "SWARM", timestamp: new Date(at).toISOString(),
     publicKey: address, signature: await wallet.signMessage(mintMeSyncMessage(userId, address, cumulative, credit)),
-    nonce: at, fee: 0,
+    nonce: Date.now(), fee: 0,
     meta: { currency: "MINTME", custody: NATIVE_MINTME_CUSTODY, custodyAddress: address, mode: "sync",
       cumulativeUnits: cumulative.toString(), amountUnits: credit.toString() },
   };
@@ -77,13 +78,13 @@ export async function withdrawNativeMintMe(p: { userId: string; to: string; amou
     if (!receipt || receipt.status !== 1) throw new Error("MintMe rejected the transfer. Nothing was debited.");
     const units = value + receipt.gasUsed * (receipt.gasPrice ?? gasPrice);
     const hash = sent.hash.toLowerCase();
-    const at = Date.now();
+    const at = networkNow();
     const tx: SwarmTransaction = {
       id: `mintme-withdraw:${hash}`, type: "external_withdraw", from: p.userId, to: to.toLowerCase(),
       amount: mintMeAmount(units), chainId: "SWARM", timestamp: new Date(at).toISOString(),
       publicKey: address.toLowerCase(),
       signature: await wallet.signMessage(mintMeWithdrawMessage(p.userId, address, hash, units)),
-      nonce: at, fee: 0,
+      nonce: Date.now(), fee: 0,
       meta: { currency: "MINTME", custody: NATIVE_MINTME_CUSTODY, custodyAddress: address.toLowerCase(), txHash: hash, amountUnits: units.toString() },
     };
     const deadline = Date.now() + 120_000;

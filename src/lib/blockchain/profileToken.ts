@@ -1,5 +1,6 @@
 // Creator Token Deployment on SWARM blockchain
 // One per account, 10,000 max supply; Credits OR SWARM fund the same market.
+import { networkIso } from "@/lib/time/networkStamp";
 import {
   CreatorToken,
   SwarmTransaction,
@@ -109,7 +110,7 @@ async function deployProfileTokenUnlocked(params: {
     to: params.userId,
     tokenId,
     amount: creatorSeed,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
     signature: "",
     publicKey: params.userId,
     nonce: Date.now(),
@@ -257,7 +258,7 @@ export async function mintProfileToken(params: {
     to: params.recipient,
     amount: params.amount,
     tokenId: token.tokenId,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
     signature: "",
     publicKey: params.userId,
     nonce: Date.now(),

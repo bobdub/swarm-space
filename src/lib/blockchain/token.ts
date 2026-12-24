@@ -1,4 +1,5 @@
 // SWARM Token Implementation
+import { networkIso } from "@/lib/time/networkStamp";
 import { SwarmTransaction, SwarmTokenBalance } from "./types";
 import { getSwarmChain } from "./chain";
 import { generateTransactionId } from "./crypto";
@@ -100,7 +101,7 @@ export async function transferSwarm(params: {
     from: params.from,
     to: params.to,
     amount: params.amount,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
     signature: "",
     publicKey: params.from,
     nonce: Date.now(),
@@ -181,7 +182,7 @@ export async function burnSwarm(params: {
     from: params.from,
     to: "0x0",
     amount: params.amount,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
     signature: "",
     publicKey: params.from,
     nonce: Date.now(),
