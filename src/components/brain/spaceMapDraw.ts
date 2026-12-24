@@ -32,8 +32,8 @@ function write(ctx: CanvasRenderingContext2D, text: string, x: number, y: number
   ctx.fillText(text, at, y);
 }
 
-/** On the edge, the way to something off the chart. */
-function pin(ctx: CanvasRenderingContext2D, p: ChartPoint, size: number, glyph: string, hue: number, label: string): void {
+/** On the edge, the way to something off the chart. Returns where the pin stands. */
+function pin(ctx: CanvasRenderingContext2D, p: ChartPoint, size: number, glyph: string, hue: number, label: string): [number, number] {
   const [x, y] = edgePin(p.x, p.ahead, size, 13);
   const turn = Math.atan2(-p.ahead, p.x);
   ctx.save();
@@ -50,6 +50,7 @@ function pin(ctx: CanvasRenderingContext2D, p: ChartPoint, size: number, glyph: 
   ctx.fillStyle = 'hsl(0, 0%, 96%)';
   ctx.fillText(glyph, x, y + 1);
   if (label) write(ctx, label, x, y + (y > size / 2 ? -15 : 15), size);
+  return [x, y];
 }
 
 export function drawSpaceChart(ctx: CanvasRenderingContext2D, chart: SpaceChart, size: number, range: number): void {
@@ -70,6 +71,7 @@ export function drawSpaceChart(ctx: CanvasRenderingContext2D, chart: SpaceChart,
     if (Math.hypot(s.x, s.ahead) > OVERHEAD) pin(ctx, s, size, SKY[s.id] ?? '✦', 48, '');
   }
 
+  const pinned: [number, number][] = [];
   // The lowest first, so that what is above lies over it.
   for (const w of [...chart.worlds].sort((a, b) => a.above - b.above)) {
     const look = WORLD[w.id];
@@ -77,7 +79,7 @@ export function drawSpaceChart(ctx: CanvasRenderingContext2D, chart: SpaceChart,
     const r = Math.max(5, w.radius * px);
     const off = Math.hypot(Math.max(0, Math.abs(x - mid) - mid), Math.max(0, Math.abs(y - mid) - mid)) > r;
     if (off) {
-      pin(ctx, w, size, look.glyph, look.hue, formatDistance(w.sight.metres));
+      pinned.push(pin(ctx, w, size, look.glyph, look.hue, formatDistance(w.sight.metres)));
       continue;
     }
     ctx.fillStyle = look.fill;
@@ -98,11 +100,23 @@ export function drawSpaceChart(ctx: CanvasRenderingContext2D, chart: SpaceChart,
     ctx.fillStyle = 'hsl(0, 0%, 96%)';
     if (x > 0 && x < size && y > 0 && y < size) ctx.fillText('🏠', x, y);
   }
-  // Your land: a flag on each piece, and the distance to the nearest.
+  // Your land: a flag on each piece, and the distance to the nearest, which is pinned to the edge when it is off the map.
   const far = (p: ChartPoint) => Math.hypot(p.x, p.ahead, p.above);
   [...chart.land].sort((a, b) => far(a) - far(b)).forEach((p, i) => {
     const [x, y] = at(p);
-    if (x < 0 || x > size || y < 0 || y > size) return;
+    if (x < 0 || x > size || y < 0 || y > size) {
+      if (i > 0) return;
+      // From far off, land lies the same way as its world: the flag goes beside that pin, not over it.
+      const [ex, ey] = edgePin(p.x, p.ahead, size, 13);
+      const by = pinned.find(([wx, wy]) => Math.hypot(wx - ex, wy - ey) < 26);
+      if (!by) { pin(ctx, p, size, '🚩', 130, formatDistance(far(p))); return; }
+      ctx.font = '12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'hsl(0, 0%, 96%)';
+      ctx.fillText('🚩', by[0] + (by[0] > mid ? -18 : 18), by[1]);
+      return;
+    }
     ctx.font = '12px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';

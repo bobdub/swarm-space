@@ -27,7 +27,7 @@ claims, signatures, fences, signs and roads are the same records as at home. Wha
 - Directions and points of a block are in its own world's frame. `landUnder` says which world a point of the scene is
   over, and `gridToWorldPoint` takes a block out into the scene.
 - They have no water, so every block can be owned.
-- The space map shows a flag on each piece of your land, with the distance to the nearest.
+- The space map shows a flag on each piece of your land, with the distance to the nearest. When the nearest is off the map, its flag is pinned to the edge, or beside the pin of its own world when both lie the same way.
 - Nothing can be built, dug or put down there yet (`offEarth.ts`): pieces are kept by their place on the Earth.
 
 ## Known boundaries
