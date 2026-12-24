@@ -47,7 +47,8 @@ import {
   clearPendingCast,
   type PendingCast,
 } from '@/lib/world/assetCaster';
-import { listPlacements } from '@/lib/world/worldPlacementsStore';
+import { ownsPendingBuild } from '@/lib/world/buildOwnership';
+import { getActiveUniverse, listPlacements } from '@/lib/world/worldPlacementsStore';
 import { listPendingBuilds } from '@/lib/world/pendingBuildsStore';
 import { placementLocalDir } from '@/lib/world/placementController';
 import { toast } from 'sonner';
@@ -62,6 +63,8 @@ import { EarthLocalGroup, JettyMesh } from '@/components/brain/sea/JettyMesh';
 import { getBuilderTopView } from '@/lib/brain/builderCameraStore';
 
 const RAYCAST_RADIUS = EARTH_RADIUS + 1.2;
+/** Off the Earth the click catcher is this much (m) wider than the world. */
+const CATCHER_OVER_M = 80;
 const SURFACE_CLEARANCE = 0.03;
 /** How far (m) from the camera the pointer may pick a spot. */
 const PICK_REACH_M = 200;
@@ -221,7 +224,7 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
   const builtPieces = (world: LandWorldId): StandingPiece[] => [
     ...listPlacements().flatMap((r) => (r.world === world && r.placementId !== movingId && r.localNormal && r.localForward
       ? [{ prefabId: r.prefabId, normal: r.localNormal, forward: r.localForward }] : [])),
-    ...listPendingBuilds().flatMap((r) => (r.world === world
+    ...listPendingBuilds().flatMap((r) => (r.world === world && ownsPendingBuild(r, selfId, getActiveUniverse())
       ? [{ prefabId: r.prefabId, ...pieceFrame(r.localDir, r.yaw, world).frame }] : [])),
   ].flatMap(({ prefabId, normal, forward }) => {
     const size = isLandBoundPiece(prefabId) && getPrefab(prefabId);
@@ -472,9 +475,10 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
     if (sphereRef.current) {
       const world = worldRef.current;
       sphereRef.current.position.set(...earthLocalPointToWorld(landWorldFrame(world, pose).origin, pose));
-      // Off the Earth it lies under the lowest ground, for the clicks of
-      // anyone standing in a crater.
-      sphereRef.current.scale.setScalar(world === 'earth' ? 1 : (worldRadius(world) - 8) / RAYCAST_RADIUS);
+      // Off the Earth it goes round the ground and whoever stands on it, and
+      // is felt from inside: under these hills and valleys, a sphere below the
+      // ground would miss every click towards the horizon.
+      sphereRef.current.scale.setScalar(world === 'earth' ? 1 : (worldRadius(world) + CATCHER_OVER_M) / RAYCAST_RADIUS);
       sphereRef.current.visible = !!cast;
     }
     if (ghostRef.current) {
@@ -588,18 +592,21 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
 
   if (!cast) return null;
 
-  const writeHit = (e: ThreeEvent<PointerEvent>, isPositioned: boolean) => {
-    // The invisible shell sits below the lifted land, so its own hit point
-    // lands well past the cursor. March to the ground the player sees; a ray
-    // that meets none (sky, horizon) leaves the ghost where it is.
+  // The invisible shell isn't the ground, so its own hit point lands well
+  // off the cursor. March to the ground the player sees.
+  const groundHit = (e: ThreeEvent<PointerEvent>): Vec3 | null => {
     const { origin, direction } = e.ray;
-    const hit = rayHitGround(
+    return rayHitGround(
       [origin.x, origin.y, origin.z],
       [direction.x, direction.y, direction.z],
       PICK_REACH_M,
       getEarthPose(),
       worldRef.current,
     );
+  };
+  const writeHit = (e: ThreeEvent<PointerEvent>, isPositioned: boolean) => {
+    // A ray that meets no ground (sky, horizon) leaves the ghost where it is.
+    const hit = groundHit(e);
     if (!hit) return;
     const snapped = snapLocalDirToGrid(worldHitToLocalDir(hit));
     targetDirRef.current = snapped;
@@ -637,6 +644,8 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
   };
   commitRef.current = commitCast;
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
+    // Off the Earth the catcher fills the sky too, and that is no place to put anything.
+    if (worldRef.current !== 'earth' && !groundHit(e)) return;
     e.stopPropagation();
     draggingRef.current = true;
     pressStartRef.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY };
@@ -686,7 +695,7 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
         onPointerUp={handlePointerUp}
       >
         <sphereGeometry args={[RAYCAST_RADIUS, 48, 32]} />
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
       <group ref={ghostRef} visible={!!cast.hitPoint}>
         {ghostMesh}
