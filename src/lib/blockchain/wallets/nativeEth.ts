@@ -201,7 +201,7 @@ export async function syncNativeEthDeposits(userId: string): Promise<number> {
     id: `eth-sync:${address}:${cumulative}`, type: "external_deposit", from: address, to: userId,
     amount: ethAmount(credit), chainId: "SWARM", timestamp: new Date(at).toISOString(),
     publicKey: address, signature: await wallet.signMessage(ethSyncMessage(userId, address, cumulative, credit)),
-    nonce: at, fee: 0,
+    nonce: Date.now(), fee: 0,
     meta: { currency: "ETH", custody: NATIVE_ETH_CUSTODY, custodyAddress: address, mode: "sync", network: "ethereum",
       cumulativeUnits: cumulative.toString(), amountUnits: credit.toString() },
   };
@@ -238,7 +238,7 @@ export async function withdrawNativeEth(p: { userId: string; to: string; amount:
       id: `eth-withdraw:${hash}`, type: "external_withdraw", from: p.userId, to: to.toLowerCase(),
       amount: ethAmount(units), chainId: "SWARM", timestamp: new Date(at).toISOString(),
       publicKey: address.toLowerCase(), signature: await wallet.signMessage(ethWithdrawMessage(p.userId, address, hash, units)),
-      nonce: at, fee: 0,
+      nonce: Date.now(), fee: 0,
       meta: { currency: "ETH", custody: NATIVE_ETH_CUSTODY, custodyAddress: address.toLowerCase(), network: "ethereum", txHash: hash, amountUnits: units.toString() },
     };
     const deadline = Date.now() + 120_000;

@@ -73,7 +73,7 @@ export async function depositEth(params: { swarmId: string; amount: number }): P
   const tx: SwarmTransaction = {
     id: generateTransactionId(), type: "external_deposit", from: link.address, to: swarmId,
     amount: round8(amount), timestamp: new Date(at).toISOString(), signature, publicKey: link.address,
-    nonce: at, fee: 0, meta: { kind: "external_deposit", currency: ETH, address: link.address, txHash, claim, message, signature },
+    nonce: Date.now(), fee: 0, meta: { kind: "external_deposit", currency: ETH, address: link.address, txHash, claim, message, signature },
   };
   getSwarmChain().addTransaction(tx);
   try { window.dispatchEvent(new CustomEvent("blockchain-transaction", { detail: { id: tx.id } })); } catch { /* non-browser */ }

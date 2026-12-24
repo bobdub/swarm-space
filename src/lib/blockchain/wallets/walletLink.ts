@@ -122,7 +122,7 @@ export async function linkMetaMaskWallet(swarmId: string, signal?: AbortSignal):
     timestamp: new Date(at).toISOString(),
     signature: String(signature),
     publicKey: address.toLowerCase(),
-    nonce: at,
+    nonce: Date.now(),
     fee: 0,
     meta: {
       kind: "wallet_link",

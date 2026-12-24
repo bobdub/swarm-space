@@ -40,7 +40,7 @@ async function signedMove(kind: "withdraw" | "deposit", swarmId: string, amount:
     type: kind === "withdraw" ? "external_withdraw" : "external_deposit",
     from: source, to: kind === "withdraw" ? link.address : swarmId,
     amount: round8(amount), timestamp: new Date(at).toISOString(), signature, publicKey: link.address,
-    nonce: at, fee: 0, meta: { kind: `swarm_${kind}`, currency: "SWARM", address: link.address, claim, message, signature },
+    nonce: Date.now(), fee: 0, meta: { kind: `swarm_${kind}`, currency: "SWARM", address: link.address, claim, message, signature },
   };
   chain.addTransaction(tx);
   try { window.dispatchEvent(new CustomEvent("blockchain-transaction", { detail: { id: tx.id } })); } catch { /* non-browser */ }

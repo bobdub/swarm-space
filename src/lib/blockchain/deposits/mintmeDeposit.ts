@@ -87,7 +87,7 @@ export async function recordNativeMintMeCustody(params: {
     id: `mintme-custody:${txHash}`, type: "external_deposit", from, to: swarmId,
     amount: mintMeAmount(amountUnits), chainId: "SWARM", timestamp: new Date(at).toISOString(),
     publicKey: address, signature: await wallet.signMessage(mintMeCustodyMessage(swarmId, address, txHash, amountUnits)),
-    nonce: at, fee: 0,
+    nonce: Date.now(), fee: 0,
     meta: { currency: MINTME, custody: NATIVE_MINTME_CUSTODY, custodyAddress: address,
       txHash, amountUnits: amountUnits.toString() },
   };

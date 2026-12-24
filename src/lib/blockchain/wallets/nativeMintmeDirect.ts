@@ -44,7 +44,7 @@ export async function syncNativeMintMeDeposits(userId: string): Promise<number> 
     id: `mintme-sync:${address}:${cumulative}`, type: "external_deposit", from: address, to: userId,
     amount: mintMeAmount(credit), chainId: "SWARM", timestamp: new Date(at).toISOString(),
     publicKey: address, signature: await wallet.signMessage(mintMeSyncMessage(userId, address, cumulative, credit)),
-    nonce: at, fee: 0,
+    nonce: Date.now(), fee: 0,
     meta: { currency: "MINTME", custody: NATIVE_MINTME_CUSTODY, custodyAddress: address, mode: "sync",
       cumulativeUnits: cumulative.toString(), amountUnits: credit.toString() },
   };
@@ -84,7 +84,7 @@ export async function withdrawNativeMintMe(p: { userId: string; to: string; amou
       amount: mintMeAmount(units), chainId: "SWARM", timestamp: new Date(at).toISOString(),
       publicKey: address.toLowerCase(),
       signature: await wallet.signMessage(mintMeWithdrawMessage(p.userId, address, hash, units)),
-      nonce: at, fee: 0,
+      nonce: Date.now(), fee: 0,
       meta: { currency: "MINTME", custody: NATIVE_MINTME_CUSTODY, custodyAddress: address.toLowerCase(), txHash: hash, amountUnits: units.toString() },
     };
     const deadline = Date.now() + 120_000;
