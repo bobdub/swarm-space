@@ -781,6 +781,8 @@ export async function getCreditTransactions(userId: string): Promise<CreditTrans
 
 interface TransferOptions {
   message?: string;
+  /** The transfer's own id, when it belongs to a signed ledger record. */
+  id?: string;
 }
 
 async function ensureRecipientExists(userId: string): Promise<User> {
@@ -811,13 +813,16 @@ async function executeCreditTransfer(
   amount: number,
   kind: "transfer" | "tip",
   options?: TransferOptions,
-  mode: "standard" | "account_merge" = "standard",
+  mode: "standard" | "account_merge" | "land_sale" = "standard",
 ): Promise<CreditTransaction> {
   try {
     // An account merge sweeps the whole (possibly fractional) balance in one
     // signed-off handover, so the per-transfer cap and rate limit do not apply.
     if (mode === "account_merge") {
       if (!Number.isFinite(amount) || amount <= 0) throw new Error("Nothing to transfer");
+    } else if (mode === "land_sale") {
+      // The price is the seller's signed one; the tip caps would rule out most plots.
+      if (!Number.isSafeInteger(amount) || amount <= 0) throw new Error("Amount must be a whole number");
     } else {
       transferAmountSchema.parse(amount);
     }
@@ -840,12 +845,12 @@ async function executeCreditTransfer(
 
   await ensureRecipientExists(toUserId);
 
-  const rateLimitCheckpoint = mode === "account_merge" ? null : prepareTransferRateLimit(user.id, amount);
+  const rateLimitCheckpoint = mode !== "standard" ? null : prepareTransferRateLimit(user.id, amount);
 
   const message = sanitizeMessage(options?.message);
 
   const transaction: CreditTransaction = {
-    id: crypto.randomUUID(),
+    id: options?.id ?? crypto.randomUUID(),
     fromUserId: user.id,
     toUserId,
     amount,
@@ -959,6 +964,13 @@ export async function transferCreditsForAccountMerge(toUserId: string, amount: n
   const user = await getCurrentUser();
   if (!user) throw new Error("User not authenticated");
   return executeCreditTransfer(user, toUserId, amount, "transfer", options, "account_merge");
+}
+
+/** Pay for land in Credits, all of it to the seller (`world/realEstateMarket.ts`). */
+export async function transferCreditsForLandSale(toUserId: string, amount: number, options: TransferOptions & { id: string }): Promise<void> {
+  const user = await getCurrentUser();
+  if (!user) throw new Error("User not authenticated");
+  await executeCreditTransfer(user, toUserId, amount, "transfer", options, "land_sale");
 }
 
 export async function tipUser(toUserId: string, amount: number, options?: TransferOptions): Promise<void> {

@@ -311,6 +311,8 @@ export function fromChainTransaction(
 ): UnifiedHistoryEntry | null {
   // credit_sync only mirrors a Credits reward onto the chain; the Credits record is the movement.
   if (tx.type === "credit_sync") return null;
+  // So does land paid for in Credits: the ledger entry proves the sale, under the Credits record's own id.
+  if (tx.type === "custom_token_transfer" && tx.meta?.landSale) return null;
   if (tx.from !== userId && tx.to !== userId) return null;
   const direction: HistoryDirection =
     tx.to === userId || tx.from === "system" || tx.from.startsWith("bridge:") ? "in" : "out";

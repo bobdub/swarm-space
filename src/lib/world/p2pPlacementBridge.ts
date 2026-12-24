@@ -75,6 +75,9 @@ import {
   type LandClaim,
 } from '@/lib/world/landClaimsStore';
 import { acceptPeerPits, listSharedPits, startSharingPits } from '@/lib/world/sharedPits';
+import { attachListingGossip, acceptListingRecords, listListingRecords, type ListingRecord } from '@/lib/world/landListings';
+import { attachTransferGossip, listTransfers, type LandTransfer } from '@/lib/world/landSales';
+import { acceptPeerTransfers, startRealEstateMarket } from '@/lib/world/realEstateMarket';
 import { networkNow } from '@/lib/time/networkClock';
 import { installLandClaimRules } from '@/lib/world/boundaryMarker';
 import {
@@ -119,6 +122,10 @@ const LAND_SYNC_REQUEST = 'land:claims:sync-request';
 const LAND_SYNC_RESPONSE = 'land:claims:sync-response';
 /** Land claims are backfilled in pages so one message never gets huge. */
 const LAND_SYNC_PAGE = 500;
+/** Land for sale and land sold; also sent to whoever asks for the claims. */
+const LAND_LISTING_CHANNEL = 'land:listing';
+const LAND_TRANSFER_CHANNEL = 'land:transfer';
+const LAND_MARKET_PAGE = 50;
 const PIT_CHANNEL = 'land:pit';
 const PIT_SYNC_REQUEST = 'land:pits:sync-request';
 const PIT_SYNC_RESPONSE = 'land:pits:sync-response';
@@ -157,6 +164,7 @@ export function bootPlacementGossipBridge(): void {
   booted = true;
   // Every peer applies the same land rules (no claims on water).
   installLandClaimRules();
+  startRealEstateMarket();
 
   void (async () => {
     let mesh: {
@@ -226,6 +234,13 @@ export function bootPlacementGossipBridge(): void {
     // Land: signed single-block claims, so every peer agrees who owns what.
     attachLandClaimGossip((claim: LandClaim) => {
       try { mesh!.broadcast(LAND_CLAIM_CHANNEL, claim); } catch { /* noop */ }
+    });
+    // The land market: signed listings, and signed sales with their payment.
+    attachListingGossip((rec: ListingRecord) => {
+      try { mesh!.broadcast(LAND_LISTING_CHANNEL, rec); } catch { /* noop */ }
+    });
+    attachTransferGossip((sale: LandTransfer) => {
+      try { mesh!.broadcast(LAND_TRANSFER_CHANNEL, sale); } catch { /* noop */ }
     });
     // Holes: dug by the land's owner and signed, so everyone sees them.
     startSharingPits((pit) => {
@@ -399,11 +414,18 @@ export function bootPlacementGossipBridge(): void {
         for (let i = 0; i < list.length; i += LAND_SYNC_PAGE) {
           void mesh!.send(LAND_SYNC_RESPONSE, peerId, list.slice(i, i + LAND_SYNC_PAGE));
         }
+        for (const [channel, all] of [[LAND_LISTING_CHANNEL, listListingRecords()], [LAND_TRANSFER_CHANNEL, listTransfers()]] as const) {
+          for (let i = 0; i < all.length; i += LAND_MARKET_PAGE) void mesh!.send(channel, peerId, all.slice(i, i + LAND_MARKET_PAGE));
+        }
       } catch { /* noop */ }
     });
     mesh.onMessage(LAND_SYNC_RESPONSE, (_peerId, payload) => {
       void mergeLandClaims(payload).catch(() => 0);
     });
+
+    // ── Land market: live gossip + newcomer backfill (with the claims) ──
+    mesh.onMessage(LAND_LISTING_CHANNEL, (_peerId, payload) => { void acceptListingRecords(payload).catch(() => 0); });
+    mesh.onMessage(LAND_TRANSFER_CHANNEL, (_peerId, payload) => { void acceptPeerTransfers(payload).catch(() => undefined); });
 
     // ── Dug holes: live gossip + newcomer backfill ──────────────────
     const takePits = (_peerId: string, payload: unknown) => { void acceptPeerPits(payload).catch(() => 0); };

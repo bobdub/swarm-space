@@ -5,7 +5,7 @@ import { WORLD_GRID_ORIGIN_ANCHOR } from '../buildGrid';
 import { landFaceOfTangent, normalToTangent } from '../landGrid';
 import { PLOT_CELL, type LandPlot } from '../landPlots';
 import {
-  edgeBlocked, edgeMid, fencePanelMatrix, landHoldings, placementFootprint, tangentToNormal,
+  edgeBlocked, edgeMid, fencePanelMatrix, landHoldings, placementFootprint, saleSignEdge, tangentToNormal,
 } from '../landFences';
 
 const plot = (ownerId: string, cx0: number, cz0: number, cx1: number, cz1: number, kind: LandPlot['kind'] = 'private'): LandPlot => ({
@@ -125,5 +125,21 @@ describe('edgeBlocked', () => {
     expect(at(0)).toMatchObject({ halfWidth: 2, halfDepth: 0.5 });
     expect(Math.abs(at(0).ux)).toBeCloseTo(1);
     expect(Math.abs(at(Math.PI / 2).uz)).toBeCloseTo(1);
+  });
+});
+
+describe('saleSignEdge', () => {
+  const land = [{ cx: 10, cz: 0 }, { cx: 11, cz: 0 }];
+  const over = (cx: number, cz: number) => ({ tx: cx * PLOT_CELL, tz: cz * PLOT_CELL, ux: 1, uz: 0, halfWidth: 0.6, halfDepth: 0.6 });
+
+  it('puts the sign on the outer side nearest the village, whatever order the blocks come in', () => {
+    expect(saleSignEdge(land)).toMatchObject({ cx: 10, cz: 0, ox: -1, oz: 0 });
+    expect(saleSignEdge([...land].reverse()).key).toBe(saleSignEdge(land).key);
+  });
+
+  it('moves along when a building covers that side, and still gives one when all are covered', () => {
+    const e = saleSignEdge(land, [over(10, 0.5)]);
+    expect([e.ox, e.oz]).not.toEqual([-1, 0]);
+    expect(saleSignEdge(land, [{ ...over(11, 0.5), halfWidth: 9, halfDepth: 9 }])).toMatchObject({ cx: 10, ox: -1 });
   });
 });

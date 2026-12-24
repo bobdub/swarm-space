@@ -6,7 +6,7 @@
  */
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { getCurrentUser } from '@/lib/auth';
-import { ownsPlacement } from '@/lib/world/buildOwnership';
+import { buildOwnerId, ownsPlacement } from '@/lib/world/buildOwnership';
 import {
   placePrefabAtHit,
   poseTimeFromCreatedAt,
@@ -419,7 +419,8 @@ const MAX_PITS_ASIDE = 500;
 function ingest(rec: PlacementRecord, opts: { replay?: boolean } = {}): void {
   if (isTombstoned(rec)) return;
   const existing = records.get(rec.placementId);
-  if (existing && existing._origin === 'local' && rec._origin === 'peer') return;
+  // Our own copy stands, unless the building was sold with its land: then its new owner's does.
+  if (existing && existing._origin === 'local' && rec._origin === 'peer' && buildOwnerId(existing) === existing.actorId) return;
   // A Fire Pit off its builder's land is gone after 3 in-game days.
   if (isFirePitSpent(rec)) {
     if (existing) dropPlacementHere(existing);
@@ -512,7 +513,10 @@ export async function recordLocalPlacement(handle: PlacedHandle): Promise<Placem
 export async function updateLocalPlacement(handle: PlacedHandle): Promise<PlacementRecord | null> {
   const prev = records.get(handle.placementId);
   if (!prev || !ownsPlacement(prev, getCurrentUser()?.id) || handle.actorId !== prev.actorId) return null;
-  if (prev) getBuilderBlockEngine().removeBlock(handle.placementId, prev.prefabId);
+  getBuilderBlockEngine().removeBlock(handle.placementId, prev.prefabId);
+  // A building bought with its land is put in the buyer's name before it moves:
+  // away from that land, nothing else would say whose it is.
+  const actorId = buildOwnerId(prev);
   // On move/edit the hitPoint changed but the cached local frame is
   // still the original one — using it would re-anchor the prefab at
   // the OLD spot and the "move" would visibly snap back. Drop the
@@ -521,7 +525,7 @@ export async function updateLocalPlacement(handle: PlacedHandle): Promise<Placem
   const refreshed = placePrefabAtHit({
     hitPoint: handle.hitPoint,
     prefabId: handle.prefabId,
-    actorId: handle.actorId,
+    actorId,
     placedAtPoseTime: handle.placedAtPoseTime,
     yaw: handle.yaw,
     upOffset: handle.upOffset ?? 0,
@@ -529,6 +533,7 @@ export async function updateLocalPlacement(handle: PlacedHandle): Promise<Placem
   });
   const rec: PlacementRecord = {
     ...handle,
+    actorId,
     localNormal: refreshed?.localNormal ?? handle.localNormal,
     localForward: refreshed?.localForward ?? handle.localForward,
     localRight: refreshed?.localRight ?? handle.localRight,
@@ -537,7 +542,7 @@ export async function updateLocalPlacement(handle: PlacedHandle): Promise<Placem
     _origin: 'local',
     universeKey: prev?.universeKey ?? activeUniverse,
     activityAt: Date.now(),
-    ownerName: prev?.ownerName ?? currentOwnerName(),
+    ownerName: (actorId === prev.actorId ? prev.ownerName : undefined) ?? currentOwnerName(),
     ...(prev.standVaultId ? { standVaultId: prev.standVaultId } : null),
   };
   records.set(rec.placementId, rec);

@@ -30,7 +30,6 @@ import { chordMetres, tangentDirection, tangentToSurfaceLocal } from '@/lib/worl
 import { getHeldTool, subscribeHeldTool } from '@/lib/world/heldToolStore';
 import { ROAD_BLOCK_PRICE_SWARM, layRoadBlock } from '@/lib/world/roads';
 import {
-  BLOCK_PRICE_SWARM,
   CLAIM_HOLD_MS,
   blockStatus,
   claimBlockWithMarker,
@@ -40,6 +39,7 @@ import {
   setMarkerHold,
   type BlockStatus,
 } from '@/lib/world/boundaryMarker';
+import { glanceAtBlock } from '@/lib/world/realEstateAppraisal';
 
 /** Blocks farther than this from the player can't be claimed. */
 const REACH_M = 12;
@@ -164,9 +164,10 @@ function MarkerControls({ selfId }: { selfId: string }) {
     try {
       const road = getMarkerHold().mode === 'road';
       const input = { cx: cell.cx, cz: cell.cz, ownerId: selfId };
-      const res = road ? await layRoadBlock(input) : await claimBlockWithMarker(input);
+      const agreedPrice = road ? undefined : glanceAtBlock(cell.cx, cell.cz).price;
+      const res = road ? await layRoadBlock(input) : await claimBlockWithMarker({ ...input, agreedPrice });
       if (res.ok) {
-        toast.success(road ? `Road laid · ${ROAD_BLOCK_PRICE_SWARM} SWARM` : `Block claimed · ${BLOCK_PRICE_SWARM} SWARM`);
+        toast.success(road ? `Road laid · ${ROAD_BLOCK_PRICE_SWARM} SWARM` : `Block claimed · ${res.claim.priceSwarm} SWARM`);
       }
       else if ('reason' in res) toast.error(res.reason);
     } catch (err) {
