@@ -507,7 +507,10 @@ export async function recordLocalPlacement(handle: PlacedHandle): Promise<Placem
 export async function updateLocalPlacement(handle: PlacedHandle): Promise<PlacementRecord | null> {
   const prev = records.get(handle.placementId);
   if (!prev || !ownsPlacement(prev, getCurrentUser()?.id) || handle.actorId !== prev.actorId) return null;
-  if (prev) getBuilderBlockEngine().removeBlock(handle.placementId, prev.prefabId);
+  getBuilderBlockEngine().removeBlock(handle.placementId, prev.prefabId);
+  // A building bought with its land is put in the buyer's name before it moves:
+  // away from that land, nothing else would say whose it is.
+  const actorId = buildOwnerId(prev);
   // On move/edit the hitPoint changed but the cached local frame is
   // still the original one — using it would re-anchor the prefab at
   // the OLD spot and the "move" would visibly snap back. Drop the
@@ -516,7 +519,7 @@ export async function updateLocalPlacement(handle: PlacedHandle): Promise<Placem
   const refreshed = placePrefabAtHit({
     hitPoint: handle.hitPoint,
     prefabId: handle.prefabId,
-    actorId: handle.actorId,
+    actorId,
     placedAtPoseTime: handle.placedAtPoseTime,
     yaw: handle.yaw,
     upOffset: handle.upOffset ?? 0,
@@ -524,6 +527,7 @@ export async function updateLocalPlacement(handle: PlacedHandle): Promise<Placem
   });
   const rec: PlacementRecord = {
     ...handle,
+    actorId,
     localNormal: refreshed?.localNormal ?? handle.localNormal,
     localForward: refreshed?.localForward ?? handle.localForward,
     localRight: refreshed?.localRight ?? handle.localRight,
@@ -532,7 +536,7 @@ export async function updateLocalPlacement(handle: PlacedHandle): Promise<Placem
     _origin: 'local',
     universeKey: prev?.universeKey ?? activeUniverse,
     activityAt: Date.now(),
-    ownerName: prev?.ownerName ?? currentOwnerName(),
+    ownerName: (actorId === prev.actorId ? prev.ownerName : undefined) ?? currentOwnerName(),
   };
   records.set(rec.placementId, rec);
   if (isPlacementSuppressed(rec)) {

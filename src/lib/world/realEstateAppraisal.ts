@@ -10,7 +10,7 @@ import { USER_HOUSE_ID, BLANK_BAR_ID, JETTY_ID, TRADING_STAND_ID, getPrefab, isC
 import type { Vec3 } from '@/lib/brain/earth';
 import { DIG_STEP_M, getCarvedDepth } from '@/lib/world/carvedCellsStore';
 import { landClaimsVersion, listLandClaims } from '@/lib/world/landClaimsStore';
-import { chordMetres, landFaces, normalToTangent, tangentDirection } from '@/lib/world/landGrid';
+import { blocksAcrossJoin, chordMetres, landFaces, normalToTangent, tangentDirection } from '@/lib/world/landGrid';
 import { BOX_PRICE_SWARM, PLOT_CELL, tangentToCell } from '@/lib/world/landPlots';
 import { placementLocalDir } from '@/lib/world/placementController';
 import { NEIGHBOURHOOD_M, quoteBlock, sumQuotes, type BlockFacts, type LandQuote } from '@/lib/world/realEstatePricing';
@@ -63,6 +63,18 @@ function readBuildings() {
   return { on, structures, bars: withVillage(BLANK_BAR_ID), jetties: withVillage(JETTY_ID), placedJetties: dirs(JETTY_ID) };
 }
 
+/** The blocks round a block, those over a join between two land faces included. */
+function blocksBeside({ cx, cz }: Block): Block[] {
+  const out = new Map<string, Block>();
+  for (let dx = -1; dx <= 1; dx++) {
+    for (let dz = -1; dz <= 1; dz++) if (dx || dz) out.set(keyOf(cx + dx, cz + dz), { cx: cx + dx, cz: cz + dz });
+  }
+  for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    for (const b of blocksAcrossJoin(cx, cz, ox, oz)) out.set(keyOf(b.cx, b.cz), b);
+  }
+  return [...out.values()];
+}
+
 const holeSteps = (cx: number, cz: number) => getCarvedDepth(`block:${cx}:${cz}`) / DIG_STEP_M;
 
 /** What these blocks are worth together. The neighbourhood is the one round their middle block. */
@@ -81,10 +93,6 @@ export function appraiseLand(blocks: readonly Block[]): LandQuote {
 
   return sumQuotes(blocks.map((b) => {
     const n = blockDirection(b);
-    let beside = 0;
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dz = -1; dz <= 1; dz++) if (dx || dz) beside += holeSteps(b.cx + dx, b.cz + dz);
-    }
     const jetty = placedJetties.filter((j) => arcMetres(n, j) <= JETTY_LANDING_M).length;
     return quoteBlock({
       basePrice: BOX_PRICE_SWARM,
@@ -96,7 +104,7 @@ export function appraiseLand(blocks: readonly Block[]): LandQuote {
       nearbyStructures,
       buildings: { ...on.get(keyOf(b.cx, b.cz)), ...(jetty ? { jetty } : null) },
       holeSteps: holeSteps(b.cx, b.cz),
-      nearbyHoleSteps: beside,
+      nearbyHoleSteps: blocksBeside(b).reduce((sum, o) => sum + holeSteps(o.cx, o.cz), 0),
     });
   }));
 }

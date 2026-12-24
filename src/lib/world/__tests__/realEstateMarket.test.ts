@@ -56,7 +56,9 @@ import { loadDeeds, reconcileDeeds, type ClaimDeps } from '../boundaryMarker';
 import { LAND_CLAIM_TYPE, _resetLandClaimsForTest, getLandClaim, recordLocalLandClaims, signLandClaim } from '../landClaimsStore';
 import { _resetListingsForTest, acceptListingRecords, listListingRecords, signCancel, signListing, verifyListing, type LandListing } from '../landListings';
 import { clearLandPlotsCache, canBuildAtCell } from '../landPlots';
-import { tangentDirection } from '../landGrid';
+import { blocksAcrossJoin, tangentDirection, tangentToSurfaceLocal } from '../landGrid';
+import { earthLocalToWorld, getEarthPose } from '@/lib/brain/earth';
+import { movedPlacementHandle } from '../placementController';
 import {
   LAND_TRANSFER_TYPE, _resetLandSalesForTest, acceptTransfers, holdingAt, listTransfers, settleSales, titleAt, verifyTransfer,
 } from '../landSales';
@@ -65,7 +67,7 @@ import { appraiseBlock } from '../realEstateAppraisal';
 import { _resetCarvedCellsForTest, carveCell, fillCell } from '../carvedCellsStore';
 import { blockPitNormal } from '../digPit';
 import { firePitDaysLeft } from '../firePitLife';
-import { _resetWorldPlacementsForTest, acceptPeerPlacement, listPlacements } from '../worldPlacementsStore';
+import { _resetWorldPlacementsForTest, acceptPeerPlacement, listPlacements, updateLocalPlacement } from '../worldPlacementsStore';
 import { _resetPlayModeForTest } from '../playMode';
 
 async function newPlayer(): Promise<Player> {
@@ -301,6 +303,27 @@ describe('what goes with the land', () => {
     await buyListing(l, 'SWARM');
     expect(buildOwnerId(house)).toBe(buyer.id);
     expect(buildOwnerId(stand)).toBe(seller.id);
+  });
+
+  it('a building the buyer moves off that land is still theirs', async () => {
+    startRealEstateMarket();
+    const wall = placed('wall', 'wall_limestone', Date.now() - 1000);
+    const l = await listLand(PLOT, 9);
+    as(buyer);
+    await buyListing(l, 'SWARM');
+    const away = earthLocalToWorld(tangentToSurfaceLocal(90 * 2.5, 16 * 2.5), getEarthPose());
+    const moved = await updateLocalPlacement(movedPlacementHandle(wall, away, 0, 0));
+    expect(moved?.actorId).toBe(buyer.id);
+    expect(buildOwnerId(moved!)).toBe(buyer.id);
+  });
+
+  it('a hole across a join between land faces counts as one beside it', () => {
+    let cx = 0;
+    while (blocksAcrossJoin(cx, 0, 1, 0).length === 0) cx += 1;
+    const [over] = blocksAcrossJoin(cx, 0, 1, 0);
+    const level = appraiseBlock(cx, 0).price;
+    carveCell(blockPitNormal(over.cx, over.cz), 3.4, `block:${over.cx}:${over.cz}`);
+    expect(appraiseBlock(cx, 0).price).toBeLessThan(level);
   });
 
   it('a Fire Pit sold with its land does not burn out', async () => {
