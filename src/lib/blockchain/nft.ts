@@ -1,5 +1,6 @@
 // NFT Implementation for Achievement/Badge Wrapping
 // Chain-aware: NFTs are tagged with the active chainId at mint time
+import { networkIso } from "@/lib/time/networkStamp";
 import { NFTMetadata, SwarmTransaction, NFTAttribute } from "./types";
 import { getSwarmChain } from "./chain";
 import { generateTransactionId, generateTokenId } from "./crypto";
@@ -50,7 +51,7 @@ export async function wrapAchievementAsNFT(params: {
     to: params.owner,
     tokenId,
     nftData: nft,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
     signature: "",
     publicKey: params.owner,
     nonce: Date.now(),
@@ -113,7 +114,7 @@ export async function wrapBadgeAsNFT(params: {
     to: params.owner,
     tokenId,
     nftData: nft,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
     signature: "",
     publicKey: params.owner,
     nonce: Date.now(),
@@ -154,7 +155,7 @@ export async function transferNFT(params: {
     to: params.to,
     tokenId: params.tokenId,
     nftData: nft,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
     signature: "",
     publicKey: params.from,
     nonce: Date.now(),
@@ -187,7 +188,7 @@ export async function burnNFT(params: {
     to: "0x0",
     tokenId: params.tokenId,
     nftData: nft,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
     signature: "",
     publicKey: params.owner,
     nonce: Date.now(),

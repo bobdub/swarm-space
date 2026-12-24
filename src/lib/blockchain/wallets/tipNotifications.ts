@@ -5,6 +5,7 @@
  * hooking one path. A watermark set on first run keeps old history quiet, and
  * one inbox entry per tip id keeps rescans and replays from repeating it.
  */
+import { networkNow } from "@/lib/time/networkClock";
 import type { Notification, User } from "@/types";
 import { get, put } from "@/lib/store";
 import type { SwarmTransaction } from "../types";
@@ -68,7 +69,7 @@ export async function notifyTipReceived(tx: SwarmTransaction, userId: string): P
 }
 
 /** Notify `userId` of every tip in the ledger addressed to them since notices began. */
-export async function notifyReceivedTips(ledger: readonly SwarmTransaction[], userId: string, now = Date.now()): Promise<number> {
+export async function notifyReceivedTips(ledger: readonly SwarmTransaction[], userId: string, now = networkNow()): Promise<number> {
   if (!userId) return 0;
   const since = readSince(userId, now);
   let added = 0;

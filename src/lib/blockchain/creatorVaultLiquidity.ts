@@ -9,6 +9,7 @@
  * for transparency.
  */
 
+import { networkIso } from "@/lib/time/networkStamp";
 import type { CreatorVault, SwarmTransaction } from "./types";
 import {
   CREATOR_VAULT_BUYBACK_SHARE,
@@ -21,7 +22,7 @@ import { getCreatorVault, saveCreatorVault, computeTier } from "./creatorVault";
 import { withCreatorMarketOperation } from "./creatorMarketOperation";
 
 function round6(n: number) { return Math.round(n * 1_000_000) / 1_000_000; }
-function nowIso() { return new Date().toISOString(); }
+function nowIso() { return networkIso(); }
 
 export interface VaultTopUpSplit {
   buyback: number;

@@ -9,6 +9,7 @@
  * All deployments must pass mineHealth validation.
  */
 
+import { networkIso } from "@/lib/time/networkStamp";
 import type { DeployedCoin, SwarmTransaction } from "./types";
 import { getSwarmChain } from "./chain";
 import { getSwarmBalance, burnSwarm } from "./token";
@@ -151,7 +152,7 @@ async function deployCoinNow(params: DeployParams): Promise<DeployResult> {
     to: "swarm-network",
     amount: pricing.coinDeploySwarm,
     tokenId: coinId,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
     signature: `sig-${Date.now()}`,
     publicKey: params.userId,
     nonce: Date.now(),

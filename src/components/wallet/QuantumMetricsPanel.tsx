@@ -1,3 +1,4 @@
+import { networkNow } from "@/lib/time/networkClock";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { QCMChart } from "@/components/QCMChart";
@@ -68,7 +69,7 @@ export function QuantumMetricsPanel() {
   const [points, setPoints] = useState<QcmSeriesPoint[]>([]);
   const [seedPostCount, setSeedPostCount] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [now, setNow] = useState(() => Date.now());
+  const [now, setNow] = useState(() => networkNow());
 
   const loadMetrics = useCallback(async () => {
     if (!user) return;
@@ -100,7 +101,7 @@ export function QuantumMetricsPanel() {
     // Roll the day over live, and re-sync with the archive when the tab returns.
     const onVisible = () => { if (document.visibilityState === "visible") void loadMetrics(); };
     document.addEventListener("visibilitychange", onVisible);
-    const tick = setInterval(() => setNow(Date.now()), 30_000);
+    const tick = setInterval(() => setNow(networkNow()), 30_000);
     return () => {
       unsubscribe();
       document.removeEventListener("visibilitychange", onVisible);

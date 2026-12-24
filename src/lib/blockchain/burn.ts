@@ -1,4 +1,5 @@
 // Daily token burn for quantum metrics
+import { epochDay } from "@/lib/time/networkStamp";
 import { burnSwarm } from "./token";
 import { getCreditBalance, getCreditBalanceRecord } from "../credits";
 import { put } from "../store";
@@ -25,7 +26,7 @@ function setLastBurnDate(date: string): void {
 }
 
 export async function processDailyBurn(userId: string): Promise<void> {
-  const today = new Date().toISOString().split("T")[0];
+  const today = epochDay();
   const lastBurn = getLastBurnDate();
 
   if (lastBurn === today) {

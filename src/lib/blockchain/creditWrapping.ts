@@ -1,6 +1,7 @@
 // Credit wrapping system - lock credits into SWARM tokens via community pool
 // Rate: 100 credits = 1 SWARM (pool-dependent)
 // All wraps must pass mineHealth validation.
+import { networkIso } from "@/lib/time/networkStamp";
 import { get, put, getAll } from "../store";
 import { CREDIT_TO_SWARM_RATIO } from "./types";
 import { validateMineHealth } from "./mineHealthValidator";
@@ -60,7 +61,7 @@ export async function requestCreditWrap(userId: string, creditAmount: number): P
     creditAmount: actualCreditsUsed,
     swarmAmount,
     status: "pending",
-    createdAt: new Date().toISOString(),
+    createdAt: networkIso(),
   };
 
   await put("wrapRequests", request);
@@ -132,7 +133,7 @@ async function executeWrap(request: WrapRequest): Promise<void> {
     toUserId: "community-pool",
     amount: request.creditAmount,
     type: "transfer",
-    createdAt: new Date().toISOString(),
+    createdAt: networkIso(),
     meta: {
       description: `Locked ${request.creditAmount} credits → ${request.swarmAmount} SWARM`,
       wrapRequestId: request.id,
@@ -190,7 +191,7 @@ export async function releaseMinedPoolSwarm(params: {
     from: COMMUNITY_POOL_ADDRESS,
     to: params.to,
     amount: params.amount,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
     signature: "",
     publicKey: COMMUNITY_POOL_ADDRESS,
     nonce: Date.now(),
@@ -309,7 +310,7 @@ export async function donateToRewardPool(
     from: userId,
     to: "community-pool",
     amount,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
     signature: "",
     publicKey: user.publicKey,
     nonce: Date.now(),

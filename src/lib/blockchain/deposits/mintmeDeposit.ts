@@ -3,6 +3,7 @@
  * transfers remain separate and require custody signing authority.
  */
 
+import { networkNow } from "@/lib/time/networkClock";
 import { getSwarmChain } from "../chain";
 import type { SwarmTransaction } from "../types";
 import { _allTransactionsForExternalLedger as allTransactions } from "../wallets/walletLink";
@@ -81,12 +82,12 @@ export async function recordNativeMintMeCustody(params: {
   const { swarmId, from, amountUnits } = params;
   const txHash = params.txHash.toLowerCase();
   const { wallet, address } = await deriveColdKey(swarmId);
-  const at = Date.now();
+  const at = networkNow();
   const tx: SwarmTransaction = {
     id: `mintme-custody:${txHash}`, type: "external_deposit", from, to: swarmId,
     amount: mintMeAmount(amountUnits), chainId: "SWARM", timestamp: new Date(at).toISOString(),
     publicKey: address, signature: await wallet.signMessage(mintMeCustodyMessage(swarmId, address, txHash, amountUnits)),
-    nonce: at, fee: 0,
+    nonce: Date.now(), fee: 0,
     meta: { currency: MINTME, custody: NATIVE_MINTME_CUSTODY, custodyAddress: address,
       txHash, amountUnits: amountUnits.toString() },
   };

@@ -1,4 +1,5 @@
 /** Native custom-token inventory, historical ledger reads and cold-key withdrawals. */
+import { networkNow } from "@/lib/time/networkClock";
 import { isDepositSynced, markDepositsSynced, connectedPeerCount } from "./depositSync";
 import { getSwarmChain } from "../chain";
 import { generateTransactionId } from "../crypto";
@@ -193,10 +194,10 @@ export function syncCustomTokenDeposits(userId: string, tokenRefOrAddress: strin
     const { wallet, address: signer } = await deriveColdKey(userId);
     if (signer.toLowerCase() !== address) throw new Error("This receiving address does not match your unlocked wallet.");
     const cumulative = flows.inflow + units;
-    const at = Date.now();
+    const at = networkNow();
     const tx: SwarmTransaction = {
       id: `token-sync:${ref}:${address}:${cumulative}`, type: "external_deposit", from: address, to: userId,
-      amount, chainId: "SWARM", timestamp: new Date(at).toISOString(), publicKey: address, nonce: at, fee: 0,
+      amount, chainId: "SWARM", timestamp: new Date(at).toISOString(), publicKey: address, nonce: Date.now(), fee: 0,
       signature: await wallet.signMessage(customTokenSyncMessage(userId, address, ref, token.decimals, cumulative, units)),
       meta: { currency: tokenCurrency(ref), custody: CUSTOM_TOKEN_CUSTODY, custodyAddress: address,
         address, contract, symbol: token.symbol, decimals: token.decimals,
@@ -243,12 +244,12 @@ export async function withdrawCustomToken(p: { swarmId: string; token: CustomTok
   const txHash = await sendColdKeyTokenTransfer({
     wallet, tokenAddress: token.address, symbol: token.symbol, to, units, network,
   });
-  const at = Date.now();
+  const at = networkNow();
   const currency = tokenCurrency(ref);
   const tx: SwarmTransaction = {
     id: generateTransactionId(), type: "external_withdraw", from: swarmId, to,
     amount: Math.round(amount * 1e8) / 1e8, timestamp: new Date(at).toISOString(), signature: txHash,
-    publicKey: coldAddress, nonce: at, fee: 0,
+    publicKey: coldAddress, nonce: Date.now(), fee: 0,
     meta: { kind: "external_withdraw", currency, symbol: token.symbol, contract: token.address,
       ...(network === "mintme" ? {} : { network }), address: coldAddress, destination: to, coldKeyAddress: coldAddress, keyAuthority: authority.kind, txHash,
       // Exact units sent, so deposit checks can match this withdrawal on-chain without rounding.

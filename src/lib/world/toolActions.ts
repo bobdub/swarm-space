@@ -462,7 +462,7 @@ function gatherReady(block: { kind: string; bodyId: string; id: string; meta: Re
     return f.ripe && !isFruitPicked(block.bodyId, f.crop);
   }
   if (block.kind === 'hive') {
-    return hiveBuildProgress(block.meta?.builtAt, now) >= 1 && canCollectHoney(block.id, now);
+    return hiveBuildProgress(block.meta?.builtAt, now) >= 1 && canCollectHoney(block.id);
   }
   return true;
 }
@@ -900,7 +900,7 @@ function gatherFromLiving(
     swingProgress(toolPrefabId, toolLabel, 'The bees are still building this hive. No honey yet.');
     return false;
   }
-  const honey = collectHoney(block.id, now);
+  const honey = collectHoney(block.id);
   if (honey <= 0) {
     emitTargetImpact(point, up, color, probe.intensity, 'empty', false, 'flora');
     swingProgress(toolPrefabId, toolLabel, 'You took honey today already. The bees will have more tomorrow.');
