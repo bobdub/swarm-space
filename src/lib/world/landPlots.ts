@@ -7,8 +7,8 @@
  *
  * Three sources feed it:
  *   • Block claims (`landClaimsStore`) — one signed, peer-synced claim
- *     per grid block, made with the Boundary marker tool at
- *     `BOX_PRICE_SWARM` each. They are folded into rectangles here
+ *     per grid block, made with the Boundary marker tool, with the
+ *     owner each block has now if it was sold (`landSales`). They are folded into rectangles here
  *     (`claimsToPlots`) so overlays and permission checks see plots.
  *   • Legacy plots — the old walk-a-loop parcels, kept in per-universe
  *     localStorage. A member's own private legacy plots are carried
@@ -19,13 +19,14 @@
 import { WALL_PITCH, WORLD_GRID_ORIGIN_ANCHOR } from './buildGrid';
 import { pondPlots } from './pondLand';
 import { isVillagePlot, villagePlot } from './villageLand';
+import { listHoldings } from './landSales';
 import {
   landClaimsVersion,
-  listLandClaims,
   subscribeLandClaims,
   type LandClaim,
 } from './landClaimsStore';
 
+/** SWARM for a plain block. What a block really costs is worked out by `realEstateAppraisal.ts`. */
 export const BOX_PRICE_SWARM = 3;
 /** Side length (metres) of a single "box" cell on the plot grid. */
 export const PLOT_CELL = WALL_PITCH;
@@ -161,7 +162,7 @@ let claimPlotsCache: { version: number; plots: LandPlot[] } | null = null;
 function claimPlots(): LandPlot[] {
   const v = landClaimsVersion();
   if (claimPlotsCache && claimPlotsCache.version === v) return claimPlotsCache.plots;
-  const plots = claimsToPlots(listLandClaims());
+  const plots = claimsToPlots(listHoldings());
   claimPlotsCache = { version: v, plots };
   return plots;
 }

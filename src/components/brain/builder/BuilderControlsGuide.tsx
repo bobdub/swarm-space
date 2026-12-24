@@ -9,7 +9,6 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronUp, Gamepad2 } from 'lucide-react';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { BOX_PRICE_SWARM } from '@/lib/world/landPlots';
 
 interface Control {
   does: string;
@@ -51,10 +50,11 @@ export const CONTROL_GROUPS: ControlGroup[] = [
       { does: 'Hang a picture', also: 'Choose Hang in the Lab, pick the picture in the Lab tab, then click a wall you own, inside or out', touch: 'Choose Hang in the Lab, pick the picture in the Lab tab, then tap a wall you own, inside or out' },
       { does: 'Raise a ghost building', also: 'Press and hold its prompt', touch: 'Press and hold its prompt' },
       {
-        does: `Claim land, ${BOX_PRICE_SWARM} SWARM a block`,
-        also: 'Take the Boundary Marker from Tools, then press and hold a grid block',
-        touch: 'Take the Boundary Marker from Tools, then press and hold its flag button',
+        does: 'Claim free land',
+        also: 'Take the Boundary Marker from Tools, then press and hold a grid block. It shows the price',
+        touch: 'Take the Boundary Marker from Tools, then press and hold its flag button. It shows the price',
       },
+      { does: 'Buy or sell land', also: 'Open the Market tab here. The whole price goes to the seller', touch: 'Open the Market tab here. The whole price goes to the seller' },
     ],
   },
   {

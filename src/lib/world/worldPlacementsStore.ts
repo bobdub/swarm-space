@@ -6,7 +6,7 @@
  */
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { getCurrentUser } from '@/lib/auth';
-import { ownsPlacement } from '@/lib/world/buildOwnership';
+import { buildOwnerId, ownsPlacement } from '@/lib/world/buildOwnership';
 import {
   placePrefabAtHit,
   poseTimeFromCreatedAt,
@@ -404,7 +404,8 @@ function flushNotify(): void {
 function ingest(rec: PlacementRecord, opts: { replay?: boolean } = {}): void {
   if (isTombstoned(rec)) return;
   const existing = records.get(rec.placementId);
-  if (existing && existing._origin === 'local' && rec._origin === 'peer') return;
+  // Our own copy stands, unless the building was sold with its land: then its new owner's does.
+  if (existing && existing._origin === 'local' && rec._origin === 'peer' && buildOwnerId(existing) === existing.actorId) return;
   // Main Brain 5-day gate: an idle placement isn't carried by this peer.
   if (scopeOf(rec) === 'global' && isIdleElsewhere(rec)) {
     if (existing && isIdleElsewhere(existing)) dropIdlePlacement(existing);
