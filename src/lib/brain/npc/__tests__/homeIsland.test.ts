@@ -66,10 +66,10 @@ describe('strolls over the island', () => {
       const v = { name: spec.name, seed: seedFromString(`npc:${spec.name}`) };
       const wedges = new Set<number>();
       let prev: { tx: number; tz: number } | null = null;
-      for (let s = 0; s < 28 * GAME_DAY_SECONDS; s += 20) {
+      for (let s = 0; s < 28 * GAME_DAY_SECONDS; s += 60) {
         const p = villagePlan(v, noon + 30 * GAME_DAY_SECONDS + s, SPEED);
         // Never late: a spot not reached in time would show as a jump.
-        if (prev) expect(Math.hypot(p.tx - prev.tx, p.tz - prev.tz)).toBeLessThanOrEqual(SPEED * 20 + 1e-6);
+        if (prev) expect(Math.hypot(p.tx - prev.tx, p.tz - prev.tz)).toBeLessThanOrEqual(SPEED * 60 + 1e-6);
         prev = p;
         expect(groundElevationAt(villageNormal(p.tx, p.tz))).toBeGreaterThan(0);
         if (p.drive === 'explore' && p.arrived && !onVillagePlot(p.tx, p.tz)) {

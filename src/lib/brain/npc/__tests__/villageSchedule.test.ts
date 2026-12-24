@@ -104,8 +104,10 @@ describe('villagePlan', () => {
     for (const spec of INITIAL_NPCS) {
       const v = villager(spec.name);
       const seen = new Set<string>();
-      for (let s = 0; s < 40 * GAME_DAY_SECONDS; s += 20) {
-        const p = villagePlan(v, at(30, 0) + s, SPEED);
+      // Daylight only, when strolls and work are done, about once a minute:
+      // each stop of a stroll lasts two, most of it standing there.
+      for (let day = 30; day < 70; day++) for (let h = 5; h < 19; h += 0.12) {
+        const p = villagePlan(v, at(day, h), SPEED);
         if (!p.arrived) continue;
         if (p.drive !== 'explore') { expect(fromVillageCentre(p.tx, p.tz)).toBeLessThan(VILLAGE_RANGE_M + 10); continue; }
         // Every other stroll is out over the island (`homeIsland.test.ts`).
