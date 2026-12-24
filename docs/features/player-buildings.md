@@ -58,6 +58,29 @@ Stand by the sea or the village pond, face the water and press **Cast** (or F). 
 as at a boat's rod holder. Walking off, swapping tools or taking a station aboard winds the line in. In
 the pond a grown fish that really lives there is caught, for everyone; fry are left to grow.
 
+### Rods from the Lab
+
+In the Lab, choose **Fish · Rod and reel** (or the size **Fishing rod**, under Picture), draw the rod and
+press **Make rod**. It joins your Tools and Lab tabs and costs nothing more to take up. What you drew it
+from decides how it fishes, shown as you draw (`src/lib/brain/sea/rodCraft.ts`):
+
+| Material | Fish | Shark |
+| --- | --- | --- |
+| Gold | 6 | 10 |
+| Gems | 7 | 9 |
+| Stone | 3 | 6 |
+| Wood | 5 | 4 |
+| Fiber | 9 | 3 |
+| Honey | 8 | 1 |
+| Water | 1 | 1 |
+
+A mix averages its materials by share, and a rod needs 12 units for its full strength. A higher fish rating
+brings bites sooner and widens the gold zone. A higher shark rating draws sharks from farther away (20 to
+55 m), widens the zone, slows the marker, wins back more line with each strike and forgives more misses
+(1 to 4). The rod keeps its materials (`Tool.rod`), and every device works the ratings out from them.
+
+With a Lab rod in hand sharks are never a matter of luck: see [fishing for sharks](boats.md).
+
 A rack of rods stands on the village side of the pond. Hold **Borrow a rod** beside it to fish without
 making one. A borrowed rod goes back to the rack when you put it down or walk about 20 m from the pond,
 and whatever you were carrying returns to your hand.

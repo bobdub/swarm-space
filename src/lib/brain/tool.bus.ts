@@ -11,6 +11,7 @@
 import { emitScaffold } from '@/lib/uqrc/scaffoldBus';
 import type { Molecule } from '@/lib/remix/moleculeCatalog';
 import { deriveForgedTool, type ForgeToolAction } from './toolForge';
+import type { RodMix } from './sea/rodCraft';
 import {
   forgeTool,
   hydrateForgedTools,
@@ -20,8 +21,10 @@ import {
 export interface ForgeMoleculeInput {
   molecule: Molecule;
   actorId: string;
-  /** Purpose stamped into the tool: Cut, Pick, Dig or Gather. */
+  /** Purpose stamped into the tool: Cut, Pick, Dig, Gather or Fish. */
   actionKind?: ForgeToolAction;
+  /** What a rod was drawn from (Fish only). */
+  rodMix?: RodMix;
   /** Brain the tool was forged for (a project id; absent for the Main Brain). */
   projectId?: string;
 }
@@ -29,7 +32,7 @@ export interface ForgeMoleculeInput {
 export async function forgeMoleculeAsTool(
   input: ForgeMoleculeInput,
 ): Promise<ForgedToolRecord> {
-  const tool = deriveForgedTool(input.molecule, { actionKind: input.actionKind });
+  const tool = deriveForgedTool(input.molecule, { actionKind: input.actionKind, rodMix: input.rodMix });
   const rec = await forgeTool({ tool, actorId: input.actorId, projectId: input.projectId });
   emitScaffold({
     domain: 'lab',

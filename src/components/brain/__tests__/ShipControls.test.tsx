@@ -24,7 +24,7 @@ vi.mock('@/lib/brain/sea/fishing', () => ({
   getFishing: () => ({ phase: 'idle' }), markerAt: () => 0.5,
   setFishingReward: vi.fn(), setSharkCheck: vi.fn(), subscribeFishing: () => () => {},
 }));
-vi.mock('@/lib/brain/sea/handRod', () => ({ handFloat: () => null, handRodSharkStillThere: () => null }));
+vi.mock('@/lib/brain/sea/handRod', () => ({ handFloat: () => null, handRodSharkStillThere: () => null, heldRod: () => null }));
 vi.mock('@/lib/world/evolvedHarvest', () => ({ isEvolvedRef: () => false, landEvolvedFish: vi.fn(), landEvolvedShark: vi.fn() }));
 vi.mock('@/lib/brain/sea/villageBoat', () => ({
   fishingDepth: () => 12, fishingPlace: () => null, fishingSchoolNear: () => true, fishingShark: () => null,
@@ -53,6 +53,6 @@ describe('compact boat action input', () => {
     crew.role = 'rod';
     const view = render(<ShipControls mobile readoutTarget={null} />);
     fireEvent.pointerDown(view.getByRole('button', { name: 'Cast the line' }));
-    expect(crew.cast).toHaveBeenCalledExactlyOnceWith(123, 12, true, null);
+    expect(crew.cast).toHaveBeenCalledExactlyOnceWith(123, 12, true, null, false, null);
   });
 });

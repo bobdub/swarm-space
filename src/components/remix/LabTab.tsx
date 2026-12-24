@@ -9,7 +9,9 @@
  *   • minted as a placeable asset into the chosen Brain (Main Brain or one
  *     of your projects), or
  *   • forged into a tool whose purpose (Cut, Pick, Dig, Gather) is stamped
- *     into its spec, so its swing runs the matching interaction in-world, or
+ *     into its spec, so its swing runs the matching interaction in-world,
+ *   • made into a fishing rod (Fish), which fishes by what it was drawn
+ *     from (`sea/rodCraft.ts`), or
  *   • kept as a picture (Hang), strokes and all, to hang on a wall you own.
  *
  * The target defaults to the Brain the Lab was opened from: the project
@@ -17,7 +19,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Sparkles, RotateCcw, ArrowLeft, Frame, Hammer, Lock } from 'lucide-react';
+import { Sparkles, RotateCcw, ArrowLeft, Fish, Frame, Hammer, Lock } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -34,6 +36,9 @@ import { resetLab, subscribeLab, type LabFieldStats } from '@/lib/remix/labField
 import { mintMolecule } from '@/lib/remix/lab.bus';
 import { forgeMoleculeAsTool } from '@/lib/brain/tool.bus';
 import { FORGE_TOOL_ACTIONS, type ForgeToolAction } from '@/lib/brain/toolForge';
+import {
+  ROD_FULL_UNITS, ROD_MATERIALS, rodHandling, rodRatings, rodScore,
+} from '@/lib/brain/sea/rodCraft';
 import {
   isMainBrainTarget,
   resolveDefaultLabTarget,
@@ -92,6 +97,13 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
   const [sizePreset, setSizePreset] = useState<SizePreset>('small');
   /** Purpose "Hang" and size "Picture" are one choice, shown in both places. */
   const isPicture = sizePreset === 'painting';
+  /** Purpose "Fish" and size "Fishing rod" are one choice too. */
+  const isRod = !isPicture && toolAction === 'fish';
+  const chooseSize = (v: string) => {
+    if (v === 'rod') { setSizePreset('small'); setToolAction('fish'); return; }
+    setSizePreset(v as SizePreset);
+    if (toolAction === 'fish') setToolAction('chop');
+  };
   const strokesRef = useRef<DrawnStroke[]>([]);
   const keepStrokes = useCallback((s: DrawnStroke[]) => { strokesRef.current = s; }, []);
   const [stats, setStats] = useState<LabFieldStats>({ ticks: 0, qScore: 0 });
@@ -227,11 +239,12 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
         molecule,
         actorId: actorId(),
         actionKind: toolAction,
+        rodMix: isRod ? reserved : undefined,
         projectId: onMainBrain ? undefined : target,
       });
       toast({
-        title: 'Tool forged',
-        description: `${rec.tool.label} is in your Tools and Lab tabs. Equip it to ${FORGE_TOOL_ACTIONS.find((a) => a.id === toolAction)?.label.toLowerCase()}.`,
+        title: isRod ? 'Rod made' : 'Tool forged',
+        description: isRod ? `${rec.tool.label} is in your Tools and Lab tabs. Take it to the water and cast.` : `${rec.tool.label} is in your Tools and Lab tabs. Equip it to ${FORGE_TOOL_ACTIONS.find((a) => a.id === toolAction)?.label.toLowerCase()}.`,
       });
       setClearSignal((n) => n + 1);
       setName('');
@@ -343,7 +356,7 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
             className="h-8 w-[12rem] text-[11px]"
           />
           <div className="flex flex-wrap items-center gap-2">
-            <Select value={sizePreset} onValueChange={(v) => setSizePreset(v as SizePreset)}>
+            <Select value={isRod ? 'rod' : sizePreset} onValueChange={chooseSize}>
               <SelectTrigger className="h-8 w-[140px] text-[11px]" aria-label="Mint size">
                 <SelectValue placeholder="Size" />
               </SelectTrigger>
@@ -353,19 +366,20 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
                     {SIZE_PRESETS[k].label}
                   </SelectItem>
                 ))}
+                <SelectItem value="rod" className="text-[11px]">Fishing rod</SelectItem>
               </SelectContent>
             </Select>
             <Button
               type="button"
               size="sm"
               disabled={!molecule || busy !== null}
-              onClick={handleMint}
+              onClick={isRod ? handleForge : handleMint}
               className="h-8 gap-1 text-[11px]"
-              title={!molecule ? 'Draw something first' : isPicture ? `Make ${creationName} a picture to hang` : `Mint ${creationName} into the ${targetLabel}`}
+              title={!molecule ? 'Draw something first' : isRod ? `Make ${creationName} a fishing rod` : isPicture ? `Make ${creationName} a picture to hang` : `Mint ${creationName} into the ${targetLabel}`}
               data-testid="lab-mint"
             >
-              {isPicture ? <Frame className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
-              {isPicture ? (busy === 'mint' ? 'Making…' : 'Make picture') : busy === 'mint' ? 'Minting…' : `Mint to ${targetLabel}`}
+              {isRod ? <Fish className="h-3.5 w-3.5" /> : isPicture ? <Frame className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
+              {isRod ? (busy === 'forge' ? 'Making…' : 'Make rod') : isPicture ? (busy === 'mint' ? 'Making…' : 'Make picture') : busy === 'mint' ? 'Minting…' : `Mint to ${targetLabel}`}
             </Button>
           </div>
         </div>
@@ -373,7 +387,7 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
         {/* Purpose — stamped into the forged tool, or Hang for a picture */}
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-border/30 bg-background/40 px-2 py-1.5" role="radiogroup" aria-label="Purpose">
           <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Purpose</span>
-          {FORGE_TOOL_ACTIONS.map((a) => (
+          {FORGE_TOOL_ACTIONS.filter((a) => a.id !== 'fish').map((a) => (
             <button
               key={a.id}
               type="button"
@@ -401,7 +415,18 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
           >
             Hang <span className="opacity-60">· Picture</span>
           </button>
-          {!isPicture && <Button
+          <button
+            type="button"
+            role="radio"
+            aria-checked={isRod}
+            data-testid="lab-tool-action-fish"
+            onClick={() => chooseSize('rod')}
+            title="Fish (Rod and reel): casts for fish and sharks. Its materials decide how well."
+            className={`rounded-full border px-2.5 py-0.5 text-[11px] transition-colors ${purposePill(isRod)}`}
+          >
+            Fish <span className="opacity-60">· Rod and reel</span>
+          </button>
+          {!isPicture && !isRod && <Button
             type="button"
             size="sm"
             variant="outline"
@@ -415,6 +440,7 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
             {busy === 'forge' ? 'Forging…' : 'Forge Tool'}
           </Button>}
         </div>
+        {isRod && <RodPanel composition={composition} />}
       </div>
 
       {/* Material picker */}
@@ -444,7 +470,9 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
                 <span className="h-5 w-5 shrink-0 rounded-full border border-white/15" style={{ backgroundColor: m.color }} aria-hidden="true" />
                 <span className="flex min-w-0 flex-col leading-tight">
                   <span className="truncate text-[12px] font-medium text-foreground/90">{m.label}</span>
-                  <span className="truncate text-[10px] text-muted-foreground">{m.role}</span>
+                  <span className="truncate text-[10px] text-muted-foreground" data-testid={`lab-material-role-${m.id}`}>
+                    {isRod ? `Fish ${rodScore(ROD_MATERIALS[m.id].fish)} · Shark ${rodScore(ROD_MATERIALS[m.id].shark)}` : m.role}
+                  </span>
                 </span>
                 <span className="ml-auto text-[11px] font-semibold tabular-nums text-primary">{held}</span>
                 {held <= 0 && <Lock className="absolute right-1 top-1 h-2.5 w-2.5 text-muted-foreground" aria-hidden="true" />}
@@ -453,6 +481,36 @@ export function LabTab({ embedded = false, projectId = null, onBack }: LabTabPro
           })}
         </div>
       </aside>
+    </div>
+  );
+}
+
+/** What the rod being drawn will do: two ratings, and what they mean on the water. */
+function RodPanel({ composition }: { composition: LabComposition }) {
+  const drawn = compositionTotal(composition);
+  const ratings = rodRatings(composition);
+  const h = rodHandling(composition);
+  const bars = [
+    { id: 'fish', label: 'Fish', value: ratings.fish, note: `Bites in ${Math.round(h.biteWait * 100)}% of the usual wait` },
+    { id: 'shark', label: 'Shark', value: ratings.shark, note: `Draws sharks from ${Math.round(h.sharkRange)} m · ${h.sharkMisses} ${h.sharkMisses === 1 ? 'miss' : 'misses'} lose it` },
+  ];
+  return (
+    <div className="flex flex-col gap-1.5 rounded-md border border-border/30 bg-background/40 px-2 py-1.5" data-testid="lab-rod-panel">
+      {bars.map((b) => (
+        <div key={b.id} className="flex flex-wrap items-center gap-x-2 text-[11px]">
+          <span className="w-10 font-medium">{b.label}</span>
+          <span className="h-2 w-28 overflow-hidden rounded-full bg-muted/50" aria-hidden="true">
+            <span className="block h-full rounded-full bg-primary" style={{ width: `${b.value * 100}%` }} />
+          </span>
+          <span className="w-10 tabular-nums" data-testid={`lab-rod-${b.id}`}>{rodScore(b.value)}/10</span>
+          {drawn > 0 && <span className="text-muted-foreground">{b.note}</span>}
+        </div>
+      ))}
+      <span className="text-[10px] text-muted-foreground">
+        {drawn < ROD_FULL_UNITS
+          ? `${drawn}/${ROD_FULL_UNITS} drawn. A bigger drawing makes a sturdier rod, up to ${ROD_FULL_UNITS}.`
+          : 'Full strength. From here only the mix of materials counts.'}
+      </span>
     </div>
   );
 }

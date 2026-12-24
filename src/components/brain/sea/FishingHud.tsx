@@ -6,7 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import {
-  BITE_WINDOW_S, FIGHT_MISSES, getFishing, markerAt, subscribeFishing, type FishingState,
+  BITE_WINDOW_S, getFishing, lineLeft, markerAt, sharkComing, subscribeFishing, type FishingState,
 } from '@/lib/brain/sea/fishing';
 
 export function useFishing(): FishingState {
@@ -15,13 +15,25 @@ export function useFishing(): FishingState {
   return f;
 }
 
+/** Where the nearest shark is, for someone with a Lab rod that reaches `range` m. */
+export function sharkLine(near: { metres: number }, range: number): string {
+  const m = Math.round(near.metres);
+  return near.metres <= range ? `Shark ${m} m off · in reach` : `Shark ${m} m off · get within ${Math.floor(range)} m`;
+}
+
 export function fishingLine(f: FishingState): string {
   const shark = f.on === 'shark';
   if (f.phase === 'caught') return shark ? 'Shark +1' : 'Fish +1';
   if (f.phase === 'missed') return 'It got away.';
   if (f.phase === 'bite') return shark ? 'Shark bite!' : 'Fish bite!';
+  if (f.phase === 'fight' && shark && lineLeft(f.fight) > 0) return `Shark · ${Math.ceil(lineLeft(f.fight))} m of line to win`;
   if (f.phase === 'fight') return shark ? 'Shark · reeling' : 'Fish · reeling';
-  if (f.phase === 'waiting') return f.tooFast ? 'Too fast · slow down' : 'Waiting for a bite';
+  if (f.phase === 'waiting') {
+    if (f.tooFast) return 'Too fast · slow down';
+    if (f.near && f.interest > 0) return `Shark coming · ${Math.ceil(sharkComing(f))} m`;
+    if (f.rod && f.near) return sharkLine(f.near, f.rod.sharkRange);
+    return 'Waiting for a bite';
+  }
   return 'Line ready';
 }
 
@@ -57,7 +69,7 @@ export function FightBar({ fishing, mobile, onStrike }: { fishing: FishingState;
     >
       <div className="flex gap-3 text-xs text-white" aria-live="polite">
         <span data-testid="fight-hits">{(fishing.on === 'shark' ? '🦈' : '🐟').repeat(f.hits)}{'·'.repeat(Math.max(0, f.need - f.hits))} {f.hits}/{f.need}</span>
-        <span className="text-rose-300" data-testid="fight-misses">{'✕'.repeat(f.misses)}{'·'.repeat(FIGHT_MISSES - f.misses)}</span>
+        <span className="text-rose-300" data-testid="fight-misses">{'✕'.repeat(f.misses)}{'·'.repeat(Math.max(0, f.maxMisses - f.misses))}</span>
       </div>
       <button
         type="button"

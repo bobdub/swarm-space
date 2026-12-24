@@ -20,6 +20,16 @@ import {
   CAST_REACH_M, _resetHandRodForTest, castSpotFor, findCastSpot, handFloat, handRodPress, putHandRodAway, tickHandRod, waterAt,
 } from '../handRod';
 
+import { registerCustomTool } from '../../toolCatalog';
+import { deriveForgedTool } from '../../toolForge';
+import { compositionToMolecule } from '@/lib/remix/labMaterials';
+import { setHeldTool } from '@/lib/world/heldToolStore';
+import { _resetNatureEventsForTest } from '@/lib/world/natureEventsStore';
+import { getSeaLife, seaPoseAt, arcMetres } from '../seaLife';
+import { recordSharkCaught } from '../sharks';
+import { _resetSharkLureForTest, sharkDrawPose, stepSharkLure } from '../sharkLure';
+import { handRodSharkStillThere, heldRod, isFishingRod, sharkAhead } from '../handRod';
+
 const T0 = 28_000_000;
 const time = (t: number) => { setEarthPoseTime(t); endEarthFrame(); };
 const site = getVillageDockSite()!;
@@ -210,5 +220,60 @@ describe('the Fishing Rod in the hand', () => {
     expect(handRodPress('self')).toMatch(/swim/);
     stand(shore, flip(site.jettyDir));
     expect(handRodPress('self')).toMatch(/water/);
+  });
+});
+
+describe('a rod drawn in the Lab', () => {
+  const mix = { gold: 12 };
+  const tool = deriveForgedTool(compositionToMolecule(mix, 'Gold', 1)!, { actionKind: 'fish', rodMix: mix });
+  const shark = getSeaLife().find((c) => c.kind === 'shark')!;
+  beforeEach(() => {
+    _resetNatureEventsForTest(); _resetSharkLureForTest();
+    registerCustomTool(tool);
+    setHeldTool({ prefabId: tool.id, source: {} as never });
+  });
+  afterEach(() => { setHeldTool(null); _resetNatureEventsForTest(); });
+
+  it('is a fishing rod, and only a Lab one has handling of its own', () => {
+    expect(isFishingRod(tool.id)).toBe(true);
+    expect(heldRod()!.sharkMisses).toBe(4);
+    setHeldTool({ prefabId: 'tool_fishing_rod', source: {} as never });
+    expect(heldRod()).toBeNull();
+  });
+
+  it('hooks the shark that swims there, draws it to the float, and lands that one', () => {
+    const got: unknown[] = [];
+    setFishingRandom(() => 0.99); // never a shark by luck
+    setFishingReward((_f, kind, id) => { got.push([kind, id]); });
+    setSharkCheck((id) => handRodSharkStillThere(id) ?? false);
+    const p0 = seaPoseAt(shark, T0);
+    // The angler stays where they cast from while the shark swims on.
+    const wait = () => stand(travel(p0.n, flip(p0.heading), 20), p0.heading);
+    wait();
+    expect(sharkAhead('self')).toMatchObject({ id: shark.id });
+    expect(sharkAhead('self')!.metres).toBeCloseTo(12, 0);
+    expect(handRodPress('self')).toBeNull();
+    let t = T0;
+    const tick = () => { t += 0.1; time(t); wait(); tickHandRod('self'); stepSharkLure(t); };
+    while (getFishing().phase === 'waiting' && t < T0 + 60) tick();
+    expect(getFishing()).toMatchObject({ phase: 'bite', on: 'shark', sharkId: shark.id });
+    for (let i = 0; i < 40; i++) tick();
+    expect(arcMetres(sharkDrawPose(shark, t).n, handFloat()!.n)).toBeLessThan(4);
+    handRodPress('self');
+    for (let i = 0; i < 4000 && getFishing().phase === 'fight'; i++) {
+      t += 0.05; time(t);
+      if (markerInZone(t)) handRodPress('self');
+    }
+    expect(getFishing().phase).toBe('caught');
+    expect(got).toEqual([['shark', shark.id]]);
+  });
+
+  it('finds no shark where none swims, nor one already caught', () => {
+    const p = seaPoseAt(shark, T0);
+    stand(travel(p.n, flip(p.heading), 20), p.heading);
+    recordSharkCaught(shark.id);
+    expect(sharkAhead('self')?.id).not.toBe(shark.id);
+    stand(shore, site.jettyDir);
+    expect(sharkAhead('self')).toBeNull();
   });
 });
