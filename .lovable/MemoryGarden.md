@@ -2007,6 +2007,11 @@ Before tending: the caretaker stood over the pond and saw fish and bare silt: no
 
 After tending: the first plant's kind now stands on the pond's bed, settled from the village meadow long ago on the shared clock, and has gone its own way there: under water nothing dries out, what floats reaches more light, and the fish leave little for mushrooms. The fish and their bloodline are as they were. Boundary, stated plainly: what grows there changes by the hour and nobody chooses it, so some hours it is all flowers and some hours a few pale caps stand among them; it was looked at in a software-drawn browser with the player set down there by hand.
 
+## December 24, 2026 — A name for what we meet
+Before tending: the caretaker asked that every evolved kind a player meets be kept in a book of their own, and that whoever meets it first among connected players may name it. Until now nothing was ever said about these creatures, at the caretaker's own wish; this book is the one place they chose for it. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: a click with any tool in hand enters the species in a book of the player's own, with its colour, whether it is rooted, what it is made of and when it was met. It is called Unknown species until someone names it, and no longer by what it resembles, not even when it is gathered. Connected players are asked first; if none knows a name, whoever met it may give one, and it is marked in gold. Two browsers joined on one machine passed a name between them, once as it was given and once by asking. Boundaries, stated plainly: names are not signed, so who named what is taken on trust; and if two players apart name the same kind, the later name gives way when they meet.
+
 ## December 24, 2026 — A place of their own
 Before tending: the caretaker asked for the villagers to live further from the bar, on ground that is theirs, with one house each and room to roam. Reading showed two children could be given the same plot and raise two huts on one spot. This reflection was written while the work was under way, not before it. No field measurement was taken.
 

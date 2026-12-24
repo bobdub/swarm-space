@@ -7,7 +7,8 @@
  * realises the nurseries near the viewer and draws them: every shape,
  * colour, opacity and motion is a continuous function of a cell's
  * phenotype, there is no mesh per species. Real cells are micrometres
- * across, so they are drawn magnified. No text is shown about them.
+ * across, so they are drawn magnified. No text is shown about them here: the
+ * Discovered wiki in the Builder panel is the only place that says anything.
  *
  * The manifold-stress governor decides how much this device does: a live
  * call or a struggling browser reduces the work and the drawing here, a
@@ -39,14 +40,15 @@ import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { pondDepthAt } from '@/lib/brain/nature/pondCarve';
 import { isGroundCleared } from '@/lib/brain/nature/clearedGround';
 import { renderGovernor } from '@/lib/brain/renderGovernor';
-import { DISPLAY_MAX_M, DISPLAY_MIN_M, MAX_DRAWN, SPROUT_TICKS, TICK_SECONDS, VIEW_M } from '@/lib/brain/evolution/constants';
+import { displayRadius, ownColor, seaColor } from '@/lib/brain/evolution/display';
+import { MAX_DRAWN, SPROUT_TICKS, TICK_SECONDS, VIEW_M } from '@/lib/brain/evolution/constants';
 import {
-  TRAITS, T_EARS, T_EYE_HUE, T_EYE_SIZE, T_HORNS, T_HUE, T_LEG_LENGTH, T_LEG_PAIRS, T_LIGHTNESS, T_NECK, T_PATTERN, T_PATTERN_HUE,
+  TRAITS, T_EARS, T_EYE_HUE, T_EYE_SIZE, T_HORNS, T_LEG_LENGTH, T_LEG_PAIRS, T_LIGHTNESS, T_NECK, T_PATTERN, T_PATTERN_HUE,
   T_SATURATION, T_SNOUT, T_SPINES, T_TAIL, eyeCount, legPairs,
 } from '@/lib/brain/evolution/traits';
 import { lifeClockAt } from '@/lib/brain/evolution/lifecycle';
 import {
-  D_CHEM, D_DENSITY, D_EFIS, D_HET, D_LIGHT, D_PHENO, D_RADIUS, DERIVED, liftOf,
+  D_DENSITY, D_EFIS, D_PHENO, D_RADIUS, DERIVED, liftOf,
 } from '@/lib/brain/evolution/model';
 import { arcM, getNurseries, type Nursery } from '@/lib/brain/evolution/nurseries';
 import { getMeadows, getShores, lifeSitesNear } from '@/lib/brain/evolution/shore';
@@ -69,11 +71,6 @@ const MAX_LEAVES = 7;
 const PADS = 5;
 /** Seconds between health readings and nursery picks. */
 const POLL_S = 0.5;
-
-/** Displayed radius (m) of a cell from its mass axis and how full of energy it is. */
-function displayRadius(mass: number, fullness: number): number {
-  return (DISPLAY_MIN_M + (DISPLAY_MAX_M - DISPLAY_MIN_M) * Math.sqrt(mass)) * (0.8 + 0.3 * fullness);
-}
 
 /** 0 at `a`, 1 at `b`, smooth between. */
 function ramp(a: number, b: number, v: number): number {
@@ -261,7 +258,7 @@ export function CellLifeLayer() {
           mesh.setColorAt(at, color);
         };
         // Its own inherited colour.
-        tmp.own.setHSL(look[tr + T_HUE], 0.1 + 0.8 * look[tr + T_SATURATION], 0.2 + 0.55 * look[tr + T_LIGHTNESS]);
+        ownColor(tmp.own, look, tr);
         if (n.env.rooted) {
           const makes = c.derived[o + D_PHENO + 1];
           const leafy = ramp(0.35, 0.6, makes), capped = 1 - ramp(0.4, 0.62, makes);
@@ -356,14 +353,7 @@ export function CellLifeLayer() {
         };
 
         if (!land) {
-          // Colour: what it lives on (light green, chemicals amber, others magenta), and its own.
-          const sP = c.derived[o + D_LIGHT], sC = c.derived[o + D_CHEM], sH = c.derived[o + D_HET];
-          const sum = sP + sC + sH + 1e-6;
-          tmp.c.setRGB(
-            (0.25 * sP + 0.95 * sC + 0.9 * sH) / sum,
-            (0.85 * sP + 0.62 * sC + 0.2 * sH) / sum,
-            (0.35 * sP + 0.18 * sC + 0.75 * sH) / sum,
-          ).lerp(tmp.own, 0.5).multiplyScalar((asleep ? 0.45 : 0.7) + 0.3 * full);
+          seaColor(tmp.c, c.derived, o, tmp.own).multiplyScalar((asleep ? 0.45 : 0.7) + 0.3 * full);
           const alpha = (0.42 + 0.5 * rigid) * (asleep ? 0.75 : 1);
           // Body: rounder when rigid, longer when it swims.
           opacity.array[b] = alpha;

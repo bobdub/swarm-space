@@ -46,6 +46,12 @@ until the next epoch. Each lineage gives once per place and epoch, which also
 survives a reload. Another player therefore still sees what you took, and can
 take it too.
 
+## What it is called
+
+A gather, cut or catch names the species as the player knows it, or says
+"Unknown species"; the closest kin is never named. See
+[Discovered species](discovered-species.md).
+
 ## What lives there now
 
 Sampled over two days from the landing, settled lineages resemble mostly

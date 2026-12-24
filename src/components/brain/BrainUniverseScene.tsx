@@ -104,6 +104,7 @@ import { AssetCaster } from '@/components/world/AssetCaster';
 import { UserPlacementsLayer } from '@/components/world/UserPlacementsLayer';
 import { HeldToolHUD } from '@/components/world/HeldToolHUD';
 import { WorldToolTargetsLayer } from '@/components/world/WorldToolTargetsLayer';
+import { SpeciesClickLayer } from '@/components/world/SpeciesClickLayer';
 import { ToolSwingFX } from '@/components/world/ToolSwingFX';
 import { CarvedCellsLayer } from '@/components/world/CarvedCellsLayer';
 import { ClimbOutButton } from '@/components/brain/ClimbOutButton';
@@ -886,6 +887,7 @@ const WorldBackdrop = memo(function WorldBackdrop({ selfId, onBuilt }: {
   <PendingBuildsLayer selfId={selfId || undefined} onBuilt={onBuilt} />
   <WorldDropsLayer selfId={selfId || undefined} />
   <WorldToolTargetsLayer />
+  <SpeciesClickLayer />
   <ToolSwingFX />
   <CarvedCellsLayer />
   <WeatherLayer />
