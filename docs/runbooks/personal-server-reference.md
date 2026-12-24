@@ -204,3 +204,19 @@ The offer ends when any of these stops being true or the peers disconnect. It
 does not travel on to peers of peers. Mining uses the peer's own computer, so it
 starts only after they turn on the MintMe Miner switch on Wallet → Mining. The
 relay needs one connection per miner, so its client limit caps how many can mine.
+
+### Who gets the mined MINTME
+
+| Device doing the work | Server owner | Peer mining | Community pool |
+| --- | --- | --- | --- |
+| A connected peer's | 85% | 10% | 5% |
+| The server owner's own | 95% | – | 5% |
+
+Each device divides its own work. It logs in to the pool as one receiving address
+at a time, in ten-minute turns, so the hashes done for each match these shares.
+The pool pays every address directly once it reaches the pool's own minimum, so
+small shares take longer to arrive. The split is kept by the app, not enforced by
+the pool or the server.
+
+The community pool address has no key. Its balance is read from the MintMe network
+and shown as liquidity in the Market Vault. It cannot be paid out.

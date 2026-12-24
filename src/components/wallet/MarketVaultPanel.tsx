@@ -11,6 +11,8 @@ import { useMarketGate } from "@/hooks/useMarketGate";
 import { useCreditBalance } from "@/hooks/useCreditBalance";
 import { marketVaultLayers, quoteVaultBuy, spotCreditsPerSwarm, type MarketVaultState } from "@/lib/blockchain/marketVaultPricing";
 import { buySwarmFromVault, getMarketVaultState, getUnminedVaultTradeCount, getVaultCreditReserve, getVaultTokenHeld, sellSwarmForCredits, swapSwarmForToken, swapTokenForSwarm, swapCreatorTokenForSwarm } from "@/lib/blockchain/marketVault";
+import { getCommunityMintMeLiquidity } from "@/lib/blockchain/mintmeMiner/communityLiquidity";
+import { loadMarketPrices } from "@/lib/blockchain/infinity/donationPrices";
 import { useCreatorMarketRate } from "@/hooks/useCreatorMarketRate";
 import { quoteSwarmForCredits, quoteSwarmForToken, quoteTokenForSwarm, quoteCreatorTokenForSwarm } from "@/lib/blockchain/marketVaultPricing";
 import { customTokenRef, listCustomTokens, type CustomToken } from "@/lib/blockchain/deposits/customTokens";
@@ -35,6 +37,7 @@ export function MarketVaultPanel() {
   const [swarm, setSwarm] = useState(0);
   const [creditReserve, setCreditReserve] = useState(0);
   const [unmined, setUnmined] = useState(0);
+  const [mintMe, setMintMe] = useState<{ held: number; swarm: number } | null>(null);
   const nativeAssets = useNativeAssets(user?.id ?? "");
   const payments = useMemo(() => nativeMarketPayments(nativeAssets), [nativeAssets]);
   const paymentId = payments.some((asset) => asset.id === payWith) ? payWith : payments[0]?.id ?? "";
@@ -59,6 +62,14 @@ export function MarketVaultPanel() {
     for (const name of events) window.addEventListener(name, load);
     return () => { for (const name of events) window.removeEventListener(name, load); };
   }, [load]);
+
+  // Read from the MintMe network, so once per visit rather than on every ledger event.
+  useEffect(() => {
+    let active = true;
+    void Promise.all([getCommunityMintMeLiquidity(), loadMarketPrices(["MINTME"])])
+      .then(([held, prices]) => { if (active) setMintMe({ held, swarm: held * (prices.MINTME ?? 0) }); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const layers = state ? marketVaultLayers(state) : null;
   const quote = useMemo(() => (state ? quoteVaultBuy(state, Number(amount), credits) : null), [state, amount, credits]);
@@ -111,6 +122,13 @@ export function MarketVaultPanel() {
           <Stat label="Liquid to trade" value={layers ? `${fmt(layers.liquid, 2)} SWARM` : "—"} />
           <Stat label="Spot price" value={state ? `${fmt(spotCreditsPerSwarm(state), 1)} Labor` : "—"} />
         </div>
+        {layers && mintMe && mintMe.held > 0 ? (
+          <div className="rounded-md border p-2 text-xs space-y-0.5">
+            <Row k="Community MINTME from mining" v={`${fmt(mintMe.held)} MINTME${mintMe.swarm > 0 ? ` ≈ ${fmt(mintMe.swarm)} SWARM` : ""}`} />
+            <Row k="Total liquidity" v={`≈ ${fmt(layers.liquid + mintMe.swarm, 2)} SWARM`} />
+            <p className="text-[10px] text-muted-foreground">The MINTME is backing: trades are still paid from the liquid SWARM above, and it does not change prices.</p>
+          </div>
+        ) : null}
         <p className="text-[10px] text-muted-foreground">
           Figures come from mined blocks, so every member sees the same vault.
           {unmined > 0 && ` ${unmined === 1 ? "1 vault entry" : `${unmined} vault entries`} from this device will count once mined.`}

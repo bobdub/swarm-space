@@ -2,19 +2,24 @@
  * Shares a personal server's MintMe pool bridge with directly connected peers,
  * so a peer without a server can mine through it.
  *
- * Only the public wss address travels, never credentials. An offer lasts as
+ * Only the public wss address and the server owner's public MintMe receiving
+ * address travel, never credentials. An offer lasts as
  * long as the link to the peer that made it. Receiving one never starts mining:
  * the peer's own miner switch still decides, because mining uses their computer.
  */
 import { sanitizeStratumProxyUrl } from "@/lib/blockchain/mintmeMiner/stratum";
+import { isPayoutAddress } from "@/lib/blockchain/mintmeMiner/miningSplit";
 import type { MinerStatus } from "@/lib/blockchain/mintmeMiner/miner";
 import { getMintMeBridgeUrl, getMintMeMinerEnabled, getMintMeMinerServer, MINTME_BRIDGE_PATH } from "./mintmeMinerPreference";
 
 export const MINTME_BRIDGE_CHANNEL = "mintme-bridge-share";
 const MAX_URL_LENGTH = 300;
 
+/** A bridge and the receiving address of the member whose server it runs on. */
+export interface SharedBridge { url: string; owner: string }
+
 /** `ask`: is your bridge shared? `offer`: yes, here. `withdraw`: no longer. */
-type Message = { kind: "ask" } | { kind: "offer"; url: string } | { kind: "withdraw" };
+type Message = { kind: "ask" } | ({ kind: "offer" } & SharedBridge) | { kind: "withdraw" };
 
 interface BridgeMesh {
   getConnectedPeers(): string[];
@@ -23,12 +28,12 @@ interface BridgeMesh {
   onMessage(channel: string, handler: (peerId: string, payload: unknown) => void): () => void;
 }
 
-const offers = new Map<string, string>();
+const offers = new Map<string, SharedBridge>();
 const listeners = new Set<() => void>();
 const notify = () => listeners.forEach((listener) => listener());
 
 /** Bridge offered by a connected peer: the oldest live offer, so it stays put as others arrive. */
-export function getSharedMintMeBridgeUrl(): string | null {
+export function getSharedMintMeBridge(): SharedBridge | null {
   return offers.values().next().value ?? null;
 }
 
@@ -54,7 +59,7 @@ export function shareableMintMeBridgeUrl(status: MinerStatus): string | null {
 }
 
 export class MintMeBridgeSharing {
-  private shared: string | null = null;
+  private shared: SharedBridge | null = null;
   private asked = new Set<string>();
   private unsubscribe: () => void;
 
@@ -64,9 +69,9 @@ export class MintMeBridgeSharing {
   }
 
   /** Tell connected peers when this device's bridge becomes available, moves or goes away. */
-  share(url: string | null): void {
-    if (url === this.shared) return;
-    this.shared = url;
+  share(bridge: SharedBridge | null): void {
+    if (bridge?.url === this.shared?.url && bridge?.owner === this.shared?.owner) return;
+    this.shared = bridge;
     this.mesh.broadcast(MINTME_BRIDGE_CHANNEL, this.answer());
   }
 
@@ -91,19 +96,22 @@ export class MintMeBridgeSharing {
   }
 
   private answer(): Message {
-    return this.shared ? { kind: "offer", url: this.shared } : { kind: "withdraw" };
+    return this.shared ? { kind: "offer", ...this.shared } : { kind: "withdraw" };
   }
 
   private receive(peerId: string, payload: unknown): void {
-    const message = payload as { kind?: unknown; url?: unknown } | null;
+    const message = payload as { kind?: unknown; url?: unknown; owner?: unknown } | null;
     if (message?.kind === "ask") {
       if (this.shared) void this.mesh.send(MINTME_BRIDGE_CHANNEL, peerId, this.answer());
       return;
     }
     if (message?.kind !== "offer" && message?.kind !== "withdraw") return;
     const url = message.kind === "offer" && this.mesh.getConnectedPeers().includes(peerId) ? offeredUrl(message.url) : null;
-    if (url === (offers.get(peerId) ?? null)) return;
-    if (url) offers.set(peerId, url); else offers.delete(peerId);
+    // Without the owner's address their share could not be mined for them, so there is no offer.
+    const next = url && isPayoutAddress(message.owner) ? { url, owner: message.owner } : null;
+    const known = offers.get(peerId);
+    if (next?.url === known?.url && next?.owner === known?.owner) return;
+    if (next) offers.set(peerId, next); else offers.delete(peerId);
     notify();
   }
 }

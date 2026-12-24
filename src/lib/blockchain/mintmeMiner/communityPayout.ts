@@ -5,7 +5,8 @@ import { INFINITY_ID, INFINITY_VAULTS } from "../infinity/vaults";
 import { MINTME_PAYOUT_THRESHOLD_UNITS, planMintMePayout } from "./payoutPolicy";
 
 /**
- * Infinity network action: MintMe community payout. No signatures — connected
+ * Past Infinity network action: MintMe community payout. No new rounds are proposed;
+ * this verifies the ones on the ledger. No signatures — connected
  * mesh peers each read the pool themselves and answer yes/no. A strict majority
  * of yes answers (at least two), or Infinity's mesh-wide tie-break, commits the
  * round. Every node re-checks the record against its own ledger.
@@ -44,12 +45,6 @@ export function communityPayouts(transactions: readonly SwarmTransaction[]) {
 }
 
 export const nextCommunityRound = (transactions: readonly SwarmTransaction[]) => communityPayouts(transactions).length;
-
-/** Pool balance minus everything already shared and the 5% already moved to the market. */
-export function availableCommunityUnits(vaultUnits: bigint, transactions: readonly SwarmTransaction[]): bigint {
-  const used = communityPayouts(transactions).reduce((sum, p) => sum + p.perPeerUnits * BigInt(p.recipients.length) + p.communityUnits, 0n);
-  return vaultUnits > used ? vaultUnits - used : 0n;
-}
 
 /** Builds the network action once yes answers win the majority (or Infinity breaks a tie). */
 export function buildCommunityPayoutTx(votes: readonly MintMeCommunityVote[], required = 2, tieBreak?: InfinityTieBreak): SwarmTransaction | null {

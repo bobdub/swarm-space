@@ -6,7 +6,7 @@
 import { getMintMeMinerEnabled, onMintMeMinerEnabledChange, getMintMeBridgeUrl } from "@/lib/mining/mintmeMinerPreference";
 import { StratumClient, MINTME_POOL_LOW_DIFF, type StratumJob } from "./stratum";
 import { ShareTracker, type MeshLike } from "./shareTracker";
-import { getMintMeCommunityVaultAddress } from "./communityCustody";
+import { loadSplitTally, MINTME_SPLIT_SEGMENT_MS, nextRoute, saveSplitTally, type PayoutRoute, type SplitTally } from "./miningSplit";
 import { fromHex, meetsTarget } from "./hashEngine";
 
 export type MinerStatus = "off" | "idle" | "needs-mesh" | "needs-vault" | "needs-proxy" | "needs-hasher" | "connecting" | "mining" | "error";
@@ -22,6 +22,8 @@ export interface MinerSnapshot {
   acceptedWeight: number;
 }
 
+export const MINTME_NEEDS_WALLET_MESSAGE = "Unlock your wallet once, so your share of what is mined has somewhere to go.";
+
 type Listener = (s: MinerSnapshot) => void;
 
 export class MintMeMiner {
@@ -33,6 +35,11 @@ export class MintMeMiner {
   private job: StratumJob | null = null;
   private generation = 0;
   private ready = false;
+  private routes: PayoutRoute[] = [];
+  private route: PayoutRoute | null = null;
+  private tally: SplitTally = { owner: 0, peer: 0, community: 0 };
+  private segmentStart = 0;
+  private connect: ((route: PayoutRoute) => StratumClient) | null = null;
   private hashWindow: { t: number; n: number }[] = [];
   private unsubscribePreference: () => void;
 
@@ -43,18 +50,20 @@ export class MintMeMiner {
   get snapshot() { return this.snap; }
   subscribe(l: Listener) { this.listeners.add(l); l(this.snap); return () => { this.listeners.delete(l); }; }
 
-  start(opts: { peerId: string; mesh: (MeshLike & { getConnectedPeers(): string[] }) | null; proxyUrl?: string | null }): void {
+  /** `routes` divide this device's work between receiving addresses, server owner first. */
+  start(opts: { peerId: string; routes: PayoutRoute[]; mesh: (MeshLike & { getConnectedPeers(): string[] }) | null; proxyUrl?: string | null }): void {
     if (!getMintMeMinerEnabled()) { this.set({ status: "off" }); return; }
     if (!opts.mesh?.getConnectedPeers().length) { this.stop("needs-mesh", "Waiting for a mesh connection."); return; }
     if (this.client || this.worker) return;
-    const address = getMintMeCommunityVaultAddress();
-    if (!address) { this.set({ status: "needs-vault", message: "The community MintMe receiving address has not been configured. Mining is paused." }); return; }
+    if (!opts.routes.length) { this.set({ status: "needs-vault", message: MINTME_NEEDS_WALLET_MESSAGE }); return; }
     const proxyUrl = opts.proxyUrl ?? getMintMeBridgeUrl();
     if (!proxyUrl) { this.set({ status: "needs-proxy", message: "Waiting for a bridge. Connect to a peer who shares one, or attach a public personal server in Settings → Storage." }); return; }
 
     this.tracker = new ShareTracker(opts.mesh, () => this.set({ peerShares: this.tracker?.fromPeers.length ?? 0 }));
-    this.client = new StratumClient({
-      proxyUrl, pool: MINTME_POOL_LOW_DIFF, address,
+    this.routes = opts.routes;
+    this.tally = loadSplitTally(this.routes[0].address);
+    this.connect = (route) => new StratumClient({
+      proxyUrl, pool: MINTME_POOL_LOW_DIFF, address: route.address,
       onEvent: (ev) => {
         if (ev.type === "job") {
           this.job = ev.job;
@@ -74,6 +83,8 @@ export class MintMeMiner {
         }
       },
     });
+    this.route = nextRoute(this.routes, this.tally);
+    this.client = this.connect(this.route);
     this.set({ status: "connecting", message: "Checking the MintMe browser hashing engine…" });
     try {
       const worker = new Worker(new URL("./hash.worker.ts", import.meta.url), { type: "module" });
@@ -84,6 +95,7 @@ export class MintMeMiner {
         if (e.data.type === "ready" && !this.ready) {
           this.ready = true;
           this.set({ message: "Hashing engine verified. Connecting to the community pool…" });
+          this.segmentStart = Date.now();
           this.client?.connect();
         }
         else this.onWorker(e.data);
@@ -96,6 +108,8 @@ export class MintMeMiner {
   dispose(): void { this.stop(); this.unsubscribePreference(); this.listeners.clear(); }
 
   stop(status: MinerStatus = "idle", message = ""): void {
+    if (this.route) saveSplitTally(this.routes[0].address, this.tally);
+    this.route = null; this.routes = []; this.connect = null;
     this.client?.close(); this.client = null;
     this.worker?.postMessage({ type: "stop" }); this.worker?.terminate(); this.worker = null;
     this.tracker?.dispose(); this.tracker = null;
@@ -112,11 +126,27 @@ export class MintMeMiner {
     else if (m.type === "hashes") {
       const now = Date.now();
       if (!Number.isSafeInteger(m.count) || (m.count ?? 0) <= 0) return;
+      if (this.job && this.route) this.tally[this.route.role] += m.count ?? 0;
+      if (now - this.segmentStart >= MINTME_SPLIT_SEGMENT_MS) this.moveToNextRoute(now);
       this.hashWindow.push({ t: now, n: m.count ?? 0 });
       this.hashWindow = this.hashWindow.filter((h) => now - h.t < 10_000);
       const span = Math.max(1, (now - (this.hashWindow[0]?.t ?? now)) / 1000);
       this.set({ hashrate: this.hashWindow.reduce((a, h) => a + h.n, 0) / span });
     }
+  }
+
+  /** Continue for whoever is furthest behind their share; the pool pays each address itself. */
+  private moveToNextRoute(now: number) {
+    if (!this.route || !this.connect) return;
+    this.segmentStart = now;
+    saveSplitTally(this.routes[0].address, this.tally);
+    const next = nextRoute(this.routes, this.tally);
+    if (next === this.route) return;
+    this.client?.close();
+    this.job = null;
+    this.route = next;
+    this.client = this.connect(next);
+    this.client.connect();
   }
 
   private set(p: Partial<MinerSnapshot>) {

@@ -5,7 +5,7 @@ import { MintMeMiningService } from "./MintMeMiningService";
 const state = vi.hoisted(() => ({
   peers: ["host"], enabled: true, bridge: "wss://files.example.org/mintme-bridge" as string | null,
   peerListener: () => {}, preferenceListener: () => {}, serverListener: () => {},
-  start: vi.fn(), stop: vi.fn(), send: vi.fn(async () => true), broadcast: vi.fn(),
+  start: vi.fn(), stop: vi.fn(), address: vi.fn(), send: vi.fn(async () => true), broadcast: vi.fn(),
   message: (_peerId: string, _payload: unknown) => {}, minerListener: (_snap: { status: string }) => {},
   snapshot: { status: "idle" }, sharePublic: false,
   nativeSync: vi.fn(), ethSync: vi.fn(), customSync: vi.fn(), notify: vi.fn(),
@@ -25,7 +25,7 @@ vi.mock("@/lib/p2p/swarmMesh.standalone", () => ({ getSwarmMeshStandalone: () =>
   onPhaseChange: () => () => {}, send: state.send, broadcast: state.broadcast,
   onMessage: (_channel: string, handler: typeof state.message) => { state.message = handler; return () => {}; },
 }) }));
-vi.mock("@/lib/blockchain/mintmeMiner/miner", () => ({ getMintMeMiner: () => ({
+vi.mock("@/lib/blockchain/mintmeMiner/miner", () => ({ MINTME_NEEDS_WALLET_MESSAGE: "Unlock", getMintMeMiner: () => ({
   start: state.start, stop: state.stop, get snapshot() { return state.snapshot; },
   subscribe: (listener: typeof state.minerListener) => { state.minerListener = listener; listener(state.snapshot); return () => {}; },
 }) }));
@@ -39,13 +39,16 @@ vi.mock("@/lib/blockchain/deposits/customTokens", () => ({
   syncCustomTokenDeposits: state.customSync,
 }));
 vi.mock("@/lib/notifications", () => ({ notifySystem: state.notify }));
-vi.mock("@/lib/blockchain/mintmeMiner/communityPayoutService", () => ({ createMeshCommunityPayout: async () => ({ start: () => {}, stop: () => {}, tick: async () => {} }) }));
+vi.mock("@/lib/blockchain/wallets/coldKey", () => ({ getColdKeyReceivingAddress: state.address }));
 vi.mock("@/lib/blockchain/mintmeMiner/autoClaim", () => ({ createMeshAutoClaim: async () => ({ start: () => {}, stop: () => {}, tick: async () => {} }) }));
 vi.mock("@/lib/storage/providers/personalServerStore", () => ({
   subscribePersonalServers: (listener: () => void) => { state.serverListener = listener; return () => {}; },
 }));
 
-beforeEach(() => { vi.clearAllMocks(); state.peers = ["host"]; state.enabled = true; state.sharePublic = false; state.snapshot = { status: "idle" }; state.bridge = "wss://files.example.org/mintme-bridge"; state.nativeSync.mockResolvedValue(0); state.ethSync.mockResolvedValue(0); state.customSync.mockResolvedValue(0); });
+const own = `0x${"2".repeat(40)}`;
+const host = `0x${"1".repeat(40)}`;
+const shares = (call: number) => state.start.mock.calls[call][0].routes.map((r: { address: string; percent: number }) => [r.address, r.percent]);
+beforeEach(() => { vi.clearAllMocks(); state.peers = ["host"]; state.enabled = true; state.sharePublic = false; state.snapshot = { status: "idle" }; state.bridge = "wss://files.example.org/mintme-bridge"; state.address.mockResolvedValue(own); state.nativeSync.mockResolvedValue(0); state.ethSync.mockResolvedValue(0); state.customSync.mockResolvedValue(0); });
 afterEach(() => vi.useRealTimers());
 describe("app-wide MintMe lifecycle", () => {
   it("checks every imported contract every two minutes, even when native sync fails", async () => {
@@ -91,6 +94,21 @@ describe("app-wide MintMe lifecycle", () => {
     expect(state.stop).toHaveBeenLastCalledWith("needs-proxy", expect.stringContaining("personal server"));
     view.unmount();
   });
+  it("keeps 95% on the owner's own device", async () => {
+    const view = render(<MintMeMiningService />);
+    await waitFor(() => expect(state.start).toHaveBeenCalledOnce());
+    expect(shares(0)).toEqual([[own, 95], [expect.any(String), 5]]);
+    view.unmount();
+  });
+  it("waits for an unlock when the member's receiving address is unknown", async () => {
+    state.address.mockRejectedValueOnce(new Error("locked"));
+    const view = render(<MintMeMiningService />);
+    await waitFor(() => expect(state.stop).toHaveBeenLastCalledWith("needs-vault", "Unlock"));
+    expect(state.start).not.toHaveBeenCalled();
+    act(() => { window.dispatchEvent(new Event("wallet-lock-changed")); });
+    await waitFor(() => expect(state.start).toHaveBeenCalledOnce());
+    view.unmount();
+  });
   it("never starts without a personal server", async () => {
     state.bridge = null;
     const view = render(<MintMeMiningService />);
@@ -102,8 +120,9 @@ describe("app-wide MintMe lifecycle", () => {
     state.bridge = null;
     const view = render(<MintMeMiningService />);
     await waitFor(() => expect(state.send).toHaveBeenCalledWith("mintme-bridge-share", "host", { kind: "ask" }));
-    act(() => state.message("host", { kind: "offer", url: "wss://host.example.org/mintme-bridge" }));
-    expect(state.start).toHaveBeenCalledWith(expect.objectContaining({ proxyUrl: "wss://host.example.org/mintme-bridge" }));
+    act(() => state.message("host", { kind: "offer", url: "wss://host.example.org/mintme-bridge", owner: host }));
+    await waitFor(() => expect(state.start).toHaveBeenCalledWith(expect.objectContaining({ proxyUrl: "wss://host.example.org/mintme-bridge" })));
+    expect(shares(0)).toEqual([[host, 85], [own, 10], [expect.any(String), 5]]);
     act(() => state.message("host", { kind: "withdraw" }));
     expect(state.stop).toHaveBeenLastCalledWith("needs-proxy", expect.any(String));
     view.unmount();
@@ -112,7 +131,7 @@ describe("app-wide MintMe lifecycle", () => {
     state.bridge = null; state.enabled = false;
     const view = render(<MintMeMiningService />);
     await waitFor(() => expect(state.send).toHaveBeenCalled());
-    act(() => state.message("host", { kind: "offer", url: "wss://host.example.org/mintme-bridge" }));
+    act(() => state.message("host", { kind: "offer", url: "wss://host.example.org/mintme-bridge", owner: host }));
     expect(state.start).not.toHaveBeenCalled();
     view.unmount();
   });
@@ -122,7 +141,7 @@ describe("app-wide MintMe lifecycle", () => {
     await waitFor(() => expect(state.start).toHaveBeenCalledOnce());
     expect(state.broadcast).not.toHaveBeenCalled();
     act(() => { state.snapshot = { status: "mining" }; state.minerListener(state.snapshot); });
-    expect(state.broadcast).toHaveBeenLastCalledWith("mintme-bridge-share", { kind: "offer", url: "wss://files.example.org/mintme-bridge" });
+    expect(state.broadcast).toHaveBeenLastCalledWith("mintme-bridge-share", { kind: "offer", url: "wss://files.example.org/mintme-bridge", owner: own });
     act(() => { state.snapshot = { status: "error" }; state.minerListener(state.snapshot); });
     expect(state.broadcast).toHaveBeenLastCalledWith("mintme-bridge-share", { kind: "withdraw" });
     view.unmount();

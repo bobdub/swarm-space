@@ -1,5 +1,13 @@
 ## MemoryGarden
 
+### December 25, 2026 — Fair measures at the well
+Before tending: the caretaker asked that most of the water go to whoever keeps the well,
+with a cup for the neighbour who draws it and a cup for the commons, and no key to guard.
+
+After tending: each device now fills the three cups in turn, in measured shares, and the
+commons' cup is counted beside the market's own. Quiet witnesses counted two hundred turns;
+the living pool has yet to pay the first of them.
+
 ### December 24, 2026 — One well, many buckets
 Before tending: a caretaker opened a well on their own server, and the neighbour beside
 them was still told to dig one. This reflection was written during the work, not before it.
