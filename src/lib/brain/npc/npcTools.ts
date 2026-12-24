@@ -32,12 +32,16 @@ import {
   UNWANTED_TOOL_TTL_MS,
 } from '@/lib/world/droppedToolsStore';
 import type { Npc } from './npcTypes';
+import { fromVillageCentre } from './villageSite';
 
 /** What a tool is for, as far as village work is concerned. */
 export type NpcToolKind = 'chop' | 'whittle' | 'dig' | 'mine' | 'carry';
 
-/** NPCs only go after tools lying within this distance of the village. */
-export const TOOL_FETCH_RADIUS_M = 80;
+/**
+ * NPCs only go after tools lying within this distance (m) of the village
+ * circle: far enough to take in the bar and the meadow players arrive on.
+ */
+export const TOOL_FETCH_RADIUS_M = 175;
 /** Inside this distance the NPC is close enough to pick the tool up. */
 export const TOOL_PICKUP_RADIUS_M = 1.2;
 
@@ -91,7 +95,7 @@ export function villageTangentOf(localNormal: Vec3, anchorId: string): { tx: num
   if (dot(localNormal, lf.normal) < 0.95) return null;
   const tx = dot(localNormal, lf.right) * EARTH_RADIUS;
   const tz = dot(localNormal, lf.forward) * EARTH_RADIUS;
-  if (Math.hypot(tx, tz) > TOOL_FETCH_RADIUS_M) return null;
+  if (fromVillageCentre(tx, tz) > TOOL_FETCH_RADIUS_M) return null;
   return { tx, tz };
 }
 

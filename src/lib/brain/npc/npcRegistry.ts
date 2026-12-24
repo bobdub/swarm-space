@@ -8,6 +8,7 @@
  */
 import { NPC_CAP, PERSONALITY_UNIQUENESS_EPS, type Npc, type PersonalitySeed } from './npcTypes';
 import { vectorDistance } from './personalitySeed';
+import { settleHome, vacateHome } from './villageHomeSlots';
 
 const _npcs = new Map<string, Npc>();
 const _listeners = new Set<(list: Npc[]) => void>();
@@ -49,12 +50,15 @@ export function register(npc: Npc): RegisterResult {
   if (_npcs.size >= NPC_CAP) return { ok: false, reason: 'cap-reached' };
   if (!isSeedUnique(npc.seed)) return { ok: false, reason: 'duplicate-personality' };
   _npcs.set(npc.id, npc);
+  settleHome(npc.name); // one home plot each, never shared
   notify();
   return { ok: true, npc };
 }
 
 export function unregister(id: string): boolean {
+  const name = _npcs.get(id)?.name;
   const removed = _npcs.delete(id);
+  if (name !== undefined) vacateHome(name);
   if (removed) notify();
   return removed;
 }
@@ -74,6 +78,7 @@ export function subscribe(fn: (list: Npc[]) => void): () => void {
 
 /** Test seam — drop the registry between unit tests. */
 export function _resetRegistryForTest(): void {
+  for (const npc of _npcs.values()) vacateHome(npc.name);
   _npcs.clear();
   _listeners.clear();
 }

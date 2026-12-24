@@ -1,7 +1,7 @@
 /**
  * villageCraftYard — the village's one shared workshop: a roofed bench
- * east of the village circle, on the way to the homes, with a bay for
- * each craft.
+ * just east of the village circle, inside the rings of homes, with a bay
+ * for each craft.
  *
  * Daytime crafters gather raw material from the world (rock from the
  * biome's boulders, clay and dirt dug beside home, fiber from the grass)
@@ -21,6 +21,8 @@
  * later step.
  */
 
+import { VILLAGE_CENTRE, outwardFrom } from './villageSite';
+
 export type StationId = 'stonecutter' | 'brickworks' | 'thatcher' | 'sawpit';
 
 export interface CraftStation {
@@ -36,9 +38,8 @@ export interface CraftStation {
 
 /** Words on the workshop's sign. */
 export const WORKSHOP_LABEL = 'Village Workshop';
-/** Centre of the workshop (m from the village anchor; +tx is east). */
-const WORKSHOP_TX = 27.5;
-const WORKSHOP_TZ = 6.5;
+/** How far east of the village circle the workshop stands (m). */
+const WORKSHOP_OUT_M = 11;
 /** Spacing between neighbouring bays along the bench (m). */
 export const BAY_SPACING_M = 1.5;
 /** Villagers on their way elsewhere keep this far from the workshop's centre (m). */
@@ -65,10 +66,9 @@ export interface WorkshopSite {
 
 /** Where the workshop stands. */
 export function workshopSite(): WorkshopSite {
-  const r = Math.hypot(WORKSHOP_TX, WORKSHOP_TZ);
-  const ux = WORKSHOP_TX / r;
-  const uz = WORKSHOP_TZ / r;
-  return { tx: WORKSHOP_TX, tz: WORKSHOP_TZ, yaw: Math.atan2(-ux, -uz), ux, uz };
+  const at = { tx: VILLAGE_CENTRE.tx + WORKSHOP_OUT_M, tz: VILLAGE_CENTRE.tz };
+  const { ux, uz } = outwardFrom(at);
+  return { ...at, yaw: Math.atan2(-ux, -uz), ux, uz };
 }
 
 /** Where a villager turns in to the bench: in front of it, clear of its roof posts. */

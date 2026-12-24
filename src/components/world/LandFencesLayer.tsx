@@ -26,6 +26,7 @@ import {
   type LandHolding,
 } from '@/lib/world/landFences';
 import { useLandOwnerName } from '@/lib/world/landOwnerName';
+import { NPC_VILLAGE_NAME, NPC_VILLAGE_OWNER } from '@/lib/world/villageLand';
 import { chordMetres, tangentDirection } from '@/lib/world/landGrid';
 import { PLOT_CELL, loadLandPlots, subscribeLandPlots } from '@/lib/world/landPlots';
 import { listPlacements, subscribePlacements } from '@/lib/world/worldPlacementsStore';
@@ -224,7 +225,7 @@ function panelMatrix(e: FenceEdge, cache: Map<string, THREE.Matrix4>): THREE.Mat
 function OwnerSign({ edge }: { edge: FenceEdge }) {
   const name = useLandOwnerName(edge.ownerId);
   const matrix = useMemo(() => new THREE.Matrix4().fromArray(fencePanelMatrix(edge)), [edge]);
-  const text = name ? `${name}'s land` : `Private land\n${edge.ownerId.replace(/^peer-/, '').slice(0, 8)}`;
+  const text = edge.ownerId === NPC_VILLAGE_OWNER ? NPC_VILLAGE_NAME : name ? `${name}'s land` : `Private land\n${edge.ownerId.replace(/^peer-/, '').slice(0, 8)}`;
   // Long names shrink to stay on the board.
   const longest = Math.max(...text.split('\n').map((l) => l.length));
   const fontSize = Math.min(0.09, (SIGN.w - 0.08) / (longest * 0.56));

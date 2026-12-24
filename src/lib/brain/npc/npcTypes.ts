@@ -86,6 +86,8 @@ export type NpcDrive =
   | 'craft'
   | 'build'
   | 'socialise'
+  /** Strolling round the whole village. */
+  | 'explore'
   | 'rest';
 
 /** Skill memory key — `${activity}` or `${activity}:${target}`. */
