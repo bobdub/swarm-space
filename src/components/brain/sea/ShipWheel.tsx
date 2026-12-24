@@ -60,6 +60,7 @@ import { crewedBoatStuck, fishingDepth, fishingPlace, fishingSchoolNear, fishing
 import { recordSharkCaught } from '@/lib/brain/sea/sharks';
 import { handFloat, handRodSharkStillThere } from '@/lib/brain/sea/handRod';
 import { isEvolvedRef, landEvolvedFish, landEvolvedShark } from '@/lib/world/evolvedHarvest';
+import { discoverEvolved } from '@/lib/world/speciesDiscovery';
 import { FightBar, castLabel, castText, fishingLine, useFishing } from './FishingHud';
 
 /** The one press at a rod: cast, hook, strike or wind in. */
@@ -67,7 +68,8 @@ function rodPress(): void {
   castOrReel(getEarthPoseTime(), fishingDepth(), fishingSchoolNear(), fishingShark());
   const { phase, on } = getFishing();
   const at = fishingPlace();
-  if (phase === 'caught' && on === 'fish' && at) landEvolvedFish(at);
+  const caught = phase === 'caught' && on === 'fish' && at ? landEvolvedFish(at) : null;
+  if (caught) discoverEvolved(caught);
 }
 
 export function useCrewRole(): CrewRole | null {
@@ -157,7 +159,10 @@ export function ShipControls({ mobile, readoutTarget }: { mobile: boolean; reado
       const at = handFloat()?.n ?? fishingPlace();
       // One of the evolved is gone for this player only; a shark of the sea for everyone, for a while.
       if (!isEvolvedRef(sharkId)) recordSharkCaught(sharkId);
-      else if (at) landEvolvedShark(sharkId, at);
+      else {
+        const caught = at ? landEvolvedShark(sharkId, at) : null;
+        if (caught) discoverEvolved(caught);
+      }
     });
     // The hand rod's float, when its line is out, else the boat.
     setSharkCheck((id) => handRodSharkStillThere(id) ?? fishingSharkStillThere(id));

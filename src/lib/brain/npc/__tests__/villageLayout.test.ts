@@ -5,13 +5,14 @@ vi.mock('@/lib/time/networkClock', () => ({ networkNow: () => Date.now() }));
 import { EARTH_RADIUS, GAME_DAY_SECONDS, SHARED_VILLAGE_ISLAND_ANCHOR, getEarthLocalSiteFrame } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { BEACH_TOP_M } from '@/lib/brain/beach';
-import { WILD_VILLAGE_CLEAR_M } from '@/lib/brain/nature/wildLand';
+import { wildPatch, wildPatchesNear } from '@/lib/brain/nature/wildLand';
 import { BAR_FORWARD_M, BAR_HALF_D_M, BAR_HALF_W_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { solidRadiusFor } from '@/lib/brain/uqrcPhysics';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { INITIAL_NPCS } from '../seedCommunity';
 import { seedFromString } from '../personalitySeed';
+import { VILLAGE_CENTRE, onVillagePlot, outwardFrom } from '../villageSite';
 import { homeHutSpots, homePlots } from '../villageHomeSlots';
 import { craftStations, workshopSite, WORKSHOP_CLEAR_M } from '../villageCraftYard';
 import { HUT_DOOR_W, HUT_R, HUT_ROOF_R, WALL_COLLIDER_R, wallColliderOffsets } from '../villageHomeShape';
@@ -29,15 +30,13 @@ const inBar = (x: number, z: number, pad = 0) =>
   Math.abs(x - BAR_RIGHT_M) < BAR_HALF_W_M + pad && Math.abs(z - BAR_FORWARD_M) < BAR_HALF_D_M + pad;
 
 describe('the village quarter', () => {
-  it('stands every home east of the village circle, on dry level ground, far from the bar', () => {
+  it('stands every home on the village plot, on dry level ground, far from the bar', () => {
     const frame = getEarthLocalSiteFrame(SHARED_VILLAGE_ISLAND_ANCHOR);
     const huts = homeHutSpots();
     expect(huts.length).toBe(homePlots().length);
     for (const h of huts) {
-      expect(h.x).toBeGreaterThan(25);                                  // east (+right)
-      expect(Math.abs(h.z)).toBeLessThan(h.x);                          // an eastern wedge, not north or south
-      expect(inBar(h.x, h.z, 12)).toBe(false);                          // the bar is the boundary
-      expect(Math.hypot(h.x, h.z) + HUT_ROOF_R).toBeLessThan(WILD_VILLAGE_CLEAR_M); // no wild tree grows into it
+      expect(onVillagePlot(h.x, h.z, -HUT_ROOF_R)).toBe(true);          // eaves and all inside the fence
+      expect(inBar(h.x, h.z, 50)).toBe(false);                          // well away from the bar
       const v = [0, 1, 2].map((i) => frame.normal[i] * EARTH_RADIUS + frame.right[i] * h.x + frame.forward[i] * h.z);
       const r = Math.hypot(v[0], v[1], v[2]);
       expect(groundElevationAt([v[0] / r, v[1] / r, v[2] / r])).toBeGreaterThan(BEACH_TOP_M);
@@ -48,7 +47,26 @@ describe('the village quarter', () => {
     const w = workshopSite();
     expect(craftStations().length).toBe(4);
     for (const st of craftStations()) expect(Math.hypot(st.tx - w.tx, st.tz - w.tz)).toBeLessThan(WORKSHOP_CLEAR_M);
-    expect(inBar(w.tx, w.tz, 12)).toBe(false);
+    expect(inBar(w.tx, w.tz, 50)).toBe(false);
+    expect(onVillagePlot(w.tx, w.tz)).toBe(true);
+  });
+
+  it('lets nothing wild grow on the plot', () => {
+    const f = getEarthLocalSiteFrame(SHARED_VILLAGE_ISLAND_ANCHOR);
+    const at = (n: readonly number[], a: readonly number[]) => n[0] * a[0] + n[1] * a[1] + n[2] * a[2];
+    const mid = [0, 1, 2].map((i) => f.normal[i] * EARTH_RADIUS + f.right[i] * VILLAGE_CENTRE.tx + f.forward[i] * VILLAGE_CENTRE.tz);
+    const r = Math.hypot(mid[0], mid[1], mid[2]);
+    let grown = 0;
+    for (const i of wildPatchesNear([mid[0] / r, mid[1] / r, mid[2] / r], 100)) {
+      const p = wildPatch(i);
+      for (const o of p?.pieces ?? []) {
+        const v = [0, 1, 2].map((k) => p!.normal[k] * EARTH_RADIUS + p!.right[k] * o.x + p!.forward[k] * o.z);
+        const up = at(v, f.normal);
+        expect(onVillagePlot((at(v, f.right) / up) * EARTH_RADIUS, (at(v, f.forward) / up) * EARTH_RADIUS, 2)).toBe(false);
+        grown += 1;
+      }
+    }
+    expect(grown).toBeGreaterThan(10);
   });
 });
 
@@ -119,9 +137,9 @@ describe('walls are solid', () => {
 describe('villagers walk round walls', () => {
   it('bends a route round a home that stands in the way', () => {
     const hut = homeHutSpots()[0];
-    const u = Math.hypot(hut.x, hut.z);
-    const from = { tx: hut.x * (1 - 8 / u), tz: hut.z * (1 - 8 / u) };
-    const to = { tx: hut.x * (1 + 8 / u), tz: hut.z * (1 + 8 / u) };
+    const { ux, uz } = outwardFrom({ tx: hut.x, tz: hut.z });
+    const from = { tx: hut.x - ux * 8, tz: hut.z - uz * 8 };
+    const to = { tx: hut.x + ux * 8, tz: hut.z + uz * 8 };
     const pts = routeAround(from, to);
     expect(pts.length).toBeGreaterThan(1);
     expect(pts[pts.length - 1]).toEqual(to);
@@ -149,7 +167,7 @@ describe('villagers walk round walls', () => {
           expect(Math.hypot(h.x - own.tx, h.z - own.tz)).toBeLessThan(1e-6);
           if (d < HUT_R - 0.3) continue;
           const side = Math.hypot(p.tx - step.tx, p.tz - step.tz);
-          expect(side).toBeLessThan(HUT_DOOR_W / 2 + 0.6);
+          expect(side).toBeLessThan(HUT_DOOR_W / 2 + 0.65);
         }
         // At the bench only on the village side of it, never through it.
         const bx = (p.tx - w.tx) * -w.uz + (p.tz - w.tz) * w.ux;

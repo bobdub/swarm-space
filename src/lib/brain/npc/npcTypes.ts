@@ -86,6 +86,8 @@ export type NpcDrive =
   | 'craft'
   | 'build'
   | 'socialise'
+  /** Strolling round the whole village. */
+  | 'explore'
   | 'rest';
 
 /** Skill memory key — `${activity}` or `${activity}:${target}`. */
@@ -122,6 +124,8 @@ export interface Npc {
   ageYears: number;
   /** ISO timestamp of birth. */
   bornAt: string;
+  /** Its home plot (index into `homePlots()`), kept across visits. Set when it joins the village. */
+  homePlot?: number;
   /** Currently-selected drive (UI / inspector hint; engine recomputes). */
   currentDrive?: NpcDrive;
   /** Asleep inside a finished home (not drawn). Set by the heartbeat from the shared routine. */

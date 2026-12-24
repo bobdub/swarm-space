@@ -6,7 +6,8 @@
  * holding has an opening to walk in by, and the opening nearest the village
  * is the gate, where the sign with the owner's name hangs. Everything is derived
  * from the shared claims, so every peer draws the same fence with nothing
- * extra stored or sent. Commons (roads) are public ground and get no fence.
+ * extra stored or sent. Commons (roads) are public ground and get no fence,
+ * except the NPC village's own plot.
  */
 import { EARTH_RADIUS, type Vec3 } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
@@ -15,6 +16,7 @@ import {
   tangentOnFace, tangentToSurfaceLocal,
 } from '@/lib/world/landGrid';
 import { PLOT_CELL, plotKind, type LandPlot } from '@/lib/world/landPlots';
+import { isVillagePlot } from '@/lib/world/villageLand';
 
 /** Fences stand this far inside the line, so two neighbours never share one. */
 export const FENCE_INSET_M = 0.06;
@@ -64,12 +66,12 @@ function closest(edges: FenceEdge[], far: (mid: { tx: number; tz: number }) => n
   });
 }
 
-/** Group private blocks into holdings and find each one's outer edges, openings and gate. */
+/** Group private blocks (and the NPC village's plot) into holdings and find each one's outer edges, openings and gate. */
 export function landHoldings(plots: LandPlot[]): LandHolding[] {
   // First plot over a block owns it, the same rule as `getPlotAtCell`.
   const owner = new Map<string, { cx: number; cz: number; ownerId: string | null }>();
   for (const p of plots) {
-    const ownerId = plotKind(p) === 'private' ? p.ownerId : null;
+    const ownerId = plotKind(p) === 'private' || isVillagePlot(p) ? p.ownerId : null;
     for (let cz = p.cellRect.cz0; cz < p.cellRect.cz1; cz++) {
       for (let cx = p.cellRect.cx0; cx < p.cellRect.cx1; cx++) {
         const k = `${cx}:${cz}`;

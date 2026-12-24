@@ -76,6 +76,11 @@ export function villageObstacles(): PathObstacle[] {
   return _obstacles;
 }
 
+/** Is this spot in the open: outside every home, the workshop, the pond and the bar? */
+export function isClear(p: PathPoint): boolean {
+  return !villageObstacles().some((o) => inside(p, o));
+}
+
 const inside = (p: PathPoint, o: PathObstacle) => Math.hypot(p.tx - o.x, p.tz - o.z) < o.r;
 
 /** First obstacle the leg a → b cuts through, with the nearest point of the leg to its centre. */

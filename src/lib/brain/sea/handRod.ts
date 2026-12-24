@@ -35,6 +35,7 @@ import { travel } from './dockSite';
 import {
   evolvedFishNear, evolvedStillThere, hookableEvolvedShark, isEvolvedRef, landEvolvedFish, strandedCatch,
 } from '@/lib/world/evolvedHarvest';
+import { discoverEvolved } from '@/lib/world/speciesDiscovery';
 
 /** The float lands at most this far ahead (m). */
 export const CAST_REACH_M = 8;
@@ -166,7 +167,10 @@ export function handRodPress(selfId: string, now = Date.now()): string | null {
     castOrReel(t, depth);
     if (getFishing().phase === 'caught' && getFishing().on === 'fish') {
       if (pond) takePondFish(n, t);
-      else landEvolvedFish(n, ashore?.ref);
+      else {
+        const caught = landEvolvedFish(n, ashore?.ref);
+        if (caught) discoverEvolved(caught);
+      }
     }
     return null;
   }

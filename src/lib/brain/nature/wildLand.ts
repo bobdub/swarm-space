@@ -37,6 +37,7 @@ import { isUnderRaven } from '@/lib/raven/ship/berth';
 import { getBuilderBlockEngine } from '../builderBlockEngine';
 import { NATURE_CATALOG } from './natureCatalog';
 import { hasClearedGround, isGroundCleared } from './clearedGround';
+import { onVillagePlot } from '@/lib/brain/npc/villageSite';
 import { HEN_EVENT_TTL_MS, WILD_ANCHOR_PREFIX, listNatureEvents } from '@/lib/world/natureEventsStore';
 import { STUMP_FADE_MS, TOPPLE_MS, clearTreeChop, isTreeFelled, markTreeFelled } from '@/lib/world/treeChopStore';
 
@@ -209,6 +210,14 @@ function getGuards() {
   return guards;
 }
 
+/** Is this on the NPC village's plot, or close enough for a tree to lean over it? */
+function onNpcVillage(p: Vec3): boolean {
+  if (arcM(p, getGuards().village) > 200) return false;
+  const f = getEarthLocalSiteFrame(SHARED_VILLAGE_ISLAND_ANCHOR);
+  const up = dot(p, f.normal);
+  return onVillagePlot((dot(p, f.right) / up) * EARTH_RADIUS, (dot(p, f.forward) / up) * EARTH_RADIUS, 2.5);
+}
+
 /** True when something can grow on the ground at `p`. */
 function groundOk(p: Vec3): boolean {
   if (Math.abs(p[1]) >= 0.9) return false; // polar ice
@@ -286,7 +295,10 @@ function buildPatch(i: number): WildPatch | null {
     }
   }
   // Taken out afterwards, so the rest of the patch grows where it always did.
-  const clear = pieces.filter((o) => !isUnderRaven(pointAt(normal, forward, right, o.x, o.z)));
+  const clear = pieces.filter((o) => {
+    const p = pointAt(normal, forward, right, o.x, o.z);
+    return !isUnderRaven(p) && !onNpcVillage(p);
+  });
   if (clear.length === 0) return null;
   return { index: i, anchorId: `${WILD_ANCHOR_PREFIX}${i}`, normal, forward, right, character, pieces: clear };
 }

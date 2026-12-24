@@ -47,7 +47,8 @@ tail, and the length and number of legs. They mutate as genes do. On land they
 matter: eyes find food and danger but cost energy, sand colours hide a body and
 bright ones breed sooner, horns and spines protect but are heavy, long legs
 cover ground. In the sea they only drift. No text is shown about a
-creature: what you see of it is all there is.
+creature in the world; the species you have met are listed in the Builder
+panel's [Discovered tab](discovered-species.md).
 
 The oceans carry on from the same epoch. Every device computes the
 same walkers from the shared clock; nothing is sent or stored.

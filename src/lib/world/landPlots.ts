@@ -18,6 +18,7 @@
  */
 import { WALL_PITCH, WORLD_GRID_ORIGIN_ANCHOR } from './buildGrid';
 import { pondPlots } from './pondLand';
+import { isVillagePlot, villagePlot } from './villageLand';
 import {
   landClaimsVersion,
   listLandClaims,
@@ -165,7 +166,7 @@ function claimPlots(): LandPlot[] {
   return plots;
 }
 
-/** Everything that owns land in `ns`: block claims and the pond (global only) + legacy plots. */
+/** Everything that owns land in `ns`: block claims, the pond and the NPC village (global only) + legacy plots. */
 function read(ns?: string): LandPlot[] {
   const legacy = readLegacy(ns);
   if (!isGlobalNs(ns)) return legacy;
@@ -173,7 +174,7 @@ function read(ns?: string): LandPlot[] {
   // Signed block claims come first: lookups take the first match, so a
   // synced claim always outranks a local legacy plot over the same cell
   // (a legacy plot kept for a retried migration never splits ownership).
-  return claimed.concat(pondPlots(), legacy);
+  return claimed.concat(pondPlots(), villagePlot(), legacy);
 }
 
 function readLegacy(ns?: string): LandPlot[] {
@@ -429,7 +430,7 @@ export function canBuildAtCell(
   if (plotKind(plot) === 'commons') {
     return opts?.isDev
       ? { ok: true, plot }
-      : { ok: false, reason: 'This is communal land.', plot };
+      : { ok: false, reason: isVillagePlot(plot) ? 'This land belongs to the NPC village.' : 'This is communal land.', plot };
   }
   if (plot.ownerId === actorId) return { ok: true, plot };
   return { ok: false, reason: 'This land belongs to another player.', plot };

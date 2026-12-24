@@ -84,6 +84,7 @@ import {
   mergeDroppedToolFacts,
   type DroppedToolFact,
 } from '@/lib/world/droppedToolsStore';
+import { acceptSpeciesNameMessage, attachSpeciesNameGossip } from '@/lib/world/speciesNameLookup';
 
 const PLACEMENT_CHANNEL = 'world:placement';
 const PLACEMENT_DELETE_CHANNEL = 'world:placement:delete';
@@ -107,6 +108,7 @@ const NATURE_SYNC_RESPONSE = 'nature:events:sync-response';
 const FIRE_CHANNEL = 'fire:event';
 const FIRE_SYNC_REQUEST = 'fire:events:sync-request';
 const FIRE_SYNC_RESPONSE = 'fire:events:sync-response';
+const SPECIES_NAME_CHANNEL = 'species:name';
 const TOOL_FATE_CHANNEL = 'world:tool:fate';
 const TOOL_FATE_SYNC_REQUEST = 'world:tool:fates:sync-request';
 const TOOL_FATE_SYNC_RESPONSE = 'world:tool:fates:sync-response';
@@ -230,6 +232,16 @@ export function bootPlacementGossipBridge(): void {
       try { mesh!.broadcast(PIT_CHANNEL, pit); } catch { /* noop */ }
     });
 
+
+    // Species names: one species asked about at a time, never a backfill.
+    attachSpeciesNameGossip((msg) => {
+      try { mesh!.broadcast(SPECIES_NAME_CHANNEL, msg); } catch { /* noop */ }
+    });
+    mesh.onMessage(SPECIES_NAME_CHANNEL, (peerId, payload) => {
+      try {
+        acceptSpeciesNameMessage(payload, (msg) => { void mesh!.send(SPECIES_NAME_CHANNEL, peerId, msg); });
+      } catch { /* noop */ }
+    });
 
     // Inbound — funnel peer records through the same accept-plug points
     // the BroadcastChannel cross-tab path uses, so the local-protect

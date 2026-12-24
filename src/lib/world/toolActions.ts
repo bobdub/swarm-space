@@ -58,6 +58,8 @@ import { tryCatchNearbyHen, tryTakeNestEgg } from '@/lib/world/henHunting';
 import {
   cutEvolved, evolvedInReach, findEvolved, pickEvolved, scatterEvolved, takeEvolved, type EvolvedBody, type EvolvedWork,
 } from '@/lib/world/evolvedHarvest';
+import { discoverEvolved } from '@/lib/world/speciesDiscovery';
+import { speciesLabel } from '@/lib/world/speciesNamesStore';
 
 
 export type ToolVerb = 'chop' | 'whittle' | 'dig' | 'mine' | 'gather' | 'sharpen' | 'none';
@@ -540,14 +542,17 @@ async function knifeAtShark(toolPrefabId: string, selfId?: string): Promise<bool
   return true;
 }
 
-/** What a gather or a catch among evolved life gives, by its closest kin. */
+/**
+ * What a gather or a catch among evolved life gives, by its closest kin. A
+ * good called after that kin is not named: the toast says the species only.
+ */
 const EVOLVED_YIELD = {
   tree: { kind: 'food', qty: FRUIT_PER_TREE, says: 'Food' },
   flower: { kind: 'fibre', qty: 1, says: 'Fibre' },
   fruit: { kind: 'food', qty: 1, says: 'Food' },
   bee: { kind: 'honey', qty: HONEY_PER_DAY, says: 'Honey' },
-  egg: { kind: 'egg', qty: 1, says: 'Egg' },
-  chicken: { kind: 'chicken', qty: 1, says: 'Chicken' },
+  egg: { kind: 'egg', qty: 1, says: 'to your bag' },
+  chicken: { kind: 'chicken', qty: 1, says: 'to your bag' },
 } as const;
 
 function evolvedWorkOf(toolPrefabId: string): EvolvedWork | null {
@@ -581,6 +586,9 @@ function tryWorkEvolved(toolPrefabId: string, selfId?: string): boolean {
   const cuts = work !== 'gather' && body.kin !== 'chicken';
   // Same land rule as for any tree or hive.
   if (cuts && landBlocks(point, selfId)) return true;
+  // Before the body is taken: what is worked is met.
+  discoverEvolved(body);
+  const name = speciesLabel(body.speciesId);
   const up = quatRotate(pose.spinQuat, body.n);
   const probe = resolveSwingProbe(point, up, prefab.color, prefab.mass);
   const show = (label: string, ok: boolean, material: ImpactMaterial = 'flora') =>
@@ -590,7 +598,7 @@ function tryWorkEvolved(toolPrefabId: string, selfId?: string): boolean {
   if (cuts) {
     show('break', true);
     scatterEvolved(body);
-    swingSuccess(toolPrefabId, prefab.label, 'Their home breaks. The bees fly off to build a new one elsewhere.');
+    swingSuccess(toolPrefabId, prefab.label, `Their home breaks. ${name} will build a new one elsewhere.`);
     return true;
   }
   if (body.kin === 'tree' && !body.grown) {
@@ -603,7 +611,7 @@ function tryWorkEvolved(toolPrefabId: string, selfId?: string): boolean {
   const got = EVOLVED_YIELD[body.kin as keyof typeof EVOLVED_YIELD];
   show(body.kin === 'chicken' ? 'caught' : 'collect', true);
   recordPlayerHarvest(got.kind, got.qty);
-  swingSuccess(toolPrefabId, prefab.label, `${body.kin === 'chicken' ? 'Caught' : 'Gathered'} · +${got.qty} ${got.says}.`);
+  swingSuccess(toolPrefabId, prefab.label, `${body.kin === 'chicken' ? 'Caught' : 'Gathered from'} ${name} · +${got.qty} ${got.says}.`);
   return true;
 }
 
@@ -655,14 +663,15 @@ function chopEvolved(
     swingResisted(toolPrefabId, label, 'The trunk');
     return true;
   }
+  const name = speciesLabel(body.speciesId);
   const left = HITS_TO_FELL - cutEvolved(body);
   if (left > 0) {
-    swingProgress(toolPrefabId, label, `The tree shakes — ${left} more ${left === 1 ? 'swing' : 'swings'}.`);
+    swingProgress(toolPrefabId, label, `${name} shakes — ${left} more ${left === 1 ? 'swing' : 'swings'}.`);
     return true;
   }
   takeEvolved(body);
   recordPlayerHarvest('wood', WOOD_PER_TREE);
-  swingSuccess(toolPrefabId, 'Timber!', `The tree comes down · +${WOOD_PER_TREE} Wood.`);
+  swingSuccess(toolPrefabId, 'Timber!', `${name} comes down · +${WOOD_PER_TREE} Wood.`);
   return true;
 }
 

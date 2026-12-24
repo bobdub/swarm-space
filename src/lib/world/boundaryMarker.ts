@@ -32,6 +32,7 @@ import {
   type LandPlot,
 } from '@/lib/world/landPlots';
 import { blockTouchesPond } from '@/lib/world/pondLand';
+import { isVillagePlot } from '@/lib/world/villageLand';
 import {
   LAND_CLAIM_TYPE,
   getLandClaim,
@@ -149,10 +150,11 @@ export async function claimBlockWithMarker(
 ): Promise<ClaimResult> {
   const { cx, cz, ownerId } = input;
   if (!ownerId) return { ok: false, reason: 'Sign in to claim land.' };
-  const { status } = blockStatus(cx, cz, ownerId, deps.isWater ?? isWaterBlock);
+  const { status, plot } = blockStatus(cx, cz, ownerId, deps.isWater ?? isWaterBlock);
   if (status === 'water') return { ok: false, reason: "Water can't be claimed." };
   if (status === 'own') return { ok: false, reason: 'You already own this block.' };
   if (status === 'foreign') return { ok: false, reason: 'This block belongs to another player.' };
+  if (isVillagePlot(plot)) return { ok: false, reason: 'This land belongs to the NPC village.' };
   if (status === 'commons') return { ok: false, reason: 'This is communal land.' };
 
   const balance = await deps.getBalance(ownerId).catch(() => 0);
