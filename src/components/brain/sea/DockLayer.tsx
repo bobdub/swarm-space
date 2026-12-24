@@ -46,7 +46,7 @@ import { EarthLocalGroup, JettyMesh, at, frameQuat } from './JettyMesh';
 /** Lay the berth of every standing player-built jetty. */
 function syncBuiltBerths(): void {
   setBuiltBerths(standingStructures({ visibleOnly: true })
-    .filter((r) => r.prefabId === JETTY_ID)
+    .filter((r) => r.prefabId === JETTY_ID && !r.world)
     .sort((a, b) => (a.placementId < b.placementId ? -1 : 1))
     .flatMap((r) => {
       const found = jettySiteAt(r.localNormal, r.yaw ?? 0);

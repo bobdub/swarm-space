@@ -7,6 +7,7 @@
  */
 
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
+import { landUnder } from '@/lib/brain/worldGround';
 import { placeBody } from '@/lib/brain/placeBody';
 import { pubSeatWorldPos } from '@/lib/world/pubAnchors';
 import { isLoungeSeat } from './barStools';
@@ -18,7 +19,10 @@ export const SEATED_EYE_LIFT = -0.35;
 
 /** Hard-place a body, keeping the interpolation tracks in register. */
 export function teleportBody(id: string, world: [number, number, number]): boolean {
-  return placeBody(getBrainPhysics(), id, world);
+  // A stool on another world holds you to that world, not to a spot in space.
+  const { world: on, n, r } = landUnder(world);
+  const at: [number, number, number] = [n[0] * r, n[1] * r, n[2] * r];
+  return placeBody(getBrainPhysics(), id, world, on === 'earth' ? undefined : { id: on, prev: at, now: at });
 }
 
 /**

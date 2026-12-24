@@ -1024,6 +1024,38 @@ export class UqrcPhysics {
     }
   }
 
+  /**
+   * The same for someone on another world, against the pieces built there. It
+   * is worked out in that world's own frame: worlds travel tens of metres a
+   * second, and a piece's place in the scene is a tick old here.
+   */
+  private pushOffPieces(b: Body, solids: readonly Body[], pose: EarthPose): void {
+    const held = footingById(b.footing!.id);
+    if (!held) return;
+    let c = b.footing!.now;
+    for (const s of solids) {
+      if (s.footing?.id !== held.id) continue;
+      const minD = solidRadiusFor(s) + 0.45;
+      const up = held.up(c);
+      const d = [c[0] - s.footing.now[0], c[1] - s.footing.now[1], c[2] - s.footing.now[2]];
+      const along = d[0] * up[0] + d[1] * up[1] + d[2] * up[2];
+      const top = typeof s.meta?.solidTop === 'number' ? s.meta.solidTop : 8;
+      if (along > top || along < -4) continue;
+      let flat = d.map((v, i) => v - up[i] * along);
+      const far = Math.hypot(flat[0], flat[1], flat[2]);
+      if (far >= minD) continue;
+      // Dead centre: any way along the ground will do.
+      if (far < 1e-4) flat = Math.abs(up[0]) < 0.9 ? [0, up[2], -up[1]] : [-up[2], 0, up[0]];
+      const l = Math.hypot(flat[0], flat[1], flat[2]);
+      const push = minD - (far < 1e-4 ? 0 : far);
+      c = [c[0] + (flat[0] / l) * push, c[1] + (flat[1] / l) * push, c[2] + (flat[2] / l) * push];
+    }
+    if (c === b.footing!.now) return;
+    b.footing = { ...b.footing!, now: c };
+    const w = earthLocalPointToWorld(fromFrame(held.frame(pose), c), pose);
+    b.pos[0] = w[0]; b.pos[1] = w[1]; b.pos[2] = w[2];
+  }
+
   private resolveSolidObstacles(pose: EarthPose): void {
     const solids: Body[] = [];
     for (const p of this.bodies.values()) {
@@ -1035,12 +1067,14 @@ export class UqrcPhysics {
       if (b.kind !== 'self' && b.kind !== 'avatar') continue;
       if (b.kinematic) continue;
       if (!b.pos.every(Number.isFinite)) continue;
+      if (b.footing) { this.pushOffPieces(b, solids, pose); continue; }
       const ux0 = b.pos[0] - pose.center[0];
       const uy0 = b.pos[1] - pose.center[1];
       const uz0 = b.pos[2] - pose.center[2];
       const ur = Math.hypot(ux0, uy0, uz0) || 1;
       const ux = ux0 / ur, uy = uy0 / ur, uz = uz0 / ur;
       for (const s of solids) {
+        if (s.footing) continue; // stands on another world
         const minD = solidRadiusFor(s) + 0.45; // + avatar radius
         let dx = b.pos[0] - s.pos[0];
         let dy = b.pos[1] - s.pos[1];

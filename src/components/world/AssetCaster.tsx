@@ -25,7 +25,10 @@ import {
   type Vec3,
 } from '@/lib/brain/earth';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
-import { groundElevationAt } from '@/lib/brain/groundHeight';
+import {
+  dirOverWorld, dirToScene, dirToWorld, drawnGroundRadius, groundToScene, landUnder, landWorldFrame, worldRadius, type LandWorldId,
+} from '@/lib/brain/worldGround';
+import { earthLocalPointToWorld } from '@/lib/brain/footing';
 import { rayHitGround } from '@/lib/world/groundPick';
 import { sampleSurfaceLift } from '@/lib/brain/surfaceProfile';
 import { CELL, Y_STEP, WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
@@ -44,21 +47,24 @@ import {
   clearPendingCast,
   type PendingCast,
 } from '@/lib/world/assetCaster';
-import { listPlacements } from '@/lib/world/worldPlacementsStore';
+import { ownsPendingBuild } from '@/lib/world/buildOwnership';
+import { getActiveUniverse, listPlacements } from '@/lib/world/worldPlacementsStore';
+import { listPendingBuilds } from '@/lib/world/pendingBuildsStore';
 import { placementLocalDir } from '@/lib/world/placementController';
 import { toast } from 'sonner';
 import { JETTY_ID, getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import { BucketModel, isBucket } from '@/components/world/BucketModel';
 import { buildingShape, isStructure } from '@/lib/world/structureShape';
-import { gridAlignedYaw, snapStructureDir, yawFacing } from '@/lib/world/structureFrame';
-import { offEarthBuildReason } from '@/lib/world/offEarth';
+import { gridAlignedYaw, pieceFrame, piecesOverlap, snapPieceDir, snapStructureDir, yawFacing, type StandingPiece } from '@/lib/world/structureFrame';
 import { checkStructureHere } from '@/lib/world/standingStructures';
 import { isLandBoundPiece, jettySiteAt, type StructureVerdict } from '@/lib/world/structureRules';
-import { StructureGhost, orientStructure } from '@/components/world/StructureGhost';
+import { StructureGhost, orientSite, orientStructure } from '@/components/world/StructureGhost';
 import { EarthLocalGroup, JettyMesh } from '@/components/brain/sea/JettyMesh';
 import { getBuilderTopView } from '@/lib/brain/builderCameraStore';
 
 const RAYCAST_RADIUS = EARTH_RADIUS + 1.2;
+/** Off the Earth the click catcher is this much (m) wider than the world. */
+const CATCHER_OVER_M = 80;
 const SURFACE_CLEARANCE = 0.03;
 /** How far (m) from the camera the pointer may pick a spot. */
 const PICK_REACH_M = 200;
@@ -108,8 +114,10 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
   const ghostRef = useRef<THREE.Group>(null);
   const draggingRef = useRef(false);
   const pressStartRef = useRef<{ x: number; y: number } | null>(null);
-  // Earth-local unit direction of the ghost. Stored so the ghost sticks
-  // to the rotating surface instead of drifting in world space.
+  /** The world the player builds on. Every direction here is in its frame. */
+  const worldRef = useRef<LandWorldId>('earth');
+  // Unit direction of the ghost. Stored so the ghost sticks to the
+  // rotating surface instead of drifting in world space.
   const localDirRef = useRef<Vec3 | null>(null);
   /** Snapped destination the displayed ghost eases toward. */
   const targetDirRef = useRef<Vec3 | null>(null);
@@ -157,7 +165,7 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
   // Every other built piece only has to stand on the player's own land.
   const ruledId = structureId ?? (cast?.kind === 'prefab' && isLandBoundPiece(castPrefabId) ? castPrefabId : null);
   const structureShape = structureId ? buildingShape(structureId) : null;
-  /** The way the player faces (Earth-local) while the ghost follows them. */
+  /** The way the player faces while the ghost follows them. */
   const facingRef = useRef<Vec3 | null>(null);
   const [verdict, setVerdict] = useState<StructureVerdict | null>(null);
   const checkedRef = useRef<{ at: number; key: string }>({ at: 0, key: '' });
@@ -165,30 +173,24 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
   /** A building's real yaw at `dir`: the player's turn on top of their facing. */
   const structureYaw = (dir: Vec3): number => {
     const turned = (cast?.yaw ?? 0) + (cast?.follow && facingRef.current ? yawFacing(dir, facingRef.current) : 0);
-    return structureShape ? gridAlignedYaw(dir, turned) : turned;
+    return structureShape ? gridAlignedYaw(dir, turned, worldRef.current) : turned;
   };
 
   const structureVerdict = (dir: Vec3): StructureVerdict => {
     if (!ruledId || !selfId) return { ok: true };
-    const away = offEarthBuildReason(selfId);
-    if (away) return { ok: false, reason: away };
-    return checkStructureHere({ prefabId: ruledId, dir, yaw: structureYaw(dir), actorId: selfId, ignoreId: movingId });
+    return checkStructureHere({
+      prefabId: ruledId, dir, yaw: structureYaw(dir), actorId: selfId, ignoreId: movingId, world: worldRef.current,
+    });
   };
 
-  // Convert a world-space hit on the shell into an Earth-local unit dir.
-  const worldHitToLocalDir = (hit: Vec3): Vec3 => {
-    const pose = getEarthPose();
-    const dx = hit[0] - pose.center[0];
-    const dy = hit[1] - pose.center[1];
-    const dz = hit[2] - pose.center[2];
-    const r = Math.hypot(dx, dy, dz) || 1;
-    return quatRotate(pose.invSpinQuat, [dx / r, dy / r, dz / r]);
-  };
+  // Convert a scene hit on the ground into a unit dir of the world built on.
+  const worldHitToLocalDir = (hit: Vec3): Vec3 => dirOverWorld(hit, worldRef.current);
 
   const surfaceRadiusFor = (localDir: Vec3): number =>
     STRUCTURE_SHELL_RADIUS + sampleSurfaceLift(localDir) + SURFACE_CLEARANCE;
 
   const localDirToWorldHit = (localDir: Vec3): Vec3 => {
+    if (worldRef.current !== 'earth') return groundToScene(localDir, worldRef.current, SURFACE_CLEARANCE);
     const pose = getEarthPose();
     const radius = surfaceRadiusFor(localDir);
     const wd = quatRotate(pose.spinQuat, localDir);
@@ -218,13 +220,29 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
     return [local[0] / rN, local[1] / rN, local[2] / rN];
   };
 
+  /** Single pieces on a world, built or waiting to be, for a new one to line up with. */
+  const builtPieces = (world: LandWorldId): StandingPiece[] => [
+    ...listPlacements().flatMap((r) => (r.world === world && r.placementId !== movingId && r.localNormal && r.localForward
+      ? [{ prefabId: r.prefabId, normal: r.localNormal, forward: r.localForward }] : [])),
+    ...listPendingBuilds().flatMap((r) => (r.world === world && ownsPendingBuild(r, selfId, getActiveUniverse())
+      ? [{ prefabId: r.prefabId, ...pieceFrame(r.localDir, r.yaw, world).frame }] : [])),
+  ].flatMap(({ prefabId, normal, forward }) => {
+    const size = isLandBoundPiece(prefabId) && getPrefab(prefabId);
+    return size ? [{ normal, forward, size }] : [];
+  });
+
   /** Snap an Earth-local unit dir to the visible player-following grid.
    *  This keeps the ghost near the avatar; the old global-tangent
    *  reconstruction could jump the asset back toward the grid origin. */
   const snapLocalDirToGrid = (localDir: Vec3): Vec3 => {
-    if (structureShape) return snapStructureDir(localDir, structureYaw(localDir), structureShape);
+    const world = worldRef.current;
+    if (structureShape) return snapStructureDir(localDir, structureYaw(localDir), structureShape, world);
     if (structureId) return localDir;
     if (freeBuildRef.current) return magnetiseFreeDir(localDir);
+    if (world !== 'earth') {
+      const prefab = getPrefab(castPrefabId);
+      return prefab ? snapPieceDir(localDir, cast?.yaw ?? 0, prefab, world, builtPieces(world)) : localDir;
+    }
     const pose = getEarthPose();
     const centerN = localBodyNormal() ?? localDir;
     const centerR = surfaceRadiusFor(centerN);
@@ -291,11 +309,12 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
    * seat cleanly against foundations and owned-plot edges.
    */
   const magnetiseFreeDir = (localDir: Vec3): Vec3 => {
-    const here = normalToTangent(localDir);
+    const world = worldRef.current;
+    const here = normalToTangent(localDir, world);
     let best: { tx: number; tz: number; d: number } | null = null;
     for (const rec of listPlacements()) {
-      if (rec.placementId === movingId) continue;
-      const t = normalToTangent(placementLocalDir(rec));
+      if (rec.placementId === movingId || (rec.world ?? 'earth') !== world) continue;
+      const t = normalToTangent(placementLocalDir(rec), world);
       const d = Math.hypot(t.tx - here.tx, t.tz - here.tz);
       if (d > 0.05 && d < MAGNET_RADIUS_M && (!best || d < best.d)) best = { ...t, d };
     }
@@ -312,14 +331,25 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
   /** Tallest existing stack top (m) in the ghost's current cell. */
   const autoStackHeight = (localDir: Vec3): number => {
     if (structureId) return 0; // buildings stand on the ground
-    const here = normalToTangent(localDir);
+    const world = worldRef.current;
+    const here = normalToTangent(localDir, world);
+    const mine = getPrefab(castPrefabId);
     let top = 0;
     for (const rec of listPlacements()) {
-      if (rec.placementId === movingId) continue;
+      if (rec.placementId === movingId || (rec.world ?? 'earth') !== world) continue;
       const prefab = getPrefab(rec.prefabId);
       if (!prefab) continue;
       // Dropped tools, food, pits and stands are not something to build on.
       if (prefab.sectionId === 'tools' || prefab.sectionId === 'consumables') continue;
+      if (world !== 'earth') {
+        // Walls stand on the lines between blocks there, so go by what really lies under the piece.
+        const under = mine && rec.localForward && piecesOverlap(
+          { frame: pieceFrame(localDir, cast?.yaw ?? 0, world).frame, size: mine },
+          { frame: { normal: placementLocalDir(rec), forward: rec.localForward }, size: prefab },
+        );
+        if (under) top = Math.max(top, (rec.upOffset ?? 0) + prefab.height);
+        continue;
+      }
       const t = normalToTangent(placementLocalDir(rec));
       if (Math.abs(t.tx - here.tx) > CELL * 0.5) continue;
       if (Math.abs(t.tz - here.tz) > CELL * 0.5) continue;
@@ -329,7 +359,7 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
   };
 
   /**
-   * Earth-local dir a couple of grid cells in front of the avatar, along
+   * Direction a couple of grid cells in front of the avatar, along
    * the camera's forward projected onto the local tangent plane. This is
    * the anchor for a following ghost: it stays ahead of the player as
    * they walk and turn, instead of skating around with the mouse.
@@ -340,18 +370,12 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
     const body = selfId ? physics.getBody(selfId) : undefined;
     if (!body) return null;
     const bp = (selfId ? physics.getBodyRenderPos(selfId) : undefined) ?? body.pos;
-    // 1. Avatar's Earth-local unit normal.
-    const disp: [number, number, number] = [
-      bp[0] - pose.center[0],
-      bp[1] - pose.center[1],
-      bp[2] - pose.center[2],
-    ];
-    const local = worldDisplacementToEarthLocal(disp, pose);
-    const rN = Math.hypot(local[0], local[1], local[2]) || 1;
-    const n: Vec3 = [local[0] / rN, local[1] / rN, local[2] / rN];
+    // 1. The avatar's own up, in the frame of the world they are on.
+    const world = worldRef.current;
+    const n = dirOverWorld(bp as Vec3, world, pose);
     // 2. Camera-forward projected onto the avatar tangent plane.
     const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion).normalize();
-    const camLocal = quatRotate(pose.invSpinQuat, [camFwd.x, camFwd.y, camFwd.z]);
+    const camLocal = dirToWorld([camFwd.x, camFwd.y, camFwd.z], world, pose);
     const dot = camLocal[0] * n[0] + camLocal[1] * n[1] + camLocal[2] * n[2];
     let tfx = camLocal[0] - n[0] * dot;
     let tfy = camLocal[1] - n[1] * dot;
@@ -366,12 +390,18 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
     // A building starts far enough ahead that its door is in front of you.
     const reach = structureShape ? structureShape.halfD + SPAWN_FORWARD_M : SPAWN_FORWARD_M;
     // 3. Walk that far along the tangent and re-normalise.
-    const baseRadius = surfaceRadiusFor(n);
+    const baseRadius = world === 'earth' ? surfaceRadiusFor(n) : drawnGroundRadius(n, world);
     const ax = n[0] * baseRadius + tfx * reach;
     const ay = n[1] * baseRadius + tfy * reach;
     const az = n[2] * baseRadius + tfz * reach;
     const ar = Math.hypot(ax, ay, az) || 1;
     return [ax / ar, ay / ar, az / ar];
+  };
+
+  /** The world whose ground the player is over. */
+  const worldUnderPlayer = (): LandWorldId => {
+    const at = selfId ? getBrainPhysics().getBody(selfId)?.pos : undefined;
+    return at ? landUnder(at as Vec3).world : 'earth';
   };
 
   // Seed the ghost when a new session arms. Both brand-new placements and
@@ -385,6 +415,7 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
     if (seededForRef.current === cast.onConfirm) return;
     seededForRef.current = cast.onConfirm;
     lastCellRef.current = null;
+    worldRef.current = (cast.localDir && (cast.world ?? 'earth')) || worldUnderPlayer();
     if (cast.hitPoint) {
       const seeded = cast.localDir ?? worldHitToLocalDir(cast.hitPoint);
       localDirRef.current = seeded;
@@ -442,13 +473,24 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
   useFrame(({ clock }) => {
     const pose = getEarthPose();
     if (sphereRef.current) {
-      sphereRef.current.position.set(pose.center[0], pose.center[1], pose.center[2]);
+      const world = worldRef.current;
+      sphereRef.current.position.set(...earthLocalPointToWorld(landWorldFrame(world, pose).origin, pose));
+      // Off the Earth it goes round the ground and whoever stands on it, and
+      // is felt from inside: under these hills and valleys, a sphere below the
+      // ground would miss every click towards the horizon.
+      sphereRef.current.scale.setScalar(world === 'earth' ? 1 : (worldRadius(world) + CATCHER_OVER_M) / RAYCAST_RADIUS);
       sphereRef.current.visible = !!cast;
     }
     if (ghostRef.current) {
       // Follow mode: the ghost rides in front of the avatar, recomputed
       // from the body's facing each frame rather than from the pointer.
       if (cast?.follow) {
+        const under = worldUnderPlayer();
+        if (under !== worldRef.current) {
+          // Off to another world with the ghost in hand: it starts afresh there.
+          worldRef.current = under;
+          localDirRef.current = null;
+        }
         const ahead = dirInFrontOfAvatar();
         if (ahead) targetDirRef.current = snapLocalDirToGrid(ahead);
       }
@@ -469,13 +511,10 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
       ghostRef.current.visible = !!ld && !!cast;
       if (ld && cast) {
         // Re-apply current spin to keep ghost glued to the surface.
-        const wd = quatRotate(pose.spinQuat, ld);
+        const world = worldRef.current;
+        const wd = dirToScene(ld, world, pose);
         // Drawn on the same terrain the finished piece will stand on.
-        const radius = EARTH_RADIUS + groundElevationAt(ld) + SURFACE_CLEARANCE + (cast.upOffset ?? 0);
-        const wx = pose.center[0] + wd[0] * radius;
-        const wy = pose.center[1] + wd[1] * radius;
-        const wz = pose.center[2] + wd[2] * radius;
-        ghostRef.current.position.set(wx, wy, wz);
+        ghostRef.current.position.set(...groundToScene(ld, world, SURFACE_CLEARANCE + (cast.upOffset ?? 0), pose));
         // Keep the registry's hitPoint in sync with the SNAPPED target
         // (ground level, no stack offset) so Confirm commits on the exact
         // lattice cell even while the visual ghost is still gliding.
@@ -494,7 +533,9 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
         ghostRef.current.quaternion.copy(yawQ).multiply(base);
         if (structureId) {
           const yaw = structureYaw(commitDir);
-          orientStructure(ghostRef.current, ld, yaw);
+          orientStructure(ghostRef.current, ld, yaw, world);
+        } else if (world !== 'earth') {
+          orientSite(ghostRef.current, pieceFrame(ld, cast.yaw ?? 0, world).frame);
         }
         if (ruledId) {
           const yaw = structureYaw(commitDir);
@@ -551,16 +592,21 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
 
   if (!cast) return null;
 
-  const writeHit = (e: ThreeEvent<PointerEvent>, isPositioned: boolean) => {
-    // The invisible shell sits below the lifted land, so its own hit point
-    // lands well past the cursor. March to the ground the player sees; a ray
-    // that meets none (sky, horizon) leaves the ghost where it is.
+  // The invisible shell isn't the ground, so its own hit point lands well
+  // off the cursor. March to the ground the player sees.
+  const groundHit = (e: ThreeEvent<PointerEvent>): Vec3 | null => {
     const { origin, direction } = e.ray;
-    const hit = rayHitGround(
+    return rayHitGround(
       [origin.x, origin.y, origin.z],
       [direction.x, direction.y, direction.z],
       PICK_REACH_M,
+      getEarthPose(),
+      worldRef.current,
     );
+  };
+  const writeHit = (e: ThreeEvent<PointerEvent>, isPositioned: boolean) => {
+    // A ray that meets no ground (sky, horizon) leaves the ghost where it is.
+    const hit = groundHit(e);
     if (!hit) return;
     const snapped = snapLocalDirToGrid(worldHitToLocalDir(hit));
     targetDirRef.current = snapped;
@@ -575,6 +621,10 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
   };
   /** Commit on the ghost's spot as it stands in the current Earth pose. */
   const commitCast = () => {
+    if (cast.kind === 'portal' && worldRef.current !== 'earth') {
+      toast.error('Portals can only be dropped on the Earth.', { id: 'structure-placement' });
+      return;
+    }
     const dir = targetDirRef.current ?? localDirRef.current;
     if (dir) setCastHitSilent(localDirToWorldHit(dir), !!cast.isPositioned);
     if (dir && ruledId) {
@@ -594,6 +644,8 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
   };
   commitRef.current = commitCast;
   const handlePointerDown = (e: ThreeEvent<PointerEvent>) => {
+    // Off the Earth the catcher fills the sky too, and that is no place to put anything.
+    if (worldRef.current !== 'earth' && !groundHit(e)) return;
     e.stopPropagation();
     draggingRef.current = true;
     pressStartRef.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY };
@@ -643,7 +695,7 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
         onPointerUp={handlePointerUp}
       >
         <sphereGeometry args={[RAYCAST_RADIUS, 48, 32]} />
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        <meshBasicMaterial transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
       <group ref={ghostRef} visible={!!cast.hitPoint}>
         {ghostMesh}

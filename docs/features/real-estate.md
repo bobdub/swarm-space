@@ -25,8 +25,8 @@ held between 0.25× and 10× the base.
 
 Claiming free land burns this price in SWARM and writes it into the signed claim.
 
-On the Moon, Cindra, Verdane and Nivara only the land taken and the neighbourhood count, since nothing is built or dug
-there yet. Land taken is reckoned for each world by itself, against all the blocks it has (`blocksOnWorld`).
+On the Moon, Cindra, Verdane and Nivara the land taken, the neighbourhood, the bars and what is built there count. There is no village,
+jetty or digging out there. Land taken is reckoned for each world by itself, against all the blocks it has (`blocksOnWorld`).
 
 ## Selling
 

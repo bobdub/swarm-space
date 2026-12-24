@@ -9,7 +9,7 @@
  */
 
 import { getBuilderBlockEngine, blockWorldPos } from '@/lib/brain/builderBlockEngine';
-import { getEarthPose } from '@/lib/brain/earth';
+import { upAt } from '@/lib/brain/worldGround';
 import { findBarInteractionByTag, INTERACT_RADIUS_M, type BarInteraction } from './barInteractions';
 
 
@@ -51,13 +51,9 @@ export function findNearbyAnchor(
 ): NearbyAnchor | null {
   if (!pos) return null;
   const engine = getBuilderBlockEngine();
-  const pose = getEarthPose();
   // Local "up" so a wall-mounted dartboard is judged by how close you
   // stand to the wall, not by the 1.7 m it hangs above your feet.
-  const ux = pos[0] - pose.center[0];
-  const uy = pos[1] - pose.center[1];
-  const uz = pos[2] - pose.center[2];
-  const ulen = Math.hypot(ux, uy, uz) || 1;
+  const [ux, uy, uz] = upAt(pos);
   let best: NearbyAnchor | null = null;
   for (const anchor of anchors.values()) {
     // Once a game is open, measure against that game's own anchor rather
@@ -72,7 +68,7 @@ export function findNearbyAnchor(
     const dx = wp[0] - pos[0];
     const dy = wp[1] - pos[1];
     const dz = wp[2] - pos[2];
-    const vert = (dx * ux + dy * uy + dz * uz) / ulen;
+    const vert = dx * ux + dy * uy + dz * uz;
     const horiz = Math.max(0, Math.hypot(dx, dy, dz) ** 2 - vert * vert) ** 0.5;
     const radius = interaction.radiusM || INTERACT_RADIUS_M;
     if (horiz > radius || Math.abs(vert) > 3) continue;
@@ -125,15 +121,11 @@ export function pubSeatWorldPos(
   const block = getBuilderBlockEngine().getBlock(seat.bodyId);
   if (!block) return null;
   const wp = blockWorldPos(block);
-  const pose = getEarthPose();
-  const ux = wp[0] - pose.center[0];
-  const uy = wp[1] - pose.center[1];
-  const uz = wp[2] - pose.center[2];
-  const len = Math.hypot(ux, uy, uz) || 1;
+  const up = upAt(wp);
   const lift = seat.height / 2 + 0.9; // stool top + torso centre
   return [
-    wp[0] + (ux / len) * lift,
-    wp[1] + (uy / len) * lift,
-    wp[2] + (uz / len) * lift,
+    wp[0] + up[0] * lift,
+    wp[1] + up[1] * lift,
+    wp[2] + up[2] * lift,
   ];
 }

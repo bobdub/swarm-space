@@ -105,7 +105,7 @@ export function listLooseTools(anchorId: string): LooseTool[] {
   for (const rec of listPlacements()) {
     const kind = toolKindOf(rec.prefabId);
     if (!kind || getPrefab(rec.prefabId) === undefined) continue;
-    if (getDroppedToolFact(rec.placementId)) continue;
+    if (rec.world || getDroppedToolFact(rec.placementId)) continue; // nobody of the village goes to another world for a tool
     const n = localNormalOf(rec);
     const pos = n ? villageTangentOf(n, anchorId) : null;
     out.push({

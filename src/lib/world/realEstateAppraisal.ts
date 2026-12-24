@@ -12,6 +12,7 @@ import { DIG_STEP_M, getCarvedDepth } from '@/lib/world/carvedCellsStore';
 import { landClaimsVersion, listLandClaims } from '@/lib/world/landClaimsStore';
 import {
   blocksAcrossJoin, blocksOnWorld, chordMetres, groundMetres, landFaces, landWorldOfBlock, normalToTangent, tangentDirection,
+  type LandWorldId,
 } from '@/lib/world/landGrid';
 import { BOX_PRICE_SWARM, PLOT_CELL, tangentToCell } from '@/lib/world/landPlots';
 import { placementLocalDir } from '@/lib/world/placementController';
@@ -38,11 +39,12 @@ export function metresBetween(a: Block, b: Block): number {
   return world === landWorldOfBlock(b.cx) ? groundMetres(blockDirection(a), blockDirection(b), world) : Infinity;
 }
 
-const nearest = (n: Vec3, places: readonly Vec3[]) => places.reduce((best, p) => Math.min(best, arcMetres(n, p)), Infinity);
+const nearest = (n: Vec3, places: readonly Vec3[], world: LandWorldId) =>
+  places.reduce((best, p) => Math.min(best, arcMetres(n, p, world)), Infinity);
 
-/** What stands where, read once for all the blocks of a quote. */
-function readBuildings() {
-  const structures = standingStructures();
+/** What stands where on a world, read once for all the blocks of a quote. */
+function readBuildings(world: LandWorldId) {
+  const structures = standingStructures().filter((s) => (s.world ?? 'earth') === world);
   const on = new Map<string, NonNullable<BlockFacts['buildings']>>();
   const add = (k: string, kind: 'house' | 'bar' | 'piece') => {
     const at = on.get(k) ?? {};
@@ -53,19 +55,19 @@ function readBuildings() {
     const shape = buildingShape(s.prefabId);
     if (!shape) continue;
     const kind = s.prefabId === USER_HOUSE_ID ? 'house' : 'bar';
-    for (const c of footprintCells(s.localNormal, s.yaw, shape)) add(keyOf(c.cx, c.cz), kind);
+    for (const c of footprintCells(s.localNormal, s.yaw, shape, s.world)) add(keyOf(c.cx, c.cz), kind);
   }
   for (const r of listPlacements()) {
     // Tools lying about aren't buildings, and a Trading Stand stays its keeper's.
     const prefab = getPrefab(r.prefabId);
     if (!prefab || isStructure(r.prefabId) || r.prefabId === TRADING_STAND_ID || isCarriedPrefab(prefab)) continue;
-    const t = normalToTangent(placementLocalDir(r));
+    const t = normalToTangent(placementLocalDir(r), r.world);
     const c = tangentToCell(t.tx, t.tz);
     add(keyOf(c.cx, c.cz), 'piece');
   }
   const dirs = (prefabId: string) => structures.filter((s) => s.prefabId === prefabId).map((s) => s.localNormal);
   const withVillage = (prefabId: string) => {
-    const village = villageLandmark(prefabId);
+    const village = world === 'earth' ? villageLandmark(prefabId) : null;
     return village ? [village, ...dirs(prefabId)] : dirs(prefabId);
   };
   return { on, structures, bars: withVillage(BLANK_BAR_ID), jetties: withVillage(JETTY_ID), placedJetties: dirs(JETTY_ID) };
@@ -97,16 +99,17 @@ export function appraiseLand(blocks: readonly Block[]): LandQuote {
   const at = blockDirection(centre);
   const close = (n: Vec3) => chordMetres(at, n, world) <= NEIGHBOURHOOD_M;
   const nearbyClaims = claims.filter((c) => close(blockDirection(c))).length;
+  const { on, structures, bars, jetties, placedJetties } = readBuildings(world);
+  const nearbyStructures = structures.filter((s) => close(s.localNormal)).length;
+
   if (world !== 'earth') {
-    // Nothing is built or dug off the Earth yet: only how much land is taken, there and near by, counts.
-    return sumQuotes(blocks.map(() => quoteBlock({
+    // No village, water or digging out here: how much land is taken, and what is built, count.
+    return sumQuotes(blocks.map((b) => quoteBlock({
       basePrice: BOX_PRICE_SWARM, ownedBlocks: claims.length, worldBlocks: blocksOnWorld(world),
-      barM: Infinity, jettyM: Infinity, villageM: Infinity,
-      nearbyClaims, nearbyStructures: 0, buildings: {}, holeSteps: 0, nearbyHoleSteps: 0,
+      barM: nearest(blockDirection(b), bars, world), jettyM: Infinity, villageM: Infinity,
+      nearbyClaims, nearbyStructures, buildings: { ...on.get(keyOf(b.cx, b.cz)) }, holeSteps: 0, nearbyHoleSteps: 0,
     })));
   }
-  const { on, structures, bars, jetties, placedJetties } = readBuildings();
-  const nearbyStructures = structures.filter((s) => close(s.localNormal)).length;
 
   return sumQuotes(blocks.map((b) => {
     const n = blockDirection(b);
@@ -114,8 +117,8 @@ export function appraiseLand(blocks: readonly Block[]): LandQuote {
     return quoteBlock({
       basePrice: BOX_PRICE_SWARM,
       ownedBlocks: claims.length,
-      barM: nearest(n, bars),
-      jettyM: nearest(n, jetties),
+      barM: nearest(n, bars, world),
+      jettyM: nearest(n, jetties, world),
       villageM: arcMetres(n, village),
       nearbyClaims,
       nearbyStructures,

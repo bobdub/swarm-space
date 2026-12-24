@@ -28,7 +28,7 @@ claims, signatures, fences, signs and roads are the same records as at home. Wha
   over, and `gridToWorldPoint` takes a block out into the scene.
 - They have no water, so every block can be owned.
 - The space map shows a flag on each piece of your land, with the distance to the nearest. When the nearest is off the map, its flag is pinned to the edge, or beside the pin of its own world when both lie the same way.
-- Nothing can be built, dug or put down there yet (`offEarth.ts`): pieces are kept by their place on the Earth.
+- You can [build there](player-buildings.md#on-the-moon-and-the-planets) on your own land. Nothing can be dug yet.
 
 ## Known boundaries
 
@@ -42,4 +42,4 @@ claims, signatures, fences, signs and roads are the same records as at home. Wha
   nobody claims, paves, digs or builds there. Land somebody claimed there before the village moved stays theirs.
 - Block numbers no ground has are refused like water (`blockExists`), here and from peers.
 - Ordinary builder pieces snap to the grid drawn round the player, which away from the village does not line
-  up with the land blocks. Houses and bars do line up.
+  up with the land blocks. Houses and bars do line up, and off the Earth everything does.

@@ -13,6 +13,7 @@
  * a pit sold with its land is the buyer's (`landSales.ts`), so it stays too.
  */
 import { GAME_DAY_SECONDS, getEarthPoseTime, type Vec3 } from '@/lib/brain/earth';
+import type { LandWorldId } from '@/lib/brain/worldGround';
 import { FIRE_PIT_ID } from '@/lib/brain/prefabHouseCatalog';
 import { normalToTangent } from '@/lib/world/landGrid';
 import { getPlotAtTangent, plotKind, tangentToCell } from '@/lib/world/landPlots';
@@ -24,11 +25,11 @@ export const FIRE_PIT_DAYS = 3;
 /** A start time further ahead than this (s) comes from a wrong clock and is not believed. */
 const MAX_AHEAD_S = 300;
 
-type Pit = Pick<PlacedHandle, 'prefabId' | 'actorId' | 'hitPoint' | 'placedAtPoseTime' | 'localNormal' | 'createdAt'>;
+type Pit = Pick<PlacedHandle, 'prefabId' | 'actorId' | 'hitPoint' | 'placedAtPoseTime' | 'localNormal' | 'world' | 'createdAt'>;
 
-/** Is the ground at this Earth-local direction private land of `ownerId`? */
-export function isOwnGround(dir: Vec3, ownerId: string): boolean {
-  const { tx, tz } = normalToTangent(dir);
+/** Is the ground at this direction of a world private land of `ownerId`? */
+export function isOwnGround(dir: Vec3, ownerId: string, world: LandWorldId = 'earth'): boolean {
+  const { tx, tz } = normalToTangent(dir, world);
   const plot = getPlotAtTangent(tx, tz);
   return !!plot && plotKind(plot) === 'private' && plot.ownerId === ownerId;
 }
@@ -37,9 +38,9 @@ export function isOwnGround(dir: Vec3, ownerId: string): boolean {
 export function firePitDaysLeft(rec: Pit, now = getEarthPoseTime()): number | null {
   if (rec.prefabId !== FIRE_PIT_ID) return null;
   const dir = placementLocalDir(rec);
-  const { tx, tz } = normalToTangent(dir);
+  const { tx, tz } = normalToTangent(dir, rec.world);
   const { cx, cz } = tangentToCell(tx, tz);
-  if (isOwnGround(dir, ownerAfterSales(cx, cz, rec.actorId, rec.createdAt))) return null;
+  if (isOwnGround(dir, ownerAfterSales(cx, cz, rec.actorId, rec.createdAt), rec.world)) return null;
   const since = rec.placedAtPoseTime ?? poseTimeFromCreatedAt(rec.createdAt);
   const age = since > now + MAX_AHEAD_S ? Infinity : now - since;
   return Math.max(0, FIRE_PIT_DAYS - age / GAME_DAY_SECONDS);

@@ -33,8 +33,8 @@ import { placementLocalDir } from '@/lib/world/placementController';
 import { PIECE_EDGE_SLACK_M, footprintCells, underVillageBuilding } from '@/lib/world/structureRules';
 import { isPondPlot } from '@/lib/world/pondLand';
 import { isVillagePlot } from '@/lib/world/villageLand';
-import { siteToNormal, structureFrame } from '@/lib/world/structureFrame';
-import { blocksAcrossJoin, chordMetres, landWorldOfBlock, normalToTangent, tangentDirection } from '@/lib/world/landGrid';
+import { pieceFrame, pieceTurn, siteToNormal } from '@/lib/world/structureFrame';
+import { blocksAcrossJoin, chordMetres, landWorldOfBlock, normalToTangent, tangentDirection, type LandWorldId } from '@/lib/world/landGrid';
 import { buildingShape, isStructure } from '@/lib/world/structureShape';
 import { standingStructures } from '@/lib/world/standingStructures';
 import { listPlacements } from '@/lib/world/worldPlacementsStore';
@@ -45,7 +45,11 @@ export type RoadResult = { ok: true; road: LandRoadRecord } | { ok: false; reaso
 export const ROAD_BLOCK_PRICE_SWARM = 1;
 
 /** Ground a road may start from: this close (m) to the middle of a place. */
-export interface RoadPlace { n: Vec3; reachM: number }
+export interface RoadPlace {
+  n: Vec3; reachM: number;
+  /** The world it is on, when that is not the Earth. */
+  world?: LandWorldId;
+}
 
 /** Places a road can lead to: the village bar and jetty, and everything built. */
 export function roadPlaces(): RoadPlace[] {
@@ -55,12 +59,12 @@ export function roadPlaces(): RoadPlace[] {
   // A jetty starts on the beach, which can't be claimed, so its road may
   // begin on the first dry ground behind it.
   const JETTY_REACH_M = 25;
-  const add = (n: Vec3, reachM: number) => out.push({ n, reachM });
+  const add = (n: Vec3, reachM: number, world?: LandWorldId) => out.push({ n, reachM, world });
   const dock = getVillageDockSite();
   if (dock) add(dock.jettyStart, JETTY_REACH_M);
   for (const r of standingStructures()) {
     const s = buildingShape(r.prefabId);
-    add(r.localNormal, s ? Math.hypot(s.halfW, s.halfD) + PLOT_CELL : JETTY_REACH_M);
+    add(r.localNormal, s ? Math.hypot(s.halfW, s.halfD) + PLOT_CELL : JETTY_REACH_M, r.world);
   }
   return out;
 }
@@ -76,29 +80,28 @@ export function roadConnects(
       if (plot && (plotKind(plot) === 'commons' || plot.ownerId === ownerId)) return true;
     }
   }
-  // Every place to start from is on the Earth.
-  if (landWorldOfBlock(cx) !== 'earth') return false;
+  const world = landWorldOfBlock(cx);
   const mid = tangentDirection((cx + 0.5) * PLOT_CELL, (cz + 0.5) * PLOT_CELL);
-  return places.some((p) => chordMetres(p.n, mid) <= p.reachM);
+  return places.some((p) => (p.world ?? 'earth') === world && chordMetres(p.n, mid, world) <= p.reachM);
 }
 
 /** Does anything of the player's, or anyone's house or bar, stand on this block? */
-function builtOn(cx: number, cz: number, ownerId: string): boolean {
+export function builtOn(cx: number, cz: number, ownerId: string): boolean {
   const here = (c: { cx: number; cz: number }) => c.cx === cx && c.cz === cz;
   if (standingStructures().some((s) => {
     const shape = buildingShape(s.prefabId);
-    return !!shape && footprintCells(s.localNormal, s.yaw, shape).some(here);
+    return !!shape && footprintCells(s.localNormal, s.yaw, shape, s.world).some(here);
   })) return true;
   // A wall on the border line may stay: only what reaches past its slack counts.
   const inside = (v: number, c: number) => v > c * PLOT_CELL + PIECE_EDGE_SLACK_M && v < (c + 1) * PLOT_CELL - PIECE_EDGE_SLACK_M;
   return listPlacements().some((r) => {
     const prefab = getPrefab(r.prefabId);
     if (!prefab || isStructure(r.prefabId) || isCarriedPrefab(prefab) || !ownsPlacement(r, ownerId)) return false;
-    const frame = structureFrame(placementLocalDir(r), 0);
+    const { frame } = pieceFrame(placementLocalDir(r), pieceTurn(r), r.world ?? 'earth');
     const nr = Math.max(1, Math.ceil(prefab.width * 4)), nf = Math.max(1, Math.ceil(prefab.depth * 4));
     for (let i = 0; i <= nr; i++) {
       for (let j = 0; j <= nf; j++) {
-        const { tx, tz } = normalToTangent(siteToNormal(frame, prefab.width * (i / nr - 0.5), prefab.depth * (j / nf - 0.5)));
+        const { tx, tz } = normalToTangent(siteToNormal(frame, prefab.width * (i / nr - 0.5), prefab.depth * (j / nf - 0.5)), r.world);
         if (inside(tx, cx) && inside(tz, cz)) return true;
       }
     }
@@ -191,7 +194,7 @@ function ownLandProblem(cx: number, cz: number, ownerId: string, title: string |
   if (!roadConnects(cx, cz, ownerId)) {
     return landWorldOfBlock(cx) === 'earth'
       ? 'Start a road beside another road, more of your own land, a building or a jetty.'
-      : 'Start a road beside another road or more of your own land.';
+      : 'Start a road beside another road, more of your own land or a building.';
   }
   return null;
 }

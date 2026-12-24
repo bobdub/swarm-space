@@ -19,6 +19,8 @@ import { sampleSurfaceClass } from '@/lib/brain/surfaceClass';
 import { isBeachAt } from '@/lib/brain/beach';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '@/lib/brain/volcanoOrgan';
 import { getCarvedCell, getCarvedDepth, hydrateCarvedCells, listCarvedCells, shellAtDepth } from '@/lib/world/carvedCellsStore';
+import { drawnGroundRadius, landWorldFrame, type LandWorldId } from '@/lib/brain/worldGround';
+import { toFrame, worldToEarthLocal } from '@/lib/brain/footing';
 import { digSpotAt } from '@/lib/world/digPit';
 import type { ToolTarget } from '@/lib/world/toolTargets';
 
@@ -34,7 +36,12 @@ function toLocal(p: Vec3, pose: EarthPose): { n: Vec3; r: number } {
 }
 
 /** Height (m) of a world point above the drawn ground or sea there. */
-function heightAboveSurface(p: Vec3, pose: EarthPose): number {
+function heightAboveSurface(p: Vec3, pose: EarthPose, world: LandWorldId): number {
+  if (world !== 'earth') {
+    const c = toFrame(landWorldFrame(world, pose), worldToEarthLocal(p, pose));
+    const r = Math.hypot(c[0], c[1], c[2]) || 1;
+    return r - drawnGroundRadius([c[0] / r, c[1] / r, c[2] / r], world);
+  }
   const { n, r } = toLocal(p, pose);
   return r - (EARTH_RADIUS + surfaceElevationAt(n));
 }
@@ -42,29 +49,32 @@ function heightAboveSurface(p: Vec3, pose: EarthPose): number {
 /**
  * First point where a world-space ray meets the drawn ground (or the sea
  * surface), within `maxDist` metres. Null when it never does, or when the
- * ray starts underground.
+ * ray starts underground. It looks at the Earth's ground unless another
+ * world is named.
  */
-export function rayHitGround(origin: Vec3, dir: Vec3, maxDist: number, pose: EarthPose = getEarthPose()): Vec3 | null {
+export function rayHitGround(
+  origin: Vec3, dir: Vec3, maxDist: number, pose: EarthPose = getEarthPose(), world: LandWorldId = 'earth',
+): Vec3 | null {
   const len = Math.hypot(dir[0], dir[1], dir[2]);
   if (!(len > 0) || !(maxDist > 0)) return null;
   const d: Vec3 = [dir[0] / len, dir[1] / len, dir[2] / len];
   const at = (t: number): Vec3 => [origin[0] + d[0] * t, origin[1] + d[1] * t, origin[2] + d[2] * t];
 
   let prevT = 0;
-  let h = heightAboveSurface(origin, pose);
+  let h = heightAboveSurface(origin, pose, world);
   if (!(h > 0)) return null;
   let t = 0;
   for (let i = 0; i < 4000 && t < maxDist; i++) {
     // Step by a fraction of the height above the ground: big strides high
     // up, fine ones near the grass, so slopes are not stepped through.
     t = Math.min(maxDist, t + Math.min(5, Math.max(0.15, h * 0.5)));
-    h = heightAboveSurface(at(t), pose);
+    h = heightAboveSurface(at(t), pose, world);
     if (h <= 0) {
       let lo = prevT;
       let hi = t;
       for (let k = 0; k < 20; k++) {
         const mid = (lo + hi) / 2;
-        if (heightAboveSurface(at(mid), pose) > 0) lo = mid;
+        if (heightAboveSurface(at(mid), pose, world) > 0) lo = mid;
         else hi = mid;
       }
       return at(hi);
