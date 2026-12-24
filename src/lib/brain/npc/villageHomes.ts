@@ -27,6 +27,7 @@ import {
 } from './villageSchedule';
 import type { InventoryKind } from './npcChemistry';
 import { HUT_SETBACK_M } from './villageHomeShape';
+import { outwardFrom } from './villageSite';
 
 export { HUT_SETBACK_M };
 
@@ -77,9 +78,7 @@ export interface HutPlacement {
 /** Where the villager's hut stands: just behind its home spot, door to the centre. */
 export function hutPlacement(name: string): HutPlacement {
   const h = homeSpot(name);
-  const r = Math.hypot(h.tx, h.tz) || 1;
-  const ux = h.tx / r;
-  const uz = h.tz / r;
+  const { ux, uz } = outwardFrom(h);
   // Door faces -u (towards the centre). Local +z maps to (sin yaw, cos yaw)
   // in (right, forward), so yaw = atan2(-ux, -uz).
   return { tx: h.tx + ux * HUT_SETBACK_M, tz: h.tz + uz * HUT_SETBACK_M, yaw: Math.atan2(-ux, -uz) };

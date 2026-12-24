@@ -66,6 +66,7 @@ export function bootNpcWorld(anchorPeerId?: string): Promise<void> {
               // every load meant ~90 unbroken minutes per visit.
               ageYears: n.ageYears,
               bornAt: n.bornAt,
+              homePlot: n.homePlot,
             });
             if ('ok' in res && res.ok) {
               restored += 1;

@@ -2011,3 +2011,8 @@ After tending: the first plant's kind now stands on the pond's bed, settled from
 Before tending: the caretaker drew something in the Lab, called it a picture, and found the only purposes on offer were axes and shovels. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: Hang stands beside Cut, Pick, Dig and Gather, the drawing itself is kept, and a picture goes in a frame on any wall its maker owns, outside or in, where every peer who sees the wall can see it. Boundary, stated plainly: until now the Lab never saved the lines, only what they were made of, so pictures made before today hang as a plain panel of their colour.
+
+## December 24, 2026 — A place of their own
+Before tending: the caretaker asked for the villagers to live further from the bar, on ground that is theirs, with one house each and room to roam. Reading showed two children could be given the same plot and raise two huts on one spot. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: the village stands on its own fenced plot on the east meadow, about 120 m from the bar. Every villager has one house on a plot nobody shares, and once a day it strolls the whole village. Boundary, stated plainly: anything a player had already built or claimed on that meadow is still there, and the move cannot see it from here; it was looked at in a software-drawn browser with the player set down there by hand.

@@ -33,6 +33,7 @@ import { buildStage, homeFinished, homeProgress, hutPlacement } from '../village
 import { homeBodyId } from '../villageHomeBlocks';
 import { HUT_R, HUT_ROOF_R, HUT_SETBACK_M } from '../villageHomeShape';
 import { seedFromString } from '../personalitySeed';
+import { fromVillageCentre } from '../villageSite';
 import { INITIAL_NPCS } from '../seedCommunity';
 import { listNpcs, _resetRegistryForTest } from '../npcRegistry';
 import { npcWalkSpeed, startNpcTickScheduler, _resetTickSchedulerForTest } from '../npcTickScheduler';
@@ -106,7 +107,7 @@ describe('home building on the shared clock', () => {
       const h = homeSpot(spec.name);
       const hut = hutPlacement(spec.name);
       const door = [hut.tx + Math.sin(hut.yaw) * HUT_R, hut.tz + Math.cos(hut.yaw) * HUT_R];
-      expect(Math.hypot(door[0], door[1])).toBeLessThan(Math.hypot(hut.tx, hut.tz));
+      expect(fromVillageCentre(door[0], door[1])).toBeLessThan(fromVillageCentre(hut.tx, hut.tz));
       // The door step is one stride outside the doorway.
       expect(Math.hypot(door[0] - h.tx, door[1] - h.tz)).toBeCloseTo(HUT_SETBACK_M - HUT_R, 6);
     }
@@ -210,15 +211,15 @@ describe('villagers sleep inside finished homes', () => {
 
 describe('home plots', () => {
   it('has a plot for a full village, clear of the biome, sites and each other', async () => {
-    const { homePlots, homePlot } = await import('../villageHomeSlots');
+    const { homeHutSpots, homePlots, homePlot } = await import('../villageHomeSlots');
     const { NPC_CAP } = await import('../npcTypes');
     const { seedDefaultBiome } = await import('@/lib/brain/nature/natureSeed');
     const plots = homePlots();
     expect(plots.length).toBeGreaterThanOrEqual(NPC_CAP);
-    const huts = plots.map((p) => {
-      const r = Math.hypot(p.tx, p.tz);
-      return { x: p.tx * (1 + HUT_SETBACK_M / r), z: p.tz * (1 + HUT_SETBACK_M / r) };
-    });
+    const huts = homeHutSpots();
+    for (const h of huts) for (const s of listResourceSites()) {
+      expect(Math.hypot(h.x - s.tx, h.z - s.tz)).toBeGreaterThan(HUT_ROOF_R);
+    }
     for (let i = 0; i < huts.length; i++) {
       for (let j = i + 1; j < huts.length; j++) {
         expect(Math.hypot(huts[i].x - huts[j].x, huts[i].z - huts[j].z)).toBeGreaterThan(HUT_ROOF_R * 2 + 1);
@@ -237,5 +238,79 @@ describe('home plots', () => {
     // The eight starters each have their own plot.
     const spots = new Set(INITIAL_NPCS.map((s) => JSON.stringify(homePlot(s.name))));
     expect(spots.size).toBe(INITIAL_NPCS.length);
+  });
+
+  it('gives a full village one house each, on a plot nobody shares', async () => {
+    const { homePlotIndex, homePlots } = await import('../villageHomeSlots');
+    const { register, unregister } = await import('../npcRegistry');
+    const { syncVillageHomes, _resetVillageHomesForTest, HOME_BLOCK_KIND } = await import('../villageHomeBlocks');
+    const { NPC_CAP } = await import('../npcTypes');
+    _resetRegistryForTest();
+    _resetVillageHomesForTest();
+    // Children whose birth hours repeat every few plots, so many want the same one.
+    const slot = Math.floor(VILLAGE_FOUNDED_MS / 3_600_000) + 10;
+    const names = [
+      ...INITIAL_NPCS.map((s) => s.name),
+      ...Array.from({ length: NPC_CAP - INITIAL_NPCS.length }, (_, i) => `AB-${(slot + (i % 6) + 22 * Math.floor(i / 6)).toString(36)}`),
+    ];
+    names.forEach((name, i) => {
+      const seed = { curiosity: (i % 5) * 0.4 - 0.8, empathy: Math.floor(i / 5) * 0.4 - 0.8, riskTolerance: 0, inventiveHarmony: 0, relationalWarmth: 0 };
+      const res = register({ id: `npc-${name}`, name, sex: 'female', seed, anchorPeerId: 'swarm-shared-village', tx: 0, tz: 0, body: [], skills: {}, ageYears: 0, bornAt: '' });
+      expect(res.ok).toBe(true);
+    });
+    const plotsOf = () => new Set(listNpcs().map((n) => homePlotIndex(n.name)));
+    expect(plotsOf().size).toBe(NPC_CAP);
+    expect(Math.max(...plotsOf())).toBeLessThan(homePlots().length);
+
+    const engine = getBuilderBlockEngine();
+    const houses = () => engine.listBlocks((b) => b.kind === HOME_BLOCK_KIND);
+    for (const b of houses()) engine.removeBlock(b.bodyId); // left by the tests above
+    const later = (VILLAGE_FOUNDED_MS - EARTH_EPOCH_MS) / 1000 + 40 * GAME_DAY_SECONDS;
+    // Again and again, days apart, and after moving to another anchor: still one each.
+    for (const k of [0, 1, 5]) syncVillageHomes(listNpcs(), later + k * GAME_DAY_SECONDS);
+    syncVillageHomes(listNpcs().map((n) => ({ ...n, anchorPeerId: 'another-anchor' })), later);
+    expect(houses().length).toBe(NPC_CAP);
+    expect(new Set(houses().map((b) => b.meta.npcId)).size).toBe(NPC_CAP);
+    expect(new Set(houses().map((b) => `${b.rightOffset},${b.forwardOffset}`)).size).toBe(NPC_CAP);
+
+    // One leaves: its house comes down and nobody else's moves.
+    const before = new Map(listNpcs().map((n) => [n.name, homePlotIndex(n.name)]));
+    unregister(`npc-${names[10]}`);
+    syncVillageHomes(listNpcs(), later);
+    expect(houses().length).toBe(NPC_CAP - 1);
+    for (const n of listNpcs()) expect(homePlotIndex(n.name)).toBe(before.get(n.name));
+    syncVillageHomes([], later);
+    _resetRegistryForTest();
+  });
+
+  it('has a plot for every villager even when no starter is left', async () => {
+    const { settleHome, vacateHome } = await import('../villageHomeSlots');
+    const { NPC_CAP } = await import('../npcTypes');
+    const names = Array.from({ length: NPC_CAP }, (_, i) => `AB-${(9_000 + i * 3).toString(36)}`);
+    const plots = names.map((n) => settleHome(n));
+    expect(new Set(plots).size).toBe(NPC_CAP);
+    names.forEach(vacateHome);
+  });
+
+  it('keeps a restored villager on its plot after the neighbour who wanted it died', async () => {
+    const { homePlotIndex, settleHome, vacateHome } = await import('../villageHomeSlots');
+    const { spawnNpc, despawnNpc } = await import('../npcEngine');
+    _resetRegistryForTest();
+    const first = 'AB-255s';
+    const wanted = settleHome(first);
+    // Another child that prefers the same plot, and so was moved on.
+    const second = Array.from({ length: 200 }, (_, i) => `CB-${(9_000 + i).toString(36)}`)
+      .find((n) => homePlotIndex(n) === wanted)!;
+    const born = spawnNpc({ name: second, sex: 'male', anchorPeerId: 'swarm-shared-village', seed: 'x' });
+    if (!born.ok) throw new Error('spawn failed');
+    const saved = born.npc.homePlot;
+    expect(saved).not.toBe(wanted);
+    // The page closes; the first child is gone when it opens again.
+    despawnNpc(born.npc.id);
+    vacateHome(first);
+    const back = spawnNpc({ name: second, sex: 'male', anchorPeerId: 'swarm-shared-village', seed: 'x', homePlot: saved });
+    expect(back.ok && back.npc.homePlot).toBe(saved);
+    expect(homePlotIndex(second)).toBe(saved);
+    if (back.ok) despawnNpc(back.npc.id);
   });
 });
