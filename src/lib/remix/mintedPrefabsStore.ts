@@ -5,9 +5,9 @@
  * Design:
  *   • Local-first: every mint hits IndexedDB (`swarm-lab-mints` / `mints`).
  *   • Cross-tab: BroadcastChannel `swarm:lab:mints` for instant fan-out.
- *   • Gun bridge hook: `attachGossip()` lets the P2P layer subscribe and
- *     re-broadcast without this module importing Gun directly (keeps the
- *     stability rule — standalone, no P2P imports).
+ *   • Mesh: `creationSync.ts` attaches through `attachMintedGossip()` and
+ *     hands peers' records to `acceptPeerMint()`, so this module stays
+ *     standalone (no P2P imports). Peers' records are stored too.
  *   • Hydration registers every saved prefab into `prefabHouseCatalog`
  *     so the Builder Bar sees them after reload.
  *   • Throttled writes: each mint fires its own put (mints are rare),
@@ -40,7 +40,9 @@ export interface MintedRecord {
 type Listener = (records: MintedRecord[]) => void;
 const listeners = new Set<Listener>();
 const records = new Map<string, MintedRecord>();
-let hydrated = false;
+let hydration: Promise<void> | null = null;
+/** Most peers' creations kept on this device. */
+const MAX_PEER_RECORDS = 2000;
 let channel: BroadcastChannel | null = null;
 let gossipBridge: ((rec: MintedRecord) => void) | null = null;
 
@@ -129,12 +131,14 @@ function ingest(rec: MintedRecord): void {
   scheduleNotify();
 }
 
-export async function hydrateMintedPrefabs(): Promise<void> {
-  if (hydrated) return;
-  hydrated = true;
-  safeBroadcastChannel();
-  const all = await dbAll();
-  for (const r of all) ingest({ ...r, _origin: 'local' });
+/** Load what this device has stored, once; every caller waits for the same load. */
+export function hydrateMintedPrefabs(): Promise<void> {
+  hydration ??= (async () => {
+    safeBroadcastChannel();
+    const all = await dbAll();
+    for (const r of all) ingest({ ...r, _origin: r._origin === 'peer' ? 'peer' : 'local' });
+  })();
+  return hydration;
 }
 
 export interface MintInput {
@@ -183,16 +187,27 @@ export function attachMintedGossip(bridge: (rec: MintedRecord) => void): () => v
   return () => { if (gossipBridge === bridge) gossipBridge = null; };
 }
 
-/** P2P inbound entry — peer-origin record received from the mesh. */
-export function acceptPeerMint(rec: Omit<MintedRecord, '_origin'>): void {
-  ingest({ ...rec, _origin: 'peer' });
+/**
+ * P2P inbound entry: a peer's record, already checked (`creationSync.ts`).
+ * It is stored, so it outlives a reload and this device can pass it on. A
+ * creation never changes once made, so an id already known here stands.
+ */
+export async function acceptPeerMint(rec: Omit<MintedRecord, '_origin'>): Promise<void> {
+  await hydrateMintedPrefabs();
+  if (records.has(rec.id)) return;
+  let fromPeers = 0;
+  for (const r of records.values()) if (r._origin === 'peer') fromPeers++;
+  if (fromPeers >= MAX_PEER_RECORDS) return;
+  const kept: MintedRecord = { ...rec, _origin: 'peer' };
+  ingest(kept);
+  await dbPut(kept);
 }
 
 /** Test seam. */
 export function _resetMintedPrefabsForTest(): void {
   records.clear();
   listeners.clear();
-  hydrated = false;
+  hydration = null;
   if (channel) { try { channel.close(); } catch { /* noop */ } channel = null; }
   gossipBridge = null;
 }

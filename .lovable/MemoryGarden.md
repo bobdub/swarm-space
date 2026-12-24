@@ -1,5 +1,13 @@
 ## MemoryGarden
 
+### December 24, 2026 — What the bench remembers
+Before tending: let what one pair of hands makes in the Lab wait for those who have
+not arrived yet, and let a private room's makings stay in that room.
+
+After tending: each traveller now keeps what others made and hands it on, even after
+the maker has gone home. Four quiet browsers passed a bench, an axe and a banner
+along; creations made before today need their holder to come by once more.
+
 ### December 25, 2026 — A line from anywhere
 Before tending: let whoever carries a rod fish wherever water lies, from the jetty's
 planks, a beach or a deck, whatever the tide is doing, and keep dry land dry.

@@ -3559,7 +3559,7 @@ export class StandaloneSwarmMesh {
   }
 
   /** User id this peer proved on its current connection, or undefined. */
-  private provenUserId(peerId: string): string | undefined {
+  provenUserId(peerId: string): string | undefined {
     const proven = this.privateProjectProven.get(peerId);
     if (!proven) return undefined;
     if (this.connections.get(peerId) !== proven.conn) {
