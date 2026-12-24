@@ -187,8 +187,12 @@ describe('dropped tools and village NPCs', () => {
       return [p[0] / r, p[1] / r, p[2] / r];
     };
     const pos = villageTangentOf(at(12, -7), 'swarm-shared-village');
-    expect(pos?.tx).toBeCloseTo(12, 0);
-    expect(pos?.tz).toBeCloseTo(-7, 0);
+    expect(pos?.tx).toBeCloseTo(12, 6);
+    expect(pos?.tz).toBeCloseTo(-7, 6);
+    // The far shore from the village is fetched from too, to the centimetre; the sea is not.
+    const far = villageTangentOf(at(-125, -60), 'swarm-shared-village');
+    expect(far?.tx).toBeCloseTo(-125, 2);
+    expect(far?.tz).toBeCloseTo(-60, 2);
     expect(villageTangentOf(at(500, 0), 'swarm-shared-village')).toBeNull();
   });
 

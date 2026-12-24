@@ -4,12 +4,15 @@
  *
  * The routine (`villageSchedule.ts`) names two spots; this turns the
  * straight line between them into a short polyline that bends round
- * every home, the shared workshop, the village bar and the pond. The obstacles are
+ * every home, the shared workshop, the village bar, the pond and The
+ * Raven's berth. The obstacles are
  * fixed layouts (every home plot, built on or not), so the route is a
  * pure function of its two ends and every device walks the same one.
  */
 import { BAR_FORWARD_M, BAR_HALF_D_M, BAR_HALF_W_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
 import { POND_CENTRE, POND_RIM_M } from '@/lib/brain/nature/pond';
+import { EARTH_RADIUS, SHARED_VILLAGE_ISLAND_ANCHOR, getEarthLocalSiteFrame } from '@/lib/brain/earth';
+import { ravenFootprintCircles } from '@/lib/raven/ship/berth';
 import { homeHutSpots } from './villageHomeSlots';
 import { HUT_R } from './villageHomeShape';
 import { WORKSHOP_CLEAR_M, workshopSite } from './villageCraftYard';
@@ -36,7 +39,9 @@ function barObstacles(): PathObstacle[] {
   const cw = (BAR_HALF_W_M * 2) / BAR_GRID.w;
   const cd = (BAR_HALF_D_M * 2) / BAR_GRID.d;
   const r = Math.hypot(cw / 2, cd / 2) + BODY_M;
-  const out: PathObstacle[] = [];
+  // One circle round the whole bar turns a passing walker well clear of it;
+  // the small ones take over for a walk that starts or ends close by.
+  const out: PathObstacle[] = [{ x: BAR_RIGHT_M, z: BAR_FORWARD_M, r: Math.hypot(BAR_HALF_W_M, BAR_HALF_D_M) + BODY_M }];
   for (let i = 0; i < BAR_GRID.w; i++) {
     for (let j = 0; j < BAR_GRID.d; j++) {
       out.push({ x: BAR_RIGHT_M - BAR_HALF_W_M + (i + 0.5) * cw, z: BAR_FORWARD_M - BAR_HALF_D_M + (j + 0.5) * cd, r });
@@ -61,6 +66,16 @@ export function outsideBar(p: PathPoint): PathPoint {
     : { tx: p.tx, tz: p.tz + Math.sign(dz || 1) * pz };
 }
 
+/** Where The Raven stands when she is home, whether or not she is. */
+function ravenObstacles(): PathObstacle[] {
+  const f = getEarthLocalSiteFrame(SHARED_VILLAGE_ISLAND_ANCHOR);
+  const dot = (a: readonly number[], b: readonly number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  return ravenFootprintCircles().map(({ n, r }) => {
+    const k = EARTH_RADIUS / dot(n, f.normal);
+    return { x: dot(n, f.right) * k, z: dot(n, f.forward) * k, r: r + BODY_M };
+  });
+}
+
 let _obstacles: PathObstacle[] | null = null;
 
 /** Everything a walking villager keeps clear of. */
@@ -72,11 +87,12 @@ export function villageObstacles(): PathObstacle[] {
     { x: w.tx, z: w.tz, r: WORKSHOP_CLEAR_M },
     { x: POND_CENTRE.right, z: POND_CENTRE.forward, r: POND_RIM_M },
     ...barObstacles(),
+    ...ravenObstacles(),
   ];
   return _obstacles;
 }
 
-/** Is this spot in the open: outside every home, the workshop, the pond and the bar? */
+/** Is this spot in the open: outside every home, the workshop, the pond, the bar and The Raven's berth? */
 export function isClear(p: PathPoint): boolean {
   return !villageObstacles().some((o) => inside(p, o));
 }
@@ -91,6 +107,8 @@ function firstHit(a: PathPoint, b: PathPoint, obstacles: readonly PathObstacle[]
   if (len2 < 1e-9) return null;
   let best: { o: PathObstacle; px: number; pz: number } | null = null;
   let bestT = Infinity;
+  // An obstacle standing within a larger one counts as the larger one.
+  const within = (o: PathObstacle, big: PathObstacle) => big.r > o.r && Math.hypot(o.x - big.x, o.z - big.z) < big.r;
   for (const o of obstacles) {
     // An obstacle one end stands in (its own home, the bench) is entered on purpose.
     if (inside(a, o) || inside(b, o)) continue;
@@ -98,7 +116,7 @@ function firstHit(a: PathPoint, b: PathPoint, obstacles: readonly PathObstacle[]
     const px = a.tx + dx * t;
     const pz = a.tz + dz * t;
     if (Math.hypot(px - o.x, pz - o.z) >= o.r - 1e-6) continue;
-    if (t < bestT) { bestT = t; best = { o, px, pz }; }
+    if (best ? within(best.o, o) || (t < bestT && !within(o, best.o)) : true) { bestT = t; best = { o, px, pz }; }
   }
   return best;
 }
@@ -125,6 +143,12 @@ function route(a: PathPoint, b: PathPoint, obstacles: readonly PathObstacle[], d
  */
 export function routeAround(from: PathPoint, to: PathPoint, obstacles: readonly PathObstacle[] = villageObstacles()): PathPoint[] {
   return route(from, to, obstacles, MAX_DEPTH);
+}
+
+/** A walker's next position, `step` metres on toward `to`, going round whatever stands between. */
+export function stepToward(from: PathPoint, to: PathPoint, step: number): PathPoint {
+  const at = alongPath(from, routeAround(from, to), step);
+  return { tx: at.tx, tz: at.tz };
 }
 
 /** Where a walker is after `metres` along `from` → `points`, and the whole length. */
