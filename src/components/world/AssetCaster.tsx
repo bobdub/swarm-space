@@ -51,6 +51,7 @@ import { JETTY_ID, getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import { BucketModel, isBucket } from '@/components/world/BucketModel';
 import { buildingShape, isStructure } from '@/lib/world/structureShape';
 import { gridAlignedYaw, snapStructureDir, yawFacing } from '@/lib/world/structureFrame';
+import { offEarthBuildReason } from '@/lib/world/offEarth';
 import { checkStructureHere } from '@/lib/world/standingStructures';
 import { isLandBoundPiece, jettySiteAt, type StructureVerdict } from '@/lib/world/structureRules';
 import { StructureGhost, orientStructure } from '@/components/world/StructureGhost';
@@ -167,9 +168,12 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
     return structureShape ? gridAlignedYaw(dir, turned) : turned;
   };
 
-  const structureVerdict = (dir: Vec3): StructureVerdict => (ruledId && selfId
-    ? checkStructureHere({ prefabId: ruledId, dir, yaw: structureYaw(dir), actorId: selfId, ignoreId: movingId })
-    : { ok: true });
+  const structureVerdict = (dir: Vec3): StructureVerdict => {
+    if (!ruledId || !selfId) return { ok: true };
+    const away = offEarthBuildReason(selfId);
+    if (away) return { ok: false, reason: away };
+    return checkStructureHere({ prefabId: ruledId, dir, yaw: structureYaw(dir), actorId: selfId, ignoreId: movingId });
+  };
 
   // Convert a world-space hit on the shell into an Earth-local unit dir.
   const worldHitToLocalDir = (hit: Vec3): Vec3 => {

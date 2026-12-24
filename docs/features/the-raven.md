@@ -100,7 +100,8 @@ between, the line leads you round it instead.
   over a flat place, as anywhere else.
 - **On the Moon** you walk down the ramp onto its real ground. You weigh a sixth, so a jump goes high and slow.
   Craters are where you see them, the Sun throws your shadow, and the Earth hangs in the sky of the near side.
-  There is no building there yet.
+  You can claim land there with the Boundary Marker, as on the Earth ([land grid](land-grid.md)). There is no building
+  there yet.
 - **She waits** while anyone walks on the Moon. If she has gone without you, "Go back aboard" or "Back to the
   village" gets you off it.
 

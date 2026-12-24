@@ -11,11 +11,12 @@ import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import { X } from 'lucide-react';
 import * as THREE from 'three';
 import { ListingCard, PayWith, swarmText, useCreditsRate, useLandActions } from '@/components/world/LandListingCard';
-import { getEarthPose, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/earth';
+import { placeOnLandWorld } from '@/components/world/placeOnLandWorld';
+import { getEarthPose, type Vec3 } from '@/lib/brain/earth';
 import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import { subscribeLandClaims } from '@/lib/world/landClaimsStore';
 import { edgeBlocked, edgeMid, fencePanelMatrix, placementFootprint, saleSignEdge } from '@/lib/world/landFences';
-import { chordMetres, tangentDirection } from '@/lib/world/landGrid';
+import { chordMetres, landUnder, landWorldOfBlock, tangentDirection, type LandWorldId } from '@/lib/world/landGrid';
 import { PLOT_CELL } from '@/lib/world/landPlots';
 import { subscribeListings, type LandListing } from '@/lib/world/landListings';
 import { openListings, type LandCurrency } from '@/lib/world/realEstateMarket';
@@ -85,10 +86,10 @@ function paintBoard(price: string): THREE.CanvasTexture {
   return t;
 }
 
-interface Sign { listing: LandListing; dir: Vec3; matrix: THREE.Matrix4; z: number }
+interface Sign { listing: LandListing; world: LandWorldId; dir: Vec3; matrix: THREE.Matrix4; z: number }
 
 export function ForSaleSignsLayer() {
-  const earthRef = useRef<THREE.Group>(null);
+  const groundRef = useRef<THREE.Group>(null);
   const listings = useOpenListings();
   const [builds, setBuilds] = useState(0);
   useEffect(() => subscribePlacements(() => setBuilds((n) => n + 1)), []);
@@ -106,6 +107,7 @@ export function ForSaleSignsLayer() {
       const mid = edgeMid(edge);
       return {
         listing,
+        world: landWorldOfBlock(edge.cx),
         dir: tangentDirection(mid.tx, mid.tz),
         matrix: new THREE.Matrix4().fromArray(fencePanelMatrix(edge)),
         z: edgeBlocked(edge, prints) ? BOARD.in : -BOARD.in,
@@ -115,19 +117,18 @@ export function ForSaleSignsLayer() {
 
   const [near, setNear] = useState<string[]>([]);
   const pickedAt = useRef(-Infinity);
+  const pickedOn = useRef<LandWorldId>('earth');
   useFrame(({ camera }) => {
     const pose = getEarthPose();
-    const earth = earthRef.current;
-    if (earth) {
-      earth.position.set(pose.center[0], pose.center[1], pose.center[2]);
-      earth.quaternion.set(pose.spinQuat[0], pose.spinQuat[1], pose.spinQuat[2], pose.spinQuat[3]);
-    }
+    const { world: on, n: eye } = landUnder([camera.position.x, camera.position.y, camera.position.z], pose);
+    if (groundRef.current) placeOnLandWorld(groundRef.current, on, pose);
     const now = performance.now() / 1000;
-    if (now - pickedAt.current < PICK_EVERY_S) return;
+    if (on === pickedOn.current && now - pickedAt.current < PICK_EVERY_S) return;
     pickedAt.current = now;
-    const eye = signs.length > 0 ? worldPosToLocalNormal([camera.position.x, camera.position.y, camera.position.z], pose) : null;
-    const ids = !eye ? [] : signs
-      .map((s) => ({ id: s.listing.id, d: chordMetres(s.dir, eye as Vec3) }))
+    pickedOn.current = on;
+    const ids = signs
+      .filter((s) => s.world === on)
+      .map((s) => ({ id: s.listing.id, d: chordMetres(s.dir, eye, on) }))
       .filter((s) => s.d <= VIEW_M)
       .sort((a, b) => a.d - b.d)
       .slice(0, MAX_SIGNS)
@@ -137,7 +138,7 @@ export function ForSaleSignsLayer() {
   });
 
   return (
-    <group ref={earthRef}>
+    <group ref={groundRef}>
       {signs.filter((s) => near.includes(s.listing.id)).map((s) => <ForSaleSign key={s.listing.id} sign={s} />)}
     </group>
   );
@@ -236,7 +237,6 @@ function OpenSign({ id, selfId }: { id: string; selfId?: string }) {
           <ListingCard
             as="div"
             listing={listing}
-            distance={Infinity}
             currency={currency}
             rate={rate}
             mine={mine}

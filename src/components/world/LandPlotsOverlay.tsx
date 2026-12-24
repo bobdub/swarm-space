@@ -1,6 +1,6 @@
 /**
  * LandPlotsOverlay — renders claimed plot footprints as flat outlined
- * rectangles glued to the Earth-local lattice-origin frame.
+ * rectangles glued to the ground of the world they are on.
  *
  *   • own plot      → green outline, faint green fill
  *   • foreign plot  → red outline + red fill (no-build)
@@ -18,10 +18,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import {
-  earthLocalToWorld,
-  getEarthPose,
-} from '@/lib/brain/earth';
+import { getEarthPose } from '@/lib/brain/earth';
 import {
   PLOT_CELL,
   loadLandPlots,
@@ -35,7 +32,7 @@ import { subscribeShowLandMarkers } from '@/lib/world/landOverlayStore';
 import { getBuilderTopView } from '@/lib/brain/builderCameraStore';
 import { subscribeHeldTool } from '@/lib/world/heldToolStore';
 import { isBoundaryMarker } from '@/lib/world/boundaryMarker';
-import { tangentToSurfaceLocal } from '@/lib/world/landGrid';
+import { gridToWorldPoint } from '@/lib/world/landGrid';
 
 interface LandPlotsOverlayProps {
   selfId: string;
@@ -107,7 +104,7 @@ function shortId(id: string): string {
 }
 
 /**
- * Project a tangent-frame point onto the Earth surface in world space,
+ * Project a tangent-frame point onto its world's surface in world space,
  * using the exact inverse of the permission projection so drawn plot
  * edges sit on the cells ownership is checked against.
  */
@@ -117,7 +114,7 @@ function tangentToWorld(
   pose: ReturnType<typeof getEarthPose>,
   extraLift: number,
 ): [number, number, number] {
-  return earthLocalToWorld(tangentToSurfaceLocal(tx, tz, extraLift), pose);
+  return gridToWorldPoint(tx, tz, extraLift, pose);
 }
 
 function plotCentreTangent(plot: LandPlot): { tx: number; tz: number } {

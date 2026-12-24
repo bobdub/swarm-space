@@ -1,6 +1,6 @@
 # The land grid
 
-Land is claimed in 2.5 m blocks on any dry ground on the planet. `src/lib/world/landGrid.ts` is the only
+Land is claimed in 2.5 m blocks on any dry ground on the Earth, and anywhere on the Moon, Cindra, Verdane and Nivara. `src/lib/world/landGrid.ts` is the only
 place that turns ground into block numbers and back.
 
 A flat sheet can't wrap a ball, so the planet is cut into twelve faces like a dodecahedron, each with its
@@ -16,7 +16,23 @@ own flat sheet. Every block stays close to square: a side is between 2.5 m and a
   across: `blocksAcrossJoin` finds the blocks that touch, which counts for the twelve connected blocks of a
   house, for roads and for fences.
 
+## The Moon and the planets
+
+They are cut into twelve faces each in the same way, numbered on from the Earth's (`LAND_WORLDS`): the Moon has faces 12
+to 23, Cindra 24 to 35, Verdane 36 to 47 and Nivara 48 to 59. The block number alone says which world a claim is on, so
+claims, signatures, fences, signs and roads are the same records as at home. What a block costs there is in [real estate](real-estate.md).
+
+- Their sheets lie on the bare sphere, not on the terrain: crater walls and cliffs are too steep to number blocks by.
+  The first face of each looks north. A fence's sign hangs on the side nearest that pole.
+- Directions and points of a block are in its own world's frame. `landUnder` says which world a point of the scene is
+  over, and `gridToWorldPoint` takes a block out into the scene.
+- They have no water, so every block can be owned.
+- The space map shows a flag on each piece of your land, with the distance to the nearest. When the nearest is off the map, its flag is pinned to the edge, or beside the pin of its own world when both lie the same way.
+- Nothing can be built, dug or put down there yet (`offEarth.ts`): pieces are kept by their place on the Earth.
+
 ## Known boundaries
+
+- A player on a version from before this sees nobody's land on the Moon and the planets, and does not pass it on.
 
 - A player still on an older version sees claims on the new faces in the wrong place, or not at all, until
   they update.

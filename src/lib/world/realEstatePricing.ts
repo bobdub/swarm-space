@@ -11,7 +11,7 @@
  * mined-out pit is never free and a crowded planet never runs away.
  */
 /**
- * Dry blocks on the planet (no ocean, no beach), counted once over 400,000
+ * Dry blocks on the Earth (no ocean, no beach), counted once over 400,000
  * evenly spread points and written down, so every device uses one number and
  * nothing is scanned at buy time. `realEstatePricing.test.ts` counts it again.
  */
@@ -58,6 +58,8 @@ export interface BlockFacts {
   /** SWARM for a plain block (`BOX_PRICE_SWARM`). */
   basePrice: number;
   ownedBlocks: number;
+  /** Blocks there are to own on this world; the Earth's when left out. */
+  worldBlocks?: number;
   /** Metres over the ground; Infinity when there is none. */
   barM: number;
   jettyM: number;
@@ -103,9 +105,9 @@ function near(place: keyof typeof NEAR, metres: number): number {
   return Number.isFinite(metres) ? bonus * Math.exp(-Math.max(0, metres) / reach) : 0;
 }
 
-export function scarcity(ownedBlocks: number): number {
-  const owned = Math.max(0, Math.min(BUILDABLE_BLOCKS - 1, ownedBlocks));
-  return 1 + SCARCITY_K * (owned / (BUILDABLE_BLOCKS - owned));
+export function scarcity(ownedBlocks: number, worldBlocks = BUILDABLE_BLOCKS): number {
+  const owned = Math.max(0, Math.min(worldBlocks - 1, ownedBlocks));
+  return 1 + SCARCITY_K * (owned / (worldBlocks - owned));
 }
 
 export function cityTier(claims: number, structures: number): (typeof CITY_TIERS)[number] {
@@ -130,7 +132,7 @@ function miningPenalty(holeSteps: number, nearbyHoleSteps: number): number {
 /** The price of one block, with what each factor did to it. */
 export function quoteBlock(f: BlockFacts): LandQuote {
   const base = f.basePrice;
-  const scarce = scarcity(f.ownedBlocks);
+  const scarce = scarcity(f.ownedBlocks, f.worldBlocks);
   const tier = cityTier(f.nearbyClaims, f.nearbyStructures);
   const points = {
     bar: near('bar', f.barM),

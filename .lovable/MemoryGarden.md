@@ -2082,6 +2082,11 @@ Before tending: the caretaker asked that a block of land be worth more beside a 
 
 After tending: a price is worked out when somebody asks for it, from how much land is taken, what stands near, what stands on it and what has been dug out. A seller signs an offer at whatever price they like and may then go away; the buyer pays them the whole of it, in SWARM or Credits, and the land and its buildings follow. Boundary, stated plainly: sales were tried with made-up players in tests, not between two real devices; peers can check a SWARM payment in full, but of Credits only the signature and the amount; and a device on an older release goes on seeing the first owner until it updates.
 
+## December 24, 2026 — A deed on the Moon
+Before tending: the caretaker stood on the Moon with the Boundary Marker and was told it was water. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: the marker had been reading the Earth's sea far below. Now the Moon and the three planets have a land grid of their own, and a block there is claimed, fenced, signed and shared like one at home. Boundary, stated plainly: land there can be owned but not yet built on, since a wall is still kept by its place on the Earth; and players who have not updated do not see those claims.
+
 ## December 24, 2026 — Daughters of the village hive
 Before tending: the caretaker asked that the bees be freer: that queens be known, that they found hives of their own, and that the bees begin to evolve from where they already stood. This reflection was written while the work was under way, not before it. No field measurement was taken.
 

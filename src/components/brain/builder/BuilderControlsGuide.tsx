@@ -51,8 +51,8 @@ export const CONTROL_GROUPS: ControlGroup[] = [
       { does: 'Raise a ghost building', also: 'Press and hold its prompt', touch: 'Press and hold its prompt' },
       {
         does: 'Claim free land',
-        also: 'Take the Boundary Marker from Tools, then press and hold a grid block. It shows the price',
-        touch: 'Take the Boundary Marker from Tools, then press and hold its flag button. It shows the price',
+        also: 'Take the Boundary Marker from Tools, then press and hold a grid block. It shows the price, and works on the Moon and the planets too',
+        touch: 'Take the Boundary Marker from Tools, then press and hold its flag button. It shows the price, and works on the Moon and the planets too',
       },
       { does: 'Buy land', also: 'Click its For Sale sign, or open the Market tab here', touch: 'Tap its For Sale sign, or open the Market tab here' },
       { does: 'Sell land', also: 'Open the Market tab here. The whole price goes to you', touch: 'Open the Market tab here. The whole price goes to you' },

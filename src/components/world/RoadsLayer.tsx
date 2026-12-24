@@ -2,16 +2,18 @@
  * RoadsLayer — the paving of every road players lay (`lib/world/roads.ts`).
  *
  * Always drawn, unlike the coloured land markers. The blocks near the
- * viewer are one mesh laid over the terrain in Earth-local space, rebuilt
- * only when a road changes or the viewer has walked on.
+ * viewer are one mesh laid over the terrain in the frame of the world
+ * they are on, rebuilt only when a road changes or the viewer has walked on.
  */
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { EARTH_RADIUS, getEarthPose, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/earth';
-import { groundElevationAt } from '@/lib/brain/groundHeight';
+import { getEarthPose, type Vec3 } from '@/lib/brain/earth';
+import { placeOnLandWorld } from '@/components/world/placeOnLandWorld';
 import { PLOT_CELL, subscribeLandPlots } from '@/lib/world/landPlots';
-import { chordMetres, tangentDirection, tangentToSurfaceLocal } from '@/lib/world/landGrid';
+import {
+  chordMetres, drawnGroundRadius, landUnder, landWorldOfBlock, tangentDirection, tangentToSurfaceLocal, type LandWorldId,
+} from '@/lib/world/landGrid';
 
 const VIEW_M = 180;
 /** Walk this far before the near blocks are picked again. */
@@ -55,12 +57,13 @@ export function pavingGeometry(cells: ReadonlyArray<{ cx: number; cz: number }>,
   const index: number[] = [];
   cells.forEach(({ cx, cz }, k) => {
     const base = k * side * side;
+    const world = landWorldOfBlock(cx);
     for (let j = 0; j < side; j++) {
       for (let i = 0; i < side; i++) {
         const p = tangentToSurfaceLocal((cx + i / DIV) * PLOT_CELL, (cz + j / DIV) * PLOT_CELL);
         const l = Math.hypot(p[0], p[1], p[2]);
         const n: Vec3 = [p[0] / l, p[1] / l, p[2] / l];
-        const r = EARTH_RADIUS + groundElevationAt(n) + LIFT_M;
+        const r = drawnGroundRadius(n, world) + LIFT_M;
         const v = base + j * side + i;
         pos.set([n[0] * r - origin[0], n[1] * r - origin[1], n[2] * r - origin[2]], v * 3);
         uv.set([i / DIV, j / DIV], v * 2);
@@ -95,13 +98,13 @@ export function RoadsLayer() {
     material.dispose();
   }, [mesh, material]);
 
-  const cells = useRef<Array<{ cx: number; cz: number; n: Vec3 }>>([]);
-  const pickedAt = useRef<Vec3 | null>(null);
+  const cells = useRef<Array<{ cx: number; cz: number; world: LandWorldId; n: Vec3 }>>([]);
+  const pickedAt = useRef<{ world: LandWorldId; n: Vec3 } | null>(null);
   useEffect(() => subscribeLandPlots((plots) => {
     cells.current = plots.filter((p) => p.id.startsWith('road:')).flatMap(({ cellRect: r }) => {
-      const out: Array<{ cx: number; cz: number; n: Vec3 }> = [];
+      const out: typeof cells.current = [];
       for (let cz = r.cz0; cz < r.cz1; cz++) for (let cx = r.cx0; cx < r.cx1; cx++) {
-        out.push({ cx, cz, n: tangentDirection((cx + 0.5) * PLOT_CELL, (cz + 0.5) * PLOT_CELL) });
+        out.push({ cx, cz, world: landWorldOfBlock(cx), n: tangentDirection((cx + 0.5) * PLOT_CELL, (cz + 0.5) * PLOT_CELL) });
       }
       return out;
     });
@@ -112,15 +115,16 @@ export function RoadsLayer() {
     const g = groupRef.current;
     if (!g) return;
     const pose = getEarthPose();
-    g.position.set(pose.center[0], pose.center[1], pose.center[2]);
-    g.quaternion.set(pose.spinQuat[0], pose.spinQuat[1], pose.spinQuat[2], pose.spinQuat[3]);
+    const here = landUnder([camera.position.x, camera.position.y, camera.position.z], pose);
+    const { world, n: eye } = here;
+    placeOnLandWorld(g, world, pose);
     if (cells.current.length === 0) { mesh.visible = false; return; }
-    const eye = worldPosToLocalNormal([camera.position.x, camera.position.y, camera.position.z], pose) as Vec3;
     const last = pickedAt.current;
-    if (last && chordMetres(eye, last) < REPICK_M) return;
-    pickedAt.current = eye;
+    if (last?.world === world && chordMetres(eye, last.n, world) < REPICK_M) return;
+    pickedAt.current = here;
     const near = cells.current
-      .map((c) => ({ c, d: chordMetres(c.n, eye) }))
+      .filter((c) => c.world === world)
+      .map((c) => ({ c, d: chordMetres(c.n, eye, world) }))
       .filter((x) => x.d < VIEW_M)
       .sort((a, b) => a.d - b.d)
       .slice(0, MAX_BLOCKS)

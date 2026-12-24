@@ -5,7 +5,8 @@
  * Always on (the coloured "Land" markers in `LandPlotsOverlay` stay a
  * toggle), so anyone can see where their own land is. Where the panels go
  * is `lib/world/landFences.ts`; this layer only draws those near the
- * viewer as three instanced meshes held in one Earth-fixed group. The
+ * viewer as three instanced meshes held in one group fixed to
+ * the world the viewer is at. The
  * fence marks a border, it does not block walking.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -14,7 +15,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { Text } from '@/components/brain/SafeText';
 import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
-import { getEarthPose, worldPosToLocalNormal } from '@/lib/brain/earth';
+import { getEarthPose } from '@/lib/brain/earth';
 import {
   edgeBlocked,
   edgeMid,
@@ -27,7 +28,8 @@ import {
 } from '@/lib/world/landFences';
 import { useLandOwnerName } from '@/lib/world/landOwnerName';
 import { NPC_VILLAGE_NAME, NPC_VILLAGE_OWNER } from '@/lib/world/villageLand';
-import { chordMetres, tangentDirection } from '@/lib/world/landGrid';
+import { placeOnLandWorld } from '@/components/world/placeOnLandWorld';
+import { chordMetres, landUnder, tangentDirection, type LandWorldId } from '@/lib/world/landGrid';
 import { PLOT_CELL, loadLandPlots, subscribeLandPlots } from '@/lib/world/landPlots';
 import { listPlacements, subscribePlacements } from '@/lib/world/worldPlacementsStore';
 
@@ -111,7 +113,7 @@ function instanced(g: THREE.BufferGeometry, color: string, count: number): THREE
 }
 
 export function LandFencesLayer() {
-  const earthRef = useRef<THREE.Group>(null);
+  const groundRef = useRef<THREE.Group>(null);
   const [signs, setSigns] = useState<FenceEdge[]>([]);
 
   const meshes = useMemo(() => ({
@@ -131,6 +133,7 @@ export function LandFencesLayer() {
   const world = useRef<{ holdings: LandHolding[]; builds: BuildFootprint[] }>({ holdings: [], builds: [] });
   const matrices = useRef(new Map<string, THREE.Matrix4>());
   const pickedAt = useRef(-Infinity);
+  const pickedOn = useRef<LandWorldId>('earth');
   useEffect(() => {
     const readLand = () => {
       world.current.holdings = landHoldings(loadLandPlots());
@@ -150,30 +153,24 @@ export function LandFencesLayer() {
 
   useFrame(({ camera }) => {
     const pose = getEarthPose();
-    const earth = earthRef.current;
-    if (earth) {
-      earth.position.set(pose.center[0], pose.center[1], pose.center[2]);
-      earth.quaternion.set(pose.spinQuat[0], pose.spinQuat[1], pose.spinQuat[2], pose.spinQuat[3]);
-    }
+    const { world: on, n: eye } = landUnder([camera.position.x, camera.position.y, camera.position.z], pose);
+    if (groundRef.current) placeOnLandWorld(groundRef.current, on, pose);
     const now = performance.now() / 1000;
-    if (now - pickedAt.current < PICK_EVERY_S) return;
+    if (on === pickedOn.current && now - pickedAt.current < PICK_EVERY_S) return;
     pickedAt.current = now;
+    pickedOn.current = on;
 
     const { holdings, builds } = world.current;
-    const eye = holdings.length > 0
-      ? worldPosToLocalNormal([camera.position.x, camera.position.y, camera.position.z], pose)
-      : null;
     const near: Array<{ e: FenceEdge; d: number }> = [];
-    if (eye) {
-      for (const h of holdings) {
-        for (const e of h.edges) {
-          const m = edgeMid(e);
-          const d = chordMetres(tangentDirection(m.tx, m.tz), eye);
-          if (d <= VIEW_M) near.push({ e, d });
-        }
+    for (const h of holdings) {
+      if (h.world !== on) continue;
+      for (const e of h.edges) {
+        const m = edgeMid(e);
+        const d = chordMetres(tangentDirection(m.tx, m.tz), eye, on);
+        if (d <= VIEW_M) near.push({ e, d });
       }
-      near.sort((a, b) => a.d - b.d);
     }
+    near.sort((a, b) => a.d - b.d);
 
     let panels = 0;
     let openings = 0;
@@ -202,7 +199,7 @@ export function LandFencesLayer() {
   });
 
   return (
-    <group ref={earthRef}>
+    <group ref={groundRef}>
       <primitive object={meshes.panel} />
       <primitive object={meshes.opening} />
       <primitive object={meshes.board} />
