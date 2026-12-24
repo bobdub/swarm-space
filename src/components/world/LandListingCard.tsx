@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Building2, ChevronDown, Shovel } from 'lucide-react';
 import { toast } from 'sonner';
 import { QuoteLines } from '@/components/world/LandQuoteLines';
+import { landWorldName, landWorldOfBlock } from '@/lib/world/landGrid';
 import type { LandListing } from '@/lib/world/landListings';
 import { useLandOwnerName } from '@/lib/world/landOwnerName';
 import { appraiseLand } from '@/lib/world/realEstateAppraisal';
@@ -14,6 +15,9 @@ import { tierLabel, type LandQuote } from '@/lib/world/realEstatePricing';
 
 export const blocksText = (n: number) => `${n.toLocaleString()} ${n === 1 ? 'block' : 'blocks'}`;
 export const metresText = (m: number) => (m < 10 ? 'here' : m < 1000 ? `${Math.round(m / 10) * 10} m away` : `${(m / 1000).toFixed(1)} km away`);
+/** How far away land is, or which world it is on when that is another. */
+export const whereText = (m: number, blocks: readonly { cx: number }[]) =>
+  (Number.isFinite(m) ? metresText(m) : `on ${landWorldName(landWorldOfBlock(blocks[0].cx))}`);
 export const swarmText = (n: number) => `${n.toLocaleString(undefined, { maximumFractionDigits: 2 })} SWARM`;
 
 export const CARD = 'rounded-xl border border-border/50 bg-muted/25 p-3 text-[12px]';
@@ -111,7 +115,9 @@ export function PayWith({ currency, onChange }: { currency: LandCurrency; onChan
 }
 
 export function ListingCard({ listing, distance, currency, rate, mine, busy, onBuy, onCancel, as: Tag = 'li' }: {
-  listing: LandListing; distance: number; currency: LandCurrency; rate: number | null; mine: boolean; busy: boolean;
+  listing: LandListing;
+  /** Metres away, Infinity on another world; left out when the land is right here. */
+  distance?: number; currency: LandCurrency; rate: number | null; mine: boolean; busy: boolean;
   onBuy: () => void; onCancel: () => void; as?: 'li' | 'div';
 }) {
   const seller = useLandOwnerName(listing.sellerId);
@@ -123,7 +129,7 @@ export function ListingCard({ listing, distance, currency, rate, mine, busy, onB
     <Tag className={CARD} data-testid="land-listing">
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="font-semibold">{blocksText(listing.blocks.length)}</span>
-        {Number.isFinite(distance) && <span className="text-muted-foreground">{metresText(distance)}</span>}
+        {distance !== undefined && <span className="text-muted-foreground">{whereText(distance, listing.blocks)}</span>}
         <Badges quote={quote} />
       </div>
       <div className="mt-1 text-[11px] text-muted-foreground">

@@ -8,7 +8,7 @@
 import { EARTH_RADIUS, getEarthPose, getSunDirection, quatRotate, type Vec3 } from '@/lib/brain/earth';
 import { CONSTELLATIONS, constellationCentre } from '@/lib/brain/constellations';
 import { fromFrame, toFrame } from '@/lib/brain/footing';
-import { getHomeNormal } from '@/lib/brain/mapLandmarks';
+import { getHomeNormal, getOwnLand } from '@/lib/brain/mapLandmarks';
 import { getStarHunt } from '@/lib/brain/starHuntStore';
 import { starboardOf } from '@/lib/brain/sea/dockSite';
 import { earthToShip, originOf, type ShipPose } from './berth';
@@ -28,6 +28,8 @@ export interface SpaceChart {
   sky: ChartSky[];
   /** The village, when its side of the Earth is towards you. */
   home: ChartPoint | null;
+  /** Your own land, on the sides of the worlds that are towards you, and all of it on the one you stand on. */
+  land: ChartPoint[];
   /** The Raven, when you are not aboard. */
   ship: ChartPoint | null;
 }
@@ -37,8 +39,8 @@ const point = (from: ShipPose, p: Vec3): ChartPoint => {
   return { x, ahead: -z, above: y };
 };
 
-/** The chart as seen from `from` (with its own `origin`); `ship` is where she is, if you are not aboard. */
-export function chartFrom(from: ShipPose, ship: Vec3 | null = null): SpaceChart {
+/** The chart as seen from `from` (with its own `origin`); `ship` is where she is, if you are not aboard; `owner` whose land to show; `on` the world you stand on. */
+export function chartFrom(from: ShipPose, ship: Vec3 | null = null, owner?: string, on?: WorldId): SpaceChart {
   const earth = getEarthPose();
   const o = originOf(from);
   const way = (world: Vec3): ChartPoint => {
@@ -60,6 +62,14 @@ export function chartFrom(from: ShipPose, ship: Vec3 | null = null): SpaceChart 
       ...CONSTELLATIONS.filter((c) => found[c.id]).map((c) => ({ id: c.id, name: c.name, ...way(constellationCentre(c)) })),
     ],
     home: seen ? point(from, home) : null,
+    land: (owner ? getOwnLand(owner) : []).flatMap(({ world, n }) => {
+      const { radius, ground, frame } = WORLDS[world];
+      const f = frame();
+      const eye = toFrame(f, o);
+      if (world !== on && n[0] * eye[0] + n[1] * eye[1] + n[2] * eye[2] < radius) return [];
+      const r = radius + ground(n);
+      return [point(from, fromFrame(f, [n[0] * r, n[1] * r, n[2] * r]))];
+    }),
     ship: ship && point(from, ship),
   };
 }
@@ -83,9 +93,9 @@ export function stanceOn(world: World, at: Vec3, look: Vec3 | null): ShipPose {
   return { up, heading, starboard: starboardOf(up, heading), deckRadius: Math.hypot(...at), origin: at };
 }
 
-/** The chart for you, or null while the Earth's own map serves: on it, or flying in its air. `at` is your body (Earth-local), `on` what you stand on when it is not the Earth. */
-export function getSpaceChart(at: Vec3, on: string | undefined, look: Vec3 | null): SpaceChart | null {
+/** The chart for you, or null while the Earth's own map serves: on it, or flying in its air. `at` is your body (Earth-local), `on` what you stand on when it is not the Earth, `owner` whose land to show. */
+export function getSpaceChart(at: Vec3, on: string | undefined, look: Vec3 | null, owner?: string): SpaceChart | null {
   const raven = getRaven();
-  if (raven?.aboard()) return raven.inSpace() || raven.world().id !== 'earth' ? chartFrom({ ...raven.drawing(), deckRadius: 0 }) : null;
-  return isWorld(on) ? chartFrom(stanceOn(WORLDS[on], at, look), raven && originOf(raven.now().pose)) : null;
+  if (raven?.aboard()) return raven.inSpace() || raven.world().id !== 'earth' ? chartFrom({ ...raven.drawing(), deckRadius: 0 }, null, owner) : null;
+  return isWorld(on) ? chartFrom(stanceOn(WORLDS[on], at, look), raven && originOf(raven.now().pose), owner, on) : null;
 }

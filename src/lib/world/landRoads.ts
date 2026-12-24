@@ -20,14 +20,13 @@
 import { networkNow } from '@/lib/time/networkClock';
 import { canonicalJsonBytes } from '@/lib/utils/canonicalJson';
 import {
-  MAX_LAND_CLAIMS, bumpLandClaims, landCellKey, signWithIdentity, signedByOwner,
+  MAX_CELL_INDEX, MAX_LAND_CLAIMS, bumpLandClaims, landCellKey, signWithIdentity, signedByOwner,
 } from '@/lib/world/landClaimsStore';
 import type { SigningIdentity } from '@/lib/world/landListings';
 
 export const LAND_ROAD_TYPE = 'land_road';
 const STORAGE_KEY = 'brain-land-roads-v1';
 const FUTURE_SLACK_MS = 5 * 60_000;
-const MAX_CELL_INDEX = 100_000;
 
 export interface UnsignedLandRoad {
   type: typeof LAND_ROAD_TYPE;

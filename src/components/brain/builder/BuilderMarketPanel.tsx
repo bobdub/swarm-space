@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Badges, Breakdown, CARD, ListingCard, PRIMARY, PayWith, blocksText, metresText, swarmText, useCreditsRate, useLandActions,
+  Badges, Breakdown, CARD, ListingCard, PRIMARY, PayWith, blocksText, swarmText, whereText, useCreditsRate, useLandActions,
 } from '@/components/world/LandListingCard';
 import type { Vec3 } from '@/lib/brain/earth';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
@@ -15,9 +15,8 @@ import { subscribeListings } from '@/lib/world/landListings';
 import { worldPointToTangent } from '@/lib/world/landPermissions';
 import { tangentToCell } from '@/lib/world/landPlots';
 import { titleAt } from '@/lib/world/landSales';
-import { appraiseLand, blockDirection, type Block } from '@/lib/world/realEstateAppraisal';
+import { appraiseLand, metresBetween, type Block } from '@/lib/world/realEstateAppraisal';
 import { listLand, openListings, ownLand, startRealEstateMarket, type LandCurrency } from '@/lib/world/realEstateMarket';
-import { arcMetres } from '@/lib/world/structureRules';
 
 /** Distances and prices are read again this often while the tab is open. */
 const REFRESH_MS = 5000;
@@ -31,8 +30,7 @@ function standingOn(selfId?: string): Block | null {
 
 const nearestM = (from: Block | null, blocks: readonly Block[]) => {
   if (!from) return Infinity;
-  const here = blockDirection(from);
-  return blocks.reduce((best, b) => Math.min(best, arcMetres(here, blockDirection(b))), Infinity);
+  return blocks.reduce((best, b) => Math.min(best, metresBetween(from, b)), Infinity);
 };
 
 const STANDING: Record<ReturnType<typeof blockStatus>['status'], string> = {
@@ -60,7 +58,7 @@ function SellCard({ blocks, here, busy, onSell }: {
     <li className={CARD} data-testid="land-own">
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="font-semibold">{blocksText(selling.length)}</span>
-        {here && <span className="text-muted-foreground">{metresText(nearestM(here, selling))}</span>}
+        {here && <span className="text-muted-foreground">{whereText(nearestM(here, selling), selling)}</span>}
         <Badges quote={quote} />
       </div>
       {under && blocks.length > 1 && (

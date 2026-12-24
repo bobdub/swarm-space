@@ -25,6 +25,9 @@ held between 0.25× and 10× the base.
 
 Claiming free land burns this price in SWARM and writes it into the signed claim.
 
+On the Moon, Cindra, Verdane and Nivara only the land taken and the neighbourhood count, since nothing is built or dug
+there yet. Land taken is reckoned for each world by itself, against all the blocks it has (`blocksOnWorld`).
+
 ## Selling
 
 1. The seller signs a `land_listing` (`landListings.ts`): the blocks, the title each is held under, the price, and

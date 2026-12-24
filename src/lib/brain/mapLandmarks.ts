@@ -17,6 +17,7 @@ import { isFireLit } from '@/lib/world/fireStore';
 import { dragonHabitat } from './dragons';
 import { FIRST_MEADOW_ID, FIRST_SHORE_ID, knownMeadows, knownShores } from './evolution/shore';
 import { landHoldings, tangentToNormal } from '@/lib/world/landFences';
+import type { LandWorldId } from '@/lib/world/landGrid';
 import { landClaimsVersion } from '@/lib/world/landClaimsStore';
 import { loadLandPlots } from '@/lib/world/landPlots';
 
@@ -54,21 +55,31 @@ export function getHomeNormal(): Vec3 {
   return getEarthLocalSiteFrame(SHARED_VILLAGE_ISLAND_ANCHOR).normal;
 }
 
-let ownLandCache: { key: string; marks: MapLandmark[] } | null = null;
+/** A piece of land on some world: `n` is in that world's own frame. */
+export interface OwnLandMark extends MapLandmark { world: LandWorldId }
 
-/** One marker for each separate piece of land `ownerId` holds. */
+let ownLandCache: { key: string; marks: OwnLandMark[]; earth: OwnLandMark[] } | null = null;
+
+/** One marker for each separate piece of land `ownerId` holds, on every world. */
+export function getOwnLand(ownerId: string): OwnLandMark[] {
+  return ownLand(ownerId).marks;
+}
+
+/** The same on the Earth only, for the Earth's map. */
 export function getOwnLandLandmarks(ownerId: string): MapLandmark[] {
+  return ownLand(ownerId).earth;
+}
+
+function ownLand(ownerId: string): NonNullable<typeof ownLandCache> {
   const plots = loadLandPlots();
   const key = `${ownerId}|${landClaimsVersion()}|${plots.length}`;
   if (ownLandCache?.key !== key) {
-    ownLandCache = {
-      key,
-      marks: landHoldings(plots.filter((p) => p.ownerId === ownerId)).map((h) => ({
-        kind: 'land', key: `land:${h.key}`, n: tangentToNormal(h.centre.tx, h.centre.tz), label: 'Your land',
-      })),
-    };
+    const marks = landHoldings(plots.filter((p) => p.ownerId === ownerId)).map((h): OwnLandMark => ({
+      kind: 'land', key: `land:${h.key}`, world: h.world, n: tangentToNormal(h.centre.tx, h.centre.tz), label: 'Your land',
+    }));
+    ownLandCache = { key, marks, earth: marks.filter((m) => m.world === 'earth') };
   }
-  return ownLandCache.marks;
+  return ownLandCache;
 }
 
 /** Every landmark currently in the world. Each source is best-effort. */

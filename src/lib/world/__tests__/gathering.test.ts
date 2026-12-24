@@ -23,7 +23,8 @@ vi.mock('@/lib/brain/builderBlockEngine', () => ({
   }),
 }));
 
-vi.mock('@/lib/brain/prefabHouseCatalog', () => ({
+vi.mock('@/lib/brain/prefabHouseCatalog', async (orig) => ({
+  ...(await orig<typeof import('@/lib/brain/prefabHouseCatalog')>()),
   getPrefab: (id: string) => ({ id, label: id, color: '#888', mass: 1.5 }),
 }));
 vi.mock('@/lib/brain/toolCatalog', () => ({
@@ -39,7 +40,8 @@ vi.mock('@/lib/brain/surfaceClass', () => ({ sampleSurfaceClass: () => 'ocean' }
 vi.mock('@/lib/brain/nature/natureCatalog', () => ({ getNatureSpec: () => undefined }));
 vi.mock('@/lib/brain/beach', () => ({ isBeachAt: () => false }));
 vi.mock('@/lib/brain/volcanoOrgan', () => ({ getVolcanoOrgan: () => ({}), SHARED_VOLCANO_ANCHOR_ID: 'volcano' }));
-vi.mock('@/lib/brain/earth', () => ({
+vi.mock('@/lib/brain/earth', async (original) => ({
+  ...(await original<typeof import('@/lib/brain/earth')>()),
   EARTH_RADIUS: 100,
   getEarthPose: () => ({ center: [0, 0, 0], spinQuat: [0, 0, 0, 1], invSpinQuat: [0, 0, 0, 1] }),
   quatRotate: (_q: unknown, v: number[]) => v,

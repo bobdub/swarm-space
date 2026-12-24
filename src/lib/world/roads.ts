@@ -34,7 +34,7 @@ import { PIECE_EDGE_SLACK_M, footprintCells, underVillageBuilding } from '@/lib/
 import { isPondPlot } from '@/lib/world/pondLand';
 import { isVillagePlot } from '@/lib/world/villageLand';
 import { siteToNormal, structureFrame } from '@/lib/world/structureFrame';
-import { blocksAcrossJoin, chordMetres, normalToTangent, tangentDirection } from '@/lib/world/landGrid';
+import { blocksAcrossJoin, chordMetres, landWorldOfBlock, normalToTangent, tangentDirection } from '@/lib/world/landGrid';
 import { buildingShape, isStructure } from '@/lib/world/structureShape';
 import { standingStructures } from '@/lib/world/standingStructures';
 import { listPlacements } from '@/lib/world/worldPlacementsStore';
@@ -76,6 +76,8 @@ export function roadConnects(
       if (plot && (plotKind(plot) === 'commons' || plot.ownerId === ownerId)) return true;
     }
   }
+  // Every place to start from is on the Earth.
+  if (landWorldOfBlock(cx) !== 'earth') return false;
   const mid = tangentDirection((cx + 0.5) * PLOT_CELL, (cz + 0.5) * PLOT_CELL);
   return places.some((p) => chordMetres(p.n, mid) <= p.reachM);
 }
@@ -186,7 +188,11 @@ function ownLandProblem(cx: number, cz: number, ownerId: string, title: string |
   }
   if (builtOn(cx, cz, ownerId)) return 'Something is built on this block. Move it off first.';
   if (getCarvedDepth(`block:${cx}:${cz}`) > CLOSED_EPS_M) return 'Fill the hole in this block first.';
-  if (!roadConnects(cx, cz, ownerId)) return 'Start a road beside another road, more of your own land, a building or a jetty.';
+  if (!roadConnects(cx, cz, ownerId)) {
+    return landWorldOfBlock(cx) === 'earth'
+      ? 'Start a road beside another road, more of your own land, a building or a jetty.'
+      : 'Start a road beside another road or more of your own land.';
+  }
   return null;
 }
 

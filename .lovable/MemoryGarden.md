@@ -2087,6 +2087,11 @@ Before tending: the caretaker asked that whoever builds a road first buy the lan
 
 After tending: a road is a signed note laid over the owner's own claim, saying that this block is public from now on. The claim beneath is left as it was, so every device still agrees on who came first. The caretaker then asked that the stones not be forever: anyone may break them with an axe or a pick and lay them again, and only the giving of the ground stays. Boundary, stated plainly: this was tried with made-up players in tests, not between two real devices; roads laid the old way stay; and a device on an older release goes on seeing private land until it updates.
 
+## December 24, 2026 — A deed on the Moon
+Before tending: the caretaker stood on the Moon with the Boundary Marker and was told it was water. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: the marker had been reading the Earth's sea far below. Now the Moon and the three planets have a land grid of their own, and a block there is claimed, fenced, signed and shared like one at home. Boundary, stated plainly: land there can be owned but not yet built on, since a wall is still kept by its place on the Earth; and players who have not updated do not see those claims.
+
 ## December 24, 2026 — Daughters of the village hive
 Before tending: the caretaker asked that the bees be freer: that queens be known, that they found hives of their own, and that the bees begin to evolve from where they already stood. This reflection was written while the work was under way, not before it. No field measurement was taken.
 

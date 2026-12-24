@@ -10,7 +10,9 @@ import { USER_HOUSE_ID, BLANK_BAR_ID, JETTY_ID, TRADING_STAND_ID, getPrefab, isC
 import type { Vec3 } from '@/lib/brain/earth';
 import { DIG_STEP_M, getCarvedDepth } from '@/lib/world/carvedCellsStore';
 import { landClaimsVersion, listLandClaims } from '@/lib/world/landClaimsStore';
-import { blocksAcrossJoin, chordMetres, landFaces, normalToTangent, tangentDirection } from '@/lib/world/landGrid';
+import {
+  blocksAcrossJoin, blocksOnWorld, chordMetres, groundMetres, landFaces, landWorldOfBlock, normalToTangent, tangentDirection,
+} from '@/lib/world/landGrid';
 import { BOX_PRICE_SWARM, PLOT_CELL, tangentToCell } from '@/lib/world/landPlots';
 import { placementLocalDir } from '@/lib/world/placementController';
 import { NEIGHBOURHOOD_M, quoteBlock, sumQuotes, type BlockFacts, type LandQuote } from '@/lib/world/realEstatePricing';
@@ -25,9 +27,15 @@ const keyOf = (cx: number, cz: number) => `${cx}:${cz}`;
 /** A jetty stands over the water, so it counts for the blocks this close to it (m). */
 const JETTY_LANDING_M = 12;
 
-/** Earth-local direction of the middle of a block. */
+/** Direction of the middle of a block, in the frame of its world. */
 export function blockDirection({ cx, cz }: Block): Vec3 {
   return tangentDirection((cx + 0.5) * PLOT_CELL, (cz + 0.5) * PLOT_CELL);
+}
+
+/** Metres over the ground between two blocks; Infinity when they are on different worlds. */
+export function metresBetween(a: Block, b: Block): number {
+  const world = landWorldOfBlock(a.cx);
+  return world === landWorldOfBlock(b.cx) ? groundMetres(blockDirection(a), blockDirection(b), world) : Infinity;
 }
 
 const nearest = (n: Vec3, places: readonly Vec3[]) => places.reduce((best, p) => Math.min(best, arcMetres(n, p)), Infinity);
@@ -79,16 +87,25 @@ const holeSteps = (cx: number, cz: number) => getCarvedDepth(`block:${cx}:${cz}`
 
 /** What these blocks are worth together. The neighbourhood is the one round their middle block. */
 export function appraiseLand(blocks: readonly Block[]): LandQuote {
-  const { on, structures, bars, jetties, placedJetties } = readBuildings();
-  const claims = listLandClaims();
+  const world = landWorldOfBlock(blocks[0].cx);
+  const claims = listLandClaims().filter((c) => landWorldOfBlock(c.cx) === world);
   const village = landFaces()[0].normal;
 
   const mean = blocks.reduce((s, b) => ({ cx: s.cx + b.cx / blocks.length, cz: s.cz + b.cz / blocks.length }), { cx: 0, cz: 0 });
   const off = (b: Block) => Math.hypot(b.cx - mean.cx, b.cz - mean.cz);
   const centre = blocks.reduce((best, b) => (off(b) < off(best) ? b : best), blocks[0]);
   const at = blockDirection(centre);
-  const close = (n: Vec3) => chordMetres(at, n) <= NEIGHBOURHOOD_M;
+  const close = (n: Vec3) => chordMetres(at, n, world) <= NEIGHBOURHOOD_M;
   const nearbyClaims = claims.filter((c) => close(blockDirection(c))).length;
+  if (world !== 'earth') {
+    // Nothing is built or dug off the Earth yet: only how much land is taken, there and near by, counts.
+    return sumQuotes(blocks.map(() => quoteBlock({
+      basePrice: BOX_PRICE_SWARM, ownedBlocks: claims.length, worldBlocks: blocksOnWorld(world),
+      barM: Infinity, jettyM: Infinity, villageM: Infinity,
+      nearbyClaims, nearbyStructures: 0, buildings: {}, holeSteps: 0, nearbyHoleSteps: 0,
+    })));
+  }
+  const { on, structures, bars, jetties, placedJetties } = readBuildings();
   const nearbyStructures = structures.filter((s) => close(s.localNormal)).length;
 
   return sumQuotes(blocks.map((b) => {

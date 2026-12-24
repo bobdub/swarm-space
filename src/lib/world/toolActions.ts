@@ -33,6 +33,7 @@ import { playerSwingEnergy } from '@/lib/world/swingEnergy';
 
 import { recordLocalPlacement, removeLocalPlacement, type PlacementRecord } from '@/lib/world/worldPlacementsStore';
 import { placePrefabAtHit } from '@/lib/world/placementController';
+import { gridToWorldPoint } from '@/lib/world/landGrid';
 import { tangentToCell } from '@/lib/world/landPlots';
 import { canBuildAtWorldPoint, canDigAtNormal, worldPointToTangent } from '@/lib/world/landPermissions';
 import { breakRoadBlock, isPavedRoad } from '@/lib/world/roads';
@@ -296,12 +297,14 @@ async function strikeRoad(toolPrefabId: string, picked: Vec3 | undefined, selfId
   const verb = verbFor(toolPrefabId);
   const prefab = getPrefab(toolPrefabId);
   if (!prefab || !selfId || (verb !== 'chop' && verb !== 'mine')) return false;
-  const ahead = picked ? null : pointInFrontOfSelf(selfId, 1.25);
-  const point = picked ?? (ahead && projectToGround(ahead.point));
-  const t = point && !isStaleGroundTarget(point, selfId) ? worldPointToTangent(point) : null;
-  if (!point || !t) return false;
+  const at = picked ?? pointInFrontOfSelf(selfId, 1.25)?.point;
+  const t = at ? worldPointToTangent(at) : null;
+  if (!t) return false;
   const { cx, cz } = tangentToCell(t.tx, t.tz);
   if (!isPavedRoad(cx, cz)) return false;
+  // The road's own ground, on whichever world: falling or up on a deck, it can be out of reach.
+  const point = gridToWorldPoint(t.tx, t.tz, 0.05, getEarthPose());
+  if (isStaleGroundTarget(point, selfId)) return false;
 
   const id = `road:${cx}:${cz}`;
   // The last swing is still being written down.

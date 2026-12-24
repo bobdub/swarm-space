@@ -25,6 +25,7 @@ import { isPondPlot } from '@/lib/world/pondLand';
 import { isVillagePlot } from '@/lib/world/villageLand';
 import { isBarePublicLand } from '@/lib/world/landPlots';
 import { ROAD_BLOCK_PRICE_SWARM, canPave } from '@/lib/world/roads';
+import { landWorldName, landWorldOfBlock } from '@/lib/world/landGrid';
 import { toolIconFor } from '@/components/world/toolIcon';
 import { Button } from '@/components/ui/button';
 import {
@@ -290,6 +291,7 @@ function BoundaryMarkerHUD({ selfId, label, color }: { selfId?: string; label: s
         : isVillagePlot(block?.plot) ? 'NPC village · not for sale'
           : isBarePublicLand(block?.plot) ? BARE_TEXT[road ? 'road' : 'land'] : (road ? ROAD_TEXT : STATUS_TEXT)[status]
       : 'Point at a block';
+  const world = hold?.target ? landWorldOfBlock(hold.target.cx) : 'earth';
   const priced = quote && !hold?.busy ? `${text} · ${quote.price} SWARM` : listing ? `For sale · ${listing.priceSwarm} SWARM` : text;
   const pct = Math.round((hold?.progress ?? 0) * 100);
   const press = (down: boolean) => setMarkerHold({ hudPressed: down });
@@ -329,6 +331,7 @@ function BoundaryMarkerHUD({ selfId, label, color }: { selfId?: string; label: s
         <Flag className="h-4 w-4" />
       </button>
       <span className="max-w-[92px] text-center text-[10px] leading-tight text-foreground/90" data-testid="boundary-marker-status">
+        {world !== 'earth' && <span className="block font-semibold first-letter:uppercase">{landWorldName(world)}</span>}
         {priced}
       </span>
       {quote && <QuoteLines quote={quote} max={3} className="w-[104px] text-[9px]" />}
