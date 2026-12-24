@@ -16,6 +16,14 @@ After tending: each device now fills the three cups in turn, in measured shares,
 commons' cup is counted beside the market's own. Quiet witnesses counted two hundred turns;
 the living pool has yet to pay the first of them.
 
+### December 24, 2026 — What the bench remembers
+Before tending: let what one pair of hands makes in the Lab wait for those who have
+not arrived yet, and let a private room's makings stay in that room.
+
+After tending: each traveller now keeps what others made and hands it on, even after
+the maker has gone home. Four quiet browsers passed a bench, an axe and a banner
+along; creations made before today need their holder to come by once more.
+
 ### December 24, 2026 — One well, many buckets
 Before tending: a caretaker opened a well on their own server, and the neighbour beside
 them was still told to dig one. This reflection was written during the work, not before it.
@@ -2106,6 +2114,11 @@ Before tending: the caretaker asked that a block of land be worth more beside a 
 
 After tending: a price is worked out when somebody asks for it, from how much land is taken, what stands near, what stands on it and what has been dug out. A seller signs an offer at whatever price they like and may then go away; the buyer pays them the whole of it, in SWARM or Credits, and the land and its buildings follow. Boundary, stated plainly: sales were tried with made-up players in tests, not between two real devices; peers can check a SWARM payment in full, but of Credits only the signature and the amount; and a device on an older release goes on seeing the first owner until it updates.
 
+## December 24, 2026 — Ground given to everyone
+Before tending: the caretaker asked that whoever builds a road first buy the land it runs on, and that the land then belong to everybody, with nothing given back. Until now a road was laid straight onto free ground. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: a road is a signed note laid over the owner's own claim, saying that this block is public from now on. The claim beneath is left as it was, so every device still agrees on who came first. The caretaker then asked that the stones not be forever: anyone may break them with an axe or a pick and lay them again, and only the giving of the ground stays. Boundary, stated plainly: this was tried with made-up players in tests, not between two real devices; roads laid the old way stay; and a device on an older release goes on seeing private land until it updates.
+
 ## December 24, 2026 — A deed on the Moon
 Before tending: the caretaker stood on the Moon with the Boundary Marker and was told it was water. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
@@ -2114,4 +2127,4 @@ After tending: the marker had been reading the Earth's sea far below. Now the Mo
 ## December 24, 2026 — Daughters of the village hive
 Before tending: the caretaker asked that the bees be freer: that queens be known, that they found hives of their own, and that the bees begin to evolve from where they already stood. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
-After tending: the village queen now sends daughters out with a swarm, by daylight, to hang a hive in a wild tree, and theirs send daughters in turn. Each queen wears her generation as a dot, and her colours and size pass on, a little changed. Boundary, stated plainly: swarms and queens follow the shared clock, so felling a tree moves a hive for an hour but never ends a family; and it was looked at in a software-drawn browser, not on two living devices.
+After tending: the village queen now sends daughters out with a swarm, by daylight, to hang a hive in a wild tree, and theirs send daughters in turn. Her colours and size pass on, a little changed; a dot painted on each queen to show her generation was taken off again at the caretaker's asking, so she wears only what she inherited. Boundary, stated plainly: swarms and queens follow the shared clock, so felling a tree moves a hive for an hour but never ends a family; and it was looked at in a software-drawn browser, not on two living devices.

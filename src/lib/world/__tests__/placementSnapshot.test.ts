@@ -109,3 +109,21 @@ describe('lobby placement backfill', () => {
     expect(listPlacements()).toEqual([]);
   });
 });
+describe('a Lab piece that arrives before its creation', () => {
+  it('is announced again once the creation is known', async () => {
+    const { hydrateWorldPlacements, subscribePlacements } = await import('@/lib/world/worldPlacementsStore');
+    const { listPrefabs, registerCustomPrefab } = await import('@/lib/brain/prefabHouseCatalog');
+    _resetWorldPlacementsForTest();
+    setActiveUniverse('global');
+    await hydrateWorldPlacements();
+    acceptPeerPlacement({ ...base('early'), prefabId: 'mint:early' });
+    await new Promise((r) => setTimeout(r, 300));
+    const heard = vi.fn();
+    const stop = subscribePlacements(heard);
+    heard.mockClear();
+    registerCustomPrefab({ ...listPrefabs()[0], id: 'mint:early' });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(heard).toHaveBeenCalledTimes(1);
+    stop();
+  });
+});

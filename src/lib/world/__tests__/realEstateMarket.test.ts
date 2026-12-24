@@ -62,6 +62,8 @@ import { movedPlacementHandle } from '../placementController';
 import {
   LAND_TRANSFER_TYPE, _resetLandSalesForTest, acceptTransfers, holdingAt, listTransfers, settleSales, titleAt, verifyTransfer,
 } from '../landSales';
+import { _resetLandRoadsForTest, acceptLandRoads, signLandRoad } from '../landRoads';
+import { layRoadBlock } from '../roads';
 import { buyListing, cancelListing, listLand, listingProblem, openListings, ownLand, settle, startRealEstateMarket } from '../realEstateMarket';
 import { appraiseBlock } from '../realEstateAppraisal';
 import { _resetCarvedCellsForTest, carveCell, fillCell } from '../carvedCellsStore';
@@ -97,7 +99,7 @@ const ownerOf = (b = AT) => holdingAt(b.cx, b.cz)?.ownerId;
 
 beforeEach(async () => {
   localStorage.clear();
-  _resetLandClaimsForTest(); _resetListingsForTest(); _resetLandSalesForTest(); _resetCarvedCellsForTest(); _resetWorldPlacementsForTest();
+  _resetLandClaimsForTest(); _resetListingsForTest(); _resetLandSalesForTest(); _resetLandRoadsForTest(); _resetCarvedCellsForTest(); _resetWorldPlacementsForTest();
   clearLandPlotsCache();
   Object.assign(h, { mined: [], pending: [], credits: 0, sentCredits: [] });
   _resetPlayModeForTest({ online: true });
@@ -223,6 +225,47 @@ describe('buying land', () => {
     await settle();
     expect(ownerOf()).toBe(buyer.id);
     expect(listTransfers()).toHaveLength(1);
+  });
+});
+
+describe('paving land', () => {
+  const pave = (who: Player) => layRoadBlock({ ...AT, ownerId: who.id }, {
+    getUser: () => who, getPrivateKey: async () => who.privateKey, getBalance: async () => 100, burn: async () => undefined,
+    now: () => Date.now(), isWater: () => false,
+  });
+
+  it('waits until the land is off the market, and a paved block leaves it', async () => {
+    const l = await listLand(PLOT, 9);
+    expect(await pave(seller)).toMatchObject({ ok: false, reason: expect.stringMatching(/up for sale/) });
+    await cancelListing(l);
+    expect(await pave(seller)).toMatchObject({ ok: true });
+    expect(holdingAt(AT.cx, AT.cz)?.kind).toBe('road');
+    await expect(listLand(PLOT, 9)).rejects.toThrow('You can only sell land you own.');
+    expect(ownLand(seller.id)[0].blocks).toEqual([PLOT[1]]);
+  });
+
+  it('works on land bought from another player, once the payment is in a block', async () => {
+    const l = await listLand(PLOT, 9);
+    as(buyer);
+    await buyListing(l, 'SWARM');
+    expect(await pave(buyer)).toMatchObject({ ok: false, reason: expect.stringMatching(/still waiting/) });
+    mine(); await settle();
+    expect(await pave(buyer)).toMatchObject({ ok: true });
+    expect(holdingAt(AT.cx, AT.cz)?.kind).toBe('road');
+    expect(holdingAt(PLOT[1].cx, PLOT[1].cz)?.kind).toBeUndefined();
+  });
+
+  it('never costs a buyer land they paid for', async () => {
+    const l = await listLand(PLOT, 9);
+    // A seller's changed app paves what is on the market.
+    await acceptLandRoads(await signLandRoad({ ...AT, title: titleAt(AT.cx, AT.cz)!, laidAt: Date.now() - 1000 }, seller));
+    expect(openListings()).toEqual([]);
+    chain.addTransaction(await swarmPayment(buyer, seller.id, 9, l.id));
+    await settle();
+    expect(holdingAt(AT.cx, AT.cz)).toMatchObject({ ownerId: seller.id, kind: 'road' });
+    mine(); await settle();
+    expect(ownerOf()).toBe(buyer.id);
+    expect(holdingAt(AT.cx, AT.cz)?.kind).toBeUndefined();
   });
 });
 

@@ -28,8 +28,8 @@ import { defaultEnv, type NurseryEnv } from './environment';
 import { D_GAMMA, D_INTAKE, D_LIFESPAN, D_PHENO, D_RISK, DERIVED, baseGenome, derive } from './model';
 import { genomeDistance, genomeHash, hash32, mutateGenome, sigmaFor, u01 } from './operators';
 
-/** Day 0 begins here on the shared pose clock (s): the village's first midnight of 24 December 2026, 01:45 UTC. */
-export const BEE_GENESIS_S = 30_851_139;
+/** Day 0 begins here on the shared pose clock (s): a village midnight, 24 December 2026, 22:20 UTC (25 December, 11:20 in Auckland). */
+export const BEE_GENESIS_S = 30_925_196;
 /** The village hive's place in `BeeGround`; every other place is a wild patch's index. */
 export const VILLAGE_SITE = -1;
 /** Most colonies the world holds. */

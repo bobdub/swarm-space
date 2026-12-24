@@ -31,7 +31,9 @@ export interface ForgedToolRecord {
 type Listener = (records: ForgedToolRecord[]) => void;
 const listeners = new Set<Listener>();
 const records = new Map<string, ForgedToolRecord>();
-let hydrated = false;
+let hydration: Promise<void> | null = null;
+/** Most peers' tools kept on this device. */
+const MAX_PEER_RECORDS = 2000;
 let channel: BroadcastChannel | null = null;
 let gossipBridge: ((rec: ForgedToolRecord) => void) | null = null;
 
@@ -122,12 +124,14 @@ function ingest(rec: ForgedToolRecord): void {
   scheduleNotify();
 }
 
-export async function hydrateForgedTools(): Promise<void> {
-  if (hydrated) return;
-  hydrated = true;
-  safeChannel();
-  const all = await dbAll();
-  for (const r of all) ingest({ ...r, _origin: 'local' });
+/** Load what this device has stored, once; every caller waits for the same load. */
+export function hydrateForgedTools(): Promise<void> {
+  hydration ??= (async () => {
+    safeChannel();
+    const all = await dbAll();
+    for (const r of all) ingest({ ...r, _origin: r._origin === 'peer' ? 'peer' : 'local' });
+  })();
+  return hydration;
 }
 
 export interface ForgeInput { tool: Tool; actorId: string; projectId?: string; }
@@ -164,14 +168,26 @@ export function attachToolGossip(bridge: (rec: ForgedToolRecord) => void): () =>
   return () => { if (gossipBridge === bridge) gossipBridge = null; };
 }
 
-export function acceptPeerForgedTool(rec: Omit<ForgedToolRecord, '_origin'>): void {
-  ingest({ ...rec, _origin: 'peer' });
+/**
+ * P2P inbound entry: a peer's record, already checked (`creationSync.ts`).
+ * It is stored, so it outlives a reload and this device can pass it on. A
+ * creation never changes once made, so an id already known here stands.
+ */
+export async function acceptPeerForgedTool(rec: Omit<ForgedToolRecord, '_origin'>): Promise<void> {
+  await hydrateForgedTools();
+  if (records.has(rec.id)) return;
+  let fromPeers = 0;
+  for (const r of records.values()) if (r._origin === 'peer') fromPeers++;
+  if (fromPeers >= MAX_PEER_RECORDS) return;
+  const kept: ForgedToolRecord = { ...rec, _origin: 'peer' };
+  ingest(kept);
+  await dbPut(kept);
 }
 
 export function _resetForgedToolsForTest(): void {
   records.clear();
   listeners.clear();
-  hydrated = false;
+  hydration = null;
   if (channel) { try { channel.close(); } catch { /* noop */ } channel = null; }
   gossipBridge = null;
 }

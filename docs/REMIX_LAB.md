@@ -37,6 +37,16 @@ Route: `/remix` (lazy-loaded, behind `<AuthGuard/>`).
               (Builder Bar reads static ∪ runtime overlay)
 ```
 
+## Sharing creations
+
+`src/lib/remix/creationSync.ts` shares minted pieces, pictures, tools and rods.
+A new creation goes to everyone connected. On connecting, and every 2 minutes,
+a device sends each peer the ids it holds and gets back the creations it lacks,
+in pages of about 64 KB. Received creations are stored (at most 2,000 of each
+kind from other people) and passed on, so they reach newcomers after the maker
+has left. Main Brain creations go to everyone; a project's only to its members.
+A placed Lab piece that arrives before its creation is raised once that lands.
+
 ## Hard rules
 
 - **Periodic guardrail** — every constituent symbol MUST live in
