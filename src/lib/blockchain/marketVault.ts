@@ -2,9 +2,9 @@ import { networkIso } from "@/lib/time/networkStamp";
 import { withCreatorMarketOperation } from "./creatorMarketOperation";
 import type { SwarmTransaction } from "./types";
 import { tokenCurrency } from "./deposits/tokenNetworks";
-import { quoteVaultBuy, type MarketVaultState } from "./marketVaultPricing";
+import { quoteNativeForSwarm, quoteSwarmForCreatorToken, quoteSwarmForNative, quoteVaultBuy, type MarketVaultState, type NativeVaultCoin } from "./marketVaultPricing";
 import { releaseMinedPoolSwarm } from "./creditWrapping";
-import { assertVaultCanRelease, confirmedVaultTotals, localVaultTotals, sharedMarketVaultState, unminedVaultTransactions, vaultCredits, vaultTokenHeld, vaultTotalsOf, VAULT_CREDITS_CURRENCY } from "./poolLedger";
+import { assertVaultCanRelease, confirmedTransactions, confirmedVaultTotals, localVaultTotals, sharedMarketVaultState, unminedVaultTransactions, vaultCredits, vaultTokenHeld, vaultTotalsOf, VAULT_CREDITS_CURRENCY } from "./poolLedger";
 import { getCreatorVault, priceAtSupply } from "./creatorVault";
 import { getProfileTokenHolding, transferProfileTokens } from "./profileTokenBalance";
 import { quoteCreatorTokenForSwarm } from "./marketVaultPricing";
@@ -272,4 +272,141 @@ export async function swapSwarmForToken(userId: string, contract: string, swarm:
     await derivePoolFromChain().catch(() => {});
     return q;
   });
+}
+
+// ── Native MINTME and ETH ────────────────────────────────────────────
+
+export interface NativeVaultFigures {
+  /** Coins the vault can sell, from mined blocks and (for MINTME) the community vault on MintMe. */
+  held: number;
+  /** The part of `held` that sits in the keyless community vault. */
+  community: number;
+  /** What this member can pay with. */
+  mine: number;
+}
+
+/** The vault's and a member's MINTME or ETH, less what this device has sold that is not mined yet. */
+export async function getNativeVaultFigures(userId: string, coin: NativeVaultCoin): Promise<NativeVaultFigures> {
+  const [{ nativeCoinAmount, vaultNativeUnits }, chain] = await Promise.all([import("./nativeVaultTrades"), readyChain()]);
+  const mined = confirmedTransactions(chain);
+  const recorded = vaultNativeUnits(mined, coin);
+  const local = vaultNativeUnits([...mined, ...chain.getPendingTransactions()], coin);
+  let community = 0n;
+  if (coin === "MINTME") {
+    const { getCommunityMintMeUnits } = await import("./mintmeMiner/communityLiquidity");
+    // MintMe out of reach: only coins members paid in can be sold for now.
+    community = await getCommunityMintMeUnits(mined).catch(() => 0n);
+  }
+  const held = (local < recorded ? local : recorded) + community;
+  const mine = coin === "MINTME" ? chain.getNativeMintMeBalanceUnits(userId) : chain.getNativeEthBalanceUnits(userId);
+  return {
+    held: held > 0n ? nativeCoinAmount(held) : 0,
+    community: nativeCoinAmount(community),
+    mine: mine > 0n ? nativeCoinAmount(mine) : 0,
+  };
+}
+
+/** Pay MINTME or ETH from the native wallet into the vault for already-mined SWARM. */
+export async function swapNativeForSwarm(userId: string, coin: NativeVaultCoin, amount: number) {
+  return withCreatorMarketOperation("swarm-market-vault", async () => {
+    const { getCurrentUser, getCachedPrivateKey } = await import("../auth");
+    const user = getCurrentUser();
+    if (!user || user.id !== userId) throw new Error("Sign in to trade from your wallet.");
+    const [state, figures, chain] = await Promise.all([getMarketVaultState(), getNativeVaultFigures(userId, coin), readyChain()]);
+    const q = quoteNativeForSwarm(state, coin, figures.held, amount, figures.mine);
+    if (q.error) throw new Error(q.error);
+    assertVaultCanRelease(chain, state, q.out);
+    const privateKey = await getCachedPrivateKey();
+    if (!privateKey) throw new Error("Your wallet is locked. Sign in again to unlock it; nothing was sent.");
+    const [{ nativeCoinAmount, nativeCoinUnits }, { signWalletTip }] = await Promise.all([import("./nativeVaultTrades"), import("./wallets/tipSignature")]);
+    const units = nativeCoinUnits(amount);
+    const operationId = crypto.randomUUID();
+    const payment = await signWalletTip({
+      id: `${operationId}:payment`, type: "custom_token_transfer", from: userId, to: POOL, amount: nativeCoinAmount(units),
+      timestamp: networkIso(), signature: "", publicKey: user.publicKey, nonce: Date.now(), fee: 0,
+      meta: { currency: coin, amountUnits: units.toString(), marketVault: true, direction: "vault-buy", operationId, tradeLeg: "payment" },
+    } as SwarmTransaction, privateKey);
+    chain.addTransaction(payment);
+    const payoutId = `${operationId}:payout`;
+    try {
+      await releaseMinedPoolSwarm({ to: userId, amount: q.out, creditsLocked: 0, transactionId: payoutId, reason: `Market Vault swap: ${amount} ${coin} → ${q.out} SWARM`,
+        meta: { marketVault: true, operationId, direction: "vault-buy", tradeLeg: "payout", paidAmount: amount, paidAsset: coin, receivedAsset: "SWARM" } });
+    } catch (error) {
+      if (!chain.hasTransaction(payoutId)) { chain.withdrawPending(payment.id); throw error; }
+    }
+    announceTrade(payment);
+    return q;
+  });
+}
+
+/** Sell SWARM to the vault for MINTME or ETH it holds. One signed entry carries both sides of the trade. */
+export async function swapSwarmForNative(userId: string, coin: NativeVaultCoin, swarm: number) {
+  return withCreatorMarketOperation("swarm-market-vault", async () => {
+    const { getSwarmBalance, transferSwarm } = await import("./token");
+    const [state, figures, mine] = await Promise.all([getMarketVaultState(), getNativeVaultFigures(userId, coin), getSwarmBalance(userId)]);
+    const q = quoteSwarmForNative(state, coin, figures.held, swarm, mine);
+    if (q.error) throw new Error(q.error);
+    const { nativeCoinUnits } = await import("./nativeVaultTrades");
+    const sale = await transferSwarm({ from: userId, to: POOL, amount: swarm, meta: {
+      marketVault: true, direction: "vault-sell", operationId: crypto.randomUUID(), tradeLeg: "swap",
+      receivedAsset: coin, receivedAmount: q.out, receivedUnits: nativeCoinUnits(q.out).toString(),
+    } });
+    const { derivePoolFromChain } = await import("./storage");
+    await derivePoolFromChain().catch(() => {});
+    announceTrade(sale);
+    return q;
+  });
+}
+
+function announceTrade(tx: SwarmTransaction): void {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("blockchain-transaction", { detail: tx }));
+}
+
+// ── Creator tokens out ───────────────────────────────────────────────
+
+const CREATOR_CURRENCY = "CREATOR:";
+
+export interface VaultCreatorToken { tokenId: string; ticker: string; creatorUserId: string; held: number }
+
+/** Creator tokens members have paid into the vault, by mined blocks. */
+export async function listVaultCreatorTokens(): Promise<VaultCreatorToken[]> {
+  const totals = confirmedVaultTotals(await readyChain());
+  const { getAll } = await import("../store");
+  const records = await getAll<{ tokenId: string; ticker: string; userId: string }>("profileTokens");
+  return [...totals.tokens.keys()].filter((currency) => currency.startsWith(CREATOR_CURRENCY)).flatMap((currency) => {
+    const tokenId = currency.slice(CREATOR_CURRENCY.length);
+    const record = records.find((r) => r.tokenId === tokenId);
+    const held = vaultTokenHeld(totals, currency);
+    // Without the token's own record there is no live rate to sell it at.
+    return record && held > 0 ? [{ tokenId, ticker: record.ticker, creatorUserId: record.userId, held }] : [];
+  });
+}
+
+/** Sell SWARM to the vault for a creator token it holds, at the token's live profile rate plus the spread. */
+export async function swapSwarmForCreatorToken(userId: string, tokenId: string, swarm: number, expectedRate: number) {
+  return withCreatorMarketOperation("swarm-market-vault", () => withCreatorMarketOperation(tokenId, async () => {
+    const { getSwarmBalance, transferSwarm } = await import("./token");
+    const chain = await readyChain();
+    const [tokens, rate, mine] = await Promise.all([listVaultCreatorTokens(), getCreatorMarketRate(tokenId), getSwarmBalance(userId)]);
+    if (rate !== expectedRate) throw new Error("Creator market rate changed. Review the updated quote and retry.");
+    const token = tokens.find((t) => t.tokenId === tokenId);
+    const currency = `${CREATOR_CURRENCY}${tokenId}`;
+    const q = quoteSwarmForCreatorToken(rate, Math.min(token?.held ?? 0, vaultTokenHeld(localVaultTotals(chain), currency)), swarm, mine);
+    if (q.error || !token) throw new Error(q.error ?? "The vault holds none of this token yet.");
+    const operationId = crypto.randomUUID();
+    await transferSwarm({ from: userId, to: POOL, amount: swarm, meta: { marketVault: true, direction: "vault-sell", operationId, tradeLeg: "payment" } });
+    const payout = {
+      id: `${operationId}:payout`, type: "custom_token_transfer", from: POOL, to: userId, amount: q.out, tokenId,
+      timestamp: networkIso(), signature: "", publicKey: POOL, nonce: Date.now(), fee: 0,
+      meta: { currency, marketVault: true, direction: "vault-sell", operationId, tradeLeg: "payout", paidAmount: swarm, paidAsset: "SWARM", receivedAsset: token.ticker },
+    } as SwarmTransaction;
+    chain.addTransaction(payout);
+    const { addProfileTokens } = await import("./profileTokenBalance");
+    await addProfileTokens({ userId, tokenId, ticker: token.ticker, creatorUserId: token.creatorUserId, amount: q.out });
+    const { derivePoolFromChain } = await import("./storage");
+    await derivePoolFromChain().catch(() => {});
+    announceTrade(payout);
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("creator-vault-update", { detail: { tokenId } }));
+    return q;
+  }));
 }

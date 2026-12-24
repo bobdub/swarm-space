@@ -1,5 +1,6 @@
 import { formatUnits, parseUnits } from "ethers";
 import type { SwarmTransaction } from "../types";
+import { nativeVaultDelta } from "../nativeVaultTrades";
 import { INFINITY_VAULTS, resolveInfinityVault } from "../infinity/vaults";
 
 export const NATIVE_MINTME_ASSET_ID = "external:MINTME";
@@ -97,7 +98,7 @@ export function readCommunityPayout(tx: SwarmTransaction): MintMeCommunityPayout
   } catch { return null; }
 }
 
-/** Custody deposits, signed native transfers and Infinity payout actions fund this asset.
+/** Custody deposits, signed native transfers, Market Vault trades and Infinity payout actions fund this asset.
  * Legacy self-transfers, migrations and MetaMask balance snapshots are not custody.
  */
 export function nativeMintMeBalanceUnits(transactions: readonly SwarmTransaction[], userId: string): bigint {
@@ -112,6 +113,7 @@ export function nativeMintMeBalanceUnits(transactions: readonly SwarmTransaction
       if (payout.retainedTo === userId) balance += payout.communityUnits;
       continue;
     }
+    balance += nativeVaultDelta(tx, userId, "MINTME");
     const units = nativeMintMeUnits(tx);
     if (units === null) continue;
     if (isNativeMintMeDeposit(tx) && tx.to === userId) balance += units;

@@ -16,6 +16,7 @@
 import { networkNow } from "@/lib/time/networkClock";
 import { formatUnits, getAddress, isAddress, parseUnits, verifyMessage, type FallbackProvider } from "ethers";
 import type { SwarmTransaction } from "../types";
+import { nativeVaultDelta } from "../nativeVaultTrades";
 import { ethereumFallbackProvider } from "./ethereumRpc";
 import { ETHEREUM_CHAIN_ID_DEC } from "./ethereumNetwork";
 
@@ -83,13 +84,14 @@ export function ethCustodyFlows(transactions: readonly SwarmTransaction[], addre
   return { inflow, outflow };
 }
 
-/** A member's native ETH, in wei: custody deposits, minus withdrawals, plus or minus tips. */
+/** A member's native ETH, in wei: custody deposits, minus withdrawals, plus or minus tips and Market Vault trades. */
 export function nativeEthBalanceUnits(transactions: readonly SwarmTransaction[], userId: string): bigint {
   let balance = 0n;
   const seen = new Set<string>();
   for (const tx of transactions) {
     if (seen.has(tx.id)) continue;
     seen.add(tx.id);
+    balance += nativeVaultDelta(tx, userId, "ETH");
     const units = nativeEthUnits(tx);
     if (units === null) continue;
     if (isNativeEthDeposit(tx) && tx.to === userId) balance += units;

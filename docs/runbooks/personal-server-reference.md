@@ -219,4 +219,7 @@ small shares take longer to arrive. The split is kept by the app, not enforced b
 the pool or the server.
 
 The community pool address has no key. Its balance is read from the MintMe network
-and shown as liquidity in the Market Vault. It cannot be paid out.
+and counted as liquidity in the Market Vault, where members can buy it with SWARM.
+The coins themselves stay at that address. A buyer gets a balance in their SWARM
+wallet, which they can hold, tip or trade back. Withdrawing to MintMe also needs
+enough MINTME at the member's own receiving address.

@@ -10,16 +10,17 @@ import { getCurrentUser } from "@/lib/auth";
 import { useMarketGate } from "@/hooks/useMarketGate";
 import { useCreditBalance } from "@/hooks/useCreditBalance";
 import { marketVaultLayers, quoteVaultBuy, spotCreditsPerSwarm, type MarketVaultState } from "@/lib/blockchain/marketVaultPricing";
-import { buySwarmFromVault, getMarketVaultState, getUnminedVaultTradeCount, getVaultCreditReserve, getVaultTokenHeld, sellSwarmForCredits, swapSwarmForToken, swapTokenForSwarm, swapCreatorTokenForSwarm } from "@/lib/blockchain/marketVault";
-import { getCommunityMintMeLiquidity } from "@/lib/blockchain/mintmeMiner/communityLiquidity";
-import { loadMarketPrices } from "@/lib/blockchain/infinity/donationPrices";
+import { buySwarmFromVault, getMarketVaultState, getUnminedVaultTradeCount, getVaultCreditReserve, getVaultTokenHeld, getNativeVaultFigures, listVaultCreatorTokens, sellSwarmForCredits, swapNativeForSwarm, swapSwarmForCreatorToken, swapSwarmForNative, swapSwarmForToken, swapTokenForSwarm, swapCreatorTokenForSwarm, type NativeVaultFigures, type VaultCreatorToken } from "@/lib/blockchain/marketVault";
 import { useCreatorMarketRate } from "@/hooks/useCreatorMarketRate";
-import { quoteSwarmForCredits, quoteSwarmForToken, quoteTokenForSwarm, quoteCreatorTokenForSwarm } from "@/lib/blockchain/marketVaultPricing";
+import { quoteSwarmForCredits, quoteSwarmForToken, quoteTokenForSwarm, quoteCreatorTokenForSwarm, quoteNativeForSwarm, quoteSwarmForCreatorToken, quoteSwarmForNative, type NativeVaultCoin } from "@/lib/blockchain/marketVaultPricing";
 import { customTokenRef, listCustomTokens, type CustomToken } from "@/lib/blockchain/deposits/customTokens";
 import { useNativeAssets } from "@/hooks/useNativeAssets";
 import { nativeMarketPayments } from "@/lib/blockchain/wallets/nativeAssets";
 import { getSwarmBalance } from "@/lib/blockchain/token";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+const COINS: readonly NativeVaultCoin[] = ["MINTME", "ETH"];
+const NO_COINS: NativeVaultFigures = { held: 0, community: 0, mine: 0 };
 
 const fmt = (n: number, d = 4) => n.toLocaleString(undefined, { maximumFractionDigits: d });
 
@@ -37,18 +38,26 @@ export function MarketVaultPanel() {
   const [swarm, setSwarm] = useState(0);
   const [creditReserve, setCreditReserve] = useState(0);
   const [unmined, setUnmined] = useState(0);
-  const [mintMe, setMintMe] = useState<{ held: number; swarm: number } | null>(null);
+  const [coins, setCoins] = useState<Record<NativeVaultCoin, NativeVaultFigures>>({ MINTME: NO_COINS, ETH: NO_COINS });
+  const [vaultCreators, setVaultCreators] = useState<VaultCreatorToken[]>([]);
   const nativeAssets = useNativeAssets(user?.id ?? "");
   const payments = useMemo(() => nativeMarketPayments(nativeAssets), [nativeAssets]);
   const paymentId = payments.some((asset) => asset.id === payWith) ? payWith : payments[0]?.id ?? "";
   const payment = payments.find((asset) => asset.id === paymentId);
-  const unsupportedPayment = payment && payment.kind !== "credits" && payment.kind !== "custom" && payment.kind !== "creator";
+  const payCoin = COINS.find((coin) => payment?.kind === "external" && payment.id === coin);
+  const unsupportedPayment = payment?.kind === "external" && !payCoin;
   const creatorId = payment?.kind === "creator" ? payment.id.slice("creator:".length) : "";
   const liveRate = useCreatorMarketRate(creatorId);
   const creatorQuote = state && creatorId ? quoteCreatorTokenForSwarm(state, liveRate, Number(amount), payment?.available ?? 0) : null;
   const tokens: CustomToken[] = useMemo(() => (user?.id ? listCustomTokens(user.id) : []), [user?.id, state]);
 
+  const loadCoins = useCallback(() => {
+    for (const coin of COINS) {
+      void getNativeVaultFigures(user?.id ?? "", coin).then((figures) => setCoins((prev) => ({ ...prev, [coin]: figures }))).catch(() => {});
+    }
+  }, [user?.id]);
   const load = useCallback(() => {
+    void listVaultCreatorTokens().then(setVaultCreators).catch(() => {});
     void getMarketVaultState().then(setState).catch(() => {});
     void getVaultCreditReserve().then(setCreditReserve).catch(() => {});
     void getUnminedVaultTradeCount().then(setUnmined).catch(() => {});
@@ -63,28 +72,34 @@ export function MarketVaultPanel() {
     return () => { for (const name of events) window.removeEventListener(name, load); };
   }, [load]);
 
-  // Read from the MintMe network, so once per visit rather than on every ledger event.
+  // Reads the MintMe network, so on each visit, block and trade rather than on every ledger event.
   useEffect(() => {
-    let active = true;
-    void Promise.all([getCommunityMintMeLiquidity(), loadMarketPrices(["MINTME"])])
-      .then(([held, prices]) => { if (active) setMintMe({ held, swarm: held * (prices.MINTME ?? 0) }); }).catch(() => {});
-    return () => { active = false; };
-  }, []);
+    loadCoins();
+    window.addEventListener("swarm-block-mined", loadCoins);
+    return () => window.removeEventListener("swarm-block-mined", loadCoins);
+  }, [loadCoins]);
 
   const layers = state ? marketVaultLayers(state) : null;
   const quote = useMemo(() => (state ? quoteVaultBuy(state, Number(amount), credits) : null), [state, amount, credits]);
   const payToken = payment?.kind === "custom" ? payment : undefined;
   const tokenQuote = state && payToken && user?.id
     ? quoteTokenForSwarm(state, held[payToken.contract ?? ""] ?? 0, Number(amount), payToken.available) : null;
+  const coinQuote = state && payCoin ? quoteNativeForSwarm(state, payCoin, coins[payCoin].held, Number(amount), coins[payCoin].mine) : null;
+  const sellCoin = COINS.find((coin) => coin === sellFor);
+  const sellCreator = vaultCreators.find((t) => `creator:${t.tokenId}` === sellFor);
+  const sellRate = useCreatorMarketRate(sellCreator?.tokenId ?? "");
+  const emptyCreators = payments.filter((asset) => asset.kind === "creator" && !vaultCreators.some((t) => `creator:${t.tokenId}` === asset.id));
   const sellToken = tokens.find((t) => customTokenRef(t) === sellFor);
   const sellCredits = sellFor === "credits";
   const sellQuote = sellCredits ? quoteSwarmForCredits(creditReserve, Number(sellAmount), swarm)
+    : state && sellCoin ? quoteSwarmForNative(state, sellCoin, coins[sellCoin].held, Number(sellAmount), swarm)
+    : sellCreator ? quoteSwarmForCreatorToken(sellRate, sellCreator.held, Number(sellAmount), swarm)
     : state && sellToken ? quoteSwarmForToken(state, held[customTokenRef(sellToken)] ?? 0, Number(sellAmount), swarm) : null;
-  const sellSymbol = sellCredits ? "Labor" : sellToken?.symbol ?? "";
+  const sellSymbol = sellCredits ? "Labor" : sellCoin ?? sellCreator?.ticker ?? sellToken?.symbol ?? "";
 
   const run = async (fn: () => Promise<string>) => {
     setBusy(true);
-    try { toast.success(await fn()); setAmount(""); setSellAmount(""); refreshCredits(); load(); }
+    try { toast.success(await fn()); setAmount(""); setSellAmount(""); refreshCredits(); load(); loadCoins(); }
     catch (err) { toast.error(err instanceof Error ? err.message : "Trade failed"); }
     finally { setBusy(false); }
   };
@@ -122,13 +137,12 @@ export function MarketVaultPanel() {
           <Stat label="Liquid to trade" value={layers ? `${fmt(layers.liquid, 2)} SWARM` : "—"} />
           <Stat label="Spot price" value={state ? `${fmt(spotCreditsPerSwarm(state), 1)} Labor` : "—"} />
         </div>
-        {layers && mintMe && mintMe.held > 0 ? (
+        {COINS.some((coin) => coins[coin].held > 0) && (
           <div className="rounded-md border p-2 text-xs space-y-0.5">
-            <Row k="Community MINTME from mining" v={`${fmt(mintMe.held)} MINTME${mintMe.swarm > 0 ? ` ≈ ${fmt(mintMe.swarm)} SWARM` : ""}`} />
-            <Row k="Total liquidity" v={`≈ ${fmt(layers.liquid + mintMe.swarm, 2)} SWARM`} />
-            <p className="text-[10px] text-muted-foreground">The MINTME is backing: trades are still paid from the liquid SWARM above, and it does not change prices.</p>
+            {COINS.filter((coin) => coins[coin].held > 0).map((coin) => <Row key={coin} k={`${coin} to trade`} v={`${fmt(coins[coin].held, 8)} ${coin}`} />)}
+            {coins.MINTME.community > 0 && <p className="text-[10px] text-muted-foreground">Includes {fmt(coins.MINTME.community)} MINTME mined for the community pool.</p>}
           </div>
-        ) : null}
+        )}
         <p className="text-[10px] text-muted-foreground">
           Figures come from mined blocks, so every member sees the same vault.
           {unmined > 0 && ` ${unmined === 1 ? "1 vault entry" : `${unmined} vault entries`} from this device will count once mined.`}
@@ -174,6 +188,12 @@ export function MarketVaultPanel() {
                 {tokenQuote.error && <p className="pt-1 text-destructive">{tokenQuote.error}</p>}
               </div>
             )}
+            {payCoin && coinQuote && Number(amount) > 0 && (
+              <div className="rounded-md border bg-muted/40 p-2 text-xs space-y-0.5">
+                <Row k="You receive" v={`${fmt(coinQuote.out, 6)} SWARM`} />
+                {coinQuote.error && <p className="pt-1 text-destructive">{coinQuote.error}</p>}
+              </div>
+            )}
             {!canTrade && <p className="text-xs text-muted-foreground">{reason}</p>}
             {creatorId && creatorQuote && (
               <div className="rounded-md border bg-muted/40 p-2 text-xs space-y-0.5">
@@ -182,13 +202,18 @@ export function MarketVaultPanel() {
                 {Number(amount) > 0 && creatorQuote.error && <p className="pt-1 text-destructive">{creatorQuote.error}</p>}
               </div>
             )}
-            {unsupportedPayment && <p role="status" className="text-xs text-muted-foreground">{payment.symbol} is held in your Native wallet. Vault payment settlement for this asset is not available yet; no tokens will be deducted.</p>}
+            {unsupportedPayment && <p role="status" className="text-xs text-muted-foreground">{payment.symbol} can't be traded here yet. The app has no way to move {payment.symbol} between members, so nothing will be deducted.</p>}
             {creatorId ? (
               <Button type="button" className="w-full" disabled={busy || !canTrade || !user?.id || !creatorQuote || !!creatorQuote.error}
                 onClick={() => { if (!user?.id || !canTrade) return; const userId = user.id; void run(async () => {
                   const q = await swapCreatorTokenForSwarm(userId, creatorId, Number(amount), liveRate); return `Received ${fmt(q.out, 6)} SWARM`;
                 }); }}>
                 {busy ? "Swapping…" : `Swap ${payment?.symbol} for SWARM`}
+              </Button>
+            ) : payCoin ? (
+              <Button type="button" className="w-full" disabled={busy || !canTrade || !user?.id || !coinQuote || !!coinQuote.error}
+                onClick={() => { if (!user?.id || !canTrade) return; const userId = user.id; void run(async () => { const q = await swapNativeForSwarm(userId, payCoin, Number(amount)); return `Received ${fmt(q.out, 6)} SWARM`; }); }}>
+                {busy ? "Swapping…" : `Swap ${payCoin} for SWARM`}
               </Button>
             ) : payToken ? (
               <Button type="button" className="w-full" disabled={busy || !canTrade || !user?.id || !tokenQuote || !!tokenQuote.error}
@@ -211,6 +236,15 @@ export function MarketVaultPanel() {
                 <SelectTrigger><SelectValue placeholder="Choose what the vault pays you in" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="credits" disabled={creditReserve <= 0}>Labor credits (vault holds {creditReserve.toLocaleString()})</SelectItem>
+                  {COINS.map((coin) => (
+                    <SelectItem key={coin} value={coin} disabled={coins[coin].held <= 0}>{coin} (vault holds {fmt(coins[coin].held, 8)})</SelectItem>
+                  ))}
+                  {vaultCreators.map((t) => (
+                    <SelectItem key={t.tokenId} value={`creator:${t.tokenId}`}>{t.ticker} · Creator (vault holds {fmt(t.held, 6)})</SelectItem>
+                  ))}
+                  {emptyCreators.map((asset) => (
+                    <SelectItem key={asset.id} value={asset.id} disabled>{asset.label} (vault holds 0)</SelectItem>
+                  ))}
                   {tokens.map((t) => (
                     <SelectItem key={customTokenRef(t)} value={customTokenRef(t)} disabled={(held[customTokenRef(t)] ?? 0) <= 0}>
                       {t.symbol} (vault holds {fmt(held[customTokenRef(t)] ?? 0, 2)})
@@ -218,25 +252,36 @@ export function MarketVaultPanel() {
                   ))}
                 </SelectContent>
               </Select>
-              {tokens.length === 0 && !sellCredits && <p className="mt-1 text-xs text-muted-foreground">To receive a token, add it in your wallet's Assets tab first.</p>}
+              <p className="mt-1 text-xs text-muted-foreground">
+                {sellCoin ? `The vault adds ${sellCoin} to your wallet balance, to hold, tip or trade. Withdrawing also needs enough ${sellCoin} at your own receiving address.`
+                  : tokens.length === 0 && !sellFor ? "To receive a synced token, add it in your wallet's Assets tab first." : null}
+              </p>
             </div>
             <div>
               <Label htmlFor="vault-sell">SWARM to sell</Label>
               <Input id="vault-sell" type="number" min="0" step="0.0001" placeholder="1" value={sellAmount} onChange={(e) => setSellAmount(e.target.value)} />
               <p className="mt-1 text-xs text-muted-foreground">You have {fmt(swarm)} SWARM</p>
             </div>
-            {(sellToken || sellCredits) && sellQuote && Number(sellAmount) > 0 && (
+            {sellQuote && Number(sellAmount) > 0 && (
               <div className="rounded-md border bg-muted/40 p-2 text-xs">
                 <Row k="You receive" v={`${fmt(sellQuote.out, 6)} ${sellSymbol}`} />
                 {sellQuote.error && <p className="pt-1 text-destructive">{sellQuote.error}</p>}
               </div>
             )}
-            <Button type="button" className="w-full" disabled={busy || !canTrade || !user?.id || !(sellToken || sellCredits) || !sellQuote || !!sellQuote.error}
+            <Button type="button" className="w-full" disabled={busy || !canTrade || !user?.id || !sellQuote || !!sellQuote.error}
               onClick={() => {
                 if (!user?.id || !canTrade) return;
                 const userId = user.id;
                 if (sellCredits) {
                   void run(async () => { const q = await sellSwarmForCredits(userId, Number(sellAmount)); return `Received ${q.out.toLocaleString()} Labor`; });
+                  return;
+                }
+                if (sellCoin) {
+                  void run(async () => { const q = await swapSwarmForNative(userId, sellCoin, Number(sellAmount)); return `Received ${fmt(q.out, 8)} ${sellCoin}`; });
+                  return;
+                }
+                if (sellCreator) {
+                  void run(async () => { const q = await swapSwarmForCreatorToken(userId, sellCreator.tokenId, Number(sellAmount), sellRate); return `Received ${fmt(q.out, 6)} ${sellCreator.ticker}`; });
                   return;
                 }
                 if (!sellToken) return;
