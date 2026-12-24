@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { arrayBufferToBase64, computeUserId } from '@/lib/crypto';
 import type { SwarmTransaction } from '@/lib/blockchain/types';
 import { signWalletTip } from '@/lib/blockchain/wallets/tipSignature';
-import { TRADING_STAND_ID, USER_HOUSE_ID } from '@/lib/brain/prefabHouseCatalog';
+import { FIRE_PIT_ID, TRADING_STAND_ID, USER_HOUSE_ID } from '@/lib/brain/prefabHouseCatalog';
 import { networkIso } from '@/lib/time/networkStamp';
 
 interface Player { id: string; publicKey: string; privateKey: string }
@@ -64,6 +64,7 @@ import { buyListing, cancelListing, listLand, listingProblem, openListings, ownL
 import { appraiseBlock } from '../realEstateAppraisal';
 import { _resetCarvedCellsForTest, carveCell, fillCell } from '../carvedCellsStore';
 import { blockPitNormal } from '../digPit';
+import { firePitDaysLeft } from '../firePitLife';
 import { _resetWorldPlacementsForTest, acceptPeerPlacement, listPlacements } from '../worldPlacementsStore';
 import { _resetPlayModeForTest } from '../playMode';
 
@@ -300,6 +301,14 @@ describe('what goes with the land', () => {
     await buyListing(l, 'SWARM');
     expect(buildOwnerId(house)).toBe(buyer.id);
     expect(buildOwnerId(stand)).toBe(seller.id);
+  });
+
+  it('a Fire Pit sold with its land does not burn out', async () => {
+    const pit = placed('pit', FIRE_PIT_ID, Date.now() - 1000);
+    const l = await listLand(PLOT, 9);
+    as(buyer);
+    await buyListing(l, 'SWARM');
+    expect(firePitDaysLeft(pit)).toBeNull();
   });
 
   it('a hole lowers the price until it is filled level', () => {

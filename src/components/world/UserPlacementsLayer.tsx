@@ -19,7 +19,8 @@ import {
 import { useBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
 import { useUnsupportedPosts } from '@/lib/content/unsupportedPostsStore';
 import { idleDays, isMainBrainScope, MAIN_BRAIN_IDLE_MS } from '@/lib/world/placementActivity';
-import { getPrefab, FIRE_PIT_ID, TRADING_STAND_ID } from '@/lib/brain/prefabHouseCatalog';
+import { FIRE_PIT_DAYS, firePitDaysLeft } from '@/lib/world/firePitLife';
+import { getPrefab, isCarriedPrefab, FIRE_PIT_ID, TRADING_STAND_ID } from '@/lib/brain/prefabHouseCatalog';
 import { BucketModel, isBucket } from '@/components/world/BucketModel';
 import { StructurePlacement } from '@/components/world/StructurePlacement';
 import { crowdedPlacements } from '@/lib/world/standingStructures';
@@ -138,8 +139,7 @@ export function UserPlacementsLayer({
         const isFirePit = prefab.id === FIRE_PIT_ID;
         const isStand = prefab.id === TRADING_STAND_ID;
         // The fire pit and the Trading Stand live in the Tools tab but are built, not carried.
-        const isHoldable =
-          !isFirePit && !isStand && (prefab.sectionId === 'tools' || prefab.sectionId === 'consumables');
+        const isHoldable = isCarriedPrefab(prefab);
         const isWall = prefab.sectionId === 'walls';
         const decorationPostId = rec.decoration?.postId ?? null;
         const picture = isWall ? hungPicture(rec) : null;
@@ -157,6 +157,7 @@ export function UserPlacementsLayer({
           <BuilderBlockView key={bodyId} bodyId={bodyId}>
             {() => {
                const selected = owned && rec.placementId === selectedPlacementId;
+              const pitDays = selected && isFirePit ? firePitDaysLeft(rec) : null;
               const targeted = toolTarget?.kind === 'placement' && toolTarget.id === rec.placementId;
               const tapWidth = Math.max(prefab.width + 0.42, 0.72);
               const tapHeight = Math.max(prefab.height + 0.42, 1.1);
@@ -341,6 +342,15 @@ export function UserPlacementsLayer({
                           )}
                           {isFirePit && (
                             <FirePitControls pitId={rec.placementId} selfId={selfId} compact />
+                          )}
+                          {pitDays !== null && (
+                            <span
+                              data-testid="fire-pit-days-left"
+                              title={`Off your own land a Fire Pit lasts ${FIRE_PIT_DAYS} in-game days. Claim this ground to keep it.`}
+                              style={{ alignSelf: 'center', color: '#fcd34d' }}
+                            >
+                              Gone in {pitDays < 1 ? 'under 1 day' : `${pitDays.toFixed(1)} days`}
+                            </span>
                           )}
                           <button type="button" onClick={() => onEditPlacement(rec)} style={btnStyle}>
                             {isWall ? 'Move' : 'Edit'}

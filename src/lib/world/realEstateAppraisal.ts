@@ -6,7 +6,7 @@
  * (claims, buildings, holes), so two devices that hold the same world give the
  * same price.
  */
-import { USER_HOUSE_ID, BLANK_BAR_ID, JETTY_ID, TRADING_STAND_ID, getPrefab } from '@/lib/brain/prefabHouseCatalog';
+import { USER_HOUSE_ID, BLANK_BAR_ID, JETTY_ID, TRADING_STAND_ID, getPrefab, isCarriedPrefab } from '@/lib/brain/prefabHouseCatalog';
 import type { Vec3 } from '@/lib/brain/earth';
 import { DIG_STEP_M, getCarvedDepth } from '@/lib/world/carvedCellsStore';
 import { landClaimsVersion, listLandClaims } from '@/lib/world/landClaimsStore';
@@ -49,8 +49,8 @@ function readBuildings() {
   }
   for (const r of listPlacements()) {
     // Tools lying about aren't buildings, and a Trading Stand stays its keeper's.
-    const section = getPrefab(r.prefabId)?.sectionId;
-    if (isStructure(r.prefabId) || r.prefabId === TRADING_STAND_ID || section === 'tools' || section === 'consumables') continue;
+    const prefab = getPrefab(r.prefabId);
+    if (!prefab || isStructure(r.prefabId) || r.prefabId === TRADING_STAND_ID || isCarriedPrefab(prefab)) continue;
     const t = normalToTangent(placementLocalDir(r));
     const c = tangentToCell(t.tx, t.tz);
     add(keyOf(c.cx, c.cz), 'piece');

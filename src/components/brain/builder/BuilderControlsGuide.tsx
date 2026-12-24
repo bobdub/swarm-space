@@ -44,7 +44,7 @@ export const CONTROL_GROUPS: ControlGroup[] = [
     label: 'Building',
     controls: [
       { does: 'Open or close this panel', keys: ['B'], also: 'Esc closes it too', touch: 'Tap the hammer' },
-      { does: 'Place an item', also: 'Pick it here, walk it into place, then Place', touch: 'Pick it here, walk it into place, then tap Place' },
+      { does: 'Place an item', also: 'Pick it here, walk it onto your own land, then Place', touch: 'Pick it here, walk it onto your own land, then tap Place' },
       { does: 'Turn it', keys: ['R'], also: 'or the turn buttons', touch: 'Tap the turn buttons' },
       { does: 'Put it back', keys: ['Esc'], also: 'or the cross', touch: 'Tap the cross' },
       { does: 'Hang a picture', also: 'Choose Hang in the Lab, pick the picture in the Lab tab, then click a wall you own, inside or out', touch: 'Choose Hang in the Lab, pick the picture in the Lab tab, then tap a wall you own, inside or out' },

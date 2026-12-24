@@ -221,6 +221,13 @@ export function soldBy(cx: number, cz: number, ownerId: string): 'settled' | 'wa
   return step ? (step.settled ? 'settled' : 'waiting') : null;
 }
 
+/** Whose something built on a block is now: it goes with the land, sale by sale. */
+export function ownerAfterSales(cx: number, cz: number, builderId: string, builtAt: number): string {
+  let ownerId = builderId;
+  for (const s of salesOf(cx, cz)) if (s.from === ownerId && builtAt <= s.paidAt) ownerId = s.to;
+  return ownerId;
+}
+
 export function anySales(): boolean {
   hydrate();
   return sales.size > 0;

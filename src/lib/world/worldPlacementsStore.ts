@@ -16,6 +16,7 @@ import type { LabPicture } from '@/lib/world/labPicture';
 import { isPlacementIdle, lastPlacementActivityAt } from '@/lib/world/placementActivity';
 import { isPlacementUnsupported, isPostUnsupported, subscribeUnsupportedPosts } from '@/lib/content/unsupportedPostsStore';
 import { isLightBuilderMode, subscribeBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
+import { isFirePitSpent } from '@/lib/world/firePitLife';
 import { TRADING_STAND_ID, getPrefab } from '@/lib/brain/prefabHouseCatalog';
 
 const DB_NAME = 'swarm-world-placements';
@@ -401,14 +402,32 @@ function flushNotify(): void {
   }
 }
 
+/**
+ * Peers' Fire Pits that look spent. A newcomer is sent the pits before the
+ * land claims, so a pit on its builder's own land can look spent at first:
+ * it waits here and is taken up once the claim is known.
+ */
+const pitsAside = new Map<string, PlacementRecord>();
+const MAX_PITS_ASIDE = 500;
+
 function ingest(rec: PlacementRecord, opts: { replay?: boolean } = {}): void {
   if (isTombstoned(rec)) return;
   const existing = records.get(rec.placementId);
   // Our own copy stands, unless the building was sold with its land: then its new owner's does.
   if (existing && existing._origin === 'local' && rec._origin === 'peer' && buildOwnerId(existing) === existing.actorId) return;
+  // A Fire Pit off its builder's land is gone after 3 in-game days.
+  if (isFirePitSpent(rec)) {
+    if (existing) dropPlacementHere(existing);
+    else if (opts.replay) void dbDelete(rec.placementId).catch(() => { /* noop */ });
+    if (rec._origin === 'peer' && !opts.replay && (pitsAside.size < MAX_PITS_ASIDE || pitsAside.has(rec.placementId))) {
+      pitsAside.set(rec.placementId, rec);
+    }
+    return;
+  }
+  pitsAside.delete(rec.placementId);
   // Main Brain 5-day gate: an idle placement isn't carried by this peer.
   if (scopeOf(rec) === 'global' && isIdleElsewhere(rec)) {
-    if (existing && isIdleElsewhere(existing)) dropIdlePlacement(existing);
+    if (existing && isIdleElsewhere(existing)) dropPlacementHere(existing);
     else if (!existing && opts.replay) void dbDelete(rec.placementId).catch(() => { /* noop */ });
     return;
   }
@@ -615,8 +634,8 @@ export async function touchLocalPlacement(placementId: string): Promise<Placemen
   return patchLocalPlacementMeta(placementId, {});
 }
 
-/** Drop an idle peer placement from this node: render, physics, storage. */
-function dropIdlePlacement(rec: PlacementRecord): void {
+/** Drop a placement from this node only, with no tombstone: render, physics, storage. */
+function dropPlacementHere(rec: PlacementRecord): void {
   records.delete(rec.placementId);
   try { getBuilderBlockEngine().removeBlock(rec.placementId, rec.prefabId); } catch { /* noop */ }
   void dbDelete(rec.placementId).catch(() => { /* noop */ });
@@ -634,11 +653,27 @@ export function sweepIdlePlacements(now = Date.now()): number {
     if (scopeOf(rec) !== 'global') continue;
     if (ownsPlacement(rec, getCurrentUser()?.id)) continue;
     if (!isPlacementIdle(rec, now)) continue;
-    dropIdlePlacement(rec);
+    dropPlacementHere(rec);
     dropped++;
   }
   if (dropped > 0) writeSnapshot();
   return dropped;
+}
+
+/**
+ * Drop every Fire Pit that has had its 3 in-game days off its builder's own
+ * land, the player's own included. Every device does this by itself. Pits set
+ * aside whose builder turns out to own the ground are taken up.
+ */
+export function sweepSpentFirePits(): number {
+  const spent = [...records.values()].filter((rec) => isFirePitSpent(rec));
+  for (const rec of spent) dropPlacementHere(rec);
+  if (spent.length > 0) writeSnapshot();
+  for (const rec of [...pitsAside.values()]) {
+    if (isTombstoned(rec)) pitsAside.delete(rec.placementId);
+    else if (!isFirePitSpent(rec)) ingest(rec);
+  }
+  return spent.length;
 }
 
 /** A kept stand is refreshed once its last activity is this old. */
@@ -671,6 +706,7 @@ export async function keepOwnStandsOpen(now = Date.now()): Promise<number> {
 }
 
 const IDLE_SWEEP_MS = 60 * 60 * 1000;
+const FIRE_PIT_SWEEP_MS = 60 * 1000;
 let idleSweepTimer: ReturnType<typeof setInterval> | null = null;
 function startIdleSweep(): void {
   if (idleSweepTimer || typeof setInterval === 'undefined') return;
@@ -679,6 +715,8 @@ function startIdleSweep(): void {
     void keepOwnStandsOpen();
   }, IDLE_SWEEP_MS);
   (idleSweepTimer as { unref?: () => void }).unref?.();
+  const pits = setInterval(sweepSpentFirePits, FIRE_PIT_SWEEP_MS);
+  (pits as { unref?: () => void }).unref?.();
 }
 
 /**
@@ -794,6 +832,7 @@ export function mergePlacementSnapshot(
 
 export function _resetWorldPlacementsForTest(): void {
   records.clear();
+  pitsAside.clear();
   tombstones.clear();
   listeners.clear();
   storageHydrated = false;

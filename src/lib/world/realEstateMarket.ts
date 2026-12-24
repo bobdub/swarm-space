@@ -21,7 +21,7 @@ import {
   type LandListing, type SigningIdentity,
 } from '@/lib/world/landListings';
 import {
-  LAND_TRANSFER_TYPE, acceptTransfers, anySales, holdingAt, isCreditsPayment, listTransfers, salesOf, settleSales, titleAt,
+  LAND_TRANSFER_TYPE, acceptTransfers, anySales, holdingAt, isCreditsPayment, listTransfers, ownerAfterSales, settleSales, titleAt,
 } from '@/lib/world/landSales';
 import { landClaimsVersion } from '@/lib/world/landClaimsStore';
 import { landHoldings } from '@/lib/world/landFences';
@@ -255,8 +255,7 @@ function heirOf(record: { actorId: string }): string {
   if (known?.version === landClaimsVersion()) return known.ownerId;
   const t = normalToTangent(placementLocalDir(rec));
   const { cx, cz } = tangentToCell(t.tx, t.tz);
-  let ownerId = rec.actorId;
-  for (const s of salesOf(cx, cz)) if (s.from === ownerId && rec.createdAt <= s.paidAt) ownerId = s.to;
+  const ownerId = ownerAfterSales(cx, cz, rec.actorId, rec.createdAt);
   heirs.set(rec, { version: landClaimsVersion(), ownerId });
   return ownerId;
 }

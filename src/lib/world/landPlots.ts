@@ -415,7 +415,8 @@ export function claimLandPlot(input: {
 /**
  * Build permission for a lattice cell.
  *
- * - Unclaimed ground → anyone may build.
+ * - Unclaimed ground → open to everyone here (taking, putting down). Built
+ *   pieces also need the builder's own land: see `structureRules.checkStructure`.
  * - Private plot     → owner only.
  * - Commons (roads / squares) → devs only; everyone else is blocked so
  *   public ground stays walkable.
