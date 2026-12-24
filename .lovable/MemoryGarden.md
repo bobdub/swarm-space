@@ -2047,6 +2047,13 @@ Before tending: the caretaker asked for a bench where anyone can draw a fishing 
 
 After tending: the Lab draws rods as well as pictures, and each keeps what it was made of: gold and gems for sharks, fiber and honey for fish. With such a rod in hand a shark comes because it swims near the float, and is won or lost on the line. In the running world one could turn tail with the bait nearly in its mouth, so now a shark that sets off keeps coming. Boundary, stated plainly: the shark at your float is your own view, and others see it on its old path until it is landed; it was looked at in a software-drawn browser with the boat set down by hand.
 
+## December 24, 2026 — Building at home
+Before tending: the caretaker asked that the old pieces, walls and roofs and doors, be built only on land their builder owns, as houses already are. Until now they could go up on any free ground. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: every built piece asks for its builder's own land when it is placed, when it is raised and when it is moved, and its ghost turns red and says why. Boundary, stated plainly: what already stands on free ground was left standing, and a jetty still goes on any shore that suits it.
+
+Later the same day the caretaker let the fire pit go free again: it may be lit on any open ground, and where the ground is not its builder's it is gone after three days of the world's own clock, old ones included.
+
 ## December 25, 2026 — Where the picture was taken
 Before tending: the caretaker said the village was still too close to the bar and asked for it to stand where their screenshot showed. The first move had read that picture only as a mood. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
