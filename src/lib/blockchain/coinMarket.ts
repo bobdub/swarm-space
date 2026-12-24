@@ -32,6 +32,7 @@ import { getSwarmChain } from "./chain";
 import { derivePoolFromChain, getRewardPool } from "./storage";
 import { getSwarmBalance } from "./token";
 import { creditAppWallet } from "./wallets/appWallet";
+import { NATIVE_COINS_PER_SWARM } from "./marketVaultPricing";
 import { coinAssetClass } from "./weightedCoin";
 
 const LISTINGS_STORE = "coinListings";
@@ -40,9 +41,9 @@ const MARKET_ESCROW_PREFIX = "market_escrow:";
 
 const RESERVATION_TTL_MS = 10 * 60 * 1000; // 10 min
 const LISTING_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
-const SWARM_TO_ETH_HINT = 0.0001;
+const SWARM_TO_ETH_HINT = NATIVE_COINS_PER_SWARM.ETH;
 const SWARM_TO_BTC_HINT = 0.000002;
-const SWARM_TO_MINTME_HINT = 0.1;
+const SWARM_TO_MINTME_HINT = NATIVE_COINS_PER_SWARM.MINTME;
 
 // ── Currency validation ────────────────────────────────────────────────
 

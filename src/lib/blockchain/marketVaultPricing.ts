@@ -118,6 +118,68 @@ export function quoteSwarmForToken(state: MarketVaultState, vaultHeld: number, s
   return { out, error };
 }
 
+export type NativeVaultCoin = "MINTME" | "ETH";
+/** The coin market's base rate: what one SWARM is worth before the vault holds any of the coin. */
+export const NATIVE_COINS_PER_SWARM: Record<NativeVaultCoin, number> = { MINTME: 0.1, ETH: 0.0001 };
+
+/**
+ * MINTME and ETH trade both ways on one curve. The vault's liquid SWARM faces the
+ * coins it holds plus the coins that SWARM is worth at the base rate:
+ *   reserve = liquid · rate + held
+ *   coins in:  SWARM out = liquid · coins / (reserve + coins)
+ *   SWARM in:  coins out = reserve · swarm / (liquid + swarm)
+ * Going round never pays back more than went in. A sale takes at most 10% of what is held.
+ */
+export function quoteNativeForSwarm(state: MarketVaultState, coin: NativeVaultCoin, vaultHeld: number, amount: number, available: number): TokenQuote {
+  const { liquid } = marketVaultLayers(state);
+  const qty = Number.isFinite(amount) && amount > 0 ? amount : 0;
+  const reserve = liquid * NATIVE_COINS_PER_SWARM[coin] + Math.max(0, vaultHeld);
+  const out = liquid > 0 ? Math.floor(((liquid * qty) / (reserve + qty)) * 1e6) / 1e6 : 0;
+  const cap = liquid * MARKET_VAULT_MAX_TRADE_SHARE;
+  let error: string | null = null;
+  if (qty <= 0) error = "Enter an amount.";
+  else if (qty > available) error = `More than the ${coin} you can trade.`;
+  else if (liquid <= 0) error = "The vault has no liquid SWARM above its protected floor.";
+  else if (out <= 0) error = "Amount too small to receive any SWARM.";
+  else if (out > cap) error = `One trade can take at most ${cap.toFixed(4)} SWARM.`;
+  return { out, error };
+}
+
+export function quoteSwarmForNative(state: MarketVaultState, coin: NativeVaultCoin, vaultHeld: number, swarm: number, userSwarm: number): TokenQuote {
+  const { liquid } = marketVaultLayers(state);
+  const qty = Number.isFinite(swarm) && swarm > 0 ? swarm : 0;
+  const held = Math.max(0, vaultHeld);
+  const reserve = liquid * NATIVE_COINS_PER_SWARM[coin] + held;
+  const out = qty > 0 ? Math.floor(((reserve * qty) / (liquid + qty)) * 1e8) / 1e8 : 0;
+  const cap = held * MARKET_VAULT_MAX_TRADE_SHARE;
+  let error: string | null = null;
+  if (qty <= 0) error = "Enter an amount of SWARM.";
+  else if (qty > userSwarm + 1e-9) error = "Not enough SWARM in your wallet.";
+  else if (held <= 0) error = `The vault holds no ${coin} yet.`;
+  else if (out <= 0) error = `Amount too small to receive any ${coin}.`;
+  else if (out > cap) error = `One trade can take at most ${Number(cap.toFixed(8))} ${coin} (10% of what the vault holds).`;
+  return { out, error };
+}
+
+/** Kept by the vault when it sells creator tokens, so buying and paying them straight back never gains. */
+export const CREATOR_TOKEN_SPREAD = 0.01;
+
+/** Sell SWARM for a creator token the vault holds, at the token's live profile rate plus the spread. */
+export function quoteSwarmForCreatorToken(rate: number, vaultHeld: number, swarm: number, userSwarm: number): TokenQuote {
+  const qty = Number.isFinite(swarm) && swarm > 0 ? swarm : 0;
+  const held = Math.max(0, vaultHeld);
+  const known = Number.isFinite(rate) && rate > 0;
+  const out = known ? Math.floor((qty / (rate * (1 + CREATOR_TOKEN_SPREAD))) * 1e6) / 1e6 : 0;
+  let error: string | null = null;
+  if (qty <= 0) error = "Enter an amount of SWARM.";
+  else if (!known) error = "Creator market rate is unavailable.";
+  else if (qty > userSwarm + 1e-9) error = "Not enough SWARM in your wallet.";
+  else if (held <= 0) error = "The vault holds none of this token yet.";
+  else if (out <= 0) error = "Amount too small to receive any tokens.";
+  else if (out > held * MARKET_VAULT_MAX_TRADE_SHARE + 1e-9) error = `One trade can take at most ${Number((held * MARKET_VAULT_MAX_TRADE_SHARE).toFixed(6))} tokens (10% of the vault's holding).`;
+  return { out, error };
+}
+
 /**
  * Sell SWARM to the vault for Credits from its Credits reserve (Credits paid for vault
  * buys plus donated Credits). Valued at the base wrap rate against that reserve:

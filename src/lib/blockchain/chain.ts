@@ -6,7 +6,10 @@ import { recordBlockAccepted, bootstrapChainBridge, resolveFork } from "./chainH
 import { planAdoption } from "./chainCatchup";
 import { beatIsFree, headerFor, verifyBlockHeader, type BlockSigner } from "./blockHeader";
 import { blockChecksSpends, blockForbidsLegacyClaims, blockForbidsSelfMints, COMMUNITY_POOL, isCheckedSwarmSpend, isMemberAddress, HOLLOW_REWARD_SHARE, isLegacyRewardClaim, isRewardMature, isSelfIssuedSwarmMint, POOL_REWARD_SHARE } from "./issuance";
-import { verifyLegacyRewardClaim, verifyPoolDonation, verifySwarmTransfer, verifyWalletTip } from "./wallets/tipSignature";
+import { verifyLedgerSignature, verifyLegacyRewardClaim, verifyPoolDonation, verifySwarmTransfer, verifyWalletTip } from "./wallets/tipSignature";
+import { isNativeVaultPayment, isNativeVaultPayout, isNativeVaultSale, nativeVaultMove, payoutMatchesPayment, saleFitsVault } from "./nativeVaultTrades";
+import { communityVaultCovers } from "./mintmeMiner/communityLiquidity";
+import { vaultPool, vaultTotalsOf } from "./poolLedger";
 import { canSettleCustomTokenTip, isCustomTokenTip } from "./deposits/customTokenTips";
 import { canSettleCreatorTokenTip, isCreatorTokenTip } from "./wallets/creatorTokenTips";
 import { isNativeMintMeCustody as isNativeMintMeDeposit, isNativeMintMeWithdraw, isNativeMintMeTip, nativeMintMeBalanceUnits, nativeMintMeUnits } from "./wallets/nativeMintmeLedger";
@@ -248,6 +251,15 @@ export class SwarmChain {
     for (const listener of this._txAddedListeners) {
       try { listener(transaction); } catch { /* listener errors never block the ledger */ }
     }
+  }
+
+  /** Take back an entry this device just queued and never shared. False once a block carries it. */
+  withdrawPending(id: string): boolean {
+    const before = this.pendingTransactions.length;
+    this.pendingTransactions = this.pendingTransactions.filter((tx) => tx.id !== id);
+    if (this.pendingTransactions.length === before) return false;
+    this._markDirtyAndScheduleFlush();
+    return true;
   }
 
   /** Observe transactions appended to the pending pool via addTransaction (used for live peer gossip). */
@@ -917,6 +929,8 @@ export class SwarmChain {
       const at = kept.indexOf(problem.tx);
       if (at < 0 || problem.tx.type === "mining_reward") break;
       kept.splice(at, 1);
+      // A vault trade the vault can't honour (its coins or the price moved on) is called off whole.
+      if (isNativeVaultPayment(problem.tx) || isNativeVaultPayout(problem.tx)) { unfundable.push(problem.tx); continue; }
       if (!problem.unfundable || !isCheckedSwarmSpend(problem.tx)) continue;
       // A payment to the spender that waits in pending (left out of this
       // block for now) may still fund it later: only let go when it can't.
@@ -957,7 +971,7 @@ export class SwarmChain {
    * stay queued and get offered again forever.
    */
   private async sweepRefusedSpends(): Promise<number> {
-    if (!this.pendingTransactions.some(isCheckedSwarmSpend)) return 0;
+    if (!this.pendingTransactions.some((tx) => isCheckedSwarmSpend(tx) || isNativeVaultPayment(tx))) return 0;
     const tip = this.getLatestBlock();
     const timestamp = new Date(Math.max(networkNow(), Date.parse(tip.timestamp) || 0)).toISOString();
     if (!blockChecksSpends({ timestamp })) return 0;
@@ -973,6 +987,10 @@ export class SwarmChain {
     if (isMemberAddress(transaction.from) && !await verifySwarmTransfer(transaction)) return false;
     const need = (transaction.amount ?? 0) + (transaction.fee ?? 0);
     if (this.getSpendableBalance(transaction.from) + 1e-9 < need) return false;
+    if (isNativeVaultSale(transaction)) {
+      const ledger = [...this.chain.flatMap((b) => b.transactions), ...this.pendingTransactions];
+      if (!await this.vaultTradeStands(transaction, ledger, this.getConfirmedBalance(COMMUNITY_POOL))) return false;
+    }
     this.addTransaction(transaction);
     return this.hasTransaction(transaction.id);
   }
@@ -1151,6 +1169,21 @@ export class SwarmChain {
    */
   private ledgerCache: { length: number; tipHash: string; state: LedgerWalk } | null = null;
 
+  /** Whether a MINTME or ETH vault trade is signed, covered and fairly priced on `ledger`. */
+  private async vaultTradeStands(tx: SwarmTransaction, ledger: readonly SwarmTransaction[], poolBalance: number): Promise<boolean> {
+    // Read the pool as the quote does: the smaller of its recorded flows and its balance.
+    const pool = () => Math.min(vaultPool(vaultTotalsOf(ledger)), poolBalance);
+    if (isNativeVaultPayout(tx)) return payoutMatchesPayment(ledger, tx, pool());
+    const move = nativeVaultMove(tx);
+    if (!move || !await verifyLedgerSignature(tx)) return false;
+    if (isNativeVaultPayment(tx)) {
+      const held = move.coin === "MINTME" ? nativeMintMeBalanceUnits(ledger, tx.from) : nativeEthBalanceUnits(ledger, tx.from);
+      return held >= move.units;
+    }
+    if (saleFitsVault(ledger, tx, pool())) return true;
+    return move.coin === "MINTME" && communityVaultCovers(ledger, (community) => saleFitsVault(ledger, tx, pool(), community));
+  }
+
   private async validateWalletTipLedger(blocks: SwarmBlock[]): Promise<boolean> {
     return (await this.ledgerProblem(blocks)) === null;
   }
@@ -1226,6 +1259,12 @@ export class SwarmChain {
               .reduce((sum, later) => sum + Math.max(0, later.from === tx.from ? 0 : this.applyTransactionToBalance(later, tx.from)), 0);
             const shortfall = need - (have + ripening + arriving);
             return { tx, blockIndex: block.index, unfundable: need >= 0 && shortfall > 1e-9, shortfall: need >= 0 ? shortfall : Infinity };
+          }
+        }
+        if (isNativeVaultPayment(tx) || isNativeVaultPayout(tx) || isNativeVaultSale(tx)) {
+          if (seen.has(tx.id)) return fail(tx);
+          if (!await this.vaultTradeStands(tx, accepted, balances.get(COMMUNITY_POOL) ?? 0)) {
+            return { tx, blockIndex: block.index, unfundable: true, shortfall: Infinity };
           }
         }
         seen.add(tx.id);

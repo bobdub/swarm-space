@@ -1,9 +1,9 @@
 /**
  * MintMe share receipts. Accepted pool shares become unsigned advisory receipts
- * (`mintme-share-proof`) so connected peers can see contribution. Share weights
- * do not determine rewards: payoutPolicy defines an equal connected-peer split.
+ * (`mintme-share-proof`) so connected peers can see contribution. Receipts
+ * do not determine rewards: miningSplit divides each device's work at the pool.
  * This does not move MINTME by itself. Peer reports are unverified and must never
- * authorize payouts. The controller logs in only with community receiving metadata.
+ * authorize payouts. The controller logs in only with public receiving addresses.
  */
 export const MINTME_SHARE_CHANNEL = "mintme-share-proof";
 
