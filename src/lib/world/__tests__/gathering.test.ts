@@ -23,8 +23,8 @@ vi.mock('@/lib/brain/builderBlockEngine', () => ({
   }),
 }));
 
-vi.mock('@/lib/brain/prefabHouseCatalog', async (original) => ({
-  ...(await original<typeof import('@/lib/brain/prefabHouseCatalog')>()),
+vi.mock('@/lib/brain/prefabHouseCatalog', async (orig) => ({
+  ...(await orig<typeof import('@/lib/brain/prefabHouseCatalog')>()),
   getPrefab: (id: string) => ({ id, label: id, color: '#888', mass: 1.5 }),
 }));
 vi.mock('@/lib/brain/toolCatalog', () => ({

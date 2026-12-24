@@ -37,7 +37,7 @@ export const MAX_LAND_CLAIMS = 50_000;
 /** Claims this far in the future are refused. */
 const FUTURE_SLACK_MS = 5 * 60_000;
 /** Cell indices outside this range are refused (no runaway coordinates). */
-const MAX_CELL_INDEX = 130_000;
+export const MAX_CELL_INDEX = 130_000;
 
 export interface UnsignedLandClaim {
   type: typeof LAND_CLAIM_TYPE;
@@ -52,7 +52,8 @@ export interface UnsignedLandClaim {
   priceSwarm: number;
   /**
    * 'road' lays the block as public ground (a `commons` plot) instead of
-   * private land. Part of the signature only when set, so land claims sign
+   * private land. Only on roads laid before land had to be bought first
+   * (now `landRoads.ts`). Part of the signature only when set, so land claims sign
    * exactly as before, and nobody can turn one kind into the other.
    */
   kind?: 'road';
@@ -61,6 +62,12 @@ export interface UnsignedLandClaim {
 export interface LandClaim extends UnsignedLandClaim {
   signerPublicKey: string;
   signature: string;
+}
+
+/** A claim as the block stands today (`landSales.holdingAt`). */
+export interface LandHolding extends LandClaim {
+  /** Public ground (`kind: 'road'`) whose paving was broken. Worked out here, never signed or sent. */
+  bare?: true;
 }
 
 export function landCellKey(cx: number, cz: number): string {

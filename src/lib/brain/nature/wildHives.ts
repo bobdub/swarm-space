@@ -287,12 +287,13 @@ function queenMeta(c: Colony, day: number, leaving?: Colony) {
   return {
     colonyId: c.id,
     queenId: q.id,
-    generation: q.generation,
     speciesId: q.speciesId,
     looks: Array.from(q.looks),
     bodyMass: q.derived[D_PHENO + 5],
-    /** Generation of a daughter about to leave with a swarm. */
-    youngQueen: leaving?.queen.generation,
+    /** A daughter about to leave with a swarm, and what she inherited. */
+    youngQueen: leaving?.queen.id,
+    youngLooks: leaving && Array.from(leaving.queen.looks),
+    youngMass: leaving?.queen.derived[D_PHENO + 5],
     // A young colony is small and grows with the days.
     workers: c.site === VILLAGE_SITE ? 8 : Math.max(5, Math.min(12, Math.round(4 + (day - c.founded) + 2 * c.vigour))),
   };
@@ -316,7 +317,7 @@ export function syncWildHives(now = Date.now()): boolean {
     want.add(bodyId);
     const old = engine.getBlock(bodyId);
     if (old) {
-      const same = Object.entries(meta).every(([k, v]) => k === 'looks' || old.meta[k] === v);
+      const same = Object.entries(meta).every(([k, v]) => k === 'looks' || k === 'youngLooks' || old.meta[k] === v);
       if (!same) engine.upgradeBlock(bodyId, { rightOffset: spot.x, forwardOffset: spot.z, upOffset: spot.up, meta });
       return;
     }

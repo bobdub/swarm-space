@@ -18,7 +18,7 @@ import { isPlacementIdle, lastPlacementActivityAt } from '@/lib/world/placementA
 import { isPlacementUnsupported, isPostUnsupported, subscribeUnsupportedPosts } from '@/lib/content/unsupportedPostsStore';
 import { isLightBuilderMode, subscribeBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
 import { isFirePitSpent } from '@/lib/world/firePitLife';
-import { TRADING_STAND_ID, getPrefab } from '@/lib/brain/prefabHouseCatalog';
+import { TRADING_STAND_ID, getPrefab, subscribeCustomPrefabs } from '@/lib/brain/prefabHouseCatalog';
 
 const DB_NAME = 'swarm-world-placements';
 const STORE = 'placements';
@@ -780,6 +780,19 @@ function watchSuppression(): void {
   suppressionWatched = true;
   subscribeBuilderRenderMode(resyncPlacementSuppression);
   subscribeUnsupportedPosts(resyncPlacementSuppression);
+  subscribeCustomPrefabs(raiseWaitingPlacements);
+}
+
+/** A Lab piece can stand here before its creation arrives: raise it once it does. */
+function raiseWaitingPlacements(prefabId: string): void {
+  if (!getPrefab(prefabId)) return;
+  let raised = false;
+  for (const rec of records.values()) {
+    if (rec.prefabId !== prefabId || scopeOf(rec) !== activeUniverse) continue;
+    replayPlacement(rec, { force: true });
+    raised = true;
+  }
+  if (raised) scheduleNotify();
 }
 
 export function listPlacements(): PlacementRecord[] {

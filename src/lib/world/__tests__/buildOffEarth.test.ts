@@ -20,6 +20,7 @@ import { PLOT_CELL, tangentToCell, type LandPlot } from '../landPlots';
 import {
   movedPlacementHandle, placePrefabAtHit, placementLocalDir, placementTurn, placementWorldPoint, standingFrame,
 } from '../placementController';
+import { builtOn, roadConnects } from '../roads';
 import { appraiseBlock } from '../realEstateAppraisal';
 import { structureDeck } from '../structureDeck';
 import {
@@ -108,6 +109,15 @@ describe.each(AWAY)('building on %s', (world) => {
     const [got] = listPlacements();
     expect(got.world).toBe(world);
     expect(chordMetres(placementLocalDir(got), dir, world)).toBeLessThan(0.001);
+  });
+
+  it('keeps a road from running under a wall', async () => {
+    await recordLocalPlacement(put(FIRE_PIT_ID, dir, world));
+    await recordLocalPlacement(put('foundation_granite', snapPieceDir(dir, 0, getPrefab('foundation_granite')!, world), world));
+    const { tx, tz } = normalToTangent(dir, world);
+    const { cx, cz } = tangentToCell(tx, tz);
+    expect(builtOn(cx, cz, 'me')).toBe(true);
+    expect(builtOn(cx + 3, cz, 'me')).toBe(false);
   });
 
   it('squares pieces up with the land blocks, walls on their lines', () => {
@@ -206,6 +216,10 @@ describe.each(AWAY)('building on %s', (world) => {
     expect(appraiseBlock(c.cx, c.cz).price).toBeGreaterThan(bare);
     expect(readObstacles(world)).toHaveLength(1);
     expect(readObstacles('earth')).toHaveLength(0);
+    expect(builtOn(c.cx, c.cz, 'me')).toBe(true);
+    expect(builtOn(c.cx + 6, c.cz, 'me')).toBe(false);
+    expect(roadConnects(c.cx + 1, c.cz, 'me', [])).toBe(true);
+    expect(roadConnects(c.cx + 9, c.cz, 'me', [])).toBe(false);
     const [rec] = listPlacements();
     const print = placementFootprint(rec, getPrefab(USER_HOUSE_ID)!)!;
     const edge = { key: 'e', ownerId: 'me', cx: c.cx, cz: c.cz, ox: 1, oz: 0, open: false, gate: false } as FenceEdge;

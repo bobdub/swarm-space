@@ -13,12 +13,6 @@ import type { V3 } from '@/lib/brain/nature/beeFlight';
 /** Body mass (morphospace axis) of the first queen: her kind is drawn at size 1. */
 const FOUNDER_MASS = 0.033;
 
-/**
- * The dot a queen wears on her back, by generation: beekeepers mark queens
- * in this order of colours, a new one each year.
- */
-export const QUEEN_MARKS = ['#ffffff', '#ffe14a', '#e0332c', '#2fa84f', '#2f6fe0'] as const;
-
 function beeColors(looks: readonly number[] = FOUNDER_LOOKS): { coat: THREE.Color; band: THREE.Color } {
   const p = looks[T_PATTERN];
   return {
@@ -30,8 +24,8 @@ function beeColors(looks: readonly number[] = FOUNDER_LOOKS): { coat: THREE.Colo
 /** Drawn size of a bee of this mass, kept within what reads as a bee. */
 const beeSize = (mass = FOUNDER_MASS) => Math.max(0.75, Math.min(1.6, Math.cbrt(mass / FOUNDER_MASS)));
 
-/** A queen, nose along +z: longer than her workers, wings folded, with her generation's dot. */
-export function QueenModel({ generation, looks, bodyMass }: { generation: number; looks?: readonly number[]; bodyMass?: number }) {
+/** A queen, nose along +z: longer than her workers, wings folded, in the colours she inherited. */
+export function QueenModel({ looks, bodyMass }: { looks?: readonly number[]; bodyMass?: number }) {
   const { coat, band } = useMemo(() => beeColors(looks), [looks]);
   return (
     <group scale={beeSize(bodyMass)}>
@@ -48,19 +42,6 @@ export function QueenModel({ generation, looks, bodyMass }: { generation: number
       <mesh position={[0, 0.01, 0.1725]}>
         <sphereGeometry args={[0.065, 8, 6]} />
         <meshStandardMaterial color="#141008" roughness={0.7} />
-      </mesh>
-      {/* her dot, on a dark ground so that yellow shows on a yellow bee */}
-      <mesh position={[0, 0.083, 0.008]} scale={[1, 0.4, 1]}>
-        <sphereGeometry args={[0.062, 12, 8]} />
-        <meshStandardMaterial color="#141008" roughness={0.9} />
-      </mesh>
-      <mesh position={[0, 0.103, 0.008]} scale={[1, 0.6, 1]}>
-        <sphereGeometry args={[0.04, 12, 8]} />
-        <meshStandardMaterial
-          color={QUEEN_MARKS[generation % QUEEN_MARKS.length]}
-          emissive={QUEEN_MARKS[generation % QUEEN_MARKS.length]}
-          emissiveIntensity={0.4}
-        />
       </mesh>
       {[1, -1].map((side) => (
         <mesh key={side} position={[side * 0.13, 0.075, 0.02]} rotation={[-Math.PI / 2, 0, 0]}>

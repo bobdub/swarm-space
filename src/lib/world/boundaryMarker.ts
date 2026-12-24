@@ -40,7 +40,8 @@ import {
   verifyLandClaim,
   type LandClaim,
 } from '@/lib/world/landClaimsStore';
-import { holdingAt, listHoldings, saleSpot, soldBy } from '@/lib/world/landSales';
+import { roadLaidAt } from '@/lib/world/landRoads';
+import { holdingAt, landTitle, listHoldings, saleSpot, saleTitle, soldBy } from '@/lib/world/landSales';
 import { appraiseBlock } from '@/lib/world/realEstateAppraisal';
 
 export const BOUNDARY_MARKER_ID = 'tool_boundary_marker';
@@ -311,6 +312,7 @@ let reconciling = false;
  *   1. claim its own block again with its claim time (wins if no earlier
  *      claim exists there and it is not water), else
  *   2. move it to the nearest free land block and claim that, now.
+ * Land the owner paved is everyone's (`landRoads.ts`), so its deed goes.
  * Land the owner sold is no longer theirs to keep, so its deed goes. Land
  * they bought is moved only once their payment is in a block and the land
  * still isn't theirs: someone else's payment came first.
@@ -328,6 +330,12 @@ export async function reconcileDeeds(
     const deeds = loadDeeds(ownerId);
     const taken = new Set<string>();
     for (const deed of deeds) {
+      // Paved, on this device or another of theirs: given away, so nothing keeps or replaces it.
+      const title = deed.payment ? saleTitle({ signature: deed.payment }) : landTitle(deed);
+      if (roadLaidAt(deed.cx, deed.cz, ownerId, title) !== null) {
+        dropDeed(ownerId, deed.id);
+        continue;
+      }
       if (heldBy(deed.cx, deed.cz, ownerId) && !isWater(deed.cx, deed.cz)) continue;
       const sold = soldBy(deed.cx, deed.cz, ownerId);
       if (sold) {

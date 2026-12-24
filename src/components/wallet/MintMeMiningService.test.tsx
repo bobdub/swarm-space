@@ -5,7 +5,9 @@ import { MintMeMiningService } from "./MintMeMiningService";
 const state = vi.hoisted(() => ({
   peers: ["host"], enabled: true, bridge: "wss://files.example.org/mintme-bridge" as string | null,
   peerListener: () => {}, preferenceListener: () => {}, serverListener: () => {},
-  start: vi.fn(), stop: vi.fn(),
+  start: vi.fn(), stop: vi.fn(), send: vi.fn(async () => true), broadcast: vi.fn(),
+  message: (_peerId: string, _payload: unknown) => {}, minerListener: (_snap: { status: string }) => {},
+  snapshot: { status: "idle" }, sharePublic: false,
   nativeSync: vi.fn(), ethSync: vi.fn(), customSync: vi.fn(), notify: vi.fn(),
 }));
 vi.mock("@/hooks/useAuthReady", () => ({ useAuthReady: () => ({ isReady: true, user: { id: "member" } }) }));
@@ -13,14 +15,20 @@ vi.mock("@/lib/preview/guestAccess", () => ({ isGuestUser: () => false }));
 vi.mock("@/lib/mining/mintmeMinerPreference", () => ({
   getMintMeMinerEnabled: () => state.enabled,
   getMintMeBridgeUrl: () => state.bridge,
+  getMintMeMinerServer: () => (state.bridge ? { id: "srv", sharePublic: state.sharePublic, paused: false } : null),
+  MINTME_BRIDGE_PATH: "/mintme-bridge",
   onMintMeMinerEnabledChange: (listener: () => void) => { state.preferenceListener = listener; return () => {}; },
 }));
 vi.mock("@/lib/p2p/swarmMesh.standalone", () => ({ getSwarmMeshStandalone: () => ({
   getConnectedPeers: () => state.peers, getPhase: () => "online", getPeerId: () => "member",
   onPeersChange: (listener: () => void) => { state.peerListener = listener; listener(); return () => {}; },
-  onPhaseChange: () => () => {},
+  onPhaseChange: () => () => {}, send: state.send, broadcast: state.broadcast,
+  onMessage: (_channel: string, handler: typeof state.message) => { state.message = handler; return () => {}; },
 }) }));
-vi.mock("@/lib/blockchain/mintmeMiner/miner", () => ({ getMintMeMiner: () => ({ start: state.start, stop: state.stop }) }));
+vi.mock("@/lib/blockchain/mintmeMiner/miner", () => ({ getMintMeMiner: () => ({
+  start: state.start, stop: state.stop, get snapshot() { return state.snapshot; },
+  subscribe: (listener: typeof state.minerListener) => { state.minerListener = listener; listener(state.snapshot); return () => {}; },
+}) }));
 vi.mock("@/lib/blockchain/wallets/nativeMintmeDirect", () => ({ syncNativeMintMeDeposits: state.nativeSync }));
 vi.mock("@/lib/blockchain/wallets/nativeEth", () => ({ syncNativeEthDeposits: state.ethSync }));
 vi.mock("@/lib/blockchain/deposits/customTokens", () => ({
@@ -37,7 +45,7 @@ vi.mock("@/lib/storage/providers/personalServerStore", () => ({
   subscribePersonalServers: (listener: () => void) => { state.serverListener = listener; return () => {}; },
 }));
 
-beforeEach(() => { vi.clearAllMocks(); state.peers = ["host"]; state.enabled = true; state.bridge = "wss://files.example.org/mintme-bridge"; state.nativeSync.mockResolvedValue(0); state.ethSync.mockResolvedValue(0); state.customSync.mockResolvedValue(0); });
+beforeEach(() => { vi.clearAllMocks(); state.peers = ["host"]; state.enabled = true; state.sharePublic = false; state.snapshot = { status: "idle" }; state.bridge = "wss://files.example.org/mintme-bridge"; state.nativeSync.mockResolvedValue(0); state.ethSync.mockResolvedValue(0); state.customSync.mockResolvedValue(0); });
 afterEach(() => vi.useRealTimers());
 describe("app-wide MintMe lifecycle", () => {
   it("checks every imported contract every two minutes, even when native sync fails", async () => {
@@ -88,6 +96,53 @@ describe("app-wide MintMe lifecycle", () => {
     const view = render(<MintMeMiningService />);
     await waitFor(() => expect(state.stop).toHaveBeenCalledWith("needs-proxy", expect.any(String)));
     expect(state.start).not.toHaveBeenCalled();
+    view.unmount();
+  });
+  it("mines through a connected peer's shared bridge and stops when the peer stops sharing", async () => {
+    state.bridge = null;
+    const view = render(<MintMeMiningService />);
+    await waitFor(() => expect(state.send).toHaveBeenCalledWith("mintme-bridge-share", "host", { kind: "ask" }));
+    act(() => state.message("host", { kind: "offer", url: "wss://host.example.org/mintme-bridge" }));
+    expect(state.start).toHaveBeenCalledWith(expect.objectContaining({ proxyUrl: "wss://host.example.org/mintme-bridge" }));
+    act(() => state.message("host", { kind: "withdraw" }));
+    expect(state.stop).toHaveBeenLastCalledWith("needs-proxy", expect.any(String));
+    view.unmount();
+  });
+  it("never starts from a peer's offer while the switch is off", async () => {
+    state.bridge = null; state.enabled = false;
+    const view = render(<MintMeMiningService />);
+    await waitFor(() => expect(state.send).toHaveBeenCalled());
+    act(() => state.message("host", { kind: "offer", url: "wss://host.example.org/mintme-bridge" }));
+    expect(state.start).not.toHaveBeenCalled();
+    view.unmount();
+  });
+  it("offers its bridge once it is mining with sharing on, and withdraws it on an error", async () => {
+    state.sharePublic = true;
+    const view = render(<MintMeMiningService />);
+    await waitFor(() => expect(state.start).toHaveBeenCalledOnce());
+    expect(state.broadcast).not.toHaveBeenCalled();
+    act(() => { state.snapshot = { status: "mining" }; state.minerListener(state.snapshot); });
+    expect(state.broadcast).toHaveBeenLastCalledWith("mintme-bridge-share", { kind: "offer", url: "wss://files.example.org/mintme-bridge" });
+    act(() => { state.snapshot = { status: "error" }; state.minerListener(state.snapshot); });
+    expect(state.broadcast).toHaveBeenLastCalledWith("mintme-bridge-share", { kind: "withdraw" });
+    view.unmount();
+  });
+  it("keeps the bridge private while sharing is off", async () => {
+    const view = render(<MintMeMiningService />);
+    await waitFor(() => expect(state.start).toHaveBeenCalledOnce());
+    act(() => { state.snapshot = { status: "mining" }; state.minerListener(state.snapshot); });
+    expect(state.broadcast).not.toHaveBeenCalled();
+    view.unmount();
+  });
+  it("tries again a minute after the pool connection drops", async () => {
+    const view = render(<MintMeMiningService />);
+    await waitFor(() => expect(state.start).toHaveBeenCalledOnce());
+    vi.useFakeTimers();
+    act(() => { state.snapshot = { status: "error" }; state.minerListener(state.snapshot); });
+    act(() => { vi.advanceTimersByTime(59_000); });
+    expect(state.start).toHaveBeenCalledOnce();
+    act(() => { vi.advanceTimersByTime(1_000); });
+    expect(state.start).toHaveBeenCalledTimes(2);
     view.unmount();
   });
   it("does not recreate an unavailable worker on unrelated peer updates", async () => {

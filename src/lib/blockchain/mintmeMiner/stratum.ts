@@ -2,8 +2,8 @@
  * MintMe (Webchain) Stratum client.
  *
  * Browsers cannot open raw TCP sockets, so the pool is reached through a
- * WebSocket→TCP bridge on the user's own personal server. Without a bridge the
- * miner reports `needs-proxy` and never pretends to be connected.
+ * WebSocket→TCP bridge on the user's own personal server, or on one shared by a
+ * connected peer. Without a bridge the miner reports `needs-proxy` and never pretends to be connected.
  */
 import { targetValue } from "./hashEngine";
 export const MINTME_POOL_LOW_DIFF = "pool.webchain.network:2222";

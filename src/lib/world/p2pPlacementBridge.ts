@@ -1,5 +1,5 @@
 /**
- * p2pPlacementBridge — wires world placements + forged tools to the
+ * p2pPlacementBridge — wires world placements + Lab creations to the
  * SwarmMesh broadcast/onMessage transport so connected peers see each
  * other's buildings and dropped tools in real time.
  *
@@ -20,11 +20,7 @@ import {
   type PlacementTombstone,
   getActiveUniverse,
 } from '@/lib/world/worldPlacementsStore';
-import {
-  attachToolGossip,
-  acceptPeerForgedTool,
-  type ForgedToolRecord,
-} from '@/lib/brain/toolMintStore';
+import { wireCreationSync } from '@/lib/remix/creationSync';
 import {
   attachBarLightsGossip,
   acceptPeerBarLights,
@@ -76,6 +72,7 @@ import {
 } from '@/lib/world/landClaimsStore';
 import { acceptPeerPits, listSharedPits, startSharingPits } from '@/lib/world/sharedPits';
 import { attachListingGossip, acceptListingRecords, listListingRecords, type ListingRecord } from '@/lib/world/landListings';
+import { acceptLandRoads, attachLandRoadGossip, listLandRoads, type LandRoadRecord } from '@/lib/world/landRoads';
 import { attachTransferGossip, listTransfers, type LandTransfer } from '@/lib/world/landSales';
 import { acceptPeerTransfers, startRealEstateMarket } from '@/lib/world/realEstateMarket';
 import { networkNow } from '@/lib/time/networkClock';
@@ -96,7 +93,6 @@ const PLACEMENT_CHANNEL = 'world:placement';
  */
 const PLACEMENT_AWAY_CHANNEL = 'world:placement:away';
 const PLACEMENT_DELETE_CHANNEL = 'world:placement:delete';
-const TOOL_CHANNEL = 'tools:forged';
 const SYNC_REQUEST_CHANNEL = 'world:placements:sync-request';
 const SYNC_RESPONSE_CHANNEL = 'world:placements:sync-response';
 const BARLIGHTS_CHANNEL = 'brain:barlights';
@@ -131,6 +127,8 @@ const LAND_SYNC_PAGE = 500;
 const LAND_LISTING_CHANNEL = 'land:listing';
 const LAND_TRANSFER_CHANNEL = 'land:transfer';
 const LAND_MARKET_PAGE = 50;
+/** Land its owner paved, and roads broken or laid again: live gossip, and part of the newcomer backfill. */
+const LAND_ROAD_CHANNEL = 'land:road';
 const PIT_CHANNEL = 'land:pit';
 const PIT_SYNC_REQUEST = 'land:pits:sync-request';
 const PIT_SYNC_RESPONSE = 'land:pits:sync-response';
@@ -177,6 +175,7 @@ export function bootPlacementGossipBridge(): void {
       send: (c: string, peerId: string, p: unknown) => Promise<boolean>;
       onMessage: (c: string, h: (peerId: string, payload: unknown) => void) => () => void;
       getConnectedPeerIds: () => string[];
+      provenUserId: (peerId: string) => string | undefined;
     } | null = null;
     try {
       const mod = await import('@/lib/p2p/swarmMesh.standalone');
@@ -187,16 +186,15 @@ export function bootPlacementGossipBridge(): void {
     }
     if (!mesh) return;
 
-    // Outbound — every new local placement / forged tool is relayed.
+    // Outbound — every new local placement is relayed.
     attachPlacementGossip((rec: PlacementRecord) => {
       try { mesh!.broadcast(rec.world ? PLACEMENT_AWAY_CHANNEL : PLACEMENT_CHANNEL, rec); } catch { /* noop */ }
     });
     attachPlacementDeleteGossip((tomb: PlacementTombstone) => {
       try { mesh!.broadcast(PLACEMENT_DELETE_CHANNEL, tomb); } catch { /* noop */ }
     });
-    attachToolGossip((rec: ForgedToolRecord) => {
-      try { mesh!.broadcast(TOOL_CHANNEL, rec); } catch { /* noop */ }
-    });
+    // Lab creations (pieces, pictures, tools, rods): live and for latecomers.
+    const askForCreations = wireCreationSync(mesh);
     // Bar lights are lobby-wide shared state — relay every local flip.
     attachBarLightsGossip((snap) => {
       try { mesh!.broadcast(BARLIGHTS_CHANNEL, snap); } catch { /* noop */ }
@@ -244,6 +242,9 @@ export function bootPlacementGossipBridge(): void {
     attachListingGossip((rec: ListingRecord) => {
       try { mesh!.broadcast(LAND_LISTING_CHANNEL, rec); } catch { /* noop */ }
     });
+    attachLandRoadGossip((road: LandRoadRecord) => {
+      try { mesh!.broadcast(LAND_ROAD_CHANNEL, road); } catch { /* noop */ }
+    });
     attachTransferGossip((sale: LandTransfer) => {
       try { mesh!.broadcast(LAND_TRANSFER_CHANNEL, sale); } catch { /* noop */ }
     });
@@ -278,13 +279,6 @@ export function bootPlacementGossipBridge(): void {
     };
     mesh.onMessage(PLACEMENT_CHANNEL, takePlacement);
     mesh.onMessage(PLACEMENT_AWAY_CHANNEL, takePlacement);
-    mesh.onMessage(TOOL_CHANNEL, (_peerId, payload) => {
-      const rec = payload as ForgedToolRecord | undefined;
-      if (!rec || !rec.id || !rec.tool) return;
-      try { acceptPeerForgedTool(rec); } catch (err) {
-        console.warn('[placementBridge] accept tool failed', err);
-      }
-    });
 
     mesh.onMessage(PLACEMENT_DELETE_CHANNEL, (_peerId, payload) => {
       const tomb = payload as PlacementTombstone | undefined;
@@ -421,7 +415,7 @@ export function bootPlacementGossipBridge(): void {
         for (let i = 0; i < list.length; i += LAND_SYNC_PAGE) {
           void mesh!.send(LAND_SYNC_RESPONSE, peerId, list.slice(i, i + LAND_SYNC_PAGE));
         }
-        for (const [channel, all] of [[LAND_LISTING_CHANNEL, listListingRecords()], [LAND_TRANSFER_CHANNEL, listTransfers()]] as const) {
+        for (const [channel, all] of [[LAND_LISTING_CHANNEL, listListingRecords()], [LAND_TRANSFER_CHANNEL, listTransfers()], [LAND_ROAD_CHANNEL, listLandRoads()]] as const) {
           for (let i = 0; i < all.length; i += LAND_MARKET_PAGE) void mesh!.send(channel, peerId, all.slice(i, i + LAND_MARKET_PAGE));
         }
       } catch { /* noop */ }
@@ -433,6 +427,8 @@ export function bootPlacementGossipBridge(): void {
     // ── Land market: live gossip + newcomer backfill (with the claims) ──
     mesh.onMessage(LAND_LISTING_CHANNEL, (_peerId, payload) => { void acceptListingRecords(payload).catch(() => 0); });
     mesh.onMessage(LAND_TRANSFER_CHANNEL, (_peerId, payload) => { void acceptPeerTransfers(payload).catch(() => undefined); });
+
+    mesh.onMessage(LAND_ROAD_CHANNEL, (_peerId, payload) => { void acceptLandRoads(payload).catch(() => 0); });
 
     // ── Dug holes: live gossip + newcomer backfill ──────────────────
     const takePits = (_peerId: string, payload: unknown) => { void acceptPeerPits(payload).catch(() => 0); };
@@ -479,12 +475,21 @@ export function bootPlacementGossipBridge(): void {
 
     // Ask each newly-seen peer once for the lobby snapshot.
     const asked = new Set<string>();
+    // Creations are asked for on connecting, then once more when the peer has
+    // proved who they are, which is what opens a shared project's creations.
+    const askedAs = new Map<string, string | undefined>();
     const pollPeers = () => {
       try {
         const ids = mesh!.getConnectedPeerIds();
         const live = new Set(ids);
         for (const id of [...asked]) if (!live.has(id)) asked.delete(id);
+        for (const id of [...askedAs.keys()]) if (!live.has(id)) askedAs.delete(id);
         for (const id of ids) {
+          const user = mesh!.provenUserId(id);
+          if (!askedAs.has(id) || askedAs.get(id) !== user) {
+            askedAs.set(id, user);
+            void askForCreations(id).catch(() => undefined);
+          }
           if (asked.has(id)) continue;
           asked.add(id);
           void mesh!.send(SYNC_REQUEST_CHANNEL, id, {});
@@ -508,6 +513,7 @@ export function bootPlacementGossipBridge(): void {
     setInterval(() => {
       try {
         for (const id of mesh!.getConnectedPeerIds()) {
+          void askForCreations(id).catch(() => undefined);
           void mesh!.send(NATURE_SYNC_REQUEST, id, {});
           void mesh!.send(FIRE_SYNC_REQUEST, id, {});
           void mesh!.send(LAND_SYNC_REQUEST, id, {});
@@ -517,6 +523,6 @@ export function bootPlacementGossipBridge(): void {
       } catch { /* noop */ }
     }, NATURE_RESYNC_MS);
 
-    console.log('[placementBridge] mesh gossip wired (placements + backfill + forged tools + pub tables + land claims + dug holes + dropped-tool fates)');
+    console.log('[placementBridge] mesh gossip wired (placements + backfill + Lab creations + pub tables + land claims + dug holes + dropped-tool fates)');
   })();
 }
