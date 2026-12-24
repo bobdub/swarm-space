@@ -2,9 +2,10 @@
  * MintMe miner master switch. The MintMe miner must never start unless this
  * returns true. Defaults OFF; the user's choice persists on this device.
  *
- * The miner also needs one of the user's personal servers: its pool bridge
- * (wss) is derived from that server's address. The switch lives under
- * Settings → Storage → Personal Servers and is hidden without a server.
+ * The miner also needs a pool bridge (wss). It is derived from the address of
+ * the user's own personal server; without one, a bridge shared by a connected
+ * peer is used (mintmeSharedBridge.ts). The switch is under Settings → Storage →
+ * Personal Servers and, whenever a bridge is available, on the wallet's Mining tab.
  */
 import { listPersonalServers, type PersonalServer } from "@/lib/storage/providers/personalServerStore";
 import { sanitizeStratumProxyUrl } from "@/lib/blockchain/mintmeMiner/stratum";
@@ -78,7 +79,7 @@ export function setMintMeMinerServerId(id: string): void {
   listeners.forEach((l) => l(getMintMeMinerEnabled()));
 }
 
-/** Bridge the miner connects to. Null means no usable personal server, so no mining. */
+/** Bridge on the user's own personal server, or null without a usable one. */
 export function getMintMeBridgeUrl(): string | null {
   const server = getMintMeMinerServer();
   return server ? mintMeBridgeUrlForServer(server) : null;

@@ -1,5 +1,13 @@
 ## MemoryGarden
 
+### December 24, 2026 — One well, many buckets
+Before tending: a caretaker opened a well on their own server, and the neighbour beside
+them was still told to dig one. This reflection was written during the work, not before it.
+
+After tending: a working well is now offered to whoever is connected, and each neighbour
+chooses whether to draw from it. Quiet witnesses rehearsed the offer, the refusal and the
+parting; two living devices have yet to share the water.
+
 ### December 25, 2026 — A line from anywhere
 Before tending: let whoever carries a rod fish wherever water lies, from the jetty's
 planks, a beach or a deck, whatever the tide is doing, and keep dry land dry.
