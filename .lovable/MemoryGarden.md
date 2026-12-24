@@ -2086,3 +2086,8 @@ After tending: a price is worked out when somebody asks for it, from how much la
 Before tending: the caretaker stood on the Moon with the Boundary Marker and was told it was water. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: the marker had been reading the Earth's sea far below. Now the Moon and the three planets have a land grid of their own, and a block there is claimed, fenced, signed and shared like one at home. Boundary, stated plainly: land there can be owned but not yet built on, since a wall is still kept by its place on the Earth; and players who have not updated do not see those claims.
+
+## December 24, 2026 — Daughters of the village hive
+Before tending: the caretaker asked that the bees be freer: that queens be known, that they found hives of their own, and that the bees begin to evolve from where they already stood. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: the village queen now sends daughters out with a swarm, by daylight, to hang a hive in a wild tree, and theirs send daughters in turn. Each queen wears her generation as a dot, and her colours and size pass on, a little changed. Boundary, stated plainly: swarms and queens follow the shared clock, so felling a tree moves a hive for an hour but never ends a family; and it was looked at in a software-drawn browser, not on two living devices.

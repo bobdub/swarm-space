@@ -27,10 +27,14 @@ import {
   getVolcanoOrgan,
   SHARED_VOLCANO_ANCHOR_ID,
 } from '@/lib/brain/volcanoOrgan';
-import { EARTH_RADIUS, getEarthPose, getEarthPoseTime, quatRotate, worldPosToLocalNormal } from '@/lib/brain/earth';
+import { EARTH_RADIUS, getEarthLocalSiteFrame, getEarthPose, getEarthPoseTime, quatRotate, worldPosToLocalNormal } from '@/lib/brain/earth';
 import { createTierGate } from '@/lib/brain/renderGovernor';
 import { villageSolarHour } from '@/lib/brain/npc/villageSchedule';
 import { clearWildLand, syncWildLand } from '@/lib/brain/nature/wildLand';
+import { clearWildHives, syncWildHives } from '@/lib/brain/nature/wildHives';
+import { solarHourAt } from '@/lib/brain/nature/wildClock';
+import { QueenModel, useBeeMeshes } from '@/components/brain/nature/beeMeshes';
+import { SwarmFlights } from '@/components/brain/nature/SwarmFlights';
 import {
   getTreeChop,
   TOPPLE_MS,
@@ -74,6 +78,7 @@ export function NatureLayer({ anchorPeerId }: { anchorPeerId: string }) {
     let catchUp = 0;
     const sync = () => {
       syncNatureWorld(anchorPeerId);
+      syncWildHives();
       window.clearTimeout(catchUp);
       // The pond's history is replayed a little at a time, with room for frames in between.
       const fish = () => { if (!syncPondFish(anchorPeerId)) catchUp = window.setTimeout(fish, 50); };
@@ -86,6 +91,7 @@ export function NatureLayer({ anchorPeerId }: { anchorPeerId: string }) {
       unsubEvents();
       window.clearInterval(growTimer);
       window.clearTimeout(catchUp);
+      clearWildHives();
     };
   }, [anchorPeerId]);
 
@@ -102,6 +108,7 @@ export function NatureLayer({ anchorPeerId }: { anchorPeerId: string }) {
           that belong above the crater. */}
       <VolcanoOverlay anchorPeerId={anchorPeerId} />
       <WildLandStreamer />
+      <SwarmFlights />
     </>
   );
 }
@@ -488,6 +495,11 @@ function Hive({ color, block }: { color: string; block: BuilderBlock }) {
     }
   });
 
+  const looks = block.meta?.looks as number[] | undefined;
+  const bodyMass = block.meta?.bodyMass as number | undefined;
+  const queen = (block.meta?.generation as number | undefined) ?? 0;
+  const young = block.meta?.youngQueen as number | undefined;
+
   const branchLen = Math.hypot(reach + 0.25, BRANCH_Y_HIVE - BRANCH_Y_TRUNK);
   const branchYaw = Math.atan2(-uz, ux);
   const branchPitch = Math.atan2(BRANCH_Y_HIVE - BRANCH_Y_TRUNK, reach);
@@ -539,14 +551,18 @@ function Hive({ color, block }: { color: string; block: BuilderBlock }) {
           <circleGeometry args={[0.085, 12]} />
           <meshStandardMaterial color="#1c1206" roughness={1} side={THREE.DoubleSide} />
         </mesh>
-        {/* the queen, resting on the lip of the entrance */}
-        <group
-          position={[ux * (ENTRANCE_R + 0.07), -ENTRANCE_DROP - 0.12, uz * (ENTRANCE_R + 0.07)]}
-          rotation={[0, Math.atan2(ux, uz) + Math.PI / 2, 0]}
-          scale={1.3}
-        >
-          <BeeModel queen />
-        </group>
+        {/* the queen, resting on the lip of the entrance, and beside her a daughter about to leave */}
+        {[queen, young].map((generation, i) => generation !== undefined && (
+          <group key={i} rotation={[0, i * 1.2, 0]}>
+            <group
+              position={[ux * (ENTRANCE_R + 0.07), -ENTRANCE_DROP - 0.12, uz * (ENTRANCE_R + 0.07)]}
+              rotation={[0, Math.atan2(ux, uz) + Math.PI / 2, 0]}
+              scale={1.3}
+            >
+              <QueenModel generation={generation} looks={looks} bodyMass={bodyMass} />
+            </group>
+          </group>
+        ))}
       </group>
 
       <BeeSwarm hive={block} entrance={entrance} dropRef={dropRef} buildRef={buildRef} />
@@ -593,89 +609,14 @@ function HiveHusk({ block }: { block: BuilderBlock }) {
   );
 }
 
-const BEE_YELLOW = '#f7c21a';
-
-/** One bee, nose along +z: striped body, dark head, flapping wings. */
-function BeeModel({
-  queen = false,
-  wingL,
-  wingR,
-  pollen,
-}: {
-  queen?: boolean;
-  wingL?: React.Ref<THREE.Group>;
-  wingR?: React.Ref<THREE.Group>;
-  pollen?: React.Ref<THREE.Group>;
-}) {
-  return (
-    <group>
-      <mesh scale={[0.78, 0.78, queen ? 1.6 : 1.3]}>
-        <sphereGeometry args={[0.11, 10, 8]} />
-        <meshStandardMaterial
-          color={queen ? '#e9a20f' : BEE_YELLOW}
-          emissive={queen ? '#ffae00' : BEE_YELLOW}
-          emissiveIntensity={queen ? 0.35 : 0.22}
-          roughness={0.55}
-        />
-      </mesh>
-      {[-0.035, 0.05].map((z) => (
-        <mesh key={z} position={[0, 0, z]} scale={[1, 1, 0.55]}>
-          <torusGeometry args={[0.083, 0.024, 6, 14]} />
-          <meshStandardMaterial color="#141008" roughness={0.9} />
-        </mesh>
-      ))}
-      <mesh position={[0, 0.01, 0.15 * (queen ? 1.15 : 1)]}>
-        <sphereGeometry args={[0.065, 8, 6]} />
-        <meshStandardMaterial color="#141008" roughness={0.7} />
-      </mesh>
-      {/* wings hinge at the body so they flap, not spin */}
-      {[1, -1].map((side) => (
-        <group key={side} ref={side > 0 ? wingL : wingR} position={[side * 0.03, 0.075, 0.02]}>
-          <mesh position={[side * 0.1, 0, 0]} rotation={[-Math.PI / 2, 0, 0]}>
-            <planeGeometry args={[0.2, 0.11]} />
-            <meshStandardMaterial color="#eaf6ff" transparent opacity={0.55} side={THREE.DoubleSide} depthWrite={false} />
-          </mesh>
-        </group>
-      ))}
-      {pollen && (
-        <group ref={pollen} visible={false}>
-          {[-1, 1].map((s) => (
-            <mesh key={s} position={[s * 0.07, -0.06, -0.01]}>
-              <sphereGeometry args={[0.035, 6, 5]} />
-              <meshStandardMaterial color="#ffb300" emissive="#ff9500" emissiveIntensity={0.3} />
-            </mesh>
-          ))}
-        </group>
-      )}
-    </group>
-  );
-}
-
 /** Past this distance (m) from the camera the hive's bees are not drawn. */
 const BEE_VIEW_M = 70;
 
-/** One worker's parts as plain geometries, nose along +z (as BeeModel). */
-function beeGeometries() {
-  const body = new THREE.SphereGeometry(0.11, 10, 8);
-  body.scale(0.78, 0.78, 1.3);
-  const stripe = new THREE.TorusGeometry(0.083, 0.024, 6, 14);
-  stripe.scale(1, 1, 0.55);
-  const head = new THREE.SphereGeometry(0.065, 8, 6);
-  head.translate(0, 0.01, 0.15);
-  // Left wing, hinged at the origin (the wing root).
-  const wing = new THREE.PlaneGeometry(0.2, 0.11);
-  wing.rotateX(-Math.PI / 2);
-  wing.translate(0.1, 0, 0);
-  const pollen = new THREE.SphereGeometry(0.035, 6, 5);
-  return { body, stripe, head, wing, pollen };
-}
-
 /**
- * The hive's workers: one flying bee per worker block, foraging the
+ * The hive's workers (one per worker block, or `meta.workers` once the hive's queen is known), foraging the
  * closest flowers on the shared clock so every peer sees the same flight.
- * All workers draw as five instanced meshes (body, stripes, head, wings,
- * pollen) rather than eight meshes a bee. They fly by the village's solar
- * day: out at dawn, home at dusk, indoors (not drawn) overnight. Nothing
+ * All workers draw as five instanced meshes (`beeMeshes.tsx`) in their
+ * queen's inherited colours. They fly by the solar day of their own ground: out at dawn, home at dusk, indoors (not drawn) overnight. Nothing
  * is drawn or posed while the hive is out of sight range.
  */
 function BeeSwarm({
@@ -691,6 +632,8 @@ function BeeSwarm({
 }) {
   const engine = useMemo(() => getBuilderBlockEngine(), []);
   const { camera } = useThree();
+  const looks = hive.meta?.looks as number[] | undefined;
+  const bodyMass = hive.meta?.bodyMass as number | undefined;
   const [flowers, setFlowers] = useState<V3[]>([]);
   const [workers, setWorkers] = useState(0);
 
@@ -703,55 +646,30 @@ function BeeSwarm({
           return [o[0], o[1] + 0.47, o[2]] as V3; // the bloom, not the stem foot
         });
       setFlowers(nearestFlowers(entrance, local));
-      setWorkers(engine.listBlocks((b) => b.kind === 'bee' && b.meta?.hiveId === hive.id).length);
+      setWorkers(typeof hive.meta?.workers === 'number'
+        ? hive.meta.workers
+        : engine.listBlocks((b) => b.kind === 'bee' && b.meta?.hiveId === hive.id).length);
     };
     refresh();
     return engine.subscribe((evt) => {
       if (evt.block.kind === 'flower' || evt.block.kind === 'bee') refresh();
     });
-  }, [engine, hive, entrance]);
+  }, [engine, hive, entrance, hive.meta?.workers]);
 
   // Room for every worker, grown in steps of eight so a new bee rarely
   // rebuilds the meshes.
   const capacity = Math.max(8, Math.ceil(workers / 8) * 8);
-  const meshes = useMemo(() => {
-    const g = beeGeometries();
-    const make = (geo: THREE.BufferGeometry, mat: THREE.Material, count: number) => {
-      const m = new THREE.InstancedMesh(geo, mat, count);
-      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      m.frustumCulled = false;
-      m.count = 0;
-      return m;
-    };
-    return {
-      body: make(g.body, new THREE.MeshStandardMaterial({ color: BEE_YELLOW, emissive: BEE_YELLOW, emissiveIntensity: 0.22, roughness: 0.55 }), capacity),
-      stripe: make(g.stripe, new THREE.MeshStandardMaterial({ color: '#141008', roughness: 0.9 }), capacity * 2),
-      head: make(g.head, new THREE.MeshStandardMaterial({ color: '#141008', roughness: 0.7 }), capacity),
-      wing: make(g.wing, new THREE.MeshStandardMaterial({ color: '#eaf6ff', transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }), capacity * 2),
-      pollen: make(g.pollen, new THREE.MeshStandardMaterial({ color: '#ffb300', emissive: '#ff9500', emissiveIntensity: 0.3 }), capacity * 2),
-    };
-  }, [capacity]);
-  useEffect(() => () => {
-    for (const m of Object.values(meshes)) {
-      m.geometry.dispose();
-      (m.material as THREE.Material).dispose();
-      m.dispose();
-    }
-  }, [meshes]);
+  const bees = useBeeMeshes(capacity, looks, bodyMass);
 
   const groupRef = useRef<THREE.Group>(null);
-  const tmp = useMemo(() => ({
-    bee: new THREE.Matrix4(),
-    local: new THREE.Matrix4(),
-    m: new THREE.Matrix4(),
-    e: new THREE.Euler(),
-    q: new THREE.Quaternion(),
-    p: new THREE.Vector3(),
-    s: new THREE.Vector3(),
-    one: new THREE.Vector3(1, 1, 1),
-    world: new THREE.Vector3(),
-  }), []);
+  const tmp = useMemo(() => ({ e: new THREE.Euler(), world: new THREE.Vector3() }), []);
   const gate = useMemo(() => createTierGate('proximity'), []);
+  // Bees keep the hours of the ground they live on.
+  const hourAt = useMemo(() => {
+    if (hive.meta?.wild !== true) return villageSolarHour;
+    const { normal } = getEarthLocalSiteFrame(hive.anchorPeerId);
+    return (seconds: number) => solarHourAt(normal, seconds);
+  }, [hive]);
 
   useFrame((_state, delta) => {
     const group = groupRef.current;
@@ -775,7 +693,7 @@ function BeeSwarm({
     const k = build >= 1 ? 1 : Math.max(0, (build - 0.88) / 0.12);
     const ease = k * k * (3 - 2 * k);
     const poseAt = (i: number, t: number) => {
-      const forage = beePoseAt(i, workers, t, door, flowers, villageSolarHour);
+      const forage = beePoseAt(i, workers, t, door, flowers, hourAt);
       if (ease >= 1) return forage;
       // Builders work through the night: crowding the comb has no hours.
       const crowd = beePoseAt(i, workers, t, combCentre, []);
@@ -788,9 +706,8 @@ function BeeSwarm({
       return { pos, phase: ease > 0.5 ? forage.phase : crowd.phase, flower: forage.flower };
     };
 
-    let n = 0;
-    let pk = 0;
-    for (let i = 0; i < workers && n < capacity; i++) {
+    bees.begin();
+    for (let i = 0; i < workers; i++) {
       const p = poseAt(i, now);
       if (p.phase === 'home') continue;
       const ahead = poseAt(i, now + 0.08).pos;
@@ -801,43 +718,15 @@ function BeeSwarm({
       if (flat > 1e-4) tmp.e.set(-Math.atan2(dy, flat) * 0.6, Math.atan2(dx, dz), 0);
       // Resting at the door: face out, away from the hive.
       else tmp.e.set(0, Math.atan2(entrance[0], entrance[2]), 0);
-      tmp.bee.compose(tmp.p.set(p.pos[0], p.pos[1], p.pos[2]), tmp.q.setFromEuler(tmp.e), tmp.one);
-
-      meshes.body.setMatrixAt(n, tmp.bee);
-      meshes.head.setMatrixAt(n, tmp.bee);
-      for (let j = 0; j < 2; j++) {
-        tmp.local.makeTranslation(0, 0, j === 0 ? -0.035 : 0.05);
-        meshes.stripe.setMatrixAt(n * 2 + j, tmp.m.multiplyMatrices(tmp.bee, tmp.local));
-      }
-      // Wings hinge at the body so they flap, not spin; the right one is
-      // the left mirrored.
       const flap = p.phase === 'rest' ? 0.15 : Math.sin(now * 90 + i) * 0.7;
-      for (let j = 0; j < 2; j++) {
-        const side = j === 0 ? 1 : -1;
-        tmp.q.setFromEuler(tmp.e.set(0, 0, side * (0.25 + flap)));
-        tmp.local.compose(tmp.p.set(side * 0.03, 0.075, 0.02), tmp.q, tmp.s.set(side, 1, 1));
-        meshes.wing.setMatrixAt(n * 2 + j, tmp.m.multiplyMatrices(tmp.bee, tmp.local));
-      }
-      if (p.phase === 'back' || p.phase === 'rest') {
-        for (const side of [-1, 1]) {
-          tmp.local.makeTranslation(side * 0.07, -0.06, -0.01);
-          meshes.pollen.setMatrixAt(pk++, tmp.m.multiplyMatrices(tmp.bee, tmp.local));
-        }
-      }
-      n++;
+      bees.put(p.pos, tmp.e, flap, p.phase === 'back' || p.phase === 'rest');
     }
-    const counts = { body: n, stripe: n * 2, head: n, wing: n * 2, pollen: pk };
-    for (const key of Object.keys(meshes) as (keyof typeof meshes)[]) {
-      meshes[key].count = counts[key];
-      meshes[key].instanceMatrix.needsUpdate = true;
-    }
+    bees.end();
   });
 
   return (
     <group ref={groupRef}>
-      {Object.entries(meshes).map(([key, m]) => (
-        <primitive key={key} object={m} />
-      ))}
+      {bees.objects.map((m) => <primitive key={m.uuid} object={m} />)}
     </group>
   );
 }

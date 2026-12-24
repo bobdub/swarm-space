@@ -34,12 +34,13 @@ export type NatureEventKind = 'fell' | 'hive-down' | 'hen-caught' | 'shark-caugh
 /**
  * Catches and taken eggs only matter for minutes, and a felled wild tree
  * (out in the open land, anchor `wild:<patch>`, see nature/wildLand.ts)
- * grows back after an hour; they are all dropped after an hour.
+ * grows back after an hour, as does the wild hive someone broke there
+ * (nature/wildHives.ts); they are all dropped after an hour.
  */
 function isShortLived(e: Pick<NatureEvent, 'kind' | 'anchorPeerId'>): boolean {
   return e.kind === 'hen-caught' || e.kind === 'shark-caught' || e.kind === 'egg-taken'
     || e.kind === 'fish-caught'
-    || (e.kind === 'fell' && typeof e.anchorPeerId === 'string' && e.anchorPeerId.startsWith(WILD_ANCHOR_PREFIX));
+    || ((e.kind === 'fell' || e.kind === 'hive-down') && typeof e.anchorPeerId === 'string' && e.anchorPeerId.startsWith(WILD_ANCHOR_PREFIX));
 }
 
 /** Anchor prefix of the open land's wild patches (nature/wildLand.ts). */

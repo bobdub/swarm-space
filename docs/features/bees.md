@@ -1,0 +1,57 @@
+# Bees
+
+The village's honey hive is where all bees come from. Its queen sends daughters
+out, and they send daughters in turn, so hives spread through the wild trees.
+
+## Queens
+
+Every hive has one queen, sitting at its entrance. The dot on her back is her
+generation, in the order beekeepers mark queens: white (the first), yellow,
+red, green, blue, then white again. Nothing is written about her on screen.
+
+A queen reigns for about 17 of the village's days (a day is about 3.4 real
+hours). Then a daughter takes over the same hive.
+
+## Swarms
+
+From her third day a queen of a well-fed colony may send a daughter out: about
+one day in four. The daughter waits beside her mother until late morning or
+early afternoon, bees gather at the hive for 2.5 minutes, and the swarm flies
+to its new tree, where it builds a hive in 20 seconds.
+
+A swarm settles within 160 m, in a free wild patch with at least two trees and
+a flower, one colony to a patch. One swarm in ten is caught by the wind and can
+come down up to 1,250 m away: that is how bees cross the sea. The world holds
+240 colonies at most.
+
+Colonies can be lost: more often when hungry, and food runs short where hives
+stand close together. The village's own colony is never lost.
+
+## Evolution
+
+The first queen descends from the same base cell as all other life, by a line
+that ends where the village's bees have always been (the bee's landmark). From
+her on, each daughter takes about half her genes from her mother and half from
+the drone of a hive in reach, and a mutation follows. Swift, light bees that
+work together feed better, so their hives last longer and swarm more. Colour,
+bands and size are inherited too, and drawn.
+
+When a queen has drifted far enough from the first of her species, hers is a new
+one. A species that has lasted 98 village days (two weeks) becomes stable.
+
+## What players do
+
+- **Bucket:** 3 Honey once a day from every hive, wild ones too.
+- **Axe on the hive's tree, or any tool but a Bucket on the hive:** the bees move
+  to the next tree of the same patch, for everyone, and may come back after an
+  hour, when the tree has grown again. With no other tree there the hive is gone
+  until then. The colony itself lives on.
+- Nothing may be built over a tree with a hive in it.
+
+The mini map shows every hive with 🐝.
+
+## What is shared
+
+Only fellings and broken hives, as nature events that last an hour. Queens,
+swarms and hives follow from the shared clock and the ground
+(`src/lib/brain/evolution/beeLife.ts`, `src/lib/brain/nature/wildHives.ts`).

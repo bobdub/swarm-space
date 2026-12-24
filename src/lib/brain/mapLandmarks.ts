@@ -6,10 +6,11 @@
  * is really there. Positions are Earth-local unit normals, ready for
  * `mapProjection.projectToMap`.
  */
-import { EARTH_RADIUS, getEarthLocalSiteFrame, SHARED_VILLAGE_ISLAND_ANCHOR, type Vec3 } from './earth';
+import { EARTH_RADIUS, getEarthLocalSiteFrame, getEarthPoseTime, SHARED_VILLAGE_ISLAND_ANCHOR, type Vec3 } from './earth';
 import { getBuilderBlockEngine, type BuilderBlock } from './builderBlockEngine';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from './volcanoOrgan';
 import { FIRE_PIT_ID } from './prefabHouseCatalog';
+import { settledColonies } from './nature/wildHives';
 import { getHens } from './land/chickens';
 import { VILLAGE_CENTRE } from './npc/villageSite';
 import { isFireLit } from '@/lib/world/fireStore';
@@ -123,11 +124,18 @@ export function getMapLandmarks(now = Date.now()): MapLandmark[] {
     for (const b of blocks) {
       if (b.kind === FIRE_PIT_ID) {
         out.push({ kind: 'firePit', key: `fire:${b.id}`, n: blockLocalNormal(b), label: 'Fire pit', lit: isFireLit(b.id, now) });
-      } else if (b.kind === 'hive') {
+      } else if (b.kind === 'hive' && b.meta?.wild !== true) {
         out.push({ kind: 'hive', key: `hive:${b.id}`, n: blockLocalNormal(b), label: 'Hive' });
       } else if (b.kind === 'mountain') {
         out.push({ kind: 'mountain', key: `mountain:${b.id}`, n: blockLocalNormal(b), label: 'Mountain' });
       }
+    }
+  });
+
+  // The hives the village's queens have spread to, near and far (`nature/wildHives.ts`).
+  attempt(() => {
+    for (const { colony, n } of settledColonies(getEarthPoseTime())) {
+      out.push({ kind: 'hive', key: `hive:${colony.id}`, n, label: 'Hive' });
     }
   });
 

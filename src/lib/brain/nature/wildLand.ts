@@ -313,13 +313,13 @@ const TAKEN_CAP = 4000;
 const loaded = new Map<number, Set<string>>();
 /** Body id → when this player took it (gathered or broke it). */
 let taken: Map<string, number> | null = null;
-/** True while this module itself removes a block (not a harvest). */
 /** Earth-local unit normal a piece stands on. */
-function pieceNormal(p: WildPatch, piece: WildPiece): Vec3 {
+export function wildPieceNormal(p: WildPatch, piece: Pick<WildPiece, 'x' | 'z'>): Vec3 {
   const at = (k: 0 | 1 | 2) => p.normal[k] * EARTH_RADIUS + p.right[k] * piece.x + p.forward[k] * piece.z;
   return normalize([at(0), at(1), at(2)]);
 }
 
+/** True while this module itself removes a block (not a harvest). */
 let selfRemoving = false;
 let unsubEngine: (() => void) | null = null;
 
@@ -369,6 +369,7 @@ function watchHarvests(): void {
     if (evt.type !== 'remove' || selfRemoving) return;
     if (!evt.block.anchorPeerId.startsWith(WILD_ANCHOR_PREFIX)) return;
     if (evt.block.kind === 'tree') return; // felling is a shared event
+    if (evt.block.kind === 'hive' || evt.block.kind === 'hive_husk') return; // the bees' own (wildHives.ts)
     markWildPieceTaken(evt.block.bodyId);
     for (const ids of loaded.values()) ids.delete(evt.block.bodyId);
   });
@@ -449,7 +450,7 @@ export function syncWildLand(viewer: Vec3, now = Date.now(), maxNewPatches = Inf
     if (!ids) { ids = new Set(); loaded.set(i, ids); }
     for (const piece of patch.pieces) {
       const bodyId = `${piece.kind}:${piece.id}`;
-      const built = hasClearedGround() && isGroundCleared(pieceNormal(patch, piece), piece.kind);
+      const built = hasClearedGround() && isGroundCleared(wildPieceNormal(patch, piece), piece.kind);
       const state = built ? 'gone' : pieceState(bodyId, piece.kind, fells, now);
       const present = engine.getBlock(bodyId) !== undefined;
       if (state === 'gone') {
@@ -495,6 +496,11 @@ export function clearWildLand(): void {
     }
   }
   loaded.clear();
+}
+
+/** Is this patch placed right now? */
+export function isWildPatchLoaded(i: number): boolean {
+  return loaded.has(i);
 }
 
 /** How many wild patches are placed right now (for tests and diagnostics). */
