@@ -2086,3 +2086,8 @@ After tending: a price is worked out when somebody asks for it, from how much la
 Before tending: the caretaker asked that whoever builds a road first buy the land it runs on, and that the land then belong to everybody, with nothing given back. Until now a road was laid straight onto free ground. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: a road is a signed note laid over the owner's own claim, saying that this block is public from now on. The claim beneath is left as it was, so every device still agrees on who came first. Boundary, stated plainly: this was tried with made-up players in tests, not between two real devices; roads laid the old way stay; and a device on an older release goes on seeing private land until it updates.
+
+## December 24, 2026 — Daughters of the village hive
+Before tending: the caretaker asked that the bees be freer: that queens be known, that they found hives of their own, and that the bees begin to evolve from where they already stood. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: the village queen now sends daughters out with a swarm, by daylight, to hang a hive in a wild tree, and theirs send daughters in turn. Each queen wears her generation as a dot, and her colours and size pass on, a little changed. Boundary, stated plainly: swarms and queens follow the shared clock, so felling a tree moves a hive for an hour but never ends a family; and it was looked at in a software-drawn browser, not on two living devices.
