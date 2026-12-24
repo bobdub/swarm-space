@@ -73,6 +73,13 @@ export function MintMeMinerServerSection({ servers }: { servers: PersonalServer[
           </p>
         ) : null}
         <p role="status">{status}</p>
+        {bridge ? (
+          <p>
+            {server.sharePublic
+              ? "Shared: while you are mining, connected peers can mine through this bridge too. Each peer turns on their own miner in Wallet → Mining."
+              : "Not shared. Turn on “Share project content from this server” above to let connected peers mine through this bridge."}
+          </p>
+        ) : null}
         <p>Pool: {MINTME_POOL_LOW_DIFF} · difficulty 12,500</p>
         <p className="break-all">Community vault: {getMintMeCommunityVaultAddress() ?? "Not configured"}</p>
         <p>Your server needs a WebSocket to pool bridge at the path shown above.</p>

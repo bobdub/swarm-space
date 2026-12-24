@@ -2,6 +2,10 @@ import { useEffect } from "react";
 import { useAuthReady } from "@/hooks/useAuthReady";
 import { isGuestUser } from "@/lib/preview/guestAccess";
 import { getMintMeBridgeUrl, getMintMeMinerEnabled, onMintMeMinerEnabledChange } from "@/lib/mining/mintmeMinerPreference";
+import { getSharedMintMeBridgeUrl, MintMeBridgeSharing, onSharedMintMeBridgeChange, shareableMintMeBridgeUrl } from "@/lib/mining/mintmeSharedBridge";
+
+/** Wait before trying again after the bridge or pool drops the connection. */
+const RETRY_MS = 60_000;
 
 /** One app-wide owner; page navigation never starts duplicate workers or stops a live miner. */
 export function MintMeMiningService() {
@@ -21,11 +25,11 @@ export function MintMeMiningService() {
       let attemptedContext = "";
       const reconcile = () => {
         if (!getMintMeMinerEnabled()) { attemptedContext = ""; miner.stop("off"); return; }
-        // Mining runs only through the bridge on the user's own personal server.
-        const endpoint = getMintMeBridgeUrl();
+        // The user's own server comes first, then a bridge shared by a connected peer.
+        const endpoint = getMintMeBridgeUrl() ?? getSharedMintMeBridgeUrl();
         if (!endpoint) {
           attemptedContext = "";
-          miner.stop("needs-proxy", "Attach a public personal server to mine. Find it in Settings → Storage → Personal Servers.");
+          miner.stop("needs-proxy", "Waiting for a bridge. Connect to a peer who shares one, or attach a public personal server in Settings → Storage.");
           return;
         }
         const peers = mesh.getConnectedPeers();
@@ -40,12 +44,21 @@ export function MintMeMiningService() {
         attemptedContext = context;
         miner.start({ peerId, mesh, proxyUrl: endpoint });
       };
+      const sharing = new MintMeBridgeSharing(mesh);
+      const share = () => sharing.share(shareableMintMeBridgeUrl(miner.snapshot.status));
+      let retry: number | undefined;
       const unsubs = [
-        mesh.onPeersChange(reconcile), mesh.onPhaseChange(reconcile), onMintMeMinerEnabledChange(reconcile),
-        serverStore.subscribePersonalServers(reconcile),
+        miner.subscribe(({ status }) => {
+          share();
+          if (status !== "error") { window.clearTimeout(retry); retry = undefined; }
+          else retry ??= window.setTimeout(() => { retry = undefined; attemptedContext = ""; reconcile(); }, RETRY_MS);
+        }),
+        onSharedMintMeBridgeChange(reconcile),
+        mesh.onPeersChange(() => { sharing.peersChanged(); reconcile(); }), mesh.onPhaseChange(reconcile), onMintMeMinerEnabledChange(reconcile),
+        serverStore.subscribePersonalServers(() => { share(); reconcile(); }),
       ];
       reconcile();
-      cleanup = () => { unsubs.forEach(unsub => unsub()); miner.stop(); };
+      cleanup = () => { unsubs.forEach(unsub => unsub()); window.clearTimeout(retry); sharing.dispose(); miner.stop(); };
     });
     return () => { cancelled = true; cleanup(); };
   }, [isReady, user?.id]);

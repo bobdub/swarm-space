@@ -15,7 +15,8 @@ import {
 import { _resetLandClaimsForTest, acceptPeerLandClaim, isLandClaimShape, listLandClaims } from '../landClaimsStore';
 import { canBuildAtWorldPoint, worldPointToTangent } from '../landPermissions';
 import { appraiseBlock, metresBetween } from '../realEstateAppraisal';
-import { layRoadBlock, roadConnects } from '../roads';
+import { _resetLandRoadsForTest } from '../landRoads';
+import { breakRoadBlock, layRoadBlock, roadConnects } from '../roads';
 import { PLOT_CELL, clearLandPlotsCache, loadLandPlots, tangentToCell } from '../landPlots';
 
 const AWAY = LAND_WORLDS.filter((w) => w !== 'earth');
@@ -44,7 +45,7 @@ async function buyer() {
   return { id, deps, burned };
 }
 
-beforeEach(() => { localStorage.clear(); clearLandPlotsCache(); _resetLandClaimsForTest(); setEarthPoseTime(12_345); });
+beforeEach(() => { localStorage.clear(); _resetLandRoadsForTest(); clearLandPlotsCache(); _resetLandClaimsForTest(); setEarthPoseTime(12_345); });
 afterEach(() => { setEarthPoseTime(null); _resetLandClaimsForTest(); });
 
 describe.each(AWAY)('land on %s', (world) => {
@@ -184,9 +185,12 @@ describe('the land market off the Earth', () => {
     const { id, deps } = await buyer();
     const cell = cellAt(unit([0.3, 0.5, -0.8]), 'nivara');
     expect(roadConnects(cell.cx, cell.cz, id, [], [{ n: tangentDirection((cell.cx + 0.5) * PLOT_CELL, (cell.cz + 0.5) * PLOT_CELL), reachM: 25 }])).toBe(false);
-    await claimBlockWithMarker({ ...cell, ownerId: id }, deps);
-    expect((await layRoadBlock({ cx: cell.cx + 1, cz: cell.cz, ownerId: id }, deps)).ok).toBe(true);
-    expect((await layRoadBlock({ cx: cell.cx + 9, cz: cell.cz, ownerId: id }, deps)).ok).toBe(false);
+    for (const dx of [0, 1, 9]) await claimBlockWithMarker({ cx: cell.cx + dx, cz: cell.cz, ownerId: id }, deps);
+    const lay = (dx: number) => layRoadBlock({ cx: cell.cx + dx, cz: cell.cz, ownerId: id }, deps);
+    expect(await lay(1)).toMatchObject({ ok: true });
+    expect(await lay(9)).toMatchObject({ ok: false, reason: expect.stringMatching(/Start a road/) });
+    expect(await breakRoadBlock({ cx: cell.cx + 1, cz: cell.cz, actorId: id }, deps)).toMatchObject({ ok: true });
+    expect(await lay(1)).toMatchObject({ ok: true });
   });
 });
 

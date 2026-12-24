@@ -173,8 +173,9 @@ reachable over public HTTPS to be advertised to peers.
 
 ## MintMe miner bridge
 
-The MintMe miner lives in Settings → Storage → Personal Servers. It only
-appears once a personal server is attached, and it is off until you turn it on.
+The MintMe miner lives in Settings → Storage → Personal Servers once a personal
+server is attached, and on Wallet → Mining whenever a bridge is available. It is
+off until you turn it on.
 
 Browsers cannot open TCP sockets, so the miner reaches the pool through a
 WebSocket bridge on your server. The address is derived from the server you
@@ -189,3 +190,17 @@ The app connects to `wss://<host>/mintme-bridge?pool=pool.webchain.network:2222`
 and sends newline-delimited Stratum JSON as text frames. Serve that path with
 any WebSocket → TCP relay that forwards text to `pool.webchain.network:2222`,
 and only to that pool. Local and plain-HTTP servers cannot be used for mining.
+
+### Sharing the bridge with connected peers
+
+A connected peer without a server can mine through yours. Your app offers the
+bridge address to directly connected peers while all of these are true:
+
+- **Share project content from this server** is on and the server is not paused;
+- the MintMe miner is on and uses this server;
+- your own miner is getting work from the pool, so the bridge is known to work.
+
+The offer ends when any of these stops being true or the peers disconnect. It
+does not travel on to peers of peers. Mining uses the peer's own computer, so it
+starts only after they turn on the MintMe Miner switch on Wallet → Mining. The
+relay needs one connection per miner, so its client limit caps how many can mine.

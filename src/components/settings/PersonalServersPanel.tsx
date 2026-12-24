@@ -230,6 +230,7 @@ export function PersonalServersPanel() {
                       <p className="mt-1 text-[11px] text-muted-foreground">
                         Mirrors encrypted chunks under a credential-free prefix so other users can
                         download your project media. Ciphertext only — keys never leave this device.
+                        While you mine MintMe through this server, connected peers can use its pool bridge too.
                         {' '}Mirrored: {formatBytes(s.publicBytes ?? 0)}.
                       </p>
                       {isLocalServerUrl(s.url) ? (
