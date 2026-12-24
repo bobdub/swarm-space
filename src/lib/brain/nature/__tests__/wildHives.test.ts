@@ -4,8 +4,10 @@ import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { VILLAGE_SITE, beeDayStart, beeGenesis, stepBees } from '@/lib/brain/evolution/beeLife';
 import { GAME_DAY_S } from '@/lib/brain/evolution/constants';
 import { villageSolarHour } from '@/lib/brain/npc/villageSchedule';
-import { HEN_EVENT_TTL_MS, acceptPeerNatureEvent, eventId, listNatureEvents, type NatureEvent } from '@/lib/world/natureEventsStore';
+import { HEN_EVENT_TTL_MS, acceptPeerNatureEvent, eventId, listNatureEvents, recordNatureEvent, type NatureEvent } from '@/lib/world/natureEventsStore';
 import { HIVE_REACH, TREE_CLEAR_MS } from '../hiveRehome';
+import { seedDefaultBiome } from '../natureSeed';
+import { HIVE_BODY_ID } from '../natureWorld';
 import { solarHourAt } from '../wildClock';
 import {
   SWARM_GATHER_S, WIND_RANGE_M, beeGround, flightOf, hostTrees, resolveWildHive, siteNormal, swarmPlaceAt, wildHiveId,
@@ -70,6 +72,21 @@ describe('spreading over the real ground', () => {
   });
 });
 
+describe('a swarm from the village', () => {
+  it('leaves from where shared events put the hive when it gathers, not from where it hangs now', () => {
+    seedDefaultBiome(SHARED_VILLAGE_ISLAND_ANCHOR);
+    let p = beeGenesis(beeGround);
+    while (!p.colonies.some((c) => c.parentSite === VILLAGE_SITE && c.site !== VILLAGE_SITE)) p = stepBees(p, beeGround);
+    const c = p.colonies.find((x) => x.site !== VILLAGE_SITE)!;
+    const before = flightOf(c)!;
+    const down = (t: number) => recordNatureEvent('hive-down', HIVE_BODY_ID, SHARED_VILLAGE_ISLAND_ANCHOR, 0, 0, EARTH_EPOCH_MS + t * 1000);
+    down(before.gathersAt + 10);
+    expect(flightOf(c)).toEqual(before);
+    down(before.gathersAt - 600);
+    expect(flightOf(c)!.from).not.toEqual(before.from);
+  });
+});
+
 describe('a wild hive', () => {
   const [first, second] = hostTrees(patch, colony);
 
@@ -99,6 +116,12 @@ describe('a wild hive', () => {
     const c = at([broken, again], T0 + 60_001);
     expect(c.treeId).not.toBe(b.treeId);
     expect(at([again, broken], T0 + 60_001)).toEqual(c);
+  });
+
+  it('does not hang in a tree felled before the bees came and not yet grown again', () => {
+    const e = [ev('fell', `tree:${first.id}`, T0)];
+    const founded = T0 + TREE_CLEAR_MS + 60_000;
+    expect(at(e, founded + 1000, founded)).toMatchObject({ treeId: `tree:${second.id}`, builtAt: founded });
   });
 
   it('is gone while no tree is left, and ignores what happened before the bees came', () => {

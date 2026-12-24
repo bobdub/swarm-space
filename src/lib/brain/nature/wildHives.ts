@@ -12,7 +12,7 @@
  * The village's own colony keeps its hive (`hiveRehome.ts`); here it only
  * gets its queen.
  */
-import { EARTH_RADIUS, SHARED_VILLAGE_ISLAND_ANCHOR, getEarthLocalSiteFrame, getEarthPoseTime, type Vec3 } from '../earth';
+import { EARTH_EPOCH_MS, EARTH_RADIUS, SHARED_VILLAGE_ISLAND_ANCHOR, getEarthLocalSiteFrame, getEarthPoseTime, type Vec3 } from '../earth';
 import { getBuilderBlockEngine } from '../builderBlockEngine';
 import {
   BeeLife, VILLAGE_SITE, beeDayAt, beeDayStart, type BeeGround, type BeePlace, type Colony,
@@ -22,14 +22,13 @@ import { defaultEnv } from '../evolution/environment';
 import { D_PHENO } from '../evolution/model';
 import { hash32, u01 } from '../evolution/operators';
 import { groundElevationAt } from '../groundHeight';
-import { getNorthFrame } from '../mapProjection';
-import { bearingTo, compassPoint, formatDistance } from '../navigation';
 import { HEN_EVENT_TTL_MS, listNatureEvents, type NatureEvent } from '@/lib/world/natureEventsStore';
 import { siteToNormal } from '@/lib/world/structureFrame';
 import { isGroundCleared } from './clearedGround';
-import { HIVE_REACH, HUSK_MS, TREE_CLEAR_MS } from './hiveRehome';
+import { HIVE_REACH, HUSK_MS, TREE_CLEAR_MS, resolveHive } from './hiveRehome';
 import { NATURE_CATALOG } from './natureCatalog';
-import { HIVE_BODY_ID } from './natureWorld';
+import { getGrowthLayout } from './natureGrowth';
+import { HIVE_BODY_ID, readNatureEvents } from './natureWorld';
 import {
   isWildPatchLoaded, wildPatch, wildPatchCentre, wildPatchesNear, wildPieceNormal, type WildPatch, type WildPiece,
 } from './wildLand';
@@ -114,11 +113,16 @@ export interface SwarmFlight {
   arrivesAt: number;
 }
 
-/** Where a place's hive hangs when nobody has touched it (the village's: where it hangs now). */
-function hiveAt(site: number, colonyId: number): Vec3 {
+/**
+ * Where a place's hive hangs when nobody has touched it. The village's moves for good, so it is
+ * where the shared events put it at pose time `t`, whenever a device works it out.
+ */
+function hiveAt(site: number, colonyId: number, t: number): Vec3 {
   if (site === VILLAGE_SITE) {
-    const b = getBuilderBlockEngine().getBlock(HIVE_BODY_ID);
-    return b ? siteToNormal(getEarthLocalSiteFrame(b.anchorPeerId), b.rightOffset, b.forwardOffset) : siteNormal(site);
+    const layout = getGrowthLayout(SHARED_VILLAGE_ISLAND_ANCHOR);
+    const { fells, hiveDowns } = readNatureEvents(SHARED_VILLAGE_ISLAND_ANCHOR);
+    const at = layout && resolveHive(layout, fells, hiveDowns, EARTH_EPOCH_MS + t * 1000);
+    return at ? siteToNormal(getEarthLocalSiteFrame(SHARED_VILLAGE_ISLAND_ANCHOR), at.x, at.z) : siteNormal(site);
   }
   const patch = wildPatch(site);
   const tree = patch && hostTrees(patch, colonyId)[0];
@@ -129,29 +133,33 @@ function hiveAt(site: number, colonyId: number): Vec3 {
 /** The journey that founded a colony, always within the day it was founded; null for the village's. */
 export function flightOf(c: Colony): SwarmFlight | null {
   if (c.site === VILLAGE_SITE) return null;
-  const from = hiveAt(c.parentSite, c.parentId);
-  const to = hiveAt(c.site, c.id);
   const start = beeDayStart(c.founded);
   const hour = LEAVE_FROM_H + (LEAVE_UNTIL_H - LEAVE_FROM_H) * u01(hash32(c.id, 0x1ea));
   // The day turns at the village's midnight, so far from it the hour may come round late: keep it inside.
   const wait = (hoursSince(hour, solarHourAt(siteNormal(c.parentSite), start)) / 24) * GAME_DAY_S;
   const leavesAt = start + Math.min(GAME_DAY_S - SWARM_MAX_S - 60, Math.max(SWARM_GATHER_S, wait));
+  const gathersAt = leavesAt - SWARM_GATHER_S;
+  const from = hiveAt(c.parentSite, c.parentId, gathersAt);
+  const to = hiveAt(c.site, c.id, gathersAt);
   const metres = Math.acos(Math.max(-1, Math.min(1, from[0] * to[0] + from[1] * to[1] + from[2] * to[2]))) * EARTH_RADIUS;
-  return { colony: c, from, to, gathersAt: leavesAt - SWARM_GATHER_S, leavesAt, arrivesAt: leavesAt + Math.min(SWARM_MAX_S, metres / SWARM_SPEED) };
+  return { colony: c, from, to, gathersAt, leavesAt, arrivesAt: leavesAt + Math.min(SWARM_MAX_S, metres / SWARM_SPEED) };
 }
 
-let flights: { day: number; list: Map<number, SwarmFlight> } | null = null;
+let flights: { key: string; list: Map<number, SwarmFlight> } | null = null;
 
 /** Today's journeys by colony id. */
 function todaysFlights(): ReadonlyMap<number, SwarmFlight> {
   const now = getLife().now;
-  if (flights?.day !== now.day) {
+  // Worked out again when news of the village's trees or hive comes in.
+  const { fells, hiveDowns } = readNatureEvents(SHARED_VILLAGE_ISLAND_ANCHOR);
+  const key = `${now.day}:${fells.size}:${hiveDowns.length}:${[...fells.values(), ...hiveDowns].reduce((a, b) => a + b, 0)}:${!!getGrowthLayout(SHARED_VILLAGE_ISLAND_ANCHOR)}`;
+  if (flights?.key !== key) {
     const list = new Map<number, SwarmFlight>();
     for (const c of now.colonies) {
       const f = c.founded === now.day ? flightOf(c) : null;
       if (f) list.set(c.id, f);
     }
-    flights = { day: now.day, list };
+    flights = { key, list };
   }
   return flights.list;
 }
@@ -251,7 +259,8 @@ export function resolveWildHive(
       if (!felled && !broken) continue;
       // A felled tree takes the hive down with it; the bees leave once it is cleared.
       const at = e.at + (felled ? TREE_CLEAR_MS : 0);
-      if (at < foundedAt || at > now) continue;
+      // A hive broken before these bees came was not theirs; a tree felled before is still missing.
+      if (at > now || (broken && at < foundedAt)) continue;
       const until = e.at + HEN_EVENT_TTL_MS;
       if (now < until) shunnedAt = Math.max(shunnedAt, at);
       else backAt = Math.max(backAt, until);
@@ -351,27 +360,6 @@ export function syncWildHives(now = Date.now()): boolean {
     if (!want.has(b.bodyId)) engine.removeBlock(b.bodyId);
   }
   return true;
-}
-
-/** "134 m NW", from one spot to another. */
-function wayTo(from: Vec3, to: Vec3): string {
-  const { distanceM, bearing } = bearingTo(getNorthFrame(from), to);
-  return `${formatDistance(distanceM)} ${compassPoint(bearing)}`;
-}
-
-/** Who rules this hive and where she came from, for a player who looks at it; null while that is not known. */
-export function queenStory(hive: { meta: Record<string, unknown> }): { title: string; detail: string } | null {
-  const c = beeColonies().find((x) => x.id === hive.meta.colonyId);
-  if (!c) return null;
-  const { queen } = c;
-  const lines: string[] = [];
-  if (queen.generation === 0) lines.push('Every hive began with hers.');
-  else if (queen.crowned > c.founded) lines.push('She took this hive over from her mother.');
-  else if (beeColonies().some((x) => x.id === c.parentId)) lines.push(`She came from the hive ${wayTo(siteNormal(c.site), hiveAt(c.parentSite, c.parentId))} of here.`);
-  else lines.push('The hive she came from is gone.');
-  if (queen.speciesSince > 0) lines.push('Her bees have become a kind of their own.');
-  if (hive.meta.youngQueen !== undefined) lines.push('A daughter is about to leave with a swarm.');
-  return { title: queen.generation === 0 ? 'The first queen' : `Queen, generation ${queen.generation}`, detail: lines.join(' ') };
 }
 
 /** Take every wild hive out of the engine (the scene is closing). */

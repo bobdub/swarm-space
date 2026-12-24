@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Html } from '@react-three/drei';
-import { toast } from 'sonner';
-import { queenStory } from '@/lib/brain/nature/wildHives';
 import { BuilderBlockView } from '@/components/brain/builder/BuilderBlockView';
 import { useBlockList } from '@/components/brain/builder/useBlockList';
 import type { BuilderBlock } from '@/lib/brain/builderBlockEngine';
@@ -79,8 +77,6 @@ function NatureTarget({ block: listed, selected }: { block: BuilderBlock; select
               position={[0, h / 2, 0]}
               onClick={(e) => {
                 e.stopPropagation();
-                const queen = block.kind === 'hive' && !selected ? queenStory(block) : null;
-                if (queen) toast.message(queen.title, { id: 'queen-bee', description: queen.detail });
                 setToolTarget(selected ? null : {
                   kind: 'nature',
                   id: block.bodyId,

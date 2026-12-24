@@ -7,8 +7,7 @@ out, and they send daughters in turn, so hives spread through the wild trees.
 
 Every hive has one queen, sitting at its entrance. The dot on her back is her
 generation, in the order beekeepers mark queens: white (the first), yellow,
-red, green, blue, then white again. With any tool in hand, click or tap a hive
-to read which queen rules it and where she came from.
+red, green, blue, then white again. Nothing is written about her on screen.
 
 A queen reigns for about 17 of the village's days (a day is about 3.4 real
 hours). Then a daughter takes over the same hive.
