@@ -5,9 +5,10 @@ out, and they send daughters in turn, so hives spread through the wild trees.
 
 ## Queens
 
-Every hive has one queen, sitting at its entrance. The dot on her back is her
-generation, in the order beekeepers mark queens: white (the first), yellow,
-red, green, blue, then white again. Nothing is written about her on screen.
+Every hive has one queen, sitting at its entrance. She is longer
+than her workers. She wears no mark: her colour, bands and size are only what
+she inherited, and her workers share them. Nothing is written about her on
+screen.
 
 A queen reigns for about 17 of the village's days (a day is about 3.4 real
 hours). Then a daughter takes over the same hive.
@@ -34,7 +35,11 @@ that ends where the village's bees have always been (the bee's landmark). From
 her on, each daughter takes about half her genes from her mother and half from
 the drone of a hive in reach, and a mutation follows. Swift, light bees that
 work together feed better, so their hives last longer and swarm more. Colour,
-bands and size are inherited too, and drawn.
+bands and size are inherited too, and drawn: the first queen has the yellow the
+village's bees always had, and her line drifts from there. Colour gives no
+advantage, so only chance and descent move it.
+
+It begins on 24 December 2026 at 22:20 UTC (25 December, 11:20 in Auckland).
 
 When a queen has drifted far enough from the first of her species, hers is a new
 one. A species that has lasted 98 village days (two weeks) becomes stable.
