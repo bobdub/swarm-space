@@ -12,10 +12,11 @@
  * What it does is decided by its needs (`villageNeeds.ts`): thirst,
  * hunger and fatigue rise and fall through its solar day, and it drinks
  * at a spring when thirsty, eats at home when hungry, works (personality
- * picks the work, hunger turns it toward food), gathers in the village
- * circle at twilight and is home in bed before it is dark. Until its home
- * is finished it owes it time (`buildSteps`): turning raw stock into a
- * home material at the workshop and then building at home
+ * picks the work, hunger turns it toward food), strolls round the whole
+ * village once a day, gathers in the village circle at twilight and is
+ * home in bed before it is dark. Until its home is finished it owes it
+ * time (`buildSteps`): turning raw stock into a home material at the
+ * workshop and then building at home
  * (`villageCraftYard.ts`, `villageHomes.ts`). The founders did that over
  * three evenings; a villager born here builds straight through from its
  * birth hour, so it never has to sleep outside.
@@ -47,7 +48,10 @@ import { arrivalPoseSeconds, isVillageBorn } from './villageArrival';
 import { digSpot, homePlot } from './villageHomeSlots';
 import { stationWorkSpot, workshopApproach, type StationId } from './villageCraftYard';
 import { HUT_BED_BACK_M, HUT_SETBACK_M } from './villageHomeShape';
-import { alongPath, outsideBar, routeAround, type PathPoint } from './villagePaths';
+import { alongPath, isClear, outsideBar, routeAround, type PathPoint } from './villagePaths';
+import {
+  VILLAGE_CENTRE, VILLAGE_HALF_M, VILLAGE_RANGE_M, fromVillageCentre, outwardFrom,
+} from './villageSite';
 import type { NpcDrive, PersonalitySeed } from './npcTypes';
 import {
   EVENING_CRAFT_H, EVENING_BUILD_H, NEED_STEP_H, NIGHT_REST_H,
@@ -85,6 +89,12 @@ const SITE_SPREAD_M = 0.8;
 const CIRCLE_RADIUS_M = 3.5;
 /** How far to the side of the hearth a villager sits to eat (m). */
 const MEAL_SIDE_M = 0.9;
+/** Solar hours a strolling villager gives each stop: the walk there and a look round. */
+const STROLL_STOP_H = NEED_STEP_H;
+/** The plot is strolled as this many squares a side, so no corner of it is left out. */
+const STROLL_GRID = 4;
+/** Strolls keep this far inside the fence (m). */
+const STROLL_INSET_M = 1.5;
 
 export interface VillagerRef {
   /** Cross-device identity. */
@@ -267,19 +277,19 @@ function homeDoneAt(name: string, day: number, start: number): boolean {
 /** Where the villager rests inside its finished home: behind the hearth, reached through the door. */
 export function bedSpot(name: string): { tx: number; tz: number } {
   const h = homeSpot(name);
-  const r = Math.hypot(h.tx, h.tz) || 1;
+  const { ux, uz } = outwardFrom(h);
   const d = HUT_SETBACK_M + HUT_BED_BACK_M;
-  return { tx: h.tx + (h.tx / r) * d, tz: h.tz + (h.tz / r) * d };
+  return { tx: h.tx + ux * d, tz: h.tz + uz * d };
 }
 
 /** Where the villager eats inside its finished home: beside the hearth, reached through the door. */
 export function mealSpot(name: string): { tx: number; tz: number } {
   const h = homeSpot(name);
-  const r = Math.hypot(h.tx, h.tz) || 1;
+  const { ux, uz } = outwardFrom(h);
   const side = hash01(`${name}:table`) < 0.5 ? -1 : 1;
   return {
-    tx: h.tx + (h.tx / r) * HUT_SETBACK_M + (-h.tz / r) * MEAL_SIDE_M * side,
-    tz: h.tz + (h.tz / r) * HUT_SETBACK_M + (h.tx / r) * MEAL_SIDE_M * side,
+    tx: h.tx + ux * HUT_SETBACK_M - uz * MEAL_SIDE_M * side,
+    tz: h.tz + uz * HUT_SETBACK_M + ux * MEAL_SIDE_M * side,
   };
 }
 
@@ -302,8 +312,41 @@ export function homeSpot(name: string): { tx: number; tz: number } {
   return { tx: p.tx, tz: p.tz };
 }
 
-function spotFor(name: string, seg: NeedSegment, day: number, block: number): Spot {
+/**
+ * Stop `k` of a stroll round the village: another square of the plot each
+ * time, and a spot in it clear of every home and the workshop.
+ */
+function strollSpot(name: string, day: number, block: number, k: number): Spot {
+  const squares = STROLL_GRID * STROLL_GRID;
+  // 7 shares no factor with 16, so a long stroll repeats no square.
+  const sq = (Math.floor(hash01(`${name}:${day}:${block}:stroll`) * squares) + k * 7) % squares;
+  const size = ((VILLAGE_HALF_M - STROLL_INSET_M) * 2) / STROLL_GRID;
+  const x0 = VILLAGE_CENTRE.tx + ((sq % STROLL_GRID) - STROLL_GRID / 2) * size;
+  const z0 = VILLAGE_CENTRE.tz + (Math.floor(sq / STROLL_GRID) - STROLL_GRID / 2) * size;
+  for (let i = 0; i < 16; i++) {
+    const key = `${name}:${day}:${block}:${k}:${i}`;
+    const p = { tx: x0 + hash01(`${key}:x`) * size, tz: z0 + hash01(`${key}:z`) * size };
+    if (isClear(p)) return { ...p, siteId: null };
+  }
+  return { ...homeSpot(name), siteId: null };
+}
+
+interface VillagerDay {
+  day: number;
+  segments: NeedSegment[];
+}
+
+/** Where an activity leaves the villager: its spot, or the last stop of a stroll. */
+function endSpot(name: string, day: VillagerDay, block: number): Spot {
+  const seg = day.segments[block];
+  if (seg.drive !== 'explore') return spotFor(name, seg, day.day, block);
+  const end = day.segments[block + 1]?.start ?? 24;
+  return strollSpot(name, day.day, block, Math.max(0, Math.round((end - seg.start) / STROLL_STOP_H) - 1));
+}
+
+function spotFor(name: string, seg: NeedSegment, day: number, block: number, stop = 0): Spot {
   const drive = seg.drive;
+  if (drive === 'explore') return strollSpot(name, day, block, stop);
   let place: Place = placeFor(drive);
   if (drive === 'craft') {
     const work = craftWork(name, seg, day, block);
@@ -322,15 +365,20 @@ function spotFor(name: string, seg: NeedSegment, day: number, block: number): Sp
   if (place === 'garden') {
     // Beside the hut, to one side of the door, not inside it.
     const h = homeSpot(name);
-    const r = Math.hypot(h.tx, h.tz) || 1;
+    const { ux, uz } = outwardFrom(h);
     const side = hash01(`${name}:garden`) < 0.5 ? -1 : 1;
-    return { tx: h.tx + (-h.tz / r) * 2.6 * side, tz: h.tz + (h.tx / r) * 2.6 * side, siteId: null };
+    return { tx: h.tx - uz * 2.6 * side, tz: h.tz + ux * 2.6 * side, siteId: null };
   }
   if (place === 'circle') {
     const a = hash01(`${name}:circle`) * Math.PI * 2;
-    return { tx: Math.cos(a) * CIRCLE_RADIUS_M, tz: Math.sin(a) * CIRCLE_RADIUS_M, siteId: null };
+    return {
+      tx: VILLAGE_CENTRE.tx + Math.cos(a) * CIRCLE_RADIUS_M,
+      tz: VILLAGE_CENTRE.tz + Math.sin(a) * CIRCLE_RADIUS_M,
+      siteId: null,
+    };
   }
-  const sites = listResourceSites().filter((s) => s.kind === place);
+  const sites = listResourceSites()
+    .filter((s) => s.kind === place && fromVillageCentre(s.tx, s.tz) <= VILLAGE_RANGE_M);
   if (sites.length === 0) return { ...homeSpot(name), siteId: null };
   const site = sites[Math.floor(hash01(`${name}:${day}:${block}:site`) * sites.length)];
   const a = hash01(`${name}:${site.id}:stand`) * Math.PI * 2;
@@ -356,15 +404,19 @@ export function villagePlan(villager: VillagerRef, seconds: number, speed: numbe
   const block = segmentAt(today, hour);
   const seg = today[block];
   const drive = seg.drive;
-  const to = spotFor(name, seg, day, block);
+  // A stroll is a string of stops, each reached from the one before.
+  const stop = drive === 'explore' ? Math.floor((hour - seg.start) / STROLL_STOP_H) : 0;
+  const to = spotFor(name, seg, day, block, stop);
 
   // Where it was before: the activity before this one, yesterday's last at midnight.
   const prevDay = block === 0 ? day - 1 : day;
   const before = block === 0 ? villagerDay(villager, prevDay) : today;
   const prevBlock = block === 0 ? before.length - 1 : block - 1;
-  const from = spotFor(name, before[prevBlock], prevDay, prevBlock);
+  const from = stop > 0
+    ? spotFor(name, seg, day, block, stop - 1)
+    : endSpot(name, { day: prevDay, segments: before }, prevBlock);
 
-  const sinceStart = ((hour - seg.start) / 24) * GAME_DAY_SECONDS;
+  const sinceStart = ((hour - seg.start - stop * STROLL_STOP_H) / 24) * GAME_DAY_SECONDS;
   // Out through the last spot's door, round whatever stands between, in through the next one's.
   const points: PathPoint[] = [];
   const sameRoom = !!from.via && !!to.via && from.via.tx === to.via.tx && from.via.tz === to.via.tz;

@@ -2006,3 +2006,8 @@ After tending: a bucket near the sea's edge or the pond scoops the nearest water
 Before tending: the caretaker stood over the pond and saw fish and bare silt: no evolved plant had ever reached it, because the meadows were kept clear of the water. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: the first plant's kind now stands on the pond's bed, settled from the village meadow long ago on the shared clock, and has gone its own way there: under water nothing dries out, what floats reaches more light, and the fish leave little for mushrooms. The fish and their bloodline are as they were. Boundary, stated plainly: what grows there changes by the hour and nobody chooses it, so some hours it is all flowers and some hours a few pale caps stand among them; it was looked at in a software-drawn browser with the player set down there by hand.
+
+## December 24, 2026 — A place of their own
+Before tending: the caretaker asked for the villagers to live further from the bar, on ground that is theirs, with one house each and room to roam. Reading showed two children could be given the same plot and raise two huts on one spot. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: the village stands on its own fenced plot on the east meadow, about 120 m from the bar. Every villager has one house on a plot nobody shares, and once a day it strolls the whole village. Boundary, stated plainly: anything a player had already built or claimed on that meadow is still there, and the move cannot see it from here; it was looked at in a software-drawn browser with the player set down there by hand.
