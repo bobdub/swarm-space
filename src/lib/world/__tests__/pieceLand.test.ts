@@ -27,14 +27,14 @@ const reason = (prefabId: string, dir: Vec3, plots: LandPlot[], yaw = 0) => {
 
 const PIECES = [
   'foundation_granite', 'floor_concrete', 'wall_limestone', 'wall_oak', 'door_oak', 'window_pane',
-  'roof_terracotta', FIRE_PIT_ID, TRADING_STAND_ID,
+  'roof_terracotta', TRADING_STAND_ID,
 ];
 // A 4 × 4 block holding; its middle is a block corner.
 const HOME = plot(40, 40, 4, 4);
 const MIDDLE = at(42 * M, 42 * M);
 
 describe('built pieces need their builder\'s own land', () => {
-  it('covers every piece in the catalogue except carried things and the big buildings', () => {
+  it('covers every piece in the catalogue except carried things, Fire Pits and the big buildings', () => {
     expect(listPrefabs().map((p) => p.id).filter(isLandBoundPiece).sort()).toEqual([...PIECES].sort());
     expect(isLandBoundPiece(USER_HOUSE_ID)).toBe(false);
     expect(isLandBoundPiece(JETTY_ID)).toBe(false);
@@ -68,12 +68,12 @@ describe('built pieces need their builder\'s own land', () => {
     expect(reason('foundation_granite', at(40.5 * M, 40.5 * M), [plot(40, 40, 1, 1)])).toBe('ok');
   });
 
-  it('covers builds made in the Lab, and leaves tools and salt alone', () => {
+  it('covers builds made in the Lab, and leaves tools, salt and Fire Pits alone', () => {
     const lab = { ...getPrefab('wall_oak')!, id: 'mint:test-wall' };
     registerCustomPrefab(lab);
     expect(reason(lab.id, MIDDLE, [])).toMatch(/own land/);
     unregisterCustomPrefab(lab.id);
-    for (const id of ['tool_axe_stone', 'tool_boundary_marker', 'tool_bucket_wood', 'consumable_salt_rock']) {
+    for (const id of ['tool_axe_stone', 'tool_boundary_marker', 'tool_bucket_wood', 'consumable_salt_rock', FIRE_PIT_ID]) {
       expect(reason(id, MIDDLE, [])).toBe('ok');
     }
   });

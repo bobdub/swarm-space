@@ -19,6 +19,7 @@ import {
 import { useBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
 import { useUnsupportedPosts } from '@/lib/content/unsupportedPostsStore';
 import { idleDays, isMainBrainScope, MAIN_BRAIN_IDLE_MS } from '@/lib/world/placementActivity';
+import { FIRE_PIT_DAYS, firePitDaysLeft } from '@/lib/world/firePitLife';
 import { getPrefab, isCarriedPrefab, FIRE_PIT_ID, TRADING_STAND_ID } from '@/lib/brain/prefabHouseCatalog';
 import { BucketModel, isBucket } from '@/components/world/BucketModel';
 import { StructurePlacement } from '@/components/world/StructurePlacement';
@@ -156,6 +157,7 @@ export function UserPlacementsLayer({
           <BuilderBlockView key={bodyId} bodyId={bodyId}>
             {() => {
                const selected = owned && rec.placementId === selectedPlacementId;
+              const pitDays = selected && isFirePit ? firePitDaysLeft(rec) : null;
               const targeted = toolTarget?.kind === 'placement' && toolTarget.id === rec.placementId;
               const tapWidth = Math.max(prefab.width + 0.42, 0.72);
               const tapHeight = Math.max(prefab.height + 0.42, 1.1);
@@ -340,6 +342,15 @@ export function UserPlacementsLayer({
                           )}
                           {isFirePit && (
                             <FirePitControls pitId={rec.placementId} selfId={selfId} compact />
+                          )}
+                          {pitDays !== null && (
+                            <span
+                              data-testid="fire-pit-days-left"
+                              title={`Off your own land a Fire Pit lasts ${FIRE_PIT_DAYS} in-game days. Claim this ground to keep it.`}
+                              style={{ alignSelf: 'center', color: '#fcd34d' }}
+                            >
+                              Gone in {pitDays < 1 ? 'under 1 day' : `${pitDays.toFixed(1)} days`}
+                            </span>
                           )}
                           <button type="button" onClick={() => onEditPlacement(rec)} style={btnStyle}>
                             {isWall ? 'Move' : 'Edit'}

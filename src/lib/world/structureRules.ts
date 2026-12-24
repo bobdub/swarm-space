@@ -7,7 +7,8 @@
  * - Blank Bar: the whole 24 × 20 m footprint (80 blocks) on your own land,
  *   and 800 m or more from any other bar, the village's included.
  * - Every other built piece (foundation, floor, wall, door, window, roof,
- *   Fire Pit, Trading Stand, Lab builds): wholly on your own private land.
+ *   Trading Stand, Lab builds): wholly on your own private land. A Fire Pit
+ *   may also stand on free ground, for a while (`firePitLife.ts`).
  *   Carried tools and consumables may be put down anywhere.
  * - Jetty & Boat: a shoreline with a fair mix of land and water and a berth
  *   deep enough (`findJettySite`), 800 m or more from any other jetty, and
@@ -19,7 +20,7 @@
  */
 import { EARTH_RADIUS, getEarthLocalSiteFrame, type Vec3 } from '@/lib/brain/earth';
 import { BAR_FORWARD_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
-import { BLANK_BAR_ID, JETTY_ID, getPrefab, isCarriedPrefab, type Prefab } from '@/lib/brain/prefabHouseCatalog';
+import { BLANK_BAR_ID, FIRE_PIT_ID, JETTY_ID, getPrefab, isCarriedPrefab, type Prefab } from '@/lib/brain/prefabHouseCatalog';
 import { findJettySite, getVillageDockSite, travel, type JettySiteResult } from '@/lib/brain/sea/dockSite';
 import { WORKSHOP_CLEAR_M, workshopSite } from '@/lib/brain/npc/villageCraftYard';
 import { HUT_R, HUT_ROOF_R } from '@/lib/brain/npc/villageHomeShape';
@@ -164,7 +165,7 @@ const PIECE_SAMPLE_M = 0.1;
 /** Is this a single built piece that must stand on its builder's own land? */
 export function isLandBoundPiece(prefabId: string): boolean {
   const prefab = getPrefab(prefabId);
-  return !!prefab && !isStructure(prefabId) && !isCarriedPrefab(prefab);
+  return !!prefab && prefabId !== FIRE_PIT_ID && !isStructure(prefabId) && !isCarriedPrefab(prefab);
 }
 
 /** Is all the ground under a single piece the actor's own? */
@@ -281,7 +282,7 @@ export function jettySiteAt(dir: Vec3, yaw: number): JettySiteResult {
   return r;
 }
 
-/** May `actorId` raise (or move) this here? Only carried things may go anywhere. */
+/** May `actorId` raise (or move) this here? Carried things and Fire Pits need no land of your own. */
 export function checkStructure(q: StructureCheck): StructureVerdict {
   if (!isStructure(q.prefabId)) {
     const prefab = getPrefab(q.prefabId);

@@ -124,7 +124,8 @@ import {
   subscribeCast,
   type PendingCast,
 } from '@/lib/world/assetCaster';
-import { BLANK_BAR_ID, getPrefab } from '@/lib/brain/prefabHouseCatalog';
+import { BLANK_BAR_ID, FIRE_PIT_ID, getPrefab } from '@/lib/brain/prefabHouseCatalog';
+import { FIRE_PIT_DAYS, isOwnGround } from '@/lib/world/firePitLife';
 import { canBuildAtWorldPoint, canClearAtWorldPoint } from '@/lib/world/landPermissions';
 import { movedPlacementHandle, placementLocalDir, placementWorldPoint } from '@/lib/world/placementController';
 import { ownsPlacement } from '@/lib/world/buildOwnership';
@@ -2764,7 +2765,9 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           yaw,
           upOffset: upOffset ?? 0,
         });
-        toast(`${prefab.label} ready — walk over and hold to build.`);
+        toast(`${prefab.label} ready — walk over and hold to build.`, id === FIRE_PIT_ID && !isOwnGround(localDir, selfId)
+          ? { description: `Off your own land it lasts ${FIRE_PIT_DAYS} in-game days.` }
+          : undefined);
         builder.selectPrefab(null);
         // The item is down — drop out of Builder Mode so the grid goes
         // with the ghost instead of lingering over the world.
