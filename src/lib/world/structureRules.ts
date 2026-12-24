@@ -158,6 +158,9 @@ function checkLand(q: StructureCheck, s: BuildingShape, label: string, minBlocks
 /** A thin edge (m) may lie over the border, so a wall can stand on the line. */
 export const PIECE_EDGE_SLACK_M = 0.2;
 
+/** Spacing (m) of the points checked under a piece: a turned block's corner is not missed between them. */
+const PIECE_SAMPLE_M = 0.1;
+
 /** Is this a single built piece that must stand on its builder's own land? */
 export function isLandBoundPiece(prefabId: string): boolean {
   const prefab = getPrefab(prefabId);
@@ -168,15 +171,20 @@ export function isLandBoundPiece(prefabId: string): boolean {
 function checkPiece(q: StructureCheck, prefab: Prefab): StructureVerdict {
   const plots = q.plots ?? loadLandPlots();
   // The first plot over a block owns it, as in `getPlotAtCell`.
+  const held = new Map<string, LandPlot | undefined>();
   const holder = (tx: number, tz: number) => {
     const { cx, cz } = tangentToCell(tx, tz);
-    return plots.find(({ cellRect: r }) => cx >= r.cx0 && cx < r.cx1 && cz >= r.cz0 && cz < r.cz1);
+    const k = `${cx}:${cz}`;
+    if (!held.has(k)) {
+      held.set(k, plots.find(({ cellRect: r }) => cx >= r.cx0 && cx < r.cx1 && cz >= r.cz0 && cz < r.cz1));
+    }
+    return held.get(k);
   };
   const mine = (p?: LandPlot) => !!p && p.ownerId === q.actorId && plotKind(p) === 'private';
   // Placed pieces are always drawn unturned, whatever yaw was saved.
   const frame = structureFrame(q.dir, 0);
   const w = prefab.width / 2, d = prefab.depth / 2;
-  const nr = Math.ceil(w * 2), nf = Math.ceil(d * 2);
+  const nr = Math.ceil(prefab.width / PIECE_SAMPLE_M), nf = Math.ceil(prefab.depth / PIECE_SAMPLE_M);
   for (let i = 0; i <= nr; i++) {
     for (let j = 0; j <= nf; j++) {
       const { tx, tz } = normalToTangent(siteToNormal(frame, -w + (2 * w * i) / nr, -d + (2 * d * j) / nf));

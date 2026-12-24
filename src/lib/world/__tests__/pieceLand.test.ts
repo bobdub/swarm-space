@@ -59,6 +59,11 @@ describe('built pieces need their builder\'s own land', () => {
     expect(reason('foundation_granite', dir, [HOME, plot(44, 40, 4, 4, { ownerId: 'other' })])).toMatch(/another player/);
   });
 
+  it('sees the corner of a neighbour\'s block that pokes under one side', () => {
+    const plots = [plot(42, 42, 1, 1, { ownerId: 'other' }), plot(38, 38, 9, 9)];
+    expect(reason('foundation_granite', at(103.75, 105.925), plots)).toMatch(/another player/);
+  });
+
   it('fits a foundation on a single owned block', () => {
     expect(reason('foundation_granite', at(40.5 * M, 40.5 * M), [plot(40, 40, 1, 1)])).toBe('ok');
   });
