@@ -36,9 +36,12 @@ import { listNatureEvents } from '@/lib/world/natureEventsStore';
 import { listDrops } from '@/lib/world/worldDropsStore';
 import { WOOD_PER_TREE, applyToolToTarget } from '@/lib/world/toolActions';
 import {
-  DRAGON_LEASH_M, _resetEvolvedHarvestForTest, evolvedFishNear, evolvedStillThere, hookableEvolvedShark, isTaken, landEvolvedFish,
+  DRAGON_LEASH_M, _resetEvolvedHarvestForTest, evolvedFishNear, evolvedOnRay, evolvedStillThere, hookableEvolvedShark, isTaken, landEvolvedFish,
   landEvolvedShark, leanOf, publishLife, followLife, setPrey, stepHunt, strandedCatch, tryDragonKinStrike,
 } from '@/lib/world/evolvedHarvest';
+
+import { _resetSpeciesNamesForTest, listDiscoveries, mergeSpeciesName } from '@/lib/world/speciesNamesStore';
+import { clickEvolved } from '@/lib/world/speciesDiscovery';
 
 const AXE = 'tool_axe_stone', KNIFE = 'tool_knife_stone', BUCKET = 'tool_bucket_wood', SHOVEL = 'tool_shovel_stone';
 const EPOCH = 3200;
@@ -86,6 +89,8 @@ const swing = (tool: string) => applyToolToTarget(tool, null, 'me');
 
 beforeEach(() => {
   _resetEvolvedHarvestForTest();
+  _resetSpeciesNamesForTest();
+  Object.values(toastFns).forEach((f) => f.mockClear());
   harvest.mockClear();
   nest.mockClear();
   land.ok = true;
@@ -228,6 +233,63 @@ describe('on the beach, with the sand picked', () => {
     await onSand(KNIFE);
     expect(said()).toMatch(/still changing/);
     expect(harvest).not.toHaveBeenCalled();
+  });
+});
+
+describe('meeting a species', () => {
+  /** A click ray from eye height a few metres off, at `up` metres over the ground at HOME. */
+  function clickAt(up: number, aside = 0) {
+    const h = EARTH_RADIUS + groundElevationAt(HOME);
+    const from = HOME.map((v, a) => v * (h + 1.7) + E1[a] * -6) as Vec3;
+    const to = HOME.map((v, a) => v * (h + up) + E2[a] * aside) as Vec3;
+    const d = to.map((v, a) => v - from[a]);
+    const l = Math.hypot(...d);
+    return evolvedOnRay(from, d.map((v) => v / l) as Vec3);
+  }
+
+  it('a click finds the body under it, settled or not, and nothing beside it', () => {
+    const { life } = place('chicken', { bodies: 1 });
+    const hit = clickAt(0.4);
+    expect(hit?.body).toMatchObject({ id: life.colony.cells.id[0], speciesId: life.colony.cells.species[0], settled: true });
+    expect(hit?.distance).toBeGreaterThan(5);
+    expect(clickAt(0.4, 3)).toBeNull();
+    expect(clickAt(4)).toBeNull();
+    place('chicken', { bodies: 1, viable: 0 });
+    expect(clickAt(0.4)?.body.settled).toBe(false);
+  });
+
+  it('is entered once with what was seen, and said', () => {
+    const { life } = place('chicken', { bodies: 1 });
+    const { body } = clickAt(0.4)!;
+    clickEvolved(body);
+    const [entry] = listDiscoveries();
+    expect(entry).toMatchObject({ speciesId: life.colony.cells.species[0], rooted: false });
+    expect(entry.elements.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 6);
+    expect(toastFns.success).toHaveBeenCalledWith('Discovered: Unknown species', expect.objectContaining({ description: expect.stringMatching(/Discovered tab/) }));
+    clickEvolved(body);
+    expect(listDiscoveries()).toHaveLength(1);
+    expect(toastFns.success).toHaveBeenCalledTimes(1);
+    expect(toastFns.message).toHaveBeenLastCalledWith('Unknown species', expect.anything());
+  });
+
+  it('a catch says the species, never its closest kin, and enters it', async () => {
+    const all = () => JSON.stringify([...toastFns.success.mock.calls, ...toastFns.message.mock.calls]);
+    for (const [kin, tool, word] of [['chicken', KNIFE, /chicken/i], ['egg', BUCKET, /egg/i], ['flower', BUCKET, /flower/i],
+      ['bee', SHOVEL, /\bbee/i], ['tree', AXE, /\btree/i]] as const) {
+      Object.values(toastFns).forEach((f) => f.mockClear());
+      _resetSpeciesNamesForTest();
+      place(kin, { id: `place-${kin}` });
+      for (let i = 0; i < (kin === 'tree' ? HITS_TO_FELL : 1); i++) await swing(tool);
+      expect(listDiscoveries()).toHaveLength(1);
+      const swings = all().replace(/"id":"[^"]*"/g, '');
+      expect(swings).toMatch(/Unknown species/);
+      expect(swings).not.toMatch(word);
+    }
+    const { life } = place('chicken', { id: 'named-place' });
+    const at = Date.UTC(2027, 0, 1);
+    mergeSpeciesName({ speciesId: life.colony.cells.species[0], name: 'Glimfoot', namedBy: 'ann', namedAt: at }, at);
+    await swing(KNIFE);
+    expect(toastFns.success.mock.calls.at(-1)?.[1]?.description).toBe('Caught Glimfoot · +1 to your bag.');
   });
 });
 
