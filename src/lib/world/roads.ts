@@ -20,7 +20,7 @@ import { WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
 import { ownsPlacement } from '@/lib/world/buildOwnership';
 import { CLOSED_EPS_M, getCarvedDepth } from '@/lib/world/carvedCellsStore';
 import { PLOT_CELL, cellInRect, loadLandPlots, plotKind, type LandPlot } from '@/lib/world/landPlots';
-import { blockStatus, defaultClaimDeps, dropDeedsAt, isWaterBlock, type ClaimDeps } from '@/lib/world/boundaryMarker';
+import { blockStatus, defaultClaimDeps, isWaterBlock, type ClaimDeps } from '@/lib/world/boundaryMarker';
 import { listUpListings } from '@/lib/world/landListings';
 import { acceptLandRoads, signLandRoad, verifyLandRoad, type LandRoad } from '@/lib/world/landRoads';
 import { holdingAt, salesOf, titleAt } from '@/lib/world/landSales';
@@ -150,7 +150,5 @@ export async function layRoadBlock(
     return no(err instanceof Error ? err.message : 'Could not charge SWARM.');
   }
   await acceptLandRoads(road);
-  // No deed any more: the land was given away, so nothing replaces it if an earlier claim turns up.
-  dropDeedsAt(ownerId, cx, cz);
   return { ok: true, road };
 }

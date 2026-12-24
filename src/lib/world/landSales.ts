@@ -78,7 +78,7 @@ let stepsFor = -1;
 
 const paidAtOf = (tx: SwarmTransaction) => Date.parse(tx.timestamp);
 export const landTitle = (claim: Pick<LandClaim, 'claimedAt'>) => `claim:${claim.claimedAt}`;
-const saleTitle = (tx: SwarmTransaction) => `sale:${tx.signature.slice(0, 40)}`;
+export const saleTitle = (tx: Pick<SwarmTransaction, 'signature'>) => `sale:${tx.signature.slice(0, 40)}`;
 
 // ── Checking ────────────────────────────────────────────────────────────
 

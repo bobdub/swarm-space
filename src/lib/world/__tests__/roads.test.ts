@@ -7,7 +7,7 @@ import {
 import { canBuildAtCell, clearLandPlotsCache, getPlotAtCell, loadLandPlots, plotKind } from '../landPlots';
 import { BAR_FORWARD_M, BAR_HALF_W_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
 import { FIRE_PIT_ID } from '@/lib/brain/prefabHouseCatalog';
-import { claimBlockWithMarker, loadDeeds, type ClaimDeps } from '../boundaryMarker';
+import { claimBlockWithMarker, loadDeeds, reconcileDeeds, type ClaimDeps } from '../boundaryMarker';
 import { _resetCarvedCellsForTest, carveCell } from '../carvedCellsStore';
 import { blockPitNormal } from '../digPit';
 import { _resetLandRoadsForTest, acceptLandRoads, listLandRoads, signLandRoad, type LandRoad } from '../landRoads';
@@ -74,7 +74,6 @@ describe('roads on land you own', () => {
     expect(titleAt(201, 200)).toBeNull();
     expect(listingProblem([{ cx: 201, cz: 200 }], alice.id)).toMatch(/only sell land you own/);
     expect(await claimBlockWithMarker({ cx: 201, cz: 200, ownerId: bob.id }, depsFor(bob))).toMatchObject({ ok: false });
-    expect(loadDeeds(alice.id)).toEqual([]);
     expect(await lay(alice, 201)).toMatchObject({ ok: false, reason: expect.stringMatching(/already a road/) });
   });
 
@@ -117,6 +116,20 @@ describe('roads on land you own', () => {
     await own(alice, [cx, cz], [beside, cz]);
     expect(await lay(alice, cx, undefined, cz)).toMatchObject({ ok: false, reason: expect.stringMatching(/building/) });
     expect(await lay(alice, beside, undefined, cz)).toMatchObject({ ok: true });
+  });
+
+  it("gives no land in its place when an earlier claim turns up, on the owner's other device too", async () => {
+    await own(alice, [200, 200]);
+    const deps = depsFor(alice);
+    await claimBlockWithMarker({ cx: 201, cz: 200, ownerId: alice.id }, { ...deps, priceOf: () => 3 });
+    // Paved elsewhere: only the record arrives here, and the deed is still held.
+    await acceptLandRoads(await signLandRoad({ cx: 201, cz: 200, title: titleAt(201, 200)!, laidAt: T }, alice));
+    expect(loadDeeds(alice.id)).toHaveLength(1);
+    await own(bob, [201, 200]);
+    expect(getPlotAtCell(201, 200)?.ownerId).toBe(bob.id);
+    expect(await reconcileDeeds(alice.id, deps)).toEqual({ moved: 0, restored: 0 });
+    expect(loadDeeds(alice.id)).toEqual([]);
+    expect(listLandClaims().filter((c) => c.ownerId === alice.id)).toHaveLength(1);
   });
 
   it('reads the same for a peer, whatever comes first, and only from the owner', async () => {
