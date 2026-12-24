@@ -1,8 +1,9 @@
 import { useEffect } from "react";
 import { useAuthReady } from "@/hooks/useAuthReady";
+import { WALLET_LOCK_EVENT } from "@/lib/auth";
 import { isGuestUser } from "@/lib/preview/guestAccess";
 import { getMintMeBridgeUrl, getMintMeMinerEnabled, onMintMeMinerEnabledChange } from "@/lib/mining/mintmeMinerPreference";
-import { getSharedMintMeBridgeUrl, MintMeBridgeSharing, onSharedMintMeBridgeChange, shareableMintMeBridgeUrl } from "@/lib/mining/mintmeSharedBridge";
+import { getSharedMintMeBridge, MintMeBridgeSharing, onSharedMintMeBridgeChange, shareableMintMeBridgeUrl } from "@/lib/mining/mintmeSharedBridge";
 
 /** Wait before trying again after the bridge or pool drops the connection. */
 const RETRY_MS = 60_000;
@@ -18,15 +19,31 @@ export function MintMeMiningService() {
       import("@/lib/p2p/swarmMesh.standalone"),
       import("@/lib/blockchain/mintmeMiner/miner"),
       import("@/lib/storage/providers/personalServerStore"),
-    ]).then(([meshModule, minerModule, serverStore]) => {
+      import("@/lib/blockchain/wallets/coldKey"),
+      import("@/lib/blockchain/mintmeMiner/miningSplit"),
+      import("@/lib/blockchain/mintmeMiner/communityCustody"),
+    ]).then(([meshModule, minerModule, serverStore, coldKey, split, custody]) => {
       if (cancelled) return;
       const mesh = meshModule.getSwarmMeshStandalone();
       const miner = minerModule.getMintMeMiner();
       let attemptedContext = "";
+      let ownAddress: string | null = null;
+      let loadingAddress = false;
+      const loadOwnAddress = async () => {
+        if (loadingAddress) return;
+        loadingAddress = true;
+        try { ownAddress = await coldKey.getColdKeyReceivingAddress(user.id); } catch { /* locked: tried again after an unlock */ }
+        loadingAddress = false;
+        if (cancelled || !getMintMeMinerEnabled()) return;
+        if (ownAddress) reconcile();
+        else miner.stop("needs-vault", minerModule.MINTME_NEEDS_WALLET_MESSAGE);
+      };
       const reconcile = () => {
         if (!getMintMeMinerEnabled()) { attemptedContext = ""; miner.stop("off"); return; }
         // The user's own server comes first, then a bridge shared by a connected peer.
-        const endpoint = getMintMeBridgeUrl() ?? getSharedMintMeBridgeUrl();
+        const ownBridge = getMintMeBridgeUrl();
+        const shared = ownBridge ? null : getSharedMintMeBridge();
+        const endpoint = ownBridge ?? shared?.url;
         if (!endpoint) {
           attemptedContext = "";
           miner.stop("needs-proxy", "Waiting for a bridge. Connect to a peer who shares one, or attach a public personal server in Settings → Storage.");
@@ -38,14 +55,20 @@ export function MintMeMiningService() {
         }
         const peerId = mesh.getPeerId();
         if (!peerId) return;
-        const context = `${peerId}:${endpoint}`;
+        const community = custody.getMintMeCommunityVaultAddress();
+        if (!ownAddress || !community) { attemptedContext = ""; void loadOwnAddress(); return; }
+        const owner = shared?.owner ?? ownAddress;
+        const context = `${peerId}:${endpoint}:${owner}`;
         if (attemptedContext === context) return;
         if (attemptedContext) miner.stop();
         attemptedContext = context;
-        miner.start({ peerId, mesh, proxyUrl: endpoint });
+        miner.start({ peerId, mesh, proxyUrl: endpoint, routes: split.payoutRoutes(owner, ownAddress, community) });
       };
       const sharing = new MintMeBridgeSharing(mesh);
-      const share = () => sharing.share(shareableMintMeBridgeUrl(miner.snapshot.status));
+      const share = () => {
+        const url = shareableMintMeBridgeUrl(miner.snapshot.status);
+        sharing.share(url && ownAddress ? { url, owner: ownAddress } : null);
+      };
       let retry: number | undefined;
       const unsubs = [
         miner.subscribe(({ status }) => {
@@ -57,32 +80,32 @@ export function MintMeMiningService() {
         mesh.onPeersChange(() => { sharing.peersChanged(); reconcile(); }), mesh.onPhaseChange(reconcile), onMintMeMinerEnabledChange(reconcile),
         serverStore.subscribePersonalServers(() => { share(); reconcile(); }),
       ];
+      window.addEventListener(WALLET_LOCK_EVENT, reconcile);
       reconcile();
-      cleanup = () => { unsubs.forEach(unsub => unsub()); window.clearTimeout(retry); sharing.dispose(); miner.stop(); };
+      cleanup = () => { window.removeEventListener(WALLET_LOCK_EVENT, reconcile); unsubs.forEach(unsub => unsub()); window.clearTimeout(retry); sharing.dispose(); miner.stop(); };
     });
     return () => { cancelled = true; cleanup(); };
   }, [isReady, user?.id]);
 
-  // Community payouts run for every signed-in member on the mesh, mining or not.
+  // Rewards from past community rounds are claimed for every signed-in member, mining or not.
   useEffect(() => {
     let cancelled = false;
     let cleanup = () => {};
     if (!isReady || !user || isGuestUser(user)) return;
     void Promise.all([
       import("@/lib/p2p/swarmMesh.standalone"),
-      import("@/lib/blockchain/mintmeMiner/communityPayoutService"),
-    ]).then(async ([meshModule, payoutModule]) => {
+      import("@/lib/blockchain/mintmeMiner/autoClaim"),
+    ]).then(async ([meshModule, claimModule]) => {
       if (cancelled) return;
       const mesh = meshModule.getSwarmMeshStandalone();
-      const payout = await payoutModule.createMeshCommunityPayout(mesh);
-      const claims = await (await import("@/lib/blockchain/mintmeMiner/autoClaim")).createMeshAutoClaim(mesh);
+      const claims = await claimModule.createMeshAutoClaim(mesh);
       if (cancelled) return;
-      payout.start(); claims.start();
-      const tick = () => { if (mesh.getPhase() === "online") { void payout.tick().catch(() => {}); void claims.tick().catch(() => {}); } };
+      claims.start();
+      const tick = () => { if (mesh.getPhase() === "online") void claims.tick().catch(() => {}); };
       const timer = window.setInterval(tick, 60_000);
       const unsub = mesh.onPeersChange(tick);
       tick();
-      cleanup = () => { window.clearInterval(timer); unsub(); payout.stop(); claims.stop(); };
+      cleanup = () => { window.clearInterval(timer); unsub(); claims.stop(); };
     }).catch(() => {});
     return () => { cancelled = true; cleanup(); };
   }, [isReady, user?.id]);

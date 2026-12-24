@@ -1,4 +1,7 @@
-/** Pure payout planning, not authorization or settlement. Supply confirmed, available
+/** Past community rounds only: kept so recorded rounds still verify. New mining is
+ * divided at the pool (miningSplit.ts) and no new rounds are proposed.
+ *
+ * Pure payout planning, not authorization or settlement. Supply confirmed, available
  * community earnings and an authoritative network-wide recipient snapshot.
  * Local mesh neighbours and unsigned share receipts cannot establish eligibility.
  */

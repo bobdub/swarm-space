@@ -9,6 +9,7 @@
  */
 import type { CreditTransaction } from "@/types";
 import type { SwarmTransaction } from "@/lib/blockchain/types";
+import { isNativeVaultSale, nativeCoinAmount, nativeVaultMove } from "@/lib/blockchain/nativeVaultTrades";
 import { NATIVE_MINTME_CUSTODY } from "@/lib/blockchain/wallets/nativeMintmeLedger";
 
 export const CREDITS_ASSET = "CREDITS";
@@ -178,6 +179,7 @@ function chainKind(tx: SwarmTransaction): HistoryKind {
     case "credit_lock":
       return tx.meta?.marketVault ? "exchange" : "conversion";
     case "token_transfer":
+      return tx.meta?.marketVault ? "exchange" : "transfer";
     case "coin_transfer":
     case "nft_transfer":
       return "transfer";
@@ -233,6 +235,7 @@ function chainLabel(tx: SwarmTransaction, direction: HistoryDirection): string {
     if (tx.meta?.marketVault) return tx.meta?.direction === "vault-sell" ? "Market Vault sale" : "Market Vault purchase";
     return "Wrapped Credits to SWARM";
   }
+  if (isNativeVaultSale(tx)) return "Market Vault sale";
   if (tx.type === "external_deposit" && tx.meta?.mode === "sync") return "Deposit (balance sync)";
   return CHAIN_LABELS[tx.type] ?? tx.type.replace(/_/g, " ");
 }
@@ -341,6 +344,11 @@ export function fromChainTransaction(
 }
 
 function chainLegs(tx: SwarmTransaction, primary: HistoryLeg): HistoryLeg[] {
+  // One entry holds both sides of a sale for MINTME or ETH.
+  const sold = isNativeVaultSale(tx) ? nativeVaultMove(tx) : null;
+  if (sold) {
+    return [primary, { asset: sold.coin, ticker: sold.coin, amount: nativeCoinAmount(sold.units), direction: "in", settlement: "swarm-ledger", origin: "ported", weight: "Ported" }];
+  }
   const tokens = Number(tx.meta?.tokens);
   if (!isCreatorTrade(tx) || !(tokens > 0)) return [primary];
   const ticker = metaString(tx, "ticker") ?? "Creator token";

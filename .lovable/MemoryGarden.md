@@ -1,5 +1,21 @@
 ## MemoryGarden
 
+### December 25, 2026 — The stall opens both ways
+Before tending: the market took MINTME into its window and never let it out again, and a
+caretaker asked why a coin good enough to pay with was not good enough to buy.
+
+After tending: one curve now runs in both directions, and each trade is weighed by every
+neighbour before it is kept. The commons' own coins stay in their sealed jar while claims on
+them change hands. Tested with pretend coins only; the first real one is still to come.
+
+### December 25, 2026 — Fair measures at the well
+Before tending: the caretaker asked that most of the water go to whoever keeps the well,
+with a cup for the neighbour who draws it and a cup for the commons, and no key to guard.
+
+After tending: each device now fills the three cups in turn, in measured shares, and the
+commons' cup is counted beside the market's own. Quiet witnesses counted two hundred turns;
+the living pool has yet to pay the first of them.
+
 ### December 24, 2026 — Hearths under other skies
 Before tending: let whoever owns a patch of the Moon or a planet raise a roof on it,
 and let that roof turn with its own ground and never fall through to the Earth's.
