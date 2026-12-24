@@ -203,6 +203,33 @@ describe('closest-kin rules', () => {
   });
 });
 
+describe('on the beach, with the sand picked', () => {
+  const onSand = (tool: string) => {
+    const [x, y, z] = self.pos;
+    return applyToolToTarget(tool, { kind: 'surface', id: 's', label: 'Beach', surfaceKind: 'water', point: [x, y, z] }, 'me');
+  };
+  const said = () => String(toastFns.message.mock.calls.at(-1)?.[1]?.description);
+
+  it('a tap on the ground behind a creature still works the creature', async () => {
+    place('chicken');
+    await onSand(KNIFE);
+    expect(harvest).toHaveBeenCalledWith('chicken', 1);
+  });
+
+  it('the wrong tool is told the right one, never that it cannot gather water', async () => {
+    for (const [kin, tool, words] of [['chicken', BUCKET, /Stone Knife/], ['egg', KNIFE, /Bucket/], ['fish', KNIFE, /Fishing Rod/], ['dragon', KNIFE, /Run/]] as const) {
+      place(kin);
+      await onSand(tool);
+      expect(said()).toMatch(words);
+      expect(said()).not.toMatch(/water/);
+    }
+    place('chicken', { viable: 0 });
+    await onSand(KNIFE);
+    expect(said()).toMatch(/still changing/);
+    expect(harvest).not.toHaveBeenCalled();
+  });
+});
+
 describe('dragon-kin', () => {
   it('are no prey, and hunt a player in sight, who can outrun the leash', async () => {
     const { life } = place('dragon', { bodies: 1 });

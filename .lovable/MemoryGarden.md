@@ -1991,3 +1991,13 @@ After tending: the village bar now feeds any ghost who asks, for free, with no w
 Before tending: the caretaker set out how the life that evolved by itself may be gathered, fished and hunted: only kinds that have settled, each by the rules of what it is most like, and with dragons hunting us instead. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: a bucket, an axe, a knife and a rod each take what is theirs to take, and eggs now ask for a bucket, in the old nests too. What one player takes is gone for that player only, for up to ten minutes; the new life itself is never touched and goes on as it would have. Boundary, stated plainly: nothing alive now is closest to a shark or a dragon, so those two rules were only tried in tests, with bodies made up for them.
+
+## December 24, 2026 — The right word for the wrong tool
+Before tending: the caretaker stood among the creatures on the beach with a knife and a bucket, and was told only that they could not gather water. This reflection was written while the work was under way. No field measurement was taken.
+
+After tending: a bucket, axe or knife that does nothing to a creature beside you now says which tool would, or that its kind is still changing, and dry sand is no longer called water. Boundary, stated plainly: the live site was still running the release from before these creatures could be worked at all, so publishing it matters more than this change does.
+
+## December 24, 2026 — A bucket finds the sea
+Before tending: the caretaker said it plainly: on the beach the bucket must aim at the water. The last tending had pointed them at the creatures instead, which was not what they were reaching for. No field measurement was taken.
+
+After tending: a bucket near the sea's edge or the pond scoops the nearest water by itself, ahead of any creature it cannot work, and dry sand no longer counts as sea, nor the sea as dry sand. Too far up the beach it says to walk down to the water. Boundary, stated plainly: it reaches about six metres; tried at the village beach in a software-drawn browser, with the player set down there by hand.

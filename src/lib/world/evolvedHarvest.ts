@@ -132,8 +132,8 @@ function arc(a: Vec3, b: Vec3): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) * EARTH_RADIUS;
 }
 
-/** Every settled body on screen near `near`, where it is drawn now. */
-function* bodies(near: Vec3, withinM: number): Generator<{ body: EvolvedBody; site: Nursery; x: number; z: number }> {
+/** Every settled body on screen near `near`, where it is drawn now; with `changing`, those only to be looked at too. */
+function* bodies(near: Vec3, withinM: number, changing = false): Generator<{ body: EvolvedBody; site: Nursery; x: number; z: number; settled: boolean }> {
   let k = 0;
   for (const r of list) {
     if (!r.ready) continue;
@@ -149,11 +149,11 @@ function* bodies(near: Vec3, withinM: number): Generator<{ body: EvolvedBody; si
       const n: Vec3 = [v[0] / l, v[1] / l, v[2] / l];
       if (arc(n, near) > withinM) continue;
       const kin = bodyKin(life.checkpoint, site.env, c.lineage[i], c.derived, i);
-      if (!kin || (site.env.rooted && isGroundCleared(n, 'flower'))) continue;
+      if ((!kin && !changing) || (site.env.rooted && isGroundCleared(n, 'flower'))) continue;
       yield {
-        site, x, z,
+        site, x, z, settled: kin !== null,
         body: {
-          siteId: site.id, id: c.id[i], lineage: c.lineage[i], kin, n,
+          siteId: site.id, id: c.id[i], lineage: c.lineage[i], kin: kin ?? 'egg', n,
           height: site.env.land ? groundElevationAt(n) : -0.5,
           grown: c.age[i] >= SPROUT_TICKS,
         },
@@ -194,6 +194,19 @@ export function findEvolved(n: Vec3, height: number, work: EvolvedWork): { body:
     if (d < bestD) { best = body; bestD = d; }
   }
   return { body: best, spent: !best && spent };
+}
+
+/** What stands nearest within reach of a tool that found nothing to do: its kin, or `changing` while it may only be watched. */
+export function evolvedInReach(n: Vec3, height: number): KinKey | 'changing' | null {
+  let what: KinKey | 'changing' | null = null;
+  let bestD = Infinity;
+  for (const { body, settled } of bodies(n, EVOLVED_REACH_M, true)) {
+    const d = arc(body.n, n);
+    if (d >= bestD || Math.abs(body.height - height) > REACH_HEIGHT_M) continue;
+    bestD = d;
+    what = settled ? body.kin : 'changing';
+  }
+  return what;
 }
 
 /** The body is gone for this player, and its lineage rests here until the next epoch. */

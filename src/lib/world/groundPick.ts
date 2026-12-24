@@ -73,6 +73,16 @@ export function rayHitGround(origin: Vec3, dir: Vec3, maxDist: number, pose: Ear
   return null;
 }
 
+/**
+ * True where water really stands: the pond, or sea ground that lies under
+ * the tide. The sea's surface class also covers dry sand above the waterline.
+ */
+export function isWaterAt(localN: Vec3): boolean {
+  if (pondDepthAt(localN) > 0) return true;
+  const surface = sampleSurfaceClass(localN);
+  return (surface === 'ocean' || surface === 'shore') && waterLevelAt(localN) > groundElevationAt(localN);
+}
+
 /** World point on the drawn ground (or sea) straight below/above `p`. */
 export function projectToGround(p: Vec3, pose: EarthPose = getEarthPose()): Vec3 {
   const { n } = toLocal(p, pose);
@@ -98,7 +108,7 @@ export function groundToolTargetAt(
     return {
       kind: 'surface',
       id: `surface:water:${hit.map((v) => v.toFixed(2)).join(':')}`,
-      label: pond ? 'Pond · water' : beach ? 'Beach · dig sand for salt' : surfaceClass === 'shore' ? 'Shore · water' : 'Water surface',
+      label: pond ? 'Pond · water' : beach ? (isWaterAt(local) ? 'Beach · scoop water, dig sand for salt' : 'Beach · dig sand for salt') : surfaceClass === 'shore' ? 'Shore · water' : 'Water surface',
       surfaceKind: 'water',
       point: hit,
     };

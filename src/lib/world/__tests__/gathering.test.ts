@@ -10,6 +10,7 @@ const toastFns = vi.hoisted(() => ({
   success: vi.fn(),
   error: vi.fn(),
 }));
+vi.mock('@/lib/brain/nature/pondCarve', () => ({ pondLevelAt: () => null, pondGroundAt: () => null, pondDepthAt: () => 0 }));
 vi.mock('sonner', () => ({ toast: toastFns }));
 
 const blocks = vi.hoisted(() => new Map<string, { bodyId: string; kind: string; meta: Record<string, unknown> }>());
@@ -46,7 +47,7 @@ vi.mock('@/lib/brain/earth', () => ({
 }));
 const land = vi.hoisted(() => ({ ok: true }));
 vi.mock('@/lib/brain/groundHeight', () => ({ groundElevationAt: () => 0 }));
-vi.mock('@/lib/brain/sea/seaSurface', () => ({ seaLevelAt: () => 0 }));
+vi.mock('@/lib/brain/sea/seaSurface', () => ({ seaLevelAt: () => 1 }));
 vi.mock('@/lib/world/landPermissions', () => ({
   canBuildAtWorldPoint: () => (land.ok ? { ok: true } : { ok: false, reason: 'Not your land.' }),
 }));
