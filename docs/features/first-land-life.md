@@ -39,6 +39,31 @@ strikes for one epoch: drought (leaky skins), famine (heavy bodies), hunters
 (showy bodies that see poorly) or sickness (whatever is most common). If a
 beach ever loses everything, the first walkers settle it again.
 
+That was the first four days ashore. From 27 December 2026, 00:00 UTC, life
+settles (next section); nothing before that moment changes.
+
+## Becoming stable
+
+From epoch 3,606 (`SETTLING_EPOCH`) luck, selection, branching and hard seasons
+all run far slower (`LAND_PACE`, `SEA_PACE`), so a species that never becomes
+stable typically lasts about 49 in-game days (7 real days).
+
+Any species can become **stable**, in the sea, on a beach, in a meadow or on the
+pond's bed. It must live well, its births outrunning its deaths, for 98 in-game
+days (14 real days, `STABLE_EPOCHS`) and then hold at least 15% of its place.
+From then on its largest lineage keeps its genome, its name and a refuge of a
+tenth of the place, so neither luck, a hard season nor a newcomer can end it. It
+still branches now and then, and a branch that moves far enough is a new species
+with its own chance to become stable.
+
+In simulation (48 worlds of each kind) most places have their first stable
+species after 98 in-game days, about nine tenths of their life is stable after
+300, and no stable species was ever lost. New species still appear, about one per
+place in 75 to 140 in-game days.
+
+The pond's fish become stable too: once their species has held for as long, their
+fry differ far less from their parents and the species keeps its name.
+
 ## Looks
 
 Each lineage inherits sixteen looks beside its genome (`traits.ts`): number,

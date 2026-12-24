@@ -5,7 +5,7 @@ import { FISH_EVENT_TTL_MS } from '@/lib/world/natureEventsStore';
 import { classify } from '../landmarks';
 import { BASE_CELL_ID } from '../lineage';
 import {
-  ADULT_SPAWNS, HISTORY_SPAWNS, POND_FISH_CAP, POND_GENESIS_S, PondLife, SPAWN_SECONDS,
+  ADULT_SPAWNS, HISTORY_SPAWNS, STABLE_SPAWNS, isPondStable, POND_FISH_CAP, POND_GENESIS_S, PondLife, SPAWN_SECONDS,
   pondGenesis, presentFish, replacementId, spawnAt, stepPond, type PondFish,
 } from '../pondFishLife';
 import { EVOLUTION_STAGES } from '../stages';
@@ -66,9 +66,18 @@ describe('they breed', () => {
       for (const f of p.fish) oldest = Math.max(oldest, p.spawn - f.born);
     }
     expect(p.births).toBeGreaterThan(1000);
-    expect(p.speciations).toBeGreaterThan(0);
     expect((oldest + 1) * SPAWN_SECONDS * 1000).toBeLessThan(FISH_EVENT_TTL_MS);
     expect(oldest).toBeLessThan(HISTORY_SPAWNS);
+  });
+
+  it('become a stable species that keeps its name while they go on breeding', () => {
+    let p = pondGenesis();
+    while (!isPondStable(p) && p.spawn < STABLE_SPAWNS * 5) p = stepPond(p);
+    expect(isPondStable(p)).toBe(true);
+    const { speciesId, births } = p;
+    for (let i = 0; i < 5000; i++) p = stepPond(p);
+    expect(p.speciesId).toBe(speciesId);
+    expect(p.births).toBeGreaterThan(births + 500);
   });
 
   it('gives the same fish however the replay is split, and when the clock is set back', () => {
