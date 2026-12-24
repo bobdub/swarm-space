@@ -24,6 +24,7 @@ import { BarMenuPanel } from "../BarMenuPanel";
 import { orderAtBar } from "@/lib/pub/barOrders";
 import { _resetPlayModeForTest, setMeshOnline } from "@/lib/world/playMode";
 import { blocksLook } from "@/lib/brain/lookGuard";
+import { _resetLifeForTest, bindLifeUser, damageLife, getLife } from "@/lib/brain/life/lifeStore";
 
 describe("BarMenuPanel", () => {
   beforeEach(() => { donate.mockClear(); _resetPlayModeForTest({ online: true }); });
@@ -54,6 +55,21 @@ describe("BarMenuPanel", () => {
     _resetPlayModeForTest({ online: true });
     await orderAtBar({ drinkId: "green-cat-ale", qty: 1, bodyIds: ["alice"], fromName: "Alice" });
     expect(donate).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives a ghost a free meal, offline too, and offers none to the living", () => {
+    localStorage.clear();
+    _resetLifeForTest();
+    bindLifeUser("alice");
+    _resetPlayModeForTest({ online: false });
+    render(<BarMenuPanel selfId="alice" username="Alice" onClose={() => {}} />);
+    expect(screen.queryByTestId("ghost-meal")).toBeNull();
+    act(() => { damageLife(5000, "volcano"); });
+    expect(getLife().ghost).toBe(true);
+    fireEvent.click(screen.getByText(/get your body back/));
+    expect(getLife()).toMatchObject({ ghost: false, health: 1000, hunger: 1000 });
+    expect(screen.queryByTestId("ghost-meal")).toBeNull();
+    expect(donate).not.toHaveBeenCalled();
   });
 
   it("keeps presses and scrolls in the menu away from the camera", () => {

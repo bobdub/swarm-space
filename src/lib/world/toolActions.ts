@@ -27,6 +27,7 @@ import {
   isStoneBroken,
 } from '@/lib/world/stoneMineStore';
 import { recordPlayerHarvest } from '@/lib/world/playerHarvest';
+import { GHOST_WAY_BACK } from '@/lib/brain/life/lifeMetrics';
 import { isGhost } from '@/lib/brain/life/lifeStore';
 import { swingProgress, swingResisted, swingSuccess } from '@/lib/world/swingFeedback';
 import { playerSwingEnergy } from '@/lib/world/swingEnergy';
@@ -472,7 +473,7 @@ export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget
   if (isGhost() && (verbFor(toolPrefabId) !== 'gather' || target?.kind === 'placement')) {
     toast.message('You are a ghost', {
       id: 'life-ghost-tool',
-      description: 'Your hands pass through it. Forage fruit or honey and eat it to be reborn.',
+      description: `Your hands pass through it. ${GHOST_WAY_BACK}`,
     });
     return false;
   }

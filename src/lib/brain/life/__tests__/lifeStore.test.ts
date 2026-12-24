@@ -67,16 +67,18 @@ describe('lifeStore', () => {
     expect(getLife()).toMatchObject({ health: LIFE_MAX, hunger: LIFE_MAX, stamina: LIFE_MAX, ghost: false });
   });
 
-  it('only cooked meals fill a living player, and only when hungry', () => {
+  it('food fills a living player, raw or cooked, and is not spent when there is nothing to fill', () => {
     bindLifeUser('alice');
     recordHarvestForResource('fish', 1);
     expect(eatFromBag('cooked_egg')).toBe('none');
-    // A raw fish does not satisfy hunger and is not spent.
-    for (let i = 0; i < 1000; i++) tickLife({ dt: MAX_TICK_S, swimming: false, swimMetres: 0 });
-    const hunger = getLife().hunger;
-    expect(eatFromBag('fish')).toBe('not-hungry-food');
+    expect(eatFromBag('fish')).toBe('full');
     expect(getHarvested('good:fish')).toBe(1);
-    expect(hunger).toBeLessThan(LIFE_MAX);
+    for (let i = 0; i < 1000; i++) tickLife({ dt: MAX_TICK_S, swimming: false, swimMetres: 0 });
+    damageLife(500, 'shark');
+    expect(eatFromBag('fish')).toBe('fed');
+    expect(getHarvested('good:fish')).toBe(0);
+    expect(getLife().health).toBe(600);
+    const hunger = getLife().hunger;
     // Cooked meals live under good: keys.
     recordHarvestInBag('', 'good:cooked_egg', 1);
     expect(eatFromBag('cooked_egg')).toBe('fed');

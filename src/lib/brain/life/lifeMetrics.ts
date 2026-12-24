@@ -74,7 +74,7 @@ export const SHARK_BITE_DAMAGE = 200;
 export const DRAGON_STRIKE_DAMAGE = 350;
 
 // ── Food ──────────────────────────────────────────────────────────────────
-/** Hunger a cooked meal restores. Raw food does not satisfy hunger. */
+/** Hunger a cooked meal restores (and as much Health). */
 export const MEAL_HUNGER = {
   cooked_egg: 250,
   cooked_fish: 400,
@@ -83,19 +83,19 @@ export const MEAL_HUNGER = {
 } as const;
 export type MealId = keyof typeof MEAL_HUNGER;
 
-export function isMeal(id: string): id is MealId {
-  return Object.prototype.hasOwnProperty.call(MEAL_HUNGER, id);
-}
+/** What the village bar gives a ghost, free: the way back that is always there. */
+export const GHOST_BAR_MEAL: MealId = 'cooked_fish';
+/** Told to every ghost: how to get a body back. */
+export const GHOST_WAY_BACK = 'Ask at the village bar counter for a free meal, or pick fruit or honey with the free Wooden Bucket and eat it.';
 
-/**
- * What a ghost can eat to be reborn: anything harvested. `food` is the
- * bag's Food material (fruit), the rest are `good:` keys.
- */
-export const GHOST_FOODS = ['food', 'honey', 'fish', 'egg', ...Object.keys(MEAL_HUNGER)] as const;
-export type GhostFoodId = (typeof GHOST_FOODS)[number];
+/** What raw food restores: less than a cooked meal, but no fire needed. `food` is the bag's Food material (fruit). */
+export const RAW_FOOD_POINTS = { food: 60, honey: 120, egg: 80, fish: 100 } as const;
 
-export function isGhostFood(id: string): id is GhostFoodId {
-  return (GHOST_FOODS as readonly string[]).includes(id);
+/** Points of Hunger, and as many of Health, each food restores to the living. A ghost is reborn by any of them. */
+export const FOOD_POINTS: Readonly<Record<string, number>> = { ...RAW_FOOD_POINTS, ...MEAL_HUNGER };
+
+export function isEdible(id: string): boolean {
+  return Object.prototype.hasOwnProperty.call(FOOD_POINTS, id);
 }
 
 // ── State ─────────────────────────────────────────────────────────────────
@@ -232,21 +232,28 @@ export function rebirth(s: LifeState): LifeState {
   return { ...s, health: LIFE_MAX, hunger: LIFE_MAX, stamina: LIFE_MAX, ghost: false };
 }
 
-export type EatOutcome = 'reborn' | 'fed' | 'not-hungry-food' | 'full';
+export type EatOutcome = 'reborn' | 'fed' | 'not-food' | 'full';
 
 /**
- * Eat one harvested item. A ghost is reborn by anything harvested; a living
- * player only fills Hunger with a cooked meal (raw food is for building and
- * rowing). Returns the new state and what happened; the caller spends the
- * item only when the outcome is `reborn` or `fed`.
+ * Eat one item. A ghost is reborn by anything edible; a living player gets
+ * its points in Hunger and as many in Health, so a hurt player can heal on
+ * a full belly. Returns the new state and what happened; the caller spends
+ * the item only when the outcome is `reborn` or `fed`.
  */
 export function eat(s: LifeState, foodId: string): { state: LifeState; outcome: EatOutcome } {
-  if (s.ghost) {
-    return isGhostFood(foodId) ? { state: rebirth(s), outcome: 'reborn' } : { state: s, outcome: 'not-hungry-food' };
-  }
-  if (!isMeal(foodId)) return { state: s, outcome: 'not-hungry-food' };
-  if (s.hunger >= LIFE_MAX - 0.5) return { state: s, outcome: 'full' };
-  return { state: { ...s, hunger: Math.min(LIFE_MAX, s.hunger + MEAL_HUNGER[foodId]) }, outcome: 'fed' };
+  if (!isEdible(foodId)) return { state: s, outcome: 'not-food' };
+  if (s.ghost) return { state: rebirth(s), outcome: 'reborn' };
+  if (isSated(s)) return { state: s, outcome: 'full' };
+  const points = FOOD_POINTS[foodId];
+  return {
+    state: { ...s, hunger: Math.min(LIFE_MAX, s.hunger + points), health: Math.min(LIFE_MAX, s.health + points) },
+    outcome: 'fed',
+  };
+}
+
+/** Belly full and unhurt: eating would do nothing. */
+export function isSated(s: LifeState): boolean {
+  return s.hunger >= LIFE_MAX - 0.5 && s.health >= LIFE_MAX - 0.5;
 }
 
 /** Real seconds of presence until Hunger reaches 0 (0 when already empty). */

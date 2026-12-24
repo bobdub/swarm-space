@@ -28,6 +28,9 @@ import { barOrderProblem, orderAtBar } from '@/lib/pub/barOrders';
 import { getLocalMeshPeerId } from '@/lib/streaming/webrtcSignalingBridge.standalone';
 import { useOnlinePlay } from '@/lib/world/useOnlinePlay';
 import { NO_LOOK } from '@/lib/brain/lookGuard';
+import { useIsGhost } from '@/hooks/useIsGhost';
+import { GHOST_BAR_MEAL } from '@/lib/brain/life/lifeMetrics';
+import { eatServed } from '@/lib/brain/life/lifeStore';
 
 const REFRESH_EVENTS = ['blockchain-transaction', 'reward-pool-update', 'swarm-block-mined', 'peer-gift-outcome'];
 const EMPTY: BarTab = { patrons: [], drinksPoured: 0, takings: 0, orderCount: 0 };
@@ -96,6 +99,7 @@ export function BarMenuPanel({
   // Re-render when the mesh comes or goes: ordering is online play only.
   useOnlinePlay();
   const problem = barOrderProblem(user);
+  const ghost = useIsGhost();
   const { tab, names, ready } = useBarTab();
   const [qty, setQty] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -154,6 +158,20 @@ export function BarMenuPanel({
           <X className="h-4 w-4" />
         </button>
       </div>
+
+      {ghost && (
+        // Never paid for and never on the tab, so it works offline, for guests and with an empty wallet.
+        <div className="mb-3 rounded-xl border border-cyan-300/50 bg-cyan-400/10 p-3" data-testid="ghost-meal">
+          <p className="text-[12px] text-cyan-100">You look a little pale. Have some grilled fish, on the house.</p>
+          <button
+            type="button"
+            onClick={() => { eatServed(GHOST_BAR_MEAL); }}
+            className="mt-2 w-full rounded-full bg-cyan-300 px-3 py-2 text-xs font-bold text-black hover:bg-cyan-200"
+          >
+            Eat and get your body back · free
+          </button>
+        </div>
+      )}
 
       <div className="mb-3 flex gap-1 rounded-full bg-foreground/10 p-0.5 text-[11px] font-semibold uppercase tracking-wide">
         {(['menu', 'tab'] as const).map((v) => (

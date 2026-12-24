@@ -175,7 +175,7 @@ function PendingGhost({ record, selfId, onBuilt }: {
       return;
     }
     if (isGhost()) {
-      setBlocked('Ghosts cannot build. Eat harvested food to be reborn.');
+      setBlocked('Ghosts cannot build. The village bar has a free meal for you.');
       progressRef.current = 0;
       setProgress(0);
       completedRef.current = false;

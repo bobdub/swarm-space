@@ -59,8 +59,8 @@ describe('Eat button', () => {
     expect(getHarvested('good:honey')).toBe(0);
   });
 
-  it('is hidden for raw food while alive, and disabled for a meal on a full belly', () => {
-    const { container } = render(<EatButton foodId="honey" label="honey" held={3} />);
+  it('is hidden for what is not food, and disabled when full and unhurt', () => {
+    const { container } = render(<EatButton foodId="gem" label="gems" held={3} />);
     expect(container.innerHTML).toBe('');
     render(<EatButton foodId="cooked_fish" label="a Grilled Fish" held={1} />);
     expect((screen.getByTestId('eat-cooked_fish') as HTMLButtonElement).disabled).toBe(true);

@@ -7,6 +7,7 @@ import {
   HUNGER_SECONDS,
   LIFE_MAX,
   MEAL_HUNGER,
+  RAW_FOOD_POINTS,
   SHARK_BITE_DAMAGE,
   DRAGON_STRIKE_DAMAGE,
   STAMINA_RECOVER_S,
@@ -115,13 +116,17 @@ describe('life triad: damage, ghost and rebirth', () => {
       expect(res.outcome).toBe('reborn');
       expect(res.state).toMatchObject({ health: LIFE_MAX, hunger: LIFE_MAX, stamina: LIFE_MAX, ghost: false });
     }
-    expect(eat(ghost, 'stone').outcome).toBe('not-hungry-food');
+    expect(eat(ghost, 'stone').outcome).toBe('not-food');
   });
 
-  it('a living player is fed only by cooked meals', () => {
+  it('raw food and cooked meals fill the Hunger and Health of a living player', () => {
     const hungry: LifeState = { ...freshLife(), hunger: 100 };
-    expect(eat(hungry, 'food').outcome).toBe('not-hungry-food');
-    expect(eat(hungry, 'fish').outcome).toBe('not-hungry-food');
+    expect(eat(hungry, 'stone').outcome).toBe('not-food');
+    expect(eat(hungry, 'chicken').outcome).toBe('not-food');
+    expect(eat({ ...hungry, health: 300 }, 'fish').state).toMatchObject({ hunger: 200, health: 400 });
+    // Hurt on a full belly: food still heals.
+    expect(eat({ ...freshLife(), health: 300 }, 'cooked_fish')).toMatchObject({ outcome: 'fed', state: { health: 700, hunger: LIFE_MAX } });
+    for (const raw of Object.values(RAW_FOOD_POINTS)) expect(raw).toBeLessThan(MEAL_HUNGER.cooked_egg);
     expect(eat(hungry, 'cooked_egg').state.hunger).toBe(100 + MEAL_HUNGER.cooked_egg);
     expect(eat(hungry, 'cooked_shark').state.hunger).toBe(900);
     expect(eat({ ...freshLife(), hunger: 900 }, 'cooked_shark').state.hunger).toBe(LIFE_MAX);

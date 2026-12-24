@@ -75,6 +75,8 @@ import { _resetHoneyForTest, HONEY_PER_DAY } from '@/lib/world/honeyStore';
 import { listNatureEvents, _resetNatureEventsForTest } from '@/lib/world/natureEventsStore';
 import { _resetNatureGrowthForTest, fruitAt, FRUIT_PER_TREE, TREE_GROW_MS, TREE_LIFE_MS } from '@/lib/brain/nature/natureGrowth';
 
+import { _resetLifeForTest, bindLifeUser, damageLife, eatFromBag, isGhost } from '@/lib/brain/life/lifeStore';
+
 const AXE = 'tool_axe_stone';
 const BUCKET = 'tool_bucket_wood';
 
@@ -209,6 +211,17 @@ describe('honey, fruit and young trees', () => {
     vi.setSystemTime(new Date(2026, 10, 21, 9, 0));
     expect(await applyToolToTarget(BUCKET, hive)).toBe(true);
     expect(getHarvested('good:honey')).toBe(HONEY_PER_DAY * 2);
+  });
+
+  it('a ghost with nothing takes honey with the bucket, eats it and is reborn', async () => {
+    vi.setSystemTime(new Date(2026, 10, 20, 9, 0));
+    _resetLifeForTest();
+    bindLifeUser('ghost-gatherer');
+    damageLife(5000, 'volcano');
+    expect(await applyToolToTarget(AXE, nature('tree-1', 'tree'))).toBe(false);
+    expect(await applyToolToTarget(BUCKET, nature('hive-0', 'hive'))).toBe(true);
+    expect(eatFromBag('honey')).toBe('reborn');
+    expect(isGhost()).toBe(false);
   });
 
   it('no honey while the bees are still building', async () => {
