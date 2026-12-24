@@ -26,13 +26,18 @@ export interface DigSpot {
   cz: number;
 }
 
+/** The middle of a land block, where its hole is, as an Earth-local unit normal. */
+export function blockPitNormal(cx: number, cz: number): Vec3 {
+  const p = tangentToSurfaceLocal((cx + 0.5) * PLOT_CELL, (cz + 0.5) * PLOT_CELL);
+  const l = Math.hypot(p[0], p[1], p[2]) || 1;
+  return [p[0] / l, p[1] / l, p[2] / l];
+}
+
 /** The hole belonging to the land block under an Earth-local direction. */
 export function digSpotAt(localNormal: Vec3): DigSpot {
   const t = normalToTangent(localNormal);
   const { cx, cz } = tangentToCell(t.tx, t.tz);
-  const p = tangentToSurfaceLocal((cx + 0.5) * PLOT_CELL, (cz + 0.5) * PLOT_CELL);
-  const l = Math.hypot(p[0], p[1], p[2]) || 1;
-  return { cellKey: `block:${cx}:${cz}`, normal: [p[0] / l, p[1] / l, p[2] / l], cx, cz };
+  return { cellKey: `block:${cx}:${cz}`, normal: blockPitNormal(cx, cz), cx, cz };
 }
 
 /**

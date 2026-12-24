@@ -74,6 +74,7 @@ import {
   mergeLandClaims,
   type LandClaim,
 } from '@/lib/world/landClaimsStore';
+import { acceptPeerPits, listSharedPits, startSharingPits } from '@/lib/world/sharedPits';
 import { networkNow } from '@/lib/time/networkClock';
 import { installLandClaimRules } from '@/lib/world/boundaryMarker';
 import {
@@ -118,6 +119,10 @@ const LAND_SYNC_REQUEST = 'land:claims:sync-request';
 const LAND_SYNC_RESPONSE = 'land:claims:sync-response';
 /** Land claims are backfilled in pages so one message never gets huge. */
 const LAND_SYNC_PAGE = 500;
+const PIT_CHANNEL = 'land:pit';
+const PIT_SYNC_REQUEST = 'land:pits:sync-request';
+const PIT_SYNC_RESPONSE = 'land:pits:sync-response';
+const PIT_SYNC_PAGE = 300;
 /** How often every connected peer is asked again for its nature events. */
 const NATURE_RESYNC_MS = 2 * 60_000;
 /** How often we look for peers we haven't backfilled from yet. */
@@ -221,6 +226,10 @@ export function bootPlacementGossipBridge(): void {
     // Land: signed single-block claims, so every peer agrees who owns what.
     attachLandClaimGossip((claim: LandClaim) => {
       try { mesh!.broadcast(LAND_CLAIM_CHANNEL, claim); } catch { /* noop */ }
+    });
+    // Holes: dug by the land's owner and signed, so everyone sees them.
+    startSharingPits((pit) => {
+      try { mesh!.broadcast(PIT_CHANNEL, pit); } catch { /* noop */ }
     });
 
 
@@ -396,6 +405,19 @@ export function bootPlacementGossipBridge(): void {
       void mergeLandClaims(payload).catch(() => 0);
     });
 
+    // ── Dug holes: live gossip + newcomer backfill ──────────────────
+    const takePits = (_peerId: string, payload: unknown) => { void acceptPeerPits(payload).catch(() => 0); };
+    mesh.onMessage(PIT_CHANNEL, takePits);
+    mesh.onMessage(PIT_SYNC_RESPONSE, takePits);
+    mesh.onMessage(PIT_SYNC_REQUEST, (peerId) => {
+      try {
+        const list = listSharedPits();
+        for (let i = 0; i < list.length; i += PIT_SYNC_PAGE) {
+          void mesh!.send(PIT_SYNC_RESPONSE, peerId, list.slice(i, i + PIT_SYNC_PAGE));
+        }
+      } catch { /* noop */ }
+    });
+
     // ── Backfill: main-Brain lobby placements only ──────────────────
     mesh.onMessage(SYNC_REQUEST_CHANNEL, (peerId) => {
       try {
@@ -441,6 +463,7 @@ export function bootPlacementGossipBridge(): void {
           void mesh!.send(NATURE_SYNC_REQUEST, id, {});
           void mesh!.send(FIRE_SYNC_REQUEST, id, {});
           void mesh!.send(LAND_SYNC_REQUEST, id, {});
+          void mesh!.send(PIT_SYNC_REQUEST, id, {});
           void mesh!.send(TOOL_FATE_SYNC_REQUEST, id, {});
         }
       } catch { /* noop */ }
@@ -457,11 +480,12 @@ export function bootPlacementGossipBridge(): void {
           void mesh!.send(NATURE_SYNC_REQUEST, id, {});
           void mesh!.send(FIRE_SYNC_REQUEST, id, {});
           void mesh!.send(LAND_SYNC_REQUEST, id, {});
+          void mesh!.send(PIT_SYNC_REQUEST, id, {});
           void mesh!.send(TOOL_FATE_SYNC_REQUEST, id, {});
         }
       } catch { /* noop */ }
     }, NATURE_RESYNC_MS);
 
-    console.log('[placementBridge] mesh gossip wired (placements + backfill + forged tools + pub tables + land claims + dropped-tool fates)');
+    console.log('[placementBridge] mesh gossip wired (placements + backfill + forged tools + pub tables + land claims + dug holes + dropped-tool fates)');
   })();
 }
