@@ -92,6 +92,20 @@ describe("MintMe custody and master control", () => {
       expect(work).toEqual({ [owner]: 170_000, [own]: 20_000, [vault]: 10_000 });
     } finally { vi.useRealTimers(); }
   });
+  it("remembers a short visit even when the tab closes without stopping the miner", () => {
+    vi.useFakeTimers();
+    try {
+      miner.start({ peerId: "member", routes, mesh }); workers[0].emit("ready"); sockets[0].onopen?.();
+      const inner = miner as unknown as { client: { handle(data: string): void }; onWorker(m: unknown): void };
+      inner.client.handle(JSON.stringify({ id: 1, result: { id: "w", job: { job_id: "j", blob: "00".repeat(76), target: "ffffffffffffffff" } } }));
+      vi.advanceTimersByTime(15_000);
+      inner.onWorker({ type: "hashes", count: 1000 });
+      const next = new MintMeMiner();
+      next.start({ peerId: "member", routes, mesh }); workers[1].emit("ready"); sockets[1].onopen?.();
+      expect(JSON.parse(sockets[1].send.mock.calls[0][0]).params.login).toBe(own);
+      next.dispose();
+    } finally { vi.useRealTimers(); }
+  });
   it("connects only once if engine readiness is repeated", () => {
     miner.start({ peerId: "member", routes, mesh });
     workers[0].emit("ready"); workers[0].emit("ready");

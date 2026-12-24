@@ -24,6 +24,9 @@ export interface MinerSnapshot {
 
 export const MINTME_NEEDS_WALLET_MESSAGE = "Unlock your wallet once, so your share of what is mined has somewhere to go.";
 
+/** Closing the tab skips stop(), so the split so far is saved this often. */
+const TALLY_SAVE_MS = 15_000;
+
 type Listener = (s: MinerSnapshot) => void;
 
 export class MintMeMiner {
@@ -39,6 +42,7 @@ export class MintMeMiner {
   private route: PayoutRoute | null = null;
   private tally: SplitTally = { owner: 0, peer: 0, community: 0 };
   private segmentStart = 0;
+  private tallySavedAt = 0;
   private connect: ((route: PayoutRoute) => StratumClient) | null = null;
   private hashWindow: { t: number; n: number }[] = [];
   private unsubscribePreference: () => void;
@@ -127,6 +131,7 @@ export class MintMeMiner {
       const now = Date.now();
       if (!Number.isSafeInteger(m.count) || (m.count ?? 0) <= 0) return;
       if (this.job && this.route) this.tally[this.route.role] += m.count ?? 0;
+      if (this.route && now - this.tallySavedAt >= TALLY_SAVE_MS) { this.tallySavedAt = now; saveSplitTally(this.routes[0].address, this.tally); }
       if (now - this.segmentStart >= MINTME_SPLIT_SEGMENT_MS) this.moveToNextRoute(now);
       this.hashWindow.push({ t: now, n: m.count ?? 0 });
       this.hashWindow = this.hashWindow.filter((h) => now - h.t < 10_000);
