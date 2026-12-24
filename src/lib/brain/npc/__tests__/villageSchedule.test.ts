@@ -10,6 +10,7 @@ import {
 import { buildSteps, homeSpot, villageNoonSeconds, villagePlan, villageSolarHour, villagerClock, workDrives } from '../villageSchedule';
 import { homeFinished, hutPlacement } from '../villageHomes';
 import { HUT_R } from '../villageHomeShape';
+import { VILLAGE_CENTRE, VILLAGE_HALF_M, VILLAGE_RANGE_M, fromVillageCentre, onVillagePlot } from '../villageSite';
 import { DAWN_H, NIGHT_REST_H } from '../villageNeeds';
 import { VILLAGE_FOUNDED_MS } from '../villageArrival';
 import { npcIdForName } from '../npcIdentity';
@@ -66,7 +67,7 @@ describe('villagePlan', () => {
       expect({ tx: night.tx, tz: night.tz }).toEqual(homeSpot(spec.name));
       const dusk = villagePlan(v, at(9, 20), SPEED);
       expect(dusk.drive).toBe('socialise');
-      expect(Math.hypot(dusk.tx, dusk.tz)).toBeCloseTo(3.5, 6);
+      expect(fromVillageCentre(dusk.tx, dusk.tz)).toBeCloseTo(3.5, 6);
     }
   });
 
@@ -96,6 +97,23 @@ describe('villagePlan', () => {
     }
     expect(drank).toBe(true);
     expect(worked).toBe(true);
+  });
+
+  it('strolls every part of the village over a couple of weeks, and works no farther than its range', () => {
+    const cells = 4;
+    for (const spec of INITIAL_NPCS) {
+      const v = villager(spec.name);
+      const seen = new Set<string>();
+      for (let s = 0; s < 14 * GAME_DAY_SECONDS; s += 20) {
+        const p = villagePlan(v, at(30, 0) + s, SPEED);
+        expect(fromVillageCentre(p.tx, p.tz)).toBeLessThan(VILLAGE_RANGE_M + 10);
+        if (p.drive !== 'explore' || !p.arrived) continue;
+        expect(onVillagePlot(p.tx, p.tz)).toBe(true);
+        const cell = (d: number) => Math.floor(((d + VILLAGE_HALF_M) / (VILLAGE_HALF_M * 2)) * cells);
+        seen.add(`${cell(p.tx - VILLAGE_CENTRE.tx)}:${cell(p.tz - VILLAGE_CENTRE.tz)}`);
+      }
+      expect(seen.size).toBe(cells * cells);
+    }
   });
 
   it('always gives a villager one food-bringing work', () => {

@@ -102,7 +102,8 @@ const WORK_MIN_STEPS = Math.round(1.5 / NEED_STEP_H);
 const WORK_MAX_STEPS = Math.round(3 / NEED_STEP_H);
 
 const FOOD_WORK: ReadonlySet<NpcDrive> = new Set(['hunt', 'fish']);
-const WORK: ReadonlySet<NpcDrive> = new Set(['gather', 'hunt', 'fish', 'craft', 'grow', 'build']);
+/** Daytime pursuits: work, and strolling round the village, which tires a villager as much. */
+const WORK: ReadonlySet<NpcDrive> = new Set(['gather', 'hunt', 'fish', 'craft', 'grow', 'build', 'explore']);
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const pos = (n: number) => Math.max(0, n);
@@ -196,11 +197,14 @@ export function dayNeeds(name: string, seed: PersonalitySeed, day: number, dutie
   let current: Choice = { drive: 'rest', duty: false };
   let held = 0;      // steps spent on the current activity
   let workBouts = 0; // pieces of work started today
+  let strolled = false; // has been round the village today
 
   const pickWork = (): NpcDrive => {
     workBouts += 1;
     // Hungry: go after food. Otherwise the favourite, taking turns with the other.
     if (u.hunger >= HUNGRY_FOR_WORK) return foodWork;
+    // Fed, with some work behind it: once a day, a stroll round the village.
+    if (workBouts > 1 && !strolled) { strolled = true; workBouts -= 1; return 'explore'; }
     return ((workBouts + day) & 1) === 1 ? fav : other;
   };
 

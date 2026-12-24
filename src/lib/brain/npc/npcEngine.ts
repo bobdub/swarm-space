@@ -17,6 +17,7 @@ import { buildNpcBodyGraph } from './npcBody';
 import { initChemistry, clearChemistry } from './npcChemistry';
 import { resolveLocalAnchorId } from './localAnchor';
 import { npcIdForName } from './npcIdentity';
+import { VILLAGE_CENTRE } from './villageSite';
 import {
   isSeedUnique,
   register,
@@ -37,7 +38,7 @@ function seedOffset(id: string): { tx: number; tz: number } {
   }
   const a = ((h >>> 0) / 0x100000000) * Math.PI * 2;
   const r = 6 + (((h >>> 16) & 0xffff) / 0xffff) * 6;
-  return { tx: Math.cos(a) * r, tz: Math.sin(a) * r };
+  return { tx: VILLAGE_CENTRE.tx + Math.cos(a) * r, tz: VILLAGE_CENTRE.tz + Math.sin(a) * r };
 }
 
 function syncNpcBlocks(npc: Npc): void {
@@ -93,6 +94,8 @@ export interface SpawnArgs {
   ageYears?: number;
   /** Original birth time (ISO), when restoring a saved villager. */
   bornAt?: string;
+  /** Home plot it already had, when restoring a saved villager. */
+  homePlot?: number;
 }
 
 export type SpawnResult =
@@ -130,6 +133,7 @@ export function spawnNpc(args: SpawnArgs): SpawnResult {
       ? args.ageYears
       : 0,
     bornAt: args.bornAt ?? new Date().toISOString(),
+    homePlot: args.homePlot,
   };
 
   const result = register(npc);
