@@ -4,7 +4,7 @@ vi.mock('@/lib/time/networkClock', () => ({ networkNow: () => Date.now() }));
 
 import { EARTH_RADIUS, GAME_DAY_SECONDS, SHARED_VILLAGE_ISLAND_ANCHOR, getEarthLocalSiteFrame } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
-import { BEACH_TOP_M } from '@/lib/brain/beach';
+import { TIDE_MAX_M } from '@/lib/brain/sea/seaSurface';
 import { wildPatch, wildPatchesNear } from '@/lib/brain/nature/wildLand';
 import { BAR_FORWARD_M, BAR_HALF_D_M, BAR_HALF_W_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
@@ -30,16 +30,16 @@ const inBar = (x: number, z: number, pad = 0) =>
   Math.abs(x - BAR_RIGHT_M) < BAR_HALF_W_M + pad && Math.abs(z - BAR_FORWARD_M) < BAR_HALF_D_M + pad;
 
 describe('the village quarter', () => {
-  it('stands every home on the village plot, on dry level ground, far from the bar', () => {
+  it('stands every home on the village plot, well above the tide, far from the bar', () => {
     const frame = getEarthLocalSiteFrame(SHARED_VILLAGE_ISLAND_ANCHOR);
     const huts = homeHutSpots();
     expect(huts.length).toBe(homePlots().length);
     for (const h of huts) {
       expect(onVillagePlot(h.x, h.z, -HUT_ROOF_R)).toBe(true);          // eaves and all inside the fence
-      expect(inBar(h.x, h.z, 50)).toBe(false);                          // well away from the bar
+      expect(inBar(h.x, h.z, 55)).toBe(false);                          // well away from the bar
       const v = [0, 1, 2].map((i) => frame.normal[i] * EARTH_RADIUS + frame.right[i] * h.x + frame.forward[i] * h.z);
       const r = Math.hypot(v[0], v[1], v[2]);
-      expect(groundElevationAt([v[0] / r, v[1] / r, v[2] / r])).toBeGreaterThan(BEACH_TOP_M);
+      expect(groundElevationAt([v[0] / r, v[1] / r, v[2] / r])).toBeGreaterThan(TIDE_MAX_M + 1.5);
     }
   });
 

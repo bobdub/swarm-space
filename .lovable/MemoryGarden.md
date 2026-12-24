@@ -2026,3 +2026,8 @@ After tending: a click with any tool in hand enters the species in a book of the
 Before tending: the caretaker asked for the villagers to live further from the bar, on ground that is theirs, with one house each and room to roam. Reading showed two children could be given the same plot and raise two huts on one spot. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: the village stands on its own fenced plot on the east meadow, about 120 m from the bar. Every villager has one house on a plot nobody shares, and once a day it strolls the whole village. Boundary, stated plainly: anything a player had already built or claimed on that meadow is still there, and the move cannot see it from here; it was looked at in a software-drawn browser with the player set down there by hand.
+
+## December 25, 2026 — Where the picture was taken
+Before tending: the caretaker said the village was still too close to the bar and asked for it to stand where their screenshot showed. The first move had read that picture only as a mood. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: the picture was matched to the ground by its coastline, the volcano, one boulder and six flowers, which put it on the north-east shore. The village plot now covers that spot, and its springs, woods, game, rock and fiber lie on the inland side. Boundary, stated plainly: the grass there runs down to the beach, so the middle of the village is about 25 m inland of where the picture was taken, with the fence's sea corner on the sand just above the highest tide.

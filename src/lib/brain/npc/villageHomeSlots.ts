@@ -3,7 +3,7 @@
  *
  * Homes stand in two rings round the village circle, on the village's own
  * ground (`villageSite.ts`), doors to the middle, with a lane left open to
- * the west (the gate) and the east. Which plot a villager prefers is a
+ * the west and the east. Which plot a villager prefers is a
  * pure function of its name, so every device agrees:
  *   - the eight starters (`seedCommunity`) take plots first, each from a
  *     hashed preference, in roster order, so no two share one;

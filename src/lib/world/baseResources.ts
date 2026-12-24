@@ -12,8 +12,8 @@
  */
 
 /**
- * water / wood / animal feed the village. stone (the biome's boulders)
- * and fiber (its grass) are where crafters make home-building materials;
+ * water / wood / animal feed the village. stone and fiber are where
+ * crafters make home-building materials;
  * clay and dirt are dug beside each villager's own home, so they have no
  * shared site (see `villageSchedule.ts`).
  */
@@ -35,8 +35,6 @@ export interface ResourceSite {
   regrowSeconds: number;
 }
 
-import { SHARED_VILLAGE_ISLAND_ANCHOR } from '@/lib/brain/earth';
-import { defaultBiomeLayout } from '@/lib/brain/nature/biomeLayout';
 import { VILLAGE_CENTRE } from '@/lib/brain/npc/villageSite';
 
 const SEED_DEFAULT = 'swarm-shared-village/base-resources/v1';
@@ -68,17 +66,22 @@ const CLUSTERS: ClusterSpec[] = [
   { kind: 'water',  count: 3, rMin: 42, rMax: 48, yieldMax: 12, regrowSeconds: 6 },
   { kind: 'wood',   count: 5, rMin: 42, rMax: 52, yieldMax: 6,  regrowSeconds: 25 },
   { kind: 'animal', count: 4, rMin: 43, rMax: 52, yieldMax: 3,  regrowSeconds: 40 },
+  { kind: 'stone',  count: 5, rMin: 42, rMax: 52, yieldMax: 8,  regrowSeconds: 30 },
+  { kind: 'fiber',  count: 8, rMin: 42, rMax: 52, yieldMax: 4,  regrowSeconds: 20 },
 ];
 
-/** Crafting yield of a biome boulder / grass blade before it needs to regrow. */
-const STONE_SITE = { yieldMax: 8, regrowSeconds: 30 };
-const FIBER_SITE = { yieldMax: 4, regrowSeconds: 20 };
+/**
+ * The village stands on the shore, so its sites lie on the island side of
+ * it: within this arc (radians) round the way inland (south-west).
+ */
+const INLAND_ANGLE = (5 * Math.PI) / 4;
+const INLAND_ARC = (170 * Math.PI) / 180;
 
 let _sites: ResourceSite[] | null = null;
 
 /**
- * The springs, woods and game (water / wood / animal) alone, in a band
- * just outside the village's homes: a pure function of the seed.
+ * The village's springs, woods, game, rock and fiber, in a band just
+ * outside its homes on the dry side: a pure function of the seed.
  */
 export function listClusterSites(seed: string = SEED_DEFAULT): ResourceSite[] {
   const out: ResourceSite[] = [];
@@ -86,39 +89,26 @@ export function listClusterSites(seed: string = SEED_DEFAULT): ResourceSite[] {
     for (let i = 0; i < spec.count; i++) {
       const h1 = fnv1a(`${seed}:${spec.kind}:${i}:angle`);
       const h2 = fnv1a(`${seed}:${spec.kind}:${i}:radius`);
-      const angle = unitFrom(h1) * Math.PI * 2;
+      const angle = INLAND_ANGLE + (unitFrom(h1) - 0.5) * INLAND_ARC;
       const radius = spec.rMin + unitFrom(h2) * (spec.rMax - spec.rMin);
-      out.push(site(`${spec.kind}-${i}`, spec.kind,
-        VILLAGE_CENTRE.tx + Math.cos(angle) * radius, VILLAGE_CENTRE.tz + Math.sin(angle) * radius, spec));
+      out.push({
+        id: `${spec.kind}-${i}`,
+        kind: spec.kind,
+        tx: VILLAGE_CENTRE.tx + Math.cos(angle) * radius,
+        tz: VILLAGE_CENTRE.tz + Math.sin(angle) * radius,
+        yieldLeft: spec.yieldMax,
+        yieldMax: spec.yieldMax,
+        lastHarvestedAt: 0,
+        regrowSeconds: spec.regrowSeconds,
+      });
     }
   }
   return out;
 }
 
-function site(
-  id: string,
-  kind: ResourceKind,
-  tx: number,
-  tz: number,
-  spec: { yieldMax: number; regrowSeconds: number },
-): ResourceSite {
-  return { id, kind, tx, tz, yieldLeft: spec.yieldMax, yieldMax: spec.yieldMax, lastHarvestedAt: 0, regrowSeconds: spec.regrowSeconds };
-}
-
-/**
- * Deterministic resource site list (cached): the clusters, then the
- * starter biome's boulders (stone) and grass blades (fiber), where crafters work. Ids of the first clusters never move.
- */
+/** Deterministic resource site list (cached), with each site's live yield. */
 export function listResourceSites(seed: string = SEED_DEFAULT): ResourceSite[] {
-  if (_sites) return _sites;
-  const out = listClusterSites(seed);
-  const biome = defaultBiomeLayout(SHARED_VILLAGE_ISLAND_ANCHOR);
-  biome.stoneSpots.forEach((p, i) => out.push(site(`stone-${i}`, 'stone', p.x, p.z, STONE_SITE)));
-  biome.grassSpots.forEach((p, i) => {
-    out.push(site(`fiber-${i}`, 'fiber', p.x, p.z, FIBER_SITE));
-  });
-  _sites = out;
-  return out;
+  return (_sites ??= listClusterSites(seed));
 }
 
 /** Consume one unit from a site. Returns true iff yield was available. */

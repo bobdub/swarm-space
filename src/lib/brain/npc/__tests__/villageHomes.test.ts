@@ -33,7 +33,10 @@ import { buildStage, homeFinished, homeProgress, hutPlacement } from '../village
 import { homeBodyId } from '../villageHomeBlocks';
 import { HUT_R, HUT_ROOF_R, HUT_SETBACK_M } from '../villageHomeShape';
 import { seedFromString } from '../personalitySeed';
-import { fromVillageCentre } from '../villageSite';
+import { VILLAGE_RANGE_M, fromVillageCentre } from '../villageSite';
+import { BEACH_TOP_M } from '@/lib/brain/beach';
+import { groundElevationAt } from '@/lib/brain/groundHeight';
+import { tangentDirection } from '@/lib/world/landGrid';
 import { INITIAL_NPCS } from '../seedCommunity';
 import { listNpcs, _resetRegistryForTest } from '../npcRegistry';
 import { npcWalkSpeed, startNpcTickScheduler, _resetTickSchedulerForTest } from '../npcTickScheduler';
@@ -117,10 +120,13 @@ describe('home building on the shared clock', () => {
 describe('crafting makes home materials', () => {
   beforeEach(() => { _resetChemistryForTest(); _resetResourceSitesForTest(); });
 
-  it('gathers rock, clay, dirt and fiber from the world, without new sites', () => {
+  it('gathers rock, clay, dirt and fiber from the ground round the village', () => {
     const sites = listResourceSites();
-    expect(sites.filter((s) => s.kind === 'stone').length).toBe(8); // the biome's boulders
-    expect(sites.some((s) => s.kind === 'fiber')).toBe(true);       // its grass
+    // On grass, not out on the beach or in the sea, and within a villager's range.
+    for (const s of sites) {
+      expect(groundElevationAt(tangentDirection(s.tx, s.tz))).toBeGreaterThan(BEACH_TOP_M);
+      expect(fromVillageCentre(s.tx, s.tz)).toBeLessThan(VILLAGE_RANGE_M);
+    }
     const npc = { id: 'npc-t', name: 'T', skills: {} } as unknown as Npc;
     const site = (kind: string) => sites.find((s) => s.kind === kind)!;
     expect(interact(npc, 'craft', site('stone'), new Set(['mine'])).ok).toBe(true);
