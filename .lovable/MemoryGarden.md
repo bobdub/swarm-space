@@ -16,6 +16,14 @@ After tending: each device now fills the three cups in turn, in measured shares,
 commons' cup is counted beside the market's own. Quiet witnesses counted two hundred turns;
 the living pool has yet to pay the first of them.
 
+### December 24, 2026 — Hearths under other skies
+Before tending: let whoever owns a patch of the Moon or a planet raise a roof on it,
+and let that roof turn with its own ground and never fall through to the Earth's.
+
+After tending: a house was placed and raised on the Moon and its door walked through,
+by a quiet witness alone. Walls close up, floors hold, and older travellers see nothing
+rather than something in the wrong place. No two living players have met there yet.
+
 ### December 24, 2026 — What the bench remembers
 Before tending: let what one pair of hands makes in the Lab wait for those who have
 not arrived yet, and let a private room's makings stay in that room.

@@ -94,7 +94,7 @@ import { decodeBoatPresence, deckPointOn, getFleet } from '@/lib/brain/sea/fleet
 import { getLocalMeshPeerId } from '@/lib/streaming/webrtcSignalingBridge.standalone';
 import { moveInput } from '@/lib/brain/moveInput';
 import { BarNameDialog } from '@/components/world/BarNameDialog';
-import { checkStructureHere, worldPointToDir } from '@/lib/world/standingStructures';
+import { checkStructureHere } from '@/lib/world/standingStructures';
 import { wallPanel } from '@/lib/world/structureShape';
 import { SurfaceBar } from '@/components/brain/SurfaceBar';
 import { PubGameLayer } from '@/components/pub/PubGameLayer';
@@ -128,8 +128,8 @@ import {
 import { BLANK_BAR_ID, FIRE_PIT_ID, getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import { FIRE_PIT_DAYS, isOwnGround } from '@/lib/world/firePitLife';
 import { canBuildAtWorldPoint, canClearAtWorldPoint } from '@/lib/world/landPermissions';
-import { offEarthBuildReason } from '@/lib/world/offEarth';
-import { movedPlacementHandle, placementLocalDir, placementWorldPoint } from '@/lib/world/placementController';
+import { isLandWorld, landUnder } from '@/lib/brain/worldGround';
+import { movedPlacementHandle, placementLocalDir, placementTurn, placementWorldPoint } from '@/lib/world/placementController';
 import { ownsPlacement } from '@/lib/world/buildOwnership';
 import { isDev } from '@/lib/world/devRoles';
 import {
@@ -1168,7 +1168,7 @@ function RemoteAvatarLayer({ peers }: { peers: { peerId: string; username: strin
           <GhostTint key={id} ghost={p.ghost === true}>
             <RemoteAvatarBody
               position={pos}
-              footing={seat ? null : carrierOf(id, body?.footing?.id)}
+              footing={seat ? footingById(landUnder(seat).world) : carrierOf(id, body?.footing?.id)}
               pinned={!!seat}
               lying={!!lying}
               movementDirection={lying}
@@ -1496,18 +1496,19 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
-  // Land and blocks belong to the Earth: there is nothing to build on out there yet.
+  // Land and blocks belong to the worlds: there is nothing to build on aboard a ship.
   const { exitBuild } = builder;
   useEffect(() => {
     if (!isBuilding || !selfId) return;
     const physics = getBrainPhysics();
     const look = () => {
-      if (!physics.getBody(selfId)?.footing) return;
+      const held = physics.getBody(selfId)?.footing;
+      if (!held || isLandWorld(held.id)) return;
       off();
       exitBuild();
-      toast.message('Nothing can be built out here yet', { id: 'off-earth-build' });
+      toast.message('Nothing can be built aboard', { id: 'aboard-build' });
     };
-    // Someone else may fly you off the Earth in the middle of building.
+    // Someone else may fly off with you in the middle of building.
     const off = physics.subscribe(look);
     look();
     return off;
@@ -2625,16 +2626,12 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       },
       hitPoint: placementWorldPoint(record),
       localDir: placementLocalDir(record),
-      yaw: record.yaw,
+      world: record.world,
+      yaw: placementTurn(record),
       upOffset: record.upOffset ?? 0,
       onConfirm: async (hit, yaw, _payload, upOffset) => {
         if (isGhost()) {
           toast.message('You are a ghost', { id: 'life-ghost-tool', description: `Ghosts cannot build. ${GHOST_WAY_BACK}` });
-          return;
-        }
-        const away = offEarthBuildReason(selfId);
-        if (away) {
-          toast.error(away);
           return;
         }
         // Land gate — one shared permission check for every mutation.
@@ -2645,8 +2642,9 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
             return;
           }
         }
+        const { world, n: dir } = landUnder(hit);
         const fits = checkStructureHere({
-          prefabId: record.prefabId, dir: worldPointToDir(hit), yaw, actorId: selfId, ignoreId: record.placementId,
+          prefabId: record.prefabId, dir, yaw, actorId: selfId, ignoreId: record.placementId, world,
         });
         if (fits.ok === false) {
           toast.error(fits.reason);
@@ -2742,11 +2740,6 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       // The ghost rides in front of the avatar until it is placed.
       follow: true,
       onConfirm: async (hit, yaw, _payload, upOffset) => {
-        const away = offEarthBuildReason(selfId);
-        if (away) {
-          toast.error(away);
-          return;
-        }
         // Land gate — one shared permission check for every mutation.
         {
           const perm = canBuildAtWorldPoint(hit, selfId);
@@ -2755,7 +2748,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
             return;
           }
         }
-        const fits = checkStructureHere({ prefabId: id, dir: worldPointToDir(hit), yaw, actorId: selfId });
+        const { world, n: localDir } = landUnder(hit);
+        const fits = checkStructureHere({ prefabId: id, dir: localDir, yaw, actorId: selfId, world });
         if (fits.ok === false) {
           toast.error(fits.reason);
           return;
@@ -2763,21 +2757,16 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         // Placing does not raise the piece — it stages a private ghost the
         // owner then builds by press-and-hold. Materials are spent, and
         // the lattice written, only at the end of that hold.
-        const pose = getEarthPose();
-        const dx = hit[0] - pose.center[0];
-        const dy = hit[1] - pose.center[1];
-        const dz = hit[2] - pose.center[2];
-        const r = Math.hypot(dx, dy, dz) || 1;
-        const localDir = quatRotate(pose.invSpinQuat, [dx / r, dy / r, dz / r]);
         stagePendingBuild({
           ownerId: selfId,
           universeKey,
           prefabId: id,
           localDir,
+          world,
           yaw,
           upOffset: upOffset ?? 0,
         });
-        toast(`${prefab.label} ready — walk over and hold to build.`, id === FIRE_PIT_ID && !isOwnGround(localDir, selfId)
+        toast(`${prefab.label} ready — walk over and hold to build.`, id === FIRE_PIT_ID && !isOwnGround(localDir, selfId, world)
           ? { description: `Off your own land it lasts ${FIRE_PIT_DAYS} in-game days.` }
           : undefined);
         builder.selectPrefab(null);

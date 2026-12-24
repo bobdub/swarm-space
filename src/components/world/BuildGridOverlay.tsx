@@ -28,6 +28,8 @@ import {
   BODY_SHELL_RADIUS,
   EARTH_RADIUS,
 } from '@/lib/brain/earth';
+import { groundOver, landUnder, pointToScene, worldRadius } from '@/lib/brain/worldGround';
+import { normalToTangent, tangentDirection } from '@/lib/world/landGrid';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { sampleSurfaceLift } from '@/lib/brain/surfaceProfile';
 import { WALL_PITCH, GRID_RADIUS, WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
@@ -147,6 +149,29 @@ export function BuildGridOverlay({
     const pose = getEarthPose();
     const physics = getBrainPhysics();
     const body = selfId ? physics.getBody(selfId) : undefined;
+
+    // Off the Earth the lines are the land blocks themselves, as they lie on
+    // the ground here: a sheet of them stretches a little towards its edges.
+    const here = body ? landUnder(physics.getBodyRenderPos(selfId!) ?? body.pos, pose) : null;
+    if (here && here.world !== 'earth') {
+      const { world, n } = here;
+      const { tx, tz } = normalToTangent(n, world);
+      const r = groundOver(n, world) + worldRadius(world) + 0.05;
+      const at = (dx: number, dz: number) => {
+        const d = tangentDirection(tx + dx, tz + dz);
+        return tmp.upV.set(...pointToScene([d[0] * r, d[1] * r, d[2] * r], world, pose));
+      };
+      const mid = at(0, 0).clone();
+      tmp.rightV.copy(at(-1, 0)).sub(mid);
+      tmp.fwdV.copy(at(0, 1)).sub(mid);
+      tmp.upV.crossVectors(tmp.fwdV, tmp.rightV);
+      tmp.basis.makeBasis(tmp.rightV, tmp.upV, tmp.fwdV).setPosition(mid);
+      group.matrixAutoUpdate = false;
+      group.matrix.copy(tmp.basis);
+      // On the disk x runs against the grid's right, and y against its forward.
+      (material.uniforms.uCellOffset.value as THREE.Vector2).set(-tx % WALL_PITCH, -tz % WALL_PITCH);
+      return;
+    }
 
     // Lattice-origin frame (Earth-local) — fixed, shared across viewers.
     const refFrame = getEarthLocalSiteFrame(fallbackAnchorPeerId);

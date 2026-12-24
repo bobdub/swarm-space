@@ -18,6 +18,10 @@ import {
   quatRotate,
   type Vec3,
 } from '@/lib/brain/earth';
+import { groundToScene, landUnder, landWorldFrame, pointToScene, type LandWorldId } from '@/lib/brain/worldGround';
+import { toFrame, worldToEarthLocal } from '@/lib/brain/footing';
+import { pieceFrame, pieceTurn, structureFrame } from '@/lib/world/structureFrame';
+import { isStructure } from '@/lib/world/structureShape';
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import { sampleSurfaceLift } from '@/lib/brain/surfaceProfile';
@@ -38,6 +42,8 @@ export interface PlaceAtHitInput {
   localNormal?: Vec3;
   localForward?: Vec3;
   localRight?: Vec3;
+  /** The world the persisted frame is on, when that is not the Earth. Without a frame it is read from `hitPoint`. */
+  world?: LandWorldId;
   /** Skip the placement labour credit (putting a carried tool down is not building). */
   noLabour?: boolean;
 }
@@ -52,14 +58,9 @@ function deriveLocalFrame(hitPoint: Vec3, poseTime = getEarthPoseTime()): {
   normal: Vec3;
   forward: Vec3;
   right: Vec3;
+  world?: LandWorldId;
 } {
-  const pose = getEarthPoseAt(poseTime);
-  const dx = hitPoint[0] - pose.center[0];
-  const dy = hitPoint[1] - pose.center[1];
-  const dz = hitPoint[2] - pose.center[2];
-  const r = Math.hypot(dx, dy, dz) || 1;
-  const localUnit = quatRotate(pose.invSpinQuat, [dx / r, dy / r, dz / r]);
-  const normal: Vec3 = [localUnit[0], localUnit[1], localUnit[2]];
+  const { world, n: normal } = landUnder(hitPoint, getEarthPoseAt(poseTime));
   const ref: Vec3 = Math.abs(normal[1]) < 0.95 ? [0, 1, 0] : [1, 0, 0];
   let rx = ref[1] * normal[2] - ref[2] * normal[1];
   let ry = ref[2] * normal[0] - ref[0] * normal[2];
@@ -69,13 +70,13 @@ function deriveLocalFrame(hitPoint: Vec3, poseTime = getEarthPoseTime()): {
   const fx = normal[1] * rz - normal[2] * ry;
   const fy = normal[2] * rx - normal[0] * rz;
   const fz = normal[0] * ry - normal[1] * rx;
-  return { normal, forward: [fx, fy, fz], right: [rx, ry, rz] };
+  return { normal, forward: [fx, fy, fz], right: [rx, ry, rz], ...(world === 'earth' ? null : { world }) };
 }
 
-/** Derive an Earth-local frame at a world hit and register a synthetic anchor. */
+/** Derive the frame at a scene hit, on whichever world it is, and register a synthetic anchor. */
 export function frameForHit(hitPoint: Vec3, anchorId: string, poseTime = getEarthPoseTime()): void {
   const frame = deriveLocalFrame(hitPoint, poseTime);
-  registerLocalSiteFrame(anchorId, frame.normal, frame.forward, frame.right);
+  registerLocalSiteFrame(anchorId, frame.normal, frame.forward, frame.right, frame.world);
 }
 
 export interface PlacedHandle {
@@ -88,6 +89,8 @@ export interface PlacedHandle {
   localNormal?: Vec3;
   localForward?: Vec3;
   localRight?: Vec3;
+  /** The world it stands on, when that is not the Earth: the `local*` directions are then in that world's own frame. */
+  world?: LandWorldId;
   yaw: number;
   upOffset?: number;
   createdAt: number;
@@ -97,9 +100,12 @@ export function poseTimeFromCreatedAt(createdAt: number): number {
   return Math.max(0, (createdAt - EARTH_EPOCH_MS) / 1000);
 }
 
-type AnchoredPlacement = Pick<PlacedHandle, 'hitPoint' | 'placedAtPoseTime' | 'localNormal'>;
+type AnchoredPlacement = Pick<PlacedHandle, 'hitPoint' | 'placedAtPoseTime' | 'localNormal' | 'world'>;
 
-/** Earth-local direction a placement stands at. Never changes as Earth spins. */
+/** The world a placement stands on. */
+export const placementWorld = (rec: { world?: LandWorldId }): LandWorldId => rec.world ?? 'earth';
+
+/** Direction a placement stands at, in its world's frame (Earth-local on the Earth). Never changes as that world turns. */
 export function placementLocalDir(rec: AnchoredPlacement): Vec3 {
   return rec.localNormal ?? deriveLocalFrame(rec.hitPoint, rec.placedAtPoseTime).normal;
 }
@@ -112,6 +118,8 @@ export function placementLocalDir(rec: AnchoredPlacement): Vec3 {
 export function placementWorldPoint(rec: AnchoredPlacement): Vec3 {
   const dir = placementLocalDir(rec);
   const pose = getEarthPose();
+  const world = placementWorld(rec);
+  if (world !== 'earth') return groundToScene(dir, world, 0, pose);
   const r = STRUCTURE_SHELL_RADIUS + sampleSurfaceLift(dir);
   const wd = quatRotate(pose.spinQuat, dir);
   return [pose.center[0] + wd[0] * r, pose.center[1] + wd[1] * r, pose.center[2] + wd[2] * r];
@@ -131,14 +139,17 @@ export function movedPlacementHandle<T extends PlacedHandle>(
   // Read the hit in the pose the pointer and ghost used, then restate it at
   // the exact pose time that is stored, so the pair always agree.
   const from = getEarthPose();
-  const d: Vec3 = [hit[0] - from.center[0], hit[1] - from.center[1], hit[2] - from.center[2]];
+  const { world, n } = landUnder(hit, from);
+  const c = toFrame(landWorldFrame(world, from), worldToEarthLocal(hit, from));
   const placedAtPoseTime = getEarthPoseTime();
-  const to = getEarthPoseAt(placedAtPoseTime);
-  const w = quatRotate(to.spinQuat, quatRotate(from.invSpinQuat, d));
-  const hitPoint: Vec3 = [to.center[0] + w[0], to.center[1] + w[1], to.center[2] + w[2]];
+  const hitPoint = pointToScene(c, world, getEarthPoseAt(placedAtPoseTime));
+  const { world: _was, ...rest } = rec;
+  if (world !== 'earth') {
+    return { ...rest, ...standingFrame(rec.prefabId, n, yaw, world), hitPoint, placedAtPoseTime, upOffset } as unknown as T;
+  }
   const frame = deriveLocalFrame(hitPoint, placedAtPoseTime);
   return {
-    ...rec,
+    ...rest,
     hitPoint,
     placedAtPoseTime,
     localNormal: frame.normal,
@@ -146,6 +157,20 @@ export function movedPlacementHandle<T extends PlacedHandle>(
     localRight: frame.right,
     yaw,
     upOffset,
+  } as unknown as T;
+}
+
+/** The turn a player gave a placement, to go on from when it is moved. */
+export const placementTurn = (rec: PlacedHandle): number =>
+  (isStructure(rec.prefabId) ? rec.yaw : pieceTurn(rec));
+
+/** The frame and yaw to save for a piece or building put down at `dir`, the player's turn being `yaw`. */
+export function standingFrame(prefabId: string, dir: Vec3, yaw: number, world: LandWorldId) {
+  const { frame, yaw: saved } = isStructure(prefabId)
+    ? { frame: structureFrame(dir, 0, world), yaw } : pieceFrame(dir, yaw, world);
+  return {
+    localNormal: frame.normal, localForward: frame.forward, localRight: frame.right, yaw: saved,
+    ...(world === 'earth' ? null : { world }),
   };
 }
 
@@ -168,9 +193,10 @@ export function placePrefabAtHit(input: PlaceAtHitInput): PlacedHandle | null {
         normal: input.localNormal,
         forward: input.localForward,
         right: input.localRight,
+        world: input.world,
       }
     : deriveLocalFrame(input.hitPoint, placedAtPoseTime);
-  registerLocalSiteFrame(anchorId, frame.normal, frame.forward, frame.right);
+  registerLocalSiteFrame(anchorId, frame.normal, frame.forward, frame.right, frame.world);
 
   const block = getBuilderBlockEngine().placeBlock({
     id: placementId,
@@ -214,6 +240,7 @@ export function placePrefabAtHit(input: PlaceAtHitInput): PlacedHandle | null {
     localNormal: frame.normal,
     localForward: frame.forward,
     localRight: frame.right,
+    ...(frame.world && frame.world !== 'earth' ? { world: frame.world } : null),
     yaw: input.yaw ?? 0,
     upOffset: input.upOffset ?? 0,
     createdAt: Date.now(),

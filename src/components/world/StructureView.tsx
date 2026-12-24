@@ -14,7 +14,6 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
-import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { registerLocalSiteFrame, type Vec3 } from '@/lib/brain/earth';
 import { registerClearedGround } from '@/lib/brain/nature/clearedGround';
 import { registerDeckSurface } from '@/lib/brain/sea/deckSupport';
@@ -27,6 +26,7 @@ import { NameSign } from '@/components/world/NameSign';
 import { WallPostBillboard } from '@/components/world/WallPostBillboard';
 import { isPostUnsupported } from '@/lib/content/unsupportedPostsStore';
 import { buildingWallPostId, hungPicture } from '@/lib/world/wallDecorations';
+import { groundOver } from '@/lib/brain/worldGround';
 import { placementLocalDir } from '@/lib/world/placementController';
 import type { PlacementRecord } from '@/lib/world/worldPlacementsStore';
 import { structureDeck } from '@/lib/world/structureDeck';
@@ -63,10 +63,10 @@ interface StructureViewProps {
 export function useStructureSite(record: PlacementRecord) {
   const shape = buildingShape(record.prefabId);
   const n = placementLocalDir(record);
-  const key = `${n.join()}|${record.yaw}|${record.prefabId}`;
+  const key = `${n.join()}|${record.yaw}|${record.prefabId}|${record.world ?? ''}`;
   return useMemo(() => {
     if (!shape) return null;
-    const frame = structureFrame(n, record.yaw ?? 0);
+    const frame = structureFrame(n, record.yaw ?? 0, record.world);
     const fit = fitToGround(frame, shape);
     return { shape, frame, fit, floorY: fit.floor - fit.centre };
     // `key` names everything the site depends on; `n` is a new array each render.
@@ -80,7 +80,8 @@ export function StructureView({ record, selfId, selectedSlot, onPickPanel, hangi
     if (!site) return;
     const { frame, shape, fit } = site;
     const offDeck = registerDeckSurface(structureDeck(`structure:${record.placementId}`, frame, shape, fit));
-    const offGround = registerClearedGround((n, m) => {
+    // Only the Earth grows anything to clear.
+    const offGround = frame.world ? () => {} : registerClearedGround((n, m) => {
       const at = normalToSite(frame, n);
       return !!at && Math.abs(at.r) < shape.halfW + m && Math.abs(at.f) < shape.halfD + m;
     });
@@ -363,15 +364,15 @@ function BarPieces({ record, frame, shape, fit }: {
   useBarFurnitureAnchors(pieces, id);
   const activeTableId = useActiveTableId();
   useEffect(() => {
-    registerLocalSiteFrame(anchor, frame.normal, frame.forward, frame.right);
+    registerLocalSiteFrame(anchor, frame.normal, frame.forward, frame.right, frame.world);
     const engine = getBuilderBlockEngine();
     for (const f of pieces) {
-      const ground = groundElevationAt(siteToNormal(frame, f.rightOffset, f.forwardOffset) as Vec3);
+      const ground = groundOver(siteToNormal(frame, f.rightOffset, f.forwardOffset), frame.world ?? 'earth');
       engine.placeBlock({
         id: f.blockId, kind: f.kind, anchorPeerId: anchor,
         rightOffset: f.rightOffset, forwardOffset: f.forwardOffset,
         // Stand on the bar's floor, whatever the ground does under it.
-        upOffset: fit.floor + floorBulge(f.rightOffset, f.forwardOffset) - ground + f.upOffset,
+        upOffset: fit.floor + floorBulge(f.rightOffset, f.forwardOffset, frame.radius) - ground + f.upOffset,
         mass: f.mass, basin: f.basin,
         // The counter is solid through the bar's own deck.
         meta: f.kind === 'bar-counter' ? { ...f.meta, solidRadius: 0 } : f.meta,

@@ -21,6 +21,7 @@
 import { writePinTemplate, idx3, FIELD3D_AXES, type Field3D } from '../uqrc/field3D';
 import { setIslandProvider, snapToLand } from './surfaceProfile';
 import { networkNow } from '../time/networkClock';
+import type { LandWorldId } from './worldGround';
 
 /**
  * ── WORLD_SCALE — single source of truth for sim-unit ↔ metre ratio ──
@@ -617,7 +618,15 @@ export function earthLocalToWorld(
  * by sampling the deterministic `spawnOnEarth` direction at identity-spin
  * pose, then stripping the centre offset.
  */
-const _localFrameCache = new Map<string, { normal: Vec3; forward: Vec3; right: Vec3 }>();
+const _localFrameCache = new Map<string, SiteFrame>();
+
+export interface SiteFrame {
+  normal: Vec3;
+  forward: Vec3;
+  right: Vec3;
+  /** The world it is on, when that is not the Earth: the directions are then in that world's own frame (`worldGround.ts`). */
+  world?: LandWorldId;
+}
 
 /**
  * Phase 5 — register a precomputed Earth-local site frame for a synthetic
@@ -632,8 +641,9 @@ export function registerLocalSiteFrame(
   normal: Vec3,
   forward: Vec3,
   right: Vec3,
+  world?: LandWorldId,
 ): void {
-  _localFrameCache.set(anchorId, { normal, forward, right });
+  _localFrameCache.set(anchorId, { normal, forward, right, ...(world && world !== 'earth' ? { world } : null) });
 }
 
 /**
@@ -664,11 +674,7 @@ setIslandProvider(
   EARTH_RADIUS,
 );
 
-export function getEarthLocalSiteFrame(anchorId: string): {
-  normal: Vec3;
-  forward: Vec3;
-  right: Vec3;
-} {
+export function getEarthLocalSiteFrame(anchorId: string): SiteFrame {
   const cached = _localFrameCache.get(anchorId);
   if (cached) return cached;
   const zeroPose: EarthPose = {

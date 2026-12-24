@@ -109,7 +109,8 @@ export function getMapLandmarks(now = Date.now()): MapLandmark[] {
   }));
 
   attempt(() => {
-    const blocks = getBuilderBlockEngine().listBlocks();
+    // This is the Earth's map.
+    const blocks = getBuilderBlockEngine().listBlocks((b) => !getEarthLocalSiteFrame(b.anchorPeerId).world);
     // The bar is many pieces; show one icon at the middle of its counters.
     const counters = blocks.filter((b) => b.kind === 'bar-counter');
     // Players build bars too: one icon each, by the site their pieces stand on.

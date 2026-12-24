@@ -6,6 +6,7 @@
  * assert exactly what the overlay draws.
  */
 
+import { drawnGroundRadius, landUnder } from '@/lib/brain/worldGround';
 import {
   EARTH_RADIUS,
   EYE_LIFT,
@@ -33,6 +34,8 @@ export function groundRadiusAt(world: [number, number, number]): number {
 
 /** Body-centre height above the local ground, in metres. */
 export function baseHeight(world: [number, number, number]): number {
+  const under = landUnder(world);
+  if (under.world !== 'earth') return under.r - drawnGroundRadius(under.n, under.world);
   const pose = getEarthPose();
   const r = Math.hypot(
     world[0] - pose.center[0],

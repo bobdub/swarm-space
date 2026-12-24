@@ -6,6 +6,7 @@
  */
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { getCurrentUser } from '@/lib/auth';
+import { isLandWorld } from '@/lib/brain/worldGround';
 import { buildOwnerId, ownsPlacement } from '@/lib/world/buildOwnership';
 import {
   placePrefabAtHit,
@@ -164,6 +165,7 @@ function replayPlacement(rec: PlacementRecord, opts: { force?: boolean } = {}): 
       localNormal: rec.localNormal,
       localForward: rec.localForward,
       localRight: rec.localRight,
+      world: rec.world,
       yaw: rec.yaw,
       upOffset: rec.upOffset ?? 0,
       placementId: rec.placementId,
@@ -416,7 +418,12 @@ function flushNotify(): void {
 const pitsAside = new Map<string, PlacementRecord>();
 const MAX_PITS_ASIDE = 500;
 
+const isDirection = (v: unknown): boolean =>
+  Array.isArray(v) && v.length === 3 && v.every(Number.isFinite) && Math.abs(Math.hypot(...v) - 1) < 1e-3;
+
 function ingest(rec: PlacementRecord, opts: { replay?: boolean } = {}): void {
+  // On a world this version does not know, or without the frame that says where.
+  if (rec.world !== undefined && (!isLandWorld(rec.world) || ![rec.localNormal, rec.localForward, rec.localRight].every(isDirection))) return;
   if (isTombstoned(rec)) return;
   const existing = records.get(rec.placementId);
   // Our own copy stands, unless the building was sold with its land: then its new owner's does.
@@ -452,6 +459,7 @@ function ingest(rec: PlacementRecord, opts: { replay?: boolean } = {}): void {
     const changed = !existing
       || existing.prefabId !== rec.prefabId
       || existing.yaw !== rec.yaw
+      || existing.world !== rec.world
       || (existing.upOffset ?? 0) !== (rec.upOffset ?? 0)
       || existing.hitPoint.some((value, index) => Math.abs(value - rec.hitPoint[index]) > 0.001);
     replayPlacement(rec, { force: opts.replay || changed });
@@ -522,7 +530,9 @@ export async function updateLocalPlacement(handle: PlacedHandle): Promise<Placem
   // the OLD spot and the "move" would visibly snap back. Drop the
   // cached frame so placePrefabAtHit recomputes a fresh Earth-local
   // frame from the new hit and we persist that.
+  // Off the Earth the handle brings its new frame, turn and all.
   const refreshed = placePrefabAtHit({
+    ...(handle.world ? { world: handle.world, localNormal: handle.localNormal, localForward: handle.localForward, localRight: handle.localRight } : null),
     hitPoint: handle.hitPoint,
     prefabId: handle.prefabId,
     actorId,
