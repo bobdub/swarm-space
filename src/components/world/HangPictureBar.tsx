@@ -18,7 +18,7 @@ export function HangPictureBar() {
     <div className="pointer-events-none absolute left-1/2 top-16 z-40 w-max max-w-[94vw] -translate-x-1/2" data-testid="hang-picture-bar">
       <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-primary/50 bg-[hsla(265,70%,8%,0.85)] py-1 pl-2 pr-1 text-xs text-foreground shadow-md backdrop-blur">
         <LabPictureThumb picture={held.picture} className="h-7 w-auto rounded-sm" />
-        <span className="min-w-0 truncate">Hanging {held.name}: tap one of your walls</span>
+        <span className="min-w-0 truncate">Hanging {held.name}</span>
         <button
           type="button"
           onClick={() => setPictureInHand(null)}
