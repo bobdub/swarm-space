@@ -85,7 +85,7 @@ function Swarm({ flight }: { flight: SwarmFlight }) {
   return (
     <group ref={groupRef}>
       <group ref={queenRef} scale={1.3}>
-        <QueenModel generation={queen.generation} looks={looks} bodyMass={mass} />
+        <QueenModel looks={looks} bodyMass={mass} />
       </group>
       {bees.objects.map((m) => <primitive key={m.uuid} object={m} />)}
     </group>

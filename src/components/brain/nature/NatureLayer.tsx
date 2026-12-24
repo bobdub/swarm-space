@@ -497,8 +497,8 @@ function Hive({ color, block }: { color: string; block: BuilderBlock }) {
 
   const looks = block.meta?.looks as number[] | undefined;
   const bodyMass = block.meta?.bodyMass as number | undefined;
-  const queen = (block.meta?.generation as number | undefined) ?? 0;
-  const young = block.meta?.youngQueen as number | undefined;
+  const youngLooks = block.meta?.youngLooks as number[] | undefined;
+  const youngMass = block.meta?.youngMass as number | undefined;
 
   const branchLen = Math.hypot(reach + 0.25, BRANCH_Y_HIVE - BRANCH_Y_TRUNK);
   const branchYaw = Math.atan2(-uz, ux);
@@ -551,15 +551,15 @@ function Hive({ color, block }: { color: string; block: BuilderBlock }) {
           <circleGeometry args={[0.085, 12]} />
           <meshStandardMaterial color="#1c1206" roughness={1} side={THREE.DoubleSide} />
         </mesh>
-        {/* the queen, resting on the lip of the entrance, and beside her a daughter about to leave */}
-        {[queen, young].map((generation, i) => generation !== undefined && (
+        {/* the queen, resting on the lip of the entrance, and beside her a daughter about to leave, each in her own colours */}
+        {[{ looks, bodyMass }, youngLooks && { looks: youngLooks, bodyMass: youngMass }].map((queen, i) => queen && (
           <group key={i} rotation={[0, i * 1.2, 0]}>
             <group
               position={[ux * (ENTRANCE_R + 0.07), -ENTRANCE_DROP - 0.12, uz * (ENTRANCE_R + 0.07)]}
               rotation={[0, Math.atan2(ux, uz) + Math.PI / 2, 0]}
               scale={1.3}
             >
-              <QueenModel generation={generation} looks={looks} bodyMass={bodyMass} />
+              <QueenModel looks={queen.looks} bodyMass={queen.bodyMass} />
             </group>
           </group>
         ))}
