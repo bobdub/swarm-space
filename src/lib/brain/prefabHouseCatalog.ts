@@ -543,25 +543,25 @@ export const PREFAB_SECTIONS: { id: PrefabSectionId; label: string }[] = [
 //  Used by the Remix Lab to drop minted assets into the Builder Bar.
 // ─────────────────────────────────────────────────────────────────────────
 const RUNTIME: Map<string, Prefab> = new Map();
-const RUNTIME_LISTENERS = new Set<() => void>();
+const RUNTIME_LISTENERS = new Set<(id: string) => void>();
 
-function notifyRuntime(): void {
+function notifyRuntime(id: string): void {
   for (const fn of RUNTIME_LISTENERS) {
-    try { fn(); } catch { /* listener errors are non-fatal */ }
+    try { fn(id); } catch { /* listener errors are non-fatal */ }
   }
 }
 
 export function registerCustomPrefab(prefab: Prefab): void {
   validateConstituents(prefab);
   RUNTIME.set(prefab.id, prefab);
-  notifyRuntime();
+  notifyRuntime(prefab.id);
 }
 
 export function unregisterCustomPrefab(id: string): void {
-  if (RUNTIME.delete(id)) notifyRuntime();
+  if (RUNTIME.delete(id)) notifyRuntime(id);
 }
 
-export function subscribeCustomPrefabs(fn: () => void): () => void {
+export function subscribeCustomPrefabs(fn: (id: string) => void): () => void {
   RUNTIME_LISTENERS.add(fn);
   return () => { RUNTIME_LISTENERS.delete(fn); };
 }
