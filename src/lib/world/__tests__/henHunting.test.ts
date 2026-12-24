@@ -55,19 +55,19 @@ describe('hunting hens with a knife', () => {
     expect(listNatureEvents('chickens').length).toBe(0);
   });
 
-  it('standing at a nest with an egg, any tool takes it as an Egg', () => {
+  it('standing at a nest with an egg, a bucket takes it as an Egg', () => {
     const hen = getHens().find((h) => !h.rooster)!;
     let now = Date.UTC(2026, 10, 21, 12);
     while (nestEggs(flockOf(hen), now).length === 0) now += 10_000;
     standAt(hen.nest);
     const before = materialTotals().food ?? 0;
-    expect(tryTakeNestEgg('tool_axe_stone', 'me', now)).toBe(true);
+    expect(tryTakeNestEgg('tool_bucket_wood', 'me', now)).toBe(true);
     expect(gatheredGoodTotals().egg).toBe(EGGS_PER_TAKE);
     expect(materialTotals().food ?? 0).toBe(before);
     const taken = listNatureEvents('chickens');
     expect(taken.length).toBe(1);
     expect(taken[0].kind).toBe('egg-taken');
     standAt([0, -1, 0]);
-    expect(tryTakeNestEgg('tool_axe_stone', 'me', now)).toBe(false);
+    expect(tryTakeNestEgg('tool_bucket_wood', 'me', now)).toBe(false);
   });
 });

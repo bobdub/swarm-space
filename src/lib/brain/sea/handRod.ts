@@ -8,6 +8,10 @@
  * landing it takes that fish out for everyone; fry are left alone. Only
  * one line is ever out, so taking a station on a boat winds this one in,
  * and so does walking off or putting the rod away.
+ *
+ * Evolved life (`lib/world/evolvedHarvest.ts`) closest to fish or shark is
+ * caught the same way, in its own waters or, once it has gone ashore, by
+ * casting right at it.
  */
 import {
   BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, getEarthLocalSiteFrame, getEarthPose, getEarthPoseTime,
@@ -28,6 +32,9 @@ import { castOrReel, getFishing, stopFishing, updateFishing } from './fishing';
 import { schoolNear } from './seaLife';
 import { hookableShark, sharkStillHookable } from './sharks';
 import { travel } from './dockSite';
+import {
+  evolvedFishNear, evolvedStillThere, hookableEvolvedShark, isEvolvedRef, landEvolvedFish, strandedCatch,
+} from '@/lib/world/evolvedHarvest';
 
 /** The float lands at most this far ahead (m). */
 export const CAST_REACH_M = 8;
@@ -46,6 +53,8 @@ export interface CastSpot {
   n: Vec3;
   depth: number;
   pond: boolean;
+  /** Cast on dry land at fish-kin or shark-kin that live there. */
+  ashore?: { ref: string; kin: 'fish' | 'shark' };
 }
 
 export function isFishingRod(prefabId: string | null | undefined): boolean {
@@ -134,34 +143,45 @@ export function castSpotFor(selfId: string): { ok: true; spot: CastSpot } | { ok
   if (!me) return { ok: false, reason: 'Stand still a moment, then cast.' };
   if (me.feet < -SWIM_M) return { ok: false, reason: 'You can\'t fish while you swim.' };
   const spot = findCastSpot(me.n, me.facing);
-  return spot ? { ok: true, spot } : { ok: false, reason: 'Face some water and step closer to it.' };
+  if (spot) return { ok: true, spot };
+  const beast = strandedCatch(me.n, me.facing, CAST_REACH_M);
+  return beast ? { ok: true, spot: { n: beast.n, depth: 0, pond: false, ashore: beast } } : { ok: false, reason: 'Face some water and step closer to it.' };
 }
 
 /** The one press: cast, hook, strike or wind in. Returns why it could not, if so. */
 export function handRodPress(selfId: string, now = Date.now()): string | null {
   const t = getEarthPoseTime();
   if (handFloat()) {
-    const { n, depth, pond } = line!.spot;
+    const { n, depth, pond, ashore } = line!.spot;
     // The engine pays out as it lands a fish, so make sure one is still there:
     // another player may have caught the last grown one meanwhile.
     if (pond && getFishing().phase !== 'waiting' && !pondFishNear(n, t).length) {
       putHandRodAway();
       return 'It got away: only fry are left in the pond just now.';
     }
+    if (ashore && getFishing().phase !== 'waiting' && !evolvedStillThere(ashore.ref, n)) {
+      putHandRodAway();
+      return 'It got away.';
+    }
     castOrReel(t, depth);
-    if (pond && getFishing().phase === 'caught') takePondFish(n, t);
+    if (getFishing().phase === 'caught' && getFishing().on === 'fish') {
+      if (pond) takePondFish(n, t);
+      else landEvolvedFish(n, ashore?.ref);
+    }
     return null;
   }
   const at = castSpotFor(selfId);
   if (at.ok === false) return at.reason;
   const me = standing(selfId);
   if (!me) return null;
-  const { n, depth, pond } = at.spot;
+  const { n, depth, pond, ashore } = at.spot;
   const shoal = pond ? pondFishNear(n, t) : [];
   if (pond && !shoal.length) return 'Only fry in the pond just now. Let them grow and come back.';
   if (getFishing().phase !== 'idle') stopFishing(t); // clear the last catch's note
   line = { spot: at.spot, from: me.n };
-  castOrReel(t, depth, pond ? shoal[0].metres < POND_NEAR_M : schoolNear(n, t), pond ? null : hookableShark(n, depth, t, now));
+  if (ashore) castOrReel(t, depth, true, ashore.kin === 'shark' ? ashore.ref : null, ashore.kin === 'shark');
+  else if (pond) castOrReel(t, depth, shoal[0].metres < POND_NEAR_M);
+  else castOrReel(t, depth, schoolNear(n, t) || evolvedFishNear(n), hookableShark(n, depth, t, now) ?? hookableEvolvedShark(n));
   return null;
 }
 
@@ -195,6 +215,7 @@ export function putHandRodAway(): void {
 /** Is shark `id` still about where this rod's float lies? Null when no line is out. */
 export function handRodSharkStillThere(id: string): boolean | null {
   const spot = handFloat();
+  if (spot && isEvolvedRef(id)) return evolvedStillThere(id, spot.n);
   return spot ? sharkStillHookable(id, spot.n, spot.depth, getEarthPoseTime(), Date.now()) : null;
 }
 

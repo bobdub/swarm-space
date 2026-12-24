@@ -85,7 +85,7 @@ export function createColony(): Colony {
   return { epoch: -1, tick: 0, count: 0, births: 0, deaths: 0, cells: buffers(), scratch: buffers(), grid: new Uint8Array(GRID * GRID) };
 }
 
-/** Optional observer, used only by tests. */
+/** Optional observer. It is told what happened and can change nothing. */
 export type LifeTrace = (event:
   | { type: 'fission'; parentId: number; parentEnergy: number; parentAge: number; daughters: [number, number]; energies: [number, number] }
   | { type: 'death'; id: number; reason: 'starved' | 'inviable' | 'old' | 'hazard' }) => void;

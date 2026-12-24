@@ -1,0 +1,54 @@
+# Gathering and hunting evolved life
+
+Life that evolved in the ocean nurseries, on the beaches and in the meadows can
+be gathered, fished and hunted once it has settled.
+
+## Who may be touched
+
+A lineage is **settled** after 4 viable epochs in water or 2 on land (an epoch
+is 10 minutes; the same numbers a new species needs). Younger lineages, and
+bodies that have mutated until they resemble something other than their
+lineage, can only be watched.
+
+A settled lineage follows the rules of the known life it is closest to
+(`classify()`), even when it is a novel form outside every landmark's basin.
+
+| Closest kin | Tool | Gives |
+|---|---|---|
+| Tree | Bucket, once grown | 3 Food, and it stays standing |
+| Tree | Axe, four cuts | 3 Wood |
+| Flower | Bucket | 1 Fibre |
+| Fruit | Bucket | 1 Food |
+| Bee | Bucket | 3 Honey, and they stay |
+| Bee | any other tool | nothing: they leave and settle elsewhere next epoch |
+| Egg | Bucket | 1 Egg |
+| Fish | Fishing Rod | 1 Fish |
+| Shark | Fishing Rod, the shark fight | 1 Shark |
+| Chicken | Stone Knife | 1 Chicken |
+| Dragon | none | it hunts the player |
+
+Fish-kin and shark-kin that went ashore are caught by casting right at them.
+Eggs in the chickens' nests now need a Bucket too.
+
+## Dragon-kin
+
+They see a player 14 m off, run at them up to 12 m from their own spot, and
+strike for the same Health as a polar dragon; then all of them rest for 20
+seconds. Those of the sea go for swimmers, those ashore for walkers. Ghosts are
+left alone.
+
+## What is shared
+
+Nothing. Yields go through `recordPlayerHarvest`, so offline gathers stay
+local. The colonies stay a pure function of the shared clock: a taken body goes
+on living there and is only no longer drawn or offered on that player's device
+until the next epoch. Each lineage gives once per place and epoch, which also
+survives a reload. Another player therefore still sees what you took, and can
+take it too.
+
+## What lives there now
+
+Sampled over two days from the landing, settled lineages resemble mostly
+chickens (nearly all walkers, and about three in four meadow plants, which are
+novel forms), then eggs and flowers on land, and fruit, chickens, fish and eggs
+in the sea. Tree-kin are rare. No shark-kin or dragon-kin appeared in the sample.

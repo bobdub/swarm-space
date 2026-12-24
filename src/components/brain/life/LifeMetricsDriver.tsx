@@ -4,13 +4,14 @@
  * strikes. Mounted once inside the Canvas. It renders nothing and sends
  * nothing; a hidden tab draws no frames, so no presence is counted.
  */
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { BODY_CENTER_HEIGHT, EARTH_RADIUS, getEarthPose, getEarthPoseTime, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/earth';
 import { isSwimmingAt } from '@/lib/brain/groundHeight';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { DRAGON_STRIKE_DAMAGE } from '@/lib/brain/life/lifeMetrics';
 import { tryDragonStrike } from '@/lib/brain/life/lifeHazards';
+import { setPrey, tryDragonKinStrike } from '@/lib/world/evolvedHarvest';
 import { damageLife, getLife, tickLife } from '@/lib/brain/life/lifeStore';
 import { useGovernedFrame } from '../useGovernedFrame';
 
@@ -23,6 +24,8 @@ export function LifeMetricsDriver({ selfId }: { selfId: string }): null {
   const acc = useRef(0);
   const lastN = useRef<Vec3 | null>(null);
   const warnedStamina = useRef(false);
+
+  useEffect(() => () => setPrey(null), []);
 
   useGovernedFrame('critical', 'life-metrics', (_state, delta) => {
     acc.current += delta;
@@ -47,6 +50,8 @@ export function LifeMetricsDriver({ selfId }: { selfId: string }): null {
     tickLife({ dt, swimming, swimMetres });
 
     const life = getLife();
+    // Dragon-kin among the evolved life hunt the living.
+    setPrey(life.ghost ? null : { n, swimming, height: feet });
     if (life.ghost) return;
     if (swimming && life.stamina <= 0 && !warnedStamina.current) {
       warnedStamina.current = true;
@@ -56,6 +61,10 @@ export function LifeMetricsDriver({ selfId }: { selfId: string }): null {
       });
     } else if (life.stamina > 50) {
       warnedStamina.current = false;
+    }
+
+    if (tryDragonKinStrike(getEarthPoseTime()) && !damageLife(DRAGON_STRIKE_DAMAGE, 'dragon').died) {
+      toast.error('It struck you!', { id: 'life-dragon', description: `−${DRAGON_STRIKE_DAMAGE} Health. Run: it hunts you.` });
     }
 
     const strike = tryDragonStrike([n[0] * r, n[1] * r, n[2] * r], getEarthPoseTime());

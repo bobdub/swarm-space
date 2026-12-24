@@ -18,6 +18,7 @@ import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { EARTH_RADIUS, EYE_LIFT, earthLocalToWorld, getEarthPose, getEarthPoseTime } from '@/lib/brain/earth';
 import { getFishing } from '@/lib/brain/sea/fishing';
 import { handFloat, isFishingRod } from '@/lib/brain/sea/handRod';
+import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { waterLevelAt } from '@/lib/brain/waterLevel';
 import { FishingRodModel, ROD_TIP_M } from '@/components/world/FishingRodModel';
 import { subscribeSwingFx } from '@/lib/world/swingFxBus';
@@ -199,7 +200,7 @@ function RodLine({ tipRef }: { tipRef: React.RefObject<THREE.Group> }) {
     const { phase } = getFishing();
     // On the bite the float is pulled under; while it fights it darts about.
     const dip = phase === 'bite' ? -0.12 : phase === 'fight' ? -0.05 + Math.sin(t * 9) * 0.05 : Math.sin(t * 2) * 0.02;
-    const r = EARTH_RADIUS + waterLevelAt(spot.n) + dip;
+    const r = EARTH_RADIUS + (spot.ashore ? groundElevationAt(spot.n) + 0.3 : waterLevelAt(spot.n) + dip);
     const w = earthLocalToWorld([spot.n[0] * r, spot.n[1] * r, spot.n[2] * r], getEarthPose());
     f.position.set(w[0], w[1], w[2]);
     const c = getEarthPose().center;

@@ -57,6 +57,19 @@ export const CONTROL_GROUPS: ControlGroup[] = [
     ],
   },
   {
+    id: 'living',
+    label: 'Gathering and hunting',
+    controls: ([
+      ['Pick fruit, flowers and honey, collect eggs', 'Take a Bucket and use it beside them. Eggs in a nest need a Bucket too'],
+      ['Fell a tree', 'Use an Axe on it, four cuts'],
+      ['Catch a chicken', 'Use a Stone Knife beside it'],
+      ['Catch fish and sharks', 'Cast a Fishing Rod. Any other tool leaves them be'],
+      ['Break a hive', 'Any tool but a Bucket. No honey, and the bees move house'],
+      ['Evolved creatures and plants', 'Work them by what they are most like. Kinds that are still changing can only be watched, and each kind gives once in about 10 minutes'],
+      ['Dragons', 'Not for hunting: they hunt you. Run'],
+    ] as const).map(([does, says]) => ({ does, also: says, touch: says })),
+  },
+  {
     id: 'raven',
     label: 'The Raven',
     controls: [

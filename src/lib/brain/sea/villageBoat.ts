@@ -45,6 +45,7 @@ import { SWIM_FEET_DEPTH, groundElevationAt } from '../groundHeight';
 import { seaLevelAt } from './seaSurface';
 import { schoolNear } from './seaLife';
 import { hookableShark, sharkStillHookable } from './sharks';
+import { evolvedFishNear, evolvedStillThere, hookableEvolvedShark, isEvolvedRef } from '@/lib/world/evolvedHarvest';
 
 export { HELM_SPOT, OARS_SPOT, OAR_SPOTS, ROD_SPOTS, isOnDeck };
 
@@ -351,21 +352,27 @@ export function pushOffMyBoat(): 'pushed' | 'stuck' | 'afloat' | 'asked' {
 export function fishingSchoolNear(): boolean {
   const b = getFleet().focus();
   if (!b) return false;
-  return schoolNear(b.vessel.motion.n, getEarthPoseTime());
+  return schoolNear(b.vessel.motion.n, getEarthPoseTime()) || evolvedFishNear(b.vessel.motion.n);
 }
 
 /** A shark close enough to take a bait cast from this player's boat, if any. */
 export function fishingShark(): string | null {
   const b = getFleet().focus();
   if (!b) return null;
-  return hookableShark(b.vessel.motion.n, fishingDepth(), getEarthPoseTime(), Date.now());
+  return hookableShark(b.vessel.motion.n, fishingDepth(), getEarthPoseTime(), Date.now()) ?? hookableEvolvedShark(b.vessel.motion.n);
 }
 
 /** True when shark `id` could still take this player's bait from where the boat is now. */
 export function fishingSharkStillThere(id: string): boolean {
   const b = getFleet().focus();
   if (!b) return false;
+  if (isEvolvedRef(id)) return evolvedStillThere(id, b.vessel.motion.n);
   return sharkStillHookable(id, b.vessel.motion.n, fishingDepth(), getEarthPoseTime(), Date.now());
+}
+
+/** Where a line from this player's boat lies (Earth-local normal), if they are aboard one. */
+export function fishingPlace(): Vec3 | null {
+  return getFleet().focus()?.vessel.motion.n ?? null;
 }
 
 /** Water depth (m) under this player's boat, for a cast. */

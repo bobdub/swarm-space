@@ -1,5 +1,5 @@
 import { toast } from 'sonner';
-import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
+import { getBuilderBlockEngine, type BuilderBlock } from '@/lib/brain/builderBlockEngine';
 import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import { getToolAny, type ToolActionKind } from '@/lib/brain/toolCatalog';
 import { applyImpact, emitCellCarved } from '@/lib/brain/sculpting';
@@ -15,9 +15,9 @@ import {
   isTreeFelled,
 } from '@/lib/world/treeChopStore';
 import { spawnDrop } from '@/lib/world/worldDropsStore';
-import { isTreeGrown, pickFruit, fruitAt, isFruitPicked } from '@/lib/brain/nature/natureGrowth';
+import { FRUIT_PER_TREE, isTreeGrown, pickFruit, fruitAt, isFruitPicked } from '@/lib/brain/nature/natureGrowth';
 import { hiveBuildProgress } from '@/lib/brain/nature/hiveRehome';
-import { canCollectHoney, collectHoney } from '@/lib/world/honeyStore';
+import { HONEY_PER_DAY, canCollectHoney, collectHoney } from '@/lib/world/honeyStore';
 import { recordNatureEvent } from '@/lib/world/natureEventsStore';
 import {
   HITS_TO_BREAK,
@@ -55,6 +55,9 @@ import { isBeachAt } from '@/lib/brain/beach';
 import { pondDepthAt } from '@/lib/brain/nature/pondCarve';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '@/lib/brain/volcanoOrgan';
 import { tryCatchNearbyHen, tryTakeNestEgg } from '@/lib/world/henHunting';
+import {
+  cutEvolved, findEvolved, pickEvolved, scatterEvolved, takeEvolved, type EvolvedBody, type EvolvedWork,
+} from '@/lib/world/evolvedHarvest';
 
 
 export type ToolVerb = 'chop' | 'whittle' | 'dig' | 'mine' | 'gather' | 'sharpen' | 'none';
@@ -467,6 +470,106 @@ async function knifeAtShark(toolPrefabId: string, selfId?: string): Promise<bool
   return true;
 }
 
+/** What a gather or a catch among evolved life gives, by its closest kin. */
+const EVOLVED_YIELD = {
+  tree: { kind: 'food', qty: FRUIT_PER_TREE, says: 'Food' },
+  flower: { kind: 'fibre', qty: 1, says: 'Fibre' },
+  fruit: { kind: 'food', qty: 1, says: 'Food' },
+  bee: { kind: 'honey', qty: HONEY_PER_DAY, says: 'Honey' },
+  egg: { kind: 'egg', qty: 1, says: 'Egg' },
+  chicken: { kind: 'chicken', qty: 1, says: 'Chicken' },
+} as const;
+
+function evolvedWorkOf(toolPrefabId: string): EvolvedWork | null {
+  const verb = verbFor(toolPrefabId);
+  if (verb === 'none' || verb === 'sharpen') return null;
+  if (verb === 'gather' || verb === 'chop') return verb;
+  return toolPrefabId.startsWith('tool_knife') ? 'hunt' : 'other';
+}
+
+/**
+ * Work the evolved body in reach with this tool, if it is settled and the
+ * tool fits its closest kin (`evolvedHarvest.ts`). Every yield goes straight
+ * to the bag: drops on the ground are for things all peers share. Returns
+ * false, having done nothing, when there is nothing for the tool here.
+ */
+function tryWorkEvolved(toolPrefabId: string, selfId?: string): boolean {
+  const work = evolvedWorkOf(toolPrefabId);
+  const self = selfId ? getBrainPhysics().getBody(selfId) : undefined;
+  const prefab = getPrefab(toolPrefabId);
+  if (!work || !self || !prefab) return false;
+  const pose = getEarthPose();
+  const height = Math.hypot(self.pos[0] - pose.center[0], self.pos[1] - pose.center[1], self.pos[2] - pose.center[2]) - EARTH_RADIUS;
+  const { body, spent } = findEvolved(worldPosToLocalNormal(self.pos, pose), height, work);
+  if (!body) {
+    if (spent) swingProgress(toolPrefabId, prefab.label, 'Nothing more to take from these for now. Give them a few minutes.');
+    return spent;
+  }
+  const r = EARTH_RADIUS + body.height + 0.3;
+  const w = quatRotate(pose.spinQuat, [body.n[0] * r, body.n[1] * r, body.n[2] * r]);
+  const point: Vec3 = [pose.center[0] + w[0], pose.center[1] + w[1], pose.center[2] + w[2]];
+  const cuts = work !== 'gather' && body.kin !== 'chicken';
+  // Same land rule as for any tree or hive.
+  if (cuts && landBlocks(point, selfId)) return true;
+  const up = quatRotate(pose.spinQuat, body.n);
+  const probe = resolveSwingProbe(point, up, prefab.color, prefab.mass);
+  const show = (label: string, ok: boolean, material: ImpactMaterial = 'flora') =>
+    emitTargetImpact(point, up, prefab.color, probe.intensity, label, ok, material);
+
+  if (cuts && body.kin === 'tree') return chopEvolved(toolPrefabId, body, probe, show);
+  if (cuts) {
+    show('break', true);
+    scatterEvolved(body);
+    swingSuccess(toolPrefabId, prefab.label, 'Their home breaks. The bees fly off to build a new one elsewhere.');
+    return true;
+  }
+  if (body.kin === 'tree' && !body.grown) {
+    show('no fruit', false);
+    swingProgress(toolPrefabId, prefab.label, 'The fruit is still green. Come back when it is ripe.');
+    return true;
+  }
+  if (body.kin === 'tree' || body.kin === 'bee') pickEvolved(body);
+  else takeEvolved(body);
+  const got = EVOLVED_YIELD[body.kin as keyof typeof EVOLVED_YIELD];
+  show(body.kin === 'chicken' ? 'caught' : 'collect', true);
+  recordPlayerHarvest(got.kind, got.qty);
+  swingSuccess(toolPrefabId, prefab.label, `${body.kin === 'chicken' ? 'Caught' : 'Gathered'} · +${got.qty} ${got.says}.`);
+  return true;
+}
+
+/** Chop tree-kin: the same edge against the same wood as any tree, and as many cuts. */
+function chopEvolved(
+  toolPrefabId: string,
+  body: EvolvedBody,
+  probe: { intensity: number; curvatureLoad: number },
+  show: (label: string, ok: boolean, material?: ImpactMaterial) => void,
+): boolean {
+  const tool = getToolAny(toolPrefabId);
+  const label = getPrefab(toolPrefabId)?.label ?? '';
+  if (!tool) return false;
+  const swing = applyImpact({
+    tool,
+    swingEnergy: playerSwingEnergy(tool.mass, probe.intensity),
+    curvatureLoad: probe.curvatureLoad,
+    // Not a block of the shared world, so no actor: nothing goes on the world bus.
+    target: { kind: 'block', block: { id: `${body.siteId}:${body.id}` } as BuilderBlock, bondTerm: bondTermForKind('tree') },
+  });
+  show(swing.cut ? 'chop' : 'resist', swing.cut, 'wood');
+  if (!swing.cut) {
+    swingResisted(toolPrefabId, label, 'The trunk');
+    return true;
+  }
+  const left = HITS_TO_FELL - cutEvolved(body);
+  if (left > 0) {
+    swingProgress(toolPrefabId, label, `The tree shakes — ${left} more ${left === 1 ? 'swing' : 'swings'}.`);
+    return true;
+  }
+  takeEvolved(body);
+  recordPlayerHarvest('wood', WOOD_PER_TREE);
+  swingSuccess(toolPrefabId, 'Timber!', `The tree comes down · +${WOOD_PER_TREE} Wood.`);
+  return true;
+}
+
 export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget | null, selfId?: string): Promise<boolean> {
   // A ghost (life triad at 0, `lib/brain/life/`) cannot swing tools or
   // weapons; it can only forage (bucket / gather tools on nature).
@@ -481,8 +584,10 @@ export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget
   // A knife swung within reach of a free-range hen catches her, unless it
   // is aimed at something the player built.
   if (target?.kind !== 'placement' && tryCatchNearbyHen(toolPrefabId, selfId)) return true;
-  // Standing at a flock's nest with an egg in it: any tool's swing takes the egg.
-  if (target?.kind !== 'placement' && tryTakeNestEgg(toolPrefabId, selfId)) return true;
+  // Standing at a flock's nest with an egg in it: a bucket collects the egg.
+  if (target?.kind !== 'placement' && verbFor(toolPrefabId) === 'gather' && tryTakeNestEgg(toolPrefabId, selfId)) return true;
+  // Evolved life in reach is worked by the rules of what it most resembles.
+  if (target?.kind !== 'placement' && tryWorkEvolved(toolPrefabId, selfId)) return true;
   // A ground or water spot picked earlier only counts while the player is
   // still beside it; walking off leaves it behind (the swing then works on
   // what is in front of them).
