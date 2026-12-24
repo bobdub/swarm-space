@@ -18,7 +18,8 @@ import { pondDepthAt } from '@/lib/brain/nature/pondCarve';
 import { sampleSurfaceClass } from '@/lib/brain/surfaceClass';
 import { isBeachAt } from '@/lib/brain/beach';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '@/lib/brain/volcanoOrgan';
-import { digCellKeyFor, getCarvedDepth, hydrateCarvedCells, listCarvedCells, shellAtDepth } from '@/lib/world/carvedCellsStore';
+import { getCarvedCell, getCarvedDepth, hydrateCarvedCells, listCarvedCells, shellAtDepth } from '@/lib/world/carvedCellsStore';
+import { digSpotAt } from '@/lib/world/digPit';
 import type { ToolTarget } from '@/lib/world/toolTargets';
 
 /** Metres above sea level of what a tool lands on: the ground, or the water over it. */
@@ -116,19 +117,37 @@ export function groundToolTargetAt(
   // Bare ground resolves all the way down to an Earth shell so the
   // sculpting predicate can answer "what am I digging through?".
   hydrateCarvedCells();
-  const cellKey = digCellKeyFor(local);
-  const depth = getCarvedDepth(cellKey);
+  // One hole to a land block, in its middle, so it always fits the claim.
+  const spot = digSpotAt(local);
+  return shellTarget(spot.cellKey, spot.normal, hit, getCarvedDepth(spot.cellKey));
+}
+
+function shellTarget(cellKey: string, normal: Vec3, point: Vec3, depth: number): Extract<ToolTarget, { kind: 'shell' }> {
   const shell = shellAtDepth(depth);
   return {
     kind: 'shell',
     id: `shell:${cellKey}`,
     label: shell ? `${shell.label} (n=${shell.n}) · ${depth.toFixed(1)} m` : `Ground · ${depth.toFixed(1)} m`,
-    point: hit,
-    localNormal: local,
+    point,
+    localNormal: normal,
     cellKey,
     depth,
     shellId: shell?.id ?? 'grass',
   };
+}
+
+/** The floor of an open pit, for a player standing on it. Null when there is no such pit. */
+export function pitFloorTarget(
+  cellKey: string,
+  pose: EarthPose = getEarthPose(),
+): Extract<ToolTarget, { kind: 'shell' }> | null {
+  const cell = getCarvedCell(cellKey);
+  if (!cell) return null;
+  const depth = getCarvedDepth(cellKey);
+  const r = EARTH_RADIUS + groundElevationAt(cell.normal) - depth;
+  const w = quatRotate(pose.spinQuat, cell.normal);
+  const floor: Vec3 = [pose.center[0] + w[0] * r, pose.center[1] + w[1] * r, pose.center[2] + w[2] * r];
+  return shellTarget(cellKey, cell.normal, floor, depth);
 }
 
 /**
@@ -155,15 +174,5 @@ export function nearestPitTarget(
     best = { key: cell.cellKey, normal: cell.normal, point: rim, depth, d };
   }
   if (!best) return null;
-  const shell = shellAtDepth(best.depth);
-  return {
-    kind: 'shell',
-    id: `shell:${best.key}`,
-    label: shell ? `${shell.label} (n=${shell.n}) · ${best.depth.toFixed(1)} m` : `Ground · ${best.depth.toFixed(1)} m`,
-    point: best.point,
-    localNormal: best.normal,
-    cellKey: best.key,
-    depth: best.depth,
-    shellId: shell?.id ?? 'grass',
-  };
+  return shellTarget(best.key, best.normal, best.point, best.depth);
 }

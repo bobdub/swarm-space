@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { SEA_SWELL_GLSL, SEA_TIDE_GLSL } from '@/lib/brain/sea/seaSurface';
 import { FRESH_WATER } from '@/lib/brain/sea/waterReflection';
+import { EARTH_RADIUS } from '@/lib/brain/earth';
+import { PIT_HOLE_GLSL, pitHoleUniforms } from '@/components/world/pitHoleBinding';
 import { pondMirrorOn } from './waterMirrorBinding';
 import { bindWaterReflection } from './waterReflectionBinding';
 
@@ -47,7 +49,7 @@ export function makeSeaMaterial({ pond = false }: { pond?: boolean } = {}) {
     depthWrite: false,
   });
   mat.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms, reflection.uniforms);
+    Object.assign(shader.uniforms, uniforms, reflection.uniforms, pitHoleUniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         ${SEA_TIDE_GLSL}
@@ -63,6 +65,7 @@ export function makeSeaMaterial({ pond = false }: { pond?: boolean } = {}) {
         ${SEA_SWELL_GLSL}
         uniform float uSlopeGain;
         uniform mat3 normalMatrix;
+        ${pond ? '' : PIT_HOLE_GLSL}
         varying vec3 vSeaLocal;
         varying float vSeaDist;
         vec3 seaLocalNormal;
@@ -70,6 +73,8 @@ export function makeSeaMaterial({ pond = false }: { pond?: boolean } = {}) {
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
           vec3 seaN = normalize(vSeaLocal);
+          // A hole dug below sea level stays dry (salt marks are too small to cut).
+          ${pond ? '' : `if (inPitHole(seaN, ${EARTH_RADIUS.toFixed(1)}, 0.6)) discard;`}
           vec3 seaG = seaSwellSlope(seaN, vSeaDist);
           seaTrueNormal = normalize(seaN - seaG);
           seaLocalNormal = normalize(seaN - seaG * uSlopeGain);

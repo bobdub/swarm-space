@@ -4,7 +4,7 @@ import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { POND_RIM_M } from '@/lib/brain/nature/pond';
 import { getPondCarve } from '@/lib/brain/nature/pondCarve';
 import { seaLevelAt } from '@/lib/brain/sea/seaSurface';
-import { WATER_OPTICS_GLSL } from '@/lib/brain/sea/waterOptics';
+import { WATER_OPTICS_GLSL, MAX_DRY_PITS } from '@/lib/brain/sea/waterOptics';
 
 /**
  * The three.js side of `lib/brain/sea/waterOptics.ts`. The ground shader
@@ -16,6 +16,7 @@ export const underwaterUniforms = {
   uUwLevel: { value: EARTH_RADIUS },
   uUwPond: { value: new THREE.Vector3(0, 1, 0) },
   uUwPondSize: { value: new THREE.Vector2(0, 0) },
+  uUwPits: { value: Array.from({ length: MAX_DRY_PITS }, () => new THREE.Vector4(0, 1, 0, 0)) },
   /** Light entering the water at the viewer, for bodies the scene lights. */
   uUwLight: { value: new THREE.Vector3() },
 };

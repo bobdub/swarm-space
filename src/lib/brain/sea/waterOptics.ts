@@ -48,12 +48,16 @@ export function refractedPath(depth: number, cosAir: number, ior = SEA_OPTICS.io
   return depth / Math.sqrt(1 - (1 - cosAir * cosAir) / (ior * ior));
 }
 
+/** How many dug holes the water keeps out of. */
+export const MAX_DRY_PITS = 4;
+
 const vec3 = (v: readonly number[]) => `vec3(${v.map((x) => x.toFixed(6)).join(', ')})`;
 
 /**
  * Positions are world metres relative to the planet's centre.
  * `uwDepth(p)`: metres of water over `p` (negative above it): the pond's
- * water inside the pond, the sea's everywhere else.
+ * water inside the pond, the sea's everywhere else, and none down a dug
+ * hole (`uUwPits`: world direction and radius of the holes nearest by).
  * `uwPath(depth, cosAir)`: length of the refracted ray.
  * `uwToSurface(up, toLight, depth)`: from a point `depth` under the sea to
  * where the light reaching it came through the surface.
@@ -67,11 +71,17 @@ uniform vec3 uUwCenter;
 uniform float uUwLevel;  // radius of the sea surface at the viewer
 uniform vec3 uUwPond;     // direction of the pond's centre
 uniform vec2 uUwPondSize; // radius of its water surface, and of its rim (m)
+uniform vec4 uUwPits[${MAX_DRY_PITS}];  // dug holes: direction and radius (m)
 const vec3 UW_K = ${vec3(attenuation())};
 const vec3 UW_DEEP = ${vec3(deepReflectance())};
 const float UW_ETA2 = ${(1 / SEA_OPTICS.ior ** 2).toFixed(6)};
 float uwDepth(vec3 p) {
   float r = length(p);
+  for (int i = 0; i < ${MAX_DRY_PITS}; i++) {
+    vec4 pit = uUwPits[i];
+    float along = dot(p, pit.xyz);
+    if (pit.w > 0.0 && along > 0.0 && distance(p, pit.xyz * along) < pit.w) return -1.0;
+  }
   return (distance(p, uUwPond * r) < uUwPondSize.y ? uUwPondSize.x : uUwLevel) - r;
 }
 float uwPath(float depth, float cosAir) {

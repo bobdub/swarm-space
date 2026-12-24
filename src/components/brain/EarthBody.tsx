@@ -26,6 +26,7 @@ import { swellPhases, tideFrameAt } from '@/lib/brain/sea/seaSurface';
 import { makeSeaMaterial } from '@/components/brain/sea/seaMaterial';
 import { WATER_OPTICS_GLSL } from '@/lib/brain/sea/waterOptics';
 import { underwaterUniforms } from '@/components/brain/sea/underwaterBinding';
+import { PIT_HOLE_GLSL, pitHoleUniforms } from '@/components/world/pitHoleBinding';
 import { groundMaterials, setPondMesh, setSeaMesh } from '@/components/brain/sea/waterMirrorBinding';
 import {
   CELESTIAL_RAY_GLSL,
@@ -109,6 +110,8 @@ const earthFragment = /* glsl */ `
   // (POND_PATCH, nature/pondCarve.ts).
   uniform float uCraterHoleCos;
   uniform vec4 uPondHole; // centre (Earth-local unit normal), radius (m)
+  // Holes dug in the ground, cut open so their layers show.
+  ${PIT_HOLE_GLSL}
   ${SUN_SHADOW_GLSL}
   ${CELESTIAL_RAY_GLSL}
   ${WATER_OPTICS_GLSL}
@@ -135,6 +138,8 @@ const earthFragment = /* glsl */ `
 #if !defined(CRATER_PATCH) && !defined(POND_PATCH)
     if (dot(n, uVolcCenter) > uCraterHoleCos) discard;
     if (distance(n, uPondHole.xyz) * uEarthR < uPondHole.w) discard;
+    // By the drawn point's own direction, so the cut matches the hole's walls.
+    if (inPitHole(normalize(vLocalPos), uEarthR, 0.0)) discard;
 #endif
     // Land / volcano classification comes from the same baked values that
     // displaced the vertices, so colour and height can never disagree.
@@ -305,6 +310,7 @@ export function EarthBody() {
         ...sunShadowUniforms,
         ...celestialRayUniforms,
         ...underwaterUniforms,
+        ...pitHoleUniforms,
         uTime: { value: 0 },
         // Sourced from the shared-epoch pose Sun (updated each frame) so shader,
         // scene light, and daylight-biased spawn can never disagree.

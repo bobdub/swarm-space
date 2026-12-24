@@ -73,6 +73,7 @@ const listeners = new Set<Listener>();
 let gossip: Gossip | null = null;
 let validator: ((c: UnsignedLandClaim) => boolean) | null = null;
 let hydrated = false;
+let unreadable = false;
 let version = 0;
 
 // ── Signing ─────────────────────────────────────────────────────────────
@@ -180,7 +181,7 @@ function hydrate(): void {
     const raw = globalThis.localStorage?.getItem(STORAGE_KEY);
     if (!raw) return;
     const list = JSON.parse(raw) as unknown;
-    if (!Array.isArray(list)) return;
+    if (!Array.isArray(list)) { unreadable = true; return; }
     // Stored claims were verified when they arrived; shape-check only.
     for (const c of list) {
       if (!isLandClaimShape(c)) continue;
@@ -189,7 +190,13 @@ function hydrate(): void {
       const prev = claims.get(k);
       if (!prev || claimBeats(c, prev)) claims.set(k, c);
     }
-  } catch { /* storage blocked or corrupt */ }
+  } catch { unreadable = true; /* storage blocked or corrupt */ }
+}
+
+/** False when the saved land records could not be read, so nothing should be judged by them. */
+export function landRecordsReadable(): boolean {
+  hydrate();
+  return !unreadable;
 }
 
 function persist(): void {
@@ -358,5 +365,6 @@ export function _resetLandClaimsForTest(): void {
   gossip = null;
   validator = null;
   hydrated = true;
+  unreadable = false;
   version += 1;
 }

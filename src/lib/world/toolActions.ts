@@ -33,7 +33,8 @@ import { playerSwingEnergy } from '@/lib/world/swingEnergy';
 
 import { recordLocalPlacement, removeLocalPlacement, type PlacementRecord } from '@/lib/world/worldPlacementsStore';
 import { placePrefabAtHit } from '@/lib/world/placementController';
-import { canBuildAtWorldPoint } from '@/lib/world/landPermissions';
+import { canBuildAtWorldPoint, canDigAtNormal } from '@/lib/world/landPermissions';
+import { addSaltScoop } from '@/lib/world/saltScoops';
 import type { ToolTarget } from '@/lib/world/toolTargets';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { facingForward } from '@/lib/brain/facing';
@@ -48,7 +49,7 @@ import {
 } from '@/lib/world/carvedCellsStore';
 import { getHarvested, restoreDraws, spendHarvestedDraws } from '@/lib/remix/harvestedInventory';
 import { getToolTarget, setToolTarget } from '@/lib/world/toolTargetStore';
-import { groundToolTargetAt, isWaterAt, nearestPitTarget, projectToGround } from '@/lib/world/groundPick';
+import { groundToolTargetAt, isWaterAt, nearestPitTarget, pitFloorTarget, projectToGround } from '@/lib/world/groundPick';
 import { weatherCurvatureBoost } from '@/lib/world/weather';
 import { isBeachAt } from '@/lib/brain/beach';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '@/lib/brain/volcanoOrgan';
@@ -172,6 +173,7 @@ function scoopBeachSalt(toolPrefabId: string, point: Vec3): boolean {
   const up = unitFrom(point);
   const probe = resolveSwingProbe(point, up, prefab.color, prefab.mass);
   emitTargetImpact(point, up, prefab.color, probe.intensity, 'collect', true, 'soil');
+  addSaltScoop(worldPosToLocalNormal(point, getEarthPose()));
   recordPlayerHarvest('salt', 1);
   swingSuccess(toolPrefabId, prefab.label, 'Scooped beach sand · +1 Salt.');
   return true;
@@ -256,23 +258,56 @@ function pointInFrontOfSelf(selfId: string | undefined, reach: number): { point:
   };
 }
 
-/**
- * The diggable ground just in front of the player, for a dig or mine tool
- * swung with no target. Null on water, for other verbs, or where the
- * player may not alter the land (the swing then stays a harmless air
- * swing instead of a refusal on every stroke).
- */
-export function groundInFrontTarget(toolPrefabId: string, selfId?: string): ToolTarget | null {
-  const verb = verbFor(toolPrefabId);
-  if (verb !== 'dig' && verb !== 'mine') return null;
+/** The ground just in front of the player, when it is ground a hole could go in. */
+function groundAhead(selfId?: string): Extract<ToolTarget, { kind: 'shell' }> | null {
   const spot = pointInFrontOfSelf(selfId, 1.25);
   if (!spot || !selfId) return null;
   const target = groundToolTargetAt(projectToGround(spot.point));
   if (target.kind !== 'shell') return null;
   // Falling, or facing over a ledge: the ground below can be far away.
   if (isStaleGroundTarget(target.point, selfId)) return null;
-  if (!canBuildAtWorldPoint(target.point, selfId).ok) return null;
   return target;
+}
+
+/**
+ * The diggable ground just in front of the player, for a tool swung with no
+ * target: a pick or shovel, or a bucket on ground not yet broken. Null on
+ * water, for other verbs, or off the player's own land.
+ */
+export function groundInFrontTarget(toolPrefabId: string, selfId?: string): ToolTarget | null {
+  const verb = verbFor(toolPrefabId);
+  if (verb !== 'dig' && verb !== 'mine' && verb !== 'gather') return null;
+  const target = groundAhead(selfId);
+  if (!target || (verb === 'gather' && target.depth > 0)) return null;
+  return canDigAtNormal(target.localNormal, selfId).ok ? target : null;
+}
+
+/** The floor under a player who is down a hole, for the tools that work it. */
+function pitUnderfoot(toolPrefabId: string, selfId?: string): Extract<ToolTarget, { kind: 'shell' }> | null {
+  const verb = verbFor(toolPrefabId);
+  if (!selfId || (verb !== 'dig' && verb !== 'mine')) return null;
+  const key = getBrainPhysics().pitOf(selfId);
+  return key ? pitFloorTarget(key) : null;
+}
+
+/** One message however often a swing off the player's land repeats it. */
+function refuseDig(reason?: string): void {
+  toast.error(reason ?? 'You cannot dig here.', { id: 'dig-land' });
+}
+
+/** The gold and the layer above it: from here down is pick work. */
+const NEAR_GOLD_SHELLS = new Set(['mixed_minerals', 'gold']);
+
+/**
+ * Which tools work a hole at each stage: a shovel or bucket breaks new
+ * ground, a shovel deepens the hole, and near the gold it takes a pick.
+ * Null when this tool may; else what to tell the player.
+ */
+export function digStageRefusal(toolPrefabId: string, depth: number, shellId: string): string | null {
+  const verb = verbFor(toolPrefabId);
+  if (NEAR_GOLD_SHELLS.has(shellId)) return verb === 'mine' ? null : 'This deep, use a pick.';
+  if (depth > 0) return verb === 'dig' ? null : 'This hole needs a shovel now.';
+  return verb === 'dig' || verb === 'gather' ? null : 'Break new ground with a shovel or a bucket.';
 }
 
 /** Turns from the way the player faces, nearest first, that a bucket looks for water in. */
@@ -658,6 +693,9 @@ export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget
     setToolTarget(null);
     target = null;
   }
+  // Down a hole, a pick or shovel works its floor.
+  const underfoot = target?.kind === 'placement' ? null : pitUnderfoot(toolPrefabId, selfId);
+  if (underfoot) target = underfoot;
   if (!target) target = resolveNearbyTarget(toolPrefabId, selfId);
   // A bucket with nothing picked, or only dry ground, looks for the water itself.
   const gathering = verbFor(toolPrefabId) === 'gather';
@@ -667,8 +705,8 @@ export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget
   // Nothing for the tool to do but a creature beside the player: they meant that.
   if ((!target || (target.kind === 'surface' && !(gathering && isSurfaceGatherable(target.point))))
     && wrongToolForEvolved(toolPrefabId, selfId)) return true;
-  // A pick or shovel swung with nothing picked and nothing in reach works
-  // the ground just in front of the player, so "stand and swing" digs.
+  // A tool swung with nothing picked and nothing in reach works the ground
+  // just in front of the player, so "stand and swing" digs.
   if (!target) target = groundInFrontTarget(toolPrefabId, selfId);
   if (!target) {
     // A shovel swung on the beach with nothing picked scoops the sand
@@ -678,6 +716,12 @@ export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget
       const spot = pointInFrontOfSelf(selfId, 1.25)?.point
         ?? (body ? ([body.pos[0], body.pos[1], body.pos[2]] as Vec3) : null);
       if (spot && isBeachSand(spot)) return scoopBeachSalt(toolPrefabId, spot);
+    }
+    // Say why nothing was dug, when it is the land.
+    if (verbFor(toolPrefabId) === 'dig' || verbFor(toolPrefabId) === 'mine') {
+      const ahead = groundAhead(selfId);
+      const perm = ahead ? canDigAtNormal(ahead.localNormal, selfId) : null;
+      if (perm && !perm.ok) refuseDig(perm.reason);
     }
     // A bucket on the dry beach is after the sea: say where it is.
     const self = gathering && selfId ? getBrainPhysics().getBody(selfId) : undefined;
@@ -1194,9 +1238,20 @@ async function digShell(
   selfId?: string,
 ): Promise<boolean> {
   const prefab = getPrefab(toolPrefabId);
-  const tool = getToolAny(toolPrefabId);
+  // A bucket only breaks loose topsoil: it cuts as a shovel does, one step.
+  const bucket = verbFor(toolPrefabId) === 'gather';
+  const tool = getToolAny(bucket ? 'tool_shovel_stone' : toolPrefabId);
   if (!prefab) return false;
-  if (landBlocks(target.point, selfId)) return false;
+  // A ghost may scoop water with a bucket, but not dig.
+  if (isGhost()) {
+    toast.message('You are a ghost', { id: 'life-ghost-tool', description: `You cannot dig. ${GHOST_WAY_BACK}` });
+    return false;
+  }
+  const perm = canDigAtNormal(target.localNormal, selfId);
+  if (!perm.ok) {
+    refuseDig(perm.reason);
+    return false;
+  }
   // A grassing pit rises between swings: cut the floor as it is now, not
   // as it was when the spot was picked.
   const liveDepth = getCarvedDepth(target.cellKey);
@@ -1222,6 +1277,12 @@ async function digShell(
     emitTargetImpact(target.point, up, prefab.color, probe.intensity, 'resist', false, 'stone');
     swingResisted(toolPrefabId, prefab.label, shell.label, "gold needs a Prospector's Pick");
     return true;
+  }
+
+  const stageRefusal = digStageRefusal(toolPrefabId, target.depth, shell.id);
+  if (stageRefusal) {
+    swingProgress(toolPrefabId, prefab.label, stageRefusal);
+    return false;
   }
 
   const material = materialForShell(shell.id);
@@ -1261,7 +1322,8 @@ async function digShell(
     return true;
   }
 
-  const carved = carveCell(target.localNormal, DIG_STEP_M * Math.min(2, swing.effectiveCut));
+  const step = bucket ? DIG_STEP_M : DIG_STEP_M * Math.min(2, swing.effectiveCut);
+  const carved = carveCell(target.localNormal, step, target.cellKey);
   if (!carved) {
     toast.message(prefab.label, { description: 'This pit has reached its floor.' });
     return true;
@@ -1313,6 +1375,8 @@ export function pitToFill(
   selfId?: string,
 ): Extract<ToolTarget, { kind: 'shell' }> | null {
   if (!canFillPits(toolPrefabId)) return null;
+  const underfoot = pitUnderfoot(toolPrefabId, selfId);
+  if (underfoot && underfoot.depth > 0) return underfoot;
   if (target?.kind === 'shell' && !isStaleGroundTarget(target.point, selfId) && getCarvedDepth(target.cellKey) > 0) {
     return target;
   }
@@ -1358,7 +1422,11 @@ export async function fillPitWithDirt(
     swingProgress(toolPrefabId, prefab.label, 'There is no pit here to fill. Stand beside one, or tap it.');
     return false;
   }
-  if (landBlocks(pit.point, selfId)) return false;
+  const perm = canDigAtNormal(pit.localNormal, selfId);
+  if (!perm.ok) {
+    refuseDig(perm.reason);
+    return false;
+  }
 
   const draws = spendHarvestedDraws([{ symbol: DIRT_KEY, count: 1 }]);
   if (!draws) {

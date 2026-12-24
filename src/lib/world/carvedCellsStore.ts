@@ -14,9 +14,9 @@
 
 import { EARTH_RADIUS, type Vec3 } from '@/lib/brain/earth';
 import { EARTH_SHELLS, sampleShellAt, type EarthShell } from '@/lib/brain/earthShells';
+import { DIG_CELL_M, PIT_RADIUS_M } from '@/lib/world/pitSize';
 
-/** Arc length of one dig cell (m) — matches the builder grid pitch. */
-export const DIG_CELL_M = 2.5;
+export { DIG_CELL_M, PIT_RADIUS_M };
 /** Depth removed by one successful cut (m). */
 export const DIG_STEP_M = 3.4;
 /**
@@ -177,8 +177,11 @@ function floorShellId(depth: number, filledDirt: number, grassing: boolean): str
  * Deepen a cell by one dig step. Returns the updated record, or null when
  * the pit already bottomed out at `DIG_MAX_DEPTH_M`.
  */
-export function carveCell(localNormal: Vec3, step: number = DIG_STEP_M): CarvedCell | null {
-  const cellKey = digCellKeyFor(localNormal);
+export function carveCell(
+  localNormal: Vec3,
+  step: number = DIG_STEP_M,
+  cellKey: string = digCellKeyFor(localNormal),
+): CarvedCell | null {
   const prev = cells.get(cellKey);
   // Digging into a pit undoes any filling: it stops grassing over and the
   // Dirt count starts again.
@@ -279,6 +282,34 @@ export function settleCarvedCells(now: number = Date.now()): boolean {
     scheduleWrite();
   }
   return changed;
+}
+
+/** The open pit whose mouth is over an Earth-local direction, or null. */
+export function pitAt(localNormal: Vec3): CarvedCell | null {
+  if (cells.size === 0) return null;
+  const n = normalise(localNormal);
+  for (const c of cells.values()) {
+    const d = Math.hypot(n[0] - c.normal[0], n[1] - c.normal[1], n[2] - c.normal[2]) * EARTH_RADIUS;
+    if (d < PIT_RADIUS_M) return { ...c, depth: liveDepth(c) };
+  }
+  return null;
+}
+
+/** The saved pits as the walker's physics reads them. */
+export const carvedPits = {
+  at: (localNormal: Vec3) => pitAt(localNormal),
+  get: (cellKey: string) => {
+    const c = cells.get(cellKey);
+    return c ? { cellKey, normal: c.normal, depth: liveDepth(c) } : null;
+  },
+};
+
+/** Swap in a whole new set of pits (the sweep that tidies them up). */
+export function replaceCarvedCells(next: CarvedCell[]): void {
+  cells.clear();
+  for (const c of next) cells.set(c.cellKey, c);
+  notify();
+  scheduleWrite();
 }
 
 /** Merge a peer-authored carve (last-writer-wins on depth). */

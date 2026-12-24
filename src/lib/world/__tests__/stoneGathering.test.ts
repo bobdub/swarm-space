@@ -26,6 +26,7 @@ vi.mock('@/lib/brain/builderBlockEngine', () => ({
 
 vi.mock('@/lib/brain/uqrcPhysics', () => ({
   getBrainPhysics: () => ({
+    pitOf: () => null,
     getBody: () => ({ pos: [0, 100, 0] }),
     getIntent: () => null,
     sampleSwingAt: () => ({ intensity: 0.1, curvatureLoad: 0 }),

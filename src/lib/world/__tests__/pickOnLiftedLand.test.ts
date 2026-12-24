@@ -38,11 +38,13 @@ vi.mock('@/lib/brain/earth', () => ({
 }));
 const land = vi.hoisted(() => ({ ok: true }));
 const body = vi.hoisted(() => ({ pos: [0, 107, 0] as number[] }));
-vi.mock('@/lib/world/landPermissions', () => ({ canBuildAtWorldPoint: () => ({ ok: land.ok }) }));
+vi.mock('@/lib/world/landPermissions', () => ({ canBuildAtWorldPoint: () => ({ ok: land.ok }), canDigAtNormal: () => ({ ok: land.ok }) }));
+vi.mock('@/lib/world/digPit', () => ({ digSpotAt: (n: number[]) => ({ cellKey: 'c1', normal: n }) }));
 // The player stands on land lifted 6 m above sea level (radius 100),
 // body centre 1 m over the grass, facing +x.
 vi.mock('@/lib/brain/uqrcPhysics', () => ({
   getBrainPhysics: () => ({
+    pitOf: () => null,
     getBody: () => ({ pos: body.pos }),
     getIntent: () => ({ basis: { forward: [1, 0, 0], up: [0, 1, 0] } }),
     sampleSwingAt: () => ({ intensity: 0.1, curvatureLoad: 0 }),
@@ -69,7 +71,7 @@ import { setToolTarget } from '@/lib/world/toolTargetStore';
 import { _resetSwingFeedbackForTest } from '@/lib/world/swingFeedback';
 import { groundToolTargetAt, projectToGround, rayHitGround } from '@/lib/world/groundPick';
 
-const PROSPECTOR = 'tool_pick_prospector';
+const SHOVEL = 'tool_shovel_stone';
 
 beforeEach(() => {
   _resetHarvestedForTest();
@@ -84,14 +86,14 @@ beforeEach(() => {
   body.pos = [0, 107, 0];
 });
 
-describe("the Prospector's Pick on lifted land", () => {
+describe("a shovel on lifted land", () => {
   it('a clicked ground spot lands on the grass and is dug, not dropped as out of reach', async () => {
     // Click from the eye, 30° down ahead of the player.
     const a = Math.PI / 6;
     const hit = rayHitGround([0, 107.75, 0], [Math.cos(a), -Math.sin(a), 0], 100)!;
     const target = groundToolTargetAt(hit);
     expect(target.kind).toBe('shell');
-    expect(await applyToolToTarget(PROSPECTOR, target, 'me')).toBe(true);
+    expect(await applyToolToTarget(SHOVEL, target, 'me')).toBe(true);
     expect(impact.calls).toBe(1);
     expect(getHarvested('good:dirt')).toBe(1);
   });
@@ -100,30 +102,30 @@ describe("the Prospector's Pick on lifted land", () => {
     // The catcher sphere's own point, 6 m under the grass.
     const buried = groundToolTargetAt([1, 100, 0]);
     land.ok = false; // no ground in front either, so only the target counts
-    await applyToolToTarget(PROSPECTOR, buried, 'me');
+    await applyToolToTarget(SHOVEL, buried, 'me');
     expect(impact.calls).toBe(0);
   });
 
   it('swinging with nothing picked digs the ground in front', async () => {
-    const t = groundInFrontTarget(PROSPECTOR, 'me');
+    const t = groundInFrontTarget(SHOVEL, 'me');
     expect(t?.kind).toBe('shell');
     expect(Math.hypot(...(t!.kind === 'shell' ? t!.point : [0, 0, 0]))).toBeCloseTo(106, 5);
-    expect(await applyToolToTarget(PROSPECTOR, null, 'me')).toBe(true);
+    expect(await applyToolToTarget(SHOVEL, null, 'me')).toBe(true);
     expect(impact.calls).toBe(1);
     expect(getHarvested('good:dirt')).toBe(1);
   });
 
   it('on land the player may not alter, a bare swing stays an air swing', async () => {
     land.ok = false;
-    expect(groundInFrontTarget(PROSPECTOR, 'me')).toBeNull();
-    expect(await applyToolToTarget(PROSPECTOR, null, 'me')).toBe(true);
+    expect(groundInFrontTarget(SHOVEL, 'me')).toBeNull();
+    expect(await applyToolToTarget(SHOVEL, null, 'me')).toBe(true);
     expect(impact.calls).toBe(0);
   });
 
   it('falling high above the land, a bare swing does not dig the ground far below', async () => {
     body.pos = [0, 130, 0];
-    expect(groundInFrontTarget(PROSPECTOR, 'me')).toBeNull();
-    await applyToolToTarget(PROSPECTOR, null, 'me');
+    expect(groundInFrontTarget(SHOVEL, 'me')).toBeNull();
+    await applyToolToTarget(SHOVEL, null, 'me');
     expect(impact.calls).toBe(0);
   });
 

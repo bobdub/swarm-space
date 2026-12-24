@@ -39,11 +39,17 @@ vi.mock('@/lib/brain/earth', () => ({
 }));
 vi.mock('@/lib/brain/groundHeight', () => ({ groundElevationAt: () => 0 }));
 vi.mock('@/lib/brain/sea/seaSurface', () => ({ seaLevelAt: () => (surface.cls === 'land' ? 0 : 1) }));
-vi.mock('@/lib/world/landPermissions', () => ({ canBuildAtWorldPoint: () => ({ ok: true }) }));
+vi.mock('@/lib/world/landPermissions', () => ({ canBuildAtWorldPoint: () => ({ ok: true }), canDigAtNormal: () => ({ ok: true }) }));
+vi.mock('@/lib/world/digPit', () => ({
+  // Ground a step ahead of a player at [0, 100, 0] facing +x is the next block over.
+  digSpotAt: (n: number[]) => ({ cellKey: n[0] > 0.01 ? 'ahead' : 'underfoot', normal: n }),
+}));
+vi.mock('@/lib/world/saltScoops', () => ({ addSaltScoop: vi.fn() }));
 const motion = vi.hoisted(() => ({ forward: null as number[] | null }));
 vi.mock('@/lib/brain/uqrcPhysics', () => ({
   getBrainPhysics: () => ({
     getBody: () => ({ pos: [0, 100, 0] }),
+    pitOf: () => null,
     getIntent: () => (motion.forward ? { basis: { forward: motion.forward, up: [0, 1, 0] } } : undefined),
     sampleSwingAt: () => ({ intensity: 0.1, curvatureLoad: 0 }),
   }),

@@ -72,7 +72,8 @@ import {
 } from './lightspeed';
 import { EARTH_CORE_RADIUS } from './earthCore';
 import { FOOT_CUSHION, getEarthPoseTime } from './earth';
-import { groundWalkScaleAt, isSwimmingAt, supportElevationAt } from './groundHeight';
+import { groundElevationAt, groundWalkScaleAt, isSwimmingAt, supportElevationAt } from './groundHeight';
+import { climbOutSpot, holdInPit, pitStandAt, type PitSource } from './pitHold';
 import { confineToDecks, hasDeckWalls } from './sea/deckSupport';
 import { containInVent, inMagmaAt } from './craterCarve';
 import {
@@ -325,6 +326,10 @@ export class UqrcPhysics {
   /** Last finite Earth-local state for surface bodies. Used only if a bad
    * sample produces NaN/Infinity; normal finite motion never reads it. */
   private stableSurfaceLocal = new Map<string, [number, number, number]>();
+  /** The dug holes on this device, once the world hands them in. */
+  private pits: PitSource | null = null;
+  /** The dug hole whose walls hold a body, by body id. */
+  private pitHeld = new Map<string, string>();
   /** Seconds in the air for bodies mid-jump. */
   private airborne = new Map<string, number>();
 
@@ -486,6 +491,7 @@ export class UqrcPhysics {
     this.airborne.delete(id);
     this.intent.delete(id);
     this.stableSurfaceLocal.delete(id);
+    this.pitHeld.delete(id);
   }
 
   /** Hard placement begins on a new floor, not in the middle of an old jump. */
@@ -526,13 +532,54 @@ export class UqrcPhysics {
     const n = worldPosToLocalNormal(b.pos, pose);
     const feet = r - BODY_SHELL_RADIUS - FOOT_CUSHION;
     if (isSwimmingAt(n, feet)) return false;
-    const support = supportElevationAt(n, feet);
+    const support = this.supportFor(b, n, feet);
     if (feet - support > 0.2) return false; // already in the air
     const ux = rx / r, uy = ry / r, uz = rz / r;
     const vRad = b.vel[0] * ux + b.vel[1] * uy + b.vel[2] * uz;
     const add = speed - Math.max(0, vRad);
     b.vel[0] += add * ux; b.vel[1] += add * uy; b.vel[2] += add * uz;
     this.airborne.set(id, 0);
+    return true;
+  }
+
+  /** What holds a walker's feet: the ground, water or a deck, or the floor of a dug hole. */
+  private supportFor(b: Body, n: [number, number, number], feet: number): number {
+    // Holes are saved on this device, so only its own player stands in them.
+    if (b.kind !== 'self' || !this.pits) return supportElevationAt(n, feet);
+    const pit = pitStandAt(this.pits, n, feet, this.pitHeld.get(b.id) ?? null);
+    if (pit?.held) this.pitHeld.set(b.id, pit.cellKey);
+    else this.pitHeld.delete(b.id);
+    return pit ? pit.floor : supportElevationAt(n, feet);
+  }
+
+  setPits(pits: PitSource | null): void {
+    this.pits = pits;
+  }
+
+  /** The dug hole a body is down, or null. */
+  pitOf(id: string): string | null {
+    return this.pitHeld.get(id) ?? null;
+  }
+
+  /** Put a body back on the ground beside the hole it is down, on the `prefer` side (world direction). */
+  climbOut(id: string, prefer: [number, number, number]): boolean {
+    const b = this.bodies.get(id);
+    const key = this.pitHeld.get(id);
+    if (!b || !key || !this.pits) return false;
+    const pose = getEarthPose();
+    const spot = climbOutSpot(this.pits, key, quatRotate(pose.invSpinQuat, prefer));
+    if (!spot) return false;
+    const r = BODY_SHELL_RADIUS + groundElevationAt(spot) + FOOT_CUSHION;
+    const local: [number, number, number] = [spot[0] * r, spot[1] * r, spot[2] * r];
+    const w = quatRotate(pose.spinQuat, local);
+    b.pos = [pose.center[0] + w[0], pose.center[1] + w[1], pose.center[2] + w[2]];
+    b.vel = [0, 0, 0];
+    b.prevPos = [...b.pos];
+    b.local = [...local];
+    b.prevLocal = [...local];
+    this.pitHeld.delete(id);
+    this.airborne.delete(id);
+    this.stableSurfaceLocal.set(id, local);
     return true;
   }
 
@@ -950,6 +997,33 @@ export class UqrcPhysics {
     }
   }
 
+  private resolvePitWalls(pose: EarthPose): void {
+    if (!this.pits) return;
+    for (const [id, key] of this.pitHeld) {
+      const b = this.bodies.get(id);
+      if (!b || !b.pos.every(Number.isFinite)) continue;
+      const rx = b.pos[0] - pose.center[0];
+      const ry = b.pos[1] - pose.center[1];
+      const rz = b.pos[2] - pose.center[2];
+      const r = Math.hypot(rx, ry, rz);
+      if (!(r > 1e-6)) continue;
+      const fixed = holdInPit(this.pits, quatRotate(pose.invSpinQuat, [rx / r, ry / r, rz / r]), key);
+      if (!fixed) continue;
+      const w = quatRotate(pose.spinQuat, fixed);
+      const dx = w[0] * r - rx;
+      const dy = w[1] * r - ry;
+      const dz = w[2] * r - rz;
+      const d = Math.hypot(dx, dy, dz);
+      if (d < 1e-9) continue;
+      b.pos[0] += dx; b.pos[1] += dy; b.pos[2] += dz;
+      const nx = dx / d, ny = dy / d, nz = dz / d;
+      const vIn = b.vel[0] * nx + b.vel[1] * ny + b.vel[2] * nz;
+      if (vIn < 0) {
+        b.vel[0] -= vIn * nx; b.vel[1] -= vIn * ny; b.vel[2] -= vIn * nz;
+      }
+    }
+  }
+
   private resolveSolidObstacles(pose: EarthPose): void {
     const solids: Body[] = [];
     for (const p of this.bodies.values()) {
@@ -1284,7 +1358,8 @@ export class UqrcPhysics {
           // the support is the sea floor, or the water itself once it is
           // deep enough to swim (supportElevationAt).
           const elevation = isSurfaceHumanoid
-            ? supportElevationAt(
+            ? this.supportFor(
+              b,
               worldPosToLocalNormal(b.pos, pose),
               rEarth - BODY_SHELL_RADIUS - FOOT_CUSHION,
             )
@@ -1428,7 +1503,7 @@ export class UqrcPhysics {
                 // on a volcano slope settles to the slope, not to the
                 // spherical baseline shell (which would phase the body
                 // through the visible cone).
-                const elevation = supportElevationAt(localNwalk, feetNow);
+                const elevation = this.supportFor(b, localNwalk, feetNow);
                 const targetShell = BODY_SHELL_RADIUS + elevation + FOOT_CUSHION;
                 const dr = rMag - targetShell;
                 // Mid-jump: let the radial velocity run; the mantle pull
@@ -1521,6 +1596,8 @@ export class UqrcPhysics {
       // ── Vent walls: once down the volcano's shaft, its rock walls hold
       //    the body in (a tangential push-out, like the deck walls).
       this.resolveVentWalls(pose);
+      // ── Dug holes: their walls likewise, until the walker climbs out.
+      this.resolvePitWalls(pose);
 
       this.lastPose = pose;
 

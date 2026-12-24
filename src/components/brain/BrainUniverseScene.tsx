@@ -106,6 +106,8 @@ import { HeldToolHUD } from '@/components/world/HeldToolHUD';
 import { WorldToolTargetsLayer } from '@/components/world/WorldToolTargetsLayer';
 import { ToolSwingFX } from '@/components/world/ToolSwingFX';
 import { CarvedCellsLayer } from '@/components/world/CarvedCellsLayer';
+import { ClimbOutButton } from '@/components/brain/ClimbOutButton';
+import { sweepUnownedPits } from '@/lib/world/digPit';
 import { HeldToolMesh } from '@/components/world/HeldToolMesh';
 import { BoundaryMarkerLayer } from '@/components/world/BoundaryMarkerLayer';
 import { installLandClaimRules, migrateLegacyPlots, reconcileDeeds } from '@/lib/world/boundaryMarker';
@@ -570,9 +572,11 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
     if (boomBlend.current < 0.001) boomBlend.current = 0;
     // Over-the-shoulder boom: only on the ground, and never fighting the
     // overhead builder view or the spectator boom for the same axis.
-    const thirdOn = getCameraView() === 'third' && !topView && !overhead;
+    // Down a dug hole you see through your own eyes: a boom would leave the shaft.
+    const inPit = physics.pitOf(selfId) !== null;
+    const thirdOn = getCameraView() === 'third' && !topView && !overhead && !inPit;
     thirdBlend.current += ((thirdOn ? 1 : 0) - thirdBlend.current) * 0.12;
-    if (thirdBlend.current < 0.001) thirdBlend.current = 0;
+    if (inPit || thirdBlend.current < 0.001) thirdBlend.current = 0;
     if (lookInput.yaw !== 0 || lookInput.pitch !== 0) {
       yawRef.current -= lookInput.yaw;
       pitchRef.current -= lookInput.pitch;
@@ -1051,6 +1055,12 @@ function SelfAvatarBody({ selfId, username }: { selfId: string; username: string
   const physics = getBrainPhysics();
   const [view, setView] = useState<CameraView>(() => getCameraView());
   useEffect(() => subscribeCameraView(setView), []);
+  // Down a dug hole the camera is in your head, whichever view is chosen.
+  const [downPit, setDownPit] = useState(false);
+  useFrame(() => {
+    const down = physics.pitOf(selfId) !== null;
+    if (down !== downPit) setDownPit(down);
+  });
   const renderPos = useRef<[number, number, number]>([0, 0, 0]);
   // Live avatar id — follows runtime switches made in the builder Options
   // tab, so your form changes in-place without re-entering the Brain.
@@ -1111,7 +1121,7 @@ function SelfAvatarBody({ selfId, username }: { selfId: string; username: string
     />
   );
   // Behind your own eyes you do not see yourself, but the water does.
-  return view === 'first' ? <MirrorOnly>{body}</MirrorOnly> : body;
+  return view === 'first' || downPit ? <MirrorOnly>{body}</MirrorOnly> : body;
 }
 
 /**
@@ -1570,6 +1580,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
   useEffect(() => {
     if (!selfId) return;
     installLandClaimRules();
+    // Holes off claimed land go, now the land records can be read.
+    sweepUnownedPits();
     let timer: ReturnType<typeof setTimeout> | null = null;
     const reconcile = () => {
       void reconcileDeeds(selfId).then(({ moved }) => {
@@ -3212,6 +3224,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           />}
           {/* Jump (Space) and the boat's hold-to-board / climb-aboard ring. */}
           {!crewRole && !flying && !onRope && <JumpButton selfId={selfId} mobile={isMobile} />}
+          {!crewRole && !flying && <ClimbOutButton selfId={selfId} mobile={isMobile} />}
           <BoatHoldButton selfId={selfId} mobile={isMobile} />
           {raven.enabled && <RavenHud toVillage={toVillage} host={raven} mobile={isMobile} />}
           {!crewRole && !flying && <PondRodPrompt selfId={selfId} mobile={isMobile} />}

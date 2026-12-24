@@ -18,7 +18,7 @@ vi.mock('@/lib/brain/beach', () => ({ isBeachAt: () => false }));
 vi.mock('@/lib/brain/volcanoOrgan', () => ({ getVolcanoOrgan: () => ({}), SHARED_VOLCANO_ANCHOR_ID: 'volcano' }));
 vi.mock('@/lib/brain/groundHeight', () => ({ groundElevationAt: () => 0 }));
 vi.mock('@/lib/brain/sea/seaSurface', () => ({ seaLevelAt: () => -1 }));
-vi.mock('@/lib/world/landPermissions', () => ({ canBuildAtWorldPoint: () => ({ ok: true }) }));
+vi.mock('@/lib/world/landPermissions', () => ({ canBuildAtWorldPoint: () => ({ ok: true }), canDigAtNormal: () => ({ ok: true }) }));
 const player = vi.hoisted(() => ({
   pos: [0, 0, 0] as number[],
   intent: undefined as undefined | { fwd: number; right: number; yaw: number; basis: { up: number[]; forward: number[]; right: number[] } },
@@ -26,6 +26,7 @@ const player = vi.hoisted(() => ({
 vi.mock('@/lib/brain/uqrcPhysics', () => ({
   getBrainPhysics: () => ({
     getBody: () => ({ pos: player.pos }),
+    pitOf: () => null,
     getIntent: () => player.intent,
     sampleSwingAt: () => ({ intensity: 0.1, curvatureLoad: 0 }),
   }),

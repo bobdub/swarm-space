@@ -9,6 +9,7 @@ vi.mock('sonner', () => ({ toast: toastFns }));
 const self = vi.hoisted(() => ({ pos: [0, 0, 0] as [number, number, number], forward: null as number[] | null }));
 vi.mock('@/lib/brain/uqrcPhysics', () => ({
   getBrainPhysics: () => ({
+    pitOf: () => null,
     getBody: () => ({ pos: self.pos }),
     getIntent: () => (self.forward ? { basis: { forward: self.forward } } : undefined),
     sampleSwingAt: () => ({ intensity: 0.1, curvatureLoad: 0 }),

@@ -20,6 +20,7 @@ vi.mock('@/lib/brain/sea/seaSurface', () => ({ seaLevelAt: () => 0 }));
 vi.mock('@/lib/brain/surfaceClass', () => ({ sampleSurfaceClass: (n: number[]) => (n[0] >= 0 ? 'land' : 'ocean') }));
 vi.mock('@/lib/brain/beach', () => ({ isBeachAt: () => false }));
 vi.mock('@/lib/brain/volcanoOrgan', () => ({ getVolcanoOrgan: () => ({}), SHARED_VOLCANO_ANCHOR_ID: 'v' }));
+vi.mock('@/lib/world/digPit', () => ({ digSpotAt: (n: number[]) => ({ cellKey: 'cell', normal: n }) }));
 vi.mock('@/lib/world/carvedCellsStore', () => ({
   hydrateCarvedCells: () => {},
   digCellKeyFor: () => 'cell',
