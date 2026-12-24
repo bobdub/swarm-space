@@ -15,9 +15,7 @@ export function discoverEvolved(body: EvolvedBody): boolean {
   const traits = traitsOfEvolved(body);
   if (!traits || !recordDiscovery(body.speciesId, traits, networkNow())) return false;
   requestSpeciesName(body.speciesId);
-  toast.success(`Discovered: ${speciesLabel(body.speciesId)}`, {
-    id: TOAST_ID, description: 'See it in the Discovered tab of the Builder panel.',
-  });
+  toast.success(`Discovered: ${speciesLabel(body.speciesId)}`, { id: TOAST_ID });
   return true;
 }
 
@@ -25,5 +23,5 @@ export function discoverEvolved(body: EvolvedBody): boolean {
 export function clickEvolved(body: EvolvedBody): void {
   if (discoverEvolved(body)) return;
   requestSpeciesName(body.speciesId);
-  toast.message(speciesLabel(body.speciesId), { id: TOAST_ID, description: 'In your Discovered tab.' });
+  toast.message(speciesLabel(body.speciesId), { id: TOAST_ID });
 }

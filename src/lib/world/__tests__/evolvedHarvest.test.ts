@@ -265,7 +265,7 @@ describe('meeting a species', () => {
     const [entry] = listDiscoveries();
     expect(entry).toMatchObject({ speciesId: life.colony.cells.species[0], rooted: false });
     expect(entry.elements.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 6);
-    expect(toastFns.success).toHaveBeenCalledWith('Discovered: Unknown species', expect.objectContaining({ description: expect.stringMatching(/Discovered tab/) }));
+    expect(toastFns.success).toHaveBeenCalledWith('Discovered: Unknown species', { id: 'species-discovered' });
     clickEvolved(body);
     expect(listDiscoveries()).toHaveLength(1);
     expect(toastFns.success).toHaveBeenCalledTimes(1);
