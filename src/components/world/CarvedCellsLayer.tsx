@@ -63,8 +63,10 @@ export function shellColor(shellId: string): string {
 
 interface Band { color: string; top: number; bottom: number; grain: number }
 
-/** How the drawn earth is grained: loose, rock, or rock with gold in it. */
-const grainOf = (shellId: string): number => (shellId === 'gold' ? 2 : isRockShell(shellId) ? 1 : 0);
+/** How the drawn earth is grained: loose, rock, rock with gold in it, or cut diamond. */
+const grainOf = (shellId: string): number => (
+  shellId === 'diamond_upper' ? 3 : shellId === 'gold' ? 2 : isRockShell(shellId) ? 1 : 0
+);
 
 /** One segment per shell the pit has crossed (depths below the mouth, m). */
 function shellBands(depth: number): Band[] {
@@ -138,8 +140,8 @@ function buildHoleGeometry(normal: Vec3, radius: number, depth: number, bands: B
 }
 
 /**
- * The walls' material: loose earth, rock with cracks, and gold
- * glinting in the vein. One for every hole.
+ * The walls' material: loose earth, rock with cracks, gold
+ * in the vein, and facets of diamond at the bottom. One for every hole.
  */
 const earthMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide });
 earthMaterial.onBeforeCompile = (shader) => {
@@ -183,6 +185,22 @@ earthMaterial.onBeforeCompile = (shader) => {
         float vein = smoothstep(0.52, 0.62, gNoise(p * vec3(4.4, 8.0, 4.4) + 9.0) * 0.85 + fine * 0.15);
         vec3 host = vec3(0.22, 0.21, 0.23) * hard;
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(host, diffuseColor.rgb * 1.5, vein), step(1.5, vGrain));
+        // Diamond: flat facets, each catching the light its own way as you move.
+        if (vGrain > 2.5) {
+          vec2 q = p.xz * 3.2;
+          vec2 cell = floor(q);
+          float near = 9.0; float next = 9.0; float id = 0.0;
+          for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) {
+            vec2 c = cell + vec2(float(i), float(j));
+            vec2 d = c + vec2(gHash(vec3(c, 1.0)), gHash(vec3(c, 2.0))) - q;
+            float l = dot(d, d);
+            if (l < near) { next = near; near = l; id = gHash(vec3(c, 3.0)); }
+            else if (l < next) next = l;
+          }
+          float edge = 1.0 - smoothstep(0.0, 0.05, sqrt(next) - sqrt(near));
+          float glint = pow(0.5 + 0.5 * sin(id * 40.0 + dot(normalize(vViewPosition), vec3(9.0, 7.0, 5.0))), 6.0);
+          diffuseColor.rgb = vColor.rgb * (0.5 + 0.45 * id) + vec3(0.7) * edge * 0.5 + vec3(0.6) * glint;
+        }
       }`)
     // Little sun gets down a shaft, so the viewer's own lamp shows the layers.
     .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>

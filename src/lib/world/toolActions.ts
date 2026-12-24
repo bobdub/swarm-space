@@ -301,10 +301,12 @@ function refuseDig(reason?: string): void {
 /**
  * Which tools work a hole at each stage: a shovel or bucket breaks new
  * ground, a shovel deepens the hole, and from the bedrock down it takes a pick.
+ * No tool cuts the diamond under the gold.
  * Null when this tool may; else what to tell the player.
  */
 export function digStageRefusal(toolPrefabId: string, depth: number, shellId: string): string | null {
   const verb = verbFor(toolPrefabId);
+  if (shellId === 'diamond_upper') return 'This is solid diamond. Nothing digs through it, so the hole ends here.';
   if (isRockShell(shellId)) return verb === 'mine' ? null : 'You have hit rock. Use a pick from here down.';
   if (depth > 0) return verb === 'dig' ? null : 'This hole needs a shovel now.';
   return verb === 'dig' || verb === 'gather' ? null : 'Break new ground with a shovel or a bucket.';

@@ -44,6 +44,10 @@ dig. Source of truth: `src/lib/world/digStrata.ts`.
 | 40 to 43  | Oil Reservoir  | Pick                |       |
 | 43 to 52  | Mixed Minerals | Pick                |       |
 | 52 to 66  | Gold Vein      | Prospector's Pick   | Gold  |
+| 66        | Diamond        | nothing cuts it     |       |
+
+The diamond is moved up to sit right under the gold (the planet has platinum
+between them), as the floor every hole ends on.
 
 ## Why the layers
 

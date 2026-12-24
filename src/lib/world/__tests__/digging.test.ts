@@ -113,7 +113,7 @@ describe('depth stages', () => {
 
   it('goes through the planet\'s own layers in order, and takes no tool past its last one', () => {
     const planet = EARTH_SHELLS.filter((s) => s.side === 'outer' && s.n > 0).map((s) => s.id);
-    expect(DIG_STRATA.map((s) => s.id)).toEqual(planet.slice(0, DIG_STRATA.length));
+    expect(DIG_STRATA.map((s) => s.id)).toEqual([...planet.slice(0, DIG_STRATA.length - 1), 'diamond_upper']);
     const { cellKey, normal } = HOME();
     const goods: (string | null)[] = [];
     const floors = [0];
@@ -126,6 +126,16 @@ describe('depth stages', () => {
     expect(floors).toContain(GOLD_TOP_M);
     expect(floors[floors.length - 1]).toBe(DIG_MAX_DEPTH_M);
     for (const good of ['dirt', 'clay', 'gold']) expect(goods).toContain(good);
+  });
+
+  it('ends on diamond that no tool digs', () => {
+    const { cellKey, normal } = HOME();
+    while (carveCell(normal, 6.8, cellKey)) { /* down to the bottom */ }
+    const depth = getCarvedDepth(cellKey);
+    const floor = shellAtDepth(depth)!.id;
+    expect(floor).toBe('diamond_upper');
+    expect([SHOVEL, BUCKET, PICK, 'tool_pick_prospector'].map((t) => may(t, depth, floor))).toEqual([false, false, false, false]);
+    expect(carveCell(normal, 100, cellKey)).toBeNull();
   });
 
   it('a hole a shovel took through rock before now ends on the rock', () => {

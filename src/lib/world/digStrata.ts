@@ -27,6 +27,8 @@ const BOTTOMS: [id: string, bottom: number][] = [
   ['oil', 43],
   ['mixed_minerals', 52],
   ['gold', 66],
+  // A thin skin nothing cuts, so no hole goes on through the planet.
+  ['diamond_upper', 67],
 ];
 
 export const DIG_STRATA: Stratum[] = BOTTOMS.map(([id, bottom], i) => ({
@@ -37,8 +39,8 @@ const top = (id: string): number => DIG_STRATA.find((s) => s.id === id)!.top;
 /** Where the rock starts: from here down is pick work. */
 export const ROCK_TOP_M = top('bedrock');
 export const GOLD_TOP_M = top('gold');
-/** Hard floor: just inside the bottom of the Gold Vein. */
-export const DIG_MAX_DEPTH_M = DIG_STRATA[DIG_STRATA.length - 1].bottom - 0.5;
+/** Hard floor: the diamond under the Gold Vein. Holes end on it, never in it. */
+export const DIG_MAX_DEPTH_M = top('diamond_upper');
 
 const SHELLS = new Map(EARTH_SHELLS.filter((s) => s.side === 'outer').map((s) => [s.id, s]));
 
