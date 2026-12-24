@@ -245,8 +245,8 @@ function FishingRodHUD({ selfId, held, label, color }: { selfId: string; held: H
 }
 
 const ROAD_TEXT = {
-  free: `Hold to lay road · ${ROAD_BLOCK_PRICE_SWARM} SWARM`,
-  own: 'Your private land',
+  free: 'Buy this land first (switch to Land)',
+  own: `Hold to lay road · ${ROAD_BLOCK_PRICE_SWARM} SWARM. The land becomes public, no refund`,
   foreign: "Another player's block",
   commons: 'Public road',
   water: "A road can't cross water",
@@ -303,9 +303,9 @@ function BoundaryMarkerHUD({ selfId, label, color }: { selfId?: string; label: s
       <button
         type="button"
         aria-label={road ? `Hold to lay road here with the ${label}` : `Hold to claim this block with the ${label}`}
-        title={road ? 'Press and hold to lay road on the highlighted block' : 'Press and hold to claim the highlighted block'}
+        title={road ? 'Press and hold to turn the highlighted block of your land into public road' : 'Press and hold to claim the highlighted block'}
         data-testid="boundary-marker-hold"
-        disabled={hold?.busy || status !== 'free'}
+        disabled={hold?.busy || status !== (road ? 'own' : 'free')}
         onPointerDown={(e) => { e.preventDefault(); press(true); }}
         onPointerUp={() => press(false)}
         onPointerLeave={() => press(false)}

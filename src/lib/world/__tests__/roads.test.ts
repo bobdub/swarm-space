@@ -6,7 +6,14 @@ import {
 } from '../landClaimsStore';
 import { canBuildAtCell, clearLandPlotsCache, getPlotAtCell, loadLandPlots, plotKind } from '../landPlots';
 import { BAR_FORWARD_M, BAR_HALF_W_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
-import type { ClaimDeps } from '../boundaryMarker';
+import { FIRE_PIT_ID } from '@/lib/brain/prefabHouseCatalog';
+import { claimBlockWithMarker, loadDeeds, type ClaimDeps } from '../boundaryMarker';
+import { _resetCarvedCellsForTest, carveCell } from '../carvedCellsStore';
+import { blockPitNormal } from '../digPit';
+import { _resetLandRoadsForTest, acceptLandRoads, listLandRoads, signLandRoad, type LandRoad } from '../landRoads';
+import { titleAt } from '../landSales';
+import { listingProblem } from '../realEstateMarket';
+import { _resetWorldPlacementsForTest, acceptPeerPlacement } from '../worldPlacementsStore';
 import { ROAD_BLOCK_PRICE_SWARM, layRoadBlock, roadConnects } from '../roads';
 
 interface Identity { id: string; publicKey: string; privateKey: string }
@@ -39,46 +46,95 @@ beforeEach(async () => {
   _resetLandClaimsForTest();
   clearLandPlotsCache();
   localStorage.clear();
+  _resetLandRoadsForTest(); _resetCarvedCellsForTest(); _resetWorldPlacementsForTest();
   [alice, bob] = await Promise.all([makeIdentity(), makeIdentity()]);
 });
 
-describe('roads anyone can lay', () => {
-  it('lays connected blocks from your own land as public ground', async () => {
-    await mergeLandClaims([await claim(alice, 200, 200)]);
+const own = async (who: Identity, ...blocks: [number, number][]) => mergeLandClaims(await Promise.all(blocks.map(([x, z]) => claim(who, x, z))));
+const lay = (who: Identity, cx: number, deps = depsFor(who), cz = 200) => layRoadBlock({ cx, cz, ownerId: who.id }, deps);
+
+describe('roads on land you own', () => {
+  it('needs the land bought first, and then makes it public with no refund', async () => {
     const deps = depsFor(alice);
-    for (const cx of [201, 202, 203]) expect(await layRoadBlock({ cx, cz: 200, ownerId: alice.id }, deps)).toMatchObject({ ok: true });
-    expect(deps.burned).toEqual([1, 1, 1].map((n) => n * ROAD_BLOCK_PRICE_SWARM));
-    const road = getPlotAtCell(202, 200)!;
+    await own(alice, [200, 200]);
+    expect(await lay(alice, 201, deps)).toMatchObject({ ok: false, reason: expect.stringMatching(/Buy this land first/) });
+    expect(deps.burned).toEqual([]);
+
+    expect(await claimBlockWithMarker({ cx: 201, cz: 200, ownerId: alice.id }, { ...deps, priceOf: () => 3 })).toMatchObject({ ok: true });
+    expect(loadDeeds(alice.id)).toHaveLength(1);
+    expect(await lay(alice, 201, deps)).toMatchObject({ ok: true });
+    expect(deps.burned).toEqual([3, ROAD_BLOCK_PRICE_SWARM]);
+    const road = getPlotAtCell(201, 200)!;
     expect(plotKind(road)).toBe('commons');
     expect(road.id).toMatch(/^road:/);
     expect(road.unlocksLandmarks).toBe(false);
-    expect(loadLandPlots().filter((p) => p.id.startsWith('road:'))).toHaveLength(1);
     expect(plotKind(getPlotAtCell(200, 200)!)).toBe('private');
-    // Public ground: not even the one who laid it can build there.
-    expect(canBuildAtCell(202, 200, alice.id).ok).toBe(false);
-    // Another player carries the same road on.
-    expect(await layRoadBlock({ cx: 204, cz: 200, ownerId: bob.id }, depsFor(bob))).toMatchObject({ ok: true });
+    // Public ground: not even the one who laid it can build, sell or claim there, and no other block replaces it.
+    expect(canBuildAtCell(201, 200, alice.id).ok).toBe(false);
+    expect(titleAt(201, 200)).toBeNull();
+    expect(listingProblem([{ cx: 201, cz: 200 }], alice.id)).toMatch(/only sell land you own/);
+    expect(await claimBlockWithMarker({ cx: 201, cz: 200, ownerId: bob.id }, depsFor(bob))).toMatchObject({ ok: false });
+    expect(loadDeeds(alice.id)).toEqual([]);
+    expect(await lay(alice, 201)).toMatchObject({ ok: false, reason: expect.stringMatching(/already a road/) });
   });
 
-  it('refuses a loose block, taken ground, water, and an empty purse', async () => {
-    const lay = (cx: number, deps = depsFor(alice)) => layRoadBlock({ cx, cz: 200, ownerId: alice.id }, deps);
-    expect(await lay(300)).toMatchObject({ ok: false, reason: expect.stringMatching(/Start a road beside/) });
-    await mergeLandClaims([await claim(alice, 200, 200), await claim(bob, 202, 200)]);
-    expect(await lay(200)).toMatchObject({ ok: false, reason: expect.stringMatching(/your private land/) });
-    expect(await lay(202)).toMatchObject({ ok: false, reason: expect.stringMatching(/another player/) });
-    expect(await lay(201, { ...depsFor(alice), isWater: () => true })).toMatchObject({ ok: false, reason: expect.stringMatching(/water/) });
+  it('carries on across several blocks, and from another player\'s road', async () => {
+    await own(alice, [200, 200], [201, 200], [202, 200], [203, 200]);
+    await own(bob, [204, 200]);
+    for (const cx of [201, 202, 203]) expect(await lay(alice, cx)).toMatchObject({ ok: true });
+    expect(loadLandPlots().filter((p) => p.id.startsWith('road:'))).toHaveLength(1);
+    expect(await lay(bob, 204)).toMatchObject({ ok: true });
+  });
+
+  it('refuses a loose block, another player\'s land, water, a hole, and an empty purse', async () => {
+    await own(alice, [200, 200], [201, 200], [300, 200]);
+    await own(bob, [202, 200]);
+    expect(await lay(alice, 300)).toMatchObject({ ok: false, reason: expect.stringMatching(/Start a road beside/) });
+    expect(await lay(alice, 202)).toMatchObject({ ok: false, reason: expect.stringMatching(/another player/) });
+    expect(await lay(alice, 199, { ...depsFor(alice), isWater: () => true })).toMatchObject({ ok: false, reason: expect.stringMatching(/water/) });
     const poor = depsFor(alice, 0);
-    expect(await lay(201, poor)).toMatchObject({ ok: false, reason: expect.stringMatching(/SWARM/) });
+    expect(await lay(alice, 201, poor)).toMatchObject({ ok: false, reason: expect.stringMatching(/SWARM/) });
     expect(poor.burned).toEqual([]);
-    expect(await lay(201)).toMatchObject({ ok: true });
-    expect(await lay(201)).toMatchObject({ ok: false, reason: expect.stringMatching(/already a road/) });
+    carveCell(blockPitNormal(201, 200), undefined, 'block:201:200');
+    expect(await lay(alice, 201)).toMatchObject({ ok: false, reason: expect.stringMatching(/hole/) });
+    expect(listLandRoads()).toEqual([]);
+  });
+
+  it('will not run under something you built there, but leaves the next block free', async () => {
+    await own(alice, [200, 200], [201, 200]);
+    const put = (placementId: string, prefabId: string, tx: number) => acceptPeerPlacement({
+      placementId, anchorId: 'earth', prefabId, actorId: alice.id, hitPoint: [0, 0, 0], placedAtPoseTime: 0,
+      localNormal: tangentDirection(tx, 200.5 * 2.5), yaw: 0, createdAt: Date.now(),
+    } as never);
+    put('pit', FIRE_PIT_ID, 200.5 * 2.5);
+    expect(await lay(alice, 201)).toMatchObject({ ok: true });
+    expect(await lay(alice, 200)).toMatchObject({ ok: false, reason: expect.stringMatching(/built on this block/) });
   });
 
   it('goes round the village bar, not through it', async () => {
     const cx = Math.floor(BAR_RIGHT_M / 2.5), cz = Math.floor(BAR_FORWARD_M / 2.5);
-    const lay = (x: number, z: number) => layRoadBlock({ cx: x, cz: z, ownerId: alice.id }, depsFor(alice));
-    expect(await lay(cx, cz)).toMatchObject({ ok: false, reason: expect.stringMatching(/building/) });
-    expect(await lay(Math.floor((BAR_RIGHT_M - BAR_HALF_W_M) / 2.5) - 1, cz)).toMatchObject({ ok: true });
+    const beside = Math.floor((BAR_RIGHT_M - BAR_HALF_W_M) / 2.5) - 1;
+    await own(alice, [cx, cz], [beside, cz]);
+    expect(await lay(alice, cx, undefined, cz)).toMatchObject({ ok: false, reason: expect.stringMatching(/building/) });
+    expect(await lay(alice, beside, undefined, cz)).toMatchObject({ ok: true });
+  });
+
+  it('reads the same for a peer, whatever comes first, and only from the owner', async () => {
+    await own(alice, [200, 200], [201, 200]);
+    await lay(alice, 201);
+    const claims = JSON.parse(JSON.stringify(listLandClaims())) as unknown[];
+    const [road] = JSON.parse(JSON.stringify(listLandRoads())) as LandRoad[];
+    _resetLandClaimsForTest(); _resetLandRoadsForTest(); localStorage.clear(); clearLandPlotsCache();
+
+    expect(await acceptLandRoads({ ...road, cx: 200 })).toBe(0);
+    const forged = await signLandRoad({ cx: 200, cz: 200, title: road.title, laidAt: T }, bob);
+    await acceptLandRoads([road, forged]);
+    await mergeLandClaims(claims);
+    expect(plotKind(getPlotAtCell(201, 200)!)).toBe('commons');
+    expect(plotKind(getPlotAtCell(200, 200)!)).toBe('private');
+    // And after a reload.
+    _resetLandRoadsForTest(); clearLandPlotsCache();
+    expect(plotKind(getPlotAtCell(201, 200)!)).toBe('commons');
   });
 
   it('can start beside a place', () => {
@@ -86,7 +142,7 @@ describe('roads anyone can lay', () => {
     expect(roadConnects(410, 400, 'x', [], [{ n: tangentDirection(1001, 1001), reachM: 5 }])).toBe(false);
   });
 
-  it('signs the kind, so a peer cannot turn land into road or back', async () => {
+  it('keeps roads laid the old way, and signs the kind, so a peer cannot turn land into road or back', async () => {
     const land = await claim(alice, 5, 5);
     const road = await claim(alice, 6, 5, 'road');
     expect(await verifyLandClaim(land)).toBe(true);

@@ -10,7 +10,7 @@
  * HUD's hold button drives the same fill.
  *
  * Highlight colours: green = free, blue = already yours, red = someone
- * else's, gold = free and about to become a road, slate = communal or water (water can never be claimed). Moving to another block mid-hold restarts it.
+ * else's, gold = your own and about to become a road, slate = communal or water (water can never be claimed). Moving to another block mid-hold restarts it.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
@@ -162,14 +162,16 @@ function MarkerControls({ selfId }: { selfId: string }) {
     busyRef.current = true;
     setMarkerHold({ busy: true });
     try {
-      const road = getMarkerHold().mode === 'road';
       const input = { cx: cell.cx, cz: cell.cz, ownerId: selfId };
-      const agreedPrice = road ? undefined : glanceAtBlock(cell.cx, cell.cz).price;
-      const res = road ? await layRoadBlock(input) : await claimBlockWithMarker({ ...input, agreedPrice });
-      if (res.ok) {
-        toast.success(road ? `Road laid · ${ROAD_BLOCK_PRICE_SWARM} SWARM` : `Block claimed · ${res.claim.priceSwarm} SWARM`);
+      if (getMarkerHold().mode === 'road') {
+        const res = await layRoadBlock(input);
+        if ('reason' in res) toast.error(res.reason);
+        else toast.success(`Road laid · ${ROAD_BLOCK_PRICE_SWARM} SWARM. This block is public land now.`);
+      } else {
+        const res = await claimBlockWithMarker({ ...input, agreedPrice: glanceAtBlock(cell.cx, cell.cz).price });
+        if ('reason' in res) toast.error(res.reason);
+        else toast.success(`Block claimed · ${res.claim.priceSwarm} SWARM`);
       }
-      else if ('reason' in res) toast.error(res.reason);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Could not claim this block.');
     } finally {
@@ -239,8 +241,9 @@ function MarkerControls({ selfId }: { selfId: string }) {
       return;
     }
     const { status } = blockStatus(target.cx, target.cz, selfId);
-    // A free block about to become road shows gold instead of green.
-    const color = status === 'free' && getMarkerHold().mode === 'road' ? ROAD_COLOR : STATUS_COLOR[status];
+    // Set to Road, your own block shows gold (it can be paved) and free land slate (buy it first).
+    const road = getMarkerHold().mode === 'road';
+    const color = road && status === 'own' ? ROAD_COLOR : STATUS_COLOR[road && status === 'free' ? 'commons' : status];
     fillMaterial.color.set(color);
     edgeMaterial.color.set(color);
     fillMaterial.opacity = 0.18 + progressRef.current * 0.55;

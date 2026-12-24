@@ -52,7 +52,8 @@ export interface UnsignedLandClaim {
   priceSwarm: number;
   /**
    * 'road' lays the block as public ground (a `commons` plot) instead of
-   * private land. Part of the signature only when set, so land claims sign
+   * private land. Only on roads laid before land had to be bought first
+   * (now `landRoads.ts`). Part of the signature only when set, so land claims sign
    * exactly as before, and nobody can turn one kind into the other.
    */
   kind?: 'road';

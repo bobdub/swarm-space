@@ -1,34 +1,42 @@
 /**
- * roads — any player lays a road, block by block, with the Boundary Marker
- * set to "Road".
+ * roads — any player paves their own land, block by block, with the Boundary
+ * Marker set to "Road".
  *
- * A road block is an ordinary signed land claim marked `kind: 'road'`
- * (`landClaimsStore`), which `claimsToPlots` reads as a `commons` plot: the
- * same public ground developers lay, so nobody can build on it, it gets no
- * fence, and every peer holds it. It costs `ROAD_BLOCK_PRICE_SWARM`.
+ * The land has to be bought first, by claim or from another player. Paving it
+ * costs `ROAD_BLOCK_PRICE_SWARM` and turns it into public ground for good
+ * (`landRoads.ts`): `claimsToPlots` reads it as a `commons` plot, the same as
+ * the ground developers lay, so nobody can build on it, it gets no fence, and
+ * every peer holds it. What the land cost is not given back.
  *
- * Roads run between places: a new block must touch a road, your own land,
- * or the ground beside a building or jetty, and it can only cross free,
- * dry ground.
+ * Roads run between places: a new block must touch a road, more of your own
+ * land, or the ground beside a building or jetty.
  */
 import { getEarthLocalSiteFrame, type Vec3 } from '@/lib/brain/earth';
+import { getPrefab, isCarriedPrefab } from '@/lib/brain/prefabHouseCatalog';
 import { getVillageDockSite } from '@/lib/brain/sea/dockSite';
 import { BAR_FORWARD_M, BAR_HALF_D_M, BAR_HALF_W_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
+import { networkNow } from '@/lib/time/networkClock';
 import { WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
-import { recordLocalLandClaims } from '@/lib/world/landClaimsStore';
-import { PLOT_CELL, cellInRect, getPlotAtCell, loadLandPlots, plotKind, type LandPlot } from '@/lib/world/landPlots';
-import {
-  blockStatus, defaultClaimDeps, isWaterBlock, signAs, type ClaimDeps, type ClaimResult,
-} from '@/lib/world/boundaryMarker';
-import { underVillageBuilding } from '@/lib/world/structureRules';
+import { ownsPlacement } from '@/lib/world/buildOwnership';
+import { CLOSED_EPS_M, getCarvedDepth } from '@/lib/world/carvedCellsStore';
+import { PLOT_CELL, cellInRect, loadLandPlots, plotKind, type LandPlot } from '@/lib/world/landPlots';
+import { blockStatus, defaultClaimDeps, dropDeedsAt, isWaterBlock, type ClaimDeps } from '@/lib/world/boundaryMarker';
+import { listUpListings } from '@/lib/world/landListings';
+import { acceptLandRoads, signLandRoad, verifyLandRoad, type LandRoad } from '@/lib/world/landRoads';
+import { holdingAt, salesOf, titleAt } from '@/lib/world/landSales';
+import { placementLocalDir } from '@/lib/world/placementController';
+import { PIECE_EDGE_SLACK_M, footprintCells, underVillageBuilding } from '@/lib/world/structureRules';
 import { isPondPlot } from '@/lib/world/pondLand';
 import { isVillagePlot } from '@/lib/world/villageLand';
-import { siteToNormal } from '@/lib/world/structureFrame';
-import { blocksAcrossJoin, chordMetres, tangentDirection } from '@/lib/world/landGrid';
-import { buildingShape } from '@/lib/world/structureShape';
+import { siteToNormal, structureFrame } from '@/lib/world/structureFrame';
+import { blocksAcrossJoin, chordMetres, normalToTangent, tangentDirection } from '@/lib/world/landGrid';
+import { buildingShape, isStructure } from '@/lib/world/structureShape';
 import { standingStructures } from '@/lib/world/standingStructures';
+import { listPlacements } from '@/lib/world/worldPlacementsStore';
 
-/** SWARM burned for one block of road: a third of what private land costs. */
+export type RoadResult = { ok: true; road: LandRoad } | { ok: false; reason: string };
+
+/** SWARM burned for paving one block, on top of what the land itself cost. */
 export const ROAD_BLOCK_PRICE_SWARM = 1;
 
 /** Ground a road may start from: this close (m) to the middle of a place. */
@@ -67,46 +75,82 @@ export function roadConnects(
   return places.some((p) => chordMetres(p.n, mid) <= p.reachM);
 }
 
-/** Lay one block of road as `ownerId`, paying `ROAD_BLOCK_PRICE_SWARM`. */
+/** Does anything of the player's, or anyone's house or bar, stand on this block? */
+function builtOn(cx: number, cz: number, ownerId: string): boolean {
+  const here = (c: { cx: number; cz: number }) => c.cx === cx && c.cz === cz;
+  if (standingStructures().some((s) => {
+    const shape = buildingShape(s.prefabId);
+    return !!shape && footprintCells(s.localNormal, s.yaw, shape).some(here);
+  })) return true;
+  // A wall on the border line may stay: only what reaches past its slack counts.
+  const inside = (v: number, c: number) => v > c * PLOT_CELL + PIECE_EDGE_SLACK_M && v < (c + 1) * PLOT_CELL - PIECE_EDGE_SLACK_M;
+  return listPlacements().some((r) => {
+    const prefab = getPrefab(r.prefabId);
+    if (!prefab || isStructure(r.prefabId) || isCarriedPrefab(prefab) || !ownsPlacement(r, ownerId)) return false;
+    const frame = structureFrame(placementLocalDir(r), 0);
+    const nr = Math.max(1, Math.ceil(prefab.width * 4)), nf = Math.max(1, Math.ceil(prefab.depth * 4));
+    for (let i = 0; i <= nr; i++) {
+      for (let j = 0; j <= nf; j++) {
+        const { tx, tz } = normalToTangent(siteToNormal(frame, prefab.width * (i / nr - 0.5), prefab.depth * (j / nf - 0.5)));
+        if (inside(tx, cx) && inside(tz, cz)) return true;
+      }
+    }
+    return false;
+  });
+}
+
+/** Paving is ordered against payments for the land, which are stamped by the network clock. */
+const defaultRoadDeps: ClaimDeps = { ...defaultClaimDeps, now: networkNow };
+
+/**
+ * Pave one block of `ownerId`'s own land, paying `ROAD_BLOCK_PRICE_SWARM`. The
+ * block becomes public ground for good and what they paid for it is not returned.
+ */
 export async function layRoadBlock(
   input: { cx: number; cz: number; ownerId: string },
-  deps: ClaimDeps = defaultClaimDeps,
-): Promise<ClaimResult> {
+  deps: ClaimDeps = defaultRoadDeps,
+): Promise<RoadResult> {
   const { cx, cz, ownerId } = input;
-  if (!ownerId) return { ok: false, reason: 'Sign in to lay a road.' };
+  const no = (reason: string): RoadResult => ({ ok: false, reason });
+  if (!ownerId) return no('Sign in to lay a road.');
   const { status, plot } = blockStatus(cx, cz, ownerId, deps.isWater ?? isWaterBlock);
-  if (status === 'water') return { ok: false, reason: "A road can't cross water." };
-  if (status === 'own') return { ok: false, reason: 'This block is your private land. A road can run up to it.' };
-  if (status === 'foreign') return { ok: false, reason: 'This block belongs to another player.' };
-  if (isPondPlot(plot)) return { ok: false, reason: 'The village pond is public land. A road can run up to it.' };
-  if (isVillagePlot(plot)) return { ok: false, reason: 'This land belongs to the NPC village. A road can run up to it.' };
-  if (status === 'commons') return { ok: false, reason: 'There is already a road here.' };
+  if (status === 'water') return no("A road can't cross water.");
+  if (status === 'foreign') return no('This block belongs to another player.');
+  if (isPondPlot(plot)) return no('The village pond is public land. A road can run up to it.');
+  if (isVillagePlot(plot)) return no('This land belongs to the NPC village. A road can run up to it.');
+  if (status === 'commons') return no('There is already a road here.');
   // Any corner or the middle under a wall: the road goes round, up to the door.
   for (const [dx, dz] of [[0.5, 0.5], [0.05, 0.05], [0.95, 0.05], [0.05, 0.95], [0.95, 0.95]]) {
-    if (underVillageBuilding((cx + dx) * PLOT_CELL, (cz + dz) * PLOT_CELL)) {
-      return { ok: false, reason: "A road can't run through a building." };
-    }
+    if (underVillageBuilding((cx + dx) * PLOT_CELL, (cz + dz) * PLOT_CELL)) return no("A road can't run through a building.");
   }
-  if (!roadConnects(cx, cz, ownerId)) {
-    return { ok: false, reason: 'Start a road beside another road, your own land, a building or a jetty.' };
+  if (status === 'free') return no('Buy this land first: switch the marker to Land and claim it.');
+  const title = titleAt(cx, cz);
+  if (!title || holdingAt(cx, cz)?.ownerId !== ownerId) return no("This land's claim is not ready yet. Try again in a moment.");
+  if (salesOf(cx, cz).at(-1)?.settled === false) return no('Your payment for this land is still waiting for a block. Try again soon.');
+  if (listUpListings().some((l) => l.sellerId === ownerId && l.blocks.some((b) => b.cx === cx && b.cz === cz && b.title === title))) {
+    return no('This land is up for sale. Take it off the Market first.');
   }
+  if (builtOn(cx, cz, ownerId)) return no('Something is built on this block. Move it off first.');
+  if (getCarvedDepth(`block:${cx}:${cz}`) > CLOSED_EPS_M) return no('Fill the hole in this block first.');
+  if (!roadConnects(cx, cz, ownerId)) return no('Start a road beside another road, more of your own land, a building or a jetty.');
   const price = ROAD_BLOCK_PRICE_SWARM;
-  if ((await deps.getBalance(ownerId).catch(() => 0)) < price) {
-    return { ok: false, reason: `A block of road costs ${price} SWARM.` };
-  }
-  const signed = await signAs(deps, ownerId, [{ cx, cz, claimedAt: deps.now(), priceSwarm: price, kind: 'road' }]);
-  if (!signed) return { ok: false, reason: 'Unlock your account to lay a road.' };
-  // Re-check: a peer's claim may have arrived while signing.
-  if (getPlotAtCell(cx, cz)) return { ok: false, reason: 'Someone just claimed this block.' };
+  if ((await deps.getBalance(ownerId).catch(() => 0)) < price) return no(`A block of road costs ${price} SWARM.`);
+
+  const user = deps.getUser();
+  const privateKey = user?.publicKey && user.id === ownerId ? await deps.getPrivateKey() : null;
+  if (!user?.publicKey || !privateKey) return no('Unlock your account to lay a road.');
+  // Signed first, so a locked or wrong key never costs SWARM.
+  const road = await signLandRoad({ cx, cz, title, laidAt: deps.now() }, { id: ownerId, publicKey: user.publicKey, privateKey });
+  if (!(await verifyLandRoad(road))) return no('Unlock your account to lay a road.');
+  // Re-check: an earlier claim or a sale may have arrived while signing.
+  if (holdingAt(cx, cz)?.ownerId !== ownerId || titleAt(cx, cz) !== title) return no('This block just changed hands.');
   try {
     await deps.burn({ from: ownerId, amount: price, reason: 'road-block' });
   } catch (err) {
-    return { ok: false, reason: err instanceof Error ? err.message : 'Could not charge SWARM.' };
+    return no(err instanceof Error ? err.message : 'Could not charge SWARM.');
   }
-  // No deed: a road is a place, so a block lost to an earlier claim is not
-  // moved somewhere else the way private land is.
-  const kept = recordLocalLandClaims(signed, deps.now());
-  return kept.length > 0
-    ? { ok: true, claim: kept[0] }
-    : { ok: false, reason: 'Someone claimed this block first.' };
+  await acceptLandRoads(road);
+  // No deed any more: the land was given away, so nothing replaces it if an earlier claim turns up.
+  dropDeedsAt(ownerId, cx, cz);
+  return { ok: true, road };
 }

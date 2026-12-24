@@ -14,6 +14,10 @@
  * the earlier stamp stands for the time being. The one who lost out has a
  * deed (`boundaryMarker.ts`) and gets the nearest free block for each block lost.
  *
+ * Land its owner has paved is a road, public for good (`landRoads.ts`), and has
+ * no title to sell. Only a sale already under way goes ahead of the paving: one
+ * paid before it, or whose payment a block holds, so no buyer pays for nothing.
+ *
  * SWARM payments are signed, funded wallet transfers every peer checks.
  * Credits live on each member's device, so peers can check only the buyer's
  * signature and the amount, as with every other Credits record.
@@ -27,6 +31,7 @@ import {
 import {
   SETTLE_GRACE_MS, cancelledAt, getListing, isListingShape, subscribeListings, verifyListing, type LandListing,
 } from '@/lib/world/landListings';
+import { listLandRoads, roadLaidAt } from '@/lib/world/landRoads';
 
 export const LAND_TRANSFER_TYPE = 'land_transfer';
 const STORAGE_KEY = 'brain-land-sales-v1';
@@ -179,6 +184,8 @@ export function salesOf(cx: number, cz: number): readonly SaleStep[] {
     const next = [...left].filter((h) => h.sale.listing.sellerId === owner
       && h.sale.listing.blocks.some((b) => b.cx === cx && b.cz === cz && b.title === title)).sort(before)[0];
     if (!next) break;
+    const laidAt = roadLaidAt(cx, cz, owner, title);
+    if (laidAt !== null && next.spot === 'pending' && paidAtOf(next.sale.payment) >= laidAt) break;
     left.delete(next);
     const { listing, payment } = next.sale;
     title = saleTitle(payment);
@@ -193,22 +200,25 @@ export function salesOf(cx: number, cz: number): readonly SaleStep[] {
   return out;
 }
 
-/** The claim on a block as it stands today: with its present owner and what they paid. */
+/** The claim on a block as it stands today: with its present owner and what they paid, or as the road they made of it. */
 export function holdingAt(cx: number, cz: number): LandClaim | null {
   const claim = getLandClaim(cx, cz);
-  const last = claim && salesOf(cx, cz).at(-1);
-  return claim && last ? { ...claim, ownerId: last.to, priceSwarm: last.priceSwarm } : claim;
+  if (!claim || claim.kind === 'road') return claim;
+  const last = salesOf(cx, cz).at(-1);
+  const held = last ? { ...claim, ownerId: last.to, priceSwarm: last.priceSwarm } : claim;
+  const paved = roadLaidAt(cx, cz, held.ownerId, last?.title ?? landTitle(claim)) !== null;
+  return paved ? { ...held, kind: 'road' } : held;
 }
 
 export function listHoldings(): LandClaim[] {
   hydrate();
   const claims = listLandClaims();
-  return sales.size === 0 ? claims : claims.map((c) => holdingAt(c.cx, c.cz) ?? c);
+  return sales.size === 0 && listLandRoads().length === 0 ? claims : claims.map((c) => holdingAt(c.cx, c.cz) ?? c);
 }
 
-/** The title a block is held under now, for a new listing. */
+/** The title a block is held under now, for a new listing. A road has none. */
 export function titleAt(cx: number, cz: number): string | null {
-  const claim = getLandClaim(cx, cz);
+  const claim = holdingAt(cx, cz);
   if (!claim || claim.kind === 'road') return null;
   return salesOf(cx, cz).at(-1)?.title ?? landTitle(claim);
 }

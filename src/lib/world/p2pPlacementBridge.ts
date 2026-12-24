@@ -76,6 +76,7 @@ import {
 } from '@/lib/world/landClaimsStore';
 import { acceptPeerPits, listSharedPits, startSharingPits } from '@/lib/world/sharedPits';
 import { attachListingGossip, acceptListingRecords, listListingRecords, type ListingRecord } from '@/lib/world/landListings';
+import { acceptLandRoads, attachLandRoadGossip, listLandRoads, type LandRoad } from '@/lib/world/landRoads';
 import { attachTransferGossip, listTransfers, type LandTransfer } from '@/lib/world/landSales';
 import { acceptPeerTransfers, startRealEstateMarket } from '@/lib/world/realEstateMarket';
 import { networkNow } from '@/lib/time/networkClock';
@@ -126,6 +127,8 @@ const LAND_SYNC_PAGE = 500;
 const LAND_LISTING_CHANNEL = 'land:listing';
 const LAND_TRANSFER_CHANNEL = 'land:transfer';
 const LAND_MARKET_PAGE = 50;
+/** Land its owner paved: live gossip, and part of the newcomer backfill. */
+const LAND_ROAD_CHANNEL = 'land:road';
 const PIT_CHANNEL = 'land:pit';
 const PIT_SYNC_REQUEST = 'land:pits:sync-request';
 const PIT_SYNC_RESPONSE = 'land:pits:sync-response';
@@ -238,6 +241,9 @@ export function bootPlacementGossipBridge(): void {
     // The land market: signed listings, and signed sales with their payment.
     attachListingGossip((rec: ListingRecord) => {
       try { mesh!.broadcast(LAND_LISTING_CHANNEL, rec); } catch { /* noop */ }
+    });
+    attachLandRoadGossip((road: LandRoad) => {
+      try { mesh!.broadcast(LAND_ROAD_CHANNEL, road); } catch { /* noop */ }
     });
     attachTransferGossip((sale: LandTransfer) => {
       try { mesh!.broadcast(LAND_TRANSFER_CHANNEL, sale); } catch { /* noop */ }
@@ -414,7 +420,7 @@ export function bootPlacementGossipBridge(): void {
         for (let i = 0; i < list.length; i += LAND_SYNC_PAGE) {
           void mesh!.send(LAND_SYNC_RESPONSE, peerId, list.slice(i, i + LAND_SYNC_PAGE));
         }
-        for (const [channel, all] of [[LAND_LISTING_CHANNEL, listListingRecords()], [LAND_TRANSFER_CHANNEL, listTransfers()]] as const) {
+        for (const [channel, all] of [[LAND_LISTING_CHANNEL, listListingRecords()], [LAND_TRANSFER_CHANNEL, listTransfers()], [LAND_ROAD_CHANNEL, listLandRoads()]] as const) {
           for (let i = 0; i < all.length; i += LAND_MARKET_PAGE) void mesh!.send(channel, peerId, all.slice(i, i + LAND_MARKET_PAGE));
         }
       } catch { /* noop */ }
@@ -426,6 +432,8 @@ export function bootPlacementGossipBridge(): void {
     // ── Land market: live gossip + newcomer backfill (with the claims) ──
     mesh.onMessage(LAND_LISTING_CHANNEL, (_peerId, payload) => { void acceptListingRecords(payload).catch(() => 0); });
     mesh.onMessage(LAND_TRANSFER_CHANNEL, (_peerId, payload) => { void acceptPeerTransfers(payload).catch(() => undefined); });
+
+    mesh.onMessage(LAND_ROAD_CHANNEL, (_peerId, payload) => { void acceptLandRoads(payload).catch(() => 0); });
 
     // ── Dug holes: live gossip + newcomer backfill ──────────────────
     const takePits = (_peerId: string, payload: unknown) => { void acceptPeerPits(payload).catch(() => 0); };

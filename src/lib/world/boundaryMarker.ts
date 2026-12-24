@@ -266,6 +266,11 @@ function dropDeed(ownerId: string, id: string): void {
   saveDeeds(ownerId, loadDeeds(ownerId).filter((d) => d.id !== id));
 }
 
+/** The owner paved this block: it is everyone's now, so no deed keeps it or finds them another. */
+export function dropDeedsAt(ownerId: string, cx: number, cz: number): void {
+  saveDeeds(ownerId, loadDeeds(ownerId).filter((d) => d.cx !== cx || d.cz !== cz));
+}
+
 function addDeeds(ownerId: string, add: LandDeed[]): void {
   const deeds = loadDeeds(ownerId);
   const ids = new Set(deeds.map((d) => d.id));
