@@ -15,12 +15,12 @@ const until = (s: Nursery, epoch: number) => {
   return cp;
 };
 /** One hash per place of its lineages at SETTLING_EPOCH. */
-const HISTORY = [907828403, 877382331, 268980576, 3473193162];
+const HISTORY = [9981658, 952851836, 3410817032, 2801289919];
 const speciesOf = (cp: Checkpoint) => new Set(cp.lineages.map((l) => l.speciesId));
 
 describe('life from the settling epoch on', () => {
-  it('begins on 27 December 2026 and leaves everything before it as it was', () => {
-    expect((LIFE_GENESIS_S + SETTLING_EPOCH * EPOCH_SECONDS) * 1000 + EARTH_EPOCH_MS).toBe(Date.UTC(2026, 11, 27));
+  it('begins on 25 December 2026 and leaves everything before it as it was', () => {
+    expect((LIFE_GENESIS_S + SETTLING_EPOCH * EPOCH_SECONDS) * 1000 + EARTH_EPOCH_MS).toBe(Date.UTC(2026, 11, 25, 2));
     // Recorded with the rules as they were before settling existed.
     const sites = [getNurseries()[0], getShores()[0], getMeadows()[0], getPondBed()!];
     expect(sites.map((s) => {
