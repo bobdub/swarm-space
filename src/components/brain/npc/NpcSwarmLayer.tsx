@@ -27,6 +27,7 @@ import { arcMetres } from '@/lib/brain/sea/seaLife';
 import { subscribeDroppedTools, toolsOwnedByNpc } from '@/lib/world/droppedToolsStore';
 import { toolKindOf, type NpcToolKind } from '@/lib/brain/npc/npcTools';
 import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
+import { BUCKET_GRIP_Y, BucketModel } from '@/components/world/BucketModel';
 import { VillageHomesLayer } from './VillageHomesLayer';
 
 /** Stable color from id hash → HSL string. */
@@ -66,19 +67,23 @@ function toolInHand(owned: string[], drive: string | undefined): string | null {
   return (want && owned.find((id) => toolKindOf(id) === want)) || owned[0];
 }
 
+/** Villagers are small: a full-size bucket would drag on the ground. */
+const NPC_BUCKET_SCALE = 0.55;
+/** The right arm lies along -x in its block's frame; its hand is at that end. */
+const NPC_HAND_X = -0.22;
+
 function HeldToolMesh({ prefabId }: { prefabId: string }) {
-  const prefab = getPrefab(prefabId);
-  const color = prefab?.color ?? '#9ca3af';
   if (toolKindOf(prefabId) === 'carry') {
+    // Hanging from the hand by its handle.
     return (
-      <mesh position={[0.24, -0.12, 0.04]} castShadow>
-        <cylinderGeometry args={[0.07, 0.06, 0.11, 12]} />
-        <meshStandardMaterial color={color} roughness={0.8} />
-      </mesh>
+      <group position={[NPC_HAND_X, -0.02 - BUCKET_GRIP_Y * NPC_BUCKET_SCALE, 0.04]} scale={NPC_BUCKET_SCALE}>
+        <BucketModel raised />
+      </group>
     );
   }
+  const color = getPrefab(prefabId)?.color ?? '#9ca3af';
   return (
-    <group position={[0.22, 0.0, 0.05]}>
+    <group position={[NPC_HAND_X, 0.0, 0.05]}>
       <mesh castShadow>
         <cylinderGeometry args={[0.014, 0.014, 0.42, 8]} />
         <meshStandardMaterial color="#8b5a2b" roughness={0.85} />
