@@ -118,6 +118,7 @@ import {
   setPendingCast,
   clearPendingCast,
   confirmCast,
+  requestCastCommit,
   rotateCast,
   getPendingCast,
   subscribeCast,
@@ -2741,6 +2742,11 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
             return;
           }
         }
+        const fits = checkStructureHere({ prefabId: id, dir: worldPointToDir(hit), yaw, actorId: selfId });
+        if (fits.ok === false) {
+          toast.error(fits.reason);
+          return;
+        }
         // Placing does not raise the piece — it stages a private ghost the
         // owner then builds by press-and-hold. Materials are spent, and
         // the lattice written, only at the end of that hold.
@@ -3212,7 +3218,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
             </button>
             <button
               type="button"
-              onClick={() => confirmCast()}
+              onClick={() => requestCastCommit()}
               className="h-7 rounded-full bg-primary px-3 text-[11px] font-semibold text-primary-foreground hover:bg-primary/90"
             >
               Place

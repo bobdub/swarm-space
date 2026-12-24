@@ -60,7 +60,7 @@ function coversHive(q: { prefabId: string; dir: Vec3; yaw: number }): boolean {
 export function checkStructureHere(q: {
   prefabId: string; dir: Vec3; yaw: number; actorId: string; ignoreId?: string;
 }): StructureVerdict {
-  if (!isStructure(q.prefabId)) return { ok: true };
+  if (!isStructure(q.prefabId)) return checkStructure({ ...q, others: [] });
   if (coversHive(q)) return { ok: false, reason: "The bees' tree stands here. Build a little way off." };
   return checkStructure({ ...q, others: standingStructures() });
 }

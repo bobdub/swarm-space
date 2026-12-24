@@ -4,7 +4,7 @@ Players make fire on the island by building a **Fire Pit** and feeding it gather
 
 ## Building the pit
 
-- Open Builder Mode, go to **Tools**, and pick **Fire Pit**. It places like any other build (ghost, then a short raise).
+- Open Builder Mode, go to **Tools**, and pick **Fire Pit**. It places like any other build (ghost, then a short raise), and like any other build it needs your own land.
 - Cost: **4 Stone**, derived from the pit's all-mineral constituents (`Si₆Ca₂Fe`) by `materials.ts` like every prefab. It is not flammable and is never carried: it has no "Pick up" action even though it sits in the Tools tab.
 - Prefab id: `fire_pit_stone` (`FIRE_PIT_ID` in `src/lib/brain/prefabHouseCatalog.ts`).
 

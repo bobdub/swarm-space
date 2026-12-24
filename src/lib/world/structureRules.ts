@@ -6,6 +6,9 @@
  *   that land is part of a holding of at least 12 connected blocks.
  * - Blank Bar: the whole 24 × 20 m footprint (80 blocks) on your own land,
  *   and 800 m or more from any other bar, the village's included.
+ * - Every other built piece (foundation, floor, wall, door, window, roof,
+ *   Fire Pit, Trading Stand, Lab builds): wholly on your own private land.
+ *   Carried tools and consumables may be put down anywhere.
  * - Jetty & Boat: a shoreline with a fair mix of land and water and a berth
  *   deep enough (`findJettySite`), 800 m or more from any other jetty, and
  *   never across another player's land.
@@ -16,7 +19,7 @@
  */
 import { EARTH_RADIUS, getEarthLocalSiteFrame, type Vec3 } from '@/lib/brain/earth';
 import { BAR_FORWARD_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
-import { BLANK_BAR_ID, JETTY_ID } from '@/lib/brain/prefabHouseCatalog';
+import { BLANK_BAR_ID, JETTY_ID, getPrefab, isCarriedPrefab, type Prefab } from '@/lib/brain/prefabHouseCatalog';
 import { findJettySite, getVillageDockSite, travel, type JettySiteResult } from '@/lib/brain/sea/dockSite';
 import { WORKSHOP_CLEAR_M, workshopSite } from '@/lib/brain/npc/villageCraftYard';
 import { HUT_R, HUT_ROOF_R } from '@/lib/brain/npc/villageHomeShape';
@@ -152,6 +155,46 @@ function checkLand(q: StructureCheck, s: BuildingShape, label: string, minBlocks
   return { ok: true };
 }
 
+/** A thin edge (m) may lie over the border, so a wall can stand on the line. */
+export const PIECE_EDGE_SLACK_M = 0.2;
+
+/** Is this a single built piece that must stand on its builder's own land? */
+export function isLandBoundPiece(prefabId: string): boolean {
+  const prefab = getPrefab(prefabId);
+  return !!prefab && !isStructure(prefabId) && !isCarriedPrefab(prefab);
+}
+
+/** Is all the ground under a single piece the actor's own? */
+function checkPiece(q: StructureCheck, prefab: Prefab): StructureVerdict {
+  const plots = q.plots ?? loadLandPlots();
+  // The first plot over a block owns it, as in `getPlotAtCell`.
+  const holder = (tx: number, tz: number) => {
+    const { cx, cz } = tangentToCell(tx, tz);
+    return plots.find(({ cellRect: r }) => cx >= r.cx0 && cx < r.cx1 && cz >= r.cz0 && cz < r.cz1);
+  };
+  const mine = (p?: LandPlot) => !!p && p.ownerId === q.actorId && plotKind(p) === 'private';
+  // Placed pieces are always drawn unturned, whatever yaw was saved.
+  const frame = structureFrame(q.dir, 0);
+  const w = prefab.width / 2, d = prefab.depth / 2;
+  const nr = Math.ceil(w * 2), nf = Math.ceil(d * 2);
+  for (let i = 0; i <= nr; i++) {
+    for (let j = 0; j <= nf; j++) {
+      const { tx, tz } = normalToTangent(siteToNormal(frame, -w + (2 * w * i) / nr, -d + (2 * d * j) / nf));
+      const here = holder(tx, tz);
+      if (mine(here)) continue;
+      if (here) {
+        return no(plotKind(here) === 'commons'
+          ? 'This is public land. Build on your own land.'
+          : "Part of this would stand on another player's land. Move it onto your own.");
+      }
+      const s = PIECE_EDGE_SLACK_M;
+      if ([-s, 0, s].some((x) => [-s, 0, s].some((z) => mine(holder(tx + x, tz + z))))) continue;
+      return no('This must stand wholly on your own land. Move it onto your land, or claim this ground with the Boundary Marker.');
+    }
+  }
+  return { ok: true };
+}
+
 function checkSpacing(q: StructureCheck, label: string): StructureVerdict {
   const village = villageLandmark(q.prefabId);
   let nearest = village ? arcMetres(q.dir, village) : Infinity;
@@ -230,9 +273,12 @@ export function jettySiteAt(dir: Vec3, yaw: number): JettySiteResult {
   return r;
 }
 
-/** May `actorId` raise (or move) this structure here? Other prefabs always pass. */
+/** May `actorId` raise (or move) this here? Only carried things may go anywhere. */
 export function checkStructure(q: StructureCheck): StructureVerdict {
-  if (!isStructure(q.prefabId)) return { ok: true };
+  if (!isStructure(q.prefabId)) {
+    const prefab = getPrefab(q.prefabId);
+    return prefab && isLandBoundPiece(q.prefabId) ? checkPiece(q, prefab) : { ok: true };
+  }
   if (q.prefabId === JETTY_ID) {
     const spaced = checkSpacing(q, 'jetty');
     if (spaced.ok === false) return spaced;

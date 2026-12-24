@@ -19,7 +19,7 @@ import {
 import { useBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
 import { useUnsupportedPosts } from '@/lib/content/unsupportedPostsStore';
 import { idleDays, isMainBrainScope, MAIN_BRAIN_IDLE_MS } from '@/lib/world/placementActivity';
-import { getPrefab, FIRE_PIT_ID, TRADING_STAND_ID } from '@/lib/brain/prefabHouseCatalog';
+import { getPrefab, isCarriedPrefab, FIRE_PIT_ID, TRADING_STAND_ID } from '@/lib/brain/prefabHouseCatalog';
 import { BucketModel, isBucket } from '@/components/world/BucketModel';
 import { StructurePlacement } from '@/components/world/StructurePlacement';
 import { crowdedPlacements } from '@/lib/world/standingStructures';
@@ -138,8 +138,7 @@ export function UserPlacementsLayer({
         const isFirePit = prefab.id === FIRE_PIT_ID;
         const isStand = prefab.id === TRADING_STAND_ID;
         // The fire pit and the Trading Stand live in the Tools tab but are built, not carried.
-        const isHoldable =
-          !isFirePit && !isStand && (prefab.sectionId === 'tools' || prefab.sectionId === 'consumables');
+        const isHoldable = isCarriedPrefab(prefab);
         const isWall = prefab.sectionId === 'walls';
         const decorationPostId = rec.decoration?.postId ?? null;
         const picture = isWall ? hungPicture(rec) : null;
