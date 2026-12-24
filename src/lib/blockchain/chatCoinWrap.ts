@@ -14,6 +14,7 @@
  *      never becomes an unbounded blob.
  */
 
+import { networkIso } from "@/lib/time/networkStamp";
 import { getAll, put } from "../store";
 import { assertStorageWritable } from "../storage/quotaGuard";
 import { generateTransactionId } from "./crypto";
@@ -98,7 +99,7 @@ export async function wrapChatHistoryIntoCoin(
     type: "coin_transfer",
     from: userId,
     to: userId,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
     signature: "",
     publicKey: userId,
     nonce: Date.now(),

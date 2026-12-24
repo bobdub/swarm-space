@@ -23,6 +23,7 @@
  * Every trade, stocking and funding is online play only (`assertOnlineStand`):
  * offline the ledger can't be synced, so nothing is charged or recorded.
  */
+import { networkIso } from "@/lib/time/networkStamp";
 import type { SwarmBlock, SwarmTransaction } from '@/lib/blockchain/types';
 import type { UserCell } from '@/lib/p2p/userCell';
 import {
@@ -352,7 +353,7 @@ async function addRecord(params: {
   const chain = await readyChain();
   const tx: SwarmTransaction = {
     id: generateTransactionId(), type: 'custom_token_transfer', from: params.from, to: params.to, amount: params.amount,
-    timestamp: new Date().toISOString(), signature: '', publicKey: params.from, nonce: Date.now(), fee: 0,
+    timestamp: networkIso(), signature: '', publicKey: params.from, nonce: Date.now(), fee: 0,
     meta: { currency: params.currency, ...params.meta },
   };
   chain.addTransaction(tx);

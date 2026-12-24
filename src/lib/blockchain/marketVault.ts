@@ -1,3 +1,4 @@
+import { networkIso } from "@/lib/time/networkStamp";
 import { withCreatorMarketOperation } from "./creatorMarketOperation";
 import type { SwarmTransaction } from "./types";
 import { tokenCurrency } from "./deposits/tokenNetworks";
@@ -32,7 +33,7 @@ export async function swapCreatorTokenForSwarm(userId: string, tokenId: string, 
     const operationId = crypto.randomUUID();
     const payment = await signWalletTip({
       id: `${operationId}:payment`, type: "custom_token_transfer", from: userId, to: "community-pool",
-      amount, tokenId, timestamp: new Date().toISOString(), signature: "", publicKey: user.publicKey,
+      amount, tokenId, timestamp: networkIso(), signature: "", publicKey: user.publicKey,
       nonce: Date.now(), fee: 0, meta: { currency: `CREATOR:${tokenId}`, marketVault: true, direction: "vault-buy", rate, swarmOut: quote.out, operationId },
     }, privateKey);
     // Atomic ownership debit/credit precedes release. A failed release returns payment
@@ -125,7 +126,7 @@ async function addTokenTransfer(from: string, to: string, amount: number, contra
   const { tokenCurrency } = await import("./deposits/customTokens");
   getSwarmChain().addTransaction({
     id: generateTransactionId(), type: "custom_token_transfer", from, to, amount,
-    timestamp: new Date().toISOString(), signature: "", publicKey: from, nonce: Date.now(), fee: 0,
+    timestamp: networkIso(), signature: "", publicKey: from, nonce: Date.now(), fee: 0,
     meta: { currency: tokenCurrency(contract), marketVault: true, direction, ...meta },
   });
 }
@@ -146,7 +147,7 @@ async function signedVaultDonation(from: string, amount: number, currency: strin
   const [{ generateTransactionId }, { signWalletTip }] = await Promise.all([import("./crypto"), import("./wallets/tipSignature")]);
   return signWalletTip({
     id: generateTransactionId(), type: "custom_token_transfer", from, to: POOL, amount,
-    timestamp: new Date().toISOString(), signature: "", publicKey: me.publicKey, nonce: Date.now(), fee: 0,
+    timestamp: networkIso(), signature: "", publicKey: me.publicKey, nonce: Date.now(), fee: 0,
     meta: { currency, marketVault: true, direction: "donation", ...meta },
   } as SwarmTransaction, privateKey);
 }
@@ -157,7 +158,7 @@ async function addCreditRecord(from: string, to: string, credits: number, direct
   const { generateTransactionId } = await import("./crypto");
   getSwarmChain().addTransaction({
     id: generateTransactionId(), type: "custom_token_transfer", from, to, amount: credits,
-    timestamp: new Date().toISOString(), signature: "", publicKey: from, nonce: Date.now(), fee: 0,
+    timestamp: networkIso(), signature: "", publicKey: from, nonce: Date.now(), fee: 0,
     meta: { currency: VAULT_CREDITS_CURRENCY, marketVault: true, direction, ...meta },
   });
 }

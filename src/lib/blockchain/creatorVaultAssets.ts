@@ -13,6 +13,7 @@
  *    custody, then splits 40/40/15/5. Below 100 — or when the pool cannot
  *    cover a wrap — credits stay staged and add no liquid value.
  */
+import { networkIso } from "@/lib/time/networkStamp";
 import type { CreatorVault, SwarmTransaction } from "./types";
 import { CREDIT_TO_SWARM_RATIO } from "./types";
 import { evaluateVaultInflow, type VaultInflowAsset } from "./creatorVaultInflow";
@@ -24,7 +25,7 @@ import { tokenRefFromCurrency } from "./deposits/tokenNetworks";
 export type StagedVault = CreatorVault & { stagedCredits?: number };
 
 function round6(n: number) { return Math.round(n * 1_000_000) / 1_000_000; }
-const nowIso = () => new Date().toISOString();
+const nowIso = () => networkIso();
 
 export interface VaultAssetResult {
   action: "accept" | "hold";

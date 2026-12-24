@@ -5,6 +5,7 @@
  * posts, comments, reactions, and rewards belong to the correct chain.
  */
 
+import { networkIso } from "@/lib/time/networkStamp";
 import { getSwarmChain } from "./chain";
 import type { SwarmTransaction, TransactionType, NFTMetadata, NFTAttribute } from "./types";
 import { getCurrentUser } from "../auth";
@@ -42,7 +43,7 @@ export async function recordToBlockchain(params: BlockchainActionParams): Promis
     from: params.userId,
     to: "swarm-network",
     amount: params.amount || 0,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
     signature: `sig-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
     publicKey: user.id,
     nonce: Date.now(),
@@ -136,7 +137,7 @@ export async function recordPostToBlockchain(postId: string, userId: string, con
     amount: 0,
     tokenId,
     nftData: nft,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
     signature: `sig-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
     publicKey: userId,
     nonce: Date.now(),
@@ -149,7 +150,7 @@ export async function recordPostToBlockchain(postId: string, userId: string, con
       hasMedia: (manifestIds?.length ?? 0) > 0,
       chainId: activeChain.chainId,
       chainTicker: activeChain.ticker,
-      timestamp: new Date().toISOString(),
+      timestamp: networkIso(),
     },
   };
 
@@ -181,7 +182,7 @@ export async function recordCommentToBlockchain(
       commentId,
       postId,
       textPreview: text.slice(0, 100),
-      timestamp: new Date().toISOString(),
+      timestamp: networkIso(),
     },
   });
 }
@@ -201,7 +202,7 @@ export async function recordReactionToBlockchain(
     meta: {
       postId,
       emoji,
-      timestamp: new Date().toISOString(),
+      timestamp: networkIso(),
     },
   });
 }
@@ -221,7 +222,7 @@ export async function recordAchievementToBlockchain(
     meta: {
       achievementId,
       achievementTitle,
-      timestamp: new Date().toISOString(),
+      timestamp: networkIso(),
     },
   });
 }
@@ -240,7 +241,7 @@ export async function recordRewardToBlockchain(
     amount,
     meta: {
       reason,
-      timestamp: new Date().toISOString(),
+      timestamp: networkIso(),
     },
   });
 }

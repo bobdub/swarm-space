@@ -17,6 +17,7 @@
  *   8. The 5% mining tax mints empty coins into the pool (graveyard throttle)
  */
 
+import { networkIso } from "@/lib/time/networkStamp";
 import { getAll, put } from "../store";
 import { validateMineHealth } from "./mineHealthValidator";
 import { getUserProfileTokenHoldings, saveProfileTokenHolding } from "./profileTokenBalance";
@@ -168,7 +169,7 @@ export async function wrapTokensIntoCoin(
     to: "community-pool",
     amount,
     tokenId,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
     signature: "",
     publicKey: userId,
     nonce: Date.now(),
@@ -259,7 +260,7 @@ export async function extractTokensFromCoin(
     from: "community-pool",
     to: userId,
     amount: totalExtracted,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
     signature: "",
     publicKey: userId,
     nonce: Date.now(),

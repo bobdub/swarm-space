@@ -202,10 +202,11 @@ describe('honey', () => {
   beforeEach(() => _resetHoneyForTest());
 
   it('can be collected once a day', () => {
-    const morning = new Date(2026, 10, 20, 8, 0).getTime();
+    const morning = Date.UTC(2026, 10, 20, 8, 0);
     expect(collectHoney('hive-0', morning)).toBe(HONEY_PER_DAY);
     expect(canCollectHoney('hive-0', morning + 3_600_000)).toBe(false);
-    expect(collectHoney('hive-0', new Date(2026, 10, 20, 23, 59).getTime())).toBe(0);
-    expect(collectHoney('hive-0', new Date(2026, 10, 21, 0, 1).getTime())).toBe(HONEY_PER_DAY);
+    expect(collectHoney('hive-0', Date.UTC(2026, 10, 20, 23, 59))).toBe(0);
+    // The day turns at the same instant in every time zone.
+    expect(collectHoney('hive-0', Date.UTC(2026, 10, 21, 0, 0))).toBe(HONEY_PER_DAY);
   });
 });

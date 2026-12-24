@@ -1,4 +1,5 @@
 // Cross-Chain Bridge Implementation
+import { networkIso } from "@/lib/time/networkStamp";
 import { CrossChainBridge, SwarmTransaction } from "./types";
 import { getSwarmChain } from "./chain";
 import { generateTransactionId } from "./crypto";
@@ -31,7 +32,7 @@ export async function initiateBridge(params: {
     status: "pending",
     amount: params.amount,
     fee: bridgeFee,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
   };
 
   await saveBridge(bridge);

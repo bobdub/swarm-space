@@ -7,6 +7,8 @@
  * really belongs to that Swarm identity. No server, no custodian.
  */
 
+import { networkNow } from "@/lib/time/networkClock";
+import { networkIso } from "@/lib/time/networkStamp";
 import { hexlify, toUtf8Bytes, verifyMessage } from "ethers";
 import { getSwarmChain } from "../chain";
 import { generateTransactionId } from "../crypto";
@@ -91,7 +93,7 @@ export async function linkMetaMaskWallet(swarmId: string, signal?: AbortSignal):
   if (signal?.aborted) throw new Error("Wallet request cancelled");
   const address = await waitForMetaMask(getMetaMaskAccount(), "MetaMask did not answer. Reopen MetaMask and try linking again.", METAMASK_RESPONSE_TIMEOUT_MS, signal);
   if (!address) throw new Error("Connect MetaMask first");
-  const at = Date.now();
+  const at = networkNow();
   const message = buildLinkMessage(swarmId, address, at);
   const signature = await waitForMetaMask(
     requestMetaMask<string>("personal_sign", [hexlify(toUtf8Bytes(message)), address]),
@@ -120,7 +122,7 @@ export async function linkMetaMaskWallet(swarmId: string, signal?: AbortSignal):
     timestamp: new Date(at).toISOString(),
     signature: String(signature),
     publicKey: address.toLowerCase(),
-    nonce: at,
+    nonce: Date.now(),
     fee: 0,
     meta: {
       kind: "wallet_link",
@@ -147,7 +149,7 @@ export function unlinkMetaMaskWallet(swarmId: string): void {
     from: swarmId,
     to: link.address,
     amount: 0,
-    timestamp: new Date().toISOString(),
+    timestamp: networkIso(),
     signature: "",
     publicKey: swarmId,
     nonce: Date.now(),

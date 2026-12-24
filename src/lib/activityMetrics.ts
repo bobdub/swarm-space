@@ -11,6 +11,7 @@
  * Tier milestones (25/50/100/...) unlock achievements automatically.
  */
 
+import { epochDay, networkIso } from "@/lib/time/networkStamp";
 import type { QcmSeriesPoint } from "@/types";
 import { getQcmSeriesForUser, recordQcmPoint } from "./achievementsStore";
 
@@ -39,14 +40,10 @@ export const ACTIVITY_SERIES: Record<ActivityKind, ActivitySeriesKey> = {
 /** Tier milestones per category (count of actions, not weighted points). */
 export const ACTIVITY_TIERS = [25, 50, 100, 250, 500, 1000] as const;
 
-/** Local calendar day key (YYYY-MM-DD) for daily bucketing. */
+/** Day key (YYYY-MM-DD) for daily bucketing: the epoch day, the same for every player. */
 export function dayKey(iso: string): string {
-  const d = new Date(iso);
-  if (!Number.isFinite(d.getTime())) return iso.slice(0, 10);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, "0");
-  const day = String(d.getDate()).padStart(2, "0");
-  return `${y}-${m}-${day}`;
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? epochDay(ms) : iso.slice(0, 10);
 }
 
 /** Next un-reached tier for a count, or null when all tiers are passed. */
@@ -112,7 +109,7 @@ export async function recordActivity(
     userId,
     series,
     value: ACTIVITY_WEIGHTS[kind],
-    recordedAt: new Date().toISOString(),
+    recordedAt: networkIso(),
     source: "activity",
     meta: { kind, ...meta },
   };
