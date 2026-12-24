@@ -18,7 +18,7 @@ import { useLandOwnerName } from '@/lib/world/landOwnerName';
 import { watchProjectApps } from '@/lib/remix/projectAppsBridge';
 import {
   MAX_APP_DESCRIPTION, MAX_APP_NAME, MAX_APP_URL,
-  appSandbox, canAddApps, listAppEditors, listProjectApps, projectAppsVersion, removeProjectApp, saveProjectApp,
+  appFrameDocument, canAddApps, listAppEditors, listProjectApps, projectAppsVersion, removeProjectApp, saveProjectApp,
   setAppEditor, subscribeProjectApps,
   type ProjectApp, type ProjectAppMode,
 } from '@/lib/remix/projectAppsStore';
@@ -166,7 +166,7 @@ function AppCard({ project, app, canEdit, canRemove, onOpen, onEdit }: {
 
 const MODES: { id: ProjectAppMode; label: string; hint: string }[] = [
   { id: 'link', label: 'Link', hint: 'Opens in a new browser tab. Works for every site.' },
-  { id: 'embed', label: 'Embed', hint: 'Opens here in the panel. Some sites do not allow this; use a link for those.' },
+  { id: 'embed', label: 'Embed', hint: 'Opens here in the panel. Some sites do not allow this, or forward to another site; use a link for those.' },
 ];
 
 function AppForm({ project, app, onDone }: { project: Project; app?: ProjectApp; onDone: () => void }) {
@@ -331,11 +331,9 @@ function ProjectAppView({ app, onBack }: { app: ProjectApp; onBack: () => void }
         </Button>
       </div>
       <iframe
-        src={app.url}
+        srcDoc={appFrameDocument(app.url, app.name)}
         title={app.name}
-        sandbox={appSandbox(app.url)}
         allow="autoplay; fullscreen; gamepad"
-        referrerPolicy="strict-origin-when-cross-origin"
         className="min-h-0 w-full flex-1 rounded-lg border border-border/40 bg-white"
       />
     </div>

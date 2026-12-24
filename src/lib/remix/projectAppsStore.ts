@@ -117,6 +117,27 @@ export function appSandbox(url: string, ownOrigin: string = window.location.orig
   return new URL(url).origin === ownOrigin ? base : `${base} allow-same-origin`;
 }
 
+const escapeAttribute = (text: string) =>
+  text.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/**
+ * The page an embed runs in: the app's frame, held to the app's own site by a
+ * frame-src policy. The sandbox is set once from the address, so without this
+ * a site could redirect its frame to a page on our origin and keep
+ * allow-same-origin there. The browser applies the policy to every redirect
+ * and later navigation of the frame.
+ */
+export function appFrameDocument(url: string, title: string, ownOrigin: string = window.location.origin): string {
+  const site = new URL(url);
+  // A site may move its visitors between its bare and www. address.
+  const twin = new URL(url);
+  twin.host = site.host.startsWith('www.') ? site.host.slice(4) : `www.${site.host}`;
+  const sources = [site.origin, ...(twin.origin === ownOrigin ? [] : [twin.origin])].join(' ');
+  return `<!DOCTYPE html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; frame-src ${escapeAttribute(sources)}">`
+    + '<style>html,body{margin:0;height:100%;background:#fff}iframe{display:block;width:100%;height:100%;border:0}</style>'
+    + `<iframe src="${escapeAttribute(url)}" title="${escapeAttribute(title)}" sandbox="${appSandbox(url, ownOrigin)}" allow="autoplay; fullscreen; gamepad" referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+}
+
 // ── Shape and signatures ────────────────────────────────────────────────
 
 const isText = (v: unknown, max: number): v is string => typeof v === 'string' && v.length > 0 && v.length <= max;

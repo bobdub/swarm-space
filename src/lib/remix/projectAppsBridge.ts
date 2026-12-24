@@ -13,7 +13,7 @@
 import { getCurrentUser } from '@/lib/auth';
 import { getProject, getUserProjects, isPrivateProject, isProjectMember } from '@/lib/projects';
 import {
-  acceptProjectApps, attachProjectAppsGossip, projectAppsBundle, type ProjectAppsBundle,
+  acceptProjectApps, attachProjectAppsGossip, listAppEditors, projectAppsBundle, setAppEditor, type ProjectAppsBundle,
 } from '@/lib/remix/projectAppsStore';
 import {
   getPrivateRoomTransport, projectIdForRoom, setPrivateProjectAppsHandler,
@@ -101,6 +101,30 @@ export function watchProjectApps(projectId: string): () => void {
   };
 }
 
+let revoking = false;
+
+/**
+ * Someone who leaves a project by themselves cannot sign the owner's access
+ * record, so the owner's device ends their permission once it sees them gone.
+ */
+export async function revokeDepartedEditors(): Promise<void> {
+  const me = getCurrentUser()?.id;
+  if (!me || revoking) return;
+  revoking = true;
+  try {
+    for (const project of await getUserProjects()) {
+      if (project.owner !== me) continue;
+      for (const id of listAppEditors(project.id, me)) {
+        if (!isProjectMember(project, id)) await setAppEditor(project, id, false);
+      }
+    }
+  } catch (err) {
+    console.warn('[projectApps] could not end a departed member\'s permission', err);
+  } finally {
+    revoking = false;
+  }
+}
+
 /** Wire the store to a running mesh. Returns the peer check, run on a timer. */
 export function attachProjectAppsMesh(next: AppsMesh): () => Promise<void> {
   mesh = next;
@@ -145,6 +169,7 @@ export function attachProjectAppsMesh(next: AppsMesh): () => Promise<void> {
       seen.set(id, seen.has(id) ? 'asked' : 'new');
     }
     if (due.length === 0) return;
+    void revokeDepartedEditors();
     const mine = await getUserProjects().catch(() => [] as Project[]);
     for (const id of due) ask(mine, id);
   };
@@ -160,6 +185,8 @@ export function bootProjectAppsBridge(): void {
       const { getSwarmMeshStandalone } = await import('@/lib/p2p/swarmMesh.standalone');
       const poll = attachProjectAppsMesh(getSwarmMeshStandalone() as unknown as AppsMesh);
       void poll();
+      void revokeDepartedEditors();
+      window.addEventListener('p2p-projects-updated', () => { void revokeDepartedEditors(); });
       setInterval(() => { void poll(); }, PEER_POLL_MS);
     } catch (err) {
       booted = false;

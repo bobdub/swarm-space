@@ -65,7 +65,7 @@ describe('App Store tab', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Open here' }));
     const frame = screen.getByTitle('Game');
-    expect(frame.getAttribute('src')).toBe('https://game.example.com/');
+    expect(frame.getAttribute('srcdoc')).toContain('src="https://game.example.com/"');
     fireEvent.click(screen.getByRole('button', { name: 'Fullscreen' }));
     expect(screen.getByTitle('Game')).toBe(frame);
     fireEvent.keyDown(window, { key: 'Escape' });

@@ -4,7 +4,7 @@ import type { Project } from '@/types';
 
 const h = vi.hoisted(() => ({
   projects: new Map<string, unknown>(), self: 'me',
-  accept: vi.fn(async () => true), gossip: null as null | ((b: unknown) => void),
+  accept: vi.fn(async () => true), setEditor: vi.fn(async () => ({ ok: true })), gossip: null as null | ((b: unknown) => void),
 }));
 vi.mock('@/lib/projects', () => ({
   getProject: async (id: string) => h.projects.get(id) ?? null,
@@ -15,11 +15,13 @@ vi.mock('@/lib/projects', () => ({
 vi.mock('@/lib/auth', () => ({ getCurrentUser: () => ({ id: h.self }) }));
 vi.mock('../projectAppsStore', () => ({
   acceptProjectApps: h.accept,
+  listAppEditors: () => ['still-here', 'gone'],
+  setAppEditor: h.setEditor,
   attachProjectAppsGossip: (fn: (b: unknown) => void) => { h.gossip = fn; },
   projectAppsBundle: (projectId: string) => ({ projectId, apps: [{ name: 'x' }] }),
 }));
 
-import { attachProjectAppsMesh, watchProjectApps } from '../projectAppsBridge';
+import { attachProjectAppsMesh, revokeDepartedEditors, watchProjectApps } from '../projectAppsBridge';
 import { deliverPrivateRoomSignal, setPrivateRoomTransport } from '@/lib/p2p/privateProjectRooms';
 
 const project = (id: string, visibility: string, members = ['me', 'owner']) =>
@@ -71,6 +73,17 @@ describe('projectAppsBridge', () => {
     await vi.waitFor(() => expect(h.accept).toHaveBeenCalledTimes(1));
     stop();
     expect(mesh.broadcast).toHaveBeenCalledWith('project:apps:request', { projectIds: ['other'] });
+  });
+
+  it("ends the permission of someone who left, on the owner's device only", async () => {
+    h.projects.clear();
+    h.projects.set('pub', project('pub', 'public', ['owner', 'still-here']));
+    await revokeDepartedEditors();
+    expect(h.setEditor).not.toHaveBeenCalled();
+    h.self = 'owner';
+    await revokeDepartedEditors();
+    h.self = 'me';
+    expect(h.setEditor.mock.calls.map((c) => (c as unknown[]).slice(1))).toEqual([['gone', false]]);
   });
 
   it('asks a new peer once, private projects through the gate', async () => {
