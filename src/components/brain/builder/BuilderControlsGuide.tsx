@@ -52,8 +52,8 @@ export const CONTROL_GROUPS: ControlGroup[] = [
       { does: 'Raise a ghost building', also: 'Press and hold its prompt', touch: 'Press and hold its prompt' },
       {
         does: `Claim land, ${BOX_PRICE_SWARM} SWARM a block`,
-        also: 'Take the Boundary Marker from Tools, then press and hold a grid block',
-        touch: 'Take the Boundary Marker from Tools, then press and hold its flag button',
+        also: 'Take the Boundary Marker from Tools, then press and hold a grid block. It works on the Moon and the planets too',
+        touch: 'Take the Boundary Marker from Tools, then press and hold its flag button. It works on the Moon and the planets too',
       },
     ],
   },

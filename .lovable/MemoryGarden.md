@@ -2076,3 +2076,8 @@ After tending: a project's builder panel has an App Store. An app is a link that
 Before tending: the caretaker asked that a trading stand's goods outlive the stand, so that taking one down and building it again gives back exactly what was there. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: the goods had never left the ledger; each new stand simply opened a new, empty shelf beside the old one. Now a new stand takes up the shelf its owner last closed, with its stock, its funds and its entries still waiting for a block. Boundary, stated plainly: a stand already stocked keeps its own shelf, so an older one waits for the next stand built, and a device must know a stand was deleted before it hands its shelf on.
+
+## December 24, 2026 — A deed on the Moon
+Before tending: the caretaker stood on the Moon with the Boundary Marker and was told it was water. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: the marker had been reading the Earth's sea far below. Now the Moon and the three planets have a land grid of their own, and a block there is claimed, fenced, signed and shared like one at home. Boundary, stated plainly: land there can be owned but not yet built on, since a wall is still kept by its place on the Earth; and players who have not updated do not see those claims.

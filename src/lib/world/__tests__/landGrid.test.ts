@@ -76,16 +76,16 @@ describe('land grid', () => {
   it('refuses numbers no ground has', () => {
     expect(blockExists(680, 0)).toBe(true); // the village sheet keeps its numbers
     expect(blockExists(2000 + 600, 0)).toBe(false);
-    expect(blockExists(24_000, 0)).toBe(false);
+    expect(blockExists(120_000, 0)).toBe(false);
     expect(blockExists(-2000, 0)).toBe(false);
-    expect(isWaterBlock(24_000, 0)).toBe(true);
+    expect(isWaterBlock(120_000, 0)).toBe(true);
   });
 
   it('has dry land to claim on every side of the planet', () => {
     const v = landFaces()[0].normal;
     const dry = spots(2000).filter((n) => { const c = cellAt(n); return !isWaterBlock(c.cx, c.cz); });
     expect(dry.some((n) => n[0] * v[0] + n[1] * v[1] + n[2] * v[2] < -0.5)).toBe(true);
-    expect(new Set(dry.map(landFaceAt)).size).toBeGreaterThan(5);
+    expect(new Set(dry.map((n) => landFaceAt(n))).size).toBeGreaterThan(5);
   });
 });
 

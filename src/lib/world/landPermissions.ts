@@ -7,10 +7,10 @@
  * site. Fails OPEN on math errors — a broken frame must never brick
  * building.
  */
-import { EARTH_RADIUS, getEarthPose, worldDisplacementToEarthLocal, type Vec3 } from '@/lib/brain/earth';
+import { EARTH_RADIUS, type Vec3 } from '@/lib/brain/earth';
 import { canBuildAtTangent, getPlotAtCell, plotKind, tangentToCell, type LandPlot } from '@/lib/world/landPlots';
 import { PIT_RADIUS_M } from '@/lib/world/pitSize';
-import { normalToTangent } from '@/lib/world/landGrid';
+import { landUnder, normalToTangent } from '@/lib/world/landGrid';
 import { isDev } from '@/lib/world/devRoles';
 
 export interface PlotPermission {
@@ -20,19 +20,13 @@ export interface PlotPermission {
 }
 
 /**
- * The land-grid position under a world point. Straight down, so a point on
+ * The land-grid position under a world point, on whichever world it is over. Straight down, so a point on
  * top of a wall belongs to the block the wall stands on.
  */
 export function worldPointToTangent(point: Vec3): { tx: number; tz: number } | null {
   try {
-    const pose = getEarthPose();
-    const local = worldDisplacementToEarthLocal([
-      point[0] - pose.center[0],
-      point[1] - pose.center[1],
-      point[2] - pose.center[2],
-    ], pose);
-    const l = Math.hypot(local[0], local[1], local[2]) || 1;
-    const t = normalToTangent([local[0] / l, local[1] / l, local[2] / l]);
+    const { world, n } = landUnder(point);
+    const t = normalToTangent(n, world);
     return Number.isFinite(t.tx) && Number.isFinite(t.tz) ? t : null;
   } catch {
     return null;

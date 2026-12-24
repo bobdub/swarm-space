@@ -4,16 +4,16 @@
  * Pure geometry over `landPlots`: blocks of one owner that touch form a
  * holding and its outer edges get one fence panel each. Every side of a
  * holding has an opening to walk in by, and the opening nearest the village
- * is the gate, where the sign with the owner's name hangs. Everything is derived
+ * (on another world, its north pole) is the gate, where the sign with the owner's name hangs. Everything is derived
  * from the shared claims, so every peer draws the same fence with nothing
  * extra stored or sent. Commons (roads) are public ground and get no fence,
  * except the NPC village's own plot.
  */
-import { EARTH_RADIUS, type Vec3 } from '@/lib/brain/earth';
-import { groundElevationAt } from '@/lib/brain/groundHeight';
+import type { Vec3 } from '@/lib/brain/earth';
 import {
-  blocksAcrossJoin, chordMetres, joinLinks, landFaceOfTangent, landFaces, normalToTangent, tangentDirection,
-  tangentOnFace, tangentToSurfaceLocal,
+  blocksAcrossJoin, chordMetres, drawnGroundRadius, joinLinks, landFaceOfTangent, landFaces, landWorldHome,
+  landWorldOfBlock, landWorldOfFace, landWorldOfTangent, normalToTangent, tangentDirection, tangentOnFace,
+  tangentToSurfaceLocal, type LandWorldId,
 } from '@/lib/world/landGrid';
 import { PLOT_CELL, plotKind, type LandPlot } from '@/lib/world/landPlots';
 import { isVillagePlot } from '@/lib/world/villageLand';
@@ -41,6 +41,7 @@ export interface FenceEdge {
 
 export interface LandHolding {
   key: string;
+  world: LandWorldId;
   ownerId: string;
   blocks: number;
   /** Middle of one of its own blocks nearest the holding's centre (tangent metres). */
@@ -80,7 +81,6 @@ export function landHoldings(plots: LandPlot[]): LandHolding[] {
     }
   }
 
-  const village = landFaces()[0].normal;
   const links = joinLinks([...owner.values()].filter((c) => c.ownerId));
   const out: LandHolding[] = [];
   const seen = new Set<string>();
@@ -123,6 +123,8 @@ export function landHoldings(plots: LandPlot[]): LandHolding[] {
     }
     const centre = { tx: (mid.cx + 0.5) * PLOT_CELL, tz: (mid.cz + 0.5) * PLOT_CELL };
 
+    const world = landWorldOfFace(face);
+    const home = landWorldHome(world);
     // One opening per side, in line with the middle of the land; the one
     // nearest the village is the gate.
     const openings = SIDES.flatMap(([ox, oz]) => {
@@ -132,12 +134,13 @@ export function landHoldings(plots: LandPlot[]): LandHolding[] {
       e.open = true;
       return [e];
     });
-    const gate = closest(openings.length > 0 ? openings : edges, (m) => chordMetres(tangentDirection(m.tx, m.tz), village));
+    const gate = closest(openings.length > 0 ? openings : edges, (m) => chordMetres(tangentDirection(m.tx, m.tz), home));
     gate.open = true;
     gate.gate = true;
 
     out.push({
       key: `${start.ownerId}:${gate.key}`,
+      world,
       ownerId: start.ownerId,
       blocks: cells.length,
       centre,
@@ -152,20 +155,20 @@ function unit(v: Vec3): Vec3 {
   return [v[0] / l, v[1] / l, v[2] / l];
 }
 
-/** Earth-local unit normal of a point on the land grid. */
+/** Unit normal of a point on the land grid, in the frame of its world. */
 export function tangentToNormal(tx: number, tz: number): Vec3 {
   return unit(tangentToSurfaceLocal(tx, tz));
 }
 
-/** The point on the drawn ground (Earth-local metres) at grid position (tx, tz). */
+/** The point on the drawn ground (metres in the frame of its world) at grid position (tx, tz). */
 function groundPoint(tx: number, tz: number): Vec3 {
   const n = tangentToNormal(tx, tz);
-  const r = EARTH_RADIUS + groundElevationAt(n);
+  const r = drawnGroundRadius(n, landWorldOfTangent(tx));
   return [n[0] * r, n[1] * r, n[2] * r];
 }
 
 /**
- * Column-major Earth-local transform of a panel: x runs along the fence
+ * Column-major transform of a panel in the frame of its world: x runs along the fence
  * (0 → `PLOT_CELL`) from ground to ground, y is up, z points out of the land.
  */
 export function fencePanelMatrix(e: Pick<FenceEdge, 'cx' | 'cz' | 'ox' | 'oz'>): number[] {
@@ -234,6 +237,8 @@ export function edgeBlocked(e: FenceEdge, builds: ReadonlyArray<BuildFootprint>)
   const dz = e.ox ? half : 0;
   const face = landFaceOfTangent((e.cx + 0.5) * PLOT_CELL);
   const beside = tangentDirection(m.tx, m.tz);
+  // Everything built stands on the Earth.
+  if (landWorldOfBlock(e.cx) !== 'earth') return false;
   return builds.some((build) => {
     let b = build;
     if (b.at && landFaceOfTangent(b.tx) !== face) {

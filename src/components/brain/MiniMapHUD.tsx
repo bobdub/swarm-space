@@ -191,7 +191,7 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
         if (!body) throw new Error('no self body yet');
         const pose = getEarthPose();
         const now = Date.now();
-        const chart = getSpaceChart(worldToEarthLocal(body.pos as Vec3, pose), body.footing?.id, getViewForward());
+        const chart = getSpaceChart(worldToEarthLocal(body.pos as Vec3, pose), body.footing?.id, getViewForward(), selfId);
         if (chart) {
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
           drawSpaceChart(ctx, chart, size, spaceRangeRef.current);

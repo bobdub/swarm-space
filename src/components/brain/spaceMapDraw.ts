@@ -98,6 +98,18 @@ export function drawSpaceChart(ctx: CanvasRenderingContext2D, chart: SpaceChart,
     ctx.fillStyle = 'hsl(0, 0%, 96%)';
     if (x > 0 && x < size && y > 0 && y < size) ctx.fillText('🏠', x, y);
   }
+  // Your land: a flag on each piece, and the distance to the nearest.
+  const far = (p: ChartPoint) => Math.hypot(p.x, p.ahead, p.above);
+  [...chart.land].sort((a, b) => far(a) - far(b)).forEach((p, i) => {
+    const [x, y] = at(p);
+    if (x < 0 || x > size || y < 0 || y > size) return;
+    ctx.font = '12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'hsl(0, 0%, 96%)';
+    ctx.fillText('🚩', x, y);
+    if (i === 0) write(ctx, formatDistance(far(p)), x, y + (y > size / 2 ? 13 : -13), size);
+  });
   if (chart.ship) {
     const [x, y] = at(chart.ship);
     if (x > 0 && x < size && y > 0 && y < size) {

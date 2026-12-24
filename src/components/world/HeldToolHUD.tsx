@@ -23,6 +23,7 @@ import { getEarthPose, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/eart
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { isPondPlot } from '@/lib/world/pondLand';
 import { isVillagePlot } from '@/lib/world/villageLand';
+import { landWorldName, landWorldOfBlock } from '@/lib/world/landGrid';
 import { ROAD_BLOCK_PRICE_SWARM } from '@/lib/world/roads';
 import { toolIconFor } from '@/components/world/toolIcon';
 import { Button } from '@/components/ui/button';
@@ -278,6 +279,7 @@ function BoundaryMarkerHUD({ selfId, label, color }: { selfId?: string; label: s
       ? isPondPlot(block?.plot) ? 'Village pond · public land'
         : isVillagePlot(block?.plot) ? 'NPC village · not for sale' : (road ? ROAD_TEXT : STATUS_TEXT)[status]
       : 'Point at a block';
+  const world = hold?.target ? landWorldOfBlock(hold.target.cx) : 'earth';
   const pct = Math.round((hold?.progress ?? 0) * 100);
   const press = (down: boolean) => setMarkerHold({ hudPressed: down });
 
@@ -316,6 +318,7 @@ function BoundaryMarkerHUD({ selfId, label, color }: { selfId?: string; label: s
         <Flag className="h-4 w-4" />
       </button>
       <span className="max-w-[92px] text-center text-[10px] leading-tight text-foreground/90" data-testid="boundary-marker-status">
+        {world !== 'earth' && <span className="block font-semibold first-letter:uppercase">{landWorldName(world)}</span>}
         {text}
       </span>
       <div className="flex overflow-hidden rounded-full border border-border/60 text-[10px]" role="group" aria-label="What the marker lays">

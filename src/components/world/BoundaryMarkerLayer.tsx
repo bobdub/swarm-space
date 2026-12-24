@@ -16,17 +16,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { toast } from 'sonner';
-import {
-  earthLocalToWorld,
-  getEarthPose,
-  type Vec3,
-  worldPosToLocalNormal,
-} from '@/lib/brain/earth';
+import { getEarthPose, quatRotate, type Vec3 } from '@/lib/brain/earth';
+import { dirFromFrame } from '@/lib/brain/footing';
 import { facingForward } from '@/lib/brain/facing';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { PLOT_CELL, tangentToCell } from '@/lib/world/landPlots';
 import { worldPointToTangent } from '@/lib/world/landPermissions';
-import { chordMetres, tangentDirection, tangentToSurfaceLocal } from '@/lib/world/landGrid';
+import {
+  chordMetres, gridToWorldPoint, landUnder, landWorldFrame, landWorldOfBlock, tangentDirection,
+} from '@/lib/world/landGrid';
 import { getHeldTool, subscribeHeldTool } from '@/lib/world/heldToolStore';
 import { ROAD_BLOCK_PRICE_SWARM, layRoadBlock } from '@/lib/world/roads';
 import {
@@ -59,10 +57,6 @@ type Cell = { cx: number; cz: number };
 
 function sameCell(a: Cell | null, b: Cell | null): boolean {
   return !!a && !!b && a.cx === b.cx && a.cz === b.cz;
-}
-
-function tangentToWorld(tx: number, tz: number, lift: number): Vec3 {
-  return earthLocalToWorld(tangentToSurfaceLocal(tx, tz, lift), getEarthPose());
 }
 
 function cellAtWorld(point: Vec3): Cell | null {
@@ -138,7 +132,8 @@ function MarkerControls({ selfId }: { selfId: string }) {
     const body = getBrainPhysics().getBody(selfId);
     if (!body) return false;
     const mid = tangentDirection((c.cx + 0.5) * PLOT_CELL, (c.cz + 0.5) * PLOT_CELL);
-    return chordMetres(mid, worldPosToLocalNormal(body.pos as Vec3, getEarthPose()) as Vec3) <= REACH_M;
+    const { world, n } = landUnder(body.pos as Vec3);
+    return landWorldOfBlock(c.cx) === world && chordMetres(mid, n, world) <= REACH_M;
   };
 
   const onMove = (e: ThreeEvent<PointerEvent>) => {
@@ -183,9 +178,8 @@ function MarkerControls({ selfId }: { selfId: string }) {
     if (!body) return;
     const pose = getEarthPose();
     const pos = body.pos as Vec3;
-    const ux = pos[0] - pose.center[0], uy = pos[1] - pose.center[1], uz = pos[2] - pose.center[2];
-    const uLen = Math.hypot(ux, uy, uz) || 1;
-    const up = new THREE.Vector3(ux / uLen, uy / uLen, uz / uLen);
+    const { world, n } = landUnder(pos, pose);
+    const up = new THREE.Vector3(...quatRotate(pose.spinQuat, dirFromFrame(landWorldFrame(world, pose), n)));
 
     // Pick disc: centred under the player, facing radially out.
     const disc = discRef.current;
@@ -249,7 +243,7 @@ function MarkerControls({ selfId }: { selfId: string }) {
     const fillArr = (fillGeometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
     const edgeArr = (edgeGeometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
     for (let i = 0; i < 4; i++) {
-      const w = tangentToWorld(corners[i][0], corners[i][1], 0.06);
+      const w = gridToWorldPoint(corners[i][0], corners[i][1], 0.06, pose);
       fillArr.set(w, i * 3);
       edgeArr.set(w, i * 3);
     }

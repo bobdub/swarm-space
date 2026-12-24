@@ -4,7 +4,7 @@
  *
  * Coordinate system: samples live in the lattice-origin tangent frame
  * (WORLD_GRID_ORIGIN_ANCHOR) as `(tx, tz)` metres. They are projected
- * back to world space each frame (`earthLocalToWorld`) so the line
+ * back to world space each frame (`gridToWorldPoint`) so the line
  * follows the spinning planet exactly like the player does.
  *
  * Loop closure: when the latest sample comes within `PLOT_CELL` of the
@@ -18,11 +18,10 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import {
-  earthLocalToWorld,
   getEarthPose,
 } from '@/lib/brain/earth';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
-import { landFaceOfTangent, tangentToSurfaceLocal } from '@/lib/world/landGrid';
+import { gridToWorldPoint, landFaceOfTangent } from '@/lib/world/landGrid';
 import { worldPointToTangent } from '@/lib/world/landPermissions';
 import {
   PLOT_CELL,
@@ -221,7 +220,7 @@ export function PlotSurveyOverlay({
     let count = 0;
     for (let i = 0; i < trail.length; i++) {
       const p = trail[i];
-      const worldPos = earthLocalToWorld(tangentToSurfaceLocal(p.tx, p.tz, 0.05), pose);
+      const worldPos = gridToWorldPoint(p.tx, p.tz, 0.05, pose);
       arr[count * 3 + 0] = worldPos[0];
       arr[count * 3 + 1] = worldPos[1];
       arr[count * 3 + 2] = worldPos[2];
@@ -245,7 +244,7 @@ export function PlotSurveyOverlay({
         const fillArr = (fillGeometry.getAttribute('position') as THREE.BufferAttribute).array as Float32Array;
         for (let i = 0; i < 4; i++) {
           const [ctx, ctz] = corners[i];
-          const w = earthLocalToWorld(tangentToSurfaceLocal(ctx, ctz, 0.03), pose);
+          const w = gridToWorldPoint(ctx, ctz, 0.03, pose);
           fillArr[i * 3 + 0] = w[0];
           fillArr[i * 3 + 1] = w[1];
           fillArr[i * 3 + 2] = w[2];
@@ -261,7 +260,7 @@ export function PlotSurveyOverlay({
     // Start marker — place at the first sample (if any) lifted onto terrain.
     if (startMarkerRef.current && trail.length > 0) {
       const p = trail[0];
-      const worldPos = earthLocalToWorld(tangentToSurfaceLocal(p.tx, p.tz, 0.1), pose);
+      const worldPos = gridToWorldPoint(p.tx, p.tz, 0.1, pose);
       startMarkerRef.current.position.set(worldPos[0], worldPos[1], worldPos[2]);
       startMarkerRef.current.visible = true;
     } else if (startMarkerRef.current) {

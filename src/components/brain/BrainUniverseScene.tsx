@@ -127,6 +127,7 @@ import {
 import { BLANK_BAR_ID, FIRE_PIT_ID, getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import { FIRE_PIT_DAYS, isOwnGround } from '@/lib/world/firePitLife';
 import { canBuildAtWorldPoint, canClearAtWorldPoint } from '@/lib/world/landPermissions';
+import { offEarthBuildReason } from '@/lib/world/offEarth';
 import { movedPlacementHandle, placementLocalDir, placementWorldPoint } from '@/lib/world/placementController';
 import { ownsPlacement } from '@/lib/world/buildOwnership';
 import { isDev } from '@/lib/world/devRoles';
@@ -2630,6 +2631,11 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           toast.message('You are a ghost', { id: 'life-ghost-tool', description: `Ghosts cannot build. ${GHOST_WAY_BACK}` });
           return;
         }
+        const away = offEarthBuildReason(selfId);
+        if (away) {
+          toast.error(away);
+          return;
+        }
         // Land gate — one shared permission check for every mutation.
         {
           const perm = canBuildAtWorldPoint(hit, selfId);
@@ -2735,6 +2741,11 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       // The ghost rides in front of the avatar until it is placed.
       follow: true,
       onConfirm: async (hit, yaw, _payload, upOffset) => {
+        const away = offEarthBuildReason(selfId);
+        if (away) {
+          toast.error(away);
+          return;
+        }
         // Land gate — one shared permission check for every mutation.
         {
           const perm = canBuildAtWorldPoint(hit, selfId);

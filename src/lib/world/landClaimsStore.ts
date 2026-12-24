@@ -35,7 +35,7 @@ export const MAX_LAND_CLAIMS = 50_000;
 /** Claims this far in the future are refused. */
 const FUTURE_SLACK_MS = 5 * 60_000;
 /** Cell indices outside this range are refused (no runaway coordinates). */
-const MAX_CELL_INDEX = 100_000;
+const MAX_CELL_INDEX = 130_000;
 
 export interface UnsignedLandClaim {
   type: typeof LAND_CLAIM_TYPE;
