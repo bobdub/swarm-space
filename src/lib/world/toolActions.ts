@@ -3,7 +3,6 @@ import { getBuilderBlockEngine, type BuilderBlock } from '@/lib/brain/builderBlo
 import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import { getToolAny, type ToolActionKind } from '@/lib/brain/toolCatalog';
 import { applyImpact, emitCellCarved } from '@/lib/brain/sculpting';
-import { sampleSurfaceClass } from '@/lib/brain/surfaceClass';
 import { getNatureSpec } from '@/lib/brain/nature/natureCatalog';
 import { EARTH_RADIUS, getEarthPose, getEarthPoseTime, quatRotate, worldPosToLocalNormal, type Vec3 } from '@/lib/brain/earth';
 import {
@@ -49,10 +48,9 @@ import {
 } from '@/lib/world/carvedCellsStore';
 import { getHarvested, restoreDraws, spendHarvestedDraws } from '@/lib/remix/harvestedInventory';
 import { getToolTarget, setToolTarget } from '@/lib/world/toolTargetStore';
-import { groundToolTargetAt, nearestPitTarget, projectToGround } from '@/lib/world/groundPick';
+import { groundToolTargetAt, isWaterAt, nearestPitTarget, projectToGround } from '@/lib/world/groundPick';
 import { weatherCurvatureBoost } from '@/lib/world/weather';
 import { isBeachAt } from '@/lib/brain/beach';
-import { pondDepthAt } from '@/lib/brain/nature/pondCarve';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '@/lib/brain/volcanoOrgan';
 import { tryCatchNearbyHen, tryTakeNestEgg } from '@/lib/world/henHunting';
 import {
@@ -156,8 +154,11 @@ function isStaleGroundTarget(point: Vec3, selfId?: string): boolean {
   return Number.isFinite(d) && d > GROUND_TARGET_REACH_M;
 }
 
+const DRY_BUCKET = "No water within reach. Walk down to the water's edge and scoop there.";
+
 /** What a swing at water that gathered nothing tells the player. */
 function surfaceMissMessage(verb: ToolVerb, label: string, dry: boolean): string {
+  if (dry && verb === 'gather') return DRY_BUCKET;
   if (dry && verb !== 'dig') return `There is nothing here for the ${label}. This is dry sand.`;
   if (verb === 'gather') return 'No gatherable water at this impact point.';
   if (verb === 'dig') return 'Nothing to dig here. Dig the beach sand for salt.';
@@ -199,9 +200,7 @@ export function goldToolRefusal(toolPrefabId: string, shellId: string, toolLabel
 }
 
 function isSurfaceGatherable(point: Vec3): boolean {
-  const n = worldPosToLocalNormal(point, getEarthPose());
-  const surface = sampleSurfaceClass(n);
-  return surface === 'ocean' || surface === 'shore' || pondDepthAt(n) > 0;
+  return isWaterAt(worldPosToLocalNormal(point, getEarthPose()));
 }
 
 function resolveSwingProbe(point: Vec3, up: Vec3, color: string, toolMass: number) {
@@ -274,6 +273,43 @@ export function groundInFrontTarget(toolPrefabId: string, selfId?: string): Tool
   if (isStaleGroundTarget(target.point, selfId)) return null;
   if (!canBuildAtWorldPoint(target.point, selfId).ok) return null;
   return target;
+}
+
+/** Turns from the way the player faces, nearest first, that a bucket looks for water in. */
+const WATER_LOOK_TURNS = [0, 1, -1, 2, -2, 3, -3, 4].map((k) => (k * Math.PI) / 4);
+
+/**
+ * The nearest real water a bucket can reach from where the player stands,
+ * straight ahead before to the side. Null when it is all too far away.
+ */
+export function waterInReach(selfId?: string): ToolTarget | null {
+  const self = selfId ? getBrainPhysics().getBody(selfId) : undefined;
+  if (!self) return null;
+  const pose = getEarthPose();
+  const up = unitFrom([self.pos[0] - pose.center[0], self.pos[1] - pose.center[1], self.pos[2] - pose.center[2]]);
+  // Any level direction will do when the player's facing is not known.
+  const facing = facingForward(getBrainPhysics().getIntent(selfId!)) ?? (Math.abs(up[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]);
+  const lift = facing[0] * up[0] + facing[1] * up[1] + facing[2] * up[2];
+  const ahead = unitFrom([facing[0] - lift * up[0], facing[1] - lift * up[1], facing[2] - lift * up[2]]);
+  const side: Vec3 = [
+    ahead[1] * up[2] - ahead[2] * up[1],
+    ahead[2] * up[0] - ahead[0] * up[2],
+    ahead[0] * up[1] - ahead[1] * up[0],
+  ];
+  for (let reach = 1; reach < GROUND_TARGET_REACH_M; reach += 1) {
+    for (const turn of WATER_LOOK_TURNS) {
+      const c = Math.cos(turn) * reach;
+      const s = Math.sin(turn) * reach;
+      const point = projectToGround([
+        self.pos[0] + ahead[0] * c + side[0] * s,
+        self.pos[1] + ahead[1] * c + side[1] * s,
+        self.pos[2] + ahead[2] * c + side[2] * s,
+      ], pose);
+      // From a high deck, or in flight, the water below can be far away.
+      if (isSurfaceGatherable(point) && !isStaleGroundTarget(point, selfId)) return groundToolTargetAt(point, pose);
+    }
+  }
+  return null;
 }
 
 /**
@@ -623,8 +659,13 @@ export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget
     target = null;
   }
   if (!target) target = resolveNearbyTarget(toolPrefabId, selfId);
+  // A bucket with nothing picked, or only dry ground, looks for the water itself.
+  const gathering = verbFor(toolPrefabId) === 'gather';
+  if (gathering && (!target || ((target.kind === 'surface' || target.kind === 'shell') && !isSurfaceGatherable(target.point)))) {
+    target = waterInReach(selfId) ?? target;
+  }
   // Nothing for the tool to do but a creature beside the player: they meant that.
-  if ((!target || (target.kind === 'surface' && !(verbFor(toolPrefabId) === 'gather' && isSurfaceGatherable(target.point))))
+  if ((!target || (target.kind === 'surface' && !(gathering && isSurfaceGatherable(target.point))))
     && wrongToolForEvolved(toolPrefabId, selfId)) return true;
   // A pick or shovel swung with nothing picked and nothing in reach works
   // the ground just in front of the player, so "stand and swing" digs.
@@ -637,6 +678,11 @@ export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget
       const spot = pointInFrontOfSelf(selfId, 1.25)?.point
         ?? (body ? ([body.pos[0], body.pos[1], body.pos[2]] as Vec3) : null);
       if (spot && isBeachSand(spot)) return scoopBeachSalt(toolPrefabId, spot);
+    }
+    // A bucket on the dry beach is after the sea: say where it is.
+    const self = gathering && selfId ? getBrainPhysics().getBody(selfId) : undefined;
+    if (self && isBeachSand([self.pos[0], self.pos[1], self.pos[2]])) {
+      swingProgress(toolPrefabId, getPrefab(toolPrefabId)?.label ?? '', DRY_BUCKET);
     }
     return swingToolInAir(toolPrefabId, selfId);
   }

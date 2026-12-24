@@ -1996,3 +1996,8 @@ After tending: a bucket, an axe, a knife and a rod each take what is theirs to t
 Before tending: the caretaker stood among the creatures on the beach with a knife and a bucket, and was told only that they could not gather water. This reflection was written while the work was under way. No field measurement was taken.
 
 After tending: a bucket, axe or knife that does nothing to a creature beside you now says which tool would, or that its kind is still changing, and dry sand is no longer called water. Boundary, stated plainly: the live site was still running the release from before these creatures could be worked at all, so publishing it matters more than this change does.
+
+## December 24, 2026 — A bucket finds the sea
+Before tending: the caretaker said it plainly: on the beach the bucket must aim at the water. The last tending had pointed them at the creatures instead, which was not what they were reaching for. No field measurement was taken.
+
+After tending: a bucket near the sea's edge or the pond scoops the nearest water by itself, ahead of any creature it cannot work, and dry sand no longer counts as sea, nor the sea as dry sand. Too far up the beach it says to walk down to the water. Boundary, stated plainly: it reaches about six metres; tried at the village beach in a software-drawn browser, with the player set down there by hand.

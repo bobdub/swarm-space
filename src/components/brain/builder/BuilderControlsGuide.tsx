@@ -60,6 +60,7 @@ export const CONTROL_GROUPS: ControlGroup[] = [
     id: 'living',
     label: 'Gathering and hunting',
     controls: ([
+      ['Gather water', 'Stand at the edge of the sea or a pond and use a Bucket. It reaches for the nearest water'],
       ['Pick fruit, flowers and honey, collect eggs', 'Take a Bucket and use it beside them. Eggs in a nest need a Bucket too'],
       ['Fell a tree', 'Use an Axe on it, four cuts'],
       ['Catch a chicken', 'Use a Stone Knife beside it'],
