@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { calculateHash, findProofOfWork, hasLeadingHexZeros } from "../crypto";
-import type { SwarmBlock } from "../types";
+import { SWARM_CONFIG, type SwarmBlock } from "../types";
 
 function block(over: Partial<SwarmBlock> = {}): SwarmBlock {
   return {
@@ -27,6 +27,11 @@ async function naive(b: SwarmBlock): Promise<{ nonce: number; hash: string }> {
 }
 
 describe("findProofOfWork", () => {
+  it("keeps the live difficulty at 4", () => {
+    // Other chain tests lower this for themselves, so the shipped value is pinned here.
+    expect(SWARM_CONFIG.difficulty).toBe(4);
+  });
+
   it("finds the same nonce and hash as hashing each nonce in turn", async () => {
     for (const b of [block(), block({ difficulty: 3, index: 9 }), block({ nonce: 40, previousHash: "ff" })]) {
       const fast = await findProofOfWork(b);

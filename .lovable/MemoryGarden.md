@@ -2027,6 +2027,10 @@ Before tending: the caretaker asked for the villagers to live further from the b
 
 After tending: the village stands on its own fenced plot on the east meadow, about 120 m from the bar. Every villager has one house on a plot nobody shares, and once a day it strolls the whole village. Boundary, stated plainly: anything a player had already built or claimed on that meadow is still there, and the move cannot see it from here; it was looked at in a software-drawn browser with the player set down there by hand.
 
+## December 24, 2026 — Coins that need not be dug so deep
+Before tending: the caretaker saw a coin test fail some days and pass on others, and asked that the network clock be checked before anyone gave it more time. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: the clock was not at fault: the same block takes the same work in either time zone. The tests were digging real coins at the live difficulty, a matter of luck each time, and resting two thirds of the while. They now dig shallow ones, and what used to take over a minute takes about a second. Boundary, stated plainly: only the tests changed; the live difficulty is still four, and a test now says so.
 
 ## December 24, 2026 — A bucket that holds water
 Before tending: the caretaker saw a small cube where a bucket should be, and a row of coloured squares where the tools should be. This reflection was written while the work was under way, not before it. No field measurement was taken.

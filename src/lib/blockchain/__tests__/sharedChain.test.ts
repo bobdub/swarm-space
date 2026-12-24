@@ -8,6 +8,13 @@ vi.mock("../cromo/cromoChainBridge", () => ({ getPeerBraids: () => cromoState.br
 const clock = vi.hoisted(() => ({ now: Date.parse("2026-11-21T12:00:00Z") }));
 vi.mock("@/lib/time/networkClock", () => ({ networkNow: () => clock.now }));
 
+const { SWARM_CONFIG } = await import("../types");
+// These tests check the chain's rules, not how long hashing takes. At the live
+// difficulty (4) a block costs a random ~65,000 hashes, two thirds of it spent in
+// the main-thread fallback's rests (jsdom has no Worker), so tests that mine
+// several blocks sometimes ran past a minute. Both mining and checking read this
+// value, so blocks below it are still refused.
+SWARM_CONFIG.difficulty = 2;
 const { SwarmChain } = await import("../chain");
 const { calculateMerkleRoot } = await import("../crypto");
 const { genIdentityKeyPair, computeUserId } = await import("@/lib/crypto");
@@ -34,7 +41,7 @@ async function newSigner(): Promise<Signer & { privateKey: string }> {
 /** Build, mine and sign a v2 block by hand, so tests can put anything in it. */
 async function forgeV2(on: Chain, prev: Block, transactions: unknown[], timestamp: string, signer: Signer): Promise<Block> {
   const block = {
-    index: prev.index + 1, timestamp, transactions, previousHash: prev.hash, hash: "", nonce: 0, difficulty: 4,
+    index: prev.index + 1, timestamp, transactions, previousHash: prev.hash, hash: "", nonce: 0, difficulty: SWARM_CONFIG.difficulty,
     miner: signer.userId, merkleRoot: await calculateMerkleRoot(transactions as never),
     ...headerFor(prev, Date.parse(timestamp), signer),
   };
@@ -186,10 +193,6 @@ describe("block reward is the only issuance", () => {
   it("matures the reward in the cached confirmed balance as blocks are appended", async () => {
     const chain = await minedChain(1, "me");
     expect(chain.getConfirmedBalance("me")).toBe(0);
-    // Maturity is about block count, not proof of work. At the real difficulty the
-    // 20 blocks below cost a random 1-2+ minutes of hashing and timed out on busy
-    // machines, so they are mined at difficulty 1.
-    (chain as unknown as { difficulty: number }).difficulty = 1;
     for (let i = 0; i < 20; i++) {
       chain.addTransaction(tx(`fill-${i}`) as never);
       await chain.minePendingTransactions("other");
@@ -200,7 +203,7 @@ describe("block reward is the only issuance", () => {
     (fresh as unknown as { chain: unknown }).chain = chain.getChain();
     expect(fresh.getConfirmedBalance("me")).toBe(47.5);
     expect(fresh.getConfirmedBalance("community-pool")).toBe(chain.getConfirmedBalance("community-pool"));
-  }, 120_000);
+  }, 60_000);
 });
 
 describe("rewards and local mints can't fund shared-chain payments early", () => {
