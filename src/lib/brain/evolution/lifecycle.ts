@@ -14,10 +14,10 @@
 import {
   CHEM_COUNT, CHEM_GAIN, COMPETE, DORMANT_METABOLISM, DORMANT_PRESSURE, DRIFT_M, ENERGY_CAP, EPOCH_SECONDS,
   EPOCH_TICKS, FISSION_SEPARATION_M, FOUNDER_CELLS, GENOME_LENGTH, GRID, HAZARD, HET_GAIN, KAPPA, LAND_MOVE_M,
-  LITTER, SPORE_M, SPROUT_TICKS, LIFE_GENESIS_S, LOCAL_CAP, MAX_BIRTHS_PER_TICK, MAX_CELLS, MIN_AGE_TICKS, MOVE_M, NURSERY_RADIUS_M, PREDATION,
+  SPORE_M, SPROUT_TICKS, LIFE_GENESIS_S, LOCAL_CAP, MAX_BIRTHS_PER_TICK, MAX_CELLS, MIN_AGE_TICKS, MOVE_M, NURSERY_RADIUS_M, PREDATION,
   TICK_SECONDS, WAKE_TICKS,
 } from './constants';
-import { lightAt, type NurseryEnv } from './environment';
+import { lightAt, remainsAt, type NurseryEnv } from './environment';
 import { founderQuotas, genesisCheckpoint, stepCheckpoint, type Checkpoint } from './lineage';
 import {
   D_CHEM, D_CHEMFLUX, D_EFIS, D_EMIN, D_GAMMA, D_HET, D_INTAKE, D_LIFESPAN, D_LIGHT, D_MOTILITY,
@@ -192,7 +192,7 @@ export function stepTick(colony: Colony, env: NurseryEnv, trace?: LifeTrace): nu
   const fP = lightAt(env, epoch, tick) / (1 + (COMPETE * dP) / MAX_CELLS);
   const fC = CHEM_GAIN / (1 + (COMPETE * dC) / MAX_CELLS);
   const rooted = env.rooted === true;
-  const fH = (HET_GAIN * (pressure + (rooted ? LITTER : 0))) / (1 + (COMPETE * dH) / MAX_CELLS);
+  const fH = (HET_GAIN * remainsAt(env, pressure)) / (1 + (COMPETE * dH) / MAX_CELLS);
   const curvature = curvatureAt(env.seed, epoch, tick);
   const risk = HAZARD * (1 + (PREDATION * dH) / MAX_CELLS);
 

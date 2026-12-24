@@ -3,7 +3,7 @@
  * nursery is seeded, so the kernel reads only exact numbers.
  */
 import { hash32 } from './operators';
-import { CHEM_COUNT, EPOCH_SECONDS, GAME_DAY_S, LIFE_GENESIS_S, TICK_SECONDS } from './constants';
+import { CHEM_COUNT, EPOCH_SECONDS, GAME_DAY_S, LIFE_GENESIS_S, LITTER, POND_LEFTOVERS, TICK_SECONDS } from './constants';
 
 /** The lineage a shore or meadow descends from: the sea's first walker or first plant, not a landmark. */
 export interface Founder {
@@ -33,6 +33,8 @@ export interface NurseryEnv {
   land?: boolean;
   /** True on a meadow: land where only bodies that stay in one place live, on light, soil and litter. */
   rooted?: boolean;
+  /** True on the bed of the village pond: rooted life under water, which holds a body up and keeps it wet. */
+  wet?: boolean;
   /** Who first settled here. Without one, the base cell did. */
   founder?: Founder;
   /** Chemical availability [H, C, N, O, P, S], each in [0, 1]. */
@@ -50,6 +52,16 @@ export function shoreEnvOf(sea: NurseryEnv, founder?: Founder): NurseryEnv {
 /** The meadow behind that shore: the same air and food, for bodies that stay where they are. */
 export function meadowEnvOf(sea: NurseryEnv, founder?: Founder): NurseryEnv {
   return { ...shoreEnvOf(sea, founder), seed: hash32(sea.seed, 0x6a55), rooted: true };
+}
+
+/** The bed of a pond: a meadow's rules with the pond's own water, light and food over them. */
+export function pondBedEnvOf(pond: NurseryEnv, founder?: Founder): NurseryEnv {
+  return { ...pond, seed: hash32(pond.seed, 0x11f7), land: true, rooted: true, wet: true, founder };
+}
+
+/** What there is to absorb where `occupancy` of the place is lived in: rooted absorbers have litter in the soil too. */
+export function remainsAt(env: NurseryEnv, occupancy: number): number {
+  return env.wet ? POND_LEFTOVERS * occupancy : occupancy + (env.rooted ? LITTER : 0);
 }
 
 /** Mean over a day of the daylight curve below. */

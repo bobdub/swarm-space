@@ -10,18 +10,21 @@
  * run it; only `env.land` differs.
  *
  * The meadows, where rooted life grows, are found and settled the same way
- * from the first plant: the nearest grass behind the beaches.
+ * from the first plant: the nearest grass behind the beaches. From the
+ * village island's meadow it also took hold on the bed of the village pond
+ * (`getPondBed`), where the same rules run under water (`env.wet`).
  */
 import { BEACH_TOP_M } from '../beach';
 import { SHARED_VILLAGE_ISLAND_ANCHOR, getEarthLocalSiteFrame, type Vec3 } from '../earth';
 import { groundElevationAt } from '../groundHeight';
 import { getPondCarve } from '../nature/pondCarve';
 import { getVillageDockSite, travel } from '../sea/dockSite';
-import { LANDING_EPOCH, NURSERY_RADIUS_M, SPREAD_M_PER_EPOCH, SPROUT_EPOCH } from './constants';
-import { meadowEnvOf, shoreEnvOf, type Founder, type NurseryEnv } from './environment';
+import { LANDING_EPOCH, NURSERY_RADIUS_M, POND_PLANTS_VIEW_M, SPREAD_M_PER_EPOCH, SPROUT_EPOCH } from './constants';
+import { meadowEnvOf, pondBedEnvOf, shoreEnvOf, type Founder, type NurseryEnv } from './environment';
 import { FIRST_PLANT } from './firstPlant';
 import { FIRST_WALKER } from './firstWalker';
 import { POND_CLEAR_M, arcM, bearing, getNurseries, nurseriesNear, tangents, type Nursery } from './nurseries';
+import { POND_ENV } from './pondFishLife';
 
 /** The whole disc stands at least this far above mean sea level (m): clear of tide and swell. */
 export const SHORE_MIN_HEIGHT_M = 0.7;
@@ -30,6 +33,9 @@ export const SHORE_SPACING_M = 60;
 export const JETTY_CLEAR_M = 35;
 export const FIRST_SHORE_ID = 'shore-first';
 export const FIRST_MEADOW_ID = 'meadow-first';
+export const POND_BED_ID = 'pond-bed';
+/** Radius (m) of the pond's bed that plants stand on: always under water. */
+export const POND_BED_R = 5.1;
 /** Meadows keep clear of The Raven and the jetty, and of the village's own ground (m). */
 export const MEADOW_JETTY_CLEAR_M = 90;
 export const MEADOW_VILLAGE_CLEAR_M = 85;
@@ -95,6 +101,7 @@ const apart = (n: Vec3, taken: readonly Nursery[]) => taken.every((s) => arcM(s.
 
 let cached: Nursery[] | null = null;
 let meadows: Nursery[] | null = null;
+let pondBed: Nursery | null = null;
 
 /** Every settled shore, the first walkers' own first. Deterministic and cached. */
 export function getShores(): Nursery[] {
@@ -124,6 +131,27 @@ export function getMeadows(): Nursery[] {
   return meadows;
 }
 
+/**
+ * The bed of the village pond, settled by the first plant's kind from the
+ * nearest meadow; null without one. Its tangents are shortened so that the
+ * whole colony stands under the pond's water.
+ */
+export function getPondBed(): Nursery | null {
+  if (pondBed) return pondBed;
+  const { center: home, right, forward } = getPondCarve();
+  let from: Nursery | null = null;
+  for (const m of getMeadows()) if (!from || arcM(m.home, home) < arcM(from.home, home)) from = m;
+  if (!from?.env.founder) return null;
+  const epoch = from.env.founder.epoch + Math.ceil(arcM(from.home, home) / SPREAD_M_PER_EPOCH);
+  const k = POND_BED_R / NURSERY_RADIUS_M;
+  const short = (v: Vec3): Vec3 => [v[0] * k, v[1] * k, v[2] * k];
+  pondBed = {
+    id: POND_BED_ID, home, e1: short(right), e2: short(forward),
+    env: pondBedEnvOf(POND_ENV, { ...from.env.founder, epoch }), nearVillage: true,
+  };
+  return pondBed;
+}
+
 /** The shores if they have been worked out already: finding them reads a lot of terrain. */
 export function knownShores(): readonly Nursery[] {
   return cached ?? [];
@@ -142,10 +170,13 @@ export function getFirstShore(): Nursery | null {
 /** Every place with cell life within `radiusM` of `n`, nearest first. */
 export function lifeSitesNear(n: Vec3, radiusM: number): Nursery[] {
   const near = [...nurseriesNear(n, radiusM), ...[...getShores(), ...getMeadows()].filter((s) => arcM(n, s.home) <= radiusM)];
+  const pond = getPondBed();
+  if (pond && arcM(n, pond.home) <= Math.min(radiusM, POND_PLANTS_VIEW_M)) near.push(pond);
   return near.sort((a, b) => arcM(n, a.home) - arcM(n, b.home));
 }
 
 export function _resetShoreForTest(): void {
   cached = null;
   meadows = null;
+  pondBed = null;
 }

@@ -49,8 +49,8 @@ export const MAX_CELLS = 48;
 export const FOUNDER_CELLS = 20;
 export const MAX_LINEAGES = 12;
 export const MAX_NURSERIES = 8;
-/** Nurseries, and the shore and the meadow beside each. */
-export const MAX_LIFE_SITES = 3 * MAX_NURSERIES;
+/** Nurseries, the shore and the meadow beside each, and the village pond. */
+export const MAX_LIFE_SITES = 3 * MAX_NURSERIES + 1;
 export const MAX_BIRTHS_PER_TICK = 3;
 
 // ── Nursery geometry ───────────────────────────────────────────────────
@@ -119,6 +119,8 @@ export const HARD_SEASON_CHANCE = 0.08;
 // ── Rooted life ────────────────────────────────────────────────────────
 /** Dead matter in a meadow's soil, for whatever lives by absorbing it, as a share of a full nursery. */
 export const LITTER = 0.5;
+/** What is left of the dead for rooted bodies in the pond: its fish eat the rest. */
+export const POND_LEFTOVERS = 0.3;
 /** Metres from its parent that a rooted body's young takes hold. */
 export const SPORE_M = 1.6;
 /** Ticks a rooted body takes to grow to full height. */
@@ -159,4 +161,6 @@ export const BASIN_RADIUS = 0.2;
 export const DISPLAY_MIN_M = 0.07;
 export const DISPLAY_MAX_M = 0.42;
 export const VIEW_M = 170;
+/** The pond's plants stand under water in a hollow: from further off they only take the place of life in sight. */
+export const POND_PLANTS_VIEW_M = 45;
 export const MAX_DRAWN = 96;
