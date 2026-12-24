@@ -49,6 +49,9 @@ export interface PlacementRecord extends PlacedHandle {
   /** The builder's display name when placed, for labels such as a
    *  Trading Stand's awning. Display only: ownership is `actorId`. */
   ownerName?: string;
+  /** A Trading Stand that took over a deleted stand's vault: that vault's id
+   *  (`tradingStand/standVaults.ts`). Without it a stand's vault is its own. */
+  standVaultId?: string;
 }
 
 /** The signed-in user's display name, trimmed for a world label. */
@@ -532,6 +535,7 @@ export async function updateLocalPlacement(handle: PlacedHandle): Promise<Placem
     universeKey: prev?.universeKey ?? activeUniverse,
     activityAt: Date.now(),
     ownerName: prev?.ownerName ?? currentOwnerName(),
+    ...(prev.standVaultId ? { standVaultId: prev.standVaultId } : null),
   };
   records.set(rec.placementId, rec);
   if (isPlacementSuppressed(rec)) {
@@ -553,7 +557,7 @@ export async function updateLocalPlacement(handle: PlacedHandle): Promise<Placem
  */
 export async function patchLocalPlacementMeta(
   placementId: string,
-  patch: Partial<Pick<PlacementRecord, 'decoration' | 'wallArt' | 'structureName'>>,
+  patch: Partial<Pick<PlacementRecord, 'decoration' | 'wallArt' | 'structureName' | 'standVaultId'>>,
 ): Promise<PlacementRecord | null> {
   const prev = records.get(placementId);
   if (!prev || !ownsPlacement(prev, getCurrentUser()?.id)) return null;
@@ -618,6 +622,18 @@ export function retirePlacement(placementId: string, universeKey: string, at: nu
     try { deleteGossipBridge?.(tomb); } catch (err) { console.warn('[worldPlacements] delete gossip error', err); }
   }
   return true;
+}
+
+/**
+ * When each deleted placement this device knows of was deleted. Reads the
+ * stored deletions too, which outlast the 30 days kept in memory.
+ */
+export async function deletedPlacementTimes(): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  for (const tomb of [...(await dbAllTombs()), ...tombstones.values()]) {
+    out.set(tomb.placementId, Math.max(tomb.deletedAt, out.get(tomb.placementId) ?? 0));
+  }
+  return out;
 }
 
 /** Every placement held on this device, in every universe scope. */

@@ -2053,3 +2053,8 @@ Later the same day the caretaker let the fire pit go free again: it may be lit o
 Before tending: the caretaker said the village was still too close to the bar and asked for it to stand where their screenshot showed. The first move had read that picture only as a mood. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: the picture was matched to the ground by its coastline, the volcano, one boulder and six flowers, which put it on the north-east shore. The village plot now covers that spot, and its springs, woods and game lie on the inland side. Crafters use the wild boulders and grass that grow round it. Boundary, stated plainly: the grass there runs down to the beach, so the middle of the village is about 25 m inland of where the picture was taken, with the fence's sea corner on the sand just above the highest tide.
+
+## December 24, 2026 — What the shelf remembers
+Before tending: the caretaker asked that a trading stand's goods outlive the stand, so that taking one down and building it again gives back exactly what was there. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: the goods had never left the ledger; each new stand simply opened a new, empty shelf beside the old one. Now a new stand takes up the shelf its owner last closed, with its stock, its funds and its entries still waiting for a block. Boundary, stated plainly: a stand already stocked keeps its own shelf, so an older one waits for the next stand built, and a device must know a stand was deleted before it hands its shelf on.
