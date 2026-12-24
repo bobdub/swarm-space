@@ -2041,3 +2041,8 @@ After tending: the clock was not at fault: the same block takes the same work in
 Before tending: the caretaker asked why anything still leaned on time zones when the mesh keeps a clock of its own. Blocks already followed it; payments, honey and the daily score did not. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: every payment and Credits record is stamped from the network clock, and honey, the daily score and the daily Credits limits turn over at one instant for everyone. Boundary, stated plainly: that day is twenty-four hours from the epoch, not the village's own, which lasts about three and a half hours and would have paid seven times the honey. In New Zealand's summer it turns at one in the afternoon. Entries made before today keep the time they were given.
+
+## December 25, 2026 — Where the picture was taken
+Before tending: the caretaker said the village was still too close to the bar and asked for it to stand where their screenshot showed. The first move had read that picture only as a mood. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: the picture was matched to the ground by its coastline, the volcano, one boulder and six flowers, which put it on the north-east shore. The village plot now covers that spot, and its springs, woods and game lie on the inland side. Crafters use the wild boulders and grass that grow round it. Boundary, stated plainly: the grass there runs down to the beach, so the middle of the village is about 25 m inland of where the picture was taken, with the fence's sea corner on the sand just above the highest tide.
