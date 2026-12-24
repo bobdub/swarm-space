@@ -170,6 +170,22 @@ export function confirmCast(): void {
   try { cur.onConfirm(hit, yaw, cur.payload, upOffset); } catch (err) { console.warn('[cast] onConfirm threw', err); }
 }
 
+let committer: (() => void) | null = null;
+
+/** The ghost's own Place, which checks the spot first. Returns a cleanup. */
+export function setCastCommitter(fn: () => void): () => void {
+  committer = fn;
+  return () => { if (committer === fn) committer = null; };
+}
+
+/**
+ * Place from a button outside the canvas. Goes the same way as the ghost's
+ * own tick, so a spot that won't do is refused and the ghost stays in hand.
+ */
+export function requestCastCommit(): void {
+  if (committer) committer(); else confirmCast();
+}
+
 export function subscribeCast(listener: Listener): () => void {
   listeners.add(listener);
   // prime with current state for late subscribers
