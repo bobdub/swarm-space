@@ -2046,3 +2046,8 @@ After tending: every payment and Credits record is stamped from the network cloc
 Before tending: the caretaker asked that the old pieces, walls and roofs and doors, be built only on land their builder owns, as houses already are. Until now they could go up on any free ground. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: every built piece asks for its builder's own land when it is placed, when it is raised and when it is moved, and its ghost turns red and says why. Boundary, stated plainly: what already stands on free ground was left standing, and a jetty still goes on any shore that suits it.
+
+## December 25, 2026 — Where the picture was taken
+Before tending: the caretaker said the village was still too close to the bar and asked for it to stand where their screenshot showed. The first move had read that picture only as a mood. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: the picture was matched to the ground by its coastline, the volcano, one boulder and six flowers, which put it on the north-east shore. The village plot now covers that spot, and its springs, woods and game lie on the inland side. Crafters use the wild boulders and grass that grow round it. Boundary, stated plainly: the grass there runs down to the beach, so the middle of the village is about 25 m inland of where the picture was taken, with the fence's sea corner on the sand just above the highest tide.

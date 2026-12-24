@@ -12,8 +12,8 @@
  */
 
 /**
- * water / wood / animal feed the village. stone (the biome's boulders)
- * and fiber (its grass) are where crafters make home-building materials;
+ * water / wood / animal feed the village. stone (wild boulders) and fiber
+ * (wild grass) are where crafters make home-building materials;
  * clay and dirt are dug beside each villager's own home, so they have no
  * shared site (see `villageSchedule.ts`).
  */
@@ -35,9 +35,10 @@ export interface ResourceSite {
   regrowSeconds: number;
 }
 
-import { SHARED_VILLAGE_ISLAND_ANCHOR } from '@/lib/brain/earth';
-import { defaultBiomeLayout } from '@/lib/brain/nature/biomeLayout';
-import { VILLAGE_CENTRE } from '@/lib/brain/npc/villageSite';
+import { EARTH_RADIUS, type Vec3 } from '@/lib/brain/earth';
+import { wildPatch, wildPatchesNear, WILD_PATCH_RADIUS_M } from '@/lib/brain/nature/wildLand';
+import { VILLAGE_CENTRE, fromVillageCentre } from '@/lib/brain/npc/villageSite';
+import { normalToTangent, tangentDirection } from './landGrid';
 
 const SEED_DEFAULT = 'swarm-shared-village/base-resources/v1';
 
@@ -70,15 +71,24 @@ const CLUSTERS: ClusterSpec[] = [
   { kind: 'animal', count: 4, rMin: 43, rMax: 52, yieldMax: 3,  regrowSeconds: 40 },
 ];
 
-/** Crafting yield of a biome boulder / grass blade before it needs to regrow. */
+/** Crafting yield of a wild boulder / grass tuft before it needs to regrow. */
 const STONE_SITE = { yieldMax: 8, regrowSeconds: 30 };
 const FIBER_SITE = { yieldMax: 4, regrowSeconds: 20 };
+/** Crafters use the wild boulders and grass within this far of the village circle (m). */
+const CRAFT_REACH_M = 70;
+
+/**
+ * The village stands on the shore, so its springs, woods and game lie on the island side of
+ * it: within this arc (radians) round the way inland (south-west).
+ */
+const INLAND_ANGLE = (5 * Math.PI) / 4;
+const INLAND_ARC = (170 * Math.PI) / 180;
 
 let _sites: ResourceSite[] | null = null;
 
 /**
- * The springs, woods and game (water / wood / animal) alone, in a band
- * just outside the village's homes: a pure function of the seed.
+ * The village's springs, woods and game, in a band just outside its homes
+ * on the dry side: a pure function of the seed.
  */
 export function listClusterSites(seed: string = SEED_DEFAULT): ResourceSite[] {
   const out: ResourceSite[] = [];
@@ -86,39 +96,51 @@ export function listClusterSites(seed: string = SEED_DEFAULT): ResourceSite[] {
     for (let i = 0; i < spec.count; i++) {
       const h1 = fnv1a(`${seed}:${spec.kind}:${i}:angle`);
       const h2 = fnv1a(`${seed}:${spec.kind}:${i}:radius`);
-      const angle = unitFrom(h1) * Math.PI * 2;
+      const angle = INLAND_ANGLE + (unitFrom(h1) - 0.5) * INLAND_ARC;
       const radius = spec.rMin + unitFrom(h2) * (spec.rMax - spec.rMin);
-      out.push(site(`${spec.kind}-${i}`, spec.kind,
-        VILLAGE_CENTRE.tx + Math.cos(angle) * radius, VILLAGE_CENTRE.tz + Math.sin(angle) * radius, spec));
+      out.push({
+        id: `${spec.kind}-${i}`,
+        kind: spec.kind,
+        tx: VILLAGE_CENTRE.tx + Math.cos(angle) * radius,
+        tz: VILLAGE_CENTRE.tz + Math.sin(angle) * radius,
+        yieldLeft: spec.yieldMax,
+        yieldMax: spec.yieldMax,
+        lastHarvestedAt: 0,
+        regrowSeconds: spec.regrowSeconds,
+      });
     }
   }
   return out;
 }
 
-function site(
-  id: string,
-  kind: ResourceKind,
-  tx: number,
-  tz: number,
-  spec: { yieldMax: number; regrowSeconds: number },
-): ResourceSite {
-  return { id, kind, tx, tz, yieldLeft: spec.yieldMax, yieldMax: spec.yieldMax, lastHarvestedAt: 0, regrowSeconds: spec.regrowSeconds };
+/**
+ * The boulders (stone) and grass tufts (fiber) that grow wild round the
+ * village (`wildLand.ts`): the same on every device.
+ */
+function listCraftSites(): ResourceSite[] {
+  const out: ResourceSite[] = [];
+  const centre = tangentDirection(VILLAGE_CENTRE.tx, VILLAGE_CENTRE.tz);
+  for (const i of wildPatchesNear(centre, CRAFT_REACH_M + WILD_PATCH_RADIUS_M)) {
+    const patch = wildPatch(i);
+    for (const piece of patch?.pieces ?? []) {
+      if (piece.kind !== 'stone' && piece.kind !== 'grass') continue;
+      const { normal: n, right: r, forward: f } = patch!;
+      const at = (k: 0 | 1 | 2) => n[k] * EARTH_RADIUS + r[k] * piece.x + f[k] * piece.z;
+      const p: Vec3 = [at(0), at(1), at(2)];
+      const l = Math.hypot(p[0], p[1], p[2]);
+      const { tx, tz } = normalToTangent([p[0] / l, p[1] / l, p[2] / l]);
+      if (fromVillageCentre(tx, tz) > CRAFT_REACH_M) continue;
+      const stone = piece.kind === 'stone';
+      const spec = stone ? STONE_SITE : FIBER_SITE;
+      out.push({ id: piece.id, kind: stone ? 'stone' : 'fiber', tx, tz, yieldLeft: spec.yieldMax, lastHarvestedAt: 0, ...spec });
+    }
+  }
+  return out;
 }
 
-/**
- * Deterministic resource site list (cached): the clusters, then the
- * starter biome's boulders (stone) and grass blades (fiber), where crafters work. Ids of the first clusters never move.
- */
+/** Deterministic resource site list (cached), with each site's live yield. */
 export function listResourceSites(seed: string = SEED_DEFAULT): ResourceSite[] {
-  if (_sites) return _sites;
-  const out = listClusterSites(seed);
-  const biome = defaultBiomeLayout(SHARED_VILLAGE_ISLAND_ANCHOR);
-  biome.stoneSpots.forEach((p, i) => out.push(site(`stone-${i}`, 'stone', p.x, p.z, STONE_SITE)));
-  biome.grassSpots.forEach((p, i) => {
-    out.push(site(`fiber-${i}`, 'fiber', p.x, p.z, FIBER_SITE));
-  });
-  _sites = out;
-  return out;
+  return (_sites ??= [...listClusterSites(seed), ...listCraftSites()]);
 }
 
 /** Consume one unit from a site. Returns true iff yield was available. */

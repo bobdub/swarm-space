@@ -344,10 +344,10 @@ describe('land grid projection', () => {
 describe('deeds survive interruptions', () => {
   it('keeps finished moves when the key locks midway, so a retry never claims extra blocks', async () => {
     const deps = depsFor(alice);
-    await claimBlockWithMarker({ cx: 20, cz: 20, ownerId: alice.id }, deps);
-    await claimBlockWithMarker({ cx: 30, cz: 30, ownerId: alice.id }, deps);
-    await acceptPeerLandClaim(await claimFor(bob, 20, 20, 500));
-    await acceptPeerLandClaim(await claimFor(bob, 30, 30, 500));
+    await claimBlockWithMarker({ cx: -20, cz: 20, ownerId: alice.id }, deps);
+    await claimBlockWithMarker({ cx: -30, cz: 30, ownerId: alice.id }, deps);
+    await acceptPeerLandClaim(await claimFor(bob, -20, 20, 500));
+    await acceptPeerLandClaim(await claimFor(bob, -30, 30, 500));
 
     // Deed 1: restore attempt + move = 2 signatures; then the key locks.
     let calls = 0;
