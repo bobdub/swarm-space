@@ -56,7 +56,7 @@ import { pondDepthAt } from '@/lib/brain/nature/pondCarve';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '@/lib/brain/volcanoOrgan';
 import { tryCatchNearbyHen, tryTakeNestEgg } from '@/lib/world/henHunting';
 import {
-  cutEvolved, findEvolved, pickEvolved, scatterEvolved, takeEvolved, type EvolvedBody, type EvolvedWork,
+  cutEvolved, evolvedInReach, findEvolved, pickEvolved, scatterEvolved, takeEvolved, type EvolvedBody, type EvolvedWork,
 } from '@/lib/world/evolvedHarvest';
 
 
@@ -157,7 +157,8 @@ function isStaleGroundTarget(point: Vec3, selfId?: string): boolean {
 }
 
 /** What a swing at water that gathered nothing tells the player. */
-function surfaceMissMessage(verb: ToolVerb, label: string): string {
+function surfaceMissMessage(verb: ToolVerb, label: string, dry: boolean): string {
+  if (dry && verb !== 'dig') return `There is nothing here for the ${label}. This is dry sand.`;
   if (verb === 'gather') return 'No gatherable water at this impact point.';
   if (verb === 'dig') return 'Nothing to dig here. Dig the beach sand for salt.';
   return `${label} can't gather water. Use a bucket.`;
@@ -537,6 +538,32 @@ function tryWorkEvolved(toolPrefabId: string, selfId?: string): boolean {
   return true;
 }
 
+/** The tool for each kin, said when another one was swung at it. */
+const EVOLVED_TOOL: Record<string, string> = {
+  tree: 'Use a Bucket for its fruit or an Axe for its wood.',
+  flower: 'Use a Bucket.',
+  fruit: 'Use a Bucket.',
+  egg: 'Use a Bucket.',
+  chicken: 'Use a Stone Knife.',
+  fish: 'Cast a Fishing Rod at it.',
+  shark: 'Cast a Fishing Rod at it.',
+  dragon: 'It is not for hunting. Run: it hunts you.',
+  changing: 'Its kind is still changing. Leave it for now.',
+};
+
+/** Say why a bucket, axe or knife did nothing to the creature in reach. False when there is none. */
+function wrongToolForEvolved(toolPrefabId: string, selfId?: string): boolean {
+  const work = evolvedWorkOf(toolPrefabId);
+  const self = selfId ? getBrainPhysics().getBody(selfId) : undefined;
+  if (!work || work === 'other' || !self) return false;
+  const pose = getEarthPose();
+  const height = Math.hypot(self.pos[0] - pose.center[0], self.pos[1] - pose.center[1], self.pos[2] - pose.center[2]) - EARTH_RADIUS;
+  const says = EVOLVED_TOOL[evolvedInReach(worldPosToLocalNormal(self.pos, pose), height) ?? ''];
+  if (!says) return false;
+  swingProgress(toolPrefabId, getPrefab(toolPrefabId)?.label ?? '', says);
+  return true;
+}
+
 /** Chop tree-kin: the same edge against the same wood as any tree, and as many cuts. */
 function chopEvolved(
   toolPrefabId: string,
@@ -596,6 +623,9 @@ export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget
     target = null;
   }
   if (!target) target = resolveNearbyTarget(toolPrefabId, selfId);
+  // Nothing for the tool to do but a creature beside the player: they meant that.
+  if ((!target || (target.kind === 'surface' && !(verbFor(toolPrefabId) === 'gather' && isSurfaceGatherable(target.point))))
+    && wrongToolForEvolved(toolPrefabId, selfId)) return true;
   // A pick or shovel swung with nothing picked and nothing in reach works
   // the ground just in front of the player, so "stand and swing" digs.
   if (!target) target = groundInFrontTarget(toolPrefabId, selfId);
@@ -625,7 +655,7 @@ export async function applyToolToTarget(toolPrefabId: string, target: ToolTarget
     const ok = verb === 'gather' && target.surfaceKind === 'water' && isSurfaceGatherable(target.point);
     emitTargetImpact(target.point, up, prefab.color, probe.intensity, ok ? 'collect' : 'miss', ok, 'water');
     if (!ok) {
-      swingProgress(toolPrefabId, prefab.label, surfaceMissMessage(verb, prefab.label));
+      swingProgress(toolPrefabId, prefab.label, surfaceMissMessage(verb, prefab.label, isBeachSand(target.point)));
       return false;
     }
     recordPlayerHarvest('water', 1);
