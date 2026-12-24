@@ -15,12 +15,18 @@
  */
 import { EARTH_RADIUS, type Vec3 } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
+import { pondDepthAt } from '@/lib/brain/nature/pondCarve';
 import { isGroundCleared } from '@/lib/brain/nature/clearedGround';
-import { SPROUT_TICKS } from '@/lib/brain/evolution/constants';
+import { Color } from 'three';
+import { CHEM_COUNT, SPROUT_TICKS } from '@/lib/brain/evolution/constants';
+import { displayRadius, ownColor, seaColor } from '@/lib/brain/evolution/display';
 import { bodyKin, settledKin, type KinKey } from '@/lib/brain/evolution/kin';
-import type { LifeTrace } from '@/lib/brain/evolution/lifecycle';
+import type { CellBuffers, LifeTrace } from '@/lib/brain/evolution/lifecycle';
+import { D_PHENO, DERIVED } from '@/lib/brain/evolution/model';
 import type { Nursery } from '@/lib/brain/evolution/nurseries';
 import type { Realized } from '@/lib/brain/evolution/runtime';
+import { TRAITS, T_LEG_LENGTH, T_NECK } from '@/lib/brain/evolution/traits';
+import type { SpeciesTraits } from '@/lib/world/speciesNamesStore';
 
 /** Reach (m, over the ground) of a tool to a body, and most it may be above or below the feet. */
 export const EVOLVED_REACH_M = 2.8;
@@ -39,7 +45,11 @@ export interface EvolvedBody {
   siteId: string;
   id: number;
   lineage: number;
+  /** Its species, the same number on every device. */
+  speciesId: number;
   kin: KinKey;
+  /** False while it may only be looked at; then `kin` means nothing. */
+  settled: boolean;
   /** Earth-local unit normal where it stands, and its height over mean sea level (m). */
   n: Vec3;
   height: number;
@@ -133,7 +143,7 @@ function arc(a: Vec3, b: Vec3): number {
 }
 
 /** Every settled body on screen near `near`, where it is drawn now; with `changing`, those only to be looked at too. */
-function* bodies(near: Vec3, withinM: number, changing = false): Generator<{ body: EvolvedBody; site: Nursery; x: number; z: number; settled: boolean }> {
+function* bodies(near: Vec3, withinM: number, changing = false): Generator<{ body: EvolvedBody; site: Nursery; x: number; z: number; cells: CellBuffers; i: number }> {
   let k = 0;
   for (const r of list) {
     if (!r.ready) continue;
@@ -153,9 +163,10 @@ function* bodies(near: Vec3, withinM: number, changing = false): Generator<{ bod
       if (site.env.wet && (kin === 'fish' || kin === 'shark')) kin = null;
       if ((!kin && !changing) || (site.env.rooted && isGroundCleared(n, 'flower'))) continue;
       yield {
-        site, x, z, settled: kin !== null,
+        site, x, z, cells: c, i,
         body: {
-          siteId: site.id, id: c.id[i], lineage: c.lineage[i], kin: kin ?? 'egg', n,
+          siteId: site.id, id: c.id[i], lineage: c.lineage[i], speciesId: c.species[i],
+          kin: kin ?? 'egg', settled: kin !== null, n,
           height: site.env.land ? groundElevationAt(n) : -0.5,
           grown: c.age[i] >= SPROUT_TICKS,
         },
@@ -202,13 +213,77 @@ export function findEvolved(n: Vec3, height: number, work: EvolvedWork): { body:
 export function evolvedInReach(n: Vec3, height: number): KinKey | 'changing' | null {
   let what: KinKey | 'changing' | null = null;
   let bestD = Infinity;
-  for (const { body, settled } of bodies(n, EVOLVED_REACH_M, true)) {
+  for (const { body } of bodies(n, EVOLVED_REACH_M, true)) {
     const d = arc(body.n, n);
     if (d >= bestD || Math.abs(body.height - height) > REACH_HEIGHT_M) continue;
     bestD = d;
-    what = settled ? body.kin : 'changing';
+    what = body.settled ? body.kin : 'changing';
   }
   return what;
+}
+
+/** Farthest (m) a body can be clicked, and how far a click may miss: this much, and more with distance. */
+export const EVOLVED_CLICK_M = 30;
+const CLICK_SLACK_M = 0.12;
+const CLICK_SLACK_PER_M = 0.012;
+
+/**
+ * The body a click ray meets first, settled or not, and how far along the ray
+ * (m). `origin` is in metres from the Earth's centre and `dir` a unit vector,
+ * both in the Earth's own frame.
+ */
+export function evolvedOnRay(origin: Vec3, dir: Vec3): { body: EvolvedBody; distance: number; land: boolean } | null {
+  let best: { body: EvolvedBody; distance: number; land: boolean } | null = null;
+  const r0 = Math.hypot(origin[0], origin[1], origin[2]);
+  if (!(r0 > 0)) return null;
+  const from: Vec3 = [origin[0] / r0, origin[1] / r0, origin[2] / r0];
+  for (const { body, site, cells, i } of bodies(from, EVOLVED_CLICK_M, true)) {
+    const { env } = site;
+    const radius = displayRadius(cells.derived[i * DERIVED + D_PHENO + 5], 1);
+    // The drawn body stands between `low` and `high` over the sea: a stalk from the
+    // ground (in the pond up to its surface), a walker on its legs, a swimmer just under water.
+    let low = -1.4, high = -0.2;
+    if (env.rooted) {
+      low = body.height;
+      const stalk = radius * (1.6 + 3.2 * cells.traits[i * TRAITS + T_NECK]);
+      high = low + Math.max(stalk, env.wet ? pondDepthAt(body.n) : 0);
+    } else if (env.land) {
+      low = body.height;
+      high = low + radius * (2.2 + 1.3 * cells.traits[i * TRAITS + T_LEG_LENGTH]);
+    }
+    const steps = Math.max(1, Math.ceil((high - low) / radius));
+    for (let s = 0; s <= steps; s++) {
+      const r = EARTH_RADIUS + low + ((high - low) * s) / steps;
+      const to = [0, 1, 2].map((a) => body.n[a] * r - origin[a]);
+      const along = to[0] * dir[0] + to[1] * dir[1] + to[2] * dir[2];
+      if (along <= 0 || along > EVOLVED_CLICK_M || (best && along >= best.distance)) continue;
+      const miss = Math.sqrt(Math.max(0, to[0] * to[0] + to[1] * to[1] + to[2] * to[2] - along * along));
+      if (miss <= radius + CLICK_SLACK_M + CLICK_SLACK_PER_M * along) best = { body, distance: along, land: env.land === true && !env.wet };
+    }
+  }
+  return best;
+}
+
+const own = new Color();
+const shown = new Color();
+
+/** What can be seen of a body, for the Discovered wiki. Null once its colony is off screen. */
+export function traitsOfEvolved(b: Pick<EvolvedBody, 'siteId' | 'id'>): SpeciesTraits | null {
+  for (const { nursery, life } of list) {
+    if (nursery.id !== b.siteId) continue;
+    const { cells: c, count } = life.colony;
+    for (let i = 0; i < count; i++) {
+      if (c.id[i] !== b.id) continue;
+      ownColor(own, c.traits, i * TRAITS);
+      const colour = nursery.env.land ? own : seaColor(shown, c.derived, i * DERIVED, own);
+      return {
+        swatch: `#${colour.getHexString()}`,
+        rooted: nursery.env.rooted === true,
+        elements: Array.from(c.comp.subarray(i * CHEM_COUNT, (i + 1) * CHEM_COUNT)),
+      };
+    }
+  }
+  return null;
 }
 
 /** The body is gone for this player, and its lineage rests here until the next epoch. */
@@ -284,16 +359,18 @@ export function evolvedStillThere(ref: string, n: Vec3): boolean {
   return nearestCatch(n, 'fish', EVOLVED_HOOK_M, ref) !== null || nearestCatch(n, 'shark', EVOLVED_HOOK_M, ref) !== null;
 }
 
-/** A fish came up at `n`: when fish-kin swim there it was one of them. */
-export function landEvolvedFish(n: Vec3, ref?: string): void {
+/** A fish came up at `n`: when fish-kin swim there it was one of them, which is returned. */
+export function landEvolvedFish(n: Vec3, ref?: string): EvolvedBody | null {
   const b = nearestCatch(n, 'fish', EVOLVED_HOOK_M, ref, ref ? undefined : false);
   if (b) takeEvolved(b);
+  return b;
 }
 
-/** A shark-kin was landed near `n`. */
-export function landEvolvedShark(ref: string, n: Vec3): void {
+/** A shark-kin was landed near `n`: that body. */
+export function landEvolvedShark(ref: string, n: Vec3): EvolvedBody | null {
   const b = nearestCatch(n, 'shark', EVOLVED_HOOK_M, ref);
   if (b) takeEvolved(b);
+  return b;
 }
 
 /** Fish-kin or shark-kin that went ashore, ahead of an angler at `n` facing `dir` (Earth-local). */

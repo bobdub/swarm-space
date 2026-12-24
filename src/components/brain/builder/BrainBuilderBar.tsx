@@ -9,12 +9,15 @@
  * Lab section: a virtual tab that mirrors `mintedPrefabsStore` for the
  * current project. The first tile is "+ Create New" and routes to the
  * Lab with the project pre-wired; the rest render as normal PrefabTiles.
+ *
+ * Discovered section: a virtual tab with the Species Wiki.
  */
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { X, FlaskConical, Plus, LandPlot as LandPlotIcon, Footprints, SlidersHorizontal } from 'lucide-react';
+import { X, FlaskConical, Plus, LandPlot as LandPlotIcon, Footprints, SlidersHorizontal, Dna } from 'lucide-react';
 import { setBuilderTopView } from '@/lib/brain/builderCameraStore';
 import { BuilderOptionsPanel } from '@/components/brain/builder/BuilderOptionsPanel';
+import { BuilderDiscoveredPanel } from '@/components/brain/builder/BuilderDiscoveredPanel';
 import { Button } from '@/components/ui/button';
 import {
   PREFAB_SECTIONS,
@@ -80,11 +83,13 @@ export function equipCatalogTool(prefabId: string, actorId: string): void {
 const LAB_SECTION = 'lab' as const;
 const LANDMARKS_SECTION = 'landmarks' as const;
 const OPTIONS_SECTION = 'options' as const;
+const DISCOVERED_SECTION = 'discovered' as const;
 type BarSectionId =
   | PrefabSectionId
   | typeof LAB_SECTION
   | typeof LANDMARKS_SECTION
-  | typeof OPTIONS_SECTION;
+  | typeof OPTIONS_SECTION
+  | typeof DISCOVERED_SECTION;
 
 interface BrainBuilderBarProps {
   builder: UseBrainBuilder;
@@ -132,7 +137,7 @@ export function BrainBuilderBar({
    *  section list. They live outside `PREFAB_SECTIONS` so they don't
    *  collide with the catalog tabs. */
   const [virtualTab, setVirtualTab] = useState<
-    typeof LAB_SECTION | typeof LANDMARKS_SECTION | typeof OPTIONS_SECTION | null
+    typeof LAB_SECTION | typeof LANDMARKS_SECTION | typeof OPTIONS_SECTION | typeof DISCOVERED_SECTION | null
   >(null);
   const currentTab: BarSectionId = virtualTab ?? activeSection;
 
@@ -327,6 +332,23 @@ export function BrainBuilderBar({
           <button
             type="button"
             role="tab"
+            aria-selected={virtualTab === DISCOVERED_SECTION}
+            data-testid="builder-tab-discovered"
+            onClick={() => setVirtualTab(virtualTab === DISCOVERED_SECTION ? null : DISCOVERED_SECTION)}
+            className={[
+              'whitespace-nowrap rounded-full px-3 py-1 text-[11px] transition-colors inline-flex items-center gap-1',
+              virtualTab === DISCOVERED_SECTION
+                ? 'bg-primary text-primary-foreground'
+                : 'bg-muted/40 text-muted-foreground hover:bg-muted/70',
+            ].join(' ')}
+            data-section-id={DISCOVERED_SECTION}
+            title="Discovered — the evolved species you have met"
+          >
+            <Dna className="h-3 w-3" /> Discovered
+          </button>
+          <button
+            type="button"
+            role="tab"
             aria-selected={virtualTab === OPTIONS_SECTION}
             data-testid="builder-tab-options"
             onClick={() =>
@@ -359,6 +381,8 @@ export function BrainBuilderBar({
       {currentTab === OPTIONS_SECTION ? (
         /* Options tab — every builder toggle lives here */
         <BuilderOptionsPanel builder={builder} selfId={selfId} projectId={projectId} className="pb-1" />
+      ) : currentTab === DISCOVERED_SECTION ? (
+        <BuilderDiscoveredPanel selfId={selfId} className="max-h-[40vh] overflow-y-auto pb-1" />
       ) : !hideCatalog ? (
       <>
       {/* Asset tiles */}

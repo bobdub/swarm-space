@@ -40,6 +40,7 @@ import { subscribeHarvested } from '@/lib/remix/harvestedInventory';
 import { isOnlinePlay, subscribePlayMode } from '@/lib/world/playMode';
 import { COOKABLE_FOODS, cookedTotals } from '@/lib/world/cooking';
 import { EatButton } from '@/components/brain/life/EatButton';
+import { BuilderDiscoveredPanel } from '@/components/brain/builder/BuilderDiscoveredPanel';
 import { BuilderOptionsPanel } from '@/components/brain/builder/BuilderOptionsPanel';
 import { ToolPurchaseCard } from '@/components/brain/builder/ToolPurchaseCard';
 import { costToTake } from '@/lib/world/craftedTools';
@@ -69,6 +70,8 @@ export const INVENTORY_SECTIONS: InventorySection[] = [
   { id: 'tools', label: 'Tools', sources: ['tools', 'consumables'] },
   // Right below Tools: your minted prefabs, forged tools and the canvas.
   { id: 'lab', label: 'Lab', sources: [] },
+  // The evolved species you have met, and their names.
+  { id: 'discovered', label: 'Discovered', sources: [] },
   { id: 'options', label: 'Options', sources: [] },
 ];
 
@@ -234,7 +237,7 @@ export function BuilderInventory({
 
   return (
     <div
-      className={`pointer-events-none absolute inset-0 ${labOpen ? 'z-[120]' : 'z-30'} flex items-center justify-center p-3 animate-in fade-in duration-200`}
+      className={`pointer-events-none absolute inset-0 ${labOpen ? 'z-[120]' : 'z-[35]'} flex items-center justify-center p-3 animate-in fade-in duration-200`}
       data-testid="builder-inventory"
     >
       <div
@@ -334,6 +337,8 @@ export function BuilderInventory({
           <div className="min-h-0 flex-1 overflow-y-auto p-3">
             {section.id === 'options' ? (
               <BuilderOptionsPanel builder={builder} selfId={selfId} projectId={projectId} projectName={projectName} />
+            ) : section.id === 'discovered' ? (
+              <BuilderDiscoveredPanel selfId={selfId} />
             ) : section.id === 'lab' && labOpen ? (
               <LabTab embedded projectId={projectId} onBack={() => setLabOpen(false)} />
             ) : section.id === 'lab' ? (
