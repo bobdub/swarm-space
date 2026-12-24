@@ -61,7 +61,7 @@ export const CONTROL_GROUPS: ControlGroup[] = [
     label: 'Gathering and hunting',
     controls: ([
       ['Gather water', 'Stand at the edge of the sea or a pond and use a Bucket. It reaches for the nearest water'],
-      ['Dig and fill holes', 'Only on land you have claimed. A Shovel or Bucket breaks new ground, a Shovel deepens the hole, and a Pick works the gold and the layer above it'],
+      ['Dig and fill holes', 'Only on land you have claimed. A Shovel or Bucket breaks new ground, a Shovel deepens it to the rock (20 m), a Pick breaks the rock, and the Prospector\'s Pick takes the gold (52 m)'],
       ['Get out of a hole', 'Press Climb out'],
       ['Scoop salt', 'Use a Shovel on beach sand. No land needed, and the next high tide smooths the mark'],
       ['Pick fruit, flowers and honey, collect eggs', 'Take a Bucket and use it beside them. Eggs in a nest need a Bucket too'],

@@ -15,6 +15,7 @@ import {
   earthLocalToWorld,
 } from '@/lib/brain/earth';
 import { EARTH_FRAME, dirFromFrame, dirToFrame, fromFrame, toFrame, worldToEarthLocal, type Footing } from '@/lib/brain/footing';
+import { carvedPits } from '@/lib/world/carvedCellsStore';
 import { avatarLocalTarget, avatarTrackingAlpha } from '@/lib/brain/avatarTracking';
 import { BRAIN_PHYSICS_VERSION } from '@/lib/brain/brainPersistence';
 import { Html } from '@react-three/drei';
@@ -102,7 +103,7 @@ export function RemoteAvatarBody({
     if (samplePose) return;
     const pose = getEarthPose();
     const f = footingNow(footing);
-    targetRel.current.set(...(f ? toFrame(f.drawn(pose), worldToEarthLocal(position, pose)) : avatarLocalTarget(position, pose, !!pinned, isStale)));
+    targetRel.current.set(...(f ? toFrame(f.drawn(pose), worldToEarthLocal(position, pose)) : avatarLocalTarget(position, pose, !!pinned, isStale, carvedPits)));
     targetOn.current = f;
   }, [position, isStale, pinned, samplePose, footing]);
 

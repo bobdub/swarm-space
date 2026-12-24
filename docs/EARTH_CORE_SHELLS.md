@@ -28,6 +28,23 @@ The `inner` half is `OUTER_DESCENT.reverse().map(mirror)` — same data,
 suffixed `_mirror`. The renderer never needs to know about the mirror;
 `sampleShellAt(rFrac)` walks the outer half only.
 
+## The layers in a dug hole
+
+A hole crosses the same layers in the same order, but at a scale a hand can
+dig. Source of truth: `src/lib/world/digStrata.ts`.
+
+| Depth (m) | Layer          | Tool                | Gives |
+|-----------|----------------|---------------------|-------|
+| 0 to 0.3  | Grass          | Shovel or Bucket    | Dirt  |
+| 0.3 to 4  | Soil           | Shovel              | Dirt  |
+| 4 to 10   | Dirt           | Shovel              | Dirt  |
+| 10 to 20  | Mixed Earth    | Shovel              | Clay  |
+| 20 to 36  | Bedrock        | Pick                |       |
+| 36 to 40  | Coal Seam      | Pick                |       |
+| 40 to 43  | Oil Reservoir  | Pick                |       |
+| 43 to 52  | Mixed Minerals | Pick                |       |
+| 52 to 66  | Gold Vein      | Prospector's Pick   | Gold  |
+
 ## Why the layers
 
 - **n=1 surface biosphere** is a thin skin a Shovel can clear quickly.

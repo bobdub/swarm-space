@@ -13,19 +13,12 @@
  */
 
 import { EARTH_RADIUS, type Vec3 } from '@/lib/brain/earth';
-import { EARTH_SHELLS, sampleShellAt, type EarthShell } from '@/lib/brain/earthShells';
 import { DIG_CELL_M, PIT_RADIUS_M } from '@/lib/world/pitSize';
+import { DIG_MAX_DEPTH_M, cutDepth, depthFromPlanetScale, shellAtDepth } from '@/lib/world/digStrata';
 
-export { DIG_CELL_M, PIT_RADIUS_M };
+export { DIG_CELL_M, PIT_RADIUS_M, DIG_MAX_DEPTH_M, shellAtDepth };
 /** Depth removed by one successful cut (m). */
 export const DIG_STEP_M = 3.4;
-/**
- * Hard floor: the bottom of the Gold Vein. A player can dig down through
- * dirt, clay and bedrock to reach the gold, but not tunnel past it into the
- * platinum and the mantle by hand.
- */
-const GOLD_INNER_FRAC = EARTH_SHELLS.find((s) => s.id === 'gold')?.rInnerFrac ?? 0.62;
-export const DIG_MAX_DEPTH_M = EARTH_RADIUS * (1 - GOLD_INNER_FRAC) - 0.5;
 
 export interface CarvedCell {
   /** Quantised cell key (stable across sessions and peers). */
@@ -38,6 +31,8 @@ export interface CarvedCell {
   shellId: string;
   /** Last mutation time (ms). */
   updatedAt: number;
+  /** Whose land it is on, once it has been shared (`sharedPits.ts`). */
+  ownerId?: string;
   /** Dirt put back into the pit since it was last dug. */
   filledDirt?: number;
   /** When the pit began grassing over (ms); set once enough Dirt went in. */
@@ -57,9 +52,11 @@ export const GRASS_OVER_MS = 60 * 60 * 1000;
 /** The slowest a pit grasses over: one dig step every ten minutes. */
 const MIN_GRASS_RATE = DIG_STEP_M / (10 * 60 * 1000);
 /** A pit shallower than this is level ground again. */
-const CLOSED_EPS_M = 0.05;
+export const CLOSED_EPS_M = 0.05;
 
-const STORAGE_KEY = 'brain.carvedCells.v1';
+const STORAGE_KEY = 'brain.carvedCells.v2';
+/** Holes from when the layers had the planet's own thickness. */
+const PLANET_SCALE_KEY = 'brain.carvedCells.v1';
 const WRITE_THROTTLE_MS = 2500;
 
 const cells = new Map<string, CarvedCell>();
@@ -103,16 +100,6 @@ function normalise(v: Vec3): Vec3 {
 }
 
 // ────────────────────────────────────────────────────────────────────────
-//  Shell lookup at a pit floor
-// ────────────────────────────────────────────────────────────────────────
-
-/** Shell containing the floor of a pit `depth` metres below the surface. */
-export function shellAtDepth(depth: number): EarthShell | null {
-  const rFrac = (EARTH_RADIUS - Math.max(0, depth)) / EARTH_RADIUS;
-  return sampleShellAt(Math.min(0.9999, rFrac));
-}
-
-// ────────────────────────────────────────────────────────────────────────
 //  Public state API
 // ────────────────────────────────────────────────────────────────────────
 
@@ -120,21 +107,35 @@ export function hydrateCarvedCells(): void {
   if (hydrated) return;
   hydrated = true;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const saved = localStorage.getItem(STORAGE_KEY);
+    const raw = saved ?? localStorage.getItem(PLANET_SCALE_KEY);
     if (!raw) return;
     const parsed = JSON.parse(raw) as CarvedCell[];
     if (!Array.isArray(parsed)) return;
     for (const c of parsed) {
       if (!c || typeof c.cellKey !== 'string') continue;
       if (!Number.isFinite(c.depth)) continue;
-      cells.set(c.cellKey, c);
+      cells.set(c.cellKey, saved === null ? fromPlanetScale(c) : c);
     }
+    if (saved === null) scheduleWrite();
     // Pits kept grassing over while the browser was closed.
     settleCarvedCells();
     notify();
   } catch (err) {
     console.warn('[carvedCells] hydrate failed', err);
   }
+}
+
+function fromPlanetScale(c: CarvedCell): CarvedCell {
+  const now = Date.now();
+  const depth = depthFromPlanetScale(liveDepth(c, now));
+  const grassing = isGrassingOver(c);
+  return {
+    ...c,
+    depth,
+    shellId: floorShellId(depth, c.filledDirt ?? 0, grassing),
+    ...(grassing ? { grassFrom: now, grassDepth: depth } : null),
+  };
 }
 
 export function listCarvedCells(): CarvedCell[] {
@@ -185,8 +186,9 @@ export function carveCell(
   const prev = cells.get(cellKey);
   // Digging into a pit undoes any filling: it stops grassing over and the
   // Dirt count starts again.
-  const depth = (prev ? liveDepth(prev) : 0) + Math.max(0.1, step);
-  if (depth > DIG_MAX_DEPTH_M) return null;
+  const before = prev ? liveDepth(prev) : 0;
+  if (before >= DIG_MAX_DEPTH_M) return null;
+  const depth = cutDepth(before, Math.max(0.1, step));
   const shell = shellAtDepth(depth);
   const next: CarvedCell = {
     cellKey,
@@ -194,6 +196,7 @@ export function carveCell(
     depth,
     shellId: shell?.id ?? 'unknown',
     updatedAt: Date.now(),
+    ownerId: prev?.ownerId,
   };
   cells.set(cellKey, next);
   notify();
@@ -242,6 +245,7 @@ export function fillCell(cellKey: string, now: number = Date.now()): FillResult 
     depth,
     shellId: floorShellId(depth, filledDirt, grassing),
     updatedAt: now,
+    ownerId: prev.ownerId,
     filledDirt,
   };
   if (grassing) {
@@ -312,11 +316,11 @@ export function replaceCarvedCells(next: CarvedCell[]): void {
   scheduleWrite();
 }
 
-/** Merge a peer-authored carve (last-writer-wins on depth). */
-export function acceptPeerCarve(rec: CarvedCell): void {
-  const prev = cells.get(rec.cellKey);
-  if (prev && prev.depth >= rec.depth) return;
-  cells.set(rec.cellKey, rec);
+/** Put shared holes in and take shared ones out, in one go (`sharedPits.ts`). */
+export function applySharedCells(put: CarvedCell[], drop: string[]): void {
+  if (put.length === 0 && drop.length === 0) return;
+  for (const c of put) cells.set(c.cellKey, { ...c, shellId: floorShellId(c.depth, c.filledDirt ?? 0, isGrassingOver(c)) });
+  for (const key of drop) cells.delete(key);
   notify();
   scheduleWrite();
 }
@@ -329,6 +333,7 @@ export function subscribeCarvedCells(fn: () => void): () => void {
 export function _resetCarvedCellsForTest(): void {
   cells.clear();
   hydrated = false;
+  if (writeTimer) { clearTimeout(writeTimer); writeTimer = null; }
 }
 
 function notify(): void {

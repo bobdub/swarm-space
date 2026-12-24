@@ -47,6 +47,7 @@ import {
   DIG_STEP_M,
   DIRT_TO_GRASS_OVER,
 } from '@/lib/world/carvedCellsStore';
+import { isRockShell } from '@/lib/world/digStrata';
 import { getHarvested, restoreDraws, spendHarvestedDraws } from '@/lib/remix/harvestedInventory';
 import { getToolTarget, setToolTarget } from '@/lib/world/toolTargetStore';
 import { groundToolTargetAt, isWaterAt, nearestPitTarget, pitFloorTarget, projectToGround } from '@/lib/world/groundPick';
@@ -295,17 +296,14 @@ function refuseDig(reason?: string): void {
   toast.error(reason ?? 'You cannot dig here.', { id: 'dig-land' });
 }
 
-/** The gold and the layer above it: from here down is pick work. */
-const NEAR_GOLD_SHELLS = new Set(['mixed_minerals', 'gold']);
-
 /**
  * Which tools work a hole at each stage: a shovel or bucket breaks new
- * ground, a shovel deepens the hole, and near the gold it takes a pick.
+ * ground, a shovel deepens the hole, and from the bedrock down it takes a pick.
  * Null when this tool may; else what to tell the player.
  */
 export function digStageRefusal(toolPrefabId: string, depth: number, shellId: string): string | null {
   const verb = verbFor(toolPrefabId);
-  if (NEAR_GOLD_SHELLS.has(shellId)) return verb === 'mine' ? null : 'This deep, use a pick.';
+  if (isRockShell(shellId)) return verb === 'mine' ? null : 'You have hit rock. Use a pick from here down.';
   if (depth > 0) return verb === 'dig' ? null : 'This hole needs a shovel now.';
   return verb === 'dig' || verb === 'gather' ? null : 'Break new ground with a shovel or a bucket.';
 }
@@ -1333,12 +1331,15 @@ async function digShell(
 
   // The earth the cut went through comes up on the spade.
   const dug = digYieldForShell(shell.id);
+  const floor = shellAtDepth(carved.depth);
+  const reached = floor && floor.id !== shell.id ? ` You reached the ${floor.label.toLowerCase()}.` : '';
+  const down = `${Math.round(carved.depth)} m down.`;
   if (dug) {
     recordPlayerHarvest(dug, 1);
-    swingSuccess(toolPrefabId, prefab.label, `Dug into the ${shell.label.toLowerCase()} · +1 ${DIG_YIELD_LABEL[dug]}.`);
+    swingSuccess(toolPrefabId, prefab.label, `Dug into the ${shell.label.toLowerCase()} · +1 ${DIG_YIELD_LABEL[dug]} · ${down}${reached}`);
+  } else {
+    swingProgress(toolPrefabId, prefab.label, `Broke through the ${shell.label.toLowerCase()} · ${down}${reached}`);
   }
-
-  const floor = shellAtDepth(carved.depth);
 
   // Keep the target live so repeated swings deepen the same pit.
   setToolTarget({

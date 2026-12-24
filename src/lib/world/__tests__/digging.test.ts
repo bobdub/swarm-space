@@ -13,11 +13,14 @@ import { PHYSICS_HZ, UqrcPhysics } from '@/lib/brain/uqrcPhysics';
 import { tideAt } from '@/lib/brain/sea/seaSurface';
 import { canDigAtNormal } from '../landPermissions';
 import { digSpotAt, sweepUnownedPits } from '../digPit';
-import { PIT_RADIUS_M, _resetCarvedCellsForTest, carveCell, carvedPits, listCarvedCells } from '../carvedCellsStore';
+import { DIG_MAX_DEPTH_M, PIT_RADIUS_M, getCarvedDepth, hydrateCarvedCells, _resetCarvedCellsForTest, carveCell, carvedPits, listCarvedCells } from '../carvedCellsStore';
 import { WORLD_GRID_ORIGIN_ANCHOR } from '../buildGrid';
 import { PLOT_CELL, clearLandPlotsCache, replaceLegacyLandPlots, type LandPlot } from '../landPlots';
 import { tangentToSurfaceLocal } from '../landGrid';
-import { digStageRefusal } from '../toolActions';
+import { digStageRefusal, digYieldForShell } from '../toolActions';
+import { DIG_STRATA, GOLD_TOP_M, ROCK_TOP_M, shellAtDepth } from '../digStrata';
+import { EARTH_SHELLS } from '@/lib/brain/earthShells';
+import { avatarLocalTarget } from '@/lib/brain/avatarTracking';
 import { _resetSaltScoopsForTest, addSaltScoop, listSaltScoops } from '../saltScoops';
 
 const unit = (v: Vec3): Vec3 => { const l = Math.hypot(...v); return [v[0] / l, v[1] / l, v[2] / l]; };
@@ -102,10 +105,35 @@ describe('depth stages', () => {
     expect([SHOVEL, BUCKET, PICK].map((t) => may(t, 20, 'soil'))).toEqual([true, false, false]);
   });
 
-  it('near and at the gold takes a pick', () => {
-    for (const shell of ['mixed_minerals', 'gold']) {
-      expect([SHOVEL, BUCKET, PICK].map((t) => may(t, 450, shell))).toEqual([false, false, true]);
+  it('rock, from the bedrock down to the gold, takes a pick', () => {
+    for (const shell of ['bedrock', 'coal', 'oil', 'mixed_minerals', 'gold']) {
+      expect([SHOVEL, BUCKET, PICK].map((t) => may(t, 40, shell))).toEqual([false, false, true]);
     }
+  });
+
+  it('goes through the planet\'s own layers in order, and takes no tool past its last one', () => {
+    const planet = EARTH_SHELLS.filter((s) => s.side === 'outer' && s.n > 0).map((s) => s.id);
+    expect(DIG_STRATA.map((s) => s.id)).toEqual(planet.slice(0, DIG_STRATA.length));
+    const { cellKey, normal } = HOME();
+    const goods: (string | null)[] = [];
+    const floors = [0];
+    // The deepest cut a swing can make, every time.
+    for (let cell = carveCell(normal, 6.8, cellKey); cell; cell = carveCell(normal, 6.8, cellKey)) {
+      goods.push(digYieldForShell(shellAtDepth(floors[floors.length - 1])!.id));
+      floors.push(cell.depth);
+    }
+    expect(floors).toContain(ROCK_TOP_M);
+    expect(floors).toContain(GOLD_TOP_M);
+    expect(floors[floors.length - 1]).toBe(DIG_MAX_DEPTH_M);
+    for (const good of ['dirt', 'clay', 'gold']) expect(goods).toContain(good);
+  });
+
+  it('a hole a shovel took through rock before now ends on the rock', () => {
+    const at = (tx: number, depth: number) => ({ ...spotAtGrid(tx * PLOT_CELL, 16 * PLOT_CELL), depth, shellId: 'x', updatedAt: 1 });
+    const old = [at(40, 3.4), at(44, 200), at(48, 600)];
+    localStorage.setItem('brain.carvedCells.v1', JSON.stringify(old));
+    hydrateCarvedCells();
+    expect(old.map((c) => getCarvedDepth(c.cellKey))).toEqual([3.4, ROCK_TOP_M, GOLD_TOP_M]);
   });
 });
 
@@ -157,6 +185,10 @@ describe('standing in a hole', () => {
     const walked = run(3, 1);
     expect(walked.fromCentre).toBeLessThan(PIT_RADIUS_M);
     expect(walked.feet).toBeLessThan(rim - 3);
+
+    // Another player's screen draws them down there too, not on the grass above.
+    const seen = Math.hypot(...avatarLocalTarget([...p.getBody('self')!.pos] as Vec3, getEarthPose(), false, false, carvedPits));
+    expect(seen - BODY_CENTER_HEIGHT - EARTH_RADIUS).toBeLessThan(rim - 3);
 
     expect(p.climbOut('self', [1, 0, 0])).toBe(true);
     const out = run(1, 0);
