@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { noSkills, type Character, type StyleId } from '../character';
-import { distance, PIECE_GAP, type Place } from '../globe';
+import { distance, landingPlace, PIECE_GAP, readPlace, type Place } from '../globe';
 import { joinTales, keepSave, talePages, type SavedGame } from '../savedGame';
 import { squareOf, stepPlace } from '../squares';
 import { PLAYER_GONE_MS, RoleplayTable, type GameState } from '../roleplayTable';
@@ -54,6 +54,14 @@ describe('players', () => {
     const b = join('peer-b', 'B', () => (turn++ < 48 ? 0.5 : Math.random()));
     expect(distance(a.placeOf('peer-a')!, b.placeOf('peer-b')!)).toBeGreaterThanOrEqual(PIECE_GAP);
     expect(a.placeOf('peer-b')).toEqual(b.placeOf('peer-b'));
+  });
+
+  it('stand in the same place on every device', () => {
+    for (let i = 0; i < 2000; i++) {
+      const place = landingPlace([]);
+      expect(readPlace(place)).toEqual(place);
+    }
+    expect(readPlace([0, 3, 4])).toEqual([0, 0.6, 0.8]);
   });
 
   it('are dropped on leaving, or after a long silence', () => {
