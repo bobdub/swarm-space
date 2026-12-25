@@ -5,8 +5,9 @@
  * collar, Dan in purple under his mask, and Bob, who is a green cat. Simple
  * shapes, standing at the origin on y = 0 and facing +z.
  */
+import * as THREE from 'three';
 import type { AboardCrewId } from '@/lib/raven/ship/shipLayout';
-import { ball, box, tube, type Part } from './bake';
+import { ball, box, tube, type Part, type V3 } from './bake';
 
 const SKIN = '#c98f68';
 
@@ -36,6 +37,67 @@ function figure({ coat, trim, legs, skin, robe, hands = skin }: Look): Part[] {
     );
   }
   return parts;
+}
+
+/** A flat cut-out `deep` metres thick, its back at `at`. */
+const cutout = (shape: THREE.Shape, deep: number, colour: string, at: V3, turn?: V3): Part => ({
+  shape: new THREE.ExtrudeGeometry(shape, { depth: deep, bevelEnabled: false, curveSegments: 8 }), colour, at, turn,
+});
+
+const BONE = '#efe8da';
+const INK = '#1c1620';
+
+/** Dan's mask, after his portrait: a wide streaked crest, a black heart, dotted bug eyes and a long banded nose. */
+function shamanMask(): Part[] {
+  const out = (angle: number, r: number) => [Math.sin(angle) * r, Math.cos(angle) * r] as const;
+  // The crest is a fan about the brow, scalloped along its top edge
+  const crest = new THREE.Shape();
+  crest.moveTo(...out(-1.05, 0.05));
+  for (let i = 0; i <= 36; i++) crest.lineTo(...out(-1.05 + (i / 36) * 2.1, 0.325 + 0.012 * Math.abs(Math.sin((i / 36) * Math.PI * 9))));
+  crest.lineTo(...out(1.05, 0.05));
+  // One dark streak: a flame, thin at the brow and ragged at the top
+  const streak = (angle: number, from: number, to: number, wide: number) => {
+    const s = new THREE.Shape();
+    s.moveTo(...out(angle, from));
+    s.lineTo(...out(angle - wide * 0.7, from + (to - from) * 0.55));
+    s.lineTo(...out(angle - wide, to));
+    s.lineTo(...out(angle, to - 0.035));
+    s.lineTo(...out(angle + wide, to - 0.012));
+    s.lineTo(...out(angle + wide * 0.8, from + (to - from) * 0.5));
+    return s;
+  };
+  const face = new THREE.Shape();
+  face.moveTo(-0.075, 0.12);
+  face.quadraticCurveTo(-0.13, 0.03, -0.04, -0.1);
+  face.lineTo(0.04, -0.1);
+  face.quadraticCurveTo(0.13, 0.03, 0.075, 0.12);
+  const heart = new THREE.Shape();
+  heart.moveTo(0, -0.05);
+  heart.bezierCurveTo(-0.075, 0, -0.06, 0.055, -0.03, 0.055);
+  heart.bezierCurveTo(-0.01, 0.055, 0, 0.04, 0, 0.03);
+  heart.bezierCurveTo(0, 0.04, 0.01, 0.055, 0.03, 0.055);
+  heart.bezierCurveTo(0.06, 0.055, 0.075, 0, 0, -0.05);
+  const lean = -0.12;
+  return [
+    cutout(crest, 0.025, BONE, [0, 1.65, 0.105], [lean, 0, 0]),
+    ...[-4, -3, -2, -1, 0, 1, 2, 3, 4].map((i) => cutout(streak(i * 0.225, i % 2 ? 0.15 : 0.11, i % 2 ? 0.32 : 0.295, 0.075), 0.006, INK, [0, 1.65, 0.128], [lean, 0, 0])),
+    cutout(face, 0.05, BONE, [0, 1.63, 0.095]),
+    cutout(heart, 0.012, INK, [0, 1.675, 0.142]),
+    ...[-1, 1].flatMap((s) => [
+      // Bug eyes, standing out to the sides, with pale dots in rows
+      ball(0.05, INK, [s * 0.115, 1.6, 0.13], [1.25, 0.8, 0.7]),
+      ...[-1, 0, 1].flatMap((row) => [-2, -1, 0, 1, 2].filter((c) => !row || Math.abs(c) < 2).map((c): Part => {
+        const [x, y] = [c * 0.36, row * 0.5];
+        return {
+          shape: new THREE.SphereGeometry(0.0075, 6, 4), colour: BONE,
+          at: [s * 0.115 + x * 0.0625, 1.6 + y * 0.04, 0.13 + Math.sqrt(1 - x * x - y * y) * 0.035],
+        };
+      })),
+    ]),
+    // The nose: pale at the bridge, then banded, tapering forward and down to a dark tip
+    ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => tube(0.042 - i * 0.004, 0.038 - i * 0.004, 0.0315, i % 2 ? INK : BONE, [0, 1.6 - i * 0.026, 0.13 + i * 0.0175], [-0.592, 0, 0])),
+    tube(0.01, 0.003, 0.04, INK, [0, 1.388, 0.2725], [-0.592, 0, 0]),
+  ];
 }
 
 const BUILD: Record<AboardCrewId, () => Part[]> = {
@@ -89,15 +151,11 @@ const BUILD: Record<AboardCrewId, () => Part[]> = {
     ball(0.06, '#2c1a12', [0.05, 1.79, 0.06]),
   ],
   dan: () => [
-    ...figure({ coat: '#6a2f8a', trim: '#3a1a4e', legs: '#4a2163', skin: '#efe8da', hands: SKIN }),
-    // His mask: a long pale face with dark stripes and feathers over it
-    box([0.2, 0.36, 0.05], '#efe8da', [0, 1.62, 0.115], [-0.06, 0, 0]),
-    ...[-0.1, -0.02, 0.06, 0.14].map((y) => box([0.21, 0.022, 0.055], '#1c1620', [0, 1.62 + y, 0.118], [-0.06, 0, 0])),
-    ...[-1, 1].map((s) => ball(0.028, '#100c14', [s * 0.05, 1.655, 0.143], [1, 1.3, 0.4])),
-    // Its nose, as in his portrait: long, banded and tapering, from just under the eyes forward and down
-    ...[0, 1, 2, 3, 4, 5].map((i) => tube(0.036 - i * 0.004, 0.032 - i * 0.004, 0.036, i % 2 ? '#1c1620' : '#efe8da', [0, 1.61 - i * 0.028, 0.142 + i * 0.022], [-0.67, 0, 0])),
-    ball(0.014, '#1c1620', [0, 1.454, 0.265]),
-    ...[-2, -1, 0, 1, 2].map((i) => box([0.055, 0.26, 0.015], i % 2 ? '#1c1620' : '#efe8da', [i * 0.055, 1.88 - Math.abs(i) * 0.02, 0.06], [0, 0, -i * 0.22])),
+    ...figure({ coat: '#6a2f8a', trim: '#3a1a4e', legs: '#2c1f2e', skin: INK, hands: SKIN }),
+    // The jacket hangs open over a dark shirt
+    box([0.13, 0.52, 0.03], '#241a26', [0, 1.19, 0.215], [0.06, 0, 0]),
+    ...[-1, 1].map((s) => box([0.05, 0.36, 0.02], '#7d3ba0', [s * 0.075, 1.27, 0.23], [0.06, 0, s * -0.12])),
+    ...shamanMask(),
   ],
   bob: () => {
     const fur = '#5fc23a';

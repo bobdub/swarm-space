@@ -2224,4 +2224,4 @@ After tending: a build with no name is Dev-Space, with its own first block, its 
 ## December 25, 2026 — A nose for the bee shaman
 Before tending: the caretaker noticed that Dan, the lil bee shaman aboard The Raven, had no nose. This reflection was written after looking at his portrait and before the change was finished. No field measurement was taken.
 
-After tending: his mask has the long banded nose of his portrait, reaching forward and down from just under the eyes, so he can smell the flower he looks after. Boundary, stated plainly: he was looked at on his own in a rendered picture, not aboard the flying ship.
+After tending: the caretaker then held up the portrait itself, so the whole mask was made again after it: a wide streaked crest, a black heart, dotted bug eyes and a long banded nose, over an open purple jacket. He can smell the flower he looks after. Boundary, stated plainly: he was looked at on his own in a rendered picture, not aboard the flying ship.
