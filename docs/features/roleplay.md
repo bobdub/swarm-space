@@ -38,6 +38,8 @@ The story is a list of its own, so dice rolls cannot push it out of the log. Pla
 
 The hologram draws only when something changes, plus a slow drift of its rings (off for people who ask for less motion). It has no textures, shadows or terrain.
 
+On a screen 700 px tall or less (the `short:` variant in `tailwind.config.ts`) the die and its arrows sit in one row, so the log and the items keep room to scroll. There, and on narrow screens, the DM answers a waiting 10 before the danger prompt shows.
+
 ## Limits
 
 - There is one room for everybody, open to anyone who visits the page. There are no private tables, and no way to remove a player.

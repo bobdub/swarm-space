@@ -20,7 +20,7 @@ export function RoomLog({ log, selfId }: { log: readonly LogEntry[]; selfId: str
       role="log"
       aria-label="Room log"
       tabIndex={0}
-      className="h-full space-y-2 overflow-y-auto p-3 text-sm"
+      className="h-full space-y-2 overflow-y-auto overflow-x-hidden break-words p-3 text-sm"
       onScroll={(e) => {
         const el = e.currentTarget;
         follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;

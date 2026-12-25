@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import plugin from "tailwindcss/plugin";
 import tailwindcssAnimate from "tailwindcss-animate";
 
 export default {
@@ -97,5 +98,9 @@ export default {
       },
     },
   },
-  plugins: [tailwindcssAnimate],
+  plugins: [
+    tailwindcssAnimate,
+    // `short:` is for screens with little height: small phones, and phones on their side.
+    plugin(({ addVariant }) => addVariant("short", "@media (max-height: 700px)")),
+  ],
 } satisfies Config;

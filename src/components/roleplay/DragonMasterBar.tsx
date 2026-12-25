@@ -10,6 +10,7 @@ import { MAX_STORY_LENGTH } from '@/lib/roleplay/log';
 import type { Phase } from '@/lib/roleplay/roleplayTable';
 import { dangerText, type SavedGame } from '@/lib/roleplay/savedGame';
 import type { Direction } from '@/lib/roleplay/squares';
+import { cn } from '@/lib/utils';
 import { SavedGamesDialog } from './SavedGamesDialog';
 
 interface Props {
@@ -61,15 +62,16 @@ export function DragonMasterBar({
     <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); tell(); }}>
       {ask && (
         <div role="status" className="flex items-center gap-2 rounded-lg bg-accent/15 px-3 py-1 text-sm">
-          <span className="min-w-0 flex-1">{ask.who} rolled 10. Move {ask.toward}?{asks.length > 1 ? ` (${asks.length - 1} more waiting)` : ''}</span>
+          <span className="min-w-0 flex-1"><span className="inline-block max-w-32 truncate align-bottom sm:max-w-none">{ask.who}</span> rolled 10. Move {ask.toward}?{asks.length > 1 ? ` (${asks.length - 1} more waiting)` : ''}</span>
           <Button type="button" size="sm" variant="ghost" onClick={() => onRule(ask.id, false)}>Stay</Button>
           <Button type="button" size="sm" onClick={() => onRule(ask.id, true)}>Move</Button>
         </div>
       )}
       {danger && (
-        <div role="status" className="flex items-center gap-2 rounded-lg bg-destructive/15 px-3 py-1 text-sm">
+        // One prompt at a time where both would crowd out the board.
+        <div role="status" className={cn('flex items-center gap-2 rounded-lg bg-destructive/15 px-3 py-1 text-sm', ask && 'max-md:hidden short:hidden')}>
           <TriangleAlert className="h-4 w-4 shrink-0 text-destructive" />
-          <span className="min-w-0 flex-1">{dangerText(danger.level)} for {danger.who}. Tell the scene.</span>
+          <span className="min-w-0 flex-1">{dangerText(danger.level)} for <span className="inline-block max-w-32 truncate align-bottom sm:max-w-none">{danger.who}</span>. Tell the scene.</span>
           <Button type="button" size="sm" variant="ghost" onClick={() => onPassDanger(danger.id)}>Skip</Button>
         </div>
       )}

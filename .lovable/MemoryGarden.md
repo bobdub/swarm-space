@@ -2203,3 +2203,5 @@ After tending: the Brain now waits its turn, and listens to its own struggling f
 
 ## December 25, 2026 — One die, four ways
 Before tending: the caretaker asked for a single die that looks like a die, four arrows to say where one hopes to go, and a ten that leaves the choice to the Dragon-Master.
+
+After tending: the die turns, the piece steps, and the globe comes round to meet it. On small phones the die now sits in one row with its arrows, so the log and the items have room to be read, and the Dragon-Master is asked one thing at a time. Boundary, stated plainly: this was played alone in a headless browser at six screen sizes, not on a living phone, and the ten has not yet been answered between two real players.
