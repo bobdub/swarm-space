@@ -1780,7 +1780,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
   const avPeople = useAvPeople({
     participants: visibleRtcParticipants,
     nameByPeerId: voiceNameByPeerId,
-    self: { name: user?.username ?? 'You', muted: !micOn || isMuted, cameraOn, stream: localStream, screen: screenStream },
+    self: { name: user ? brainDisplayName(user) : 'You', muted: !micOn || isMuted, cameraOn, stream: localStream, screen: screenStream },
   });
 
   // Subscribe to raw WebRTC participants (with media streams) for the video grid.

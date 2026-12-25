@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
+import { brainDisplayName } from '@/lib/preview/guestAccess';
 import { getWebRTCManager } from '@/lib/webrtc/manager';
 import { sameParticipants } from '@/lib/webrtc/participantsEqual';
 import type { VideoParticipant } from '@/lib/webrtc/types';
@@ -43,7 +44,7 @@ export function useCallPeople(nameByPeerId: Record<string, string>, selfMuted: b
   const people = useAvPeople({
     participants: shown,
     nameByPeerId,
-    self: { name: user?.username ?? 'You', muted: selfMuted, cameraOn, stream, screen },
+    self: { name: user ? brainDisplayName(user) : 'You', muted: selfMuted, cameraOn, stream, screen },
   });
 
   const stopSharing = () => {
