@@ -3,6 +3,7 @@ import { networkIso } from "@/lib/time/networkStamp";
 import { getUserProfileTokenHoldings, saveProfileTokenHolding } from "./profileTokenBalance";
 import { generateTransactionId } from "./crypto";
 import { getSwarmChain } from "./chain";
+import { recordEntry } from "./memberSignature";
 import type { SwarmTransaction } from "./types";
 
 const HYPE_RATE = 10; // 10 profile tokens = 1 credit worth of hype
@@ -71,7 +72,7 @@ export async function hypePostWithProfileTokens(params: {
   }
 
   // Create blockchain transaction
-  const transaction: SwarmTransaction = {
+  const unsigned: SwarmTransaction = {
     id: generateTransactionId(),
     type: "token_burn",
     from: params.userId,
@@ -93,7 +94,7 @@ export async function hypePostWithProfileTokens(params: {
   };
 
   const chain = getSwarmChain();
-  chain.addTransaction(transaction);
+  const transaction = await recordEntry(chain, unsigned);
 
   console.log(`[Token Hype] ${params.userId} hyped post ${params.postId} with ${params.amount} ${params.ticker} (${hypeCredits} credits to author)`);
 

@@ -234,16 +234,15 @@ export class HybridOrchestrator {
           console.warn('[Blockchain P2P] appendPeerBlock failed:', err);
         }
       },
-      // onChainReceived — fork-resolution decision already made by the
-      // chainHealthBridge geodesic inside p2pSync; here we just adopt.
+      // onChainReceived — validated and chosen by the chain itself.
       async (incoming) => {
         try {
           const { getSwarmChain } = await import('../../blockchain/chain');
           const chain = getSwarmChain();
           await chain.whenReady();
-          await chain.replaceChain(incoming);
+          await chain.adoptPeerChain(incoming);
         } catch (err) {
-          console.warn('[Blockchain P2P] replaceChain failed:', err);
+          console.warn('[Blockchain P2P] adoptPeerChain failed:', err);
         }
       },
     );

@@ -344,3 +344,24 @@ describe("saying why a peer's donation was refused", () => {
     expect(await peerVaultGiftProblem(signedGift, () => 3)).toBe("the donor holds 3 of that token on this ledger, needs 40");
   });
 });
+
+describe("entries signed after they were first sent", () => {
+  it("sends the signed copy, however old, in place of the unsigned one", () => {
+    const net = new FakeNetwork();
+    const mesh = new FakeMesh("a", net);
+    new FakeMesh("b", net); new FakeMesh("c", net);
+    const gossip = new CreditGossip(mesh, { onCreditTransfer: () => undefined, acceptChainTx: () => true, storage: null });
+    gossip.start();
+    net.link("a", "b");
+    const unsigned = { ...donationTx("late"), type: "credit_sync" } as SwarmTransaction;
+    gossip.publishLocalChainTx(unsigned);
+    const signed = { ...unsigned, signature: "sig", timestamp: new Date(Date.now() - 3_600_000).toISOString() };
+    gossip.publishLocalChainTx(signed);
+    expect(mesh.sent).toHaveLength(1);
+    gossip.publishLocalChainTx(signed, true);
+    net.link("a", "c");
+    const copies = mesh.sent.map((m) => [m.to, (m.payload as { tx: SwarmTransaction }).tx.signature]);
+    expect(copies).toEqual([["b", ""], ["b", "sig"], ["c", "sig"]]);
+    gossip.stop();
+  });
+});

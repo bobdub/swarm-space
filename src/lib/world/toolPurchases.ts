@@ -111,7 +111,8 @@ export async function buyTool(userId: string, prefabId: string, currency: ToolPu
     await deductCredits(userId, quote.credits, `Market: ${label} for ${quote.credits} credits`);
     const { generateTransactionId } = await import('@/lib/blockchain/crypto');
     const chain = await readyChain();
-    chain.addTransaction({
+    const { recordEntry } = await import('@/lib/blockchain/memberSignature');
+    await recordEntry(chain, {
       id: generateTransactionId(), type: 'custom_token_transfer', from: userId, to: COMMUNITY_POOL, amount: quote.credits,
       timestamp: networkIso(), signature: '', publicKey: userId, nonce: Date.now(), fee: 0,
       meta: { currency: VAULT_CREDITS_CURRENCY, ...meta },

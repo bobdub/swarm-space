@@ -2226,6 +2226,11 @@ Before tending: the caretaker noticed that Dan, the lil bee shaman aboard The Ra
 
 After tending: the caretaker then held up the portrait itself, so the whole mask was made again after it: a wide streaked crest, a black heart, dotted bug eyes and a long banded nose, over an open purple jacket. He can smell the flower he looks after. Boundary, stated plainly: he was looked at on his own in a rendered picture, not aboard the flying ship.
 
+## December 25, 2026 — A stone in the riverbed
+Before tending: the caretaker read a block from the living chain and asked that it be set in place, so the shared history could not be quietly swapped for another. This reflection was written after reading the code and after most of the change was made. No field measurement was taken.
+
+After tending: block 8,758 rests inside the app, and every device looks for it. Two devices holding the same two histories now choose the same one, by the work in them and not by how each device feels. From the fifth of January an entry must be of a kind we know, carry the hand that wrote it, and move only what is there; whatever is written while a wallet sleeps waits to be signed when it wakes. Boundary, stated plainly: this was checked by tests, not between living devices; the stone was copied from a picture of the caretaker's screen, each letter compared with its twins.
+
 ## December 25, 2026 — Pictures for a long voyage
 Before tending: the caretaker asked for artwork on The Raven's walls. This reflection was written after the pictures were hung, not before it. No field measurement was taken.
 

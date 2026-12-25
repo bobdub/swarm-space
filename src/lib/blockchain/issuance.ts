@@ -90,3 +90,26 @@ export function isMemberAddress(address: unknown): address is string {
 export function isCheckedSwarmSpend(tx: Pick<SwarmTransaction, "type" | "from"> | null | undefined): boolean {
   return !!tx && !!tx.from && tx.from !== "system" && (tx.type === "pool_donate" || tx.type === "token_transfer");
 }
+
+/**
+ * Hard fork: from this instant on, a block may carry only the entry kinds the
+ * ledger knows how to check (ledgerRules.ts), each signed by the member it
+ * belongs to, and any SWARM it moves must be there to move. Entries written
+ * for another chain are refused too. Earlier blocks stay valid as they are.
+ */
+export const ENTRY_PROOF_CUTOFF_MS = Date.parse("2027-01-05T00:00:00Z");
+
+/** True when a block is stamped late enough that every entry in it must be proven. */
+export function blockRequiresProof(block: Pick<SwarmBlock, "timestamp">, cutoffMs = ENTRY_PROOF_CUTOFF_MS): boolean {
+  const stamped = Date.parse(block.timestamp);
+  return !Number.isFinite(stamped) || stamped >= cutoffMs;
+}
+
+/**
+ * Entries that count a creator token in `amount`, not SWARM. Before the
+ * entry-proof fork the ledger moved SWARM for them as well.
+ */
+export function movesTokenOnly(tx: Pick<SwarmTransaction, "type" | "tokenId" | "timestamp">): boolean {
+  return !!tx.tokenId && (tx.type === "token_mint" || tx.type === "token_burn")
+    && Date.parse(tx.timestamp) >= ENTRY_PROOF_CUTOFF_MS;
+}

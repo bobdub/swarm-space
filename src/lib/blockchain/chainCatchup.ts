@@ -204,15 +204,19 @@ export interface AdoptionPlan<T extends TxLike> {
  * blocks it has. With equal cadence weight, chains that share only the
  * genesis block (they grew apart before peers shared blocks) go to the
  * longer one, then the lowest tip hash, so every peer lands on the same
- * chain; chains with more shared history go to `resolve` (the UQRC fork
- * choice). Either way, every transaction in a block we drop that the new
+ * chain; chains with more shared history go to `resolve` (most proof of work,
+ * then the lowest tip hash). Either way, every transaction in a block we drop that the new
  * chain lacks goes back to pending, so no balance is lost.
+ *
+ * `decided` skips the choice when something stronger already made it (the
+ * incoming chain holds the network's checkpoint and ours doesn't).
  */
 export function planAdoption<T extends TxLike>(
   local: ChainBlockLike<T>[],
   incoming: ChainBlockLike<T>[],
   resolve: (local: ChainBlockLike<T>[], incoming: ChainBlockLike<T>[]) => 'keep' | 'replace',
   now: number = Date.now(),
+  decided = false,
 ): AdoptionPlan<T> {
   const point = forkPoint(local, incoming);
   const keep = { replace: false, forkPoint: point, requeue: [] as T[] };
@@ -228,7 +232,9 @@ export function planAdoption<T extends TxLike>(
   const theirs = cadenceWeight(incoming.slice(point), ancestorTime, now).weight;
 
   let replace: boolean;
-  if (theirs !== ours) {
+  if (decided) {
+    replace = true;
+  } else if (theirs !== ours) {
     replace = theirs > ours;
   } else if (point <= 1) {
     replace = incoming.length > local.length

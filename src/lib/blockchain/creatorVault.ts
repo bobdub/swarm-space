@@ -151,7 +151,7 @@ export function quoteSell(vault: CreatorVault | null, tokens: number) {
 
 // ── Buy / Sell ───────────────────────────────────────────────────────
 
-function recordVaultTx(
+async function recordVaultTx(
   type: SwarmTransaction["type"],
   from: string,
   to: string,
@@ -159,7 +159,8 @@ function recordVaultTx(
   meta: Record<string, unknown>,
 ) {
   const chain = getSwarmChain();
-  chain.addTransaction({
+  const { recordEntry } = await import("./memberSignature");
+  await recordEntry(chain, {
     id: generateTransactionId(),
     type,
     from,
@@ -286,7 +287,7 @@ async function buyCreatorTokensUnlocked(params: {
     amount: tokens,
   });
 
-  recordVaultTx("creator_token_buy", buyerId, creatorId, cost, {
+  await recordVaultTx("creator_token_buy", buyerId, creatorId, cost, {
     tokenId,
     ticker: record.ticker,
     tokens,
@@ -369,7 +370,7 @@ async function sellCreatorTokensUnlocked(params: {
   holding.lastUpdated = nowIso();
   await saveProfileTokenHolding(holding);
 
-  recordVaultTx("creator_token_sell", vault.creatorUserId, sellerId, proceeds, {
+  await recordVaultTx("creator_token_sell", vault.creatorUserId, sellerId, proceeds, {
     tokenId,
     ticker: holding.ticker,
     tokens,
@@ -425,7 +426,7 @@ async function releaseCreatorEarnings(params: { creatorId: string; tokenId: stri
   vault.creatorEarnings = round6(vault.creatorEarnings - amount);
   await saveCreatorVault(vault);
 
-  recordVaultTx("creator_token_earnings_withdraw", creatorId, creatorId, amount, { tokenId });
+  await recordVaultTx("creator_token_earnings_withdraw", creatorId, creatorId, amount, { tokenId });
 
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("creator-vault-update", { detail: { tokenId } }));
@@ -513,7 +514,7 @@ async function closeCreatorMarketUnlocked(params: {
     console.warn("[CreatorVault] Token close flag failed:", err);
   }
 
-  recordVaultTx("creator_token_earnings_withdraw", creatorId, creatorId, 0, {
+  await recordVaultTx("creator_token_earnings_withdraw", creatorId, creatorId, 0, {
     tokenId,
     closed: true,
     dissolved,

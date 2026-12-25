@@ -29,6 +29,7 @@ import { COIN_MARKET_TIERS } from "./types";
 import { get, getAll, getAllByIndex, put, remove } from "../store";
 import { generateTransactionId, generateTokenId } from "./crypto";
 import { getSwarmChain } from "./chain";
+import { recordEntry } from "./memberSignature";
 import { derivePoolFromChain, getRewardPool } from "./storage";
 import { getSwarmBalance } from "./token";
 import { creditAppWallet } from "./wallets/appWallet";
@@ -205,7 +206,7 @@ export async function getOpenListings(): Promise<CoinListing[]> {
 
 // ── Actions ────────────────────────────────────────────────────────────
 
-function recordMarketTx(
+async function recordMarketTx(
   type: SwarmTransaction["type"],
   params: {
     listing: CoinListing;
@@ -214,8 +215,8 @@ function recordMarketTx(
     amount?: number;
     extraMeta?: Record<string, unknown>;
   },
-): SwarmTransaction {
-  const tx: SwarmTransaction = {
+): Promise<SwarmTransaction> {
+  let tx: SwarmTransaction = {
     id: generateTransactionId(),
     type,
     from: params.from,
@@ -251,7 +252,7 @@ function recordMarketTx(
     },
   };
   try {
-    getSwarmChain().addTransaction(tx);
+    tx = await recordEntry(getSwarmChain(), tx);
   } catch (err) {
     console.warn("[CoinMarket] tx addTransaction failed:", err);
   }
@@ -349,7 +350,7 @@ export async function listCoinForSale(params: {
   await saveCoin(coin);
   await put(LISTINGS_STORE, listing);
 
-  recordMarketTx("coin_market_list", {
+  await recordMarketTx("coin_market_list", {
     listing,
     from: sellerId,
     to: `${MARKET_ESCROW_PREFIX}${listing.listingId}`,
@@ -424,7 +425,7 @@ export async function listSwarmForSale(params: {
   };
 
   await put(LISTINGS_STORE, listing);
-  recordMarketTx("coin_market_list", {
+  await recordMarketTx("coin_market_list", {
     listing,
     from: sellerId,
     to: marketEscrowAddress(listingId),
@@ -544,7 +545,7 @@ export async function reserveListing(params: {
   listing.updatedAt = listing.reservedAt;
   await put(LISTINGS_STORE, listing);
 
-  recordMarketTx("coin_market_reserve", {
+  await recordMarketTx("coin_market_reserve", {
     listing,
     from: params.buyerId,
     to: listing.sellerId,
@@ -576,7 +577,7 @@ export async function confirmPayment(params: {
   listing.updatedAt = listing.paidAt;
   await put(LISTINGS_STORE, listing);
 
-  recordMarketTx("coin_market_confirm_payment", {
+  await recordMarketTx("coin_market_confirm_payment", {
     listing,
     from: params.buyerId,
     to: listing.sellerId,
@@ -622,7 +623,7 @@ export async function settleListing(params: {
     console.warn("[CoinMarket] app-wallet credit failed:", err);
   }
 
-  recordMarketTx("coin_market_settle", {
+  await recordMarketTx("coin_market_settle", {
     listing,
     from: (listing.assetType ?? "coin") === "swarm" ? marketEscrowAddress(listing.listingId) : params.sellerId,
     to: listing.buyerId,
@@ -665,7 +666,7 @@ export async function cancelListing(params: {
   listing.updatedAt = new Date().toISOString();
   await put(LISTINGS_STORE, listing);
 
-  recordMarketTx("coin_market_cancel", {
+  await recordMarketTx("coin_market_cancel", {
     listing,
     from: (listing.assetType ?? "coin") === "swarm" ? marketEscrowAddress(listing.listingId) : params.actorId,
     to: listing.sellerId,
@@ -694,7 +695,7 @@ export async function disputeListing(params: {
   listing.updatedAt = new Date().toISOString();
   await put(LISTINGS_STORE, listing);
 
-  recordMarketTx("coin_market_dispute", {
+  await recordMarketTx("coin_market_dispute", {
     listing,
     from: params.buyerId,
     to: listing.sellerId,

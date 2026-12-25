@@ -8,11 +8,10 @@
  *      axis (μ=2). The pin is moved as a low-pass filter over recent block
  *      hashes so transient reorgs do not whip the lattice. Stiffness 0.85
  *      matches existing pin contracts.
- *   2. Resolve forks via UQRC: when a peer offers a divergent chain, the
- *      decision is NOT longest-chain. It is "which candidate, ghost-injected
- *      against the field, yields the lower Q_Score after the smoothed-tip
- *      pin is re-evaluated." Falls back to longest-chain during the lattice
- *      cold-start (ticks < 50).
+ *   2. Resolve forks: most proof of work after the split, then the lowest tip
+ *      hash. The field used to decide this, but every device has its own field,
+ *      so two devices could each prefer a different chain. The field now only
+ *      feels the outcome.
  *   3. Emit derived scalars (tipPinAge, lastReorg, smoothedTipBias) for the
  *      observable surfaces. Raw u(t) never leaves the engine.
  *
@@ -22,12 +21,11 @@
 
 import type { SwarmBlock } from './types';
 import { getSharedFieldEngine } from '../uqrc/fieldEngine';
+import { forkPoint } from './chainCatchup';
 
 const TIP_PIN_TARGET = 1.0;
 const TIP_PIN_SMOOTHING = 0.25;       // EWMA factor for the smoothed tip site
 const REWARD_AXIS = 2;
-const COLD_START_TICKS = 50;
-const REORG_DEPTH_CAP = 32;           // never replace deeper than N blocks
 const TIP_PIN_TEXT_PREFIX = 'chain.tip:';
 
 export interface ChainBridgeStatus {
@@ -161,22 +159,24 @@ export function recordBlockAccepted(block: SwarmBlock): void {
   notify();
 }
 
+/** Proof of work in a run of blocks: expected hashes tried, sixteen times more per difficulty step. */
+function workOf(blocks: SwarmBlock[]): bigint {
+  let work = 0n;
+  for (const { difficulty } of blocks) {
+    if (Number.isInteger(difficulty) && difficulty >= 0 && difficulty <= 64) work += 16n ** BigInt(difficulty);
+  }
+  return work;
+}
+
 /**
- * Public — fork resolution geodesic.
+ * Public — choose between two chains that share a common ancestor. The caller
+ * has already validated both. Returns 'keep' or 'replace' (the caller then
+ * persists the new chain and moves the pin).
  *
- * Inputs: the local chain and a candidate received from a peer. They share
- * a common ancestor at some index. Returns:
- *   - 'keep'    → reject the fork, keep local chain.
- *   - 'replace' → adopt the candidate (caller persists + re-pins).
- *
- * Decision rule:
- *   1. Candidate must be internally valid (caller's responsibility — we only
- *      decide between two valid candidates).
- *   2. If reorg depth > REORG_DEPTH_CAP → keep (safety floor).
- *   3. Cold start (ticks < 50) → fall back to longest-chain.
- *   4. Otherwise: ghost-inject each candidate's *new tip* against a clone of
- *      the field, score Q_Score(u + ghost). Lower Q wins. Ties broken by
- *      length, then by lexicographic tip hash for determinism.
+ * The chain with more proof of work after the split wins; with equal work, the
+ * one with the lower tip hash. Only the blocks decide, so every device holding
+ * the same two chains makes the same choice. How deep a reorg may go is bounded
+ * by the checkpoints, not here.
  */
 export function resolveFork(
   localChain: SwarmBlock[],
@@ -187,81 +187,26 @@ export function resolveFork(
   const candTip = candidate[candidate.length - 1];
   if (localTip.hash === candTip.hash) return 'keep';
 
-  // Find common ancestor depth (how many local blocks would be discarded).
-  const minLen = Math.min(localChain.length, candidate.length);
-  let forkPoint = 0;
-  for (let i = 0; i < minLen; i++) {
-    if (localChain[i].hash !== candidate[i].hash) { forkPoint = i; break; }
-    forkPoint = i + 1;
-  }
-  const reorgDepth = localChain.length - forkPoint;
-  if (reorgDepth > REORG_DEPTH_CAP) {
+  const point = forkPoint(localChain, candidate);
+  const localWork = workOf(localChain.slice(point));
+  const candWork = workOf(candidate.slice(point));
+  if (candWork < localWork || (candWork === localWork && candTip.hash > localTip.hash)) {
     rejectedForks += 1;
     injectRejectedFork();
     notify();
     return 'keep';
   }
 
-  const engine = getSharedFieldEngine();
-  const ticks = engine.getTicks();
-
-  // Cold-start fallback: classic longest-chain.
-  if (ticks < COLD_START_TICKS) {
-    if (candidate.length > localChain.length) {
-      acceptedForks += 1;
-      lastReorg = {
-        at: Date.now(),
-        fromHash: localTip.hash,
-        toHash: candTip.hash,
-        depth: reorgDepth,
-        deltaQ: 0,
-      };
-      notify();
-      return 'replace';
-    }
-    rejectedForks += 1;
-    injectRejectedFork();
-    notify();
-    return 'keep';
-  }
-
-  // Warm path: curvature-scored ghost injection.
-  const L = engine.getLatticeLength();
-  const baseQ = engine.getQScore();
-  const localSite = hashToSite(localTip.hash, L);
-  const candSite = hashToSite(candTip.hash, L);
-  const localCurvature = engine.getCurvatureAtSite(localSite);
-  const candCurvature = engine.getCurvatureAtSite(candSite);
-
-  // Ghost score: a candidate whose tip site is in a *flatter* region of the
-  // current curvature map will, after the smoothed-tip pin moves toward it,
-  // produce a smaller Q_Score increment. We approximate that without cloning
-  // the lattice (cheap per-decision).
-  const localScore = localCurvature + (1 / Math.max(1, localChain.length));
-  const candScore = candCurvature + (1 / Math.max(1, candidate.length));
-
-  const replace = candScore < localScore
-    || (candScore === localScore && candidate.length > localChain.length)
-    || (candScore === localScore && candidate.length === localChain.length && candTip.hash < localTip.hash);
-
-  if (replace) {
-    acceptedForks += 1;
-    lastReorg = {
-      at: Date.now(),
-      fromHash: localTip.hash,
-      toHash: candTip.hash,
-      depth: reorgDepth,
-      deltaQ: candScore - localScore,
-    };
-    notify();
-    return 'replace';
-  }
-
-  rejectedForks += 1;
-  injectRejectedFork();
+  acceptedForks += 1;
+  lastReorg = {
+    at: Date.now(),
+    fromHash: localTip.hash,
+    toHash: candTip.hash,
+    depth: localChain.length - point,
+    deltaQ: 0,
+  };
   notify();
-  void baseQ;
-  return 'keep';
+  return 'replace';
 }
 
 /** Public — call once at boot to pin the current tip. */

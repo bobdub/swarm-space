@@ -14,6 +14,7 @@ import {
 // Keep ProfileToken alias for backward compat
 import type { ProfileToken } from "./types";
 import { getSwarmChain } from "./chain";
+import { recordEntry } from "./memberSignature";
 import { generateTransactionId, generateTokenId } from "./crypto";
 import { getProfileToken, saveProfileToken } from "./storage";
 import { withCreatorMarketOperation } from "./creatorMarketOperation";
@@ -103,7 +104,7 @@ async function deployProfileTokenUnlocked(params: {
     image: params.image,
   };
 
-  const transaction: SwarmTransaction = {
+  const unsigned: SwarmTransaction = {
     id: generateTransactionId(),
     type: "profile_token_deploy",
     from: params.userId,
@@ -173,7 +174,7 @@ async function deployProfileTokenUnlocked(params: {
   await saveCreatorVault(vault);
 
   const chain = getSwarmChain();
-  chain.addTransaction(transaction);
+  const transaction = await recordEntry(chain, unsigned);
 
   await saveProfileToken(profileToken);
 
@@ -251,7 +252,7 @@ export async function mintProfileToken(params: {
     throw new Error(`Cannot exceed max supply of ${token.maxSupply}`);
   }
 
-  const transaction: SwarmTransaction = {
+  const unsigned: SwarmTransaction = {
     id: generateTransactionId(),
     type: "token_mint",
     from: params.userId,
@@ -270,7 +271,7 @@ export async function mintProfileToken(params: {
   };
 
   const chain = getSwarmChain();
-  chain.addTransaction(transaction);
+  const transaction = await recordEntry(chain, unsigned);
 
   // Update supply
   token.supply += params.amount;

@@ -249,14 +249,15 @@ export async function withdrawCustomToken(p: { swarmId: string; token: CustomTok
   const currency = tokenCurrency(ref);
   const tx: SwarmTransaction = {
     id: generateTransactionId(), type: "external_withdraw", from: swarmId, to,
-    amount: Math.round(amount * 1e8) / 1e8, timestamp: new Date(at).toISOString(), signature: txHash,
-    publicKey: coldAddress, nonce: Date.now(), fee: 0,
+    amount: Math.round(amount * 1e8) / 1e8, timestamp: new Date(at).toISOString(), signature: "",
+    publicKey: swarmId, nonce: Date.now(), fee: 0,
     meta: { kind: "external_withdraw", currency, symbol: token.symbol, contract: token.address,
       ...(network === "mintme" ? {} : { network }), address: coldAddress, destination: to, coldKeyAddress: coldAddress, keyAuthority: authority.kind, txHash,
       // Exact units sent, so deposit checks can match this withdrawal on-chain without rounding.
       amountUnits: units.toString() },
   };
-  getSwarmChain().addTransaction(tx);
+  const { recordEntry } = await import("../memberSignature");
+  const entry = await recordEntry(getSwarmChain(), tx);
   try { window.dispatchEvent(new CustomEvent("blockchain-transaction", { detail: { id: tx.id } })); } catch { /* */ }
-  return tx;
+  return entry;
 }

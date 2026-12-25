@@ -3,6 +3,7 @@
 import { networkIso } from "@/lib/time/networkStamp";
 import { NFTMetadata, SwarmTransaction, NFTAttribute } from "./types";
 import { getSwarmChain } from "./chain";
+import { recordEntry } from "./memberSignature";
 import { generateTransactionId, generateTokenId } from "./crypto";
 import { getNFT, saveNFT, getNFTsByOwner } from "./storage";
 import { getActiveChain } from "./multiChainManager";
@@ -44,7 +45,7 @@ export async function wrapAchievementAsNFT(params: {
 
   const activeChain = getActiveChain();
 
-  const transaction: SwarmTransaction = {
+  const unsigned: SwarmTransaction = {
     id: generateTransactionId(),
     type: "nft_mint",
     from: "system",
@@ -66,7 +67,7 @@ export async function wrapAchievementAsNFT(params: {
   };
 
   const chain = getSwarmChain();
-  chain.addTransaction(transaction);
+  const transaction = await recordEntry(chain, unsigned);
 
   await saveNFT(nft);
 
@@ -107,7 +108,7 @@ export async function wrapBadgeAsNFT(params: {
 
   const activeChain = getActiveChain();
 
-  const transaction: SwarmTransaction = {
+  const unsigned: SwarmTransaction = {
     id: generateTransactionId(),
     type: "nft_mint",
     from: "system",
@@ -128,7 +129,7 @@ export async function wrapBadgeAsNFT(params: {
   };
 
   const chain = getSwarmChain();
-  chain.addTransaction(transaction);
+  const transaction = await recordEntry(chain, unsigned);
 
   await saveNFT(nft);
 
@@ -148,7 +149,7 @@ export async function transferNFT(params: {
 
   const activeChain = getActiveChain();
 
-  const transaction: SwarmTransaction = {
+  const unsigned: SwarmTransaction = {
     id: generateTransactionId(),
     type: "nft_transfer",
     from: params.from,
@@ -164,7 +165,7 @@ export async function transferNFT(params: {
   };
 
   const chain = getSwarmChain();
-  chain.addTransaction(transaction);
+  const transaction = await recordEntry(chain, unsigned);
 
   return transaction;
 }
@@ -181,7 +182,7 @@ export async function burnNFT(params: {
 
   const activeChain = getActiveChain();
 
-  const transaction: SwarmTransaction = {
+  const unsigned: SwarmTransaction = {
     id: generateTransactionId(),
     type: "nft_burn",
     from: params.owner,
@@ -198,7 +199,7 @@ export async function burnNFT(params: {
   };
 
   const chain = getSwarmChain();
-  chain.addTransaction(transaction);
+  const transaction = await recordEntry(chain, unsigned);
 
   return transaction;
 }

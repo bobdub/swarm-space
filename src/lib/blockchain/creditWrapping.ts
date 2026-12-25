@@ -185,7 +185,8 @@ export async function releaseMinedPoolSwarm(params: {
   if (available < params.amount) throw new Error("Community pool has not mined enough SWARM yet");
   const { getSwarmChain } = await import("./chain");
   const { generateTransactionId } = await import("./crypto");
-  getSwarmChain().addTransaction({
+  const { recordEntry } = await import("./memberSignature");
+  await recordEntry(getSwarmChain(), {
     id: params.transactionId ?? generateTransactionId(),
     type: "credit_lock",
     from: COMMUNITY_POOL_ADDRESS,

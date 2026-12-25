@@ -6,7 +6,7 @@ import { getChainState, saveChainState, saveBlock } from "./storage";
 import { recordBlockAccepted, bootstrapChainBridge, resolveFork } from "./chainHealthBridge";
 import { planAdoption } from "./chainCatchup";
 import { beatIsFree, headerFor, verifyBlockHeader, type BlockSigner } from "./blockHeader";
-import { blockChecksSpends, blockForbidsLegacyClaims, blockForbidsSelfMints, COMMUNITY_POOL, isCheckedSwarmSpend, isMemberAddress, HOLLOW_REWARD_SHARE, isLegacyRewardClaim, isRewardMature, isSelfIssuedSwarmMint, POOL_REWARD_SHARE } from "./issuance";
+import { blockChecksSpends, blockForbidsLegacyClaims, blockForbidsSelfMints, blockRequiresProof, COMMUNITY_POOL, movesTokenOnly, isCheckedSwarmSpend, isMemberAddress, HOLLOW_REWARD_SHARE, isLegacyRewardClaim, isRewardMature, isSelfIssuedSwarmMint, POOL_REWARD_SHARE } from "./issuance";
 import { verifyLedgerSignature, verifyLegacyRewardClaim, verifyPoolDonation, verifySwarmTransfer, verifyWalletTip } from "./wallets/tipSignature";
 import { isNativeVaultPayment, isNativeVaultPayout, isNativeVaultSale, nativeVaultMove, payoutMatchesPayment, saleFitsVault } from "./nativeVaultTrades";
 import { communityVaultCovers } from "./mintmeMiner/communityLiquidity";
@@ -23,6 +23,9 @@ import { getPeerBraids } from "./cromo/cromoChainBridge";
 import { anchorFromBraid, recordCromoBlock, selectAnchorBraid } from "./cromo/cromoLineage";
 import { networkNow } from "@/lib/time/networkClock";
 import type { Endorsement } from "./endorsements";
+import { contradictsCheckpoint, holdsCheckpoint, NETWORK_CHECKPOINT, type ChainCheckpoint } from "./checkpoint";
+import { isProvenEntry, tokenIsThere } from "./ledgerRules";
+import { unsignedEntryIds } from "./unsignedEntries";
 import { blockMayRecordWitnesses, latestCheckpoint, Participation, selectWitnesses, verifyWitnesses, witnessRoot } from "./witnesses";
 
 function recordAcceptedCromo(block: SwarmBlock): void {
@@ -55,9 +58,10 @@ export class SwarmChain {
   private _storedLength = 0;
   /** Saves run one at a time so the stored-hash mirror never races. */
   private _persistQueue: Promise<void> = Promise.resolve();
-  private _txAddedListeners = new Set<(tx: SwarmTransaction) => void>();
+  private _txAddedListeners = new Set<(tx: SwarmTransaction, justSigned?: boolean) => void>();
 
-  constructor() {
+  /** `checkpoint`: a block this chain must contain (the app passes its network's). */
+  constructor(private readonly checkpoint: ChainCheckpoint | null = null) {
     this._ready = this.loadChain();
     this._setupUnloadFlush();
   }
@@ -268,8 +272,8 @@ export class SwarmChain {
     return true;
   }
 
-  /** Observe transactions appended to the pending pool via addTransaction (used for live peer gossip). */
-  onTransactionAdded(listener: (tx: SwarmTransaction) => void): () => void {
+  /** Observe transactions appended to the pending pool via addTransaction (used for live peer gossip). `justSigned`: it was there before, unsigned. */
+  onTransactionAdded(listener: (tx: SwarmTransaction, justSigned?: boolean) => void): () => void {
     this._txAddedListeners.add(listener);
     return () => { this._txAddedListeners.delete(listener); };
   }
@@ -484,6 +488,8 @@ export class SwarmChain {
     // Build on one parent throughout: if a peer block lands while we work,
     // the commit below sees the tip moved and drops this block.
     const parent = this.getLatestBlock();
+    // Still catching up with the shared history: a block mined here would be thrown away.
+    if (!holdsCheckpoint(this.chain, this.checkpoint)) return null;
     if (signer && !beatIsFree(parent, startedAt)) return null;
     // A block pays exactly one reward: its own. Rewards from other blocks
     // (orphaned or copied from a peer's chain) never ride along, and
@@ -520,7 +526,8 @@ export class SwarmChain {
     // spend whose SWARM is already gone leaves pending for good.
     const draft = { index: parent.index + 1, timestamp: new Date(startedAt).toISOString() };
     const history = this.chain.slice(0, parent.index + 1);
-    const { kept, unfundable } = await this.planBlock(history, draft, [...carried, ...rewardTransactions]);
+    const mineable = blockRequiresProof(draft) ? await this.provenOnly(carried, minerAddress) : carried;
+    const { kept, unfundable } = await this.planBlock(history, draft, [...mineable, ...rewardTransactions]);
     const transactions = kept;
     if (unfundable.length) this.dropRefusedSpends(unfundable);
     if (transactions.length === rewardTransactions.length && !options.allowEmpty) return null;
@@ -620,6 +627,26 @@ export class SwarmChain {
   }
 
   /**
+   * The pending entries a block may carry once every entry must be proven.
+   * One nobody here can ever sign (another member's, unsigned) leaves pending;
+   * our own stay, to be signed when the wallet is unlocked.
+   */
+  private async provenOnly(entries: SwarmTransaction[], owner: string): Promise<SwarmTransaction[]> {
+    const proven: SwarmTransaction[] = [];
+    const hopeless = new Set<string>();
+    const ours = new Set(unsignedEntryIds());
+    for (const tx of entries) {
+      if (await isProvenEntry(tx)) proven.push(tx);
+      else if (tx.from !== owner && tx.to !== owner && !ours.has(tx.id)) hopeless.add(tx.id);
+    }
+    if (hopeless.size > 0) {
+      this.pendingTransactions = this.pendingTransactions.filter((tx) => !hopeless.has(tx.id));
+      this._markDirtyAndScheduleFlush();
+    }
+    return proven;
+  }
+
+  /**
    * Types that actually move SWARM tokens and affect balance.
    */
   private static readonly BALANCE_AFFECTING_TYPES = new Set([
@@ -649,6 +676,7 @@ export class SwarmChain {
     const swarmExternal = (tx.type === "external_withdraw" || tx.type === "external_deposit")
       && (tx.meta as Record<string, unknown> | undefined)?.currency === "SWARM";
     if (!swarmExternal && !SwarmChain.BALANCE_AFFECTING_TYPES.has(tx.type)) return 0;
+    if (movesTokenOnly(tx)) return 0;
     let delta = 0;
     if (tx.from === address && tx.amount) {
       delta -= tx.amount + tx.fee;
@@ -814,6 +842,9 @@ export class SwarmChain {
     if (index < 0) return false;
     this.pendingTransactions[index] = transaction;
     this._markDirtyAndScheduleFlush();
+    for (const listener of this._txAddedListeners) {
+      try { listener(transaction, true); } catch { /* listener errors never block the ledger */ }
+    }
     return true;
   }
 
@@ -835,17 +866,29 @@ export class SwarmChain {
     for (const block of incoming) if (block.cromoAnchor) recordAcceptedCromo(block);
   }
 
-  /** Check a peer's chain links up: same genesis, valid hashes, proof of work. */
   /**
-   * On a chain of our own, no block may carry an entry tagged for another
-   * chain. SWARM refuses such entries when they are offered but not yet inside
-   * blocks: older builds accept them there, so that rule needs a cutoff date.
+   * No block may carry an entry tagged for another chain. SWARM blocks from
+   * before the entry-proof fork are let through: older builds accepted them.
    */
   private carriesForeignEntry(block: SwarmBlock): boolean {
-    return !IS_SWARM && (block.transactions ?? []).some((tx) => isForeignChainTag(tx.chainId));
+    return (!IS_SWARM || blockRequiresProof(block)) && (block.transactions ?? []).some((tx) => isForeignChainTag(tx.chainId));
   }
 
+  /**
+   * Whether a block did the work it claims, and claims enough. Blocks up to the
+   * checkpoint are fixed by its hash, so only their own claim is checked; every
+   * later block must meet the network's difficulty and carry a signed header.
+   */
+  private hasEnoughWork(block: SwarmBlock): boolean {
+    const { difficulty, hash } = block;
+    if (!Number.isInteger(difficulty) || difficulty < 0 || !hash.startsWith("0".repeat(Math.min(difficulty, 65)))) return false;
+    if (!this.checkpoint) return difficulty >= SWARM_CONFIG.difficulty;
+    return block.index <= this.checkpoint.height || (difficulty >= SWARM_CONFIG.difficulty && block.version !== undefined);
+  }
+
+  /** Check a peer's chain links up: same genesis, the checkpoint in its place, valid hashes, proof of work. */
   async isValidPeerChain(blocks: SwarmBlock[]): Promise<boolean> {
+    if (contradictsCheckpoint(blocks, this.checkpoint)) return false;
     const genesis = this.chain[0];
     if (blocks.length === 0 || !genesis || blocks[0].hash !== genesis.hash) return false;
     // The hash is only a claim: recompute it so a forged genesis with extra
@@ -858,8 +901,7 @@ export class SwarmChain {
       const prev = blocks[i - 1];
       if (block.index !== prev.index + 1 || block.previousHash !== prev.hash) return false;
       if (await calculateHash(block) !== block.hash) return false;
-      const target = "0".repeat(block.difficulty);
-      if (block.hash.substring(0, block.difficulty) !== target) return false;
+      if (!this.hasEnoughWork(block)) return false;
       if (!this.hasValidRewards(block) || this.carriesForeignEntry(block)) return false;
       if (!await verifyBlockHeader(block, prev, SWARM_CONFIG.difficulty)) return false;
       if (!await verifyWitnesses(block, prev, participation)) return false;
@@ -990,7 +1032,11 @@ export class SwarmChain {
     const tip = this.getLatestBlock();
     const timestamp = new Date(Math.max(networkNow(), Date.parse(tip.timestamp) || 0)).toISOString();
     if (!blockChecksSpends({ timestamp })) return 0;
-    const candidates = this.pendingTransactions.filter((tx) => tx.type !== "mining_reward" && !isSelfIssuedSwarmMint(tx));
+    let candidates = this.pendingTransactions.filter((tx) => tx.type !== "mining_reward" && !isSelfIssuedSwarmMint(tx));
+    if (blockRequiresProof({ timestamp })) {
+      const proven = await Promise.all(candidates.map(isProvenEntry));
+      candidates = candidates.filter((_, i) => proven[i]);
+    }
     const { unfundable } = await this.planBlock(this.chain, { index: tip.index + 1, timestamp }, candidates);
     return this.dropRefusedSpends(unfundable).length;
   }
@@ -1102,9 +1148,14 @@ export class SwarmChain {
       if (!await this.isValidPeerChain(incoming)) return "invalid";
       // Keep our own trusted genesis object rather than the peer's copy.
       const candidate = [this.chain[0], ...incoming.slice(1)];
-      const plan = planAdoption(this.chain, candidate, resolveFork);
+      // The network's checkpoint outranks every other rule: a chain that holds it
+      // replaces one that doesn't, and a chain that lacks it is never adopted.
+      const oursHolds = holdsCheckpoint(this.chain, this.checkpoint);
+      const theirsHolds = holdsCheckpoint(candidate, this.checkpoint);
+      const rescue = theirsHolds && !oursHolds;
+      const plan = planAdoption(this.chain, candidate, resolveFork, Date.now(), rescue);
       // A block most voters signed is final: never switch to a chain that drops it.
-      if (!plan.replace || plan.forkPoint <= this.getLatestCheckpoint()) {
+      if (!plan.replace || !theirsHolds || (!rescue && plan.forkPoint <= this.getLatestCheckpoint())) {
         const salvaged = await this.salvagePeerBranch(candidate.slice(Math.max(1, plan.forkPoint)));
         if (salvaged > 0) {
           await this.persistState();
@@ -1147,8 +1198,8 @@ export class SwarmChain {
     if (block.previousHash !== tip.hash) return false;
     const recalculated = await calculateHash(block);
     if (recalculated !== block.hash) return false;
-    const target = "0".repeat(block.difficulty);
-    if (block.hash.substring(0, block.difficulty) !== target) return false;
+    if (!this.hasEnoughWork(block)) return false;
+    if (this.checkpoint?.height === block.index && block.hash !== this.checkpoint.hash) return false;
     if (!await verifyBlockHeader(block, tip, SWARM_CONFIG.difficulty)) return false;
     if (!await verifyWitnesses(block, tip, this.participationAt(tip))) return false;
 
@@ -1234,7 +1285,9 @@ export class SwarmChain {
       }
       const holdRewards = blockForbidsSelfMints(block);
       const checkSpends = blockChecksSpends(block);
+      const checkEntries = blockRequiresProof(block);
       for (const tx of block.transactions) {
+        if (checkEntries && (seen.has(tx.id) || !await isProvenEntry(tx) || !tokenIsThere(accepted, tx))) return fail(tx);
         if (isNativeMintMeDeposit(tx) && (seen.has(tx.id) || !await verifyNativeMintMeDeposit(tx, accepted))) return fail(tx);
         if (isCustomTokenSync(tx) && (seen.has(tx.id) || !await verifyCustomTokenSync(tx, accepted))) return fail(tx);
         if (isNativeEthCustody(tx)) {
@@ -1266,9 +1319,12 @@ export class SwarmChain {
         if (checkSpends && isCheckedSwarmSpend(tx)) {
           if (seen.has(tx.id)) return fail(tx);
           if (tx.type === "pool_donate" ? !await verifyPoolDonation(tx) : (isMemberAddress(tx.from) && !await verifySwarmTransfer(tx))) return fail(tx);
+        }
+        if ((checkSpends && isCheckedSwarmSpend(tx)) || (checkEntries && tx.type !== "mining_reward" && tx.type !== "wallet_tip" && !isLegacyRewardClaim(tx))) {
           const need = -this.applyTransactionToBalance(tx, tx.from);
           const have = balances.get(tx.from) ?? 0;
-          if (!(need >= 0) || have + 1e-9 < need) {
+          // An entry that takes nothing needs nothing: old history left some accounts below zero.
+          if (need !== 0 && (!(need >= 0) || have + 1e-9 < need)) {
             const ripening = maturing.reduce((sum, m) => sum + (m.to === tx.from ? m.amount : 0), 0);
             const arriving = block.transactions.slice(block.transactions.indexOf(tx) + 1)
               .reduce((sum, later) => sum + Math.max(0, later.from === tx.from ? 0 : this.applyTransactionToBalance(later, tx.from)), 0);
@@ -1344,7 +1400,7 @@ let chainInstance: SwarmChain | null = null;
 
 export function getSwarmChain(): SwarmChain {
   if (!chainInstance) {
-    chainInstance = new SwarmChain();
+    chainInstance = new SwarmChain(NETWORK_CHECKPOINT);
   }
   return chainInstance;
 }
