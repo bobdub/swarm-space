@@ -284,6 +284,10 @@ describe("payouts nobody owes are refused", () => {
     // Tokens nobody paid for don't count, whoever says they hold them.
     expect(await accepts(await signed(ben, { type: "creator_token_buy", to: ann.userId, amount: 5, meta: { tokenId: token.tokenId, tokens: 50 } }))).toBe(true);
     expect(await accepts(await pay(ben, 5, { tokens: 50, layer: "floor" }))).toBe(false);
+    // The opening price bought the opening tokens and nothing more.
+    expect(await accepts(await signed(ann, { type: "creator_token_buy", to: ann.userId, amount: 100, meta: { tokenId: token.tokenId, tokens: 300 } }))).toBe(true);
+    expect(creatorMarketOf(ledger(), token.tokenId)).toMatchObject({ circulating: 100 });
+    expect(creatorMarketOf(ledger(), token.tokenId).held(ann.userId)).toBe(100);
     expect(await accepts(await pay(ann, 15, { layer: "creator-earnings" }), await pay(ann, 5, { tokens: 50, layer: "floor" }))).toBe(true);
     expect(await accepts(await pay(ann, 1, { layer: "creator-earnings" }))).toBe(false);
   });
@@ -326,6 +330,9 @@ describe("payouts nobody owes are refused", () => {
     const buy = (by: Member, amount: number, operationId: string) => signed(by, { to: from, amount, meta: leg("payment", operationId) });
     expect(await accepts(await give(ben, 5, "op-2"))).toBe(false);
     expect(await accepts(await buy(ben, 0.01, "op-2"), await give(ben, 5, "op-2"))).toBe(false);
+    // Only a SWARM transfer pays in SWARM, whatever another entry calls itself.
+    const named = await signed(ben, { type: "custom_token_transfer", to: from, amount: 0.07, meta: leg("payment", "op-2", { currency: "SWARM" }) });
+    expect(await accepts(named, await give(ben, 5, "op-2"))).toBe(false);
     const share = (by: Member) => signed(by, { from, to: by.userId, amount: 0.01, meta: leg("owner-cut", "op-2") });
     expect(await accepts(await buy(ben, 0.07, "op-2"), await give(ben, 5, "op-2"), await share(ben))).toBe(false);
     expect(await accepts(await buy(ann, 0.07, "op-2"), await give(ann, 5, "op-2"), await share(ann))).toBe(true);

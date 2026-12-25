@@ -2245,3 +2245,8 @@ After tending: a vault, an escrow, a table and a stand each now ask what a payou
 Before tending: the caretaker asked that Credits be signed by their sender, and that a post, a comment and a project be known by their author. This reflection was written after the change was made, not before it. No field measurement was taken.
 
 After tending: each word now carries the mark of the hand that wrote it, and only that hand can change it. Others may still bring their reactions, join a project and build in it. Words from before the marks are kept, and say plainly that they are unverified. What is written while a wallet sleeps is signed when it wakes. Boundary, stated plainly: this was checked by tests, not between living devices; a mark covers the author's own words, not what others add to them.
+
+## December 26, 2026 — Two stitches in the vault rules
+Before tending: a reviewer read the vault rules and found two places to tighten. This reflection was written after the change was made, not before it. No field measurement was taken.
+
+After tending: a stand counts a payment by what it really moves, and the price that opens a creator's market is used once. Boundary, stated plainly: this was checked by tests, not between living devices.
