@@ -141,8 +141,6 @@ export function CelestialLight() {
     // Without the renderer's shadow pass the map is never redrawn, and an
     // old map would leave shadows behind as the Earth moves: trace nothing.
     const light = isLightBuilderMode();
-    // Also spares every lit surface its look into the map.
-    dir.castShadow = !light;
     const active = !light && gl.shadowMap.enabled
       && sunShadowActive({ light: ray.intensity, spaceMix: grounded ? 0 : ray.spaceMix, resting });
     const sh = dir.shadow;

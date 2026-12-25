@@ -52,7 +52,10 @@ describe('A/V priority', () => {
     setBuilderRenderMode('light');
     expect(state()).toEqual([false, false]); // reading the feed, no world, no call
     const close = markWorldOpen();
-    expect(state()).toEqual([true, true]);
+    const closeSecond = markWorldOpen();
+    closeSecond(); closeSecond();
+    expect(state()).toEqual([true, true]); // the first world is still open
     close();
+    expect(state()).toEqual([false, false]);
   });
 });

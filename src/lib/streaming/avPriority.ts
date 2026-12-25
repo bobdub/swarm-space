@@ -10,7 +10,7 @@ import { getExistingWebRTCManager } from '@/lib/webrtc/manager';
 
 const RECHECK_MS = 2000;
 let claims = 0;
-let worldOpen = false;
+let openWorlds = 0;
 
 export function avPriorityEngaged(): boolean {
   return claims > 0 || isLightBuilderMode() || isCallActive();
@@ -44,14 +44,20 @@ export function claimAvPriority(): () => void {
 
 /** The Brain says while its world is on screen; Light saves bandwidth throughout, not only on calls. */
 export function markWorldOpen(): () => void {
-  worldOpen = true;
-  return () => { worldOpen = false; };
+  // A live post can hold its preview world open under the full-screen one.
+  openWorlds += 1;
+  let open = true;
+  return () => {
+    if (!open) return;
+    open = false;
+    openWorlds -= 1;
+  };
 }
 
 export function syncSaver(): SyncSaver {
   const mode = getBuilderRenderMode();
   if (mode === 'game') return 'off';
-  return mode === 'light' && worldOpen ? 'always' : 'calls';
+  return mode === 'light' && openWorlds > 0 ? 'always' : 'calls';
 }
 
 /** Keeps priority right as calls begin, cameras switch and the pick changes. */
