@@ -182,6 +182,8 @@ export interface SwarmPeer {
   messagesReceived: number;
   messagesSent: number;
   avgRttMs: number | null;
+  /** When the newest ping this channel answered was sent. */
+  lastPongFor?: number;
   lastRttMs: number | null;
   source: 'bootstrap' | 'library' | 'manual' | 'exchange';
   /** Timestamp of last mining broadcast received from this peer */
@@ -3158,9 +3160,16 @@ export class StandaloneSwarmMesh {
     return this.registerPeerConnection(remotePeerId);
   }
 
-  /** Smoothed round trip of the open channel's own ping, null before the first pong. */
-  getPeerRttMs(peerId: string): number | null {
-    return this.peerData.get(peerId)?.avgRttMs ?? null;
+  /** Ping one open channel now. */
+  pingPeer(peerId: string): void {
+    const conn = this.connections.get(peerId);
+    if (conn?.open) try { conn.send(JSON.stringify({ type: 'ping', from: this.peerId, ts: now() })); } catch { /* ignore */ }
+  }
+
+  /** Smoothed round trip, only if this channel answered a ping sent at or after `since`. */
+  getPeerRttMs(peerId: string, since: number): number | null {
+    const p = this.peerData.get(peerId);
+    return p?.lastPongFor != null && p.lastPongFor >= since ? p.avgRttMs : null;
   }
 
   disconnectPeer(remotePeerId: string): void {
@@ -4424,6 +4433,7 @@ export class StandaloneSwarmMesh {
     if (typeof msg.peerNow === 'number') recordPeerClockSample(from, echoTs, msg.peerNow, receivedAt);
     const p = this.peerData.get(from);
     if (p) {
+      if (echoTs <= receivedAt) p.lastPongFor = Math.max(p.lastPongFor ?? 0, echoTs);
       p.lastRttMs = rtt;
       p.avgRttMs = p.avgRttMs != null ? Math.round(p.avgRttMs * 0.7 + rtt * 0.3) : rtt;
       p.lastActivity = now();

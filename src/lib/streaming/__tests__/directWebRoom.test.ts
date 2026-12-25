@@ -49,6 +49,7 @@ function makeMesh(id: string, old: boolean) {
     getPeerId: () => id,
     registerPeerConnection: dial,
     ...(old ? {} : { punchRoomPeer: dial }),
+    pingPeer: () => {},
     getPeerRttMs: (p: string) => (me.edges.has(p) && !dead.has(pair(id, p)) ? 40 : null),
   };
 }

@@ -7,12 +7,13 @@ import {
 let t = 0;
 let open = new Set<string>();
 let rtt: number | null = null;
+let pongAt = 0;
 let probes: Array<{ peerId: string; id: string }> = [];
 let log: string[] = [];
 let web: RoomDirectWeb;
 
 beforeEach(() => {
-  t = 1_000_000; open = new Set(); rtt = null; probes = []; log = [];
+  t = 1_000_000; open = new Set(); rtt = null; pongAt = 0; probes = []; log = [];
   const deps: RoomDirectWebDeps = {
     now: () => t, clock: () => t,
     isOpen: (p) => open.has(p),
@@ -20,7 +21,8 @@ beforeEach(() => {
     knock: (p) => { log.push(`knock ${p}`); },
     askWitnesses: (p) => { log.push(`ask ${p}`); return 1; },
     onWitnessed: (p, w) => { log.push(`${w} sees ${p}`); },
-    meshRttMs: () => rtt,
+    meshPing: () => { if (rtt !== null) pongAt = t; },
+    meshRttMs: (_p, since) => (pongAt >= since ? (rtt ?? 1) : null),
     onState: (p, s) => { log.push(`${p} ${s}`); },
     onProven: (p, v) => { log.push(`${p} ${v ? 'proven' : 'lost'}`); },
   };
@@ -64,9 +66,21 @@ describe('calibrating a direct link', () => {
     open.add('C'); rtt = 80; web.track('C');
     wait(PROBE_TIMEOUT_MS);
     expect(web.stateOf('C')).toBe('direct');
-    const sent = probes.length;
     wait(60_000);
-    expect(probes).toHaveLength(sent);
+    expect(web.stateOf('C')).toBe('direct');
+    // It is still checked: once the pings stop coming back, the link is lost.
+    rtt = null;
+    wait(HEALTH_PROBE_MS + (PROBE_TIMEOUT_MS + 500) * (MAX_MISSED_PROBES + 1));
+    expect(web.stateOf('C')).toBe('fallback');
+    expect(web.provenPeerIds()).toEqual([]);
+  });
+
+  it('a pong from before the probe proves nothing: the channel may have stalled since', () => {
+    pongAt = t - 1; // answered once, just before the room was joined
+    open.add('C'); web.track('C');
+    wait((PROBE_TIMEOUT_MS + 500) * MAX_MISSED_PROBES);
+    expect(log).not.toContain('C proven');
+    expect(web.stateOf('C')).toBe('fallback');
   });
 
   it('a channel that opens but never carries anything falls back', () => {

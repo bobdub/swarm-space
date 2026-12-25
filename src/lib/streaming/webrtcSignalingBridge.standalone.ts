@@ -145,8 +145,10 @@ interface MeshLike {
   registerPeerConnection?(peerId: string): boolean;
   /** Dial a peer another member vouches is online now, clearing old failures. */
   punchRoomPeer?(peerId: string): boolean;
-  /** Round trip from the mesh's own ping on the open channel; null before the first reply. */
-  getPeerRttMs?(peerId: string): number | null;
+  /** Send the mesh's own ping on the open channel. */
+  pingPeer?(peerId: string): void;
+  /** Round trip from the mesh's own ping, if it was answered at or after `since`. */
+  getPeerRttMs?(peerId: string, since: number): number | null;
   /** 'off' while networking is switched off (used to resume the room graph). */
   getPhase?(): string;
   /** Runs just before the mesh is switched off, while links are still open. */
@@ -192,7 +194,8 @@ function gateMesh(mesh: MeshLike): MeshLike {
     dialViaBus: mesh.dialViaBus ? (...args) => mesh.dialViaBus!(...args) : undefined,
     registerPeerConnection: mesh.registerPeerConnection ? (peerId) => mesh.registerPeerConnection!(peerId) : undefined,
     punchRoomPeer: mesh.punchRoomPeer ? (peerId) => mesh.punchRoomPeer!(peerId) : undefined,
-    getPeerRttMs: mesh.getPeerRttMs ? (peerId) => mesh.getPeerRttMs!(peerId) : undefined,
+    pingPeer: mesh.pingPeer ? (peerId) => mesh.pingPeer!(peerId) : undefined,
+    getPeerRttMs: mesh.getPeerRttMs ? (peerId, since) => mesh.getPeerRttMs!(peerId, since) : undefined,
     getPhase: mesh.getPhase ? () => mesh.getPhase!() : undefined,
     onBeforeStop: mesh.onBeforeStop ? (h) => mesh.onBeforeStop!(h) : undefined,
     onPeerDeparted: mesh.onPeerDeparted ? (h) => mesh.onPeerDeparted!(h) : undefined,
@@ -769,7 +772,8 @@ const directWeb = new RoomDirectWeb({
     lastHeardAt.set(roomKey(roomId, peerId), Date.now());
     meshRef?.punchRoomPeer?.(peerId);
   },
-  meshRttMs: (peerId) => meshRef?.getPeerRttMs?.(peerId) ?? null,
+  meshPing: (peerId) => meshRef?.pingPeer?.(peerId),
+  meshRttMs: (peerId, since) => meshRef?.getPeerRttMs?.(peerId, since) ?? null,
   onState: (peerId, state) => {
     if (state !== 'wait') console.log(`[WebRTC-Bridge] ${state === 'direct' ? '⚡ direct link to' : '↪️ no direct link to'} ${peerId}`);
     emitRoomLinks();

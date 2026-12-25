@@ -65,8 +65,10 @@ export interface RoomDirectWebDeps {
   askWitnesses(peerId: string, id: string): number;
   /** Another member still sees this peer. */
   onWitnessed(peerId: string, witnessId: string): void;
-  /** Round trip measured by the mesh's own ping on this channel, or null. */
-  meshRttMs(peerId: string): number | null;
+  /** Send the mesh's own ping on this channel; every app version answers it. */
+  meshPing(peerId: string): void;
+  /** Round trip of a mesh ping answered at or after `since` (local time), or null. */
+  meshRttMs(peerId: string, since: number): number | null;
   /** The pair's state changed. */
   onState(peerId: string, state: RoomLinkState): void;
   /** The pair's proven direct link was gained or lost. */
@@ -82,8 +84,6 @@ interface Link {
   proven: boolean;
   /** Fell back since the last proven link, so the fallback must not be retired yet. */
   recovering: boolean;
-  /** An older app version: it never echoes probes, so the mesh's own ping vouches. */
-  legacy: boolean;
   metric: QMetric | null;
   buffer: TensionBuffer | null;
   rttMs: number | null;
@@ -121,7 +121,7 @@ export class RoomDirectWeb {
     if (this.links.has(peerId)) return;
     const now = this.deps.now();
     const link: Link = {
-      state: 'wait', open: false, openingSince: now, proven: false, recovering: false, legacy: false,
+      state: 'wait', open: false, openingSince: now, proven: false, recovering: false,
       metric: null, buffer: null, rttMs: null, loop: null, waiting: null, nextProbeAt: 0,
       everEchoed: false, missed: 0, late: 0, knocks: 0, nextKnockAt: 0, witness: null,
     };
@@ -209,7 +209,6 @@ export class RoomDirectWeb {
     const now = this.deps.now();
     link.waiting = null;
     link.everEchoed = true;
-    link.legacy = false;
     link.missed = 0;
     const sample: ProbeSample = { t0: sent.t0, t1: echo.t1, t2: echo.t2, t3: this.deps.clock() };
 
@@ -270,7 +269,6 @@ export class RoomDirectWeb {
       link.openingSince = null;
       link.knocks = 0;
       link.everEchoed = false;
-      link.legacy = false;
       link.missed = 0;
       this.setState(peerId, link, 'wait');
       this.startLoop(peerId, link);
@@ -298,23 +296,24 @@ export class RoomDirectWeb {
     }
 
     if (link.waiting) {
-      if (now - link.waiting.at < PROBE_TIMEOUT_MS) return;
+      const sentAt = link.waiting.at;
+      if (now - sentAt < PROBE_TIMEOUT_MS) return;
       link.waiting = null;
-      this.noteMissed(peerId, link);
+      this.noteMissed(peerId, link, sentAt);
       return;
     }
-    if (link.legacy || now < link.nextProbeAt) return;
+    if (now < link.nextProbeAt) return;
     if (link.metric && link.state === 'direct') this.probe(peerId, link);
     else this.startLoop(peerId, link);
   }
 
-  private noteMissed(peerId: string, link: Link): void {
+  private noteMissed(peerId: string, link: Link, sentAt: number): void {
     if (!link.everEchoed) {
       // Never echoed on this channel: most likely an older app version. The
-      // mesh's own ping, answered by every version, is the same proof.
-      const rtt = this.deps.meshRttMs(peerId);
+      // mesh ping sent beside this probe, answered by every version, is the
+      // same proof. An earlier pong is not: the channel may have died since.
+      const rtt = this.deps.meshRttMs(peerId, sentAt);
       if (rtt !== null) {
-        link.legacy = true;
         link.loop = null;
         link.rttMs = Math.round(rtt);
         this.prove(peerId, link);
@@ -342,6 +341,7 @@ export class RoomDirectWeb {
     this.seq += 1;
     const waiting = { id: `p${this.seq.toString(36)}-${Math.random().toString(36).slice(2, 8)}`, t0: this.deps.clock(), at: this.deps.now() };
     link.waiting = waiting;
+    if (!link.everEchoed) this.deps.meshPing(peerId);
     void Promise.resolve(this.deps.sendProbe(peerId, { id: waiting.id, t0: waiting.t0 })).catch(() => false);
   }
 
@@ -361,7 +361,6 @@ export class RoomDirectWeb {
     link.metric = null;
     link.buffer = null;
     link.rttMs = null;
-    link.legacy = false;
     if (!link.proven) return;
     link.proven = false;
     this.deps.onProven(peerId, false);
