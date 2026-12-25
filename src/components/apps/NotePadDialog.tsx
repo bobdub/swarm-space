@@ -76,6 +76,7 @@ function Notes({ account }: { account: string }) {
     if (!batch.length) return;
     unsaved.current.clear();
     work.current = work.current.then(async () => {
+      let failed = false;
       for (const note of batch) {
         try {
           await saveNote(account, note);
@@ -83,11 +84,11 @@ function Notes({ account }: { account: string }) {
           console.warn('[NotePad] could not save', error);
           // Kept for the next try, unless something newer was typed.
           if (!unsaved.current.has(note.id)) unsaved.current.set(note.id, note);
-          setStatus('failed');
-          return;
+          failed = true;
         }
       }
-      if (!unsaved.current.size) setStatus('saved');
+      if (failed) setStatus('failed');
+      else if (!unsaved.current.size) setStatus('saved');
     });
   }, [account]);
 
