@@ -46,6 +46,13 @@ herself home as usual, which ends the voyage.
 Once your voyage follows Bob's paw prints, they run from the bunk under the star chart to the door, and on from
 the door to the pub's counter, and the lamp over it turns green. Only you see your own prints.
 
+## The pictures on her walls
+
+Every room has framed DWMW art, 22 pictures in all, each with a small lamp and its name on a plate. The passage between the
+bunk rooms is a gallery of the crew. The galley has Dan's Flower Song, the tavern and the ship leaving the vortex; Botty
+hangs over the chest on the bridge, and Bob over the washbasin. They are the same for everyone, are fetched only when you
+come within about 30 m of her, and dim with the lamps when her power is gone.
+
 ## The DWMW screen
 
 On the forward wall of the starboard bunk room, across from the star chart, a screen plays Dude, Where's My Wallet?
@@ -286,6 +293,8 @@ seconds later, once that is settled.
 - `src/lib/raven/ship/crewCalendar.ts`: the year's checked days and who has today's, passed on in presence (`rn`).
 - `src/components/brain/raven/ship/monthArt.ts`: the 13 month pictures, drawn from shapes, on `CalendarBoard.tsx`.
   Days are only ever added, and the earliest check-off wins.
+- `src/lib/raven/ship/gallery.ts`: which picture hangs where; `Gallery.tsx` draws them and `shipParts.ts` their frames. Add a
+  line to hang another: its test fails if it has no wall behind it, or covers a doorway or something already up.
 - `src/lib/raven/ship/stewPot.ts`: the pot. Bowls put in and eaten, counted per device under a random id and
   passed on as `rk`. The counts only go up and the higher wins, so the order news arrives in does not matter.
 - `src/lib/raven/ship/supplies.ts`: air, power and heat. Only the moment each was last full is kept and passed on
