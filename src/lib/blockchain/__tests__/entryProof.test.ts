@@ -79,6 +79,8 @@ beforeEach(async () => {
     entry({ type: "cross_chain_swap", from: member.userId, signature: "pending" }),
     entry({ type: "coin_transfer", from: "old-escrow", to: member.userId, amount: 10 }),
     entry({ type: "coin_transfer", from: "old-escrow", to: "escrow:table", amount: 5 }),
+    // Old entries could take more than an account had, which leaves it below zero.
+    entry({ type: "coin_transfer", from: other.userId, to: "vault:content", amount: 20 }),
   ], before, miner);
   expect(await chain.appendPeerBlock(history)).toBe(true);
   expect(chain.getConfirmedBalance(member.userId)).toBe(10);
@@ -102,7 +104,7 @@ describe("entry-proof fork", () => {
     expect(await accepts(...txs, await signed(member, { type: "token_mint", tokenId: "tok", to: other.userId, amount: 500 }))).toBe(true);
     // Creator tokens are counted in tokens: nobody's SWARM moved.
     expect(chain.getConfirmedBalance(member.userId)).toBe(10);
-    expect(chain.getConfirmedBalance(other.userId)).toBe(0);
+    expect(chain.getConfirmedBalance(other.userId)).toBe(-20);
   });
 
   it("refuses entries that are unsigned, signed by someone else or changed after signing", async () => {
@@ -140,7 +142,7 @@ describe("entry-proof fork", () => {
     expect(await accepts(entry(payout))).toBe(false);
     expect(await accepts(await signed(member, { ...payout, amount: 5.5 }))).toBe(false);
     expect(await accepts(await signed(member, payout))).toBe(true);
-    expect(chain.getConfirmedBalance(other.userId)).toBe(5);
+    expect(chain.getConfirmedBalance(other.userId)).toBe(-15);
     // Only the community pool pays out this way, and only to what it holds.
     expect(await accepts(await signed(member, { type: "credit_lock", from: member.userId, to: other.userId, amount: 1 }))).toBe(false);
     expect(await accepts(await signed(member, { type: "nft_mint", from: "escrow:table" }))).toBe(false);
@@ -153,6 +155,15 @@ describe("entry-proof fork", () => {
     }
     expect(await accepts(await signed(member, { type: "nft_mint", from: "system", to: member.userId }))).toBe(true);
     expect(await accepts(await signed(member, { type: "nft_mint", from: "system", to: other.userId }))).toBe(false);
+  });
+
+  it("asks no balance of an entry that takes nothing, even from an account below zero", async () => {
+    expect(chain.getConfirmedBalance(other.userId)).toBe(-20);
+    expect(await accepts(await signed(other, { type: "nft_mint" }))).toBe(true);
+    expect(await accepts(await signed(other, { type: "coin_transfer", to: "vault:content", amount: 1 }))).toBe(false);
+    const balances = (chain as unknown as { ledgerCache: { state: { balances: Map<string, number> } } }).ledgerCache.state.balances;
+    balances.set("system", -50);
+    expect(await accepts(await signed(member, { type: "nft_mint", from: "system", to: member.userId }))).toBe(true);
   });
 
   it("refuses imported tokens the sender does not hold", async () => {
@@ -178,7 +189,11 @@ describe("entry-proof fork", () => {
     session.privateKey = miner.privateKey;
     const planted = entry({ type: "token_burn", from: miner.userId, to: "0x0", amount: 1 });
     chain.addTransaction(planted);
+    const announced: [string, boolean | undefined][] = [];
+    chain.onTransactionAdded((tx, justSigned) => { if (tx.signature) announced.push([tx.id, justSigned]); });
     expect(await signOwnPendingEntries(chain)).toBe(2);
+    // Peers refused the unsigned copies, so the signed ones go out again.
+    expect(announced).toEqual([[mine.id, true], [payout.id, true]]);
     expect(unsignedEntryIds()).toEqual([]);
     clock.now += 30_000;
     const second = await chain.minePendingTransactions(miner.userId, undefined, { signer: miner.signer });

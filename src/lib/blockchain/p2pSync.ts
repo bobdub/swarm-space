@@ -1,7 +1,6 @@
 // P2P Blockchain Synchronization
 import { SwarmBlock, SwarmTransaction, ChainState } from "./types";
 import { getSwarmChain } from "./chain";
-import { resolveFork } from "./chainHealthBridge";
 
 import type { RewardPoolData } from "./storage";
 import type { ProfileToken, CreatorVault } from "./types";
@@ -197,22 +196,13 @@ export class BlockchainP2PSync {
         const localChain = chain.getChain();
         const receivedChain = message.data.chain;
 
-        // A first look only: the chain validates and decides again before adopting.
-        const decision = resolveFork(localChain, receivedChain);
         // Cromo braid: read-only diagnostic, never affects fork choice.
         void import("./cromo/cromoChainBridge")
           .then(({ braidWithPeer }) => braidWithPeer(localChain, receivedChain, fromPeer))
           .catch(() => { /* diagnostic only */ });
-        if (decision === 'replace') {
-          console.log(
-            `[Blockchain P2P] 🌀 Adopting peer chain: ${receivedChain.length} blocks vs local ${localChain.length}`,
-          );
-          if (this.onChainReceived) {
-            this.onChainReceived(receivedChain);
-          }
-        } else {
-          console.log(`[Blockchain P2P] 🛡 Rejected peer fork — keeping local tip`);
-        }
+        // The chain validates it and decides, checkpoint first. Never filter here:
+        // a chain that holds the checkpoint wins even with less work.
+        this.onChainReceived?.(receivedChain);
 
         if (message.data.pendingTransactions?.length) {
           const { applyMarketTransaction } = await import("./coinMarket");

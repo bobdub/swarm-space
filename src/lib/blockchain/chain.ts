@@ -58,7 +58,7 @@ export class SwarmChain {
   private _storedLength = 0;
   /** Saves run one at a time so the stored-hash mirror never races. */
   private _persistQueue: Promise<void> = Promise.resolve();
-  private _txAddedListeners = new Set<(tx: SwarmTransaction) => void>();
+  private _txAddedListeners = new Set<(tx: SwarmTransaction, justSigned?: boolean) => void>();
 
   /** `checkpoint`: a block this chain must contain (the app passes its network's). */
   constructor(private readonly checkpoint: ChainCheckpoint | null = null) {
@@ -272,8 +272,8 @@ export class SwarmChain {
     return true;
   }
 
-  /** Observe transactions appended to the pending pool via addTransaction (used for live peer gossip). */
-  onTransactionAdded(listener: (tx: SwarmTransaction) => void): () => void {
+  /** Observe transactions appended to the pending pool via addTransaction (used for live peer gossip). `justSigned`: it was there before, unsigned. */
+  onTransactionAdded(listener: (tx: SwarmTransaction, justSigned?: boolean) => void): () => void {
     this._txAddedListeners.add(listener);
     return () => { this._txAddedListeners.delete(listener); };
   }
@@ -842,6 +842,9 @@ export class SwarmChain {
     if (index < 0) return false;
     this.pendingTransactions[index] = transaction;
     this._markDirtyAndScheduleFlush();
+    for (const listener of this._txAddedListeners) {
+      try { listener(transaction, true); } catch { /* listener errors never block the ledger */ }
+    }
     return true;
   }
 
@@ -1320,7 +1323,8 @@ export class SwarmChain {
         if ((checkSpends && isCheckedSwarmSpend(tx)) || (checkEntries && tx.type !== "mining_reward" && tx.type !== "wallet_tip" && !isLegacyRewardClaim(tx))) {
           const need = -this.applyTransactionToBalance(tx, tx.from);
           const have = balances.get(tx.from) ?? 0;
-          if (!(need >= 0) || have + 1e-9 < need) {
+          // An entry that takes nothing needs nothing: old history left some accounts below zero.
+          if (need !== 0 && (!(need >= 0) || have + 1e-9 < need)) {
             const ripening = maturing.reduce((sum, m) => sum + (m.to === tx.from ? m.amount : 0), 0);
             const arriving = block.transactions.slice(block.transactions.indexOf(tx) + 1)
               .reduce((sum, later) => sum + Math.max(0, later.from === tx.from ? 0 : this.applyTransactionToBalance(later, tx.from)), 0);

@@ -234,7 +234,7 @@ The `SWARM_CONFIG` values above are still live (`src/lib/blockchain/types.ts`): 
 - **Endorsements, witnesses and checkpoints** (`endorsements.ts`, `witnesses.ts`) — peers sign at most one block per height; a block whose child records agreements from a majority of eligible voters becomes a checkpoint that peers never abandon.
 - **Checkpoint** (`checkpoint.ts`) — one block of the live SWARM history is written into the app; every chain must contain it, and every later block must meet the full difficulty with a signed header.
 - **Entry proof** (`ledgerRules.ts`) — in blocks stamped from 5 January 2027, only entry kinds listed there are allowed, each signed by the member it belongs to and moving only SWARM that is there.
-- **Fork choice** — `p2pSync.ts` calls `resolveFork()` from `chainHealthBridge.ts` (most proof of work after the split, then the lowest tip hash), and `chainCatchup.ts` sends returning peers only the blocks they lack.
+- **Fork choice** — `chain.ts` calls `resolveFork()` from `chainHealthBridge.ts` (most proof of work after the split, then the lowest tip hash), and `chainCatchup.ts` sends returning peers only the blocks they lack.
 - **Multi-chain** (`multiChainManager.ts`, `coinDeployment.ts`) — users can deploy their own coin (sub-chain) and switch the active chain; mining targets only the active chain.
 - **Private cell chains** (`src/lib/blockchain/cellChain/`) — every User Cell is its own chain with its own coin, mined only by members on the cell's signed roster under the shared chain's rules (same PoW difficulty, 30 s beats, v2 headers, reward size and halving, 95/5 split, 20-block maturity). Mining a cell never creates SWARM.
 - **MintMe worker mining** (`src/lib/blockchain/mintmeMiner/`) — a separate, opt-in miner (switched on from the Node Dashboard) that hashes MintMe's Lyra2v2-Webchain in a client worker using a bundled C→WASM engine (`public/wasm/lyra2v2.wasm`, fetched only after the hydrated mining service starts it) over a stratum bridge. Most of the work is mined for the owner of the server it runs through, with small shares for the peer mining and the community pool (`miningSplit.ts`). It does not produce SWARM blocks.
@@ -1101,7 +1101,7 @@ events to the UQRC field on the **reward axis (μ=2)**:
 
 **Wiring:**
 - `chain.ts` → calls `recordBlockAccepted()` after successful append.
-- `p2pSync.ts` → calls `resolveFork()` instead of length comparison.
+- `chain.ts` → calls `resolveFork()` when paced history ties.
 - (`hybridOrchestrator.ts` used to forward adopted peer blocks here; it was
   retired with the hybrid P2P layer in 2026-04.)
 - `main.tsx` → calls `bootstrapChainBridge(getSwarmChain().getLatestBlock())`
