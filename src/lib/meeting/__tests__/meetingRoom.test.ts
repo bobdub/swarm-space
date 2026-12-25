@@ -9,7 +9,7 @@ describe('meeting links', () => {
     const address = { name: meetingNameToSlug("  Bob's Team Sync! "), hostPeerId: 'peer-host1' };
     expect(address.name).toBe('bobs-team-sync');
     const url = meetingUrl('https://swarm-space.lovable.app', address);
-    expect(url).toBe('https://swarm-space.lovable.app/chat/bobs-team-sync/peer-host1');
+    expect(url).toBe('https://swarm-space.lovable.app/meetings/bobs-team-sync/peer-host1');
     expect(parseMeetingPath(new URL(url).pathname)).toEqual(address);
     expect(meetingTitle(address.name)).toBe('Bobs team sync');
   });
@@ -19,8 +19,13 @@ describe('meeting links', () => {
     expect(parseMeetingPath(new URL(meetingUrl('https://x.test', address)).pathname)).toEqual(address);
   });
 
+  it('still opens links shared when meetings were at /chat', () => {
+    expect(parseMeetingPath('/chat/sync/peer-host')).toEqual({ name: 'sync', hostPeerId: 'peer-host' });
+    expect(parseBrainInvite('/chat/sync/peer-host', '')).toBe('peer-host');
+  });
+
   it('refuses paths that are not a meeting', () => {
-    for (const path of ['/chat', '/chat/room', '/chat/room/nobody', '/chat/room/peer-a/more', '/chat/%/peer-a', '/chat/---/peer-a']) {
+    for (const path of ['/meetings', '/meetings/room', '/meetings/room/nobody', '/meetings/room/peer-a/more', '/meetings/%/peer-a', '/meetings/---/peer-a']) {
       expect(parseMeetingPath(path)).toBeNull();
     }
   });
@@ -34,11 +39,11 @@ describe('meeting links', () => {
   });
 
   it('dials the host through the shared invite coordinator', () => {
-    expect(parseBrainInvite('/chat/sync/peer-host', '')).toBe('peer-host');
-    expect(canonicalInviteHref('/chat/sync/peer-host', '')).toBeNull();
-    expect(canonicalInviteHref('/', '#/chat/sync/peer-host')).toBe('/chat/sync/peer-host');
+    expect(parseBrainInvite('/meetings/sync/peer-host', '')).toBe('peer-host');
+    expect(canonicalInviteHref('/meetings/sync/peer-host', '')).toBeNull();
+    expect(canonicalInviteHref('/', '#/meetings/sync/peer-host')).toBe('/meetings/sync/peer-host');
     const dial = vi.fn(() => true);
-    dialBrainInviteFirst({ pathname: '/chat/sync/peer-host', hash: '', selfId: 'peer-me', isBlocked: () => false, dial });
+    dialBrainInviteFirst({ pathname: '/meetings/sync/peer-host', hash: '', selfId: 'peer-me', isBlocked: () => false, dial });
     expect(dial).toHaveBeenCalledWith('peer-host');
   });
 });

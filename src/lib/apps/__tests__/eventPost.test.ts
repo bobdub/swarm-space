@@ -16,7 +16,7 @@ describe('event posts', () => {
     for (const place of places) {
       expect(readEvent({ tags: ['other', eventTag({ at: AT, place })] })).toEqual({ at: AT, place });
     }
-    expect(places.map(placePath)).toEqual(['/brain', '/projects/p1', '/chat/team-sync/peer-abc']);
+    expect(places.map(placePath)).toEqual(['/brain', '/projects/p1', '/meetings/team-sync/peer-abc']);
   });
 
   it('ignores ordinary posts and malformed events from peers', () => {

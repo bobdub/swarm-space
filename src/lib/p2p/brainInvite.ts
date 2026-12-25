@@ -66,12 +66,12 @@ export type InviteLocation = { path: string; peerId: string | null };
  * Find an invite in any URL shape a share service or preview may produce:
  * - `/connect#peer-…` (canonical)
  * - `/#/connect#peer-…` or `/#/connect/#peer-…` (hash routing wrappers)
- * - `/chat/<room>/peer-…` (a meeting link; its host is in the path)
+ * - `/meetings/<room>/peer-…` (a meeting link; its host is in the path)
  * - `/connect?peer=peer-…` or `/#/connect?peer=peer-…` (query fallback)
  * Returns null when the URL is not an invite route at all.
  */
 export function resolveInviteLocation(pathname: string, hash: string, search = ''): InviteLocation | null {
-  // A meeting link names its host in the path: `/chat/<room>/peer-…`.
+  // A meeting link names its host in the path: `/meetings/<room>/peer-…`.
   const meeting = parseMeetingPath(pathname);
   if (meeting) return { path: pathname.replace(/\/$/, ''), peerId: meeting.hostPeerId };
   if (isInvitePath(pathname)) {

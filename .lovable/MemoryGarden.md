@@ -2185,3 +2185,8 @@ After tending: every screen around a meeting carries the app's own menu, and ins
 Before tending: the caretaker asked for an Apps drawer in the main menu holding four things: a meeting room, the roleplay table, a calendar whose events count down the same for everyone, and a notepad nobody else can read. This reflection was written after reading the code and before changing it. No field measurement was taken.
 
 After tending: the four tiles stand below Chat, and Meet and Roleplay moved in among them. An event is a post like any other, with its hour counted from the clock everyone shares; notes are locked and stay where they were written. Boundary, stated plainly: this was tried in one browser at a time, desktop and phone sized, and the shared count was checked with a deliberately wrong clock in a test, not between two living devices; and notes do not follow their writer to another device.
+
+## December 25, 2026 — A plainer address
+Before tending: the caretaker asked for meetings to live at `/meetings`, since `/chat` already names something else in the menu. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: the door has a new sign, and the old one still leads through it to the same rooms. Boundary, stated plainly: a browser still running an older copy of the app does not know the new address until it refreshes.

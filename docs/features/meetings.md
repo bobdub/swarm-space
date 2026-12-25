@@ -4,7 +4,7 @@ A classic meeting room next to the Brain: video, screen sharing and chat, with n
 
 ## Using it
 
-- **Start:** open `/chat` (Apps → Create a Meeting Room in the menu), name a room and press Start meeting. Copy invite link gives `/chat/<room name>/<host peer id>`.
+- **Start:** open `/meetings` (Apps → Create a Meeting Room in the menu), name a room and press Start meeting. Copy invite link gives `/meetings/<room name>/<host peer id>`. Older `/chat/…` links open the same rooms.
 - **Join:** the link opens for anyone, signed in or not. It calls the host at once and shows a name field with Join with mic and Join without mic. A guest gets the app's ordinary guest identity.
 - **In the room:** Mic, Video and Share each ask the browser for permission only when pressed. A shared screen fills the stage with the sharer's camera in its bottom-right corner.
 - **Back to the app:** the app's menu is on every screen outside the room. In the room, the arrow beside the title goes back after asking, because it ends your call.
