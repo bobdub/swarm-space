@@ -2,7 +2,7 @@ import { useEffect, useState, useRef, useSyncExternalStore } from 'react';
 import { toast } from 'sonner';
 import type { Character } from '@/lib/roleplay/character';
 import { ROLEPLAY_ROOM_ID } from '@/lib/roleplay/roleplayPath';
-import { RoleplayTable, type TableView } from '@/lib/roleplay/roleplayTable';
+import { RoleplayTable, type TablePort, type TableView } from '@/lib/roleplay/roleplayTable';
 import { keep, loadKept, loadSaved, save } from '@/lib/roleplay/sessionSave';
 import { onRoomGame, onRoomPresenceRemoved, sendRoomGame } from '@/lib/streaming/webrtcSignalingBridge.standalone';
 import { networkNow } from '@/lib/time/networkClock';
@@ -12,11 +12,12 @@ const BEAT_MS = 10_000;
 const ASK_AGAIN_MS = [1_000, 4_000];
 
 /** This device's copy of the shared game, kept in step with the room while mounted. */
-export function useRoleplayTable(selfPeerId: string, userId: string, character: Character, peersInCall: string[]): { table: RoleplayTable; view: TableView } {
+export function useRoleplayTable(selfPeerId: string, userId: string, character: Character, peersInCall: string[], desk: Pick<TablePort, 'guest' | 'canPay' | 'award'> = {}): { table: RoleplayTable; view: TableView } {
   const [table] = useState(() => new RoleplayTable(selfPeerId, character, {
     broadcast: (message) => sendRoomGame(ROLEPLAY_ROOM_ID, message),
     sendTo: (peerId, message) => sendRoomGame(ROLEPLAY_ROOM_ID, message, peerId),
     now: networkNow,
+    ...desk,
   }, loadSaved('log', userId), loadKept('saves', userId)));
   const view = useSyncExternalStore(table.subscribe, table.getView);
 

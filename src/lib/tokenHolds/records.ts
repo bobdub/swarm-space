@@ -1,5 +1,5 @@
 /**
- * records — the signed notes behind bounties, airdrops and token drops.
+ * records — the signed notes behind bounties, airdrops, token drops and adventure vaults.
  *
  * A record only describes: the tokens themselves move in signed ledger
  * transfers (`holdLedger.ts`), and nothing counts before its lock is there.
@@ -63,8 +63,14 @@ export interface DropBody extends Base, Hold {
   dir: Vec3;
   lift: number;
 }
+/** A Dragon Master's adventure vault: the rewards for one Roleplay adventure, of any assets. */
+export interface VaultBody extends Base, Hold {
+  type: 'vault';
+  /** The hold's private key, sealed for the owner alone (`holdKeys.ts`). */
+  sealedKey: string;
+}
 
-export type RecordBody = BountyBody | AirdropBody | EntryBody | DeclineBody | CancelBody | DropBody;
+export type RecordBody = BountyBody | AirdropBody | EntryBody | DeclineBody | CancelBody | DropBody | VaultBody;
 export interface Signed { id: string; signerPublicKey: string; signature: string }
 export type Bounty = BountyBody & Signed;
 export type Airdrop = AirdropBody & Signed;
@@ -73,7 +79,8 @@ export type Entry = EntryBody & Signed;
 export type Decline = DeclineBody & Signed;
 export type Cancel = CancelBody & Signed;
 export type TokenDrop = DropBody & Signed;
-export type HoldRecord = AnyCampaign | Entry | Decline | Cancel | TokenDrop;
+export type AdventureVaultRecord = VaultBody & Signed;
+export type HoldRecord = AnyCampaign | Entry | Decline | Cancel | TokenDrop | AdventureVaultRecord;
 
 const text = (v: unknown, max: number): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
 const num = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
@@ -134,6 +141,9 @@ export function readBody(raw: unknown): RecordBody | null {
         assetId: r.assetId, ticker: r.ticker, amount: r.amount, world: r.world, dir: [r.dir[0], r.dir[1], r.dir[2]], lift: r.lift,
       };
     }
+    case 'vault':
+      if (!userId(r.holdId) || !text(r.holdPublicKey, 1024) || !text(r.sealedKey, 2048)) return null;
+      return { type: 'vault', ...base, holdId: r.holdId, holdPublicKey: r.holdPublicKey, sealedKey: r.sealedKey };
     default: return null;
   }
 }

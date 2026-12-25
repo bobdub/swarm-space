@@ -20,6 +20,10 @@
  * completed from whoever holds more of it. Saved games are copied to everyone
  * at the table; each player says which ones they hold, and asks for the rest.
  *
+ * A Dragon Master's own rewards (`vault`) join the squares' finds. The record
+ * only shows them: they are paid by the DM's device alone, which goes by its
+ * own ledger (`adventureVault.ts`), never by anything heard here.
+ *
  * This keeps honest players in step. It does not stop a modified app.
  */
 import { readCharacter, type Character } from './character';
@@ -30,6 +34,7 @@ import {
   gamePostText, joinTales, keepSave, MAX_PEOPLE, MAX_SAVES, newestPage, readPlaces, readSave, readSaves, readShares, readTale, taleMark, talePages, wantsSave,
   type SavedGame, type Shares,
 } from './savedGame';
+import { amountOf, microsOf, readPool, type Sum, type VaultAsset } from './vaultPool';
 import { isDirection, readFind, readSquare, rollSquare, sameSquare, squareOf, stepPlace, type Direction, type Find, type Square } from './squares';
 
 export type Phase = 'waiting' | 'live' | 'ended';
@@ -64,9 +69,11 @@ export interface GameState {
   dangers: Record<string, Danger>;
   /** Who rolled a 10 and waits for the DM, by peer id. */
   asks: Record<string, Ask>;
+  /** What the DM's vault still holds for this adventure. */
+  vault: VaultAsset[];
 }
 
-export interface Player { character: Character; spawn: Place }
+export interface Player { character: Character; spawn: Place; /** Plays without an account. */ guest?: true }
 
 export interface TableView {
   players: ReadonlyMap<string, Player>;
@@ -86,6 +93,12 @@ export interface TablePort {
   random?(): number;
   /** A whole number from 1 to `sides`. */
   roll?(sides: number): number;
+  /** This player has no account. */
+  guest?: boolean;
+  /** DM only: can this player be sent tokens? */
+  canPay?(peerId: string): boolean;
+  /** DM only: owe this player some of the vault, to be paid at once. False when it can't be noted down. */
+  award?(peerId: string, asset: string, micros: number): boolean;
 }
 
 /** A roll above this steps by itself; this one exactly is the DM's choice. */
@@ -93,6 +106,8 @@ const CHOICE_ROLL = 10;
 const MAX_LOG = 200;
 /** Own lines handed to a newcomer. */
 const MAX_LOG_SENT = 40;
+/** After winning from the vault a player's next squares hold ordinary finds for this long, so quick rolling can't drain it. */
+export const VAULT_REST_MS = 10_000;
 /** A dragged piece is sent this often at most. */
 const DRAG_SEND_MS = 140;
 /** Hidden tabs still speak about once a minute; quieter than this is gone. */
@@ -110,6 +125,7 @@ function readGame(raw: unknown): GameState | null {
     id: readText(g.id, 260), term: g.term as number, rev: g.rev as number, dm, since: g.since as number, phase: g.phase,
     endedAt: Number.isFinite(g.endedAt) ? g.endedAt as number : 0,
     places: readPlaces(g.places), shares: readShares(g.shares), dangers: readDangers(g.dangers), asks: readAsks(g.asks),
+    vault: readPool(g.vault),
   };
 }
 
@@ -151,6 +167,8 @@ export class RoleplayTable {
   private readonly liftedFrom = new Map<string, Square>();
   /** Saved games asked for, and when. */
   private readonly asked = new Map<string, { from: string; at: number }>();
+  /** When each player last won from the vault. */
+  private readonly wonAt = new Map<string, number>();
 
   constructor(
     readonly selfId: string,
@@ -162,7 +180,7 @@ export class RoleplayTable {
     const own = Array.isArray(savedLog)
       ? savedLog.map((e) => readEntry(e, selfId, port.now())).filter((e): e is LogEntry => !!e) : [];
     this.view = {
-      players: new Map([[selfId, { character, spawn: landingPlace([], port.random) }]]),
+      players: new Map([[selfId, { character, spawn: landingPlace([], port.random), ...(port.guest ? { guest: true as const } : {}) }]]),
       game: null,
       log: own.slice(-MAX_LOG),
       tale: [],
@@ -230,7 +248,8 @@ export class RoleplayTable {
     if (from === this.selfId || !raw || typeof raw !== 'object') return;
     const message = raw as Record<string, unknown>;
     if (this.view.players.has(from)) this.heardAt.set(from, this.port.now());
-    if (message.t === 'me') this.receiveMe(from, message);
+    if (message.t === 'peek') { if (this.isDm()) this.port.sendTo(from, this.me()); }
+    else if (message.t === 'me') this.receiveMe(from, message);
     else if (message.t === 'game') this.receiveGame(from, message.game);
     else if (message.t === 'log') {
       const entry = readEntry(message.entry, from, this.port.now());
@@ -304,15 +323,16 @@ export class RoleplayTable {
   }
 
   private receiveMe(from: string, message: Record<string, unknown>): void {
-    const raw = message.player as { character?: unknown; spawn?: unknown } | undefined;
+    const raw = message.player as { character?: unknown; spawn?: unknown; guest?: unknown } | undefined;
     const character = readCharacter(raw?.character);
     const spawn = readPlace(raw?.spawn);
     const known = this.view.players.has(from);
     if (!character || !spawn || (!known && this.view.players.size >= MAX_PEOPLE)) return;
     this.heardAt.set(from, this.port.now());
     const held = this.view.players.get(from);
-    if (JSON.stringify(held) !== JSON.stringify({ character, spawn })) {
-      this.set({ players: new Map(this.view.players).set(from, { character, spawn }) });
+    const player: Player = { character, spawn, ...(raw?.guest === true ? { guest: true } : {}) };
+    if (JSON.stringify(held) !== JSON.stringify(player)) {
+      this.set({ players: new Map(this.view.players).set(from, player) });
     }
     this.receiveGame(from, message.game);
     if (Array.isArray(message.log)) {
@@ -345,7 +365,9 @@ export class RoleplayTable {
     const next = readGame(raw);
     const held = this.view.game;
     if (!next || (held && !isNewer(next, held))) return;
-    if (held && from !== next.dm && from !== held.dm) return;
+    // A DM who reloaded may have sat down again before hearing of their own game.
+    const returning = !!held && held.dm === this.selfId && next.dm === this.selfId && !held.id && next.term > held.term;
+    if (held && !returning && from !== next.dm && from !== held.dm) return;
     // Lines told before the first game belong to it; those of a finished one do not follow into the next.
     this.set({ game: next, ...(held?.id && held.id !== next.id ? { tale: [] } : {}) });
   }
@@ -414,6 +436,15 @@ export class RoleplayTable {
     return true;
   }
 
+  /**
+   * Sit down on entering as a Dragon Master. `heard` is false while the room
+   * may still be about to say who sits there: taking the seat before that
+   * would set aside a game this player was running before a reload.
+   */
+  takeSeat(heard: boolean): void {
+    if (this.view.game || heard) this.claimDm();
+  }
+
   handDmTo(peerId: string): void {
     if (this.isDm() && peerId !== this.selfId && this.view.players.has(peerId)) this.seat(peerId);
   }
@@ -422,7 +453,7 @@ export class RoleplayTable {
     const held = this.view.game;
     this.liftedFrom.clear();
     this.setGame({
-      id: '', phase: 'waiting', endedAt: 0, places: {}, shares: {}, dangers: {}, asks: {}, ...held,
+      id: '', phase: 'waiting', endedAt: 0, places: {}, shares: {}, dangers: {}, asks: {}, ...held, vault: [],
       term: (held?.term ?? 0) + 1, rev: 0, dm, since: this.port.now(),
     });
   }
@@ -435,6 +466,19 @@ export class RoleplayTable {
   private change(part: Partial<Omit<GameState, 'term' | 'rev' | 'dm' | 'since'>>, send = true): void {
     const held = this.view.game;
     if (held && this.isDm()) this.setGame({ ...held, ...part, rev: held.rev + 1 }, send);
+  }
+
+  /** Show the room what the DM's vault holds. */
+  setVault(vault: VaultAsset[]): void {
+    const held = this.view.game;
+    if (held && this.isDm() && JSON.stringify(held.vault) !== JSON.stringify(vault)) this.change({ vault });
+  }
+
+  /** The summary once the vault is closed: what was won in this game, and what the DM took back. */
+  closeVault(back: Sum[]): void {
+    const won = Object.values(this.view.game?.shares ?? {}).flatMap(({ name, won }) =>
+      Object.values(won ?? {}).map((w) => ({ who: name, amount: amountOf(w.micros), ticker: w.ticker })));
+    if (this.isDm() && (won.length || back.length)) this.write({ kind: 'vault', won, back });
   }
 
   start(): void {
@@ -568,14 +612,26 @@ export class RoleplayTable {
   private setDown(peerId: string, from: Square, places: GameState['places'], asks: GameState['asks']): void {
     const square = squareOf(places[peerId]);
     if (this.view.game!.phase !== 'live' || sameSquare(from, square)) { this.change({ places, asks }); return; }
-    const find = rollSquare(this.port.roll ?? rollUpTo);
+    const find = this.rollFor(peerId);
     this.change({ places, asks, ...this.afterFind(peerId, square, find) });
     this.write({ kind: 'square', to: peerId, who: this.view.players.get(peerId)!.character.name, ...find });
   }
 
+  private rollFor(peerId: string): Find {
+    const roll = this.port.roll ?? rollUpTo;
+    const now = this.port.now();
+    const { vault } = this.view.game!;
+    const open = vault.length > 0 && !this.view.players.get(peerId)?.guest && now - (this.wonAt.get(peerId) ?? -Infinity) >= VAULT_REST_MS && !!this.port.canPay?.(peerId);
+    const find = rollSquare(roll, open ? vault : []);
+    if (find.found !== 'vault') return find;
+    if (!this.port.award?.(peerId, find.asset, microsOf(find.amount))) return { found: 'empty', amount: 0 };
+    this.wonAt.set(peerId, now);
+    return find;
+  }
+
   /** The record once a player has entered `square` and found this there. */
-  private afterFind(peerId: string, square: Square, find: Find): Pick<GameState, 'shares' | 'dangers'> {
-    const { shares, dangers } = this.view.game!;
+  private afterFind(peerId: string, square: Square, find: Find): Pick<GameState, 'shares' | 'dangers'> & Partial<Pick<GameState, 'vault'>> {
+    const { shares, dangers, vault } = this.view.game!;
     const { [peerId]: _behind, ...elsewhere } = dangers;
     const name = this.view.players.get(peerId)!.character.name;
     const { [peerId]: share = { name, found: {}, dangers: 0 }, ...rest } = shares;
@@ -587,7 +643,24 @@ export class RoleplayTable {
         dangers: { ...elsewhere, [peerId]: { level: find.amount, square, told: false } },
       };
     }
+    if (find.found === 'vault') {
+      const micros = microsOf(find.amount);
+      const won = { ...share.won, [find.asset]: { ticker: find.ticker, micros: (share.won?.[find.asset]?.micros ?? 0) + micros } };
+      return {
+        shares: { ...others, [peerId]: { ...share, name, won } },
+        dangers: elsewhere,
+        vault: vault.map((a) => (a.id === find.asset ? { ...a, left: a.left - micros } : a)),
+      };
+    }
     const found = { ...share.found, [find.found]: (share.found[find.found] ?? 0) + find.amount };
     return { shares: { ...others, [peerId]: { ...share, name, found } }, dangers: elsewhere };
   }
+}
+
+/** For someone not in the room yet: the name of `from` if this message shows them in the DM's seat, null if it shows they are not, undefined if it doesn't say. */
+export function seatedDm(from: string, raw: unknown): string | null | undefined {
+  const message = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  if (message.t !== 'me') return undefined;
+  const character = readCharacter((message.player as { character?: unknown } | undefined)?.character);
+  return character && readGame(message.game)?.dm === from ? character.name : null;
 }

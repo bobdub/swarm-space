@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import type { LogEntry } from '@/lib/roleplay/log';
 import { dangerText } from '@/lib/roleplay/savedGame';
 import { ARROWS } from '@/lib/roleplay/squares';
+import { amountText, sumsText } from '@/lib/roleplay/vaultPool';
 import { findText } from './entryText';
 
 const DEEDS = { start: 'started the game', end: 'ended the game', save: 'saved the game', resume: 'continued a saved game' } as const;
@@ -65,6 +66,16 @@ export function RoomLog({ log, selfId }: { log: readonly LogEntry[]; selfId: str
         }
         if (e.kind === 'ruling') {
           return <p key={e.id}><span className="font-medium">{who}</span> {e.moved ? `let ${e.who} move` : `kept ${e.who} in place`}</p>;
+        }
+        if (e.kind === 'vault') {
+          return (
+            <div key={e.id} className="rounded-lg bg-gold/10 px-3 py-2">
+              <p className="font-medium">The vault is closed</p>
+              {e.won.map((w, i) => <p key={i}>{w.who} won {amountText(w.amount, w.ticker)}</p>)}
+              {!e.won.length && <p>Nobody won anything from it.</p>}
+              <p className="text-foreground/70">{e.back.length ? `Back to ${e.name}: ${sumsText(e.back)}` : 'Nothing was left to give back.'}</p>
+            </div>
+          );
         }
         return <p key={e.id} className="text-gold">{who} {DEEDS[e.kind]}</p>;
       })}

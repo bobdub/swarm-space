@@ -531,6 +531,9 @@ export async function sweepAssetsToMaster(master: MergeIdentityRef, onStep?: (st
 
   // Only this account's key opens its bounties and airdrops, and it is about to retire.
   const locked = await (await import("../tokenHolds/holdActions")).lockedHolds(user.id);
+  if (locked.vaults > 0) {
+    throw new MergeBlockedError("This account still has rewards in its Roleplay adventure vault. Open Roleplay, choose Dragon Master, take them back, then try again. Nothing was moved.");
+  }
   if (locked.campaigns + locked.drops > 0) {
     throw new MergeBlockedError("This account still has tokens locked in bounties, airdrops or drops. Cancel its bounties, wait for its airdrops to end and reclaim what is left on its Market page, take back its drops in the Builder's Drops tab, then try again. Nothing was moved.");
   }

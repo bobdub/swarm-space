@@ -2,10 +2,12 @@
  * The squares of the hologram, and what a piece finds on entering one.
  *
  * Two rolls: the first picks one of six finds, each as likely as the others,
- * and the second says how much of it (or how dangerous it is).
+ * and the second says how much of it (or how dangerous it is). The Dragon
+ * Master's own rewards join the first roll, each by its weight (`vaultPool.ts`).
  */
 import { rollUpTo } from './dice';
 import { toPlace, type Place } from './globe';
+import { amountOf, payoutOf, PLAIN_WEIGHT, weightOf, type VaultAsset } from './vaultPool';
 
 /** The board's lines are drawn from these, so a square is what the players see. */
 export const SQUARE_ROWS = 9;
@@ -70,19 +72,36 @@ export const MAX_DANGER = 100;
 
 export type Find =
   | { found: 'danger' | Reward; amount: number }
-  | { found: 'empty'; amount: 0 };
+  | { found: 'empty'; amount: 0 }
+  /** `amount` of the asset `asset`, from the Dragon Master's vault. */
+  | { found: 'vault'; amount: number; asset: string; ticker: string };
 
 const FIRST_ROLL = ['danger', ...REWARD_IDS, 'empty'] as const;
 
 const highest = (found: 'danger' | Reward): number => (found === 'danger' ? MAX_DANGER : REWARDS[found].max);
 
 /** `roll(n)` gives a whole number from 1 to n. */
-export function rollSquare(roll: (sides: number) => number = rollUpTo): Find {
-  const found = FIRST_ROLL[roll(FIRST_ROLL.length) - 1];
+export function rollSquare(roll: (sides: number) => number = rollUpTo, vault: readonly VaultAsset[] = []): Find {
+  const rewards = vault.filter((a) => weightOf(a) > 0);
+  let first: number;
+  if (rewards.length) {
+    let value = roll(FIRST_ROLL.length * PLAIN_WEIGHT + rewards.reduce((sum, a) => sum + weightOf(a), 0));
+    for (const asset of rewards) {
+      if (value <= weightOf(asset)) return { found: 'vault', amount: amountOf(payoutOf(asset, roll(100))), asset: asset.id, ticker: asset.ticker };
+      value -= weightOf(asset);
+    }
+    first = Math.ceil(value / PLAIN_WEIGHT);
+  } else first = roll(FIRST_ROLL.length);
+  const found = FIRST_ROLL[first - 1];
   return found === 'empty' ? { found, amount: 0 } : { found, amount: roll(highest(found)) };
 }
 
-export function readFind(found: unknown, amount: unknown): Find | null {
+/** How likely `asset` is to be on the next square, 0 to 1. */
+export function chanceOf(asset: VaultAsset, vault: readonly VaultAsset[]): number {
+  return weightOf(asset) / (FIRST_ROLL.length * PLAIN_WEIGHT + vault.reduce((sum, a) => sum + weightOf(a), 0));
+}
+
+export function readFind(found: unknown, amount: unknown): Exclude<Find, { found: 'vault' }> | null {
   if (found === 'empty') return { found, amount: 0 };
   if (found !== 'danger' && !REWARD_IDS.includes(found as Reward)) return null;
   const kind = found as 'danger' | Reward;

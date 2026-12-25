@@ -4,11 +4,12 @@ A tabletop game page at `/roleplay`: make a character, then play on a shared 3D 
 
 ## Using it
 
-- **Character:** a name, one of six styles, and exactly 10 points across Charisma, Strength, Stealth, Perception, Agility and Magic. A guest's character name becomes their guest name. A member's account name never changes.
+- **Character:** a name, one of six styles, and exactly 10 points across Charisma, Strength, Stealth, Perception, Agility and Magic. The seventh style, **Dragon Master**, needs only a name: entering with it takes the DM's seat. While somebody in the room holds the seat, its card is off and says who. A guest's character name becomes their guest name. A member's account name never changes.
 - **Entering** joins the one shared room and its call. The microphone comes on unless the switch on the setup screen is off.
 - **Dragon-Master (DM):** anyone may take the seat while it is empty. The DM starts and ends the game, posts the story, drags pieces (or taps a piece, then a spot), and can hand the seat to another player from that player's card.
 - **Die:** one d20. A player taps an arrow (up, down, left, right) and the die rolls; every roll goes to the room log. While a game is on and someone is DM: **11–20** steps one square that way, **10** waits for the DM to choose **Move** or **Stay**, **1–9** stays. Left and right go round the globe; the up arrow rests on the top row, and the down arrow on the bottom one.
 - **Squares:** while a game is on, a piece that arrives on another square, by its own roll or by the DM's hand, rolls for what is there. The first roll picks one of six, each as likely: Danger, Gold, DragonShards, Blueberry Tobacco, Skeleton Key or an empty square. The second gives the amount: danger 1–100, Gold 1–50, DragonShards 1–25, Blueberry Tobacco 1–10, Skeleton Key 1–5. A drag rolls only where it ends.
+- **Vault:** a DM with an account can add rewards from their wallet, on the character screen or in the game's Vault tab: SWARM, Credits, MintMe, deposited ETH, imported tokens and creator tokens, up to six kinds. Everyone sees what is left and how often it turns up. A win is paid at once. Ending the game, or handing the seat on, brings the rest back, and the log sums up who won what.
 - **Danger:** the square turns red with its level until the piece moves on, and the DM is asked to tell the scene (or skip it). A waiting 10 comes first: until it is answered, the danger prompt stays back and no scene can be posted.
 - **Items:** finds go into the player's items by themselves. Players may add their own and count any of them up or down. Each game has its own list, kept in this browser; a new game starts with an empty one.
 - **Save game:** the DM saves, and every player's browser gets a copy, latecomers too. Whoever is DM next time can pick it under **Saved games** while no game is on, and carries on with the story, the finds and the places. A browser keeps the ten newest.
@@ -25,6 +26,8 @@ A tabletop game page at `/roleplay`: make a character, then play on a shared 3D 
 | Squares and their finds | `squares.ts` |
 | Log lines, the story, saved games and the post's text | `log.ts`, `savedGame.ts`, `gamePost.ts` |
 | A player's items per game | `items.ts`, `bag.ts`, `src/hooks/useBag.ts` |
+| The vault | `vaultPool.ts`, `adventureVault.ts`, `src/hooks/useAdventureVault.ts` |
+| Who sits as DM, seen from the character screen | `src/hooks/useDmSeat.ts` |
 | Table joined to the room | `src/hooks/useRoleplayTable.ts` |
 | Screens | `src/components/roleplay/` |
 
@@ -40,7 +43,28 @@ The hologram draws only when something changes, plus a slow drift of its rings (
 
 On a screen 700 px tall or less (the `short:` variant in `tailwind.config.ts`) the die and its arrows sit in one row, so the log and the items keep room to scroll.
 
+## The vault
+
+| | Tokens | Credits |
+| --- | --- | --- |
+| Stored | Locked in a hold (`docs/features/token-holds.md`), whose key only the DM can open | Noted down on the DM's device; they stay in the wallet |
+| Won | A signed transfer from the hold to the winner | An ordinary Credits transfer from the DM |
+| Ended | A signed transfer of the rest back to the DM | The note is dropped |
+
+Files: `vaultPool.ts` (odds and amounts), `adventureVault.ts` (storing, paying, taking back), `VaultPanel.tsx`.
+
+- **Odds:** each ordinary find has weight 100. A reward has the percentage of it that is left, at least 25 until the last of it is won. An empty one is out of the roll.
+- **Amount:** a second roll of 1 to 100 pays 1% of what was stored (up to 60), 3% (to 85), 10% (to 97) or 25%, never more than is left.
+- **Paying:** a win is written down on the DM's device before it is sent. A locked wallet or a reload delays it; it is tried again every 15 seconds while the Roleplay page is open, and never sent twice. Credits also keep to the usual five transfers a minute.
+- **Who can win:** players with an account, connected directly to the DM, whose account that link has proved. Guests, the DM and anyone else get ordinary finds. After a win a player's next squares are ordinary for 10 seconds.
+- **Who can pay:** only the DM's own device, by its own ledger. The `vault` in the game record is for show.
+- A DM who leaves without ending the game keeps the vault. It waits on the character screen, under Dragon Master or any other style.
+
 ## Limits
+
+- MintMe, ETH and imported tokens move on the app's own ledger, like tips. The coins themselves stay in the depositor's address on their own network.
+- A changed app could fake its die and so reach more squares, and with them more of the vault. The 10 seconds slow that down.
+- An app from before the Dragon Master style does not see a player who uses it.
 
 - There is one room for everybody, open to anyone who visits the page. There are no private tables, and no way to remove a player.
 - The rules keep honest players in step. They do not stop someone who runs a modified app, who could fake a roll or take the DM's seat.

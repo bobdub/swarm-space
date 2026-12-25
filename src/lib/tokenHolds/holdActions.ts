@@ -1,5 +1,5 @@
 /**
- * holdActions — everything a person does with bounties, airdrops and drops.
+ * holdActions — everything a person does with bounties, airdrops, drops and adventure vaults.
  *
  * Locking sends the whole amount from the wallet to a hold as an ordinary
  * signed transfer. Bounties and airdrops are paid by the creator's device,
@@ -7,30 +7,33 @@
  * so its finder signs the transfer: it can be made only once, because the
  * ledger never lets a hold spend more than it has.
  *
- * All of it needs an open link to a peer, so what is claimed is seen.
+ * All but an adventure vault needs an open link to a peer, so what is claimed
+ * is seen. Only its owner can move anything out of a vault.
  */
+import { formatUnits } from 'ethers';
 import { CHAIN_ID } from "@/lib/blockchain/network";
 import { getCachedPrivateKey, getCurrentUser } from '@/lib/auth';
 import { getSwarmChain } from '@/lib/blockchain/chain';
 import type { SwarmTransaction } from '@/lib/blockchain/types';
-import { creatorTipAssetId, creatorTokenUnits } from '@/lib/blockchain/wallets/creatorTokenTips';
+import { CREATOR_TOKEN_DECIMALS, creatorTipAssetId, creatorTokenUnits } from '@/lib/blockchain/wallets/creatorTokenTips';
 import { nativeWalletAddress } from '@/lib/blockchain/wallets/nativeAddress';
 import { signWalletTip } from '@/lib/blockchain/wallets/tipSignature';
 import { broadcastTip, getWalletTipAssets, receiveWalletTip, sendWalletTip, type TipAsset } from '@/lib/blockchain/wallets/walletTips';
 import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
 import { isGuestUser } from '@/lib/preview/guestAccess';
+import { MICROS } from '@/lib/roleplay/vaultPool';
 import { networkNow } from '@/lib/time/networkClock';
 import { networkIso } from '@/lib/time/networkStamp';
 import { isOnlinePlay } from '@/lib/world/playMode';
 import { makeHoldKey, openHoldKey, sealHoldKey, type HoldKey } from './holdKeys';
 import {
   activeBounties, airdropEnded, airdropsOf, campaignView, canReclaim, dropView, isAirdropOpen, isBountyOpen, isDropOpen, lostClaims,
-  holdStepOf, owedClaims, pendingEntries, type CampaignView, type HoldStep,
+  holdStepOf, owedClaims, pendingEntries, vaultHoldings, type CampaignView, type HoldStep, type VaultHolding,
 } from './holdLedger';
-import { MAX_TRIES, acceptRecords, entriesOf, getHoldRecord, hydrateHolds, listCampaigns, listDrops, notifyHolds, removeRecords } from './holdStore';
+import { MAX_TRIES, acceptRecords, entriesOf, getHoldRecord, hydrateHolds, listCampaigns, listDrops, listVaults, notifyHolds, removeRecords } from './holdStore';
 import {
   MAX_ACTIVE_BOUNTIES, poolTotal, signRecord,
-  type Airdrop, type AnyCampaign, type Bounty, type DropBody, type Entry, type RecordBody, type Signer, type TokenDrop,
+  type AdventureVaultRecord, type Airdrop, type AnyCampaign, type Bounty, type DropBody, type Entry, type RecordBody, type Signer, type TokenDrop,
 } from './records';
 
 /** Most drops one player may have lying about. */
@@ -39,10 +42,10 @@ export const GAME_DAY_MS = GAME_DAY_SECONDS * 1000;
 
 export interface CreatorTokenRef { tokenId: string; ticker: string }
 
-async function member(action: string): Promise<Signer> {
+async function member(action: string, alone = false): Promise<Signer> {
   const user = getCurrentUser();
   if (!user?.publicKey || isGuestUser(user)) throw new Error(`Sign in to ${action}.`);
-  if (!isOnlinePlay()) throw new Error(`Connect to a peer to ${action}. Nothing was moved.`);
+  if (!alone && !isOnlinePlay()) throw new Error(`Connect to a peer to ${action}. Nothing was moved.`);
   const privateKey = await getCachedPrivateKey();
   if (!privateKey) throw new Error('Your wallet is locked. Sign in again to unlock it.');
   await Promise.all([hydrateHolds(), getSwarmChain().whenReady()]);
@@ -241,6 +244,82 @@ export async function settleAirdrops(): Promise<void> {
   });
 }
 
+// ── Adventure vaults ────────────────────────────────────────────────────
+
+/**
+ * `micros` of an asset as a transfer out of a hold names it: like the transfer
+ * that brought it in, with exact token units where the asset has them. A
+ * wallet's own rounding may leave a hold a few units short of a round amount,
+ * so the last payout takes what is there.
+ */
+function outOf({ lock, units: there }: VaultHolding, micros: number, holdId: string): { amount: number; tokenId?: string; assetMeta: Record<string, unknown> } {
+  const { assetId, ticker, creatorUserId, currency, decimals, amountUnits, tipFormat } = lock.meta ?? {};
+  const assetMeta: Record<string, unknown> = {
+    assetId, ticker, creatorUserId,
+    ...(currency !== undefined ? { currency } : {}),
+    ...(decimals !== undefined ? { decimals } : {}),
+    ...(tipFormat !== undefined ? { tipFormat, weight: 'hollow' } : {}),
+    ...(lock.tokenId ? { openingUnits: '0' } : {}),
+  };
+  if (amountUnits === undefined) return { amount: Math.min(micros / MICROS, getSwarmChain().getSpendableBalance(holdId)), assetMeta };
+  const places = lock.tokenId ? CREATOR_TOKEN_DECIMALS : Number(decimals ?? 18);
+  const wanted = BigInt(micros) * 10n ** BigInt(places) / BigInt(MICROS);
+  const units = wanted < there ? wanted : there;
+  return { amount: Number(formatUnits(units, places)), tokenId: lock.tokenId, assetMeta: { ...assetMeta, amountUnits: units.toString() } };
+}
+
+/** Lock `amount` in the vault, or in a new one when there is none yet. */
+export function storeInVault(vault: AdventureVaultRecord | null, assetId: string, amount: number): Promise<AdventureVaultRecord> {
+  return inTurn(async () => {
+    const who = await member('store rewards', true);
+    if (vault) {
+      if (vault.ownerId !== who.id) throw new Error('Only its Dragon Master can do this.');
+      await sendWalletTip({ recipient: '', assetId, amount, intent: 'transfer', hold: { id: vault.holdId, ref: vault.id } });
+      notifyHolds();
+      return vault;
+    }
+    const hold = await makeHoldKey();
+    return await lockInto({
+      type: 'vault', ownerId: who.id, createdAt: networkNow(), holdId: hold.id, holdPublicKey: hold.publicKey,
+      sealedKey: await sealHoldKey(hold, who.privateKey),
+    }, who, assetId, amount) as AdventureVaultRecord;
+  });
+}
+
+/** Send some of the vault to a winner. The same `id` never pays twice. */
+export function payFromVault(vault: AdventureVaultRecord, p: { id: string; nonce: number; to: string; assetId: string; micros: number }): Promise<void> {
+  return inTurn(async () => {
+    const who = await member('pay from the vault', true);
+    const held = vaultHoldings(getSwarmChain(), vault).find((h) => h.assetId === p.assetId);
+    if (!held) throw new Error('The vault holds none of this.');
+    const out = outOf(held, p.micros, vault.holdId);
+    await payOut({
+      hold: await openHoldKey(vault, who.privateKey), ref: vault.id, step: 'pay', to: p.to,
+      id: `vault:${vault.id}:${p.id}`, nonce: p.nonce, message: 'Won in a Roleplay adventure',
+      ...out, assetMeta: { ...out.assetMeta, holdOwner: vault.ownerId },
+    });
+  });
+}
+
+/** Bring what is left of the vault back to its owner's wallet, except what is still owed to winners (micros, by asset). */
+export function emptyVault(vault: AdventureVaultRecord, owed: Readonly<Record<string, number>> = {}): Promise<Array<{ assetId: string; ticker: string; micros: number }>> {
+  return inTurn(async () => {
+    const who = await member('empty the vault', true);
+    const back: Array<{ assetId: string; ticker: string; micros: number }> = [];
+    let hold: HoldKey | null = null;
+    for (const h of vaultHoldings(getSwarmChain(), vault)) {
+      const micros = h.left - (owed[h.assetId] ?? 0);
+      if (micros <= 0) continue;
+      hold ??= await openHoldKey(vault, who.privateKey);
+      await payOut({
+        hold, ref: vault.id, step: 'reclaim', to: who.id, id: `vault:${vault.id}:${crypto.randomUUID()}`, nonce: Date.now(), ...outOf(h, micros, vault.holdId),
+      });
+      back.push({ assetId: h.assetId, ticker: h.ticker, micros });
+    }
+    return back;
+  });
+}
+
 // ── Drops in the world ──────────────────────────────────────────────────
 
 /** What can be dropped: every asset with a balance that the ledger can move. Credits have no ledger to lock them on. */
@@ -302,11 +381,12 @@ export function dropLostClaims(): TokenDrop[] {
 }
 
 /** Tokens of this account still locked in holds, and drops it picked up or took back that no block holds yet. */
-export async function lockedHolds(userId: string): Promise<{ campaigns: number; drops: number; claims: number }> {
+export async function lockedHolds(userId: string): Promise<{ campaigns: number; drops: number; vaults: number; claims: number }> {
   await Promise.all([hydrateHolds(), getSwarmChain().whenReady()]);
   return {
     campaigns: listCampaigns().filter((c) => c.ownerId === userId && viewOf(c).left > 0).length,
     drops: openDrops(userId).length,
+    vaults: listVaults(userId).filter((v) => vaultHoldings(getSwarmChain(), v).some((h) => h.left > 0)).length,
     claims: getSwarmChain().getPendingTransactions().filter((tx) => tx.to === userId && holdStepOf(tx) === 'claim').length,
   };
 }

@@ -54,7 +54,7 @@ export async function notifyTipReceived(tx: SwarmTransaction, userId: string): P
   // Paid out of a hold: a drop is picked up and leftovers are taken back by hand, so only the rest is news.
   const step = holdStepOf(tx);
   if (step === "claim" || step === "reclaim") return false;
-  const payer = step === "pay" ? String(tx.meta?.creatorUserId) : tx.from;
+  const payer = step === "pay" ? String(tx.meta?.holdOwner ?? tx.meta?.creatorUserId) : tx.from;
   const id = tipNoticeId(tx.id);
   if (await get("notifications", id)) return false;
   const name = await senderName(payer);
@@ -64,7 +64,7 @@ export async function notifyTipReceived(tx: SwarmTransaction, userId: string): P
   await put("notifications", {
     id, userId, type: "wallet_deposit", triggeredBy: payer, triggeredByName: name,
     title: `+${amount} ${ticker}`,
-    content: step === "pay" ? (message ? `${name} accepted your bounty submission${message}` : `Airdrop from ${name}`)
+    content: typeof tx.meta?.holdOwner === "string" ? `Won in ${name}'s Roleplay adventure` : step === "pay" ? (message ? `${name} accepted your bounty submission${message}` : `Airdrop from ${name}`)
       : `${kind === "transfer" ? "Transfer" : "Tip"} from ${name}${message}`,
     link: "/wallet", linkLabel: "Open wallet", read: false, createdAt: new Date().toISOString(),
   } satisfies Notification);

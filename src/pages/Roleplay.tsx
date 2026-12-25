@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ComponentProps } from 'react';
 import { Loader2 } from 'lucide-react';
 import { CharacterSetup } from '@/components/roleplay/CharacterSetup';
 import { RoleplayGame } from '@/components/roleplay/RoleplayGame';
 import { Button } from '@/components/ui/button';
 import { useP2PContext } from '@/contexts/P2PContext';
+import { useAdventureVault } from '@/hooks/useAdventureVault';
+import { useDmSeat } from '@/hooks/useDmSeat';
+import type { UserMeta } from '@/lib/auth';
 import { useAuthReady } from '@/hooks/useAuthReady';
 import { ensureGuestIdentity, isGuestUser, setGuestName } from '@/lib/preview/guestMode';
 import { readCharacter, type Character } from '@/lib/roleplay/character';
@@ -50,8 +53,9 @@ export default function Roleplay() {
 
   const guest = isGuestUser(user);
   return (
-    <CharacterSetup
+    <Setup
       key={user.id}
+      user={user}
       saved={readCharacter(loadSaved('character', user.id))}
       suggestedName={guest ? user.guestName ?? '' : user.username}
       accountName={guest ? null : user.username}
@@ -64,4 +68,8 @@ export default function Roleplay() {
       }}
     />
   );
+}
+
+function Setup({ user, ...form }: { user: UserMeta } & Omit<ComponentProps<typeof CharacterSetup>, 'seatedDm' | 'vault' | 'userId'>) {
+  return <CharacterSetup {...form} seatedDm={useDmSeat()} vault={useAdventureVault(user)} userId={user.id} />;
 }
