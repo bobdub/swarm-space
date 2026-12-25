@@ -625,10 +625,13 @@ export class WebRTCManager {
     // Its upfront audio/video transceivers survive a rollback without a mid,
     // and stopping them leaves them pending forever, so the browser raised
     // negotiationneeded after every answer: an offer/answer loop for the
-    // life of the call. Answer from a fresh connection instead.
+    // life of the call. Answer from a fresh connection instead. The same goes
+    // while our offer is still being made and signaling reads 'stable'.
     const firstGlare = this.connections.get(meshPeerId);
+    const offeringFirst = firstGlare?.signalingState === 'have-local-offer'
+      || (firstGlare?.signalingState === 'stable' && !!this.makingOffer.get(meshPeerId) && !this.applyingRemoteOffer.has(meshPeerId));
     if (firstGlare && !firstGlare.currentRemoteDescription && !firstGlare.currentLocalDescription
-        && firstGlare.signalingState === 'have-local-offer' && this.isPolite(meshPeerId)) {
+        && offeringFirst && this.isPolite(meshPeerId)) {
       const queued = this.pendingCandidates.get(meshPeerId);
       this.removePeer(meshPeerId);
       if (queued) this.pendingCandidates.set(meshPeerId, queued);
