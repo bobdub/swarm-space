@@ -99,6 +99,14 @@ export const isBountyOpen = (v: CampaignView<Bounty>) => v.funded && v.cancelled
 /** Submissions waiting for the creator. */
 export const pendingEntries = (v: CampaignView) => v.entries.filter((e) => !v.paid.has(e.ownerId) && !v.declined.has(e.id));
 
+/** How one person stands with a bounty: paid, waiting for review, declined at the last try, or not in it. */
+export function standingOf(v: CampaignView, userId: string): 'paid' | 'waiting' | 'declined' | 'none' {
+  if (v.paid.has(userId)) return 'paid';
+  const mine = v.entries.find((e) => e.ownerId === userId);
+  if (!mine) return 'none';
+  return v.declined.has(mine.id) ? 'declined' : 'waiting';
+}
+
 /** Places nobody has claimed yet; a claim holds its place before it is paid. */
 export function airdropPlacesLeft(v: CampaignView<Airdrop>): number {
   return Math.max(0, v.campaign.slots - new Set([...v.paid, ...v.entries.map((e) => e.ownerId)]).size);

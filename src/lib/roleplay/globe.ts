@@ -11,7 +11,10 @@ const round = (n: number) => Math.round(n * 1e4) / 1e4;
 
 export function toPlace(x: number, y: number, z: number): Place | null {
   const length = Math.hypot(x, y, z);
-  return Number.isFinite(length) && length > 1e-6 ? [round(x / length), round(y / length), round(z / length)] : null;
+  if (!Number.isFinite(length) || length <= 1e-6) return null;
+  // A place already rounded is a hair off unit length. Scaling it again would move it, and devices would disagree.
+  const scale = Math.abs(length - 1) <= 1e-4 ? 1 : length;
+  return [round(x / scale), round(y / scale), round(z / scale)];
 }
 
 export function readPlace(raw: unknown): Place | null {

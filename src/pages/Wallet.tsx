@@ -65,6 +65,7 @@ import {
 import { getFeatureFlags } from "@/config/featureFlags";
 import { NFTCard } from "@/components/wallet/NFTCard";
 import { MiningPanel } from "@/components/wallet/MiningPanel";
+import { useAnnounce } from "@/hooks/useAnnounce";
 import { useMeshMining } from "@/hooks/useMeshMining";
 import { getDeployPricing, type DeployPricing } from "@/lib/blockchain/deployPricing";
 
@@ -352,11 +353,12 @@ export default function Wallet() {
     toast.info("Connect to SWARM Mesh first. Mining requires peer consensus.");
   };
 
+  const announce = useAnnounce();
   const handleDeployToken = async () => {
     if (!user || deployBusy) return;
     setDeployBusy(true);
     try {
-      await deployProfileToken({
+      const { token } = await deployProfileToken({
         userId: user.id,
         name: tokenName,
         ticker: tokenTicker.toUpperCase(),
@@ -364,6 +366,7 @@ export default function Wallet() {
         paymentAsset: deploymentPayment,
       });
       toast.success(`Creator token ${tokenTicker} deployed!`);
+      void announce({ kind: "token", token });
       setDeployDialogOpen(false);
       setTokenName("");
       setTokenTicker("");
