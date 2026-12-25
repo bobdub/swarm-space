@@ -528,6 +528,12 @@ export async function sweepAssetsToMaster(master: MergeIdentityRef, onStep?: (st
     throw new MergeBlockedError(`This account's ${names} deposit has not synced to a peer yet, so it cannot be tipped to the master. Keep both devices connected for a minute and try again. Nothing was moved.`);
   }
 
+  // Only this account's key opens its bounties and airdrops, and it is about to retire.
+  const locked = await (await import("../tokenHolds/holdActions")).lockedHolds(user.id);
+  if (locked.campaigns + locked.drops > 0) {
+    throw new MergeBlockedError("This account still has tokens locked in bounties, airdrops or drops. Cancel its bounties, wait for its airdrops to end and reclaim what is left on its Market page, take back its drops in the Builder's Drops tab, then try again. Nothing was moved.");
+  }
+
   onStep?.("Checking MINTME on the MintMe network");
   const onChain = await moveOnChainMintMe(user.id, master.coldAddress);
 

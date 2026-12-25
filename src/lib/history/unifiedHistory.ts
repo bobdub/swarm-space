@@ -10,6 +10,7 @@
 import type { CreditTransaction } from "@/types";
 import type { SwarmTransaction } from "@/lib/blockchain/types";
 import { isNativeVaultSale, nativeCoinAmount, nativeVaultMove } from "@/lib/blockchain/nativeVaultTrades";
+import { holdStepOf, type HoldStep } from "@/lib/tokenHolds/holdLedger";
 import { NATIVE_MINTME_CUSTODY } from "@/lib/blockchain/wallets/nativeMintmeLedger";
 
 export const CREDITS_ASSET = "CREDITS";
@@ -225,7 +226,14 @@ const CHAIN_LABELS: Record<string, string> = {
   creator_token_sell: "Creator token sell",
 };
 
+/** Tokens set aside for a bounty, an airdrop or a drop, and paid out of there. */
+const HOLD_LABELS: Record<HoldStep, string> = {
+  lock: "Tokens locked", pay: "Bounty or airdrop", claim: "Drop picked up", reclaim: "Locked tokens returned",
+};
+
 function chainLabel(tx: SwarmTransaction, direction: HistoryDirection): string {
+  const step = holdStepOf(tx);
+  if (step) return HOLD_LABELS[step];
   if (tx.type === "wallet_tip") {
     const transfer = tx.meta?.intent === "transfer";
     if (direction === "in") return transfer ? "Transfer received" : "Tip received";

@@ -13,6 +13,7 @@ import { isNativeMintMeTip } from "./nativeMintmeLedger";
 import { isCustomTokenTip } from "../deposits/customTokenTips";
 import { isCreatorTokenTip } from "./creatorTokenTips";
 import { isNativeEthTip } from "./nativeEth";
+import { holdStepOf } from "@/lib/tokenHolds/holdLedger";
 import { roarForNotification } from "@/lib/notificationRoar";
 
 const SINCE_KEY = (uid: string) => `swarm-tip-notices-since:${uid}`;
@@ -49,21 +50,26 @@ export async function notifyTipReceived(tx: SwarmTransaction, userId: string): P
   if (tx.type !== "wallet_tip" || tx.to !== userId || tx.from === userId) return false;
   const ticker = tickerOf(tx);
   if (!ticker) return false;
+  // Paid out of a hold: a drop is picked up and leftovers are taken back by hand, so only the rest is news.
+  const step = holdStepOf(tx);
+  if (step === "claim" || step === "reclaim") return false;
+  const payer = step === "pay" ? String(tx.meta?.creatorUserId) : tx.from;
   const id = tipNoticeId(tx.id);
   if (await get("notifications", id)) return false;
-  const name = await senderName(tx.from);
+  const name = await senderName(payer);
   const kind = tx.meta?.intent === "transfer" ? "transfer" : "tip";
   const message = typeof tx.meta?.message === "string" && tx.meta.message.trim() ? ` · "${tx.meta.message.trim().slice(0, 140)}"` : "";
   const amount = Number(tx.amount).toLocaleString(undefined, { maximumFractionDigits: 8 });
   await put("notifications", {
-    id, userId, type: "wallet_deposit", triggeredBy: tx.from, triggeredByName: name,
+    id, userId, type: "wallet_deposit", triggeredBy: payer, triggeredByName: name,
     title: `+${amount} ${ticker}`,
-    content: `${kind === "transfer" ? "Transfer" : "Tip"} from ${name}${message}`,
+    content: step === "pay" ? (message ? `${name} accepted your bounty submission${message}` : `Airdrop from ${name}`)
+      : `${kind === "transfer" ? "Transfer" : "Tip"} from ${name}${message}`,
     link: "/wallet", linkLabel: "Open wallet", read: false, createdAt: new Date().toISOString(),
   } satisfies Notification);
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("notifications-updated", { detail: { userId } }));
-    try { roarForNotification({ type: "wallet_deposit", userId, triggeredBy: tx.from }); } catch { /* sound is best-effort */ }
+    try { roarForNotification({ type: "wallet_deposit", userId, triggeredBy: payer }); } catch { /* sound is best-effort */ }
   }
   return true;
 }
