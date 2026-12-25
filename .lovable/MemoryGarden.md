@@ -2221,6 +2221,11 @@ Before tending: the caretaker was glad that new apps now connect, and asked that
 
 After tending: a build with no name is Dev-Space, with its own first block, its own shelf in the browser and its own voice on the mesh. Swarm-Space keeps its first block and every name it had. The two still meet to talk, and politely decline each other's ledgers. Boundary, stated plainly: this was checked by tests and one headless browser, not between living devices; and much of the wallet's wording still says SWARM on other chains, with a note at the top to explain.
 
+## December 25, 2026 — A nose for the bee shaman
+Before tending: the caretaker noticed that Dan, the lil bee shaman aboard The Raven, had no nose. This reflection was written after looking at his portrait and before the change was finished. No field measurement was taken.
+
+After tending: the caretaker then held up the portrait itself, so the whole mask was made again after it: a wide streaked crest, a black heart, dotted bug eyes and a long banded nose, over an open purple jacket. He can smell the flower he looks after. Boundary, stated plainly: he was looked at on his own in a rendered picture, not aboard the flying ship.
+
 ## December 25, 2026 — A stone in the riverbed
 Before tending: the caretaker read a block from the living chain and asked that it be set in place, so the shared history could not be quietly swapped for another. This reflection was written after reading the code and after most of the change was made. No field measurement was taken.
 
