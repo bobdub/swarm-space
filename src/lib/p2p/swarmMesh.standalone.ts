@@ -3146,6 +3146,23 @@ export class StandaloneSwarmMesh {
     return this.dialViaBus(remotePeerId);
   }
 
+  /**
+   * A room member we cannot reach is knocking, or another member still sees
+   * them: they are online now, so old failures must not hold the dial back.
+   * Still one dial at a time, within the Auto-connect switch and dial budget.
+   */
+  punchRoomPeer(remotePeerId: string): boolean {
+    remotePeerId = remotePeerId.trim();
+    if (!remotePeerId || this.connections.has(remotePeerId) || this.isDialPending(remotePeerId)) return false;
+    this.restorePeerEligibility(remotePeerId);
+    return this.registerPeerConnection(remotePeerId);
+  }
+
+  /** Smoothed round trip of the open channel's own ping, null before the first pong. */
+  getPeerRttMs(peerId: string): number | null {
+    return this.peerData.get(peerId)?.avgRttMs ?? null;
+  }
+
   disconnectPeer(remotePeerId: string): void {
     const conn = this.connections.get(remotePeerId);
     if (conn) {

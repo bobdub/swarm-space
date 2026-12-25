@@ -16,7 +16,7 @@
 
 import { CHAT_WIRE_MAX_LENGTH } from '@/lib/chat/chatLimits';
 import { BRAIN_ROOM_ID, isNetworkChatRoom } from '@/lib/chat/networkChatRoom';
-import { causalNow, observeCausalTimestamp, reconcileLiveTimestamp, syncNetworkClock } from '@/lib/time/networkClock';
+import { causalNow, networkNow, observeCausalTimestamp, reconcileLiveTimestamp, syncNetworkClock } from '@/lib/time/networkClock';
 import { causalOrder } from '@/lib/chat/chatOrder';
 import {
   isRoomGraphPeerPresent,
@@ -27,6 +27,7 @@ import {
   onRoomInboxSignal,
   sendRoomInboxSignal,
 } from './roomGraph';
+import { OPEN_HORIZON_MS, RoomDirectWeb, type RoomLinkInfo, type RoomLinkState } from './roomDirectWeb';
 
 // ── Types ──────────────────────────────────────────────────────────────
 
@@ -49,7 +50,11 @@ interface SignalEnvelope {
     | 'room-hello'
     | 'chat-history-request'
     | 'chat-history'
-    | 'chat-here';
+    | 'chat-here'
+    // Room direct web (roomDirectWeb.ts). Older versions ignore these.
+    | 'direct-knock'
+    | 'direct-probe'
+    | 'peer-witness';
   from: string;       // mesh peerId (peer-xxx)
   to?: string;        // target mesh peerId (for directed signals)
   roomId: string;
@@ -138,6 +143,10 @@ interface MeshLike {
   getPeerId(): string;
   dialViaBus?(peerId: string, source?: 'exchange' | 'manual'): boolean;
   registerPeerConnection?(peerId: string): boolean;
+  /** Dial a peer another member vouches is online now, clearing old failures. */
+  punchRoomPeer?(peerId: string): boolean;
+  /** Round trip from the mesh's own ping on the open channel; null before the first reply. */
+  getPeerRttMs?(peerId: string): number | null;
   /** 'off' while networking is switched off (used to resume the room graph). */
   getPhase?(): string;
   /** Runs just before the mesh is switched off, while links are still open. */
@@ -182,6 +191,8 @@ function gateMesh(mesh: MeshLike): MeshLike {
     getPeerId: () => mesh.getPeerId(),
     dialViaBus: mesh.dialViaBus ? (...args) => mesh.dialViaBus!(...args) : undefined,
     registerPeerConnection: mesh.registerPeerConnection ? (peerId) => mesh.registerPeerConnection!(peerId) : undefined,
+    punchRoomPeer: mesh.punchRoomPeer ? (peerId) => mesh.punchRoomPeer!(peerId) : undefined,
+    getPeerRttMs: mesh.getPeerRttMs ? (peerId) => mesh.getPeerRttMs!(peerId) : undefined,
     getPhase: mesh.getPhase ? () => mesh.getPhase!() : undefined,
     onBeforeStop: mesh.onBeforeStop ? (h) => mesh.onBeforeStop!(h) : undefined,
     onPeerDeparted: mesh.onPeerDeparted ? (h) => mesh.onPeerDeparted!(h) : undefined,
@@ -298,6 +309,8 @@ function evictRoomPeer(roomId: string, peerId: string, reason: 'left' | 'silent'
   joinedRooms.get(roomId)?.delete(peerId);
   roomPresenceLog.get(roomId)?.delete(peerId);
   lastHeardAt.delete(roomKey(roomId, peerId));
+  // Not in any room with us any more: stop knocking, probing and asking.
+  if (![...joinedRooms.values()].some((members) => members.has(peerId))) forgetRoomLink(peerId);
   if (reason === 'gone') {
     // No call and no traffic: drop them from the call and the world now.
     // Still a soft eviction, so their own next packet brings them back.
@@ -561,6 +574,8 @@ function heartbeatRooms(): void {
       msgType: 'room-heartbeat',
       from,
       roomId,
+      // Who we reach directly, so a neighbour stops relaying for those pairs.
+      data: { links: directWeb.provenPeerIds().filter((p) => joinedRooms.get(roomId)?.has(p)).slice(0, MAX_ADVERTISED_LINKS) },
       ts: Date.now(),
     } satisfies SignalEnvelope);
   }
@@ -675,30 +690,362 @@ function relayDirected(fromPeerId: string, envelope: SignalEnvelope): void {
 function sendDirected(envelope: SignalEnvelope & { to: string }): void {
   const mesh = meshRef;
   if (!mesh) return;
+  const isCall = CALL_SIGNAL_TYPES.has(envelope.msgType);
+  if (isSharedRoomMember(envelope.roomId, envelope.to)) directWeb.track(envelope.to);
+  // The direct channel is still opening: give it a moment before relaying.
+  if (isCall && holdForDirect(mesh, envelope)) return;
+  routeDirected(mesh, envelope, isCall);
+}
+
+function routeDirected(mesh: MeshLike, envelope: SignalEnvelope & { to: string }, isCall: boolean): void {
+  // An open channel that stopped answering is no channel: use the fallback too.
+  const lost = directWeb.needsFallback(envelope.to);
   // No open data channel to them yet: call setup also goes through their
   // Gun room inbox (setup strings only; media stays on WebRTC). The mesh
   // route below still runs, and the message id dedups the two copies.
-  if (!roomGraphPaused && !isPrivateProjectRoom(envelope.roomId) && CALL_SIGNAL_TYPES.has(envelope.msgType) && envelope.mid && !mesh.getConnectedPeerIds().includes(envelope.to)) {
+  if (!roomGraphPaused && !isPrivateProjectRoom(envelope.roomId) && isCall && envelope.mid && (lost || !mesh.getConnectedPeerIds().includes(envelope.to))) {
     sendRoomInboxSignal(envelope.roomId, envelope.to, envelope as unknown as Record<string, unknown>);
   }
-  const fallback = () => {
+  const flood = () => {
     if (meshRef !== mesh) return;
     for (const peerId of reachablePeerIds(mesh)) {
       if (peerId === envelope.to) continue;
       void mesh.send(SIGNAL_CHANNEL, peerId, envelope).catch(() => undefined);
     }
   };
+  // Members known to reach them carry it alone; otherwise every neighbour tries.
+  const fallback = () => {
+    if (meshRef !== mesh) return;
+    const via = mutualPeers(mesh, envelope.roomId, envelope.to).slice(0, MAX_FALLBACK_CARRIERS);
+    if (via.length === 0) { flood(); return; }
+    void Promise.all(via.map((peerId) => mesh.send(SIGNAL_CHANNEL, peerId, envelope).catch(() => false)))
+      .then((sent) => { if (!sent.some(Boolean)) flood(); });
+  };
   if (!reachablePeerIds(mesh).includes(envelope.to)) {
     fallback();
     return;
   }
+  if (lost) fallback();
   void Promise.resolve(mesh.send(SIGNAL_CHANNEL, envelope.to, envelope))
-    .then((ok) => { if (ok === false) fallback(); })
-    .catch(fallback);
+    .then((ok) => { if (ok === false && !lost) fallback(); })
+    .catch(() => { if (!lost) fallback(); });
 }
+
+// ── Room direct web ────────────────────────────────────────────────────
+// Every pair in a room should talk straight across. `roomDirectWeb.ts` keeps
+// each pair's state; this part gives it hands: knocks that another member
+// passes on, echoed probes, witness questions, and the choice of carrier while
+// a pair has no working link. Data channel only: calls keep their own WebRTC
+// connections, and media never travels through another member.
+
+/** How often link states move forward. */
+const DIRECT_WEB_TICK_MS = 500;
+/** Links named in one heartbeat. */
+const MAX_ADVERTISED_LINKS = 64;
+/** An advertised link list older than this (three heartbeats) is not trusted. */
+const ADVERTISED_LINKS_TTL_MS = 3 * ROOM_HEARTBEAT_MS + 2_000;
+/** Members asked to carry one message for a pair without a direct link. */
+const MAX_FALLBACK_CARRIERS = 2;
+/** A knock makes us dial the same peer back at most this often. */
+const KNOCK_ANSWER_GAP_MS = 10_000;
+/** Heard from this recently counts as "still here" when another member asks. */
+const WITNESS_FRESH_MS = 20_000;
+/** Longest a dead channel can go unnoticed: own lines this young are sent again. */
+const RESEND_WINDOW_MS = 25_000;
+const MAX_RESEND_LINES = 30;
+const MAX_HELD_SIGNALS = 200;
+
+const directWeb = new RoomDirectWeb({
+  now: () => Date.now(),
+  clock: () => networkNow(),
+  isOpen: (peerId) => meshRef?.getConnectedPeerIds().includes(peerId) ?? false,
+  sendProbe: (peerId, probe) => sendOnDirectChannel(peerId, 'direct-probe', { ...probe, kind: 'ping' }),
+  knock: knockThroughRoom,
+  askWitnesses,
+  onWitnessed: (peerId, witnessId) => {
+    const roomId = sharedRoomWith(peerId);
+    if (!roomId || departedAt.has(roomKey(roomId, peerId))) return;
+    console.log(`[WebRTC-Bridge] 👀 ${witnessId} still sees ${peerId} — keeping them and knocking again`);
+    lastHeardAt.set(roomKey(roomId, peerId), Date.now());
+    meshRef?.punchRoomPeer?.(peerId);
+  },
+  meshRttMs: (peerId) => meshRef?.getPeerRttMs?.(peerId) ?? null,
+  onState: (peerId, state) => {
+    if (state !== 'wait') console.log(`[WebRTC-Bridge] ${state === 'direct' ? '⚡ direct link to' : '↪️ no direct link to'} ${peerId}`);
+    emitRoomLinks();
+  },
+  onProven: (peerId, proven) => {
+    // Neighbours hear of a lost link before anything else we say, so they
+    // relay for this pair again from the very next message.
+    if (proven) { linksDirty = true; return; }
+    heartbeatRooms();
+    resendRecentLines(peerId);
+  },
+});
+let directWebTimer: ReturnType<typeof setInterval> | null = null;
+let linksDirty = false;
+
+/** `${roomId}|${peerId}` -> the direct links that neighbour told us it has. */
+const advertisedLinks = new Map<string, { links: Set<string>; at: number }>();
+/** Call setup waiting for a direct channel to open, per peer, in order. */
+const heldSignals = new Map<string, Array<{ at: number; envelope: SignalEnvelope & { to: string } }>>();
+const knockAnsweredAt = new Map<string, number>();
+/** Our own latest broadcasts that must not be lost with a dying channel. */
+let recentLines: Array<{ at: number; envelope: SignalEnvelope }> = [];
+const RESENT_TYPES = new Set<SignalEnvelope['msgType']>(['chat-message', 'media-state', 'screen-share-state']);
+
+function isSharedRoomMember(roomId: string, peerId: string): boolean {
+  const members = joinedRooms.get(roomId);
+  const me = meshRef?.getPeerId();
+  return !!members && !!me && members.has(me) && peerId !== me && members.has(peerId);
+}
+
+function sharedRoomWith(peerId: string): string | null {
+  for (const roomId of joinedRooms.keys()) if (isSharedRoomMember(roomId, peerId)) return roomId;
+  return null;
+}
+
+function isBlockedPeer(peerId: string): boolean {
+  return loadBlocklistFromStorage().some((entry) => entry.peerId === peerId);
+}
+
+function sendOnDirectChannel(peerId: string, msgType: SignalEnvelope['msgType'], data: unknown): Promise<boolean> {
+  const mesh = meshRef;
+  const roomId = sharedRoomWith(peerId);
+  if (!mesh || !roomId) return Promise.resolve(false);
+  return mesh.send(SIGNAL_CHANNEL, peerId, { msgType, from: mesh.getPeerId(), to: peerId, roomId, data, ts: Date.now() } satisfies SignalEnvelope);
+}
+
+/** Connected members of `roomId` other than `exceptPeerId`. */
+function roomNeighbours(mesh: MeshLike, roomId: string, exceptPeerId: string): string[] {
+  return mesh.getConnectedPeerIds().filter((p) => p !== exceptPeerId && isSharedRoomMember(roomId, p));
+}
+
+/** Connected members known to have a direct link to `peerId`. */
+function mutualPeers(mesh: MeshLike, roomId: string, peerId: string): string[] {
+  const vouched = new Set(directWeb.witnessesOf(peerId));
+  return mesh.getConnectedPeerIds().filter((p) => p !== peerId && !directWeb.needsFallback(p)
+    && (vouched.has(p) || freshLinks(roomId, p)?.has(peerId)));
+}
+
+function freshLinks(roomId: string, peerId: string): Set<string> | null {
+  const entry = advertisedLinks.get(roomKey(roomId, peerId));
+  return entry && Date.now() - entry.at <= ADVERTISED_LINKS_TTL_MS ? entry.links : null;
+}
+
+/** Both ends say they reach each other directly, so nobody needs to relay. */
+function isDirectPair(roomId: string, a: string, b: string): boolean {
+  return !!freshLinks(roomId, a)?.has(b) && !!freshLinks(roomId, b)?.has(a);
+}
+
+/**
+ * Only a neighbour's own word about its own links counts: a relayed or forged
+ * list could otherwise silence the relay between two people who need it.
+ */
+function noteAdvertisedLinks(fromPeerId: string, envelope: SignalEnvelope): void {
+  if (fromPeerId !== envelope.from) return;
+  const key = roomKey(envelope.roomId, envelope.from);
+  const links = (envelope.data as { links?: unknown } | undefined)?.links;
+  if (!joinedRooms.has(envelope.roomId) || !Array.isArray(links)) { advertisedLinks.delete(key); return; }
+  advertisedLinks.set(key, {
+    links: new Set(links.filter((p): p is string => typeof p === 'string').slice(0, MAX_ADVERTISED_LINKS)),
+    at: Date.now(),
+  });
+}
+
+/**
+ * Knock on a member we have no channel to, through the members who may see
+ * both of us, and dial at the same moment. They dial back on hearing it, so
+ * both sides punch at once without waiting for Gun.
+ */
+function knockThroughRoom(peerId: string): void {
+  const mesh = meshRef;
+  const roomId = sharedRoomWith(peerId);
+  if (!mesh || !roomId || isBlockedPeer(peerId)) return;
+  const known = mutualPeers(mesh, roomId, peerId);
+  const members = known.length ? known : roomNeighbours(mesh, roomId, peerId);
+  // Right after joining, the only neighbour may be someone outside the room.
+  const via = members.length ? members : mesh.getConnectedPeerIds().filter((p) => p !== peerId);
+  const now = Date.now();
+  const knock: SignalEnvelope = { msgType: 'direct-knock', from: mesh.getPeerId(), to: peerId, roomId, data: { id: newSignalId(mesh.getPeerId()) }, ts: now };
+  for (const p of via) void mesh.send(SIGNAL_CHANNEL, p, knock).catch(() => undefined);
+  dialRoomPeer(peerId);
+}
+
+/** Someone in our room cannot reach us directly and is dialling right now. */
+function handleDirectKnock(envelope: SignalEnvelope): void {
+  const mesh = meshRef;
+  const peerId = envelope.from;
+  if (!mesh || !joinedRooms.get(envelope.roomId)?.has(mesh.getPeerId())) return;
+  if (mesh.getConnectedPeerIds().includes(peerId) || isBlockedPeer(peerId)) return;
+  const now = Date.now();
+  if (now - (knockAnsweredAt.get(peerId) ?? 0) < KNOCK_ANSWER_GAP_MS) return;
+  knockAnsweredAt.set(peerId, now);
+  if (mesh.punchRoomPeer) mesh.punchRoomPeer(peerId);
+  else dialRoomPeer(peerId);
+}
+
+function handleDirectProbe(fromPeerId: string, envelope: SignalEnvelope): void {
+  const mesh = meshRef;
+  if (!mesh || fromPeerId !== envelope.from || envelope.to !== mesh.getPeerId()) return;
+  if (!isSharedRoomMember(envelope.roomId, fromPeerId)) return;
+  const data = envelope.data as { kind?: unknown; id?: unknown; t0?: unknown; t1?: unknown; t2?: unknown } | undefined;
+  if (typeof data?.id !== 'string' || data.id.length > 64) return;
+  lastHeardAt.set(roomKey(envelope.roomId, fromPeerId), Date.now());
+  if (data.kind === 'ping') {
+    const t1 = networkNow();
+    void sendOnDirectChannel(fromPeerId, 'direct-probe', { kind: 'echo', id: data.id, t0: data.t0, t1, t2: networkNow() }).catch(() => undefined);
+  } else if (data.kind === 'echo' && typeof data.t1 === 'number' && typeof data.t2 === 'number') {
+    directWeb.handleEcho(fromPeerId, { id: data.id, t1: data.t1, t2: data.t2 });
+  }
+}
+
+/** "Do you still see them?" to every member we reach. Returns how many were asked. */
+function askWitnesses(peerId: string, id: string): number {
+  const mesh = meshRef;
+  const roomId = sharedRoomWith(peerId);
+  if (!mesh || !roomId) return 0;
+  const asked = roomNeighbours(mesh, roomId, peerId);
+  for (const p of asked) void sendOnDirectChannel(p, 'peer-witness', { kind: 'ask', id, target: peerId }).catch(() => undefined);
+  return asked.length;
+}
+
+function handlePeerWitness(fromPeerId: string, envelope: SignalEnvelope): void {
+  // First-hand only, between two members of the same room.
+  if (fromPeerId !== envelope.from || !isSharedRoomMember(envelope.roomId, fromPeerId)) return;
+  const data = envelope.data as { kind?: unknown; id?: unknown; target?: unknown; seen?: unknown; direct?: unknown } | undefined;
+  if (typeof data?.id !== 'string' || data.id.length > 64 || typeof data.target !== 'string') return;
+  const target = data.target;
+  if (data.kind === 'ask') {
+    const heard = lastHeardAt.get(roomKey(envelope.roomId, target));
+    const seen = isSharedRoomMember(envelope.roomId, target) && heard !== undefined && Date.now() - heard <= WITNESS_FRESH_MS;
+    const direct = seen && directWeb.provenPeerIds().includes(target);
+    void sendOnDirectChannel(fromPeerId, 'peer-witness', { kind: 'answer', id: data.id, target, seen, direct }).catch(() => undefined);
+  } else if (data.kind === 'answer') {
+    directWeb.handleWitness(target, fromPeerId, data.id, { seen: data.seen === true, direct: data.direct === true });
+  }
+}
+
+/** Queue call setup while the direct channel opens. True when it was queued. */
+function holdForDirect(mesh: MeshLike, envelope: SignalEnvelope & { to: string }): boolean {
+  const peerId = envelope.to;
+  // Worth waiting only when a member is known to reach both of us, so the
+  // knock lands now. A newcomer nobody has linked to yet is never held up:
+  // that would only delay the first sound of their voice.
+  const hold = directWeb.shouldHold(peerId) && mutualPeers(mesh, envelope.roomId, peerId).length > 0;
+  const queue = heldSignals.get(peerId) ?? [];
+  if (!hold || queue.length >= MAX_HELD_SIGNALS) { releaseHeld(mesh, peerId); return false; }
+  queue.push({ at: Date.now(), envelope });
+  heldSignals.set(peerId, queue);
+  return true;
+}
+
+function releaseHeld(mesh: MeshLike, peerId: string): void {
+  const queue = heldSignals.get(peerId);
+  if (!queue) return;
+  heldSignals.delete(peerId);
+  for (const { envelope } of queue) {
+    if (departedAt.has(roomKey(envelope.roomId, peerId))) continue;
+    routeDirected(mesh, envelope, true);
+  }
+}
+
+/** Broadcast a line that is worth repeating if a channel turns out to be dead. */
+function broadcastRoomLine(envelope: SignalEnvelope): void {
+  if (!meshRef) return;
+  if (RESENT_TYPES.has(envelope.msgType) && joinedRooms.has(envelope.roomId)) {
+    const now = Date.now();
+    recentLines = recentLines
+      // Only the newest camera/mic or screen state is still true.
+      .filter((l) => now - l.at <= RESEND_WINDOW_MS && (l.envelope.msgType === 'chat-message' || l.envelope.msgType !== envelope.msgType))
+      .slice(-(MAX_RESEND_LINES - 1));
+    recentLines.push({ at: now, envelope });
+  }
+  meshRef.broadcast(SIGNAL_CHANNEL, envelope);
+}
+
+/**
+ * Nobody relays for a direct pair, so what we said just before the link died
+ * may be lost. Send it once more; chat lines are deduplicated by their id.
+ */
+function resendRecentLines(peerId: string): void {
+  const now = Date.now();
+  for (const { at, envelope } of recentLines) {
+    if (now - at > RESEND_WINDOW_MS || !isSharedRoomMember(envelope.roomId, peerId)) continue;
+    sendDirected({ ...envelope, to: peerId });
+  }
+}
+
+function forgetRoomLink(peerId: string): void {
+  if (!directWeb.has(peerId)) return;
+  directWeb.forget(peerId);
+  knockAnsweredAt.delete(peerId);
+  linksDirty = true;
+  emitRoomLinks();
+}
+
+function tickDirectWeb(): void {
+  const mesh = meshRef;
+  if (!mesh || roomGraphPaused) return;
+  const me = mesh.getPeerId();
+  const members = new Set<string>();
+  for (const room of joinedRooms.values()) {
+    if (room.has(me)) for (const p of room) if (p !== me) members.add(p);
+  }
+  directWeb.sync(members);
+  directWeb.tick();
+  const now = Date.now();
+  for (const [peerId, queue] of [...heldSignals]) {
+    if (!directWeb.shouldHold(peerId) || now - queue[0]!.at >= OPEN_HORIZON_MS) releaseHeld(mesh, peerId);
+  }
+  if (linksDirty) {
+    linksDirty = false;
+    heartbeatRooms();
+  }
+}
+
+function stopDirectWeb(): void {
+  if (directWebTimer) clearInterval(directWebTimer);
+  directWebTimer = null;
+  directWeb.reset();
+  heldSignals.clear();
+  advertisedLinks.clear();
+  knockAnsweredAt.clear();
+  recentLines = [];
+  linksDirty = false;
+  emitRoomLinks();
+}
+
+export interface RoomLinkStatus extends RoomLinkInfo {
+  /** False in fallback when no neighbour is left to carry anything. */
+  hasCarrier: boolean;
+}
+
+const roomLinkHandlers = new Set<() => void>();
+function emitRoomLinks(): void {
+  for (const h of roomLinkHandlers) {
+    try { h(); } catch { /* ignore */ }
+  }
+}
+
+/** The data link to every member of the room we are in. */
+export function getRoomLinks(): RoomLinkStatus[] {
+  const connected = meshRef?.getConnectedPeerIds() ?? [];
+  return directWeb.list().map((l) => ({ ...l, hasCarrier: connected.some((p) => p !== l.peerId) }));
+}
+
+/** Fires whenever a room member's link state changes. */
+export function onRoomLinksChange(handler: () => void): () => void {
+  roomLinkHandlers.add(handler);
+  return () => { roomLinkHandlers.delete(handler); };
+}
+
+export type { RoomLinkState };
 
 function relayRoomAnnouncement(fromPeerId: string, envelope: SignalEnvelope): void {
   if (!meshRef || !RELAYED_ANNOUNCEMENTS.has(envelope.msgType)) return;
+  // Addressed to us alone: passing it on could only bring it back.
+  if (envelope.to) return;
   const hops = envelope.hops ?? 0;
   if (hops >= MAX_SIGNAL_HOPS) return;
   // Members forward a room's announcements across the hop budget. A node
@@ -714,6 +1061,8 @@ function relayRoomAnnouncement(fromPeerId: string, envelope: SignalEnvelope): vo
   const next = { ...envelope, hops: hops + 1 };
   for (const peerId of reachablePeerIds(meshRef)) {
     if (peerId === fromPeerId || peerId === envelope.from) continue;
+    // They already have it straight from the sender.
+    if (isDirectPair(envelope.roomId, envelope.from, peerId)) continue;
     void meshRef.send(SIGNAL_CHANNEL, peerId, next).catch(() => undefined);
   }
 }
@@ -727,6 +1076,8 @@ function handleIncoming(fromPeerId: string, raw: unknown): void {
 
   const myPeerId = meshRef?.getPeerId();
   if (envelope.from === myPeerId) return;
+  // Probes time one direct channel, so they are answered at once and never relayed.
+  if (envelope.msgType === 'direct-probe') { handleDirectProbe(fromPeerId, envelope); return; }
 
   // Deduplicate: a relayed copy and the direct copy must not both act.
   const dedupKey = signalDedupKey(envelope);
@@ -793,6 +1144,15 @@ function handleIncoming(fromPeerId: string, raw: unknown): void {
 
   switch (envelope.msgType) {
     case 'room-heartbeat':
+      noteAdvertisedLinks(fromPeerId, envelope);
+      break;
+
+    case 'direct-knock':
+      handleDirectKnock(envelope);
+      break;
+
+    case 'peer-witness':
+      handlePeerWitness(fromPeerId, envelope);
       break;
 
     case 'join-room': {
@@ -864,6 +1224,7 @@ function handleIncoming(fromPeerId: string, raw: unknown): void {
     case 'answer':
     case 'candidate': {
       console.log(`[WebRTC-Bridge] 📥 Received ${envelope.msgType} from ${envelope.from}`);
+      if ((envelope.hops ?? 0) > 0) directWeb.noteRelayedSetup(envelope.from);
       for (const h of signalHandlers) {
         try { h(envelope); } catch { /* ignore */ }
       }
@@ -1411,6 +1772,7 @@ export function startSignalingBridge(mesh: MeshLike): () => void {
       }
     }
   }, 2000);
+  directWebTimer = setInterval(tickDirectWeb, DIRECT_WEB_TICK_MS);
   // Chat views opened before the mesh was up: ask now.
   for (const roomId of historyInterest.keys()) {
     sendChatHistoryRequest(roomId, knownPeerSnapshot.size ? Array.from(knownPeerSnapshot).slice(0, HISTORY_FANOUT) : []);
@@ -1447,6 +1809,7 @@ export function stopSignalingBridge(): void {
     meshExpansionTimer = null;
   }
   knownPeerSnapshot.clear();
+  stopDirectWeb();
   myLastPresence.clear();
   meshRef = null;
   meshSource = null;
@@ -1519,7 +1882,7 @@ export function sendReconnectRequest(
  */
 export function sendScreenShareState(roomId: string, active: boolean, streamId?: string): void {
   if (!meshRef) return;
-  meshRef.broadcast(SIGNAL_CHANNEL, {
+  broadcastRoomLine({
     msgType: 'screen-share-state',
     from: meshRef.getPeerId(),
     roomId,
@@ -1557,7 +1920,7 @@ export function sendMediaState(
   userId?: string,
 ): void {
   if (!meshRef) return;
-  meshRef.broadcast(SIGNAL_CHANNEL, {
+  broadcastRoomLine({
     msgType: 'media-state',
     from: meshRef.getPeerId(),
     roomId,
@@ -1656,7 +2019,7 @@ export function sendRoomChatMessage(
     infinityLearn: options.infinityLearn === true && !isPrivateProjectRoom(roomId) ? true : undefined,
   };
   appendRoomChatMessage(message);
-  meshRef.broadcast(SIGNAL_CHANNEL, {
+  broadcastRoomLine({
     msgType: 'chat-message',
     from: message.senderPeerId,
     roomId,
