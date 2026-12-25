@@ -109,6 +109,22 @@ describe('lobby placement backfill', () => {
     expect(listPlacements()).toEqual([]);
   });
 });
+describe('building before the saved world has been read', () => {
+  it('keeps the pieces and deletions already saved', async () => {
+    localStorage.setItem('swarm:world:placements:snapshot', JSON.stringify([{ ...base('old'), _origin: 'local' }]));
+    localStorage.setItem('swarm:world:placements:tombstones', JSON.stringify([{ placementId: 'gone', universeKey: 'global', deletedAt: Date.now() }]));
+    session.id = 'peer-a';
+    _resetWorldPlacementsForTest();
+    setActiveUniverse('global');
+    await recordLocalPlacement(base('new') as never);
+    await recordLocalPlacement(base('brief') as never);
+    await removeLocalPlacement('brief');
+    const saved = (key: string) => JSON.parse(localStorage.getItem(`swarm:world:placements:${key}`)!).map((r: { placementId: string }) => r.placementId).sort();
+    expect(saved('snapshot')).toEqual(['new', 'old']);
+    expect(saved('tombstones')).toEqual(['brief', 'gone']);
+  });
+});
+
 describe('a Lab piece that arrives before its creation', () => {
   it('is announced again once the creation is known', async () => {
     const { hydrateWorldPlacements, subscribePlacements } = await import('@/lib/world/worldPlacementsStore');

@@ -5,6 +5,20 @@
  * runner can start / pause / resume it without rewriting the subsystem.
  */
 
+import { getLoadingChainConfig, minQFor } from './config';
+import { waitForHealth } from './waitForHealth';
+
+/** The longest one part of a point holds back for the next. */
+const BETWEEN_PARTS_MAX_WAIT_MS = 8000;
+
+/** Let a stressed browser recover between two heavy parts of one point. */
+async function breathe(id: LoadingPointId): Promise<void> {
+  const cfg = getLoadingChainConfig();
+  const point = getLoadingPoint(id);
+  if (!cfg.adaptive || !point) return;
+  await waitForHealth(() => minQFor(point, cfg), { maxWaitMs: BETWEEN_PARTS_MAX_WAIT_MS });
+}
+
 export type LoadingPointId =
   | 'local'
   | 'mesh'
@@ -120,6 +134,7 @@ export function registerDefaultPoints(): void {
       await import('@/lib/world/worldPlacementsStore').then((m) => m.hydrateWorldPlacements()).catch(() => {});
       await import('@/lib/world/p2pPlacementBridge').then((m) => m.bootPlacementGossipBridge()).catch(() => {});
       await import('@/lib/remix/projectAppsBridge').then((m) => m.bootProjectAppsBridge()).catch(() => {});
+      await breathe('brain-game');
       await import('@/lib/brain/npc/bootNpcWorld').then((m) => m.bootNpcWorld('swarm-shared-village')).catch(() => {});
     },
   });

@@ -21,6 +21,7 @@ import type { Npc } from '@/lib/brain/npc/npcTypes';
 import { BuilderBlockView } from '@/components/brain/builder/BuilderBlockView';
 import { onNpcDecision } from '@/lib/brain/npc/npc.bus';
 import { bootNpcWorld } from '@/lib/brain/npc/bootNpcWorld';
+import { waitForSceneTurn } from '@/lib/guardrails/sceneGate';
 import { retainNpcScene, reportNpcViewerDistance } from '@/lib/brain/npc/npcSceneGate';
 import { getEarthLocalSiteFrame, worldPosToLocalNormal } from '@/lib/brain/earth';
 import { arcMetres } from '@/lib/brain/sea/seaLife';
@@ -182,12 +183,16 @@ export function NpcSwarmLayer({ anchorPeerId }: { anchorPeerId: string }) {
 
   useEffect(() => {
     // Boot NPCs anchored to the shared village frame so they appear in
-    // the same world site the camera + WetWorkHabitat live on.
-    void bootNpcWorld(anchorPeerId);
+    // the same world site the camera + WetWorkHabitat live on. The village
+    // takes its turn in the guardrails' loading chain.
+    const leaving = new AbortController();
+    void waitForSceneTurn('brain-game', { signal: leaving.signal }).then((turn) => {
+      if (turn !== 'aborted') void bootNpcWorld(anchorPeerId);
+    });
     // The heartbeat only ticks while a scene showing the village is mounted.
     const releaseScene = retainNpcScene();
     const unsub = subscribeRegistry(setRoster);
-    return () => { unsub(); releaseScene(); };
+    return () => { leaving.abort(); unsub(); releaseScene(); };
   }, [anchorPeerId]);
 
   // Once a second, tell the heartbeat how far the viewer is from the

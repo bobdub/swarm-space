@@ -5,10 +5,11 @@ const started: string[] = [];
 
 vi.mock('../browserHealth', () => ({
   getBrowserQScore: () => score,
-  startBrowserHealth: () => {},
+  startBrowserHealth: () => {}, whenHealthMeasured: async () => {},
 }));
 vi.mock('../deviceProfile', () => ({ recordChainSample: () => {} }));
-vi.mock('../config', () => ({
+vi.mock('../config', async (original) => ({
+  ...(await original<typeof import('../config')>()),
   getLoadingChainConfig: () => ({ order: ['local', 'brain-game', 'mesh'], adaptive: true }),
 }));
 vi.mock('../loadingChain', () => {

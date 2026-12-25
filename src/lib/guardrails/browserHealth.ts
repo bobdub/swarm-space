@@ -28,7 +28,34 @@ interface Metrics {
   heapPressure: number;    // usedJSHeap / heapLimit (0..1)
 }
 
+/** One second of raw readings, before any smoothing. */
+export interface HealthSample {
+  at: number;
+  /** Unsmoothed score for this second (1 = healthy). */
+  score: number;
+  fps: number;
+  /** The longest the page was frozen: a long task or a gap between frames. */
+  longestFreezeMs: number;
+  /** The worst timer delay in this second. */
+  peakLoopLagMs: number;
+  /** Share of the memory limit in use (0 when the browser doesn't say). */
+  heapPressure: number;
+}
+
+const sampleListeners = new Set<(s: HealthSample) => void>();
+
+/** Every raw sample, once a second. Used by the Auto-test to see spikes. */
+export function subscribeHealthSamples(fn: (s: HealthSample) => void): () => void {
+  sampleListeners.add(fn);
+  return () => { sampleListeners.delete(fn); };
+}
+
 let started = false;
+let measured = false;
+const onMeasured: (() => void)[] = [];
+let lastFrameTs = 0;
+let longestFreezeMs = 0;
+let peakLoopLagMs = 0;
 let rafFrames = 0;
 let lastFpsMark = 0;
 let longTaskAccum = 0;
@@ -74,6 +101,8 @@ function rafLoop(ts: number) {
   if (!started) return;
   if (lastFpsMark === 0) lastFpsMark = ts;
   rafFrames++;
+  if (lastFrameTs > 0) longestFreezeMs = Math.max(longestFreezeMs, ts - lastFrameTs);
+  lastFrameTs = ts;
   requestAnimationFrame(rafLoop);
 }
 
@@ -95,8 +124,23 @@ function tickSample() {
   };
 
   const score = combine(metrics);
-  // Smooth with EMA to reduce flapping.
-  currentScore = 0.6 * currentScore + 0.4 * score;
+  if (sampleListeners.size > 0) {
+    const sample: HealthSample = {
+      at: now, score, fps, longestFreezeMs, peakLoopLagMs, heapPressure: metrics.heapPressure,
+    };
+    for (const fn of sampleListeners) {
+      try { fn(sample); } catch { /* ignore */ }
+    }
+  }
+  longestFreezeMs = 0;
+  peakLoopLagMs = 0;
+  // Smooth with EMA to reduce flapping. The first reading stands as it is:
+  // blending it with the assumed perfect start hid a browser busy from boot.
+  currentScore = measured ? 0.6 * currentScore + 0.4 * score : score;
+  if (!measured) {
+    measured = true;
+    onMeasured.splice(0).forEach((fn) => fn());
+  }
 
   const nextLevel = classify(currentScore);
   if (nextLevel !== currentLevel) {
@@ -125,6 +169,7 @@ function loopProbe() {
   const now = performance.now();
   if (lastLoopMark > 0) {
     lastLoopLagMs = Math.max(0, now - lastLoopMark - 250);
+    peakLoopLagMs = Math.max(peakLoopLagMs, lastLoopLagMs);
   }
   lastLoopMark = now;
 }
@@ -138,7 +183,10 @@ export function startBrowserHealth(): void {
   try {
     if ('PerformanceObserver' in window) {
       longTaskObs = new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) longTaskAccum += entry.duration;
+        for (const entry of list.getEntries()) {
+          longTaskAccum += entry.duration;
+          longestFreezeMs = Math.max(longestFreezeMs, entry.duration);
+        }
       });
       longTaskObs.observe({ type: 'longtask', buffered: false } as PerformanceObserverInit);
     }
@@ -150,6 +198,12 @@ export function stopBrowserHealth(): void {
   if (sampleTimer) { clearInterval(sampleTimer); sampleTimer = null; }
   if (loopTimer) { clearInterval(loopTimer); loopTimer = null; }
   if (longTaskObs) { try { longTaskObs.disconnect(); } catch { /* ignore */ } longTaskObs = null; }
+}
+
+/** Resolves once the score is a real reading rather than the assumed perfect start. */
+export function whenHealthMeasured(): Promise<void> {
+  if (measured) return Promise.resolve();
+  return new Promise((resolve) => { onMeasured.push(resolve); });
 }
 
 export function getBrowserQScore(): number { return currentScore; }
