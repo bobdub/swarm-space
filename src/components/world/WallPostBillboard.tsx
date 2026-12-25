@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import { Html } from '@react-three/drei';
 import { YouTubeFacade } from '@/components/blogging/YouTubeFacade';
 import { useFrame } from '@react-three/fiber';
+import { useSkipsHeavyMedia } from '@/lib/brain/builderRenderModeStore';
 import { isMediaOccluded } from '@/lib/world/mediaOcclusion';
 import { get, getAll } from '@/lib/store';
 import { importFileKey, decryptAndReassembleFile, type Manifest } from '@/lib/fileEncryption';
@@ -63,7 +64,12 @@ function extractVimeoId(text: string): string | null {
   return m ? m[1] : null;
 }
 
-export function WallPostBillboard({ postId, placementId, width, height, depth }: WallPostBillboardProps) {
+/** Base and Light leave the wall bare: nothing is drawn, and its media is never pulled from peers. */
+export function WallPostBillboard(props: WallPostBillboardProps) {
+  return useSkipsHeavyMedia() ? null : <Billboard {...props} />;
+}
+
+function Billboard({ postId, placementId, width, height, depth }: WallPostBillboardProps) {
   const [post, setPost] = useState<Post | null>(null);
   const [media, setMedia] = useState<MediaState>({ kind: 'none' });
   const [extraCount, setExtraCount] = useState(0);

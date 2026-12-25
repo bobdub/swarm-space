@@ -19,6 +19,7 @@ import {
   setPubScreenJoin,
   usePubScreenLocal,
 } from '@/lib/pub/pubScreenLocal';
+import { useSkipsHeavyMedia } from '@/lib/brain/builderRenderModeStore';
 import { LOUNGE, LOUNGE_WALL_H } from '@/lib/pub/pubLounge';
 import { newSyncMemory, nextSyncAction, startLooksBlocked } from '@/lib/pub/pubScreenSync';
 import { YT, YouTubePlayer, youtubeErrorText, youtubePlayerSrc } from '@/lib/pub/youtubePlayer';
@@ -284,6 +285,7 @@ function CanvasAboveFilm() {
 export function PubScreen() {
   const state = usePubScreen();
   const { inside, prefs, player } = usePubScreenLocal();
+  const skipped = useSkipsHeavyMedia();
   const videoId = state?.videoId ?? null;
   const changeId = state?.id ?? null;
 
@@ -298,9 +300,10 @@ export function PubScreen() {
   useEffect(() => { setPubPlayerInfo({ finished: false, error: null }); }, [changeId]);
   useEffect(() => { setPubPlayerInfo({ title: '', durationSec: 0, live: false }); }, [videoId]);
 
-  const showFilm = inside && videoId !== null && !prefs.hidden && !player.finished && !player.error;
+  const showFilm = !skipped && inside && videoId !== null && !prefs.hidden && !player.finished && !player.error;
   const slate = ((): [string, string] => {
     if (!videoId) return ['Nothing on yet', 'Stand by the screen and hold to pick a video for everyone.'];
+    if (skipped) return ['Films need Game mode', 'Pick Game under Options, Performance in the Builder panel to watch.'];
     if (!inside) return ['Now showing', 'Come up to the lounge to join the watch party.'];
     if (prefs.hidden) return ['Screen off for you', 'Everyone else can still see it. Turn it back on from the remote.'];
     if (player.error) return ["Can't play this one", player.error];

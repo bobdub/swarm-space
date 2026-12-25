@@ -11,7 +11,7 @@ Brain Chat user tools (added 2026-10-25):
   excluded.
 - **Mute** is local-only (`src/lib/brain/mutedPeersStore.ts`, localStorage
   `brain:muted-peers:v1`): hides the peer's audio (PersistentAudioLayer
-  `muted` attr), camera tile (BrainVideoGrid filter), avatar
+  `muted` attr), camera tile (AvWindow, filtered by its callers), avatar
   (RemoteAvatarLayer filter), world placements (UserPlacementsLayer filter
   on `actorId`) and chat messages — on this device only, never severs the
   mesh edge.

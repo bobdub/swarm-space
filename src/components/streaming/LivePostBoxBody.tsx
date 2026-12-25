@@ -21,7 +21,7 @@ import { registerLiveRoomBinding, latchLeave, clearLeaveLatch } from '@/lib/stre
 import { getWebRTCManager, LOCAL_INPUT_SWITCHED_EVENT } from '@/lib/webrtc/manager';
 import type { VideoParticipant } from '@/lib/webrtc/types';
 import type { StreamRoom } from '@/types/streaming';
-import { applyLiveAvPriority } from '@/lib/streaming/avPriority';
+import { claimAvPriority } from '@/lib/streaming/avPriority';
 import { registerLivePostBox } from '@/lib/streaming/livePostBoxRegistry';
 import { setFloatingLiveDock } from '@/lib/streaming/floatingLiveDockStore';
 import { cn } from '@/lib/utils';
@@ -131,10 +131,7 @@ export function LivePostBoxBody({
     return () => { unsub(); window.clearInterval(poll); };
   }, [user]);
 
-  useEffect(() => {
-    applyLiveAvPriority(user?.id, user?.username, 'live');
-    return () => { applyLiveAvPriority(user?.id, user?.username, 'world'); };
-  }, [user?.id, user?.username]);
+  useEffect(() => claimAvPriority(), []);
 
   useEffect(() => registerLivePostBox(roomId), [roomId]);
 
