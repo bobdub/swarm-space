@@ -894,7 +894,7 @@ const WorldBackdrop = memo(function WorldBackdrop({ selfId, projectId, onBuilt }
   <hemisphereLight args={['hsl(210, 70%, 55%)', 'hsl(30, 30%, 25%)', 0.45]} />
   <ambientLight intensity={0.25} color="hsl(220, 40%, 60%)" />
 
-  {!light && <GalaxyVisual />}
+  <GalaxyVisual lightOnly={light} />
   {!light && <ElementsVisual />}
   <EarthBody />
   <AssetCaster selfId={selfId || undefined} />
