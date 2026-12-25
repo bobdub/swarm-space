@@ -189,6 +189,17 @@ export class StandaloneTestMode {
       if (stored && stored.length >= 8) return stored;
     } catch { /* ignore */ }
 
+    // The mesh prefers this id over its own on the next load, so take the one
+    // it already uses. A fresh id here changed a new browser's peer id on its
+    // first reload, which broke every invite link shared before it.
+    try {
+      const mesh = localStorage.getItem('swarm-mesh-node-id');
+      if (mesh && mesh.length >= 8) {
+        localStorage.setItem(KEYS.NODE_ID, mesh);
+        return mesh;
+      }
+    } catch { /* ignore */ }
+
     const id = hexId(8);
     try { localStorage.setItem(KEYS.NODE_ID, id); } catch { /* ignore */ }
     console.log('[TestMode] Generated new node ID:', id);

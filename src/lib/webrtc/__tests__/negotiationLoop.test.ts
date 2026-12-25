@@ -195,6 +195,24 @@ describe('WebRTC negotiation loop — theoretical edge cases', () => {
     expect(created[1].close).not.toHaveBeenCalled();
   });
 
+  it('does the same when their offer lands while our first one is still being made', async () => {
+    const m = makeManager();
+    const remote = 'zzz-polite-target';
+    const pc = await m.createPeerConnection(remote);
+    let finish: ((offer: RTCSessionDescriptionInit) => void) | undefined;
+    vi.spyOn(pc, 'createOffer').mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    const ours = m.createOffer(remote);
+    await vi.advanceTimersByTimeAsync(0);
+    await m.handleSignal({ type: 'offer', from: remote, to: 'local-peer', data: { type: 'offer', sdp: 'remote' } });
+    finish?.({ type: 'offer', sdp: 'late' });
+    await ours;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sentSignals.map(s => s.type)).toEqual(['answer']);
+    expect(created).toHaveLength(2);
+    expect(created[0].close).toHaveBeenCalled();
+    expect(created[1].close).not.toHaveBeenCalled();
+  });
+
   it('polite glare during a renegotiation rolls back on the same connection, then drains queued media once', async () => {
     const m = makeManager();
     const remote = 'zzz-polite-target';

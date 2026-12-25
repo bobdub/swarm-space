@@ -10,6 +10,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { getWebRTCManager } from "@/lib/webrtc/manager";
 import type { VideoParticipant } from "@/lib/webrtc/types";
 import { isPeerMuted, useMutedPeers } from "@/lib/brain/mutedPeersStore";
+import { isSilencedByHost, subscribeMeetingModeration } from "@/lib/meeting/meetingModeration";
 import { resumeCallAudio } from "@/lib/webrtc/sharedAudioContext";
 
 export function PersistentAudioLayer() {
@@ -25,17 +26,21 @@ export function PersistentAudioLayer() {
     const sync = () => setParticipants(manager.getParticipants());
     sync();
     const unsubscribe = manager.onMessage(() => sync());
+    // A meeting host muting someone silences them here too.
+    const unsubscribeModeration = subscribeMeetingModeration(sync);
     // Safety-net poll: the manager.onMessage callback already fires on
     // stream/participant changes; the poll only catches edge cases where
     // a stream attaches without a message. 5s is plenty.
     const poll = window.setInterval(sync, 5000);
     return () => {
       unsubscribe();
+      unsubscribeModeration();
       window.clearInterval(poll);
     };
   }, [user]);
 
   if (!user) return null;
+  const roomId = getWebRTCManager(user.id, user.username).getCurrentRoom()?.id;
 
   return (
     <div aria-hidden className="sr-only">
@@ -44,11 +49,11 @@ export function PersistentAudioLayer() {
           <RemoteAudio
             key={`persistent-audio-${p.peerId}`}
             stream={p.stream}
-            // Only the local Brain mute silences the element. A peer's own
+            // Only the local Brain mute, or a meeting host's mute, silences the element. A peer's own
             // mute already silences their track at the source, and their
             // mic state can still be a placeholder when audio starts
             // arriving, which used to keep a live voice muted here.
-            muted={isPeerMuted(p.peerId)}
+            muted={isPeerMuted(p.peerId) || isSilencedByHost(roomId, p.peerId)}
           />
         ) : null,
       )}

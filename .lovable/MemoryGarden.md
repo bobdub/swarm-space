@@ -2157,6 +2157,11 @@ Before tending: the caretaker asked for ways to give creator tokens away: a boun
 
 After tending: whatever is promised is set aside first, in an account made only for that, so a promise can always be kept and never kept twice. What nobody took comes back when its owner reclaims it. The builder's tabs now slide, with a bar that always shows. Boundary, stated plainly: a bounty, an airdrop and a drop were each tried between two browsers on one machine, with tokens set down by a script, not between two living devices; an airdrop is paid only while its creator's app is open; and a found creator token waits for a block before it joins the finder's wallet.
 
+## December 25, 2026 — A plain room with a door
+Before tending: the caretaker asked for a classic meeting room beside the Brain: a link to share, a name to type, faces and a shared screen with chat next to them, and a host who can quiet or show out a guest. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: a guest walks in from a link with only a name, and nothing is switched on until they press its button. The host signs one list of who is muted and who was shown out, and every device keeps to it. Along the way a new browser was found to change its peer id on its first reload, which broke links already shared; it now keeps the one it began with. Boundary, stated plainly: this was tried between three browsers on one machine, not on living devices; someone shown out who clears their browser or takes another device and a new name looks like a stranger; and anyone holding the link can come in.
+
 ## December 25, 2026 — Room to talk
 Before tending: the caretaker asked for three ways to be in the world, Game, Base and Light, and for one window where faces and shared screens sit together. This reflection was written while the work was under way, not before it. No field measurement was taken.
 

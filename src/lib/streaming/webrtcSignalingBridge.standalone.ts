@@ -16,6 +16,7 @@
 
 import { CHAT_WIRE_MAX_LENGTH } from '@/lib/chat/chatLimits';
 import { BRAIN_ROOM_ID, isNetworkChatRoom } from '@/lib/chat/networkChatRoom';
+import { isMeetingRoom, meetingHostPeerId } from '@/lib/meeting/meetingRoom';
 import { causalNow, networkNow, observeCausalTimestamp, reconcileLiveTimestamp, syncNetworkClock } from '@/lib/time/networkClock';
 import { causalOrder } from '@/lib/chat/chatOrder';
 import {
@@ -51,6 +52,7 @@ interface SignalEnvelope {
     | 'chat-history-request'
     | 'chat-history'
     | 'chat-here'
+    | 'room-moderation'
     // Room direct web (roomDirectWeb.ts). Older versions ignore these.
     | 'direct-knock'
     | 'direct-probe'
@@ -171,6 +173,26 @@ function privateRoomOf(payload: unknown): string | null {
 }
 
 /**
+ * Host controls of a meeting room, supplied by `lib/meeting/meetingModeration`.
+ * Someone the host removed is ignored here, before anything they send can
+ * reach the call, the chat or another member.
+ */
+export interface RoomGuard {
+  isRemoved(roomId: string, peerId: string, userId?: string): boolean;
+  hasRemoved(roomId: string): boolean;
+  /** A removed person asked to join again. */
+  onRemovedKnock(roomId: string, peerId: string): void;
+  /** `fromPeerId` is the direct link it arrived on, or null for a forwarded copy. */
+  onModeration(roomId: string, fromPeerId: string | null, data: unknown): void;
+}
+let roomGuard: RoomGuard | null = null;
+export function setRoomGuard(guard: RoomGuard | null): void { roomGuard = guard; }
+
+function isRemovedFromRoom(roomId: string, peerId: string, userId?: string): boolean {
+  return isMeetingRoom(roomId) && (roomGuard?.isRemoved(roomId, peerId, userId) ?? false);
+}
+
+/**
  * A private project's room never touches the public mesh: every signal for
  * it (chat, history, presence, joins, call setup) goes only to the
  * project's proven members through the private-room transport.
@@ -180,11 +202,26 @@ function gateMesh(mesh: MeshLike): MeshLike {
     broadcast: (channel, payload) => {
       const roomId = channel === SIGNAL_CHANNEL ? privateRoomOf(payload) : null;
       if (roomId) { getPrivateRoomTransport()?.broadcast(roomId, payload); return; }
+      const envelope = payload as Partial<SignalEnvelope> | null;
+      if (channel === SIGNAL_CHANNEL && envelope?.roomId && isMeetingRoom(envelope.roomId)
+        && envelope.msgType !== 'room-moderation' && roomGuard?.hasRemoved(envelope.roomId)) {
+        // Someone removed from a meeting may still be a mesh neighbour: skip them.
+        for (const peerId of reachablePeerIds(mesh)) {
+          if (isRemovedFromRoom(envelope.roomId, peerId)) continue;
+          void mesh.send(channel, peerId, payload).catch(() => undefined);
+        }
+        return;
+      }
       mesh.broadcast(channel, payload);
     },
     send: (channel, peerId, payload) => {
       const roomId = channel === SIGNAL_CHANNEL ? privateRoomOf(payload) : null;
       if (roomId) return Promise.resolve(getPrivateRoomTransport()?.sendTo(roomId, peerId, payload) ?? false);
+      // Someone removed from a meeting gets only the host's list: they are not
+      // told anything, nor asked to carry anything for a pair without a link.
+      const envelope = payload as Partial<SignalEnvelope> | null;
+      if (channel === SIGNAL_CHANNEL && envelope?.roomId && envelope.msgType !== 'room-moderation'
+        && isRemovedFromRoom(envelope.roomId, peerId)) return Promise.resolve(false);
       return mesh.send(channel, peerId, payload);
     },
     onMessage: (channel, handler) => mesh.onMessage(channel, handler),
@@ -418,6 +455,7 @@ function handleRoomGraphPeer(roomId: string, peerId: string): void {
   const room = joinedRooms.get(roomId);
   if (!mesh || !room || !room.has(mesh.getPeerId()) || peerId === mesh.getPeerId()) return;
   if (loadBlocklistFromStorage().some(entry => entry.peerId === peerId)) return;
+  if (isRemovedFromRoom(roomId, peerId)) return;
   const key = roomKey(roomId, peerId);
   const left = departedAt.get(key);
   // A heartbeat written just before a leave can still be in flight.
@@ -526,6 +564,11 @@ const graphLeaveChecks = new Map<string, ReturnType<typeof setTimeout>>();
 
 function applyRoomGraphLeave(roomId: string, peerId: string): void {
   console.log(`[WebRTC-Bridge] 👋 ${peerId} left ${roomId} (room graph)`);
+  removePeerFromRoom(roomId, peerId);
+}
+
+/** End a peer's stay in a room on this device: membership, presence and call. */
+export function removePeerFromRoom(roomId: string, peerId: string): void {
   evictRoomPeer(roomId, peerId, 'left');
   for (const h of signalHandlers) {
     try { h({ msgType: 'leave-room', from: peerId, roomId, ts: Date.now() }); } catch { /* ignore */ }
@@ -624,7 +667,7 @@ const seenOrder: string[] = [];
 const MAX_SEEN_SIGNALS = 2000;
 const RELAYED_ANNOUNCEMENTS = new Set<SignalEnvelope['msgType']>([
   'join-room', 'leave-room', 'presence', 'media-state', 'screen-share-state', 'room-heartbeat', 'chat-message',
-  'room-hello', 'chat-here',
+  'room-hello', 'chat-here', 'room-moderation',
 ]);
 
 /** Test/internal: identity of an envelope for dedup. */
@@ -1088,6 +1131,17 @@ function handleIncoming(fromPeerId: string, raw: unknown): void {
   if (seenSignals.has(dedupKey)) return;
   rememberSignal(dedupKey);
 
+  if (envelope.msgType !== 'room-moderation' && isRemovedFromRoom(envelope.roomId, envelope.from, envelope.userId)) {
+    if (envelope.msgType === 'join-room' || envelope.msgType === 'room-hello') {
+      roomGuard?.onRemovedKnock(envelope.roomId, envelope.from);
+    }
+    return;
+  }
+
+  // Newcomers trust a list that reaches them straight from the host, so the
+  // host's device never passes on anyone else's.
+  if (envelope.msgType === 'room-moderation' && myPeerId && meetingHostPeerId(envelope.roomId) === myPeerId) return;
+
   // Directed signal for someone else: relay one hop if we can reach them,
   // so A and C can negotiate media through B when they share no edge.
   if (envelope.to && envelope.to !== myPeerId) {
@@ -1095,6 +1149,14 @@ function handleIncoming(fromPeerId: string, raw: unknown): void {
     return;
   }
   relayRoomAnnouncement(fromPeerId, envelope);
+  if (envelope.msgType === 'room-moderation') {
+    if (isMeetingRoom(envelope.roomId)) {
+      // A forwarded copy is not first-hand, whoever forwarded it.
+      const original = !envelope.hops && envelope.from === fromPeerId;
+      roomGuard?.onModeration(envelope.roomId, original ? fromPeerId : null, envelope.data);
+    }
+    return;
+  }
   noteNetworkRoomTraffic(envelope);
 
   const fromKey = roomKey(envelope.roomId, envelope.from);
@@ -1194,7 +1256,7 @@ function handleIncoming(fromPeerId: string, raw: unknown): void {
         // talking to us, not because someone else still lists them; a
         // relisted ghost otherwise bounced between peers for good.
         const dropped = (p: string) =>
-          p !== envelope.from && (departedAt.has(roomKey(envelope.roomId, p)) || silentAt.has(roomKey(envelope.roomId, p)));
+          isRemovedFromRoom(envelope.roomId, p) || p !== envelope.from && (departedAt.has(roomKey(envelope.roomId, p)) || silentAt.has(roomKey(envelope.roomId, p)));
         for (const p of participants) {
           if (dropped(p)) continue;
           // A newly listed member gets a fresh clock: an old timestamp from an
@@ -1306,7 +1368,7 @@ function handleIncoming(fromPeerId: string, raw: unknown): void {
         replyToUsername: typeof data.replyToUsername === 'string' ? data.replyToUsername : undefined,
         replyToPreview: typeof data.replyToPreview === 'string' ? data.replyToPreview : undefined,
         infinityReplyTo: typeof data.infinityReplyTo === 'string' ? data.infinityReplyTo.slice(0, 200) : undefined,
-        infinityLearn: data.infinityLearn === true && !isPrivateProjectRoom(envelope.roomId) ? true : undefined,
+        infinityLearn: data.infinityLearn === true && !isPrivateProjectRoom(envelope.roomId) && !isMeetingRoom(envelope.roomId) ? true : undefined,
       };
       appendRoomChatMessage(message);
       break;
@@ -1936,6 +1998,16 @@ export function sendMediaState(
 }
 
 
+/** Send a meeting host's signed mute and removal list to the room, or to one peer. */
+export function sendRoomModeration(roomId: string, data: unknown, toPeerId?: string): void {
+  if (!meshRef) return;
+  const envelope: SignalEnvelope = {
+    msgType: 'room-moderation', from: meshRef.getPeerId(), roomId, data, ts: Date.now(), mid: newSignalId(meshRef.getPeerId()),
+  };
+  if (toPeerId) sendDirected({ ...envelope, to: toPeerId });
+  else meshRef.broadcast(SIGNAL_CHANNEL, envelope);
+}
+
 /**
  * Announce joining a room — existing participants will respond with offers.
  */
@@ -2019,8 +2091,8 @@ export function sendRoomChatMessage(
     replyToUsername: replyTo?.username,
     replyToPreview: replyTo?.preview,
     infinityReplyTo,
-    // Infinity never learns from a private project's chat.
-    infinityLearn: options.infinityLearn === true && !isPrivateProjectRoom(roomId) ? true : undefined,
+    // Infinity never learns from a private project's chat or a meeting's.
+    infinityLearn: options.infinityLearn === true && !isPrivateProjectRoom(roomId) && !isMeetingRoom(roomId) ? true : undefined,
   };
   appendRoomChatMessage(message);
   broadcastRoomLine({

@@ -1,0 +1,33 @@
+# Meetings
+
+A classic meeting room next to the Brain: video, screen sharing and chat, with no 3D.
+
+## Using it
+
+- **Start:** open `/chat` (Meet in the menu), name a room and press Start meeting. Copy invite link gives `/chat/<room name>/<host peer id>`.
+- **Join:** the link opens for anyone, signed in or not. It calls the host at once and shows a name field with Join with mic and Join without mic. A guest gets the app's ordinary guest identity.
+- **In the room:** Mic, Video and Share each ask the browser for permission only when pressed. A shared screen fills the stage with the sharer's camera in its bottom-right corner.
+- **Host:** in People, Mute closes someone's microphone for everyone until the host presses Let speak. With "People I mute can unmute themselves" on, a mute is only a request. Remove ends their call and keeps them out of this room until the host presses Let back in.
+
+## How it works
+
+| Part | File |
+| --- | --- |
+| Names, links, room ids | `src/lib/meeting/meetingRoom.ts` |
+| Host's mute and removal list | `src/lib/meeting/meetingModeration.ts` |
+| Joining, devices, people | `src/hooks/useMeetingCall.ts` |
+| Screens | `src/components/meeting/` |
+
+The room is an ordinary call room (`meeting:<host peer id>:<name>`), so calls, recovery, chat and sound are the shared ones. Dialling the host is the shared invite coordinator (`brainInvite.ts`).
+
+The host's device makes a signing key for the room and signs the whole list on each change, on each arrival and every 15 seconds. Others accept the first key only from a direct link to the peer named in the address, then only newer lists by the same key. The list, the key and removals are kept on the host's device, so they survive a reload.
+
+A mute is applied twice: the muted device closes its own microphone (`setHostMuteLock`), and every other device silences that person (`PersistentAudioLayer`). Lifting a mute never opens a microphone by itself. A removal is by peer id and account id; the signaling bridge then drops whatever that person sends to the room and stops sending the room to them.
+
+## Limits
+
+- Anyone with the link can join. There is no waiting room or password.
+- A removed person who clears their browser data, or uses another device under a new name, cannot be recognised.
+- The host must be online for a newcomer to get in. People already inside stay connected without the host.
+- Every person sends video to every other, so large meetings depend on each person's upload speed.
+- Phones generally cannot share their screen; the browser decides.
