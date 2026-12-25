@@ -12,22 +12,16 @@ import { PostCard } from "@/components/PostCard";
 import { FolderOpen, X, Lock, Coins } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useP2PContext } from "@/contexts/P2PContext";
-import { getAll, put } from "@/lib/store";
-import { getUserProjects, addPostToProject, getProject } from "@/lib/projects";
-import { awardPostCredits } from "@/lib/credits";
-import { evaluateAchievementEvent } from "@/lib/achievements";
-import { listUserAchievementProgress } from "@/lib/achievementsStore";
-import type { PostBadgeSnapshot } from "@/types";
+import { getAll } from "@/lib/store";
+import { getUserProjects, getProject } from "@/lib/projects";
 import type { Post, Project } from "@/types";
 import { toast } from "sonner";
+import { postAuthorFields, publishPost } from "@/lib/content/publishPost";
 import { selfLearnStamp } from "@/lib/brain/agent/learnConsent";
 import { StartLiveRoomButton } from "@/components/streaming/StartLiveRoomButton";
-import { signPost } from "@/lib/p2p/replication";
-import { applyBlogIdentity } from "@/lib/blogging/awareness";
 import { MentionPopover } from "@/components/MentionPopover";
-import { containsEntityMention, bindMentions, insertMention, mentionNotificationRecipients, rebaseMentions, trimMentionBindings } from "@/lib/mentions";
+import { bindMentions, insertMention, rebaseMentions, trimMentionBindings } from "@/lib/mentions";
 import type { MentionBinding } from "@/types";
-import { createNotification } from "@/lib/notifications";
 import { canUseMemberFeatures, isGuestUser } from '@/lib/preview/guestAccess';
 import {
   MEDIA_COIN_PASS_MAX_BYTES,
@@ -238,49 +232,9 @@ export const PostComposer = ({
         ? selectedProjectId
         : null;
 
-      let badgeSnapshots: PostBadgeSnapshot[] | undefined;
-      try {
-        const progressRecords = await listUserAchievementProgress(user.id);
-        const unlocked = progressRecords
-          .filter((record) => record.unlocked)
-          .map<PostBadgeSnapshot>((record) => ({
-            id: record.achievementId,
-            unlockedAt: record.unlockedAt ?? record.lastUpdated ?? null,
-          }))
-          .sort((a, b) => {
-            const aTime = a.unlockedAt ? new Date(a.unlockedAt).getTime() : 0;
-            const bTime = b.unlockedAt ? new Date(b.unlockedAt).getTime() : 0;
-            return bTime - aTime;
-          })
-          // Carry every unlock (not just the newest few) so peers see the
-          // author's full set on their profile.
-          .slice(0, 64);
-
-        if (unlocked.length > 0) {
-          badgeSnapshots = unlocked;
-        }
-      } catch (error) {
-        console.warn("[PostComposer] Failed to snapshot badges for post", error);
-      }
-
-      // Read deterministic peer ID for cross-network identity
-      let authorPeerId: string | undefined;
-      try {
-        const raw = localStorage.getItem("connection-state");
-        if (raw) {
-          const cs = JSON.parse(raw);
-          if (cs.peerId) authorPeerId = cs.peerId;
-        }
-      } catch { /* non-critical */ }
-
       const post: Post = {
         id: postId,
-        author: user.id,
-        authorName: user.displayName || user.username,
-        authorAvatarRef: user.profile?.avatarRef,
-        authorBannerRef: user.profile?.bannerRef,
-        authorPeerId,
-        authorBadgeSnapshots: badgeSnapshots,
+        ...(await postAuthorFields(user)),
         projectId: projectIdForPost,
         ...(wallPlacementId ? { wallPlacementId } : {}),
         type: postType,
@@ -297,178 +251,57 @@ export const PostComposer = ({
         ...(privateProjectId ? {} : selfLearnStamp()),
       };
 
-      let signedPost = await signPost(applyBlogIdentity(post));
-      if (privateProjectId) signedPost = { ...signedPost, _privateProject: privateProjectId };
-      // Posts made inside a private cell are scoped to it, so the main mesh
-      // never loads, advertises or serves them later.
-      const { privateCellScope } = await import('@/lib/p2p/userCell');
-      const cellScope = privateCellScope();
-      if (cellScope) signedPost = { ...signedPost, _cellScope: cellScope };
+      const signedPost = await publishPost(post, {
+        user,
+        privateProjectId,
+        broadcastPost,
+        announceContent,
+        onStored: async () => {
+          postSaved = true;
+          if (courier) await courier.commit();
+        },
+        // Walled post locking MUST happen before broadcast so peers receive
+        // the post with `walled: true` already set.
+        beforeBroadcast: async (stored) => {
+          if (!isWalled || !wallUnlockPrice || !(Number(wallUnlockPrice) > 0)) return stored;
+          try {
+            const { lockPost: lockWalledPost } = await import("@/lib/blockchain/walledPost");
+            const { getUserProfileTokenHoldings } = await import("@/lib/blockchain/profileTokenBalance");
+            const holdings = await getUserProfileTokenHoldings(user.id);
+            const creatorToken = holdings[0];
+            if (creatorToken) {
+              // Find selected payment asset
+              const selectedPaymentAsset = wallPaymentAssets.find((a) => a.id === wallSelectedAssetId)
+                ?? wallPaymentAssets[0];
+              await lockWalledPost(
+                user.id,
+                stored.id,
+                creatorToken.tokenId,
+                creatorToken.ticker,
+                Number(wallUnlockPrice),
+                selectedPaymentAsset,
+              );
+              const dynamicCost = selectedPaymentAsset
+                ? 5 * selectedPaymentAsset.ratioToSwarm
+                : 5;
+              toast.success(
+                `Post locked! Fee: ${dynamicCost} ${selectedPaymentAsset?.ticker ?? "SWARM"}. ` +
+                `Unlock cost: ${wallUnlockPrice} $${creatorToken.ticker}`,
+              );
 
-      await put("posts", signedPost);
-      postSaved = true;
-      if (courier) await courier.commit();
-      void import("@/lib/blockchain/contentPayload").then((m) => m.packLocalContent(user.id));
-
-      // Handle walled post locking — MUST happen before broadcast so peers
-      // receive the post with `walled: true` already set.
-      if (isWalled && wallUnlockPrice && Number(wallUnlockPrice) > 0) {
-        try {
-          const { lockPost: lockWalledPost } = await import("@/lib/blockchain/walledPost");
-          const { getUserProfileTokenHoldings } = await import("@/lib/blockchain/profileTokenBalance");
-          const holdings = await getUserProfileTokenHoldings(user.id);
-          const creatorToken = holdings[0];
-          if (creatorToken) {
-            // Find selected payment asset
-            const selectedPaymentAsset = wallPaymentAssets.find((a) => a.id === wallSelectedAssetId)
-              ?? wallPaymentAssets[0];
-            await lockWalledPost(
-              user.id,
-              signedPost.id,
-              creatorToken.tokenId,
-              creatorToken.ticker,
-              Number(wallUnlockPrice),
-              selectedPaymentAsset,
-            );
-            const dynamicCost = selectedPaymentAsset
-              ? 5 * selectedPaymentAsset.ratioToSwarm
-              : 5;
-            toast.success(
-              `Post locked! Fee: ${dynamicCost} ${selectedPaymentAsset?.ticker ?? "SWARM"}. ` +
-              `Unlock cost: ${wallUnlockPrice} $${creatorToken.ticker}`,
-            );
-
-            // Re-read the post from DB so broadcast carries the walled fields
-            const { get: getRecord } = await import("@/lib/store");
-            const freshPost = await getRecord<Post>("posts", signedPost.id);
-            if (freshPost) {
-              signedPost = freshPost;
+              // Re-read the post from DB so broadcast carries the walled fields
+              const { get: getRecord } = await import("@/lib/store");
+              const freshPost = await getRecord<Post>("posts", stored.id);
+              if (freshPost) return freshPost;
+            } else {
+              toast.error("No Creator Token found. Deploy a token first to lock posts.");
             }
-          } else {
-            toast.error("No Creator Token found. Deploy a token first to lock posts.");
+          } catch (error) {
+            console.error("[PostComposer] Failed to lock post:", error);
+            toast.error(error instanceof Error ? error.message : "Failed to lock post");
           }
-        } catch (error) {
-          console.error("[PostComposer] Failed to lock post:", error);
-          toast.error(error instanceof Error ? error.message : "Failed to lock post");
-        }
-      }
-
-      // Record post to blockchain (NFT wrapping)
-      try {
-        // The chain is public: private-project posts are never recorded on it.
-        if (!privateProjectId) {
-          const { recordPostToBlockchain } = await import("@/lib/blockchain/blockchainRecorder");
-          await recordPostToBlockchain(signedPost.id, user.id, content, manifestIds);
-        }
-      } catch (error) {
-        console.error("[PostComposer] Failed to record post to blockchain:", error);
-      }
-
-      // Also record to Builder Mode standalone chain if active
-      try {
-        const { getStandaloneBuilderMode } = await import("@/lib/p2p/builderMode.standalone-archived");
-        const builder = getStandaloneBuilderMode();
-        if (!privateProjectId && builder.getPhase() === 'online' && builder.getToggles().blockchainSync) {
-          builder.addTransaction("nft_mint", "swarm-network", {
-            postId: signedPost.id,
-            contentPreview: content.slice(0, 100),
-            type: "content_nft",
-            timestamp: new Date().toISOString(),
-          });
-          console.log("[PostComposer] Post wrapped as NFT on Builder Mode chain");
-        }
-      } catch {
-        // Builder mode not initialized — non-critical
-      }
-
-      if (privateProjectId) {
-        // Mark its files so they are only served to the project's members.
-        const { markPrivateProjectManifests } = await import("@/lib/p2p/privateProjectContent");
-        await markPrivateProjectManifests(manifestIds, privateProjectId);
-      } else {
-        announceContent(signedPost.id);
-        broadcastPost(signedPost);
-      }
-
-      // Broadcast through standalone P2P (Test Mode + SwarmMesh)
-      try {
-        const { getTestMode } = await import('@/lib/p2p/testMode.standalone');
-        const tm = getTestMode();
-        if (tm.getPhase() === 'online') {
-          tm.broadcastNewPost(signedPost as unknown as Record<string, unknown>);
-        }
-      } catch { /* non-critical */ }
-      try {
-        const { getSwarmMeshStandalone } = await import('@/lib/p2p/swarmMesh.standalone');
-        const { cellAllowsMeshBroadcast } = await import('@/lib/p2p/userCell');
-        const sm = getSwarmMeshStandalone();
-        // Inside a private cell the post stays in the cell (sync boundary).
-        if (sm.getPhase() === 'online' && cellAllowsMeshBroadcast()) {
-          sm.broadcastNewPost(signedPost as unknown as Record<string, unknown>);
-        }
-      } catch { /* non-critical */ }
-      try {
-        const { getStandaloneBuilderMode } = await import('@/lib/p2p/builderMode.standalone-archived');
-        const bm = getStandaloneBuilderMode();
-        if (bm.getPhase() === 'online') {
-          bm.broadcastNewPost(signedPost as unknown as Record<string, unknown>);
-        }
-      } catch { /* non-critical */ }
-
-      // Trigger entity voice evaluation for the new post
-      try {
-        const forceEntity = containsEntityMention(content);
-        if (!privateProjectId) window.dispatchEvent(new CustomEvent('p2p-entity-voice-evaluate', { 
-          detail: { ...signedPost, _forceEntityReply: forceEntity }
-        }));
-      } catch { /* non-critical */ }
-
-      // Generate mention notifications
-      try {
-        for (const recipient of mentionNotificationRecipients(signedPost.mentions ?? [], user.id)) {
-          const resolved = { userId: recipient };
-          await createNotification({
-            userId: resolved.userId,
-            type: 'mention',
-            triggeredBy: user.id,
-            triggeredByName: user.displayName || user.username,
-            postId: signedPost.id,
-            content: `mentioned you in a post`,
-          });
-          // Relay mention-alert via swarm for offline peers (never for a
-          // private-project post: members receive the post itself).
-          if (!privateProjectId) try {
-            const { getSwarmMeshStandalone } = await import('@/lib/p2p/swarmMesh.standalone');
-            const sm = getSwarmMeshStandalone();
-            sm.broadcastMentionAlert({
-              targetUserId: resolved.userId,
-              postId: signedPost.id,
-              triggeredBy: user.id,
-              triggeredByName: user.displayName || user.username,
-              content: `mentioned you in a post`,
-            });
-          } catch { /* swarm not available */ }
-        }
-      } catch { /* non-critical */ }
-
-      if (!privateProjectId) {
-        manifestIds.forEach((manifestId) => {
-          announceContent(manifestId);
-        });
-      }
-
-      if (projectIdForPost) {
-        await addPostToProject(projectIdForPost, signedPost.id);
-      }
-
-      await awardPostCredits(signedPost.id, user.id);
-
-      await evaluateAchievementEvent({
-        type: "post:created",
-        userId: user.id,
-        post: signedPost,
-      }).catch((error) => {
-        console.warn("[PostComposer] Failed to evaluate achievements", error);
+          return stored;
+        },
       });
 
       toast.success("Post created! +1 credit earned");

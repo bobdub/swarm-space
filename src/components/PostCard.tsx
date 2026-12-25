@@ -17,6 +17,8 @@ import { decryptAndReassembleFile, importFileKey, Manifest } from "@/lib/fileEnc
 import { progressiveDecryptToBlob } from "@/lib/torrent/streamingDecryptor";
 import { ReactionPicker } from "@/components/ReactionPicker";
 import { CommentThread } from "@/components/CommentThread";
+import { EventCountdown } from "@/components/apps/EventCountdown";
+import { readEvent } from "@/lib/apps/eventPost";
 import { StreamPostCardContent } from "@/components/streaming/StreamPostCardContent";
 import { ShareButton } from "@/components/ShareButton";
 import {
@@ -191,6 +193,8 @@ function PostCardBody({ post }: PostCardProps) {
   const nsfwHidden = Boolean(post.nsfw) && !showNSFWContent && !isAuthor && !isEditing;
   const isStreamPost = post.type === "stream" && Boolean(post.stream);
   const hasRecordedView = useRef(false);
+  const event = useMemo(() => readEvent({ tags: post.tags }), [post.tags]);
+
   const youtubeVideoIds = useMemo(() => extractYoutubeVideoIds(post.content), [post.content]);
   const hidesYoutubeLinks = youtubeVideoIds.length > 0 && (!post.manifestIds || post.manifestIds.length === 0);
   const displayContent = useMemo(
@@ -1311,6 +1315,7 @@ function PostCardBody({ post }: PostCardProps) {
                   <div className="whitespace-pre-wrap text-base leading-relaxed text-foreground/75">
                     {renderedContent}
                   </div>
+                  {event && <EventCountdown event={event} />}
                   {post.nsfw && !isAuthor && (
                     <Button
                       variant="ghost"

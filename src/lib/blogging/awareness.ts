@@ -13,6 +13,7 @@
  */
 
 import { containsUrl } from "./links";
+import { readEvent } from "@/lib/apps/eventPost";
 
 import type { Post } from "@/types";
 
@@ -73,7 +74,8 @@ function classifyBySignals(post: Post): BlogAwarenessResult {
 
   const passedCount = Object.values(checks).filter(Boolean).length;
 
-  if (!considered || passedCount < MIN_CHECKS_FOR_BLOG) {
+  // An event stays a post however long its notes grow: the blog card has no countdown.
+  if (!considered || passedCount < MIN_CHECKS_FOR_BLOG || readEvent(post)) {
     return { classification: "post", considered, checks, passedCount };
   }
 

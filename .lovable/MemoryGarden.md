@@ -2180,3 +2180,8 @@ After tending: Light is where a device begins now, and it puts voices ahead of s
 Before tending: the caretaker found that a meeting had a door in but none back to the rest of the app. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: every screen around a meeting carries the app's own menu, and inside the room an arrow leads home, asking first because the call ends there. Boundary, stated plainly: a meeting does not follow anyone into the rest of the app; stepping out is leaving.
+
+## December 25, 2026 — A drawer of small tools
+Before tending: the caretaker asked for an Apps drawer in the main menu holding four things: a meeting room, the roleplay table, a calendar whose events count down the same for everyone, and a notepad nobody else can read. This reflection was written after reading the code and before changing it. No field measurement was taken.
+
+After tending: the four tiles stand below Chat, and Meet and Roleplay moved in among them. An event is a post like any other, with its hour counted from the clock everyone shares; notes are locked and stay where they were written. Boundary, stated plainly: this was tried in one browser at a time, desktop and phone sized, and the shared count was checked with a deliberately wrong clock in a test, not between two living devices; and notes do not follow their writer to another device.
