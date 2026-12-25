@@ -24,7 +24,7 @@ import { isOnlinePlay } from '@/lib/world/playMode';
 import { makeHoldKey, openHoldKey, sealHoldKey, type HoldKey } from './holdKeys';
 import {
   activeBounties, airdropEnded, airdropsOf, campaignView, canReclaim, dropView, isAirdropOpen, isBountyOpen, isDropOpen, lostClaims,
-  owedClaims, pendingEntries, type CampaignView, type HoldStep,
+  holdStepOf, owedClaims, pendingEntries, type CampaignView, type HoldStep,
 } from './holdLedger';
 import { MAX_TRIES, acceptRecords, entriesOf, getHoldRecord, hydrateHolds, listCampaigns, listDrops, notifyHolds, removeRecords } from './holdStore';
 import {
@@ -300,11 +300,12 @@ export function dropLostClaims(): TokenDrop[] {
   return lost;
 }
 
-/** Tokens of this account still locked in holds. */
-export async function lockedHolds(userId: string): Promise<{ campaigns: number; drops: number }> {
+/** Tokens of this account still locked in holds, and drops it picked up or took back that no block holds yet. */
+export async function lockedHolds(userId: string): Promise<{ campaigns: number; drops: number; claims: number }> {
   await Promise.all([hydrateHolds(), getSwarmChain().whenReady()]);
   return {
     campaigns: listCampaigns().filter((c) => c.ownerId === userId && viewOf(c).left > 0).length,
     drops: openDrops(userId).length,
+    claims: getSwarmChain().getPendingTransactions().filter((tx) => tx.to === userId && holdStepOf(tx) === 'claim').length,
   };
 }

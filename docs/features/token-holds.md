@@ -48,4 +48,7 @@ connects asks for the ones it lacks.
 - A creator can always open their own hold with a changed app, as they can
   their own wallet. The lock keeps the tokens from being spent by mistake, and
   every move out of it is on the ledger.
-- Accounts cannot be merged while they have tokens locked.
+- Accounts cannot be merged while they have tokens locked, or while a drop they
+  picked up or took back still waits for a block. An airdrop claim or bounty
+  submission not yet paid does not stop a merge, and would be paid to the old
+  account.
