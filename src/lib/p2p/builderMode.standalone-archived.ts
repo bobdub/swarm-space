@@ -4,17 +4,16 @@
  * BUILDER MODE — Standalone P2P Connection & Content Serving Script
  * ═══════════════════════════════════════════════════════════════════════
  *
- * Built from scratch using testMode.standalone.ts as the proven foundation.
- * Fully self-contained. Zero imports from other project modules.
+ * Built from the retired Test Mode (docs/archive/TEST_MODE.md).
  *
- * Key differences from TestMode / SwarmMesh:
+ * Key differences from SwarmMesh:
  *   - MANUAL-FIRST: No auto-connect unless the user toggles it on
  *   - FOUR USER TOGGLES: buildMesh, blockchainSync, autoConnect, approveOnly
  *   - APPROVAL QUEUE: Incoming connections can require manual accept/reject
  *   - MINING TOGGLE: User controls when mining runs
  *   - ALL TOGGLES PERSISTED: Survive refresh, tab switch, app restart
  *
- * Design principles (inherited from TestMode cornerstone):
+ * Design principles (inherited from Test Mode):
  *   - No abort controllers — clean lifecycle
  *   - No shared state with other modules
  *   - PeerJS instance is never re-created while one is still alive
@@ -25,16 +24,11 @@
 import { APP_DB_NAME, networkScoped } from "@/lib/blockchain/network";
 import { networkNow, recordPeerClockSample } from '@/lib/time/networkClock';
 import { privateCellScope } from './userCell';
+import { loadOrCreateNodeId } from './nodeIdentity';
 import { isPrivateProjectContent } from './privateProjectContent';
 import { storeFromPeer } from './authorProof';
 
 // ── Inline Utilities ───────────────────────────────────────────────────
-
-function hexId(bytes = 8): string {
-  const buf = new Uint8Array(bytes);
-  crypto.getRandomValues(buf);
-  return Array.from(buf).map(b => b.toString(16).padStart(2, '0')).join('');
-}
 
 function now(): number {
   return Date.now();
@@ -43,7 +37,6 @@ function now(): number {
 // ── Storage Keys ───────────────────────────────────────────────────────
 
 const KEYS = {
-  NODE_ID: 'builder-mode-node-id',
   FLAGS: 'builder-mode-flags',
   TOGGLES: 'builder-mode-toggles',
   CONNECTION_LIBRARY: 'builder-mode-connection-library',
@@ -262,7 +255,7 @@ export class StandaloneBuilderMode {
   private visibilityHandler: (() => void) | null = null;
 
   constructor() {
-    this.nodeId = this.loadOrCreateNodeId();
+    this.nodeId = loadOrCreateNodeId();
     this.peerId = `peer-${this.nodeId}`;
     this.flags = this.loadFlags();
     this.toggles = this.loadToggles();
@@ -301,29 +294,8 @@ export class StandaloneBuilderMode {
   }
 
   // ═══════════════════════════════════════════════════════════════════
-  // IDENTITY — shared with TestMode, never rotates
+  // IDENTITY — shared by both modes, never rotates (nodeIdentity.ts)
   // ═══════════════════════════════════════════════════════════════════
-
-  private loadOrCreateNodeId(): string {
-    // Share identity with TestMode if available
-    try {
-      const testModeId = localStorage.getItem('test-mode-node-id');
-      if (testModeId && testModeId.length >= 8) {
-        localStorage.setItem(KEYS.NODE_ID, testModeId);
-        return testModeId;
-      }
-    } catch { /* ignore */ }
-
-    try {
-      const stored = localStorage.getItem(KEYS.NODE_ID);
-      if (stored && stored.length >= 8) return stored;
-    } catch { /* ignore */ }
-
-    const id = hexId(8);
-    try { localStorage.setItem(KEYS.NODE_ID, id); } catch { /* ignore */ }
-    console.log('[BuilderMode] Generated new node ID:', id);
-    return id;
-  }
 
   getNodeId(): string { return this.nodeId; }
   getPeerId(): string { return this.peerId; }

@@ -19,7 +19,7 @@ Notes:
 
 - Every peer in a test must use the same server. Signaling servers do not share peer registries, so a tab on the local server cannot find a tab on PeerJS Cloud.
 - PeerJS Cloud stays last in the endpoint list, so if the local server is down the app still fails over to it. Stop the app or watch the P2P status popover if you need to be sure a run stayed local.
-- The Swarm Mesh and the room-discovery beacons both use the configured server. Test Mode (`testMode.standalone.ts`) is marked foundational and still dials PeerJS Cloud directly.
+- The Swarm Mesh and the room-discovery beacons both use the configured server.
 - Production builds are unchanged: with no `VITE_PEERJS_*` set, everything uses PeerJS Cloud as before.
 
 GitHub Actions example step:

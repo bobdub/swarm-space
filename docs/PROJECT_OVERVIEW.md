@@ -111,10 +111,9 @@ Provide the neural network its own account identity to **create content, respond
 - ✅ **Content Pipeline**: 4-stage encrypt → chunk → store → push pipeline
 - ✅ **Neural State Engine**: Bell curves, Φ transitions, synapse learning, trust scoring
 
-### Three-Tier P2P Architecture
+### P2P Architecture
 - ✅ **SWARM Mesh**: Cascade Connect (Bootstrap → Library → Manual), PEX, Triangle Gossip
 - ✅ **Builder Mode**: 7 interlocked controls for manual mesh orchestration
-- ✅ **Test Mode**: Stability cornerstone with dynamic reconnection lifecycle
 - ✅ **Never-Rotate Identity**: Persistent `peer-{nodeId}`, 2500ms mode cooldown
 
 ### Multi-Chain Blockchain

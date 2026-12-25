@@ -138,14 +138,7 @@ export async function publishPost(post: Post, options: PublishPostOptions): Prom
     broadcastPost(signedPost);
   }
 
-  // Broadcast through standalone P2P (Test Mode + SwarmMesh)
-  try {
-    const { getTestMode } = await import('@/lib/p2p/testMode.standalone');
-    const tm = getTestMode();
-    if (tm.getPhase() === 'online') {
-      tm.broadcastNewPost(signedPost as unknown as Record<string, unknown>);
-    }
-  } catch { /* non-critical */ }
+  // Broadcast through whichever network mode is online
   try {
     const { getSwarmMeshStandalone } = await import('@/lib/p2p/swarmMesh.standalone');
     const { cellAllowsMeshBroadcast } = await import('@/lib/p2p/userCell');

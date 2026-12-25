@@ -38,6 +38,7 @@ import {
   verifyPrivateProjectProof,
 } from './privateProjectSync';
 import { clearProjectLeft, projectLeftAt, projectsLeft, projectsRevokedFor } from './privateProjectLedger';
+import { loadOrCreateNodeId } from './nodeIdentity';
 import { isPrivateProjectContent, privateProjectOf } from './privateProjectContent';
 import { proveOwnContent, storeFromPeer, type AuthoredKind } from './authorProof';
 import {
@@ -65,7 +66,7 @@ import {
  *   - Mining enabled by default (automatic upon connection)
  *   - Library exchange: connected peers share their contact lists for mesh growth
  *
- * Design principles (inherited from TestMode cornerstone):
+ * Design principles (inherited from the retired Test Mode, docs/archive/TEST_MODE.md):
  *   - No abort controllers — clean lifecycle
  *   - No shared state with other modules
  *   - PeerJS instance is never re-created while one is still alive
@@ -74,12 +75,6 @@ import {
  */
 
 // ── Inline Utilities ───────────────────────────────────────────────────
-
-function hexId(bytes = 8): string {
-  const buf = new Uint8Array(bytes);
-  crypto.getRandomValues(buf);
-  return Array.from(buf).map(b => b.toString(16).padStart(2, '0')).join('');
-}
 
 /** The fields of a chain block this file reads (full type lives in blockchain/types). */
 interface SwarmBlockShape {
@@ -140,7 +135,6 @@ function adoptOlderGenesis(peerGenesis: number): boolean {
 // ── Storage Keys ───────────────────────────────────────────────────────
 
 const KEYS = {
-  NODE_ID: 'swarm-mesh-node-id',
   FLAGS: 'swarm-mesh-flags',
   TOGGLES: 'swarm-mesh-toggles',
   CONNECTION_LIBRARY: 'swarm-mesh-connection-library',
@@ -1008,7 +1002,7 @@ export class StandaloneSwarmMesh {
 
   constructor() {
     this.installPrivateRoomTransport();
-    this.nodeId = this.loadOrCreateNodeId();
+    this.nodeId = loadOrCreateNodeId();
     this.peerId = `peer-${this.nodeId}`;
     this.flags = this.loadFlags();
     this.toggles = this.loadToggles();
@@ -1055,28 +1049,8 @@ export class StandaloneSwarmMesh {
   }
 
   // ═══════════════════════════════════════════════════════════════════
-  // IDENTITY — shared with TestMode, never rotates
+  // IDENTITY — shared by both modes, never rotates (nodeIdentity.ts)
   // ═══════════════════════════════════════════════════════════════════
-
-  private loadOrCreateNodeId(): string {
-    try {
-      const testModeId = localStorage.getItem('test-mode-node-id');
-      if (testModeId && testModeId.length >= 8) {
-        localStorage.setItem(KEYS.NODE_ID, testModeId);
-        return testModeId;
-      }
-    } catch { /* ignore */ }
-
-    try {
-      const stored = localStorage.getItem(KEYS.NODE_ID);
-      if (stored && stored.length >= 8) return stored;
-    } catch { /* ignore */ }
-
-    const id = hexId(8);
-    try { localStorage.setItem(KEYS.NODE_ID, id); } catch { /* ignore */ }
-    console.log('[SwarmMesh] Generated new node ID:', id);
-    return id;
-  }
 
   getNodeId(): string { return this.nodeId; }
   getPeerId(): string { return this.peerId; }
