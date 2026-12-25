@@ -40,6 +40,7 @@ export function PersistentAudioLayer() {
   }, [user]);
 
   if (!user) return null;
+  const roomId = getWebRTCManager(user.id, user.username).getCurrentRoom()?.id;
 
   return (
     <div aria-hidden className="sr-only">
@@ -52,7 +53,7 @@ export function PersistentAudioLayer() {
             // mute already silences their track at the source, and their
             // mic state can still be a placeholder when audio starts
             // arriving, which used to keep a live voice muted here.
-            muted={isPeerMuted(p.peerId) || isSilencedByHost(p.peerId)}
+            muted={isPeerMuted(p.peerId) || isSilencedByHost(roomId, p.peerId)}
           />
         ) : null,
       )}

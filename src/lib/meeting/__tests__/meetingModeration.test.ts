@@ -55,7 +55,9 @@ describe('host mute', () => {
     const packet = await hostSends(() => hostMute(ROOM, { peerId: 'peer-noisy', userId: 'u1' }));
     const guest = device('peer-guest', ['peer-host']);
     guest.deliver('peer-host', packet);
-    await vi.waitFor(() => expect(isSilencedByHost('peer-noisy')).toBe(true));
+    await vi.waitFor(() => expect(isSilencedByHost(ROOM, 'peer-noisy')).toBe(true));
+    // The same person is heard as usual in any other room.
+    expect(isSilencedByHost('brain-universe-shared', 'peer-noisy')).toBe(false);
     // Rejoining from another device does not shake it off.
     expect(mutedEntryFor(getMeetingModeration(ROOM), 'peer-other', 'u1')?.locked).toBe(true);
     stopSignalingBridge();
@@ -63,7 +65,7 @@ describe('host mute', () => {
     const lifted = await hostSends(() => hostLiftMute(ROOM, { peerId: 'peer-noisy', userId: 'u1' }));
     device('peer-guest', ['peer-host']).deliver('peer-host', lifted);
     await vi.waitFor(() => expect(getMeetingModeration(ROOM).seq).toBeGreaterThan(0));
-    expect(isSilencedByHost('peer-noisy')).toBe(false);
+    expect(isSilencedByHost(ROOM, 'peer-noisy')).toBe(false);
   });
 
   it('leaves the choice to the guest when the host allows unmuting', async () => {
@@ -75,7 +77,7 @@ describe('host mute', () => {
     device('peer-guest', ['peer-host']).deliver('peer-host', packet);
     await vi.waitFor(() => expect(getMeetingModeration(ROOM).muted).toHaveLength(2));
     expect(getMeetingModeration(ROOM).muted.every((m) => !m.locked)).toBe(true);
-    expect(isSilencedByHost('peer-a')).toBe(false);
+    expect(isSilencedByHost(ROOM, 'peer-a')).toBe(false);
   });
 });
 
@@ -132,6 +134,28 @@ describe('only the host is obeyed', () => {
     expect(getMeetingModeration(ROOM).seq).toBe(0);
   });
 
+  it('refuses a first list that was only forwarded over the link to the host', async () => {
+    const packet = await hostSends(() => hostRemove(ROOM, { peerId: 'peer-victim' }));
+    const guest = device('peer-guest', ['peer-host']);
+    guest.deliver('peer-host', { ...packet, from: 'peer-evil', hops: 1 });
+    guest.deliver('peer-host', { ...packet, from: 'peer-evil', mid: 'm2' });
+    guest.deliver('peer-host', { ...packet, mid: 'm3', hops: 1 });
+    await settle();
+    expect(getMeetingModeration(ROOM).seq).toBe(0);
+  });
+
+  it("never passes on someone else's list from the host's device", async () => {
+    const packet = await hostSends(() => hostRemove(ROOM, { peerId: 'peer-victim' }));
+    const host = device('peer-host', ['peer-evil', 'peer-guest']);
+    announceJoinRoom(ROOM, 'u-host', 'Host');
+    host.sent.length = 0;
+    // A negative count would come out of one hop looking first-hand.
+    host.deliver('peer-evil', { ...packet, from: 'peer-evil', hops: -1 });
+    host.deliver('peer-evil', { ...packet, from: 'peer-evil', to: 'peer-guest', mid: 'm2', hops: -1 });
+    await settle();
+    expect(lists(host.sent)).toEqual([]);
+  });
+
   it('refuses another key, a changed list and an old list once it knows the host', async () => {
     const older = await hostSends(() => hostMute(ROOM, { peerId: 'peer-a' }));
     const newer = await hostSends(() => hostLiftMute(ROOM, { peerId: 'peer-a' }));
@@ -155,7 +179,7 @@ describe('only the host is obeyed', () => {
     const second = await hostSends(() => hostRemove(ROOM, { peerId: 'peer-a' }));
     const guest = device('peer-guest', ['peer-host', 'peer-friend']);
     guest.deliver('peer-host', first);
-    await vi.waitFor(() => expect(isSilencedByHost('peer-a')).toBe(true));
+    await vi.waitFor(() => expect(isSilencedByHost(ROOM, 'peer-a')).toBe(true));
     guest.deliver('peer-friend', second);
     await vi.waitFor(() => expect(isRemovedFromMeeting(ROOM, 'peer-a')).toBe(true));
   });

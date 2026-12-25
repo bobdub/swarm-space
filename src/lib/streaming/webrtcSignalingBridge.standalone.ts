@@ -16,7 +16,7 @@
 
 import { CHAT_WIRE_MAX_LENGTH } from '@/lib/chat/chatLimits';
 import { BRAIN_ROOM_ID, isNetworkChatRoom } from '@/lib/chat/networkChatRoom';
-import { isMeetingRoom } from '@/lib/meeting/meetingRoom';
+import { isMeetingRoom, meetingHostPeerId } from '@/lib/meeting/meetingRoom';
 import { causalNow, observeCausalTimestamp, reconcileLiveTimestamp, syncNetworkClock } from '@/lib/time/networkClock';
 import { causalOrder } from '@/lib/chat/chatOrder';
 import {
@@ -171,8 +171,8 @@ export interface RoomGuard {
   hasRemoved(roomId: string): boolean;
   /** A removed person asked to join again. */
   onRemovedKnock(roomId: string, peerId: string): void;
-  /** `fromPeerId` is the link it arrived on. */
-  onModeration(roomId: string, fromPeerId: string, data: unknown): void;
+  /** `fromPeerId` is the direct link it arrived on, or null for a forwarded copy. */
+  onModeration(roomId: string, fromPeerId: string | null, data: unknown): void;
 }
 let roomGuard: RoomGuard | null = null;
 export function setRoomGuard(guard: RoomGuard | null): void { roomGuard = guard; }
@@ -779,6 +779,10 @@ function handleIncoming(fromPeerId: string, raw: unknown): void {
     return;
   }
 
+  // Newcomers trust a list that reaches them straight from the host, so the
+  // host's device never passes on anyone else's.
+  if (envelope.msgType === 'room-moderation' && myPeerId && meetingHostPeerId(envelope.roomId) === myPeerId) return;
+
   // Directed signal for someone else: relay one hop if we can reach them,
   // so A and C can negotiate media through B when they share no edge.
   if (envelope.to && envelope.to !== myPeerId) {
@@ -787,7 +791,11 @@ function handleIncoming(fromPeerId: string, raw: unknown): void {
   }
   relayRoomAnnouncement(fromPeerId, envelope);
   if (envelope.msgType === 'room-moderation') {
-    if (isMeetingRoom(envelope.roomId)) roomGuard?.onModeration(envelope.roomId, fromPeerId, envelope.data);
+    if (isMeetingRoom(envelope.roomId)) {
+      // A forwarded copy is not first-hand, whoever forwarded it.
+      const original = !envelope.hops && envelope.from === fromPeerId;
+      roomGuard?.onModeration(envelope.roomId, original ? fromPeerId : null, envelope.data);
+    }
     return;
   }
   noteNetworkRoomTraffic(envelope);

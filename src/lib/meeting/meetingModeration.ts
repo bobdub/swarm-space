@@ -104,10 +104,9 @@ export function isRemovedFromMeeting(roomId: string, peerId: string, userId?: st
   return getMeetingModeration(roomId).removed.some((r) => samePerson(r, peerId, userId));
 }
 
-/** Silenced by a host in any meeting this device follows. */
-export function isSilencedByHost(peerId: string): boolean {
-  for (const list of lists.values()) if (list.muted.some((m) => m.locked && m.peerId === peerId)) return true;
-  return false;
+/** Silenced by the host of `roomId`. A host's word counts in that room only. */
+export function isSilencedByHost(roomId: string | undefined, peerId: string): boolean {
+  return !!roomId && getMeetingModeration(roomId).muted.some((m) => m.locked && m.peerId === peerId);
 }
 
 /** This browser was removed from the room earlier, even if the host is not reachable now. */
@@ -155,8 +154,8 @@ function parseList(roomId: string, body: string): (MeetingModeration & { key: st
   };
 }
 
-/** Take in a signed list. `fromPeerId` is the link it arrived on, not who it says it is from. */
-export async function receiveMeetingModeration(roomId: string, fromPeerId: string, data: unknown): Promise<boolean> {
+/** Take in a signed list. `fromPeerId` is the direct link it arrived on, or null for a forwarded copy. */
+export async function receiveMeetingModeration(roomId: string, fromPeerId: string | null, data: unknown): Promise<boolean> {
   const hostPeerId = meetingHostPeerId(roomId);
   if (!hostPeerId || hosts.has(roomId) || hostPeerId === getLocalMeshPeerId()) return false;
   const { body, sig } = (data ?? {}) as Partial<SignedList>;
