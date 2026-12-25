@@ -4,7 +4,7 @@
  * peer computes the same figures.
  *
  * Only tokens the ledger can account for count: the creator's opening tokens
- * once the opening price sits in the vault, tokens bought with SWARM that
+ * once they have put the opening price in the vault, tokens bought with SWARM that
  * reached the vault, and moves of either. What a holder merely states does not.
  */
 import { integratedBuyCost } from "./creatorPricing";
@@ -43,6 +43,8 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
   const unspent = new Map<string, number[]>();
   const market = { creator: null as string | null, circulating: 0, deposited: 0, earningsPaid: 0, buybacksPaid: 0 };
   let seedDue = 0;
+  /** SWARM released into the vault for the creator's Credits. */
+  let fromCredits = 0;
 
   const give = (who: string, n: number) => held.set(who, (held.get(who) ?? 0) + n);
   const take = (who: string, n: number): number => {
@@ -51,7 +53,16 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
     return moved;
   };
   const seed = () => {
-    if (!market.creator || !seedDue || market.deposited + EPS < CREATOR_TOKEN_SWARM_DEPLOY_COST) return;
+    if (!market.creator || !seedDue) return;
+    const payments = unspent.get(market.creator) ?? [];
+    if (payments.reduce((sum, p) => sum + p, fromCredits) + EPS < CREATOR_TOKEN_SWARM_DEPLOY_COST) return;
+    // The opening price is used up here, so it can't also pay for a purchase.
+    let due = CREATOR_TOKEN_SWARM_DEPLOY_COST - fromCredits;
+    unspent.set(market.creator, payments.flatMap((p) => {
+      const used = Math.min(p, Math.max(0, due));
+      due -= used;
+      return p - used > EPS ? [p - used] : [];
+    }));
     give(market.creator, seedDue);
     market.circulating += seedDue;
     seedDue = 0;
@@ -68,6 +79,7 @@ export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: str
     } else if ((tx.type === "token_transfer" || tx.type === "credit_lock") && tx.to === vault) {
       market.deposited += amount;
       if (tx.type === "token_transfer") unspent.set(tx.from, [...(unspent.get(tx.from) ?? []), amount]);
+      else fromCredits += amount;
       seed();
     } else if (tx.type === "token_transfer" && tx.from === vault) {
       if (m.layer === CREATOR_EARNINGS_LAYER) market.earningsPaid += amount;

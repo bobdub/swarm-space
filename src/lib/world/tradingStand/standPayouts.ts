@@ -24,7 +24,12 @@ interface StandPayoutContext {
   signer: string;
 }
 
-const currencyOf = (tx: SwarmTransaction): string => (tx.type === 'token_transfer' ? 'SWARM' : String(tx.meta?.currency ?? ''));
+/** What an entry really moves. Only a `token_transfer` moves SWARM, whatever another kind names as its currency. */
+function currencyOf(tx: SwarmTransaction): string {
+  if (tx.type === 'token_transfer') return 'SWARM';
+  const currency = tx.type === 'custom_token_transfer' ? String(tx.meta?.currency ?? '') : '';
+  return currency === 'SWARM' ? '' : currency;
+}
 
 const isGoods = (tx: SwarmTransaction) => tx.type === 'custom_token_transfer' && currencyOf(tx).startsWith(GOOD_CURRENCY_PREFIX);
 
