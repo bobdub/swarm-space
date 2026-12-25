@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback, useSyncExternalStore } from "react";
+import { RoomLinkBadge } from "@/components/p2p/RoomLinkBadge";
+import { useRoomLinks } from "@/hooks/useRoomLinks";
 import { Wifi, WifiOff, Loader2, Copy, AlertTriangle, User, Link2, Share2 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -128,6 +130,7 @@ export function P2PStatusIndicator() {
 
   // Peers whose direct dial stalled and who are reached over the Gun relay.
   // Shown as "Connected (relay)" so a relay is never presented as a direct link.
+  const roomLinks = useRoomLinks();
   const [relayedPeerIds, setRelayedPeerIds] = useState<string[]>([]);
   useEffect(() => {
     const sm = getSwarmMeshStandalone();
@@ -781,6 +784,7 @@ export function P2PStatusIndicator() {
                           <span>{isConnected ? "Connected now" : isRelayed ? "Connected (relay)" : `Seen ${lastSeenLabel}`}</span>
                           <span>·</span>
                           <span>{availableCount} shared</span>
+                          <RoomLinkBadge link={roomLinks.get(peer.peerId)} />
                         </div>
                       </div>
 
