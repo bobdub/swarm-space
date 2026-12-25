@@ -2175,3 +2175,8 @@ After tending: a guest walks in from a link with only a name, and nothing is swi
 Before tending: the caretaker asked for three ways to be in the world, Game, Base and Light, and for one window where faces and shared screens sit together. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: Light is where a device begins now, and it puts voices ahead of scenery. A shared screen fills the window and the face of whoever shares it rests in the corner. Boundary, stated plainly: in Light a player does not see what others built, nor what they build themselves, until they pick Base or Game.
+
+## December 25, 2026 — A drawer of small tools
+Before tending: the caretaker asked for an Apps drawer in the main menu holding four things: a meeting room, the roleplay table, a calendar whose events count down the same for everyone, and a notepad nobody else can read. This reflection was written after reading the code and before changing it. No field measurement was taken.
+
+After tending: the four tiles stand below Chat, and Meet and Roleplay moved in among them. An event is a post like any other, with its hour counted from the clock everyone shares; notes are locked and stay where they were written. Boundary, stated plainly: this was tried in one browser at a time, desktop and phone sized, and the shared count was checked with a deliberately wrong clock in a test, not between two living devices; and notes do not follow their writer to another device.

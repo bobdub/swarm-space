@@ -1,9 +1,10 @@
 import { Menu } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, Suspense, lazy, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Button } from "./ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 import { Sheet, SheetContent, SheetTrigger } from "./ui/sheet";
-import { chatMenuItem, primaryNavigationItems } from "./navigationItems";
+import { appTiles, appsMenuItem, chatMenuItem, primaryNavigationItems, type AppWindow } from "./navigationItems";
 import { requestOpenNetworkChat } from "@/lib/chat/networkChatStore";
 import { cn } from "@/lib/utils";
 import { P2PStatusIndicator } from "./P2PStatusIndicator";
@@ -11,17 +12,29 @@ import { Avatar } from "./Avatar";
 import { useAuth } from "@/hooks/useAuth";
 import { guestSignupHref, isGuestUser } from "@/lib/preview/guestAccess";
 
+const CalendarDialog = lazy(() => import("./apps/CalendarDialog"));
+const NotePadDialog = lazy(() => import("./apps/NotePadDialog"));
+
+const menuButtonClass =
+  "flex w-full items-center gap-3 rounded-lg border border-transparent px-4 py-3 text-left text-sm font-medium text-foreground/70 transition-all duration-200 hover:border-primary/30 hover:bg-primary/10 hover:text-foreground";
+const appTileClass =
+  "flex min-h-[5.5rem] flex-col items-center justify-center gap-2 rounded-lg border border-border p-2 text-center text-xs font-medium text-foreground/80 transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
 /**
  * AppMenu — the single expandable menu used on every screen size.
- * Profile card on top, then Explore → Brain → Meet → Node → Wallet → Chat → Settings.
+ * Profile card on top, then Explore → Brain → Node → Wallet → Chat → Apps → Settings.
  */
 export function MobileNav() {
   const [open, setOpen] = useState(false);
+  const [appWindow, setAppWindow] = useState<AppWindow | null>(null);
   const location = useLocation();
   const { user } = useAuth();
   const guest = isGuestUser(user);
 
+  const closeAppWindow = (next: boolean) => { if (!next) setAppWindow(null); };
+
   return (
+    <>
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger asChild>
         <Button variant="ghost" size="icon" aria-label="Open menu" className="shrink-0">
@@ -68,17 +81,52 @@ export function MobileNav() {
             {primaryNavigationItems.map((item) => (
               <Fragment key={item.path}>
                 {item.path === "/settings" && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setOpen(false);
-                      requestOpenNetworkChat();
-                    }}
-                    className="flex w-full items-center gap-3 rounded-lg border border-transparent px-4 py-3 text-left text-sm font-medium text-foreground/70 transition-all duration-200 hover:border-primary/30 hover:bg-primary/10 hover:text-foreground"
-                  >
-                    <chatMenuItem.icon className="h-5 w-5 text-secondary" />
-                    <span>{chatMenuItem.label}</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpen(false);
+                        requestOpenNetworkChat();
+                      }}
+                      className={menuButtonClass}
+                    >
+                      <chatMenuItem.icon className="h-5 w-5 text-secondary" />
+                      <span>{chatMenuItem.label}</span>
+                    </button>
+                    <Popover>
+                      <PopoverTrigger className={cn(menuButtonClass, "data-[state=open]:border-primary/30 data-[state=open]:text-foreground")}>
+                        <appsMenuItem.icon className="h-5 w-5 text-secondary" />
+                        <span>{appsMenuItem.label}</span>
+                      </PopoverTrigger>
+                      <PopoverContent side="top" align="start" aria-label="Apps" className="grid w-[13rem] grid-cols-2 gap-2 p-2">
+                        {appTiles.map((tile) => {
+                          const face = (
+                            <>
+                              <tile.icon className="h-5 w-5 text-secondary" />
+                              <span>{tile.label}</span>
+                            </>
+                          );
+                          return "path" in tile ? (
+                            <Link key={tile.label} to={tile.path} onClick={() => setOpen(false)} className={appTileClass}>
+                              {face}
+                            </Link>
+                          ) : (
+                            <button
+                              key={tile.label}
+                              type="button"
+                              onClick={() => {
+                                setOpen(false);
+                                setAppWindow(tile.opens);
+                              }}
+                              className={appTileClass}
+                            >
+                              {face}
+                            </button>
+                          );
+                        })}
+                      </PopoverContent>
+                    </Popover>
+                  </>
                 )}
                 <Link
                   to={item.path}
@@ -109,6 +157,11 @@ export function MobileNav() {
         </div>
       </SheetContent>
     </Sheet>
+    <Suspense fallback={null}>
+      {appWindow === "calendar" && <CalendarDialog open onOpenChange={closeAppWindow} />}
+      {appWindow === "notepad" && <NotePadDialog open onOpenChange={closeAppWindow} />}
+    </Suspense>
+    </>
   );
 }
 

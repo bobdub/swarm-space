@@ -1,0 +1,29 @@
+# Apps
+
+**Apps** sits below Chat in the main menu and opens four tiles: Create a Meeting Room (`/chat`), RolePlay (`/roleplay`), Calendar and NotePad.
+
+## Calendar
+
+Pick a day and time, a place (a project, a meeting room or the Brain), a title and notes. The event is posted on your channel with a countdown.
+
+- **Same countdown for everyone:** the time left is counted from the network clock. The date is shown in each viewer's own time zone.
+- **Private project:** the event stays on the project's page, for its members only.
+- **Meeting room:** you host it from the device that posted the event, so open it there when it starts. Anyone who sees the post can join.
+- **Changing an event:** edit the post to change its text, or delete it. The time and place can't be edited.
+- Guests are asked to create an account.
+
+## NotePad
+
+Notes are encrypted and kept only in this browser. They are never posted, synced or backed up, so clearing the browser's data or moving to another device leaves them behind. Each account sees its own notes. People without an account share one set per browser.
+
+The key is made on the device and can't be exported. It protects the stored notes, not against someone who can already open the app under your browser profile.
+
+## How it works
+
+| Part | File |
+| --- | --- |
+| Menu entry and tiles | `src/components/navigationItems.ts`, `MobileNav.tsx` |
+| Event tag, places, time left | `src/lib/apps/eventPost.ts` |
+| Countdown on a post | `src/components/apps/EventCountdown.tsx` |
+| Publishing, shared with the post composer | `src/lib/content/publishPost.ts` |
+| Encrypted notes | `src/lib/apps/notepad.ts` |
