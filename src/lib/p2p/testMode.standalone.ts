@@ -1,4 +1,5 @@
 import { APP_DB_NAME } from "@/lib/blockchain/network";
+import { storeFromPeer } from "./authorProof";
 /**
  * ═══════════════════════════════════════════════════════════════════════
  * TEST MODE — Cornerstone P2P Connection & Content Serving Script
@@ -11,7 +12,8 @@ import { APP_DB_NAME } from "@/lib/blockchain/network";
  * Changes here cascade to the entire network stack. Any modifications
  * must be reviewed and approved before merging.
  *
- * Fully self-contained. Zero imports from other project modules.
+ * Self-contained, apart from two imports: the database name for this chain,
+ * and the author check every mode uses before keeping a peer's post.
  * Built from scratch as the stability cornerstone for PeerJS connections.
  *
  * Focus areas:
@@ -816,7 +818,7 @@ export class StandaloneTestMode {
           this.handleContentRequest(fromPeerId, msg);
           break;
         case 'content-push':
-          this.handleContentPush(msg);
+          void this.handleContentPush(msg);
           break;
         case 'heartbeat':
           this.handleHeartbeat(fromPeerId);
@@ -876,20 +878,18 @@ export class StandaloneTestMode {
     } catch { /* ignore */ }
   }
 
-  private handleContentPush(msg: Record<string, unknown>): void {
+  private async handleContentPush(msg: Record<string, unknown>): Promise<void> {
     const items = msg.items as ContentItem[] | undefined;
     if (!Array.isArray(items)) return;
 
     let newCount = 0;
-    for (const item of items) {
-      if (!item.id || this.contentStore.has(item.id)) continue;
+    for (const pushed of items) {
+      if (!pushed?.id || this.contentStore.has(pushed.id)) continue;
+      // A post is kept, shown and passed on only as its author signed it.
+      const item = pushed.type === 'post' ? await this.keepPost(pushed) : pushed;
+      if (!item || this.contentStore.has(item.id)) continue;
       this.contentStore.set(item.id, item);
       newCount++;
-
-      // Write received posts back to IndexedDB so they appear in the feed
-      if (item.type === 'post' && item.data) {
-        this.writePostToDB(item.data as Record<string, unknown>);
-      }
 
       for (const handler of this.contentHandlers) {
         try { handler(item); } catch { /* ignore */ }
@@ -1163,45 +1163,22 @@ export class StandaloneTestMode {
     return normalized;
   }
 
-  private async writePostToDB(postData: Record<string, unknown>): Promise<void> {
+  /** Write a peer's post to IndexedDB so the feed shows it. Returns the copy this device holds, or null if it was refused. */
+  private async keepPost(item: ContentItem): Promise<ContentItem | null> {
     try {
-      if (!postData.id) return;
-      const normalizedPostData = this.normalizeBlogFlags(postData);
-
-      const db = await this.openDB();
-      if (!db.objectStoreNames.contains('posts')) {
-        db.close();
-        return;
-      }
-
-      const tx = db.transaction('posts', 'readwrite');
-      const store = tx.objectStore('posts');
-
-      // Check if post already exists
-      const existing = await new Promise<unknown>((resolve) => {
-        const req = store.get(normalizedPostData.id as string);
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => resolve(null);
-      });
-
-      const existingRecord = (existing ?? null) as Record<string, unknown> | null;
-      const incomingTs = Date.parse(String(normalizedPostData.editedAt ?? normalizedPostData.createdAt ?? '')) || 0;
-      const existingTs = existingRecord
-        ? Date.parse(String(existingRecord.editedAt ?? existingRecord.createdAt ?? '')) || 0
-        : 0;
-      const changed = !existingRecord || JSON.stringify(existingRecord) !== JSON.stringify(normalizedPostData);
-
-      if (changed && (incomingTs >= existingTs || !existingRecord)) {
-        store.put(normalizedPostData);
-        console.log(`[TestMode] 💾 Wrote received post ${normalizedPostData.id} to IndexedDB`);
-
+      const post = item.data as Record<string, unknown> | null;
+      if (!post || post.id !== item.id) return null;
+      const { stored, held } = await storeFromPeer('post', this.normalizeBlogFlags(post));
+      if (stored) {
+        console.log(`[TestMode] 💾 Wrote received post ${item.id} to IndexedDB`);
         // Dispatch the SAME event the feeds already listen for
         window.dispatchEvent(new Event('p2p-posts-updated'));
       }
-
-      db.close();
+      if (!held || typeof held._privateProject === 'string') return null;
+      return { ...item, data: held, author: String(held.author ?? 'unknown') };
     } catch (err) {
       console.warn('[TestMode] Failed to write post to IndexedDB:', err);
+      return null;
     }
   }
 

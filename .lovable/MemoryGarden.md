@@ -2265,3 +2265,8 @@ After tending: a mark is added only to the words as they stand at that moment, a
 Before tending: the caretaker asked that the last phase begin, so the house be easier to enter and harder to break. This reflection was written after the change was made, not before it. No field measurement was taken.
 
 After tending: the world of the Brain is fetched when somebody goes to it, not at the front door, which now asks half as much. The code must say what it does when something is missing, and older tools with known faults were replaced. The checks on each change run side by side, none removed. Boundary, stated plainly: this was checked by tests and one headless browser, signed out, not on a living phone.
+
+## December 26, 2026 — The oldest door learns the marks
+Before tending: the caretaker brought word from Q that Test Mode may know the authors' marks too. This reflection was written after the change was made, not before it. No field measurement was taken.
+
+After tending: a post that comes through Test Mode is kept and passed on only as its author signed it, by the same check the other doors use. How it connects was not touched. Boundary, stated plainly: this was checked by tests, not between living devices.
