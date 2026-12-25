@@ -90,3 +90,17 @@
 - Media Coin content identity is merkleRoot, never coinId. Every hollow coin gets its own coinId when mined, so the original coin and any Support Coins carrying the same content share one record (`media-coin-content:<merkleRoot>` in `src/lib/blockchain/mediaCoinContentStore.ts`), one set of chunks, one feed post (`dedupeMediaCoinPosts`, with a "Supported by" badge) and one refusal (`refusedMediaCoinsStore.ts`, Delete Sync). Upload limits live only in `src/lib/media/meshUploadLimits.ts`: a post holds at most 5 uploads and 500 MB in total. Each file's path is chosen from its size the moment it is attached (`routeUploadFor`: torrent while the post's torrent share stays within 50 MB, otherwise Media Coin) and it is encrypted for that path while it uploads, so Publish only ever sees encrypted data and refuses anything else. Torrent and Media Coin are separate distributions and never meet: a Media Coin file is encrypted straight from the File into `mediaCoinContentStore` as a draft (`encryptCourierFile`) and is never written to, read from, announced by or synced through the torrent store, and never re-fills a torrent.
 - Stop Support (`src/lib/content/unsupportedPostsStore.ts`) is a device-level opt-out of one post: its own IndexedDB database plus a localStorage mirror for synchronous reads. While listed, feeds and PostCard drop the post, `shouldAcceptIncomingPost` refuses copies, the mesh neither relays the post nor serves its manifests/chunks and deregisters this node as a seeder, and walls pinning it are not materialized (no block, collider or billboard). The local copy is kept so Resume Support (Node Dashboard → Unsupported Content) restores it without a refetch.
 - Token holds (`src/lib/tokenHolds/`, overview in `docs/features/token-holds.md`): bounties, airdrops and 3D drops lock tokens in a hold, a fresh P-256 account, and move them only as signed `wallet_tip`s with `meta.holdStep` (`lock`, `pay`, `claim`, `reclaim`) and `meta.holdRef`. Never add a consensus rule or a transaction type for them, because older peers would refuse the block. State (paid, left, claimed) is read from the ledger (`holdLedger.ts`), never stored in a record. A campaign's key is always sealed to the creator's identity key; only a drop's key travels in clear. Payment ids and nonces are derived from the campaign and the receiver so that nobody can be paid twice: keep them that way. A creator-token drop claim joins holdings only once mined. Every action needs an open peer link. Drops have their own store and channel, never `worldDropsStore`.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in this repo's GitHub Issues. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `CONTEXT.md` and `docs/adr/` at the repo root, created when first needed. See `docs/agents/domain.md`.
