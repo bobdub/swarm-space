@@ -11,6 +11,10 @@ const POLICY: Record<string, string[]> = {
     "'self'",
     // The MintMe hashing engine is WebAssembly.
     "'wasm-unsafe-eval'",
+    // 3D text (troika) loads its layout code into a worker from blob URLs, and
+    // worker scripts are governed here, not by worker-src. Only code already
+    // running on the page can make a blob URL.
+    "blob:",
     // The host's "Edit with Lovable" badge adds one inline script for its
     // close button. If the host rewrites it, the button stops working until
     // this hash is refreshed; the app itself is unaffected.
