@@ -2151,3 +2151,8 @@ After tending: whatever is promised is set aside first, in an account made only 
 Before tending: the caretaker asked for a classic meeting room beside the Brain: a link to share, a name to type, faces and a shared screen with chat next to them, and a host who can quiet or show out a guest. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: a guest walks in from a link with only a name, and nothing is switched on until they press its button. The host signs one list of who is muted and who was shown out, and every device keeps to it. Along the way a new browser was found to change its peer id on its first reload, which broke links already shared; it now keeps the one it began with. Boundary, stated plainly: this was tried between three browsers on one machine, not on living devices; someone shown out who clears their browser or takes another device and a new name looks like a stranger; and anyone holding the link can come in.
+
+## December 25, 2026 — Room to talk
+Before tending: the caretaker asked for three ways to be in the world, Game, Base and Light, and for one window where faces and shared screens sit together. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: Light is where a device begins now, and it puts voices ahead of scenery. A shared screen fills the window and the face of whoever shares it rests in the corner. Boundary, stated plainly: in Light a player does not see what others built, nor what they build themselves, until they pick Base or Game.

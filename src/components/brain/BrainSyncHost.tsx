@@ -1,7 +1,7 @@
 /**
  * Keeps the user in their Brain conversation on every page other than the
- * Brain itself, and shows the small "Brain synced" bar there, plus any
- * screen share running in the room.
+ * Brain itself, and shows the small "Brain synced" bar there, plus the
+ * call's cameras and screen shares.
  */
 import { useCallback, useMemo } from 'react';
 import { toast } from 'sonner';
@@ -11,7 +11,8 @@ import { useLiveRoomBinding } from '@/lib/streaming/spectatedLiveRoomStore';
 import { useBrainVoice } from '@/hooks/useBrainVoice';
 import { setBrainMic, useBrainMicChoice } from '@/lib/brain/brainMicChoice';
 import { BrainSyncDock } from './BrainSyncDock';
-import { BrainSyncScreens, useBrainScreenShares } from './BrainSyncScreens';
+import { AvWindow } from '@/components/av/AvWindow';
+import { useCallPeople } from '@/components/av/useCallPeople';
 
 function BrainSyncBinding({ roomId }: { roomId: string }) {
   // Respect a listen-only entry: never grab the mic here unasked.
@@ -25,24 +26,25 @@ function BrainSyncBinding({ roomId }: { roomId: string }) {
       else toast.error("Couldn't turn on your mic. Check the browser's microphone permission.");
     });
   }, [micOn, toggleMute, enableMic]);
-  const screens = useBrainScreenShares();
   const nameByPeerId = useMemo(() => {
     const map: Record<string, string> = {};
     for (const p of voice.participants) if (p.username) map[p.peerId] = p.username;
     return map;
   }, [voice.participants]);
+  const muted = !micOn || voice.isMuted;
+  const call = useCallPeople(nameByPeerId, muted);
   return (
     <>
       <BrainSyncDock
         roomId={roomId}
         peerCount={voice.participants.length}
-        isMuted={!micOn || voice.isMuted}
+        isMuted={muted}
         micOn={micOn}
         toggleMute={onMicButton}
-        isSharingScreen={!!screens.own}
-        stopScreenShare={screens.stopOwn}
+        isSharingScreen={call.isSharing}
+        stopScreenShare={call.stopSharing}
       />
-      <BrainSyncScreens remote={screens.remote} nameByPeerId={nameByPeerId} />
+      <AvWindow people={call.people} />
     </>
   );
 }

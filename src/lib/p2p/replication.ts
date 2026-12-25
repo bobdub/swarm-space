@@ -6,6 +6,7 @@ import { arrayBufferToBase64 } from '../crypto';
 import { recordP2PDiagnostic } from './diagnostics';
 import type { ChunkProtocol } from './chunkProtocol';
 import type { PeerDiscovery } from './discovery';
+import { shouldYieldReplication } from './callActivity';
 import { shouldAccelerateRedundancy } from '@/lib/uqrc/healthBridge';
 import { reportDeliveryEvent } from '@/lib/pipeline/deliveryTelemetry';
 import {
@@ -348,7 +349,8 @@ export class ReplicationOrchestrator {
       return;
     }
 
-    if (this.activeReplications.size >= this.config.maxConcurrentReplications) {
+    const limit = shouldYieldReplication() ? 1 : this.config.maxConcurrentReplications;
+    if (this.activeReplications.size >= limit) {
       return;
     }
 

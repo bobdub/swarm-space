@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Link2, Loader2, MessageSquare, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Users, Video, VideoOff, type LucideIcon } from 'lucide-react';
 import { toast } from 'sonner';
+import { AvStage } from '@/components/av/AvStage';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
 import { useMeetingCall } from '@/hooks/useMeetingCall';
@@ -14,7 +15,6 @@ import { cn } from '@/lib/utils';
 import { HostStatus } from './MeetingEntry';
 import { MeetingChat, useMeetingMessages } from './MeetingChat';
 import { MeetingPeople, type HostControls, type MeetingMember } from './MeetingPeople';
-import { MeetingStage } from './MeetingStage';
 
 interface Props {
   address: MeetingAddress;
@@ -55,6 +55,9 @@ function Room({ address, roomId, title, isHost, startWithMic, onLeave, user }: P
 
   const send = useCallback((text: string) => sendChatLine(text, crypto.randomUUID()), [sendChatLine]);
 
+  // The grid prints names as given; the People list marks this person itself.
+  const onStage = useMemo(() => people.map((p) => (p.isSelf ? { ...p, name: `${p.name} (you)` } : p)), [people]);
+
   const members = useMemo<MeetingMember[]>(() => people.map((p) => ({
     peerId: p.id,
     userId: userIdOf(p.id),
@@ -87,7 +90,7 @@ function Room({ address, roomId, title, isHost, startWithMic, onLeave, user }: P
       <div className="flex min-h-0 flex-1 flex-col gap-2 px-2 md:flex-row">
         <section aria-label="Video" className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
           {!hostHere && <div className="px-1 text-sm"><HostStatus /></div>}
-          <div className="min-h-0 flex-1"><MeetingStage people={people} /></div>
+          <div className="min-h-0 flex-1"><AvStage people={onStage} className="h-full" /></div>
         </section>
         {panel && (
           <aside className="flex h-[42%] min-h-0 shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-card md:h-auto md:w-80">

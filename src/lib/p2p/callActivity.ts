@@ -26,6 +26,28 @@ export function isCallActive(): boolean {
 }
 
 /**
+ * How far other traffic steps back for audio and video, from the Performance
+ * pick: `calls` while a call is live, `always` also without one.
+ */
+export type SyncSaver = 'off' | 'calls' | 'always';
+let saver: () => SyncSaver = () => 'off';
+
+export function registerSyncSaver(fn: (() => SyncSaver) | null): void {
+  saver = fn ?? (() => 'off');
+}
+
+/** True while torrents should trickle: always on a call, and in Light mode's world. */
+export function shouldYieldTorrents(): boolean {
+  return saver() === 'always' || isCallActive();
+}
+
+/** True while keeping spare copies for others should slow down too. */
+export function shouldYieldReplication(): boolean {
+  const s = saver();
+  return s === 'always' || (s === 'calls' && isCallActive());
+}
+
+/**
  * Mark every outgoing call track as high priority so the browser (and
  * DSCP-aware networks) favour call audio/video over bulk data.
  */

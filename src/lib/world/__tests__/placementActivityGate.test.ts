@@ -46,7 +46,7 @@ describe('Main Brain 5-day activity gate', () => {
     _resetWorldPlacementsForTest();
     _resetWallInteractionsForTest();
     _resetUnsupportedPostsForTest();
-    setBuilderRenderMode('stacked');
+    setBuilderRenderMode('game');
     setActiveUniverse('global');
   });
 
@@ -113,7 +113,7 @@ describe('placement suppression', () => {
   beforeEach(() => {
     localStorage.clear();
     _resetUnsupportedPostsForTest();
-    setBuilderRenderMode('stacked');
+    setBuilderRenderMode('game');
   });
 
   it('Light mode suppresses every placement', () => {
@@ -121,7 +121,7 @@ describe('placement suppression', () => {
     setBuilderRenderMode('light');
     expect(isPlacementSuppressed({})).toBe(true);
     expect(localStorage.getItem('brain:builder-render-mode:v1')).toBe('light');
-    setBuilderRenderMode('stacked');
+    setBuilderRenderMode('game');
   });
 
   it('a wall pinning an unsupported post is suppressed', async () => {

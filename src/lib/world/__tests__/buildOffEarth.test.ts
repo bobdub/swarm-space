@@ -33,6 +33,10 @@ import {
   _resetWorldPlacementsForTest, acceptPeerPlacement, buildGlobalPlacementSnapshot, listPlacements, recordLocalPlacement,
   removeLocalPlacement, updateLocalPlacement,
 } from '../worldPlacementsStore';
+import { setBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
+
+// Light, the default, raises no buildings.
+setBuilderRenderMode('game');
 
 const AWAY = LAND_WORLDS.filter((w) => w !== 'earth');
 const T0 = 12_345;

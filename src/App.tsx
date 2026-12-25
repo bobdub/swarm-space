@@ -34,6 +34,7 @@ import { BrainSyncHost } from "@/components/brain/BrainSyncHost";
 import { BrainInviteConnection } from "@/components/brain/BrainInviteConnection";
 import { ManualConnectionRunner } from "@/components/p2p/ManualConnectionRunner";
 import { PersistentAudioLayer } from "@/components/streaming/PersistentAudioLayer";
+import { AvPriorityHost } from "@/components/streaming/AvPriorityHost";
 import { SwarmLinkInterceptor } from "@/components/routing/SwarmLinkInterceptor";
 import { AppScreenErrorBoundary } from "@/components/routing/AppScreenErrorBoundary";
 
@@ -248,6 +249,7 @@ function AppContent() {
       <LiveRoomVoiceHost />
       <BrainSyncHost />
       <PersistentAudioLayer />
+      <AvPriorityHost />
       <StreamNotificationBanner onJoin={handleJoinStream} />
       <PreJoinModal
         open={pendingJoinRoomId !== null}

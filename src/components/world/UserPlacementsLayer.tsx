@@ -89,7 +89,7 @@ export function UserPlacementsLayer({
   const [viewerTarget, setViewerTarget] = useState<string | null>(null);
   // Fire pit a visitor tapped: shows its Light / Add wood chip.
   const [fireTarget, setFireTarget] = useState<string | null>(null);
-  // Light builder mode bypasses every placement; Stop Support removes walls
+  // Light mode bypasses every placement; Stop Support removes walls
   // pinning that post. Both re-render this layer when they change.
   const renderMode = useBuilderRenderMode();
   useUnsupportedPosts();

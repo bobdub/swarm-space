@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { UserMeta } from '@/lib/auth';
-import type { AvPerson } from '@/components/meeting/MeetingStage';
+import type { AvPerson } from '@/components/av/avPeople';
 import { useBrainVoice } from '@/hooks/useBrainVoice';
 import { clearBrainSync } from '@/lib/brain/brainSyncStore';
 import { brainDisplayName } from '@/lib/preview/guestAccess';

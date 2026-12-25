@@ -9,9 +9,8 @@
  * `builderCameraStore`, `spectatorCameraStore`) and the `useBrainBuilder`
  * seam. Nothing here writes to the lattice.
  *
- * Performance: Stacked (default, full fidelity) or Light (bypasses every
- * user placement — meshes, colliders and HTML layers) for older devices.
- * The choice is saved locally (`builderRenderModeStore`).
+ * Performance: Game, Base or Light (default), saved on this device
+ * (`builderRenderModeStore`).
  */
 import { useEffect, useState } from 'react';
 import {
@@ -24,13 +23,15 @@ import {
   Camera,
   Bug,
   UserRound,
-  Layers,
   Feather,
+  Gamepad2,
   Gauge,
+  House,
 } from 'lucide-react';
 import {
   setBuilderRenderMode,
   useBuilderRenderMode,
+  type BuilderRenderMode,
 } from '@/lib/brain/builderRenderModeStore';
 import {
   isOverheadView,
@@ -62,6 +63,12 @@ import {
 } from '@/lib/virtualHub/avatars';
 
 import { LifeBiologyCard } from '@/components/brain/life/LifeBiologyCard';
+
+const PERFORMANCE_PICKS: { mode: BuilderRenderMode; label: string; Icon: typeof Feather; about: string }[] = [
+  { mode: 'game', label: 'Game', Icon: Gamepad2, about: 'Everything on: full detail, shadows, posts on walls and lounge films.' },
+  { mode: 'base', label: 'Base', Icon: House, about: 'Buildings stay. Posts on walls and lounge films are off, to save data.' },
+  { mode: 'light', label: 'Light', Icon: Feather, about: 'Calls come first. Buildings (yours too) and shadows are off, and others may see you move with a slight lag.' },
+];
 
 interface BuilderOptionsPanelProps {
   builder: UseBrainBuilder;
@@ -149,34 +156,34 @@ export function BuilderOptionsPanel({
         </div>
       </div>
 
-      {/* Performance — Stacked (full) vs Light (no user placements) */}
+      {/* Performance — Game, Base or Light */}
       <div className="rounded-lg border border-border/40 bg-muted/20 p-2" data-testid="builder-render-mode">
         <div className="mb-1.5 flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
           <Gauge className="h-3 w-3" aria-hidden="true" /> Performance
         </div>
-        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Builder render mode">
-          <Chip
-            testId="builder-mode-stacked"
-            icon={<Layers className="h-3 w-3" aria-hidden="true" />}
-            label="Stacked"
-            title="Stacked — full fidelity: every placement, wall, interactive item and billboard"
-            active={renderMode === 'stacked'}
-            onClick={() => setBuilderRenderMode('stacked')}
-          />
-          <Chip
-            testId="builder-mode-light"
-            icon={<Feather className="h-3 w-3" aria-hidden="true" />}
-            label="Light"
-            title="Light — skip all user placements (meshes, colliders, billboards) so terrain, ocean, sky and avatars stay smooth on older devices"
-            active={renderMode === 'light'}
-            tone="emerald"
-            onClick={() => setBuilderRenderMode('light')}
-          />
+        <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Performance">
+          {PERFORMANCE_PICKS.map(({ mode, label, Icon }) => (
+            <button
+              key={mode}
+              type="button"
+              role="radio"
+              aria-checked={renderMode === mode}
+              data-testid={`builder-mode-${mode}`}
+              onClick={() => setBuilderRenderMode(mode)}
+              className={[
+                'inline-flex items-center justify-center gap-1 rounded-full border px-2 py-1.5 text-[11px] transition-colors',
+                renderMode === mode
+                  ? 'border-primary/60 bg-primary/15 text-primary'
+                  : 'border-border/50 bg-muted/40 text-muted-foreground hover:bg-muted/70',
+              ].join(' ')}
+            >
+              <Icon className="h-3 w-3" aria-hidden="true" />
+              {label}
+            </button>
+          ))}
         </div>
-        <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground">
-          {renderMode === 'light'
-            ? 'Light: user placements are hidden on this device, yours included. Saved for next time.'
-            : 'Stacked: full detail. Switch to Light on older devices. Saved for next time.'}
+        <p className="mt-1.5 text-[10px] leading-snug text-muted-foreground" aria-live="polite">
+          {PERFORMANCE_PICKS.find((p) => p.mode === renderMode)?.about}
         </p>
       </div>
 
