@@ -2,6 +2,7 @@
 import { networkIso } from "@/lib/time/networkStamp";
 import { generateTransactionId, generateTokenId } from "./crypto";
 import { getSwarmChain } from "./chain";
+import { recordEntry } from "./memberSignature";
 import type { SwarmTransaction, NFTMetadata } from "./types";
 import { saveNFT } from "./storage";
 import { getUserProfileTokenHoldings, saveProfileTokenHolding } from "./profileTokenBalance";
@@ -77,7 +78,7 @@ export async function createProfileTokenNFTImage(params: {
   await saveNFT(nft);
 
   // Create blockchain transaction
-  const transaction: SwarmTransaction = {
+  const unsigned: SwarmTransaction = {
     id: generateTransactionId(),
     type: "nft_mint",
     from: params.userId,
@@ -99,7 +100,7 @@ export async function createProfileTokenNFTImage(params: {
   };
 
   const chain = getSwarmChain();
-  chain.addTransaction(transaction);
+  const transaction = await recordEntry(chain, unsigned);
 
   console.log(`[NFT Image] Created ${params.title} with ${params.tokensToLock} ${profileToken.ticker} locked`);
 

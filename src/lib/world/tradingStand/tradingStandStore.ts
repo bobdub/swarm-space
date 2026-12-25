@@ -363,8 +363,8 @@ async function addRecord(params: {
     timestamp: networkIso(), signature: '', publicKey: params.from, nonce: Date.now(), fee: 0,
     meta: { currency: params.currency, ...params.meta },
   };
-  chain.addTransaction(tx);
-  return tx;
+  const { recordEntry } = await import('@/lib/blockchain/memberSignature');
+  return recordEntry(chain, tx);
 }
 
 /** Player buys goods from the stand, paying SWARM or Credits. */

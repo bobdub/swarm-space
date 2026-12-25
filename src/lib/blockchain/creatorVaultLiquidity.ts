@@ -108,7 +108,8 @@ async function addVaultLiquidityUnlocked(params: {
     fee: 0,
     meta: { tokenId, liquidityTopUp: true, split, communityForwarded: split.community, marketVaultFunding: "creator-top-up" },
   };
-  chain.addTransaction(tx);
+  const { recordEntry } = await import("./memberSignature");
+  await recordEntry(chain, tx);
   const { derivePoolFromChain } = await import("./storage");
   await derivePoolFromChain();
 

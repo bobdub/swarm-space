@@ -45,7 +45,8 @@ async function moveCoinToBurnVault(coinId: string, contentHash: string): Promise
   await put("swarmCoins", coin);
   try {
     const { getSwarmChain } = await import("./chain");
-    getSwarmChain().addTransaction({
+    const { recordEntry } = await import("./memberSignature");
+    await recordEntry(getSwarmChain(), {
       id: `burn-vault-${coin.coinId}`,
       type: "coin_transfer",
       from,

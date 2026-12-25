@@ -24,7 +24,7 @@ import { networkNow } from "@/lib/time/networkClock";
 import { isVaultDonationRecord } from "@/lib/blockchain/wallets/tipSignature";
 import type { CreditTransaction } from "@/types";
 import type { SwarmTransaction } from "@/lib/blockchain/types";
-import { isSelfIssuedSwarmMint } from "@/lib/blockchain/issuance";
+import { blockRequiresProof, isSelfIssuedSwarmMint } from "@/lib/blockchain/issuance";
 import { isCreditAmount } from "@/lib/creditAmount";
 import { recordPeerGift } from "./peerGiftLog";
 
@@ -360,6 +360,9 @@ export function startCreditGossip(onCreditTransfer: CreditGossipDeps["onCreditTr
               return false;
             }
           }
+          // Once blocks need every entry proven, an unsigned one would only sit in pending.
+          if (blockRequiresProof({ timestamp: new Date(networkNow()).toISOString() })
+            && !await (await import("@/lib/blockchain/ledgerRules")).isProvenEntry(tx)) return false;
           chain.addTransaction(tx);
           if (tx.type === "pool_donate") {
             // Keep the Market Vault balance in step with the donation we just learned about.
@@ -375,6 +378,7 @@ export function startCreditGossip(onCreditTransfer: CreditGossipDeps["onCreditTr
         unminedLocalChainTxs: async () => {
           // Our own older SWARM transfers need our signature before any miner will carry them.
           try { await (await import("@/lib/blockchain/token")).signOwnPendingTransfers(chain); } catch { /* retried on the next offer */ }
+          try { await (await import("@/lib/blockchain/memberSignature")).signOwnPendingEntries(chain); } catch { /* retried on the next offer */ }
           return [...await signedUnminedDonations(chain), ...await unminedLegacyClaims(chain)];
         },
       });

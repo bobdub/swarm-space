@@ -128,7 +128,7 @@ export function engraveReflectionCoin(reflection: ReflectionToEngrave, now = new
         paragraphs: payload.paragraphs.length,
       },
     };
-    try { getSwarmChain().addTransaction(transaction); } catch (err) { console.warn("[reflectionCoins] ledger record failed", err); }
+    try { await (await import("../memberSignature")).recordEntry(getSwarmChain(), transaction); } catch (err) { console.warn("[reflectionCoins] ledger record failed", err); }
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("blockchain-transaction", { detail: transaction }));
       window.dispatchEvent(new Event("coin-engraving-update"));

@@ -232,7 +232,9 @@ The `SWARM_CONFIG` values above are still live (`src/lib/blockchain/types.ts`): 
 - **Golden-ratio manifold scheduling** (`manifold.ts`) — each miner gets a spot on a Fibonacci lattice within the first 80% of a beat and starts work when the beat reaches it, so miners don't all race at the beat's first moment. Spots shift by one step each beat. They decide when an honest miner starts, not what is valid.
 - **Bitcoin-style issuance** (`issuance.ts`) — the single `mining_reward` in each block is the only way new SWARM enters the chain; 95% goes to the miner and 5% (`POOL_REWARD_SHARE`) to the community pool, and rewards mature after 20 blocks.
 - **Endorsements, witnesses and checkpoints** (`endorsements.ts`, `witnesses.ts`) — peers sign at most one block per height; a block whose child records agreements from a majority of eligible voters becomes a checkpoint that peers never abandon.
-- **Fork choice** — `p2pSync.ts` calls `resolveFork()` from `chainHealthBridge.ts` (curvature-scored, see [UQRC Field Coupling](#uqrc-field-coupling-implemented-2026-04)) instead of a pure longest-chain rule, and `chainCatchup.ts` sends returning peers only the blocks they lack.
+- **Checkpoint** (`checkpoint.ts`) — one block of the live SWARM history is written into the app; every chain must contain it, and every later block must meet the full difficulty with a signed header.
+- **Entry proof** (`ledgerRules.ts`) — in blocks stamped from 5 January 2027, only entry kinds listed there are allowed, each signed by the member it belongs to and moving only SWARM that is there.
+- **Fork choice** — `p2pSync.ts` calls `resolveFork()` from `chainHealthBridge.ts` (most proof of work after the split, then the lowest tip hash), and `chainCatchup.ts` sends returning peers only the blocks they lack.
 - **Multi-chain** (`multiChainManager.ts`, `coinDeployment.ts`) — users can deploy their own coin (sub-chain) and switch the active chain; mining targets only the active chain.
 - **Private cell chains** (`src/lib/blockchain/cellChain/`) — every User Cell is its own chain with its own coin, mined only by members on the cell's signed roster under the shared chain's rules (same PoW difficulty, 30 s beats, v2 headers, reward size and halving, 95/5 split, 20-block maturity). Mining a cell never creates SWARM.
 - **MintMe worker mining** (`src/lib/blockchain/mintmeMiner/`) — a separate, opt-in miner (switched on from the Node Dashboard) that hashes MintMe's Lyra2v2-Webchain in a client worker using a bundled C→WASM engine (`public/wasm/lyra2v2.wasm`, fetched only after the hydrated mining service starts it) over a stratum bridge. Most of the work is mined for the owner of the server it runs through, with small shares for the peer mining and the community pool (`miningSplit.ts`). It does not produce SWARM blocks.
@@ -659,13 +661,14 @@ User Node E ←→ Peer Node F
 5. Full network convergence
 
 **Conflict Resolution (UQRC-Aware — 2026-04):**
-- Fork resolution is delegated to the UQRC field engine via
-  `src/lib/blockchain/chainHealthBridge.ts → resolveFork()`.
-- The two candidate tips are projected onto lattice sites; the tip residing
-  in the *flatter* curvature region (lower local Q-Score contribution) wins.
-- Cold-start fallback (lattice ticks < 50) reverts to classic longest-chain.
-- Hard safety: reorgs deeper than 32 blocks are rejected outright.
-- Ties broken by chain length, then lexicographic tip hash for determinism.
+- `chainCatchup.ts → planAdoption()` weighs paced history first; on a tie
+  `chainHealthBridge.ts → resolveFork()` takes the chain with more proof of
+  work after the split, then the lower tip hash. Only the blocks decide, so
+  every device makes the same choice. (Until December 2026 each device's own
+  field curvature decided, which could differ from device to device.)
+- A chain must hold the network's checkpoint (`checkpoint.ts`, SWARM block
+  8,758). One that holds it replaces one that doesn't; one that lacks it is
+  never adopted. Witness checkpoints settle later blocks.
 - Accepted blocks inject positive reward bumps on axis 2 (reward axis);
   rejected forks inject a small negative bump — observable as `lastReorg`
   and `deltaQ` in `useChainBridgeStatus`.
@@ -1086,7 +1089,8 @@ events to the UQRC field on the **reward axis (μ=2)**:
 | Tip update                   | EWMA-smoothed `pinSite()` on axis 2              |
 
 **Reads from field (decisions made by physics):**
-- `resolveFork(local, candidate)` → curvature-scored geodesic selection.
+- None today. `resolveFork()` decides from the blocks alone; the field only
+  feels the outcome.
 - Future: mempool ordering via `selectByMinCurvature` (planned, not yet wired).
 
 **Observability:**

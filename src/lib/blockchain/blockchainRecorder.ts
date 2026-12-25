@@ -9,7 +9,7 @@ import { networkIso } from "@/lib/time/networkStamp";
 import { getSwarmChain } from "./chain";
 import type { SwarmTransaction, TransactionType, NFTMetadata, NFTAttribute } from "./types";
 import { getCurrentUser } from "../auth";
-import { signAsMember } from "./memberSignature";
+import { recordEntry } from "./memberSignature";
 import { getActiveChain } from "./multiChainManager";
 import { generateTokenId } from "./crypto";
 import { saveNFT } from "./storage";
@@ -38,7 +38,7 @@ export async function recordToBlockchain(params: BlockchainActionParams): Promis
   const activeChain = getActiveChain();
   const chainId = params.chainId || activeChain.chainId;
 
-  const transaction = await signAsMember({
+  const transaction = await recordEntry(chain, {
     id: crypto.randomUUID(),
     type: params.type,
     from: params.userId,
@@ -57,7 +57,6 @@ export async function recordToBlockchain(params: BlockchainActionParams): Promis
     },
   });
 
-  chain.addTransaction(transaction);
 
   if (typeof window !== "undefined") {
     window.dispatchEvent(
@@ -130,7 +129,7 @@ export async function recordPostToBlockchain(postId: string, userId: string, con
   const chain = getSwarmChain();
   await chain.whenReady();
 
-  const transaction = await signAsMember({
+  const transaction = await recordEntry(chain, {
     id: crypto.randomUUID(),
     type: "nft_mint",
     from: userId,
@@ -155,7 +154,6 @@ export async function recordPostToBlockchain(postId: string, userId: string, con
     },
   });
 
-  chain.addTransaction(transaction);
 
   if (typeof window !== "undefined") {
     window.dispatchEvent(

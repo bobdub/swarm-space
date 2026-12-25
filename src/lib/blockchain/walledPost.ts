@@ -23,6 +23,7 @@ import { getAll, get, put } from "../store";
 import { validateMineHealth } from "./mineHealthValidator";
 import { generateTransactionId } from "./crypto";
 import { getSwarmChain } from "./chain";
+import { recordEntry } from "./memberSignature";
 import { extractTokensFromCoin } from "./coinWrap";
 import type {
   SwarmCoin,
@@ -310,7 +311,7 @@ export async function lockPost(
   await put("posts", updatedPost);
 
   // 11. Record transaction
-  const transaction: SwarmTransaction = {
+  const unsigned: SwarmTransaction = {
     id: generateTransactionId(),
     type: "post_lock",
     from: userId,
@@ -342,7 +343,7 @@ export async function lockPost(
   };
 
   const chain = getSwarmChain();
-  chain.addTransaction(transaction);
+  const transaction = await recordEntry(chain, unsigned);
 
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("blockchain-transaction", { detail: transaction }));
@@ -530,7 +531,7 @@ export async function unlockPost(
   }
 
   // 9. Record transaction
-  const transaction: SwarmTransaction = {
+  const unsigned: SwarmTransaction = {
     id: generateTransactionId(),
     type: "post_unlock",
     from: userId,
@@ -562,7 +563,7 @@ export async function unlockPost(
   };
 
   const chain = getSwarmChain();
-  chain.addTransaction(transaction);
+  const transaction = await recordEntry(chain, unsigned);
 
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("blockchain-transaction", { detail: transaction }));
@@ -605,7 +606,7 @@ export async function extractWalledPostPayments(
   lock.extractionNeeded = false;
   await put("walledPosts", lock);
 
-  const transaction: SwarmTransaction = {
+  const unsigned: SwarmTransaction = {
     id: generateTransactionId(),
     type: "post_extract_payments",
     from: lock.coinId,
@@ -625,7 +626,7 @@ export async function extractWalledPostPayments(
   };
 
   const chain = getSwarmChain();
-  chain.addTransaction(transaction);
+  const transaction = await recordEntry(chain, unsigned);
 
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("blockchain-transaction", { detail: transaction }));

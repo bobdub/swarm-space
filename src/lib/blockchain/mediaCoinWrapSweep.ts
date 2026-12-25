@@ -139,7 +139,8 @@ async function transferEngravedCoinToVault(
   //    no burn required; the value moves into the vault address.
   try {
     const { getSwarmChain } = await import("./chain");
-    getSwarmChain().addTransaction({
+    const { recordEntry } = await import("./memberSignature");
+    await recordEntry(getSwarmChain(), {
       id: `vault-transfer-${coin.coinId}`,
       type: "coin_transfer",
       from: ownerId,

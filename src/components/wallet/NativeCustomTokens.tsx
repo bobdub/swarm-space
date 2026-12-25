@@ -113,7 +113,7 @@ export function WithdrawForm({ userId, token, recorded, onDone }: {
     if (getCurrentUser()?.id !== userId) throw new Error("Sign in with the account belonging to this wallet");
     return withdrawCustomToken({ swarmId: userId, token, amount: n, to: dest.trim() });
   }, (tx) => {
-    toast.success(`${n} ${token.symbol} sent on ${net.label}`, { description: `${net.label} tx ${String(tx.signature).slice(0, 10)}… · appears under the ${net.label} network` });
+    toast.success(`${n} ${token.symbol} sent on ${net.label}`, { description: `${net.label} tx ${String(tx.meta?.txHash).slice(0, 10)}… · appears under the ${net.label} network` });
     setAmount(""); onDone();
   });
   return (

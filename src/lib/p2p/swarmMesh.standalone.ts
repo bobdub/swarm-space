@@ -1416,6 +1416,8 @@ export class StandaloneSwarmMesh {
       // Record the agreements our parent collected: they put its witnesses on the chain.
       const { getCertificateBook } = await import('../blockchain/endorsements');
       const witnesses = getCertificateBook().get(chain.getLatestBlock().hash)?.signed ?? [];
+      // The vault is unlocked: sign what we wrote while it was locked, so this block can carry it.
+      await (await import('../blockchain/memberSignature')).signOwnPendingEntries(chain).catch(() => 0);
       const block = await chain.minePendingTransactions(signer.userId, undefined, { allowEmpty: true, hollow, signer, witnesses });
       if (block) {
         mined = true;

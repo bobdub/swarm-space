@@ -197,8 +197,7 @@ export class BlockchainP2PSync {
         const localChain = chain.getChain();
         const receivedChain = message.data.chain;
 
-        // UQRC fork resolution — curvature-scored, NOT longest-chain.
-        // The bridge falls back to longest-chain during cold-start (ticks<50).
+        // A first look only: the chain validates and decides again before adopting.
         const decision = resolveFork(localChain, receivedChain);
         // Cromo braid: read-only diagnostic, never affects fork choice.
         void import("./cromo/cromoChainBridge")
@@ -206,13 +205,13 @@ export class BlockchainP2PSync {
           .catch(() => { /* diagnostic only */ });
         if (decision === 'replace') {
           console.log(
-            `[Blockchain P2P] 🌀 Adopting peer chain (curvature geodesic): ${receivedChain.length} blocks vs local ${localChain.length}`,
+            `[Blockchain P2P] 🌀 Adopting peer chain: ${receivedChain.length} blocks vs local ${localChain.length}`,
           );
           if (this.onChainReceived) {
             this.onChainReceived(receivedChain);
           }
         } else {
-          console.log(`[Blockchain P2P] 🛡 Rejected peer fork (curvature geodesic) — keeping local tip`);
+          console.log(`[Blockchain P2P] 🛡 Rejected peer fork — keeping local tip`);
         }
 
         if (message.data.pendingTransactions?.length) {
