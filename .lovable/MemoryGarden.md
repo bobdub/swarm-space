@@ -2255,3 +2255,8 @@ After tending: a stand counts a payment by what it really moves, and the price t
 Before tending: the caretaker asked for a Dragon Master who sits down just by arriving, and for a vault of real rewards that the squares can give away. This reflection was written after the work, not before it. No field measurement was taken.
 
 After tending: the crown needs only a name, and the door says when the seat is taken. Tokens wait in a box only the Dragon Master can open, a win leaves it the moment a piece steps on it, and what nobody found goes home when the tale ends. Boundary, stated plainly: this was played once between two browsers on one machine, one of them phone sized, with Credits and a creator token; SWARM and MintMe were checked by tests, and ETH and imported tokens were not tried. Credits are set aside, not locked.
+
+## December 26, 2026 — Signing without losing a leaf
+Before tending: a reviewer saw that work signed on waking could be written over a newer copy. This reflection was written after the change was made, not before it. No field measurement was taken.
+
+After tending: a mark is added only to the words as they stand at that moment, and each piece waiting to be signed keeps its own note. Boundary, stated plainly: this was checked by tests, not between living devices.
