@@ -2255,3 +2255,8 @@ After tending: a stand counts a payment by what it really moves, and the price t
 Before tending: a reviewer saw that work signed on waking could be written over a newer copy. This reflection was written after the change was made, not before it. No field measurement was taken.
 
 After tending: a mark is added only to the words as they stand at that moment, and each piece waiting to be signed keeps its own note. Boundary, stated plainly: this was checked by tests, not between living devices.
+
+## December 26, 2026 — A lighter door
+Before tending: the caretaker asked that the last phase begin, so the house be easier to enter and harder to break. This reflection was written after the change was made, not before it. No field measurement was taken.
+
+After tending: the world of the Brain is fetched when somebody goes to it, not at the front door, which now asks half as much. The code must say what it does when something is missing, and older tools with known faults were replaced. The checks on each change run side by side, none removed. Boundary, stated plainly: this was checked by tests and one headless browser, signed out, not on a living phone.

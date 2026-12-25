@@ -259,7 +259,7 @@ export function BuilderOptionsPanel({
           label="Enable roads"
           title="Enable road laying (maintainer tools) on this device"
           active={false}
-          onClick={() => { grantDev(selfId); setCanLayCommons(true); }}
+          onClick={() => { if (!selfId) return; grantDev(selfId); setCanLayCommons(true); }}
         />
       )}
       <Chip

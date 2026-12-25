@@ -129,7 +129,8 @@ export async function importWithRetry<M>(factory: () => Promise<M>): Promise<M> 
   }
 }
 
-export function lazyWithRetry<T extends ComponentType<unknown>>(
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- as React.lazy: a page may take any props
+export function lazyWithRetry<T extends ComponentType<any>>(
   factory: () => Promise<{ default: T }>,
 ) {
   return lazy(() => importWithRetry(factory));

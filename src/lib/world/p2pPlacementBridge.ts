@@ -170,16 +170,17 @@ export function bootPlacementGossipBridge(): void {
   startRealEstateMarket();
 
   void (async () => {
-    let mesh: {
+    type PlacementMesh = {
       broadcast: (c: string, p: unknown) => void;
       send: (c: string, peerId: string, p: unknown) => Promise<boolean>;
       onMessage: (c: string, h: (peerId: string, payload: unknown) => void) => () => void;
       getConnectedPeerIds: () => string[];
       provenUserId: (peerId: string) => string | undefined;
-    } | null = null;
+    };
+    let mesh: PlacementMesh | null = null;
     try {
       const mod = await import('@/lib/p2p/swarmMesh.standalone');
-      mesh = mod.getSwarmMeshStandalone() as unknown as typeof mesh;
+      mesh = mod.getSwarmMeshStandalone() as unknown as PlacementMesh;
     } catch (err) {
       console.warn('[placementBridge] mesh unavailable', err);
       return;

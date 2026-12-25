@@ -13,7 +13,7 @@ const ON_GROUND_M = 0.5;
 export function dropSpot(selfId: string | undefined): Pick<DropBody, 'world' | 'dir' | 'lift'> {
   const body = selfId ? getBrainPhysics().getBody(selfId) : undefined;
   if (!body) throw new Error('Walk into the world first, then drop.');
-  if (getRaven().aboard()) throw new Error('Step off The Raven to drop something: a drop stays where it lies.');
+  if (getRaven()?.aboard()) throw new Error('Step off The Raven to drop something: a drop stays where it lies.');
   const { world, n, r } = landUnder([body.pos[0], body.pos[1], body.pos[2]] as Vec3, getEarthPose());
   const feet = r - BODY_LIFT_M;
   if (world === 'earth' && isSwimmingAt(n, feet - worldRadius(world))) throw new Error('Come ashore to drop something.');

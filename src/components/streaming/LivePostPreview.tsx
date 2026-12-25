@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Brain, Eye, MessageSquare, Mic, MicOff, Minimize2, Radio, RefreshCw, Users, Video, Volume2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import BrainUniverseScene from '@/components/brain/BrainUniverseScene';
+import { LiveBrainScene } from './LiveBrainScene';
 import { liveChatVariant } from '@/lib/brain/variants';
 import { useAuth } from '@/hooks/useAuth';
 import { useP2PContext } from '@/contexts/P2PContext';
@@ -251,7 +251,7 @@ export function LivePostPreview({
               )}
               aria-hidden={viewMode !== 'brain'}
             >
-              <BrainUniverseScene variant={liveVariant} />
+              <LiveBrainScene variant={liveVariant} />
             </div>
             {viewMode === 'classic' && videoTiles.length > 0 ? (
               <div className="grid h-full min-h-[128px] grid-cols-1 gap-1.5 p-1.5 sm:grid-cols-2">

@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { BrainChatPanel, type BrainChatLine } from '@/components/brain/BrainChatPanel';
-import BrainUniverseScene from '@/components/brain/BrainUniverseScene';
+import { LiveBrainScene } from './LiveBrainScene';
 import { liveChatVariant } from '@/lib/brain/variants';
 import { useStreaming } from '@/hooks/useStreaming';
 import { useAuth } from '@/hooks/useAuth';
@@ -376,7 +376,7 @@ export function LivePostBoxBody({
         {/* Preview pane — fixed aspect so it never overflows the post / dock */}
         {viewMode === 'brain' ? (
           <div className={cn('relative w-full overflow-hidden bg-black', floating ? 'h-[150px] shrink-0' : 'min-h-[180px] flex-1')}>
-            <BrainUniverseScene variant={liveVariant} />
+            <LiveBrainScene variant={liveVariant} />
             <Button
               type="button"
               size="sm"
@@ -512,7 +512,7 @@ export function LivePostBoxBody({
 
       {immersiveOpen && typeof document !== 'undefined' && createPortal(
         <div className="fixed inset-0 z-[80] bg-background">
-          <BrainUniverseScene variant={liveVariant} />
+          <LiveBrainScene variant={liveVariant} />
           <Button
             type="button"
             size="sm"

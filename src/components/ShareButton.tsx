@@ -111,7 +111,7 @@ export function ShareButton({
             Share with anyone - no account needed to view
           </span>
         </DropdownMenuItem>
-        {navigator.share && (
+        {typeof navigator.share === 'function' && (
           <DropdownMenuItem onClick={shareNative}>
             <Share2 className="mr-2 h-4 w-4" />
             Share via...

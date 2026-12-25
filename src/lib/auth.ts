@@ -540,7 +540,9 @@ export async function loginUser(passphrase?: string): Promise<string | null> {
     throw new Error("Passphrase required");
   }
 
-  const privateKey = await unwrapPrivateKey(wrapped, passphrase);
+  const { wrapped: sealed, salt, iv } = wrapped;
+  if (!salt || !iv) throw new Error("This device's account key is incomplete");
+  const privateKey = await unwrapPrivateKey({ wrapped: sealed, salt, iv }, passphrase);
   await cacheUnlockedPrivateKey(privateKey, user.id);
   // Accounts from before sovereign recovery get their genesis vault the first
   // time the password is entered, as signup would have done. Never blocks.

@@ -195,7 +195,8 @@ export class WebTorrentAdapter {
   private attachTorrent(torrent: { wires: Array<{ peerId?: string; extended: (ext: string, payload: Uint8Array) => void }>; on: (event: string, handler: (...args: unknown[]) => void) => void; destroy: () => void }): void {
     this.torrent = torrent;
     try {
-      torrent.on('wire', (wire: { peerId?: string }) => {
+      torrent.on('wire', (...args: unknown[]) => {
+        const wire = args[0] as { peerId?: string };
         if (wire.peerId) {
           this.peerIds.add(wire.peerId);
           this.emitPeerUpdate();

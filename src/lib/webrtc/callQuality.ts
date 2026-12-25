@@ -49,7 +49,7 @@ export function summarizeCallStats(
   }
 
   let jitterMs: number | null = null;
-  let counters: CallCounters | null = null;
+  let counters = null as CallCounters | null;
   let rttMs: number | null = null;
   for (const e of entries) {
     if (e.type === 'inbound-rtp' && (e.kind === 'audio' || e.mediaType === 'audio')) {

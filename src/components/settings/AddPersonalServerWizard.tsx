@@ -71,7 +71,7 @@ export function AddPersonalServerWizard({ open, onOpenChange, userId, relinkServ
       bucket: kind === 's3-compatible' ? bucket.trim() : undefined,
       region: kind === 's3-compatible' ? region.trim() : undefined,
     });
-    const creds = kind === 'https-blob'
+    const creds: Record<string, string> = kind === 'https-blob'
       ? { token: token.trim() }
       : { accessKeyId: accessKey.trim(), secretAccessKey: secretKey.trim() };
     await sealServerCredentials(id, creds, userId);

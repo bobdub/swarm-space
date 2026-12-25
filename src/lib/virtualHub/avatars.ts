@@ -72,7 +72,7 @@ export function loadHubPrefs(): VirtualHubPrefs {
     const raw = localStorage.getItem(PREFS_KEY);
     if (!raw) return { avatarId: DEFAULT_AVATAR_ID };
     const parsed = JSON.parse(raw) as VirtualHubPrefs;
-    return { avatarId: parsed.avatarId || DEFAULT_AVATAR_ID, ...parsed };
+    return { ...parsed, avatarId: parsed.avatarId || DEFAULT_AVATAR_ID };
   } catch {
     return { avatarId: DEFAULT_AVATAR_ID };
   }

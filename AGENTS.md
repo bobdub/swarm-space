@@ -41,6 +41,9 @@
 - World clock and calendar (`src/lib/time/worldClock.ts`, `docs/features/world-clock.md`): show any time or date through `getWorldClock`, never by dividing the epoch yourself. Hours are village solar time (12:00 is noon over the village, the date turns at its midnight), because the epoch itself falls at 11:40 there; the moon phase is read from the Moon, since Year Day shifts it a day each year. `WorldClockFace` draws it in the bar and on The Raven's bridge.
 - Pub watch party (`src/lib/pub/pubScreen*.ts`, `pubLounge.ts`, details in `docs/features/bar-interactions.md`): the screen lives in the upstairs lounge, and its player may exist only while `insideLounge` is true, so the games downstairs stay quiet. What is on is shared LWW state on the network clock; mute, volume and hide are per device and never sent. The YouTube embed stays in a sandboxed frame driven by postMessage; never load YouTube's script into the app.
 
+- The live dock is mounted on every page, so nothing it imports may reach the 3D world: a live post draws the Brain through `LiveBrainScene`, which loads it on demand. Import `BrainUniverseScene` directly only from a lazy page.
+- TypeScript is strict in every config; handle the missing case rather than loosening a flag.
+
 ## Verification compatibility
 - Retired verification gameplay and scoring are removed; retain historical medal metadata and verification records for profile and backup compatibility.
 

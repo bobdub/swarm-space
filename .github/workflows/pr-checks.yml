@@ -3,7 +3,9 @@ name: PR checks
 # Runs on every pull request into main. It installs exactly as Lovable does
 # (Bun, from bun.lock) on a clean runner, then typechecks, builds and runs the
 # tests in UTC and in Pacific/Auckland, where local midnight is far from UTC
-# midnight, so day-boundary bugs show up.
+# midnight, so day-boundary bugs show up. Every test runs in both zones; each
+# zone is split across four runners so the wait is the slowest quarter.
+# "All checks" passes only when every job did: it is the one to require on main.
 #
 # It never runs on pushes to main, so Lovable's direct commits and the
 # release bot (bump-release.yml) are untouched. It only reads the repository.
@@ -51,13 +53,14 @@ jobs:
         run: npx vite build
 
   test:
-    name: Tests (${{ matrix.tz }})
+    name: Tests (${{ matrix.tz }}, ${{ matrix.shard }} of 4)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         tz: [UTC, Pacific/Auckland]
+        shard: [1, 2, 3, 4]
     env:
       TZ: ${{ matrix.tz }}
     steps:
@@ -78,4 +81,19 @@ jobs:
         run: date
 
       - name: Tests
-        run: npx vitest run
+        run: npx vitest run --shard=${{ matrix.shard }}/4
+
+  all:
+    name: All checks
+    needs: [build, test]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job must have passed
+        env:
+          BUILD: ${{ needs.build.result }}
+          TESTS: ${{ needs.test.result }}
+        run: |
+          echo "build: $BUILD, tests: $TESTS"
+          [ "$BUILD" = success ] && [ "$TESTS" = success ]

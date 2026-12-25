@@ -113,7 +113,7 @@ bun run dev
 
 `bun.lock` is the source of truth: Lovable and the PR checks install from it. If `bun install` fails on a `europe-west4-npm.pkg.dev/lovable-core-prod/sandbox-npm-cache` URL (Lovable's own cache), run `bash scripts/ci-bun-install.sh`, which fetches the same tarballs, with the same checksums, from the public registry. `package-lock.json` is kept for `npm ci` but can resolve slightly different versions of indirect dependencies, so prefer Bun.
 
-Every pull request into main runs `.github/workflows/pr-checks.yml`: a clean Bun install, typecheck, build, and the tests in UTC and Pacific/Auckland.
+Every pull request into main runs `.github/workflows/pr-checks.yml`: a clean Bun install, typecheck, build, and the tests in UTC and Pacific/Auckland, each split across four runners. "All checks" passes only when every one of them did.
 
 Open [http://localhost:8080](http://localhost:8080).
 
