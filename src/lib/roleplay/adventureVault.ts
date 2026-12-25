@@ -214,7 +214,10 @@ export class AdventureVault {
     if (getSwarmChain().hasTransaction(txIdOf(win))) return;
     if (win.asset === CREDITS_ID) {
       const id = `roleplay-win:${win.id}`;
-      if (!await get('creditTransactions', id)) await transferCredits(win.to, amountOf(win.micros), { id, message: 'Won in a Roleplay adventure' });
+      if (await get('creditTransactions', id)) return;
+      // Credits leave whichever account is signed in at this moment, so it must be the one that owes them.
+      if (getCurrentUser()?.id !== this.userId) throw new Error('Sign in as the Dragon Master who owes this.');
+      await transferCredits(win.to, amountOf(win.micros), { id, message: 'Won in a Roleplay adventure' });
       return;
     }
     const vault = getHoldRecord(win.vaultId);

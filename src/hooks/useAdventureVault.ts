@@ -6,6 +6,7 @@ import type { VaultAsset } from '@/lib/roleplay/vaultPool';
 import { subscribeHolds } from '@/lib/tokenHolds/holdStore';
 
 const TRY_AGAIN_MS = 15_000;
+const CREDIT_EVENTS = ['credits:transaction', 'credit-transaction'];
 
 export interface VaultView {
   vault: AdventureVault;
@@ -40,10 +41,11 @@ export function useAdventureVault(user: UserMeta): VaultView | null {
       const refresh = () => { void vault.refresh(); };
       const settle = () => { if (vault.owed().length) void vault.settle(); };
       settle();
-      const again = window.setInterval(settle, TRY_AGAIN_MS);
-      window.addEventListener('credits:transaction', refresh);
+      // Some ways of spending Credits announce nothing, so the balance is also read again on the timer.
+      const again = window.setInterval(() => { refresh(); settle(); }, TRY_AGAIN_MS);
+      for (const event of CREDIT_EVENTS) window.addEventListener(event, refresh);
       offs.push(vault.subscribe(read), subscribeHolds(read),
-        () => window.clearInterval(again), () => window.removeEventListener('credits:transaction', refresh));
+        () => window.clearInterval(again), () => { for (const event of CREDIT_EVENTS) window.removeEventListener(event, refresh); });
     }).catch((err) => console.warn('[Roleplay] The vault could not be read', err));
     return () => { live = false; offs.forEach((off) => off()); };
   }, [member, vault, read]);

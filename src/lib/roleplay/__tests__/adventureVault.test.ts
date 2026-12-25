@@ -171,6 +171,21 @@ describe('Credits', () => {
     expect(await getCreditBalance(vex.id)).toBe(37);
   });
 
+  it('are never sent from another account signed in meanwhile', async () => {
+    const other = await person('other');
+    await put('creditBalances', { userId: other.id, balance: 50, totalEarned: 0, totalSpent: 0, totalBurned: 0, lastUpdated: '' });
+    await vault.store(CREDITS_ID, 30);
+    m.me = other;
+    vault.award(bo.id, CREDITS_ID, 3 * MICROS);
+    await vault.settle();
+    expect(vault.owed()).toHaveLength(1);
+    expect(await getCreditBalance(other.id)).toBe(50);
+    m.me = vex;
+    await vault.settle();
+    expect(vault.owed()).toEqual([]);
+    expect([await getCreditBalance(vex.id), await getCreditBalance(bo.id)]).toEqual([37, 3]);
+  });
+
   it('spent elsewhere can no longer be won', async () => {
     await vault.store(CREDITS_ID, 30);
     await put('creditBalances', { userId: vex.id, balance: 5, totalEarned: 0, totalSpent: 0, totalBurned: 0, lastUpdated: '' });
