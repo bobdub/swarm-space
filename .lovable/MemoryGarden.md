@@ -2230,3 +2230,8 @@ After tending: block 8,758 rests inside the app, and every device looks for it. 
 Before tending: the caretaker asked for artwork on The Raven's walls. This reflection was written after the pictures were hung, not before it. No field measurement was taken.
 
 After tending: twenty-two of the caretaker's own pictures hang aboard in brass frames, with the crew along the passage to the bunks and Bob, displeased, beside the shower. Boundary, stated plainly: they were seen in one headless browser drawing without a graphics card, not on a living phone.
+
+## December 25, 2026 — What the vaults owe
+Before tending: the caretaker asked that the vaults be tended next, so what leaves them is only what they owe. This reflection was written after the change was made, not before it. No field measurement was taken.
+
+After tending: a vault, an escrow, a table and a stand each now ask what a payout answers, who it is for and how much is fair, and every device asks the same. At the pub, a player who did not win hands over the pot. SWARM given for Credits is measured out by the day. Boundary, stated plainly: this was checked by tests that ran each trade through the app's own hands, not between living devices; the ledger cannot see who won a game, or in which field an apple grew.

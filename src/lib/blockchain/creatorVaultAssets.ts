@@ -113,8 +113,10 @@ async function depositUnlocked(params: {
   let wraps = Math.floor(staged / CREDIT_TO_SWARM_RATIO);
   let liquid = 0;
   if (wraps > 0) {
-    const { getMinedPoolBalance, releaseMinedPoolSwarm } = await import("./creditWrapping");
+    const { assertRoomForCredits, getMinedPoolBalance, releaseMinedPoolSwarm } = await import("./creditWrapping");
     wraps = Math.min(wraps, Math.floor(await getMinedPoolBalance()));
+    // Past the day's limit the Credits stay staged, and wrap with a later deposit.
+    if (wraps > 0) await assertRoomForCredits(wraps).catch(() => { wraps = 0; });
     if (wraps > 0) {
       const { splitTopUp } = await import("./creatorVaultLiquidity");
       await releaseMinedPoolSwarm({ to: vaultAddress, amount: wraps, creditsLocked: wraps * CREDIT_TO_SWARM_RATIO, reason: `Wrapped ${wraps * CREDIT_TO_SWARM_RATIO} vault credits → ${wraps} SWARM` });

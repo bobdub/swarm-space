@@ -35,10 +35,10 @@ import { getSwarmBalance } from "./token";
 import { creditAppWallet } from "./wallets/appWallet";
 import { NATIVE_COINS_PER_SWARM } from "./marketVaultPricing";
 import { coinAssetClass } from "./weightedCoin";
+import { MARKET_ESCROW_PREFIX } from "./payoutRules";
 
 const LISTINGS_STORE = "coinListings";
 const COINS_STORE = "swarmCoins";
-const MARKET_ESCROW_PREFIX = "market_escrow:";
 
 const RESERVATION_TTL_MS = 10 * 60 * 1000; // 10 min
 const LISTING_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days

@@ -20,6 +20,7 @@ vi.mock("../chain", () => ({ getSwarmChain: () => ({
   getChain: () => [{ transactions: [{ id: "seed", type: "pool_donate", from: "seed", to: "community-pool", amount: 1000 }] }],
   getPendingTransactions: () => [], getConfirmedBalance: () => 1000, getBalance: () => 1000,
   hasTransaction: (id: string) => f.txs.has(id), addTransaction: (tx: { id: string }) => f.txs.add(tx.id),
+  withdrawPending: (id: string) => f.txs.delete(id),
 }) }));
 import { swapCreatorTokenForSwarm } from "../marketVault";
 

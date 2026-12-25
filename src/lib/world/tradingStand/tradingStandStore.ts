@@ -39,6 +39,7 @@ import {
 } from '@/lib/blockchain/poolLedger';
 import { TOKEN_VIRTUAL_RESERVE, marketVaultLayers, type MarketVaultState } from '@/lib/blockchain/marketVaultPricing';
 import { tokenRefFromCurrency } from '@/lib/blockchain/deposits/tokenNetworks';
+import { STAND_ADDRESS_PREFIX, cloneTotals, emptyTotals, goodCurrency, isTokenCurrency, standStock, stepStandTotals, type StandTotals } from './standTotals';
 import {
   TRADING_GOODS,
   getTradingGood,
@@ -59,10 +60,10 @@ import {
 import { offlineSpendProblem } from '@/lib/world/playMode';
 import { giveGood, heldGood, shortGoodMessage, takeGood } from './goods';
 
-export const STAND_ADDRESS_PREFIX = 'trading-stand:';
-export const GOOD_CURRENCY_PREFIX = 'GOOD:';
-
-export const goodCurrency = (good: TradingGood) => `${GOOD_CURRENCY_PREFIX}${good}`;
+export {
+  GOOD_CURRENCY_PREFIX, STAND_ADDRESS_PREFIX, goodCurrency, isTokenCurrency, standStock, standTotalsOf, stepStandTotals,
+  type StandTotals,
+} from './standTotals';
 
 // ── Scope ────────────────────────────────────────────────────────────
 
@@ -116,69 +117,7 @@ export async function currentStandScope(stand?: { placementId: string; ownerId: 
   return standScopeFor({ universeKey: getActiveUniverse(), cell: getActiveUserCell() });
 }
 
-// ── Ledger folds (pure) ──────────────────────────────────────────────
-
-export interface StandTotals {
-  stock: Map<TradingGood, number>;
-  /** Credits held at the stand address (private Cells only). */
-  credits: number;
-  /** Synced tokens held at the stand address, by ledger currency. */
-  tokens: Map<string, number>;
-  /** A token's symbol, from the `ticker` its funding carried. */
-  symbols: Map<string, string>;
-  seen: Set<string>;
-}
-
-function emptyTotals(): StandTotals {
-  return { stock: new Map(), credits: 0, tokens: new Map(), symbols: new Map(), seen: new Set() };
-}
-
-function cloneTotals(t: StandTotals): StandTotals {
-  return { stock: new Map(t.stock), credits: t.credits, tokens: new Map(t.tokens), symbols: new Map(t.symbols), seen: new Set(t.seen) };
-}
-
-/** True for a synced token's ledger currency (`MINTME:0x…`, `ETHEREUM:0x…`). */
-export function isTokenCurrency(currency: unknown): currency is string {
-  return typeof currency === 'string' && tokenRefFromCurrency(currency) !== null;
-}
-
-/** Fold one ledger entry into the totals of the stand at `address`. */
-export function stepStandTotals(t: StandTotals, tx: SwarmTransaction, address: string): void {
-  if (tx.type !== 'custom_token_transfer' || (tx.from !== address && tx.to !== address)) return;
-  if (t.seen.has(tx.id)) return;
-  t.seen.add(tx.id);
-  const m = (tx.meta ?? {}) as Record<string, unknown>;
-  const amount = Number(tx.amount ?? 0);
-  if (!Number.isFinite(amount) || amount <= 0) return;
-  const sign = (tx.to === address ? 1 : 0) - (tx.from === address ? 1 : 0);
-  if (sign === 0) return;
-  if (m.currency === VAULT_CREDITS_CURRENCY) {
-    t.credits += sign * amount;
-    return;
-  }
-  if (isTokenCurrency(m.currency)) {
-    t.tokens.set(m.currency, Math.round(((t.tokens.get(m.currency) ?? 0) + sign * amount) * 1e8) / 1e8);
-    if (typeof m.ticker === 'string' && m.ticker.trim()) t.symbols.set(m.currency, m.ticker.trim().slice(0, 11));
-    return;
-  }
-  if (typeof m.currency === 'string' && m.currency.startsWith(GOOD_CURRENCY_PREFIX)) {
-    const good = m.currency.slice(GOOD_CURRENCY_PREFIX.length);
-    if (!isTradingGood(good)) return;
-    t.stock.set(good, (t.stock.get(good) ?? 0) + sign * Math.floor(amount));
-  }
-}
-
-export function standTotalsOf(transactions: Iterable<SwarmTransaction>, address: string): StandTotals {
-  const t = emptyTotals();
-  for (const tx of transactions) stepStandTotals(t, tx, address);
-  return t;
-}
-
-export function standStock(t: StandTotals): Partial<Record<TradingGood, number>> {
-  const out: Partial<Record<TradingGood, number>> = {};
-  for (const g of TRADING_GOODS) out[g.id] = Math.max(0, Math.floor(t.stock.get(g.id) ?? 0));
-  return out;
-}
+// ── Ledger folds, resumed from the last block read ───────────────────
 
 const confirmedCache = new WeakMap<object, Map<string, { length: number; tipHash: string; totals: StandTotals }>>();
 
@@ -484,7 +423,11 @@ async function sellInStandCurrency(req: StandTradeRequest & { currency: StandCur
     const operationId = crypto.randomUUID();
     const meta = { tradingStand: true, standKey: req.scope.key, direction: 'stand-sell', operationId, good: req.good, goodQty: req.qty };
     let payout: SwarmTransaction | undefined;
+    let goods: SwarmTransaction | undefined;
     try {
+      // The goods go on the ledger first: peers take no payout without them.
+      goods = await addRecord({ from: req.userId, to: req.scope.address, amount: req.qty, currency: goodCurrency(req.good),
+        meta: { ...meta, tradeLeg: 'goods' } });
       if (req.currency === 'SWARM') {
         if (req.scope.settlesMain) {
           const { releaseMinedPoolSwarm } = await import('@/lib/blockchain/creditWrapping');
@@ -507,11 +450,12 @@ async function sellInStandCurrency(req: StandTradeRequest & { currency: StandCur
     } catch (error) {
       // Nothing was paid, so the goods go back in the bag.
       const paidOut = chain.hasTransaction(`${operationId}:payout`) || (payout && chain.hasTransaction(payout.id));
-      if (!paidOut) giveGood(req.good, req.qty);
+      if (!paidOut) {
+        if (goods) chain.withdrawPending(goods.id);
+        giveGood(req.good, req.qty);
+      }
       throw error;
     }
-    const goods = await addRecord({ from: req.userId, to: req.scope.address, amount: req.qty, currency: goodCurrency(req.good),
-      meta: { ...meta, tradeLeg: 'goods' } });
     if (req.scope.settlesMain) {
       const { derivePoolFromChain } = await import('@/lib/blockchain/storage');
       await derivePoolFromChain().catch(() => {});
@@ -591,14 +535,16 @@ async function sellToStandForToken(req: StandTradeRequest, token: string): Promi
     const operationId = crypto.randomUUID();
     const meta = { tradingStand: true, standKey: req.scope.key, direction: 'stand-sell', operationId, good: req.good, goodQty: req.qty, ...(ticker ? { ticker } : {}) };
     let payout: SwarmTransaction;
+    let goods: SwarmTransaction | undefined;
     try {
+      goods = await addRecord({ from: req.userId, to: req.scope.address, amount: req.qty, currency: goodCurrency(req.good), meta: { ...meta, tradeLeg: 'goods' } });
       payout = await addRecord({ from: req.scope.address, to: req.userId, amount: quote.tokenAmount, currency: token,
         meta: { ...meta, tradeLeg: 'payout', paidAmount: req.qty, paidAsset: req.good, receivedAsset: token } });
     } catch (error) {
+      if (goods) chain.withdrawPending(goods.id);
       giveGood(req.good, req.qty);
       throw error;
     }
-    const goods = await addRecord({ from: req.userId, to: req.scope.address, amount: req.qty, currency: goodCurrency(req.good), meta: { ...meta, tradeLeg: 'goods' } });
     announce(req.scope, payout);
     announce(req.scope, goods);
     return quote;

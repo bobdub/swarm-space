@@ -13,6 +13,7 @@ import { isCustomTokenSync, recordUnits } from "./deposits/customTokenCustody";
 import { tokenRefFromCurrency } from "./deposits/tokenNetworks";
 import { COMMUNITY_POOL, isLegacyRewardClaim, isMemberAddress } from "./issuance";
 import { isNativeVaultPayment, isNativeVaultPayout, isNativeVaultSale } from "./nativeVaultTrades";
+import { poolDeltaFromTx } from "./poolLedger";
 import type { SwarmTransaction, TransactionType } from "./types";
 import { isNativeEthCustody } from "./wallets/nativeEth";
 import { isNativeMintMeCustody } from "./wallets/nativeMintmeLedger";
@@ -32,6 +33,7 @@ const MEMBER_ENTRIES = new Set<TransactionType>([
 /**
  * Entries that leave a vault, escrow, stand or coin. Those accounts have no
  * key, so the member who carries the entry out signs it as themselves.
+ * What each may pay out is checked by `payoutRules.ts`.
  */
 const KEYLESS_ENTRIES = new Set<TransactionType>([
   "token_transfer", "custom_token_transfer", "coin_transfer", "coin_market_settle", "coin_market_cancel",
@@ -73,6 +75,9 @@ function isWellFormed(tx: SwarmTransaction): boolean {
   if (typeof tx.from !== "string" || !tx.from || typeof tx.to !== "string" || !tx.to) return false;
   if (tx.amount !== undefined && !(typeof tx.amount === "number" && Number.isFinite(tx.amount) && tx.amount >= 0)) return false;
   if (!(typeof tx.fee === "number" && Number.isFinite(tx.fee) && tx.fee >= 0)) return false;
+  // The vault's running figure reads some amounts from `meta`: only a real release may lower it, by what it moves.
+  const poolDelta = poolDeltaFromTx(tx);
+  if (tx.type === "credit_lock" ? poolDelta !== -(tx.amount ?? 0) : poolDelta < 0) return false;
   return Number.isFinite(Date.parse(tx.timestamp)) && !isForeignChainTag(tx.chainId);
 }
 

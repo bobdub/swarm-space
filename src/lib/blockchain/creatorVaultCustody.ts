@@ -14,6 +14,7 @@
  */
 
 import { get, put } from "../store";
+import { CREATOR_VAULT_PREFIX } from "./creatorMarketLedger";
 import type { SwarmCoin } from "./types";
 import { COIN_MAX_WEIGHT } from "./types";
 
@@ -23,7 +24,7 @@ function nowIso() {
 
 /** Deterministic on-chain address that physically holds a vault's SWARM. */
 export function creatorVaultAddress(tokenId: string): string {
-  return `vault:creator:${tokenId}`;
+  return `${CREATOR_VAULT_PREFIX}${tokenId}`;
 }
 
 /** Deterministic coin id of the vault's locked container coin. */
@@ -140,6 +141,8 @@ export async function releaseFromCreatorVault(params: {
   amount: number;
   layer: string;
   reason: string;
+  /** Creator tokens handed back for this payout. Peers check it against the ledger. */
+  tokens?: number;
 }): Promise<void> {
   const { tokenId, creatorUserId, toId, amount, layer, reason } = params;
   if (!(amount > 0) || !Number.isFinite(amount)) throw new Error("Amount must be > 0");
@@ -158,7 +161,7 @@ export async function releaseFromCreatorVault(params: {
     from: vaultAddress,
     to: toId,
     amount,
-    meta: { vaultCustody: true, direction: "release", tokenId, layer, reason },
+    meta: { vaultCustody: true, direction: "release", tokenId, layer, reason, ...(params.tokens ? { tokens: params.tokens } : {}) },
   });
 
   const coin = await ensureCreatorVaultCoin(tokenId, creatorUserId);

@@ -1,0 +1,349 @@
+import "fake-indexeddb/auto";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const f = vi.hoisted(() => ({
+  now: Date.parse("2027-02-01T12:00:00Z"), user: null as null | { id: string; publicKey: string }, key: null as string | null, chain: null as unknown,
+}));
+vi.mock("@/lib/time/networkClock", () => ({ networkNow: () => f.now }));
+vi.mock("../chainHealthBridge", () => ({ recordBlockAccepted: () => {}, bootstrapChainBridge: () => {}, resolveFork: () => "keep" }));
+vi.mock("@/lib/auth", () => ({ getCurrentUser: () => f.user, getCachedPrivateKey: async () => f.key }));
+vi.mock("@/lib/storage/quotaGuard", () => ({ assertStorageWritable: async () => {} }));
+
+const types = await import("../types");
+types.SWARM_CONFIG.difficulty = 1;
+const chainModule = await import("../chain");
+const { SwarmChain } = chainModule;
+vi.spyOn(chainModule, "getSwarmChain").mockImplementation(() => f.chain as never);
+const { calculateMerkleRoot } = await import("../crypto");
+const { genIdentityKeyPair, computeUserId } = await import("@/lib/crypto");
+const { signWalletTip } = await import("../wallets/tipSignature");
+const { headerFor, signerFromKeys } = await import("../blockHeader");
+const { SPEND_CHECK_CUTOFF_MS } = await import("../issuance");
+const { tokenCurrency } = await import("../deposits/tokenNetworks");
+const { put } = await import("../../store");
+const { creatorMarketOf } = await import("../creatorMarketLedger");
+const { creditReleaseRoom } = await import("../payoutRules");
+const market = await import("../marketVault");
+const vaults = await import("../creatorVault");
+const { addVaultLiquidity } = await import("../creatorVaultLiquidity");
+const { deployProfileToken } = await import("../profileToken");
+const { getCreditBalance } = await import("../../credits");
+const { getProfileTokenHolding } = await import("../profileTokenBalance");
+const { listSwarmForSale, reserveListing, confirmPayment, settleListing, cancelListing } = await import("../coinMarket");
+const { payBuyIn, settleEscrow } = await import("@/lib/pub/stakes");
+const stands = await import("@/lib/world/tradingStand/tradingStandStore");
+const { _resetHarvestedForTest, recordHarvestForResource } = await import("@/lib/remix/harvestedInventory");
+const { _resetPlayModeForTest } = await import("@/lib/world/playMode");
+
+type Chain = InstanceType<typeof SwarmChain>;
+type Block = ReturnType<Chain["getChain"]>[number];
+type Tx = Block["transactions"][number];
+type Member = Awaited<ReturnType<typeof newMember>>;
+
+const POOL = "community-pool";
+const CONTRACT = `0x${"ab".repeat(20)}`;
+const DREAMS = tokenCurrency(CONTRACT);
+const DAY = 24 * 60 * 60 * 1000;
+
+async function newMember() {
+  const keys = await genIdentityKeyPair();
+  const userId = await computeUserId(keys.publicKey);
+  return { ...keys, userId, signer: signerFromKeys(userId, keys.publicKey, keys.privateKey) };
+}
+
+let seq = 0;
+const entry = (fields: Partial<Tx>): Tx => ({
+  id: `t-${++seq}`, type: "token_transfer", from: "system", to: "swarm-network", amount: 0, fee: 0, nonce: ++seq,
+  publicKey: "", signature: "", timestamp: new Date(f.now).toISOString(), ...fields,
+} as Tx);
+const signed = (by: Member, fields: Partial<Tx>) => signWalletTip(entry({ from: by.userId, publicKey: by.publicKey, ...fields }), by.privateKey);
+
+async function forge(transactions: Tx[], at: number): Promise<Block> {
+  const prev = chain.getLatestBlock();
+  const all = [...transactions, entry({ type: "mining_reward", to: miner.userId, amount: 47.5 }), entry({ type: "mining_reward", to: POOL, amount: 2.5 })];
+  const block = {
+    index: prev.index + 1, timestamp: new Date(at).toISOString(), transactions: all, previousHash: prev.hash, hash: "", nonce: 0,
+    difficulty: 1, miner: miner.userId, merkleRoot: await calculateMerkleRoot(all), ...headerFor(prev, at, miner.signer),
+  };
+  const mined = await (chain as unknown as { mineBlock(b: unknown): Promise<Block> }).mineBlock(block);
+  return { ...mined, producerSignature: await miner.signer.sign(mined.hash) };
+}
+const accepts = async (...txs: Tx[]) => { f.now += 30_000; return chain.appendPeerBlock(await forge(txs, f.now)); };
+
+let chain: Chain, ann: Member, ben: Member, miner: Member;
+const as = (m: Member) => { f.user = { id: m.userId, publicKey: m.publicKey }; f.key = m.privateKey; };
+/** Mine what is waiting; every entry of the trade must have been taken. */
+async function settles() {
+  f.now += 30_000;
+  expect(await chain.minePendingTransactions(miner.userId, undefined, { signer: miner.signer })).not.toBeNull();
+  expect(chain.getPendingTransactions().map((t) => `${t.type} ${t.from}→${t.to} ${JSON.stringify(t.meta)}`)).toEqual([]);
+}
+const ledger = () => chain.getChain().flatMap((b) => b.transactions);
+const credits = (m: Member, n: number) => put("creditBalances", { userId: m.userId, balance: n, totalEarned: n, totalSpent: 0, totalBurned: 0, lastUpdated: "" });
+
+/** 10,000 SWARM in the pool (6,000 liquid) and 1,000 for each member, with 200 tokens and 5,000 Credits in the vault. */
+beforeEach(async () => {
+  localStorage.clear();
+  f.now += 10 * DAY;
+  [ann, ben, miner] = await Promise.all([newMember(), newMember(), newMember()]);
+  const { openDB } = await import("../../store");
+  const db = await openDB();
+  await Promise.all([...db.objectStoreNames].map((name) => new Promise<void>((done) => {
+    const t = db.transaction(name, "readwrite"); t.objectStore(name).clear(); t.oncomplete = () => done(); t.onerror = () => done();
+  })));
+  chain = new SwarmChain();
+  await chain.whenReady();
+  f.chain = chain;
+  const old = SPEND_CHECK_CUTOFF_MS - 60_000;
+  expect(await chain.appendPeerBlock(await forge([
+    entry({ type: "pool_donate", from: "old-donor", to: POOL, amount: 10_000 }),
+    entry({ from: "old-escrow", to: ann.userId, amount: 1000 }),
+    entry({ from: "old-escrow", to: ben.userId, amount: 1000 }),
+    entry({ type: "custom_token_transfer", from: "old-escrow", to: ann.userId, amount: 1000, meta: { currency: DREAMS } }),
+    entry({ type: "custom_token_transfer", from: "old-escrow", to: POOL, amount: 200, meta: { currency: DREAMS } }),
+    entry({ type: "custom_token_transfer", from: ben.userId, to: POOL, amount: 5000, meta: { currency: "CREDITS", marketVault: true, direction: "donation" } }),
+  ], old))).toBe(true);
+  as(ann);
+});
+
+describe("every trade the app makes is one peers accept", () => {
+  it("Market Vault: Credits and tokens, both ways", async () => {
+    await credits(ann, 100_000);
+    await market.buySwarmFromVault(ann.userId, 100);
+    await market.sellSwarmForCredits(ann.userId, 3);
+    await settles();
+    const { getAvailableTokenBalance } = await import("../deposits/customTokens");
+    expect(getAvailableTokenBalance(ann.userId, CONTRACT)).toBe(1000);
+    await market.swapTokenForSwarm(ann.userId, CONTRACT, 500);
+    await settles();
+    await market.swapSwarmForToken(ann.userId, CONTRACT, 100);
+    await settles();
+  });
+
+  it("a creator market from launch to close", async () => {
+    const { token } = await deployProfileToken({ userId: ann.userId, name: "Ann", ticker: "ANN", paymentAsset: "swarm" });
+    await settles();
+    await addVaultLiquidity({ creatorId: ann.userId, tokenId: token.tokenId, amount: 50 });
+    as(ben);
+    await vaults.buyCreatorTokens({ buyerId: ben.userId, tokenId: token.tokenId, tokens: 200 });
+    await settles();
+    expect(creatorMarketOf(ledger(), token.tokenId)).toMatchObject({ creator: ann.userId, circulating: 300 });
+    await vaults.sellCreatorTokens({ sellerId: ben.userId, tokenId: token.tokenId, tokens: 40 });
+    await settles();
+    const rate = await market.getCreatorMarketRate(token.tokenId);
+    await market.swapCreatorTokenForSwarm(ben.userId, token.tokenId, 60, rate);
+    await settles();
+    expect(creatorMarketOf(ledger(), token.tokenId).held(ben.userId)).toBeCloseTo(100, 6);
+    expect((await getProfileTokenHolding(ben.userId, token.tokenId))?.amount).toBeCloseTo(100, 6);
+    await market.swapSwarmForCreatorToken(ben.userId, token.tokenId, 1, rate);
+    await settles();
+    as(ann);
+    const vault = await vaults.getCreatorVault(token.tokenId);
+    await vaults.withdrawCreatorEarnings({ creatorId: ann.userId, tokenId: token.tokenId, amount: vault!.creatorEarnings });
+    await vaults.closeCreatorMarket({ creatorId: ann.userId, tokenId: token.tokenId });
+    await settles();
+  });
+
+  it("a creator market launched with Credits", async () => {
+    await credits(ann, 100_000);
+    await deployProfileToken({ userId: ann.userId, name: "Ann", ticker: "ANN", paymentAsset: "credits" });
+    await settles();
+  });
+
+  it("SWARM listed on the coin market: sold, and called off", async () => {
+    vi.spyOn(Date, "now").mockImplementation(() => f.now);
+    const ask = { sellerId: ann.userId, swarmAmount: 10, askAmount: 500, askCurrency: "MINTME" as const };
+    const sale = await listSwarmForSale(ask);
+    f.now += 120_000;
+    const withdrawn = await listSwarmForSale(ask).catch(() => null);
+    await settles();
+    as(ben);
+    await reserveListing({ listingId: sale.listingId, buyerId: ben.userId });
+    await confirmPayment({ listingId: sale.listingId, buyerId: ben.userId, paymentTxHash: "0xabcdef" });
+    await settles();
+    as(ann);
+    await settleListing({ listingId: sale.listingId, sellerId: ann.userId });
+    if (withdrawn) await cancelListing({ listingId: withdrawn.listingId, actorId: ann.userId });
+    await settles();
+    expect(chain.getConfirmedBalance(ben.userId)).toBe(1010);
+    vi.restoreAllMocks();
+    vi.spyOn(chainModule, "getSwarmChain").mockImplementation(() => f.chain as never);
+  });
+
+  it("a pub pot, paid by a player who lost", async () => {
+    await payBuyIn({ tableId: "t1", peerId: ann.userId, amount: 5 });
+    as(ben);
+    await payBuyIn({ tableId: "t1", peerId: ben.userId, amount: 5 });
+    await settles();
+    await settleEscrow({ tableId: "t1", winnerPeerId: ann.userId, pot: 10 });
+    await settles();
+    expect(chain.getConfirmedBalance(ann.userId)).toBe(1005);
+  });
+
+  it("a Trading Stand: stocked, funded, bought from and sold to", async () => {
+    _resetHarvestedForTest(); _resetPlayModeForTest({ online: true });
+    recordHarvestForResource("wood", 400, "online");
+    const scope = stands.standVaultScope("p1");
+    const stand = { placementId: "p1", ownerId: ann.userId };
+    await stands.donateGoodsToStand(ann.userId, scope, stand, "wood", 100);
+    await stands.donateToStandVault(ann.userId, scope, stand, { kind: "SWARM" }, 200);
+    await credits(ann, 50_000); await credits(ben, 50_000);
+    await stands.donateToStandVault(ann.userId, scope, stand, { kind: "CREDITS" }, 20_000);
+    await stands.donateToStandVault(ann.userId, scope, stand, { kind: "TOKEN", contract: CONTRACT }, 500);
+    await settles();
+    for (const currency of ["SWARM", "CREDITS", DREAMS]) {
+      // The owner buys at their own stand and gets their share back.
+      await stands.buyFromStand({ userId: ann.userId, scope, good: "wood", qty: 3, currency, stand });
+      await settles();
+      await stands.sellToStand({ userId: ann.userId, scope, good: "wood", qty: currency === DREAMS ? 1 : 20, currency, stand }).catch((e: Error) => {
+        // One token is worth little here: the stand may not hold enough of it.
+        if (currency !== DREAMS) throw e;
+      });
+      await settles();
+    }
+    // Credits to the owner travel to a member this device knows.
+    await put("users", { id: ann.userId, username: "ann" });
+    as(ben);
+    for (const currency of ["SWARM", "CREDITS"]) {
+      await stands.buyFromStand({ userId: ben.userId, scope, good: "wood", qty: 5, currency, stand });
+      await settles();
+    }
+  });
+});
+
+describe("payouts nobody owes are refused", () => {
+  const op = "op-1";
+  const vaultMeta = (extra: object) => ({ marketVault: true, operationId: op, tradeLeg: "payout", ...extra });
+  const release = (by: Member, amount: number, meta: object, to = by.userId) => signed(by, { type: "credit_lock", from: POOL, to, amount, meta: meta as never });
+
+  it("from the Market Vault without a payment, to someone else, twice, or for more than it was worth", async () => {
+    const paid = await signed(ann, { type: "custom_token_transfer", to: POOL, amount: 500, meta: vaultMeta({ currency: DREAMS, direction: "vault-buy", tradeLeg: "payment" }) });
+    const fair = 6000 * 500 / (5_000_000 + 200 + 500);
+    const terms = vaultMeta({ direction: "vault-buy", paidAsset: DREAMS });
+    expect(await accepts(await release(ann, fair, terms))).toBe(false);
+    expect(await accepts(await signed(ann, { from: POOL, to: ann.userId, amount: 1 }))).toBe(false);
+    expect(await accepts(paid, await release(ann, fair * 1.5, terms))).toBe(false);
+    expect(await accepts(paid, await release(ben, fair, terms))).toBe(false);
+    expect(await accepts(paid, await release(ben, fair, terms, ann.userId))).toBe(false);
+    expect(await accepts(paid, await release(ann, fair, terms), await release(ann, fair, terms))).toBe(false);
+    expect(await accepts(paid, await release(ann, fair, terms))).toBe(true);
+    // The same payment can't be claimed again as something else.
+    expect(await accepts(await signed(ann, { type: "custom_token_transfer", from: POOL, to: ann.userId, amount: 1, meta: vaultMeta({ currency: "CREDITS" }) }))).toBe(false);
+  });
+
+  it("of Credits and tokens past what the SWARM paid is worth", async () => {
+    const paid = await signed(ann, { to: POOL, amount: 3, meta: vaultMeta({ direction: "vault-sell", tradeLeg: "payment" }) });
+    const out = (amount: number, currency: string) => signed(ann, { type: "custom_token_transfer", from: POOL, to: ann.userId, amount, meta: vaultMeta({ currency }) });
+    expect(await accepts(await out(100, "CREDITS"))).toBe(false);
+    expect(await accepts(paid, await out(1000, "CREDITS"))).toBe(false);
+    expect(await accepts(paid, await out(1, DREAMS))).toBe(false);
+    expect(await accepts(paid, await out(1, "CREATOR:nobody"))).toBe(false);
+    expect(await accepts(paid, await out(283, "CREDITS"))).toBe(true);
+  });
+
+  it("for Credits, past the price or a tenth of the liquid SWARM a day", async () => {
+    const buy = (by: Member, amount: number, paidCredits = Math.ceil(amount * 180)) =>
+      release(by, amount, { marketVault: true, direction: "vault-buy", paidAsset: "Credits", paidAmount: paidCredits, creditsLocked: paidCredits });
+    expect(await accepts(await buy(ann, 100, 9_000))).toBe(false);
+    expect(await accepts(await buy(ann, 100, 9_000_000))).toBe(false);
+    expect(await accepts(await buy(ann, 700))).toBe(false);
+    expect(await accepts(await buy(ann, 400))).toBe(true);
+    // Everyone shares the day.
+    expect(await accepts(await buy(ben, 300))).toBe(false);
+    await credits(ben, 1_000_000); as(ben);
+    await expect(market.buySwarmFromVault(ben.userId, 300)).rejects.toThrow(/more SWARM for Credits today/);
+    expect(await getCreditBalance(ben.userId)).toBe(1_000_000);
+    // A purchase that has to wait stays queued and goes through the next day.
+    chain.addTransaction(await buy(ben, 300));
+    f.now += 30_000;
+    await chain.minePendingTransactions(miner.userId, undefined, { signer: miner.signer, allowEmpty: true });
+    expect(chain.getPendingTransactions()).toHaveLength(1);
+    f.now += DAY;
+    await settles();
+    expect(creditReleaseRoom([{ at: 0, amount: 60 }], 940, DAY - 1)).toBe(0);
+    expect(creditReleaseRoom([{ at: 0, amount: 60 }], 940, DAY)).toBeCloseTo(56.4, 9);
+  });
+
+  it("that would misstate what the pool holds", async () => {
+    expect(await accepts(await signed(ann, { type: "creator_token_buy", to: ann.userId, meta: { split: { community: -9000 } } }))).toBe(false);
+    expect(await accepts(await release(ann, 1, { creditsLocked: 100, swarmMinted: 9000 }))).toBe(false);
+    expect(await accepts(await release(ann, 1, { creditsLocked: 100 }))).toBe(true);
+  });
+
+  it("from a creator vault to anyone but its holders and creator", async () => {
+    const { token } = await deployProfileToken({ userId: ann.userId, name: "Ann", ticker: "ANN", paymentAsset: "swarm" });
+    await settles();
+    const from = `vault:creator:${token.tokenId}`;
+    const pay = (by: Member, amount: number, meta: object, to = by.userId) => signed(by, { from, to, amount, meta: { vaultCustody: true, direction: "release", ...meta } as never });
+    expect(await accepts(await pay(ben, 5, {}))).toBe(false);
+    expect(await accepts(await pay(ben, 5, { tokens: 50, layer: "floor" }))).toBe(false);
+    expect(await accepts(await pay(ben, 5, { layer: "creator-earnings" }))).toBe(false);
+    expect(await accepts(await pay(ben, 5, {}, POOL))).toBe(false);
+    expect(await accepts(await pay(ann, 15.5, { layer: "creator-earnings" }))).toBe(false);
+    expect(await accepts(await pay(ann, 30, { tokens: 50, layer: "floor" }))).toBe(false);
+    // Tokens nobody paid for don't count, whoever says they hold them.
+    expect(await accepts(await signed(ben, { type: "creator_token_buy", to: ann.userId, amount: 5, meta: { tokenId: token.tokenId, tokens: 50 } }))).toBe(true);
+    expect(await accepts(await pay(ben, 5, { tokens: 50, layer: "floor" }))).toBe(false);
+    expect(await accepts(await pay(ann, 15, { layer: "creator-earnings" }), await pay(ann, 5, { tokens: 50, layer: "floor" }))).toBe(true);
+    expect(await accepts(await pay(ann, 1, { layer: "creator-earnings" }))).toBe(false);
+  });
+
+  it("from a sale escrow except by its seller, and to the seller when called off", async () => {
+    const from = "market_escrow:L1";
+    expect(await accepts(await signed(ann, { type: "coin_market_list", to: from, amount: 10, meta: { listingId: "L1" } }))).toBe(true);
+    expect(await accepts(await signed(ben, { type: "coin_market_settle", from, to: ben.userId, amount: 10 }))).toBe(false);
+    expect(await accepts(await signed(ben, { type: "coin_market_cancel", from, to: ann.userId, amount: 10 }))).toBe(false);
+    expect(await accepts(await signed(ann, { type: "token_transfer", from, to: ann.userId, amount: 10 }))).toBe(false);
+    expect(await accepts(await signed(ben, { type: "coin_market_reserve", to: ann.userId, meta: { listingId: "L1" } }))).toBe(true);
+    expect(await accepts(await signed(ben, { type: "coin_market_cancel", from, to: ann.userId, amount: 10 }))).toBe(true);
+    expect(await accepts(await signed(ann, { type: "coin_market_settle", from, to: ben.userId, amount: 10 }))).toBe(false);
+  });
+
+  it("from a pub table to its own signer or to someone who never bought in", async () => {
+    const from = "pub-escrow:t9", meta = { kind: "pub_buyin", tableId: "t9" };
+    const pay = (by: Member, to: Member) => signed(by, { from, to: to.userId, amount: 5, meta: { kind: "pub_settle" } });
+    expect(await accepts(await signed(ann, { to: from, amount: 5, meta }), await signed(ben, { to: from, amount: 5, meta }))).toBe(true);
+    expect(await accepts(await pay(ann, ann))).toBe(false);
+    expect(await accepts(await pay(miner, ann))).toBe(false);
+    expect(await accepts(await pay(ann, miner))).toBe(false);
+    expect(await accepts(await pay(ben, ann))).toBe(true);
+  });
+
+  it("from a Trading Stand without goods or payment, past the price, or to someone else as the owner", async () => {
+    const from = "trading-stand:stand:s1";
+    const leg = (tradeLeg: string, operationId = op, extra: object = {}) => ({ tradingStand: true, operationId, tradeLeg, ...extra }) as never;
+    const goods = (by: Member, qty: number, operationId?: string) => signed(by, { type: "custom_token_transfer", to: from, amount: qty, meta: leg("goods", operationId, { currency: "GOOD:wood" }) });
+    const give = (by: Member, qty: number, operationId?: string) => signed(by, { type: "custom_token_transfer", from, to: by.userId, amount: qty, meta: leg("goods", operationId, { currency: "GOOD:wood" }) });
+    expect(await accepts(
+      await signed(ann, { type: "custom_token_transfer", to: from, amount: 100, meta: { currency: "GOOD:wood", direction: "donation" } }),
+      await signed(ann, { to: from, amount: 200, meta: { direction: "donation" } }),
+    )).toBe(true);
+    const pay = (by: Member, amount: number, operationId?: string) => signed(by, { from, to: by.userId, amount, meta: leg("payout", operationId) });
+    expect(await accepts(await pay(ben, 1))).toBe(false);
+    expect(await accepts(await goods(ben, 10), await pay(ben, 1))).toBe(false);
+    expect(await accepts(await goods(ben, 10), await pay(ben, 0.13), await pay(ben, 0.13))).toBe(false);
+    expect(await accepts(await goods(ben, 10), await pay(ben, 0.13))).toBe(true);
+    const buy = (by: Member, amount: number, operationId: string) => signed(by, { to: from, amount, meta: leg("payment", operationId) });
+    expect(await accepts(await give(ben, 5, "op-2"))).toBe(false);
+    expect(await accepts(await buy(ben, 0.01, "op-2"), await give(ben, 5, "op-2"))).toBe(false);
+    const share = (by: Member) => signed(by, { from, to: by.userId, amount: 0.01, meta: leg("owner-cut", "op-2") });
+    expect(await accepts(await buy(ben, 0.07, "op-2"), await give(ben, 5, "op-2"), await share(ben))).toBe(false);
+    expect(await accepts(await buy(ann, 0.07, "op-2"), await give(ann, 5, "op-2"), await share(ann))).toBe(true);
+  });
+
+  it("from an account no rule knows", async () => {
+    expect(await accepts(await signed(ann, { from: "old-donor", to: ann.userId, amount: 1 }))).toBe(false);
+    expect(await accepts(await signed(ann, { type: "coin_transfer", from: POOL, to: ann.userId, amount: 1 }))).toBe(false);
+    expect(await accepts(await signed(ann, { type: "coin_transfer", from: POOL, to: "infinity" }))).toBe(true);
+  });
+});
+
+it("keeps a payment waiting when its payout can't be made yet", async () => {
+  const meta = { marketVault: true, operationId: "late", currency: DREAMS };
+  chain.addTransaction(await signed(ann, { type: "custom_token_transfer", to: POOL, amount: 500, meta: { ...meta, tradeLeg: "payment" } }));
+  chain.addTransaction(await signed(ann, { type: "credit_lock", from: POOL, to: ann.userId, amount: 50, meta: { ...meta, tradeLeg: "payout" } }));
+  f.now += 30_000;
+  const block = await chain.minePendingTransactions(miner.userId, undefined, { signer: miner.signer, allowEmpty: true });
+  expect(block!.transactions.every((t) => t.type === "mining_reward")).toBe(true);
+  expect(chain.getPendingTransactions()).toHaveLength(2);
+});

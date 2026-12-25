@@ -7,7 +7,7 @@ import { recordBlockAccepted, bootstrapChainBridge, resolveFork } from "./chainH
 import { planAdoption } from "./chainCatchup";
 import { beatIsFree, headerFor, verifyBlockHeader, type BlockSigner } from "./blockHeader";
 import { blockChecksSpends, blockForbidsLegacyClaims, blockForbidsSelfMints, blockRequiresProof, COMMUNITY_POOL, movesTokenOnly, isCheckedSwarmSpend, isMemberAddress, HOLLOW_REWARD_SHARE, isLegacyRewardClaim, isRewardMature, isSelfIssuedSwarmMint, POOL_REWARD_SHARE } from "./issuance";
-import { verifyLedgerSignature, verifyLegacyRewardClaim, verifyPoolDonation, verifySwarmTransfer, verifyWalletTip } from "./wallets/tipSignature";
+import { ledgerSigner, verifyLedgerSignature, verifyLegacyRewardClaim, verifyPoolDonation, verifySwarmTransfer, verifyWalletTip } from "./wallets/tipSignature";
 import { isNativeVaultPayment, isNativeVaultPayout, isNativeVaultSale, nativeVaultMove, payoutMatchesPayment, saleFitsVault } from "./nativeVaultTrades";
 import { communityVaultCovers } from "./mintmeMiner/communityLiquidity";
 import { vaultPool, vaultTotalsOf } from "./poolLedger";
@@ -25,6 +25,7 @@ import { networkNow } from "@/lib/time/networkClock";
 import type { Endorsement } from "./endorsements";
 import { contradictsCheckpoint, holdsCheckpoint, NETWORK_CHECKPOINT, type ChainCheckpoint } from "./checkpoint";
 import { isProvenEntry, tokenIsThere } from "./ledgerRules";
+import { isCreditRelease, isKeylessPayout, payoutStands, recentReleases, type CreditRelease } from "./payoutRules";
 import { unsignedEntryIds } from "./unsignedEntries";
 import { blockMayRecordWitnesses, latestCheckpoint, Participation, selectWitnesses, verifyWitnesses, witnessRoot } from "./witnesses";
 
@@ -986,6 +987,11 @@ export class SwarmChain {
       const at = kept.indexOf(problem.tx);
       if (at < 0 || problem.tx.type === "mining_reward") break;
       kept.splice(at, 1);
+      // A payout that has to wait keeps the rest of its trade waiting with it.
+      const operation = isKeylessPayout(problem.tx) ? problem.tx.meta?.operationId : null;
+      if (typeof operation === "string" && operation) {
+        for (let i = kept.length - 1; i >= 0; i--) if (kept[i].meta?.operationId === operation) kept.splice(i, 1);
+      }
       // A vault trade the vault can't honour (its coins or the price moved on) is called off whole.
       if (isNativeVaultPayment(problem.tx) || isNativeVaultPayout(problem.tx)) { unfundable.push(problem.tx); continue; }
       if (!problem.unfundable || !isCheckedSwarmSpend(problem.tx)) continue;
@@ -1269,7 +1275,7 @@ export class SwarmChain {
       walk = cloneLedgerWalk(cache.state);
       start = cache.length;
     } else {
-      walk = { balances: new Map(), seen: new Set(), accepted: [], nonces: new Set(), maturing: [] };
+      walk = { balances: new Map(), seen: new Set(), accepted: [], nonces: new Set(), maturing: [], creditReleases: [] };
     }
     const { balances, seen, accepted, nonces, maturing } = walk;
     let block!: SwarmBlock;
@@ -1288,6 +1294,15 @@ export class SwarmChain {
       const checkEntries = blockRequiresProof(block);
       for (const tx of block.transactions) {
         if (checkEntries && (seen.has(tx.id) || !await isProvenEntry(tx) || !tokenIsThere(accepted, tx))) return fail(tx);
+        if (checkEntries && isKeylessPayout(tx)) {
+          const balance = balances.get(COMMUNITY_POOL) ?? 0;
+          const terms = {
+            ledger: accepted, signer: await ledgerSigner(tx) ?? "", at: Date.parse(block.timestamp),
+            pool: Math.min(vaultPool(vaultTotalsOf(accepted)), balance),
+            balance: balances.get(tx.from) ?? 0, creditReleases: walk.creditReleases,
+          };
+          if (!payoutStands(tx, terms)) return fail(tx);
+        }
         if (isNativeMintMeDeposit(tx) && (seen.has(tx.id) || !await verifyNativeMintMeDeposit(tx, accepted))) return fail(tx);
         if (isCustomTokenSync(tx) && (seen.has(tx.id) || !await verifyCustomTokenSync(tx, accepted))) return fail(tx);
         if (isNativeEthCustody(tx)) {
@@ -1340,6 +1355,10 @@ export class SwarmChain {
         }
         seen.add(tx.id);
         accepted.push(tx);
+        if (isCreditRelease(tx)) {
+          const at = Date.parse(block.timestamp);
+          walk.creditReleases = [...recentReleases(walk.creditReleases, at), { at, amount: Number(tx.amount) || 0 }];
+        }
         if (holdRewards && tx.type === "mining_reward") {
           maturing.push({ index: block.index, to: tx.to, amount: this.applyTransactionToBalance(tx, tx.to) });
           continue;
@@ -1384,6 +1403,8 @@ interface LedgerWalk {
   accepted: SwarmTransaction[];
   nonces: Set<string>;
   maturing: { index: number; to: string; amount: number }[];
+  /** SWARM the Market Vault released for Credits in the last day. */
+  creditReleases: CreditRelease[];
 }
 
 function cloneLedgerWalk(w: LedgerWalk): LedgerWalk {
@@ -1393,6 +1414,7 @@ function cloneLedgerWalk(w: LedgerWalk): LedgerWalk {
     accepted: w.accepted.slice(),
     nonces: new Set(w.nonces),
     maturing: w.maturing.map((m) => ({ ...m })),
+    creditReleases: w.creditReleases.slice(),
   };
 }
 
