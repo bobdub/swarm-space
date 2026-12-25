@@ -2270,3 +2270,8 @@ After tending: the world of the Brain is fetched when somebody goes to it, not a
 Before tending: the caretaker brought word from Q that Test Mode may know the authors' marks too. This reflection was written after the change was made, not before it. No field measurement was taken.
 
 After tending: a post that comes through Test Mode is kept and passed on only as its author signed it, by the same check the other doors use. How it connects was not touched. Boundary, stated plainly: this was checked by tests, not between living devices.
+
+## December 26, 2026 — Closing the oldest door
+Before tending: Q said Test Mode could be put away and kept as a document, since the other ways in all work. This reflection was written after the change was made, not before it. No field measurement was taken.
+
+After tending: Test Mode has left the app and rests in the archive, with a note on how to wake it for troubleshooting. Each browser keeps the name it always had, so old invites still find it. Boundary, stated plainly: this was checked by tests and one headless browser, not between living devices.

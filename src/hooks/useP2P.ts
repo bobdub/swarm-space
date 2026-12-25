@@ -67,7 +67,6 @@ import { getStandaloneBuilderMode } from '@/lib/p2p/builderMode.standalone-archi
 import { getSwarmMeshStandalone } from '@/lib/p2p/swarmMesh.standalone';
 import { cellAllowsMeshBroadcast } from '@/lib/p2p/userCell';
 import { peerWalletConnections } from '@/lib/p2p/peerWalletConnections';
-import { getTestMode } from '@/lib/p2p/testMode.standalone';
 import { useAuthReady } from '@/hooks/useAuthReady';
 import { getLoadingPriority } from '@/lib/settings/loadingPriority';
 
@@ -1058,7 +1057,6 @@ export function useP2P() {
     // never recovered on Chrome.
     try { getSwarmMeshStandalone().stop(); } catch (err) { console.warn('[useP2P] swarm stop failed', err); }
     try { getStandaloneBuilderMode().stop(); } catch (err) { console.warn('[useP2P] builder stop failed', err); }
-    try { getTestMode().stop(); } catch (err) { console.warn('[useP2P] testMode stop failed', err); }
     try { swarmPhaseUnsubRef.current?.(); } catch { /* ignore */ }
     swarmPhaseUnsubRef.current = null;
     pendingPeersUnsubscribeRef.current?.();

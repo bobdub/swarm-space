@@ -5,26 +5,25 @@
 
 ## System Overview
 
-The Imagination Network's P2P stack consists of **three co-existing modes**, each built on the same foundational PeerJS/WebRTC mechanics:
+The Imagination Network's P2P stack consists of **two modes**, each built on the same foundational PeerJS/WebRTC mechanics:
 
 | Mode | Purpose | Auto-Connect | User Controls | Location |
 |---|---|---|---|---|
 | **SWARM Mesh** | Production auto-connect mode | ✅ Bootstrap + Library cascade | Block, remove | Main dashboard |
 | **Builder Mode** | Advanced manual orchestration | Configurable toggle | Full toggles (mesh, sync, approve, mining) | Dashboard (toggled) |
-| **Test Mode** | Raw debug / emergency fallback | Manual only | Connect, block, library | Advanced dropdown |
 
 ## Architecture Lineage
 
 ```
-testMode.standalone.ts  (FOUNDATIONAL — do not edit without approval)
+Test Mode  (retired, see archive/TEST_MODE.md)
         │
         ├──▶ swarmMesh.standalone.ts  (production mode, cascade auto-connect)
         │
         └──▶ Builder Mode replacement (planned — see Builder Mode Migration below)
 ```
 
-All modes share these core mechanics derived from `testMode.standalone.ts`:
-- **Never-Rotate Identity**: `peer-{nodeId}` — deterministic, permanent
+Both modes share these core mechanics, which came from Test Mode:
+- **Never-Rotate Identity**: `peer-{nodeId}` — permanent, one per browser (`nodeIdentity.ts`)
 - **PeerJS WebRTC**: Data channels over `0.peerjs.com:443`
 - **Content Pipeline**: Inventory exchange → request → push → IndexedDB → UI event
 - **Heartbeat**: 8s keep-alive, 30s stale threshold
@@ -85,7 +84,7 @@ This enables **organic mesh growth** — connecting to one peer imports their en
 
 **File**: `src/components/p2p/dashboard/BuilderModePanel.tsx`
 
-**Status**: ⚠️ Scheduled for replacement using testMode mechanics
+**Status**: ⚠️ Scheduled for replacement
 
 Builder Mode provides granular toggles:
 - **Build a Mesh**: Manual-only peer connections
@@ -96,7 +95,7 @@ Builder Mode provides granular toggles:
 
 ### Builder Mode Migration Plan
 
-Builder Mode will be rebuilt from `testMode.standalone.ts` mechanics to gain:
+Builder Mode will be rebuilt to gain:
 1. **Persistent Connection Library** with auto-reconnect
 2. **Never-Rotate Identity** (currently uses P2PContext which may rotate)
 3. **Content Pipeline** (IndexedDB bridge, inventory exchange)
@@ -111,7 +110,7 @@ Controls to preserve from current Builder Mode:
 - ✅ Manual peer connection input
 - ✅ Block Node / Go Offline actions
 
-New capabilities from testMode foundation:
+New capabilities:
 - 🆕 Persistent connection library (saved across sessions)
 - 🆕 Auto-reconnect loop for library peers
 - 🆕 Blocked peers list with persistent storage
@@ -121,63 +120,7 @@ New capabilities from testMode foundation:
 
 ---
 
-## Mode 3: Test Mode (Emergency Fallback)
-
-**File**: `src/lib/p2p/testMode.standalone.ts`
-
-> ⚠️ **FOUNDATIONAL CODE** — Do not edit without direct approval.
-> This is the foundational connection and content serving example.
-
-A post from a peer is saved, shown and passed on only through `storeFromPeer` (`src/lib/p2p/authorProof.ts`), as in the other modes.
-
-### Location in UI
-
-Test Mode lives inside the **Advanced** dropdown on the Node Dashboard, with the note:
-> "Raw connection and content server for testing or complete connection failures."
-
-### Architecture Diagram
-
-```
-┌─────────────────────────────────────────────────────────┐
-│                     Browser Tab                         │
-│                                                         │
-│  ┌──────────┐    ┌──────────────┐    ┌──────────────┐  │
-│  │ main.tsx  │───▶│ getTestMode()│───▶│ autoStart()  │  │
-│  │ (boot)    │    │  (singleton) │    │ (if enabled) │  │
-│  └──────────┘    └──────────────┘    └──────┬───────┘  │
-│                                             │           │
-│  ┌──────────────────────────────────────────▼────────┐  │
-│  │          StandaloneTestMode Instance              │  │
-│  │                                                    │  │
-│  │  Identity: peer-{nodeId}  (never rotates)         │  │
-│  │  Flags: localStorage (test-mode-flags)            │  │
-│  │  Library: localStorage (test-mode-connection-lib) │  │
-│  │  Blocked: localStorage (test-mode-blocked-peers)  │  │
-│  │                                                    │  │
-│  │  ┌────────────┐  ┌──────────────┐  ┌───────────┐ │  │
-│  │  │ PeerJS     │  │ Content      │  │ Connection│ │  │
-│  │  │ WebRTC     │  │ Store (Map)  │  │ Library   │ │  │
-│  │  │ Data Ch.   │  │              │  │ (persist) │ │  │
-│  │  └─────┬──────┘  └──────┬───────┘  └─────┬─────┘ │  │
-│  │        │                │                 │       │  │
-│  └────────┼────────────────┼─────────────────┼───────┘  │
-│           │                │                 │           │
-│  ┌────────▼────────┐ ┌────▼──────┐  ┌───────▼────────┐ │
-│  │ Peer Connections│ │ IndexedDB │  │ Auto-Reconnect │ │
-│  │ (heartbeat 8s)  │ │ imagination│  │ Loop (30s)     │ │
-│  │ (stale 30s)     │ │ -db/posts │  │                │ │
-│  └─────────────────┘ └────┬──────┘  └────────────────┘ │
-│                           │                             │
-│  ┌────────────────────────▼─────────────────────────┐   │
-│  │         Application UI Layer                     │   │
-│  │                                                   │   │
-│  │  Home/Explore ◄── window 'p2p-posts-updated'     │   │
-│  │  PostComposer ──▶ tm.broadcastNewPost()          │   │
-│  │  WiFi Icon    ◄── tm.onPhaseChange()             │   │
-│  │  Dashboard    ◄── tm.onPeersChange/Library/etc   │   │
-│  └───────────────────────────────────────────────────┘   │
-└─────────────────────────────────────────────────────────┘
-```
+## Shared by both modes
 
 ### Content Pipeline
 
@@ -185,7 +128,7 @@ Test Mode lives inside the **Advanced** dropdown on the Node Dashboard, with the
 Post Created (PostComposer)
     │
     ▼
-tm.broadcastNewPost(post) / sm.broadcastNewPost(post)
+sm.broadcastNewPost(post) / bm.broadcastNewPost(post)
     │
     ▼
 broadcast({ type: 'content-push', items: [item] })
@@ -194,7 +137,7 @@ broadcast({ type: 'content-push', items: [item] })
 All Connected Peers Receive
     │
     ▼
-handleContentPush() → contentStore.set() + writePostToDB()
+handleContentPush() → storeFromPeer() checks the author, then saves
     │
     ▼
 window.dispatchEvent('p2p-posts-updated')
@@ -240,11 +183,10 @@ off ──▶ connecting ──▶ online ──▶ (peer disconnects) ──▶
 
 | Component | Integration |
 |---|---|
-| `main.tsx` | Calls `autoStart()` on boot for both Test Mode and Swarm Mesh |
+| `main.tsx` | Calls `autoStart()` on boot for the Swarm Mesh |
 | `P2PStatusIndicator` (WiFi icon) | Subscribes to phase changes across all modes |
 | `PostComposer` | Calls `broadcastNewPost()` on the active mode |
 | `SwarmMeshModePanel` | Full Swarm controls: auto-connect, library, block |
 | `BuilderModePanel` | Manual toggles: mesh, sync, mining, approve |
-| `TestModePanel` | Raw debug: connect, library, block (under Advanced) |
 | Home/Explore/Posts pages | Listen for `p2p-posts-updated` event to refresh feeds |
 | `NetworkModeToggle` | Switches between Swarm and Builder dashboard views |
