@@ -2200,3 +2200,8 @@ After tending: every new square rolls twice, and what is found walks into the pl
 Before tending: the caretaker saw the Brain pour its villagers and buildings into a browser that had already asked for a pause, and asked for a way to find what weighs most. This reflection was written after the work, not before it. No field measurement was taken.
 
 After tending: the Brain now waits its turn, and listens to its own struggling frames while it does. A test in Settings lifts five loads one at a time and says which was heavy, then offers a gentler order and leaves the choice with the person. Boundary, stated plainly: this was tried in one headless browser drawing without a graphics card, with nobody connected; a real computer will give other numbers, and after twenty seconds the world arrives whether the browser is calm or not.
+
+## December 25, 2026 — Signposts for the next hands
+Before tending: the caretaker asked that visiting helpers know where work is written down, what its labels mean, and where the garden's words are kept. This reflection was drafted after reading the repository and before changing it. No field measurement was taken.
+
+After tending: three short pages and a signpost in the project guidance now answer those questions. Boundary, stated plainly: only guidance was written; no app code changed, and no helper has yet followed the signs.
