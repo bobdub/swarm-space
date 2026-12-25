@@ -19,7 +19,6 @@ import { MeshRelayLink } from './meshRelayLink';
 import { fitsRelay, isRelayableMessage, RelayPresenceThrottle, summarizeCandidatePairs, type StallDiagnosis } from './meshRelayPolicy';
 import { isPublicWalletAddress } from '@/lib/uqrc/namespaceIdentity';
 import { FUTURE_LIMIT_MS, getChainMark, planCatchup, saveChainMark, type ChainMark } from '@/lib/blockchain/chainCatchup';
-import { isSelfIssuedSwarmMint } from '@/lib/blockchain/issuance';
 import { resolveSignalingEndpoints, SignalingEndpointRotation, type SignalingEndpoint } from './signalingEndpoints';
 import { networkNow, recordPeerClockSample } from '@/lib/time/networkClock';
 import { appReleasePacket, getAppVersionWatch } from './appVersion';
@@ -4694,28 +4693,11 @@ export class StandaloneSwarmMesh {
         const localChain = chain.getChain();
         const harvest = totalLength > localChain.length;
         if (harvest && receivedChain.length > 0) {
-          console.log(`[SwarmMesh] ⛓️ Received ${receivedChain.length} block(s) from ${_from.slice(0, 16)}… (their chain ${totalLength} vs ours ${localChain.length}) — adopting`);
-          // Add missing transactions from received chain
-          await runCooperatively((function* () {
-          for (const block of receivedChain as any[]) {
-            if (block.transactions) {
-              for (const tx of block.transactions) {
-                yield;
-                // New coins come only from block rewards: never take a peer's self-issued mint.
-                if (isSelfIssuedSwarmMint(tx)) continue;
-                try { chain.addTransaction(tx); } catch { /* dup or invalid */ }
-                if (typeof tx?.type === 'string' && tx.type.startsWith('coin_market_')) {
-                  import('../blockchain/coinMarket')
-                    .then(({ applyMarketTransaction }) => applyMarketTransaction(tx))
-                    .catch(() => { /* ignore */ });
-                }
-              }
-            }
-          }
-          })());
+          console.log(`[SwarmMesh] ⛓️ Received ${receivedChain.length} block(s) from ${_from.slice(0, 16)}… (their chain ${totalLength} vs ours ${localChain.length})`);
         }
         // Shared chain: collect the pages, then offer the whole picture to
-        // fork choice once the last one is in.
+        // fork choice once the last one is in. Nothing in a page touches our
+        // ledger or markets before the assembled chain has passed validation.
         const fromIndex = typeof msg.fromIndex === 'number' ? msg.fromIndex : 0;
         if (page === 0 || !this.chainSyncPages.has(_from)) {
           this.chainSyncPages.set(_from, { fromIndex, blocks: [] });
@@ -4728,10 +4710,12 @@ export class StandaloneSwarmMesh {
         if (!isLastPage) return;
         const collected = this.chainSyncPages.get(_from);
         this.chainSyncPages.delete(_from);
-        if (collected && collected.blocks.length > 0) await this.adoptFromSync(_from, collected.fromIndex, collected.blocks);
+        const outcome = collected && collected.blocks.length > 0
+          ? await this.adoptFromSync(_from, collected.fromIndex, collected.blocks)
+          : 'kept';
         // Remember their tip only once we've taken in everything up to it,
         // so next time they send just what's newer.
-        if (harvest) saveChainMark(_from, msg.tip as ChainMark | undefined);
+        if (harvest && outcome !== 'refused') saveChainMark(_from, msg.tip as ChainMark | undefined);
         // Markets are derivable from chain history — rebuild anything missing,
         // once the page is idle (it walks every block).
         void import('../blockchain/marketSync').then(({ rebuildMarketsFromChain }) => rebuildMarketsFromChain()).catch(() => {});
@@ -4742,8 +4726,9 @@ export class StandaloneSwarmMesh {
    * Shared chain: rebuild the peer's chain from what it sent and let fork
    * choice decide whether to switch to it. A partial answer only works if it
    * attaches to our own chain; if it doesn't, ask that peer for its full chain.
+   * 'refused' covers everything we did not take a decision on or did not trust.
    */
-  private async adoptFromSync(from: string, fromIndex: number, blocks: Record<string, unknown>[]): Promise<void> {
+  private async adoptFromSync(from: string, fromIndex: number, blocks: Record<string, unknown>[]): Promise<'adopted' | 'kept' | 'refused'> {
     try {
       const { getSwarmChain } = await import('../blockchain/chain');
       const chain = getSwarmChain();
@@ -4758,7 +4743,7 @@ export class StandaloneSwarmMesh {
         if (!attachAt || !first || first.previousHash !== attachAt.hash) {
           const conn = this.connections.get(from);
           try { conn?.send(JSON.stringify({ type: 'chain-sync-request', from: this.peerId, since: null })); } catch { /* ignore */ }
-          return;
+          return 'refused';
         }
         candidate = [...(local.slice(0, fromIndex) as unknown as SwarmBlockShape[]), ...(blocks as unknown as SwarmBlockShape[])];
       }
@@ -4775,9 +4760,24 @@ export class StandaloneSwarmMesh {
       if (result === 'adopted') {
         for (const block of candidate) if (typeof block.hash === 'string') this.seenChainBlocks.add(block.hash);
         this.refreshPoolFromChain();
+        await this.applyMarketHistory(blocks);
       }
+      return result === 'invalid' ? 'refused' : result;
     } catch (err) {
       console.warn('[SwarmMesh] ⛓️ Chain adoption failed:', err);
+      return 'refused';
+    }
+  }
+
+  /** Replay the coin listings recorded in blocks we have just adopted, oldest first. */
+  private async applyMarketHistory(blocks: Record<string, unknown>[]): Promise<void> {
+    const listed = (blocks as unknown as import('../blockchain/types').SwarmBlock[])
+      .flatMap((block) => block.transactions ?? [])
+      .filter((tx) => typeof tx?.type === 'string' && tx.type.startsWith('coin_market_'));
+    if (listed.length === 0) return;
+    const { applyMarketTransaction } = await import('../blockchain/coinMarket');
+    for (const tx of listed) {
+      try { await applyMarketTransaction(tx); } catch { /* one bad listing must not stop the rest */ }
     }
   }
 

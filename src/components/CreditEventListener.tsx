@@ -3,6 +3,7 @@ import { notifySystem } from "@/lib/notifications";
 import { get, put } from "@/lib/store";
 import { getCurrentUser } from "@/lib/auth";
 import { getCreditBalanceRecord } from "@/lib/credits";
+import { isCreditAmount } from "@/lib/creditAmount";
 import type { CreditNotificationPayload } from "@/lib/credits";
 import type { User, CreditTransaction } from "@/types";
 
@@ -47,7 +48,7 @@ function formatAmount(amount: number): string {
 const inFlightTransfers = new Set<string>();
 let applyQueue: Promise<void> = Promise.resolve();
 
-async function handleMeshCreditTransfer(transaction: CreditTransaction): Promise<void> {
+export async function handleMeshCreditTransfer(transaction: CreditTransaction): Promise<void> {
   const currentUser = getCurrentUser();
   if (!currentUser) return;
 
@@ -67,6 +68,8 @@ async function handleMeshCreditTransfer(transaction: CreditTransaction): Promise
 }
 
 async function applyMeshCreditTransfer(transaction: CreditTransaction, currentUserId: string): Promise<void> {
+  // Checked before anything is stored, so a bad amount leaves no trace.
+  if (!isCreditAmount(transaction.amount)) return;
   const currentUser = { id: currentUserId };
 
   // Deduplicate — check if we already have this transaction

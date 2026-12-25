@@ -8,6 +8,7 @@ import { User } from "@/types";
 import { get, put } from "@/lib/store";
 import { updateActiveSessionUser } from "@/lib/auth";
 
+import { parseWebLink } from "@/lib/utils/webLink";
 import { toast } from "sonner";
 import { FileUpload } from "./FileUpload";
 import { decryptAndReassembleFile, importFileKey, Manifest } from "@/lib/fileEncryption";
@@ -136,6 +137,11 @@ export const ProfileEditor = ({ user, onSave, onClose }: ProfileEditorProps) => 
   }, [bannerPreview]);
 
   const handleSave = async () => {
+    const webLink = parseWebLink(website);
+    if (website.trim() && !webLink) {
+      toast.error("That website address doesn't look right. Try something like example.com.");
+      return;
+    }
     setSaving(true);
     try {
       const updatedUser: User = {
@@ -145,7 +151,7 @@ export const ProfileEditor = ({ user, onSave, onClose }: ProfileEditorProps) => 
           ...user.profile,
           bio: bio.trim(),
           location: location.trim(),
-          website: website.trim(),
+          website: webLink?.href ?? "",
           avatarRef: avatarRef || undefined,
           bannerRef: bannerRef || undefined,
           links: {

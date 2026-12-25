@@ -6,6 +6,7 @@ import { nodePolyfills } from 'vite-plugin-node-polyfills';
 import { execSync } from "child_process";
 import { readFileSync } from "fs";
 import type { Plugin } from "vite";
+import { contentSecurityPolicyPlugin } from "./build/contentSecurityPolicy";
 
 // Release stamp: peers swap { release, id } over the mesh and compare the
 // release counter to learn that a newer version exists
@@ -56,6 +57,7 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     buildStampPlugin(),
+    contentSecurityPolicyPlugin(),
     mode === "development" && componentTagger(),
     nodePolyfills({
       // Enable polyfills for specific modules

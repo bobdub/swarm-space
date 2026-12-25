@@ -24,6 +24,7 @@ import { isVaultDonationRecord } from "@/lib/blockchain/wallets/tipSignature";
 import type { CreditTransaction } from "@/types";
 import type { SwarmTransaction } from "@/lib/blockchain/types";
 import { isSelfIssuedSwarmMint } from "@/lib/blockchain/issuance";
+import { isCreditAmount } from "@/lib/creditAmount";
 import { recordPeerGift } from "./peerGiftLog";
 
 export const CREDIT_CHANNEL = "credits";
@@ -115,7 +116,7 @@ function payloadId(payload: GossipPayload): string | null {
 function isCreditPayload(value: unknown): value is CreditTransferPayload {
   const v = value as CreditTransferPayload | null;
   return !!v && v.type === "credit-transfer" && !!v.transaction && typeof v.transaction.id === "string"
-    && typeof v.transaction.toUserId === "string" && typeof v.transaction.amount === "number";
+    && typeof v.transaction.toUserId === "string" && isCreditAmount(v.transaction.amount);
 }
 
 function isChainPayload(value: unknown): value is ChainTxPayload {

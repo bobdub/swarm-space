@@ -12,6 +12,7 @@
 import { networkIso } from "@/lib/time/networkStamp";
 import type { DeployedCoin, SwarmTransaction } from "./types";
 import { getSwarmChain } from "./chain";
+import { signAsMember } from "./memberSignature";
 import { getSwarmBalance, burnSwarm } from "./token";
 import { generateTransactionId, generateTokenId } from "./crypto";
 import { get, put, getAll } from "../store";
@@ -145,7 +146,7 @@ async function deployCoinNow(params: DeployParams): Promise<DeployResult> {
   await put(COIN_STORE, { ...coin, id: coinId });
 
   // Record on blockchain
-  const transaction: SwarmTransaction = {
+  const transaction = await signAsMember({
     id: txId,
     type: "coin_deploy",
     from: params.userId,
@@ -153,7 +154,7 @@ async function deployCoinNow(params: DeployParams): Promise<DeployResult> {
     amount: pricing.coinDeploySwarm,
     tokenId: coinId,
     timestamp: networkIso(),
-    signature: `sig-${Date.now()}`,
+    signature: "",
     publicKey: params.userId,
     nonce: Date.now(),
     fee: 0,
@@ -167,7 +168,7 @@ async function deployCoinNow(params: DeployParams): Promise<DeployResult> {
       poolContribution: pricing.coinPoolContribution,
       pricing,
     },
-  };
+  });
 
   const chain = getSwarmChain();
   chain.addTransaction(transaction);
