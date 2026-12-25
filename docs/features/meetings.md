@@ -4,7 +4,7 @@ A classic meeting room next to the Brain: video, screen sharing and chat, with n
 
 ## Using it
 
-- **Start:** open `/chat` (Meet in the menu), name a room and press Start meeting. Copy invite link gives `/chat/<room name>/<host peer id>`.
+- **Start:** open `/chat` (Apps → Create a Meeting Room in the menu), name a room and press Start meeting. Copy invite link gives `/chat/<room name>/<host peer id>`.
 - **Join:** the link opens for anyone, signed in or not. It calls the host at once and shows a name field with Join with mic and Join without mic. A guest gets the app's ordinary guest identity.
 - **In the room:** Mic, Video and Share each ask the browser for permission only when pressed. A shared screen fills the stage with the sharer's camera in its bottom-right corner.
 - **Host:** in People, Mute closes someone's microphone for everyone until the host presses Let speak. With "People I mute can unmute themselves" on, a mute is only a request. Remove ends their call and keeps them out of this room until the host presses Let back in.
