@@ -128,6 +128,8 @@ New capabilities from testMode foundation:
 > ⚠️ **FOUNDATIONAL CODE** — Do not edit without direct approval.
 > This is the foundational connection and content serving example.
 
+A post from a peer is saved, shown and passed on only through `storeFromPeer` (`src/lib/p2p/authorProof.ts`), as in the other modes.
+
 ### Location in UI
 
 Test Mode lives inside the **Advanced** dropdown on the Node Dashboard, with the note:
