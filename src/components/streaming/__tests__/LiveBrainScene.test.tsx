@@ -1,17 +1,27 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import type { BrainVariant } from '@/lib/brain/variants';
-import { LiveBrainScene } from '../LiveBrainScene';
+import type { StreamRoom } from '@/types/streaming';
+import { LivePostPreview } from '../LivePostPreview';
 
 const loaded = vi.hoisted(() => ({ scene: false }));
 vi.mock('@/components/brain/BrainUniverseScene', () => {
   loaded.scene = true;
-  return { default: ({ variant }: { variant: BrainVariant }) => <p>world of {variant.id}</p> };
+  return { default: () => <p>the world</p> };
 });
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
+vi.mock('@/contexts/P2PContext', () => ({ useP2PContext: () => ({ getPeerId: () => null }) }));
 
-it('fetches the 3D world only when the Brain view opens, and says so meanwhile', async () => {
+const room = { id: 'room-1', title: 'Evening call', state: 'live', participants: [] } as unknown as StreamRoom;
+
+it('a live post fetches the 3D world only when Brain is chosen, then keeps it', async () => {
+  render(<LivePostPreview room={room} onPopOut={() => {}} />);
+  await new Promise((r) => setTimeout(r, 50));
   expect(loaded.scene).toBe(false);
-  render(<LiveBrainScene variant={{ id: 'room-1' } as unknown as BrainVariant} />);
-  expect(screen.getByRole('status')).toHaveTextContent('Loading the Brain');
-  expect(await screen.findByText('world of room-1')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Brain' }));
+  expect(screen.getByText('Loading the Brain…')).toBeInTheDocument();
+  expect(await screen.findByText('the world')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Live' }));
+  expect(screen.getByText('the world')).toBeInTheDocument();
 });
