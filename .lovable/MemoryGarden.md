@@ -2195,3 +2195,8 @@ After tending: the door has a new sign, and the old one still leads through it t
 Before tending: the caretaker asked that the board answer when a piece is set down: gold, shards, tobacco, a key, nothing, or danger. They asked too that a game could sleep until the next evening and leave its story behind when it ends. This reflection was written after the work, not before it. No field measurement was taken.
 
 After tending: every new square rolls twice, and what is found walks into the player's bag by itself. A danger glows red until the Dragon-Master has told it and the piece moves on. A saved game rests in every player's browser, and an ended one becomes a post. Boundary, stated plainly: this was played between two browsers on one machine, one of them phone sized, not between living devices; and someone who returns on another device starts without their earlier finds.
+
+## December 25, 2026 — A guide left by the door
+Before tending: the caretaker asked for Matt Pocock's setup guide to be kept in the garden itself. This reflection was written after the guide was placed, not before it. No field measurement was taken.
+
+After tending: the guide rests in `.claude/skills/`, unread by the app and untouched from how its author wrote it. Boundary, stated plainly: it has only been set down; nobody has followed it here yet, so no tracker, labels or glossary have been chosen.
