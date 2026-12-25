@@ -1,15 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Minus, Plus, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { addItem, changeQuantity, readItems, removeItem } from '@/lib/roleplay/items';
-import { loadSaved, save } from '@/lib/roleplay/sessionSave';
+import { addItem, changeQuantity, removeItem, type Item } from '@/lib/roleplay/items';
 
-/** What this player has earned: any name, any count. Stays in this tab. */
-export function ItemsPanel({ userId }: { userId: string }) {
-  const [items, setItems] = useState(() => readItems(loadSaved('items', userId)));
+/** What this player carries: finds from the board arrive by themselves, anything else is typed in. */
+export function ItemsPanel({ items, onChange: setItems }: { items: Item[]; onChange: (edit: (items: Item[]) => Item[]) => void }) {
   const [name, setName] = useState('');
-  useEffect(() => { save('items', userId, items); }, [items, userId]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -17,11 +14,11 @@ export function ItemsPanel({ userId }: { userId: string }) {
         className="flex gap-2 p-3"
         onSubmit={(e) => { e.preventDefault(); setItems((list) => addItem(list, name)); setName(''); }}
       >
-        <Input aria-label="Item name" placeholder="Gold coins, a rusty key…" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
+        <Input aria-label="Item name" placeholder="A rope, a rusty sword…" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
         <Button type="submit" disabled={!name.trim()}>Add</Button>
       </form>
       <ul aria-label="Your items" className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
-        {items.length === 0 && <li className="text-sm text-foreground/60">Nothing earned yet. Your list is only on this device.</li>}
+        {items.length === 0 && <li className="text-sm text-foreground/60">Nothing earned yet. What your piece finds on the board lands here.</li>}
         {items.map((item) => (
           <li key={item.name} className="flex min-h-11 items-center gap-1 text-sm">
             <span className="min-w-0 flex-1 break-words">{item.name}</span>

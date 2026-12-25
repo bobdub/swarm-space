@@ -10,3 +10,15 @@ export function loadSaved(part: SavedPart, userId: string): unknown {
 export function save(part: SavedPart, userId: string, value: unknown): void {
   try { sessionStorage.setItem(`${PREFIX}${part}:${userId}`, JSON.stringify(value)); } catch { /* works until a reload */ }
 }
+
+/** What this browser keeps until its data is cleared: saved games, and what this player carries. */
+export type KeptPart = 'saves' | 'bags';
+
+export function loadKept(part: KeptPart, userId: string): unknown {
+  try { return JSON.parse(localStorage.getItem(`${PREFIX}${part}:${userId}`) ?? 'null'); } catch { return null; }
+}
+
+/** False when the browser has no room for it. */
+export function keep(part: KeptPart, userId: string, value: unknown): boolean {
+  try { localStorage.setItem(`${PREFIX}${part}:${userId}`, JSON.stringify(value)); return true; } catch { return false; }
+}
