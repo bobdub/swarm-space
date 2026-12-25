@@ -1,4 +1,5 @@
 import { parseMeetingPath } from '@/lib/meeting/meetingRoom';
+import { ROLEPLAY_PATH } from '@/lib/roleplay/roleplayPath';
 
 /** A user-opened invite is a manual dial, never a Cell Bus/backoff override. */
 export type BrainInviteState = {
@@ -38,10 +39,12 @@ export const subscribeBrainInvite = (listener: () => void) => {
  * Paths that carry a `#peer-…` invite in their hash.
  * - `/brain/join` dials the host and opens the Brain room.
  * - `/connect` only dials the sharer as a peer node: no Brain, no profile.
+ * - `/roleplay` dials the sharer and opens the shared game. Without a peer it
+ *   is the ordinary page, not a broken invite.
  */
 export const BRAIN_JOIN_PATH = '/brain/join';
 export const PEER_CONNECT_PATH = '/connect';
-const INVITE_PATHS = new Set([BRAIN_JOIN_PATH, PEER_CONNECT_PATH]);
+const INVITE_PATHS = new Set([BRAIN_JOIN_PATH, PEER_CONNECT_PATH, ROLEPLAY_PATH]);
 
 export function isInvitePath(pathname: string): boolean {
   return INVITE_PATHS.has(pathname.replace(/\/$/, ''));
@@ -73,7 +76,9 @@ export function resolveInviteLocation(pathname: string, hash: string, search = '
   if (meeting) return { path: pathname.replace(/\/$/, ''), peerId: meeting.hostPeerId };
   if (isInvitePath(pathname)) {
     const query = new URLSearchParams(search).get('peer');
-    return { path: pathname.replace(/\/$/, ''), peerId: normalizePeerId(hash) ?? normalizePeerId(query) };
+    const peerId = normalizePeerId(hash) ?? normalizePeerId(query);
+    const path = pathname.replace(/\/$/, '');
+    return path === ROLEPLAY_PATH && !peerId ? null : { path, peerId };
   }
   // Hash routing: the route lives inside the fragment, e.g. `#/connect#peer-x`.
   const routed = /^#!?(\/[^#?]*)(\?[^#]*)?(#.*)?$/.exec(hash);

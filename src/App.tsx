@@ -89,6 +89,7 @@ const VirtualHub = lazy(() => import("./pages/VirtualHub"));
 const BrainUniverse = lazy(() => import("./pages/BrainUniverse"));
 const BrainDev = lazy(() => import("./pages/BrainDev"));
 const Meeting = lazy(() => import("./pages/Meeting"));
+const Roleplay = lazy(() => import("./pages/Roleplay"));
 const Remix = lazy(() => import("./pages/Remix"));
 
 // Eager preload of the Brain chunk as soon as auth resolves with a logged-in
@@ -199,6 +200,8 @@ function AppContent() {
             <Route path="/chat" element={<Meeting />} />
             <Route path="/chat/:roomName" element={<Meeting />} />
             <Route path="/chat/:roomName/:peerId" element={<Meeting />} />
+            {/* Roleplay — public: guests play under their character's name */}
+            <Route path="/roleplay" element={<Roleplay />} />
             {/* Brain dev preview — public, no auth gate. Used to QA scaffoldings. */}
             <Route path="/brain-dev" element={<BrainDev />} />
 

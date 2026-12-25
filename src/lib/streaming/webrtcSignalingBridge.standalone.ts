@@ -53,6 +53,7 @@ interface SignalEnvelope {
     | 'chat-history'
     | 'chat-here'
     | 'room-moderation'
+    | 'room-game'
     // Room direct web (roomDirectWeb.ts). Older versions ignore these.
     | 'direct-knock'
     | 'direct-probe'
@@ -667,7 +668,7 @@ const seenOrder: string[] = [];
 const MAX_SEEN_SIGNALS = 2000;
 const RELAYED_ANNOUNCEMENTS = new Set<SignalEnvelope['msgType']>([
   'join-room', 'leave-room', 'presence', 'media-state', 'screen-share-state', 'room-heartbeat', 'chat-message',
-  'room-hello', 'chat-here', 'room-moderation',
+  'room-hello', 'chat-here', 'room-moderation', 'room-game',
 ]);
 
 /** Test/internal: identity of an envelope for dedup. */
@@ -1346,6 +1347,12 @@ function handleIncoming(fromPeerId: string, raw: unknown): void {
       break;
     }
 
+    case 'room-game':
+      for (const h of roomGameHandlers) {
+        try { h(envelope.roomId, envelope.from, envelope.data); } catch { /* ignore */ }
+      }
+      break;
+
     case 'chat-message': {
       if (!envelope.data || typeof envelope.data !== 'object') return;
       const data = envelope.data as { id?: string; text?: string; ts?: number; avatarRef?: string; replyToId?: string; replyToUsername?: string; replyToPreview?: string; infinityReplyTo?: string; infinityLearn?: unknown };
@@ -2006,6 +2013,23 @@ export function sendRoomModeration(roomId: string, data: unknown, toPeerId?: str
   };
   if (toPeerId) sendDirected({ ...envelope, to: toPeerId });
   else meshRef.broadcast(SIGNAL_CHANNEL, envelope);
+}
+
+type RoomGameHandler = (roomId: string, fromPeerId: string, data: unknown) => void;
+const roomGameHandlers = new Set<RoomGameHandler>();
+
+/** Send a game's own message to everyone in the room, or to one member. Its content is the game's to check. */
+export function sendRoomGame(roomId: string, data: unknown, toPeerId?: string): void {
+  if (!meshRef) return;
+  const from = meshRef.getPeerId();
+  const envelope: SignalEnvelope = { msgType: 'room-game', from, roomId, data, ts: Date.now(), mid: newSignalId(from) };
+  if (toPeerId) sendDirected({ ...envelope, to: toPeerId });
+  else meshRef.broadcast(SIGNAL_CHANNEL, envelope);
+}
+
+export function onRoomGame(handler: RoomGameHandler): () => void {
+  roomGameHandlers.add(handler);
+  return () => { roomGameHandlers.delete(handler); };
 }
 
 /**

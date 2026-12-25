@@ -1,5 +1,14 @@
 ## MemoryGarden
 
+### December 25, 2026 — A table under a hologram
+Before tending: the caretaker asked for a table where friends become a ninja, a wizard or a
+cat, and one of them, the Dragon-Master, moves them across a globe of light. This reflection
+was written while the work was under way, not before it.
+
+After tending: whoever opens the page sits at the same table, hears the others and sees each
+roll. The board belongs to the Dragon-Master alone, and an empty seat waits for whoever wants
+it. Three browsers on one machine played a short game; no living table has met there yet.
+
 ### December 25, 2026 — A thread between every two
 Before tending: the caretaker asked that people in one room hold each other's hands
 directly, and not lean on whoever happened to arrive first. This reflection was written
