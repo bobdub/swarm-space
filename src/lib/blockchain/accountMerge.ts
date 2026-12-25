@@ -778,7 +778,7 @@ export interface MasterAcceptResult {
 /** Re-attribute one of the retiring account's posts to the master. */
 export function reattributePost(post: Post, master: { id: string; username: string; displayName?: string; avatarRef?: string }, attestation: AccountMergedAttestation, now = new Date().toISOString()): Post {
   const {
-    signature: _sig, signatureAlgorithm: _alg, signerPublicKey: _pk, signedAt: _at,
+    authorProof: _proof, signature: _sig, signatureAlgorithm: _alg, signerPublicKey: _pk, signedAt: _at,
     _syncedToMesh: _synced, authorPeerId: _peer, authorBadgeSnapshots: _badges, ...rest
   } = post;
   return {
@@ -862,6 +862,7 @@ export async function acceptMergeOnMaster(input: {
 
   // Posts: re-attributed under the master with the attestation as their link.
   const { signPost } = await import("../p2p/replication");
+  const { signAuthored } = await import("../p2p/authorProof");
   const now = new Date().toISOString();
   const reattributed: Post[] = [];
   if ((input.bundle.posts ?? []).length > MAX_MERGE_POSTS) throw new Error("The retiring account sent more posts than a merge supports. Nothing was retired.");
@@ -870,7 +871,7 @@ export async function acceptMergeOnMaster(input: {
     const existing = await get<Post>("posts", post.id).catch(() => undefined);
     if (existing && existing.author !== attestation.retiringId && existing.author !== me.id) continue;
     const moved = reattributePost(post, { id: me.id, username: me.username, displayName: me.displayName, avatarRef: me.profile?.avatarRef }, attestation, now);
-    const signed = await signPost(moved).catch(() => moved);
+    const signed = await signAuthored("post", await signPost(moved).catch(() => moved));
     await put("posts", signed);
     reattributed.push(signed);
   }

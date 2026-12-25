@@ -6,7 +6,7 @@ const f = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/time/networkClock", () => ({ networkNow: () => f.now }));
 vi.mock("../chainHealthBridge", () => ({ recordBlockAccepted: () => {}, bootstrapChainBridge: () => {}, resolveFork: () => "keep" }));
-vi.mock("@/lib/auth", () => ({ getCurrentUser: () => f.user, getCachedPrivateKey: async () => f.key }));
+vi.mock("@/lib/auth", () => ({ getCurrentUser: () => f.user, getCachedPrivateKey: async () => f.key, WALLET_LOCK_EVENT: "wallet-lock-changed" }));
 vi.mock("@/lib/storage/quotaGuard", () => ({ assertStorageWritable: async () => {} }));
 
 const types = await import("../types");

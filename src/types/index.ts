@@ -1,5 +1,6 @@
 // Shared type definitions
 
+import type { IdentityProof } from "@/lib/p2p/identityProof";
 import type { StreamBroadcastPhase, StreamVisibility } from "./streaming";
 
 export interface User {
@@ -150,6 +151,8 @@ export interface Post {
   _localOnly?: boolean;
   /** Made in (or received inside) this private cell; never leaves it for the main mesh */
   _cellScope?: string;
+  /** The author's signature over what they wrote (`p2p/authorProof.ts`) */
+  authorProof?: IdentityProof;
   /** Written in this private project: only its members receive it and it cannot be shared */
   _privateProject?: string;
   /** Author's node was not shy when posting, so Infinity may learn from it */
@@ -226,6 +229,8 @@ export interface Comment {
   parentId?: string;
   /** Author's node was not shy when commenting, so Infinity may learn from it */
   infinityLearn?: boolean;
+  /** The author's signature over what they wrote (`p2p/authorProof.ts`) */
+  authorProof?: IdentityProof;
   /** On a post in this private project: only its members receive it */
   _privateProject?: string;
 }
@@ -286,6 +291,8 @@ export interface Project {
   };
   tasks?: Record<string, Task>;
   hubBuild?: HubBuild;
+  /** The owner's signature over the project's details (`p2p/authorProof.ts`) */
+  authorProof?: IdentityProof;
   meta: {
     createdAt: string;
     updatedAt: string;
@@ -347,6 +354,8 @@ export interface CreditTransaction {
     poolContribution?: number;
     wrapRequestId?: string;
   };
+  /** The sender's signature (`p2p/creditProof.ts`). */
+  proof?: IdentityProof;
 }
 
 export interface CreditBalance {

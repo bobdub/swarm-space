@@ -2,6 +2,7 @@
  * Brain stage remains an observable; no templates or alternate token walks.
  */
 
+import { ENTITY_USER_ID } from '../entityIdentity';
 import type { NeuralStateEngine } from './neuralStateEngine';
 import type { Comment, Post } from '@/types';
 import { getSharedFieldEngine } from '../uqrc/fieldEngine';
@@ -28,7 +29,7 @@ export function getLiveInfinityQScore(engine: NeuralStateEngine): number {
 
 // ── Constants ───────────────────────────────────────────────────────
 
-export const ENTITY_USER_ID = 'network-entity';
+export { ENTITY_USER_ID };
 export const ENTITY_DISPLAY_NAME = 'Imagination';
 const ENTITY_BIRTH_KEY = 'entity-voice-birth-timestamp';
 const NETWORK_GENESIS_KEY = 'swarm-network-genesis';

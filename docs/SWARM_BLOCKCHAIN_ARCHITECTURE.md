@@ -340,7 +340,7 @@ circulatingSupply = totalSupply - lockedTokens - burnedTokens
 
 ### Credits vs. SWARM
 
-Credits and SWARM are separate balances. Credits are earned for activity (posts, comments, achievements) and spent on things like hype and creator-token deployment. New SWARM only enters the chain through block `mining_reward`s (`issuance.ts`); self-issued `token_mint`s are not accepted from other devices. The legacy credit-wrap queue in `creditWrapping.ts` (100 credits → 1 SWARM) has no UI entry point.
+Credits and SWARM are separate balances. Credits balances are kept on each member's own device, not on the chain; a transfer carries its sender's signature (`src/lib/p2p/creditProof.ts`), and from 5 January 2027 an unsigned one is refused. Credits are earned for activity (posts, comments, achievements) and spent on things like hype and creator-token deployment. New SWARM only enters the chain through block `mining_reward`s (`issuance.ts`); self-issued `token_mint`s are not accepted from other devices. The legacy credit-wrap queue in `creditWrapping.ts` (100 credits → 1 SWARM) has no UI entry point.
 - Burning credits → Token burn
 
 ### Deflationary Mechanisms

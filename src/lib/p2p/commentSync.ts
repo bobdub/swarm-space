@@ -1,5 +1,6 @@
 // P2P Comment Sync
-import { getAll, getAllByIndex, put } from "../store";
+import { getAll } from "../store";
+import { storeFromPeer } from "./authorProof";
 import type { Comment } from "@/types";
 import { isPrivateProjectContent } from "./privateProjectContent";
 
@@ -125,28 +126,7 @@ export class CommentSync {
 
   private async upsertComment(comment: Comment): Promise<boolean> {
     try {
-      // Check if comment already exists
-      const existing = await getAllByIndex<Comment>("comments", "postId", comment.postId);
-      const found = existing.find(c => c.id === comment.id);
-
-      if (!found) {
-        // New comment - save it
-        await put("comments", comment);
-        console.log(`[CommentSync] New comment: ${comment.id}`);
-        return true;
-      }
-
-      // Comment exists - check if we need to update
-      const existingTime = new Date(found.createdAt).getTime();
-      const incomingTime = new Date(comment.createdAt).getTime();
-
-      if (incomingTime > existingTime || JSON.stringify(found) !== JSON.stringify(comment)) {
-        await put("comments", comment);
-        console.log(`[CommentSync] Updated comment: ${comment.id}`);
-        return true;
-      }
-
-      return false;
+      return (await storeFromPeer("comment", comment)).stored !== null;
     } catch (error) {
       console.error(`[CommentSync] Error upserting comment ${comment.id}:`, error);
       return false;

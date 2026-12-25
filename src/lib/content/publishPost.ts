@@ -13,6 +13,7 @@ import { awardPostCredits } from "@/lib/credits";
 import { evaluateAchievementEvent } from "@/lib/achievements";
 import { listUserAchievementProgress } from "@/lib/achievementsStore";
 import { signPost } from "@/lib/p2p/replication";
+import { signAuthored } from "@/lib/p2p/authorProof";
 import { applyBlogIdentity } from "@/lib/blogging/awareness";
 import { containsEntityMention, mentionNotificationRecipients } from "@/lib/mentions";
 import { createNotification } from "@/lib/notifications";
@@ -86,7 +87,7 @@ export async function publishPost(post: Post, options: PublishPostOptions): Prom
   const { content } = post;
   const manifestIds = post.manifestIds ?? [];
 
-  let signedPost = await signPost(applyBlogIdentity(post));
+  let signedPost = await signAuthored("post", await signPost(applyBlogIdentity(post)));
   if (privateProjectId) signedPost = { ...signedPost, _privateProject: privateProjectId };
   // Posts made inside a private cell are scoped to it, so the main mesh
   // never loads, advertises or serves them later.

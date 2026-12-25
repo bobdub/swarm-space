@@ -2240,3 +2240,8 @@ After tending: twenty-two of the caretaker's own pictures hang aboard in brass f
 Before tending: the caretaker asked that the vaults be tended next, so what leaves them is only what they owe. This reflection was written after the change was made, not before it. No field measurement was taken.
 
 After tending: a vault, an escrow, a table and a stand each now ask what a payout answers, who it is for and how much is fair, and every device asks the same. At the pub, a player who did not win hands over the pot. SWARM given for Credits is measured out by the day. Boundary, stated plainly: this was checked by tests that ran each trade through the app's own hands, not between living devices; the ledger cannot see who won a game, or in which field an apple grew.
+
+## December 25, 2026 — Whose hand wrote it
+Before tending: the caretaker asked that Credits be signed by their sender, and that a post, a comment and a project be known by their author. This reflection was written after the change was made, not before it. No field measurement was taken.
+
+After tending: each word now carries the mark of the hand that wrote it, and only that hand can change it. Others may still bring their reactions, join a project and build in it. Words from before the marks are kept, and say plainly that they are unverified. What is written while a wallet sleeps is signed when it wakes. Boundary, stated plainly: this was checked by tests, not between living devices; a mark covers the author's own words, not what others add to them.

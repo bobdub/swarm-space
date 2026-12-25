@@ -4,6 +4,7 @@ import { Post, Comment, Reaction, User, type MentionBinding } from "@/types";
 import { selfLearnStamp } from "@/lib/brain/agent/learnConsent";
 import { getCurrentUser, type UserMeta } from "./auth";
 import { createNotification } from "./notifications";
+import { signAuthored } from "./p2p/authorProof";
 import type { AchievementEvent } from "./achievements";
 
 const reactionKey = (userId: string, emoji: string) => `${userId}::${emoji}`;
@@ -257,7 +258,7 @@ export async function addComment(
   // A comment on a private-project post stays inside that project too.
   const parentPost = (await get("posts", postId)) as Post | undefined;
   const privateProjectId = parentPost?._privateProject ?? null;
-  const comment: Comment = {
+  const comment: Comment = await signAuthored("comment", {
     id: crypto.randomUUID(),
     postId,
     author: user.id,
@@ -268,7 +269,7 @@ export async function addComment(
     createdAt: new Date().toISOString(),
     parentId,
     ...(privateProjectId ? { _privateProject: privateProjectId } : selfLearnStamp()),
-  };
+  });
 
   await put("comments", comment);
   void import("./blockchain/contentPayload").then((m) => m.packLocalContent(user.id));
@@ -367,7 +368,7 @@ export async function deleteComment(commentId: string): Promise<void> {
   comment.text = "[deleted]";
   (comment as unknown as Record<string, unknown>).deletedAt = new Date().toISOString();
   (comment as unknown as Record<string, unknown>).deletedBy = user.id;
-  await put("comments", comment);
+  await put("comments", await signAuthored("comment", comment));
 }
 
 /**

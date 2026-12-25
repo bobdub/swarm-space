@@ -26,6 +26,7 @@ import type { CreditTransaction } from "@/types";
 import type { SwarmTransaction } from "@/lib/blockchain/types";
 import { blockRequiresProof, isSelfIssuedSwarmMint } from "@/lib/blockchain/issuance";
 import { isCreditAmount } from "@/lib/creditAmount";
+import { creditTransferStanding } from "./creditProof";
 import { recordPeerGift } from "./peerGiftLog";
 
 export const CREDIT_CHANNEL = networkScoped("credits");
@@ -198,6 +199,9 @@ export class CreditGossip {
     if (!payload) return;
     const id = payloadId(payload);
     if (!id) return;
+    // Checked before it is remembered, so a copy that isn't the sender's own
+    // can't take the place of the real one here or further along.
+    if (payload.type === "credit-transfer" && (await creditTransferStanding(payload.transaction, this.now())) === "refused") return;
     if (this.remembered.has(id)) {
       // Already relayed. Still offer a credit transfer for local delivery:
       // the recipient may have signed in since we first saw it. The handler

@@ -658,7 +658,7 @@ const Whitepaper = () => {
                 </P>
                 <ul className="list-disc pl-5 space-y-1 text-sm text-foreground/70">
                   <li><B>Upsert Logic:</B> Incoming posts are compared by timestamp and content hash — only newer or changed content is written, preventing sync loops.</li>
-                  <li><B>Signature Verification:</B> All synced posts are verified against their Ed25519 signatures. Unverified posts are accepted with diagnostic warnings during development.</li>
+                  <li><B>Signature Verification:</B> Posts, comments, projects and Credits transfers carry a signature by their author's identity key, the key their member id is made from. A signature that doesn't match is refused, and only the author can change what they wrote. Items from before signatures are marked Unverified; from 5 January 2027 new ones need a signature.</li>
                   <li><B>Offline Post Queue:</B> Posts created while disconnected are persisted to localStorage and automatically flushed to all peers when connectivity is established. Failed deliveries are re-queued.</li>
                   <li><B>Author Profile Propagation:</B> Peer profiles (avatar, banner, display name) are extracted from synced post metadata and upserted into the local user store, enabling profile discovery without direct handshake.</li>
                   <li><B>Badge Snapshot Merging:</B> Achievement badges embedded in posts are merged using timestamp-based conflict resolution.</li>

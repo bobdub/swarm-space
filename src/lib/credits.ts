@@ -7,6 +7,7 @@ import { CreditTransaction, CreditBalance, User, Post } from "@/types";
 import { recordPostCredit } from "./postMetrics";
 import { getCurrentUser } from "./auth";
 import { z } from "zod";
+import { ENTRY_PROOF_CUTOFF_MS } from "./blockchain/issuance";
 import { INFINITY_GIFT_VAULT, INFINITY_RECIPIENT } from "./blockchain/infinity/vaults";
 import type { AchievementEvent } from "./achievements";
 
@@ -717,6 +718,23 @@ export async function hymePost(postId: string, amount: number = CREDIT_REWARDS.H
     },
   };
 
+  // The author's share, as the transfer their own device receives.
+  const authorTransaction = postLoadAmount > 0
+    ? await signedOrStopped({
+        id: crypto.randomUUID(),
+        fromUserId: user.id,
+        toUserId: post.author,
+        amount: postLoadAmount,
+        type: "hype",
+        postId,
+        createdAt: createdAt.toISOString(),
+        meta: {
+          description: `Hype boost for post`,
+          postLoad: postLoadAmount,
+        },
+      })
+    : null;
+
   await put("creditTransactions", transaction);
 
   // Update balances
@@ -739,21 +757,7 @@ export async function hymePost(postId: string, amount: number = CREDIT_REWARDS.H
   }
 
   // Broadcast hype to mesh so post author receives credits on their node
-  // Build a direct transfer-like transaction for the author
-  if (postLoadAmount > 0) {
-    const authorTransaction: CreditTransaction = {
-      id: crypto.randomUUID(),
-      fromUserId: user.id,
-      toUserId: post.author,
-      amount: postLoadAmount,
-      type: "hype",
-      postId,
-      createdAt: createdAt.toISOString(),
-      meta: {
-        description: `Hype boost for post`,
-        postLoad: postLoadAmount,
-      },
-    };
+  if (authorTransaction) {
     try {
       broadcastCreditTransferToMesh(authorTransaction);
     } catch (err) {
@@ -808,6 +812,20 @@ function sanitizeMessage(message?: string): string | undefined {
   return trimmed;
 }
 
+/**
+ * Signed before any Credits move: from ENTRY_PROOF_CUTOFF_MS peers refuse an
+ * unsigned transfer, so without the key it stops here instead of leaving this
+ * device and arriving nowhere.
+ */
+async function signedOrStopped(transaction: CreditTransaction): Promise<CreditTransaction> {
+  const { signCreditTransfer } = await import("./p2p/creditProof");
+  const signed = await signCreditTransfer(transaction);
+  if (!signed.proof && networkNow() >= ENTRY_PROOF_CUTOFF_MS) {
+    throw new Error("Unlock your wallet to send Credits");
+  }
+  return signed;
+}
+
 async function executeCreditTransfer(
   user: User,
   toUserId: string,
@@ -850,7 +868,7 @@ async function executeCreditTransfer(
 
   const message = sanitizeMessage(options?.message);
 
-  const transaction: CreditTransaction = {
+  const transaction = await signedOrStopped({
     id: options?.id ?? crypto.randomUUID(),
     fromUserId: user.id,
     toUserId,
@@ -863,7 +881,7 @@ async function executeCreditTransfer(
           ...(mode === "account_merge" ? { reason: "account_merge" } : {}),
         }
       : undefined,
-  };
+  });
 
   await put("creditTransactions", transaction);
   await updateBalance(user.id, -amount, "spent");

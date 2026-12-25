@@ -9,7 +9,7 @@
  *  - Media is re-encrypted into local chunk storage, so restored posts point
  *    at fresh manifests that display immediately. A manifest that still
  *    exists locally is reused instead.
- *  - Exported signatures are dropped; posts are re-signed on next broadcast.
+ *  - Exported signatures are dropped; posts are signed again as they are saved.
  */
 
 import type { Comment, Post } from "@/types";
@@ -47,15 +47,16 @@ export interface ArchiveImportProgress {
 }
 
 async function defaultDependencies(): Promise<ArchiveImportDependencies> {
-  const [{ get, put }, auth, fileEnc] = await Promise.all([
+  const [{ get, put }, auth, fileEnc, { signAuthored }] = await Promise.all([
     import("../store"),
     import("../auth"),
     import("../fileEncryption"),
+    import("../p2p/authorProof"),
   ]);
   return {
     currentUserId: () => auth.getCurrentUser()?.id ?? null,
     hasPost: async (id) => !!(await get("posts", id)),
-    savePost: (post) => put("posts", post),
+    savePost: async (post) => put("posts", await signAuthored("post", post)),
     hasComment: async (id) => !!(await get("comments", id)),
     saveComment: (comment) => put("comments", comment),
     hasManifest: async (id) => !!(await get("manifests", id)),

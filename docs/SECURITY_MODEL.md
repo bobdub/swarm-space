@@ -245,9 +245,9 @@ The Recovery Link is account-bound: it names the identity and the active shell v
 **Signature**: Ed25519 over canonical JSON (excluding signature field)
 
 **Verification**:
-- P2P post sync rejects unsigned posts
+- Posts, comments and projects also carry the author's or owner's identity-key signature (`authorProof`, `src/lib/p2p/authorProof.ts`); a signature that doesn't match is refused, and only the author's newer signature changes what they wrote
+- Items without one are shown as Unverified; from 5 January 2027 new ones are refused
 - Replication orchestrator refuses tampered posts
-- UI can display authenticity badge
 
 #### Manifests
 **Signed Fields**:
