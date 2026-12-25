@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { DICE, rollDie, type Die } from '@/lib/roleplay/dice';
-import type { LogEntry } from '@/lib/roleplay/roleplayTable';
+import type { LogEntry } from '@/lib/roleplay/log';
 
 const RECENT = 8;
 

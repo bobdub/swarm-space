@@ -4,16 +4,21 @@ import { CallControl } from '@/components/av/CallControl';
 import { CopyLinkButton } from '@/components/av/CopyLinkButton';
 import { TileVideo } from '@/components/av/TileVideo';
 import { Button } from '@/components/ui/button';
+import { toast } from 'sonner';
 import { useP2PContext } from '@/contexts/P2PContext';
+import { useBag } from '@/hooks/useBag';
 import { useMeetingCall } from '@/hooks/useMeetingCall';
 import { useRoleplayTable } from '@/hooks/useRoleplayTable';
 import type { UserMeta } from '@/lib/auth';
+import { canUseMemberFeatures } from '@/lib/preview/guestAccess';
 import type { Character } from '@/lib/roleplay/character';
+import { publishGamePost } from '@/lib/roleplay/gamePost';
 import { ROLEPLAY_ROOM_ID, roleplayUrl } from '@/lib/roleplay/roleplayPath';
 import type { Phase } from '@/lib/roleplay/roleplayTable';
 import { cn } from '@/lib/utils';
 import { DicePanel } from './DicePanel';
 import { DragonMasterBar } from './DragonMasterBar';
+import { findText } from './entryText';
 import { HologramBoard, type BoardPiece } from './HologramBoard';
 import { ItemsPanel } from './ItemsPanel';
 import { PlayerRail, type RailPlayer } from './PlayerRail';
@@ -31,7 +36,7 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, onLeav
   startWithMic: boolean;
   onLeave: () => void;
 }) {
-  const { isEnabled, isConnecting, enable, stats } = useP2PContext();
+  const { isEnabled, isConnecting, enable, stats, announceContent, broadcastPost } = useP2PContext();
   // Entering is the player's word that they want to be connected; later on
   // they may switch networking off, and that stands.
   const asked = useRef(false);
@@ -45,7 +50,8 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, onLeav
   const { people } = call;
   const others = useMemo(() => people.filter((p) => !p.isSelf).map((p) => p.id), [people]);
   const { table, view } = useRoleplayTable(selfPeerId, user.id, character, others);
-  const { players, game, log } = view;
+  const { players, game, log, saves } = view;
+  const bag = useBag(user.id, game?.id ?? '', game?.shares[selfPeerId]?.found);
   const dm = table.dm();
   const isDm = table.isDm();
   const phase = game?.phase ?? 'waiting';
@@ -73,6 +79,7 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, onLeav
     place: game?.places[id] ?? p.spawn,
     isSelf: id === selfPeerId,
     isDm: id === dm,
+    danger: game?.dangers[id] ?? null,
   })), [players, game, dm, selfPeerId]);
 
   const [openId, setOpenId] = useState<string | null>(null);
@@ -82,6 +89,36 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, onLeav
     setFocus({ id });
   };
   const move = useCallback((id: string, place: BoardPiece['place'], done: boolean) => table.move(id, place, done), [table]);
+
+  // Dangers whose scene the Dragon-Master has yet to tell.
+  const dangers = useMemo(() => Object.entries(game?.dangers ?? {}).flatMap(([id, d]) => {
+    const who = players.get(id)?.character.name;
+    return who && !d.told ? [{ id, who, level: d.level }] : [];
+  }), [game, players]);
+
+  const canPost = canUseMemberFeatures(user);
+  const post = (text: string) => {
+    publishGamePost(user, text, { announceContent, broadcastPost })
+      .then(() => toast.success("The game's story is posted on your channel"))
+      .catch(() => toast.error('The story could not be posted', {
+        duration: Infinity,
+        action: { label: 'Try again', onClick: () => post(text) },
+      }));
+  };
+  const endGame = () => {
+    const text = table.end();
+    if (!text) return;
+    if (canPost) post(text);
+    else {
+      toast('Guests cannot post, so the story was not posted', {
+        duration: Infinity,
+        action: {
+          label: 'Copy it',
+          onClick: () => { navigator.clipboard.writeText(text).then(() => toast.success('Story copied'), () => toast.error('Could not copy the story')); },
+        },
+      });
+    }
+  };
 
   const [watchedId, setWatchedId] = useState<string | null>(null);
   const watched = rail.find((p) => p.person.id === watchedId && p.person.screen);
@@ -116,7 +153,7 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, onLeav
               onWatch={setWatchedId}
             />
             <div className="min-h-0 flex-1"><HologramBoard pieces={pieces} canMove={isDm} onMove={move} focus={focus} /></div>
-            <StoryCaption log={log} />
+            <StoryCaption log={log} selfId={selfPeerId} />
             {watched && (
               <div className="absolute inset-0 z-20 flex flex-col bg-black">
                 <div className="flex items-center justify-between px-3 py-1 text-sm">
@@ -138,8 +175,15 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, onLeav
             seatFree={!dm}
             phase={phase}
             onClaim={() => table.claimDm()}
+            canPost={canPost}
+            dangers={dangers}
+            saves={saves}
             onStart={() => table.start()}
-            onEnd={() => table.end()}
+            onEnd={endGame}
+            onSave={() => { if (table.save()) toast.success('Game saved for everyone at the table', { id: 'roleplay-save' }); }}
+            onResume={(id) => table.resume(id)}
+            onScene={(id, text) => table.tellScene(id, text)}
+            onPassDanger={(id) => table.passDanger(id)}
             onNarrate={(text) => table.narrate(text)}
           />
         </section>
@@ -163,7 +207,7 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, onLeav
             ))}
           </div>
           <div id="roleplay-tabpanel" role="tabpanel" aria-labelledby={`roleplay-tab-${tab}`} className="min-h-0 flex-1">
-            {tab === 'log' ? <RoomLog log={log} selfId={selfPeerId} /> : <ItemsPanel userId={user.id} />}
+            {tab === 'log' ? <RoomLog log={log} selfId={selfPeerId} /> : <ItemsPanel items={bag.items} onChange={bag.change} />}
           </div>
         </aside>
       </div>
@@ -210,16 +254,18 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, onLeav
   );
 }
 
-/** The newest line of the story, over the board for a while so nobody has to watch the log. */
-function StoryCaption({ log }: { log: ReturnType<typeof useRoleplayTable>['view']['log'] }) {
-  const last = useMemo(() => [...log].reverse().find((e) => e.kind === 'story'), [log]);
+/** The newest line of the story or find on a square, over the board for a while so nobody has to watch the log. */
+function StoryCaption({ log, selfId }: { log: ReturnType<typeof useRoleplayTable>['view']['log']; selfId: string }) {
+  const last = useMemo(() => [...log].reverse().find((e) => e.kind === 'story' || e.kind === 'scene' || e.kind === 'square'), [log]);
   const [goneId, setGoneId] = useState(last?.id);
   useEffect(() => {
     if (!last || last.id === goneId) return;
     const timer = window.setTimeout(() => setGoneId(last.id), CAPTION_MS);
     return () => window.clearTimeout(timer);
   }, [last, goneId]);
-  const shown = last?.kind === 'story' && last.id !== goneId ? last.text : null;
+  const shown = !last || last.id === goneId ? null
+    : last.kind === 'square' ? findText(last, selfId)
+      : last.kind === 'story' || last.kind === 'scene' ? last.text : null;
   return (
     <div aria-live="polite" className="pointer-events-none absolute inset-x-2 bottom-2 z-10 flex justify-center">
       {shown && (

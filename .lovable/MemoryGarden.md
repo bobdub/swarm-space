@@ -2185,3 +2185,8 @@ After tending: every screen around a meeting carries the app's own menu, and ins
 Before tending: the caretaker asked for an Apps drawer in the main menu holding four things: a meeting room, the roleplay table, a calendar whose events count down the same for everyone, and a notepad nobody else can read. This reflection was written after reading the code and before changing it. No field measurement was taken.
 
 After tending: the four tiles stand below Chat, and Meet and Roleplay moved in among them. An event is a post like any other, with its hour counted from the clock everyone shares; notes are locked and stay where they were written. Boundary, stated plainly: this was tried in one browser at a time, desktop and phone sized, and the shared count was checked with a deliberately wrong clock in a test, not between two living devices; and notes do not follow their writer to another device.
+
+## December 25, 2026 — What the squares were hiding
+Before tending: the caretaker asked that the board answer when a piece is set down: gold, shards, tobacco, a key, nothing, or danger. They asked too that a game could sleep until the next evening and leave its story behind when it ends. This reflection was written after the work, not before it. No field measurement was taken.
+
+After tending: every new square rolls twice, and what is found walks into the player's bag by itself. A danger glows red until the Dragon-Master has told it and the piece moves on. A saved game rests in every player's browser, and an ended one becomes a post. Boundary, stated plainly: this was played between two browsers on one machine, one of them phone sized, not between living devices; and someone who returns on another device starts without their earlier finds.

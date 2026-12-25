@@ -10,6 +10,7 @@ import { useAdaptiveFrameRate } from '@/hooks/useAdaptiveFrameRate';
 import { hasWebGLSupport } from '@/lib/brain/webglSupport';
 import { STYLES, type StyleId } from '@/lib/roleplay/character';
 import { toPlace, type Place } from '@/lib/roleplay/globe';
+import { SQUARE_COLUMNS, SQUARE_ROWS, type Square } from '@/lib/roleplay/squares';
 import { CharacterToken } from './CharacterToken';
 
 export interface BoardPiece {
@@ -19,6 +20,8 @@ export interface BoardPiece {
   place: Place;
   isSelf: boolean;
   isDm: boolean;
+  /** The danger this piece stands in. */
+  danger: { level: number; square: Square } | null;
 }
 
 interface Props {
@@ -148,6 +151,7 @@ function Scene({ pieces, canMove, onMove, focus }: Props) {
           setPicked(null);
         }}
       />
+      {pieces.map((p) => p.danger && <DangerSquare key={`danger-${p.id}`} row={p.danger.square.row} column={p.danger.square.column} />)}
       {pieces.map((p) => (
         <Piece
           key={p.id}
@@ -226,7 +230,7 @@ function Piece({ piece, marked, onGrab }: {
           className="max-w-32 -translate-y-5 truncate whitespace-nowrap rounded-full bg-background/80 px-2 py-0.5 text-xs font-medium transition-opacity"
           style={{ color: STYLES[piece.style].color, boxShadow: `0 0 0 1px ${STYLES[piece.style].color}66` }}
         >
-          {piece.isDm ? '🐉 ' : ''}{piece.name}{piece.isSelf ? ' (you)' : ''}
+          {piece.isDm ? '🐉 ' : ''}{piece.name}{piece.isSelf ? ' (you)' : ''}{piece.danger ? ` ⚠️ ${piece.danger.level}` : ''}
         </div>
       </Html>
     </group>
@@ -238,15 +242,35 @@ function gridGeometry(): THREE.BufferGeometry {
   const points: number[] = [];
   const STEPS = 64;
   const at = (lat: number, lon: number) => points.push(Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon));
-  for (let row = 1; row < 9; row += 1) {
-    const lat = (row / 9 - 0.5) * Math.PI;
+  for (let row = 1; row < SQUARE_ROWS; row += 1) {
+    const lat = (row / SQUARE_ROWS - 0.5) * Math.PI;
     for (let i = 0; i < STEPS; i += 1) { at(lat, (i / STEPS) * Math.PI * 2); at(lat, ((i + 1) / STEPS) * Math.PI * 2); }
   }
-  for (let column = 0; column < 18; column += 1) {
-    const lon = (column / 18) * Math.PI * 2;
+  for (let column = 0; column < SQUARE_COLUMNS; column += 1) {
+    const lon = (column / SQUARE_COLUMNS) * Math.PI * 2;
     for (let i = 0; i < STEPS / 2; i += 1) { at((i / (STEPS / 2) - 0.5) * Math.PI, lon); at(((i + 1) / (STEPS / 2) - 0.5) * Math.PI, lon); }
   }
   return new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+}
+
+/** A square with danger in it, lit red between the board's lines. */
+function DangerSquare({ row, column }: Square) {
+  const { invalidate } = useThree();
+  const geometry = useMemo(() => {
+    const width = (Math.PI * 2) / SQUARE_COLUMNS;
+    const height = Math.PI / SQUARE_ROWS;
+    // Three.js measures a sphere's angles down from its top, and round from -x towards +z.
+    return new THREE.SphereGeometry(1.001, 8, 8, column * width + Math.PI / 2, width, (SQUARE_ROWS - 1 - row) * height, height);
+  }, [row, column]);
+  useEffect(() => {
+    invalidate();
+    return () => { geometry.dispose(); invalidate(); };
+  }, [geometry, invalidate]);
+  return (
+    <mesh geometry={geometry} raycast={() => null}>
+      <meshBasicMaterial color="#ef4444" transparent opacity={0.55} depthWrite={false} />
+    </mesh>
+  );
 }
 
 const GLOW = {

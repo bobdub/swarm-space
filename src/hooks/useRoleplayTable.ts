@@ -1,8 +1,9 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useRef, useSyncExternalStore } from 'react';
+import { toast } from 'sonner';
 import type { Character } from '@/lib/roleplay/character';
 import { ROLEPLAY_ROOM_ID } from '@/lib/roleplay/roleplayPath';
 import { RoleplayTable, type TableView } from '@/lib/roleplay/roleplayTable';
-import { loadSaved, save } from '@/lib/roleplay/sessionSave';
+import { keep, loadKept, loadSaved, save } from '@/lib/roleplay/sessionSave';
 import { onRoomGame, onRoomPresenceRemoved, sendRoomGame } from '@/lib/streaming/webrtcSignalingBridge.standalone';
 import { networkNow } from '@/lib/time/networkClock';
 
@@ -16,7 +17,7 @@ export function useRoleplayTable(selfPeerId: string, userId: string, character: 
     broadcast: (message) => sendRoomGame(ROLEPLAY_ROOM_ID, message),
     sendTo: (peerId, message) => sendRoomGame(ROLEPLAY_ROOM_ID, message, peerId),
     now: networkNow,
-  }, loadSaved('log', userId)));
+  }, loadSaved('log', userId), loadKept('saves', userId)));
   const view = useSyncExternalStore(table.subscribe, table.getView);
 
   useEffect(() => {
@@ -34,6 +35,16 @@ export function useRoleplayTable(selfPeerId: string, userId: string, character: 
 
   const { log } = view;
   useEffect(() => { save('log', userId, table.ownLog()); }, [log, table, userId]);
+
+  const { saves } = view;
+  const kept = useRef(saves);
+  useEffect(() => {
+    if (kept.current === saves) return;
+    kept.current = saves;
+    if (!keep('saves', userId, saves)) {
+      toast.error('This browser has no room for the saved game', { id: 'roleplay-save', description: 'The other players still have it.' });
+    }
+  }, [saves, userId]);
 
   return { table, view };
 }

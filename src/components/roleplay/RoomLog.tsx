@@ -1,7 +1,11 @@
 import { useEffect, useRef } from 'react';
-import type { LogEntry } from '@/lib/roleplay/roleplayTable';
+import type { LogEntry } from '@/lib/roleplay/log';
+import { dangerText } from '@/lib/roleplay/savedGame';
+import { findText } from './entryText';
 
-/** Everyone's rolls and the Dragon-Master's story, oldest first. */
+const DEEDS = { start: 'started the game', end: 'ended the game', save: 'saved the game', resume: 'continued a saved game' } as const;
+
+/** Everyone's rolls and finds, and the Dragon-Master's story, oldest first. */
 export function RoomLog({ log, selfId }: { log: readonly LogEntry[]; selfId: string }) {
   const box = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
@@ -41,7 +45,23 @@ export function RoomLog({ log, selfId }: { log: readonly LogEntry[]; selfId: str
             </blockquote>
           );
         }
-        return <p key={e.id} className="text-gold">{who} {e.kind === 'start' ? 'started' : 'ended'} the game</p>;
+        if (e.kind === 'scene') {
+          return (
+            <blockquote key={e.id} className="whitespace-pre-wrap break-words rounded-lg bg-destructive/15 px-3 py-2">
+              <p className="mb-1 text-xs font-medium">⚠️ {dangerText(e.level)} for {e.who}</p>
+              {e.text}
+              <footer className="mt-1 text-xs text-foreground/60">{e.name}</footer>
+            </blockquote>
+          );
+        }
+        if (e.kind === 'square') {
+          return (
+            <p key={e.id} className={e.found === 'danger' ? 'font-medium' : e.found === 'empty' ? 'text-foreground/60' : 'text-gold'}>
+              {e.found === 'danger' && '⚠️ '}{findText(e, selfId)}
+            </p>
+          );
+        }
+        return <p key={e.id} className="text-gold">{who} {DEEDS[e.kind]}</p>;
       })}
     </div>
   );
