@@ -5,6 +5,7 @@ import { getEarthPose } from '@/lib/brain/earth';
 import { COSMO_COMPOUNDS } from '@/lib/brain/cosmoChemistry';
 import { footingAt, worldToEarthLocal } from '@/lib/brain/footing';
 import { renderGovernor } from '@/lib/brain/renderGovernor';
+import { isLightBuilderMode } from '@/lib/brain/builderRenderModeStore';
 import {
   MOONLIGHT_INTENSITY,
   SUNLIGHT_INTENSITY,
@@ -139,7 +140,10 @@ export function CelestialLight() {
     const grounded = ray.spaceMix > 0 && !!footingAt(worldToEarthLocal([camera.position.x, camera.position.y, camera.position.z], pose), pose);
     // Without the renderer's shadow pass the map is never redrawn, and an
     // old map would leave shadows behind as the Earth moves: trace nothing.
-    const active = gl.shadowMap.enabled
+    const light = isLightBuilderMode();
+    // Also spares every lit surface its look into the map.
+    dir.castShadow = !light;
+    const active = !light && gl.shadowMap.enabled
       && sunShadowActive({ light: ray.intensity, spaceMix: grounded ? 0 : ray.spaceMix, resting });
     const sh = dir.shadow;
     if (active !== tracing.current) {

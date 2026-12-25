@@ -2146,3 +2146,8 @@ After tending: every other day a villager's stroll goes out round the whole isla
 Before tending: the caretaker asked for ways to give creator tokens away: a bounty for work done, an airdrop for whoever comes first, and a coin left lying in the world for a stranger to find. They also asked that no tab of the builder panel ever be out of reach on a short screen. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: whatever is promised is set aside first, in an account made only for that, so a promise can always be kept and never kept twice. What nobody took comes back when its owner reclaims it. The builder's tabs now slide, with a bar that always shows. Boundary, stated plainly: a bounty, an airdrop and a drop were each tried between two browsers on one machine, with tokens set down by a script, not between two living devices; an airdrop is paid only while its creator's app is open; and a found creator token waits for a block before it joins the finder's wallet.
+
+## December 25, 2026 — Room to talk
+Before tending: the caretaker asked for three ways to be in the world, Game, Base and Light, and for one window where faces and shared screens sit together. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: Light is where a device begins now, and it puts voices ahead of scenery. A shared screen fills the window and the face of whoever shares it rests in the corner. Boundary, stated plainly: in Light a player does not see what others built, nor what they build themselves, until they pick Base or Game.

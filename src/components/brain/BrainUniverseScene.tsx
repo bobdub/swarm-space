@@ -49,8 +49,11 @@ import { getSwarmBalance, burnSwarm } from '@/lib/blockchain/token';
 import { getWebRTCManager, SCREEN_CAPTURE_CONSTRAINTS } from '@/lib/webrtc/manager';
 import { sameParticipants } from '@/lib/webrtc/participantsEqual';
 import { useAuth } from '@/hooks/useAuth';
-import { BrainVideoGrid } from '@/components/brain/BrainVideoGrid';
-import { BrainSyncScreens } from '@/components/brain/BrainSyncScreens';
+import { AvWindow } from '@/components/av/AvWindow';
+import { useAvPeople } from '@/components/av/useAvPeople';
+import { isLightBuilderMode, setBuilderRenderMode, useBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
+import { presencePeriodMs } from '@/lib/brain/presenceCadence';
+import { markWorldOpen } from '@/lib/streaming/avPriority';
 import {
   getBrainPhysics,
   FIELD_HZ,
@@ -871,6 +874,9 @@ function EarthPoseTicker() {
 const WorldBackdrop = memo(function WorldBackdrop({ selfId, projectId, onBuilt }: {
   selfId: string | null; projectId: string | null; onBuilt: (record: PlacementRecord) => void;
 }) {
+  // Light trims what is only backdrop: the sea's mirror (which draws the
+  // world a second time), the galaxy's stars and the element shells.
+  const light = useBuilderRenderMode() === 'light';
   return (
     <>
   <MirrorSky>
@@ -880,7 +886,7 @@ const WorldBackdrop = memo(function WorldBackdrop({ selfId, projectId, onBuilt }
     <AtmosphereSky />
   </MirrorSky>
   {/* What stands over the water nearby, mirrored in it (sea/waterMirror.ts). */}
-  <WaterMirrorPass />
+  {!light && <WaterMirrorPass />}
   {/* The one celestial ray: the Sun by day, sunlight off the Moon by
       night, with its shadows and the sea's glint (celestialRay.ts). */}
   <CelestialLight />
@@ -888,8 +894,8 @@ const WorldBackdrop = memo(function WorldBackdrop({ selfId, projectId, onBuilt }
   <hemisphereLight args={['hsl(210, 70%, 55%)', 'hsl(30, 30%, 25%)', 0.45]} />
   <ambientLight intensity={0.25} color="hsl(220, 40%, 60%)" />
 
-  <GalaxyVisual />
-  <ElementsVisual />
+  {!light && <GalaxyVisual />}
+  {!light && <ElementsVisual />}
   <EarthBody />
   <AssetCaster selfId={selfId || undefined} />
   <PendingBuildsLayer selfId={selfId || undefined} onBuilt={onBuilt} />
@@ -1515,6 +1521,15 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     look();
     return off;
   }, [isBuilding, selfId, exitBuild]);
+  useEffect(() => markWorldOpen(), []);
+  // Light, the default, hides everything built: say so before someone builds and sees nothing.
+  useEffect(() => {
+    if (!isBuilding || !isLightBuilderMode()) return;
+    toast.message('Light mode hides buildings, yours too', {
+      id: 'light-build',
+      action: { label: 'Switch to Base', onClick: () => setBuilderRenderMode('base') },
+    });
+  }, [isBuilding]);
   const isPlotting = isBuilding && builder.plotting;
   // SWARM balance for the plot Confirm panel — refreshed when the
   // pending plot appears (so the user sees the live amount).
@@ -1761,22 +1776,12 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     return map;
   }, [voicePeers]);
 
-  // Peers' screen shares get the same box as everywhere else on the site:
-  // docked at the bottom right, expandable, minimisable and closable.
-  const remoteScreens = useMemo(
-    () => visibleRtcParticipants
-      .filter((p) => p.screenStream?.getVideoTracks().some((t) => t.readyState === 'live'))
-      .map((p) => ({ peerId: p.peerId, stream: p.screenStream as MediaStream })),
-    [visibleRtcParticipants],
-  );
-  const screenNameByPeerId = useMemo(() => {
-    const map: Record<string, string> = {};
-    for (const p of visibleRtcParticipants) {
-      const raw = (voiceNameByPeerId[p.peerId] || p.username || '').trim();
-      if (raw && raw !== 'Peer' && raw !== 'Unknown') map[p.peerId] = raw;
-    }
-    return map;
-  }, [visibleRtcParticipants, voiceNameByPeerId]);
+  // Cameras and screen shares share one window, the same as on every other page.
+  const avPeople = useAvPeople({
+    participants: visibleRtcParticipants,
+    nameByPeerId: voiceNameByPeerId,
+    self: { name: user?.username ?? 'You', muted: !micOn || isMuted, cameraOn, stream: localStream, screen: screenStream },
+  });
 
   // Subscribe to raw WebRTC participants (with media streams) for the video grid.
   useEffect(() => {
@@ -2303,10 +2308,11 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       const boats = fleet.presenceFor(world);
       const boat = flight ? { ...boats, ...flight } : boats;
       // Boats go out at 3 Hz while moving, crewed, rowing or stood on;
-      // 1 Hz for an owned boat at anchor. Aboard The Raven under way, 3 Hz too. Walking stays at 1.5 s.
+      // 1 Hz for an owned boat at anchor. Aboard The Raven under way, 3 Hz too. Walking
+      // stays at 1.5 s. Light mode doubles these gaps (presenceCadence.ts).
       const mine = fleet.mine();
       const busy = !!boat && (!!raven?.lively() || !!boat.d || !!boat.r || !!boat.hm || (mine ? Math.hypot(...mine.vessel.motion.vel) > 0.05 : false));
-      const period = busy ? 333 : boat ? 1000 : 1500;
+      const period = presencePeriodMs({ busy, steering: !!boat && (!!boat.r || !!boat.hm), hasBoat: !!boat, relaxed: isLightBuilderMode() });
       if (now - lastAt < period - 5) return;
       // Measured on the ground (Earth-local), not in world space: Earth's
       // own motion no longer counts as walking. Idle players still refresh
@@ -2959,19 +2965,6 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
               <div className="ml-auto mt-1 w-40 max-w-full"><BrainLifeBar /></div>
               <div ref={setBoatReadoutTarget} className={crewRole ? 'mt-0.5' : 'hidden'} />
             </div>
-            {/* Hangs from the readout, so it clears it however tall it grows
-                (ghost line, boat readings, wrapped buttons on a phone). */}
-            {ready && (
-              <BrainVideoGrid
-                participants={visibleRtcParticipants}
-                localStream={localStream}
-                localUsername={user?.username ?? 'You'}
-                localMuted={isMuted}
-                cameraOn={cameraOn}
-                localScreenStream={screenStream}
-                nameByPeerId={voiceNameByPeerId}
-              />
-            )}
           </div>
         </div>
       </div>
@@ -3085,9 +3078,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       </Canvas></BrainCanvasBoundary>}
 
       {ready && (
-        <BrainSyncScreens
-          remote={remoteScreens}
-          nameByPeerId={screenNameByPeerId}
+        <AvWindow
+          people={avPeople}
           // On phones the joystick fills the bottom-right corner (up to 15.5rem
           // when crewing a boat), so dock the box just above it.
           dockBottomPx={isMobile ? 256 : undefined}

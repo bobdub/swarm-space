@@ -47,7 +47,7 @@ describe('Trading Stands stay shared while their owner plays', () => {
     localStorage.clear();
     _resetWorldPlacementsForTest();
     _resetWallInteractionsForTest();
-    setBuilderRenderMode('stacked');
+    setBuilderRenderMode('game');
     setActiveUniverse('global');
   });
 

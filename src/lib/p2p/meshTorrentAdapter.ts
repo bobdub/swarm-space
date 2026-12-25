@@ -15,7 +15,7 @@
  */
 
 import type { MeshTransportAdapter } from "./torrentSwarm.standalone";
-import { isCallActive } from "./callActivity";
+import { shouldYieldTorrents } from "./callActivity";
 import { registerPeerBacklogProbe } from "./peerBacklog";
 import { isContentBurned } from "@/lib/blockchain/burnVaultStore";
 import type { StandaloneSwarmMesh } from "./swarmMesh.standalone";
@@ -56,7 +56,7 @@ export function createMeshTorrentAdapter(
     },
 
     isCallActive(): boolean {
-      return isCallActive();
+      return shouldYieldTorrents();
     },
 
     // Burn Vault: a file retired on this device is never pulled again, even

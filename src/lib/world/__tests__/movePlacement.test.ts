@@ -12,6 +12,10 @@ import { movedPlacementHandle, placePrefabAtHit, placementWorldPoint } from '@/l
 import {
   _resetWorldPlacementsForTest, listPlacements, recordLocalPlacement, setActiveUniverse, updateLocalPlacement,
 } from '@/lib/world/worldPlacementsStore';
+import { setBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
+
+// Light, the default, raises no buildings.
+setBuilderRenderMode('game');
 
 const at = (seconds: number) => { endEarthFrame(); setEarthPoseTime(seconds); };
 const unit = (v: Vec3): Vec3 => { const n = Math.hypot(...v); return [v[0] / n, v[1] / n, v[2] / n]; };

@@ -1,28 +1,30 @@
 /**
- * Builder render mode — Stacked (full fidelity) or Light (performance).
+ * Performance pick — Game, Base or Light (Builder Panel → Options →
+ * Performance). Saved on this device; never shared with peers.
  *
- *  - Stacked (default): every user placement renders — walls, interactive
- *    items, billboards — with its physics body.
- *  - Light: user placements are bypassed completely. No placement meshes,
- *    no physics colliders and no `<Html>` layers, so older CPUs/GPUs keep
- *    terrain, ocean, sky and live avatars at a high framerate.
+ *  - Game: everything runs.
+ *  - Base: skips what costs bandwidth (posts pinned to walls and the media
+ *    they pull, the pub lounge film). Everything built stays, and stays solid.
+ *  - Light (default): also leaves out every user placement (meshes, colliders,
+ *    labels), shadows and background layers, and sends positions less often,
+ *    so calls come first.
  *
- * Saved in local preferences so a low-spec device stays on Light across
- * reloads. Local to this device; never shared with peers.
+ * Devices that had chosen the old "Stacked" get Game.
  */
 import { useSyncExternalStore } from 'react';
 
-export type BuilderRenderMode = 'stacked' | 'light';
+export type BuilderRenderMode = 'game' | 'base' | 'light';
 
 const STORAGE_KEY = 'brain:builder-render-mode:v1';
 const listeners = new Set<() => void>();
 
 function load(): BuilderRenderMode {
   try {
-    if (typeof localStorage === 'undefined') return 'stacked';
-    return localStorage.getItem(STORAGE_KEY) === 'light' ? 'light' : 'stacked';
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === 'game' || saved === 'stacked') return 'game';
+    return saved === 'base' ? 'base' : 'light';
   } catch {
-    return 'stacked';
+    return 'light';
   }
 }
 
@@ -36,12 +38,16 @@ export function isLightBuilderMode(): boolean {
   return mode === 'light';
 }
 
+/** Base and Light leave out pinned posts, their media and the lounge film. */
+export function skipsHeavyMedia(): boolean {
+  return mode !== 'game';
+}
+
 export function setBuilderRenderMode(next: BuilderRenderMode): void {
-  const value: BuilderRenderMode = next === 'light' ? 'light' : 'stacked';
-  if (value === mode) return;
-  mode = value;
+  if (next === mode) return;
+  mode = next;
   try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, value);
+    localStorage.setItem(STORAGE_KEY, next);
   } catch {
     /* storage unavailable — mode still applies for this session */
   }
@@ -57,6 +63,10 @@ export function subscribeBuilderRenderMode(fn: () => void): () => void {
 
 export function useBuilderRenderMode(): BuilderRenderMode {
   return useSyncExternalStore(subscribeBuilderRenderMode, getBuilderRenderMode, getBuilderRenderMode);
+}
+
+export function useSkipsHeavyMedia(): boolean {
+  return useBuilderRenderMode() !== 'game';
 }
 
 export function _resetBuilderRenderModeForTest(): void {

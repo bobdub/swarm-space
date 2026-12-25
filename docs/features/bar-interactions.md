@@ -64,6 +64,8 @@ Prompts are gated on `status !== 'planned'`.
 - The player exists only while you are in the lounge, so games downstairs
   stay quiet. Mute, volume and "hide for me" are per device
   (`pubScreenLocal.ts`). Anyone in the lounge may use the remote.
+- Films play only in the Game performance pick; in Base and Light the screen
+  shows a card saying so.
 - A browser that blocks sound until a tap shows a **Join** button.
 - The film sits on the page behind the canvas, seen through a window cut in
   the 3D picture, so avatars and sofas in front cover it. The canvas needs
