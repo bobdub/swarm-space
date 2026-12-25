@@ -25,6 +25,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { TorrentSwarmPanel } from '@/components/p2p/dashboard/TorrentSwarmPanel';
 import { UnsupportedContentPanel } from '@/components/p2p/dashboard/UnsupportedContentPanel';
 import { ChainBraidsPanel } from '@/components/p2p/dashboard/ChainBraidsPanel';
+import { RoomLinksPanel } from '@/components/p2p/dashboard/RoomLinksPanel';
 import { SynapseMapPanel } from '@/components/p2p/dashboard/SynapseMapPanel';
 import { getTestMode, type TestModePhase } from '@/lib/p2p/testMode.standalone';
 import { getSwarmMeshStandalone, type SwarmPhase } from '@/lib/p2p/swarmMesh.standalone';
@@ -241,6 +242,9 @@ const NodeDashboard = () => {
 
         {/* Torrent Swarm Status — content distribution lives here */}
         {networkEnabled && <TorrentSwarmPanel />}
+
+        {/* Room Links — who in the current room is reached directly */}
+        {networkEnabled && <RoomLinksPanel />}
 
         {/* Synapse Map — read-only health of the Gun synaptic map */}
         {networkEnabled && <SynapseMapPanel />}

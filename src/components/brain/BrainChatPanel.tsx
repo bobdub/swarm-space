@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { RoomLinkBadge } from '@/components/p2p/RoomLinkBadge';
+import { useRoomLinks } from '@/hooks/useRoomLinks';
 import { useChatDraft } from '@/lib/chat/chatDrafts';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -591,6 +593,7 @@ export function BrainChatPanel({
   };
 
   // ── Users rail: dedup voicePeers ∪ rtcParticipants ───────────────
+  const roomLinks = useRoomLinks();
   type RailUser = {
     peerId: string;
     username: string;
@@ -884,6 +887,7 @@ export function BrainChatPanel({
                       <div className="flex items-center gap-0.5 pr-1 text-foreground/50">
                         {u.micOn ? <Mic className="h-3 w-3 text-primary" /> : <MicOff className="h-3 w-3" />}
                         {u.cameraOn ? <Video className="h-3 w-3 text-primary" /> : <VideoOff className="h-3 w-3" />}
+                        <RoomLinkBadge link={roomLinks.get(u.peerId)} iconOnly />
                         {blockedIds.has(u.peerId) ? (
                           <Shield className="h-3 w-3 text-destructive" />
                         ) : isPeerMuted(u.peerId) ? (
@@ -936,6 +940,7 @@ export function BrainChatPanel({
                           <div className="flex items-center gap-1 text-foreground/40">
                             {u.micOn ? <Mic className="h-2.5 w-2.5 text-primary" /> : <MicOff className="h-2.5 w-2.5" />}
                             {u.cameraOn ? <Video className="h-2.5 w-2.5 text-primary" /> : <VideoOff className="h-2.5 w-2.5" />}
+                            <RoomLinkBadge link={roomLinks.get(u.peerId)} />
                           </div>
                         </div>
                       </button>

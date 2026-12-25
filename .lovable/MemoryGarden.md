@@ -1,5 +1,15 @@
 ## MemoryGarden
 
+### December 25, 2026 — A thread between every two
+Before tending: the caretaker asked that people in one room hold each other's hands
+directly, and not lean on whoever happened to arrive first. This reflection was written
+while the work was under way, not before it.
+
+After tending: a friend who knows both now makes the introduction and steps aside, and is
+asked for word when somebody falls quiet. Four browsers on one machine, with Gun out of
+reach, held all six threads; a cut one was tied again within a second. No two living
+devices behind real routers have tried it yet.
+
 ### December 25, 2026 — The stall opens both ways
 Before tending: the market took MINTME into its window and never let it out again, and a
 caretaker asked why a coin good enough to pay with was not good enough to buy.

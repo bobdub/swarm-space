@@ -182,6 +182,8 @@ export interface SwarmPeer {
   messagesReceived: number;
   messagesSent: number;
   avgRttMs: number | null;
+  /** When the newest ping this channel answered was sent. */
+  lastPongFor?: number;
   lastRttMs: number | null;
   source: 'bootstrap' | 'library' | 'manual' | 'exchange';
   /** Timestamp of last mining broadcast received from this peer */
@@ -3146,6 +3148,30 @@ export class StandaloneSwarmMesh {
     return this.dialViaBus(remotePeerId);
   }
 
+  /**
+   * A room member we cannot reach is knocking, or another member still sees
+   * them: they are online now, so old failures must not hold the dial back.
+   * Still one dial at a time, within the Auto-connect switch and dial budget.
+   */
+  punchRoomPeer(remotePeerId: string): boolean {
+    remotePeerId = remotePeerId.trim();
+    if (!remotePeerId || this.connections.has(remotePeerId) || this.isDialPending(remotePeerId)) return false;
+    this.restorePeerEligibility(remotePeerId);
+    return this.registerPeerConnection(remotePeerId);
+  }
+
+  /** Ping one open channel now. */
+  pingPeer(peerId: string): void {
+    const conn = this.connections.get(peerId);
+    if (conn?.open) try { conn.send(JSON.stringify({ type: 'ping', from: this.peerId, ts: now() })); } catch { /* ignore */ }
+  }
+
+  /** Smoothed round trip, only if this channel answered a ping sent at or after `since`. */
+  getPeerRttMs(peerId: string, since: number): number | null {
+    const p = this.peerData.get(peerId);
+    return p?.lastPongFor != null && p.lastPongFor >= since ? p.avgRttMs : null;
+  }
+
   disconnectPeer(remotePeerId: string): void {
     const conn = this.connections.get(remotePeerId);
     if (conn) {
@@ -4407,6 +4433,7 @@ export class StandaloneSwarmMesh {
     if (typeof msg.peerNow === 'number') recordPeerClockSample(from, echoTs, msg.peerNow, receivedAt);
     const p = this.peerData.get(from);
     if (p) {
+      if (echoTs <= receivedAt) p.lastPongFor = Math.max(p.lastPongFor ?? 0, echoTs);
       p.lastRttMs = rtt;
       p.avgRttMs = p.avgRttMs != null ? Math.round(p.avgRttMs * 0.7 + rtt * 0.3) : rtt;
       p.lastActivity = now();

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  announceJoinRoom, getRoomChatMessages, onSignal, sendRoomChatMessage, startSignalingBridge, stopSignalingBridge,
+  announceJoinRoom, getRoomChatMessages, onSignal, sendRoomChatMessage, sendSignalViaMesh, startSignalingBridge, stopSignalingBridge,
 } from '@/lib/streaming/webrtcSignalingBridge.standalone';
 import {
   __resetMeetingModerationForTests, getMeetingModeration, hostLiftMute, hostMute, hostReadmit, hostRemove,
@@ -37,7 +37,8 @@ async function hostSends(act: () => void): Promise<Packet> {
   act();
   const seq = getMeetingModeration(ROOM).seq;
   await vi.waitFor(() => expect(lists(host.sent).some((s) => JSON.parse(s.payload.data!.body).seq === seq)).toBe(true));
-  const packet = lists(host.sent).at(-1)!.payload;
+  // Lists are signed side by side, so the newest is not always sent last.
+  const packet = lists(host.sent).find((s) => JSON.parse(s.payload.data!.body).seq === seq)!.payload;
   stopHosting();
   stopSignalingBridge();
   __resetMeetingModerationForTests();
@@ -107,6 +108,24 @@ describe('host remove', () => {
     sendRoomChatMessage(ROOM, 'just us', 'u-guest', 'Guest');
     expect(guest.sent.map((s) => s.to)).toEqual(['peer-host']);
     off();
+  });
+
+  it('never asks them to carry anything for two people without a direct link', async () => {
+    const packet = await hostSends(() => hostRemove(ROOM, { peerId: 'peer-bad' }));
+    const guest = device('peer-guest', ['peer-host', 'peer-bad']);
+    announceJoinRoom(ROOM, 'u-guest', 'Guest');
+    // Before the removal they said they reach the far guest directly.
+    guest.deliver('peer-bad', { msgType: 'join-room', from: 'peer-bad', roomId: ROOM, ts: Date.now() });
+    guest.deliver('peer-bad', { msgType: 'room-heartbeat', from: 'peer-bad', roomId: ROOM, data: { links: ['peer-far'] }, ts: Date.now() + 1 });
+    guest.deliver('peer-host', { msgType: 'join-room', from: 'peer-far', roomId: ROOM, hops: 1, ts: Date.now() + 2 });
+    guest.deliver('peer-host', packet);
+    await vi.waitFor(() => expect(isRemovedFromMeeting(ROOM, 'peer-bad')).toBe(true));
+    guest.sent.length = 0;
+
+    // Past the short hold for a direct channel, call setup takes the fallback.
+    sendSignalViaMesh('peer-far', ROOM, 'offer', { sdp: 'x' });
+    await vi.waitFor(() => expect(guest.sent.some((s) => s.to === 'peer-host' && s.payload.msgType === 'offer')).toBe(true), { timeout: 4000 });
+    expect(guest.sent.filter((s) => s.to === 'peer-bad' && s.payload.msgType !== 'room-moderation')).toEqual([]);
   });
 
   it('can be undone, and is still in force after the host reloads', async () => {
