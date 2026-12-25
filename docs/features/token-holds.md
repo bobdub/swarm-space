@@ -31,6 +31,10 @@ older releases accept these transfers.
   the other is told, and their claim is let go. A creator token found this way
   joins the finder's holdings once a block holds the claim.
 
+- An **adventure vault's** key (Roleplay, `docs/features/roleplay.md`) is sealed the
+  same way. It may hold several assets, and needs no open peer connection,
+  because nobody but its owner can move anything out of it.
+
 ## Records
 
 `src/lib/tokenHolds/` keeps them apart from the world's placed objects, in the

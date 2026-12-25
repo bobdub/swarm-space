@@ -1,3 +1,4 @@
+import { DoubleSide } from 'three';
 import type { StyleId } from '@/lib/roleplay/character';
 import { STYLES } from '@/lib/roleplay/character';
 
@@ -132,6 +133,32 @@ function Figure({ style, color }: { style: StyleId; color: string }) {
           <Box at={[0, 0.75, 0.24]} size={[0.24, 0.06, 0.03]} color={color} glow />
           <Box at={[0, 0.36, 0.36]} size={[0.36, 0.03, 0.2]} color="#4b5878" />
           <Box at={[0, 0.48, 0.45]} size={[0.36, 0.22, 0.02]} color={color} glow />
+        </>
+      );
+    case 'dragonmaster':
+      return (
+        <>
+          <Body color="#7a1f2b" bottom={0.33} />
+          <Head color={SKIN} />
+          <mesh position={[0, 0.93, 0]}>
+            <cylinderGeometry args={[0.2, 0.17, 0.12, 16, 1, true]} />
+            <meshLambertMaterial color={color} emissive={color} emissiveIntensity={0.4} side={DoubleSide} />
+          </mesh>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <mesh key={i} position={[Math.sin(i * 1.2566) * 0.19, 1.04, Math.cos(i * 1.2566) * 0.19]}>
+              <coneGeometry args={[0.05, 0.14, 4]} />
+              <meshLambertMaterial color={color} emissive={color} emissiveIntensity={0.4} />
+            </mesh>
+          ))}
+          {[-1, 1].map((side) => (
+            <group key={side} position={[0.14 * side, 0.52, -0.16]} rotation={[0, 0.35 * side, -0.75 * side]}>
+              <mesh scale={[1, 1, 0.12]} position={[0, 0.26, 0]}>
+                <coneGeometry args={[0.2, 0.62, 3]} />
+                <meshLambertMaterial color="#b3303f" />
+              </mesh>
+            </group>
+          ))}
+          <Box at={[0, 0.42, 0.24]} size={[0.13, 0.13, 0.04]} color={color} turn={0.785} glow />
         </>
       );
     case 'cat':

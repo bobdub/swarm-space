@@ -7,7 +7,7 @@
  */
 import { networkScoped } from "@/lib/blockchain/network";
 import { networkNow } from '@/lib/time/networkClock';
-import { verifyRecord, type AnyCampaign, type Entry, type HoldRecord, type TokenDrop } from './records';
+import { verifyRecord, type AdventureVaultRecord, type AnyCampaign, type Entry, type HoldRecord, type TokenDrop } from './records';
 
 const DB_NAME = networkScoped('swarm-token-holds');
 const STORE = 'records';
@@ -16,6 +16,7 @@ const FUTURE_SLACK_MS = 5 * 60_000;
 const MAX_RECORDS = 20_000;
 const MAX_CAMPAIGNS_PER_OWNER = 200;
 const MAX_DROPS_PER_OWNER = 200;
+const MAX_VAULTS_PER_OWNER = 200;
 const MAX_ENTRIES_PER_CAMPAIGN = 1000;
 /** Declined people may try again, this many times in all. */
 export const MAX_TRIES = 5;
@@ -91,6 +92,8 @@ export const getHoldRecord = (id: string) => records.get(id);
 export const listHoldRecords = (): HoldRecord[] => [...records.values()];
 export const listCampaigns = (): AnyCampaign[] => listHoldRecords().filter((r): r is AnyCampaign => r.type === 'bounty' || r.type === 'airdrop');
 export const listDrops = (): TokenDrop[] => listHoldRecords().filter((r): r is TokenDrop => r.type === 'drop');
+export const listVaults = (ownerId: string): AdventureVaultRecord[] =>
+  listHoldRecords().filter((r): r is AdventureVaultRecord => r.type === 'vault' && r.ownerId === ownerId);
 export const recordsAbout = (campaignId: string): readonly HoldRecord[] => byCampaign.get(campaignId) ?? [];
 export const entriesOf = (campaignId: string): Entry[] => recordsAbout(campaignId).filter((r): r is Entry => r.type === 'entry');
 
@@ -104,6 +107,7 @@ function fits(r: HoldRecord): boolean {
   if (records.size >= MAX_RECORDS || r.createdAt > networkNow() + FUTURE_SLACK_MS) return false;
   if (r.type === 'bounty' || r.type === 'airdrop') return listCampaigns().filter((c) => c.ownerId === r.ownerId).length < MAX_CAMPAIGNS_PER_OWNER;
   if (r.type === 'drop') return listDrops().filter((d) => d.ownerId === r.ownerId).length < MAX_DROPS_PER_OWNER;
+  if (r.type === 'vault') return listVaults(r.ownerId).length < MAX_VAULTS_PER_OWNER;
   const campaign = getCampaign(r.campaignId);
   if (!campaign) return false;
   if (r.type !== 'entry') return r.ownerId === campaign.ownerId;
