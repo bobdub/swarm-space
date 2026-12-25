@@ -2176,6 +2176,11 @@ Before tending: the caretaker asked for three ways to be in the world, Game, Bas
 
 After tending: Light is where a device begins now, and it puts voices ahead of scenery. A shared screen fills the window and the face of whoever shares it rests in the corner. Boundary, stated plainly: in Light a player does not see what others built, nor what they build themselves, until they pick Base or Game.
 
+## December 25, 2026 — The way back out
+Before tending: the caretaker found that a meeting had a door in but none back to the rest of the app. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: every screen around a meeting carries the app's own menu, and inside the room an arrow leads home, asking first because the call ends there. Boundary, stated plainly: a meeting does not follow anyone into the rest of the app; stepping out is leaving.
+
 ## December 25, 2026 — A drawer of small tools
 Before tending: the caretaker asked for an Apps drawer in the main menu holding four things: a meeting room, the roleplay table, a calendar whose events count down the same for everyone, and a notepad nobody else can read. This reflection was written after reading the code and before changing it. No field measurement was taken.
 
