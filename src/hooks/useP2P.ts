@@ -2,6 +2,7 @@
  * React hook for P2P networking
  */
 
+import { APP_DB_NAME } from "@/lib/blockchain/network";
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   P2PManager,
@@ -1163,7 +1164,7 @@ export function useP2P() {
           const userId = getCurrentUser()?.id;
           if (!userId) return;
           const db = await new Promise<IDBDatabase>((resolve, reject) => {
-            const req = indexedDB.open('imagination-db');
+            const req = indexedDB.open(APP_DB_NAME);
             req.onsuccess = () => resolve(req.result);
             req.onerror = () => reject(req.error);
           });
@@ -1223,7 +1224,7 @@ export function useP2P() {
             const userId = getCurrentUser()?.id;
             if (!userId) return;
             const db = await new Promise<IDBDatabase>((resolve, reject) => {
-              const req = indexedDB.open('imagination-db');
+              const req = indexedDB.open(APP_DB_NAME);
               req.onsuccess = () => resolve(req.result);
               req.onerror = () => reject(req.error);
             });

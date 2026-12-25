@@ -10,6 +10,7 @@
  * durable record; a localStorage mirror lets the engine check offers
  * synchronously from the first message.
  */
+import { networkScoped } from "@/lib/blockchain/network";
 import { useSyncExternalStore } from "react";
 
 export interface RefusedMediaCoinEntry {
@@ -18,10 +19,10 @@ export interface RefusedMediaCoinEntry {
   refusedAt: number;
 }
 
-const DB_NAME = "swarm-refused-media-coins";
+const DB_NAME = networkScoped("swarm-refused-media-coins");
 const STORE = "refused";
 const DB_VERSION = 1;
-const MIRROR_KEY = "swarm:refused-media-coins:v1";
+const MIRROR_KEY = networkScoped("swarm:refused-media-coins:v1");
 const MAX_ENTRIES = 5000;
 
 type Listener = () => void;

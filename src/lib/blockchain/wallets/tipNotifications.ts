@@ -5,6 +5,7 @@
  * hooking one path. A watermark set on first run keeps old history quiet, and
  * one inbox entry per tip id keeps rescans and replays from repeating it.
  */
+import { NATIVE_ASSET_ID } from "@/lib/blockchain/network";
 import { networkNow } from "@/lib/time/networkClock";
 import type { Notification, User } from "@/types";
 import { get, put } from "@/lib/store";
@@ -40,7 +41,7 @@ async function senderName(userId: string): Promise<string> {
 function tickerOf(tx: SwarmTransaction): string {
   if (isNativeMintMeTip(tx)) return "MINTME";
   if (isNativeEthTip(tx)) return "ETH";
-  if (tx.meta?.assetId === "chain:SWARM") return "SWARM";
+  if (tx.meta?.assetId === NATIVE_ASSET_ID) return "SWARM";
   if (isCustomTokenTip(tx) || isCreatorTokenTip(tx)) return String(tx.meta?.ticker ?? "tokens").slice(0, 16);
   return "";
 }

@@ -1,8 +1,10 @@
+import { networkScoped } from "@/lib/blockchain/network";
 import { useEffect } from "react";
 import { notifySystem } from "@/lib/notifications";
 import { get, put } from "@/lib/store";
 import { getCurrentUser } from "@/lib/auth";
 import { getCreditBalanceRecord } from "@/lib/credits";
+import { isCreditAmount } from "@/lib/creditAmount";
 import type { CreditNotificationPayload } from "@/lib/credits";
 import type { User, CreditTransaction } from "@/types";
 
@@ -47,7 +49,7 @@ function formatAmount(amount: number): string {
 const inFlightTransfers = new Set<string>();
 let applyQueue: Promise<void> = Promise.resolve();
 
-async function handleMeshCreditTransfer(transaction: CreditTransaction): Promise<void> {
+export async function handleMeshCreditTransfer(transaction: CreditTransaction): Promise<void> {
   const currentUser = getCurrentUser();
   if (!currentUser) return;
 
@@ -67,6 +69,8 @@ async function handleMeshCreditTransfer(transaction: CreditTransaction): Promise
 }
 
 async function applyMeshCreditTransfer(transaction: CreditTransaction, currentUserId: string): Promise<void> {
+  // Checked before anything is stored, so a bad amount leaves no trace.
+  if (!isCreditAmount(transaction.amount)) return;
   const currentUser = { id: currentUserId };
 
   // Deduplicate — check if we already have this transaction
@@ -117,7 +121,7 @@ const CreditEventListener = () => {
     // Listen via BroadcastChannel (same-origin tabs)
     let bc: BroadcastChannel | null = null;
     try {
-      bc = new BroadcastChannel("swarm-credit-transfers");
+      bc = new BroadcastChannel(networkScoped("swarm-credit-transfers"));
       bc.onmessage = (event) => {
         const data = event.data;
         if (data?.type === "credit-transfer" && data.transaction) {
@@ -138,7 +142,7 @@ const CreditEventListener = () => {
 
     import("@/lib/p2p/builderMode.standalone-archived").then(({ getStandaloneBuilderMode }) => {
       const bm = getStandaloneBuilderMode();
-      const unsub = bm.onMessage("credits", (_peerId: string, payload: unknown) => {
+      const unsub = bm.onMessage(networkScoped("credits"), (_peerId: string, payload: unknown) => {
         const data = payload as { type?: string; transaction?: CreditTransaction };
         if (data?.type === "credit-transfer" && data.transaction) {
           void handleMeshCreditTransfer(data.transaction);

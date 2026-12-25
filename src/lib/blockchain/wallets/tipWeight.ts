@@ -7,6 +7,7 @@
  * change it in transit. Tips signed before this format carry no weight and read
  * as Hollow. The tier labels the payment's weight; it does not move coin custody.
  */
+import { NATIVE_ASSET_ID } from "@/lib/blockchain/network";
 import type { SwarmCoin, SwarmTransaction } from "../types";
 import type { EngravingTier } from "../engravingTiers";
 import { readSealTier } from "../engravingTiers";
@@ -57,5 +58,5 @@ export function hasValidTipWeight(tx: Pick<SwarmTransaction, "meta">): boolean {
   const weight = tx.meta?.weight;
   if (format === undefined && weight === undefined) return true;
   if (format !== TIP_FORMAT_VERSION || !isTipWeight(weight)) return false;
-  return tx.meta?.assetId === "chain:SWARM";
+  return tx.meta?.assetId === NATIVE_ASSET_ID;
 }

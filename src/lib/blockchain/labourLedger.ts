@@ -19,16 +19,17 @@
  * The Wallet "Payouts" panel reads `getLabourLedger()` /
  * `subscribeLabourLedger()`; everything else stays decoupled.
  */
+import { networkScoped } from "@/lib/blockchain/network";
 import { subscribeScaffold } from '@/lib/uqrc/scaffoldBus';
 import type { CoinFillEvent } from '@/lib/uqrc/scaffoldPorts';
 
-const DB_NAME = 'swarm-labour';
+const DB_NAME = networkScoped('swarm-labour');
 const STORE = 'ledger';
 const VERSION = 1;
 const SAVE_THROTTLE_MS = 2.5 * 60 * 1000;
 const RECENT_CAP = 64;
-const BROADCAST_NAME = 'swarm:labour:fills';
-const MIRROR_KEY = 'swarm-labour:mirror';
+const BROADCAST_NAME = networkScoped('swarm:labour:fills');
+const MIRROR_KEY = networkScoped('swarm-labour:mirror');
 const MIRROR_DEBOUNCE_MS = 1000;
 
 export interface LabourEntry {

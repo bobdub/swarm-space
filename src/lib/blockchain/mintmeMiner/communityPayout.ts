@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "@/lib/blockchain/network";
 import { formatUnits } from "ethers";
 import type { SwarmTransaction } from "../types";
 import { MINTME_COMMUNITY_PAYOUT_TYPE, readCommunityPayout } from "../wallets/nativeMintmeLedger";
@@ -71,7 +72,7 @@ export function buildCommunityPayoutTx(votes: readonly MintMeCommunityVote[], re
     from: INFINITY_VAULTS.mintme, to: INFINITY_VAULTS.mintme,
     amount: Number(formatUnits(plan.peersTotalUnits, 18)),
     timestamp: new Date(0).toISOString(),
-    signature: "", publicKey: "", nonce: round, fee: 0, chainId: "SWARM",
+    signature: "", publicKey: "", nonce: round, fee: 0, chainId: CHAIN_ID,
     meta: {
       currency: "MINTME", actor: INFINITY_ID, round, proposalId, availableUnits,
       recipients: plan.recipients, perPeerUnits: plan.perPeerUnits.toString(),

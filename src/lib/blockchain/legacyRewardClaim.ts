@@ -5,6 +5,7 @@
  * fold them into one claim signed by the member's identity key; peers accept
  * it once per member (see verifyLegacyRewardClaim and SwarmChain).
  */
+import { CHAIN_ID } from "@/lib/blockchain/network";
 import type { SwarmTransaction } from "./types";
 import { LEGACY_CLAIM_MAX, LEGACY_REWARD_CLAIM, blockForbidsLegacyClaims, isSelfIssuedSwarmMint } from "./issuance";
 import { networkNow } from "@/lib/time/networkClock";
@@ -53,7 +54,7 @@ export async function claimLegacyRewards(chain: ClaimChain): Promise<SwarmTransa
     type: LEGACY_REWARD_CLAIM as SwarmTransaction["type"],
     from: me.id, to: me.id, amount: Math.round(amount * 1e8) / 1e8,
     timestamp: new Date(networkNow()).toISOString(), signature: "", publicKey: me.publicKey,
-    nonce: Date.now(), fee: 0, chainId: "SWARM",
+    nonce: Date.now(), fee: 0, chainId: CHAIN_ID,
     meta: { mintIds: taken.map((tx) => tx.id), issuedFrom: taken[0].timestamp, issuedTo: taken[taken.length - 1].timestamp },
   }, privateKey);
   return await chain.adoptOwnLegacyRewardClaim(claim) ? claim : null;

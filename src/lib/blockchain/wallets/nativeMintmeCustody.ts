@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "@/lib/blockchain/network";
 import { type FallbackProvider, verifyMessage } from "ethers";
 import { MINTME_NETWORK } from "./mintmeNetwork";
 import { mintMeFallbackProvider } from "./mintmeRpc";
@@ -22,7 +23,7 @@ export async function verifyNativeMintMeDeposit(
   tx: SwarmTransaction, ledger: readonly SwarmTransaction[] = [], live = false,
 ): Promise<boolean> {
   try {
-    if (tx.fee !== 0 || (tx.chainId ?? "SWARM") !== "SWARM") return false;
+    if (tx.fee !== 0 || (tx.chainId ?? CHAIN_ID) !== CHAIN_ID) return false;
     const units = nativeMintMeUnits(tx);
     const address = String(tx.meta?.custodyAddress ?? "").toLowerCase();
     if (units === null || !/^0x[\da-f]{40}$/.test(address) || tx.publicKey.toLowerCase() !== address) return false;

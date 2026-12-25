@@ -29,6 +29,7 @@
  * confirms it, not instantly.
  */
 
+import { NATIVE_ASSET_ID } from "@/lib/blockchain/network";
 import { networkIso } from "@/lib/time/networkStamp";
 import type { AccountMergedAttestation, Post } from "@/types";
 import type { SwarmTransaction } from "./types";
@@ -282,7 +283,7 @@ async function requireMember() {
 // ── Asset plan ─────────────────────────────────────────────────────────
 
 /** Assets the sweep moves with their own dedicated legs. */
-const DEDICATED_ASSETS = new Set(["credits", "chain:SWARM", "external:MINTME"]);
+const DEDICATED_ASSETS = new Set(["credits", NATIVE_ASSET_ID, "external:MINTME"]);
 const IMPORTED_PREFIX = CUSTOM_TIP_ASSET_PREFIX;
 
 export interface AssetSweepPlan {
@@ -384,7 +385,7 @@ export async function buildAccountSummary(): Promise<MergeAccountSummary> {
     displayName: user.displayName,
     discriminator,
     createdAt: user.createdAt,
-    swarm: balance("chain:SWARM"),
+    swarm: balance(NATIVE_ASSET_ID),
     credits: balance("credits"),
     mintme: balance("external:MINTME"),
     posts: (await authoredPosts(user.id)).length,
@@ -554,10 +555,10 @@ export async function sweepAssetsToMaster(master: MergeIdentityRef, onStep?: (st
   let mintme = 0;
   const assets = await getWalletTipAssets(user.id);
 
-  const swarmAsset = assets.find((a) => a.id === "chain:SWARM");
+  const swarmAsset = assets.find((a) => a.id === NATIVE_ASSET_ID);
   if (swarmAsset && swarmAsset.balance > 0) {
     onStep?.(`Transferring ${swarmAsset.balance} SWARM`);
-    const tx = await sendWalletTip({ recipient: master.userId, assetId: "chain:SWARM", amount: swarmAsset.balance, intent: "transfer", message });
+    const tx = await sendWalletTip({ recipient: master.userId, assetId: NATIVE_ASSET_ID, amount: swarmAsset.balance, intent: "transfer", message });
     if (tx) txs.push(tx);
     swarm = swarmAsset.balance;
   }

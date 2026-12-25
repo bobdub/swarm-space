@@ -1,3 +1,4 @@
+import { CHAIN_ID, NATIVE_ASSET_ID } from "@/lib/blockchain/network";
 import { arrayBufferToBase64, base64ToArrayBuffer, computeUserId } from "@/lib/crypto";
 import type { SwarmTransaction } from "../types";
 import { isNativeMintMeTip } from "./nativeMintmeLedger";
@@ -11,7 +12,7 @@ import { canonicalJsonBytes } from "@/lib/utils/canonicalJson";
 function fields(tx: SwarmTransaction) {
   return {
     id: tx.id, type: tx.type, from: tx.from, to: tx.to, amount: tx.amount,
-    tokenId: tx.tokenId ?? null, chainId: tx.chainId ?? "SWARM",
+    tokenId: tx.tokenId ?? null, chainId: tx.chainId ?? CHAIN_ID,
     timestamp: tx.timestamp, nonce: tx.nonce, fee: tx.fee, meta: tx.meta,
   };
 }
@@ -51,9 +52,9 @@ export async function verifyWalletTip(tx: SwarmTransaction): Promise<boolean> {
     if (!Number.isFinite(tx.amount) || (tx.amount ?? 0) <= 0 || tx.from === tx.to || tx.fee !== 0) return false;
     // Only creator-token tips name a token, and they check it against their asset id.
     const creator = isCreatorTokenTip(tx);
-    if ((tx.tokenId && !creator) || (tx.chainId ?? "SWARM") !== "SWARM") return false;
-    if (tx.meta?.assetId !== "chain:SWARM" && !isNativeMintMeTip(tx) && !isNativeEthTip(tx) && !isCustomTokenTip(tx) && !creator) return false;
-    if (tx.meta?.assetId === "chain:SWARM" && tx.meta?.currency === "MINTME") return false;
+    if ((tx.tokenId && !creator) || (tx.chainId ?? CHAIN_ID) !== CHAIN_ID) return false;
+    if (tx.meta?.assetId !== NATIVE_ASSET_ID && !isNativeMintMeTip(tx) && !isNativeEthTip(tx) && !isCustomTokenTip(tx) && !creator) return false;
+    if (tx.meta?.assetId === NATIVE_ASSET_ID && tx.meta?.currency === "MINTME") return false;
     // The weight is inside the signed meta; format 2 must name a known tier and only SWARM carries one.
     if (!hasValidTipWeight(tx)) return false;
     if ((!/^[a-f0-9]{16}$/.test(tx.to) && tx.to !== INFINITY_GIFT_VAULT) || !tx.id || tx.id.length > 128 || !Number.isSafeInteger(tx.nonce)) return false;
@@ -90,7 +91,7 @@ export async function verifyLedgerSignature(tx: SwarmTransaction): Promise<boole
 export async function verifyPoolDonation(tx: SwarmTransaction): Promise<boolean> {
   if (tx.type !== "pool_donate" || tx.to !== "community-pool" || !tx.from || tx.from === "system") return false;
   if (!Number.isFinite(tx.amount) || (tx.amount ?? 0) <= 0 || tx.fee !== 0) return false;
-  if (tx.tokenId || (tx.chainId ?? "SWARM") !== "SWARM") return false;
+  if (tx.tokenId || (tx.chainId ?? CHAIN_ID) !== CHAIN_ID) return false;
   if (!tx.id || tx.id.length > 128 || !Number.isSafeInteger(tx.nonce) || !Number.isFinite(Date.parse(tx.timestamp))) return false;
   return verifyLedgerSignature(tx);
 }
@@ -103,7 +104,7 @@ export async function verifyPoolDonation(tx: SwarmTransaction): Promise<boolean>
 export async function verifySwarmTransfer(tx: SwarmTransaction): Promise<boolean> {
   if (tx.type !== "token_transfer" || !tx.from || tx.from === "system" || !tx.to || tx.from === tx.to) return false;
   if (!Number.isFinite(tx.amount) || (tx.amount ?? 0) <= 0 || !Number.isFinite(tx.fee) || tx.fee < 0) return false;
-  if (tx.tokenId || (tx.chainId ?? "SWARM") !== "SWARM") return false;
+  if (tx.tokenId || (tx.chainId ?? CHAIN_ID) !== CHAIN_ID) return false;
   if (!tx.id || tx.id.length > 128 || !Number.isSafeInteger(tx.nonce) || !Number.isFinite(Date.parse(tx.timestamp))) return false;
   return verifyLedgerSignature(tx);
 }
@@ -137,7 +138,7 @@ export async function verifyLegacyRewardClaim(tx: SwarmTransaction): Promise<boo
   const { LEGACY_CLAIM_MAX, isLegacyRewardClaim } = await import("../issuance");
   if (!isLegacyRewardClaim(tx) || !tx.from || tx.from !== tx.to || tx.from === "system") return false;
   if (!Number.isFinite(tx.amount) || (tx.amount ?? 0) <= 0 || (tx.amount ?? 0) > LEGACY_CLAIM_MAX + 1e-9 || tx.fee !== 0) return false;
-  if (tx.tokenId || (tx.chainId ?? "SWARM") !== "SWARM") return false;
+  if (tx.tokenId || (tx.chainId ?? CHAIN_ID) !== CHAIN_ID) return false;
   if (!tx.id || tx.id.length > 128 || !Number.isSafeInteger(tx.nonce) || !Number.isFinite(Date.parse(tx.timestamp))) return false;
   const ids = tx.meta?.mintIds;
   if (!Array.isArray(ids) || ids.length === 0 || ids.length > 10_000 || !ids.every((id) => typeof id === "string" && id.length <= 128)) return false;

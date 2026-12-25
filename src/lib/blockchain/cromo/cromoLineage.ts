@@ -11,6 +11,7 @@
  * created afterwards carry that epoch as `lineage`. Lineage labels a coin; it
  * never moves custody, balances or supply.
  */
+import { networkScoped } from "@/lib/blockchain/network";
 import type { CromoHealth, BraidedCromo } from "./cromoBraider.standalone";
 import { PHASE_DELTA_LIMIT } from "./cromoBraider.standalone";
 
@@ -29,7 +30,7 @@ export interface CromoLineage {
   blockIndex: number;
 }
 
-export const CROMO_LINEAGE_KEY = "swarm-cromo-lineage-v1";
+export const CROMO_LINEAGE_KEY = networkScoped("swarm-cromo-lineage-v1");
 export const CROMO_LINEAGE_EVENT = "cromo-lineage-updated";
 
 /** Newest anchorable braid: healthy before mutated, unhealthy never, out-of-phase never. */

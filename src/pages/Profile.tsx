@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { User, Post, Project } from "@/types";
 import { getAll, get, put, type Manifest as StoredManifest } from "@/lib/store";
+import { parseWebLink } from "@/lib/utils/webLink";
 import { useAuth } from "@/hooks/useAuth";
 import { useQEntanglement } from "@/hooks/useQEntanglement";
 import { ProfileEditor } from "@/components/ProfileEditor";
@@ -961,6 +962,7 @@ const Profile = () => {
 
   const joinedDate = user.meta?.createdAt || user.profile?.stats?.joinedAt;
   const memberSince = joinedDate ? formatDistanceToNow(new Date(joinedDate), { addSuffix: true }) : "Recently";
+  const website = parseWebLink(user.profile?.website);
   return (
     <div className="min-h-screen text-foreground">
       <main className="relative flex-1 overflow-hidden">
@@ -1091,15 +1093,15 @@ const Profile = () => {
                       <span>{user.profile.location}</span>
                     </div>
                   )}
-                  {user.profile?.website && (
+                  {website && (
                     <a
-                      href={user.profile.website}
+                      href={website.href}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="flex items-center gap-2 hover:text-foreground transition-colors"
                     >
                       <Link2 className="h-4 w-4" />
-                      <span>{new URL(user.profile.website).hostname}</span>
+                      <span>{website.hostname}</span>
                     </a>
                   )}
                 </div>

@@ -9,11 +9,12 @@
  * them on Wallet > Chain. Adding stores the coin in `deployedCoins`, which is
  * what the Network Chains list and the wallet's network picker read.
  */
+import { networkScoped } from "@/lib/blockchain/network";
 import { base64ToArrayBuffer, computeUserId } from "@/lib/crypto";
 import { canonical } from "./cellChain/roster";
 import type { DeployedCoin } from "./types";
 
-export const COIN_SHARE_CHANNEL = "coin-chain-share";
+export const COIN_SHARE_CHANNEL = networkScoped("coin-chain-share");
 const OFFERS_PREFIX = "coin-chain-offers-v1:";
 const MAX_OFFERS = 50;
 const FUTURE_LIMIT_MS = 5 * 60 * 1000;
@@ -73,7 +74,7 @@ function cardOf(coin: DeployedCoin): SharedCoinCard {
 }
 
 function signedText(coin: SharedCoinCard, sharerName: string, at: number, publicKey: string): string {
-  return canonical({ v: 1, type: "coin-chain-share", coin, sharerName, at, publicKey });
+  return canonical({ v: 1, type: networkScoped("coin-chain-share"), coin, sharerName, at, publicKey });
 }
 
 export async function signCoinShare(coin: DeployedCoin, sharerName: string, signer: ShareSigner, at = Date.now()): Promise<CoinShareMessage> {

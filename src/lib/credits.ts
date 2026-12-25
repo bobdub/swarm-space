@@ -1,4 +1,5 @@
 // Credits system implementation
+import { networkScoped } from "@/lib/blockchain/network";
 import { networkNow } from "@/lib/time/networkClock";
 import { epochDay, networkIso } from "@/lib/time/networkStamp";
 import { get, put, getAll } from "./store";
@@ -933,7 +934,7 @@ function broadcastCreditTransferToMesh(transaction: CreditTransaction): void {
     import("@/lib/p2p/builderMode.standalone-archived").then(({ getStandaloneBuilderMode }) => {
       const bm = getStandaloneBuilderMode();
       if (bm.getPhase() === "online") {
-        bm.broadcast("credits", payload);
+        bm.broadcast(networkScoped("credits"), payload);
         console.log("[credits] Broadcast transfer via Builder Mode");
       }
     }).catch(() => {});
@@ -941,7 +942,7 @@ function broadcastCreditTransferToMesh(transaction: CreditTransaction): void {
 
   // Also use BroadcastChannel for same-origin tabs
   try {
-    const bc = new BroadcastChannel("swarm-credit-transfers");
+    const bc = new BroadcastChannel(networkScoped("swarm-credit-transfers"));
     bc.postMessage(payload);
     bc.close();
   } catch {}

@@ -6,6 +6,7 @@
  * them. A peer who connects asks for the ones it lacks by listing the ids it
  * holds, so neither the maker nor the first receiver need still be there.
  */
+import { networkScoped } from "@/lib/blockchain/network";
 import { getCurrentUser } from '@/lib/auth';
 import { getSwarmChain } from '@/lib/blockchain/chain';
 import { roarForNotification } from '@/lib/notificationRoar';
@@ -17,8 +18,8 @@ import { dropLostClaims, settleAirdrops } from './holdActions';
 import { acceptRecords, attachHoldGossip, getCampaign, getHoldRecord, hydrateHolds, listHoldRecords, notifyHolds, removeRecords } from './holdStore';
 import type { AnyCampaign, HoldRecord } from './records';
 
-export const HOLD_CHANNEL = 'token-holds';
-export const HOLD_REQUEST = 'token-holds:sync-request';
+export const HOLD_CHANNEL = networkScoped('token-holds');
+export const HOLD_REQUEST = networkScoped('token-holds:sync-request');
 const TICK_MS = 30_000;
 /** Peers are asked again now and then, for a record that was lost on the way. */
 const ASK_EVERY_MS = 5 * 60_000;

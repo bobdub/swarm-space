@@ -1,6 +1,7 @@
 /** Direct MintMe ⇄ native wallet, no MetaMask: the user's own cold key
  * receives from any MintMe wallet and signs withdrawals; the network holds no key.
  */
+import { CHAIN_ID } from "@/lib/blockchain/network";
 import { networkNow } from "@/lib/time/networkClock";
 import { getAddress, isAddress } from "ethers";
 import { getSwarmChain } from "../chain";
@@ -42,7 +43,7 @@ export async function syncNativeMintMeDeposits(userId: string): Promise<number> 
   const at = networkNow();
   const tx: SwarmTransaction = {
     id: `mintme-sync:${address}:${cumulative}`, type: "external_deposit", from: address, to: userId,
-    amount: mintMeAmount(credit), chainId: "SWARM", timestamp: new Date(at).toISOString(),
+    amount: mintMeAmount(credit), chainId: CHAIN_ID, timestamp: new Date(at).toISOString(),
     publicKey: address, signature: await wallet.signMessage(mintMeSyncMessage(userId, address, cumulative, credit)),
     nonce: Date.now(), fee: 0,
     meta: { currency: "MINTME", custody: NATIVE_MINTME_CUSTODY, custodyAddress: address, mode: "sync",
@@ -81,7 +82,7 @@ export async function withdrawNativeMintMe(p: { userId: string; to: string; amou
     const at = networkNow();
     const tx: SwarmTransaction = {
       id: `mintme-withdraw:${hash}`, type: "external_withdraw", from: p.userId, to: to.toLowerCase(),
-      amount: mintMeAmount(units), chainId: "SWARM", timestamp: new Date(at).toISOString(),
+      amount: mintMeAmount(units), chainId: CHAIN_ID, timestamp: new Date(at).toISOString(),
       publicKey: address.toLowerCase(),
       signature: await wallet.signMessage(mintMeWithdrawMessage(p.userId, address, hash, units)),
       nonce: Date.now(), fee: 0,

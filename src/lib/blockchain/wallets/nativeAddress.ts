@@ -1,3 +1,4 @@
+import { networkScoped } from "@/lib/blockchain/network";
 import { getAll, get, put } from "@/lib/store";
 import type { User } from "@/types";
 import type { Connection } from "@/lib/connections";
@@ -48,7 +49,7 @@ export async function resolveNativeWalletRecipient(address: string): Promise<Use
     if (peer.userId && await matches(peer.userId)) return hydrateNativeWalletPeer({ ...peer, userId: peer.userId });
   }
   let localUserId: string | undefined;
-  try { localUserId = JSON.parse(localStorage.getItem("me") || "null")?.id; } catch { /* no local identity */ }
+  try { localUserId = JSON.parse(localStorage.getItem(networkScoped("me")) || "null")?.id; } catch { /* no local identity */ }
   if (localUserId) {
     const connections = await getAll<Connection>("connections");
     for (const connection of connections) {

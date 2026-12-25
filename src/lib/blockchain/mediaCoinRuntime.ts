@@ -21,6 +21,7 @@
  *
  * Content identity is the merkleRoot, never the coinId.
  */
+import { networkScoped } from "@/lib/blockchain/network";
 import {
   getMediaCoinEngine,
   getActiveMediaCoinEngine,
@@ -68,9 +69,9 @@ interface PendingLaunch {
   supporter?: { id: string; name?: string };
 }
 
-const PENDING_KEY = "media-coin-pending-launches-v2";
+const PENDING_KEY = networkScoped("media-coin-pending-launches-v2");
 /** Pre-courier launch queue (whole-coin bursts with torrent back-fill); retired. */
-const LEGACY_PENDING_KEY = "media-coin-pending-launches";
+const LEGACY_PENDING_KEY = networkScoped("media-coin-pending-launches");
 /** Coins launched this session, so a queued launch is sent once. */
 const launched = new Set<string>();
 

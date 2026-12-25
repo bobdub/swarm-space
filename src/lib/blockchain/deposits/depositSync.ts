@@ -6,8 +6,10 @@
  * top-ups) waits until the deposit log has been shared with at least one peer;
  * until then that portion shows as "Pending sync".
  */
-const KEY = "swarm-deposit-synced";
-export const DEPOSIT_SYNC_EVENT = "swarm-deposit-synced";
+import { networkScoped } from "@/lib/blockchain/network";
+
+const KEY = networkScoped("swarm-deposit-synced");
+export const DEPOSIT_SYNC_EVENT = networkScoped("swarm-deposit-synced");
 
 function readSynced(): Set<string> {
   try { return new Set(JSON.parse(localStorage.getItem(KEY) || "[]") as string[]); } catch { return new Set(); }

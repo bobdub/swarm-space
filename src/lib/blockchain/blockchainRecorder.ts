@@ -9,6 +9,7 @@ import { networkIso } from "@/lib/time/networkStamp";
 import { getSwarmChain } from "./chain";
 import type { SwarmTransaction, TransactionType, NFTMetadata, NFTAttribute } from "./types";
 import { getCurrentUser } from "../auth";
+import { signAsMember } from "./memberSignature";
 import { getActiveChain } from "./multiChainManager";
 import { generateTokenId } from "./crypto";
 import { saveNFT } from "./storage";
@@ -37,14 +38,14 @@ export async function recordToBlockchain(params: BlockchainActionParams): Promis
   const activeChain = getActiveChain();
   const chainId = params.chainId || activeChain.chainId;
 
-  const transaction: SwarmTransaction = {
+  const transaction = await signAsMember({
     id: crypto.randomUUID(),
     type: params.type,
     from: params.userId,
     to: "swarm-network",
     amount: params.amount || 0,
     timestamp: networkIso(),
-    signature: `sig-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+    signature: "",
     publicKey: user.id,
     nonce: Date.now(),
     fee: 0,
@@ -54,7 +55,7 @@ export async function recordToBlockchain(params: BlockchainActionParams): Promis
       chainId,
       chainTicker: activeChain.ticker,
     },
-  };
+  });
 
   chain.addTransaction(transaction);
 
@@ -129,7 +130,7 @@ export async function recordPostToBlockchain(postId: string, userId: string, con
   const chain = getSwarmChain();
   await chain.whenReady();
 
-  const transaction: SwarmTransaction = {
+  const transaction = await signAsMember({
     id: crypto.randomUUID(),
     type: "nft_mint",
     from: userId,
@@ -138,7 +139,7 @@ export async function recordPostToBlockchain(postId: string, userId: string, con
     tokenId,
     nftData: nft,
     timestamp: networkIso(),
-    signature: `sig-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+    signature: "",
     publicKey: userId,
     nonce: Date.now(),
     fee: 0,
@@ -152,7 +153,7 @@ export async function recordPostToBlockchain(postId: string, userId: string, con
       chainTicker: activeChain.ticker,
       timestamp: networkIso(),
     },
-  };
+  });
 
   chain.addTransaction(transaction);
 

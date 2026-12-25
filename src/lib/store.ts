@@ -1,6 +1,6 @@
+import { APP_DB_NAME } from "@/lib/blockchain/network";
 // IndexedDB wrapper for local storage
 
-const DB_NAME = "imagination-db";
 const DB_VERSION = 29;
 
 
@@ -45,7 +45,7 @@ export async function openDB(): Promise<IDBDatabase> {
   if (dbReadyPromise) return dbReadyPromise;
 
   dbReadyPromise = new Promise<IDBDatabase>((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    const req = indexedDB.open(APP_DB_NAME, DB_VERSION);
 
     req.onerror = () => {
       const error = req.error;

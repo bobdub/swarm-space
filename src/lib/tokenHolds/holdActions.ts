@@ -9,6 +9,7 @@
  *
  * All of it needs an open link to a peer, so what is claimed is seen.
  */
+import { CHAIN_ID } from "@/lib/blockchain/network";
 import { getCachedPrivateKey, getCurrentUser } from '@/lib/auth';
 import { getSwarmChain } from '@/lib/blockchain/chain';
 import type { SwarmTransaction } from '@/lib/blockchain/types';
@@ -86,7 +87,7 @@ async function payOut(p: {
   assetMeta: Record<string, unknown>; tokenId?: string;
 }): Promise<SwarmTransaction> {
   const tx = await signWalletTip({
-    id: p.id, type: 'wallet_tip', from: p.hold.id, to: p.to, amount: p.amount, chainId: 'SWARM', tokenId: p.tokenId,
+    id: p.id, type: 'wallet_tip', from: p.hold.id, to: p.to, amount: p.amount, chainId: CHAIN_ID, tokenId: p.tokenId,
     timestamp: networkIso(), nonce: p.nonce, fee: 0, signature: '', publicKey: p.hold.publicKey,
     meta: {
       ...p.assetMeta, intent: 'transfer', message: p.message ?? null, holdStep: p.step, holdRef: p.ref,

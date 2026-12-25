@@ -7,6 +7,7 @@
  * so the lifetime total credited equals the figure the mining displays show
  * and nothing is lost to a reload or a missed tick.
  */
+import { networkScoped } from "@/lib/blockchain/network";
 import type { MiningStats } from "@/lib/p2p/swarmMesh.standalone";
 import { meshWorkUnits, serviceUnits } from "./miningSummary";
 
@@ -20,7 +21,7 @@ export interface MiningPayout {
   serviceUnits: number;
 }
 
-const KEY_PREFIX = "swarm-mining-paid:";
+const KEY_PREFIX = networkScoped("swarm-mining-paid:");
 
 function readMark(userId: string): PaidMark | null {
   try {

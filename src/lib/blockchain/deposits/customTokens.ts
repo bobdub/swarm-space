@@ -1,4 +1,5 @@
 /** Native custom-token inventory, historical ledger reads and cold-key withdrawals. */
+import { CHAIN_ID } from "@/lib/blockchain/network";
 import { networkNow } from "@/lib/time/networkClock";
 import { isDepositSynced, markDepositsSynced, connectedPeerCount } from "./depositSync";
 import { getSwarmChain } from "../chain";
@@ -197,7 +198,7 @@ export function syncCustomTokenDeposits(userId: string, tokenRefOrAddress: strin
     const at = networkNow();
     const tx: SwarmTransaction = {
       id: `token-sync:${ref}:${address}:${cumulative}`, type: "external_deposit", from: address, to: userId,
-      amount, chainId: "SWARM", timestamp: new Date(at).toISOString(), publicKey: address, nonce: Date.now(), fee: 0,
+      amount, chainId: CHAIN_ID, timestamp: new Date(at).toISOString(), publicKey: address, nonce: Date.now(), fee: 0,
       signature: await wallet.signMessage(customTokenSyncMessage(userId, address, ref, token.decimals, cumulative, units)),
       meta: { currency: tokenCurrency(ref), custody: CUSTOM_TOKEN_CUSTODY, custodyAddress: address,
         address, contract, symbol: token.symbol, decimals: token.decimals,

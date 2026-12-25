@@ -12,6 +12,7 @@
  * fully-booted mesh.
  */
 
+import { networkScoped } from "@/lib/blockchain/network";
 import type { Post } from '@/types';
 import type { UserMeta } from '@/lib/auth';
 import { get } from '@/lib/store';
@@ -98,7 +99,7 @@ export function startContentLookupResponder(): void {
       let peerId: string | null = null;
       let handle: string | null = null;
       try {
-        const raw = localStorage.getItem('me');
+        const raw = localStorage.getItem(networkScoped('me'));
         if (raw) {
           const me = JSON.parse(raw) as UserMeta;
           handle = me.username ?? me.displayName ?? null;

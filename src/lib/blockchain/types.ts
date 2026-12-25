@@ -1,9 +1,13 @@
 // Swarm-Space Blockchain Core Types
 
+import { NETWORK } from "@/lib/blockchain/network";
+
 export interface SwarmBlock {
   index: number;
   timestamp: string;
   transactions: SwarmTransaction[];
+  /** On the genesis of every chain except SWARM: which chain this is. */
+  network?: { chainId: string; name: string; ticker: string; salt?: string };
   previousHash: string;
   hash: string;
   nonce: number;
@@ -92,7 +96,7 @@ export interface SwarmTransaction {
   nonce: number;
   fee: number;
   meta?: Record<string, unknown>;
-  /** Which blockchain this transaction belongs to. Defaults to "SWARM" (main chain). */
+  /** Which blockchain this transaction belongs to. Defaults to this build's own chain. */
   chainId?: string;
 }
 
@@ -200,8 +204,8 @@ export interface CrossChainBridge {
 }
 
 export interface BlockchainConfig {
-  name: "Swarm-Space";
-  ticker: "SWARM";
+  name: string;
+  ticker: string;
   decimals: 18;
   blockTime: number;
   difficulty: number;
@@ -577,15 +581,15 @@ export interface WrappedReflectionPayload {
 }
 
 export const SWARM_CONFIG: BlockchainConfig = {
-  name: "Swarm-Space",
-  ticker: "SWARM",
+  name: NETWORK.name,
+  ticker: NETWORK.ticker,
   decimals: 18,
   blockTime: 30000, // 30 seconds
   difficulty: 4,
   miningReward: 50,
   halvingInterval: 210000,
   maxSupply: 21000000,
-  genesisTimestamp: '2025-01-01T00:00:00.000Z',
+  genesisTimestamp: NETWORK.genesisTimestamp,
 };
 
 

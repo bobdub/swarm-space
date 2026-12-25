@@ -16,6 +16,7 @@
  * turns it on; it is saved per account and the session follows it for the
  * life of the app.
  */
+import { networkScoped } from "@/lib/blockchain/network";
 import { getSessionSnapshot, subscribeSession } from "@/lib/session/sessionStore";
 import type { DeployedCoin } from "./types";
 import type { CellChain } from "./cellChain/cellChain";
@@ -132,9 +133,9 @@ export async function getCoinChainStats(coinId: string, userId: string): Promise
 // ── The session ──────────────────────────────────────────────────────
 
 /** Coin chain sessions run over the SWARM Mesh, where the peers who add a shared chain already are. */
-export const COIN_CHAIN_CHANNEL = "coin-chain";
+export const COIN_CHAIN_CHANNEL = networkScoped("coin-chain");
 /** Helpers ask the deployer to put them on the roster over this channel. */
-export const COIN_JOIN_CHANNEL = "coin-chain-join";
+export const COIN_JOIN_CHANNEL = networkScoped("coin-chain-join");
 const JOIN_RETRY_MS = 30_000;
 
 let session: CellSession | null = null;
@@ -173,7 +174,7 @@ export interface CoinJoinRequest {
 }
 
 function joinText(coinId: string, userId: string, at: number, publicKey: string): string {
-  return canonical({ v: 1, type: "coin-chain-join", coinId, userId, at, publicKey });
+  return canonical({ v: 1, type: networkScoped("coin-chain-join"), coinId, userId, at, publicKey });
 }
 
 export async function signCoinJoin(coinId: string, signer: TextSigner, at = Date.now()): Promise<CoinJoinRequest> {

@@ -8,6 +8,7 @@
  * Storage: its own IndexedDB database (`swarm-burn-vault`) is the durable
  * record; a localStorage mirror lets the mesh check synchronously.
  */
+import { networkScoped } from "@/lib/blockchain/network";
 import { useSyncExternalStore } from "react";
 
 /** Vault address burned coins are transferred into; never spendable again. */
@@ -25,9 +26,9 @@ export interface BurnedContentEntry {
   burnedAt: number;
 }
 
-const DB_NAME = "swarm-burn-vault";
+const DB_NAME = networkScoped("swarm-burn-vault");
 const STORE = "burned";
-const MIRROR_KEY = "swarm:burn-vault:v1";
+const MIRROR_KEY = networkScoped("swarm:burn-vault:v1");
 const MAX_ENTRIES = 5000;
 
 type Listener = () => void;

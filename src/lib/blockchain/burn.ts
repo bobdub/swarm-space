@@ -1,11 +1,12 @@
 // Daily token burn for quantum metrics
+import { networkScoped } from "@/lib/blockchain/network";
 import { epochDay } from "@/lib/time/networkStamp";
 import { burnSwarm } from "./token";
 import { getCreditBalance, getCreditBalanceRecord } from "../credits";
 import { put } from "../store";
 import { CREDIT_REWARDS } from "../credits";
 
-const BURN_STORAGE_KEY = "swarm:last-burn-date";
+const BURN_STORAGE_KEY = networkScoped("swarm:last-burn-date");
 
 function getLastBurnDate(): string | null {
   if (typeof window === "undefined") return null;

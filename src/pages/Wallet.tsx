@@ -1,3 +1,4 @@
+import { CHAIN_ID, IS_SWARM, NETWORK } from "@/lib/blockchain/network";
 import { useState, useEffect, useRef } from "react";
 import { WalletLockControl } from "@/components/wallet/WalletLockControl";
 import { TopNavigationBar } from "@/components/TopNavigationBar";
@@ -292,11 +293,11 @@ export default function Wallet() {
       const nftChainMap = new Map<string, string>();
       for (const tx of allTxs) {
         if (tx.tokenId && (tx.type === "nft_mint")) {
-          nftChainMap.set(tx.tokenId, tx.chainId || "SWARM");
+          nftChainMap.set(tx.tokenId, tx.chainId || CHAIN_ID);
         }
       }
       const filteredNfts = allNfts.filter(nft => {
-        const nftChain = nftChainMap.get(nft.tokenId) || "SWARM";
+        const nftChain = nftChainMap.get(nft.tokenId) || CHAIN_ID;
         return nftChain === chain.chainId;
       });
       setNfts(filteredNfts);
@@ -405,6 +406,12 @@ export default function Wallet() {
             <WalletIcon className="h-10 w-10 text-primary hidden sm:block" />
           </div>
         </div>
+        {!IS_SWARM && (
+          <p role="note" className="mb-4 rounded-md border border-primary/40 bg-primary/10 px-3 py-2 text-sm">
+            You're on {NETWORK.name} ({NETWORK.ticker}), a separate chain. Amounts this page calls SWARM are {NETWORK.ticker} and
+            can't be spent on Swarm-Space.
+          </p>
+        )}
 
         <NativeWalletAddress userId={user?.id ?? ""} network={assetNetwork} />
 

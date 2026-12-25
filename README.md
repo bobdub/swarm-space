@@ -119,6 +119,10 @@ Open [http://localhost:8080](http://localhost:8080).
 
 To test the mesh locally without the throttled shared PeerJS Cloud, run `bun run dev:mesh` instead: it starts a local PeerServer on port 9000 and points the dev server at it. See [ops/PEERJS.md](ops/PEERJS.md#0-local-peerserver-for-development-and-ci).
 
+### Which Chain You're On
+
+A build runs the test chain, **Dev-Space (DEV)**, unless it is told otherwise, so local work never touches real SWARM history. The official addresses always run **Swarm-Space (SWARM)**. To launch your own network, set `VITE_CHAIN_ID`, `VITE_CHAIN_NAME` and `VITE_CHAIN_TICKER` (see `.env.example`). Chains share the social mesh but refuse each other's blocks, transfers and Credits.
+
 ### First-Time Setup
 
 1. Create an account and choose a recovery phrase.

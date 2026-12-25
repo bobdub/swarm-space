@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
@@ -6,6 +6,8 @@ import { nodePolyfills } from 'vite-plugin-node-polyfills';
 import { execSync } from "child_process";
 import { readFileSync } from "fs";
 import type { Plugin } from "vite";
+import { resolveNetwork } from "./src/lib/blockchain/networkIdentity";
+import { contentSecurityPolicyPlugin } from "./build/contentSecurityPolicy";
 
 // Release stamp: peers swap { release, id } over the mesh and compare the
 // release counter to learn that a newer version exists
@@ -33,6 +35,17 @@ const APP_RELEASE = readRelease();
 
 const APP_BUILD = { release: APP_RELEASE, id: resolveBuildId(APP_RELEASE) };
 
+/** Stop a build whose chain settings are unusable, instead of shipping a page that can't start. */
+function chainSettingsPlugin(): Plugin {
+  return {
+    name: "swarm-chain-settings",
+    config(_config, { mode }) {
+      const network = resolveNetwork(loadEnv(mode, __dirname, "VITE_"));
+      console.log(`[chain] ${network.name} (${network.chainId}); official addresses always run SWARM`);
+    },
+  };
+}
+
 function buildStampPlugin(): Plugin {
   return {
     name: "swarm-build-stamp",
@@ -55,7 +68,9 @@ export default defineConfig(({ mode }) => ({
   },
   plugins: [
     react(),
+    chainSettingsPlugin(),
     buildStampPlugin(),
+    contentSecurityPolicyPlugin(),
     mode === "development" && componentTagger(),
     nodePolyfills({
       // Enable polyfills for specific modules

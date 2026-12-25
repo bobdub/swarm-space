@@ -1,3 +1,4 @@
+import { networkScoped } from "@/lib/blockchain/network";
 import { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -37,7 +38,7 @@ interface DiagReport {
   errors: string[];
 }
 
-const LS_KEYS = ["me", "__swarm_chain_snapshot", "__swarm_chain_snapshot_prev", "p2p-connection-state"];
+const LS_KEYS = [networkScoped("me"), networkScoped("__swarm_chain_snapshot"), networkScoped("__swarm_chain_snapshot_prev"), "p2p-connection-state"];
 
 const STORES = [
   "users",

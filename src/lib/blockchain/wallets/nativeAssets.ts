@@ -1,3 +1,4 @@
+import { NETWORK } from "@/lib/blockchain/network";
 import { positiveBalanceAssets, type OwnedAsset } from "./ownedAssets";
 import type { ProfileTokenHolding } from "../profileTokenBalance";
 import { customTokenNetwork, customTokenRef, type CustomToken } from "../deposits/customTokens";
@@ -36,7 +37,7 @@ export function nativeWalletAssets(snapshot: NativeAssetSnapshot): NativeAsset[]
 
 function buildAssets(snapshot: NativeAssetSnapshot): NativeAsset[] {
   return [
-    { id: "SWARM", label: "SWARM", symbol: "SWARM", kind: "swarm", amount: snapshot.swarm, available: snapshot.swarm },
+    { id: "SWARM", label: NETWORK.ticker, symbol: NETWORK.ticker, kind: "swarm", amount: snapshot.swarm, available: snapshot.swarm },
     { id: "CREDIT", label: "Credits", symbol: "Credits", kind: "credits", amount: snapshot.credits, available: snapshot.credits },
     { id: "MINTME", label: "MintMe", symbol: "MINTME", kind: "external", amount: snapshot.mintme, available: snapshot.mintme },
     { id: "ETH", label: "ETH", symbol: "ETH", kind: "external", amount: snapshot.eth, available: snapshot.eth },
