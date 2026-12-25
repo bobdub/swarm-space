@@ -144,7 +144,7 @@ describe('Dragon-Master', () => {
   it('settles two claims made at once: the earlier one, on every device', () => {
     const a = join('peer-a');
     const b = join('peer-b');
-    const claim = (dm: string, since: number): GameState => ({ id: '', term: 1, rev: 0, dm, since, phase: 'waiting', places: {}, shares: {}, dangers: {} });
+    const claim = (dm: string, since: number): GameState => ({ id: '', term: 1, rev: 0, dm, since, phase: 'waiting', endedAt: 0, places: {}, shares: {}, dangers: {} });
     a.receive('peer-c', { t: 'me', player: { character: hero('C'), spawn: FAR } });
     b.receive('peer-c', { t: 'me', player: { character: hero('C'), spawn: FAR } });
     a.receive('peer-b', { t: 'game', game: claim('peer-b', 20) });
@@ -317,7 +317,8 @@ describe('the story of a game', () => {
       '🎒 Earned along the way\n• Bo: 23 Gold (faced 1 danger)\n• Cy: nothing this time',
     ].join('\n\n'));
     expect(a.end()).toBeNull();
-    // The next game starts empty, but for an opening told since.
+    // The next game starts empty, but for an opening told since, however far the log has moved on.
+    for (let i = 0; i < 250; i += 1) { clock += 1; a.roll(6, 3); }
     clock += 1;
     a.narrate('A new day.');
     a.start();
@@ -338,6 +339,29 @@ describe('the story of a game', () => {
     expect(b.getView().tale).toHaveLength(whole.length);
     // Every message stays under what the mesh relays.
     for (const { message } of sent) expect(new TextEncoder().encode(JSON.stringify(message)).length).toBeLessThan(48 * 1024);
+  });
+});
+
+describe('a story at its longest', () => {
+  it('still reaches a player who missed one line but not the next', () => {
+    const a = join('peer-a', 'Asha');
+    const b = join('peer-b', 'Bo');
+    a.claimDm();
+    a.start();
+    const tell = () => { clock += 1; a.narrate('x'.repeat(1000)); };
+    for (let i = 0; i < 130; i += 1) tell();
+    room.delete('peer-b');
+    tell();
+    room.set('peer-b', b);
+    tell();
+    const ids = (t: RoleplayTable) => t.getView().tale.map((e) => e.id);
+    expect(ids(b)).toHaveLength(ids(a).length);
+    expect(ids(b)).not.toEqual(ids(a));
+    b.beat();
+    expect(ids(b)).toEqual(ids(a));
+    sent.length = 0;
+    a.beat(); b.beat();
+    expect(sent.filter((s) => s.message.t === 'tale')).toEqual([]);
   });
 });
 

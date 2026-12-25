@@ -89,6 +89,13 @@ export function newestPage(entries: readonly LogEntry[]): readonly LogEntry[] {
   return entries.slice(first);
 }
 
+/** Short enough for every heartbeat, and different when two devices hold different lines of a story. */
+export function taleMark(tale: readonly TaleEntry[]): number {
+  let mark = 0x811c9dc5;
+  for (const char of tale.map((e) => e.id).sort().join(' ')) mark = Math.imul(mark ^ char.charCodeAt(0), 0x01000193) >>> 0;
+  return mark;
+}
+
 /** The story in parts small enough to send; always at least one, so a game without a story still travels. */
 export function talePages(tale: readonly TaleEntry[]): TaleEntry[][] {
   const pages: TaleEntry[][] = [[]];

@@ -24,7 +24,7 @@ import { rollUpTo, type Die } from './dice';
 import { distance, landingPlace, PIECE_GAP, readPlace, type Place } from './globe';
 import { isTale, MAX_STORY_LENGTH, mergeEntries, readEntry, readText, type LogEntry, type NewEntry, type TaleEntry } from './log';
 import {
-  gamePostText, joinTales, keepSave, MAX_PEOPLE, MAX_SAVES, newestPage, readPlaces, readSave, readSaves, readShares, readTale, talePages, wantsSave,
+  gamePostText, joinTales, keepSave, MAX_PEOPLE, MAX_SAVES, newestPage, readPlaces, readSave, readSaves, readShares, readTale, taleMark, talePages, wantsSave,
   type SavedGame, type Shares,
 } from './savedGame';
 import { readFind, readSquare, rollSquare, sameSquare, squareOf, type Find, type Square } from './squares';
@@ -49,6 +49,8 @@ export interface GameState {
   /** When the DM took the seat. */
   since: number;
   phase: Phase;
+  /** When the last game ended, or 0. */
+  endedAt: number;
   /** Pieces the DM has moved, by peer id. */
   places: Record<string, Place>;
   /** What each player has found and faced in this game, by peer id. */
@@ -96,6 +98,7 @@ function readGame(raw: unknown): GameState | null {
   if (g.phase !== 'waiting' && g.phase !== 'live' && g.phase !== 'ended') return null;
   return {
     id: readText(g.id, 260), term: g.term as number, rev: g.rev as number, dm, since: g.since as number, phase: g.phase,
+    endedAt: Number.isFinite(g.endedAt) ? g.endedAt as number : 0,
     places: readPlaces(g.places), shares: readShares(g.shares), dangers: readDangers(g.dangers),
   };
 }
@@ -170,7 +173,7 @@ export class RoleplayTable {
   private me(extra: Record<string, unknown> = {}) {
     const { players, game, tale, saves } = this.view;
     return {
-      t: 'me', player: players.get(this.selfId), game, tale: tale.length,
+      t: 'me', player: players.get(this.selfId), game, tale: [tale.length, taleMark(tale)],
       saves: saves.map((s) => [s.id, s.at, s.tale.length]), ...extra,
     };
   }
@@ -233,8 +236,10 @@ export class RoleplayTable {
   /** Give someone the lines of this game's story they lack. */
   private shareTale(from: string, message: Record<string, unknown>): void {
     const { game, tale } = this.view;
-    if (!game?.id || (message.game as GameState | null)?.id !== game.id || typeof message.tale !== 'number') return;
-    if (tale.length <= message.tale || (!this.isDm() && game.dm !== from)) return;
+    if (!game?.id || (message.game as GameState | null)?.id !== game.id || !Array.isArray(message.tale)) return;
+    // Equal counts can hide different lines once a long story drops its oldest.
+    const [lines, mark] = message.tale;
+    if (typeof lines !== 'number' || tale.length < lines || mark === taleMark(tale) || (!this.isDm() && game.dm !== from)) return;
     for (const page of talePages(tale)) this.port.sendTo(from, { t: 'tale', id: game.id, tale: page });
   }
 
@@ -362,7 +367,7 @@ export class RoleplayTable {
     const held = this.view.game;
     this.liftedFrom.clear();
     this.setGame({
-      id: '', phase: 'waiting', places: {}, shares: {}, dangers: {}, ...held,
+      id: '', phase: 'waiting', endedAt: 0, places: {}, shares: {}, dangers: {}, ...held,
       term: (held?.term ?? 0) + 1, rev: 0, dm, since: this.port.now(),
     });
   }
@@ -381,8 +386,7 @@ export class RoleplayTable {
     const held = this.view.game;
     if (!held || !this.isDm() || held.phase === 'live') return;
     // An opening told since the last game ended belongs to the new one.
-    const ended = [...this.view.log].reverse().find((e) => e.kind === 'end')?.at ?? 0;
-    if (held.phase === 'ended') this.set({ tale: this.view.tale.filter((e) => e.at > ended) });
+    if (held.phase === 'ended') this.set({ tale: this.view.tale.filter((e) => e.at > held.endedAt) });
     this.change({ id: `${this.selfId}:${this.port.now().toString(36)}`, phase: 'live', shares: {}, dangers: {} });
     this.write({ kind: 'start' });
   }
@@ -392,7 +396,7 @@ export class RoleplayTable {
     const { game, tale, saves } = this.view;
     if (!this.isDm() || game?.phase !== 'live') return null;
     const post = gamePostText(this.ownName(), tale, this.everyone());
-    this.change({ phase: 'ended', dangers: {} });
+    this.change({ phase: 'ended', endedAt: this.port.now(), dangers: {} });
     this.write({ kind: 'end' });
     // A finished game cannot be continued: its save is replaced by a note saying so.
     if (saves.some((s) => s.id === game.id)) {
