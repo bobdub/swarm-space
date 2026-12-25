@@ -266,6 +266,11 @@ async function signOwn(): Promise<Array<{ kind: AuthoredKind; item: Row }>> {
     }
   };
 
+  // Releases 307 and 308 kept every note in one row.
+  const together = (await get<{ v?: UnsignedNote['v'][] }>('meta', 'author-proof:unsigned'))?.v ?? [];
+  for (const { kind, id } of together) await noteUnsigned(kind, id);
+  if (together.length > 0) await remove('meta', 'author-proof:unsigned');
+
   const notes = (await getAll<UnsignedNote>('meta')).filter((row) => typeof row.k === 'string' && row.k.startsWith(UNSIGNED_PREFIX));
   for (const note of notes) {
     if (await sign(note.v.kind, note.v.id, () => true)) await remove('meta', note.k);

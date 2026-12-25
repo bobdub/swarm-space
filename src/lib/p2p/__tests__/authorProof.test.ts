@@ -186,6 +186,15 @@ describe("items with no signature", () => {
     expect(await proveOwnContent()).toEqual([]);
   });
 
+  it("are signed from the notes an earlier release left", async () => {
+    const comment: Comment = { id: crypto.randomUUID(), postId: "p", author: alice.id, text: "hi", createdAt: "2026-12-25T20:00:00Z" };
+    await put("comments", comment);
+    await put("meta", { k: "author-proof:unsigned", v: [{ kind: "comment", id: comment.id }] });
+    await as(alice, proveOwnContent);
+    expect((await get<Comment>("comments", comment.id))?.authorProof).toBeDefined();
+    expect(await get("meta", "author-proof:unsigned")).toBeUndefined();
+  });
+
   it("are all signed, as they stand, when one changes meanwhile", async () => {
     signIn(alice, false);
     const written: Post[] = [];
