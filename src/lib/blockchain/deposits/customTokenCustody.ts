@@ -1,3 +1,4 @@
+import { CHAIN_ID } from "@/lib/blockchain/network";
 import { Contract, Interface, formatUnits, parseUnits, verifyMessage, type FallbackProvider } from "ethers";
 import type { SwarmTransaction } from "../types";
 import { mintMeReadProvider } from "../wallets/nativeMintmeCustody";
@@ -134,7 +135,7 @@ export async function verifyCustomTokenSync(tx: SwarmTransaction, ledger: readon
     const ref = syncRecordRef(tx);
     const decimals = Number(tx.meta?.decimals);
     const raw = String(tx.meta?.amountUnits ?? ""), total = String(tx.meta?.cumulativeUnits ?? "");
-    if (!isCustomTokenSync(tx) || tx.fee !== 0 || (tx.chainId ?? "SWARM") !== "SWARM"
+    if (!isCustomTokenSync(tx) || tx.fee !== 0 || (tx.chainId ?? CHAIN_ID) !== CHAIN_ID
       || !tx.to || !/^0x[\da-f]{40}$/.test(address) || !ref
       || !Number.isInteger(decimals) || decimals < 0 || decimals > 36
       || !/^[1-9]\d*$/.test(raw) || !/^[1-9]\d*$/.test(total)

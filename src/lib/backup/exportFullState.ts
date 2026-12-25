@@ -2,6 +2,7 @@
  * Full-state export/import for offline-first backups.
  * Bundles identity, chain snapshot, and all critical IndexedDB stores.
  */
+import { networkScoped } from "@/lib/blockchain/network";
 import { getAll, put, openDB } from "@/lib/store";
 
 const BACKUP_STORES = [
@@ -22,8 +23,8 @@ const BACKUP_STORES = [
 
 const LS_KEYS = [
   "me",
-  "__swarm_chain_snapshot",
-  "__swarm_chain_snapshot_prev",
+  networkScoped("__swarm_chain_snapshot"),
+  networkScoped("__swarm_chain_snapshot_prev"),
   "p2p-connection-state",
   "swarmMeshMode",
 ] as const;

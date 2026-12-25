@@ -13,6 +13,7 @@
  *     `wrappedChemicals` payload (so it carries across projects).
  *   - cancelCraft refunds deposited atoms to the global inventory.
  */
+import { networkScoped } from "@/lib/blockchain/network";
 import { getAll, put } from '@/lib/store';
 import type { SwarmCoin } from '@/lib/blockchain/types';
 import { applySeal } from '@/lib/blockchain/coinFill';
@@ -83,7 +84,7 @@ export type CraftProgress = {
   updatedAt: string;
 };
 
-const DB_NAME = 'swarm-coin-crafting';
+const DB_NAME = networkScoped('swarm-coin-crafting');
 const STORE = 'progress';
 const DB_VERSION = 1;
 

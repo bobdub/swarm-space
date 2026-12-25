@@ -28,7 +28,9 @@ function hashParts(block: SwarmBlock): { head: string; tail: string } {
         // Absent on blocks without witnesses, so their hash is unchanged.
         witnessRoot: block.witnessRoot,
       })
-      : "");
+      : "") +
+    // Only a genesis names its chain. SWARM's has no such field, so its hash is unchanged.
+    (block.index === 0 && block.network ? JSON.stringify(block.network) : "");
   return { head, tail };
 }
 

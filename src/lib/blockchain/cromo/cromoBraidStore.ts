@@ -4,6 +4,7 @@
  * Only braids formed locally from exchanged chain blocks are written here.
  * Peer-supplied health flags are never accepted as proof of a locked wallet.
  */
+import { networkScoped } from "@/lib/blockchain/network";
 import {
   PHASE_DELTA_LIMIT,
   computePhaseDelta,
@@ -16,7 +17,7 @@ import {
   type StrandSpend,
 } from './cromoBraider.standalone';
 
-export const CROMO_BRAID_STORE_KEY = 'swarm-cromo-braids-v1';
+export const CROMO_BRAID_STORE_KEY = networkScoped('swarm-cromo-braids-v1');
 export const MAX_STORED_BRAIDS = 32;
 const MAX_ANCHORS = 64;
 const MAX_SPENDS = 128;

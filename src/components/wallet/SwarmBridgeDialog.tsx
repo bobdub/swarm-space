@@ -1,4 +1,5 @@
 /** Native transfers use the signed identity ledger. External exports require a real bridge. */
+import { NATIVE_ASSET_ID } from "@/lib/blockchain/network";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,7 +33,7 @@ export function SwarmBridgeDialog({ mode, balance, userId, className }: {
     try {
       if (!await getCachedPrivateKey()) throw new Error("Your signing vault is locked. Sign in again to unlock it; no transfer was sent.");
       if (getCurrentUser()?.id !== userId) throw new Error("Sign in with the account belonging to this wallet");
-      await sendWalletTip({ recipient: dest.trim(), assetId: "chain:SWARM", amount: parsed, intent: "transfer" });
+      await sendWalletTip({ recipient: dest.trim(), assetId: NATIVE_ASSET_ID, amount: parsed, intent: "transfer" });
       toast.success("Transfer recorded; peer sync queued", { description: `${parsed} SWARM to ${dest.trim()}` });
       setOpen(false);
       setAmount("");

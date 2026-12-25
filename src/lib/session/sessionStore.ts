@@ -13,6 +13,7 @@
  * and keeps every tab in agreement over a BroadcastChannel.
  */
 
+import { networkScoped } from "@/lib/blockchain/network";
 import {
   getCurrentUser,
   hasIntentionalSignOut,
@@ -129,7 +130,7 @@ function wireGlobalListeners(): void {
   });
 
   window.addEventListener("storage", (e) => {
-    if (e.key === "me" || e.key === "session-signed-out") syncFromStorage();
+    if (e.key === networkScoped("me") || e.key === networkScoped("session-signed-out")) syncFromStorage();
   });
 
   // The local database finished an upgrade / became reachable again — if we

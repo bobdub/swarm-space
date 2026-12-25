@@ -4,6 +4,7 @@
  * the SWARM mesh connection.
  */
 
+import { CHAIN_ID, NETWORK } from "@/lib/blockchain/network";
 import { useState, useEffect } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -79,7 +80,7 @@ export function ChainSwitcher({ onChainChanged, network, onNetworkChanged }: Pro
       onNetworkChanged?.(chainId);
       return;
     }
-    if (chainId === "SWARM") {
+    if (chainId === CHAIN_ID) {
       switchToMainChain();
     } else {
       await switchToCoin(chainId);
@@ -152,9 +153,9 @@ export function ChainSwitcher({ onChainChanged, network, onNetworkChanged }: Pro
           variant="ghost"
           size="sm"
           className="h-7 text-xs ml-auto"
-          onClick={() => handleSwitch("SWARM")}
+          onClick={() => handleSwitch(CHAIN_ID)}
         >
-          ← Back to SWARM
+          ← Back to {NETWORK.ticker}
         </Button>
       )}
     </div>

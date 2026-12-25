@@ -1,3 +1,4 @@
+import { NATIVE_ASSET_ID } from "@/lib/blockchain/network";
 import { useCallback, useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -49,7 +50,7 @@ export function VaultDonationCard() {
       .filter((t) => t.balance > 0);
     // Everything else the member holds goes as a signed gift to Infinity's donations vault.
     const tipped = (await getWalletTipAssets(user.id).catch(() => []))
-      .filter((a) => a.kind !== "credits" && a.id !== "chain:SWARM" && !a.id.startsWith("custom:") && !a.unavailable && a.balance > 0)
+      .filter((a) => a.kind !== "credits" && a.id !== NATIVE_ASSET_ID && !a.id.startsWith("custom:") && !a.unavailable && a.balance > 0)
       .map((a) => ({ id: `tip:${a.id}`, symbol: a.ticker, balance: a.balance, network: a.kind === "creator" ? "creator token" : a.name, tipAssetId: a.id }));
     setAssets([{ id: "SWARM", symbol: "SWARM", balance: swarm }, { id: "CREDITS", symbol: "Credits", balance: credits, credits: true }, ...tokens, ...tipped]);
   }, [user]);

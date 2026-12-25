@@ -6,6 +6,7 @@
  * payment completes the sale (`landSales.ts`). So the seller may be away. All
  * of it goes to the seller: nothing is burned and no fee is taken.
  */
+import { NATIVE_ASSET_ID } from "@/lib/blockchain/network";
 import { getCachedPrivateKey, getCurrentUser } from '@/lib/auth';
 import { VAULT_CREDITS_CURRENCY, sharedMarketVaultState } from '@/lib/blockchain/poolLedger';
 import { spotCreditsPerSwarm } from '@/lib/blockchain/marketVaultPricing';
@@ -186,7 +187,7 @@ export async function buyListing(listing: LandListing, currency: LandCurrency, a
     if (currency === 'SWARM') {
       const { sendWalletTip } = await import('@/lib/blockchain/wallets/walletTips');
       const sent = await sendWalletTip({
-        recipient: listing.sellerId, assetId: 'chain:SWARM', amount: listing.priceSwarm, intent: 'transfer', message, landSale: listing.id,
+        recipient: listing.sellerId, assetId: NATIVE_ASSET_ID, amount: listing.priceSwarm, intent: 'transfer', message, landSale: listing.id,
       });
       if (!sent) throw new Error('The payment was not made. Nothing was charged.');
       payment = sent;

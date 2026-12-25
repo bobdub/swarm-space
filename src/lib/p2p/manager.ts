@@ -15,6 +15,7 @@
  * peer discovery. Once peers connect, all data flows directly P2P.
  */
 
+import { networkScoped } from "@/lib/blockchain/network";
 import {
   PeerJSAdapter,
   createDefaultPeerJSSignalingConfig,
@@ -876,7 +877,7 @@ export class P2PManager {
       this.accountSkin.setLocalPeerId(this.peerId);
       // Anchor on the human-readable handle so cells survive peer-id rotation.
       try {
-        const raw = typeof localStorage !== 'undefined' ? localStorage.getItem('me') : null;
+        const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(networkScoped('me')) : null;
         if (raw) {
           const me = JSON.parse(raw) as { username?: string };
           if (me?.username) this.accountSkin.setLocalUsername(me.username);

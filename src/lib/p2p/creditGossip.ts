@@ -19,6 +19,7 @@
  *      update made while offline, or while the recipient was offline, is
  *      delivered the moment a connection exists — no polling interval.
  */
+import { networkScoped } from "@/lib/blockchain/network";
 import { networkNow } from "@/lib/time/networkClock";
 import { isVaultDonationRecord } from "@/lib/blockchain/wallets/tipSignature";
 import type { CreditTransaction } from "@/types";
@@ -27,8 +28,8 @@ import { isSelfIssuedSwarmMint } from "@/lib/blockchain/issuance";
 import { isCreditAmount } from "@/lib/creditAmount";
 import { recordPeerGift } from "./peerGiftLog";
 
-export const CREDIT_CHANNEL = "credits";
-export const CHAIN_TX_CHANNEL = "chain-tx";
+export const CREDIT_CHANNEL = networkScoped("credits");
+export const CHAIN_TX_CHANNEL = networkScoped("chain-tx");
 export const MAX_HOPS = 6;
 export const MAX_REMEMBERED = 200;
 export const REPLAY_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -57,7 +58,7 @@ function isVaultGift(tx: SwarmTransaction): boolean {
   return (tx.type === "pool_donate" && !!tx.from && tx.from !== "system") || isVaultDonationRecord(tx);
 }
 
-const STORAGE_KEY = "swarm-credit-gossip-v1";
+const STORAGE_KEY = networkScoped("swarm-credit-gossip-v1");
 
 export interface CreditTransferPayload {
   type: "credit-transfer";

@@ -8,6 +8,7 @@
  * transaction. Either way the local copy is released and this device stops
  * accepting or seeding the content (burnVaultStore).
  */
+import { CHAIN_ID } from "@/lib/blockchain/network";
 import { get, put, remove } from "@/lib/store";
 import type { SwarmCoin } from "./types";
 import { findVaultEntry, getVault, removeVaultContent } from "./syncVault";
@@ -55,7 +56,7 @@ async function moveCoinToBurnVault(coinId: string, contentHash: string): Promise
       timestamp: now,
       signature: "",
       publicKey: "",
-      chainId: "SWARM",
+      chainId: CHAIN_ID,
       meta: { reason: "burn_vault", coinId: coin.coinId, contentHash },
     });
   } catch { /* best-effort ledger record; the coin's custody trail holds it */ }

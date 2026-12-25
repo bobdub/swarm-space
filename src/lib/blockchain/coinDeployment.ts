@@ -9,6 +9,7 @@
  * All deployments must pass mineHealth validation.
  */
 
+import { NETWORK } from "@/lib/blockchain/network";
 import { networkIso } from "@/lib/time/networkStamp";
 import type { DeployedCoin, SwarmTransaction } from "./types";
 import { getSwarmChain } from "./chain";
@@ -68,7 +69,7 @@ async function deployCoinNow(params: DeployParams): Promise<DeployResult> {
     throw new Error("Ticker must be 3-6 uppercase letters");
   }
 
-  if (params.ticker === "SWARM") {
+  if (params.ticker === "SWARM" || params.ticker === NETWORK.ticker) {
     throw new Error("Cannot use reserved ticker SWARM");
   }
 

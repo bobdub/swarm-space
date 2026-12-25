@@ -18,6 +18,7 @@
  * Amounts are exact micro-token units (6 decimals, the precision holdings keep).
  * Tips never change a token's circulating supply and never move SWARM.
  */
+import { CHAIN_ID } from "@/lib/blockchain/network";
 import { formatUnits, parseUnits } from "ethers";
 import type { SwarmTransaction } from "../types";
 import { CREATOR_TOKEN_MAX_SUPPLY } from "../types";
@@ -57,7 +58,7 @@ export function creatorTipTokenId(tx: SwarmTransaction): string | null {
   const assetId = String(tx.meta?.assetId ?? "");
   if (!assetId.startsWith(CREATOR_TIP_ASSET_PREFIX)) return null;
   const tokenId = assetId.slice(CREATOR_TIP_ASSET_PREFIX.length);
-  if (!TOKEN_ID.test(tokenId) || tx.tokenId !== tokenId || (tx.chainId ?? "SWARM") !== "SWARM") return null;
+  if (!TOKEN_ID.test(tokenId) || tx.tokenId !== tokenId || (tx.chainId ?? CHAIN_ID) !== CHAIN_ID) return null;
   const amountUnits = String(tx.meta?.amountUnits ?? "");
   const openingUnits = String(tx.meta?.openingUnits ?? "");
   if (!UNITS.test(amountUnits) || !UNITS.test(openingUnits)) return null;

@@ -1,5 +1,6 @@
 // Local authentication and identity management
 
+import { networkScoped } from "@/lib/blockchain/network";
 import { genIdentityKeyPair, wrapPrivateKey, unwrapPrivateKey, computeUserId, arrayBufferToBase64, base64ToArrayBuffer } from "./crypto";
 import { put, get, getAll, remove } from "./store";
 import { awardGenesisCredits } from "./credits";
@@ -45,8 +46,8 @@ let sealedPrivateKeyOwner: string | null = null;
 // extension with page access could read sessionStorage, so this is a softer
 // boundary than the pure in-memory seal.
 
-const SESSION_WRAP_KEY = "swarm-session-wrap";
-const SESSION_SEALED_KEY = "swarm-session-sealed";
+const SESSION_WRAP_KEY = networkScoped("swarm-session-wrap");
+const SESSION_SEALED_KEY = networkScoped("swarm-session-sealed");
 
 interface SessionSealedRecord {
   userId: string;
@@ -339,7 +340,7 @@ async function getLastActiveUserId(): Promise<string | null> {
 // sign-out. All three are written through the helpers below so they can never
 // drift apart.
 
-const SIGNED_OUT_KEY = "session-signed-out";
+const SIGNED_OUT_KEY = networkScoped("session-signed-out");
 
 /** True when the user deliberately signed out on this device. */
 export function hasIntentionalSignOut(): boolean {
@@ -373,7 +374,7 @@ async function activateSession(user: UserMeta, options: { announce?: boolean } =
 
   clearSignOutMarker();
   try {
-    localStorage.setItem("me", JSON.stringify(user));
+    localStorage.setItem(networkScoped("me"), JSON.stringify(user));
   } catch (error) {
     logAuthError("Failed to write session entry", error);
   }
@@ -500,7 +501,7 @@ export async function createLocalAccount(
 
 // Get current logged in user from localStorage (fast, synchronous)
 export function getCurrentUser(): UserMeta | null {
-  const stored = localStorage.getItem("me");
+  const stored = localStorage.getItem(networkScoped("me"));
   if (!stored) return null;
   try {
     return JSON.parse(stored);
@@ -556,7 +557,7 @@ export function logoutUser() {
   // Record that this sign-out was intentional so boot never silently
   // restores the session. Cleared by every sign-in path.
   setSignOutMarker();
-  try { localStorage.removeItem("me"); } catch { /* ignore */ }
+  try { localStorage.removeItem(networkScoped("me")); } catch { /* ignore */ }
   clearUnlockedPrivateKeyCache();
   // Don't clear lastActiveUserId — we want to remember for next restore
   window.dispatchEvent(new Event("user-logout"));

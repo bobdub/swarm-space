@@ -10,11 +10,12 @@
  * - Endorsements are kept beside the block as a certificate: who signed, who
  *   declined, each voter counted once.
  */
+import { CHAIN_ID, networkScoped } from "@/lib/blockchain/network";
 import { arrayBufferToBase64, base64ToArrayBuffer, computeUserId } from "@/lib/crypto";
 import { CLOCK_SESSION } from "./blockHeader";
 import type { SwarmBlock } from "./types";
 
-export const ENDORSEMENT_NETWORK = "SWARM";
+export const ENDORSEMENT_NETWORK = CHAIN_ID;
 
 export interface Endorsement {
   network: string;
@@ -105,7 +106,7 @@ export async function verifyEndorsement(e: unknown, network: string = ENDORSEMEN
 
 // ── One agreement per height, saved before sending ──────────────────
 
-const VOTED_KEY = "swarm-endorsed-heights-v1";
+const VOTED_KEY = networkScoped("swarm-endorsed-heights-v1");
 const MAX_REMEMBERED_HEIGHTS = 2_000;
 
 type Store = Pick<Storage, "getItem" | "setItem">;
@@ -146,7 +147,7 @@ export interface Certificate {
   declined: Endorsement[];
 }
 
-const CERT_KEY = "swarm-block-certificates-v1";
+const CERT_KEY = networkScoped("swarm-block-certificates-v1");
 const MAX_CERTIFICATES = 500;
 
 export class CertificateBook {

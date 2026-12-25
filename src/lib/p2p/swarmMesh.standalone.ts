@@ -1,3 +1,4 @@
+import { APP_DB_NAME, networkScoped } from "@/lib/blockchain/network";
 import { setLiveLibrary } from './liveLibrary';
 import { isContentBurned } from '@/lib/blockchain/burnVaultStore';
 import { rankBySynapticPath, recordSourceOutcome } from './synapticDispatch';
@@ -94,7 +95,7 @@ function now(): number {
 // Keep this module standalone: guest identities may relay, but never mine.
 export function isGuestMiningSession(): boolean {
   try {
-    const user = JSON.parse(localStorage.getItem('me') || 'null');
+    const user = JSON.parse(localStorage.getItem(networkScoped('me')) || 'null');
     return user?._guest === true;
   } catch { return true; }
 }
@@ -1318,7 +1319,7 @@ export class StandaloneSwarmMesh {
         .slice(0, 5);
 
       const payload = {
-        type: 'blockchain-tx' as const,
+        type: networkScoped('blockchain-tx'),
         txId: `tx-${now()}-${Math.random().toString(36).slice(2, 6)}`,
         actionType: 'mining_reward' as const,
         pendingBlockId: blockId,
@@ -1469,7 +1470,7 @@ export class StandaloneSwarmMesh {
       const endorsement = await signEndorsement(block as never, agree, signer, Math.round(networkNow()));
       getCertificateBook().add(endorsement, typeof block.miner === 'string' ? block.miner : undefined);
       this.seenEndorsements.add(`${endorsement.blockHash}:${endorsement.voter}`);
-      this.broadcastInternal({ type: 'chain-endorse', endorsement, producer: block.miner });
+      this.broadcastInternal({ type: networkScoped('chain-endorse'), endorsement, producer: block.miner });
     } catch (e) {
       console.debug('[SwarmMesh][Mining] endorsement not sent', e);
     }
@@ -1525,7 +1526,7 @@ export class StandaloneSwarmMesh {
         const signed = Array.from(round.votes.values()).filter(Boolean).length;
         if (signed >= Math.floor(round.totalPeers / 2) + 1) this.confirmBlock(round.blockId);
       }
-      const relay = JSON.stringify({ type: 'chain-endorse', endorsement, producer });
+      const relay = JSON.stringify({ type: networkScoped('chain-endorse'), endorsement, producer });
       for (const [peerId, conn] of this.connections) {
         if (peerId === from) continue;
         try { conn.send(relay); } catch { /* ignore */ }
@@ -2906,9 +2907,9 @@ export class StandaloneSwarmMesh {
         yield;
         mesh.drainPendingAssetQueue();
         yield;
-        try { conn.send(JSON.stringify({ type: 'chain-sync-request', from: mesh.peerId, since: getChainMark(rId) })); } catch { /* ignore */ }
+        try { conn.send(JSON.stringify({ type: networkScoped('chain-sync-request'), from: mesh.peerId, since: getChainMark(rId) })); } catch { /* ignore */ }
         yield;
-        try { conn.send(JSON.stringify({ type: 'market-sync-request', from: mesh.peerId })); } catch { /* ignore */ }
+        try { conn.send(JSON.stringify({ type: networkScoped('market-sync-request'), from: mesh.peerId })); } catch { /* ignore */ }
       }
       void runCooperatively(join(), stillOpen)
         .catch(() => { /* channel closed */ })
@@ -4141,7 +4142,7 @@ export class StandaloneSwarmMesh {
       {
         const kind = msg.type === 'ping' || msg.type === 'pong' ? 'ping' as const
           : msg.type === 'content-push' ? 'sync' as const
-          : msg.type === 'blockchain-tx' || msg.type === 'mining-ack' ? 'chunk' as const
+          : msg.type === networkScoped('blockchain-tx') || msg.type === networkScoped('mining-ack') ? 'chunk' as const
           : 'gossip' as const;
         withSharedNeuralEngine((engine) => engine.onInteraction(from, { kind, success: true }));
       }
@@ -4183,16 +4184,17 @@ export class StandaloneSwarmMesh {
         case 'heartbeat-ack': this.handleHeartbeatAck(from); break;
         case 'ping': this.handlePing(from, msg); break;
         case 'pong': this.handlePong(from, msg); break;
-        case 'blockchain-tx': this.handleMiningBroadcast(from, msg); break;
-        case 'mining-ack': this.handleMiningAck(from, msg); break;
+        case networkScoped('blockchain-tx'): this.handleMiningBroadcast(from, msg); break;
+        case networkScoped('mining-ack'): this.handleMiningAck(from, msg); break;
         case 'block-vote': this.handleBlockVote(from, msg); break;
         case 'neural-state-digest': this.handleNeuralDigest(from, msg); break;
-        case 'chain-sync-request': this.handleChainSyncRequest(from, msg); break;
-        case 'chain-sync-response': this.handleChainSyncResponse(from, msg); break;
-        case 'chain-block': this.handleChainBlock(from, msg); break;
-        case 'chain-endorse': this.handleChainEndorse(from, msg); break;
-        case 'market-sync-request': void this.handleMarketSyncRequest(from); break;
-        case 'market-sync-response': void this.handleMarketSyncResponse(from, msg); break;
+        // Named for this chain, so another chain's history never reaches our ledger.
+        case networkScoped('chain-sync-request'): this.handleChainSyncRequest(from, msg); break;
+        case networkScoped('chain-sync-response'): this.handleChainSyncResponse(from, msg); break;
+        case networkScoped('chain-block'): this.handleChainBlock(from, msg); break;
+        case networkScoped('chain-endorse'): this.handleChainEndorse(from, msg); break;
+        case networkScoped('market-sync-request'): void this.handleMarketSyncRequest(from); break;
+        case networkScoped('market-sync-response'): void this.handleMarketSyncResponse(from, msg); break;
         case 'mention-alert': this.handleMentionAlert(from, msg); break;
         case 'content-tombstone':
           void this.attachContentLifecycle()
@@ -4540,7 +4542,7 @@ export class StandaloneSwarmMesh {
     if (conn) {
       try {
         conn.send(JSON.stringify({
-          type: 'mining-ack',
+          type: networkScoped('mining-ack'),
           from: this.peerId,
           blockHeight: this.miningStats.blocksMinedTotal,
           peerCount: this.connections.size,
@@ -4649,7 +4651,7 @@ export class StandaloneSwarmMesh {
         // One page per task: a joiner with no chain mark gets the whole chain,
         // and serializing it all at once stalled this page.
         this.sendPaced(from, conn, pages.map((page) => () => ({
-          type: 'chain-sync-response',
+          type: networkScoped('chain-sync-response'),
           // `chain` keeps its name so older peers still read the blocks.
           chain: page.blocks,
           fromIndex: page.fromIndex,
@@ -4742,7 +4744,7 @@ export class StandaloneSwarmMesh {
         const first = blocks[0] as unknown as SwarmBlockShape | undefined;
         if (!attachAt || !first || first.previousHash !== attachAt.hash) {
           const conn = this.connections.get(from);
-          try { conn?.send(JSON.stringify({ type: 'chain-sync-request', from: this.peerId, since: null })); } catch { /* ignore */ }
+          try { conn?.send(JSON.stringify({ type: networkScoped('chain-sync-request'), from: this.peerId, since: null })); } catch { /* ignore */ }
           return 'refused';
         }
         candidate = [...(local.slice(0, fromIndex) as unknown as SwarmBlockShape[]), ...(blocks as unknown as SwarmBlockShape[])];
@@ -4786,7 +4788,7 @@ export class StandaloneSwarmMesh {
     const hash = (block as { hash?: unknown })?.hash;
     if (typeof hash !== 'string') return;
     this.rememberChainBlock(hash);
-    this.broadcastInternal({ type: 'chain-block', block });
+    this.broadcastInternal({ type: networkScoped('chain-block'), block });
   }
 
   private rememberChainBlock(hash: string): void {
@@ -4820,7 +4822,7 @@ export class StandaloneSwarmMesh {
         if (await chain.appendPeerBlock(block as never)) {
           this.refreshPoolFromChain();
           void this.endorseChainBlock(block, true);
-          const payload = JSON.stringify({ type: 'chain-block', block, from: this.peerId });
+          const payload = JSON.stringify({ type: networkScoped('chain-block'), block, from: this.peerId });
           for (const [peerId, conn] of this.connections) {
             if (peerId === from) continue;
             try { conn.send(payload); } catch { /* ignore */ }
@@ -4835,7 +4837,7 @@ export class StandaloneSwarmMesh {
         }
         if (block.index > chain.getLatestBlock().index) {
           const conn = this.connections.get(from);
-          try { conn?.send(JSON.stringify({ type: 'chain-sync-request', from: this.peerId, since: getChainMark(from) })); } catch { /* ignore */ }
+          try { conn?.send(JSON.stringify({ type: networkScoped('chain-sync-request'), from: this.peerId, since: getChainMark(from) })); } catch { /* ignore */ }
         }
       } catch (err) {
         console.warn('[SwarmMesh] ⛓️ Peer block failed:', err);
@@ -4854,7 +4856,7 @@ export class StandaloneSwarmMesh {
       if (!snapshot.tokens.length && !snapshot.vaults.length && !snapshot.holdings.length) return;
       const conn = this.connections.get(from);
       if (!conn) return;
-      conn.send(JSON.stringify({ type: 'market-sync-response', from: this.peerId, snapshot }));
+      conn.send(JSON.stringify({ type: networkScoped('market-sync-response'), from: this.peerId, snapshot }));
       console.log(
         `[SwarmMesh] 🏪 Sent ${snapshot.tokens.length} market(s) to ${from.slice(0, 16)}…`,
       );
@@ -4892,7 +4894,7 @@ export class StandaloneSwarmMesh {
       const { buildMarketSnapshot } = await import('../blockchain/marketSync');
       const snapshot = await buildMarketSnapshot(tokenId);
       if (!snapshot.tokens.length && !snapshot.vaults.length) return;
-      this.broadcastInternal({ type: 'market-sync-response', snapshot });
+      this.broadcastInternal({ type: networkScoped('market-sync-response'), snapshot });
       console.log(`[SwarmMesh] 🏪 Broadcast market snapshot (${snapshot.tokens.length} token(s))`);
     } catch (err) {
       console.warn('[SwarmMesh] broadcastMarketSnapshot failed:', err);
@@ -4965,7 +4967,7 @@ export class StandaloneSwarmMesh {
       marketTick++;
       if (this.connections.size === 0) return;
       for (const [, conn] of this.connections) {
-        try { conn.send(JSON.stringify({ type: 'market-sync-request', from: this.peerId })); } catch { /* ignore */ }
+        try { conn.send(JSON.stringify({ type: networkScoped('market-sync-request'), from: this.peerId })); } catch { /* ignore */ }
       }
       if (marketTick % 3 === 0) {
         import('../blockchain/marketSync')
@@ -5064,7 +5066,7 @@ export class StandaloneSwarmMesh {
 
   private getLocalProfile(): { userId?: string; username?: string; displayName?: string; avatarRef?: string } {
     try {
-      const raw = localStorage.getItem('me');
+      const raw = localStorage.getItem(networkScoped('me'));
       if (!raw) return {};
       const user = JSON.parse(raw);
       return {
@@ -5955,7 +5957,7 @@ export class StandaloneSwarmMesh {
   addTransaction(actionType: string, _target: string, meta: Record<string, unknown>): string {
     const txId = `tx-${now()}-${Math.random().toString(36).slice(2, 6)}`;
     console.log(`[SwarmMesh] ⛓️ TX: ${actionType} (${txId})`);
-    this.broadcastInternal({ type: 'blockchain-tx', txId, actionType, meta });
+    this.broadcastInternal({ type: networkScoped('blockchain-tx'), txId, actionType, meta });
     return txId;
   }
 
@@ -6035,7 +6037,7 @@ export class StandaloneSwarmMesh {
 
   private async openDB(): Promise<IDBDatabase> {
     return new Promise((resolve, reject) => {
-      const req = indexedDB.open('imagination-db');
+      const req = indexedDB.open(APP_DB_NAME);
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
     });

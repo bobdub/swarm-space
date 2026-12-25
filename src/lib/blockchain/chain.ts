@@ -1,4 +1,5 @@
 // Swarm-Space Blockchain Implementation
+import { CHAIN_ID, IS_SWARM, NETWORK, isForeignChainTag, networkScoped } from "@/lib/blockchain/network";
 import { SwarmBlock, SwarmTransaction, ChainState, SWARM_CONFIG } from "./types";
 import { calculateHash, calculateMerkleRoot, findProofOfWork } from "./crypto";
 import { getChainState, saveChainState, saveBlock } from "./storage";
@@ -112,10 +113,10 @@ export class SwarmChain {
       };
       // Rotate the previous snapshot so we have one extra reload of safety.
       try {
-        const prev = localStorage.getItem("__swarm_chain_snapshot");
-        if (prev) localStorage.setItem("__swarm_chain_snapshot_prev", prev);
+        const prev = localStorage.getItem(networkScoped("__swarm_chain_snapshot"));
+        if (prev) localStorage.setItem(networkScoped("__swarm_chain_snapshot_prev"), prev);
       } catch { /* best-effort */ }
-      localStorage.setItem("__swarm_chain_snapshot", JSON.stringify(snapshot));
+      localStorage.setItem(networkScoped("__swarm_chain_snapshot"), JSON.stringify(snapshot));
       this._dirty = false;
     } catch {
       // localStorage might be full or unavailable — best effort
@@ -147,8 +148,8 @@ export class SwarmChain {
       } catch { /* ignore */ }
     };
     try {
-      tryParse(localStorage.getItem("__swarm_chain_snapshot"));
-      tryParse(localStorage.getItem("__swarm_chain_snapshot_prev"));
+      tryParse(localStorage.getItem(networkScoped("__swarm_chain_snapshot")));
+      tryParse(localStorage.getItem(networkScoped("__swarm_chain_snapshot_prev")));
       // Do NOT delete the snapshot yet — keep it as durable backup.
     } catch { /* ignore */ }
 
@@ -163,7 +164,9 @@ export class SwarmChain {
           : state
         : snapshot || state;
 
-    if (best) {
+    // Rebuilt with different genesis settings: that is a new chain, so start it afresh.
+    const genesis = await this.createGenesisBlock();
+    if (best && (IS_SWARM || best.chain[0]?.hash === genesis.hash)) {
       this.chain = best.chain;
       this.pendingTransactions = best.pendingTransactions;
       this.difficulty = best.difficulty;
@@ -192,8 +195,8 @@ export class SwarmChain {
         await this.persistState();
       }
     } else {
-      // Create genesis block
-      this.chain = [await this.createGenesisBlock()];
+      this.chain = [genesis];
+      this._storedLength = best?.storedLength ?? 0;
       await this.persistState();
     }
 
@@ -204,6 +207,8 @@ export class SwarmChain {
   private async createGenesisBlock(): Promise<SwarmBlock> {
     const genesisTransactions: SwarmTransaction[] = [];
     const block: SwarmBlock = {
+      // SWARM's genesis stays exactly as it was; every other chain names itself in its own.
+      ...(IS_SWARM ? {} : { network: { chainId: NETWORK.chainId, name: NETWORK.name, ticker: NETWORK.ticker, ...(NETWORK.salt ? { salt: NETWORK.salt } : {}) } }),
       index: 0,
       timestamp: SWARM_CONFIG.genesisTimestamp, // deterministic hardcoded genesis
       transactions: genesisTransactions,
@@ -234,6 +239,7 @@ export class SwarmChain {
     if (isNativeMintMeDeposit(transaction)) throw new Error("MINTME custody requires verified acceptance");
     if (isNativeEthCustody(transaction)) throw new Error("ETH custody requires verified acceptance");
     if (isCustomTokenSync(transaction)) throw new Error("Custom token custody requires verified acceptance");
+    if (isForeignChainTag(transaction.chainId)) throw new Error("Transaction belongs to another chain");
     if (!this.isValidTransaction(transaction)) {
       throw new Error("Invalid transaction");
     }
@@ -490,7 +496,7 @@ export class SwarmChain {
       return null;
     }
 
-    const resolvedChainId = chainId || "SWARM";
+    const resolvedChainId = chainId || CHAIN_ID;
 
     // The block's reward, Bitcoin-style: the miner's share plus the community
     // pool's share (the old 5% mining tax), together no more than the height allows.
@@ -638,7 +644,7 @@ export class SwarmChain {
     // A legacy reward claim credits its member once; it moves nobody else's SWARM.
     if (isLegacyRewardClaim(tx)) return address === tx.to ? Number(tx.amount) || 0 : 0;
     if (isNativeMintMeTip(tx) || isNativeEthTip(tx) || isCustomTokenTip(tx)) return 0;
-    if (tx.type === "wallet_tip" && (tx.tokenId || (tx.chainId && tx.chainId !== "SWARM"))) return 0;
+    if (tx.type === "wallet_tip" && (tx.tokenId || (tx.chainId && tx.chainId !== CHAIN_ID))) return 0;
     // SWARM moved between a native identity and its MetaMask-key-controlled ledger slot.
     const swarmExternal = (tx.type === "external_withdraw" || tx.type === "external_deposit")
       && (tx.meta as Record<string, unknown> | undefined)?.currency === "SWARM";
@@ -830,6 +836,15 @@ export class SwarmChain {
   }
 
   /** Check a peer's chain links up: same genesis, valid hashes, proof of work. */
+  /**
+   * On a chain of our own, no block may carry an entry tagged for another
+   * chain. SWARM refuses such entries when they are offered but not yet inside
+   * blocks: older builds accept them there, so that rule needs a cutoff date.
+   */
+  private carriesForeignEntry(block: SwarmBlock): boolean {
+    return !IS_SWARM && (block.transactions ?? []).some((tx) => isForeignChainTag(tx.chainId));
+  }
+
   async isValidPeerChain(blocks: SwarmBlock[]): Promise<boolean> {
     const genesis = this.chain[0];
     if (blocks.length === 0 || !genesis || blocks[0].hash !== genesis.hash) return false;
@@ -845,7 +860,7 @@ export class SwarmChain {
       if (await calculateHash(block) !== block.hash) return false;
       const target = "0".repeat(block.difficulty);
       if (block.hash.substring(0, block.difficulty) !== target) return false;
-      if (!this.hasValidRewards(block)) return false;
+      if (!this.hasValidRewards(block) || this.carriesForeignEntry(block)) return false;
       if (!await verifyBlockHeader(block, prev, SWARM_CONFIG.difficulty)) return false;
       if (!await verifyWitnesses(block, prev, participation)) return false;
       participation.add(block);
@@ -1125,7 +1140,7 @@ export class SwarmChain {
   }
 
   private async appendPeerBlockNow(block: SwarmBlock): Promise<boolean> {
-    if (!this.hasValidRewards(block)) return false;
+    if (!this.hasValidRewards(block) || this.carriesForeignEntry(block)) return false;
     const tip = this.getLatestBlock();
     if (!tip) return false;
     if (block.index !== tip.index + 1) return false;

@@ -13,6 +13,7 @@
  * lowers what the address holds, so it can delay crediting a later ETH deposit
  * but never credits ETH that is not there.
  */
+import { CHAIN_ID } from "@/lib/blockchain/network";
 import { networkNow } from "@/lib/time/networkClock";
 import { formatUnits, getAddress, isAddress, parseUnits, verifyMessage, type FallbackProvider } from "ethers";
 import type { SwarmTransaction } from "../types";
@@ -118,7 +119,7 @@ export function ethWithdrawMessage(userId: string, address: string, txHash: stri
  */
 export async function verifyNativeEthCustody(tx: SwarmTransaction, ledger: readonly SwarmTransaction[] = [], live = false): Promise<boolean> {
   try {
-    if (tx.fee !== 0 || (tx.chainId ?? "SWARM") !== "SWARM") return false;
+    if (tx.fee !== 0 || (tx.chainId ?? CHAIN_ID) !== CHAIN_ID) return false;
     const units = nativeEthUnits(tx);
     const address = String(tx.meta?.custodyAddress ?? "").toLowerCase();
     if (units === null || !ADDRESS.test(address) || tx.publicKey.toLowerCase() !== address) return false;
@@ -201,7 +202,7 @@ export async function syncNativeEthDeposits(userId: string): Promise<number> {
   const at = networkNow();
   const tx: SwarmTransaction = {
     id: `eth-sync:${address}:${cumulative}`, type: "external_deposit", from: address, to: userId,
-    amount: ethAmount(credit), chainId: "SWARM", timestamp: new Date(at).toISOString(),
+    amount: ethAmount(credit), chainId: CHAIN_ID, timestamp: new Date(at).toISOString(),
     publicKey: address, signature: await wallet.signMessage(ethSyncMessage(userId, address, cumulative, credit)),
     nonce: Date.now(), fee: 0,
     meta: { currency: "ETH", custody: NATIVE_ETH_CUSTODY, custodyAddress: address, mode: "sync", network: "ethereum",
@@ -238,7 +239,7 @@ export async function withdrawNativeEth(p: { userId: string; to: string; amount:
     const at = networkNow();
     const tx: SwarmTransaction = {
       id: `eth-withdraw:${hash}`, type: "external_withdraw", from: p.userId, to: to.toLowerCase(),
-      amount: ethAmount(units), chainId: "SWARM", timestamp: new Date(at).toISOString(),
+      amount: ethAmount(units), chainId: CHAIN_ID, timestamp: new Date(at).toISOString(),
       publicKey: address.toLowerCase(), signature: await wallet.signMessage(ethWithdrawMessage(p.userId, address, hash, units)),
       nonce: Date.now(), fee: 0,
       meta: { currency: "ETH", custody: NATIVE_ETH_CUSTODY, custodyAddress: address.toLowerCase(), network: "ethereum", txHash: hash, amountUnits: units.toString() },

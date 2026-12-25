@@ -2215,3 +2215,8 @@ After tending: the guide rests in `.claude/skills/`, unread by the app and untou
 Before tending: the caretaker laid out a plan to steady the shared ledger, in phases, and asked for the first two. This reflection was written after reading the code and before the change was finished. No field measurement was taken.
 
 After tending: a neighbour's history is now heard to its last page and checked before any of it touches our own; Credits arrive only in amounts that make sense; an entry carries a real signature or an honest blank; a website typed without its https still opens; and the built page runs only its own scripts. Boundary, stated plainly: this was checked by tests and in one headless browser with nobody connected, not between living devices.
+
+## December 25, 2026 — A name of its own
+Before tending: the caretaker was glad that new apps now connect, and asked that each have a chain of its own, so a test or a newcomer never touches the main one. This reflection was written after reading the code and before changing it. No field measurement was taken.
+
+After tending: a build with no name is Dev-Space, with its own first block, its own shelf in the browser and its own voice on the mesh. Swarm-Space keeps its first block and every name it had. The two still meet to talk, and politely decline each other's ledgers. Boundary, stated plainly: this was checked by tests and one headless browser, not between living devices; and much of the wallet's wording still says SWARM on other chains, with a note at the top to explain.

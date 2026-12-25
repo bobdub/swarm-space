@@ -22,6 +22,7 @@
  * Credits live on each member's device, so peers can check only the buyer's
  * signature and the amount, as with every other Credits record.
  */
+import { NATIVE_ASSET_ID } from "@/lib/blockchain/network";
 import { VAULT_CREDITS_CURRENCY } from '@/lib/blockchain/poolLedger';
 import { CREDIT_TO_SWARM_RATIO, type SwarmBlock, type SwarmTransaction } from '@/lib/blockchain/types';
 import { networkNow } from '@/lib/time/networkClock';
@@ -98,7 +99,7 @@ function coversListing(tx: SwarmTransaction, l: LandListing): boolean {
     // The rate moves with the Market, never below this (`spotCreditsPerSwarm`).
     return Number.isSafeInteger(amount) && amount >= Math.ceil(l.priceSwarm * CREDIT_TO_SWARM_RATIO - 1e-6);
   }
-  return tx.type === 'wallet_tip' && tx.meta?.assetId === 'chain:SWARM' && amount >= l.priceSwarm - 1e-9;
+  return tx.type === 'wallet_tip' && tx.meta?.assetId === NATIVE_ASSET_ID && amount >= l.priceSwarm - 1e-9;
 }
 
 export async function verifyTransfer(v: unknown): Promise<boolean> {

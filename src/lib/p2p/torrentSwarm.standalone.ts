@@ -1,3 +1,4 @@
+import { APP_DB_NAME } from "@/lib/blockchain/network";
 /**
  * ═══════════════════════════════════════════════════════════════════════
  * Torrent-Style Chunk Distribution — Standalone
@@ -214,7 +215,6 @@ const BLOAT_RETRY_THRESHOLD = 10;         // max request failures before bloat d
 const GUN_RECOVERY_INTERVAL_MS = 15_000;  // Gun fallback recovery poll interval
 const CHANNEL = "torrent";
 const SEEN_MSG_CAP = 500;
-const APP_DB_NAME = "imagination-db";
 const META_STORE = "meta";
 const TORRENT_META_PREFIX = "torrent-manifest:";
 

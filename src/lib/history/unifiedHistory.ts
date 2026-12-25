@@ -7,6 +7,7 @@
  * one movement appear twice (credit_sync, the duplicate wrap debit, the same
  * chain transaction in pending and mined lists) are folded away.
  */
+import { CHAIN_ID, NATIVE_ASSET_ID } from "@/lib/blockchain/network";
 import type { CreditTransaction } from "@/types";
 import type { SwarmTransaction } from "@/lib/blockchain/types";
 import { isNativeVaultSale, nativeCoinAmount, nativeVaultMove } from "@/lib/blockchain/nativeVaultTrades";
@@ -257,15 +258,15 @@ const isCreatorTrade = (tx: SwarmTransaction) => tx.type === "creator_token_buy"
 function tipOrigin(assetId: string | undefined, chainId: string): AssetOrigin {
   if (assetId?.startsWith("creator:")) return "creator";
   if (assetId?.startsWith("external:") || assetId?.startsWith("custom:")) return "ported";
-  if (assetId?.startsWith("chain:")) return assetId === "chain:SWARM" ? "swarm" : "creator";
-  return chainId === "SWARM" ? "swarm" : "creator";
+  if (assetId?.startsWith("chain:")) return assetId === NATIVE_ASSET_ID ? "swarm" : "creator";
+  return chainId === CHAIN_ID ? "swarm" : "creator";
 }
 
 function chainAsset(
   tx: SwarmTransaction,
   chains: Map<string, HistoryChainInfo>,
 ): { asset: string; ticker: string; origin: AssetOrigin } {
-  const chainId = tx.chainId || "SWARM";
+  const chainId = tx.chainId || CHAIN_ID;
   // Only a wallet tip's ticker names the asset in `amount`; elsewhere it may describe another leg.
   const metaTicker = tx.type === "wallet_tip" ? metaString(tx, "ticker") : undefined;
   const currency = isCreatorTrade(tx) ? undefined : metaString(tx, "currency");
@@ -280,7 +281,7 @@ function chainAsset(
   }
   const ticker = chains.get(chainId)?.ticker ?? chainId;
   // Sub-chain coins are created on SWARM by members, so they carry the CREATOR type.
-  return { asset: ticker.toUpperCase(), ticker, origin: chainId === "SWARM" ? "swarm" : "creator" };
+  return { asset: ticker.toUpperCase(), ticker, origin: chainId === CHAIN_ID ? "swarm" : "creator" };
 }
 
 const ORIGIN_WEIGHT: Record<Exclude<AssetOrigin, "swarm">, WeightType> = {

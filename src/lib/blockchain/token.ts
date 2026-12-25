@@ -1,4 +1,5 @@
 // SWARM Token Implementation
+import { NETWORK } from "@/lib/blockchain/network";
 import { networkIso } from "@/lib/time/networkStamp";
 import { SwarmTransaction, SwarmTokenBalance } from "./types";
 import { getSwarmChain } from "./chain";
@@ -195,7 +196,7 @@ export async function burnSwarm(params: {
 }
 
 export function getSwarmTicker(): string {
-  return "SWARM";
+  return NETWORK.ticker;
 }
 
 export function getSwarmName(): string {

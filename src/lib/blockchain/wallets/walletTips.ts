@@ -1,3 +1,4 @@
+import { CHAIN_ID, NATIVE_ASSET_ID, networkScoped } from "@/lib/blockchain/network";
 import { networkIso } from "@/lib/time/networkStamp";
 import { getCurrentUser, getCachedPrivateKey } from "@/lib/auth";
 import { getCreditBalance, tipUser, transferCredits, CREDIT_REWARDS } from "@/lib/credits";
@@ -121,7 +122,7 @@ export async function broadcastTip(tx: SwarmTransaction): Promise<void> {
   const { getSwarmMeshStandalone } = await import("@/lib/p2p/swarmMesh.standalone");
   getSwarmMeshStandalone().broadcast("wallet-tips", tx);
   try {
-    const bc = new BroadcastChannel("swarm-wallet-tips");
+    const bc = new BroadcastChannel(networkScoped("swarm-wallet-tips"));
     bc.postMessage(tx);
     bc.close();
   } catch { /* mesh remains available */ }
@@ -155,10 +156,10 @@ export async function sendWalletTip(params: {
       await send(recipient.id, params.amount, { message });
       return null;
     }
-    if (params.weight && params.weight !== "hollow" && asset.id !== "chain:SWARM") {
+    if (params.weight && params.weight !== "hollow" && asset.id !== NATIVE_ASSET_ID) {
       throw new Error("Only SWARM tips carry an engraving weight");
     }
-    const weight = asset.id === "chain:SWARM" ? resolveTipWeight(params.weight, asset.weights ?? ["hollow"]) : undefined;
+    const weight = asset.id === NATIVE_ASSET_ID ? resolveTipWeight(params.weight, asset.weights ?? ["hollow"]) : undefined;
     const creatorSettlement = asset.kind === "creator" && asset.tokenId
       ? await planCreatorSettlement(user.id, asset.tokenId, params.amount) : undefined;
     await assertStorageWritable();
@@ -166,7 +167,7 @@ export async function sendWalletTip(params: {
     if (!privateKey) throw new Error("Your wallet is locked. Sign in again before sending tokens.");
     const tx = await signWalletTip({
       id: crypto.randomUUID(), type: "wallet_tip", from: user.id, to: recipient.id,
-      amount: params.amount, chainId: asset.chainId ?? "SWARM", tokenId: asset.tokenId,
+      amount: params.amount, chainId: asset.chainId ?? CHAIN_ID, tokenId: asset.tokenId,
       timestamp: networkIso(), nonce: Date.now(), fee: 0,
       signature: "", publicKey: user.publicKey,
       meta: { assetId: asset.id, ticker: asset.ticker, creatorUserId: asset.creatorUserId ?? null,
@@ -221,7 +222,7 @@ export function startWalletTipSync(): () => void {
     }
   };
   let bc: BroadcastChannel | undefined;
-  try { bc = new BroadcastChannel("swarm-wallet-tips"); bc.onmessage = e => accept(e.data); } catch { /* unavailable */ }
+  try { bc = new BroadcastChannel(networkScoped("swarm-wallet-tips")); bc.onmessage = e => accept(e.data); } catch { /* unavailable */ }
   void import("@/lib/p2p/swarmMesh.standalone").then(({ getSwarmMeshStandalone }) => {
     if (!stopped) unsubscribe = getSwarmMeshStandalone().onMessage("wallet-tips", (_peer, tx) => accept(tx));
   });

@@ -22,6 +22,7 @@
  * ═══════════════════════════════════════════════════════════════════════
  */
 
+import { APP_DB_NAME, networkScoped } from "@/lib/blockchain/network";
 import { networkNow, recordPeerClockSample } from '@/lib/time/networkClock';
 import { privateCellScope } from './userCell';
 import { isPrivateProjectContent } from './privateProjectContent';
@@ -1261,7 +1262,7 @@ export class StandaloneBuilderMode {
 
   private getLocalProfile(): { userId?: string; username?: string; displayName?: string; avatarRef?: string } {
     try {
-      const raw = localStorage.getItem('me');
+      const raw = localStorage.getItem(networkScoped('me'));
       if (!raw) return {};
       const user = JSON.parse(raw);
       return {
@@ -1693,7 +1694,7 @@ export class StandaloneBuilderMode {
 
   private async openDB(): Promise<IDBDatabase> {
     return new Promise((resolve, reject) => {
-      const req = indexedDB.open('imagination-db');
+      const req = indexedDB.open(APP_DB_NAME);
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
     });

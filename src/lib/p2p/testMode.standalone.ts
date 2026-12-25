@@ -1,3 +1,4 @@
+import { APP_DB_NAME } from "@/lib/blockchain/network";
 /**
  * ═══════════════════════════════════════════════════════════════════════
  * TEST MODE — Cornerstone P2P Connection & Content Serving Script
@@ -1090,7 +1091,7 @@ export class StandaloneTestMode {
 
   private async openDB(): Promise<IDBDatabase> {
     return new Promise((resolve, reject) => {
-      const req = indexedDB.open('imagination-db');
+      const req = indexedDB.open(APP_DB_NAME);
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
     });

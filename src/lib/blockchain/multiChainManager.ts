@@ -9,6 +9,7 @@
  * Transactions are tagged with chainId.
  */
 
+import { CHAIN_ID, NETWORK } from "@/lib/blockchain/network";
 import type { DeployedCoin, SwarmTransaction } from "./types";
 import { getActiveCoins, getCoin } from "./coinDeployment";
 import { getSwarmChain } from "./chain";
@@ -16,7 +17,7 @@ import { getSwarmChain } from "./chain";
 // ── Active Chain State ────────────────────────────────────────────────
 
 export interface ChainContext {
-  /** "SWARM" for main chain, or coinId for a deployed sub-chain */
+  /** The network's own id for the main chain, or coinId for a deployed sub-chain */
   chainId: string;
   ticker: string;
   chainName: string;
@@ -24,9 +25,9 @@ export interface ChainContext {
 }
 
 const MAIN_CHAIN: ChainContext = {
-  chainId: "SWARM",
-  ticker: "SWARM",
-  chainName: "Swarm-Space",
+  chainId: CHAIN_ID,
+  ticker: NETWORK.ticker,
+  chainName: NETWORK.name,
   isMainChain: true,
 };
 
@@ -87,9 +88,9 @@ export async function getAllLiveChains(): Promise<LiveChainInfo[]> {
   const coins = await getActiveCoins();
   const chains: LiveChainInfo[] = [
     {
-      chainId: "SWARM",
-      ticker: "SWARM",
-      chainName: "Swarm-Space",
+      chainId: CHAIN_ID,
+      ticker: NETWORK.ticker,
+      chainName: NETWORK.name,
       isMainChain: true,
       deployer: "system",
       status: "active",
@@ -125,7 +126,7 @@ export async function getChainBalance(address: string, chainId: string): Promise
   let balance = 0;
 
   const scan = (tx: SwarmTransaction) => {
-    const txChain = tx.chainId || "SWARM";
+    const txChain = tx.chainId || CHAIN_ID;
     if (txChain !== chainId) return;
 
     // For sub-chains, mining_reward and token_mint tagged with this chainId
@@ -133,7 +134,7 @@ export async function getChainBalance(address: string, chainId: string): Promise
     if (tx.from === address && tx.amount) balance -= tx.amount + tx.fee;
   };
 
-  if (chainId === "SWARM") {
+  if (chainId === CHAIN_ID) {
     // The shared-chain figure: what peers accept a signed tip against.
     return chain.getSpendableBalance(address);
   }
@@ -180,7 +181,7 @@ export async function getEnrichedTransactions(
     .filter((tx) => tx.from === userId || tx.to === userId);
 
   const enriched: EnrichedTransaction[] = allTx.map((tx) => {
-    const cid = tx.chainId || "SWARM";
+    const cid = tx.chainId || CHAIN_ID;
     const info = chainMap.get(cid);
     const direction: "in" | "out" | "system" =
       tx.from === "system" || tx.from.startsWith("bridge:")

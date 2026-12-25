@@ -14,6 +14,8 @@
  * newer asker still handles.
  */
 
+import { networkScoped } from "@/lib/blockchain/network";
+
 export interface ChainMark {
   index: number;
   hash: string;
@@ -27,7 +29,7 @@ export interface BlockLike {
 /** Blocks per message; keeps each data-channel message small. */
 export const CATCHUP_PAGE_BLOCKS = 50;
 
-const MARKS_KEY = 'swarm-chain-sync-marks';
+const MARKS_KEY = networkScoped('swarm-chain-sync-marks');
 const MAX_MARKS = 200;
 
 export interface CatchupPage<B> {

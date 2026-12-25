@@ -3,6 +3,7 @@
  * the swarm library + local IndexedDB users.
  */
 
+import { networkScoped } from "@/lib/blockchain/network";
 import { affinityScore, getConnectionAffinity } from '@/lib/p2p/connectionAffinity';
 import type { MentionBinding } from '@/types';
 import { ENTITY_USER_ID, ENTITY_DISPLAY_NAME } from '@/lib/p2p/entityVoice';
@@ -95,7 +96,7 @@ export async function resolveMentionCandidates(query: string, limit = 6): Promis
   let owner = '';
   const excluded = new Set<string>();
   try {
-    const me = JSON.parse(localStorage.getItem('me') || 'null');
+    const me = JSON.parse(localStorage.getItem(networkScoped('me')) || 'null');
     owner = me?._guest ? '' : me?.id || '';
     const { getAll } = await import('@/lib/store');
     const connections = await getAll<import('@/lib/connections').Connection>('connections');
@@ -253,7 +254,7 @@ export function buildMentionCache(): Map<string, string> {
     const raw = localStorage.getItem('swarm-mesh-connection-library');
     if (raw) {
       const peers = JSON.parse(raw) as Array<{ userId?: string; username?: string; displayName?: string }>;
-      const owner = JSON.parse(localStorage.getItem('me') || 'null')?.id || '';
+      const owner = JSON.parse(localStorage.getItem(networkScoped('me')) || 'null')?.id || '';
       peers.sort((a, b) => affinityScore(owner, b.userId || '') - affinityScore(owner, a.userId || ''));
       for (const peer of peers) {
         const id = peer.userId;

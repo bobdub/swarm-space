@@ -1,3 +1,4 @@
+import { networkScoped } from "@/lib/blockchain/network";
 import { useEffect } from "react";
 import { notifySystem } from "@/lib/notifications";
 import { get, put } from "@/lib/store";
@@ -120,7 +121,7 @@ const CreditEventListener = () => {
     // Listen via BroadcastChannel (same-origin tabs)
     let bc: BroadcastChannel | null = null;
     try {
-      bc = new BroadcastChannel("swarm-credit-transfers");
+      bc = new BroadcastChannel(networkScoped("swarm-credit-transfers"));
       bc.onmessage = (event) => {
         const data = event.data;
         if (data?.type === "credit-transfer" && data.transaction) {
@@ -141,7 +142,7 @@ const CreditEventListener = () => {
 
     import("@/lib/p2p/builderMode.standalone-archived").then(({ getStandaloneBuilderMode }) => {
       const bm = getStandaloneBuilderMode();
-      const unsub = bm.onMessage("credits", (_peerId: string, payload: unknown) => {
+      const unsub = bm.onMessage(networkScoped("credits"), (_peerId: string, payload: unknown) => {
         const data = payload as { type?: string; transaction?: CreditTransaction };
         if (data?.type === "credit-transfer" && data.transaction) {
           void handleMeshCreditTransfer(data.transaction);

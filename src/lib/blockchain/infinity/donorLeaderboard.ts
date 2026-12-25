@@ -19,6 +19,7 @@
  * Also not counted: credit gifts to Infinity (credits live in each node's local
  * store, not on the chain, so other peers can't see them).
  */
+import { NATIVE_ASSET_ID } from "@/lib/blockchain/network";
 import type { SwarmTransaction } from "../types";
 import { INFINITY_GIFT_VAULT } from "./vaults";
 import { isNativeMintMeTip } from "../wallets/nativeMintmeLedger";
@@ -104,7 +105,7 @@ export function donationFromTx(tx: SwarmTransaction): DonationGift | null {
     if (isNativeMintMeTip(tx)) return { ticker: "MINTME", amount, priceRef: "MINTME" };
     if (isNativeEthTip(tx)) return { ticker: "ETH", amount, priceRef: "ETH" };
     const assetId = typeof tx.meta?.assetId === "string" ? tx.meta.assetId : "";
-    if (assetId === "chain:SWARM") return { ticker: "SWARM", amount, priceRef: "SWARM" };
+    if (assetId === NATIVE_ASSET_ID) return { ticker: "SWARM", amount, priceRef: "SWARM" };
     if (!assetId) return null;
     return { ticker: tokenKey(assetId), amount, label: tokenLabel(tx.meta?.ticker), priceRef: tipPriceRef(assetId) };
   }

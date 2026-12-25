@@ -5,12 +5,13 @@
  * What a peer sends is checked here before it is kept; whether a record
  * counts for anything is up to the ledger (`holdLedger.ts`).
  */
+import { networkScoped } from "@/lib/blockchain/network";
 import { networkNow } from '@/lib/time/networkClock';
 import { verifyRecord, type AnyCampaign, type Entry, type HoldRecord, type TokenDrop } from './records';
 
-const DB_NAME = 'swarm-token-holds';
+const DB_NAME = networkScoped('swarm-token-holds');
 const STORE = 'records';
-const TABS = 'swarm-token-holds';
+const TABS = networkScoped('swarm-token-holds');
 const FUTURE_SLACK_MS = 5 * 60_000;
 const MAX_RECORDS = 20_000;
 const MAX_CAMPAIGNS_PER_OWNER = 200;

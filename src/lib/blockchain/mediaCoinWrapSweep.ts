@@ -12,6 +12,7 @@
  * Backwards-compat: the exported names `runWrapSweep` / `startWrapSweep`
  * are preserved so existing boot / reconnect callers keep working.
  */
+import { CHAIN_ID } from "@/lib/blockchain/network";
 import { getAll, put } from "@/lib/store";
 import type { SwarmCoin } from "./types";
 import { hydrateMinedWalletCoins } from './minedWalletCoins';
@@ -149,7 +150,7 @@ async function transferEngravedCoinToVault(
       timestamp: now,
       signature: "",
       publicKey: "",
-      chainId: "SWARM",
+      chainId: CHAIN_ID,
       meta: {
         reason: "vault_transfer",
         coinId: coin.coinId,

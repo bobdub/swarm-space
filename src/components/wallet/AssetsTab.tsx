@@ -1,3 +1,4 @@
+import { NATIVE_ASSET_ID, NETWORK } from "@/lib/blockchain/network";
 import { Fragment, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -34,7 +35,7 @@ type Layer = "native";
 
 /** Tip-asset id used to preselect the Send & Tip modal for a wallet row. */
 const TRANSFER_ASSET_ID: Record<string, string> = {
-  SWARM: "chain:SWARM",
+  SWARM: NATIVE_ASSET_ID,
   CREDIT: "credits",
   MINTME: "external:MINTME",
   ETH: "native:ETH",
@@ -85,7 +86,7 @@ export function AssetsTab({ network = "swarm", onDeployToken }: { network?: Asse
   }, [userId]);
 
   const rows = [
-    { code: "SWARM", label: "SWARM", amount: swarm, digits: 2 },
+    { code: "SWARM", label: NETWORK.ticker, amount: swarm, digits: 2 },
     { code: "CREDIT", label: "Labor", amount: credits, digits: 2 },
     { code: "MINTME", label: "MintMe", amount: mintme, digits: 4 },
     { code: "ETH", label: "ETH", amount: bridge.ETH + getChainEthBalance(userId), digits: 6 },
