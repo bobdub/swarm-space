@@ -200,13 +200,13 @@ describe('drops', () => {
   it('can be taken back, never leaves Credits lying, and blocks an account merge meanwhile', async () => {
     expect((await act.droppableAssets(maker.id)).some((a) => a.kind === 'credits')).toBe(false);
     const d = await act.dropTokens(await asset(maker), 1, spot);
-    expect(await act.lockedHolds(maker.id)).toEqual({ campaigns: 0, drops: 1, claims: 0 });
+    expect(await act.lockedHolds(maker.id)).toEqual({ campaigns: 0, drops: 1, vaults: 0, claims: 0 });
     await act.claimDrop(d);
     // Taken back, but not in the wallet before a block holds it: a merge now would leave it behind.
-    expect(await act.lockedHolds(maker.id)).toEqual({ campaigns: 0, drops: 0, claims: 1 });
+    expect(await act.lockedHolds(maker.id)).toEqual({ campaigns: 0, drops: 0, vaults: 0, claims: 1 });
     expect(await holding(maker)).toBe(99);
     mine();
-    expect(await act.lockedHolds(maker.id)).toEqual({ campaigns: 0, drops: 0, claims: 0 });
+    expect(await act.lockedHolds(maker.id)).toEqual({ campaigns: 0, drops: 0, vaults: 0, claims: 0 });
   });
 });
 

@@ -9,20 +9,27 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
+import type { VaultView } from '@/hooks/useAdventureVault';
 import { hasWebGLSupport } from '@/lib/brain/webglSupport';
 import {
-  cleanName, MAX_NAME_LENGTH, noSkills, pointsLeft, SKILLS, STYLE_IDS, STYLES, TOTAL_POINTS,
+  cleanName, DM_STYLE, MAX_NAME_LENGTH, noSkills, pointsLeft, SKILLS, STYLE_IDS, STYLES, TOTAL_POINTS,
   type Character, type StyleId,
 } from '@/lib/roleplay/character';
 import { cn } from '@/lib/utils';
 import { CharacterToken } from './CharacterToken';
+import { VaultPanel } from './VaultPanel';
 import { StyleBadge } from './StyleBadge';
 
-export function CharacterSetup({ saved, suggestedName, accountName, onEnter }: {
+export function CharacterSetup({ saved, suggestedName, accountName, seatedDm, vault, userId, onEnter }: {
   saved: Character | null;
   suggestedName: string;
   /** A member's username, which the character's name never replaces; null for a guest. */
   accountName: string | null;
+  /** The Dragon-Master already playing in the room, if any. */
+  seatedDm: string | null;
+  /** Null for a guest, who has no wallet. */
+  vault: VaultView | null;
+  userId: string;
   /** Returns false when the game could not be opened. */
   onEnter: (character: Character, mic: boolean) => boolean;
 }) {
@@ -32,7 +39,9 @@ export function CharacterSetup({ saved, suggestedName, accountName, onEnter }: {
   const [mic, setMic] = useState(true);
   const [failed, setFailed] = useState(false);
   const left = pointsLeft(skills);
-  const ready = !!cleanName(name) && left === 0;
+  const master = style === DM_STYLE;
+  const taken = master && !!seatedDm;
+  const ready = !!cleanName(name) && (master ? !taken : left === 0);
 
   return (
     <div className="min-h-screen">
@@ -43,7 +52,7 @@ export function CharacterSetup({ saved, suggestedName, accountName, onEnter }: {
           className="mt-6 space-y-8"
           onSubmit={(e) => {
             e.preventDefault();
-            if (ready) setFailed(!onEnter({ name: cleanName(name), style, skills }, mic));
+            if (ready) setFailed(!onEnter({ name: cleanName(name), style, skills: master ? noSkills() : skills }, mic));
           }}
         >
           <div className="space-y-2">
@@ -66,26 +75,43 @@ export function CharacterSetup({ saved, suggestedName, accountName, onEnter }: {
             <fieldset>
               <legend className="mb-2 text-sm font-medium">Style</legend>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {STYLE_IDS.map((id) => (
+                {STYLE_IDS.map((id) => {
+                  const occupied = id === DM_STYLE && !!seatedDm;
+                  return (
                   <label
                     key={id}
                     className={cn(
-                      'flex cursor-pointer items-center gap-2 rounded-xl border p-2.5 focus-within:ring-2 focus-within:ring-ring',
+                      'flex items-center gap-2 rounded-xl border p-2.5 focus-within:ring-2 focus-within:ring-ring',
+                      id === DM_STYLE && 'col-span-full border-gold/60 bg-gold/5',
+                      occupied ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
                       id === style ? 'bg-card' : 'border-border hover:bg-card/60',
                     )}
                     style={id === style ? { borderColor: STYLES[id].color } : undefined}
                   >
-                    <input type="radio" name="style" value={id} checked={id === style} onChange={() => setStyle(id)} className="sr-only" />
+                    <input type="radio" name="style" value={id} checked={id === style} disabled={occupied} onChange={() => setStyle(id)} className="sr-only" />
                     <StyleBadge style={id} />
-                    <span className="text-sm font-medium">{STYLES[id].label}</span>
+                    <span className="min-w-0 text-sm font-medium">
+                      {STYLES[id].label}
+                      {id === DM_STYLE && (
+                        <span className="block font-normal text-foreground/70">
+                          {occupied ? `Seat occupied by ${seatedDm}` : 'Runs the game and tells the story. No skills needed.'}
+                        </span>
+                      )}
+                    </span>
                   </label>
-                ))}
+                  );
+                })}
               </div>
             </fieldset>
             <TokenPreview style={style} />
           </div>
 
-          <fieldset>
+          {vault && (master || vault.filled) && (
+            <div className="rounded-xl border border-gold/60 p-4"><VaultPanel view={vault} userId={userId} /></div>
+          )}
+          {!vault && master && <p className="text-sm text-foreground/70">Sign in to an account to add rewards from your wallet.</p>}
+
+          {!master && <fieldset>
             <legend className="flex w-full items-baseline justify-between text-sm font-medium">
               Skills
               <span role="status" className={cn('font-normal', left === 0 ? 'text-accent' : 'text-foreground/70')}>
@@ -115,7 +141,7 @@ export function CharacterSetup({ saved, suggestedName, accountName, onEnter }: {
                 );
               })}
             </ul>
-          </fieldset>
+          </fieldset>}
 
           <div className="space-y-4">
             <div className="flex items-center gap-3">

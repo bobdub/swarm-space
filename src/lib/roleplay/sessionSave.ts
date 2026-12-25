@@ -11,8 +11,8 @@ export function save(part: SavedPart, userId: string, value: unknown): void {
   try { sessionStorage.setItem(`${PREFIX}${part}:${userId}`, JSON.stringify(value)); } catch { /* works until a reload */ }
 }
 
-/** What this browser keeps until its data is cleared: saved games, and what this player carries. */
-export type KeptPart = 'saves' | 'bags';
+/** What this browser keeps until its data is cleared: saved games, what this player carries, and a Dragon Master's vault notes. */
+export type KeptPart = 'saves' | 'bags' | 'vault';
 
 export function loadKept(part: KeptPart, userId: string): unknown {
   try { return JSON.parse(localStorage.getItem(`${PREFIX}${part}:${userId}`) ?? 'null'); } catch { return null; }

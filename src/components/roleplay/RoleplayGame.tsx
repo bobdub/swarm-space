@@ -6,15 +6,18 @@ import { TileVideo } from '@/components/av/TileVideo';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { useP2PContext } from '@/contexts/P2PContext';
+import { useAdventureVault } from '@/hooks/useAdventureVault';
 import { useBag } from '@/hooks/useBag';
 import { useMeetingCall } from '@/hooks/useMeetingCall';
 import { useRoleplayTable } from '@/hooks/useRoleplayTable';
 import type { UserMeta } from '@/lib/auth';
-import { canUseMemberFeatures } from '@/lib/preview/guestAccess';
-import type { Character } from '@/lib/roleplay/character';
+import { getSwarmMeshStandalone } from '@/lib/p2p/swarmMesh.standalone';
+import { canUseMemberFeatures, isGuestUser } from '@/lib/preview/guestAccess';
+import { DM_STYLE, type Character } from '@/lib/roleplay/character';
 import { publishGamePost } from '@/lib/roleplay/gamePost';
 import { ROLEPLAY_ROOM_ID, roleplayUrl } from '@/lib/roleplay/roleplayPath';
 import type { Phase } from '@/lib/roleplay/roleplayTable';
+import { sumsText } from '@/lib/roleplay/vaultPool';
 import { DIRECTIONS, stepPlace } from '@/lib/roleplay/squares';
 import { cn } from '@/lib/utils';
 import { DicePanel } from './DicePanel';
@@ -24,10 +27,16 @@ import { HologramBoard, type BoardPiece } from './HologramBoard';
 import { ItemsPanel } from './ItemsPanel';
 import { PlayerRail, type RailPlayer } from './PlayerRail';
 import { RoomLog } from './RoomLog';
+import { VaultPanel, VaultReserves } from './VaultPanel';
 
 const PHASE_TEXT: Record<Phase, string> = { waiting: 'Not started', live: 'Game on', ended: 'Game over' };
 /** How long a new line of story stays over the board. */
 const CAPTION_MS = 20_000;
+/** Time for the room to say who is Dragon-Master before a new one sits down. */
+const SEAT_WAIT_MS = 6_000;
+/** Two who sat down at once hear of each other within this; the later one makes another character. */
+const SEAT_SETTLED_MS = 30_000;
+const TAB_NAMES = { log: 'Room log', items: 'My items', vault: 'Vault' } as const;
 
 /** The gameboard. Entering joins the shared room's call; leaving ends it. */
 export function RoleplayGame({ user, selfPeerId, character, startWithMic, onLeave }: {
@@ -50,12 +59,58 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, onLeav
   const call = useMeetingCall(ROLEPLAY_ROOM_ID, user, false, startWithMic);
   const { people } = call;
   const others = useMemo(() => people.filter((p) => !p.isSelf).map((p) => p.id), [people]);
-  const { table, view } = useRoleplayTable(selfPeerId, user.id, character, others);
+  const adventure = useAdventureVault(user);
+  const { table, view } = useRoleplayTable(selfPeerId, user.id, character, others, useMemo(() => {
+    // Only an account this peer has proved is theirs is ever paid.
+    const payee = (peerId: string) => getSwarmMeshStandalone().provenUserId(peerId);
+    return {
+      guest: isGuestUser(user),
+      canPay: (peerId) => { const to = payee(peerId); return !!to && to !== user.id; },
+      award: (peerId, asset, micros) => { const to = payee(peerId); return !!to && !!adventure?.vault.award(to, asset, micros); },
+    };
+    // The table keeps the first one; the vault behind it is the same for as long as the user is.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]));
   const { players, game, log, saves } = view;
   const bag = useBag(user.id, game?.id ?? '', game?.shares[selfPeerId]?.found);
   const dm = table.dm();
   const isDm = table.isDm();
   const phase = game?.phase ?? 'waiting';
+
+  // A Dragon Master takes the seat by entering, once the room has had time to say who holds it.
+  const entered = useRef(Date.now());
+  const wantsSeat = useRef(character.style === DM_STYLE);
+  const goBack = useRef<() => void>(() => undefined);
+  goBack.current = () => { call.leave(); onLeave(); };
+  useEffect(() => {
+    const since = Date.now() - entered.current;
+    if (since > SEAT_SETTLED_MS) wantsSeat.current = false;
+    if (!wantsSeat.current) return;
+    if (dm && dm !== selfPeerId) {
+      wantsSeat.current = false;
+      toast.error("The Dragon Master's seat is occupied", { description: 'Choose another style to join the game.' });
+      goBack.current();
+      return;
+    }
+    table.takeSeat(since >= SEAT_WAIT_MS);
+    if (since >= SEAT_WAIT_MS) return;
+    const timer = window.setTimeout(() => table.takeSeat(true), SEAT_WAIT_MS - since);
+    return () => window.clearTimeout(timer);
+  }, [dm, game, table, selfPeerId]);
+
+  // The record shows what this Dragon-Master's own vault holds.
+  const pool = adventure?.pool;
+  useEffect(() => { if (isDm && pool) table.setVault(pool); }, [isDm, pool, table, game?.term]);
+  const returnVault = () => {
+    if (!adventure?.pool.length) { table.closeVault([]); return; }
+    adventure.vault.close().then((back) => {
+      table.closeVault(back);
+      if (back.length) toast.success('The vault is back in your wallet', { description: sumsText(back) });
+    }).catch((err) => toast.error('The rewards are still in the vault', {
+      duration: Infinity,
+      description: `${err instanceof Error ? err.message : 'They could not be returned.'} Take them back from the Vault tab.`,
+    }));
+  };
 
   const rail = useMemo<RailPlayer[]>(() => {
     const inCall = new Set(people.map((p) => (p.isSelf ? selfPeerId : p.id)));
@@ -125,6 +180,7 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, onLeav
   const endGame = () => {
     const text = table.end();
     if (!text) return;
+    returnVault();
     if (canPost) post(text);
     else {
       toast('Guests cannot post, so the story was not posted', {
@@ -140,7 +196,11 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, onLeav
   const [watchedId, setWatchedId] = useState<string | null>(null);
   const watched = rail.find((p) => p.person.id === watchedId && p.person.screen);
 
-  const [tab, setTab] = useState<'log' | 'items'>('log');
+  const [tab, setTab] = useState<keyof typeof TAB_NAMES>('log');
+  // For whoever has a vault to fill or empty, and for everyone once it holds something.
+  const ownVault = adventure && (isDm || adventure.filled || adventure.owed > 0) ? adventure : null;
+  const tabs = (['log', 'items', 'vault'] as const).filter((id) => id !== 'vault' || ownVault || game?.vault.length);
+  const shownTab = tabs.includes(tab) ? tab : 'log';
   const ownLog = useMemo(() => log.filter((e) => e.from === selfPeerId), [log, selfPeerId]);
 
   return (
@@ -166,7 +226,7 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, onLeav
               players={rail}
               openId={openId}
               onOpen={openPlayer}
-              onHandDm={isDm ? (id) => table.handDmTo(id) : undefined}
+              onHandDm={isDm ? (id) => { wantsSeat.current = false; returnVault(); table.handDmTo(id); } : undefined}
               onWatch={setWatchedId}
             />
             <div className="min-h-0 flex-1"><HologramBoard pieces={pieces} canMove={isDm} onMove={move} focus={focus} /></div>
@@ -215,24 +275,30 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, onLeav
             blocked={blocked}
             onRoll={(value, toward) => table.roll(value, toward)}
           />
-          <div role="tablist" aria-label="Log and items" className="flex shrink-0 border-y border-border">
-            {(['log', 'items'] as const).map((id) => (
+          <div role="tablist" aria-label="Log, items and vault" className="flex shrink-0 border-y border-border">
+            {tabs.map((id) => (
               <button
                 key={id}
                 type="button"
                 role="tab"
                 id={`roleplay-tab-${id}`}
-                aria-selected={tab === id}
+                aria-selected={shownTab === id}
                 aria-controls="roleplay-tabpanel"
                 onClick={() => setTab(id)}
-                className={cn('h-10 flex-1 text-sm', tab === id ? 'bg-muted/60 font-medium' : 'text-foreground/70')}
+                className={cn('h-10 flex-1 text-sm', shownTab === id ? 'bg-muted/60 font-medium' : 'text-foreground/70')}
               >
-                {id === 'log' ? 'Room log' : 'My items'}
+                {TAB_NAMES[id]}
               </button>
             ))}
           </div>
-          <div id="roleplay-tabpanel" role="tabpanel" aria-labelledby={`roleplay-tab-${tab}`} className="min-h-0 flex-1">
-            {tab === 'log' ? <RoomLog log={log} selfId={selfPeerId} /> : <ItemsPanel items={bag.items} onChange={bag.change} />}
+          <div id="roleplay-tabpanel" role="tabpanel" aria-labelledby={`roleplay-tab-${shownTab}`} className="min-h-0 flex-1">
+            {shownTab === 'log' ? <RoomLog log={log} selfId={selfPeerId} />
+              : shownTab === 'items' ? <ItemsPanel items={bag.items} onChange={bag.change} />
+                : (
+                  <div className="h-full overflow-y-auto p-3">
+                    {ownVault ? <VaultPanel view={ownVault} userId={user.id} /> : <VaultReserves pool={game?.vault ?? []} />}
+                  </div>
+                )}
           </div>
         </aside>
       </div>
@@ -270,7 +336,11 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, onLeav
           variant="destructive"
           aria-label="Leave the game"
           className="h-14 w-14 flex-col gap-0.5 rounded-xl px-0 text-[11px] sm:w-16"
-          onClick={() => { call.leave(); onLeave(); }}
+          onClick={() => {
+            if (adventure?.filled) toast('Your vault keeps its rewards', { description: 'Come back as Dragon Master to use them, or to take them back.' });
+            call.leave();
+            onLeave();
+          }}
         >
           <PhoneOff className="h-5 w-5" /> Leave
         </Button>

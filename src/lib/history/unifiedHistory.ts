@@ -234,6 +234,7 @@ const HOLD_LABELS: Record<HoldStep, string> = {
 
 function chainLabel(tx: SwarmTransaction, direction: HistoryDirection): string {
   const step = holdStepOf(tx);
+  if (step === "pay" && tx.meta?.holdOwner) return "Roleplay reward";
   if (step) return HOLD_LABELS[step];
   if (tx.type === "wallet_tip") {
     const transfer = tx.meta?.intent === "transfer";

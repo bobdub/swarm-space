@@ -5,9 +5,10 @@
  */
 import type { SwarmBlock, SwarmTransaction } from '@/lib/blockchain/types';
 import { creatorTipAssetId, creatorTokenAmount, creatorTokenUnits } from '@/lib/blockchain/wallets/creatorTokenTips';
+import { microsOf } from '@/lib/roleplay/vaultPool';
 import { networkNow } from '@/lib/time/networkClock';
 import { entriesOf, listCampaigns, recordsAbout } from './holdStore';
-import { MAX_ACTIVE_BOUNTIES, poolTotal, type Airdrop, type AnyCampaign, type Bounty, type Entry, type TokenDrop } from './records';
+import { MAX_ACTIVE_BOUNTIES, poolTotal, type AdventureVaultRecord, type Airdrop, type AnyCampaign, type Bounty, type Entry, type TokenDrop } from './records';
 
 export type HoldStep = 'lock' | 'pay' | 'claim' | 'reclaim';
 /** `meta.holdStep` of a transfer into or out of a hold, or null for any other entry. */
@@ -127,6 +128,42 @@ export const activeBounties = (ledger: LedgerView, ownerId: string): CampaignVie
   viewsOf(ledger, 'bounty', ownerId).filter(isBountyOpen).slice(0, MAX_ACTIVE_BOUNTIES);
 export const bountiesOf = (ledger: LedgerView, ownerId: string): CampaignView<Bounty>[] => viewsOf(ledger, 'bounty', ownerId);
 export const airdropsOf = (ledger: LedgerView, ownerId?: string): CampaignView<Airdrop>[] => viewsOf(ledger, 'airdrop', ownerId);
+
+// ── Adventure vaults ────────────────────────────────────────────────────
+
+export interface VaultHolding {
+  assetId: string;
+  ticker: string;
+  /** Ever stored, and still there; in micros. */
+  total: number;
+  left: number;
+  /** The same in the asset's own exact units, for assets that have them. */
+  units: bigint;
+  /** The first transfer that brought it in; a payout names the asset the same way. */
+  lock: SwarmTransaction;
+}
+
+const unitsIn = (tx: SwarmTransaction) => BigInt(String(tx.meta?.amountUnits ?? 0));
+
+/** What an adventure vault holds of each asset, by its owner's transfers into it and every transfer out. */
+export function vaultHoldings(ledger: LedgerView, vault: AdventureVaultRecord): VaultHolding[] {
+  const { in: arrived, out } = moves(ledger, vault.holdId);
+  const held = new Map<string, VaultHolding>();
+  for (const { tx } of arrived) {
+    const assetId = String(tx.meta?.assetId ?? '');
+    if (tx.from !== vault.ownerId || !assetId) continue;
+    const known = held.get(assetId) ?? { assetId, ticker: String(tx.meta?.ticker ?? ''), total: 0, left: 0, units: 0n, lock: tx };
+    const amount = microsOf(tx.amount ?? 0);
+    held.set(assetId, { ...known, total: known.total + amount, left: known.left + amount, units: known.units + unitsIn(tx) });
+  }
+  for (const { tx } of out) {
+    const known = held.get(String(tx.meta?.assetId ?? ''));
+    if (!known) continue;
+    known.left -= microsOf(tx.amount ?? 0);
+    known.units -= unitsIn(tx);
+  }
+  return [...held.values()];
+}
 
 // ── Drops ───────────────────────────────────────────────────────────────
 

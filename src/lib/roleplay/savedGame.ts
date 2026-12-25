@@ -5,6 +5,7 @@
  */
 import { readPlace, type Place } from './globe';
 import { isTale, mergeEntries, readEntry, readText, type LogEntry, type TaleEntry } from './log';
+import { amountOf, amountText, isAssetId, isMicros, isTicker } from './vaultPool';
 import { MAX_DANGER, REWARD_IDS, REWARDS, type Reward } from './squares';
 
 export const MAX_PEOPLE = 100;
@@ -19,8 +20,10 @@ const MAX_AHEAD_MS = 5 * 60_000;
 const MAX_EARNED = 1_000_000;
 
 export type Found = Partial<Record<Reward, number>>;
+/** What a player won from the vault, in micros, by asset id. */
+export type Won = Record<string, { ticker: string; micros: number }>;
 /** One player's share of the game. */
-export interface Share { name: string; found: Found; dangers: number }
+export interface Share { name: string; found: Found; dangers: number; won?: Won }
 export type Shares = Record<string, Share>;
 
 export interface SavedGame {
@@ -49,6 +52,17 @@ export function readPlaces(raw: unknown): Record<string, Place> {
 const readCount = (raw: unknown): number =>
   (Number.isInteger(raw) && (raw as number) > 0 ? Math.min(raw as number, MAX_EARNED) : 0);
 
+/** Kinds of reward one player may have won over a game's many sittings. */
+const MAX_WON = 20;
+
+function readWon(raw: unknown): Won | null {
+  const won = record(raw).slice(0, MAX_WON).flatMap(([asset, value]) => {
+    const { ticker, micros } = (value ?? {}) as Record<string, unknown>;
+    return isAssetId(asset) && isTicker(ticker) && isMicros(micros) ? [[asset, { ticker, micros }] as const] : [];
+  });
+  return won.length ? Object.fromEntries(won) : null;
+}
+
 export function readShares(raw: unknown): Shares {
   return Object.fromEntries(record(raw).flatMap(([id, value]) => {
     const share = (value ?? {}) as Record<string, unknown>;
@@ -59,7 +73,8 @@ export function readShares(raw: unknown): Shares {
       const count = readCount((share.found as Record<string, unknown> | undefined)?.[reward]);
       if (count) found[reward] = count;
     }
-    return [[id, { name, found, dangers: readCount(share.dangers) }]];
+    const won = readWon(share.won);
+    return [[id, { name, found, dangers: readCount(share.dangers), ...(won ? { won } : {}) }]];
   }));
 }
 
@@ -152,15 +167,19 @@ export function keepSave(saves: readonly SavedGame[], save: SavedGame): readonly
 export const foundText = (found: Found): string =>
   REWARD_IDS.filter((r) => found[r]).map((r) => `${found[r]} ${REWARDS[r].label}`).join(', ');
 
+/** Everything a player earned: finds, then what came from the vault. */
+export const earnedText = ({ found, won }: Pick<Share, 'found' | 'won'>): string =>
+  [foundText(found), ...Object.values(won ?? {}).map((w) => amountText(amountOf(w.micros), w.ticker))].filter(Boolean).join(', ');
+
 export const dangerText = (level: number): string => `Danger ${level} of ${MAX_DANGER}`;
 
 /** The post a finished game leaves behind: the story, then what everyone earned. */
 export function gamePostText(dm: string, tale: readonly TaleEntry[], shares: Shares): string {
   const everyone = Object.values(shares);
   const story = tale.map((e) => (e.kind === 'scene' ? `⚠️ ${dangerText(e.level)} for ${e.who}\n${e.text}` : e.text));
-  const earned = everyone.map(({ name, found, dangers }) => {
+  const earned = everyone.map(({ name, found, won, dangers }) => {
     const faced = dangers ? ` (faced ${dangers} ${dangers === 1 ? 'danger' : 'dangers'})` : '';
-    return `• ${name}: ${foundText(found) || 'nothing this time'}${faced}`;
+    return `• ${name}: ${earnedText({ found, won }) || 'nothing this time'}${faced}`;
   });
   return [
     '🐉 A Roleplay adventure',

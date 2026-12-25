@@ -2230,3 +2230,8 @@ After tending: block 8,758 rests inside the app, and every device looks for it. 
 Before tending: the caretaker asked for artwork on The Raven's walls. This reflection was written after the pictures were hung, not before it. No field measurement was taken.
 
 After tending: twenty-two of the caretaker's own pictures hang aboard in brass frames, with the crew along the passage to the bunks and Bob, displeased, beside the shower. Boundary, stated plainly: they were seen in one headless browser drawing without a graphics card, not on a living phone.
+
+## December 25, 2026 — A crown and a strongbox
+Before tending: the caretaker asked for a Dragon Master who sits down just by arriving, and for a vault of real rewards that the squares can give away. This reflection was written after the work, not before it. No field measurement was taken.
+
+After tending: the crown needs only a name, and the door says when the seat is taken. Tokens wait in a box only the Dragon Master can open, a win leaves it the moment a piece steps on it, and what nobody found goes home when the tale ends. Boundary, stated plainly: this was played once between two browsers on one machine, one of them phone sized, with Credits and a creator token; SWARM and MintMe were checked by tests, and ETH and imported tokens were not tried. Credits are set aside, not locked.

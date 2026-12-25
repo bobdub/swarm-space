@@ -1,6 +1,9 @@
 /** Lines of the room's log: rolls, finds, the story, and what the Dragon-Master did with the game. */
 import { isDie, type Die } from './dice';
+import { isAssetId, isMicros, isTicker, MAX_VAULT_ASSETS, microsOf, type Sum } from './vaultPool';
 import { isDirection, readFind, type Direction, type Find } from './squares';
+
+const MAX_WON_LINES = 60;
 
 export type NewEntry =
   /** `toward` is the way the roller hopes to step. */
@@ -12,6 +15,8 @@ export type NewEntry =
   | { kind: 'scene'; text: string; level: number; who: string }
   /** What a square held for the player `to`, whose piece entered it. */
   | ({ kind: 'square'; to: string; who: string } & Find)
+  /** The vault is closed: what the players won, and what went back to the Dragon-Master. */
+  | { kind: 'vault'; won: Array<Sum & { who: string }>; back: Sum[] }
   | { kind: 'start' | 'end' | 'save' | 'resume' };
 export type LogEntry = { id: string; from: string; name: string; at: number } & NewEntry;
 /** The lines a game's story is made of. */
@@ -22,6 +27,15 @@ export const MAX_STORY_LENGTH = 1000;
 export const readText = (v: unknown, max: number): string => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
 export const isTale = (e: LogEntry): e is TaleEntry => e.kind === 'story' || e.kind === 'scene';
+
+const isAmount = (v: unknown): v is number => typeof v === 'number' && isMicros(microsOf(v));
+
+function readSums(raw: unknown, max: number): Array<[Sum, Record<string, unknown>]> {
+  return (Array.isArray(raw) ? raw : []).slice(0, max).flatMap((value) => {
+    const s = (value ?? {}) as Record<string, unknown>;
+    return isAmount(s.amount) && isTicker(s.ticker) ? [[{ amount: s.amount, ticker: s.ticker }, s] as [Sum, Record<string, unknown>]] : [];
+  });
+}
 
 /** Read a line written by `from`, or null when it breaks the rules. */
 export function readEntry(raw: unknown, from: string, now: number): LogEntry | null {
@@ -47,8 +61,15 @@ export function readEntry(raw: unknown, from: string, now: number): LogEntry | n
       const danger = readFind('danger', e.level);
       return text && danger && who ? { ...base, kind: 'scene', text, level: danger.amount, who } : null;
     }
+    case 'vault':
+      return { ...base, kind: 'vault', won: readSums(e.won, MAX_WON_LINES).flatMap(([sum, raw]) => {
+        const winner = readText(raw.who, 32);
+        return winner ? [{ ...sum, who: winner }] : [];
+      }), back: readSums(e.back, MAX_VAULT_ASSETS).map(([sum]) => sum) };
     case 'square': {
-      const find = readFind(e.found, e.amount);
+      const find = e.found === 'vault'
+        ? isAssetId(e.asset) && isTicker(e.ticker) && isAmount(e.amount) ? { found: 'vault' as const, amount: e.amount, asset: e.asset, ticker: e.ticker } : null
+        : readFind(e.found, e.amount);
       const to = readText(e.to, 200);
       return find && to && who ? { ...base, kind: 'square', to, who, ...find } : null;
     }
