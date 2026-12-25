@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { noSkills, type Character, type StyleId } from '../character';
 import { distance, PIECE_GAP, type Place } from '../globe';
+import { joinTales, keepSave, talePages, type SavedGame } from '../savedGame';
+import { squareOf } from '../squares';
 import { PLAYER_GONE_MS, RoleplayTable, type GameState } from '../roleplayTable';
 
 const hero = (name: string, style: StyleId = 'knight'): Character => ({ name, style, skills: { ...noSkills(), strength: 10 } });
@@ -8,17 +10,20 @@ const hero = (name: string, style: StyleId = 'knight'): Character => ({ name, st
 /** A room where every message arrives at once, as JSON like on the wire. */
 let clock = 0;
 let room: Map<string, RoleplayTable>;
+/** What the squares roll next, first and second rolls in turn. */
+let rolls: number[];
 let sent: Array<{ from: string; to: string | null; message: { t: string } }>;
-beforeEach(() => { clock = 1_000_000; room = new Map(); sent = []; });
+beforeEach(() => { clock = 1_000_000; room = new Map(); sent = []; rolls = []; });
 
-function join(id: string, name = id, random: () => number = Math.random, savedLog?: unknown): RoleplayTable {
+function join(id: string, name = id, random: () => number = Math.random, savedLog?: unknown, savedGames?: unknown): RoleplayTable {
   const wire = (m: unknown) => JSON.parse(JSON.stringify(m));
   const table = new RoleplayTable(id, hero(name), {
     broadcast: (m) => { sent.push({ from: id, to: null, message: wire(m) }); for (const [to, t] of [...room]) if (to !== id) t.receive(id, wire(m)); },
     sendTo: (to, m) => { sent.push({ from: id, to, message: wire(m) }); room.get(to)?.receive(id, wire(m)); },
     now: () => clock,
     random,
-  }, savedLog);
+    roll: () => rolls.shift() ?? 6,
+  }, savedLog, savedGames);
   room.set(id, table);
   table.announce(true);
   return table;
@@ -139,7 +144,7 @@ describe('Dragon-Master', () => {
   it('settles two claims made at once: the earlier one, on every device', () => {
     const a = join('peer-a');
     const b = join('peer-b');
-    const claim = (dm: string, since: number): GameState => ({ term: 1, rev: 0, dm, since, phase: 'waiting', places: {} });
+    const claim = (dm: string, since: number): GameState => ({ id: '', term: 1, rev: 0, dm, since, phase: 'waiting', endedAt: 0, places: {}, shares: {}, dangers: {} });
     a.receive('peer-c', { t: 'me', player: { character: hero('C'), spawn: FAR } });
     b.receive('peer-c', { t: 'me', player: { character: hero('C'), spawn: FAR } });
     a.receive('peer-b', { t: 'game', game: claim('peer-b', 20) });
@@ -178,5 +183,197 @@ describe('room log', () => {
       expect(() => a.receive('peer-x', junk)).not.toThrow();
     }
     expect(a.getView().players.size).toBe(1);
+  });
+});
+
+const HERE: Place = [0, 0, 1];
+/** First rolls. */
+const DANGER = 1;
+const GOLD = 2;
+const KEY = 5;
+const reload = (value: unknown) => JSON.parse(JSON.stringify(value));
+
+describe('squares', () => {
+  it('roll once per new square of a running game, for everyone to see', () => {
+    const a = join('peer-a', 'Asha');
+    const b = join('peer-b', 'Bo');
+    a.claimDm();
+    a.move('peer-b', HERE);
+    expect(b.getView().log).toEqual([]);
+    a.start();
+    rolls = [GOLD, 23];
+    // A long drag over many squares rolls only where it ends.
+    a.move('peer-b', [0, 1, 0], false);
+    a.move('peer-b', [1, 0, 0], false);
+    a.move('peer-b', FAR);
+    expect(b.getView().log.at(-1)).toMatchObject({ kind: 'square', to: 'peer-b', who: 'Bo', found: 'gold', amount: 23 });
+    expect(b.getView().game?.shares['peer-b']).toEqual({ name: 'Bo', found: { gold: 23 }, dangers: 0 });
+    // Nudged inside its square, or dragged away and back: nothing.
+    a.move('peer-b', [-0.05, 0.05, -0.99]);
+    a.move('peer-b', HERE, false);
+    a.move('peer-b', [-0.05, 0.05, -0.99]);
+    expect(b.getView().log.filter((e) => e.kind === 'square')).toHaveLength(1);
+    rolls = [GOLD, 7];
+    a.move('peer-b', HERE);
+    expect(b.getView().game?.shares['peer-b'].found).toEqual({ gold: 30 });
+  });
+
+  it('hold a danger until its piece moves on, and the DM tells its scene once', () => {
+    const a = join('peer-a', 'Asha');
+    const b = join('peer-b', 'Bo');
+    a.claimDm();
+    a.start();
+    a.move('peer-b', HERE);
+    rolls = [DANGER, 73];
+    a.move('peer-b', FAR);
+    expect(b.getView().game?.dangers['peer-b']).toEqual({ level: 73, square: squareOf(FAR), told: false });
+    b.tellScene('peer-b', 'Not mine to tell');
+    a.tellScene('peer-b', 'A troll wakes.');
+    a.tellScene('peer-b', 'Again?');
+    expect(b.getView().log.filter((e) => e.kind === 'scene')).toMatchObject([{ text: 'A troll wakes.', level: 73, who: 'Bo' }]);
+    expect(b.getView().game?.dangers['peer-b'].told).toBe(true);
+    a.move('peer-b', HERE);
+    expect(b.getView().game?.dangers).toEqual({});
+  });
+});
+
+describe('saved games', () => {
+  function played() {
+    const a = join('peer-a', 'Asha');
+    const b = join('peer-b', 'Bo');
+    a.claimDm();
+    a.narrate('Long ago.');
+    a.start();
+    a.move('peer-b', HERE);
+    rolls = [KEY, 2];
+    a.move('peer-b', FAR);
+    clock += 10;
+    a.narrate('The door opens.');
+    return { a, b };
+  }
+
+  it('reach everyone, and any player can bring one back another day', () => {
+    const { a, b } = played();
+    expect(b.save()).toBe(false);
+    expect(a.save()).toBe(true);
+    const kept = reload(b.getView().saves);
+    expect(kept).toEqual(reload(a.getView().saves));
+
+    room.clear();
+    clock += 86_400_000;
+    const b2 = join('peer-b', 'Bo', Math.random, null, kept);
+    const c = join('peer-c', 'Cy');
+    // Somebody who was not there gets the save from whoever holds it.
+    expect(c.getView().saves).toEqual(b2.getView().saves);
+    c.claimDm();
+    expect(c.resume(kept[0].id)).toBe(true);
+    for (const t of [b2, c]) {
+      expect(t.getView().game).toMatchObject({ phase: 'live', shares: { 'peer-b': { found: { key: 2 } } } });
+      expect(t.placeOf('peer-b')).toEqual(FAR);
+      expect(t.getView().tale.map((e) => (e as { text: string }).text)).toEqual(['Long ago.', 'The door opens.']);
+    }
+  });
+
+  it('are taken only from the DM or from someone asked', () => {
+    const { a, b } = played();
+    a.save();
+    const forged = { ...reload(a.getView().saves[0]), id: 'peer-x:1' };
+    a.receive('peer-b', { t: 'save', save: forged });
+    expect(a.getView().saves).toHaveLength(1);
+    expect(b.getView().saves).toHaveLength(1);
+  });
+
+  it('do not come back once the game has ended', () => {
+    const { a, b } = played();
+    a.save();
+    const old = reload(b.getView().saves);
+    clock += 1000;
+    a.end();
+    const late = join('peer-d', 'Di', Math.random, null, old);
+    for (const t of [a, b, late]) expect(t.getView().saves).toMatchObject([{ over: true }]);
+    a.beat(); late.beat();
+    expect(a.getView().saves).toMatchObject([{ over: true }]);
+  });
+});
+
+describe('the story of a game', () => {
+  it('ends in a post with the scenes and what everyone earned', () => {
+    const a = join('peer-a', 'Asha');
+    join('peer-b', 'Bo');
+    join('peer-c', 'Cy');
+    a.claimDm();
+    a.narrate('Long ago.');
+    a.start();
+    a.move('peer-b', HERE);
+    rolls = [GOLD, 23, DANGER, 73];
+    clock += 1;
+    a.move('peer-b', FAR);
+    a.move('peer-b', HERE);
+    a.tellScene('peer-b', 'A troll wakes.');
+    // More rolls than the log can hold do not push the story out.
+    for (let i = 0; i < 250; i += 1) { clock += 1; a.roll(6, 3); }
+    expect(a.end()).toBe([
+      '🐉 A Roleplay adventure', 'Told by Dragon-Master Asha', 'Long ago.', '⚠️ Danger 73 of 100 for Bo\nA troll wakes.',
+      '🎒 Earned along the way\n• Bo: 23 Gold (faced 1 danger)\n• Cy: nothing this time',
+    ].join('\n\n'));
+    expect(a.end()).toBeNull();
+    // The next game starts empty, but for an opening told since, however far the log has moved on.
+    for (let i = 0; i < 250; i += 1) { clock += 1; a.roll(6, 3); }
+    clock += 1;
+    a.narrate('A new day.');
+    a.start();
+    expect(a.end()).not.toContain('Long ago.');
+    expect(a.getView().tale).toHaveLength(1);
+  });
+
+  it('reaches a latecomer whole, and a DM who reloaded', () => {
+    const a = join('peer-a', 'Asha');
+    const b = join('peer-b', 'Bo');
+    a.claimDm();
+    a.start();
+    for (let i = 0; i < 90; i += 1) { clock += 1; a.narrate(`${i} ${'é'.repeat(900)}`); }
+    const whole = a.getView().tale.map((e) => e.id);
+    expect(whole.length).toBeGreaterThan(80);
+    expect(join('peer-c', 'Cy').getView().tale.map((e) => e.id)).toEqual(whole);
+    expect(join('peer-a', 'Asha').getView().tale.map((e) => e.id)).toEqual(whole);
+    expect(b.getView().tale).toHaveLength(whole.length);
+    // Every message stays under what the mesh relays.
+    for (const { message } of sent) expect(new TextEncoder().encode(JSON.stringify(message)).length).toBeLessThan(48 * 1024);
+  });
+});
+
+describe('a story at its longest', () => {
+  it('still reaches a player who missed one line but not the next', () => {
+    const a = join('peer-a', 'Asha');
+    const b = join('peer-b', 'Bo');
+    a.claimDm();
+    a.start();
+    const tell = () => { clock += 1; a.narrate('x'.repeat(1000)); };
+    for (let i = 0; i < 130; i += 1) tell();
+    room.delete('peer-b');
+    tell();
+    room.set('peer-b', b);
+    tell();
+    const ids = (t: RoleplayTable) => t.getView().tale.map((e) => e.id);
+    expect(ids(b)).toHaveLength(ids(a).length);
+    expect(ids(b)).not.toEqual(ids(a));
+    b.beat();
+    expect(ids(b)).toEqual(ids(a));
+    sent.length = 0;
+    a.beat(); b.beat();
+    expect(sent.filter((s) => s.message.t === 'tale')).toEqual([]);
+  });
+});
+
+describe('saves in parts', () => {
+  it('join into one copy, and an older copy never replaces a newer one', () => {
+    const tale = Array.from({ length: 60 }, (_, i) => ({ id: `peer-a:${i}`, from: 'peer-a', name: 'A', at: i, kind: 'story' as const, text: 'x'.repeat(900) }));
+    const base: SavedGame = { id: 'g', at: 5, dm: 'A', over: false, places: {}, shares: {}, tale: [] };
+    const pages = talePages(tale);
+    expect(pages.length).toBeGreaterThan(1);
+    const held = [...pages].reverse().reduce<readonly SavedGame[]>((all, page) => keepSave(all, { ...base, tale: page }), []);
+    expect(held).toEqual([{ ...base, tale }]);
+    expect(keepSave(held, { ...base, at: 4 })).toBe(held);
+    expect(joinTales(tale, tale.slice(3))).toBe(tale);
   });
 });

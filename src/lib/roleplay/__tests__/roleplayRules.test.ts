@@ -3,6 +3,8 @@ import { noSkills, pointsLeft, readCharacter } from '../character';
 import { DICE, rollDie } from '../dice';
 import { distance, landingPlace, readPlace, toPlace, type Place } from '../globe';
 import { addItem, changeQuantity, readItems, removeItem } from '../items';
+import { openBag, readBags } from '../bag';
+import { MAX_DANGER, readFind, REWARDS, rollSquare, squareOf } from '../squares';
 import { loadSaved, save } from '../sessionSave';
 
 describe('character', () => {
@@ -67,5 +69,42 @@ describe('places', () => {
       for (const t of taken) expect(distance(t, place)).toBeGreaterThan(0.1);
       taken.push(place);
     }
+  });
+});
+
+describe('squares', () => {
+  it('follow the lines of the board', () => {
+    expect(squareOf([0, 0, 1])).toEqual({ row: 4, column: 0 });
+    expect(squareOf([1, 0, 0])).toEqual({ row: 4, column: 4 });
+    expect(squareOf([-0.1, 0, 0.99])).toEqual({ row: 4, column: 17 });
+    expect(squareOf([0, 1, 0]).row).toBe(8);
+    expect(squareOf([0, -1, 0]).row).toBe(0);
+  });
+  it('hold six finds, each with its own second roll', () => {
+    const asked: number[][] = [];
+    const finds = [1, 2, 3, 4, 5, 6].map((first) => {
+      const sides: number[] = [];
+      asked.push(sides);
+      return rollSquare((n) => { sides.push(n); return sides.length === 1 ? first : n; });
+    });
+    expect(finds.map((f) => [f.found, f.amount])).toEqual([['danger', 100], ['gold', 50], ['shards', 25], ['tobacco', 10], ['key', 5], ['empty', 0]]);
+    expect(asked).toEqual([[6, 100], [6, 50], [6, 25], [6, 10], [6, 5], [6]]);
+    expect(readFind('gold', REWARDS.gold.max + 1)).toBeNull();
+    expect(readFind('danger', MAX_DANGER)).toEqual({ found: 'danger', amount: 100 });
+    expect(readFind('toString', 1)).toBeNull();
+  });
+});
+
+describe('the bag', () => {
+  it('takes each find once, keeps what was spent spent, and goes back with an older save', () => {
+    let bags = openBag({ '': { items: [{ name: 'Rope', quantity: 1 }], taken: {} } }, 'g1', { gold: 20 });
+    expect(bags).toEqual({ g1: { items: [{ name: 'Rope', quantity: 1 }, { name: 'Gold', quantity: 20 }], taken: { gold: 20 } } });
+    expect(openBag(bags, 'g1', { gold: 20 })).toBe(bags);
+    bags = { g1: { ...bags.g1, items: changeQuantity(bags.g1.items, 'Gold', -5) } };
+    bags = openBag(readBags(JSON.parse(JSON.stringify(bags))), 'g1', { gold: 30, key: 1 });
+    expect(bags.g1.items).toEqual([{ name: 'Rope', quantity: 1 }, { name: 'Gold', quantity: 25 }, { name: 'Skeleton Key', quantity: 1 }]);
+    bags = openBag(bags, 'g1', { gold: 20 });
+    expect(bags.g1.items.map((i) => i.quantity)).toEqual([1, 15, 0]);
+    expect(openBag(bags, 'g2', {}).g1).toBe(bags.g1);
   });
 });

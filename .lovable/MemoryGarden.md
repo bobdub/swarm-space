@@ -2190,3 +2190,8 @@ After tending: the four tiles stand below Chat, and Meet and Roleplay moved in a
 Before tending: the caretaker asked for meetings to live at `/meetings`, since `/chat` already names something else in the menu. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: the door has a new sign, and the old one still leads through it to the same rooms. Boundary, stated plainly: a browser still running an older copy of the app does not know the new address until it refreshes.
+
+## December 25, 2026 — What the squares were hiding
+Before tending: the caretaker asked that the board answer when a piece is set down: gold, shards, tobacco, a key, nothing, or danger. They asked too that a game could sleep until the next evening and leave its story behind when it ends. This reflection was written after the work, not before it. No field measurement was taken.
+
+After tending: every new square rolls twice, and what is found walks into the player's bag by itself. A danger glows red until the Dragon-Master has told it and the piece moves on. A saved game rests in every player's browser, and an ended one becomes a post. Boundary, stated plainly: this was played between two browsers on one machine, one of them phone sized, not between living devices; and someone who returns on another device starts without their earlier finds.

@@ -1,0 +1,171 @@
+/**
+ * What a game is worth keeping: its story, what everyone earned, and where
+ * the pieces stood. A saved game is a copy of that, held by every player's
+ * browser, so the next round can start from anyone's.
+ */
+import { readPlace, type Place } from './globe';
+import { isTale, mergeEntries, readEntry, readText, type LogEntry, type TaleEntry } from './log';
+import { MAX_DANGER, REWARD_IDS, REWARDS, type Reward } from './squares';
+
+export const MAX_PEOPLE = 100;
+/** The newest games a browser keeps. */
+export const MAX_SAVES = 10;
+/** The longest story one game holds, as JSON; past it the oldest lines go. */
+const MAX_TALE_SIZE = 120_000;
+/** Bytes of story in one message. The mesh does not relay messages over 48 KB. */
+const PAGE_BYTES = 24_000;
+/** Saves stamped later than this from now are refused. */
+const MAX_AHEAD_MS = 5 * 60_000;
+const MAX_EARNED = 1_000_000;
+
+export type Found = Partial<Record<Reward, number>>;
+/** One player's share of the game. */
+export interface Share { name: string; found: Found; dangers: number }
+export type Shares = Record<string, Share>;
+
+export interface SavedGame {
+  id: string;
+  /** When it was saved, on the network clock. The newest copy of a game wins. */
+  at: number;
+  /** The Dragon-Master who saved it. */
+  dm: string;
+  /** Finished: kept only so an older copy does not come back. */
+  over: boolean;
+  places: Record<string, Place>;
+  shares: Shares;
+  tale: readonly TaleEntry[];
+}
+
+const record = (raw: unknown): Array<[string, unknown]> =>
+  Object.entries(raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {}).slice(0, MAX_PEOPLE);
+
+export function readPlaces(raw: unknown): Record<string, Place> {
+  return Object.fromEntries(record(raw).flatMap(([id, value]) => {
+    const place = readPlace(value);
+    return place ? [[id, place]] : [];
+  }));
+}
+
+const readCount = (raw: unknown): number =>
+  (Number.isInteger(raw) && (raw as number) > 0 ? Math.min(raw as number, MAX_EARNED) : 0);
+
+export function readShares(raw: unknown): Shares {
+  return Object.fromEntries(record(raw).flatMap(([id, value]) => {
+    const share = (value ?? {}) as Record<string, unknown>;
+    const name = readText(share.name, 32);
+    if (!name) return [];
+    const found: Found = {};
+    for (const reward of REWARD_IDS) {
+      const count = readCount((share.found as Record<string, unknown> | undefined)?.[reward]);
+      if (count) found[reward] = count;
+    }
+    return [[id, { name, found, dangers: readCount(share.dangers) }]];
+  }));
+}
+
+export function readTale(raw: unknown, now: number): readonly TaleEntry[] {
+  if (!Array.isArray(raw)) return [];
+  const entries = raw.map((e) => readEntry(e, readText(e?.from, 200) || '?', now));
+  return joinTales([], entries.filter((e): e is TaleEntry => !!e && isTale(e)));
+}
+
+/** Two parts of one story. The same array when nothing is new. */
+export function joinTales(held: readonly TaleEntry[], more: readonly TaleEntry[]): readonly TaleEntry[] {
+  const all = mergeEntries(held, more);
+  if (all === held) return held;
+  let size = 0;
+  let first = all.length;
+  while (first > 0 && (size += JSON.stringify(all[first - 1]).length) <= MAX_TALE_SIZE) first -= 1;
+  return first ? all.slice(first) : all;
+}
+
+const bytesOf = (entry: LogEntry): number => new TextEncoder().encode(JSON.stringify(entry)).length;
+
+/** The newest lines that fit in one message. */
+export function newestPage(entries: readonly LogEntry[]): readonly LogEntry[] {
+  let size = 0;
+  let first = entries.length;
+  while (first > 0 && (size += bytesOf(entries[first - 1])) <= PAGE_BYTES) first -= 1;
+  return entries.slice(first);
+}
+
+/** Short enough for every heartbeat, and different when two devices hold different lines of a story. */
+export function taleMark(tale: readonly TaleEntry[]): number {
+  let mark = 0x811c9dc5;
+  for (const char of tale.map((e) => e.id).sort().join(' ')) mark = Math.imul(mark ^ char.charCodeAt(0), 0x01000193) >>> 0;
+  return mark;
+}
+
+/** The story in parts small enough to send; always at least one, so a game without a story still travels. */
+export function talePages(tale: readonly TaleEntry[]): TaleEntry[][] {
+  const pages: TaleEntry[][] = [[]];
+  let size = 0;
+  for (const entry of tale) {
+    const bytes = bytesOf(entry);
+    if (size && size + bytes > PAGE_BYTES) { pages.push([]); size = 0; }
+    pages[pages.length - 1].push(entry);
+    size += bytes;
+  }
+  return pages;
+}
+
+export function readSave(raw: unknown, now: number): SavedGame | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const s = raw as Record<string, unknown>;
+  const id = readText(s.id, 260);
+  const dm = readText(s.dm, 32);
+  if (!id || !dm || typeof s.at !== 'number' || !Number.isFinite(s.at) || s.at > now + MAX_AHEAD_MS) return null;
+  return {
+    id, dm, at: s.at, over: s.over === true,
+    places: readPlaces(s.places), shares: readShares(s.shares), tale: readTale(s.tale, now),
+  };
+}
+
+export function readSaves(raw: unknown, now: number): readonly SavedGame[] {
+  return (Array.isArray(raw) ? raw : []).reduce<readonly SavedGame[]>((held, s) => {
+    const save = readSave(s, now);
+    return save ? keepSave(held, save) : held;
+  }, []);
+}
+
+/** Is a copy saved at `at` with `lines` lines of story worth asking for? */
+export function wantsSave(saves: readonly SavedGame[], id: string, at: number, lines: number): boolean {
+  const held = saves.find((s) => s.id === id);
+  if (held) return at > held.at || (at === held.at && lines > held.tale.length);
+  return saves.length < MAX_SAVES || at > saves[saves.length - 1].at;
+}
+
+/** Put a copy among the saves, newest first. Parts of the same copy are joined. */
+export function keepSave(saves: readonly SavedGame[], save: SavedGame): readonly SavedGame[] {
+  const held = saves.find((s) => s.id === save.id);
+  if (held && held.at > save.at) return saves;
+  let kept = save;
+  if (held && held.at === save.at) {
+    const tale = joinTales(held.tale, save.tale);
+    if (tale === held.tale) return saves;
+    kept = { ...held, tale };
+  }
+  return [kept, ...saves.filter((s) => s !== held)].sort((a, b) => b.at - a.at).slice(0, MAX_SAVES);
+}
+
+/** "23 Gold, 2 Skeleton Key", or an empty text. */
+export const foundText = (found: Found): string =>
+  REWARD_IDS.filter((r) => found[r]).map((r) => `${found[r]} ${REWARDS[r].label}`).join(', ');
+
+export const dangerText = (level: number): string => `Danger ${level} of ${MAX_DANGER}`;
+
+/** The post a finished game leaves behind: the story, then what everyone earned. */
+export function gamePostText(dm: string, tale: readonly TaleEntry[], shares: Shares): string {
+  const everyone = Object.values(shares);
+  const story = tale.map((e) => (e.kind === 'scene' ? `⚠️ ${dangerText(e.level)} for ${e.who}\n${e.text}` : e.text));
+  const earned = everyone.map(({ name, found, dangers }) => {
+    const faced = dangers ? ` (faced ${dangers} ${dangers === 1 ? 'danger' : 'dangers'})` : '';
+    return `• ${name}: ${foundText(found) || 'nothing this time'}${faced}`;
+  });
+  return [
+    '🐉 A Roleplay adventure',
+    `Told by Dragon-Master ${dm}`,
+    ...story,
+    ...(earned.length ? [`🎒 Earned along the way\n${earned.join('\n')}`] : []),
+  ].join('\n\n');
+}
