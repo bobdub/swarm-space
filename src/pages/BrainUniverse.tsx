@@ -8,14 +8,19 @@ import { useNavigate } from 'react-router-dom';
 import BrainUniverseScene from '@/components/brain/BrainUniverseScene';
 import { useStreaming } from '@/hooks/useStreaming';
 import { lobbyVariant } from '@/lib/brain/variants';
+import { waitForCalm } from '@/lib/guardrails/sceneGate';
 
 export default function BrainUniverse() {
   const navigate = useNavigate();
   const { activeRoom } = useStreaming();
-  // Fetch the page "Leave" goes to while the connection is fresh, so
-  // leaving after a long stay never waits on the network.
+  // Fetch the page "Leave" goes to ahead of time, so leaving after a long
+  // stay never waits on the network, but only once the Brain has settled.
   useEffect(() => {
-    void import('./Explore').catch(() => { /* lazy route retries */ });
+    const leaving = new AbortController();
+    void waitForCalm('brain-game', leaving.signal).then((calm) => {
+      if (calm) void import('./Explore').catch(() => { /* lazy route retries */ });
+    });
+    return () => leaving.abort();
   }, []);
   const variant = lobbyVariant({
     onLeave: () => navigate('/explore'),

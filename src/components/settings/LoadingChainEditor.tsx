@@ -8,8 +8,12 @@ import {
   getLoadingChainConfig,
   setLoadingChainConfig,
   defaultChainFor,
+  effectiveChainOrder,
+  minQFor,
   type LoadingChainConfig,
 } from '@/lib/guardrails/config';
+
+import { GuardrailsAutoTest } from '@/components/settings/guardrails/GuardrailsAutoTest';
 
 // Ensure defaults are known even if the runner hasn't started yet
 // (Settings can open before boot finishes).
@@ -17,33 +21,34 @@ registerDefaultPoints();
 
 export function LoadingChainEditor() {
   const [cfg, setCfg] = useState<LoadingChainConfig>(() => getLoadingChainConfig());
+  // The order things really start in, so the list never promises another one.
   const points = useMemo(() => {
-    const map = new Map(listLoadingPoints().map((p) => [p.id, p]));
-    return cfg.order.map((id) => map.get(id)).filter(Boolean) as ReturnType<typeof listLoadingPoints>;
+    const all = listLoadingPoints();
+    const map = new Map(all.map((p) => [p.id, p]));
+    return effectiveChainOrder(cfg.order, all).map((id) => map.get(id)!);
   }, [cfg]);
+  const pinnedCount = points.filter((p) => p.essential).length;
+  const pinnedNames = points.filter((p) => p.essential).map((p) => p.label).join(' and ');
 
-  const move = (idx: number, dir: -1 | 1) => {
-    const next = [...cfg.order];
-    const target = idx + dir;
-    if (target < 0 || target >= next.length) return;
-    // 'local' stays first — it is essential.
-    if (next[idx] === 'local' || next[target] === 'local') return;
-    [next[idx], next[target]] = [next[target], next[idx]];
-    const updated = { ...cfg, order: next };
+  const save = (updated: LoadingChainConfig) => {
     setCfg(updated);
     setLoadingChainConfig(updated);
+  };
+
+  const move = (idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    if (idx < pinnedCount || target < pinnedCount || target >= points.length) return;
+    const order = points.map((p) => p.id);
+    [order[idx], order[target]] = [order[target], order[idx]];
+    save({ ...cfg, order });
   };
 
   const toggleAdaptive = (v: boolean) => {
-    const updated = { ...cfg, adaptive: v };
-    setCfg(updated);
-    setLoadingChainConfig(updated);
+    save({ ...cfg, adaptive: v });
   };
 
   const resetToPreset = () => {
-    const updated: LoadingChainConfig = { order: defaultChainFor(), adaptive: true };
-    setCfg(updated);
-    setLoadingChainConfig(updated);
+    save({ order: defaultChainFor(), adaptive: true });
   };
 
   return (
@@ -54,8 +59,9 @@ export function LoadingChainEditor() {
           <h2 className="text-xl font-bold">Browser Guardrails</h2>
           <p className="text-sm text-foreground/60">
             Reorder subsystems and let the app pause background loading when
-            your browser is stressed. Local first is pinned — everything else
-            you can rearrange.
+            your browser is stressed. {pinnedNames} are pinned: they always
+            start first and never wait. Everything else you can rearrange, and
+            the Brain follows this list too.
           </p>
         </div>
       </div>
@@ -72,7 +78,7 @@ export function LoadingChainEditor() {
 
       <ol className="space-y-2">
         {points.map((p, idx) => {
-          const pinned = p.id === 'local';
+          const pinned = p.essential;
           return (
             <li
               key={p.id}
@@ -88,7 +94,11 @@ export function LoadingChainEditor() {
                   )}
                 </p>
                 <p className="text-[11px] text-foreground/50">
-                  min Q {p.minQScore.toFixed(2)} · pause &lt; {p.pauseBelowQScore.toFixed(2)}
+                  {pinned
+                    ? 'Always starts, never waits'
+                    : cfg.adaptive
+                      ? `Waits while browser health is below ${minQFor(p, cfg).toFixed(2)}`
+                      : 'Starts in turn, without waiting'}
                 </p>
               </div>
               <div className="flex gap-1">
@@ -96,7 +106,7 @@ export function LoadingChainEditor() {
                   type="button"
                   variant="outline"
                   size="icon"
-                  disabled={pinned || idx <= 1}
+                  disabled={idx <= pinnedCount}
                   onClick={() => move(idx, -1)}
                   aria-label={`Move ${p.label} up`}
                 >
@@ -117,6 +127,8 @@ export function LoadingChainEditor() {
           );
         })}
       </ol>
+
+      <GuardrailsAutoTest current={cfg} onApply={save} />
 
       <div className="flex items-center justify-between gap-3 pt-1">
         <p className="text-xs text-foreground/50">

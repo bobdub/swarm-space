@@ -2195,3 +2195,8 @@ After tending: the door has a new sign, and the old one still leads through it t
 Before tending: the caretaker asked that the board answer when a piece is set down: gold, shards, tobacco, a key, nothing, or danger. They asked too that a game could sleep until the next evening and leave its story behind when it ends. This reflection was written after the work, not before it. No field measurement was taken.
 
 After tending: every new square rolls twice, and what is found walks into the player's bag by itself. A danger glows red until the Dragon-Master has told it and the piece moves on. A saved game rests in every player's browser, and an ended one becomes a post. Boundary, stated plainly: this was played between two browsers on one machine, one of them phone sized, not between living devices; and someone who returns on another device starts without their earlier finds.
+
+## December 25, 2026 — Asking before pouring
+Before tending: the caretaker saw the Brain pour its villagers and buildings into a browser that had already asked for a pause, and asked for a way to find what weighs most. This reflection was written after the work, not before it. No field measurement was taken.
+
+After tending: the Brain now waits its turn, and listens to its own struggling frames while it does. A test in Settings lifts five loads one at a time and says which was heavy, then offers a gentler order and leaves the choice with the person. Boundary, stated plainly: this was tried in one headless browser drawing without a graphics card, with nobody connected; a real computer will give other numbers, and after twenty seconds the world arrives whether the browser is calm or not.

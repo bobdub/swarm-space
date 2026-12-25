@@ -18,6 +18,7 @@ export function useGovernedFrame(tier: RenderTier, name: string, cb: (state: Roo
 
 /** Mount once inside the Canvas: trains the governor on real frame time. */
 export function RenderGovernorProbe(): null {
+  useEffect(() => renderGovernor.retainScene(), []);
   useFrame((_, delta) => { renderGovernor.observeFrame(delta * 1000); });
   return null;
 }

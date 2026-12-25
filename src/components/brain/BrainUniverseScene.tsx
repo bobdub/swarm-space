@@ -2,6 +2,7 @@
 import '@/lib/three/devAttributeShield';
 import { blocksBrainKeyboard, hasOpenBrainDialog } from '@/lib/brain/keyboardTarget';
 import { RenderGovernorProbe, useAdaptiveDpr } from './useGovernedFrame';
+import { waitForSceneTurn } from '@/lib/guardrails/sceneGate';
 import { blocksLook } from '@/lib/brain/lookGuard';
 import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { setActiveBrainProject } from '@/lib/world/playMode';
@@ -2005,6 +2006,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
   useEffect(() => {
     if (!ready) return;
     let cancelled = false;
+    const leaving = new AbortController();
     let bodyId = '';
     void (async () => {
       try {
@@ -2126,8 +2128,10 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
 
       // Restore user-placed prefabs (walls, furniture, tools) + their
       // wall decorations. Mirrors the portals/pieces hydration above so
-      // a refresh brings the placed world back exactly as it was.
+      // a refresh brings the placed world back exactly as it was. Heavy, so
+      // it takes its turn in Settings → Browser Guardrails.
       try {
+        if (await waitForSceneTurn('brain-game', { signal: leaving.signal }) === 'aborted') return;
         await hydrateWorldPlacements();
       } catch (err) {
         console.warn('[Brain] world placements hydrate failed', err);
@@ -2142,6 +2146,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     })();
     return () => {
       cancelled = true;
+      leaving.abort();
       try {
         if (bodyId) physics.removeBody(bodyId);
         physics.removeBody(ENTITY_USER_ID);
@@ -2216,9 +2221,13 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
   // every Brain and main-Brain walls would visibly leak into project hubs.
   useEffect(() => {
     setActiveUniverse(universeKey);
-    // Re-hydrate so anything persisted for this universe materializes,
-    // and out-of-scope blocks are torn down.
-    void hydrateWorldPlacements();
+    // Re-hydrate so anything persisted for this universe materializes, once
+    // the guardrails say the browser can take it.
+    const leaving = new AbortController();
+    void waitForSceneTurn('brain-game', { signal: leaving.signal }).then((turn) => {
+      if (turn !== 'aborted') void hydrateWorldPlacements();
+    });
+    return () => leaving.abort();
   }, [universeKey]);
 
   // ── Remote voice peers ⇒ physics bodies on Earth's surface ────────
