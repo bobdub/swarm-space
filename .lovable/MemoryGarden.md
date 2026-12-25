@@ -2270,3 +2270,8 @@ After tending: the world of the Brain is fetched when somebody goes to it, not a
 Before tending: the caretaker brought word from Q that Test Mode may know the authors' marks too. This reflection was written after the change was made, not before it. No field measurement was taken.
 
 After tending: a post that comes through Test Mode is kept and passed on only as its author signed it, by the same check the other doors use. How it connects was not touched. Boundary, stated plainly: this was checked by tests, not between living devices.
+
+## December 25, 2026 — News from the workshop
+Before tending: the caretaker asked that a new token, a new chain or a new bounty be told to the neighbours, and that a bounty be answered where it is read. This reflection was written after the work, not before it. No field measurement was taken.
+
+After tending: each making now writes its own post, and a bounty can be answered inside it, though its maker still decides. A neighbour's bell rings only for what the ledger already holds, whatever a messenger says. Boundary, stated plainly: a token and a bounty were played once between two browsers on one machine, with the blocks handed across by the test; sub-chains were checked by tests alone.

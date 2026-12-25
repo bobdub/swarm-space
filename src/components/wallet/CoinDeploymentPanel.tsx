@@ -19,6 +19,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Link2, Rocket, AlertTriangle, CheckCircle2, Coins, Globe, Pickaxe, Share2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
+import { useAnnounce } from "@/hooks/useAnnounce";
 import { useAuth } from "@/hooks/useAuth";
 import { getSwarmBalance } from "@/lib/blockchain/token";
 import { deployCoin, getUserCoins, getActiveCoins } from "@/lib/blockchain/coinDeployment";
@@ -45,6 +46,7 @@ const SHARE_COOLDOWN_MS = 60_000;
 
 export function CoinDeploymentPanel() {
   const { user } = useAuth();
+  const announce = useAnnounce();
   const [deployOpen, setDeployOpen] = useState(false);
   const [deploying, setDeploying] = useState(false);
   const [swarmBalance, setSwarmBalance] = useState(0);
@@ -170,6 +172,7 @@ export function CoinDeploymentPanel() {
         projectGoal: projectGoal.trim(),
       });
       toast.success(`${coin.chainName} (${coin.ticker}) deployed on SWARM!`);
+      void announce({ kind: "chain", coin });
       setDeployOpen(false);
       setChainName("");
       setTicker("");

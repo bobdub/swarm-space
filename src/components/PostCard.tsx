@@ -3,7 +3,7 @@ import { MediaCoinAttachments, MediaCoinSupportedBadge } from "@/components/Medi
 import { notifyModeration } from "@/lib/notifications";
 import { usePostFavorite } from "@/hooks/usePostFavorite";
 import { formatDistanceToNow } from "date-fns";
-import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { lazy, Suspense, useState, useEffect, useCallback, useRef, useMemo } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { buildMentionCache, mentionRecipient } from "@/lib/mentions";
@@ -19,6 +19,7 @@ import { progressiveDecryptToBlob } from "@/lib/torrent/streamingDecryptor";
 import { ReactionPicker } from "@/components/ReactionPicker";
 import { CommentThread } from "@/components/CommentThread";
 import { EventCountdown } from "@/components/apps/EventCountdown";
+import { readAnnouncement } from "@/lib/announcements/tags";
 import { readEvent } from "@/lib/apps/eventPost";
 import { StreamPostCardContent } from "@/components/streaming/StreamPostCardContent";
 import { ShareButton } from "@/components/ShareButton";
@@ -37,6 +38,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { UserBadgeStrip } from "@/components/UserBadgeStrip";
 import { Badge } from "@/components/ui/badge";
+import { canUseMemberFeatures } from "@/lib/preview/guestAccess";
 import { useAuth } from "@/hooks/useAuth";
 import { updatePost, deletePost as removePost } from "@/lib/posts";
 import { blockUser } from "@/lib/connections";
@@ -52,6 +54,9 @@ import { extractYoutubeVideoIds, stripYoutubeLinks } from "@/lib/blogging/youtub
 import { YouTubeFacade } from "@/components/blogging/YouTubeFacade";
 import { SwarmLink } from "@/components/routing/SwarmLink";
 
+
+// Reads the ledger, so it is fetched only when a post needs it.
+const AnnouncementEmbed = lazy(() => import("@/components/announcements/AnnouncementEmbed"));
 
 const URL_REGEX = /(https?:\/\/[^\s]+|www\.[^\s]+)/gi;
 
@@ -195,6 +200,7 @@ function PostCardBody({ post }: PostCardProps) {
   const isStreamPost = post.type === "stream" && Boolean(post.stream);
   const hasRecordedView = useRef(false);
   const event = useMemo(() => readEvent({ tags: post.tags }), [post.tags]);
+  const news = useMemo(() => readAnnouncement({ tags: post.tags }), [post.tags]);
 
   const youtubeVideoIds = useMemo(() => extractYoutubeVideoIds(post.content), [post.content]);
   const hidesYoutubeLinks = youtubeVideoIds.length > 0 && (!post.manifestIds || post.manifestIds.length === 0);
@@ -1318,6 +1324,11 @@ function PostCardBody({ post }: PostCardProps) {
                     {renderedContent}
                   </div>
                   {event && <EventCountdown event={event} />}
+                  {news && (
+                    <Suspense fallback={null}>
+                      <AnnouncementEmbed news={news} authorId={post.author} viewerId={canUseMemberFeatures(currentUser) ? currentUser?.id ?? null : null} />
+                    </Suspense>
+                  )}
                   {post.nsfw && !isAuthor && (
                     <Button
                       variant="ghost"

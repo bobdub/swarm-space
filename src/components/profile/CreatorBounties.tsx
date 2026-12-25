@@ -3,20 +3,23 @@
  * everyone, and for the creator a form, the submissions, and what can be
  * reclaimed. The tokens and rules are in `lib/tokenHolds`.
  */
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { ChevronDown, Gift } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  bountiesOf, canReclaim, isBountyOpen, pendingEntries, slotsLeft, type CampaignView, type LedgerView,
+  bountiesOf, canReclaim, isBountyOpen, pendingEntries, slotsLeft, standingOf, type CampaignView, type LedgerView,
 } from "@/lib/tokenHolds/holdLedger";
-import { acceptSubmission, cancelBounty, createBounty, declineSubmission, reclaim, submitBounty } from "@/lib/tokenHolds/holdActions";
+import { acceptSubmission, cancelBounty, createBounty, declineSubmission, reclaim } from "@/lib/tokenHolds/holdActions";
 import {
   MAX_ACTIVE_BOUNTIES, MAX_BOUNTY_CLAIMANTS, MAX_NAME, MAX_TEXT, poolTotal, type Bounty, type Entry,
 } from "@/lib/tokenHolds/records";
 import { useHolds, useMemberName, useOnline } from "@/lib/tokenHolds/useHolds";
+import { useAnnounce } from "@/hooks/useAnnounce";
+import { BountySubmitForm } from "./BountySubmitForm";
 import { Field, OFFLINE_NOTE, PANEL, amountText, useHoldAction } from "./holdForms";
 
 interface Token { tokenId: string; ticker: string }
@@ -36,11 +39,20 @@ export function CreatorBounties({ ownerId, token, isCreator, viewerId, held, mar
   const owed = isCreator ? all.filter(canReclaim) : [];
   const waiting = isCreator ? active.reduce((n, v) => n + pendingEntries(v).length, 0) : 0;
   const online = useOnline();
-  const [open, setOpen] = useState(false);
+  // A bounty's post and its notice link straight to this list.
+  const [params] = useSearchParams();
+  const linked = params.get("bounties") === "open";
+  const [open, setOpen] = useState(linked);
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!linked) return;
+    setOpen(true);
+    panel.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  }, [linked]);
   const [creating, setCreating] = useState(false);
 
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className={PANEL} data-testid="creator-bounties">
+    <Collapsible ref={panel} open={open} onOpenChange={setOpen} className={PANEL} data-testid="creator-bounties">
       <CollapsibleTrigger asChild>
         <Button type="button" variant="outline" className="h-auto w-full justify-between gap-3 whitespace-normal py-3 text-left">
           <span className="flex items-center gap-2"><Gift className="h-4 w-4 shrink-0" /> Claim Bounties</span>
@@ -80,8 +92,12 @@ function BountyForm({ token, held, online, onClose }: { token: Token; held: numb
   const total = Number.isInteger(people) && people >= 1 && people <= MAX_BOUNTY_CLAIMANTS ? poolTotal(Number(reward), people) : null;
   const short = total !== null && total > held;
   const ready = !!name.trim() && !!task.trim() && !!done.trim() && total !== null && !short;
+  const announce = useAnnounce();
   const create = () => run(
-    () => createBounty(token, { name, task, done, reward: Number(reward), slots: people }),
+    async () => {
+      const bounty = await createBounty(token, { name, task, done, reward: Number(reward), slots: people });
+      void announce({ kind: "bounty", bounty });
+    },
     "Bounty created", `${amountText(total ?? 0, token.ticker)} locked until it is paid out or cancelled.`,
   ).then((ok) => { if (ok) onClose(); });
   return (
@@ -159,23 +175,11 @@ function Submission({ entry, busy, onAccept, onDecline }: { entry: Entry; busy: 
 }
 
 function SubmitBox({ view, viewerId, online }: { view: CampaignView<Bounty>; viewerId: string | null; online: boolean }) {
-  const { busy, run } = useHoldAction();
-  const [note, setNote] = useState("");
-  const mine = view.entries.find((e) => e.ownerId === viewerId);
   if (!viewerId) return <p className="text-foreground/60">Sign in to submit.</p>;
-  if (view.paid.has(viewerId)) return <p className="text-primary">Accepted. You were paid {amountText(view.campaign.reward, view.campaign.ticker)}.</p>;
-  if (mine && !view.declined.has(mine.id)) return <p className="text-foreground/70">Submitted. Waiting for the creator to review it.</p>;
-  return (
-    <div role="form" aria-label={`Submit to ${view.campaign.name}`} className="space-y-2">
-      {mine && <p className="text-foreground/70">Your last submission was declined. You can try again.</p>}
-      <Textarea aria-label="Proof or note" placeholder="Your proof or note, for example a link" rows={2} maxLength={MAX_TEXT} value={note} onChange={(e) => setNote(e.target.value)} />
-      <p className="text-xs text-foreground/60">Notes travel openly between peers, so leave out anything private.</p>
-      <Button type="button" size="sm" disabled={busy || !online || !note.trim()}
-        onClick={() => void run(() => submitBounty(view.campaign, note), "Submitted", "The creator will review it.")}>
-        Submit
-      </Button>
-    </div>
-  );
+  const standing = standingOf(view, viewerId);
+  if (standing === "paid") return <p className="text-primary">Accepted. You were paid {amountText(view.campaign.reward, view.campaign.ticker)}.</p>;
+  if (standing === "waiting") return <p className="text-foreground/70">Submitted. Waiting for the creator to review it.</p>;
+  return <BountySubmitForm bounty={view.campaign} online={online} again={standing === "declined"} />;
 }
 
 function ReclaimRow({ view, online }: { view: CampaignView<Bounty>; online: boolean }) {
