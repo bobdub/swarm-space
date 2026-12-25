@@ -11,8 +11,6 @@ import {
   CREATOR_VAULT_STABILITY_SHARE,
   CREATOR_VAULT_CREATOR_SHARE,
   CREATOR_VAULT_COMMUNITY_SHARE,
-  CREATOR_TOKEN_BASE_PRICE,
-  CREATOR_TOKEN_PRICE_SLOPE,
   CREATOR_VAULT_HARD_FLOOR,
   CREATOR_BUYBACK_LADDER,
 } from "./types";
@@ -27,6 +25,11 @@ import {
 import { emitCoinFill } from "./coin.bus";
 import { withCreatorMarketOperation } from "./creatorMarketOperation";
 import { creatorVaultBacking } from "./creatorVaultBacking";
+import { integratedBuyCost, priceAtSupply } from "./creatorPricing";
+import { CREATOR_EARNINGS_LAYER } from "./creatorMarketLedger";
+import { provenHolding } from "./provenHolding";
+
+export { integratedBuyCost, priceAtSupply };
 
 const VAULT_STORE = "creatorVaults";
 
@@ -76,20 +79,6 @@ export async function ensureCreatorVault(
 }
 
 // ── Pricing ──────────────────────────────────────────────────────────
-
-/** Instantaneous per-token price given a circulating supply. */
-export function priceAtSupply(circulating: number): number {
-  return CREATOR_TOKEN_BASE_PRICE + CREATOR_TOKEN_PRICE_SLOPE * Math.max(0, circulating);
-}
-
-/** Integrated buy cost for `n` tokens starting at supply `s0`. Closed form. */
-export function integratedBuyCost(s0: number, n: number): number {
-  if (n <= 0) return 0;
-  // ∫[s0..s0+n] (base + slope*x) dx
-  const a = CREATOR_TOKEN_BASE_PRICE;
-  const k = CREATOR_TOKEN_PRICE_SLOPE;
-  return round6(a * n + k * (n * s0 + (n * n) / 2));
-}
 
 /** Preview cost/price for a buy without side effects. */
 export function quoteBuy(vault: CreatorVault | null, tokens: number) {
@@ -337,6 +326,10 @@ async function sellCreatorTokensUnlocked(params: {
   if (!holding || holding.amount < tokens) {
     throw new Error("Insufficient tokens to sell");
   }
+  const proven = await provenHolding(sellerId, tokenId, holding.amount);
+  if (proven < tokens) {
+    throw new Error(`The ledger shows ${proven} ${holding.ticker} you can sell. Nothing was sold.`);
+  }
 
   if (tokens > vault.circulatingSupply) throw new Error("Token amount exceeds circulating supply");
   await assertVaultBacked(vault);
@@ -356,6 +349,7 @@ async function sellCreatorTokensUnlocked(params: {
     amount: proceeds,
     layer: source,
     reason: `Buyback ${tokens} ${holding.ticker}`,
+    tokens,
   });
 
   vault.buybackReserve = round6(Math.max(0, vault.buybackReserve - fromReserve));
@@ -419,7 +413,7 @@ async function releaseCreatorEarnings(params: { creatorId: string; tokenId: stri
     creatorUserId: creatorId,
     toId: creatorId,
     amount,
-    layer: "creator-earnings",
+    layer: CREATOR_EARNINGS_LAYER,
     reason: `Creator earnings withdraw (${tokenId})`,
   });
 

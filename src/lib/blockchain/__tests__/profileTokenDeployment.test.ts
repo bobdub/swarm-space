@@ -15,7 +15,7 @@ vi.mock("../storage", () => ({
 vi.mock("@/lib/credits", () => ({ getCreditBalance: async () => { state.creditRead(); return state.credits; }, deductCredits: state.deduct, awardVaultCredits: state.refund }));
 vi.mock("../token", () => ({ getSwarmBalance: async () => { state.swarmRead(); return state.swarm; } }));
 vi.mock("../creatorVaultCustody", () => ({ lockIntoCreatorVault: state.lock, releaseFromCreatorVault: state.release }));
-vi.mock("../chain", () => ({ getSwarmChain: () => ({ addTransaction: state.addTransaction }) }));
+vi.mock("../chain", () => ({ getSwarmChain: () => ({ whenReady: async () => {}, addTransaction: state.addTransaction }) }));
 vi.mock("../crypto", () => ({ generateTokenId: () => "new-token", generateTransactionId: () => "deploy-tx" }));
 vi.mock("../creatorVault", () => ({
   ensureCreatorVault: async () => ({ buybackReserve: 0, stabilityFloor: 0, creatorEarnings: 0, communityContributed: 0, totalDeposited: 0, circulatingSupply: 0 }),

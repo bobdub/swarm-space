@@ -39,6 +39,7 @@ import {
 } from './privateProjectSync';
 import { clearProjectLeft, projectLeftAt, projectsLeft, projectsRevokedFor } from './privateProjectLedger';
 import { isPrivateProjectContent, privateProjectOf } from './privateProjectContent';
+import { proveOwnContent, storeFromPeer, type AuthoredKind } from './authorProof';
 import {
   deliverPrivateRoomSignal,
   forgetPrivateProjectRoom,
@@ -156,6 +157,13 @@ export type SwarmPhase =
   | 'reconnecting'
   | 'failed';
 
+
+/** A mesh content item must travel under its own data's id, or a peer could file one item over another. */
+function isItemOwnData(item: { id: string; type: string; data?: unknown }): boolean {
+  const id = (item.data as { id?: unknown } | undefined)?.id;
+  if (id === undefined) return true;
+  return item.id === (item.type === 'project' ? `project:${String(id)}` : id);
+}
 
 /** The author of a mesh content item: its post data's author, else the envelope's. */
 function itemAuthor(item: { author?: unknown; data?: unknown }): string | undefined {
@@ -2188,6 +2196,7 @@ export class StandaloneSwarmMesh {
 
     await this.attachContentLifecycle();
     await this.loadPostsFromDB();
+    this.watchOwnProofs();
     await this.scanLocalSeeders();
     await this.connectSignaling();
   }
@@ -4346,7 +4355,7 @@ export class StandaloneSwarmMesh {
     const refused: Array<{ id?: string; author?: string }> = [];
     for (const item of items) {
       yield;
-      if (!item.id) continue;
+      if (!item.id || !isItemOwnData(item)) continue;
       // Stop Support: this node neither stores nor relays the post.
       if (item.type === 'post' && isPostUnsupported(item.id)) continue;
       // Blocked node: none of its content is taken in, from anyone.
@@ -6079,6 +6088,51 @@ export class StandaloneSwarmMesh {
     }
   }
 
+  // ═══════════════════════════════════════════════════════════════════
+  // AUTHOR PROOFS (src/lib/p2p/authorProof.ts owns the rules)
+  // ═══════════════════════════════════════════════════════════════════
+
+  private watchingOwnProofs = false;
+
+  /** Sign the member's own unsigned work now, and again whenever their key comes back. */
+  private watchOwnProofs(): void {
+    void this.shareOwnProofs();
+    if (this.watchingOwnProofs || typeof window === 'undefined') return;
+    this.watchingOwnProofs = true;
+    for (const name of ['wallet-lock-changed', 'user-login']) window.addEventListener(name, () => void this.shareOwnProofs());
+  }
+
+  private async shareOwnProofs(): Promise<void> {
+    try {
+      for (const { kind, item } of await proveOwnContent()) {
+        if (item._localOnly === true) continue;
+        const held = this.contentStore.get(kind === 'project' ? `project:${String(item.id)}` : String(item.id));
+        if (held) held.data = item;
+        if (kind === 'post') this.broadcastNewPost(item);
+        else if (kind === 'comment') this.broadcastComment(item);
+        else this.broadcastProject(item);
+      }
+    } catch (err) {
+      console.warn('[SwarmMesh] signing own content failed', err);
+    }
+  }
+
+  /**
+   * Store a peer's item once its author checks out. The relay copy follows:
+   * this node only passes on what it would keep itself.
+   */
+  private async storeIncoming(
+    kind: AuthoredKind, incoming: Record<string, unknown>, prepare?: Parameters<typeof storeFromPeer>[2],
+  ): Promise<{ stored: Record<string, unknown> | null; held: Record<string, unknown> | null }> {
+    const result = await storeFromPeer(kind, incoming, prepare);
+    const id = String(incoming.id);
+    const key = kind === 'project' ? `project:${id}` : id;
+    const relay = this.contentStore.get(key);
+    if (relay && result.held && !isPrivateProjectContent(result.held)) relay.data = result.held;
+    else if (relay && this.contentStore.delete(key)) this.emitContentChange();
+    return result;
+  }
+
   private normalizeBlogFlags(postData: Record<string, unknown>): Record<string, unknown> {
     const normalized = { ...postData };
     const explicit = normalized.blogClassification;
@@ -6129,70 +6183,34 @@ export class StandaloneSwarmMesh {
         if (this.contentStore.delete(String(postData.id))) this.emitContentChange();
         return;
       }
-      const normalizedPostData = this.normalizeBlogFlags(postData);
+      const { stored, held } = await this.storeIncoming('post', this.normalizeBlogFlags(postData), (settled, before) => ({
+        // A copy of a post first made on this device stays marked as its own.
+        ...settled, _origin: before ? before._origin ?? 'synced' : settled._origin ?? 'synced',
+      }));
 
-      const manifestIds = Array.isArray(normalizedPostData.manifestIds)
-        ? normalizedPostData.manifestIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
+      const manifestIds = Array.isArray(held?.manifestIds)
+        ? held.manifestIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
         : [];
       if (manifestIds.length > 0) {
         void this.ensurePostAssets(manifestIds, sourcePeerId);
       }
 
-      const db = await this.openDB();
-      if (!db.objectStoreNames.contains('posts')) { db.close(); return; }
-      const tx = db.transaction('posts', 'readwrite');
-      const store = tx.objectStore('posts');
-      const existing = await new Promise<unknown>(resolve => {
-        const req = store.get(normalizedPostData.id as string);
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => resolve(null);
-      });
-      const existingRecord = (existing ?? null) as Record<string, unknown> | null;
-      // An old public copy of a post that has since gone private keeps its
-      // stamp, and stays out of the public content store.
-      const keptPrivate = privateProjectOf(existingRecord);
-      if (keptPrivate && privateProjectOf(normalizedPostData) !== keptPrivate) {
-        if (!isPrivateProjectContent(normalizedPostData)) {
-          if (this.contentStore.delete(String(normalizedPostData.id))) this.emitContentChange();
-        }
-        db.close();
-        return;
-      }
-      const incomingTs = Date.parse(String(normalizedPostData.editedAt ?? normalizedPostData.createdAt ?? '')) || 0;
-      const existingTs = existingRecord
-        ? Date.parse(String(existingRecord.editedAt ?? existingRecord.createdAt ?? '')) || 0
-        : 0;
-      const changed = !existingRecord || JSON.stringify(existingRecord) !== JSON.stringify(normalizedPostData);
-
-      if (changed && (incomingTs >= existingTs || !existingRecord)) {
-        // BUG-12 FIX: Preserve _origin:'local' — never downgrade a locally-created post
-        const mergedData: Record<string, unknown> = existingRecord
-          ? { ...normalizedPostData }
-          : { ...normalizedPostData, _origin: (normalizedPostData._origin as string) ?? 'synced' };
-        if (existingRecord && (existingRecord as Record<string, unknown>)._origin === 'local') {
-          mergedData._origin = 'local';
-        }
-        // BUG-13 FIX: Ensure backwards compatibility for legacy flags
-        if (mergedData._origin === undefined) {
-          mergedData._origin = 'synced';
-        }
-        store.put(mergedData);
-        console.log(`[SwarmMesh] 💾 Upserted post ${String(mergedData.id)} in IndexedDB (origin=${String(mergedData._origin)})`);
+      if (stored) {
+        console.log(`[SwarmMesh] 💾 Upserted post ${String(stored.id)} in IndexedDB (origin=${String(stored._origin)})`);
         this.notifySoon('p2p-posts-updated');
 
         // Trigger entity voice evaluation for new synced posts
-        if (mergedData._origin === 'synced' && !isPrivateProjectContent(mergedData)) {
-          window.dispatchEvent(new CustomEvent('p2p-entity-voice-evaluate', { detail: mergedData }));
+        if (stored._origin === 'synced' && !isPrivateProjectContent(stored)) {
+          window.dispatchEvent(new CustomEvent('p2p-entity-voice-evaluate', { detail: stored }));
         }
 
         // If this post carries stream metadata, notify the streaming layer
         // so peers can hydrate the room and show Join controls
-        const streamMeta = normalizedPostData.stream as Record<string, unknown> | undefined;
+        const streamMeta = stored.stream as Record<string, unknown> | undefined;
         if (streamMeta && typeof streamMeta === 'object' && streamMeta.roomId) {
-          window.dispatchEvent(new CustomEvent('p2p-stream-post-received', { detail: normalizedPostData }));
+          window.dispatchEvent(new CustomEvent('p2p-stream-post-received', { detail: stored }));
         }
       }
-      db.close();
     } catch (err) {
       console.warn('[SwarmMesh] DB write error:', err);
     }
@@ -6207,21 +6225,11 @@ export class StandaloneSwarmMesh {
         if (this.contentStore.delete(String(commentData.id))) this.emitContentChange();
         return;
       }
-      const db = await this.openDB();
-      if (!db.objectStoreNames.contains('comments')) { db.close(); return; }
-      const tx = db.transaction('comments', 'readwrite');
-      const store = tx.objectStore('comments');
-      const existing = await new Promise<unknown>(resolve => {
-        const req = store.get(commentData.id as string);
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => resolve(null);
-      });
-      if (!existing) {
-        store.put(commentData);
+      const { stored } = await this.storeIncoming('comment', commentData);
+      if (stored) {
         console.log(`[SwarmMesh] 💾 Saved comment ${commentData.id} to IndexedDB`);
         this.notifySoon('p2p-comments-updated');
       }
-      db.close();
     } catch (err) {
       console.warn('[SwarmMesh] Comment DB write error:', err);
     }
@@ -6231,29 +6239,12 @@ export class StandaloneSwarmMesh {
     try {
       const id = projectData.id as string;
       if (!id) return;
-      const db = await this.openDB();
-      if (!db.objectStoreNames.contains('projects')) { db.close(); return; }
-      const tx = db.transaction('projects', 'readwrite');
-      const store = tx.objectStore('projects');
-      const existing = await new Promise<Record<string, unknown> | null>(resolve => {
-        const req = store.get(id);
-        req.onsuccess = () => resolve((req.result as Record<string, unknown> | undefined) ?? null);
-        req.onerror = () => resolve(null);
-      });
-      const incomingMeta = projectData.meta as { updatedAt?: string; createdAt?: string } | undefined;
-      const existingMeta = existing?.meta as { updatedAt?: string; createdAt?: string } | undefined;
-      const incomingTs = Date.parse(String(incomingMeta?.updatedAt ?? incomingMeta?.createdAt ?? '')) || 0;
-      const existingTs = existing
-        ? Date.parse(String(existingMeta?.updatedAt ?? existingMeta?.createdAt ?? '')) || 0
-        : 0;
-      if (!existing || incomingTs >= existingTs) {
-        const merged = existing ? { ...existing, ...projectData } : projectData;
-        store.put(merged);
-        notePrivateProjectRoom(merged);
+      const { stored } = await this.storeIncoming('project', projectData);
+      if (stored) {
+        notePrivateProjectRoom(stored);
         console.log(`[SwarmMesh] 💾 Upserted project ${id} in IndexedDB`);
         window.dispatchEvent(new Event('p2p-projects-updated'));
       }
-      db.close();
     } catch (err) {
       console.warn('[SwarmMesh] Project DB write error:', err);
     }

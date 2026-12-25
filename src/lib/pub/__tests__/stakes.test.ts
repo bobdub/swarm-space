@@ -7,6 +7,7 @@ import {
   joinTable,
   leaveTable,
   markSeatFunded,
+  potPayer,
   setSeatAgreement,
   setTableStake,
   submitIntent,
@@ -46,6 +47,20 @@ describe('pub stakes', () => {
     expect(allSeatsFunded(getTable(T))).toBe(true);
     expect(tablePot(getTable(T))).toBe(10);
     expect(tableReadyToPlay(getTable(T))).toBe(true);
+  });
+
+  it('has a player who did not win pay the pot out', () => {
+    seatTwo();
+    markSeatFunded(T, 'a');
+    markSeatFunded(T, 'b');
+    const won = (winnerPeerId: string | null, funded = ['a', 'b']) => {
+      const table = getTable(T);
+      return potPayer({ ...table, funded, state: { ...table.state, winnerPeerId } });
+    };
+    expect(won(null)).toBeNull();
+    expect(won('a')).toBe('b');
+    expect(won('b')).toBe('a');
+    expect(won('a', ['a'])).toBe('a');
   });
 
   it('changing the stake invalidates agreements', () => {

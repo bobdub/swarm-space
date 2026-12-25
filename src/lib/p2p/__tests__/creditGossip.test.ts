@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 const auth = vi.hoisted(() => ({ user: null as null | { id: string; publicKey: string }, privateKey: null as null | string }));
 vi.mock("@/lib/auth", () => ({ getCurrentUser: () => auth.user, getCachedPrivateKey: async () => auth.privateKey }));
-import { acceptablePeerDonation, acceptablePeerVaultGift, peerDonationProblem, peerVaultGiftProblem, CreditGossip, isGossipedChainTx, MAX_HOPS, signedUnminedDonations, UNMINED_REOFFER_MS, type GossipMesh } from "../creditGossip";
+import { acceptablePeerDonation, acceptablePeerVaultGift, CREDIT_CHANNEL, peerDonationProblem, peerVaultGiftProblem, CreditGossip, isGossipedChainTx, MAX_HOPS, signedUnminedDonations, UNMINED_REOFFER_MS, type GossipMesh } from "../creditGossip";
 import { signWalletTip } from "@/lib/blockchain/wallets/tipSignature";
 import { arrayBufferToBase64, computeUserId } from "@/lib/crypto";
 import type { CreditTransaction } from "@/types";
@@ -101,8 +101,14 @@ describe("CreditGossip", () => {
     const a = node(net, "A"); const b = node(net, "B"); const c = node(net, "C");
     net.link("A", "B"); net.link("B", "C"); net.link("C", "A");
     a.gossip.publishCreditTransfer(transfer("t3", "x"));
-    await vi.waitFor(() => expect(c.received).toHaveLength(1));
-    expect(b.received).toHaveLength(1);
+    await vi.waitFor(() => { expect(b.received.length).toBeGreaterThan(0); expect(c.received.length).toBeGreaterThan(0); });
+    await new Promise((r) => setTimeout(r, 50));
+    // A second copy is offered to the handler again, which applies an id once
+    // (creditTransferAmount.test.ts), and it is never sent on a second time.
+    for (const { received, mesh } of [b, c]) {
+      expect(new Set(received.map((t) => t.id))).toEqual(new Set(["t3"]));
+      expect(mesh.sent.filter((s) => s.channel === CREDIT_CHANNEL).length).toBeLessThanOrEqual(1);
+    }
   });
 
   it("stops relaying after MAX_HOPS", async () => {

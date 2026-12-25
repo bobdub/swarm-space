@@ -15,6 +15,9 @@ import type {
   User
 } from "@/types";
 import { signPost, verifyPostSignature } from "./replication";
+import { authorStanding, signAuthored, storeFromPeer } from "./authorProof";
+import { ENTRY_PROOF_CUTOFF_MS } from "@/lib/blockchain/issuance";
+import { networkNow } from "@/lib/time/networkClock";
 import { recordP2PDiagnostic } from "./diagnostics";
 import { applyBlogIdentity } from "@/lib/blogging/awareness";
 import {
@@ -198,7 +201,7 @@ export class PostSyncManager {
       }
     }
 
-    const outboundPost = (await verifyPostSignature(post)) ? post : await signPost(post);
+    const outboundPost = await this.signForPeers(post);
 
     const payload: PostSyncMessage = { type: "post_created", post: outboundPost };
     if (associatedProject) {
@@ -219,6 +222,12 @@ export class PostSyncManager {
     if (sentToAny) {
       this.markPostSynced(post.id);
     }
+  }
+
+  /** This device's transport signature, and the author's own when the post is ours to sign. */
+  private async signForPeers(post: Post): Promise<Post> {
+    const authored = await signAuthored("post", post);
+    return (await verifyPostSignature(authored)) ? authored : signPost(authored);
   }
 
   private async sendAllPostsToPeer(peerId: string): Promise<void> {
@@ -406,7 +415,7 @@ export class PostSyncManager {
       }
 
       try {
-        const outboundPost = (await verifyPostSignature(post)) ? post : await signPost(post);
+        const outboundPost = await this.signForPeers(post);
         const payload: PostSyncMessage = { type: "post_created", post: outboundPost };
 
         let sentToAny = false;
@@ -492,23 +501,6 @@ export class PostSyncManager {
     return visibility !== "private";
   }
 
-  private getProjectTimestamp(project: Project | null | undefined): number {
-    if (!project) {
-      return 0;
-    }
-
-    const updatedAt = project.meta?.updatedAt;
-    const createdAt = project.meta?.createdAt;
-
-    const updatedMs = updatedAt ? Date.parse(updatedAt) : Number.NaN;
-    if (Number.isFinite(updatedMs)) {
-      return updatedMs;
-    }
-
-    const createdMs = createdAt ? Date.parse(createdAt) : Number.NaN;
-    return Number.isFinite(createdMs) ? createdMs : 0;
-  }
-
   private async saveIncomingProjects(projects: Project[]): Promise<void> {
     if (projects.length === 0) {
       return;
@@ -518,32 +510,7 @@ export class PostSyncManager {
 
     for (const project of projects) {
       try {
-        const existing = await get<Project>("projects", project.id);
-
-        if (!existing) {
-          await put("projects", project);
-          changed = true;
-          continue;
-        }
-
-        const incomingTimestamp = this.getProjectTimestamp(project);
-        const existingTimestamp = this.getProjectTimestamp(existing);
-
-        if (incomingTimestamp <= existingTimestamp) {
-          continue;
-        }
-
-        const merged: Project = {
-          ...existing,
-          ...project,
-          meta: {
-            ...existing.meta,
-            ...project.meta,
-          },
-        };
-
-        await put("projects", merged);
-        changed = true;
+        if ((await storeFromPeer("project", project)).stored) changed = true;
       } catch (error) {
         console.warn(`[PostSync] Failed to store project ${project.id}:`, error);
       }
@@ -589,7 +556,13 @@ export class PostSyncManager {
           continue;
         }
 
-        if (post.author) {
+        const standing = await authorStanding("post", post as unknown as Record<string, unknown>);
+        if (standing === "refused") continue;
+        const proven = standing === "proven";
+        // A name or badge is only learned from a post its author signed.
+        const introduces = proven || networkNow() < ENTRY_PROOF_CUTOFF_MS;
+
+        if (post.author && introduces) {
           const existingSnapshot = authorSnapshots.get(post.author) ?? {};
           if (post.authorName && !existingSnapshot.name) {
             existingSnapshot.name = post.authorName;
@@ -616,7 +589,7 @@ export class PostSyncManager {
           authorSnapshots.set(post.author, existingSnapshot);
         }
 
-        if (post.author && Array.isArray(post.authorBadgeSnapshots) && post.authorBadgeSnapshots.length > 0) {
+        if (post.author && introduces && Array.isArray(post.authorBadgeSnapshots) && post.authorBadgeSnapshots.length > 0) {
           let authorBadgeMap = badgeSnapshotsByAuthor.get(post.author);
           if (!authorBadgeMap) {
             authorBadgeMap = new Map();
@@ -642,7 +615,7 @@ export class PostSyncManager {
           }
         }
 
-      const signatureValid = await verifyPostSignature(post);
+      const signatureValid = proven || (await verifyPostSignature(post));
       if (!signatureValid) {
         // SEC-001 FIX: Brain-stage-gated signature enforcement.
         // Stages 1-3 (bootstrap): accept unsigned posts to allow early mesh sync.
@@ -830,81 +803,26 @@ export class PostSyncManager {
   }
 
   private async upsertPost(post: Post): Promise<boolean> {
-    const incomingPost = applyBlogIdentity(post);
-    const existing = await get<Post>("posts", post.id);
-
-    if (!existing) {
-      // Tag synced posts — preserve _origin if already set (e.g. local offline queue)
-      const tagged: Post = incomingPost._origin ? incomingPost : { ...incomingPost, _origin: 'synced' };
-      await put("posts", tagged);
-
-      if (tagged.projectId) {
-        await this.ensureProjectFeedContainsPost(tagged.projectId, tagged.id);
+    const incoming = applyBlogIdentity(post);
+    const { stored } = await storeFromPeer("post", incoming, (settled, held) => {
+      const next = { ...settled } as unknown as Post;
+      const before = held as unknown as Post | null;
+      // Tag synced posts: preserve _origin if already set (e.g. local offline queue)
+      next._origin ??= "synced";
+      if (before) {
+        const tombstones = this.mergeReactionTombstones(before.reactionTombstones, incoming.reactionTombstones);
+        const reactions = this.mergeReactions(before.reactions, incoming.reactions, tombstones);
+        const kept = this.pruneReactionTombstones(reactions, tombstones);
+        next.reactions = reactions?.length ? reactions : undefined;
+        next.reactionTombstones = kept && Object.keys(kept).length > 0 ? kept : undefined;
+        next.editedAt = this.getNewestDate(before.editedAt, incoming.editedAt);
       }
+      return applyBlogIdentity(next) as unknown as Record<string, unknown>;
+    });
+    if (!stored) return false;
 
-      return true;
-    }
-
-    const incomingTimestamp = this.getPostTimestamp(incomingPost);
-    const existingTimestamp = this.getPostTimestamp(existing);
-
-    const mergedTombstones = this.mergeReactionTombstones(
-      existing.reactionTombstones,
-      incomingPost.reactionTombstones
-    );
-
-    const mergedReactions = this.mergeReactions(
-      existing.reactions,
-      incomingPost.reactions,
-      mergedTombstones
-    );
-
-    const prunedTombstones = this.pruneReactionTombstones(
-      mergedReactions,
-      mergedTombstones
-    );
-
-    const mergedPost: Post =
-      incomingTimestamp >= existingTimestamp
-        ? { ...existing, ...incomingPost }
-        : { ...existing };
-
-    // Preserve local origin — never downgrade a locally-created post to 'synced'
-    if (existing._origin === 'local') {
-      mergedPost._origin = 'local';
-    }
-
-    if (mergedReactions && mergedReactions.length > 0) {
-      mergedPost.reactions = mergedReactions;
-    } else {
-      delete mergedPost.reactions;
-    }
-
-    if (prunedTombstones && Object.keys(prunedTombstones).length > 0) {
-      mergedPost.reactionTombstones = prunedTombstones;
-    } else {
-      delete mergedPost.reactionTombstones;
-    }
-
-    const latestEditedAt = this.getNewestDate(existing.editedAt, incomingPost.editedAt);
-    if (latestEditedAt) {
-      mergedPost.editedAt = latestEditedAt;
-    } else {
-      delete mergedPost.editedAt;
-    }
-
-    const normalizedMergedPost = applyBlogIdentity(mergedPost);
-
-    if (!this.didPostChange(existing, normalizedMergedPost)) {
-      return false;
-    }
-
-    await put("posts", normalizedMergedPost);
-
-    if (normalizedMergedPost.projectId) {
-      await this.ensureProjectFeedContainsPost(normalizedMergedPost.projectId, normalizedMergedPost.id);
-    }
-
+    const saved = stored as unknown as Post;
+    if (saved.projectId) await this.ensureProjectFeedContainsPost(saved.projectId, saved.id);
     return true;
   }
 
@@ -992,46 +910,6 @@ export class PostSyncManager {
     return latest > 0 ? new Date(latest).toISOString() : undefined;
   }
 
-  private didPostChange(existing: Post, next: Post): boolean {
-    if (!this.areReactionsEqual(existing.reactions, next.reactions)) {
-      return true;
-    }
-
-    const existingSerialized = this.serializePost(existing);
-    const nextSerialized = this.serializePost(next);
-    return existingSerialized !== nextSerialized;
-  }
-
-  private areReactionsEqual(
-    left?: Reaction[] | null,
-    right?: Reaction[] | null
-  ): boolean {
-    const leftNormalized = [...(left ?? [])].sort((a, b) =>
-      this.compareReactions(a, b)
-    );
-    const rightNormalized = [...(right ?? [])].sort((a, b) =>
-      this.compareReactions(a, b)
-    );
-
-    if (leftNormalized.length !== rightNormalized.length) {
-      return false;
-    }
-
-    for (let i = 0; i < leftNormalized.length; i++) {
-      const l = leftNormalized[i];
-      const r = rightNormalized[i];
-      if (
-        l.userId !== r.userId ||
-        l.emoji !== r.emoji ||
-        this.parseTimestamp(l.createdAt) !== this.parseTimestamp(r.createdAt)
-      ) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
   private compareReactions(a: Reaction, b: Reaction): number {
     if (a.userId === b.userId) {
       if (a.emoji === b.emoji) {
@@ -1040,43 +918,6 @@ export class PostSyncManager {
       return a.emoji.localeCompare(b.emoji);
     }
     return a.userId.localeCompare(b.userId);
-  }
-
-  private serializePost(post: Post): string {
-    const clone: Record<string, unknown> = { ...post };
-
-    clone.reactions = [...(post.reactions ?? [])].sort((a, b) =>
-      this.compareReactions(a, b)
-    );
-
-    if (post.manifestIds) {
-      clone.manifestIds = [...post.manifestIds].sort();
-    }
-
-    if (post.tags) {
-      clone.tags = [...post.tags].sort();
-    }
-
-    if (post.authorBadgeSnapshots) {
-      clone.authorBadgeSnapshots = [...post.authorBadgeSnapshots].sort((a, b) => {
-        if (a.id === b.id) {
-          return this.parseTimestamp(a.unlockedAt ?? undefined) -
-            this.parseTimestamp(b.unlockedAt ?? undefined);
-        }
-        return a.id.localeCompare(b.id);
-      });
-    }
-
-    if (post.reactionTombstones) {
-      const entries = Object.entries(post.reactionTombstones).map(([key, value]) => [
-        key,
-        this.parseTimestamp(value)
-      ]);
-      entries.sort((a, b) => String(a[0]).localeCompare(String(b[0])));
-      clone.reactionTombstones = entries;
-    }
-
-    return JSON.stringify(clone);
   }
 
   private mergeReactionTombstones(
@@ -1171,11 +1012,6 @@ export class PostSyncManager {
         feedIndex: [postId, ...project.feedIndex]
       });
     }
-  }
-
-  private getPostTimestamp(post: Post): number {
-    const date = post.editedAt ?? post.createdAt;
-    return new Date(date).getTime();
   }
 
   private notifyFeeds(): void {

@@ -38,6 +38,7 @@ import {
 import { startSignalingBridge, stopSignalingBridge } from "@/lib/streaming/webrtcSignalingBridge.standalone";
 import { getSwarmMeshStandalone } from "@/lib/p2p/swarmMesh.standalone";
 import { get, put } from "@/lib/store";
+import { signAuthored } from "@/lib/p2p/authorProof";
 import { getCurrentUser } from "@/lib/auth";
 import type { Post } from "@/types";
 import type {
@@ -700,7 +701,7 @@ export function StreamingProvider({
           currentUser?.displayName ??
           currentUser?.username ??
           "Host";
-        const nextPost: Post = existingPost
+        let nextPost: Post = existingPost
           ? {
               ...existingPost,
               type: "stream",
@@ -762,6 +763,7 @@ export function StreamingProvider({
           nextPost.createdAt = nowIso;
         }
 
+        nextPost = await signAuthored("post", nextPost);
         await put("posts", nextPost);
 
         // If this room is bound to a project, add the promoted post to the

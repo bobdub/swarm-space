@@ -8,6 +8,10 @@ import { assertVaultCanRelease, confirmedTransactions, confirmedVaultTotals, loc
 import { getCreatorVault, priceAtSupply } from "./creatorVault";
 import { getProfileTokenHolding, transferProfileTokens } from "./profileTokenBalance";
 import { quoteCreatorTokenForSwarm } from "./marketVaultPricing";
+import { creatorMarketOf } from "./creatorMarketLedger";
+import { provenHolding, proofRequiredNow } from "./provenHolding";
+import { assertCreditReleaseRoom } from "./payoutRules";
+import { networkNow } from "@/lib/time/networkClock";
 
 export async function getCreatorMarketRate(tokenId: string): Promise<number> {
   const vault = await getCreatorVault(tokenId);
@@ -27,14 +31,14 @@ export async function swapCreatorTokenForSwarm(userId: string, tokenId: string, 
     if (!privateKey) throw new Error("Your signing vault is locked. Sign in again to unlock it; no tokens have moved.");
     const [state, holding, rate] = await Promise.all([getMarketVaultState(), getProfileTokenHolding(userId, tokenId), getCreatorMarketRate(tokenId)]);
     if (rate !== expectedRate) throw new Error("Creator market rate changed. Review the updated quote and retry.");
-    const quote = quoteCreatorTokenForSwarm(state, rate, amount, holding?.amount ?? 0);
+    const quote = quoteCreatorTokenForSwarm(state, rate, amount, await provenHolding(userId, tokenId, holding?.amount ?? 0));
     if (quote.error) throw new Error(quote.error);
     assertVaultCanRelease(await readyChain(), state, quote.out);
     const operationId = crypto.randomUUID();
     const payment = await signWalletTip({
       id: `${operationId}:payment`, type: "custom_token_transfer", from: userId, to: "community-pool",
       amount, tokenId, timestamp: networkIso(), signature: "", publicKey: user.publicKey,
-      nonce: Date.now(), fee: 0, meta: { currency: `CREATOR:${tokenId}`, marketVault: true, direction: "vault-buy", rate, swarmOut: quote.out, operationId },
+      nonce: Date.now(), fee: 0, meta: { currency: `CREATOR:${tokenId}`, marketVault: true, direction: "vault-buy", rate, swarmOut: quote.out, operationId, tradeLeg: "payment" },
     }, privateKey);
     // Atomic ownership debit/credit precedes release. A failed release returns payment
     // only when no SWARM payout entered the ledger (never refund an accepted payout).
@@ -42,15 +46,17 @@ export async function swapCreatorTokenForSwarm(userId: string, tokenId: string, 
     const chain = getSwarmChain();
     const payoutId = `${operationId}:payout`;
     try {
+      // The payment goes on the ledger first: peers take no payout without it.
+      chain.addTransaction(payment);
       await releaseMinedPoolSwarm({ to: userId, amount: quote.out, creditsLocked: 0, transactionId: payoutId, reason: `Market Vault: ${amount} ${holding?.ticker ?? tokenId} at ${rate} SWARM`,
         meta: { marketVault: true, operationId, direction: "vault-buy", tradeLeg: "payout", paidAmount: amount, paidAsset: holding?.ticker ?? `CREATOR:${tokenId}`, receivedAsset: "SWARM", rate } });
     } catch (error) {
       if (!chain.hasTransaction(payoutId)) {
+        chain.withdrawPending(payment.id);
         await transferProfileTokens("community-pool", userId, tokenId, amount);
         throw error;
       }
     }
-    chain.addTransaction(payment);
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("blockchain-transaction", { detail: payment }));
       window.dispatchEvent(new CustomEvent("creator-vault-update", { detail: { tokenId } }));
@@ -90,7 +96,9 @@ export async function buySwarmFromVault(userId: string, swarm: number) {
     const [state, credits] = await Promise.all([getMarketVaultState(), getCreditBalance(userId)]);
     const quote = quoteVaultBuy(state, swarm, credits);
     if (quote.error) throw new Error(quote.error);
-    assertVaultCanRelease(await readyChain(), state, quote.swarm);
+    const chain = await readyChain();
+    assertVaultCanRelease(chain, state, quote.swarm);
+    assertCreditReleaseRoom(chain, quote.swarm, networkNow());
     await deductCredits(userId, quote.credits, `Market Vault: ${quote.credits} credits → ${quote.swarm} SWARM`);
     await releaseMinedPoolSwarm({
       to: userId,
@@ -372,13 +380,18 @@ export interface VaultCreatorToken { tokenId: string; ticker: string; creatorUse
 
 /** Creator tokens members have paid into the vault, by mined blocks. */
 export async function listVaultCreatorTokens(): Promise<VaultCreatorToken[]> {
-  const totals = confirmedVaultTotals(await readyChain());
+  const chain = await readyChain();
+  const totals = confirmedVaultTotals(chain);
+  const provenOnly = proofRequiredNow();
+  const ledger = provenOnly ? confirmedTransactions(chain) : [];
   const { getAll } = await import("../store");
   const records = await getAll<{ tokenId: string; ticker: string; userId: string }>("profileTokens");
   return [...totals.tokens.keys()].filter((currency) => currency.startsWith(CREATOR_CURRENCY)).flatMap((currency) => {
     const tokenId = currency.slice(CREATOR_CURRENCY.length);
     const record = records.find((r) => r.tokenId === tokenId);
-    const held = vaultTokenHeld(totals, currency);
+    const held = provenOnly
+      ? Math.min(vaultTokenHeld(totals, currency), creatorMarketOf(ledger, tokenId).held(POOL))
+      : vaultTokenHeld(totals, currency);
     // Without the token's own record there is no live rate to sell it at.
     return record && held > 0 ? [{ tokenId, ticker: record.ticker, creatorUserId: record.userId, held }] : [];
   });

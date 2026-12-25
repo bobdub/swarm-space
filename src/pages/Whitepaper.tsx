@@ -302,7 +302,7 @@ const Whitepaper = () => {
 
               <SubCard title="Credit Wrapping & Community Pool">
                 <P>
-                  100 Imagination Credits lock into 1 SWARM token via the community pool. The wrapping system uses a <B>queue-based processing model</B>: wrap requests are created, validated against credit balance, and processed in FIFO order. Processing depends on pool liquidity — if the pool balance is insufficient, requests wait until donations or mining taxes replenish it. Credits are deducted atomically and recorded as <Code>credit_lock</Code> transactions on-chain. All wrap operations must pass <B>mineHealth validation</B> — ensuring the wrapping node is actively participating in the mesh. Users can donate SWARM tokens directly to the pool, which immediately triggers processing of any pending wrap requests.
+                  100 Imagination Credits lock into 1 SWARM token via the community pool. The wrapping system uses a <B>queue-based processing model</B>: wrap requests are created, validated against credit balance, and processed in FIFO order. Processing depends on pool liquidity — if the pool balance is insufficient, requests wait until donations or mining taxes replenish it. Credits are deducted atomically and recorded as <Code>credit_lock</Code> transactions on-chain. All wrap operations must pass <B>mineHealth validation</B> — ensuring the wrapping node is actively participating in the mesh. Users can donate SWARM tokens directly to the pool, which immediately triggers processing of any pending wrap requests. From 5 January 2027, SWARM released for Credits is limited to 10% of the pool's liquid SWARM a day, shared by everyone.
                 </P>
               </SubCard>
 
@@ -658,7 +658,7 @@ const Whitepaper = () => {
                 </P>
                 <ul className="list-disc pl-5 space-y-1 text-sm text-foreground/70">
                   <li><B>Upsert Logic:</B> Incoming posts are compared by timestamp and content hash — only newer or changed content is written, preventing sync loops.</li>
-                  <li><B>Signature Verification:</B> All synced posts are verified against their Ed25519 signatures. Unverified posts are accepted with diagnostic warnings during development.</li>
+                  <li><B>Signature Verification:</B> Posts, comments, projects and Credits transfers carry a signature by their author's identity key, the key their member id is made from. A signature that doesn't match is refused, and only the author can change what they wrote. Items from before signatures are marked Unverified; from 5 January 2027 new ones need a signature.</li>
                   <li><B>Offline Post Queue:</B> Posts created while disconnected are persisted to localStorage and automatically flushed to all peers when connectivity is established. Failed deliveries are re-queued.</li>
                   <li><B>Author Profile Propagation:</B> Peer profiles (avatar, banner, display name) are extracted from synced post metadata and upserted into the local user store, enabling profile discovery without direct handshake.</li>
                   <li><B>Badge Snapshot Merging:</B> Achievement badges embedded in posts are merged using timestamp-based conflict resolution.</li>

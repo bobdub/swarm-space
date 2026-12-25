@@ -1,0 +1,108 @@
+/**
+ * A creator market as the ledger alone shows it: who opened it, what its vault
+ * took in and paid out, and how many tokens each member holds. Pure, so every
+ * peer computes the same figures.
+ *
+ * Only tokens the ledger can account for count: the creator's opening tokens
+ * once they have put the opening price in the vault, tokens bought with SWARM that
+ * reached the vault, and moves of either. What a holder merely states does not.
+ */
+import { integratedBuyCost } from "./creatorPricing";
+import { CREATOR_TOKEN_INITIAL_CREATOR_SEED, CREATOR_TOKEN_SWARM_DEPLOY_COST, type SwarmTransaction } from "./types";
+import { creatorTipMove } from "./wallets/creatorTokenTips";
+
+export const CREATOR_VAULT_PREFIX = "vault:creator:";
+export const CREATOR_CURRENCY_PREFIX = "CREATOR:";
+/** Quotes read mined blocks, so other trades may land first. Further off than this is refused. */
+export const PAYOUT_SLIPPAGE = 1.25;
+/** Layer named on a creator's withdrawal of their share. */
+export const CREATOR_EARNINGS_LAYER = "creator-earnings";
+
+const EPS = 1e-6;
+
+export interface CreatorMarket {
+  creator: string | null;
+  circulating: number;
+  /** SWARM that ever entered the vault. */
+  deposited: number;
+  earningsPaid: number;
+  buybacksPaid: number;
+  held(member: string): number;
+}
+
+const positive = (value: unknown): number => {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+
+export function creatorMarketOf(ledger: Iterable<SwarmTransaction>, tokenId: string): CreatorMarket {
+  const vault = `${CREATOR_VAULT_PREFIX}${tokenId}`;
+  const currency = `${CREATOR_CURRENCY_PREFIX}${tokenId}`;
+  const held = new Map<string, number>();
+  /** Payments into the vault that no purchase has used yet, by payer. */
+  const unspent = new Map<string, number[]>();
+  const market = { creator: null as string | null, circulating: 0, deposited: 0, earningsPaid: 0, buybacksPaid: 0 };
+  let seedDue = 0;
+  /** SWARM released into the vault for the creator's Credits. */
+  let fromCredits = 0;
+
+  const give = (who: string, n: number) => held.set(who, (held.get(who) ?? 0) + n);
+  const take = (who: string, n: number): number => {
+    const moved = Math.min(n, held.get(who) ?? 0);
+    give(who, -moved);
+    return moved;
+  };
+  const seed = () => {
+    if (!market.creator || !seedDue) return;
+    const payments = unspent.get(market.creator) ?? [];
+    if (payments.reduce((sum, p) => sum + p, fromCredits) + EPS < CREATOR_TOKEN_SWARM_DEPLOY_COST) return;
+    // The opening price is used up here, so it can't also pay for a purchase.
+    let due = CREATOR_TOKEN_SWARM_DEPLOY_COST - fromCredits;
+    unspent.set(market.creator, payments.flatMap((p) => {
+      const used = Math.min(p, Math.max(0, due));
+      due -= used;
+      return p - used > EPS ? [p - used] : [];
+    }));
+    give(market.creator, seedDue);
+    market.circulating += seedDue;
+    seedDue = 0;
+  };
+
+  for (const tx of ledger) {
+    const m = tx.meta ?? {};
+    const amount = positive(tx.amount);
+    if (tx.type === "profile_token_deploy") {
+      if (tx.tokenId !== tokenId || market.creator) continue;
+      market.creator = tx.from;
+      seedDue = Math.min(amount, CREATOR_TOKEN_INITIAL_CREATOR_SEED);
+      seed();
+    } else if ((tx.type === "token_transfer" || tx.type === "credit_lock") && tx.to === vault) {
+      market.deposited += amount;
+      if (tx.type === "token_transfer") unspent.set(tx.from, [...(unspent.get(tx.from) ?? []), amount]);
+      else fromCredits += amount;
+      seed();
+    } else if (tx.type === "token_transfer" && tx.from === vault) {
+      if (m.layer === CREATOR_EARNINGS_LAYER) market.earningsPaid += amount;
+      else if (positive(m.tokens)) {
+        market.buybacksPaid += amount;
+        market.circulating -= take(tx.to, positive(m.tokens));
+      }
+    } else if (tx.type === "creator_token_buy" && m.tokenId === tokenId && m.liquidityTopUp !== true) {
+      const payments = unspent.get(tx.from) ?? [];
+      const paid = payments.findIndex((p) => Math.abs(p - amount) <= EPS);
+      const tokens = positive(m.tokens);
+      if (paid < 0 || !tokens) continue;
+      payments.splice(paid, 1);
+      const fair = integratedBuyCost(market.circulating, tokens);
+      const bought = fair > amount * PAYOUT_SLIPPAGE ? tokens * (amount * PAYOUT_SLIPPAGE / fair) : tokens;
+      give(tx.from, bought);
+      market.circulating += bought;
+    } else if (tx.type === "custom_token_transfer" && m.currency === currency) {
+      give(tx.to, take(tx.from, amount));
+    } else if (tx.type === "wallet_tip") {
+      const move = creatorTipMove(tx);
+      if (move?.tokenId === tokenId) give(move.to, take(move.from, move.amount));
+    }
+  }
+  return { ...market, held: (member) => held.get(member) ?? 0 };
+}

@@ -5,6 +5,7 @@ import { get, put } from "@/lib/store";
 import { getCurrentUser } from "@/lib/auth";
 import { getCreditBalanceRecord } from "@/lib/credits";
 import { isCreditAmount } from "@/lib/creditAmount";
+import { creditTransferStanding } from "@/lib/p2p/creditProof";
 import type { CreditNotificationPayload } from "@/lib/credits";
 import type { User, CreditTransaction } from "@/types";
 
@@ -43,13 +44,15 @@ function formatAmount(amount: number): string {
 /**
  * Process an incoming credit transfer received via P2P mesh.
  * If this user is the recipient, credit their local balance.
+ * `fromPeer`: it came from another device, so it must stand on its sender's
+ * signature. This browser's own tabs pass on what they already checked.
  */
 // Transfers being applied right now — the same transfer can arrive at once
 // over BroadcastChannel and the mesh, and the DB check below is async.
 const inFlightTransfers = new Set<string>();
 let applyQueue: Promise<void> = Promise.resolve();
 
-export async function handleMeshCreditTransfer(transaction: CreditTransaction): Promise<void> {
+export async function handleMeshCreditTransfer(transaction: CreditTransaction, fromPeer = true): Promise<void> {
   const currentUser = getCurrentUser();
   if (!currentUser) return;
 
@@ -59,7 +62,7 @@ export async function handleMeshCreditTransfer(transaction: CreditTransaction): 
   inFlightTransfers.add(transaction.id);
   // Apply one transfer at a time: the balance update below is an async
   // read-modify-write, so a burst of replayed transfers must not interleave.
-  const run = applyQueue.then(() => applyMeshCreditTransfer(transaction, currentUser.id));
+  const run = applyQueue.then(() => applyMeshCreditTransfer(transaction, currentUser.id, fromPeer));
   applyQueue = run.catch(() => undefined);
   try {
     await run;
@@ -68,9 +71,11 @@ export async function handleMeshCreditTransfer(transaction: CreditTransaction): 
   }
 }
 
-async function applyMeshCreditTransfer(transaction: CreditTransaction, currentUserId: string): Promise<void> {
+async function applyMeshCreditTransfer(transaction: CreditTransaction, currentUserId: string, fromPeer: boolean): Promise<void> {
   // Checked before anything is stored, so a bad amount leaves no trace.
   if (!isCreditAmount(transaction.amount)) return;
+  const standing = fromPeer ? await creditTransferStanding(transaction) : "signed";
+  if (standing === "refused") return;
   const currentUser = { id: currentUserId };
 
   // Deduplicate — check if we already have this transaction
@@ -107,7 +112,7 @@ async function applyMeshCreditTransfer(transaction: CreditTransaction, currentUs
     userId: currentUserId,
     type: "credits_received",
     title: `+${formatAmount(transaction.amount)} credits`,
-    content: `from ${senderName} · ${CREDIT_TYPE_COPY[transaction.type] ?? "Credits"}${note ? ` · "${note}"` : ""}`,
+    content: `from ${senderName} · ${CREDIT_TYPE_COPY[transaction.type] ?? "Credits"}${note ? ` · "${note}"` : ""}${standing === "unsigned" ? " · sender not verified" : ""}`,
     link: "/wallet",
     linkLabel: "Open wallet",
     triggeredBy: transaction.fromUserId,
@@ -125,7 +130,7 @@ const CreditEventListener = () => {
       bc.onmessage = (event) => {
         const data = event.data;
         if (data?.type === "credit-transfer" && data.transaction) {
-          void handleMeshCreditTransfer(data.transaction as CreditTransaction);
+          void handleMeshCreditTransfer(data.transaction as CreditTransaction, false);
         }
       };
     } catch { /* BroadcastChannel not available */ }

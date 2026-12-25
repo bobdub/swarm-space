@@ -10,6 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Avatar } from "@/components/Avatar";
 import { UserBadgeStrip } from "@/components/UserBadgeStrip";
 import { ENTITY_USER_ID } from "@/lib/p2p/entityVoice";
+import { AuthorProofMark } from "@/components/AuthorProofMark";
 import { MentionPopover } from "@/components/MentionPopover";
 import { containsEntityMention, buildMentionCache, insertMention, mentionRecipient, rebaseMentions, trimMentionBindings } from "@/lib/mentions";
 import type { MentionBinding } from "@/types";
@@ -272,6 +273,7 @@ export function CommentThread({ postId, initialCount = 0 }: CommentThreadProps) 
                           addSuffix: true,
                         })}
                       </span>
+                      <AuthorProofMark kind="comment" item={comment} />
                     </div>
                     <CommentBody text={comment.text} mentions={comment.mentions} />
                   </div>

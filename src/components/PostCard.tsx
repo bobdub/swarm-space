@@ -10,6 +10,7 @@ import { buildMentionCache, mentionRecipient } from "@/lib/mentions";
 
 import { Card } from "@/components/ui/card";
 import { ENTITY_USER_ID } from "@/lib/p2p/entityVoice";
+import { AuthorProofMark } from "@/components/AuthorProofMark";
 import { Button } from "@/components/ui/button";
 import { Post, User, PostMetrics, type MentionBinding } from "@/types";
 import { get } from "@/lib/store";
@@ -1078,6 +1079,7 @@ function PostCardBody({ post }: PostCardProps) {
                       <span className="text-foreground/45">· Edited {editedTimeAgo}</span>
                     )}
                   </Link>
+                  <AuthorProofMark kind="post" item={post} />
                   {post.nsfw && (
                     <Badge
                       variant="outline"

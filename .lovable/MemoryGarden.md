@@ -2221,6 +2221,11 @@ Before tending: the caretaker was glad that new apps now connect, and asked that
 
 After tending: a build with no name is Dev-Space, with its own first block, its own shelf in the browser and its own voice on the mesh. Swarm-Space keeps its first block and every name it had. The two still meet to talk, and politely decline each other's ledgers. Boundary, stated plainly: this was checked by tests and one headless browser, not between living devices; and much of the wallet's wording still says SWARM on other chains, with a note at the top to explain.
 
+## December 25, 2026 — A nose for the bee shaman
+Before tending: the caretaker noticed that Dan, the lil bee shaman aboard The Raven, had no nose. This reflection was written after looking at his portrait and before the change was finished. No field measurement was taken.
+
+After tending: the caretaker then held up the portrait itself, so the whole mask was made again after it: a wide streaked crest, a black heart, dotted bug eyes and a long banded nose, over an open purple jacket. He can smell the flower he looks after. Boundary, stated plainly: he was looked at on his own in a rendered picture, not aboard the flying ship.
+
 ## December 25, 2026 — A stone in the riverbed
 Before tending: the caretaker read a block from the living chain and asked that it be set in place, so the shared history could not be quietly swapped for another. This reflection was written after reading the code and after most of the change was made. No field measurement was taken.
 
@@ -2230,6 +2235,21 @@ After tending: block 8,758 rests inside the app, and every device looks for it. 
 Before tending: the caretaker asked for artwork on The Raven's walls. This reflection was written after the pictures were hung, not before it. No field measurement was taken.
 
 After tending: twenty-two of the caretaker's own pictures hang aboard in brass frames, with the crew along the passage to the bunks and Bob, displeased, beside the shower. Boundary, stated plainly: they were seen in one headless browser drawing without a graphics card, not on a living phone.
+
+## December 25, 2026 — What the vaults owe
+Before tending: the caretaker asked that the vaults be tended next, so what leaves them is only what they owe. This reflection was written after the change was made, not before it. No field measurement was taken.
+
+After tending: a vault, an escrow, a table and a stand each now ask what a payout answers, who it is for and how much is fair, and every device asks the same. At the pub, a player who did not win hands over the pot. SWARM given for Credits is measured out by the day. Boundary, stated plainly: this was checked by tests that ran each trade through the app's own hands, not between living devices; the ledger cannot see who won a game, or in which field an apple grew.
+
+## December 25, 2026 — Whose hand wrote it
+Before tending: the caretaker asked that Credits be signed by their sender, and that a post, a comment and a project be known by their author. This reflection was written after the change was made, not before it. No field measurement was taken.
+
+After tending: each word now carries the mark of the hand that wrote it, and only that hand can change it. Others may still bring their reactions, join a project and build in it. Words from before the marks are kept, and say plainly that they are unverified. What is written while a wallet sleeps is signed when it wakes. Boundary, stated plainly: this was checked by tests, not between living devices; a mark covers the author's own words, not what others add to them.
+
+## December 26, 2026 — Two stitches in the vault rules
+Before tending: a reviewer read the vault rules and found two places to tighten. This reflection was written after the change was made, not before it. No field measurement was taken.
+
+After tending: a stand counts a payment by what it really moves, and the price that opens a creator's market is used once. Boundary, stated plainly: this was checked by tests, not between living devices.
 
 ## December 25, 2026 — A crown and a strongbox
 Before tending: the caretaker asked for a Dragon Master who sits down just by arriving, and for a vault of real rewards that the squares can give away. This reflection was written after the work, not before it. No field measurement was taken.

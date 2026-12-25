@@ -61,6 +61,7 @@ async function deployProfileTokenUnlocked(params: {
       throw new Error(`Insufficient Credits. Need ${pricing.creatorTokenCredits} Credits to deploy a Creator Token.`);
     }
     if (quote.error) throw new Error(quote.error);
+    await (await import("./creditWrapping")).assertRoomForCredits(pricing.creatorTokenSwarm);
   } else {
     const { getSwarmBalance } = await import("./token");
     const swarmBalance = await getSwarmBalance(params.userId);

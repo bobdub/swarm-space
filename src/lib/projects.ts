@@ -1,6 +1,7 @@
 // Project management utilities
 import type { Comment, Post, Project } from "@/types";
 import { put, get, getAll, remove } from "./store";
+import { signAuthored } from "./p2p/authorProof";
 import { forgetPrivateProjectRoom, notePrivateProjectRoom } from "./p2p/privateProjectRooms";
 import { clearGuestRevoked, noteGuestRevoked, noteProjectLeft } from "./p2p/privateProjectLedger";
 import { getCurrentUser } from "./auth";
@@ -89,7 +90,7 @@ export async function createProject(
 
   const trimmedName = name.trim();
   const trimmedDescription = description.trim();
-  const newProject: Project = {
+  const newProject = await signAuthored<Project>("project", {
     id: crypto.randomUUID(),
     name: trimmedName,
     description: trimmedDescription,
@@ -110,7 +111,7 @@ export async function createProject(
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     },
-  };
+  });
 
   await put("projects", newProject);
 
@@ -372,7 +373,7 @@ export async function updateProject(
       ? profileUpdates?.bio ?? ""
       : project.description;
 
-  const updatedProject: Project = {
+  const updatedProject = await signAuthored<Project>("project", {
     ...project,
     ...rest,
     description: nextDescription,
@@ -381,7 +382,7 @@ export async function updateProject(
       ...project.meta,
       updatedAt: new Date().toISOString(),
     },
-  };
+  });
 
   await put("projects", updatedProject);
 
@@ -465,14 +466,14 @@ export async function addProjectMember(
     clearGuestRevoked(user.id, projectId, userId);
   }
 
-  const updatedProject: Project = {
+  const updatedProject = await signAuthored<Project>("project", {
     ...project,
     members: [...project.members, userId],
     meta: {
       ...project.meta,
       updatedAt: new Date().toISOString(),
     },
-  };
+  });
 
   await put("projects", updatedProject);
 
@@ -505,14 +506,14 @@ export async function removeProjectMember(
     throw new Error("Cannot remove the project owner");
   }
 
-  const updatedProject: Project = {
+  const updatedProject = await signAuthored<Project>("project", {
     ...project,
     members: project.members.filter((m) => m !== userId),
     meta: {
       ...project.meta,
       updatedAt: new Date().toISOString(),
     },
-  };
+  });
 
   await put("projects", updatedProject);
 
@@ -562,14 +563,14 @@ export async function addPostToProject(
     return project; // Already in feed
   }
 
-  const updatedProject: Project = {
+  const updatedProject = await signAuthored<Project>("project", {
     ...project,
     feedIndex: [postId, ...project.feedIndex],
     meta: {
       ...project.meta,
       updatedAt: new Date().toISOString(),
     },
-  };
+  });
 
   await put("projects", updatedProject);
 
@@ -599,14 +600,14 @@ export async function removePostFromProject(
     return project;
   }
 
-  const updatedProject: Project = {
+  const updatedProject = await signAuthored<Project>("project", {
     ...project,
     feedIndex: project.feedIndex.filter((id) => id !== postId),
     meta: {
       ...project.meta,
       updatedAt: new Date().toISOString(),
     },
-  };
+  });
 
   await put("projects", updatedProject);
 

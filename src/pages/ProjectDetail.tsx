@@ -1,3 +1,4 @@
+import { AuthorProofMark } from "@/components/AuthorProofMark";
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { TopNavigationBar } from "@/components/TopNavigationBar";
@@ -314,6 +315,7 @@ const ProjectDetail = () => {
                         <h1 className="text-4xl font-bold font-display uppercase tracking-wider text-foreground mb-2">
                           {project.name}
                         </h1>
+                        <AuthorProofMark kind="project" item={project} className="mb-2" />
                         <p className="text-foreground/70 text-lg leading-relaxed">
                           {projectBio && projectBio.trim().length > 0 ? projectBio : "No description provided"}
                         </p>

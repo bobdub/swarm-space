@@ -234,6 +234,7 @@ The `SWARM_CONFIG` values above are still live (`src/lib/blockchain/types.ts`): 
 - **Endorsements, witnesses and checkpoints** (`endorsements.ts`, `witnesses.ts`) — peers sign at most one block per height; a block whose child records agreements from a majority of eligible voters becomes a checkpoint that peers never abandon.
 - **Checkpoint** (`checkpoint.ts`) — one block of the live SWARM history is written into the app; every chain must contain it, and every later block must meet the full difficulty with a signed header.
 - **Entry proof** (`ledgerRules.ts`) — in blocks stamped from 5 January 2027, only entry kinds listed there are allowed, each signed by the member it belongs to and moving only SWARM that is there.
+- **Payout terms** (`payoutRules.ts`) — from the same date, what leaves the Market Vault, a creator vault, a sale escrow, a pub table or a Trading Stand must match an entry already on the ledger: who it goes to, what it answers, how much, once. SWARM the Market Vault releases for Credits is limited to 10% of its liquid SWARM a day, for everyone together. Who won a pub game, and where goods sold to a stand were gathered, are not on the ledger and are not checked by it.
 - **Fork choice** — `chain.ts` calls `resolveFork()` from `chainHealthBridge.ts` (most proof of work after the split, then the lowest tip hash), and `chainCatchup.ts` sends returning peers only the blocks they lack.
 - **Multi-chain** (`multiChainManager.ts`, `coinDeployment.ts`) — users can deploy their own coin (sub-chain) and switch the active chain; mining targets only the active chain.
 - **Private cell chains** (`src/lib/blockchain/cellChain/`) — every User Cell is its own chain with its own coin, mined only by members on the cell's signed roster under the shared chain's rules (same PoW difficulty, 30 s beats, v2 headers, reward size and halving, 95/5 split, 20-block maturity). Mining a cell never creates SWARM.
@@ -339,7 +340,7 @@ circulatingSupply = totalSupply - lockedTokens - burnedTokens
 
 ### Credits vs. SWARM
 
-Credits and SWARM are separate balances. Credits are earned for activity (posts, comments, achievements) and spent on things like hype and creator-token deployment. New SWARM only enters the chain through block `mining_reward`s (`issuance.ts`); self-issued `token_mint`s are not accepted from other devices. The legacy credit-wrap queue in `creditWrapping.ts` (100 credits → 1 SWARM) has no UI entry point.
+Credits and SWARM are separate balances. Credits balances are kept on each member's own device, not on the chain; a transfer carries its sender's signature (`src/lib/p2p/creditProof.ts`), and from 5 January 2027 an unsigned one is refused. Credits are earned for activity (posts, comments, achievements) and spent on things like hype and creator-token deployment. New SWARM only enters the chain through block `mining_reward`s (`issuance.ts`); self-issued `token_mint`s are not accepted from other devices. The legacy credit-wrap queue in `creditWrapping.ts` (100 credits → 1 SWARM) has no UI entry point.
 - Burning credits → Token burn
 
 ### Deflationary Mechanisms

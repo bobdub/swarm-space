@@ -3,8 +3,8 @@
  *
  * Free play is the default and always available. Stakes are opt-in: the
  * host names a number, every seated player ticks "agree", and each pays
- * their own buy-in into the table escrow. The host pays the pot out once
- * a winner appears. Drinks are a separate, tiny gesture.
+ * their own buy-in into the table escrow. The first player who did not win
+ * pays the pot out once a winner appears. Drinks are a separate, tiny gesture.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -16,6 +16,7 @@ import {
   isTableHost,
   markSeatFunded,
   markTableSettled,
+  potPayer,
   setSeatAgreement,
   setTableStake,
   tablePot,
@@ -51,10 +52,11 @@ export function PubStakePanel({
 
   useEffect(() => { void refreshBalance(); }, [refreshBalance]);
 
-  // Host settles the pot exactly once, when a winner exists.
+  // One player who did not win settles the pot, once, when a winner exists.
   const winner = table.state.winnerPeerId;
+  const paysPot = potPayer(table) === selfId;
   useEffect(() => {
-    if (!host || !winner || table.settled || table.stake <= 0 || pot <= 0) return;
+    if (!paysPot || !winner || table.settled || table.stake <= 0 || pot <= 0) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -68,7 +70,7 @@ export function PubStakePanel({
       }
     })();
     return () => { cancelled = true; };
-  }, [host, winner, table.settled, table.stake, table.tableId, pot, selfId, refreshBalance]);
+  }, [paysPot, winner, table.settled, table.stake, table.tableId, pot, selfId, refreshBalance]);
 
   const handleBuyIn = async () => {
     if (table.stake <= 0 || funded) return;
@@ -164,7 +166,7 @@ export function PubStakePanel({
                 ? 'all paid — play on'
                 : 'waiting on buy-ins'
               : 'waiting on agreement'}
-            . Friendly table — the host deals and settles.
+            . Friendly table — the host deals.
           </p>
         </div>
       )}
