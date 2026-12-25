@@ -7,7 +7,8 @@
 import { emitGuardrails, subscribeGuardrails } from './bus';
 import { getBrowserQScore, startBrowserHealth, whenHealthMeasured } from './browserHealth';
 import { getLoadingPoint, listLoadingPoints, registerDefaultPoints } from './loadingChain';
-import { effectiveChainOrder, getLoadingChainConfig, minQFor } from './config';
+import { effectiveChainOrder, getLoadingChainConfig } from './config';
+import { neededQ } from './neededQ';
 import { recordChainSample } from './deviceProfile';
 import { waitForHealth } from './waitForHealth';
 
@@ -94,15 +95,15 @@ export async function startChain(): Promise<void> {
     if (!point) continue;
 
     if (cfg.adaptive && !point.essential && !starts.has(id)) {
-      const need = minQFor(point, cfg);
       await whenHealthMeasured();
+      const need = neededQ(point, cfg);
       const q = getBrowserQScore();
       if (q < need) {
         const release = new AbortController();
         waiting = { id, release };
         emitGuardrails({ type: 'chain-paused', reason: `${point.label} needs Q≥${need.toFixed(2)} (Q=${q.toFixed(2)})`, at: Date.now() });
         recordChainSample({ pausedAt: id, qScore: q });
-        await waitForHealth(() => need, { signal: release.signal });
+        await waitForHealth(() => neededQ(point, cfg), { signal: release.signal });
         waiting = null;
         emitGuardrails({ type: 'chain-resumed', at: Date.now() });
       }

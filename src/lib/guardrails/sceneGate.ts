@@ -12,24 +12,18 @@
  * computer must still get their world. When it runs out, the point is started
  * through the chain, so nothing runs twice.
  */
-import { renderGovernor } from '@/lib/brain/renderGovernor';
-import { getLoadingChainConfig, minQFor } from './config';
+import { getLoadingChainConfig } from './config';
 import { isPointFinished, runPoint, whenPointFinished } from './chainRunner';
 import { getLoadingPoint, registerDefaultPoints } from './loadingChain';
+import { neededQ, neededWhileDrawing } from './neededQ';
 import { waitForHealth } from './waitForHealth';
 
 /** The longest the Brain goes without its placed pieces and villagers. */
 export const SCENE_MAX_WAIT_MS = 20_000;
-/** Extra score asked for while the Brain's own frames are strained. */
-export const STRAINED_EXTRA_Q = 0.15;
 /** Preloading a page is only a nicety, so it asks for a calm browser. */
 export const PRELOAD_MIN_Q = 0.6;
 
 export type SceneTurn = 'ready' | 'overdue' | 'aborted';
-
-function neededWhileDrawing(base: number): number {
-  return renderGovernor.pressure() === 'strained' ? base + STRAINED_EXTRA_Q : base;
-}
 
 /** Resolves when `id` has had its turn and the browser can take the scene's share of it. */
 export async function waitForSceneTurn(
@@ -58,7 +52,7 @@ export async function waitForSceneTurn(
   const cfg = getLoadingChainConfig();
   const point = getLoadingPoint(id);
   if (!cfg.adaptive || !point) return 'ready';
-  const health = await waitForHealth(() => neededWhileDrawing(minQFor(point, cfg)), {
+  const health = await waitForHealth(() => neededQ(point, cfg), {
     signal,
     maxWaitMs: Math.max(0, deadline - Date.now()),
   });

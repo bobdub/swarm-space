@@ -5,7 +5,8 @@
  * runner can start / pause / resume it without rewriting the subsystem.
  */
 
-import { getLoadingChainConfig, minQFor } from './config';
+import { getLoadingChainConfig } from './config';
+import { neededQ } from './neededQ';
 import { waitForHealth } from './waitForHealth';
 
 /** The longest one part of a point holds back for the next. */
@@ -16,7 +17,7 @@ async function breathe(id: LoadingPointId): Promise<void> {
   const cfg = getLoadingChainConfig();
   const point = getLoadingPoint(id);
   if (!cfg.adaptive || !point) return;
-  await waitForHealth(() => minQFor(point, cfg), { maxWaitMs: BETWEEN_PARTS_MAX_WAIT_MS });
+  await waitForHealth(() => neededQ(point, cfg), { maxWaitMs: BETWEEN_PARTS_MAX_WAIT_MS });
 }
 
 export type LoadingPointId =

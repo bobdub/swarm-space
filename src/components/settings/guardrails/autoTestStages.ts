@@ -31,6 +31,7 @@ const peerNote = (n: number) => (n === 0
   : `${n} ${n === 1 ? 'peer was' : 'peers were'} connected.`);
 
 export function buildAutoTestStages(screen: TestScreen): AutoTestStage[] {
+  let releaseVillage: (() => void) | null = null;
   return [
     {
       id: 'spinner-mesh',
@@ -90,20 +91,19 @@ export function buildAutoTestStages(screen: TestScreen): AutoTestStage[] {
       id: 'brain-sync',
       title: 'Brain syncing',
       detail: 'Loads placed pieces and runs the villagers.',
-      run: async () => {
+      run: async (signal) => {
         const { retainNpcScene } = await import('@/lib/brain/npc/npcSceneGate');
         const placements = await import('@/lib/world/worldPlacementsStore');
-        const release = retainNpcScene();
-        try {
-          await runPoint('brain-game');
-          await placements.hydrateWorldPlacements();
-          await wait(WATCH_MS);
-        } finally {
-          release();
-        }
+        if (signal.aborted) return undefined;
+        releaseVillage = retainNpcScene();
+        await runPoint('brain-game');
+        await placements.hydrateWorldPlacements();
+        await wait(WATCH_MS);
         const placed = placements.listPlacements().length;
         return `${placed} placed ${placed === 1 ? 'piece' : 'pieces'}. ${peerNote(await connectedPeers())}`;
       },
+      // Also runs the moment the test is stopped, so the villagers go back to sleep.
+      end: () => { releaseVillage?.(); releaseVillage = null; },
     },
   ];
 }

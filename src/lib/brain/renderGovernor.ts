@@ -77,6 +77,16 @@ export class RenderGovernor {
     this.subsystems.set(name, welfordPush(s, ms));
   }
 
+  /** Scenes drawing now. The prediction outlives a scene; this says if it still counts. */
+  private drawing = 0;
+  retainScene(): () => void {
+    this.drawing += 1;
+    let released = false;
+    return () => { if (!released) { released = true; this.drawing -= 1; } };
+  }
+  /** True while a mounted scene's frames are strained. */
+  isStruggling(): boolean { return this.drawing > 0 && this.pressure() === 'strained'; }
+
   pressure(): RenderPressure { return pressureFor(this.predictedMs); }
   intervalFor(tier: RenderTier): number { return TIER_INTERVAL_S[tier][this.pressure()]; }
   /** Level changes only (mirrors the guardrails bus). */

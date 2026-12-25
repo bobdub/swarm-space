@@ -22,7 +22,8 @@ in `src/lib/guardrails/`.
 The Brain's placed pieces and NPC village wait for the *Brain game functions*
 point to have its turn, and then for the browser to be healthy enough
 (`sceneGate.ts`). While the Brain's own render governor reports strained
-frames, the score asked for is 0.15 higher, so the two health systems agree.
+frames, the score asked for is 0.15 higher, for the chain's own start of that
+work too (`neededQ.ts`), so the two health systems agree.
 
 The wait ends after 20 seconds at most, so that a slow computer still gets its
 world. Preloading Explore has no such limit: it happens only once the browser

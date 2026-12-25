@@ -6,7 +6,7 @@ let adaptive = true;
 const started: string[] = [];
 
 vi.mock('../browserHealth', () => ({ getBrowserQScore: () => score, startBrowserHealth: () => {}, whenHealthMeasured: async () => {} }));
-vi.mock('@/lib/brain/renderGovernor', () => ({ renderGovernor: { pressure: () => pressure } }));
+vi.mock('@/lib/brain/renderGovernor', () => ({ renderGovernor: { isStruggling: () => pressure === 'strained' } }));
 vi.mock('../deviceProfile', () => ({ recordChainSample: () => {} }));
 vi.mock('../config', async (original) => ({
   ...(await original<typeof import('../config')>()),
@@ -96,6 +96,20 @@ describe('scene gate', () => {
     pressure = 'calm';
     await vi.advanceTimersByTimeAsync(4_000);
     expect(turn.value).toBe('ready');
+  });
+
+  it('holds the heavy work itself back while the Brain is struggling to draw', async () => {
+    const m = await load();
+    score = 0.35;
+    pressure = 'strained';
+    adaptive = true;
+    void m.runPoint('blockchain');
+    void m.startChain();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(started).toEqual(['blockchain']);
+    pressure = 'calm';
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(started).toEqual(['blockchain', 'brain-game']);
   });
 
   it('does not wait on health with adaptive pausing off', async () => {
