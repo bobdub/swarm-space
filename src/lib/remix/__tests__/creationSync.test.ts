@@ -63,7 +63,9 @@ const mol = (name: string) => compositionToMolecule({ wood: 4, stone: 2 }, name)
 const picture = pictureFromStrokes([{ color: '#112233', points: [{ x: 0, y: 0, pressure: 1 }, { x: 50, y: 40, pressure: 1 }] }])!;
 
 beforeEach(() => { vi.stubGlobal('BroadcastChannel', undefined); vi.stubGlobal('indexedDB', undefined); });
-afterEach(() => { vi.unstubAllGlobals(); vi.doUnmock('@/lib/auth'); vi.doUnmock('@/lib/projects'); });
+// The mocks stay: every device sets its own, and Vitest settles queued mocks and
+// unmocks together, so an unmock here could land after the next test's mock.
+afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('Lab creations on the mesh', () => {
   it('reach whoever is connected, and whoever joins later, even once the maker has gone', async () => {
