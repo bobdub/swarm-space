@@ -3,6 +3,7 @@ import { NETWORK } from "@/lib/blockchain/network";
 import { networkIso } from "@/lib/time/networkStamp";
 import { SwarmTransaction, SwarmTokenBalance } from "./types";
 import { getSwarmChain } from "./chain";
+import { recordEntry } from "./memberSignature";
 import { generateTransactionId } from "./crypto";
 import { getTokenBalance, saveTokenBalance } from "./storage";
 import { getCachedPrivateKey, getCurrentUser } from "../auth";
@@ -111,8 +112,9 @@ export async function transferSwarm(params: {
   };
   // A member's SWARM moves only with the member's signature: peers refuse an
   // unsigned one in a block. Vault, escrow and stand accounts have no key.
-  const transaction = isMemberAddress(params.from) ? await signOwnTransfer(unsigned) : unsigned;
-
+  // The member moving SWARM out of one signs for it.
+  if (!isMemberAddress(params.from)) return recordEntry(chain, unsigned);
+  const transaction = await signOwnTransfer(unsigned);
   chain.addTransaction(transaction);
   return transaction;
 }
@@ -191,8 +193,7 @@ export async function burnSwarm(params: {
     meta: { reason: params.reason },
   };
 
-  chain.addTransaction(transaction);
-  return transaction;
+  return recordEntry(chain, transaction);
 }
 
 export function getSwarmTicker(): string {

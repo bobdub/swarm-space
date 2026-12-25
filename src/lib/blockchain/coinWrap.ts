@@ -23,6 +23,7 @@ import { validateMineHealth } from "./mineHealthValidator";
 import { getUserProfileTokenHoldings, saveProfileTokenHolding } from "./profileTokenBalance";
 import { generateTransactionId } from "./crypto";
 import { getSwarmChain } from "./chain";
+import { recordEntry } from "./memberSignature";
 import type { SwarmCoin, WrappedTokenPayload, SwarmTransaction } from "./types";
 import {
   TOKEN_TO_SWARM_RATIO,
@@ -162,7 +163,7 @@ export async function wrapTokensIntoCoin(
   await saveCoin(selectedCoin);
 
   // ── 8. Record on chain ───────────────────────────────────────────────
-  const transaction: SwarmTransaction = {
+  const unsigned: SwarmTransaction = {
     id: generateTransactionId(),
     type: "token_wrap",
     from: userId,
@@ -186,7 +187,7 @@ export async function wrapTokensIntoCoin(
   };
 
   const chain = getSwarmChain();
-  chain.addTransaction(transaction);
+  const transaction = await recordEntry(chain, unsigned);
 
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("blockchain-transaction", { detail: transaction }));
@@ -254,7 +255,7 @@ export async function extractTokensFromCoin(
   await saveCoin(coin);
 
   // Record on chain
-  const transaction: SwarmTransaction = {
+  const unsigned: SwarmTransaction = {
     id: generateTransactionId(),
     type: "token_extract",
     from: "community-pool",
@@ -277,7 +278,7 @@ export async function extractTokensFromCoin(
   };
 
   const chain = getSwarmChain();
-  chain.addTransaction(transaction);
+  const transaction = await recordEntry(chain, unsigned);
 
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("blockchain-transaction", { detail: transaction }));

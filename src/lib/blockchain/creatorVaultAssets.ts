@@ -93,7 +93,8 @@ async function depositUnlocked(params: {
     }
     const { getSwarmChain } = await import("./chain");
     const { generateTransactionId } = await import("./crypto");
-    getSwarmChain().addTransaction({
+    const { recordEntry } = await import("./memberSignature");
+    await recordEntry(getSwarmChain(), {
       id: generateTransactionId(), type: "custom_token_transfer", from: fromId, to: vaultAddress, amount,
       timestamp: nowIso(), signature: "", publicKey: fromId, nonce: Date.now(), fee: 0,
       meta: { currency: tokenCurrency(contract), vaultCustody: true, direction: "lock", tokenId },

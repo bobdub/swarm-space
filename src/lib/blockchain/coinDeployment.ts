@@ -13,7 +13,7 @@ import { NETWORK } from "@/lib/blockchain/network";
 import { networkIso } from "@/lib/time/networkStamp";
 import type { DeployedCoin, SwarmTransaction } from "./types";
 import { getSwarmChain } from "./chain";
-import { signAsMember } from "./memberSignature";
+import { recordEntry } from "./memberSignature";
 import { getSwarmBalance, burnSwarm } from "./token";
 import { generateTransactionId, generateTokenId } from "./crypto";
 import { get, put, getAll } from "../store";
@@ -146,13 +146,14 @@ async function deployCoinNow(params: DeployParams): Promise<DeployResult> {
 
   await put(COIN_STORE, { ...coin, id: coinId });
 
-  // Record on blockchain
-  const transaction = await signAsMember({
+  // Record on blockchain. The fee was burned above, so this entry moves no SWARM itself.
+  const chain = getSwarmChain();
+  const transaction = await recordEntry(chain, {
     id: txId,
     type: "coin_deploy",
     from: params.userId,
     to: "swarm-network",
-    amount: pricing.coinDeploySwarm,
+    amount: 0,
     tokenId: coinId,
     timestamp: networkIso(),
     signature: "",
@@ -165,14 +166,13 @@ async function deployCoinNow(params: DeployParams): Promise<DeployResult> {
       projectGoal: params.projectGoal,
       maxSupply: coin.maxSupply,
       bridgeAddress: coin.bridgeAddress,
+      deployFee: pricing.coinDeploySwarm,
       liquidityLocked: pricing.coinLiquidityLock,
       poolContribution: pricing.coinPoolContribution,
       pricing,
     },
   });
 
-  const chain = getSwarmChain();
-  chain.addTransaction(transaction);
 
   // Broadcast events
   if (typeof window !== "undefined") {

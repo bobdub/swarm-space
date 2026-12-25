@@ -1,6 +1,6 @@
 ---
 name: blockchain-uqrc-coupling
-description: SWARM blockchain bridges to UQRC field via chainHealthBridge — smoothed tip pin on axis 2, curvature-scored fork resolution, observable reorgs
+description: SWARM blockchain bridges to UQRC field via chainHealthBridge — smoothed tip pin on axis 2, block-only fork resolution, observable reorgs
 type: feature
 ---
 The SWARM blockchain couples to the UQRC field engine through a single seam:
@@ -14,10 +14,10 @@ or `pinSite` directly.
 - `recordBlockAccepted(block)` — called from `chain.ts` after append. Injects
   `{reward: 0.4 + 0.6 * txWeight, axis: 2}` and EWMA-smooths the tip pin
   (factor 0.25) toward the new block-hash site on the lattice ring.
-- `resolveFork(local, candidate)` — called from `p2pSync.ts` instead of
-  longest-chain comparison. Picks the tip in the *flatter* curvature region.
-  Cold-start (<50 ticks) → longest-chain fallback. Reorg depth >32 → reject.
-  Ties broken by length, then lexicographic hash.
+- `resolveFork(local, candidate)` — most proof of work after the split, then the
+  lowest tip hash. Never read the field here: each device has its own field, so
+  devices would disagree. The field only feels the outcome. Reorg depth is
+  bounded by checkpoints (`checkpoint.ts`, `witnesses.ts`).
 - `bootstrapChainBridge(tip)` — called once from `main.tsx` at boot.
 
 **Observability:** `useChainBridgeStatus()` exposes `smoothedTipSite`,

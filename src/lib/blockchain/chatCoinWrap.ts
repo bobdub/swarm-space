@@ -19,6 +19,7 @@ import { getAll, put } from "../store";
 import { assertStorageWritable } from "../storage/quotaGuard";
 import { generateTransactionId } from "./crypto";
 import { getSwarmChain } from "./chain";
+import { recordEntry } from "./memberSignature";
 import { hydrateMinedWalletCoins } from './minedWalletCoins';
 import type { SwarmCoin, SwarmTransaction, WrappedChatPayload } from "./types";
 
@@ -94,7 +95,7 @@ export async function wrapChatHistoryIntoCoin(
   coin.weight += CHAT_WRAP_WEIGHT;
   await put("swarmCoins", coin);
 
-  const transaction: SwarmTransaction = {
+  const unsigned: SwarmTransaction = {
     id: generateTransactionId(),
     type: "coin_transfer",
     from: userId,
@@ -114,7 +115,7 @@ export async function wrapChatHistoryIntoCoin(
     },
   };
 
-  getSwarmChain().addTransaction(transaction);
+  const transaction = await recordEntry(getSwarmChain(), unsigned);
 
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("blockchain-transaction", { detail: transaction }));

@@ -69,22 +69,27 @@ export async function verifyWalletTip(tx: SwarmTransaction): Promise<boolean> {
   } catch { return false; }
 }
 
-/**
- * Check that `tx` is signed by the identity key that owns `tx.from`, in
- * either encoding. Used for ledger entries other than tips that move a
- * member's SWARM, so peers never accept a spend its owner did not sign.
- */
-export async function verifyLedgerSignature(tx: SwarmTransaction): Promise<boolean> {
+/** The member whose identity key signed `tx`, in either encoding, or null when no valid signature is on it. */
+export async function ledgerSigner(tx: SwarmTransaction): Promise<string | null> {
   try {
-    if (!tx.publicKey || !tx.signature || await computeUserId(tx.publicKey) !== tx.from) return false;
+    if (!tx.publicKey || !tx.signature) return null;
     const key = await crypto.subtle.importKey("spki", base64ToArrayBuffer(tx.publicKey),
       { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
     const sig = base64ToArrayBuffer(tx.signature);
     for (const p of [canonicalPayload(tx), legacyPayload(tx)]) {
-      if (await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, sig, p)) return true;
+      if (await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, key, sig, p)) return await computeUserId(tx.publicKey);
     }
-    return false;
-  } catch { return false; }
+    return null;
+  } catch { return null; }
+}
+
+/**
+ * Check that `tx` is signed by the identity key that owns `tx.from`. Used for
+ * ledger entries other than tips that move a member's SWARM, so peers never
+ * accept a spend its owner did not sign.
+ */
+export async function verifyLedgerSignature(tx: SwarmTransaction): Promise<boolean> {
+  return !!tx.from && await ledgerSigner(tx) === tx.from;
 }
 
 /** A member's Support the Vault donation, well formed and signed by the donor. */

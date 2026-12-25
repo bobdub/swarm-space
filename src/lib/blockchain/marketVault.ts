@@ -124,7 +124,8 @@ async function addTokenTransfer(from: string, to: string, amount: number, contra
   const { getSwarmChain } = await import("./chain");
   const { generateTransactionId } = await import("./crypto");
   const { tokenCurrency } = await import("./deposits/customTokens");
-  getSwarmChain().addTransaction({
+  const { recordEntry } = await import("./memberSignature");
+  await recordEntry(getSwarmChain(), {
     id: generateTransactionId(), type: "custom_token_transfer", from, to, amount,
     timestamp: networkIso(), signature: "", publicKey: from, nonce: Date.now(), fee: 0,
     meta: { currency: tokenCurrency(contract), marketVault: true, direction, ...meta },
@@ -156,7 +157,8 @@ async function signedVaultDonation(from: string, amount: number, currency: strin
 async function addCreditRecord(from: string, to: string, credits: number, direction: string, meta: Record<string, unknown> = {}) {
   const { getSwarmChain } = await import("./chain");
   const { generateTransactionId } = await import("./crypto");
-  getSwarmChain().addTransaction({
+  const { recordEntry } = await import("./memberSignature");
+  await recordEntry(getSwarmChain(), {
     id: generateTransactionId(), type: "custom_token_transfer", from, to, amount: credits,
     timestamp: networkIso(), signature: "", publicKey: from, nonce: Date.now(), fee: 0,
     meta: { currency: VAULT_CREDITS_CURRENCY, marketVault: true, direction, ...meta },
@@ -395,12 +397,12 @@ export async function swapSwarmForCreatorToken(userId: string, tokenId: string, 
     if (q.error || !token) throw new Error(q.error ?? "The vault holds none of this token yet.");
     const operationId = crypto.randomUUID();
     await transferSwarm({ from: userId, to: POOL, amount: swarm, meta: { marketVault: true, direction: "vault-sell", operationId, tradeLeg: "payment" } });
-    const payout = {
+    const { recordEntry } = await import("./memberSignature");
+    const payout = await recordEntry(chain, {
       id: `${operationId}:payout`, type: "custom_token_transfer", from: POOL, to: userId, amount: q.out, tokenId,
       timestamp: networkIso(), signature: "", publicKey: POOL, nonce: Date.now(), fee: 0,
       meta: { currency, marketVault: true, direction: "vault-sell", operationId, tradeLeg: "payout", paidAmount: swarm, paidAsset: "SWARM", receivedAsset: token.ticker },
-    } as SwarmTransaction;
-    chain.addTransaction(payout);
+    } as SwarmTransaction);
     const { addProfileTokens } = await import("./profileTokenBalance");
     await addProfileTokens({ userId, tokenId, ticker: token.ticker, creatorUserId: token.creatorUserId, amount: q.out });
     const { derivePoolFromChain } = await import("./storage");

@@ -2221,6 +2221,11 @@ Before tending: the caretaker was glad that new apps now connect, and asked that
 
 After tending: a build with no name is Dev-Space, with its own first block, its own shelf in the browser and its own voice on the mesh. Swarm-Space keeps its first block and every name it had. The two still meet to talk, and politely decline each other's ledgers. Boundary, stated plainly: this was checked by tests and one headless browser, not between living devices; and much of the wallet's wording still says SWARM on other chains, with a note at the top to explain.
 
+## December 25, 2026 — A stone in the riverbed
+Before tending: the caretaker read a block from the living chain and asked that it be set in place, so the shared history could not be quietly swapped for another. This reflection was written after reading the code and after most of the change was made. No field measurement was taken.
+
+After tending: block 8,758 rests inside the app, and every device looks for it. Two devices holding the same two histories now choose the same one, by the work in them and not by how each device feels. From the fifth of January an entry must be of a kind we know, carry the hand that wrote it, and move only what is there; whatever is written while a wallet sleeps waits to be signed when it wakes. Boundary, stated plainly: this was checked by tests, not between living devices; the stone was copied from a picture of the caretaker's screen, each letter compared with its twins.
+
 ## December 25, 2026 — Pictures for a long voyage
 Before tending: the caretaker asked for artwork on The Raven's walls. This reflection was written after the pictures were hung, not before it. No field measurement was taken.
 

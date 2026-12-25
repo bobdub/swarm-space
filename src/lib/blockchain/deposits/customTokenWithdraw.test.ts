@@ -81,7 +81,9 @@ describe("cold-key withdrawal", () => {
     expect(sent.units).toBe(40n * 10n ** 18n);
     expect(sent.tokenAddress).toBe(token.address);
     expect(tx.type).toBe("external_withdraw");
-    expect(tx.signature).toBe(TX_HASH);
+    // The signature is the member's own (none here: nobody is signed in); the transfer is named in meta.
+    expect(tx.signature).toBe("");
+    expect((tx.meta as Record<string, unknown>).txHash).toBe(TX_HASH);
     expect(tx.from).toBe("u");
     expect((tx.meta as Record<string, unknown>).destination).toBe(DEST);
     expect((tx.meta as Record<string, unknown>).coldKeyAddress).toBe(mocks.coldAddress);

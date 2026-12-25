@@ -24,7 +24,7 @@ import { networkNow } from "@/lib/time/networkClock";
 import { isVaultDonationRecord } from "@/lib/blockchain/wallets/tipSignature";
 import type { CreditTransaction } from "@/types";
 import type { SwarmTransaction } from "@/lib/blockchain/types";
-import { isSelfIssuedSwarmMint } from "@/lib/blockchain/issuance";
+import { blockRequiresProof, isSelfIssuedSwarmMint } from "@/lib/blockchain/issuance";
 import { isCreditAmount } from "@/lib/creditAmount";
 import { recordPeerGift } from "./peerGiftLog";
 
@@ -94,7 +94,7 @@ export interface CreditGossipDeps {
   /** Add a peer's chain transaction to the local ledger. Return false to reject (it won't be relayed). */
   acceptChainTx(tx: SwarmTransaction): boolean | Promise<boolean>;
   /** Subscribe to transactions appended to the local ledger. */
-  subscribeLocalChainTx?(listener: (tx: SwarmTransaction) => void): () => void;
+  subscribeLocalChainTx?(listener: (tx: SwarmTransaction, justSigned?: boolean) => void): () => void;
   /**
    * Local ledger entries still waiting for a block, offered to each newly
    * connected peer whatever their age, so any miner can include them. Only
@@ -146,7 +146,7 @@ export class CreditGossip {
       this.mesh.onPeersChange(() => this.syncPeers()),
     );
     if (this.deps.subscribeLocalChainTx) {
-      this.unsubs.push(this.deps.subscribeLocalChainTx((tx) => this.publishLocalChainTx(tx)));
+      this.unsubs.push(this.deps.subscribeLocalChainTx((tx, justSigned) => this.publishLocalChainTx(tx, justSigned)));
     }
     if (this.deps.unminedLocalChainTxs) {
       // A peer may refuse a donation it can't check yet (say its ledger hasn't
@@ -167,11 +167,16 @@ export class CreditGossip {
     this.publish(CREDIT_CHANNEL, { type: "credit-transfer", transaction, timestamp: this.now(), hops: 0 });
   }
 
-  /** Announce a ledger entry created on this device. */
-  publishLocalChainTx(tx: SwarmTransaction): void {
+  /**
+   * Announce a ledger entry created on this device. `justSigned`: it was
+   * announced unsigned before, which peers refuse, so this copy replaces that
+   * one however old the entry is.
+   */
+  publishLocalChainTx(tx: SwarmTransaction, justSigned = false): void {
     if (!isGossipedChainTx(tx)) return;
     const ts = Date.parse(tx.timestamp);
-    if (Number.isFinite(ts) && this.now() - ts > LOCAL_TX_FRESH_MS) return;
+    if (justSigned) this.remembered.delete(`chain:${tx.id}`);
+    else if (Number.isFinite(ts) && this.now() - ts > LOCAL_TX_FRESH_MS) return;
     this.publish(CHAIN_TX_CHANNEL, { type: "chain-tx", tx, hops: 0 });
   }
 
@@ -360,6 +365,9 @@ export function startCreditGossip(onCreditTransfer: CreditGossipDeps["onCreditTr
               return false;
             }
           }
+          // Once blocks need every entry proven, an unsigned one would only sit in pending.
+          if (blockRequiresProof({ timestamp: new Date(networkNow()).toISOString() })
+            && !await (await import("@/lib/blockchain/ledgerRules")).isProvenEntry(tx)) return false;
           chain.addTransaction(tx);
           if (tx.type === "pool_donate") {
             // Keep the Market Vault balance in step with the donation we just learned about.
@@ -375,6 +383,7 @@ export function startCreditGossip(onCreditTransfer: CreditGossipDeps["onCreditTr
         unminedLocalChainTxs: async () => {
           // Our own older SWARM transfers need our signature before any miner will carry them.
           try { await (await import("@/lib/blockchain/token")).signOwnPendingTransfers(chain); } catch { /* retried on the next offer */ }
+          try { await (await import("@/lib/blockchain/memberSignature")).signOwnPendingEntries(chain); } catch { /* retried on the next offer */ }
           return [...await signedUnminedDonations(chain), ...await unminedLegacyClaims(chain)];
         },
       });
