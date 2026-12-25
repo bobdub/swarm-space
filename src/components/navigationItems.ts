@@ -40,7 +40,7 @@ export const appsMenuItem = { icon: LayoutGrid, label: "Apps" } as const;
 
 /** The Apps grid: a tile either goes to a page or opens a window over the current one. */
 export const appTiles = [
-  { icon: Video, label: "Create a Meeting Room", path: "/chat" },
+  { icon: Video, label: "Create a Meeting Room", path: "/meetings" },
   { icon: Dices, label: "RolePlay", path: "/roleplay" },
   { icon: CalendarDays, label: "Calendar", opens: "calendar" },
   { icon: NotebookPen, label: "NotePad", opens: "notepad" },

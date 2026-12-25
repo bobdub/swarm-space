@@ -21,7 +21,7 @@ describe('Apps menu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Apps' }));
     const panel = await screen.findByRole('dialog', { name: 'Apps' });
     expect([...panel.children].map((c) => [c.textContent, c.getAttribute('href')])).toEqual([
-      ['Create a Meeting Room', '/chat'], ['RolePlay', '/roleplay'], ['Calendar', null], ['NotePad', null],
+      ['Create a Meeting Room', '/meetings'], ['RolePlay', '/roleplay'], ['Calendar', null], ['NotePad', null],
     ]);
   });
 });

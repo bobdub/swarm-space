@@ -2,11 +2,13 @@
  * Meeting rooms: names, links and room ids.
  *
  * A meeting is an ordinary call room whose address says who hosts it:
- * `/chat/<room name>/<host peer id>`. Everyone who opens the same link works
+ * `/meetings/<room name>/<host peer id>`. Everyone who opens the same link works
  * out the same room id from it, so nothing has to be looked up anywhere.
  */
 
-export const MEETING_LOBBY_PATH = '/chat';
+export const MEETING_LOBBY_PATH = '/meetings';
+/** Where meetings lived first. Links shared then must keep working. */
+export const OLD_MEETING_PATH = '/chat';
 const ROOM_ID_PREFIX = 'meeting:';
 const MAX_NAME_LENGTH = 48;
 const PEER_ID_PATTERN = /^peer-[a-zA-Z0-9_-]{1,120}$/;
@@ -42,9 +44,9 @@ export function meetingUrl(origin: string, address: MeetingAddress): string {
   return `${origin}${meetingPath(address)}`;
 }
 
-/** Read a meeting link's path, or null when it is not one. */
+/** Read a meeting link's path, old or new, or null when it is not one. */
 export function parseMeetingPath(pathname: string): MeetingAddress | null {
-  const match = /^\/chat\/([^/]+)\/([^/]+)\/?$/.exec(pathname);
+  const match = /^\/(?:meetings|chat)\/([^/]+)\/([^/]+)\/?$/.exec(pathname);
   if (!match) return null;
   try {
     const name = meetingNameToSlug(decodeURIComponent(match[1]));

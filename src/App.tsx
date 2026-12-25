@@ -89,6 +89,7 @@ const VirtualHub = lazy(() => import("./pages/VirtualHub"));
 const BrainUniverse = lazy(() => import("./pages/BrainUniverse"));
 const BrainDev = lazy(() => import("./pages/BrainDev"));
 const Meeting = lazy(() => import("./pages/Meeting"));
+const OldMeetingLink = lazy(() => import("./pages/Meeting").then((m) => ({ default: m.OldMeetingLink })));
 const Roleplay = lazy(() => import("./pages/Roleplay"));
 const Remix = lazy(() => import("./pages/Remix"));
 
@@ -197,9 +198,10 @@ function AppContent() {
             <Route path="/fundraiser" element={<Donate />} />
             <Route path="/adverts" element={<Adverts />} />
             {/* Meetings — public, so a guest with a link can walk straight in */}
-            <Route path="/chat" element={<Meeting />} />
-            <Route path="/chat/:roomName" element={<Meeting />} />
-            <Route path="/chat/:roomName/:peerId" element={<Meeting />} />
+            <Route path="/meetings" element={<Meeting />} />
+            <Route path="/meetings/:roomName" element={<Meeting />} />
+            <Route path="/meetings/:roomName/:peerId" element={<Meeting />} />
+            <Route path="/chat/*" element={<OldMeetingLink />} />
             {/* Roleplay — public: guests play under their character's name */}
             <Route path="/roleplay" element={<Roleplay />} />
             {/* Brain dev preview — public, no auth gate. Used to QA scaffoldings. */}
