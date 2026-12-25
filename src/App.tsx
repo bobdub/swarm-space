@@ -87,6 +87,7 @@ const NeuralPage = lazy(() => import("./pages/Neural"));
 const VirtualHub = lazy(() => import("./pages/VirtualHub"));
 const BrainUniverse = lazy(() => import("./pages/BrainUniverse"));
 const BrainDev = lazy(() => import("./pages/BrainDev"));
+const Meeting = lazy(() => import("./pages/Meeting"));
 const Remix = lazy(() => import("./pages/Remix"));
 
 // Eager preload of the Brain chunk as soon as auth resolves with a logged-in
@@ -193,6 +194,10 @@ function AppContent() {
             <Route path="/donate" element={<Donate />} />
             <Route path="/fundraiser" element={<Donate />} />
             <Route path="/adverts" element={<Adverts />} />
+            {/* Meetings — public, so a guest with a link can walk straight in */}
+            <Route path="/chat" element={<Meeting />} />
+            <Route path="/chat/:roomName" element={<Meeting />} />
+            <Route path="/chat/:roomName/:peerId" element={<Meeting />} />
             {/* Brain dev preview — public, no auth gate. Used to QA scaffoldings. */}
             <Route path="/brain-dev" element={<BrainDev />} />
 

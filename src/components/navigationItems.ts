@@ -1,4 +1,4 @@
-import { Compass, Brain, Settings, Wallet, User, Server, Bell, MessageSquare } from "lucide-react";
+import { Compass, Brain, Settings, Wallet, User, Server, Bell, MessageSquare, Video } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 export interface NavigationItem {
@@ -7,10 +7,11 @@ export interface NavigationItem {
   path: string;
 }
 
-/** Expand-menu order: Explore → Brain → Node → Wallet → (Chat) → Settings */
+/** Expand-menu order: Explore → Brain → Meet → Node → Wallet → (Chat) → Settings */
 export const primaryNavigationItems: NavigationItem[] = [
   { icon: Compass, label: "Explore", path: "/explore" },
   { icon: Brain, label: "Brain", path: "/brain" },
+  { icon: Video, label: "Meet", path: "/chat" },
   { icon: Server, label: "Node", path: "/node-dashboard" },
   { icon: Wallet, label: "Wallet", path: "/wallet" },
   { icon: Settings, label: "Settings", path: "/settings" },

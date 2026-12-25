@@ -228,6 +228,8 @@ export class WebRTCManager {
   // ── Local media state (remembered across stream re-acquisition) ──
   /** Desired microphone state. Applied to every acquired/replaced audio track. */
   private selfMuted = false;
+  /** A meeting host is keeping our microphone closed. */
+  private hostMuteLocked = false;
   /** Desired camera state. Announced to the room so peers only draw a tile when it is on. */
   private cameraEnabled = false;
   /** Bumped per input switch so a stale in-flight switch can tell it lost. */
@@ -876,6 +878,7 @@ export class WebRTCManager {
     }
 
     announceLeaveRoom(this.currentRoomId);
+    this.hostMuteLocked = false;
 
     // Preserve local media stream across room transitions — only close peer connections
     this.stopMediaHealthCheck();
@@ -2009,6 +2012,30 @@ export class WebRTCManager {
 
   // ── Moderation ─────────────────────────────────────────────────────
 
+  /** Say whether this user hosts the current room; only a host may mute or ban. */
+  setRoomHost(roomId: string, isHost: boolean): void {
+    const room = this.rooms.get(roomId);
+    if (room) room.hostId = isHost ? this.userId : '';
+  }
+
+  /**
+   * The host muted us. While locked the microphone stays closed whatever asks
+   * for it; lifting the lock leaves us muted, so nobody goes live unawares.
+   */
+  setHostMuteLock(locked: boolean): void {
+    if (this.hostMuteLocked === locked) return;
+    this.hostMuteLocked = locked;
+    if (locked) this.toggleAudio(false);
+  }
+
+  unmutePeer(peerId: string): void {
+    if (!this.currentRoomId) return;
+    const room = this.rooms.get(this.currentRoomId);
+    if (!room || room.hostId !== this.userId) return;
+    room.mutedPeers = room.mutedPeers.filter(p => p !== peerId);
+    this.broadcastMessage({ type: 'peer-unmuted', roomId: this.currentRoomId, peerId });
+  }
+
   mutePeer(peerId: string): void {
     if (!this.currentRoomId) return;
     const room = this.rooms.get(this.currentRoomId);
@@ -2126,7 +2153,7 @@ export class WebRTCManager {
    * because `applyLocalMuteState` re-applies it to every new audio track.
    */
   toggleAudio(enabled: boolean): void {
-    this.selfMuted = !enabled;
+    this.selfMuted = !enabled || this.hostMuteLocked;
     this.applyLocalMuteState();
     this.announceMediaState();
   }

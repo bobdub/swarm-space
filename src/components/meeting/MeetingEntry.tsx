@@ -1,0 +1,185 @@
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Loader2, Mic, MicOff, UserX, Wifi, WifiOff } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { useP2PContext } from '@/contexts/P2PContext';
+import { useAuthReady } from '@/hooks/useAuthReady';
+import { ensureGuestIdentity, isGuestUser, setGuestName } from '@/lib/preview/guestMode';
+import { brainDisplayName } from '@/lib/preview/guestAccess';
+import { getBrainInviteState, retryBrainInvite, subscribeBrainInvite } from '@/lib/p2p/brainInvite';
+import { clearMeetingStarted, wasMeetingJustStarted } from '@/lib/meeting/meetingStart';
+import {
+  isRemovedFromMeeting, rememberRemovedHere, startHosting, useMeetingModeration, wasRemovedHere,
+} from '@/lib/meeting/meetingModeration';
+import { MEETING_LOBBY_PATH, meetingTitle, type MeetingAddress } from '@/lib/meeting/meetingRoom';
+import { MeetingRoom } from './MeetingRoom';
+
+/** A meeting link: the join screen first, then the room. */
+export function MeetingEntry({ address, roomId }: { address: MeetingAddress; roomId: string }) {
+  const navigate = useNavigate();
+  const { user, isReady } = useAuthReady();
+  const { getPeerId } = useP2PContext();
+  const isHost = getPeerId() === address.hostPeerId;
+  const [entry, setEntry] = useState<{ mic: boolean } | null>(() => (wasMeetingJustStarted(roomId) ? { mic: false } : null));
+  const [left, setLeft] = useState(false);
+  const [guestFailed, setGuestFailed] = useState(false);
+  const title = meetingTitle(address.name);
+
+  // A visitor without an account gets a guest identity right away, so their
+  // node can call the host while they are still typing a name.
+  const needsGuest = isReady && !user;
+  const openAsGuest = useCallback(() => {
+    setGuestFailed(false);
+    ensureGuestIdentity().then((guest) => { if (!guest) setGuestFailed(true); }).catch(() => setGuestFailed(true));
+  }, []);
+  useEffect(() => { if (needsGuest) openAsGuest(); }, [needsGuest, openAsGuest]);
+
+  // Leaving the page forgets the direct entry; coming back asks first.
+  useEffect(() => () => clearMeetingStarted(), []);
+
+  useEffect(() => (isHost ? startHosting(roomId) : undefined), [isHost, roomId]);
+
+  // The host's list wins as soon as one arrives; until then, what this browser remembers.
+  const list = useMeetingModeration(roomId);
+  const selfPeerId = getPeerId();
+  const removed = !isHost && (list.seq > 0
+    ? !!selfPeerId && isRemovedFromMeeting(roomId, selfPeerId, user?.id)
+    : wasRemovedHere(roomId));
+  useEffect(() => {
+    if (!isHost && list.seq > 0) rememberRemovedHere(roomId, removed);
+    if (removed) setEntry(null);
+  }, [isHost, list.seq, removed, roomId]);
+
+  if (removed) {
+    return (
+      <Screen title={title}>
+        <p role="alert" className="flex items-start gap-3 text-foreground/80">
+          <UserX className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
+          The host removed you from this meeting, so you can't join it again.
+        </p>
+        <Button className="mt-6 w-full" variant="outline" onClick={() => navigate(MEETING_LOBBY_PATH)}>
+          Start your own meeting
+        </Button>
+      </Screen>
+    );
+  }
+
+  if (guestFailed && !user) {
+    return (
+      <Screen title={title}>
+        <p role="alert" className="text-foreground/80">Guest access could not be opened in this browser.</p>
+        <Button className="mt-6 w-full" onClick={openAsGuest}>Try again</Button>
+      </Screen>
+    );
+  }
+
+  if (!user) {
+    return <Screen title={title}><Loader2 aria-label="Opening the meeting" className="h-6 w-6 animate-spin text-primary" /></Screen>;
+  }
+
+  if (entry) {
+    return (
+      <MeetingRoom
+        address={address}
+        roomId={roomId}
+        title={title}
+        isHost={isHost}
+        startWithMic={entry.mic}
+        onLeave={() => { clearMeetingStarted(); setEntry(null); setLeft(true); }}
+      />
+    );
+  }
+
+  return (
+    <JoinScreen
+      title={title}
+      isHost={isHost}
+      left={left}
+      name={isGuestUser(user) ? null : brainDisplayName(user)}
+      guestName={isGuestUser(user) ? user.guestName ?? '' : ''}
+      onJoin={(name, mic) => {
+        if (isGuestUser(user) && !setGuestName(user.id, name)) return false;
+        setEntry({ mic });
+        return true;
+      }}
+    />
+  );
+}
+
+function Screen({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <main className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col justify-center px-5 py-10">
+      <h1 className="mb-4 break-words text-3xl font-semibold text-foreground">{title}</h1>
+      {children}
+    </main>
+  );
+}
+
+function JoinScreen({ title, isHost, left, name, guestName, onJoin }: {
+  title: string;
+  isHost: boolean;
+  left: boolean;
+  /** An account's own name; null for a guest, who types one. */
+  name: string | null;
+  guestName: string;
+  onJoin: (name: string, mic: boolean) => boolean;
+}) {
+  const [typed, setTyped] = useState(guestName);
+  const [failed, setFailed] = useState(false);
+  const canJoin = name !== null || !!typed.trim();
+  const join = (mic: boolean) => { if (canJoin) setFailed(!onJoin(typed, mic)); };
+
+  return (
+    <Screen title={title}>
+      {left && <p role="status" className="mb-3 text-foreground/70">You left the meeting.</p>}
+      {isHost ? <p className="text-foreground/70">You host this meeting.</p> : <HostStatus />}
+      <form className="mt-6 space-y-5" onSubmit={(e) => { e.preventDefault(); join(false); }}>
+        {name === null ? (
+          <div className="space-y-2">
+            <Label htmlFor="meeting-guest-name">Your name</Label>
+            <Input
+              id="meeting-guest-name"
+              autoFocus
+              autoComplete="name"
+              maxLength={32}
+              placeholder="How others will see you"
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+            />
+          </div>
+        ) : (
+          <p className="text-foreground/80">Joining as <span className="font-medium text-foreground">{name}</span></p>
+        )}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Button type="button" size="lg" className="gap-2" disabled={!canJoin} onClick={() => join(true)}>
+            <Mic className="h-4 w-4" /> Join with mic
+          </Button>
+          <Button type="submit" size="lg" variant="outline" className="gap-2" disabled={!canJoin}>
+            <MicOff className="h-4 w-4" /> Join without mic
+          </Button>
+        </div>
+        {failed && <p role="alert" className="text-sm text-destructive">Your name could not be saved. Please try again.</p>}
+        <p className="text-sm text-foreground/60">No camera needed. You can turn on your mic or camera once you're in.</p>
+      </form>
+    </Screen>
+  );
+}
+
+/** How the call to the host is going; the dialling itself is app-wide (BrainInviteConnection). */
+export function HostStatus() {
+  const { phase } = useSyncExternalStore(subscribeBrainInvite, getBrainInviteState);
+  if (phase === 'connected' || phase === 'syncing') {
+    return <p role="status" className="flex items-center gap-2 text-foreground/80"><Wifi className="h-4 w-4 text-primary" /> Connected to the host</p>;
+  }
+  if (phase === 'unavailable' || phase === 'invalid') {
+    return (
+      <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 text-foreground/80">
+        <span className="flex items-center gap-2"><WifiOff className="h-4 w-4 text-destructive" /> The host can't be reached right now.</span>
+        <Button type="button" size="sm" variant="outline" onClick={retryBrainInvite}>Try again</Button>
+      </div>
+    );
+  }
+  return <p role="status" className="flex items-center gap-2 text-foreground/80"><Loader2 className="h-4 w-4 animate-spin" /> Calling the host…</p>;
+}

@@ -13,7 +13,7 @@ import { guestSignupHref, isGuestUser } from "@/lib/preview/guestAccess";
 
 /**
  * AppMenu — the single expandable menu used on every screen size.
- * Profile card on top, then Explore → Brain → Node → Wallet → Chat → Settings.
+ * Profile card on top, then Explore → Brain → Meet → Node → Wallet → Chat → Settings.
  */
 export function MobileNav() {
   const [open, setOpen] = useState(false);

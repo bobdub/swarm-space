@@ -1,3 +1,5 @@
+import { parseMeetingPath } from '@/lib/meeting/meetingRoom';
+
 /** A user-opened invite is a manual dial, never a Cell Bus/backoff override. */
 export type BrainInviteState = {
   peerId: string | null;
@@ -61,16 +63,22 @@ export type InviteLocation = { path: string; peerId: string | null };
  * Find an invite in any URL shape a share service or preview may produce:
  * - `/connect#peer-…` (canonical)
  * - `/#/connect#peer-…` or `/#/connect/#peer-…` (hash routing wrappers)
+ * - `/chat/<room>/peer-…` (a meeting link; its host is in the path)
  * - `/connect?peer=peer-…` or `/#/connect?peer=peer-…` (query fallback)
  * Returns null when the URL is not an invite route at all.
  */
 export function resolveInviteLocation(pathname: string, hash: string, search = ''): InviteLocation | null {
+  // A meeting link names its host in the path: `/chat/<room>/peer-…`.
+  const meeting = parseMeetingPath(pathname);
+  if (meeting) return { path: pathname.replace(/\/$/, ''), peerId: meeting.hostPeerId };
   if (isInvitePath(pathname)) {
     const query = new URLSearchParams(search).get('peer');
     return { path: pathname.replace(/\/$/, ''), peerId: normalizePeerId(hash) ?? normalizePeerId(query) };
   }
   // Hash routing: the route lives inside the fragment, e.g. `#/connect#peer-x`.
   const routed = /^#!?(\/[^#?]*)(\?[^#]*)?(#.*)?$/.exec(hash);
+  const routedMeeting = routed && parseMeetingPath(routed[1]);
+  if (routedMeeting) return { path: routed[1].replace(/\/$/, ''), peerId: routedMeeting.hostPeerId };
   if (!routed || !isInvitePath(routed[1])) return null;
   const query = new URLSearchParams(routed[2] ?? '').get('peer') ?? new URLSearchParams(search).get('peer');
   return { path: routed[1].replace(/\/$/, ''), peerId: normalizePeerId(routed[3]) ?? normalizePeerId(query) };
@@ -84,6 +92,7 @@ export function resolveInviteLocation(pathname: string, hash: string, search = '
 export function canonicalInviteHref(pathname: string, hash: string, search = ''): string | null {
   const invite = resolveInviteLocation(pathname, hash, search);
   if (!invite?.peerId) return null;
+  if (parseMeetingPath(invite.path)) return parseMeetingPath(pathname) ? null : `${invite.path}${search}`;
   const params = new URLSearchParams(search);
   // Keep query params from a hash-routed link (e.g. `#/connect?cell=…#peer-…`).
   const routedQuery = /^#!?\/[^#?]*(\?[^#]*)/.exec(hash)?.[1];

@@ -1,0 +1,99 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
+import { Send } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { SwarmLink } from '@/components/routing/SwarmLink';
+import { CHAT_MESSAGE_MAX_LENGTH } from '@/lib/chat/chatLimits';
+import {
+  getRoomChatMessages, onRoomChatHistory, onRoomChatMessage, requestRoomChatHistory, type RoomChatMessage,
+} from '@/lib/streaming/webrtcSignalingBridge.standalone';
+
+const COMPONENTS = { a: SwarmLink };
+/** Lines carry their own id ahead of this mark (see `useBrainVoice`). */
+const textOf = (m: RoomChatMessage) => m.text.slice(m.text.indexOf('\u0001') + 1);
+
+/** The room's chat log, live and as other members already hold it. */
+export function useMeetingMessages(roomId: string): RoomChatMessage[] {
+  const [messages, setMessages] = useState(() => getRoomChatMessages(roomId));
+  useEffect(() => {
+    const refresh = () => setMessages(getRoomChatMessages(roomId));
+    refresh();
+    const offLive = onRoomChatMessage((m) => { if (m.roomId === roomId) refresh(); });
+    const offHistory = onRoomChatHistory((id) => { if (id === roomId) refresh(); });
+    const release = requestRoomChatHistory(roomId);
+    return () => { offLive(); offHistory(); release(); };
+  }, [roomId]);
+  return messages;
+}
+
+export function MeetingChat({ messages, selfUserId, onSend }: {
+  messages: RoomChatMessage[];
+  selfUserId: string;
+  onSend: (text: string) => void;
+}) {
+  const [text, setText] = useState('');
+  const logRef = useRef<HTMLDivElement>(null);
+  const followRef = useRef(true);
+  useEffect(() => {
+    const log = logRef.current;
+    if (log && followRef.current) log.scrollTop = log.scrollHeight;
+  }, [messages]);
+  const send = useCallback(() => {
+    const line = text.trim();
+    if (!line) return;
+    followRef.current = true;
+    onSend(line);
+    setText('');
+  }, [text, onSend]);
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div
+        ref={logRef}
+        role="log"
+        aria-label="Meeting chat"
+        className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          followRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+        }}
+      >
+        {messages.length === 0 && <p className="text-sm text-foreground/60">No messages yet.</p>}
+        {messages.map((m) => (
+          <div key={m.id} className="text-sm">
+            <p className="flex items-baseline gap-2">
+              <span className="truncate font-medium text-foreground">
+                {m.senderUserId === selfUserId ? 'You' : m.senderUsername || m.senderPeerId.slice(0, 11)}
+              </span>
+              <time className="shrink-0 text-xs text-foreground/50">
+                {new Date(m.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+              </time>
+            </p>
+            <div className="prose prose-invert prose-sm max-w-none break-words text-foreground/90 [&_a]:text-primary [&_p]:my-1">
+              <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>
+                {textOf(m).split(/\r?\n/).join('\n\n')}
+              </ReactMarkdown>
+            </div>
+          </div>
+        ))}
+      </div>
+      <form className="flex items-end gap-2 border-t border-border p-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
+        <Textarea
+          aria-label="Message"
+          placeholder="Message everyone"
+          rows={1}
+          maxLength={CHAT_MESSAGE_MAX_LENGTH}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
+          }}
+          className="max-h-32 min-h-10 resize-none"
+        />
+        <Button type="submit" size="icon" aria-label="Send" disabled={!text.trim()}><Send className="h-4 w-4" /></Button>
+      </form>
+    </div>
+  );
+}
