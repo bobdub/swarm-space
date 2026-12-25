@@ -76,7 +76,8 @@ export async function createNFTPost(params: {
     ...({ nftMetadata: nftPostMetadata } as any),
   };
 
-  await put("posts", post);
+  const { signAuthored } = await import("../p2p/authorProof");
+  await put("posts", await signAuthored("post", post));
 
   // Dispatch event for P2P sync
   window.dispatchEvent(

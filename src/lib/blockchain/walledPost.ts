@@ -298,7 +298,8 @@ export async function lockPost(
   await put("walledPosts", lock);
 
   // 10. Update post record
-  const updatedPost: Post = {
+  const { signAuthored } = await import("../p2p/authorProof");
+  const updatedPost = await signAuthored<Post>("post", {
     ...post,
     walled: true,
     wallCoinId: contentCoin.coinId,
@@ -307,7 +308,7 @@ export async function lockPost(
     unlockCostAmount,
     unlockedBy: [],
     walledCommunityUnlocked: false,
-  };
+  });
   await put("posts", updatedPost);
 
   // 11. Record transaction

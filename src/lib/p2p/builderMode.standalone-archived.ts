@@ -26,6 +26,7 @@ import { APP_DB_NAME, networkScoped } from "@/lib/blockchain/network";
 import { networkNow, recordPeerClockSample } from '@/lib/time/networkClock';
 import { privateCellScope } from './userCell';
 import { isPrivateProjectContent } from './privateProjectContent';
+import { storeFromPeer } from './authorProof';
 
 // ── Inline Utilities ───────────────────────────────────────────────────
 
@@ -1763,29 +1764,11 @@ export class StandaloneBuilderMode {
       // Posts that arrive inside a private cell stay scoped to it.
       const scope = privateCellScope();
       if (scope && typeof normalizedPostData._cellScope !== 'string') normalizedPostData._cellScope = scope;
-      const db = await this.openDB();
-      if (!db.objectStoreNames.contains('posts')) { db.close(); return; }
-      const tx = db.transaction('posts', 'readwrite');
-      const store = tx.objectStore('posts');
-      const existing = await new Promise<unknown>(resolve => {
-        const req = store.get(normalizedPostData.id as string);
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => resolve(null);
-      });
-
-      const existingRecord = (existing ?? null) as Record<string, unknown> | null;
-      const incomingTs = Date.parse(String(normalizedPostData.editedAt ?? normalizedPostData.createdAt ?? '')) || 0;
-      const existingTs = existingRecord
-        ? Date.parse(String(existingRecord.editedAt ?? existingRecord.createdAt ?? '')) || 0
-        : 0;
-      const changed = !existingRecord || JSON.stringify(existingRecord) !== JSON.stringify(normalizedPostData);
-
-      if (changed && (incomingTs >= existingTs || !existingRecord)) {
-        store.put(normalizedPostData);
+      const { stored } = await storeFromPeer('post', normalizedPostData);
+      if (stored) {
         console.log(`[BuilderMode] 💾 Wrote post ${normalizedPostData.id} to IndexedDB`);
         window.dispatchEvent(new Event('p2p-posts-updated'));
       }
-      db.close();
     } catch (err) {
       console.warn('[BuilderMode] DB write error:', err);
     }
@@ -1794,21 +1777,11 @@ export class StandaloneBuilderMode {
   private async writeCommentToDB(commentData: Record<string, unknown>): Promise<void> {
     try {
       if (!commentData.id) return;
-      const db = await this.openDB();
-      if (!db.objectStoreNames.contains('comments')) { db.close(); return; }
-      const tx = db.transaction('comments', 'readwrite');
-      const store = tx.objectStore('comments');
-      const existing = await new Promise<unknown>(resolve => {
-        const req = store.get(commentData.id as string);
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => resolve(null);
-      });
-      if (!existing) {
-        store.put(commentData);
+      const { stored } = await storeFromPeer('comment', commentData);
+      if (stored) {
         console.log(`[BuilderMode] 💾 Saved comment ${commentData.id} to IndexedDB`);
         window.dispatchEvent(new Event('p2p-comments-updated'));
       }
-      db.close();
     } catch (err) {
       console.warn('[BuilderMode] Comment DB write error:', err);
     }

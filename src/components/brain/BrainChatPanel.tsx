@@ -45,6 +45,7 @@ import { useStreaming } from '@/hooks/useStreaming';
 import { useAuth } from '@/hooks/useAuth';
 import { useP2PContext } from '@/contexts/P2PContext';
 import { get, put } from '@/lib/store';
+import { signAuthored } from '@/lib/p2p/authorProof';
 import type { Post } from '@/types';
 import { useActiveSpeaker } from '@/hooks/useActiveSpeaker';
 import type { VideoParticipant } from '@/lib/webrtc/types';
@@ -558,7 +559,7 @@ export function BrainChatPanel({
           : null,
       };
       const existing = await get<Post>('posts', response.postId);
-      const mergedPost: Post = existing
+      const mergedPost = await signAuthored<Post>('post', existing
         ? { ...existing, type: 'stream', content: existing.content?.trim() ? existing.content : metadata.title, stream: { ...metadata, ...(existing.stream ?? {}), promotedAt: existing.stream?.promotedAt ?? metadata.promotedAt } }
         : {
             id: response.postId,
@@ -577,7 +578,7 @@ export function BrainChatPanel({
             reactions: [],
             comments: [],
             stream: metadata,
-          };
+          });
       await put('posts', mergedPost);
       announceContent(mergedPost.id);
       broadcastPost(mergedPost);

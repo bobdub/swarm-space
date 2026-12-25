@@ -3,6 +3,7 @@ import type { Post } from "@/types";
 import { getCurrentUser } from "./auth";
 import { removePostFromProject } from "./projects";
 import { applyBlogIdentity } from "./blogging/awareness";
+import { signAuthored } from "./p2p/authorProof";
 import { tombstoneOwnPost, type TombstoneResult } from "./p2p/contentLifecycle";
 
 /**
@@ -38,11 +39,11 @@ export async function updatePost(
     throw new Error("Cannot edit another user's post");
   }
 
-  const updated = applyBlogIdentity({
+  const updated = await signAuthored("post", applyBlogIdentity({
     ...post,
     ...updates,
     editedAt: new Date().toISOString(),
-  });
+  }));
 
   await put("posts", updated);
   return updated;
