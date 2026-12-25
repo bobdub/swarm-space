@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Loader2, Mic, MicOff, UserX, Wifi, WifiOff } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowLeft, Loader2, Mic, MicOff, UserX, Wifi, WifiOff } from 'lucide-react';
+import { TopNavigationBar } from '@/components/TopNavigationBar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -62,6 +63,7 @@ export function MeetingEntry({ address, roomId }: { address: MeetingAddress; roo
         <Button className="mt-6 w-full" variant="outline" onClick={() => navigate(MEETING_LOBBY_PATH)}>
           Start your own meeting
         </Button>
+        <BackToApp />
       </Screen>
     );
   }
@@ -71,6 +73,7 @@ export function MeetingEntry({ address, roomId }: { address: MeetingAddress; roo
       <Screen title={title}>
         <p role="alert" className="text-foreground/80">Guest access could not be opened in this browser.</p>
         <Button className="mt-6 w-full" onClick={openAsGuest}>Try again</Button>
+        <BackToApp />
       </Screen>
     );
   }
@@ -88,6 +91,7 @@ export function MeetingEntry({ address, roomId }: { address: MeetingAddress; roo
         isHost={isHost}
         startWithMic={entry.mic}
         onLeave={() => { clearMeetingStarted(); setEntry(null); setLeft(true); }}
+        onExit={() => navigate('/')}
       />
     );
   }
@@ -110,10 +114,22 @@ export function MeetingEntry({ address, roomId }: { address: MeetingAddress; roo
 
 function Screen({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <main className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col justify-center px-5 py-10">
-      <h1 className="mb-4 break-words text-3xl font-semibold text-foreground">{title}</h1>
-      {children}
-    </main>
+    <div className="min-h-screen">
+      <TopNavigationBar />
+      <main className="mx-auto flex min-h-[100dvh] w-full max-w-md flex-col justify-center px-5 pb-10 pt-28">
+        <h1 className="mb-4 break-words text-3xl font-semibold text-foreground">{title}</h1>
+        {children}
+      </main>
+    </div>
+  );
+}
+
+/** Home is `/`: it opens the right place for an account, a guest or a visitor. */
+function BackToApp() {
+  return (
+    <Button asChild variant="ghost" className="mt-3 w-full gap-2">
+      <Link to="/"><ArrowLeft className="h-4 w-4" /> Back to the app</Link>
+    </Button>
   );
 }
 
@@ -163,6 +179,7 @@ function JoinScreen({ title, isHost, left, name, guestName, onJoin }: {
         {failed && <p role="alert" className="text-sm text-destructive">Your name could not be saved. Please try again.</p>}
         <p className="text-sm text-foreground/60">No camera needed. You can turn on your mic or camera once you're in.</p>
       </form>
+      {left && <BackToApp />}
     </Screen>
   );
 }
