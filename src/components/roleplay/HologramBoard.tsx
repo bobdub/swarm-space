@@ -211,6 +211,8 @@ function Piece({ piece, marked, onGrab }: {
           e.stopPropagation();
           onGrab(piece.id, e.pointerId, e.clientX, e.clientY);
         })}
+        // A tap that picks the piece must not also count as a tap on the globe under it.
+        onClick={onGrab && ((e) => e.stopPropagation())}
         onPointerOver={onGrab && (() => { gl.domElement.style.cursor = 'grab'; })}
         onPointerOut={onGrab && (() => { gl.domElement.style.cursor = ''; })}
       >
@@ -274,8 +276,12 @@ function Globe({ onTap }: { onTap: (clientX: number, clientY: number) => void })
 
   return (
     <>
-      {/* Solid core: hides whatever stands on the far side. */}
-      <mesh onClick={(e) => { if (e.delta <= TAP_SLOP) onTap(e.clientX, e.clientY); }}>
+      {/* Solid core: hides whatever stands on the far side, from the pointer too. */}
+      <mesh
+        onPointerDown={(e) => e.stopPropagation()}
+        onPointerOver={(e) => e.stopPropagation()}
+        onClick={(e) => { if (e.delta <= TAP_SLOP) onTap(e.clientX, e.clientY); }}
+      >
         <sphereGeometry args={[0.992, 48, 32]} />
         <meshBasicMaterial color="#0a1030" />
       </mesh>
