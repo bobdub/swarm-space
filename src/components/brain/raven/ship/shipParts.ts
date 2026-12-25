@@ -12,6 +12,7 @@ import {
   REACTORS, REACTOR_R, SHOWER, SIDE_CONSOLE, SINK_Z, STERN_Z, STEW_POT_Z, TAVERN_DOOR, TREADMILL, VALVES, WALL_PANEL, WALL_T, WEIGHTS, hullHalfWidthAt,
 } from '@/lib/raven/ship/shipLayout';
 import { BELLY_T } from '@/lib/raven/ship/berth';
+import { FRAME_M, PICTURES, PICTURE_ASPECT } from '@/lib/raven/ship/gallery';
 import { tavernDoorParts } from './tavernDoorParts';
 import { ball, box, loft, place, tube, type Part, type V3 } from './bake';
 
@@ -512,6 +513,22 @@ function bunks(): Part[] {
   return parts;
 }
 
+/** The frames of the pictures on her walls, each with a small lamp over it. `Gallery` draws the pictures. */
+function pictureFrames(): Part[] {
+  return PICTURES.flatMap(({ x, y, z, turn, width }) => {
+    const height = width / PICTURE_ASPECT;
+    const edge = FRAME_M * 2;
+    const top = height / 2 + FRAME_M;
+    return place([
+      box([width + edge, height + edge, 0.05], BRASS, [0, 0, 0.025]),
+      box([width + 0.03, height + 0.03, 0.01], '#0c0805', [0, 0, 0.051]),
+      tube(0.012, 0.012, 0.12, BRASS, [0, top + 0.04, 0.06], [Math.PI / 2, 0, 0]),
+      tube(0.028, 0.028, width * 0.36, BRASS, [0, top + 0.04, 0.12], [0, 0, Math.PI / 2]),
+      box([width * 0.32, 0.012, 0.03], '#ffd9a0', [0, top + 0.012, 0.12], undefined, 'glow'),
+    ], [x, y, z], turn);
+  });
+}
+
 function engineRoom(): Part[] {
   const parts: Part[] = [];
   for (const r of REACTORS) {
@@ -600,7 +617,7 @@ export interface ShipDrawing { parts: Part[]; glass: Glass[] }
 /** The whole ship but for her legs and ramp, which depend on the ground. */
 export function shipParts(): ShipDrawing {
   const glass: Glass[] = [];
-  return { glass, parts: [...exterior(), ...shell(glass), ...bridge(), ...galley(), ...gym(), ...bunks(), ...engineRoom(), ...shower()] };
+  return { glass, parts: [...exterior(), ...shell(glass), ...bridge(), ...galley(), ...gym(), ...bunks(), ...engineRoom(), ...shower(), ...pictureFrames()] };
 }
 
 /** Bird's legs down to the ground, and the ramp. `groundAt` is the ground's height in the ship frame. */
