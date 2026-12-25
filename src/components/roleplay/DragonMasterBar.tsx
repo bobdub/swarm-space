@@ -10,7 +10,6 @@ import { MAX_STORY_LENGTH } from '@/lib/roleplay/log';
 import type { Phase } from '@/lib/roleplay/roleplayTable';
 import { dangerText, type SavedGame } from '@/lib/roleplay/savedGame';
 import type { Direction } from '@/lib/roleplay/squares';
-import { cn } from '@/lib/utils';
 import { SavedGamesDialog } from './SavedGamesDialog';
 
 interface Props {
@@ -49,10 +48,12 @@ export function DragonMasterBar({
       </div>
     ) : null;
   }
-  const danger = dangers[0];
   const ask = asks[0];
+  // One prompt at a time: a waiting 10 is answered first, and no scene can be sent for a danger not shown yet.
+  const held = !!ask && dangers.length > 0;
+  const danger = held ? undefined : dangers[0];
   const tell = () => {
-    if (!story.trim()) return;
+    if (held || !story.trim()) return;
     if (danger) onScene(danger.id, story);
     else onNarrate(story);
     setStory('');
@@ -68,8 +69,7 @@ export function DragonMasterBar({
         </div>
       )}
       {danger && (
-        // One prompt at a time where both would crowd out the board.
-        <div role="status" className={cn('flex items-center gap-2 rounded-lg bg-destructive/15 px-3 py-1 text-sm', ask && 'max-md:hidden short:hidden')}>
+        <div role="status" className="flex items-center gap-2 rounded-lg bg-destructive/15 px-3 py-1 text-sm">
           <TriangleAlert className="h-4 w-4 shrink-0 text-destructive" />
           <span className="min-w-0 flex-1">{dangerText(danger.level)} for <span className="inline-block max-w-32 truncate align-bottom sm:max-w-none">{danger.who}</span>. Tell the scene.</span>
           <Button type="button" size="sm" variant="ghost" onClick={() => onPassDanger(danger.id)}>Skip</Button>
@@ -116,7 +116,7 @@ export function DragonMasterBar({
         )}
         <Textarea
           aria-label={danger ? 'Tell the danger scene' : 'Tell the story'}
-          placeholder={danger ? 'What waits there?' : 'Tell the story…'}
+          placeholder={held ? 'Answer the roll first' : danger ? 'What waits there?' : 'Tell the story…'}
           rows={1}
           maxLength={MAX_STORY_LENGTH}
           value={story}
@@ -124,9 +124,9 @@ export function DragonMasterBar({
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); tell(); }
           }}
-          className="max-h-28 min-h-10 min-w-0 resize-none"
+          className="max-h-28 min-h-10 min-w-0 resize-none placeholder:whitespace-nowrap"
         />
-        <Button type="submit" size="icon" className="shrink-0" aria-label={danger ? 'Post scene' : 'Post story'} disabled={!story.trim()}><Send className="h-4 w-4" /></Button>
+        <Button type="submit" size="icon" className="shrink-0" aria-label={danger ? 'Post scene' : 'Post story'} disabled={held || !story.trim()}><Send className="h-4 w-4" /></Button>
       </div>
       <SavedGamesDialog open={choosing} onOpenChange={setChoosing} saves={open} onResume={onResume} />
     </form>
