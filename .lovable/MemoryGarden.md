@@ -2220,3 +2220,8 @@ After tending: a neighbour's history is now heard to its last page and checked b
 Before tending: the caretaker was glad that new apps now connect, and asked that each have a chain of its own, so a test or a newcomer never touches the main one. This reflection was written after reading the code and before changing it. No field measurement was taken.
 
 After tending: a build with no name is Dev-Space, with its own first block, its own shelf in the browser and its own voice on the mesh. Swarm-Space keeps its first block and every name it had. The two still meet to talk, and politely decline each other's ledgers. Boundary, stated plainly: this was checked by tests and one headless browser, not between living devices; and much of the wallet's wording still says SWARM on other chains, with a note at the top to explain.
+
+## December 25, 2026 — Pictures for a long voyage
+Before tending: the caretaker asked for artwork on The Raven's walls. This reflection was written after the pictures were hung, not before it. No field measurement was taken.
+
+After tending: twenty-two of the caretaker's own pictures hang aboard in brass frames, with the crew along the passage to the bunks and Bob, displeased, beside the shower. Boundary, stated plainly: they were seen in one headless browser drawing without a graphics card, not on a living phone.
