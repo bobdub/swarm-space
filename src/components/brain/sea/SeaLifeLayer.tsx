@@ -163,7 +163,7 @@ function sharkGeometries(): { body: THREE.BufferGeometry; fins: THREE.BufferGeom
   return { body, fins, tail };
 }
 
-export function SeaLifeLayer({ selfId }: { selfId: string }) {
+export function SeaLifeLayer({ selfId }: { selfId: string | null }) {
   const { camera } = useThree();
   const earthRef = useRef<THREE.Group>(null);
   const sharkRefs = useRef<(THREE.Group | null)[]>([]);
@@ -324,7 +324,7 @@ export function SeaLifeLayer({ selfId }: { selfId: string }) {
     const w = warn.current;
     if (now >= w.checkAt) {
       w.checkAt = now + 0.25;
-      if (nr.sharks.length) {
+      if (selfId && nr.sharks.length) {
         const body = getBrainPhysics().getBody(selfId);
         if (body) {
           const n = worldPosToLocalNormal(body.pos, pose);

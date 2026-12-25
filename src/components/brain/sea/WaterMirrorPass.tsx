@@ -204,7 +204,7 @@ export function WaterMirrorPass(): null {
         busy = false;
       }
       u.uWmColor.value = target.texture;
-      u.uWmDepth.value = target.depthTexture;
+      if (target.depthTexture) u.uWmDepth.value = target.depthTexture;
     }
 
     /** The viewer's north and east in the Earth's frame. (`local` holds the eye.) */

@@ -197,7 +197,7 @@ async function deployCoinNow(params: DeployParams): Promise<DeployResult> {
 // ── Query ──────────────────────────────────────────────────────────────
 
 export async function getCoin(coinId: string): Promise<DeployedCoin | null> {
-  return get<DeployedCoin>(COIN_STORE, coinId);
+  return (await get<DeployedCoin>(COIN_STORE, coinId)) ?? null;
 }
 
 export async function getAllCoins(): Promise<DeployedCoin[]> {

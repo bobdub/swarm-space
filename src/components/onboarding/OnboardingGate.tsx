@@ -125,7 +125,7 @@ export const OnboardingGate = () => {
   const [hasScrolledToEnd, setHasScrolledToEnd] = useState(false);
 
   // Only show TOS if user is logged in
-  const shouldShowTos = user && needsTosAcceptance;
+  const shouldShowTos = Boolean(user && needsTosAcceptance);
 
   // Debug logging
   console.log('[OnboardingGate] State:', {

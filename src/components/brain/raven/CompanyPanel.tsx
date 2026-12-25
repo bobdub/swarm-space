@@ -6,7 +6,7 @@
  * is where the player sets a signal and sees who is around. Neither ever
  * shows one player's goals to another, or says that somebody was missed.
  */
-import { useId, useState, type FormEvent } from "react"
+import { useId, useState, type FormEvent, type ReactNode } from "react"
 import {
   COMPANY_MINUTES,
   INVITE_MINUTES,
@@ -100,7 +100,7 @@ export function CompanyNow({ voyage, company }: Props) {
   const { sent, got, together, after } = live
   const book = companyBook(voyage)
 
-  let body = null
+  let body: ReactNode = null
   let news = ""
   if (together) {
     const name = nameOf(together.who)

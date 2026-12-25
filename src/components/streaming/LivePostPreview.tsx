@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Brain, Eye, MessageSquare, Mic, MicOff, Minimize2, Radio, RefreshCw, Users, Video, Volume2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import BrainUniverseScene from '@/components/brain/BrainUniverseScene';
+import { LiveBrainScene } from './LiveBrainScene';
 import { liveChatVariant } from '@/lib/brain/variants';
 import { useAuth } from '@/hooks/useAuth';
 import { useP2PContext } from '@/contexts/P2PContext';
@@ -59,6 +59,7 @@ export function LivePostPreview({
   const displayTitle = (room.title || title || 'Live room').trim();
   const [rtcParticipants, setRtcParticipants] = useState<VideoParticipant[]>([]);
   const [viewMode, setViewMode] = useState<'classic' | 'brain'>('classic');
+  const [brainOpened, setBrainOpened] = useState(false);
   const [chatLines, setChatLines] = useState<PreviewChatLine[]>([]);
   const videoRefs = useRef<Map<string, HTMLVideoElement>>(new Map());
 
@@ -231,7 +232,7 @@ export function LivePostPreview({
               type="button"
               size="sm"
               variant={viewMode === 'brain' ? 'secondary' : 'ghost'}
-              onClick={() => setViewMode('brain')}
+              onClick={() => { setBrainOpened(true); setViewMode('brain'); }}
               className="h-7 gap-1 px-2 text-[11px]"
               aria-pressed={viewMode === 'brain'}
             >
@@ -242,8 +243,8 @@ export function LivePostPreview({
 
         <div className="grid min-h-[128px] flex-1 gap-2 md:grid-cols-[minmax(0,1fr)_minmax(150px,0.38fr)]">
           <div className="relative min-h-[128px] overflow-hidden rounded-lg border border-border bg-background/70">
-            {/* Brain scene stays mounted across tab toggles to avoid
-                expensive WebGL re-init each time the user flips views. */}
+            {/* The Brain scene loads the first time it is chosen, then stays
+                mounted across tab toggles to avoid expensive WebGL re-init. */}
             <div
               className={cn(
                 'absolute inset-0',
@@ -251,7 +252,7 @@ export function LivePostPreview({
               )}
               aria-hidden={viewMode !== 'brain'}
             >
-              <BrainUniverseScene variant={liveVariant} />
+              {brainOpened && <LiveBrainScene variant={liveVariant} />}
             </div>
             {viewMode === 'classic' && videoTiles.length > 0 ? (
               <div className="grid h-full min-h-[128px] grid-cols-1 gap-1.5 p-1.5 sm:grid-cols-2">

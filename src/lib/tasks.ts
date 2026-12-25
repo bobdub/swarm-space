@@ -61,8 +61,9 @@ export async function getTasks(filters?: TaskFilters): Promise<Task[]> {
     tasks = tasks.filter((t) => t.projectId === filters.projectId);
   }
   
-  if (filters.assignee) {
-    tasks = tasks.filter((t) => t.assignees?.includes(filters.assignee));
+  const { assignee } = filters;
+  if (assignee) {
+    tasks = tasks.filter((t) => t.assignees?.includes(assignee));
   }
   
   if (filters.search) {

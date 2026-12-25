@@ -15,7 +15,8 @@ export interface SearchResult {
 /**
  * Calculate relevance score for search results
  */
-function calculateRelevance(text: string, query: string): number {
+function calculateRelevance(text: string | undefined, query: string): number {
+  if (!text) return 0;
   const lowerText = text.toLowerCase();
   const lowerQuery = query.toLowerCase();
   

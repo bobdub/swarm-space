@@ -211,15 +211,15 @@ export interface AdoptionPlan<T extends TxLike> {
  * `decided` skips the choice when something stronger already made it (the
  * incoming chain holds the network's checkpoint and ours doesn't).
  */
-export function planAdoption<T extends TxLike>(
-  local: ChainBlockLike<T>[],
-  incoming: ChainBlockLike<T>[],
-  resolve: (local: ChainBlockLike<T>[], incoming: ChainBlockLike<T>[]) => 'keep' | 'replace',
+export function planAdoption<B extends ChainBlockLike>(
+  local: B[],
+  incoming: B[],
+  resolve: (local: B[], incoming: B[]) => 'keep' | 'replace',
   now: number = Date.now(),
   decided = false,
-): AdoptionPlan<T> {
+): AdoptionPlan<B['transactions'][number]> {
   const point = forkPoint(local, incoming);
-  const keep = { replace: false, forkPoint: point, requeue: [] as T[] };
+  const keep = { replace: false, forkPoint: point, requeue: [] as B['transactions'] };
   if (incoming.length === 0 || local.length === 0) return keep;
   if (incoming[0].hash !== local[0].hash) return keep; // different genesis: not our network
   const localTip = local[local.length - 1];
@@ -246,7 +246,7 @@ export function planAdoption<T extends TxLike>(
 
   const included = new Set(incoming.flatMap((block) => block.transactions.map((tx) => tx.id)));
   const seen = new Set<string>();
-  const requeue: T[] = [];
+  const requeue: B['transactions'] = [];
   for (const block of local.slice(point)) {
     for (const tx of block.transactions) {
       if (included.has(tx.id) || seen.has(tx.id)) continue;

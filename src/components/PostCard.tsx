@@ -818,7 +818,7 @@ function PostCardBody({ post }: PostCardProps) {
       const { get: getRecord, put: putRecord } = await import("@/lib/store");
       const fresh = await getRecord<Post>("posts", post.id);
       if (fresh) {
-        const updated = { ...fresh, _localOnly: false };
+        const updated: Post = { ...fresh };
         delete updated._localOnly;
         await putRecord("posts", updated);
         toast({ title: "Queued for Sync", description: "This post will be shared next time you connect." });
@@ -1361,7 +1361,7 @@ function PostCardBody({ post }: PostCardProps) {
 
                       {attachments.length === 0 && post.type === "file" && pendingManifestIds.length === 0 && (
                         <div className="flex items-center gap-3 rounded-2xl border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,12%,0.45)] px-5 py-4 text-sm text-foreground/70 backdrop-blur">
-                          {post.manifestIds.length} file(s) attached
+                          {post.manifestIds?.length ?? 0} file(s) attached
                         </div>
                       )}
 

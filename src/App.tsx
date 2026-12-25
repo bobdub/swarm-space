@@ -93,15 +93,21 @@ const OldMeetingLink = lazy(() => import("./pages/Meeting").then((m) => ({ defau
 const Roleplay = lazy(() => import("./pages/Roleplay"));
 const Remix = lazy(() => import("./pages/Remix"));
 
-// Eager preload of the Brain chunk as soon as auth resolves with a logged-in
+// Preload of the Brain chunk once auth resolves with a logged-in
 // user. Removes the visible "Suspense fallback → wrong page" flash some
 // browsers exhibit when navigating from `/` to `/brain`.
 function BrainChunkPreloader() {
   const { user, isReady } = useAuthReady();
   useEffect(() => {
-    if (isReady && user) {
-      void import("./pages/BrainUniverse");
+    if (!isReady || !user) return;
+    const load = () => { void import("./pages/BrainUniverse").catch(() => { /* the lazy route retries */ }); };
+    // Behind the page being opened: the Brain is the app's largest download.
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(load, { timeout: 5000 });
+      return () => window.cancelIdleCallback(id);
     }
+    const id = window.setTimeout(load, 1500);
+    return () => window.clearTimeout(id);
   }, [isReady, user]);
   return null;
 }

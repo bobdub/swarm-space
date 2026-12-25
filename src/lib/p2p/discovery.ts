@@ -127,7 +127,7 @@ export class PeerDiscovery {
       existing.profile = cachedProfile ?? existing.profile;
       existing.replicaCount = replicaCount ?? existing.replicaCount;
       existing.replicaManifests = options.replicaManifests ?? existing.replicaManifests;
-      existing.healthStatus = health.status;
+      existing.healthStatus = health.status ?? 'unknown';
       existing.avgRtt = health.avgRtt;
     } else {
       this.discoveredPeers.set(peerId, {
@@ -139,7 +139,7 @@ export class PeerDiscovery {
         profile: cachedProfile,
         replicaCount: replicaCount,
         replicaManifests: options.replicaManifests,
-        healthStatus: health.status,
+        healthStatus: health.status ?? 'unknown',
         avgRtt: health.avgRtt
       });
     }
@@ -168,7 +168,7 @@ export class PeerDiscovery {
       const health = this.peerHealth.get(peerId);
       if (health) {
         health.updatedAt = Date.now();
-        peer.healthStatus = health.status;
+        peer.healthStatus = health.status ?? 'unknown';
         peer.avgRtt = health.avgRtt;
       }
       if (peer.userId) {
@@ -477,7 +477,7 @@ export class PeerDiscovery {
     this.peerHealth.set(peerId, normalized);
     const peer = this.discoveredPeers.get(peerId);
     if (peer) {
-      peer.healthStatus = normalized.status;
+      peer.healthStatus = normalized.status ?? 'unknown';
       peer.avgRtt = normalized.avgRtt;
     }
   }

@@ -64,7 +64,7 @@ export function VaultMediaViewerDialog({
         const type = res.mime || entry.mime || 'application/octet-stream';
         setMime(type);
         if (type.startsWith('text/') || type.includes('json') || type.includes('markdown')) {
-          setText(new TextDecoder().decode(res.bytes));
+          setText(new TextDecoder().decode(bytes));
         }
         const copy = new Uint8Array(bytes.byteLength);
         copy.set(bytes);

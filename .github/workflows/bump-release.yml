@@ -6,6 +6,10 @@ name: Bump release version
 # There is no concurrency group (a queued run would be replaced and its bump
 # lost); instead each run re-reads origin/main and retries if it lost a race,
 # so every push adds exactly one.
+#
+# When main is protected, GITHUB_TOKEN can't push to it. Add a deploy key with
+# write access, let deploy keys bypass the rule, and save its private half as
+# RELEASE_DEPLOY_KEY. Its pushes do start workflows; [skip release] stops the loop.
 on:
   push:
     branches: [main]
@@ -22,6 +26,8 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
+          # Empty until the key is added: checkout then uses GITHUB_TOKEN as before.
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
       - name: Add 1 to release.json and push
         run: |
           git config user.name "github-actions[bot]"
