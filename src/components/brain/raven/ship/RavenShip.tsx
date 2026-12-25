@@ -16,6 +16,7 @@ import { WorldClockFace } from '@/components/brain/WorldClockFace';
 import { bake, type Finish, type Part, type V3 } from './bake';
 import { crewParts } from './crewParts';
 import { DOOR_SIGN_AT, SHIP_TRAIL, doorLampParts, pawParts } from './tavernDoorParts';
+import { Gallery } from './Gallery';
 import { GaugeBoard, lamps as lampPower } from './GaugeBoard';
 import { LOG_TURN, SHOWER_HEAD, chestParts, flyingParts, landingParts, shipParts } from './shipParts';
 
@@ -142,6 +143,7 @@ export function RavenShip({ landed, scene, motion, showering }: { landed: Berth 
       </group>
       <GaugeBoard />
       <CalendarBoard />
+      <Gallery />
       <Bob motion={motion} />
       {CREW_SPOTS.map((c, i) => c.id !== 'bob' && (
         <group key={c.id} position={[c.x, c.y, c.z]} rotation-y={c.turn} name={`crew-${c.id}`}>

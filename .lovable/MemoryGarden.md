@@ -2225,3 +2225,8 @@ After tending: a build with no name is Dev-Space, with its own first block, its 
 Before tending: the caretaker noticed that Dan, the lil bee shaman aboard The Raven, had no nose. This reflection was written after looking at his portrait and before the change was finished. No field measurement was taken.
 
 After tending: the caretaker then held up the portrait itself, so the whole mask was made again after it: a wide streaked crest, a black heart, dotted bug eyes and a long banded nose, over an open purple jacket. He can smell the flower he looks after. Boundary, stated plainly: he was looked at on his own in a rendered picture, not aboard the flying ship.
+
+## December 25, 2026 — Pictures for a long voyage
+Before tending: the caretaker asked for artwork on The Raven's walls. This reflection was written after the pictures were hung, not before it. No field measurement was taken.
+
+After tending: twenty-two of the caretaker's own pictures hang aboard in brass frames, with the crew along the passage to the bunks and Bob, displeased, beside the shower. Boundary, stated plainly: they were seen in one headless browser drawing without a graphics card, not on a living phone.
