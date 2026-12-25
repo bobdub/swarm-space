@@ -12,17 +12,19 @@
  *    profile/credit/token records,
  *  - is torn down on sign-up handoff or on `stopGuestMode()`.
  *
- * We only touch localStorage `"me"` if it's empty — a returning user who
+ * We only touch this chain's session entry (`me`, scoped) if it's empty — a returning user who
  * happens to open a share link keeps their real identity intact.
  */
 
 import { genIdentityKeyPair, computeUserId } from '@/lib/crypto';
 import type { UserMeta } from '@/lib/auth';
+import { networkScoped } from '@/lib/blockchain/network';
 import { isGuestUser } from './guestAccess';
 export { isGuestUser } from './guestAccess';
 
 const GUEST_FLAG_KEY = 'preview:guest-active';
-const GUEST_ME_KEY = 'me';
+/** The session entry `getCurrentUser` reads, which has its own name on each chain. */
+const GUEST_ME_KEY = networkScoped('me');
 let guestIdentityPromise: Promise<GuestIdentity | null> | null = null;
 
 export interface GuestIdentity extends UserMeta {
