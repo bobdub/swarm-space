@@ -160,6 +160,25 @@ async function movedByMerge(kind: AuthoredKind, incoming: Row, held: Row): Promi
 
 const STORE = { post: 'posts', comment: 'comments', project: 'projects' } as const;
 
+/** Store `next` only if the stored copy is still `held`. False when something else changed it first. */
+async function replaceUnchanged(kind: AuthoredKind, id: string, held: Row | null, next: Row): Promise<boolean> {
+  const { openDB } = await import('../store');
+  const db = await openDB();
+  return new Promise<boolean>((resolve, reject) => {
+    const tx = db.transaction(STORE[kind], 'readwrite');
+    const store = tx.objectStore(STORE[kind]);
+    const req = store.get(id);
+    let same = false;
+    req.onsuccess = () => {
+      same = stableText(req.result ?? null) === stableText(held);
+      if (same) store.put(next);
+    };
+    tx.oncomplete = () => resolve(same);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
 export interface PeerItemResult {
   /** What was stored just now, or null when the peer's copy changed nothing. */
   stored: Row | null;
@@ -179,7 +198,7 @@ export async function storeFromPeer(
   const incoming = item as Row;
   const id = incoming.id;
   if (typeof id !== 'string' || !id) return { stored: null, held: null };
-  const [{ get, openDB }, { getCurrentUser }, standing] = await Promise.all([
+  const [{ get }, { getCurrentUser }, standing] = await Promise.all([
     import('../store'), import('../auth'), authorStanding(kind, incoming),
   ]);
   for (;;) {
@@ -195,40 +214,20 @@ export async function storeFromPeer(
     if (!settled) return { stored: null, held };
     const next = prepare ? prepare(settled, held) : settled;
     if (held && stableText(next) === stableText(held)) return { stored: null, held };
-    const db = await openDB();
-    const done = await new Promise<boolean>((resolve, reject) => {
-      const tx = db.transaction(STORE[kind], 'readwrite');
-      const store = tx.objectStore(STORE[kind]);
-      const req = store.get(id);
-      let same = false;
-      req.onsuccess = () => {
-        same = stableText(req.result ?? null) === stableText(held);
-        if (same) store.put(next);
-      };
-      tx.oncomplete = () => resolve(same);
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
-    });
-    if (done) return { stored: next, held: next };
+    if (await replaceUnchanged(kind, id, held, next)) return { stored: next, held: next };
   }
 }
 
 // ── Work written while the key was locked, and posts from before signatures ──
 
-const UNSIGNED_KEY = 'author-proof:unsigned';
-interface UnsignedNote { kind: AuthoredKind; id: string }
-
-async function readUnsigned(): Promise<UnsignedNote[]> {
-  const { get } = await import('../store');
-  return (await get<{ k: string; v: UnsignedNote[] }>('meta', UNSIGNED_KEY).catch(() => undefined))?.v ?? [];
-}
+/** One row per item, so two tabs noting work at once can't overwrite each other. */
+const UNSIGNED_PREFIX = 'author-proof:unsigned:';
+interface UnsignedNote { k: string; v: { kind: AuthoredKind; id: string } }
 
 async function noteUnsigned(kind: AuthoredKind, id: string): Promise<void> {
   try {
-    const notes = await readUnsigned();
-    if (notes.some((n) => n.kind === kind && n.id === id)) return;
     const { put } = await import('../store');
-    await put('meta', { k: UNSIGNED_KEY, v: [...notes, { kind, id }] });
+    await put<UnsignedNote>('meta', { k: `${UNSIGNED_PREFIX}${kind}:${id}`, v: { kind, id } });
   } catch { /* storage unavailable: it stays unverified */ }
 }
 
@@ -245,33 +244,41 @@ export function proveOwnContent(): Promise<Array<{ kind: AuthoredKind; item: Row
 }
 
 async function signOwn(): Promise<Array<{ kind: AuthoredKind; item: Row }>> {
-  const [{ get, getAll, put }, { getCurrentUser }, { verifyPostSignature }, { peekRendezvousPublicKey }] = await Promise.all([
+  const [{ get, getAll, remove }, { getCurrentUser }, { verifyPostSignature }, { peekRendezvousPublicKey }] = await Promise.all([
     import('../store'), import('../auth'), import('./replication'), import('./rendezvousIdentity'),
   ]);
   const me = getCurrentUser()?.id;
   if (!me || !(await proveAs(me, 'ready', new Date(0).toISOString()))) return [];
-  const notes = await readUnsigned();
-  const mine: Array<{ kind: AuthoredKind; item: Row }> = [];
-  for (const { kind, id } of notes) {
-    const item = await get<Row>(STORE[kind], id).catch(() => undefined);
-    if (item && authorOf(kind, item) === me) mine.push({ kind, item });
+  const signed: Array<{ kind: AuthoredKind; item: Row }> = [];
+
+  /** Sign the copy stored right now; if it changes meanwhile, sign the changed one instead. */
+  const sign = async (kind: AuthoredKind, id: string, mine: (item: Row) => boolean | Promise<boolean>): Promise<boolean> => {
+    for (;;) {
+      const item = await get<Row>(STORE[kind], id);
+      if (!item) return true;
+      if (authorOf(kind, item) !== me || !(await mine(item))) return false;
+      const next = await signAuthored(kind, item);
+      if (next === item) return true;
+      if (!next.authorProof) return false;
+      if (!(await replaceUnchanged(kind, id, item, next))) continue;
+      signed.push({ kind, item: next });
+      return true;
+    }
+  };
+
+  // Releases 307 and 308 kept every note in one row.
+  const together = (await get<{ v?: UnsignedNote['v'][] }>('meta', 'author-proof:unsigned'))?.v ?? [];
+  for (const { kind, id } of together) await noteUnsigned(kind, id);
+  if (together.length > 0) await remove('meta', 'author-proof:unsigned');
+
+  const notes = (await getAll<UnsignedNote>('meta')).filter((row) => typeof row.k === 'string' && row.k.startsWith(UNSIGNED_PREFIX));
+  for (const note of notes) {
+    if (await sign(note.v.kind, note.v.id, () => true)) await remove('meta', note.k);
   }
   const device = peekRendezvousPublicKey();
+  const fromThisDevice = (post: Row) => !post.authorProof && post.signerPublicKey === device && verifyPostSignature(post as never);
   for (const post of device ? await getAll<Row>('posts') : []) {
-    if (post.author !== me || post.authorProof || post.signerPublicKey !== device) continue;
-    if (await verifyPostSignature(post as never)) mine.push({ kind: 'post', item: post });
-  }
-  const signed: Array<{ kind: AuthoredKind; item: Row }> = [];
-  for (const { kind, item } of mine) {
-    const next = await signAuthored(kind, item);
-    if (next === item || !next.authorProof) continue;
-    await put(STORE[kind], next);
-    signed.push({ kind, item: next });
-  }
-  const done = new Set(signed.map((s) => `${s.kind}:${String(s.item.id)}`));
-  if (notes.length > 0) {
-    const left = (await readUnsigned()).filter((n) => !done.has(`${n.kind}:${n.id}`));
-    await put('meta', { k: UNSIGNED_KEY, v: left });
+    if (post.author === me && !post.authorProof && post.signerPublicKey === device) await sign('post', String(post.id), fromThisDevice);
   }
   return signed;
 }

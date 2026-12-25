@@ -2250,3 +2250,8 @@ After tending: each word now carries the mark of the hand that wrote it, and onl
 Before tending: a reviewer read the vault rules and found two places to tighten. This reflection was written after the change was made, not before it. No field measurement was taken.
 
 After tending: a stand counts a payment by what it really moves, and the price that opens a creator's market is used once. Boundary, stated plainly: this was checked by tests, not between living devices.
+
+## December 26, 2026 — Signing without losing a leaf
+Before tending: a reviewer saw that work signed on waking could be written over a newer copy. This reflection was written after the change was made, not before it. No field measurement was taken.
+
+After tending: a mark is added only to the words as they stand at that moment, and each piece waiting to be signed keeps its own note. Boundary, stated plainly: this was checked by tests, not between living devices.
