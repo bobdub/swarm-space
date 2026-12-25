@@ -2203,3 +2203,8 @@ After tending: the Brain now waits its turn, and listens to its own struggling f
 
 ## December 25, 2026 — One die, four ways
 Before tending: the caretaker asked for a single die that looks like a die, four arrows to say where one hopes to go, and a ten that leaves the choice to the Dragon-Master.
+
+## December 25, 2026 — A guide left by the door
+Before tending: the caretaker asked for Matt Pocock's setup guide to be kept in the garden itself. This reflection was written after the guide was placed, not before it. No field measurement was taken.
+
+After tending: the guide rests in `.claude/skills/`, unread by the app and untouched from how its author wrote it. The caretaker then followed it: tasks will live in GitHub Issues under five plain labels, and one glossary will serve the whole garden. Boundary, stated plainly: these are only written choices; no issue has been sorted by them, and the glossary has not been started.
