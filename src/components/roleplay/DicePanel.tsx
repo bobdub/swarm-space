@@ -6,10 +6,10 @@ import { ARROWS, type Direction } from '@/lib/roleplay/squares';
 
 const RECENT = 8;
 
-/** Laid out like the arrow keys of a keyboard. */
+/** Laid out like the arrow keys of a keyboard; side by side on a short screen, where the log needs the height. */
 const PAD: Array<{ toward: Direction; Icon: typeof ArrowUp; cell: string }> = [
   { toward: 'up', Icon: ArrowUp, cell: 'col-start-2 row-start-1' },
-  { toward: 'left', Icon: ArrowLeft, cell: 'col-start-1 row-start-2' },
+  { toward: 'left', Icon: ArrowLeft, cell: 'col-start-1 row-start-2 short:order-first' },
   { toward: 'down', Icon: ArrowDown, cell: 'col-start-2 row-start-2' },
   { toward: 'right', Icon: ArrowRight, cell: 'col-start-3 row-start-2' },
 ];
@@ -45,12 +45,12 @@ export function DicePanel({ ownLog, moving, waiting, blocked, onRoll }: Props) {
   };
 
   return (
-    <section aria-label="Dice" className="px-3 py-1.5 md:py-3">
-      <div className="flex items-center justify-center gap-5">
+    <section aria-label="Dice" className="shrink-0 px-3 py-1.5 md:py-3 short:py-1.5">
+      <div className="flex items-center justify-center gap-5 short:gap-3">
         <div key={count} className={count ? 'motion-safe:animate-in motion-safe:zoom-in-50 motion-safe:spin-in-90' : ''}>
           <D20 value={last?.value} />
         </div>
-        <div role="group" aria-label="Roll and move" className="grid grid-cols-3 gap-1.5">
+        <div role="group" aria-label="Roll and move" className="grid grid-cols-3 gap-1.5 short:flex">
           {PAD.map(({ toward, Icon, cell }) => (
             <button
               key={toward}
@@ -65,9 +65,9 @@ export function DicePanel({ ownLog, moving, waiting, blocked, onRoll }: Props) {
           ))}
         </div>
       </div>
-      <p role="status" className="mt-1.5 text-center text-xs text-foreground/70">{outcome()}</p>
+      <p role="status" className="mt-1.5 text-center text-xs text-foreground/70 short:mt-1">{outcome()}</p>
       {earlier.length > 0 && (
-        <p className="hidden truncate text-center text-xs text-foreground/50 md:block">
+        <p className="hidden truncate text-center text-xs text-foreground/50 md:block md:short:hidden">
           Before: {earlier.map((r) => `${r.value}${r.toward ? ARROWS[r.toward] : ''}`).join(', ')}
         </p>
       )}
@@ -90,7 +90,7 @@ function D20({ value }: { value?: number }) {
       viewBox="0 0 100 100"
       role="img"
       aria-label={value ? `Die showing ${value}` : 'Twenty-sided die'}
-      className={`h-[5.5rem] w-[5.5rem] ${value === 20 ? 'text-gold' : 'text-accent'}`}
+      className={`h-[5.5rem] w-[5.5rem] short:h-14 short:w-14 ${value === 20 ? 'text-gold' : 'text-accent'}`}
     >
       {FACES.map(([points, shade]) => (
         <polygon

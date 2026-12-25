@@ -207,7 +207,7 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, onLeav
           />
         </section>
 
-        <aside className="flex h-[46%] min-h-0 shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-card md:h-auto md:w-80">
+        <aside className="flex h-[46%] short:h-1/2 min-h-0 shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-card md:h-auto md:w-80">
           <DicePanel
             ownLog={ownLog}
             moving={moving}
@@ -294,7 +294,10 @@ function StoryCaption({ log, selfId }: { log: ReturnType<typeof useRoleplayTable
   return (
     <div aria-live="polite" className="pointer-events-none absolute inset-x-2 bottom-2 z-10 flex justify-center">
       {shown && (
-        <p className="line-clamp-2 max-w-xl text-sm md:line-clamp-4 md:text-base whitespace-pre-wrap break-words rounded-xl bg-background/85 px-3 py-1.5 text-center">{shown}</p>
+        // The padding stays outside the clamp, or the line after the last one shows through it.
+        <div className="min-w-0 max-w-xl rounded-xl bg-background/85 px-3 py-1.5">
+          <p className="line-clamp-2 whitespace-pre-wrap text-center text-sm [overflow-wrap:anywhere] md:line-clamp-4 md:text-base md:short:line-clamp-2 md:short:text-sm">{shown}</p>
+        </div>
       )}
     </div>
   );
@@ -308,7 +311,7 @@ function Connection({ others, online, connecting, onReconnect }: { others: numbe
     return <span role="status" className="flex items-center gap-1.5 truncate text-sm text-foreground/70"><Wifi className="h-4 w-4 shrink-0" /> <span className="truncate">Waiting for players</span></span>;
   }
   if (connecting) {
-    return <span role="status" className="flex items-center gap-1.5 truncate text-sm text-foreground/70"><Loader2 className="h-4 w-4 shrink-0 animate-spin" /> Connecting…</span>;
+    return <span role="status" className="flex items-center gap-1.5 truncate text-sm text-foreground/70"><Loader2 className="h-4 w-4 shrink-0 animate-spin" /> <span className="truncate">Connecting…</span></span>;
   }
   return (
     <span role="status" className="flex items-center gap-2 text-sm">

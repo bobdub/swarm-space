@@ -9,7 +9,7 @@ export function ItemsPanel({ items, onChange: setItems }: { items: Item[]; onCha
   const [name, setName] = useState('');
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="flex h-full min-h-0 flex-col short:block short:overflow-y-auto">
       <form
         className="flex gap-2 p-3"
         onSubmit={(e) => { e.preventDefault(); setItems((list) => addItem(list, name)); setName(''); }}
@@ -17,7 +17,7 @@ export function ItemsPanel({ items, onChange: setItems }: { items: Item[]; onCha
         <Input aria-label="Item name" placeholder="A rope, a rusty sword…" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />
         <Button type="submit" disabled={!name.trim()}>Add</Button>
       </form>
-      <ul aria-label="Your items" className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+      <ul aria-label="Your items" className="min-h-0 flex-1 overflow-y-auto px-3 pb-3 short:overflow-visible">
         {items.length === 0 && <li className="text-sm text-foreground/60">Nothing earned yet. What your piece finds on the board lands here.</li>}
         {items.map((item) => (
           <li key={item.name} className="flex min-h-11 items-center gap-1 text-sm">
