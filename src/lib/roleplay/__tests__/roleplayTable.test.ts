@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { noSkills, type Character, type StyleId } from '../character';
 import { distance, PIECE_GAP, type Place } from '../globe';
 import { joinTales, keepSave, talePages, type SavedGame } from '../savedGame';
-import { squareOf } from '../squares';
+import { squareOf, stepPlace } from '../squares';
 import { PLAYER_GONE_MS, RoleplayTable, type GameState } from '../roleplayTable';
 
 const hero = (name: string, style: StyleId = 'knight'): Character => ({ name, style, skills: { ...noSkills(), strength: 10 } });
@@ -37,7 +37,7 @@ describe('players', () => {
     a.claimDm();
     a.start();
     a.narrate('A door creaks.');
-    a.roll(20, 17);
+    a.roll(3, 'up');
     const b = join('peer-b', 'Bo');
     expect([...b.getView().players.keys()].sort()).toEqual(['peer-a', 'peer-b']);
     expect(b.getView().players.get('peer-a')?.character.name).toBe('Asha');
@@ -144,7 +144,7 @@ describe('Dragon-Master', () => {
   it('settles two claims made at once: the earlier one, on every device', () => {
     const a = join('peer-a');
     const b = join('peer-b');
-    const claim = (dm: string, since: number): GameState => ({ id: '', term: 1, rev: 0, dm, since, phase: 'waiting', endedAt: 0, places: {}, shares: {}, dangers: {} });
+    const claim = (dm: string, since: number): GameState => ({ id: '', term: 1, rev: 0, dm, since, phase: 'waiting', endedAt: 0, places: {}, shares: {}, dangers: {}, asks: {} });
     a.receive('peer-c', { t: 'me', player: { character: hero('C'), spawn: FAR } });
     b.receive('peer-c', { t: 'me', player: { character: hero('C'), spawn: FAR } });
     a.receive('peer-b', { t: 'game', game: claim('peer-b', 20) });
@@ -160,19 +160,19 @@ describe('room log', () => {
   it('takes rolls only as their roller, within the die', () => {
     const a = join('peer-a');
     const b = join('peer-b', 'Bo');
-    b.roll(6, 4);
+    b.roll(4, 'left');
     const [roll] = a.getView().log;
-    expect(roll).toMatchObject({ kind: 'roll', name: 'Bo', sides: 6, value: 4 });
+    expect(roll).toMatchObject({ kind: 'roll', name: 'Bo', sides: 20, value: 4, toward: 'left' });
     a.receive('peer-b', { t: 'log', entry: roll });
     a.receive('peer-c', { t: 'log', entry: { ...roll, value: 6 } });
-    a.receive('peer-b', { t: 'log', entry: { ...roll, id: 'peer-b:x', value: 9 } });
+    a.receive('peer-b', { t: 'log', entry: { ...roll, id: 'peer-b:x', value: 21 } });
     a.receive('peer-b', { t: 'log', entry: { ...roll, id: 'peer-b:y', sides: 7 } });
     expect(a.getView().log).toHaveLength(1);
   });
 
   it('keeps own rolls across a reload', () => {
     const a = join('peer-a');
-    a.roll(8, 3);
+    a.roll(3, 'up');
     const again = join('peer-a', 'A', Math.random, JSON.parse(JSON.stringify(a.ownLog())));
     expect(again.ownLog()).toEqual(a.ownLog());
   });
@@ -234,6 +234,64 @@ describe('squares', () => {
     expect(b.getView().game?.dangers['peer-b'].told).toBe(true);
     a.move('peer-b', HERE);
     expect(b.getView().game?.dangers).toEqual({});
+  });
+});
+
+describe('rolling to move', () => {
+  function playing() {
+    const a = join('peer-a', 'Asha');
+    const b = join('peer-b', 'Bo');
+    a.claimDm();
+    a.start();
+    a.move('peer-b', HERE);
+    return { a, b, at: () => squareOf(a.placeOf('peer-b')!), start: squareOf(HERE) };
+  }
+
+  it('over 10 steps one square the chosen way and finds what is there', () => {
+    const { b, at, start } = playing();
+    rolls = [GOLD, 12];
+    b.roll(11, 'up');
+    expect(at()).toEqual({ row: start.row + 1, column: start.column });
+    expect(b.getView().game?.shares['peer-b'].found).toEqual({ gold: 12 });
+    b.roll(20, 'left');
+    expect(at()).toEqual({ row: start.row + 1, column: 17 });
+    b.roll(15, 'right');
+    b.roll(15, 'down');
+    expect(at()).toEqual(start);
+  });
+
+  it('under 10 stays where it is', () => {
+    const { b, at, start } = playing();
+    const finds = () => b.getView().log.filter((e) => e.kind === 'square').length;
+    const before = finds();
+    b.roll(9, 'up');
+    b.roll(1, 'left');
+    expect(at()).toEqual(start);
+    expect(finds()).toBe(before);
+  });
+
+  it('exactly 10 waits for the Dragon-Master, who moves the piece or keeps it', () => {
+    const { a, b, at, start } = playing();
+    b.roll(10, 'up');
+    expect(at()).toEqual(start);
+    expect(b.getView().game?.asks['peer-b']).toMatchObject({ toward: 'up' });
+    b.rule('peer-b', true);
+    expect(at()).toEqual(start);
+    a.rule('peer-b', false);
+    expect(at()).toEqual(start);
+    expect(b.getView().game?.asks).toEqual({});
+    b.roll(10, 'up');
+    rolls = [KEY, 3];
+    a.rule('peer-b', true);
+    expect(at()).toEqual({ row: start.row + 1, column: start.column });
+    expect(b.getView().game?.shares['peer-b'].found).toEqual({ key: 3 });
+    expect(b.getView().log.filter((e) => e.kind === 'ruling')).toMatchObject([{ moved: false }, { moved: true }]);
+  });
+
+  it('cannot step over the top or bottom of the globe', () => {
+    expect(stepPlace([0, 1, 0], 'up')).toBeNull();
+    expect(stepPlace([0, -1, 0], 'down')).toBeNull();
+    expect(squareOf(stepPlace([0, 1, 0], 'down')!).row).toBe(7);
   });
 });
 
@@ -311,14 +369,14 @@ describe('the story of a game', () => {
     a.move('peer-b', HERE);
     a.tellScene('peer-b', 'A troll wakes.');
     // More rolls than the log can hold do not push the story out.
-    for (let i = 0; i < 250; i += 1) { clock += 1; a.roll(6, 3); }
+    for (let i = 0; i < 250; i += 1) { clock += 1; a.roll(3, 'up'); }
     expect(a.end()).toBe([
       '🐉 A Roleplay adventure', 'Told by Dragon-Master Asha', 'Long ago.', '⚠️ Danger 73 of 100 for Bo\nA troll wakes.',
       '🎒 Earned along the way\n• Bo: 23 Gold (faced 1 danger)\n• Cy: nothing this time',
     ].join('\n\n'));
     expect(a.end()).toBeNull();
     // The next game starts empty, but for an opening told since, however far the log has moved on.
-    for (let i = 0; i < 250; i += 1) { clock += 1; a.roll(6, 3); }
+    for (let i = 0; i < 250; i += 1) { clock += 1; a.roll(3, 'up'); }
     clock += 1;
     a.narrate('A new day.');
     a.start();

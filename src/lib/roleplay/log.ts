@@ -1,9 +1,12 @@
 /** Lines of the room's log: rolls, finds, the story, and what the Dragon-Master did with the game. */
 import { isDie, type Die } from './dice';
-import { readFind, type Find } from './squares';
+import { isDirection, readFind, type Direction, type Find } from './squares';
 
 export type NewEntry =
-  | { kind: 'roll'; sides: Die; value: number }
+  /** `toward` is the way the roller hopes to step. */
+  | { kind: 'roll'; sides: Die; value: number; toward?: Direction }
+  /** The Dragon-Master's choice after a roll that left it to them. */
+  | { kind: 'ruling'; who: string; moved: boolean }
   | { kind: 'story'; text: string }
   /** The Dragon-Master's scene for a danger somebody walked into. */
   | { kind: 'scene'; text: string; level: number; who: string }
@@ -32,7 +35,9 @@ export function readEntry(raw: unknown, from: string, now: number): LogEntry | n
   switch (e.kind) {
     case 'roll':
       return isDie(e.sides) && Number.isInteger(e.value) && (e.value as number) >= 1 && (e.value as number) <= e.sides
-        ? { ...base, kind: 'roll', sides: e.sides, value: e.value as number } : null;
+        ? { ...base, kind: 'roll', sides: e.sides, value: e.value as number, ...(isDirection(e.toward) ? { toward: e.toward } : {}) } : null;
+    case 'ruling':
+      return who && typeof e.moved === 'boolean' ? { ...base, kind: 'ruling', who, moved: e.moved } : null;
     case 'story': {
       const text = readText(e.text, MAX_STORY_LENGTH);
       return text ? { ...base, kind: 'story', text } : null;

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { LogEntry } from '@/lib/roleplay/log';
 import { dangerText } from '@/lib/roleplay/savedGame';
+import { ARROWS } from '@/lib/roleplay/squares';
 import { findText } from './entryText';
 
 const DEEDS = { start: 'started the game', end: 'ended the game', save: 'saved the game', resume: 'continued a saved game' } as const;
@@ -32,8 +33,9 @@ export function RoomLog({ log, selfId }: { log: readonly LogEntry[]; selfId: str
           return (
             <p key={e.id}>
               <span className="font-medium">{who}</span> rolled{' '}
-              <span className={`font-semibold tabular-nums ${e.value === e.sides ? 'text-gold' : 'text-accent'}`}>{e.value}</span>{' '}
-              <span className="text-foreground/60">on d{e.sides}</span>
+              <span className={`font-semibold tabular-nums ${e.value === e.sides ? 'text-gold' : 'text-accent'}`}>{e.value}</span>
+              {e.toward && <span aria-label={`toward ${e.toward}`}> {ARROWS[e.toward]}</span>}
+              {e.sides !== 20 && <span className="text-foreground/60"> on d{e.sides}</span>}
             </p>
           );
         }
@@ -60,6 +62,9 @@ export function RoomLog({ log, selfId }: { log: readonly LogEntry[]; selfId: str
               {e.found === 'danger' && '⚠️ '}{findText(e, selfId)}
             </p>
           );
+        }
+        if (e.kind === 'ruling') {
+          return <p key={e.id}><span className="font-medium">{who}</span> {e.moved ? `let ${e.who} move` : `kept ${e.who} in place`}</p>;
         }
         return <p key={e.id} className="text-gold">{who} {DEEDS[e.kind]}</p>;
       })}

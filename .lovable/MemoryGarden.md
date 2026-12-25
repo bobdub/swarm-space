@@ -2196,7 +2196,15 @@ Before tending: the caretaker asked that the board answer when a piece is set do
 
 After tending: every new square rolls twice, and what is found walks into the player's bag by itself. A danger glows red until the Dragon-Master has told it and the piece moves on. A saved game rests in every player's browser, and an ended one becomes a post. Boundary, stated plainly: this was played between two browsers on one machine, one of them phone sized, not between living devices; and someone who returns on another device starts without their earlier finds.
 
+## December 25, 2026 — Asking before pouring
+Before tending: the caretaker saw the Brain pour its villagers and buildings into a browser that had already asked for a pause, and asked for a way to find what weighs most. This reflection was written after the work, not before it. No field measurement was taken.
+
+After tending: the Brain now waits its turn, and listens to its own struggling frames while it does. A test in Settings lifts five loads one at a time and says which was heavy, then offers a gentler order and leaves the choice with the person. Boundary, stated plainly: this was tried in one headless browser drawing without a graphics card, with nobody connected; a real computer will give other numbers, and after twenty seconds the world arrives whether the browser is calm or not.
+
+## December 25, 2026 — One die, four ways
+Before tending: the caretaker asked for a single die that looks like a die, four arrows to say where one hopes to go, and a ten that leaves the choice to the Dragon-Master.
+
 ## December 25, 2026 — A guide left by the door
 Before tending: the caretaker asked for Matt Pocock's setup guide to be kept in the garden itself. This reflection was written after the guide was placed, not before it. No field measurement was taken.
 
-After tending: the guide rests in `.claude/skills/`, unread by the app and untouched from how its author wrote it. Boundary, stated plainly: it has only been set down; nobody has followed it here yet, so no tracker, labels or glossary have been chosen.
+After tending: the guide rests in `.claude/skills/`, unread by the app and untouched from how its author wrote it. The caretaker then followed it: tasks will live in GitHub Issues under five plain labels, and one glossary will serve the whole garden. Boundary, stated plainly: these are only written choices; no issue has been sorted by them, and the glossary has not been started.

@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { MAX_STORY_LENGTH } from '@/lib/roleplay/log';
 import type { Phase } from '@/lib/roleplay/roleplayTable';
 import { dangerText, type SavedGame } from '@/lib/roleplay/savedGame';
+import type { Direction } from '@/lib/roleplay/squares';
 import { SavedGamesDialog } from './SavedGamesDialog';
 
 interface Props {
@@ -20,6 +21,9 @@ interface Props {
   /** Dangers waiting for their scene, by the player who stands in them. */
   dangers: Array<{ id: string; who: string; level: number }>;
   saves: readonly SavedGame[];
+  /** Players who rolled a 10 and wait to hear whether they move. */
+  asks: Array<{ id: string; who: string; toward: Direction }>;
+  onRule: (playerId: string, moves: boolean) => void;
   onClaim: () => void;
   onStart: () => void;
   onEnd: () => void;
@@ -32,7 +36,7 @@ interface Props {
 
 /** Under the board: the Dragon-Master's controls, or the empty seat for anyone to take. */
 export function DragonMasterBar({
-  isDm, seatFree, phase, canPost, dangers, saves, onClaim, onStart, onEnd, onSave, onResume, onNarrate, onScene, onPassDanger,
+  isDm, seatFree, phase, canPost, dangers, saves, asks, onRule, onClaim, onStart, onEnd, onSave, onResume, onNarrate, onScene, onPassDanger,
 }: Props) {
   const [story, setStory] = useState('');
   const [choosing, setChoosing] = useState(false);
@@ -45,6 +49,7 @@ export function DragonMasterBar({
     ) : null;
   }
   const danger = dangers[0];
+  const ask = asks[0];
   const tell = () => {
     if (!story.trim()) return;
     if (danger) onScene(danger.id, story);
@@ -54,6 +59,13 @@ export function DragonMasterBar({
   const open = saves.filter((s) => !s.over);
   return (
     <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); tell(); }}>
+      {ask && (
+        <div role="status" className="flex items-center gap-2 rounded-lg bg-accent/15 px-3 py-1 text-sm">
+          <span className="min-w-0 flex-1">{ask.who} rolled 10. Move {ask.toward}?{asks.length > 1 ? ` (${asks.length - 1} more waiting)` : ''}</span>
+          <Button type="button" size="sm" variant="ghost" onClick={() => onRule(ask.id, false)}>Stay</Button>
+          <Button type="button" size="sm" onClick={() => onRule(ask.id, true)}>Move</Button>
+        </div>
+      )}
       {danger && (
         <div role="status" className="flex items-center gap-2 rounded-lg bg-destructive/15 px-3 py-1 text-sm">
           <TriangleAlert className="h-4 w-4 shrink-0 text-destructive" />

@@ -5,7 +5,7 @@
  * and the second says how much of it (or how dangerous it is).
  */
 import { rollUpTo } from './dice';
-import type { Place } from './globe';
+import { toPlace, type Place } from './globe';
 
 /** The board's lines are drawn from these, so a square is what the players see. */
 export const SQUARE_ROWS = 9;
@@ -23,6 +23,32 @@ export function squareOf([x, y, z]: Place): Square {
 }
 
 export const sameSquare = (a: Square, b: Square): boolean => a.row === b.row && a.column === b.column;
+
+/** The ways a piece can step, as seen on the upright hologram. */
+export const DIRECTIONS = ['up', 'down', 'left', 'right'] as const;
+export type Direction = (typeof DIRECTIONS)[number];
+export const ARROWS: Record<Direction, string> = { up: '↑', down: '↓', left: '←', right: '→' };
+
+export const isDirection = (value: unknown): value is Direction => DIRECTIONS.includes(value as Direction);
+
+/**
+ * Where a piece stands one square over. Left and right go round the globe; up
+ * and down stop at the top and bottom rows, and give null there.
+ */
+export function stepPlace(place: Place, toward: Direction): Place | null {
+  const [x, y, z] = place;
+  const from = squareOf(place);
+  const row = from.row + (toward === 'up' ? 1 : toward === 'down' ? -1 : 0);
+  if (row < 0 || row >= SQUARE_ROWS) return null;
+  const column = (from.column + (toward === 'right' ? 1 : toward === 'left' ? -1 : 0) + SQUARE_COLUMNS) % SQUARE_COLUMNS;
+  // Kept where it stood within its square, but clear of the lines.
+  const within = (n: number) => Math.max(0.2, Math.min(0.8, n));
+  const up = within((Math.asin(Math.max(-1, Math.min(1, y))) / Math.PI + 0.5) * SQUARE_ROWS - from.row);
+  const along = within(((Math.atan2(x, z) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * SQUARE_COLUMNS - from.column);
+  const lat = ((row + up) / SQUARE_ROWS - 0.5) * Math.PI;
+  const lon = ((column + along) / SQUARE_COLUMNS) * Math.PI * 2;
+  return toPlace(Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon));
+}
 
 export function readSquare(raw: unknown): Square | null {
   const { row, column } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;

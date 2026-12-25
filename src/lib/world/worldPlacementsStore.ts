@@ -80,6 +80,8 @@ const listeners = new Set<Listener>();
 const records = new Map<string, PlacementRecord>();
 const tombstones = new Map<string, PlacementTombstone>();
 let storageHydrated = false;
+/** True once everything saved on this device has been read into memory. */
+let storageLoaded = false;
 let channel: BroadcastChannel | null = null;
 let gossipBridge: ((rec: PlacementRecord) => void) | null = null;
 let deleteGossipBridge: ((tomb: PlacementTombstone) => void) | null = null;
@@ -192,6 +194,8 @@ function writeSnapshot(): void {
   if (typeof localStorage === 'undefined') return;
   try {
     const snap = [...records.values()].filter((rec) => rec._origin === 'local');
+    // Placing something before the saved world is read must not drop the rest of it.
+    if (!storageLoaded) snap.push(...readSnapshot().filter((rec) => !records.has(rec.placementId) && !tombstones.has(rec.placementId)));
     if (snap.length === 0) {
       localStorage.removeItem(SNAPSHOT_KEY);
       return;
@@ -229,6 +233,7 @@ function writeTombSnapshot(): void {
   try {
     pruneTombstones();
     const snap = [...tombstones.values()];
+    if (!storageLoaded) snap.push(...readTombSnapshot().filter((tomb) => !tombstones.has(tomb.placementId)));
     if (snap.length === 0) {
       localStorage.removeItem(TOMB_SNAPSHOT_KEY);
       return;
@@ -485,6 +490,7 @@ export async function hydrateWorldPlacements(): Promise<void> {
       if (isTombstoned(rec)) { void dbDelete(rec.placementId).catch(() => { /* noop */ }); continue; }
       ingest({ ...rec, _origin: rec._origin === 'peer' ? 'peer' : 'local' }, { replay: true });
     }
+    storageLoaded = true;
   } else {
     for (const rec of records.values()) {
       if (scopeOf(rec) === activeUniverse) replayPlacement(rec, { force: true });
@@ -886,6 +892,7 @@ export function _resetWorldPlacementsForTest(): void {
   tombstones.clear();
   listeners.clear();
   storageHydrated = false;
+  storageLoaded = false;
   if (channel) { try { channel.close(); } catch { /* noop */ } channel = null; }
   gossipBridge = null;
   deleteGossipBridge = null;
