@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 import { useAuthReady } from '@/hooks/useAuthReady';
 import { useP2PContext } from '@/contexts/P2PContext';
 import { dialBrainInviteFirst, resolveInviteLocation, getBrainInviteState, markBrainInviteSynced, prepareBrainInvite, subscribeBrainInvite, updateBrainInviteConnection } from '@/lib/p2p/brainInvite';
+import { ROLEPLAY_PATH } from '@/lib/roleplay/roleplayPath';
 import { isGuestUser } from '@/lib/preview/guestAccess';
 import { useNetworkChatOpen } from '@/lib/chat/networkChatStore';
 
@@ -24,7 +25,8 @@ export function BrainInviteConnection() {
   // Opening Chat from the main menu needs a running node just as much: the
   // network chat reaches connected peers wherever each of them is.
   const chatOpen = useNetworkChatOpen();
-  const wantsNode = inBrain || chatOpen;
+  // The roleplay room is found through the node too, so it warms up during character setup.
+  const wantsNode = inBrain || chatOpen || pathname === ROLEPLAY_PATH;
   // Only once per page load: if the guest later turns networking off, that
   // choice stands until they reload.
   useEffect(() => {

@@ -1,0 +1,48 @@
+import { useEffect, useRef } from 'react';
+import type { LogEntry } from '@/lib/roleplay/roleplayTable';
+
+/** Everyone's rolls and the Dragon-Master's story, oldest first. */
+export function RoomLog({ log, selfId }: { log: readonly LogEntry[]; selfId: string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  useEffect(() => {
+    if (box.current && follow.current) box.current.scrollTop = box.current.scrollHeight;
+  }, [log]);
+
+  return (
+    <div
+      ref={box}
+      role="log"
+      aria-label="Room log"
+      tabIndex={0}
+      className="h-full space-y-2 overflow-y-auto p-3 text-sm"
+      onScroll={(e) => {
+        const el = e.currentTarget;
+        follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
+      }}
+    >
+      {log.length === 0 && <p className="text-foreground/60">Rolls and the story appear here.</p>}
+      {log.map((e) => {
+        const who = e.from === selfId ? 'You' : e.name;
+        if (e.kind === 'roll') {
+          return (
+            <p key={e.id}>
+              <span className="font-medium">{who}</span> rolled{' '}
+              <span className={`font-semibold tabular-nums ${e.value === e.sides ? 'text-gold' : 'text-accent'}`}>{e.value}</span>{' '}
+              <span className="text-foreground/60">on d{e.sides}</span>
+            </p>
+          );
+        }
+        if (e.kind === 'story') {
+          return (
+            <blockquote key={e.id} className="whitespace-pre-wrap break-words rounded-lg bg-gold/10 px-3 py-2">
+              {e.text}
+              <footer className="mt-1 text-xs text-foreground/60">{e.name}</footer>
+            </blockquote>
+          );
+        }
+        return <p key={e.id} className="text-gold">{who} {e.kind === 'start' ? 'started' : 'ended'} the game</p>;
+      })}
+    </div>
+  );
+}

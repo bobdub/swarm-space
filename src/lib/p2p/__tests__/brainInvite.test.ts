@@ -16,6 +16,12 @@ describe('Brain invite rules', () => {
     expect(parseBrainInvite('/brain/join', '#%')).toBeNull();
     expect(parseBrainInvite('/brain/join', '#https://example.com')).toBeNull();
   });
+  it('treats /roleplay as an invite only when a link names a peer', async () => {
+    const { canonicalInviteHref, resolveInviteLocation } = await import('../brainInvite');
+    expect(resolveInviteLocation('/roleplay', '')).toBeNull();
+    expect(resolveInviteLocation('/roleplay', '#peer-host')).toEqual({ path: '/roleplay', peerId: 'peer-host' });
+    expect(canonicalInviteHref('/roleplay', '', '?peer=peer-host')).toBe('/roleplay#peer-host');
+  });
   it('dials the invite host before the general connection flow, only once', async () => {
     const { dialBrainInviteFirst } = await import('../brainInvite');
     const order: string[] = [];

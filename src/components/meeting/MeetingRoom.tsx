@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Link2, Loader2, MessageSquare, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Users, Video, VideoOff, type LucideIcon } from 'lucide-react';
-import { toast } from 'sonner';
+import { MessageSquare, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Users, Video, VideoOff } from 'lucide-react';
 import { AvStage } from '@/components/av/AvStage';
+import { CallControl } from '@/components/av/CallControl';
+import { CopyLinkButton } from '@/components/av/CopyLinkButton';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
 import { useMeetingCall } from '@/hooks/useMeetingCall';
@@ -11,7 +12,6 @@ import {
   hostLiftMute, hostMute, hostReadmit, hostRemove, hostSetAllowUnmute, type MeetingPerson,
 } from '@/lib/meeting/meetingModeration';
 import { meetingUrl, type MeetingAddress } from '@/lib/meeting/meetingRoom';
-import { cn } from '@/lib/utils';
 import { HostStatus } from './MeetingEntry';
 import { MeetingChat, useMeetingMessages } from './MeetingChat';
 import { MeetingPeople, type HostControls, type MeetingMember } from './MeetingPeople';
@@ -84,7 +84,7 @@ function Room({ address, roomId, title, isHost, startWithMic, onLeave, user }: P
     <div className="fixed inset-0 z-20 flex h-[100dvh] flex-col bg-background">
       <header className="flex shrink-0 items-center gap-3 px-3 py-2">
         <h1 className="min-w-0 flex-1 truncate text-base font-semibold">{title}</h1>
-        <CopyLink address={address} />
+        <CopyLinkButton url={meetingUrl(window.location.origin, address)} />
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-2 px-2 md:flex-row">
@@ -107,7 +107,7 @@ function Room({ address, roomId, title, isHost, startWithMic, onLeave, user }: P
       </div>
 
       <footer className="flex shrink-0 items-center justify-center gap-1.5 px-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 sm:gap-2">
-        <Control
+        <CallControl
           icon={call.micOn ? Mic : MicOff}
           text="Mic"
           label={call.hostMuted ? 'Muted by the host' : call.micOn ? 'Mute mic' : 'Turn on mic'}
@@ -116,7 +116,7 @@ function Room({ address, roomId, title, isHost, startWithMic, onLeave, user }: P
           disabled={call.hostMuted}
           onClick={call.toggleMic}
         />
-        <Control
+        <CallControl
           icon={call.cameraOn ? Video : VideoOff}
           text="Video"
           label={call.cameraOn ? 'Turn off camera' : 'Turn on camera'}
@@ -124,7 +124,7 @@ function Room({ address, roomId, title, isHost, startWithMic, onLeave, user }: P
           busy={call.busy === 'camera'}
           onClick={() => void call.toggleCamera()}
         />
-        <Control
+        <CallControl
           icon={call.sharing ? MonitorX : MonitorUp}
           text="Share"
           label={call.sharing ? 'Stop sharing your screen' : 'Share your screen'}
@@ -132,7 +132,7 @@ function Room({ address, roomId, title, isHost, startWithMic, onLeave, user }: P
           busy={call.busy === 'screen'}
           onClick={() => void call.toggleScreen()}
         />
-        <Control
+        <CallControl
           icon={MessageSquare}
           text="Chat"
           label={unread ? `Chat, ${unread} new` : 'Chat'}
@@ -140,7 +140,7 @@ function Room({ address, roomId, title, isHost, startWithMic, onLeave, user }: P
           badge={unread}
           onClick={() => setPanel((p) => (p === 'chat' ? null : 'chat'))}
         />
-        <Control
+        <CallControl
           icon={Users}
           text="People"
           label="People"
@@ -157,61 +157,5 @@ function Room({ address, roomId, title, isHost, startWithMic, onLeave, user }: P
         </Button>
       </footer>
     </div>
-  );
-}
-
-function Control({ icon: Icon, text, label, on, busy = false, disabled = false, badge = 0, onClick }: {
-  icon: LucideIcon;
-  text: string;
-  label: string;
-  on: boolean;
-  busy?: boolean;
-  disabled?: boolean;
-  badge?: number;
-  onClick: () => void;
-}) {
-  return (
-    <Button
-      type="button"
-      variant={on ? 'secondary' : 'outline'}
-      aria-label={label}
-      aria-pressed={on}
-      title={label}
-      disabled={busy || disabled}
-      onClick={onClick}
-      className={cn('relative h-14 w-14 flex-col gap-0.5 rounded-xl px-0 text-[11px] sm:w-16')}
-    >
-      {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Icon className="h-5 w-5" />}
-      {text}
-      {badge > 0 && (
-        <span aria-hidden className="absolute -right-1 -top-1 min-w-5 rounded-full bg-primary px-1 text-center text-[11px] leading-5 text-primary-foreground">
-          {badge > 99 ? '99+' : badge}
-        </span>
-      )}
-    </Button>
-  );
-}
-
-function CopyLink({ address }: { address: MeetingAddress }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 2000);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
-  const copy = async () => {
-    const url = meetingUrl(window.location.origin, address);
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-    } catch {
-      toast('Copy this link to invite people', { description: url, duration: 20_000 });
-    }
-  };
-  return (
-    <Button size="sm" variant="outline" className="shrink-0 gap-2" onClick={() => void copy()}>
-      {copied ? <Check className="h-4 w-4" /> : <Link2 className="h-4 w-4" />}
-      {copied ? 'Link copied' : 'Copy invite link'}
-    </Button>
   );
 }
