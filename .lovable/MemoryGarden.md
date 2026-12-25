@@ -2200,3 +2200,6 @@ After tending: every new square rolls twice, and what is found walks into the pl
 Before tending: the caretaker saw the Brain pour its villagers and buildings into a browser that had already asked for a pause, and asked for a way to find what weighs most. This reflection was written after the work, not before it. No field measurement was taken.
 
 After tending: the Brain now waits its turn, and listens to its own struggling frames while it does. A test in Settings lifts five loads one at a time and says which was heavy, then offers a gentler order and leaves the choice with the person. Boundary, stated plainly: this was tried in one headless browser drawing without a graphics card, with nobody connected; a real computer will give other numbers, and after twenty seconds the world arrives whether the browser is calm or not.
+
+## December 25, 2026 — One die, four ways
+Before tending: the caretaker asked for a single die that looks like a die, four arrows to say where one hopes to go, and a ten that leaves the choice to the Dragon-Master.

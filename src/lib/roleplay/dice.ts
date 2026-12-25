@@ -1,3 +1,4 @@
+/** The table rolls only the d20; the others are still read from older games and apps. */
 export const DICE = [4, 6, 8, 10, 12, 20] as const;
 export type Die = (typeof DICE)[number];
 

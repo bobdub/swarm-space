@@ -15,6 +15,7 @@ import type { Character } from '@/lib/roleplay/character';
 import { publishGamePost } from '@/lib/roleplay/gamePost';
 import { ROLEPLAY_ROOM_ID, roleplayUrl } from '@/lib/roleplay/roleplayPath';
 import type { Phase } from '@/lib/roleplay/roleplayTable';
+import { DIRECTIONS, stepPlace } from '@/lib/roleplay/squares';
 import { cn } from '@/lib/utils';
 import { DicePanel } from './DicePanel';
 import { DragonMasterBar } from './DragonMasterBar';
@@ -89,6 +90,22 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, onLeav
     setFocus({ id });
   };
   const move = useCallback((id: string, place: BoardPiece['place'], done: boolean) => table.move(id, place, done), [table]);
+
+  const myPlace = game?.places[selfPeerId] ?? players.get(selfPeerId)?.spawn;
+  const moving = phase === 'live' && !!dm;
+  const blocked = moving && myPlace ? DIRECTIONS.filter((d) => !stepPlace(myPlace, d)) : [];
+  // Turn the board after our own piece once it has arrived on a new square.
+  const arrival = useMemo(() => [...log].reverse().find((e) => e.kind === 'square' && e.to === selfPeerId)?.id, [log, selfPeerId]);
+  const seenArrival = useRef(arrival);
+  useEffect(() => {
+    if (seenArrival.current === arrival) return;
+    seenArrival.current = arrival;
+    setFocus({ id: selfPeerId });
+  }, [arrival, selfPeerId]);
+  const asks = useMemo(() => Object.entries(game?.asks ?? {}).flatMap(([id, a]) => {
+    const who = players.get(id)?.character.name;
+    return who ? [{ id, who, toward: a.toward }] : [];
+  }), [game, players]);
 
   // Dangers whose scene the Dragon-Master has yet to tell.
   const dangers = useMemo(() => Object.entries(game?.dangers ?? {}).flatMap(([id, d]) => {
@@ -178,6 +195,8 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, onLeav
             canPost={canPost}
             dangers={dangers}
             saves={saves}
+            asks={asks}
+            onRule={(id, moves) => table.rule(id, moves)}
             onStart={() => table.start()}
             onEnd={endGame}
             onSave={() => { if (table.save()) toast.success('Game saved for everyone at the table', { id: 'roleplay-save' }); }}
@@ -189,7 +208,13 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, onLeav
         </section>
 
         <aside className="flex h-[46%] min-h-0 shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-card md:h-auto md:w-80">
-          <DicePanel ownLog={ownLog} onRoll={(sides, value) => table.roll(sides, value)} />
+          <DicePanel
+            ownLog={ownLog}
+            moving={moving}
+            waiting={moving && !!game?.asks[selfPeerId]}
+            blocked={blocked}
+            onRoll={(value, toward) => table.roll(value, toward)}
+          />
           <div role="tablist" aria-label="Log and items" className="flex shrink-0 border-y border-border">
             {(['log', 'items'] as const).map((id) => (
               <button

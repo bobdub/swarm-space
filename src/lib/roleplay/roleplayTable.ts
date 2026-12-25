@@ -12,6 +12,9 @@
  * - A changed record is taken only from the DM it names, or from the DM it
  *   replaces. Someone with no record yet takes whatever the room tells them.
  *
+ * A player's d20 roll names a direction, and the DM's device carries it out:
+ * over 10 the piece steps that way, on 10 the DM chooses, under 10 it stays.
+ *
  * Pieces roll for what a new square holds on the DM's device, and the finds go
  * into the same record. The game's story is a second list, told by the DM and
  * completed from whoever holds more of it. Saved games are copied to everyone
@@ -20,14 +23,14 @@
  * This keeps honest players in step. It does not stop a modified app.
  */
 import { readCharacter, type Character } from './character';
-import { rollUpTo, type Die } from './dice';
+import { rollUpTo } from './dice';
 import { distance, landingPlace, PIECE_GAP, readPlace, type Place } from './globe';
 import { isTale, MAX_STORY_LENGTH, mergeEntries, readEntry, readText, type LogEntry, type NewEntry, type TaleEntry } from './log';
 import {
   gamePostText, joinTales, keepSave, MAX_PEOPLE, MAX_SAVES, newestPage, readPlaces, readSave, readSaves, readShares, readTale, taleMark, talePages, wantsSave,
   type SavedGame, type Shares,
 } from './savedGame';
-import { readFind, readSquare, rollSquare, sameSquare, squareOf, type Find, type Square } from './squares';
+import { isDirection, readFind, readSquare, rollSquare, sameSquare, squareOf, stepPlace, type Direction, type Find, type Square } from './squares';
 
 export type Phase = 'waiting' | 'live' | 'ended';
 
@@ -38,6 +41,9 @@ export interface Danger {
   /** The DM has told its scene, or passed it over. */
   told: boolean;
 }
+
+/** A step waiting for the DM to allow it. */
+export interface Ask { roll: string; toward: Direction }
 
 export interface GameState {
   /** Which game is being played; empty until one starts. */
@@ -56,6 +62,8 @@ export interface GameState {
   /** What each player has found and faced in this game, by peer id. */
   shares: Shares;
   dangers: Record<string, Danger>;
+  /** Who rolled a 10 and waits for the DM, by peer id. */
+  asks: Record<string, Ask>;
 }
 
 export interface Player { character: Character; spawn: Place }
@@ -80,6 +88,8 @@ export interface TablePort {
   roll?(sides: number): number;
 }
 
+/** A roll above this steps by itself; this one exactly is the DM's choice. */
+const CHOICE_ROLL = 10;
 const MAX_LOG = 200;
 /** Own lines handed to a newcomer. */
 const MAX_LOG_SENT = 40;
@@ -99,7 +109,7 @@ function readGame(raw: unknown): GameState | null {
   return {
     id: readText(g.id, 260), term: g.term as number, rev: g.rev as number, dm, since: g.since as number, phase: g.phase,
     endedAt: Number.isFinite(g.endedAt) ? g.endedAt as number : 0,
-    places: readPlaces(g.places), shares: readShares(g.shares), dangers: readDangers(g.dangers),
+    places: readPlaces(g.places), shares: readShares(g.shares), dangers: readDangers(g.dangers), asks: readAsks(g.asks),
   };
 }
 
@@ -111,6 +121,19 @@ function readDangers(raw: unknown): Record<string, Danger> {
     return level && square ? [[id, { level, square, told: d.told === true }]] : [];
   }));
 }
+
+function readAsks(raw: unknown): Record<string, Ask> {
+  return Object.fromEntries(Object.entries(raw && typeof raw === 'object' ? raw : {}).slice(0, MAX_PEOPLE).flatMap(([id, value]) => {
+    const a = (value ?? {}) as Record<string, unknown>;
+    const roll = readText(a.roll, 260);
+    return roll && isDirection(a.toward) ? [[id, { roll, toward: a.toward }]] : [];
+  }));
+}
+
+const without = <T,>(record: Record<string, T>, key: string): Record<string, T> => {
+  const { [key]: _gone, ...others } = record;
+  return others;
+};
 
 function isNewer(next: GameState, held: GameState): boolean {
   if (next.term !== held.term) return next.term > held.term;
@@ -213,7 +236,10 @@ export class RoleplayTable {
       const entry = readEntry(message.entry, from, this.port.now());
       // Rolls are anyone's; only the DM starts, ends and tells the story.
       if (!entry || (entry.kind !== 'roll' && this.view.game && this.view.game.dm !== from)) return;
+      const heard = this.view.log.some((e) => e.id === entry.id);
       this.addToLog([entry]);
+      // Only a roll arriving now moves a piece, never one repeated from someone's history.
+      if (!heard && entry.kind === 'roll' && this.isDm()) this.follow(from, entry);
       if (isTale(entry) && this.view.game?.dm === from) this.addToTale([entry]);
     } else if (message.t === 'tale') this.receiveTale(from, message);
     else if (message.t === 'want') this.sendSave(this.view.saves.find((s) => s.id === message.id), from);
@@ -329,7 +355,7 @@ export class RoleplayTable {
     if (log !== this.view.log) this.set({ log: log.slice(-MAX_LOG) });
   }
 
-  private write(entry: NewEntry): void {
+  private write(entry: NewEntry): LogEntry {
     const at = this.port.now();
     this.seq += 1;
     const full: LogEntry = {
@@ -342,6 +368,7 @@ export class RoleplayTable {
     this.addToLog([full]);
     if (isTale(full)) this.addToTale([full]);
     this.port.broadcast({ t: 'log', entry: full });
+    return full;
   }
 
   // ── Playing ──────────────────────────────────────────────────────────
@@ -350,7 +377,35 @@ export class RoleplayTable {
     return this.view.game?.places[peerId] ?? this.view.players.get(peerId)?.spawn ?? null;
   }
 
-  roll(sides: Die, value: number): void { this.write({ kind: 'roll', sides, value }); }
+  /** Tell the room a d20 roll; the DM's device moves the piece by it. */
+  roll(value: number, toward: Direction): void {
+    const entry = this.write({ kind: 'roll', sides: 20, value, toward });
+    if (entry.kind === 'roll' && this.isDm()) this.follow(this.selfId, entry);
+  }
+
+  private follow(peerId: string, roll: Extract<LogEntry, { kind: 'roll' }>): void {
+    const { game, players } = this.view;
+    // A piece in the DM's hand stays there.
+    if (game?.phase !== 'live' || !players.has(peerId) || roll.sides !== 20 || !roll.toward || this.liftedFrom.has(peerId)) return;
+    const next = stepPlace(this.placeOf(peerId)!, roll.toward);
+    const asks = without(game.asks, peerId);
+    if (next && roll.value > CHOICE_ROLL) this.step(peerId, next, asks);
+    else if (next && roll.value === CHOICE_ROLL) this.change({ asks: { ...asks, [peerId]: { roll: roll.id, toward: roll.toward } } });
+    else if (game.asks[peerId]) this.change({ asks });
+  }
+
+  /** The DM's answer to a 10: the piece steps the way it asked, or stays. */
+  rule(peerId: string, moves: boolean): void {
+    const { game, players } = this.view;
+    const ask = game?.asks[peerId];
+    const who = players.get(peerId)?.character.name;
+    if (!ask || !who || !this.isDm()) return;
+    const next = moves ? stepPlace(this.placeOf(peerId)!, ask.toward) : null;
+    const asks = without(game.asks, peerId);
+    this.write({ kind: 'ruling', who, moved: !!next });
+    if (next) this.step(peerId, next, asks);
+    else this.change({ asks });
+  }
 
   /** Take the DM's seat while nobody in the room holds it. */
   claimDm(): boolean {
@@ -367,7 +422,7 @@ export class RoleplayTable {
     const held = this.view.game;
     this.liftedFrom.clear();
     this.setGame({
-      id: '', phase: 'waiting', endedAt: 0, places: {}, shares: {}, dangers: {}, ...held,
+      id: '', phase: 'waiting', endedAt: 0, places: {}, shares: {}, dangers: {}, asks: {}, ...held,
       term: (held?.term ?? 0) + 1, rev: 0, dm, since: this.port.now(),
     });
   }
@@ -387,7 +442,7 @@ export class RoleplayTable {
     if (!held || !this.isDm() || held.phase === 'live') return;
     // An opening told since the last game ended belongs to the new one.
     if (held.phase === 'ended') this.set({ tale: this.view.tale.filter((e) => e.at > held.endedAt) });
-    this.change({ id: `${this.selfId}:${this.port.now().toString(36)}`, phase: 'live', shares: {}, dangers: {} });
+    this.change({ id: `${this.selfId}:${this.port.now().toString(36)}`, phase: 'live', shares: {}, dangers: {}, asks: {} });
     this.write({ kind: 'start' });
   }
 
@@ -396,7 +451,7 @@ export class RoleplayTable {
     const { game, tale, saves } = this.view;
     if (!this.isDm() || game?.phase !== 'live') return null;
     const post = gamePostText(this.ownName(), tale, this.everyone());
-    this.change({ phase: 'ended', endedAt: this.port.now(), dangers: {} });
+    this.change({ phase: 'ended', endedAt: this.port.now(), dangers: {}, asks: {} });
     this.write({ kind: 'end' });
     // A finished game cannot be continued: its save is replaced by a note saying so.
     if (saves.some((s) => s.id === game.id)) {
@@ -426,7 +481,7 @@ export class RoleplayTable {
     if (!save || !this.isDm() || !game || game.phase === 'live') return false;
     this.liftedFrom.clear();
     if (game.phase === 'ended') this.set({ tale: [] });
-    this.change({ id, phase: 'live', places: { ...game.places, ...save.places }, shares: save.shares, dangers: {} });
+    this.change({ id, phase: 'live', places: { ...game.places, ...save.places }, shares: save.shares, dangers: {}, asks: {} });
     this.addToTale(save.tale);
     for (const tale of talePages(save.tale)) this.port.broadcast({ t: 'tale', id, tale });
     this.write({ kind: 'resume' });
@@ -487,21 +542,35 @@ export class RoleplayTable {
     const now = this.port.now();
     const send = done || now - this.lastDragSent >= DRAG_SEND_MS;
     if (send) this.lastDragSent = now;
-    // Places of people who left are kept for their return, up to the limit.
-    const { [peerId]: _old, ...others } = game.places;
-    const kept = Object.entries(others).slice(-(MAX_PEOPLE - 1));
-    const places = { ...Object.fromEntries(kept), [peerId]: place };
+    const places = this.placesWith(peerId, place);
     if (!done) {
       this.liftedFrom.set(peerId, from);
       this.change({ places }, send);
       return;
     }
     this.liftedFrom.delete(peerId);
-    const square = squareOf(place);
-    if (game.phase !== 'live' || sameSquare(from, square)) { this.change({ places }); return; }
+    // Carried to another square, the DM has answered whatever the piece was asking.
+    this.setDown(peerId, from, places, sameSquare(from, squareOf(place)) ? game.asks : without(game.asks, peerId));
+  }
+
+  /** Move a piece where a roll takes it. */
+  private step(peerId: string, place: Place, asks: GameState['asks']): void {
+    this.setDown(peerId, squareOf(this.placeOf(peerId)!), this.placesWith(peerId, place), asks);
+  }
+
+  /** Places of people who left are kept for their return, up to the limit. */
+  private placesWith(peerId: string, place: Place): GameState['places'] {
+    const kept = Object.entries(without(this.view.game!.places, peerId)).slice(-(MAX_PEOPLE - 1));
+    return { ...Object.fromEntries(kept), [peerId]: place };
+  }
+
+  /** Record a piece at rest; on a new square of a running game it rolls for what is there. */
+  private setDown(peerId: string, from: Square, places: GameState['places'], asks: GameState['asks']): void {
+    const square = squareOf(places[peerId]);
+    if (this.view.game!.phase !== 'live' || sameSquare(from, square)) { this.change({ places, asks }); return; }
     const find = rollSquare(this.port.roll ?? rollUpTo);
-    this.change({ places, ...this.afterFind(peerId, square, find) });
-    this.write({ kind: 'square', to: peerId, who: players.get(peerId)!.character.name, ...find });
+    this.change({ places, asks, ...this.afterFind(peerId, square, find) });
+    this.write({ kind: 'square', to: peerId, who: this.view.players.get(peerId)!.character.name, ...find });
   }
 
   /** The record once a player has entered `square` and found this there. */
