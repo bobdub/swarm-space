@@ -21,6 +21,7 @@ import { MiniMapHUD } from '@/components/brain/MiniMapHUD';
 import { BuilderActivator } from '@/components/brain/builder/BuilderActivator';
 import { BuilderInventory } from '@/components/brain/builder/BuilderInventory';
 import { PendingBuildsLayer } from '@/components/brain/builder/PendingBuildsLayer';
+import { TokenDropsLayer } from '@/components/brain/world/TokenDropsLayer';
 import { WorldDropsLayer } from '@/components/brain/world/WorldDropsLayer';
 import {
   getCameraView,
@@ -867,8 +868,8 @@ function EarthPoseTicker() {
 // why the Brain ran slower the more connected it was. These layers take no
 // props that change with mesh traffic, so memo keeps them out of it; each
 // still updates itself from its own stores and frame loop.
-const WorldBackdrop = memo(function WorldBackdrop({ selfId, onBuilt }: {
-  selfId: string | null; onBuilt: (record: PlacementRecord) => void;
+const WorldBackdrop = memo(function WorldBackdrop({ selfId, projectId, onBuilt }: {
+  selfId: string | null; projectId: string | null; onBuilt: (record: PlacementRecord) => void;
 }) {
   return (
     <>
@@ -893,6 +894,7 @@ const WorldBackdrop = memo(function WorldBackdrop({ selfId, onBuilt }: {
   <AssetCaster selfId={selfId || undefined} />
   <PendingBuildsLayer selfId={selfId || undefined} onBuilt={onBuilt} />
   <WorldDropsLayer selfId={selfId || undefined} />
+  {!projectId && <TokenDropsLayer selfId={selfId || undefined} />}
   <WorldToolTargetsLayer />
   <SpeciesClickLayer />
   <ToolSwingFX />
@@ -3009,7 +3011,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         <color attach="background" args={['#05060f']} />
         {/* Long, soft fog so distant galaxy fades but nearby ground reads crisp */}
         <fog attach="fog" args={['#05060f', 80, WORLD_SIZE * 1.5]} />
-        <WorldBackdrop selfId={selfId} onBuilt={handleBuilt} />
+        <WorldBackdrop selfId={selfId} projectId={projectId ?? null} onBuilt={handleBuilt} />
         <UserPlacementsLayer
           selfId={selfId}
           selectedPlacementId={builder.selectedBlockId}
@@ -3099,7 +3101,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           {/* Look-drag and movement stay live in Builder Mode — the ghost
               rides in front of you while you walk it into place. */}
           <DesktopLookOverlay />
-          {!builder.pendingPlot && <DesktopJoystick />}
+          {!builder.pendingPlot && !inventoryOpen && <DesktopJoystick />}
         </>
       )}
 
@@ -3248,15 +3250,16 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       {/* Compass + Mini-Map (always available once spawned) */}
       {ready && selfId && !isBuilding && (
         <>
-          <CompassHUD selfId={selfId} atWheel={!!crewRole || flying} onOpenMap={() => setMapOpen((v) => !v)} />
+          {!inventoryOpen && <CompassHUD selfId={selfId} atWheel={!!crewRole || flying} onOpenMap={() => setMapOpen((v) => !v)} />}
           {mapOpen && <MiniMapHUD selfId={selfId} onClose={() => setMapOpen(false)} />}
-          {/* Run / Flash pill — taps trigger sprint, also reflects Shift / RT. */}
-          {!crewRole && !flying && <RunPill
+          {/* Run / Flash pill — taps trigger sprint, also reflects Shift / RT.
+              These sit over the build panel's tabs, so they go while it is open. */}
+          {!crewRole && !flying && !inventoryOpen && <RunPill
             mobile={isMobile}
             onPress={() => { tryStartRun(performance.now()); forceRunRender((n) => (n + 1) & 0xfff); }}
           />}
           {/* Jump (Space) and the boat's hold-to-board / climb-aboard ring. */}
-          {!crewRole && !flying && !onRope && <JumpButton selfId={selfId} mobile={isMobile} />}
+          {!crewRole && !flying && !onRope && !inventoryOpen && <JumpButton selfId={selfId} mobile={isMobile} />}
           {!crewRole && !flying && <ClimbOutButton selfId={selfId} mobile={isMobile} />}
           <BoatHoldButton selfId={selfId} mobile={isMobile} />
           {raven.enabled && <RavenHud toVillage={toVillage} host={raven} mobile={isMobile} />}

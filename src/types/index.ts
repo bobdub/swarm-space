@@ -50,6 +50,7 @@ export interface Notification {
     | "credits_received"
     | "badge_unlocked"
     | "wallet_deposit"
+    | "bounty"
     | "moderation"
     | "app_update"
     | "system";

@@ -24,7 +24,7 @@ export const ROAR_PEAK_GAIN = 0.3;
 /** Kinds that roar: something another person did for or to this person. */
 export const ROAR_TYPES: ReadonlySet<Notification['type']> = new Set<Notification['type']>([
   'reaction', 'comment', 'mention', 'follow', 'entanglement',
-  'credits_received', 'wallet_deposit', 'badge_unlocked',
+  'credits_received', 'wallet_deposit', 'badge_unlocked', 'bounty',
 ]);
 
 /** Kinds that play the hoard rumble in place of the roar: money arriving. */

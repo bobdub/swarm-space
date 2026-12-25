@@ -19,6 +19,8 @@ import {
 } from "@/lib/blockchain/creatorVault";
 import { getSwarmBalance } from "@/lib/blockchain/token";
 import { getProfileTokenHolding } from "@/lib/blockchain/profileTokenBalance";
+import { CreatorAirdrop } from "@/components/profile/CreatorAirdrop";
+import { CreatorBounties } from "@/components/profile/CreatorBounties";
 import { useToast } from "@/hooks/use-toast";
 
 interface Props {
@@ -174,6 +176,7 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
     );
   }
 
+  const rewards = { ownerId: token.userId, token, isCreator, viewerId, held: heldTokens, marketClosed: isClosed };
   const v = vault;
   const canSell = backing.backed && heldTokens > 0 && ((v?.buybackReserve ?? 0) > 0 || (v?.stabilityFloor ?? 0) > 0);
 
@@ -225,6 +228,9 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
           </div>
         </div>
       </div>
+
+      <CreatorAirdrop {...rewards} />
+      <CreatorBounties {...rewards} />
 
       {/* Stats */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

@@ -1,0 +1,54 @@
+# Bounties, airdrops and token drops
+
+Three ways to give tokens away. All of them lock the tokens first, and all of
+them need an open peer connection, for making one and for claiming from one.
+
+| | Where | Who makes it | How it ends |
+| --- | --- | --- | --- |
+| **Bounty** | Creator's market page, **Claim Bounties** | The token's creator, up to 10 open at once | Every place is paid, or it is cancelled |
+| **Airdrop** | Banner on the same page | The token's creator, one at a time | Every place is taken, or its game-days pass (7 game-days is about 1 real day) |
+| **Drop** | Builder panel, **Drops** tab, in the Main Brain | Anyone signed in, up to 20 lying about | The first player to click it keeps it |
+
+What is left of a bounty or an airdrop goes back when its creator presses
+**Reclaim**. An airdrop cannot be stopped early. The owner of a drop can take it
+back from the Drops tab until somebody finds it.
+
+## Where the tokens wait
+
+Each one has a **hold**: a new account with a key of its own. Locking, paying,
+claiming and reclaiming are ordinary signed `wallet_tip` transfers to and from
+it, marked with `holdStep` and `holdRef`. The ledger's own rules therefore do
+the work: a hold cannot pay out more than it holds, and a second payment to the
+same person has the same id as the first. Nothing about blocks changed, so
+older releases accept these transfers.
+
+- A **bounty's** and an **airdrop's** key is sealed to the creator's identity
+  key inside the record. Only the creator can pay from it, on any device they
+  sign in on. So airdrop claims are paid while the creator's app is open,
+  unlocked and connected; a claim made while they are away waits.
+- A **drop's** key is in the record in clear, because the finder signs the one
+  transfer that empties it. If two players take it at once, the block decides:
+  the other is told, and their claim is let go. A creator token found this way
+  joins the finder's holdings once a block holds the claim.
+
+## Records
+
+`src/lib/tokenHolds/` keeps them apart from the world's placed objects, in the
+IndexedDB database `swarm-token-holds`. Each is signed with its maker's identity
+key, and its id is the hash of what it says. Nothing is shown until its lock is
+on the ledger. They travel on the mesh channel `token-holds`; a peer who
+connects asks for the ones it lacks.
+
+## Limits
+
+- Credits cannot be dropped: they have no shared ledger to lock them in.
+- A bounty note is not private. Every peer who syncs the bounty can read it.
+- The 5 m reach of a drop is checked by the finder's own app. A changed app
+  could take a drop from further off, though never twice.
+- A creator can always open their own hold with a changed app, as they can
+  their own wallet. The lock keeps the tokens from being spent by mistake, and
+  every move out of it is on the ledger.
+- Accounts cannot be merged while they have tokens locked, or while a drop they
+  picked up or took back still waits for a block. An airdrop claim or bounty
+  submission not yet paid does not stop a merge, and would be paid to the old
+  account.

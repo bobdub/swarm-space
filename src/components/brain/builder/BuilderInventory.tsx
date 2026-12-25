@@ -16,6 +16,7 @@
  * `type="button"`.
  */
 import { useEffect, useMemo, useState } from 'react';
+import * as ScrollArea from '@radix-ui/react-scroll-area';
 import { X, Hammer, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -41,6 +42,7 @@ import { isOnlinePlay, subscribePlayMode } from '@/lib/world/playMode';
 import { COOKABLE_FOODS, cookedTotals } from '@/lib/world/cooking';
 import { EatButton } from '@/components/brain/life/EatButton';
 import { BuilderDiscoveredPanel } from '@/components/brain/builder/BuilderDiscoveredPanel';
+import { BuilderDropsPanel } from '@/components/brain/builder/BuilderDropsPanel';
 import { BuilderMarketPanel } from '@/components/brain/builder/BuilderMarketPanel';
 import { BuilderOptionsPanel } from '@/components/brain/builder/BuilderOptionsPanel';
 import { ToolPurchaseCard } from '@/components/brain/builder/ToolPurchaseCard';
@@ -80,6 +82,8 @@ export const INVENTORY_SECTIONS: InventorySection[] = [
   { id: 'discovered', label: 'Discovered', sources: [] },
   // Land for sale, and what land is worth.
   { id: 'market', label: 'Market', sources: [] },
+  // Tokens from your wallet, left in the world for whoever finds them.
+  { id: 'drops', label: 'Drops', sources: [] },
   { id: 'options', label: 'Options', sources: [] },
 ];
 
@@ -321,30 +325,34 @@ export function BuilderInventory({
 
         <div className="flex min-h-0 flex-1">
           {/* Sections */}
-          <div
-            role="tablist"
-            aria-label="Inventory sections"
-            className="flex w-[132px] shrink-0 flex-col gap-1 border-r border-border/40 p-2"
-          >
-            {INVENTORY_SECTIONS.filter((s) => s.id !== 'apps' || projectId).map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                role="tab"
-                aria-selected={s.id === section.id}
-                data-testid={`inventory-section-${s.id}`}
-                onClick={() => setSectionId(s.id)}
-                className={[
-                  'rounded-lg px-2.5 py-2 text-left text-[12px] transition-colors',
-                  s.id === section.id
-                    ? 'bg-primary/20 font-semibold text-primary'
-                    : 'text-muted-foreground hover:bg-muted/50',
-                ].join(' ')}
-              >
-                {s.label}
-              </button>
-            ))}
-          </div>
+          <ScrollArea.Root type="always" className="relative w-[132px] shrink-0 overflow-hidden border-r border-border/40">
+            <ScrollArea.Viewport data-testid="inventory-rail" className="h-full w-full overscroll-contain">
+              <div role="tablist" aria-label="Inventory sections" aria-orientation="vertical" className="flex flex-col gap-1 p-2 pr-3.5">
+                {INVENTORY_SECTIONS.filter((s) => s.id !== 'apps' || projectId).map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={s.id === section.id}
+                    data-testid={`inventory-section-${s.id}`}
+                    onClick={() => setSectionId(s.id)}
+                    className={[
+                      'shrink-0 rounded-lg px-2.5 py-2 text-left text-[12px] transition-colors',
+                      s.id === section.id
+                        ? 'bg-primary/20 font-semibold text-primary'
+                        : 'text-muted-foreground hover:bg-muted/50',
+                    ].join(' ')}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+            </ScrollArea.Viewport>
+            {/* Drawn by the page, so phones that hide their own scrollbars show it too. */}
+            <ScrollArea.Scrollbar orientation="vertical" className="flex w-2.5 touch-none select-none bg-muted/40 p-0.5">
+              <ScrollArea.Thumb className="relative flex-1 rounded-full bg-primary/70" />
+            </ScrollArea.Scrollbar>
+          </ScrollArea.Root>
 
           {/* Tiles */}
           <div className="min-h-0 flex-1 overflow-y-auto p-3">
@@ -354,6 +362,8 @@ export function BuilderInventory({
               <BuilderDiscoveredPanel selfId={selfId} />
             ) : section.id === 'market' ? (
               <BuilderMarketPanel selfId={selfId} />
+            ) : section.id === 'drops' ? (
+              <BuilderDropsPanel selfId={selfId} projectId={projectId} />
             ) : section.id === 'apps' && projectId ? (
               <ProjectAppStore projectId={projectId} openAppId={openAppId} onOpenApp={setOpenAppId} />
             ) : section.id === 'lab' && labOpen ? (

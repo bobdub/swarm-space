@@ -1,7 +1,7 @@
 import { TopNavigationBar } from "@/components/TopNavigationBar";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Bell, Heart, MessageCircle, User as UserIcon, Check, AtSign, Users, ShieldCheck, Coins, Award, Wallet, Info, EyeOff, Volume2, VolumeX } from "lucide-react";
+import { Bell, Heart, MessageCircle, User as UserIcon, Check, AtSign, Users, ShieldCheck, Coins, Award, Wallet, Info, EyeOff, Gift, Volume2, VolumeX } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { getNotifications, markAsRead, markAllAsRead } from "@/lib/notifications";
 import { Notification } from "@/types";
@@ -20,6 +20,7 @@ const SYSTEM_STYLE: Partial<Record<Notification["type"], { icon: typeof Bell; to
   credits_received: { icon: Coins, tone: "text-amber-400", bg: "bg-amber-400/15", label: "Open wallet", fallbackLink: "/wallet" },
   badge_unlocked: { icon: Award, tone: "text-[hsl(326,71%,62%)]", bg: "bg-[hsla(326,71%,62%,0.15)]", label: "View badges" },
   wallet_deposit: { icon: Wallet, tone: "text-amber-400", bg: "bg-amber-400/15", label: "Open wallet", fallbackLink: "/wallet" },
+  bounty: { icon: Gift, tone: "text-primary", bg: "bg-primary/15", label: "View bounty" },
   moderation: { icon: EyeOff, tone: "text-foreground/80", bg: "bg-foreground/10", label: "Manage blocked users", fallbackLink: "/settings#blocked-users" },
   system: { icon: Info, tone: "text-[hsl(174,59%,56%)]", bg: "bg-[hsla(174,59%,56%,0.15)]", label: "Open" },
   app_update: { icon: Info, tone: 'text-primary', bg: 'bg-primary/10', label: 'Update App' },
@@ -108,6 +109,7 @@ const Notifications = () => {
       case "credits_received":
       case "badge_unlocked":
       case "wallet_deposit":
+      case "bounty":
       case "moderation":
       case "app_update":
       case "system": {
@@ -165,6 +167,7 @@ const Notifications = () => {
       case "credits_received":
       case "badge_unlocked":
       case "wallet_deposit":
+      case "bounty":
       case "moderation":
       case "app_update":
       case "system":

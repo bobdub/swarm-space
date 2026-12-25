@@ -21,6 +21,7 @@ import type { SwarmTransaction } from "../types";
 import { isNativeMintMeCustody as isNativeMintMeDeposit, mintMeAmount, mintMeUnits, NATIVE_MINTME_ASSET_ID } from "./nativeMintmeLedger";
 import { isCustomTokenSync } from "../deposits/customTokenCustody";
 import { notifyReceivedTips } from "./tipNotifications";
+import { isUnsettledClaim } from "@/lib/tokenHolds/holdLedger";
 import { ethAmount, ethUnits, isNativeEthCustody, NATIVE_ETH_ASSET_ID } from "./nativeEth";
 
 export type { TipAsset } from "./tipRules";
@@ -82,7 +83,9 @@ export async function getTipWeights(userId: string): Promise<TipWeight[]> {
 
 /** Apply the signed creator-token tips on `ledger` that send to or from `userId` to this device's holdings, once each. */
 export async function reconcileCreatorTokenTips(userId: string, ledger: readonly SwarmTransaction[]): Promise<number> {
-  const moves = ledger.filter(tx => tx.from === userId || tx.to === userId).map(creatorTipMove)
+  const chain = getSwarmChain();
+  // A found drop's tokens join the holdings once a block says who found it first (`tokenHolds/holdLedger.ts`).
+  const moves = ledger.filter(tx => (tx.from === userId || tx.to === userId) && !isUnsettledClaim(tx, chain)).map(creatorTipMove)
     .filter((m): m is NonNullable<typeof m> => m !== null);
   if (moves.length === 0) return 0;
   const applied = await applyCreatorTokenTips(userId, moves);
@@ -114,7 +117,7 @@ export async function receiveWalletTip(tx: SwarmTransaction): Promise<boolean> {
   return true;
 }
 
-async function broadcastTip(tx: SwarmTransaction): Promise<void> {
+export async function broadcastTip(tx: SwarmTransaction): Promise<void> {
   const { getSwarmMeshStandalone } = await import("@/lib/p2p/swarmMesh.standalone");
   getSwarmMeshStandalone().broadcast("wallet-tips", tx);
   try {
@@ -131,13 +134,15 @@ export async function sendWalletTip(params: {
   weight?: TipWeight;
   /** Pays for a land listing (its id): the signed payment completes the sale (`world/landSales.ts`). */
   landSale?: string;
+  /** Locks the tokens in a hold (`tokenHolds/`): goes to this account, whatever `recipient` says. */
+  hold?: { id: string; ref: string };
 }): Promise<SwarmTransaction | null> {
   if (sending) throw new Error("A wallet payment is already being processed");
   sending = true;
   try {
     const user = getCurrentUser();
     if (!user) throw new Error("Sign in first");
-    const recipient = await resolveNativeWalletRecipient(params.recipient);
+    const recipient = params.hold ? { id: params.hold.id } : await resolveNativeWalletRecipient(params.recipient);
     if (recipient.id === user.id) throw new Error("Cannot send to your own wallet");
     const asset = (await getWalletTipAssets(user.id)).find(a => a.id === params.assetId);
     if (!asset) throw new Error("This asset is not in your wallet");
@@ -145,6 +150,7 @@ export async function sendWalletTip(params: {
     const message = params.message?.trim();
     if (message && message.length > CREDIT_REWARDS.MAX_MESSAGE_LENGTH) throw new Error("Message is too long");
     if (asset.kind === "credits") {
+      if (params.hold) throw new Error("Credits can't be locked");
       const send = params.intent === "transfer" ? transferCredits : tipUser;
       await send(recipient.id, params.amount, { message });
       return null;
@@ -173,6 +179,7 @@ export async function sendWalletTip(params: {
         ...(creatorSettlement ?? {}),
         intent: params.intent ?? "tip", message: message ?? null,
         ...(params.landSale ? { landSale: params.landSale } : {}),
+        ...(params.hold ? { holdStep: "lock", holdRef: params.hold.ref } : {}),
         ...(weight ? { tipFormat: TIP_FORMAT_VERSION, weight } : {}),
         fromAddress: await nativeWalletAddress(user.id), toAddress: await nativeWalletAddress(recipient.id) },
     }, privateKey);
