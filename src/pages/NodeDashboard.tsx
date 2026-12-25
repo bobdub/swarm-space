@@ -27,7 +27,6 @@ import { UnsupportedContentPanel } from '@/components/p2p/dashboard/UnsupportedC
 import { ChainBraidsPanel } from '@/components/p2p/dashboard/ChainBraidsPanel';
 import { RoomLinksPanel } from '@/components/p2p/dashboard/RoomLinksPanel';
 import { SynapseMapPanel } from '@/components/p2p/dashboard/SynapseMapPanel';
-import { getTestMode, type TestModePhase } from '@/lib/p2p/testMode.standalone';
 import { getSwarmMeshStandalone, type SwarmPhase } from '@/lib/p2p/swarmMesh.standalone';
 import { getStandaloneBuilderMode, type BuilderPhase } from '@/lib/p2p/builderMode.standalone-archived';
 import { ConnectedPeersPanel } from '@/components/ConnectedPeersPanel';
@@ -44,27 +43,24 @@ const NodeDashboard = () => {
     disable,
   } = useP2PContext();
   const alertingStatus = useAlertingStatus();
-  const [testPhase, setTestPhase] = useState<TestModePhase>(() => getTestMode().getPhase());
   const [swarmPhase, setSwarmPhase] = useState<SwarmPhase>(() => getSwarmMeshStandalone().getPhase());
   const [builderPhase, setBuilderPhase] = useState<BuilderPhase>(() => getStandaloneBuilderMode().getPhase());
   const [blockUserOpen, setBlockUserOpen] = useState(false);
   const [activeCell, setActiveCell] = useState<UserCell | null>(null);
 
   useEffect(() => {
-    const u1 = getTestMode().onPhaseChange(setTestPhase);
     const u2 = getSwarmMeshStandalone().onPhaseChange(setSwarmPhase);
     const u3 = getStandaloneBuilderMode().onPhaseChange(setBuilderPhase);
     const u4 = onActiveCellChange(setActiveCell);
-    return () => { u1(); u2(); u3(); u4(); };
+    return () => { u2(); u3(); u4(); };
   }, []);
 
-  const testModeActive = testPhase === 'online' || testPhase === 'connecting' || testPhase === 'reconnecting';
   const swarmActive = swarmPhase === 'online' || swarmPhase === 'connecting' || swarmPhase === 'reconnecting';
   const builderConnecting = builderPhase === 'connecting';
   const builderRetrying = builderPhase === 'reconnecting';
   const builderActive = builderPhase === 'online' || builderConnecting || builderRetrying;
-  const networkEnabled = snapshot.isEnabled || testModeActive || swarmActive || builderActive;
-  const networkConnecting = snapshot.isConnecting || testPhase === 'connecting' || testPhase === 'reconnecting' || swarmPhase === 'connecting' || swarmPhase === 'reconnecting' || builderConnecting;
+  const networkEnabled = snapshot.isEnabled || swarmActive || builderActive;
+  const networkConnecting = snapshot.isConnecting || swarmPhase === 'connecting' || swarmPhase === 'reconnecting' || builderConnecting;
   const networkRetrying = builderRetrying && !networkConnecting;
 
   const handleToggleNetwork = useCallback(() => {

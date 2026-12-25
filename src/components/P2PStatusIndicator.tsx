@@ -23,7 +23,6 @@ import {
   BOOTSTRAP_FAILED_EVENT,
   BOOTSTRAP_RECOVERED_EVENT,
 } from "@/lib/p2p/bootstrapFallback";
-import { getTestMode, type TestModePhase } from "@/lib/p2p/testMode.standalone";
 import { getSwarmMeshStandalone, type SwarmPhase } from "@/lib/p2p/swarmMesh.standalone";
 import { getStandaloneBuilderMode, type BuilderPhase } from "@/lib/p2p/builderMode.standalone-archived";
 import { loadConnectionState } from "@/lib/p2p/connectionState";
@@ -50,12 +49,12 @@ function formatBandwidth(bytesUploaded: number, bytesDownloaded: number, uptimeM
   return `${kbps.toFixed(0)} kbps`;
 }
 
-function getStatusIcon(isEnabled: boolean, isConnecting: boolean, status: "offline" | "waiting" | "online" | "connecting", testPhase: TestModePhase, swarmPhase: SwarmPhase, builderPhase: BuilderPhase): JSX.Element {
-  if (swarmPhase === 'online' || testPhase === 'online' || builderPhase === 'online') return <Wifi className="h-5 w-5" />;
-  if (swarmPhase === 'connecting' || swarmPhase === 'reconnecting' || testPhase === 'connecting' || testPhase === 'reconnecting' || builderPhase === 'connecting') return <Loader2 className="h-5 w-5 animate-spin" />;
+function getStatusIcon(isEnabled: boolean, isConnecting: boolean, status: "offline" | "waiting" | "online" | "connecting", swarmPhase: SwarmPhase, builderPhase: BuilderPhase): JSX.Element {
+  if (swarmPhase === 'online' || builderPhase === 'online') return <Wifi className="h-5 w-5" />;
+  if (swarmPhase === 'connecting' || swarmPhase === 'reconnecting' || builderPhase === 'connecting') return <Loader2 className="h-5 w-5 animate-spin" />;
   if (builderPhase === 'reconnecting' || builderPhase === 'failed') return <WifiOff className="h-5 w-5" />;
 
-  if (!isEnabled && testPhase === 'off' && swarmPhase === 'off' && builderPhase === 'off') {
+  if (!isEnabled && swarmPhase === 'off' && builderPhase === 'off') {
     return <WifiOff className="h-5 w-5" />;
   }
   if (isConnecting || status === "connecting") {
@@ -64,13 +63,13 @@ function getStatusIcon(isEnabled: boolean, isConnecting: boolean, status: "offli
   return <Wifi className="h-5 w-5" />;
 }
 
-function getStatusColor(isEnabled: boolean, isConnecting: boolean, status: "offline" | "waiting" | "online" | "connecting", testPhase: TestModePhase, swarmPhase: SwarmPhase, builderPhase: BuilderPhase): string {
-  if (swarmPhase === 'online' || testPhase === 'online' || builderPhase === 'online') return "text-green-500";
-  if (swarmPhase === 'connecting' || swarmPhase === 'reconnecting' || testPhase === 'connecting' || testPhase === 'reconnecting' || builderPhase === 'connecting') return "text-yellow-500";
+function getStatusColor(isEnabled: boolean, isConnecting: boolean, status: "offline" | "waiting" | "online" | "connecting", swarmPhase: SwarmPhase, builderPhase: BuilderPhase): string {
+  if (swarmPhase === 'online' || builderPhase === 'online') return "text-green-500";
+  if (swarmPhase === 'connecting' || swarmPhase === 'reconnecting' || builderPhase === 'connecting') return "text-yellow-500";
   if (builderPhase === 'reconnecting') return "text-amber-500";
-  if (swarmPhase === 'failed' || testPhase === 'failed' || builderPhase === 'failed') return "text-destructive";
+  if (swarmPhase === 'failed' || builderPhase === 'failed') return "text-destructive";
 
-  if (!isEnabled && testPhase === 'off' && swarmPhase === 'off' && builderPhase === 'off') {
+  if (!isEnabled && swarmPhase === 'off' && builderPhase === 'off') {
     return "text-muted-foreground";
   }
   if (isConnecting || status === "connecting") return "text-yellow-500";
@@ -105,27 +104,22 @@ export function P2PStatusIndicator() {
   const [flags, setFlags] = useState(getFeatureFlags());
   const peerId = getPeerId();
 
-  // Test Mode + SwarmMesh + BuilderMode integration
-  const [testPhase, setTestPhase] = useState<TestModePhase>('off');
+  // SwarmMesh + BuilderMode integration
   const [swarmPhase, setSwarmPhase] = useState<SwarmPhase>('off');
   const [builderPhase, setBuilderPhase] = useState<BuilderPhase>('off');
   const isRetryingBuilderSignaling = builderPhase === 'reconnecting';
   const isModeConnecting = isConnecting
-    || testPhase === 'connecting'
-    || testPhase === 'reconnecting'
     || swarmPhase === 'connecting'
     || swarmPhase === 'reconnecting'
     || builderPhase === 'connecting';
   const isCancelableConnectionState = isModeConnecting || isRetryingBuilderSignaling;
 
   useEffect(() => {
-    const tm = getTestMode();
     const sm = getSwarmMeshStandalone();
     const bm = getStandaloneBuilderMode();
-    const u1 = tm.onPhaseChange(setTestPhase);
     const u2 = sm.onPhaseChange(setSwarmPhase);
     const u3 = bm.onPhaseChange(setBuilderPhase);
-    return () => { u1(); u2(); u3(); };
+    return () => { u2(); u3(); };
   }, []);
 
   // Peers whose direct dial stalled and who are reached over the Gun relay.
@@ -423,14 +417,12 @@ export function P2PStatusIndicator() {
   const handleToggle = () => {
     if (!user) { navigate("/settings"); return; }
 
-    const tm = getTestMode();
     const sm = getSwarmMeshStandalone();
     const bm = getStandaloneBuilderMode();
     const connState = loadConnectionState();
 
     if (isEnabled) {
       disable();
-      tm.stop();
       sm.stop();
       bm.stop();
     } else {
@@ -483,8 +475,8 @@ export function P2PStatusIndicator() {
           data-testid="p2p-status-trigger"
           title={statusText}
         >
-          <div className={getStatusColor(isEnabled, isConnecting, stats.status, testPhase, swarmPhase, builderPhase)}>
-            {getStatusIcon(isEnabled, isConnecting, stats.status, testPhase, swarmPhase, builderPhase)}
+          <div className={getStatusColor(isEnabled, isConnecting, stats.status, swarmPhase, builderPhase)}>
+            {getStatusIcon(isEnabled, isConnecting, stats.status, swarmPhase, builderPhase)}
           </div>
         </Button>
       </PopoverTrigger>

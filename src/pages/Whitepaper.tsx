@@ -69,10 +69,10 @@ const Whitepaper = () => {
             </P>
           </Section>
 
-          {/* ─── THREE-TIER P2P ─── */}
-          <Section title="Three-Tier P2P Architecture">
+          {/* ─── TWO-TIER P2P ─── */}
+          <Section title="Two-Tier P2P Architecture">
             <P>
-              The network operates through three mutually exclusive standalone modes. Only one mode runs at a time to prevent PeerJS identity collisions. Transitioning between modes includes a 2,500 ms cooldown to allow signaling servers to release session IDs. All modes enforce a <B>Never-Rotate</B> identity policy — each node keeps the persistent ID <Code>peer-&#123;nodeId&#125;</Code> derived from Ed25519 keys across sessions.
+              The network operates through two mutually exclusive standalone modes. Only one mode runs at a time to prevent PeerJS identity collisions. Transitioning between modes includes a 2,500 ms cooldown to allow signaling servers to release session IDs. All modes enforce a <B>Never-Rotate</B> identity policy — each node keeps the persistent ID <Code>peer-&#123;nodeId&#125;</Code> derived from Ed25519 keys across sessions.
             </P>
 
             <div className="space-y-5">
@@ -104,13 +104,7 @@ const Whitepaper = () => {
                   <li><B>Swarm Accept:</B> Allows the node to accept global SWARM mesh requests.</li>
                 </ol>
                 <P>
-                  Includes optional Gun.js relay support for broader network connectivity and maintains a separate connection library with handshake parity to the foundational Test Mode.
-                </P>
-              </SubCard>
-
-              <SubCard title="3. Test Mode — Stability Cornerstone">
-                <P>
-                  The foundational reference architecture from which all other modes derive. Implements a dynamic reconnection lifecycle (15 s → 30 s → 60 s). If all attempts fail, the network flag is disabled and the user is prompted to refresh. Maintains a persistent Connection Library for auto-dialling known peers and syncs content with the main feed via the global <Code>p2p-posts-updated</Code> event bridge.
+                  Includes optional Gun.js relay support for broader network connectivity and maintains a separate connection library.
                 </P>
               </SubCard>
             </div>
@@ -636,7 +630,7 @@ const Whitepaper = () => {
               <li><B>SPA-Aware:</B> Browser history methods (<Code>pushState</Code>, <Code>replaceState</Code>) are patched to detect route changes without page reloads.</li>
               <li><B>Single-Hop Gossip Relay:</B> Room announcements propagate through intermediary connections with <Code>MAX_HOPS = 1</Code> and nonce-based deduplication.</li>
               <li><B>Isolated Peer Bridging:</B> For peers with zero connections, the overlay uses a <Code>BroadcastChannel</Code> for same-origin discovery and a PeerJS Rendezvous Beacon (<Code>rmbeacon-&#123;roomHash&#125;</Code>) for cross-tab contact.</li>
-              <li><B>Non-Interfering:</B> Operates as a supplemental layer on top of the mesh cascade — never conflicts with the primary SWARM Mesh, Builder Mode, or Test Mode.</li>
+              <li><B>Non-Interfering:</B> Operates as a supplemental layer on top of the mesh cascade — never conflicts with the primary SWARM Mesh or Builder Mode.</li>
             </ul>
           </Section>
 

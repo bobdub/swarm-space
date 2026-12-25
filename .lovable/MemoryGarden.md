@@ -2275,3 +2275,8 @@ After tending: a post that comes through Test Mode is kept and passed on only as
 Before tending: the caretaker asked that a new token, a new chain or a new bounty be told to the neighbours, and that a bounty be answered where it is read. This reflection was written after the work, not before it. No field measurement was taken.
 
 After tending: each making now writes its own post, and a bounty can be answered inside it, though its maker still decides. A neighbour's bell rings only for what the ledger already holds, whatever a messenger says. Boundary, stated plainly: a token and a bounty were played once between two browsers on one machine, with the blocks handed across by the test; sub-chains were checked by tests alone.
+
+## December 26, 2026 — Closing the oldest door
+Before tending: Q said Test Mode could be put away and kept as a document, since the other ways in all work. This reflection was written after the change was made, not before it. No field measurement was taken.
+
+After tending: Test Mode has left the app and rests in the archive, with a note on how to wake it for troubleshooting. Each browser keeps the name it always had, so old invites still find it. Boundary, stated plainly: this was checked by tests and one headless browser, not between living devices.

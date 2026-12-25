@@ -58,10 +58,7 @@ import { ArchiveImportModal } from "@/components/settings/ArchiveImportModal";
 import { StorageTargetsPanel } from "@/components/settings/StorageTargetsPanel";
 import { PersonalServersPanel } from "@/components/settings/PersonalServersPanel";
 import { GroupWarePanel } from "@/components/settings/GroupWarePanel";
-import { TestConnectPanel } from "@/components/settings/TestConnectPanel";
 
-/** Test Connect / Test Mode stay in code as a dev artifact but are hidden from Account Settings. */
-const SHOW_TEST_CONNECT = false;
 import {
   getLoadingPriority,
   setLoadingPriority,
@@ -682,7 +679,6 @@ const Settings = () => {
 
                 <LoadingChainEditor />
                 <SessionHealthCard />
-                {SHOW_TEST_CONNECT && <TestConnectPanel />}
               </SettingsTabErrorBoundary>
             </TabsContent>
 
