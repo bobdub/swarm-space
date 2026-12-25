@@ -105,6 +105,7 @@ export async function processWrapQueue(): Promise<void> {
  */
 async function executeWrap(request: WrapRequest): Promise<void> {
   const { deductCredits } = await import("../credits");
+  await assertRoomForCredits(request.swarmAmount);
 
   // Pool must already hold mined SWARM — nothing is ever minted for a wrap.
   const available = await getMinedPoolBalance();
@@ -163,6 +164,16 @@ export async function getMinedPoolBalance(): Promise<number> {
   const chain = getSwarmChain();
   await chain.whenReady();
   return spendablePoolBalance(chain);
+}
+
+/** Refuse, before any Credits are taken, a release past the day's limit (`payoutRules.ts`). */
+export async function assertRoomForCredits(swarm: number): Promise<void> {
+  const [{ getSwarmChain }, { assertCreditReleaseRoom }, { networkNow }] = await Promise.all([
+    import("./chain"), import("./payoutRules"), import("@/lib/time/networkClock"),
+  ]);
+  const chain = getSwarmChain();
+  await chain.whenReady();
+  assertCreditReleaseRoom(chain, swarm, networkNow());
 }
 
 export const COMMUNITY_POOL_ADDRESS = "community-pool";

@@ -223,7 +223,7 @@ export function markSeatFunded(tableId: string, peerId: string): void {
     t.funded.includes(peerId) ? null : { ...t, funded: [...t.funded, peerId] });
 }
 
-/** Host stamps the table settled so the pot is only ever paid once. */
+/** Whoever paid the pot stamps the table settled, so the pot is only ever paid once. */
 export function markTableSettled(tableId: string): void {
   mutateLocal(tableId, 'darts', (t) => (t.settled ? null : { ...t, settled: true }));
 }
@@ -241,6 +241,16 @@ export function allSeatsFunded(table: PubTable): boolean {
 /** Total SWARM sitting in this table's escrow. */
 export function tablePot(table: PubTable): number {
   return table.stake > 0 ? table.stake * table.funded.length : 0;
+}
+
+/**
+ * Whose device pays the pot out: the first player with money in it who did
+ * not win. Peers refuse a pot a winner pays to themselves (`payoutRules.ts`).
+ */
+export function potPayer(table: PubTable): string | null {
+  const winner = table.state.winnerPeerId;
+  if (!winner) return null;
+  return table.funded.find((id) => id !== winner) ?? (table.funded.includes(winner) ? winner : null);
 }
 
 /**

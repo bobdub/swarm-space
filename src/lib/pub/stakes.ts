@@ -9,11 +9,12 @@
  * play (stake === 0) never touches the ledger at all.
  */
 
+import { PUB_ESCROW_PREFIX } from '@/lib/blockchain/payoutRules';
 import { getSwarmBalance, transferSwarm } from '@/lib/blockchain/token';
 
 /** Deterministic escrow address so every peer names the same pot. */
 export function escrowAddress(tableId: string): string {
-  return `pub-escrow:${tableId}`;
+  return `${PUB_ESCROW_PREFIX}${tableId}`;
 }
 
 /** Where drink money goes — a house sink, not another player's balance. */
@@ -44,7 +45,7 @@ export async function payBuyIn(params: {
   });
 }
 
-/** Pay the whole pot to the winner. Host-only; called once per leg. */
+/** Pay the whole pot to the winner, from the device `potPayer` names; called once per leg. */
 export async function settleEscrow(params: {
   tableId: string;
   winnerPeerId: string;

@@ -78,7 +78,10 @@ beforeEach(async () => {
     entry({ type: "coin_deploy", from: member.userId, signature: "pending" }),
     entry({ type: "cross_chain_swap", from: member.userId, signature: "pending" }),
     entry({ type: "coin_transfer", from: "old-escrow", to: member.userId, amount: 10 }),
-    entry({ type: "coin_transfer", from: "old-escrow", to: "escrow:table", amount: 5 }),
+    // A pub pot all three paid into, holding 5 SWARM.
+    entry({ type: "coin_transfer", from: "old-escrow", to: "pub-escrow:table", amount: 2 }),
+    ...[member, other, miner].map((m) => entry({ type: "coin_transfer", from: "old-escrow", to: m.userId, amount: 1 })),
+    ...await Promise.all([member, other, miner].map((m) => signed(m, { to: "pub-escrow:table", amount: 1, meta: { kind: "pub_buyin" } }))),
     // Old entries could take more than an account had, which leaves it below zero.
     entry({ type: "coin_transfer", from: other.userId, to: "vault:content", amount: 20 }),
   ], before, miner);
@@ -138,14 +141,14 @@ describe("entry-proof fork", () => {
   });
 
   it("lets a member carry out a funded vault payout under their own signature", async () => {
-    const payout = { type: "token_transfer", from: "escrow:table", to: other.userId, amount: 5 } as const;
+    const payout = { type: "token_transfer", from: "pub-escrow:table", to: other.userId, amount: 5 } as const;
     expect(await accepts(entry(payout))).toBe(false);
     expect(await accepts(await signed(member, { ...payout, amount: 5.5 }))).toBe(false);
     expect(await accepts(await signed(member, payout))).toBe(true);
     expect(chain.getConfirmedBalance(other.userId)).toBe(-15);
     // Only the community pool pays out this way, and only to what it holds.
     expect(await accepts(await signed(member, { type: "credit_lock", from: member.userId, to: other.userId, amount: 1 }))).toBe(false);
-    expect(await accepts(await signed(member, { type: "nft_mint", from: "escrow:table" }))).toBe(false);
+    expect(await accepts(await signed(member, { type: "nft_mint", from: "pub-escrow:table" }))).toBe(false);
   });
 
   it("has the receiving member sign what they take out", async () => {
@@ -174,7 +177,7 @@ describe("entry-proof fork", () => {
   it("mines what is proven, keeps our own unsigned entries waiting and lets go of a stranger's", async () => {
     session.user = { id: miner.userId, publicKey: miner.publicKey };
     const mine = await recordEntry(chain, entry({ type: "credit_sync", from: miner.userId, amount: 1 }));
-    const payout = await recordEntry(chain, entry({ type: "token_transfer", from: "escrow:table", to: other.userId, amount: 1 }));
+    const payout = await recordEntry(chain, entry({ type: "token_transfer", from: "pub-escrow:table", to: other.userId, amount: 1 }));
     expect([mine.signature, payout.signature]).toEqual(["", ""]);
     const strangers = entry({ type: "credit_sync", from: other.userId, amount: 1 });
     chain.addTransaction(strangers);

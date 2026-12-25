@@ -302,7 +302,7 @@ const Whitepaper = () => {
 
               <SubCard title="Credit Wrapping & Community Pool">
                 <P>
-                  100 Imagination Credits lock into 1 SWARM token via the community pool. The wrapping system uses a <B>queue-based processing model</B>: wrap requests are created, validated against credit balance, and processed in FIFO order. Processing depends on pool liquidity — if the pool balance is insufficient, requests wait until donations or mining taxes replenish it. Credits are deducted atomically and recorded as <Code>credit_lock</Code> transactions on-chain. All wrap operations must pass <B>mineHealth validation</B> — ensuring the wrapping node is actively participating in the mesh. Users can donate SWARM tokens directly to the pool, which immediately triggers processing of any pending wrap requests.
+                  100 Imagination Credits lock into 1 SWARM token via the community pool. The wrapping system uses a <B>queue-based processing model</B>: wrap requests are created, validated against credit balance, and processed in FIFO order. Processing depends on pool liquidity — if the pool balance is insufficient, requests wait until donations or mining taxes replenish it. Credits are deducted atomically and recorded as <Code>credit_lock</Code> transactions on-chain. All wrap operations must pass <B>mineHealth validation</B> — ensuring the wrapping node is actively participating in the mesh. Users can donate SWARM tokens directly to the pool, which immediately triggers processing of any pending wrap requests. From 5 January 2027, SWARM released for Credits is limited to 10% of the pool's liquid SWARM a day, shared by everyone.
                 </P>
               </SubCard>
 
