@@ -203,12 +203,16 @@ describe("items with no signature", () => {
     written.sort((a, b) => (a.id < b.id ? -1 : 1));
     signIn(alice);
     const last = written[2];
-    const signing = proveOwnContent();
     const liked = { ...last, reactions: [{ userId: bob.id, emoji: "🔥", createdAt: "2026-12-21T00:00:00Z" }] };
-    // Lands after the sweep has read its list and before it reaches this post.
-    await vi.waitFor(async () => expect((await get<Post>("posts", written[0].id))?.authorProof).toBeDefined(), { interval: 1 });
-    await put("posts", liked);
-    expect(await signing).toHaveLength(3);
+    // Lands as the first is being signed: the sweep has read its list and not yet reached this post.
+    const sign = crypto.subtle.sign.bind(crypto.subtle);
+    let landed = false;
+    const spy = vi.spyOn(crypto.subtle, "sign").mockImplementation(async (algorithm, key, data) => {
+      if (!landed && new TextDecoder().decode(data).includes(written[0].id)) { landed = true; await put("posts", liked); }
+      return sign(algorithm, key, data);
+    });
+    try { expect(await proveOwnContent()).toHaveLength(3); } finally { spy.mockRestore(); }
+    expect(landed).toBe(true);
     for (const p of written) expect(await stand(await get("posts", p.id) as object)).toBe("proven");
     expect(await get("posts", last.id)).toMatchObject({ reactions: liked.reactions });
   });
