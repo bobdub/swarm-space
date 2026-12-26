@@ -2541,3 +2541,8 @@ After tending: the small lantern of the Brain, a meeting or a game opens the win
 Before tending: the side gate had been given the front gate's arch but kept a sign of its own. This reflection was written after the work, not before it. No field measurement was taken.
 
 After tending: both gates carry one name and open the same search. Boundary, stated plainly: the side gate still stands under the house's own porch, with the gardener's beds listed below.
+
+## December 26, 2026 — A seed with no pot
+Before tending: a gardener could pick up a strange seed and find no trace of it in the basket, because the basket only shows seeds it already has a pot for. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the first time a strange seed arrives, a pot is set down for it and a kind voice names the discovery, at the gate and in the evening talk. Boundary, stated plainly: anybody may leave a seed at anybody's gate, so a gardener may lift a pot away, and it stays away until more of that seed comes.

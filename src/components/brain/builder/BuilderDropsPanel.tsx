@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { getCurrentUser } from '@/lib/auth';
+import { CUSTOM_TOKENS_EVENT } from '@/lib/blockchain/deposits/customTokens';
 import type { TipAsset } from '@/lib/blockchain/wallets/tipRules';
 import { dropView, isDropOpen, type LedgerView } from '@/lib/tokenHolds/holdLedger';
 import { claimDrop, dropTokens, droppableAssets } from '@/lib/tokenHolds/holdActions';
@@ -32,7 +33,7 @@ export function BuilderDropsPanel({ selfId, projectId = null, className = '' }: 
     let live = true;
     const read = () => { void droppableAssets(me).then((list) => { if (live) setAssets(list); }).catch(() => { if (live) setAssets((a) => a ?? []); }); };
     read();
-    const events = ['blockchain-transaction', 'wallet-tip-updated', 'creator-vault-update'];
+    const events = ['blockchain-transaction', 'wallet-tip-updated', 'creator-vault-update', CUSTOM_TOKENS_EVENT];
     for (const e of events) window.addEventListener(e, read);
     return () => { live = false; for (const e of events) window.removeEventListener(e, read); };
   }, [me]);

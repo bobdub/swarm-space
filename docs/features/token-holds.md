@@ -38,6 +38,19 @@ older releases accept these transfers.
 - A **Page Vault's** key (hosted pages, `docs/features/hosted-pages.md`) is sealed the
   same way, and its record names the one page it pays for.
 
+## Discovering a new asset
+
+The ledger credits a finder straight away, but the wallet and the Drops tab list
+imported tokens (DREAMS, MTCG) only once they are added. So the first time a member
+is given one they don't hold, it joins their wallet by itself, under the name
+its own contract gives it if that answers within 4 seconds. Infinity says "You
+discovered a new asset" in Notifications and, on that device, in the Brain chat. Tips,
+prizes and transfers count as well as drops, and a creator token is announced the same
+way once it is in the holdings. A token the member deletes stays away until more of it
+arrives (`src/lib/blockchain/wallets/assetDiscovery.ts`).
+
+Anybody can put a token into somebody's list by sending them some.
+
 ## Records
 
 `src/lib/tokenHolds/` keeps them apart from the world's placed objects, in the
