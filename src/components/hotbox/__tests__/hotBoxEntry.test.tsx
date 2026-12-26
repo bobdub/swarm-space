@@ -16,9 +16,11 @@ vi.mock('@/lib/p2p/nodeIdentity', () => ({ loadOrCreateNodeId: () => 'peer-owner
 vi.mock('@/components/TopNavigationBar', () => ({ TopNavigationBar: () => null }));
 vi.mock('@/components/sites/SiteStatus', () => ({ SiteStatus: () => null }));
 vi.mock('@/components/sites/SiteFrame', () => ({ SiteFrame: () => null }));
-vi.mock('@/lib/sites/siteStore', () => ({
+vi.mock('@/lib/sites/siteStore', async (original) => ({
+  ...(await original<typeof import('@/lib/sites/siteStore')>()),
   listMySites: async () => [],
   listSites: async () => [],
+  listPinned: async () => [],
   subscribeSites: () => () => {},
 }));
 
