@@ -70,12 +70,14 @@ describe("chain sync", () => {
     const part = (blocks: { index: number; hash: string }[], n: number, pages: number, totalLength = 6) =>
       ({ chain: blocks, fromIndex: blocks[0]?.index ?? 0, totalLength, page: n, pages, tip: { index: 5, hash: "h5" } });
     function asker() {
-      const mesh = Object.assign(makeMesh() as unknown as Asker, { peerId: "me", chainSyncWork: new Map() });
+      const mesh = Object.assign(makeMesh() as unknown as Asker, { peerId: "me", chainSyncWork: new Map<string, unknown>() });
       const asks: unknown[] = [];
       const connect = (peer: string) => mesh.connections.set(peer, { open: true, send: (raw: string) => asks.push(JSON.parse(raw).since) });
       return { mesh, asks, connect };
     }
-    const settle = () => new Promise((r) => setTimeout(r, 30));
+    /** Resolves once every page this peer sent has been taken in and its request closed. */
+    const takenIn = (mesh: { chainSyncWork: Map<string, unknown> }, peer: string) =>
+      vi.waitFor(() => expect(mesh.chainSyncWork.has(peer)).toBe(false));
 
     it("asks once while an answer is on its way, then only for what it missed", async () => {
       ledger.chain = chainOf(1);
@@ -85,14 +87,13 @@ describe("chain sync", () => {
       await mesh.requestChain("a");
       await mesh.requestChain("a");
       mesh.handleChainSyncResponse("a", part(chainOf(6).slice(0, 3), 0, 2));
-      await settle();
+      await takenIn(mesh, "a");
       expect(mesh.getChainSyncProgress()).toEqual({ have: 3, total: 6 });
       await mesh.requestChain("a");
       expect(asks).toEqual([null]);
       ledger.chain = chainOf(40);
       mesh.handleChainSyncResponse("a", part(chainOf(6).slice(3), 1, 2));
-      await settle();
-      expect(asks).toEqual([null, { index: 19, hash: "h19" }]);
+      await vi.waitFor(() => expect(asks).toEqual([null, { index: 19, hash: "h19" }]));
       expect(mesh.getChainSyncProgress()).toBeNull();
     });
 
@@ -103,13 +104,13 @@ describe("chain sync", () => {
       connect("a");
       await mesh.requestChain("a");
       mesh.handleChainSyncResponse("a", part(chainOf(6).slice(0, 4), 0, 2));
-      await settle();
+      await takenIn(mesh, "a");
       mesh.connections.delete("a");
       connect("b");
       await mesh.requestChain("b");
       expect(asks).toEqual([null, { index: 3, hash: "h3" }]);
       mesh.handleChainSyncResponse("b", part(chainOf(6).slice(4), 0, 1));
-      await settle();
+      await takenIn(mesh, "b");
       expect(ledger.calls).toEqual(["validate:6"]);
     });
 
@@ -120,12 +121,12 @@ describe("chain sync", () => {
       connect("a");
       await mesh.requestChain("a");
       mesh.handleChainSyncResponse("a", part(chainOf(6).slice(0, 4), 0, 2));
-      await settle();
+      await takenIn(mesh, "a");
       mesh.connections.delete("a");
       connect("b");
       await mesh.requestChain("b");
       mesh.handleChainSyncResponse("b", part(chainOf(6).slice(4), 0, 1));
-      await settle();
+      await takenIn(mesh, "b");
       expect(asks).toEqual([null, { index: 3, hash: "h3" }, null]);
       // The whole-chain request stays open: a new block doesn't ask on top of it.
       await mesh.requestChain("b");
@@ -135,17 +136,17 @@ describe("chain sync", () => {
     it("sends its chain once per connection however often it is asked", async () => {
       ledger.chain = chainOf(120);
       const { mesh } = asker();
-      const sent: { page: number; pages: number }[] = [];
+      const sent: { fromIndex: number }[] = [];
       mesh.connections.set("a", { open: true, send: (raw: string) => sent.push(JSON.parse(raw)) });
       const answering = Object.assign(mesh as unknown as { handleChainSyncRequest(from: string, msg: unknown): void },
         { chainSending: new WeakSet(), pacedQueues: new Map(), peerData: new Map() });
       answering.handleChainSyncRequest("a", { since: null });
       answering.handleChainSyncRequest("a", { since: null });
       await vi.waitFor(() => expect(sent.length).toBe(3));
-      await settle();
-      expect(sent.map((m) => m.page)).toEqual([0, 1, 2]);
       answering.handleChainSyncRequest("a", { since: { index: 118, hash: "h118" } });
       await vi.waitFor(() => expect(sent.length).toBe(4));
+      // Answers go out in order, so a second copy of the chain would sit before this one.
+      expect(sent.map((m) => m.fromIndex)).toEqual([0, 50, 100, 119]);
     });
   });
 });
