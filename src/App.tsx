@@ -66,6 +66,7 @@ const Moderation = lazy(() => import("./pages/Moderation"));
 const ProjectDetail = lazy(() => import("./pages/ProjectDetail"));
 const ProjectSettings = lazy(() => import("./pages/ProjectSettings"));
 const Search = lazy(() => import("./pages/Search"));
+const SiteView = lazy(() => import("./pages/SiteView"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const Posts = lazy(() => import("./pages/Posts"));
 const PostDetail = lazy(() => import("./pages/PostDetail"));
@@ -77,7 +78,6 @@ const TermsOfService = lazy(() => import("./pages/TermsOfService"));
 const WhitepaperPage = lazy(() => import("./pages/Whitepaper"));
 const PrivacyPage = lazy(() => import("./pages/Privacy"));
 const AboutNetworkPage = lazy(() => import("./pages/AboutNetwork"));
-const SitesSoon = lazy(() => import("./pages/SitesSoon"));
 const Download = lazy(() => import("./pages/Download"));
 const PersonalServerGuidePage = lazy(() => import("./pages/PersonalServerGuide"));
 const CustomSecureQ = lazy(() => import("./pages/CustomSecureQ"));
@@ -94,6 +94,8 @@ const Meeting = lazy(() => import("./pages/Meeting"));
 const OldMeetingLink = lazy(() => import("./pages/Meeting").then((m) => ({ default: m.OldMeetingLink })));
 const Roleplay = lazy(() => import("./pages/Roleplay"));
 const Remix = lazy(() => import("./pages/Remix"));
+const Sites = lazy(() => import("./pages/Sites"));
+const SiteEditor = lazy(() => import("./pages/SiteEditor"));
 
 // Preload of the Brain chunk once auth resolves with a logged-in
 // user. Removes the visible "Suspense fallback → wrong page" flash some
@@ -196,7 +198,6 @@ function AppContent() {
             <Route path="/whitepaper" element={<WhitepaperPage />} />
             <Route path="/privacy" element={<PrivacyPage />} />
             <Route path="/about-network" element={<AboutNetworkPage />} />
-            <Route path="/sites/*" element={<SitesSoon />} />
             <Route path="/download" element={<Download />} />
             <Route path="/personal-server-guide" element={<PersonalServerGuidePage />} />
             <Route path="/swarm-metamask-guide" element={<Navigate to="/cold-wallet-guide" replace />} />
@@ -208,12 +209,17 @@ function AppContent() {
             <Route path="/fundraiser" element={<Donate />} />
             <Route path="/adverts" element={<Adverts />} />
             {/* Meetings — public, so a guest with a link can walk straight in */}
+            <Route path="/sites/:address" element={<SiteView />} />
             <Route path="/meetings" element={<Meeting />} />
             <Route path="/meetings/:roomName" element={<Meeting />} />
             <Route path="/meetings/:roomName/:peerId" element={<Meeting />} />
             <Route path="/chat/*" element={<OldMeetingLink />} />
             {/* Roleplay — public: guests play under their character's name */}
             <Route path="/roleplay" element={<Roleplay />} />
+            {/* Sites — public: anyone can write and preview one, publishing needs an account */}
+            <Route path="/sites" element={<Sites />} />
+            <Route path="/sites/edit" element={<SiteEditor />} />
+            <Route path="/sites/edit/:address" element={<SiteEditor />} />
             {/* Brain dev preview — public, no auth gate. Used to QA scaffoldings. */}
             <Route path="/brain-dev" element={<BrainDev />} />
 

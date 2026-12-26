@@ -64,6 +64,14 @@ scheduleIdle(() => {
     .catch((err) => console.warn('[main] vault custody failed', err));
 });
 
+// ── Peer sites — swap signed site records with connected peers and keep the
+// pages that go with them, so a site outlives its author's connection.
+scheduleIdle(() => {
+  import('./lib/sites/siteMesh')
+    .then((m) => m.attachSiteSyncToMesh())
+    .catch((err) => console.warn('[main] site sync failed', err));
+});
+
 // ── Deployed coins: Share my Chain offers from peers, and the deployer's
 // "Start Mining my coin" session (follows its switch on Wallet > Chain).
 scheduleIdle(() => {

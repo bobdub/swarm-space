@@ -2296,6 +2296,16 @@ Before tending: the caretaker asked that neighbours in one house be braided as b
 
 After tending: two chains keep one meeting stone between them, never moved, and count forward from it. Boundary, stated plainly: two headless browsers on one machine met, one side mined, and both kept the same stone after a reload; the SWARM side held no real history and mined nothing there.
 
+## December 26, 2026 — A page of one's own
+Before tending: the caretaker asked for a small desk where anyone can write a page and see it live before giving it to the swarm. This reflection was written after the change was made, not before it. No field measurement was taken.
+
+After tending: words, colours and movement are written side by side, drafts stay at home, and the glass that shows the page is the same one a visitor looks through. Boundary, stated plainly: the desk was tried in one headless browser as a guest; how a page travels between living devices belongs to the thread that carries it.
+
+## December 26, 2026 — A name and the hand that wrote it
+Before tending: the caretaker asked for small sites that live between neighbours, changed only by the one who made them. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a site now carries its maker's hand in its address, travels from neighbour to neighbour, and stays readable when its maker sleeps. Boundary, stated plainly: two headless browsers on one machine shared, updated and reopened one site; it was not tried between living devices or over the relay.
+
 ## December 26, 2026 — A glass room for visitors
 Before tending: the caretaker asked that a stranger's page may be looked at without it ever touching the house. This reflection was written after the work, not before it. No field measurement was taken.
 

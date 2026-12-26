@@ -1,0 +1,22 @@
+# Site editor
+
+Part of [Swarm Browser](swarm-browser.md), and it works on the ordinary website too. **Apps → Sites** opens `/sites`: your published sites, the copies this device keeps, and New site. The editor is at `/sites/edit`; `/sites/edit/<address>` opens one of your published sites.
+
+- **A site is one page.** Write or paste HTML, CSS and JavaScript, up to 256 KB together. The HTML can be a whole pasted document.
+- **Live preview.** The preview runs in the same sandboxed frame visitors get, half a second after you stop typing. It shows script errors and says when the page asks for something from the internet, which a site can't have.
+- **Drafts** save as you type, on this device only. Other accounts here don't see them.
+- **Publishing** needs an account. A guest who makes one from the editor brings the open draft along.
+- **Address.** It follows the title until you write your own, and is fixed once published.
+- **Another device.** A newer published version replaces a draft only if that draft has no unpublished changes; otherwise you choose.
+- **Take down** keeps the page as a draft.
+
+If a page's script never ends, it can hang the tab. The next time that draft opens, its preview starts paused.
+
+## How it works
+
+| Part | File |
+| --- | --- |
+| A site's parts, limits, addresses, and the page they make | `src/lib/sites/siteDocument.ts` |
+| Drafts on this device | `src/lib/sites/siteDrafts.ts`, `src/hooks/useSiteDrafts.ts` |
+| Editor and preview | `src/components/sites/editor/` |
+| Pages | `src/pages/Sites.tsx`, `src/pages/SiteEditor.tsx` |
