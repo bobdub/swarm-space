@@ -1,11 +1,13 @@
 /**
- * Device-local state for the star hunt: your star log (finds per
- * constellation), the live gaze progress the HUD shows, and what the sky
- * looks like from where you stand right now, so the star log can check a
- * sighting. Nothing here is sent to peers. The log persists in
- * localStorage when it is available and works without it.
+ * State for the star hunt: your star log (finds per constellation), the
+ * live gaze progress the HUD shows, and what the sky looks like from where
+ * you stand right now, so the star log can check a sighting. The log belongs
+ * to the account and goes only to the member's own devices
+ * (`account/recordKinds.ts`). It persists in localStorage when that is
+ * available and works without it.
  */
 import { useSyncExternalStore } from 'react';
+import { AccountValue } from '@/lib/account/accountValue';
 
 export interface StarLogEntry {
   /** Night index of the first find. */
@@ -24,32 +26,44 @@ export interface StarHuntState {
 
 const STORAGE_KEY = 'brain.starHunt.v1';
 
-function load(): Pick<StarHuntState, 'log'> {
-  try {
-    const raw = globalThis.localStorage?.getItem(STORAGE_KEY);
-    if (!raw) return { log: {} };
-    const parsed = JSON.parse(raw) as Partial<StarHuntState>;
-    return { log: parsed.log && typeof parsed.log === 'object' ? parsed.log : {} };
-  } catch {
-    return { log: {} };
-  }
+type StarLog = StarHuntState['log'];
+
+export function isStarLogEntry(value: unknown): value is StarLogEntry {
+  const e = value as StarLogEntry | null;
+  return !!e && typeof e === 'object' && Number.isFinite(e.firstNight) && Number.isFinite(e.lastNight) && Number.isFinite(e.count) && e.count > 0;
 }
 
-function save(s: StarHuntState): void {
-  try {
-    globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify({ log: s.log }));
-  } catch {
-    /* private mode or storage blocked: the hunt still works this session */
-  }
-}
+const starLog = new AccountValue<StarLog>({
+  key: STORAGE_KEY,
+  parse: (raw) => {
+    const log = (raw as { log?: unknown } | null | undefined)?.log;
+    return log && typeof log === 'object' ? Object.fromEntries(Object.entries(log).filter(([, e]) => isStarLogEntry(e))) : {};
+  },
+  store: (log) => ({ log }),
+});
 
-let state: StarHuntState = { ...load(), progress: 0 };
+let state: StarHuntState = { log: starLog.get(), progress: 0 };
 const listeners = new Set<() => void>();
 const foundListeners = new Set<(id: string, entry: StarLogEntry) => void>();
 
 function set(next: StarHuntState) {
   state = next;
   listeners.forEach((l) => l());
+}
+// A find here, one from the member's other device, or another account's log.
+starLog.subscribe(() => set({ ...state, log: starLog.get() }));
+
+/** This account's log; null when none was ever stored here. */
+export const starLogOf = (userId: string): StarLog | null => starLog.of(userId);
+
+/** Put a figure in the log as another of the account's devices has it. */
+export function takeStarLogEntry(userId: string, id: string, entry: StarLogEntry): void {
+  starLog.put(userId, { ...starLog.of(userId), [id]: { firstNight: entry.firstNight, lastNight: entry.lastNight, count: entry.count } });
+}
+
+/** One figure logged on two devices: the earliest first night, the latest last one, the larger count. */
+export function joinStarLogEntries(a: StarLogEntry, b: StarLogEntry): StarLogEntry {
+  return { firstNight: Math.min(a.firstNight, b.firstNight), lastNight: Math.max(a.lastNight, b.lastNight), count: Math.max(a.count, b.count) };
 }
 
 export function getStarHunt(): StarHuntState {
@@ -77,9 +91,8 @@ export function logFind(id: string, night: number): StarLogEntry | null {
   const entry: StarLogEntry = prev
     ? { firstNight: prev.firstNight, lastNight: night, count: prev.count + 1 }
     : { firstNight: night, lastNight: night, count: 1 };
-  const next = { ...state, log: { ...state.log, [id]: entry }, progress: 0 };
-  save(next);
-  set(next);
+  state = { ...state, progress: 0 };
+  starLog.set((log) => ({ ...log, [id]: entry }));
   foundListeners.forEach((l) => l(id, entry));
   return entry;
 }
@@ -97,6 +110,7 @@ export function onStarFound(listener: (id: string, entry: StarLogEntry) => void)
 
 /** Test hook: forget everything. */
 export function resetStarHuntForTests(): void {
+  starLog.set({});
   state = { log: {}, progress: 0 };
   skyView = { ...NO_VIEW };
   listeners.forEach((l) => l());

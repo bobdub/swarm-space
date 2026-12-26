@@ -2,6 +2,7 @@ import { APP_DB_NAME, networkScoped } from "@/lib/blockchain/network";
 import { setLiveLibrary } from './liveLibrary';
 import { isContentBurned } from '@/lib/blockchain/burnVaultStore';
 import { rankBySynapticPath, recordSourceOutcome } from './synapticDispatch';
+import { dropNodeBlock, noteNodeBlock } from './accountNodeBlocks';
 import { forgetBlockedNode, isAuthorBlocked, listBlockedNodeContent, recordBlockedNode, resumeNodeContent, stopSupportingNodeContent } from '../content/blockedNodeContent';
 import { runCooperatively, stringifyCooperatively, stringifySteps } from './cooperativeWork';
 import { observeConnections, getConnectionAffinity } from './connectionAffinity';
@@ -306,6 +307,13 @@ export interface SwarmMeshStandaloneStats {
   assetSync: AssetSyncStats;
 }
 
+/**
+ * Why an unfinished file isn't moving: nobody is connected, everybody
+ * connected was asked and none could send it, its pieces were moved to the
+ * member's own server on purpose, the member stopped supporting it, or its turn simply hasn't come yet.
+ */
+export type AssetWaitReason = 'offline' | 'no-source' | 'on-server' | 'stopped' | 'soon';
+
 export interface AssetSyncStats {
   manifestsPulled: number;
   chunksPulled: number;
@@ -419,6 +427,12 @@ const ASSET_REQUEST_TIMEOUT_MS = 10_000;
 const ASSET_RETRY_INTERVAL_MS = 2_500;
 const ASSET_RETRY_MAX_ATTEMPTS = 24;
 const ASSET_PULL_MAX_CONSECUTIVE_MISSES = 2;
+/** A peer that couldn't serve a file is asked for it again after this long. */
+const ASSET_REASK_MS = 5 * 60_000;
+/** Look for unfinished files at least this often; a new peer is noticed sooner. */
+const ASSET_RESUME_SCAN_MS = 60_000;
+/** A piece that lands after its ask timed out is still kept for this long. */
+const LATE_CHUNK_GRACE_MS = 3 * 60_000;
 const EXHAUSTED_RETRIES_KEY = 'swarm-exhausted-retries';
 
 /**
@@ -570,6 +584,13 @@ export class StandaloneSwarmMesh {
   private assetRetryAttempts = new Map<string, number>();
   /** Manifests parked while offline — drained when any peer connects. */
   private pendingAssetQueue = new Map<string, string | undefined>();
+  /** File → peer → when that peer last failed to serve it (this session). */
+  private assetAskedAt = new Map<string, Map<string, number>>();
+  /** Chunk asks that timed out by request id, so a slow answer still counts. */
+  private lateChunkAsks = new Map<string, { chunkRef: string; manifestId: string }>();
+  private resumingFiles = false;
+  private lastResumeScanAt = 0;
+  private lastResumePeers = new Set<string>();
   private _assetSyncCounters = { manifestsPulled: 0, chunksPulled: 0, chunksServed: 0 };
   /** Tracks which peers are seeding which files (manifestId → Set of peerIds) */
   private fileSeeders = new Map<string, Set<string>>();
@@ -1837,6 +1858,8 @@ export class StandaloneSwarmMesh {
       }
       recordBlockedNode(peerId, [...userIds]);
       void stopSupportingNodeContent(peerId, [...userIds]);
+      // Silent is what was blocked before, or on the member's other device.
+      if (!options.silent) noteNodeBlock(peerId, [...userIds]);
     }
     this.saveBlockedPeers();
     this.saveLibrary(true);
@@ -1844,7 +1867,7 @@ export class StandaloneSwarmMesh {
     if (!options.silent) this.emitAlert(`Blocked ${target.slice(0, 16)}`, 'info');
   }
 
-  unblockPeer(id: string): void {
+  unblockPeer(id: string, options: { silent?: boolean } = {}): void {
     const target = id.trim();
     const peerIds = [target];
     if (!target.startsWith('peer-')) {
@@ -1854,6 +1877,7 @@ export class StandaloneSwarmMesh {
     for (const peerId of peerIds) {
       this.blockedPeers.delete(peerId);
       if (forgetBlockedNode(peerId)) void resumeNodeContent(peerId);
+      if (!options.silent) dropNodeBlock(peerId);
     }
     this.saveBlockedPeers();
   }
@@ -3706,12 +3730,14 @@ export class StandaloneSwarmMesh {
 
   /** A private project for `userId`; our own other device is also told who was let in or out, and when. */
   private privateProjectMessage(project: Record<string, unknown>, userId: string): string {
+    return JSON.stringify({ type: 'private-project', project, ...this.privateProjectNotes(project, userId), from: this.peerId });
+  }
+
+  private privateProjectNotes(project: Record<string, unknown>, userId: string): Record<string, unknown> {
     const selfId = this.getLocalProfile().userId;
+    if (!selfId || selfId !== userId) return {};
     const id = project.id as string;
-    const notes = selfId !== userId ? {}
-      : project.owner === selfId ? { revoked: revokedFrom(selfId, id) }
-        : { joinedAt: projectJoinedAt(selfId, id) };
-    return JSON.stringify({ type: 'private-project', project, ...notes, from: this.peerId });
+    return project.owner === selfId ? { revoked: revokedFrom(selfId, id) } : { joinedAt: projectJoinedAt(selfId, id) };
   }
 
   /** User id this peer proved on its current connection, or undefined. */
@@ -3827,10 +3853,63 @@ export class StandaloneSwarmMesh {
     }
   }
 
+  /** Stands for this member's other device when its messages came in a sealed parcel. Never sent, so no peer can claim it. */
+  private readonly parcelSender = `parcel:${crypto.randomUUID()}`;
+
+  private parcelOwner: string | null = null;
+
+  private privateProjectSender(peerId: string): string | undefined {
+    if (peerId !== this.parcelSender) return this.provenUserId(peerId);
+    // Someone else signed in while it was being taken in: it isn't theirs.
+    return this.parcelOwner && this.parcelOwner === this.getLocalProfile().userId ? this.parcelOwner : undefined;
+  }
+
+  /** What this device would tell another of this member's devices about private projects (`account/accountParcels.ts`). */
+  async privateProjectState(): Promise<Record<string, unknown>[]> {
+    const selfId = this.getLocalProfile().userId;
+    if (!selfId) return [];
+    const { getAll } = await import('../store');
+    const projects = ((await getAll('projects')) as Array<Record<string, unknown>>).filter((p) => isPrivateProjectRecord(p) && typeof p.id === 'string');
+    const left = new Set(projectsLeft(selfId));
+    const kept = new Set(projects.map((p) => p.id as string));
+    const ids = projectsDeleted(selfId);
+    const leftMessage = (which: string[], byChoice: boolean) => ({
+      type: 'private-project-deleted', ids: [], left: Object.fromEntries(which.map((id) => [id, projectLeftAt(selfId, id)])), byChoice,
+    });
+    const messages: Record<string, unknown>[] = [
+      { type: 'private-project-deleted', ids, revoked: Object.fromEntries(ids.map((id) => [id, revokedFrom(selfId, id)])) },
+      leftMessage([...left].filter((id) => !kept.has(id)), false),
+      leftMessage([...left].filter((id) => kept.has(id)), true),
+    ];
+    for (const project of projects) {
+      const id = project.id as string;
+      const on = isOnProject(project, selfId);
+      if (!on && !left.has(id)) continue;
+      messages.push({ type: 'private-project', project, ...this.privateProjectNotes(project, selfId) });
+      if (on) messages.push(...await this.privateProjectContent(id));
+    }
+    return messages;
+  }
+
+  /** Take in what another of this member's devices sealed with `privateProjectState`. */
+  takePrivateProjectState(userId: string, messages: unknown): Promise<void> {
+    return new Promise((resolve) => this.queuePrivateProjectWork(async () => {
+      try {
+        this.parcelOwner = userId;
+        for (const msg of (Array.isArray(messages) ? messages : []) as Record<string, unknown>[]) {
+          if (!this.privateProjectSender(this.parcelSender)) return;
+          if (msg?.type === 'private-project') await this.handlePrivateProject(this.parcelSender, msg);
+          else if (msg?.type === 'private-project-deleted') await this.handleDeletedPrivateProjects(this.parcelSender, msg);
+          else if (msg?.type === 'private-project-content') await this.handlePrivateProjectContent(this.parcelSender, msg);
+        }
+      } finally { resolve(); }
+    }));
+  }
+
   private async handlePrivateProject(fromPeerId: string, msg: Record<string, unknown>): Promise<void> {
     const project = msg.project as Record<string, unknown> | undefined;
     if (!project || typeof project.id !== 'string') return;
-    const senderId = this.provenUserId(fromPeerId);
+    const senderId = this.privateProjectSender(fromPeerId);
     if (!senderId) {
       // Their proof may still be on its way: hold a few until it lands.
       const held = this.privateProjectInbox.get(fromPeerId) ?? [];
@@ -3945,7 +4024,7 @@ export class StandaloneSwarmMesh {
   }
 
   private async handleDeletedPrivateProjects(fromPeerId: string, msg: Record<string, unknown>): Promise<void> {
-    const senderId = this.provenUserId(fromPeerId);
+    const senderId = this.privateProjectSender(fromPeerId);
     if (!senderId) {
       const held = this.privateProjectInbox.get(fromPeerId) ?? [];
       if (held.length < 50) held.push(msg);
@@ -4031,20 +4110,23 @@ export class StandaloneSwarmMesh {
 
   /** Every post and comment of a private project, for a member who just proved who they are. */
   private async sendPrivateProjectBacklog(conn: import('peerjs').DataConnection, projectId: string): Promise<void> {
+    for (const message of await this.privateProjectContent(projectId)) {
+      if (!conn.open) return;
+      try { conn.send(JSON.stringify({ ...message, from: this.peerId })); } catch { return; }
+    }
+  }
+
+  private async privateProjectContent(projectId: string): Promise<Record<string, unknown>[]> {
     const { getAll } = await import('../store');
     // Stop Support holds here too: this device never relays a post it opted out of.
     const posts = ((await getAll('posts')) as Array<Record<string, unknown>>)
       .filter((p) => privateProjectOf(p) === projectId && !isPostUnsupported(String(p.id)));
     const comments = ((await getAll('comments')) as Array<Record<string, unknown>>)
       .filter((c) => privateProjectOf(c) === projectId && !isPostUnsupported(String(c.postId)));
-    for (const data of posts) {
-      if (!conn.open) return;
-      try { conn.send(JSON.stringify({ type: 'private-project-content', kind: 'post', data, from: this.peerId })); } catch { return; }
-    }
-    for (const data of comments) {
-      if (!conn.open) return;
-      try { conn.send(JSON.stringify({ type: 'private-project-content', kind: 'comment', data, from: this.peerId })); } catch { return; }
-    }
+    return [
+      ...posts.map((data) => ({ type: 'private-project-content', kind: 'post', data })),
+      ...comments.map((data) => ({ type: 'private-project-content', kind: 'comment', data })),
+    ];
   }
 
   private async handlePrivateProjectContent(fromPeerId: string, msg: Record<string, unknown>): Promise<void> {
@@ -4053,7 +4135,7 @@ export class StandaloneSwarmMesh {
     if (!data || typeof data.id !== 'string' || (kind !== 'post' && kind !== 'comment')) return;
     const projectId = privateProjectOf(data);
     if (!projectId) return;
-    const senderId = this.provenUserId(fromPeerId);
+    const senderId = this.privateProjectSender(fromPeerId);
     if (!senderId) {
       const held = this.privateProjectInbox.get(fromPeerId) ?? [];
       if (held.length < 200) held.push(msg);
@@ -5277,6 +5359,7 @@ export class StandaloneSwarmMesh {
 
     this.contentSyncTimer = setInterval(() => {
       for (const [, conn] of this.connections) this.sendContentInventory(conn);
+      void this.resumeUnfinishedFiles();
     }, CONTENT_SYNC_INTERVAL);
 
     // Low-frequency market reconciliation.
@@ -5603,6 +5686,12 @@ export class StandaloneSwarmMesh {
     if (key === 'paused' && value) {
       this.clearAssetRetry(fileId);
     }
+    // Resumed or un-ignored: ask everyone for it again right away.
+    if (key !== 'hostFirst' && !value) {
+      this.assetAskedAt.delete(fileId);
+      this.lastResumeScanAt = 0;
+      void this.resumeUnfinishedFiles();
+    }
   }
 
   getFilePref(fileId: string): { paused: boolean; ignored: boolean; hostFirst: boolean } {
@@ -5634,6 +5723,7 @@ export class StandaloneSwarmMesh {
     percent: number;
     retrying: boolean;
     transferState: 'active' | 'queued' | null;
+    waitingFor: AssetWaitReason;
     owner: string;
     createdAt: number;
     prefs: { paused: boolean; ignored: boolean; hostFirst: boolean };
@@ -5665,11 +5755,28 @@ export class StandaloneSwarmMesh {
         });
       }
 
+      // Files whose pieces were moved to the member's own server to free space.
+      const onServer = new Set<string>();
+      if (db.objectStoreNames.contains('personalServerSync')) {
+        await new Promise<void>((resolve) => {
+          const req = db.transaction('personalServerSync', 'readonly').objectStore('personalServerSync').getAll();
+          req.onsuccess = () => {
+            for (const r of (req.result ?? []) as Array<{ manifestId?: string; status?: string; error?: string }>) {
+              // An upload given up on is closed as 'complete' too, but keeps its error.
+              if (r.status === 'complete' && !r.error && r.manifestId) onServer.add(r.manifestId);
+            }
+            resolve();
+          };
+          req.onerror = () => resolve();
+        });
+      }
+
       const results: Array<{
         fileId: string; name: string; mime: string;
         totalChunks: number; receivedChunks: number; size: number;
         percent: number; retrying: boolean;
         transferState: 'active' | 'queued' | null;
+        waitingFor: AssetWaitReason;
         owner: string; createdAt: number;
         prefs: { paused: boolean; ignored: boolean; hostFirst: boolean };
       }> = [];
@@ -5685,7 +5792,7 @@ export class StandaloneSwarmMesh {
         const total = fileSize > 0 ? Math.max(1, Math.ceil(fileSize / 1_048_576)) : chunkRefs.length;
         // Scale received count proportionally if DB refs use different chunk size
         const scaledReceived = chunkRefs.length > 0 && chunkRefs.length !== total
-          ? Math.min(total, Math.round((received / chunkRefs.length) * total))
+          ? Math.floor((received / chunkRefs.length) * total)
           : received;
         results.push({
           fileId,
@@ -5694,9 +5801,14 @@ export class StandaloneSwarmMesh {
           totalChunks: total,
           receivedChunks: scaledReceived,
           size: fileSize,
-          percent: total > 0 ? Math.round((scaledReceived / total) * 100) : 100,
+          // From the real pieces and rounded down, so a file missing one never reads as finished.
+          percent: chunkRefs.length > 0 ? Math.floor((received / chunkRefs.length) * 100) : total > 0 ? 0 : 100,
           retrying: this.assetRetryTimers.has(fileId),
           transferState: this.getAssetPullState(fileId),
+          waitingFor: onServer.has(fileId) ? 'on-server'
+            : isManifestUnsupported(fileId) || isContentBurned(fileId) ? 'stopped'
+            : chunkRefs.length === 0 ? 'no-source'
+            : this.assetWaitReason(fileId),
           owner: (mRec.owner as string) ?? '',
           createdAt: typeof mRec.createdAt === 'string' ? new Date(mRec.createdAt as string).getTime() : (typeof mRec.createdAt === 'number' ? mRec.createdAt as number : 0),
           prefs: this.getFilePref(fileId),
@@ -6656,6 +6768,104 @@ export class StandaloneSwarmMesh {
     }
   }
 
+  /** Connected peers that haven't failed to serve this file recently. */
+  private peersWorthAsking(manifestId: string): string[] {
+    const asked = this.assetAskedAt.get(manifestId);
+    const cutoff = Date.now() - ASSET_REASK_MS;
+    return [...this.connections.keys()].filter((peerId) => (asked?.get(peerId) ?? 0) <= cutoff);
+  }
+
+  private assetWaitReason(manifestId: string): AssetWaitReason {
+    if (this.connections.size === 0) return 'offline';
+    if (this.assetRetryTimers.has(manifestId)) return 'soon';
+    return this.peersWorthAsking(manifestId).length > 0 ? 'soon' : 'no-source';
+  }
+
+  /**
+   * Go back to files this device holds only part of. Post sync asks for a
+   * post's media only when the post itself arrives, and gives up after a
+   * burst of tries, so without this a file left unfinished by a reload or a
+   * lost peer was never asked for again. Each file is tried once per
+   * connected peer, then again every ASSET_REASK_MS, one file at a time.
+   */
+  private async resumeUnfinishedFiles(): Promise<void> {
+    if (this.resumingFiles || this.connections.size === 0) return;
+    const newPeer = [...this.connections.keys()].some((id) => !this.lastResumePeers.has(id));
+    if (!newPeer && Date.now() - this.lastResumeScanAt < ASSET_RESUME_SCAN_MS) return;
+    this.resumingFiles = true;
+    this.lastResumeScanAt = Date.now();
+    this.lastResumePeers = new Set(this.connections.keys());
+    try {
+      const flushed = getFlushedAssets();
+      const waiting = (await this.getFileTransferList()).filter((f) =>
+        f.percent < 100 && f.waitingFor === 'soon' && !f.transferState && !f.retrying && !flushed.has(f.fileId));
+      let changed = false;
+      for (const { fileId } of waiting.sort((a, b) => Number(b.prefs.hostFirst) - Number(a.prefs.hostFirst) || a.size - b.size)) {
+        // Things may have moved on while earlier files had their turn.
+        if (this.connections.size === 0) break;
+        if (this.isFileBlocked(fileId) || this.assetRetryTimers.has(fileId)) continue;
+        if (getFlushedAssets().has(fileId) || this.peersWorthAsking(fileId).length === 0) continue;
+        const result = await this.ensureManifestAndChunks(fileId);
+        changed = result.changed || changed;
+        if (result.complete) this.finishAssetPull(fileId);
+        void this.emitTransferProgress(fileId);
+      }
+      if (changed) this.notifySoon('p2p-posts-updated');
+    } catch (err) {
+      console.warn('[SwarmMesh] Resuming unfinished files failed:', err);
+    } finally {
+      this.resumingFiles = false;
+    }
+  }
+
+  /** Every piece is here: stop retrying and let others fetch the file from us. */
+  private finishAssetPull(manifestId: string): void {
+    this.assetAskedAt.delete(manifestId);
+    this.clearAssetRetry(manifestId);
+    clearRetryExhausted(manifestId);
+    this.announceSeeding(manifestId);
+  }
+
+  /** Remember which of the peers just asked couldn't serve the file. */
+  private noteAssetAsked(manifestId: string, askedPeers: string[], complete: boolean): void {
+    if (complete) { this.assetAskedAt.delete(manifestId); return; }
+    const asked = this.assetAskedAt.get(manifestId) ?? new Map<string, number>();
+    for (const peerId of askedPeers) {
+      // A peer lost on the way never had its say: ask it again once it is back.
+      if (this.connections.has(peerId)) asked.set(peerId, Date.now());
+      else asked.delete(peerId);
+    }
+    this.assetAskedAt.set(manifestId, asked);
+  }
+
+  /**
+   * A piece is about 1.4 MB on the wire, so a slow link can need longer than
+   * the ask waits. Keep the late piece instead of asking for it forever.
+   */
+  private async keepLateChunk(message: Record<string, unknown>, requestId: string): Promise<void> {
+    const ask = this.lateChunkAsks.get(requestId);
+    if (!ask) return;
+    this.lateChunkAsks.delete(requestId);
+    const chunk = message.chunk as StoredChunkLike | undefined;
+    if (message.found !== true || chunk?.ref !== ask.chunkRef) return;
+    try {
+      // Flushed or deleted since it was asked for: nothing left to put it in.
+      if (!(await this.getManifestFromDB(ask.manifestId))) return;
+      if (!(await this.saveChunkToDB(chunk))) return;
+    } catch { return; }
+    this._assetSyncCounters.chunksPulled++;
+    // This peer does serve, only slowly: let its files have another turn.
+    const from = typeof message.from === 'string' ? message.from : '';
+    for (const asked of this.assetAskedAt.values()) asked.delete(from);
+    this.lastResumeScanAt = 0;
+
+    // The pull has already ended, so what it does for a finished file is done here.
+    const file = (await this.getFileTransferList()).find((f) => f.fileId === ask.manifestId);
+    if (file?.percent === 100) this.finishAssetPull(ask.manifestId);
+    void this.emitTransferProgress(ask.manifestId);
+    this.notifySoon('p2p-posts-updated');
+  }
+
   private createAssetRequestId(): string {
     return `asset-${now()}-${Math.random().toString(36).slice(2, 8)}`;
   }
@@ -6693,7 +6903,8 @@ export class StandaloneSwarmMesh {
   private async sendAssetRequest(
     peerId: string,
     payload: Record<string, unknown>,
-    expectedType: PendingAssetRequest['expectedType']
+    expectedType: PendingAssetRequest['expectedType'],
+    chunkOf?: string,
   ): Promise<Record<string, unknown> | null> {
     const conn = this.connections.get(peerId);
     if (!conn || conn.open !== true) {
@@ -6711,6 +6922,10 @@ export class StandaloneSwarmMesh {
           return;
         }
         this.pendingAssetRequests.delete(requestId);
+        if (chunkOf && typeof payload.chunkRef === 'string') {
+          this.lateChunkAsks.set(requestId, { chunkRef: payload.chunkRef, manifestId: chunkOf });
+          setTimeout(() => this.lateChunkAsks.delete(requestId), LATE_CHUNK_GRACE_MS);
+        }
         learn(false);
         pending.resolve(null);
       }, ASSET_REQUEST_TIMEOUT_MS);
@@ -6746,6 +6961,10 @@ export class StandaloneSwarmMesh {
     }
 
     const pending = this.pendingAssetRequests.get(requestId);
+    if (!pending && type === 'chunk-response') {
+      void this.keepLateChunk(message, requestId);
+      return;
+    }
     if (!pending || pending.expectedType !== type) {
       return;
     }
@@ -6888,13 +7107,14 @@ export class StandaloneSwarmMesh {
     return null;
   }
 
-  private async requestChunkFromPeers(chunkRef: string, sourcePeerId?: string): Promise<StoredChunkLike | null> {
+  private async requestChunkFromPeers(chunkRef: string, manifestId: string, sourcePeerId?: string): Promise<StoredChunkLike | null> {
     const candidates = this.getAssetCandidatePeers(sourcePeerId);
     for (const peerId of candidates) {
       const response = await this.sendAssetRequest(
         peerId,
         { type: 'chunk-request', chunkRef },
         'chunk-response',
+        manifestId,
       );
 
       if (!response || response.found !== true) {
@@ -6967,8 +7187,10 @@ export class StandaloneSwarmMesh {
     if (!entry) return;
     this.activeAssetPull = entry.manifestId;
     let result = { changed: false, complete: false };
+    const askedPeers = [...this.connections.keys()];
     try {
       result = await this.pullManifestAndChunks(entry.manifestId, entry.sourcePeerId);
+      this.noteAssetAsked(entry.manifestId, askedPeers, result.complete);
     } catch (err) {
       console.warn(`[SwarmMesh] Media pull failed for ${entry.manifestId}:`, err);
     } finally {
@@ -7015,7 +7237,7 @@ export class StandaloneSwarmMesh {
         continue;
       }
 
-      const fetchedChunk = await this.requestChunkFromPeers(chunkRef, sourcePeerId);
+      const fetchedChunk = await this.requestChunkFromPeers(chunkRef, manifestId, sourcePeerId);
       if (!fetchedChunk) {
         complete = false;
         // Files are pulled one at a time, so a file nobody can serve right
@@ -7072,9 +7294,7 @@ export class StandaloneSwarmMesh {
       changed = result.changed || changed;
 
       if (result.complete) {
-        this.clearAssetRetry(manifestId);
-        clearRetryExhausted(manifestId);
-        this.announceSeeding(manifestId);
+        this.finishAssetPull(manifestId);
       } else {
         this.scheduleAssetRetry(manifestId, sourcePeerId);
       }

@@ -12,7 +12,7 @@ A tabletop game page at `/roleplay`: make a character, then play on a shared 3D 
 - **Squares:** while a game is on, a piece that arrives on another square, by its own roll or by the DM's hand, rolls for what is there. The first roll picks one of six, each as likely: Danger, Gold, DragonShards, Blueberry Tobacco, Skeleton Key or an empty square. The second gives the amount: danger 1–100, Gold 1–50, DragonShards 1–25, Blueberry Tobacco 1–10, Skeleton Key 1–5. A drag rolls only where it ends.
 - **Vault:** a DM with an account can add rewards from their wallet, on the character screen or in the game's Vault tab: SWARM, Credits, MintMe, deposited ETH, imported tokens and creator tokens, up to six kinds. Everyone sees what is left and how often it turns up. A win is paid at once. Ending the game, or handing the seat on, brings the rest back, and the log sums up who won what.
 - **Danger:** the square turns red with its level until the piece moves on, and the DM is asked to tell the scene (or skip it). A waiting 10 comes first: until it is answered, the danger prompt stays back and no scene can be posted.
-- **Items:** finds go into the player's items by themselves. Players may add their own and count any of them up or down. Each game has its own list, kept in this browser; a new game starts with an empty one.
+- **Items:** finds go into the player's items by themselves. Players may add their own and count any of them up or down. Each game has its own list, kept in this browser and on the member's other devices; a new game starts with an empty one.
 - **Save game:** the DM saves, and every player's browser gets a copy, latecomers too. Whoever is DM next time can pick it under **Saved games** while no game is on, and carries on with the story, the finds and the places. A browser keeps the ten newest.
 - **End game:** after a confirmation, the story, its danger scenes and what everyone earned become a public post on the DM's channel. A guest cannot post, and may copy the story instead. An ended game cannot be continued.
 - **Invite link:** `/roleplay#peer-…` opens the game and calls whoever shared it.
@@ -49,17 +49,18 @@ On a screen 700 px tall or less (the `short:` variant in `tailwind.config.ts`) t
 
 | | Tokens | Credits |
 | --- | --- | --- |
-| Stored | Locked in a hold (`docs/features/token-holds.md`), whose key only the DM can open | Noted down on the DM's device; they stay in the wallet |
+| Stored | Locked in a hold (`docs/features/token-holds.md`), whose key only the DM can open | Noted down on the DM's devices; they stay in the wallet |
 | Won | A signed transfer from the hold to the winner | An ordinary Credits transfer from the DM |
 | Ended | A signed transfer of the rest back to the DM | The note is dropped |
 
-Files: `vaultPool.ts` (odds and amounts), `adventureVault.ts` (storing, paying, taking back), `VaultPanel.tsx`.
+Files: `vaultPool.ts` (odds and amounts), `adventureVault.ts` (storing, paying, taking back), `vaultNotes.ts` (what the DM's devices share: Credits set aside, wins owed and paid), `VaultPanel.tsx`.
 
 - **Odds:** each ordinary find has weight 100. A reward has the percentage of it that is left, at least 25 until the last of it is won. An empty one is out of the roll.
 - **Amount:** a second roll of 1 to 100 pays 1% of what was stored (up to 60), 3% (to 85), 10% (to 97) or 25%, never more than is left.
 - **Paying:** a win is written down on the DM's device before it is sent. A locked wallet or a reload delays it; it is tried again every 15 seconds while the Roleplay page or a game is open, and never sent twice. Credits also keep to the usual five transfers a minute.
+- **Several devices:** the DM's devices keep the same notes. Any of them can pay a win, always under the same id, so it is paid once; one that wasn't there for the win waits a minute first. Taking everything back on one leaves what is owed. A device that hasn't heard of a win yet can't know to leave it, so let the two connect before you take the rest back on the other one.
 - **Who can win:** players with an account, connected directly to the DM, whose account that link has proved. Guests, the DM and anyone else get ordinary finds. After a win a player's next squares are ordinary for 10 seconds.
-- **Who can pay:** only the DM's own device, by its own ledger. The `vault` in the game record is for show.
+- **Who can pay:** only the DM's own devices, by their own ledger. The `vault` in the game record is for show.
 - A DM who leaves without ending the game keeps the vault. It waits on the character screen, under Dragon Master or any other style.
 
 ## Limits
@@ -71,6 +72,6 @@ Files: `vaultPool.ts` (odds and amounts), `adventureVault.ts` (storing, paying, 
 - There is one room for everybody, open to anyone who visits the page. There are no private tables, and no way to remove a player.
 - The rules keep honest players in step. They do not stop someone who runs a modified app, who could fake a roll or take the DM's seat.
 - When everyone has left, a game that was not saved is gone.
-- Saved finds belong to a browser's peer id: someone who returns on another device starts without them. Items a player spent or typed in are not part of the save; they stay in that player's browser.
+- Saved finds belong to a browser's peer id: someone who returns on another device starts without them. Items a player spent or typed in are not part of the save; they stay with that player, on their own devices.
 - The room is public, so saves reach everyone at the table, strangers too.
 - Every person sends video to every other, so large tables depend on upload speed.

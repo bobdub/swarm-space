@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/hooks/useAuth';
+import { ACCOUNT_RECORDS_EVENT } from '@/lib/account/recordEvents';
 import { GUEST_NOTES, deleteNote, listNotes, saveNote, type Note } from '@/lib/apps/notepad';
 import { canUseMemberFeatures } from '@/lib/preview/guestAccess';
 import { cn } from '@/lib/utils';
@@ -18,7 +19,7 @@ interface NotePadDialogProps {
   onOpenChange: (open: boolean) => void;
 }
 
-/** Private notes: encrypted, on this device only, never sent anywhere. */
+/** Private notes: encrypted, on the member's own devices only. */
 export function NotePadDialog({ open, onOpenChange }: NotePadDialogProps) {
   const { user } = useAuth();
   const member = canUseMemberFeatures(user);
@@ -32,7 +33,7 @@ export function NotePadDialog({ open, onOpenChange }: NotePadDialogProps) {
           <DialogDescription className="flex items-start gap-2 text-left">
             <Lock className="mt-0.5 h-4 w-4 shrink-0" />
             {member
-              ? 'Encrypted and kept only on this device. Never shared.'
+              ? 'Encrypted and kept only on your own devices. Never shared.'
               : 'Encrypted and kept only on this device. Anyone using this browser without an account can open these notes.'}
           </DialogDescription>
         </DialogHeader>
@@ -49,10 +50,10 @@ function Notes({ account }: { account: string }) {
   const [status, setStatus] = useState<'' | 'saving' | 'saved' | 'failed'>('');
   const [loadFailed, setLoadFailed] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  /** Typed, not yet handed to storage. */
+  /** Typed, and not yet in storage. */
   const unsaved = useRef(new Map<string, Note>());
   const timer = useRef<ReturnType<typeof setTimeout>>();
-  /** One write at a time, so an older text never lands on a newer one. */
+  /** One write or look at a time, so an older text never lands on a newer one, nor is shown over it. */
   const work = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
@@ -70,20 +71,41 @@ function Notes({ account }: { account: string }) {
     return () => { live = false; };
   }, [account]);
 
+  // Written or deleted on another of this member's devices.
+  useEffect(() => {
+    let live = true;
+    const reload = () => {
+      work.current = work.current.then(() => listNotes(account)).then((found) => {
+        if (!live) return;
+        const typed = new Set(unsaved.current.keys());
+        setNotes((shown) => {
+          const kept = new Map(found.notes.map((n) => [n.id, n]));
+          // What is being typed here stays, and so does a blank note just opened.
+          for (const n of shown ?? []) if (typed.has(n.id) || (!kept.has(n.id) && !n.text.trim())) kept.set(n.id, n);
+          const list = [...kept.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+          return list.length ? list : [newNote()];
+        });
+      }, () => undefined);
+    };
+    window.addEventListener(ACCOUNT_RECORDS_EVENT, reload);
+    return () => { live = false; window.removeEventListener(ACCOUNT_RECORDS_EVENT, reload); };
+  }, [account]);
+
   const flush = useCallback(() => {
     clearTimeout(timer.current);
     const batch = [...unsaved.current.values()];
     if (!batch.length) return;
-    unsaved.current.clear();
     work.current = work.current.then(async () => {
       let failed = false;
       for (const note of batch) {
+        // Deleted, written already, or typed on: then the newer text has a turn of its own.
+        if (unsaved.current.get(note.id) !== note) continue;
         try {
           await saveNote(account, note);
+          if (unsaved.current.get(note.id) === note) unsaved.current.delete(note.id);
         } catch (error) {
           console.warn('[NotePad] could not save', error);
-          // Kept for the next try, unless something newer was typed.
-          if (!unsaved.current.has(note.id)) unsaved.current.set(note.id, note);
+          // It stays in `unsaved` for the next try.
           failed = true;
         }
       }
@@ -113,7 +135,7 @@ function Notes({ account }: { account: string }) {
 
   const edit = (text: string) => {
     const next = { ...selected, text, updatedAt: Date.now() };
-    setNotes(notes.map((n) => (n.id === next.id ? next : n)));
+    setNotes((list) => (list ?? []).map((n) => (n.id === next.id ? next : n)));
     unsaved.current.set(next.id, next);
     setStatus('saving');
     clearTimeout(timer.current);

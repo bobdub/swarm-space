@@ -5,9 +5,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { User } from "@/types";
-import { get, put } from "@/lib/store";
-import { updateActiveSessionUser } from "@/lib/auth";
-
+import { get } from "@/lib/store";
+import { saveOwnProfile } from "@/lib/ownProfile";
 import { parseWebLink } from "@/lib/utils/webLink";
 import { toast } from "sonner";
 import { FileUpload } from "./FileUpload";
@@ -144,51 +143,17 @@ export const ProfileEditor = ({ user, onSave, onClose }: ProfileEditorProps) => 
     }
     setSaving(true);
     try {
-      const updatedUser: User = {
-        ...user,
+      const updatedUser = await saveOwnProfile(user, {
         displayName: displayName.trim() || user.username,
-        profile: {
-          ...user.profile,
-          bio: bio.trim(),
-          location: location.trim(),
-          website: webLink?.href ?? "",
-          avatarRef: avatarRef || undefined,
-          bannerRef: bannerRef || undefined,
-          links: {
-            ...user.profile?.links,
-            github: github.trim(),
-            twitter: twitter.trim(),
-          },
-        },
-      };
+        bio: bio.trim(),
+        location: location.trim(),
+        website: webLink?.href ?? "",
+        github: github.trim(),
+        twitter: twitter.trim(),
+        avatarRef,
+        bannerRef,
+      });
 
-      await put("users", updatedUser);
-
-      // Refresh the active session entry through the single auth writer
-      await updateActiveSessionUser(updatedUser);
-
-
-      // Backfill avatarRef on all existing comments by this user
-      try {
-        const { getAll } = await import("@/lib/store");
-        const allComments = await getAll<import("@/types").Comment>("comments");
-        const userComments = allComments.filter((c) => c.author === user.id);
-        const newAvatarRef = avatarRef || undefined;
-        const newName = displayName.trim() || user.username;
-        for (const comment of userComments) {
-          if (comment.authorAvatarRef !== newAvatarRef || comment.authorName !== newName) {
-            await put("comments", { ...comment, authorAvatarRef: newAvatarRef, authorName: newName });
-          }
-        }
-      } catch (e) {
-        console.warn("[ProfileEditor] Failed to backfill comment avatars:", e);
-      }
-      
-      // Notify other components about profile update
-      window.dispatchEvent(new Event("user-login"));
-      // Broadcast updated profile to mesh peers (avatar, display name, etc.)
-      window.dispatchEvent(new Event("profile-updated"));
-      
       onSave(updatedUser);
     } catch (error) {
       console.error("Failed to save profile:", error);

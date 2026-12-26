@@ -14,7 +14,7 @@ Pick a day and time, a place (a project, a meeting room or the Brain), a title a
 
 ## NotePad
 
-Notes are encrypted and kept only in this browser. They are never posted, synced or backed up, so clearing the browser's data or moving to another device leaves them behind. Each account sees its own notes. People without an account share one set per browser.
+Notes are encrypted and kept only on your own devices. Your devices pass notes to each other directly, or in a sealed parcel that the people you are connected to carry and can't open. They are never posted or put in a backup file, so clearing the only browser that has them loses them, unless somebody still carries your latest parcel. Each account sees its own notes. People without an account share one set per browser.
 
 The key is made on the device and can't be exported. It protects the stored notes, not against someone who can already open the app under your browser profile.
 

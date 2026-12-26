@@ -43,6 +43,8 @@ so a listing works once: after a sale the title is a new one, and a former owner
 - A sale counts once the device's ledger holds its payment. If the sale itself was lost, it is made again from the payment.
 - Two buyers: the payment in the earlier block wins on every device. Until one is in a block, the earlier stamp stands.
   The other buyer has paid too, and their deed gets the nearest free block for each block lost (`reconcileDeeds`).
+  Deeds follow the account, so any of its devices can finish a paid claim. A move is left to the device that
+  claimed or moved the deed last for a minute, so that two of them don't each claim a block.
 - Houses, bars and pieces go with the land (`buildOwnerId`). A Trading Stand holds its keeper's stock and stays theirs.
 - A hole stays as it was until the new owner digs or fills.
 

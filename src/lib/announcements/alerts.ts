@@ -19,6 +19,7 @@ import { receiveCoinShare, signCoinShare, type CoinShareMessage } from '@/lib/bl
 import { networkScoped } from '@/lib/blockchain/network';
 import { getProfileToken } from '@/lib/blockchain/storage';
 import type { DeployedCoin } from '@/lib/blockchain/types';
+import { isReadElsewhere } from '@/lib/noticeReads';
 import { getBlockedUserIds } from '@/lib/connections';
 import { cellAllowsMeshBroadcast } from '@/lib/p2p/userCell';
 import { isGuestUser } from '@/lib/preview/guestAccess';
@@ -111,7 +112,7 @@ async function leaveNotice(notice: Notice, me: string, from: string): Promise<vo
   if (await get('notifications', notice.id)) return;
   if (notice.type === 'bounty' && await bountyNoticesToday(me, from) >= MAX_BOUNTY_NOTICES_A_DAY) return;
   await put('notifications', {
-    ...notice, userId: me, triggeredBy: from, triggeredByName: await handleOf(from), read: false, createdAt: new Date().toISOString(),
+    ...notice, userId: me, triggeredBy: from, triggeredByName: await handleOf(from), read: isReadElsewhere(notice.id), createdAt: new Date().toISOString(),
   } satisfies Notification);
   window.dispatchEvent(new CustomEvent('notifications-updated', { detail: { userId: me } }));
 }

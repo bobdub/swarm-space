@@ -149,7 +149,7 @@ function CoinSlot({ coins, again, starting, problem, onPlay }: { coins: number |
           <Button type="button" size="sm" disabled={!price || !!paying} onClick={() => void buy('CREDITS')}>{paying === 'CREDITS' ? 'Paying…' : `Pay ${price ? price.credits.toLocaleString() : '…'} Credits`}</Button>
           <Button type="button" size="sm" disabled={!price || !!paying} onClick={() => void buy('SWARM')}>{paying === 'SWARM' ? 'Paying…' : `Pay ${price ? price.swarm.toLocaleString() : '…'} SWARM`}</Button>
         </div>
-        <p className="text-xs text-foreground/60">What you pay goes into the Market Vault. Coins stay on this device and can't be turned back.</p>
+        <p className="text-xs text-foreground/60">What you pay goes into the Market Vault. Coins follow your account to your other devices and can't be turned back.</p>
       </fieldset>
       {said && <p role="alert" className="text-sm text-destructive">{said}</p>}
     </div>

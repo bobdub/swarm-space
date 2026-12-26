@@ -98,7 +98,8 @@ export async function ensureOwnedCoinChain(
     name: coin.chainName.slice(0, MAX_CELL_NAME_LENGTH),
     ticker: coin.ticker,
     owner: signer.userId,
-    at: Date.now(),
+    // The same on each of the deployer's devices, so whichever signs it makes the same chain.
+    at: Date.parse(coin.deployedAt) || Date.now(),
   };
   const genesis = await signRosterRecord(record, signer);
   if (!await chains.setGenesis(cellId, genesis)) return null;

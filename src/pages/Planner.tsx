@@ -5,7 +5,7 @@ import { Card } from "@/components/ui/card";
 import { Calendar } from "@/components/ui/calendar";
 import { Milestone } from "@/types";
 import { useEffect, useState } from "react";
-import { ACCOUNT_RECORDS_EVENT } from "@/lib/account/recordKinds";
+import { ACCOUNT_RECORDS_EVENT } from "@/lib/account/recordEvents";
 import { getMilestones, deleteMilestone, completeMilestone } from "@/lib/milestones";
 import { toast } from "sonner";
 import { format, isSameDay } from "date-fns";

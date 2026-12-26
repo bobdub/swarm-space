@@ -1,7 +1,8 @@
+import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Two browsers in one process: each has its own database and its own localStorage.
-interface Device { db: Map<string, Map<string, unknown>>; local: Record<string, string> }
+interface Device { idb: IDBFactory; db: Map<string, Map<string, unknown>>; local: Record<string, string> }
 let here: Device;
 const table = (name: string) => {
   if (!here.db.has(name)) here.db.set(name, new Map());
@@ -13,12 +14,18 @@ vi.mock('@/lib/store', () => ({
   getAllByIndex: async (s: string, _i: string, user: string) => structuredClone([...table(s).values()].filter((r) => (r as { userId: string }).userId === user)),
   put: async (s: string, v: { id?: string; postId?: string; k?: string }) => { table(s).set((v.id ?? v.k ?? v.postId)!, structuredClone(v)); },
   remove: async (s: string, k: string) => { table(s).delete(k); },
-  openDB: async () => ({ transaction: (s: string) => ({ objectStore: () => ({ index: () => ({ get: (key: string) => {
-    const req: { result?: unknown; onsuccess?: () => void } = {};
-    const found = [...table(s).values()].find((r) => (r as { userAchievementKey: string }).userAchievementKey === key);
-    queueMicrotask(() => { req.result = found; req.onsuccess?.(); });
-    return req;
-  } }) }) }) }),
+  openDB: async () => ({ transaction: (s: string) => ({ objectStore: () => {
+    const ask = (find: () => unknown) => {
+      const req: { result?: unknown; onsuccess?: () => void } = {};
+      queueMicrotask(() => { req.result = structuredClone(find()); req.onsuccess?.(); });
+      return req;
+    };
+    return {
+      get: (key: string) => ask(() => table(s).get(key)),
+      getAll: () => ask(() => [...table(s).values()]),
+      index: () => ({ get: (key: string) => ask(() => [...table(s).values()].find((r) => (r as { userAchievementKey: string }).userAchievementKey === key)) }),
+    };
+  } }) }),
 }));
 let clock = Date.parse('2026-12-27T00:00:00.000Z');
 vi.mock('@/lib/time/networkClock', () => ({ networkNow: () => clock }));
@@ -28,17 +35,29 @@ vi.mock('@/lib/auth', () => ({ getCurrentUser: () => ({ id: signedIn }) }));
 import { markAchievementUnlocked, saveAchievementProgressRecord } from '@/lib/achievementsStore';
 import { addCustomToken, listCustomTokens, removeCustomToken } from '@/lib/blockchain/deposits/customTokens';
 import { _resetLifeForTest, bindLifeUser, getLife, onLifeDeath, takeLife, tickLife } from '@/lib/brain/life/lifeStore';
+import { accountCoins } from '@/lib/blockchain/accountCoins';
+import { ensureOwnedCoinChain } from '@/lib/blockchain/coinChainMining';
+import { CellChains } from '@/lib/blockchain/cellChain/cellChains';
+import { memoryCellChainStorage } from '@/lib/blockchain/cellChain/cellChain';
+import { rosterSignerFromKeys } from '@/lib/blockchain/cellChain/roster';
+import { acceptChainOffer, dismissChainOffer, listChainOffers, takeChainOffer } from '@/lib/blockchain/coinChainShare';
+import { computeUserId, genIdentityKeyPair } from '@/lib/crypto';
+import { closeNotepad, deleteNote, listNotes, saveNote } from '@/lib/apps/notepad';
 import { blockUser, createConnection, disconnectUsers, getBlockedUserIds, getUserConnections, unblockUser } from '@/lib/connections';
 import { getHiddenPostIds, hidePostForUser, unhidePostForUser } from '@/lib/hiddenPosts';
 import { isPostFavorited, setPostFavorited } from '@/lib/p2p/contentLifecycle';
+import { openBag, readBags } from '@/lib/roleplay/bag';
 import { createTask, deleteTask, getTasks, updateTask } from '@/lib/tasks';
 import { acceptAccountRecords, accountRecords } from '../accountRecords';
+import type { RecordKind } from '../recordKinds';
 
 const TOKENS = 'swarm-custom-tokens:';
 let a: Device;
 let b: Device;
 const on = async <T>(d: Device, work: () => Promise<T>): Promise<T> => {
   here = d;
+  closeNotepad();
+  vi.stubGlobal('indexedDB', d.idb);
   localStorage.clear();
   for (const [k, v] of Object.entries(d.local)) localStorage.setItem(k, v);
   try { return await work(); } finally {
@@ -67,8 +86,8 @@ const titles = async (d: Device) => (await on(d, () => getTasks())).map((t) => t
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: clock });
-  a = { db: new Map(), local: {} };
-  b = { db: new Map(), local: {} };
+  a = { idb: new IDBFactory(), db: new Map(), local: {} };
+  b = { idb: new IDBFactory(), db: new Map(), local: {} };
   _resetLifeForTest();
 });
 
@@ -97,7 +116,7 @@ describe('small records on two devices', () => {
   it('fills a wiped browser again instead of emptying the other', async () => {
     await on(a, async () => { await task('one'); addCustomToken('bob', { address: `0x${'a'.repeat(40)}`, symbol: 'ABC', decimals: 12 }); });
     await settle();
-    b = { db: new Map(), local: {} };
+    b = { idb: new IDBFactory(), db: new Map(), local: {} };
     // And one whose localStorage alone was cleared.
     a.local = {};
     await settle();
@@ -130,6 +149,26 @@ describe('small records on two devices', () => {
       { kind: 'tasks', id: 'u', at: clock + 1e9, value: { ...row, id: 'u', createdBy: 'bob' } },
       { kind: 'nope', id: 't', at: 1, value: 1 }, null, 'x',
     ]))).toBe(false);
+  });
+});
+
+describe('a record that is held but can not be told yet', () => {
+  let store: Map<string, unknown>;
+  const kinds: RecordKind[] = [{
+    name: 'k', read: async () => new Map(store), valid: () => true,
+    write: async (_me, id, value) => { if (value === null) store.delete(id); else store.set(id, value); },
+  }];
+  const told = () => on(a, () => accountRecords('bob', kinds));
+
+  it('is left out, and is neither a deletion nor deleted', async () => {
+    store = new Map([['x', 'one']]);
+    const [first] = await told();
+    store.set('x', undefined);
+    expect(await told()).toEqual([]);
+    await on(a, () => acceptAccountRecords('bob', [{ kind: 'k', id: 'x', at: clock }], kinds));
+    expect(store.has('x')).toBe(true);
+    store.set('x', 'one');
+    expect(await told()).toEqual([first]);
   });
 });
 
@@ -212,6 +251,82 @@ describe('each kind of record', () => {
     }
   });
 
+  it('notes, without their words ever being in the main store', async () => {
+    await on(a, () => saveNote('bob', { id: 'n1', text: 'secret plan', updatedAt: clock }));
+    await on(b, () => saveNote('bob', { id: 'n2', text: 'shopping', updatedAt: clock }));
+    await settle();
+    const texts = (d: Device) => on(d, async () => (await listNotes('bob')).notes.map((n) => n.text).sort());
+    expect(await texts(a)).toEqual(['secret plan', 'shopping']);
+    expect(await texts(b)).toEqual(['secret plan', 'shopping']);
+    expect(JSON.stringify([...a.db.get('meta')!.values()])).not.toContain('secret');
+    await on(b, () => deleteNote('bob', 'n1'));
+    await settle();
+    expect(await texts(a)).toEqual(['shopping']);
+  });
+
+  it('a day aboard The Raven counts what was done on either device', async () => {
+    const day = (done: string[], slept: number) => JSON.stringify({ since: 5, day: 1, done, served: 1, meals: 1, slept, dawns: 0 });
+    a.local = { 'raven-ship-day-v2:bob': day(['eat'], 10), 'raven-credits-v1:bob': JSON.stringify({ dawn: 9, paid: ['eat'] }) };
+    b.local = { 'raven-ship-day-v2:bob': day(['water'], 90), 'raven-credits-v1:bob': JSON.stringify({ dawn: 9, paid: ['water'] }) };
+    await settle();
+    for (const d of [a, b]) {
+      const { done, slept } = JSON.parse(d.local['raven-ship-day-v2:bob']);
+      expect([done.sort(), slept]).toEqual([['eat', 'water'], 90]);
+      expect(JSON.parse(d.local['raven-credits-v1:bob']).paid.sort()).toEqual(['eat', 'water']);
+    }
+  });
+
+  it('saved RolePlay games', async () => {
+    const game = (id: string, at: number) => ({ id, at, dm: 'bob', over: false, places: {}, shares: {}, tale: [] });
+    a.local = { 'roleplay:v1:saves:bob': JSON.stringify([game('g1', 5), game('g2', 4)]) };
+    b.local = { 'roleplay:v1:saves:bob': JSON.stringify([game('g1', 9)]) };
+    await settle();
+    for (const d of [a, b]) expect(JSON.parse(d.local['roleplay:v1:saves:bob']).map((s: { id: string; at: number }) => [s.id, s.at])).toEqual([['g1', 9], ['g2', 4]]);
+  });
+
+  it('RolePlay bags, one for each game, for each account', async () => {
+    const BAGS = 'roleplay:v1:bags:bob';
+    const bag = (name: string, peer: string) => ({ items: [{ name, quantity: 1 }], taken: { [peer]: { gold: 1 } } });
+    const empty = { items: [], taken: {} };
+    a.local = { [BAGS]: JSON.stringify({ '': { items: [{ name: 'Pen', quantity: 1 }], taken: {} }, g1: bag('Rope', 'pa') }), 'roleplay:v1:bags:ann': JSON.stringify({ g9: bag('Hers', 'pa') }) };
+    b.local = { [BAGS]: JSON.stringify({ '': empty, g1: empty, g2: bag('Lamp', 'pb') }) };
+    await settle();
+    const bags = (d: Device) => JSON.parse(d.local[BAGS]);
+    expect(bags(a)).toMatchObject({ '': { items: [{ name: 'Pen' }] }, g1: bag('Rope', 'pa'), g2: bag('Lamp', 'pb') });
+    expect(bags(b)).toEqual({ '': empty, g1: bag('Rope', 'pa'), g2: bag('Lamp', 'pb') });
+    expect(b.local['roleplay:v1:bags:ann']).toBeUndefined();
+    // Emptied by hand it is empty everywhere.
+    b.local[BAGS] = JSON.stringify({ ...bags(b), g1: empty });
+    await settle();
+    expect(bags(a).g1).toBeUndefined();
+    expect(bags(a).g2).toEqual(bag('Lamp', 'pb'));
+  });
+
+  it('a RolePlay bag two devices both play from settles, with the finds of each', async () => {
+    const BAGS = 'roleplay:v1:bags:bob';
+    const play = (d: Device, self: string, gold: number) => {
+      const held = readBags(JSON.parse(d.local[BAGS] ?? '{}'), self);
+      d.local[BAGS] = JSON.stringify(openBag(held, 'g1', self, { gold }));
+    };
+    for (let i = 0; i < 3; i++) { play(a, 'pa', 20); play(b, 'pb', 5); await settle(); }
+    const before = await on(a, () => accountRecords('bob'));
+    play(a, 'pa', 20);
+    play(b, 'pb', 5);
+    await settle();
+    expect(await on(a, () => accountRecords('bob'))).toEqual(before);
+    for (const d of [a, b]) expect(JSON.parse(d.local[BAGS]).g1.items).toEqual([{ name: 'Gold', quantity: 25 }]);
+  });
+
+  it('leaves a bag from before devices were told apart until its game page has read it', async () => {
+    const BAGS = 'roleplay:v1:bags:bob';
+    const old = JSON.stringify({ g1: { items: [{ name: 'Gold', quantity: 3 }], taken: { gold: 3 } } });
+    a.local = { [BAGS]: old };
+    b.local = { [BAGS]: JSON.stringify({ g1: { items: [{ name: 'Rope', quantity: 1 }], taken: {} } }) };
+    await carry(b, a);
+    expect(a.local[BAGS]).toBe(old);
+    expect(await on(a, () => accountRecords('bob'))).toEqual([]);
+  });
+
   it('life goes on from the device last played on, and keeps the distance swum', async () => {
     await on(a, async () => {
       bindLifeUser('bob');
@@ -248,5 +363,61 @@ describe('each kind of record', () => {
     b.local['brain-life-v1:bob'] = JSON.stringify({ ...life, hunger: 890 });
     await settle();
     for (const d of [a, b]) expect(JSON.parse(d.local['brain-life-v1:bob'])).toMatchObject({ ghost: true, deaths: 1, swumM: 9 });
+  });
+});
+
+describe('chains in the wallet', () => {
+  const coin = (coinId: string, deployerUserId: string) => ({
+    coinId, deployerUserId, chainName: 'ArtVerse', ticker: 'ART', projectGoal: 'A shared art studio', maxSupply: 21_000_000,
+    deployedAt: '2026-11-01T00:00:00.000Z', bridgeAddress: `swarm-bridge://${coinId}`,
+  });
+  const row = (coinId: string, who: string) => ({ ...coin(coinId, who), id: coinId, totalSupply: 0, status: 'active', lockedLiquidity: 5, deploymentTxId: 'tx' });
+  const offer = (coinId: string) => ({ coin: coin(coinId, 'ann'), sharerName: 'Ann', receivedAt: clock });
+  const ids = (d: Device) => on(d, async () => [...(await accountCoins('bob')).keys()].sort());
+  const offered = (d: Device) => on(d, async () => listChainOffers('bob').map((o) => o.coin.coinId));
+
+  it("brings the member's own chain and those they added, and nobody else's", async () => {
+    await on(a, async () => {
+      table('deployedCoins').set('own', row('own', 'bob')).set('other', row('other', 'kim'));
+      await takeChainOffer('bob', 'anns', offer('anns'));
+      await acceptChainOffer('bob', 'anns');
+    });
+    await settle();
+    expect(await ids(b)).toEqual(['anns', 'own']);
+    expect(b.db.get('deployedCoins')!.has('other')).toBe(false);
+  });
+
+  it('answers an offer on every device', async () => {
+    await on(a, () => takeChainOffer('bob', 'one', offer('one')));
+    await on(a, () => takeChainOffer('bob', 'two', offer('two')));
+    await settle();
+    expect(await offered(b)).toHaveLength(2);
+    await on(b, async () => { await acceptChainOffer('bob', 'one'); dismissChainOffer('bob', 'two'); });
+    await settle();
+    expect(await offered(a)).toEqual([]);
+    expect(await ids(a)).toEqual(['one']);
+  });
+
+  it('does not offer again what was already added elsewhere', async () => {
+    await on(a, async () => { await takeChainOffer('bob', 'one', offer('one')); await acceptChainOffer('bob', 'one'); });
+    await on(b, () => takeChainOffer('bob', 'one', offer('one')));
+    await settle();
+    expect([await offered(a), await offered(b)]).toEqual([[], []]);
+  });
+
+  it('keeps one chain for a coin: its genesis goes along, and either device would sign the same', async () => {
+    const keys = await genIdentityKeyPair();
+    const who = await computeUserId(keys.publicKey);
+    const signer = rosterSignerFromKeys(who, keys.publicKey, keys.privateKey);
+    const own = row('own', who) as Parameters<typeof ensureOwnedCoinChain>[0];
+    const chains = () => new CellChains(localStorage, { storage: memoryCellChainStorage(), difficulty: 1 });
+    const sign = async () => (await ensureOwnedCoinChain(own, chains(), signer))!.chainId;
+    const first = await on(a, async () => { table('deployedCoins').set('own', own); return sign(); });
+    clock += 60_000;
+    vi.setSystemTime(clock);
+    expect(await on({ idb: new IDBFactory(), db: new Map(), local: {} }, sign)).toBe(first);
+    await carry(a, b, who);
+    expect((await on(b, () => accountCoins(who))).get('own')?.genesis).toBeTruthy();
+    expect(await carry(b, a, who)).toBe(false);
   });
 });

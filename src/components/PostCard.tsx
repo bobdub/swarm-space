@@ -48,7 +48,8 @@ import { useP2PContext } from "@/contexts/P2PContext";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ensurePostMetrics, recordPostView } from "@/lib/postMetrics";
-import { canViewWalledPost, extractWalledPostPayments } from "@/lib/blockchain/walledPost";
+import { useCanViewWalledPost } from "@/hooks/useCanViewWalledPost";
+import { extractWalledPostPayments } from "@/lib/blockchain/walledPost";
 import { WalledPostUnlockModal } from "@/components/WalledPostUnlockModal";
 import { extractYoutubeVideoIds, stripYoutubeLinks } from "@/lib/blogging/youtube";
 import { YouTubeFacade } from "@/components/blogging/YouTubeFacade";
@@ -195,7 +196,7 @@ function PostCardBody({ post }: PostCardProps) {
   const [isExtracting, setIsExtracting] = useState(false);
   const isAuthor = currentUser?.id === post.author;
   const { favorited, busy: isFavoriteBusy, toggle: toggleFavorite } = usePostFavorite(post.id);
-  const canView = canViewWalledPost(post, currentUser?.id);
+  const canView = useCanViewWalledPost(post, currentUser?.id);
   const isWalledHidden = Boolean(post.walled) && !canView && !post.walledCommunityUnlocked;
   const nsfwHidden = Boolean(post.nsfw) && !showNSFWContent && !isAuthor && !isEditing;
   const isStreamPost = post.type === "stream" && Boolean(post.stream);

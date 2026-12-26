@@ -1,3 +1,5 @@
+import { ACCOUNT_RECORDS_EVENT } from '@/lib/account/recordEvents';
+
 /** What this browser tab keeps of the game: gone when the tab closes, safe across a reload. */
 const PREFIX = 'roleplay:v1:';
 
@@ -21,4 +23,13 @@ export function loadKept(part: KeptPart, userId: string): unknown {
 /** False when the browser has no room for it. */
 export function keep(part: KeptPart, userId: string, value: unknown): boolean {
   try { localStorage.setItem(`${PREFIX}${part}:${userId}`, JSON.stringify(value)); return true; } catch { return false; }
+}
+
+/** Hear when what is kept was changed by another of this member's devices, or by another tab of this browser. */
+export function onKept(part: KeptPart, userId: string, hear: (by: 'device' | 'tab') => void): () => void {
+  const device = () => hear('device');
+  const tab = (e: StorageEvent) => { if (e.key === `${PREFIX}${part}:${userId}`) hear('tab'); };
+  window.addEventListener(ACCOUNT_RECORDS_EVENT, device);
+  window.addEventListener('storage', tab);
+  return () => { window.removeEventListener(ACCOUNT_RECORDS_EVENT, device); window.removeEventListener('storage', tab); };
 }

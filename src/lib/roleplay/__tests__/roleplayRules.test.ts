@@ -97,14 +97,29 @@ describe('squares', () => {
 
 describe('the bag', () => {
   it('takes each find once, keeps what was spent spent, and goes back with an older save', () => {
-    let bags = openBag({ '': { items: [{ name: 'Rope', quantity: 1 }], taken: {} } }, 'g1', { gold: 20 });
-    expect(bags).toEqual({ g1: { items: [{ name: 'Rope', quantity: 1 }, { name: 'Gold', quantity: 20 }], taken: { gold: 20 } } });
-    expect(openBag(bags, 'g1', { gold: 20 })).toBe(bags);
+    let bags = openBag({ '': { items: [{ name: 'Rope', quantity: 1 }], taken: {} } }, 'g1', 'me', { gold: 20 });
+    expect(bags).toEqual({ g1: { items: [{ name: 'Rope', quantity: 1 }, { name: 'Gold', quantity: 20 }], taken: { me: { gold: 20 } } } });
+    expect(openBag(bags, 'g1', 'me', { gold: 20 })).toBe(bags);
     bags = { g1: { ...bags.g1, items: changeQuantity(bags.g1.items, 'Gold', -5) } };
-    bags = openBag(readBags(JSON.parse(JSON.stringify(bags))), 'g1', { gold: 30, key: 1 });
+    bags = openBag(readBags(JSON.parse(JSON.stringify(bags)), 'me'), 'g1', 'me', { gold: 30, key: 1 });
     expect(bags.g1.items).toEqual([{ name: 'Rope', quantity: 1 }, { name: 'Gold', quantity: 25 }, { name: 'Skeleton Key', quantity: 1 }]);
-    bags = openBag(bags, 'g1', { gold: 20 });
+    bags = openBag(bags, 'g1', 'me', { gold: 20 });
     expect(bags.g1.items.map((i) => i.quantity)).toEqual([1, 15, 0]);
-    expect(openBag(bags, 'g2', {}).g1).toBe(bags.g1);
+    expect(openBag(bags, 'g2', 'me', { gold: 1 }).g1).toBe(bags.g1);
+    expect(openBag(bags, 'g2', 'me', {})).toBe(bags);
+  });
+
+  it('counts the finds of each of a member\'s devices apart, and reads a bag from before that as this device\'s', () => {
+    const old = readBags({ g1: { items: [{ name: 'Gold', quantity: 20 }], taken: { gold: 20 } } }, 'one');
+    expect(old.g1.taken).toEqual({ one: { gold: 20 } });
+    expect(openBag(old, 'g1', 'one', { gold: 20 })).toBe(old);
+    expect(openBag(old, 'g1', 'two', {})).toBe(old);
+    expect(openBag(old, 'g1', 'two', { gold: 5 }).g1).toEqual({ items: [{ name: 'Gold', quantity: 25 }], taken: { one: { gold: 20 }, two: { gold: 5 } } });
+  });
+
+  it('makes room for a new game one bag at a time', () => {
+    const many = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`g${i}`, { items: [{ name: 'Rope', quantity: 1 }], taken: {} }]));
+    expect(Object.keys(openBag(many, 'new', 'me', { gold: 1 }))).toHaveLength(30);
+    expect(openBag(many, 'new', 'me', { gold: 1 }).g0).toBeUndefined();
   });
 });

@@ -16,7 +16,7 @@ import {
   extractFirstUrl,
   type BlogClassification,
 } from "@/lib/blogging/awareness";
-import { canViewWalledPost } from "@/lib/blockchain/walledPost";
+import { useCanViewWalledPost } from "@/hooks/useCanViewWalledPost";
 import { useAuth } from "@/hooks/useAuth";
 import type { Post } from "@/types";
 import blogQuillIcon from "@/assets/blog-quill-icon.png";
@@ -47,7 +47,7 @@ export function BlogPostCard({ post }: BlogPostCardProps) {
   const hasMedia = awareness.checks.hasMedia;
 
   const isWalled = post.walled === true && !post.walledCommunityUnlocked;
-  const canView = canViewWalledPost(post, user?.id);
+  const canView = useCanViewWalledPost(post, user?.id);
   const isWalledHidden = isWalled && !canView;
 
   const timeAgo = formatDistanceToNow(new Date(post.createdAt), { addSuffix: true });

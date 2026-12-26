@@ -61,6 +61,26 @@ export async function detangle(
   dispatchEntanglementEvent(userId, targetUserId);
 }
 
+/** Take a follow, or the end of one, from another of the account's devices. */
+export async function takeEntanglement(
+  userId: string,
+  targetUserId: string,
+  follow: Pick<Entanglement, "targetUserName" | "createdAt"> | null
+): Promise<void> {
+  const userTargetKey = buildUserTargetKey(userId, targetUserId);
+  const [held, ...doubles] = await getAllByIndex<Entanglement>("entanglements", "userTargetKey", userTargetKey);
+  // The id of a row is random on each device: keep the one that is here.
+  for (const row of follow ? doubles : [held, ...doubles]) if (row) await remove("entanglements", row.id);
+  if (follow) {
+    await put("entanglements", {
+      ...(held ?? { id: `entangle-${userTargetKey}`, userId, targetUserId, userTargetKey }),
+      targetUserName: follow.targetUserName,
+      createdAt: follow.createdAt,
+    });
+  }
+  dispatchEntanglementEvent(userId, targetUserId);
+}
+
 export async function isEntangled(
   userId: string,
   targetUserId: string

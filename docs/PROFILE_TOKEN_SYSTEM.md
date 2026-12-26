@@ -45,16 +45,17 @@ deployProfileToken({
 **Unlock Mechanism** (`src/lib/blockchain/profileTokenUnlock.ts`, `UNLOCK_RATE_VERSION = "2026-07-v2"`):
 - 40% of max supply is unlocked at deployment
 - The remaining 60% unlocks at 0.1 tokens per credit earned (100 tokens per 1,000 credits)
-- Automatic calculation based on credits earned since the unlock baseline
+- Automatic calculation based on credits earned since the last unlock, so no credits count twice
 - Maximum cap: 10,000 tokens
 
 **Unlock Formula:**
 ```typescript
-tokensUnlocked = floor((currentCredits - unlockBaseline) × 0.1)
+tokensUnlocked = floor((currentCredits - lastCheckedCredits) / 10)
+lastCheckedCredits += tokensUnlocked × 10
 currentSupply = min(supply + tokensUnlocked, maxSupply)
 ```
 
-**Rate migration:** the first time a token is checked under `2026-07-v2`, its `unlockBaseline` is reset to the current credit balance, so tokens deployed under the older rate start earning from that moment instead of back-filling.
+**Rate migration:** the first time a token is checked under `2026-07-v2`, its `lastCheckedCredits` (and `unlockBaseline`, shown as progress) is reset to the current credit balance, so tokens deployed under the older rate start earning from that moment instead of back-filling.
 
 **Credit Earning Opportunities:**
 - Post creation: +1 credit
@@ -187,7 +188,8 @@ ProfileTokenHolding {
 
 **tokenUnlockStates**
 - Key: `tokenId`
-- Records deployment credit baseline and unlock history
+- Records the credits at deployment and up to which credits tokens have been unlocked
+- Stays on the device that deployed the token, which does the unlocking; the tokens it adds follow to the member's other devices
 
 **creditBalances**
 - Key: `userId`
@@ -263,7 +265,7 @@ if (holdings.amount < tokensToLock) {
 ### Automatic Unlock Flow
 1. User earns credits through platform activity
 2. On each unlock check:
-   - System calculates credits earned since the unlock baseline
+   - System calculates credits earned since the last unlock
    - Unlocks 0.1 tokens per credit earned
    - Updates supply and holdings
    - Logs unlock event

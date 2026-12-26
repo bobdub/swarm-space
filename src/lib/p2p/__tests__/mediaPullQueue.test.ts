@@ -10,6 +10,8 @@ function makeMesh() {
   mesh.assetPulls = new Map();
   mesh.assetPullQueue = [];
   mesh.activeAssetPull = null;
+  mesh.connections = new Map();
+  mesh.assetAskedAt = new Map();
   const started: string[] = [];
   const finish = new Map<string, (r: Result) => void>();
   mesh.pullManifestAndChunks = (id: string) => {

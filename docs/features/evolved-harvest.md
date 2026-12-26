@@ -39,11 +39,11 @@ left alone.
 
 ## What is shared
 
-Nothing. Yields go through `recordPlayerHarvest`, so offline gathers stay
+Nothing with other players. Yields go through `recordPlayerHarvest`, so offline gathers stay
 local. The colonies stay a pure function of the shared clock: a taken body goes
-on living there and is only no longer drawn or offered on that player's device
-until the next epoch. Each lineage gives once per place and epoch, which also
-survives a reload. Another player therefore still sees what you took, and can
+on living there and is only no longer drawn or offered on that player's own
+devices until the next epoch. Each lineage gives once per place and epoch, which also
+survives a reload and holds for all devices of the account together. Another player therefore still sees what you took, and can
 take it too.
 
 ## What it is called

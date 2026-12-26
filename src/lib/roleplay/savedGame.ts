@@ -163,6 +163,19 @@ export function keepSave(saves: readonly SavedGame[], save: SavedGame): readonly
   return [kept, ...saves.filter((s) => s !== held)].sort((a, b) => b.at - a.at).slice(0, MAX_SAVES);
 }
 
+/**
+ * The saves of an open page and those in storage, which other devices and tabs
+ * write too. One that only one side still has was deleted on the other if both
+ * had it when they were last the same (`seen`), and is new if they hadn't.
+ * `mine` itself when nothing is new to it.
+ */
+export function joinSaves(mine: readonly SavedGame[], stored: readonly SavedGame[], seen: readonly SavedGame[]): readonly SavedGame[] {
+  const stays = (s: SavedGame, other: readonly SavedGame[]) => other.some((o) => o.id === s.id) || !seen.some((o) => o.id === s.id && o.at === s.at);
+  const left = mine.filter((s) => stays(s, stored));
+  return stored.filter((s) => stays(s, mine))
+    .reduce((held, s) => (wantsSave(held, s.id, s.at, s.tale.length) ? keepSave(held, s) : held), left.length === mine.length ? mine : left);
+}
+
 /** "23 Gold, 2 Skeleton Key", or an empty text. */
 export const foundText = (found: Found): string =>
   REWARD_IDS.filter((r) => found[r]).map((r) => `${found[r]} ${REWARDS[r].label}`).join(', ');
