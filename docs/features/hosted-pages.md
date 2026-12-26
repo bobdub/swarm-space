@@ -59,7 +59,7 @@ The tokens wait in a [hold](token-holds.md) whose key only you can open. A win i
 - A round lives in memory: closing your browser ends the rounds being played. Rewards already won are kept.
 - Each player has a round of their own. Games between players are not built.
 - Hosted pages don't open in the Android app yet, whose sandbox has no way to talk while a page is open. They do in a browser and in Swarm Browser on a computer.
-- The code and the rules are saved only on the device that published them. Publishing from another device moves the page there.
+- The page runs only on the device that published it. Its draft, rules included, follows you to your other devices, and publishing from one of them moves the page there.
 - Every page you host needs SWARM open, online and signed in.
 
 ## Parts

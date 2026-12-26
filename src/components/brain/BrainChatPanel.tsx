@@ -452,7 +452,7 @@ export function BrainChatPanel({
           <Shield className="h-3.5 w-3.5" /> {blocked ? 'Unblock' : 'Block'}
         </button>
         <p className="px-2 py-1 text-[10px] leading-snug text-foreground/40">
-          Mute hides their audio, video, avatar, builds and chat on this device. Block cuts them off from your node entirely.
+          Mute hides their audio, video, avatar, builds and chat from you only. Block cuts them off from your node entirely.
         </p>
       </PopoverContent>
     );

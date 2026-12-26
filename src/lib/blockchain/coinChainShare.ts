@@ -15,7 +15,7 @@ import { canonical } from "./cellChain/roster";
 import type { DeployedCoin } from "./types";
 
 export const COIN_SHARE_CHANNEL = networkScoped("coin-chain-share");
-const OFFERS_PREFIX = "coin-chain-offers-v1:";
+export const OFFERS_PREFIX = "coin-chain-offers-v1:";
 const MAX_OFFERS = 50;
 const FUTURE_LIMIT_MS = 5 * 60 * 1000;
 export const COIN_OFFERS_EVENT = "coin-chain-offers-changed";
@@ -135,6 +135,18 @@ export function dismissChainOffer(userId: string, coinId: string): void {
   saveOffers(userId, listChainOffers(userId).filter((o) => o.coin.coinId !== coinId));
 }
 
+/** An offer as another device of this account has it; null when it was answered there. */
+export async function takeChainOffer(userId: string, coinId: string, offer: ChainOffer | null): Promise<void> {
+  const { get } = await import("../store");
+  if (offer && await get<DeployedCoin>("deployedCoins", coinId)) return;
+  saveOffers(userId, [...listChainOffers(userId).filter((o) => o.coin.coinId !== coinId), ...(offer ? [offer] : [])]);
+}
+
+export const isChainOffer = (raw: unknown): raw is ChainOffer => {
+  const offer = raw as ChainOffer | null;
+  return wellFormedCard(offer?.coin) && typeof offer?.sharerName === "string" && Number.isFinite(offer.receivedAt);
+};
+
 /** Add a shared network to this account's wallet. */
 export async function acceptChainOffer(userId: string, coinId: string): Promise<DeployedCoin | null> {
   const offer = listChainOffers(userId).find((o) => o.coin.coinId === coinId);
@@ -148,7 +160,9 @@ export async function acceptChainOffer(userId: string, coinId: string): Promise<
     status: "active",
     lockedLiquidity: 0,
   };
-  if (!existing) await put("deployedCoins", { ...coin, id: coin.coinId });
+  // Noted under who added it, so it follows them to their other devices.
+  if (coin.deployerUserId !== userId) coin.addedBy = [...new Set([...(coin.addedBy ?? []), userId])];
+  await put("deployedCoins", { ...coin, id: coin.coinId });
   dismissChainOffer(userId, coinId);
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("coin-deployed", { detail: coin }));
   return coin;

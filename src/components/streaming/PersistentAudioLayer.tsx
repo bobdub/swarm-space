@@ -11,6 +11,7 @@ import { getWebRTCManager } from "@/lib/webrtc/manager";
 import type { VideoParticipant } from "@/lib/webrtc/types";
 import { isPeerMuted, useMutedPeers } from "@/lib/brain/mutedPeersStore";
 import { isSilencedByHost, subscribeMeetingModeration } from "@/lib/meeting/meetingModeration";
+import { liveMirror } from "@/lib/account/liveMirror";
 import { resumeCallAudio } from "@/lib/webrtc/sharedAudioContext";
 
 export function PersistentAudioLayer() {
@@ -53,7 +54,8 @@ export function PersistentAudioLayer() {
             // mute already silences their track at the source, and their
             // mic state can still be a placeholder when audio starts
             // arriving, which used to keep a live voice muted here.
-            muted={isPeerMuted(p.peerId) || isSilencedByHost(roomId, p.peerId)}
+            // Your own other device in the same room would echo you.
+            muted={isPeerMuted(p.peerId) || liveMirror.isMine(p.peerId) || isSilencedByHost(roomId, p.peerId)}
           />
         ) : null,
       )}

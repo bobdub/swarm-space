@@ -36,7 +36,10 @@ copies. The same screens are at `/arcade`, and `/arcade/<game>` is the link to s
 - A free game can't be called back. Players keep the copies they have.
 - Sales and unused codes stay on the author's device and do not follow the account
   to another one. SWARM payments can be checked again from the ledger; used codes can't.
-- Coins and best scores stay on the device they were made on, for each account.
+- Coins, best scores and what you bought follow the account to its other devices. The
+  copy of a bought game does not: each device fetches its own from the author, who has
+  to be online. A coin played on two devices that hadn't met yet gives two games; the
+  balance then stops at zero, and coins bought after that can all be played.
   Buying coins needs an account and the mesh; playing with coins you have doesn't.
   The coin slot guards the house's own takings and nothing of anybody else's: a
   member who edits their own browser's storage can play for nothing.
@@ -48,7 +51,7 @@ copies. The same screens are at `/arcade`, and `/arcade/<game>` is the link to s
 | --- | --- |
 | Room, cabinets, which game is in which | `src/lib/pub/pubArcade.ts`, drawn by `PubArcade.tsx`, with the house's machines in `UprightCabinet.tsx` (art in `machineArt.ts`) and `PinballTable.tsx`; floor, walls and camera in `pubLounge.ts` |
 | Listing: a peer site with a `swarm-game` mark | `src/lib/arcade/gameListing.ts` |
-| Full copies, bought copies, sales, codes, coins | `src/lib/arcade/arcadeStore.ts` (IndexedDB, this device only) |
+| Full copies, bought copies, sales, codes, coins | `src/lib/arcade/arcadeStore.ts` (IndexedDB; coins, scores and receipts of finished sales go to the member's own devices through `src/lib/account/recordKinds.ts`) |
 | Paying, checking a payment, codes | `arcadeSales.ts` |
 | Giving copies out, fetching one | `arcadeHost.ts`, `copyLink.ts`, on direct links only |
 | Files into one page, the cabinet's picture | `gameFile.ts` |

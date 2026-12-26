@@ -308,6 +308,11 @@ export class RoleplayTable {
     this.keepSave(save);
   }
 
+  /** The saves as they are once storage was looked at again. */
+  takeSaves(saves: readonly SavedGame[]): void {
+    if (saves !== this.view.saves) this.set({ saves });
+  }
+
   private keepSave(save: SavedGame): void {
     const saves = keepSave(this.view.saves, save);
     if (saves !== this.view.saves) this.set({ saves });

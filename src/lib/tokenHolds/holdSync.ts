@@ -9,6 +9,7 @@
 import { networkScoped } from "@/lib/blockchain/network";
 import { getCurrentUser } from '@/lib/auth';
 import { getSwarmChain } from '@/lib/blockchain/chain';
+import { isReadElsewhere } from '@/lib/noticeReads';
 import { roarForNotification } from '@/lib/notificationRoar';
 import { get, put } from '@/lib/store';
 import { networkNow } from '@/lib/time/networkClock';
@@ -76,12 +77,13 @@ async function nameOf(userId: string): Promise<string> {
 
 async function ring(id: string, to: string, from: string, title: string, content: string, link: string): Promise<void> {
   if (await get('notifications', id)) return;
+  const read = isReadElsewhere(id);
   await put('notifications', {
     id, userId: to, type: 'bounty', triggeredBy: from, triggeredByName: await nameOf(from), title, content, link,
-    linkLabel: 'View bounty', read: false, createdAt: new Date().toISOString(),
+    linkLabel: 'View bounty', read, createdAt: new Date().toISOString(),
   } satisfies Notification);
   window.dispatchEvent(new CustomEvent('notifications-updated', { detail: { userId: to } }));
-  try { roarForNotification({ type: 'bounty', userId: to, triggeredBy: from }); } catch { /* sound is best-effort */ }
+  if (!read) try { roarForNotification({ type: 'bounty', userId: to, triggeredBy: from }); } catch { /* sound is best-effort */ }
 }
 
 /** The bell for a submission to one's bounty, and for one's submission being declined. An accepted one rings with its payment. */

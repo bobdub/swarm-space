@@ -1,6 +1,8 @@
 import { getAll, get, put } from "../store";
 import { isPostUnsupported } from "../content/unsupportedPostsStore";
 import { isAuthorBlocked } from "../content/blockedNodeContent";
+import { filledFromPosts } from "../ownProfile";
+import { isLocalAccountMeta } from "../session/accountRecords";
 import { isPrivateProjectContent } from "./privateProjectContent";
 import { getCurrentUser } from "../auth";
 import {
@@ -711,6 +713,14 @@ export class PostSyncManager {
         }
 
         const existing = usersById.get(authorId);
+        if (existing && isLocalAccountMeta(existing)) {
+          const filled = filledFromPosts(existing, snapshot);
+          if (filled) {
+            usersById.set(authorId, filled);
+            operations.push(put("users", filled));
+          }
+          continue;
+        }
         if (existing) {
           let shouldUpdate = false;
           const updatedUser: User = { ...existing };

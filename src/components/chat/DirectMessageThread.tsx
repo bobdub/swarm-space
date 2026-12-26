@@ -200,8 +200,11 @@ export function DirectMessageThread({
     // Locking the wallet (here or in another tab) seals the history again.
     window.addEventListener(WALLET_LOCK_EVENT, load);
     window.addEventListener('storage', load);
+    // So does what another of our devices handed over.
+    const off = messenger.subscribe((e) => { if (e.type === 'history') load(); });
     return () => {
       cancelled = true;
+      off();
       window.removeEventListener(WALLET_LOCK_EVENT, load);
       window.removeEventListener('storage', load);
     };
@@ -358,7 +361,7 @@ export function DirectMessageThread({
       <div ref={scrollRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-3">
         {lines.length === 0 && (
           <p className="pt-6 text-center text-xs text-foreground/50">
-            No messages yet. Lines you send here go only to {peer.displayName}, sealed end to end.
+            No messages yet. Lines you send here go only to {peer.displayName}, sealed end to end, and to your own other devices.
           </p>
         )}
         {lines.map((r) => {

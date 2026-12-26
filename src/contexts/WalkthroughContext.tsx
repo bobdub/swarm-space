@@ -7,11 +7,9 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import {
-  ONBOARDING_STORAGE_KEYS,
-  WALKTHROUGH_STEPS,
-  type WalkthroughStep,
-} from "@/lib/onboarding/constants";
+import { WALKTHROUGH_STEPS, type WalkthroughStep } from "@/lib/onboarding/constants";
+import { onMemberChange } from "@/lib/account/accountValue";
+import { sanitizeStep, tourProgress, type StoredProgress } from "@/lib/onboarding/tour";
 import { useOnboarding } from "./OnboardingContext";
 
 interface WalkthroughState {
@@ -29,12 +27,6 @@ interface WalkthroughContextValue {
   dismiss: () => void;
   resume: () => void;
   reset: () => void;
-}
-
-interface StoredProgress {
-  current: WalkthroughStep;
-  completed: WalkthroughStep[];
-  dismissed?: boolean;
 }
 
 const defaultState: WalkthroughState = {
@@ -57,67 +49,8 @@ const WalkthroughContext: React.Context<WalkthroughContextValue | undefined> =
 );
 if (import.meta.hot) import.meta.hot.data.walkthroughContext = WalkthroughContext;
 
-function sanitizeStep(step: WalkthroughStep | string): WalkthroughStep {
-  return WALKTHROUGH_STEPS.includes(step as WalkthroughStep)
-    ? (step as WalkthroughStep)
-    : WALKTHROUGH_STEPS[0];
-}
-
-function sanitizeCompleted(steps: WalkthroughStep[] | string[]): WalkthroughStep[] {
-  const allowed = new Set<WalkthroughStep>();
-
-  for (const step of steps) {
-    const resolved = sanitizeStep(step as WalkthroughStep);
-    allowed.add(resolved);
-  }
-
-  return Array.from(allowed);
-}
-
-function readStoredProgress(): StoredProgress | null {
-  if (typeof window === "undefined") {
-    return null;
-  }
-
-  try {
-    const raw = window.localStorage.getItem(
-      ONBOARDING_STORAGE_KEYS.walkthroughProgress,
-    );
-    if (!raw) {
-      return null;
-    }
-
-    const parsed = JSON.parse(raw) as StoredProgress;
-    return {
-      current: sanitizeStep(parsed.current),
-      completed: sanitizeCompleted(parsed.completed ?? []),
-      dismissed: Boolean(parsed.dismissed),
-    };
-  } catch (error) {
-    console.warn("[Walkthrough] Failed to load stored progress", error);
-    return null;
-  }
-}
-
-function writeStoredProgress(progress: StoredProgress | null) {
-  if (typeof window === "undefined") {
-    return;
-  }
-
-  try {
-    if (!progress) {
-      window.localStorage.removeItem(ONBOARDING_STORAGE_KEYS.walkthroughProgress);
-      return;
-    }
-
-    window.localStorage.setItem(
-      ONBOARDING_STORAGE_KEYS.walkthroughProgress,
-      JSON.stringify(progress),
-    );
-  } catch (error) {
-    console.warn("[Walkthrough] Failed to persist progress", error);
-  }
-}
+const readStoredProgress = (): StoredProgress | null => tourProgress.get();
+const writeStoredProgress = (progress: StoredProgress | null) => tourProgress.set(progress);
 
 function nextStepAfter(step: WalkthroughStep): WalkthroughStep {
   const currentIndex = WALKTHROUGH_STEPS.indexOf(step);
@@ -140,31 +73,30 @@ export function WalkthroughProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<WalkthroughState>(() => defaultState);
 
   useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
-
-    const stored = readStoredProgress();
-
-    if (stored) {
-      setState((previous) => ({
-        ...previous,
-        currentStep: stored.current,
-        completedSteps: stored.completed,
-        isActive: !onboardingState.walkthroughDone && !stored.dismissed,
-        isDismissed: Boolean(stored.dismissed),
-      }));
-      return;
-    }
-
-    if (onboardingState.walkthroughDone) {
-      setState({
-        currentStep: "done",
-        completedSteps: WALKTHROUGH_STEPS.slice(),
-        isActive: false,
-        isDismissed: false,
+    const show = () => {
+      const stored = readStoredProgress();
+      const done = onboardingState.walkthroughDone;
+      setState((previous) => {
+        if (stored) {
+          return {
+            ...previous,
+            currentStep: stored.current,
+            completedSteps: stored.completed,
+            isActive: !done && !stored.dismissed,
+            isDismissed: Boolean(stored.dismissed),
+          };
+        }
+        return done ? { currentStep: "done", completedSteps: WALKTHROUGH_STEPS.slice(), isActive: false, isDismissed: false } : previous;
       });
-    }
+    };
+    show();
+    const offMember = onMemberChange(() => { setState(defaultState); show(); });
+    // Closed on the member's other device. What is done here is already on screen.
+    const offTour = tourProgress.subscribe(() => {
+      if (!readStoredProgress()?.dismissed) return;
+      queueMicrotask(() => setState((previous) => (previous.isDismissed ? previous : { ...previous, isActive: false, isDismissed: true })));
+    });
+    return () => { offMember(); offTour(); };
   }, [onboardingState.walkthroughDone]);
 
   const writeProgress = useCallback(

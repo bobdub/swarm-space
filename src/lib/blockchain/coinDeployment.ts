@@ -14,8 +14,10 @@ import { networkIso } from "@/lib/time/networkStamp";
 import type { DeployedCoin, SwarmTransaction } from "./types";
 import { getSwarmChain } from "./chain";
 import { recordEntry } from "./memberSignature";
+import { oncePerAccount, ownEntries } from "./ownEntries";
+import { ledgerSigner } from "./wallets/tipSignature";
 import { getSwarmBalance, burnSwarm } from "./token";
-import { generateTransactionId, generateTokenId } from "./crypto";
+import { generateTokenId } from "./crypto";
 import { get, put, getAll } from "../store";
 import { validateMineHealth } from "./mineHealthValidator";
 
@@ -63,6 +65,13 @@ async function deployCoinNow(params: DeployParams): Promise<DeployResult> {
   if ((await getUserCoins(params.userId)).length > 0) {
     throw new Error("You already have a chain. Each account can deploy one coin.");
   }
+  const chain = getSwarmChain();
+  await chain.whenReady();
+  // Deployed on another device. Only a signed entry counts: older blocks may hold one somebody else wrote.
+  for (const tx of ownEntries(chain, params.userId, "coin_deploy")) {
+    if (await ledgerSigner(tx) !== params.userId) continue;
+    throw new Error(`You already have a chain: ${String(tx.meta?.chainName)} (${String(tx.meta?.ticker)}), deployed on another device. It shows here once that device has been online. Nothing was charged.`);
+  }
 
   // Validate ticker
   if (!/^[A-Z]{3,6}$/.test(params.ticker)) {
@@ -85,7 +94,8 @@ async function deployCoinNow(params: DeployParams): Promise<DeployResult> {
   const { getDeployPricing } = await import("./deployPricing");
   const pricing = await getDeployPricing();
   const balance = await getSwarmBalance(params.userId);
-  if (balance < pricing.coinDeploySwarm) {
+  const onceId = `coin-deploy-fee:${params.userId}`;
+  if (!oncePerAccount(chain, params.userId, onceId).made && balance < pricing.coinDeploySwarm) {
     throw new Error(
       `Insufficient SWARM. Need ${pricing.coinDeploySwarm.toLocaleString()} SWARM to deploy a coin. You have ${balance.toFixed(2)}.`
     );
@@ -103,6 +113,7 @@ async function deployCoinNow(params: DeployParams): Promise<DeployResult> {
     from: params.userId,
     amount: pricing.coinDeploySwarm,
     reason: `Coin deployment: ${params.chainName} (${params.ticker})`,
+    onceId,
   });
 
   // Add ONLY the pool portion to community pool (liquidity stays locked on-coin)
@@ -127,7 +138,7 @@ async function deployCoinNow(params: DeployParams): Promise<DeployResult> {
 
   // Create the coin record with locked liquidity
   const coinId = generateTokenId();
-  const txId = generateTransactionId();
+  const { id: txId } = oncePerAccount(chain, params.userId, `coin-deploy:${params.userId}`);
 
   const coin: DeployedCoin = {
     coinId,
@@ -147,7 +158,6 @@ async function deployCoinNow(params: DeployParams): Promise<DeployResult> {
   await put(COIN_STORE, { ...coin, id: coinId });
 
   // Record on blockchain. The fee was burned above, so this entry moves no SWARM itself.
-  const chain = getSwarmChain();
   const transaction = await recordEntry(chain, {
     id: txId,
     type: "coin_deploy",

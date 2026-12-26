@@ -40,38 +40,28 @@ export type ColdKeyAuthority = { kind: "vault" } | { kind: "engraved" };
 
 /**
  * Does this user hold key authority? A Creator Coin Vault counts; otherwise
- * the engraved 1-SWARM key container must exist.
+ * the engraved 1-SWARM key container must exist. On a device that didn't
+ * engrave it, the member's own payment into the container on the ledger is
+ * proof, and the plate is made again from it.
  */
 export async function getColdKeyAuthority(userId: string): Promise<ColdKeyAuthority | null> {
   if (!userId) return null;
   const { getVaultForUser } = await import("../creatorVault");
   if (await getVaultForUser(userId)) return { kind: "vault" };
-  const coin = await get<SwarmCoin>("swarmCoins", coldKeyCoinId(userId));
-  return coin ? { kind: "engraved" } : null;
+  if (await get<SwarmCoin>("swarmCoins", coldKeyCoinId(userId))) return { kind: "engraved" };
+  const [{ getSwarmChain }, { ownEntries }] = await Promise.all([import("../chain"), import("../ownEntries")]);
+  const chain = getSwarmChain();
+  await chain.whenReady();
+  const paid = ownEntries(chain, userId, "token_transfer")
+    .find((tx) => tx.to === coldKeyVaultAddress(userId) && (tx.amount ?? 0) >= COLD_KEY_ENGRAVING_SWARM);
+  if (!paid) return null;
+  await put("swarmCoins", platePaidAt(userId, paid.timestamp));
+  return { kind: "engraved" };
 }
 
-/**
- * Engrave the standalone key container: locks 1 mined SWARM from the user
- * into the container's custody address and seals the engraving plate coin.
- * Idempotent. Throws on insufficient balance — nothing is minted or burned.
- */
-export async function engraveColdKey(userId: string): Promise<SwarmCoin> {
-  const existing = await get<SwarmCoin>("swarmCoins", coldKeyCoinId(userId));
-  if (existing) return existing;
-  const { getColdKeyAuthority: check } = await import("./coldKey");
-  if (await check(userId)) {
-    // A Creator Vault appeared meanwhile — no separate container needed.
-    throw new Error("Your Creator Coin Vault already acts as your cold-wallet key");
-  }
-  const { transferSwarm } = await import("../token");
-  await transferSwarm({
-    from: userId,
-    to: coldKeyVaultAddress(userId),
-    amount: COLD_KEY_ENGRAVING_SWARM,
-    meta: { vaultCustody: true, direction: "lock", reason: "Cold-wallet key engraving" },
-  });
-  const at = new Date().toISOString();
-  const coin: SwarmCoin = {
+/** The engraving plate that stands for the locked SWARM. */
+function platePaidAt(userId: string, at: string): SwarmCoin {
+  return {
     coinId: coldKeyCoinId(userId),
     weight: 0,
     maxWeight: COIN_MAX_WEIGHT,
@@ -89,6 +79,30 @@ export async function engraveColdKey(userId: string): Promise<SwarmCoin> {
       { at, from: userId, to: coldKeyVaultAddress(userId), reason: "Cold-wallet key engraved — 1 mined SWARM locked as signing authority" },
     ],
   };
+}
+
+/**
+ * Engrave the standalone key container: locks 1 mined SWARM from the user
+ * into the container's custody address and seals the engraving plate coin.
+ * Idempotent. Throws on insufficient balance — nothing is minted or burned.
+ */
+export async function engraveColdKey(userId: string): Promise<SwarmCoin> {
+  const authority = await getColdKeyAuthority(userId);
+  const existing = await get<SwarmCoin>("swarmCoins", coldKeyCoinId(userId));
+  if (existing) return existing;
+  if (authority) {
+    // A Creator Vault appeared meanwhile — no separate container needed.
+    throw new Error("Your Creator Coin Vault already acts as your cold-wallet key");
+  }
+  const { transferSwarm } = await import("../token");
+  const paid = await transferSwarm({
+    from: userId,
+    to: coldKeyVaultAddress(userId),
+    amount: COLD_KEY_ENGRAVING_SWARM,
+    meta: { vaultCustody: true, direction: "lock", reason: "Cold-wallet key engraving" },
+    onceId: `coldkey:${userId}`,
+  });
+  const coin = platePaidAt(userId, paid.timestamp);
   await put("swarmCoins", coin);
   return coin;
 }

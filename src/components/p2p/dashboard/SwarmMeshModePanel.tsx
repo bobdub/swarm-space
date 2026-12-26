@@ -57,6 +57,11 @@ export function SwarmMeshModePanel({
   );
   const [alert, setAlert] = useState<{ msg: string; level: string } | null>(null);
   const [myContentOnly, setMyContentOnlyState] = useState(() => getMyContentOnly());
+  useEffect(() => {
+    const follow = () => setMyContentOnlyState(getMyContentOnly());
+    window.addEventListener('network-content-toggle', follow);
+    return () => window.removeEventListener('network-content-toggle', follow);
+  }, []);
   const [shyNode, setShyNode] = useState(() => getShyMode());
 
   useEffect(() => {

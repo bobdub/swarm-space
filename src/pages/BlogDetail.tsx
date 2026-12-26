@@ -18,7 +18,7 @@ import {
   extractBlogBody,
   extractBlogTitle,
 } from "@/lib/blogging/awareness";
-import { canViewWalledPost } from "@/lib/blockchain/walledPost";
+import { useCanViewWalledPost } from "@/hooks/useCanViewWalledPost";
 import { WalledPostUnlockModal } from "@/components/WalledPostUnlockModal";
 import { useAuth } from "@/hooks/useAuth";
 import { useP2PContext } from "@/contexts/P2PContext";
@@ -79,7 +79,7 @@ export default function BlogDetail() {
 
   // Walled post awareness
   const isWalled = post?.walled === true && !post?.walledCommunityUnlocked;
-  const canView = post ? canViewWalledPost(post, user?.id) : true;
+  const canView = useCanViewWalledPost(post, user?.id);
   const isWalledHidden = isWalled && !canView;
   const { media } = useBlogMedia(post?.manifestIds, Boolean(post));
   const hero = media[0] ?? null;

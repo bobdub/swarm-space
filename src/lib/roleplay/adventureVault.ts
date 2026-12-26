@@ -10,8 +10,11 @@
  *   are only noted down here, and each win is an ordinary Credits transfer.
  *
  * A win is written down (`owed`) before it is sent, so a locked wallet or a
- * reload delays it and never loses it, and one win is never sent twice.
+ * reload delays it and never loses it, and one win is never sent twice. The
+ * member's other devices keep the same notes (`vaultNotes.ts`): any of them can
+ * pay a win, under the same id, and none takes back what is owed.
  */
+import { accountDeviceId } from '@/lib/account/deviceId';
 import { getCurrentUser } from '@/lib/auth';
 import { getSwarmChain } from '@/lib/blockchain/chain';
 import { getWalletTipAssets, type TipAsset } from '@/lib/blockchain/wallets/walletTips';
@@ -21,32 +24,15 @@ import { emptyVault, payFromVault, storeInVault, vaultPayId } from '@/lib/tokenH
 import { vaultHoldings, type VaultHolding } from '@/lib/tokenHolds/holdLedger';
 import { getHoldRecord, hydrateHolds, listVaults } from '@/lib/tokenHolds/holdStore';
 import type { AdventureVaultRecord } from '@/lib/tokenHolds/records';
-import { keep, loadKept } from './sessionSave';
-import { amountOf, isAssetId, isMicros, isTicker, MAX_VAULT_ASSETS, MICROS, microsOf, type Sum, type VaultAsset } from './vaultPool';
+import { countCredits, creditsIn, CREDITS_ID, isUserId, keepNotes, loadNotes, subscribeNotes, type Owed, type VaultNotes } from './vaultNotes';
+import { amountOf, isMicros, MAX_VAULT_ASSETS, MICROS, microsOf, type Sum, type VaultAsset } from './vaultPool';
 
-export const CREDITS_ID = 'credits';
+export { CREDITS_ID, type Owed };
 /** As many Credits as may be sent in one day. */
 export const MAX_VAULT_CREDITS = CREDIT_REWARDS.TRANSFER_RATE_LIMIT.DAILY_AMOUNT_LIMIT;
 
-/** A win on its way to its winner. */
-export interface Owed { id: string; nonce: number; vaultId: string; to: string; asset: string; ticker: string; micros: number }
-interface Notes {
-  /** The vault of the adventure being played. */
-  vaultId: string | null;
-  credits: { total: number; left: number };
-  owed: Owed[];
-}
-
-const isUserId = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{16}$/.test(v);
-
-function readNotes(raw: unknown): Notes {
-  const n = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  const c = (n.credits ?? {}) as Record<string, unknown>;
-  const credits = isMicros(c.total) && (c.left === 0 || isMicros(c.left)) && c.left <= c.total ? { total: c.total, left: c.left } : { total: 0, left: 0 };
-  const owed = (Array.isArray(n.owed) ? n.owed : []).filter((o): o is Owed => !!o && typeof o.id === 'string' && Number.isSafeInteger(o.nonce)
-    && typeof o.vaultId === 'string' && isUserId(o.to) && isAssetId(o.asset) && isTicker(o.ticker) && isMicros(o.micros));
-  return { vaultId: typeof n.vaultId === 'string' ? n.vaultId : null, credits, owed };
-}
+/** How long the device a win was made on has it to itself, before another of the member's devices pays it. */
+const PAY_FOR_OTHER_MS = 60_000;
 
 /** The part of a token a payment can be made in, in micros. */
 const stepOf = ({ lock }: VaultHolding): number => {
@@ -62,18 +48,14 @@ export class AdventureVault {
   /** Why the last payment did not go out, until one does. */
   private trouble = '';
 
-  constructor(readonly userId: string) {}
+  constructor(readonly userId: string) { subscribeNotes(userId, () => this.changed()); }
 
   subscribe = (fn: () => void): (() => void) => { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; };
   private changed(): void { this.listeners.forEach((fn) => fn()); }
 
   // Read from the browser each time: another tab may have written since.
-  private notes(): Notes { return readNotes(loadKept('vault', this.userId)); }
-  private write(edit: (notes: Notes) => Notes): boolean {
-    const saved = keep('vault', this.userId, edit(this.notes()));
-    this.changed();
-    return saved;
-  }
+  private notes(): VaultNotes { return loadNotes(this.userId); }
+  private write(edit: (notes: VaultNotes) => VaultNotes): boolean { return keepNotes(this.userId, edit(this.notes())); }
 
   async ready(): Promise<void> {
     await Promise.all([hydrateHolds(), getSwarmChain().whenReady()]);
@@ -88,23 +70,23 @@ export class AdventureVault {
     this.changed();
   }
 
-  /** What is still owed to winners out of one vault, by asset. */
+  /** What of one vault belongs to winners, by asset: owed, or paid by another device in a transfer that isn't here yet. */
   private owedFrom(vaultId: string, notes = this.notes()): Record<string, number> {
     const sums: Record<string, number> = {};
-    for (const o of notes.owed) {
+    for (const o of notes.wins) {
       if (o.vaultId !== vaultId || getSwarmChain().hasTransaction(txIdOf(o))) continue;
       sums[o.asset] = (sums[o.asset] ?? 0) + o.micros;
     }
     return sums;
   }
 
-  private free(vault: AdventureVaultRecord, notes: Notes): Array<VaultHolding & { free: number }> {
+  private free(vault: AdventureVaultRecord, notes: VaultNotes): Array<VaultHolding & { free: number }> {
     const owed = this.owedFrom(vault.id, notes);
     return vaultHoldings(getSwarmChain(), vault).map((h) => ({ ...h, free: Math.max(0, h.left - (owed[h.assetId] ?? 0)) }));
   }
 
   /** The vault being used: this browser's own, or one that was filled elsewhere and still holds something. */
-  private current(notes: Notes): AdventureVaultRecord | null {
+  private current(notes: VaultNotes): AdventureVaultRecord | null {
     const known = notes.vaultId ? getHoldRecord(notes.vaultId) : undefined;
     if (known?.type === 'vault' && known.ownerId === this.userId) return known;
     return listVaults(this.userId).sort((a, b) => b.createdAt - a.createdAt)
@@ -116,23 +98,24 @@ export class AdventureVault {
     const notes = this.notes();
     const vault = this.current(notes);
     const tokens = vault ? this.free(vault, notes).map((h) => ({ id: h.assetId, ticker: h.ticker, total: h.total, left: h.free, step: stepOf(h) })) : [];
-    const owedCredits = notes.owed.reduce((sum, o) => sum + (o.asset === CREDITS_ID ? o.micros : 0), 0);
+    const credits = creditsIn(notes);
+    const owedCredits = owedOf(notes).reduce((sum, o) => sum + (o.asset === CREDITS_ID ? o.micros : 0), 0);
     // Credits spent elsewhere in the meantime can't be won.
-    const left = Math.max(0, Math.min(notes.credits.left, Math.floor(this.creditBalance) * MICROS - owedCredits));
+    const left = Math.max(0, Math.min(credits.left, Math.floor(this.creditBalance) * MICROS - owedCredits));
     return [
-      ...(notes.credits.total ? [{ id: CREDITS_ID, ticker: 'Credits', total: notes.credits.total, left, step: MICROS }] : []),
+      ...(credits.total ? [{ id: CREDITS_ID, ticker: 'Credits', total: credits.total, left, step: MICROS }] : []),
       ...tokens,
     ].slice(0, MAX_VAULT_ASSETS);
   }
 
-  owed(): Owed[] { return this.notes().owed; }
+  owed(): Owed[] { return owedOf(this.notes()); }
   problem(): string { return this.trouble; }
 
   /** Credits already set aside here, or on their way to a winner, can't be stored a second time. */
   private storable(asset: TipAsset): number {
     if (asset.id !== CREDITS_ID) return asset.balance;
     const notes = this.notes();
-    const spoken = notes.credits.left + notes.owed.reduce((sum, o) => sum + (o.asset === CREDITS_ID ? o.micros : 0), 0);
+    const spoken = creditsIn(notes).left + owedOf(notes).reduce((sum, o) => sum + (o.asset === CREDITS_ID ? o.micros : 0), 0);
     return Math.max(0, Math.floor(Math.min(asset.balance, this.creditBalance) - amountOf(spoken)));
   }
 
@@ -157,8 +140,8 @@ export class AdventureVault {
     if (amount > asset.balance) throw new Error(`You have ${asset.balance} ${asset.ticker} to store.`);
     if (assetId === CREDITS_ID) {
       if (!Number.isInteger(amount)) throw new Error('Credits are whole numbers.');
-      if (amountOf(this.notes().credits.left) + amount > MAX_VAULT_CREDITS) throw new Error(`A vault holds up to ${MAX_VAULT_CREDITS.toLocaleString()} Credits, as many as may be sent in a day.`);
-      if (!this.write((n) => ({ ...n, credits: { total: n.credits.total + micros, left: n.credits.left + micros } }))) throw new Error('This browser has no room to note it down.');
+      if (amountOf(creditsIn(this.notes()).left) + amount > MAX_VAULT_CREDITS) throw new Error(`A vault holds up to ${MAX_VAULT_CREDITS.toLocaleString()} Credits, as many as may be sent in a day.`);
+      if (!this.write((n) => ({ ...n, credits: countCredits(n, micros, 0) }))) throw new Error('This browser has no room to note it down.');
       return;
     }
     const vault = await storeInVault(this.current(this.notes()), assetId, amount);
@@ -171,12 +154,12 @@ export class AdventureVault {
     const held = this.pool().find((a) => a.id === asset);
     const vaultId = asset === CREDITS_ID ? CREDITS_ID : this.current(notes)?.id;
     if (!held || !vaultId || !isUserId(to) || to === this.userId || !isMicros(micros) || micros > held.left) return false;
-    this.lastNonce = Math.max(Date.now(), this.lastNonce + 1, ...notes.owed.map((o) => o.nonce + 1));
-    const win: Owed = { id: crypto.randomUUID(), nonce: this.lastNonce, vaultId, to, asset, ticker: held.ticker, micros };
+    this.lastNonce = Math.max(Date.now(), this.lastNonce + 1, ...notes.wins.map((o) => o.nonce + 1));
+    const win: Owed = { id: crypto.randomUUID(), nonce: this.lastNonce, vaultId, to, asset, ticker: held.ticker, micros, by: accountDeviceId() };
     const saved = this.write((n) => ({
       ...n,
-      credits: asset === CREDITS_ID ? { ...n.credits, left: n.credits.left - micros } : n.credits,
-      owed: [...n.owed, win],
+      credits: asset === CREDITS_ID ? countCredits(n, 0, micros) : n.credits,
+      wins: [...n.wins, win],
     }));
     if (saved) void this.settle();
     return saved;
@@ -194,11 +177,11 @@ export class AdventureVault {
   private async payAll(): Promise<void> {
     const failed = new Set<string>();
     for (;;) {
-      const win = this.notes().owed.find((o) => !failed.has(o.id));
+      const win = this.owed().find((o) => !failed.has(o.id) && !isBeingPaid(o));
       if (!win) break;
       try {
         await this.pay(win);
-        this.write((n) => ({ ...n, owed: n.owed.filter((o) => o.id !== win.id) }));
+        this.write((n) => ({ ...n, wins: n.wins.map((o) => (o.id === win.id ? { ...o, paid: true } : o)) }));
       } catch (err) {
         failed.add(win.id);
         this.trouble = err instanceof Error ? err.message : 'A reward could not be sent.';
@@ -233,12 +216,15 @@ export class AdventureVault {
     const credits = this.pool().find((a) => a.id === CREDITS_ID)?.left ?? 0;
     if (vault) for (const { ticker, micros } of await emptyVault(vault, this.owedFrom(vault.id))) back.push({ ticker, amount: amountOf(micros) });
     if (credits) back.push({ ticker: 'Credits', amount: amountOf(credits) });
-    this.write((n) => ({ ...n, vaultId: null, credits: { total: 0, left: 0 } }));
+    this.write((n) => ({ ...n, round: n.round + 1, vaultId: null, credits: {} }));
     await this.refresh();
     return back;
   }
 }
 
+const owedOf = (notes: VaultNotes): Owed[] => notes.wins.filter((w) => !w.paid);
+/** Won a moment ago on another device, which is most likely paying it now. */
+const isBeingPaid = (o: Owed): boolean => !!o.by && o.by !== accountDeviceId() && Math.abs(Date.now() - o.nonce) < PAY_FOR_OTHER_MS;
 const txIdOf = (o: Owed): string => vaultPayId(o.vaultId, o.id);
 
 const vaults = new Map<string, AdventureVault>();

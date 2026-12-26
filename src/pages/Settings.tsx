@@ -1,6 +1,7 @@
 import { TopNavigationBar } from "@/components/TopNavigationBar";
 import { useScrollToHash } from "@/hooks/useScrollToHash";
 import { StorageHealthIndicator } from "@/components/StorageHealthIndicator";
+import { LiveMirrorCard } from "@/components/settings/LiveMirrorCard";
 import { SessionHealthCard } from "@/components/settings/SessionHealthCard";
 
 import { Button } from "@/components/ui/button";
@@ -574,6 +575,8 @@ const Settings = () => {
                     <LifeBiologyCard userId={user.id} />
                   </Suspense>
                 </Card>
+
+                <LiveMirrorCard />
 
                 <Card id="blocked-users" className="scroll-mt-24 space-y-4 rounded-3xl border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,8%,0.45)] p-6">
                   <div className="flex items-center justify-between">

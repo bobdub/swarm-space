@@ -36,6 +36,7 @@ import { BrainInviteConnection } from "@/components/brain/BrainInviteConnection"
 import { ManualConnectionRunner } from "@/components/p2p/ManualConnectionRunner";
 import { PersistentAudioLayer } from "@/components/streaming/PersistentAudioLayer";
 import { AvPriorityHost } from "@/components/streaming/AvPriorityHost";
+import { LiveMirrorHost } from '@/components/LiveMirrorHost';
 import { SwarmLinkInterceptor } from "@/components/routing/SwarmLinkInterceptor";
 import { AppScreenErrorBoundary } from "@/components/routing/AppScreenErrorBoundary";
 
@@ -194,6 +195,7 @@ function AppContent() {
       <Suspense fallback={null}><HotBoxRequests /></Suspense>
       {/* SWARM links navigate in-app so a Brain meeting keeps running. */}
       <SwarmLinkInterceptor />
+      <LiveMirrorHost />
       <AccountChoiceDialog />
 
       <div className="pb-16 md:pb-0">

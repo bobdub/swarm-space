@@ -30,7 +30,7 @@ export function ArcadeScreens({ at, onGo, playNow }: ArcadeScreensProps) {
   return <AllGames onGo={onGo} />;
 }
 
-/** The games this account bought, here on this device. */
+/** The bought games whose copies are on this device. */
 function useBought(me: string | undefined): GameCopy[] {
   const [bought, setBought] = useState<GameCopy[]>([]);
   useEffect(() => {
@@ -79,7 +79,7 @@ function AllGames({ onGo }: { onGo: (at: string) => void }) {
         {HOUSE_GAMES.filter((g) => has(query, g.title, g.blurb)).map((game) => (
           <Card key={game.id} title={game.title} by="The house" price="1 coin a game" cover={game.cover} onOpen={() => onGo(game.id)} />
         ))}
-        {others.map((game) => <GameCard key={game.address} game={game} onGo={onGo} owned={bought.some((copy) => copy.address === game.address)} />)}
+        {others.map((game) => <GameCard key={game.address} game={game} onGo={onGo} owned={bought.some((copy) => copy.address === game.address) || receipts.some((r) => r.sure && r.game.address === game.address)} />)}
       </Shelf>
       {gone.length > 0 && (
         <Shelf heading="Bought, no longer in the arcade">

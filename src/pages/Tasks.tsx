@@ -3,7 +3,7 @@ import { TaskBoard } from "@/components/TaskBoard";
 import { CreateTaskModal } from "@/components/CreateTaskModal";
 import { Task } from "@/types";
 import { useEffect, useState } from "react";
-import { ACCOUNT_RECORDS_EVENT } from "@/lib/account/recordKinds";
+import { ACCOUNT_RECORDS_EVENT } from "@/lib/account/recordEvents";
 import { getTasks, updateTask } from "@/lib/tasks";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";

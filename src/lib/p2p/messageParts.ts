@@ -48,4 +48,6 @@ export class PartInbox {
   }
 
   forget(peerId: string): void { this.open.delete(peerId); }
+  /** Forget what those who left had begun. */
+  keepOnly(peerIds: Set<string>): void { for (const peerId of [...this.open.keys()]) if (!peerIds.has(peerId)) this.open.delete(peerId); }
 }

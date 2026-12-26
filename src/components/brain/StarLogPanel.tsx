@@ -33,7 +33,7 @@ function FigureGlyph({ chart }: { chart: ConstellationChart }) {
 /**
  * The star log: every constellation, whether you have logged it, and
  * tonight's hint for it. Outside after dark you click or tap a figure in
- * the sky to log it. The log lives on this device.
+ * the sky to log it. The log belongs to the account.
  */
 export function StarLogPanel({ onClose }: { onClose: () => void }) {
   const { log } = useStarHunt();

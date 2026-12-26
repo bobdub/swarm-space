@@ -423,7 +423,8 @@ const Whitepaper = () => {
                 <li><B>HKDF to AES-256-GCM:</B> the shared secret goes through HKDF-SHA-256, bound to the conversation, to produce the AES-256-GCM key that seals every line.</li>
                 <li><B>Authenticated metadata:</B> each line&apos;s id, sender, timestamp, sequence and causal vector are bound as additional authenticated data, so a relayed or altered line fails to decrypt and is dropped.</li>
                 <li><B>Identity signatures:</B> when an account is unlocked, the handshake is signed with its identity key and the wallet that anchors its namespace, and a namespace once proven is pinned on this device.</li>
-                <li><B>Zero server custody:</B> no server holds keys or plaintext. Lines travel only over the direct peer link and are stored on each device, sealed again under the account&apos;s own history key.</li>
+                <li><B>Zero server custody:</B> no server holds keys or plaintext. Lines travel only over the direct peer link and are stored on each device, sealed again under that device&apos;s own history key for the account.</li>
+                <li><B>Your own other devices:</B> when two devices signed in to one account are connected and each has proved it holds the account&apos;s key, they hand each other the messages over their direct link, so the history and what you have read match. Session keys are never shared, and no other peer carries your messages.</li>
               </ul>
               <P>
                 The optional <Link to="/security/custom-q" className="text-primary underline">Q Encryption</Link> shell can be added on top of a conversation. It wraps lines that Base Encryption has already sealed; it never replaces Base Encryption, and integrity, signatures and verification never depend on it.
