@@ -39,8 +39,12 @@ describe('Credits for a day aboard', () => {
   });
 
   it('pay a task once when two tabs do it at the same moment', async () => {
-    let last: Promise<unknown> = Promise.resolve();
-    const request = (_name: string, task: () => Promise<unknown>) => { const run = last.then(task); last = run.catch(() => undefined); return run; };
+    const last = new Map<string, Promise<unknown>>();
+    const request = (name: string, task: () => Promise<unknown>) => {
+      const run = (last.get(name) ?? Promise.resolve()).then(task);
+      last.set(name, run.catch(() => undefined));
+      return run;
+    };
     Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true });
     try {
       // A tab has the modules to itself, and shares only storage and the browser's locks.

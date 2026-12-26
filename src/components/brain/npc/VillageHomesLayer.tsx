@@ -12,11 +12,14 @@
  * The home is big enough to walk into (`villageHomeShape.ts`): an open
  * doorway, a hearth and a sleeping mat. While the owner sleeps inside
  * (`meta.occupied`) the hearth fire is lit. No lights are added (a light per hut costs every
- * material in the scene); the glow is emissive.
+ * material in the scene); the glow is emissive. A finished home has its
+ * garden round it (`HomeGarden`).
  */
 import { useEffect, useMemo, useState } from 'react';
 import * as THREE from 'three';
 import { getBuilderBlockEngine, type BuilderBlock } from '@/lib/brain/builderBlockEngine';
+import { HomeGarden } from './HomeGarden';
+import { CROPS, type Crop } from '@/lib/brain/npc/villageGarden';
 import { BuilderBlockView } from '@/components/brain/builder/BuilderBlockView';
 import { HOME_BLOCK_KIND, STATION_BLOCK_KIND } from '@/lib/brain/npc/villageHomeBlocks';
 import { Text } from '@/components/brain/SafeText';
@@ -143,8 +146,19 @@ function HomeView({ bodyId }: { bodyId: string }) {
   return (
     <BuilderBlockView bodyId={bodyId}>
       {(block) => (
-        <group rotation={[0, block.yaw, 0]}>
+        <group rotation={[0, SHAPE.drawnTurn(block.yaw), 0]}>
           <Hut progress={Number(block.meta.progress ?? 0)} occupied={block.meta.occupied === true} />
+          {typeof block.meta.gardenGrowth === 'number' && (
+            <HomeGarden
+              name={String(block.meta.npcName ?? block.id)}
+              tx={block.rightOffset}
+              tz={block.forwardOffset}
+              yaw={block.yaw}
+              growth={block.meta.gardenGrowth}
+              picked={Number(block.meta.gardenPicked ?? 0)}
+              crop={CROPS.includes(block.meta.gardenCrop as Crop) ? block.meta.gardenCrop as Crop : CROPS[0]}
+            />
+          )}
         </group>
       )}
     </BuilderBlockView>
@@ -284,9 +298,10 @@ function Workshop({ label }: { label: string }) {
           <meshStandardMaterial color={WOOD} roughness={0.85} />
         </mesh>
       ))}
-      {/* Each craft's tools on the bench and stock under it. */}
+      {/* Each craft's tools on the bench and stock under it, where its worker stands
+          (drawn x runs against the bench's own, see `drawnTurn`). */}
       {BAY_IDS.map((id, i) => (
-        <group key={id} position={[bayOffset(i) + 0.35, 0, 0]}>
+        <group key={id} position={[0.35 - bayOffset(i), 0, 0]}>
           <StationProps id={id} />
         </group>
       ))}
@@ -299,7 +314,7 @@ function StationView({ bodyId }: { bodyId: string }) {
   return (
     <BuilderBlockView bodyId={bodyId}>
       {(block) => (
-        <group rotation={[0, block.yaw, 0]}>
+        <group rotation={[0, SHAPE.drawnTurn(block.yaw), 0]}>
           <Workshop label={String(block.meta.label ?? '')} />
         </group>
       )}

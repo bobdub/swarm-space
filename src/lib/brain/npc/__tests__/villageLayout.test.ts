@@ -2,7 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('@/lib/time/networkClock', () => ({ networkNow: () => Date.now() }));
 
-import { EARTH_RADIUS, GAME_DAY_SECONDS, SHARED_VILLAGE_ISLAND_ANCHOR, getEarthLocalSiteFrame } from '@/lib/brain/earth';
+import { EARTH_RADIUS, GAME_DAY_SECONDS, SHARED_VILLAGE_ISLAND_ANCHOR, getEarthLocalSiteFrame, worldPosToLocalNormal } from '@/lib/brain/earth';
+import * as THREE from 'three';
+import { blockWorldBasis } from '@/lib/brain/blockFrame';
+import { normalToTangent } from '@/lib/world/landGrid';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { TIDE_MAX_M } from '@/lib/brain/sea/seaSurface';
 import { wildPatch, wildPatchesNear } from '@/lib/brain/nature/wildLand';
@@ -15,7 +18,7 @@ import { seedFromString } from '../personalitySeed';
 import { VILLAGE_CENTRE, onVillagePlot, outwardFrom } from '../villageSite';
 import { homeHutSpots, homePlots } from '../villageHomeSlots';
 import { craftStations, workshopSite, WORKSHOP_CLEAR_M } from '../villageCraftYard';
-import { HUT_DOOR_W, HUT_R, HUT_ROOF_R, WALL_COLLIDER_R, wallColliderOffsets } from '../villageHomeShape';
+import { HUT_DOOR_W, HUT_R, HUT_ROOF_R, WALL_COLLIDER_R, drawnOffset, drawnTurn, wallColliderOffsets } from '../villageHomeShape';
 import { routeAround, villageObstacles } from '../villagePaths';
 import { bedSpot, firstBuildDay, homeSpot, villageNoonSeconds, villagePlan, villagerClock, BUILD_EVENINGS } from '../villageSchedule';
 import { hutPlacement } from '../villageHomes';
@@ -95,10 +98,37 @@ describe('walls are solid', () => {
     expect(HUT_R - WALL_COLLIDER_R - AVATAR_R).toBeGreaterThan(1.5); // and there is room to stand inside
   });
 
+  it('draws each home and its doorway where the wall leaves it open', () => {
+    for (const { name } of INITIAL_NPCS) {
+      const hut = hutPlacement(name);
+      const block = getBuilderBlockEngine().placeBlock({
+        id: `door-${name}`, kind: 'npc-home', anchorPeerId: SHARED_VILLAGE_ISLAND_ANCHOR,
+        rightOffset: hut.tx, forwardOffset: hut.tz, upOffset: 0, yaw: hut.yaw, mass: 1, basin: 0, meta: {},
+      });
+      const { worldPos, m } = blockWorldBasis(block);
+      /** Where the point drawn at local (x, z) really is on the tangent plane. */
+      const seen = (x: number, z: number) => {
+        const v = new THREE.Vector3(x, 0, z).applyAxisAngle(new THREE.Vector3(0, 1, 0), drawnTurn(hut.yaw)).applyMatrix4(m);
+        return normalToTangent(worldPosToLocalNormal([worldPos[0] + v.x, worldPos[1] + v.y, worldPos[2] + v.z]));
+      };
+      const mid = seen(0, 0);
+      for (const [x, z] of [[0, HUT_R], [HUT_R, 0], [-1, -2]]) {
+        const p = seen(x, z);
+        const o = drawnOffset(x, z, hut.yaw);
+        expect(Math.hypot(p.tx - mid.tx - o.dx, p.tz - mid.tz - o.dz)).toBeLessThan(0.3);
+      }
+      // The doorway is on the door step's side.
+      const door = seen(0, HUT_R);
+      const step = homeSpot(name);
+      expect(Math.hypot(door.tx - step.tx, door.tz - step.tz)).toBeLessThan(HUT_R);
+      getBuilderBlockEngine().removeBlock(block.bodyId);
+    }
+  });
+
   it('places those colliders round a built home and takes them down with it', () => {
     const engine = getBuilderBlockEngine();
     const name = INITIAL_NPCS[0].name;
-    const npc = { id: 'npc-wall-test', name, anchorPeerId: SHARED_VILLAGE_ISLAND_ANCHOR, indoors: false } as unknown as Npc;
+    const npc = { id: 'npc-wall-test', name, seed: seedFromString(INITIAL_NPCS[0].baseString), anchorPeerId: SHARED_VILLAGE_ISLAND_ANCHOR, indoors: false } as unknown as Npc;
     const { day, hour } = villagerClock(name, villageNoonSeconds());
     const done = villageNoonSeconds() + (firstBuildDay(name) + BUILD_EVENINGS + 1 - (day + hour / 24)) * GAME_DAY_SECONDS;
     syncVillageHomes([npc], done);

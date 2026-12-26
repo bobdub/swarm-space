@@ -143,6 +143,16 @@ export function digClay(npc: Npc, tools: ReadonlySet<NpcToolKind> = NO_TOOLS): W
   return { ok: true, verb: 'craft', gained: { kind: 'clay', qty }, ...(withTool ? { usedTool: 'dig' as const } : {}) };
 }
 
+/**
+ * One piece of work in the villager's own garden (`villageGarden.ts`):
+ * picking ripe vegetables brings in food, tending only keeps them growing.
+ */
+export function gardenWork(npc: Npc, picking: boolean): WetWorkOutcome {
+  if (picking) deposit(npc.id, 'food', 1);
+  emitWorldMutation({ actorId: npc.id, targetKey: `garden:${npc.name}`, effectiveCut: 0.4, resistance: 0.3, laborWeight: 1.0 });
+  return { ok: true, verb: 'grow', ...(picking ? { gained: { kind: 'food' as const, qty: 1 } } : {}) };
+}
+
 /** What one piece of work at each craft-yard station uses and makes. */
 export const STATION_RECIPES: Record<StationId, { uses: Partial<Record<RawKind | 'wood', number>>; makes: CraftedKind }> = {
   sawpit: { uses: { wood: 2 }, makes: 'planks' },
