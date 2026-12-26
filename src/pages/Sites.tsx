@@ -1,0 +1,92 @@
+import { useEffect, useState } from 'react';
+import { Pencil, Plus } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { TopNavigationBar } from '@/components/TopNavigationBar';
+import { Button } from '@/components/ui/button';
+import { useAuth } from '@/hooks/useAuth';
+import { listMySites, listSites, subscribeSites, type SwarmSite } from '@/lib/sites/siteStore';
+
+/** `/sites`: the sites you published, the ones this device keeps a copy of, and the way to make a new one. */
+export default function Sites() {
+  const account = useAuth().user?.id;
+  const [lists, setLists] = useState<{ mine: SwarmSite[]; kept: SwarmSite[] } | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    const load = () => Promise.all([listMySites(), listSites()]).then(
+      ([mine, kept]) => { if (live) { setLists({ mine, kept }); setFailed(false); } },
+      (error) => {
+        console.warn('[Sites] the lists could not be read', error);
+        if (live) setFailed(true);
+      },
+    );
+    void load();
+    const stop = subscribeSites(() => void load());
+    return () => { live = false; stop(); };
+  }, [account]);
+
+  return (
+    <div className="min-h-screen">
+      <TopNavigationBar />
+      <main className="mx-auto w-full max-w-3xl space-y-8 px-3 pb-24 pt-4">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-lg font-semibold tracking-tight">Sites</h1>
+            <p className="text-sm text-foreground/70">Pages made by members and passed from peer to peer.</p>
+          </div>
+          <Button asChild className="gap-1"><Link to="/sites/edit?new"><Plus className="h-4 w-4" /> New site</Link></Button>
+        </header>
+        {failed && <p role="alert" className="text-sm text-destructive">Sites can't be read from this device right now. Reload the page to try again.</p>}
+        {lists && (
+          <>
+            <SiteList
+              heading="Your sites"
+              sites={lists.mine}
+              empty="You haven't published a site yet."
+              more={<Link to="/sites/edit" className="text-sm text-primary underline-offset-4 hover:underline">Open your drafts</Link>}
+              editable
+            />
+            <SiteList heading="Kept on this device" sites={lists.kept} empty="Sites you visit are kept here, so you can open them offline." />
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+interface SiteListProps {
+  heading: string;
+  sites: SwarmSite[];
+  empty: string;
+  more?: React.ReactNode;
+  editable?: boolean;
+}
+
+function SiteList({ heading, sites, empty, more, editable }: SiteListProps) {
+  return (
+    <section aria-label={heading} className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-sm font-medium">{heading}</h2>
+        {more}
+      </div>
+      {!sites.length ? <p className="text-sm text-foreground/60">{empty}</p> : (
+        <ul className="divide-y divide-border rounded-md border border-border">
+          {sites.map((site) => (
+            <li key={site.address} className="flex items-center gap-2 p-3">
+              <Link to={`/sites/${site.address}`} className="min-w-0 flex-1 hover:underline">
+                <span className="block truncate text-sm font-medium">{site.content.title}</span>
+                <span className="block truncate text-xs text-foreground/60">swarm://{site.address}</span>
+              </Link>
+              {editable && (
+                <Button asChild size="sm" variant="ghost" className="gap-1">
+                  <Link to={`/sites/edit/${site.address}`} aria-label={`Edit ${site.content.title}`}><Pencil className="h-4 w-4" /> Edit</Link>
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

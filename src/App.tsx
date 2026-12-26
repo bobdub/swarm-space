@@ -93,6 +93,7 @@ const Meeting = lazy(() => import("./pages/Meeting"));
 const OldMeetingLink = lazy(() => import("./pages/Meeting").then((m) => ({ default: m.OldMeetingLink })));
 const Roleplay = lazy(() => import("./pages/Roleplay"));
 const Remix = lazy(() => import("./pages/Remix"));
+const Sites = lazy(() => import("./pages/Sites"));
 const SiteEditor = lazy(() => import("./pages/SiteEditor"));
 
 // Preload of the Brain chunk once auth resolves with a logged-in
@@ -213,7 +214,8 @@ function AppContent() {
             <Route path="/chat/*" element={<OldMeetingLink />} />
             {/* Roleplay — public: guests play under their character's name */}
             <Route path="/roleplay" element={<Roleplay />} />
-            {/* Site editor — public: anyone can write and preview, publishing needs an account */}
+            {/* Sites — public: anyone can write and preview one, publishing needs an account */}
+            <Route path="/sites" element={<Sites />} />
             <Route path="/sites/edit" element={<SiteEditor />} />
             <Route path="/sites/edit/:address" element={<SiteEditor />} />
             {/* Brain dev preview — public, no auth gate. Used to QA scaffoldings. */}

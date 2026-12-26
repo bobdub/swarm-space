@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import { Copy, Loader2, Plus, Trash2, Upload } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -54,17 +54,20 @@ interface SiteWorkspaceProps {
   member: boolean;
   /** A published site to open first: its full address or its short name. */
   address?: string;
+  /** Start with a new site rather than the last draft. */
+  startNew?: boolean;
 }
 
 /** The author's sites and the editor for the one that is open. Mount it once per account. */
-export function SiteWorkspace({ account, member, address }: SiteWorkspaceProps) {
+export function SiteWorkspace({ account, member, address, startNew }: SiteWorkspaceProps) {
   const { drafts, loadFailed, status, update, remove } = useSiteDrafts(account);
   const [sites, setSites] = useState<SwarmSite[] | null>(member ? null : []);
   /** The new site on screen, until its first edit makes it a draft. */
   const [blank, setBlank] = useState(blankDraft);
   const [openId, setOpenId] = useState(blank.id);
   const [notFound, setNotFound] = useState(false);
-  const started = useRef(false);
+  /** Which site to show first has been settled. */
+  const [started, setStarted] = useState(false);
 
   useEffect(() => {
     if (!member) return;
@@ -90,8 +93,8 @@ export function SiteWorkspace({ account, member, address }: SiteWorkspaceProps) 
   }, [update]);
 
   useEffect(() => {
-    if (started.current || !drafts || !sites) return;
-    started.current = true;
+    if (started || !drafts || !sites) return;
+    setStarted(true);
     if (address) {
       const wanted = normalizeSiteAddress(address);
       const site = sites.find((s) => s.address === wanted || s.name === wanted);
@@ -99,13 +102,13 @@ export function SiteWorkspace({ account, member, address }: SiteWorkspaceProps) 
       setNotFound(true);
       return;
     }
-    if (drafts.length) setOpenId(drafts[0].id);
-  }, [address, drafts, openSite, sites]);
+    if (drafts.length && !startNew) setOpenId(drafts[0].id);
+  }, [address, drafts, openSite, sites, startNew, started]);
 
   if (loadFailed) {
     return <p role="alert" className="text-sm text-destructive">Site drafts can't be opened in this browser. Private windows often block saving.</p>;
   }
-  if (!drafts || !sites) return <p role="status" className="text-sm text-foreground/60">Opening your sites…</p>;
+  if (!drafts || !sites || !started) return <p role="status" className="text-sm text-foreground/60">Opening your sites…</p>;
 
   /** A site taken down from another device is a plain draft again. */
   const isLive = (d: SiteDraft) => sites.some((s) => s.address === d.published?.address);
@@ -357,6 +360,9 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
             <Button type="button" size="sm" variant="ghost" className="gap-1" disabled={publishing} onClick={() => setConfirming(true)}>
               <Trash2 className="h-4 w-4" /> {published ? 'Take down' : 'Delete draft'}
             </Button>
+          )}
+          {published && (
+            <Button asChild size="sm" variant="outline"><Link to={`/sites/${published.address}`}>View site</Link></Button>
           )}
           {member ? (
             <Button type="button" className="gap-2" disabled={publishing || (!!published && !draft.changed)} onClick={() => void publish()}>

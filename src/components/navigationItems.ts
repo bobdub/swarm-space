@@ -44,7 +44,7 @@ export const appTiles = [
   { icon: Dices, label: "RolePlay", path: "/roleplay" },
   { icon: CalendarDays, label: "Calendar", opens: "calendar" },
   { icon: NotebookPen, label: "NotePad", opens: "notepad" },
-  { icon: PanelsTopLeft, label: "Site Editor", path: "/sites/edit" },
+  { icon: PanelsTopLeft, label: "Sites", path: "/sites" },
 ] as const;
 
 export type AppWindow = Extract<(typeof appTiles)[number], { opens: string }>["opens"];

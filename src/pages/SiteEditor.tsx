@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Loader2 } from 'lucide-react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, Loader2 } from 'lucide-react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { SiteWorkspace } from '@/components/sites/editor/SiteWorkspace';
 import { TopNavigationBar } from '@/components/TopNavigationBar';
 import { useAuth } from '@/hooks/useAuth';
@@ -8,7 +8,8 @@ import { canUseMemberFeatures } from '@/lib/preview/guestAccess';
 import { GUEST_DRAFTS, adoptGuestDraft } from '@/lib/sites/siteDrafts';
 
 /**
- * `/sites/edit`: write a one-page site, see it live and publish it.
+ * `/sites/edit`: write a one-page site, see it live and publish it. `?new`
+ * starts another one instead of opening the last draft.
  * `/sites/edit/<address>` opens one of your published sites, and `?draft=<id>`
  * brings along the draft a guest was on when they went to make an account.
  */
@@ -35,9 +36,12 @@ export default function SiteEditor() {
     <div className="min-h-screen">
       <TopNavigationBar />
       <main className="mx-auto w-full max-w-[110rem] px-3 pb-24 pt-4">
-        <h1 className="mb-3 text-lg font-semibold tracking-tight">Site Editor</h1>
+        <Link to="/sites" className="mb-1 inline-flex items-center gap-1 text-sm text-foreground/70 hover:text-foreground">
+          <ArrowLeft className="h-3.5 w-3.5" /> Sites
+        </Link>
+        <h1 className="mb-3 text-lg font-semibold tracking-tight">Site editor</h1>
         {ready
-          ? <SiteWorkspace key={`${account}|${address ?? ''}`} account={account} member={member} address={address} />
+          ? <SiteWorkspace key={`${account}|${address ?? ''}`} account={account} member={member} address={address} startNew={params.has('new')} />
           : <Loader2 aria-label="Opening the editor" className="mx-auto mt-20 h-6 w-6 animate-spin text-primary" />}
       </main>
     </div>
