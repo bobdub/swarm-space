@@ -27,17 +27,19 @@ export interface VaultNotes {
   wins: Win[];
 }
 
-/** Paid wins are remembered, so that a device that was away hears of them. The payment itself also goes out only once. */
-const PAID_KEPT = 100;
 const MAX_ROWS = 256;
 
 export const isUserId = (v: unknown): v is string => typeof v === 'string' && /^[a-f0-9]{16}$/.test(v);
 const isCount = (v: unknown): v is number => v === 0 || isMicros(v);
 
-/** Owed ones first by age, then the newest paid ones: the same list on every device. */
+/**
+ * Owed ones first, then paid ones, each by age: the same list on every device.
+ * No paid win is ever dropped: a device without its transfer keeps its amount
+ * back by this note, and an old copy would bring it back as unpaid.
+ */
 function tidy(wins: Win[]): Win[] {
   const byAge = [...wins].sort((a, b) => a.nonce - b.nonce || (a.id < b.id ? -1 : 1));
-  return [...byAge.filter((w) => !w.paid), ...byAge.filter((w) => w.paid).slice(-PAID_KEPT)];
+  return [...byAge.filter((w) => !w.paid), ...byAge.filter((w) => w.paid)];
 }
 
 export function readNotes(raw: unknown): VaultNotes {

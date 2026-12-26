@@ -274,4 +274,15 @@ describe('on two of the Dragon Master’s devices', () => {
     expect(a.pool()).toMatchObject([{ left: 6 * MICROS }]);
     expect(await a.close()).toEqual([{ ticker: 'SWARM', amount: 6 }]);
   });
+
+  it('many paid wins later, the first is still remembered as paid and kept back', async () => {
+    const a = at('a');
+    await a.store(SWARM, 100);
+    const { vaultId, ...notes } = loadNotes(vex.id);
+    const wins = Array.from({ length: 150 }, (_, i) => ({ id: `w${i}`, nonce: i + 1, vaultId: vaultId!, to: bo.id, asset: SWARM, ticker: 'SWARM', micros: MICROS / 2, by: 'b' }));
+    keepNotes(vex.id, { ...notes, vaultId, wins: wins.map((w) => ({ ...w, paid: true as const })) });
+    keepNotes(vex.id, joinNotes({ ...notes, vaultId, wins: [wins[0]] }, loadNotes(vex.id)));
+    expect(a.owed()).toEqual([]);
+    expect(a.pool()).toMatchObject([{ left: 25 * MICROS }]);
+  });
 });

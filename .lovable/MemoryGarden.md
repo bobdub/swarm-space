@@ -2523,7 +2523,7 @@ _Written during the work, not before it. No field measurement was taken._
 
 **Before tending:** A coin for the machines stayed at the gate where it was bought, and a game paid for at one gate was offered for sale at the other. A comb emptied at one was full again at the other, though the honey went into the same bag. A Dragon Master closing the chest at one gate didn't know who was still owed from the other.
 
-**After tending:** Coins are added up from what each gate took in and gave out. A bought game is known as bought. What was picked stays picked until it grows back. What is owed from the chest is kept, and paid once whichever gate pays it. Land paid for can be settled from either, and pieces set out to build stand at both.
+**After tending:** Coins are added up from what each gate took in and gave out. A bought game is known as bought. What was picked stays picked until it grows back. What is owed from the chest is kept, and paid once whichever gate pays it. Every payment stays written down, because a gate that never saw it leave would count the coins again. Land paid for can be settled from either, and pieces set out to build stand at both.
 
 **Boundary, stated plainly:** Tried with simulated devices in tests only, not in real browsers. Two gates that haven't met can still play the same coin or pick the same flower, and a chest emptied before word of a win arrives leaves that win waiting for its pay. If two gates each move the same lost block to a different place before they meet, both places stay claimed. The bought game itself must still be fetched from its maker at each gate.
 

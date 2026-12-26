@@ -883,9 +883,8 @@ function PhysicsCameraRig({ selfId, fallbackId, room }: { selfId: string; fallba
     //   - physics rotates fwd/right by `intent.yaw` exactly once.
     // Pre-rotating the basis here AND letting physics rotate again was the
     // double-yaw bug that flipped controls after spinning past 90°.
-    // Following, the legs go as the leader's do. A gamepad gives no touch to lead by, only this.
+    // Following, the legs go as the leader's do.
     if (led) [fwd, right] = led.move;
-    else if (!liveMirror.isLeading() && !walk.current[0] && !walk.current[1] && (fwd || right)) liveMirror.touched();
     walk.current = [fwd, right];
     physics.setIntent(selfId, {
       fwd,
@@ -1594,6 +1593,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     moveInput,
     lookInput,
     onRunPress: () => { tryStartRun(performance.now()); forceRunRender((n) => (n + 1) & 0xfff); },
+    // Taken up here, this device leads its member's others, as it does by a key or a touch.
+    onTouch: () => liveMirror.touched(),
   });
   const [voiceEnabled, setVoiceEnabled] = useState<boolean>(() => {
     try { return loadHubPrefs().infinityVoice !== false; } catch { return true; }
