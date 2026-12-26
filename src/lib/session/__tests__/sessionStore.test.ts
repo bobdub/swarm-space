@@ -88,4 +88,20 @@ describe("sessionStore", () => {
     expect(restored.status).toBe('signed-in');
     expect(restored.user?.id).toBe('u1');
   });
+
+  it("keeps a restored member over a stray guest entry", async () => {
+    mocks.getCurrentUser.mockReturnValue({ ...USER, id: "guest-1", _guest: true });
+    mocks.restoreSessionAttempt.mockResolvedValue({ status: "restored", user: USER });
+    const snap = await ensureSessionRestore();
+    expect(snap.status).toBe("signed-in");
+    expect(snap.user?.id).toBe("u1");
+  });
+
+  it("ignores a stray guest storage event while a member is signed in", async () => {
+    mocks.getCurrentUser.mockReturnValue(USER);
+    await ensureSessionRestore();
+    mocks.getCurrentUser.mockReturnValue({ ...USER, id: "guest-1", _guest: true });
+    window.dispatchEvent(new StorageEvent("storage", { key: "me" }));
+    expect(getSessionSnapshot().user?.id).toBe("u1");
+  });
 });

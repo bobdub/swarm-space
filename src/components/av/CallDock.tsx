@@ -1,13 +1,17 @@
 import { useNavigate } from 'react-router-dom';
-import { Mic, MicOff, MonitorX, PhoneOff, Users, Video, VideoOff } from 'lucide-react';
-import { CallBar } from '@/components/av/CallBar';
-import { AvWindow } from '@/components/av/AvWindow';
+import { Mic, MicOff, MonitorX, PhoneOff, Video, VideoOff, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { useMeetingCall } from '@/hooks/useMeetingCall';
+import { AvWindow } from './AvWindow';
+import { CallBar } from './CallBar';
 
-/** A running meeting while another page is open: the way back, the devices, and Leave. */
-export function MeetingDock({ title, path, call, onLeave }: {
+/** A running meeting or game while another page is open: the way back, the devices, and Leave. */
+export function CallDock({ kind, icon: Icon, title, note, path, call, onLeave }: {
+  kind: 'meeting' | 'game';
+  icon: LucideIcon;
   title: string;
+  /** Shown beside the title when something needs the member. */
+  note?: string;
   path: string;
   call: ReturnType<typeof useMeetingCall>;
   onLeave: () => void;
@@ -15,16 +19,17 @@ export function MeetingDock({ title, path, call, onLeave }: {
   const navigate = useNavigate();
   return (
     <>
-      <CallBar label="Meeting in progress">
+      <CallBar label={kind === 'meeting' ? 'Meeting in progress' : 'Game in progress'}>
         <button
           type="button"
           onClick={() => navigate(path)}
           className="flex min-w-0 items-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium text-foreground hover:bg-muted"
-          aria-label={`Return to ${title}`}
+          aria-label={`Return to ${title}${note ? `, ${note}` : ''}`}
         >
-          <Users className="h-4 w-4 shrink-0 text-primary" />
+          <Icon className="h-4 w-4 shrink-0 text-primary" />
           <span className="truncate">{title}</span>
           <span className="shrink-0 text-muted-foreground">· {call.people.length}</span>
+          {note && <span className="shrink-0 text-gold">· {note}</span>}
         </button>
         <Button
           type="button" size="icon" variant="ghost" className="h-8 w-8 shrink-0"
@@ -52,7 +57,7 @@ export function MeetingDock({ title, path, call, onLeave }: {
         )}
         <Button
           type="button" size="icon" variant="destructive" className="h-8 w-8 shrink-0 rounded-full"
-          onClick={() => { call.leave(); onLeave(); }} aria-label="Leave meeting"
+          onClick={() => { call.leave(); onLeave(); }} aria-label={`Leave ${kind}`}
         >
           <PhoneOff className="h-4 w-4" />
         </Button>

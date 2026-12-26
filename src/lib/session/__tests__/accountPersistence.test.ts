@@ -141,6 +141,29 @@ describe.each([['SWARM', 'me'], ['', 'me@DEV']])('a session on chain "%s"', (cha
     app = await load(chain);
     expect((await app.ensureSessionRestore()).user?.id).toBe('mike');
   });
+
+  it('wipes a named guest from local and session storage when creating a new account', async () => {
+    let app = await load(chain);
+    // Guest left in storage without the per-tab preview:guest-active flag.
+    localStorage.setItem(key, JSON.stringify({ ...guest, guestName: 'Visitor', displayName: 'Visitor' }));
+    sessionStorage.setItem(`${key}:guestKeys`, JSON.stringify({ privateKey: 'priv', publicKey: 'pub' }));
+    app.rememberGuestChoice();
+
+    const created = await app.createLocalAccount('mike', 'Mike', 'a-strong-passphrase');
+    expect(created.username).toBe('mike');
+    expect(app.getCurrentUser()?.id).toBe(created.id);
+    expect(app.isGuestUser(app.getCurrentUser())).toBe(false);
+    expect(sessionStorage.getItem('preview:guest-active')).toBeNull();
+    expect(sessionStorage.getItem(`${key}:guestKeys`)).toBeNull();
+    expect(app.hasChosenGuest()).toBe(false);
+
+    // Reloading stays on the created account and never bounces back to the guest.
+    app = await load(chain);
+    const restored = await app.ensureSessionRestore();
+    expect(restored.status).toBe('signed-in');
+    expect(restored.user?.id).toBe(created.id);
+    expect(app.isGuestUser(restored.user)).toBe(false);
+  });
 });
 
 it('leaves accounts that a merge retired out of the question', async () => {

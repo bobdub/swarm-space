@@ -96,6 +96,16 @@ function getChannel(): BroadcastChannel | null {
 function syncFromStorage(): void {
   const user = getCurrentUser();
   if (user) {
+    // Never let a stray guest write from another tab replace an active member session.
+    if (
+      isGuestUser(user) &&
+      snapshot.status === "signed-in" &&
+      snapshot.user &&
+      !isGuestUser(snapshot.user) &&
+      !hasIntentionalSignOut()
+    ) {
+      return;
+    }
     setSignedIn(user);
     return;
   }
@@ -202,13 +212,15 @@ export function ensureSessionRestore(): Promise<SessionSnapshot> {
         });
         return snapshot;
       }
+      if (result.status === "restored" && (!current || isGuestUser(current))) {
+        setSignedIn(result.user);
+        return snapshot;
+      }
       if (current) {
         setSignedIn(current);
         return snapshot;
       }
-      if (result.status === "restored") {
-        setSignedIn(result.user);
-      } else if (result.status === "none") {
+      if (result.status === "none") {
         setSignedOut();
       } else {
         // 'unavailable' — storage could not be read. Stay `unknown` so the UI

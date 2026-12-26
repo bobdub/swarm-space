@@ -1,6 +1,6 @@
 /**
- * Runs the meeting the member is in, on every page: the whole room on the
- * meeting's own page, and a small bar with the call's window everywhere else.
+ * Runs the meeting or Roleplay game the member is in, on every page: the whole
+ * room on its own page, and a small bar with the call's window everywhere else.
  * It is one component throughout, so moving between pages never touches the call.
  */
 import { lazy, Suspense, useEffect } from 'react';
@@ -12,8 +12,10 @@ import {
   isRemovedFromMeeting, startHosting, useMeetingModeration,
 } from '@/lib/meeting/meetingModeration';
 import { meetingRoomId, meetingTitle, parseMeetingPath } from '@/lib/meeting/meetingRoom';
+import { ROLEPLAY_PATH } from '@/lib/roleplay/roleplayPath';
 import { useLiveRoomBinding } from '@/lib/streaming/spectatedLiveRoomStore';
 
+const RoleplayGame = lazy(() => import('@/components/roleplay/RoleplayGame').then((m) => ({ default: m.RoleplayGame })));
 const MeetingRoom = lazy(() => import('./MeetingRoom').then((m) => ({ default: m.MeetingRoom })));
 
 export function MeetingCallHost(): JSX.Element | null {
@@ -26,7 +28,20 @@ export function MeetingCallHost(): JSX.Element | null {
   useEffect(() => { if (call && over) endMeetingCall(call.roomId); }, [call, over]);
   // Gone in the same render that shows the other page, so this call lets go of its devices before that one starts.
   if (!call || over) return null;
-  return <Suspense fallback={null}><RunningCall key={call.roomId} call={call} pathname={pathname} /></Suspense>;
+  return (
+    <Suspense fallback={null}>
+      {call.kind === 'meeting' ? <RunningCall key={call.roomId} call={call} pathname={pathname} /> : (
+        <RoleplayGame
+          user={user}
+          selfPeerId={call.selfPeerId}
+          character={call.character}
+          startWithMic={call.startWithMic}
+          away={pathname.replace(/\/$/, '') !== ROLEPLAY_PATH}
+          onLeave={() => endMeetingCall(call.roomId)}
+        />
+      )}
+    </Suspense>
+  );
 }
 
 function RunningCall({ call, pathname }: { call: MeetingCall; pathname: string }) {

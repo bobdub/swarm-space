@@ -19,9 +19,6 @@
     <string name="drawer_clear_history">Clear history</string>
     <string name="drawer_no_bookmarks">No bookmarks yet.</string>
     <string name="drawer_no_history">Pages you visit are listed here, on this phone only.</string>
-    <string name="room_question">Leave this game?</string>
-    <string name="room_ends">Going to another tab ends your game here.</string>
-    <string name="room_leave">Leave</string>
     <string name="bar_home">Home</string>
     <string name="bar_reload">Refresh</string>
     <string name="bar_stop">Stop</string>

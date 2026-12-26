@@ -7,7 +7,7 @@ import { awardGenesisCredits } from "./credits";
 import { vault, type SealedValue } from "./crypto/memoryVault";
 import { setFeatureFlag } from "../config/featureFlags";
 import { updateConnectionState, type NetworkMode } from "./p2p/connectionState";
-import { isGuestActive, stopGuestMode, isGuestUser } from './preview/guestMode';
+import { stopGuestMode, isGuestUser } from './preview/guestMode';
 import {
   isLocalAccountMeta, LAST_ACTIVE_META_KEY, listOriginalAccounts, RETIRED_META_PREFIX, signedOutOfOriginal,
   WALLET_LOCK_WRAP_PREFIX, type AccountChoice,
@@ -389,7 +389,7 @@ export function rememberGuestChoice(): void {
 async function activateSession(user: UserMeta, options: { announce?: boolean } = {}): Promise<void> {
   const { announce = true } = options;
 
-  if (!isGuestUser(user) && isGuestActive()) stopGuestMode();
+  if (!isGuestUser(user)) stopGuestMode();
 
   clearSignOutMarker();
   try { localStorage.removeItem(GUEST_CHOSEN_KEY); } catch { /* ignore */ }
