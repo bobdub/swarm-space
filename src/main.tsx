@@ -80,6 +80,14 @@ scheduleIdle(() => {
     .catch((err) => console.warn('[main] HotBox Shares failed', err));
 });
 
+// ── Hosted pages — run this member's games for their players and pay what the
+// Page Vaults owe, whatever page is open.
+scheduleIdle(() => {
+  import('./lib/hosted/hostedMesh')
+    .then((m) => m.attachHostedPagesToMesh())
+    .catch((err) => console.warn('[main] hosted pages failed', err));
+});
+
 // ── Deployed coins: Share my Chain offers from peers, and the deployer's
 // "Start Mining my coin" session (follows its switch on Wallet > Chain).
 scheduleIdle(() => {

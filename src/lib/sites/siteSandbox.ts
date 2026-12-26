@@ -35,6 +35,11 @@ export const SITE_ERROR_MAX = 500;
 export const SITE_LINK = 'swarm-site-link';
 export const SITE_LINK_MAX = 200;
 
+/** A hosted page only (`src/lib/hosted/`): an input for the host going up, and the host's answer coming down. Both are JSON text. */
+export const SITE_INPUT = 'swarm-site-input';
+export const SITE_RESULT = 'swarm-site-result';
+export const SITE_INPUT_MAX = 4096;
+
 /**
  * Runs before anything in the site. It is for convenience, not safety: links to
  * a section scroll there (in a frame without an address they would load an error
@@ -71,13 +76,43 @@ export const SITE_GUARD = `(() => {
   });
 })();`;
 
+/**
+ * What a hosted page gets besides: `swarm.send(input)`, `swarm.restart()` and
+ * `swarm.onShow((show, info) => …)`. It only carries words. The rules run on the
+ * author's device, and whatever a page claims about a win is ignored there.
+ */
+export const HOSTED_BRIDGE = `(() => {
+  const up = window.parent;
+  const { info } = console;
+  const { parse, stringify } = JSON;
+  const tell = (text) => {
+    if (text.length > ${SITE_INPUT_MAX}) throw new Error('That input is too large to send.');
+    if (up !== window) up.postMessage({ type: '${SITE_INPUT}', text }, '*');
+    else info.call(console, '${SITE_INPUT} ' + text);
+  };
+  let last = null;
+  const readers = [];
+  addEventListener('message', (event) => {
+    if (event.data?.type !== '${SITE_RESULT}' || (up !== window && event.source !== up)) return;
+    event.stopImmediatePropagation();
+    last = parse(event.data.text);
+    for (const reader of readers) reader(last.show, last.info);
+  });
+  Object.defineProperty(window, 'swarm', { value: Object.freeze({
+    send(input) { tell(stringify({ input: input ?? null })); },
+    restart() { tell(stringify({ restart: true })); },
+    onShow(reader) { readers.push(reader); if (last) reader(last.show, last.info); },
+  }) });
+  tell(stringify({ ready: true }));
+})();`;
+
 /** The site's page with the guard ahead of everything in it, for the inner frame. */
-export function guardSiteDocument(siteDocument: string): string {
-  return `<!doctype html><script>${SITE_GUARD}</script>${siteDocument}`;
+export function guardSiteDocument(siteDocument: string, hosted = false): string {
+  return `<!doctype html><script>${SITE_GUARD}</script>${hosted ? `<script>${HOSTED_BRIDGE}</script>` : ''}${siteDocument}`;
 }
 
 /** The site as an address for the desktop browser's view, which has no frame around it. */
-export function siteViewAddress(siteDocument: string): string {
-  const page = `<!doctype html><meta http-equiv="Content-Security-Policy" content="${SITE_POLICY}"><script>${SITE_GUARD}</script>${siteDocument}`;
+export function siteViewAddress(siteDocument: string, hosted = false): string {
+  const page = `<!doctype html><meta http-equiv="Content-Security-Policy" content="${SITE_POLICY}"><script>${SITE_GUARD}</script>${hosted ? `<script>${HOSTED_BRIDGE}</script>` : ''}${siteDocument}`;
   return `data:text/html;charset=utf-8,${encodeURIComponent(page)}`;
 }

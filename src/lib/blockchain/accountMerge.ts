@@ -534,6 +534,9 @@ export async function sweepAssetsToMaster(master: MergeIdentityRef, onStep?: (st
   if (locked.vaults > 0) {
     throw new MergeBlockedError("This account still has rewards in its Roleplay adventure vault. Open Roleplay, choose Dragon Master, take them back, then try again. Nothing was moved.");
   }
+  if (locked.pageVaults.length > 0) {
+    throw new MergeBlockedError(`This account still has rewards in a Page Vault (${locked.pageVaults.map((page) => `swarm://${page}`).join(", ")}). Open the page in the site editor, take them back, then try again. Nothing was moved.`);
+  }
   if (locked.campaigns + locked.drops > 0) {
     throw new MergeBlockedError("This account still has tokens locked in bounties, airdrops or drops. Cancel its bounties, wait for its airdrops to end and reclaim what is left on its Market page, take back its drops in the Builder's Drops tab, then try again. Nothing was moved.");
   }

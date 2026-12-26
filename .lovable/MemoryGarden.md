@@ -2387,3 +2387,8 @@ After tending: a path now ends at a gate where the visitor is asked before walki
 Before tending: every garden was a single bed, and no picture could be hung in one. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: a garden can have many beds with paths between them, and pictures that neighbours carry separately. Boundary, stated plainly: a picture travels only among those who visited or kept the garden, and a neighbour with older tools sees the first bed alone.
+
+## December 26, 2026 — A game kept in the maker's own hands
+Before tending: every page was given away whole, so a prize behind a riddle was a prize behind a window. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a maker may now keep the riddle at home, show only the table, and pay from a locked box with its own small rules. Boundary, stated plainly: when the maker sleeps, the game sleeps, and one person may still come to the table under many names.

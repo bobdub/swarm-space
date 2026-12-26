@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { Pause, Play, RotateCw } from 'lucide-react';
+import { TestGame } from '@/components/hosted/TestGame';
 import { SiteFrame } from '@/components/sites/SiteFrame';
 import { Button } from '@/components/ui/button';
 import { composeSiteDocument, type SiteContent } from '@/lib/sites/siteDocument';
@@ -26,28 +27,30 @@ interface SitePreviewProps {
   content: SiteContent;
   /** The site's files, or null while they are being read. */
   media?: ReadonlyMap<string, string> | null;
+  /** A hosted page's rules, which then run here as they will on the live page. */
+  rules?: string;
 }
 
 /** The page as visitors will get it, in the same sandboxed frame. Mount it once per draft. */
-export function SitePreview({ draftId, content, media = NO_FILES }: SitePreviewProps) {
+export function SitePreview({ draftId, content, media = NO_FILES, rules }: SitePreviewProps) {
   // A script that never ends would hang the editor again each time it opened.
   const [hung] = useState(() => readStarting() === draftId);
   const [live, setLive] = useState(!hung);
-  const [shown, setShown] = useState<{ page: string; run: number } | null>(null);
+  const [shown, setShown] = useState<{ page: string; rules?: string; run: number } | null>(null);
   const [error, setError] = useState('');
 
-  const show = useCallback((next: SiteContent) => {
+  const show = useCallback((next: SiteContent, nextRules?: string) => {
     const page = composeSiteDocument(next, media ?? undefined);
     setError('');
-    setShown((last) => ({ page, run: (last?.run ?? 0) + 1 }));
+    setShown((last) => ({ page, rules: nextRules, run: (last?.run ?? 0) + 1 }));
   }, [media]);
 
   const { title, html, css, js } = content;
   useEffect(() => {
     if (!live || !media) return;
-    const timer = setTimeout(() => show({ title, html, css, js }), UPDATE_DELAY_MS);
+    const timer = setTimeout(() => show({ title, html, css, js }, rules), UPDATE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [live, media, show, title, html, css, js]);
+  }, [live, media, show, title, html, css, js, rules]);
 
   // Marked here, after the last run's own clean-up and before the new frame can run anything.
   useLayoutEffect(() => {
@@ -72,13 +75,15 @@ export function SitePreview({ draftId, content, media = NO_FILES }: SitePreviewP
             {live ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
             {live ? 'Pause' : 'Go live'}
           </Button>
-          <Button type="button" size="sm" variant="ghost" className="gap-1" onClick={() => show(content)}>
+          <Button type="button" size="sm" variant="ghost" className="gap-1" onClick={() => show(content, rules)}>
             <RotateCw className="h-4 w-4" /> Run again
           </Button>
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-hidden rounded-md border border-border bg-white">
-        {shown ? (
+        {shown?.rules !== undefined ? (
+          <TestGame key={shown.run} document={shown.page} rules={shown.rules} onError={setError} />
+        ) : shown ? (
           <SiteFrame key={shown.run} document={shown.page} title="Site preview" className="h-full w-full border-0" onError={setError} />
         ) : !live && (
           <p className="p-4 text-sm text-neutral-700">
@@ -88,7 +93,7 @@ export function SitePreview({ draftId, content, media = NO_FILES }: SitePreviewP
           </p>
         )}
       </div>
-      {error && <p role="alert" className="break-words font-mono text-xs text-destructive">JavaScript error: {error}</p>}
+      {error && <p role="alert" className="break-words font-mono text-xs text-destructive">{shown?.rules !== undefined && error.startsWith('Rules: ') ? '' : 'JavaScript error: '}{error}</p>}
     </section>
   );
 }

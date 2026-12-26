@@ -9,6 +9,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Loader2, Pencil } from "lucide-react";
 import { TopNavigationBar } from "@/components/TopNavigationBar";
 import { RelatedSites } from "@/components/sites/RelatedSites";
+import { HostedPage } from "@/components/hosted/HostedPage";
 import { SiteFrame } from "@/components/sites/SiteFrame";
 import { SiteLinkPrompt } from "@/components/sites/SiteLinkPrompt";
 import { SiteMenu } from "@/components/sites/SiteMenu";
@@ -18,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useSiteMedia } from "@/hooks/useSiteMedia";
 import { getCurrentUser } from "@/lib/auth";
+import { hostOf } from "@/lib/hosted/hostedPage";
 import { markSiteView } from "@/lib/sites/openLiveSite";
 import { blockOn } from "@/lib/sites/siteBlocks";
 import { composeSiteDocument, linkedPage, sitePage } from "@/lib/sites/siteDocument";
@@ -221,7 +223,7 @@ function OpenSite({ site, path, newer, pinned, onRefresh }: { site: SwarmSite; p
       </div>
       {link && <SiteLinkPrompt key={link} address={link} here={isHere(link)} onOpen={() => visit(link)} onStay={() => { refusals.current += 1; setLink(null); }} />}
       <main className="min-h-0 flex-1">
-        {html ? <SiteFrame document={html} title={page?.title ?? content.title} onLink={followLink} /> : !page && (
+        {hostOf(content) ? <HostedPage site={site} onLink={followLink} /> : html ? <SiteFrame document={html} title={page?.title ?? content.title} onLink={followLink} /> : !page && (
           <div className="mx-auto max-w-xl px-4 py-8">
             <Card className="space-y-3 p-5">
               <h2 className="text-lg font-semibold">This site has no page called {path}</h2>

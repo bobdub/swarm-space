@@ -2,6 +2,8 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Copy, Loader2, Plus, Trash2, Upload } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
+import { PageTypeChoice } from '@/components/hosted/PageTypeChoice';
+import { PageVaultPanel } from '@/components/hosted/PageVaultPanel';
 import { HotBoxButton } from '@/components/hotbox/HotBoxButton';
 import { SiteFiles } from '@/components/sites/editor/SiteFiles';
 import { SitePages } from '@/components/sites/editor/SitePages';
@@ -14,6 +16,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useSiteDrafts } from '@/hooks/useSiteDrafts';
 import { useSiteMedia } from '@/hooks/useSiteMedia';
+import { HOSTED_EXAMPLE, hostedNotice, hostOf, rulesProblem } from '@/lib/hosted/hostedPage';
+import { changeHosted, getHosted, publishHosted } from '@/lib/hosted/hostedStore';
+import { vaultHoldsTokens } from '@/lib/hosted/pageVault';
+import { loadOrCreateNodeId } from '@/lib/p2p/nodeIdentity';
 import { guestSignupHref } from '@/lib/preview/guestAccess';
 import { openLiveSite } from '@/lib/sites/openLiveSite';
 import {
@@ -42,6 +48,11 @@ const blankDraft = (): SiteDraft => ({
   id: crypto.randomUUID(), name: '', content: { title: '', html: '', css: '', js: '' }, updatedAt: Date.now(), changed: false,
 });
 
+const liveHostOf = (sites: SwarmSite[], draft: SiteDraft) => {
+  const site = sites.find((s) => s.address === draft.published?.address);
+  return site && hostOf(site.content);
+};
+
 const publishedAs = ({ address, updatedAt }: SwarmSite) => ({ address, updatedAt });
 
 const draftOf = (site: SwarmSite): SiteDraft => ({
@@ -53,8 +64,20 @@ const draftOf = (site: SwarmSite): SiteDraft => ({
   changed: false,
 });
 
-const isEmpty = ({ content: { title, html, css, js, pages, media } }: SiteDraft) =>
-  ![title, html, css, js].some((part) => part.trim()) && !pages?.length && !media?.length;
+const thisDevice = () => `peer-${loadOrCreateNodeId()}`;
+
+/**
+ * A hosted page as this device can edit it. What is published says only where
+ * it runs, so on another device its code has to be brought along by hand.
+ */
+async function hostedDraftOf(site: SwarmSite): Promise<SiteDraft> {
+  const row = await getHosted(site.address, site.authorId);
+  const { title } = site.content;
+  return { ...draftOf(site), content: row?.view ?? { title, html: '', css: '', js: '' }, hosted: { rules: row?.rules ?? '' }, changed: !row };
+}
+
+const isEmpty = ({ content: { title, html, css, js, pages, media }, hosted }: SiteDraft) =>
+  ![title, html, css, js, hosted?.rules ?? ''].some((part) => part.trim()) && !pages?.length && !media?.length;
 const sameContent = (a: SiteContent, b: SiteContent) => contentText(a) === contentText(b);
 
 interface SiteWorkspaceProps {
@@ -96,9 +119,12 @@ export function SiteWorkspace({ account, member, address, startNew }: SiteWorksp
   /** Open a published site: in the draft it already has, or in a new one. */
   const openSite = useCallback((site: SwarmSite, known: SiteDraft[]) => {
     const existing = known.find((d) => d.published?.address === site.address);
-    const draft = existing ?? draftOf(site);
-    if (!existing) update(draft, (d) => d);
-    setOpenId(draft.id);
+    const show = (draft: SiteDraft) => {
+      if (!existing) update(draft, (d) => d);
+      setOpenId(draft.id);
+    };
+    if (existing || !hostOf(site.content)) show(existing ?? draftOf(site));
+    else hostedDraftOf(site).then(show, (error) => console.warn('[Sites] a hosted page could not be read', error));
   }, [update]);
 
   useEffect(() => {
@@ -177,6 +203,7 @@ export function SiteWorkspace({ account, member, address, startNew }: SiteWorksp
         member={member}
         saveStatus={status}
         newer={sites.find((s) => draft.published?.address === s.address && s.updatedAt > draft.published.updatedAt)}
+        liveHost={liveHostOf(sites, draft)}
         onChange={(next) => update(draft, next)}
         // Only a page not kept yet: a kept one may hold a bot's save that isn't on screen.
         onKeep={() => { if (!kept) update(draft, (d) => d); }}
@@ -195,6 +222,8 @@ interface EditorProps {
   saveStatus: string;
   /** This site as published later from another device. */
   newer?: SwarmSite;
+  /** The device the live version of this page names as its host. */
+  liveHost?: string | null;
   onChange: (change: (draft: SiteDraft) => SiteDraft) => void;
   /** Save a new page as a draft before anything is in it. */
   onKeep: () => void;
@@ -202,12 +231,17 @@ interface EditorProps {
   onDelete: () => void;
 }
 
-function Editor({ draft, kept, member, saveStatus, newer, onChange, onKeep, onPublished, onDelete }: EditorProps) {
+function Editor({ draft, kept, member, saveStatus, newer, liveHost, onChange, onKeep, onPublished, onDelete }: EditorProps) {
   const id = useId();
   const [problem, setProblem] = useState('');
   const [publishing, setPublishing] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  const { content, published } = draft;
+  const { published, hosted } = draft;
+  /** A hosted page has no further pages or files. The draft keeps them, for when it is an ordinary site again. */
+  const content = useMemo<SiteContent>(() => {
+    const { title, html, css, js } = draft.content;
+    return hosted ? { title, html, css, js } : draft.content;
+  }, [draft.content, hosted]);
   /** The page open here, by its place after the first one. */
   const [pageAt, setPageAt] = useState<number | null>(null);
   const page = pageAt === null ? undefined : content.pages?.[pageAt];
@@ -217,6 +251,8 @@ function Editor({ draft, kept, member, saveStatus, newer, onChange, onKeep, onPu
     [content, page],
   );
   const { urls } = useSiteMedia(content.media, true);
+  /** It runs on another of the author's devices, and publishing here would move it. */
+  const elsewhere = !!hosted && !!published && !!liveHost && liveHost !== thisDevice();
   /** The last title taken from the HTML, kept while its tag there is empty or half typed. */
   const titleFromHtml = useRef('');
 
@@ -224,7 +260,7 @@ function Editor({ draft, kept, member, saveStatus, newer, onChange, onKeep, onPu
     setProblem('');
     onChange((now) => ({ ...now, ...patch, updatedAt: Date.now() }));
   };
-  const edit = (patch: Partial<SiteContent>) => change({ content: { ...content, ...patch }, changed: true });
+  const edit = (patch: Partial<SiteContent>) => change({ content: { ...draft.content, ...patch }, changed: true });
 
   const editPage = (patch: Partial<SitePage>) =>
     edit({ pages: content.pages?.map((each, i) => (i === pageAt ? { ...each, ...patch } : each)) });
@@ -232,7 +268,7 @@ function Editor({ draft, kept, member, saveStatus, newer, onChange, onKeep, onPu
   const setTitle = (title: string, html = content.html) => {
     // The address follows the title until the author writes their own.
     const follows = !published && draft.name === suggestSiteAddress(content.title);
-    change({ content: { ...content, title, html }, changed: true, ...(follows && { name: suggestSiteAddress(title) }) });
+    change({ content: { ...draft.content, title, html }, changed: true, ...(follows && { name: suggestSiteAddress(title) }) });
   };
 
   const setHtml = (html: string) => {
@@ -243,9 +279,10 @@ function Editor({ draft, kept, member, saveStatus, newer, onChange, onKeep, onPu
     setTitle(title, html);
   };
 
-  const takeNewer = (site: SwarmSite) => onChange((now) => ({
-    ...now, content: site.content, changed: false, updatedAt: Date.now(), published: publishedAs(site),
-  }));
+  const takeNewer = (site: SwarmSite) => onChange((now) => (hostOf(site.content)
+    // Its code stayed on the device that published it, so what is here is all there is to edit.
+    ? { ...now, hosted: now.hosted ?? { rules: '' }, changed: true, updatedAt: Date.now(), published: publishedAs(site) }
+    : { ...now, content: site.content, hosted: undefined, changed: false, updatedAt: Date.now(), published: publishedAs(site) }));
   // Nothing of the author's own to lose: just show the newer one.
   const quietly = newer && !draft.changed && !publishing ? newer : undefined;
   useEffect(() => {
@@ -262,17 +299,23 @@ function Editor({ draft, kept, member, saveStatus, newer, onChange, onKeep, onPu
 
   const publish = async () => {
     const name = normalizeSiteAddress(draft.name);
-    const wrong = siteContentProblem(content) ?? siteAddressProblem(name);
+    const wrong = siteContentProblem(content) ?? siteAddressProblem(name) ?? (hosted ? rulesProblem(hosted.rules) : null);
     setProblem(wrong ?? '');
     if (wrong) return;
     setPublishing(true);
     try {
-      const result = await publishSite({ address: name, content });
+      if (!hosted && published && liveHost && await vaultHoldsTokens(published.address)) {
+        setProblem('This page still has tokens in its Page Vault. Choose “I host and send the code”, take them back, then try again.');
+        return;
+      }
+      const result = await publishSite({ address: name, content: hosted ? hostedNotice(content, thisDevice()) : content });
       if (!result.ok) { setProblem(result.message); return; }
       const { site } = result;
+      if (hosted) await publishHosted({ address: site.address, owner: site.authorId, view: content, rules: hosted.rules });
+      else if (liveHost) await changeHosted(site.address, () => undefined);
       onPublished(site);
       onChange((now) => ({
-        ...now, name, changed: !sameContent(now.content, content), published: publishedAs(site),
+        ...now, name, changed: !sameContent(now.content, draft.content) || now.hosted?.rules !== hosted?.rules, published: publishedAs(site),
       }));
       toast.success(published ? 'Your changes are published' : 'Your site is published', {
         description: `swarm://${site.address}`,
@@ -291,8 +334,13 @@ function Editor({ draft, kept, member, saveStatus, newer, onChange, onKeep, onPu
     setConfirming(false);
     if (!published) { onDelete(); return; }
     try {
+      if (liveHost && await vaultHoldsTokens(published.address)) {
+        setProblem('This page still has tokens in its Page Vault. Take them back first.');
+        return;
+      }
       const result = await removeSite(published.address);
       if (!result.ok) { setProblem(result.message); return; }
+      if (liveHost) await changeHosted(published.address, () => undefined);
       change({ published: undefined, changed: false });
       toast.success('Your site has been taken down. The draft is still here.');
     } catch (error) {
@@ -314,6 +362,16 @@ function Editor({ draft, kept, member, saveStatus, newer, onChange, onKeep, onPu
   const bytes = siteBytes(content);
   return (
     <div className="space-y-4">
+      <PageTypeChoice
+        type={hosted ? 'hosted' : 'distributed'}
+        wasPublic={!!published && liveHost === null}
+        onChange={(type) => change({ hosted: type === 'hosted' ? { rules: hosted?.rules ?? '' } : undefined, changed: true })}
+      />
+      {elsewhere && (
+        <p role="status" className="rounded-md border border-border p-3 text-sm">
+          This page runs on another of your devices, and its code is there. Publishing from here moves it to this device.
+        </p>
+      )}
       <div className="grid gap-3 md:grid-cols-2">
         <div className="space-y-1">
           <Label htmlFor={`${id}-title`}>Title</Label>
@@ -350,7 +408,7 @@ function Editor({ draft, kept, member, saveStatus, newer, onChange, onKeep, onPu
         </div>
       )}
 
-      <SitePages content={content} open={page ? pageAt : null} onOpen={setPageAt} onChange={(pages) => edit({ pages })} />
+      {!hosted && <SitePages content={content} open={page ? pageAt : null} onOpen={setPageAt} onChange={(pages) => edit({ pages })} />}
       {page && (
         <div className="grid gap-3 md:grid-cols-2">
           <div className="space-y-1">
@@ -383,13 +441,20 @@ function Editor({ draft, kept, member, saveStatus, newer, onChange, onKeep, onPu
           <div className="flex items-center justify-between gap-2">
             <TabsList className="h-9">
               {PARTS.map(({ part, label }) => <TabsTrigger key={part} value={part}>{label}</TabsTrigger>)}
+              {hosted && <TabsTrigger value="rules">Rules</TabsTrigger>}
             </TabsList>
             {isEmpty(draft) && (
               <Button
                 type="button"
                 size="sm"
                 variant="ghost"
-                onClick={() => change({ content: EXAMPLE, changed: true, name: draft.name || suggestSiteAddress(EXAMPLE.title) })}
+                onClick={() => {
+                  const example = hosted ? HOSTED_EXAMPLE.view : EXAMPLE;
+                  change({
+                    content: example, changed: true, name: draft.name || suggestSiteAddress(example.title),
+                    ...(hosted && { hosted: { rules: HOSTED_EXAMPLE.rules } }),
+                  });
+                }}
               >
                 Start from an example
               </Button>
@@ -410,20 +475,41 @@ function Editor({ draft, kept, member, saveStatus, newer, onChange, onKeep, onPu
               />
             </TabsContent>
           ))}
+          {hosted && (
+            <TabsContent value="rules" className="mt-0 flex min-h-0 flex-1 flex-col gap-1">
+              <p className="text-xs text-foreground/70">
+                Runs only on your device: <code>start({'{ random }'})</code> and <code>play({'{ state, input, random }'})</code> return <code>{'{ state, show, win, over }'}</code>.
+                Visitors get only <code>show</code>. Keep secrets and win checks here, never in the other tabs.
+              </p>
+              <Textarea
+                aria-label="Rules"
+                placeholder="function start({ random }) { return { state: {}, show: {} }; }"
+                value={hosted.rules}
+                spellCheck={false}
+                autoCapitalize="none"
+                autoCorrect="off"
+                wrap="off"
+                className="h-[40dvh] min-h-0 resize-none font-mono text-[13px] leading-relaxed lg:h-auto lg:flex-1"
+                onChange={(e) => change({ hosted: { rules: e.target.value }, changed: true })}
+              />
+            </TabsContent>
+          )}
         </Tabs>
         <div className="h-[55dvh] min-w-0 lg:h-[52dvh]">
-          <SitePreview draftId={draft.id} content={shown} media={urls} />
+          <SitePreview draftId={draft.id} content={shown} media={urls} rules={hosted?.rules} />
         </div>
       </div>
 
-      <SiteFiles
-        media={content.media ?? []}
-        urls={urls}
-        onAdd={(files) => onChange((now) => ({
-          ...now, content: { ...now.content, media: [...(now.content.media ?? []), ...files] }, changed: true, updatedAt: Date.now(),
-        }))}
-        onRemove={(name) => edit({ media: content.media?.filter((file) => file.name !== name) })}
-      />
+      {!hosted && (
+        <SiteFiles
+          media={content.media ?? []}
+          urls={urls}
+          onAdd={(files) => onChange((now) => ({
+            ...now, content: { ...now.content, media: [...(now.content.media ?? []), ...files] }, changed: true, updatedAt: Date.now(),
+          }))}
+          onRemove={(name) => edit({ media: content.media?.filter((file) => file.name !== name) })}
+        />
+      )}
 
       {showsNothing(shown) && (
         <p role="status" className="rounded-md border border-border p-3 text-sm">
@@ -472,10 +558,15 @@ function Editor({ draft, kept, member, saveStatus, newer, onChange, onKeep, onPu
         </div>
       </div>
 
+      {hosted && published && <PageVaultPanel key={published.address} address={published.address} />}
+      {hosted && !published && <p className="text-sm text-foreground/70">Publish this page to give it a Page Vault with rewards for your players.</p>}
+
       <p className="text-xs text-foreground/60">
-        Published sites are public, and other people's devices keep copies. A site runs shut off from everything else: it can't
-        load anything from the internet, save data on a visitor's device, open pop-ups or send forms. Links work to a #section, to another
-        page of the site by its short address, and to other sites as swarm:// links.
+        {hosted
+          ? 'This page plays only while SWARM is open and online on this device, signed in to your account. Its rules are saved only here. '
+          : "Published sites are public, and other people's devices keep copies. "}
+        A site runs shut off from everything else: it can't load anything from the internet, save data on a visitor's device, open pop-ups or
+        send forms. Links work to a #section, {!hosted && 'to another page of the site by its short address, '}and to other sites as swarm:// links.
       </p>
     </div>
   );

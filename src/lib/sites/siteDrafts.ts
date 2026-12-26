@@ -17,6 +17,8 @@ export interface SiteDraft {
   name: string;
   content: SiteContent;
   updatedAt: number;
+  /** Set for a page its author's device hosts (`src/lib/hosted/`). `content` is then only what visitors see. */
+  hosted?: { rules: string };
   /** The published version this draft was last in step with, by its signing time: that alone is how peers order versions. */
   published?: { address: string; updatedAt: number };
   /** Edited since it was last published. */

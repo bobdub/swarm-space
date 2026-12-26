@@ -35,6 +35,9 @@ older releases accept these transfers.
   same way. It may hold several assets, and needs no open peer connection,
   because nobody but its owner can move anything out of it.
 
+- A **Page Vault's** key (hosted pages, `docs/features/hosted-pages.md`) is sealed the
+  same way, and its record names the one page it pays for.
+
 ## Records
 
 `src/lib/tokenHolds/` keeps them apart from the world's placed objects, in the
