@@ -1,0 +1,464 @@
+/**
+ * siteStore — the sites this device knows and the copies it keeps.
+ *
+ * Each address has its newest signed record and, apart from that, the last
+ * whole page this device holds. When a newer version is known but nobody
+ * online has it, the older page can still be read. A record is checked here
+ * before it is kept, whoever hands it over.
+ *
+ * Copies of the member's own sites and of sites they opened stay. Copies held
+ * only to pass on share a budget, oldest out first.
+ */
+import { getCurrentUser } from '@/lib/auth';
+import { networkScoped } from '@/lib/blockchain/network';
+import { isAccountRetired, onAccountRetired } from '@/lib/p2p/contentLifecycle';
+import { stableText } from '@/lib/p2p/identityProof';
+import { isGuestUser } from '@/lib/preview/guestAccess';
+import { networkNow } from '@/lib/time/networkClock';
+import { siteAddressProblem, siteContentProblem, normalizeSiteAddress, siteBytes, SITE_MAX_BYTES, type SiteContent } from './siteDocument';
+import {
+  contentText,
+  hashBytes,
+  parseSiteTarget,
+  readContent,
+  readHead,
+  shownAuthorName,
+  siteAddress,
+  signedAtOf,
+  signHead,
+  supersedes,
+  verifyHead,
+  SITE_MAX_TEXT_BYTES,
+  type SiteHead,
+  type UnsignedHead,
+} from './siteRecord';
+
+/** A site whose page this device holds. */
+export interface SwarmSite {
+  /** `name~authorId`: the form to share, since a short name alone may belong to several people. */
+  address: string;
+  name: string;
+  authorId: string;
+  authorName: string;
+  version: number;
+  updatedAt: number;
+  content: SiteContent;
+  /** The author's signed record of this version. */
+  head: SiteHead;
+}
+
+/** A site this device knows of, whether or not it holds the page. */
+export type SiteListing = Omit<SwarmSite, 'content' | 'head'> & { title: string };
+
+export type PublishFailure = 'taken' | 'signed-out' | 'invalid' | 'too-large' | 'failed';
+export type PublishResult = { ok: true; site: SwarmSite } | { ok: false; reason: PublishFailure; message: string };
+export type RemoveResult = { ok: true } | { ok: false; reason: 'signed-out' | 'not-yours' | 'failed'; message: string };
+
+interface Row {
+  address: string;
+  head: SiteHead;
+  heldAt: number;
+  /** The version the held page belongs to. */
+  copy?: SiteHead;
+  openedAt?: number;
+  /** A page let go of to save room: not fetched again until somebody opens it. */
+  dropped?: string;
+}
+
+const DB_NAME = networkScoped('swarm-sites');
+const ROWS = 'rows';
+const PAGES = 'pages';
+export const MAX_SITES_PER_AUTHOR = 20;
+/** Counts removed sites too: their records stay, so an old copy can't bring them back. */
+const MAX_NAMES_PER_AUTHOR = 100;
+const MAX_ROWS = 2000;
+const PASSING_BUDGET_BYTES = 40 * 1024 * 1024;
+
+const rows = new Map<string, Row>();
+const listeners = new Set<() => void>();
+let hydration: Promise<void> | null = null;
+let gossip: ((head: SiteHead) => void) | null = null;
+let tabs: BroadcastChannel | null = null;
+let queue: Promise<unknown> = Promise.resolve();
+
+// ── Storage ──────────────────────────────────────────────────────────────
+
+function openDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      req.result.createObjectStore(ROWS, { keyPath: 'address' });
+      req.result.createObjectStore(PAGES);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function read<T>(store: string, ask: (s: IDBObjectStore) => IDBRequest): Promise<T> {
+  const db = await openDb();
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const req = ask(db.transaction(store, 'readonly').objectStore(store));
+      req.onsuccess = () => resolve(req.result as T);
+      req.onerror = () => reject(req.error);
+    });
+  } finally { db.close(); }
+}
+
+async function write(change: (rowStore: IDBObjectStore, pages: IDBObjectStore) => void): Promise<void> {
+  const db = await openDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([ROWS, PAGES], 'readwrite');
+      change(tx.objectStore(ROWS), tx.objectStore(PAGES));
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
+    });
+  } finally { db.close(); }
+}
+
+/** One change at a time, so each one sees what the last one left. */
+function inTurn<T>(job: () => Promise<T>): Promise<T> {
+  const run = queue.then(hydrateSites).then(job);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+function changed(address: string): void {
+  try { tabs?.postMessage(address); } catch { /* channel closed */ }
+  notify();
+}
+
+function notify(): void {
+  for (const fn of listeners) { try { fn(); } catch { /* one screen's trouble is its own */ } }
+}
+
+export function hydrateSites(): Promise<void> {
+  hydration ??= (async () => {
+    for (const row of await read<Row[]>(ROWS, (s) => s.getAll())) rows.set(row.address, row);
+    if (typeof BroadcastChannel !== 'undefined') {
+      tabs = new BroadcastChannel(DB_NAME);
+      tabs.onmessage = (event: MessageEvent<string>) => { void reload(event.data).catch(() => { /* read again next time */ }); };
+    }
+    onAccountRetired((authorId) => { void forgetAuthor(authorId).catch(() => { /* store busy */ }); });
+  })().catch((err) => { hydration = null; throw err; });
+  return hydration;
+}
+
+/** Another tab changed this site. */
+async function reload(address: string): Promise<void> {
+  const row = await read<Row | undefined>(ROWS, (s) => s.get(address));
+  if (row) rows.set(address, row);
+  else rows.delete(address);
+  notify();
+}
+
+async function drop(address: string): Promise<void> {
+  await write((rowStore, pages) => { rowStore.delete(address); pages.delete(address); });
+  rows.delete(address);
+  changed(address);
+}
+
+/** An account that was closed takes its sites with it. */
+function forgetAuthor(authorId: string): Promise<void> {
+  return inTurn(async () => {
+    for (const row of [...rows.values()]) if (row.head.authorId === authorId) await drop(row.address);
+  });
+}
+
+// ── Reading ──────────────────────────────────────────────────────────────
+
+const myId = (): string | undefined => getCurrentUser()?.id;
+
+const isKept = (row: Row): boolean => row.openedAt !== undefined || row.head.authorId === myId();
+
+const listing = ({ address, head }: Row): SiteListing => ({
+  address,
+  name: head.name,
+  authorId: head.authorId,
+  authorName: head.authorName,
+  title: head.title,
+  version: head.version,
+  updatedAt: signedAtOf(head),
+});
+
+/** Every live site known under a typed address: one at most for a full address, any number for a short name. */
+export async function findSites(input: string): Promise<SiteListing[]> {
+  const target = parseSiteTarget(input);
+  if (!target) return [];
+  await hydrateSites();
+  return [...rows.values()]
+    .filter(({ head }) => !head.removed && head.name === target.name && (!target.authorId || head.authorId === target.authorId))
+    .map(listing);
+}
+
+/** The one of these the member has settled on by opening it before, if there is just one. */
+export function openedBefore(sites: SiteListing[]): SiteListing | undefined {
+  const opened = sites.filter(({ address }) => rows.get(address)?.openedAt !== undefined);
+  return opened.length === 1 ? opened[0] : undefined;
+}
+
+/** Every live site this device knows of, by anybody, whether or not the page is here. Newest first. */
+export async function listKnownSites(): Promise<SiteListing[]> {
+  await hydrateSites();
+  return [...rows.values()].filter((row) => !row.head.removed).map(listing).sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+async function siteFrom(row: Row | undefined): Promise<SwarmSite | null> {
+  if (!row?.copy || row.head.removed) return null;
+  // The page and its record are one write, so read them as one: a newer page may land in between.
+  const page = await read<{ hash: string; content: SiteContent } | undefined>(PAGES, (s) => s.get(row.address));
+  const head = [row.copy, rows.get(row.address)?.copy].find((h) => h && h.hash === page?.hash);
+  if (!page || !head) return null;
+  const { address, name, authorId, authorName, version, updatedAt } = listing({ ...row, head });
+  return { address, name, authorId, authorName, version, updatedAt, content: page.content, head };
+}
+
+/**
+ * The page held on this device, without asking anybody. A short name gives the
+ * member's own site first, then the only one known; use `loadSite` to visit.
+ */
+export async function getSite(input: string): Promise<SwarmSite | null> {
+  const found = await findSites(input);
+  const pick = found.find((site) => site.authorId === myId()) ?? (found.length === 1 ? found[0] : undefined);
+  return pick ? siteFrom(rows.get(pick.address)) : null;
+}
+
+export async function listMySites(): Promise<SwarmSite[]> {
+  await hydrateSites();
+  const me = myId();
+  const mine = me ? [...rows.values()].filter((row) => row.head.authorId === me) : [];
+  const sites = await Promise.all(mine.map(siteFrom));
+  return sites.filter((site): site is SwarmSite => site !== null).sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+/** Sites by others that the member has opened, whose pages stay on this device. Newest first. */
+export async function listSites(): Promise<SwarmSite[]> {
+  await hydrateSites();
+  const me = myId();
+  const visited = [...rows.values()].filter((row) => row.openedAt !== undefined && row.head.authorId !== me);
+  const sites = await Promise.all(visited.map(siteFrom));
+  return sites.filter((site): site is SwarmSite => site !== null).sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+export function subscribeSites(fn: () => void): () => void {
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
+}
+
+/** The member opened this site: its page now stays on this device. */
+export function markOpened(address: string): Promise<void> {
+  return inTurn(async () => {
+    const row = rows.get(address);
+    if (row) await saveRow({ ...row, openedAt: networkNow() });
+  });
+}
+
+// ── Publishing ───────────────────────────────────────────────────────────
+
+const fail = <R extends string>(reason: R, message: string) => ({ ok: false as const, reason, message });
+
+const author = () => {
+  const user = getCurrentUser();
+  return user && !isGuestUser(user) ? user : null;
+};
+
+const LOCKED = 'Unlock your wallet first: your key signs every version of your site.';
+
+/** Always later than the version it replaces, whatever this clock says. */
+const nextSignedAt = (held: SiteHead | undefined): number => Math.max(networkNow(), held ? signedAtOf(held) + 1 : 0);
+
+/** Sign and keep a new version of the member's site, and tell connected peers. */
+export async function publishSite({ address, content }: { address: string; content: SiteContent }): Promise<PublishResult> {
+  const user = author();
+  if (!user) return fail('signed-out', 'Sign in with an account to publish a site.');
+  const typed = normalizeSiteAddress(address);
+  const target = parseSiteTarget(typed);
+  if (!target) return fail('invalid', siteAddressProblem(typed) ?? 'That address can’t be used.');
+  if (target.authorId && target.authorId !== user.id) return fail('taken', 'That site belongs to someone else.');
+  const page: SiteContent = { title: content.title, html: content.html, css: content.css, js: content.js };
+  const problem = siteContentProblem(page);
+  if (problem) return fail(siteBytes(page) > SITE_MAX_BYTES ? 'too-large' : 'invalid', problem);
+  const bytes = new TextEncoder().encode(contentText(page));
+  if (bytes.length > SITE_MAX_TEXT_BYTES) return fail('too-large', 'Your page is too large to send.');
+
+  try {
+    return await inTurn(async () => {
+      const full = siteAddress({ name: target.name, authorId: user.id });
+      const row = rows.get(full);
+      if (!row || row.head.removed) {
+        const known = [...rows.values()].filter(({ head }) => !head.removed);
+        if (known.some(({ head }) => head.name === target.name)) return fail('taken', 'Someone else already uses that address. Choose another.');
+        if (known.filter(({ head }) => head.authorId === user.id).length >= MAX_SITES_PER_AUTHOR) {
+          return fail('invalid', `You can have ${MAX_SITES_PER_AUTHOR} sites. Remove one first.`);
+        }
+        if (!row && namesOf(user.id) >= MAX_NAMES_PER_AUTHOR) return fail('invalid', 'You have used too many addresses. Reuse one of your old ones.');
+      }
+      const head: UnsignedHead = {
+        v: 1,
+        name: target.name,
+        authorId: user.id,
+        authorName: shownAuthorName(user.displayName || user.username),
+        title: page.title,
+        version: (row?.head.version ?? 0) + 1,
+        hash: await hashBytes(bytes),
+        size: bytes.length,
+      };
+      const signed = await signHead(head, nextSignedAt(row?.head));
+      if (!signed) return fail('signed-out', LOCKED);
+      const next: Row = { ...row, address: full, head: signed, copy: signed, heldAt: networkNow(), dropped: undefined };
+      await saveRow(next, page);
+      gossip?.(signed);
+      const { title: _title, ...shown } = listing(next);
+      return { ok: true as const, site: { ...shown, content: page, head: signed } };
+    });
+  } catch (err) {
+    console.warn('[sites] publish failed', err);
+    return fail('failed', 'Your site could not be saved on this device.');
+  }
+}
+
+/** Take the member's site down. The signed record of that stays, so an old copy can't bring it back. */
+export async function removeSite(address: string): Promise<RemoveResult> {
+  const user = author();
+  if (!user) return fail('signed-out', 'Sign in with your account first.');
+  const target = parseSiteTarget(address);
+  if (!target || (target.authorId && target.authorId !== user.id)) return fail('not-yours', 'That site isn’t yours.');
+  try {
+    return await inTurn(async () => {
+      const row = rows.get(siteAddress({ name: target.name, authorId: user.id }));
+      if (!row) return fail('not-yours', 'That site isn’t yours.');
+      if (row.head.removed) return { ok: true as const };
+      const { proof: _proof, ...last } = row.head;
+      const head = await signHead({ ...last, version: last.version + 1, title: '', hash: '', size: 0, removed: true }, nextSignedAt(row.head));
+      if (!head) return fail('signed-out', LOCKED);
+      await saveRemoved(row.address, head);
+      gossip?.(head);
+      return { ok: true as const };
+    });
+  } catch (err) {
+    console.warn('[sites] remove failed', err);
+    return fail('failed', 'Your site could not be removed.');
+  }
+}
+
+async function saveRow(row: Row, content?: SiteContent): Promise<void> {
+  await write((rowStore, pages) => {
+    rowStore.put(row);
+    if (content && row.copy) pages.put({ hash: row.copy.hash, content }, row.address);
+  });
+  rows.set(row.address, row);
+  changed(row.address);
+}
+
+async function saveRemoved(address: string, head: SiteHead): Promise<void> {
+  const row: Row = { address, head, heldAt: networkNow() };
+  await write((rowStore, pages) => { rowStore.put(row); pages.delete(address); });
+  rows.set(address, row);
+  changed(address);
+}
+
+const namesOf = (authorId: string, live = false): number =>
+  [...rows.values()].filter(({ head }) => head.authorId === authorId && !(live && head.removed)).length;
+
+// ── For the sync layer ───────────────────────────────────────────────────
+
+/** Called with every version published or removed here. */
+export function attachSiteGossip(fn: (head: SiteHead) => void): void { gossip = fn; }
+
+/** Settle a record a peer sent: `new` when it replaced what was here, `held` when it was here already. */
+export async function acceptHead(raw: unknown): Promise<{ head: SiteHead; result: 'new' | 'held' } | null> {
+  const head = readHead(raw);
+  if (!head) return null;
+  const address = siteAddress(head);
+  await hydrateSites();
+  const same = (held: SiteHead | undefined) => !!held && stableText(held) === stableText(head);
+  if (same(rows.get(address)?.head)) return { head, result: 'held' };
+  if (!supersedes(head, rows.get(address)?.head)) return null;
+  if (!(await verifyHead(head, networkNow())) || (await isAccountRetired(head.authorId))) return null;
+  return inTurn(async () => {
+    const row = rows.get(address);
+    if (same(row?.head)) return { head, result: 'held' as const };
+    if (!supersedes(head, row?.head)) return null;
+    if (!row && !(await makeRoom(head))) return null;
+    if (row?.head.removed && !head.removed && head.authorId !== myId() && namesOf(head.authorId, true) >= MAX_SITES_PER_AUTHOR) return null;
+    if (head.removed) await saveRemoved(address, head);
+    // The page held so far stays readable until the new one is here.
+    else await saveRow({ ...row, address, head, heldAt: networkNow(), copy: row?.copy?.hash === head.hash ? head : row?.copy });
+    return { head, result: 'new' as const };
+  });
+}
+
+/** Room for one more address: a member's share first, then the oldest that nobody here opened. */
+async function makeRoom(head: SiteHead): Promise<boolean> {
+  if (head.authorId !== myId()) {
+    if (namesOf(head.authorId) >= MAX_NAMES_PER_AUTHOR) return false;
+    if (!head.removed && namesOf(head.authorId, true) >= MAX_SITES_PER_AUTHOR) return false;
+  }
+  if (rows.size < MAX_ROWS) return true;
+  const oldest = [...rows.values()].filter((row) => !isKept(row)).sort((a, b) => a.heldAt - b.heldAt)[0];
+  if (!oldest) return head.authorId === myId();
+  await drop(oldest.address);
+  return true;
+}
+
+/** Keep a page a peer sent for the newest version known here. False when it isn't that page. */
+export async function acceptPage(address: string, bytes: Uint8Array): Promise<boolean> {
+  await hydrateSites();
+  const head = rows.get(address)?.head;
+  const content = head && !head.removed ? await readContent(head, bytes) : null;
+  if (!head || !content) return false;
+  return inTurn(async () => {
+    const row = rows.get(address);
+    if (!row || row.head.hash !== head.hash) return false;
+    await saveRow({ ...row, copy: row.head, dropped: undefined }, content);
+    await trimPassing();
+    return true;
+  });
+}
+
+/** Lets go of the oldest pages that nobody here opened once they pass their budget. */
+async function trimPassing(): Promise<void> {
+  const passing = [...rows.values()].filter((row) => row.copy && !isKept(row)).sort((a, b) => a.heldAt - b.heldAt);
+  let total = passing.reduce((sum, row) => sum + (row.copy?.size ?? 0), 0);
+  for (const row of passing) {
+    if (total <= PASSING_BUDGET_BYTES) return;
+    total -= row.copy?.size ?? 0;
+    const next: Row = { ...row, copy: undefined, dropped: row.head.hash };
+    await write((rowStore, pages) => { rowStore.put(next); pages.delete(row.address); });
+    rows.set(row.address, next);
+    changed(row.address);
+  }
+}
+
+/** The newest record known for an address, removed or not. */
+export const headOf = (address: string): SiteHead | undefined => rows.get(address)?.head;
+
+/** Every record, removed ones too, in address order. */
+export async function allHeads(): Promise<SiteHead[]> {
+  await hydrateSites();
+  return [...rows.keys()].sort().map((address) => rows.get(address)!.head);
+}
+
+/** True while the newest version's page is not on this device. */
+export function lacksPage(address: string): boolean {
+  const row = rows.get(address);
+  return !!row && !row.head.removed && row.copy?.hash !== row.head.hash;
+}
+
+/** Addresses whose newest page is worth fetching without being asked. */
+export async function wantedPages(): Promise<string[]> {
+  await hydrateSites();
+  return [...rows.values()].filter((row) => lacksPage(row.address) && row.dropped !== row.head.hash).map((row) => row.address);
+}
+
+/** The page held for `hash` as it travels, or null. */
+export async function pageBytes(address: string, hash: string): Promise<Uint8Array | null> {
+  await hydrateSites();
+  const row = rows.get(address);
+  if (row?.copy?.hash !== hash) return null;
+  const site = await siteFrom(row);
+  return site && site.head.hash === hash ? new TextEncoder().encode(contentText(site.content)) : null;
+}
