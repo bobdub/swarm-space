@@ -17,6 +17,7 @@ import { useNetworkChatPeers } from '@/hooks/useNetworkChatPeers';
 import { getSwarmMeshStandalone } from '@/lib/p2p/swarmMesh.standalone';
 import { startDirectMessages, stopDirectMessages, conversationIdFor } from '@/lib/chat/directMessages';
 import { chirpForRemoteLine } from '@/lib/brain/chatChirp';
+import { readReaction } from '@/lib/chat/reactions';
 import { isWalletExplicitlyLocked, WALLET_LOCK_EVENT } from '@/lib/auth';
 import { DirectMessageUnlockGate } from './DirectMessageUnlockGate';
 import {
@@ -97,7 +98,7 @@ export function NetworkChatHost(): JSX.Element | null {
       return;
     }
     const offDm = messenger.subscribe((e) => {
-      if (e.type === 'message' && e.record.senderId !== userId) {
+      if (e.type === 'message' && e.record.senderId !== userId && !readReaction(e.record.text)) {
         chirpForRemoteLine({ id: e.record.id, peerId: e.record.peerId, authorId: e.record.senderId });
       }
     });

@@ -19,6 +19,7 @@ import { BRAIN_ROOM_ID, isNetworkChatRoom } from '@/lib/chat/networkChatRoom';
 import { isMeetingRoom, meetingHostPeerId } from '@/lib/meeting/meetingRoom';
 import { causalNow, networkNow, observeCausalTimestamp, reconcileLiveTimestamp, syncNetworkClock } from '@/lib/time/networkClock';
 import { causalOrder } from '@/lib/chat/chatOrder';
+import { readReaction, supersedes } from '@/lib/chat/reactions';
 import {
   isRoomGraphPeerPresent,
   joinRoomGraph,
@@ -279,6 +280,18 @@ const myLastPresence = new Map<string, RoomPresence>();
 /** roomId -> last hello timestamp. Prevents preview + dock duplicate hellos from offer-storming the room. */
 const lastHelloAt = new Map<string, number>();
 const MAX_CHAT_MESSAGES_PER_ROOM = 200;
+/**
+ * Reactions arrive as chat lines and are kept apart from them, so they are
+ * never shown, counted or learned as messages: roomId -> one entry for each
+ * message, emoji and person, the newest say standing.
+ */
+const roomReactions = new Map<string, Map<string, RoomChatMessage>>();
+const roomReactionHandlers = new Set<(roomId: string) => void>();
+const MAX_REACTIONS_PER_ROOM = 600;
+/** Reactions a history request names as already here. */
+const MAX_REACTION_IDS_ASKED = 300;
+/** Serialized size of the reactions in one packet: with its envelope it fits the 48 KB relay limit. */
+const REACTION_PACKET_CHARS = 40_000;
 
 // ── Chat history sync ──────────────────────────────────────────────────
 // A peer opening a room's chat asks a few connected peers for the log
@@ -1505,7 +1518,26 @@ function handleIncoming(fromPeerId: string, raw: unknown): void {
   }
 }
 
+/** Keep a reaction. False when the line is an ordinary message. */
+function takeReaction(message: RoomChatMessage): boolean {
+  const reaction = readReaction(message.text.slice(message.text.indexOf('\u0001') + 1));
+  if (!reaction) return false;
+  const held = roomReactions.get(message.roomId) ?? new Map<string, RoomChatMessage>();
+  const key = JSON.stringify([reaction.target, reaction.emoji, message.senderUserId ?? message.senderPeerId]);
+  if (!supersedes(message, held.get(key))) return true;
+  held.delete(key);
+  held.set(key, message);
+  if (held.size > MAX_REACTIONS_PER_ROOM) held.delete(held.keys().next().value!);
+  roomReactions.set(message.roomId, held);
+  observeCausalTimestamp(message.ts);
+  for (const handler of roomReactionHandlers) {
+    try { handler(message.roomId); } catch { /* ignore */ }
+  }
+  return true;
+}
+
 function appendRoomChatMessage(message: RoomChatMessage): void {
+  if (takeReaction(message)) return;
   const existing = roomChatLog.get(message.roomId) ?? [];
   if (existing.some((entry) => entry.id === message.id)) {
     return;
@@ -1571,8 +1603,9 @@ export function buildChatHistoryPackets(
 
 function answerChatHistoryRequest(envelope: SignalEnvelope): void {
   if (!meshRef) return;
-  const log = roomChatLog.get(envelope.roomId);
-  if (!log || log.length === 0) return;
+  const log = roomChatLog.get(envelope.roomId) ?? [];
+  const reactions = getRoomReactions(envelope.roomId);
+  if (log.length === 0 && reactions.length === 0) return;
   const key = roomKey(envelope.roomId, envelope.from);
   const now = Date.now();
   const last = historyRepliedAt.get(key) ?? 0;
@@ -1586,6 +1619,14 @@ function answerChatHistoryRequest(envelope: SignalEnvelope): void {
     Array.isArray(haveRaw) ? haveRaw.filter((v): v is string => typeof v === 'string').slice(0, 500) : [],
   );
   const packets = buildChatHistoryPackets(log, have, blocked);
+  const news = reactions.filter((m) => !have.has(m.id) && !isBlockedSender(m, blocked));
+  let room = 0;
+  for (const m of news) {
+    const size = JSON.stringify(m).length + 1;
+    if (size > room) { packets.push([]); room = REACTION_PACKET_CHARS; }
+    packets[packets.length - 1]!.push(m);
+    room -= size;
+  }
   const myPeerId = meshRef.getPeerId();
   packets.forEach((messages, index) => {
     historySeq += 1;
@@ -1646,7 +1687,8 @@ function receiveChatHistory(envelope: SignalEnvelope): void {
  * re-triggers speech, learning or notifications; views re-read the log
  * when `onRoomChatHistory` fires.
  */
-export function mergeRoomChatHistory(roomId: string, messages: RoomChatMessage[]): number {
+export function mergeRoomChatHistory(roomId: string, received: RoomChatMessage[]): number {
+  const messages = received.filter((m) => !takeReaction(m));
   if (messages.length === 0) return 0;
   const existing = roomChatLog.get(roomId) ?? [];
   const ids = new Set(existing.map((m) => m.id));
@@ -1674,7 +1716,10 @@ export function mergeRoomChatHistory(roomId: string, messages: RoomChatMessage[]
 function sendChatHistoryRequest(roomId: string, peerIds: string[]): void {
   if (!meshRef || peerIds.length === 0) return;
   const myPeerId = meshRef.getPeerId();
-  const have = (roomChatLog.get(roomId) ?? []).map((m) => m.id).slice(-MAX_CHAT_MESSAGES_PER_ROOM);
+  const have = [
+    ...(roomChatLog.get(roomId) ?? []).slice(-MAX_CHAT_MESSAGES_PER_ROOM),
+    ...getRoomReactions(roomId).slice(-MAX_REACTION_IDS_ASKED),
+  ].map((m) => m.id);
   const now = Date.now();
   for (const peerId of peerIds) {
     historySeq += 1;
@@ -1889,6 +1934,7 @@ export function stopSignalingBridge(): void {
   setPrivateRoomIncomingHandler(null);
   joinedRooms.clear();
   roomChatLog.clear();
+  roomReactions.clear();
   roomPresenceLog.clear();
   chatHerePeers.clear();
   networkRoomHeardAt.clear();
@@ -2150,6 +2196,17 @@ export function onRoomChatMessage(handler: RoomChatHandler): () => void {
 
 export function getRoomChatMessages(roomId: string): RoomChatMessage[] {
   return causalOrder(roomChatLog.get(roomId) ?? []);
+}
+
+/** The reaction lines of a room; `readReaction` reads each. */
+export function getRoomReactions(roomId: string): RoomChatMessage[] {
+  return [...roomReactions.get(roomId)?.values() ?? []];
+}
+
+/** Fires with the roomId whenever its reactions change, live or from history. */
+export function onRoomReactions(handler: (roomId: string) => void): () => void {
+  roomReactionHandlers.add(handler);
+  return () => { roomReactionHandlers.delete(handler); };
 }
 
 /**

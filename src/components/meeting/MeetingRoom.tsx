@@ -109,7 +109,7 @@ function Room({ address, roomId, title, isHost, startWithMic, away, onLeave, use
             </h2>
             <div className="min-h-0 flex-1">
               {panel === 'chat'
-                ? <MeetingChat messages={messages} selfUserId={user.id} onSend={send} />
+                ? <MeetingChat roomId={roomId} messages={messages} selfUserId={user.id} onSend={send} />
                 : <MeetingPeople members={members} host={host} />}
             </div>
           </aside>

@@ -2532,10 +2532,20 @@ Before tending: the garden had a tidy front gate and a plainer side gate that le
 
 After tending: both gates share one arch, a lamp to search by and the newest blooms beside it. Boundary, stated plainly: the side gate still searches only members' pages, and the longer list of a gardener's own beds now begins below the newest ones.
 
+## December 26, 2026 — Pressed flowers in the letters
+Before tending: gardeners could write to one another but not show what had bloomed. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a letter may carry up to four pressed flowers, each in a sealed envelope that any neighbour can pass along and only the letter's readers can open. Boundary, stated plainly: a flower comes from somebody who still holds it, so when they are all away the page waits.
+
 ## December 26, 2026 — A window to carry along
 Before tending: whoever walked the garden during a conversation could close the window they were showing, but had to go back to the table to open one. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: the small lantern of the Brain, a meeting or a game opens the window as well as closing it, from any path. Boundary, stated plainly: most phones have no such window to open, so there the lantern does not offer one.
+
+## December 27, 2026 — A nod across the bench
+Before tending: a gardener who liked a letter had to write one back to say so. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a small mark on the letter is enough, and it can be taken back. Boundary, stated plainly: older benches still read each mark as a short letter of its own.
 
 ## December 27, 2026 — The same gate twice
 Before tending: the side gate had been given the front gate's arch but kept a sign of its own. This reflection was written after the work, not before it. No field measurement was taken.

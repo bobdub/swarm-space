@@ -90,9 +90,10 @@ async function linkMemory(): Promise<void> {
 async function roomLines(): Promise<ChatLineLike[]> {
   const { getRoomChatMessages } = await import('@/lib/streaming/webrtcSignalingBridge.standalone');
   const { BRAIN_ROOM_ID } = await import('@/lib/chat/networkChatRoom');
+  const { splitLine } = await import('@/lib/chat/pictures/pictureLine');
   return getRoomChatMessages(BRAIN_ROOM_ID).map((m) => {
     const sep = m.text.indexOf('\u0001');
-    return { text: sep > 0 ? m.text.slice(sep + 1) : m.text, ts: m.ts, peerId: m.senderPeerId, infinityReplyTo: m.infinityReplyTo };
+    return { text: splitLine(sep > 0 ? m.text.slice(sep + 1) : m.text).words, ts: m.ts, peerId: m.senderPeerId, infinityReplyTo: m.infinityReplyTo };
   });
 }
 
