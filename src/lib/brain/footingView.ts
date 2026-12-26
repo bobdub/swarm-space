@@ -94,6 +94,14 @@ export class FootingView {
     return f.reach(at(eye), at([eye[0] + boom[0], eye[1] + boom[1], eye[2] + boom[2]]));
   }
 
+  /** Is the body in a room too small for a camera `boom` behind it? */
+  closeUp(f: Footing, eye: Vec3, boom: Vec3, held: boolean, pose: EarthPose): boolean {
+    if (!f.closeUp) return false;
+    const frame = f.drawn(pose);
+    const at = (p: Vec3) => toFrame(frame, worldToEarthLocal(p, pose));
+    return f.closeUp(at(eye), at([eye[0] + boom[0], eye[1] + boom[1], eye[2] + boom[2]]), held);
+  }
+
   /** The eye, lifted clear of the ground when a slope behind you would swallow it. */
   clearOf(f: Footing, eye: Vec3, pose: EarthPose): Vec3 {
     const frame = f.drawn(pose);

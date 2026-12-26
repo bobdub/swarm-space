@@ -27,6 +27,7 @@ import { WorldDropsLayer } from '@/components/brain/world/WorldDropsLayer';
 import {
   getCameraView,
   setCameraView,
+  setCloseUpRoom,
   toggleShoulderView,
   subscribeCameraView,
   THIRD_PERSON_BACK_M,
@@ -204,7 +205,7 @@ import {
 import { getLiveSiteFrame } from '@/lib/brain/earth';
 import { earthLocalToWorld, quatRotate } from '@/lib/brain/earth';
 import { worldPosToLocalNormal } from '@/lib/brain/earth';
-import { deckCameraReach } from '@/lib/brain/sea/deckSupport';
+import { deckCameraReach, deckCloseUp } from '@/lib/brain/sea/deckSupport';
 import { feetRadiusBelowAt, supportElevationAt } from '@/lib/brain/groundHeight';
 import { RemoteAvatarBody } from '@/components/brain/RemoteAvatarBody';
 
@@ -464,6 +465,8 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
   const wasPiloting = useRef(false);
   /** The view to go back to when the pilot lets go. */
   const viewBefore = useRef(getCameraView());
+  /** In a house, or not yet far enough out of one for the camera behind you. */
+  const closeUp = useRef(false);
   /** Until the pilot looks about, the view tips to keep the horizon in sight. */
   const pilotLooked = useRef(false);
   const pitchTarget = useRef(0);
@@ -524,6 +527,7 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
 
   // Leaving the Brain while flying: the view is one for the whole app.
   useEffect(() => () => { if (wasPiloting.current) setCameraView(viewBefore.current); }, []);
+  useEffect(() => () => setCloseUpRoom(false), []);
 
   useFrame((_, dt) => {
     // 1. Drain drag deltas into persistent yaw/pitch state.
@@ -722,15 +726,27 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
       + THIRD_PERSON_UP_M * thirdAmt
       + seatLift.current;
     let boomX = 0, boomY = 0, boomZ = 0;
+    const viewFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    // Strip the radial component so the boom pulls back along the ground.
+    const vdot = viewFwd.x * upN[0] + viewFwd.y * upN[1] + viewFwd.z * upN[2];
+    let bx = viewFwd.x - upN[0] * vdot;
+    let by = viewFwd.y - upN[1] * vdot;
+    let bz = viewFwd.z - upN[2] * vdot;
+    const bn = Math.hypot(bx, by, bz) || 1;
+    bx /= bn; by /= bn; bz /= bn;
+    // In a house you see through your own eyes; the next frame draws it.
+    try {
+      const at = source as [number, number, number];
+      const back: [number, number, number] = [-bx * THIRD_PERSON_BACK_M, -by * THIRD_PERSON_BACK_M, -bz * THIRD_PERSON_BACK_M];
+      closeUp.current = footing ? footingView.closeUp(footing, at, back, closeUp.current, pose) : deckCloseUp(
+        worldPosToLocalNormal(at, pose),
+        worldPosToLocalNormal([at[0] + back[0], at[1] + back[1], at[2] + back[2]], pose),
+        radialLen - BODY_SHELL_RADIUS - FOOT_CUSHION,
+        closeUp.current,
+      );
+      setCloseUpRoom(closeUp.current);
+    } catch { /* no room data: keep the chosen view */ }
     if (needsBoomClearance(boomAmt, specAmt, thirdAmt)) {
-      const viewFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-      // Strip the radial component so the boom pulls back along the ground.
-      const vdot = viewFwd.x * upN[0] + viewFwd.y * upN[1] + viewFwd.z * upN[2];
-      let bx = viewFwd.x - upN[0] * vdot;
-      let by = viewFwd.y - upN[1] * vdot;
-      let bz = viewFwd.z - upN[2] * vdot;
-      const bn = Math.hypot(bx, by, bz) || 1;
-      bx /= bn; by /= bn; bz /= bn;
       const back =
         TOP_VIEW_BACK_M * boomAmt
         + SPECTATOR_BACK_M * specAmt

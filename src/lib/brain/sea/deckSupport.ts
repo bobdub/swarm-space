@@ -38,6 +38,9 @@ export interface DeckSurface {
   /** Optional room. How far (0..1) a camera may pull back from a walker at
    *  `from` towards `to` before a wall of this deck's room is in the way. */
   cameraReach?(from: Vec3, to: Vec3, feet: number): number;
+  /** Optional small room, seen through your own eyes only. Is a walker at `from`
+   *  in it? Once in (`held`), also until a camera at `back` would be clear of it. */
+  closeUp?(from: Vec3, back: Vec3, feet: number, held: boolean): boolean;
 }
 
 const decks = new Map<string, DeckSurface>();
@@ -98,6 +101,14 @@ export function deckCameraReach(from: Vec3, to: Vec3, feet: number, world: LandW
     if (deck.cameraReach && isOn(deck, world)) reach = Math.min(reach, deck.cameraReach(from, to, feet));
   }
   return reach;
+}
+
+/** Is the walker somewhere too small for a camera behind them? See `DeckSurface.closeUp`. */
+export function deckCloseUp(from: Vec3, back: Vec3, feet: number, held: boolean, world: LandWorldId = 'earth'): boolean {
+  for (const deck of decks.values()) {
+    if (deck.closeUp && isOn(deck, world) && deck.closeUp(from, back, feet, held)) return true;
+  }
+  return false;
 }
 
 /** True when any deck on the Earth has walls (lets physics skip the pass). */

@@ -6,7 +6,7 @@
  */
 import type { EarthPose, Vec3 } from './earth';
 import { BODY_LIFT_M, type Footing, type Frame } from './footing';
-import { confineToDecks, deckCameraReach, deckElevationAt } from './sea/deckSupport';
+import { confineToDecks, deckCameraReach, deckCloseUp, deckElevationAt } from './sea/deckSupport';
 import type { LandWorldId } from './worldGround';
 
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -118,5 +118,6 @@ export function globeFooting(o: {
       return fixed && [fixed[0] * r, fixed[1] * r, fixed[2] * r];
     },
     reach: (from, to) => deckCameraReach(unit(from), unit(to), stance(from).feet, o.id),
+    closeUp: (from, back, held) => deckCloseUp(unit(from), unit(back), stance(from).feet, held, o.id),
   };
 }

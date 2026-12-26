@@ -2557,6 +2557,11 @@ Before tending: a gardener could pick up a strange seed and find no trace of it 
 
 After tending: the first time a strange seed arrives, a pot is set down for it and a kind voice names the discovery, at the gate and in the evening talk. Boundary, stated plainly: anybody may leave a seed at anybody's gate, so a gardener may lift a pot away for good, or ask that no pots be set down at all.
 
+## December 26, 2026 — Your own eyes at home
+Before tending: whoever stepped into their little house was watched from behind, by an eye that kept slipping through the walls. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: at the doorway the garden is seen through the gardener's own eyes, and the old view waits outside. Boundary, stated plainly: only whole houses do this; a room pieced together from single walls does not.
+
 ## December 26, 2026 — The basket and the tally
 Before tending: a tally by the gate counted every step a gardener took and called it fruit, while the basket stood empty. This reflection was written during the work, not before it. No field measurement was taken.
 

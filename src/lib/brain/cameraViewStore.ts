@@ -10,41 +10,64 @@
  * the authority: writing `'top'` here mirrors into `setBuilderTopView`,
  * and leaving `'top'` clears it.
  *
+ * Inside a house the view is close-up whatever was chosen
+ * (`setCloseUpRoom`), and the choice comes back on the way out. Only the
+ * overhead builder view still opens there.
+ *
  * Pure UI/camera state — no physics, no field, no persistence.
  */
 import { setBuilderTopView } from '@/lib/brain/builderCameraStore';
 
 export type CameraView = 'third' | 'first' | 'top';
 
+/** What the player chose on the ground; leaving Top view or a house returns to it. */
+let groundView: Exclude<CameraView, 'top'> = 'third';
+let top = false;
+let closeUpRoom = false;
 let view: CameraView = 'third';
-/** Remembered ground view so leaving Top view returns where you were. */
-let lastGroundView: Exclude<CameraView, 'top'> = 'third';
 
 type Listener = (view: CameraView) => void;
 const listeners = new Set<Listener>();
+
+function settle(): void {
+  const next: CameraView = top ? 'top' : closeUpRoom ? 'first' : groundView;
+  if (view === next) return;
+  view = next;
+  setBuilderTopView(top);
+  for (const l of listeners) {
+    try { l(view); } catch { /* listener crash isolated */ }
+  }
+}
 
 export function getCameraView(): CameraView {
   return view;
 }
 
 export function setCameraView(next: CameraView): void {
-  if (view === next) return;
-  view = next;
-  if (next !== 'top') lastGroundView = next;
-  setBuilderTopView(next === 'top');
-  for (const l of listeners) {
-    try { l(view); } catch { /* listener crash isolated */ }
-  }
+  top = next === 'top';
+  if (next !== 'top') groundView = next;
+  settle();
 }
 
-/** `V` key / view button: flip between over-the-shoulder and first person. */
+/** The player went into a room too small for a camera behind them, or came out. */
+export function setCloseUpRoom(on: boolean): void {
+  closeUpRoom = on;
+  settle();
+}
+
+/** `V` key / view button: flip between over-the-shoulder and first person. In a house it only leaves Top view. */
 export function toggleShoulderView(): void {
+  if (closeUpRoom) {
+    top = false;
+    settle();
+    return;
+  }
   setCameraView(view === 'first' ? 'third' : 'first');
 }
 
 /** Top view chip: enter overhead, or fall back to the previous ground view. */
 export function toggleTopView(): void {
-  setCameraView(view === 'top' ? lastGroundView : 'top');
+  setCameraView(view === 'top' ? groundView : 'top');
 }
 
 export function subscribeCameraView(listener: Listener): () => void {
