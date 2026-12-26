@@ -15,12 +15,14 @@ import { arrayBufferToBase64, base64ToArrayBuffer } from '@/lib/crypto';
 import { networkScoped } from '@/lib/blockchain/network';
 import {
   acceptHead,
+  acceptMedia,
   acceptPage,
   allHeads,
   attachSiteGossip,
   findSites,
   getSite,
   headOf,
+  lackedMedia,
   heldPage,
   lacksPage,
   markOpened,
@@ -28,6 +30,7 @@ import {
   pageBytes,
   storeLimits,
   subscribeSites,
+  wantedMedia,
   wantedPages,
   type SiteListing,
   type SwarmSite,
@@ -50,6 +53,8 @@ const PART_WAIT_MS = 10_000;
 const FIND_WAIT_MS = 4_000;
 /** How long a visit waits for a newer page before showing the one held here. */
 const REFRESH_WAIT_MS = 6_000;
+/** How long a visit waits for a site's files. Later ones still arrive behind it. */
+const MEDIA_WAIT_MS = 8_000;
 /** How often pages still missing are asked for again, from peers that didn't have them before. */
 export const RETRY_MS = 10 * 60_000;
 
@@ -99,6 +104,7 @@ const waiting = new Map<string, { peerId: string; answer: (msg: SiteMessage | nu
 /** By peer and address, the page a peer could not give, until it mentions the site again or reconnects. */
 const without = new Map<string, Map<string, string>>();
 const fetching = new Map<string, Promise<string | null>>();
+const fetchingMedia = new Map<string, Promise<void>>();
 /** By peer, the pages it says it holds. A claim, good for showing how widely a site is kept and nothing more. */
 const holding = new Map<string, Map<string, string>>();
 const spreadListeners = new Set<() => void>();
@@ -295,18 +301,24 @@ export function subscribeSiteSpread(fn: () => void): () => void {
 
 // ── Fetching pages ───────────────────────────────────────────────────────
 
-async function fetchFrom(peerId: string, address: string, head: SiteHead): Promise<boolean> {
-  const bytes = new Uint8Array(head.size);
-  for (let offset = 0; offset < head.size;) {
-    const got = await ask(peerId, { kind: 'get', id: crypto.randomUUID(), address, hash: head.hash, offset }, PART_WAIT_MS);
-    if (got?.kind !== 'part') return false;
+/** A page or a file of a site, whole but not yet checked, or null when this peer can't give it. */
+async function fetchFrom(peerId: string, address: string, { hash, size }: { hash: string; size: number }): Promise<Uint8Array | null> {
+  const bytes = new Uint8Array(size);
+  for (let offset = 0; offset < size;) {
+    const got = await ask(peerId, { kind: 'get', id: crypto.randomUUID(), address, hash, offset }, PART_WAIT_MS);
+    if (got?.kind !== 'part') return null;
     let part: Uint8Array;
-    try { part = new Uint8Array(base64ToArrayBuffer(got.data)); } catch { return false; }
-    if (part.length !== Math.min(PART_BYTES, head.size - offset)) return false;
+    try { part = new Uint8Array(base64ToArrayBuffer(got.data)); } catch { return null; }
+    if (part.length !== Math.min(PART_BYTES, size - offset)) return null;
     bytes.set(part, offset);
     offset += part.length;
   }
-  return acceptPage(address, bytes);
+  return bytes;
+}
+
+async function fetchPageFrom(peerId: string, address: string, head: SiteHead): Promise<boolean> {
+  const bytes = await fetchFrom(peerId, address, head);
+  return bytes !== null && acceptPage(address, bytes);
 }
 
 const markWithout = (peerId: string, address: string, hash: string) => {
@@ -325,7 +337,7 @@ function fetchPage(address: string, askAll = false): Promise<string | null> {
         head = headOf(address);
         if (!head || !lacksPage(address)) return null;
         if (!askAll && without.get(peerId)?.get(address) === head.hash) break;
-        if (await fetchFrom(peerId, address, head)) return peerId;
+        if (await fetchPageFrom(peerId, address, head)) return peerId;
         markWithout(peerId, address, head.hash);
         // A newer version may have come in meanwhile: this peer is likely to have that one.
       } while (headOf(address)?.hash !== head.hash);
@@ -333,6 +345,25 @@ function fetchPage(address: string, askAll = false): Promise<string | null> {
     return null;
   })().finally(() => { fetching.delete(address); });
   fetching.set(address, job);
+  return job;
+}
+
+/** Get the files a kept site lacks, each from the first peer that has it. */
+function fetchMedia(address: string, askAll = false): Promise<void> {
+  const running = fetchingMedia.get(address);
+  if (running) return running;
+  const job = (async () => {
+    for (const file of lackedMedia(address)) {
+      const key = `${address}/${file.hash}`;
+      for (const peerId of mesh?.getPeerIds() ?? []) {
+        if (!askAll && without.get(peerId)?.has(key)) continue;
+        const bytes = await fetchFrom(peerId, address, file);
+        if (bytes && await acceptMedia(address, file.hash, bytes)) break;
+        markWithout(peerId, key, file.hash);
+      }
+    }
+  })().finally(() => { fetchingMedia.delete(address); });
+  fetchingMedia.set(address, job);
   return job;
 }
 
@@ -349,7 +380,7 @@ export async function fetchTogether(addresses: string[]): Promise<string[]> {
     const got: string[] = [];
     for (const head of heads) {
       const address = siteAddress(head);
-      if (await fetchFrom(peerId, address, head)) {
+      if (await fetchPageFrom(peerId, address, head)) {
         got.push(address);
         tellOthers(head, peerId);
       } else markWithout(peerId, address, head.hash);
@@ -370,6 +401,7 @@ function pump(): void {
         const head = headOf(address);
         if (from && head) tellOthers(head, from);
       }
+      for (const address of await wantedMedia()) await fetchMedia(address);
     }
   })()
     .catch((err) => console.warn('[sites] fetching pages failed', err))
@@ -478,6 +510,8 @@ export async function loadSite(input: string): Promise<LoadResult> {
 
   const { address } = pick;
   await markOpened(address);
+  // Reading the copy also shows whether an earlier release cut it short.
+  await getSite(address);
   if (lacksPage(address)) {
     // With an older page to show, a slow peer isn't worth a long wait; the new one still arrives behind it.
     const job = fetchPage(address, true);
@@ -485,6 +519,7 @@ export async function loadSite(input: string): Promise<LoadResult> {
   }
   const site = await getSite(address);
   if (!site) return { status: headOf(address)?.removed ? 'removed' : 'missing' };
+  if (lackedMedia(address).length) await within(fetchMedia(address, true), MEDIA_WAIT_MS);
   return { status: 'ok', site, offline: lacksPage(address) || !mesh?.getPeerIds().length };
 }
 

@@ -7,7 +7,8 @@ Members publish small self-contained sites that travel between peers, with no se
 `swarm://garden~a1b2c3d4e5f60718` is a short name and the author's id. The id is the hash
 of the author's identity key, so a peer can check who may change a site from the address
 alone. `swarm://garden` also works: it opens the only site known by that name, or the one
-the reader opened before, and otherwise asks which. Two people who never met can choose the
+the reader opened before, and otherwise asks which. A page after the first adds its own short
+name: `swarm://garden~a1b2c3d4e5f60718/about`. Two people who never met can choose the
 same name, so the full address is the one to share.
 
 ## What is signed
@@ -25,8 +26,25 @@ bring the site back.
 | Publish or remove | The record goes to every connected peer at once |
 | New connection | Each side says which versions it holds and is sent what it lacks |
 | Page | Asked for in 24 KB parts, from any peer that has it, and checked against the record |
+| Files | Asked for the same way, one by one, each checked against the hash the page lists for it |
 | Who has it | Each side says whose current pages it holds, on connecting and when that changes |
 | Passing on | A peer passes a record on once it has the page, so an author can go offline |
+
+## Pages and files
+
+A site's text holds its first page, and may hold more pages and a list of files (name, type,
+hash, size). All of it is covered by the one signed hash, and a site without them is written
+exactly as before, so nothing changed for sites already published.
+
+- All pages of a site travel together. Its files travel apart, and only to devices that keep
+  the site: its author's, those that opened it and those that pinned it. A device that merely
+  passes a site on holds no files, so a picture needs one of the others online.
+- A site is shown as soon as its text is here. Missing files are fetched while it is read and
+  **Show pictures** puts them in, so a page is never reloaded under its reader.
+- Files are kept once by hash in a database of their own, and dropped when no site or draft
+  on the device lists them.
+- A device on an older release shows the first page, without its pictures, and passes the
+  whole text on.
 
 ## Where a page is
 
@@ -110,7 +128,9 @@ A page links to another with `<a href="swarm://garden~a1b2c3d4e5f60718">`. A cli
 member first, outside the page: `SiteLinkPrompt` in the app, a dialog in `SiteActivity` on
 Android. A page's scripts can claim a click but can't answer the question. The app also
 ignores claims made while the member isn't clicking (web only), keeps Open off for a
-moment, and stops asking after three refusals. Other links do nothing. The page that is
+moment, and stops asking after three refusals. A link to another page of the same site (`about`, `/`) opens
+without asking on the web and in Swarm Browser on a computer, because it leads nowhere new;
+Android asks there too. Other links do nothing. The page that is
 opened is not told where its visitor came from.
 
 ## What stays on the device
@@ -123,6 +143,7 @@ marked as a saved copy.
 ## Limits
 
 - The Brain, where members land by default, has no search on screen. Explore does.
+- A site has at most 31 pages and 256 KB of text, and 40 files of 1 MB, 4 MB together.
 - A site can be opened only while someone who has it is online, or if you have it already.
 - Publishing needs an account with an unlocked wallet. Guests can visit.
 - Closing an account takes its sites down. Merging an account does too: publish them again
@@ -135,6 +156,7 @@ marked as a saved copy.
 | Record, signature, address | `src/lib/sites/siteRecord.ts` |
 | Storage, publish, remove | `src/lib/sites/siteStore.ts` |
 | Peer sync, `loadSite` | `src/lib/sites/siteSync.ts` |
+| Pages, files and their limits | `src/lib/sites/siteDocument.ts`, `src/lib/sites/siteMedia.ts` |
 | Pins | `pinSite`, `unpinSite` in `src/lib/sites/siteStore.ts` |
 | Blocks | `src/lib/sites/siteBlocks.ts` |
 | Search | `src/lib/sites/siteSearch.ts`, `src/components/sites/SiteSearch.tsx`, `src/components/sites/HomeSiteSearch.tsx` |

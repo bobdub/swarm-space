@@ -2,7 +2,9 @@
 
 Part of [Swarm Browser](swarm-browser.md), and it works on the ordinary website too. **Apps → Sites** opens `/sites`: your published sites, the copies this device keeps, and Create New Page. The editor is at `/sites/edit`; `/sites/edit/<address>` opens one of your published sites.
 
-- **A site is one page.** Write or paste HTML, CSS and JavaScript, up to 256 KB together. The HTML can be a whole pasted document.
+- **Parts.** Write or paste HTML, CSS and JavaScript, up to 256 KB together. The HTML can be a whole pasted document.
+- **Pages.** Add page gives a site up to 30 more pages, each with a title and a short address. All pages share the CSS and JavaScript. Link to one with `<a href="about">`, and back to the first with `<a href="/">`.
+- **Files.** Add files takes pictures, sounds, short videos and fonts: 40 files, 1 MB each, 4 MB together. A picture over 200 KB is made smaller first. Copy code gives the HTML to paste, such as `<img src="media/flowers.webp">`. A page and the files it shows must come to less than about 2 MB as one document, or the editor says so.
 - **Being found.** A title and a `<meta name="description" content="…">` tag help [search](peer-sites.md#search) find a page and say what it is.
 - **Title only.** A `<title>` names the page but isn't shown on it. A page with nothing else shows its title as a heading, and the editor says what to add. A pasted page's own title fills the title box until you write another.
 - **Live preview.** The preview runs in the same sandboxed frame visitors get, half a second after you stop typing. It shows script errors and says when the page asks for something from the internet, which a site can't have.
@@ -21,6 +23,7 @@ If a page's script never ends, it can hang the tab. The next time that draft ope
 | Part | File |
 | --- | --- |
 | A site's parts, limits, addresses, and the page they make | `src/lib/sites/siteDocument.ts` |
+| Files: their bytes, and making pictures smaller | `src/lib/sites/siteMedia.ts`, `src/lib/sites/siteUpload.ts` |
 | Drafts on this device | `src/lib/sites/siteDrafts.ts`, `src/hooks/useSiteDrafts.ts` |
 | Editor and preview | `src/components/sites/editor/` |
 | Opening the published page | `src/lib/sites/openLiveSite.ts` |

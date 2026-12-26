@@ -18,13 +18,18 @@ const markStarting = (id: string | null) => {
   } catch { /* storage blocked: the preview only loses its safety catch */ }
 };
 
+const NO_FILES: ReadonlyMap<string, string> = new Map();
+
 interface SitePreviewProps {
   draftId: string;
+  /** The open page, from `sitePage`. */
   content: SiteContent;
+  /** The site's files, or null while they are being read. */
+  media?: ReadonlyMap<string, string> | null;
 }
 
 /** The page as visitors will get it, in the same sandboxed frame. Mount it once per draft. */
-export function SitePreview({ draftId, content }: SitePreviewProps) {
+export function SitePreview({ draftId, content, media = NO_FILES }: SitePreviewProps) {
   // A script that never ends would hang the editor again each time it opened.
   const [hung] = useState(() => readStarting() === draftId);
   const [live, setLive] = useState(!hung);
@@ -32,17 +37,17 @@ export function SitePreview({ draftId, content }: SitePreviewProps) {
   const [error, setError] = useState('');
 
   const show = useCallback((next: SiteContent) => {
-    const page = composeSiteDocument(next);
+    const page = composeSiteDocument(next, media ?? undefined);
     setError('');
     setShown((last) => ({ page, run: (last?.run ?? 0) + 1 }));
-  }, []);
+  }, [media]);
 
   const { title, html, css, js } = content;
   useEffect(() => {
-    if (!live) return;
+    if (!live || !media) return;
     const timer = setTimeout(() => show({ title, html, css, js }), UPDATE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [live, show, title, html, css, js]);
+  }, [live, media, show, title, html, css, js]);
 
   // Marked here, after the last run's own clean-up and before the new frame can run anything.
   useLayoutEffect(() => {

@@ -65,8 +65,8 @@ public class SiteActivity extends AppCompatActivity {
 
     /** SITE_LINK in siteSandbox.ts: the console line that says a link was followed. The site's own scripts can write it too. */
     private static final String LINK_LINE = "swarm-site-link ";
-    /** Only another member's site can be opened from here; the app checks the address again. */
-    private static final Pattern SITE_LINK = Pattern.compile("swarm://[a-z0-9~-]{3,60}/?", Pattern.CASE_INSENSITIVE);
+    /** Only a member's site, or another page of this one, can be opened from here; the app checks the address again. */
+    private static final Pattern SITE_LINK = Pattern.compile("swarm://[a-z0-9~-]{3,60}(/[a-z0-9-]{1,40})?/?|(?=.)(\\./|/)?[a-z0-9-]{0,40}/?", Pattern.CASE_INSENSITIVE);
     /** A page turned down this often is not asking for its reader any more. */
     private static final int MAX_REFUSALS = 3;
     /** A page could ask just as the member is about to tap. */

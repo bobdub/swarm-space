@@ -13,7 +13,7 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
   documents and the version.
 - The address bar (`src/address.cjs`) takes `home`, `home/wallet`, a full SWARM
   link, or a member's site such as `garden`, shown as `swarm://garden` and opened at
-  `/sites/garden`. Other words search members' sites. Ordinary web addresses open in the person's own web browser.
+  `/sites/garden`, or a page of it such as `garden/about`. Other words search members' sites. Ordinary web addresses open in the person's own web browser.
 - Typed pages go to the running app's router (a `swarm:open` event), not a fresh load,
   so peers and meetings stay connected (`browserWindow.cjs`).
 
@@ -59,7 +59,7 @@ used by both the viewer and the editor's preview. The rules are in
 `src/lib/sites/siteSandbox.ts`: scripts and styles run, pictures, sound and fonts must be
 inside the page (`data:` or `blob:`), and there is no network, storage, form, popup,
 download or way to another address. Links to a `#section` scroll. A click on any other link is
-passed up (`onLink`), and the app opens only `swarm://` links, after asking the member
+passed up (`onLink`), and the app opens only other pages of the same site, and `swarm://` links after asking the member
 ([peer-sites.md](peer-sites.md#links-between-sites)).
 
 - **On the website** the site runs two sandboxed frames deep, inside

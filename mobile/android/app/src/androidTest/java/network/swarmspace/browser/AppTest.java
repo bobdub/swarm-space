@@ -398,6 +398,19 @@ public class AppTest {
         assertEquals(true, js("window.left.link === undefined"));
     }
 
+    @Test
+    public void aLinkToAnotherPageOfTheSiteReachesTheApp() throws Exception {
+        useCopy();
+        String page = "<script>console.info('swarm-site-link ../wallet'); console.info('swarm-site-link ./about')</script>";
+        js("window.left = undefined; Capacitor.Plugins.SwarmSites.open({ title: 'Garden', html: " + JSONObject.quote(page) + " }).then((value) => { window.left = value }); 0");
+        assertNotNull("the member is asked", phone.wait(Until.findObject(By.text("./about")), WAIT_MS));
+        UiObject2 open = phone.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("open", java.util.regex.Pattern.CASE_INSENSITIVE)).enabled(true)), WAIT_MS);
+        assertNotNull("the button comes alive", open);
+        open.click();
+        until("window.left");
+        assertEquals("./about", js("window.left.link"));
+    }
+
     private interface Step {
         void run() throws IOException;
     }

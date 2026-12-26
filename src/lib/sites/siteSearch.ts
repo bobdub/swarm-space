@@ -202,6 +202,8 @@ async function aboutSite(address: string): Promise<SiteAbout> {
   const site = hash ? await getSite(address) : null;
   if (!site) return NOTHING;
   const about = readAbout(site.content);
+  const titles = (site.content.pages ?? []).map(({ title }) => title);
+  about.headings = tidy([about.headings, ...titles].join(' '), WORDS_MAX);
   read.set(address, { hash: site.head.hash, about });
   return about;
 }

@@ -14,11 +14,14 @@ import { networkScoped } from '@/lib/blockchain/network';
 import { isIdentityProof, proveAs, provenBy, stableText, type IdentityProof } from '@/lib/p2p/identityProof';
 import {
   normalizeSiteAddress,
+  pagePathProblem,
   siteAddressProblem,
   siteContentProblem,
   SITE_MAX_BYTES,
   SITE_TITLE_MAX,
   type SiteContent,
+  type SiteMedia,
+  type SitePage,
 } from './siteDocument';
 
 export interface SiteHead {
@@ -39,7 +42,7 @@ export interface SiteHead {
 
 export type UnsignedHead = Omit<SiteHead, 'proof'>;
 
-export interface SiteTarget { name: string; authorId?: string }
+export interface SiteTarget { name: string; authorId?: string; /** A page after the first. */ page?: string }
 
 const AUTHOR_ID = /^[0-9a-f]{16}$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -52,17 +55,37 @@ export const SITE_MAX_TEXT_BYTES = SITE_MAX_BYTES * 2;
 export const siteAddress = (site: { name: string; authorId: string }): string => `${site.name}~${site.authorId}`;
 export const signedAtOf = (head: SiteHead): number => Date.parse(head.proof.signedAt);
 
-/** What somebody typed or followed: `cats`, `swarm://cats~<author id>/`. Null when it is neither. */
+/** What somebody typed or followed: `cats`, `swarm://cats~<author id>/about`. Null when it is neither. */
 export function parseSiteTarget(input: string): SiteTarget | null {
-  const [name, authorId, ...rest] = normalizeSiteAddress(input).split('~');
-  if (rest.length || siteAddressProblem(name)) return null;
-  if (authorId === undefined) return { name };
-  return AUTHOR_ID.test(authorId) ? { name, authorId } : null;
+  const [site, page, ...deeper] = normalizeSiteAddress(input).split('/');
+  const [name, authorId, ...rest] = site.split('~');
+  if (deeper.length || rest.length || siteAddressProblem(name)) return null;
+  if (page !== undefined && pagePathProblem(page)) return null;
+  if (authorId !== undefined && !AUTHOR_ID.test(authorId)) return null;
+  return { name, ...(authorId !== undefined && { authorId }), ...(page !== undefined && { page }) };
 }
 
+/** What is hashed and sent. A site of one page without files reads as it did before there could be more. */
 export function contentText(content: SiteContent): string {
-  const { title, html, css, js } = content;
-  return stableText({ title, html, css, js });
+  const { title, html, css, js, pages, media } = cleanContent(content);
+  return stableText({ title, html, css, js, pages, media });
+}
+
+/** The parts that make a site and nothing else, with empty lists left out. */
+export function cleanContent({ title, html, css, js, pages, media }: SiteContent): SiteContent {
+  return {
+    title, html, css, js,
+    ...(pages?.length && { pages: pages.map((p): SitePage => ({ path: p.path, title: p.title, html: p.html })) }),
+    ...(media?.length && { media: media.map((m): SiteMedia => ({ name: m.name, type: m.type, hash: m.hash, size: m.size })) }),
+  };
+}
+
+/** Undefined when there is no list, null when it isn't one of these. */
+function readList<T>(raw: unknown, strings: (keyof T)[], numbers: (keyof T)[] = []): T[] | undefined | null {
+  if (raw === undefined) return undefined;
+  const sound = Array.isArray(raw) && raw.every((item: Partial<T> | null) => !!item && typeof item === 'object'
+    && strings.every((key) => typeof item[key] === 'string') && numbers.every((key) => typeof item[key] === 'number'));
+  return sound ? raw as T[] : null;
 }
 
 export async function hashBytes(bytes: Uint8Array): Promise<string> {
@@ -121,7 +144,10 @@ export async function readContent(head: SiteHead, bytes: Uint8Array): Promise<Si
     const raw = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)) as Record<string, unknown>;
     const { title, html, css, js } = raw;
     if (typeof title !== 'string' || typeof html !== 'string' || typeof css !== 'string' || typeof js !== 'string') return null;
-    const content = { title, html, css, js };
+    const pages = readList<SitePage>(raw.pages, ['path', 'title', 'html']);
+    const media = readList<SiteMedia>(raw.media, ['name', 'type', 'hash'], ['size']);
+    if (pages === null || media === null) return null;
+    const content = cleanContent({ title, html, css, js, pages, media });
     return title === head.title && !siteContentProblem(content) ? content : null;
   } catch {
     return null;

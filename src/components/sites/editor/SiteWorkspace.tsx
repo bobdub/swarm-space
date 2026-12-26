@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Copy, Loader2, Plus, Trash2, Upload } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { HotBoxButton } from '@/components/hotbox/HotBoxButton';
+import { SiteFiles } from '@/components/sites/editor/SiteFiles';
+import { SitePages } from '@/components/sites/editor/SitePages';
 import { SitePreview } from '@/components/sites/editor/SitePreview';
 import { SiteStatus } from '@/components/sites/SiteStatus';
 import { Button } from '@/components/ui/button';
@@ -11,13 +13,15 @@ import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useSiteDrafts } from '@/hooks/useSiteDrafts';
+import { useSiteMedia } from '@/hooks/useSiteMedia';
 import { guestSignupHref } from '@/lib/preview/guestAccess';
 import { openLiveSite } from '@/lib/sites/openLiveSite';
 import {
   SITE_MAX_BYTES, SITE_TITLE_MAX, loadsFromInternet, normalizeSiteAddress, siteAddressProblem, siteBytes,
-  showsNothing, siteContentProblem, suggestSiteAddress, titleInHtml, type SiteContent,
+  showsNothing, siteContentProblem, suggestSiteAddress, titleInHtml, type SiteContent, type SitePage,
 } from '@/lib/sites/siteDocument';
 import type { SiteDraft } from '@/lib/sites/siteDrafts';
+import { contentText } from '@/lib/sites/siteRecord';
 import { listMySites, publishSite, removeSite, subscribeSites, type SwarmSite } from '@/lib/sites/siteStore';
 import { cn } from '@/lib/utils';
 
@@ -49,9 +53,9 @@ const draftOf = (site: SwarmSite): SiteDraft => ({
   changed: false,
 });
 
-const isEmpty = ({ content }: SiteDraft) => !Object.values(content).some((part) => part.trim());
-const sameContent = (a: SiteContent, b: SiteContent) =>
-  a.title === b.title && a.html === b.html && a.css === b.css && a.js === b.js;
+const isEmpty = ({ content: { title, html, css, js, pages, media } }: SiteDraft) =>
+  ![title, html, css, js].some((part) => part.trim()) && !pages?.length && !media?.length;
+const sameContent = (a: SiteContent, b: SiteContent) => contentText(a) === contentText(b);
 
 interface SiteWorkspaceProps {
   account: string;
@@ -195,6 +199,15 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
   const [publishing, setPublishing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const { content, published } = draft;
+  /** The page open here, by its place after the first one. */
+  const [pageAt, setPageAt] = useState<number | null>(null);
+  const page = pageAt === null ? undefined : content.pages?.[pageAt];
+  /** The open page, as a site of its own. */
+  const shown = useMemo(
+    () => (page ? { ...content, title: page.title, html: page.html } : content),
+    [content, page],
+  );
+  const { urls } = useSiteMedia(content.media);
   /** The last title taken from the HTML, kept while its tag there is empty or half typed. */
   const titleFromHtml = useRef('');
 
@@ -203,6 +216,9 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
     onChange((now) => ({ ...now, ...patch, updatedAt: Date.now() }));
   };
   const edit = (patch: Partial<SiteContent>) => change({ content: { ...content, ...patch }, changed: true });
+
+  const editPage = (patch: Partial<SitePage>) =>
+    edit({ pages: content.pages?.map((each, i) => (i === pageAt ? { ...each, ...patch } : each)) });
 
   const setTitle = (title: string, html = content.html) => {
     // The address follows the title until the author writes their own.
@@ -325,6 +341,34 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
         </div>
       )}
 
+      <SitePages content={content} open={page ? pageAt : null} onOpen={setPageAt} onChange={(pages) => edit({ pages })} />
+      {page && (
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="space-y-1">
+            <Label htmlFor={`${id}-page-title`}>Page title</Label>
+            <Input id={`${id}-page-title`} value={page.title} maxLength={SITE_TITLE_MAX} onChange={(e) => editPage({ title: e.target.value })} />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor={`${id}-page-path`}>Page address</Label>
+            <div className="flex items-center gap-2">
+              <span aria-hidden className="text-sm text-foreground/60">/</span>
+              <Input
+                id={`${id}-page-path`}
+                value={page.path}
+                maxLength={40}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                onChange={(e) => editPage({ path: e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, '-') })}
+              />
+            </div>
+          </div>
+          <p className="text-xs text-foreground/60 md:col-span-2">
+            Link to it from another page with &lt;a href="/{page.path}"&gt;. The CSS and JavaScript are used on every page.
+          </p>
+        </div>
+      )}
+
       <div className="grid gap-4 lg:grid-cols-2">
         <Tabs defaultValue="html" className="flex min-w-0 flex-col gap-2 lg:h-[52dvh]">
           <div className="flex items-center justify-between gap-2">
@@ -347,30 +391,39 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
               <Textarea
                 aria-label={label}
                 placeholder={hint}
-                value={content[part]}
+                value={part === 'html' ? shown.html : content[part]}
                 spellCheck={false}
                 autoCapitalize="none"
                 autoCorrect="off"
                 wrap="off"
                 className="h-[40dvh] resize-none font-mono text-[13px] leading-relaxed lg:h-full"
-                onChange={(e) => (part === 'html' ? setHtml(e.target.value) : edit({ [part]: e.target.value }))}
+                onChange={(e) => (part === 'html' ? (page ? editPage({ html: e.target.value }) : setHtml(e.target.value)) : edit({ [part]: e.target.value }))}
               />
             </TabsContent>
           ))}
         </Tabs>
         <div className="h-[55dvh] min-w-0 lg:h-[52dvh]">
-          <SitePreview draftId={draft.id} content={content} />
+          <SitePreview draftId={draft.id} content={shown} media={urls} />
         </div>
       </div>
 
-      {showsNothing(content) && (
+      <SiteFiles
+        media={content.media ?? []}
+        urls={urls}
+        onAdd={(files) => onChange((now) => ({
+          ...now, content: { ...now.content, media: [...(now.content.media ?? []), ...files] }, changed: true, updatedAt: Date.now(),
+        }))}
+        onRemove={(name) => edit({ media: content.media?.filter((file) => file.name !== name) })}
+      />
+
+      {showsNothing(shown) && (
         <p role="status" className="rounded-md border border-border p-3 text-sm">
           This page has no text or pictures of its own yet, so visitors see its title at most. Add something to the HTML, such as &lt;p&gt;Hello World&lt;/p&gt;.
         </p>
       )}
-      {loadsFromInternet(content) && (
+      {loadsFromInternet(shown) && (
         <p role="status" className="rounded-md border border-border p-3 text-sm">
-          This page tries to load something from the internet, and sites can't. Paste scripts and styles into their tabs, and put images in the HTML as data: addresses.
+          This page tries to load something from the internet, and sites can't. Paste scripts and styles into their tabs, and add pictures under Files.
         </p>
       )}
       {problem && <p role="alert" className="text-sm text-destructive">{problem}</p>}
@@ -411,8 +464,9 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
       </div>
 
       <p className="text-xs text-foreground/60">
-        Published sites are public, and other people's devices keep copies. A site is one page that runs shut off from everything else: it can't
-        load anything from the internet, save data on a visitor's device, open pop-ups, send forms or link to other pages. Links to a #section of the page work.
+        Published sites are public, and other people's devices keep copies. A site runs shut off from everything else: it can't
+        load anything from the internet, save data on a visitor's device, open pop-ups or send forms. Links work to a #section, to another
+        page of the site by its short address, and to other sites as swarm:// links.
       </p>
     </div>
   );

@@ -53,7 +53,7 @@ export const VERSIONS_KEPT = { you: 40, bot: 60 } as const;
 const MAX_SHARES = 20;
 
 const PARTS = ['title', 'html', 'css', 'js'] as const;
-const same = (a: SiteContent, b: SiteContent) => PARTS.every((part) => a[part] === b[part]);
+const same = (a: SiteContent, b: SiteContent) => contentText(a) === contentText(b);
 const sharesChanged = () => tellSiteWork({ kind: 'shares' });
 const draftChanged = (owner: string, id: string) => tellSiteWork({ kind: 'draft', owner, id });
 

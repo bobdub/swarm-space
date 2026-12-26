@@ -36,7 +36,7 @@ const Where = () => <output data-testid="where">{useLocation().pathname}</output
 const visit = (address: string) => render(
   <MemoryRouter initialEntries={[`/sites/${address}`]}>
     <Where />
-    <Routes><Route path="/sites/:address" element={<SiteView />} /></Routes>
+    <Routes><Route path="/sites/:address/:page?" element={<SiteView />} /></Routes>
   </MemoryRouter>,
 );
 
@@ -175,6 +175,33 @@ describe('SiteView', () => {
     expect(screen.getByTestId('where')).toHaveTextContent('/sites/pond');
     await screen.findByText(/Nobody online has this site/);
     expect(store.load).toHaveBeenLastCalledWith('pond');
+  });
+
+  it('turns the pages of a site from the bar and from links in it', async () => {
+    const own = site(1);
+    own.content.pages = [{ path: 'about', title: 'About us', html: '<p>About</p>' }, { path: 'team', title: 'Team', html: '<p>Team</p>' }];
+    store.held = own;
+    store.load.mockResolvedValue({ status: 'ok', site: own, offline: false } satisfies LoadResult);
+    visit(`garden~${'a'.repeat(16)}/about`);
+    const frame = await screen.findByTitle('About us') as HTMLIFrameElement;
+    expect(screen.getByRole('heading', { name: 'About us' })).toBeInTheDocument();
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(10_000);
+    try {
+      fireEvent(window, new MessageEvent('message', { source: frame.contentWindow, data: { type: SITE_LINK, href: './team#top' } }));
+    } finally { clock.mockRestore(); }
+    expect(await screen.findByTitle('Team')).toBeInTheDocument();
+    expect(screen.getByTestId('where')).toHaveTextContent(`/sites/garden~${'a'.repeat(16)}/team`);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Pages of this site' }), { target: { value: '' } });
+    expect(await screen.findByTitle('Garden 1')).toBeInTheDocument();
+    // Turning a page is not another visit.
+    expect(store.load).toHaveBeenCalledTimes(1);
+  });
+
+  it('says when a site has no such page', async () => {
+    store.held = site(1);
+    store.load.mockResolvedValue({ status: 'ok', site: site(1), offline: false } satisfies LoadResult);
+    visit(`garden~${'a'.repeat(16)}/nowhere`);
+    expect(await screen.findByText('This site has no page called nowhere')).toBeInTheDocument();
   });
 
   it('asks which site a shared short name means', async () => {
