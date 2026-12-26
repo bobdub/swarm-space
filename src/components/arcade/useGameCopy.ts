@@ -4,7 +4,7 @@ import { getCopy, getOwnGame, listReceipts, subscribeArcade, type Receipt } from
 import { CopyLink, type CopiedGame, type LinkState, type Wanted } from '@/lib/arcade/copyLink';
 import { ensureGuestIdentity } from '@/lib/preview/guestMode';
 
-export interface Playable { html: string; hash: string; title?: string; authorName?: string }
+export interface Playable { html: string; hash: string; title?: string; authorName?: string; /** Whose copy it is: null for one of a free game. */ owner: string | null }
 
 /** The copy of a game that this account can play here: its own, one it bought or a free one. Null without one, undefined until read. */
 export function usePlayable(address: string, me: string | undefined): Playable | null | undefined {

@@ -164,6 +164,8 @@ function Listed({ game, me, member, playNow = false, onBack }: { game: ArcadeGam
   if (editing) return <GameForm game={game} onDone={() => setEditing(false)} onCancel={() => setEditing(false)} onRemoved={onBack} />;
 
   const outdated = !!playable && !!copied && playable.hash !== copied.copy.hash;
+  /** Has it from when it was free: that copy stays, and a version that is for sale has to be bought. */
+  const upgrade = sale && outdated && playable.owner === null;
   const busy = !!state && state.step !== 'here' && state.step !== 'stopped';
   return (
     <>
@@ -180,12 +182,13 @@ function Listed({ game, me, member, playNow = false, onBack }: { game: ArcadeGam
         {free && !playable && !own && !state && (
           <p className="text-xs text-foreground/60">Playing fetches the game from {author} or anybody else who has it. They see your account and your network address, as with any peer.</p>
         )}
-        {outdated && !own && !busy && (
+        {upgrade && <p className="text-sm">You have this game from when it was free, and can go on playing that. The new version is for sale.</p>}
+        {outdated && !upgrade && !own && !busy && (
           <p className="flex flex-wrap items-center gap-2 text-sm">
             {author} has changed this game. <Button type="button" size="sm" variant="secondary" onClick={() => begin({ want: 'copy' })}>Get the new version</Button>
           </p>
         )}
-        {sale && !playable && !own && copied && (member
+        {sale && (upgrade || !playable) && !own && copied && (member
           ? <Buy game={copied} author={author} link={link} />
           : <p className="text-sm">Buying needs an account. <a className="text-primary underline-offset-4 hover:underline" href={guestSignupHref(`/arcade/${game.address}`)}>Create one</a></p>)}
         {state && <Progress state={state} author={author} wanted={link.wanted} paidWay={sale} onStop={() => { link.stop(); setPlaying(false); }} onAgain={() => begin({ want: 'copy' })} />}
