@@ -3778,6 +3778,12 @@ export class StandaloneSwarmMesh {
         try { conn.send(this.privateProjectMessage(project, userId)); } catch { return; }
         if (isOnProject(project, selfId) && isOnProject(project, userId)) await this.sendPrivateProjectBacklog(conn, project.id);
       }
+      // Deleted while they were away: nothing is left of it here but that they were on it.
+      for (const id of projectsDeleted(selfId)) {
+        if (ownDevice || !revoked.has(id)) continue;
+        const farewell = { id, owner: selfId, members: [selfId], settings: { visibility: 'private' }, meta: { updatedAt: new Date().toISOString() } };
+        try { conn.send(this.privateProjectMessage(farewell, userId)); } catch { return; }
+      }
     } catch (err) {
       console.warn('[SwarmMesh] sendPrivateProjectsToPeer failed', err);
     }
@@ -3913,6 +3919,7 @@ export class StandaloneSwarmMesh {
       // Its guests may be linked only to this device: a last copy without them, as `deleteProject` sends.
       const guests = projectMembers(project).filter((member) => member !== selfId);
       const updatedAt = new Date(Math.max(Date.now(), projectUpdatedAt(project) + 1)).toISOString();
+      for (const guest of guests) noteGuestRevoked(selfId, id, guest);
       this.sendPrivateProject({ ...project, members: [selfId], meta: { ...(project.meta as object), updatedAt } }, guests);
       await this.deleteProjectFromDB(id);
       await this.deletePrivateProjectContent(id);
@@ -3928,7 +3935,10 @@ export class StandaloneSwarmMesh {
       if (!project) continue;
       if (msg.byChoice === true) {
         const updatedAt = new Date(Math.max(at, projectUpdatedAt(project) + 1)).toISOString();
-        await this.writeProjectToDB({ ...project, members: projectMembers(project).filter((m) => m !== selfId), meta: { ...(project.meta as object), updatedAt } });
+        const without = { ...project, members: projectMembers(project).filter((m) => m !== selfId), meta: { ...(project.meta as object), updatedAt } };
+        await this.writeProjectToDB(without);
+        // Its owner may be linked only to this device.
+        this.sendPrivateProject(without);
         continue;
       }
       await this.deleteProjectFromDB(id);
