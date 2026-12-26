@@ -89,4 +89,18 @@ describe('SWARM links during a Brain meeting', () => {
     expect(click.defaultPrevented).toBe(false);
     expect(screen.getByTestId('where').textContent).toBe('/brain');
   });
+
+  it("opens a path from Swarm Browser's address bar in the running app", () => {
+    renderApp(<div>brain</div>);
+    const open = (detail: string) => {
+      const event = new CustomEvent('swarm:open', { cancelable: true, detail });
+      act(() => { window.dispatchEvent(event); });
+      return event.defaultPrevented;
+    };
+    expect(open('/sites/garden?a=1')).toBe(true);
+    expect(screen.getByTestId('where').textContent).toBe('/sites/garden?a=1');
+    expect(screen.getByTestId('meeting').textContent).toBe('alive');
+    expect(open('https://example.com/')).toBe(false);
+    expect(screen.getByTestId('where').textContent).toBe('/sites/garden?a=1');
+  });
 });

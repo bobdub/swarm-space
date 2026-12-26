@@ -9,6 +9,10 @@
  *     sync dock keeps the call going on the page you land on.
  *   • External http(s) links always open separately, in a new tab.
  *
+ * Swarm Browser's address bar (desktop/src/browserWindow.cjs) arrives here too,
+ * as a cancelable `swarm:open` event carrying a path. Cancelling it says the
+ * router took it; otherwise the shell loads the page afresh.
+ *
  * Modified clicks (ctrl/cmd/shift/alt, middle button), `download` links and
  * anchors marked `data-swarm-native` are left to the browser.
  */
@@ -41,8 +45,19 @@ export function SwarmLinkInterceptor(): null {
         window.open(anchor.href, '_blank', 'noopener,noreferrer');
       }
     };
+    const onOpen = (event: Event) => {
+      const path = resolveSwarmPath((event as CustomEvent<unknown>).detail as string);
+      if (path === null) return;
+      event.preventDefault();
+      const { pathname, search, hash } = window.location;
+      navigate(path, { replace: path === `${pathname}${search}${hash}` });
+    };
     document.addEventListener('click', onClick);
-    return () => document.removeEventListener('click', onClick);
+    window.addEventListener('swarm:open', onOpen);
+    return () => {
+      document.removeEventListener('click', onClick);
+      window.removeEventListener('swarm:open', onOpen);
+    };
   }, [navigate]);
 
   return null;
