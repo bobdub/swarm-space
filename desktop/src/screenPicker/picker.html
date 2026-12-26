@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; base-uri 'none'; form-action 'none'"
+    />
+    <title>Share your screen</title>
+    <link rel="stylesheet" href="picker.css" />
+    <script src="picker.js" defer></script>
+  </head>
+  <body>
+    <form id="form">
+      <header>
+        <h1>Choose what to share</h1>
+        <p>People in the call will see what you pick.</p>
+      </header>
+      <main id="lists"></main>
+      <footer>
+        <label id="sound-row" hidden>
+          <input type="checkbox" id="sound" />
+          <span>Share sound <small>(everything playing on this computer)</small></span>
+        </label>
+        <div class="buttons">
+          <button type="button" id="cancel">Cancel</button>
+          <button type="submit" id="share" disabled>Share</button>
+        </div>
+      </footer>
+    </form>
+  </body>
+</html>

@@ -88,6 +88,7 @@ export default function Index() {
           <Link to="/privacy" className="hover:text-foreground transition-colors">Privacy</Link>
           <Link to="/about-network" className="hover:text-foreground transition-colors">About</Link>
           <Link to="/donate" className="hover:text-foreground transition-colors">Donate</Link>
+          <Link to="/download" className="hover:text-foreground transition-colors">Desktop app</Link>
           <a
             href="https://github.com/bobdub/swarm-space/"
             target="_blank"

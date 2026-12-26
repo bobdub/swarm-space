@@ -1,0 +1,140 @@
+:root {
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  background: #14161c;
+  color: #eceef4;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+form {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+header {
+  padding: 18px 20px 12px;
+}
+h1 {
+  margin: 0;
+  font-size: 18px;
+}
+p,
+small {
+  margin: 0;
+  color: #a5abba;
+  font-size: 13px;
+}
+main {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 20px 16px;
+}
+fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+  margin: 0 0 18px;
+  padding: 0;
+  border: 0;
+}
+legend {
+  padding: 0 0 8px;
+  color: #a5abba;
+  font-weight: 600;
+}
+.item {
+  display: block;
+  position: relative;
+  min-width: 0;
+  padding: 8px;
+  border: 2px solid #2a2e3a;
+  border-radius: 8px;
+  background: #1c1f28;
+  cursor: pointer;
+}
+.item:hover {
+  border-color: #4a5168;
+}
+.item:has(input:checked) {
+  border-color: #6d8dff;
+  background: #232a41;
+}
+.item:has(input:focus-visible) {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.item input {
+  position: absolute;
+  opacity: 0;
+}
+.preview {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  border-radius: 4px;
+  background: #0c0d11;
+  color: #a5abba;
+  font-size: 12px;
+  overflow: hidden;
+}
+.preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.name {
+  display: block;
+  margin-top: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px;
+  border-top: 1px solid #2a2e3a;
+}
+#sound-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.buttons {
+  display: flex;
+  gap: 10px;
+  margin-left: auto;
+}
+button {
+  padding: 8px 18px;
+  border: 1px solid #3a4052;
+  border-radius: 6px;
+  background: #232733;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+button:focus-visible,
+#sound:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+#share {
+  border-color: #6d8dff;
+  background: #6d8dff;
+  color: #0c0d11;
+  font-weight: 600;
+}
+#share:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
