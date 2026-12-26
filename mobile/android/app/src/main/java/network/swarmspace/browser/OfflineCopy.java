@@ -22,7 +22,6 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -39,7 +38,6 @@ final class OfflineCopy {
     private static final int DOWNLOADS_AT_ONCE = 6;
     private static final Pattern SAFE_NAME = Pattern.compile("[\\w@.() -]+(/[\\w@.() -]+)*");
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
-    private static final Pattern ASSET = Pattern.compile("(?:src|href)=\"/(assets/[^\"]+)\"");
 
     private static final Map<String, String> TYPES = Map.ofEntries(
         Map.entry("html", "text/html"),
@@ -68,6 +66,7 @@ final class OfflineCopy {
     }
 
     final int release;
+    private final String id;
     private final String list;
     private final Map<String, String> files;
     private final Folder folder;
@@ -76,21 +75,27 @@ final class OfflineCopy {
         try {
             JSONObject raw = new JSONObject(list);
             release = raw.getInt("release");
+            id = raw.getString("id");
             files = new HashMap<>();
-            JSONObject named = raw.getJSONObject("files");
-            for (Iterator<String> names = named.keys(); names.hasNext(); ) {
-                String name = names.next();
-                String hash = named.getString(name);
-                boolean safe = SAFE_NAME.matcher(name).matches() && !List.of(name.split("/")).contains("..") && SHA256.matcher(hash).matches();
-                if (!safe) throw new IOException("Unusable file list: " + name);
-                files.put(name, hash);
-            }
+            read(raw.getJSONObject("files"));
+            // Kept apart only for older apps, which would refuse the whole release over them.
+            if (raw.has("frames")) read(raw.getJSONObject("frames"));
         } catch (JSONException error) {
             throw new IOException("Unusable file list", error);
         }
         if (!files.containsKey("index.html")) throw new IOException("The file list has no page");
         this.list = list;
         this.folder = folder;
+    }
+
+    private void read(JSONObject named) throws IOException, JSONException {
+        for (Iterator<String> names = named.keys(); names.hasNext(); ) {
+            String name = names.next();
+            String hash = named.getString(name);
+            boolean safe = SAFE_NAME.matcher(name).matches() && !List.of(name.split("/")).contains("..") && SHA256.matcher(hash).matches();
+            if (!safe) throw new IOException("Unusable file list: " + name);
+            files.put(name, hash);
+        }
     }
 
     private static OfflineCopy open(Folder folder) {
@@ -105,14 +110,17 @@ final class OfflineCopy {
         return (name) -> new FileInputStream(new File(dir, name));
     }
 
-    /** The newest complete copy, or null. */
-    static OfflineCopy newest(AssetManager assets, File savedDir) {
-        OfflineCopy best = open((name) -> assets.open(BUNDLED + "/" + name));
+    /** Every complete copy, newest first: the one that came with the app, and those saved since. */
+    static List<OfflineCopy> all(AssetManager assets, File savedDir) {
+        List<OfflineCopy> found = new ArrayList<>();
+        OfflineCopy bundled = open((name) -> assets.open(BUNDLED + "/" + name));
+        if (bundled != null) found.add(bundled);
         for (File dir : foldersIn(savedDir)) {
             OfflineCopy copy = dir.getName().endsWith(".part") ? null : open(in(dir));
-            if (copy != null && (best == null || copy.release > best.release)) best = copy;
+            if (copy != null) found.add(copy);
         }
-        return best;
+        found.sort((a, b) -> Integer.compare(b.release, a.release));
+        return found;
     }
 
     private static File[] foldersIn(File dir) {
@@ -120,14 +128,27 @@ final class OfflineCopy {
         return found == null ? new File[0] : found;
     }
 
-    /** Answers a path of the site as its host would. */
-    WebResourceResponse respond(String path) {
+    /**
+     * Answers a path of the site as its host would, from the newest copy. A page
+     * opened before an update still finds its files in the older ones.
+     */
+    static WebResourceResponse respond(List<OfflineCopy> copies, String path) {
         String name = path == null || path.isEmpty() ? "" : path.substring(1);
-        if (!files.containsKey(name)) {
-            // Pages such as /brain have no file: the app itself routes them.
-            if (name.matches("(?i).*\\.[a-z0-9]{2,5}")) return refusal(404, "Not Found");
-            name = "index.html";
+        for (OfflineCopy copy : copies) {
+            if (copy.files.containsKey(name)) return copy.send(name);
         }
+        // Pages such as /brain have no file: the app itself routes them.
+        if (name.matches("(?i).*\\.[a-z0-9]{2,5}")) return refusal(404, "Not Found");
+        return copies.get(0).send("index.html");
+    }
+
+    /** What the site's version.json says. */
+    WebResourceResponse version() {
+        byte[] json = ("{\"release\":" + release + ",\"id\":" + JSONObject.quote(id) + "}").getBytes(StandardCharsets.UTF_8);
+        return new WebResourceResponse("application/json", null, 200, "OK", Map.of("Cache-Control", "no-store"), new ByteArrayInputStream(json));
+    }
+
+    private WebResourceResponse send(String name) {
         String type = TYPES.get(name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT));
         if (type == null) type = "application/octet-stream";
         String charset = type.startsWith("text/") ? "utf-8" : null;
@@ -144,7 +165,11 @@ final class OfflineCopy {
 
     /** An empty answer, so that a request never goes on to the network. */
     static WebResourceResponse refusal(int status, String reason) {
-        return new WebResourceResponse("text/plain", "utf-8", status, reason, Map.of("Cache-Control", "no-store"), new ByteArrayInputStream(new byte[0]));
+        return empty(status, reason, Map.of("Cache-Control", "no-store"));
+    }
+
+    static WebResourceResponse empty(int status, String reason, Map<String, String> headers) {
+        return new WebResourceResponse("text/plain", "utf-8", status, reason, headers, new ByteArrayInputStream(new byte[0]));
     }
 
     /**
@@ -200,20 +225,8 @@ final class OfflineCopy {
             }
         }
         byte[] bytes = host.get(name);
-        if (name.equals("index.html")) checkPage(new String(bytes, StandardCharsets.UTF_8));
-        else if (!hash.equals(sha256(bytes))) throw new IOException(name + " is not the listed file");
+        if (!hash.equals(sha256(bytes))) throw new IOException(name + " is not the listed file");
         return bytes;
-    }
-
-    /** The host adds its badge to the page, so its hash differs; its scripts must still be this release's. */
-    private void checkPage(String html) throws IOException {
-        Matcher assets = ASSET.matcher(html);
-        int seen = 0;
-        while (assets.find()) {
-            if (!files.containsKey(assets.group(1))) throw new IOException("index.html belongs to another release");
-            seen++;
-        }
-        if (seen == 0) throw new IOException("index.html is not SWARM's page");
     }
 
     static byte[] readAll(InputStream from) throws IOException {

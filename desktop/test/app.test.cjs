@@ -104,8 +104,7 @@ test('a newer release is saved, keeping unchanged files and the copy it replaces
   assert.equal(current.list.release, 1)
 
   const two = site(2, { 'index.html': page('b.js'), 'assets/b.js': 'b', 'sounds/s.mp3': 's' })
-  // The host adds its own badge to the page it serves.
-  const live = host({ ...two.files, 'index.html': `${page('b.js')}<aside>badge</aside>` })
+  const live = host(two.files)
   await saveNewest({ origin: APP_ORIGIN, savedDir: saved, current, fetch: live.fetch })
   assert.equal(live.asked.includes('sounds/s.mp3'), false)
 
@@ -116,7 +115,7 @@ test('a newer release is saved, keeping unchanged files and the copy it replaces
   const three = site(3, { 'index.html': page('c.js'), 'assets/c.js': 'c' })
   await saveNewest({ origin: APP_ORIGIN, savedDir: saved, current: copy, fetch: host(three.files).fetch })
   // Release 2 may be in use right now; it goes with the update after this one.
-  assert.equal(await (await respond(copy, `${APP_ORIGIN}/assets/b.js`)).text(), 'b')
+  assert.equal(await (await respond([copy], `${APP_ORIGIN}/assets/b.js`)).text(), 'b')
   const four = site(4, { 'index.html': page('d.js'), 'assets/d.js': 'd' })
   await saveNewest({ origin: APP_ORIGIN, savedDir: saved, current: await newestCopy(bundled, saved), fetch: host(four.files).fetch })
   assert.deepEqual(fs.readdirSync(saved).sort(), ['3', '4'])
@@ -130,6 +129,7 @@ test('a damaged, mixed or missing release leaves the current copy alone', async 
   for (const files of [
     { ...two, 'assets/b.js': 'tampered' },
     { ...two, 'index.html': page('other.js') },
+    { ...two, 'index.html': `${page('b.js')}<aside>badge</aside>` },
     { ...two, 'offline-files.json': '<!doctype html>' }
   ]) {
     await assert.rejects(saveNewest({ origin: APP_ORIGIN, savedDir: saved, current, fetch: host(files).fetch }))
@@ -141,7 +141,7 @@ test('the copy answers like the host does', async (t) => {
   const { bundled, saved } = folders(t)
   write(bundled, site(1, { 'index.html': page('a.js'), 'assets/a.js': 'a' }).files)
   const copy = await newestCopy(bundled, saved)
-  const get = (p) => respond(copy, `${APP_ORIGIN}${p}`)
+  const get = (p) => respond([copy], `${APP_ORIGIN}${p}`)
   assert.match((await get('/assets/a.js')).headers.get('content-type'), /javascript/)
   assert.equal(await (await get('/brain?x=1')).text(), page('a.js'))
   assert.equal((await get('/assets/gone.js')).status, 404)

@@ -70,12 +70,13 @@ class SwarmWindow {
     this.connectToolbar()
     this.connectPage()
     this.connectWindow()
-    connection.watch(this.page)
     if (maximized && show) this.window.maximize()
     this.layout()
 
     this.window.loadFile(path.join(__dirname, 'toolbar/toolbar.html')).catch(() => {})
-    this.page.loadURL(url).catch(() => { /* connection.watch falls back */ })
+    connection.watch(this.page)
+      .then(() => this.page.loadURL(url))
+      .catch((error) => { if (!this.page.isDestroyed()) console.error('The page did not open:', error.message) })
     this.page.focus()
   }
 
@@ -90,7 +91,7 @@ class SwarmWindow {
    */
   goOutOfSight() {
     this.hiding = true
-    this.page.loadURL(`${APP_ORIGIN}/sites`).catch(() => { /* connection.watch falls back */ })
+    this.page.loadURL(`${APP_ORIGIN}/sites`).catch(() => {})
   }
 
   hide() {
@@ -143,7 +144,7 @@ class SwarmWindow {
       canGoForward: this.page.navigationHistory.canGoForward(),
       loading: this.page.isLoadingMainFrame(),
       atBottom: barAtBottom(),
-      note: this.note || (this.connection.offline ? 'Offline copy' : '')
+      note: this.note
     })
   }
 

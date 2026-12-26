@@ -33,7 +33,7 @@ async function main() {
   let allClosed = false
   app.on('window-all-closed', () => { allClosed = true })
   const open = async (page) => {
-    const swarm = new SwarmWindow({ watch() {}, offline: false }, `${APP_ORIGIN}${page}`)
+    const swarm = new SwarmWindow({ watch: async () => {} }, `${APP_ORIGIN}${page}`)
     await until(() => !swarm.page.isLoadingMainFrame() && swarm.page.getURL())
     return swarm
   }

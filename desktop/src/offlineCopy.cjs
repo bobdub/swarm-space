@@ -4,7 +4,7 @@ const { createHash } = require('node:crypto')
 const fs = require('node:fs/promises')
 const path = require('node:path')
 
-/** Written by build/offlineFiles.ts: { release, id, files: { path: sha256 } }. */
+/** Written by build/offlineFiles.ts: { release, id, files: { path: sha256 }, frames: { path: sha256 } }. */
 const LIST = 'offline-files.json'
 const DOWNLOADS_AT_ONCE = 6
 
@@ -31,9 +31,11 @@ const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
 function readList(raw) {
   if (!raw || !Number.isSafeInteger(raw.release) || typeof raw.id !== 'string') return null
   if (!raw.files || typeof raw.files !== 'object') return null
-  const safe = Object.entries(raw.files).every(([name, hash]) =>
+  // Kept apart only for older apps, which would refuse the whole release over them.
+  const files = { ...raw.files, ...raw.frames }
+  const safe = Object.entries(files).every(([name, hash]) =>
     /^[\w@.() -]+(\/[\w@.() -]+)*$/.test(name) && !name.split('/').includes('..') && /^[0-9a-f]{64}$/.test(hash))
-  return safe && raw.files['index.html'] ? raw : null
+  return safe && files['index.html'] ? { release: raw.release, id: raw.id, files } : null
 }
 
 async function openCopy(dir) {
@@ -45,26 +47,35 @@ async function openCopy(dir) {
   }
 }
 
-/** The newest complete copy: the one that came with the app, or one saved since. */
-async function newestCopy(bundledDir, savedDir) {
+/** Every complete copy, newest first: the one that came with the app, and those saved since. */
+async function copies(bundledDir, savedDir) {
   const names = await fs.readdir(savedDir).catch(() => [])
   const dirs = names.filter((name) => !name.endsWith('.part')).map((name) => path.join(savedDir, name))
-  const copies = (await Promise.all([bundledDir, ...dirs].map(openCopy))).filter(Boolean)
-  return copies.sort((a, b) => b.list.release - a.list.release)[0] ?? null
+  const found = (await Promise.all([bundledDir, ...dirs].map(openCopy))).filter(Boolean)
+  return found.sort((a, b) => b.list.release - a.list.release)
 }
 
-/** Answers a request for the app's own address from a copy, as its host would. */
-async function respond(copy, url) {
+async function newestCopy(bundledDir, savedDir) {
+  return (await copies(bundledDir, savedDir))[0] ?? null
+}
+
+/**
+ * Answers a request for the app's own address as its host would, from the newest copy.
+ * A page opened before an update still finds its files in the older ones.
+ */
+async function respond(copies, url) {
   let name
   try {
     name = decodeURIComponent(new URL(url).pathname).slice(1)
   } catch {
     return new Response('Bad address', { status: 400 })
   }
-  if (!Object.hasOwn(copy.list.files, name)) {
+  let copy = copies.find(({ list }) => Object.hasOwn(list.files, name))
+  if (!copy) {
     // Pages such as /brain have no file: the app itself routes them.
     if (/\.[a-z0-9]{2,5}$/i.test(name)) return new Response('Not found', { status: 404 })
     name = 'index.html'
+    copy = copies[0]
   }
   const type = TYPES[path.extname(name).toLowerCase()] ?? 'application/octet-stream'
   return new Response(await fs.readFile(path.join(copy.dir, name)), {
@@ -73,8 +84,8 @@ async function respond(copy, url) {
 }
 
 /**
- * Saves the release the host serves now, so offline use never falls back to an
- * old build that newer data on this device could be too new for. Unchanged
+ * Saves the release the host serves now, never an older one: newer data on this
+ * device could be too new for an old build. Unchanged
  * files are taken from `current`. Every file is checked against the list, and
  * the folder gets its final name only once complete. Returns the saved copy,
  * or null when there was nothing newer.
@@ -104,8 +115,7 @@ async function saveNewest({ origin, savedDir, current, fetch }) {
         : null
       const kept = old && sha256(old) === list.files[name]
       const bytes = kept ? old : await get(name)
-      if (name === 'index.html') checkPage(bytes.toString('utf8'), list)
-      else if (sha256(bytes) !== list.files[name]) throw new Error(`${name} is not the listed file`)
+      if (sha256(bytes) !== list.files[name]) throw new Error(`${name} is not the listed file`)
       await fs.writeFile(target, bytes)
     }
   }
@@ -129,12 +139,4 @@ async function saveNewest({ origin, savedDir, current, fetch }) {
   return { dir, list }
 }
 
-/** The host adds its badge to the page, so its hash differs; its scripts must still be this release's. */
-function checkPage(html, list) {
-  const scripts = [...html.matchAll(/(?:src|href)="\/(assets\/[^"]+)"/g)].map((m) => m[1])
-  if (!scripts.length || !scripts.every((name) => Object.hasOwn(list.files, name))) {
-    throw new Error('index.html belongs to another release')
-  }
-}
-
-module.exports = { newestCopy, respond, saveNewest, readList }
+module.exports = { copies, newestCopy, respond, saveNewest, readList }
