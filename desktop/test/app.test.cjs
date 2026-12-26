@@ -54,7 +54,9 @@ test('the address bar tells sites, app pages and the web apart', () => {
   assert.deepEqual(readAddress('https://swarm-space.network/brain#x'), { path: '/brain#x' })
   assert.deepEqual(readAddress('example.com/a'), { external: 'https://example.com/a' })
   assert.deepEqual(readAddress('http://example.com'), { external: 'http://example.com' })
-  for (const text of ['', 'two words', 'javascript:alert(1)', 'file:///etc/passwd', '../x']) assert.equal(readAddress(text), null, text)
+  assert.deepEqual(readAddress('bread & butter'), { path: '/sites?q=bread%20%26%20butter' })
+  assert.deepEqual(readAddress('Recipe: soup'), { path: '/sites?q=Recipe%3A%20soup' })
+  for (const text of ['', 'javascript:alert(1)', 'file:///etc/passwd', '../x']) assert.equal(readAddress(text), null, text)
   for (const typed of ['swarm://garden', 'swarm://home', 'swarm://home/brain?a=1#b']) {
     assert.equal(showAddress(APP_ORIGIN + readAddress(typed).path), typed)
   }

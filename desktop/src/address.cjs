@@ -41,6 +41,7 @@ function toAppUrl(url) {
 /**
  * What the address bar should do with what was typed: { path } for a page of
  * the app, { external } for the ordinary web, or null when it means nothing.
+ * Words that are no address look for members' sites.
  * `home/wallet` is a page of SWARM; `garden` or `swarm://garden` is a member's
  * site, which the app shows under /sites/.
  */
@@ -56,7 +57,9 @@ function readAddress(typed) {
   if (home) return { path: `/${home[1] ?? ''}` }
   if (/^[a-z0-9][a-z0-9~-]*$/i.test(address)) return { path: `/sites/${address.toLowerCase()}` }
   if (/^[^\s/]+\.[a-z]{2,}([/:?#]|$)/i.test(address) && parse(`https://${address}`)) return { external: `https://${address}` }
-  return null
+  // A colon with something straight after it is a link of a kind not opened here.
+  if (/^[a-z][a-z0-9+.-]*:\S|^[./\\]/i.test(text)) return null
+  return { path: `/sites?q=${encodeURIComponent(text)}` }
 }
 
 /** The other way round: what the address bar shows for a page of the app. */

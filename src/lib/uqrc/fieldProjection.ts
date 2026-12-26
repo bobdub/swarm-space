@@ -30,6 +30,17 @@ function scoreCandidate(snapshot: ReturnType<FieldEngine['cloneSnapshot']>, base
 }
 
 /**
+ * The curvature each text would add to the field, in order. Read-only: the
+ * field itself is never touched. Null while the engine hasn't warmed up.
+ */
+export function curvatureDeltas(texts: string[], engine: FieldEngine, amplitude: number = 0.3): number[] | null {
+  if (!engine.isWarmedUp()) return null;
+  const snapshot = engine.cloneSnapshot();
+  const baselineQ = engine.getQScore();
+  return texts.map((text) => scoreCandidate(snapshot, baselineQ, text, amplitude));
+}
+
+/**
  * Select the candidate whose injection produces the lowest curvature delta.
  * `getText` extracts the text representation from each candidate.
  * If the engine hasn't warmed up yet, returns null so callers fall back.

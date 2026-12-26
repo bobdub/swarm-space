@@ -206,6 +206,9 @@ export function openedBefore(sites: SiteListing[]): SiteListing | undefined {
   return opened.length === 1 ? opened[0] : undefined;
 }
 
+/** The hash of the page held here for a site, or undefined when there is none. */
+export const heldPage = (address: string): string | undefined => rows.get(address)?.copy?.hash;
+
 /** Every live site this device knows of, by anybody, whether or not the page is here. Newest first. */
 export async function listKnownSites(): Promise<SiteListing[]> {
   await hydrateSites();

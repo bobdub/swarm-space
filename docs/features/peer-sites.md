@@ -27,6 +27,28 @@ bring the site back.
 | Page | Asked for in 24 KB parts, from any peer that has it, and checked against the record |
 | Passing on | A peer passes a record on once it has the page, so an author can go offline |
 
+## Search
+
+`/sites`, which the + button in Swarm Browser opens, has the search at the top and Create
+New Page below it. `/sites?q=<words>` is a search, and so are words typed in the
+browser's address bar that aren't an address.
+
+Every peer passes on the sites it knows, so a search reads the copies already on the
+device: nothing typed is sent to anyone, and it works offline. A site is matched on its
+title, address and author, and on what its page says about itself: its `description`,
+`keywords`, `og:` and `twitter:` tags and its headings. A page without a description is
+known by its first words. A site whose page isn't here is matched on its title, address and author.
+
+The app's learning engine shapes the list, which shows the ten best:
+
+- Words it has learned belong together count as a weaker match, so `ocean` can find a page about tides.
+- Among sites that match about equally, the smoothest comes first: the one whose words
+  would add the least curvature to the engine's field. This is the rule Infinity picks
+  replies by. It says nothing about how true or good a page is, so it counts for a fifth
+  of the score and never lets a page in that the words didn't match.
+
+The engine is only read. Neither searches nor members' pages teach it.
+
 ## What stays on the device
 
 Your own sites and sites you opened stay and can be read offline. Pages held only to pass
@@ -49,4 +71,5 @@ marked as a saved copy.
 | Record, signature, address | `src/lib/sites/siteRecord.ts` |
 | Storage, publish, remove | `src/lib/sites/siteStore.ts` |
 | Peer sync, `loadSite` | `src/lib/sites/siteSync.ts` |
+| Search | `src/lib/sites/siteSearch.ts`, `src/components/sites/SiteSearch.tsx` |
 | Page at `/sites/:address` | `src/pages/SiteView.tsx` |

@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getCurrentUser } from "@/lib/auth";
 import { composeSiteDocument } from "@/lib/sites/siteDocument";
+import { parseSiteTarget } from "@/lib/sites/siteRecord";
 import { findSites, getSite, subscribeSites, type SwarmSite } from "@/lib/sites/siteStore";
 import { loadSite, type LoadResult } from "@/lib/sites/siteSync";
 
@@ -99,7 +100,7 @@ export default function SiteView() {
         <OpenSite site={view.site} offline={view.offline} newer={newer} onRefresh={() => void open()} />
       ) : (
         <main className="mx-auto w-full max-w-xl flex-1 overflow-y-auto px-4 py-8">
-          <Closed view={view} onRetry={() => { show({ status: "loading" }); void open(); }} />
+          <Closed view={view} name={parseSiteTarget(address)?.name} onRetry={() => { show({ status: "loading" }); void open(); }} />
         </main>
       )}
     </div>
@@ -140,7 +141,7 @@ function OpenSite({ site, offline, newer, onRefresh }: { site: SwarmSite; offlin
   );
 }
 
-function Closed({ view, onRetry }: { view: Exclude<View, { status: "ok" }>; onRetry: () => void }) {
+function Closed({ view, name, onRetry }: { view: Exclude<View, { status: "ok" }>; name?: string; onRetry: () => void }) {
   if (view.status === "loading") {
     return (
       <p role="status" className="flex items-center justify-center gap-2 py-12 text-muted-foreground">
@@ -172,8 +173,11 @@ function Closed({ view, onRetry }: { view: Exclude<View, { status: "ok" }>; onRe
     <Card className="space-y-3 p-5">
       <h1 className="text-lg font-semibold">{title}</h1>
       <p className="text-sm text-muted-foreground">{text}</p>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         {(view.status === "missing" || view.status === "failed") && <Button size="sm" onClick={onRetry}>Try again</Button>}
+        {view.status === "missing" && name && (
+          <Button asChild size="sm" variant="outline"><Link to={`/sites?q=${encodeURIComponent(name.replace(/-/g, " "))}`}>Search for it</Link></Button>
+        )}
         <Button asChild size="sm" variant="outline"><Link to="/sites">All sites</Link></Button>
       </div>
     </Card>
