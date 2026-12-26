@@ -2,7 +2,8 @@
 
 A desktop app for Windows and Linux, in `desktop/`. It is built on
 [Electron](https://www.electronjs.org) (open source, on Chromium), because SWARM
-needs a full WebRTC engine. People get it from `/download`.
+needs a full WebRTC engine. People get it from `/download`. The Android app is in
+`mobile/` ([swarm-browser-android.md](swarm-browser-android.md)).
 
 ## What it does
 

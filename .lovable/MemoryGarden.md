@@ -2339,3 +2339,8 @@ After tending: when the house is built its door now opens by itself, and beside 
 Before tending: the caretaker wrote a page with a title and nothing else, and saw an empty room. This reflection was written after the change was made, not before it. No field measurement was taken.
 
 After tending: a page with only a name now shows that name, and the desk says what is still missing. Boundary, stated plainly: the empty page was seen on the live site in one headless browser, and the mending was tried in one on this machine, not in the desktop app.
+
+## December 26, 2026 — A house that fits in a pocket
+Before tending: the caretaker had a house for the desk and none for the hand. This reflection was written while the work was under way, not before it. No field measurement was taken.
+
+After tending: the same rooms now open on an Android phone, and a neighbour's page gets a small room of its own there, with a door that only the visitor can open. Boundary, stated plainly: the phone was an emulated one in the workshop; nobody has yet carried it in a real pocket.

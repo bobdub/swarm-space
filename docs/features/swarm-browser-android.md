@@ -1,0 +1,57 @@
+# Swarm Browser for Android
+
+An app for Android 9 and later, in `mobile/`, built with
+[Capacitor](https://capacitorjs.com) around Android's own web view. People get the
+`.apk` from `/download`; it is not in the Play Store.
+
+## What it does
+
+- Opens SWARM (`https://swarm-space.lovable.app`) full size, without an address bar.
+- Runs the live site, so ordinary releases need no new `.apk`. When the site can't be
+  reached, `Connection.java` and `OfflineCopy.java` answer the same address from a copy
+  on the phone, by the rules of the desktop app ([swarm-browser.md](swarm-browser.md)).
+  On mobile data that copy is renewed at most once a day.
+- Asks for the camera and microphone when a member turns them on (`AppChrome.java`, over
+  Capacitor's own). Embedded pages never get them.
+- Saves files the page makes, such as backups, where the member chooses
+  (`assets/swarm/page.js` and `SwarmFiles.java`), because a web view can't.
+- Opens SWARM links shared to it, moving through the app's router so that calls go on.
+  Every other link opens in the person's browser.
+
+## What it doesn't do
+
+- Share the screen: Android's web view has no way to.
+- Keep the microphone on while the app is in the background: Android silences it.
+- Update itself. A new `.apk` is installed over the old one and keeps the account.
+  Removing the app removes the account stored in it.
+
+## Members' sites
+
+Other people's pages are hostile until shown otherwise. A frame inside the app's page
+would share its process, and a page could still open a WebRTC connection. So
+`SiteFrame` shows a button instead, and the site opens in `SiteActivity`:
+
+- a process and data folder of its own (`:site`), ended when the site is closed;
+- a sandboxed origin under `SITE_POLICY`, with no storage and no bridge to the app;
+- every request refused, connections sent to a proxy that isn't there, and WebRTC taken
+  away in every frame before the site's scripts run;
+- every permission, dialog, file and way to another address refused.
+
+A site stuck in a loop hangs only itself, and the bar above it still closes it. Where the
+web view is too old for these protections no site is shown. Keep the policy in
+`SiteActivity.java` equal to `SITE_POLICY`.
+
+## Building
+
+`npx vite build` in the repo root, then in `mobile/` (Node 24): `npm ci`, `npm run sync`,
+and in `mobile/android`: `./gradlew assembleDebug`. `./gradlew connectedDebugAndroidTest`
+runs `AppTest.java` on a connected phone or emulator: offline start, a call with camera
+and microphone, saving a file, links, and hostile sites.
+
+`.github/workflows/android.yml` does this on an emulated phone when `mobile/` changes, and
+on `main` puts `Swarm-Browser.apk` on the release `swarm-browser`. Raise `version` in
+`mobile/package.json` with each change: Android installs only a higher one.
+
+The `.apk` is signed with the key in the repository secret `ANDROID_SIGNING_KEY` (a PKCS12
+file in base64). Android accepts an update only from the same key. If it is lost, members
+have to remove the app, and the account in it, before installing a new one.

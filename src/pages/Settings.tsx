@@ -956,7 +956,7 @@ const Settings = () => {
                 { icon: Sparkles, label: "Neural Network Paper", desc: "Technical architecture of the mesh intelligence layer", path: "/neural-network" },
                 { icon: Activity, label: "Neural Map", desc: "Live check of the synapse map and self-tuning peer weights", path: "/neural" },
                 { icon: Box, label: "Virtual Hub & Builder", desc: "How to walk and build inside 3D project rooms", path: "/about-network#virtual-hub" },
-                { icon: Download, label: "Get Swarm Browser", desc: "Swarm Space as an app for Windows and Linux", path: "/download" },
+                { icon: Download, label: "Get Swarm Browser", desc: "Swarm Space as an app for Windows, Linux and Android", path: "/download" },
                 { icon: Server, label: "Personal Servers", desc: "Bring your own encrypted storage to the network", path: "/personal-server-guide" },
                 { icon: BookOpen, label: "Native SWARM Wallet Guide", desc: "Custom MintMe deposits, pending sync, cold keys & withdrawals", path: "/cold-wallet-guide" },
                 { icon: Wrench, label: "Storage Diagnostics & Backup", desc: "Inspect local storage, restore lost tokens, export/import backups", path: "/storage-diagnostics" },
