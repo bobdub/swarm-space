@@ -42,7 +42,8 @@ function BrainSyncBinding({ roomId }: { roomId: string }) {
         micOn={micOn}
         toggleMute={onMicButton}
         isSharingScreen={call.isSharing}
-        stopScreenShare={call.stopSharing}
+        choosingScreen={call.choosingScreen}
+        toggleScreenShare={() => void call.toggleScreen()}
       />
       <AvWindow people={call.people} />
     </>

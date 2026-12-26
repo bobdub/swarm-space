@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Pencil, Plus } from 'lucide-react';
+import { Pencil } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ActiveHotBoxShares } from '@/components/hotbox/ActiveHotBoxShares';
+import { NewestPages } from '@/components/sites/NewestPages';
+import { SearchTop } from '@/components/sites/SearchTop';
 import { SiteMenu } from '@/components/sites/SiteMenu';
 import { liftBlock } from '@/components/sites/liftBlock';
-import { SiteResults, SiteSearchBox } from '@/components/sites/SiteSearch';
-import { SiteStatus } from '@/components/sites/SiteStatus';
+import { SiteLink, SiteResults } from '@/components/sites/SiteSearch';
 import { TopNavigationBar } from '@/components/TopNavigationBar';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
@@ -23,7 +24,7 @@ async function readLists(): Promise<Lists> {
   return { mine: mine.map(listed), pinned, kept: kept.map(listed).filter((site) => !site.pinned), blocks: listBlocks() };
 }
 
-/** `/sites`: search, a new page, the sites you published, and the ones this device keeps, pins and blocks. `?q=` is a search. */
+/** `/sites`: a new tab's search and newest pages inside the app, then the sites you published, and the ones this device keeps, pins and blocks. `?q=` is a search. */
 export default function Sites() {
   const { user } = useAuth();
   const account = user?.id;
@@ -49,20 +50,15 @@ export default function Sites() {
   return (
     <div className="min-h-screen">
       <TopNavigationBar />
-      <main className="mx-auto w-full max-w-3xl space-y-8 px-3 pb-24 pt-4">
-        <header>
-          <h1 className="text-lg font-semibold tracking-tight">Sites</h1>
-          <p className="text-sm text-foreground/70">Pages made by members and passed from peer to peer.</p>
-        </header>
-        <SiteSearchBox key={query} query={query} onSearch={(q) => setParams(q ? { q } : {})} />
-        {query && <SiteResults query={query} />}
-        <section aria-labelledby="create-page" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-dashed border-border p-4">
-          <div>
-            <h2 id="create-page" className="text-sm font-medium">Create New Page</h2>
-            <p className="text-sm text-foreground/70">Write your own page, see it live and share it with the swarm.</p>
-          </div>
-          <Button asChild className="gap-1"><Link to="/sites/edit?new"><Plus className="h-4 w-4" /> Create page</Link></Button>
-        </section>
+      <main className="mx-auto w-full max-w-2xl space-y-6 px-4 pb-24 pt-2 sm:pt-4">
+        <SearchTop
+          title="Sites"
+          hint="Search pages made by members and passed from peer to peer."
+          label="Search members' sites"
+          query={query}
+          onSearch={(words) => { if (words !== query) setParams(words ? { q: words } : {}); }}
+        />
+        {query ? <SiteResults query={query} /> : <NewestPages />}
         {!query && failed && <p role="alert" className="text-sm text-destructive">Sites can't be read from this device right now. Reload the page to try again.</p>}
         {!query && canUseMemberFeatures(user) && (
           <ActiveHotBoxShares
@@ -107,12 +103,8 @@ function SiteList({ heading, sites, empty, more, editable }: SiteListProps) {
       {!sites.length ? <p className="text-sm text-foreground/60">{empty}</p> : (
         <ul className="divide-y divide-border rounded-md border border-border">
           {sites.map((site) => (
-            <li key={site.address} className="flex items-center gap-2 p-3">
-              <Link to={`/sites/${site.address}`} className="min-w-0 flex-1 hover:underline">
-                <span className="block truncate text-sm font-medium">{site.title}</span>
-                <span className="block truncate text-xs text-foreground/60">swarm://{site.address}</span>
-                <SiteStatus address={site.address} />
-              </Link>
+            <li key={site.address} className="flex items-center gap-2 pr-3">
+              <SiteLink site={site} className="min-w-0 flex-1" />
               {editable && (
                 <Button asChild size="sm" variant="ghost" className="gap-1">
                   <Link to={`/sites/edit/${site.address}`} aria-label={`Edit ${site.title}`}><Pencil className="h-4 w-4" /> Edit</Link>

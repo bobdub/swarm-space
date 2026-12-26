@@ -7,7 +7,7 @@ A classic meeting room next to the Brain: video, screen sharing and chat, with n
 - **Start:** open `/meetings` (Apps → Create a Meeting Room in the menu), name a room and press Start meeting. Copy invite link gives `/meetings/<room name>/<host peer id>`. Older `/chat/…` links open the same rooms.
 - **Join:** the link opens for anyone, signed in or not. It calls the host at once and shows a name field with Join with mic and Join without mic. A guest gets the app's ordinary guest identity.
 - **In the room:** Mic, Video and Share each ask the browser for permission only when pressed. A shared screen fills the stage with the sharer's camera in its bottom-right corner.
-- **Other pages:** the call goes on wherever you go in the app, and in every tab of Swarm Browser. A small bar at the top right, under the wifi, has the way back, your mic and camera, and Leave. In the room, the arrow beside the title goes back to the app. Entering the Brain, a Roleplay game or a live room ends the meeting, because a person is only ever in one call. So does a reload.
+- **Other pages:** the call goes on wherever you go in the app, and in every tab of Swarm Browser. A small bar at the top right, under the wifi, has the way back, your mic, camera and screen share, and Leave. In the room, the arrow beside the title goes back to the app. Entering the Brain, a Roleplay game or a live room ends the meeting, because a person is only ever in one call. So does a reload.
 - **Host:** in People, Mute closes someone's microphone for everyone until the host presses Let speak. With "People I mute can unmute themselves" on, a mute is only a request. Remove ends their call and keeps them out of this room until the host presses Let back in.
 
 ## How it works
@@ -32,4 +32,4 @@ A mute is applied twice: the muted device closes its own microphone (`setHostMut
 - A removed person who clears their browser data, or uses another device under a new name, cannot be recognised.
 - The host must be online for a newcomer to get in. People already inside stay connected without the host.
 - Every person sends video to every other, so large meetings depend on each person's upload speed.
-- Phones generally cannot share their screen; the browser decides.
+- Phones generally cannot share their screen; the browser decides. The small bar leaves the button out there.
