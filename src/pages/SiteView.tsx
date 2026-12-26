@@ -18,6 +18,8 @@ import { liftBlock } from "@/components/sites/liftBlock";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useSiteMedia } from "@/hooks/useSiteMedia";
+import { arcadePath } from "@/lib/arcade/arcadePath";
+import { readListing } from "@/lib/arcade/gameListing";
 import { getCurrentUser } from "@/lib/auth";
 import { hostOf } from "@/lib/hosted/hostedPage";
 import { markSiteView } from "@/lib/sites/openLiveSite";
@@ -102,8 +104,9 @@ export default function SiteView() {
     // It may have changed while it was being read.
     void followOpen().catch(() => { /* asked again on the next change */ });
     // The full address is the one to copy and share: a short name may belong to several people.
-    if (result.status === "ok" && result.site.address !== address) navigate(`/sites/${result.site.address}${suffix}`, { replace: true });
-  }, [address, suffix, navigate, show, followOpen]);
+    if (result.status === "ok" && !page && readListing(result.site.content)) navigate(arcadePath(result.site.address), { replace: true });
+    else if (result.status === "ok" && result.site.address !== address) navigate(`/sites/${result.site.address}${suffix}`, { replace: true });
+  }, [address, page, suffix, navigate, show, followOpen]);
 
   useEffect(() => {
     // Already open: only the address was written out in full.

@@ -21,6 +21,7 @@ import {
 } from '@/lib/pub/pubScreenLocal';
 import { useSkipsHeavyMedia } from '@/lib/brain/builderRenderModeStore';
 import { LOUNGE, LOUNGE_WALL_H } from '@/lib/pub/pubLounge';
+import { ARCADE, isUpstairs, setUpstairs } from '@/lib/pub/pubArcade';
 import { newSyncMemory, nextSyncAction, startLooksBlocked } from '@/lib/pub/pubScreenSync';
 import { YT, YouTubePlayer, youtubeErrorText, youtubePlayerSrc } from '@/lib/pub/youtubePlayer';
 
@@ -80,13 +81,14 @@ export function LoungePresenceProbe() {
     else local.copy(camera.position);
     ref.current.worldToLocal(local);
     // Starts near the top of the stairs, with slack going back down.
-    const floor = getPubScreenLocal().inside ? -1.2 : -0.4;
+    const floor = isUpstairs() ? -1.2 : -0.4;
     const r = -local.x;
-    setInsideLounge(r > LOUNGE.west - 0.5 && r < LOUNGE.east + 0.5
-      && local.z > LOUNGE.south - 0.5 && local.z < LOUNGE.north + 0.5
-      && local.y > floor && local.y < LOUNGE_WALL_H);
+    const upstairs = local.z > LOUNGE.south - 0.5 && local.z < LOUNGE.north + 0.5 && local.y > floor && local.y < LOUNGE_WALL_H;
+    // The film stops in the arcade next door, past the wall between them.
+    setInsideLounge(upstairs && r > 0 && r < LOUNGE.east + 0.5);
+    setUpstairs(upstairs && r > ARCADE.west - 0.5 && r < LOUNGE.east + 0.5);
   });
-  useEffect(() => () => setInsideLounge(false), []);
+  useEffect(() => () => { setInsideLounge(false); setUpstairs(false); }, []);
   return <group ref={ref} />;
 }
 

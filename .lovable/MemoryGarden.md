@@ -2417,6 +2417,11 @@ Before tending: a gardener who came by another gate was handed a visitor's badge
 
 After tending: the gate looks in the old book, asks before it copies a name across, and no longer hands out a badge while it is still looking. Boundary, stated plainly: a book kept at another address can't be read from here, and there the Recovery Link is the only way.
 
+## December 26, 2026 — A room of small lit windows
+Before tending: a maker could show a game to a neighbour, but there was no room for games to stand in, and no way to be paid for one. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: beside the room with the screen stands another, where a bee hurries through the comb and empty cabinets wait for their makers. A game can be given, or handed over for a coin or a word passed in private. Boundary, stated plainly: the maker's own lamp must be lit for a sale to go through, and whoever holds a copy could copy it again.
+
 ## December 26, 2026 — A signpost on the small gate
 Before tending: visitors with a phone came in by a gate without a sign, and could not say where in the garden they stood or ask for a neighbour's by name. This reflection was written during the work, not before it. No field measurement was taken.
 
