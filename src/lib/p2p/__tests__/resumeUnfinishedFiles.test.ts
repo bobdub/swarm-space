@@ -5,21 +5,21 @@ import { APP_DB_NAME } from "../../blockchain/network";
 
 type Any = Record<string, any>;
 
-async function resetDb(): Promise<void> {
-  await new Promise<void>((resolve) => {
-    const req = indexedDB.deleteDatabase(APP_DB_NAME);
-    req.onsuccess = req.onerror = () => resolve();
-  });
-  await new Promise<void>((resolve) => {
-    const req = indexedDB.open(APP_DB_NAME, 1);
+/** Empties the stores in place: deleting the database would wait on any connection still open. */
+async function resetDb(size = 2 * 1_048_576): Promise<void> {
+  const stores = ["manifests", "chunks", "personalServerSync"];
+  await new Promise<void>((resolve, reject) => {
+    const req = indexedDB.open(APP_DB_NAME);
     req.onupgradeneeded = () => {
       req.result.createObjectStore("manifests", { keyPath: "fileId" });
       req.result.createObjectStore("chunks", { keyPath: "ref" });
       req.result.createObjectStore("personalServerSync", { keyPath: "id" });
     };
+    req.onerror = () => reject(req.error);
     req.onsuccess = () => {
-      const tx = req.result.transaction("manifests", "readwrite");
-      tx.objectStore("manifests").put({ fileId: "file", chunks: ["c1", "c2"], size: 2 * 1_048_576, fileKey: "k" });
+      const tx = req.result.transaction(stores, "readwrite");
+      for (const name of stores) tx.objectStore(name).clear();
+      tx.objectStore("manifests").put({ fileId: "file", chunks: ["c1", "c2"], size, fileKey: "k" });
       tx.oncomplete = () => { req.result.close(); resolve(); };
     };
   });
@@ -113,9 +113,33 @@ describe("unfinished files are taken up again", () => {
 
   it("keeps a piece that arrives after the ask timed out, and nothing it didn't ask for", async () => {
     const { mesh, file } = makeMesh();
-    mesh.lateChunkAsks.set("slow", "c1");
+    mesh.lateChunkAsks.set("slow", { chunkRef: "c1", manifestId: "file" });
     mesh.resolveAssetRequest({ type: "chunk-response", requestId: "stranger", found: true, chunk: { ref: "c2" }, from: "x" });
     mesh.resolveAssetRequest({ type: "chunk-response", requestId: "slow", found: true, chunk: { ref: "c1" }, from: "x" });
     await vi.waitFor(async () => expect((await file()).receivedChunks).toBe(1));
+  });
+
+  it("finishes the file and tells the page when the last piece is a late one", async () => {
+    const { mesh, connect } = makeMesh();
+    connect("slow", ["c1"]);
+    await mesh.resumeUnfinishedFiles();
+    const updated = vi.fn();
+    window.addEventListener("p2p-posts-updated", updated);
+    mesh.lateChunkAsks.set("late", { chunkRef: "c2", manifestId: "file" });
+    mesh.resolveAssetRequest({ type: "chunk-response", requestId: "late", found: true, chunk: { ref: "c2" }, from: "slow" });
+    await vi.waitFor(() => expect(mesh.fileSeeders.get("file")?.has(mesh.peerId)).toBe(true));
+    await vi.waitFor(() => expect(updated).toHaveBeenCalled());
+    window.removeEventListener("p2p-posts-updated", updated);
+  });
+
+  it("does not call a small file with a missing piece finished", async () => {
+    await resetDb(1_048_576); // one megabyte in two pieces
+    const { mesh, connect, file } = makeMesh();
+    connect("half", ["c1"]);
+    await mesh.resumeUnfinishedFiles();
+    expect((await file()).percent).toBe(50);
+    connect("holder", ["c2"]);
+    await mesh.resumeUnfinishedFiles();
+    expect((await file()).percent).toBe(100);
   });
 });

@@ -585,8 +585,8 @@ export class StandaloneSwarmMesh {
   private pendingAssetQueue = new Map<string, string | undefined>();
   /** File → peer → when that peer last failed to serve it (this session). */
   private assetAskedAt = new Map<string, Map<string, number>>();
-  /** Chunk asks that timed out (request id → chunk ref), so a slow answer still counts. */
-  private lateChunkAsks = new Map<string, string>();
+  /** Chunk asks that timed out by request id, so a slow answer still counts. */
+  private lateChunkAsks = new Map<string, { chunkRef: string; manifestId: string }>();
   private resumingFiles = false;
   private lastResumeScanAt = 0;
   private lastResumePeers = new Set<string>();
@@ -5729,7 +5729,7 @@ export class StandaloneSwarmMesh {
         const total = fileSize > 0 ? Math.max(1, Math.ceil(fileSize / 1_048_576)) : chunkRefs.length;
         // Scale received count proportionally if DB refs use different chunk size
         const scaledReceived = chunkRefs.length > 0 && chunkRefs.length !== total
-          ? Math.min(total, Math.round((received / chunkRefs.length) * total))
+          ? Math.floor((received / chunkRefs.length) * total)
           : received;
         results.push({
           fileId,
@@ -5738,8 +5738,8 @@ export class StandaloneSwarmMesh {
           totalChunks: total,
           receivedChunks: scaledReceived,
           size: fileSize,
-          // Rounded down, so a file with one piece missing never reads as finished.
-          percent: total > 0 ? Math.floor((scaledReceived / total) * 100) : 100,
+          // From the real pieces and rounded down, so a file missing one never reads as finished.
+          percent: chunkRefs.length > 0 ? Math.floor((received / chunkRefs.length) * 100) : total > 0 ? 0 : 100,
           retrying: this.assetRetryTimers.has(fileId),
           transferState: this.getAssetPullState(fileId),
           waitingFor: onServer.has(fileId) ? 'on-server'
@@ -6744,11 +6744,7 @@ export class StandaloneSwarmMesh {
         if (getFlushedAssets().has(fileId) || this.peersWorthAsking(fileId).length === 0) continue;
         const result = await this.ensureManifestAndChunks(fileId);
         changed = result.changed || changed;
-        if (result.complete) {
-          this.clearAssetRetry(fileId);
-          clearRetryExhausted(fileId);
-          this.announceSeeding(fileId);
-        }
+        if (result.complete) this.finishAssetPull(fileId);
         void this.emitTransferProgress(fileId);
       }
       if (changed) this.notifySoon('p2p-posts-updated');
@@ -6757,6 +6753,14 @@ export class StandaloneSwarmMesh {
     } finally {
       this.resumingFiles = false;
     }
+  }
+
+  /** Every piece is here: stop retrying and let others fetch the file from us. */
+  private finishAssetPull(manifestId: string): void {
+    this.assetAskedAt.delete(manifestId);
+    this.clearAssetRetry(manifestId);
+    clearRetryExhausted(manifestId);
+    this.announceSeeding(manifestId);
   }
 
   /** Remember which of the peers just asked couldn't serve the file. */
@@ -6776,11 +6780,11 @@ export class StandaloneSwarmMesh {
    * the ask waits. Keep the late piece instead of asking for it forever.
    */
   private async keepLateChunk(message: Record<string, unknown>, requestId: string): Promise<void> {
-    const chunkRef = this.lateChunkAsks.get(requestId);
-    if (!chunkRef) return;
+    const ask = this.lateChunkAsks.get(requestId);
+    if (!ask) return;
     this.lateChunkAsks.delete(requestId);
     const chunk = message.chunk as StoredChunkLike | undefined;
-    if (message.found !== true || chunk?.ref !== chunkRef) return;
+    if (message.found !== true || chunk?.ref !== ask.chunkRef) return;
     try {
       if (!(await this.saveChunkToDB(chunk))) return;
     } catch { return; }
@@ -6789,6 +6793,12 @@ export class StandaloneSwarmMesh {
     const from = typeof message.from === 'string' ? message.from : '';
     for (const asked of this.assetAskedAt.values()) asked.delete(from);
     this.lastResumeScanAt = 0;
+
+    // The pull has already ended, so what it does for a finished file is done here.
+    const file = (await this.getFileTransferList()).find((f) => f.fileId === ask.manifestId);
+    if (file?.percent === 100) this.finishAssetPull(ask.manifestId);
+    void this.emitTransferProgress(ask.manifestId);
+    this.notifySoon('p2p-posts-updated');
   }
 
   private createAssetRequestId(): string {
@@ -6828,7 +6838,8 @@ export class StandaloneSwarmMesh {
   private async sendAssetRequest(
     peerId: string,
     payload: Record<string, unknown>,
-    expectedType: PendingAssetRequest['expectedType']
+    expectedType: PendingAssetRequest['expectedType'],
+    chunkOf?: string,
   ): Promise<Record<string, unknown> | null> {
     const conn = this.connections.get(peerId);
     if (!conn || conn.open !== true) {
@@ -6846,8 +6857,8 @@ export class StandaloneSwarmMesh {
           return;
         }
         this.pendingAssetRequests.delete(requestId);
-        if (typeof payload.chunkRef === 'string') {
-          this.lateChunkAsks.set(requestId, payload.chunkRef);
+        if (chunkOf && typeof payload.chunkRef === 'string') {
+          this.lateChunkAsks.set(requestId, { chunkRef: payload.chunkRef, manifestId: chunkOf });
           setTimeout(() => this.lateChunkAsks.delete(requestId), LATE_CHUNK_GRACE_MS);
         }
         learn(false);
@@ -7031,13 +7042,14 @@ export class StandaloneSwarmMesh {
     return null;
   }
 
-  private async requestChunkFromPeers(chunkRef: string, sourcePeerId?: string): Promise<StoredChunkLike | null> {
+  private async requestChunkFromPeers(chunkRef: string, manifestId: string, sourcePeerId?: string): Promise<StoredChunkLike | null> {
     const candidates = this.getAssetCandidatePeers(sourcePeerId);
     for (const peerId of candidates) {
       const response = await this.sendAssetRequest(
         peerId,
         { type: 'chunk-request', chunkRef },
         'chunk-response',
+        manifestId,
       );
 
       if (!response || response.found !== true) {
@@ -7160,7 +7172,7 @@ export class StandaloneSwarmMesh {
         continue;
       }
 
-      const fetchedChunk = await this.requestChunkFromPeers(chunkRef, sourcePeerId);
+      const fetchedChunk = await this.requestChunkFromPeers(chunkRef, manifestId, sourcePeerId);
       if (!fetchedChunk) {
         complete = false;
         // Files are pulled one at a time, so a file nobody can serve right
@@ -7217,9 +7229,7 @@ export class StandaloneSwarmMesh {
       changed = result.changed || changed;
 
       if (result.complete) {
-        this.clearAssetRetry(manifestId);
-        clearRetryExhausted(manifestId);
-        this.announceSeeding(manifestId);
+        this.finishAssetPull(manifestId);
       } else {
         this.scheduleAssetRetry(manifestId, sourcePeerId);
       }
