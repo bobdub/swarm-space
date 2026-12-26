@@ -231,8 +231,8 @@ class SwarmWindow {
   }
 
   /**
-   * Only one running page has the peers, so a meeting or a second game could
-   * never connect while a game goes on in another tab. However it was reached, the member picks one.
+   * Only one running page has the peers, so a meeting, a world or a second game
+   * could never connect while a game goes on in another tab. However it was reached, the member picks one.
    */
   async oneRoom(running) {
     const other = this.pages.find((each) => each !== running && this.isKept(each))
@@ -241,7 +241,7 @@ class SwarmWindow {
     const { response } = await dialog.showMessageBox(this.window, {
       type: 'question',
       message: `Leave "${pageTitle(other.tab.path)}"?`,
-      detail: 'You can be in one game or meeting at a time. Entering this one ends the game in your other tab.',
+      detail: 'Only one of your tabs can be with other members at a time. Entering this page ends the game in your other tab.',
       buttons: ['Leave it', 'Stay in it'],
       defaultId: 1,
       cancelId: 1

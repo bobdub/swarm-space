@@ -51,7 +51,7 @@ export function useMeetingCallState(): MeetingCall | null {
   return useSyncExternalStore(subscribe, getMeetingCall, getMeetingCall);
 }
 
-/** Pages with a call of their own: the Brain and its preview, a project's universe and Roleplay. */
+/** Pages with a call of their own: the Brain and its preview, a project's universe and Roleplay. Swarm Browser's needsPeers (desktop/src/address.cjs) has them too. */
 export function hasOwnCall(pathname: string): boolean {
   return /^\/(brain|brain-dev|roleplay)(\/|$)|^\/projects\/[^/]+\/hub(\/|$)/.test(pathname);
 }

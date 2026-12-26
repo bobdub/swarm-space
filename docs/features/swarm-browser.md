@@ -30,7 +30,7 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
 - **A meeting goes on by itself** in a small bar while other tabs are used ([meetings.md](meetings.md)).
 - **A Roleplay game keeps its tab's page**, because leaving it would end the game
   (`isRoom` in `address.cjs`). The other tabs then share a second page, which has no peers of its own until
-  the game's tab closes or moves on. A meeting or a second game could not connect
+  the game's tab closes or moves on. A meeting, the Brain or a second game could not connect
   (`needsPeers`), so entering one asks which to stay in. Windows (Ctrl/Cmd+N) are separate running pages, as before.
 - **The panel** beside the page has bookmarks (Ctrl/Cmd+D, or the star), history (Ctrl+H, Cmd+Y on a
   Mac) and downloads (Ctrl/Cmd+J). A download can be shown in its folder but not opened from here,

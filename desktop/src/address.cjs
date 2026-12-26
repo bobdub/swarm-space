@@ -109,9 +109,9 @@ function isRoom(appPath) {
   return /^\/roleplay(?![^/?#])/.test(appPath)
 }
 
-/** Places that are nothing without peers, which one running page has at a time. */
+/** Games, meetings and worlds: they need the peers, which one running page has at a time. The same pages as in hasOwnCall (src/lib/meeting/meetingCall.ts), and meetings. */
 function needsPeers(appPath) {
-  return isRoom(appPath) || /^\/meetings\/[^/?#]+\/[^/?#]/.test(appPath)
+  return isRoom(appPath) || /^\/(brain|brain-dev|projects\/[^/?#]+\/hub)(?![^/?#])|^\/meetings\/[^/?#]+\/[^/?#]/.test(appPath)
 }
 
 /** Links that may be handed to the system: the web, mail and phone, never other programs. */
