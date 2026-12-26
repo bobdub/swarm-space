@@ -187,6 +187,14 @@ describe("block reward is the only issuance", () => {
     const ripe = miner.getMinedRewards("me");
     expect(ripe).toMatchObject({ blocks: 1, net: 23.75, maturing: 0 });
     expect(miner.getSpendableBalance("me")).toBe(ripe.net);
+    // Another address, and a switch to a chain without our block, never reuse these totals.
+    expect(miner.getMinedRewards("other")).toMatchObject({ blocks: 20, net: 950 });
+    expect(miner.getMinedRewards("me")).toEqual(ripe);
+    const rival = new SwarmChain();
+    await rival.whenReady();
+    for (let i = 0; i < 22; i++) await rival.minePendingTransactions("other", undefined, { allowEmpty: true });
+    await miner.replaceChain(rival.getChain());
+    expect(miner.getMinedRewards("me")).toEqual({ blocks: 0, net: 0, maturing: 0, pool: 0, last: null });
   }, 60_000);
 
   it("rejects a peer block stamped after the cutoff that carries a self-issued mint", async () => {
