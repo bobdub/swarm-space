@@ -61,6 +61,8 @@ export const CONTROL_GROUPS: ControlGroup[] = [
       { does: 'Put it back', keys: ['Esc'], also: 'or the cross', touch: 'Tap the cross' },
       { does: 'Hang a picture', also: 'Choose Hang in the Lab, pick the picture in the Lab tab, then click a wall you own, inside or out', touch: 'Choose Hang in the Lab, pick the picture in the Lab tab, then tap a wall you own, inside or out' },
       { does: 'Raise a ghost building', also: 'Press and hold its prompt', touch: 'Press and hold its prompt' },
+      { does: 'Move, decorate or delete a building', also: 'Click it, then choose. Cancel leaves it as it is', touch: 'Tap it, then choose. Cancel leaves it as it is' },
+      { does: 'Put back a deleted building', also: 'Under Deleted buildings, on this tab, for 30 days', touch: 'Under Deleted buildings, on this tab, for 30 days' },
       {
         does: 'Claim free land',
         also: 'Take the Boundary Marker from Tools, then press and hold a grid block. It shows the price, and works on the Moon and the planets too',
