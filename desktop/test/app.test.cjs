@@ -49,7 +49,6 @@ test('only the one app address counts as the app', () => {
 test('the address bar tells sites, app pages and the web apart', () => {
   assert.deepEqual(readAddress(' Garden '), { path: '/sites/garden' })
   assert.deepEqual(readAddress('swarm://garden~ab12'), { path: '/sites/garden~ab12' })
-  assert.deepEqual(readAddress('swarm://Garden~ab12/about/'), { path: '/sites/garden~ab12/about' })
   assert.deepEqual(readAddress('home'), { path: '/' })
   assert.deepEqual(readAddress('swarm://home/wallet?tab=1'), { path: '/wallet?tab=1' })
   assert.deepEqual(readAddress('https://swarm-space.network/brain#x'), { path: '/brain#x' })
@@ -58,8 +57,7 @@ test('the address bar tells sites, app pages and the web apart', () => {
   assert.deepEqual(readAddress('bread & butter'), { path: '/sites?q=bread%20%26%20butter' })
   assert.deepEqual(readAddress('Recipe: soup'), { path: '/sites?q=Recipe%3A%20soup' })
   for (const text of ['', 'javascript:alert(1)', 'file:///etc/passwd', '../x']) assert.equal(readAddress(text), null, text)
-  assert.equal(showAddress(`${APP_ORIGIN}/sites/edit/garden`), 'swarm://home/sites/edit/garden')
-  for (const typed of ['swarm://garden', 'swarm://garden/about', 'swarm://home', 'swarm://home/brain?a=1#b']) {
+  for (const typed of ['swarm://garden', 'swarm://home', 'swarm://home/brain?a=1#b']) {
     assert.equal(showAddress(APP_ORIGIN + readAddress(typed).path), typed)
   }
 })

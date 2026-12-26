@@ -43,7 +43,7 @@ function toAppUrl(url) {
  * the app, { external } for the ordinary web, or null when it means nothing.
  * Words that are no address look for members' sites.
  * `home/wallet` is a page of SWARM; `garden` or `swarm://garden` is a member's
- * site, which the app shows under /sites/. `garden/about` is another page of it.
+ * site, which the app shows under /sites/.
  */
 function readAddress(typed) {
   const text = typed.trim()
@@ -55,7 +55,7 @@ function readAddress(typed) {
   const address = text.replace(/^swarm:\/*/i, '')
   const home = /^home(?:\/(.*))?$/i.exec(address)
   if (home) return { path: `/${home[1] ?? ''}` }
-  if (/^[a-z0-9][a-z0-9~-]*(\/[a-z0-9-]+)?\/?$/i.test(address)) return { path: `/sites/${address.toLowerCase().replace(/\/$/, '')}` }
+  if (/^[a-z0-9][a-z0-9~-]*$/i.test(address)) return { path: `/sites/${address.toLowerCase()}` }
   if (/^[^\s/]+\.[a-z]{2,}([/:?#]|$)/i.test(address) && parse(`https://${address}`)) return { external: `https://${address}` }
   // A colon with something straight after it is a link of a kind not opened here.
   if (/^[a-z][a-z0-9+.-]*:\S|^[./\\]/i.test(text)) return null
@@ -67,7 +67,7 @@ function showAddress(url) {
   const page = toAppUrl(url)
   if (!page) return ''
   const { pathname, search, hash } = new URL(page)
-  const site = /^\/sites\/([^/]+|(?!edit\/)[^/]+\/[^/]+)$/.exec(pathname)
+  const site = /^\/sites\/([^/]+)$/.exec(pathname)
   if (site) return `swarm://${site[1]}`
   return pathname === '/' && !search && !hash ? 'swarm://home' : `swarm://home${pathname}${search}${hash}`
 }
