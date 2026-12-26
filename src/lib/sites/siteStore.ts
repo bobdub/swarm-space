@@ -207,8 +207,8 @@ async function reload(address: string): Promise<void> {
   }
   // Only the tab that is connected can fetch what was just opened or pinned in another.
   if (address === PINS) {
-    const before = pinnedByAnyone;
-    await readPins();
+    // In turn, so that a page isn't let go of here just as it is pinned there.
+    const before = await inTurn(async () => { const held = pinnedByAnyone; await readPins(); return held; });
     notify();
     if ([...pinnedByAnyone].some((pinned) => !before.has(pinned) && (!rows.has(pinned) || lacksAnything(pinned)))) askPeers?.();
     return;
@@ -715,10 +715,12 @@ export function lacksPage(address: string): boolean {
   return !!row && !row.head.removed && (row.copy?.hash !== row.head.hash || cut.has(address));
 }
 
-/** Addresses whose newest page is worth fetching without being asked. */
+/** Addresses whose newest page is worth fetching without being asked. A pin asks, even one from a tab that had yet to hear the page was let go of. */
 export async function wantedPages(): Promise<string[]> {
   await hydrateSites();
-  return [...rows.values()].filter((row) => lacksPage(row.address) && row.dropped !== row.head.hash).map((row) => row.address);
+  return [...rows.values()]
+    .filter((row) => lacksPage(row.address) && (row.dropped !== row.head.hash || pinnedByAnyone.has(row.address)))
+    .map((row) => row.address);
 }
 
 /** Every site whose newest page is not here, those let go of included, with the size of that page. */

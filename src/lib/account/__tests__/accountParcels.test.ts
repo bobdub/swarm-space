@@ -108,6 +108,22 @@ describe('an account carried by other peers', () => {
     expect([...laptop.words]).toEqual(['bucket']);
   });
 
+  it('renews one that has not changed before others would let go of it', async () => {
+    const net = network();
+    const phone = net.browser('phone', 'bob');
+    phone.words.add('bucket');
+    await net.run();
+    for (let week = 0; week < 6; week++) { net.later(PARCEL_LIMITS.keptMs / 4); await net.run(); }
+    net.browser('ann', 'ann');
+    net.link('phone', 'ann');
+    await net.run();
+    net.cut();
+    const laptop = net.browser('laptop', 'bob');
+    net.link('ann', 'laptop');
+    await net.run();
+    expect([...laptop.words]).toEqual(['bucket']);
+  });
+
   it('hands over the rest when all of it is too much', async () => {
     const store = memoryStore('d');
     const parcels = new AccountParcels({ send: async () => true, onMessage: () => () => undefined, getConnectedPeerIds: () => [], provenUserId: () => undefined }, {

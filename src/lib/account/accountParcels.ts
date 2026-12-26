@@ -299,7 +299,9 @@ export class AccountParcels {
     if (held && !leave && this.now() - held.at < SEAL_GAP_MS && this.now() >= held.at) { this.lookAt = held.at + SEAL_GAP_MS; return; }
     let state = await this.deps.state(me);
     const print = await printOf(this.deps.steady?.(state) ?? state);
-    if (held?.print === print || this.refused === print) return;
+    // Unchanged, it is sealed again well before others let go of it for its age.
+    const fresh = !!held && this.now() - held.at < PARCEL_LIMITS.keptMs / 4;
+    if ((fresh && held.print === print) || this.refused === print) return;
     const at = Math.max(this.now(), (held?.at ?? 0) + 1);
     let parcel = await this.seal(me, device, at, state);
     for (const lighten of this.deps.lighter ?? []) {

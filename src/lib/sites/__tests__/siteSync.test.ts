@@ -81,12 +81,12 @@ const publish = async (d: Awaited<ReturnType<typeof device>>, address: string, c
 };
 
 /** Devices of one name are then tabs of one browser. */
-function connectTabs() {
+function connectTabs(lost: (data: unknown) => boolean = () => false) {
   const tabs = new Set<{ onmessage: ((event: { data: unknown }) => void) | null; name: string }>();
   vi.stubGlobal('BroadcastChannel', class {
     onmessage: ((event: { data: unknown }) => void) | null = null;
     constructor(readonly name: string) { tabs.add(this); }
-    postMessage(data: unknown) { for (const tab of tabs) if (tab !== this && tab.name === this.name) setTimeout(() => tab.onmessage?.({ data }), 0); }
+    postMessage(data: unknown) { if (lost(data)) return; for (const tab of tabs) if (tab !== this && tab.name === this.name) setTimeout(() => tab.onmessage?.({ data }), 0); }
     close() { tabs.delete(this); }
   });
 }
@@ -541,6 +541,22 @@ describe('signed sites on the mesh', () => {
     expect(await connected.getSite(address)).toBeNull();
     await other.pinSite(address);
     await settled(() => other.getSite(address));
+  });
+
+  it('come when pinned in a tab that has yet to hear the page was let go of', async () => {
+    connectTabs((data) => data !== 'pins');
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const connected = await device(net, 'bob', null);
+    net.link('alice', 'bob');
+    const { address } = await publish(alice, 'garden', page('Garden'));
+    await settled(() => connected.getSite(address));
+    const other = await device(new Net(), 'bob', null);
+    connected.storeLimits.passingBytes = 10;
+    await publish(alice, 'meadow', page('Meadow'));
+    await settled(async () => !(await connected.getSite(address)));
+    await other.pinSite(address);
+    await settled(() => connected.getSite(address));
   });
 
   it('lift a block on an author who then publishes from this very device', async () => {
