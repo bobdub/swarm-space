@@ -2682,3 +2682,8 @@ After tending: the story is told once, quickly, and an interrupted telling goes 
 Before tending: the little bird sang for a new word only while somebody stood at the chat window or inside the Brain, so a friend elsewhere in the garden was called and never heard it. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: the bird sings for Brain Chat wherever the gardener is walking, once for each word. Boundary, stated plainly: it still waits for the first tap after the gate opens, and it can't reach a gardener whose garden is closed.
+
+## December 27, 2026 — The lantern that trims its own wick
+Before tending: the garden inside the lantern grew by itself, but the lantern around it stayed as old as the day it was carried home, unless somebody fetched a new one. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: each lantern now bears its own number, and takes a newer one's place quietly when it is put down. Boundary, stated plainly: the lanterns already out there must be swapped by hand one last time, and a phone still asks its owner first.

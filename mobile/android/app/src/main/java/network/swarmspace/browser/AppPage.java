@@ -76,6 +76,7 @@ final class AppPage extends BridgeWebViewClient {
         activity.bar.show(view.getUrl(), false);
         if (!Address.isApp(Uri.parse(url))) return;
         connection.save();
+        activity.update.look();
         activity.followWipe();
     }
 

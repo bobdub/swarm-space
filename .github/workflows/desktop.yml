@@ -5,17 +5,22 @@ name: Swarm Browser
 # change. It runs only when the desktop app itself changes: installed apps get
 # new releases of the site from app-release.yml. Run it by hand to refresh the
 # copy of the site inside the installer.
+#
+# Every build has a version of its own (scripts/app-version.mjs), and installed apps
+# move on to it by themselves, by the list signed at the end (desktop/src/appUpdate.cjs).
 on:
   pull_request:
     branches: [main]
     paths:
       - 'desktop/**'
       - '.github/workflows/desktop.yml'
+      - 'scripts/app-*'
   push:
     branches: [main]
     paths:
       - 'desktop/**'
       - '.github/workflows/desktop.yml'
+      - 'scripts/app-*'
   workflow_dispatch:
 
 permissions:
@@ -40,7 +45,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: key
-        run: echo "key=desktop-passed-${{ hashFiles('desktop/**', '.github/workflows/desktop.yml') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=desktop-passed-${{ hashFiles('desktop/**', '.github/workflows/desktop.yml', 'scripts/app-*') }}" >> "$GITHUB_OUTPUT"
       - id: mark
         if: github.event_name == 'pull_request'
         uses: actions/cache/restore@v4
@@ -88,6 +93,9 @@ jobs:
       - name: Install the desktop app
         working-directory: desktop
         run: npm ci
+
+      - name: Give this build its version
+        run: node scripts/app-version.mjs desktop ${{ github.run_number }}
 
       - name: Test the desktop app
         working-directory: desktop
@@ -149,6 +157,14 @@ jobs:
           ./scripts/install-by-hand.ps1 -Installer dist/Swarm-Browser-Setup.exe -Pictures pictures/first
           ./scripts/install-by-hand.ps1 -Installer dist/Swarm-Browser-Setup.exe -Pictures pictures/again -Away
 
+      # Over the app that was just installed by hand, while it is open.
+      - name: Update by itself (Windows)
+        if: runner.os == 'Windows'
+        working-directory: desktop
+        timeout-minutes: 10
+        shell: pwsh
+        run: ./scripts/update-by-itself.ps1 -Installer dist/Swarm-Browser-Setup.exe -Portable dist/Swarm-Browser-Portable.exe
+
       - name: Keep the pictures (Windows)
         if: always() && runner.os == 'Windows'
         uses: actions/upload-artifact@v4
@@ -184,6 +200,7 @@ jobs:
             desktop/dist/Swarm-Browser-Portable.exe
             desktop/dist/Swarm-Browser.AppImage
             desktop/dist/Swarm-Browser.deb
+            desktop/package.json
           if-no-files-found: error
           compression-level: 0
 
@@ -214,11 +231,34 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      # No packages are installed in this job, because the signing key is used in it.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/app-release.mjs
+            scripts/app-sign.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - uses: actions/download-artifact@v4
         with:
           pattern: swarm-browser-*
-          path: files
+          path: built
           merge-multiple: true
+
+      - name: Put the files together
+        run: |
+          mkdir files
+          mv built/dist/Swarm-Browser* files/
+          echo "VERSION=$(node -p 'require("./built/package.json").version')" >> "$GITHUB_ENV"
+
+      - name: Sign the list for installed apps
+        env:
+          KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+        run: |
+          node scripts/app-release.mjs describe desktop "$VERSION" list.json files/Swarm-Browser*
+          cat list.json
+          bash scripts/app-sign.sh list.json files/swarm-browser-desktop.json
 
       - name: Checksums
         working-directory: files
@@ -251,9 +291,11 @@ jobs:
 
           **Swarm-Browser.apk:** open it on the phone. Android asks whether your browser may install apps, because this one is not from the Play Store. Allow it, then choose **Install**.
 
+          Swarm Browser updates itself after that. The .deb asks for your password first, and an Android phone asks you to agree.
+
           SHA256SUMS.txt lets you check that a download is complete and unchanged.
           NOTES
-          printf '\nBuilt from commit %s.\n' "$GITHUB_SHA" >> notes.md
+          printf '\nVersion %s for computers, built from commit %s.\n' "$VERSION" "$GITHUB_SHA" >> notes.md
 
       # The tag stays where it was first made; the notes name the exact commit.
       - name: Create or update the release
@@ -266,3 +308,5 @@ jobs:
           gh release upload swarm-browser --clobber \
             files/Swarm-Browser-Setup.exe files/Swarm-Browser-Portable.exe \
             files/Swarm-Browser.AppImage files/Swarm-Browser.deb files/SHA256SUMS.txt
+          # Last, so that no app reads a list whose files are not there yet.
+          gh release upload swarm-browser --clobber files/swarm-browser-desktop.json

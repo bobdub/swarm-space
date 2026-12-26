@@ -44,6 +44,15 @@
         </LinearLayout>
 
         <ImageButton
+            android:id="@+id/bar_update"
+            android:layout_width="40dp"
+            android:layout_height="48dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/update_now"
+            android:src="@drawable/ic_bar_update"
+            android:visibility="gone" />
+
+        <ImageButton
             android:id="@+id/bar_new_tab"
             android:layout_width="40dp"
             android:layout_height="48dp"

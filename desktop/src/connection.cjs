@@ -22,14 +22,18 @@ const HOST_WAIT_MS = 15_000
  * it, and lose their CORS checks, cookies rules, redirects and streaming.
  */
 class Connection {
-  constructor(session, { bundledDir, savedDir }) {
+  constructor(session, { bundledDir, savedDir, version }) {
     this.session = session
     this.bundledDir = bundledDir
     this.savedDir = savedDir
+    /** The app's own. The page tells members of an app without one that it can't update itself (src/lib/app/oldApp.ts). */
+    this.version = version
     this.copies = []
     /** The page came from a host, so files this device doesn't know are that page's. */
     this.hosted = false
     this.saving = null
+    /** Told the file list of a release that was saved. */
+    this.onSaved = () => {}
   }
 
   /** Newest first. Read again for each page, so a refresh moves on to a release saved meanwhile. */
@@ -48,7 +52,7 @@ class Connection {
     const found = isPage || isVersion || !this.copies.length ? await this.look() : this.copies
     if (isVersion && found.length && !this.hosted) {
       const { release, id } = found[0].list
-      return Response.json({ release, id }, { headers: { 'cache-control': 'no-store' } })
+      return Response.json({ release, id, app: this.version }, { headers: { 'cache-control': 'no-store' } })
     }
     const name = fileFor(pathname)
     if (!name) return new Response('Bad address', { status: 400 })
@@ -107,7 +111,9 @@ class Connection {
           savedDir: this.savedDir,
           current
         })
-        if (saved) console.log(`The saved copy is now release ${saved.list.release}`)
+        if (!saved) return
+        console.log(`The saved copy is now release ${saved.list.release}`)
+        this.onSaved(saved.list)
       } catch (error) {
         console.warn('The saved copy was not updated:', error.message)
       } finally {

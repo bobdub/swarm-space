@@ -3,6 +3,8 @@ package network.swarmspace.browser;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.webkit.WebView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -22,6 +24,10 @@ public class MainActivity extends BridgeActivity {
     Connection connection;
     BrowserBar bar;
     BrowserTabs tabs;
+    AppUpdate update;
+    /** An app that is left open looks for new versions this often. */
+    private static final long LOOK_MS = 3 * 60 * 60 * 1000L;
+    private final Handler clock = new Handler(Looper.getMainLooper());
     /** The start before this one only moved the account, so its link has not been opened yet. */
     private static final String MOVING = "moving";
     private boolean startedAgain;
@@ -61,11 +67,12 @@ public class MainActivity extends BridgeActivity {
             return;
         }
         config = home.config();
-        connection = new Connection(this);
+        connection = new Connection(this, this::tellRelease);
         // Before the page is made, so that it never leaves the window while running.
         Library library = new Library(this);
         tabs = new BrowserTabs(this, library);
         bar = new BrowserBar(this, tabs, library);
+        update = new AppUpdate(this);
         super.load();
 
         WebView page = bridge.getWebView();
@@ -80,6 +87,7 @@ public class MainActivity extends BridgeActivity {
         // Capacitor has already asked for the home page, but without the script above.
         // Android starts a screen it ended again with the link it once had.
         tabs.start(startedAgain ? null : pathFrom(getIntent()));
+        clock.postDelayed(this::lookAgain, LOOK_MS);
         // Otherwise a phone with a keyboard would start in the address bar.
         page.requestFocus();
 
@@ -91,6 +99,26 @@ public class MainActivity extends BridgeActivity {
                 if (!tabs.step(-1)) moveTaskToBack(true);
             }
         });
+    }
+
+    private void lookAgain() {
+        connection.save();
+        update.look();
+        clock.postDelayed(this::lookAgain, LOOK_MS);
+    }
+
+    /** Tells the page about a newer release of the site, which it then offers to move on to (appVersion.ts). */
+    private void tellRelease(String stamp) {
+        runOnUiThread(() -> {
+            if (isDestroyed() || bridge == null) return;
+            bridge.getWebView().evaluateJavascript("dispatchEvent(new CustomEvent('swarm:release', { detail: " + stamp + " })), 0", null);
+        });
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (update != null) update.resumed();
     }
 
     private String script(String name) {
@@ -172,6 +200,8 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onDestroy() {
         super.onDestroy();
+        clock.removeCallbacksAndMessages(null);
+        if (update != null) update.close();
         if (move != null) move.stop();
         if (connection != null) connection.close();
         if (tabs != null) tabs.end();

@@ -4,7 +4,9 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeTrue;
 
 import android.app.Activity;
 import android.app.Instrumentation;
@@ -796,5 +798,42 @@ public class AppTest {
         });
         thread.setDaemon(true);
         thread.start();
+    }
+
+    @Test
+    public void onlyANewerVersionOfThisAppIsTaken() throws Exception {
+        String hash = "a".repeat(64);
+        String list = "{\"app\":\"android\",\"version\":\"1.8.100\",\"files\":{\"Swarm-Browser.apk\":\"" + hash + "\"}}";
+        assertEquals(new AppUpdate.Newest("1.8.100", hash), AppUpdate.read(list, "1.8.99"));
+        assertEquals(null, AppUpdate.read(list, "1.8.100"));
+        assertEquals(null, AppUpdate.read(list, "2.0.1"));
+        for (String other : List.of(list.replace("android", "desktop"), list.replace("1.8.100", "1.9"), list.replace(hash, "x"), "{\"release\":9}", "oops")) {
+            assertThrows(other, IOException.class, () -> AppUpdate.read(other, "1.8.99"));
+        }
+    }
+
+    @Test
+    public void aNewVersionIsOfferedInTheBar() throws Exception {
+        untilOpen();
+        String own = AppUpdate.versionOf(app);
+        assertEquals("the page can tell that this app updates itself", own, run("return (await (await fetch('/version.json')).json()).app"));
+        // There is no such file, as if it had been damaged.
+        app.update.offer(new AppUpdate.Newest("99.0.0", "b".repeat(64)));
+        inBar("bar_update").click();
+        assertNotNull("it asks first", phone.wait(Until.findObject(By.text("Update to Swarm Browser 99.0.0?")), WAIT_MS));
+        SystemClock.sleep(1000);
+        picture("update");
+        shell("appops set " + app.getPackageName() + " REQUEST_INSTALL_PACKAGES allow");
+        phone.findObject(By.res("android", "button1")).click();
+        until("location.pathname === '/download'");
+    }
+
+    /** Ends this very process when it works, so android.yml runs it by itself and looks at the app afterwards. */
+    @Test
+    public void theAppReplacesItself() throws Exception {
+        assumeTrue(InstrumentationRegistry.getArguments().containsKey("replace"));
+        untilOpen();
+        app.update.install(new File(app.getPackageCodePath()));
+        SystemClock.sleep(WAIT_MS);
     }
 }

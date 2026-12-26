@@ -32,6 +32,7 @@ input.addEventListener('keydown', (event) => {
 })
 
 $('star').addEventListener('click', () => bar.send('star'))
+$('update').addEventListener('click', () => bar.send('update'))
 $('lists').addEventListener('click', () => bar.send('panel', panel ?? 'bookmarks'))
 $('closepanel').addEventListener('click', () => bar.send('panel', panel))
 $('clear').addEventListener('click', () => bar.send('clear'))
@@ -117,6 +118,8 @@ bar.onState((state) => {
   $('back').disabled = !state.canGoBack
   $('forward').disabled = !state.canGoForward
   $('note').textContent = state.note
+  $('update').hidden = !state.update
+  $('update').title = state.update ? `Swarm Browser ${state.update} is ready` : ''
   $('star').disabled = !state.canStar
   $('star').ariaPressed = String(state.starred)
   if (draw($('tabs'), state.tabs, drawTab)) document.querySelector('.tab[aria-selected=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })

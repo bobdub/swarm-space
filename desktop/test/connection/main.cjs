@@ -53,7 +53,7 @@ async function main() {
   const bundledDir = path.join(root, 'web')
   const savedDir = path.join(root, 'saved')
   write(bundledDir, 1)
-  const connection = new Connection(ses, { bundledDir, savedDir })
+  const connection = new Connection(ses, { bundledDir, savedDir, version: '1.12.98' })
   let saves = 0
   connection.save = async () => { saves++ }
 

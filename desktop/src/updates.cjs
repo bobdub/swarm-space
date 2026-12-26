@@ -55,15 +55,25 @@ class Updates {
     this.publicKey = publicKey
   }
 
-  async get(name) {
+  /** The answer for one published file, so that a large one need not be held whole. */
+  async ask(name) {
     const res = await this.fetch(`${this.address}/${name}`, { cache: 'no-store' })
     if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`)
-    return Buffer.from(await res.arrayBuffer())
+    return res
+  }
+
+  async get(name) {
+    return Buffer.from(await (await this.ask(name)).arrayBuffer())
+  }
+
+  /** The text of a signed list. Throws when it isn't ours. */
+  open(raw) {
+    return openSigned(raw.toString('utf8'), this.publicKey)
   }
 
   /** The newest release's file list, as signed text. */
   async list() {
-    return openSigned((await this.get(SIGNED_LIST)).toString('utf8'), this.publicKey)
+    return this.open(await this.get(SIGNED_LIST))
   }
 
   /** The files of a release that `names` are in, and maybe others beside them. */

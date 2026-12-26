@@ -36,6 +36,13 @@
     <string name="menu_whitepaper">Whitepaper</string>
     <string name="menu_newest">Get the newest version</string>
     <string name="menu_version">Swarm Browser %1$s</string>
+    <string name="bar_update">Update to Swarm Browser %1$s</string>
+    <string name="update_question">Update to Swarm Browser %1$s?</string>
+    <string name="update_about">The app closes for a moment, and a call or game you are in ends. Your account stays. Open Swarm Browser again when it is done.</string>
+    <string name="update_now">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_allow">Allow Swarm Browser to install its own updates, then come back.</string>
+    <string name="update_by_hand">The update did not work. Download it here instead.</string>
     <string name="move_needs_room">Swarm Browser needs %1$d MB free to move your account to its own place on this phone. Everything works as before until then.</string>
     <string name="copy_back">Go back to the account from before the move</string>
     <string name="copy_forward">Return to the moved account</string>

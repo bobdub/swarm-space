@@ -5,9 +5,10 @@
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { app, dialog, session } = require('electron')
+const { app, Notification, dialog, session } = require('electron')
 const { settle } = require('./origin.cjs')
 const { settleAddress } = require('./move/move.cjs')
+const { startAppUpdate } = require('./appUpdate.cjs')
 
 const SMOKE_TEST = process.argv.includes('--smoke-test')
 
@@ -17,8 +18,22 @@ if (SMOKE_TEST) app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 's
 // Embedded players and some hosts turn away browsers they don't know.
 app.userAgentFallback = app.userAgentFallback.replace(/ (swarm-browser|SwarmBrowser|Electron)\/\S+/g, '')
 
+/** As electron-builder names the shortcut (appId), or Windows shows no messages of ours. */
+if (process.platform === 'win32') app.setAppUserModelId('network.swarm-space.browser')
+
+/** Makes way for a new version that is here already. The installer opens the app again. */
+async function makesWay() {
+  const update = startAppUpdate(app, (url, init) => session.defaultSession.fetch(url, init))
+  if (!await update.finishWaiting()) return false
+  if (Notification.isSupported()) {
+    new Notification({ title: 'Swarm Browser is updating', body: `Version ${update.ready} opens in a moment.` }).show()
+  }
+  return true
+}
+
 async function start() {
   await app.whenReady()
+  if (!SMOKE_TEST && await makesWay()) return app.quit()
   // The move closes its own window before the app has one.
   const stay = () => {}
   app.on('window-all-closed', stay)

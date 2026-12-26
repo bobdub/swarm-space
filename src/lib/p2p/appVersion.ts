@@ -27,7 +27,9 @@
  *   of them. A host read that fails outright forgets the claim so a later
  *   one can retry. Claims that arrive while a read is in flight are
  *   answered together by the next read. There are no timers or time-based
- *   throttles: nothing is polled, every read follows a peer's announcement.
+ *   throttles: nothing is polled, every read follows an announcement.
+ *   Swarm Browser announces a release too, once it has saved it on the device
+ *   (`swarm:release`); it is checked like a peer's.
  * - A claim at or below a release the host has already shown is confirmed
  *   by that read, with no new request.
  * - A peer on a release this host has not deployed (another host, a
@@ -331,6 +333,10 @@ export function getAppVersionWatch(): AppVersionWatch {
       isCallActive,
       storage: typeof window === 'undefined' ? null : browserStorage(),
     });
+    const watch = shared;
+    if (typeof window !== 'undefined') {
+      window.addEventListener('swarm:release', (event) => watch.notePeerRelease((event as CustomEvent<unknown>).detail));
+    }
   }
   return shared;
 }

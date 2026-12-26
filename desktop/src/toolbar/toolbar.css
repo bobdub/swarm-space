@@ -39,6 +39,9 @@ input {
 #note:empty { display: none; }
 .when-loading, .loading .when-still { display: none; }
 .loading .when-loading { display: block; }
+#update { width: auto; height: 26px; padding: 0 12px; border-radius: 13px; background: #7c8cff; color: #0c0e13; font-size: 13px; font-weight: 600; }
+#update:hover { background: #99a5ff; }
+#update[hidden] { display: none; }
 #star[aria-pressed=true] { color: #f3c969; }
 #star[aria-pressed=true] svg { fill: currentColor; }
 #lists[aria-expanded=true] { background: #262a35; }

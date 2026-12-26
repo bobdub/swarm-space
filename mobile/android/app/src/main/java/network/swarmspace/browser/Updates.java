@@ -60,8 +60,13 @@ final class Updates {
 
     /** The newest release's file list, as signed text. */
     String list() throws IOException {
+        return signed(SIGNED_LIST);
+    }
+
+    /** The text of a signed list. Throws when it isn't ours. */
+    String signed(String name) throws IOException {
         try {
-            JSONObject sealed = new JSONObject(new String(OfflineCopy.readAll(source.open(SIGNED_LIST)), StandardCharsets.UTF_8));
+            JSONObject sealed = new JSONObject(new String(OfflineCopy.readAll(source.open(name)), StandardCharsets.UTF_8));
             String list = sealed.getString("list");
             Signature check = Signature.getInstance("SHA256withRSA");
             check.initVerify(KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(publicKey))));

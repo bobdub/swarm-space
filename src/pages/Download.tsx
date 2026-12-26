@@ -7,6 +7,9 @@ import { Card } from "@/components/ui/card";
 import { version } from "../../desktop/package.json";
 import { version as androidVersion } from "../../mobile/package.json";
 
+/** Each build has a last number of its own, given to it when it is made (scripts/app-version.mjs). */
+const line = (full: string) => full.split(".").slice(0, 2).join(".");
+
 /** One fixed release, refreshed by .github/workflows/desktop.yml and android.yml, so these links never change. */
 const RELEASE = "https://github.com/bobdub/swarm-space/releases/download/swarm-browser";
 
@@ -76,7 +79,10 @@ export default function Download() {
           <p className="text-base text-muted-foreground leading-relaxed">
             Swarm Space as an app of its own, on your computer or Android phone. It opens even when the site cannot be reached.
           </p>
-          <p className="text-sm text-foreground">Version {version} for computers, {androidVersion} for Android</p>
+          <p className="text-sm text-foreground">Version {line(version)} for computers, {line(androidVersion)} for Android</p>
+          <p className="text-sm text-muted-foreground">
+            It keeps itself up to date from then on. The .deb asks for your password first, and an Android phone asks you to agree.
+          </p>
         </header>
 
         {choicesFor(navigator.userAgent).map(({ device, file, steps, note }) => (

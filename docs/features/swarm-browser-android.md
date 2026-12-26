@@ -37,8 +37,16 @@ An app for Android 9 and later, in `mobile/`, built with
 
 - Share the screen: Android's web view has no way to.
 - Keep the microphone on while the app is in the background: Android silences it.
-- Update itself. A new `.apk` is installed over the old one and keeps the account.
-  Removing the app removes the account stored in it.
+- Install a new version of itself without being told to: that ends the app, and calls with it.
+- Keep the account when it is removed. Installing a newer version over it does keep it.
+
+## The app updates itself
+
+`AppUpdate.java` follows the desktop app's rules ([swarm-browser.md](swarm-browser.md#the-program-updates-itself)),
+with the list `swarm-browser-android.json`. A new version is fetched in the background, on mobile data at most
+once a day, and a button beside + installs it. The first time, Android asks the member to allow
+this in its settings. Before Android 12 it asks about each update as well. Versions before 1.8 have to be
+replaced by hand once.
 
 ## The sandbox for members' sites
 
@@ -65,8 +73,8 @@ runs `AppTest.java` on a connected phone or emulator: offline start, a call with
 and microphone, saving a file, links, the bar, tabs and the drawer, and hostile sites.
 
 `.github/workflows/android.yml` does this on an emulated phone when `mobile/` changes, and
-on `main` puts `Swarm-Browser.apk` on the release `swarm-browser`. Raise `version` in
-`mobile/package.json` with each change: Android installs only a higher one.
+on `main` puts `Swarm-Browser.apk` on the release `swarm-browser`. Each build gets a higher
+version by itself (`scripts/app-version.mjs`).
 
 The `.apk` is signed with the key in the repository secret `ANDROID_SIGNING_KEY` (a PKCS12
 file in base64). Android accepts an update only from the same key. If it is lost, members

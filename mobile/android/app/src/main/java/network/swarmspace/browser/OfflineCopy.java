@@ -173,9 +173,23 @@ final class OfflineCopy {
         }
     }
 
-    /** What the site's version.json says. */
-    WebResourceResponse version() {
-        byte[] json = ("{\"release\":" + release + ",\"id\":" + JSONObject.quote(id) + "}").getBytes(StandardCharsets.UTF_8);
+    /** Which release this is, as the site's version.json says it. */
+    JSONObject stamp() {
+        try {
+            return new JSONObject().put("release", release).put("id", id);
+        } catch (JSONException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
+    /** What version.json answers. `app` is the app's own version: one without it can't update itself (src/lib/app/oldApp.ts). */
+    WebResourceResponse version(String app) {
+        byte[] json;
+        try {
+            json = stamp().put("app", app).toString().getBytes(StandardCharsets.UTF_8);
+        } catch (JSONException impossible) {
+            throw new IllegalStateException(impossible);
+        }
         return new WebResourceResponse("application/json", null, 200, "OK", Map.of("Cache-Control", "no-store"), new ByteArrayInputStream(json));
     }
 
