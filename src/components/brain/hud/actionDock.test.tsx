@@ -10,8 +10,8 @@ vi.mock('@/components/brain/sea/ShipWheel', () => ({ CrewJoystickSkin: () => nul
 afterEach(cleanup);
 
 /** jsdom's PointerEvent drops these fields unless they are set on the event. */
-function pointer(el: Element, type: 'pointerdown' | 'pointermove' | 'pointerup', pointerId: number, clientX = 0, clientY = 0) {
-  const e = new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX, clientY });
+function pointer(el: Element, type: 'pointerdown' | 'pointermove' | 'pointerup', pointerId: number, clientX = 0, clientY = 0, button = 0) {
+  const e = new MouseEvent(type, { bubbles: true, cancelable: true, button, clientX, clientY });
   Object.defineProperty(e, 'pointerId', { value: pointerId });
   act(() => { el.dispatchEvent(e); });
 }
@@ -49,6 +49,12 @@ describe('the action dock', () => {
     pointer(el, 'pointerdown', 1);
     pointer(el, 'pointerup', 1, 500, 500);
     expect(drop).not.toHaveBeenCalled();
+    // Released here, but pressed elsewhere or with the right button.
+    pointer(el, 'pointerup', 1);
+    pointer(el, 'pointerdown', 1, 0, 0, 2);
+    pointer(el, 'pointerup', 1, 0, 0, 2);
+    expect(drop).not.toHaveBeenCalled();
+    pointer(el, 'pointerdown', 1);
     pointer(el, 'pointerup', 1);
     expect(drop).toHaveBeenCalledTimes(1);
   });

@@ -7,7 +7,7 @@
  * phone makes no click for a second finger, so a button that waited for one
  * would be dead while the other thumb is on the joystick.
  */
-import { useCallback, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useRef, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { HoldProgressRing } from '@/components/ui/HoldProgressRing';
 import type { PressAndHold } from '@/hooks/usePressAndHold';
@@ -72,6 +72,8 @@ export function GameAction({
   className, style, children,
 }: GameActionProps) {
   const target = useDockRow(row);
+  /** The pointer whose press began on this button. */
+  const pressed = useRef<number | null>(null);
   if (!target) return null;
   return createPortal(
     <button
@@ -86,14 +88,21 @@ export function GameAction({
         if (hold?.onPointerDown) { hold.onPointerDown(e); return; }
         e.preventDefault();
         e.stopPropagation();
+        pressed.current = e.pointerId;
         onPress?.();
       }}
       onPointerUp={(e) => {
         hold?.onPointerUp?.(e);
-        if (!onRelease) return;
+        const mine = e.pointerId === pressed.current;
+        if (mine) pressed.current = null;
+        if (!onRelease || !mine) return;
         // A finger's press stays with the button it began on, so ask where it ended.
         const r = e.currentTarget.getBoundingClientRect();
         if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) onRelease();
+      }}
+      onPointerCancel={(e) => {
+        hold?.onPointerCancel?.(e);
+        if (e.pointerId === pressed.current) pressed.current = null;
       }}
       // A click with no pointer behind it is a key or a screen reader.
       onClick={(e) => {

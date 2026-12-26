@@ -34,7 +34,9 @@ export function CompassHUD({ selfId, onOpenMap }: Props) {
       type="button"
       variant="outline"
       size="icon"
-      onClick={onOpenMap}
+      // On the press, as in the action dock: a second finger makes no click.
+      onPointerDown={(e) => { if (e.button === 0) onOpenMap(); }}
+      onClick={(e) => { if (e.detail === 0) onOpenMap(); }}
       aria-label={`Open map. Facing ${compassPoint(heading)} ${formatBearing(heading)}`}
       title={`Facing ${compassPoint(heading)} ${formatBearing(heading)}`}
       // The lower left corner: the joystick and the action buttons have the right.
