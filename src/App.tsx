@@ -96,6 +96,7 @@ const OldMeetingLink = lazy(() => import("./pages/Meeting").then((m) => ({ defau
 const Roleplay = lazy(() => import("./pages/Roleplay"));
 const Remix = lazy(() => import("./pages/Remix"));
 const Sites = lazy(() => import("./pages/Sites"));
+const Arcade = lazy(() => import("./pages/Arcade"));
 const SiteEditor = lazy(() => import("./pages/SiteEditor"));
 const HotBox = lazy(() => import("./pages/HotBox"));
 const HotBoxRequests = lazy(() => import("./components/hotbox/HotBoxRequests"));
@@ -227,6 +228,9 @@ function AppContent() {
             <Route path="/sites" element={<Sites />} />
             <Route path="/sites/edit" element={<SiteEditor />} />
             <Route path="/sites/edit/:address" element={<SiteEditor />} />
+            {/* Arcade — public: anyone can play free games, adding and buying need an account */}
+            <Route path="/arcade" element={<Arcade />} />
+            <Route path="/arcade/:address" element={<Arcade />} />
             {/* HotBox Share — public: where a coding bot lands with its invite */}
             <Route path="/hotbox/:peerId" element={<HotBox />} />
             {/* Brain dev preview — public, no auth gate. Used to QA scaffoldings. */}

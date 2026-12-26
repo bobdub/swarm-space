@@ -49,6 +49,11 @@ Prompts are gated on `status !== 'planned'`.
   plus `pub:table:sync-request/response` backfill for late joiners.
 - Free play only so far: `stake` exists on the table but nothing debits it yet.
 
+## Games arcade
+
+Through the doorway on the lounge's west side. See [Games arcade](arcade.md).
+Its prompts open a window of their own (`ArcadeOverlay`) and never take a table or a seat.
+
 ## Viewing lounge and watch-party screen
 
 - The lounge is the pub's second floor, over its east half; stairs run up

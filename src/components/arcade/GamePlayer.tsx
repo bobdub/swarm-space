@@ -1,0 +1,49 @@
+import { useEffect, useMemo, useState } from 'react';
+import { HostedPage } from '@/components/hosted/HostedPage';
+import { SiteFrame } from '@/components/sites/SiteFrame';
+import { useSiteMedia } from '@/hooks/useSiteMedia';
+import { hostOf } from '@/lib/hosted/hostedPage';
+import { composeSiteDocument, linkedPage, sitePage } from '@/lib/sites/siteDocument';
+import type { SwarmSite } from '@/lib/sites/siteStore';
+import { loadSite, type LoadResult } from '@/lib/sites/siteSync';
+import { ArcadeDialog } from './ArcadeDialog';
+
+const Line = ({ children }: { children: string }) => <p role="status" className="p-8 text-center text-sm text-foreground/70">{children}</p>;
+
+/** One game over the whole screen, cut off from the app and the network like any site. */
+export function GamePlayer({ title, html, onClose }: { title: string; html: string | null; onClose: () => void }) {
+  return (
+    <ArcadeDialog full title={title} closeLabel="Leave game" onClose={onClose}>
+      {html ? <SiteFrame document={html} title={title} /> : <Line>Starting the game…</Line>}
+    </ArcadeDialog>
+  );
+}
+
+/** A game or a demo that is one of its author's published pages. */
+export function PagePlayer({ title, address, onClose }: { title: string; address: string; onClose: () => void }) {
+  const [view, setView] = useState<LoadResult | { status: 'failed' } | null>(null);
+  useEffect(() => {
+    let live = true;
+    setView(null);
+    loadSite(address).then((next) => { if (live) setView(next); }, () => { if (live) setView({ status: 'failed' }); });
+    return () => { live = false; };
+  }, [address]);
+  return (
+    <ArcadeDialog full title={title} closeLabel="Leave game" onClose={onClose}>
+      {!view ? <Line>Looking for the game…</Line>
+        : view.status === 'ok' ? <Page site={view.site} />
+          : <Line>{view.status === 'removed' ? 'Its author took this page down.' : view.status === 'blocked' ? 'You blocked this page or its author.' : 'Nobody online has this page right now. Try again later.'}</Line>}
+    </ArcadeDialog>
+  );
+}
+
+function Page({ site }: { site: SwarmSite }) {
+  const { content } = site;
+  const [path, setPath] = useState('');
+  const { urls } = useSiteMedia(content.media);
+  const html = useMemo(() => urls && composeSiteDocument(sitePage(content, path) ?? content, urls), [content, path, urls]);
+  // Its own pages only: a game never leads out of the arcade.
+  const follow = (href: string) => { const next = linkedPage(content, href); if (next !== null) setPath(next); };
+  if (hostOf(content)) return <HostedPage site={site} onLink={() => { /* a hosted game stays on its page */ }} />;
+  return html ? <SiteFrame document={html} title={content.title} onLink={follow} /> : <Line>Starting the game…</Line>;
+}
