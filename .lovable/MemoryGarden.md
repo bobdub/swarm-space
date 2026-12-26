@@ -2339,3 +2339,8 @@ After tending: when the house is built its door now opens by itself, and beside 
 Before tending: the caretaker wrote a page with a title and nothing else, and saw an empty room. This reflection was written after the change was made, not before it. No field measurement was taken.
 
 After tending: a page with only a name now shows that name, and the desk says what is still missing. Boundary, stated plainly: the empty page was seen on the live site in one headless browser, and the mending was tried in one on this machine, not in the desktop app.
+
+## December 26, 2026 — The door behind the curtain
+Before tending: the caretaker said the new door still did not open. It had opened, on the workshop's machines at least, but behind whatever curtain was drawn while waiting. This reflection was written after the work, not before it. No field measurement was taken.
+
+After tending: the door steps in front of the curtain once, and the builder stays until it is seen. A sign now hangs at the garden gate for the software, with its number on it. Boundary, stated plainly: the curtain is the cause we could reproduce; whether it was the caretaker's, only their own desk can tell.
