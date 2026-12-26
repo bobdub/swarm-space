@@ -125,7 +125,7 @@ describe('torrent Gun relay ownership', () => {
   it('releases the relay exactly once on stop, and a stop during its start never attaches it', async () => {
     const { h } = makeMesh();
     h.startTorrentSwarm();
-    await vi.waitFor(() => expect(h.torrentGunRelay).not.toBeNull(), { timeout: 5000 });
+    await vi.waitFor(() => expect(h.torrentGunRelay).not.toBeNull());
     await vi.waitFor(() => expect(liveWires()).toBeGreaterThan(0));
     h.stopTorrentSwarm();
     h.stopTorrentSwarm();

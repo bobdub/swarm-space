@@ -1,5 +1,6 @@
 /** A private project's apps never touch the open mesh. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { settle } from '@/test/settle';
 import type { Project } from '@/types';
 
 const h = vi.hoisted(() => ({
@@ -26,7 +27,6 @@ import { deliverPrivateRoomSignal, setPrivateRoomTransport } from '@/lib/p2p/pri
 
 const project = (id: string, visibility: string, members = ['me', 'owner']) =>
   ({ id, owner: 'owner', members, settings: { visibility } }) as unknown as Project;
-const flush = () => new Promise((r) => setTimeout(r, 20));
 const handlers = new Map<string, (peerId: string, payload: unknown) => void>();
 const mesh = {
   broadcast: vi.fn(), send: vi.fn(async () => true), getConnectedPeerIds: () => ['peer-a'],
@@ -56,7 +56,7 @@ describe('projectAppsBridge', () => {
     handlers.get('project:apps:request')!('peer-a', { projectIds: ['pub', 'priv'] });
     handlers.get('project:apps')!('peer-a', { projectId: 'priv', apps: [] });
     await vi.waitFor(() => expect(mesh.send).toHaveBeenCalled());
-    await flush();
+    await settle(20);
     expect(mesh.send.mock.calls.map((c) => ((c as unknown[])[2] as { projectId: string }).projectId)).toEqual(['pub']);
     expect(h.accept).not.toHaveBeenCalled();
     deliverPrivateRoomSignal('peer-a', { roomId: 'brain-project-priv', type: 'project-apps', bundle: { projectId: 'priv', apps: [] } });
@@ -66,7 +66,7 @@ describe('projectAppsBridge', () => {
   it("keeps a project it is not on only while that App Store is open", async () => {
     const bundle = { projectId: 'other', apps: [] };
     handlers.get('project:apps')!('peer-a', bundle);
-    await flush();
+    await settle(20);
     expect(h.accept).not.toHaveBeenCalled();
     const stop = watchProjectApps('other');
     handlers.get('project:apps')!('peer-a', bundle);

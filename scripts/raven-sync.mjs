@@ -18,6 +18,10 @@ const REPO = 'https://github.com/bobdub/the-raven.git';
 const COMPAT = 'es2020-error-cause-v1';
 const SAVE = 'src/lib/raven/save.ts';
 
+/** The sources were read and compared, and what changed needs a person's decision. */
+export class ReviewNeeded extends Error {}
+export const REVIEW_NEEDED_EXIT = 3;
+
 function git(dir, args, { allowFailure = false } = {}) {
   const result = spawnSync('git', ['-C', dir, ...args], { maxBuffer: 128 * 1024 * 1024 });
   if (result.error) throw result.error;
@@ -156,7 +160,7 @@ export function planSync({ swarmDir, upstreamDir, target, manifest }) {
       }
     } catch (e) { errors.push(e.message); }
   }
-  if (errors.length) throw new Error('Sync stopped before writing files:\n' + errors.map(s => ' - ' + s).join('\n'));
+  if (errors.length) throw new ReviewNeeded('Sync stopped before writing files:\n' + errors.map(s => ' - ' + s).join('\n'));
   return { swarmHead, target, changes };
 }
 
@@ -231,5 +235,8 @@ function main(args) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { main(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exitCode = 1; }
+  try { main(process.argv.slice(2)); } catch (e) {
+    console.error(e.message);
+    process.exitCode = e instanceof ReviewNeeded ? REVIEW_NEEDED_EXIT : 1;
+  }
 }

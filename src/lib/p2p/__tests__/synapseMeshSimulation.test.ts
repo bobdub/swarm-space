@@ -5,6 +5,7 @@
  * and change what a newcomer asks first.
  */
 import { describe, expect, it, vi } from 'vitest';
+import { settle } from '@/test/settle';
 
 type Fn = (from: string, payload: unknown) => void | Promise<void>;
 
@@ -79,7 +80,7 @@ describe('synapse map across a small mesh', () => {
     }
     // Let every first publish sign and land.
     for (let i = 0; i < 5; i++) {
-      await new Promise((r) => setTimeout(r, 20));
+      await settle(20);
       await registry.drain();
     }
 

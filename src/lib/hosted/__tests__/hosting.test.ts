@@ -73,7 +73,7 @@ const visit = () => {
   v.start();
   return v;
 };
-const until = (check: () => void) => vi.waitFor(check, { timeout: 4500, interval: 5 });
+const until = (check: () => void) => vi.waitFor(check, { interval: 5 });
 
 beforeEach(async () => {
   vi.stubGlobal('indexedDB', new IDBFactory());
