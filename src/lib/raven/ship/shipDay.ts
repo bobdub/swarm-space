@@ -7,9 +7,10 @@
  * on the bridge is a reward for being there, beside the seven.
  *
  * The hours are the world's own, wherever she flies: the sun over the
- * village on the shared clock. A ship's day runs from one dawn to the next,
- * so a night is never cut in two. Breakfast and a shower before midday,
- * exercise once you have eaten and before night, a talk before night, water
+ * village on the shared clock. A ship's day turns at the village's midnight,
+ * with the clock on the bridge and the crew's calendar; sleep begun before
+ * midnight counts on into the new day. Breakfast and a shower before midday,
+ * exercise once you have eaten and before night, a talk by day, water
  * the engines and sleep at any time. Sleep passes on the shared clock: nothing
  * hurries it, and nobody is woken.
  *
@@ -22,7 +23,7 @@
  */
 import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
 import { damageLife, eatFromBag, eatServed, getLife, mendLife, passLife } from '@/lib/brain/life/lifeStore';
-import { DAWN_H, NIGHT_H } from './daylight';
+import { DAWN_H, NIGHT_H, dayOf } from './daylight';
 import { getWorldClock, worldMinuteAt } from '@/lib/time/worldClock';
 import { COOKABLE_FOODS, cookedTotals } from '@/lib/world/cooking';
 import type { StewPot } from './stewPot';
@@ -37,7 +38,7 @@ export const TASKS: ReadonlyArray<{ id: TaskId; label: string; when: string; whe
   { id: 'shower', label: 'Take a shower', when: 'Before midday', where: 'engine room, port side' },
   { id: 'exercise', label: 'Exercise', when: 'After breakfast, before night', where: 'gym' },
   { id: 'engine', label: 'Look after the engines', when: 'Any time', where: 'engine room valves' },
-  { id: 'talk', label: 'Talk to one of the crew', when: 'Before night', where: 'anywhere aboard' },
+  { id: 'talk', label: 'Talk to one of the crew', when: 'By day', where: 'anywhere aboard' },
   { id: 'sleep', label: 'Sleep for an hour', when: 'Any time', where: 'bunks' },
 ];
 
@@ -74,26 +75,27 @@ export function liveAboard(seconds: number, gone: number, asleep: boolean, unsee
 export const SHIP_MEALS = 2;
 const SHIP_MEAL = 'cooked_fish' as const;
 
-export type DayPart = 'morning' | 'afternoon' | 'night';
+/** `early` is the dark before dawn: night still, but of the new day. */
+export type DayPart = 'early' | 'morning' | 'afternoon' | 'night';
 export interface ShipClock {
   /** Hour of the village sun, 0..24. */
   hour: number;
   part: DayPart;
-  /** Dawns since the world's clock began: the same number from one dawn to the next. */
-  dawn: number;
+  /** Days since the world's clock began: the same number from one midnight to the next. */
+  day: number;
 }
 
 export function shipClock(now: number): ShipClock {
   // The same minute the clock on the bridge shows.
   const { hour: h, minute } = getWorldClock(now);
   const hour = h + minute / 60;
-  const dawn = Math.floor((worldMinuteAt(now) - DAWN_H * 60) / (24 * 60));
-  const part = hour < DAWN_H || hour >= NIGHT_H ? 'night' : hour < MIDDAY_H ? 'morning' : 'afternoon';
-  return { hour, part, dawn };
+  const day = Math.floor(worldMinuteAt(now) / (24 * 60));
+  const part = hour < DAWN_H ? 'early' : hour >= NIGHT_H ? 'night' : hour < MIDDAY_H ? 'morning' : 'afternoon';
+  return { hour, part, day };
 }
 
-/** The first day lasts until the first dawn after she sets off. */
-export const dayAboard = (since: number, now: number): number => Math.max(1, shipClock(now).dawn - shipClock(since).dawn + 1);
+/** The first day lasts until the first midnight after she sets off. */
+export const dayAboard = (since: number, now: number): number => Math.max(1, shipClock(now).day - shipClock(since).day + 1);
 
 export interface ShipDay {
   /** When the voyage began (shared clock, s). Another number is another voyage. */
@@ -113,11 +115,12 @@ export function freshDay(since: number, day: number): ShipDay {
   return { since, day, done: [], served: 0, meals: 0, slept: 0, dawns: 0 };
 }
 
-/** The day as it stands at `now`: a new voyage or a new day starts clean. */
+/** The day as it stands at `now`: a new voyage or a new day starts clean, but for an hour's sleep begun and not finished. */
 export function rollShipDay(d: ShipDay | null, since: number, now: number): ShipDay {
   const day = dayAboard(since, now);
   if (!d || d.since !== since) return freshDay(since, day);
-  return d.day === day ? d : { ...d, day, done: [], slept: 0 };
+  if (d.day === day) return d;
+  return { ...d, day, done: [], slept: day === d.day + 1 && !d.done.includes('sleep') ? d.slept : 0 };
 }
 
 export type TaskState = 'done' | 'open' | 'later' | 'missed';
@@ -127,11 +130,12 @@ export function taskState(d: ShipDay, id: TaskId, part: DayPart): TaskState {
   switch (id) {
     case 'morning':
     case 'eat':
-    case 'shower': return part === 'morning' ? 'open' : 'missed';
+    case 'shower': return part === 'morning' ? 'open' : part === 'early' ? 'later' : 'missed';
     case 'exercise':
       if (part === 'night') return 'missed';
+      if (part === 'early') return 'later';
       return d.done.includes('eat') ? 'open' : part === 'morning' ? 'later' : 'missed';
-    case 'talk': return part === 'night' ? 'missed' : 'open';
+    case 'talk': return part === 'early' ? 'later' : part === 'night' ? 'missed' : 'open';
     case 'water':
     case 'engine':
     case 'sleep': return 'open';
@@ -194,9 +198,10 @@ export class ShipDayLog {
   sync(since: number, now: number, inView = true): 'voyage' | 'day' | null {
     const old = this.state;
     let next = rollShipDay(old, since, now);
+    const dawn = this.seen !== null && dayOf(now).n > dayOf(this.seen).n;
     const here = inView && this.seen !== null && Math.abs(now - this.seen) < AWAY_S;
     this.seen = inView ? now : null;
-    const dawns = !getLife().ghost ? 0 : next.dawns + (here && next !== old && old?.since === since ? 1 : 0);
+    const dawns = !getLife().ghost ? 0 : next.dawns + (here && dawn && old?.since === since ? 1 : 0);
     if (dawns !== next.dawns) next = { ...next, dawns };
     this.set(next);
     return old?.since !== since ? 'voyage' : old.day !== next.day ? 'day' : null;
@@ -232,11 +237,13 @@ export class ShipDayLog {
     const d = this.state;
     if (!d) return { ate: false, text: 'The galley opens once she is under way.' };
     const wasGhost = getLife().ghost;
-    if (shipClock(now).part !== 'morning' && !wasGhost) return { ate: false, text: 'The galley opens again in the morning.' };
+    const { part } = shipClock(now);
+    if (part !== 'morning' && !wasGhost) return { ate: false, text: 'The galley opens again in the morning.' };
     if (shipMealToday(d)) {
       eatServed(SHIP_MEAL);
       if (cook) eatServed(SHIP_MEAL);
-      this.set({ ...d, served: d.day, meals: d.meals + 1 });
+      // A ghost fed before dawn has the morning's breakfast still to come.
+      this.set({ ...d, served: part === 'early' ? d.day - 1 : d.day, meals: d.meals + 1 });
       this.complete('eat', now);
       const next = shipMealsLeft(this.state!) ? 'The ship has one more breakfast for you.' : 'That was the ship’s last breakfast for you. From tomorrow you eat from the shared pot, or what you brought.';
       return { ate: true, text: `${wasGhost ? 'You are back among the living. ' : ''}Robert’s fish stew${cook ? ', and a second helping from the cook' : ''}. ${next}` };

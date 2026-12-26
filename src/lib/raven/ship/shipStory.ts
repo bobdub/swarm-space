@@ -1,6 +1,6 @@
 /**
  * The day's goal and the story aboard. The goal is the ship's own work: every
- * task of the day, a new goal each dawn. Each task done lights a star in the
+ * task of the day, a new goal each midnight. Each task done lights a star in the
  * player's voyage, and a day with all of them done turns up the next clue.
  *
  * The voyage's rules, its story and its private save are the ones it always
@@ -16,7 +16,7 @@ import type { AboardCrewId } from './shipLayout';
 
 /** Who sets the goal, in turn, and what they say about it. */
 const SETTERS: ReadonlyArray<{ who: AboardCrewId; name: string; says: string }> = [
-  { who: 'otto', name: 'Captain Otto', says: 'Every task on the board before dawn. A small voyage, done properly.' },
+  { who: 'otto', name: 'Captain Otto', says: 'Every task on the board before midnight. A small voyage, done properly.' },
   { who: 'roger', name: 'Roger', says: 'Complete all tasks. Partial completion will be logged as partial completion.' },
   { who: 'robert', name: 'Robert', says: 'Finish the lot. It is one big spell made of small ones.' },
   { who: 'mike', name: 'Mike', says: 'All of them, dude. One, then the next one. Then we look for my wallet.' },

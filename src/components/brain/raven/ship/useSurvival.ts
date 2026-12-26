@@ -4,7 +4,7 @@
  * the first three is gone, and sends a ghost home who has not eaten in time.
  * Only time spent aboard with the page in view counts against anyone, or time
  * asleep in a bunk, since that mends them out of view. At night nothing here
- * costs anyone anything or says a word.
+ * costs anyone anything, and only the new day is announced.
  */
 import { useEffect } from 'react';
 import { toast } from 'sonner';
@@ -45,7 +45,7 @@ export function useSurvival(raven: RavenFlight, day: ShipDayLog, toVillage: () =
       setLifeResting(asleep && night);
       const inView = document.visibilityState === 'visible';
       if (day.sync(since, now, inView) === 'day' && !day.ghostMustLeave()) {
-        toast.message(`Day ${day.get()!.day} aboard The Raven`, { id: 'raven-day', description: 'Good morning. The day’s tasks begin again.' });
+        toast.message(`Day ${day.get()!.day} aboard The Raven`, { id: 'raven-day', description: 'It is past midnight. The day’s tasks begin again.' });
       }
       if (day.ghostMustLeave()) {
         raven.goAshore();

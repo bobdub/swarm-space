@@ -130,7 +130,7 @@ export function useRavenHost(variant: BrainVariant, userId: string | null, guest
     if (!done) return;
     const all = TASKS.every((t) => day.get()?.done.includes(t.id));
     const { clue, finale, offer } = recordTask(() => playerStore(owner).getSnapshot().voyage, dispatch, done.label, all);
-    if (all) toast.success('Every task done today', { id: 'raven-goal', description: finale ?? clue ?? (offer ? 'Captain Otto wants a heading from you. He is in the ship log.' : 'A new goal comes at dawn.') });
+    if (all) toast.success('Every task done today', { id: 'raven-goal', description: finale ?? clue ?? (offer ? 'Captain Otto wants a heading from you. He is in the ship log.' : 'A new goal comes at midnight.') });
     else if (offer) toast.message('Captain Otto wants a heading from you', { id: 'raven-goal', description: 'He is in the ship log.' });
   }), [day, dispatch, owner]);
 

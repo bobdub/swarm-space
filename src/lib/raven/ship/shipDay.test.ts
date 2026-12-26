@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
+import { GAME_DAY_SECONDS, GAME_YEAR_DAYS } from '@/lib/brain/earth';
 import { villageNoonSeconds, villageSolarHour } from '@/lib/brain/npc/villageSchedule';
 import { _resetLifeForTest, bindLifeUser, damageLife, getLife, heldFood, isGhost, mendLife, passLife, setLifeResting, spendFood, tickLife } from '@/lib/brain/life/lifeStore';
 import { recordHarvest, getHarvested } from '@/lib/remix/harvestedInventory';
+import { getWorldClock } from '@/lib/time/worldClock';
 import { daylightIn } from './daylight';
 import { SLEEP_S, ShipDayLog, TASKS, dayAboard, liveAboard, shipClock, shipMealsLeft, taskState } from './shipDay';
 import { StewPot } from './stewPot';
 
-/** Shared-clock second of an hour on the `n`th day (dawn to dawn: hours 24..30 are after midnight). */
+/** Shared-clock second of an hour on the `n`th day (hours past 24 are after midnight, on the day after). */
 const at = (n: number, hour: number) => villageNoonSeconds() + (n + 100 + (hour - 12) / 24) * GAME_DAY_SECONDS;
 /** She sets off at eight on the first morning. */
 const T0 = at(1, 8);
@@ -26,29 +27,30 @@ beforeEach(() => {
 });
 
 describe('the ship’s clock', () => {
-  it('is the village sun, and a ship’s day runs from dawn to dawn', () => {
-    for (const h of [6.1, 11.9, 12.1, 17.9, 18.1, 23, 25, 29.9]) {
+  it('is the village sun, and a ship’s day turns at the village’s midnight', () => {
+    for (const h of [0.1, 5.9, 6.1, 11.9, 12.1, 17.9, 18.1, 23.9]) {
       expect(shipClock(at(3, h)).hour).toBeCloseTo(villageSolarHour(at(3, h)), 5);
       expect(dayAboard(T0, at(3, h))).toBe(3);
     }
-    expect([5.9, 6.1, 11.9, 12.1, 17.9, 18.1].map((h) => shipClock(at(3, h)).part)).toEqual(['night', 'morning', 'morning', 'afternoon', 'afternoon', 'night']);
-    expect(dayAboard(T0, at(1, 29.9))).toBe(1);
-    expect(dayAboard(T0, at(2, 6.1))).toBe(2);
-    // Setting off at night: the first dawn is already day two.
-    expect(dayAboard(at(1, 28), at(2, 7))).toBe(2);
+    expect([5.9, 6.1, 11.9, 12.1, 17.9, 18.1].map((h) => shipClock(at(3, h)).part)).toEqual(['early', 'morning', 'morning', 'afternoon', 'afternoon', 'night']);
+    expect(dayAboard(T0, at(1, 23.9))).toBe(1);
+    expect(dayAboard(T0, at(1, 24.1))).toBe(2);
+    // It is the same day the bridge clock and the crew's calendar show.
+    const date = (t: number) => { const c = getWorldClock(t); return c.year * GAME_YEAR_DAYS + c.dayOfYear; };
+    for (const h of [23.9, 24.1, 30.1]) expect(shipClock(at(1, h)).day - shipClock(T0).day).toBe(date(at(1, h)) - date(T0));
   });
 });
 
 describe('the ship’s day', () => {
-  it('has seven tasks, each done once a day, and begins again at dawn', () => {
+  it('has seven tasks, each done once a day, and begins again at midnight', () => {
     const log = new ShipDayLog('u1');
     expect(log.complete('shower', T0)).toBe(false); // not under way
     expect(log.sync(T0, T0)).toBe('voyage');
     expect(TASKS.map((t) => t.id)).toEqual(['eat', 'water', 'shower', 'exercise', 'engine', 'talk', 'sleep']);
     expect(log.complete('shower', T0)).toBe(true);
     expect(log.complete('shower', T0)).toBe(false);
-    expect(log.sync(T0, at(1, 29))).toBeNull();
-    expect(log.sync(T0, at(2, 6.1))).toBe('day');
+    expect(log.sync(T0, at(1, 23.9))).toBeNull();
+    expect(log.sync(T0, at(1, 24.5))).toBe('day');
     expect(log.get()).toMatchObject({ day: 2, done: [], slept: 0 });
   });
 
@@ -65,12 +67,14 @@ describe('the ship’s day', () => {
     expect(states(14, true)).toBe('eat:done water:open shower:missed exercise:open engine:open talk:open sleep:open');
     expect(states(14, false)).toBe('eat:missed water:open shower:missed exercise:missed engine:open talk:open sleep:open');
     expect(states(20, true)).toBe('eat:done water:open shower:missed exercise:missed engine:open talk:missed sleep:open');
+    // Half past midnight: a new list, with nothing missed yet.
+    expect(states(0.5, false)).toBe('eat:later water:open shower:later exercise:later engine:open talk:later sleep:open');
     localStorage.clear();
     const log = under(at(1, 8));
     expect(log.complete('exercise', at(1, 9))).toBe(false); // not before breakfast
     expect(log.complete('shower', at(1, 13))).toBe(false);
     expect(log.complete('talk', at(1, 19))).toBe(false);
-    expect(log.complete('engine', at(1, 26))).toBe(true);
+    expect(log.complete('engine', at(1, 23))).toBe(true);
   });
 
   it('is kept over a reload, and a new voyage starts at day one', () => {
@@ -124,6 +128,16 @@ describe('food aboard', () => {
     expect(log.get()!.done).toEqual([]);
   });
 
+  it('feeds a ghost before dawn, and still serves them that morning’s breakfast', () => {
+    const log = under(at(2, 1));
+    damageLife(5000, 'shark');
+    expect(log.eat(at(2, 1)).ate).toBe(true);
+    expect(log.get()!.done).toEqual([]);
+    log.sync(T0, at(2, 8));
+    expect(log.eat(at(2, 8)).ate).toBe(true);
+    expect(log.get()!.done).toEqual(['eat']);
+  });
+
   it('serves from the shared pot when the ship’s breakfast is gone', () => {
     const log = under(at(1, 8));
     const pot = new StewPot();
@@ -166,11 +180,16 @@ describe('sleeping', () => {
     const log = under(at(1, 17));
     expect(log.sleep(SLEEP_S * 0.2, at(1, 17))).toBe(false);
     expect(log.sleep(SLEEP_S * 0.4, at(1, 23))).toBe(false);
-    expect(log.sleep(SLEEP_S * 0.3, at(1, 27))).toBe(false);
+    expect(log.sleep(SLEEP_S * 0.3, at(1, 23.8))).toBe(false);
     expect(log.get()!.done).toEqual([]);
-    expect(log.sleep(SLEEP_S * 0.1 + 1, at(1, 29))).toBe(true);
+    // Midnight does not cut an unfinished hour in two.
+    expect(log.sync(T0, at(1, 24.1))).toBe('day');
+    expect(log.sleep(SLEEP_S * 0.1 + 1, at(1, 24.1))).toBe(true);
     expect(log.get()!.done).toEqual(['sleep']);
-    expect(log.sleep(60, at(1, 29.5))).toBe(false);
+    expect(log.sleep(60, at(1, 24.5))).toBe(false);
+    // A finished one is not carried over.
+    log.sync(T0, at(2, 24.1));
+    expect(log.get()).toMatchObject({ day: 3, done: [], slept: 0 });
     expect(SLEEP_S).toBeCloseTo(GAME_DAY_SECONDS / 24, 6);
   });
 

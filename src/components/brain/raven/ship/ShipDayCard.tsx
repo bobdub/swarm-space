@@ -14,7 +14,7 @@ import { CHECK_IN, SLEEP_S, TASKS, shipClock, shipMealsLeft, taskState, type Shi
 import { totalCookedServings } from '@/lib/world/cooking';
 
 const STEP_MIN = 10;
-const PARTS = { morning: 'Morning', afternoon: 'Afternoon', night: 'Night' } as const;
+const PARTS = { early: 'Night', morning: 'Morning', afternoon: 'Afternoon', night: 'Night' } as const;
 /** The hour as a clock shows it, in steps of ten minutes (a game minute is under nine seconds). */
 function sayTime(hour: number): string {
   const min = Math.floor((hour * 60) / STEP_MIN) * STEP_MIN;
