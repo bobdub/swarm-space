@@ -14,6 +14,7 @@ import { WORLD_GRID_ORIGIN_ANCHOR } from '../buildGrid';
 import {
   KEEP_DELETED_MS, canPutBack, deleteBuilding, listDeletedBuildings, putBackBuilding,
 } from '../deletedBuildings';
+import { setBuildHeir } from '../buildOwnership';
 import { tangentToSurfaceLocal } from '../landGrid';
 import { replaceLegacyLandPlots } from '../landPlots';
 import { placePrefabAtHit, placementLocalDir, standingFrame } from '../placementController';
@@ -120,6 +121,22 @@ describe('putting back a deleted building', () => {
     expect(await putBackBuilding(found)).toEqual({ ok: true });
     expect(standsAt(house.placementId)).toBeLessThan(0.05);
     expect(listPlacements()[0].wallArt).toEqual({ back: { postId: 'new', updatedAt: Date.parse('2026-12-02T00:00:00Z') } });
+  });
+
+  it('stays the buyer\'s when it came with land they bought', async () => {
+    const house = await build();
+    // As `realEstateMarket` has it: a sale carries only what was built before it.
+    const paidAt = house.createdAt;
+    setBuildHeir((r) => ((r as typeof house).createdAt <= paidAt ? 'buyer' : r.actorId));
+    try {
+      me = 'buyer';
+      land('buyer');
+      await new Promise((done) => setTimeout(done, 5));
+      const kept = await deleteBuilding(house.placementId);
+      expect(await putBackBuilding(kept!)).toEqual({ ok: true });
+      expect(listPlacements()[0].actorId).toBe('buyer');
+      expect(await patchLocalPlacementMeta(house.placementId, {})).not.toBeNull();
+    } finally { setBuildHeir(null); }
   });
 
   it('stays gone when the land is no longer theirs', async () => {

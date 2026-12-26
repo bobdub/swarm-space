@@ -637,8 +637,13 @@ export function listTombstones(): PlacementTombstone[] {
 export async function restoreLocalPlacement(old: PlacementRecord): Promise<PlacementRecord | null> {
   if (records.has(old.placementId) || !ownsPlacement(old, getCurrentUser()?.id)) return null;
   const now = Date.now();
+  // Made now, it is later than any sale of the land under it, so a building that
+  // came with bought land must carry its owner's own name from here on.
+  const actorId = buildOwnerId(old);
   const rec: PlacementRecord = {
     ...old,
+    actorId,
+    ownerName: (actorId === old.actorId ? old.ownerName : undefined) ?? currentOwnerName(),
     _origin: 'local',
     createdAt: Math.max(now, (tombstones.get(old.placementId)?.deletedAt ?? 0) + 1),
     activityAt: now,
