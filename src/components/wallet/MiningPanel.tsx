@@ -32,7 +32,7 @@ const fmt = (amount: number) => amount.toLocaleString(undefined, { maximumFracti
 
 export function MiningPanel() {
   const { stats: p2pStats, getActivePeerConnections } = useP2PContext();
-  const { mined, blocker, nextReward } = useMinedSwarm();
+  const { mined, blocker, progress, nextReward } = useMinedSwarm();
 
   // Same source as the Node Dashboard mining card.
   const mining = useMeshMining();
@@ -148,7 +148,7 @@ export function MiningPanel() {
             <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
             {blocker === "wallet-locked"
               ? "Your wallet is locked, so this device can't sign blocks and earns no SWARM. Unlock it to mine."
-              : "This device is still catching up with the shared chain. It can mine blocks once it has."}
+              : `This device is still catching up with the shared chain${progress ? ` (${progress.have.toLocaleString()} of ${progress.total.toLocaleString()} blocks)` : ""}, so it can't earn SWARM yet. Stay connected to a peer until it has.`}
           </div>
         )}
 

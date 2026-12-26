@@ -2661,3 +2661,8 @@ After tending: every newcomer is asked, the others are asked again now and then,
 Before tending: letters lie only at the gate where they were delivered, and whoever stood at another gate had no way to know that one was waiting. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: a small sealed note says at which gate letters wait, so the gardener knows to open both. Boundary, stated plainly: the note says neither who wrote nor a word of what was written, and the letters themselves are still handed over only from one own gate to the other.
+
+## December 27, 2026 — The long story, told once
+Before tending: a newcomer had to hear the whole story of the garden before planting, and each new leaf made the teller begin again. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the story is told once, quickly, and an interrupted telling goes on from its last word, whoever tells the rest. Boundary, stated plainly: nobody plants before they have heard it, and nothing is paid for the time spent waiting.
