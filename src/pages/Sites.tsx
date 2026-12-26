@@ -5,11 +5,12 @@ import { ActiveHotBoxShares } from '@/components/hotbox/ActiveHotBoxShares';
 import { SiteMenu } from '@/components/sites/SiteMenu';
 import { liftBlock } from '@/components/sites/liftBlock';
 import { SiteResults, SiteSearchBox } from '@/components/sites/SiteSearch';
+import { SiteStatus } from '@/components/sites/SiteStatus';
 import { TopNavigationBar } from '@/components/TopNavigationBar';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
 import { listBlocks, type SiteBlock } from '@/lib/sites/siteBlocks';
-import { heldPage, isPinned, listMySites, listPinned, listSites, subscribeSites, type SiteListing, type SwarmSite } from '@/lib/sites/siteStore';
+import { isPinned, listMySites, listPinned, listSites, subscribeSites, type SiteListing, type SwarmSite } from '@/lib/sites/siteStore';
 
 interface Lists { mine: SiteListing[]; pinned: SiteListing[]; kept: SiteListing[]; blocks: SiteBlock[] }
 
@@ -103,7 +104,7 @@ function SiteList({ heading, sites, empty, more, editable }: SiteListProps) {
               <Link to={`/sites/${site.address}`} className="min-w-0 flex-1 hover:underline">
                 <span className="block truncate text-sm font-medium">{site.title}</span>
                 <span className="block truncate text-xs text-foreground/60">swarm://{site.address}</span>
-                {site.pinned && !heldPage(site.address) && <span className="block text-xs text-foreground/60">Waiting for someone who has this page</span>}
+                <SiteStatus address={site.address} />
               </Link>
               {editable && (
                 <Button asChild size="sm" variant="ghost" className="gap-1">

@@ -4,12 +4,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SwarmSite } from '@/lib/sites/siteStore';
 import type { LoadResult } from '@/lib/sites/siteSync';
 
-const store = vi.hoisted(() => ({ listeners: new Set<() => void>(), held: null as unknown, blocks: new Set<string>(), load: vi.fn() }));
+const store = vi.hoisted(() => ({ listeners: new Set<() => void>(), held: null as unknown, blocks: new Set<string>(), load: vi.fn(), spread: { here: 'newest', holders: 0, peers: 0 } }));
 
 vi.mock('@/components/TopNavigationBar', () => ({ TopNavigationBar: () => null }));
 vi.mock('@/lib/auth', () => ({ getCurrentUser: () => ({ id: 'a'.repeat(16) }) }));
 vi.mock('@/lib/sites/siteBlocks', () => ({ blockOn: ({ authorId }: { authorId: string }) => (store.blocks.has(authorId) ? 'author' : null) }));
-vi.mock('@/lib/sites/siteSync', () => ({ loadSite: store.load }));
+vi.mock('@/lib/sites/siteSync', () => ({
+  loadSite: store.load,
+  siteSpread: () => store.spread,
+  subscribeSiteSpread: (fn: () => void) => { store.listeners.add(fn); return () => { store.listeners.delete(fn); }; },
+}));
 vi.mock('@/lib/sites/siteStore', () => ({
   findSites: async () => (store.held ? [store.held] : []),
   getSite: async () => store.held,
@@ -34,7 +38,7 @@ const visit = (address: string) => render(
   </MemoryRouter>,
 );
 
-beforeEach(() => { store.listeners.clear(); store.held = null; store.blocks.clear(); store.load.mockReset(); });
+beforeEach(() => { store.listeners.clear(); store.held = null; store.blocks.clear(); store.load.mockReset(); store.spread = { here: 'newest', holders: 0, peers: 0 }; });
 
 describe('SiteView', () => {
   it('opens by itself once the site turns up, even though opening it changes the store', async () => {
@@ -61,6 +65,9 @@ describe('SiteView', () => {
     store.load.mockResolvedValue({ status: 'ok', site: store.held as SwarmSite, offline: true } satisfies LoadResult);
     visit(`garden~${'b'.repeat(16)}`);
     expect(await screen.findByText('Saved copy')).toBeInTheDocument();
+    store.spread = { here: 'newest', holders: 2, peers: 3 };
+    await notify();
+    expect(screen.getByText('On 2 connected peers')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Edit' })).toBeNull();
 
     store.held = site(2, 'b'.repeat(16));
@@ -69,6 +76,17 @@ describe('SiteView', () => {
     expect(screen.getByRole('heading', { name: 'Garden 1' })).toBeInTheDocument();
     store.load.mockResolvedValue({ status: 'ok', site: store.held as SwarmSite, offline: false } satisfies LoadResult);
     await act(async () => { screen.getByRole('button', { name: 'Show new version' }).click(); });
+    expect(await screen.findByRole('heading', { name: 'Garden 2' })).toBeInTheDocument();
+  });
+
+  it("moves its author's own view on to the version they just published", async () => {
+    store.held = site(1);
+    store.load.mockResolvedValue({ status: 'ok', site: site(1), offline: false } satisfies LoadResult);
+    visit(`garden~${'a'.repeat(16)}`);
+    await screen.findByRole('heading', { name: 'Garden 1' });
+    store.held = site(2);
+    store.load.mockResolvedValue({ status: 'ok', site: site(2), offline: false } satisfies LoadResult);
+    await notify();
     expect(await screen.findByRole('heading', { name: 'Garden 2' })).toBeInTheDocument();
   });
 

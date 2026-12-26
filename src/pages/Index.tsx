@@ -2,7 +2,7 @@ import { TopNavigationBar } from "@/components/TopNavigationBar";
 import { HeroSection } from "@/components/HeroSection";
 import { FeatureHighlights } from "@/components/FeatureHighlights";
 import { SoftwareSection } from "@/components/SoftwareSection";
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useAuthReady } from "@/hooks/useAuthReady";
@@ -13,6 +13,8 @@ import type { UserMeta } from "@/lib/auth";
 import { getCanonicalHome } from "@/lib/routing/canonicalHome";
 import { loadConnectionState, updateConnectionState } from "@/lib/p2p/connectionState";
 import { setFeatureFlag } from "@/config/featureFlags";
+
+const HomeSiteSearch = lazy(() => import("@/components/sites/HomeSiteSearch"));
 
 export default function Index() {
   const { user, isReady } = useAuthReady();
@@ -54,6 +56,9 @@ export default function Index() {
     <div className="min-h-screen">
       <TopNavigationBar />
       <HeroSection />
+      <div className="mx-auto min-h-48 w-full max-w-3xl px-6 pb-16">
+        <Suspense fallback={null}><HomeSiteSearch /></Suspense>
+      </div>
       <FeatureHighlights />
       <SoftwareSection />
 

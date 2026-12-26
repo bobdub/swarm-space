@@ -14,10 +14,11 @@ vi.mock('@/lib/sites/siteStore', () => ({
   listSites: async () => [],
   listPinned: async () => mocks.pinned,
   isPinned: () => false,
-  heldPage: () => undefined,
   unblock: mocks.unblock,
   subscribeSites: (fn: () => void) => { mocks.listeners.add(fn); return () => { mocks.listeners.delete(fn); }; },
 }));
+
+vi.mock('@/components/sites/SiteStatus', () => ({ SiteStatus: () => null }));
 
 import Sites from '../Sites';
 
@@ -62,7 +63,7 @@ it('lists what is pinned and what is blocked, and lifts a block', async () => {
   mocks.blocks = [{ kind: 'author', id: 'bbbb', label: 'Mallory', at: 1 }];
   open('/sites');
   const pinned = await screen.findByRole('region', { name: 'Pinned' });
-  expect(within(pinned).getByRole('link', { name: /Garden/ })).toHaveTextContent('Waiting for someone who has this page');
+  expect(within(pinned).getByRole('link', { name: /Garden/ })).toHaveAttribute('href', '/sites/garden~a');
   expect(within(screen.getByRole('region', { name: 'Blocked' })).getByText('All sites by Mallory')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Unblock Mallory' }));
   expect(mocks.unblock).toHaveBeenCalledWith('bbbb');

@@ -8,6 +8,7 @@ Part of [Swarm Browser](swarm-browser.md), and it works on the ordinary website 
 - **Live preview.** The preview runs in the same sandboxed frame visitors get, half a second after you stop typing. It shows script errors and says when the page asks for something from the internet, which a site can't have.
 - **Drafts** save as you type, on this device only. Other accounts here don't see them.
 - **Publishing** needs an account. A guest who makes one from the editor brings the open draft along.
+- **Seeing it live.** Publishing opens the real page beside the editor: a tab on the web, a window in Swarm Browser, the sandboxed screen on Android. If a view already shows it, that view moves on to the new version instead. A browser may block the tab, so the message has an Open page button.
 - **Address.** It follows the title until you write your own, and is fixed once published.
 - **Another device.** A newer published version replaces a draft only if that draft has no unpublished changes; otherwise you choose.
 - **HotBox Share** lets a coding bot edit the draft for a while: see [HotBox Shares](hotbox-shares.md).
@@ -22,4 +23,5 @@ If a page's script never ends, it can hang the tab. The next time that draft ope
 | A site's parts, limits, addresses, and the page they make | `src/lib/sites/siteDocument.ts` |
 | Drafts on this device | `src/lib/sites/siteDrafts.ts`, `src/hooks/useSiteDrafts.ts` |
 | Editor and preview | `src/components/sites/editor/` |
+| Opening the published page | `src/lib/sites/openLiveSite.ts` |
 | Pages | `src/pages/Sites.tsx`, `src/pages/SiteEditor.tsx` |

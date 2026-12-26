@@ -2364,3 +2364,8 @@ After tending: a guest whose name is taken gives another at the gate, and a frie
 Before tending: the caretaker asked for flowers that stay when their gardener is away, and a gate that can be shut. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: a neighbour can now hold on to a page and hand it to others, and can turn a page or its author away without telling anyone. Boundary, stated plainly: devices in a test passed the pages along; no real garden has yet gone a night without its gardener.
+
+## December 26, 2026 — A window beside the workbench
+Before tending: a page was signed and sent, and its maker still had to walk round the house to see it. The search stood in a back room. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the finished page opens beside the workbench, the search stands by the front door, and neighbours say, unasked, which pages they keep. Boundary, stated plainly: that count is the neighbours' own word, and those on an older release stay silent.
