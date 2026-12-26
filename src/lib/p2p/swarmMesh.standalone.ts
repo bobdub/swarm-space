@@ -3892,12 +3892,14 @@ export class StandaloneSwarmMesh {
     const selfId = this.getLocalProfile().userId;
     if (!selfId || senderId !== selfId || !Array.isArray(msg.ids)) return;
     const known = new Set(projectsDeleted(selfId));
+    const news = { deleted: false, left: [] as string[] };
     const { get } = await import('../store');
     for (const id of msg.ids.slice(0, 1_000)) {
       if (typeof id !== 'string' || !id || known.has(id)) continue;
       const project = (await get('projects', id)) as Record<string, unknown> | undefined;
       if (project && project.owner !== selfId) continue;
       noteProjectDeleted(selfId, id);
+      news.deleted = true;
       if (!project) continue;
       await this.deleteProjectFromDB(id);
       await this.deletePrivateProjectContent(id);
@@ -3909,10 +3911,14 @@ export class StandaloneSwarmMesh {
       // Our own, or the owner has let us in again since.
       if (project?.owner === selfId || (projectJoinedAt(selfId, id) ?? 0) > at) continue;
       noteProjectLeft(selfId, id, at);
+      news.left.push(id);
       if (!project) continue;
       await this.deleteProjectFromDB(id);
       await this.deletePrivateProjectContent(id);
     }
+    // On to own devices the sender may not be linked to; what they know already goes no further.
+    if (news.deleted) this.sendDeletedPrivateProjects();
+    this.tellOwnDevicesLeft(news.left);
   }
 
   /**
@@ -3989,7 +3995,7 @@ export class StandaloneSwarmMesh {
     }
     // Passed on as the project itself is (`handlePrivateProject`).
     const held = (await get(store, data.id)) as Record<string, unknown> | undefined;
-    if (held && isLaterCopy(kind, held, before)) await this.sendPrivateProjectContent(kind, data, (userId) => (userId === selfId) !== (senderId === selfId));
+    if (held && isLaterCopy(kind, held, before)) await this.sendPrivateProjectContent(kind, data, (userId) => senderId === selfId || userId === selfId);
   }
 
   /** True unless `item` belongs to a private project the peer hasn't proven membership of. */
