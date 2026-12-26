@@ -39,6 +39,7 @@ import { arrayBufferToBase64, base64ToArrayBuffer, computeUserId, unwrapPrivateK
 import { canonicalJsonBytes } from "../utils/canonicalJson";
 import { customTipAssetId, CUSTOM_TIP_ASSET_PREFIX } from "./deposits/customTokenTips";
 import { get, getAll, put } from "../store";
+import { RETIRED_META_PREFIX } from "../session/accountRecords";
 
 export type { AccountMergedAttestation } from "@/types";
 
@@ -140,7 +141,7 @@ export const MAX_MERGE_CUSTODY_RECORDS = 512;
 export const MAX_MERGE_HISTORY_RECORDS = 4096;
 export const GUEST_MERGE_MESSAGE = "Guests cannot merge accounts. Create an account first, then merge.";
 const ALIASES_KEY = (masterId: string) => `account:aliases:${masterId}`;
-const RETIRED_KEY = (userId: string) => `account-merge:retired:${userId}`;
+const RETIRED_KEY = (userId: string) => RETIRED_META_PREFIX + userId;
 
 // ── Signing helpers (identity P-256 key, base64 PKCS#8 / SPKI or raw) ──
 

@@ -4,6 +4,7 @@
  */
 import { networkScoped } from "@/lib/blockchain/network";
 import { getAll, put, openDB } from "@/lib/store";
+import { isGuestUser } from "@/lib/preview/guestAccess";
 
 const BACKUP_STORES = [
   "users",
@@ -22,7 +23,7 @@ const BACKUP_STORES = [
 ] as const;
 
 const LS_KEYS = [
-  "me",
+  networkScoped("me"),
   networkScoped("__swarm_chain_snapshot"),
   networkScoped("__swarm_chain_snapshot_prev"),
   "p2p-connection-state",
@@ -61,6 +62,15 @@ export async function exportFullState(): Promise<FullBackup> {
   };
 }
 
+/** A guest saved in a backup never takes a member's place. */
+function isGuestEntry(entry: string): boolean {
+  try {
+    return isGuestUser(JSON.parse(entry));
+  } catch {
+    return true;
+  }
+}
+
 export async function importFullState(bundle: FullBackup): Promise<{ restoredStores: number; restoredKeys: number }> {
   if (!bundle || bundle.version !== 1) throw new Error("Unsupported backup format");
   let restoredStores = 0;
@@ -74,7 +84,10 @@ export async function importFullState(bundle: FullBackup): Promise<{ restoredSto
     }
     restoredStores++;
   }
-  for (const [k, v] of Object.entries(bundle.localStorage ?? {})) {
+  // Only this chain's own entries: a backup of another chain must not sign its account in or out.
+  for (const k of LS_KEYS) {
+    const v = bundle.localStorage?.[k];
+    if (typeof v !== "string" || (k === networkScoped("me") && isGuestEntry(v))) continue;
     try {
       localStorage.setItem(k, v);
       restoredKeys++;
