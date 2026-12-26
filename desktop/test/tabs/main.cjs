@@ -1,13 +1,13 @@
 'use strict'
 
-// Run by tabs.test.cjs inside Electron, with a small page that has SWARM's router event and a game that ends when its page goes elsewhere.
+// Run by tabs.test.cjs inside Electron, with a small page that has SWARM's router event.
 
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { isDeepStrictEqual } = require('node:util')
-const { app, dialog, session } = require('electron')
+const { app, session } = require('electron')
 
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-tabs-'))
 app.setPath('userData', data)
@@ -17,13 +17,10 @@ const { SwarmWindow, connectLibrary } = require('../../src/browserWindow.cjs')
 const { getLibrary } = require('../../src/library.cjs')
 
 const PAGE = `<!doctype html><title>app</title><body>app<script>
-  const room = () => /^\\/roleplay/.test(location.pathname)
-  window.call = room()
   addEventListener('swarm:open', (event) => {
     event.preventDefault()
     const same = event.detail === location.pathname + location.search
     history[same ? 'replaceState' : 'pushState'](null, '', event.detail)
-    window.call = room()
   })
 </script>`
 
@@ -93,29 +90,8 @@ async function main() {
   swarm.reopenTab()
   await shows('a tab brought back', '/explore', ['Home', 'Home', '*Explore', 'Wallet'])
 
-  await tab(1)
-  await shows('the first tab', '/', ['*Home', 'Home', 'Explore', 'Wallet'])
-  swarm.openTab('/roleplay')
-  await shows('a game', '/roleplay', ['Home', '*Roleplay', 'Home', 'Explore', 'Wallet'])
-  // Going elsewhere ends it, so that is asked first: stay, then leave.
-  const answers = [1, 1, 1, 0, 0]
-  dialog.showMessageBox = async () => ({ response: answers.shift() })
-  for (const [what, leave] of Object.entries({ 'another tab': () => tab(1), 'a new tab': () => press('#newtab'), 'closing it': () => press('.tab:nth-child(2) button') })) {
-    const left = answers.length - 1
-    await leave()
-    await reaches(`${what} asks`, () => answers.length, left)
-    await shows(`stayed in the game after ${what}`, '/roleplay', ['Home', '*Roleplay', 'Home', 'Explore', 'Wallet'])
-    await reaches('the game goes on', () => inPage('window.call'), true)
-  }
-  swarm.openTab('/meetings/tea/peer-1')
-  await shows('left the game', '/meetings/tea/peer-1', ['Home', 'Roleplay', '*Meeting: tea', 'Home', 'Explore', 'Wallet'])
-  await press('.tab:nth-child(3) button')
-  await shows('the meeting closed', '/', ['Home', 'Roleplay', '*Home', 'Explore', 'Wallet'])
   await tab(2)
-  await shows('the game once more', '/roleplay', ['Home', '*Roleplay', 'Home', 'Explore', 'Wallet'])
-  await press('.tab:nth-child(2) button')
-  await shows('the game closed', '/', ['Home', '*Home', 'Explore', 'Wallet'])
-  assert.equal(answers.length, 0)
+  await shows('next to it', '/', ['Home', '*Home', 'Explore', 'Wallet'])
   assert.equal(await inPage('window.mark'), 'same page')
 
   await tab(4)

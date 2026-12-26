@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, MessageSquare, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Users, Video, VideoOff } from 'lucide-react';
 import { AvStage } from '@/components/av/AvStage';
+import { CallDock } from '@/components/av/CallDock';
 import { CallControl } from '@/components/av/CallControl';
 import { CopyLinkButton } from '@/components/av/CopyLinkButton';
 import { Button } from '@/components/ui/button';
@@ -15,7 +16,6 @@ import {
 import { meetingPath, meetingUrl, type MeetingAddress } from '@/lib/meeting/meetingRoom';
 import { HostStatus } from './MeetingEntry';
 import { MeetingChat, useMeetingMessages } from './MeetingChat';
-import { MeetingDock } from './MeetingDock';
 import { MeetingPeople, type HostControls, type MeetingMember } from './MeetingPeople';
 
 interface Props {
@@ -84,7 +84,7 @@ function Room({ address, roomId, title, isHost, startWithMic, away, onLeave, use
 
   const hostHere = isHost || people.some((p) => p.id === address.hostPeerId);
 
-  if (away) return <MeetingDock title={title} path={meetingPath(address)} call={call} onLeave={onLeave} />;
+  if (away) return <CallDock kind="meeting" icon={Users} title={title} path={meetingPath(address)} call={call} onLeave={onLeave} />;
 
   return (
     <div className="fixed inset-0 z-20 flex h-[100dvh] flex-col bg-background">

@@ -384,8 +384,6 @@ public class AppTest {
         for (String[] name : names) assertEquals(name[0], name[1], Address.title(name[0]));
         assertEquals("/posts/1?a=b", Address.keepable("/posts/1?a=b#key"));
         for (String page : List.of("/new-tab", "/hotbox/peer-1#secret", "/recover?id=1", "/auth", "@evil.example/")) assertEquals(page, null, Address.keepable(page));
-        for (String page : List.of("/roleplay", "/roleplay?a=1")) assertTrue(page, Address.isRoom(page));
-        for (String page : List.of("/meetings/tea/peer-1", "/", "/brain", "/roleplaying")) assertFalse(page, Address.isRoom(page));
     }
 
     private UiObject2 inBar(String id) {
@@ -524,25 +522,6 @@ public class AppTest {
         pressCross("Remove Download from this list");
         assertNotNull("nothing is left", phone.wait(Until.findObject(By.text("No bookmarks yet.")), WAIT_MS));
         phone.pressBack();
-    }
-
-    @Test
-    public void anotherTabAsksBeforeItEndsAGame() throws Exception {
-        untilOpen();
-        try {
-            enter("home/roleplay");
-            until("location.pathname === '/roleplay'");
-            inBar("bar_new_tab").click();
-            press("Stay here");
-            SystemClock.sleep(1000);
-            assertEquals(true, js("location.pathname === '/roleplay'"));
-            inBar("bar_new_tab").click();
-            press("Leave");
-            until("location.pathname === '/new-tab'");
-        } finally {
-            // Roleplay made a guest, and home sends a guest on to the Brain.
-            js("localStorage.clear(); 0");
-        }
     }
 
     @Test

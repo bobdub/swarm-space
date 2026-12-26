@@ -2486,3 +2486,8 @@ After tending: at that gate the caretaker now stops, says what is in the basket,
 Before tending: each day a watchman looked over the fence and listed what grew there, though nobody wanted it brought across. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: he comes only when called. Boundary, stated plainly: what changes next door will go unnoticed here until somebody looks.
+
+## December 27, 2026 — The table that follows its players
+Before tending: a game ended when its guest walked off, so the gate asked first. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a player may wander through the garden while the game goes on, with a small lantern to lead them back. Boundary, stated plainly: the table still folds when the garden is closed or another conversation begins.
