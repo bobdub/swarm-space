@@ -6,6 +6,7 @@
  * `CellLifeLayer` with fixed instanced meshes of its own. The water tints what is under it (`submerge`).
  */
 import * as THREE from 'three';
+import { sendInstances } from '@/components/brain/instanceUpload';
 import { submerge } from '@/components/brain/sea/underwaterBinding';
 import { MAX_CELLS } from '@/lib/brain/evolution/constants';
 import {
@@ -235,8 +236,9 @@ export function makePondPlants() {
   return {
     group,
     meshes: all,
-    begin(t: number) {
-      time.value = t % 100000;
+    /** Sways them. They stand still otherwise, so `begin` and `end` need not run each frame. */
+    tick(t: number) { time.value = t % 100000; },
+    begin() {
       for (const m of all) used.set(m, 0);
     },
     add(p: PondPlant) {
@@ -249,10 +251,7 @@ export function makePondPlants() {
     },
     end() {
       for (const m of all) {
-        m.count = used.get(m)!;
-        if (!m.count) continue;
-        m.instanceMatrix.needsUpdate = true;
-        if (m.instanceColor) m.instanceColor.needsUpdate = true;
+        sendInstances(m, used.get(m)!);
       }
     },
     hide() { for (const m of all) m.count = 0; },

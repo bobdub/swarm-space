@@ -17,6 +17,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { getBuilderBlockEngine, type BuilderBlock } from '@/lib/brain/builderBlockEngine';
 import { HomeGarden } from './HomeGarden';
 import { CROPS, type Crop } from '@/lib/brain/npc/villageGarden';
@@ -50,20 +51,36 @@ function stageDone(progress: number, k: number): number {
   return Math.min(1, Math.max(0, progress * 3 - k));
 }
 
+/** Upright timbers, `[x, z, height]` each, standing on `foot`: one shape, so all of them cost one draw. */
+function Posts({ at, width, foot = 0 }: { at: ReadonlyArray<readonly [number, number, number]>; width: number; foot?: number }) {
+  const geometry = useMemo(() => {
+    const timbers = at.map(([x, z, h]) => new THREE.BoxGeometry(width, h, width).translate(x, foot + h / 2, z));
+    const all = mergeGeometries(timbers);
+    timbers.forEach((g) => g.dispose());
+    return all;
+  }, [at, width, foot]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return (
+    <mesh geometry={geometry} castShadow>
+      <meshStandardMaterial color={WOOD} roughness={0.85} />
+    </mesh>
+  );
+}
+
 function Hut({ progress, occupied }: { progress: number; occupied: boolean }) {
   const frame = stageDone(progress, 0);
   const walls = stageDone(progress, 1);
   const roof = stageDone(progress, 2);
+  const postH = (WALL_H - 0.02) * frame;
   const posts = useMemo(() => {
-    const out: Array<[number, number]> = [];
+    const out: Array<[number, number, number]> = [];
     for (let i = 0; i < POSTS; i++) {
       // Skip none; posts sit either side of the doorway and round the back.
       const a = DOOR_GAP / 2 + (i / (POSTS - 1)) * (Math.PI * 2 - DOOR_GAP);
-      out.push([Math.sin(a) * HUT_R, Math.cos(a) * HUT_R]);
+      out.push([Math.sin(a) * HUT_R, Math.cos(a) * HUT_R, postH]);
     }
     return out;
-  }, []);
-  const postH = (WALL_H - 0.02) * frame;
+  }, [postH]);
 
   const doorHalf = Math.sin(DOOR_GAP / 2) * HUT_R;
   const wallH = WALL_H * walls;
@@ -80,12 +97,7 @@ function Hut({ progress, occupied }: { progress: number; occupied: boolean }) {
         <meshStandardMaterial color="#6f5a43" roughness={1} />
       </mesh>
       {/* Wood frame: posts rise through the first evening. */}
-      {postH > 0.02 && posts.map(([x, z], i) => (
-        <mesh key={i} position={[x, 0.1 + postH / 2, z]} castShadow>
-          <boxGeometry args={[0.16, postH, 0.16]} />
-          <meshStandardMaterial color={WOOD} roughness={0.85} />
-        </mesh>
-      ))}
+      {postH > 0.02 && <Posts at={posts} width={0.16} foot={0.1} />}
       {/* Lintel over the doorway, once the frame is up. */}
       {frame >= 1 && (
         <mesh position={[0, 0.1 + DOOR_H + 0.08, Math.cos(DOOR_GAP / 2) * HUT_R]} castShadow>
@@ -255,19 +267,21 @@ function StationProps({ id }: { id: string }) {
 
 const BAY_IDS = ['sawpit', 'stonecutter', 'brickworks', 'thatcher'] as const;
 
+const BENCH_LEN = BAY_IDS.length * BAY_SPACING_M + 0.4;
+/** A pair of legs at each end of the bench and between its bays. */
+const BENCH_LEGS = Array.from({ length: (BAY_IDS.length + 1) * 2 }, (_, i) => [
+  -BENCH_LEN / 2 + 0.1 + (Math.floor(i / 2) / BAY_IDS.length) * (BENCH_LEN - 0.2), i % 2 ? 0.28 : -0.28, 0.7,
+] as const);
+const WORKSHOP_X = WORKSHOP_HALF_LEN_M - 0.2;
+const WORKSHOP_Z = WORKSHOP_HALF_DEPTH_M - 0.2;
+/** Roof posts: tall at the front (+z), shorter at the back. */
+const ROOF_POSTS = [[-1, -1, 2.3], [1, -1, 2.3], [-1, 1, 2.9], [1, 1, 2.9]].map(([x, z, h]) => [x * WORKSHOP_X, z * WORKSHOP_Z, h] as const);
+
 /**
  * The village's one workshop: a thatched lean-to over a long bench with a
  * bay for each craft, open at the front (local +z, towards the village).
  */
 function Workshop({ label }: { label: string }) {
-  const benchLen = BAY_IDS.length * BAY_SPACING_M + 0.4;
-  const px = WORKSHOP_HALF_LEN_M - 0.2;
-  const pz = WORKSHOP_HALF_DEPTH_M - 0.2;
-  const legs: Array<[number, number]> = [];
-  for (let i = 0; i <= BAY_IDS.length; i++) {
-    const x = -benchLen / 2 + 0.1 + (i / BAY_IDS.length) * (benchLen - 0.2);
-    legs.push([x, -0.28], [x, 0.28]);
-  }
   return (
     <group>
       {/* Trodden floor. */}
@@ -275,29 +289,18 @@ function Workshop({ label }: { label: string }) {
         <planeGeometry args={[WORKSHOP_HALF_LEN_M * 2, WORKSHOP_HALF_DEPTH_M * 2 + 1.6]} />
         <meshStandardMaterial color="#6f5a43" roughness={1} />
       </mesh>
-      {/* Roof posts: tall at the front (+z), shorter at the back. */}
-      {[[-px, -pz, 2.3], [px, -pz, 2.3], [-px, pz, 2.9], [px, pz, 2.9]].map(([x, z, h], i) => (
-        <mesh key={i} position={[x, h / 2, z]} castShadow>
-          <boxGeometry args={[0.18, h, 0.18]} />
-          <meshStandardMaterial color={WOOD} roughness={0.85} />
-        </mesh>
-      ))}
+      <Posts at={ROOF_POSTS} width={0.18} />
       {/* Thatch roof, pitched down to the back. */}
-      <mesh position={[0, 2.68, 0]} rotation={[-Math.atan2(0.6, pz * 2), 0, 0]} castShadow>
+      <mesh position={[0, 2.68, 0]} rotation={[-Math.atan2(0.6, WORKSHOP_Z * 2), 0, 0]} castShadow>
         <boxGeometry args={[WORKSHOP_HALF_LEN_M * 2 + 0.5, 0.16, WORKSHOP_HALF_DEPTH_M * 2 + 0.7]} />
         <meshStandardMaterial color={THATCH} roughness={1} />
       </mesh>
       {/* One long bench. */}
       <mesh position={[0, 0.72, 0]} castShadow receiveShadow>
-        <boxGeometry args={[benchLen, 0.08, 0.7]} />
+        <boxGeometry args={[BENCH_LEN, 0.08, 0.7]} />
         <meshStandardMaterial color="#8a5a32" roughness={0.85} />
       </mesh>
-      {legs.map(([x, z], i) => (
-        <mesh key={i} position={[x, 0.35, z]} castShadow>
-          <boxGeometry args={[0.07, 0.7, 0.07]} />
-          <meshStandardMaterial color={WOOD} roughness={0.85} />
-        </mesh>
-      ))}
+      <Posts at={BENCH_LEGS} width={0.07} />
       {/* Each craft's tools on the bench and stock under it, where its worker stands
           (drawn x runs against the bench's own, see `drawnTurn`). */}
       {BAY_IDS.map((id, i) => (

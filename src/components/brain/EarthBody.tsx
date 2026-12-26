@@ -452,7 +452,9 @@ export function EarthBody() {
       ref={groupRef}
       position={initialPose.center}
     >
-      <mesh ref={ref} rotation-y={initialPose.spinAngle}>
+      {/* The ground is drawn after everything solid that stands on it, so the
+          card skips its costly shader wherever something already hides it. */}
+      <mesh ref={ref} rotation-y={initialPose.spinAngle} renderOrder={1}>
         {/* High-tessellation sphere so the volcano vertex displacement
             actually resolves a cone instead of falling between vertices.
             Segment counts come from earth.ts so SURFACE_TESS_CLEARANCE
@@ -469,9 +471,9 @@ export function EarthBody() {
         />
         {/* Summit crater: the bowl and the open vent mouth, carved from the
             same heights the walker stands on (craterCarve.ts). */}
-        <mesh geometry={craterGeometry} material={craterMat} />
+        <mesh geometry={craterGeometry} material={craterMat} renderOrder={1} />
         {/* The village pond: its bed, and the still water over it. */}
-        <mesh geometry={pondBed} material={pondMat} />
+        <mesh geometry={pondBed} material={pondMat} renderOrder={1} />
         <mesh ref={pondRef} geometry={pondSurface} material={pondWater.mat} renderOrder={1} onBeforeRender={pondWater.onBeforeRender} />
       </mesh>
       {/* Sea surface at sea level, raised and lowered by the shared tide

@@ -2462,6 +2462,11 @@ Before tending: the ship's book ended with a page stuck down, while in her siste
 
 After tending: whoever has grown Dan's garden and opened the chest may lift the page and read where the wallet went. Boundary, stated plainly: many newer rooms of the sister garden came along behind closed doors, and no one can walk into them from here yet.
 
+## December 26, 2026 — A seat by the lantern, kept for one evening
+Before tending: anyone passing the garden's big lantern could turn it to their own picture, even in the middle of somebody else's story. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: whoever leaves a coin in the shared chest keeps the lantern for a quarter of an hour, and every neighbour can check whose coin it was. Boundary, stated plainly: a visitor who still carries an old map may turn their own copy of the lantern, though nobody else sees it turn.
+
 ## December 27, 2026 — Seedlings returned to their own bed
 Before tending: many seedlings from the sister garden had been carried in behind closed doors, though that garden is where ideas are tried and not part of this one. This reflection was written during the work, not before it. No field measurement was taken.
 
@@ -2471,3 +2476,13 @@ After tending: they are back in their own bed, and the ship keeps only the page 
 Before tending: whoever mended a leaf after mending the gate had to watch the gate be tried again, key by key. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: a gate that has passed once is remembered by its exact shape, and only a changed gate is tried anew. Boundary, stated plainly: the small picture of the garden that hangs inside the gate is looked at again only when the gate itself changes, or when it is hung on main.
+
+## December 27, 2026 — A breath at the garden gate
+Before tending: a wish for something newer was taken as leave to carry everything over from the garden next door. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: at that gate the caretaker now stops, says what is in the basket, and waits to be told which seedlings may come in. Boundary, stated plainly: it is a promise written where caretakers read, not a lock.
+
+## December 27, 2026 — The watchman sent home
+Before tending: each day a watchman looked over the fence and listed what grew there, though nobody wanted it brought across. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: he comes only when called. Boundary, stated plainly: what changes next door will go unnoticed here until somebody looks.

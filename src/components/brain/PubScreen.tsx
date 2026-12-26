@@ -22,6 +22,7 @@ import {
 import { useSkipsHeavyMedia } from '@/lib/brain/builderRenderModeStore';
 import { LOUNGE, LOUNGE_WALL_H } from '@/lib/pub/pubLounge';
 import { ARCADE, isUpstairs, setUpstairs } from '@/lib/pub/pubArcade';
+import { minutesLeft, useScreenHolder } from '@/lib/pub/screenReservations';
 import { newSyncMemory, nextSyncAction, startLooksBlocked } from '@/lib/pub/pubScreenSync';
 import { YT, YouTubePlayer, youtubeErrorText, youtubePlayerSrc } from '@/lib/pub/youtubePlayer';
 
@@ -288,6 +289,7 @@ export function PubScreen() {
   const state = usePubScreen();
   const { inside, prefs, player } = usePubScreenLocal();
   const skipped = useSkipsHeavyMedia();
+  const holder = useScreenHolder();
   const videoId = state?.videoId ?? null;
   const changeId = state?.id ?? null;
 
@@ -304,6 +306,7 @@ export function PubScreen() {
 
   const showFilm = !skipped && inside && videoId !== null && !prefs.hidden && !player.finished && !player.error;
   const slate = ((): [string, string] => {
+    if (!videoId && holder) return ['Reserved', `${holder.name} has the screen for ${minutesLeft(holder.until)}.`];
     if (!videoId) return ['Nothing on yet', 'Stand by the screen and hold to pick a video for everyone.'];
     if (skipped) return ['Films need Game mode', 'Pick Game under Options, Performance in the Builder panel to watch.'];
     if (!inside) return ['Now showing', 'Come up to the lounge to join the watch party.'];

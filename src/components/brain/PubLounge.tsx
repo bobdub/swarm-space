@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
+import { Lamp } from '@/components/brain/Lamp';
 import { useBarLightsOn } from '@/lib/brain/barLightsStore';
 import { usePubScreen } from '@/lib/pub/pubScreenStore';
 import { DOORWAY } from '@/lib/pub/pubArcade';
@@ -191,13 +192,13 @@ export function PubLounge() {
       </mesh>
       {SOFAS.map((s) => <Sofa key={`${s.r}:${s.f}`} r={s.r} f={s.f} />)}
 
-      {/* One warm lamp over the seats: every point light costs the whole scene. */}
+      {/* One warm lamp over the seats. */}
       <mesh position={[-4.6, LOUNGE_FLOOR + LOUNGE_WALL_H - 0.05, SCREEN_F]}>
         <cylinderGeometry args={[0.35, 0.35, 0.08, 18]} />
         <meshStandardMaterial color={lightsOn ? LAMP : TRIM} emissive={lightsOn ? LAMP : '#000'} emissiveIntensity={lightsOn ? 1.2 : 0} />
       </mesh>
       {lightsOn && (
-        <pointLight position={[-4.6, LOUNGE_FLOOR + LOUNGE_WALL_H - 0.35, SCREEN_F]} color={LAMP} intensity={16} distance={18} decay={1.4} />
+        <Lamp position={[-4.6, LOUNGE_FLOOR + LOUNGE_WALL_H - 0.35, SCREEN_F]} color={LAMP} intensity={16} distance={18} decay={1.4} />
       )}
     </group>
   );

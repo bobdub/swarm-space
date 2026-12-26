@@ -28,6 +28,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { Lamp, type LampObject } from '@/components/brain/Lamp';
 import { EARTH_RADIUS, getEarthPoseTime, type Vec3 } from '@/lib/brain/earth';
 import { getMantlePressure } from '@/lib/brain/lavaMantle';
 import { sampleTerrainLift } from '@/lib/brain/terrainMesh';
@@ -362,7 +363,7 @@ function flowRibbons(f: CraterFrame, organ: VolcanoOrgan): THREE.BufferGeometry 
 }
 
 export function VolcanoLavaPool({ organ }: { radius?: number; organ: VolcanoOrgan }) {
-  const lightRef = useRef<THREE.PointLight>(null);
+  const lightRef = useRef<LampObject>(null);
 
   const throat = throatRadius(organ);
 
@@ -537,7 +538,7 @@ export function VolcanoLavaPool({ organ }: { radius?: number; organ: VolcanoOrga
       <mesh ref={pondRef} geometry={parts.pond} material={parts.pondMat} renderOrder={13} visible={false} frustumCulled={false} />
       {/* 3. Lava tongues down the flanks. */}
       <mesh ref={flowRef} geometry={parts.flows} material={parts.flowMat} renderOrder={14} visible={false} />
-      <pointLight
+      <Lamp
         ref={lightRef}
         position={[0, 0.6, 0]}
         color="hsl(20, 100%, 58%)"
