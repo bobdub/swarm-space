@@ -31,7 +31,11 @@ export interface VisitState {
 }
 
 const ASK_AGAIN_MS = 3_000;
+/** The host may be a moment from seeing this account proven. */
+const PROOF_WAIT_MS = 600;
 const ANSWER_WAIT_MS = 10_000;
+/** While nothing else is asked, the host is asked this often whether it is still there. */
+const PING_EVERY_MS = 6_000;
 
 function readView(raw: unknown): SiteContent | null {
   const { title, html, css, js } = (raw ?? {}) as Record<string, unknown>;
@@ -47,6 +51,8 @@ export class HostedVisit {
   private stops: Array<() => void> = [];
   private stamp = '';
   private n = 0;
+  /** When the host was last asked for the page, until it answers. */
+  private asked = -Infinity;
   /** The message an answer is due for, and since when. */
   private due: { n: number; timer: ReturnType<typeof setTimeout> } | null = null;
 
@@ -60,6 +66,9 @@ export class HostedVisit {
 
   start(): void {
     const again = setInterval(() => { if (this.state.status !== 'live') this.open(); }, ASK_AGAIN_MS);
+    const ping = setInterval(() => {
+      if (this.state.status === 'live' && !this.due) this.ask({ t: 'ping', page: this.site.address, n: ++this.n });
+    }, PING_EVERY_MS);
     this.stops = [
       this.mesh.onMessage(HOSTED_CHANNEL, (peerId, raw) => {
         if (peerId !== this.site.hostPeerId || !this.reachable()) return;
@@ -68,6 +77,7 @@ export class HostedVisit {
       }),
       this.mesh.onPeersChange(() => { if (!this.reachable()) this.pause(); else if (this.state.status !== 'live') this.open(); }),
       () => clearInterval(again),
+      () => clearInterval(ping),
     ];
     this.open();
   }
@@ -94,8 +104,10 @@ export class HostedVisit {
   }
 
   private open(): void {
-    if (this.reachable()) this.post({ t: 'open', page: this.site.address, ...(this.stamp ? { stamp: this.stamp } : {}) });
-    else this.pause();
+    if (!this.reachable()) { this.asked = -Infinity; this.pause(); return; }
+    if (performance.now() - this.asked < ASK_AGAIN_MS - 100) return;
+    this.asked = performance.now();
+    this.post({ t: 'open', page: this.site.address, ...(this.stamp ? { stamp: this.stamp } : {}) });
   }
 
   private ask(msg: Exclude<ToHost, { t: 'open' }>): void {
@@ -110,12 +122,15 @@ export class HostedVisit {
   }
 
   private take(msg: ToPlayer): void {
+    if (msg.t !== 'view') this.asked = -Infinity;
     switch (msg.t) {
       case 'view': {
         const view = msg.view === undefined ? this.state.view : readView(msg.view);
         if (!view || typeof msg.stamp !== 'string') return;
+        // The same version again leaves the page as it stands.
+        const fresh = msg.stamp !== this.stamp || !this.state.view;
         this.stamp = msg.stamp;
-        this.set({ view, views: this.state.views + (msg.view === undefined ? 0 : 1), vault: msg.vault ?? null });
+        this.set({ ...(fresh ? { view, views: this.state.views + 1 } : {}), vault: msg.vault ?? null });
         return;
       }
       case 'result':
@@ -123,12 +138,16 @@ export class HostedVisit {
         this.answered(msg.n);
         this.set({ status: 'live', result: msg.result, vault: msg.vault ?? null, failed: false });
         return;
+      case 'pong':
       case 'skipped': this.answered(msg.n); return;
       case 'failed': this.answered(msg.n); this.pause(true); return;
       case 'again': this.settled(); this.set({ status: 'paused' }); this.open(); return;
       case 'closed': this.settled(); this.set({ status: 'closed' }); return;
-      // Asked again on the timer; by then the proof is there.
-      case 'unproven': return;
+      case 'unproven': {
+        const timer = setTimeout(() => { if (this.state.status !== 'live') this.open(); }, PROOF_WAIT_MS);
+        this.stops.push(() => clearTimeout(timer));
+        return;
+      }
       default:
     }
   }

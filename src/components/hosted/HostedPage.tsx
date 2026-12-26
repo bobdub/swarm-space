@@ -30,7 +30,7 @@ const wait = (ms: number) => {
 };
 
 const vaultLine = ({ ticker, leftMicros, maxMicros, perPlayer, cooldownMs }: VaultNotice) =>
-  `Page Vault: ${amountText(amountOf(leftMicros), ticker)} left. Up to ${amountText(amountOf(maxMicros), ticker)} a win, ${perPlayer} ${perPlayer === 1 ? 'win' : 'wins'} each${cooldownMs ? `, ${wait(cooldownMs)} apart` : ''}.`;
+  `Page Vault: ${amountText(amountOf(leftMicros), ticker)} left. Up to ${amountText(amountOf(maxMicros), ticker)} a win, ${perPlayer} ${perPlayer === 1 ? 'win' : 'wins'} each${cooldownMs && perPlayer > 1 ? `, ${wait(cooldownMs)} apart` : ''}.`;
 
 const awardLine = (award: Award) =>
   ('micros' in award ? `You won ${amountText(amountOf(award.micros), award.ticker)}. It is on its way to your wallet.` : REFUSED[award.refused]);
@@ -107,7 +107,7 @@ function Visit({ site, hostPeerId, own, author }: { site: SwarmSite; hostPeerId:
           </div>
         )}
         {!live && (
-          <div className="absolute inset-0 bg-background/90"><Waiting state={state} author={author} own={!!own} /></div>
+          <div className="absolute inset-0 bg-background"><Waiting state={state} author={author} own={!!own} /></div>
         )}
       </div>
     </div>

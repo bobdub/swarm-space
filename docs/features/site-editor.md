@@ -6,6 +6,7 @@ Part of [Swarm Browser](swarm-browser.md), and it works on the ordinary website 
 - **Being found.** A title and a `<meta name="description" content="…">` tag help [search](peer-sites.md#search) find a page and say what it is.
 - **Title only.** A `<title>` names the page but isn't shown on it. A page with nothing else shows its title as a heading, and the editor says what to add. A pasted page's own title fills the title box until you write another.
 - **Live preview.** The preview runs in the same sandboxed frame visitors get, half a second after you stop typing. It shows script errors and says when the page asks for something from the internet, which a site can't have.
+- **Page type.** A page is given out in full, or hosted from your device so that its rules stay with you: see [Hosted pages and Page Vaults](hosted-pages.md).
 - **Drafts** save as you type, on this device only. Other accounts here don't see them.
 - **Publishing** needs an account. A guest who makes one from the editor brings the open draft along.
 - **Seeing it live.** Publishing opens the real page beside the editor: a tab on the web, a window in Swarm Browser, the sandboxed screen on Android. If a view already shows it, that view moves on to the new version instead. A browser may block the tab, so the message has an Open page button.

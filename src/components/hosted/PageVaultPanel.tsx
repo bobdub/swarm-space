@@ -89,7 +89,7 @@ export function PageVaultPanel({ address }: { address: string }) {
       <div>
         <h2 id={`${field}-title`} className="flex items-center gap-2 text-sm font-medium"><LockKeyhole className="h-4 w-4" aria-hidden /> Page Vault</h2>
         <p className="mt-1 text-sm text-foreground/70">
-          Tokens locked here pay players when your rules return <code>win: true</code>. No page and no player can pay more than these limits.
+          Tokens locked here pay players when your rules return <code>win: true</code>. Whatever the rules or a player ask for, payments stay within these limits.
         </p>
       </div>
       {locked && (

@@ -18,7 +18,7 @@ import { RulesRunner, type Rules } from './rulesRunner';
 const BURST = 20;
 const PER_SECOND = 8;
 /** Sending a page or starting a round costs more than a move. */
-const COST: Record<ToHost['t'], number> = { open: 5, restart: 3, input: 1 };
+const COST: Record<ToHost['t'], number> = { open: 5, restart: 3, input: 1, ping: 1 };
 /** A player's messages waiting their turn. */
 const MAX_WAITING = 8;
 /** Everybody's together, so that a crowd can't pile up work without end. */
@@ -97,6 +97,7 @@ async function answer(player: string, msg: ToHost, reply: Reply): Promise<void> 
     }
     // The version this player is on is gone, and its round with it.
     if (games.get(page)?.stamp !== row.stamp) { reply({ t: 'again', page }); return; }
+    if (msg.t === 'ping') { reply({ t: 'pong', page, n }); return; }
     const game = gameOf(row);
     if (msg.t === 'restart') {
       reply({ t: 'result', page, n, result: resultOf(await game.restart(player)), vault: await vaultNotice(page) });

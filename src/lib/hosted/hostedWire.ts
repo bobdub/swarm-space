@@ -38,12 +38,15 @@ export type ToHost =
   /** `stamp` is the version of the view already here, if any. */
   | { t: 'open'; page: string; stamp?: string }
   | { t: 'input'; page: string; n: number; data: string }
-  | { t: 'restart'; page: string; n: number };
+  | { t: 'restart'; page: string; n: number }
+  /** Is the host still there? A lost link can look open for minutes. */
+  | { t: 'ping'; page: string; n: number };
 
 export type ToPlayer =
   | { t: 'view'; page: string; stamp: string; view?: SiteContent; vault: VaultNotice | null }
   /** `n` is the message this answers; 0 answers an open. */
   | { t: 'result'; page: string; n: number; result: GameResult; vault: VaultNotice | null }
+  | { t: 'pong'; page: string; n: number }
   /** Nothing was done: too fast, or there is no round to play. */
   | { t: 'skipped'; page: string; n: number; why: 'busy' | 'over' | 'invalid' }
   /** The page changed or the round is gone: open it again. */
@@ -67,6 +70,6 @@ export function readToHost(raw: Record<string, unknown> | null): ToHost | null {
   const { t, page, n, stamp, data } = raw;
   if (t === 'open') return { t, page, ...(typeof stamp === 'string' && stamp.length <= 64 ? { stamp } : {}) };
   if (!Number.isSafeInteger(n) || (n as number) < 1) return null;
-  if (t === 'restart') return { t, page, n: n as number };
+  if (t === 'restart' || t === 'ping') return { t, page, n: n as number };
   return t === 'input' && typeof data === 'string' && data.length <= INPUT_MAX_CHARS ? { t, page, n: n as number, data } : null;
 }
