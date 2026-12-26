@@ -15,7 +15,7 @@
 import { getCurrentUser } from '@/lib/auth';
 import { getSwarmChain } from '@/lib/blockchain/chain';
 import { getWalletTipAssets, type TipAsset } from '@/lib/blockchain/wallets/walletTips';
-import { CREDIT_REWARDS, getCreditBalance, getPendingCreditDelta, transferCredits } from '@/lib/credits';
+import { CREDIT_REWARDS, getCreditBalance, transferCredits } from '@/lib/credits';
 import { get } from '@/lib/store';
 import { emptyVault, payFromVault, storeInVault, vaultPayId } from '@/lib/tokenHolds/holdActions';
 import { vaultHoldings, type VaultHolding } from '@/lib/tokenHolds/holdLedger';
@@ -83,9 +83,7 @@ export class AdventureVault {
   /** Look again at the wallet; the ledger itself is read whenever it is asked. */
   async refresh(): Promise<void> {
     try {
-      const [balance, pending] = await Promise.all([getCreditBalance(this.userId), getPendingCreditDelta(this.userId)]);
-      // Credits sent while offline are already gone; ones on their way in are not here yet.
-      this.creditBalance = balance + Math.min(0, pending);
+      this.creditBalance = await getCreditBalance(this.userId);
     } catch { /* the last known balance stands */ }
     this.changed();
   }

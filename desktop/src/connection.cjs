@@ -2,6 +2,7 @@
 
 const { APP_ORIGIN, isAppUrl } = require('./address.cjs')
 const { copies, respond, saveNewest } = require('./offlineCopy.cjs')
+const { Updates } = require('./updates.cjs')
 
 /** Only its clock is read: a page can't tell the time from files on the device. */
 const CLOCK = 'https://github.com/robots.txt'
@@ -59,16 +60,15 @@ class Connection {
     return new Response(null, { status: 503 })
   }
 
-  /** Brings the saved copy up to date, in the background. */
+  /** Brings the saved copy up to date with the newest published release, in the background. */
   save() {
     this.saving ??= (async () => {
       try {
         const [current] = await copies(this.bundledDir, this.savedDir)
         const saved = await saveNewest({
-          origin: APP_ORIGIN,
+          updates: new Updates((url, init) => this.session.fetch(url, init)),
           savedDir: this.savedDir,
-          current,
-          fetch: (url, init) => this.session.fetch(url, init)
+          current
         })
         if (saved) console.log(`The saved copy is now release ${saved.list.release}`)
       } catch (error) {

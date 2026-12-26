@@ -2,8 +2,7 @@
 import { networkScoped } from "@/lib/blockchain/network";
 import { epochDay } from "@/lib/time/networkStamp";
 import { burnSwarm } from "./token";
-import { getCreditBalance, getCreditBalanceRecord } from "../credits";
-import { put } from "../store";
+import { addToBalance, changeCreditBalance, getCreditBalance } from "../credits";
 import { CREDIT_REWARDS } from "../credits";
 
 const BURN_STORAGE_KEY = networkScoped("swarm:last-burn-date");
@@ -52,11 +51,10 @@ export async function processDailyBurn(userId: string): Promise<void> {
     });
 
     // Update credit balance
-    const balanceRecord = await getCreditBalanceRecord(userId);
-    balanceRecord.balance = Math.max(0, balanceRecord.balance - burnAmount);
-    balanceRecord.totalBurned += burnAmount;
-    balanceRecord.lastUpdated = new Date().toISOString();
-    await put("creditBalances", balanceRecord);
+    await changeCreditBalance(userId, (record) => {
+      addToBalance(record, -burnAmount);
+      record.totalBurned += burnAmount;
+    });
 
     setLastBurnDate(today);
     

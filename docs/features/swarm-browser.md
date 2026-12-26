@@ -7,7 +7,7 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
 
 ## What it does
 
-- Opens SWARM (`https://swarm-space.lovable.app`) as its home page, under an
+- Opens SWARM as its home page, under an
   address bar with Back, Forward, Refresh, Home and + (`/new-tab`,
   the slim page to search from and start a page; Ctrl/Cmd+T opens it too). The menu at the end has Settings, the legal
   documents and the version. **Address bar at the bottom** there moves the bar under the
@@ -18,18 +18,50 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
 - Typed pages go to the running app's router (a `swarm:open` event), not a fresh load,
   so peers and meetings stay connected (`browserWindow.cjs`).
 
-## Always current, and offline too
+## Always from this device
 
-The live site is used as it is, so ordinary releases need no new installer. When the
-site can't be reached, `connection.cjs` answers the same address from a copy on the
-device. Because the address is the same, so are the account and everything stored.
-The next refresh that finds the site returns to it.
+The app never opens the hosted site. `connection.cjs` answers SWARM's address from the
+newest checked copy on the device, online or not, so nothing the host adds to its pages
+reaches a member. A refresh moves on to a release saved meanwhile, and `version.json` names
+the newest saved one. Only the network clock asks a server for the time, GitHub's.
 
-The copy comes with the app and is then kept up to date: every build of the site
-writes `offline-files.json` (`build/offlineFiles.ts`), a list of its files with their
-SHA-256. After each page load the app fetches that list and saves the release if it is
-newer. A copy counts only when every file matched. This matters: running an old build
-over newer data on the device could go wrong.
+`https://swarm-space.lovable.app` is still the address, but only as a name: the browser
+keeps a member's account under it. **Changing `APP_ORIGIN` strands every account** unless
+the data is copied first, with bobdub's approval.
+
+Requests are taken through Chromium's debugger interface (`Fetch.enable`) for this one
+address. `session.protocol.handle('https')` looks simpler but takes every https request of
+the page: other servers' CORS refusals, cookie rules, redirects and streams all stopped
+working in a test. The interface doesn't see the file a worker starts from, so workers must
+be built in (`?worker&inline`); what they fetch is seen.
+
+The copy comes with the app and is then kept up to date from GitHub, not from the site:
+`.github/workflows/app-release.yml` builds every release and puts it on the fixed release
+`swarm-site` (`scripts/app-release.mjs`): two packs of files, and `swarm-site.json`, the
+file list with SHA-256 of each file (`build/offlineFiles.ts`), signed with the key in the
+secret `ANDROID_SIGNING_KEY`. After each page load the app reads that list
+(`src/updates.cjs`). It saves a release only when it is newer, the signature is ours and
+every file matched. This matters: running an old build over newer data on the device could
+go wrong. The media pack is fetched only when a picture or sound in it changed.
+
+## With no server at all
+
+Peers find each other through PeerJS Cloud, never through the site. When that doesn't
+answer, two things keep the mesh going:
+
+- Links that are open stay open. The mesh changes signaling servers without closing them
+  (`retirePeer` in `src/lib/p2p/swarmMesh.standalone.ts`).
+- The app has a signaling server of its own (`src/nearby/`), last in the page's list
+  (`nearbyEndpoint` in `src/lib/p2p/signalingEndpoints.ts`). It listens on `127.0.0.1`, for
+  the app's own page only, and passes messages to the other Swarm Browsers on the same
+  network, phones included. The lobby beacon then introduces newcomers as usual. The page
+  asks every 30 s whether the shared server is back, and returns to it.
+
+The local network is touched only while the page needs it: a multicast call to
+`239.255.83.87:48387` every 4 s, and one WebSocket between each two devices that carries
+peer ids and signaling messages. Windows may ask once whether the app may use the network.
+It can't reach beyond that network: people in different places need a server on the
+internet for their first contact. Networks that keep their guests apart block it.
 
 ## Sharing with the window closed
 
@@ -81,7 +113,7 @@ content policy, against listeners that notice any contact.
 
 `npx vite build` in the repo root, then in `desktop/`: `npm ci`, `npm test`, and
 `npm run dist:linux`, `dist:win` or `dist:mac`. `npm start` runs it unpackaged, and
-`--smoke-test` opens the offline copy, reports by exit code and never touches the
+`--smoke-test` opens the copy that came with the app, reports by exit code and never touches the
 member's data.
 
 `.github/workflows/desktop.yml` builds and starts it on Windows and Linux when

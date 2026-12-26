@@ -1,0 +1,110 @@
+name: Site for the apps
+
+# Publishes every release of the site for Swarm Browser on computers and
+# phones, on one fixed release (tag "swarm-site"). The apps update from here,
+# so they need no web host. Runs once the release number has gone up.
+#
+# The apps accept only a file list signed with ANDROID_SIGNING_KEY (the key of
+# the Android app). It is used in a job of its own that installs no packages.
+on:
+  workflow_run:
+    workflows: [Bump release version]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the site
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # main as it is now: the commit that started this has the old number.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - run: bash scripts/ci-bun-install.sh
+
+      # VITE_CHAIN_ID stays unset: official hosts always resolve to SWARM.
+      - run: npx vite build
+
+      - run: node scripts/app-release.mjs pack dist packed
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packed
+          path: packed
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  publish:
+    name: Sign and publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          sparse-checkout: scripts/app-release.mjs
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: packed
+          path: packed
+
+      - name: Sign the file list
+        env:
+          KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::Add the repository secret ANDROID_SIGNING_KEY, then run this workflow again."
+            exit 1
+          fi
+          umask 077
+          key="$RUNNER_TEMP/key.pem"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEY" | base64 -di | openssl pkcs12 -nodes -nocerts -passin pass:swarm-browser -out "$key"
+          openssl dgst -sha256 -sign "$key" -out "$RUNNER_TEMP/signature" packed/offline-files.json
+          node scripts/app-release.mjs seal packed/offline-files.json "$RUNNER_TEMP/signature" packed/swarm-site.json
+
+      # The packs carry the release number and go up first, so an app never
+      # finds a list whose files are not there yet.
+      - name: Publish
+        run: |
+          release=$(node -p 'require("./packed/offline-files.json").release')
+          gh release view swarm-site > /dev/null 2>&1 ||
+            gh release create swarm-site --title "Site for Swarm Browser" --latest=false \
+              --notes "Swarm Browser updates itself from these files. To get the app, see the release swarm-browser."
+          gh release upload swarm-site --clobber "packed/app-$release.pack" "packed/media-$release.pack"
+          gh release upload swarm-site --clobber packed/swarm-site.json
+          # The release before stays a while, for an app that just read its list.
+          gh release view swarm-site --json assets --jq '.assets[].name' |
+            grep -E '^(app|media)-[0-9]+\.pack$' | sort -t- -k2 -rn | tail -n +5 |
+            while read -r old; do gh release delete-asset swarm-site "$old" --yes; done

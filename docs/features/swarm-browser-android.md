@@ -6,17 +6,21 @@ An app for Android 9 and later, in `mobile/`, built with
 
 ## What it does
 
-- Opens SWARM (`https://swarm-space.lovable.app`) under a bar (`BrowserBar.java`) with the
+- Opens SWARM under a bar (`BrowserBar.java`) with the
   address, + (`/sites`), Home, Refresh and a menu. It is the desktop bar, leaner: Back is the
   phone's own, and Forward is in the menu. The address follows the desktop app's rules
   (`Address.java`, kept equal to `desktop/src/address.cjs`), so `garden`,
   `swarm://garden/about` and `home/wallet` all work.
 - **Address bar at the bottom**, in the menu, moves the bar under the page and is kept on the
   phone. There it makes room for the page while the member types in it.
-- Runs the live site, so ordinary releases need no new `.apk`. When the site can't be
-  reached, `Connection.java` and `OfflineCopy.java` answer the same address from a copy
-  on the phone, by the rules of the desktop app ([swarm-browser.md](swarm-browser.md)).
-  On mobile data that copy is renewed at most once a day.
+- Always runs from the newest copy on the phone and never opens the hosted site
+  (`Connection.java`, `OfflineCopy.java`), by the rules of the desktop app
+  ([swarm-browser.md](swarm-browser.md)). The address stays the one the account is kept
+  under. The copy is renewed from the same signed GitHub release (`Updates.java`), on mobile data at
+  most once a day.
+- Finds other Swarm Browsers on the same Wi-Fi when no signaling server on the internet
+  answers (`NearbyServer.java`, `NearbyNetwork.java`), by the rules of the desktop app. Only
+  then does Android 17 ask the member about nearby devices.
 - Asks for the camera and microphone when a member turns them on (`AppChrome.java`, over
   Capacitor's own). Embedded pages never get them.
 - Saves files the page makes, such as backups, where the member chooses

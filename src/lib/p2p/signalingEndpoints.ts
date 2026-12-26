@@ -91,9 +91,38 @@ export function resolveSignalingEndpoints(env: EnvShape = {}): SignalingEndpoint
 }
 
 /**
+ * The signaling server inside Swarm Browser, or null in any other browser.
+ * It finds other Swarm Browsers on the same network, so people near each other
+ * still meet when no server on the internet answers. The app sets the port
+ * (`desktop/src/nearby/index.cjs`, `mobile/.../MainActivity.java`) and serves
+ * only this device, on its own loopback address.
+ */
+export function nearbyEndpoint(): SignalingEndpoint | null {
+  const port = (globalThis as { swarmNearbyPort?: unknown }).swarmNearbyPort;
+  if (typeof port !== 'number' || !Number.isInteger(port) || port <= 0 || port > 65535) return null;
+  return { id: 'nearby', label: 'Nearby devices', host: '127.0.0.1', port, secure: false, path: '/' };
+}
+
+/** Whether a signaling server answers again. PeerJS servers offer this address to every site. */
+export async function signalingAnswers(endpoint: SignalingEndpoint): Promise<boolean> {
+  const { host, port, secure, path } = endpoint;
+  try {
+    const res = await fetch(`${secure ? 'https' : 'http'}://${host}:${port}${path.replace(/\/*$/, '/')}peerjs/id?ts=${Date.now()}`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(8_000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Ordered failover: stay on an endpoint while it works, move to the next one
  * after `failuresBeforeSwitch` consecutive init failures, and wrap around.
  * A successful open resets the failure count but keeps the current endpoint.
+ * The nearby endpoint, when there is one, comes last: it reaches only this
+ * network, so the mesh leaves it (`goHome`) as soon as a shared server answers.
  */
 export class SignalingEndpointRotation {
   private index = 0;
@@ -102,22 +131,39 @@ export class SignalingEndpointRotation {
   constructor(
     private readonly endpoints: SignalingEndpoint[],
     private readonly failuresBeforeSwitch = 2,
+    private readonly nearby: () => SignalingEndpoint | null = nearbyEndpoint,
   ) {
     if (endpoints.length === 0) throw new Error('At least one signaling endpoint is required');
   }
 
-  current(): SignalingEndpoint { return this.endpoints[this.index]; }
+  private all(): SignalingEndpoint[] {
+    const nearby = this.nearby();
+    return nearby ? [...this.endpoints, nearby] : this.endpoints;
+  }
 
-  get size(): number { return this.endpoints.length; }
+  current(): SignalingEndpoint { return this.all()[this.index] ?? this.endpoints[0]; }
+
+  /** The first shared server: where everyone meets when it is up. */
+  home(): SignalingEndpoint { return this.endpoints[0]; }
+
+  isNearby(): boolean { return this.current().id === 'nearby'; }
+
+  get size(): number { return this.all().length; }
 
   /** Returns true when this failure moved to a different endpoint. */
   reportFailure(): boolean {
     this.failures += 1;
-    if (this.endpoints.length < 2 || this.failures < this.failuresBeforeSwitch) return false;
+    const { size } = this;
+    if (size < 2 || this.failures < this.failuresBeforeSwitch) return false;
     this.failures = 0;
-    this.index = (this.index + 1) % this.endpoints.length;
+    this.index = (this.index + 1) % size;
     return true;
   }
 
   reportSuccess(): void { this.failures = 0; }
+
+  goHome(): void {
+    this.index = 0;
+    this.failures = 0;
+  }
 }

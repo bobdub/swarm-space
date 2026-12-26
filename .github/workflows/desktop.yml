@@ -2,9 +2,9 @@ name: Swarm Browser
 
 # Builds the Windows and Linux desktop app, starts it on both, and on main
 # puts the files on one fixed release (tag "swarm-browser"), so download links never
-# change. It runs only when the desktop app itself changes: the installed app
-# loads the live site, so ordinary app changes need no new build. Run it by
-# hand to refresh the offline copy of the site inside the app.
+# change. It runs only when the desktop app itself changes: installed apps get
+# new releases of the site from app-release.yml. Run it by hand to refresh the
+# copy of the site inside the installer.
 on:
   pull_request:
     branches: [main]

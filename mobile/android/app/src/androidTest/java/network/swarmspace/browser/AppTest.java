@@ -306,6 +306,39 @@ public class AppTest {
         assertEquals("same page", js("window.mark"));
     }
 
+    /** What the page falls back on when no signaling server on the internet answers (desktop/test/nearby.test.cjs has the rest). */
+    @Test
+    public void thePageMeetsANearbyDevice() throws Exception {
+        useCopy();
+        // Another device, as far as this one can tell: a server and a network side of its own.
+        NearbyServer other = new NearbyServer(Address.APP_ORIGIN, (on) -> {}, NearbyNetwork.PORT);
+        try {
+            int port = other.start();
+            assertTrue("the other device listens", port > 0);
+            Object met = run(
+                """
+                const join = (port, id) => new Promise((resolve, reject) => {
+                  const socket = new WebSocket(`ws://127.0.0.1:${port}/peerjs?key=peerjs&id=${id}&token=t`);
+                  socket.onerror = () => reject(new Error(`${id} was refused`));
+                  socket.onmessage = () => resolve(socket);
+                });
+                const here = await join(window.swarmNearbyPort, 'peer-here');
+                const there = await join(%d, 'peer-there');
+                const heard = (socket) => new Promise((resolve) => { socket.onmessage = (event) => resolve(JSON.parse(event.data)); });
+                const offer = heard(there);
+                here.send(JSON.stringify({ type: 'OFFER', dst: 'peer-there', payload: { sdp: 'x' } }));
+                const { type, src, payload } = await offer;
+                here.close();
+                there.close();
+                return `${type} ${src} ${payload.sdp}`;
+                """.formatted(port)
+            );
+            assertEquals("OFFER peer-here x", met);
+        } finally {
+            other.stop();
+        }
+    }
+
     /** The same cases as in desktop/test/app.test.cjs. */
     @Test
     public void theAddressBarTellsSitesAppPagesAndTheWebApart() {
@@ -520,6 +553,25 @@ public class AppTest {
         assertTrue(visit("<script>console.error('stuck'); for (;;);</script>", 6000, null).contains("stuck"));
         // And the next one still opens, in a new process.
         assertTrue(visit("<script>console.error('fine')</script>", 4000, null).contains("fine"));
+    }
+
+    /** As when a member follows links from site to site: closing one must not take the next with it. */
+    @Test
+    public void aSiteOpenedStraightAfterAnotherStays() throws Exception {
+        useCopy();
+        // Each opens the moment the one before it has closed, which is sooner than Android clears that one away.
+        js("window.sitesClosed = 0; const next = () => Capacitor.Plugins.SwarmSites.open({ title: 'Site ' + window.sitesClosed, html: '<h1>Site</h1>' }).then(() => { if (++window.sitesClosed < 4) next(); }); next(); 0");
+        for (int site = 0; site < 4; site++) {
+            assertNotNull("site " + site + " opens", phone.wait(Until.findObject(By.text("Site " + site)), WAIT_MS));
+            // Android may take ten seconds to do so.
+            SystemClock.sleep(site == 0 ? 2000 : 12_000);
+            assertEquals("site " + site + " is still open", site, js("window.sitesClosed"));
+            UiObject2 close = phone.wait(Until.findObject(By.desc("Close this site")), WAIT_MS);
+            assertNotNull("site " + site + " can be closed", close);
+            close.click();
+            int left = site + 1;
+            waitFor("site " + site + " closes", () -> (int) js("window.sitesClosed") >= left);
+        }
     }
 
     @Test

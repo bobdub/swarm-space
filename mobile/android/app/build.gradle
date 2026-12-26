@@ -51,6 +51,7 @@ dependencies {
     implementation "androidx.core:core:$androidxCoreVersion"
     implementation "androidx.webkit:webkit:$androidxWebkitVersion"
     implementation project(':capacitor-android')
+    implementation "org.java-websocket:Java-WebSocket:1.6.1"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test:rules:1.7.0"
     androidTestImplementation "androidx.test:runner:1.7.0"

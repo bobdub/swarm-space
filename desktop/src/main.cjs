@@ -9,6 +9,7 @@ const { Connection } = require('./connection.cjs')
 const { SwarmWindow, showAnyWindow, windowOfPage } = require('./browserWindow.cjs')
 const { appMenu } = require('./menus.cjs')
 const { SiteSandbox } = require('./siteSandbox.cjs')
+const { startNearby } = require('./nearby/index.cjs')
 const { installScreenPicker } = require('./screenPicker/index.cjs')
 
 const HOME = `${APP_ORIGIN}/`
@@ -100,6 +101,7 @@ async function start() {
   Menu.setApplicationMenu(appMenu({ current: SwarmWindow.current, openWindow }))
 
   if (SMOKE_TEST) return smokeTest(connection)
+  await startNearby(app, { isAppUrl })
 
   app.on('second-instance', (_event, argv) => {
     const window = showAnyWindow()
