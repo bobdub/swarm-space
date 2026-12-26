@@ -18,7 +18,6 @@ import { registerLocalSiteFrame, type Vec3 } from '@/lib/brain/earth';
 import { registerClearedGround } from '@/lib/brain/nature/clearedGround';
 import { registerDeckSurface } from '@/lib/brain/sea/deckSupport';
 import { BLANK_BAR_ID } from '@/lib/brain/prefabHouseCatalog';
-import { useActiveTableId } from '@/lib/pub/activeTableStore';
 import { BuilderBlockView } from '@/components/brain/builder/BuilderBlockView';
 import { BarFurnitureMesh, buildBarFurniture, useBarFurnitureAnchors } from '@/components/brain/BarFurniture';
 import { HungPicture } from '@/components/world/LabPictureView';
@@ -362,7 +361,6 @@ function BarPieces({ record, frame, shape, fit }: {
   const anchor = `bar-site:${id}`;
   const pieces = useMemo(() => buildBarFurniture(id, anchor, -shape.halfW + shape.wallT), [id, anchor, shape]);
   useBarFurnitureAnchors(pieces, id);
-  const activeTableId = useActiveTableId();
   useEffect(() => {
     registerLocalSiteFrame(anchor, frame.normal, frame.forward, frame.right, frame.world);
     const engine = getBuilderBlockEngine();
@@ -385,7 +383,7 @@ function BarPieces({ record, frame, shape, fit }: {
       {pieces.map((f) => (
         <BuilderBlockView key={f.bodyId} bodyId={f.bodyId}>
           {() => (
-            <BarFurnitureMesh item={f} atDarts={activeTableId === `pub:darts:${id}`} atCards={activeTableId === `pub:cards:${id}`} />
+            <BarFurnitureMesh item={f} />
           )}
         </BuilderBlockView>
       ))}

@@ -39,8 +39,8 @@ Status: **live** in the Brain world. The full design and build history is in
   - The sail bellies to leeward as it draws, and flaps when you point her
     into the wind.
 - **Letting go.** While you hold the wheel, the oars or a rod, the "Hold to
-  let go" ring sits at the lower right (above the joystick on a phone), out
-  of your view.
+  let go" ring sits at the lower right under the joystick, with the sail,
+  anchor and cast buttons, out of your view.
 - **Running aground.** If your boat runs onto land, the readout says
   "Aground!" and a Push off button appears at the wheel and the oars (R on a
   keyboard). It shoves her toward the deepest water close by and lets the

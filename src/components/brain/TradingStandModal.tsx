@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Store } from 'lucide-react';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { GameAction } from '@/components/brain/hud/ActionDock';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { customTokenRef, getAvailableTokenBalance, listCustomTokens } from '@/lib/blockchain/deposits/customTokens';
@@ -129,7 +130,7 @@ const pct = (share: number) => `${Math.round(share * 100)}%`;
 const fmtCredits = (n: number | null) => (n === null ? '—' : n.toLocaleString());
 
 /** The proximity prompt plus the window it opens. Mount once over the Brain canvas. */
-export function TradingStandPrompt({ selfId, mobile }: { selfId: string; mobile: boolean }) {
+export function TradingStandPrompt({ selfId }: { selfId: string }) {
   const [openStand, setOpenStand] = useState<string | null>(null);
   const { near, left } = useNearbyStand(selfId, openStand);
   const open = openStand !== null;
@@ -145,17 +146,13 @@ export function TradingStandPrompt({ selfId, mobile }: { selfId: string; mobile:
   return (
     <>
       {near && !open && (
-        <Button
-          type="button"
-          variant="ghost"
-          data-testid="trading-stand-prompt"
-          onClick={() => setOpen(true)}
-          className="absolute left-1/2 z-[70] flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-amber-400/60 bg-background/85 px-3 py-1 text-xs font-semibold text-foreground"
-          style={{ bottom: mobile ? 'calc(env(safe-area-inset-bottom, 0px) + 15rem)' : 'calc(env(safe-area-inset-bottom, 0px) + 8.5rem)' }}
-        >
-          <Store className="h-4 w-4 text-amber-400" aria-hidden />
-          {STAND_TITLE}
-        </Button>
+        <GameAction
+          testId="trading-stand-prompt"
+          label={STAND_TITLE}
+          text={STAND_TITLE}
+          icon={<Store className="h-4 w-4 shrink-0 text-amber-400" aria-hidden />}
+          onRelease={() => setOpen(true)}
+        />
       )}
       <TradingStandModal open={open} onOpenChange={setOpen} selfId={selfId} placementId={openStand ?? near} />
     </>

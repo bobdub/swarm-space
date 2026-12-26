@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { GameAction } from '@/components/brain/hud/ActionDock';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { facingForward } from '@/lib/brain/facing';
 
 /** Shown while the player is down a dug hole: puts them back on the ground behind where they look. */
-export function ClimbOutButton({ selfId, mobile }: { selfId: string; mobile: boolean }) {
+export function ClimbOutButton({ selfId }: { selfId: string }) {
   const [down, setDown] = useState(false);
   useEffect(() => {
     const poll = () => setDown(getBrainPhysics().pitOf(selfId) !== null);
@@ -19,19 +19,5 @@ export function ClimbOutButton({ selfId, mobile }: { selfId: string; mobile: boo
     physics.climbOut(selfId, [-f[0], -f[1], -f[2]]);
     setDown(false);
   };
-  return (
-    <Button
-      type="button"
-      variant="ghost"
-      onClick={climb}
-      data-testid="climb-out"
-      className="absolute right-4 z-[71] flex min-h-9 items-center rounded-full border border-accent/50 bg-background/80 px-3 py-1 text-xs font-semibold text-foreground"
-      style={{
-        // Where the boat's prompt sits, clear of the joystick and compass.
-        bottom: mobile ? 'calc(env(safe-area-inset-bottom, 0px) + 15rem)' : 'calc(env(safe-area-inset-bottom, 0px) + 5.5rem)',
-      }}
-    >
-      Climb out
-    </Button>
-  );
+  return <GameAction label="Climb out" text="Climb out" testId="climb-out" onPress={climb} />;
 }

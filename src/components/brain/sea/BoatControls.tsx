@@ -6,21 +6,20 @@
  *   ("Hold to climb aboard"). When one more person would push the boat's
  *   freeboard under 0.2 m it reads "Boat is full" instead.
  * - On deck, beside the wheel, the rowing bench or a rod holder, the same
- *   ring takes the wheel, the oars or a rod. While you hold a station the
- *   ring to let go sits at the lower right, out of your view.
+ *   ring takes the wheel, the oars or a rod, and lets it go again.
  * - Anywhere else on deck the ring is the way off: "Step ashore" puts you
  *   on the jetty when she lies at the berth, "Over the side" drops you
  *   into the water beside her (at anchor or out at sea), within reach of
  *   the climb back aboard. X on a keyboard does the same without the hold.
  * - Jump: Space on a keyboard, or the round button beside the run bolt.
+ * All of them are drawn in the action dock under the joystick.
  */
 
 import { useEffect, useRef, useState } from 'react';
 import { ArrowUp } from 'lucide-react';
 import { toast } from 'sonner';
 import { usePressAndHold } from '@/hooks/usePressAndHold';
-import { HoldProgressRing } from '@/components/ui/HoldProgressRing';
-import { Button } from '@/components/ui/button';
+import { GameAction } from '@/components/brain/hud/ActionDock';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { teleportBody } from '@/lib/pub/seating';
 import { leaveRole, takeRole } from '@/lib/brain/sea/crew';
@@ -101,33 +100,34 @@ export function BoatHoldButton({ selfId, mobile }: { selfId: string; mobile: boo
   const action = useBoatAction(selfId);
   const actionRef = useRef(action);
   actionRef.current = action;
+  const act = () => {
+    const a = actionRef.current;
+    if (!a || a.kind === 'full' || a.kind === 'busy') return;
+    // A way-off hold does what it offered: the slack re-check below widens
+    // the station reaches and could turn it into taking the oars.
+    if (a.kind === 'ashore' || a.kind === 'overboard') { disembark(selfId, a); return; }
+    // Re-check at the moment of boarding: the boat may have filled up.
+    // Reaches get a little slack, so drifting while holding still works.
+    const pos = selfPos(selfId);
+    const now = pos ? boatActionFor(pos, HOLD_SLACK_M) : null;
+    // A station hold only takes the station it offered.
+    const swapped = a.kind === 'take' && now?.kind === 'take' && (now.role !== a.role || now.boatKey !== a.boatKey);
+    if (!now || swapped) {
+      if (a.kind === 'take') toast.message(`Step closer to the ${a.role === 'helm' ? 'wheel' : a.role === 'oars' ? 'oars' : 'rod'} and hold again`, { id: 'boat-hold' });
+      else toast.message('Too far from the boat', { description: 'Swim to the ladder or a side of the boat and hold again.', id: 'boat-hold' });
+      return;
+    }
+    if (now.kind === 'full') { toast.message('Boat is full', { id: 'boat-hold' }); return; }
+    if (now.kind === 'busy') return;
+    if (now.kind === 'take') { takeRole(now.role, selfId, now.boatKey, now.spot); return; }
+    if (now.kind === 'leave') { leaveRole(); return; }
+    if (now.kind === 'ashore' || now.kind === 'overboard') { disembark(selfId, now); return; }
+    const spot = boardingSpot(now);
+    const world = spot ? deckWorldPos(spot[0], spot[1], now.boatKey) : null;
+    if (world) teleportBody(selfId, world);
+  };
   const hold = usePressAndHold(
-    () => {
-      const a = actionRef.current;
-      if (!a || a.kind === 'full' || a.kind === 'busy') return;
-      // A way-off hold does what it offered: the slack re-check below widens
-      // the station reaches and could turn it into taking the oars.
-      if (a.kind === 'ashore' || a.kind === 'overboard') { disembark(selfId, a); return; }
-      // Re-check at the moment of boarding: the boat may have filled up.
-      // Reaches get a little slack, so drifting while holding still works.
-      const pos = selfPos(selfId);
-      const now = pos ? boatActionFor(pos, HOLD_SLACK_M) : null;
-      // A station hold only takes the station it offered.
-      const swapped = a.kind === 'take' && now?.kind === 'take' && (now.role !== a.role || now.boatKey !== a.boatKey);
-      if (!now || swapped) {
-        if (a.kind === 'take') toast.message(`Step closer to the ${a.role === 'helm' ? 'wheel' : a.role === 'oars' ? 'oars' : 'rod'} and hold again`, { id: 'boat-hold' });
-        else toast.message('Too far from the boat', { description: 'Swim to the ladder or a side of the boat and hold again.', id: 'boat-hold' });
-        return;
-      }
-      if (now.kind === 'full') { toast.message('Boat is full', { id: 'boat-hold' }); return; }
-      if (now.kind === 'busy') return;
-      if (now.kind === 'take') { takeRole(now.role, selfId, now.boatKey, now.spot); return; }
-      if (now.kind === 'leave') { leaveRole(); return; }
-      if (now.kind === 'ashore' || now.kind === 'overboard') { disembark(selfId, now); return; }
-      const spot = boardingSpot(now);
-      const world = spot ? deckWorldPos(spot[0], spot[1], now.boatKey) : null;
-      if (world) teleportBody(selfId, world);
-    },
+    act,
     { durationMs: HOLD_MS, enabled: !!action && action.kind !== 'full' && action.kind !== 'busy' },
   );
   // X gets off the boat at once from anywhere on deck (not at a station:
@@ -147,7 +147,6 @@ export function BoatHoldButton({ selfId, mobile }: { selfId: string; mobile: boo
   }, [selfId]);
   if (!action) return null;
   const full = action.kind === 'full' || action.kind === 'busy';
-  const leaving = action.kind === 'leave';
   const label = action.kind === 'full'
     ? 'Boat is full'
     : action.kind === 'busy'
@@ -168,40 +167,22 @@ export function BoatHoldButton({ selfId, mobile }: { selfId: string; mobile: boo
           : action.role === 'helm' ? 'Hold to let go of the wheel' : action.role === 'oars' ? 'Hold to let go of the oars' : 'Hold to put the rod down';
   const off = action.kind === 'ashore' || action.kind === 'overboard';
   const offLabel = action.kind === 'ashore' ? 'Step ashore' : 'Over the side';
-  const displayLabel = off ? (mobile ? offLabel : `${offLabel} (X)`) : leaving ? 'Let go' : action.kind === 'board' ? 'Board' : action.kind === 'climb' ? 'Climb aboard' : action.kind === 'take' ? action.role === 'helm' ? 'Take wheel' : action.role === 'oars' ? 'Take oars' : 'Take rod' : label;
+  const displayLabel = off ? (mobile ? offLabel : `${offLabel} (X)`) : action.kind === 'leave' ? 'Let go' : action.kind === 'board' ? 'Board' : action.kind === 'climb' ? 'Climb aboard' : action.kind === 'take' ? action.role === 'helm' ? 'Take wheel' : action.role === 'oars' ? 'Take oars' : 'Take rod' : label;
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      {...(full ? {} : hold.bind)}
+    <GameAction
+      testId="boat-hold"
+      label={full ? label : `Press and hold: ${label.replace(/^Hold to /, '')}`}
+      text={displayLabel}
       disabled={full}
-      data-testid="boat-hold"
-      aria-label={full ? label : `Press and hold: ${label.replace(/^Hold to /, '')}`}
-      className={`absolute right-4 z-[70] flex min-h-9 max-w-[calc(100%-2rem)] items-center rounded-full border bg-background/80 text-foreground select-none touch-none gap-1 px-2 py-1 text-[11px] font-semibold tracking-normal [&_span]:tracking-normal ${full ? 'border-destructive/60' : 'border-accent/50'} ${leaving ? 'h-9 w-28' : ''}`}
-      style={{
-        // Letting go sits at the lower right. Approach and station prompts
-        // stay on the right but clear of the other controls: on a phone the
-        // joystick fills 8rem to 14rem on the right (run, jump and compass
-        // are on the left), so the prompt sits just above it; on desktop the
-        // compass fills 8.5rem to 12rem on the right, so it sits below that.
-        bottom: leaving
-          ? 'calc(env(safe-area-inset-bottom, 0px) + 0.5rem)'
-          : mobile ? 'calc(env(safe-area-inset-bottom, 0px) + 15rem)' : 'calc(env(safe-area-inset-bottom, 0px) + 5.5rem)',
-        opacity: full ? 0.8 : 1,
-        touchAction: 'none',
-        WebkitTouchCallout: 'none',
-        cursor: full ? 'default' : 'pointer',
-      }}
-    >
-      {!full && <HoldProgressRing value={hold.progress} size={16} />}
-      {/* The label stays put while the ring fills: a button that shrank
-          under a held finger could slip out from under it. */}
-      <span>{displayLabel}</span>
-    </Button>
+      alert={full}
+      hold={hold.bind}
+      progress={hold.progress}
+      onKeyboard={act}
+    />
   );
 }
 
-export function JumpButton({ selfId, mobile }: { selfId: string; mobile: boolean }) {
+export function JumpButton({ selfId }: { selfId: string }) {
   // Space jumps too.
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
@@ -219,24 +200,14 @@ export function JumpButton({ selfId, mobile }: { selfId: string; mobile: boolean
     return () => window.removeEventListener('keydown', onDown);
   }, [selfId]);
   return (
-    <button
-      type="button"
-      data-testid="jump-button"
-      aria-label="Jump (Space)"
+    <GameAction
+      row="steady"
+      order={9}
+      testId="jump-button"
+      label="Jump (Space)"
       title="Jump (Space)"
-      onPointerDown={(e) => { e.preventDefault(); getBrainPhysics().jump(selfId); }}
-      className="absolute z-[70] flex h-10 w-10 items-center justify-center rounded-full border-2 text-white"
-      style={{
-        background: 'hsla(265,70%,8%,0.7)',
-        borderColor: 'hsla(180,80%,60%,0.4)',
-        touchAction: 'none',
-        ...(mobile
-          ? { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 8rem)', left: '4rem' }
-          // Desktop: left edge, just above the mouse joystick (bottom-left).
-          : { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 8rem)', left: '1rem' }),
-      }}
-    >
-      <ArrowUp className="h-4 w-4" />
-    </button>
+      onPress={() => { getBrainPhysics().jump(selfId); }}
+      icon={<ArrowUp className="h-4 w-4" />}
+    />
   );
 }

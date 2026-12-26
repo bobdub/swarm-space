@@ -657,13 +657,9 @@ export function BrainChatPanel({
     : fullscreen
     ? cn(
         'fixed z-[60] flex flex-col rounded-2xl border border-[hsla(180,80%,60%,0.25)] bg-[hsla(265,70%,8%,0.55)] shadow-2xl',
-        // Clear the top HUD bar (~3.5rem) and reserve corner space so the
-        // joysticks (bottom-left desktop, bottom-right mobile, ~7rem each)
-        // remain fully visible and interactive at any viewport size.
-        'top-14',
-        isMobile
-          ? 'left-2 right-[7.5rem] bottom-[calc(7.5rem+env(safe-area-inset-bottom))]'
-          : 'left-[7.5rem] right-2 bottom-[7.5rem]',
+        // Clear the top HUD bar (~3.5rem), and the joystick with its action
+        // buttons in the bottom-right corner, at any viewport size.
+        'top-14 left-2 right-[7.5rem] bottom-[calc(8rem+env(safe-area-inset-bottom))]',
       )
     : variant === 'modal'
       ? cn(
@@ -676,7 +672,8 @@ export function BrainChatPanel({
           'z-30 flex flex-col rounded-2xl border border-[hsla(180,80%,60%,0.25)] bg-[hsla(265,70%,8%,0.55)] shadow-2xl',
           isMobile
             ? 'fixed inset-x-2 bottom-[calc(4.5rem+env(safe-area-inset-bottom))]'
-            : 'absolute bottom-4 left-4',
+            // Beside the compass, which has the corner.
+            : 'absolute bottom-4 left-20',
         );
 
   const containerStyle: React.CSSProperties = isEmbedded
@@ -690,7 +687,7 @@ export function BrainChatPanel({
         touchAction: 'none',
       }
     : {
-        width: 'min(560px, calc(100vw - 2rem))',
+        width: variant === 'floating' ? 'min(560px, calc(100vw - 21rem))' : 'min(560px, calc(100vw - 2rem))',
         height: 'min(60vh, 520px)',
         transform: `translate(${dragOffset.x}px, ${dragOffset.y}px)`,
         touchAction: 'none',

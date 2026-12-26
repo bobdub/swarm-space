@@ -135,7 +135,7 @@ pin templates directly. Commits flow through
 ### Focus Mode
 
 Toggling Builder Mode (hammer icon in the top HUD cluster) suppresses
-navigation overlays — `<DesktopJoystick/>`, `<MobileJoystick/>`,
+navigation overlays — `<Joystick/>`, `<ActionDock/>`,
 `<MiniMapHUD/>`, `<RunPill/>` — while keeping **Mic, Camera, and Chat**
 active. Avatar movement intent is held while you build. The Bar
 broadcasts a `brain-builder-mode` `CustomEvent` with

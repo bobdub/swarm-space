@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame, type ThreeEvent } from '@react-three/fiber';
-import { HoldProgressRing } from '@/components/ui/HoldProgressRing';
+import { GameAction } from '@/components/brain/hud/ActionDock';
 import { CREW_MAX } from '@/lib/raven/ship/crew';
 import type { RavenFlight } from '@/lib/raven/ship/flight';
 import { ROPE_M, ROPE_RING, ROPE_TIED_Y, ropeOut } from '@/lib/raven/ship/spacewalk';
@@ -14,6 +14,13 @@ import { ROPE_M, ROPE_RING, ROPE_TIED_Y, ropeOut } from '@/lib/raven/ship/spacew
 const PIECES = 16;
 const UP = new THREE.Vector3(0, 1, 0);
 const RING = new THREE.Vector3(...ROPE_RING);
+
+/** The pointer on the rope: another finger coming off the joystick must not let go of it. */
+let ropePointer: number | null = null;
+function takeRope(raven: RavenFlight, pointer: number): void {
+  ropePointer = pointer;
+  raven.haul(true);
+}
 
 /** In the group that moves with her. */
 export function Ropes({ raven }: { raven: RavenFlight }) {
@@ -83,7 +90,7 @@ export function Ropes({ raven }: { raven: RavenFlight }) {
   const grab = (e: ThreeEvent<PointerEvent>) => {
     if (!raven.onRope()) return;
     e.stopPropagation();
-    raven.haul(true);
+    takeRope(raven, e.pointerId);
   };
   return (
     <group name="ropes">
@@ -107,21 +114,22 @@ export function Ropes({ raven }: { raven: RavenFlight }) {
 const isTyping = (t: EventTarget | null) =>
   t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 
-/** Over the view while you are outside: hold the rope to come in. */
-export function RopePanel({ raven, mobile }: { raven: RavenFlight; mobile: boolean }) {
+/** While you are outside: hold the rope to come in. */
+export function RopePanel({ raven }: { raven: RavenFlight }) {
   const [near, setNear] = useState(0);
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.key.toLowerCase() !== 'e' || isTyping(e.target)) return;
       raven.haul(true);
     };
-    const letGo = () => raven.haul(false);
+    const letGo = () => { ropePointer = null; raven.haul(false); };
+    const lift = (e: PointerEvent) => { if (e.pointerId === ropePointer) letGo(); };
     const up = (e: KeyboardEvent) => { if (e.key.toLowerCase() === 'e') letGo(); };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
     window.addEventListener('blur', letGo);
-    window.addEventListener('pointerup', letGo);
-    window.addEventListener('pointercancel', letGo);
+    window.addEventListener('pointerup', lift);
+    window.addEventListener('pointercancel', lift);
     const id = window.setInterval(() => {
       const me = raven.aboard();
       if (me) setNear(Math.round((1 - Math.min(1, ropeOut([me.x, me.y, me.z]) / ROPE_M)) * 50) / 50);
@@ -130,26 +138,22 @@ export function RopePanel({ raven, mobile }: { raven: RavenFlight; mobile: boole
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
       window.removeEventListener('blur', letGo);
-      window.removeEventListener('pointerup', letGo);
-      window.removeEventListener('pointercancel', letGo);
+      window.removeEventListener('pointerup', lift);
+      window.removeEventListener('pointercancel', lift);
       window.clearInterval(id);
       letGo();
     };
   }, [raven]);
   return (
-    <button
-      type="button"
-      data-raven-rope=""
-      data-no-look="true"
-      onPointerDown={(e) => { e.stopPropagation(); raven.haul(true); }}
-      onContextMenu={(e) => e.preventDefault()}
-      // A screen reader or the Enter key cannot hold: one press brings them all the way in.
-      onClick={(e) => { if (e.detail === 0) raven.haul(true); }}
-      className="absolute left-1/2 z-[70] flex min-h-11 w-max -translate-x-1/2 touch-none select-none items-center gap-2 rounded-lg border border-[#6b5230] bg-[#2d241a]/95 px-3.5 py-2 text-[15px] font-semibold text-[#ffd9a0]"
-      style={{ bottom: `calc(env(safe-area-inset-bottom, 0px) + ${mobile ? '16.5rem' : '5.5rem'})` }}
-    >
-      <HoldProgressRing value={near} />
-      Hold the rope to reboard {!mobile && <kbd className="rounded border border-[#ffd9a0]/60 px-1.5 text-xs">E</kbd>}
-    </button>
+    <GameAction
+      testId="raven-rope"
+      label="Hold the rope to reboard"
+      text="Reboard"
+      title="Hold the rope to reboard (E)"
+      hold={{ onPointerDown: (e) => { e.stopPropagation(); takeRope(raven, e.pointerId); } }}
+      progress={near}
+      // One press brings them all the way in.
+      onKeyboard={() => raven.haul(true)}
+    />
   );
 }

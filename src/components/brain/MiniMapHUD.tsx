@@ -366,11 +366,11 @@ export function MiniMapHUD({ selfId, onClose }: Props) {
       onPointerUp={onUp}
       onPointerCancel={onUp}
       className={`absolute z-[80] touch-none select-none rounded-2xl border border-[hsla(180,80%,60%,0.3)] bg-[hsla(265,70%,8%,0.85)] ${small ? 'p-2' : 'p-3'} shadow-2xl`}
-      // Mobile anchors left (above the compass/bolt stack) to clear the joystick.
+      // Mobile anchors left to clear the joystick; desktop opens just above the compass.
       style={
         isMobile
           ? { top: 'calc(env(safe-area-inset-top, 0px) + 4.5rem)', left: '0.75rem', transform: `translate(${drag.x}px, ${drag.y}px)` }
-          : { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 11rem)', right: '1rem', transform: `translate(${drag.x}px, ${drag.y}px)` }
+          : { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 5.5rem)', left: '1rem', transform: `translate(${drag.x}px, ${drag.y}px)` }
       }
     >
       <div className={`${small ? 'mb-1' : 'mb-2'} flex items-center justify-between gap-1`}>

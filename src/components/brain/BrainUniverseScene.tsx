@@ -94,7 +94,10 @@ import { ChickenLayer } from '@/components/brain/land/ChickenLayer';
 import { DragonLayer } from '@/components/brain/DragonLayer';
 import { BoatHoldButton, JumpButton } from '@/components/brain/sea/BoatControls';
 import { TradingStandPrompt } from '@/components/brain/TradingStandModal';
-import { CrewJoystickSkin, ShipControls, useCrewRole } from '@/components/brain/sea/ShipWheel';
+import { ShipControls, useCrewRole } from '@/components/brain/sea/ShipWheel';
+import { ActionDock, GameAction } from '@/components/brain/hud/ActionDock';
+import { Joystick } from '@/components/brain/hud/Joystick';
+import { CONTROLS_TOP_PX } from '@/lib/brain/actionDock';
 import { getCrewRole } from '@/lib/brain/sea/crew';
 import { decodeBoatPresence, deckPointOn, getFleet } from '@/lib/brain/sea/fleet';
 import { getLocalMeshPeerId } from '@/lib/streaming/webrtcSignalingBridge.standalone';
@@ -1162,7 +1165,7 @@ function RemoteAvatarLayer({ peers }: { peers: { peerId: string; username: strin
  * cooldown). Polls `runState` so the visual stays in sync regardless of
  * what triggered the sprint (Shift, gamepad RT, or this button).
  */
-function RunPill({ onPress, mobile }: { onPress: () => void; mobile: boolean }) {
+function RunPill({ onPress }: { onPress: () => void }) {
   const [, tick] = useState(0);
   useEffect(() => {
     const id = setInterval(() => tick((n) => (n + 1) & 0xfff), 100);
@@ -1175,110 +1178,52 @@ function RunPill({ onPress, mobile }: { onPress: () => void; mobile: boolean }) 
   if (active) pct = Math.max(0, ((runState.until - now) / RUN_DURATION_MS) * 100);
   else if (cooling) pct = Math.max(0, 100 - ((runState.cooldownUntil - now) / RUN_COOLDOWN_MS) * 100);
   return (
-    <Button
-      type="button"
-      variant="outline"
-      size="icon"
-      onClick={onPress}
-      disabled={cooling}
-      aria-label="Run / Flash"
+    <GameAction
+      row="steady"
+      order={8}
+      label="Run / Flash"
       title={active ? 'Sprinting' : cooling ? 'Cooling down' : 'Run / Flash (Shift)'}
-      className={
-        'absolute z-[70] h-10 w-10 overflow-hidden rounded-full border-2 ' +
-        (active
-          ? 'border-amber-400 bg-amber-500/40'
-          : cooling
-            ? 'border-foreground/20 bg-[hsla(265,70%,8%,0.5)] opacity-60'
-            : 'border-[hsla(180,80%,60%,0.4)] bg-[hsla(265,70%,8%,0.7)]')
-      }
-      // Mobile parks the bolt on the left so the right-thumb joystick stays clear.
-      // Desktop stacks it on Jump at the left edge, above the mouse joystick,
-      // so the held-tool rail on the right edge (Use / Drop) stays clear.
-      style={
-        mobile
-          ? { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 8rem)', left: '1rem' }
-          : { bottom: 'calc(env(safe-area-inset-bottom, 0px) + 11rem)', left: '1rem' }
-      }
+      testId="run-button"
+      disabled={cooling}
+      onPress={onPress}
+      className={active ? 'border-amber-400 bg-amber-500/40' : undefined}
+      icon={<Zap className="relative z-10 h-4 w-4" />}
     >
-      <span className="relative z-10"><Zap className="h-4 w-4" /></span>
       <span
         className="pointer-events-none absolute inset-x-0 bottom-0 bg-amber-400/30"
         style={{ height: `${pct}%`, transition: 'height 100ms linear' }}
       />
-    </Button>
-  );
-}
-
-function MobileJoystick() {
-  // At a boat's station or The Raven's controls it joins the others at the lower right.
-  const crewing = useCrewRole() !== null;
-  const flying = usePilotingRaven();
-  const atWheel = crewing || flying;
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    let active = false;
-    const onStart = (e: TouchEvent) => { active = true; e.preventDefault(); update(e); };
-    const onMove = (e: TouchEvent) => { if (active) update(e); };
-    const onEnd = () => { active = false; moveInput.fwd = 0; moveInput.right = 0; };
-    const update = (e: TouchEvent) => {
-      const t = e.touches[0]; if (!t) return;
-      const r = el.getBoundingClientRect();
-      const cx = r.left + r.width / 2;
-      const cy = r.top + r.height / 2;
-      const dx = (t.clientX - cx) / (r.width / 2);
-      const dy = (t.clientY - cy) / (r.height / 2);
-      moveInput.right = Math.max(-1, Math.min(1, dx));
-      moveInput.fwd = -Math.max(-1, Math.min(1, dy));
-    };
-    el.addEventListener('touchstart', onStart, { passive: false });
-    el.addEventListener('touchmove', onMove, { passive: false });
-    el.addEventListener('touchend', onEnd);
-    return () => {
-      el.removeEventListener('touchstart', onStart);
-      el.removeEventListener('touchmove', onMove);
-      el.removeEventListener('touchend', onEnd);
-      // Hidden mid-drag (the build panel or ship log opened): its touchend never comes.
-      onEnd();
-    };
-  }, []);
-  return (
-    <div
-      ref={ref}
-      // z-[90] sits above the live-chat tray (z-50); 8rem clears the chat dock.
-      className={`absolute z-[90] flex h-24 w-24 items-center justify-center rounded-full border-2 border-accent/40 bg-background/80 ${atWheel ? 'right-6' : 'right-4'}`}
-      data-no-look="true"
-      style={{ bottom: atWheel ? 'calc(env(safe-area-inset-bottom, 0px) + 9.5rem)' : 'calc(env(safe-area-inset-bottom, 0px) + 8rem)' }}
-    >
-      <div className="h-10 w-10 rounded-full bg-[hsla(180,90%,60%,0.5)]" />
-      <CrewJoystickSkin />
-    </div>
+    </GameAction>
   );
 }
 
 function TouchLookOverlay({ inert = false }: { inert?: boolean }) {
   useEffect(() => {
     if (inert) return;
-    let lastX = 0, lastY = 0, active = false;
+    let lastX = 0, lastY = 0;
+    // Only the finger that began on the world turns the view: another may be
+    // on the joystick or holding a button.
+    let finger: number | null = null;
+    const mine = (e: TouchEvent) => Array.from(e.changedTouches).find((t) => t.identifier === finger);
     const onStart = (e: TouchEvent) => {
-      if (blocksLook(e.target)) return;
-      const t = e.touches[0]; if (!t) return;
-      lastX = t.clientX; lastY = t.clientY; active = true;
+      if (finger !== null || blocksLook(e.target)) return;
+      const t = e.changedTouches[0]; if (!t) return;
+      lastX = t.clientX; lastY = t.clientY; finger = t.identifier;
     };
     const onMove = (e: TouchEvent) => {
-      if (!active) return;
-      const t = e.touches[0]; if (!t) return;
+      const t = mine(e); if (!t) return;
       const s = 0.005 * getBuilderLookScale();
       lookInput.yaw += (t.clientX - lastX) * s;
       lookInput.pitch += (t.clientY - lastY) * s;
       lastX = t.clientX; lastY = t.clientY;
     };
-    const onEnd = () => { active = false; };
+    const onEnd = (e: TouchEvent) => { if (mine(e)) finger = null; };
     window.addEventListener('touchstart', onStart, { passive: true });
     window.addEventListener('touchmove', onMove, { passive: true });
     window.addEventListener('touchend', onEnd);
+    window.addEventListener('touchcancel', onEnd);
     return () => {
+      window.removeEventListener('touchcancel', onEnd);
       window.removeEventListener('touchstart', onStart);
       window.removeEventListener('touchmove', onMove);
       window.removeEventListener('touchend', onEnd);
@@ -1330,73 +1275,6 @@ function DesktopLookOverlay({ inert = false }: { inert?: boolean }) {
       // AssetCaster; look-drag is driven by window listeners instead.
       className={`pointer-events-none absolute inset-0 z-10 ${grabbing ? 'cursor-grabbing' : 'cursor-grab'}`}
     />
-  );
-}
-
-/**
- * Desktop mouse joystick — mirrors the MobileJoystick but driven by mouse
- * drag. Updates the same `moveInput` globals as WASD so both work in parallel.
- */
-function DesktopJoystick() {
-  // At a boat's station or The Raven's controls it joins the others at the lower right.
-  const crewing = useCrewRole() !== null;
-  const flying = usePilotingRaven();
-  const atWheel = crewing || flying;
-  const ref = useRef<HTMLDivElement>(null);
-  const knobRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = ref.current;
-    const knob = knobRef.current;
-    if (!el || !knob) return;
-    let active = false;
-    const reset = () => {
-      moveInput.fwd = 0;
-      moveInput.right = 0;
-      knob.style.transform = 'translate(0px, 0px)';
-    };
-    const update = (clientX: number, clientY: number) => {
-      const r = el.getBoundingClientRect();
-      const cx = r.left + r.width / 2;
-      const cy = r.top + r.height / 2;
-      const half = r.width / 2;
-      let dx = clientX - cx;
-      let dy = clientY - cy;
-      const dist = Math.hypot(dx, dy);
-      const max = half * 0.7;
-      if (dist > max) { dx = (dx / dist) * max; dy = (dy / dist) * max; }
-      moveInput.right = Math.max(-1, Math.min(1, dx / max));
-      moveInput.fwd = -Math.max(-1, Math.min(1, dy / max));
-      knob.style.transform = `translate(${dx}px, ${dy}px)`;
-    };
-    const onDown = (e: MouseEvent) => {
-      if (e.button !== 0) return;
-      e.stopPropagation();
-      active = true;
-      update(e.clientX, e.clientY);
-    };
-    const onMove = (e: MouseEvent) => { if (active) update(e.clientX, e.clientY); };
-    const onUp = () => { if (!active) return; active = false; reset(); };
-    el.addEventListener('mousedown', onDown);
-    window.addEventListener('mousemove', onMove);
-    window.addEventListener('mouseup', onUp);
-    window.addEventListener('blur', onUp);
-    return () => {
-      el.removeEventListener('mousedown', onDown);
-      window.removeEventListener('mousemove', onMove);
-      window.removeEventListener('mouseup', onUp);
-      window.removeEventListener('blur', onUp);
-    };
-  }, []);
-  return (
-    <div
-      ref={ref}
-      className={`absolute z-[70] flex h-24 w-24 cursor-pointer items-center justify-center rounded-full border-2 border-accent/40 bg-background/80 ${atWheel ? 'right-6 bottom-[calc(env(safe-area-inset-bottom,0px)+9.5rem)]' : 'bottom-4 left-4'}`}
-      data-no-look="true"
-      title={atWheel ? undefined : 'Drag to move'}
-    >
-      <div ref={knobRef} className="pointer-events-none h-10 w-10 rounded-full bg-[hsla(180,90%,60%,0.5)] transition-transform duration-75" />
-      <CrewJoystickSkin />
-    </div>
   );
 }
 
@@ -3054,9 +2932,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       {ready && (
         <AvWindow
           people={avPeople}
-          // On phones the joystick fills the bottom-right corner (up to 15.5rem
-          // when crewing a boat), so dock the box just above it.
-          dockBottomPx={isMobile ? 256 : undefined}
+          // The joystick and the action buttons fill the bottom-right corner.
+          dockBottomPx={CONTROLS_TOP_PX}
         />
       )}
 
@@ -3067,7 +2944,6 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           {/* Look-drag and movement stay live in Builder Mode — the ghost
               rides in front of you while you walk it into place. */}
           <DesktopLookOverlay />
-          {!builder.pendingPlot && !inventoryOpen && <DesktopJoystick />}
         </>
       )}
 
@@ -3077,8 +2953,15 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           {/* Only a pointer-positioned ghost needs the look layer inert; a
               following ghost tracks the avatar, so looking stays free. */}
           <TouchLookOverlay inert={scenePlacementArmed && !pendingCast?.follow} />
-          {/* The ship log and the build panel fill the part of a phone where the joystick is. */}
-          {!builder.pendingPlot && !raven.logOpen && !inventoryOpen && <MobileJoystick />}
+        </>
+      )}
+
+      {/* The joystick with every action button under it, the same for mouse and
+          finger. The ship log and the build panel open over that corner. */}
+      {(ready || isMobile) && !builder.pendingPlot && !raven.logOpen && !inventoryOpen && (
+        <>
+          <Joystick />
+          <ActionDock chatOver={isMobile && chatOpen} />
         </>
       )}
 
@@ -3210,27 +3093,26 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
 
       {/* Pub games — walk up to the dartboard, press E, play or watch. */}
       {ready && selfId && !isBuilding && (
-        <PubGameLayer selfId={selfId} username={user ? brainDisplayName(user) : 'Player'} mobile={isMobile} />
+        <PubGameLayer selfId={selfId} username={user ? brainDisplayName(user) : 'Player'} />
       )}
 
       {/* Compass + Mini-Map (always available once spawned) */}
       {ready && selfId && !isBuilding && (
         <>
-          {!inventoryOpen && <CompassHUD selfId={selfId} atWheel={!!crewRole || flying} onOpenMap={() => setMapOpen((v) => !v)} />}
+          {!inventoryOpen && <CompassHUD selfId={selfId} onOpenMap={() => setMapOpen((v) => !v)} />}
           {mapOpen && <MiniMapHUD selfId={selfId} onClose={() => setMapOpen(false)} />}
           {/* Run / Flash pill — taps trigger sprint, also reflects Shift / RT.
-              These sit over the build panel's tabs, so they go while it is open. */}
+              They go while the build panel is open. */}
           {!crewRole && !flying && !inventoryOpen && <RunPill
-            mobile={isMobile}
             onPress={() => { tryStartRun(performance.now()); forceRunRender((n) => (n + 1) & 0xfff); }}
           />}
           {/* Jump (Space) and the boat's hold-to-board / climb-aboard ring. */}
-          {!crewRole && !flying && !onRope && !inventoryOpen && <JumpButton selfId={selfId} mobile={isMobile} />}
-          {!crewRole && !flying && <ClimbOutButton selfId={selfId} mobile={isMobile} />}
+          {!crewRole && !flying && !onRope && !inventoryOpen && <JumpButton selfId={selfId} />}
+          {!crewRole && !flying && <ClimbOutButton selfId={selfId} />}
           <BoatHoldButton selfId={selfId} mobile={isMobile} />
           {raven.enabled && <RavenHud toVillage={toVillage} host={raven} mobile={isMobile} />}
-          {!crewRole && !flying && <PondRodPrompt selfId={selfId} mobile={isMobile} />}
-          {!crewRole && !flying && <TradingStandPrompt selfId={selfId} mobile={isMobile} />}
+          {!crewRole && !flying && <PondRodPrompt selfId={selfId} />}
+          {!crewRole && !flying && <TradingStandPrompt selfId={selfId} />}
           <ShipControls mobile={isMobile} readoutTarget={boatReadoutTarget} />
         </>
       )}
@@ -3277,7 +3159,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
 
       {ready && <HangPictureBar />}
 
-      {/* Held tool HUD — bottom-right chip with Use / Drop */}
+      {/* What is in the hand: its buttons go to the action dock */}
       {ready && <HeldToolHUD selectedPlacementId={builder.selectedBlockId} selfId={selfId} />}
 
       {/* UQRC physics debug overlay — read-only, gated by ?debug=physics */}

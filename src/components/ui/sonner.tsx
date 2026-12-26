@@ -1,16 +1,21 @@
 /* eslint-disable react-refresh/only-export-components */
 import { useTheme } from "next-themes";
+import { CONTROLS_TOP_PX, useDockRow } from "@/lib/brain/actionDock";
 import { Toaster as Sonner, toast } from "sonner";
 
 type ToasterProps = React.ComponentProps<typeof Sonner>;
 
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme = "system" } = useTheme();
+  const inBrain = useDockRow("prompt") !== null;
 
   return (
     <Sonner
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
+      // In the Brain that corner holds the buttons a toast often answers.
+      offset={inBrain ? { bottom: CONTROLS_TOP_PX } : undefined}
+      mobileOffset={inBrain ? { bottom: CONTROLS_TOP_PX } : undefined}
       toastOptions={{
         classNames: {
           toast:

@@ -7,6 +7,7 @@ vi.mock('@/lib/world/boundaryMarker', async (orig) => ({
 }));
 
 import { HeldToolHUD } from '../HeldToolHUD';
+import { ActionDock } from '@/components/brain/hud/ActionDock';
 import { BOUNDARY_MARKER_ID, resetMarkerHold, setMarkerHold } from '@/lib/world/boundaryMarker';
 import { setHeldTool } from '@/lib/world/heldToolStore';
 
@@ -15,7 +16,7 @@ afterEach(() => { cleanup(); setHeldTool(null); resetMarkerHold(); setMarkerHold
 
 describe('the Boundary Marker set to Road', () => {
   it('paves your own land or bare public land, and says it becomes public with no refund', () => {
-    render(<HeldToolHUD selfId="me" />);
+    render(<><ActionDock /><HeldToolHUD selfId="me" /></>);
     act(() => setMarkerHold({ mode: 'road', target: { cx: 1, cz: 0 } }));
     expect(screen.getByTestId('boundary-marker-hold')).toBeEnabled();
     expect(screen.getByTestId('boundary-marker-status')).toHaveTextContent(/becomes public, no refund/);
