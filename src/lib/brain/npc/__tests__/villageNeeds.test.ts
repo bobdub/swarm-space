@@ -48,8 +48,11 @@ describe('villagers act on their needs', () => {
   it('goes after food when it starts work hungry', () => {
     let hungryStarts = 0;
     for (const v of villagers) for (const day of DAYS) {
-      for (const s of dayNeeds(v.name, v.seed, day, [])) {
-        if (!WORK.has(s.drive) || s.needs.hunger < 0.3) continue;
+      const segs = dayNeeds(v.name, v.seed, day, []);
+      const garden = segs.find((s) => s.drive === 'grow'); // its own vegetables are food too
+      expect(garden).toBeDefined();
+      for (const s of segs) {
+        if (!WORK.has(s.drive) || s.needs.hunger < 0.3 || s === garden) continue;
         hungryStarts += 1;
         expect(['hunt', 'fish']).toContain(s.drive);
       }

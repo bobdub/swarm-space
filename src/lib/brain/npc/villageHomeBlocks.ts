@@ -6,7 +6,8 @@
  * the renderer only reads blocks. A home appears once building starts,
  * its `meta.progress` (rounded, so a block isn't re-stamped every beat)
  * drives the three stages in the renderer, `meta.occupied` lights the
- * hearth while its owner sleeps inside, and it is taken down when the
+ * hearth while its owner sleeps inside, `meta.garden*` say how its garden
+ * stands (`villageGarden.ts`), and it is taken down when the
  * villager dies or leaves the roster. Once the walls start to rise a ring
  * of solid posts stands round the home (`villageHomeShape.ts`), doorway
  * left open, so players are stopped by the wall and can walk in at the
@@ -15,6 +16,7 @@
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import type { Npc } from './npcTypes';
 import { homeProgress, hutPlacement } from './villageHomes';
+import { gardenAt } from './villageGarden';
 import { BAY_SPACING_M, WORKSHOP_LABEL, craftStations, workshopSite } from './villageCraftYard';
 import { WALL_COLLIDER_R, wallColliderOffsets } from './villageHomeShape';
 
@@ -36,6 +38,16 @@ let _yardAnchor: string | null = null;
 
 /** Progress steps the block is stamped at (1 % each). */
 const PROGRESS_STEPS = 100;
+/** Steps the garden's growth and picking are stamped at. */
+const GARDEN_STEPS = 40;
+
+/** The garden as the renderer reads it: absent until the home is finished. */
+function gardenMeta(npc: Npc, seconds: number): Record<string, unknown> {
+  const g = gardenAt(npc, seconds);
+  if (!g) return {};
+  const step = (v: number) => Math.round(v * GARDEN_STEPS) / GARDEN_STEPS;
+  return { gardenGrowth: step(g.growth), gardenPicked: step(g.picked), gardenCrop: g.crop };
+}
 
 /** npc id → anchor of a home block this module placed. */
 const _placed = new Map<string, string>();
@@ -94,13 +106,13 @@ export function syncVillageHomes(roster: readonly Npc[], seconds: number): void 
     const progress = Math.round(homeProgress(npc.name, seconds) * PROGRESS_STEPS) / PROGRESS_STEPS;
     if (progress <= 0) continue;
     alive.add(npc.id);
-    const occupied = npc.indoors === true;
+    const stamp: Record<string, unknown> = { progress, occupied: npc.indoors === true, ...gardenMeta(npc, seconds) };
     const prevAnchor = _placed.get(npc.id);
     const current = engine.getBlock(homeBodyId(npc.id));
     if (current && prevAnchor === npc.anchorPeerId) {
       if (progress > WALLS_FROM_PROGRESS) placeWalls(npc);
-      if (current.meta.progress === progress && current.meta.occupied === occupied) continue;
-      engine.upgradeBlock(homeBodyId(npc.id), { meta: { ...current.meta, progress, occupied } });
+      if (Object.keys(stamp).every((k) => current.meta[k] === stamp[k])) continue;
+      engine.upgradeBlock(homeBodyId(npc.id), { meta: { ...current.meta, ...stamp } });
       continue;
     }
     if (current) engine.removeBlock(homeBodyId(npc.id));
@@ -116,7 +128,7 @@ export function syncVillageHomes(roster: readonly Npc[], seconds: number): void 
       yaw: spot.yaw,
       mass: 40,
       basin: 0.3,
-      meta: { npcId: npc.id, npcName: npc.name, progress, occupied },
+      meta: { npcId: npc.id, npcName: npc.name, ...stamp },
     });
     _placed.set(npc.id, npc.anchorPeerId);
     if (progress > WALLS_FROM_PROGRESS) placeWalls(npc);
