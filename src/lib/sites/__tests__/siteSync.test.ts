@@ -236,13 +236,28 @@ describe('signed sites on the mesh', () => {
     await settled(async () => (await carol.getSite(address))?.content.title === 'Back');
   });
 
+  it('open a site whose page was let go of, however full the shared space is', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const bob = await device(net, 'bob', null);
+    bob.storeLimits.passingBytes = 300;
+    net.link('alice', 'bob');
+    const text = 'x'.repeat(200);
+    for (const name of ['old', 'middle', 'newest']) {
+      await publish(alice, name, page(name, text));
+      await settled(() => bob.getSite(name));
+    }
+    await settled(async () => !(await bob.getSite('old')));
+    expect(await bob.loadSite('old')).toMatchObject({ status: 'ok', offline: false, site: { content: page('old', text) } });
+  });
+
   it('keep the record of a removal when many other sites come in', async () => {
     const net = new Net();
     const alice = await device(net, 'alice', await member('alice'));
     const { head } = await publish(alice, 'garden', page('One'));
     await alice.removeSite('garden');
     const bob = await device(net, 'bob', null);
-    bob.recordLimits.live = 3;
+    bob.storeLimits.live = 3;
     await bob.acceptHead(alice.headOf(alice.siteAddress(head)));
     const { proof: _p, ...plain } = head;
     for (let i = 0; i < 5; i++) await bob.acceptHead(await alice.signHead({ ...plain, name: `new-${i}` }, Date.now()));

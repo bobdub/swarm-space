@@ -72,9 +72,8 @@ const PAGES = 'pages';
 export const MAX_SITES_PER_AUTHOR = 20;
 /** Counts removed sites too: their records stay, so an old copy can't bring them back. */
 const MAX_NAMES_PER_AUTHOR = 100;
-/** Counted apart, so that new sites never push out the record of a removal. */
-export const recordLimits = { live: 2000, removed: 4000 };
-const PASSING_BUDGET_BYTES = 40 * 1024 * 1024;
+/** Live and removed sites are counted apart, so that new ones never push out the record of a removal. */
+export const storeLimits = { live: 2000, removed: 4000, passingBytes: 40 * 1024 * 1024 };
 
 const rows = new Map<string, Row>();
 const listeners = new Set<() => void>();
@@ -255,7 +254,7 @@ export function subscribeSites(fn: () => void): () => void {
   return () => { listeners.delete(fn); };
 }
 
-/** The member opened this site: its page now stays on this device. */
+/** The member opens this site: its page is kept from now on, so say so before fetching it. */
 export function markOpened(address: string): Promise<void> {
   return inTurn(async () => {
     const row = rows.get(address);
@@ -408,7 +407,8 @@ function withinShare(head: SiteHead): boolean {
 
 /** Past its limit, each kind of record loses the oldest that nobody here made or opened. */
 async function trimRecords(): Promise<void> {
-  for (const [kind, limit] of Object.entries(recordLimits)) {
+  for (const kind of ['live', 'removed'] as const) {
+    const limit = storeLimits[kind];
     const same = [...rows.values()].filter(({ head }) => (kind === 'removed') === !!head.removed);
     if (same.length <= limit) continue;
     const spare = same.filter((row) => !isKept(row)).sort((x, y) => x.heldAt - y.heldAt);
@@ -436,7 +436,7 @@ async function trimPassing(): Promise<void> {
   const passing = [...rows.values()].filter((row) => row.copy && !isKept(row)).sort((a, b) => a.heldAt - b.heldAt);
   let total = passing.reduce((sum, row) => sum + (row.copy?.size ?? 0), 0);
   for (const row of passing) {
-    if (total <= PASSING_BUDGET_BYTES) return;
+    if (total <= storeLimits.passingBytes) return;
     total -= row.copy?.size ?? 0;
     const next: Row = { ...row, copy: undefined, dropped: row.head.hash };
     await write((rowStore, pages) => { rowStore.put(next); pages.delete(row.address); });

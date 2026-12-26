@@ -291,6 +291,7 @@ export async function loadSite(input: string): Promise<LoadResult> {
   if (!pick) return { status: 'choose', sites: found };
 
   const { address } = pick;
+  await markOpened(address);
   if (lacksPage(address)) {
     // With an older page to show, a slow peer isn't worth a long wait; the new one still arrives behind it.
     const job = fetchPage(address, true);
@@ -298,7 +299,6 @@ export async function loadSite(input: string): Promise<LoadResult> {
   }
   const site = await getSite(address);
   if (!site) return { status: headOf(address)?.removed ? 'removed' : 'missing' };
-  await markOpened(address);
   return { status: 'ok', site, offline: lacksPage(address) || !mesh?.getPeerIds().length };
 }
 
