@@ -128,9 +128,11 @@ A page links to another with `<a href="swarm://garden~a1b2c3d4e5f60718">`. A cli
 member first, outside the page: `SiteLinkPrompt` in the app, a dialog in `SiteActivity` on
 Android. A page's scripts can claim a click but can't answer the question. The app also
 ignores claims made while the member isn't clicking (web only), keeps Open off for a
-moment, and stops asking after three refusals. A link to another page of the same site (`about`, `/`) opens
-without asking on the web and in Swarm Browser on a computer, because it leads nowhere new;
-Android asks there too. Other links do nothing. The page that is
+moment, and stops asking after three refusals. Other links do nothing.
+
+A link to another page of the same site (`about`, `/`) is asked about once: a yes lets links turn
+that site's pages until it is closed. Android asks each time. The page list in the bar never
+asks, because the page can't reach it. The page that is
 opened is not told where its visitor came from.
 
 ## What stays on the device

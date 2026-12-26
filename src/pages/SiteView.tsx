@@ -44,6 +44,8 @@ const blocked = (address: string) => {
 /** A page whose links were turned down this often is not asking for its reader any more. */
 const MAX_REFUSALS = 3;
 const PAGE_TURN_MS = 500;
+/** A site that turns more pages than this in one visit adds no more steps to Back. */
+const MAX_TURNS_IN_BACK = 20;
 
 const who = (site: { authorName: string; authorId: string }) => site.authorName || site.authorId;
 
@@ -127,7 +129,7 @@ export default function SiteView() {
         <OpenSite key={view.site.address} site={view.site} path={page.toLowerCase()} newer={newer} pinned={pinned} onRefresh={() => void open()} />
       ) : (
         <main className="mx-auto w-full max-w-xl flex-1 overflow-y-auto px-4 py-8">
-          <Closed view={view} address={address} onRetry={() => { show({ status: "loading" }); void open(); }} />
+          <Closed view={view} address={address} suffix={suffix} onRetry={() => { show({ status: "loading" }); void open(); }} />
         </main>
       )}
     </div>
@@ -143,24 +145,29 @@ function OpenSite({ site, path, newer, pinned, onRefresh }: { site: SwarmSite; p
   /** The address behind the link the page wants to open. */
   const [link, setLink] = useState<string | null>(null);
   const refusals = useRef(0);
-  const visit = (address: string) => { setLink(null); navigate(`/sites/${address}`); };
-  const goTo = (next: string) => navigate(`/sites/${site.address}${next && `/${next}`}`);
-  const turned = useRef(0);
+  /** The member lets links turn the pages of this site, for as long as it is open. */
+  const mayTurn = useRef(false);
+  const turned = useRef({ at: 0, times: 0 });
+  const pageAddress = (next: string) => `${site.address}${next && `/${next}`}`;
+  const isHere = (address: string) => address.split("/")[0] === site.address;
+  const visit = (address: string) => {
+    setLink(null);
+    if (isHere(address)) mayTurn.current = true;
+    navigate(`/sites/${address}`);
+  };
   const followLink = (href: string, agreed: boolean) => {
     const address = linkedSite(href);
-    const [linked, linkedPath = ""] = address?.split("/") ?? [];
-    // Between pages of one site there is nothing to ask: it is the same author's, in the same sandbox.
-    const next = linked === site.address ? linkedPath : linkedPage(content, href);
-    if (next !== null) {
-      // A script may claim clicks without end, and each one would add a step to Back.
-      if (next === path || performance.now() - turned.current < PAGE_TURN_MS) return;
-      turned.current = performance.now();
-      goTo(next);
-      return;
-    }
-    if (!address) return;
-    if (agreed) visit(address);
-    else if (refusals.current < MAX_REFUSALS) setLink(address);
+    const next = address && isHere(address) ? address.split("/")[1] ?? "" : linkedPage(content, href);
+    if (next === path) return;
+    const target = next === null ? address : pageAddress(next);
+    if (!target) return;
+    if (agreed) visit(target);
+    else if (next !== null && mayTurn.current) {
+      // A script may claim clicks without end.
+      if (performance.now() - turned.current.at < PAGE_TURN_MS) return;
+      turned.current = { at: performance.now(), times: turned.current.times + 1 };
+      navigate(`/sites/${target}`, { replace: turned.current.times > MAX_TURNS_IN_BACK });
+    } else if (refusals.current < MAX_REFUSALS) setLink(target);
   };
   const own = site.authorId === getCurrentUser()?.id;
   useEffect(() => markSiteView(site.address), [site.address]);
@@ -186,7 +193,7 @@ function OpenSite({ site, path, newer, pinned, onRefresh }: { site: SwarmSite; p
           <select
             aria-label="Pages of this site"
             value={page ? path : "-"}
-            onChange={(event) => goTo(event.target.value)}
+            onChange={(event) => navigate(`/sites/${pageAddress(event.target.value)}`)}
             className="h-9 min-w-0 max-w-[8rem] shrink rounded-md border border-border bg-background px-2 text-sm sm:max-w-[14rem]"
           >
             {!page && <option value="-" disabled>Pages</option>}
@@ -212,7 +219,7 @@ function OpenSite({ site, path, newer, pinned, onRefresh }: { site: SwarmSite; p
         )}
         <SiteMenu site={{ ...site, title: site.content.title }} pinned={pinned} />
       </div>
-      {link && <SiteLinkPrompt key={link} address={link} onOpen={() => visit(link)} onStay={() => { refusals.current += 1; setLink(null); }} />}
+      {link && <SiteLinkPrompt key={link} address={link} here={isHere(link)} onOpen={() => visit(link)} onStay={() => { refusals.current += 1; setLink(null); }} />}
       <main className="min-h-0 flex-1">
         {html ? <SiteFrame document={html} title={page?.title ?? content.title} onLink={followLink} /> : !page && (
           <div className="mx-auto max-w-xl px-4 py-8">
@@ -227,7 +234,7 @@ function OpenSite({ site, path, newer, pinned, onRefresh }: { site: SwarmSite; p
   );
 }
 
-function Closed({ view, address, onRetry }: { view: Exclude<View, { status: "ok" }>; address: string; onRetry: () => void }) {
+function Closed({ view, address, suffix, onRetry }: { view: Exclude<View, { status: "ok" }>; address: string; suffix: string; onRetry: () => void }) {
   const target = parseSiteTarget(address);
   if (view.status === "loading") {
     return (
@@ -244,10 +251,10 @@ function Closed({ view, address, onRetry }: { view: Exclude<View, { status: "ok"
         <ul className="space-y-2">
           {view.sites.map((site) => (
             <li key={site.address}>
-              <Link to={`/sites/${site.address}`} className="block rounded-md border border-border p-3 hover:bg-accent">
+              <Link to={`/sites/${site.address}${suffix}`} className="block rounded-md border border-border p-3 hover:bg-accent">
                 <span className="block truncate font-medium">{site.title}</span>
                 <span className="block truncate text-sm text-muted-foreground">by {who(site)}</span>
-                <span className="block break-all text-xs text-muted-foreground">swarm://{site.address}</span>
+                <span className="block break-all text-xs text-muted-foreground">swarm://{site.address}{suffix}</span>
               </Link>
             </li>
           ))}

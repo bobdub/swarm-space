@@ -185,11 +185,26 @@ describe('SiteView', () => {
     visit(`garden~${'a'.repeat(16)}/about`);
     const frame = await screen.findByTitle('About us') as HTMLIFrameElement;
     expect(screen.getByRole('heading', { name: 'About us' })).toBeInTheDocument();
-    const clock = vi.spyOn(performance, 'now').mockReturnValue(10_000);
+    const clock = vi.spyOn(performance, 'now');
+    let time = 10_000;
+    const follow = (from: HTMLIFrameElement, href: string) => {
+      clock.mockReturnValue(time += 1000);
+      fireEvent(window, new MessageEvent('message', { source: from.contentWindow, data: { type: SITE_LINK, href } }));
+    };
     try {
-      fireEvent(window, new MessageEvent('message', { source: frame.contentWindow, data: { type: SITE_LINK, href: './team#top' } }));
+      // The first link waits for the member; a yes covers the site's other pages.
+      follow(frame, './team#top');
+      expect(await screen.findByText('Let links on this site open its other pages?')).toBeInTheDocument();
+      expect(screen.getByTitle('About us')).toBeInTheDocument();
+      await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Open' })).toBeEnabled());
+      fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+      follow(await screen.findByTitle('Team') as HTMLIFrameElement, 'about');
+      follow(await screen.findByTitle('About us') as HTMLIFrameElement, '/team');
+      const team = await screen.findByTitle('Team') as HTMLIFrameElement;
+      // But no other site.
+      follow(team, 'swarm://pond');
+      fireEvent.click(await screen.findByRole('button', { name: 'Stay here' }));
     } finally { clock.mockRestore(); }
-    expect(await screen.findByTitle('Team')).toBeInTheDocument();
     expect(screen.getByTestId('where')).toHaveTextContent(`/sites/garden~${'a'.repeat(16)}/team`);
     fireEvent.change(screen.getByRole('combobox', { name: 'Pages of this site' }), { target: { value: '' } });
     expect(await screen.findByTitle('Garden 1')).toBeInTheDocument();
@@ -207,8 +222,8 @@ describe('SiteView', () => {
   it('asks which site a shared short name means', async () => {
     const choice = (id: string, title: string) => ({ ...site(1, id), title });
     store.load.mockResolvedValue({ status: 'choose', sites: [choice('b'.repeat(16), 'Bees'), choice('c'.repeat(16), 'Cats')] });
-    visit('garden');
-    expect(await screen.findByRole('link', { name: /Bees/ })).toHaveAttribute('href', `/sites/garden~${'b'.repeat(16)}`);
+    visit('garden/about');
+    expect(await screen.findByRole('link', { name: /Bees/ })).toHaveAttribute('href', `/sites/garden~${'b'.repeat(16)}/about`);
     expect(screen.getByRole('link', { name: /Cats/ })).toBeInTheDocument();
   });
 });
