@@ -14,9 +14,11 @@
  *   `RavenPanelProps` and dispatch `VoyageAction`.
  */
 import { awardMilestones, progress } from "./rewards"
-import { catalogueQuest, questsFor, questsIn } from "./questCatalogue"
+import { catalogueQuest, questsFor, questsIn, type CatalogueQuest } from "./questCatalogue"
 import { earnsStar, type GentleSpan } from "./pace"
 import { COMPANY_GOAL, changeCompany, countsForStar, type CompanyBook, type CompanyChange } from "./company"
+import { changeCare, friendDays, type CareBook, type CareChange } from "./care"
+import { changeSickBay, type SickBayBook, type SickBayChange } from "./sickBay"
 import { formConstellations, hangLantern, nameConstellation, sendLight, stowLantern, type Lantern, type SkyEntry } from "./sky"
 
 export const VOYAGE_VERSION = 1 as const
@@ -100,6 +102,8 @@ export interface Voyage {
   laterCourse?: Course
   /** Voyage 2: the brass key has opened the chest in the control room, and the star book is out. */
   chestOpen?: boolean
+  /** Voyage 2: the day the star book's last page was turned, which ends the voyage. */
+  lastPage?: LocalDay
   /** When the player has kept the pace gentle, oldest first. The last span has no `to` while it is on. */
   gentle?: GentleSpan[]
   /** The player's own constellations, oldest first (sky.ts). */
@@ -108,6 +112,10 @@ export interface Voyage {
   lanterns?: Lantern[]
   /** Voyage 3: today's signal, company kept and stars from friends (company.ts). */
   company?: CompanyBook
+  /** The self-care app: Bob, check-ins, reflections, friendships and Ember (care.ts). */
+  care?: CareBook
+  /** The Sick Bay: the player's own health notes (sickBay.ts). Nothing else in the game reads them. */
+  sickBay?: SickBayBook
 }
 
 /** Ship rooms you can walk to once Voyage 2 begins. Their quests belong to no chapter. */
@@ -132,11 +140,14 @@ export type VoyageAction =
   | { type: "acceptQuest"; id: GoalId }
   | { type: "chooseLaterCourse"; course: Course }
   | { type: "openChest" }
+  | { type: "turnLastPage" }
   | { type: "nameConstellation"; until: string; name: string; legend?: string }
   | { type: "sendLight"; until: string; to: string; line: string }
   | { type: "hangLantern"; lantern: Lantern }
   | { type: "stowLantern"; id: string }
   | { type: "company"; change: CompanyChange }
+  | { type: "care"; change: CareChange }
+  | { type: "sickBay"; change: SickBayChange }
 
 /** Shared props for the HTML ship log (task 5). */
 export interface RavenPanelProps {
@@ -373,19 +384,34 @@ export function openChest(v: Voyage): Voyage {
   return { ...v, chestOpen: true }
 }
 
+/** The star book's last page is stuck down. Dan's pressed petal, from the garden, is what lifts it. */
+export const canTurnLastPage = (v: Voyage): boolean => !!v.chestOpen && !v.lastPage && finaleReached(v, "flower")
+
+/** Turn the last page, once. It ends Voyage 2 and brings no star. */
+export const turnLastPage = (v: Voyage): Voyage => (canTurnLastPage(v) ? { ...v, lastPage: v.day } : v)
+
 /** "Set off now": open Voyage 2 today instead of tomorrow morning. */
 export function setOff(v: Voyage): Voyage {
   if (!v.course || v.setOffDay === undefined || v.day >= v.setOffDay) return v
   return { ...v, setOffDay: v.day }
 }
 
+/** Death only ever comes by invitation, so his job waits until he has been asked to tea. */
+export const deathInvited = (v: Voyage): boolean => friendDays(v, "death") > 0
+
+/** Whether a crew job can be taken on now. The trails are open from the first day. */
+export function questOpen(v: Voyage, q: CatalogueQuest): boolean {
+  if (q.room === "trail") return q.giverId !== "death" || deathInvited(v)
+  return q.chapter ? chapterOpen(v, q.chapter) : roomOpen(v)
+}
+
 /**
- * Add a crew member's quest from an open chapter to the end of the list. It
- * becomes an ordinary goal, so every route, split, rank and star rule applies.
+ * Add a crew member's quest to the end of the list. It becomes an ordinary
+ * goal, so every route, split, rank and star rule applies.
  */
 export function acceptQuest(v: Voyage, id: GoalId): Voyage {
   const q = catalogueQuest(id)
-  if (!q || !(q.chapter ? chapterOpen(v, q.chapter) : roomOpen(v))) return v
+  if (!q || !questOpen(v, q)) return v
   if (v.goals.some((g) => g.id === id) || v.goals.length >= MAX_GOALS) return v
   return { ...v, goals: [...v.goals, { id }] }
 }
@@ -563,10 +589,13 @@ export function applyAction(v: Voyage, a: VoyageAction): Voyage {
     case "acceptQuest": return acceptQuest(v, a.id)
     case "chooseLaterCourse": return chooseLaterCourse(v, a.course)
     case "openChest": return openChest(v)
+    case "turnLastPage": return turnLastPage(v)
     case "nameConstellation": return nameConstellation(v, a.until, a.name, a.legend)
     case "sendLight": return sendLight(v, a.until, a.to, a.line)
     case "hangLantern": return hangLantern(v, a.lantern)
     case "stowLantern": return stowLantern(v, a.id)
     case "company": return companyChange(v, a.change)
+    case "care": return changeCare(v, a.change)
+    case "sickBay": return changeSickBay(v, a.change)
   }
 }

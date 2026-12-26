@@ -61,6 +61,7 @@ test('the company panel keeps its own compiler edit, and neither can be dropped'
   manifest.compatibility={...manifest.compatibility,[company]:'explicit-body-type-v1'};
   const target=f.target(company,upstream+'// newer\n');
   applySync({...f,manifest,target});assert.equal(read(f.swarmDir,company),swarm+'// newer\n');
+  commit(f.swarmDir,'synced');manifest.baseSha=target;
   const moved=f.target(company,'const body = null\n');
   assert.throws(()=>planSync({...f,manifest,target:moved}),/no longer matches compatibility patch/);
 });

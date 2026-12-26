@@ -1,7 +1,7 @@
 {
   "version": 1,
   "upstream": "https://github.com/bobdub/the-raven.git",
-  "baseSha": "9c7df7d10a47d394e1e22263fbaff29e3dc1827c",
+  "baseSha": "0d98ae4ab12c82545a491840fe2c73fff049de80",
   "sharedPaths": [
     "public/raven/crew/botty/1.webp",
     "public/raven/crew/dan/1.webp",
