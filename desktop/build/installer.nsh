@@ -21,3 +21,20 @@
     Abort
   FunctionEnd
 !macroend
+
+; Open the app as soon as it is installed. The usual last page leaves that to a
+; checkbox, which starts the app through its Start menu shortcut.
+!macro customFinishPage
+  AutoCloseWindow true
+
+  Function .onInstSuccess
+    ${IfNot} ${Silent}
+      HideWindow ; or the app may open behind the installer
+      ${StdUtils.ExecShellAsUser} $0 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "open" ""
+      ${If} $0 != "ok"
+      ${AndIf} $0 != "fallback" ; started the ordinary way: nothing was elevated
+        Exec '"$INSTDIR\${APP_EXECUTABLE_FILENAME}"'
+      ${EndIf}
+    ${EndIf}
+  FunctionEnd
+!macroend
