@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { RoomLinkBadge } from '@/components/p2p/RoomLinkBadge';
 import { useRoomLinks } from '@/hooks/useRoomLinks';
 import { useChatDraft } from '@/lib/chat/chatDrafts';
@@ -68,6 +68,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { isPeerMuted, mutePeer, unmutePeer, useMutedPeers } from '@/lib/brain/mutedPeersStore';
 import { GuestPeerConnectionPrompt } from './GuestPeerConnectionPrompt';
+import { listDiscoveries, rejectToken, subscribeDiscoveries } from '@/lib/blockchain/wallets/assetDiscovery';
 import { CopyMessageButton } from '@/components/chat/CopyMessageButton';
 import { ChatPictures } from '@/components/chat/ChatPictures';
 import { AddPictureButton, PictureTray, usePictureComposer } from '@/components/chat/PictureComposer';
@@ -94,7 +95,9 @@ export interface BrainChatLine {
   avatarRef?: string;
   infinityReplyTo?: string;
   /** Local interface status, never broadcast, learned, or sealed as conversation. */
-  systemNotice?: 'app_update';
+  systemNotice?: 'app_update' | 'discovery';
+  /** The token a `discovery` notice is about, when it can be rejected. */
+  tokenRef?: string;
   replyTo?: { id: string; author: string; preview: string };
 }
 
@@ -351,13 +354,22 @@ export function BrainChatPanel({
     };
   }, [roomId]);
 
+  // Infinity's news of assets this member was given for the first time. Shown here only, never sent.
+  const discoveries = useSyncExternalStore(subscribeDiscoveries, listDiscoveries);
+  const discoveryLines = useMemo<BrainChatLine[]>(
+    () => (chatMode === 'classic' ? [] : discoveries.filter((d) => d.userId === user?.id)
+      .map((d) => ({ id: d.id, author: 'Infinity', text: d.text, ts: d.at, systemNotice: 'discovery', tokenRef: d.ref }))),
+    [chatMode, discoveries, user?.id],
+  );
+
   // Merge seeded + live lines, dedup by id.
   const allLines = useMemo(() => {
     const map = new Map<string, BrainChatLine>();
     for (const l of seededLines) map.set(l.id, l);
     for (const l of lines) map.set(l.id, l);
+    for (const l of discoveryLines) map.set(l.id, l);
     return causalOrder([...map.values()], (l) => ({ id: l.id, ts: l.ts, replyToId: l.replyTo?.id }));
-  }, [seededLines, lines]);
+  }, [seededLines, lines, discoveryLines]);
 
   // ── Mute / Block ─────────────────────────────────────────────────
   // Mute is a local-only presentation filter (mutedPeersStore); Block is
@@ -1019,12 +1031,20 @@ export function BrainChatPanel({
                   );
                 }
                 const line = entry.line;
-                if (line.systemNotice === 'app_update') {
+                if (line.systemNotice) {
                   return (
                     <div key={line.id} role="status" className="break-words rounded-md border border-primary/20 bg-primary/5 px-2 py-1.5 text-xs text-foreground">
                       <span className="font-medium text-primary">{line.author}</span>
                       <p className="my-1 whitespace-pre-wrap">{line.text}</p>
-                      <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => getAppVersionWatch().refreshNow()}>Update Now</Button>
+                      {line.systemNotice === 'app_update' && (
+                        <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => getAppVersionWatch().refreshNow()}>Update Now</Button>
+                      )}
+                      {line.tokenRef && user && (
+                        <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => {
+                          rejectToken(user.id, line.tokenRef!);
+                          toast.success("Removed. It won't be added automatically again.", { description: 'What you hold stays recorded. You can add it back under Assets in your wallet.' });
+                        }}>Reject this token</Button>
+                      )}
                     </div>
                   );
                 }

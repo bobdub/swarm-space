@@ -2622,6 +2622,11 @@ Before tending: the side gate had been given the front gate's arch but kept a si
 
 After tending: both gates carry one name and open the same search. Boundary, stated plainly: the side gate still stands under the house's own porch, with the gardener's beds listed below.
 
+## December 26, 2026 — A seed with no pot
+Before tending: a gardener could pick up a strange seed and find no trace of it in the basket, because the basket only shows seeds it already has a pot for. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the first time a strange seed arrives, a pot is set down for it and a kind voice names the discovery, at the gate and in the evening talk. Boundary, stated plainly: anybody may leave a seed at anybody's gate, so a gardener may lift a pot away for good, or ask that no pots be set down at all.
+
 ## December 26, 2026 — Your own eyes at home
 Before tending: whoever stepped into their little house was watched from behind, by an eye that kept slipping through the walls. This reflection was written during the work, not before it. No field measurement was taken.
 
@@ -2641,3 +2646,8 @@ After tending: only another gardener's hand is waited for, the wait begins once 
 Before tending: a wall touched by mistake opened a row of buttons with no way to say never mind, and the last of them took the whole house. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: the last button now says Cancel, taking a house down asks first, and a house taken down can be put back for thirty days. Boundary, stated plainly: a house lost before this left only its spot and its posts; its Lab pictures are not kept.
+
+## December 27, 2026 — Baskets left half full
+Before tending: fifteen baskets stood half full by the gate. The gardener had asked for the rest a few times, written them down as hopeless, and never asked again, even when a neighbour with the fruit walked in. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: every newcomer is asked, the others are asked again now and then, and fruit that arrives late is still put in the basket. Boundary, stated plainly: a basket nobody present can fill stays half full, and the gate now says so.

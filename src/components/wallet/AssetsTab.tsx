@@ -22,6 +22,7 @@ import { EthereumEthActions } from "./EthereumEthActions";
 import { QRCodeSVG } from "qrcode.react";
 import { useP2PContext } from "@/contexts/P2PContext";
 import { CustomTokenRow, useCustomTokens } from "./NativeCustomTokens";
+import { AssetDiscoverySettings } from "./AssetDiscoverySettings";
 import { NativeTokenImport } from "./NativeTokenImport";
 import { customTokenRef, getRecordedTokenBalance } from "@/lib/blockchain/deposits/customTokens";
 import { getUserProfileTokenHoldings, type ProfileTokenHolding } from "@/lib/blockchain/profileTokenBalance";
@@ -177,6 +178,8 @@ export function AssetsTab({ network = "swarm", onDeployToken }: { network?: Asse
           </div>
         ))}
       </div>
+
+      {userId && <AssetDiscoverySettings userId={userId} />}
 
       {layer === "native" && hiddenAssets.length > 0 && (
         <div className="space-y-2 rounded-md border border-dashed p-3">

@@ -8,7 +8,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { EyeOff, Trash2, Coins, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { DEPOSIT_SYNC_EVENT } from "@/lib/blockchain/deposits/depositSync";
-import { removeCustomToken, getRecordedTokenBalance, getPendingSyncTokenBalance, syncPendingDeposits,
+import { rejectToken } from "@/lib/blockchain/wallets/assetDiscovery";
+import { getRecordedTokenBalance, getPendingSyncTokenBalance, syncPendingDeposits,
   isContractAddress, listCustomTokens, CUSTOM_TOKENS_EVENT, hydrateCustomTokens, withdrawCustomToken, syncCustomTokenDeposits,
   customTokenNetwork, customTokenRef, type CustomToken } from "@/lib/blockchain/deposits/customTokens";
 import { TOKEN_NETWORKS } from "@/lib/blockchain/deposits/tokenNetworks";
@@ -83,7 +84,8 @@ export function CustomTokenRow({ userId, token, layer, network = "swarm", onHide
       {onHide && <Button type="button" size="sm" variant="ghost" onClick={onHide}><EyeOff className="mr-1 h-3 w-3" />Hide</Button>}
       <Button type="button" size="sm" variant="ghost" className="text-destructive" onClick={() => {
         const note = recorded > 0 ? ` Your ${recorded} ${token.symbol} stays recorded and returns when you add the token again.` : "";
-        if (window.confirm(`Remove ${token.symbol} from your wallet list?${note}`)) { removeCustomToken(userId, ref); }
+        const later = " It won't be added automatically again.";
+        if (window.confirm(`Remove ${token.symbol} from your wallet list?${note}${later}`)) { rejectToken(userId, ref); }
       }}><Trash2 className="mr-1 h-3 w-3" />Delete</Button>
     </div>}
   </div>;
