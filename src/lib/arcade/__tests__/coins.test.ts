@@ -41,8 +41,10 @@ it('sells coins for Credits or SWARM, and one buys one game', async () => {
   await buyCoins(1, 'SWARM', await coinsPrice(1));
   expect(m.swarm).toBeCloseTo(0.9);
   expect(m.pending[1]).toMatchObject({ to: 'community-pool', amount: 0.1, meta: { arcadeCoins: 1, marketVault: true, direction: 'vault-sell' } });
-  for (let left = 5; left >= 0; left--) { expect(await insertCoin()).toBe(true); expect(await coins()).toBe(left); }
-  expect(await insertCoin()).toBe(false);
+  await (await insertCoin())!();
+  expect(await coins()).toBe(6);
+  for (let left = 5; left >= 0; left--) { expect(await insertCoin()).not.toBeNull(); expect(await coins()).toBe(left); }
+  expect(await insertCoin()).toBeNull();
   expect(await coins()).toBe(0);
 });
 

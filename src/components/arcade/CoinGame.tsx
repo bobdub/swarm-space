@@ -10,6 +10,8 @@ import type { VaultCurrency, VaultPrice } from '@/lib/blockchain/vaultSale';
 import { canUseMemberFeatures, guestSignupHref } from '@/lib/preview/guestAccess';
 import { GamePlayer } from './GamePlayer';
 
+const PRICE_MS = 60_000;
+
 function usePlayer(me: string | undefined): Player | null {
   const [player, setPlayer] = useState<Player | null>(null);
   useEffect(() => {
@@ -40,6 +42,9 @@ export function CoinGame({ game }: { game: HouseGame }) {
   /** Which game this is since the machine was opened, and how it ended. */
   const [turn, setTurn] = useState<{ n: number; html: string; over?: true; score?: number } | null>(null);
   const [starting, setStarting] = useState(false);
+  /** Whether the player is still at the machine: it may take a while to start. */
+  const here = useRef(false);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   const [problem, setProblem] = useState<string | null>(null);
   const best = player?.best[game.id] ?? 0;
 
@@ -49,7 +54,10 @@ export function CoinGame({ game }: { game: HouseGame }) {
     try {
       // The coin goes in once the game is here, so a bad connection costs nothing.
       const html = await game.load().catch(() => { throw new Error('The game could not be loaded. Check your connection and try again. Your coin is still yours.'); });
-      if (!(await insertCoin())) throw new Error('You have no coins left.');
+      if (!here.current) return;
+      const giveBack = await insertCoin();
+      if (!giveBack) throw new Error('You have no coins left.');
+      if (!here.current) { await giveBack(); return; }
       setTurn((last) => ({ n: (last?.n ?? 0) + 1, html }));
     } catch (error) {
       setProblem(error instanceof Error ? error.message : 'The game could not be started.');
@@ -107,9 +115,12 @@ function CoinSlot({ coins, again, starting, problem, onPlay }: { coins: number |
   const [refused, setRefused] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    Promise.all(COIN_PACKS.map(async (n) => [n, await coinsPrice(n)] as const))
+    const ask = () => void Promise.all(COIN_PACKS.map(async (n) => [n, await coinsPrice(n)] as const))
       .then((all) => { if (live) setPrices(Object.fromEntries(all)); }, () => { if (live) setRefused('The price of coins could not be read. Try again in a moment.'); });
-    return () => { live = false; };
+    ask();
+    // The price in Credits follows the Market.
+    const timer = window.setInterval(ask, PRICE_MS);
+    return () => { live = false; window.clearInterval(timer); };
   }, []);
   const price = prices?.[count];
   const buy = async (currency: VaultCurrency) => {

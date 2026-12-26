@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 type Frame = { hosted?: { onInput(said: string): void }; onClosed?: () => void };
-const m = vi.hoisted(() => ({ guest: false, coins: 0, tell: () => {}, frame: null as unknown, saveBest: vi.fn(async () => {}), buy: vi.fn(async () => {}) }));
+const m = vi.hoisted(() => ({ guest: false, coins: 0, slot: undefined as Promise<void> | undefined, tell: () => {}, frame: null as unknown, saveBest: vi.fn(async () => {}), buy: vi.fn(async () => {}) }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: { id: 'ann' } }) }));
 vi.mock('@/lib/preview/guestAccess', () => ({ canUseMemberFeatures: () => !m.guest, guestSignupHref: () => '/auth' }));
 vi.mock('@/lib/arcade/arcadeStore', () => ({
@@ -10,7 +10,7 @@ vi.mock('@/lib/arcade/arcadeStore', () => ({
 }));
 vi.mock('@/lib/arcade/coins', () => ({
   COIN_PACKS: [1, 5], coinWord: (n: number) => `${n} coins`, coinsPrice: async (n: number) => ({ swarm: n / 10, credits: n * 10 }),
-  buyCoins: m.buy, insertCoin: async () => { if (!m.coins) return false; m.coins--; m.tell(); return true; },
+  buyCoins: m.buy, insertCoin: async () => { if (!m.coins) return null; m.coins--; m.tell(); await m.slot; return async () => { m.coins++; }; },
 }));
 vi.mock('@/components/sites/SiteFrame', () => ({ SiteFrame: (props: Frame & { document: string }) => { m.frame = props; return <p>{props.document}</p>; } }));
 const { CoinGame } = await import('../CoinGame');
@@ -67,6 +67,27 @@ it('keeps the coin when the game can’t be loaded, and believes no made-up scor
   for (const said of [{ over: true, score: 'lots' }, { score: 5 }, null]) await says(said);
   expect(screen.queryByText(/Game over/)).toBeNull();
   expect(m.saveBest).not.toHaveBeenCalled();
+});
+
+it('costs nothing to walk away before the game has started', async () => {
+  m.coins = 1;
+  let loaded!: (html: string) => void;
+  load.mockImplementationOnce(() => new Promise((done) => { loaded = done; }));
+  await show();
+  await press(/Insert 1 coin/);
+  cleanup();
+  await act(async () => loaded('late'));
+  expect(m.coins).toBe(1);
+  // Or while the coin is on its way in.
+  let taken!: () => void;
+  m.slot = new Promise((done) => { taken = done; });
+  await show();
+  await press(/Insert 1 coin/);
+  expect(m.coins).toBe(0);
+  cleanup();
+  await act(async () => taken());
+  m.slot = undefined;
+  expect(m.coins).toBe(1);
 });
 
 it('asks a guest to sign in', async () => {

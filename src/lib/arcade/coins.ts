@@ -37,8 +37,8 @@ export async function buyCoins(count: number, currency: VaultCurrency, price: Va
   await (typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request('swarm-arcade-buy', buy) : buy());
 }
 
-/** Put one coin in a machine. False when there is none. */
-export async function insertCoin(): Promise<boolean> {
-  const me = getCurrentUser();
-  return !!me && changeCoins(me.id, -1);
+/** Put one coin in a machine. Null when there is none, else how to give it back when no game came of it. */
+export async function insertCoin(): Promise<(() => Promise<unknown>) | null> {
+  const me = getCurrentUser()?.id;
+  return me && await changeCoins(me, -1) ? () => changeCoins(me, 1) : null;
 }
