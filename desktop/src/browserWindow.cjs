@@ -3,7 +3,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { app, BrowserWindow, WebContentsView, dialog, shell } = require('electron')
-const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, keepable, pageTitle, isRoom } = require('./address.cjs')
+const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, keepable, pageTitle, isRoom, needsPeers } = require('./address.cjs')
 const { Tabs, PageHistory } = require('./tabs.cjs')
 const { getLibrary } = require('./library.cjs')
 const { showContextMenu, showMainMenu } = require('./menus.cjs')
@@ -231,23 +231,23 @@ class SwarmWindow {
   }
 
   /**
-   * Only one running page has the peers, so a second room could never connect
-   * while the first goes on. However it was reached, the member picks one.
+   * Only one running page has the peers, so a meeting or a second game could
+   * never connect while a game goes on in another tab. However it was reached, the member picks one.
    */
   async oneRoom(running) {
     const other = this.pages.find((each) => each !== running && this.isKept(each))
-    if (!other || !this.isKept(running) || this.asking) return
+    if (!other || !needsPeers(running.tab.path) || this.asking) return
     this.asking = true
     const { response } = await dialog.showMessageBox(this.window, {
       type: 'question',
       message: `Leave "${pageTitle(other.tab.path)}"?`,
-      detail: 'You can be in one game at a time. Entering this one ends the one in your other tab.',
+      detail: 'You can be in one game or meeting at a time. Entering this one ends the game in your other tab.',
       buttons: ['Leave it', 'Stay in it'],
       defaultId: 1,
       cancelId: 1
     })
     this.asking = false
-    const both = [running, other].every((each) => this.pages.includes(each) && this.isKept(each))
+    const both = this.pages.includes(running) && needsPeers(running.tab.path) && this.pages.includes(other) && this.isKept(other)
     if (this.window.isDestroyed() || !both) return
     // This page then gets the peers by itself, at its next try.
     if (response === 0) return this.dropPage(other)

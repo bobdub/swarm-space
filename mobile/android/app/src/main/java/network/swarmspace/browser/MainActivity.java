@@ -21,6 +21,7 @@ public class MainActivity extends BridgeActivity {
     BrowserBar bar;
     BrowserTabs tabs;
     private boolean startedAgain;
+    private NearbyServer nearby;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -54,7 +55,10 @@ public class MainActivity extends BridgeActivity {
         bridge.setWebViewClient(new AppPage(bridge, this, connection));
         page.setWebChromeClient(chrome);
         page.setDownloadListener((url, agent, disposition, type, length) -> AppPage.openOutside(this, Uri.parse(url)));
-        WebViewCompat.addDocumentStartJavaScript(page, script("page.js"), Set.of(Address.APP_ORIGIN));
+        nearby = new NearbyServer(Address.APP_ORIGIN, new LocalNetwork(this), NearbyNetwork.PORT);
+        // Read by nearbyEndpoint in src/lib/p2p/signalingEndpoints.ts.
+        String port = "window.swarmNearbyPort = " + nearby.start() + ";\n";
+        WebViewCompat.addDocumentStartJavaScript(page, port + script("page.js"), Set.of(Address.APP_ORIGIN));
         // Capacitor has already asked for the home page, but without the script above.
         // Android starts a screen it ended again with the link it once had.
         tabs.start(startedAgain ? null : pathFrom(getIntent()));
@@ -111,5 +115,6 @@ public class MainActivity extends BridgeActivity {
         if (connection != null) connection.close();
         if (tabs != null) tabs.end();
         if (bar != null) bar.close();
+        if (nearby != null) nearby.stop();
     }
 }

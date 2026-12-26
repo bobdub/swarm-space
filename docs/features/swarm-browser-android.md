@@ -21,7 +21,11 @@ An app for Android 9 and later, in `mobile/`, built with
 - Runs the live site, so ordinary releases need no new `.apk`. When the site can't be
   reached, `Connection.java` and `OfflineCopy.java` answer the same address from a copy
   on the phone, by the rules of the desktop app ([swarm-browser.md](swarm-browser.md)).
-  On mobile data that copy is renewed at most once a day.
+  It is renewed from the same signed GitHub release (`Updates.java`), on mobile data at
+  most once a day.
+- Finds other Swarm Browsers on the same Wi-Fi when no signaling server on the internet
+  answers (`NearbyServer.java`, `NearbyNetwork.java`), by the rules of the desktop app. Only
+  then does Android 17 ask the member about nearby devices.
 - Asks for the camera and microphone when a member turns them on (`AppChrome.java`, over
   Capacitor's own). Embedded pages never get them.
 - Saves files the page makes, such as backups, where the member chooses

@@ -12,17 +12,13 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.regex.Matcher;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -36,10 +32,8 @@ final class OfflineCopy {
 
     static final String LIST = "offline-files.json";
     private static final String BUNDLED = "public";
-    private static final int DOWNLOADS_AT_ONCE = 6;
     private static final Pattern SAFE_NAME = Pattern.compile("[\\w@.() -]+(/[\\w@.() -]+)*");
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
-    private static final Pattern ASSET = Pattern.compile("(?:src|href)=\"/(assets/[^\"]+)\"");
 
     private static final Map<String, String> TYPES = Map.ofEntries(
         Map.entry("html", "text/html"),
@@ -57,11 +51,6 @@ final class OfflineCopy {
         Map.entry("glb", "model/gltf-binary"),
         Map.entry("woff2", "font/woff2")
     );
-
-    /** Gets one file of the live site. */
-    interface Host {
-        byte[] get(String name) throws IOException;
-    }
 
     private interface Folder {
         InputStream open(String name) throws IOException;
@@ -148,37 +137,38 @@ final class OfflineCopy {
     }
 
     /**
-     * Saves the release the host serves now, if it is newer than `current`.
-     * Unchanged files are taken from there. Every file is checked against the
-     * list, and the folder gets its final name only once complete.
+     * Saves the newest published release, if it is newer than `current`.
+     * Unchanged files are taken from there. The list's signature is proven first
+     * (Updates.java), then every file is checked against it, and the folder gets
+     * its final name only once complete.
      */
-    static boolean saveNewest(Host host, File savedDir, OfflineCopy current) throws IOException {
-        OfflineCopy live = new OfflineCopy(new String(host.get(LIST), StandardCharsets.UTF_8), null);
-        if (current != null && live.release <= current.release) return false;
+    static boolean saveNewest(Updates updates, File savedDir, OfflineCopy current) throws IOException {
+        OfflineCopy next = new OfflineCopy(updates.list(), null);
+        if (current != null && next.release <= current.release) return false;
 
-        File dir = new File(savedDir, String.valueOf(live.release));
-        File part = new File(savedDir, live.release + ".part");
+        File dir = new File(savedDir, String.valueOf(next.release));
+        File part = new File(savedDir, next.release + ".part");
         delete(part);
-        ExecutorService workers = Executors.newFixedThreadPool(DOWNLOADS_AT_ONCE);
         try {
-            List<Future<?>> saves = new ArrayList<>();
-            for (String name : live.files.keySet()) {
-                saves.add(workers.submit(() -> {
-                    write(new File(part, name), live.fetch(name, host, current));
-                    return null;
-                }));
+            Set<String> missing = new HashSet<>();
+            for (String name : next.files.keySet()) {
+                byte[] kept = current == null ? null : current.unchanged(name, next.files.get(name));
+                if (kept == null) missing.add(name);
+                else write(new File(part, name), kept);
             }
-            for (Future<?> save : saves) save.get();
-            write(new File(part, LIST), live.list.getBytes(StandardCharsets.UTF_8));
+            if (!missing.isEmpty()) {
+                updates.files(next.release, Set.copyOf(missing), (name, bytes) -> {
+                    if (!missing.contains(name)) return;
+                    if (!next.files.get(name).equals(sha256(bytes))) throw new IOException(name + " is not the listed file");
+                    write(new File(part, name), bytes);
+                    missing.remove(name);
+                });
+            }
+            if (!missing.isEmpty()) throw new IOException("The update lacks " + missing.iterator().next());
+            write(new File(part, LIST), next.list.getBytes(StandardCharsets.UTF_8));
             delete(dir);
             if (!part.renameTo(dir)) throw new IOException("The copy could not be put in place");
-        } catch (ExecutionException error) {
-            throw new IOException(error.getCause());
-        } catch (InterruptedException stopped) {
-            Thread.currentThread().interrupt();
-            throw new IOException(stopped);
         } finally {
-            workers.shutdownNow();
             delete(part);
         }
         // The app may be running from `current` meanwhile: that one goes with the next update.
@@ -189,31 +179,15 @@ final class OfflineCopy {
         return true;
     }
 
-    private byte[] fetch(String name, Host host, OfflineCopy current) throws IOException {
-        String hash = files.get(name);
-        if (current != null && hash.equals(current.files.get(name))) {
-            try {
-                byte[] old = readAll(current.folder.open(name));
-                if (hash.equals(sha256(old))) return old;
-            } catch (IOException unreadable) {
-                // The host still has it.
-            }
+    /** This copy's file, if it is the very one listed. */
+    private byte[] unchanged(String name, String hash) {
+        if (!hash.equals(files.get(name))) return null;
+        try {
+            byte[] bytes = readAll(folder.open(name));
+            return hash.equals(sha256(bytes)) ? bytes : null;
+        } catch (IOException unreadable) {
+            return null;
         }
-        byte[] bytes = host.get(name);
-        if (name.equals("index.html")) checkPage(new String(bytes, StandardCharsets.UTF_8));
-        else if (!hash.equals(sha256(bytes))) throw new IOException(name + " is not the listed file");
-        return bytes;
-    }
-
-    /** The host adds its badge to the page, so its hash differs; its scripts must still be this release's. */
-    private void checkPage(String html) throws IOException {
-        Matcher assets = ASSET.matcher(html);
-        int seen = 0;
-        while (assets.find()) {
-            if (!files.containsKey(assets.group(1))) throw new IOException("index.html belongs to another release");
-            seen++;
-        }
-        if (seen == 0) throw new IOException("index.html is not SWARM's page");
     }
 
     static byte[] readAll(InputStream from) throws IOException {

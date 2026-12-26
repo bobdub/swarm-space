@@ -2,9 +2,11 @@
 
 // Run by tabs.test.cjs inside Electron, with a small page that has SWARM's router event and a game that ends when its page goes elsewhere.
 
+const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+const { isDeepStrictEqual } = require('node:util')
 const { app, dialog, session } = require('electron')
 
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-tabs-'))
@@ -25,7 +27,15 @@ const PAGE = `<!doctype html><title>app</title><body>app<script>
   })
 </script>`
 
-const wait = (ms) => new Promise((done) => setTimeout(done, ms))
+/** Waits until something is so, however slow the machine, and fails with what it was instead. */
+async function reaches(what, look, expected) {
+  let seen
+  for (const end = Date.now() + 20_000; Date.now() < end; await new Promise((done) => setTimeout(done, 50))) {
+    seen = await look()
+    if (isDeepStrictEqual(seen, expected)) return
+  }
+  assert.deepEqual(seen, expected, what)
+}
 
 async function main() {
   const ses = session.defaultSession
@@ -37,124 +47,133 @@ async function main() {
   const swarm = new SwarmWindow(connection, `${APP_ORIGIN}/`)
   const bar = (script) => swarm.window.webContents.executeJavaScript(script)
   const inPage = (script, { page } = swarm) => page.executeJavaScript(script)
-  /** What the toolbar draws, the tab in use with a star, and where the page really is. */
-  const look = async (window = swarm) => {
-    await wait(400)
-    const tabs = await window.window.webContents.executeJavaScript(
-      '[...document.querySelectorAll(".tab")].map((tab) => (tab.ariaSelected === "true" ? "*" : "") + tab.textContent)')
-    return { tabs, at: await window.page.executeJavaScript('location.pathname + location.search') }
-  }
   const press = (selector) => bar(`document.querySelector(${JSON.stringify(selector)}).click()`)
   const tab = (number) => press(`.tab:nth-child(${number})`)
+  const rows = () => bar('[...document.querySelectorAll("#rows b")].map((row) => row.textContent)')
+  const starIs = () => bar('document.getElementById("star").ariaPressed === "true"')
+  const calls = () => Promise.all(swarm.pages.map((each) => inPage('window.call', each)))
+  /** What the toolbar draws, the tab in use with a star, and where the page really is. */
+  const shows = (what, at, tabs, { page, window } = swarm) => reaches(what, async () => {
+    // Electron crashes when a script is run before there is a page.
+    if (!page.getURL() || !window.webContents.getURL()) return 'nothing yet'
+    return {
+      at: await page.executeJavaScript('location.pathname + location.search'),
+      tabs: await window.webContents.executeJavaScript(
+        '[...document.querySelectorAll(".tab")].map((tab) => (tab.ariaSelected === "true" ? "*" : "") + tab.textContent)')
+    }
+  }, { at, tabs })
 
-  await wait(1500)
-  const seen = { start: await look() }
+  await shows('start', '/', ['*Home'])
   await inPage('window.mark = "same page"; 0')
   await press('#newtab')
-  seen.plus = await look()
+  await shows('+', '/new-tab', ['Home', '*New tab'])
   await bar('document.getElementById("address").value = "garden"; document.getElementById("form").requestSubmit()')
-  seen.typed = await look()
+  await shows('an address', '/sites/garden', ['Home', '*garden'])
   await tab(1)
-  seen.switched = await look()
-  seen.onePage = [swarm.pages.length, await inPage('window.mark === "same page"')]
+  await shows('another tab', '/', ['*Home', 'garden'])
+  assert.equal(swarm.pages.length, 1)
+  assert.equal(await inPage('window.mark'), 'same page')
   await tab(2)
-  await look()
+  await shows('back in the second tab', '/sites/garden', ['Home', '*garden'])
   await press('#back')
-  seen.back = await look()
+  await shows('Back', '/new-tab', ['Home', '*New tab'])
   await press('#home')
-  seen.sameAddress = await look()
-  // Two tabs at one address: going between them must not mix up where each has been.
+  await shows('two tabs at one address', '/', ['Home', '*Home'])
+  // Going between them must not mix up where each has been.
   await tab(1)
-  await look()
+  await shows('the first of them', '/', ['*Home', 'Home'])
   await tab(2)
-  await look()
+  await shows('the second of them', '/', ['Home', '*Home'])
   swarm.openTab('/explore', { behind: true })
-  seen.behind = await look()
+  await shows('a tab behind', '/', ['Home', '*Home', 'Explore'])
   swarm.openTab('/wallet')
-  seen.linked = await look()
+  await shows('a link in a tab', '/wallet', ['Home', 'Home', '*Wallet', 'Explore'])
   await press('.tab:nth-child(4) button')
+  await shows('a tab closed behind', '/wallet', ['Home', 'Home', '*Wallet'])
   await tab(2)
-  seen.closed = await look()
+  await shows('its neighbour', '/', ['Home', '*Home', 'Wallet'])
   swarm.reopenTab()
-  seen.reopened = await look()
+  await shows('a tab brought back', '/explore', ['Home', 'Home', '*Explore', 'Wallet'])
 
   await tab(1)
-  await look()
+  await shows('the first tab', '/', ['*Home', 'Home', 'Explore', 'Wallet'])
   swarm.openTab('/roleplay')
-  await look()
+  await shows('a game', '/roleplay', ['Home', '*Roleplay', 'Home', 'Explore', 'Wallet'])
   await tab(1)
-  await wait(1000)
-  seen.game = { pages: swarm.pages.length, calls: await Promise.all(swarm.pages.map((each) => inPage('window.call', each))), ...await look() }
+  await shows('beside a game', '/', ['*Home', 'Roleplay', 'Home', 'Explore', 'Wallet'])
+  await reaches('the game goes on', calls, [true, false])
   await tab(2)
-  seen.gameAgain = { at: (await look()).at, call: await inPage('window.call') }
-  // A second room can't have the peers too: stay in the first, then leave it.
+  await shows('the game again', '/roleplay', ['Home', '*Roleplay', 'Home', 'Explore', 'Wallet'])
+  // A meeting can't have the peers too: stay in the game, then leave it.
   const answers = [1, 0]
   dialog.showMessageBox = async () => ({ response: answers.shift() })
-  const rooms = async () => ({ at: (await look()).at, calls: await Promise.all(swarm.pages.map((each) => inPage('window.call', each))) })
-  swarm.openTab('/roleplay?again')
-  await wait(1500)
-  seen.stayed = await rooms()
+  swarm.openTab('/meetings/tea/peer-1')
+  await reaches('asked once', () => answers.length, 1)
+  await shows('stayed in the game', '/roleplay', ['Home', '*Roleplay', 'Meeting: tea', 'Home', 'Explore', 'Wallet'])
+  await reaches('only the game', calls, [true])
   await tab(3)
-  await wait(1500)
-  seen.left = { ...await rooms(), asked: 2 - answers.length }
+  await reaches('asked again', () => answers.length, 0)
+  await shows('left the game', '/meetings/tea/peer-1', ['Home', 'Roleplay', '*Meeting: tea', 'Home', 'Explore', 'Wallet'])
+  await reaches('only the meeting', calls, [false])
   await press('.tab:nth-child(3) button')
-  await look()
+  await shows('the meeting closed', '/', ['Home', 'Roleplay', '*Home', 'Explore', 'Wallet'])
   await tab(2)
-  await look()
+  await shows('a game once more', '/roleplay', ['Home', '*Roleplay', 'Home', 'Explore', 'Wallet'])
   await press('.tab:nth-child(2) button')
-  seen.gameClosed = { ...await look(), pages: swarm.pages.length }
+  await shows('the game closed', '/', ['Home', '*Home', 'Explore', 'Wallet'])
+  assert.equal(swarm.pages.length, 1)
 
   await tab(4)
-  await look()
+  await shows('a page to keep', '/wallet', ['Home', 'Home', 'Explore', '*Wallet'])
   await press('#star')
   await press('#lists')
-  await wait(300)
-  const starred = [await bar('document.getElementById("star").ariaPressed === "true"'), await bar('[...document.querySelectorAll("#rows b")].map((row) => row.textContent)')]
+  await reaches('its star', starIs, true)
+  await reaches('bookmarks', rows, ['Wallet'])
   await press('#rows .small')
-  await wait(200)
-  seen.starred = [...starred, await bar('document.getElementById("star").ariaPressed === "true"')]
+  await reaches('its star is off', starIs, false)
   await tab(1)
-  await look()
+  await shows('home', '/', ['*Home', 'Home', 'Explore', 'Wallet'])
   await tab(3)
-  await look()
+  await shows('explore', '/explore', ['Home', 'Home', '*Explore', 'Wallet'])
   await press('[data-panel=history]')
-  await wait(300)
-  seen.history = (await bar('[...document.querySelectorAll("#rows b")].map((row) => row.textContent)')).slice(0, 2)
+  await reaches('history', async () => (await rows()).slice(0, 2), ['Explore', 'Home'])
   await tab(1)
-  await look()
+  await shows('home again', '/', ['*Home', 'Home', 'Explore', 'Wallet'])
   await bar('[...document.querySelectorAll("#rows .row")].find((row) => row.textContent.startsWith("Explore")).click()')
-  seen.fromHistory = (await look()).at
+  await shows('from history', '/explore', ['*Explore', 'Home', 'Explore', 'Wallet'])
+  const width = () => swarm.window.getContentBounds().width - swarm.view.getBounds().width
   swarm.window.setContentSize(1200, 800)
-  await wait(300)
-  const beside = 1200 - swarm.view.getBounds().width
+  await reaches('the panel beside the page', width, 340)
   swarm.window.setContentSize(600, 800)
-  await wait(300)
-  seen.panel = [beside, swarm.view.getBounds().width]
+  await reaches('the panel over the page', () => swarm.view.getBounds().width, 0)
   swarm.step(-1)
+  await shows('Back from history', '/', ['*Home', 'Home', 'Explore', 'Wallet'])
   await tab(3)
-  await look()
+  await shows('the tab to return to', '/explore', ['Home', 'Home', '*Explore', 'Wallet'])
 
   await inPage(`{ const link = document.createElement('a'); link.download = 'notes.txt'; link.href = URL.createObjectURL(new Blob(['hello'])); link.click() }`)
-  await wait(800)
-  const [row] = getLibrary().rows('downloads')
-  seen.download = [row?.title, row?.state, JSON.stringify(row ?? '').includes(path.basename(data))]
+  await reaches('a download', () => getLibrary().rows('downloads').map(({ title, state }) => [title, state]), [['notes.txt', 'done']])
+  assert.ok(!JSON.stringify(getLibrary().rows('downloads')).includes(path.basename(data)), 'the toolbar is not told where files are')
   await press('[data-panel=downloads]')
-  await wait(200)
+  await reaches('the download in the panel', rows, ['notes.txt'])
   await press('#clear')
-  await wait(200)
-  seen.fileKept = getLibrary().downloads.length === 0 && fs.readFileSync(path.join(data, 'notes.txt'), 'utf8') === 'hello'
-  seen.pageKnows = await inPage('[typeof swarmToolbar, typeof require]')
+  await reaches('the list is empty', () => getLibrary().downloads.length, 0)
+  assert.equal(fs.readFileSync(path.join(data, 'notes.txt'), 'utf8'), 'hello', 'the file stays')
+  assert.deepEqual(await inPage('[typeof swarmToolbar, typeof require]'), ['undefined', 'undefined'])
 
-  seen.saved = JSON.parse(fs.readFileSync(path.join(data, 'tabs.json'), 'utf8'))
-  const later = new SwarmWindow(connection, `${APP_ORIGIN}/`, { saved: getLibrary().savedTabs() ?? seen.saved })
-  await wait(1500)
-  seen.restored = await look(later)
-  for (let left = 0; left < 4; left++) {
-    later.closeTab()
-    await wait(300)
-  }
-  seen.lastTab = later.window.isDestroyed()
-  console.log(`RESULT ${JSON.stringify(seen)}`)
+  const saved = { paths: ['/', '/', '/explore', '/wallet'], active: 2 }
+  await reaches('saved tabs', () => JSON.parse(fs.readFileSync(path.join(data, 'tabs.json'), 'utf8')), saved)
+  const later = new SwarmWindow(connection, `${APP_ORIGIN}/`, { saved: getLibrary().savedTabs() ?? saved })
+  await shows('the next start', '/explore', ['Home', 'Home', '*Explore', 'Wallet'], later)
+  later.closeTab()
+  await shows('three left', '/wallet', ['Home', 'Home', '*Wallet'], later)
+  later.closeTab()
+  await shows('two left', '/', ['Home', '*Home'], later)
+  later.closeTab()
+  await shows('one left', '/', ['*Home'], later)
+  later.closeTab()
+  await reaches('the last tab closes the window', () => later.window.isDestroyed(), true)
+  console.log('RESULT true')
   app.exit(0)
 }
 

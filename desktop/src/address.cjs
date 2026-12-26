@@ -109,6 +109,11 @@ function isRoom(appPath) {
   return /^\/roleplay(?![^/?#])/.test(appPath)
 }
 
+/** Places that are nothing without peers, which one running page has at a time. */
+function needsPeers(appPath) {
+  return isRoom(appPath) || /^\/meetings\/[^/?#]+\/[^/?#]/.test(appPath)
+}
+
 /** Links that may be handed to the system: the web, mail and phone, never other programs. */
 function isSystemLink(url) {
   return ['https:', 'http:', 'mailto:', 'tel:'].includes(parse(url)?.protocol)
@@ -120,4 +125,4 @@ function isAllowed(permission, topUrl, askingUrl) {
   return (isAppUrl(askingUrl) ? APP_PERMISSIONS : EMBED_PERMISSIONS).has(permission)
 }
 
-module.exports = { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, keepable, pageTitle, isRoom, isSystemLink, isAllowed }
+module.exports = { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, keepable, pageTitle, isRoom, needsPeers, isSystemLink, isAllowed }
