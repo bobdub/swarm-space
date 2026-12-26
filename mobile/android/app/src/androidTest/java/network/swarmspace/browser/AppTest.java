@@ -15,6 +15,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
+import android.webkit.WebBackForwardList;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.rule.GrantPermissionRule;
@@ -177,11 +178,13 @@ public class AppTest {
         return new JSONTokener(json).nextValue();
     }
 
-    /** Where every tab is, the active one marked. */
+    /** Where every tab is and what the page's own history holds, with the present ones marked. */
     private String tabs() throws Exception {
         return onMain(() -> {
             StringBuilder all = new StringBuilder();
             for (Tabs.Tab tab : app.tabs.tabs.all()) all.append(tab == app.tabs.tabs.active ? "* " : "  ").append(tab.path()).append('\n');
+            WebBackForwardList list = app.getBridge().getWebView().copyBackForwardList();
+            for (int i = 0; i < list.getSize(); i++) all.append(i == list.getCurrentIndex() ? "> " : "- ").append(list.getItemAtIndex(i).getUrl()).append('\n');
             return all.toString();
         });
     }

@@ -90,8 +90,15 @@ final class BrowserTabs {
         if (history.expected == null && history.entry() == entry) return;
         int step = history.expected == null ? history.stepTo(entry) : -1;
         history.expected = entry;
-        if (step >= 0) page().goBackOrForward(step - history.at());
-        else activity.route(entry.path);
+        if (step < 0) {
+            activity.route(entry.path);
+            return;
+        }
+        // WebView.goBackOrForward was seen to do nothing here. The page can step by itself, since the step is in its own document.
+        page().evaluateJavascript("history.go(" + (step - history.at()) + ")", null);
+        later.postDelayed(() -> {
+            if (history.expected == entry && !loading) activity.route(entry.path);
+        }, ARRIVE_MS);
     }
 
     /** Back or Forward in this tab. False when there is nothing that way. */
