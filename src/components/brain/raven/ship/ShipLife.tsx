@@ -74,12 +74,12 @@ function stationOffer(id: StationId, day: ShipDay | null, underWay: boolean, tak
   switch (id) {
     case 'morning': return state === 'done' ? closed('Checked in this morning') : state !== 'open' ? closed('Check in here in the morning')
       : mates ? offer('Hold to check in for the morning') : closed('The morning reward needs a crewmate aboard');
-    case 'shower': return state === 'open' ? offer('Hold to take a shower') : closed(state === 'done' ? 'Showered today' : 'Showers are before midday');
+    case 'shower': return state === 'open' ? offer('Hold to take a shower') : closed(state === 'done' ? 'Showered today' : state === 'later' ? 'Showers open in the morning' : 'Showers are before midday');
     case 'water': return state === 'open' ? offer('Hold to drink water') : closed('You have had your water today');
     case 'engine': return state === 'open' ? offer('Hold to look after the engines') : closed('Engines looked after today');
     case 'exercise':
       return state === 'open' ? offer('Hold to exercise')
-        : closed(state === 'done' ? 'Exercised today' : part === 'night' ? 'The gym is closed for the night' : state === 'later' ? 'Eat breakfast before you exercise' : 'No exercise today without breakfast');
+        : closed(state === 'done' ? 'Exercised today' : part === 'night' || part === 'early' ? 'The gym is closed for the night' : state === 'later' ? 'Eat breakfast before you exercise' : 'No exercise today without breakfast');
   }
 }
 const PLACES = { log: 'Hold to read the ship log', tavern: 'Hold to go to the tavern', screen: 'Hold to watch DWMW' };

@@ -16,7 +16,7 @@ import { CHECK_IN, TASKS, shipClock, type TaskId } from './shipDay';
 export const TASK_PAY = 10;
 export const DAY_PAY_MAX = TASK_PAY * [CHECK_IN, ...TASKS].length;
 
-/** What has been paid on the ship's day `dawn` (`shipClock`). */
+/** What has been paid on the ship's day `dawn` (`ShipClock.day`; saved under the name it had when days turned at dawn). */
 export interface PurseState { dawn: number; paid: string[] }
 const EMPTY: PurseState = { dawn: 0, paid: [] };
 
@@ -55,20 +55,20 @@ export class Purse {
   };
 
   today(now: number): number {
-    return this.state.dawn === shipClock(now).dawn ? this.state.paid.length * TASK_PAY : 0;
+    return this.state.dawn === shipClock(now).day ? this.state.paid.length * TASK_PAY : 0;
   }
 
   /** A task was just done. Resolves to what it paid. */
   async pay(task: TaskId, now: number, company: boolean): Promise<number> {
     if (!company) return 0;
-    const { dawn } = shipClock(now);
+    const { day } = shipClock(now);
     const { label } = [CHECK_IN, ...TASKS].find((t) => t.id === task)!;
-    return this.settle(dawn, task, `raven:${dawn}:${task}`, `The Raven: ${label}`);
+    return this.settle(day, task, `raven:${day}:${task}`, `The Raven: ${label}`);
   }
 
-  /** Your check-off of `day` on the crew's calendar stood: as much as a task. Each day of the calendar pays once, though it turns at midnight and a ship's day at dawn. */
+  /** Your check-off of `day` on the crew's calendar stood: as much as a task. Each day of the calendar pays once. */
   payCalendar(day: number, now: number): Promise<number> {
-    return this.settle(shipClock(now).dawn, `calendar ${day}`, `raven:calendar:${day}`, 'The Raven: checked off the calendar');
+    return this.settle(shipClock(now).day, `calendar ${day}`, `raven:calendar:${day}`, 'The Raven: checked off the calendar');
   }
 
   private async settle(dawn: number, what: string, key: string, description: string): Promise<number> {

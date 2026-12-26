@@ -221,7 +221,7 @@ export function tellTasks(n: ShipNews): { text: string; all: boolean } {
   if (!n.day) return { text: 'The tasks begin when someone takes her up, and there is a new goal every ship’s day.', all: false };
   const those = (s: string) => n.tasks.filter((t) => t.state === s);
   const done = those('done').length;
-  if (done === n.tasks.length) return { text: `Day ${n.day}: all ${done} tasks are done. A new goal comes at dawn.`, all: true };
+  if (done === n.tasks.length) return { text: `Day ${n.day}: all ${done} tasks are done. A new goal comes at midnight.`, all: true };
   const open = those('open').map((t) => `${lower(t.label)} (${t.where})`);
   const later = those('later').map((t) => `${lower(t.label)} (${lower(t.when)})`);
   const missed = those('missed').map((t) => lower(t.label));
@@ -231,7 +231,7 @@ export function tellTasks(n: ShipNews): { text: string; all: boolean } {
       `Day ${n.day}: ${done} of ${n.tasks.length} done.`,
       open.length ? `You can do now: ${list(open)}.` : '',
       later.length ? `Later: ${list(later)}.` : '',
-      missed.length ? `Too late today: ${list(missed)}. There is a new goal at dawn.` : '',
+      missed.length ? `Too late today: ${list(missed)}. There is a new goal at midnight.` : '',
       n.checkIn?.state === 'open' && n.others.length ? 'The morning check-in at the bridge clock is open too.' : '',
     ].filter(Boolean).join(' '),
   };

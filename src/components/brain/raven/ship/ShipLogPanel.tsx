@@ -93,7 +93,7 @@ function GoalCard({ news }: { news: ShipNews }) {
       <div className="my-2 h-1.5 overflow-hidden rounded-full bg-white/10" aria-hidden>
         <div className="h-full rounded-full bg-[#5fe08a]" style={{ width: `${(done / news.tasks.length) * 100}%` }} />
       </div>
-      <p className="mb-2 text-sm text-[#d2bf9f]">{all ? 'All done. A new goal comes at dawn.' : <><strong className="text-[#f6ecd9]">{goal.name}</strong> {goal.says}</>}</p>
+      <p className="mb-2 text-sm text-[#d2bf9f]">{all ? 'All done. A new goal comes at midnight.' : <><strong className="text-[#f6ecd9]">{goal.name}</strong> {goal.says}</>}</p>
       <ul className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
         {news.tasks.map((t) => (
           <li key={t.id} className={`flex items-center gap-1.5 ${t.state === 'open' ? '' : 'text-[#a99a80]'}`}>

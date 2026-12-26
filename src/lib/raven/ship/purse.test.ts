@@ -20,7 +20,8 @@ describe('Credits for a day aboard', () => {
     for (const t of ALL) sum += await p.pay(t, at(1, 9), true);
     expect(sum).toBe(DAY_PAY_MAX);
     expect(await getCreditBalance(u)).toBe(80);
-    expect(p.today(at(1, 29))).toBe(80); // until the next dawn
+    expect(p.today(at(1, 23.9))).toBe(80); // until midnight
+    expect(p.today(at(1, 24.1))).toBe(0);
     expect(p.today(at(2, 7))).toBe(0);
     expect(await p.pay('water', at(2, 7), true)).toBe(TASK_PAY);
     expect(await getCreditBalance(u)).toBe(90);

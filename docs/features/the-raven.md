@@ -13,7 +13,7 @@ day's goal, a chat with each of the crew and the story so far. Walking away clos
 
 ## The ship log
 
-- **The goal** is to complete all seven of the day's tasks. It is new every ship's day, at dawn, and each day another of
+- **The goal** is to complete all seven of the day's tasks. It is new every ship's day, at midnight, and each day another of
   the crew sets it. There is nothing to tick: a task counts when you do it at its place aboard. The morning check-in pays too,
   but needs a crewmate, so it is not part of the goal.
 - **The crew** are listed under it: Captain Otto, Mike, Bob, Roger, Robert, Lord Edworthy, Dan, Storyella and Death. Choose
@@ -172,8 +172,8 @@ warm reactor. She stays there until someone shoos her again or the next dawn, an
 
 Taking the controls begins the voyage, and a day's tasks for everyone aboard. The hours are the world's own,
 read from the sun over the village on the shared clock, wherever she flies. A game day is about 3 hours 26
-minutes. The ship's day turns over at dawn, so a night is never cut in two, and the card at the top left
-shows the time and ticks the tasks off.
+minutes. The ship's day turns over at the village's midnight, with the clock on the bridge, and the card at the top left
+shows the time and ticks the tasks off. Between midnight and 6:00 the new day's morning tasks are still to come.
 
 | Task | When | Where |
 | --- | --- | --- |
@@ -182,11 +182,11 @@ shows the time and ticks the tasks off.
 | Take a shower | 6:00 to 12:00 | engine room, port side |
 | Exercise | after breakfast, before 18:00 | gym |
 | Look after the engines | any time | engine room valves |
-| Talk to one of the crew | before 18:00 | anywhere aboard |
+| Talk to one of the crew | 6:00 to 18:00 | anywhere aboard |
 | Sleep for an hour | any time | bunks |
 
 **Sleep** passes on the shared clock and cannot be hurried: one game hour is about 8½ real minutes. Broken
-sleep adds up within one day. That hour does the day's task, but nothing wakes you: sleep as long as you like, and
+sleep adds up within one day, and an hour begun before midnight and not finished counts on into the new day. That hour does the day's task, but nothing wakes you: sleep as long as you like, and
 walk or press "Get up" when you want to. It counts only while Swarm Space is open in a tab, in the background or not.
 It slowly mends Health, about 100 of 1000 an hour. By day, hunger and an empty ship take Health faster than sleep
 gives it back, so someone who sleeps on past dawn without eating, or while the crew's tasks go undone, gets worse. One person
@@ -247,7 +247,7 @@ in the bar (`docs/features/world-clock.md`).
 
 On the galley side of the wall the clock hangs on, a calendar shows this month's 28 days and all 13 months of the
 year. Every month has its own picture, large over its days and small beside its name. Once a day, one person aboard can **check the day off**: stand at it and hold. The date turns at the village's
-midnight, not at dawn. The first to do it has it for the whole crew, and with a crewmate aboard it pays them 10
+midnight, as the ship's day does. The first to do it has it for the whole crew, and with a crewmate aboard it pays them 10
 Credits, beside the day's tasks. A day nobody checked stays blank, and a new year starts a clean page.
 
 The ticks pass between people who are aboard together and are kept on each device, so two crews who have never met may
