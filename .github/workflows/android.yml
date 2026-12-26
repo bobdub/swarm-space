@@ -157,6 +157,9 @@ jobs:
           echo '::group::Phone log'
           grep -E 'TestRunner|AndroidRuntime|SwarmConnection|Capacitor/Console|chromium|ActivityManager: (Killing|Process|ANR)|swarmspace' seen/logcat.txt | cut -c1-400 | tail -700 || true
           echo '::endgroup::'
+          echo '::group::Sites, test by test'
+          grep -E 'TestRunner: (started|failed)|swarmspace[^ ]*:site|SiteActivity' seen/logcat.txt | cut -c1-300 | head -400 || true
+          echo '::endgroup::'
           # Small copies, for whoever can read this log but not download the files.
           pip install -q pillow && python3 - <<'PY' || true
           import base64, glob, io
