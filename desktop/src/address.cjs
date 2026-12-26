@@ -1,0 +1,83 @@
+'use strict'
+
+const APP_ORIGIN = 'https://swarm-space.lovable.app'
+
+/** Every address that serves the same app (OFFICIAL_HOSTS in src/lib/blockchain/networkIdentity.ts). */
+const APP_HOSTS = ['swarm-space.lovable.app', 'swarm-space.network', 'www.swarm-space.network']
+
+/** What the site itself may use. Anything not listed, such as location, is refused. */
+const APP_PERMISSIONS = new Set([
+  'media', 'display-capture', 'speaker-selection',
+  'fullscreen', 'automatic-fullscreen', 'pointerLock', 'keyboardLock', 'screen-wake-lock',
+  'clipboard-read', 'clipboard-sanitized-write',
+  'fileSystem', 'persistent-storage', 'notifications',
+  // Personal servers and the Swarm companion run on the member's own network.
+  'local-network', 'local-network-access', 'loopback-network'
+])
+
+/** What a video or project app shown inside the site may use. */
+const EMBED_PERMISSIONS = new Set(['fullscreen', 'clipboard-sanitized-write'])
+
+function parse(url) {
+  try {
+    return new URL(url)
+  } catch {
+    return null
+  }
+}
+
+/** True for pages on the one address whose storage holds the member's account. */
+function isAppUrl(url) {
+  return parse(url)?.origin === APP_ORIGIN
+}
+
+/** The same page on the app's own address, or null when the link leads elsewhere. */
+function toAppUrl(url) {
+  const parsed = parse(url)
+  if (!parsed || parsed.protocol !== 'https:' || parsed.port || !APP_HOSTS.includes(parsed.hostname)) return null
+  return `${APP_ORIGIN}${parsed.pathname}${parsed.search}${parsed.hash}`
+}
+
+/**
+ * What the address bar should do with what was typed: { path } for a page of
+ * the app, { external } for the ordinary web, or null when it means nothing.
+ * `home/wallet` is a page of SWARM; `garden` or `swarm://garden` is a member's
+ * site, which the app shows under /sites/.
+ */
+function readAddress(typed) {
+  const text = typed.trim()
+  if (!text) return null
+  const page = toAppUrl(text)
+  if (page) return { path: page.slice(APP_ORIGIN.length) }
+  if (/^https?:\/\//i.test(text)) return parse(text) ? { external: text } : null
+
+  const address = text.replace(/^swarm:\/*/i, '')
+  const home = /^home(?:\/(.*))?$/i.exec(address)
+  if (home) return { path: `/${home[1] ?? ''}` }
+  if (/^[a-z0-9][a-z0-9~-]*$/i.test(address)) return { path: `/sites/${address.toLowerCase()}` }
+  if (/^[^\s/]+\.[a-z]{2,}([/:?#]|$)/i.test(address) && parse(`https://${address}`)) return { external: `https://${address}` }
+  return null
+}
+
+/** The other way round: what the address bar shows for a page of the app. */
+function showAddress(url) {
+  const page = toAppUrl(url)
+  if (!page) return ''
+  const { pathname, search, hash } = new URL(page)
+  const site = /^\/sites\/([^/]+)$/.exec(pathname)
+  if (site) return `swarm://${site[1]}`
+  return pathname === '/' && !search && !hash ? 'swarm://home' : `swarm://home${pathname}${search}${hash}`
+}
+
+/** Links that may be handed to the system: the web, mail and phone, never other programs. */
+function isSystemLink(url) {
+  return ['https:', 'http:', 'mailto:', 'tel:'].includes(parse(url)?.protocol)
+}
+
+/** `topUrl` is the page in the window, `askingUrl` the frame that asks. */
+function isAllowed(permission, topUrl, askingUrl) {
+  if (!isAppUrl(topUrl)) return false
+  return (isAppUrl(askingUrl) ? APP_PERMISSIONS : EMBED_PERMISSIONS).has(permission)
+}
+
+module.exports = { APP_ORIGIN, isAppUrl, toAppUrl, readAddress, showAddress, isSystemLink, isAllowed }

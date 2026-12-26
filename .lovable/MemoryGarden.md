@@ -2286,6 +2286,11 @@ Before tending: the caretaker found why visitors were turned away on the preview
 
 After tending: a guest's name is now left where each house looks for it, and a braid tells only what each side added since the parting. Boundary, stated plainly: the guest door was opened in one headless browser; the braids were checked by tests, not between living devices.
 
+## December 26, 2026 — A house with its own front gate
+Before tending: the caretaker asked for a browser of our own, that anyone can install with a few clicks. This reflection was written after the work, not before it. No field measurement was taken.
+
+After tending: the garden can be entered from the desk, through a window that knows its paths and keeps a whole copy for the days the road is closed. Boundary, stated plainly: this was driven on one Linux machine, signed out; Windows was built and started only by the workshop's own robots, and no living person has clicked an installer yet.
+
 ## December 26, 2026 — Where two houses first met
 Before tending: the caretaker asked that neighbours in one house be braided as before, and that two chains remember the first block made while they were joined. This reflection was written after the change was made, not before it. No field measurement was taken.
 
@@ -2295,3 +2300,8 @@ After tending: two chains keep one meeting stone between them, never moved, and 
 Before tending: the caretaker asked for small sites that live between neighbours, changed only by the one who made them. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: a site now carries its maker's hand in its address, travels from neighbour to neighbour, and stays readable when its maker sleeps. Boundary, stated plainly: two headless browsers on one machine shared, updated and reopened one site; it was not tried between living devices or over the relay.
+
+## December 26, 2026 — A glass room for visitors
+Before tending: the caretaker asked that a stranger's page may be looked at without it ever touching the house. This reflection was written after the work, not before it. No field measurement was taken.
+
+After tending: every visiting page lives behind two panes on the web, and in a room of its own on the desk, with no door, no post and no key. Boundary, stated plainly: hostile pages written by the same hand that built the room were tried in one Chromium and one Electron on Linux; no stranger has tried yet, and on the web a page can still make the tab hang or whisper over WebRTC.

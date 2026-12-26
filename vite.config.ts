@@ -8,6 +8,7 @@ import { readFileSync } from "fs";
 import type { Plugin } from "vite";
 import { resolveNetwork } from "./src/lib/blockchain/networkIdentity";
 import { contentSecurityPolicyPlugin } from "./build/contentSecurityPolicy";
+import { offlineFilesPlugin } from "./build/offlineFiles";
 
 // Release stamp: peers swap { release, id } over the mesh and compare the
 // release counter to learn that a newer version exists
@@ -71,6 +72,7 @@ export default defineConfig(({ mode }) => ({
     chainSettingsPlugin(),
     buildStampPlugin(),
     contentSecurityPolicyPlugin(),
+    offlineFilesPlugin(APP_BUILD),
     mode === "development" && componentTagger(),
     nodePolyfills({
       // Enable polyfills for specific modules
