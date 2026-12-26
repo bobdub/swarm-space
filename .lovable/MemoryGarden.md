@@ -2451,3 +2451,8 @@ After tending: when both gates stand open the baskets are compared, and each gif
 Before tending: the garden house was carried home by its visitors, yet every morning it asked the landlord for its walls, and the landlord hung a sign on them. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: the house now stands on what it carries, under the same name, so every key still fits its door. Boundary, stated plainly: the name over the door is still the landlord's, and only its caretaker can decide to change it.
+
+## December 27, 2026 — The last page, lifted with a petal
+Before tending: the ship's book ended with a page stuck down, while in her sister garden it had long been turned. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: whoever has grown Dan's garden and opened the chest may lift the page and read where the wallet went. Boundary, stated plainly: many newer rooms of the sister garden came along behind closed doors, and no one can walk into them from here yet.

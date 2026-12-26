@@ -148,7 +148,7 @@ function PassLight({ c, voyage, crewmates, onAction }: { c: Constellation; voyag
   )
 }
 
-function OneConstellation({ c, voyage, crewmates, onAction }: { c: Constellation; voyage: Voyage; crewmates?: readonly Crewmate[]; onAction: OnAction }) {
+function OneConstellation({ c, voyage, crewmates, onAction, standalone }: { standalone?: boolean; c: Constellation; voyage: Voyage; crewmates?: readonly Crewmate[]; onAction: OnAction }) {
   const [prefs] = usePrefs()
   const [open, setOpen] = useState(false)
   const hint = huntHint(c)
@@ -167,13 +167,13 @@ function OneConstellation({ c, voyage, crewmates, onAction }: { c: Constellation
           <>
             {prefs.dialogue && (
               <ul className="raven-panel__lines" aria-label={`The story of ${c.title}`}>
-                {[...c.told.story, hint.line].map((l) => (
+                {[...c.told.story, ...(standalone ? [] : [hint.line])].map((l) => (
                   <Speaker key={l.text} line={l} motion={prefs.motion} />
                 ))}
               </ul>
             )}
             <p>
-              {starCount(c.stars.length)}, mostly from {areaAbout(c.area)}. Its hint for the star hunt in Swarm Space: look for {hint.figure}.
+              {starCount(c.stars.length)}, mostly from {areaAbout(c.area)}.{standalone ? "" : ` Its hint for the star hunt in Swarm Space: look for ${hint.figure}.`}
             </p>
             <details className="raven-panel__more">
               <summary>The stars in it</summary>
@@ -196,7 +196,10 @@ function gathering(v: Voyage): string {
   return `${silvers} Silver ${silvers === 1 ? "Star" : "Stars"} from ${days} different ${days === 1 ? "day" : "days"} so far. ${rule}`
 }
 
-export function SkyCard({ voyage, onAction, crewmates }: { voyage: Voyage; onAction: OnAction; crewmates?: readonly Crewmate[] }) {
+export function SkyCard({ voyage, onAction, crewmates, standalone }: {
+  /** The self-care app: no hints for the star hunt in Swarm Space. */
+  standalone?: boolean
+  voyage: Voyage; onAction: OnAction; crewmates?: readonly Crewmate[] }) {
   const sky = constellations(voyage)
   const lanterns = voyage.lanterns ?? []
   return (
@@ -205,7 +208,7 @@ export function SkyCard({ voyage, onAction, crewmates }: { voyage: Voyage; onAct
       {sky.length > 0 && (
         <ul className="raven-sky__list" aria-label="Your constellations">
           {[...sky].reverse().map((c) => (
-            <OneConstellation key={c.until} c={c} voyage={voyage} crewmates={crewmates} onAction={onAction} />
+            <OneConstellation key={c.until} c={c} voyage={voyage} crewmates={crewmates} onAction={onAction} standalone={standalone} />
           ))}
         </ul>
       )}

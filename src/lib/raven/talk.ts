@@ -7,6 +7,7 @@
  * slippers, flower and course), then a pep talk from pep.ts that never repeats.
  * Every talk shows the character's portrait clip as the scene's picture.
  */
+import { asset } from "./asset"
 import { chestArt } from "./chestArt"
 import { DEFAULT_PREFS, everDone, slippers, type CrewPrefs, type Line } from "./crew"
 import { pepTalk } from "./pep"
@@ -14,6 +15,8 @@ import { PORTRAITS, clipFor } from "./portraits"
 import type { SceneArt } from "./scenes"
 import { CLUES_TO_FINALE, chapterOpen, cluesFound, isComplete, roomFinds, roomOpen, type Voyage } from "./voyage"
 import { SHIP_ROOMS, chestLook } from "./rooms"
+import { emberState } from "./care"
+import { TREASURES, treasures } from "./treasures"
 import { constellations } from "./constellations"
 import { chartStars } from "./sky"
 
@@ -129,22 +132,22 @@ export function talkArt(id: CrewId, n = 0): SceneArt | undefined {
 }
 
 const SCENE_ART_TAVERN: SceneArt = {
-  src: "/raven/scenes/tavern-hearth.webp",
+  src: asset("/raven/scenes/tavern-hearth.webp"),
   alt: "Inside The Green Cat & Red Dragon: timber tables, a stone hearth with a roaring fire and a dragon skull above it.",
 }
 
 /** The view from the cabin porthole: an umbrella drifting past in space. */
 export const PORTHOLE_ART: SceneArt = {
-  src: "/raven/ship/umbrella.webp",
-  video: "/raven/ship/umbrella.mp4",
+  src: asset("/raven/ship/umbrella.webp"),
+  video: asset("/raven/ship/umbrella.mp4"),
   alt: "Through the ship’s window, a lone black umbrella drifts past in the dark.",
 }
 
-export type LookTarget = "bunk" | "slipper" | "towel" | "chart" | "hatch" | "desk" | "porthole" | "intercom" | "floorboard" | "hearth" | "bridge" | "chest" | "tavernDoor" | "galley" | "screen" | "tavernScreen" | "sky" | "lantern"
+export type LookTarget = "bunk" | "slipper" | "towel" | "chart" | "hatch" | "desk" | "porthole" | "intercom" | "floorboard" | "hearth" | "bridge" | "chest" | "tavernDoor" | "galley" | "screen" | "tavernScreen" | "sky" | "lantern" | "shelf" | "ember"
 
 /** The control room, after the bridge in the art pack. */
 export const BRIDGE_ART: SceneArt = {
-  src: "/raven/scenes/bridge-crew.webp",
+  src: asset("/raven/scenes/bridge-crew.webp"),
   alt: "The Raven’s control room: amber consoles, Captain Otto at the controls, Bob on a chair and space through the wide window.",
 }
 
@@ -166,6 +169,9 @@ export const LOOK_TARGETS: ReadonlyArray<{ id: LookTarget; label: string; when?:
   { id: "sky", label: "Look at your sky", when: (v) => !!v.sky?.length },
   { id: "lantern", label: "Look at the lantern", when: (v) => !!v.lanterns?.length },
   { id: "galley", label: "Look around the galley", when: (v) => roomOpen(v) },
+  // The self-care app's cabin.
+  { id: "shelf", label: "Look at your treasure shelf", when: (v) => !!v.care?.met },
+  { id: "ember", label: "Look at the cushion", when: (v) => emberState(v).stage !== "none" },
 ]
 
 /** The look targets the player can use right now. */
@@ -281,6 +287,20 @@ export function lookAt(target: LookTarget, v: Voyage, prefs: CrewPrefs = DEFAULT
         text: `A small lantern from ${l.from}. The line on it reads: “${l.line}”`,
         lines: say([{ speaker: "Bob", text: "It’s warm. I’ve decided to sit near it." }]),
       }
+    }
+    case "shelf": {
+      const found = treasures(v)
+      if (!found.length) return { text: "Your treasure shelf, with a place for each thing the crew turn up. The first arrives with your first Silver Star.", lines: say([{ speaker: "Bob", text: "I tried the shelf. It’s good. I left it for you." }]) }
+      const last = found[found.length - 1]
+      return {
+        text: `Your treasure shelf: ${found.length} of ${TREASURES.length}. The newest is ${last.name.charAt(0).toLowerCase()}${last.name.slice(1)}. ${last.about}`,
+        lines: say([last.found]),
+      }
+    }
+    case "ember": {
+      const e = emberState(v)
+      if (e.stage === "hatched") return { text: "Ember has the good cushion. She is keeping it warm, whether or not it asked.", lines: say([{ speaker: "Bob", text: "She breathes on my towel. I allow it. It’s warm." }]) }
+      return { text: "The warm egg, on a cushion Bob gave up. It glows a little when the room is quiet.", lines: say([{ speaker: "Bob", text: "I sat on it for a bit. Not in a mum way. In a cat way." }]) }
     }
     case "chest":
       return { ...chestLook(v, prefs), art: chestArt(v) }

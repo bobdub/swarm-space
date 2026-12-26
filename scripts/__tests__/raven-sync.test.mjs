@@ -51,6 +51,20 @@ test('compatibility patch is reapplied to new SaveError source',t=>{
   const f=fixture(t), target=f.target(save,saveUpstream+'// upstream improvement\n');
   applySync({...f,target});assert.equal(read(f.swarmDir,save),saveSwarm+'// upstream improvement\n');
 });
+test('the company panel keeps its own compiler edit, and neither can be dropped',t=>{
+  const f=fixture(t), company='src/components/brain/raven/CompanyPanel.tsx';
+  const upstream='import { useId, useState, type FormEvent } from "react"\n  let body = null\n';
+  const swarm='import { useId, useState, type FormEvent, type ReactNode } from "react"\n  let body: ReactNode = null\n';
+  const baseSha=f.target(company,upstream), manifest={...f.manifest,baseSha,sharedPaths:[...f.manifest.sharedPaths,company]};
+  write(f.swarmDir,company,swarm);commit(f.swarmDir,'company panel');
+  assert.throws(()=>planSync({...f,manifest,target:baseSha}),/compatibility patches must remain/);
+  manifest.compatibility={...manifest.compatibility,[company]:'explicit-body-type-v1'};
+  const target=f.target(company,upstream+'// newer\n');
+  applySync({...f,manifest,target});assert.equal(read(f.swarmDir,company),swarm+'// newer\n');
+  commit(f.swarmDir,'synced');manifest.baseSha=target;
+  const moved=f.target(company,'const body = null\n');
+  assert.throws(()=>planSync({...f,manifest,target:moved}),/no longer matches compatibility patch/);
+});
 test('host drift stops entire sync before touching even an unrelated source',t=>{
   const f=fixture(t), target=f.target(shared,'export const voyage = 2;\n');
   write(f.swarmDir,save,saveSwarm+'// local edit');commit(f.swarmDir,'local edit');
