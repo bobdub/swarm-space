@@ -5,6 +5,7 @@
  * - `copies`: games to play here, free ones and ones the member has bought,
  * - `receipts`: the listings of games the member paid for here, for when a game leaves the arcade before its copy came,
  * - `sales`: who has a copy of a game sold from here coming,
+ * - `offers`: the prices this device quoted to an account, which it keeps to for a while,
  * - `codes`: copy codes the member handed out for sales made elsewhere.
  *
  * Nothing here goes to a peer except through `arcadeHost.ts`.
@@ -20,8 +21,6 @@ export interface OwnGame {
   hash: string;
   /** What a copy costs in SWARM now, or null when it isn't sold for SWARM. */
   priceSwarm: number | null;
-  /** Prices asked before, and until when: somebody may have paid one just before it changed. */
-  earlier: Array<{ priceSwarm: number; until: number }>;
 }
 
 export interface GameCopy {
@@ -49,6 +48,9 @@ export interface GameSale {
   at: number;
 }
 
+/** A price quoted from here to one account. `sale` is the id its sale would have. */
+export interface GameOffer { id: string; sale: string; priceSwarm: number; at: number }
+
 export interface CopyCode { code: string; address: string; madeAt: number; usedBy?: string; usedAt?: number }
 
 const DB_NAME = networkScoped('swarm-arcade');
@@ -56,8 +58,9 @@ const GAMES = 'games';
 const COPIES = 'copies';
 const RECEIPTS = 'receipts';
 const SALES = 'sales';
+const OFFERS = 'offers';
 const CODES = 'codes';
-type Store = typeof GAMES | typeof COPIES | typeof RECEIPTS | typeof SALES | typeof CODES;
+type Store = typeof GAMES | typeof COPIES | typeof RECEIPTS | typeof SALES | typeof OFFERS | typeof CODES;
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -70,6 +73,9 @@ function openDb(): Promise<IDBDatabase> {
         open.result.createObjectStore(COPIES, { keyPath: 'id' });
         open.result.createObjectStore(RECEIPTS, { keyPath: 'id' });
         open.result.createObjectStore(SALES, { keyPath: 'id' }).createIndex('address', 'address');
+        const offers = open.result.createObjectStore(OFFERS, { keyPath: 'id' });
+        offers.createIndex('sale', 'sale');
+        offers.createIndex('at', 'at');
         open.result.createObjectStore(CODES, { keyPath: 'code' }).createIndex('address', 'address');
       };
       open.onsuccess = () => {
@@ -135,16 +141,9 @@ export async function getOwnGame(address: string, owner: string | undefined): Pr
   return row && row.owner === owner ? row : undefined;
 }
 
-/** Keep the game as it is given out from now on. A price it replaces still counts for a while (`arcadeSales.ts`). */
-export async function saveOwnGame(game: Omit<OwnGame, 'earlier'>, now: number): Promise<void> {
-  await write([GAMES], (at) => {
-    const found = at(GAMES).get(game.address);
-    found.onsuccess = () => {
-      const old = found.result as OwnGame | undefined;
-      const before = old?.priceSwarm != null && old.priceSwarm !== game.priceSwarm ? [{ priceSwarm: old.priceSwarm, until: now }] : [];
-      at(GAMES).put({ ...game, earlier: [...before, ...(old?.earlier ?? [])].slice(0, 20) } satisfies OwnGame);
-    };
-  });
+/** Keep the game as it is given out from now on. */
+export async function saveOwnGame(game: OwnGame): Promise<void> {
+  await write([GAMES], (at) => { at(GAMES).put(game); });
   changed();
 }
 
@@ -201,6 +200,23 @@ export async function addSale(sale: Omit<GameSale, 'id'>): Promise<void> {
     found.onsuccess = () => { if (!found.result) at(SALES).put({ ...sale, id } satisfies GameSale); };
   });
   changed();
+}
+
+/** Prices quoted to this account, however long ago. */
+export const offersTo = (address: string, to: string): Promise<GameOffer[]> => read(OFFERS, (s) => s.index('sale').getAll(saleId(address, to)));
+
+/** Remember a price quoted to an account, and forget every one from before `oldest`. */
+export async function addOffer(address: string, to: string, priceSwarm: number, now: number, oldest: number): Promise<void> {
+  const sale = saleId(address, to);
+  await write([OFFERS], (at) => {
+    const old = at(OFFERS).index('at').openKeyCursor(IDBKeyRange.upperBound(oldest, true));
+    old.onsuccess = () => {
+      if (!old.result) return;
+      at(OFFERS).delete(old.result.primaryKey);
+      old.result.continue();
+    };
+    at(OFFERS).put({ id: `${sale}|${priceSwarm}`, sale, priceSwarm, at: now } satisfies GameOffer);
+  });
 }
 
 export const codesOf = (address: string): Promise<CopyCode[]> => read(CODES, (s) => s.index('address').getAll(address));

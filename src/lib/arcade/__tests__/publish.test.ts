@@ -41,7 +41,7 @@ it('keeps the game here and tells the others only its hash and its host', async 
 it('keeps the game when only its price changes, and the old price for whoever just paid it', async () => {
   const address = await publishGame({ ...entry, title: 'Price Game', priceSwarm: 3 });
   await publishGame({ ...entry, address, html: undefined, priceSwarm: 4 });
-  expect(await getOwnGame(address, ME)).toMatchObject({ html: '<p>one</p>', priceSwarm: 4, earlier: [{ priceSwarm: 3 }] });
+  expect(await getOwnGame(address, ME)).toMatchObject({ html: '<p>one</p>', priceSwarm: 4 });
   m.refuse = true;
   await expect(publishGame({ ...entry, address, priceSwarm: 9, html: '<p>two</p>' })).rejects.toThrow('Not now.');
   expect(await getOwnGame(address, ME)).toMatchObject({ html: '<p>one</p>', priceSwarm: 4 });

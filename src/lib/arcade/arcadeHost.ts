@@ -7,7 +7,7 @@
 import { getCurrentUser } from '@/lib/auth';
 import { PartInbox, sendInParts } from '@/lib/p2p/messageParts';
 import { getSite, hydrateSites } from '@/lib/sites/siteStore';
-import { hasCopyComing, readCode } from './arcadeSales';
+import { hasCopyComing, offerPrice, readCode } from './arcadeSales';
 import { getCopy, getOwnGame, redeemCode } from './arcadeStore';
 import { ARCADE_CHANNEL, readToHolder, TO_HOLDER_MAX_CHARS, type ArcadeMesh, type ToHolder, type ToPlayer } from './arcadeWire';
 import { isForSale, readListing } from './gameListing';
@@ -89,7 +89,9 @@ export function attachArcadeHost(mesh: ArcadeMesh): () => void {
       if (!player) { await reply({ t: 'no', game, why: 'unproven' }); return; }
       const yours = await hasCopyComing(own, player);
       // A game that was taken down isn't sold any more, but whoever bought it still gets it.
-      await reply(yours || listing?.copy?.hash === own.hash
+      const onSale = listing?.copy?.hash === own.hash;
+      if (onSale && !yours) await offerPrice(own, player);
+      await reply(yours || onSale
         ? { t: 'offer', game, hash: own.hash, priceSwarm: own.priceSwarm, yours } : { t: 'no', game, why: 'gone' });
       return;
     }

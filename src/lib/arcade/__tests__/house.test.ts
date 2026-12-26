@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HOUSE_GAMES } from '../house';
-import { BEE_START, MAZE, NEST } from '../house/honeyChase';
+import { beeLap } from '../house/beeLap';
+import { BEE_START, MAZE, NEST } from '../house/honeyMaze';
 import { gameProblem } from '../gameFile';
 
 describe('house games', () => {
@@ -31,5 +32,16 @@ describe('house games', () => {
     MAZE.forEach((row, y) => [...row].forEach((c, x) => { if ('.o'.includes(c)) expect(seen.has(`${x},${y}`), `${x},${y}`).toBe(true); }));
     expect(seen.has(NEST.join())).toBe(false);
     expect(MAZE[NEST[1] - 1][NEST[0]]).toBe('-');
+  });
+
+  it('shows a bee on its cabinet that eats every drop, tile by tile and never through wax', () => {
+    const lap = beeLap();
+    const visited = new Set(lap.map((tile) => tile.join()));
+    MAZE.forEach((row, y) => [...row].forEach((c, x) => { if (c === '.' || c === 'o') expect(visited).toContain(`${x},${y}`); }));
+    lap.forEach(([x, y], i) => {
+      const [nx, ny] = lap[(i + 1) % lap.length];
+      expect(Math.abs(nx - x) + Math.abs(ny - y)).toBe(1);
+      expect('#-').not.toContain(MAZE[y][x]);
+    });
   });
 });

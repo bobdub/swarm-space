@@ -1,4 +1,4 @@
-import { IDBFactory } from 'fake-indexeddb';
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { SwarmTransaction } from '@/lib/blockchain/types';
 import { NATIVE_ASSET_ID } from '@/lib/blockchain/network';
@@ -16,11 +16,12 @@ vi.mock('@/lib/blockchain/wallets/walletTips', () => ({ sendWalletTip: m.tip }))
 vi.mock('@/lib/world/playMode', () => ({ offlineSpendProblem: () => null }));
 
 vi.stubGlobal('indexedDB', new IDBFactory());
+vi.stubGlobal('IDBKeyRange', IDBKeyRange);
 
 const { attachArcadeHost } = await import('../arcadeHost');
-const { makeCodes, OFFER_GRACE_MS, OLD_PRICE_MS, payForGame, coversPrice, readCode } = await import('../arcadeSales');
+const { makeCodes, OFFER_MS, payForGame, hasCopyComing, leastPrice, readCode } = await import('../arcadeSales');
 const { CopyLink } = await import('../copyLink');
-const { getCopy, saveOwnGame, saveCopy, salesOf, codesOf, dropCopy, listBought } = await import('../arcadeStore');
+const { getCopy, saveOwnGame, saveCopy, salesOf, codesOf, addOffer, offersTo, dropCopy, listBought } = await import('../arcadeStore');
 const { listingPage } = await import('../gameListing');
 const { hashBytes } = await import('@/lib/sites/siteRecord');
 type ArcadeMesh = import('../arcadeWire').ArcadeMesh;
@@ -68,7 +69,7 @@ const list = async (sale: { priceSwarm?: number; cash?: { price: string; url: st
   const hash = await hashBytes(new TextEncoder().encode(HTML));
   const listing = { blurb: '', copy: { hash, size: HTML.length, host: 'peer-host' }, ...sale };
   m.content = listingPage('Bees', '', listing);
-  await saveOwnGame({ address: ADDRESS, owner: AUTHOR, html: HTML, hash, priceSwarm: sale.priceSwarm ?? null }, Date.now());
+  await saveOwnGame({ address: ADDRESS, owner: AUTHOR, html: HTML, hash, priceSwarm: sale.priceSwarm ?? null });
   game = { ...listing, address: ADDRESS, authorId: AUTHOR, authorName: 'Bob', title: 'Bees', cover: '', updatedAt: 1 };
 };
 const ask = (wanted: Wanted) => {
@@ -119,7 +120,7 @@ it('sells for SWARM: offers, waits for the payment, then sends the game once it 
 it('never sends a game for sale to somebody who did not pay for it', async () => {
   await list({ priceSwarm: 6 });
   const address = `other~${AUTHOR}`;
-  await saveOwnGame({ address, owner: AUTHOR, html: HTML, hash: game.copy.hash, priceSwarm: 6 }, Date.now());
+  await saveOwnGame({ address, owner: AUTHOR, html: HTML, hash: game.copy.hash, priceSwarm: 6 });
   const bad = [
     payment(1, { meta: { gameSale: address, assetId: NATIVE_ASSET_ID } }), payment(6, { meta: { gameSale: address, assetId: 'token' } }),
     payment(6, { meta: { assetId: NATIVE_ASSET_ID } }), payment(6, { from: 'cccccccccccccccc', meta: { gameSale: address, assetId: NATIVE_ASSET_ID } }),
@@ -179,7 +180,7 @@ it('still gives a buyer the game after it was changed and taken down, and sells 
   await list({ priceSwarm: 7 });
   const address = `gone~${AUTHOR}`;
   game = { ...game, address, copy: { ...game.copy, hash: 'e'.repeat(64) } };
-  await saveOwnGame({ address, owner: AUTHOR, html: HTML, hash: await hashBytes(new TextEncoder().encode(HTML)), priceSwarm: 7 }, Date.now());
+  await saveOwnGame({ address, owner: AUTHOR, html: HTML, hash: await hashBytes(new TextEncoder().encode(HTML)), priceSwarm: 7 });
   m.content = null;
   const early = ask({ want: 'offer' });
   await until(() => expect(early.getState()).toEqual({ step: 'stopped', why: 'gone' }));
@@ -221,14 +222,29 @@ it('charges once, and never the author', async () => {
   await expect(payForGame(game, 5)).rejects.toThrow(/Nothing was charged/);
 });
 
-it('honours a price that was raised while somebody was paying it', () => {
-  const now = Date.now();
-  const raised = { priceSwarm: 10, earlier: [{ priceSwarm: 5, until: now }] };
-  const at = (ms: number) => payment(5, { timestamp: new Date(ms).toISOString() });
-  expect(coversPrice(raised, at(now - 1000), now)).toBe(true);
-  // Offered just before the change and paid just after it.
-  expect(coversPrice(raised, at(now + 60_000), now + 60_000)).toBe(true);
-  expect(coversPrice(raised, at(now + OFFER_GRACE_MS + 1), now + OFFER_GRACE_MS + 1)).toBe(false);
-  expect(coversPrice(raised, at(now - 1000), now + OLD_PRICE_MS + 1)).toBe(false);
-  expect(coversPrice({ priceSwarm: null, earlier: [] }, at(now), now)).toBe(false);
+it('keeps to a price it offered after the price goes up, and to nobody else’s', async () => {
+  await list({ priceSwarm: 5 });
+  const address = `raised~${AUTHOR}`;
+  game = { ...game, address };
+  const own = { address, owner: AUTHOR, html: HTML, hash: game.copy.hash, priceSwarm: 5 };
+  await saveOwnGame(own);
+  const offered = ask({ want: 'offer' });
+  await until(() => expect(offered.getState()).toMatchObject({ step: 'offered', priceSwarm: 5 }));
+  const raised = { ...own, priceSwarm: 10 };
+  await saveOwnGame(raised);
+  // Somebody who was never offered 5 pays it, with a date from before the change.
+  const meta = { gameSale: address, assetId: NATIVE_ASSET_ID };
+  const late = 'cccccccccccccccc';
+  m.ledger = [payment(5, { from: late, meta, timestamp: new Date(Date.now() - 60_000).toISOString() }), payment(5, { meta })];
+  expect(await hasCopyComing(raised, late)).toBe(false);
+  expect(await hasCopyComing(raised, ANN)).toBe(true);
+});
+
+it('forgets an offer after a while', async () => {
+  const own = { address: `old~${AUTHOR}`, owner: AUTHOR, html: HTML, hash: 'x', priceSwarm: null };
+  await addOffer(own.address, ANN, 5, Date.now() - OFFER_MS - 60_000, 0);
+  expect(await leastPrice(own, ANN)).toBeNull();
+  await addOffer(own.address, ANN, 7, Date.now(), Date.now() - OFFER_MS);
+  expect(await leastPrice(own, ANN)).toBe(7);
+  expect((await offersTo(own.address, ANN)).map(({ priceSwarm }) => priceSwarm)).toEqual([7]);
 });

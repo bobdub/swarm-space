@@ -1,33 +1,6 @@
 /** Honey Chase, one of the house games: a bee gathers nectar in a maze of comb while wasps hunt it. Ours, maze and all. */
 
-/** The left half of the maze with its middle column; the right half mirrors it. `#` wax, `.` nectar, `o` royal jelly, `-` the nest's door, space bare. */
-const HALF = [
-  '##########',
-  '#........#',
-  '#.##.###.#',
-  '#o##.###.#',
-  '#.........',
-  '#.##.#.###',
-  '#....#...#',
-  '####.###.#',
-  '####.#    ',
-  '####.# ##-',
-  '    .  #  ',
-  '####.# ###',
-  '####.#    ',
-  '#........#',
-  '#.##.###.#',
-  '#o.#..... ',
-  '##.#.#.###',
-  '#....#...#',
-  '#.######.#',
-  '#.........',
-  '##########',
-];
-export const MAZE: readonly string[] = HALF.map((row) => row + [...row.slice(0, -1)].reverse().join(''));
-/** Column and row where the bee starts, and the middle of the wasps' nest. */
-export const BEE_START = [9, 15] as const;
-export const NEST = [9, 10] as const;
+import { BEE_START, MAZE, NEST } from './honeyMaze';
 
 export const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Honey Chase</title>
 <style>html,body{margin:0;height:100%;background:#1a0f04;overflow:hidden}canvas{display:block;width:100%;height:100%;touch-action:none}</style></head>

@@ -4,6 +4,8 @@ import { useArcadeGames } from '@/lib/arcade/arcadeGames';
 import { priceLine, type ArcadeGame } from '@/lib/arcade/gameListing';
 import type { HouseGame } from '@/lib/arcade/house';
 import { ARCADE, ARCADE_CABINETS, ARCADE_DESK, CABINET, DESK, DOORWAY, houseInSlot, memberInSlot, useUpstairs, type ArcadeSpot } from '@/lib/pub/pubArcade';
+import { BeeCabinet } from './BeeCabinet';
+import { fitText, useCanvasTexture } from './canvasTexture';
 import { LOUNGE_FLOOR, LOUNGE_WALL_H } from '@/lib/pub/pubLounge';
 
 /**
@@ -27,26 +29,6 @@ const PROFILE: Array<[number, number]> = [
 /** The glass between the controls and the title: its middle, tilt and height. */
 const SCREEN = { y: 1.42, z: 0.075, tilt: -Math.atan2(0.12, 0.6), h: 0.56, w: 0.74 };
 
-function useCanvasTexture(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void) {
-  const { canvas, texture } = useMemo(() => {
-    const c = document.createElement('canvas');
-    c.width = width;
-    c.height = height;
-    const t = new THREE.CanvasTexture(c);
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.anisotropy = 4;
-    return { canvas: c, texture: t };
-  }, [width, height]);
-  useEffect(() => () => texture.dispose(), [texture]);
-  useEffect(() => {
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    draw(ctx);
-    texture.needsUpdate = true;
-  }, [canvas, texture, draw]);
-  return texture;
-}
-
 /** The picture a cabinet shows, once the browser has read it. */
 function useCover(cover: string | undefined): HTMLImageElement | null {
   const [image, setImage] = useState<HTMLImageElement | null>(null);
@@ -60,12 +42,6 @@ function useCover(cover: string | undefined): HTMLImageElement | null {
     return () => { live = false; };
   }, [cover]);
   return image;
-}
-
-function fitText(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, max: number) {
-  let px = size;
-  do { ctx.font = `800 ${px}px system-ui, sans-serif`; px -= 2; } while (ctx.measureText(text).width > max && px > 18);
-  ctx.fillText(text, x, y, max);
 }
 
 function Cabinet({ spot, house, game, color, body }: { spot: ArcadeSpot; house?: HouseGame; game?: ArcadeGame; color: string; body: THREE.BufferGeometry }) {
@@ -180,7 +156,7 @@ function Furnishings() {
   return (
     <>
       {ARCADE_CABINETS.map((spot, i) => (
-        <Cabinet key={i} spot={spot} house={houseInSlot(i)} game={memberInSlot(games, i)} color={NEON[i % NEON.length]} body={body} />
+        i === 0 ? <BeeCabinet key={i} spot={spot} /> : <Cabinet key={i} spot={spot} house={houseInSlot(i)} game={memberInSlot(games, i)} color={NEON[i % NEON.length]} body={body} />
       ))}
       <Desk />
     </>

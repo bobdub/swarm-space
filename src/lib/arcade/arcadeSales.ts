@@ -17,13 +17,11 @@ import { verifyWalletTip } from '@/lib/blockchain/wallets/tipSignature';
 import { isGuestUser } from '@/lib/preview/guestAccess';
 import { networkNow } from '@/lib/time/networkClock';
 import { offlineSpendProblem } from '@/lib/world/playMode';
-import { addCodes, addSale, codesOf, getSale, type CopyCode, type OwnGame } from './arcadeStore';
+import { addCodes, addOffer, addSale, codesOf, getSale, offersTo, type CopyCode, type OwnGame } from './arcadeStore';
 import type { ArcadeGame } from './gameListing';
 
-/** A price that was raised still counts this long for a payment dated before the change. */
-export const OLD_PRICE_MS = 30 * 24 * 60 * 60_000;
-/** And for one made this soon after it, by somebody who was just being offered the old price. */
-export const OFFER_GRACE_MS = 10 * 60_000;
+/** How long an account can still pay a price it was offered, after the author raised it. */
+export const OFFER_MS = 30 * 24 * 60 * 60_000;
 export const MAX_CODES_AT_ONCE = 50;
 export const MAX_CODES = 2000;
 
@@ -37,23 +35,32 @@ export function paymentsFor(ledger: Ledger, address: string, buyer: string): Swa
   return [...ledger.getChain().flatMap((block) => block.transactions ?? []), ...ledger.getPendingTransactions()].filter(isOne);
 }
 
-/** Whether this payment covers what the author asked when it was made. */
-export function coversPrice({ priceSwarm, earlier }: Pick<OwnGame, 'priceSwarm' | 'earlier'>, tx: SwarmTransaction, now: number): boolean {
-  const paidAt = Date.parse(tx.timestamp);
-  const asked = [
-    ...(priceSwarm === null ? [] : [priceSwarm]),
-    ...earlier.filter(({ until }) => paidAt <= until + OFFER_GRACE_MS && now - until <= OLD_PRICE_MS).map((old) => old.priceSwarm),
-  ];
-  return asked.length > 0 && Number(tx.amount) >= Math.min(...asked) - 1e-9;
+/** The author's device quotes its price to an account, and keeps to it when the price goes up. */
+export async function offerPrice(game: OwnGame, buyer: string): Promise<void> {
+  const now = networkNow();
+  if (game.priceSwarm !== null) await addOffer(game.address, buyer, game.priceSwarm, now, now - OFFER_MS);
+}
+
+/**
+ * The least this account may pay: the price now, or a lower one it was offered
+ * lately. The date on a payment can't tell, because the buyer writes it.
+ */
+export async function leastPrice(game: OwnGame, buyer: string): Promise<number | null> {
+  const since = networkNow() - OFFER_MS;
+  const offered = (await offersTo(game.address, buyer)).filter(({ at }) => at >= since).map(({ priceSwarm }) => priceSwarm);
+  const asked = game.priceSwarm === null ? offered : [game.priceSwarm, ...offered];
+  return asked.length ? Math.min(...asked) : null;
 }
 
 /** On the author's device: does this account have a copy coming? A payment found for the first time is written down. */
 export async function hasCopyComing(game: OwnGame, buyer: string): Promise<boolean> {
   if (await getSale(game.address, buyer)) return true;
+  const least = await leastPrice(game, buyer);
+  if (least === null) return false;
   const chain = getSwarmChain();
   await chain.whenReady();
   for (const tx of paymentsFor(chain, game.address, buyer)) {
-    if (!coversPrice(game, tx, networkNow()) || !(await verifyWalletTip(tx))) continue;
+    if (!(Number(tx.amount) >= least - 1e-9) || !(await verifyWalletTip(tx))) continue;
     await addSale({ address: game.address, to: buyer, how: 'swarm', ref: tx.id, at: Date.parse(tx.timestamp) });
     return true;
   }

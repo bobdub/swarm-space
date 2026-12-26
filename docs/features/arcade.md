@@ -7,7 +7,8 @@ copies. The same screens are at `/arcade`, and `/arcade/<game>` is the link to s
 ## Using it
 
 - Hold the prompt at a cabinet to play its game. The first two are the house's:
-  **Honey Chase**, a bee maze chase, and **Raven Run**. Members' games follow,
+  **Honey Chase**, a bee maze chase in a yellow and red eighties upright whose
+  screen plays by itself, and **Raven Run**. Members' games follow,
   the last changed first. Twelve stand in the room; `/arcade` lists them all.
 - The desk, or an empty cabinet, opens **Add your game**: an HTML file with its
   scripts, pictures and sounds (or a folder), a draft from the site editor, or,
@@ -36,7 +37,7 @@ copies. The same screens are at `/arcade`, and `/arcade/<game>` is the link to s
 
 | Part | Where |
 | --- | --- |
-| Room, cabinets, which game is in which | `src/lib/pub/pubArcade.ts`, drawn by `PubArcade.tsx`; floor, walls and camera in `pubLounge.ts` |
+| Room, cabinets, which game is in which | `src/lib/pub/pubArcade.ts`, drawn by `PubArcade.tsx` and, for Honey Chase, `BeeCabinet.tsx`; floor, walls and camera in `pubLounge.ts` |
 | Listing: a peer site with a `swarm-game` mark | `src/lib/arcade/gameListing.ts` |
 | Full copies, bought copies, sales, codes | `src/lib/arcade/arcadeStore.ts` (IndexedDB, this device only) |
 | Paying, checking a payment, codes | `arcadeSales.ts` |
@@ -49,5 +50,6 @@ A listing holds the SHA-256 of the game, never the game, unless the game is itse
 a published page. What arrives is kept only when its hash matches. The author's
 device gives a game for sale only to the account proven on that link, and only when
 its own ledger holds a signed `wallet_tip` from that account whose `meta.gameSale`
-is the game and which covers the price, or when that account used a code. After a
-price change, payments made before it count at the old price for 30 days.
+is the game and which covers the price, or when that account used a code. The
+device writes down each price it offers an account and accepts it from that account
+for 30 days, so a raised price doesn't catch anybody who was about to pay.
