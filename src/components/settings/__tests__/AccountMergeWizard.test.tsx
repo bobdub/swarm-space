@@ -26,13 +26,23 @@ vi.mock("@/lib/blockchain/accountMerge", () => ({
   buildAccountSummary: async () => ({ userId: "aaaaaaaaaaaaaaaa", username: "DeviceA", discriminator: "9a3f", createdAt: "", swarm: 0, credits: 0, mintme: 0, posts: 0, contacts: 0, coldAddress: null }),
 }));
 
+const refresh = vi.hoisted(() => vi.fn(async (_url?: string) => {}));
+vi.mock("@/lib/session/refreshAfterMerge", () => ({ refreshIdentity: refresh, onMergeFinished: () => {} }));
+const vault = vi.hoisted(() => ({ asked: [] as string[] }));
+vi.mock("@/lib/backup/vaultCustody", () => ({
+  queryVaultFromPeer: async (peerId: string, userId: string) => { vault.asked.push(`${peerId}:${userId}`); return null; },
+}));
+
 import { AccountMergeWizard } from "../AccountMergeWizard";
-import { getMergeController } from "@/lib/p2p/mergeProtocol";
+import { getMergeController, type MergeSessionView } from "@/lib/p2p/mergeProtocol";
 
 beforeEach(() => {
   h.sent.length = 0;
   h.mesh.peers = ["peer-b"];
   h.guest = false;
+  refresh.mockClear();
+  vault.asked.length = 0;
+  vi.restoreAllMocks();
   getMergeController().clear();
 });
 
@@ -78,5 +88,35 @@ describe("AccountMergeWizard", () => {
     expect(await screen.findByText("Create an account to merge")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Create an account" }).getAttribute("href")).toContain("/auth?signup=1");
     expect(screen.queryByRole("button", { name: "Initiate Merge" })).toBeNull();
+  });
+
+  const finishedAs = (side: "master" | "retiring") => {
+    const session = {
+      sessionId: "s", role: "initiator", phase: "done", remotePeerId: "peer-b", remote: null, code: null, expiresAt: 0,
+      attemptsLeft: 3, localSummary: null, remoteSummary: null, masterUserId: null, localAuthorized: true, remoteAuthorized: true,
+      progress: [], error: null,
+      retired: side === "retiring" ? { masterId: "bbbbbbbbbbbbbbbb", masterUsername: "DeviceB", tombstoned: true } : null,
+      absorbed: side === "master" ? { postsReattributed: 1, contactsAdded: 0 } : null,
+    } as MergeSessionView;
+    vi.spyOn(getMergeController(), "snapshot").mockImplementation(() => ({ session, offers: [] }));
+  };
+
+  it("refreshes instead of just closing once this device absorbed the other account", async () => {
+    finishedAs("master");
+    const onOpenChange = vi.fn();
+    render(<AccountMergeWizard open onOpenChange={onOpenChange} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Refresh now" }));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("fetches the master's vault at once on the retired device, and refreshes however the panel is left", async () => {
+    finishedAs("retiring");
+    const view = render(<AccountMergeWizard open onOpenChange={() => {}} />);
+    expect(await screen.findByText(/This account is retired/)).toBeInTheDocument();
+    await waitFor(() => expect(vault.asked).toEqual(["peer-b:bbbbbbbbbbbbbbbb"]));
+    expect(refresh).not.toHaveBeenCalled();
+    view.unmount();
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 });

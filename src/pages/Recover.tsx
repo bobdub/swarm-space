@@ -27,7 +27,8 @@ import { useAuthReady } from "@/hooks/useAuthReady";
 import { useP2PContext } from "@/contexts/P2PContext";
 import { ensureGuestIdentity } from "@/lib/preview/guestMode";
 import { isGuestUser } from "@/lib/preview/guestAccess";
-import { restoreAccountFromVault } from "@/lib/auth";
+import { getCurrentUser, restoreAccountFromVault } from "@/lib/auth";
+import { refreshIdentity } from "@/lib/session/refreshAfterMerge";
 import {
   normalizePassphrase,
   openRecoveryVault,
@@ -202,6 +203,7 @@ export default function Recover() {
     setRestoring(true);
     try {
       const payload = await openRecoveryVault(envelope, passphrase);
+      const previous = getCurrentUser();
       await restoreAccountFromVault(payload, localPassword);
       await adoptRestoredVault(envelope);
       // A shell sealed with the account password keeps following it: the
@@ -218,7 +220,10 @@ export default function Recover() {
       setLocalPassword("");
       setConfirmPassword("");
       toast.success(`Welcome back, ${payload.user.displayName || payload.user.username}`);
-      navigate(MEMBER_HOME, { replace: true });
+      // Another identity was live on this page: its calls and links must not
+      // carry on under the recovered one.
+      if (previous && previous.id !== payload.userId) await refreshIdentity(MEMBER_HOME);
+      else navigate(MEMBER_HOME, { replace: true });
     } catch (err) {
       if (err instanceof WrongRecoveryPassphraseError) {
         toast.error(`That passphrase does not open outer shell v${envelope.version}`);

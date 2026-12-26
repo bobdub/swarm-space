@@ -6,7 +6,7 @@
  * All status is inline; no toasts, banners or sounds.
  */
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import {
   Dialog,
@@ -32,6 +32,8 @@ import {
   type MergeOffer,
   type MergeSessionView,
 } from "@/lib/p2p/mergeProtocol";
+import { refreshIdentity } from "@/lib/session/refreshAfterMerge";
+import type { RecoveryVaultEnvelope } from "@/lib/backup/recoveryVault";
 import type { MergeAccountSummary, MergeExtraAsset } from "@/lib/blockchain/accountMerge";
 
 const STEPS = ["Pair", "Verify", "Compare", "Authorize", "Merge", "Finish"] as const;
@@ -243,6 +245,24 @@ export function AccountMergeWizard({ open, onOpenChange }: { open: boolean; onOp
     if (session?.phase !== "paired") setPassword("");
   }, [session?.phase, session?.masterUserId]);
 
+  // The master refreshes itself seconds after the merge, which drops this link
+  // for a moment, so its encrypted vault is fetched while it is still here.
+  const masterVault = useRef<Promise<RecoveryVaultEnvelope | null> | null>(null);
+  const masterId = session?.phase === "done" ? session.retired?.masterId : undefined;
+  const masterPeerId = session?.remotePeerId;
+  useEffect(() => {
+    if (!masterId || !masterPeerId) { masterVault.current = null; return; }
+    masterVault.current = import("@/lib/backup/vaultCustody")
+      .then((m) => m.queryVaultFromPeer(masterPeerId, masterId, 15_000))
+      .catch(() => null);
+  }, [masterId, masterPeerId]);
+
+  // Leaving Settings with a finished merge still open refreshes too: this
+  // page's connections belong to the accounts as they were before it.
+  useEffect(() => () => {
+    if (controller.snapshot().session?.phase === "done") void refreshIdentity();
+  }, [controller]);
+
   const run = async (fn: () => Promise<void> | void) => {
     setBusy(true);
     setActionError(null);
@@ -270,6 +290,7 @@ export function AccountMergeWizard({ open, onOpenChange }: { open: boolean; onOp
 
   const close = (next: boolean) => {
     if (!next && session?.phase === "executing") return; // never hide a running merge
+    if (!next && session?.phase === "done") { void refreshIdentity(); return; }
     onOpenChange(next);
   };
 
@@ -509,7 +530,7 @@ export function AccountMergeWizard({ open, onOpenChange }: { open: boolean; onOp
                   if (retiringId) await merge.removeRetiredAccountFromDevice(retiringId);
                   controller.clear();
                   logoutUser();
-                  window.location.assign("/");
+                  await refreshIdentity("/");
                 })}>
                   <LogOut className="h-4 w-4" /> Sign Out (remove the retired account from this browser)
                 </Button>
@@ -540,7 +561,7 @@ export function AccountMergeWizard({ open, onOpenChange }: { open: boolean; onOp
                     import("@/lib/auth"),
                     import("@/lib/blockchain/accountMerge"),
                   ]);
-                  const envelope = await queryVaultFromPeer(session.remotePeerId, retired.masterId, 15_000);
+                  const envelope = (await masterVault.current) ?? await queryVaultFromPeer(session.remotePeerId, retired.masterId, 15_000);
                   if (!envelope) throw new Error("The master device did not return its recovery vault. Keep it connected, and make sure it has sealed one (Settings → Security).");
                   let payload;
                   try {
@@ -553,7 +574,7 @@ export function AccountMergeWizard({ open, onOpenChange }: { open: boolean; onOp
                   await adoptRestoredVault(envelope).catch(() => undefined);
                   if (retiringId && retiringId !== retired.masterId) await merge.removeRetiredAccountFromDevice(retiringId);
                   controller.clear();
-                  window.location.assign("/");
+                  await refreshIdentity("/");
                 })}>
                   {busy && <Loader2 className="h-4 w-4 animate-spin" />}
                   Install Master on this device
@@ -575,8 +596,11 @@ export function AccountMergeWizard({ open, onOpenChange }: { open: boolean; onOp
             <ol className="space-y-1 text-xs text-foreground/60">
               {session.progress.map((p, i) => <li key={i}>✓ {p}</li>)}
             </ol>
+            <p className="text-xs text-foreground/60">
+              This page refreshes in a few seconds so your connections start clean. Any call you were in has ended.
+            </p>
             <div className="flex justify-end">
-              <Button onClick={() => { controller.clear(); onOpenChange(false); }}>Done</Button>
+              <Button onClick={() => close(false)}>Refresh now</Button>
             </div>
           </div>
         );

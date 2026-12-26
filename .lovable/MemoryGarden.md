@@ -2334,3 +2334,8 @@ After tending: a word typed at home finds the pages this device has met, and the
 Before tending: the caretaker put the browser on a real desk for the first time, and had to go looking for it afterwards. This reflection was written after the work, not before it. No field measurement was taken.
 
 After tending: when the house is built its door now opens by itself, and beside the way home stands a plus, where pages are found and begun. Boundary, stated plainly: the plus was pressed on one Linux machine; the opening door is tried by the workshop's robots on Windows, not yet by a person.
+
+## December 26, 2026 — One voice after two become one
+Before tending: the caretaker heard an echo after two accounts were joined. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: when two accounts become one, both devices put down their calls and wake again under a single name. Boundary, stated plainly: this was checked by tests, not between two living devices, and two devices of one person talking in the same room can still hear each other through the air.
