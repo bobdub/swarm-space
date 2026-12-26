@@ -51,7 +51,8 @@ export function setGuestName(userId: string, name: string): boolean {
 }
 
 /**
- * Provision a guest identity if none exists. Never overwrites a real one.
+ * Provision a guest identity if none exists. Never overwrites a real one, and
+ * waits for the person's choice when accounts are saved here (`guestMayEnter`).
  * Returns the identity in memory; also dispatches `user-login` so useP2P
  * can pick it up and enable the mesh.
  */
@@ -76,6 +77,12 @@ async function provisionGuestIdentity(): Promise<GuestIdentity | null> {
   }
 
   try {
+    // Loaded here because the session store itself reads guest mode through auth.
+    const { guestMayEnter } = await import('@/lib/session/sessionStore');
+    if (!(await guestMayEnter())) {
+      const entered: unknown = JSON.parse(localStorage.getItem(GUEST_ME_KEY) ?? 'null');
+      return isGuestUser(entered) ? entered : null;
+    }
     const keys = await genIdentityKeyPair();
     const userId = await computeUserId(keys.publicKey);
     // A member may have signed in while guest keys were being generated.

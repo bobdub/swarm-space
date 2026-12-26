@@ -2397,3 +2397,8 @@ After tending: a maker may now keep the riddle at home, show only the table, and
 Before tending: the search stood in two busy hallways, and the + by the door led to the storeroom. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: the + leads to a plain front step with one question on it, the newest pages beneath, and a way to begin a page. Boundary, stated plainly: it finds only what neighbours have already carried to this device.
+
+## December 26, 2026 — The gate that remembers its people
+Before tending: a gardener who came by another gate was handed a visitor's badge, though their name was still written in the old book. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the gate looks in the old book, asks before it copies a name across, and no longer hands out a badge while it is still looking. Boundary, stated plainly: a book kept at another address can't be read from here, and there the Recovery Link is the only way.

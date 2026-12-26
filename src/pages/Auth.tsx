@@ -6,10 +6,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   getStoredAccounts,
-  restoreLocalAccount,
   type UserMeta,
 } from "@/lib/auth";
 import { setFeatureFlag } from "@/config/featureFlags";
+import { IS_SWARM, NETWORK } from "@/lib/blockchain/network";
+import { OFFICIAL_HOSTS, SWARM_NETWORK } from "@/lib/blockchain/networkIdentity";
+import { listOriginalAccounts } from "@/lib/session/accountRecords";
+import { enterAccount } from "@/lib/session/enterAccount";
 import { loadConnectionState, updateConnectionState } from "@/lib/p2p/connectionState";
 import { toast } from "sonner";
 import { Loader2, Key, Shield, UserPlus, Gift, History, Archive } from "lucide-react";
@@ -24,6 +27,8 @@ export default function Auth() {
   const [isLoading, setIsLoading] = useState(false);
   const [checkingAccounts, setCheckingAccounts] = useState(true);
   const [storedAccounts, setStoredAccounts] = useState<UserMeta[]>([]);
+  /** Accounts saved at this address by the main chain, which this chain does not have yet. */
+  const [originalIds, setOriginalIds] = useState<ReadonlySet<string>>(new Set());
   // Accounts on this browser that a merge retired, keyed by id: signing back
   // in to one leads nowhere, so the list offers its master instead.
   const [retiredById, setRetiredById] = useState<Record<string, RetiredRecord>>({});
@@ -65,7 +70,11 @@ export default function Auth() {
     const loadAccounts = async () => {
       try {
         const accounts = await getStoredAccounts();
-        if (!cancelled) setStoredAccounts(accounts);
+        const original = (await listOriginalAccounts()).filter((o) => !accounts.some((a) => a.id === o.id));
+        if (!cancelled) {
+          setStoredAccounts([...accounts, ...original]);
+          setOriginalIds(new Set(original.map((o) => o.id)));
+        }
         try {
           const { getRetiredRecord } = await import("@/lib/blockchain/accountMerge");
           const records = await Promise.all(accounts.map((a) => getRetiredRecord(a.id)));
@@ -95,23 +104,14 @@ export default function Auth() {
     }
   };
 
-  const handleRestore = async (accountId: string) => {
+  const handleRestore = async (account: UserMeta) => {
     setIsLoading(true);
     try {
-      const restored = await restoreLocalAccount(accountId);
+      const restored = await enterAccount({ user: account, original: originalIds.has(account.id) });
       if (!restored) {
         toast.error("Unable to restore that identity.");
         return;
       }
-
-      // Keep feature flags aligned with the unified connection-state store.
-      const storedConnection = loadConnectionState();
-      const isBuilder = storedConnection.mode === 'builder';
-      setFeatureFlag("swarmMeshMode", !isBuilder);
-      updateConnectionState({
-        enabled: true,
-        mode: isBuilder ? 'builder' : 'swarm',
-      });
 
       toast.success(`Welcome back, ${restored.displayName ?? restored.username}!`);
 
@@ -206,12 +206,14 @@ export default function Auth() {
                         <div className="truncate text-sm font-medium">
                           {account.displayName ?? account.username}
                         </div>
-                        <div className="truncate text-xs text-muted-foreground">@{account.username}</div>
+                        <div className="truncate text-xs text-muted-foreground">
+                          @{account.username}{originalIds.has(account.id) && ` · from ${SWARM_NETWORK.name}`}
+                        </div>
                       </div>
                       <Button
                         size="sm"
                         variant="outline"
-                        onClick={() => handleRestore(account.id)}
+                        onClick={() => handleRestore(account)}
                         disabled={isLoading || checkingAccounts}
                       >
                         Continue
@@ -222,6 +224,13 @@ export default function Auth() {
                 </div>
               </AlertDescription>
             </Alert>
+          )}
+
+          {!IS_SWARM && !checkingAccounts && (
+            <p className="mb-4 text-xs text-muted-foreground">
+              This address runs {NETWORK.name}, a separate chain with its own coins. Browsers keep accounts per
+              address, so one made at {OFFICIAL_HOSTS[0]} can't be listed here. Use your Recovery Link to bring it over.
+            </p>
           )}
 
           {checkingAccounts && (

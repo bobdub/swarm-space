@@ -46,6 +46,7 @@ import { PreviewBanner } from "@/components/PreviewBanner";
 import { useStreaming } from "@/hooks/useStreaming";
 import { useState } from "react";
 import { AuthGuard } from "@/components/auth/AuthGuard";
+import { AccountChoiceDialog } from "@/components/auth/AccountChoiceDialog";
 import { useAuthReady } from "@/hooks/useAuthReady";
 import { lazyWithRetry as lazy, clearChunkReloadFlag } from "@/lib/utils/lazyWithRetry";
 
@@ -191,6 +192,7 @@ function AppContent() {
       <Suspense fallback={null}><HotBoxRequests /></Suspense>
       {/* SWARM links navigate in-app so a Brain meeting keeps running. */}
       <SwarmLinkInterceptor />
+      <AccountChoiceDialog />
 
       <div className="pb-16 md:pb-0">
         <Suspense fallback={<div className="flex items-center justify-center min-h-screen"><div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" /></div>}>
