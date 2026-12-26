@@ -13,6 +13,7 @@ import android.webkit.WebView;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 import android.widget.Toast;
 import androidx.appcompat.widget.PopupMenu;
 import androidx.core.graphics.Insets;
@@ -21,8 +22,8 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 
 /**
- * The bar around the page: address, + (find or create a page), Home, Refresh and a
- * menu. What desktop/src/toolbar is to the desktop app, without Back, which every
+ * The bar around the page: address, + (a new tab), the drawer with tabs,
+ * bookmarks and history, Home, Refresh and a menu. What desktop/src/toolbar is to the desktop app, without Back, which every
  * Android phone has already. It is native, so the page can neither read nor change it.
  */
 final class BrowserBar {
@@ -30,18 +31,24 @@ final class BrowserBar {
     private static final String AT_BOTTOM = "at-bottom";
 
     private final MainActivity activity;
+    private final BrowserTabs tabs;
+    private final Library library;
     private final SharedPreferences choices;
     private final LinearLayout screen;
     private final View bar;
     private final EditText address;
     private final ImageButton reload;
+    private final TextView count;
+    private LibraryDrawer drawer;
     private String shown = "";
     private boolean loading;
     private boolean typing;
 
     /** Puts the bar and what the window shows now on one screen. */
-    BrowserBar(MainActivity activity) {
+    BrowserBar(MainActivity activity, BrowserTabs tabs, Library library) {
         this.activity = activity;
+        this.tabs = tabs;
+        this.library = library;
         choices = activity.getSharedPreferences("bar", Context.MODE_PRIVATE);
         ViewGroup window = activity.findViewById(android.R.id.content);
         View page = window.getChildAt(0);
@@ -52,9 +59,20 @@ final class BrowserBar {
         bar = activity.findViewById(R.id.bar);
         address = activity.findViewById(R.id.bar_address);
         reload = activity.findViewById(R.id.bar_reload);
+        count = activity.findViewById(R.id.bar_tabs);
         place();
+        showTabs(tabs.tabs.all().size());
 
-        activity.findViewById(R.id.bar_sites).setOnClickListener((button) -> open("/sites"));
+        activity.findViewById(R.id.bar_new_tab).setOnClickListener((button) -> {
+            leave();
+            tabs.newTab();
+        });
+        count.setOnClickListener((button) -> {
+            leave();
+            close();
+            drawer = new LibraryDrawer(activity, tabs, library, isAtBottom());
+            drawer.open();
+        });
         activity.findViewById(R.id.bar_home).setOnClickListener((button) -> open("/"));
         reload.setOnClickListener((button) -> {
             if (loading) page().stopLoading();
@@ -134,7 +152,7 @@ final class BrowserBar {
 
     private void open(String path) {
         leave();
-        activity.openPath(path);
+        tabs.open(path);
     }
 
     /** Back to the page, with the keyboard put away. */
@@ -144,7 +162,17 @@ final class BrowserBar {
         page().requestFocus();
     }
 
-    private void say(int message) {
+    void showTabs(int open) {
+        count.setText(String.valueOf(open));
+        count.setContentDescription(activity.getResources().getQuantityString(R.plurals.bar_tabs, open, open));
+    }
+
+    /** Closes the drawer, which may not outlive its screen. */
+    void close() {
+        if (drawer != null) drawer.close();
+    }
+
+    void say(int message) {
         Toast.makeText(activity, message, Toast.LENGTH_SHORT).show();
     }
 
@@ -153,7 +181,10 @@ final class BrowserBar {
         popup.inflate(R.menu.browser);
         Menu menu = popup.getMenu();
         MenuCompat.setGroupDividerEnabled(menu, true);
-        menu.findItem(R.id.menu_forward).setEnabled(page().canGoForward());
+        menu.findItem(R.id.menu_forward).setEnabled(tabs.tabs.active.canGoForward());
+        String here = tabs.tabs.active.path();
+        menu.findItem(R.id.menu_bookmark).setEnabled(Address.keepable(here) != null).setChecked(library.isBookmarked(here));
+        menu.findItem(R.id.menu_reopen).setEnabled(tabs.tabs.canReopen());
         menu.findItem(R.id.menu_bar_at_bottom).setChecked(isAtBottom());
         menu.findItem(R.id.menu_version).setTitle(activity.getString(R.string.menu_version, version()));
         popup.setOnMenuItemClickListener(this::choose);
@@ -162,7 +193,9 @@ final class BrowserBar {
 
     private boolean choose(MenuItem item) {
         int id = item.getItemId();
-        if (id == R.id.menu_forward) page().goForward();
+        if (id == R.id.menu_forward) tabs.step(1);
+        else if (id == R.id.menu_bookmark) library.toggleBookmark(tabs.tabs.active.path());
+        else if (id == R.id.menu_reopen) tabs.reopen();
         else if (id == R.id.menu_bar_at_bottom) setAtBottom(!isAtBottom());
         else if (id == R.id.menu_settings) open("/settings");
         else if (id == R.id.menu_terms) open("/terms");

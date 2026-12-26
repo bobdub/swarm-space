@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Plus, Search } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { P2PStatusIndicator } from '@/components/P2PStatusIndicator';
 import { SiteLink, SiteResults } from '@/components/sites/SiteSearch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -41,6 +42,8 @@ export default function NewTab() {
 
   return (
     <main className="mx-auto w-full max-w-2xl space-y-6 px-4 pb-24 pt-2 sm:pt-4">
+      {/* This page has no app header. A running call's bar goes right below (CallBar). */}
+      <div className="fixed right-3 top-2 z-40 rounded-full border border-border bg-card/95"><P2PStatusIndicator showPeers /></div>
       <header className="space-y-3 text-center">
         <div className="flex flex-wrap items-center justify-center gap-3 sm:grid sm:grid-cols-[1fr_auto_1fr]">
           <h1 className="font-display text-2xl font-bold tracking-tight sm:col-start-2 sm:text-3xl"><Link to="/">Swarm Networking</Link></h1>

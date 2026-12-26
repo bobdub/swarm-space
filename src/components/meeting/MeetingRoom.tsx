@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ArrowLeft, MessageSquare, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Users, Video, VideoOff } from 'lucide-react';
 import { AvStage } from '@/components/av/AvStage';
 import { CallControl } from '@/components/av/CallControl';
 import { CopyLinkButton } from '@/components/av/CopyLinkButton';
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
-  AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
-} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
 import { useMeetingCall } from '@/hooks/useMeetingCall';
@@ -15,9 +12,10 @@ import type { UserMeta } from '@/lib/auth';
 import {
   hostLiftMute, hostMute, hostReadmit, hostRemove, hostSetAllowUnmute, type MeetingPerson,
 } from '@/lib/meeting/meetingModeration';
-import { meetingUrl, type MeetingAddress } from '@/lib/meeting/meetingRoom';
+import { meetingPath, meetingUrl, type MeetingAddress } from '@/lib/meeting/meetingRoom';
 import { HostStatus } from './MeetingEntry';
 import { MeetingChat, useMeetingMessages } from './MeetingChat';
+import { MeetingDock } from './MeetingDock';
 import { MeetingPeople, type HostControls, type MeetingMember } from './MeetingPeople';
 
 interface Props {
@@ -26,9 +24,9 @@ interface Props {
   title: string;
   isHost: boolean;
   startWithMic: boolean;
+  /** Another page is open: the call goes on in a small bar. */
+  away: boolean;
   onLeave: () => void;
-  /** After leaving, go back to the app. */
-  onExit: () => void;
 }
 
 export function MeetingRoom(props: Props) {
@@ -38,7 +36,7 @@ export function MeetingRoom(props: Props) {
 
 type Panel = 'chat' | 'people';
 
-function Room({ address, roomId, title, isHost, startWithMic, onLeave, onExit, user }: Props & { user: UserMeta }) {
+function Room({ address, roomId, title, isHost, startWithMic, away, onLeave, user }: Props & { user: UserMeta }) {
   const call = useMeetingCall(roomId, user, isHost, startWithMic);
   const { manager, people, list, userIdOf, sendChatLine } = call;
   const messages = useMeetingMessages(roomId);
@@ -46,7 +44,7 @@ function Room({ address, roomId, title, isHost, startWithMic, onLeave, onExit, u
 
   // Lines that arrived while the chat was out of sight.
   const [seen, setSeen] = useState(messages.length);
-  useEffect(() => { if (panel === 'chat') setSeen(messages.length); }, [panel, messages.length]);
+  useEffect(() => { if (panel === 'chat' && !away) setSeen(messages.length); }, [panel, away, messages.length]);
   const unread = Math.max(0, messages.length - seen);
 
   const heard = useRef(messages.length);
@@ -86,10 +84,14 @@ function Room({ address, roomId, title, isHost, startWithMic, onLeave, onExit, u
 
   const hostHere = isHost || people.some((p) => p.id === address.hostPeerId);
 
+  if (away) return <MeetingDock title={title} path={meetingPath(address)} call={call} onLeave={onLeave} />;
+
   return (
     <div className="fixed inset-0 z-20 flex h-[100dvh] flex-col bg-background">
       <header className="flex shrink-0 items-center gap-2 px-2 py-2">
-        <ExitButton onExit={() => { call.leave(); onExit(); }} />
+        <Button asChild variant="ghost" size="icon" className="shrink-0">
+          <Link to="/" aria-label="Back to the app" title="Back to the app"><ArrowLeft className="h-5 w-5" /></Link>
+        </Button>
         <h1 className="min-w-0 flex-1 truncate text-base font-semibold">{title}</h1>
         <CopyLinkButton url={meetingUrl(window.location.origin, address)} />
       </header>
@@ -164,28 +166,5 @@ function Room({ address, roomId, title, isHost, startWithMic, onLeave, onExit, u
         </Button>
       </footer>
     </div>
-  );
-}
-
-/** The app's menu is hidden in a room. Going back ends the call, so ask first. */
-function ExitButton({ onExit }: { onExit: () => void }) {
-  return (
-    <AlertDialog>
-      <AlertDialogTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Back to the app" title="Back to the app" className="shrink-0">
-          <ArrowLeft className="h-5 w-5" />
-        </Button>
-      </AlertDialogTrigger>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>Go back to the app?</AlertDialogTitle>
-          <AlertDialogDescription>You'll leave this meeting. You can join again with the same link.</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>Stay</AlertDialogCancel>
-          <AlertDialogAction onClick={onExit}>Leave meeting</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
   );
 }

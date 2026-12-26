@@ -18,6 +18,25 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
 - Typed pages go to the running app's router (a `swarm:open` event), not a fresh load,
   so peers and meetings stay connected (`browserWindow.cjs`).
 
+## Tabs, bookmarks, history and downloads
+
+- **Tabs** sit above the address bar, wherever it is. + and Ctrl/Cmd+T open `/new-tab` in one, Ctrl/Cmd+W closes it,
+  Ctrl/Cmd+Shift+T brings it back, Ctrl+Tab and Ctrl/Cmd+1 to 9 move between them. A middle or
+  Ctrl/Cmd click on a SWARM link opens it behind. The tabs are there again at the next start.
+- **One running page.** A second running page of SWARM gets no peers, because this browser's
+  peer id can be online only once. So tabs share one page: each is a place with a Back and Forward of its
+  own, and going to it moves the page there through the router (`src/tabs.cjs`), so peers stay
+  connected. As with Back, what was typed in a form and not sent is not kept.
+- **A meeting goes on by itself** in a small bar while other tabs are used ([meetings.md](meetings.md)).
+- **A Roleplay game ends when its page moves on**, so going to another tab asks first
+  (`isRoom` in `address.cjs`). Windows (Ctrl/Cmd+N) are separate running pages, as before.
+- **The panel** beside the page has bookmarks (Ctrl/Cmd+D, or the star), history (Ctrl+H, Cmd+Y on a
+  Mac) and downloads (Ctrl/Cmd+J). A download can be shown in its folder but not opened from here,
+  since it may be a program.
+- All of it stays on the computer (`src/library.cjs`: `bookmarks.json`, `history.json`,
+  `downloads.json` and `tabs.json` in the app's data folder) and no page can read it. The part of an address
+  after `#` is never kept, nor are sign-in, recovery and HotBox invitation pages, because those can carry keys.
+
 ## Always from this device
 
 The app never opens the hosted site. `connection.cjs` answers SWARM's address from the

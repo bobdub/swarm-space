@@ -31,6 +31,7 @@ import { PreJoinModal } from "@/components/streaming/PreJoinModal";
 import { FloatingLiveDock } from "@/components/streaming/FloatingLiveDock";
 import { LiveRoomVoiceHost } from "@/components/streaming/LiveRoomVoiceHost";
 import { BrainSyncHost } from "@/components/brain/BrainSyncHost";
+import { MeetingCallHost } from "@/components/meeting/MeetingCallHost";
 import { BrainInviteConnection } from "@/components/brain/BrainInviteConnection";
 import { ManualConnectionRunner } from "@/components/p2p/ManualConnectionRunner";
 import { PersistentAudioLayer } from "@/components/streaming/PersistentAudioLayer";
@@ -285,6 +286,7 @@ function AppContent() {
       <FloatingLiveDock />
       <LiveRoomVoiceHost />
       <BrainSyncHost />
+      <MeetingCallHost />
       <PersistentAudioLayer />
       <AvPriorityHost />
       <StreamNotificationBanner onJoin={handleJoinStream} />

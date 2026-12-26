@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Loader2, Mic, MicOff, UserX, Wifi, WifiOff } from 'lucide-react';
 import { TopNavigationBar } from '@/components/TopNavigationBar';
@@ -10,12 +10,12 @@ import { useAuthReady } from '@/hooks/useAuthReady';
 import { ensureGuestIdentity, isGuestUser, setGuestName } from '@/lib/preview/guestMode';
 import { brainDisplayName } from '@/lib/preview/guestAccess';
 import { getBrainInviteState, retryBrainInvite, subscribeBrainInvite } from '@/lib/p2p/brainInvite';
+import { startMeetingCall, useMeetingCallState } from '@/lib/meeting/meetingCall';
 import { clearMeetingStarted, wasMeetingJustStarted } from '@/lib/meeting/meetingStart';
 import {
   isRemovedFromMeeting, rememberRemovedHere, startHosting, useMeetingModeration, wasRemovedHere,
 } from '@/lib/meeting/meetingModeration';
 import { MEETING_LOBBY_PATH, meetingTitle, type MeetingAddress } from '@/lib/meeting/meetingRoom';
-import { MeetingRoom } from './MeetingRoom';
 
 /** A meeting link: the join screen first, then the room. */
 export function MeetingEntry({ address, roomId }: { address: MeetingAddress; roomId: string }) {
@@ -23,8 +23,10 @@ export function MeetingEntry({ address, roomId }: { address: MeetingAddress; roo
   const { user, isReady } = useAuthReady();
   const { getPeerId } = useP2PContext();
   const isHost = getPeerId() === address.hostPeerId;
-  const [entry, setEntry] = useState<{ mic: boolean } | null>(() => (wasMeetingJustStarted(roomId) ? { mic: false } : null));
+  const joined = useMeetingCallState()?.roomId === roomId;
+  // They were in it on this page, so the join screen says that they left.
   const [left, setLeft] = useState(false);
+  useEffect(() => { if (joined) setLeft(true); }, [joined]);
   const [guestFailed, setGuestFailed] = useState(false);
   const title = meetingTitle(address.name);
 
@@ -37,10 +39,16 @@ export function MeetingEntry({ address, roomId }: { address: MeetingAddress; roo
   }, []);
   useEffect(() => { if (needsGuest) openAsGuest(); }, [needsGuest, openAsGuest]);
 
-  // Leaving the page forgets the direct entry; coming back asks first.
-  useEffect(() => () => clearMeetingStarted(), []);
+  // Whoever started the room goes straight in, once; after that coming back asks first.
+  const justStarted = !!user && !joined && wasMeetingJustStarted(roomId);
+  useLayoutEffect(() => {
+    if (!justStarted) return;
+    clearMeetingStarted();
+    startMeetingCall(address, false);
+  }, [justStarted, address]);
 
-  useEffect(() => (isHost ? startHosting(roomId) : undefined), [isHost, roomId]);
+  // While the call runs, MeetingCallHost does this.
+  useEffect(() => (isHost && !joined ? startHosting(roomId) : undefined), [isHost, joined, roomId]);
 
   // The host's list wins as soon as one arrives; until then, what this browser remembers.
   const list = useMeetingModeration(roomId);
@@ -50,7 +58,6 @@ export function MeetingEntry({ address, roomId }: { address: MeetingAddress; roo
     : wasRemovedHere(roomId));
   useEffect(() => {
     if (!isHost && list.seq > 0) rememberRemovedHere(roomId, removed);
-    if (removed) setEntry(null);
   }, [isHost, list.seq, removed, roomId]);
 
   if (removed) {
@@ -82,19 +89,8 @@ export function MeetingEntry({ address, roomId }: { address: MeetingAddress; roo
     return <Screen title={title}><Loader2 aria-label="Opening the meeting" className="h-6 w-6 animate-spin text-primary" /></Screen>;
   }
 
-  if (entry) {
-    return (
-      <MeetingRoom
-        address={address}
-        roomId={roomId}
-        title={title}
-        isHost={isHost}
-        startWithMic={entry.mic}
-        onLeave={() => { clearMeetingStarted(); setEntry(null); setLeft(true); }}
-        onExit={() => navigate('/')}
-      />
-    );
-  }
+  // MeetingCallHost draws the room over this page.
+  if (joined || justStarted) return null;
 
   return (
     <JoinScreen
@@ -105,7 +101,7 @@ export function MeetingEntry({ address, roomId }: { address: MeetingAddress; roo
       guestName={isGuestUser(user) ? user.guestName ?? '' : ''}
       onJoin={(name, mic) => {
         if (isGuestUser(user) && !setGuestName(user.id, name)) return false;
-        setEntry({ mic });
+        startMeetingCall(address, mic);
         return true;
       }}
     />
