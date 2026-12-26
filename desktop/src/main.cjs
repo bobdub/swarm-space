@@ -3,10 +3,10 @@
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { app, BrowserWindow, Menu, session, shell } = require('electron')
+const { app, Menu, session, shell } = require('electron')
 const { APP_ORIGIN, isAppUrl, toAppUrl, isSystemLink, isAllowed } = require('./address.cjs')
 const { Connection } = require('./connection.cjs')
-const { SwarmWindow, windowOfPage } = require('./browserWindow.cjs')
+const { SwarmWindow, showAnyWindow, windowOfPage } = require('./browserWindow.cjs')
 const { appMenu } = require('./menus.cjs')
 const { SiteSandbox } = require('./siteSandbox.cjs')
 const { installScreenPicker } = require('./screenPicker/index.cjs')
@@ -102,11 +102,8 @@ async function start() {
   if (SMOKE_TEST) return smokeTest(connection)
 
   app.on('second-instance', (_event, argv) => {
-    const [window] = BrowserWindow.getAllWindows()
-    if (!window) return
-    if (window.isMinimized()) window.restore()
-    window.focus()
-    if (argv.includes(JUST_INSTALLED)) comeOut(window)
+    const window = showAnyWindow()
+    if (window && argv.includes(JUST_INSTALLED)) comeOut(window)
   })
   const { window } = openWindow()
   if (process.argv.includes(JUST_INSTALLED)) comeOut(window)

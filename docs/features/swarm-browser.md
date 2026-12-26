@@ -30,6 +30,15 @@ SHA-256. After each page load the app fetches that list and saves the release if
 newer. A copy counts only when every file matched. This matters: running an old build
 over newer data on the device could go wrong.
 
+## Sharing with the window closed
+
+**Keep sharing pinned sites when closed**, in the menu at the end of the toolbar, is off
+until chosen. With it, closing the last window hides it instead, and an icon by the clock
+opens it again or quits. Where the desktop has no such icons, starting Swarm Browser again
+brings the window back. The page is loaded afresh as it goes out of sight, which ends any
+call, so a closed window never leaves a microphone or camera on (`src/keepSharing.cjs`,
+`src/tray.cjs`).
+
 ## Safety
 
 - The page has no line to the computer: sandbox on, no Node, no preload. Only the

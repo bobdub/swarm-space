@@ -1,5 +1,13 @@
 ## MemoryGarden
 
+### December 26, 2026 — A door on an empty room
+Before tending: the caretaker looked for the helper's door and found a bare wall, because it
+only appeared once a room had something in it. This reflection was written while the work was
+under way, not before it.
+
+After tending: the door stands in every room, empty ones too, and the hallway says where to
+find it. A watcher now stays by it, so it can't quietly go missing again.
+
 ### December 26, 2026 — A key that melts
 Before tending: the caretaker asked for a door that lets one helper into one room, for as
 long as the caretaker says and no longer. This reflection was written while the work was
@@ -2359,6 +2367,11 @@ After tending: the door steps in front of the curtain once, and the builder stay
 Before tending: the caretaker sent a helper through two garden gates at once, and the second gate stayed shut because both guests gave one name. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: a guest whose name is taken gives another at the gate, and a friend who stumbles and comes back is met at once, not after the old shadow fades. Boundary, stated plainly: the stumble was seen on one real device; the cause was read from the code and mended there.
+
+## December 26, 2026 — What the garden keeps and what it turns away
+Before tending: the caretaker asked for flowers that stay when their gardener is away, and a gate that can be shut. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a neighbour can now hold on to a page and hand it to others, and can turn a page or its author away without telling anyone. Boundary, stated plainly: devices in a test passed the pages along; no real garden has yet gone a night without its gardener.
 
 ## December 26, 2026 — A window beside the workbench
 Before tending: a page was signed and sent, and its maker still had to walk round the house to see it. The search stood in a back room. This reflection was written during the work, not before it. No field measurement was taken.

@@ -48,7 +48,7 @@ let retired: Set<string>;
 /** One device with its own database, signed in as `who`. The same name again is that device after a reload. */
 async function device(net: Net, name: string, who: Member | null) {
   vi.resetModules();
-  vi.doMock('@/lib/blockchain/network', () => ({ networkScoped: (key: string) => (key === 'swarm-sites' ? `${key}:${name}` : key) }));
+  vi.doMock('@/lib/blockchain/network', () => ({ networkScoped: (key: string) => (['swarm-sites', 'swarm-site-blocks'].includes(key) ? `${key}:${name}` : key) }));
   const session = { user: who, unlocked: true };
   vi.doMock('@/lib/auth', () => ({ getCurrentUser: () => session.user }));
   vi.doMock('@/lib/p2p/contentLifecycle', () => ({ isAccountRetired: async (id: string) => retired.has(id), onAccountRetired: () => () => {} }));
@@ -70,7 +70,7 @@ async function device(net: Net, name: string, who: Member | null) {
 
 const page = (title: string, html = `<h1>${title}</h1>`): SiteContent => ({ title, html, css: '', js: '' });
 
-beforeEach(() => { retired = new Set(); vi.stubGlobal('indexedDB', new IDBFactory()); vi.stubGlobal('BroadcastChannel', undefined); });
+beforeEach(() => { retired = new Set(); localStorage.clear(); vi.stubGlobal('indexedDB', new IDBFactory()); vi.stubGlobal('BroadcastChannel', undefined); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const settled = (check: () => unknown | Promise<unknown>) => vi.waitFor(async () => { expect(await check()).toBeTruthy(); }, { timeout: 5000, interval: 5 });
@@ -79,6 +79,17 @@ const publish = async (d: Awaited<ReturnType<typeof device>>, address: string, c
   if (!result.ok) throw new Error(result.message);
   return result.site;
 };
+
+/** Devices of one name are then tabs of one browser. */
+function connectTabs() {
+  const tabs = new Set<{ onmessage: ((event: { data: unknown }) => void) | null; name: string }>();
+  vi.stubGlobal('BroadcastChannel', class {
+    onmessage: ((event: { data: unknown }) => void) | null = null;
+    constructor(readonly name: string) { tabs.add(this); }
+    postMessage(data: unknown) { for (const tab of tabs) if (tab !== this && tab.name === this.name) setTimeout(() => tab.onmessage?.({ data }), 0); }
+    close() { tabs.delete(this); }
+  });
+}
 
 describe('signed sites on the mesh', () => {
   it('reach connected peers and latecomers, and stay readable once everyone has gone', async () => {
@@ -149,13 +160,7 @@ describe('signed sites on the mesh', () => {
   });
 
   it('tell the other tabs of the same browser who holds a page', async () => {
-    const tabs = new Set<{ onmessage: ((event: { data: unknown }) => void) | null; name: string }>();
-    vi.stubGlobal('BroadcastChannel', class {
-      onmessage: ((event: { data: unknown }) => void) | null = null;
-      constructor(readonly name: string) { tabs.add(this); }
-      postMessage(data: unknown) { for (const tab of tabs) if (tab !== this && tab.name === this.name) setTimeout(() => tab.onmessage?.({ data }), 0); }
-      close() { tabs.delete(this); }
-    });
+    connectTabs();
     // The devices here are one browser's tabs to each other, but only these two share a database.
     const net = new Net();
     const editor = await device(net, 'alice', await member('alice'));
@@ -377,6 +382,124 @@ describe('signed sites on the mesh', () => {
     }
     await settled(async () => !(await bob.getSite('old')));
     expect(await bob.loadSite('old')).toMatchObject({ status: 'ok', offline: false, site: { content: page('old', text) } });
+  });
+
+  it('keep a pinned site past the budget, bring it up to date, and give it to others', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const bob = await device(net, 'bob', null);
+    bob.storeLimits.passingBytes = 300;
+    net.link('alice', 'bob');
+    const text = 'x'.repeat(200);
+    const { address } = await publish(alice, 'pinned', page('Pinned', text));
+    await settled(() => bob.getSite(address));
+    expect(await bob.pinSite(address)).toBe(true);
+    for (const name of ['one', 'two']) {
+      await publish(alice, name, page(name, text));
+      await settled(() => bob.getSite(name));
+    }
+    expect((await bob.listPinned()).map((s) => [s.address, s.pinned])).toEqual([[address, true]]);
+    await publish(alice, 'pinned', page('Pinned again', text));
+    await settled(async () => (await bob.getSite(address))?.version === 2);
+
+    // Its author has gone: a newcomer gets it from the one who pinned it.
+    net.unlink('alice', 'bob');
+    const carol = await device(net, 'carol', null);
+    net.link('bob', 'carol');
+    expect(await carol.loadSite(address)).toMatchObject({ status: 'ok', site: { version: 2 } });
+
+    // Taking a site down still counts, and a pin comes back with the site.
+    net.link('alice', 'bob');
+    await alice.removeSite('pinned');
+    await settled(async () => !(await bob.listPinned()).length);
+    expect(await bob.pinSite(address)).toBe(false);
+    await publish(alice, 'pinned', page('Back', text));
+    await settled(async () => (await bob.listPinned()).length === 1);
+    await bob.unpinSite(address);
+    expect(await bob.listPinned()).toEqual([]);
+  });
+
+  it('fetch a page that had been let go of as soon as it is pinned', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const bob = await device(net, 'bob', null);
+    bob.storeLimits.passingBytes = 10;
+    net.link('alice', 'bob');
+    const { address } = await publish(alice, 'garden', page('Garden'));
+    await settled(() => net.sent.some((m) => m.msg.kind === 'part'));
+    await settled(async () => bob.headOf(address) && !(await bob.wantedPages()).length);
+    expect(await bob.getSite(address)).toBeNull();
+    await bob.pinSite(address);
+    await settled(() => bob.getSite(address));
+  });
+
+  it('neither keep, take, show nor pass on what is blocked, until the block is lifted', async () => {
+    const net = new Net();
+    const [alice, dave] = [await device(net, 'alice', await member('alice')), await device(net, 'dave', await member('dave'))];
+    const bob = await device(net, 'bob', await member('bob'));
+    net.link('alice', 'bob');
+    net.link('dave', 'bob');
+    const garden = await publish(alice, 'garden', page('Garden'));
+    const other = await publish(alice, 'other', page('Other'));
+    const daves = await publish(dave, 'cave', page('Cave'));
+    for (const { address } of [garden, other, daves]) await settled(() => bob.getSite(address));
+    const known = async () => (await bob.listKnownSites()).map((s) => s.address).sort();
+
+    await bob.pinSite(garden.address);
+    expect(await bob.blockSite(garden, 'Garden')).toEqual({ ok: true });
+    expect(await bob.blockAuthor(daves, 'dave')).toEqual({ ok: true });
+    expect(await known()).toEqual([other.address]);
+    expect(await bob.pageBytes(garden.address, garden.head.hash)).toBeNull();
+    expect(await bob.loadSite(garden.address)).toEqual({ status: 'blocked', by: 'site' });
+    expect(await bob.loadSite(daves.address)).toEqual({ status: 'blocked', by: 'author' });
+
+    // New versions, new sites of a blocked author, and a newcomer asking for them.
+    await publish(alice, 'garden', page('Garden two'));
+    await publish(dave, 'second', page('Second'));
+    const carol = await device(net, 'carol', null);
+    net.link('bob', 'carol');
+    await settled(() => carol.getSite(other.address));
+    expect(await carol.loadSite(garden.address)).toEqual({ status: 'missing' });
+    expect(await known()).toEqual([other.address]);
+
+    // It holds after a reload, and what is lifted comes back from whoever has it.
+    const later = await device(net, 'bob', bob.session.user);
+    expect((await later.listKnownSites()).map((s) => s.address)).toEqual([other.address]);
+    later.unblock(daves.authorId);
+    await settled(async () => (await later.listKnownSites()).length === 3);
+    expect(await later.loadSite(garden.address)).toEqual({ status: 'blocked', by: 'site' });
+    expect(await later.blockAuthor({ name: 'mine', authorId: bob.session.user!.id }, 'me')).toMatchObject({ ok: false });
+  });
+
+  it('come back when a block is lifted, or a pin set, in a tab without peers', async () => {
+    connectTabs();
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const connected = await device(net, 'bob', null);
+    connected.storeLimits.passingBytes = 10;
+    net.link('alice', 'bob');
+    const { address, authorId } = await publish(alice, 'garden', page('Garden'));
+    await settled(() => connected.headOf(address));
+    const other = await device(new Net(), 'bob', null);
+    await other.blockAuthor({ name: 'garden', authorId }, 'alice');
+    await settled(() => !connected.headOf(address));
+    other.unblock(authorId);
+    await settled(() => connected.headOf(address) && other.headOf(address));
+    await settled(async () => !(await connected.wantedPages()).length);
+    expect(await connected.getSite(address)).toBeNull();
+    await other.pinSite(address);
+    await settled(() => other.getSite(address));
+  });
+
+  it('lift a block on an author who then publishes from this very device', async () => {
+    const net = new Net();
+    const alice = await member('alice');
+    const shared = await device(net, 'shared', null);
+    await shared.blockAuthor({ name: 'any', authorId: alice.id }, 'alice');
+    shared.session.user = alice;
+    const { address } = await publish(shared, 'garden', page('Garden'));
+    const later = await device(net, 'shared', null);
+    expect(await later.getSite(address)).not.toBeNull();
   });
 
   it('keep the record of a removal when many other sites come in', async () => {

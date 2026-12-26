@@ -6,8 +6,9 @@
  * online has it, the older page can still be read. A record is checked here
  * before it is kept, whoever hands it over.
  *
- * Copies of the member's own sites and of sites they opened stay. Copies held
- * only to pass on share a budget, oldest out first.
+ * Copies of the member's own sites, and of sites they opened or pinned, stay.
+ * Copies held only to pass on share a budget, oldest out first. Nothing that is
+ * blocked here (`siteBlocks`) is kept at all.
  */
 import { getCurrentUser } from '@/lib/auth';
 import { networkScoped } from '@/lib/blockchain/network';
@@ -16,6 +17,7 @@ import { stableText } from '@/lib/p2p/identityProof';
 import { isGuestUser } from '@/lib/preview/guestAccess';
 import { networkNow } from '@/lib/time/networkClock';
 import { siteAddressProblem, siteContentProblem, normalizeSiteAddress, siteBytes, SITE_MAX_BYTES, type SiteContent } from './siteDocument';
+import { addBlock, blockOn, removeBlock } from './siteBlocks';
 import {
   contentText,
   hashBytes,
@@ -48,10 +50,15 @@ export interface SwarmSite {
 }
 
 /** A site this device knows of, whether or not it holds the page. */
-export type SiteListing = Omit<SwarmSite, 'content' | 'head'> & { title: string };
+export type SiteListing = Omit<SwarmSite, 'content' | 'head'> & {
+  title: string;
+  /** The member asked this device to keep it and share it. */
+  pinned?: true;
+};
 
 export type PublishFailure = 'taken' | 'signed-out' | 'invalid' | 'too-large' | 'failed';
 export type PublishResult = { ok: true; site: SwarmSite } | { ok: false; reason: PublishFailure; message: string };
+export type BlockResult = { ok: true } | { ok: false; message: string };
 export type RemoveResult = { ok: true } | { ok: false; reason: 'signed-out' | 'not-yours' | 'failed'; message: string };
 
 interface Row {
@@ -62,10 +69,14 @@ interface Row {
   copy?: SiteHead;
   /** When the member first opened it. */
   openedAt?: number;
+  /** When the member pinned it: kept, brought up to date and shared until they unpin it. */
+  pinnedAt?: number;
   /** A page let go of to save room: not fetched again until somebody opens it. */
   dropped?: string;
 }
 
+/** Told to other tabs in place of an address, which always has a `~`. */
+const BLOCKS = 'blocks';
 const DB_NAME = networkScoped('swarm-sites');
 const ROWS = 'rows';
 const PAGES = 'pages';
@@ -80,6 +91,7 @@ const listeners = new Set<() => void>();
 let hydration: Promise<void> | null = null;
 let watchingRetired: (() => void) | null = null;
 let gossip: ((head: SiteHead) => void) | null = null;
+let askPeers: (() => void) | null = null;
 let tabs: BroadcastChannel | null = null;
 let queue: Promise<unknown> = Promise.resolve();
 
@@ -145,6 +157,8 @@ export function hydrateSites(): Promise<void> {
     for (const authorId of new Set([...rows.values()].map((row) => row.head.authorId))) {
       if (await isAccountRetired(authorId)) await dropAuthor(authorId);
     }
+    // Blocked while another tab could not finish letting go of it.
+    await dropBlocked();
     if (typeof BroadcastChannel !== 'undefined') {
       tabs = new BroadcastChannel(DB_NAME);
       tabs.onmessage = (event: MessageEvent<string>) => { void reload(event.data).catch(() => { /* read again next time */ }); };
@@ -153,12 +167,22 @@ export function hydrateSites(): Promise<void> {
   return hydration;
 }
 
-/** Another tab changed this site. */
+/** Another tab changed this site, or the list of blocks. Its tab may have no peers of its own, so this one asks for it. */
 async function reload(address: string): Promise<void> {
+  if (address === BLOCKS) {
+    // A save under way here may have put back what the other tab let go of.
+    await inTurn(dropBlocked);
+    askPeers?.();
+    notify();
+    return;
+  }
   const row = await read<Row | undefined>(ROWS, (s) => s.get(address));
+  // Only the tab that is connected can fetch what was just pinned in another.
+  const wanted = row?.pinnedAt !== undefined && rows.get(address)?.pinnedAt === undefined;
   if (row) rows.set(address, row);
   else rows.delete(address);
   notify();
+  if (wanted && lacksPage(address)) askPeers?.();
 }
 
 async function drop(address: string): Promise<void> {
@@ -174,13 +198,17 @@ async function dropAuthor(authorId: string): Promise<void> {
   for (const row of [...rows.values()]) if (row.head.authorId === authorId) await drop(row.address);
 }
 
+async function dropBlocked(): Promise<void> {
+  for (const row of [...rows.values()]) if (blockOn(row.head)) await drop(row.address);
+}
+
 // ── Reading ──────────────────────────────────────────────────────────────
 
 const myId = (): string | undefined => getCurrentUser()?.id;
 
-const isKept = (row: Row): boolean => row.openedAt !== undefined || row.head.authorId === myId();
+const isKept = (row: Row): boolean => row.openedAt !== undefined || row.pinnedAt !== undefined || row.head.authorId === myId();
 
-const listing = ({ address, head }: Row): SiteListing => ({
+const listing = ({ address, head, pinnedAt }: Row): SiteListing => ({
   address,
   name: head.name,
   authorId: head.authorId,
@@ -188,6 +216,7 @@ const listing = ({ address, head }: Row): SiteListing => ({
   title: head.title,
   version: head.version,
   updatedAt: signedAtOf(head),
+  ...(pinnedAt !== undefined && { pinned: true as const }),
 });
 
 /** Every live site known under a typed address: one at most for a full address, any number for a short name. */
@@ -243,6 +272,17 @@ export async function listMySites(): Promise<SwarmSite[]> {
   return sites.filter((site): site is SwarmSite => site !== null).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
+/** Every live site pinned on this device, whether or not its page has arrived. Last pinned first. */
+export async function listPinned(): Promise<SiteListing[]> {
+  await hydrateSites();
+  return [...rows.values()]
+    .filter((row) => row.pinnedAt !== undefined && !row.head.removed)
+    .sort((a, b) => b.pinnedAt! - a.pinnedAt!)
+    .map(listing);
+}
+
+export const isPinned = (address: string): boolean => rows.get(address)?.pinnedAt !== undefined;
+
 /** Sites by others that the member has opened, whose pages stay on this device. Newest first. */
 export async function listSites(): Promise<SwarmSite[]> {
   await hydrateSites();
@@ -263,6 +303,60 @@ export function markOpened(address: string): Promise<void> {
     const row = rows.get(address);
     if (row && row.openedAt === undefined) await saveRow({ ...row, openedAt: networkNow() });
   });
+}
+
+// ── Pinning and blocking ─────────────────────────────────────────────────
+
+/** Keep this site here, follow its new versions and give it to whoever asks. False when it isn't known here. */
+export async function pinSite(address: string): Promise<boolean> {
+  const pinned = await inTurn(async () => {
+    const row = rows.get(address);
+    if (!row || row.head.removed) return false;
+    if (row.pinnedAt === undefined) await saveRow({ ...row, pinnedAt: networkNow(), dropped: undefined });
+    return true;
+  });
+  if (pinned && lacksPage(address)) askPeers?.();
+  return pinned;
+}
+
+export function unpinSite(address: string): Promise<void> {
+  return inTurn(async () => {
+    const row = rows.get(address);
+    if (!row || row.pinnedAt === undefined) return;
+    await saveRow({ ...row, pinnedAt: undefined });
+    await trimPassing();
+  });
+}
+
+/**
+ * Let go of a site, or of everything by its author, and take nothing of it from
+ * peers again. The block is written first: whatever arrives meanwhile is refused.
+ */
+async function block(kind: 'site' | 'author', site: { name: string; authorId: string }, label: string): Promise<BlockResult> {
+  if (site.authorId === myId()) return { ok: false, message: 'You can’t block your own sites.' };
+  try {
+    addBlock({ kind, id: kind === 'site' ? siteAddress(site) : site.authorId, label, at: Date.now() });
+    await inTurn(dropBlocked);
+    changed(BLOCKS);
+    return { ok: true };
+  } catch (err) {
+    console.warn('[sites] block failed', err);
+    return { ok: false, message: 'The block could not be saved on this device.' };
+  }
+}
+
+export const blockSite = (site: { name: string; authorId: string }, label: string) => block('site', site, label);
+export const blockAuthor = (site: { name: string; authorId: string }, label: string) => block('author', site, label);
+
+/** Lift a block by its id. What it kept out comes back from peers that have it. */
+export function unblock(id: string): BlockResult {
+  try { removeBlock(id); } catch (err) {
+    console.warn('[sites] unblock failed', err);
+    return { ok: false, message: 'The change could not be saved on this device.' };
+  }
+  changed(BLOCKS);
+  askPeers?.();
+  return { ok: true };
 }
 
 // ── Publishing ───────────────────────────────────────────────────────────
@@ -319,6 +413,8 @@ export async function publishSite({ address, content }: { address: string; conte
       if (!signed) return fail('signed-out', LOCKED);
       const next: Row = { ...row, address: full, head: signed, copy: signed, heldAt: networkNow(), dropped: undefined };
       await saveRow(next, page);
+      // Blocked here before its author signed in on this device: their own site would go with the next start.
+      if (blockOn(signed)) for (const id of [user.id, full]) removeBlock(id);
       gossip?.(signed);
       const { title: _title, ...shown } = listing(next);
       return { ok: true as const, site: { ...shown, content: page, head: signed } };
@@ -363,7 +459,8 @@ async function saveRow(row: Row, content?: SiteContent): Promise<void> {
 }
 
 async function saveRemoved(address: string, head: SiteHead): Promise<void> {
-  const row: Row = { address, head, heldAt: networkNow() };
+  // A pin outlives the removal, in case the author puts the site back up.
+  const row: Row = { address, head, heldAt: networkNow(), pinnedAt: rows.get(address)?.pinnedAt };
   await write((rowStore, pages) => { rowStore.put(row); pages.delete(address); });
   rows.set(address, row);
   changed(address);
@@ -374,13 +471,16 @@ const namesOf = (authorId: string, live = false): number =>
 
 // ── For the sync layer ───────────────────────────────────────────────────
 
-/** Called with every version published or removed here. */
-export function attachSiteGossip(fn: (head: SiteHead) => void): void { gossip = fn; }
+/** `tell` hears of every version published or removed here; `ask` is called when peers may have something this device now wants. */
+export function attachSiteGossip(tell: (head: SiteHead) => void, ask: () => void): void {
+  gossip = tell;
+  askPeers = ask;
+}
 
 /** Settle a record a peer sent: `new` when it replaced what was here, `held` when it was here already. */
 export async function acceptHead(raw: unknown): Promise<{ head: SiteHead; result: 'new' | 'held' } | null> {
   const head = readHead(raw);
-  if (!head) return null;
+  if (!head || blockOn(head)) return null;
   const address = siteAddress(head);
   await hydrateSites();
   const same = (held: SiteHead | undefined) => !!held && stableText(held) === stableText(head);
@@ -388,6 +488,7 @@ export async function acceptHead(raw: unknown): Promise<{ head: SiteHead; result
   if (!supersedes(head, rows.get(address)?.head)) return null;
   if (!(await verifyHead(head, networkNow())) || (await isAccountRetired(head.authorId))) return null;
   return inTurn(async () => {
+    if (blockOn(head)) return null;
     const row = rows.get(address);
     if (same(row?.head)) return { head, result: 'held' as const };
     if (!supersedes(head, row?.head)) return null;
@@ -408,7 +509,7 @@ function withinShare(head: SiteHead): boolean {
   return !!head.removed || namesOf(head.authorId, true) < MAX_SITES_PER_AUTHOR;
 }
 
-/** Past its limit, each kind of record loses the oldest that nobody here made or opened. */
+/** Past its limit, each kind of record loses the oldest that nobody here made, opened or pinned. */
 async function trimRecords(): Promise<void> {
   for (const kind of ['live', 'removed'] as const) {
     const limit = storeLimits[kind];
@@ -435,7 +536,7 @@ export async function acceptPage(address: string, bytes: Uint8Array): Promise<bo
   });
 }
 
-/** Lets go of the oldest pages that nobody here opened once they pass their budget. */
+/** Lets go of the oldest pages that nobody here opened or pinned once they pass their budget. */
 async function trimPassing(): Promise<void> {
   const passing = [...rows.values()].filter((row) => row.copy && !isKept(row)).sort((a, b) => a.heldAt - b.heldAt);
   let total = passing.reduce((sum, row) => sum + (row.copy?.size ?? 0), 0);
