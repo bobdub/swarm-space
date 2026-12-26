@@ -309,7 +309,7 @@ public class AppTest {
     /** What the page falls back on when no signaling server on the internet answers (desktop/test/nearby.test.cjs has the rest). */
     @Test
     public void thePageMeetsANearbyDevice() throws Exception {
-        useCopy();
+        untilOpen();
         // Another device, as far as this one can tell: a server and a network side of its own.
         NearbyServer other = new NearbyServer(Address.APP_ORIGIN, (on) -> {}, NearbyNetwork.PORT);
         try {
@@ -558,7 +558,7 @@ public class AppTest {
     /** As when a member follows links from site to site: closing one must not take the next with it. */
     @Test
     public void aSiteOpenedStraightAfterAnotherStays() throws Exception {
-        useCopy();
+        untilOpen();
         // Each opens the moment the one before it has closed, which is sooner than Android clears that one away.
         js("window.sitesClosed = 0; const next = () => Capacitor.Plugins.SwarmSites.open({ title: 'Site ' + window.sitesClosed, html: '<h1>Site</h1>' }).then(() => { if (++window.sitesClosed < 4) next(); }); next(); 0");
         for (int site = 0; site < 4; site++) {
