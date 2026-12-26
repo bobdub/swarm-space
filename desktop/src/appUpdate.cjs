@@ -82,8 +82,12 @@ const TAKE_ITS_PLACE = `
   if ($env:SWARM_OPEN) { Start-Process -FilePath $own }`
 
 function replaceLater(file, { open, target }) {
-  const shell = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32\\WindowsPowerShell\\v1.0\\powershell.exe')
-  return spawn(shell, ['-NoProfile', '-NonInteractive', '-Command', TAKE_ITS_PLACE], {
+  const system = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32')
+  // PowerShell ends at once, without an error, when it is itself started detached. Through cmd it runs.
+  return spawn(path.join(system, 'cmd.exe'), [
+    '/d', '/c', path.join(system, 'WindowsPowerShell\\v1.0\\powershell.exe'),
+    '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', Buffer.from(TAKE_ITS_PLACE, 'utf16le').toString('base64')
+  ], {
     cwd: os.tmpdir(),
     detached: true,
     windowsHide: true,
