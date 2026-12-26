@@ -1,6 +1,6 @@
 # Installs Swarm Browser on Windows as a person does: with other windows open,
 # by pressing the installer's button. Afterwards SWARM must be the window in front.
-param([Parameter(Mandatory)][string]$Installer, [string]$Pictures = '')
+param([Parameter(Mandatory)][string]$Installer, [string]$Pictures = '', [switch]$Away, [switch]$Plain, [switch]$Running)
 $ErrorActionPreference = 'Stop'
 
 Add-Type -Namespace Win -Name Api -MemberDefinition @'
@@ -53,12 +53,20 @@ Wait-Window $other
 [Win.Api]::ShowWindow($other.MainWindowHandle, 3) | Out-Null # maximized
 Bring-Forward $other
 
-$setup = Start-Process -FilePath (Resolve-Path $Installer) -PassThru
+if ($Running) { Start-Process "$env:LOCALAPPDATA\Programs\Swarm Browser\Swarm Browser.exe"; Start-Sleep 8; Bring-Forward $other }
+if ($Plain) {
+  runas /trustlevel:0x20000 "$(Resolve-Path $Installer)"
+  for ($i = 0; $i -lt 30 -and -not $setup; $i++) { Start-Sleep 1; $setup = Get-Process Swarm-Browser-Setup -ErrorAction SilentlyContinue | Select-Object -First 1 }
+} else {
+  $setup = Start-Process -FilePath (Resolve-Path $Installer) -PassThru
+}
 Wait-Window $setup
 Start-Sleep 2
 Bring-Forward $setup
 Picture 'installer'
 Press 0x0D # Enter presses Install
+if ($Running) { Start-Sleep 5; Picture 'running'; Press 0x0D }
+if ($Away) { Start-Sleep 2; Bring-Forward $other; Press 0x41 }
 
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $last = ''

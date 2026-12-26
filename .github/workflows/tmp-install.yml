@@ -11,9 +11,12 @@ jobs:
       - shell: pwsh
         run: |
           curl.exe -sL -o Swarm-Browser-Setup.exe https://github.com/bobdub/swarm-space/releases/download/swarm-browser/Swarm-Browser-Setup.exe
-          foreach ($n in 'fresh', 'again') {
+          $kinds = [ordered]@{ away = @{ Away = $true }; plain = @{ Plain = $true }; plainaway = @{ Plain = $true; Away = $true }; running = @{ Running = $true } }
+          foreach ($n in $kinds.Keys) {
             Write-Host "== $n"
-            try { ./desktop/scripts/install-by-hand.ps1 -Installer Swarm-Browser-Setup.exe -Pictures "pics-$n" } catch { Write-Host "FAILED: $_ $($_.ScriptStackTrace)" }
+            $how = $kinds[$n]
+            try { ./desktop/scripts/install-by-hand.ps1 -Installer Swarm-Browser-Setup.exe -Pictures "pics-$n" @how } catch { Write-Host "FAILED: $_ $($_.ScriptStackTrace)" }
+            Get-Process Swarm*, notepad -ErrorAction SilentlyContinue | Stop-Process -Force
             Start-Sleep 3
           }
       - uses: actions/upload-artifact@v4
