@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { settle } from '@/test/settle';
-import { IDBFactory } from 'fake-indexeddb';
+import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 
 vi.mock('@/lib/credits', () => ({ awardGenesisCredits: vi.fn(async () => undefined) }));
 
@@ -184,6 +184,34 @@ describe.each([['SWARM', 'me'], ['', 'me@DEV']])('a session on chain "%s"', (cha
       expect(app.getCurrentUser()?.id).toBe('mike');
       expectNoGuest(app);
     }
+  });
+
+  it('keeps the quick entry when localStorage is full, by dropping the spare chain snapshot', async () => {
+    const scoped = (name: string) => name + key.slice(2);
+    let app = await load(chain);
+    await save(app, 'mike');
+    localStorage.setItem(scoped('__swarm_chain_snapshot'), 'newest');
+    localStorage.setItem(scoped('__swarm_chain_snapshot_prev'), 'spare');
+    const set = Storage.prototype.setItem;
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k, v) {
+      if (localStorage.getItem(scoped('__swarm_chain_snapshot_prev'))) throw new DOMException('full', 'QuotaExceededError');
+      set.call(this, k, v);
+    });
+    app = await load(chain);
+    await app.ensureSessionRestore();
+    expect(app.getCurrentUser()?.id).toBe('mike');
+    expect(localStorage.getItem(scoped('__swarm_chain_snapshot'))).toBe('newest');
+  });
+
+  it('finds the last active account without reading every person it knows', async () => {
+    let app = await load(chain);
+    await save(app, 'mike', 'anna');
+    await app.restoreLocalAccount('mike');
+    localStorage.removeItem(key);
+    app = await load(chain);
+    const readAll = vi.spyOn(IDBObjectStore.prototype, 'getAll');
+    expect((await app.ensureSessionRestore()).user?.id).toBe('mike');
+    expect(readAll).not.toHaveBeenCalled();
   });
 
   it('does not write a deleted account back over a guest', async () => {

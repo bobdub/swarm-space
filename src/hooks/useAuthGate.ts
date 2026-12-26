@@ -11,7 +11,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 
 export function useAuthGate() {
-  const { user } = useAuth();
+  const { user, isLoading } = useAuth();
   const navigate = useNavigate();
 
   const requireAuth = useCallback(
@@ -19,6 +19,11 @@ export function useAuthGate() {
       if (user) {
         callback?.();
         return true;
+      }
+
+      if (isLoading) {
+        toast("Your account is still opening. Try again in a moment.");
+        return false;
       }
 
       toast("Create an account to " + action, {
@@ -29,7 +34,7 @@ export function useAuthGate() {
       });
       return false;
     },
-    [user, navigate]
+    [user, isLoading, navigate]
   );
 
   const isLocked = !user;

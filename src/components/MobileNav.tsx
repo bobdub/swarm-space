@@ -28,7 +28,7 @@ export function MobileNav() {
   const [open, setOpen] = useState(false);
   const [appWindow, setAppWindow] = useState<AppWindow | null>(null);
   const location = useLocation();
-  const { user } = useAuth();
+  const { user, isLoading } = useAuth();
   const guest = isGuestUser(user);
 
   const closeAppWindow = (next: boolean) => { if (!next) setAppWindow(null); };
@@ -63,10 +63,10 @@ export function MobileNav() {
             />
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-foreground">
-                {(guest ? user.guestName : undefined) || user?.displayName || user?.username || "Guest"}
+                {(guest ? user.guestName : undefined) || user?.displayName || user?.username || (isLoading ? "Opening your account…" : "Guest")}
               </p>
               <p className="truncate text-xs text-foreground/60">
-                {user ? `@${user.username}` : "Not signed in"}
+                {user ? `@${user.username}` : isLoading ? "One moment" : "Not signed in"}
               </p>
               {guest && (
                 <p className="truncate text-xs font-medium text-primary">

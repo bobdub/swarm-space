@@ -166,10 +166,10 @@ function wireGlobalListeners(): void {
     if (e.key === networkScoped("me") || e.key === networkScoped("session-signed-out")) syncFromStorage();
   });
 
-  // The local database finished an upgrade / became reachable again — if we
-  // never resolved the session, try once more immediately.
+  // The local database became reachable after a failed attempt: try again at
+  // once. An attempt still running is waiting for this same database.
   window.addEventListener("db-upgrade-resolved", () => {
-    if (snapshot.status === "unknown") {
+    if (snapshot.status === "unknown" && snapshot.storageUnavailable) {
       if (retryTimer) {
         clearTimeout(retryTimer);
         retryTimer = null;
