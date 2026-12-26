@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
+import { settle } from '@/test/settle';
 import { AccountSkinProtocol } from '../accountSkin';
 import { namespaceIdentity } from '@/lib/uqrc/namespaceIdentity';
 
 const WALLET = '0x2222222222222222222222222222222222222222';
 const OTHER = '0x3333333333333333333333333333333333333333';
-const flush = () => new Promise(r => setTimeout(r, 20));
 const bind = (b: Record<string, unknown>) => ({ type: 'account-bind' as const, bindings: [b] as never, timestamp: Date.now() });
 
 describe('relayed identity anchors', () => {
@@ -12,12 +12,12 @@ describe('relayed identity anchors', () => {
     const skin = new AccountSkinProtocol('self', vi.fn(), vi.fn());
     const real = await namespaceIdentity('victim', WALLET);
     skin.handleMessage('relay', bind({ userId: 'victim', peerId: 'p1', username: 'Mike', walletAddress: WALLET, namespaceId: 'f'.repeat(64), discriminator: 'ffffffff', boundAt: Date.now(), ttl: 3 }));
-    await flush();
+    await settle();
     expect(skin.resolve('victim')).toMatchObject({ walletAddress: WALLET });
     expect(skin.resolve('victim')?.discriminator).toBeUndefined();
 
     skin.handleMessage('relay', bind({ userId: 'victim', peerId: 'p1', username: 'Mike', walletAddress: WALLET, ...real, boundAt: Date.now() + 1, ttl: 3 }));
-    await flush();
+    await settle();
     expect(skin.resolve('victim')).toMatchObject(real);
   });
 
@@ -25,7 +25,7 @@ describe('relayed identity anchors', () => {
     const skin = new AccountSkinProtocol('self', vi.fn(), vi.fn());
     const victim = await namespaceIdentity('victim', WALLET);
     skin.handleMessage('relay', bind({ userId: 'impostor', peerId: 'p2', username: 'Mike', walletAddress: WALLET, ...victim, boundAt: Date.now(), ttl: 3 }));
-    await flush();
+    await settle();
     expect(skin.resolve('impostor')?.discriminator).toBeUndefined();
   });
 

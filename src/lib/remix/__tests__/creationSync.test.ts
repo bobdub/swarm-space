@@ -2,6 +2,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { compositionToMolecule } from '@/lib/remix/labMaterials';
 import { pictureFromStrokes } from '@/lib/world/labPicture';
+import { settle } from '@/test/settle';
 
 const PROJECT = { id: 'p1', owner: 'alice', members: ['alice', 'bob'] };
 
@@ -53,12 +54,6 @@ async function device(net: Net, user: string) {
   return { sync, ...mints, ...tools, ...lab, ...forge, ...catalog, ask };
 }
 
-/**
- * Lets every message on its way arrive and be answered. Counted in turns of
- * the event loop, not one 60 ms wait, which a busy machine can use up on the
- * first message with the answer still to come.
- */
-const settle = async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 2)); };
 const mol = (name: string) => compositionToMolecule({ wood: 4, stone: 2 }, name)!;
 const picture = pictureFromStrokes([{ color: '#112233', points: [{ x: 0, y: 0, pressure: 1 }, { x: 50, y: 40, pressure: 1 }] }])!;
 

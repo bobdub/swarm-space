@@ -73,7 +73,7 @@ const page = (title: string, html = `<h1>${title}</h1>`): SiteContent => ({ titl
 beforeEach(() => { retired = new Set(); localStorage.clear(); vi.stubGlobal('indexedDB', new IDBFactory()); vi.stubGlobal('BroadcastChannel', undefined); });
 afterEach(() => { vi.unstubAllGlobals(); });
 
-const settled = (check: () => unknown | Promise<unknown>) => vi.waitFor(async () => { expect(await check()).toBeTruthy(); }, { timeout: 5000, interval: 5 });
+const settled = (check: () => unknown | Promise<unknown>) => vi.waitFor(async () => { expect(await check()).toBeTruthy(); }, { interval: 5 });
 const publish = async (d: Awaited<ReturnType<typeof device>>, address: string, content: SiteContent) => {
   const result = await d.publishSite({ address, content });
   if (!result.ok) throw new Error(result.message);
