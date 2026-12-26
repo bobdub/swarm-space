@@ -31,11 +31,29 @@ export default function SiteView() {
   const navigate = useNavigate();
   const [view, setView] = useState<View>({ status: "loading" });
   const [newer, setNewer] = useState(false);
+  /** What is on screen now, for a change that comes in before React has caught up. */
+  const current = useRef<View>(view);
   const visit = useRef(0);
   const shown = useRef("");
   /** A visit is under way, and whether the known sites changed meanwhile. */
   const busy = useRef(false);
   const changed = useRef(false);
+
+  const show = useCallback((next: View) => {
+    current.current = next;
+    setView(next);
+  }, []);
+
+  /** Offers a newer version without swapping the page under its reader, and closes a site that was taken down. */
+  const followOpen = useCallback(async () => {
+    const open = current.current;
+    if (open.status !== "ok") return;
+    const held = await getSite(open.site.address);
+    const gone = !held && !(await findSites(open.site.address)).length;
+    if (current.current !== open) return;
+    if (gone) show({ status: "removed" });
+    else setNewer(!!held && held.head.proof.signature !== open.site.head.proof.signature);
+  }, [show]);
 
   const open = useCallback(async () => {
     const mine = ++visit.current;
@@ -49,34 +67,30 @@ export default function SiteView() {
     } while (result.status === "missing" && changed.current && (await findSites(address)).length);
     busy.current = false;
     shown.current = result.status === "ok" ? result.site.address : "";
-    setView(result);
+    show(result);
+    // It may have changed while it was being read.
+    void followOpen().catch(() => { /* asked again on the next change */ });
     // The full address is the one to copy and share: a short name may belong to several people.
     if (result.status === "ok" && result.site.address !== address) navigate(`/sites/${result.site.address}`, { replace: true });
-  }, [address, navigate]);
+  }, [address, navigate, show, followOpen]);
 
   useEffect(() => {
     // Already open: only the address was written out in full.
     if (shown.current !== address) {
-      setView({ status: "loading" });
+      show({ status: "loading" });
       void open();
     }
-  }, [address, open]);
+  }, [address, open, show]);
   useEffect(() => () => { visit.current++; shown.current = ""; }, []);
 
-  const site = view.status === "ok" ? view.site : null;
   useEffect(() => subscribeSites(() => {
     changed.current = true;
     if (busy.current) return;
     void (async () => {
-      if (site) {
-        const held = await getSite(site.address);
-        // Never swap the page under its reader.
-        setNewer(!!held && held.head.proof.signature !== site.head.proof.signature);
-      } else if (view.status === "missing" && (await findSites(address)).length) {
-        await open();
-      }
+      if (current.current.status === "ok") await followOpen();
+      else if (["missing", "removed"].includes(current.current.status) && (await findSites(address)).length) await open();
     })().catch(() => { /* read again on the next change */ });
-  }), [site, view.status, address, open]);
+  }), [address, open, followOpen]);
 
   return (
     <div className="flex h-dvh flex-col">
@@ -85,7 +99,7 @@ export default function SiteView() {
         <OpenSite site={view.site} offline={view.offline} newer={newer} onRefresh={() => void open()} />
       ) : (
         <main className="mx-auto w-full max-w-xl flex-1 overflow-y-auto px-4 py-8">
-          <Closed view={view} onRetry={() => { setView({ status: "loading" }); void open(); }} />
+          <Closed view={view} onRetry={() => { show({ status: "loading" }); void open(); }} />
         </main>
       )}
     </div>
