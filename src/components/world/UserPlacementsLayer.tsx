@@ -23,6 +23,7 @@ import { FIRE_PIT_DAYS, firePitDaysLeft } from '@/lib/world/firePitLife';
 import { getPrefab, isCarriedPrefab, FIRE_PIT_ID, TRADING_STAND_ID } from '@/lib/brain/prefabHouseCatalog';
 import { BucketModel, isBucket } from '@/components/world/BucketModel';
 import { StructurePlacement } from '@/components/world/StructurePlacement';
+import { castMovingId, getPendingCast, subscribeCast, type PendingCast } from '@/lib/world/assetCaster';
 import { crowdedPlacements } from '@/lib/world/standingStructures';
 import { isStructure } from '@/lib/world/structureShape';
 import { TradingStandView } from '@/components/world/TradingStandView';
@@ -82,6 +83,8 @@ export function UserPlacementsLayer({
   const [held, setHeld] = useState<HeldTool | null>(() => getHeldTool());
   useEffect(() => subscribeHeldTool(setHeld), []);
   const hanging = !!useSyncExternalStore(subscribePictureInHand, getPictureInHand);
+  const [cast, setCast] = useState<PendingCast | null>(() => getPendingCast());
+  useEffect(() => subscribeCast(setCast), []);
   const [toolTarget, setSelectedToolTarget] = useState<ToolTarget | null>(() => getToolTarget());
   useEffect(() => subscribeToolTarget(setSelectedToolTarget), []);
   const [, setInteractionTick] = useState(0);
@@ -106,12 +109,16 @@ export function UserPlacementsLayer({
   if (renderMode === 'light') return null;
 
   const crowded = crowdedPlacements(records);
+  const movingId = castMovingId(cast);
 
   return (
     <>
       {records.map((rec) => {
         const prefab = getPrefab(rec.prefabId);
         if (!prefab) return null;
+        // Being moved, it is in the player's hands: left standing, it would hide
+        // its own ghost, and turning that would seem to do nothing.
+        if (rec.placementId === movingId) return null;
         if (isPeerMuted(rec.actorId)) return null;
         // Stop Support: a wall pinning an unsupported post is not drawn —
         // no box, no collider, no billboard — so the room opens up.

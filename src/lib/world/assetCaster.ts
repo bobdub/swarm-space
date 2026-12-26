@@ -40,6 +40,8 @@ export interface PendingCast {
   yaw: number;
   /** Vertical stack offset (m) above the local surface. */
   upOffset: number;
+  /** The player set `upOffset` by hand, so it no longer follows what lies under the ghost. */
+  heightByHand?: boolean;
   /**
    * While true the ghost rides a couple of steps in front of the avatar,
    * recomputed each frame from the body's facing, instead of tracking the
@@ -151,6 +153,21 @@ export function setCastUpOffset(up: number): void {
   for (const l of listeners) {
     try { l(pending); } catch { /* noop */ }
   }
+}
+
+/** The player raises or lowers the ghost by hand (m). Back on the ground, it stacks by itself again. */
+export function nudgeCastHeight(delta: number): void {
+  if (!pending) return;
+  const up = Math.max(0, (pending.upOffset ?? 0) + delta);
+  pending = { ...pending, upOffset: up, heightByHand: up > 0 };
+  for (const l of listeners) {
+    try { l(pending); } catch { /* noop */ }
+  }
+}
+
+/** The placement being moved, when the ghost in hand is one that already stands. */
+export function castMovingId(cast: PendingCast | null): string | undefined {
+  return (cast?.payload as { placementId?: string } | undefined)?.placementId;
 }
 
 /** Same as `setCastUpOffset` but without a React notify (frame loop use). */

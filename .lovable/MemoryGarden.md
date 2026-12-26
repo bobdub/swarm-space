@@ -1,5 +1,13 @@
 ## MemoryGarden
 
+### December 27, 2026 — A house that turned in secret
+Before tending: a gardener turned their house and saw nothing, because the old walls still stood
+round the turning one, and the buttons ran away with it. This reflection was written while the
+work was under way, not before it.
+
+After tending: the house leaves its place while it is carried, the buttons wait under the
+gardener's thumb, and one press turns it one quarter.
+
 ### December 27, 2026 — Food behind the house
 Before tending: the caretaker remembered an old promise, that the villagers would one day grow
 their own food. Three of them had been standing beside empty ground every day, calling it

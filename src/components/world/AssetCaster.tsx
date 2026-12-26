@@ -7,6 +7,11 @@
  *   2. First click/tap drops the ghost exactly onto the visible grid.
  *   3. Requires an explicit click/tap drop before Confirm appears.
  *
+ * A building or piece being moved goes where the player clicks, or drags it by
+ * touch, and stays there: its turn, Cancel and Place buttons are in the action
+ * dock (`PlacementControls`), and a ghost that ran after the mouse would leave
+ * its spot on the way to them.
+ *
  * Ghost shape comes from the session payload (box for prefabs, ring for
  * portals). Surface is invisible when no session is pending so default
  * planet interactions remain unaffected.
@@ -31,7 +36,7 @@ import {
 import { earthLocalPointToWorld } from '@/lib/brain/footing';
 import { rayHitGround } from '@/lib/world/groundPick';
 import { sampleSurfaceLift } from '@/lib/brain/surfaceProfile';
-import { CELL, Y_STEP, WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
+import { CELL, WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
 import { normalToTangent, tangentToSurfaceLocal } from '@/lib/world/landGrid';
 import { BUILDER_MODE_EVENT, type BuilderModeEventDetail } from '@/lib/brain/useBrainBuilder';
 import {
@@ -44,6 +49,7 @@ import {
   rotateCast,
   setCastCommitter,
   confirmCast,
+  castMovingId,
   clearPendingCast,
   type PendingCast,
 } from '@/lib/world/assetCaster';
@@ -125,9 +131,6 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
   const seededForRef = useRef<PendingCast['onConfirm'] | null>(null);
   /** Last committed lattice cell — powers boundary hysteresis. */
   const lastCellRef = useRef<{ ix: number; iz: number } | null>(null);
-  /** Manual stack level override (null = auto-stack). */
-  const manualLevelRef = useRef<number | null>(null);
-  const [stackUp, setStackUp] = useState(0);
   const [cast, setCast] = useState<PendingCast | null>(() => getPendingCast());
   const freeBuildRef = useRef<boolean>(false);
 
@@ -147,16 +150,14 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
       targetDirRef.current = null;
       seededForRef.current = null;
       lastCellRef.current = null;
-      manualLevelRef.current = null;
       checkedRef.current = { at: 0, key: '' };
       setVerdict(null);
-      setStackUp(0);
     }
   }), []);
 
   /** The placement being moved, if this session edits one. It must not
    *  attract or stack its own ghost. */
-  const movingId = (cast?.payload as { placementId?: string } | undefined)?.placementId;
+  const movingId = castMovingId(cast);
 
   // Houses, bars and jetties: they square up with the land blocks, start out
   // facing the player, and say why a spot won't do before anything is placed.
@@ -481,7 +482,10 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
       sphereRef.current.scale.setScalar(world === 'earth' ? 1 : (worldRadius(world) + CATCHER_OVER_M) / RAYCAST_RADIUS);
       sphereRef.current.visible = !!cast;
     }
-    if (ghostRef.current) {
+    // Not before the ghost is seeded: a frame that came first would write a hit
+    // point, the seeding would take it for a piece already standing there, and
+    // Place would do nothing.
+    if (ghostRef.current && (!cast || seededForRef.current === cast.onConfirm)) {
       // Follow mode: the ghost rides in front of the avatar, recomputed
       // from the body's facing each frame rather than from the pointer.
       if (cast?.follow) {
@@ -613,10 +617,7 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
     if (!localDirRef.current) localDirRef.current = snapped;
     // Auto-lift onto whatever already occupies this cell, unless the user
     // has taken manual control of the stack level.
-    const auto = autoStackHeight(snapped);
-    const up = manualLevelRef.current ?? auto;
-    setStackUp(up);
-    setCastUpOffset(up);
+    if (!cast.heightByHand) setCastUpOffset(autoStackHeight(snapped));
     updateCastHit(localDirToWorldHit(snapped), isPositioned);
   };
   /** Commit on the ghost's spot as it stands in the current Earth pose. */
@@ -651,11 +652,12 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
     pressStartRef.current = { x: e.nativeEvent.clientX, y: e.nativeEvent.clientY };
     // A following ghost ignores where the pointer landed — it belongs in
     // front of the avatar until the user places it.
-    if (!cast.follow) writeHit(e, true);
+    // A mouse press may be the start of a look around, so a move waits for the click.
+    if (!cast.follow && !(movingId && e.pointerType === 'mouse')) writeHit(e, true);
     try { (e.target as Element | null)?.setPointerCapture?.(e.pointerId); } catch { /* noop */ }
   };
   const handlePointerMove = (e: ThreeEvent<PointerEvent>) => {
-    if (cast.follow) return;
+    if (cast.follow || (movingId && e.pointerType === 'mouse')) return;
     // Mouse: the ghost tracks hover continuously, no click needed.
     // Touch: the ghost tracks the finger while it is down.
     if (e.pointerType !== 'mouse' && !draggingRef.current) return;
@@ -671,16 +673,15 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
     const dx = e.nativeEvent.clientX - start.x;
     const dy = e.nativeEvent.clientY - start.y;
     // A click (not a drag) commits the placement right where the ghost is.
+    // One being moved only goes there: its Place button commits.
     if (Math.hypot(dx, dy) <= CLICK_SLOP_PX) {
       e.stopPropagation();
       if (!cast.follow) writeHit(e, true);
-      commitCast();
+      if (!movingId) commitCast();
     }
   };
 
 
-  // Buildings turn a quarter at a time; everything else 15°.
-  const turnStep = structureShape ? Math.PI / 2 : Math.PI / 12;
   // Where a jetty would really run from here, drawn on the water.
   const jettyDir = structureId === JETTY_ID && verdict?.ok ? targetDirRef.current : null;
   const jettyFound = jettyDir ? jettySiteAt(jettyDir, structureYaw(jettyDir)) : null;
@@ -699,66 +700,22 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
       </mesh>
       <group ref={ghostRef} visible={!!cast.hitPoint}>
         {ghostMesh}
-        {cast.isPositioned && <Html
-          position={structureId
-            ? [0, 1.8, -(structureShape?.halfD ?? 0) - 1]
-            : [0, cast.ghost.kind === 'box' ? cast.ghost.h + 0.6 : 1.2, 0]}
-          center
-          distanceFactor={8}
-          zIndexRange={[100, 0]}
-          style={{ pointerEvents: 'auto', userSelect: 'none' }}
-        >
-          <div
-            onPointerDown={(e) => e.stopPropagation()}
-            style={{
-              display: 'flex',
-              gap: 6,
-              padding: '8px 10px',
-              borderRadius: 999,
-              background: 'hsla(265,70%,8%,0.92)',
-              border: '2px solid hsla(265,80%,65%,0.7)',
-              boxShadow: '0 0 16px hsla(265,80%,65%,0.45)',
-              fontFamily: 'system-ui, sans-serif',
-              fontSize: 14,
-              color: 'white',
-              whiteSpace: 'nowrap',
-            }}
+        {verdict?.ok === false && (
+          <Html
+            position={structureId
+              ? [0, 1.8, -(structureShape?.halfD ?? 0) - 1]
+              : [0, cast.ghost.kind === 'box' ? cast.ghost.h + 0.6 : 1.2, 0]}
+            center
+            distanceFactor={8}
+            zIndexRange={[100, 0]}
+            style={{ pointerEvents: 'none', userSelect: 'none' }}
           >
-            <button type="button" onClick={() => rotateCast(-turnStep)} style={btnStyle}>⟲</button>
-            <button type="button" onClick={() => rotateCast(turnStep)} style={btnStyle}>⟳</button>
-            {!structureId && <button
-              type="button"
-              title="Stack up"
-              onClick={() => {
-                const next = (manualLevelRef.current ?? stackUp) + Y_STEP;
-                manualLevelRef.current = next;
-                setStackUp(next);
-                setCastUpOffset(next);
-              }}
-              style={btnStyle}
-            >▲</button>}
-            {!structureId && <button
-              type="button"
-              title="Stack down"
-              onClick={() => {
-                const next = Math.max(0, (manualLevelRef.current ?? stackUp) - Y_STEP);
-                manualLevelRef.current = next === 0 ? null : next;
-                setStackUp(next);
-                setCastUpOffset(next);
-              }}
-              style={btnStyle}
-            >▼</button>}
-
-            <button type="button" onClick={() => clearPendingCast()} style={{ ...btnStyle, color: '#fda4af' }}>✕</button>
-            <button type="button" onClick={commitCast} style={{ ...btnStyle, background: 'hsl(265,80%,55%)', color: 'white' }}>✓</button>
-          </div>
-          {verdict?.ok === false && (
-            <div role="status" style={{ marginTop: 6, maxWidth: 300, padding: '6px 10px', borderRadius: 10,
-              background: 'hsla(0,60%,14%,0.92)', color: '#fecaca', fontSize: 13, lineHeight: 1.35 }}>
+            <div role="status" style={{ width: 'max-content', maxWidth: 300, padding: '6px 10px', borderRadius: 10,
+              background: 'hsla(0,60%,14%,0.92)', color: '#fecaca', fontFamily: 'system-ui, sans-serif', fontSize: 13, lineHeight: 1.35 }}>
               {verdict.reason}
             </div>
-          )}
-        </Html>}
+          </Html>
+        )}
       </group>
       {jettyPreview && (
         <EarthLocalGroup><JettyMesh site={jettyPreview} ghost /></EarthLocalGroup>
@@ -766,16 +723,3 @@ export function AssetCaster({ selfId }: AssetCasterProps = {}) {
     </>
   );
 }
-
-const btnStyle: React.CSSProperties = {
-  appearance: 'none',
-  border: 'none',
-  background: 'hsla(0,0%,100%,0.08)',
-  color: 'white',
-  borderRadius: 999,
-  padding: '8px 12px',
-  fontWeight: 700,
-  cursor: 'pointer',
-  minWidth: 40,
-  minHeight: 40,
-};

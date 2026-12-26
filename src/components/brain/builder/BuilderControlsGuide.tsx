@@ -57,11 +57,12 @@ export const CONTROL_GROUPS: ControlGroup[] = [
     controls: [
       { does: 'Open or close this panel', keys: ['B'], also: 'Esc closes it too', touch: 'Tap the hammer' },
       { does: 'Place an item', also: 'Pick it here, walk it onto your own land (on the Earth, the Moon or a planet), then Place', touch: 'Pick it here, walk it onto your own land (on the Earth, the Moon or a planet), then tap Place' },
-      { does: 'Turn it', keys: ['R'], also: 'or the turn buttons', touch: 'Tap the turn buttons' },
+      { does: 'Turn it', keys: ['R'], also: 'or the turn buttons under the joystick', touch: 'Tap the turn buttons under the joystick' },
       { does: 'Put it back', keys: ['Esc'], also: 'or the cross', touch: 'Tap the cross' },
       { does: 'Hang a picture', also: 'Choose Hang in the Lab, pick the picture in the Lab tab, then click a wall you own, inside or out', touch: 'Choose Hang in the Lab, pick the picture in the Lab tab, then tap a wall you own, inside or out' },
       { does: 'Raise a ghost building', also: 'Press and hold its prompt', touch: 'Press and hold its prompt' },
       { does: 'Move, decorate or delete a building', also: 'Click it, then choose. Cancel leaves it as it is', touch: 'Tap it, then choose. Cancel leaves it as it is' },
+      { does: 'Move it to another spot', also: 'After choosing Move, click the new spot, turn it, then press Place under the joystick', touch: 'After choosing Move, tap the new spot or drag it there, turn it, then tap Place under the joystick' },
       { does: 'Put back a deleted building', also: 'Under Deleted buildings, on this tab, for 30 days', touch: 'Under Deleted buildings, on this tab, for 30 days' },
       {
         does: 'Claim free land',
