@@ -34,6 +34,7 @@ import { isPostFavorited, setPostFavorited } from '@/lib/p2p/contentLifecycle';
 import { createTask, deleteTask, getTasks, updateTask } from '@/lib/tasks';
 import { acceptAccountRecords, accountRecords } from '../accountRecords';
 
+const TOKENS = 'swarm-custom-tokens:';
 let a: Device;
 let b: Device;
 const on = async <T>(d: Device, work: () => Promise<T>): Promise<T> => {
@@ -41,8 +42,11 @@ const on = async <T>(d: Device, work: () => Promise<T>): Promise<T> => {
   localStorage.clear();
   for (const [k, v] of Object.entries(d.local)) localStorage.setItem(k, v);
   try { return await work(); } finally {
-    await new Promise((r) => setTimeout(r, 0));
     d.local = Object.fromEntries(Object.keys(localStorage).map((k) => [k, localStorage.getItem(k)!]));
+    // Imported tokens are written to the database unawaited: see them there before another device's turn.
+    for (const [k, v] of Object.entries(d.local)) {
+      if (k.startsWith(TOKENS)) await vi.waitFor(() => expect((table('meta').get(k) as { v?: unknown } | undefined)?.v).toEqual(JSON.parse(v)));
+    }
   }
 };
 const carry = async (from: Device, to: Device, who = 'bob') => {
