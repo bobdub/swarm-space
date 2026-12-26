@@ -6,6 +6,7 @@
 import { phoneSites } from './phoneSites';
 import { composeSiteDocument } from './siteDocument';
 import { guardSiteDocument } from './siteSandbox';
+import { mediaUrls } from './siteMedia';
 import type { SwarmSite } from './siteStore';
 
 const viewLock = (address: string) => `swarm-site-view:${address}`;
@@ -33,7 +34,7 @@ async function hasSiteView(address: string): Promise<boolean> {
 export async function openLiveSite({ address, content }: SwarmSite, asked = false): Promise<void> {
   const phone = phoneSites();
   if (phone) {
-    await phone.open({ title: content.title, html: guardSiteDocument(composeSiteDocument(content)) });
+    await phone.open({ title: content.title, html: guardSiteDocument(composeSiteDocument(content, await mediaUrls(content.media))) });
     return;
   }
   if (!asked && await hasSiteView(address)) return;

@@ -16,9 +16,16 @@ import { isAccountRetired, onAccountRetired } from '@/lib/p2p/contentLifecycle';
 import { stableText } from '@/lib/p2p/identityProof';
 import { isGuestUser } from '@/lib/preview/guestAccess';
 import { networkNow } from '@/lib/time/networkClock';
-import { siteAddressProblem, siteContentProblem, normalizeSiteAddress, siteBytes, SITE_MAX_BYTES, type SiteContent } from './siteDocument';
+import {
+  composeSiteDocument, normalizeSiteAddress, siteAddressProblem, siteBytes, siteContentProblem, sitePage,
+  SITE_MAX_BYTES, type SiteContent, type SiteMedia,
+} from './siteDocument';
+import { draftMedia } from './siteDrafts';
+import { dropUnusedMedia, hasMedia, hydrateMedia, mediaUrls, putMedia, readMedia } from './siteMedia';
+import { siteViewAddress } from './siteSandbox';
 import { addBlock, blockOn, removeBlock } from './siteBlocks';
 import {
+  cleanContent,
   contentText,
   hashBytes,
   parseSiteTarget,
@@ -61,12 +68,16 @@ export type PublishResult = { ok: true; site: SwarmSite } | { ok: false; reason:
 export type BlockResult = { ok: true } | { ok: false; message: string };
 export type RemoveResult = { ok: true } | { ok: false; reason: 'signed-out' | 'not-yours' | 'failed'; message: string };
 
+type MediaRef = Pick<SiteMedia, 'hash' | 'size'>;
+
 interface Row {
   address: string;
   head: SiteHead;
   heldAt: number;
   /** The version the held page belongs to. */
   copy?: SiteHead;
+  /** The files the held page uses. Only a site that is kept has them fetched. */
+  media?: MediaRef[];
   /** When the member first opened it. */
   openedAt?: number;
   /** When the member pinned it: kept, brought up to date and shared until they unpin it. */
@@ -86,7 +97,12 @@ const MAX_NAMES_PER_AUTHOR = 100;
 /** Live and removed sites are counted apart, so that new ones never push out the record of a removal. */
 export const storeLimits = { live: 2000, removed: 4000, passingBytes: 40 * 1024 * 1024 };
 
+/** Browsers refuse an address over 2 MB, and the desktop app opens a page as one. */
+const SITE_VIEW_MAX = 2_000_000;
+
 const rows = new Map<string, Row>();
+/** Held pages that an earlier release kept without their extra pages and files: to be fetched again. */
+const cut = new Set<string>();
 const listeners = new Set<() => void>();
 let hydration: Promise<void> | null = null;
 let watchingRetired: (() => void) | null = null;
@@ -159,6 +175,8 @@ export function hydrateSites(): Promise<void> {
     }
     // Blocked while another tab could not finish letting go of it.
     await dropBlocked();
+    await hydrateMedia();
+    sweepMedia();
     if (typeof BroadcastChannel !== 'undefined') {
       tabs = new BroadcastChannel(DB_NAME);
       tabs.onmessage = (event: MessageEvent<string>) => { void reload(event.data).catch(() => { /* read again next time */ }); };
@@ -177,18 +195,31 @@ async function reload(address: string): Promise<void> {
     return;
   }
   const row = await read<Row | undefined>(ROWS, (s) => s.get(address));
-  // Only the tab that is connected can fetch what was just pinned in another.
-  const wanted = row?.pinnedAt !== undefined && rows.get(address)?.pinnedAt === undefined;
+  // Only the tab that is connected can fetch what was just opened or pinned in another.
+  const before = rows.get(address);
+  const wanted = !!row && ((row.pinnedAt !== undefined && before?.pinnedAt === undefined) || (isKept(row) && !(before && isKept(before))));
   if (row) rows.set(address, row);
   else rows.delete(address);
+  await hydrateMedia();
   notify();
-  if (wanted && lacksPage(address)) askPeers?.();
+  if (wanted && lacksAnything(address)) askPeers?.();
 }
 
 async function drop(address: string): Promise<void> {
   await write((rowStore, pages) => { rowStore.delete(address); pages.delete(address); });
+  const hadMedia = !!rows.get(address)?.media;
   rows.delete(address);
   changed(address);
+  if (hadMedia) sweepMedia();
+}
+
+/** Deletes files that no site or draft here uses any more, once the change under way is done. */
+function sweepMedia(): void {
+  queue = queue.then(async () => {
+    const used = await draftMedia();
+    for (const { media } of rows.values()) for (const { hash } of media ?? []) used.add(hash);
+    await dropUnusedMedia(used);
+  }).catch((err) => console.warn('[sites] unused files were left in place', err));
 }
 
 /** An account that was closed takes its sites with it. */
@@ -250,6 +281,7 @@ async function siteFrom(row: Row | undefined): Promise<SwarmSite | null> {
   const page = await read<{ hash: string; content: SiteContent } | undefined>(PAGES, (s) => s.get(row.address));
   const head = [row.copy, rows.get(row.address)?.copy].find((h) => h && h.hash === page?.hash);
   if (!page || !head) return null;
+  if (head.hash === rows.get(row.address)?.copy?.hash && encode(page.content).length !== head.size) cut.add(row.address);
   const { address, name, authorId, authorName, version, updatedAt } = listing({ ...row, head });
   return { address, name, authorId, authorName, version, updatedAt, content: page.content, head };
 }
@@ -315,7 +347,7 @@ export async function pinSite(address: string): Promise<boolean> {
     if (row.pinnedAt === undefined) await saveRow({ ...row, pinnedAt: networkNow(), dropped: undefined });
     return true;
   });
-  if (pinned && lacksPage(address)) askPeers?.();
+  if (pinned && lacksAnything(address)) askPeers?.();
   return pinned;
 }
 
@@ -379,15 +411,17 @@ export async function publishSite({ address, content }: { address: string; conte
   if (!user) return fail('signed-out', 'Sign in with an account to publish a site.');
   const typed = normalizeSiteAddress(address);
   const target = parseSiteTarget(typed);
-  if (!target) return fail('invalid', siteAddressProblem(typed) ?? 'That address can’t be used.');
+  if (!target || target.page) return fail('invalid', siteAddressProblem(typed) ?? 'That address can’t be used.');
   if (target.authorId && target.authorId !== user.id) return fail('taken', 'That site belongs to someone else.');
-  const page: SiteContent = { title: content.title, html: content.html, css: content.css, js: content.js };
+  const page = cleanContent(content);
   const problem = siteContentProblem(page);
   if (problem) return fail(siteBytes(page) > SITE_MAX_BYTES ? 'too-large' : 'invalid', problem);
-  const bytes = new TextEncoder().encode(contentText(page));
+  const bytes = encode(page);
   if (bytes.length > SITE_MAX_TEXT_BYTES) return fail('too-large', 'Your page is too large to send.');
 
   try {
+    const heavy = await filesProblem(page);
+    if (heavy) return fail('invalid', heavy);
     return await inTurn(async () => {
       const full = siteAddress({ name: target.name, authorId: user.id });
       const row = rows.get(full);
@@ -425,6 +459,23 @@ export async function publishSite({ address, content }: { address: string; conte
   }
 }
 
+const encode = (content: SiteContent) => new TextEncoder().encode(contentText(content));
+
+/** Why the files can't go out with these pages, or null when they can. */
+async function filesProblem(content: SiteContent): Promise<string | null> {
+  if (!content.media) return null;
+  const urls = await mediaUrls(content.media);
+  const missing = content.media.find(({ name }) => !urls.has(name));
+  if (missing) return `${missing.name} isn’t on this device. Wait until it comes in from a peer, or remove it and add it again.`;
+  for (const path of ['', ...(content.pages ?? []).map((page) => page.path)]) {
+    const page = sitePage(content, path)!;
+    if (siteViewAddress(composeSiteDocument(page, urls)).length > SITE_VIEW_MAX) {
+      return `“${page.title}” shows too many files for one page, which can hold about 1 MB of them. Spread them over more pages.`;
+    }
+  }
+  return null;
+}
+
 /** Take the member's site down. The signed record of that stays, so an old copy can't bring it back. */
 export async function removeSite(address: string): Promise<RemoveResult> {
   const user = author();
@@ -449,21 +500,27 @@ export async function removeSite(address: string): Promise<RemoveResult> {
   }
 }
 
-async function saveRow(row: Row, content?: SiteContent): Promise<void> {
+async function saveRow(next: Row, content?: SiteContent): Promise<void> {
+  const row = content ? { ...next, media: content.media?.map(({ hash, size }) => ({ hash, size })) } : next;
+  const old = rows.get(row.address)?.media;
   await write((rowStore, pages) => {
     rowStore.put(row);
     if (content && row.copy) pages.put({ hash: row.copy.hash, content }, row.address);
   });
   rows.set(row.address, row);
+  if (content) cut.delete(row.address);
   changed(row.address);
+  if (content && old) sweepMedia();
 }
 
 async function saveRemoved(address: string, head: SiteHead): Promise<void> {
   // A pin outlives the removal, in case the author puts the site back up.
   const row: Row = { address, head, heldAt: networkNow(), pinnedAt: rows.get(address)?.pinnedAt };
+  const hadMedia = !!rows.get(address)?.media;
   await write((rowStore, pages) => { rowStore.put(row); pages.delete(address); });
   rows.set(address, row);
   changed(address);
+  if (hadMedia) sweepMedia();
 }
 
 const namesOf = (authorId: string, live = false): number =>
@@ -539,14 +596,16 @@ export async function acceptPage(address: string, bytes: Uint8Array): Promise<bo
 /** Lets go of the oldest pages that nobody here opened or pinned once they pass their budget. */
 async function trimPassing(): Promise<void> {
   const passing = [...rows.values()].filter((row) => row.copy && !isKept(row)).sort((a, b) => a.heldAt - b.heldAt);
-  let total = passing.reduce((sum, row) => sum + (row.copy?.size ?? 0), 0);
+  const weight = ({ copy, media = [] }: Row) => (copy?.size ?? 0) + media.reduce((sum, { hash, size }) => sum + (hasMedia(hash) ? size : 0), 0);
+  let total = passing.reduce((sum, row) => sum + weight(row), 0);
   for (const row of passing) {
     if (total <= storeLimits.passingBytes) return;
-    total -= row.copy?.size ?? 0;
-    const next: Row = { ...row, copy: undefined, dropped: row.head.hash };
+    total -= weight(row);
+    const next: Row = { ...row, copy: undefined, media: undefined, dropped: row.head.hash };
     await write((rowStore, pages) => { rowStore.put(next); pages.delete(row.address); });
     rows.set(row.address, next);
     changed(row.address);
+    if (row.media) sweepMedia();
   }
 }
 
@@ -562,7 +621,7 @@ export async function allHeads(): Promise<SiteHead[]> {
 /** True while the newest version's page is not on this device. */
 export function lacksPage(address: string): boolean {
   const row = rows.get(address);
-  return !!row && !row.head.removed && row.copy?.hash !== row.head.hash;
+  return !!row && !row.head.removed && (row.copy?.hash !== row.head.hash || cut.has(address));
 }
 
 /** Addresses whose newest page is worth fetching without being asked. */
@@ -577,11 +636,39 @@ export async function missingPages(): Promise<{ address: string; size: number }[
   return [...rows.values()].filter((row) => lacksPage(row.address)).map(({ address, head }) => ({ address, size: head.size }));
 }
 
-/** The page held for `hash` as it travels, or null. */
+/** The files a site that is kept here still lacks. */
+export function lackedMedia(address: string): MediaRef[] {
+  const row = rows.get(address);
+  return row && isKept(row) ? (row.media ?? []).filter(({ hash }) => !hasMedia(hash)) : [];
+}
+
+const lacksAnything = (address: string): boolean => lacksPage(address) || lackedMedia(address).length > 0;
+
+/** Sites with files worth fetching without being asked. */
+export async function wantedMedia(): Promise<string[]> {
+  await hydrateSites();
+  return [...rows.keys()].filter((address) => lackedMedia(address).length);
+}
+
+/** Keep a file a peer sent for a site. False when it isn't one that site lacks. */
+export async function acceptMedia(address: string, hash: string, bytes: Uint8Array): Promise<boolean> {
+  if (!lackedMedia(address).some((file) => file.hash === hash && file.size === bytes.length) || (await hashBytes(bytes)) !== hash) return false;
+  return inTurn(async () => {
+    if (!rows.get(address)?.media?.some((file) => file.hash === hash)) return false;
+    await putMedia(bytes);
+    changed(address);
+    return true;
+  });
+}
+
+/** The page held for `hash`, or a file of it, as it travels, or null. */
 export async function pageBytes(address: string, hash: string): Promise<Uint8Array | null> {
   await hydrateSites();
   const row = rows.get(address);
+  if (row?.media?.some((file) => file.hash === hash)) return readMedia(hash);
   if (row?.copy?.hash !== hash) return null;
   const site = await siteFrom(row);
-  return site && site.head.hash === hash ? new TextEncoder().encode(contentText(site.content)) : null;
+  if (site?.head.hash !== hash) return null;
+  const bytes = encode(site.content);
+  return bytes.length === site.head.size ? bytes : null;
 }

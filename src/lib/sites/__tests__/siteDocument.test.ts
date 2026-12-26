@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { contentText, parseSiteTarget } from '@/lib/sites/siteRecord';
 import {
-  SITE_MAX_BYTES, composeSiteDocument, loadsFromInternet, showsNothing, titleInHtml, normalizeSiteAddress, siteAddressProblem, siteBytes, siteContentProblem,
+  linkedPage, sitePage, SITE_MAX_BYTES, composeSiteDocument, loadsFromInternet, showsNothing, titleInHtml, normalizeSiteAddress, siteAddressProblem, siteBytes, siteContentProblem,
   suggestSiteAddress, type SiteContent,
 } from '@/lib/sites/siteDocument';
 
@@ -121,5 +122,55 @@ describe('a page with nothing to see', () => {
   it('reads the title of a page once its tag is closed', () => {
     expect(titleInHtml('<title> Hello World </title>')).toBe('Hello World');
     expect(titleInHtml('<title>Hello <p>x</p>')).toBe('');
+  });
+});
+
+describe('sites of several pages', () => {
+  const file = { name: 'cat.png', type: 'image/png', hash: 'a'.repeat(64), size: 10 };
+  const pages = [{ path: 'about', title: 'About', html: '<p>About</p>' }];
+
+  it('reads an address with a page, and nothing deeper', () => {
+    const authorId = '0123456789abcdef';
+    expect(parseSiteTarget(`swarm://Cats~${authorId}/About/`)).toEqual({ name: 'cats', authorId, page: 'about' });
+    expect(parseSiteTarget('cats/about')).toEqual({ name: 'cats', page: 'about' });
+    for (const bad of ['cats/a/b', 'cats//a', 'cats/a b', 'cats/../x']) expect(parseSiteTarget(bad), bad).toBeNull();
+  });
+
+  it('is hashed as before while it has one page and no files', () => {
+    expect(contentText(site({ pages: [], media: [] }))).toBe('{"css":"","html":"<h1>Hi</h1>","js":"","title":"Hello"}');
+    expect(contentText(site({ pages }))).toContain('"path":"about"');
+  });
+
+  it('gives each page the shared styles, and finds the page a link means', () => {
+    const content = site({ css: 'p{}', pages });
+    expect(sitePage(content, 'about')).toEqual({ title: 'About', html: '<p>About</p>', css: 'p{}', js: '' });
+    expect(sitePage(content, 'nowhere')).toBeNull();
+    for (const href of ['about', '/about', './about/', 'About#team', '/about?x']) expect(linkedPage(content, href), href).toBe('about');
+    for (const href of ['/', './']) expect(linkedPage(content, href), href).toBe('');
+    for (const href of ['', '#top', '?x', 'nowhere', '//about', 'https://example.com', 'about/deeper', 'javascript:about']) {
+      expect(linkedPage(content, href), href).toBeNull();
+    }
+  });
+
+  it('puts files where the page names them', () => {
+    const html = '<img src="media/cat.png"><img src="media/gone.png"><video poster="/media/cat.png"></video><p style="background:url(media/cat.png)">';
+    const text = composeSiteDocument(site({ html, css: "body{background:url('media/cat.png')}" }), new Map([['cat.png', 'data:image/png;base64,AAAA']]));
+    const doc = new DOMParser().parseFromString(text, 'text/html');
+    expect([...doc.images].map((i) => i.getAttribute('src'))).toEqual(['data:image/png;base64,AAAA', 'media/gone.png']);
+    expect(doc.querySelector('video')?.getAttribute('poster')).toBe('data:image/png;base64,AAAA');
+    expect(doc.querySelector('p')?.getAttribute('style')).toContain('url("data:image/png;base64,AAAA")');
+    expect(doc.querySelector('style')?.textContent).toBe('body{background:url("data:image/png;base64,AAAA")}');
+  });
+
+  it('refuses lists that are unsound', () => {
+    expect(siteContentProblem(site({ pages, media: [file] }))).toBeNull();
+    const bad: Partial<SiteContent>[] = [
+      { pages: [...pages, ...pages] }, { pages: [{ ...pages[0], path: '../x' }] }, { pages: [{ ...pages[0], html: ' ' }] },
+      { pages: [{ ...pages[0], html: 'x'.repeat(SITE_MAX_BYTES) }] },
+      { media: [file, file] }, { media: [{ ...file, type: 'text/html' }] }, { media: [{ ...file, type: 'toString' }] },
+      { media: [{ ...file, name: '../cat.png' }] }, { media: [{ ...file, size: 2 ** 21 }] },
+      { media: Array.from({ length: 5 }, (_, i) => ({ ...file, name: `${i}.png`, size: 2 ** 20 })) },
+    ];
+    for (const parts of bad) expect(siteContentProblem(site(parts)), JSON.stringify(parts).slice(0, 80)).toBeTruthy();
   });
 });

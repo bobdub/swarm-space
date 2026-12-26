@@ -46,7 +46,7 @@ const Where = () => <output data-testid="where">{useLocation().pathname}</output
 const visit = (address: string) => render(
   <MemoryRouter initialEntries={[`/sites/${address}`]}>
     <Where />
-    <Routes><Route path="/sites/:address" element={<SiteView />} /></Routes>
+    <Routes><Route path="/sites/:address/:page?" element={<SiteView />} /></Routes>
   </MemoryRouter>,
 );
 
@@ -198,11 +198,53 @@ describe('SiteView', () => {
     expect(store.load).toHaveBeenLastCalledWith('pond');
   });
 
+  it('turns the pages of a site from the bar and from links in it', async () => {
+    const own = site(1);
+    own.content.pages = [{ path: 'about', title: 'About us', html: '<p>About</p>' }, { path: 'team', title: 'Team', html: '<p>Team</p>' }];
+    store.held = own;
+    store.load.mockResolvedValue({ status: 'ok', site: own, offline: false } satisfies LoadResult);
+    visit(`garden~${'a'.repeat(16)}/about`);
+    const frame = await screen.findByTitle('About us') as HTMLIFrameElement;
+    expect(screen.getByRole('heading', { name: 'About us' })).toBeInTheDocument();
+    const clock = vi.spyOn(performance, 'now');
+    let time = 10_000;
+    const follow = (from: HTMLIFrameElement, href: string) => {
+      clock.mockReturnValue(time += 1000);
+      fireEvent(window, new MessageEvent('message', { source: from.contentWindow, data: { type: SITE_LINK, href } }));
+    };
+    try {
+      // The first link waits for the member; a yes covers the site's other pages.
+      follow(frame, './team#top');
+      expect(await screen.findByText('Let links on this site open its other pages?')).toBeInTheDocument();
+      expect(screen.getByTitle('About us')).toBeInTheDocument();
+      await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Open' })).toBeEnabled());
+      fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+      follow(await screen.findByTitle('Team') as HTMLIFrameElement, 'about');
+      follow(await screen.findByTitle('About us') as HTMLIFrameElement, '/team');
+      const team = await screen.findByTitle('Team') as HTMLIFrameElement;
+      // But no other site.
+      follow(team, 'swarm://pond');
+      fireEvent.click(await screen.findByRole('button', { name: 'Stay here' }));
+    } finally { clock.mockRestore(); }
+    expect(screen.getByTestId('where')).toHaveTextContent(`/sites/garden~${'a'.repeat(16)}/team`);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Pages of this site' }), { target: { value: '' } });
+    expect(await screen.findByTitle('Garden 1')).toBeInTheDocument();
+    // Turning a page is not another visit.
+    expect(store.load).toHaveBeenCalledTimes(1);
+  });
+
+  it('says when a site has no such page', async () => {
+    store.held = site(1);
+    store.load.mockResolvedValue({ status: 'ok', site: site(1), offline: false } satisfies LoadResult);
+    visit(`garden~${'a'.repeat(16)}/nowhere`);
+    expect(await screen.findByText('This site has no page called nowhere')).toBeInTheDocument();
+  });
+
   it('asks which site a shared short name means', async () => {
     const choice = (id: string, title: string) => ({ ...site(1, id), title });
     store.load.mockResolvedValue({ status: 'choose', sites: [choice('b'.repeat(16), 'Bees'), choice('c'.repeat(16), 'Cats')] });
-    visit('garden');
-    expect(await screen.findByRole('link', { name: /Bees/ })).toHaveAttribute('href', `/sites/garden~${'b'.repeat(16)}`);
+    visit('garden/about');
+    expect(await screen.findByRole('link', { name: /Bees/ })).toHaveAttribute('href', `/sites/garden~${'b'.repeat(16)}/about`);
     expect(screen.getByRole('link', { name: /Cats/ })).toBeInTheDocument();
   });
 });

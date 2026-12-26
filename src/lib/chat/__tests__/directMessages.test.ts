@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   DM_CHANNEL,
   DirectMessenger,
@@ -97,12 +97,12 @@ describe('direct messages', () => {
     const session = await alice.connect('peer-b');
     expect(session?.userId).toBe('bob');
     expect(session?.displayName).toBe('Bob');
-    await settle();
-    expect(bob.getSession('peer-a')?.fingerprint).toBe(session?.fingerprint);
+    // Real keys and ciphers take as long as the machine needs, so wait for what they lead to.
+    await vi.waitFor(() => expect(bob.getSession('peer-a')?.fingerprint).toBe(session?.fingerprint));
 
     const sent = await alice.send('peer-b', 'hello **bob**');
     expect(sent?.status).not.toBe('failed');
-    await settle();
+    await vi.waitFor(async () => expect((await storeA.get(sent!.id))?.status).toBe('delivered'));
 
     // The wire never carries the plaintext.
     expect(JSON.stringify(seen)).not.toContain('hello **bob**');
@@ -112,18 +112,15 @@ describe('direct messages', () => {
     expect(bobHistory.map((r) => r.text)).toEqual(['hello **bob**']);
     expect(bobHistory[0].read).toBe(false);
     expect((await bob.unreadCounts()).get(cid)).toBe(1);
-    expect((await storeA.get(sent!.id))?.status).toBe('delivered');
 
     await bob.markRead(cid);
-    await settle();
+    await vi.waitFor(async () => expect((await storeA.get(sent!.id))?.status).toBe('read'));
     expect((await bob.unreadCounts()).get(cid)).toBeUndefined();
-    expect((await storeA.get(sent!.id))?.status).toBe('read');
 
     // Causal vector carries both sides forward.
     const reply = await bob.send('peer-a', 'hi alice');
     expect(reply?.vector).toEqual({ alice: 1, bob: 1 });
-    await settle();
-    expect((await alice.history(cid)).map((r) => r.text)).toEqual(['hello **bob**', 'hi alice']);
+    await vi.waitFor(async () => expect((await alice.history(cid)).map((r) => r.text)).toEqual(['hello **bob**', 'hi alice']));
   });
 
   it('drops a tampered line instead of storing it', async () => {

@@ -2383,6 +2383,11 @@ Before tending: each member's garden stood behind its own hedge, and a path draw
 
 After tending: a path now ends at a gate where the visitor is asked before walking on, and gardens alike in spirit are fetched a little early. Boundary, stated plainly: a neighbour can still see which gardens are asked for; asking for others alongside blurs that, and does not erase it.
 
+## December 26, 2026 — More rooms, and pictures on the walls
+Before tending: every garden was a single bed, and no picture could be hung in one. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a garden can have many beds with paths between them, and pictures that neighbours carry separately. Boundary, stated plainly: a picture travels only among those who visited or kept the garden, and a neighbour with older tools sees the first bed alone.
+
 ## December 26, 2026 — A game kept in the maker's own hands
 Before tending: every page was given away whole, so a prize behind a riddle was a prize behind a window. This reflection was written during the work, not before it. No field measurement was taken.
 

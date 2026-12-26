@@ -48,7 +48,7 @@ let retired: Set<string>;
 /** One device with its own database, signed in as `who`. The same name again is that device after a reload. */
 async function device(net: Net, name: string, who: Member | null) {
   vi.resetModules();
-  vi.doMock('@/lib/blockchain/network', () => ({ networkScoped: (key: string) => (['swarm-sites', 'swarm-site-blocks'].includes(key) ? `${key}:${name}` : key) }));
+  vi.doMock('@/lib/blockchain/network', () => ({ networkScoped: (key: string) => (['swarm-sites', 'swarm-site-blocks', 'swarm-site-media'].includes(key) ? `${key}:${name}` : key) }));
   const session = { user: who, unlocked: true };
   vi.doMock('@/lib/auth', () => ({ getCurrentUser: () => session.user }));
   vi.doMock('@/lib/p2p/contentLifecycle', () => ({ isAccountRetired: async (id: string) => retired.has(id), onAccountRetired: () => () => {} }));
@@ -62,10 +62,10 @@ async function device(net: Net, name: string, who: Member | null) {
       return { publicKey: user.publicKey, signedAt, signature: arrayBufferToBase64(signature) };
     },
   }));
-  const [store, sync, record] = await Promise.all([import('../siteStore'), import('../siteSync'), import('../siteRecord')]);
+  const [store, sync, record, media] = await Promise.all([import('../siteStore'), import('../siteSync'), import('../siteRecord'), import('../siteMedia')]);
   sync.wireSiteSync(net.mesh(name));
   await store.hydrateSites();
-  return { name, session, ...store, ...sync, ...record };
+  return { name, session, ...store, ...sync, ...record, ...media };
 }
 
 const page = (title: string, html = `<h1>${title}</h1>`): SiteContent => ({ title, html, css: '', js: '' });
@@ -500,6 +500,92 @@ describe('signed sites on the mesh', () => {
     const { address } = await publish(shared, 'garden', page('Garden'));
     const later = await device(net, 'shared', null);
     expect(await later.getSite(address)).not.toBeNull();
+  });
+
+  it('carry several pages and their files, which only those who keep the site fetch', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const bob = await device(net, 'bob', null);
+    const carol = await device(net, 'carol', null);
+    net.link('alice', 'bob');
+    const picture = crypto.getRandomValues(new Uint8Array(60_000));
+    const file = { name: 'cat.png', type: 'image/png', hash: await alice.putMedia(picture), size: picture.length };
+    const content: SiteContent = {
+      ...page('Cats', '<img src="media/cat.png">'), pages: [{ path: 'about', title: 'About', html: '<p>About</p>' }], media: [file],
+    };
+    const { address } = await publish(alice, 'cats', content);
+    await settled(() => bob.getSite(address));
+    expect((await bob.getSite(address))?.content).toEqual(content);
+    // Held only to pass on: the page is here, its files are not.
+    expect(bob.lackedMedia(address)).toEqual([]);
+    expect(bob.hasMedia(file.hash)).toBe(false);
+
+    await bob.pinSite(address);
+    await settled(() => bob.hasMedia(file.hash));
+    net.unlink('alice', 'bob');
+    net.link('bob', 'carol');
+    expect(await carol.loadSite(`${address}/about`)).toMatchObject({ status: 'ok', site: { content } });
+    expect(Array.from((await carol.readMedia(file.hash))!)).toEqual(Array.from(picture));
+    expect((await carol.mediaUrls([file])).get('cat.png')).toMatch(/^data:image\/png;base64,/);
+    expect(Math.max(...net.sent.map((m) => m.size))).toBeLessThan(47 * 1024);
+
+    // Only the very file is taken.
+    const dave = await device(net, 'dave', null);
+    await dave.acceptHead(bob.headOf(address));
+    await dave.acceptPage(address, (await bob.pageBytes(address, bob.headOf(address)!.hash))!);
+    await dave.markOpened(address);
+    expect(await dave.acceptMedia(address, file.hash, new Uint8Array(picture.length))).toBe(false);
+    expect(await dave.acceptMedia(address, file.hash, picture)).toBe(true);
+  });
+
+  it('fetch the files of a site that is opened in a tab without peers', async () => {
+    connectTabs();
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const connected = await device(net, 'bob', null);
+    net.link('alice', 'bob');
+    const picture = crypto.getRandomValues(new Uint8Array(500));
+    const file = { name: 'cat.png', type: 'image/png', hash: await alice.putMedia(picture), size: picture.length };
+    const { address } = await publish(alice, 'cats', { ...page('Cats'), media: [file] });
+    await settled(() => connected.getSite(address));
+    const other = await device(new Net(), 'bob', null);
+    expect(await other.getSite(address)).not.toBeNull();
+    expect(connected.hasMedia(file.hash)).toBe(false);
+    await other.markOpened(address);
+    await settled(() => connected.hasMedia(file.hash) && other.hasMedia(file.hash));
+  });
+
+  it('fetch a page again that an earlier release kept without its extra pages', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const bob = await device(net, 'bob', null);
+    net.link('alice', 'bob');
+    const content: SiteContent = { ...page('Cats'), pages: [{ path: 'about', title: 'About', html: '<p>About</p>' }] };
+    const { address, head } = await publish(alice, 'cats', content);
+    await settled(() => bob.getSite(address));
+    const db = await new Promise<IDBDatabase>((resolve) => { const req = indexedDB.open('swarm-sites:bob'); req.onsuccess = () => resolve(req.result); });
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction('pages', 'readwrite');
+      tx.objectStore('pages').put({ hash: head.hash, content: page('Cats') }, address);
+      tx.oncomplete = () => { db.close(); resolve(); };
+    });
+    expect(await bob.pageBytes(address, head.hash)).toBeNull();
+    expect(await bob.loadSite(address)).toMatchObject({ status: 'ok', offline: false, site: { content } });
+  });
+
+  it('refuse to publish files that are missing, or too many for one page', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const bytes = new Uint8Array(900 * 1024);
+    const file = (name: string, hash: string) => ({ name, type: 'image/png', hash, size: bytes.length });
+    const gone = await alice.publishSite({ address: 'cats', content: { ...page('A'), media: [file('a.png', 'a'.repeat(64))] } });
+    expect(gone).toMatchObject({ ok: false, message: expect.stringContaining('a.png') });
+    const hash = await alice.putMedia(bytes);
+    const media = [file('a.png', hash), file('b.png', hash)];
+    const heavy = await alice.publishSite({ address: 'cats', content: { ...page('A', '<img src="media/a.png"><img src="media/b.png">'), media } });
+    expect(heavy).toMatchObject({ ok: false, message: expect.stringContaining('too many files') });
+    const spread = { ...page('A', '<img src="media/a.png">'), media, pages: [{ path: 'b', title: 'B', html: '<img src="media/b.png">' }] };
+    expect((await alice.publishSite({ address: 'cats', content: spread })).ok).toBe(true);
   });
 
   it('keep the record of a removal when many other sites come in', async () => {

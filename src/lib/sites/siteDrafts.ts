@@ -120,6 +120,22 @@ export async function deleteDraft(owner: string, id: string): Promise<void> {
   tellSiteWork({ kind: 'shares' });
 }
 
+/** The hash of every file that any draft or earlier version on this device uses. */
+export async function draftMedia(): Promise<Set<string>> {
+  const used = new Set<string>();
+  const tx = (await openSiteDrafts()).transaction([DRAFTS, VERSIONS]);
+  for (const name of [DRAFTS, VERSIONS]) {
+    const walk = tx.objectStore(name).openCursor();
+    walk.onsuccess = () => {
+      if (!walk.result) return;
+      for (const { hash } of (walk.result.value as StoredDraft).content.media ?? []) used.add(hash);
+      walk.result.continue();
+    };
+  }
+  await done(tx);
+  return used;
+}
+
 /** Hand one draft made without an account to the account its author has just opened. */
 export async function adoptGuestDraft(owner: string, id: string): Promise<void> {
   const tx = (await openSiteDrafts()).transaction(DRAFTS, 'readwrite');

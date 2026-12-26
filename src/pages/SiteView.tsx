@@ -1,5 +1,6 @@
 /**
- * /sites/:address — opens a member's site by short name or full address. The
+ * /sites/:address/:page? — opens a member's site by short name or full address,
+ * at its first page or another one. The
  * site itself runs only inside `SiteFrame`; everything around it is ours, and
  * names and titles from the site's record are shown as plain text.
  */
@@ -16,11 +17,12 @@ import { SiteStatus } from "@/components/sites/SiteStatus";
 import { liftBlock } from "@/components/sites/liftBlock";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { useSiteMedia } from "@/hooks/useSiteMedia";
 import { getCurrentUser } from "@/lib/auth";
 import { hostOf } from "@/lib/hosted/hostedPage";
 import { markSiteView } from "@/lib/sites/openLiveSite";
 import { blockOn } from "@/lib/sites/siteBlocks";
-import { composeSiteDocument } from "@/lib/sites/siteDocument";
+import { composeSiteDocument, linkedPage, sitePage } from "@/lib/sites/siteDocument";
 import { linkedSite } from "@/lib/sites/siteLinks";
 import { parseSiteTarget, siteAddress } from "@/lib/sites/siteRecord";
 import { findSites, getSite, isPinned, subscribeSites, type SwarmSite } from "@/lib/sites/siteStore";
@@ -43,11 +45,15 @@ const blocked = (address: string) => {
 
 /** A page whose links were turned down this often is not asking for its reader any more. */
 const MAX_REFUSALS = 3;
+const PAGE_TURN_MS = 500;
+/** A site that turns more pages than this in one visit adds no more steps to Back. */
+const MAX_TURNS_IN_BACK = 20;
 
 const who = (site: { authorName: string; authorId: string }) => site.authorName || site.authorId;
 
 export default function SiteView() {
-  const { address = "" } = useParams();
+  const { address = "", page = "" } = useParams();
+  const suffix = page && `/${page}`;
   const navigate = useNavigate();
   const [view, setView] = useState<View>({ status: "loading" });
   const [newer, setNewer] = useState(false);
@@ -96,8 +102,8 @@ export default function SiteView() {
     // It may have changed while it was being read.
     void followOpen().catch(() => { /* asked again on the next change */ });
     // The full address is the one to copy and share: a short name may belong to several people.
-    if (result.status === "ok" && result.site.address !== address) navigate(`/sites/${result.site.address}`, { replace: true });
-  }, [address, navigate, show, followOpen]);
+    if (result.status === "ok" && result.site.address !== address) navigate(`/sites/${result.site.address}${suffix}`, { replace: true });
+  }, [address, suffix, navigate, show, followOpen]);
 
   useEffect(() => {
     // Already open: only the address was written out in full.
@@ -122,28 +128,48 @@ export default function SiteView() {
     <div className="flex h-dvh flex-col">
       <TopNavigationBar />
       {view.status === "ok" ? (
-        <OpenSite key={view.site.address} site={view.site} newer={newer} pinned={pinned} onRefresh={() => void open()} />
+        <OpenSite key={view.site.address} site={view.site} path={page.toLowerCase()} newer={newer} pinned={pinned} onRefresh={() => void open()} />
       ) : (
         <main className="mx-auto w-full max-w-xl flex-1 overflow-y-auto px-4 py-8">
-          <Closed view={view} address={address} onRetry={() => { show({ status: "loading" }); void open(); }} />
+          <Closed view={view} address={address} suffix={suffix} onRetry={() => { show({ status: "loading" }); void open(); }} />
         </main>
       )}
     </div>
   );
 }
 
-function OpenSite({ site, newer, pinned, onRefresh }: { site: SwarmSite; newer: boolean; pinned: boolean; onRefresh: () => void }) {
-  const page = useMemo(() => composeSiteDocument(site.content), [site.content]);
+function OpenSite({ site, path, newer, pinned, onRefresh }: { site: SwarmSite; path: string; newer: boolean; pinned: boolean; onRefresh: () => void }) {
+  const { content } = site;
+  const { urls, missing, more, showMore } = useSiteMedia(content.media);
+  const page = useMemo(() => sitePage(content, path), [content, path]);
+  const html = useMemo(() => page && urls && composeSiteDocument(page, urls), [page, urls]);
   const navigate = useNavigate();
   /** The address behind the link the page wants to open. */
   const [link, setLink] = useState<string | null>(null);
   const refusals = useRef(0);
-  const visit = (address: string) => { setLink(null); navigate(`/sites/${address}`); };
+  /** The member lets links turn the pages of this site, for as long as it is open. */
+  const mayTurn = useRef(false);
+  const turned = useRef({ at: 0, times: 0 });
+  const pageAddress = (next: string) => `${site.address}${next && `/${next}`}`;
+  const isHere = (address: string) => address.split("/")[0] === site.address;
+  const visit = (address: string) => {
+    setLink(null);
+    if (isHere(address)) mayTurn.current = true;
+    navigate(`/sites/${address}`);
+  };
   const followLink = (href: string, agreed: boolean) => {
     const address = linkedSite(href);
-    if (!address) return;
-    if (agreed) visit(address);
-    else if (refusals.current < MAX_REFUSALS) setLink(address);
+    const next = address && isHere(address) ? address.split("/")[1] ?? "" : linkedPage(content, href);
+    if (next === path) return;
+    const target = next === null ? address : pageAddress(next);
+    if (!target) return;
+    if (agreed) visit(target);
+    else if (next !== null && mayTurn.current) {
+      // A script may claim clicks without end.
+      if (performance.now() - turned.current.at < PAGE_TURN_MS) return;
+      turned.current = { at: performance.now(), times: turned.current.times + 1 };
+      navigate(`/sites/${target}`, { replace: turned.current.times > MAX_TURNS_IN_BACK });
+    } else if (refusals.current < MAX_REFUSALS) setLink(target);
   };
   const own = site.authorId === getCurrentUser()?.id;
   useEffect(() => markSiteView(site.address), [site.address]);
@@ -160,11 +186,30 @@ function OpenSite({ site, newer, pinned, onRefresh }: { site: SwarmSite; newer: 
           <Link to="/sites" aria-label="All sites"><ArrowLeft className="h-4 w-4" /></Link>
         </Button>
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-sm font-medium">{site.content.title}</h1>
+          <h1 className="truncate text-sm font-medium">{page?.title ?? content.title}</h1>
           <p className="truncate text-xs text-muted-foreground" title={`swarm://${site.address}`}>
-            swarm://{site.name} by {who(site)}
+            swarm://{site.name}{path && `/${path}`} by {who(site)}
           </p>
         </div>
+        {content.pages && (
+          <select
+            aria-label="Pages of this site"
+            value={page ? path : "-"}
+            onChange={(event) => navigate(`/sites/${pageAddress(event.target.value)}`)}
+            className="h-9 min-w-0 max-w-[8rem] shrink rounded-md border border-border bg-background px-2 text-sm sm:max-w-[14rem]"
+          >
+            {!page && <option value="-" disabled>Pages</option>}
+            <option value="">{content.title}</option>
+            {content.pages.map((each) => <option key={each.path} value={each.path}>{each.title}</option>)}
+          </select>
+        )}
+        {more ? (
+          <Button size="sm" variant="secondary" onClick={showMore}>Show pictures</Button>
+        ) : missing > 0 && (
+          <span className="shrink-0 text-xs text-muted-foreground" title="Nobody online has given this device these files yet. They are fetched when someone who has them connects.">
+            {missing} {missing === 1 ? "file" : "files"} missing
+          </span>
+        )}
         {newer ? (
           <Button size="sm" variant="secondary" onClick={onRefresh}>Show new version</Button>
         ) : <SiteStatus address={site.address} />}
@@ -176,17 +221,22 @@ function OpenSite({ site, newer, pinned, onRefresh }: { site: SwarmSite; newer: 
         )}
         <SiteMenu site={{ ...site, title: site.content.title }} pinned={pinned} />
       </div>
-      {link && <SiteLinkPrompt key={link} address={link} onOpen={() => visit(link)} onStay={() => { refusals.current += 1; setLink(null); }} />}
+      {link && <SiteLinkPrompt key={link} address={link} here={isHere(link)} onOpen={() => visit(link)} onStay={() => { refusals.current += 1; setLink(null); }} />}
       <main className="min-h-0 flex-1">
-        {hostOf(site.content)
-          ? <HostedPage site={site} onLink={followLink} />
-          : <SiteFrame document={page} title={site.content.title} onLink={followLink} />}
+        {hostOf(content) ? <HostedPage site={site} onLink={followLink} /> : html ? <SiteFrame document={html} title={page?.title ?? content.title} onLink={followLink} /> : !page && (
+          <div className="mx-auto max-w-xl px-4 py-8">
+            <Card className="space-y-3 p-5">
+              <h2 className="text-lg font-semibold">This site has no page called {path}</h2>
+              <Button asChild size="sm"><Link to={`/sites/${site.address}`}>Open its first page</Link></Button>
+            </Card>
+          </div>
+        )}
       </main>
     </>
   );
 }
 
-function Closed({ view, address, onRetry }: { view: Exclude<View, { status: "ok" }>; address: string; onRetry: () => void }) {
+function Closed({ view, address, suffix, onRetry }: { view: Exclude<View, { status: "ok" }>; address: string; suffix: string; onRetry: () => void }) {
   const target = parseSiteTarget(address);
   if (view.status === "loading") {
     return (
@@ -203,10 +253,10 @@ function Closed({ view, address, onRetry }: { view: Exclude<View, { status: "ok"
         <ul className="space-y-2">
           {view.sites.map((site) => (
             <li key={site.address}>
-              <Link to={`/sites/${site.address}`} className="block rounded-md border border-border p-3 hover:bg-accent">
+              <Link to={`/sites/${site.address}${suffix}`} className="block rounded-md border border-border p-3 hover:bg-accent">
                 <span className="block truncate font-medium">{site.title}</span>
                 <span className="block truncate text-sm text-muted-foreground">by {who(site)}</span>
-                <span className="block break-all text-xs text-muted-foreground">swarm://{site.address}</span>
+                <span className="block break-all text-xs text-muted-foreground">swarm://{site.address}{suffix}</span>
               </Link>
             </li>
           ))}

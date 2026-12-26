@@ -214,7 +214,7 @@ function AppContent() {
             <Route path="/fundraiser" element={<Donate />} />
             <Route path="/adverts" element={<Adverts />} />
             {/* Meetings — public, so a guest with a link can walk straight in */}
-            <Route path="/sites/:address" element={<SiteView />} />
+            <Route path="/sites/:address/:page?" element={<SiteView />} />
             <Route path="/meetings" element={<Meeting />} />
             <Route path="/meetings/:roomName" element={<Meeting />} />
             <Route path="/meetings/:roomName/:peerId" element={<Meeting />} />
