@@ -8,6 +8,10 @@ import { vault, type SealedValue } from "./crypto/memoryVault";
 import { setFeatureFlag } from "../config/featureFlags";
 import { updateConnectionState, type NetworkMode } from "./p2p/connectionState";
 import { isGuestActive, stopGuestMode, isGuestUser } from './preview/guestMode';
+import {
+  isLocalAccountMeta, LAST_ACTIVE_META_KEY, listOriginalAccounts, RETIRED_META_PREFIX, signedOutOfOriginal,
+  WALLET_LOCK_WRAP_PREFIX, type AccountChoice,
+} from "./session/accountRecords";
 
 export interface UserMeta {
   id: string;
@@ -29,8 +33,6 @@ export interface WrappedKey {
   iv: string | null;
   rawStored?: boolean;
 }
-
-const LAST_ACTIVE_META_KEY = "meta:lastActiveUserId";
 
 /** In-memory vault-sealed private key (never stored as plaintext in heap) */
 let sealedPrivateKey: SealedValue | null = null;
@@ -213,8 +215,8 @@ export function isWalletExplicitlyLocked(): boolean {
 }
 
 // Optional wallet-only passphrase: the private key wrapped (PBKDF2 + AES-GCM)
-// under a passphrase independent of the account passphrase.
-const WALLET_LOCK_WRAP_PREFIX = "wallet-lock-wrap:";
+// under a passphrase independent of the account passphrase, kept at
+// WALLET_LOCK_WRAP_PREFIX + user id.
 const LOCK_QUIZ_FLAG = (uid: string) => `swarm-wallet-lock-quiz:${uid}`;
 
 /** Users who already locked before the safety quiz existed are treated as having passed it. */
@@ -363,6 +365,23 @@ function clearSignOutMarker(): void {
   } catch { /* ignore */ }
 }
 
+const GUEST_CHOSEN_KEY = networkScoped("session-guest-chosen");
+
+/** True when the person was offered their accounts and chose to be a guest. Lasts until a member signs in. */
+export function hasChosenGuest(): boolean {
+  try {
+    return localStorage.getItem(GUEST_CHOSEN_KEY) != null;
+  } catch {
+    return false;
+  }
+}
+
+export function rememberGuestChoice(): void {
+  try {
+    localStorage.setItem(GUEST_CHOSEN_KEY, "1");
+  } catch { /* ignore quota: they are asked again next time */ }
+}
+
 /**
  * Single writer for "this account is now the active session".
  * Writes every session flag together and announces the login.
@@ -373,6 +392,7 @@ async function activateSession(user: UserMeta, options: { announce?: boolean } =
   if (!isGuestUser(user) && isGuestActive()) stopGuestMode();
 
   clearSignOutMarker();
+  try { localStorage.removeItem(GUEST_CHOSEN_KEY); } catch { /* ignore */ }
   try {
     localStorage.setItem(networkScoped("me"), JSON.stringify(user));
   } catch (error) {
@@ -398,18 +418,27 @@ export type SessionRestoreResult =
 
   | { status: "restored"; user: UserMeta }
   | { status: "none" }
+  /** Accounts exist, but only the person can say which one is theirs. */
+  | { status: "choose"; accounts: AccountChoice[] }
   | { status: "unavailable"; reason: string };
+
+function currentMember(): UserMeta | null {
+  const current = getCurrentUser();
+  return current && !isGuestUser(current) ? current : null;
+}
 
 /**
  * Attempt to resolve the session, distinguishing "no account on this device"
  * from "local storage could not be read right now" (blocked DB upgrade, Brave
- * shields, private mode). Callers must NOT treat `unavailable` as signed out.
+ * shields, private mode). Callers must NOT treat `unavailable` as signed out,
+ * and must let the person pick on `choose`. A guest entry is not an answer:
+ * with a member's account on the device it may have taken a lost session's place.
  */
 export async function restoreSessionAttempt(): Promise<SessionRestoreResult> {
-  const current = getCurrentUser();
+  const current = currentMember();
   if (current) return { status: "restored", user: current };
 
-  if (hasIntentionalSignOut()) return { status: "none" };
+  if (hasIntentionalSignOut() || hasChosenGuest()) return { status: "none" };
 
   let accounts: UserMeta[];
   try {
@@ -417,23 +446,60 @@ export async function restoreSessionAttempt(): Promise<SessionRestoreResult> {
     const stored = await getAll<UserMeta>("users");
     accounts = stored.filter(isLocalAccountMeta);
   } catch (error) {
+    // No IndexedDB at all: there is no account here to lose.
+    if (typeof indexedDB === "undefined") return { status: "none" };
     logAuthError("Session restore could not read local accounts", error);
     return { status: "unavailable", reason: (error as Error)?.name ?? "storage-error" };
   }
 
-  if (accounts.length === 0) return { status: "none" };
-
-  const lastId = await getLastActiveUserId();
-  const match = lastId ? accounts.find((a) => a.id === lastId) : undefined;
-  const chosen = match ?? (accounts.length === 1 ? accounts[0] : undefined);
-
-  if (!chosen) {
-    // Marker lost and several identities exist — we can't guess which one.
-    return { status: "none" };
+  let chosen: UserMeta | undefined;
+  let choices: AccountChoice[] = [];
+  if (accounts.length > 0) {
+    const lastId = await getLastActiveUserId();
+    chosen = accounts.find((a) => a.id === lastId) ?? (accounts.length === 1 ? accounts[0] : undefined);
+    if (!chosen) {
+      // Marker lost and several identities exist. We can't guess which one,
+      // but an account that a merge retired is never the answer.
+      const retired = await Promise.all(accounts.map((a) =>
+        get<{ k: string; v: unknown }>("meta", RETIRED_META_PREFIX + a.id).catch(() => undefined)));
+      const active = accounts.filter((_, i) => !retired[i]?.v);
+      if (active.length === 1) chosen = active[0];
+      else choices = active.map((user) => ({ user, original: false }));
+    }
+  } else if (!signedOutOfOriginal()) {
+    choices = (await listOriginalAccounts()).map((user) => ({ user, original: true }));
   }
+
+  // Somebody may have signed in or out while storage was being read.
+  const since = currentMember();
+  if (since) return { status: "restored", user: since };
+  if (hasIntentionalSignOut()) return { status: "none" };
+  if (choices.length > 0) return { status: "choose", accounts: choices };
+  if (!chosen) return { status: "none" };
 
   await activateSession(chosen);
   return { status: "restored", user: chosen };
+}
+
+/**
+ * Put back whatever the durable half of a live session has lost, so that the
+ * account is still found when the quick entry goes missing.
+ */
+export async function reinforceSession(): Promise<void> {
+  const user = currentMember();
+  if (!user || !isLocalAccountMeta(user)) return;
+  try {
+    const [stored, key, lastId] = await Promise.all([
+      get<UserMeta>("users", user.id),
+      get<{ k: string; v: WrappedKey }>("meta", user.wrappedKeyRef),
+      getLastActiveUserId(),
+    ]);
+    if (currentMember()?.id !== user.id || !key?.v) return;
+    if (!isLocalAccountMeta(stored)) await put("users", { ...(stored ?? {}), ...user });
+    if (lastId !== user.id && currentMember()?.id === user.id) await setLastActiveUserId(user.id);
+  } catch (error) {
+    console.warn("[auth] Could not check the stored session", error);
+  }
 }
 
 
@@ -560,6 +626,8 @@ export function logoutUser() {
   // restores the session. Cleared by every sign-in path.
   setSignOutMarker();
   try { localStorage.removeItem(networkScoped("me")); } catch { /* ignore */ }
+  // Storage may have been too full for the marker until the entry went.
+  if (!hasIntentionalSignOut()) setSignOutMarker();
   clearUnlockedPrivateKeyCache();
   // Don't clear lastActiveUserId — we want to remember for next restore
   window.dispatchEvent(new Event("user-logout"));
@@ -567,19 +635,6 @@ export function logoutUser() {
 
 
 // List locally stored accounts (from IndexedDB)
-function isLocalAccountMeta(entry: unknown): entry is UserMeta {
-  if (!entry || typeof entry !== "object") return false;
-  const candidate = entry as Partial<UserMeta>;
-  return (
-    typeof candidate.id === "string" &&
-    typeof candidate.username === "string" &&
-    typeof candidate.publicKey === "string" &&
-    typeof candidate.wrappedKeyRef === "string" &&
-    candidate.wrappedKeyRef.length > 0 &&
-    typeof candidate.createdAt === "string"
-  );
-}
-
 export async function getStoredAccounts(): Promise<UserMeta[]> {
   try {
     const stored = await getAll<UserMeta>("users");

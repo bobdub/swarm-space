@@ -2397,3 +2397,8 @@ After tending: a maker may now keep the riddle at home, show only the table, and
 Before tending: a caretaker built a bucket, set it down, and a villager carried it off before it could be picked up. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: a bucket now goes from the workbench into the maker's hand, as the axe and the shovel already did. Boundary, stated plainly: a bucket laid on the ground is still free for a villager to take.
+
+## December 26, 2026 — The gate that remembers its people
+Before tending: a gardener who came by another gate was handed a visitor's badge, though their name was still written in the old book. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the gate looks in the old book, asks before it copies a name across, and no longer hands out a badge while it is still looking. Boundary, stated plainly: a book kept at another address can't be read from here, and there the Recovery Link is the only way.
