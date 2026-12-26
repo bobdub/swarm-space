@@ -1,5 +1,14 @@
 ## MemoryGarden
 
+### December 26, 2026 — A key that melts
+Before tending: the caretaker asked for a door that lets one helper into one room, for as
+long as the caretaker says and no longer. This reflection was written while the work was
+under way, not before it.
+
+After tending: a helper now knocks, shows its mark and waits to be let in, and the room
+remembers how it looked before every touch. Two browsers on one machine opened the door and
+closed it again; no helper has come from far away yet.
+
 ### December 25, 2026 — A table under a hologram
 Before tending: the caretaker asked for a table where friends become a ninja, a wizard or a
 cat, and one of them, the Dragon-Master, moves them across a globe of light. This reflection

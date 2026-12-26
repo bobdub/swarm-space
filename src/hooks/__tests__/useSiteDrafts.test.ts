@@ -1,11 +1,13 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useSiteDrafts } from '@/hooks/useSiteDrafts';
+import { settleEditors, tellSiteWork } from '@/lib/sites/draftChanges';
 import type { SiteDraft } from '@/lib/sites/siteDrafts';
 
-const store = vi.hoisted(() => ({ saved: new Map<string, string>(), save: vi.fn() }));
+const store = vi.hoisted(() => ({ saved: new Map<string, string>(), save: vi.fn(), held: undefined as unknown }));
 vi.mock('@/lib/sites/siteDrafts', () => ({
   listDrafts: async () => [],
+  getDraft: async () => store.held,
   saveDraft: store.save,
   deleteDraft: async (_owner: string, id: string) => { store.saved.delete(id); },
 }));
@@ -67,4 +69,19 @@ it('does not bring back a deleted draft whose save failed', async () => {
   unmount();
   await flush();
   expect(store.saved.has('d')).toBe(false);
+});
+
+it('shows a change made outside the editor, but never over what was typed since', async () => {
+  const { name, result } = await open();
+  name('typed');
+  await act(() => settleEditors());
+  expect(store.saved.get('d')).toBe('typed');
+
+  store.held = { ...base, name: 'from the bot' };
+  const told = () => act(async () => tellSiteWork({ kind: 'draft', owner: 'ann', id: 'd' }));
+  await told();
+  await waitFor(() => expect(result.current.drafts![0].name).toBe('from the bot'));
+  name('typed again');
+  await told();
+  expect(result.current.drafts![0].name).toBe('typed again');
 });

@@ -1,4 +1,5 @@
 import { parseMeetingPath } from '@/lib/meeting/meetingRoom';
+import { parseHotBoxPath } from '@/lib/hotbox/hotboxInvite';
 import { ROLEPLAY_PATH } from '@/lib/roleplay/roleplayPath';
 
 /** A user-opened invite is a manual dial, never a Cell Bus/backoff override. */
@@ -67,6 +68,7 @@ export type InviteLocation = { path: string; peerId: string | null };
  * - `/connect#peer-…` (canonical)
  * - `/#/connect#peer-…` or `/#/connect/#peer-…` (hash routing wrappers)
  * - `/meetings/<room>/peer-…` (a meeting link; its host is in the path)
+ * - `/hotbox/peer-…#…` (a HotBox Share for a coding bot)
  * - `/connect?peer=peer-…` or `/#/connect?peer=peer-…` (query fallback)
  * Returns null when the URL is not an invite route at all.
  */
@@ -74,6 +76,9 @@ export function resolveInviteLocation(pathname: string, hash: string, search = '
   // A meeting link names its host in the path: `/meetings/<room>/peer-…`.
   const meeting = parseMeetingPath(pathname);
   if (meeting) return { path: pathname.replace(/\/$/, ''), peerId: meeting.hostPeerId };
+  // So does a HotBox Share, whose hash carries the rest of the invite.
+  const sharer = parseHotBoxPath(pathname);
+  if (sharer) return { path: pathname.replace(/\/$/, ''), peerId: sharer };
   if (isInvitePath(pathname)) {
     const query = new URLSearchParams(search).get('peer');
     const peerId = normalizePeerId(hash) ?? normalizePeerId(query);
@@ -96,7 +101,7 @@ export function resolveInviteLocation(pathname: string, hash: string, search = '
  */
 export function canonicalInviteHref(pathname: string, hash: string, search = ''): string | null {
   const invite = resolveInviteLocation(pathname, hash, search);
-  if (!invite?.peerId) return null;
+  if (!invite?.peerId || parseHotBoxPath(pathname)) return null;
   if (parseMeetingPath(invite.path)) return parseMeetingPath(pathname) ? null : `${invite.path}${search}`;
   const params = new URLSearchParams(search);
   // Keep query params from a hash-routed link (e.g. `#/connect?cell=…#peer-…`).
