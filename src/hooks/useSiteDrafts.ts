@@ -46,8 +46,8 @@ export function useSiteDrafts(owner: string) {
           await saveDraft(owner, draft);
         } catch (error) {
           console.warn('[Sites] draft could not be saved', error);
-          // Kept for the next try, unless something newer was typed.
-          if (!unsaved.current.has(draft.id)) unsaved.current.set(draft.id, draft);
+          // Kept for the next try, unless it was edited since (a newer save may already be on its way) or deleted.
+          if (current.current.get(draft.id) === draft) unsaved.current.set(draft.id, draft);
           failed = true;
         }
       }
@@ -86,11 +86,7 @@ export function useSiteDrafts(owner: string) {
     current.current.delete(id);
     unsaved.current.delete(id);
     setDrafts((list) => (list ?? []).filter((d) => d.id !== id));
-    work.current = work.current.then(() => {
-      // A save that just failed may have put it back in the queue.
-      unsaved.current.delete(id);
-      return deleteDraft(owner, id);
-    }).catch((error) => {
+    work.current = work.current.then(() => deleteDraft(owner, id)).catch((error) => {
       console.warn('[Sites] draft could not be deleted', error);
       setStatus('failed');
     });
