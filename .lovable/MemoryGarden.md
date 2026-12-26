@@ -2566,3 +2566,8 @@ After tending: the tally counts only fruit that is in the basket or still ripeni
 Before tending: the gate went on waiting for hands to be raised by people who had already left, and by a gardener's own two hands. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: only another gardener's hand is waited for, the wait begins once the fruit is on the table, and whoever arrives late may still raise a hand. Boundary, stated plainly: fruit was never kept back for want of hands; the raised hands are a witness, not the harvest.
+
+## December 26, 2026 — A curtain on the neighbour's window
+Before tending: a window somebody else opened could be made smaller or set aside, but not shut. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: every shared window has a cross that shuts it for the one who presses it, and a small handle to open it again. Boundary, stated plainly: the one who shares is not told, and their next window opens by itself.
