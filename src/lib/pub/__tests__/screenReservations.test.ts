@@ -4,7 +4,7 @@ import type { PubScreenMessage } from '@/lib/pub/pubScreenStore';
 
 interface Member { id: string; publicKey: string; key: string; _guest?: boolean }
 const m = vi.hoisted(() => ({
-  me: null as unknown, locked: false, offline: null as string | null, now: Date.UTC(2026, 11, 26, 20), funded: true, ledger: new Set<string>(), paid: [] as unknown[], n: 0,
+  me: null as unknown, locked: false, offline: null as string | null, now: Date.UTC(2026, 11, 26, 20), funded: true, ledger: new Map<string, unknown>(), paid: [] as unknown[], n: 0,
 }));
 vi.mock('@/lib/auth', () => ({
   getCurrentUser: () => m.me, getCachedPrivateKey: async () => (m.locked ? null : (m.me as Member).key),
@@ -15,8 +15,8 @@ vi.mock('@/lib/world/worldPlacementsStore', () => ({ getActiveUniverse: () => 'g
 vi.mock('@/lib/blockchain/token', () => ({ swarmSpendProblem: async () => (m.funded ? null : 'Too little SWARM.') }));
 vi.mock('@/lib/blockchain/chain', () => ({
   getSwarmChain: () => ({
-    whenReady: async () => {}, hasTransaction: (id: string) => m.ledger.has(id),
-    acceptSwarmTransfer: async (tx: SwarmTransaction) => { if (m.funded) m.ledger.add(tx.id); return m.funded; },
+    whenReady: async () => {}, getChain: () => [], getPendingTransactions: () => [...m.ledger.values()], hasTransaction: (id: string) => m.ledger.has(id),
+    acceptSwarmTransfer: async (tx: SwarmTransaction) => { if (m.funded) m.ledger.set(tx.id, tx); return m.funded; },
   }),
 }));
 vi.mock('@/lib/blockchain/vaultSale', () => ({
@@ -41,13 +41,13 @@ const { arrayBufferToBase64, computeUserId } = await import('@/lib/crypto');
 const FILM = 'aqz-KE-bpKQ';
 const OTHER = 'dQw4w9WgXcQ';
 const wire = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
-let ann: Member, bo: Member;
+let ann: Member, bo: Member, cy: Member;
 async function member(): Promise<Member> {
   const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   const publicKey = arrayBufferToBase64(await crypto.subtle.exportKey('spki', pair.publicKey));
   return { id: await computeUserId(publicKey), publicKey, key: arrayBufferToBase64(await crypto.subtle.exportKey('pkcs8', pair.privateKey)) };
 }
-beforeAll(async () => { ann = await member(); bo = await member(); });
+beforeAll(async () => { ann = await member(); bo = await member(); cy = await member(); });
 
 /** Somebody else's device, which has heard nothing yet. */
 const device = (who: Member | null) => { store.__resetPubScreen(); __resetReservations(); m.me = who; };
@@ -58,7 +58,7 @@ const reserve = async (quarters = 1, currency: 'SWARM' | 'CREDITS' = 'SWARM', na
 const film = () => store.getPubScreen()?.videoId ?? null;
 
 beforeEach(() => {
-  Object.assign(m, { locked: false, offline: null, now: Date.UTC(2026, 11, 26, 20), funded: true, ledger: new Set(), paid: [] });
+  Object.assign(m, { locked: false, offline: null, now: Date.UTC(2026, 11, 26, 20), funded: true, ledger: new Map(), paid: [] });
   device(ann);
 });
 
@@ -139,6 +139,11 @@ it('believes no reservation that was not paid for, for this screen and this time
   m.ledger.clear();
   await say(good);
   expect([listReservations('global'), listReservations('project-x')]).toEqual([[], []]);
+  // An old payment's id on the ledger proves nothing.
+  m.ledger.set(good.payment.id, { ...good.payment, signature: 'other' });
+  await say(good);
+  expect(listReservations('global')).toEqual([]);
+  m.ledger.clear();
   m.funded = true;
   await say(good);
   expect(screenHolder()?.ownerId).toBe(ann.id);
@@ -160,6 +165,30 @@ it('gives both their time when two pay at once, in the same order everywhere', a
   await store.receivePubScreen(wire(b));
   await store.receivePubScreen(wire(a));
   expect(screenSlots()).toEqual(here);
+});
+
+it('moves nobody’s time when an old reservation is forgotten', async () => {
+  const start = m.now;
+  const all: PubScreenMessage[] = [];
+  for (const [who, name] of [[ann, 'Ann'], [bo, 'Bo'], [cy, 'Cy']] as const) {
+    device(who);
+    m.now += 100;
+    await buyScreenTime(4, 'SWARM', await reservationPrice(4), name);
+    all.push(wire(store.pubScreenMessage('global')!));
+  }
+  device(null);
+  for (const msg of all) await store.receivePubScreen(msg);
+  const everything = wire(store.pubScreenMessage('global')!);
+  m.now = start + 130 * 60_000;
+  expect(screenHolder()?.name).toBe('Cy');
+  // Somebody who comes in now, and a new reservation, which clears out old ones.
+  device(cy);
+  await store.receivePubScreen(everything);
+  await buyScreenTime(1, 'SWARM', await reservationPrice(1), 'Cy');
+  expect(screenHolder()).toMatchObject({ name: 'Cy', until: start + 100 + 195 * 60_000 });
+  m.now += 5 * 60 * 60_000;
+  await buyScreenTime(1, 'SWARM', await reservationPrice(1), 'Cy');
+  expect(listReservations('global')).toHaveLength(1);
 });
 
 it('charges nothing when the screen can’t be reserved', async () => {

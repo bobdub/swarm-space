@@ -38,6 +38,8 @@ export const MAX_AHEAD_MS = 2 * 60 * 60_000;
 const SLACK_MS = 2 * 60_000;
 /** Kept this long after the end, so late arrivals work out the same timetable. */
 const KEEP_MS = 60 * 60_000;
+/** One that began before this is of no use to any timetable. */
+const OLDEST_MS = 24 * 60 * 60_000;
 /** Most reservations kept for one screen, and sent in one message. */
 export const MAX_RESERVATIONS = 24;
 const MAX_NAME = 40;
@@ -59,6 +61,7 @@ export interface ScreenReservation {
 export interface ScreenSlot { ownerId: string; name: string; from: number; until: number }
 
 const STORAGE_KEY = networkScoped('swarm:pub-screen-reservations');
+/** Keyed by the payment's signature, which nobody else can make. */
 const held = new Map<string, ScreenReservation>();
 let timetables = new Map<string, readonly ScreenSlot[]>();
 const listeners = new Set<() => void>();
@@ -66,7 +69,7 @@ let hydrated = false;
 
 const paidAt = (r: ScreenReservation) => Date.parse(r.payment.timestamp);
 const inOrder = (a: ScreenReservation, b: ScreenReservation) =>
-  a.startsAt - b.startsAt || paidAt(a) - paidAt(b) || (a.payment.id < b.payment.id ? -1 : 1);
+  a.startsAt - b.startsAt || paidAt(a) - paidAt(b) || (a.payment.signature < b.payment.signature ? -1 : 1);
 
 // ── Checking ────────────────────────────────────────────────────────────
 
@@ -108,20 +111,36 @@ async function isPaid(tx: SwarmTransaction): Promise<boolean> {
   const { getSwarmChain } = await import('@/lib/blockchain/chain');
   const chain = getSwarmChain();
   await chain.whenReady();
-  return chain.hasTransaction(tx.id) || await chain.acceptSwarmTransfer(tx);
+  if (!chain.hasTransaction(tx.id)) return chain.acceptSwarmTransfer(tx);
+  // It must be this very payment: anybody can sign a new one under an old id.
+  const same = (t: SwarmTransaction) => t.id === tx.id && t.signature === tx.signature;
+  return chain.getPendingTransactions().some(same) || chain.getChain().some((block) => block.transactions.some(same));
 }
 
-/** Take a peer's reservation for this screen. True when it is new here and holds up. */
-export async function acceptPeerReservation(raw: unknown, scope: string): Promise<boolean> {
+/**
+ * Take a peer's reservations for this screen. True when one is new here and
+ * holds up. They are kept together, since one can depend on another's time.
+ */
+export async function acceptPeerReservations(list: unknown, scope: string): Promise<boolean> {
   hydrate();
+  if (!Array.isArray(list)) return false;
+  const good: ScreenReservation[] = [];
+  for (const raw of list.slice(0, MAX_RESERVATIONS)) {
+    const r = await checked(raw, scope);
+    if (r) good.push(r);
+  }
+  return good.length > 0 && add(good);
+}
+
+async function checked(raw: unknown, scope: string): Promise<ScreenReservation | null> {
   const r = readReservation(raw);
-  if (!r || r.scope !== scope || held.has(r.payment.id)) return false;
+  if (!r || r.scope !== scope || held.has(r.payment.signature)) return null;
   const now = networkNow();
-  if (paidAt(r) > now + SLACK_MS || r.startsAt + MAX_AHEAD_MS + KEEP_MS < now) return false;
-  if (r.payment.meta?.screenTime !== await fingerprint(r)) return false;
+  if (paidAt(r) > now + SLACK_MS || r.startsAt + OLDEST_MS < now) return null;
+  if (r.payment.meta?.screenTime !== await fingerprint(r)) return null;
   const { verifyLedgerSignature, verifySwarmTransfer } = await import('@/lib/blockchain/wallets/tipSignature');
   const signed = r.payment.type === 'token_transfer' ? await verifySwarmTransfer(r.payment) : await verifyLedgerSignature(r.payment);
-  return signed && await isPaid(r.payment) && add(r);
+  return signed && await isPaid(r.payment) ? r : null;
 }
 
 // ── Keeping ─────────────────────────────────────────────────────────────
@@ -130,7 +149,7 @@ function load(): void {
   try {
     const list = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]') as unknown;
     // Stored ones were verified when they arrived; shape-check only.
-    if (Array.isArray(list)) for (const raw of list) { const r = readReservation(raw); if (r) held.set(r.payment.id, r); }
+    if (Array.isArray(list)) for (const raw of list) { const r = readReservation(raw); if (r) held.set(r.payment.signature, r); }
   } catch { /* storage blocked or corrupt */ }
 }
 
@@ -140,21 +159,22 @@ function hydrate(): void {
   load();
 }
 
-function add(r: ScreenReservation): boolean {
-  if (held.has(r.payment.id)) return false;
+/** Keep these, and forget what no longer matters. True when one of them is worth keeping. */
+function add(fresh: ScreenReservation[]): boolean {
   // Another tab may have written since.
   load();
-  held.set(r.payment.id, r);
+  for (const r of fresh) held.set(r.payment.signature, r);
   timetables = new Map();
   for (const scope of new Set([...held.values()].map((x) => x.scope))) {
     const placed = place(scope);
-    const old = placed.filter((p) => p.until + KEEP_MS < networkNow());
-    const extra = placed.filter((p) => !old.includes(p)).slice(MAX_RESERVATIONS);
-    for (const p of [...old, ...extra]) held.delete(p.reservation.payment.id);
+    // One that pushed the next one back stays, or everything after it would move.
+    let gone = 0;
+    placed.forEach((p, i) => { if (p.until + KEEP_MS < networkNow() && !(placed[i + 1]?.reservation.startsAt < p.until)) gone = i + 1; });
+    for (const p of [...placed.slice(0, gone), ...placed.slice(gone + MAX_RESERVATIONS)]) held.delete(p.reservation.payment.signature);
   }
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify([...held.values()])); } catch { /* storage blocked or full */ }
   listeners.forEach((l) => { try { l(); } catch { /* ignore */ } });
-  return held.has(r.payment.id);
+  return fresh.some((r) => held.has(r.payment.signature));
 }
 
 /** What this device holds for one screen, to pass on. */
@@ -220,14 +240,18 @@ export function reserveProblem(quarters: number): string | null {
   if (!(QUARTER_PACKS as readonly number[]).includes(quarters)) return 'The screen is not reserved for that long at once.';
   const now = networkNow();
   const holder = screenHolder(undefined, now);
-  if (holder && holder.ownerId !== user.id) return `${holder.name} has the screen until ${clockTime(holder.until)}.`;
+  if (holder && holder.ownerId !== user.id) return `${holder.name} has the screen for ${minutesLeft(holder.until)}.`;
   if (nextFree(now) + quarters * QUARTER_MS > now + MAX_AHEAD_MS) return 'The screen can be held for two hours at most. Add more time later.';
   return null;
 }
 
 const nextFree = (now: number) => Math.max(now, screenSlots().at(-1)?.until ?? 0);
 
-export const clockTime = (ms: number): string => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+/** How long until then, in real minutes, which is what is paid for. The village's own clock runs seven times faster. */
+export function minutesLeft(until: number): string {
+  const minutes = Math.max(1, Math.ceil((until - networkNow()) / 60_000));
+  return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+}
 
 /**
  * Reserve the active Brain's screen for the signed-in member, or add to the
@@ -254,7 +278,7 @@ export async function buyScreenTime(quarters: number, currency: VaultCurrency, p
       salt: [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''),
     };
     const payment = await payVault(userId, price, currency, `Lounge screen: ${quarters * 15} minutes`, { screenTime: await fingerprint(terms) });
-    add({ ...terms, payment });
+    add([{ ...terms, payment }]);
   };
   await (typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request('swarm-screen-reserve', buy) : buy());
 }

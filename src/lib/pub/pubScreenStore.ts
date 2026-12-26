@@ -24,7 +24,7 @@ import { signedByOwner, signWithIdentity } from '@/lib/world/landClaimsStore';
 import { getActiveUniverse } from '@/lib/world/worldPlacementsStore';
 import { firstYoutubeVideoId } from '@/lib/blogging/youtube';
 import {
-  acceptPeerReservation, buyScreenTime, listReservations, MAX_RESERVATIONS, screenHolder, type ScreenReservation,
+  acceptPeerReservations, buyScreenTime, listReservations, MAX_RESERVATIONS, screenHolder, type ScreenReservation,
 } from '@/lib/pub/screenReservations';
 import type { VaultCurrency, VaultPrice } from '@/lib/blockchain/vaultSale';
 
@@ -246,10 +246,7 @@ export async function receivePubScreen(payload: unknown, receivedAt: number = ne
   const msg = payload as Partial<PubScreenMessage> | null | undefined;
   const scope = msg?.scope ?? msg?.state?.scope;
   if (typeof scope !== 'string') return;
-  let news = false;
-  if (Array.isArray(msg!.reservations)) {
-    for (const raw of msg!.reservations.slice(0, MAX_RESERVATIONS)) news = await acceptPeerReservation(raw, scope) || news;
-  }
+  const news = await acceptPeerReservations(msg!.reservations, scope);
   const state = parseState(msg!.state);
   const cur = states.get(scope);
   // An unsigned copy of a signed change, passed on by an older release, is still worth replacing.

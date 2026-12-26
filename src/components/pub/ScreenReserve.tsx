@@ -4,7 +4,7 @@ import { Lock } from 'lucide-react';
 import type { VaultCurrency, VaultPrice } from '@/lib/blockchain/vaultSale';
 import { getCurrentUser } from '@/lib/auth';
 import { reservePubScreen } from '@/lib/pub/pubScreenStore';
-import { clockTime, QUARTER_PACKS, reservationPrice, reserveProblem, useScreenHolder, waitingSlot } from '@/lib/pub/screenReservations';
+import { minutesLeft, QUARTER_PACKS, reservationPrice, reserveProblem, useScreenHolder, waitingSlot } from '@/lib/pub/screenReservations';
 import { canUseMemberFeatures, guestSignupHref } from '@/lib/preview/guestAccess';
 
 const PRICE_MS = 60_000;
@@ -46,10 +46,10 @@ export function ScreenReserve({ username }: { username: string }) {
       {holder && (
         <p role="status" className="flex items-center gap-1.5 text-sm font-semibold text-amber-200">
           <Lock className="h-4 w-4 shrink-0" aria-hidden />
-          <span className="min-w-0 break-words">{mine ? `The screen is yours until ${clockTime(holder.until)}` : `Reserved by ${holder.name} until ${clockTime(holder.until)}`}</span>
+          <span className="min-w-0 break-words">{mine ? `The screen is yours for ${minutesLeft(holder.until)}` : `Reserved by ${holder.name} for ${minutesLeft(holder.until)}`}</span>
         </p>
       )}
-      {waiting && <p className="text-xs">Somebody paid a moment before you. Your time is {clockTime(waiting.from)} to {clockTime(waiting.until)}.</p>}
+      {waiting && <p className="text-xs">Somebody paid a moment before you. Your time begins in {minutesLeft(waiting.from)}.</p>}
       {open && (
         <>
           <p className="text-xs font-semibold">{mine ? 'Add more time' : 'Reserve the screen, so only you can change it'}</p>

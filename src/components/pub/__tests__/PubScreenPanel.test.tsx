@@ -7,7 +7,7 @@ const m = vi.hoisted(() => ({
 const noop = () => {};
 vi.mock('@/lib/auth', () => ({ getCurrentUser: () => m.me }));
 vi.mock('@/lib/pub/screenReservations', () => ({
-  QUARTER_PACKS: [1, 2, 3, 4], useScreenHolder: () => m.holder, waitingSlot: () => null, reserveProblem: () => null, clockTime: () => '8:15 PM',
+  QUARTER_PACKS: [1, 2, 3, 4], useScreenHolder: () => m.holder, waitingSlot: () => null, reserveProblem: () => null, minutesLeft: () => '12 minutes',
   reservationPrice: async (n: number) => ({ swarm: n * 5, credits: n * 1000 }),
 }));
 vi.mock('@/lib/pub/pubScreenStore', () => ({
@@ -35,7 +35,7 @@ it('sells the screen by the quarter of an hour, and says why a payment failed', 
 it('leaves others only their own sound and view while it is reserved', async () => {
   m.holder = { ownerId: 'ann', name: 'Ann', from: 0, until: 1 };
   await show();
-  expect(screen.getByRole('status').textContent).toBe('Reserved by Ann until 8:15 PM');
+  expect(screen.getByRole('status').textContent).toBe('Reserved by Ann for 12 minutes');
   for (const name of ['Put it on', 'Turn off', 'Pause for everyone', '5 SWARM']) expect(screen.queryByRole('button', { name })).toBeNull();
   expect(screen.getByRole('button', { name: 'Mute for you' })).toBeTruthy();
 });
