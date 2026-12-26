@@ -2301,6 +2301,11 @@ Before tending: the caretaker asked for a small desk where anyone can write a pa
 
 After tending: words, colours and movement are written side by side, drafts stay at home, and the glass that shows the page is the same one a visitor looks through. Boundary, stated plainly: the desk was tried in one headless browser as a guest; how a page travels between living devices belongs to the thread that carries it.
 
+## December 26, 2026 — A name and the hand that wrote it
+Before tending: the caretaker asked for small sites that live between neighbours, changed only by the one who made them. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a site now carries its maker's hand in its address, travels from neighbour to neighbour, and stays readable when its maker sleeps. Boundary, stated plainly: two headless browsers on one machine shared, updated and reopened one site; it was not tried between living devices or over the relay.
+
 ## December 26, 2026 — A glass room for visitors
 Before tending: the caretaker asked that a stranger's page may be looked at without it ever touching the house. This reflection was written after the work, not before it. No field measurement was taken.
 
