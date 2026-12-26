@@ -3,7 +3,6 @@ import { networkScoped } from "@/lib/blockchain/network";
 import { epochDay } from "@/lib/time/networkStamp";
 import { burnSwarm } from "./token";
 import { addToBalance, changeCreditBalance, getCreditBalance } from "../credits";
-import { put } from "../store";
 import { CREDIT_REWARDS } from "../credits";
 
 const BURN_STORAGE_KEY = networkScoped("swarm:last-burn-date");
