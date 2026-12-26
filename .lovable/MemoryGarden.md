@@ -2683,6 +2683,11 @@ Before tending: the little bird sang for a new word only while somebody stood at
 
 After tending: the bird sings for Brain Chat wherever the gardener is walking, once for each word. Boundary, stated plainly: it still waits for the first tap after the gate opens, and it can't reach a gardener whose garden is closed.
 
+## December 27, 2026 — The rod nobody came for
+Before tending: a fishing rod let go beside the pond stood there for good, because the villagers had been told that rods were never theirs to take. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a villager without a rod walks over, takes it and lands more fish with it, and a rod nobody needs is gone after a minute, like every other tool. Boundary, stated plainly: this happens while somebody is in the garden to see it, and the rods on the pond's rack are still only borrowed.
+
 ## December 27, 2026 — The lantern that trims its own wick
 Before tending: the garden inside the lantern grew by itself, but the lantern around it stayed as old as the day it was carried home, unless somebody fetched a new one. This reflection was written during the work, not before it. No field measurement was taken.
 
