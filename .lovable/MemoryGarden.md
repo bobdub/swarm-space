@@ -2561,3 +2561,8 @@ After tending: the tally counts only fruit that is in the basket or still ripeni
 Before tending: the gate went on waiting for hands to be raised by people who had already left, and by a gardener's own two hands. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: only another gardener's hand is waited for, the wait begins once the fruit is on the table, and whoever arrives late may still raise a hand. Boundary, stated plainly: fruit was never kept back for want of hands; the raised hands are a witness, not the harvest.
+
+## December 27, 2026 — The house by the red button
+Before tending: a wall touched by mistake opened a row of buttons with no way to say never mind, and the last of them took the whole house. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the last button now says Cancel, taking a house down asks first, and a house taken down can be put back for thirty days. Boundary, stated plainly: a house lost before this left only its spot and its posts; its Lab pictures are not kept.

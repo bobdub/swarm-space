@@ -380,6 +380,7 @@ export function UserPlacementsLayer({
                             </button>
                           )}
                           <button type="button" onClick={() => onDeletePlacement(rec)} style={{ ...btnStyle, color: '#fda4af' }}>Delete</button>
+                          <button type="button" onClick={() => onSelectPlacement(null)} style={btnStyle}>Cancel</button>
                         </div>
                       </Html>
                     </>

@@ -142,7 +142,6 @@ import { movedPlacementHandle, placementLocalDir, placementTurn, placementWorldP
 import { ownsPlacement } from '@/lib/world/buildOwnership';
 import { isDev } from '@/lib/world/devRoles';
 import {
-  removeLocalPlacement,
   updateLocalPlacement,
   hydrateWorldPlacements,
   setActiveUniverse,
@@ -155,6 +154,7 @@ import { DropPortalModal } from '@/components/brain/DropPortalModal';
 import { HangPictureBar } from '@/components/world/HangPictureBar';
 import { getPictureInHand, setPictureInHand } from '@/lib/world/pictureHanging';
 import { hangPicture } from '@/lib/world/wallDecorations';
+import { DeleteBuildingDialog } from '@/components/world/DeleteBuildingDialog';
 import { WallDecorateComposer } from '@/components/world/WallDecorateComposer';
 import { getCurrentUser } from '@/lib/auth';
 import {
@@ -2454,17 +2454,21 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     });
   }, [handleDropPortal]);
 
-  const handleDeleteWorldPlacement = useCallback(async (record: PlacementRecord) => {
+  // Delete asks first; the dialog does the deleting.
+  const [deleteTarget, setDeleteTarget] = useState<PlacementRecord | null>(null);
+  const handleDeleteWorldPlacement = useCallback((record: PlacementRecord) => {
     if (!ownsPlacement(record, selfId)) return;
     const perm = canClearAtWorldPoint(placementWorldPoint(record), selfId);
     if (!perm.ok) {
       toast.error(perm.reason ?? 'You cannot alter buildings here.');
       return;
     }
-    await removeLocalPlacement(record.placementId);
+    setDeleteTarget(record);
+  }, [selfId]);
+  const handleDeletedWorldPlacement = useCallback((record: PlacementRecord) => {
     if (builder.selectedBlockId === record.placementId) builder.selectBlock(null);
     if (editingPlacementRef.current?.placementId === record.placementId) editingPlacementRef.current = null;
-  }, [builder, selfId]);
+  }, [builder]);
 
   const handleEditWorldPlacement = useCallback((record: PlacementRecord) => {
     if (!ownsPlacement(record, selfId)) return;
@@ -3016,6 +3020,15 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
             decoratingPlacementRef.current = null;
             setDecorateTarget(null);
           }}
+        />
+      )}
+
+      {deleteTarget && (
+        <DeleteBuildingDialog
+          key={deleteTarget.placementId}
+          record={deleteTarget}
+          onDeleted={handleDeletedWorldPlacement}
+          onClose={() => setDeleteTarget(null)}
         />
       )}
 

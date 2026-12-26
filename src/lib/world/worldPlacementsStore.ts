@@ -195,7 +195,7 @@ function writeSnapshot(): void {
   try {
     const snap = [...records.values()].filter((rec) => rec._origin === 'local');
     // Placing something before the saved world is read must not drop the rest of it.
-    if (!storageLoaded) snap.push(...readSnapshot().filter((rec) => !records.has(rec.placementId) && !tombstones.has(rec.placementId)));
+    if (!storageLoaded) snap.push(...readSnapshot().filter((rec) => !records.has(rec.placementId) && !isTombstoned(rec)));
     if (snap.length === 0) {
       localStorage.removeItem(SNAPSHOT_KEY);
       return;
@@ -620,6 +620,37 @@ export async function removeLocalPlacement(placementId: string): Promise<void> {
   try { chan()?.postMessage({ __delete: tomb }); } catch { /* noop */ }
   try { deleteGossipBridge?.(tomb); } catch (err) { console.warn('[worldPlacements] delete gossip error', err); }
   scheduleNotify();
+}
+
+/** Deletions this device still remembers, its own and its peers'. */
+export function listTombstones(): PlacementTombstone[] {
+  pruneTombstones();
+  return [...tombstones.values()];
+}
+
+/**
+ * Stand a deleted placement up again under its old id, so what hung on its
+ * walls finds it. It counts as made now, later than its deletion, so every
+ * peer takes it back. The rules are the caller's to check
+ * (`deletedBuildings.ts`).
+ */
+export async function restoreLocalPlacement(old: PlacementRecord): Promise<PlacementRecord | null> {
+  if (records.has(old.placementId) || !ownsPlacement(old, getCurrentUser()?.id)) return null;
+  const now = Date.now();
+  const rec: PlacementRecord = {
+    ...old,
+    _origin: 'local',
+    createdAt: Math.max(now, (tombstones.get(old.placementId)?.deletedAt ?? 0) + 1),
+    activityAt: now,
+  };
+  records.set(rec.placementId, rec);
+  if (scopeOf(rec) === activeUniverse) replayPlacement(rec, { force: true });
+  writeSnapshot();
+  await dbPut(rec);
+  try { chan()?.postMessage(rec); } catch { /* noop */ }
+  try { gossipBridge?.(rec); } catch (err) { console.warn('[worldPlacements] gossip error', err); }
+  scheduleNotify();
+  return rec;
 }
 
 /**
