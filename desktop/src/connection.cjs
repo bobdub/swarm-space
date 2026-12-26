@@ -3,6 +3,7 @@
 const { net } = require('electron')
 const { APP_ORIGIN, isAppUrl } = require('./address.cjs')
 const { newestCopy, respond, saveNewest } = require('./offlineCopy.cjs')
+const { Updates } = require('./updates.cjs')
 
 const HOST_WAIT_MS = 6000
 
@@ -74,16 +75,15 @@ class Connection {
     }
   }
 
-  /** Brings the offline copy up to date with the live site, in the background. */
+  /** Brings the offline copy up to date with the newest published release, in the background. */
   save() {
     this.saving ??= (async () => {
       try {
         const current = await newestCopy(this.bundledDir, this.savedDir)
         const saved = await saveNewest({
-          origin: APP_ORIGIN,
+          updates: new Updates((url, init) => this.session.fetch(url, { ...init, bypassCustomProtocolHandlers: true })),
           savedDir: this.savedDir,
-          current,
-          fetch: (url, init) => this.session.fetch(url, { ...init, bypassCustomProtocolHandlers: true })
+          current
         })
         if (saved) console.log(`Offline copy is now release ${saved.list.release}`)
       } catch (error) {

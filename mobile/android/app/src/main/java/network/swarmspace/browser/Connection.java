@@ -8,6 +8,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.concurrent.ExecutorService;
@@ -96,13 +97,13 @@ final class Connection {
         return connection;
     }
 
-    /** Brings the offline copy up to date with the live site, in the background. */
+    /** Brings the offline copy up to date with the newest published release, in the background. */
     void save() {
         if (isOffline() || isCostly() || !saving.compareAndSet(false, true)) return;
         background.execute(() -> {
             try {
                 OfflineCopy current = OfflineCopy.newest(context.getAssets(), savedDir);
-                if (OfflineCopy.saveNewest(Connection::download, savedDir, current)) Log.i(TAG, "The offline copy is up to date");
+                if (OfflineCopy.saveNewest(new Updates(Connection::download, Updates.PUBLIC_KEY), savedDir, current)) Log.i(TAG, "The offline copy is up to date");
             } catch (IOException | RuntimeException error) {
                 Log.w(TAG, "Offline copy not updated", error);
             } finally {
@@ -116,14 +117,11 @@ final class Connection {
         return network.isActiveNetworkMetered() && System.currentTimeMillis() - savedDir.lastModified() < METERED_RENEWAL_MS;
     }
 
-    private static byte[] download(String name) throws IOException {
-        HttpURLConnection asked = ask(Address.APP_ORIGIN + "/" + Uri.encode(name, "/"), DOWNLOAD_WAIT_MS);
-        try {
-            if (asked.getResponseCode() != 200) throw new IOException(name + ": HTTP " + asked.getResponseCode());
-            return OfflineCopy.readAll(asked.getInputStream());
-        } finally {
-            asked.disconnect();
-        }
+    private static InputStream download(String name) throws IOException {
+        HttpURLConnection asked = ask(Updates.ADDRESS + "/" + name, DOWNLOAD_WAIT_MS);
+        if (asked.getResponseCode() == 200) return asked.getInputStream();
+        asked.disconnect();
+        throw new IOException(name + ": HTTP " + asked.getResponseCode());
     }
 
     void close() {
