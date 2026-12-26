@@ -373,7 +373,7 @@ export class BlockchainP2PSync {
           // Our own holdings are never overwritten. Another member's (shown on their
           // market, such as what the owner holds) follows the newest copy a peer has.
           if (existing && (h.userId === me || !isNewerHolding(h, existing))) continue;
-          await saveProfileTokenHolding(h);
+          await saveProfileTokenHolding(h.userId === me ? { ...h, fromPeer: true } : h);
           addedHoldings++;
         }
         if (addedTokens || addedVaults || addedHoldings) {

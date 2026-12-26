@@ -7,12 +7,12 @@ interface TokenUnlockState {
   tokenId: string;
   userId: string;
   creditsAtDeployment: number;
+  /** Credits up to which tokens have been unlocked. The next ones are measured from here, so none is unlocked twice. */
   lastCheckedCredits: number;
   lastUnlockedAt: string;
   /**
-   * Baseline credit value from which future unlocks are measured. Reset by
-   * `resetUnlockBaseline` when the unlock rate changes so legacy tokens don't
-   * back-fill unlock at the new rate.
+   * Credits when this rate began to count, for showing progress. Reset when
+   * the unlock rate changes so legacy tokens don't back-fill at the new rate.
    */
   unlockBaseline?: number;
   /** Set when a baseline reset has already been applied. */
@@ -24,7 +24,7 @@ interface TokenUnlockState {
  * Existing tokens have their baseline reset on first load after this ships so
  * they start earning from today under the new rate.
  */
-const TOKENS_PER_CREDIT = 0.1;
+const CREDITS_PER_TOKEN = 10;
 const UNLOCK_RATE_VERSION = "2026-07-v2";
 
 /**
@@ -45,10 +45,24 @@ export async function recordTokenDeploymentCredits(userId: string, tokenId: stri
   console.log(`[Token Unlock] Recorded deployment state for ${tokenId} at ${currentCredits} credits`);
 }
 
+const checking = new Map<string, Promise<void>>();
+
 /**
- * Checks if the user has earned credits since deployment and unlocks supply accordingly
+ * Unlocks supply for the credits earned since the last unlock. One check at a
+ * time, across tabs too: several parts of the page ask at the same moment.
  */
-export async function checkAndUnlockTokenSupply(userId: string): Promise<void> {
+export function checkAndUnlockTokenSupply(userId: string): Promise<void> {
+  const running = checking.get(userId);
+  if (running) return running;
+  const work = (typeof navigator !== "undefined" && navigator.locks
+    ? navigator.locks.request(`token-unlock:${userId}`, () => unlockEarnedSupply(userId)) as Promise<void>
+    : unlockEarnedSupply(userId)
+  ).finally(() => { checking.delete(userId); });
+  checking.set(userId, work);
+  return work;
+}
+
+async function unlockEarnedSupply(userId: string): Promise<void> {
   const token = await getProfileToken(userId);
   if (!token) return;
 
@@ -69,18 +83,22 @@ export async function checkAndUnlockTokenSupply(userId: string): Promise<void> {
     console.log(`[Token Unlock] Baseline reset for ${token.ticker} at ${currentCredits} credits`);
     return;
   }
-  const baseline = unlockState.unlockBaseline ?? unlockState.creditsAtDeployment;
-  const creditsEarned = currentCredits - baseline;
+  const creditsEarned = currentCredits - unlockState.lastCheckedCredits;
   
   if (creditsEarned <= 0) return;
 
   // Calculate how many tokens should be unlocked
-  const tokensToUnlock = Math.floor(creditsEarned * TOKENS_PER_CREDIT);
+  const tokensToUnlock = Math.floor(creditsEarned / CREDITS_PER_TOKEN);
   if (tokensToUnlock <= 0) return;
   const newSupply = Math.min(token.supply + tokensToUnlock, token.maxSupply);
   
   if (newSupply > token.supply) {
     const actualUnlocked = newSupply - token.supply;
+
+    // Noted first: a page closed half-way must not unlock the same again. A part of a token is carried over.
+    unlockState.lastCheckedCredits += tokensToUnlock * CREDITS_PER_TOKEN;
+    unlockState.lastUnlockedAt = new Date().toISOString();
+    await put("tokenUnlockStates", unlockState);
     
     // Update token supply
     token.supply = newSupply;
@@ -95,11 +113,6 @@ export async function checkAndUnlockTokenSupply(userId: string): Promise<void> {
       creatorUserId: userId,
       amount: actualUnlocked,
     });
-    
-    // Update unlock state
-    unlockState.lastCheckedCredits = currentCredits;
-    unlockState.lastUnlockedAt = new Date().toISOString();
-    await put("tokenUnlockStates", unlockState);
     
     console.log(`[Token Unlock] Unlocked ${actualUnlocked} ${token.ticker} tokens (${token.supply}/${token.maxSupply})`);
   }
@@ -124,7 +137,7 @@ export async function getTokenUnlockProgress(userId: string): Promise<{
   const currentCredits = await getCreditBalance(userId);
   const baseline = unlockState.unlockBaseline ?? unlockState.creditsAtDeployment;
   const creditsEarned = Math.max(0, currentCredits - baseline);
-  const creditsNeededForMax = Math.ceil((token.maxSupply - token.supply) / TOKENS_PER_CREDIT);
+  const creditsNeededForMax = Math.ceil((token.maxSupply - token.supply) * CREDITS_PER_TOKEN);
   const percentUnlocked = (token.supply / token.maxSupply) * 100;
 
   return {

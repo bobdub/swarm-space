@@ -5,12 +5,15 @@
  * each has proved it holds the account's key (`mesh.provenUserId`), they swap
  * what the account keeps off the chain: Credits (`creditAccount.ts`), supplies
  * (`remix/harvestedInventory.ts`), tools already made (`craftedTools.ts`), and
- * friends, favourites, tasks and other small records (`accountRecords.ts`).
+ * friends, favourites, tasks and other small records (`accountRecords.ts`). The
+ * files of site drafts are asked for one by one (`accountFiles.ts`), and direct
+ * messages go the same way on a channel of their own (`messageMirror.ts`).
  * Each of those joins in any order and any number of times, so a message lost
  * or sent twice does no harm.
  *
  * Nothing here is ever sent to, or taken from, a peer who hasn't proved to be
- * this same account. Both devices have to be online together, unlocked.
+ * this same account. Both devices have to be online together, unlocked; for
+ * those that never are, other peers carry it sealed (`accountParcels.ts`).
  *
  *   hi    I am here (repeated until answered; versions without this ignore it)
  *   have  ids of the Credits entries I hold
@@ -20,8 +23,13 @@
 import { networkScoped } from '@/lib/blockchain/network';
 import { acceptBagRows, bagRowsFor, hydrateHarvestedInventory, subscribeHarvested } from '@/lib/remix/harvestedInventory';
 import { addMadeTools, listMadeTools } from '@/lib/world/craftedTools';
-import { acceptAccountRecords, accountRecords } from './accountRecords';
+import { liveMirror } from './liveMirror';
+import { AccountFiles } from './accountFiles';
+import { AccountParcels } from './accountParcels';
+import { MessageMirror } from './messageMirror';
+import { acceptAccountRecords, accountRecords, type SentRecord } from './accountRecords';
 import { acceptCreditState, creditStateFor } from './creditAccount';
+import { SITE_DRAFTS } from './recordKinds';
 
 export const ACCOUNT_CHANNEL = networkScoped('account:mirror');
 export const MIRROR_TICK_MS = 5_000;
@@ -30,9 +38,13 @@ const HI_AGAIN_MS = 30_000;
 const ANSWER_MS = 60_000;
 /** Changes in a burst (chopping, a trade's several entries) go out together. */
 const BURST_MS = 250;
+/** What a touch here did to the small records is sent this long after it. */
+const AFTER_TOUCH_MS = 1_500;
 const IDS_PER_MESSAGE = 1_000;
 const ENTRIES_PER_MESSAGE = 200;
 const RECORDS_PER_MESSAGE = 100;
+/** Notes and saved games can be long: a message closes once it holds this many characters. */
+const RECORDS_SIZE = 200_000;
 /** With no other device here, edits are still noted this often, so they carry about the right time. */
 const NOTE_ALONE_MS = 60_000;
 
@@ -42,6 +54,8 @@ export interface AccountMesh {
   getConnectedPeerIds: () => string[];
   /** The user id this peer proved on its current connection. */
   provenUserId: (peerId: string) => string | undefined;
+  /** Characters still on their way to a peer. */
+  getBufferedAmount?: (peerId: string) => number;
 }
 
 /** The account's data on this device. */
@@ -91,6 +105,8 @@ export class AccountMirror {
   private queue: Promise<unknown> = Promise.resolve();
   private burst: ReturnType<typeof setTimeout> | null = null;
   private notedAt = -Infinity;
+  /** How long reading every record took, so a busy device isn't kept at it. */
+  lookTook = 0;
 
   constructor(
     private mesh: AccountMesh,
@@ -134,7 +150,8 @@ export class AccountMirror {
   }
 
   /** Something changed here: tell the other devices shortly. */
-  soon(): void {
+  soon(records = false): void {
+    if (records) this.notedAt = -Infinity;
     this.burst ??= setTimeout(() => { this.burst = null; void this.tick(); }, BURST_MS);
   }
 
@@ -207,13 +224,17 @@ export class AccountMirror {
   private async sendRecords(me: string, peerIds: string[]): Promise<void> {
     const wait = peerIds.length > 0 ? MIRROR_TICK_MS - 1_000 : NOTE_ALONE_MS;
     if (this.now() - this.notedAt < wait) return;
-    this.notedAt = this.now();
+    const began = this.now();
+    this.notedAt = began;
     const records = await this.data.records(me);
+    this.lookTook = this.now() - began;
     for (const peerId of peerIds) {
       const device = this.devices.get(peerId);
       const lacking = device ? records.filter((r) => editOf(r) !== device.records.get(recordKey(r))) : [];
-      for (let i = 0; device && i < lacking.length; i += RECORDS_PER_MESSAGE) {
-        const page = lacking.slice(i, i + RECORDS_PER_MESSAGE);
+      while (device && lacking.length > 0) {
+        let size = 0;
+        const end = lacking.findIndex((r, i) => (size += JSON.stringify(r).length) > RECORDS_SIZE || i + 1 === RECORDS_PER_MESSAGE);
+        const page = lacking.splice(0, end < 0 ? lacking.length : end + 1);
         if (!await this.tell(peerId, { kind: 'state', records: page })) break;
         for (const r of page) device.records.set(recordKey(r), editOf(r));
       }
@@ -251,17 +272,85 @@ export class AccountMirror {
 const fresh = (): OwnDevice => ({ saidHiAt: -Infinity, greeted: false, waiting: null, askedAt: 0, holds: new Set(), sent: '', records: new Map() });
 
 /** Keep this member's other devices up to date over `mesh`. */
-export async function startAccountMirror(mesh: AccountMesh): Promise<() => void> {
-  const [{ getCurrentUser }, { isGuestUser }] = await Promise.all([import('@/lib/auth'), import('@/lib/preview/guestAccess')]);
+export async function startAccountMirror(mesh: AccountMesh & ProjectMesh): Promise<() => void> {
+  const [{ getCurrentUser }, { isGuestUser }, { getDirectMessenger }] = await Promise.all([
+    import('@/lib/auth'), import('@/lib/preview/guestAccess'), import('@/lib/chat/directMessages'),
+  ]);
   await hydrateHarvestedInventory();
-  const mirror = new AccountMirror(mesh, () => {
+  const member = () => {
     const user = getCurrentUser();
     return user && !isGuestUser(user) ? user.id : null;
+  };
+  const mirror = new AccountMirror(mesh, member);
+  const parcels = new AccountParcels(mesh, {
+    member, state: (me) => wholeState(me, mesh), accept: (me, state) => acceptWhole(me, state, mesh),
+    lighter: [withoutDrafts, (state) => ({ ...(state as object), projects: undefined })], steady: withoutHunger,
   });
-  const stop = mirror.start();
+  const messages = new MessageMirror(mesh, member, getDirectMessenger);
+  const stops = [mirror.start(), messages.start(), parcels.start(), new AccountFiles(mesh, member).start(), liveMirror.start(mesh, member)];
+  const changed = () => { mirror.soon(); parcels.soon(); };
+  const onHidden = () => { if (document.visibilityState === 'hidden') parcels.leaving(); };
+  document.addEventListener('visibilitychange', onHidden);
+  // Whatever was just done here is looked for soon, while another device watches.
+  let looking: ReturnType<typeof setTimeout> | null = null;
+  stops.push(liveMirror.onTouch(() => {
+    if (!looking && liveMirror.hasOthers()) looking = setTimeout(() => { looking = null; mirror.soon(true); }, Math.max(AFTER_TOUCH_MS, mirror.lookTook * 5));
+  }), () => { if (looking) clearTimeout(looking); });
   // Gathers and trades reach the other device at once, not on the next look.
-  const offBag = subscribeHarvested(() => mirror.soon());
-  const onCredits = () => mirror.soon();
-  window.addEventListener('credit-transaction', onCredits);
-  return () => { stop(); offBag(); window.removeEventListener('credit-transaction', onCredits); };
+  const offBag = subscribeHarvested(changed);
+  window.addEventListener('credit-transaction', changed);
+  return () => {
+    for (const stop of stops) stop();
+    offBag();
+    document.removeEventListener('visibilitychange', onHidden);
+    window.removeEventListener('credit-transaction', changed);
+  };
+}
+
+/** The part of the mesh that keeps private projects. */
+interface ProjectMesh {
+  privateProjectState?: () => Promise<unknown[]>;
+  takePrivateProjectState?: (userId: string, messages: unknown) => Promise<void>;
+}
+
+/** Site drafts can be long, and a parcel is kept by strangers: only the last edited go in one, up to this many characters. */
+export const DRAFTS_IN_PARCEL = 1_500_000;
+
+export function draftsForParcel(records: SentRecord[]): SentRecord[] {
+  let size = 0;
+  const left = new Set(records.filter((r) => r.kind === SITE_DRAFTS && r.value).sort((a, b) => b.at - a.at)
+    .filter((r) => (size += JSON.stringify(r).length) > DRAFTS_IN_PARCEL));
+  return records.filter((r) => !left.has(r));
+}
+
+/** The rest of the account must reach the other devices even when the drafts are too much. A deleted one still says so. */
+export function withoutDrafts(raw: unknown): unknown {
+  const state = raw as { records: SentRecord[] };
+  return { ...state, records: state.records.filter((r) => r.kind !== SITE_DRAFTS || !r.value) };
+}
+
+/** Hunger moves every moment in the Brain. It goes along with whatever else is sealed. */
+function withoutHunger(raw: unknown): unknown {
+  const state = raw as { records: SentRecord[] };
+  return { ...state, records: state.records.filter((r) => r.kind !== 'life') };
+}
+
+/** Everything this device would tell another of the account's, in one piece. */
+async function wholeState(me: string, mesh: ProjectMesh): Promise<unknown> {
+  return {
+    credits: await creditStateFor(me),
+    bag: bagRowsFor(me)?.rows,
+    tools: listMadeTools(me),
+    records: draftsForParcel(await accountRecords(me)),
+    projects: await mesh.privateProjectState?.(),
+  };
+}
+
+async function acceptWhole(me: string, raw: unknown, mesh: ProjectMesh): Promise<void> {
+  const state = raw as { credits?: { rows?: unknown; entries?: unknown }; bag?: unknown; tools?: unknown; records?: unknown; projects?: unknown };
+  if (state.credits) await acceptCreditState(me, state.credits);
+  if (state.bag) await acceptBagRows(me, state.bag);
+  if (Array.isArray(state.tools)) addMadeTools(me, state.tools.filter((t): t is string => typeof t === 'string'));
+  if (state.records) await acceptAccountRecords(me, state.records);
+  if (state.projects) await mesh.takePrivateProjectState?.(me, state.projects);
 }

@@ -67,15 +67,21 @@ async function look(userId: string, kinds: RecordKind[]): Promise<Held> {
     const was = held ? saved[kind.name] ?? {} : {};
     const is: Record<string, Note> = Object.create(null);
     for (const [id, value] of held ?? []) {
-      const seen = lookOf(value);
+      if (value === undefined) {
+        // Can't be told yet: as it was last seen, until it can.
+        if (was[id]) is[id] = was[id];
+        continue;
+      }
+      const seen = kind.look?.(value) ?? lookOf(value);
       const note = was[id];
       const dated = Math.min(kind.at?.(value) || 0, now);
       if (!note) is[id] = { at: dated || UNDATED, look: seen };
       else if (note.look === seen) is[id] = note;
+      else if (kind.ownDate) is[id] = { at: dated || UNDATED, look: seen };
       else is[id] = { at: dated > note.at ? dated : Math.max(note.at + 1, now), look: seen };
     }
     for (const [id, note] of Object.entries(was)) {
-      if (is[id]) continue;
+      if (is[id] || kind.keeps) continue;
       const gone = note.look === null ? note : { at: Math.max(note.at + 1, now), look: null };
       if (gone.at > now - GONE_KEPT_MS) is[id] = gone;
     }
@@ -85,11 +91,14 @@ async function look(userId: string, kinds: RecordKind[]): Promise<Held> {
   return { notes, values };
 }
 
-/** Every record of this account, deleted ones included. */
+/** Held here, but it can't be told yet what it is. */
+const waits = (held: Map<string, unknown>, id: string) => held.has(id) && held.get(id) === undefined;
+
+/** Every record of this account, deleted ones included, but for those that have to wait. */
 export function accountRecords(userId: string, kinds = RECORD_KINDS): Promise<SentRecord[]> {
   return alone(userId, async () => {
     const { notes, values } = await look(userId, kinds);
-    return kinds.flatMap(({ name }) => Object.entries(notes[name]).map(([id, note]) => ({
+    return kinds.flatMap(({ name }) => Object.entries(notes[name]).filter(([id]) => !waits(values.get(name)!, id)).map(([id, note]) => ({
       kind: name, id, at: note.at, look: note.look, ...(note.look === null ? {} : { value: values.get(name)!.get(id) }),
     })));
   });
@@ -114,10 +123,11 @@ export function acceptAccountRecords(userId: string, raw: unknown, kinds = RECOR
       const kind = kinds.find((k) => k.name === record.kind);
       if (!kind || record.at > latest) continue;
       const gone = record.value === undefined || record.value === null;
-      if (!gone && !kind.valid(userId, record.id, record.value)) continue;
+      if (gone && kind.keeps) continue;
+      if (gone ? waits(values.get(kind.name)!, record.id) : !kind.valid(userId, record.id, record.value)) continue;
       const mine = notes[kind.name][record.id];
       const here = values.get(kind.name)!.get(record.id);
-      const seen = gone ? null : lookOf(record.value);
+      const seen = gone ? null : kind.look?.(record.value) ?? lookOf(record.value);
       if (mine?.look === seen) {
         if (record.at > mine.at) mine.at = record.at;
         continue;
@@ -131,7 +141,7 @@ export function acceptAccountRecords(userId: string, raw: unknown, kinds = RECOR
         continue;
       }
       if (next === here) continue;
-      await kind.write(userId, record.id, next ?? null);
+      await kind.write(userId, record.id, next ?? null, here);
       written.set(kind, [...(written.get(kind) ?? []), { ...record, at: Math.max(record.at, mine?.at ?? 0) }]);
     }
     for (const [kind, records] of written) {
@@ -145,8 +155,9 @@ export function acceptAccountRecords(userId: string, raw: unknown, kinds = RECOR
           continue;
         }
         // Something of both: newer than either, so the other device takes it too.
-        const joined = gone || lookOf(stored) !== lookOf(value);
-        notes[kind.name][id] = { at: joined ? at + 1 : at, look: lookOf(stored) };
+        const seen = kind.look?.(stored) ?? lookOf(stored);
+        const joined = gone || seen !== (kind.look?.(value) ?? lookOf(value));
+        notes[kind.name][id] = { at: joined ? at + 1 : at, look: seen };
       }
       kind.changed?.();
     }

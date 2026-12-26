@@ -45,6 +45,8 @@ import {
   type BlocklistDirection,
   diffNodeBlocks,
 } from '@/lib/p2p/blocklistStore';
+import { isGuestUser } from '@/lib/preview/guestAccess';
+import { applyNodeBlocks, NODE_BLOCKS_EVENT } from '@/lib/p2p/accountNodeBlocks';
 import {
   getBlockPersistenceSnapshot,
   loadPersistentBlocklist,
@@ -536,6 +538,24 @@ export function useP2P() {
       cancelled = true;
     };
   }, []);
+
+  // Blocks from the member's other device are in storage already: show them, and tell the mesh.
+  useEffect(() => {
+    const follow = (event: Event) => {
+      const { lifted } = (event as CustomEvent<{ lifted: string[] }>).detail;
+      for (const id of lifted) getSwarmMeshStandalone().unblockPeer(id, { silent: true });
+      void loadPersistentBlocklist().then((entries) => {
+        setBlocklist(entries);
+        p2pManager?.setBlockedPeers(deriveBlockedPeerIds(entries));
+        applyNodeBlocksToMesh([], entries, true);
+      });
+    };
+    window.addEventListener(NODE_BLOCKS_EVENT, follow);
+    return () => window.removeEventListener(NODE_BLOCKS_EVENT, follow);
+  }, []);
+  useEffect(() => {
+    if (readyUser?.id && !isGuestUser(readyUser)) void applyNodeBlocks(readyUser.id);
+  }, [readyUser]);
 
   const syncBlocklist = useCallback((updater: (previous: BlocklistEntry[]) => BlocklistEntry[]) => {
     setBlocklist((previous) => {

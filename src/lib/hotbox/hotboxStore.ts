@@ -15,7 +15,8 @@ import { canUseMemberFeatures } from '@/lib/preview/guestAccess';
 import { settleEditors, tellSiteWork } from '@/lib/sites/draftChanges';
 import { siteBytes, SITE_MAX_BYTES, SITE_TITLE_MAX, type SiteContent } from '@/lib/sites/siteDocument';
 import { contentText, hashBytes } from '@/lib/sites/siteRecord';
-import { done, DRAFTS, openSiteDrafts, SHARES, VERSIONS, versionsOf, type SiteDraft, type StoredDraft } from '@/lib/sites/siteDrafts';
+import { asDraft, done, DRAFTS, dropDraft, openSiteDrafts, SHARES, VERSIONS, versionsOf, type SiteDraft, type StoredDraft } from '@/lib/sites/siteDrafts';
+import { canonicalJson } from '@/lib/utils/canonicalJson';
 import { HOTBOX_MAX_MS } from './hotboxInvite';
 import { cleanBotName, cleanNote, grantCovers, randomHex, signGrant, type CallReply, type Changes, type HotBoxGrant, type Standing } from './hotboxWire';
 
@@ -296,30 +297,62 @@ export async function writeForBot(id: string, bot: string, call: { base: unknown
 
 // ── Versions ─────────────────────────────────────────────────────────────
 
+/** Keep what the owner wrote since the last version, before something else takes its place. */
+function keepOwn(versions: IDBObjectStore, draft: StoredDraft, note: Pick<PageVersion, 'note'>, then: () => void): void {
+  const { owner, id: draftId } = draft;
+  const newest = versions.index('page').getAllKeys(versionsOf(owner, draftId));
+  newest.onsuccess = () => {
+    const last = Math.max(0, ...(newest.result as number[]));
+    const held = get<PageVersion>(versions, last);
+    held.onsuccess = () => {
+      if (!held.result || !same(held.result.content, draft.content)) {
+        versions.add({ owner, draftId, at: draft.updatedAt, by: 'you', ...note, content: draft.content } satisfies Omit<PageVersion, 'seq'>);
+      }
+      then();
+      for (const by of ['you', 'bot'] as const) {
+        const keys = versions.index('page').getAllKeys(IDBKeyRange.only([owner, draftId, by]));
+        keys.onsuccess = () => { for (const key of keys.result.slice(0, -VERSIONS_KEPT[by])) versions.delete(key); };
+      }
+    };
+  };
+}
+
 /** Put `next` in the page's place, keeping what was there and noting who wrote this. */
 function replacePage(
   drafts: IDBObjectStore, versions: IDBObjectStore, draft: StoredDraft, next: SiteContent,
   who: Pick<PageVersion, 'by' | 'botName' | 'note'>, now: number,
 ): void {
-  const { owner, id: draftId } = draft;
-  const index = versions.index('page');
-  const newest = index.getAllKeys(versionsOf(owner, draftId));
-  newest.onsuccess = () => {
-    const last = Math.max(0, ...(newest.result as number[]));
-    const held = get<PageVersion>(versions, last);
-    held.onsuccess = () => {
-      // What the owner wrote since the last version is kept before it is replaced.
-      if (!held.result || !same(held.result.content, draft.content)) {
-        versions.add({ owner, draftId, at: draft.updatedAt, by: 'you', content: draft.content } satisfies Omit<PageVersion, 'seq'>);
-      }
-      versions.add({ owner, draftId, at: now, ...who, content: next } satisfies Omit<PageVersion, 'seq'>);
-      drafts.put({ ...draft, content: next, changed: true, updatedAt: now });
-      for (const by of ['you', 'bot'] as const) {
-        const keys = index.getAllKeys(IDBKeyRange.only([owner, draftId, by]));
-        keys.onsuccess = () => { for (const key of keys.result.slice(0, -VERSIONS_KEPT[by])) versions.delete(key); };
-      }
+  keepOwn(versions, draft, {}, () => {
+    versions.add({ owner: draft.owner, draftId: draft.id, at: now, ...who, content: next } satisfies Omit<PageVersion, 'seq'>);
+    drafts.put({ ...draft, content: next, changed: true, updatedAt: now });
+  });
+}
+
+const sameDraft = (a: SiteDraft | undefined, b: SiteDraft | undefined) => canonicalJson(a ?? null) === canonicalJson(b ?? null);
+
+/**
+ * A draft as another of the owner's devices has it, or null when it was
+ * deleted there. It goes only over `before`, the draft the mirror read here: a
+ * bot or an editor that wrote since then keeps what it wrote. The page as it
+ * was last written on this device stays among its earlier versions.
+ */
+export async function takeFromDevice(owner: string, id: string, next: SiteDraft | null, before: SiteDraft | undefined): Promise<void> {
+  let took = false;
+  await change(({ drafts, versions }) => {
+    const found = get<StoredDraft>(drafts, [owner, id]);
+    found.onsuccess = () => {
+      const held = found.result;
+      if (!sameDraft(held && asDraft(held), before)) return;
+      took = true;
+      if (!next) { dropDraft(drafts.transaction, owner, id); return; }
+      const put = () => { drafts.put({ ...next, owner, takenAt: next.updatedAt } satisfies StoredDraft); };
+      if (!held || held.takenAt === held.updatedAt || same(held.content, next.content)) put();
+      else keepOwn(versions, held, { note: 'Your page before a change from another of your devices' }, put);
     };
-  };
+  });
+  if (!took) return;
+  draftChanged(owner, id);
+  if (!next) sharesChanged();
 }
 
 /** A page's earlier versions, newest first. */

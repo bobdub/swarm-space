@@ -15,6 +15,7 @@ import { isCustomTokenTip } from "../deposits/customTokenTips";
 import { isCreatorTokenTip } from "./creatorTokenTips";
 import { isNativeEthTip } from "./nativeEth";
 import { holdStepOf } from "@/lib/tokenHolds/holdLedger";
+import { isReadElsewhere } from "@/lib/noticeReads";
 import { roarForNotification } from "@/lib/notificationRoar";
 
 const SINCE_KEY = (uid: string) => `swarm-tip-notices-since:${uid}`;
@@ -57,6 +58,7 @@ export async function notifyTipReceived(tx: SwarmTransaction, userId: string): P
   const payer = step === "pay" ? String(tx.meta?.holdOwner ?? tx.meta?.creatorUserId) : tx.from;
   const id = tipNoticeId(tx.id);
   if (await get("notifications", id)) return false;
+  const read = isReadElsewhere(id);
   const name = await senderName(payer);
   const kind = tx.meta?.intent === "transfer" ? "transfer" : "tip";
   const message = typeof tx.meta?.message === "string" && tx.meta.message.trim() ? ` · "${tx.meta.message.trim().slice(0, 140)}"` : "";
@@ -66,11 +68,11 @@ export async function notifyTipReceived(tx: SwarmTransaction, userId: string): P
     title: `+${amount} ${ticker}`,
     content: typeof tx.meta?.holdPage === "string" ? `Won on swarm://${tx.meta.holdPage.slice(0, 64)}, made by ${name}` : typeof tx.meta?.holdOwner === "string" ? `Won in ${name}'s Roleplay adventure` : step === "pay" ? (message ? `${name} accepted your bounty submission${message}` : `Airdrop from ${name}`)
       : `${kind === "transfer" ? "Transfer" : "Tip"} from ${name}${message}`,
-    link: "/wallet", linkLabel: "Open wallet", read: false, createdAt: new Date().toISOString(),
+    link: "/wallet", linkLabel: "Open wallet", read, createdAt: new Date().toISOString(),
   } satisfies Notification);
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("notifications-updated", { detail: { userId } }));
-    try { roarForNotification({ type: "wallet_deposit", userId, triggeredBy: payer }); } catch { /* sound is best-effort */ }
+    if (!read) try { roarForNotification({ type: "wallet_deposit", userId, triggeredBy: payer }); } catch { /* sound is best-effort */ }
   }
   return true;
 }

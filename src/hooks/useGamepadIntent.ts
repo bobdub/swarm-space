@@ -17,6 +17,8 @@ export interface GamepadIntentTargets {
   lookInput: { yaw: number; pitch: number };
   onRunPress?: () => void;
   onJump?: () => void;
+  /** A stick or button went from rest to use. A gamepad fires no browser event, so nothing else tells. */
+  onTouch?: () => void;
 }
 
 const DEAD_ZONE = 0.15;
@@ -35,6 +37,7 @@ export function useGamepadIntent(targets: GamepadIntentTargets): void {
       return;
     }
     const lastButtons = new Map<number, boolean>();
+    let inUse = false;
     let raf = 0;
     const tick = () => {
       let pads: ReturnType<Navigator['getGamepads']>;
@@ -47,6 +50,7 @@ export function useGamepadIntent(targets: GamepadIntentTargets): void {
       }
       const t = targetsRef.current;
       let claimed = false;
+      let used = false;
       for (const pad of pads) {
         if (!pad) continue;
         claimed = true;
@@ -54,6 +58,9 @@ export function useGamepadIntent(targets: GamepadIntentTargets): void {
         const ly = applyDeadZone(pad.axes[1] ?? 0);
         const rx = applyDeadZone(pad.axes[2] ?? 0);
         const ry = applyDeadZone(pad.axes[3] ?? 0);
+        used = !!(lx || ly || rx || ry) || pad.buttons.some((b) => b.pressed);
+        // Before the values below are written, so that this device already leads when they are read.
+        if (used && !inUse) t.onTouch?.();
         // Max-magnitude merge with keyboard / touch.
         if (Math.abs(lx) > Math.abs(t.moveInput.right)) t.moveInput.right = lx;
         if (Math.abs(ly) > Math.abs(t.moveInput.fwd)) t.moveInput.fwd = -ly;
@@ -68,6 +75,7 @@ export function useGamepadIntent(targets: GamepadIntentTargets): void {
         lastButtons.set(0, a);
         break; // first connected pad wins
       }
+      inUse = used;
       void claimed;
       raf = requestAnimationFrame(tick);
     };

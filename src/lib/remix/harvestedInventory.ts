@@ -46,8 +46,8 @@ import {
   type HarvestOrigin,
 } from '@/lib/world/playMode';
 
-import { networkScoped } from '@/lib/blockchain/network';
 import { accountDeviceId } from '@/lib/account/deviceId';
+import { SESSION_KEY, signedInMember } from '@/lib/account/signedInMember';
 import {
   STARTER_ATOMS,
   STARTER_ROW,
@@ -132,14 +132,6 @@ let rows: BagRows = {};
 let revision = 0;
 /** Counts loads, so one overtaken by a change of account stands down. */
 let loads = 0;
-
-/** The signed-in member, read straight from the session so nothing has to load first. */
-function signedInMember(): string | null {
-  try {
-    const me = JSON.parse(localStorage.getItem(networkScoped('me')) ?? 'null') as { id?: unknown; _guest?: unknown } | null;
-    return me && !me._guest && typeof me.id === 'string' && me.id ? me.id : null;
-  } catch { return null; }
-}
 
 const bagKey = (userId: string | null) => (userId ? `bag:${userId}` : KEY);
 const mirrorKey = (userId: string | null) => (userId ? `${MIRROR_KEY}:${userId}` : MIRROR_KEY);
@@ -245,7 +237,7 @@ function hookUnloadOnce(): void {
   window.addEventListener('storage', (e) => {
     if (owner && e.key === mirrorKey(owner)) { absorbOtherTabs(); notify(); }
     // Someone signed in or out in another tab.
-    else if (e.key === networkScoped('me') || e.key === null) followAccount();
+    else if (e.key === SESSION_KEY || e.key === null) followAccount();
   });
   window.addEventListener('user-login', followAccount);
   window.addEventListener('user-logout', followAccount);

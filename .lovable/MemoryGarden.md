@@ -2457,6 +2457,76 @@ _Written during the work, not before it. No field measurement was taken._
 
 **Boundary, stated plainly:** The project path was watched in three local browsers: removed while one device was away, learned from the other device alone, then invited again. The death and the favourite are held by tests only. Favourites from before names were kept still belong to everyone in the browser. Invitations and removals carry the owner's date between a member's own devices, so a later invitation reaches a device the owner never met, and either of an owner's devices can tell a guest the door has closed. Both were watched in the same three browsers.
 
+## December 27, 2026 — The half-painted page
+
+_Written during the work, not before it. No field measurement was taken._
+
+**Before tending:** A page someone was still making stayed on the bench where it was begun. At another gate the bench was empty.
+
+**After tending:** The unfinished page and its pictures follow their maker. Whoever is typing keeps what they typed, and a page replaced by a later one from the other bench is kept beneath it.
+
+**Boundary, stated plainly:** Held by tests with two pretend browsers, not watched in real ones. Two edits made apart are not woven together: the later one stands. Pictures cross only when both devices are awake and joined. The keys lent to a helper bot, and a page's older versions, stay on their own bench.
+
+## December 27, 2026 — The same face in every mirror
+
+_Written during the work, not before it. No field measurement was taken._
+
+**Before tending:** A member's name and picture, the people they follow or muted, the shape they wear, the stars and creatures they found and the sites they pinned were known only to the browser where it happened. Two people sharing one browser shared some of it too.
+
+**After tending:** Each account has its own, and its devices bring one another up to date. What was kept for the whole browser went to the one who was signed in. An old post can no longer put an old face back.
+
+**Boundary, stated plainly:** Held by tests with two pretend browsers, not watched in real ones. The picture itself is fetched from whoever is awake and has it. If the profile is edited on two devices apart, the later edit stands whole. Nodes that nobody has put a name to stay muted or blocked only where that was done, and a blocked node is shut out for everyone who uses that browser.
+
+## December 27, 2026 — Neighbours who carry, and a second pair of eyes
+
+_Written during the work, not before it. No field measurement was taken._
+
+**Before tending:** One member's two devices had to be awake together to learn from each other. Even then, each looked at its own page and stood in its own spot in the Brain.
+
+**After tending:** Whatever is done is sealed and handed to the neighbours, who keep it for the member's other device without being able to read it. When both devices are awake together, the one touched last leads: the other turns the same page and walks the same steps.
+
+**Boundary, stated plainly:** Watched in local browsers on one machine, with no real routers or phones between them. Somebody must be connected when the first device leaves, or there is nobody to carry the parcel. Neighbours can see whose parcel it is, its size and its time. In the Brain, others in the room still see both devices, standing in the same spot. Tabs inside a page, scrolling and open windows are not followed.
+
+## December 27, 2026 — Paid once, remembered everywhere
+
+_Written during the work, not before it. No field measurement was taken._
+
+**Before tending:** A key engraved, a letter unsealed or a chain founded was remembered only in the room where it was paid for. In the next room the same member was asked to pay again. And a purse of creator tokens, looked at twice, was filled twice for the same labour.
+
+**After tending:** The next room reads the member's own line in the shared ledger and opens the door. Two rooms that pay before hearing of each other write the same line, and the ledger keeps one. The purse now remembers how far the labour was counted.
+
+**Boundary, stated plainly:** Tried with simulated devices in tests only, not in real browsers. A line counts elsewhere once it is in a block the other device has. A post unlocked on both devices before that is paid once in SWARM, but twice if paid in creator tokens or coins. Tokens given too often before today were left where they are.
+
+## December 27, 2026 — The same letters in every drawer
+
+_Written during the work, not before it. No field measurement was taken._
+
+**Before tending:** A letter lay only in the drawer of the device it reached. The member's other device knew nothing of it, nor of the answer.
+
+**After tending:** When two devices of one member stand side by side, they show each other which letters they hold, hand over the missing ones and agree on which were read. Each locks its own drawer with its own key, and the keys used on the road stay with the device that made them.
+
+**Boundary, stated plainly:** Tried with simulated devices in tests only, not in real browsers. Both devices must be open, connected and unlocked together: the neighbours are not asked to carry letters, not even sealed ones. A letter cannot be deleted anywhere yet, so there was nothing to teach about that.
+
+## December 27, 2026 — Notes, voyages and a pocket of tokens
+
+_Written during the work, not before it. No field measurement was taken._
+
+**Before tending:** Words in the NotePad, saved games, a day aboard The Raven and the creator tokens in a pocket stayed in the browser that held them.
+
+**After tending:** They follow the member. Notes go from one locked book to the other and nobody else is sent them. A day's work done on two devices counts once each. Tokens are added up from what each device gave or took, so the same coin is not counted twice.
+
+**Boundary, stated plainly:** Watched in two local browsers with both changing at once. Tokens spent on a brand new browser in its first minute, before it has looked at what it holds, may be missed in the sum. What may be sold is still capped by the ledger. Site drafts and direct messages do not follow yet.
+
+## December 27, 2026 — One purse, one honeycomb
+
+_Written during the work, not before it. No field measurement was taken._
+
+**Before tending:** A coin for the machines stayed at the gate where it was bought, and a game paid for at one gate was offered for sale at the other. A comb emptied at one was full again at the other, though the honey went into the same bag. A Dragon Master closing the chest at one gate didn't know who was still owed from the other.
+
+**After tending:** Coins are added up from what each gate took in and gave out. A bought game is known as bought. What was picked stays picked until it grows back. What is owed from the chest is kept, and paid once whichever gate pays it. Every payment stays written down, because a gate that never saw it leave would count the coins again. Land paid for can be settled from either, and pieces set out to build stand at both.
+
+**Boundary, stated plainly:** Tried with simulated devices in tests only, not in real browsers. Two gates that haven't met can still play the same coin or pick the same flower, and a chest emptied before word of a win arrives leaves that win waiting for its pay. If two gates each move the same lost block to a different place before they meet, both places stay claimed. The bought game itself must still be fetched from its maker at each gate.
+
 ## December 26, 2026 — One basket, carried by two hands
 Before tending: a caretaker came by two gates and found two different baskets, one full and one nearly empty, though both carried their name. The same coins could be paid out at each gate. This reflection was written during the work, not before it. No field measurement was taken.
 

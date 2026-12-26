@@ -85,3 +85,30 @@ it('shows a change made outside the editor, but never over what was typed since'
   await told();
   expect(result.current.drafts![0].name).toBe('typed again');
 });
+
+it('shows a draft that came from another device, and lets go of one deleted there unless it was typed in', async () => {
+  const { name, result } = await open();
+  const told = () => act(async () => tellSiteWork({ kind: 'draft', owner: 'ann', id: 'd' }));
+  store.held = { ...base, name: 'from the phone' };
+  await told();
+  await waitFor(() => expect(result.current.drafts!.map((d) => d.name)).toEqual(['from the phone']));
+  store.held = undefined;
+  name('typed');
+  await told();
+  expect(result.current.drafts!.map((d) => d.name)).toEqual(['typed']);
+  await act(() => settleEditors());
+  await told();
+  await waitFor(() => expect(result.current.drafts).toEqual([]));
+});
+
+it('does not show a draft again that is being deleted here', async () => {
+  const { name, result } = await open();
+  name('gone');
+  await act(() => settleEditors());
+  store.held = { ...base, name: 'old copy' };
+  await act(async () => {
+    tellSiteWork({ kind: 'draft', owner: 'ann', id: 'd' });
+    result.current.remove('d');
+  });
+  expect(result.current.drafts).toEqual([]);
+});

@@ -10,6 +10,8 @@ export interface ProfileTokenHolding {
   lastUpdated: string;
   /** Signed creator-token tips already applied to this holding (see applyCreatorTokenTips). */
   ledgerTips?: string[];
+  /** Taken up by a browser that had none: the member's own holding as a peer had it, or what the ledger's tips alone add up to. */
+  fromPeer?: boolean;
 }
 
 const HOLDINGS_STORE = "profileTokenHoldings";
@@ -77,6 +79,27 @@ export async function addProfileTokens(params: {
   console.log(`[Token Holdings] Added ${params.amount} ${params.ticker} to ${params.userId}`);
 }
 
+/** Put `next` in place of a holding, with a note kept beside it, if it is still as it was read. */
+export async function replaceProfileTokenHolding(was: ProfileTokenHolding | null, next: ProfileTokenHolding, note: { k: string; v: unknown }): Promise<boolean> {
+  const db = await openDB();
+  return new Promise<boolean>((resolve, reject) => {
+    const tx = db.transaction([HOLDINGS_STORE, "meta"], "readwrite");
+    const store = tx.objectStore(HOLDINGS_STORE);
+    const id = `${next.userId}-${next.tokenId}`;
+    const read = store.get(id);
+    let same = false;
+    read.onsuccess = () => {
+      same = JSON.stringify(read.result ?? null) === JSON.stringify(was);
+      if (!same) return;
+      store.put({ ...next, id });
+      tx.objectStore("meta").put(note);
+    };
+    tx.oncomplete = () => resolve(same);
+    tx.onabort = () => reject(tx.error);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 /** Both ownership records commit together; transfers never change circulating supply. */
 export async function transferProfileTokens(from: string, to: string, tokenId: string, amount: number): Promise<void> {
   if (from === to || !Number.isFinite(amount) || amount <= 0) throw new Error("Invalid creator-token transfer");
@@ -96,7 +119,9 @@ export async function transferProfileTokens(from: string, to: string, tokenId: s
       }
       const lastUpdated = new Date().toISOString();
       store.put({ ...source, id: `${from}-${tokenId}`, amount: Math.round((source.amount - amount) * 1e6) / 1e6, lastUpdated });
-      store.put({ ...source, ...target, userId: to, id: `${to}-${tokenId}`, amount: Math.round(((target?.amount ?? 0) + amount) * 1e6) / 1e6, lastUpdated });
+      // What is noted on the sender's holding is about the sender.
+      const { ledgerTips: _tips, fromPeer: _peer, ...token } = source;
+      store.put({ ...token, ...target, userId: to, id: `${to}-${tokenId}`, amount: Math.round(((target?.amount ?? 0) + amount) * 1e6) / 1e6, lastUpdated });
     };
     sender.onsuccess = commit;
     receiver.onsuccess = commit;
@@ -142,7 +167,7 @@ export async function applyCreatorTokenTips(userId: string, tips: readonly {
         if (!changed) return;
         const first = list[0];
         store.put({
-          ...existing,
+          ...(existing ?? { fromPeer: true }),
           id: key,
           userId,
           tokenId,

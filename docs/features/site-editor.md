@@ -9,7 +9,7 @@ Part of [Swarm Browser](swarm-browser.md), and it works on the ordinary website 
 - **Title only.** A `<title>` names the page but isn't shown on it. A page with nothing else shows its title as a heading, and the editor says what to add. A pasted page's own title fills the title box until you write another.
 - **Live preview.** The preview runs in the same sandboxed frame visitors get, half a second after you stop typing. It shows script errors and says when the page asks for something from the internet, which a site can't have.
 - **Page type.** A page is given out in full, or hosted from your device so that its rules stay with you: see [Hosted pages and Page Vaults](hosted-pages.md).
-- **Drafts** save as you type, on this device only. Other accounts here don't see them.
+- **Drafts** save as you type and follow your account to your other devices, with their files. Other accounts in the browser don't see them, and a guest's drafts stay on this device. See [Your other devices](#your-other-devices).
 - **Publishing** needs an account. A guest who makes one from the editor brings the open draft along.
 - **Seeing it live.** Publishing opens the real page beside the editor: a tab on the web, a window in Swarm Browser, the sandboxed screen on Android. If a view already shows it, that view moves on to the new version instead. A browser may block the tab, so the message has an Open page button.
 - **Address.** It follows the title until you write your own, and is fixed once published.
@@ -19,6 +19,15 @@ Part of [Swarm Browser](swarm-browser.md), and it works on the ordinary website 
 
 If a page's script never ends, it can hang the tab. The next time that draft opens, its preview starts paused.
 
+## Your other devices
+
+- **What follows.** The whole draft: its pages, address, page type and rules, and whether it has unpublished changes. A draft deleted on one device is deleted on all of them. An open editor shows a change as it comes in.
+- **Files** go straight from one of your devices to the other, so both have to be open and connected to each other. Until then the draft is there and the file says "Not on this device".
+- **Without meeting.** The drafts themselves also travel [sealed, through other peers](../USER_GUIDE.md): the last edited ones, up to about 1.5 million characters. If your account is too large for a parcel, they wait for a direct connection too.
+- **Edits on two devices at once** are not mixed: the later one is what you have on both, and what you type wins over a change that arrives meanwhile. The page as it was last written on the losing device stays in its HotBox window under **Earlier versions**, though not the rules of a hosted page, nor a page that was deleted.
+- **What stays.** HotBox Shares and earlier versions belong to the device they were made on.
+- Two devices that each opened a published site before they met have a draft of it apiece. The editor lists an unchanged one only when there is no other.
+
 ## How it works
 
 | Part | File |
@@ -26,6 +35,7 @@ If a page's script never ends, it can hang the tab. The next time that draft ope
 | A site's parts, limits, addresses, and the page they make | `src/lib/sites/siteDocument.ts` |
 | Files: their bytes, and making pictures smaller | `src/lib/sites/siteMedia.ts`, `src/lib/sites/siteUpload.ts` |
 | Drafts on this device | `src/lib/sites/siteDrafts.ts`, `src/hooks/useSiteDrafts.ts` |
+| Drafts and their files on your other devices | `src/lib/account/recordKinds.ts`, `src/lib/account/accountFiles.ts`, `takeFromDevice` in `src/lib/hotbox/hotboxStore.ts` |
 | Editor and preview | `src/components/sites/editor/` |
 | Opening the published page | `src/lib/sites/openLiveSite.ts` |
 | Pages | `src/pages/Sites.tsx`, `src/pages/SiteEditor.tsx` |

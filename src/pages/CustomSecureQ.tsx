@@ -83,7 +83,7 @@ export default function CustomSecureQ() {
       <h2 className="text-xl font-semibold text-foreground">Honest limits and untested ground</h2>
       <ul className="list-disc space-y-1 pl-5">
         <li>
-          The shell adds no independent secrecy. Its seed comes from the same ECDH secret as Base Encryption, so anyone able to break Base
+          The shell covers a line on its way between two people, not where it is kept: once it has arrived it is stored, and handed to your own other devices, like any other message. It adds no independent secrecy. Its seed comes from the same ECDH secret as Base Encryption, so anyone able to break Base
           Encryption could also open the shell. Its value is the timing discipline, not a second wall.
         </li>
         <li>

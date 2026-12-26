@@ -189,6 +189,8 @@ export interface DeployedCoin {
   bridgeAddress: string;
   /** SWARM locked as liquidity backing — gives the coin floor value */
   lockedLiquidity: number;
+  /** Members in this browser who added someone else's chain to their wallet. This device's own note: not in a shared card or sent to other devices. */
+  addedBy?: string[];
 }
 
 export interface CrossChainBridge {

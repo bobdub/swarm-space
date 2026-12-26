@@ -95,7 +95,8 @@ clear its storage either. Anything still missing is asked for again every ten mi
   pinned sites when closed** in the menu keeps it running after the last window is closed
   ([swarm-browser.md](swarm-browser.md#sharing-with-the-window-closed)).
 - An author can still take a pinned site down. The pin waits, and counts again if they put it back.
-- The author isn't told, and pins belong to the device, not the account.
+- The author isn't told. Pins belong to the account: the member's other devices pin the same sites and
+  fetch them from peers themselves. A device keeps a page for as long as any account in it has it pinned.
 
 ## Blocking
 
@@ -162,7 +163,7 @@ marked as a saved copy.
 | Storage, publish, remove | `src/lib/sites/siteStore.ts` |
 | Peer sync, `loadSite` | `src/lib/sites/siteSync.ts` |
 | Pages, files and their limits | `src/lib/sites/siteDocument.ts`, `src/lib/sites/siteMedia.ts` |
-| Pins | `pinSite`, `unpinSite` in `src/lib/sites/siteStore.ts` |
+| Pins | `pinSite`, `unpinSite`, `takePin` (from the member's other device) in `src/lib/sites/siteStore.ts` |
 | Blocks | `src/lib/sites/siteBlocks.ts` |
 | Search | `src/lib/sites/siteSearch.ts`, `src/components/sites/SiteSearch.tsx`, `src/pages/NewTab.tsx`, `src/lib/newTabSearch.ts` |
 | Where a page is | `src/components/sites/SiteStatus.tsx` |

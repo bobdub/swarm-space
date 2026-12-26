@@ -76,7 +76,7 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, away, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]));
   const { players, game, log, saves } = view;
-  const bag = useBag(user.id, game?.id ?? '', game?.shares[selfPeerId]?.found);
+  const bag = useBag(user.id, game?.id ?? '', selfPeerId, game?.shares[selfPeerId]?.found);
   const dm = table.dm();
   const isDm = table.isDm();
   const phase = game?.phase ?? 'waiting';
