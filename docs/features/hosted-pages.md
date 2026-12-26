@@ -39,7 +39,7 @@ Publish the page, then choose a token, an amount to lock and the limits. Each wi
 | --- | --- |
 | Most tokens per win | Caps a win, whatever the rules ask for |
 | Wins per player | Counted per account, also from the ledger |
-| Minutes between wins | A wait for each player |
+| Minutes between wins | A wait for each player, also from the ledger |
 | Locked amount | Nothing beyond it can be paid |
 
 The tokens wait in a [hold](token-holds.md) whose key only you can open. A win is written down first and then sent as a signed transfer whose id is made of the vault, the player and which of their wins it is, so the ledger takes it once. If your wallet is locked, it is sent when you unlock it. Credits can't be locked, because they have no shared ledger. A page can be taken down or given out in full only once its vault is empty.

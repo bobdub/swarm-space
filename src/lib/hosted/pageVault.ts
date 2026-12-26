@@ -148,10 +148,14 @@ export function award(address: string, to: string, win: Win): Promise<Award | nu
     const wins = await winsOn(address);
     const theirs = wins.filter((w) => w.to === to);
     // The ledger may know of wins this browser has lost.
-    const before = Math.max(theirs.length, vaultPaysTo(getSwarmChain(), record, to), ...theirs.map((w) => w.nth));
+    const payments = vaultPaysTo(getSwarmChain(), record, to);
+    const before = Math.max(theirs.length, payments.length, ...theirs.map((w) => w.nth));
     if (before >= setup.perPlayer) return { refused: 'limit' as const };
     const at = Date.now();
-    if (theirs.some((w) => at - w.at < setup.cooldownMs)) return { refused: 'cooldown' as const };
+    const noted = new Set(theirs.map((w) => vaultPayId(w.recordId, payName(w))));
+    // A noted win counts from when it was won: its payment may have gone out much later.
+    const wonAt = [...theirs.map((w) => w.at), ...payments.filter((tx) => !noted.has(tx.id)).map((tx) => Date.parse(tx.timestamp))];
+    if (setup.cooldownMs > 0 && wonAt.some((then) => at - then < setup.cooldownMs)) return { refused: 'cooldown' as const };
     const held = vaultHoldings(getSwarmChain(), record).find((h) => h.assetId === setup.assetId);
     if (!held) return { refused: 'empty' as const };
     const step = stepOf(held);

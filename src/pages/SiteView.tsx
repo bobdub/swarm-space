@@ -179,7 +179,7 @@ function OpenSite({ site, newer, pinned, onRefresh }: { site: SwarmSite; newer: 
       {link && <SiteLinkPrompt key={link} address={link} onOpen={() => visit(link)} onStay={() => { refusals.current += 1; setLink(null); }} />}
       <main className="min-h-0 flex-1">
         {hostOf(site.content)
-          ? <HostedPage site={site} />
+          ? <HostedPage site={site} onLink={followLink} />
           : <SiteFrame document={page} title={site.content.title} onLink={followLink} />}
       </main>
     </>

@@ -35,8 +35,10 @@ const vaultLine = ({ ticker, leftMicros, maxMicros, perPlayer, cooldownMs }: Vau
 const awardLine = (award: Award) =>
   ('micros' in award ? `You won ${amountText(amountOf(award.micros), award.ticker)}. It is on its way to your wallet.` : REFUSED[award.refused]);
 
+type FollowLink = (href: string, agreed: boolean) => void;
+
 /** A page that runs on its author's device. Nothing on this side decides anything. */
-export function HostedPage({ site }: { site: SwarmSite }) {
+export function HostedPage({ site, onLink }: { site: SwarmSite; onLink: FollowLink }) {
   const { user } = useAuth();
   const own = !!user && user.id === site.authorId;
   const hostPeerId = hostOf(site.content) ?? '';
@@ -54,10 +56,10 @@ export function HostedPage({ site }: { site: SwarmSite }) {
       </Notice>
     );
   }
-  return <Visit key={`${site.address}|${hostPeerId}|${user?.id ?? ''}`} site={site} hostPeerId={hostPeerId} own={here ? site.authorId : undefined} author={author} />;
+  return <Visit key={`${site.address}|${hostPeerId}|${user?.id ?? ''}`} site={site} hostPeerId={hostPeerId} own={here ? site.authorId : undefined} author={author} onLink={onLink} />;
 }
 
-function Visit({ site, hostPeerId, own, author }: { site: SwarmSite; hostPeerId: string; own?: string; author: string }) {
+function Visit({ site, hostPeerId, own, author, onLink }: { site: SwarmSite; hostPeerId: string; own?: string; author: string; onLink: FollowLink }) {
   const { address, authorId } = site;
   const visit = useMemo(
     () => new HostedVisit({ address, authorId, hostPeerId: own ? 'here' : hostPeerId }, own ? ownMesh(own) : hostedMesh()),
@@ -102,6 +104,7 @@ function Visit({ site, hostPeerId, own, author }: { site: SwarmSite; hostPeerId:
               key={views}
               document={page}
               title={site.content.title}
+              onLink={onLink}
               hosted={{ result: text, onInput: (data) => visit.input(data), onRestart: () => visit.restart() }}
             />
           </div>

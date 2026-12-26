@@ -173,9 +173,9 @@ export function vaultHoldings(ledger: LedgerView, vault: AnyVaultRecord): VaultH
   return [...held.values()];
 }
 
-/** How many times a vault has paid this person. */
-export const vaultPaysTo = (ledger: LedgerView, vault: AnyVaultRecord, userId: string): number =>
-  moves(ledger, vault.holdId).out.filter(({ tx }) => tx.to === userId && holdStepOf(tx) === 'pay').length;
+/** Every payment a vault has made to this person. */
+export const vaultPaysTo = (ledger: LedgerView, vault: AnyVaultRecord, userId: string): SwarmTransaction[] =>
+  moves(ledger, vault.holdId).out.map(({ tx }) => tx).filter((tx) => tx.to === userId && holdStepOf(tx) === 'pay');
 
 // ── Drops ───────────────────────────────────────────────────────────────
 

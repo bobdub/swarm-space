@@ -146,6 +146,10 @@ describe('a Page Vault', () => {
       };
       open.onerror = () => reject(open.error);
     });
+    // The wait still counts from the payment on the ledger.
+    await setLimits(PAGE, { ...LIMITS, cooldownMs: 60_000 });
+    expect(await award(PAGE, bo.id, true)).toEqual({ refused: 'cooldown' });
+    await setLimits(PAGE, LIMITS);
     expect(await award(PAGE, bo.id, true)).toMatchObject({ micros: 2 * MICROS });
     expect(await award(PAGE, bo.id, true)).toEqual({ refused: 'limit' });
   });
