@@ -24,7 +24,7 @@ it('refuses a link with anything missing or misshapen', () => {
 });
 
 it('always enters the official network at its own address', () => {
-  expect(hotBoxOrigin({ hostname: 'www.swarm-space.network', origin: 'https://www.swarm-space.network' })).toBe('https://swarm-space.lovable.app');
+  expect(hotBoxOrigin({ hostname: 'swarm-space.lovable.app', origin: 'https://swarm-space.lovable.app' })).toBe('https://swarm-space.lovable.app');
   expect(hotBoxOrigin({ hostname: 'localhost', origin: 'http://localhost:8080' })).toBe('http://localhost:8080');
 });
 

@@ -12,7 +12,7 @@ final class Address {
     static final String APP_ORIGIN = "https://swarm-space.lovable.app";
 
     /** Every address that serves the same app (OFFICIAL_HOSTS in src/lib/blockchain/networkIdentity.ts). */
-    private static final List<String> APP_HOSTS = List.of("swarm-space.lovable.app", "swarm-space.network", "www.swarm-space.network");
+    private static final List<String> APP_HOSTS = List.of("swarm-space.lovable.app");
 
     private static final Pattern LINK = Pattern.compile("(?:https|swarm)://\\S+");
 
