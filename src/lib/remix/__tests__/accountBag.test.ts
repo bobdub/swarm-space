@@ -86,3 +86,15 @@ it('holds on to supplies that arrive while another account’s bag is still load
   expect(await acceptBagRows('bob', { laptop: { 'good:honey': [3, 0] } })).toBe(true);
   expect(getHarvested('good:honey')).toBe(3);
 });
+
+it('follows an account change made in another tab', async () => {
+  signIn('bob');
+  await reload();
+  recordHarvest('good:honey', 3);
+  signIn('ann');
+  window.dispatchEvent(new StorageEvent('storage', { key: networkScoped('me') }));
+  await hydrateHarvestedInventory();
+  recordHarvest('good:honey', 1);
+  expect(getHarvested('good:honey')).toBe(1);
+  expect(JSON.parse(mirrorOf('bob')!)['this-browser']['good:honey']).toEqual([3, 0]);
+});

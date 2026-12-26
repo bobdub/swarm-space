@@ -244,6 +244,8 @@ function hookUnloadOnce(): void {
   });
   window.addEventListener('storage', (e) => {
     if (owner && e.key === mirrorKey(owner)) { absorbOtherTabs(); notify(); }
+    // Someone signed in or out in another tab.
+    else if (e.key === networkScoped('me') || e.key === null) followAccount();
   });
   window.addEventListener('user-login', followAccount);
   window.addEventListener('user-logout', followAccount);
