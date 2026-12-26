@@ -187,7 +187,13 @@ export function hydrateSites(): Promise<void> {
 
 /** Another tab changed this site, or the list of blocks. Its tab may have no peers of its own, so this one asks for it. */
 async function reload(address: string): Promise<void> {
-  if (address === BLOCKS) { askPeers?.(); notify(); return; }
+  if (address === BLOCKS) {
+    // A save under way here may have put back what the other tab let go of.
+    await inTurn(dropBlocked);
+    askPeers?.();
+    notify();
+    return;
+  }
   const row = await read<Row | undefined>(ROWS, (s) => s.get(address));
   // Only the tab that is connected can fetch what was just opened or pinned in another.
   const before = rows.get(address);
