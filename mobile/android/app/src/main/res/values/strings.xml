@@ -5,6 +5,9 @@
     <string name="site_close">Close this site</string>
     <string name="site_by_member">A member\'s site, in a sandbox</string>
     <string name="site_refused">This phone can\'t show members\' sites safely yet. Update Android System WebView (and Chrome) in the Play Store, then try again.</string>
+    <string name="link_question">Open this page?</string>
+    <string name="link_open">Open</string>
+    <string name="link_stay">Stay here</string>
     <string name="file_saved">File saved</string>
     <string name="file_not_saved">The file could not be saved</string>
 </resources>

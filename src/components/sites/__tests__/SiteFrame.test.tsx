@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SITE_ERROR, SITE_FRAME_READY, SITE_FRAME_SHOW, SITE_POLICY, guardSiteDocument, siteViewAddress } from '@/lib/sites/siteSandbox';
+import { SITE_ERROR, SITE_FRAME_READY, SITE_FRAME_SHOW, SITE_LINK, SITE_POLICY, guardSiteDocument, siteViewAddress } from '@/lib/sites/siteSandbox';
 import { SiteFrame } from '../SiteFrame';
 
 const frameOf = (container: HTMLElement) => container.querySelector('iframe') as HTMLIFrameElement;
@@ -80,6 +80,51 @@ describe('SiteFrame', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it('passes on a link from its own frame, only while the member is doing something, and not in floods', () => {
+    const onLink = vi.fn();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    const { container } = render(<SiteFrame document="x" title="x" onLink={onLink} />);
+    const own = frameOf(container).contentWindow;
+    vi.stubGlobal('navigator', { userActivation: { isActive: false } });
+    try {
+      send(own, { type: SITE_LINK, href: 'swarm://pond' });
+      expect(onLink).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); }
+    send(window, { type: SITE_LINK, href: 'swarm://pond' });
+    send(own, { type: SITE_LINK, href: 7 });
+    send(own, { type: SITE_LINK, href: 'x'.repeat(201) });
+    expect(onLink).not.toHaveBeenCalled();
+    for (let i = 0; i < 50; i += 1) send(own, { type: SITE_LINK, href: 'swarm://pond' });
+    expect(onLink).toHaveBeenCalledExactlyOnceWith('swarm://pond', false);
+    now.mockReturnValue(2000);
+    send(own, { type: SITE_LINK, href: 'swarm://pond' });
+    expect(onLink).toHaveBeenCalledTimes(2);
+  });
+
+  it('hears links in Swarm Browser too: on the console of the desktop view, and with the answer on Android', async () => {
+    const onLink = vi.fn();
+    const custom = vi.spyOn(customElements, 'get').mockImplementation((name) => (name === 'webview' ? HTMLElement : undefined));
+    const desktop = render(<SiteFrame document="x" title="x" onLink={onLink} />);
+    const say = (message: string) => fireEvent(desktop.container.querySelector('webview')!, Object.assign(new Event('console-message'), { level: 1, message }));
+    say('something else');
+    say(`${SITE_LINK} swarm://pond`);
+    expect(onLink).toHaveBeenCalledExactlyOnceWith('swarm://pond', false);
+    custom.mockRestore();
+    desktop.unmount();
+
+    vi.stubGlobal('Capacitor', { Plugins: { SwarmSites: { open: async () => ({ errors: [], link: 'swarm://lake' }) } } });
+    try {
+      const phone = render(<SiteFrame document="x" title="Garden" onLink={onLink} />);
+      fireEvent.click(phone.getByRole('button', { name: 'Open Garden' }));
+      await waitFor(() => expect(onLink).toHaveBeenLastCalledWith('swarm://lake', true));
+    } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('gives a site in the Android app the same word for a link', () => {
+    const java = readFileSync('mobile/android/app/src/main/java/network/swarmspace/browser/SiteActivity.java', 'utf8');
+    expect(java).toContain(`LINK_LINE = "${SITE_LINK} "`);
   });
 
   it('gives a site in the Android app the same policy', () => {

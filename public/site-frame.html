@@ -28,8 +28,10 @@ if (self.origin === 'null' && parent !== self) {
       site.srcdoc = String(event.data.html);
       document.body.replaceChildren(site);
     } else if (site && event.source === site.contentWindow && event.data?.type === 'swarm-site-error') {
-      // The only thing a site can pass up.
+      // This and a clicked link are the only things a site can pass up.
       parent.postMessage({ type: 'swarm-site-error', message: String(event.data.message).slice(0, 500) }, '*');
+    } else if (site && event.source === site.contentWindow && event.data?.type === 'swarm-site-link') {
+      parent.postMessage({ type: 'swarm-site-link', href: String(event.data.href).slice(0, 200) }, '*');
     }
   });
   parent.postMessage({ type: 'swarm-site-ready' }, '*');

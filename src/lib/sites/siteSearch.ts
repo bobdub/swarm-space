@@ -7,6 +7,8 @@
  * belong together also count as a weaker match, and among sites that match
  * about equally the one that bends its field least comes first. The engine is
  * only read here: neither the search nor a stranger's page teaches it.
+ *
+ * The same reading finds the sites related to an open one (`relatedSites`).
  */
 import { SEMANTIC_STOP_WORDS } from '@/lib/uqrc/semanticBasins';
 import type { SiteContent } from './siteDocument';
@@ -102,8 +104,38 @@ const RELATED_WEIGHT = 0.5;
 /** Small enough that smoothness never puts a word found in a description before the same word in a title. */
 const SMOOTH_SHARE = 0.2;
 
+type Known = { site: SiteListing; about: SiteAbout };
+type Match = Known & { match: number; telling: string[] };
+type Wanted = { word: string; related: { word: string; tension: number }[] };
+
+/** How well these fields answer the words, summed over the words. */
+const answers = (wanted: Wanted[], fields: Field[]): number => wanted.reduce((sum, { word, related }) => sum + Math.max(
+  best(word, fields),
+  ...related.map((near) => near.tension * RELATED_WEIGHT * best(near.word, fields)),
+), 0);
+
+/** The field reads eight words of a text, so these are its most telling ones. */
+const tellingWords = (...texts: string[][]): string[] =>
+  [...new Set(texts.flat())].filter((word) => !SEMANTIC_STOP_WORDS.has(word)).slice(0, 8);
+
+/** Best match first; among about equal ones, the smoothest. */
+function inOrder(matches: Match[], mind: SearchMind | null): Match[] {
+  // Per word, or a page with little to say would always seem the smoothest.
+  const bends = mind?.curvature(matches.map(({ telling }) => telling.join(' ')))
+    ?.map((bend, i) => bend / Math.max(1, matches[i].telling.length));
+  const low = Math.min(...(bends ?? [0]));
+  const span = Math.max(...(bends ?? [0])) - low;
+  const smoothness = (i: number) => (bends && span > 0 ? 1 - (bends[i] - low) / span : 1);
+  return matches
+    .map((found, i) => ({ found, score: found.match * (1 - SMOOTH_SHARE) + smoothness(i) * SMOOTH_SHARE }))
+    .sort((a, b) => b.score - a.score || b.found.site.updatedAt - a.found.site.updatedAt)
+    .map(({ found }) => found);
+}
+
+const shown = ({ site, about }: Match): SiteResult => ({ ...site, description: about.description });
+
 /** The best matches first, at most `MAX_RESULTS`. */
-export function rankSites(query: string, sites: { site: SiteListing; about: SiteAbout }[], mind: SearchMind | null): SiteResult[] {
+export function rankSites(query: string, sites: Known[], mind: SearchMind | null): SiteResult[] {
   const wanted = searchWords(query).map((word) => ({ word, related: mind?.related(word) ?? [] }));
   if (!wanted.length) return [];
 
@@ -119,28 +151,43 @@ export function rankSites(query: string, sites: { site: SiteListing; about: Site
       { words: wordsOf(about.headings), weight: 0.6 },
       { words: wordsOf(site.authorName), weight: 0.5 },
     ];
-    const total = wanted.reduce((sum, { word, related }) => sum + Math.max(
-      best(word, fields),
-      ...related.map((near) => near.tension * RELATED_WEIGHT * best(near.word, fields)),
-    ), 0);
+    const total = answers(wanted, fields);
     if (!total) return [];
-    // The field reads eight words of a text, so give it the most telling ones.
-    const telling = [...new Set([...title, ...keywords, ...description])].filter((word) => !SEMANTIC_STOP_WORDS.has(word)).slice(0, 8);
-    return [{ site, about, match: total / wanted.length, telling }];
+    return [{ site, about, match: total / wanted.length, telling: tellingWords(title, keywords, description) }];
   });
+  return inOrder(matches, mind).slice(0, MAX_RESULTS).map(shown);
+}
 
-  // Per word, or a page with little to say would always seem the smoothest.
-  const bends = mind?.curvature(matches.map(({ telling }) => telling.join(' ')))
-    ?.map((bend, i) => bend / Math.max(1, matches[i].telling.length));
-  const low = Math.min(...(bends ?? [0]));
-  const span = Math.max(...(bends ?? [0])) - low;
-  const smoothness = (i: number) => (bends && span > 0 ? 1 - (bends[i] - low) / span : 1);
+export const MAX_RELATED = 5;
+/** One author can't fill the list by writing the same words into many pages. */
+const MAX_RELATED_PER_AUTHOR = 2;
+/** About one word shared in both titles, or two elsewhere: less is chance. */
+const RELATED_MIN = 0.9;
 
-  return matches
-    .map(({ site, about, match }, i) => ({ site, about, score: match * (1 - SMOOTH_SHARE) + smoothness(i) * SMOOTH_SHARE }))
-    .sort((a, b) => b.score - a.score || b.site.updatedAt - a.site.updatedAt)
-    .slice(0, MAX_RESULTS)
-    .map(({ site, about }) => ({ ...site, description: about.description }));
+/** The sites most like this one. Each page is judged by its few most telling words, so a long list of keywords gains nothing. */
+export function rankRelated(address: string, sites: Known[], mind: SearchMind | null): SiteResult[] {
+  const read = sites.map(({ site, about }) => {
+    const title = wordsOf(site.title);
+    return { site, about, title, telling: tellingWords(title, wordsOf(about.keywords), wordsOf(about.description)) };
+  });
+  const here = read.find(({ site }) => site.address === address);
+  if (!here) return [];
+  // A word that a quarter of the sites use, such as "page", links nothing.
+  const uses = (word: string) => read.filter(({ telling }) => telling.includes(word)).length;
+  const wanted = here.telling
+    .filter((word) => uses(word) <= Math.max(4, read.length / 4))
+    .map((word) => ({ word, related: mind?.related(word) ?? [] }));
+  const matches = read.flatMap(({ site, about, title, telling }) => {
+    if (site.address === address) return [];
+    const match = answers(wanted, [{ words: title, weight: 1 }, { words: telling, weight: 0.7 }]);
+    return match >= RELATED_MIN ? [{ site, about, match, telling }] : [];
+  });
+  const byAuthor = new Map<string, number>();
+  return inOrder(matches, mind).filter(({ site: { authorId } }) => {
+    const count = (byAuthor.get(authorId) ?? 0) + 1;
+    byAuthor.set(authorId, count);
+    return count <= MAX_RELATED_PER_AUTHOR;
+  }).slice(0, MAX_RELATED).map(shown);
 }
 
 // ── Searching ────────────────────────────────────────────────────────────
@@ -175,13 +222,25 @@ async function learningEngine(): Promise<SearchMind | null> {
   }
 }
 
-/** The members' sites that best answer `query`, out of every one this device has heard of. */
-export async function searchSites(query: string): Promise<SiteResult[]> {
-  if (!wordsOf(query).length) return [];
+/** Every site this device has heard of with what its page says, and the learning engine to read them by. */
+async function everything(): Promise<{ mind: SearchMind | null; sites: Known[] }> {
   const [mind, known] = await Promise.all([learningEngine(), listKnownSites()]);
-  const sites: { site: SiteListing; about: SiteAbout }[] = [];
+  const sites: Known[] = [];
   for (const site of known) sites.push({ site, about: await aboutSite(site.address) });
   const live = new Set(known.map(({ address }) => address));
   for (const address of read.keys()) if (!live.has(address)) read.delete(address);
+  return { mind, sites };
+}
+
+/** The members' sites that best answer `query`, out of every one this device has heard of. */
+export async function searchSites(query: string): Promise<SiteResult[]> {
+  if (!wordsOf(query).length) return [];
+  const { mind, sites } = await everything();
   return rankSites(query, sites, mind);
+}
+
+/** The sites most like the one at this full address, found on this device alone. */
+export async function relatedSites(address: string): Promise<SiteResult[]> {
+  const { mind, sites } = await everything();
+  return rankRelated(address, sites, mind);
 }

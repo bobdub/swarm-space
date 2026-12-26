@@ -58,7 +58,9 @@ to show it is `<SiteFrame document title onError />` (`src/components/sites/Site
 used by both the viewer and the editor's preview. The rules are in
 `src/lib/sites/siteSandbox.ts`: scripts and styles run, pictures, sound and fonts must be
 inside the page (`data:` or `blob:`), and there is no network, storage, form, popup,
-download or way to another address. Links to a `#section` scroll; other links do nothing.
+download or way to another address. Links to a `#section` scroll. A click on any other link is
+passed up (`onLink`), and the app opens only `swarm://` links, after asking the member
+([peer-sites.md](peer-sites.md#links-between-sites)).
 
 - **On the website** the site runs two sandboxed frames deep, inside
   `public/site-frame.html`. The outer frame's policy also stops the site from sending

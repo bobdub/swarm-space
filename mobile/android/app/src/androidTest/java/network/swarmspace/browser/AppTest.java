@@ -373,6 +373,31 @@ public class AppTest {
         assertTrue(visit("<script>console.error('fine')</script>", 4000, null).contains("fine"));
     }
 
+    @Test
+    public void aLinkOpensOnlyWhenTheMemberAgrees() throws Exception {
+        useCopy();
+        // What the app puts ahead of a page (SITE_GUARD) writes this line when a link is tapped.
+        String page = "<script>console.info('swarm-site-link https://example.com/'); console.info('swarm-site-link swarm://pond')</script>";
+        js("window.left = undefined; Capacitor.Plugins.SwarmSites.open({ title: 'Garden', html: " + JSONObject.quote(page) + " }).then((value) => { window.left = value }); 0");
+        assertNotNull("the member is asked", phone.wait(Until.findObject(By.text("swarm://pond")), WAIT_MS));
+        assertEquals("nothing opens by itself", true, js("window.left === undefined"));
+        UiObject2 open = phone.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("open", java.util.regex.Pattern.CASE_INSENSITIVE)).enabled(true)), WAIT_MS);
+        assertNotNull("the button comes alive", open);
+        open.click();
+        until("window.left");
+        assertEquals("swarm://pond", js("window.left.link"));
+
+        js("window.left = undefined; Capacitor.Plugins.SwarmSites.open({ title: 'Garden', html: " + JSONObject.quote(page) + " }).then((value) => { window.left = value }); 0");
+        UiObject2 stay = phone.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("stay here", java.util.regex.Pattern.CASE_INSENSITIVE))), WAIT_MS);
+        assertNotNull("asked again on the next visit", stay);
+        stay.click();
+        UiObject2 close = phone.wait(Until.findObject(By.desc("Close this site")), WAIT_MS);
+        assertNotNull("still on the page", close);
+        close.click();
+        until("window.left");
+        assertEquals(true, js("window.left.link === undefined"));
+    }
+
     private interface Step {
         void run() throws IOException;
     }

@@ -523,7 +523,8 @@ export async function acceptPage(address: string, bytes: Uint8Array): Promise<bo
   return inTurn(async () => {
     const row = rows.get(address);
     if (!row || row.head.hash !== head.hash) return false;
-    await saveRow({ ...row, copy: row.head, dropped: undefined }, content);
+    // Fetched again after it was let go of, a page counts as new, or it would be the first to go once more.
+    await saveRow({ ...row, copy: row.head, heldAt: row.dropped ? networkNow() : row.heldAt, dropped: undefined }, content);
     await trimPassing();
     return true;
   });
@@ -562,6 +563,12 @@ export function lacksPage(address: string): boolean {
 export async function wantedPages(): Promise<string[]> {
   await hydrateSites();
   return [...rows.values()].filter((row) => lacksPage(row.address) && row.dropped !== row.head.hash).map((row) => row.address);
+}
+
+/** Every site whose newest page is not here, those let go of included, with the size of that page. */
+export async function missingPages(): Promise<{ address: string; size: number }[]> {
+  await hydrateSites();
+  return [...rows.values()].filter((row) => lacksPage(row.address)).map(({ address, head }) => ({ address, size: head.size }));
 }
 
 /** The page held for `hash` as it travels, or null. */

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { searchSites, type SiteResult } from '@/lib/sites/siteSearch';
 import { subscribeSites, type SiteListing } from '@/lib/sites/siteStore';
+import { preloadSites } from '@/lib/sites/siteSynapse';
 
 const QUERY_MAX = 200;
 /** Sites arrive in bursts when a peer connects. */
@@ -59,6 +60,14 @@ export function SiteResults({ query }: { query: string }) {
     const stop = subscribeSites(() => { clearTimeout(timer); timer = setTimeout(() => void run(), SETTLE_MS); });
     return () => { live = false; clearTimeout(timer); stop(); };
   }, [query]);
+
+  // The likeliest pages are fetched ahead while the member reads the list.
+  const likely = found?.query === query ? found.results?.map(({ address }) => address).join(' ') : '';
+  useEffect(() => {
+    if (!likely) return;
+    preloadSites(likely.split(' '));
+    return () => preloadSites([]);
+  }, [likely]);
 
   if (found?.query !== query) {
     return <p role="status" className="flex items-center gap-2 text-sm text-foreground/70"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Searching…</p>;

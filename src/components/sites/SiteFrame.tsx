@@ -6,6 +6,8 @@ import {
   SITE_ERROR_MAX,
   SITE_FRAME_READY,
   SITE_FRAME_SHOW,
+  SITE_LINK,
+  SITE_LINK_MAX,
   SITE_SANDBOX,
   guardSiteDocument,
   siteViewAddress,
@@ -14,6 +16,8 @@ import { cn } from '@/lib/utils';
 
 /** A page that fails on every animation frame shouldn't flood whoever listens. */
 const MAX_REPORTS = 50;
+/** Nor should one that keeps asking to open links. */
+const LINK_GAP_MS = 400;
 
 interface SiteFrameProps {
   /** The site as one self-contained HTML page. It is not trusted. */
@@ -22,6 +26,12 @@ interface SiteFrameProps {
   className?: string;
   /** Script errors in the site. The text comes from the site: show it as plain text only. */
   onError?: (message: string) => void;
+  /**
+   * A link in the site was followed, given as the site wrote it. A site's script
+   * can claim this too, so ask the member before opening anything, unless
+   * `agreed` says that Swarm Browser has asked already.
+   */
+  onLink?: (href: string, agreed: boolean) => void;
 }
 
 /** Only Swarm Browser has this element; there a site gets a process of its own. */
@@ -48,22 +58,38 @@ function useReporter(onError: SiteFrameProps['onError']) {
   }).current;
 }
 
-function WebFrame({ html, title, className, onError }: HolderProps) {
+/** Passes links on to the newest `onLink`, a few a second at most. */
+function useLinks(onLink: SiteFrameProps['onLink']) {
+  const listener = useRef(onLink);
+  useEffect(() => { listener.current = onLink; }, [onLink]);
+  const last = useRef(-Infinity);
+  return useRef((href: unknown, agreed = false) => {
+    if (typeof href !== 'string' || !href || href.length > SITE_LINK_MAX) return;
+    if (performance.now() - last.current < LINK_GAP_MS) return;
+    last.current = performance.now();
+    listener.current?.(href, agreed);
+  }).current;
+}
+
+function WebFrame({ html, title, className, onError, onLink }: HolderProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const report = useReporter(onError);
+  const follow = useLinks(onLink);
 
   useEffect(() => {
     const receive = (event: MessageEvent) => {
       const holder = frame.current?.contentWindow;
       if (!holder || event.source !== holder) return;
-      const { type, message } = (event.data ?? {}) as { type?: unknown; message?: unknown };
+      const { type, message, href } = (event.data ?? {}) as { type?: unknown; message?: unknown; href?: unknown };
       // '*' because a sandboxed frame has no origin to name.
       if (type === SITE_FRAME_READY) holder.postMessage({ type: SITE_FRAME_SHOW, html: guardSiteDocument(html) }, '*');
       else if (type === SITE_ERROR) report(message);
+      // A click inside the frame counts as one here too, and no script can fake that.
+      else if (type === SITE_LINK && navigator.userActivation?.isActive !== false) follow(href);
     };
     window.addEventListener('message', receive);
     return () => window.removeEventListener('message', receive);
-  }, [html, report]);
+  }, [html, report, follow]);
 
   return (
     <iframe
@@ -78,9 +104,10 @@ function WebFrame({ html, title, className, onError }: HolderProps) {
 }
 
 /** What the desktop app allows in here is decided in `desktop/src/siteSandbox.cjs`. */
-function DesktopView({ html, title, className, onError }: HolderProps) {
+function DesktopView({ html, title, className, onError, onLink }: HolderProps) {
   const view = useRef<HTMLWebViewElement>(null);
   const report = useReporter(onError);
+  const follow = useLinks(onLink);
   const address = useMemo(() => siteViewAddress(html), [html]);
 
   useEffect(() => {
@@ -88,17 +115,19 @@ function DesktopView({ html, title, className, onError }: HolderProps) {
     const receive = (event: Event) => {
       const { level, message } = event as Event & { level?: number; message?: unknown };
       if (level === 3) report(message);
+      else if (typeof message === 'string' && message.startsWith(`${SITE_LINK} `)) follow(message.slice(SITE_LINK.length + 1));
     };
     element?.addEventListener('console-message', receive);
     return () => element?.removeEventListener('console-message', receive);
-  }, [report]);
+  }, [report, follow]);
 
   return <webview ref={view} title={title} src={address} className={cn('flex h-full w-full bg-white', className)} />;
 }
 
 /** On Android a site opens in a sandbox with a screen of its own. What it may do there is decided in `SiteActivity.java`. */
-function PhoneView({ html, title, className, onError }: HolderProps) {
+function PhoneView({ html, title, className, onError, onLink }: HolderProps) {
   const report = useReporter(onError);
+  const follow = useLinks(onLink);
   const [state, setState] = useState<'closed' | 'open' | 'failed'>('closed');
 
   const open = async () => {
@@ -107,6 +136,7 @@ function PhoneView({ html, title, className, onError }: HolderProps) {
       const result = await phoneSites()?.open({ title, html: guardSiteDocument(html) });
       if (Array.isArray(result?.errors)) result.errors.forEach(report);
       setState('closed');
+      follow(result?.link, true);
     } catch {
       setState('failed');
     }

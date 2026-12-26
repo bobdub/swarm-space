@@ -4,8 +4,8 @@
  * that has one, with no network (`mobile/android/.../SiteActivity.java`).
  */
 interface PhoneSites {
-  /** Resolves when the member closes the site, with the script errors it had. */
-  open(site: { title: string; html: string }): Promise<{ errors?: unknown }>;
+  /** Resolves when the site closes, with the script errors it had and the link the member agreed to open, if any. */
+  open(site: { title: string; html: string }): Promise<{ errors?: unknown; link?: unknown }>;
 }
 
 export function phoneSites(): PhoneSites | null {

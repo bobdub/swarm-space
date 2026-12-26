@@ -1,6 +1,7 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SITE_LINK } from '@/lib/sites/siteSandbox';
 import type { SwarmSite } from '@/lib/sites/siteStore';
 import type { LoadResult } from '@/lib/sites/siteSync';
 
@@ -14,6 +15,7 @@ vi.mock('@/lib/sites/siteSync', () => ({
   siteSpread: () => store.spread,
   subscribeSiteSpread: (fn: () => void) => { store.listeners.add(fn); return () => { store.listeners.delete(fn); }; },
 }));
+vi.mock('@/components/sites/RelatedSites', () => ({ RelatedSites: () => null }));
 vi.mock('@/lib/sites/siteStore', () => ({
   findSites: async () => (store.held ? [store.held] : []),
   getSite: async () => store.held,
@@ -128,6 +130,51 @@ describe('SiteView', () => {
     store.held = site(1, author);
     await act(async () => { screen.getByRole('button', { name: 'Unblock' }).click(); });
     expect(await screen.findByTitle('Garden 1')).toBeInTheDocument();
+  });
+
+  it('opens a link in the page only once the member agrees, and stops listening after three refusals', async () => {
+    store.held = site(1);
+    store.load.mockResolvedValue({ status: 'ok', site: site(1), offline: false } satisfies LoadResult);
+    visit(`garden~${'a'.repeat(16)}`);
+    const frame = await screen.findByTitle('Garden 1') as HTMLIFrameElement;
+    const clock = vi.spyOn(performance, 'now');
+    let time = 10_000;
+    const follow = (href: string) => {
+      clock.mockReturnValue(time += 1000);
+      fireEvent(window, new MessageEvent('message', { source: frame.contentWindow, data: { type: SITE_LINK, href } }));
+    };
+    const here = `/sites/garden~${'a'.repeat(16)}`;
+    try {
+      follow('https://example.com');
+      follow('/wallet');
+      expect(screen.queryByRole('alert')).toBeNull();
+      follow('swarm://pond');
+      const open = await screen.findByRole('button', { name: 'Open' });
+      expect(open).toBeDisabled();
+      expect(screen.getByTestId('where')).toHaveTextContent(here);
+      for (let i = 0; i < 3; i++) {
+        fireEvent.click(screen.getByRole('button', { name: 'Stay here' }));
+        follow('swarm://pond');
+      }
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByTestId('where')).toHaveTextContent(here);
+    } finally { clock.mockRestore(); }
+  });
+
+  it('goes to the linked site when the member opens it', async () => {
+    store.held = site(1);
+    store.load.mockResolvedValue({ status: 'ok', site: site(1), offline: false } satisfies LoadResult);
+    visit(`garden~${'a'.repeat(16)}`);
+    const frame = await screen.findByTitle('Garden 1') as HTMLIFrameElement;
+    store.load.mockResolvedValue({ status: 'missing' } satisfies LoadResult);
+    store.held = null;
+    fireEvent(window, new MessageEvent('message', { source: frame.contentWindow, data: { type: SITE_LINK, href: 'swarm://pond' } }));
+    expect(await screen.findByText(/isn't on this device yet/)).toBeInTheDocument();
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Open' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(screen.getByTestId('where')).toHaveTextContent('/sites/pond');
+    await screen.findByText(/Nobody online has this site/);
+    expect(store.load).toHaveBeenLastCalledWith('pond');
   });
 
   it('asks which site a shared short name means', async () => {
