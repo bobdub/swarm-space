@@ -23,7 +23,7 @@ async function readLists(): Promise<Lists> {
   return { mine: mine.map(listed), pinned, kept: kept.map(listed).filter((site) => !site.pinned), blocks: listBlocks() };
 }
 
-/** `/sites`, which the browser's + button opens: search, a new page, the sites you published, and the ones this device keeps, pins and blocks. `?q=` is a search. */
+/** `/sites`: search, a new page, the sites you published, and the ones this device keeps, pins and blocks. `?q=` is a search. */
 export default function Sites() {
   const { user } = useAuth();
   const account = user?.id;

@@ -2378,6 +2378,11 @@ Before tending: a page was signed and sent, and its maker still had to walk roun
 
 After tending: the finished page opens beside the workbench, the search stands by the front door, and neighbours say, unasked, which pages they keep. Boundary, stated plainly: that count is the neighbours' own word, and those on an older release stay silent.
 
+## December 26, 2026 — A plain front step
+Before tending: the search stood in two busy hallways, and the + by the door led to the storeroom. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the + leads to a plain front step with one question on it, the newest pages beneath, and a way to begin a page. Boundary, stated plainly: it finds only what neighbours have already carried to this device.
+
 ## December 26, 2026 — Paths between the gardens
 Before tending: each member's garden stood behind its own hedge, and a path drawn on the ground led nowhere. This reflection was written during the work, not before it. No field measurement was taken.
 

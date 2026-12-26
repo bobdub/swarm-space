@@ -96,6 +96,7 @@ const OldMeetingLink = lazy(() => import("./pages/Meeting").then((m) => ({ defau
 const Roleplay = lazy(() => import("./pages/Roleplay"));
 const Remix = lazy(() => import("./pages/Remix"));
 const Sites = lazy(() => import("./pages/Sites"));
+const NewTab = lazy(() => import("./pages/NewTab"));
 const SiteEditor = lazy(() => import("./pages/SiteEditor"));
 const HotBox = lazy(() => import("./pages/HotBox"));
 const HotBoxRequests = lazy(() => import("./components/hotbox/HotBoxRequests"));
@@ -223,6 +224,8 @@ function AppContent() {
             <Route path="/chat/*" element={<OldMeetingLink />} />
             {/* Roleplay — public: guests play under their character's name */}
             <Route path="/roleplay" element={<Roleplay />} />
+            {/* New tab — public: where Swarm Browser's + button lands */}
+            <Route path="/new-tab" element={<NewTab />} />
             {/* Sites — public: anyone can write and preview one, publishing needs an account */}
             <Route path="/sites" element={<Sites />} />
             <Route path="/sites/edit" element={<SiteEditor />} />

@@ -6,7 +6,7 @@ const { createHash } = require('node:crypto')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { APP_ORIGIN, isAppUrl, toAppUrl, readAddress, showAddress, isSystemLink, isAllowed } = require('../src/address.cjs')
+const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, isSystemLink, isAllowed } = require('../src/address.cjs')
 const { newestCopy, respond, saveNewest, readList } = require('../src/offlineCopy.cjs')
 
 const sha = (text) => createHash('sha256').update(text).digest('hex')
@@ -62,6 +62,16 @@ test('the address bar tells sites, app pages and the web apart', () => {
   for (const typed of ['swarm://garden', 'swarm://garden/about', 'swarm://home', 'swarm://home/brain?a=1#b']) {
     assert.equal(showAddress(APP_ORIGIN + readAddress(typed).path), typed)
   }
+})
+
+test('the + button and Ctrl/Cmd+T open a page the app has', () => {
+  const read = (file) => fs.readFileSync(path.join(__dirname, file), 'utf8')
+  assert.match(read('../../src/App.tsx'), new RegExp(`<Route path="${NEW_TAB}"`))
+  assert.match(read('../src/toolbar/toolbar.html'), /<button id="newtab"/)
+  assert.match(read('../src/toolbar/toolbar.js'), /'newtab'/)
+  assert.match(read('../src/browserWindow.cjs'), /newtab: \(\) => this\.newTab\(\)/)
+  assert.match(read('../src/menus.cjs'), /'CmdOrCtrl\+T', click: on\(\(w\) => w\.newTab\(\)\)/)
+  assert.equal(showAddress(APP_ORIGIN + NEW_TAB), 'swarm://home/new-tab')
 })
 
 test('only ordinary links are handed to the system', () => {

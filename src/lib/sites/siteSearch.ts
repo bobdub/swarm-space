@@ -100,6 +100,14 @@ interface Field { words: string[]; weight: number }
 const best = (wanted: string, fields: Field[]): number =>
   Math.max(0, ...fields.map(({ words, weight }) => weight * Math.max(0, ...words.map((word) => wordFit(wanted, word)))));
 
+/** How well these texts answer a search, 0 to 1, by the words alone. For what isn't a site. */
+export function textMatch(query: string, texts: { text: string | undefined; weight: number }[]): number {
+  const wanted = searchWords(query);
+  if (!wanted.length) return 0;
+  const fields = texts.map(({ text, weight }) => ({ words: wordsOf(text ?? ''), weight }));
+  return wanted.reduce((sum, word) => sum + best(word, fields), 0) / wanted.length;
+}
+
 const RELATED_WEIGHT = 0.5;
 /** Small enough that smoothness never puts a word found in a description before the same word in a title. */
 const SMOOTH_SHARE = 0.2;

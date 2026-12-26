@@ -2,6 +2,9 @@
 
 const APP_ORIGIN = 'https://swarm-space.lovable.app'
 
+/** The app's page that the + button and Ctrl/Cmd+T open (src/pages/NewTab.tsx). */
+const NEW_TAB = '/new-tab'
+
 /** Every address that serves the same app (OFFICIAL_HOSTS in src/lib/blockchain/networkIdentity.ts). */
 const APP_HOSTS = ['swarm-space.lovable.app', 'swarm-space.network', 'www.swarm-space.network']
 
@@ -83,4 +86,4 @@ function isAllowed(permission, topUrl, askingUrl) {
   return (isAppUrl(askingUrl) ? APP_PERMISSIONS : EMBED_PERMISSIONS).has(permission)
 }
 
-module.exports = { APP_ORIGIN, isAppUrl, toAppUrl, readAddress, showAddress, isSystemLink, isAllowed }
+module.exports = { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, isSystemLink, isAllowed }
