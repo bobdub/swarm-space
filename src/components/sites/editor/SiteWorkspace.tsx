@@ -121,6 +121,8 @@ export function SiteWorkspace({ account, member, address, startNew }: SiteWorksp
   const draft = isLive(stored) ? stored : { ...stored, published: undefined };
   const undrafted = sites.filter((s) => !drafts.some((d) => d.published?.address === s.address));
 
+  const kept = drafts.some((d) => d.id === draft.id);
+
   const openNew = () => {
     const next = blankDraft();
     setBlank(next);
@@ -167,10 +169,13 @@ export function SiteWorkspace({ account, member, address, startNew }: SiteWorksp
       <Editor
         key={draft.id}
         draft={draft}
+        kept={kept}
         member={member}
         saveStatus={status}
         newer={sites.find((s) => draft.published?.address === s.address && s.updatedAt > draft.published.updatedAt)}
         onChange={(next) => update(draft, next)}
+        // Only a page not kept yet: a kept one may hold a bot's save that isn't on screen.
+        onKeep={() => { if (!kept) update(draft, (d) => d); }}
         onPublished={(site) => setSites((known) => [...(known ?? []).filter((s) => s.address !== site.address), site])}
         onDelete={() => { remove(draft.id); openNew(); }}
       />
@@ -180,16 +185,20 @@ export function SiteWorkspace({ account, member, address, startNew }: SiteWorksp
 
 interface EditorProps {
   draft: SiteDraft;
+  /** Among the saved drafts, unlike a new page nobody has touched. */
+  kept: boolean;
   member: boolean;
   saveStatus: string;
   /** This site as published later from another device. */
   newer?: SwarmSite;
   onChange: (change: (draft: SiteDraft) => SiteDraft) => void;
+  /** Save a new page as a draft before anything is in it. */
+  onKeep: () => void;
   onPublished: (site: SwarmSite) => void;
   onDelete: () => void;
 }
 
-function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDelete }: EditorProps) {
+function Editor({ draft, kept, member, saveStatus, newer, onChange, onKeep, onPublished, onDelete }: EditorProps) {
   const id = useId();
   const [problem, setProblem] = useState('');
   const [publishing, setPublishing] = useState(false);
@@ -387,12 +396,12 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
               <Button type="button" size="sm" variant="destructive" onClick={() => void takeDown()}>{published ? 'Take down' : 'Delete'}</Button>
               <Button type="button" size="sm" variant="outline" onClick={() => setConfirming(false)}>Keep</Button>
             </>
-          ) : (published || !isEmpty(draft)) && (
+          ) : (published || kept) && (
             <Button type="button" size="sm" variant="ghost" className="gap-1" disabled={publishing} onClick={() => setConfirming(true)}>
               <Trash2 className="h-4 w-4" /> {published ? 'Take down' : 'Delete draft'}
             </Button>
           )}
-          {member && !isEmpty(draft) && <HotBoxButton draftId={draft.id} />}
+          {member && <HotBoxButton draftId={draft.id} onCreate={onKeep} />}
           {published && <SiteStatus address={published.address} />}
           {published && (
             <Button asChild size="sm" variant="outline"><Link to={`/sites/${published.address}`}>View site</Link></Button>

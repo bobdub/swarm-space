@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Copy } from 'lucide-react';
 import { toast } from 'sonner';
 import { BotCode } from '@/components/hotbox/BotCode';
@@ -16,17 +17,17 @@ interface ActiveHotBoxSharesProps {
   heading: string;
   /** Only this page's shares. */
   draftId?: string;
-  hideWhenEmpty?: boolean;
+  /** Shown when there are none. */
+  empty?: ReactNode;
 }
 
 /** Who may edit what right now, for how long, and the way to stop it. */
-export function ActiveHotBoxShares({ heading, draftId, hideWhenEmpty }: ActiveHotBoxSharesProps) {
+export function ActiveHotBoxShares({ heading, draftId, empty = 'No bot can edit this page.' }: ActiveHotBoxSharesProps) {
   const { shares, now, connected } = useHotBoxShares(draftId);
-  if (!shares.length && hideWhenEmpty) return null;
   return (
     <section aria-label={heading} className="space-y-2">
       <h2 className="text-sm font-medium">{heading}</h2>
-      {!shares.length ? <p className="text-sm text-foreground/60">No bot can edit this page.</p> : (
+      {!shares.length ? <p className="text-sm text-foreground/60">{empty}</p> : (
         <ul className="divide-y divide-border rounded-md border border-border">
           {shares.map((share) => {
             const bot = share.grant ?? share.request;

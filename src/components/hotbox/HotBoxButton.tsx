@@ -11,8 +11,14 @@ import { useP2PContext } from '@/contexts/P2PContext';
 import { HOTBOX_DEFAULT_MS, HOTBOX_DURATIONS } from '@/lib/hotbox/hotboxInvite';
 import { createShare } from '@/lib/hotbox/hotboxStore';
 
+interface HotBoxButtonProps {
+  draftId: string;
+  /** Runs before an invite is made: a share needs its page to be a saved draft. */
+  onCreate: () => void;
+}
+
 /** Opens the page's HotBox Shares: invite a bot, see who has access, and go back to an earlier version. */
-export function HotBoxButton({ draftId }: { draftId: string }) {
+export function HotBoxButton({ draftId, onCreate }: HotBoxButtonProps) {
   return (
     <Dialog>
       <DialogTrigger asChild>
@@ -25,13 +31,13 @@ export function HotBoxButton({ draftId }: { draftId: string }) {
             Let a coding bot edit this page, and only this page, for a while. You approve it first, and its changes go to your draft.
           </DialogDescription>
         </DialogHeader>
-        <HotBoxPanel draftId={draftId} />
+        <HotBoxPanel draftId={draftId} onCreate={onCreate} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function HotBoxPanel({ draftId }: { draftId: string }) {
+function HotBoxPanel({ draftId, onCreate }: HotBoxButtonProps) {
   const id = useId();
   const { isEnabled, isConnecting, enable } = useP2PContext();
   const [duration, setDuration] = useState(String(HOTBOX_DEFAULT_MS));
@@ -43,6 +49,7 @@ function HotBoxPanel({ draftId }: { draftId: string }) {
     setBusy(true);
     setProblem('');
     try {
+      onCreate();
       const share = await createShare(draftId, Number(duration));
       if (!isEnabled && !isConnecting) goOnline();
       await copyInvite(share);
