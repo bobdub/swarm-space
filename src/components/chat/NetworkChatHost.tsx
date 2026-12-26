@@ -16,7 +16,8 @@ import {
 import { useNetworkChatPeers } from '@/hooks/useNetworkChatPeers';
 import { getSwarmMeshStandalone } from '@/lib/p2p/swarmMesh.standalone';
 import { startDirectMessages, stopDirectMessages, conversationIdFor } from '@/lib/chat/directMessages';
-import { chirpForRemoteLine } from '@/lib/brain/chatChirp';
+import { armChatChirpAudio, chirpForRemoteLine } from '@/lib/brain/chatChirp';
+import { onRoomChatMessage } from '@/lib/streaming/webrtcSignalingBridge.standalone';
 import { readReaction } from '@/lib/chat/reactions';
 import { isWalletExplicitlyLocked, WALLET_LOCK_EVENT } from '@/lib/auth';
 import { DirectMessageUnlockGate } from './DirectMessageUnlockGate';
@@ -129,6 +130,22 @@ export function NetworkChatHost(): JSX.Element | null {
       window.removeEventListener('storage', onLockChange);
     };
   }, [userId, displayName, identityKey]);
+
+  // Brain Chat lines chirp on every page, chat open or not. A chat view that
+  // is open chirps for the same line id, so it still sounds once.
+  useEffect(() => {
+    if (!userId) return;
+    armChatChirpAudio();
+    return onRoomChatMessage((msg) => {
+      if (msg.roomId !== BRAIN_ROOM_ID || msg.senderUserId === userId || msg.infinityReplyTo) return;
+      const sep = msg.text.indexOf('\u0001');
+      chirpForRemoteLine({
+        id: sep > 0 ? msg.text.slice(0, sep) : msg.id,
+        peerId: msg.senderPeerId,
+        authorId: msg.senderUserId,
+      });
+    });
+  }, [userId]);
 
   if (!open || !user || isBrainScene) return null;
   return <GlobalChatPanel onClose={() => setNetworkChatOpen(false)} />;
