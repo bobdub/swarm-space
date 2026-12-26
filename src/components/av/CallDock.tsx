@@ -5,6 +5,7 @@ import type { useMeetingCall } from '@/hooks/useMeetingCall';
 import { AvWindow } from './AvWindow';
 import { CallBar } from './CallBar';
 import { ScreenShareButton } from './ScreenShareButton';
+import { WatchAgainButton } from './WatchAgainButton';
 
 /** A running meeting or game while another page is open: the way back, the devices, and Leave. */
 export function CallDock({ kind, icon: Icon, title, note, path, call, onLeave }: {
@@ -48,6 +49,7 @@ export function CallDock({ kind, icon: Icon, title, note, path, call, onLeave }:
         >
           {call.cameraOn ? <Video className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}
         </Button>
+        <WatchAgainButton people={call.people} size="icon" variant="ghost" className="h-8 w-8 shrink-0 text-gold" />
         <ScreenShareButton sharing={call.sharing} busy={call.busy === 'screen'} onClick={() => void call.toggleScreen()} />
         <Button
           type="button" size="icon" variant="destructive" className="h-8 w-8 shrink-0 rounded-full"

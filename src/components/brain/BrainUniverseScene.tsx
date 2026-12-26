@@ -52,6 +52,7 @@ import { getWebRTCManager, SCREEN_CAPTURE_CONSTRAINTS } from '@/lib/webrtc/manag
 import { sameParticipants } from '@/lib/webrtc/participantsEqual';
 import { useAuth } from '@/hooks/useAuth';
 import { AvWindow } from '@/components/av/AvWindow';
+import { WatchAgainButton } from '@/components/av/WatchAgainButton';
 import { useAvPeople } from '@/components/av/useAvPeople';
 import { isLightBuilderMode, setBuilderRenderMode, useBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
 import { presencePeriodMs } from '@/lib/brain/presenceCadence';
@@ -2813,6 +2814,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           <ArrowLeft className="mr-1 h-4 w-4" /> {leaveLabel}
         </Button>
         <div className="flex flex-wrap justify-end gap-1.5 sm:gap-2">
+          <WatchAgainButton people={avPeople} variant="outline" size="sm" className="bg-[hsla(265,70%,8%,0.7)] text-gold" />
           <Button
             type="button"
             variant="outline"
@@ -3048,6 +3050,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           people={avPeople}
           // The joystick and the action buttons fill the bottom-right corner.
           dockBottomPx={CONTROLS_TOP_PX}
+          // Docked, it fits in the corner under them; a phone's chat pushes them down over it.
+          pillBottomPx={isMobile && chatOpen ? CONTROLS_TOP_PX : 4}
         />
       )}
 

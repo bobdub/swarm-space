@@ -7,7 +7,9 @@ vi.mock('../TileVideo', () => ({
   ),
 }));
 
+import { AvStage } from '../AvStage';
 import { AvWindow } from '../AvWindow';
+import { WatchAgainButton } from '../WatchAgainButton';
 import { SELF_ID, buildAvPeople, type AvPerson } from '../avPeople';
 
 const media = (id: string) => ({ id }) as unknown as MediaStream;
@@ -71,27 +73,39 @@ describe('AvWindow', () => {
     expect(screen.getByTestId('video-ana-screen')).toBeTruthy();
   });
 
-  it("closes someone else's share for good, keeps the way back, and never offers it on one's own", () => {
+  it("closes someone else's share from its top bar, leaving nothing behind, until it is asked for again", () => {
     const people = [person(SELF_ID), person('cy', { screen: true })];
-    const view = render(<AvWindow people={people} />);
-    fireEvent.click(screen.getByRole('button', { name: "Close cy's screen" }));
+    const shown = (list: AvPerson[]) => <><AvWindow people={list} /><WatchAgainButton people={list} /></>;
+    const view = render(shown(people));
+    const dock = screen.getByRole('button', { name: 'Dock call video to the bottom' });
+    const close = screen.getByRole('button', { name: "Close cy's screen" });
+    expect(dock.nextElementSibling).toBe(close);
+    fireEvent.click(close);
     expect(screen.queryByTestId('video-cy-screen')).toBeNull();
+    expect(screen.queryByRole('region')).toBeNull();
+    expect(screen.getAllByRole('button')).toHaveLength(1);
     // Another page of the same call draws a new window: still closed.
     view.unmount();
-    const { rerender } = render(<AvWindow people={people} />);
+    const { rerender } = render(shown(people));
     expect(screen.queryByRole('region')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: "Show cy's screen" }));
-    fireEvent.click(screen.getByRole('button', { name: "Close cy's screen" }));
-    // With a camera on, the window stays and the sharer's tile has the way back.
-    rerender(<AvWindow people={[person(SELF_ID, { camera: true }), people[1]]} />);
-    expect(screen.queryByTestId('video-cy-screen')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: "Watch cy's screen" }));
+    expect(screen.getByTestId('video-cy-screen')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: "Watch cy's screen" })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: "Close cy's screen" }));
     // Their next share is a new one, so it opens.
-    rerender(<AvWindow people={[person(SELF_ID), { ...people[1], screen: media('cy-next') }]} />);
+    rerender(shown([person(SELF_ID), { ...people[1], screen: media('cy-next') }]));
     expect(screen.getByTestId('video-cy-next')).toBeTruthy();
-    rerender(<AvWindow people={[person(SELF_ID, { screen: true })]} />);
+    // One's own has no X: closing must not pass for Stop sharing.
+    rerender(shown([person(SELF_ID, { screen: true })]));
     expect(screen.queryByRole('button', { name: /^Close/ })).toBeNull();
+  });
+
+  it('gives a stage without a window bar an X of its own, and the way back on the tile', () => {
+    render(<AvStage closable people={[person(SELF_ID), person('di', { screen: true })]} />);
+    fireEvent.click(screen.getByRole('button', { name: "Close di's screen" }));
+    expect(screen.queryByTestId('video-di-screen')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: "Watch di's screen" }));
+    expect(screen.getByTestId('video-di-screen')).toBeTruthy();
   });
 
   it('moves where it is dragged', () => {

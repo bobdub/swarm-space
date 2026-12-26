@@ -2617,6 +2617,11 @@ Before tending: a window somebody else opened could be made smaller or set aside
 
 After tending: every shared window has a cross that shuts it for the one who presses it, and a small handle to open it again. Boundary, stated plainly: the one who shares is not told, and their next window opens by itself.
 
+## December 27, 2026 — The cross beside the arrow
+Before tending: the cross hung on the picture and left a label behind, so shutting looked the same as setting aside, and the label had drifted up over the walking stick. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the cross stands in the window's top bar beside the arrow, shuts it with nothing left behind, and a gold handle among the call's buttons opens it again. The label is back in the lower corner. Boundary, stated plainly: with several windows shared at once, the cross shuts them all.
+
 ## December 27, 2026 — A nod across the bench
 Before tending: a gardener who liked a letter had to write one back to say so. This reflection was written during the work, not before it. No field measurement was taken.
 

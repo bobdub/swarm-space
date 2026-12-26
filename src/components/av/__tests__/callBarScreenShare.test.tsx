@@ -20,7 +20,7 @@ const bars = {
   meeting: (sharing: boolean) => <CallDock kind="meeting" icon={Users} title="tea" path="/meetings" onLeave={() => {}} call={fakeCall(sharing)} />,
   game: (sharing: boolean) => <CallDock kind="game" icon={Users} title="Roleplay" path="/roleplay" onLeave={() => {}} call={fakeCall(sharing)} />,
   Brain: (sharing: boolean) => (
-    <BrainSyncDock roomId="r" peerCount={1} isMuted toggleMute={() => {}} isSharingScreen={sharing} choosingScreen={false} toggleScreenShare={toggle} />
+    <BrainSyncDock people={[]} roomId="r" peerCount={1} isMuted toggleMute={() => {}} isSharingScreen={sharing} choosingScreen={false} toggleScreenShare={toggle} />
   ),
 };
 const fakeCall = (sharing: boolean) => ({ people: [], busy: null, sharing, toggleScreen: toggle }) as unknown as ReturnType<typeof useMeetingCall>;
