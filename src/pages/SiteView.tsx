@@ -71,7 +71,7 @@ export default function SiteView() {
       if (site) {
         const held = await getSite(site.address);
         // Never swap the page under its reader.
-        setNewer(!!held && held.updatedAt > site.updatedAt);
+        setNewer(!!held && held.head.proof.signature !== site.head.proof.signature);
       } else if (view.status === "missing" && (await findSites(address)).length) {
         await open();
       }

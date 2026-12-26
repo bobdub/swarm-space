@@ -140,6 +140,21 @@ describe('signed sites on the mesh', () => {
     await settled(async () => (await bob.getSite('garden'))?.content.title === 'Two');
   });
 
+  it('settle on one version when two devices of an author sign in the same millisecond', async () => {
+    const net = new Net();
+    const author = await member('alice');
+    const desk = await device(net, 'desk', author);
+    const phone = await device(net, 'phone', author);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
+    const a = await publish(desk, 'garden', page('Desk'));
+    const b = await publish(phone, 'garden', page('Phone'));
+    now.mockRestore();
+    expect(a.updatedAt).toBe(b.updatedAt);
+    net.link('desk', 'phone');
+    const winner = desk.supersedes(a.head, b.head) ? 'Desk' : 'Phone';
+    for (const d of [desk, phone]) await settled(async () => (await d.getSite('garden'))?.content.title === winner);
+  });
+
   it('refuse a version the author did not sign, an older one, and one from the future', async () => {
     const net = new Net();
     const alice = await device(net, 'alice', await member('alice'));
@@ -219,6 +234,20 @@ describe('signed sites on the mesh', () => {
     // The author may use the address again.
     expect((await publish(alice, 'garden', page('Back'))).version).toBe(3);
     await settled(async () => (await carol.getSite(address))?.content.title === 'Back');
+  });
+
+  it('keep the record of a removal when many other sites come in', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const { head } = await publish(alice, 'garden', page('One'));
+    await alice.removeSite('garden');
+    const bob = await device(net, 'bob', null);
+    bob.recordLimits.live = 3;
+    await bob.acceptHead(alice.headOf(alice.siteAddress(head)));
+    const { proof: _p, ...plain } = head;
+    for (let i = 0; i < 5; i++) await bob.acceptHead(await alice.signHead({ ...plain, name: `new-${i}` }, Date.now()));
+    expect(await bob.listKnownSites()).toHaveLength(3);
+    expect(await bob.acceptHead(head)).toBeNull();
   });
 
   it('say why a site cannot be published', async () => {

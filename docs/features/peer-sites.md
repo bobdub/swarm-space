@@ -30,8 +30,8 @@ bring the site back.
 ## What stays on the device
 
 Your own sites and sites you opened stay and can be read offline. Pages held only to pass
-on share 40 MB, oldest out first. A device knows at most 2,000 addresses, 20 live ones per
-author. When a newer version is known but nobody online has it, the older page is shown and
+on share 40 MB, oldest out first. A device knows at most 2,000 live sites, 20 per
+author, and 4,000 removals, which new sites never push out. When a newer version is known but nobody online has it, the older page is shown and
 marked as a saved copy.
 
 ## Limits

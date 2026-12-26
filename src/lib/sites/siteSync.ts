@@ -44,9 +44,13 @@ const FIND_WAIT_MS = 4_000;
 /** How long a visit waits for a newer page before showing the one held here. */
 const REFRESH_WAIT_MS = 6_000;
 
+/** The mark tells apart two versions signed in the same millisecond, on two devices of one author. */
+type Held = [address: string, signedAt: number, mark: string];
+const markOf = (head: SiteHead) => head.proof.signature.slice(0, 8);
+
 type SiteMessage =
-  /** The addresses held from just after `after` up to `upTo` (null: to the end), each with its version's time. */
-  | { kind: 'have'; after: string; upTo: string | null; held: [string, number][] }
+  /** The addresses held from just after `after` up to `upTo` (null: to the end), each with its version's time and signature mark. */
+  | { kind: 'have'; after: string; upTo: string | null; held: Held[] }
   | { kind: 'heads'; heads: SiteHead[]; id?: string }
   | { kind: 'find'; id: string; query: string }
   | { kind: 'get'; id: string; address: string; hash: string; offset: number }
@@ -123,7 +127,7 @@ function tellOthers(head: SiteHead, except?: string): void {
 
 /** Say what this device holds, so the peer can send what is missing here. */
 async function sayWhatIsHeld(peerId: string): Promise<void> {
-  const held = (await allHeads()).map((head): [string, number] => [siteAddress(head), signedAtOf(head)]);
+  const held = (await allHeads()).map((head): Held => [siteAddress(head), signedAtOf(head), markOf(head)]);
   let after = '';
   for (let i = 0; i === 0 || i < held.length; i += HAVE_PER_MESSAGE) {
     const page = held.slice(i, i + HAVE_PER_MESSAGE);
@@ -206,12 +210,12 @@ async function takeHeads(peerId: string, heads: unknown): Promise<void> {
 
 async function answerHave(peerId: string, msg: Extract<SiteMessage, { kind: 'have' }>): Promise<void> {
   if (typeof msg.after !== 'string' || (msg.upTo !== null && typeof msg.upTo !== 'string') || !Array.isArray(msg.held)) return;
-  const theirs = new Map(msg.held.slice(0, HAVE_PER_MESSAGE).filter(Array.isArray).map(([address, at]) => [address, at]));
+  const theirs = new Map(msg.held.slice(0, HAVE_PER_MESSAGE).filter(Array.isArray).map((held) => [held[0], held]));
   sendHeads(peerId, (await allHeads()).filter((head) => {
     const address = siteAddress(head);
     if (address <= msg.after || (msg.upTo !== null && address > msg.upTo)) return false;
-    const at = theirs.get(address);
-    return typeof at !== 'number' || at < signedAtOf(head);
+    const [, at, mark] = theirs.get(address) ?? [];
+    return typeof at !== 'number' || at < signedAtOf(head) || (at === signedAtOf(head) && mark !== markOf(head));
   }));
 }
 

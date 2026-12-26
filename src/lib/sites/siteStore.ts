@@ -72,7 +72,8 @@ const PAGES = 'pages';
 export const MAX_SITES_PER_AUTHOR = 20;
 /** Counts removed sites too: their records stay, so an old copy can't bring them back. */
 const MAX_NAMES_PER_AUTHOR = 100;
-const MAX_ROWS = 2000;
+/** Counted apart, so that new sites never push out the record of a removal. */
+export const recordLimits = { live: 2000, removed: 4000 };
 const PASSING_BUDGET_BYTES = 40 * 1024 * 1024;
 
 const rows = new Map<string, Row>();
@@ -388,26 +389,31 @@ export async function acceptHead(raw: unknown): Promise<{ head: SiteHead; result
     const row = rows.get(address);
     if (same(row?.head)) return { head, result: 'held' as const };
     if (!supersedes(head, row?.head)) return null;
-    if (!row && !(await makeRoom(head))) return null;
+    if (!row && !withinShare(head)) return null;
     if (row?.head.removed && !head.removed && head.authorId !== myId() && namesOf(head.authorId, true) >= MAX_SITES_PER_AUTHOR) return null;
     if (head.removed) await saveRemoved(address, head);
     // The page held so far stays readable until the new one is here.
     else await saveRow({ ...row, address, head, heldAt: networkNow(), copy: row?.copy?.hash === head.hash ? head : row?.copy });
-    return { head, result: 'new' as const };
+    await trimRecords();
+    return rows.has(address) ? { head, result: 'new' as const } : null;
   });
 }
 
-/** Room for one more address: a member's share first, then the oldest that nobody here opened. */
-async function makeRoom(head: SiteHead): Promise<boolean> {
-  if (head.authorId !== myId()) {
-    if (namesOf(head.authorId) >= MAX_NAMES_PER_AUTHOR) return false;
-    if (!head.removed && namesOf(head.authorId, true) >= MAX_SITES_PER_AUTHOR) return false;
+/** Whether an author not signed in here may have one more address on this device. */
+function withinShare(head: SiteHead): boolean {
+  if (head.authorId === myId()) return true;
+  if (namesOf(head.authorId) >= MAX_NAMES_PER_AUTHOR) return false;
+  return !!head.removed || namesOf(head.authorId, true) < MAX_SITES_PER_AUTHOR;
+}
+
+/** Past its limit, each kind of record loses the oldest that nobody here made or opened. */
+async function trimRecords(): Promise<void> {
+  for (const [kind, limit] of Object.entries(recordLimits)) {
+    const same = [...rows.values()].filter(({ head }) => (kind === 'removed') === !!head.removed);
+    if (same.length <= limit) continue;
+    const spare = same.filter((row) => !isKept(row)).sort((x, y) => x.heldAt - y.heldAt);
+    for (const row of spare.slice(0, same.length - limit)) await drop(row.address);
   }
-  if (rows.size < MAX_ROWS) return true;
-  const oldest = [...rows.values()].filter((row) => !isKept(row)).sort((a, b) => a.heldAt - b.heldAt)[0];
-  if (!oldest) return head.authorId === myId();
-  await drop(oldest.address);
-  return true;
 }
 
 /** Keep a page a peer sent for the newest version known here. False when it isn't that page. */

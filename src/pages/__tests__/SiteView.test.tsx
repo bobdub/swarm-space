@@ -18,7 +18,8 @@ vi.mock('@/lib/sites/siteStore', () => ({
 import SiteView from '../SiteView';
 
 const site = (version: number, authorId = 'a'.repeat(16)) => ({
-  address: `garden~${authorId}`, name: 'garden', authorId, authorName: 'Alice', version, updatedAt: version,
+  address: `garden~${authorId}`, name: 'garden', authorId, authorName: 'Alice', version, updatedAt: 1,
+  head: { proof: { signature: `signed-${version}` } },
   content: { title: `Garden ${version}`, html: `<p>Edition ${version}</p>`, css: '', js: '' },
 }) as SwarmSite;
 const notify = () => act(async () => { for (const fn of [...store.listeners]) fn(); });
