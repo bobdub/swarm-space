@@ -60,6 +60,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
+          cache-dependency-path: mobile/android/**/*.gradle*
 
       - name: Put the site in the app
         working-directory: mobile
