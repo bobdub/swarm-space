@@ -2531,3 +2531,8 @@ After tending: both gates share one arch, a lamp to search by and the newest blo
 Before tending: gardeners could write to one another but not show what had bloomed. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: a letter may carry up to four pressed flowers, each in a sealed envelope that any neighbour can pass along and only the letter's readers can open. Boundary, stated plainly: a flower comes from somebody who still holds it, so when they are all away the page waits.
+
+## December 26, 2026 — A window to carry along
+Before tending: whoever walked the garden during a conversation could close the window they were showing, but had to go back to the table to open one. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the small lantern of the Brain, a meeting or a game opens the window as well as closing it, from any path. Boundary, stated plainly: most phones have no such window to open, so there the lantern does not offer one.
