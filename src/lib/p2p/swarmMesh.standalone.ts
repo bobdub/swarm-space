@@ -530,6 +530,11 @@ const DEFAULT_TOGGLES: SwarmToggles = {
 // STANDALONE SWARM MESH CLASS
 // ═══════════════════════════════════════════════════════════════════════
 
+/** A held item without this device's own notes about it (`_origin` and the like), to pass on. */
+function withoutOwnNotes(item: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(item).filter(([field]) => !field.startsWith('_') || field === '_privateProject'));
+}
+
 export class StandaloneSwarmMesh {
   // ── Identity (sacred, never changes) ──────────────────────────────
   private readonly nodeId: string;
@@ -3850,15 +3855,17 @@ export class StandaloneSwarmMesh {
     }
     // Not everyone is linked to everyone. What another of our own devices did
     // goes on to the members here, and what a member did to our own devices.
-    const news = isLaterCopy('project', (await get('projects', project.id)) as Record<string, unknown> ?? project, existing);
+    // As it was settled here, which may join something of both copies.
+    const settled = withoutOwnNotes((await get('projects', project.id)) as Record<string, unknown> ?? project);
+    const news = isLaterCopy('project', settled, existing);
     if (senderId === selfId && (news || removed.length > 0)) {
-      const [before, now] = [projectMembers(existing), projectMembers(project)];
-      this.sendPrivateProject(news ? project : existing ?? project, [...removed, ...before.filter((m) => !now.includes(m))], now.filter((m) => !before.includes(m)));
+      const [before, now] = [projectMembers(existing), projectMembers(settled)];
+      this.sendPrivateProject(settled, [...removed, ...before.filter((m) => !now.includes(m))], now.filter((m) => !before.includes(m)));
     } else if (decision.redistribute) {
       // A guest left our project: pass the new member list to everyone else.
-      this.sendPrivateProject(project);
+      this.sendPrivateProject(settled);
     } else if (news) {
-      this.sendPrivateProjectToOwnDevices(project);
+      this.sendPrivateProjectToOwnDevices(settled);
     }
   }
 
@@ -4033,7 +4040,7 @@ export class StandaloneSwarmMesh {
     }
     // Passed on as the project itself is (`handlePrivateProject`).
     const held = (await get(store, data.id)) as Record<string, unknown> | undefined;
-    if (held && isLaterCopy(kind, held, before)) await this.sendPrivateProjectContent(kind, data, (userId) => senderId === selfId || userId === selfId);
+    if (held && isLaterCopy(kind, held, before)) await this.sendPrivateProjectContent(kind, withoutOwnNotes(held), (userId) => senderId === selfId || userId === selfId);
   }
 
   /** True unless `item` belongs to a private project the peer hasn't proven membership of. */
