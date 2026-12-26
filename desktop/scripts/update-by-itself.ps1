@@ -1,4 +1,4 @@
-# Replaces the installed Swarm Browser, and a portable one, while they are open, with the
+# Replaces the installed Swarm Browser, and a portable one, as they are closed, with the
 # very code the app uses (src/appUpdate.cjs). Swarm Browser must be installed already.
 param([Parameter(Mandatory)][string]$Installer, [Parameter(Mandatory)][string]$Portable)
 $ErrorActionPreference = 'Stop'
@@ -38,14 +38,21 @@ Start-Sleep 5
 if ((Running).Count -gt 0) { throw 'The app opened although it had been closed' }
 Write-Host 'The closed app was replaced, and stayed closed.'
 
-$folder = Join-Path $env:RUNNER_TEMP 'portable'
+$folder = Join-Path $env:RUNNER_TEMP "bob's portable"
 New-Item -ItemType Directory -Force $folder | Out-Null
 $own = Join-Path $folder 'Mine.exe'
 Copy-Item $Portable $own
+(Get-Item $own).LastWriteTime = [datetime]'2001-01-01'
 $launcher = Start-Process $own -PassThru
 Wait-Until 'the portable app opens' { (Running).Count -gt 0 }
-node -e "require(process.argv[1]).replace(process.argv[2], process.argv[3]).catch((error) => { console.error(error); process.exit(1) })" $code (Resolve-Path $Portable).Path $own
-if ($LASTEXITCODE -ne 0 -or -not (Test-Path $own) -or -not (Test-Path "$own.old")) { throw 'The portable app was not replaced' }
-if ($launcher.HasExited) { throw 'The portable app was not running any more' }
+$before = (Running)[0].Id
+node -e "require(process.argv[1]).replaceLater(process.argv[2], { open: true, target: process.argv[3] }).unref()" $code (Resolve-Path $Portable).Path $own
+if ($LASTEXITCODE -ne 0) { throw 'The replacement did not start' }
+Start-Sleep 5
+if ($launcher.HasExited) { throw 'The portable app was ended' }
 Get-Process 'Swarm Browser' | Stop-Process -Force
-Write-Host 'The portable app was replaced while open.'
+Wait-Until 'the portable app is replaced' { (Test-Path $own) -and (Get-Item $own).LastWriteTime.Year -ne 2001 }
+Wait-Until 'the new portable app opens' { (Running).Count -gt 0 -and (Running)[0].Id -ne $before }
+if (Test-Path "$own.new") { throw 'A file was left behind' }
+Get-Process 'Swarm Browser' | Stop-Process -Force
+Write-Host 'The portable app was replaced once it had closed, and opened again.'

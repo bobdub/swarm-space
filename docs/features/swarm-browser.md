@@ -102,8 +102,8 @@ it was installed:
 
 | Installed with | A new version |
 | --- | --- |
-| Windows installer | is installed without a window when the app closes, or at the next start if the computer was just switched off |
-| Portable `.exe`, AppImage | takes the file's place at once and is used from the next start |
+| Windows installer, portable `.exe` | is installed without a window when the app closes, or at the next start if the computer was just switched off |
+| AppImage | takes the file's place at once and is used from the next start |
 | `.deb` | waits for the **Update** button, because the system asks for the password |
 
 **Update** appears beside the address when a version is ready. It asks, restarts the app and brings the tabs

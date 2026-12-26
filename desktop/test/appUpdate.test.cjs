@@ -22,7 +22,7 @@ function seal(list, key = privateKey) {
 }
 
 /** An app in a folder of its own, and what is published for it. `start` starts it again. */
-function setUp(t, how = { file: SETUP }) {
+function setUp(t, how = { file: SETUP, closed: true }) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-update-'))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
   const served = {}
@@ -47,8 +47,8 @@ function setUp(t, how = { file: SETUP }) {
 
 test('each way of installing the app is updated in its own way', () => {
   const as = (platform, env = {}, execPath = '/x', packaged = true) => installedAs({ platform, env, execPath, packaged })
-  assert.deepEqual(as('win32'), { file: SETUP })
-  assert.deepEqual(as('win32', { PORTABLE_EXECUTABLE_FILE: 'D:\\S.exe' }), { file: 'Swarm-Browser-Portable.exe', target: 'D:\\S.exe' })
+  assert.deepEqual(as('win32'), { file: SETUP, closed: true })
+  assert.deepEqual(as('win32', { PORTABLE_EXECUTABLE_FILE: 'D:\\S.exe' }), { file: 'Swarm-Browser-Portable.exe', target: 'D:\\S.exe', closed: true })
   assert.deepEqual(as('linux', { APPIMAGE: '/home/b/S.AppImage' }), { file: 'Swarm-Browser.AppImage', target: '/home/b/S.AppImage' })
   assert.deepEqual(as('linux', {}, '/opt/Swarm Browser/swarm-browser'), { file: 'Swarm-Browser.deb', asks: true })
   assert.equal(as('linux'), null)
@@ -149,7 +149,7 @@ test('a file changed on the disk since it was fetched is not run', async (t) => 
   assert.equal(runs.length, 0)
 })
 
-test('an app that is one file is replaced at once, and otherwise left as it was', async (t) => {
+test('an AppImage is replaced at once, and otherwise left as it was', async (t) => {
   const target = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-one-file-')), 'Mine.AppImage')
   t.after(() => fs.rmSync(path.dirname(target), { recursive: true, force: true }))
   fs.writeFileSync(target, 'app 1.12.98')

@@ -17,14 +17,15 @@ const MAX_TRIES = 2
 
 /**
  * How this copy of the app was installed, which decides what replaces it:
- * `file` is its download, and `target` the one file it runs from, if it is one.
+ * `file` is its download, and `target` the one file it runs from, if it is one. `closed`
+ * means that only a program outside can put the new version in place, once the app has ended.
  * Null for a copy that is not updated, such as one run from the source.
  */
 function installedAs({ platform = process.platform, env = process.env, execPath = process.execPath, packaged }) {
   if (!packaged) return null
   if (platform === 'win32') {
     const target = env.PORTABLE_EXECUTABLE_FILE
-    return target ? { file: 'Swarm-Browser-Portable.exe', target } : { file: 'Swarm-Browser-Setup.exe' }
+    return target ? { file: 'Swarm-Browser-Portable.exe', target, closed: true } : { file: 'Swarm-Browser-Setup.exe', closed: true }
   }
   if (platform !== 'linux') return null
   if (env.APPIMAGE) return { file: 'Swarm-Browser.AppImage', target: env.APPIMAGE }
@@ -61,21 +62,45 @@ function runInstaller(file, { open }) {
   return spawn(file, ['/S', '--updated', ...(open ? ['--force-run'] : [])], { cwd: os.tmpdir(), detached: true, stdio: 'ignore' })
 }
 
-/** Puts a new file in the place of the one the app runs from. Windows lets a running program be renamed, not replaced. */
+/**
+ * The portable Windows app can't be moved or replaced while it is open, so this is done from
+ * outside once it has ended: the new file goes beside it first, and then takes its place.
+ */
+const TAKE_ITS_PLACE = `
+  $own = $env:SWARM_OWN
+  try {
+    Copy-Item -LiteralPath $env:SWARM_NEW -Destination "$own.new" -Force -ErrorAction Stop
+    for ($i = 0; $i -lt 120; $i++) {
+      try {
+        Remove-Item -LiteralPath $own -Force -ErrorAction Stop
+        Move-Item -LiteralPath "$own.new" -Destination $own -ErrorAction Stop
+        break
+      } catch { Start-Sleep 1 }
+    }
+  } catch {}
+  if (Test-Path -LiteralPath $own) { Remove-Item -LiteralPath "$own.new" -Force -ErrorAction SilentlyContinue }
+  if ($env:SWARM_OPEN) { Start-Process -FilePath $own }`
+
+function replaceLater(file, { open, target }) {
+  const shell = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32\\WindowsPowerShell\\v1.0\\powershell.exe')
+  return spawn(shell, ['-NoProfile', '-NonInteractive', '-Command', TAKE_ITS_PLACE], {
+    cwd: os.tmpdir(),
+    detached: true,
+    windowsHide: true,
+    stdio: 'ignore',
+    env: { ...process.env, SWARM_NEW: file, SWARM_OWN: target, SWARM_OPEN: open ? '1' : '' }
+  })
+}
+
+/** Puts a new file in the place of the AppImage the app runs from, which goes on with the old one until it ends. */
 async function replace(file, target) {
   const fresh = `${target}.new`
-  const old = `${target}.old`
   try {
     await fs.promises.copyFile(file, fresh)
     await fs.promises.chmod(fresh, 0o755)
-    if (process.platform === 'win32') {
-      await fs.promises.rm(old, { force: true })
-      await fs.promises.rename(target, old)
-    }
     await fs.promises.rename(fresh, target)
   } catch (error) {
-    if (!fs.existsSync(target) && fs.existsSync(old)) await fs.promises.rename(old, target)
-    await fs.promises.rm(fresh, { force: true })
+    await fs.promises.rm(fresh, { force: true }).catch(() => {})
     throw error
   }
 }
@@ -92,11 +117,11 @@ function installDeb(file) {
 /**
  * Keeps the app itself up to date; the site inside it has its own way (connection.cjs).
  * A new version is fetched while the app is in use, and used from the next start on:
- * a single file is replaced at once, the Windows installer runs when the app is closed,
+ * an AppImage is replaced at once, and on Windows it is installed when the app is closed,
  * or first thing at the next start if the computer was simply switched off.
  */
 class AppUpdate {
-  constructor({ dir, version, how, fetch, updates = new Updates(fetch, { address: DOWNLOADS }), run = runInstaller }) {
+  constructor({ dir, version, how, fetch, updates = new Updates(fetch, { address: DOWNLOADS }), run = how?.target ? replaceLater : runInstaller }) {
     this.dir = dir
     this.version = version
     this.how = how
@@ -134,7 +159,6 @@ class AppUpdate {
   /** What an earlier run fetched and nobody installed yet, checked again. Clears away what is of no more use. */
   async waiting() {
     if (!this.how) return null
-    if (this.how.target) await fs.promises.rm(`${this.how.target}.old`, { force: true }).catch(() => {})
     try {
       const list = this.newer(await fs.promises.readFile(this.path(SIGNED_LIST)))
       if (list && await hashOf(this.path(this.how.file)) === list.hash) return list
@@ -176,7 +200,7 @@ class AppUpdate {
 
   async take({ version }) {
     this.failed = this.tries(version) >= MAX_TRIES
-    if (this.how.target && !this.failed) {
+    if (!this.how.closed && !this.how.asks && !this.failed) {
       try {
         await replace(this.path(this.how.file), this.how.target)
         await fs.promises.rm(this.path(this.how.file), { force: true })
@@ -189,16 +213,16 @@ class AppUpdate {
     this.onChange()
   }
 
-  /** Whether the Windows installer has a version to install by itself. */
+  /** Whether there is a version to install once the app has ended. */
   get canInstall() {
-    return !!this.ready && !this.failed && !this.started && !this.how.target && !this.how.asks
+    return !!this.ready && !this.failed && !this.started && !!this.how.closed
   }
 
   install({ open }) {
     this.started = true
     // Counted first: an installer that never comes back must not be run for ever.
     fs.writeFileSync(this.path('tries.json'), JSON.stringify({ version: this.ready, count: this.tries(this.ready) + 1 }))
-    const installer = this.run(this.path(this.how.file), { open })
+    const installer = this.run(this.path(this.how.file), { open, target: this.how.target })
     installer.on('error', (error) => console.error('The installer did not start:', error.message))
     installer.unref()
   }
@@ -206,7 +230,7 @@ class AppUpdate {
   /** At the start: installs what an earlier run left. True when the app should make way for it. */
   async finishWaiting() {
     const list = await this.waiting()
-    if (!list || this.how.target || this.how.asks || this.tries(list.version) >= MAX_TRIES) return false
+    if (!list || !this.how.closed || this.tries(list.version) >= MAX_TRIES) return false
     this.ready = list.version
     try {
       this.install({ open: true })
@@ -273,4 +297,4 @@ function stayWithVersion() {
   if (update) update.reopen = false
 }
 
-module.exports = { AppUpdate, installedAs, isNewer, replace, runInstaller, startAppUpdate, getAppUpdate, useNewVersion, stayWithVersion }
+module.exports = { AppUpdate, installedAs, isNewer, replaceLater, runInstaller, startAppUpdate, getAppUpdate, useNewVersion, stayWithVersion }

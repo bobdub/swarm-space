@@ -46,7 +46,7 @@ async function main() {
 
   // As if one had been fetched.
   fs.mkdirSync(update.dir, { recursive: true })
-  update.how = { file: 'Swarm-Browser-Setup.exe' }
+  update.how = { file: 'Swarm-Browser-Setup.exe', closed: true }
   update.ready = '1.12.99'
   update.failed = true
   update.onChange()
