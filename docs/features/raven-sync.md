@@ -6,7 +6,7 @@ The explicit file manifest at `scripts/raven-sync.manifest.json` records the las
 
 ## The self-care app stays out
 
-Since 24 December 2026 The Raven's main branch has been turning into a self-care app: check-ins, the Sick Bay, friends, a practice wallet and an adults-only question. bobdub decided on 27 December 2026 that the app is a place for ideas and is not part of Swarm Space's main code. So the pin stays at `9c7df7d`, from before the app. Do not move the pin past it, or import those files, unless bobdub asks. A story or picture wanted from there goes into the ship's own files, as the ending of the second voyage did (`ship/shipStory.ts`).
+Since 24 December 2026 The Raven's main branch has been turning into a self-care app: check-ins, the Sick Bay, friends, a practice wallet and an adults-only question. bobdub decided on 27 December 2026 that the app is a place for ideas and is not part of Swarm Space's main code. So the pin stays at `9c7df7d`, from before the app. Do not move the pin past it, or import those files, without going through the checkpoint in `AGENTS.md`: stop, name exactly what would come across, and wait for bobdub's answer. A story or picture wanted from there goes into the ship's own files, as the ending of the second voyage did (`ship/shipStory.ts`).
 
 ## Local review
 

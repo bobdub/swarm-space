@@ -2466,3 +2466,8 @@ After tending: they are back in their own bed, and the ship keeps only the page 
 Before tending: whoever mended a leaf after mending the gate had to watch the gate be tried again, key by key. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: a gate that has passed once is remembered by its exact shape, and only a changed gate is tried anew. Boundary, stated plainly: the small picture of the garden that hangs inside the gate is looked at again only when the gate itself changes, or when it is hung on main.
+
+## December 27, 2026 — A breath at the garden gate
+Before tending: a wish for something newer was taken as leave to carry everything over from the garden next door. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: at that gate the caretaker now stops, says what is in the basket, and waits to be told which seedlings may come in. Boundary, stated plainly: it is a promise written where caretakers read, not a lock.
