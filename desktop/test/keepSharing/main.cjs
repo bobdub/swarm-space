@@ -57,12 +57,13 @@ async function main() {
   second.window.close()
   seen.closes = await until(() => allClosed)
 
-  // Quitting is never held up by the choice to keep sharing.
+  // Quitting is never held up by the choice to keep sharing, even while a window is on its way out of sight.
   setKeepsSharing(true)
   allClosed = false
-  await open('/')
+  const third = await open('/')
   app.once('will-quit', () => console.log(`RESULT ${JSON.stringify({ ...seen, quits: true })}`))
   app.on('window-all-closed', () => app.quit())
+  third.window.close()
   app.quit()
 }
 

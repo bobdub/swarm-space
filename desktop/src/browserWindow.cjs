@@ -258,7 +258,8 @@ class SwarmWindow {
     window.on('close', (event) => {
       if (pageClosed) return
       event.preventDefault()
-      if (this.hiding) return
+      if (this.hiding && staysOpen()) return
+      this.hiding = false
       const { width, height } = window.getNormalBounds()
       try {
         fs.writeFileSync(sizeFile(), JSON.stringify({ width, height, maximized: window.isMaximized() }))
