@@ -27,10 +27,10 @@ const sized = (bytes) => {
 /** A pack is gzip over: name length, name, file length, file, again and again. */
 function pack(dist, out) {
   const list = readFileSync(path.join(dist, LIST));
-  const { release, files } = JSON.parse(list);
+  const { release, files, frames } = JSON.parse(list);
   mkdirSync(out, { recursive: true });
   writeFileSync(path.join(out, LIST), list);
-  const names = Object.keys(files).sort();
+  const names = Object.keys({ ...files, ...frames }).sort();
   for (const [kind, wanted] of [
     ['app', (name) => !/^(raven|sounds)\//.test(name)],
     ['media', (name) => /^(raven|sounds)\//.test(name)],
