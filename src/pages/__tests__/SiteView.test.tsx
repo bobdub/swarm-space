@@ -62,10 +62,35 @@ describe('SiteView', () => {
 
     store.held = site(2, 'b'.repeat(16));
     await notify();
+    await screen.findByRole('button', { name: 'Show new version' });
     expect(screen.getByRole('heading', { name: 'Garden 1' })).toBeInTheDocument();
     store.load.mockResolvedValue({ status: 'ok', site: store.held as SwarmSite, offline: false } satisfies LoadResult);
     await act(async () => { screen.getByRole('button', { name: 'Show new version' }).click(); });
     expect(await screen.findByRole('heading', { name: 'Garden 2' })).toBeInTheDocument();
+  });
+
+  it('offers a version that came in while the page was still being opened', async () => {
+    store.held = site(2, 'b'.repeat(16));
+    store.load.mockResolvedValue({ status: 'ok', site: site(1, 'b'.repeat(16)), offline: false } satisfies LoadResult);
+    visit(`garden~${'b'.repeat(16)}`);
+    expect(await screen.findByRole('button', { name: 'Show new version' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Garden 1' })).toBeInTheDocument();
+  });
+
+  it('closes a site that is taken down while it is open, and opens it again if it comes back', async () => {
+    store.held = site(1);
+    store.load.mockResolvedValue({ status: 'ok', site: site(1), offline: false } satisfies LoadResult);
+    visit(`garden~${'a'.repeat(16)}`);
+    expect(await screen.findByTitle('Garden 1')).toBeInTheDocument();
+    store.held = null;
+    await notify();
+    expect(await screen.findByText('This site was taken down')).toBeInTheDocument();
+    expect(screen.queryByTitle('Garden 1')).toBeNull();
+
+    store.held = site(2);
+    store.load.mockResolvedValue({ status: 'ok', site: site(2), offline: false } satisfies LoadResult);
+    await notify();
+    expect(await screen.findByTitle('Garden 2')).toBeInTheDocument();
   });
 
   it('asks which site a shared short name means', async () => {
