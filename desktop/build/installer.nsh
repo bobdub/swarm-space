@@ -22,19 +22,43 @@
   FunctionEnd
 !macroend
 
-; Open the app as soon as it is installed. The usual last page leaves that to a
-; checkbox, which starts the app through its Start menu shortcut.
+; Open the app as soon as it is installed, and stay until its window is there.
+; --installed makes it come out in front (main.cjs): people often go back to
+; another window while they wait, and Windows then opens new ones behind it.
+!macro customInstall
+  ${IfNot} ${Silent}
+    SetDetailsPrint textonly
+    DetailPrint "Opening Swarm Browser..."
+    ${StdUtils.ExecShellAsUser} $0 "$appExe" "open" "--installed"
+    ${If} $0 != "ok"
+    ${AndIf} $0 != "fallback" ; started the ordinary way: nothing was elevated
+      Exec '"$appExe" --installed'
+    ${EndIf}
+
+    StrCpy $2 0 ; tries
+    ${Do}
+      Sleep 500
+      StrCpy $1 0
+      ${Do}
+        FindWindow $1 "Chrome_WidgetWin_1" "" 0 $1
+        ${If} $1 == 0
+          ${ExitDo}
+        ${EndIf}
+        System::Call 'user32::GetWindowText(p r1, t .r3, i ${NSIS_MAX_STRLEN})'
+        StrCpy $3 $3 "" -13 ; the end of the title
+      ${LoopUntil} $3 == "Swarm Browser"
+      IntOp $2 $2 + 1
+      ${If} $1 != 0
+        ${ExitDo}
+      ${EndIf}
+    ${LoopUntil} $2 >= 120
+    ${If} $1 == 0
+      MessageBox MB_OK|MB_ICONINFORMATION "Swarm Browser is installed, but it has not opened yet. You can open it from the Start menu."
+    ${EndIf}
+  ${EndIf}
+!macroend
+
+; Nothing is left to ask, so there is no last page.
 !macro customFinishPage
   AutoCloseWindow true
-
-  Function .onInstSuccess
-    ${IfNot} ${Silent}
-      HideWindow ; or the app may open behind the installer
-      ${StdUtils.ExecShellAsUser} $0 "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "open" ""
-      ${If} $0 != "ok"
-      ${AndIf} $0 != "fallback" ; started the ordinary way: nothing was elevated
-        Exec '"$INSTDIR\${APP_EXECUTABLE_FILENAME}"'
-      ${EndIf}
-    ${EndIf}
-  FunctionEnd
 !macroend

@@ -2334,3 +2334,8 @@ After tending: a word typed at home finds the pages this device has met, and the
 Before tending: the caretaker put the browser on a real desk for the first time, and had to go looking for it afterwards. This reflection was written after the work, not before it. No field measurement was taken.
 
 After tending: when the house is built its door now opens by itself, and beside the way home stands a plus, where pages are found and begun. Boundary, stated plainly: the plus was pressed on one Linux machine; the opening door is tried by the workshop's robots on Windows, not yet by a person.
+
+## December 26, 2026 — The door behind the curtain
+Before tending: the caretaker said the new door still did not open. It had opened, on the workshop's machines at least, but behind whatever curtain was drawn while waiting. This reflection was written after the work, not before it. No field measurement was taken.
+
+After tending: the door steps in front of the curtain once, and the builder stays until it is seen. A sign now hangs at the garden gate for the software, with its number on it. Boundary, stated plainly: the curtain is the cause we could reproduce; whether it was the caretaker's, only their own desk can tell.

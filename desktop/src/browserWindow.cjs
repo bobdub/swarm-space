@@ -4,7 +4,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { app, BrowserWindow, WebContentsView, dialog, shell } = require('electron')
 const { APP_ORIGIN, isAppUrl, readAddress, showAddress } = require('./address.cjs')
-const { showContextMenu } = require('./menus.cjs')
+const { showContextMenu, showMainMenu } = require('./menus.cjs')
 
 const TOOLBAR_HEIGHT = 44
 const NOTE_MS = 6000
@@ -95,6 +95,7 @@ class SwarmWindow {
       stop: () => page.stop(),
       home: () => this.open('/'),
       sites: () => this.sites(),
+      menu: () => showMainMenu(this),
       page: () => page.focus()
     }
     // contents.ipc hears only this window's toolbar.

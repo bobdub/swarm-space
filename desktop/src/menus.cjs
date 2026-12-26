@@ -1,6 +1,25 @@
 'use strict'
 
-const { Menu, clipboard } = require('electron')
+const { Menu, app, clipboard } = require('electron')
+
+/** Settings, the legal documents and the version. `open` takes a page of the app. */
+const moreItems = (open) => [
+  { label: 'Settings', click: () => open('/settings') },
+  { type: 'separator' },
+  { label: 'Terms of Service', click: () => open('/terms') },
+  { label: 'Security and privacy', click: () => open('/privacy') },
+  { label: 'Whitepaper', click: () => open('/whitepaper') },
+  { type: 'separator' },
+  { label: 'Get the newest version', click: () => open('/download') },
+  { label: `Swarm Browser ${app.getVersion()}`, enabled: false }
+]
+
+/** The menu at the end of the toolbar, under its button. */
+function showMainMenu(swarmWindow) {
+  const { window } = swarmWindow
+  const { width } = window.getContentBounds()
+  Menu.buildFromTemplate(moreItems((page) => swarmWindow.open(page))).popup({ window, x: Math.max(0, width - 220), y: 44 })
+}
 
 /** `current` gives the SwarmWindow in front, if any. */
 function appMenu({ current, openWindow }) {
@@ -40,7 +59,8 @@ function appMenu({ current, openWindow }) {
         { type: 'separator' },
         { label: 'Developer tools', accelerator: 'CmdOrCtrl+Shift+I', click: on(({ page }) => page.toggleDevTools()) }
       ]
-    }
+    },
+    { label: 'More', submenu: moreItems((page) => on((w) => w.open(page))()) }
   ])
 }
 
@@ -65,4 +85,4 @@ function showContextMenu(window, page, params) {
   if (items.length) Menu.buildFromTemplate(items).popup({ window })
 }
 
-module.exports = { appMenu, showContextMenu }
+module.exports = { appMenu, showContextMenu, showMainMenu }

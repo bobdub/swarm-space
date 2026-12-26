@@ -1,6 +1,7 @@
 import { TopNavigationBar } from "@/components/TopNavigationBar";
 import { HeroSection } from "@/components/HeroSection";
 import { FeatureHighlights } from "@/components/FeatureHighlights";
+import { SoftwareSection } from "@/components/SoftwareSection";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Link, Navigate, useNavigate } from "react-router-dom";
@@ -54,6 +55,7 @@ export default function Index() {
       <TopNavigationBar />
       <HeroSection />
       <FeatureHighlights />
+      <SoftwareSection />
 
       {/* SWARM Approval Card for unauthenticated visitors */}
       <div className="px-6 py-16 md:py-24 bg-gradient-to-b from-transparent via-primary/5 to-transparent">

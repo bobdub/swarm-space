@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { ArrowLeft, Download as DownloadIcon } from "lucide-react";
 import { TopNavigationBar } from "@/components/TopNavigationBar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { version } from "../../desktop/package.json";
 
 /** One fixed release, refreshed by .github/workflows/desktop.yml, so these links never change. */
 const RELEASE = "https://github.com/bobdub/swarm-space/releases/download/swarm-browser";
@@ -22,7 +23,7 @@ const CHOICES: Choice[] = [
     steps: [
       "Double-click the downloaded file.",
       <>Windows will say it does not know the publisher, because the app is not signed yet. Choose <strong>More info</strong>, then <strong>Run anyway</strong>.</>,
-      <>Follow the installer, then open <strong>Swarm Browser</strong> from the Start menu.</>,
+      <>Follow the installer, and <strong>Swarm Browser</strong> opens when it is done.</>,
     ],
   },
   {
@@ -60,6 +61,7 @@ export default function Download() {
           <p className="text-base text-muted-foreground leading-relaxed">
             Swarm Space in a window of its own, on your computer. It opens even when the site cannot be reached.
           </p>
+          <p className="text-sm text-foreground">Version {version}</p>
         </header>
 
         {CHOICES.map(({ computer, file, steps, note }) => (
@@ -89,6 +91,10 @@ export default function Download() {
             <a className="text-primary underline" href={`${RELEASE}/Swarm-Browser-Portable.exe`}>run it without installing</a>.
             To check a download, compare it with the{" "}
             <a className="text-primary underline" href={`${RELEASE}/SHA256SUMS.txt`}>checksums</a>.
+          </p>
+          <p>
+            Using it is covered by the <Link className="text-primary underline" to="/terms">Terms of Service</Link>. How your
+            data is protected is on the <Link className="text-primary underline" to="/privacy">Security and Privacy</Link> page.
           </p>
         </section>
       </main>
