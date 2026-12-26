@@ -2456,3 +2456,8 @@ After tending: whoever has grown Dan's garden and opened the chest may lift the 
 Before tending: many seedlings from the sister garden had been carried in behind closed doors, though that garden is where ideas are tried and not part of this one. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: they are back in their own bed, and the ship keeps only the page they brought, which now turns by itself when Dan's garden has grown. Boundary, stated plainly: the daily watchman still looks over that fence and will keep reporting what he sees.
+
+## December 27, 2026 — The gate that remembers a tried key
+Before tending: whoever mended a leaf after mending the gate had to watch the gate be tried again, key by key. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a gate that has passed once is remembered by its exact shape, and only a changed gate is tried anew. Boundary, stated plainly: the small picture of the garden that hangs inside the gate is looked at again only when the gate itself changes, or when it is hung on main.
