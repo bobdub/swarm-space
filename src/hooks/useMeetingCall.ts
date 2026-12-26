@@ -3,12 +3,10 @@ import { toast } from 'sonner';
 import type { UserMeta } from '@/lib/auth';
 import type { AvPerson } from '@/components/av/avPeople';
 import { useBrainVoice } from '@/hooks/useBrainVoice';
-import { clearBrainSync } from '@/lib/brain/brainSyncStore';
 import { brainDisplayName } from '@/lib/preview/guestAccess';
-import { setFloatingLiveDock } from '@/lib/streaming/floatingLiveDockStore';
-import { getLiveRoomBinding, latchLeave } from '@/lib/streaming/spectatedLiveRoomStore';
 import { getLocalMeshPeerId } from '@/lib/streaming/webrtcSignalingBridge.standalone';
 import { getWebRTCManager, SCREEN_CAPTURE_CONSTRAINTS } from '@/lib/webrtc/manager';
+import { leaveOtherCalls } from '@/lib/meeting/meetingCall';
 import { mutedEntryFor, useMeetingModeration } from '@/lib/meeting/meetingModeration';
 
 const liveVideo = (stream: MediaStream | null | undefined): MediaStream | null =>
@@ -39,9 +37,7 @@ export function useMeetingCall(roomId: string, user: UserMeta, isHost: boolean, 
 
   // Before joining: a person is only ever in one call.
   useState(() => {
-    clearBrainSync();
-    const live = getLiveRoomBinding().roomId;
-    if (live) { latchLeave(live); setFloatingLiveDock(null); }
+    leaveOtherCalls();
     return null;
   });
 
@@ -52,7 +48,7 @@ export function useMeetingCall(roomId: string, user: UserMeta, isHost: boolean, 
     if (joined) manager.setRoomHost(roomId, isHost);
   }, [manager, joined, roomId, isHost]);
 
-  // Leaving the page, however it happens, lets go of every device.
+  // The end of the call, however it comes, lets go of every device.
   useEffect(() => {
     const wasMuted = manager.isSelfMuted();
     return () => {

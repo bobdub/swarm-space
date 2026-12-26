@@ -79,7 +79,8 @@ function getStatusColor(isEnabled: boolean, isConnecting: boolean, status: "offl
   return "text-muted-foreground";
 }
 
-export function P2PStatusIndicator() {
+/** `showPeers` writes the number of connected peers beside the icon. */
+export function P2PStatusIndicator({ showPeers = false }: { showPeers?: boolean }) {
   const {
     isEnabled,
     isConnecting,
@@ -287,6 +288,8 @@ export function P2PStatusIndicator() {
   );
   const relayedPeerSet = new Set(relayedPeerIds.filter((id) => !connectedPeerIds.has(id)));
 
+  const peersReached = connectedPeerIds.size + relayedPeerSet.size;
+
   // Live peers: currently connected OR seen within the cell freshness window (75s)
   const LIVE_PEER_WINDOW_MS = 75_000;
   const now = Date.now();
@@ -471,14 +474,15 @@ export function P2PStatusIndicator() {
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
-          size="icon"
-          className="relative"
+          size={showPeers ? "sm" : "icon"}
+          className="relative gap-2"
           data-testid="p2p-status-trigger"
           title={statusText}
         >
           <div className={getStatusColor(isEnabled, isConnecting, stats.status, swarmPhase, builderPhase)}>
             {getStatusIcon(isEnabled, isConnecting, stats.status, swarmPhase, builderPhase)}
           </div>
+          {showPeers && <span>{peersReached} {peersReached === 1 ? "peer" : "peers"}</span>}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-96 max-w-[calc(100vw-2rem)] p-0" align="end">

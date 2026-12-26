@@ -7,15 +7,20 @@ An app for Android 9 and later, in `mobile/`, built with
 ## What it does
 
 - Opens SWARM under a bar (`BrowserBar.java`) with the
-  address, + (`/sites`), Home, Refresh and a menu. It is the desktop bar, leaner: Back is the
+  address, + (`/new-tab` in a new tab), the number of tabs, Home, Refresh and a menu. It is the desktop bar, leaner: Back is the
   phone's own, and Forward is in the menu. The address follows the desktop app's rules
   (`Address.java`, kept equal to `desktop/src/address.cjs`), so `garden`,
   `swarm://garden/about` and `home/wallet` all work.
 - **Address bar at the bottom**, in the menu, moves the bar under the page and is kept on the
   phone. There it makes room for the page while the member types in it.
+- The number of tabs opens a drawer with **tabs, bookmarks and history** (`LibraryDrawer.java`), its
+  buttons at the end where the bar is. Tabs share the one running page and follow the desktop app's
+  rules (`Tabs.java`, kept equal to `desktop/src/tabs.cjs`, with the same cases in both tests). The phone's Back
+  goes back in the tab. There is only one page here, so leaving a Roleplay game for another tab asks first; a meeting goes on.
+  Everything is kept on the phone only (`Library.java`), by the desktop app's rules.
 - Always runs from the newest copy on the phone and never opens the hosted site
   (`Connection.java`, `OfflineCopy.java`), by the rules of the desktop app
-  ([swarm-browser.md](swarm-browser.md)). An account from before version 1.6 is moved to
+  ([swarm-browser.md](swarm-browser.md)). An account from before version 1.7 is moved to
   the app's own address first (`Home.java`, `Move.java`, with the desktop app's page). The copy is renewed from the same signed GitHub release (`Updates.java`), on mobile data at
   most once a day.
 - Finds other Swarm Browsers on the same Wi-Fi when no signaling server on the internet
@@ -57,7 +62,7 @@ web view is too old for these protections no site is shown. Keep the policy in
 `npx vite build` in the repo root, then in `mobile/` (Node 24): `npm ci`, `npm run sync`,
 and in `mobile/android`: `./gradlew assembleDebug`. `./gradlew connectedDebugAndroidTest`
 runs `AppTest.java` on a connected phone or emulator: offline start, a call with camera
-and microphone, saving a file, links, the bar, and hostile sites.
+and microphone, saving a file, links, the bar, tabs and the drawer, and hostile sites.
 
 `.github/workflows/android.yml` does this on an emulated phone when `mobile/` changes, and
 on `main` puts `Swarm-Browser.apk` on the release `swarm-browser`. Raise `version` in

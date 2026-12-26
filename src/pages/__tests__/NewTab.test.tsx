@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   search: vi.fn(), device: vi.fn(), user: null as { id: string } | null, known: [] as unknown[], listeners: new Set<() => void>(),
 }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: mocks.user, isLoading: false }) }));
+vi.mock('@/components/P2PStatusIndicator', () => ({ P2PStatusIndicator: () => null }));
 vi.mock('@/components/sites/SiteStatus', () => ({ SiteStatus: () => null }));
 vi.mock('@/lib/newTabSearch', () => ({ searchDevice: mocks.device }));
 vi.mock('@/lib/sites/siteSearch', () => ({ searchSites: mocks.search }));

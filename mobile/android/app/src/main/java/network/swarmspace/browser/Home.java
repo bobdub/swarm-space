@@ -15,7 +15,7 @@ import org.json.JSONObject;
 /** Which address the account is kept under, and what is known about its move. The same rules as desktop/src/origin.cjs. */
 final class Home {
 
-    /** The site everyone can reach. Its name was the app's own address before version 1.6. */
+    /** The site everyone can reach. Its name was the app's own address before version 1.7. */
     static final String HOSTED = "https://swarm-space.lovable.app";
     /**
      * The app's own address. It is no domain: names ending in "localhost" mean "this

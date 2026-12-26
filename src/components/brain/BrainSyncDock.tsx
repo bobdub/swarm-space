@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mic, MicOff, Video, VideoOff, PhoneOff, Brain, MonitorOff } from 'lucide-react';
+import { CallBar } from '@/components/av/CallBar';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
 import { getWebRTCManager } from '@/lib/webrtc/manager';
@@ -53,12 +54,7 @@ export function BrainSyncDock({ peerCount, isMuted, micOn = true, toggleMute, is
   };
 
   return (
-    <div
-      role="region"
-      aria-label="Brain synced"
-      style={{ top: 'calc(var(--app-header-h, 4.5rem) + 1rem)' }}
-      className="fixed left-1/2 z-40 flex -translate-x-1/2 items-center gap-1 rounded-full border border-border bg-card/95 px-2 py-1 shadow-lg backdrop-blur"
-    >
+    <CallBar label="Brain synced">
       <button
         type="button"
         onClick={() => navigate('/brain')}
@@ -92,6 +88,6 @@ export function BrainSyncDock({ peerCount, isMuted, micOn = true, toggleMute, is
       <Button type="button" size="icon" variant="destructive" className="h-8 w-8 rounded-full" onClick={disconnect} aria-label="Disconnect from the Brain">
         <PhoneOff className="h-4 w-4" />
       </Button>
-    </div>
+    </CallBar>
   );
 }

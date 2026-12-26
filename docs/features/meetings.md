@@ -7,7 +7,7 @@ A classic meeting room next to the Brain: video, screen sharing and chat, with n
 - **Start:** open `/meetings` (Apps → Create a Meeting Room in the menu), name a room and press Start meeting. Copy invite link gives `/meetings/<room name>/<host peer id>`. Older `/chat/…` links open the same rooms.
 - **Join:** the link opens for anyone, signed in or not. It calls the host at once and shows a name field with Join with mic and Join without mic. A guest gets the app's ordinary guest identity.
 - **In the room:** Mic, Video and Share each ask the browser for permission only when pressed. A shared screen fills the stage with the sharer's camera in its bottom-right corner.
-- **Back to the app:** the app's menu is on every screen outside the room. In the room, the arrow beside the title goes back after asking, because it ends your call.
+- **Other pages:** the call goes on wherever you go in the app, and in every tab of Swarm Browser. A small bar at the top right, under the wifi, has the way back, your mic and camera, and Leave. In the room, the arrow beside the title goes back to the app. Entering the Brain, Roleplay or a live room ends the meeting, because a person is only ever in one call. So does a reload.
 - **Host:** in People, Mute closes someone's microphone for everyone until the host presses Let speak. With "People I mute can unmute themselves" on, a mute is only a request. Remove ends their call and keeps them out of this room until the host presses Let back in.
 
 ## How it works
@@ -16,6 +16,7 @@ A classic meeting room next to the Brain: video, screen sharing and chat, with n
 | --- | --- |
 | Names, links, room ids | `src/lib/meeting/meetingRoom.ts` |
 | Host's mute and removal list | `src/lib/meeting/meetingModeration.ts` |
+| The running call, on every page | `src/lib/meeting/meetingCall.ts`, `MeetingCallHost.tsx` |
 | Joining, devices, people | `src/hooks/useMeetingCall.ts` |
 | Screens | `src/components/meeting/` |
 

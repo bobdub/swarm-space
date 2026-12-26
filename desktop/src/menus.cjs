@@ -4,6 +4,7 @@ const { BrowserWindow, Menu, app, clipboard } = require('electron')
 const { keepsSharing, setKeepsSharing } = require('./keepSharing.cjs')
 const { barAtBottom, setBarAtBottom } = require('./barPlace.cjs')
 const { hasOtherCopy, otherCopyLabel, switchCopy } = require('./move/otherCopy.cjs')
+const { APP_ORIGIN, toAppUrl } = require('./address.cjs')
 
 /** A choice that is on or off. */
 const choice = (id, label, checked, set) => ({
@@ -18,6 +19,15 @@ const choice = (id, label, checked, set) => ({
     if (item) item.checked = on
   }
 })
+
+/** Bookmarks, history, downloads and the tab closed last. `current` gives the window they are for. */
+const listItems = (current) => [
+  { label: 'Bookmarks', accelerator: 'CmdOrCtrl+Shift+O', click: () => current()?.togglePanel('bookmarks') },
+  // On a Mac, Cmd+H hides the app.
+  { label: 'History', accelerator: process.platform === 'darwin' ? 'Cmd+Y' : 'Ctrl+H', click: () => current()?.togglePanel('history') },
+  { label: 'Downloads', accelerator: 'CmdOrCtrl+J', click: () => current()?.togglePanel('downloads') },
+  { label: 'Reopen closed tab', accelerator: 'CmdOrCtrl+Shift+T', click: () => current()?.reopenTab() }
+]
 
 /** Settings, the bar's place, sharing, the legal documents and the version. `open` takes a page of the app. */
 const moreItems = (open) => [
@@ -39,8 +49,12 @@ function showMainMenu(swarmWindow) {
   const { window } = swarmWindow
   const { width, height } = window.getContentBounds()
   // Where there is no room below, the menu opens upwards from here.
-  const y = barAtBottom() ? height - 44 : 44
-  Menu.buildFromTemplate(moreItems((page) => swarmWindow.open(page))).popup({ window, x: Math.max(0, width - 220), y })
+  const y = barAtBottom() ? height - 44 : 80
+  Menu.buildFromTemplate([
+    ...listItems(() => swarmWindow),
+    { type: 'separator' },
+    ...moreItems((page) => swarmWindow.open(page))
+  ]).popup({ window, x: Math.max(0, width - 220), y })
 }
 
 /** `current` gives the SwarmWindow in front, if any. */
@@ -59,7 +73,8 @@ function appMenu({ current, openWindow }) {
         { label: 'New window', accelerator: 'CmdOrCtrl+N', click: () => openWindow() },
         { label: 'Go to address', accelerator: 'CmdOrCtrl+L', click: on((w) => w.focusAddress()) },
         { type: 'separator' },
-        { label: 'Close window', accelerator: 'CmdOrCtrl+W', click: on((w) => w.window.close()) },
+        { label: 'Close tab', accelerator: 'CmdOrCtrl+W', click: on((w) => w.closeTab()) },
+        { label: 'Close window', accelerator: 'CmdOrCtrl+Shift+W', click: on((w) => w.window.close()) },
         { role: 'quit' }
       ]
     },
@@ -67,8 +82,8 @@ function appMenu({ current, openWindow }) {
     {
       label: 'View',
       submenu: [
-        { label: 'Back', accelerator: 'Alt+Left', click: on(({ page }) => page.navigationHistory.goBack()) },
-        { label: 'Forward', accelerator: 'Alt+Right', click: on(({ page }) => page.navigationHistory.goForward()) },
+        { label: 'Back', accelerator: 'Alt+Left', click: on((w) => w.step(-1)) },
+        { label: 'Forward', accelerator: 'Alt+Right', click: on((w) => w.step(1)) },
         { label: 'Home', accelerator: 'Alt+Home', click: on((w) => w.open('/')) },
         { label: 'Refresh', accelerator: 'CmdOrCtrl+R', click: on((w) => w.reload()) },
         { label: 'Refresh', accelerator: 'F5', visible: false, click: on((w) => w.reload()) },
@@ -82,12 +97,30 @@ function appMenu({ current, openWindow }) {
         { label: 'Developer tools', accelerator: 'CmdOrCtrl+Shift+I', click: on(({ page }) => page.toggleDevTools()) }
       ]
     },
+    {
+      label: 'Tabs',
+      submenu: [
+        { label: 'Next tab', accelerator: 'Ctrl+Tab', click: on((w) => w.showTab(w.tabs.along(1))) },
+        { label: 'Previous tab', accelerator: 'Ctrl+Shift+Tab', click: on((w) => w.showTab(w.tabs.along(-1))) },
+        // As in other browsers, 9 is the last tab, however many there are.
+        ...Array.from({ length: 9 }, (_, i) => ({
+          label: `Tab ${i + 1}`,
+          visible: false,
+          accelerator: `CmdOrCtrl+${i + 1}`,
+          click: on((w) => w.showTab(i === 8 ? w.tabs.all.at(-1) : w.tabs.all[i]))
+        })),
+        { type: 'separator' },
+        { label: 'Bookmark this page', accelerator: 'CmdOrCtrl+D', click: on((w) => w.toggleBookmark()) },
+        ...listItems(current)
+      ]
+    },
     { label: 'More', submenu: moreItems((page) => on((w) => w.open(page))()) }
   ])
 }
 
 /** Electron shows no right-click menu of its own. */
-function showContextMenu(window, page, params) {
+function showContextMenu(swarmWindow, page, params) {
+  const { window } = swarmWindow
   const { editFlags, isEditable, selectionText, linkURL, mediaType, misspelledWord } = params
   const items = []
   if (misspelledWord) {
@@ -102,6 +135,8 @@ function showContextMenu(window, page, params) {
       { label: 'Select all', click: () => page.selectAll() }
     )
   }
+  const appLink = linkURL && toAppUrl(linkURL)
+  if (appLink) items.push({ label: 'Open in new tab', click: () => swarmWindow.openTab(appLink.slice(APP_ORIGIN.length), { behind: true }) })
   if (linkURL) items.push({ label: 'Copy link', click: () => clipboard.writeText(linkURL) })
   if (mediaType === 'image') items.push({ label: 'Copy image', click: () => page.copyImageAt(params.x, params.y) })
   if (items.length) Menu.buildFromTemplate(items).popup({ window })

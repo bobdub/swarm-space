@@ -168,7 +168,7 @@ jobs:
         timeout-minutes: 2
         run: |
           mkdir -p seen
-          for name in offline download site bar-top bar-menu bar-bottom bar-typing failed; do adb pull "/sdcard/Download/swarm-$name.png" seen/ || true; done
+          for name in offline download site drawer-tabs drawer-bookmarks drawer-history bar-top bar-menu bar-bottom bar-typing failed; do adb pull "/sdcard/Download/swarm-$name.png" seen/ || true; done
           mv release.png seen/ || true
           adb logcat -d > seen/logcat.txt || true
           cp -r mobile/android/app/build/reports/androidTests seen/ || true

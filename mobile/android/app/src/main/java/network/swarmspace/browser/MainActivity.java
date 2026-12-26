@@ -21,11 +21,16 @@ public class MainActivity extends BridgeActivity {
     /** Not private for the tests. */
     Connection connection;
     BrowserBar bar;
+    BrowserTabs tabs;
+    /** The start before this one only moved the account, so its link has not been opened yet. */
+    private static final String MOVING = "moving";
+    private boolean startedAgain;
     private NearbyServer nearby;
     private Move move;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        startedAgain = savedInstanceState != null && !savedInstanceState.getBoolean(MOVING);
         registerPlugin(SwarmFiles.class);
         registerPlugin(SwarmSites.class);
         super.onCreate(savedInstanceState);
@@ -58,7 +63,9 @@ public class MainActivity extends BridgeActivity {
         config = home.config();
         connection = new Connection(this);
         // Before the page is made, so that it never leaves the window while running.
-        bar = new BrowserBar(this);
+        Library library = new Library(this);
+        tabs = new BrowserTabs(this, library);
+        bar = new BrowserBar(this, tabs, library);
         super.load();
 
         WebView page = bridge.getWebView();
@@ -71,8 +78,8 @@ public class MainActivity extends BridgeActivity {
         String port = "window.swarmNearbyPort = " + nearby.start() + ";\n";
         WebViewCompat.addDocumentStartJavaScript(page, port + script("page.js"), Set.of(Home.origin()));
         // Capacitor has already asked for the home page, but without the script above.
-        String path = pathFrom(getIntent());
-        page.loadUrl(Home.origin() + (path == null ? "/" : path));
+        // Android starts a screen it ended again with the link it once had.
+        tabs.start(startedAgain ? null : pathFrom(getIntent()));
         // Otherwise a phone with a keyboard would start in the address bar.
         page.requestFocus();
 
@@ -80,9 +87,8 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void handleOnBackPressed() {
                 if (chrome.leaveFullScreen()) return;
-                if (page.canGoBack()) page.goBack();
                 // Peers stay connected while the app waits in the background.
-                else moveTaskToBack(true);
+                if (!tabs.step(-1)) moveTaskToBack(true);
             }
         });
     }
@@ -93,6 +99,12 @@ public class MainActivity extends BridgeActivity {
         } catch (IOException broken) {
             throw new IllegalStateException(broken);
         }
+    }
+
+    @Override
+    public void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean(MOVING, move != null);
     }
 
     /** The SWARM page a link or shared text leads to, or null. */
@@ -111,11 +123,11 @@ public class MainActivity extends BridgeActivity {
         }
         // Capacitor calls this during start too, when there is no page to move yet.
         String path = pathFrom(intent);
-        if (path != null && intent != getIntent()) openPath(path);
+        if (path != null && intent != getIntent()) tabs.openTab(path);
     }
 
     /** Moves through the app's own router, so peers and meetings stay connected; loads afresh only if it isn't there. */
-    void openPath(String path) {
+    void route(String path) {
         WebView page = bridge.getWebView();
         page.evaluateJavascript(
             "!dispatchEvent(new CustomEvent('swarm:open', { cancelable: true, detail: " + JSONObject.quote(path) + " }))",
@@ -162,6 +174,8 @@ public class MainActivity extends BridgeActivity {
         super.onDestroy();
         if (move != null) move.stop();
         if (connection != null) connection.close();
+        if (tabs != null) tabs.end();
+        if (bar != null) bar.close();
         if (nearby != null) nearby.stop();
     }
 }

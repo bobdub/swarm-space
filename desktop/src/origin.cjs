@@ -3,7 +3,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 
-/** The site everyone can reach. Its name was the app's own address before version 1.10. */
+/** The site everyone can reach. Its name was the app's own address before version 1.11. */
 const HOSTED = 'https://swarm-space.lovable.app'
 
 /**

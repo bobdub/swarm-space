@@ -16,6 +16,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
+import android.webkit.WebBackForwardList;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.rule.GrantPermissionRule;
@@ -82,6 +83,8 @@ public class AppTest {
     public void open() {
         Configurator.getInstance().setWaitForIdleTimeout(0);
         ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(follow);
+        // Every test begins with one tab, at home.
+        test.getTargetContext().getSharedPreferences("library", Context.MODE_PRIVATE).edit().clear().commit();
         start();
     }
 
@@ -171,12 +174,23 @@ public class AppTest {
         return new JSONTokener(json).nextValue();
     }
 
+    /** Where every tab is and what the page's own history holds, with the present ones marked. */
+    private String tabs() throws Exception {
+        return onMain(() -> {
+            StringBuilder all = new StringBuilder();
+            for (Tabs.Tab tab : app.tabs.tabs.all()) all.append(tab == app.tabs.tabs.active ? "* " : "  ").append(tab.path()).append('\n');
+            WebBackForwardList list = app.getBridge().getWebView().copyBackForwardList();
+            for (int i = 0; i < list.getSize(); i++) all.append(i == list.getCurrentIndex() ? "> " : "- ").append(list.getItemAtIndex(i).getUrl()).append('\n');
+            return all.toString();
+        });
+    }
+
     private void until(String condition) throws Exception {
         long end = SystemClock.uptimeMillis() + WAIT_MS;
         while (!Boolean.TRUE.equals(js("!!(" + condition + ")"))) {
             if (SystemClock.uptimeMillis() > end) {
                 picture("failed");
-                throw new AssertionError("Never true: " + condition + "\n" + js("location.href + '\\n' + JSON.stringify(window.outcome) + '\\n' + document.body?.innerText.slice(0, 300)"));
+                throw new AssertionError("Never true: " + condition + "\n" + tabs() + js("location.href + '\\n' + JSON.stringify(window.outcome) + '\\n' + document.body?.innerText.slice(0, 300)"));
             }
             SystemClock.sleep(300);
         }
@@ -435,6 +449,16 @@ public class AppTest {
             assertEquals(typed, Address.show(Home.origin() + Address.read(typed).path()));
         }
         assertEquals("/sites/garden", Address.pathIn("Look: swarm://garden"));
+
+        String[][] names = {
+            { "/", "Home" }, { "/new-tab", "New tab" }, { "/wallet?tab=1", "Wallet" }, { "/sites/garden~ab12", "garden" }, { "/sites/garden~ab12/about", "garden/about" },
+            { "/sites?q=bread%20soup", "Search: bread soup" }, { "/sites/edit/garden~ab12", "Edit garden" }, { "/u/bob", "@bob" }, { "/meetings/tea/peer-1", "Meeting: tea" }
+        };
+        for (String[] name : names) assertEquals(name[0], name[1], Address.title(name[0]));
+        assertEquals("/posts/1?a=b", Address.keepable("/posts/1?a=b#key"));
+        for (String page : List.of("/new-tab", "/hotbox/peer-1#secret", "/recover?id=1", "/auth", "@evil.example/")) assertEquals(page, null, Address.keepable(page));
+        for (String page : List.of("/roleplay", "/roleplay?a=1")) assertTrue(page, Address.isRoom(page));
+        for (String page : List.of("/meetings/tea/peer-1", "/", "/brain", "/roleplaying")) assertFalse(page, Address.isRoom(page));
     }
 
     private UiObject2 inBar(String id) {
@@ -479,8 +503,9 @@ public class AppTest {
         until("location.pathname === '/download'");
         waitFor("the address follows", () -> "swarm://home/download".equals(inBar("bar_address").getText()));
         picture("bar-top");
-        inBar("bar_sites").click();
-        until("location.pathname === '/sites'");
+        inBar("bar_new_tab").click();
+        until("location.pathname === '/new-tab'");
+        waitFor("a second tab is open", () -> "2".equals(inBar("bar_tabs").getText()));
         inBar("bar_home").click();
         until("location.pathname === '/'");
         assertEquals("moved without a fresh load", "same page", js("window.mark"));
@@ -499,6 +524,98 @@ public class AppTest {
         waitFor("the page is still", () -> "Refresh".equals(inBar("bar_reload").getContentDescription()));
         inBar("bar_reload").click();
         until("window.mark === undefined && document.getElementById('root')?.innerText.trim().length > 40");
+    }
+
+    /** Presses what says this in the drawer or on a dialog. */
+    private void press(String text) {
+        UiObject2 found = phone.wait(Until.findObject(By.text(java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(text), java.util.regex.Pattern.CASE_INSENSITIVE))), WAIT_MS);
+        assertNotNull(text + " is on screen", found);
+        found.click();
+    }
+
+    /** Changes what the open drawer lists. Its rows are pressed only once they are the new ones. */
+    private void list(String name) {
+        press(name);
+        assertNotNull(name + " are listed", phone.wait(Until.findObject(By.text(name).selected(true)), WAIT_MS));
+        SystemClock.sleep(500);
+    }
+
+    private void pressCross(String description) {
+        UiObject2 found = phone.wait(Until.findObject(By.desc(description)), WAIT_MS);
+        assertNotNull(description + " is on screen", found);
+        found.click();
+    }
+
+    @Test
+    public void tabsBookmarksAndHistoryInTheDrawer() throws Exception {
+        untilOpen();
+        js("window.mark = 'same page'; 0");
+        enter("home/terms");
+        until("location.pathname === '/terms'");
+        inBar("bar_new_tab").click();
+        until("location.pathname === '/new-tab'");
+        enter("home/download");
+        until("location.pathname === '/download'");
+
+        inBar("bar_tabs").click();
+        assertNotNull("both tabs are listed", phone.wait(Until.findObject(By.text("Terms")), WAIT_MS));
+        SystemClock.sleep(1000);
+        picture("drawer-tabs");
+        list("Bookmarks");
+        press("Bookmark this page");
+        assertNotNull("the page is listed", phone.wait(Until.findObject(By.text("Download")), WAIT_MS));
+        picture("drawer-bookmarks");
+        list("Tabs");
+        press("Terms");
+        until("location.pathname === '/terms'");
+        assertEquals("changed tabs without a fresh load", "same page", js("window.mark"));
+
+        // Each tab has a Back of its own.
+        inBar("bar_tabs").click();
+        press("Download");
+        until("location.pathname === '/download'");
+        phone.pressBack();
+        until("location.pathname === '/new-tab'");
+
+        inBar("bar_tabs").click();
+        list("History");
+        picture("drawer-history");
+        press("Terms");
+        until("location.pathname === '/terms'");
+        assertEquals("same page", js("window.mark"));
+
+        // They are all there after a new start.
+        stop();
+        start();
+        waitFor("the tabs are back", () -> "2".equals(inBar("bar_tabs").getText()));
+        assertEquals("/terms", app.tabs.tabs.active.path());
+        untilOpen();
+        inBar("bar_tabs").click();
+        pressCross("Close Terms");
+        waitFor("one tab is left", () -> app.tabs.tabs.all().size() == 1);
+        list("Bookmarks");
+        pressCross("Remove Download from this list");
+        assertNotNull("nothing is left", phone.wait(Until.findObject(By.text("No bookmarks yet.")), WAIT_MS));
+        phone.pressBack();
+    }
+
+    @Test
+    public void anotherTabAsksBeforeItEndsAGame() throws Exception {
+        untilOpen();
+        try {
+            enter("home/roleplay");
+            until("location.pathname === '/roleplay'");
+            inBar("bar_new_tab").click();
+            press("Stay here");
+            SystemClock.sleep(1000);
+            assertEquals(true, js("location.pathname === '/roleplay'"));
+            inBar("bar_new_tab").click();
+            press("Leave");
+            until("location.pathname === '/new-tab'");
+        } finally {
+            // Roleplay made a guest, and home sends a guest on to the Brain.
+            js("localStorage.clear(); 0");
+        }
     }
 
     @Test

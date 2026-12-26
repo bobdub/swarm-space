@@ -2457,6 +2457,11 @@ Before tending: the house kept its treasures in a cupboard that answered to the 
 
 After tending: the treasures are carried across one by one, each held beside its twin, and only then does the new door open. The old cupboard stays full until its owner empties it. Boundary, stated plainly: a folder on another shelf has to be shown the way again, and nobody's own treasures have made the walk yet, only those of an invented gardener.
 
+## December 26, 2026 — Several places to stand, one pair of feet
+Before tending: a visitor with the garden's own gate could stand in one place only, and forgot each path once it was walked. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a visitor can keep several places open, mark the ones they love and find the paths they took, and the book of these stays in their own pocket. Boundary, stated plainly: they are places, not many visitors; a conversation now walks along with its guest, but a game ends when its guest walks off, and asks first.
+
 ## December 27, 2026 — The last page, lifted with a petal
 Before tending: the ship's book ended with a page stuck down, while in her sister garden it had long been turned. This reflection was written during the work, not before it. No field measurement was taken.
 
