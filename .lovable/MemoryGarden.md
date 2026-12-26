@@ -2676,3 +2676,9 @@ After tending: the gate says "one moment" until it knows, and keeps the gardener
 Before tending: a newcomer had to hear the whole story of the garden before planting, and each new leaf made the teller begin again. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: the story is told once, quickly, and an interrupted telling goes on from its last word, whoever tells the rest. Boundary, stated plainly: nobody plants before they have heard it, and nothing is paid for the time spent waiting.
+
+
+## December 27, 2026 — The bird that sang only by the window
+Before tending: the little bird sang for a new word only while somebody stood at the chat window or inside the Brain, so a friend elsewhere in the garden was called and never heard it. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the bird sings for Brain Chat wherever the gardener is walking, once for each word. Boundary, stated plainly: it still waits for the first tap after the gate opens, and it can't reach a gardener whose garden is closed.
