@@ -291,7 +291,7 @@ function PendingGhost({ record, selfId, onBuilt }: {
           position={structure ? [0, 1.7, -(shape?.halfD ?? 0) - 1] : [0, prefab.height + 0.55, 0]}
           center
           distanceFactor={11}
-          zIndexRange={[90, 0]}
+          zIndexRange={[20, 0]}
           style={{ pointerEvents: 'auto', userSelect: 'none' }}
         >
           <div
@@ -314,7 +314,8 @@ function PendingGhost({ record, selfId, onBuilt }: {
             <GameAction
               testId={`build-prompt-${record.id}`}
               label={`Hold to build: ${prefab.label}`}
-              text={`Build ${prefab.label}`}
+              title="Hold to build"
+              text={prefab.label}
               hold={{
                 onPointerDown: (e) => {
                   e.stopPropagation();

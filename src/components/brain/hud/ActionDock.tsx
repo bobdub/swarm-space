@@ -19,18 +19,20 @@ import { cn } from '@/lib/utils';
 export function ActionDock({ chatOver = false }: { chatOver?: boolean }) {
   const steady = useCallback((el: HTMLElement | null) => setDockRow('steady', el), []);
   const prompt = useCallback((el: HTMLElement | null) => setDockRow('prompt', el), []);
-  // The compass keeps the lower left corner. Both rows keep their height, so
-  // run and jump never move when a prompt comes or goes.
-  const row = 'min-h-10 flex-wrap items-center justify-end gap-1';
+  // Both rows keep their height, so run and jump never move when a prompt
+  // comes or goes. Neither wraps, which would push a button up behind the
+  // joystick: with many at once they narrow instead. The upper row passes over
+  // the compass in the lower left corner; the lower one stops beside it.
+  const row = 'h-10 items-center justify-end gap-1';
   return (
     <div
       data-testid="action-dock"
       {...NO_LOOK}
-      className={`pointer-events-none absolute right-4 flex w-max max-w-[calc(100%-6.5rem)] flex-col items-end gap-1 ${chatOver ? 'z-20' : 'z-[70]'}`}
+      className={`pointer-events-none absolute right-4 flex w-max flex-col items-end gap-1 ${chatOver ? 'z-20' : 'z-[70]'}`}
       style={{ bottom: `calc(env(safe-area-inset-bottom, 0px) + ${chatOver ? '1rem' : '2.25rem'})` }}
     >
-      <div ref={steady} data-testid="dock-steady" className={`${row} ${chatOver ? 'hidden' : 'flex'}`} />
-      <div ref={prompt} data-testid="dock-prompt" className={`flex ${row}`} />
+      <div ref={steady} data-testid="dock-steady" className={`${row} max-w-[calc(100vw-2rem)] ${chatOver ? 'hidden' : 'flex'}`} />
+      <div ref={prompt} data-testid="dock-prompt" className={`flex ${row} max-w-[calc(100vw-6.5rem)]`} />
     </div>
   );
 }
@@ -111,8 +113,8 @@ export function GameAction({
       }}
       onContextMenu={(e) => e.preventDefault()}
       className={cn(
-        'pointer-events-auto relative flex h-10 min-w-10 max-w-full shrink-0 touch-none select-none items-center justify-center gap-1 overflow-hidden rounded-full border text-[11px] font-semibold tracking-normal text-foreground [&_span]:tracking-normal',
-        text ? 'px-2.5' : 'w-10',
+        'pointer-events-auto relative flex h-10 min-w-8 max-w-full shrink touch-none select-none items-center justify-center gap-1 overflow-hidden rounded-full border text-[11px] font-semibold tracking-normal text-foreground [&_span]:tracking-normal',
+        text ? 'px-2' : 'w-10',
         alert ? 'border-destructive/60' : 'border-accent/50',
         on ? 'bg-secondary/90' : 'bg-background/80',
         disabled && 'opacity-60',
@@ -123,7 +125,7 @@ export function GameAction({
       {progress !== undefined && !disabled && <span className="shrink-0"><HoldProgressRing value={progress} size={16} /></span>}
       {icon}
       {/* The words stay put while the ring fills: a button that shrank under a held finger could slip out from under it. */}
-      {text && <span className="truncate">{text}</span>}
+      {text && <span className="min-w-0 truncate">{text}</span>}
       {children}
     </button>,
     target,
