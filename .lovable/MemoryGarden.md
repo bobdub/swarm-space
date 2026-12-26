@@ -2541,3 +2541,8 @@ After tending: the small lantern of the Brain, a meeting or a game opens the win
 Before tending: a gardener who liked a letter had to write one back to say so. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: a small mark on the letter is enough, and it can be taken back. Boundary, stated plainly: older benches still read each mark as a short letter of its own.
+
+## December 27, 2026 — The same gate twice
+Before tending: the side gate had been given the front gate's arch but kept a sign of its own. This reflection was written after the work, not before it. No field measurement was taken.
+
+After tending: both gates carry one name and open the same search. Boundary, stated plainly: the side gate still stands under the house's own porch, with the gardener's beds listed below.
