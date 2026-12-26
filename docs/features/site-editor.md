@@ -8,6 +8,7 @@ Part of [Swarm Browser](swarm-browser.md), and it works on the ordinary website 
 - **Publishing** needs an account. A guest who makes one from the editor brings the open draft along.
 - **Address.** It follows the title until you write your own, and is fixed once published.
 - **Another device.** A newer published version replaces a draft only if that draft has no unpublished changes; otherwise you choose.
+- **HotBox Share** lets a coding bot edit the draft for a while: see [HotBox Shares](hotbox-shares.md).
 - **Take down** keeps the page as a draft.
 
 If a page's script never ends, it can hang the tab. The next time that draft opens, its preview starts paused.
