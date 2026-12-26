@@ -96,6 +96,13 @@ scheduleIdle(() => {
     .catch((err) => console.warn('[main] arcade failed', err));
 });
 
+// ── Chat pictures — hand over those this device holds, whatever page is open.
+scheduleIdle(() => {
+  import('./lib/chat/pictures/chatPictures')
+    .then((m) => { m.startChatPictures(); })
+    .catch((err) => console.warn('[main] chat pictures failed', err));
+});
+
 // ── Deployed coins: Share my Chain offers from peers, and the deployer's
 // "Start Mining my coin" session (follows its switch on Wallet > Chain).
 scheduleIdle(() => {
