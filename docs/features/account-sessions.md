@@ -21,6 +21,10 @@ All of them are named with `networkScoped`, so each chain has its own. Only `act
 4. Several accounts and no marker: `AccountChoiceDialog` asks which one. The session store holds them in `choices`.
 5. Storage that can't be read is "not known yet", never "signed out" and never a guest. The app keeps trying.
 
+While the answer isn't known, no screen may look signed out or like a guest: show `RestoringSession`, or say that the account is opening. `useAuth().isLoading` and the session status `unknown` mean exactly that. The restore starts in `main.tsx` before the first render, so a member with a quick entry is known on the first frame.
+
+localStorage has a small limit. When it is full, `writeSessionEntry` drops the spare copy of the chain snapshot so the quick entry still fits. Without the entry every load would have to wait for the database.
+
 ## Guests
 
 A guest and a real account never share a chain's storage. An account that a merge retired doesn't count as real.

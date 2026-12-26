@@ -2,6 +2,7 @@ import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useSession } from "@/hooks/useSession";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { RestoringSession } from "@/components/auth/RestoringSession";
 import { ensureGuestIdentity } from "@/lib/preview/guestMode";
 
 import { isHomelessRedirect } from "@/lib/routing/canonicalHome";
@@ -39,17 +40,7 @@ export function AuthGuard() {
     location.pathname === "/" && peerID.endsWith("-preview");
 
   if (!isReady) {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-4">
-        <div className="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full" />
-        {storageUnavailable && (
-          <p className="max-w-xs text-center text-sm text-muted-foreground">
-            Restoring your session — this device's storage is busy. Close any
-            other tabs of this app and it will continue automatically.
-          </p>
-        )}
-      </div>
-    );
+    return <RestoringSession storageUnavailable={storageUnavailable} />;
   }
 
 
