@@ -104,9 +104,9 @@ function pageTitle(appPath) {
   return name
 }
 
-/** A meeting or a game at a table ends when its page goes elsewhere (useMeetingCall), so its tab keeps a page of its own. */
+/** A Roleplay game ends when its page goes elsewhere, so its tab keeps a page of its own. A meeting's call goes on by itself (MeetingCallHost). */
 function isRoom(appPath) {
-  return /^\/(meetings\/[^/?#]+|roleplay)/.test(appPath)
+  return /^\/roleplay(?![^/?#])/.test(appPath)
 }
 
 /** Links that may be handed to the system: the web, mail and phone, never other programs. */

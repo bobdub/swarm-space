@@ -44,7 +44,7 @@ const pathOf = (url) => toAppUrl(url)?.slice(APP_ORIGIN.length) ?? null
  * The toolbar is the only part with a line to this process; the page has none.
  *
  * Tabs share one running page (see tabs.cjs), because only one can hold the
- * peers. A meeting would end if its page went elsewhere, so while one is open
+ * peers. A Roleplay game would end if its page went elsewhere, so while one is open
  * its tab keeps that page, out of sight, and the other tabs share a second.
  */
 class SwarmWindow {
@@ -147,7 +147,7 @@ class SwarmWindow {
       to ??= this.pages.find((each) => each !== from && !this.isKept(each))
       if (!to) {
         to = this.addPage(tab)
-        this.say('Peers stay with your meeting')
+        this.say('Peers stay with your game')
       }
       to.tab = tab
       this.shown = to
@@ -241,7 +241,7 @@ class SwarmWindow {
     const { response } = await dialog.showMessageBox(this.window, {
       type: 'question',
       message: `Leave "${pageTitle(other.tab.path)}"?`,
-      detail: 'You can be in one meeting or game at a time. Entering this one ends the one in your other tab.',
+      detail: 'You can be in one game at a time. Entering this one ends the one in your other tab.',
       buttons: ['Leave it', 'Stay in it'],
       defaultId: 1,
       cancelId: 1

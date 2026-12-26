@@ -102,7 +102,7 @@ final class BrowserTabs {
         return true;
     }
 
-    /** There is one page, so another tab ends a meeting or a game at a table: only if the member says so. */
+    /** There is one page, so another tab ends a Roleplay game: only if the member says so. */
     private void leaveRoom(Runnable then) {
         if (!Address.isRoom(tabs.active.path())) {
             then.run();

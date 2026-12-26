@@ -1,6 +1,6 @@
 'use strict'
 
-// Run by tabs.test.cjs inside Electron, with a small page that has SWARM's router event and a meeting that ends when its page goes elsewhere.
+// Run by tabs.test.cjs inside Electron, with a small page that has SWARM's router event and a game that ends when its page goes elsewhere.
 
 const fs = require('node:fs')
 const os = require('node:os')
@@ -15,7 +15,7 @@ const { SwarmWindow, connectLibrary } = require('../../src/browserWindow.cjs')
 const { getLibrary } = require('../../src/library.cjs')
 
 const PAGE = `<!doctype html><title>app</title><body>app<script>
-  const room = () => /^\\/(meetings\\/|roleplay)/.test(location.pathname)
+  const room = () => /^\\/roleplay/.test(location.pathname)
   window.call = room()
   addEventListener('swarm:open', (event) => {
     event.preventDefault()
@@ -80,18 +80,18 @@ async function main() {
 
   await tab(1)
   await look()
-  swarm.openTab('/meetings/tea/peer-1')
+  swarm.openTab('/roleplay')
   await look()
   await tab(1)
   await wait(1000)
-  seen.meeting = { pages: swarm.pages.length, calls: await Promise.all(swarm.pages.map((each) => inPage('window.call', each))), ...await look() }
+  seen.game = { pages: swarm.pages.length, calls: await Promise.all(swarm.pages.map((each) => inPage('window.call', each))), ...await look() }
   await tab(2)
-  seen.meetingAgain = { at: (await look()).at, call: await inPage('window.call') }
+  seen.gameAgain = { at: (await look()).at, call: await inPage('window.call') }
   // A second room can't have the peers too: stay in the first, then leave it.
   const answers = [1, 0]
   dialog.showMessageBox = async () => ({ response: answers.shift() })
   const rooms = async () => ({ at: (await look()).at, calls: await Promise.all(swarm.pages.map((each) => inPage('window.call', each))) })
-  swarm.openTab('/roleplay')
+  swarm.openTab('/roleplay?again')
   await wait(1500)
   seen.stayed = await rooms()
   await tab(3)
@@ -102,7 +102,7 @@ async function main() {
   await tab(2)
   await look()
   await press('.tab:nth-child(2) button')
-  seen.meetingClosed = { ...await look(), pages: swarm.pages.length }
+  seen.gameClosed = { ...await look(), pages: swarm.pages.length }
 
   await tab(4)
   await look()

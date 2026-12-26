@@ -82,8 +82,8 @@ test('an address gives a page its name, and says whether it may be kept', () => 
   for (const [page, name] of Object.entries(names)) assert.equal(pageTitle(page), name, page)
   assert.equal(keepable('/posts/1?a=b#key'), '/posts/1?a=b')
   for (const page of ['/new-tab', '/hotbox/peer-1#secret', '/recover?id=1', '/auth', '@evil.example/']) assert.equal(keepable(page), null, page)
-  for (const page of ['/meetings/tea', '/meetings/tea/peer-1', '/roleplay']) assert.equal(isRoom(page), true, page)
-  for (const page of ['/meetings', '/', '/brain']) assert.equal(isRoom(page), false, page)
+  for (const page of ['/roleplay', '/roleplay?a=1']) assert.equal(isRoom(page), true, page)
+  for (const page of ['/meetings/tea/peer-1', '/', '/brain', '/roleplaying']) assert.equal(isRoom(page), false, page)
 })
 
 test('only ordinary links are handed to the system', () => {

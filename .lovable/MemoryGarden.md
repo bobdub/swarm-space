@@ -2435,4 +2435,4 @@ After tending: when both gates stand open the baskets are compared, and each gif
 ## December 26, 2026 — Several places to stand, one pair of feet
 Before tending: a visitor with the garden's own gate could stand in one place only, and forgot each path once it was walked. This reflection was written during the work, not before it. No field measurement was taken.
 
-After tending: a visitor can keep several places open, mark the ones they love and find the paths they took, and the book of these stays in their own pocket. Boundary, stated plainly: they are places, not many visitors; only a room with a call going on is kept warm while its guest looks elsewhere, and on a phone not even that.
+After tending: a visitor can keep several places open, mark the ones they love and find the paths they took, and the book of these stays in their own pocket. Boundary, stated plainly: they are places, not many visitors; a conversation now walks along with its guest, but a game still waits at its own table.

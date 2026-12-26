@@ -16,7 +16,7 @@ An app for Android 9 and later, in `mobile/`, built with
 - The number of tabs opens a drawer with **tabs, bookmarks and history** (`LibraryDrawer.java`), its
   buttons at the end where the bar is. Tabs share the one running page and follow the desktop app's
   rules (`Tabs.java`, kept equal to `desktop/src/tabs.cjs`, with the same cases in both tests). The phone's Back
-  goes back in the tab. There is only one page here, so leaving a meeting or Roleplay game for another tab asks first.
+  goes back in the tab. There is only one page here, so leaving a Roleplay game for another tab asks first; a meeting goes on.
   Everything is kept on the phone only (`Library.java`), by the desktop app's rules.
 - Runs the live site, so ordinary releases need no new `.apk`. When the site can't be
   reached, `Connection.java` and `OfflineCopy.java` answer the same address from a copy

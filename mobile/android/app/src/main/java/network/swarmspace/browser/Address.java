@@ -29,7 +29,7 @@ final class Address {
 
     /** Pages that are not places to come back to, or whose address is an invitation. */
     private static final Pattern NOT_KEPT = Pattern.compile("/(?:new-tab|auth|recover|hotbox)(?:/.*)?");
-    private static final Pattern ROOM = Pattern.compile("/(?:meetings/[^/?#]+|roleplay).*");
+    private static final Pattern ROOM = Pattern.compile("/roleplay(?:[/?#].*)?");
 
     /** What to do with a typed address: open a page of the app, or hand the link to the person's browser. One of the two is null. */
     record Target(String path, Uri external) {}
@@ -131,7 +131,7 @@ final class Address {
         return first.substring(0, 1).toUpperCase(Locale.ROOT) + first.substring(1).replace('-', ' ');
     }
 
-    /** A meeting or a game at a table ends when its page goes elsewhere (useMeetingCall). */
+    /** A Roleplay game ends when its page goes elsewhere. A meeting's call goes on by itself (MeetingCallHost). */
     static boolean isRoom(String appPath) {
         return ROOM.matcher(appPath).matches();
     }

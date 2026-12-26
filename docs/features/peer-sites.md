@@ -61,7 +61,8 @@ the counts on to the others.
 and the ten newest sites this device knows. For somebody signed in or visiting as a guest it also
 finds projects, creator tokens and posts on the device (`newTabSearch.ts`): only posts the home feed
 would show, and never the text of a walled or sensitive one. Words typed there stay out of the
-address, which a reload would send to the web host.
+address, which a reload would send to the web host. Its corner shows the wifi with the number of
+connected peers; a running call's bar floats right below it (`CallBar.tsx`).
 
 `/sites` has the search at the top and Create New Page below it. `/sites?q=<words>` is a search, and so are words typed in the
 browser's address bar that aren't an address.
