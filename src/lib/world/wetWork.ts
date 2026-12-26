@@ -13,7 +13,7 @@
  *
  * Tools an NPC picked up (see npc/npcTools) make the same work go
  * further: an axe fells 2 wood, a knife dresses 2 food from every
- * catch, a bucket carries 2 water. Only the NPC's own stores grow; the
+ * catch, a bucket carries 2 water, a fishing rod lands 2 food. Only the NPC's own stores grow; the
  * labour weight sent to the ledger is unchanged, so payouts stay as they
  * were.
  *
@@ -72,9 +72,11 @@ export function interact(
       emit(npc.id, site, 0.4, 0.2, 1.0);
       return { ok: true, verb: 'drink', gained: { kind: 'water', qty }, ...(bucket ? { usedTool: 'carry' as const } : {}) };
     }
-    deposit(npc.id, 'food', 1);
+    const rod = tools.has('fish');
+    const qty = rod ? 2 : 1;
+    deposit(npc.id, 'food', qty);
     emit(npc.id, site, 0.5, 0.5, 1.2);
-    return { ok: true, verb: 'fish', gained: { kind: 'food', qty: 1 } };
+    return { ok: true, verb: 'fish', gained: { kind: 'food', qty }, ...(rod ? { usedTool: 'fish' as const } : {}) };
   }
 
   if (drive === 'craft') return craft(npc, site, tools);

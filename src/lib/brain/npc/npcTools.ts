@@ -6,7 +6,7 @@
  * wherever on the home island it lies, and picks it up; the pickup is a shared fact (droppedToolsStore), so only
  * one NPC across all peers ends up with it. From then on the NPC carries
  * it and works with it (see wetWork: an axe fells more wood, a knife
- * dresses more game, a bucket carries more water).
+ * dresses more game, a bucket carries more water, a rod lands more fish).
  *
  * When every NPC already owns that kind, nobody wants the tool, so it
  * vanishes one minute after it was dropped — for this device and, through
@@ -35,7 +35,7 @@ import type { Npc } from './npcTypes';
 import { onHomeIsland } from './homeIsland';
 
 /** What a tool is for, as far as village work is concerned. */
-export type NpcToolKind = 'chop' | 'whittle' | 'dig' | 'mine' | 'carry';
+export type NpcToolKind = 'chop' | 'whittle' | 'dig' | 'mine' | 'carry' | 'fish';
 
 /** Inside this distance the NPC is close enough to pick the tool up. */
 export const TOOL_PICKUP_RADIUS_M = 1.2;
@@ -53,15 +53,15 @@ export interface LooseTool {
 
 /**
  * The kind of a holdable tool prefab, or null for anything NPCs leave
- * alone (the Boundary Marker claims land, a Fishing Rod is a player's, the fire pit is built, not
+ * alone (the Boundary Marker claims land, the fire pit is built, not
  * carried, and blocks are not tools).
  */
 export function toolKindOf(prefabId: string): NpcToolKind | null {
   if (prefabId === FIRE_PIT_ID) return null;
   const tool = getToolAny(prefabId);
   if (tool) {
-    // Claiming land and fishing are the players' own work.
-    if (tool.actionKind === 'claim' || tool.actionKind === 'fish') return null;
+    // Claiming land is the players' own work.
+    if (tool.actionKind === 'claim') return null;
     // A forged sickle forages; NPCs carry it home like a bucket.
     if (tool.actionKind === 'gather') return 'carry';
     return tool.actionKind;
