@@ -73,6 +73,7 @@ function fakeMesh(peerId: string, connected: string[] = []): LobbyMesh & { dials
   return {
     dials,
     connected,
+    getSignalingEndpoint: () => ({ id: 'cloud' }),
     getPhase: () => 'online',
     getPeerId: () => peerId,
     getConnectedPeerIds: () => connected,
@@ -201,5 +202,22 @@ describe('lobby beacon', () => {
     expect(leaving.heldSlot()).toBeNull();
     leaving.stop();
     quiet.stop();
+  });
+
+  it('moves its slot along when the mesh changes signaling servers', async () => {
+    const servers = { nearby: new FakeSignaling(), cloud: new FakeSignaling() };
+    let on: keyof typeof servers = 'nearby';
+    const mesh = { ...fakeMesh('peer-mover000001', ['peer-friend00001']), getSignalingEndpoint: () => ({ id: on }) };
+    const lobby = new LobbyBeacon(() => mesh, id => servers[on].make(id), () => 0);
+    lobby.start();
+    await flush();
+    expect(servers.nearby.peers.size).toBe(1);
+    // The mesh is online before and after, so no tick sees it away.
+    on = 'cloud';
+    lobby.tick();
+    await flush();
+    expect(servers.nearby.peers.size).toBe(0);
+    expect(servers.cloud.peers.has(lobbySlotId(lobby.heldSlot()!))).toBe(true);
+    lobby.stop();
   });
 });
