@@ -3,6 +3,7 @@ import {
   getRoomChatMessages, getRoomReactions, mergeRoomChatHistory, onRoomChatMessage, onRoomReactions, sendRoomChatMessage,
   startSignalingBridge, stopSignalingBridge, type RoomChatMessage,
 } from '../../streaming/webrtcSignalingBridge.standalone';
+import { fitsRelay } from '../../p2p/meshRelayPolicy';
 import { MAX_REACTIONS_EACH, readReaction, reactionLine, tallyReactions, type SaidReaction } from '../reactions';
 
 const say = (n: number, userId: string, emoji: string, on = true, target = 'm'): SaidReaction =>
@@ -74,6 +75,18 @@ describe('reactions in a room', () => {
     b.deliver('peer-a', live); // and once more, live
     expect(getRoomChatMessages('room').map((m) => m.text)).toEqual(['line\u0001hello']);
     expect(getRoomReactions('room')).toHaveLength(1);
+  });
+
+  it('answers with packets the relay can carry', () => {
+    const a = start('peer-a');
+    mergeRoomChatHistory('room', Array.from({ length: 400 }, (_, i): RoomChatMessage => ({
+      id: `room:peer-x:${i}:abcdef`, roomId: 'room', senderPeerId: 'peer-0123456789abcdef', senderUserId: `${i}`.padStart(64, 'a'),
+      senderUsername: 'Somebody', ts: i, text: `${crypto.randomUUID()}\u0001${reactionLine({ target: crypto.randomUUID(), emoji: '👍', on: true })}`,
+    })));
+    a.deliver('peer-z', { msgType: 'chat-history-request', from: 'peer-z', to: 'peer-a', roomId: 'room', ts: 1, data: { id: 'q2', have: [] } });
+    const packets = a.sent.filter((p) => p.msgType === 'chat-history');
+    expect(packets.flatMap((p) => p.data.messages ?? [])).toHaveLength(400);
+    for (const payload of packets) expect(fitsRelay(JSON.stringify({ type: 'channel:webrtc-signal', payload, from: 'peer-a' }))).toBe(true);
   });
 
   it('cannot push messages out of the log', () => {

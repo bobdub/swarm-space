@@ -288,9 +288,10 @@ const MAX_CHAT_MESSAGES_PER_ROOM = 200;
 const roomReactions = new Map<string, Map<string, RoomChatMessage>>();
 const roomReactionHandlers = new Set<(roomId: string) => void>();
 const MAX_REACTIONS_PER_ROOM = 600;
-/** Reactions a history request names as already here, and those in one answering packet. */
+/** Reactions a history request names as already here. */
 const MAX_REACTION_IDS_ASKED = 300;
-const REACTIONS_PER_PACKET = 150;
+/** Serialized size of the reactions in one packet: with its envelope it fits the 48 KB relay limit. */
+const REACTION_PACKET_CHARS = 40_000;
 
 // ── Chat history sync ──────────────────────────────────────────────────
 // A peer opening a room's chat asks a few connected peers for the log
@@ -1619,7 +1620,13 @@ function answerChatHistoryRequest(envelope: SignalEnvelope): void {
   );
   const packets = buildChatHistoryPackets(log, have, blocked);
   const news = reactions.filter((m) => !have.has(m.id) && !isBlockedSender(m, blocked));
-  for (let i = 0; i < news.length; i += REACTIONS_PER_PACKET) packets.push(news.slice(i, i + REACTIONS_PER_PACKET));
+  let room = 0;
+  for (const m of news) {
+    const size = JSON.stringify(m).length + 1;
+    if (size > room) { packets.push([]); room = REACTION_PACKET_CHARS; }
+    packets[packets.length - 1]!.push(m);
+    room -= size;
+  }
   const myPeerId = meshRef.getPeerId();
   packets.forEach((messages, index) => {
     historySeq += 1;
