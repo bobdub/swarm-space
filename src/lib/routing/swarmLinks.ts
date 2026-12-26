@@ -11,8 +11,6 @@
 /** Public hosts that serve this same app. The current origin always counts. */
 export const SWARM_APP_HOSTS: readonly string[] = [
   'swarm-space.lovable.app',
-  'swarm-space.network',
-  'www.swarm-space.network',
 ];
 
 /** Paths that look like files (`/whitepaper.pdf`) are served, not routed. */

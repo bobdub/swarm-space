@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { nearbyEndpoint, PEERJS_CLOUD_ENDPOINT, SignalingEndpointRotation, resolveSignalingEndpoints } from '../signalingEndpoints';
+import { loadRendezvousConfig } from '../rendezvousConfig';
 
 describe('signaling endpoints', () => {
   it('defaults to PeerJS Cloud alone', () => {
@@ -60,4 +61,8 @@ describe('the nearby server inside Swarm Browser', () => {
     rotation.goHome();
     expect(rotation.current()).toBe(PEERJS_CLOUD_ENDPOINT);
   });
+});
+
+it('names no beacon of its own, so peers never announce themselves to a stranger’s address', () => {
+  expect(loadRendezvousConfig().beacons).toEqual([]);
 });
