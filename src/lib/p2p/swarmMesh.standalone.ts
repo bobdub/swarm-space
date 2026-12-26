@@ -402,6 +402,15 @@ export function shouldEvictQuietPeer(idleMs: number, thresholdMs: number, linkLi
 const MINING_COLD_THRESHOLD = 45_000; // 3 × MINING_INTERVAL — no blocks = "cold"
 const LIBRARY_RECONNECT_INTERVAL = 30_000;
 const MINING_INTERVAL = 15_000;
+/** A chain transfer that says nothing for this long has stalled: the peer may be asked again. */
+const CHAIN_SYNC_STALL_MS = 30_000;
+/** Ask for blocks from this far below our tip, so a short fork is settled without the whole chain. */
+const CHAIN_SYNC_OVERLAP = 20;
+/** Paced transfers wait while a channel holds this much unsent data, so live traffic keeps moving. */
+const PACED_BUFFER_LIMIT = 1024 * 1024;
+
+/** Blocks collected from a peer's answer so far; `fromIndex` is the height of the first. */
+interface ChainSyncPart { fromIndex: number; blocks: Record<string, unknown>[] }
 /**
  * Library changes are visible immediately; disk writes coalesce outside the join handler.
  */
@@ -596,7 +605,11 @@ export class StandaloneSwarmMesh {
   /** Shared chain: hashes of chain blocks already handled (no re-relay loops). */
   private seenChainBlocks = new Set<string>();
   /** Shared chain: sync pages collected per peer until the last one arrives. */
-  private chainSyncPages = new Map<string, { fromIndex: number; blocks: Record<string, unknown>[] }>();
+  private chainSyncPages = new Map<string, ChainSyncPart>();
+  /** Shared chain: what each open request may pick up from, and when that peer last answered it. */
+  private chainSyncAsked = new Map<string, { conn: unknown; heardAt: number; total: number; again: boolean; resume: ChainSyncPart | null }>();
+  /** Connections we are already sending our chain to: a second request there would queue the whole chain again. */
+  private chainSending = new WeakSet<object>();
   private pendingBlockVotes = new Map<string, {
     blockId: string; height: number; minedAt: number; votes: Map<string, boolean>; totalPeers: number; isHollow: boolean;
     /** The shared-chain block this round produced; only signed endorsements of it confirm the round. */
@@ -3015,7 +3028,7 @@ export class StandaloneSwarmMesh {
         yield;
         mesh.drainPendingAssetQueue();
         yield;
-        try { conn.send(JSON.stringify({ type: networkScoped('chain-sync-request'), from: mesh.peerId, since: getChainMark(rId) })); } catch { /* ignore */ }
+        void mesh.requestChain(rId);
         yield;
         try { conn.send(JSON.stringify({ type: networkScoped('market-sync-request'), from: mesh.peerId })); } catch { /* ignore */ }
         yield;
@@ -4607,6 +4620,7 @@ export class StandaloneSwarmMesh {
     const mesh = this;
     function* send(): Generator<unknown, void, unknown> {
       while (queue.messages.length) {
+        while (mesh.getBufferedAmount(peerId) > PACED_BUFFER_LIMIT) yield;
         const build = queue.messages.shift();
         if (!build) return;
         const packet = build();
@@ -4940,21 +4954,28 @@ export class StandaloneSwarmMesh {
         // compare one response's length with their own chain, so give them
         // the whole chain in a single message, as before.
         const legacy = !('since' in msg);
+        if (this.chainSending.has(conn)) return;
         const pages = planCatchup(blocks, since, legacy ? Infinity : undefined);
         // One page per task: a joiner with no chain mark gets the whole chain,
         // and serializing it all at once stalled this page.
-        this.sendPaced(from, conn, pages.map((page) => () => ({
-          type: networkScoped('chain-sync-response'),
-          // `chain` keeps its name so older peers still read the blocks.
-          chain: page.blocks,
-          fromIndex: page.fromIndex,
-          totalLength: page.totalLength,
-          tip: page.tip,
-          page: page.page,
-          pages: page.pages,
-          full: page.full,
-          from: this.peerId,
-        })));
+        // Serialized in one go: a page is small, and walking it field by field
+        // took over a second each, minutes for the whole chain.
+        this.chainSending.add(conn);
+        this.sendPaced(from, conn, pages.map((page) => () => {
+          if (page.page === page.pages - 1) this.chainSending.delete(conn);
+          return JSON.stringify({
+            type: networkScoped('chain-sync-response'),
+            // `chain` keeps its name so older peers still read the blocks.
+            chain: page.blocks,
+            fromIndex: page.fromIndex,
+            totalLength: page.totalLength,
+            tip: page.tip,
+            page: page.page,
+            pages: page.pages,
+            full: page.full,
+            from: this.peerId,
+          });
+        }));
         const sent = blocks.length - (pages[0]?.fromIndex ?? 0);
         console.log(
           `[SwarmMesh] ⛓️ Sent ${sent} of ${blocks.length} blocks to ${from.slice(0, 16)}… ` +
@@ -4964,13 +4985,83 @@ export class StandaloneSwarmMesh {
     } catch { /* ignore */ }
   }
 
+  /**
+   * Ask a peer for the blocks we lack. One request per peer at a time: every
+   * new block used to ask again, and each answer was the whole chain. A
+   * transfer cut short by a lost connection carries on from its last block,
+   * from whichever peer we ask next. `full` asks for everything.
+   */
+  private async requestChain(peerId: string, full = false): Promise<void> {
+    const conn = this.connections.get(peerId);
+    if (!conn) return;
+    const open = this.chainSyncAsked.get(peerId);
+    if (open && open.conn === conn && (this.chainSyncWork.has(peerId) || now() - open.heardAt < CHAIN_SYNC_STALL_MS) && !full) {
+      open.again = true;
+      return;
+    }
+    const asked = { conn, heardAt: now(), total: 0, again: false, resume: null as ChainSyncPart | null };
+    this.chainSyncAsked.set(peerId, asked);
+    let since: ChainMark | null = null;
+    if (!full) {
+      const { getSwarmChain } = await import('../blockchain/chain');
+      const chain = getSwarmChain();
+      await chain.whenReady();
+      const local = chain.getChain();
+      asked.resume = this.takeUnfinishedSync(local.length);
+      const last = asked.resume?.blocks[asked.resume.blocks.length - 1] as ChainMark | undefined;
+      const mark = getChainMark(peerId);
+      const overlap = local[local.length - 1 - CHAIN_SYNC_OVERLAP];
+      if (last) since = { index: last.index, hash: last.hash };
+      // A tip of theirs that we turned down: ask only for what is newer than it.
+      else if (mark && local[mark.index]?.hash !== mark.hash) since = mark;
+      else if (overlap) since = { index: overlap.index, hash: overlap.hash };
+    }
+    try { conn.send(JSON.stringify({ type: networkScoped('chain-sync-request'), from: this.peerId, since })); } catch { /* ignore */ }
+  }
+
+  /** The longest transfer a lost connection left behind, if it reaches past our own chain. */
+  private takeUnfinishedSync(localLength: number): ChainSyncPart | null {
+    let best: string | null = null;
+    const reach = (part: ChainSyncPart) => part.fromIndex + part.blocks.length;
+    for (const [peerId, part] of this.chainSyncPages) {
+      const asked = this.chainSyncAsked.get(peerId);
+      const live = asked && asked.conn === this.connections.get(peerId) && now() - asked.heardAt < CHAIN_SYNC_STALL_MS;
+      if (live && part.blocks.length > 0 && asked.total > 0) continue;
+      if (reach(part) <= localLength) { this.chainSyncPages.delete(peerId); continue; }
+      if (!best || reach(part) > reach(this.chainSyncPages.get(best)!)) best = peerId;
+    }
+    if (!best) return null;
+    const part = this.chainSyncPages.get(best)!;
+    this.chainSyncPages.delete(best);
+    return part;
+  }
+
+  /** How far the furthest chain transfer has come, for the mining screens. Null when none is running. */
+  getChainSyncProgress(): { have: number; total: number } | null {
+    let best: { have: number; total: number } | null = null;
+    for (const [peerId, part] of this.chainSyncPages) {
+      const total = this.chainSyncAsked.get(peerId)?.total ?? 0;
+      const have = part.fromIndex + part.blocks.length;
+      if (total > 0 && (!best || have > best.have)) best = { have, total };
+    }
+    return best;
+  }
+
   private chainSyncWork = new Map<string, Promise<void>>();
 
   private handleChainSyncResponse(from: string, msg: Record<string, unknown>): void {
     const previous = this.chainSyncWork.get(from) ?? Promise.resolve();
     const next = previous.then(() => this.processChainSyncResponse(from, msg)).catch(() => {});
     this.chainSyncWork.set(from, next);
-    void next.finally(() => { if (this.chainSyncWork.get(from) === next) this.chainSyncWork.delete(from); });
+    void next.finally(() => {
+      if (this.chainSyncWork.get(from) === next) this.chainSyncWork.delete(from);
+      const asked = this.chainSyncAsked.get(from);
+      const last = typeof msg.pages !== 'number' || (typeof msg.page === 'number' && msg.page >= msg.pages - 1);
+      if (!asked || !last || this.chainSyncWork.has(from)) return;
+      this.chainSyncAsked.delete(from);
+      // Blocks landed while this was on its way: fetch just those.
+      if (asked.again) void this.requestChain(from);
+    });
   }
 
   private async processChainSyncResponse(_from: string, msg: Record<string, unknown>): Promise<void> {
@@ -4994,20 +5085,32 @@ export class StandaloneSwarmMesh {
         // fork choice once the last one is in. Nothing in a page touches our
         // ledger or markets before the assembled chain has passed validation.
         const fromIndex = typeof msg.fromIndex === 'number' ? msg.fromIndex : 0;
+        const asked = this.chainSyncAsked.get(_from);
+        if (asked) { asked.heardAt = now(); asked.total = totalLength; }
         if (page === 0 || !this.chainSyncPages.has(_from)) {
-          this.chainSyncPages.set(_from, { fromIndex, blocks: [] });
+          const resume = asked?.resume;
+          const last = resume?.blocks[resume.blocks.length - 1];
+          const first = receivedChain[0] as { previousHash?: unknown } | undefined;
+          const resumed = !!resume && page === 0 && fromIndex === resume.fromIndex + resume.blocks.length
+            && (!first || first.previousHash === last?.hash);
+          this.chainSyncPages.set(_from, resumed ? resume! : { fromIndex, blocks: [] });
+          if (asked && !resumed) asked.resume = null;
         }
         const pendingPage = this.chainSyncPages.get(_from);
         if (!pendingPage) return;
-        await runCooperatively((function* () {
-          for (const block of receivedChain as Record<string, unknown>[]) { pendingPage.blocks.push(block); yield; }
-        })());
+        pendingPage.blocks.push(...receivedChain as Record<string, unknown>[]);
         if (!isLastPage) return;
         const collected = this.chainSyncPages.get(_from);
         this.chainSyncPages.delete(_from);
         const outcome = collected && collected.blocks.length > 0
           ? await this.adoptFromSync(_from, collected.fromIndex, collected.blocks)
           : 'kept';
+        // Part of it came from an earlier transfer and didn't hold up: start clean.
+        if (outcome === 'refused' && asked?.resume) {
+          asked.resume = null;
+          void this.requestChain(_from, true);
+          return;
+        }
         // Remember their tip only once we've taken in everything up to it,
         // so next time they send just what's newer.
         if (harvest && outcome !== 'refused') saveChainMark(_from, msg.tip as ChainMark | undefined);
@@ -5036,8 +5139,7 @@ export class StandaloneSwarmMesh {
         const attachAt = local[fromIndex - 1];
         const first = blocks[0] as unknown as SwarmBlockShape | undefined;
         if (!attachAt || !first || first.previousHash !== attachAt.hash) {
-          const conn = this.connections.get(from);
-          try { conn?.send(JSON.stringify({ type: networkScoped('chain-sync-request'), from: this.peerId, since: null })); } catch { /* ignore */ }
+          void this.requestChain(from, true);
           return 'refused';
         }
         candidate = [...(local.slice(0, fromIndex) as unknown as SwarmBlockShape[]), ...(blocks as unknown as SwarmBlockShape[])];
@@ -5154,8 +5256,7 @@ export class StandaloneSwarmMesh {
         if (block.index > chain.getLatestBlock().index) {
           this.unendorsedBlocks.add(block.hash);
           if (this.unendorsedBlocks.size > 50) this.unendorsedBlocks.delete(this.unendorsedBlocks.values().next().value!);
-          const conn = this.connections.get(from);
-          try { conn?.send(JSON.stringify({ type: networkScoped('chain-sync-request'), from: this.peerId, since: getChainMark(from) })); } catch { /* ignore */ }
+          void this.requestChain(from);
         }
       } catch (err) {
         console.warn('[SwarmMesh] ⛓️ Peer block failed:', err);

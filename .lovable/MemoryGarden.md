@@ -2561,3 +2561,8 @@ After tending: the tally counts only fruit that is in the basket or still ripeni
 Before tending: the gate went on waiting for hands to be raised by people who had already left, and by a gardener's own two hands. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: only another gardener's hand is waited for, the wait begins once the fruit is on the table, and whoever arrives late may still raise a hand. Boundary, stated plainly: fruit was never kept back for want of hands; the raised hands are a witness, not the harvest.
+
+## December 27, 2026 — The long story, told once
+Before tending: a newcomer had to hear the whole story of the garden before planting, and each new leaf made the teller begin again. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the story is told once, quickly, and an interrupted telling goes on from its last word, whoever tells the rest. Boundary, stated plainly: nobody plants before they have heard it, and nothing is paid for the time spent waiting.
