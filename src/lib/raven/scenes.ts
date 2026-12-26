@@ -5,8 +5,6 @@
  * voyage and a thing the player looked at. The ship log and the 3D cabin both
  * call these, so a tick in either place produces the same scene.
  */
-import { asset } from "./asset"
-import { TREASURES } from "./treasures"
 import {
   COURSES,
   COURSE_EPILOGUE,
@@ -29,7 +27,7 @@ import { progress } from "./rewards"
 import { PACE, PACE_RISE_LINES, paceLine, paceOn, paceRoseSinceLastJob } from "./pace"
 import { CHAPTERS, finaleLines, openingLines, progressText } from "./chapters"
 import { catalogueQuest } from "./questCatalogue"
-import { CHEST, LAST_PAGE } from "./rooms"
+import { CHEST } from "./rooms"
 import { FORMING_LINES, constellations, huntHint, namedLine } from "./constellations"
 import { COMPANY_DONE, COMPANY_GOAL, COMPANY_LABEL } from "./company"
 import { crewmateName } from "./lights"
@@ -60,13 +58,13 @@ export interface SceneArt {
 }
 
 export const SCENE_ART = {
-  boarding: { src: asset("/raven/scenes/boarding-ramp.webp"), alt: "The Raven landed at night, her boarding ramp down, with Mike, Bob the Green Cat and Captain Otto beneath the hooked prow." },
-  milestone: { src: asset("/raven/scenes/bridge-crew.webp"), alt: "Mike, Bob the Green Cat and Captain Otto at the controls of The Raven under amber stars." },
-  tavern: { src: asset("/raven/scenes/tavern-hearth.webp"), alt: "Inside The Green Cat & Red Dragon: timber tables, a stone hearth with a roaring fire and a dragon skull above it." },
-  flower: { src: asset("/raven/scenes/flower-song.webp"), alt: "Dan, the masked bee shaman with monarch wings, dancing in a field of roses under a flowering tree." },
-  token: { src: asset("/raven/ship/mtcg.webp"), video: asset("/raven/ship/mtcg.mp4"), alt: "The Raven sailing through space with a glowing MTCG token emblem on her hull." },
-  morning: { src: asset("/raven/ship/vortex-flight.webp"), video: asset("/raven/ship/vortex-flight.mp4"), alt: "The Raven flying out of a swirling golden and violet vortex among drifting rocks." },
-  homecoming: { src: asset("/raven/ship/cruise.webp"), video: asset("/raven/ship/cruise.mp4"), alt: "The Raven cruising quietly through a field of stars, her windows lit amber." },
+  boarding: { src: "/raven/scenes/boarding-ramp.webp", alt: "The Raven landed at night, her boarding ramp down, with Mike, Bob the Green Cat and Captain Otto beneath the hooked prow." },
+  milestone: { src: "/raven/scenes/bridge-crew.webp", alt: "Mike, Bob the Green Cat and Captain Otto at the controls of The Raven under amber stars." },
+  tavern: { src: "/raven/scenes/tavern-hearth.webp", alt: "Inside The Green Cat & Red Dragon: timber tables, a stone hearth with a roaring fire and a dragon skull above it." },
+  flower: { src: "/raven/scenes/flower-song.webp", alt: "Dan, the masked bee shaman with monarch wings, dancing in a field of roses under a flowering tree." },
+  token: { src: "/raven/ship/mtcg.webp", video: "/raven/ship/mtcg.mp4", alt: "The Raven sailing through space with a glowing MTCG token emblem on her hull." },
+  morning: { src: "/raven/ship/vortex-flight.webp", video: "/raven/ship/vortex-flight.mp4", alt: "The Raven flying out of a swirling golden and violet vortex among drifting rocks." },
+  homecoming: { src: "/raven/ship/cruise.webp", video: "/raven/ship/cruise.mp4", alt: "The Raven cruising quietly through a field of stars, her windows lit amber." },
 } satisfies Record<string, SceneArt>
 
 /** Voyage 2: the scene when a chapter opens, the morning after the course is chosen. */
@@ -83,11 +81,8 @@ const timesDone = (v: Voyage, goal: GoalId) => v.completed.filter((c) => c.goal 
  * The scene for whatever changed between `before` and `after`: a finished
  * goal or step, a milestone, a course. Null when nothing visible changed
  * (a reorder, an edit, a new rank, a double tap).
- *
- * `standalone` is for the self-care app: the same stars and stories, with
- * treasures instead of practice tokens and no mention of Swarm Space.
  */
-export function responseFor(before: Voyage, after: Voyage, prefs: CrewPrefs = DEFAULT_PREFS, standalone = false): Scene | null {
+export function responseFor(before: Voyage, after: Voyage, prefs: CrewPrefs = DEFAULT_PREFS): Scene | null {
   if (before === after) return null
   const newStars = after.stars.filter((s) => !before.stars.some((b) => b.source === s.source))
   const newDone = after.completed.filter((c) => !before.completed.some((b) => b.occurrence === c.occurrence))
@@ -140,10 +135,8 @@ export function responseFor(before: Voyage, after: Voyage, prefs: CrewPrefs = DE
   if (reached) {
     const n = progress(after).milestones
     lines.push(...speak(MILESTONE_LINES, prefs))
-    const treasure = standalone ? TREASURES[n - 1] : undefined
-    if (treasure) lines.push(...speak([treasure.found], prefs))
-    if (!standalone) lines.push(...speak(n === 1 ? FIRST_REWARD_LINES : LATER_REWARD_LINES[(n - 2) % LATER_REWARD_LINES.length], prefs))
-    results.push(standalone ? `A Silver Star joins the chart.${treasure ? ` With it comes a treasure for your shelf: ${treasure.name.charAt(0).toLowerCase()}${treasure.name.slice(1)}.` : ""}` : "A Silver Star joins the chart. Practice reward · 1 demo token · no value.")
+    lines.push(...speak(n === 1 ? FIRST_REWARD_LINES : LATER_REWARD_LINES[(n - 2) % LATER_REWARD_LINES.length], prefs))
+    results.push("A Silver Star joins the chart. Practice reward · 1 demo token · no value.")
     if (after.course === null) lines.push(...speak(COURSE_OFFER, prefs))
   }
 
@@ -159,8 +152,8 @@ export function responseFor(before: Voyage, after: Voyage, prefs: CrewPrefs = DE
   const named = sky.find((c) => c.name && before.sky?.some((b) => b.until === c.until && !b.name))
   if (named) {
     title = named.title
-    lines.push(...speak([namedLine(named.title), ...named.told.story, ...(standalone ? [] : [huntHint(named).line])], prefs))
-    results.push(`${named.title} is in your sky.${standalone ? "" : ` Its hint for the star hunt in Swarm Space: look for ${huntHint(named).figure}.`}`)
+    lines.push(...speak([namedLine(named.title), ...named.told.story, huntHint(named).line], prefs))
+    results.push(`${named.title} is in your sky. Its hint for the star hunt in Swarm Space: look for ${huntHint(named).figure}.`)
   }
   const lit = after.sky?.find((e) => e.light && before.sky?.some((b) => b.until === e.until && !b.light))
   if (lit?.light) {
@@ -226,16 +219,9 @@ export function responseFor(before: Voyage, after: Voyage, prefs: CrewPrefs = DE
     chapterArt = CHEST_ART.open
   }
 
-  if (after.lastPage && !before.lastPage) {
-    title = LAST_PAGE.title
-    lines.push(...speak(LAST_PAGE.lines, prefs))
-    results.push(LAST_PAGE.result)
-    chapterArt = SCENE_ART.milestone
-  }
-
   if (!title && !results.length) return null
   // The first practice token gets the MTCG flight; later Silver Stars keep the bridge crew.
-  const firstToken = !standalone && reached && progress(after).milestones === 1
+  const firstToken = reached && progress(after).milestones === 1
   const art = chapterArt ?? (after.course && !before.course ? SCENE_ART[after.course] : undefined) ?? (firstToken ? SCENE_ART.token : reached ? SCENE_ART.milestone : undefined)
   return {
     title: title || "Ship’s log",
