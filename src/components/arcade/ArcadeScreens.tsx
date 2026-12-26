@@ -17,7 +17,7 @@ interface ArcadeScreensProps {
   /** What is open: '' for every game, `add`, one of the house's games, or a game's address. */
   at: string;
   onGo: (at: string) => void;
-  /** Start the game at once: for whoever walked up to its cabinet. */
+  /** Start the game at once: for whoever walked up to its cabinet. The house's machines wait for a coin. */
   playNow?: boolean;
 }
 
@@ -25,7 +25,7 @@ interface ArcadeScreensProps {
 export function ArcadeScreens({ at, onGo, playNow }: ArcadeScreensProps) {
   const house = houseGame(at);
   if (at === ADD_GAME) return <GameForm onDone={onGo} onCancel={() => onGo('')} />;
-  if (house) return <HouseDetails key={at} game={house} playNow={playNow} onBack={() => onGo('')} />;
+  if (house) return <HouseDetails key={at} game={house} onBack={() => onGo('')} />;
   if (at) return <GameDetails key={at} address={at} playNow={playNow} onBack={() => onGo('')} />;
   return <AllGames onGo={onGo} />;
 }
@@ -77,7 +77,7 @@ function AllGames({ onGo }: { onGo: (at: string) => void }) {
       {mine.length > 0 && <Shelf heading="Your games">{mine.map((game) => <GameCard key={game.address} game={game} onGo={onGo} />)}</Shelf>}
       <Shelf heading="All games">
         {HOUSE_GAMES.filter((g) => has(query, g.title, g.blurb)).map((game) => (
-          <Card key={game.id} title={game.title} by="The house" price="Free" cover={game.cover} onOpen={() => onGo(game.id)} />
+          <Card key={game.id} title={game.title} by="The house" price="1 coin a game" cover={game.cover} onOpen={() => onGo(game.id)} />
         ))}
         {others.map((game) => <GameCard key={game.address} game={game} onGo={onGo} owned={bought.some((copy) => copy.address === game.address)} />)}
       </Shelf>

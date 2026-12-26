@@ -12,7 +12,6 @@ describe('resolveSwarmPath', () => {
   it('maps same-origin and known SWARM hosts to in-app paths', () => {
     expect(resolveSwarmPath(`${ORIGIN}/posts/abc`, ORIGIN)).toBe('/posts/abc');
     expect(resolveSwarmPath('https://swarm-space.lovable.app/u/bob', ORIGIN)).toBe('/u/bob');
-    expect(resolveSwarmPath('https://swarm-space.network/projects/p1/hub', ORIGIN)).toBe('/projects/p1/hub');
   });
 
   it('rejects external, non-http, file and same-page links', () => {

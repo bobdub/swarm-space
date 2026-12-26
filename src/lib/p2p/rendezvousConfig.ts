@@ -20,22 +20,8 @@ export interface RendezvousMeshConfig {
 
 const DEFAULT_CONFIG: RendezvousMeshConfig = {
   community: 'mainnet',
-  beacons: [
-    {
-      url: 'https://beacon1.swarm-space.network',
-      community: 'mainnet',
-      timeoutMs: 8000,
-      retryLimit: 2,
-      retryBackoffMs: 1000,
-    },
-    {
-      url: 'https://beacon2.swarm-space.network',
-      community: 'mainnet',
-      timeoutMs: 8000,
-      retryLimit: 2,
-      retryBackoffMs: 1000,
-    }
-  ],
+  // None is run today. Only name a server whose address we own: peers announce themselves to it.
+  beacons: [],
   capsules: [],
   trustedTicketPublicKeys: [],
   trustedCapsulePublicKeys: [],

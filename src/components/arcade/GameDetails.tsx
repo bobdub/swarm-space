@@ -16,6 +16,7 @@ import { loadOrCreateNodeId } from '@/lib/p2p/nodeIdentity';
 import { canUseMemberFeatures, guestSignupHref } from '@/lib/preview/guestAccess';
 import { isPinned } from '@/lib/sites/siteStore';
 import { loadSite } from '@/lib/sites/siteSync';
+import { CoinGame } from './CoinGame';
 import { Cover } from './Cover';
 import { GameForm } from './GameForm';
 import { GamePlayer, PagePlayer } from './GamePlayer';
@@ -60,25 +61,11 @@ const PlayButton = ({ onPlay, children = 'Play' }: { onPlay: () => void; childre
   <Button type="button" className="gap-1" onClick={onPlay}><Play className="h-4 w-4" aria-hidden />{children}</Button>
 );
 
-export function HouseDetails({ game, playNow = false, onBack }: { game: HouseGame; playNow?: boolean; onBack: () => void }) {
-  const [playing, setPlaying] = useState(playNow);
-  const [html, setHtml] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (!playing || html) return;
-    let live = true;
-    setFailed(false);
-    game.load().then((next) => { if (live) setHtml(next); }, () => { if (live) { setFailed(true); setPlaying(false); } });
-    return () => { live = false; };
-  }, [playing, html, game]);
-  return (
-    <Layout title={game.title} by="The house" price="Free" blurb={game.blurb} cover={game.cover} onBack={onBack}>
-      <PlayButton onPlay={() => setPlaying(true)} />
-      {failed && <p role="alert" className="text-sm text-destructive">The game could not be loaded. Check your connection and try again.</p>}
-      {playing && <GamePlayer title={game.title} html={html} onClose={() => setPlaying(false)} />}
-    </Layout>
-  );
-}
+export const HouseDetails = ({ game, onBack }: { game: HouseGame; onBack: () => void }) => (
+  <Layout title={game.title} by="The house" price="1 coin a game" blurb={game.blurb} cover={game.cover} onBack={onBack}>
+    <CoinGame game={game} />
+  </Layout>
+);
 
 export function GameDetails({ address, playNow, onBack }: { address: string; playNow?: boolean; onBack: () => void }) {
   const { user } = useAuth();

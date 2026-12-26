@@ -4,6 +4,10 @@ The standalone app owns the portable voyage rules, its own ship log, shared char
 
 The explicit file manifest at `scripts/raven-sync.manifest.json` records the last imported **full upstream SHA**. No glob can silently import a newly added file. The script compares each reviewed file against that exact baseline, confirms the proposed target descends from it, and stops before writing anything on divergence, unclassified upstream or host paths, deletions, unsupported file modes, new imports outside the portable boundary, or changed upstream dependency declarations. It reapplies the two small edits Swarm's compiler settings need (`SaveError.cause`, and a type in `CompanyPanel.tsx`) and requires a fresh review if either stops matching. The ship directories, RavenLayer, feature flag and local licence cannot be added to the shared manifest.
 
+## The self-care app stays out
+
+Since 24 December 2026 The Raven's main branch has been turning into a self-care app: check-ins, the Sick Bay, friends, a practice wallet and an adults-only question. bobdub decided on 27 December 2026 that the app is a place for ideas and is not part of Swarm Space's main code. So the pin stays at `9c7df7d`, from before the app. Do not move the pin past it, or import those files, unless bobdub asks. A story or picture wanted from there goes into the ship's own files, as the ending of the second voyage did (`ship/shipStory.ts`).
+
 ## Local review
 
 Clone both public repositories and fetch the latest upstream main. Use an isolated clean Swarm branch, and replace TARGET with the full upstream commit:
@@ -24,14 +28,6 @@ Default is dry-run; `--apply` changes only the isolated branch's working files a
 A new upstream stand-in transport is **not** a real Swarm counterpart. Voyage 3 company should remain hidden unless the Swarm-native host supplies its own opt-in CompanyControls and a reviewed, validated CompanyLink. The simulated local adapter may be copied with the portable code for its unit tests, but the live Swarm RavenLayer must not instantiate it. Goals remain private and rewards simulated.
 
 Before a draft graduates to review, run `node --test scripts/__tests__/raven-sync.test.mjs`, the configured typechecks, build and both-timezone test suites from PR checks. Smoke-test boarding, flight and the private ship log without replacing or resetting an existing player's save; exercise a fictional test member only. New shared code does not authorize enabling features in the Swarm host, actual rewards, account migration or live deployment.
-
-## One piece at a time
-
-The target need not be the newest commit: any commit on upstream main after the pin will do, so a long gap can be crossed in pieces that each make sense alone. The pieces so far:
-
-- **To `0d98ae4` (24 December 2026):** the end of the second voyage, the crew's trails, new pictures of the crew, and the check-ins, Sick Bay and written chat of the self-care app. Swarm shows the new ending and pictures. The app's pages come along as shared code but nothing in Swarm opens them.
-
-Next upstream is the choice of paths (`4e0f176`), which brings the adults-only question, and then the practice wallet (`2889983`). Ask bobdub before taking either.
 
 ## Automatic proposals, not automatic releases
 

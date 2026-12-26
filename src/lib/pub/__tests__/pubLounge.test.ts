@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { confineToLounge, loungeCameraReach, LOUNGE, LOUNGE_FLOOR, loungeDeck, loungeHeight, STAIRS, stairHeight } from '@/lib/pub/pubLounge';
-import { ARCADE, ARCADE_CABINETS, ARCADE_DESK, arcadeSlot, arcadeTableId, DOORWAY } from '@/lib/pub/pubArcade';
+import { ARCADE, ARCADE_CABINETS, ARCADE_DESK, ARCADE_TAG, arcadeSlot, arcadeTableId, DOORWAY, houseInSlot } from '@/lib/pub/pubArcade';
+import { findBarInteractionByTag } from '@/lib/world/barInteractions';
 import { DECK_STEP_UP } from '@/lib/brain/sea/deckSupport';
 import { barTableForStool, isBarStoolTable, isLoungeSeat, loungeSeatTableId } from '@/lib/pub/barStools';
 import { EARTH_RADIUS, getEarthLocalSiteFrame } from '@/lib/brain/earth';
@@ -91,8 +92,10 @@ describe('the lounge upstairs', () => {
 
   it('lets you reach the front of every cabinet and the desk, and never walk through one', () => {
     const middle = { r: -6, f: 0, feet: LOUNGE_FLOOR };
-    for (const spot of [...ARCADE_CABINETS, ARCADE_DESK]) {
-      const front = { r: spot.r - Math.sin(spot.yaw), f: spot.f + Math.cos(spot.yaw) };
+    for (const [slot, spot] of [...ARCADE_CABINETS, ARCADE_DESK].entries()) {
+      const out = houseInSlot(slot)?.machine === 'pinball' ? 1.2 : 1;
+      expect(out).toBeLessThan(findBarInteractionByTag(ARCADE_TAG)!.radiusM);
+      const front = { r: spot.r - Math.sin(spot.yaw) * out, f: spot.f + Math.cos(spot.yaw) * out };
       expect(confineToLounge(front.r, front.f, LOUNGE_FLOOR, R)).toBeNull();
       expect(confineToLounge(spot.r, spot.f, LOUNGE_FLOOR, R)).not.toBeNull();
       const steps = Math.ceil(Math.hypot(front.r - middle.r, front.f - middle.f) / 0.05);
