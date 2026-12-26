@@ -2426,3 +2426,8 @@ After tending: the small gate has the same signpost as the large one, and each v
 Before tending: meadow flowers and mushrooms stood on the bed of the pond as if nobody had told them it was wet, and the bees shared too few blooms. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: cattails stand in the shallows, lilies lie open on the deep water and ribbons sway beneath, still the same plants by descent. More flowers grow near the trees where the hives hang. Boundary, stated plainly: the new flowers feed the eye and the bees' daily flight, not the reckoning of which colonies live.
+
+## December 26, 2026 — One basket, carried by two hands
+Before tending: a caretaker came by two gates and found two different baskets, one full and one nearly empty, though both carried their name. The same coins could be paid out at each gate. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: when both gates stand open the baskets are compared, and each gift is counted once. What was paid twice is remembered and made up from the next gift. Boundary, stated plainly: the gates must be open together, and someone who keeps them apart on purpose can still pay the same coin at each. Much else, such as notes, friends and private rooms, still waits at the gate where it was left.

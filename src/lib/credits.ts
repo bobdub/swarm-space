@@ -71,13 +71,13 @@ async function drainAllPendingCreditsBestEffort(): Promise<void> {
  * automatically on mesh-online transition; safe to call manually.
  */
 export async function drainPendingCredits(userId: string): Promise<void> {
-  const balance = await getCreditBalanceRecord(userId);
-  const pending = balance.pendingDelta ?? 0;
+  let pending = 0;
+  await changeCreditBalance(userId, (balance) => {
+    pending = balance.pendingDelta ?? 0;
+    balance.pendingDelta = 0;
+    addToBalance(balance, pending);
+  });
   if (pending === 0) return;
-  balance.balance = Math.max(0, balance.balance + pending);
-  balance.pendingDelta = 0;
-  balance.lastUpdated = new Date().toISOString();
-  await put("creditBalances", balance);
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent('credits:transaction', {
       detail: { userId, drained: pending },
@@ -304,17 +304,14 @@ export async function deductCredits(
   amount: number, 
   reason: string
 ): Promise<void> {
-  const balance = await getCreditBalanceRecord(userId);
-  
-  if (balance.balance < amount) {
-    throw new Error(`Insufficient credits. Required: ${amount}, Available: ${balance.balance}`);
-  }
-
-  balance.balance -= amount;
-  balance.totalSpent += amount;
-  balance.lastUpdated = new Date().toISOString();
-
-  await put("creditBalances", balance);
+  await changeCreditBalance(userId, (balance) => {
+    const available = spendableCredits(balance);
+    if (available < amount) {
+      throw new Error(`Insufficient credits. Required: ${amount}, Available: ${available}`);
+    }
+    addToBalance(balance, -amount);
+    balance.totalSpent += amount;
+  });
 
   const transaction: CreditTransaction = {
     id: `txn-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
@@ -335,11 +332,49 @@ export async function deductCredits(
 export async function getCreditBalance(userId: string): Promise<number> {
   const balance = await get<CreditBalance>("creditBalances", userId);
   if (balance?.balance != null) {
-    return balance.balance;
+    return spendableCredits(balance);
   }
 
   const user = await get<User>("users", userId);
   return user?.credits ?? 0;
+}
+
+/** What can be spent now: Credits on their way in don't count yet, any on their way out do. */
+function spendableCredits(balance: CreditBalance): number {
+  return Math.max(0, balance.balance + Math.min(0, balance.pendingDelta ?? 0));
+}
+
+/** Move a balance. Below zero is kept as `owed`, never forgiven. */
+export function addToBalance(balance: CreditBalance, delta: number): void {
+  const total = balance.balance - (balance.owed ?? 0) + delta;
+  balance.balance = Math.max(0, total);
+  if (total < 0) balance.owed = -total;
+  else delete balance.owed;
+}
+
+let creditChanges: Promise<unknown> = Promise.resolve();
+
+/**
+ * Run `work` alone, in every tab: a balance is read, changed and written in
+ * separate steps, and two at once would lose one. Not to be nested.
+ */
+export function withCreditLock<T>(userId: string, work: () => Promise<T>): Promise<T> {
+  const run = creditChanges.then(() => (typeof navigator !== "undefined" && navigator.locks
+    ? navigator.locks.request(`credits:balance:${userId}`, work) as Promise<T>
+    : work()));
+  creditChanges = run.catch(() => undefined);
+  return run;
+}
+
+/** Change a balance under the lock. `change` may throw to leave it as it was. */
+export function changeCreditBalance(userId: string, change: (balance: CreditBalance) => void): Promise<CreditBalance> {
+  return withCreditLock(userId, async () => {
+    const balance = { ...await getCreditBalanceRecord(userId) };
+    change(balance);
+    balance.lastUpdated = networkIso();
+    await put("creditBalances", balance);
+    return balance;
+  });
 }
 
 /**
@@ -369,33 +404,76 @@ async function updateBalance(
   delta: number,
   type: "earned" | "spent" | "burned"
 ): Promise<void> {
-  const balance = await getCreditBalanceRecord(userId);
+  const balance = await changeCreditBalance(userId, (record) => moveBalance(record, delta, type));
+  await showBalanceOnUser(balance);
+}
 
+/** Is this entry already in `userId`'s balance in this browser? */
+export function isCountedFor(transaction: CreditTransaction, userId: string): boolean {
+  return !transaction.countedFor || transaction.countedFor.includes(userId);
+}
+
+/**
+ * Store an entry as counted for `userId`; false when it already was. The caller
+ * holds that account's lock and moves its balance.
+ */
+export async function countEntry(userId: string, transaction: CreditTransaction): Promise<boolean> {
+  const held = await get<CreditTransaction>("creditTransactions", transaction.id);
+  if (held && isCountedFor(held, userId)) return false;
+  await put("creditTransactions", { ...transaction, countedFor: [...(held?.countedFor ?? []), userId] });
+  return true;
+}
+
+/**
+ * Record an entry and move `userId`'s balance by `delta` in one go, unless the
+ * entry is already there: for entries whose id every device of the account
+ * would give them, which another device may be bringing at this very moment.
+ * Returns whether it was recorded now. `paid` looks for it under another id.
+ */
+async function recordOnce(
+  userId: string,
+  transaction: CreditTransaction,
+  delta: number,
+  type: "earned" | "spent",
+  paid?: () => Promise<boolean>,
+): Promise<boolean> {
+  const balance = await withCreditLock(userId, async () => {
+    if (await paid?.() || !await countEntry(userId, transaction)) return null;
+    const record = { ...await getCreditBalanceRecord(userId) };
+    moveBalance(record, delta, type);
+    record.lastUpdated = networkIso();
+    await put("creditBalances", record);
+    return record;
+  });
+  if (!balance) return false;
+  await showBalanceOnUser(balance);
+  return true;
+}
+
+function moveBalance(record: CreditBalance, delta: number, type: "earned" | "spent" | "burned"): void {
   // Phase C — mesh-gated commit:
   // Lifetime totals (earned/spent/burned) always update so audit trails
-  // stay correct. The visible `balance`, however, only moves when the
-  // mesh has confirmed we're online; otherwise the delta is staged in
-  // `pendingDelta` and drained on the next online transition.
+  // stay correct. Credits coming in wait in `pendingDelta` until the mesh
+  // has confirmed we're online. Credits going out leave at once: left
+  // waiting, the same ones could be spent again and again.
   if (type === "earned") {
-    balance.totalEarned += delta;
+    record.totalEarned += delta;
   } else if (type === "spent") {
-    balance.totalSpent += Math.abs(delta);
+    record.totalSpent += Math.abs(delta);
   } else if (type === "burned") {
-    balance.totalBurned += Math.abs(delta);
+    record.totalBurned += Math.abs(delta);
   }
 
-  if (isMeshOnline()) {
-    balance.balance = Math.max(0, balance.balance + delta);
-  } else {
-    balance.pendingDelta = (balance.pendingDelta ?? 0) + delta;
-  }
+  if (delta < 0 || isMeshOnline()) addToBalance(record, delta);
+  else record.pendingDelta = (record.pendingDelta ?? 0) + delta;
+}
 
-  balance.lastUpdated = new Date().toISOString();
-  await put("creditBalances", balance);
-
-  // Mirror confirmed balance only — never inflate user.credits with
-  // unconfirmed deltas, so legacy reads stay consistent.
-  const user = await get<User>("users", userId);
+/**
+ * Mirror confirmed balance only — never inflate user.credits with
+ * unconfirmed deltas, so legacy reads stay consistent.
+ */
+async function showBalanceOnUser(balance: CreditBalance): Promise<void> {
+  const user = await get<User>("users", balance.userId);
   if (user) {
     user.credits = balance.balance;
     await put("users", user);
@@ -597,7 +675,7 @@ let taskAwards: Promise<unknown> = Promise.resolve();
 export function awardTaskCredits(userId: string, amount: number, key: string, description: string): Promise<boolean> {
   const pay = async (): Promise<boolean> => {
     const id = `task:${userId}:${key}`;
-    if (amount <= 0 || await get<CreditTransaction>("creditTransactions", id)) return false;
+    if (amount <= 0) return false;
     const transaction: CreditTransaction = {
       id,
       fromUserId: "system",
@@ -608,8 +686,7 @@ export function awardTaskCredits(userId: string, amount: number, key: string, de
       meta: { description },
     };
 
-    await put("creditTransactions", transaction);
-    await updateBalance(userId, amount, "earned");
+    if (!await recordOnce(userId, transaction, amount, "earned")) return false;
 
     // Dispatch event for blockchain sync
     if (typeof window !== "undefined") {
@@ -641,7 +718,7 @@ export async function awardAchievementCredits(params: AchievementCreditParams): 
   }
 
   const transaction: CreditTransaction = {
-    id: crypto.randomUUID(),
+    id: `achievement:${params.userId}:${params.achievementId}`,
     fromUserId: "system",
     toUserId: params.userId,
     amount: params.amount,
@@ -654,8 +731,11 @@ export async function awardAchievementCredits(params: AchievementCreditParams): 
     },
   };
 
-  await put("creditTransactions", transaction);
-  await updateBalance(params.userId, params.amount, "earned");
+  // Once per account: another of its devices may have had the reward already,
+  // under an id of its own if that was before rewards had a fixed one.
+  const paid = async () => (await getAll<CreditTransaction>("creditTransactions")).some((tx) => tx.type === "achievement_reward"
+    && tx.toUserId === params.userId && tx.meta?.achievementId === params.achievementId);
+  if (!await recordOnce(params.userId, transaction, params.amount, "earned", paid)) return;
 
   // Dispatch event for blockchain sync
   if (typeof window !== "undefined") {
@@ -745,7 +825,9 @@ export async function hymePost(postId: string, amount: number = CREDIT_REWARDS.H
 
   // Award post load credits to post author
   if (postLoadAmount > 0) {
-    await updateBalance(post.author, postLoadAmount, "earned");
+    // The author may use this browser too: the entry keeps it from counting again when they do.
+    if (authorTransaction && post.author !== user.id) await recordOnce(post.author, authorTransaction, postLoadAmount, "earned");
+    else await updateBalance(post.author, postLoadAmount, "earned");
     void recordPostCredit(postId, postLoadAmount, createdAt);
   }
 
@@ -780,7 +862,7 @@ export async function hymePost(postId: string, amount: number = CREDIT_REWARDS.H
 export async function getCreditTransactions(userId: string): Promise<CreditTransaction[]> {
   const allTxs = await getAll<CreditTransaction>("creditTransactions");
   return allTxs
-    .filter(tx => tx.fromUserId === userId || tx.toUserId === userId)
+    .filter(tx => (tx.fromUserId === userId || tx.toUserId === userId) && isCountedFor(tx, userId))
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
 
@@ -883,9 +965,9 @@ async function executeCreditTransfer(
       : undefined,
   });
 
-  await put("creditTransactions", transaction);
-  await updateBalance(user.id, -amount, "spent");
-  await updateBalance(toUserId, amount, "earned");
+  // A transfer with an id of its own may have been made on another device already.
+  if (!await recordOnce(user.id, transaction, -amount, "spent")) return transaction;
+  await recordOnce(toUserId, transaction, amount, "earned");
 
   commitTransferRateLimit(rateLimitCheckpoint);
 

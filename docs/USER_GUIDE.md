@@ -135,6 +135,8 @@ Create → Post → Earn Credit
 ```
 Credits and SWARM are separate balances: new SWARM only enters the chain as block rewards from mining.
 
+Your Credits, gathered supplies, Trading Stand goods and the tools you have made follow your account. Sign in on a second device or browser, keep both open and unlocked for a moment, and they bring each other up to date.
+
 **Engage with Community**: Comments earn +0.2 credits (max 2/day)
 
 **Mine Tokens**: Let the app run—you'll automatically mine SWARM
