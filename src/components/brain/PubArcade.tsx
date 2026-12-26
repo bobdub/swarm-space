@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import * as THREE from 'three';
 import { useArcadeGames } from '@/lib/arcade/arcadeGames';
 import { priceLine, type ArcadeGame } from '@/lib/arcade/gameListing';
-import type { HouseGame } from '@/lib/arcade/house';
 import { ARCADE, ARCADE_CABINETS, ARCADE_DESK, CABINET, DESK, DOORWAY, houseInSlot, memberInSlot, useUpstairs, type ArcadeSpot } from '@/lib/pub/pubArcade';
-import { BeeCabinet } from './BeeCabinet';
+import { BEE_ART, CARGO_ART } from './machineArt';
+import { PinballTable } from './PinballTable';
+import { UprightCabinet } from './UprightCabinet';
 import { fitText, useCanvasTexture } from './canvasTexture';
 import { LOUNGE_FLOOR, LOUNGE_WALL_H } from '@/lib/pub/pubLounge';
 
@@ -44,10 +45,10 @@ function useCover(cover: string | undefined): HTMLImageElement | null {
   return image;
 }
 
-function Cabinet({ spot, house, game, color, body }: { spot: ArcadeSpot; house?: HouseGame; game?: ArcadeGame; color: string; body: THREE.BufferGeometry }) {
-  const title = house?.title ?? game?.title;
-  const line = house ? 'On the house' : game ? priceLine(game) : 'Add it at the desk';
-  const image = useCover((house ?? game)?.cover);
+function Cabinet({ spot, game, color, body }: { spot: ArcadeSpot; game?: ArcadeGame; color: string; body: THREE.BufferGeometry }) {
+  const title = game?.title;
+  const line = game ? priceLine(game) : 'Add it at the desk';
+  const image = useCover(game?.cover);
   const screen = useCanvasTexture(512, 388, useMemo(() => (ctx) => {
     const { width: W, height: H } = ctx.canvas;
     const glow = ctx.createLinearGradient(0, 0, W, H);
@@ -155,9 +156,12 @@ function Furnishings() {
   useEffect(() => () => body.dispose(), [body]);
   return (
     <>
-      {ARCADE_CABINETS.map((spot, i) => (
-        i === 0 ? <BeeCabinet key={i} spot={spot} /> : <Cabinet key={i} spot={spot} house={houseInSlot(i)} game={memberInSlot(games, i)} color={NEON[i % NEON.length]} body={body} />
-      ))}
+      {ARCADE_CABINETS.map((spot, i) => {
+        const machine = houseInSlot(i)?.machine;
+        if (machine === 'pinball') return <PinballTable key={i} spot={spot} />;
+        if (machine) return <UprightCabinet key={i} spot={spot} art={machine === 'bee' ? BEE_ART : CARGO_ART} />;
+        return <Cabinet key={i} spot={spot} game={memberInSlot(games, i)} color={NEON[i % NEON.length]} body={body} />;
+      })}
       <Desk />
     </>
   );

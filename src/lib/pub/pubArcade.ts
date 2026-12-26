@@ -37,6 +37,8 @@ export interface ArcadeSpot {
 }
 
 export const CABINET = { width: 0.95, depth: 0.9, height: 2.05 } as const;
+/** A pinball table is longer than a cabinet. It stands with its back in the same place and reaches further out. */
+export const PINBALL = { width: 0.8, depth: 1.25, height: 1.95 } as const;
 export const DESK = { width: 3, depth: 0.8, height: 1.05 } as const;
 
 const row = (count: number, from: number, to: number) => Array.from({ length: count }, (_, i) => from + ((to - from) * i) / (count - 1));
@@ -59,8 +61,14 @@ const boxOf = ({ r, f, yaw }: ArcadeSpot, size: { width: number; depth: number; 
   return { r0: r - halfR, r1: r + halfR, f0: f - halfF, f1: f + halfF, top: size.height };
 };
 
+const machineBox = (spot: ArcadeSpot, slot: number): SolidBox => {
+  if (houseInSlot(slot)?.machine !== 'pinball') return boxOf(spot, CABINET);
+  const out = (PINBALL.depth - CABINET.depth) / 2;
+  return boxOf({ ...spot, r: spot.r - Math.sin(spot.yaw) * out, f: spot.f + Math.cos(spot.yaw) * out }, PINBALL);
+};
+
 /** What a walker can't pass, heights over the floor upstairs. */
-export const ARCADE_SOLIDS: readonly SolidBox[] = [...ARCADE_CABINETS.map((spot) => boxOf(spot, CABINET)), boxOf(ARCADE_DESK, DESK)];
+export const ARCADE_SOLIDS: readonly SolidBox[] = [...ARCADE_CABINETS.map(machineBox), boxOf(ARCADE_DESK, DESK)];
 
 // ── Walking up to one ────────────────────────────────────────────────────
 
@@ -76,7 +84,7 @@ export function arcadeSlot(tableId: string | null | undefined): number | null | 
 }
 
 /** The game in a cabinet: the house's own in the first ones, then the members' changed last. */
-export const houseInSlot = (slot: number): HouseGame | undefined => HOUSE_GAMES[slot];
+export function houseInSlot(slot: number): HouseGame | undefined { return HOUSE_GAMES[slot]; }
 export const memberInSlot = <T,>(games: readonly T[] | null, slot: number): T | undefined => games?.[slot - HOUSE_GAMES.length];
 
 // ── Whether you are up there ─────────────────────────────────────────────
