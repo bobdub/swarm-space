@@ -307,6 +307,9 @@ function round6(n: number): number {
 
 export { poolDeltaFromTx, isPoolAffectingTransaction };
 
+/** The pool as last announced by `reward-pool-update`. */
+let announcedPool = "";
+
 /**
  * Derive the community pool from the SWARM ledger. This is the authoritative
  * computation — all peers with the same ledger produce the same pool.
@@ -374,10 +377,16 @@ export async function derivePoolFromChain(): Promise<RewardPoolData> {
     pendingPoolFingerprint: pendingPoolIds.sort().join("|"),
   };
   await saveRewardPool(pool);
-  try {
-    window.dispatchEvent(new CustomEvent("reward-pool-update", { detail: pool }));
-  } catch {
-    /* non-browser */
+  // Only news is announced. Whoever hears it reads the pool again, so telling
+  // them of every reading would keep them, and this, going round for ever.
+  const news = JSON.stringify([pool.balance, pool.totalContributed, lastTxHeight, pool.pendingPoolFingerprint]);
+  if (news !== announcedPool) {
+    announcedPool = news;
+    try {
+      window.dispatchEvent(new CustomEvent("reward-pool-update", { detail: pool }));
+    } catch {
+      /* non-browser */
+    }
   }
   return pool;
 }

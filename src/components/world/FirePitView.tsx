@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { Lamp, type LampObject } from '@/components/brain/Lamp';
 import {
   burnUntil,
   subscribeFire,
@@ -122,7 +123,7 @@ export function FirePitView({
   }, [ringR, stoneSize]);
 
   const flames = useRef<THREE.Group>(null);
-  const light = useRef<THREE.PointLight>(null);
+  const light = useRef<LampObject>(null);
   useFrame(({ clock }) => {
     if (!lit) return;
     const t = clock.getElapsedTime();
@@ -250,7 +251,7 @@ export function FirePitView({
               </group>
             ))}
           </group>
-          <pointLight
+          <Lamp
             ref={light}
             position={[0, height + fireH * 0.6, 0]}
             color="#ff9a3c"

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import * as THREE from 'three';
+import { Lamp } from '@/components/brain/Lamp';
 import { BuilderBlockView } from '@/components/brain/builder/BuilderBlockView';
 import { COMPOUND_TABLE, blendColor } from '@/lib/virtualHub/compoundCatalog';
 import {
@@ -38,7 +39,7 @@ function nodeMesh(block: BuilderBlock) {
           <sphereGeometry args={[1.2 * scale, 18, 18]} />
           <meshStandardMaterial color={membrane} roughness={0.7} emissive={membrane} emissiveIntensity={0.18} />
         </mesh>
-        <pointLight intensity={6} distance={10} color={glass} position={[0, 2.6 * scale, 0]} />
+        <Lamp intensity={6} distance={10} color={glass} position={[0, 2.6 * scale, 0]} />
       </group>
     );
   }
