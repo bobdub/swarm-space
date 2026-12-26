@@ -110,7 +110,7 @@ export interface LifeState {
   deaths: number;
 }
 
-export type DeathCause = 'starvation' | 'drowning' | 'shark' | 'dragon' | 'volcano' | 'ship';
+export type DeathCause = 'starvation' | 'drowning' | 'shark' | 'dragon' | 'volcano' | 'ship' | 'elsewhere';
 
 export function freshLife(): LifeState {
   return { v: 1, health: LIFE_MAX, hunger: LIFE_MAX, stamina: LIFE_MAX, ghost: false, swumM: 0, deaths: 0 };

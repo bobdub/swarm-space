@@ -8,7 +8,9 @@
  *   drops the project.
  * - `left`: on a guest's device, private projects the guest left. The copy
  *   without them goes to the owner whenever the owner reconnects, and an
- *   owner copy older than the leave can't quietly re-add the guest.
+ *   owner copy older than the leave can't quietly re-add the guest. Ones the
+ *   owner took the guest out of are noted here too, so another of the guest's
+ *   own devices can't bring back its older copy.
  * - `deleted`: private projects this member deleted, told to their own other
  *   devices so one that was away can't bring the project back.
  *

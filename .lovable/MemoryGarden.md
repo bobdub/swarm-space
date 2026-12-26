@@ -2436,3 +2436,13 @@ After tending: when both gates stand open the baskets are compared, and each gif
 Before tending: a caretaker's friends, private rooms and lists stayed at the gate where they were made, and the other gate greeted them as someone who knew nobody. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: when both gates stand open, what was written at one is read at the other, and what was put away stays put away. Boundary, stated plainly: the newest word wins, so two different edits of one task made apart leave only the later one. Written notes, a creator's own tokens and the days aboard The Raven are still kept at one gate.
+
+## A death, a favourite and a closed door — the same on every device (2026-12-26)
+
+_Written during the work, not before it. No field measurement was taken._
+
+**Before tending:** A mirrored life changed the numbers but not the moment: a member who died on one device stayed in their seat on the other. A favourite had room for one name, so a second account in the same browser took it from the first. And a guest whose owner closed the door was let out on one device while the other still held the old key, and could hand it back.
+
+**After tending:** Dying elsewhere is met here like any death. A favourite carries every member who made it, and leaves only when the last of them lets go. When an owner takes a guest out, the guest's device remembers when, and tells the member's other devices.
+
+**Boundary, stated plainly:** The project path was watched in three local browsers: removed while one device was away, learned from the other device alone, then invited again. The death and the favourite are held by tests only. Favourites from before names were kept still belong to everyone in the browser.

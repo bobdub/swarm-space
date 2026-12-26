@@ -22,11 +22,12 @@ vi.mock('@/lib/store', () => ({
 }));
 let clock = Date.parse('2026-12-27T00:00:00.000Z');
 vi.mock('@/lib/time/networkClock', () => ({ networkNow: () => clock }));
-vi.mock('@/lib/auth', () => ({ getCurrentUser: () => ({ id: 'bob' }) }));
+let signedIn = 'bob';
+vi.mock('@/lib/auth', () => ({ getCurrentUser: () => ({ id: signedIn }) }));
 
 import { markAchievementUnlocked, saveAchievementProgressRecord } from '@/lib/achievementsStore';
 import { addCustomToken, listCustomTokens, removeCustomToken } from '@/lib/blockchain/deposits/customTokens';
-import { _resetLifeForTest, bindLifeUser, getLife, tickLife } from '@/lib/brain/life/lifeStore';
+import { _resetLifeForTest, bindLifeUser, getLife, onLifeDeath, takeLife, tickLife } from '@/lib/brain/life/lifeStore';
 import { blockUser, createConnection, getBlockedUserIds, getUserConnections, unblockUser } from '@/lib/connections';
 import { getHiddenPostIds, hidePostForUser, unhidePostForUser } from '@/lib/hiddenPosts';
 import { isPostFavorited, setPostFavorited } from '@/lib/p2p/contentLifecycle';
@@ -158,6 +159,21 @@ describe('each kind of record', () => {
     expect(await on(a, async () => listCustomTokens('bob').length)).toBe(0);
   });
 
+  it('a favourite of one account stays when another in the browser has the same one', async () => {
+    await on(a, () => setPostFavorited('p1', true));
+    await settle();
+    signedIn = 'ann';
+    await on(a, () => setPostFavorited('p1', true));
+    signedIn = 'bob';
+    await settle();
+    expect(await on(b, () => isPostFavorited('p1'))).toBe(true);
+    signedIn = 'ann';
+    await on(a, () => setPostFavorited('p1', false));
+    expect(await on(a, () => isPostFavorited('p1'))).toBe(false);
+    signedIn = 'bob';
+    expect(await on(a, () => isPostFavorited('p1'))).toBe(true);
+  });
+
   it('an achievement reached stays reached', async () => {
     await on(a, () => markAchievementUnlocked({ id: 'x1', userId: 'bob', achievementId: 'first' }));
     vi.setSystemTime(clock += 60_000);
@@ -181,6 +197,17 @@ describe('each kind of record', () => {
     expect(lives[0]).toEqual(lives[1]);
     expect(lives[0]).toMatchObject({ swumM: 40, deaths: 0 });
     expect(getLife().health).toBeGreaterThan(0);
+  });
+
+  it('a death on the other device is met here like any other', () => {
+    bindLifeUser('bob');
+    const died = vi.fn();
+    const off = onLifeDeath(died);
+    takeLife('bob', { v: 1, health: 0, hunger: 0, stamina: 0, ghost: true, swumM: 0, deaths: 1 });
+    takeLife('bob', { v: 1, health: 0, hunger: 0, stamina: 0, ghost: true, swumM: 0, deaths: 1 });
+    off();
+    expect(died).toHaveBeenCalledTimes(1);
+    expect(died.mock.calls[0][0]).toBe('elsewhere');
   });
 
   it('a new browser does not bring a ghost back', async () => {

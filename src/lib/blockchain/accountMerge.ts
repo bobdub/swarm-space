@@ -673,8 +673,8 @@ export async function collectUnionData(retiringId: string): Promise<MergeUnionDa
   if (posts.length > MAX_MERGE_POSTS) throw new MergeBlockedError(`This account has ${posts.length} posts; a merge supports up to ${MAX_MERGE_POSTS}.`);
   let favorites: string[] = [];
   try {
-    const { FAVORITES_STORE } = await import("../p2p/contentLifecycle");
-    favorites = (await getAll<{ postId: string }>(FAVORITES_STORE)).map((f) => f.postId).filter(Boolean).slice(0, MAX_MERGE_POSTS);
+    const { listFavoritesOf } = await import("../p2p/contentLifecycle");
+    favorites = (await listFavoritesOf(retiringId)).map((f) => f.postId).filter(Boolean).slice(0, MAX_MERGE_POSTS);
   } catch { /* no favorites */ }
   let connections: MergeUnionData["connections"] = [];
   try {

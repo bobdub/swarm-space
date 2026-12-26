@@ -2172,6 +2172,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         : cause === 'drowning' ? 'You drowned.'
         : cause === 'shark' ? 'A shark took you.'
         : cause === 'volcano' ? 'You fell into the volcano.'
+        : cause === 'elsewhere' ? 'You died on your other device.'
         : cause === 'ship' ? 'The Raven could not keep you alive.'
         : 'A dragon struck you down.';
       try {

@@ -211,9 +211,9 @@ export function takeLife(id: string, from: LifeState): void {
     return;
   }
   const playing = Date.now() - livedAt < PLAYING_MS;
-  state = playing ? joinLives(state, next) : joinLives(next, state);
-  save(true);
-  notify();
+  const joined = playing ? joinLives(state, next) : joinLives(next, state);
+  // Dying or coming back there happens here too, with all that goes with it.
+  commit({ state: joined, died: joined.ghost && !state.ghost ? 'elsewhere' : null }, true);
 }
 
 /** Persist now (unmount, tab hide). */

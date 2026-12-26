@@ -34,6 +34,7 @@ import {
   isPrivateProjectRecord,
   privateProjectProofPayload,
   projectMembers,
+  projectUpdatedAt,
   toBase64 as privateProjectToBase64,
   verifyPrivateProjectProof,
 } from './privateProjectSync';
@@ -3695,7 +3696,13 @@ export class StandaloneSwarmMesh {
       const left = new Set(projectsLeft(selfId));
       const conn = this.connections.get(peerId);
       if (!conn?.open || this.provenUserId(peerId) !== userId) return;
-      if (ownDevice) this.sendDeletedPrivateProjects();
+      if (ownDevice) {
+        this.sendDeletedPrivateProjects();
+        // Taken out by their owner: nothing is kept of those but when.
+        const kept = new Set(projects.map((p) => p.id));
+        const out = [...left].filter((id) => !kept.has(id)).map((id) => [id, projectLeftAt(selfId, id)]);
+        if (out.length > 0) conn.send(JSON.stringify({ type: 'private-project-deleted', ids: [], left: Object.fromEntries(out), from: this.peerId }));
+      }
       for (const project of projects) {
         if (!isPrivateProjectRecord(project) || typeof project.id !== 'string') continue;
         const share =
@@ -3737,6 +3744,8 @@ export class StandaloneSwarmMesh {
     });
     if (decision.action === 'ignore') return;
     if (decision.action === 'delete') {
+      // So another of our own devices, still holding a copy from before, can't bring it back.
+      noteProjectLeft(selfId, project.id, projectUpdatedAt(project) || Date.now());
       await this.deleteProjectFromDB(project.id);
       await this.deletePrivateProjectContent(project.id);
       return;
@@ -3788,6 +3797,17 @@ export class StandaloneSwarmMesh {
       const project = (await get('projects', id)) as Record<string, unknown> | undefined;
       if (project && project.owner !== selfId) continue;
       noteProjectDeleted(selfId, id);
+      if (!project) continue;
+      await this.deleteProjectFromDB(id);
+      await this.deletePrivateProjectContent(id);
+    }
+    const left = msg.left && typeof msg.left === 'object' ? Object.entries(msg.left as Record<string, unknown>).slice(0, 1_000) : [];
+    for (const [id, at] of left) {
+      if (typeof at !== 'number' || (projectLeftAt(selfId, id) ?? 0) >= at) continue;
+      const project = (await get('projects', id)) as Record<string, unknown> | undefined;
+      // Our own, or a newer invitation already came from its owner.
+      if (project && (project.owner === selfId || projectUpdatedAt(project) > at)) continue;
+      noteProjectLeft(selfId, id, at);
       if (!project) continue;
       await this.deleteProjectFromDB(id);
       await this.deletePrivateProjectContent(id);

@@ -13,7 +13,7 @@ import { listHiddenAssets, setAssetHidden } from '@/lib/blockchain/wallets/hidde
 import { savedLife, takeLife } from '@/lib/brain/life/lifeStore';
 import { joinLives, type LifeState } from '@/lib/brain/life/lifeMetrics';
 import { getHiddenPostIds, hidePostForUser, unhidePostForUser } from '@/lib/hiddenPosts';
-import { FAVORITES_EVENT, FAVORITES_STORE, listFavorites, type PostFavorite } from '@/lib/p2p/contentLifecycle';
+import { listFavoritesOf, setFavoriteOf } from '@/lib/p2p/contentLifecycle';
 import type { AchievementProgressRecord, Milestone, Task } from '@/types';
 
 export interface RecordKind {
@@ -100,12 +100,8 @@ const friends: RecordKind = {
 
 const favorites: RecordKind = {
   name: 'favorites',
-  read: async (me) => new Map((await listFavorites()).filter((f) => (f.by ?? me) === me).map((f) => [f.postId, f.favoritedAt])),
-  write: async (me, postId, value) => {
-    if (value) await put<PostFavorite>(FAVORITES_STORE, { postId, favoritedAt: String(value), by: me });
-    else await remove(FAVORITES_STORE, postId);
-    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(FAVORITES_EVENT, { detail: { postId, favorited: !!value } }));
-  },
+  read: async (me) => new Map((await listFavoritesOf(me)).map((f) => [f.postId, f.favoritedAt])),
+  write: (me, postId, value) => setFavoriteOf(me, postId, value ? String(value) : null),
   valid: (_me, _id, value) => date(value) > 0,
   at: date,
 };
