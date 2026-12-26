@@ -1,0 +1,256 @@
+import { IDBFactory } from 'fake-indexeddb';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { arrayBufferToBase64, computeUserId } from '@/lib/crypto';
+import type { SiteContent } from '../siteDocument';
+import type { SiteHead } from '../siteRecord';
+
+interface Member { id: string; username: string; publicKey: string; keys: CryptoKeyPair; _guest?: boolean }
+
+async function member(username: string): Promise<Member> {
+  const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const publicKey = arrayBufferToBase64(await crypto.subtle.exportKey('spki', keys.publicKey));
+  return { id: await computeUserId(publicKey), username, publicKey, keys };
+}
+
+/** Links between devices; a message is delivered on a later turn, as JSON. */
+class Net {
+  devices = new Map<string, { inbox: Map<string, (from: string, payload: unknown) => void>; changed: Set<() => void> }>();
+  links = new Set<string>();
+  sent: { from: string; to: string; msg: { kind: string } & Record<string, unknown>; size: number }[] = [];
+  private touch() { for (const d of this.devices.values()) for (const fn of d.changed) fn(); }
+  link(a: string, b: string) { this.links.add(`${a}|${b}`); this.links.add(`${b}|${a}`); this.touch(); }
+  unlink(a: string, b: string) { this.links.delete(`${a}|${b}`); this.links.delete(`${b}|${a}`); this.touch(); }
+  deliver(from: string, to: string, channel: string, payload: unknown) {
+    const wire = JSON.stringify(payload);
+    this.sent.push({ from, to, msg: JSON.parse(wire), size: wire.length });
+    setTimeout(() => this.devices.get(to)?.inbox.get(channel)?.(from, JSON.parse(wire)), 0);
+  }
+  mesh(me: string) {
+    const self = { inbox: new Map<string, (from: string, payload: unknown) => void>(), changed: new Set<() => void>() };
+    this.devices.set(me, self);
+    return {
+      send: async (channel: string, to: string, payload: unknown) => {
+        if (!this.links.has(`${me}|${to}`)) return false;
+        this.deliver(me, to, channel, payload);
+        return true;
+      },
+      onMessage: (channel: string, h: (from: string, payload: unknown) => void) => { self.inbox.set(channel, h); return () => { self.inbox.delete(channel); }; },
+      getPeerIds: () => [...this.devices.keys()].filter((id) => this.links.has(`${me}|${id}`)),
+      onPeersChange: (h: () => void) => { self.changed.add(h); h(); return () => { self.changed.delete(h); }; },
+    };
+  }
+}
+
+let retired: Set<string>;
+
+/** One device with its own database, signed in as `who`. The same name again is that device after a reload. */
+async function device(net: Net, name: string, who: Member | null) {
+  vi.resetModules();
+  vi.doMock('@/lib/blockchain/network', () => ({ networkScoped: (key: string) => (key === 'swarm-sites' ? `${key}:${name}` : key) }));
+  const session = { user: who, unlocked: true };
+  vi.doMock('@/lib/auth', () => ({ getCurrentUser: () => session.user }));
+  vi.doMock('@/lib/p2p/contentLifecycle', () => ({ isAccountRetired: async (id: string) => retired.has(id), onAccountRetired: () => () => {} }));
+  // The real one looks the key up when it signs, by which time another device's mocks are in place.
+  vi.doMock('@/lib/p2p/identityProof', async (original) => ({
+    ...(await original<typeof import('@/lib/p2p/identityProof')>()),
+    proveAs: async (userId: string, text: string, signedAt: string) => {
+      const { user, unlocked } = session;
+      if (!user || !unlocked || user.id !== userId) return null;
+      const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, user.keys.privateKey, new TextEncoder().encode(`${text}\n${signedAt}`));
+      return { publicKey: user.publicKey, signedAt, signature: arrayBufferToBase64(signature) };
+    },
+  }));
+  const [store, sync, record] = await Promise.all([import('../siteStore'), import('../siteSync'), import('../siteRecord')]);
+  sync.wireSiteSync(net.mesh(name));
+  await store.hydrateSites();
+  return { name, session, ...store, ...sync, ...record };
+}
+
+const page = (title: string, html = `<h1>${title}</h1>`): SiteContent => ({ title, html, css: '', js: '' });
+
+beforeEach(() => { retired = new Set(); vi.stubGlobal('indexedDB', new IDBFactory()); vi.stubGlobal('BroadcastChannel', undefined); });
+afterEach(() => { vi.unstubAllGlobals(); });
+
+const settled = (check: () => unknown | Promise<unknown>) => vi.waitFor(async () => { expect(await check()).toBeTruthy(); }, { timeout: 5000, interval: 5 });
+const publish = async (d: Awaited<ReturnType<typeof device>>, address: string, content: SiteContent) => {
+  const result = await d.publishSite({ address, content });
+  if (!result.ok) throw new Error(result.message);
+  return result.site;
+};
+
+describe('signed sites on the mesh', () => {
+  it('reach connected peers and latecomers, and stay readable once everyone has gone', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const bob = await device(net, 'bob', await member('bob'));
+    net.link('alice', 'bob');
+    const long = page('Garden', `<p>${'"line"\n'.repeat(20_000)}é</p>`);
+    const site = await publish(alice, 'garden', long);
+    expect(site).toMatchObject({ name: 'garden', address: `garden~${alice.session.user!.id}`, authorName: 'alice', version: 1 });
+    await settled(() => bob.getSite('garden'));
+
+    // Carol only ever meets Bob, and arrives after Alice left.
+    net.unlink('alice', 'bob');
+    const carol = await device(net, 'carol', null);
+    net.link('bob', 'carol');
+    expect(await carol.loadSite('swarm://garden/')).toMatchObject({ status: 'ok', offline: false, site: { content: long, address: site.address } });
+    net.unlink('bob', 'carol');
+
+    const later = await device(net, 'carol', null);
+    expect(await later.loadSite('garden')).toMatchObject({ status: 'ok', offline: true, site: { content: long } });
+    expect((await later.listSites()).map((s) => s.address)).toEqual([site.address]);
+    // Everything also fits through the relay.
+    expect(Math.max(...net.sent.map((m) => m.size))).toBeLessThan(47 * 1024);
+  });
+
+  it('carry updates, keeping the old page readable until the new one is here', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const bob = await device(net, 'bob', null);
+    net.link('alice', 'bob');
+    const { address } = await publish(alice, 'garden', page('One'));
+    await settled(() => bob.getSite(address));
+    await bob.loadSite(address);
+
+    net.unlink('alice', 'bob');
+    const second = await publish(alice, 'garden', page('Two'));
+    expect(second.version).toBe(2);
+    // Bob hears of version two from somebody who hasn't the page.
+    expect((await bob.acceptHead(second.head))?.result).toBe('new');
+    expect(await bob.loadSite(address)).toMatchObject({ status: 'ok', offline: true, site: { version: 1, content: page('One') } });
+
+    net.link('alice', 'bob');
+    await settled(async () => (await bob.getSite(address))?.version === 2);
+    expect(await bob.loadSite(address)).toMatchObject({ status: 'ok', offline: false, site: { content: page('Two') } });
+  });
+
+  it('refuse a version the author did not sign, an older one, and one from the future', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const first = (await publish(alice, 'garden', page('One'))).head;
+    const second = (await publish(alice, 'garden', page('Two'))).head;
+    const mallory = await device(net, 'mallory', await member('mallory'));
+    const own = (await publish(mallory, 'other', page('Mine'))).head;
+    const bob = await device(net, 'bob', null);
+    const take = async (head: unknown) => (await bob.acceptHead(head))?.result ?? null;
+
+    expect(await take(second)).toBe('new');
+    expect(await take(second)).toBe('held');
+    expect(await take(first)).toBeNull();
+    const later = { ...second.proof, signedAt: new Date(Date.parse(second.proof.signedAt) + 1000).toISOString() };
+    expect(await take({ ...second, proof: later })).toBeNull();
+    expect(await take({ ...second, title: 'Hacked', proof: later })).toBeNull();
+    // Mallory's own good signature doesn't open Alice's address.
+    expect(await take({ ...own, name: 'garden', authorId: second.authorId })).toBeNull();
+    expect(await take({ ...own, proof: { ...own.proof, publicKey: second.proof.publicKey } })).toBeNull();
+    const { proof: _p, ...head } = own;
+    expect(await take(await mallory.signHead({ ...head, name: 'soon' }, Date.now() + 3_600_000))).toBeNull();
+    expect(await take({ ...own, size: 10_000_000 })).toBeNull();
+    // Nor can anyone hand over a different page for a record that is sound.
+    expect(await bob.acceptPage(alice.siteAddress(second), new TextEncoder().encode(alice.contentText(page('Hacked'))))).toBe(false);
+    expect(await bob.getSite('garden')).toBeNull();
+  });
+
+  it('let only the author change an address, and ask when a short name has two', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const bob = await device(net, 'bob', await member('bob'));
+    const carol = await device(net, 'carol', null);
+    // Neither knows of the other yet.
+    const a = await publish(alice, 'cats', page('Alice'));
+    const b = await publish(bob, 'cats', page('Bob'));
+    net.link('alice', 'bob');
+    net.link('bob', 'carol');
+    await settled(async () => (await carol.findSites('cats')).length === 2);
+
+    const choice = await carol.loadSite('cats');
+    expect(choice.status === 'choose' && choice.sites.map((s) => s.title).sort()).toEqual(['Alice', 'Bob']);
+    expect(await carol.loadSite(b.address)).toMatchObject({ status: 'ok', site: { content: page('Bob') } });
+    // Having settled on Bob's, the short name leads there.
+    expect(await carol.loadSite('cats')).toMatchObject({ status: 'ok', site: { address: b.address } });
+
+    // Each still updates their own, and nobody else's.
+    expect(await alice.getSite('cats')).toMatchObject({ address: a.address });
+    expect((await publish(bob, 'cats', page('Bob again'))).version).toBe(2);
+    expect(await bob.publishSite({ address: a.address, content: page('Stolen') })).toMatchObject({ ok: false, reason: 'taken' });
+    expect(await bob.removeSite(a.address)).toMatchObject({ ok: false, reason: 'not-yours' });
+    // A newcomer who can see the name is in use picks another.
+    const dave = await device(net, 'dave', await member('dave'));
+    net.link('bob', 'dave');
+    await settled(async () => (await dave.findSites('cats')).length);
+    expect(await dave.publishSite({ address: 'cats', content: page('Dave') })).toMatchObject({ ok: false, reason: 'taken' });
+  });
+
+  it('take a site down everywhere, and an old copy does not bring it back', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const bob = await device(net, 'bob', null);
+    const carol = await device(net, 'carol', null);
+    net.link('alice', 'bob');
+    net.link('bob', 'carol');
+    const { address, head } = await publish(alice, 'garden', page('One'));
+    await settled(() => carol.getSite(address));
+    net.unlink('bob', 'carol');
+
+    expect(await alice.removeSite('garden')).toEqual({ ok: true });
+    await settled(async () => !(await bob.getSite(address)));
+    expect(await bob.loadSite(address)).toEqual({ status: 'removed' });
+    expect(await bob.acceptHead(head)).toBeNull();
+    // Carol still holds the old page, and learns of the removal rather than spreading it.
+    net.link('bob', 'carol');
+    await settled(async () => !(await carol.getSite(address)));
+    expect(await bob.getSite(address)).toBeNull();
+    // The author may use the address again.
+    expect((await publish(alice, 'garden', page('Back'))).version).toBe(3);
+    await settled(async () => (await carol.getSite(address))?.content.title === 'Back');
+  });
+
+  it('say why a site cannot be published', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const reason = async (address: string, content: SiteContent) => {
+      const result = await alice.publishSite({ address, content });
+      return result.ok ? null : result.reason;
+    };
+    expect(await reason('No Spaces', page('A'))).toBe('invalid');
+    expect(await reason('ok-name', page(''))).toBe('invalid');
+    expect(await reason('ok-name', page('A', 'x'.repeat(300 * 1024)))).toBe('too-large');
+    alice.session.unlocked = false;
+    expect(await reason('ok-name', page('A'))).toBe('signed-out');
+    expect(await alice.listMySites()).toEqual([]);
+    alice.session.unlocked = true;
+    for (let i = 0; i < alice.MAX_SITES_PER_AUTHOR; i++) await publish(alice, `site-${i}`, page(`S${i}`));
+    expect(await reason('one-more', page('A'))).toBe('invalid');
+    expect(await reason('site-3', page('Update'))).toBeNull();
+    alice.session.user = { ...alice.session.user!, _guest: true };
+    expect(await reason('site-3', page('A'))).toBe('signed-out');
+  });
+
+  it('hold no more than an author may have, and none of a closed account', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const { proof: _p, ...head } = (await publish(alice, 'site-0', page('S'))).head;
+    const bob = await device(net, 'bob', null);
+    const heads: SiteHead[] = [];
+    for (let i = 0; i <= alice.MAX_SITES_PER_AUTHOR; i++) heads.push((await alice.signHead({ ...head, name: `flood-${i}` }, Date.now()))!);
+    const results = [];
+    for (const h of heads) results.push(Boolean(await bob.acceptHead(h)));
+    expect(results.filter(Boolean)).toHaveLength(alice.MAX_SITES_PER_AUTHOR);
+
+    const carol = await device(net, 'carol', null);
+    retired.add(head.authorId);
+    expect(await carol.acceptHead(heads[0])).toBeNull();
+  });
+
+  it('answer for addresses nobody knows, and for what is no address', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', null);
+    await device(net, 'bob', null);
+    net.link('alice', 'bob');
+    expect(await alice.loadSite('nowhere')).toEqual({ status: 'missing' });
+    expect(await alice.loadSite(`nowhere~${'a'.repeat(16)}`)).toEqual({ status: 'missing' });
+    for (const bad of ['https://example.com', 'cats~short', 'a b', 'cats~0123456789abcdef~x', '']) {
+      expect(await alice.loadSite(bad)).toEqual({ status: 'invalid' });
+    }
+  });
+});
