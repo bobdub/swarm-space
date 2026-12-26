@@ -2457,6 +2457,11 @@ Before tending: the ship's book ended with a page stuck down, while in her siste
 
 After tending: whoever has grown Dan's garden and opened the chest may lift the page and read where the wallet went. Boundary, stated plainly: many newer rooms of the sister garden came along behind closed doors, and no one can walk into them from here yet.
 
+## December 26, 2026 — A seat by the lantern, kept for one evening
+Before tending: anyone passing the garden's big lantern could turn it to their own picture, even in the middle of somebody else's story. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: whoever leaves a coin in the shared chest keeps the lantern for a quarter of an hour, and every neighbour can check whose coin it was. Boundary, stated plainly: a visitor who still carries an old map may turn their own copy of the lantern, though nobody else sees it turn.
+
 ## December 27, 2026 — Seedlings returned to their own bed
 Before tending: many seedlings from the sister garden had been carried in behind closed doors, though that garden is where ideas are tried and not part of this one. This reflection was written during the work, not before it. No field measurement was taken.
 
