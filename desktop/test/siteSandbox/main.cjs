@@ -79,7 +79,10 @@ async function main() {
   const show = (src, attributes = {}) => run(`new Promise((done) => {
     const view = document.createElement('webview')
     const said = []
-    view.addEventListener('console-message', (event) => said.push(event.message))
+    view.addEventListener('console-message', ({ message }) => {
+      // Electron's own advice to developers, not something the site said.
+      if (!message.includes('Electron Security Warning')) said.push(message)
+    })
     for (const [name, value] of Object.entries(${JSON.stringify(attributes)})) view.setAttribute(name, value)
     view.src = ${JSON.stringify(src)}
     document.body.append(view)

@@ -162,7 +162,9 @@ class SwarmWindow {
     for (const event of ['did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading', 'did-fail-load']) {
       page.on(event, () => this.tell())
     }
-    page.on('page-title-updated', (_event, title) => window.setTitle(`${title} - Swarm Browser`))
+    page.on('page-title-updated', (_event, title) => {
+      if (!window.isDestroyed()) window.setTitle(`${title} - Swarm Browser`)
+    })
     page.on('context-menu', (_event, params) => showContextMenu(window, page, params))
     page.on('enter-html-full-screen', () => { this.fullscreen = true; window.setFullScreen(true); this.layout() })
     page.on('leave-html-full-screen', () => { this.fullscreen = false; window.setFullScreen(false); this.layout() })
@@ -216,7 +218,11 @@ class SwarmWindow {
       } catch { /* the size is a nicety */ }
       page.close({ waitForBeforeUnload: true })
     })
-    window.on('closed', () => clearTimeout(this.noteTimer))
+    window.on('closed', () => {
+      clearTimeout(this.noteTimer)
+      // A view's page outlives a window that was destroyed outright.
+      if (!page.isDestroyed()) page.close()
+    })
   }
 }
 
