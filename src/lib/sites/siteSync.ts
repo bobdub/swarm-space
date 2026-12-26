@@ -44,6 +44,7 @@ const MAX_HEADS_PER_MESSAGE = 200;
 const HAVE_PER_MESSAGE = 400;
 /** Pages come and go in bursts; peers are told once it settles. */
 const TELL_PAGES_MS = 500;
+const TELL_TABS_MS = 200;
 const PART_WAIT_MS = 10_000;
 const FIND_WAIT_MS = 4_000;
 /** How long a visit waits for a newer page before showing the one held here. */
@@ -192,6 +193,11 @@ function takePages(peerId: string, msg: Extract<SiteMessage, { kind: 'pages' }>)
 }
 
 function spreadChanged(): void {
+  tellTabs?.();
+  notifySpread();
+}
+
+function notifySpread(): void {
   for (const fn of spreadListeners) { try { fn(); } catch { /* one screen's trouble is its own */ } }
 }
 
@@ -206,12 +212,72 @@ export interface SiteSpread {
 
 /** Where the newest page of a site is, as far as this device knows. Asks nobody. */
 export function siteSpread(address: string): SiteSpread {
-  const mark = headOf(address)?.hash.slice(0, PAGE_MARK);
-  const peers = [...new Set(mesh?.getPeerIds() ?? [])];
-  return {
-    here: !heldPage(address) ? 'none' : lacksPage(address) ? 'older' : 'newest',
-    holders: mark ? peers.filter((peerId) => holding.get(peerId)?.get(address) === mark).length : 0,
-    peers: peers.length,
+  const here = !heldPage(address) ? 'none' : lacksPage(address) ? 'older' : 'newest';
+  const peers = peersNow();
+  if (!peers.length && otherTab) {
+    const [mark, count] = otherTab.pages.get(address) ?? [];
+    return { here, holders: count && mark === pageMark(address) ? count : 0, peers: otherTab.peers };
+  }
+  return { here, holders: holdersAmong(peers, address), peers: peers.length };
+}
+
+const pageMark = (address: string): string => headOf(address)?.hash.slice(0, PAGE_MARK) ?? '';
+const peersNow = (): string[] => [...new Set(mesh?.getPeerIds() ?? [])];
+
+function holdersAmong(peers: string[], address: string): number {
+  const mark = pageMark(address);
+  return mark ? peers.filter((peerId) => holding.get(peerId)?.get(address) === mark).length : 0;
+}
+
+/**
+ * One browser has one peer ID, so only one of its tabs is connected. That tab
+ * tells the others, or a page opened beside the editor would seem offline.
+ */
+type TabReport = { peers: number; pages: Map<string, [mark: string, holders: number]> };
+let otherTab: TabReport | null = null;
+let tellTabs: (() => void) | null = null;
+
+function shareSpreadWithTabs(): () => void {
+  if (typeof BroadcastChannel === 'undefined') return () => { /* nothing to share with */ };
+  const tabs = new BroadcastChannel(networkScoped('site-spread'));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let reported = false;
+  const report = async () => {
+    const heads = await allHeads();
+    const peers = peersNow();
+    // A tab that was never connected has nothing to say over one that is.
+    if (!peers.length && !reported) return;
+    reported = peers.length > 0;
+    const pages: TabReport['pages'] = new Map();
+    for (const head of heads) {
+      const address = siteAddress(head);
+      const holders = holdersAmong(peers, address);
+      if (holders) pages.set(address, [pageMark(address), holders]);
+    }
+    tabs.postMessage({ peers: peers.length, pages } satisfies TabReport);
+  };
+  const soon = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { void report().catch(() => { /* channel closed */ }); }, TELL_TABS_MS);
+  };
+  const leaving = () => { if (reported) tabs.postMessage({ peers: 0, pages: new Map() } satisfies TabReport); };
+  tabs.onmessage = ({ data }: MessageEvent<TabReport | 'ask'>) => {
+    if (data === 'ask') { soon(); return; }
+    otherTab = data.peers ? data : null;
+    notifySpread();
+  };
+  tellTabs = soon;
+  window.addEventListener('pagehide', leaving);
+  window.addEventListener('pageshow', soon);
+  tabs.postMessage('ask');
+  return () => {
+    leaving();
+    clearTimeout(timer);
+    window.removeEventListener('pagehide', leaving);
+    window.removeEventListener('pageshow', soon);
+    tabs.close();
+    tellTabs = null;
+    otherTab = null;
   };
 }
 
@@ -399,21 +465,28 @@ export function wireSiteSync(to: SiteMesh): () => void {
     void handle(peerId, payload).catch((err) => console.warn('[sites] message failed', err));
   });
   const seen = new Set<string>();
-  /** What peers have been told is held here. */
-  let told = new Map<string, string>();
+  /** By peer, the pages it has been told are held here. */
+  const told = new Map<string, Map<string, string>>();
   const greet = async (peerId: string) => {
     await sayWhatIsHeld(peerId);
-    sendPages(peerId, [...await pagesHere()], [], true);
+    const here = await pagesHere();
+    if (!seen.has(peerId)) return;
+    told.set(peerId, here);
+    sendPages(peerId, [...here], [], true);
   };
   let tellTimer: ReturnType<typeof setTimeout> | undefined;
   const tellPages = async () => {
     const here = await pagesHere();
-    const has = [...here].filter(([address, mark]) => told.get(address) !== mark);
-    const gone = [...told.keys()].filter((address) => !here.has(address));
-    told = here;
-    if (has.length || gone.length) for (const peerId of to.getPeerIds()) sendPages(peerId, has, gone);
+    for (const [peerId, known] of told) {
+      const has = [...here].filter(([address, mark]) => known.get(address) !== mark);
+      const gone = [...known.keys()].filter((address) => !here.has(address));
+      told.set(peerId, here);
+      if (has.length || gone.length) sendPages(peerId, has, gone);
+    }
   };
+  const stopTabs = shareSpreadWithTabs();
   const stopSites = subscribeSites(() => {
+    tellTabs?.();
     clearTimeout(tellTimer);
     tellTimer = setTimeout(() => { void tellPages().catch((err) => console.warn('[sites] telling pages failed', err)); }, TELL_PAGES_MS);
   });
@@ -424,6 +497,7 @@ export function wireSiteSync(to: SiteMesh): () => void {
       seen.delete(peerId);
       without.delete(peerId);
       holding.delete(peerId);
+      told.delete(peerId);
       for (const { peerId: from, answer } of [...waiting.values()]) if (from === peerId) answer(null);
     }
     let fresh = false;
@@ -440,6 +514,7 @@ export function wireSiteSync(to: SiteMesh): () => void {
     stopMessages();
     stopPeers();
     stopSites();
+    stopTabs();
     clearTimeout(tellTimer);
     holding.clear();
     mesh = null;

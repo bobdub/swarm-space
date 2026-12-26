@@ -34,7 +34,8 @@ Lists, the open site and the editor show how many connected peers have the newes
 "Saved copy" when only this device's copy can be read. The count comes from what peers say
 unasked (`siteSpread`), so looking at a site tells nobody. It is their claim: good for showing
 how widely a page is kept, never for deciding anything. Peers on an older release say nothing
-and aren't counted.
+and aren't counted. A browser's tabs share one peer ID, so only one is connected; it passes
+the counts on to the others.
 
 ## Search
 
