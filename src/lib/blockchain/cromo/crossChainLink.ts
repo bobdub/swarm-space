@@ -145,7 +145,7 @@ export class CrossChainLink {
     if (message.kind === "hello") return this.meet(peerId, message);
     const link = this.links.get(peerId);
     if (!link) return;
-    if (message.kind === "origins" && !this.isAcross(link)) return this.hear(message.origins);
+    if (message.kind === "origins" && !this.isAcross(link)) return this.hear(peerId, message.origins);
     if (!this.isAcross(link)) return;
     if (message.kind === "origin") return this.consider(peerId, link, message);
     if (message.kind === "strand") return this.hearStrand(peerId, link, message);
@@ -156,7 +156,8 @@ export class CrossChainLink {
     if (chainId === CHAIN_ID) {
       if (!IS_SWARM && (genesis as SwarmBlock | undefined)?.hash !== this.deps.getChain()[0]?.hash) return;
       this.links.set(peerId, { chainId, genesis: null });
-      const origins = getLinkedChains().map((entry) => entry.origin);
+      const kept = getLinkedChains().map((entry) => entry.origin);
+      const origins = [...kept, ...[...this.heard].filter(([id]) => !getOrigin(id)).map(([, origin]) => origin)].slice(0, MAX_LINKED_CHAINS);
       if (origins.length) this.send(peerId, { kind: "origins", origins });
       return;
     }
@@ -164,8 +165,7 @@ export class CrossChainLink {
     if (IS_SWARM ? !await isForeignGenesis(genesis, chainId) : chainId !== SWARM_NETWORK.chainId) return;
     const link: Link = { chainId: chainId as string, genesis: IS_SWARM ? genesis as SwarmBlock : null };
     this.links.set(peerId, link);
-    const heard = this.heard.get(link.chainId);
-    if (heard && !getOrigin(link.chainId) && this.fits(link, heard)) this.settle(heard);
+    if (this.settleHeard(link)) return;
     const kept = getOrigin(link.chainId);
     const offer = kept ?? this.proposal(link.chainId);
     if (!offer || !this.fits(link, offer)) return;
@@ -173,29 +173,43 @@ export class CrossChainLink {
     this.sendStrand(peerId, link);
   }
 
-  private async hear(origins: unknown): Promise<void> {
+  private async hear(from: string, origins: unknown): Promise<void> {
     if (!Array.isArray(origins)) return;
+    const news: CrossChainOrigin[] = [];
     for (const value of origins.slice(0, MAX_LINKED_CHAINS)) {
       const origin = await readOrigin(value);
-      if (!origin) continue;
-      const chainId = connectedChainId(origin);
+      const chainId = origin && connectedChainId(origin);
+      if (!origin || !chainId || getOrigin(chainId)) continue;
       const prior = this.heard.get(chainId);
-      if (!prior && this.heard.size >= MAX_LINKED_CHAINS) continue;
-      this.heard.set(chainId, prior ? earlierOrigin(prior, origin) : origin);
+      if (prior ? earlierOrigin(prior, origin) === prior : this.heard.size >= MAX_LINKED_CHAINS) continue;
+      this.heard.set(chainId, origin);
+      news.push(origin);
     }
+    if (!news.length) return;
+    // Pass on what is new, because peers on one chain are not all connected to each other.
+    for (const [peerId, link] of this.links) if (peerId !== from && !this.isAcross(link)) this.send(peerId, { kind: "origins", origins: news });
+    // A link to that chain may have opened before its origin reached us.
+    for (const link of this.links.values()) if (this.isAcross(link)) this.settleHeard(link);
+  }
+
+  /** Keep the origin heard for a chain this device is now linked to. True when that settled it. */
+  private settleHeard(link: Link): boolean {
+    const heard = this.heard.get(link.chainId);
+    return !!heard && this.fits(link, heard) && this.settle(heard);
   }
 
   private async consider(peerId: string, link: Link, message: Record<string, unknown>): Promise<void> {
     const offered = await readOrigin(message.origin);
     if (!offered || !this.fits(link, offered)) return;
     const settled = message.settled === true;
-    let kept = getOrigin(link.chainId);
+    const kept = getOrigin(link.chainId);
     if (!kept) {
       if (!settled && !isLive(offered)) return;
       const own = this.proposal(link.chainId);
-      kept = this.settle(!settled && own ? earlierOrigin(own, offered) : offered);
+      this.settle(!settled && own ? earlierOrigin(own, offered) : offered);
+      return;
     }
-    if (!kept || !this.fits(link, kept)) return;
+    if (!this.fits(link, kept)) return;
     if (!settled) this.send(peerId, { kind: "origin", origin: kept, settled: true });
     this.sendStrand(peerId, link);
   }
@@ -230,9 +244,23 @@ export class CrossChainLink {
     return own && isLive(own) ? own : undefined;
   }
 
-  private settle(origin: CrossChainOrigin): CrossChainOrigin | null {
-    this.proposals.delete(connectedChainId(origin));
-    return settleOrigin(origin);
+  /**
+   * Keep an origin for a chain that has none here, then tell every linked peer
+   * on either side once, so they don't settle on another. False when one was
+   * already kept.
+   */
+  private settle(origin: CrossChainOrigin): boolean {
+    const chainId = connectedChainId(origin);
+    this.proposals.delete(chainId);
+    if (getOrigin(chainId) || !settleOrigin(origin)) return false;
+    for (const [peerId, link] of this.links) {
+      if (!this.isAcross(link)) this.send(peerId, { kind: "origins", origins: [origin] });
+      else if (link.chainId === chainId && this.fits(link, origin)) {
+        this.send(peerId, { kind: "origin", origin, settled: true });
+        this.sendStrand(peerId, link);
+      }
+    }
+    return true;
   }
 
   private isAcross(link: Link): boolean {

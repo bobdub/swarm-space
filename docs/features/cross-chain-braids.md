@@ -19,7 +19,7 @@ SWARM and any other deployment keep separate ledgers, storage and ledger message
 
 ## Limits
 
-- There is no shared ledger between two chains, so "first" is what the connected devices saw. A device that joins later takes the origin its peers already keep. Two groups that never heard of each other can settle on different origins; each then keeps its own, and those devices don't braid with each other.
+- There is no shared ledger between two chains, so "first" is what the connected devices saw. A device that joins later takes the origin its peers already keep, and a new origin is passed on to every connected peer at once, and along each chain from peer to peer. Two groups that never heard of each other can settle on different origins; each then keeps its own, and those devices don't braid with each other.
 - If fork choice later drops the origin block from its chain, the origin still stands and the count goes on from its height.
 - Clearing the browser's storage clears the record. The device takes the origin again from the next peer that has it.
 - Chain ids are self-declared. A different genesis under a known id is refused.
