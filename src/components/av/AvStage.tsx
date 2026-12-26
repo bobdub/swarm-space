@@ -6,8 +6,9 @@
  * Nobody sharing: one tile each. Someone sharing: their share fills the main
  * slot with their camera small in its bottom-right corner, and everyone else
  * sits in a strip above. With several shares the others wait in the strip as
- * thumbnails; tapping one makes it the large one. Someone else's share can be
- * closed with its X; a button on their tile opens it again.
+ * thumbnails; tapping one makes it the large one. `closable` puts an
+ * X on someone else's share, for a stage with no window bar of its own. A
+ * button on the tile of whoever's share is closed opens it again.
  *
  * It makes no sound: PersistentAudioLayer plays every voice.
  */
@@ -22,10 +23,11 @@ interface AvStageProps {
   people: AvPerson[];
   /** Quality asked of the large share. The strip's thumbnails always ask for `preview`. */
   shareView?: 'full' | 'preview';
+  closable?: boolean;
   className?: string;
 }
 
-export function AvStage({ people: everyone, shareView = 'full', className }: AvStageProps) {
+export function AvStage({ people: everyone, shareView = 'full', closable = false, className }: AvStageProps) {
   const people = useShownPeople(everyone);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const sharer = mainSharer(people, pickedId);
@@ -77,7 +79,7 @@ export function AvStage({ people: everyone, shareView = 'full', className }: AvS
           screenView={shareView}
           className="h-full w-full object-contain"
         />
-        {!sharer.isSelf && (
+        {closable && !sharer.isSelf && (
           <button
             type="button"
             onClick={() => closeShare(sharer.screen!)}

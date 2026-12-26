@@ -100,7 +100,7 @@ function Room({ address, roomId, title, isHost, startWithMic, away, onLeave, use
       <div className="flex min-h-0 flex-1 flex-col gap-2 px-2 md:flex-row">
         <section aria-label="Video" className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
           {!hostHere && <div className="px-1 text-sm"><HostStatus /></div>}
-          <div className="min-h-0 flex-1"><AvStage people={onStage} className="h-full" /></div>
+          <div className="min-h-0 flex-1"><AvStage people={onStage} closable className="h-full" /></div>
         </section>
         {panel && (
           <aside className="flex h-[42%] min-h-0 shrink-0 flex-col overflow-hidden rounded-xl border border-border bg-card md:h-auto md:w-80">
