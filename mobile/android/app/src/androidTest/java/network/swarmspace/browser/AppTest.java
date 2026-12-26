@@ -284,15 +284,15 @@ public class AppTest {
 
     /** Opens a site as the app does, leaves it running a while, closes it and gives the errors it wrote. */
     private String visit(String html, long forMs, String picture) throws Exception {
-        js("window.closed = undefined; Capacitor.Plugins.SwarmSites.open({ title: 'Garden', html: " + JSONObject.quote(html) + " }).then((value) => { window.closed = value }, (error) => { window.closed = { errors: ['open: ' + error] } }); 0");
+        js("window.left = undefined; Capacitor.Plugins.SwarmSites.open({ title: 'Garden', html: " + JSONObject.quote(html) + " }).then((value) => { window.left = value }, (error) => { window.left = { errors: ['open: ' + error] } }); 0");
         UiObject2 close = phone.wait(Until.findObject(By.desc("Close this site")), WAIT_MS);
         assertNotNull("the site's screen opened", close);
         SystemClock.sleep(forMs);
         if (picture != null) picture(picture);
         assertEquals("the app answers meanwhile", 2, js("1 + 1"));
         close.click();
-        until("window.closed");
-        return ((JSONArray) js("window.closed.errors")).join("\n");
+        until("window.left");
+        return ((JSONArray) js("window.left.errors")).join("\n");
     }
 
     @Test
