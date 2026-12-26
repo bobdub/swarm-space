@@ -25,9 +25,23 @@ bring the site back.
 | Publish or remove | The record goes to every connected peer at once |
 | New connection | Each side says which versions it holds and is sent what it lacks |
 | Page | Asked for in 24 KB parts, from any peer that has it, and checked against the record |
+| Who has it | Each side says whose current pages it holds, on connecting and when that changes |
 | Passing on | A peer passes a record on once it has the page, so an author can go offline |
 
+## Where a page is
+
+Lists, the open site and the editor show how many connected peers have the newest page, or
+"Saved copy" when only this device's copy can be read. The count comes from what peers say
+unasked (`siteSpread`), so looking at a site tells nobody. It is their claim: good for showing
+how widely a page is kept, never for deciding anything. Peers on an older release say nothing
+and aren't counted. A browser's tabs share one peer ID, so only one is connected; it passes
+the counts on to the others.
+
 ## Search
+
+The landing page and Explore have the search too (`HomeSiteSearch.tsx`), above the four newest
+sites peers have brought. Words typed there stay out of the address, which a reload would send
+to the web host.
 
 `/sites`, which the + button in Swarm Browser opens, has the search at the top and Create
 New Page below it. `/sites?q=<words>` is a search, and so are words typed in the
@@ -58,6 +72,7 @@ marked as a saved copy.
 
 ## Limits
 
+- The Brain, where members land by default, has no search on screen. Explore does.
 - A site can be opened only while someone who has it is online, or if you have it already.
 - Publishing needs an account with an unlocked wallet. Guests can visit.
 - Closing an account takes its sites down. Merging an account does too: publish them again
@@ -71,5 +86,6 @@ marked as a saved copy.
 | Record, signature, address | `src/lib/sites/siteRecord.ts` |
 | Storage, publish, remove | `src/lib/sites/siteStore.ts` |
 | Peer sync, `loadSite` | `src/lib/sites/siteSync.ts` |
-| Search | `src/lib/sites/siteSearch.ts`, `src/components/sites/SiteSearch.tsx` |
+| Search | `src/lib/sites/siteSearch.ts`, `src/components/sites/SiteSearch.tsx`, `src/components/sites/HomeSiteSearch.tsx` |
+| Where a page is | `src/components/sites/SiteStatus.tsx` |
 | Page at `/sites/:address` | `src/pages/SiteView.tsx` |

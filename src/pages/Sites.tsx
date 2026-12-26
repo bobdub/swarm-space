@@ -3,6 +3,7 @@ import { Pencil, Plus } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ActiveHotBoxShares } from '@/components/hotbox/ActiveHotBoxShares';
 import { SiteResults, SiteSearchBox } from '@/components/sites/SiteSearch';
+import { SiteStatus } from '@/components/sites/SiteStatus';
 import { TopNavigationBar } from '@/components/TopNavigationBar';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
@@ -88,6 +89,7 @@ function SiteList({ heading, sites, empty, more, editable }: SiteListProps) {
               <Link to={`/sites/${site.address}`} className="min-w-0 flex-1 hover:underline">
                 <span className="block truncate text-sm font-medium">{site.content.title}</span>
                 <span className="block truncate text-xs text-foreground/60">swarm://{site.address}</span>
+                <SiteStatus address={site.address} />
               </Link>
               {editable && (
                 <Button asChild size="sm" variant="ghost" className="gap-1">
