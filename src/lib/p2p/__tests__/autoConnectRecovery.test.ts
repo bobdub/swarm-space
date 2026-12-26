@@ -96,6 +96,39 @@ describe('simultaneous dials keep one agreed channel', () => {
     expect(h.connections.get('peer-bbb')).toBe(first);
     expect(late.closed).toBe(true);
   });
+
+  it('a peer back from a crash replaces the dead link it left open here', () => {
+    // Whichever peer ID is lower, and whoever dialed the first time.
+    for (const [self, remote] of [['peer-aaa', 'peer-bbb'], ['peer-bbb', 'peer-aaa']]) {
+      for (const dialedByUs of [false, true]) {
+        const { h } = setup(self);
+        const dead = new FakeConn(remote);
+        if (dialedByUs) h.outgoingChannels.add(dead);
+        h.handleConnection(dead, 'exchange');
+        dead.fireOpen();
+        vi.advanceTimersByTime(46_000);
+        const back = new FakeConn(remote);
+        h.handleConnection(back, 'exchange');
+        back.fireOpen();
+        expect(h.connections.get(remote)).toBe(back);
+        expect(back.closed).toBe(false);
+        expect(dead.closed).toBe(true);
+        expect(h.noteDroppedPeer).not.toHaveBeenCalled();
+      }
+    }
+  });
+
+  it('a second channel the same side opened is the live one, however soon it comes', () => {
+    const { h } = setup('peer-aaa');
+    const first = new FakeConn('peer-bbb');
+    h.handleConnection(first, 'exchange');
+    first.fireOpen();
+    const second = new FakeConn('peer-bbb');
+    h.handleConnection(second, 'exchange');
+    second.fireOpen();
+    expect(h.connections.get('peer-bbb')).toBe(second);
+    expect(first.closed).toBe(true);
+  });
 });
 
 describe('signaling loss keeps the mesh', () => {

@@ -2349,3 +2349,8 @@ After tending: a page with only a name now shows that name, and the desk says wh
 Before tending: the caretaker said the new door still did not open. It had opened, on the workshop's machines at least, but behind whatever curtain was drawn while waiting. This reflection was written after the work, not before it. No field measurement was taken.
 
 After tending: the door steps in front of the curtain once, and the builder stays until it is seen. A sign now hangs at the garden gate for the software, with its number on it. Boundary, stated plainly: the curtain is the cause we could reproduce; whether it was the caretaker's, only their own desk can tell.
+
+## December 26, 2026 — Two guests with one name
+Before tending: the caretaker sent a helper through two garden gates at once, and the second gate stayed shut because both guests gave one name. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a guest whose name is taken gives another at the gate, and a friend who stumbles and comes back is met at once, not after the old shadow fades. Boundary, stated plainly: the stumble was seen on one real device; the cause was read from the code and mended there.
