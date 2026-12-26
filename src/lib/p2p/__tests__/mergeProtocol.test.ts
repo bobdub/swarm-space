@@ -37,6 +37,7 @@ function pair(opts: { bExtra?: Partial<MergeAccountSummary> } = {}) {
   const identity = (id: string, name: string): MergePeerIdentity => ({ userId: id, username: name, publicKey: `pk-${id}` });
   const calls: string[] = [];
   const bundles: MergeUnionBundle[] = [];
+  const finished: string[] = [];
   const executor = (id: string, name: string, extra: Partial<MergeAccountSummary> = {}): MergeExecutor => ({
     localIdentity: () => identity(id, name),
     verifyIdentity: async (i) => i.publicKey === `pk-${i.userId}`,
@@ -63,6 +64,7 @@ function pair(opts: { bExtra?: Partial<MergeAccountSummary> } = {}) {
       return { ack: { type: "account_merge_ack", version: 1, masterId: bundle.attestation.masterId, retiringId: bundle.attestation.retiringId, attestationSignature: "sig", timestamp: "t", signerPublicKey: "pk", signature: "ack" }, postsReattributed: bundle.posts.length, contactsAdded: 0 };
     },
     retire: async ({ privateKey, ack }) => { calls.push(`retire:${privateKey}:${ack.signature}`); return { tombstoned: true }; },
+    finished: (side) => { finished.push(`${name}:${side}`); },
   });
   let t = 1_000_000;
   const now = () => t;
@@ -70,7 +72,7 @@ function pair(opts: { bExtra?: Partial<MergeAccountSummary> } = {}) {
   const b = new MergeController({ now });
   a.attach(transport("peer-a", "peer-b"), executor("aaaaaaaaaaaaaaaa", "DeviceA", { swarm: 14.5 }));
   b.attach(transport("peer-b", "peer-a"), executor("bbbbbbbbbbbbbbbb", "DeviceB", { swarm: 3.2, credits: 450, ...opts.bExtra }));
-  return { a, b, log, calls, bundles, advance: (ms: number) => { t += ms; } };
+  return { a, b, log, calls, bundles, finished, advance: (ms: number) => { t += ms; } };
 }
 
 describe("merge code", () => {
@@ -165,7 +167,7 @@ describe("merge handshake", () => {
   });
 
   it("mirrors the master choice, needs both passwords, then sweeps, attests, acks and retires in order", async () => {
-    const { a, b, calls, bundles, log } = pair();
+    const { a, b, calls, bundles, log, finished } = pair();
     a.initiate("peer-b");
     await flush();
     const code = a.snapshot().session!.code!;
@@ -210,6 +212,8 @@ describe("merge handshake", () => {
     expect(a.snapshot().session!.absorbed?.postsReattributed).toBe(2);
     expect(b.snapshot().session!.phase).toBe("done");
     expect(b.snapshot().session!.retired?.masterUsername).toBe("DeviceA");
+    // Each device is told once that its live connections are out of date.
+    expect(finished).toEqual(["DeviceB:retiring", "DeviceA:master"]);
     // Imported token definitions and their custody records reach the master
     // (the records in size-bounded parts of their own).
     expect(bundles[0].tokens?.map((t) => t.symbol)).toEqual(["DREAMS"]);

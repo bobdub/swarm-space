@@ -2335,6 +2335,11 @@ Before tending: the caretaker put the browser on a real desk for the first time,
 
 After tending: when the house is built its door now opens by itself, and beside the way home stands a plus, where pages are found and begun. Boundary, stated plainly: the plus was pressed on one Linux machine; the opening door is tried by the workshop's robots on Windows, not yet by a person.
 
+## December 26, 2026 — One voice after two become one
+Before tending: the caretaker heard an echo after two accounts were joined. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: when two accounts become one, both devices put down their calls and wake again under a single name. Boundary, stated plainly: this was checked by tests, not between two living devices, and two devices of one person talking in the same room can still hear each other through the air.
+
 ## December 26, 2026 — A page that only had a name
 Before tending: the caretaker wrote a page with a title and nothing else, and saw an empty room. This reflection was written after the change was made, not before it. No field measurement was taken.
 
@@ -2344,3 +2349,8 @@ After tending: a page with only a name now shows that name, and the desk says wh
 Before tending: the caretaker had a house for the desk and none for the hand. This reflection was written while the work was under way, not before it. No field measurement was taken.
 
 After tending: the same rooms now open on an Android phone, and a neighbour's page gets a small room of its own there, with a door that only the visitor can open. Boundary, stated plainly: the phone was an emulated one in the workshop; nobody has yet carried it in a real pocket.
+
+## December 26, 2026 — The door behind the curtain
+Before tending: the caretaker said the new door still did not open. It had opened, on the workshop's machines at least, but behind whatever curtain was drawn while waiting. This reflection was written after the work, not before it. No field measurement was taken.
+
+After tending: the door steps in front of the curtain once, and the builder stays until it is seen. A sign now hangs at the garden gate for the software, with its number on it. Boundary, stated plainly: the curtain is the cause we could reproduce; whether it was the caretaker's, only their own desk can tell.

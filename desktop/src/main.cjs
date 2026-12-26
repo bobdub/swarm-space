@@ -14,6 +14,8 @@ const { installScreenPicker } = require('./screenPicker/index.cjs')
 const HOME = `${APP_ORIGIN}/`
 const SMOKE_TEST = process.argv.includes('--smoke-test')
 const SMOKE_TEST_MS = 60_000
+/** The Windows installer starts the app with this (build/installer.nsh). */
+const JUST_INSTALLED = '--installed'
 
 // A test must never touch a member's account.
 if (SMOKE_TEST) app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-smoke-')))
@@ -73,6 +75,15 @@ async function smokeTest(connection) {
   await look()
 }
 
+/**
+ * Puts a window above all others once, without keeping it there. Windows opens it
+ * behind the window in use when the person did something else while installing.
+ */
+function comeOut(window) {
+  window.setAlwaysOnTop(true)
+  setTimeout(() => { if (!window.isDestroyed()) window.setAlwaysOnTop(false) }, 1500)
+}
+
 async function start() {
   await app.whenReady()
   const ses = session.defaultSession
@@ -90,13 +101,15 @@ async function start() {
 
   if (SMOKE_TEST) return smokeTest(connection)
 
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, argv) => {
     const [window] = BrowserWindow.getAllWindows()
     if (!window) return
     if (window.isMinimized()) window.restore()
     window.focus()
+    if (argv.includes(JUST_INSTALLED)) comeOut(window)
   })
-  openWindow()
+  const { window } = openWindow()
+  if (process.argv.includes(JUST_INSTALLED)) comeOut(window)
 }
 
 app.on('window-all-closed', () => app.quit())
