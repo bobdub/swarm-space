@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Ban, MoreVertical, Pin, PinOff, UserX } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -41,9 +42,18 @@ async function block(job: Promise<BlockResult>, id: string, what: string): Promi
 
 /** What this device should do with one site: pin it, or block it or its author. */
 export function SiteMenu({ site, pinned }: { site: MenuSite; pinned: boolean }) {
+  const [open, setOpen] = useState(false);
   const author = site.authorName || site.authorId;
+  // A press inside the site's frame reaches this page only as a loss of focus.
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    window.addEventListener('blur', close);
+    return () => window.removeEventListener('blur', close);
+  }, [open]);
   return (
-    <DropdownMenu>
+    // Not modal: that takes away the page's top padding while open, and the page jumps under the top bar.
+    <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label={`Options for ${site.title}`}>
           <MoreVertical className="h-4 w-4" />

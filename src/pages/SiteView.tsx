@@ -192,7 +192,7 @@ function Closed({ view, address, onRetry }: { view: Exclude<View, { status: "ok"
       <Card className="space-y-3 p-5">
         <h1 className="text-lg font-semibold">{byAuthor ? "You blocked this author" : "You blocked this site"}</h1>
         <p className="text-sm text-muted-foreground">
-          This device doesn't show, keep or share {byAuthor ? "any of their sites" : "it"}. If you unblock {byAuthor ? "them" : "it"}, it is fetched again from someone who has it.
+          This device doesn't show, keep or share {byAuthor ? "any of their sites" : "it"}. {byAuthor ? "Unblock them, and their sites come" : "Unblock it, and it comes"} back from peers who have {byAuthor ? "them" : "it"}.
         </p>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={() => liftBlock(id)}>Unblock</Button>
