@@ -6,7 +6,7 @@ const input = $('address')
 let shown = ''
 let loading = false
 
-for (const name of ['back', 'forward', 'home', 'sites', 'menu']) $(name).addEventListener('click', () => bar.send(name))
+for (const name of ['back', 'forward', 'home', 'newtab', 'menu']) $(name).addEventListener('click', () => bar.send(name))
 $('reload').addEventListener('click', () => bar.send(loading ? 'stop' : 'reload'))
 $('form').addEventListener('submit', (event) => {
   event.preventDefault()
@@ -25,6 +25,7 @@ bar.onFocus(() => { input.focus(); input.select() })
 bar.onState((state) => {
   loading = state.loading
   document.body.classList.toggle('loading', loading)
+  document.body.classList.toggle('at-bottom', state.atBottom)
   $('reload').title = loading ? 'Stop' : 'Refresh'
   $('reload').ariaLabel = $('reload').title
   $('back').disabled = !state.canGoBack

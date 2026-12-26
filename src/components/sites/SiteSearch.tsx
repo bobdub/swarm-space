@@ -15,12 +15,10 @@ const SETTLE_MS = 400;
 interface SiteSearchBoxProps {
   query: string;
   onSearch: (query: string) => void;
-  /** False where the search isn't what the page is for. */
-  focus?: boolean;
 }
 
 /** The search box for members' sites. Mount it again (`key`) when the search it stands for changes. */
-export function SiteSearchBox({ query, onSearch, focus = true }: SiteSearchBoxProps) {
+export function SiteSearchBox({ query, onSearch }: SiteSearchBoxProps) {
   const [typed, setTyped] = useState(query);
   const search = () => onSearch(typed.trim());
   return (
@@ -28,7 +26,7 @@ export function SiteSearchBox({ query, onSearch, focus = true }: SiteSearchBoxPr
       <Input
         type="search"
         // Ready to type, but not on a phone, where the keyboard would cover the page.
-        autoFocus={focus && !query && !!window.matchMedia?.('(pointer: fine)').matches}
+        autoFocus={!query && !!window.matchMedia?.('(pointer: fine)').matches}
         value={typed}
         maxLength={QUERY_MAX}
         onChange={(event) => setTyped(event.target.value)}
@@ -42,8 +40,8 @@ export function SiteSearchBox({ query, onSearch, focus = true }: SiteSearchBoxPr
   );
 }
 
-/** What the search found, kept up to date as more sites arrive from peers. */
-export function SiteResults({ query }: { query: string }) {
+/** What the search found, kept up to date as more sites arrive from peers. Give a `heading` where other results stand beside it. */
+export function SiteResults({ query, heading }: { query: string; heading?: string }) {
   const [found, setFound] = useState<{ query: string; results: SiteResult[] | null } | null>(null);
 
   useEffect(() => {
@@ -83,7 +81,7 @@ export function SiteResults({ query }: { query: string }) {
   }
   return (
     <section aria-label="Search results" className="space-y-2">
-      <h2 className="text-sm font-medium">{found.results.length === 1 ? 'Best match' : `Best ${found.results.length} matches`}</h2>
+      <h2 className="text-sm font-medium">{heading ?? (found.results.length === 1 ? 'Best match' : `Best ${found.results.length} matches`)}</h2>
       <ul className="divide-y divide-border rounded-md border border-border">
         {found.results.map((site) => (
           <li key={site.address}><SiteLink site={site} /></li>

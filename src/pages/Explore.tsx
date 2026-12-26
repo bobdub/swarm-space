@@ -7,7 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Search, Users, FolderOpen, TrendingUp, Loader2, Clock3 } from "lucide-react";
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Project, Post } from "@/types";
 import { searchPublicProjects, filterPostsByProjectMembership, getBrowsableProjects } from "@/lib/projects";
@@ -52,8 +52,6 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from "@/components/ui/pagination";
-
-const HomeSiteSearch = lazy(() => import("@/components/sites/HomeSiteSearch"));
 
 const Explore = () => {
   const { user } = useAuth();
@@ -414,7 +412,6 @@ const Explore = () => {
             </Popover>
           </div>
         </header>
-        <Suspense fallback={<div className="min-h-48" />}><HomeSiteSearch /></Suspense>
         <section className="space-y-6">
           {isGuestUser(user) && <GuestSignupPostCard />}
           <Tabs defaultValue="recent-posts" className="space-y-6">

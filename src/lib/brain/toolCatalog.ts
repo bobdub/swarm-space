@@ -264,6 +264,7 @@ export const STONE_HAND_TOOL_IDS: ReadonlySet<string> = new Set([
   // Not stone, but held the same way: it goes straight into the hand.
   'tool_pick_prospector',
   'tool_fishing_rod',
+  'tool_bucket_wood',
 ]);
 
 export function isStoneHandTool(id: string | null | undefined): boolean {
@@ -298,6 +299,15 @@ const _origListTools = listTools;
 // Re-export wrappers so consumers see custom tools transparently.
 export function getToolAny(id: string): Tool | undefined {
   return CUSTOM_BY_ID[id] ?? _origGetTool(id);
+}
+
+/**
+ * Taken from the builder straight into the hand, never raised on the ground:
+ * a tool lying there is a dropped one, which the villagers come and take
+ * (`npc/npcTools.ts`). The Wooden Bucket is a plain prefab, not a catalog tool.
+ */
+export function goesStraightToHand(id: string): boolean {
+  return isStoneHandTool(id) || !!getToolAny(id);
 }
 
 export function listAllTools(): Tool[] {
