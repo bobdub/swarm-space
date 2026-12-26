@@ -1,3 +1,4 @@
+import { hasPictures } from "@/lib/chat/pictures/pictureLine";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sameParticipants } from "@/lib/webrtc/participantsEqual";
 import { getWebRTCManager } from "@/lib/webrtc/manager";
@@ -454,8 +455,9 @@ export function useBrainVoice(
           undefined,
           infinityReplyTo,
           // Infinity's own lines are never learned; a person's line is
-          // learnable only while their node is not shy.
-          infinityReplyTo ? {} : selfLearnStamp(),
+          // learnable only while their node is not shy. A line with a picture
+          // is never learned: older releases would learn its address as words.
+          infinityReplyTo || hasPictures(text) ? {} : selfLearnStamp(),
         );
       } catch (err) {
         console.warn("[BrainVoice] chat broadcast failed", err);
