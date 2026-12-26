@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { TorrentProgress } from '@/lib/p2p/torrentSwarm.standalone';
 import { getTorrentSwarm as getTorrentSwarmSingleton } from '@/lib/p2p/torrentSwarm.standalone';
-import { getSwarmMeshStandalone, type AssetSyncStats } from '@/lib/p2p/swarmMesh.standalone';
+import { getSwarmMeshStandalone, type AssetSyncStats, type AssetWaitReason } from '@/lib/p2p/swarmMesh.standalone';
 import { getStandaloneBuilderMode } from '@/lib/p2p/builderMode.standalone-archived';
 import { openDB } from '@/lib/store';
 import { listVaults, type SyncVault, type VaultIndexEntry } from '@/lib/blockchain/syncVault';
@@ -58,6 +58,8 @@ interface FileTransferInfo {
   retrying: boolean;
   /** 'active' = chunks moving now, 'queued' = waiting its turn, null = waiting for a peer/retry. */
   transferState?: 'active' | 'queued' | null;
+  /** Why it isn't moving, when it is neither moving nor in line. */
+  waitingFor?: AssetWaitReason;
   seeders: number;
   owner: string;
   createdAt: number;
@@ -450,6 +452,9 @@ export function TorrentSwarmPanel() {
               </Button>
             )}
           </div>
+          {movingCount === 0 && (
+            <p className="text-xs text-foreground/60" data-testid="transfers-why">{whyNothingMoves(incomplete)}</p>
+          )}
           <div className="space-y-1 max-h-64 overflow-y-auto pr-1">
             {incomplete.map(f => (
               <FileRow key={f.fileId} file={f} onPref={handlePref} onDelete={handleDelete} />
@@ -553,6 +558,31 @@ export function TorrentSwarmPanel() {
       )}
     </Card>
   );
+}
+
+const WAIT_LABEL: Record<AssetWaitReason, string> = {
+  offline: 'NOBODY CONNECTED',
+  'no-source': 'NOBODY HERE HAS IT',
+  'on-server': 'ON YOUR SERVER',
+  stopped: 'SUPPORT STOPPED',
+  soon: 'WAITING',
+};
+
+/** One plain sentence for a list where no file is moving. */
+export function whyNothingMoves(
+  waiting: Array<{ transferState?: 'active' | 'queued' | null; waitingFor?: AssetWaitReason; prefs: { paused: boolean } }>,
+): string {
+  const open = waiting.filter((f) => !f.prefs.paused);
+  if (open.length === 0) return 'Every unfinished file here is paused.';
+  const wanted = open.filter((f) => f.waitingFor !== 'on-server' && f.waitingFor !== 'stopped');
+  if (wanted.length === 0) return 'These files are kept on your own server, or you stopped supporting them, so nothing needs to download.';
+  if (wanted.some((f) => f.waitingFor === 'offline')) {
+    return 'Nobody is connected right now. Files start again by themselves when someone connects.';
+  }
+  if (wanted.every((f) => f.waitingFor === 'no-source' && !f.transferState)) {
+    return 'Nobody connected right now could send these files. They are asked for again every few minutes, and as soon as someone new connects.';
+  }
+  return 'The next file starts in a moment.';
 }
 
 function StatBox({ icon, value, label }: { icon: React.ReactNode; value: number; label: string }) {
@@ -1106,7 +1136,7 @@ function FileRow({
           {isComplete && !isIgnored && <span className="text-emerald-400">SEEDING</span>}
           {isMoving && <span className="text-sky-400">MOVING</span>}
           {!isComplete && !isPaused && !isIgnored && file.transferState === 'queued' && <span>QUEUED</span>}
-          {!isComplete && !isPaused && !isIgnored && !file.transferState && <span className="text-foreground/30">WAITING</span>}
+          {!isComplete && !isPaused && !isIgnored && !file.transferState && <span className="text-foreground/50">{WAIT_LABEL[file.waitingFor ?? 'soon']}</span>}
           {!isComplete && !isPaused && !isIgnored && <span>{file.percent}%</span>}
         </span>
       </div>

@@ -2561,3 +2561,8 @@ After tending: the tally counts only fruit that is in the basket or still ripeni
 Before tending: the gate went on waiting for hands to be raised by people who had already left, and by a gardener's own two hands. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: only another gardener's hand is waited for, the wait begins once the fruit is on the table, and whoever arrives late may still raise a hand. Boundary, stated plainly: fruit was never kept back for want of hands; the raised hands are a witness, not the harvest.
+
+## December 27, 2026 — Baskets left half full
+Before tending: fifteen baskets stood half full by the gate. The gardener had asked for the rest a few times, written them down as hopeless, and never asked again, even when a neighbour with the fruit walked in. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: every newcomer is asked, the others are asked again now and then, and fruit that arrives late is still put in the basket. Boundary, stated plainly: a basket nobody present can fill stays half full, and the gate now says so.
