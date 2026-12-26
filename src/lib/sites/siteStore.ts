@@ -189,8 +189,9 @@ export function hydrateSites(): Promise<void> {
 async function reload(address: string): Promise<void> {
   if (address === BLOCKS) { askPeers?.(); notify(); return; }
   const row = await read<Row | undefined>(ROWS, (s) => s.get(address));
-  // Only the tab that is connected can fetch what was just pinned in another.
-  const wanted = row?.pinnedAt !== undefined && rows.get(address)?.pinnedAt === undefined;
+  // Only the tab that is connected can fetch what was just opened or pinned in another.
+  const before = rows.get(address);
+  const wanted = !!row && ((row.pinnedAt !== undefined && before?.pinnedAt === undefined) || (isKept(row) && !(before && isKept(before))));
   if (row) rows.set(address, row);
   else rows.delete(address);
   await hydrateMedia();

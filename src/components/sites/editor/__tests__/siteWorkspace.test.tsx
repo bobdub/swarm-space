@@ -1,8 +1,11 @@
+import 'fake-indexeddb/auto';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { SiteContent } from '@/lib/sites/siteDocument';
 import type { SiteDraft } from '@/lib/sites/siteDrafts';
+import { putMedia } from '@/lib/sites/siteMedia';
+import { hashBytes } from '@/lib/sites/siteRecord';
 import type { SwarmSite } from '@/lib/sites/siteStore';
 import { SiteWorkspace } from '../SiteWorkspace';
 
@@ -257,4 +260,16 @@ it('adds a page, edits it apart from the first, and publishes both', async () =>
   fireEvent.click(screen.getByRole('button', { name: 'Remove this page' }));
   expect(html()).toBe('<p>v1</p>');
   expect(screen.queryByRole('button', { name: '/about-us' })).toBeNull();
+});
+
+it('shows a file that comes in from a peer while the editor is open', async () => {
+  const bytes = new TextEncoder().encode('a picture');
+  const media = [{ name: 'cat.png', type: 'image/png', hash: await hashBytes(bytes), size: bytes.length }];
+  fake.drafts.set('d1', draftOf({ content: { ...content, html: '<img src="media/cat.png">', media } }));
+  open();
+  await waitFor(() => expect(screen.getByTestId('frame').textContent).toContain('<img'));
+  expect(screen.getByTestId('frame').textContent).not.toContain('data:image/png');
+  await putMedia(bytes);
+  await announce([]);
+  await waitFor(() => expect(screen.getByTestId('frame').textContent).toContain('data:image/png'), { timeout: 3000 });
 });

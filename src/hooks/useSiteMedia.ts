@@ -8,9 +8,9 @@ const NONE = new Map<string, string>();
 /**
  * A site's files as addresses for its page, or null while they are being read.
  * `more` is true once files that were missing have come in; showing them loads
- * the page again, so that waits for `showMore`.
+ * the page again, so that waits for `showMore`, unless `asTheyCome` is set.
  */
-export function useSiteMedia(media: SiteMedia[] | undefined) {
+export function useSiteMedia(media: SiteMedia[] | undefined, asTheyCome = false) {
   // Typing in the editor makes a new list each time; only what is in it counts.
   const key = JSON.stringify(media ?? []);
   const [read, setRead] = useState<{ key: string; urls: Map<string, string> } | null>(null);
@@ -35,11 +35,18 @@ export function useSiteMedia(media: SiteMedia[] | undefined) {
   useEffect(() => {
     if (!missing) return;
     let live = true;
-    const stop = subscribeSites(() => {
-      mediaUrls(list).then((found) => { if (live) setLatest(found); }, () => { /* read again on the next change */ });
-    });
+    const look = () => {
+      mediaUrls(list).then((found) => {
+        if (!live) return;
+        if (!asTheyCome) setLatest(found);
+        else if (list.length - found.size < missing) setRead({ key, urls: found });
+      }, () => { /* read again on the next change */ });
+    };
+    const stop = subscribeSites(look);
+    // One may have come in just before this began to listen.
+    look();
     return () => { live = false; stop(); };
-  }, [list, missing]);
+  }, [asTheyCome, key, list, missing]);
 
   const more = !!urls && !!latest && latest.size > urls.size;
   const showMore = useCallback(() => { if (latest) setRead({ key, urls: latest }); }, [key, latest]);

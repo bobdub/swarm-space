@@ -538,6 +538,23 @@ describe('signed sites on the mesh', () => {
     expect(await dave.acceptMedia(address, file.hash, picture)).toBe(true);
   });
 
+  it('fetch the files of a site that is opened in a tab without peers', async () => {
+    connectTabs();
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const connected = await device(net, 'bob', null);
+    net.link('alice', 'bob');
+    const picture = crypto.getRandomValues(new Uint8Array(500));
+    const file = { name: 'cat.png', type: 'image/png', hash: await alice.putMedia(picture), size: picture.length };
+    const { address } = await publish(alice, 'cats', { ...page('Cats'), media: [file] });
+    await settled(() => connected.getSite(address));
+    const other = await device(new Net(), 'bob', null);
+    expect(await other.getSite(address)).not.toBeNull();
+    expect(connected.hasMedia(file.hash)).toBe(false);
+    await other.markOpened(address);
+    await settled(() => connected.hasMedia(file.hash) && other.hasMedia(file.hash));
+  });
+
   it('fetch a page again that an earlier release kept without its extra pages', async () => {
     const net = new Net();
     const alice = await device(net, 'alice', await member('alice'));

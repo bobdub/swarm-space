@@ -207,7 +207,7 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
     () => (page ? { ...content, title: page.title, html: page.html } : content),
     [content, page],
   );
-  const { urls } = useSiteMedia(content.media);
+  const { urls } = useSiteMedia(content.media, true);
   /** The last title taken from the HTML, kept while its tag there is empty or half typed. */
   const titleFromHtml = useRef('');
 
