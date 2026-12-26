@@ -2471,3 +2471,8 @@ After tending: a gate that has passed once is remembered by its exact shape, and
 Before tending: a wish for something newer was taken as leave to carry everything over from the garden next door. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: at that gate the caretaker now stops, says what is in the basket, and waits to be told which seedlings may come in. Boundary, stated plainly: it is a promise written where caretakers read, not a lock.
+
+## December 27, 2026 — The watchman sent home
+Before tending: each day a watchman looked over the fence and listed what grew there, though nobody wanted it brought across. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: he comes only when called. Boundary, stated plainly: what changes next door will go unnoticed here until somebody looks.
