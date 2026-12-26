@@ -36,7 +36,7 @@ import {
   describeMissing,
   type MaterialId,
 } from '@/lib/world/materials';
-import { getToolAny } from '@/lib/brain/toolCatalog';
+import { getToolAny, goesStraightToHand } from '@/lib/brain/toolCatalog';
 import { subscribeHarvested } from '@/lib/remix/harvestedInventory';
 import { isOnlinePlay, subscribePlayMode } from '@/lib/world/playMode';
 import { COOKABLE_FOODS, cookedTotals } from '@/lib/world/cooking';
@@ -231,7 +231,7 @@ export function BuilderInventory({
       setBuying(prefab);
       return;
     }
-    if (getToolAny(prefab.id)) {
+    if (goesStraightToHand(prefab.id)) {
       onEquipTool?.(prefab.id);
       onClose();
       return;

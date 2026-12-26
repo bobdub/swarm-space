@@ -27,6 +27,8 @@ import {
 } from '@/lib/brain/earth';
 import { sampleSurfaceLift } from '@/lib/brain/surfaceProfile';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
+import { goesStraightToHand } from '@/lib/brain/toolCatalog';
+import { equipCatalogTool } from '@/components/brain/builder/BrainBuilderBar';
 import { TRADING_STAND_ID, getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import {
   buildSeconds,
@@ -181,6 +183,13 @@ function PendingGhost({ record, selfId, onBuilt }: {
 
   const complete = (pos: Vec3) => {
     if (!prefab || !selfId || !ownsPendingBuild(record, selfId, getActiveUniverse())) return;
+    // A bucket staged by an earlier version: raised on the ground, the
+    // villagers would take it at once, so it goes into the hand.
+    if (goesStraightToHand(record.prefabId)) {
+      equipCatalogTool(record.prefabId, selfId);
+      removePendingBuild(record.id, selfId, getActiveUniverse());
+      return;
+    }
     // Re-check the wallet at the moment of completion.
     const afford = checkAffordable(cost);
     if (!afford.ok) {
