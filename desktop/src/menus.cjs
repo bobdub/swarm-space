@@ -1,8 +1,9 @@
 'use strict'
 
-const { Menu, app, clipboard } = require('electron')
+const { BrowserWindow, Menu, app, clipboard } = require('electron')
 const { keepsSharing, setKeepsSharing } = require('./keepSharing.cjs')
 const { barAtBottom, setBarAtBottom } = require('./barPlace.cjs')
+const { hasOtherCopy, otherCopyLabel, switchCopy } = require('./move/otherCopy.cjs')
 const { APP_ORIGIN, toAppUrl } = require('./address.cjs')
 
 /** A choice that is on or off. */
@@ -39,6 +40,7 @@ const moreItems = (open) => [
   { label: 'Whitepaper', click: () => open('/whitepaper') },
   { type: 'separator' },
   { label: 'Get the newest version', click: () => open('/download') },
+  ...(hasOtherCopy() ? [{ label: otherCopyLabel(), click: () => switchCopy(BrowserWindow.getFocusedWindow()) }] : []),
   { label: `Swarm Browser ${app.getVersion()}`, enabled: false }
 ]
 

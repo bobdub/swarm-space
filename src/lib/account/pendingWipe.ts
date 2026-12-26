@@ -8,6 +8,7 @@ import {
   PENDING_WIPE_KEY,
   describeLocalWipe,
   wipeLocalDatabases,
+  wipeLocalSettings,
   type LocalWipeOptions,
 } from './localWipe';
 
@@ -34,9 +35,8 @@ export async function finishPendingAccountWipe(
   box.appendChild(text);
   root.appendChild(box);
 
-  try { localStorage.clear(); } catch { /* ignore */ }
-  try { sessionStorage.clear(); } catch { /* ignore */ }
-  // localStorage.clear() dropped the marker; keep it until the outcome is known.
+  wipeLocalSettings();
+  // That dropped the marker; keep it until the outcome is known.
   try { localStorage.setItem(PENDING_WIPE_KEY, '1'); } catch { /* ignore */ }
 
   const summary = describeLocalWipe(

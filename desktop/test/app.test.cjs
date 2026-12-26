@@ -10,13 +10,14 @@ const path = require('node:path')
 const { gzipSync } = require('node:zlib')
 const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, keepable, pageTitle, isRoom, isSystemLink, isAllowed } = require('../src/address.cjs')
 const { copies, newestCopy, fileFor, find, saveNewest, readList } = require('../src/offlineCopy.cjs')
+const { HOSTED, OWN, settle } = require('../src/origin.cjs')
 const { Updates } = require('../src/updates.cjs')
 
 const sha = (text) => createHash('sha256').update(text).digest('hex')
 const page = (script) => `<script src="/assets/${script}"></script>`
 
 function site(release, files) {
-  const list = { release, id: `r${release}`, files: Object.fromEntries(Object.entries(files).map(([n, t]) => [n, sha(t)])) }
+  const list = { release, id: `r${release}`, hosts: ['swarm.localhost'], files: Object.fromEntries(Object.entries(files).map(([n, t]) => [n, sha(t)])) }
   return { list, files: { ...files, 'offline-files.json': JSON.stringify(list) } }
 }
 function write(dir, files) {
@@ -154,6 +155,21 @@ test('a newer release is saved, keeping unchanged files and the copy it replaces
   // An older release is never put back, even one that is properly signed.
   assert.equal(await saveNewest({ updates: two.updates, savedDir: saved, current: await newestCopy(bundled, saved) }), null)
   assert.equal((await newestCopy(bundled, saved)).list.release, 4)
+})
+
+test('a release that does not know the address in use is neither saved nor opened', async (t) => {
+  const { bundled, saved } = folders(t)
+  write(bundled, site(1, { 'index.html': page('a.js') }).files)
+  const old = site(2, { 'index.html': page('b.js') })
+  delete old.list.hosts
+  old.files['offline-files.json'] = JSON.stringify(old.list)
+  assert.equal(await saveNewest({ updates: published(old).updates, savedDir: saved, current: await newestCopy(bundled, saved) }), null)
+  write(path.join(saved, '2'), old.files)
+  assert.equal((await newestCopy(bundled, saved)).list.release, 1)
+
+  t.after(() => settle(OWN))
+  settle(HOSTED)
+  assert.equal((await newestCopy(bundled, saved)).list.release, 2)
 })
 
 test('an update that is unsigned, changed or incomplete is not kept', async (t) => {

@@ -10,6 +10,7 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -90,7 +91,8 @@ public class AppTest {
     private void start() {
         Intent start = new Intent(test.getTargetContext(), MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         test.getTargetContext().startActivity(start);
-        waitFor("the app opens", () -> app != null);
+        // It starts twice when the account has to move first.
+        waitFor("the app opens", () -> app != null && app.bar != null && app.getBridge() != null);
     }
 
     private void stop() {
@@ -210,7 +212,7 @@ public class AppTest {
         shell("svc data disable");
         SystemClock.sleep(3000);
         start();
-        until("location.origin === '" + Address.APP_ORIGIN + "' && document.getElementById('root')?.innerText.trim().length > 40");
+        until("location.origin === '" + Home.origin() + "' && document.getElementById('root')?.innerText.trim().length > 40");
         picture("offline");
     }
 
@@ -244,6 +246,77 @@ public class AppTest {
             """
         ));
     }
+
+    @Test
+    public void movesAnAccountToItsOwnAddress() throws Exception {
+        untilOpen();
+        assertEquals(Home.OWN, js("location.origin"));
+        SharedPreferences notes = test.getTargetContext().getSharedPreferences("address", Context.MODE_PRIVATE);
+        try {
+            // As an earlier version left the phone: an account at the hosted address, and nothing here.
+            js("localStorage.clear(); 0");
+            stop();
+            notes.edit().clear().putBoolean("own", false).commit();
+            start();
+            untilOpen();
+            assertEquals(Home.HOSTED, js("location.origin"));
+            run(DATABASE + """
+                open.onupgradeneeded = () => open.result.createObjectStore('keys');
+                const db = await reply(open);
+                const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign', 'verify']);
+                const t = db.transaction('keys', 'readwrite');
+                t.objectStore('keys').put(pair, 'host');
+                for (let i = 0; i < 100; i++) t.objectStore('keys').put({ bytes: new Uint8Array(50000).fill(i), blob: new Blob(['b' + i]) }, i);
+                await new Promise((done) => { t.oncomplete = done; });
+                db.close();
+                localStorage.setItem('phone-test', 'alice');
+                """);
+            stop();
+
+            notes.edit().clear().commit();
+            start();
+            untilOpen();
+            assertEquals(Home.OWN, js("location.origin"));
+            assertEquals("alice 101 7 b7 true", run(LOOK));
+            assertEquals(true, notes.getBoolean("copied", false));
+
+            // Back and forth: both copies are still there.
+            onMain(() -> { new Home(app).switchCopy(); app.recreate(); return null; });
+            waitFor("the app starts again", () -> app != null && app.getBridge() != null && Home.HOSTED.equals(js("location.origin")));
+            assertEquals("alice 101 7 b7 true", run(LOOK));
+            onMain(() -> { new Home(app).switchCopy(); app.recreate(); return null; });
+            waitFor("the app starts again", () -> app != null && app.getBridge() != null && Home.OWN.equals(js("location.origin")));
+            untilOpen();
+
+            // Deleting the account here deletes the other copy too.
+            js("localStorage.clear(); localStorage.setItem('swarm-browser:wiped', 'x'); location.reload(); 0");
+            waitFor("the other copy is gone", () -> !notes.getBoolean("copied", true));
+            stop();
+            notes.edit().putBoolean("own", false).commit();
+            start();
+            untilOpen();
+            assertEquals(false, run("return (await indexedDB.databases()).some(({ name }) => name === 'phone-test')"));
+            assertEquals(JSONObject.NULL, js("localStorage.getItem('phone-test')"));
+        } finally {
+            stop();
+            notes.edit().clear().putBoolean("own", true).commit();
+        }
+    }
+
+    private static final String DATABASE = """
+        const reply = (r) => new Promise((done, fail) => { r.onsuccess = () => done(r.result); r.onerror = () => fail(r.error); });
+        const open = indexedDB.open('phone-test', 3);
+        """;
+    private static final String LOOK = DATABASE + """
+        const db = await reply(open);
+        const keys = db.transaction('keys').objectStore('keys');
+        const [pair, seven, count] = await Promise.all([reply(keys.get('host')), reply(keys.get(7)), reply(keys.count())]);
+        db.close();
+        const data = new Uint8Array(5);
+        const how = { name: 'ECDSA', hash: 'SHA-256' };
+        const signs = await crypto.subtle.verify(how, pair.publicKey, await crypto.subtle.sign(how, pair.privateKey, data), data);
+        return `${localStorage.getItem('phone-test')} ${count} ${seven.bytes[49999]} ${await seven.blob.text()} ${signs}`;
+        """;
 
     @Test
     public void callsWithCameraAndMicrophone() throws Exception {
@@ -326,7 +399,7 @@ public class AppTest {
     public void thePageMeetsANearbyDevice() throws Exception {
         untilOpen();
         // Another device, as far as this one can tell: a server and a network side of its own.
-        NearbyServer other = new NearbyServer(Address.APP_ORIGIN, (on) -> {}, NearbyNetwork.PORT);
+        NearbyServer other = new NearbyServer(Home.origin(), (on) -> {}, NearbyNetwork.PORT);
         try {
             int port = other.start();
             assertTrue("the other device listens", port > 0);
@@ -370,10 +443,10 @@ public class AppTest {
         assertEquals(null, Address.read("https://swarm-space.lovable.app@evil.example/").path());
         for (String text : List.of("", "https://", "https://a b.example", "javascript:alert(1)", "file:///etc/passwd", "../x")) assertEquals(text, null, Address.read(text));
 
-        assertEquals("swarm://home/sites/edit/garden", Address.show(Address.APP_ORIGIN + "/sites/edit/garden"));
+        assertEquals("swarm://home/sites/edit/garden", Address.show(Home.origin() + "/sites/edit/garden"));
         assertEquals("", Address.show("https://example.com/"));
         for (String typed : List.of("swarm://garden", "swarm://garden/about", "swarm://home", "swarm://home/brain?a=1#b")) {
-            assertEquals(typed, Address.show(Address.APP_ORIGIN + Address.read(typed).path()));
+            assertEquals(typed, Address.show(Home.origin() + Address.read(typed).path()));
         }
         assertEquals("/sites/garden", Address.pathIn("Look: swarm://garden"));
 

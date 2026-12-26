@@ -42,6 +42,7 @@ import { Link } from "react-router-dom";
 import { Switch } from "@/components/ui/switch";
 import { isCustomSecureQEnabled, setCustomSecureQEnabled } from "@/lib/security/manifoldPad.standalone";
 import type { LinkedAlias, RetiredRecord } from "@/lib/blockchain/accountMerge";
+import { publicOrigin } from "@/lib/routing/publicOrigin";
 
 const MIN_RECOVERY_PASSPHRASE = 12;
 const card = "rounded-3xl border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,8%,0.45)] p-6";
@@ -222,7 +223,7 @@ export function SovereignSecurityPanel() {
   // One canonical, account-bound link: it never names a peer, so it does not
   // change with who is online or which custodian holds the vault. /recover
   // asks whichever peers it can reach.
-  const link = version > 0 ? recoveryUrl(window.location.origin, { id: user.id, v: version }) : "";
+  const link = version > 0 ? recoveryUrl(publicOrigin(), { id: user.id, v: version }) : "";
   const custodyLabel = !vault
     ? "No recovery vault sealed yet"
     : custodyPeers.length > 0

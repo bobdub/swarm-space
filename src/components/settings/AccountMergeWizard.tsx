@@ -35,6 +35,7 @@ import {
 import { refreshIdentity } from "@/lib/session/refreshAfterMerge";
 import type { RecoveryVaultEnvelope } from "@/lib/backup/recoveryVault";
 import type { MergeAccountSummary, MergeExtraAsset } from "@/lib/blockchain/accountMerge";
+import { publicOrigin } from "@/lib/routing/publicOrigin";
 
 const STEPS = ["Pair", "Verify", "Compare", "Authorize", "Merge", "Finish"] as const;
 
@@ -276,7 +277,7 @@ export function AccountMergeWizard({ open, onOpenChange }: { open: boolean; onOp
   };
 
   const mergeable = peers.filter((p) => !p.userId || p.userId !== me?.id);
-  const inviteUrl = selfPeerId ? `${window.location.origin}/connect#${encodeURIComponent(selfPeerId)}` : "";
+  const inviteUrl = selfPeerId ? `${publicOrigin()}/connect#${encodeURIComponent(selfPeerId)}` : "";
   const local = session?.localSummary ?? null;
   const remote = session?.remoteSummary ?? null;
   const master = session?.masterUserId ?? null;

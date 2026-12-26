@@ -1,7 +1,5 @@
 'use strict'
 
-const fs = require('node:fs')
-const os = require('node:os')
 const path = require('node:path')
 const { app, Menu, session, shell } = require('electron')
 const { APP_ORIGIN, isAppUrl, toAppUrl, isSystemLink, isAllowed } = require('./address.cjs')
@@ -18,12 +16,6 @@ const SMOKE_TEST = process.argv.includes('--smoke-test')
 const SMOKE_TEST_MS = 60_000
 /** The Windows installer starts the app with this (build/installer.nsh). */
 const JUST_INSTALLED = '--installed'
-
-// A test must never touch a member's account.
-if (SMOKE_TEST) app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-smoke-')))
-
-// Embedded players and some hosts turn away browsers they don't know.
-app.userAgentFallback = app.userAgentFallback.replace(/ (swarm-browser|SwarmBrowser|Electron)\/\S+/g, '')
 
 /** The window only ever shows SWARM; every other link opens in the person's browser. */
 function guardNavigation(connection, sites) {
@@ -90,8 +82,8 @@ function comeOut(window) {
   setTimeout(() => { if (!window.isDestroyed()) window.setAlwaysOnTop(false) }, 1500)
 }
 
+/** Called by start.cjs once the app is ready and its address is settled. */
 async function start() {
-  await app.whenReady()
   const ses = session.defaultSession
   const connection = new Connection(ses, {
     bundledDir: app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '../../dist'),
@@ -119,12 +111,4 @@ async function start() {
 
 app.on('window-all-closed', () => app.quit())
 
-// Two copies at once would fight over the same stored account.
-if (SMOKE_TEST || app.requestSingleInstanceLock()) {
-  start().catch((error) => {
-    console.error(error)
-    app.exit(1)
-  })
-} else {
-  app.quit()
-}
+module.exports = { start }

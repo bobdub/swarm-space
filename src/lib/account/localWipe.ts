@@ -85,6 +85,20 @@ async function listDatabaseNames(factory: EnumerableFactory): Promise<string[] |
   }
 }
 
+/**
+ * Empties localStorage and sessionStorage. Swarm Browser keeps the copy from before it
+ * moved to its own address; it sees the note left here and deletes that copy too
+ * (docs/features/swarm-browser.md).
+ */
+export function wipeLocalSettings(): void {
+  try {
+    const moved = localStorage.getItem('swarm-browser:moved') ?? localStorage.getItem('swarm-browser:wiped');
+    localStorage.clear();
+    if (moved) localStorage.setItem('swarm-browser:wiped', moved);
+  } catch { /* ignore */ }
+  try { sessionStorage.clear(); } catch { /* ignore */ }
+}
+
 export async function wipeLocalDatabases(
   factory: IDBFactory | undefined = typeof indexedDB !== 'undefined' ? indexedDB : undefined,
   options: LocalWipeOptions = {},

@@ -17,6 +17,7 @@ import { HostStatus } from './MeetingEntry';
 import { MeetingChat, useMeetingMessages } from './MeetingChat';
 import { MeetingDock } from './MeetingDock';
 import { MeetingPeople, type HostControls, type MeetingMember } from './MeetingPeople';
+import { publicOrigin } from '@/lib/routing/publicOrigin';
 
 interface Props {
   address: MeetingAddress;
@@ -93,7 +94,7 @@ function Room({ address, roomId, title, isHost, startWithMic, away, onLeave, use
           <Link to="/" aria-label="Back to the app" title="Back to the app"><ArrowLeft className="h-5 w-5" /></Link>
         </Button>
         <h1 className="min-w-0 flex-1 truncate text-base font-semibold">{title}</h1>
-        <CopyLinkButton url={meetingUrl(window.location.origin, address)} />
+        <CopyLinkButton url={meetingUrl(publicOrigin(), address)} />
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-2 px-2 md:flex-row">

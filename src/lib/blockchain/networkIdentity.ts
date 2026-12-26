@@ -28,6 +28,8 @@ const DEV_NETWORK: NetworkIdentity = { ...SWARM_NETWORK, chainId: "DEV", name: "
 /** Addresses that always serve the official chain, whatever the build was told. */
 export const OFFICIAL_HOSTS: readonly string[] = [
   "swarm-space.lovable.app",
+  // Swarm Browser's own address, answered inside the app. ".localhost" means this device, and nobody can own it.
+  "swarm.localhost",
 ];
 
 /** Chain ids are upper case. Coin ids (`nft-…`) are not, so the two never mix up. */

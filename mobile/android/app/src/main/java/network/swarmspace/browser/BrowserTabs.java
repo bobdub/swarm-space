@@ -38,7 +38,7 @@ final class BrowserTabs {
         if (linked != null) tabs.active = linked;
         activity.bar.showTabs(tabs.all().size());
         history.expected = tabs.active.entry();
-        page().loadUrl(Address.APP_ORIGIN + tabs.active.path());
+        page().loadUrl(Home.origin() + tabs.active.path());
     }
 
     /** A fresh load began: what the page does next is not the router's. */
