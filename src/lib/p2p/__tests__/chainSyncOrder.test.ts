@@ -5,10 +5,11 @@ const ledger = vi.hoisted(() => ({
   chain: [{ index: 0, hash: "genesis", transactions: [] as unknown[] }],
   outcome: "adopted" as "adopted" | "kept" | "invalid",
   calls: [] as string[],
+  reads: 0,
 }));
 vi.mock("@/lib/blockchain/chain", () => ({
   getSwarmChain: () => ({
-    getChain: () => ledger.chain,
+    getChain: () => { ledger.reads++; return ledger.chain; },
     whenReady: async () => {},
     addTransaction: () => { ledger.calls.push("pending"); },
     adoptPeerChain: async (blocks: unknown[]) => { ledger.calls.push(`validate:${blocks.length}`); return ledger.outcome; },
@@ -138,10 +139,18 @@ describe("chain sync", () => {
       const { mesh } = asker();
       const sent: { fromIndex: number }[] = [];
       mesh.connections.set("a", { open: true, send: (raw: string) => sent.push(JSON.parse(raw)) });
+      // A full send buffer holds the first answer back until the second request has been read.
+      let buffered = Infinity;
       const answering = Object.assign(mesh as unknown as { handleChainSyncRequest(from: string, msg: unknown): void },
-        { chainSending: new WeakSet(), pacedQueues: new Map(), peerData: new Map() });
+        { chainSending: new WeakSet(), pacedQueues: new Map(), peerData: new Map(), getBufferedAmount: () => buffered });
+      ledger.reads = 0;
+      // One at a time: Vitest hands the real module to a mocked import() made while another is under way.
       answering.handleChainSyncRequest("a", { since: null });
+      await vi.waitFor(() => expect(ledger.reads).toBe(1));
       answering.handleChainSyncRequest("a", { since: null });
+      await vi.waitFor(() => expect(ledger.reads).toBe(2));
+      expect(sent).toEqual([]);
+      buffered = 0;
       await vi.waitFor(() => expect(sent.length).toBe(3));
       answering.handleChainSyncRequest("a", { since: { index: 118, hash: "h118" } });
       await vi.waitFor(() => expect(sent.length).toBe(4));
