@@ -74,6 +74,12 @@ describe('preloading related pages', () => {
     call = false;
     await wait(60_000);
     expect(mesh.asked).toHaveLength(1);
+    // Whatever hides that page is still asked for afterwards, wherever the member has gone meanwhile.
+    synapse.preloadSites([]);
+    registerCallActivityProbe(null);
+    await wait(60_000);
+    expect(related(mesh.asked)).toHaveLength(4);
+    expect(mesh.asked).toHaveLength(8);
   });
 
   it('respects data saving, and drops the last list for a new one', async () => {

@@ -22,7 +22,11 @@ const WAIT_MS = { least: 4_000, spread: 8_000 };
 const PAUSED_MS = 30_000;
 
 let spent = 0;
-let round = 0;
+/** The likely pages of the next round. */
+let next: string[] = [];
+/** What is left of the round under way. It is always finished, after a call if need be: dropping it could leave a related page without the one that hides it. */
+let left: Page[] = [];
+let running = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 /** True during a call, in a hidden tab and where the member saves data. */
@@ -40,21 +44,34 @@ function shuffled<T>(items: T[]): T[] {
   return out;
 }
 
-/** Get these pages ready, likeliest first, some time from now. Replaces what was still waiting. */
+/** Get these pages ready, likeliest first, some time from now. Replaces a round that hasn't begun. */
 export function preloadSites(addresses: string[]): void {
-  const mine = ++round;
+  next = addresses;
+  if (running || left.length) return;
   clearTimeout(timer);
-  if (!addresses.length) return;
-  const later = (ms: number) => { timer = setTimeout(() => void run().catch((err) => console.warn('[sites] preloading failed', err)), ms); };
-  const run = async () => {
-    if (paused()) { later(PAUSED_MS); return; }
-    for (const { address, size } of choose(addresses, await missingPages())) {
-      if (mine !== round) return;
-      if (paused()) { later(PAUSED_MS); return; }
+  if (next.length) later(WAIT_MS.least + Math.random() * WAIT_MS.spread);
+}
+
+function later(ms: number): void {
+  timer = setTimeout(() => void run().catch((err) => console.warn('[sites] preloading failed', err)), ms);
+}
+
+async function run(): Promise<void> {
+  running = true;
+  try {
+    if (!left.length && !paused()) {
+      const addresses = next;
+      next = [];
+      left = choose(addresses, await missingPages());
+    }
+    while (left.length && !paused()) {
+      const [{ address, size }] = left.splice(0, 1);
       if (await fetchAhead(address)) spent += size;
     }
-  };
-  later(WAIT_MS.least + Math.random() * WAIT_MS.spread);
+  } finally {
+    running = false;
+    if (left.length || next.length) later(paused() ? PAUSED_MS : WAIT_MS.least + Math.random() * WAIT_MS.spread);
+  }
 }
 
 type Page = { address: string; size: number };
