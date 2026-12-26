@@ -75,8 +75,8 @@ export type LoadResult =
 
 let mesh: SiteMesh | null = null;
 const waiting = new Map<string, { peerId: string; answer: (msg: SiteMessage | null) => void }>();
-/** Peers that said they don't hold a page, until they mention the site again or reconnect. */
-const without = new Map<string, Set<string>>();
+/** By peer and address, the page a peer could not give, until it mentions the site again or reconnects. */
+const without = new Map<string, Map<string, string>>();
 const fetching = new Map<string, Promise<string | null>>();
 let pumping: Promise<void> | null = null;
 let pumpAgain = false;
@@ -155,12 +155,16 @@ function fetchPage(address: string, askAll = false): Promise<string | null> {
   if (running) return running;
   const job = (async () => {
     for (const peerId of mesh?.getPeerIds() ?? []) {
-      const head = headOf(address);
-      if (!head || !lacksPage(address)) return null;
-      if (!askAll && without.get(peerId)?.has(address)) continue;
-      if (await fetchFrom(peerId, address, head)) return peerId;
-      if (!without.has(peerId)) without.set(peerId, new Set());
-      without.get(peerId)!.add(address);
+      let head: SiteHead | undefined;
+      do {
+        head = headOf(address);
+        if (!head || !lacksPage(address)) return null;
+        if (!askAll && without.get(peerId)?.get(address) === head.hash) break;
+        if (await fetchFrom(peerId, address, head)) return peerId;
+        if (!without.has(peerId)) without.set(peerId, new Map());
+        without.get(peerId)!.set(address, head.hash);
+        // A newer version may have come in meanwhile: this peer is likely to have that one.
+      } while (headOf(address)?.hash !== head.hash);
     }
     return null;
   })().finally(() => { fetching.delete(address); });

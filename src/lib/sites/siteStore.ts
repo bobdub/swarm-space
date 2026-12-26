@@ -78,6 +78,7 @@ const PASSING_BUDGET_BYTES = 40 * 1024 * 1024;
 const rows = new Map<string, Row>();
 const listeners = new Set<() => void>();
 let hydration: Promise<void> | null = null;
+let watchingRetired: (() => void) | null = null;
 let gossip: ((head: SiteHead) => void) | null = null;
 let tabs: BroadcastChannel | null = null;
 let queue: Promise<unknown> = Promise.resolve();
@@ -138,12 +139,16 @@ function notify(): void {
 
 export function hydrateSites(): Promise<void> {
   hydration ??= (async () => {
+    // Listening first, then checking: an account may close before, during or after this.
+    watchingRetired ??= onAccountRetired((authorId) => { void forgetAuthor(authorId).catch(() => { /* store busy */ }); });
     for (const row of await read<Row[]>(ROWS, (s) => s.getAll())) rows.set(row.address, row);
+    for (const authorId of new Set([...rows.values()].map((row) => row.head.authorId))) {
+      if (await isAccountRetired(authorId)) await dropAuthor(authorId);
+    }
     if (typeof BroadcastChannel !== 'undefined') {
       tabs = new BroadcastChannel(DB_NAME);
       tabs.onmessage = (event: MessageEvent<string>) => { void reload(event.data).catch(() => { /* read again next time */ }); };
     }
-    onAccountRetired((authorId) => { void forgetAuthor(authorId).catch(() => { /* store busy */ }); });
   })().catch((err) => { hydration = null; throw err; });
   return hydration;
 }
@@ -163,10 +168,10 @@ async function drop(address: string): Promise<void> {
 }
 
 /** An account that was closed takes its sites with it. */
-function forgetAuthor(authorId: string): Promise<void> {
-  return inTurn(async () => {
-    for (const row of [...rows.values()]) if (row.head.authorId === authorId) await drop(row.address);
-  });
+const forgetAuthor = (authorId: string): Promise<void> => inTurn(() => dropAuthor(authorId));
+
+async function dropAuthor(authorId: string): Promise<void> {
+  for (const row of [...rows.values()]) if (row.head.authorId === authorId) await drop(row.address);
 }
 
 // ── Reading ──────────────────────────────────────────────────────────────
