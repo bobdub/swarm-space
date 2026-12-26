@@ -18,12 +18,14 @@ const PAGE = `<!doctype html><title>app</title><body>app<script>
   addEventListener('swarm:open', (event) => { event.preventDefault(); history.pushState(null, '', event.detail) })
 </script>`
 
+/** However slow the machine: runElectron ends a test that never gets there, and shows this line. */
 async function until(look) {
-  for (const end = Date.now() + 20_000; Date.now() < end; await new Promise((done) => setTimeout(done, 50))) {
+  console.log(`Waiting for ${look}`)
+  for (;;) {
     const seen = await look()
     if (seen) return seen
+    await new Promise((done) => setTimeout(done, 50))
   }
-  throw new Error(`Never happened: ${look}`)
 }
 
 async function main() {
