@@ -23,7 +23,7 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
 The app never opens the hosted site. `connection.cjs` answers SWARM's address from the
 newest checked copy on the device, online or not, so nothing the host adds to its pages
 reaches a member. Only when a file on the device is missing or damaged is it fetched from
-swarm-space.lovable.app, then swarm-space.network (`fromHost`), and still shown under the
+swarm-space.lovable.app (`fromHost`), and still shown under the
 app's own address, because another address has no account. A file with a listed hash must
 match it; a host's page brings files of its own, badge included. A refresh moves on to a release saved meanwhile, and `version.json` names
 the newest saved one. Only the network clock asks a server for the time, GitHub's.

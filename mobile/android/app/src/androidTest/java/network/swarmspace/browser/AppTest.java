@@ -289,7 +289,7 @@ public class AppTest {
         untilOpen();
         js("window.mark = 'same page'; 0");
         test.getTargetContext().startActivity(new Intent(test.getTargetContext(), MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            .setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Look: https://swarm-space.network/download"));
+            .setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Look: https://swarm-space.lovable.app/download"));
         until("location.pathname === '/download'");
         assertEquals("moved without a fresh load", "same page", js("window.mark"));
         picture("download");
@@ -344,8 +344,8 @@ public class AppTest {
     public void theAddressBarTellsSitesAppPagesAndTheWebApart() {
         String[][] pages = {
             { " Garden ", "/sites/garden" }, { "swarm://garden~ab12", "/sites/garden~ab12" }, { "swarm://Garden~ab12/about/", "/sites/garden~ab12/about" },
-            { "home", "/" }, { "swarm://home/wallet?tab=1", "/wallet?tab=1" }, { "https://swarm-space.network/brain#x", "/brain#x" },
-            { "Https://swarm-space.network/brain", "/brain" }, { "bread & butter", "/sites?q=bread%20%26%20butter" }, { "Recipe: soup", "/sites?q=Recipe%3A%20soup" }
+            { "home", "/" }, { "swarm://home/wallet?tab=1", "/wallet?tab=1" }, { "https://swarm-space.lovable.app/brain#x", "/brain#x" },
+            { "Https://swarm-space.lovable.app/brain", "/brain" }, { "bread & butter", "/sites?q=bread%20%26%20butter" }, { "Recipe: soup", "/sites?q=Recipe%3A%20soup" }
         };
         for (String[] page : pages) assertEquals(page[0], new Address.Target(page[1], null), Address.read(page[0]));
         assertEquals(new Address.Target(null, Uri.parse("https://example.com/a")), Address.read("example.com/a"));

@@ -8,8 +8,8 @@ const { Updates } = require('./updates.cjs')
 const CLOCK = 'https://github.com/robots.txt'
 const CLOCK_WAIT_MS = 6000
 
-/** Where a file comes from when this device's own is missing or damaged, in this order. */
-const HOSTS = ['https://swarm-space.lovable.app', 'https://swarm-space.network']
+/** Where a file comes from when this device's own is missing or damaged. */
+const HOSTS = ['https://swarm-space.lovable.app']
 const HOST_WAIT_MS = 15_000
 
 /**

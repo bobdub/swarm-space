@@ -62,7 +62,7 @@ test('only the one app address counts as the app', () => {
     assert.equal(isAppUrl(url), false, url)
     assert.equal(toAppUrl(url), null, url)
   }
-  assert.equal(toAppUrl('https://www.swarm-space.network/posts/1?a=b#c'), `${APP_ORIGIN}/posts/1?a=b#c`)
+  assert.equal(toAppUrl('https://Swarm-Space.lovable.app/posts/1?a=b#c'), `${APP_ORIGIN}/posts/1?a=b#c`)
 })
 
 test('the address bar tells sites, app pages and the web apart', () => {
@@ -71,7 +71,7 @@ test('the address bar tells sites, app pages and the web apart', () => {
   assert.deepEqual(readAddress('swarm://Garden~ab12/about/'), { path: '/sites/garden~ab12/about' })
   assert.deepEqual(readAddress('home'), { path: '/' })
   assert.deepEqual(readAddress('swarm://home/wallet?tab=1'), { path: '/wallet?tab=1' })
-  assert.deepEqual(readAddress('https://swarm-space.network/brain#x'), { path: '/brain#x' })
+  assert.deepEqual(readAddress('https://swarm-space.lovable.app/brain#x'), { path: '/brain#x' })
   assert.deepEqual(readAddress('example.com/a'), { external: 'https://example.com/a' })
   assert.deepEqual(readAddress('http://example.com'), { external: 'http://example.com' })
   assert.deepEqual(readAddress('bread & butter'), { path: '/sites?q=bread%20%26%20butter' })

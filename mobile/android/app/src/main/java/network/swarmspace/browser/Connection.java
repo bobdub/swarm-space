@@ -31,8 +31,8 @@ final class Connection {
     /** Only its clock is read. */
     private static final String CLOCK = "https://github.com/robots.txt";
     private static final int CLOCK_WAIT_MS = 6000;
-    /** Where a file comes from when this phone's own is missing or damaged, in this order. */
-    private static final List<String> HOSTS = List.of("https://swarm-space.lovable.app", "https://swarm-space.network");
+    /** Where a file comes from when this phone's own is missing or damaged. */
+    private static final List<String> HOSTS = List.of("https://swarm-space.lovable.app");
     private static final int HOST_WAIT_MS = 15_000;
     private static final int DOWNLOAD_WAIT_MS = 30_000;
     /** A release is several megabytes, so on mobile data the copy is renewed at most this often. */
