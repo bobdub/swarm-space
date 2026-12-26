@@ -3,6 +3,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const { execFileSync } = require('node:child_process')
+const { EventEmitter } = require('node:events')
 const { createHash, generateKeyPairSync, sign } = require('node:crypto')
 const fs = require('node:fs')
 const os = require('node:os')
@@ -10,6 +11,7 @@ const path = require('node:path')
 const { gzipSync } = require('node:zlib')
 const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, isSystemLink, isAllowed } = require('../src/address.cjs')
 const { newestCopy, respond, saveNewest, readList } = require('../src/offlineCopy.cjs')
+const { Connection } = require('../src/connection.cjs')
 const { Updates } = require('../src/updates.cjs')
 
 const sha = (text) => createHash('sha256').update(text).digest('hex')
@@ -197,4 +199,26 @@ test('the copy answers like the host does', async (t) => {
   assert.equal(await (await get('/brain?x=1')).text(), page('a.js'))
   assert.equal((await get('/assets/gone.js')).status, 404)
   assert.equal((await get('/%2e%2e%2fsecret.txt')).status, 404)
+})
+
+test('without the site the app still looks for updates, and opens them with the next page', async (t) => {
+  const { bundled, saved } = folders(t)
+  write(bundled, site(1, { 'index.html': page('a.js'), 'assets/a.js': 'a' }).files)
+  let answer
+  const session = { protocol: { handle: (_scheme, handler) => { answer = handler } }, fetch: async () => { throw new Error('no network') } }
+  const connection = new Connection(session, { bundledDir: bundled, savedDir: saved })
+  connection.hostServes = async () => false
+  let looked = 0
+  connection.save = () => { looked++ }
+  const contents = new EventEmitter()
+  connection.watch(contents)
+  await connection.goOffline()
+  contents.emit('did-navigate', {}, `${APP_ORIGIN}/`, 200)
+  assert.equal(looked, 1)
+
+  const ask = async (at, accept) => (await answer(new Request(`${APP_ORIGIN}${at}`, { headers: { accept } }))).text()
+  assert.equal(await ask('/', 'text/html'), page('a.js'))
+  write(path.join(saved, '2'), site(2, { 'index.html': page('b.js'), 'assets/b.js': 'b' }).files)
+  assert.equal(await ask('/assets/a.js', '*/*'), 'a')
+  assert.equal(await ask('/brain', 'text/html'), page('b.js'))
 })

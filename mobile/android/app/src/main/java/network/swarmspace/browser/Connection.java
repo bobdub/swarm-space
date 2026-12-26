@@ -70,6 +70,9 @@ final class Connection {
                 copy = null;
                 return null;
             }
+            // A release saved since then starts with a page, never in the middle of one.
+            OfflineCopy newest = OfflineCopy.newest(context.getAssets(), savedDir);
+            if (newest != null) copy = from = newest;
         }
         return from.respond(url.getPath());
     }
@@ -99,7 +102,7 @@ final class Connection {
 
     /** Brings the offline copy up to date with the newest published release, in the background. */
     void save() {
-        if (isOffline() || isCostly() || !saving.compareAndSet(false, true)) return;
+        if (isCostly() || !saving.compareAndSet(false, true)) return;
         background.execute(() -> {
             try {
                 OfflineCopy current = OfflineCopy.newest(context.getAssets(), savedDir);

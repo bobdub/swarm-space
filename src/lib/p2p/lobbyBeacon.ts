@@ -98,6 +98,7 @@ export interface LobbyMesh {
   getPhase(): string;
   getPeerId(): string;
   getConnectedPeerIds(): string[];
+  getSignalingEndpoint(): { id: string };
   isBlocked(id: string): boolean;
   isAutoConnectEnabled(): boolean;
   dialViaBus(id: string, source?: 'exchange' | 'manual'): boolean;
@@ -112,7 +113,7 @@ async function defaultPeerFactory(id: string): Promise<LobbyPeer> {
 
 export class LobbyBeacon {
   private timer: ReturnType<typeof setInterval> | null = null;
-  private held: { slot: number; peer: LobbyPeer } | null = null;
+  private held: { slot: number; peer: LobbyPeer; server: string } | null = null;
   private claiming = false;
   private probing = false;
   private nextClaimAt = 0;
@@ -148,6 +149,11 @@ export class LobbyBeacon {
       this.release('mesh not online');
       return;
     }
+    // Slots belong to one signaling server: follow the mesh when it changes.
+    if (this.held && this.held.server !== mesh.getSignalingEndpoint().id) {
+      this.release('the mesh changed servers');
+      this.nextClaimAt = 0;
+    }
     const isolated = mesh.getConnectedPeerIds().length === 0;
     const t = this.now();
     // Holding a slot only answers; probing dials, so it follows Auto-connect.
@@ -175,6 +181,7 @@ export class LobbyBeacon {
   }
 
   private async tryHold(slot: number): Promise<boolean> {
+    const server = this.mesh().getSignalingEndpoint().id;
     let peer: LobbyPeer;
     try { peer = await this.makePeer(lobbySlotId(slot)); } catch { return false; }
     return new Promise<boolean>((resolve) => {
@@ -189,7 +196,7 @@ export class LobbyBeacon {
       const timeout = setTimeout(() => settle(false), LOBBY_PROBE_TTL_MS);
       peer.on('open', () => {
         if (!this.timer || this.held) { settle(false); return; }
-        this.held = { slot, peer };
+        this.held = { slot, peer, server };
         console.log(`${LOG} 🛎️ Holding lobby slot ${slot}`);
         settle(true);
       });
