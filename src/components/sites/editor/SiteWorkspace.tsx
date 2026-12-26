@@ -194,7 +194,7 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
   const [confirming, setConfirming] = useState(false);
   const { content, published } = draft;
   /** The last title taken from the HTML, kept while its tag there is empty or half typed. */
-  const titleFromHtml = useRef(titleInHtml(content.html));
+  const titleFromHtml = useRef('');
 
   const change = (patch: Partial<SiteDraft>) => {
     setProblem('');
@@ -210,10 +210,10 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
 
   const setHtml = (html: string) => {
     // A page's own <title> fills the title box until the author writes another there.
-    const follows = !content.title.trim() || content.title === titleFromHtml.current;
-    const found = follows && titleInHtml(html);
-    if (found) titleFromHtml.current = found;
-    setTitle(found || content.title, html);
+    const follows = !content.title.trim() || [titleFromHtml.current, titleInHtml(content.html)].includes(content.title);
+    const title = (follows && titleInHtml(html)) || content.title;
+    if (follows) titleFromHtml.current = title;
+    setTitle(title, html);
   };
 
   const takeNewer = (site: SwarmSite) => onChange((now) => ({

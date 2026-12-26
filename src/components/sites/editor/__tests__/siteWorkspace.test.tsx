@@ -219,3 +219,15 @@ it('keeps following the title in the HTML while it is being retyped', async () =
   expect(field('Title').value).toBe('Replacement');
   expect(field('Address').value).toBe('replacement');
 });
+
+it('follows the HTML title of a newer version too', async () => {
+  const titled = (version: number, title: string) => ({ ...siteAt(version), content: { ...content, title, html: `<title>${title}</title>` } });
+  fake.sites = [titled(1, 'Original')];
+  open();
+  fireEvent.click(await screen.findByRole('button', { name: /Original/ }));
+  await announce([titled(2, 'Updated')]);
+  await waitFor(() => expect(field('Title').value).toBe('Updated'));
+  type('HTML', '<title></title>');
+  type('HTML', '<title>Third</title>');
+  expect(field('Title').value).toBe('Third');
+});
