@@ -8,6 +8,7 @@ vi.mock('@/components/hotbox/ActiveHotBoxShares', () => ({ ActiveHotBoxShares: (
 vi.mock('@/lib/auth', () => ({ getCurrentUser: () => null }));
 vi.mock('@/lib/sites/siteBlocks', () => ({ listBlocks: () => mocks.blocks }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
+vi.mock('@/lib/newTabSearch', () => ({ searchDevice: async () => [] }));
 vi.mock('@/lib/sites/siteSearch', () => ({ searchSites: mocks.search }));
 vi.mock('@/lib/sites/siteStore', () => ({
   listKnownSites: async () => mocks.known,
@@ -32,6 +33,7 @@ beforeEach(() => { mocks.search.mockReset(); mocks.listeners.clear(); mocks.know
 it('opens like a new tab: Create Page, the search and the newest pages, then your own lists', async () => {
   mocks.known = [garden];
   open('/sites');
+  expect(screen.getByRole('heading', { name: 'Swarm Networking' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Create Page' })).toHaveAttribute('href', '/sites/edit?new');
   const newest = await screen.findByRole('region', { name: 'Newest pages' });
   expect(within(newest).getByRole('link', { name: /Garden/ })).toHaveAttribute('href', '/sites/garden~a');
@@ -49,12 +51,12 @@ it('searches, brings the lists back when the box is cleared, and shows what a si
   fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   expect(await screen.findByRole('link', { name: /Garden/ })).toHaveAttribute('href', '/sites/garden~a');
   expect(screen.getByText('<b>Roses</b>')).toBeInTheDocument();
-  expect(screen.getByTestId('where')).toHaveTextContent('/sites?q=red+roses');
+  expect(screen.getByTestId('where')).toHaveTextContent(/^\/sites$/);
+  expect(screen.getByText(/to search projects, creator tokens and posts too/)).toBeInTheDocument();
   expect(mocks.search).toHaveBeenCalledWith('red roses');
   expect(screen.queryByRole('region', { name: 'Newest pages' })).toBeNull();
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
   expect(await screen.findByRole('region', { name: 'Newest pages' })).toBeInTheDocument();
-  expect(screen.getByTestId('where')).toHaveTextContent(/^\/sites$/);
 });
 
 it('adds sites that arrive later to an open search', async () => {
@@ -64,6 +66,9 @@ it('adds sites that arrive later to an open search', async () => {
   mocks.search.mockResolvedValue([garden]);
   act(() => { for (const fn of [...mocks.listeners]) fn(); });
   expect(await screen.findByRole('link', { name: /Garden/ })).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
+  expect(await screen.findByRole('region', { name: 'Newest pages' })).toBeInTheDocument();
+  expect(screen.getByTestId('where')).toHaveTextContent(/^\/sites$/);
 });
 
 it('lists what is pinned and what is blocked, and lifts a block', async () => {

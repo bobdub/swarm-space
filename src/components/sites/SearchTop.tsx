@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Plus, Search } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -7,10 +7,6 @@ import { Input } from '@/components/ui/input';
 const QUERY_MAX = 200;
 
 interface SearchTopProps {
-  title: ReactNode;
-  hint: string;
-  /** What the box searches, for screen readers. */
-  label: string;
   /** The search now shown, or '' for none. */
   query: string;
   /** Called with trimmed words, or '' when the box is cleared. */
@@ -18,7 +14,7 @@ interface SearchTopProps {
 }
 
 /** The top that a new tab and the Sites page share: a title, a way to make a page, and the search. */
-export function SearchTop({ title, hint, label, query, onSearch }: SearchTopProps) {
+export function SearchTop({ query, onSearch }: SearchTopProps) {
   const { key } = useLocation();
   const [typed, setTyped] = useState(query);
   const box = useRef<HTMLInputElement>(null);
@@ -39,10 +35,10 @@ export function SearchTop({ title, hint, label, query, onSearch }: SearchTopProp
     <>
       <header className="space-y-3 text-center">
         <div className="flex flex-wrap items-center justify-center gap-3 sm:grid sm:grid-cols-[1fr_auto_1fr]">
-          <h1 className="font-display text-2xl font-bold tracking-tight sm:col-start-2 sm:text-3xl">{title}</h1>
+          <h1 className="font-display text-2xl font-bold tracking-tight sm:col-start-2 sm:text-3xl"><Link to="/">Swarm Networking</Link></h1>
           <Button asChild size="sm" variant="outline" className="gap-1 sm:justify-self-end"><Link to="/sites/edit?new"><Plus className="h-4 w-4" /> Create Page</Link></Button>
         </div>
-        <p className="text-sm text-foreground/70">{hint}</p>
+        <p className="text-sm text-foreground/70">Search for a project, page, creator token or post your system knows.</p>
       </header>
       <form role="search" className="flex gap-2" onSubmit={onSubmit}>
         <Input
@@ -52,7 +48,7 @@ export function SearchTop({ title, hint, label, query, onSearch }: SearchTopProp
           maxLength={QUERY_MAX}
           onChange={(event) => onType(event.target.value)}
           placeholder="Search"
-          aria-label={label}
+          aria-label="Search this device"
           enterKeyHint="search"
         />
         <Button type="submit" className="shrink-0 gap-1"><Search className="h-4 w-4" /> Search</Button>
