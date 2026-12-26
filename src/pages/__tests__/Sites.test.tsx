@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ search: vi.fn(), unblock: vi.fn(() => ({ ok: true })), pinned: [] as unknown[], blocks: [] as unknown[], listeners: new Set<() => void>() }));
+const mocks = vi.hoisted(() => ({ search: vi.fn(), unblock: vi.fn(() => ({ ok: true })), known: [] as unknown[], pinned: [] as unknown[], blocks: [] as unknown[], listeners: new Set<() => void>() }));
 vi.mock('@/components/TopNavigationBar', () => ({ TopNavigationBar: () => null }));
 vi.mock('@/components/hotbox/ActiveHotBoxShares', () => ({ ActiveHotBoxShares: () => null }));
 vi.mock('@/lib/auth', () => ({ getCurrentUser: () => null }));
@@ -10,6 +10,7 @@ vi.mock('@/lib/sites/siteBlocks', () => ({ listBlocks: () => mocks.blocks }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
 vi.mock('@/lib/sites/siteSearch', () => ({ searchSites: mocks.search }));
 vi.mock('@/lib/sites/siteStore', () => ({
+  listKnownSites: async () => mocks.known,
   listMySites: async () => [],
   listSites: async () => [],
   listPinned: async () => mocks.pinned,
@@ -26,27 +27,34 @@ const Where = () => { const { pathname, search } = useLocation(); return <output
 const open = (at: string) => render(<MemoryRouter initialEntries={[at]}><Where /><Sites /></MemoryRouter>);
 const garden = { address: 'garden~a', name: 'garden', title: 'Garden', authorName: 'Alice', description: '<b>Roses</b>' };
 
-beforeEach(() => { mocks.search.mockReset(); mocks.listeners.clear(); mocks.pinned = []; mocks.blocks = []; });
+beforeEach(() => { mocks.search.mockReset(); mocks.listeners.clear(); mocks.known = []; mocks.pinned = []; mocks.blocks = []; });
 
-it('has the search first and Create New Page below it', async () => {
+it('opens like a new tab: Create Page, the search and the newest pages, then your own lists', async () => {
+  mocks.known = [garden];
   open('/sites');
-  const box = screen.getByRole('searchbox');
-  const create = screen.getByRole('heading', { name: 'Create New Page' });
-  expect(box.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(screen.getByRole('link', { name: 'Create page' })).toHaveAttribute('href', '/sites/edit?new');
+  expect(screen.getByRole('link', { name: 'Create Page' })).toHaveAttribute('href', '/sites/edit?new');
+  const newest = await screen.findByRole('region', { name: 'Newest pages' });
+  expect(within(newest).getByRole('link', { name: /Garden/ })).toHaveAttribute('href', '/sites/garden~a');
+  const mine = await screen.findByRole('region', { name: 'Your sites' });
+  expect(screen.getByRole('searchbox').compareDocumentPosition(newest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(newest.compareDocumentPosition(mine) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(await screen.findByText(/haven't published a site/)).toBeInTheDocument();
   expect(mocks.search).not.toHaveBeenCalled();
 });
 
-it('searches on Enter and shows what a site says as plain text', async () => {
+it('searches, brings the lists back when the box is cleared, and shows what a site says as plain text', async () => {
   mocks.search.mockResolvedValue([garden]);
   open('/sites');
   fireEvent.change(screen.getByRole('searchbox'), { target: { value: ' red roses ' } });
-  fireEvent.keyDown(screen.getByRole('searchbox'), { key: 'Enter' });
+  fireEvent.click(screen.getByRole('button', { name: 'Search' }));
   expect(await screen.findByRole('link', { name: /Garden/ })).toHaveAttribute('href', '/sites/garden~a');
   expect(screen.getByText('<b>Roses</b>')).toBeInTheDocument();
   expect(screen.getByTestId('where')).toHaveTextContent('/sites?q=red+roses');
   expect(mocks.search).toHaveBeenCalledWith('red roses');
+  expect(screen.queryByRole('region', { name: 'Newest pages' })).toBeNull();
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '' } });
+  expect(await screen.findByRole('region', { name: 'Newest pages' })).toBeInTheDocument();
+  expect(screen.getByTestId('where')).toHaveTextContent(/^\/sites$/);
 });
 
 it('adds sites that arrive later to an open search', async () => {
