@@ -12,7 +12,10 @@ const fake = vi.hoisted(() => ({
   listeners: new Set<() => void>(),
   publish: vi.fn(),
   remove: vi.fn(),
+  live: vi.fn(async () => {}),
 }));
+vi.mock('@/components/sites/SiteStatus', () => ({ SiteStatus: () => null }));
+vi.mock('@/lib/sites/openLiveSite', () => ({ openLiveSite: fake.live }));
 vi.mock('@/components/sites/SiteFrame', () => ({
   SiteFrame: ({ document }: { document: string }) => <div data-testid="frame">{document}</div>,
 }));
@@ -47,6 +50,7 @@ beforeEach(() => {
   fake.sites = [];
   fake.listeners.clear();
   fake.publish.mockReset();
+  fake.live.mockClear();
   fake.remove.mockReset();
   localStorage.clear();
 });
@@ -63,6 +67,8 @@ it('publishes a new site at the address made from its title', async () => {
   expect(fake.publish).toHaveBeenCalledWith({ address: 'cats', content });
   expect(field('Address').value).toBe('cats~abc');
   await waitFor(() => expect([...fake.drafts.values()]).toMatchObject([{ changed: false, published: { address: 'cats~abc', updatedAt: 1 } }]));
+  // The live page opens beside the editor, which stays.
+  expect(fake.live.mock.calls).toEqual([[siteAt(1), false]]);
 });
 
 it("keeps the author's own address when the title changes later", async () => {

@@ -21,10 +21,13 @@ import {
   findSites,
   getSite,
   headOf,
+  heldPage,
   lacksPage,
   markOpened,
   openedBefore,
   pageBytes,
+  storeLimits,
+  subscribeSites,
   wantedPages,
   type SiteListing,
   type SwarmSite,
@@ -39,6 +42,8 @@ const PART_BYTES = 24 * 1024;
 const HEADS_CHARS = 30_000;
 const MAX_HEADS_PER_MESSAGE = 200;
 const HAVE_PER_MESSAGE = 400;
+/** Pages come and go in bursts; peers are told once it settles. */
+const TELL_PAGES_MS = 500;
 const PART_WAIT_MS = 10_000;
 const FIND_WAIT_MS = 4_000;
 /** How long a visit waits for a newer page before showing the one held here. */
@@ -46,6 +51,10 @@ const REFRESH_WAIT_MS = 6_000;
 
 /** The mark tells apart two versions signed in the same millisecond, on two devices of one author. */
 type Held = [address: string, signedAt: number, mark: string];
+/** An address, and the start of the hash of the page held for it. */
+type Page = [address: string, page: string];
+const PAGE_MARK = 12;
+const ADDRESS_MAX = 100;
 const markOf = (head: SiteHead) => head.proof.signature.slice(0, 8);
 
 type SiteMessage =
@@ -55,7 +64,9 @@ type SiteMessage =
   | { kind: 'find'; id: string; query: string }
   | { kind: 'get'; id: string; address: string; hash: string; offset: number }
   | { kind: 'part'; id: string; data: string }
-  | { kind: 'none'; id: string };
+  | { kind: 'none'; id: string }
+  /** The sites whose newest known page is with the sender: `fresh` starts the list again, later ones say what changed. */
+  | { kind: 'pages'; fresh?: boolean; has: Page[]; gone: string[] };
 
 export interface SiteMesh {
   send: (channel: string, peerId: string, payload: unknown) => Promise<boolean>;
@@ -82,6 +93,9 @@ const waiting = new Map<string, { peerId: string; answer: (msg: SiteMessage | nu
 /** By peer and address, the page a peer could not give, until it mentions the site again or reconnects. */
 const without = new Map<string, Map<string, string>>();
 const fetching = new Map<string, Promise<string | null>>();
+/** By peer, the pages it says it holds. A claim, good for showing how widely a site is kept and nothing more. */
+const holding = new Map<string, Map<string, string>>();
+const spreadListeners = new Set<() => void>();
 let pumping: Promise<void> | null = null;
 let pumpAgain = false;
 
@@ -135,6 +149,77 @@ async function sayWhatIsHeld(peerId: string): Promise<void> {
     send(peerId, { kind: 'have', after, upTo, held: page });
     after = upTo ?? '';
   }
+}
+
+// ── Who holds a page ─────────────────────────────────────────────────────
+
+/**
+ * Peers say which pages they hold instead of being asked: a question would
+ * tell them what is being read here. Pages are held unread too, to pass on, so
+ * holding one doesn't say that anybody opened it.
+ */
+async function pagesHere(): Promise<Map<string, string>> {
+  const here = new Map<string, string>();
+  for (const head of await allHeads()) {
+    const address = siteAddress(head);
+    if (!head.removed && !lacksPage(address)) here.set(address, head.hash.slice(0, PAGE_MARK));
+  }
+  return here;
+}
+
+function sendPages(peerId: string, has: Page[], gone: string[], fresh = false): void {
+  for (let i = 0; i === 0 || i < Math.max(has.length, gone.length); i += HAVE_PER_MESSAGE) {
+    send(peerId, {
+      kind: 'pages',
+      ...(fresh && i === 0 ? { fresh } : {}),
+      has: has.slice(i, i + HAVE_PER_MESSAGE),
+      gone: gone.slice(i, i + HAVE_PER_MESSAGE),
+    });
+  }
+}
+
+function takePages(peerId: string, msg: Extract<SiteMessage, { kind: 'pages' }>): void {
+  if (!Array.isArray(msg.has) || !Array.isArray(msg.gone)) return;
+  const theirs = (msg.fresh !== true && holding.get(peerId)) || new Map<string, string>();
+  for (const address of msg.gone.slice(0, HAVE_PER_MESSAGE)) theirs.delete(address);
+  for (const page of msg.has.slice(0, HAVE_PER_MESSAGE)) {
+    const [address, mark] = Array.isArray(page) ? page : [];
+    if (typeof address !== 'string' || address.length > ADDRESS_MAX || typeof mark !== 'string' || mark.length !== PAGE_MARK) continue;
+    if (theirs.has(address) || theirs.size < storeLimits.live) theirs.set(address, mark);
+  }
+  holding.set(peerId, theirs);
+  spreadChanged();
+}
+
+function spreadChanged(): void {
+  for (const fn of spreadListeners) { try { fn(); } catch { /* one screen's trouble is its own */ } }
+}
+
+export interface SiteSpread {
+  /** The page on this device: the newest version known, an older one, or none. */
+  here: 'newest' | 'older' | 'none';
+  /** Connected peers who say they hold the newest page. */
+  holders: number;
+  /** Everyone connected now. */
+  peers: number;
+}
+
+/** Where the newest page of a site is, as far as this device knows. Asks nobody. */
+export function siteSpread(address: string): SiteSpread {
+  const mark = headOf(address)?.hash.slice(0, PAGE_MARK);
+  const peers = [...new Set(mesh?.getPeerIds() ?? [])];
+  return {
+    here: !heldPage(address) ? 'none' : lacksPage(address) ? 'older' : 'newest',
+    holders: mark ? peers.filter((peerId) => holding.get(peerId)?.get(address) === mark).length : 0,
+    peers: peers.length,
+  };
+}
+
+/** Told when a site, a peer or what a peer holds changes. */
+export function subscribeSiteSpread(fn: () => void): () => void {
+  spreadListeners.add(fn);
+  const stop = subscribeSites(fn);
+  return () => { spreadListeners.delete(fn); stop(); };
 }
 
 // ── Fetching pages ───────────────────────────────────────────────────────
@@ -250,6 +335,7 @@ async function handle(peerId: string, payload: unknown): Promise<void> {
     case 'part':
       if (answers?.peerId === peerId) answers.answer(typeof msg.data === 'string' ? msg : null);
       return;
+    case 'pages': takePages(peerId, msg); return;
     case 'none': if (answers?.peerId === peerId) answers.answer(null); return;
     default:
   }
@@ -313,12 +399,31 @@ export function wireSiteSync(to: SiteMesh): () => void {
     void handle(peerId, payload).catch((err) => console.warn('[sites] message failed', err));
   });
   const seen = new Set<string>();
+  /** What peers have been told is held here. */
+  let told = new Map<string, string>();
+  const greet = async (peerId: string) => {
+    await sayWhatIsHeld(peerId);
+    sendPages(peerId, [...await pagesHere()], [], true);
+  };
+  let tellTimer: ReturnType<typeof setTimeout> | undefined;
+  const tellPages = async () => {
+    const here = await pagesHere();
+    const has = [...here].filter(([address, mark]) => told.get(address) !== mark);
+    const gone = [...told.keys()].filter((address) => !here.has(address));
+    told = here;
+    if (has.length || gone.length) for (const peerId of to.getPeerIds()) sendPages(peerId, has, gone);
+  };
+  const stopSites = subscribeSites(() => {
+    clearTimeout(tellTimer);
+    tellTimer = setTimeout(() => { void tellPages().catch((err) => console.warn('[sites] telling pages failed', err)); }, TELL_PAGES_MS);
+  });
   const stopPeers = to.onPeersChange(() => {
     const now = new Set(to.getPeerIds());
     for (const peerId of [...seen]) {
       if (now.has(peerId)) continue;
       seen.delete(peerId);
       without.delete(peerId);
+      holding.delete(peerId);
       for (const { peerId: from, answer } of [...waiting.values()]) if (from === peerId) answer(null);
     }
     let fresh = false;
@@ -326,13 +431,17 @@ export function wireSiteSync(to: SiteMesh): () => void {
       if (seen.has(peerId)) continue;
       seen.add(peerId);
       fresh = true;
-      void sayWhatIsHeld(peerId).catch((err) => console.warn('[sites] greeting failed', err));
+      void greet(peerId).catch((err) => console.warn('[sites] greeting failed', err));
     }
     if (fresh) pump();
+    spreadChanged();
   });
   return () => {
     stopMessages();
     stopPeers();
+    stopSites();
+    clearTimeout(tellTimer);
+    holding.clear();
     mesh = null;
   };
 }

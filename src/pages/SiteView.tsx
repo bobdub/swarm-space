@@ -5,12 +5,14 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, CloudOff, Loader2, Pencil } from "lucide-react";
+import { ArrowLeft, Loader2, Pencil } from "lucide-react";
 import { TopNavigationBar } from "@/components/TopNavigationBar";
 import { SiteFrame } from "@/components/sites/SiteFrame";
+import { SiteStatus } from "@/components/sites/SiteStatus";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getCurrentUser } from "@/lib/auth";
+import { markSiteView } from "@/lib/sites/openLiveSite";
 import { composeSiteDocument } from "@/lib/sites/siteDocument";
 import { parseSiteTarget } from "@/lib/sites/siteRecord";
 import { findSites, getSite, subscribeSites, type SwarmSite } from "@/lib/sites/siteStore";
@@ -97,7 +99,7 @@ export default function SiteView() {
     <div className="flex h-dvh flex-col">
       <TopNavigationBar />
       {view.status === "ok" ? (
-        <OpenSite site={view.site} offline={view.offline} newer={newer} onRefresh={() => void open()} />
+        <OpenSite site={view.site} newer={newer} onRefresh={() => void open()} />
       ) : (
         <main className="mx-auto w-full max-w-xl flex-1 overflow-y-auto px-4 py-8">
           <Closed view={view} name={parseSiteTarget(address)?.name} onRetry={() => { show({ status: "loading" }); void open(); }} />
@@ -107,8 +109,16 @@ export default function SiteView() {
   );
 }
 
-function OpenSite({ site, offline, newer, onRefresh }: { site: SwarmSite; offline: boolean; newer: boolean; onRefresh: () => void }) {
+function OpenSite({ site, newer, onRefresh }: { site: SwarmSite; newer: boolean; onRefresh: () => void }) {
   const page = useMemo(() => composeSiteDocument(site.content), [site.content]);
+  const own = site.authorId === getCurrentUser()?.id;
+  useEffect(() => markSiteView(site.address), [site.address]);
+  // Its author has just published this version and expects to see it; other readers choose when.
+  const follow = own && newer;
+  useEffect(() => {
+    if (follow) onRefresh();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each newer version
+  }, [follow]);
   return (
     <>
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1.5">
@@ -123,12 +133,8 @@ function OpenSite({ site, offline, newer, onRefresh }: { site: SwarmSite; offlin
         </div>
         {newer ? (
           <Button size="sm" variant="secondary" onClick={onRefresh}>Show new version</Button>
-        ) : offline && (
-          <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground" title="Nobody online could send a newer version">
-            <CloudOff className="h-3.5 w-3.5" aria-hidden /> Saved copy
-          </span>
-        )}
-        {site.authorId === getCurrentUser()?.id && (
+        ) : <SiteStatus address={site.address} />}
+        {own && (
           <Button asChild size="sm" variant="ghost">
             <Link to={`/sites/edit/${site.address}`}><Pencil className="mr-1 h-3.5 w-3.5" />Edit</Link>
           </Button>
