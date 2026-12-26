@@ -89,7 +89,7 @@ describe('terrain manifold: render and physics share one ground', () => {
     // Float32 vertex storage is the only remaining difference (sub-mm).
     expect(worst).toBeLessThan(0.01);
     geom.dispose();
-  });
+  }, 20_000); // 600 rays against the whole globe: 3 to 5 s on a CI machine.
 
   it('on land, feetRadiusAt is the rendered ground plus the foot cushion', () => {
     const frame = getEarthLocalSiteFrame(VILLAGE);

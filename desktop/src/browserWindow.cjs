@@ -53,7 +53,8 @@ class SwarmWindow {
         nodeIntegration: false
       }
     })
-    this.view = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } })
+    // webviewTag: the app shows members' sites in one, on siteSandbox.cjs's terms.
+    this.view = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: true } })
     this.view.setBackgroundColor(BACKGROUND)
     this.page = this.view.webContents
     this.window.contentView.addChildView(this.view)

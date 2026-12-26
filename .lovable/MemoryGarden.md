@@ -2295,3 +2295,8 @@ After tending: the garden can be entered from the desk, through a window that kn
 Before tending: the caretaker asked that neighbours in one house be braided as before, and that two chains remember the first block made while they were joined. This reflection was written after the change was made, not before it. No field measurement was taken.
 
 After tending: two chains keep one meeting stone between them, never moved, and count forward from it. Boundary, stated plainly: two headless browsers on one machine met, one side mined, and both kept the same stone after a reload; the SWARM side held no real history and mined nothing there.
+
+## December 26, 2026 — A glass room for visitors
+Before tending: the caretaker asked that a stranger's page may be looked at without it ever touching the house. This reflection was written after the work, not before it. No field measurement was taken.
+
+After tending: every visiting page lives behind two panes on the web, and in a room of its own on the desk, with no door, no post and no key. Boundary, stated plainly: hostile pages written by the same hand that built the room were tried in one Chromium and one Electron on Linux; no stranger has tried yet, and on the web a page can still make the tab hang or whisper over WebRTC.
