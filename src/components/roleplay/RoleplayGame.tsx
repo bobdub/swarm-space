@@ -29,6 +29,7 @@ import { ItemsPanel } from './ItemsPanel';
 import { PlayerRail, type RailPlayer } from './PlayerRail';
 import { RoomLog } from './RoomLog';
 import { VaultPanel, VaultReserves } from './VaultPanel';
+import { publicOrigin } from '@/lib/routing/publicOrigin';
 
 const PHASE_TEXT: Record<Phase, string> = { waiting: 'Not started', live: 'Game on', ended: 'Game over' };
 /** How long a new line of story stays over the board. */
@@ -231,7 +232,7 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, away, 
             connecting={isConnecting || stats.status === 'connecting' || stats.status === 'waiting'}
             onReconnect={() => void enable().catch(() => undefined)}
           />
-          <CopyLinkButton url={roleplayUrl(window.location.origin, selfPeerId)} />
+          <CopyLinkButton url={roleplayUrl(publicOrigin(), selfPeerId)} />
         </div>
       </header>
 

@@ -6,12 +6,13 @@ import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useP2PContext } from '@/contexts/P2PContext';
 import { brainInviteUrl, getBrainInviteState, subscribeBrainInvite, retryBrainInvite } from '@/lib/p2p/brainInvite';
+import { publicOrigin } from '@/lib/routing/publicOrigin';
 
 export function BrainInviteControl() {
   const { getPeerId } = useP2PContext();
   const [open, setOpen] = useState(false);
   const peerId = getPeerId();
-  const url = peerId ? brainInviteUrl(window.location.origin, peerId) : '';
+  const url = peerId ? brainInviteUrl(publicOrigin(), peerId) : '';
   const copy = async () => {
     try { await navigator.clipboard.writeText(url); toast.success('Brain invite copied'); }
     catch { toast.error('Could not copy. Select the link to copy it.'); }

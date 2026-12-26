@@ -67,7 +67,7 @@ import {
   type LoadingPriority,
 } from "@/lib/settings/loadingPriority";
 import { LoadingChainEditor } from "@/components/settings/LoadingChainEditor";
-import { wipeLocalDatabases, describeLocalWipe, markPendingAccountWipe, type LocalWipeSummary } from "@/lib/account/localWipe";
+import { wipeLocalDatabases, wipeLocalSettings, describeLocalWipe, markPendingAccountWipe, type LocalWipeSummary } from "@/lib/account/localWipe";
 
 // Life & Biology reads Brain modules; load it only when the Account tab renders.
 const LifeBiologyCard = lazy(() => import("@/components/brain/life/LifeBiologyCard"));
@@ -923,8 +923,7 @@ const Settings = () => {
                             }
                           }
                           // 1. Wipe localStorage + sessionStorage entirely.
-                          try { localStorage.clear(); } catch { /* ignore */ }
-                          try { sessionStorage.clear(); } catch { /* ignore */ }
+                          wipeLocalSettings();
                           // 2-3. Drop every IndexedDB and cache owned by this origin, and
                           //      only report success once the browser confirms it.
                           await finishLocalDelete();

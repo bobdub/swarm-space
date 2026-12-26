@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Swarm Browser</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 1rem; padding: 0 2rem; font: 16px/1.5 system-ui, sans-serif; color: #e6e8ee; background: #14161c; text-align: center }
+  h1 { font-size: 1.25rem; margin: 0 } p { margin: 0; max-width: 28rem; color: #a9afbd } progress { width: 100% }
+</style>
+<h1>Getting Swarm Browser ready</h1>
+<progress max="1"></progress>
+<p>Your account and pages are being copied to Swarm Browser's own place on this device. This happens once. Please leave it open.</p>
+<script>
+// Copies everything SWARM keeps on this device from one address to another. Browsers
+// keep storage per address, and a page can only reach its own, so this file is shown
+// twice: at the new address, which asks (`moveHere`), and in a window it opens at the
+// old one, which only reads and answers. Nothing at the old address is ever changed.
+// The desktop app (desktop/src/move/move.cjs) and the Android app (Move.java) both show it.
+(() => {
+  'use strict'
+  /** Set at the new address once everything arrived. Never copy over that again. */
+  const MOVED = 'swarm-browser:moved'
+  /** Permission for a folder can't leave its address, so the member picks that folder again. */
+  const LEFT_BEHIND = ['external-storage-handles', '__idb_health_check__', '__flux_storage_health__']
+  const SILENCE_MS = 60_000
+  const BATCH_BYTES = 4 * 1024 * 1024
+  const MOST_ROWS = 2000
+  const SLICE = 8 * 1024 * 1024
+
+  const reply = (request) => new Promise((done, fail) => {
+    request.onsuccess = () => done(request.result)
+    request.onerror = () => fail(request.error)
+    request.onblocked = () => fail(new Error('A database is in use'))
+  })
+  const finished = (transaction) => new Promise((done, fail) => {
+    transaction.oncomplete = () => done()
+    transaction.onerror = transaction.onabort = () => fail(transaction.error ?? new Error('Stopped'))
+  })
+
+  /** The same for equal values on either side, whatever kind they are, and how big they are. */
+  async function measure(values) {
+    const text = new TextEncoder()
+    const seen = new Map()
+    const parts = []
+    let size = 0
+    const add = (tag, bytes) => {
+      parts.push(text.encode(`${tag}:${bytes.byteLength};`), bytes)
+      size += bytes.byteLength
+    }
+    const word = (tag, value) => add(tag, text.encode(String(value)))
+    const blob = async (value) => {
+      word('blob', `${value.size}/${value.type}/${value instanceof File ? `${value.name}/${value.lastModified}` : ''}`)
+      for (let at = 0; at < value.size; at += SLICE) {
+        parts.push(new Uint8Array(await crypto.subtle.digest('SHA-256', await value.slice(at, at + SLICE).arrayBuffer())))
+      }
+      size += value.size
+    }
+    const visit = async (value) => {
+      if (value === null || typeof value !== 'object') return word(typeof value, Object.is(value, -0) ? '-0' : value)
+      if (seen.has(value)) return word('again', seen.get(value))
+      seen.set(value, seen.size)
+      const kind = Object.prototype.toString.call(value).slice(8, -1)
+      if (value instanceof ArrayBuffer) return add(kind, new Uint8Array(value))
+      if (ArrayBuffer.isView(value)) return add(kind, new Uint8Array(value.buffer, value.byteOffset, value.byteLength))
+      if (value instanceof Blob) return blob(value)
+      if (value instanceof Date) return word(kind, value.getTime())
+      if (value instanceof RegExp || value instanceof Error || value instanceof Boolean || value instanceof Number || value instanceof String || value instanceof BigInt) return word(kind, value)
+      // Its secret can't be read, only used, so it is known by what it is.
+      if (value instanceof CryptoKey) return word(kind, JSON.stringify([value.type, value.extractable, value.usages, value.algorithm]))
+      if (value instanceof Map || value instanceof Set) {
+        word(kind, value.size)
+        for (const entry of value) await visit(entry)
+        return
+      }
+      if (kind !== 'Object' && kind !== 'Array') throw new Error(`Can't compare a ${kind}`)
+      const names = Object.keys(value)
+      word(kind, `${names.length}/${value.length ?? ''}`)
+      for (const name of names) {
+        word('name', name)
+        await visit(value[name])
+      }
+    }
+    for (const value of values) await visit(value)
+    const digest = await crypto.subtle.digest('SHA-256', await new Blob(parts).arrayBuffer())
+    return { digest: Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join(''), size }
+  }
+
+  const settings = () => Object.entries(localStorage).sort(([a], [b]) => (a < b ? -1 : 1))
+
+  /** Each database with its stores and how many records they hold. */
+  async function contents() {
+    const all = []
+    for (const { name, version } of await indexedDB.databases()) {
+      if (LEFT_BEHIND.includes(name)) continue
+      const db = await reply(indexedDB.open(name))
+      const stores = []
+      for (const each of db.objectStoreNames) {
+        const store = db.transaction(each).objectStore(each)
+        stores.push({
+          name: each,
+          keyPath: store.keyPath,
+          autoIncrement: store.autoIncrement,
+          indexes: [...store.indexNames].map((index) => {
+            const { keyPath, unique, multiEntry } = store.index(index)
+            return { name: index, keyPath, unique, multiEntry }
+          }),
+          count: await reply(store.count())
+        })
+      }
+      db.close()
+      all.push({ name, version, stores })
+    }
+    return all.sort((a, b) => (a.name < b.name ? -1 : 1))
+  }
+
+  let open = null
+  async function database(name) {
+    if (open?.name !== name) {
+      open?.close()
+      open = await reply(indexedDB.open(name))
+    }
+    return open
+  }
+
+  async function rows({ database: name, store, after, limit }) {
+    const from = (await database(name)).transaction(store).objectStore(store)
+    const range = after === undefined ? null : IDBKeyRange.lowerBound(after, true)
+    const [keys, values] = await Promise.all([reply(from.getAllKeys(range, limit)), reply(from.getAll(range, limit))])
+    return { keys, values }
+  }
+
+  /** What the old address answers. Each only reads. */
+  const answers = {
+    contents,
+    settings: async () => settings(),
+    used: async () => (await navigator.storage.estimate()).usage ?? 0,
+    rows: async (wanted) => {
+      const found = await rows(wanted)
+      return { ...found, ...(await measure([found.keys, found.values])) }
+    }
+  }
+
+  function answerTo(asker, origin) {
+    addEventListener('message', async ({ source, origin: from, data }) => {
+      if (source !== asker || from !== origin || !Object.hasOwn(answers, data?.ask)) return
+      try {
+        asker.postMessage({ id: data.id, answer: await answers[data.ask](data.wanted) }, origin)
+      } catch (error) {
+        asker.postMessage({ id: data.id, error: String(error) }, origin)
+      }
+    })
+    asker.postMessage({ ready: true }, origin)
+  }
+
+  /** Opens the old address and gives a function that asks it. */
+  async function openOld(origin) {
+    const waiting = new Map()
+    let nextId = 0
+    let old = null
+    const wait = (id, start) => new Promise((done, fail) => {
+      const timer = setTimeout(() => fail(new Error('The old address did not answer')), SILENCE_MS)
+      const end = (settle) => (value) => { clearTimeout(timer); waiting.delete(id); settle(value) }
+      waiting.set(id, { done: end(done), fail: end(fail) })
+      start()
+    })
+    addEventListener('message', ({ source, origin: from, data }) => {
+      if (source !== old || from !== origin) return
+      if (data.ready) waiting.get('ready')?.done()
+      else if ('error' in data) waiting.get(data.id)?.fail(new Error(data.error))
+      else waiting.get(data.id)?.done(data.answer)
+    })
+    // Something in the message can't exist at another address.
+    addEventListener('messageerror', () => { for (const { fail } of [...waiting.values()]) fail(new Error('A record could not be sent')) })
+    await wait('ready', () => { old = window.open(`${origin}/swarm-move.html#${location.origin}`) })
+    const ask = (what, wanted) => {
+      const id = nextId++
+      return wait(id, () => old.postMessage({ id, ask: what, wanted }, origin))
+    }
+    return { ask, close: () => old.close() }
+  }
+
+  const shape = (all) => JSON.stringify(all)
+
+  async function clear() {
+    for (const { name } of await indexedDB.databases()) await reply(indexedDB.deleteDatabase(name))
+    localStorage.clear()
+  }
+
+  async function create({ name, version, stores }) {
+    const request = indexedDB.open(name, version)
+    request.onupgradeneeded = () => {
+      for (const { name: store, keyPath, autoIncrement, indexes } of stores) {
+        const made = request.result.createObjectStore(store, { keyPath, autoIncrement })
+        for (const { name: index, keyPath: path, unique, multiEntry } of indexes) made.createIndex(index, path, { unique, multiEntry })
+      }
+    }
+    ;(await reply(request)).close()
+  }
+
+  /** Copies one store in pieces, and reads each piece back to compare it. */
+  async function copyStore(ask, name, { name: store, keyPath, count }, moved) {
+    let after
+    let limit = 16
+    for (let left = count; left > 0;) {
+      const { keys, values, digest, size } = await ask('rows', { database: name, store, after, limit })
+      if (!keys.length) throw new Error(`${name}/${store} is short of records`)
+      const writing = (await database(name)).transaction(store, 'readwrite', { durability: 'strict' })
+      const done = finished(writing)
+      const to = writing.objectStore(store)
+      keys.forEach((key, at) => (keyPath === null ? to.put(values[at], key) : to.put(values[at])))
+      await done
+      const here = await rows({ database: name, store, after, limit })
+      if ((await measure([here.keys, here.values])).digest !== digest) throw new Error(`${name}/${store} arrived different`)
+      after = keys.at(-1)
+      left -= keys.length
+      moved(keys.length)
+      limit = Math.max(1, Math.min(MOST_ROWS, size > BATCH_BYTES ? limit >> 1 : limit * 2))
+    }
+  }
+
+  /**
+   * Resolves to { moved: 'now', 'before' or 'nothing' } or { failed }, and never rejects. `free` is the room on the
+   * device in bytes. `failed` is 'space' or a reason for the log; the old address is
+   * then as it was, and what arrived here is cleared at the next try.
+   */
+  window.moveHere = async ({ from, free }) => {
+    let old = null
+    try {
+      if (localStorage.getItem(MOVED)) return { moved: 'before' }
+      old = await openOld(from)
+      const all = await old.ask('contents')
+      const theirs = await old.ask('settings')
+      const need = Math.ceil((await old.ask('used')) * 1.2) + 50 * 1024 * 1024
+      if (all.length && need > free) return { failed: 'space', need }
+      if (!all.length && !theirs.length) {
+        // Nobody used the old address. Leave whatever is here.
+        localStorage.setItem(MOVED, new Date().toISOString())
+        return { moved: 'nothing' }
+      }
+      await clear()
+      const total = all.flatMap(({ stores }) => stores).reduce((sum, { count }) => sum + count, 0)
+      let records = 0
+      const bar = document.querySelector('progress')
+      for (const each of all) {
+        await create(each)
+        for (const store of each.stores) {
+          await copyStore(old.ask, each.name, store, (more) => { records += more; bar.value = records / total })
+        }
+      }
+      open?.close()
+      open = null
+      for (const [name, value] of theirs) localStorage.setItem(name, value)
+      if (shape(await contents()) !== shape(all) || shape(settings()) !== shape(theirs)) throw new Error('The copies differ')
+      // The old copy must not have changed meanwhile either.
+      if (shape(await old.ask('contents')) !== shape(all)) throw new Error('The old address changed')
+      localStorage.setItem(MOVED, new Date().toISOString())
+      return { moved: 'now', records }
+    } catch (error) {
+      return { failed: String(error) }
+    } finally {
+      old?.close()
+    }
+  }
+
+  /** Empties this address, once the member deleted the account at the other one. */
+  window.forget = clear
+
+  const asker = location.hash.slice(1)
+  if (window.opener && asker) answerTo(window.opener, asker)
+})()
+</script>
+</html>

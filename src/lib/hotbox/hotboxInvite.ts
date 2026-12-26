@@ -5,8 +5,6 @@
  * owner's id and the invite's secret stand after the `#`, which browsers never
  * send to the server that hosts the app.
  */
-import { OFFICIAL_HOSTS } from '@/lib/blockchain/networkIdentity';
-
 export interface HotBoxInvite {
   /** Whose browser to connect to. */
   hostPeerId: string;
@@ -19,7 +17,6 @@ export interface HotBoxInvite {
   secret: string;
 }
 
-export const HOTBOX_ENTRY = 'https://swarm-space.lovable.app';
 const PATH = '/hotbox';
 
 const MINUTE = 60_000;
@@ -42,11 +39,6 @@ export const HOTBOX_SECRET = /^[0-9a-f]{64}$/;
 export function parseHotBoxPath(pathname: string): string | null {
   const id = /^\/hotbox\/([^/]+)\/?$/.exec(pathname)?.[1];
   return id && PEER_ID.test(id) ? id : null;
-}
-
-/** Another deployment is its own network, so its invites stay on its own address. */
-export function hotBoxOrigin({ hostname, origin } = window.location as { hostname: string; origin: string }): string {
-  return OFFICIAL_HOSTS.includes(hostname) ? HOTBOX_ENTRY : origin;
 }
 
 export function hotBoxUrl(origin: string, { hostPeerId, ownerId, shareId, pageId, expiresAt, secret }: HotBoxInvite): string {

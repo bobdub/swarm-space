@@ -13,12 +13,14 @@ on:
     branches: [main]
     paths:
       - 'mobile/**'
+      - 'desktop/src/move/page/**'
       - '.github/workflows/android.yml'
       - 'scripts/ci-start-phone.sh'
   push:
     branches: [main]
     paths:
       - 'mobile/**'
+      - 'desktop/src/move/page/**'
       - '.github/workflows/android.yml'
       - 'scripts/ci-start-phone.sh'
   workflow_dispatch:
@@ -44,7 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: key
-        run: echo "key=phone-passed-${{ hashFiles('mobile/**', '.github/workflows/android.yml', 'scripts/ci-start-phone.sh') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=phone-passed-${{ hashFiles('mobile/**', 'desktop/src/move/page/**', '.github/workflows/android.yml', 'scripts/ci-start-phone.sh') }}" >> "$GITHUB_OUTPUT"
       - id: mark
         if: github.event_name == 'pull_request'
         uses: actions/cache/restore@v4

@@ -3,8 +3,8 @@
   "appName": "Swarm Browser",
   "webDir": "../dist",
   "server": {
-    "url": "https://swarm-space.lovable.app",
-    "hostname": "swarm-space.lovable.app",
+    "url": "https://swarm.localhost",
+    "hostname": "swarm.localhost",
     "androidScheme": "https"
   },
   "android": {

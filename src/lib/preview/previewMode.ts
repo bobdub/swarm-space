@@ -6,6 +6,7 @@
  */
 
 import { put, get } from '../store';
+import { publicOrigin } from '@/lib/routing/publicOrigin';
 
 export interface PreviewSession {
   creatorPeerId: string;
@@ -96,7 +97,7 @@ export function clearPreviewSession(): void {
  * Generate share link for post
  */
 export function generatePostShareLink(postId: string, creatorPeerId: string): string {
-  const base = window.location.origin;
+  const base = publicOrigin();
   return `${base}/?peerID=${creatorPeerId}-preview&postID=${postId}`;
 }
 
@@ -104,7 +105,7 @@ export function generatePostShareLink(postId: string, creatorPeerId: string): st
  * Generate share link for profile feed
  */
 export function generateProfileShareLink(creatorPeerId: string): string {
-  const base = window.location.origin;
+  const base = publicOrigin();
   return `${base}/?peerID=${creatorPeerId}-preview`;
 }
 

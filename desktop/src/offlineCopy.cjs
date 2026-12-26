@@ -3,8 +3,9 @@
 const { createHash } = require('node:crypto')
 const fs = require('node:fs/promises')
 const path = require('node:path')
+const { HOSTED, current: address } = require('./origin.cjs')
 
-/** Written by build/offlineFiles.ts: { release, id, files: { path: sha256 }, frames: { path: sha256 } }. */
+/** Written by build/offlineFiles.ts: { release, id, hosts, files: { path: sha256 }, frames: { path: sha256 } }. */
 const LIST = 'offline-files.json'
 
 const TYPES = {
@@ -34,8 +35,13 @@ function readList(raw) {
   const files = { ...raw.files, ...raw.frames }
   const safe = Object.entries(files).every(([name, hash]) =>
     /^[\w@.() -]+(\/[\w@.() -]+)*$/.test(name) && !name.split('/').includes('..') && /^[0-9a-f]{64}$/.test(hash))
-  return safe && files['index.html'] ? { release: raw.release, id: raw.id, files } : null
+  // Releases from before the app had its own address don't name any.
+  const hosts = Array.isArray(raw.hosts) ? raw.hosts : [new URL(HOSTED).host]
+  return safe && files['index.html'] ? { release: raw.release, id: raw.id, hosts, files } : null
 }
+
+/** Under an address it doesn't know, a release would run the test network, not the member's. */
+const fits = (list) => list.hosts.includes(new URL(address()).host)
 
 async function openCopy(dir) {
   try {
@@ -46,11 +52,11 @@ async function openCopy(dir) {
   }
 }
 
-/** Every complete copy, newest first: the one that came with the app, and those saved since. */
+/** Every complete copy that fits the address in use, newest first: the one that came with the app, and those saved since. */
 async function copies(bundledDir, savedDir) {
   const names = await fs.readdir(savedDir).catch(() => [])
   const dirs = names.filter((name) => !name.endsWith('.part')).map((name) => path.join(savedDir, name))
-  const found = (await Promise.all([bundledDir, ...dirs].map(openCopy))).filter(Boolean)
+  const found = (await Promise.all([bundledDir, ...dirs].map(openCopy))).filter((copy) => copy && fits(copy.list))
   return found.sort((a, b) => b.list.release - a.list.release)
 }
 
@@ -107,13 +113,13 @@ async function find(copies, name) {
  * build that newer data on this device could be too new for. Unchanged files
  * are taken from `current`. The list's signature is proven first (updates.cjs),
  * then every file is checked against it, and the folder gets its final name
- * only once complete. Returns the saved copy, or null when there was nothing newer.
+ * only once complete. Returns the saved copy, or null when there was nothing newer that fits.
  */
 async function saveNewest({ updates, savedDir, current }) {
   const text = await updates.list()
   const list = readList(JSON.parse(text))
   if (!list) throw new Error('The update has no usable file list')
-  if (current && list.release <= current.list.release) return null
+  if (!fits(list) || (current && list.release <= current.list.release)) return null
 
   const dir = path.join(savedDir, String(list.release))
   const part = `${dir}.part`

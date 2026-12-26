@@ -24,6 +24,8 @@ android {
             ignoreAssetsPattern = '!.git:!.ds_store:!thumbs.db'
         }
     }
+    // The page that moves an account is the desktop app's.
+    sourceSets.main.assets.srcDirs += '../../../desktop/src/move/page'
     if (signingKey) {
         signingConfigs {
             release {

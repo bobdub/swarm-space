@@ -1,12 +1,15 @@
 'use strict'
 
-const APP_ORIGIN = 'https://swarm-space.lovable.app'
+const { HOSTED, OWN, current } = require('./origin.cjs')
+
+/** The one address whose storage holds the member's account. */
+const APP_ORIGIN = current()
 
 /** The app's page that the + button and Ctrl/Cmd+T open (src/pages/NewTab.tsx). */
 const NEW_TAB = '/new-tab'
 
-/** Every address that serves the same app (OFFICIAL_HOSTS in src/lib/blockchain/networkIdentity.ts). */
-const APP_HOSTS = ['swarm-space.lovable.app']
+/** Links to any of these are pages of the app (OFFICIAL_HOSTS in src/lib/blockchain/networkIdentity.ts). */
+const APP_HOSTS = [HOSTED, OWN].map((origin) => new URL(origin).hostname)
 
 /** What the site itself may use. Anything not listed, such as location, is refused. */
 const APP_PERMISSIONS = new Set([

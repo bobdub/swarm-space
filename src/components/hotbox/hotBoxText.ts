@@ -1,5 +1,6 @@
 import { toast } from 'sonner';
-import { hotBoxInstructions, hotBoxOrigin, hotBoxUrl } from '@/lib/hotbox/hotboxInvite';
+import { hotBoxInstructions, hotBoxUrl } from '@/lib/hotbox/hotboxInvite';
+import { publicOrigin } from '@/lib/routing/publicOrigin';
 import type { HotBoxShare } from '@/lib/hotbox/hotboxStore';
 import { loadOrCreateNodeId } from '@/lib/p2p/nodeIdentity';
 
@@ -17,7 +18,7 @@ export const clockTime = (at: number): string =>
 
 /** Copies the link together with what the bot has to do. */
 export async function copyInvite({ owner, id, draftId, expiresAt, secret }: HotBoxShare): Promise<void> {
-  const url = hotBoxUrl(hotBoxOrigin(), {
+  const url = hotBoxUrl(publicOrigin(), {
     hostPeerId: `peer-${loadOrCreateNodeId()}`, ownerId: owner, shareId: id, pageId: draftId, expiresAt, secret,
   });
   try {

@@ -22,8 +22,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Where the app's pages come from, as in desktop/src/connection.cjs: always the
  * newest checked copy on this phone, and a host only for what that copy can't give
  * (`fromHost`). The address
- * is only the name under which the web view keeps the member's account, so changing
- * it would strand the account.
+ * is only the name under which the web view keeps the member's account (Home.java).
  */
 final class Connection {
 
@@ -31,8 +30,7 @@ final class Connection {
     /** Only its clock is read. */
     private static final String CLOCK = "https://github.com/robots.txt";
     private static final int CLOCK_WAIT_MS = 6000;
-    /** Where a file comes from when this phone's own is missing or damaged. */
-    private static final List<String> HOSTS = List.of("https://swarm-space.lovable.app");
+    /** For a file that comes from the hosted site, when this phone's own is missing or damaged. */
     private static final int HOST_WAIT_MS = 15_000;
     private static final int DOWNLOAD_WAIT_MS = 30_000;
     /** A release is several megabytes, so on mobile data the copy is renewed at most this often. */
@@ -84,26 +82,23 @@ final class Connection {
 
     /** The hosted site's own file, or null. Only one with a hash in `hashes` counts, when there are any to go by. */
     private static byte[] fromHost(String name, Set<String> hashes) {
-        for (String host : HOSTS) {
+        try {
+            HttpURLConnection asked = ask(Home.HOSTED + "/" + (name.equals(OfflineCopy.PAGE) ? "" : Uri.encode(name, "/")), HOST_WAIT_MS);
             try {
-                HttpURLConnection asked = ask(host + "/" + (name.equals(OfflineCopy.PAGE) ? "" : Uri.encode(name, "/")), HOST_WAIT_MS);
-                try {
-                    // A host answers with its page for a file it doesn't have.
-                    String type = asked.getContentType();
-                    boolean isPage = type != null && type.contains("text/html");
-                    if (asked.getResponseCode() != 200 || isPage != name.endsWith(".html")) continue;
-                    byte[] bytes = OfflineCopy.readAll(asked.getInputStream());
-                    if (hashes != null && !hashes.contains(OfflineCopy.sha256(bytes))) continue;
-                    Log.w(TAG, name + " came from " + host);
-                    return bytes;
-                } finally {
-                    asked.disconnect();
-                }
-            } catch (IOException unreachable) {
-                // The next one.
+                // It answers with its page for a file it doesn't have.
+                String type = asked.getContentType();
+                boolean isPage = type != null && type.contains("text/html");
+                if (asked.getResponseCode() != 200 || isPage != name.endsWith(".html")) return null;
+                byte[] bytes = OfflineCopy.readAll(asked.getInputStream());
+                if (hashes != null && !hashes.contains(OfflineCopy.sha256(bytes))) return null;
+                Log.w(TAG, name + " came from " + Home.HOSTED);
+                return bytes;
+            } finally {
+                asked.disconnect();
             }
+        } catch (IOException unreachable) {
+            return null;
         }
-        return null;
     }
 
     /** The page can't tell the time from files on the phone, so it gets another server's. */

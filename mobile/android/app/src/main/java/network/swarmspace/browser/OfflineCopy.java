@@ -21,6 +21,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -61,6 +62,7 @@ final class OfflineCopy {
     final int release;
     private final String id;
     private final String list;
+    private final Set<String> hosts = new HashSet<>();
     private final Map<String, String> files;
     private final Folder folder;
 
@@ -69,6 +71,9 @@ final class OfflineCopy {
             JSONObject raw = new JSONObject(list);
             release = raw.getInt("release");
             id = raw.getString("id");
+            // Releases from before the app had its own address don't name any.
+            JSONArray named = raw.has("hosts") ? raw.getJSONArray("hosts") : new JSONArray().put(Home.host(Home.HOSTED));
+            for (int i = 0; i < named.length(); i++) hosts.add(named.getString(i));
             files = new HashMap<>();
             read(raw.getJSONObject("files"));
             // Kept apart only for older apps, which would refuse the whole release over them.
@@ -91,6 +96,11 @@ final class OfflineCopy {
         }
     }
 
+    /** Under an address it doesn't know, a release would run the test network, not the member's. */
+    private boolean fits() {
+        return hosts.contains(Home.host(Home.origin()));
+    }
+
     private static OfflineCopy open(Folder folder) {
         try {
             return new OfflineCopy(new String(readAll(folder.open(LIST)), StandardCharsets.UTF_8), folder);
@@ -103,14 +113,14 @@ final class OfflineCopy {
         return (name) -> new FileInputStream(new File(dir, name));
     }
 
-    /** Every complete copy, newest first: the one that came with the app, and those saved since. */
+    /** Every complete copy that fits the address in use, newest first: the one that came with the app, and those saved since. */
     static List<OfflineCopy> all(AssetManager assets, File savedDir) {
         List<OfflineCopy> found = new ArrayList<>();
         OfflineCopy bundled = open((name) -> assets.open(BUNDLED + "/" + name));
-        if (bundled != null) found.add(bundled);
+        if (bundled != null && bundled.fits()) found.add(bundled);
         for (File dir : foldersIn(savedDir)) {
             OfflineCopy copy = dir.getName().endsWith(".part") ? null : open(in(dir));
-            if (copy != null) found.add(copy);
+            if (copy != null && copy.fits()) found.add(copy);
         }
         found.sort((a, b) -> Integer.compare(b.release, a.release));
         return found;
@@ -190,14 +200,14 @@ final class OfflineCopy {
     }
 
     /**
-     * Saves the newest published release, if it is newer than `current`.
+     * Saves the newest published release, if it is newer than `current` and fits the address in use.
      * Unchanged files are taken from there. The list's signature is proven first
      * (Updates.java), then every file is checked against it, and the folder gets
      * its final name only once complete.
      */
     static boolean saveNewest(Updates updates, File savedDir, OfflineCopy current) throws IOException {
         OfflineCopy next = new OfflineCopy(updates.list(), null);
-        if (current != null && next.release <= current.release) return false;
+        if (!next.fits() || (current != null && next.release <= current.release)) return false;
 
         File dir = new File(savedDir, String.valueOf(next.release));
         File part = new File(savedDir, next.release + ".part");
