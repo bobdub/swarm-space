@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  SITE_MAX_BYTES, composeSiteDocument, normalizeSiteAddress, siteAddressProblem, siteBytes, siteContentProblem,
+  SITE_MAX_BYTES, composeSiteDocument, loadsFromInternet, normalizeSiteAddress, siteAddressProblem, siteBytes, siteContentProblem,
   suggestSiteAddress, type SiteContent,
 } from '@/lib/sites/siteDocument';
 
@@ -36,6 +36,27 @@ describe('site content', () => {
   it('counts bytes, not characters, against the limit', () => {
     expect(siteBytes(site({ title: '', html: 'é' }))).toBe(2);
     expect(siteContentProblem(site({ title: 'a', html: 'é'.repeat(SITE_MAX_BYTES / 2) }))).toMatch(/256 KB/);
+  });
+});
+
+describe('things a site can\'t load', () => {
+  it('notices scripts, styles, fonts and requests that come over the internet', () => {
+    for (const parts of [
+      { html: '<script src="https://cdn.example/x.js"></script>' },
+      { html: '<img src="//example.com/a.png">' },
+      { html: '<link rel="stylesheet" href="https://example.com/a.css">' },
+      { css: '@import "https://example.com/a.css";' },
+      { css: 'body { background: url( "https://example.com/a.png") }' },
+      { js: 'fetch("https://example.com")' },
+    ]) expect(loadsFromInternet(site(parts)), JSON.stringify(parts)).toBe(true);
+  });
+
+  it('leaves links, embedded images and plain text alone', () => {
+    expect(loadsFromInternet(site({
+      html: '<a href="https://example.com">x</a><img src="data:image/png;base64,AA=="><p>url(https://x)</p>',
+      css: 'a { background: url(data:image/png;base64,AA==) }',
+      js: 'const home = "https://example.com";',
+    }))).toBe(false);
   });
 });
 

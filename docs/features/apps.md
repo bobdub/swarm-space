@@ -1,6 +1,6 @@
 # Apps
 
-**Apps** sits below Chat in the main menu and opens four tiles: Create a Meeting Room (`/meetings`), RolePlay (`/roleplay`), Calendar and NotePad.
+**Apps** sits below Chat in the main menu and opens five tiles: Create a Meeting Room (`/meetings`), RolePlay (`/roleplay`), Calendar, NotePad and Sites (`/sites`, see [Site editor](site-editor.md)).
 
 ## Calendar
 
