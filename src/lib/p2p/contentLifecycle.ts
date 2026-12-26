@@ -17,8 +17,9 @@
  *     the moment a relay re-sends old content, so relays cannot keep each
  *     other's copies alive forever.
  *  4. Favorites. A post this device favorites never fades. Favorites are
- *     device-local records, not a field on the post, so they never leave the
- *     device and incoming sync cannot overwrite them. Tombstones still win.
+ *     records of their own, not a field on the post, so incoming sync cannot
+ *     overwrite them. They go to the member's own other devices only
+ *     (`account/accountRecords.ts`). Tombstones still win.
  */
 import { get, getAll, put, remove, type Chunk, type Manifest } from "../store";
 import type { Comment, Post } from "@/types";
@@ -89,6 +90,10 @@ export interface AuthorPresence {
 export interface PostFavorite {
   postId: string;
   favoritedAt: string;
+  /** The members of this browser who favorited it; absent on older ones, which are everyone's. */
+  by?: string[];
+  /** When each of them did, where it isn't `favoritedAt`. */
+  dates?: Record<string, string>;
 }
 
 // ── Signing ─────────────────────────────────────────────────────────────
@@ -653,21 +658,48 @@ export function receivePresenceHints(hints: unknown): void {
 
 // ── Favorites ───────────────────────────────────────────────────────────
 
+const isFavoriteOf = (favorite: PostFavorite | undefined, userId: string | undefined): boolean =>
+  !!favorite && (!favorite.by || (!!userId && favorite.by.includes(userId)));
+
+/** Has the signed-in member favorited it? */
 export async function isPostFavorited(postId: string): Promise<boolean> {
   try {
-    return !!(await get<PostFavorite>(FAVORITES_STORE, postId));
+    return isFavoriteOf(await get<PostFavorite>(FAVORITES_STORE, postId), getCurrentUser()?.id);
   } catch {
     return false;
   }
 }
 
 export async function setPostFavorited(postId: string, favorited: boolean): Promise<void> {
-  if (favorited) await put<PostFavorite>(FAVORITES_STORE, { postId, favoritedAt: new Date().toISOString() });
+  await setFavoriteOf(getCurrentUser()?.id, postId, favorited ? new Date().toISOString() : null);
+}
+
+/** Set (or, with null, take away) one member's favorite, leaving those of others in this browser. */
+export async function setFavoriteOf(userId: string | undefined, postId: string, favoritedAt: string | null): Promise<void> {
+  const favorited = favoritedAt !== null;
+  const held = await get<PostFavorite>(FAVORITES_STORE, postId);
+  const others = (held?.by ?? []).filter((id) => id !== userId);
+  if (favorited) {
+    // One nobody is named on is everyone's already.
+    const by = userId && !(held && !held.by) ? { by: [...others, userId] } : {};
+    await put<PostFavorite>(FAVORITES_STORE, {
+      postId, favoritedAt: held?.favoritedAt ?? favoritedAt, ...by,
+      ...(userId ? { dates: { ...held?.dates, [userId]: favoritedAt } } : {}),
+    });
+  } else if (others.length > 0) await put<PostFavorite>(FAVORITES_STORE, { ...held!, by: others });
   else await remove(FAVORITES_STORE, postId);
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(FAVORITES_EVENT, { detail: { postId, favorited } }));
   }
 }
+
+/** One member's favorites. */
+export async function listFavoritesOf(userId: string): Promise<PostFavorite[]> {
+  return (await getAll<PostFavorite>(FAVORITES_STORE)).filter((f) => isFavoriteOf(f, userId))
+    .map((f) => ({ ...f, favoritedAt: f.dates?.[userId] ?? f.favoritedAt }));
+}
+
+/** Every favorite in this browser, whoever's it is: none of them fades. */
 
 async function favoriteIds(): Promise<Set<string>> {
   try {
@@ -698,7 +730,7 @@ export async function shouldAcceptIncomingPost(post: { id?: string; author?: str
   noteAuthorActivityFromPost(post);
   if (!isFaded(post.author, Date.now())) return true;
   if ((await localAccountIds()).has(post.author)) return true;
-  return post.id ? isPostFavorited(post.id) : false;
+  return post.id ? (await favoriteIds()).has(post.id) : false;
 }
 
 /**

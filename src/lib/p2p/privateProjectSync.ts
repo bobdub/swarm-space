@@ -97,11 +97,34 @@ export function decideIncomingPrivateProject(input: {
   senderId: string;
   selfId: string;
   leftAt: number | null;
+  /** The owner's date on the invitation the sender last took up, told by our own other device. */
+  joinedAt?: number | null;
+  /** This member deleted the project, here or on another of their devices. */
+  deleted?: boolean;
 }): IncomingPrivateProjectDecision {
-  const { incoming, existing, senderId, selfId, leftAt } = input;
+  const { incoming, existing, senderId, selfId, leftAt, joinedAt, deleted } = input;
   if (typeof incoming.id !== 'string' || !isPrivateProjectRecord(incoming)) return { action: 'ignore', reason: 'not private' };
   if (typeof incoming.owner !== 'string') return { action: 'ignore', reason: 'no owner' };
+  if (deleted) return { action: 'ignore', reason: 'deleted' };
   const senderIsOwner = senderId === incoming.owner;
+
+  if (senderId === selfId) {
+    // Another device of this same member: whatever they did there, they did.
+    if (existing && existing.owner !== incoming.owner) return { action: 'ignore', reason: 'owner changed' };
+    if (isOnProject(incoming, selfId)) {
+      const left = leftAt !== null && !senderIsOwner;
+      // Let back in there since: let back in here too.
+      if (left && !((joinedAt ?? 0) > leftAt)) return { action: 'ignore', reason: 'left' };
+      return { action: 'write', redistribute: false, clearLeft: left };
+    }
+    // They left it there: this device keeps the copy without them, as that one
+    // does, so either can tell the owner. A new device has their leave noted by now.
+    if (!existing && leftAt !== null && incoming.owner !== selfId) return { action: 'write', redistribute: false, clearLeft: false };
+    if (!existing || !isOnProject(existing, selfId) || projectUpdatedAt(incoming) <= projectUpdatedAt(existing)) {
+      return { action: 'ignore', reason: 'not a member' };
+    }
+    return { action: 'write', redistribute: false, clearLeft: false };
+  }
 
   let selfLeave = false;
   if (existing) {

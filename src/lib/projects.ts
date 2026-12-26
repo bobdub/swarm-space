@@ -3,7 +3,7 @@ import type { Comment, Post, Project } from "@/types";
 import { put, get, getAll, remove } from "./store";
 import { signAuthored } from "./p2p/authorProof";
 import { forgetPrivateProjectRoom, notePrivateProjectRoom } from "./p2p/privateProjectRooms";
-import { clearGuestRevoked, noteGuestRevoked, noteProjectLeft } from "./p2p/privateProjectLedger";
+import { clearGuestRevoked, noteGuestRevoked, noteProjectDeleted, noteProjectLeft } from "./p2p/privateProjectLedger";
 import { getCurrentUser } from "./auth";
 import type { AchievementEvent } from "./achievements";
 
@@ -428,7 +428,12 @@ export async function deleteProject(projectId: string): Promise<void> {
       meta: { ...project.meta, updatedAt: new Date().toISOString() },
     };
     for (const guest of guests) noteGuestRevoked(user.id, projectId, guest);
+    // This member's own other devices drop it as well, now or when they are next here.
+    noteProjectDeleted(user.id, projectId);
     void broadcastProjectChange(farewell, guests);
+    void import("./p2p/swarmMesh.standalone")
+      .then((m) => m.getSwarmMeshStandalone().sendDeletedPrivateProjects())
+      .catch((err) => console.warn("[projects] own devices not told", err));
     // Its posts and comments go with it on this device.
     for (const store of ["posts", "comments"] as const) {
       const items = await getAll<{ id: string; _privateProject?: string }>(store);

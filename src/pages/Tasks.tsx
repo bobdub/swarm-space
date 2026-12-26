@@ -3,6 +3,7 @@ import { TaskBoard } from "@/components/TaskBoard";
 import { CreateTaskModal } from "@/components/CreateTaskModal";
 import { Task } from "@/types";
 import { useEffect, useState } from "react";
+import { ACCOUNT_RECORDS_EVENT } from "@/lib/account/recordKinds";
 import { getTasks, updateTask } from "@/lib/tasks";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
@@ -25,6 +26,9 @@ const Tasks = () => {
 
   useEffect(() => {
     loadTasks();
+    // Edited on another of this member's devices.
+    window.addEventListener(ACCOUNT_RECORDS_EVENT, loadTasks);
+    return () => window.removeEventListener(ACCOUNT_RECORDS_EVENT, loadTasks);
   }, []);
 
   const loadTasks = async () => {
