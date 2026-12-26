@@ -11,6 +11,7 @@ import { HOUSE_GAMES, houseGame } from '@/lib/arcade/house';
 import { Cover } from './Cover';
 import { GameDetails, HouseDetails } from './GameDetails';
 import { GameForm } from './GameForm';
+import { useReceipts } from './useGameCopy';
 
 interface ArcadeScreensProps {
   /** What is open: '' for every game, `add`, one of the house's games, or a game's address. */
@@ -50,14 +51,16 @@ function AllGames({ onGo }: { onGo: (at: string) => void }) {
   const { user } = useAuth();
   const games = useArcadeGames();
   const bought = useBought(user?.id);
+  const receipts = useReceipts(user?.id);
   const [typed, setTyped] = useState('');
   const query = typed.trim().toLowerCase();
   const { mine, others } = useMemo(() => {
     const found = (games ?? []).filter((g) => has(query, g.title, g.blurb, g.authorName));
     return { mine: found.filter((g) => g.authorId === user?.id), others: found.filter((g) => g.authorId !== user?.id) };
   }, [games, query, user?.id]);
-  /** Bought, and no longer listed: the copy is still theirs to play. */
-  const gone = games ? bought.filter((copy) => !games.some((g) => g.address === copy.address) && has(query, copy.title, copy.authorName)) : [];
+  /** Bought, and no longer listed: the copy is still theirs to play, or to fetch. */
+  const uncollected = receipts.filter((r) => !bought.some((copy) => copy.address === r.game.address)).map((r) => r.game);
+  const gone = games ? [...bought, ...uncollected].filter((own) => !games.some((g) => g.address === own.address) && has(query, own.title, own.authorName)) : [];
 
   return (
     <div className="space-y-6">
@@ -80,7 +83,7 @@ function AllGames({ onGo }: { onGo: (at: string) => void }) {
       </Shelf>
       {gone.length > 0 && (
         <Shelf heading="Bought, no longer in the arcade">
-          {gone.map((copy) => <Card key={copy.id} title={copy.title} by={copy.authorName} price="Yours" onOpen={() => onGo(copy.address)} />)}
+          {gone.map((copy) => <Card key={copy.address} title={copy.title} by={copy.authorName} price="Yours" onOpen={() => onGo(copy.address)} />)}
         </Shelf>
       )}
       <p className="text-xs text-foreground/60">Members' games arrive from other people's devices, so more may show up while you are connected.</p>

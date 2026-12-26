@@ -18,7 +18,7 @@ vi.mock('@/lib/world/playMode', () => ({ offlineSpendProblem: () => null }));
 vi.stubGlobal('indexedDB', new IDBFactory());
 
 const { attachArcadeHost } = await import('../arcadeHost');
-const { makeCodes, OLD_PRICE_MS, payForGame, coversPrice, readCode } = await import('../arcadeSales');
+const { makeCodes, OFFER_GRACE_MS, OLD_PRICE_MS, payForGame, coversPrice, readCode } = await import('../arcadeSales');
 const { CopyLink } = await import('../copyLink');
 const { getCopy, saveOwnGame, saveCopy, salesOf, codesOf, dropCopy, listBought } = await import('../arcadeStore');
 const { listingPage } = await import('../gameListing');
@@ -106,7 +106,7 @@ it('gives a free game to anybody', async () => {
 it('sells for SWARM: offers, waits for the payment, then sends the game once it is on the ledger', async () => {
   await list({ priceSwarm: 5 });
   const copy = ask({ want: 'offer' });
-  await until(() => expect(copy.getState()).toEqual({ step: 'offered', priceSwarm: 5 }));
+  await until(() => expect(copy.getState()).toMatchObject({ step: 'offered', priceSwarm: 5 }));
   copy.fetch();
   await until(() => expect(copy.getState().step).toBe('settling'));
   expect(link.wire.some(({ text }) => text.includes('SECRET LEVELS'))).toBe(false);
@@ -173,6 +173,28 @@ it('throws away what is not the game its author signed', async () => {
   expect((await getCopy(ADDRESS, undefined))?.html).toBe('before');
 });
 
+it('still gives a buyer the game after it was changed and taken down, and sells it to nobody', async () => {
+  await list({ priceSwarm: 7 });
+  const address = `gone~${AUTHOR}`;
+  game = { ...game, address, copy: { ...game.copy, hash: 'e'.repeat(64) } };
+  await saveOwnGame({ address, owner: AUTHOR, html: HTML, hash: await hashBytes(new TextEncoder().encode(HTML)), priceSwarm: 7 }, Date.now());
+  m.content = null;
+  const early = ask({ want: 'offer' });
+  await until(() => expect(early.getState()).toEqual({ step: 'stopped', why: 'gone' }));
+  m.ledger = [payment(7, { meta: { gameSale: address, assetId: NATIVE_ASSET_ID } })];
+  const copy = ask({ want: 'copy' });
+  await until(() => expect(copy.getState().step).toBe('here'));
+  expect((await getCopy(address, ANN))?.html).toBe(HTML);
+});
+
+it('does not say it has a version of a free game that it doesn’t', async () => {
+  await list({});
+  game = { ...game, copy: { ...game.copy, hash: 'e'.repeat(64) } };
+  ask({ want: 'copy' });
+  await new Promise((done) => setTimeout(done, 60));
+  expect(link.wire.filter(({ from }) => from === 'peer-host')).toEqual([]);
+});
+
 it('charges once, and never the author', async () => {
   await list({ priceSwarm: 5 });
   await expect(payForGame(game, 5)).rejects.toThrow(/your own/);
@@ -192,7 +214,9 @@ it('honours a price that was raised while somebody was paying it', () => {
   const raised = { priceSwarm: 10, earlier: [{ priceSwarm: 5, until: now }] };
   const at = (ms: number) => payment(5, { timestamp: new Date(ms).toISOString() });
   expect(coversPrice(raised, at(now - 1000), now)).toBe(true);
-  expect(coversPrice(raised, at(now + 60_000), now + 60_000)).toBe(false);
+  // Offered just before the change and paid just after it.
+  expect(coversPrice(raised, at(now + 60_000), now + 60_000)).toBe(true);
+  expect(coversPrice(raised, at(now + OFFER_GRACE_MS + 1), now + OFFER_GRACE_MS + 1)).toBe(false);
   expect(coversPrice(raised, at(now - 1000), now + OLD_PRICE_MS + 1)).toBe(false);
   expect(coversPrice({ priceSwarm: null, earlier: [] }, at(now), now)).toBe(false);
 });

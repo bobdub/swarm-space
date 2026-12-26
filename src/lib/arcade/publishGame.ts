@@ -2,6 +2,7 @@
 import { getCurrentUser } from '@/lib/auth';
 import { loadOrCreateNodeId } from '@/lib/p2p/nodeIdentity';
 import { isGuestUser } from '@/lib/preview/guestAccess';
+import { networkNow } from '@/lib/time/networkClock';
 import { composeSiteDocument, SITE_TITLE_MAX, siteAddressProblem, suggestSiteAddress } from '@/lib/sites/siteDocument';
 import type { SiteDraft } from '@/lib/sites/siteDrafts';
 import { mediaUrls } from '@/lib/sites/siteMedia';
@@ -78,11 +79,11 @@ export async function publishGame(entry: GameEntry): Promise<string> {
   const address = siteAddress({ name: target.name, authorId: user.id });
   const before = entry.address && await getSite(address);
   // The game first: a listing must never be out before there is something to give for it.
-  if (html !== undefined) await saveOwnGame({ address, owner: user.id, html, hash, priceSwarm: priceSwarm ?? null }, Date.now());
+  if (html !== undefined) await saveOwnGame({ address, owner: user.id, html, hash, priceSwarm: priceSwarm ?? null }, networkNow());
   const result = await publishSite({ address: name, content: listingPage(entry.title.trim(), entry.cover, listing) });
   if (!result.ok) {
     const old = before ? readListing(before.content) : null;
-    if (known && old) await saveOwnGame({ ...known, priceSwarm: old.priceSwarm ?? null }, Date.now());
+    if (known && old) await saveOwnGame({ ...known, priceSwarm: old.priceSwarm ?? null }, networkNow());
     throw new Error(result.message);
   }
   return result.site.address;

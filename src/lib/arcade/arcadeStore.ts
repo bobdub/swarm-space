@@ -3,12 +3,14 @@
  *
  * - `games`: the full copies of the games its member sells or gives away,
  * - `copies`: games to play here, free ones and ones the member has bought,
+ * - `receipts`: the listings of games the member paid for here, for when a game leaves the arcade before its copy came,
  * - `sales`: who has a copy of a game sold from here coming,
  * - `codes`: copy codes the member handed out for sales made elsewhere.
  *
  * Nothing here goes to a peer except through `arcadeHost.ts`.
  */
 import { networkScoped } from '@/lib/blockchain/network';
+import type { ArcadeGame, CopyInfo } from './gameListing';
 
 export interface OwnGame {
   /** `name~authorId` */
@@ -34,6 +36,9 @@ export interface GameCopy {
   at: number;
 }
 
+/** A game as it was listed when this account bought it. */
+export interface Receipt { id: string; owner: string; game: ArcadeGame & { copy: CopyInfo }; at: number }
+
 export interface GameSale {
   id: string;
   address: string;
@@ -49,9 +54,10 @@ export interface CopyCode { code: string; address: string; madeAt: number; usedB
 const DB_NAME = networkScoped('swarm-arcade');
 const GAMES = 'games';
 const COPIES = 'copies';
+const RECEIPTS = 'receipts';
 const SALES = 'sales';
 const CODES = 'codes';
-type Store = typeof GAMES | typeof COPIES | typeof SALES | typeof CODES;
+type Store = typeof GAMES | typeof COPIES | typeof RECEIPTS | typeof SALES | typeof CODES;
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -62,6 +68,7 @@ function openDb(): Promise<IDBDatabase> {
       open.onupgradeneeded = () => {
         open.result.createObjectStore(GAMES, { keyPath: 'address' });
         open.result.createObjectStore(COPIES, { keyPath: 'id' });
+        open.result.createObjectStore(RECEIPTS, { keyPath: 'id' });
         open.result.createObjectStore(SALES, { keyPath: 'id' }).createIndex('address', 'address');
         open.result.createObjectStore(CODES, { keyPath: 'code' }).createIndex('address', 'address');
       };
@@ -165,6 +172,19 @@ export async function dropCopy(address: string, owner: string | null): Promise<v
 export async function listBought(owner: string): Promise<GameCopy[]> {
   return (await read<GameCopy[]>(COPIES, (s) => s.getAll())).filter((c) => c.owner === owner).sort((a, b) => b.at - a.at);
 }
+
+export async function saveReceipt(owner: string, game: Receipt['game']): Promise<void> {
+  await write([RECEIPTS], (at) => { at(RECEIPTS).put({ id: copyId(game.address, owner), owner, game, at: Date.now() } satisfies Receipt); });
+  changed();
+}
+
+export async function dropReceipt(address: string, owner: string): Promise<void> {
+  await write([RECEIPTS], (at) => { at(RECEIPTS).delete(copyId(address, owner)); });
+  changed();
+}
+
+export const listReceipts = async (owner: string): Promise<Receipt[]> =>
+  (await read<Receipt[]>(RECEIPTS, (s) => s.getAll())).filter((r) => r.owner === owner);
 
 // ── Sales and codes ──────────────────────────────────────────────────────
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { arcadeMesh, dialHost } from '@/lib/arcade/arcadeMesh';
-import { getCopy, getOwnGame, subscribeArcade } from '@/lib/arcade/arcadeStore';
+import { getCopy, getOwnGame, listReceipts, subscribeArcade, type Receipt } from '@/lib/arcade/arcadeStore';
 import { CopyLink, type CopiedGame, type LinkState, type Wanted } from '@/lib/arcade/copyLink';
 import { ensureGuestIdentity } from '@/lib/preview/guestMode';
 
@@ -25,6 +25,20 @@ export function usePlayable(address: string, me: string | undefined): Playable |
     return () => { live = false; stop(); };
   }, [address, me, key]);
   return found?.for === key ? found.copy : undefined;
+}
+
+/** What this account paid for on this device, whether or not the copy came. */
+export function useReceipts(me: string | undefined): Receipt[] {
+  const [receipts, setReceipts] = useState<Receipt[]>([]);
+  useEffect(() => {
+    if (!me) { setReceipts([]); return; }
+    let live = true;
+    const load = () => void listReceipts(me).then((next) => { if (live) setReceipts(next); }, (error) => console.warn('[arcade] receipts could not be read', error));
+    load();
+    const stop = subscribeArcade(load);
+    return () => { live = false; stop(); };
+  }, [me]);
+  return receipts;
 }
 
 const nothing = () => () => { /* no link to listen to */ };

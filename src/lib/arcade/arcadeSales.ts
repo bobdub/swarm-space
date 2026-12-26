@@ -22,6 +22,8 @@ import type { ArcadeGame } from './gameListing';
 
 /** A price that was raised still counts this long for a payment dated before the change. */
 export const OLD_PRICE_MS = 30 * 24 * 60 * 60_000;
+/** And for one made this soon after it, by somebody who was just being offered the old price. */
+export const OFFER_GRACE_MS = 10 * 60_000;
 export const MAX_CODES_AT_ONCE = 50;
 export const MAX_CODES = 2000;
 
@@ -40,7 +42,7 @@ export function coversPrice({ priceSwarm, earlier }: Pick<OwnGame, 'priceSwarm' 
   const paidAt = Date.parse(tx.timestamp);
   const asked = [
     ...(priceSwarm === null ? [] : [priceSwarm]),
-    ...earlier.filter(({ until }) => paidAt <= until && now - until <= OLD_PRICE_MS).map((old) => old.priceSwarm),
+    ...earlier.filter(({ until }) => paidAt <= until + OFFER_GRACE_MS && now - until <= OLD_PRICE_MS).map((old) => old.priceSwarm),
   ];
   return asked.length > 0 && Number(tx.amount) >= Math.min(...asked) - 1e-9;
 }

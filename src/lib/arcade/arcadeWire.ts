@@ -29,8 +29,8 @@ export type ToHolder =
 
 export type ToPlayer =
   | { t: 'have'; game: string; hash: string }
-  /** `yours`: this account has a copy coming already. */
-  | { t: 'offer'; game: string; priceSwarm: number | null; yours: boolean }
+  /** `yours`: this account has a copy coming already, of the version with this hash. */
+  | { t: 'offer'; game: string; hash: string; priceSwarm: number | null; yours: boolean }
   | { t: 'copy'; game: string; html: string }
   | { t: 'no'; game: string; why: Refusal };
 
@@ -62,8 +62,9 @@ export function readToPlayer(raw: Record<string, unknown> | null): ToPlayer | nu
   const { t, game, hash, priceSwarm, yours, html, why } = raw;
   if (t === 'have') return typeof hash === 'string' ? { t, game, hash } : null;
   if (t === 'offer') {
+    if (typeof hash !== 'string' || !HASH.test(hash)) return null;
     const price = typeof priceSwarm === 'number' && Number.isFinite(priceSwarm) && priceSwarm > 0 ? priceSwarm : null;
-    return { t, game, priceSwarm: price, yours: yours === true };
+    return { t, game, hash, priceSwarm: price, yours: yours === true };
   }
   if (t === 'copy') return typeof html === 'string' ? { t, game, html } : null;
   return t === 'no' && typeof why === 'string' && REFUSALS.includes(why) ? { t, game, why: why as Refusal } : null;

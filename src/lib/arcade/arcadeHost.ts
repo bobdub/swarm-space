@@ -34,7 +34,8 @@ async function copyFor(msg: Extract<ToHolder, { t: 'get' | 'code' }>, player: st
   const own = await getOwnGame(msg.game, getCurrentUser()?.id);
   const listing = await listingOf(msg.game);
   if (own) {
-    if (listing && !isForSale(listing) && listing.copy?.hash === own.hash) return { html: own.html };
+    // Whoever asks for another version has to find somebody who has that one.
+    if (listing && !isForSale(listing) && listing.copy?.hash === own.hash) return msg.t === 'get' && msg.hash === own.hash ? { html: own.html } : { why: 'gone' };
     // Taken down or for sale: whoever bought it still gets it.
     if (!player) return { why: 'unproven' };
     if (msg.t === 'code') {
@@ -79,9 +80,12 @@ export function attachArcadeHost(mesh: ArcadeMesh): () => void {
     if (msg.t === 'offer') {
       const own = await getOwnGame(game, getCurrentUser()?.id);
       const listing = await listingOf(game);
-      if (!own || !listing || listing.copy?.hash !== own.hash) { await reply({ t: 'no', game, why: 'gone' }); return; }
+      if (!own) { await reply({ t: 'no', game, why: 'gone' }); return; }
       if (!player) { await reply({ t: 'no', game, why: 'unproven' }); return; }
-      await reply({ t: 'offer', game, priceSwarm: own.priceSwarm, yours: await hasCopyComing(own, player) });
+      const yours = await hasCopyComing(own, player);
+      // A game that was taken down isn't sold any more, but whoever bought it still gets it.
+      await reply(yours || listing?.copy?.hash === own.hash
+        ? { t: 'offer', game, hash: own.hash, priceSwarm: own.priceSwarm, yours } : { t: 'no', game, why: 'gone' });
       return;
     }
     if (sending >= MAX_SENDING) { await reply({ t: 'no', game, why: 'busy' }); return; }

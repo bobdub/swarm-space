@@ -18,7 +18,7 @@ export type LinkState =
   /** Looking for a device that has the game. */
   | { step: 'looking' }
   /** The author's device is there and sells it for this much. */
-  | { step: 'offered'; priceSwarm: number | null }
+  | { step: 'offered'; priceSwarm: number | null; at: number }
   /** Asked, and the payment isn't on the author's ledger yet. */
   | { step: 'settling' }
   | { step: 'receiving'; progress: number }
@@ -43,13 +43,15 @@ export class CopyLink {
   /** Who was asked for the game itself. Nobody else's answer counts. */
   private from: string | null = null;
   private done = false;
+  /** The version that is wanted: what the listing names, or what the author's own device says it gives now. */
+  private hash: string;
 
   constructor(
     private readonly game: CopiedGame,
     private wanted: Wanted,
     private readonly me: string | undefined,
     private readonly mesh: ArcadeMesh,
-  ) {}
+  ) { this.hash = game.copy.hash; }
 
   subscribe = (fn: () => void): (() => void) => {
     this.listeners.add(fn);
@@ -104,7 +106,7 @@ export class CopyLink {
   }
 
   private ask(): void {
-    if (this.done || performance.now() - this.movedAt < STALL_MS || this.state.step === 'offered') return;
+    if (this.done || performance.now() - this.movedAt < STALL_MS) return;
     const { address, copy: { hash, host } } = this.game;
     const here = this.mesh.getPeerIds();
     if (this.from) this.inbox.forget(this.from);
@@ -128,7 +130,7 @@ export class CopyLink {
   private get(peerId: string): void {
     this.from = peerId;
     this.movedAt = performance.now();
-    this.send(peerId, { t: 'get', game: this.game.address, hash: this.game.copy.hash });
+    this.send(peerId, { t: 'get', game: this.game.address, hash: this.hash });
   }
 
   private take(peerId: string, raw: unknown): void {
@@ -152,8 +154,12 @@ export class CopyLink {
     if (peerId !== this.from) return;
     if (msg.t === 'copy') { await this.keep(msg.html); return; }
     if (msg.t === 'offer') {
-      if (msg.yours) this.get(peerId);
-      else this.set(this.wanted.want === 'offer' ? { step: 'offered', priceSwarm: msg.priceSwarm } : { step: 'settling' });
+      if (msg.yours) {
+        if (this.mesh.provenUserId(peerId) === this.game.authorId) this.hash = msg.hash;
+        this.get(peerId);
+      }
+      // Asked again as long as the offer stands open, so the price shown is the present one.
+      else this.set(this.wanted.want === 'offer' ? { step: 'offered', priceSwarm: msg.priceSwarm, at: Date.now() } : { step: 'settling' });
       return;
     }
     this.movedAt = -Infinity;
@@ -163,8 +169,9 @@ export class CopyLink {
   }
 
   private async keep(html: string): Promise<void> {
-    if ((await hashBytes(new TextEncoder().encode(html))) !== this.game.copy.hash) { this.finish({ step: 'stopped', why: 'different' }); return; }
-    const { address, copy: { hash }, title, authorName } = this.game;
+    if ((await hashBytes(new TextEncoder().encode(html))) !== this.hash) { this.finish({ step: 'stopped', why: 'different' }); return; }
+    const { hash } = this;
+    const { address, title, authorName } = this.game;
     try {
       await saveCopy({ address, owner: isForSale(this.game) ? this.me ?? null : null, title, authorName, html, hash, at: Date.now() });
     } catch (error) {
