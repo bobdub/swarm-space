@@ -53,4 +53,11 @@ describe('guest identity boundaries', () => {
     stopGuestMode();
     expect(localStorage.getItem('me')).not.toBeNull();
   });
+  it('clears stray guest identity and keys even without the per-tab guest flag', () => {
+    sessionStorage.setItem('me:guestKeys', 'test-placeholder');
+    localStorage.setItem('me', JSON.stringify({ ...guest, guestName: 'Visitor', displayName: 'Visitor' }));
+    stopGuestMode();
+    expect(localStorage.getItem('me')).toBeNull();
+    expect(sessionStorage.getItem('me:guestKeys')).toBeNull();
+  });
 });

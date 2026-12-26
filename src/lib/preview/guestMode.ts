@@ -137,15 +137,24 @@ export function getGuestPrivateKey(userId: string): string | null {
 }
 
 export function stopGuestMode(): void {
-  if (!isGuestActive()) return;
+  let cleared = false;
   const raw = localStorage.getItem(GUEST_ME_KEY);
   if (raw) {
     try {
       const parsed = JSON.parse(raw) as { _guest?: boolean };
-      if (parsed._guest) localStorage.removeItem(GUEST_ME_KEY);
+      if (parsed._guest) {
+        localStorage.removeItem(GUEST_ME_KEY);
+        cleared = true;
+      }
     } catch { /* ignore */ }
   }
-  sessionStorage.removeItem(GUEST_FLAG_KEY);
-  sessionStorage.removeItem(`${GUEST_ME_KEY}:guestKeys`);
-  console.log('[guestMode] Guest identity cleared');
+  if (sessionStorage.getItem(GUEST_FLAG_KEY) !== null) {
+    sessionStorage.removeItem(GUEST_FLAG_KEY);
+    cleared = true;
+  }
+  if (sessionStorage.getItem(`${GUEST_ME_KEY}:guestKeys`) !== null) {
+    sessionStorage.removeItem(`${GUEST_ME_KEY}:guestKeys`);
+    cleared = true;
+  }
+  if (cleared) console.log('[guestMode] Guest identity cleared');
 }
