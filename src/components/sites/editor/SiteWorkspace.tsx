@@ -300,7 +300,7 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
       )}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Tabs defaultValue="html" className="flex min-w-0 flex-col gap-2 lg:h-[62dvh]">
+        <Tabs defaultValue="html" className="flex min-w-0 flex-col gap-2 lg:h-[52dvh]">
           <div className="flex items-center justify-between gap-2">
             <TabsList className="h-9">
               {PARTS.map(({ part, label }) => <TabsTrigger key={part} value={part}>{label}</TabsTrigger>)}
@@ -332,7 +332,7 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
             </TabsContent>
           ))}
         </Tabs>
-        <div className="h-[55dvh] min-w-0 lg:h-[62dvh]">
+        <div className="h-[55dvh] min-w-0 lg:h-[52dvh]">
           <SitePreview draftId={draft.id} content={content} />
         </div>
       </div>
