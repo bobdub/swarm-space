@@ -378,7 +378,7 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
       </div>
 
       <p className="text-xs text-foreground/60">
-        Published sites are public, and people who visit one keep a copy. A site is one page that runs shut off from everything else: it can't
+        Published sites are public, and other people's devices keep copies. A site is one page that runs shut off from everything else: it can't
         load anything from the internet, save data on a visitor's device, open pop-ups, send forms or link to other pages. Links to a #section of the page work.
       </p>
     </div>
