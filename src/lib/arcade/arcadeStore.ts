@@ -152,10 +152,10 @@ export async function saveOwnGame(game: Omit<OwnGame, 'earlier'>, now: number): 
 
 const copyId = (address: string, owner: string | null) => `${address}|${owner ?? ''}`;
 
-/** The copy this account can play: one it bought, or a free one. */
+/** The copy this account can play: one it bought or a free one, whichever came last. A game that was sold may be given away later. */
 export async function getCopy(address: string, owner: string | undefined): Promise<GameCopy | undefined> {
-  const bought = owner && await read<GameCopy | undefined>(COPIES, (s) => s.get(copyId(address, owner)));
-  return bought || await read<GameCopy | undefined>(COPIES, (s) => s.get(copyId(address, null)));
+  const [bought, free] = await Promise.all([owner, null].map((who) => (who === undefined ? undefined : read<GameCopy | undefined>(COPIES, (s) => s.get(copyId(address, who))))));
+  return bought && free ? (free.at > bought.at ? free : bought) : bought ?? free;
 }
 
 export async function saveCopy(copy: Omit<GameCopy, 'id'>): Promise<void> {

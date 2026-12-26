@@ -195,6 +195,16 @@ it('does not say it has a version of a free game that it doesn’t', async () =>
   expect(link.wire.filter(({ from }) => from === 'peer-host')).toEqual([]);
 });
 
+it('plays whichever copy came last, bought or free', async () => {
+  const copy = { address: `both~${AUTHOR}`, title: 'x', authorName: 'x', hash: 'x' };
+  await saveCopy({ ...copy, owner: ANN, html: 'bought', at: 1 });
+  await saveCopy({ ...copy, owner: null, html: 'free update', at: 2 });
+  expect((await getCopy(copy.address, ANN))?.html).toBe('free update');
+  await saveCopy({ ...copy, owner: ANN, html: 'bought again', at: 3 });
+  expect((await getCopy(copy.address, ANN))?.html).toBe('bought again');
+  expect((await getCopy(copy.address, undefined))?.html).toBe('free update');
+});
+
 it('charges once, and never the author', async () => {
   await list({ priceSwarm: 5 });
   await expect(payForGame(game, 5)).rejects.toThrow(/your own/);
