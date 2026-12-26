@@ -16,10 +16,15 @@
 import { networkScoped } from "@/lib/blockchain/network";
 import {
   getCurrentUser,
+  hasChosenGuest,
   hasIntentionalSignOut,
+  reinforceSession,
+  rememberGuestChoice,
   restoreSessionAttempt,
   type UserMeta,
 } from "@/lib/auth";
+import { isGuestUser } from "@/lib/preview/guestAccess";
+import type { AccountChoice } from "./accountRecords";
 
 export type SessionStatus = "unknown" | "signed-in" | "signed-out";
 
@@ -28,6 +33,8 @@ export interface SessionSnapshot {
   user: UserMeta | null;
   /** True while storage could not be read and a retry is pending. */
   storageUnavailable: boolean;
+  /** Accounts found in this browser that only the person can pick between. Null when there is nothing to ask. */
+  choices: AccountChoice[] | null;
 }
 
 type Listener = (snapshot: SessionSnapshot) => void;
@@ -39,6 +46,7 @@ let snapshot: SessionSnapshot = {
   status: "unknown",
   user: null,
   storageUnavailable: false,
+  choices: null,
 };
 
 const listeners = new Set<Listener>();
@@ -60,15 +68,17 @@ function emit(next: SessionSnapshot): void {
 }
 
 function setSignedIn(user: UserMeta): void {
-  emit({ status: "signed-in", user, storageUnavailable: false });
+  // A guest doesn't answer the question which account is theirs; a member does.
+  const choices = isGuestUser(user) ? snapshot.choices : null;
+  emit({ status: "signed-in", user, storageUnavailable: false, choices });
 }
 
 function setSignedOut(): void {
-  emit({ status: "signed-out", user: null, storageUnavailable: false });
+  emit({ status: "signed-out", user: null, storageUnavailable: false, choices: null });
 }
 
 function setUnknown(storageUnavailable: boolean): void {
-  emit({ status: "unknown", user: null, storageUnavailable });
+  emit({ status: "unknown", user: null, storageUnavailable, choices: null });
 }
 
 function getChannel(): BroadcastChannel | null {
@@ -161,10 +171,13 @@ export function ensureSessionRestore(): Promise<SessionSnapshot> {
   if (restorePromise) return restorePromise;
 
   // Fast path — the quick session entry is intact.
+  // A guest entry only counts when the person meant it: otherwise it may be
+  // standing in front of a member's account, so storage is asked first.
   const current = getCurrentUser();
-  if (current) {
+  if (current && (!isGuestUser(current) || hasIntentionalSignOut() || hasChosenGuest())) {
     setSignedIn(current);
     restorePromise = Promise.resolve(snapshot);
+    void reinforceSession();
     return restorePromise;
   }
 
@@ -180,6 +193,15 @@ export function ensureSessionRestore(): Promise<SessionSnapshot> {
       // Guest entry or login can complete while durable restoration is still
       // resolving. Its stale 'none' result must not erase the new session.
       const current = getCurrentUser();
+      if (result.status === "choose" && (!current || isGuestUser(current))) {
+        emit({
+          status: current ? "signed-in" : "signed-out",
+          user: current,
+          storageUnavailable: false,
+          choices: result.accounts,
+        });
+        return snapshot;
+      }
       if (current) {
         setSignedIn(current);
         return snapshot;
@@ -205,6 +227,32 @@ export function ensureSessionRestore(): Promise<SessionSnapshot> {
   return restorePromise;
 }
 
+/** The person was offered their accounts and would rather be a guest. */
+export function continueAsGuest(): void {
+  rememberGuestChoice();
+  emit({ ...snapshot, choices: null });
+}
+
+/**
+ * Whether a guest identity may be made now. Waits for the session to resolve
+ * and for the person to pick when there are accounts to pick from, so no page
+ * can put a guest in a member's place by asking early.
+ */
+export function guestMayEnter(): Promise<boolean> {
+  if (hasIntentionalSignOut()) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    let stop = () => {};
+    let done = false;
+    stop = subscribeSession(({ status, user, choices }) => {
+      if (done || status === "unknown" || (!user && choices)) return;
+      done = true;
+      stop();
+      resolve(!user);
+    });
+    if (done) stop();
+  });
+}
+
 export function getSessionSnapshot(): SessionSnapshot {
   return snapshot;
 }
@@ -225,7 +273,7 @@ export function subscribeSession(listener: Listener): () => void {
 
 /** Test-only reset. */
 export function __resetSessionStoreForTests(): void {
-  snapshot = { status: "unknown", user: null, storageUnavailable: false };
+  snapshot = { status: "unknown", user: null, storageUnavailable: false, choices: null };
   restorePromise = null;
   retries = 0;
   if (retryTimer) {
