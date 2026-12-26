@@ -25,6 +25,11 @@ export function ArcadeDialog({ title, closeLabel, onClose, full, children }: Arc
           // Keys meant for this window must not walk your avatar about behind it, or reach anything else there.
           data-owns-keys=""
           onKeyDown={(event) => event.stopPropagation()}
+          // The keyboard belongs to the game at once, not to the button that leaves it.
+          onOpenAutoFocus={(event) => {
+            const game = full && (event.currentTarget as HTMLElement).querySelector<HTMLElement>('iframe, webview');
+            if (game) { event.preventDefault(); game.focus(); }
+          }}
           // Beside a game there is nothing to press, and a stray touch must not end it.
           onInteractOutside={(event) => { if (full) event.preventDefault(); }}
           className={cn(

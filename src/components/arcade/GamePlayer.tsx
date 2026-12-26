@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react';
 import { HostedPage } from '@/components/hosted/HostedPage';
 import { SiteFrame } from '@/components/sites/SiteFrame';
 import { useSiteMedia } from '@/hooks/useSiteMedia';
@@ -11,10 +11,19 @@ import { ArcadeDialog } from './ArcadeDialog';
 const Line = ({ children }: { children: string }) => <p role="status" className="p-8 text-center text-sm text-foreground/70">{children}</p>;
 
 /** One game over the whole screen, cut off from the app and the network like any site. */
-export function GamePlayer({ title, html, onClose }: { title: string; html: string | null; onClose: () => void }) {
+export function GamePlayer({ title, html, onClose, frame, children }: {
+  title: string;
+  /** The game's page, null until it is here, and empty once it may not be opened again. */
+  html: string | null;
+  onClose: () => void;
+  frame?: Pick<ComponentProps<typeof SiteFrame>, 'hosted' | 'onClosed'>;
+  /** What stands over the game. */
+  children?: ReactNode;
+}) {
   return (
     <ArcadeDialog full title={title} closeLabel="Leave game" onClose={onClose}>
-      {html ? <SiteFrame document={html} title={title} /> : <Line>Starting the game…</Line>}
+      {html === null ? <Line>Starting the game…</Line> : html && <SiteFrame document={html} title={title} {...frame} />}
+      {children}
     </ArcadeDialog>
   );
 }

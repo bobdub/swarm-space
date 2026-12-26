@@ -27,6 +27,7 @@ if (self.origin === 'null' && parent !== self) {
       site.referrerPolicy = 'no-referrer';
       site.srcdoc = String(event.data.html);
       document.body.replaceChildren(site);
+      if (document.hasFocus()) site.focus();
     } else if (site && event.source === site.contentWindow && event.data?.type === 'swarm-site-error') {
       // This, a clicked link and a hosted page's inputs are the only things a site can pass up.
       parent.postMessage({ type: 'swarm-site-error', message: String(event.data.message).slice(0, 500) }, '*');
@@ -39,6 +40,8 @@ if (self.origin === 'null' && parent !== self) {
       site.contentWindow.postMessage({ type: 'swarm-site-result', text: String(event.data.text) }, '*');
     }
   });
+  // Whoever moves to this frame means the site in it.
+  addEventListener('focus', () => site?.focus());
   parent.postMessage({ type: 'swarm-site-ready' }, '*');
 }
 </script>

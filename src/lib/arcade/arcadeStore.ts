@@ -6,6 +6,7 @@
  * - `receipts`: the listings of games the member paid for here, for when a game leaves the arcade before its copy came,
  * - `sales`: who has a copy of a game sold from here coming,
  * - `offers`: the prices this device quoted to an account, which it keeps to for a while,
+ * - `players`: the coins and best scores each account has here,
  * - `codes`: copy codes the member handed out for sales made elsewhere.
  *
  * Nothing here goes to a peer except through `arcadeHost.ts`.
@@ -53,22 +54,28 @@ export interface GameOffer { id: string; sale: string; priceSwarm: number; at: n
 
 export interface CopyCode { code: string; address: string; madeAt: number; usedBy?: string; usedAt?: number }
 
+/** What an account has at the house's machines. Coins stay on the device they were bought on. */
+export interface Player { owner: string; coins: number; best: Record<string, number> }
+
 const DB_NAME = networkScoped('swarm-arcade');
 const GAMES = 'games';
 const COPIES = 'copies';
 const RECEIPTS = 'receipts';
 const SALES = 'sales';
 const OFFERS = 'offers';
+const PLAYERS = 'players';
 const CODES = 'codes';
-type Store = typeof GAMES | typeof COPIES | typeof RECEIPTS | typeof SALES | typeof OFFERS | typeof CODES;
+type Store = typeof GAMES | typeof COPIES | typeof RECEIPTS | typeof SALES | typeof OFFERS | typeof PLAYERS | typeof CODES;
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
 function openDb(): Promise<IDBDatabase> {
   if (!dbPromise) {
     dbPromise = new Promise<IDBDatabase>((resolve, reject) => {
-      const open = indexedDB.open(DB_NAME, 1);
-      open.onupgradeneeded = () => {
+      const open = indexedDB.open(DB_NAME, 2);
+      open.onupgradeneeded = ({ oldVersion }) => {
+        open.result.createObjectStore(PLAYERS, { keyPath: 'owner' });
+        if (oldVersion) return;
         open.result.createObjectStore(GAMES, { keyPath: 'address' });
         open.result.createObjectStore(COPIES, { keyPath: 'id' });
         open.result.createObjectStore(RECEIPTS, { keyPath: 'id' });
@@ -184,6 +191,38 @@ export async function dropReceipt(address: string, owner: string): Promise<void>
 
 export const listReceipts = async (owner: string): Promise<Receipt[]> =>
   (await read<Receipt[]>(RECEIPTS, (s) => s.getAll())).filter((r) => r.owner === owner);
+
+// ── Coins and best scores ────────────────────────────────────────────────
+
+export const getPlayer = async (owner: string): Promise<Player> =>
+  await read<Player | undefined>(PLAYERS, (s) => s.get(owner)) ?? { owner, coins: 0, best: {} };
+
+/** Add coins, or take them with a number below zero. False, and nothing changes, when there are too few. */
+export async function changeCoins(owner: string, by: number): Promise<boolean> {
+  let done = false;
+  await write([PLAYERS], (at) => {
+    const found = at(PLAYERS).get(owner);
+    found.onsuccess = () => {
+      const player = found.result as Player | undefined ?? { owner, coins: 0, best: {} };
+      if (player.coins + by < 0) return;
+      done = true;
+      at(PLAYERS).put({ ...player, coins: player.coins + by } satisfies Player);
+    };
+  });
+  if (done) changed();
+  return done;
+}
+
+export async function saveBest(owner: string, game: string, score: number): Promise<void> {
+  await write([PLAYERS], (at) => {
+    const found = at(PLAYERS).get(owner);
+    found.onsuccess = () => {
+      const player = found.result as Player | undefined ?? { owner, coins: 0, best: {} };
+      if (score > (player.best[game] ?? 0)) at(PLAYERS).put({ ...player, best: { ...player.best, [game]: score } } satisfies Player);
+    };
+  });
+  changed();
+}
 
 // ── Sales and codes ──────────────────────────────────────────────────────
 
