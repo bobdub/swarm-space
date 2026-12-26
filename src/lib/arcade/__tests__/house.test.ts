@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { CARGO_ROUND, cargoCells } from '@/components/brain/machineArt';
 import { HOUSE_GAMES } from '../house';
 import { beeLap } from '../house/beeLap';
+import { HOLD } from '../house/cargo';
 import { BEE_START, MAZE, NEST } from '../house/honeyMaze';
 import { gameProblem } from '../gameFile';
 
@@ -43,5 +45,21 @@ describe('house games', () => {
       expect(Math.abs(nx - x) + Math.abs(ny - y)).toBe(1);
       expect('#-').not.toContain(MAZE[y][x]);
     });
+  });
+
+  it('give one game for a coin: when it is over, no key or touch starts another', async () => {
+    for (const game of HOUSE_GAMES) {
+      const script = new DOMParser().parseFromString(await game.load(), 'text/html').querySelector('script')!.textContent!;
+      // Only a machine that has just been opened can begin.
+      expect(script.match(/\bbegin\(\)/g), game.id).toHaveLength(2);
+      expect(script, game.id).toMatch(/mode === 'ready'\) (\{ )?begin\(\)/);
+      expect(script, game.id).toMatch(/finish\(score\)/);
+    }
+  });
+
+  it('show a round of Cargo Drop that fills three decks exactly', () => {
+    const filled = CARGO_ROUND.flatMap(({ piece, x, y, turns }) => cargoCells(piece, turns).map(([i, j]) => `${x + i},${y + j}`));
+    const decks = [HOLD.rows - 3, HOLD.rows - 2, HOLD.rows - 1].flatMap((y) => Array.from({ length: HOLD.cols }, (_, x) => `${x},${y}`));
+    expect([...filled].sort()).toEqual(decks.sort());
   });
 });

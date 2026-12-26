@@ -5,23 +5,19 @@
  * much SWARM once, or the same value in Credits at the Market's live spot
  * rate (`spotCreditsPerSwarm`, with the 100:1 `CREDIT_TO_SWARM_RATIO` as the
  * fallback when the vault cannot be read). The payment goes into the
- * Market Vault the way a Market sale's does:
- *   - SWARM: a transfer to the community pool marked as a pool inflow
- *     (`marketVault: true`, `direction: 'vault-sell'`),
- *   - Credits: deducted from the buyer and recorded into the Market's
- *     Credits reserve.
+ * Market Vault (`vaultSale.ts`).
  * Both legs carry `meta.toolPurchase = <prefabId>`, and ownership is read
  * back from the ledger (mined blocks plus this device's unmined entries),
  * so a bought tool stays bought on every device that has the chain.
  */
-import { networkIso } from "@/lib/time/networkStamp";
-import { CREDIT_TO_SWARM_RATIO, type SwarmBlock, type SwarmTransaction } from '@/lib/blockchain/types';
-import { spotCreditsPerSwarm, type MarketVaultState } from '@/lib/blockchain/marketVaultPricing';
+import type { SwarmBlock, SwarmTransaction } from '@/lib/blockchain/types';
+import type { MarketVaultState } from '@/lib/blockchain/marketVaultPricing';
+import { creditsFor, payVault, vaultPrice, type VaultCurrency } from '@/lib/blockchain/vaultSale';
 import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
 
 export const PROSPECTOR_PICK_ID = 'tool_pick_prospector';
 
-export type ToolPurchaseCurrency = 'SWARM' | 'CREDITS';
+export type ToolPurchaseCurrency = VaultCurrency;
 
 export const TOOL_PURCHASE_EVENT = 'tool-purchase-update';
 
@@ -34,13 +30,7 @@ export function toolPriceSwarm(prefabId: string): number | null {
 /** Credits price: the SWARM price at the live spot rate, rounded up. */
 export function toolPriceCredits(prefabId: string, market?: MarketVaultState | null): number | null {
   const swarm = toolPriceSwarm(prefabId);
-  if (swarm == null) return null;
-  let rate = CREDIT_TO_SWARM_RATIO;
-  if (market) {
-    const spot = spotCreditsPerSwarm(market);
-    if (Number.isFinite(spot) && spot > 0) rate = spot;
-  }
-  return Math.ceil(swarm * rate - 1e-9);
+  return swarm == null ? null : creditsFor(swarm, market);
 }
 
 interface LedgerSource {
@@ -78,13 +68,7 @@ export async function ownsTool(userId: string | null | undefined, prefabId: stri
 /** Both prices, Credits at the live spot rate. */
 export async function toolQuote(prefabId: string): Promise<{ swarm: number; credits: number } | null> {
   const swarm = toolPriceSwarm(prefabId);
-  if (swarm == null) return null;
-  let market: MarketVaultState | null = null;
-  try {
-    const { sharedMarketVaultState } = await import('@/lib/blockchain/poolLedger');
-    market = sharedMarketVaultState(await readyChain());
-  } catch { /* fall back to the 100:1 ratio */ }
-  return { swarm, credits: toolPriceCredits(prefabId, market) as number };
+  return swarm == null ? null : vaultPrice(swarm);
 }
 
 /**
@@ -100,24 +84,7 @@ export async function buyTool(userId: string, prefabId: string, currency: ToolPu
   if (!quote) throw new Error('That tool is not for sale.');
   if (await ownsTool(userId, prefabId)) throw new Error('You already own this tool.');
   const label = getPrefab(prefabId)?.label ?? prefabId;
-  const meta = { toolPurchase: prefabId, marketVault: true };
-
-  const { COMMUNITY_POOL, VAULT_CREDITS_CURRENCY } = await import('@/lib/blockchain/poolLedger');
-  if (currency === 'SWARM') {
-    const { transferSwarm } = await import('@/lib/blockchain/token');
-    await transferSwarm({ from: userId, to: COMMUNITY_POOL, amount: quote.swarm, meta: { ...meta, direction: 'vault-sell' } });
-  } else {
-    const { deductCredits } = await import('@/lib/credits');
-    await deductCredits(userId, quote.credits, `Market: ${label} for ${quote.credits} credits`);
-    const { generateTransactionId } = await import('@/lib/blockchain/crypto');
-    const chain = await readyChain();
-    const { recordEntry } = await import('@/lib/blockchain/memberSignature');
-    await recordEntry(chain, {
-      id: generateTransactionId(), type: 'custom_token_transfer', from: userId, to: COMMUNITY_POOL, amount: quote.credits,
-      timestamp: networkIso(), signature: '', publicKey: userId, nonce: Date.now(), fee: 0,
-      meta: { currency: VAULT_CREDITS_CURRENCY, ...meta },
-    });
-  }
+  await payVault(userId, quote, currency, `Market: ${label}`, { toolPurchase: prefabId });
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent(TOOL_PURCHASE_EVENT, { detail: { prefabId, userId } }));
   }
