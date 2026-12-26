@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { PEERJS_CLOUD_ENDPOINT, SignalingEndpointRotation, resolveSignalingEndpoints } from '../signalingEndpoints';
+import { afterEach, describe, expect, it } from 'vitest';
+import { nearbyEndpoint, PEERJS_CLOUD_ENDPOINT, SignalingEndpointRotation, resolveSignalingEndpoints } from '../signalingEndpoints';
 
 describe('signaling endpoints', () => {
   it('defaults to PeerJS Cloud alone', () => {
@@ -34,6 +34,30 @@ describe('signaling endpoints', () => {
   it('never rotates with a single endpoint', () => {
     const rotation = new SignalingEndpointRotation([PEERJS_CLOUD_ENDPOINT], 1);
     expect(rotation.reportFailure()).toBe(false);
+    expect(rotation.current()).toBe(PEERJS_CLOUD_ENDPOINT);
+  });
+});
+
+describe('the nearby server inside Swarm Browser', () => {
+  const app = globalThis as { swarmNearbyPort?: unknown };
+  afterEach(() => { delete app.swarmNearbyPort; });
+
+  it('exists only where the app gave its port', () => {
+    expect(nearbyEndpoint()).toBeNull();
+    for (const port of ['80', 0, 70000, 1.5]) { app.swarmNearbyPort = port; expect(nearbyEndpoint()).toBeNull(); }
+    app.swarmNearbyPort = 41234;
+    expect(nearbyEndpoint()).toMatchObject({ host: '127.0.0.1', port: 41234, secure: false });
+  });
+
+  it('comes after every shared server, and is left for the first of them', () => {
+    const rotation = new SignalingEndpointRotation([PEERJS_CLOUD_ENDPOINT], 2);
+    // The app may name its port after the mesh has started.
+    app.swarmNearbyPort = 41234;
+    expect(rotation.isNearby()).toBe(false);
+    rotation.reportFailure();
+    expect(rotation.reportFailure()).toBe(true);
+    expect(rotation.isNearby()).toBe(true);
+    rotation.goHome();
     expect(rotation.current()).toBe(PEERJS_CLOUD_ENDPOINT);
   });
 });

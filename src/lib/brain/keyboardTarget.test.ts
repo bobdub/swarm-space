@@ -21,6 +21,15 @@ describe('Brain keyboard ownership', () => {
     expect(blocksBrainKeyboard(document.body)).toBe(false);
   });
 
+  it('stops movement while a window that owns the keys is there', () => {
+    const panel = document.createElement('div');
+    panel.setAttribute('data-owns-keys', '');
+    document.body.append(panel);
+    expect(blocksBrainKeyboard(document.body)).toBe(true);
+    panel.remove();
+    expect(blocksBrainKeyboard(document.body)).toBe(false);
+  });
+
   it('preserves editable-control blocking when there is no modal', () => {
     expect(blocksBrainKeyboard(document.createElement('input'))).toBe(true);
     expect(blocksBrainKeyboard(document.createElement('textarea'))).toBe(true);

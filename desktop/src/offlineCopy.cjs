@@ -6,7 +6,6 @@ const path = require('node:path')
 
 /** Written by build/offlineFiles.ts: { release, id, files: { path: sha256 } }. */
 const LIST = 'offline-files.json'
-const DOWNLOADS_AT_ONCE = 6
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -73,49 +72,49 @@ async function respond(copy, url) {
 }
 
 /**
- * Saves the release the host serves now, so offline use never falls back to an
- * old build that newer data on this device could be too new for. Unchanged
- * files are taken from `current`. Every file is checked against the list, and
- * the folder gets its final name only once complete. Returns the saved copy,
- * or null when there was nothing newer.
+ * Saves the newest published release, so the app never falls back to an old
+ * build that newer data on this device could be too new for. Unchanged files
+ * are taken from `current`. The list's signature is proven first (updates.cjs),
+ * then every file is checked against it, and the folder gets its final name
+ * only once complete. Returns the saved copy, or null when there was nothing newer.
  */
-async function saveNewest({ origin, savedDir, current, fetch }) {
-  const get = async (name) => {
-    const res = await fetch(`${origin}/${name.split('/').map(encodeURIComponent).join('/')}`, { cache: 'no-store' })
-    if (!res.ok) throw new Error(`${name}: HTTP ${res.status}`)
-    return Buffer.from(await res.arrayBuffer())
-  }
-
-  const list = readList(JSON.parse((await get(LIST)).toString('utf8')))
-  if (!list) throw new Error('The host sent no usable file list')
+async function saveNewest({ updates, savedDir, current }) {
+  const text = await updates.list()
+  const list = readList(JSON.parse(text))
+  if (!list) throw new Error('The update has no usable file list')
   if (current && list.release <= current.list.release) return null
 
   const dir = path.join(savedDir, String(list.release))
   const part = `${dir}.part`
   await fs.rm(part, { recursive: true, force: true })
 
-  const names = Object.keys(list.files)
-  const next = async () => {
-    for (let name = names.pop(); name !== undefined; name = names.pop()) {
-      const target = path.join(part, name)
-      await fs.mkdir(path.dirname(target), { recursive: true })
-      const old = current?.list.files[name] === list.files[name]
-        ? await fs.readFile(path.join(current.dir, name)).catch(() => null)
-        : null
-      const kept = old && sha256(old) === list.files[name]
-      const bytes = kept ? old : await get(name)
-      if (name === 'index.html') checkPage(bytes.toString('utf8'), list)
-      else if (sha256(bytes) !== list.files[name]) throw new Error(`${name} is not the listed file`)
-      await fs.writeFile(target, bytes)
-    }
+  const write = async (name, bytes) => {
+    const target = path.join(part, name)
+    await fs.mkdir(path.dirname(target), { recursive: true })
+    await fs.writeFile(target, bytes)
   }
   try {
-    await Promise.all(Array.from({ length: DOWNLOADS_AT_ONCE }, next))
-    await fs.writeFile(path.join(part, LIST), JSON.stringify(list))
+    const missing = new Set()
+    for (const [name, hash] of Object.entries(list.files)) {
+      const old = current?.list.files[name] === hash
+        ? await fs.readFile(path.join(current.dir, name)).catch(() => null)
+        : null
+      if (old && sha256(old) === hash) await write(name, old)
+      else missing.add(name)
+    }
+    if (missing.size) {
+      for await (const [name, bytes] of updates.files(list.release, [...missing])) {
+        if (!missing.has(name)) continue
+        if (sha256(bytes) !== list.files[name]) throw new Error(`${name} is not the listed file`)
+        await write(name, bytes)
+        missing.delete(name)
+      }
+    }
+    if (missing.size) throw new Error(`The update lacks ${[...missing][0]}`)
+    await fs.writeFile(path.join(part, LIST), text)
     await fs.rm(dir, { recursive: true, force: true })
     await fs.rename(part, dir)
   } catch (error) {
-    names.length = 0
     await fs.rm(part, { recursive: true, force: true }).catch(() => {})
     throw error
   }
@@ -127,14 +126,6 @@ async function saveNewest({ origin, savedDir, current, fetch }) {
     if (!keep.includes(path.join(savedDir, name))) await fs.rm(path.join(savedDir, name), { recursive: true, force: true }).catch(() => {})
   }
   return { dir, list }
-}
-
-/** The host adds its badge to the page, so its hash differs; its scripts must still be this release's. */
-function checkPage(html, list) {
-  const scripts = [...html.matchAll(/(?:src|href)="\/(assets\/[^"]+)"/g)].map((m) => m[1])
-  if (!scripts.length || !scripts.every((name) => Object.hasOwn(list.files, name))) {
-    throw new Error('index.html belongs to another release')
-  }
 }
 
 module.exports = { newestCopy, respond, saveNewest, readList }

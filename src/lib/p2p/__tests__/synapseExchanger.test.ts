@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { settle } from '@/test/settle';
 import {
   _resetSynapseExchangerForTests,
   buildManifoldBody,
@@ -57,7 +58,6 @@ const record = async (peerId: string, edges: SynapseEdge[], at = NOW - 1_000, by
   (await buildManifoldRecord({ peerId, at, conns: edges.length, phi: 0.8, edges }, by))!;
 const decode = (raw: string): Uint8Array => Uint8Array.from(atob(raw), (c) => c.charCodeAt(0));
 const encode = (bytes: Uint8Array): string => btoa(String.fromCharCode(...bytes));
-const settle = () => new Promise((r) => setTimeout(r, 30));
 
 describe('synapse manifold records', () => {
   it('round-trips a signed record attributed to its slot owner', async () => {

@@ -78,6 +78,10 @@ export const CHEST = {
       { speaker: "Lord Edworthy", text: "Evidence, Michael. Though I concede this is rather a lot of it." },
     ] as Line[],
   },
+  finished: {
+    text: "Botty’s chest stands open. The star book lies on top with its last page turned, and three of Botty’s notes are pinned inside the lid.",
+    lines: [{ speaker: "Roger", text: "Safe, safer, friend. As directions go, they are improving." }] as Line[],
+  },
   open: {
     text: "Botty’s chest stands open. The star book lives here now, next to Botty’s second note. The wallet is still missing.",
     lines: [{ speaker: "Roger", text: "The star book is where you left it. So is the note. The wallet is not where anyone left it." }] as Line[],
@@ -95,6 +99,27 @@ export const CHEST = {
   ] as Line[],
   openingResult:
     "The brass key opens Botty’s chest. Inside is the star book, with every star you’ve earned on its own chart, and Botty’s second note: “Wallet moved for safekeeping. Location: safer.” The wallet is still missing.",
+}
+
+/** The end of Voyage 2: Dan's petal lifts the star book's last page. It leads into Voyage 3, which is about company. */
+export const LAST_PAGE = {
+  title: "The last page",
+  /** Before Dan's garden has grown. */
+  stuck: "The star book’s last page is stuck down. Dan says it wants a petal, and that petals come from gardens.",
+  ready: "The star book’s last page is stuck down. Dan’s pressed petal is just thin enough to slide under the edge.",
+  lines: [
+    { speaker: "Roger", text: "The last page is stuck down. With honey. I make no accusations." },
+    { speaker: "Dan", text: "(slides the pressed petal under the edge, and the page lets go)" },
+    { speaker: "Botty", text: "WALLET MOVED FOR SAFEKEEPING. LOCATION: WITH A FRIEND." },
+    { speaker: "Mike", text: "Dude. Which friend?" },
+    { speaker: "Botty", text: "FIELD LEFT BLANK. TOO MANY RESULTS." },
+    { speaker: "Lord Edworthy", text: "That is either appalling bookkeeping or the kindest thing I have ever read." },
+    { speaker: "Bob", text: "Is it me? Would I know?" },
+    { speaker: "Captain Otto", text: "Then we don’t search. We ask. That’s a different sort of voyage." },
+  ] as Line[],
+  result:
+    "Dan’s petal lifts the star book’s last page. Botty’s third note reads: “Wallet moved for safekeeping. Location: with a friend.” That’s the end of Voyage 2. The wallet is still missing, but somebody is looking after it.",
+  done: "Voyage 2 is complete. Botty’s third note says the wallet is with a friend. Your list, the crew’s jobs and every star carry on as they are.",
 }
 
 export interface ShipRoomState {
@@ -118,7 +143,7 @@ export function roomState(v: Voyage, room: ShipRoom): ShipRoomState {
 
 /** What the chest shows when looked at. */
 export function chestLook(v: Voyage, prefs: CrewPrefs = DEFAULT_PREFS): { text: string; lines: Line[] } {
-  const c = v.chestOpen ? CHEST.open : hasBrassKey(v) ? CHEST.lockedWithKey : CHEST.lockedNoKey
+  const c = v.lastPage ? CHEST.finished : v.chestOpen ? CHEST.open : hasBrassKey(v) ? CHEST.lockedWithKey : CHEST.lockedNoKey
   return { text: c.text, lines: prefs.dialogue ? c.lines : [] }
 }
 

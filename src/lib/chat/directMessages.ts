@@ -57,6 +57,7 @@ const WIRE_VERSION = 1;
 const MAX_CIPHERTEXT_LENGTH = CHAT_MESSAGE_MAX_LENGTH * 6 + 1024;
 /** Undelivered lines re-sent after a (re)handshake, newest first. */
 const RESEND_LIMIT = 50;
+const REKEY_PAUSE_MS = 5_000;
 /** Cap on links remembered while locked. */
 const MAX_DEFERRED_PEERS = 256;
 /** Cap on an inbound Q control payload (base64): a padded probe fits well inside. */
@@ -413,6 +414,8 @@ async function keyFingerprint(a: string, b: string): Promise<string> {
 }
 
 interface InternalSession extends DirectPeerSession {
+  /** When we last asked this link for a fresh handshake over a line we could not open. */
+  rekeyAskedAt?: number;
   peerPub: string;
   key: CryptoKey;
   qBase: CryptoKey;
@@ -934,7 +937,12 @@ export class DirectMessenger {
       );
       text = new TextDecoder().decode(plain).slice(0, CHAT_MESSAGE_MAX_LENGTH);
     } catch {
-      // Sealed under a key we no longer hold, or tampered with: re-key.
+      // Sealed under a key we no longer hold, or tampered with: re-key. The
+      // answer re-sends every line, so a line that can never be opened would
+      // ask again at once and keep both devices at it forever: pause between asks.
+      const now = performance.now();
+      if (session.rekeyAskedAt !== undefined && now - session.rekeyAskedAt < REKEY_PAUSE_MS) return;
+      session.rekeyAskedAt = now;
       await this.sendHello(peerId, false);
       return;
     }

@@ -98,7 +98,7 @@ const MAX_NAMES_PER_AUTHOR = 100;
 export const storeLimits = { live: 2000, removed: 4000, passingBytes: 40 * 1024 * 1024 };
 
 /** Browsers refuse an address over 2 MB, and the desktop app opens a page as one. */
-const SITE_VIEW_MAX = 2_000_000;
+export const SITE_VIEW_MAX = 2_000_000;
 
 const rows = new Map<string, Row>();
 /** Held pages that an earlier release kept without their extra pages and files: to be fetched again. */

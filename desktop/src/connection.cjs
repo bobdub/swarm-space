@@ -3,6 +3,7 @@
 const { net } = require('electron')
 const { APP_ORIGIN, isAppUrl } = require('./address.cjs')
 const { newestCopy, respond, saveNewest } = require('./offlineCopy.cjs')
+const { Updates } = require('./updates.cjs')
 
 const HOST_WAIT_MS = 6000
 
@@ -29,9 +30,11 @@ class Connection {
     if (!copy) return false
     if (this.offline) return true
     this.offline = true
+    this.forced = forced
+    this.copy = copy
     // The page that just failed comes from the copy, whatever the host says now.
     this.askHost = false
-    this.session.protocol.handle('https', (request) => this.answer(request, copy, forced))
+    this.session.protocol.handle('https', (request) => this.answer(request))
     return true
   }
 
@@ -41,7 +44,7 @@ class Connection {
     this.session.protocol.unhandle('https')
   }
 
-  async answer(request, copy, forced) {
+  async answer(request) {
     const url = new URL(request.url)
     const live = () => this.session.fetch(request, { bypassCustomProtocolHandlers: true })
     if (url.origin !== APP_ORIGIN) return live()
@@ -49,14 +52,16 @@ class Connection {
     if (url.pathname === '/version.json' || url.searchParams.has('clock')) return live()
 
     const isPage = request.headers.get('accept')?.includes('text/html')
-    const ask = this.askHost && !forced
+    const ask = this.askHost && !this.forced
     if (isPage) this.askHost = true
     if (isPage && ask && await this.hostServes(request.url)) {
       this.goLive()
       // This load is still tied to the handler; the next one goes to the host.
       return new Response('<meta http-equiv="refresh" content="0">', { headers: { 'content-type': 'text/html' } })
     }
-    return respond(copy, request.url)
+    // A release saved since then starts with a page, never in the middle of one.
+    if (isPage && !url.pathname.endsWith('.html')) this.copy = await newestCopy(this.bundledDir, this.savedDir) ?? this.copy
+    return respond(this.copy, request.url)
   }
 
   /** Asks for the very page, because a host in trouble may still serve other files. */
@@ -74,16 +79,15 @@ class Connection {
     }
   }
 
-  /** Brings the offline copy up to date with the live site, in the background. */
+  /** Brings the offline copy up to date with the newest published release, in the background. */
   save() {
     this.saving ??= (async () => {
       try {
         const current = await newestCopy(this.bundledDir, this.savedDir)
         const saved = await saveNewest({
-          origin: APP_ORIGIN,
+          updates: new Updates((url, init) => this.session.fetch(url, { ...init, bypassCustomProtocolHandlers: true })),
           savedDir: this.savedDir,
-          current,
-          fetch: (url, init) => this.session.fetch(url, { ...init, bypassCustomProtocolHandlers: true })
+          current
         })
         if (saved) console.log(`Offline copy is now release ${saved.list.release}`)
       } catch (error) {
@@ -110,7 +114,8 @@ class Connection {
     })
     contents.on('did-navigate', (_event, url, status) => {
       if (status >= 500) void fallBack(url)
-      else if (!this.offline && isAppUrl(url)) void this.save()
+      // Offline means the site is gone. GitHub, where updates are, may well answer.
+      else if (!this.forced && isAppUrl(url)) void this.save()
     })
   }
 }

@@ -20,7 +20,7 @@ import { MeshRelayLink } from './meshRelayLink';
 import { fitsRelay, isRelayableMessage, RelayPresenceThrottle, summarizeCandidatePairs, type StallDiagnosis } from './meshRelayPolicy';
 import { isPublicWalletAddress } from '@/lib/uqrc/namespaceIdentity';
 import { FUTURE_LIMIT_MS, getChainMark, planCatchup, saveChainMark, type ChainMark } from '@/lib/blockchain/chainCatchup';
-import { resolveSignalingEndpoints, SignalingEndpointRotation, type SignalingEndpoint } from './signalingEndpoints';
+import { resolveSignalingEndpoints, signalingAnswers, SignalingEndpointRotation, type SignalingEndpoint } from './signalingEndpoints';
 import { networkNow, recordPeerClockSample } from '@/lib/time/networkClock';
 import { appReleasePacket, getAppVersionWatch } from './appVersion';
 import { sendReleaseWhenClear } from './releaseHandshake';
@@ -355,6 +355,9 @@ const SIGNALING_RECOVERY_FIRST_MS = 1_500;
 const SIGNALING_RECOVERY_RETRY_MS = 5_000;
 const SIGNALING_RECOVERY_MAX_ATTEMPTS = 4;
 const PEERJS_INIT_TIMEOUT = 12_000;
+/** On the nearby server, the shared one is asked this often; doubled each time moving back fails. */
+export const HOME_CHECK_MS = 30_000;
+const HOME_CHECK_MAX_MS = 10 * 60_000;
 const CONTENT_SYNC_INTERVAL = 10_000;
 const MARKET_SYNC_INTERVAL = 60_000;
 const HEARTBEAT_INTERVAL = 8_000;
@@ -548,6 +551,10 @@ export class StandaloneSwarmMesh {
   private reconnectAttempt = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private signalingRotation = new SignalingEndpointRotation(DEFAULT_SIGNALING_ENDPOINTS);
+  /** Peers that gave up signaling but still carry open data channels. */
+  private formerPeers = new Set<import('peerjs').default>();
+  private homeCheckTimer: ReturnType<typeof setTimeout> | null = null;
+  private homeCheckDelay = HOME_CHECK_MS;
   /** Manual dials requested while signaling was still connecting (peerId → requestedAt). */
   private queuedManualDials = new Map<string, number>();
 
@@ -2339,6 +2346,7 @@ export class StandaloneSwarmMesh {
     this.saveFlags();
     this.clearReconnectTimer();
     this.clearSignalingRecovery();
+    this.clearHomeCheck();
     this.clearIntervals();
     this.stopLibraryReconnectLoop();
     this.stopMiningLoop();
@@ -2354,9 +2362,10 @@ export class StandaloneSwarmMesh {
     if (typeof window !== 'undefined') {
       window.removeEventListener('profile-updated', this._onProfileUpdated);
     }
-    const peer = this.peer;
+    const peers = [...this.formerPeers, ...(this.peer ? [this.peer] : [])];
     this.peer = null;
-    if (peer) {
+    this.formerPeers.clear();
+    for (const peer of peers) {
       // Give the goodbyes a moment to leave the data channels first.
       if (sentGoodbye) setTimeout(() => this.destroyPeerInstance(peer), GOODBYE_FLUSH_MS);
       else this.destroyPeerInstance(peer);
@@ -2406,8 +2415,9 @@ export class StandaloneSwarmMesh {
 
     this.initInProgress = true;
     this.clearSignalingRecovery();
+    this.clearHomeCheck();
     this.setPhase(this.reconnectAttempt > 0 ? 'reconnecting' : 'connecting');
-    this.destroyPeer();
+    this.retirePeer();
 
     if (this.reconnectAttempt > 0) {
       const cooldown = Math.min(2000 + this.reconnectAttempt * 500, 5000);
@@ -2439,6 +2449,14 @@ export class StandaloneSwarmMesh {
         // An ID still held by the same server is not the server's fault.
         if (!initResult.idTaken && this.signalingRotation.reportFailure()) {
           console.warn(`[SwarmMesh] 🔀 Signaling failover → ${this.signalingRotation.current().label}`);
+          // The server on this device answers at once, so there is nothing to wait for.
+          if (this.signalingRotation.isNearby()) {
+            this.destroyPeerInstance(peer);
+            this.initInProgress = false;
+            this.reconnectAttempt = 0;
+            if (this.flags.enabled) await this.connectSignaling();
+            return;
+          }
         }
         this.destroyPeerInstance(peer);
         this.initInProgress = false;
@@ -2450,6 +2468,8 @@ export class StandaloneSwarmMesh {
       this.peer = peer;
       this.initInProgress = false;
       this.signalingRotation.reportSuccess();
+      if (this.signalingRotation.isNearby()) this.scheduleHomeCheck();
+      else this.homeCheckDelay = HOME_CHECK_MS;
 
       this.setupPeerHandlers(peer);
       this.startIntervals();
@@ -2554,6 +2574,36 @@ export class StandaloneSwarmMesh {
     this.peerId = `peer-${newNodeId()}`;
     console.log(`[SwarmMesh] This browser's ID is in use — visiting as ${this.peerId}`);
     return true;
+  }
+
+  /**
+   * The nearby server reaches only this network, so go back to the shared one
+   * as soon as it answers. Open links move along (`retirePeer`).
+   */
+  private scheduleHomeCheck(): void {
+    this.clearHomeCheck();
+    this.homeCheckTimer = setTimeout(() => {
+      this.homeCheckTimer = null;
+      void this.checkHome();
+    }, this.homeCheckDelay);
+  }
+
+  private clearHomeCheck(): void {
+    if (this.homeCheckTimer !== null) { clearTimeout(this.homeCheckTimer); this.homeCheckTimer = null; }
+  }
+
+  private async checkHome(): Promise<void> {
+    const waiting = () => this.flags.enabled && this.phase === 'online' && !this.initInProgress && this.signalingRotation.isNearby();
+    if (!waiting()) return;
+    const home = this.signalingRotation.home();
+    const answers = await signalingAnswers(home);
+    if (!waiting()) return;
+    if (!answers) { this.scheduleHomeCheck(); return; }
+    console.log(`[SwarmMesh] 🏠 ${home.label} answers again — leaving the nearby server`);
+    this.homeCheckDelay = Math.min(this.homeCheckDelay * 2, HOME_CHECK_MAX_MS);
+    this.signalingRotation.goHome();
+    this.reconnectAttempt = 0;
+    await this.connectSignaling();
   }
 
   private waitForOpen(peer: import('peerjs').default): Promise<{ success: boolean; error?: string; idTaken?: boolean }> {
@@ -5171,6 +5221,27 @@ export class StandaloneSwarmMesh {
 
   private destroyPeer(): void {
     if (this.peer) { this.destroyPeerInstance(this.peer); this.peer = null; }
+    for (const peer of this.formerPeers) this.destroyPeerInstance(peer);
+    this.formerPeers.clear();
+  }
+
+  /**
+   * Makes way for a new Peer. Destroying one closes its data channels, which
+   * need no signaling once open, so a Peer that still carries links only lets
+   * go of its server and is destroyed when the last of them has closed.
+   */
+  private retirePeer(): void {
+    if (this.peer) { this.formerPeers.add(this.peer); this.peer = null; }
+    const inUse = new Set([...this.connections.values()].filter(conn => conn.open).map(conn => conn.provider));
+    for (const peer of this.formerPeers) {
+      if (inUse.has(peer)) {
+        peer.removeAllListeners?.();
+        try { peer.disconnect(); } catch { /* already off */ }
+      } else {
+        this.formerPeers.delete(peer);
+        this.destroyPeerInstance(peer);
+      }
+    }
   }
 
   private destroyPeerInstance(peer: import('peerjs').default): void {

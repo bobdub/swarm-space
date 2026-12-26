@@ -163,7 +163,7 @@ it('lets a guest write and preview, and asks for an account to publish', async (
   open({ member: false });
   await screen.findByRole('textbox', { name: 'Title' });
   type('HTML', '<p>hello</p>');
-  await waitFor(() => expect(screen.getByTestId('frame').textContent).toContain('<p>hello</p>'), { timeout: 2000 });
+  await waitFor(() => expect(screen.getByTestId('frame').textContent).toContain('<p>hello</p>'));
   const link = screen.getByRole('link', { name: 'Create an account to publish' });
   const redirect = new URL(link.getAttribute('href')!, 'http://x').searchParams.get('redirect');
   expect(redirect).toMatch(/^\/sites\/edit\?draft=.+/);
@@ -190,7 +190,7 @@ it('marks every new run of the preview until it has settled', async () => {
   type('HTML', '<p>again</p>');
   await waitFor(() => expect(screen.getByTestId('frame').textContent).toContain('again'));
   expect(marker()).toBe('d1');
-  await waitFor(() => expect(marker()).toBeNull(), { timeout: 2500 });
+  await waitFor(() => expect(marker()).toBeNull());
 });
 
 it('sees that another device published the same version number later', async () => {
@@ -271,7 +271,7 @@ it('shows a file that comes in from a peer while the editor is open', async () =
   expect(screen.getByTestId('frame').textContent).not.toContain('data:image/png');
   await putMedia(bytes);
   await announce([]);
-  await waitFor(() => expect(screen.getByTestId('frame').textContent).toContain('data:image/png'), { timeout: 3000 });
+  await waitFor(() => expect(screen.getByTestId('frame').textContent).toContain('data:image/png'));
 });
 
 it('leaves further pages and files out of a hosted page, and keeps them in the draft', async () => {
