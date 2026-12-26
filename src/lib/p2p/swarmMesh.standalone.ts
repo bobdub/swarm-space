@@ -38,7 +38,8 @@ import {
   verifyPrivateProjectProof,
 } from './privateProjectSync';
 import { clearProjectLeft, projectLeftAt, projectsLeft, projectsRevokedFor } from './privateProjectLedger';
-import { loadOrCreateNodeId } from './nodeIdentity';
+import { loadOrCreateNodeId, newNodeId } from './nodeIdentity';
+import { parseHotBoxPath } from '@/lib/hotbox/hotboxInvite';
 import { isPrivateProjectContent, privateProjectOf } from './privateProjectContent';
 import { proveOwnContent, storeFromPeer, type AuthoredKind } from './authorProof';
 import {
@@ -515,7 +516,7 @@ const DEFAULT_TOGGLES: SwarmToggles = {
 export class StandaloneSwarmMesh {
   // ── Identity (sacred, never changes) ──────────────────────────────
   private readonly nodeId: string;
-  private readonly peerId: string;
+  private peerId: string;
 
   // ── PeerJS ────────────────────────────────────────────────────────
   private peer: import('peerjs').default | null = null;
@@ -2427,6 +2428,7 @@ export class StandaloneSwarmMesh {
         }
         this.destroyPeerInstance(peer);
         this.initInProgress = false;
+        if (initResult.idTaken && this.takeVisitorId()) { await this.connectSignaling(); return; }
         this.scheduleReconnect();
         return;
       }
@@ -2523,6 +2525,21 @@ export class StandaloneSwarmMesh {
       this.initInProgress = false;
       this.scheduleReconnect();
     }
+  }
+
+  /**
+   * A HotBox Share needs only a way to its owner: the bot proves itself with
+   * its own key, not its peer ID. When another tab of this browser, or one that
+   * just crashed, still holds this browser's ID, the invite's tab goes on under
+   * an ID of its own. Everywhere else the ID never changes.
+   */
+  private takeVisitorId(): boolean {
+    const host = parseHotBoxPath(window.location.pathname);
+    const own = `peer-${this.nodeId}`;
+    if (!host || host === own || this.peerId !== own) return false;
+    this.peerId = `peer-${newNodeId()}`;
+    console.log(`[SwarmMesh] This browser's ID is in use — visiting as ${this.peerId}`);
+    return true;
   }
 
   private waitForOpen(peer: import('peerjs').default): Promise<{ success: boolean; error?: string; idTaken?: boolean }> {
@@ -2789,15 +2806,15 @@ export class StandaloneSwarmMesh {
       const existingConn = this.connections.get(rId);
       if (existingConn && existingConn !== conn) {
         if (existingConn.open) {
-          // Both sides dialed at once. Each side must keep the SAME channel,
-          // or each closes the one the other kept and the pair drops and
-          // redials forever. Both agree on the one the lower peer ID opened.
+          // Both sides dialed at once, or the other end came back after a
+          // crash. Each side must keep the SAME channel, or each closes the one
+          // the other kept and the pair drops and redials forever.
           if (!this.replacesDuplicateChannel(rId, conn, existingConn)) {
             console.log(`[SwarmMesh] ↔️ Duplicate channel open for ${rId.slice(0, 16)} — keeping existing channel`);
             try { conn.close(); } catch { /* ignore */ }
             return;
           }
-          console.log(`[SwarmMesh] ↔️ Duplicate channel open for ${rId.slice(0, 16)} — keeping the lower peer's channel`);
+          console.log(`[SwarmMesh] ↔️ Duplicate channel open for ${rId.slice(0, 16)} — keeping the new channel`);
           // Swap first, so the old channel's close handler sees it was replaced.
           this.connections.set(rId, conn);
         }
@@ -2986,12 +3003,19 @@ export class StandaloneSwarmMesh {
   /**
    * Simultaneous dials leave two open channels to one peer. Both sides keep
    * the channel opened by the lower peer ID, so they always agree on it.
+   *
+   * Nobody dials a peer they already have a link with. So a second channel
+   * from the same side, or one long after the first, means the other end lost
+   * the first without closing it (a crash): the new one is the live one.
    * True when `incoming` should replace the already open `existing`.
    */
   private replacesDuplicateChannel(remotePeerId: string, incoming: object, existing: object): boolean {
     const keepOpener = this.peerId < remotePeerId ? 'self' : 'remote';
     const opener = (c: object) => (this.outgoingChannels.has(c) ? 'self' : 'remote');
-    return opener(incoming) === keepOpener && opener(existing) !== keepOpener;
+    if (opener(incoming) === opener(existing)) return true;
+    const since = this.peerData.get(remotePeerId)?.connectedAt;
+    if (since !== undefined && now() - since > PENDING_DIAL_TIMEOUT_MS) return true;
+    return opener(incoming) === keepOpener;
   }
 
   private dialPeer(remotePeerId: string, source: ConnectionSource): boolean {

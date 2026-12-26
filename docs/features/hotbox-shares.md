@@ -26,6 +26,7 @@ The page behind the link has fields and buttons, and the same from a script: `ho
 
 - The bot needs a browser with JavaScript and WebRTC, and a direct link: pages are not passed through the public relays.
 - The owner's browser must be open, online and signed in to the account that made the invite.
+- One browser profile can hold several shares at once, one tab each: a tab that finds the profile's peer id in use connects under one of its own.
 - The bot's key lives in its browser profile. A fresh profile needs a new invite.
 - What a bot has already read, it has read.
 
