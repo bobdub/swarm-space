@@ -185,6 +185,8 @@ export interface MergeExecutor {
   attest(input: { retiringId: string; masterId: string; transfers: AccountMergedAttestation["transfers"]; privateKey: string; publicKey: string }): Promise<AccountMergedAttestation>;
   acceptOnMaster(input: { bundle: MergeUnionBundle; privateKey: string; retiring: { userId: string; username: string } }): Promise<{ ack: MasterMergeAck; postsReattributed: number; contactsAdded: number }>;
   retire(input: { privateKey: string; attestation: AccountMergedAttestation; ack: MasterMergeAck; masterUsername: string }): Promise<{ tombstoned: boolean }>;
+  /** The merge is complete on this device: its live connections still carry the old identities. */
+  finished?(side: "master" | "retiring"): void;
 }
 
 type Listener = () => void;
@@ -555,6 +557,7 @@ export class MergeController {
       this.privateKey = null;
       this.update({ phase: "done", retired: { masterId: master.userId, masterUsername: master.username, tombstoned: retired.tombstoned, attestation } });
       this.sendRemote({ kind: "merge:complete", sessionId: s.sessionId, tombstoned: retired.tombstoned });
+      ex.finished?.("retiring");
     } catch (err) {
       this.fail(err instanceof Error ? err.message : "The merge stopped unexpectedly.");
     }
@@ -752,6 +755,7 @@ export class MergeController {
         if (s.phase !== "executing" || !this.isLocalMaster()) return;
         this.privateKey = null;
         this.update({ phase: "done", progress: [...s.progress, msg.tombstoned ? "Retiring account tombstoned" : "Retiring account closed"] });
+        this.executor.finished?.("master");
         return;
       case "merge:failed":
         if (s.phase !== "executing" && s.phase !== "paired") return;
@@ -775,12 +779,13 @@ export function getMergeController(): MergeController {
 export async function ensureMergeAttached(): Promise<MergeController> {
   const controller = getMergeController();
   if (controller.isAttached()) return controller;
-  const [{ getSwarmMeshStandalone }, merge, { getCurrentUser }, { computeUserId }, { isGuestUser }] = await Promise.all([
+  const [{ getSwarmMeshStandalone }, merge, { getCurrentUser }, { computeUserId }, { isGuestUser }, { onMergeFinished }] = await Promise.all([
     import("./swarmMesh.standalone"),
     import("../blockchain/accountMerge"),
     import("../auth"),
     import("../crypto"),
     import("../preview/guestAccess"),
+    import("../session/refreshAfterMerge"),
   ]);
   const mesh = getSwarmMeshStandalone();
   let cachedDiscriminator: { userId: string; value: string | null } | null = null;
@@ -820,6 +825,7 @@ export async function ensureMergeAttached(): Promise<MergeController> {
       const r = await merge.retireMergedAccount(input);
       return { tombstoned: r.tombstoned };
     },
+    finished: onMergeFinished,
   });
   // Prime our #discriminator so offers carry it (guests have no summary).
   void merge.buildAccountSummary().then((s) => { cachedDiscriminator = { userId: s.userId, value: s.discriminator }; }).catch(() => undefined);

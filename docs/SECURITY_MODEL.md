@@ -95,7 +95,7 @@ The Recovery Link is account-bound: it names the identity and the active shell v
 - ✅ Version replay: GCM additional data binds `userId` + `version`
 - ❌ Weak passphrase: offline brute force is slowed (250K iterations) but not prevented
 
-**Account Merge**: `src/lib/p2p/mergeProtocol.ts` merges two accounts over a direct mesh link (channel `account-merge`). The one-time code never crosses the wire; each side proves knowledge of it with an HMAC over the session, its identity and a fresh nonce. Three wrong codes or three minutes end the session.
+**Account Merge**: `src/lib/p2p/mergeProtocol.ts` merges two accounts over a direct mesh link (channel `account-merge`). The one-time code never crosses the wire; each side proves knowledge of it with an HMAC over the session, its identity and a fresh nonce. Three wrong codes or three minutes end the session. When a merge completes, both devices leave any call at once and load the page again (`src/lib/session/refreshAfterMerge.ts`), because live call connections keep the account they were opened with.
 
 **Implementation**: `src/lib/backup/recoveryVault.ts`, `src/lib/backup/vaultCustody.ts`, `src/lib/backup/vaultCustodyMesh.ts`, `src/pages/Recover.tsx`, `src/components/settings/SovereignSecurityPanel.tsx`
 
