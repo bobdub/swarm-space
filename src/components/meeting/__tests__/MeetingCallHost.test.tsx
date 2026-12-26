@@ -52,7 +52,7 @@ it('ends for a page with a call of its own, and stays ended', async () => {
   await waitFor(() => expect(getMeetingCall()).toBeNull());
   act(() => go('/'));
   expect(screen.queryByText('bar')).toBeNull();
-  for (const page of ['/brain/join', '/roleplay', '/projects/1/hub']) expect(hasOwnCall(page), page).toBe(true);
+  for (const page of ['/brain/join', '/brain-dev', '/roleplay', '/projects/1/hub']) expect(hasOwnCall(page), page).toBe(true);
   for (const page of ['/brainstorm', '/projects/1', '/meetings/tea/x']) expect(hasOwnCall(page), page).toBe(false);
 });
 
