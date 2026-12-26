@@ -3,7 +3,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { app, BrowserWindow, WebContentsView, dialog, shell } = require('electron')
-const { APP_ORIGIN, isAppUrl, readAddress, showAddress } = require('./address.cjs')
+const { APP_ORIGIN, NEW_TAB, isAppUrl, readAddress, showAddress } = require('./address.cjs')
 const { showContextMenu, showMainMenu } = require('./menus.cjs')
 const { staysOpen, stayedOpen } = require('./keepSharing.cjs')
 const { showTray, hideTray } = require('./tray.cjs')
@@ -123,7 +123,7 @@ class SwarmWindow {
       reload: () => this.reload(),
       stop: () => page.stop(),
       home: () => this.open('/'),
-      sites: () => this.sites(),
+      newtab: () => this.newTab(),
       menu: () => showMainMenu(this),
       page: () => page.focus()
     }
@@ -179,9 +179,9 @@ class SwarmWindow {
     ).then((taken) => taken || load(), load)
   }
 
-  /** The page where members' sites are found and new ones begun. */
-  sites() {
-    this.open('/sites')
+  /** The slim page with a search, the newest pages and a way to begin one. */
+  newTab() {
+    this.open(NEW_TAB)
     this.page.focus()
   }
 

@@ -2392,3 +2392,8 @@ After tending: a garden can have many beds with paths between them, and pictures
 Before tending: every page was given away whole, so a prize behind a riddle was a prize behind a window. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: a maker may now keep the riddle at home, show only the table, and pay from a locked box with its own small rules. Boundary, stated plainly: when the maker sleeps, the game sleeps, and one person may still come to the table under many names.
+
+## December 26, 2026 — A plain front step
+Before tending: the search stood in two busy hallways, and the + by the door led to the storeroom. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the + leads to a plain front step with one question on it, the newest pages beneath, and a way to begin a page. Boundary, stated plainly: it finds only what neighbours have already carried to this device.
