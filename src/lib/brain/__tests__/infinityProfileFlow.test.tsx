@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { settle } from '@/test/settle';
 import { fireEvent, render, screen, waitFor, cleanup } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { InfinityProfile } from '@/components/InfinityProfile';
@@ -28,7 +29,7 @@ describe('Infinity profile opt-in flow', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Message Infinity' }), { target: { value: 'Explain the UQRC operator' } });
     fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
     fireEvent.click(screen.getByRole('switch'));
-    await new Promise(resolve => setTimeout(resolve, 20));
+    await settle(20);
     expect(screen.getByRole('log').textContent).not.toContain('𝒪_UQRC(u) :=');
   });
 });

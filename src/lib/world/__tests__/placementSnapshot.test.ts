@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { settle } from '@/test/settle';
 const session = vi.hoisted(() => ({ id: 'peer-a' }));
 vi.mock('@/lib/auth', () => ({ getCurrentUser: () => session }));
 
@@ -133,12 +134,12 @@ describe('a Lab piece that arrives before its creation', () => {
     setActiveUniverse('global');
     await hydrateWorldPlacements();
     acceptPeerPlacement({ ...base('early'), prefabId: 'mint:early' });
-    await new Promise((r) => setTimeout(r, 300));
+    await settle(300);
     const heard = vi.fn();
     const stop = subscribePlacements(heard);
     heard.mockClear();
     registerCustomPrefab({ ...listPrefabs()[0], id: 'mint:early' });
-    await new Promise((r) => setTimeout(r, 300));
+    await settle(300);
     expect(heard).toHaveBeenCalledTimes(1);
     stop();
   });

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { settle } from '@/test/settle';
 import {
   announceJoinRoom, getRoomChatMessages, onSignal, sendRoomChatMessage, sendSignalViaMesh, startSignalingBridge, stopSignalingBridge,
 } from '@/lib/streaming/webrtcSignalingBridge.standalone';
@@ -46,10 +47,9 @@ async function hostSends(act: () => void): Promise<Packet> {
   return packet;
 }
 
-const settle = () => new Promise((r) => setTimeout(r, 40));
-
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); __resetMeetingModerationForTests(); });
-afterEach(() => { stopHosting(); stopSignalingBridge(); });
+// A list still being signed would otherwise go out in the next test.
+afterEach(async () => { await settle(); stopHosting(); stopSignalingBridge(); });
 
 describe('host mute', () => {
   it('locks by default, and can be lifted', async () => {
@@ -124,7 +124,7 @@ describe('host remove', () => {
 
     // Past the short hold for a direct channel, call setup takes the fallback.
     sendSignalViaMesh('peer-far', ROOM, 'offer', { sdp: 'x' });
-    await vi.waitFor(() => expect(guest.sent.some((s) => s.to === 'peer-host' && s.payload.msgType === 'offer')).toBe(true), { timeout: 4000 });
+    await vi.waitFor(() => expect(guest.sent.some((s) => s.to === 'peer-host' && s.payload.msgType === 'offer')).toBe(true));
     expect(guest.sent.filter((s) => s.to === 'peer-bad' && s.payload.msgType !== 'room-moderation')).toEqual([]);
   });
 

@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { useBarLightsOn } from '@/lib/brain/barLightsStore';
 import { usePubScreen } from '@/lib/pub/pubScreenStore';
+import { DOORWAY } from '@/lib/pub/pubArcade';
 import {
   LOUNGE,
   LOUNGE_FLOOR,
@@ -134,10 +135,10 @@ function LoungeSign({ on }: { on: boolean }) {
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#f4c46a';
     ctx.font = 'bold 76px Georgia, serif';
-    ctx.fillText('Viewing lounge ↑', 384, 100, 680);
+    ctx.fillText('Lounge & arcade ↑', 384, 100, 680);
     ctx.fillStyle = on ? '#a8c98a' : '#e8dcc0';
     ctx.font = 'italic 42px Georgia, serif';
-    ctx.fillText(on ? 'Something is showing now' : 'Up the stairs', 384, 182, 680);
+    ctx.fillText(on ? 'Something is showing now' : 'Films and games, up the stairs', 384, 182, 680);
     texture.needsUpdate = true;
   }, [canvas, texture, on]);
   return (
@@ -162,7 +163,10 @@ export function PubLounge() {
       <Rails />
       <LoungeSign on={showing} />
 
-      <Box r={LOUNGE.west - T / 2} f={0} y={wallY} size={[T, LOUNGE_WALL_H, depth]} color={WALL} side={D} />
+      {/* The wall to the arcade, open at its doorway */}
+      <Box r={0} f={(DOORWAY.north + LOUNGE.north) / 2} y={wallY} size={[T, LOUNGE_WALL_H, LOUNGE.north - DOORWAY.north]} color={WALL} side={D} />
+      <Box r={0} f={(LOUNGE.south + DOORWAY.south) / 2} y={wallY} size={[T, LOUNGE_WALL_H, DOORWAY.south - LOUNGE.south]} color={WALL} side={D} />
+      <Box r={0} f={(DOORWAY.south + DOORWAY.north) / 2} y={LOUNGE_FLOOR + (DOORWAY.height + LOUNGE_WALL_H) / 2} size={[T, LOUNGE_WALL_H - DOORWAY.height, DOORWAY.north - DOORWAY.south]} color={WALL} side={D} />
       <Box r={LOUNGE.east + T / 2} f={0} y={wallY} size={[T, LOUNGE_WALL_H, depth]} color={WALL} side={D} />
       <Box r={midR} f={LOUNGE.south - T / 2} y={wallY} size={[width + T * 2, LOUNGE_WALL_H, T]} color={WALL} side={D} />
       <Box r={midR} f={LOUNGE.north + T / 2} y={wallY} size={[width + T * 2, LOUNGE_WALL_H, T]} color={WALL} side={D} />

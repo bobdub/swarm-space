@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'nod
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { planSync, applySync } from '../raven-sync.mjs';
+import { planSync, applySync, ReviewNeeded } from '../raven-sync.mjs';
 
 const save = 'src/lib/raven/save.ts', shared = 'src/lib/raven/voyage.ts', ship = 'src/lib/raven/ship/flight.ts';
 const saveUpstream = `export class SaveError extends Error {
@@ -84,4 +84,9 @@ test('dirty target and missing compatibility anchor fail without writing',t=>{
   const f=fixture(t), target=f.target(save,saveUpstream.replace('super(message, options)','super(message)'));
   assert.throws(()=>planSync({...f,target}),/no longer matches compatibility patch/);
   write(f.swarmDir,shared,'unsaved');assert.throws(()=>planSync({...f,target}),/Worktree must be clean/);
+});
+test('changes that need a decision are told apart from real faults',t=>{
+  const f=fixture(t), target=f.target('src/lib/raven/new.ts','export {};\n');
+  assert.throws(()=>planSync({...f,target}),ReviewNeeded);
+  assert.throws(()=>planSync({...f,target:'0'.repeat(40)}),e=>!(e instanceof ReviewNeeded));
 });

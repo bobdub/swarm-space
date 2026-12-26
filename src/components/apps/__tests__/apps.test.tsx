@@ -12,7 +12,7 @@ beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} unobserv
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); setNetworkClockOffset(0); });
 
 describe('Apps menu', () => {
-  it('sits between Chat and Settings and opens four tiles', async () => {
+  it('sits between Chat and Settings and opens its tiles', async () => {
     render(<MemoryRouter><MobileNav /></MemoryRouter>);
     fireEvent.click(screen.getByRole('button', { name: 'Open menu' }));
     const nav = await screen.findByRole('navigation');
@@ -22,7 +22,7 @@ describe('Apps menu', () => {
     const panel = await screen.findByRole('dialog', { name: 'Apps' });
     expect([...panel.children].map((c) => [c.textContent, c.getAttribute('href')])).toEqual([
       ['Create a Meeting Room', '/meetings'], ['RolePlay', '/roleplay'], ['Calendar', null], ['NotePad', null],
-      ['Sites', '/sites'],
+      ['Sites', '/sites'], ['Arcade', '/arcade'],
     ]);
   });
 });

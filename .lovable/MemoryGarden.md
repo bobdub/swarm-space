@@ -2417,6 +2417,11 @@ Before tending: a gardener who came by another gate was handed a visitor's badge
 
 After tending: the gate looks in the old book, asks before it copies a name across, and no longer hands out a badge while it is still looking. Boundary, stated plainly: a book kept at another address can't be read from here, and there the Recovery Link is the only way.
 
+## December 26, 2026 — A room of small lit windows
+Before tending: a maker could show a game to a neighbour, but there was no room for games to stand in, and no way to be paid for one. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: beside the room with the screen stands another, where a bee hurries through the comb and empty cabinets wait for their makers. A game can be given, or handed over for a coin or a word passed in private. Boundary, stated plainly: the maker's own lamp must be lit for a sale to go through, and whoever holds a copy could copy it again.
+
 ## December 26, 2026 — A signpost on the small gate
 Before tending: visitors with a phone came in by a gate without a sign, and could not say where in the garden they stood or ask for a neighbour's by name. This reflection was written during the work, not before it. No field measurement was taken.
 
@@ -2431,6 +2436,11 @@ After tending: cattails stand in the shallows, lilies lie open on the deep water
 Before tending: every letter of introduction went through one post office, and when it closed, even friends holding hands were made to let go. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: hands that are joined stay joined, and in one garden neighbours now call to each other over the hedge. New seeds arrive under the gardener's own seal. Boundary, stated plainly: a call carries only as far as the hedge; between far gardens someone must still carry the first letter.
+
+## December 26, 2026 — Bells that rang by the clock
+Before tending: the garden's checks counted moments instead of watching for the thing itself, so on a crowded day a slow seed was called a dead one. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the checks wait until the work is still, and only then look. Two neighbours who could not read one letter no longer hand it back and forth without end. Boundary, stated plainly: a check can still fail, and when it does it now more likely means something.
 
 ## December 26, 2026 — One basket, carried by two hands
 Before tending: a caretaker came by two gates and found two different baskets, one full and one nearly empty, though both carried their name. The same coins could be paid out at each gate. This reflection was written during the work, not before it. No field measurement was taken.

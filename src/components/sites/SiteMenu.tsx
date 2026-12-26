@@ -59,7 +59,7 @@ export function SiteMenu({ site, pinned }: { site: MenuSite; pinned: boolean }) 
           <MoreVertical className="h-4 w-4" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="max-w-xs">
+      <DropdownMenuContent align="end" className="z-[105] max-w-xs">
         {pinned ? (
           <DropdownMenuItem onSelect={() => void unpin(site.address)}><PinOff className="mr-2 h-4 w-4 shrink-0" />Unpin</DropdownMenuItem>
         ) : (
