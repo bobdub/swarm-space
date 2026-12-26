@@ -22,7 +22,8 @@ export function ArcadeDialog({ title, closeLabel, onClose, full, children }: Arc
         <Dialog.Overlay className={cn('fixed inset-0 bg-black/70', full ? 'z-[110]' : 'z-[100]')} />
         <Dialog.Content
           aria-describedby={undefined}
-          // Keys meant for this window must not walk your avatar about behind it.
+          // Keys meant for this window must not walk your avatar about behind it, or reach anything else there.
+          data-owns-keys=""
           onKeyDown={(event) => event.stopPropagation()}
           // Beside a game there is nothing to press, and a stray touch must not end it.
           onInteractOutside={(event) => { if (full) event.preventDefault(); }}

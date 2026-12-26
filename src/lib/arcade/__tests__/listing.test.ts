@@ -71,6 +71,23 @@ describe('packing the files of a game', () => {
     expect(html).toContain('charset');
   });
 
+  it('puts in every picture a browser may choose, and style sheets that other ones import', async () => {
+    const { html, missing } = await packGame([
+      file('g/index.html', '<link rel="stylesheet" href="css/a.css"><img src="s.png" srcset="s.png, big.png 2x,gone.png 3x, data:image/png;base64,AA 4x"><svg><image xlink:href="s.png"/></svg>'),
+      file('g/css/a.css', '@import "more/b.css"; @import url(wide.css) (min-width: 9px); i { color: red }'),
+      file('g/css/more/b.css', '@import "../a.css"; b { background: url(../../s.png) }'), file('g/css/wide.css', 'u { color: blue }'),
+      file('g/s.png', 'S', 'image/png'), file('g/big.png', 'B', 'image/png'),
+    ]);
+    const page = new DOMParser().parseFromString(html, 'text/html');
+    const [small, big] = ['S', 'B'].map((text) => `data:image/png;base64,${btoa(text)}`);
+    expect(page.querySelector('img')?.getAttribute('srcset')).toBe(`${small}, ${big} 2x, gone.png 3x, data:image/png;base64,AA 4x`);
+    expect(page.querySelector('image')?.getAttribute('xlink:href')).toBe(small);
+    const sheet = page.querySelector('style')!.textContent!;
+    expect(sheet).not.toContain('@import');
+    expect(sheet.replace(/\s+/g, ' ')).toContain(`b { background: url("${small}") } @media (min-width: 9px) { u { color: blue } } i { color: red }`);
+    expect(missing).toEqual(['gone.png']);
+  });
+
   it('finds files that were picked one by one, by name', async () => {
     const { html, missing } = await packGame([file('play.html', '<script src="js/a.js"></script>'), file('a.js', 'go()')]);
     expect(html).toContain('go()');

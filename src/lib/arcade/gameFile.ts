@@ -66,7 +66,7 @@ export async function packGame(files: readonly File[]): Promise<PackedGame> {
     if (!file) missing.add(plain(path));
     return file;
   };
-  const css = async (text: string, from: string): Promise<string> => {
+  const pictures = async (text: string, from: string): Promise<string> => {
     let out = '';
     let at = 0;
     for (const match of text.matchAll(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi)) {
@@ -76,6 +76,30 @@ export async function packGame(files: readonly File[]): Promise<PackedGame> {
       at = match.index + match[0].length;
     }
     return out + text.slice(at);
+  };
+
+  /** A style sheet with the sheets it imports and its pictures inside it. `within` are the sheets this one was imported by. */
+  const css = async (text: string, from: string, within: readonly File[] = []): Promise<string> => {
+    let out = '';
+    let at = 0;
+    for (const match of text.matchAll(/@import\s+(?:url\(\s*)?(["']?)([^"')\s;]+)\1\s*\)?([^;]*)(?:;|$)/gi)) {
+      const file = named(match[2], from);
+      if (!file) continue;
+      const sheet = within.includes(file) ? '' : await css(await file.text(), resolvePath(match[2], from), [...within, file]);
+      const media = match[3].trim();
+      out += await pictures(text.slice(at, match.index), from) + (media ? `@media ${media} {\n${sheet}\n}` : sheet);
+      at = match.index + match[0].length;
+    }
+    return out + await pictures(text.slice(at), from);
+  };
+  /** The pictures a browser may choose between, each with the size or density behind it. */
+  const srcset = async (text: string): Promise<string> => {
+    const choices: string[] = [];
+    for (const [, path, size = ''] of text.matchAll(/([^\s,]\S*[^\s,]|[^\s,])(\s+[^\s,]+)?/g)) {
+      const file = named(path);
+      choices.push((file ? await asDataUrl(file, 'application/octet-stream') : path) + size);
+    }
+    return choices.join(', ');
   };
 
   const page = new DOMParser().parseFromString(await start.text(), 'text/html');
@@ -100,8 +124,9 @@ export async function packGame(files: readonly File[]): Promise<PackedGame> {
   }
   for (const style of page.querySelectorAll('style')) style.textContent = await css(style.textContent ?? '', '');
   for (const element of page.querySelectorAll('[style]')) element.setAttribute('style', await css(element.getAttribute('style')!, ''));
-  for (const name of ['src', 'poster', 'href']) {
-    for (const element of page.querySelectorAll(name === 'href' ? 'image[href]' : `[${name}]:not(script):not(iframe)`)) {
+  for (const element of page.querySelectorAll('[srcset]')) element.setAttribute('srcset', await srcset(element.getAttribute('srcset')!));
+  for (const name of ['src', 'poster', 'href', 'xlink:href']) {
+    for (const element of page.querySelectorAll(name.endsWith('href') ? `image[${name.replace(':', '\\:')}]` : `[${name}]:not(script):not(iframe)`)) {
       const file = named(element.getAttribute(name)!);
       if (file) element.setAttribute(name, await asDataUrl(file, 'application/octet-stream'));
     }
