@@ -3816,6 +3816,8 @@ export class StandaloneSwarmMesh {
       this.tellOwnDevicesLeft([project.id]);
       return;
     }
+    /** Guests this device only now hears were removed. */
+    const removed: string[] = [];
     if (decision.clearLeft) clearProjectLeft(selfId, project.id);
     await this.writeProjectToDB(project);
     if (senderId === project.owner && senderId !== selfId && isOnProject(project, selfId)) {
@@ -3831,7 +3833,12 @@ export class StandaloneSwarmMesh {
         for (const guest of before) if (!after.includes(guest)) noteGuestRevoked(selfId, project.id, guest);
         // Removed before this device had the project, or while it was away.
         const revoked = msg.revoked && typeof msg.revoked === 'object' ? Object.entries(msg.revoked as Record<string, unknown>).slice(0, 1_000) : [];
-        for (const [guest, at] of revoked) if (typeof at === 'number' && !after.includes(guest)) noteGuestRevoked(selfId, project.id, guest, at);
+        const known = revokedFrom(selfId, project.id);
+        for (const [guest, at] of revoked) {
+          if (typeof at !== 'number' || after.includes(guest) || at <= (known[guest] ?? 0)) continue;
+          noteGuestRevoked(selfId, project.id, guest, at);
+          removed.push(guest);
+        }
         for (const guest of after) if (!before.includes(guest)) clearGuestRevoked(selfId, project.id, guest);
       } else if (existing && !isOnProject(stored, selfId)) {
         noteProjectLeft(selfId, project.id, projectUpdatedAt(stored) || Date.now());
@@ -3842,9 +3849,9 @@ export class StandaloneSwarmMesh {
     // Not everyone is linked to everyone. What another of our own devices did
     // goes on to the members here, and what a member did to our own devices.
     const news = isLaterCopy('project', (await get('projects', project.id)) as Record<string, unknown> ?? project, existing);
-    if (senderId === selfId && news) {
+    if (senderId === selfId && (news || removed.length > 0)) {
       const [before, now] = [projectMembers(existing), projectMembers(project)];
-      this.sendPrivateProject(project, before.filter((m) => !now.includes(m)), now.filter((m) => !before.includes(m)));
+      this.sendPrivateProject(news ? project : existing ?? project, [...removed, ...before.filter((m) => !now.includes(m))], now.filter((m) => !before.includes(m)));
     } else if (decision.redistribute) {
       // A guest left our project: pass the new member list to everyone else.
       this.sendPrivateProject(project);
