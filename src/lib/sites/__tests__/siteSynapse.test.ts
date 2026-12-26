@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mesh = vi.hoisted(() => ({ missing: [] as { address: string; size: number }[], asked: [] as string[], has: true }));
 vi.mock('../siteStore', () => ({ missingPages: async () => mesh.missing.filter(({ address }) => !mesh.asked.includes(address)) }));
-vi.mock('../siteSync', () => ({ fetchAhead: async (address: string) => { mesh.asked.push(address); return mesh.has; } }));
+vi.mock('../siteSync', () => ({ fetchTogether: async (pair: string[]) => { mesh.asked.push(...pair); return mesh.has ? pair : []; } }));
 
 const KB = 1024;
 const pages = (prefix: string, count: number, size = KB) => Array.from({ length: count }, (_, i) => ({ address: `${prefix}${i}`, size }));
@@ -62,24 +62,19 @@ describe('preloading related pages', () => {
     expect(total).toBe(32);
   });
 
-  it('waits for a call to end, and stops between pages when one begins', async () => {
+  it('waits for a call to end, and stops between pairs when one begins', async () => {
     let call = true;
     registerCallActivityProbe(() => call);
     mesh.missing = [...pages('near', 4), ...pages('far', 9)];
     synapse.preloadSites(near(4));
     await wait(120_000);
     expect(mesh.asked).toEqual([]);
-    // It ends, and the next one starts after a page.
+    // It ends, and the next one starts after a pair.
     registerCallActivityProbe(() => call || mesh.asked.length >= 1);
     call = false;
     await wait(60_000);
-    expect(mesh.asked).toHaveLength(1);
-    // Whatever hides that page is still asked for afterwards, wherever the member has gone meanwhile.
-    synapse.preloadSites([]);
-    registerCallActivityProbe(null);
-    await wait(60_000);
-    expect(related(mesh.asked)).toHaveLength(4);
-    expect(mesh.asked).toHaveLength(8);
+    expect(related(mesh.asked)).toHaveLength(1);
+    expect(mesh.asked).toHaveLength(2);
   });
 
   it('respects data saving, and drops the last list for a new one', async () => {

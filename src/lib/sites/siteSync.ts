@@ -304,6 +304,11 @@ async function fetchFrom(peerId: string, address: string, head: SiteHead): Promi
   return acceptPage(address, bytes);
 }
 
+const markWithout = (peerId: string, address: string, hash: string) => {
+  if (!without.has(peerId)) without.set(peerId, new Map());
+  without.get(peerId)!.set(address, hash);
+};
+
 /** Get the newest page of a site: the peer it came from, or null when nobody had it. */
 function fetchPage(address: string, askAll = false): Promise<string | null> {
   const running = fetching.get(address);
@@ -316,8 +321,7 @@ function fetchPage(address: string, askAll = false): Promise<string | null> {
         if (!head || !lacksPage(address)) return null;
         if (!askAll && without.get(peerId)?.get(address) === head.hash) break;
         if (await fetchFrom(peerId, address, head)) return peerId;
-        if (!without.has(peerId)) without.set(peerId, new Map());
-        without.get(peerId)!.set(address, head.hash);
+        markWithout(peerId, address, head.hash);
         // A newer version may have come in meanwhile: this peer is likely to have that one.
       } while (headOf(address)?.hash !== head.hash);
     }
@@ -327,12 +331,27 @@ function fetchPage(address: string, askAll = false): Promise<string | null> {
   return job;
 }
 
-/** Fetch one page before anybody opens it, and pass its record on once it is here. False when nobody had it. */
-export async function fetchAhead(address: string): Promise<boolean> {
-  const from = await fetchPage(address);
-  const head = headOf(address);
-  if (from && head) tellOthers(head, from);
-  return from !== null;
+/**
+ * Fetch pages nobody has opened yet so that no peer is asked for only some of
+ * them: a peer known to lack one is asked for none, and once a peer has given
+ * any, the rest is left to the ordinary sync. Gives the addresses that arrived.
+ */
+export async function fetchTogether(addresses: string[]): Promise<string[]> {
+  for (const peerId of mesh?.getPeerIds() ?? []) {
+    const heads = addresses.flatMap((address) => (lacksPage(address) ? headOf(address) ?? [] : []));
+    if (heads.length < addresses.length) return [];
+    if (heads.some((head) => without.get(peerId)?.get(siteAddress(head)) === head.hash)) continue;
+    const got: string[] = [];
+    for (const head of heads) {
+      const address = siteAddress(head);
+      if (await fetchFrom(peerId, address, head)) {
+        got.push(address);
+        tellOthers(head, peerId);
+      } else markWithout(peerId, address, head.hash);
+    }
+    if (got.length) return got;
+  }
+  return [];
 }
 
 /** Fetch every page still missing here, one site at a time, and pass on each one that arrives. */
@@ -342,7 +361,9 @@ function pump(): void {
     while (pumpAgain) {
       pumpAgain = false;
       for (const address of await wantedPages()) {
-        await fetchAhead(address);
+        const from = await fetchPage(address);
+        const head = headOf(address);
+        if (from && head) tellOthers(head, from);
       }
     }
   })()

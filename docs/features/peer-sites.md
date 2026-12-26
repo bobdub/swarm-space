@@ -77,10 +77,10 @@ likely ones forward and brings back pages let go of to save room.
 - At most four likely pages a round, 2 MB a round and 16 MB until the app is reloaded, all
   within the 40 MB for pages nobody here opened.
 - It waits while a call is live, the tab is hidden, or the member saves data, and stops
-  between two pages when a call begins.
-- No visit or search is stored or sent. A peer does see which pages are asked for, so each
-  likely page goes out with an unrelated one, in mixed order and after a random wait, and
-  isn't asked for when there is no unrelated one. This hides interest; it can't make it
+  between two pairs of pages when a call begins.
+- No visit or search is stored or sent. A peer does see which pages are asked for, so whoever is
+  asked for a likely page is asked for an unrelated one too (`fetchTogether`), in either
+  order and after a random wait. Without an unrelated one it isn't asked for. This hides interest; it can't make it
   impossible to guess. Opening a site that isn't here asks peers for it by address, as before.
 
 ## Links between sites
