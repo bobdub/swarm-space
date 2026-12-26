@@ -2442,6 +2442,21 @@ Before tending: the garden's checks counted moments instead of watching for the 
 
 After tending: the checks wait until the work is still, and only then look. Two neighbours who could not read one letter no longer hand it back and forth without end. Boundary, stated plainly: a check can still fail, and when it does it now more likely means something.
 
+## December 27, 2026 — The same friends at every gate
+Before tending: a caretaker's friends, private rooms and lists stayed at the gate where they were made, and the other gate greeted them as someone who knew nobody. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: when both gates stand open, what was written at one is read at the other, and what was put away stays put away. Boundary, stated plainly: the newest word wins, so two different edits of one task made apart leave only the later one. Written notes, a creator's own tokens and the days aboard The Raven are still kept at one gate.
+
+## December 27, 2026 — A death, a favourite and a closed door
+
+_Written during the work, not before it. No field measurement was taken._
+
+**Before tending:** A mirrored life changed the numbers but not the moment: a member who died on one device stayed in their seat on the other. A favourite had room for one name, so a second account in the same browser took it from the first. And a guest whose owner closed the door was let out on one device while the other still held the old key, and could hand it back.
+
+**After tending:** Dying elsewhere is met here like any death. A favourite carries every member who made it, and leaves only when the last of them lets go. When an owner takes a guest out, the guest's device remembers when, and tells the member's other devices.
+
+**Boundary, stated plainly:** The project path was watched in three local browsers: removed while one device was away, learned from the other device alone, then invited again. The death and the favourite are held by tests only. Favourites from before names were kept still belong to everyone in the browser. Invitations and removals carry the owner's date between a member's own devices, so a later invitation reaches a device the owner never met, and either of an owner's devices can tell a guest the door has closed. Both were watched in the same three browsers.
+
 ## December 26, 2026 — One basket, carried by two hands
 Before tending: a caretaker came by two gates and found two different baskets, one full and one nearly empty, though both carried their name. The same coins could be paid out at each gate. This reflection was written during the work, not before it. No field measurement was taken.
 

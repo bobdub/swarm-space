@@ -83,6 +83,11 @@ export function removeCustomToken(uid: string, ref: string) {
   const r = ref.trim().toLowerCase();
   save(uid, listCustomTokens(uid).filter((t) => customTokenRef(t) !== r));
 }
+/** Keep a token exactly as another device of this account has it. */
+export function putCustomToken(uid: string, token: CustomToken) {
+  const ref = customTokenRef(token);
+  save(uid, [...listCustomTokens(uid).filter((t) => customTokenRef(t) !== ref), token]);
+}
 /** A token with any recorded holding cannot be hidden. */
 export function canHideToken(recorded: number): boolean { return recorded === 0; }
 export function setTokenHidden(uid: string, ref: string, hidden: boolean) {

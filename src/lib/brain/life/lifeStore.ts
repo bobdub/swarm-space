@@ -3,8 +3,8 @@
  *
  * Holds one `LifeState` per user in localStorage (`brain-life-v1:<userId>`),
  * so a reload keeps Health, Hunger, Stamina, the ghost phase and the
- * lifetime distance swum. Nothing here is written to the ledger, and peers
- * are only told whether the player is a ghost (room presence `ghost`).
+ * lifetime distance swum. Nothing here is written to the ledger. The member's
+ * own other devices carry the same life on (`takeLife`); peers are only told whether the player is a ghost (room presence `ghost`).
  *
  * Time only passes while the Brain is open and visible (the scene's
  * `LifeMetricsDriver` calls `tickLife`), so Hunger counts active presence,
@@ -18,6 +18,7 @@ import {
   applyDamage,
   eat,
   freshLife,
+  joinLives,
   normalizeLife,
   stepLife,
   type DeathCause,
@@ -40,6 +41,8 @@ type DeathListener = (cause: DeathCause, s: LifeState) => void;
 let userId: string | null = null;
 let state: LifeState = freshLife();
 let lastSavedAt = 0;
+/** When living last went on here. */
+let livedAt = -Infinity;
 let swimmingNow = false;
 const listeners = new Set<Listener>();
 const deathListeners = new Set<DeathListener>();
@@ -130,6 +133,7 @@ export function tickLife(input: LifeStepInput): void {
   if (!userId || resting) return;
   const dt = Math.min(MAX_TICK_S, Math.max(0, input.dt));
   swimmingNow = input.swimming;
+  livedAt = Date.now();
   commit(stepLife(state, { ...input, dt }));
 }
 
@@ -187,6 +191,31 @@ export function eatServed(meal: MealId): EatOutcome {
   return outcome;
 }
 
+/** The life saved here for `id`, or null when there is none. */
+export function savedLife(id: string): LifeState | null {
+  if (id === userId) return state;
+  try { return localStorage.getItem(storageKey(id)) ? read(id) : null; } catch { return null; }
+}
+
+/** How long after the last tick this device still counts as the one being played on (ms). */
+const PLAYING_MS = 15_000;
+
+/**
+ * Go on with the life as it is on another device of the same account. While
+ * someone is playing here this device's own goes on, unless they died there.
+ */
+export function takeLife(id: string, from: LifeState): void {
+  const next = normalizeLife(from);
+  if (id !== userId) {
+    try { localStorage.setItem(storageKey(id), JSON.stringify(next)); } catch { /* storage full or blocked */ }
+    return;
+  }
+  const playing = Date.now() - livedAt < PLAYING_MS;
+  const joined = playing ? joinLives(state, next) : joinLives(next, state);
+  // Dying or coming back there happens here too, with all that goes with it.
+  commit({ state: joined, died: joined.ghost && !state.ghost ? 'elsewhere' : null }, true);
+}
+
 /** Persist now (unmount, tab hide). */
 export function flushLife(): void {
   save(true);
@@ -196,6 +225,7 @@ export function _resetLifeForTest(): void {
   userId = null;
   state = freshLife();
   lastSavedAt = 0;
+  livedAt = -Infinity;
   swimmingNow = false;
   resting = false;
   listeners.clear();

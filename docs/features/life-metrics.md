@@ -76,4 +76,4 @@ There is no permanent death and no time limit on being a ghost.
 
 ## Storage and the network
 
-State lives in `localStorage` under `brain-life-v1:<userId>`, per device, like the bag. Nothing is written to the ledger or engraved, and Health, Hunger and Stamina are never sent. The room presence carries one flag, `ghost`, sent as soon as you die or are reborn, so everyone in the room sees your ghost form and you see theirs.
+State lives in `localStorage` under `brain-life-v1:<userId>`, and like the bag it goes on wherever you sign in: your own devices pass it to each other, and a death on one is a death on all. Nothing is written to the ledger or engraved, and Health, Hunger and Stamina are never sent to anyone else. The room presence carries one flag, `ghost`, sent as soon as you die or are reborn, so everyone in the room sees your ghost form and you see theirs.

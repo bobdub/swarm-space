@@ -143,6 +143,14 @@ function madeBeforeProofs(kind: AuthoredKind, item: Row): boolean {
   return Date.parse(String(made ?? '')) < ENTRY_PROOF_CUTOFF_MS;
 }
 
+/**
+ * Is there anything in `copy` that `before` had not come to yet? Never true
+ * both ways round, so passing on only such copies always comes to an end.
+ */
+export function isLaterCopy(kind: AuthoredKind, copy: Row, before: Row | null | undefined): boolean {
+  return !before || editedAt(kind, copy) > editedAt(kind, before) || signedAt(copy) > signedAt(before);
+}
+
 function editedAt(kind: AuthoredKind, item: Row): number {
   const meta = item.meta as Row | undefined;
   const at = kind === 'project' ? meta?.updatedAt ?? meta?.createdAt : item.editedAt ?? item.createdAt;

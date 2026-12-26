@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CreditBalance, CreditTransaction } from '@/types';
 
 // Two browsers in one process: each has its own database and its own storage.
-type Device = { id: string; db: Map<string, Map<string, unknown>>; bag: BagRows; bagRevision: number; tools: string[] };
+type Device = { id: string; db: Map<string, Map<string, unknown>>; bag: BagRows; bagRevision: number; tools: string[]; records: SentRecord[] };
 let here: Device;
 const table = (name: string) => {
   if (!here.db.has(name)) here.db.set(name, new Map());
@@ -22,9 +22,10 @@ import { awardAchievementCredits, awardTaskCredits, awardVaultCredits, deductCre
 import { handleMeshCreditTransfer } from '@/components/CreditEventListener';
 import { bagTotals, mergeBagRows, readBagRows, rowsFromCounts, tallyBag, type BagRows } from '@/lib/remix/bagRows';
 import { acceptCreditState, creditStateFor, entriesTotal } from '../creditAccount';
+import type { SentRecord } from '../accountRecords';
 import { AccountMirror, type AccountData, type AccountMesh } from '../accountMirror';
 
-const device = (id: string): Device => ({ id, db: new Map(), bag: {}, bagRevision: 0, tools: [] });
+const device = (id: string): Device => ({ id, db: new Map(), bag: {}, bagRevision: 0, tools: [], records: [] });
 let a: Device;
 let b: Device;
 const on = async <T>(d: Device, work: () => Promise<T>): Promise<T> => {
@@ -184,6 +185,8 @@ describe('the two devices talking', () => {
     acceptBag: async (_u, sent) => { const c = mergeBagRows(d.bag, readBagRows(sent)); if (c) d.bagRevision += 1; return c; },
     tools: () => d.tools,
     acceptTools: (_u, ids) => { d.tools = [...new Set([...d.tools, ...ids])]; },
+    records: async () => structuredClone(d.records),
+    acceptRecords: async (_u, raw) => { d.records.push(...(raw as SentRecord[]).filter((r) => !d.records.some((h) => h.id === r.id))); return true; },
   });
   /** Two meshes joined by a wire that delivers when told to. */
   const wire = (proven: string | undefined) => {
@@ -205,9 +208,13 @@ describe('the two devices talking', () => {
     tallyBag(a.bag, 'a', 'C', 80);
     tallyBag(b.bag, 'b', 'good:honey', 3);
     a.tools = ['fishing_rod'];
+    a.records = [{ kind: 'tasks', id: 't1', at: 5, look: 'x', value: { id: 't1' } }];
+    b.records = [{ kind: 'tasks', id: 't2', at: 6, look: null }];
     const { mesh, sent, post } = wire('bob');
-    const ma = new AccountMirror(mesh('A', 'B'), () => 'bob', data(a));
-    const mb = new AccountMirror(mesh('B', 'A'), () => 'bob', data(b));
+    let clock = 0;
+    const now = () => (clock += 5_000);
+    const ma = new AccountMirror(mesh('A', 'B'), () => 'bob', data(a), now);
+    const mb = new AccountMirror(mesh('B', 'A'), () => 'bob', data(b), now);
     mesh('A', 'B').onMessage('', (p, m) => { waits.push(ma.receive(p, m)); });
     mesh('B', 'A').onMessage('', (p, m) => { waits.push(mb.receive(p, m)); });
     const waits: Promise<void>[] = [];
@@ -220,6 +227,7 @@ describe('the two devices talking', () => {
     expect(bagTotals(a.bag)).toEqual(new Map([['C', 80], ['good:honey', 3]]));
     expect(b.bag).toEqual(a.bag);
     expect(b.tools).toEqual(['fishing_rod']);
+    expect([a, b].map((d) => d.records.map((r) => r.id).sort())).toEqual([['t1', 't2'], ['t1', 't2']]);
     const before = sent.length;
     await round();
     expect(sent.length).toBe(before);

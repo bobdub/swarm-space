@@ -13,7 +13,7 @@ import { ENTRY_PROOF_CUTOFF_MS } from "@/lib/blockchain/issuance";
 import { ENTITY_USER_ID } from "@/lib/entityIdentity";
 import { get, put } from "@/lib/store";
 import type { Comment, CreditTransaction, Post, Project } from "@/types";
-import { authorStanding, proveOwnContent, settleAuthored, signAuthored, storeFromPeer } from "../authorProof";
+import { authorStanding, proveOwnContent, settleAuthored, isLaterCopy, signAuthored, storeFromPeer } from "../authorProof";
 import { creditTransferStanding, signCreditTransfer } from "../creditProof";
 import { _resetSynapseSignerForTests } from "../synapseSigner";
 import { StandaloneSwarmMesh } from "../swarmMesh.standalone";
@@ -258,5 +258,15 @@ describe("Credits transfers", () => {
     expect(unsigned.proof).toBeUndefined();
     expect(await creditTransferStanding(unsigned, BEFORE)).toBe("unsigned");
     expect(await creditTransferStanding(unsigned, AFTER)).toBe("refused");
+  });
+
+  it('calls a copy later only when it brings something, never both ways', () => {
+    const at = (updatedAt: string, signedAt = '2026-01-01T00:00:00Z') => ({ id: 'p', owner: 'o', meta: { updatedAt }, authorProof: { signedAt } });
+    const [older, newer] = [at('2026-01-02T00:00:00Z'), at('2026-01-03T00:00:00Z')];
+    expect(isLaterCopy('project', older, null)).toBe(true);
+    expect(isLaterCopy('project', newer, older)).toBe(true);
+    expect(isLaterCopy('project', older, newer)).toBe(false);
+    expect(isLaterCopy('project', older, older)).toBe(false);
+    expect(isLaterCopy('project', at('2026-01-02T00:00:00Z', '2026-01-05T00:00:00Z'), older)).toBe(true);
   });
 });
