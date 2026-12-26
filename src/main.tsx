@@ -72,6 +72,14 @@ scheduleIdle(() => {
     .catch((err) => console.warn('[main] site sync failed', err));
 });
 
+// ── HotBox Shares — answer the coding bots a member invited to one page, and
+// end each share on time, whatever page is open.
+scheduleIdle(() => {
+  import('./lib/hotbox/hotboxMesh')
+    .then((m) => m.attachHotBoxToMesh())
+    .catch((err) => console.warn('[main] HotBox Shares failed', err));
+});
+
 // ── Deployed coins: Share my Chain offers from peers, and the deployer's
 // "Start Mining my coin" session (follows its switch on Wallet > Chain).
 scheduleIdle(() => {

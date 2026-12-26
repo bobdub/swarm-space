@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Pencil, Plus } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { ActiveHotBoxShares } from '@/components/hotbox/ActiveHotBoxShares';
 import { TopNavigationBar } from '@/components/TopNavigationBar';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
@@ -38,6 +39,7 @@ export default function Sites() {
           <Button asChild className="gap-1"><Link to="/sites/edit?new"><Plus className="h-4 w-4" /> New site</Link></Button>
         </header>
         {failed && <p role="alert" className="text-sm text-destructive">Sites can't be read from this device right now. Reload the page to try again.</p>}
+        <ActiveHotBoxShares heading="Active HotBox Shares" hideWhenEmpty />
         {lists && (
           <>
             <SiteList

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useState } from 'react';
 import { Copy, Loader2, Plus, Trash2, Upload } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
+import { HotBoxButton } from '@/components/hotbox/HotBoxButton';
 import { SitePreview } from '@/components/sites/editor/SitePreview';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -363,6 +364,7 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
               <Trash2 className="h-4 w-4" /> {published ? 'Take down' : 'Delete draft'}
             </Button>
           )}
+          {member && !isEmpty(draft) && <HotBoxButton draftId={draft.id} />}
           {published && (
             <Button asChild size="sm" variant="outline"><Link to={`/sites/${published.address}`}>View site</Link></Button>
           )}

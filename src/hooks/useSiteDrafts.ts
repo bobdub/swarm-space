@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { deleteDraft, listDrafts, saveDraft, type SiteDraft } from '@/lib/sites/siteDrafts';
+import { onSiteWork, registerEditor } from '@/lib/sites/draftChanges';
+import { deleteDraft, getDraft, listDrafts, saveDraft, type SiteDraft } from '@/lib/sites/siteDrafts';
 
 const SAVE_DELAY_MS = 400;
 
@@ -37,7 +38,7 @@ export function useSiteDrafts(owner: string) {
   const flush = useCallback(() => {
     clearTimeout(timer.current);
     const batch = [...unsaved.current.values()];
-    if (!batch.length) return;
+    if (!batch.length) return work.current;
     unsaved.current.clear();
     work.current = work.current.then(async () => {
       let failed = false;
@@ -54,7 +55,22 @@ export function useSiteDrafts(owner: string) {
       if (failed) setStatus('failed');
       else if (!unsaved.current.size) setStatus('saved');
     });
+    return work.current;
   }, [owner]);
+
+  // A bot's edit or a version put back, made in storage: show it, unless the author has typed since.
+  // What they typed then wins, and the other version stays in the page's history.
+  useEffect(() => {
+    const stops = [registerEditor(flush), onSiteWork((change) => {
+      if (change.kind !== 'draft' || change.owner !== owner) return;
+      getDraft(owner, change.id).then((draft) => {
+        if (!draft || !current.current.has(draft.id) || unsaved.current.has(draft.id)) return;
+        current.current.set(draft.id, draft);
+        setDrafts((list) => (list ?? []).map((d) => (d.id === draft.id ? draft : d)));
+      }, (error) => console.warn('[Sites] a changed draft could not be read', error));
+    })];
+    return () => { for (const stop of stops) stop(); };
+  }, [flush, owner]);
 
   // Leaving the page or the tab saves what is still waiting.
   useEffect(() => {

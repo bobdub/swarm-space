@@ -96,6 +96,8 @@ const Roleplay = lazy(() => import("./pages/Roleplay"));
 const Remix = lazy(() => import("./pages/Remix"));
 const Sites = lazy(() => import("./pages/Sites"));
 const SiteEditor = lazy(() => import("./pages/SiteEditor"));
+const HotBox = lazy(() => import("./pages/HotBox"));
+const HotBoxRequests = lazy(() => import("./components/hotbox/HotBoxRequests"));
 
 // Preload of the Brain chunk once auth resolves with a logged-in
 // user. Removes the visible "Suspense fallback → wrong page" flash some
@@ -184,6 +186,8 @@ function AppContent() {
       <CoinEngravingService />
       <BrainChunkPreloader />
       <ManualConnectionRunner />
+      {/* A coding bot asking for a page is answered from whatever screen is open. */}
+      <Suspense fallback={null}><HotBoxRequests /></Suspense>
       {/* SWARM links navigate in-app so a Brain meeting keeps running. */}
       <SwarmLinkInterceptor />
 
@@ -220,6 +224,8 @@ function AppContent() {
             <Route path="/sites" element={<Sites />} />
             <Route path="/sites/edit" element={<SiteEditor />} />
             <Route path="/sites/edit/:address" element={<SiteEditor />} />
+            {/* HotBox Share — public: where a coding bot lands with its invite */}
+            <Route path="/hotbox/:peerId" element={<HotBox />} />
             {/* Brain dev preview — public, no auth gate. Used to QA scaffoldings. */}
             <Route path="/brain-dev" element={<BrainDev />} />
 
