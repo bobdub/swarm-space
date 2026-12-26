@@ -203,6 +203,7 @@ function AppContent() {
             <Route path="/privacy" element={<PrivacyPage />} />
             <Route path="/about-network" element={<AboutNetworkPage />} />
             <Route path="/download" element={<Download />} />
+            <Route path="/downloads" element={<Navigate to="/download" replace />} />
             <Route path="/personal-server-guide" element={<PersonalServerGuidePage />} />
             <Route path="/swarm-metamask-guide" element={<Navigate to="/cold-wallet-guide" replace />} />
              <Route path="/security/custom-q" element={<CustomSecureQ />} />
