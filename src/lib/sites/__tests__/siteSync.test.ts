@@ -427,7 +427,8 @@ describe('signed sites on the mesh', () => {
     net.link('alice', 'bob');
     const { address } = await publish(alice, 'garden', page('Garden'));
     await settled(() => net.sent.some((m) => m.msg.kind === 'part'));
-    await settled(async () => bob.headOf(address) && !(await bob.wantedPages()).length);
+    // Not wanted is also true for a moment between keeping the page and letting go of it.
+    await settled(async () => bob.headOf(address) && !(await bob.wantedPages()).length && bob.lacksPage(address));
     expect(await bob.getSite(address)).toBeNull();
     await bob.pinSite(address);
     await settled(() => bob.getSite(address));
