@@ -8,12 +8,15 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, CloudOff, Loader2, Pencil } from "lucide-react";
 import { TopNavigationBar } from "@/components/TopNavigationBar";
 import { SiteFrame } from "@/components/sites/SiteFrame";
+import { SiteMenu } from "@/components/sites/SiteMenu";
+import { liftBlock } from "@/components/sites/liftBlock";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getCurrentUser } from "@/lib/auth";
+import { blockOn } from "@/lib/sites/siteBlocks";
 import { composeSiteDocument } from "@/lib/sites/siteDocument";
-import { parseSiteTarget } from "@/lib/sites/siteRecord";
-import { findSites, getSite, subscribeSites, type SwarmSite } from "@/lib/sites/siteStore";
+import { parseSiteTarget, siteAddress } from "@/lib/sites/siteRecord";
+import { findSites, getSite, isPinned, subscribeSites, type SwarmSite } from "@/lib/sites/siteStore";
 import { loadSite, type LoadResult } from "@/lib/sites/siteSync";
 
 type View = LoadResult | { status: "loading" } | { status: "failed" };
@@ -25,6 +28,12 @@ const NOTICES = {
   failed: ["This site could not be opened", "This device could not read its saved sites."],
 } as const;
 
+/** The block on a full address, if there is one. */
+const blocked = (address: string) => {
+  const target = parseSiteTarget(address);
+  return target?.authorId ? blockOn({ name: target.name, authorId: target.authorId }) : null;
+};
+
 const who = (site: { authorName: string; authorId: string }) => site.authorName || site.authorId;
 
 export default function SiteView() {
@@ -32,6 +41,7 @@ export default function SiteView() {
   const navigate = useNavigate();
   const [view, setView] = useState<View>({ status: "loading" });
   const [newer, setNewer] = useState(false);
+  const [pinned, setPinned] = useState(false);
   /** What is on screen now, for a change that comes in before React has caught up. */
   const current = useRef<View>(view);
   const visit = useRef(0);
@@ -45,15 +55,18 @@ export default function SiteView() {
     setView(next);
   }, []);
 
-  /** Offers a newer version without swapping the page under its reader, and closes a site that was taken down. */
+  /** Offers a newer version without swapping the page under its reader, and closes a site that was taken down or blocked. */
   const followOpen = useCallback(async () => {
     const open = current.current;
     if (open.status !== "ok") return;
     const held = await getSite(open.site.address);
     const gone = !held && !(await findSites(open.site.address)).length;
     if (current.current !== open) return;
-    if (gone) show({ status: "removed" });
-    else setNewer(!!held && held.head.proof.signature !== open.site.head.proof.signature);
+    setPinned(isPinned(open.site.address));
+    if (gone) {
+      const by = blockOn(open.site);
+      show(by ? { status: "blocked", by } : { status: "removed" });
+    } else setNewer(!!held && held.head.proof.signature !== open.site.head.proof.signature);
   }, [show]);
 
   const open = useCallback(async () => {
@@ -67,6 +80,7 @@ export default function SiteView() {
       if (mine !== visit.current) return;
     } while (result.status === "missing" && changed.current && (await findSites(address)).length);
     busy.current = false;
+    setPinned(result.status === "ok" && isPinned(result.site.address));
     shown.current = result.status === "ok" ? result.site.address : "";
     show(result);
     // It may have changed while it was being read.
@@ -89,6 +103,7 @@ export default function SiteView() {
     if (busy.current) return;
     void (async () => {
       if (current.current.status === "ok") await followOpen();
+      else if (current.current.status === "blocked") { if (blocked(address) !== current.current.by) await open(); }
       else if (["missing", "removed"].includes(current.current.status) && (await findSites(address)).length) await open();
     })().catch(() => { /* read again on the next change */ });
   }), [address, open, followOpen]);
@@ -97,17 +112,17 @@ export default function SiteView() {
     <div className="flex h-dvh flex-col">
       <TopNavigationBar />
       {view.status === "ok" ? (
-        <OpenSite site={view.site} offline={view.offline} newer={newer} onRefresh={() => void open()} />
+        <OpenSite site={view.site} offline={view.offline} newer={newer} pinned={pinned} onRefresh={() => void open()} />
       ) : (
         <main className="mx-auto w-full max-w-xl flex-1 overflow-y-auto px-4 py-8">
-          <Closed view={view} name={parseSiteTarget(address)?.name} onRetry={() => { show({ status: "loading" }); void open(); }} />
+          <Closed view={view} address={address} onRetry={() => { show({ status: "loading" }); void open(); }} />
         </main>
       )}
     </div>
   );
 }
 
-function OpenSite({ site, offline, newer, onRefresh }: { site: SwarmSite; offline: boolean; newer: boolean; onRefresh: () => void }) {
+function OpenSite({ site, offline, newer, pinned, onRefresh }: { site: SwarmSite; offline: boolean; newer: boolean; pinned: boolean; onRefresh: () => void }) {
   const page = useMemo(() => composeSiteDocument(site.content), [site.content]);
   return (
     <>
@@ -133,6 +148,7 @@ function OpenSite({ site, offline, newer, onRefresh }: { site: SwarmSite; offlin
             <Link to={`/sites/edit/${site.address}`}><Pencil className="mr-1 h-3.5 w-3.5" />Edit</Link>
           </Button>
         )}
+        <SiteMenu site={{ ...site, title: site.content.title }} pinned={pinned} />
       </div>
       <main className="min-h-0 flex-1">
         <SiteFrame document={page} title={site.content.title} />
@@ -141,7 +157,8 @@ function OpenSite({ site, offline, newer, onRefresh }: { site: SwarmSite; offlin
   );
 }
 
-function Closed({ view, name, onRetry }: { view: Exclude<View, { status: "ok" }>; name?: string; onRetry: () => void }) {
+function Closed({ view, address, onRetry }: { view: Exclude<View, { status: "ok" }>; address: string; onRetry: () => void }) {
+  const target = parseSiteTarget(address);
   if (view.status === "loading") {
     return (
       <p role="status" className="flex items-center justify-center gap-2 py-12 text-muted-foreground">
@@ -168,6 +185,23 @@ function Closed({ view, name, onRetry }: { view: Exclude<View, { status: "ok" }>
       </Card>
     );
   }
+  if (view.status === "blocked" && target?.authorId) {
+    const byAuthor = view.by === "author";
+    const id = byAuthor ? target.authorId : siteAddress({ name: target.name, authorId: target.authorId });
+    return (
+      <Card className="space-y-3 p-5">
+        <h1 className="text-lg font-semibold">{byAuthor ? "You blocked this author" : "You blocked this site"}</h1>
+        <p className="text-sm text-muted-foreground">
+          This device doesn't show, keep or share {byAuthor ? "any of their sites" : "it"}. If you unblock {byAuthor ? "them" : "it"}, it is fetched again from someone who has it.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" onClick={() => liftBlock(id)}>Unblock</Button>
+          <Button asChild size="sm" variant="outline"><Link to="/sites">All sites</Link></Button>
+        </div>
+      </Card>
+    );
+  }
+  if (view.status === "blocked") return null;
   const [title, text] = NOTICES[view.status];
   return (
     <Card className="space-y-3 p-5">
@@ -175,8 +209,8 @@ function Closed({ view, name, onRetry }: { view: Exclude<View, { status: "ok" }>
       <p className="text-sm text-muted-foreground">{text}</p>
       <div className="flex flex-wrap gap-2">
         {(view.status === "missing" || view.status === "failed") && <Button size="sm" onClick={onRetry}>Try again</Button>}
-        {view.status === "missing" && name && (
-          <Button asChild size="sm" variant="outline"><Link to={`/sites?q=${encodeURIComponent(name.replace(/-/g, " "))}`}>Search for it</Link></Button>
+        {view.status === "missing" && target && (
+          <Button asChild size="sm" variant="outline"><Link to={`/sites?q=${encodeURIComponent(target.name.replace(/-/g, " "))}`}>Search for it</Link></Button>
         )}
         <Button asChild size="sm" variant="outline"><Link to="/sites">All sites</Link></Button>
       </div>

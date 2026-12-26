@@ -13,7 +13,7 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
   documents and the version.
 - The address bar (`src/address.cjs`) takes `home`, `home/wallet`, a full SWARM
   link, or a member's site such as `garden`, shown as `swarm://garden` and opened at
-  `/sites/garden`. Other words search members' sites. Ordinary web addresses open in the person's own web browser.
+  `/sites/garden`, or a page of it such as `garden/about`. Other words search members' sites. Ordinary web addresses open in the person's own web browser.
 - Typed pages go to the running app's router (a `swarm:open` event), not a fresh load,
   so peers and meetings stay connected (`browserWindow.cjs`).
 
@@ -29,6 +29,15 @@ writes `offline-files.json` (`build/offlineFiles.ts`), a list of its files with 
 SHA-256. After each page load the app fetches that list and saves the release if it is
 newer. A copy counts only when every file matched. This matters: running an old build
 over newer data on the device could go wrong.
+
+## Sharing with the window closed
+
+**Keep sharing pinned sites when closed**, in the menu at the end of the toolbar, is off
+until chosen. With it, closing the last window hides it instead, and an icon by the clock
+opens it again or quits. Where the desktop has no such icons, starting Swarm Browser again
+brings the window back. The page is loaded afresh as it goes out of sight, which ends any
+call, so a closed window never leaves a microphone or camera on (`src/keepSharing.cjs`,
+`src/tray.cjs`).
 
 ## Safety
 

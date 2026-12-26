@@ -49,9 +49,30 @@ The app's learning engine shapes the list, which shows the ten best:
 
 The engine is only read. Neither searches nor members' pages teach it.
 
+## Pinning
+
+**Pin** in a site's menu asks this device to keep a site and give it to whoever asks, so it
+stays available while its author is away. A pinned page is fetched if it isn't here, follows
+the author's new versions and is never cleared to save room. SWARM asks the browser not to
+clear its storage either. Anything still missing is asked for again every ten minutes.
+
+- A device shares only while SWARM is open. In Swarm Browser on a computer, **Keep sharing
+  pinned sites when closed** in the menu keeps it running after the last window is closed
+  ([swarm-browser.md](swarm-browser.md#sharing-with-the-window-closed)).
+- An author can still take a pinned site down. The pin waits, and counts again if they put it back.
+- The author isn't told, and pins belong to the device, not the account.
+
+## Blocking
+
+**Block this site** and **Block all sites by** an author, in the same menu, make this device
+delete what it holds of them and refuse whatever peers send. So they are not shown, found,
+kept or passed on. An author is known by the id in the address, which can't be changed or
+copied. The list stays on the device, under **Blocked** on `/sites`, where a block can be
+lifted; the sites then come back from peers that have them. Other devices are not affected.
+
 ## What stays on the device
 
-Your own sites and sites you opened stay and can be read offline. Pages held only to pass
+Your own sites, sites you opened and sites you pinned stay and can be read offline. Pages held only to pass
 on share 40 MB, oldest out first. A device knows at most 2,000 live sites, 20 per
 author, and 4,000 removals, which new sites never push out. When a newer version is known but nobody online has it, the older page is shown and
 marked as a saved copy.
@@ -62,7 +83,6 @@ marked as a saved copy.
 - Publishing needs an account with an unlocked wallet. Guests can visit.
 - Closing an account takes its sites down. Merging an account does too: publish them again
   from the account you kept.
-- Blocking sites or authors is not built yet.
 
 ## Parts
 
@@ -71,5 +91,7 @@ marked as a saved copy.
 | Record, signature, address | `src/lib/sites/siteRecord.ts` |
 | Storage, publish, remove | `src/lib/sites/siteStore.ts` |
 | Peer sync, `loadSite` | `src/lib/sites/siteSync.ts` |
+| Pins | `pinSite`, `unpinSite` in `src/lib/sites/siteStore.ts` |
+| Blocks | `src/lib/sites/siteBlocks.ts` |
 | Search | `src/lib/sites/siteSearch.ts`, `src/components/sites/SiteSearch.tsx` |
 | Page at `/sites/:address` | `src/pages/SiteView.tsx` |

@@ -4,14 +4,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SwarmSite } from '@/lib/sites/siteStore';
 import type { LoadResult } from '@/lib/sites/siteSync';
 
-const store = vi.hoisted(() => ({ listeners: new Set<() => void>(), held: null as unknown, load: vi.fn() }));
+const store = vi.hoisted(() => ({ listeners: new Set<() => void>(), held: null as unknown, blocks: new Set<string>(), load: vi.fn() }));
 
 vi.mock('@/components/TopNavigationBar', () => ({ TopNavigationBar: () => null }));
 vi.mock('@/lib/auth', () => ({ getCurrentUser: () => ({ id: 'a'.repeat(16) }) }));
+vi.mock('@/lib/sites/siteBlocks', () => ({ blockOn: ({ authorId }: { authorId: string }) => (store.blocks.has(authorId) ? 'author' : null) }));
 vi.mock('@/lib/sites/siteSync', () => ({ loadSite: store.load }));
 vi.mock('@/lib/sites/siteStore', () => ({
   findSites: async () => (store.held ? [store.held] : []),
   getSite: async () => store.held,
+  isPinned: () => false,
+  unblock: (id: string) => { store.blocks.delete(id); for (const fn of [...store.listeners]) fn(); return { ok: true }; },
   subscribeSites: (fn: () => void) => { store.listeners.add(fn); return () => { store.listeners.delete(fn); }; },
 }));
 
@@ -31,7 +34,7 @@ const visit = (address: string) => render(
   </MemoryRouter>,
 );
 
-beforeEach(() => { store.listeners.clear(); store.held = null; store.load.mockReset(); });
+beforeEach(() => { store.listeners.clear(); store.held = null; store.blocks.clear(); store.load.mockReset(); });
 
 describe('SiteView', () => {
   it('opens by itself once the site turns up, even though opening it changes the store', async () => {
@@ -91,6 +94,22 @@ describe('SiteView', () => {
     store.load.mockResolvedValue({ status: 'ok', site: site(2), offline: false } satisfies LoadResult);
     await notify();
     expect(await screen.findByTitle('Garden 2')).toBeInTheDocument();
+  });
+
+  it('closes a site whose author is blocked while it is open, and opens it again once unblocked', async () => {
+    const author = 'b'.repeat(16);
+    store.held = site(1, author);
+    store.load.mockResolvedValue({ status: 'ok', site: site(1, author), offline: false } satisfies LoadResult);
+    visit(`garden~${author}`);
+    await screen.findByTitle('Garden 1');
+    store.held = null;
+    store.blocks.add(author);
+    await notify();
+    expect(await screen.findByRole('heading', { name: 'You blocked this author' })).toBeInTheDocument();
+    expect(screen.queryByTitle('Garden 1')).toBeNull();
+    store.held = site(1, author);
+    await act(async () => { screen.getByRole('button', { name: 'Unblock' }).click(); });
+    expect(await screen.findByTitle('Garden 1')).toBeInTheDocument();
   });
 
   it('asks which site a shared short name means', async () => {

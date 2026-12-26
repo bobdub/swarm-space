@@ -29,6 +29,7 @@ import {
   type SiteListing,
   type SwarmSite,
 } from './siteStore';
+import { blockOn, type SiteBlock } from './siteBlocks';
 import { parseSiteTarget, siteAddress, signedAtOf, type SiteHead } from './siteRecord';
 
 export const SITES_CHANNEL = networkScoped('sites');
@@ -43,6 +44,8 @@ const PART_WAIT_MS = 10_000;
 const FIND_WAIT_MS = 4_000;
 /** How long a visit waits for a newer page before showing the one held here. */
 const REFRESH_WAIT_MS = 6_000;
+/** How often pages still missing are asked for again, from peers that didn't have them before. */
+export const RETRY_MS = 10 * 60_000;
 
 /** The mark tells apart two versions signed in the same millisecond, on two devices of one author. */
 type Held = [address: string, signedAt: number, mark: string];
@@ -73,6 +76,8 @@ export type LoadResult =
   | { status: 'choose'; sites: SiteListing[] }
   /** Its author took it down. */
   | { status: 'removed' }
+  /** The reader blocked it, or everything by its author. */
+  | { status: 'blocked'; by: SiteBlock['kind'] }
   /** Nobody online holds it, and neither does this device. */
   | { status: 'missing' }
   | { status: 'invalid' };
@@ -280,6 +285,8 @@ export async function loadSite(input: string): Promise<LoadResult> {
   const target = parseSiteTarget(input);
   if (!target) return { status: 'invalid' };
   const full = target.authorId ? siteAddress({ name: target.name, authorId: target.authorId }) : null;
+  const by = target.authorId ? blockOn({ name: target.name, authorId: target.authorId }) : null;
+  if (by) return { status: 'blocked', by };
   let found = await findSites(input);
   if (!found.length && !(full && headOf(full)?.removed)) {
     await askAround(full ?? target.name, full);
@@ -308,7 +315,13 @@ export async function loadSite(input: string): Promise<LoadResult> {
 export function wireSiteSync(to: SiteMesh): () => void {
   if (mesh) return () => { /* the first caller lets go */ };
   mesh = to;
-  attachSiteGossip((head) => tellOthers(head));
+  const greet = (peerId: string) => void sayWhatIsHeld(peerId).catch((err) => console.warn('[sites] greeting failed', err));
+  attachSiteGossip((head) => tellOthers(head), () => {
+    without.clear();
+    to.getPeerIds().forEach(greet);
+    pump();
+  });
+  const retry = setInterval(() => { without.clear(); pump(); }, RETRY_MS);
   const stopMessages = to.onMessage(SITES_CHANNEL, (peerId, payload) => {
     void handle(peerId, payload).catch((err) => console.warn('[sites] message failed', err));
   });
@@ -326,11 +339,12 @@ export function wireSiteSync(to: SiteMesh): () => void {
       if (seen.has(peerId)) continue;
       seen.add(peerId);
       fresh = true;
-      void sayWhatIsHeld(peerId).catch((err) => console.warn('[sites] greeting failed', err));
+      greet(peerId);
     }
     if (fresh) pump();
   });
   return () => {
+    clearInterval(retry);
     stopMessages();
     stopPeers();
     mesh = null;

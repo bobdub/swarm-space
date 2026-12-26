@@ -1,15 +1,21 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ search: vi.fn(), listeners: new Set<() => void>() }));
+const mocks = vi.hoisted(() => ({ search: vi.fn(), unblock: vi.fn(() => ({ ok: true })), pinned: [] as unknown[], blocks: [] as unknown[], listeners: new Set<() => void>() }));
 vi.mock('@/components/TopNavigationBar', () => ({ TopNavigationBar: () => null }));
 vi.mock('@/components/hotbox/ActiveHotBoxShares', () => ({ ActiveHotBoxShares: () => null }));
+vi.mock('@/lib/auth', () => ({ getCurrentUser: () => null }));
+vi.mock('@/lib/sites/siteBlocks', () => ({ listBlocks: () => mocks.blocks }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
 vi.mock('@/lib/sites/siteSearch', () => ({ searchSites: mocks.search }));
 vi.mock('@/lib/sites/siteStore', () => ({
   listMySites: async () => [],
   listSites: async () => [],
+  listPinned: async () => mocks.pinned,
+  isPinned: () => false,
+  heldPage: () => undefined,
+  unblock: mocks.unblock,
   subscribeSites: (fn: () => void) => { mocks.listeners.add(fn); return () => { mocks.listeners.delete(fn); }; },
 }));
 
@@ -19,7 +25,7 @@ const Where = () => { const { pathname, search } = useLocation(); return <output
 const open = (at: string) => render(<MemoryRouter initialEntries={[at]}><Where /><Sites /></MemoryRouter>);
 const garden = { address: 'garden~a', name: 'garden', title: 'Garden', authorName: 'Alice', description: '<b>Roses</b>' };
 
-beforeEach(() => { mocks.search.mockReset(); mocks.listeners.clear(); });
+beforeEach(() => { mocks.search.mockReset(); mocks.listeners.clear(); mocks.pinned = []; mocks.blocks = []; });
 
 it('has the search first and Create New Page below it', async () => {
   open('/sites');
@@ -49,4 +55,15 @@ it('adds sites that arrive later to an open search', async () => {
   mocks.search.mockResolvedValue([garden]);
   act(() => { for (const fn of [...mocks.listeners]) fn(); });
   expect(await screen.findByRole('link', { name: /Garden/ })).toBeInTheDocument();
+});
+
+it('lists what is pinned and what is blocked, and lifts a block', async () => {
+  mocks.pinned = [{ ...garden, authorId: 'a', version: 1, updatedAt: 1, pinned: true }];
+  mocks.blocks = [{ kind: 'author', id: 'bbbb', label: 'Mallory', at: 1 }];
+  open('/sites');
+  const pinned = await screen.findByRole('region', { name: 'Pinned' });
+  expect(within(pinned).getByRole('link', { name: /Garden/ })).toHaveTextContent('Waiting for someone who has this page');
+  expect(within(screen.getByRole('region', { name: 'Blocked' })).getByText('All sites by Mallory')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Unblock Mallory' }));
+  expect(mocks.unblock).toHaveBeenCalledWith('bbbb');
 });

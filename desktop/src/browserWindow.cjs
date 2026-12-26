@@ -5,9 +5,12 @@ const path = require('node:path')
 const { app, BrowserWindow, WebContentsView, dialog, shell } = require('electron')
 const { APP_ORIGIN, isAppUrl, readAddress, showAddress } = require('./address.cjs')
 const { showContextMenu, showMainMenu } = require('./menus.cjs')
+const { staysOpen, stayedOpen } = require('./keepSharing.cjs')
+const { showTray, hideTray } = require('./tray.cjs')
 
 const TOOLBAR_HEIGHT = 44
 const NOTE_MS = 6000
+const REVIVE_MS = 30_000
 const BACKGROUND = '#14161c'
 
 const sizeFile = () => path.join(app.getPath('userData'), 'window.json')
@@ -33,6 +36,8 @@ class SwarmWindow {
     this.connection = connection
     this.note = ''
     this.fullscreen = false
+    /** Closed by the person, and about to go on out of sight. */
+    this.hiding = false
 
     const { width, height, maximized } = savedSize()
     this.window = new BrowserWindow({
@@ -76,6 +81,30 @@ class SwarmWindow {
   /** The window in front, if it is one of these. */
   static current() {
     return byFrame.get(BrowserWindow.getFocusedWindow()) ?? null
+  }
+
+  /**
+   * Goes on without a window. The page is loaded afresh first: that ends any call,
+   * so a closed window never leaves a microphone or camera on.
+   */
+  goOutOfSight() {
+    this.hiding = true
+    this.page.loadURL(`${APP_ORIGIN}/sites`).catch(() => { /* connection.watch falls back */ })
+  }
+
+  hide() {
+    if (!this.hiding || this.window.isDestroyed()) return
+    this.hiding = false
+    this.window.hide()
+    showTray(() => this.comeBack())
+  }
+
+  comeBack() {
+    this.hiding = false
+    if (this.window.isDestroyed()) return
+    if (this.window.isMinimized()) this.window.restore()
+    this.window.show()
+    this.window.focus()
   }
 
   layout() {
@@ -170,6 +199,8 @@ class SwarmWindow {
     for (const event of ['did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading', 'did-fail-load']) {
       page.on(event, () => this.tell())
     }
+    page.on('did-navigate', () => this.hide())
+    page.on('did-fail-load', (_event, code, _text, _url, isMainFrame) => { if (isMainFrame && code !== -3) this.hide() })
     page.on('page-title-updated', (_event, title) => {
       if (!window.isDestroyed()) window.setTitle(`${title} - Swarm Browser`)
     })
@@ -187,11 +218,18 @@ class SwarmWindow {
         defaultId: 1,
         cancelId: 1
       })
-      if (choice === 0) event.preventDefault()
+      if (choice === 0) return event.preventDefault()
+      this.hiding = false
+      stayedOpen()
     })
 
     page.on('render-process-gone', async (_event, { reason }) => {
-      if (reason === 'clean-exit' || window.isDestroyed() || !window.isVisible()) return
+      if (reason === 'clean-exit' || window.isDestroyed()) return
+      if (!window.isVisible()) {
+        // Nobody is there to ask, and pinned sites should stay available.
+        if (staysOpen()) setTimeout(() => { if (!page.isDestroyed()) this.reload() }, REVIVE_MS)
+        return
+      }
       const { response } = await dialog.showMessageBox(window, {
         type: 'error',
         message: 'This page stopped working.',
@@ -220,12 +258,16 @@ class SwarmWindow {
     window.on('close', (event) => {
       if (pageClosed) return
       event.preventDefault()
+      if (this.hiding) return
       const { width, height } = window.getNormalBounds()
       try {
         fs.writeFileSync(sizeFile(), JSON.stringify({ width, height, maximized: window.isMaximized() }))
       } catch { /* the size is a nicety */ }
-      page.close({ waitForBeforeUnload: true })
+      const last = BrowserWindow.getAllWindows().every((other) => other === window || !byFrame.has(other))
+      if (last && staysOpen()) this.goOutOfSight()
+      else page.close({ waitForBeforeUnload: true })
     })
+    window.on('show', hideTray)
     window.on('closed', () => {
       clearTimeout(this.noteTimer)
       // A view's page outlives a window that was destroyed outright.
@@ -234,9 +276,16 @@ class SwarmWindow {
   }
 }
 
+/** Shows the window in use, or the one that went on out of sight. */
+function showAnyWindow() {
+  const window = BrowserWindow.getAllWindows().find((each) => byFrame.has(each))
+  if (window) byFrame.get(window).comeBack()
+  return window ?? null
+}
+
 /** The Swarm Browser window that shows this page. */
 function windowOfPage(contents) {
   return byPage.get(contents) ?? null
 }
 
-module.exports = { SwarmWindow, windowOfPage }
+module.exports = { SwarmWindow, showAnyWindow, windowOfPage }

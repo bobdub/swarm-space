@@ -1,10 +1,23 @@
 'use strict'
 
 const { Menu, app, clipboard } = require('electron')
+const { keepsSharing, setKeepsSharing } = require('./keepSharing.cjs')
 
-/** Settings, the legal documents and the version. `open` takes a page of the app. */
+/** Settings, sharing, the legal documents and the version. `open` takes a page of the app. */
 const moreItems = (open) => [
   { label: 'Settings', click: () => open('/settings') },
+  {
+    id: 'keep-sharing',
+    label: 'Keep sharing pinned sites when closed',
+    type: 'checkbox',
+    checked: keepsSharing(),
+    click: ({ checked }) => {
+      setKeepsSharing(checked)
+      // The menu bar's own copy of this item is built once.
+      const item = Menu.getApplicationMenu()?.getMenuItemById('keep-sharing')
+      if (item) item.checked = checked
+    }
+  },
   { type: 'separator' },
   { label: 'Terms of Service', click: () => open('/terms') },
   { label: 'Security and privacy', click: () => open('/privacy') },
