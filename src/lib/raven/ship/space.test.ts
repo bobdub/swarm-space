@@ -173,6 +173,9 @@ function recoverSteepLanding(w: World) {
 }
 
 beforeEach(() => localStorage.clear());
+// This file is over a minute of unbroken calculation on a busy machine, and Vitest
+// fails the whole run ("Timeout calling onTaskUpdate") if it hears nothing for 60 s.
+afterEach(() => new Promise<void>((resolve) => { setTimeout(resolve, 0); }));
 afterEach(() => {
   vi.restoreAllMocks();
   offs.splice(0).forEach((f) => f());

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { confineToLounge, loungeCameraReach, LOUNGE, LOUNGE_FLOOR, loungeDeck, loungeHeight, STAIRS, stairHeight } from '@/lib/pub/pubLounge';
+import { ARCADE, ARCADE_CABINETS, ARCADE_DESK, arcadeSlot, arcadeTableId, DOORWAY } from '@/lib/pub/pubArcade';
 import { DECK_STEP_UP } from '@/lib/brain/sea/deckSupport';
 import { barTableForStool, isBarStoolTable, isLoungeSeat, loungeSeatTableId } from '@/lib/pub/barStools';
 import { EARTH_RADIUS, getEarthLocalSiteFrame } from '@/lib/brain/earth';
@@ -79,6 +80,37 @@ describe('the lounge upstairs', () => {
     expect(loungeCameraReach(you, behind, 0)).toBe(1);
   });
 
+  it('leads through the doorway into the arcade, and only through the doorway', () => {
+    const middle = (DOORWAY.south + DOORWAY.north) / 2;
+    const through = walk({ r: 1, f: middle, feet: LOUNGE_FLOOR }, -0.05, 0, 100);
+    expect(through).toMatchObject({ feet: LOUNGE_FLOOR });
+    expect(through.r).toBeLessThan(-3);
+    expect(walk(through, 0.05, 0, 100).r).toBeGreaterThan(1);
+    expect(walk({ r: -2, f: 5, feet: LOUNGE_FLOOR }, 0.05, 0, 100).r).toBeCloseTo(ARCADE.east - R);
+  });
+
+  it('lets you reach the front of every cabinet and the desk, and never walk through one', () => {
+    const middle = { r: -6, f: 0, feet: LOUNGE_FLOOR };
+    for (const spot of [...ARCADE_CABINETS, ARCADE_DESK]) {
+      const front = { r: spot.r - Math.sin(spot.yaw), f: spot.f + Math.cos(spot.yaw) };
+      expect(confineToLounge(front.r, front.f, LOUNGE_FLOOR, R)).toBeNull();
+      expect(confineToLounge(spot.r, spot.f, LOUNGE_FLOOR, R)).not.toBeNull();
+      const steps = Math.ceil(Math.hypot(front.r - middle.r, front.f - middle.f) / 0.05);
+      const there = walk(middle, (front.r - middle.r) / steps, (front.f - middle.f) / steps, steps);
+      expect(Math.hypot(there.r - front.r, there.f - front.f)).toBeLessThan(0.01);
+    }
+  });
+
+  it('lets the camera look back through the doorway', () => {
+    const middle = (DOORWAY.south + DOORWAY.north) / 2;
+    expect(loungeCameraReach({ r: -1, f: middle }, { r: 2, f: middle }, LOUNGE_FLOOR)).toBe(1);
+    expect(loungeCameraReach({ r: -1, f: 5 }, { r: 2, f: 5 }, LOUNGE_FLOOR)).toBeLessThan(0.5);
+  });
+
+  it('knows a cabinet from the desk and from everything else', () => {
+    expect([arcadeSlot(arcadeTableId(3)), arcadeSlot(arcadeTableId(null)), arcadeSlot('pub:bar:x'), arcadeSlot(null)]).toEqual([3, null, undefined, undefined]);
+  });
+
   it('sits where the pub is on the planet', () => {
     const deck = loungeDeck('t', 'swarm-shared-village', BAR_RIGHT_M, BAR_FORWARD_M);
     const { normal, right, forward } = getEarthLocalSiteFrame('swarm-shared-village');
@@ -88,8 +120,13 @@ describe('the lounge upstairs', () => {
       return v.map((x) => x / l) as [number, number, number];
     };
     const floor = deck.elevationAt(at(6, 3))!;
-    expect(deck.elevationAt(at(-6, 3))).toBeNull();
+    expect(deck.elevationAt(at(-6, 3))).toBeCloseTo(floor);
+    expect(deck.elevationAt(at(-13, 3))).toBeNull();
     expect(floor - deck.elevationAt(at(STAIRS.west + 0.1, MID))!).toBeCloseTo(LOUNGE_FLOOR - stairHeight(STAIRS.west)!);
+    // Back to the wall, the camera wants to be far outside it.
+    for (const [r, f, br, bf] of [[ARCADE.west + 1.6, -5, ARCADE.west - 5, -5], [LOUNGE.east - 1, 3, LOUNGE.east + 6, 3]]) {
+      expect(deck.cameraReach!(at(r, f), at(br, bf), floor)).toBeLessThan(0.3);
+    }
     const pushed = deck.confine!(at(11.7, 3), floor, R)!;
     const want = at(LOUNGE.east - R, 3);
     expect(Math.hypot(pushed[0] - want[0], pushed[1] - want[1], pushed[2] - want[2]) * EARTH_RADIUS).toBeLessThan(0.001);

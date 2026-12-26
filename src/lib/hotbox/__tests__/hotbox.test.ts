@@ -68,12 +68,12 @@ async function bot(invite: HotBoxInvite, peer = 'peer-bot'): Promise<HotBoxBot> 
   stops.push(() => made.stop());
   return made;
 }
-const reaches = (made: HotBoxBot, status: string) => vi.waitFor(() => expect(made.status).toBe(status), { timeout: 3000, interval: 5 });
+const reaches = (made: HotBoxBot, status: string) => vi.waitFor(() => expect(made.status).toBe(status), { interval: 5 });
 const asked = () => vi.waitFor(async () => {
   const share = (await listShares()).find((s) => s.request);
   expect(share).toBeTruthy();
   return share!;
-}, { timeout: 3000, interval: 5 });
+}, { interval: 5 });
 
 /** A bot that asked and was approved. */
 async function approved(duration = 60_000) {

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { computeUserId, genIdentityKeyPair } from "@/lib/crypto";
+import { settle } from "@/test/settle";
 import { signerFromKeys } from "../blockHeader";
 import { endorsementSignerFromKeys } from "../endorsements";
 import { planCatchup } from "../chainCatchup";
@@ -57,8 +58,6 @@ class Net {
     for (const [id, h] of this.peerHandlers) h([...this.handlers.keys()].filter((p) => p !== id));
   }
 }
-
-const settle = async () => { for (let i = 0; i < 60; i++) await new Promise((r) => setTimeout(r, 2)); };
 
 interface Node { signers: CellSigners; chains: CellChains; session: CellSession }
 const sessions: CellSession[] = [];

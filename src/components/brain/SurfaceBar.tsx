@@ -22,8 +22,10 @@ import { useFrame } from '@react-three/fiber';
 import { BarMirror } from '@/components/brain/BarMirror';
 import { LoungePresenceProbe, PubScreen, SCREEN_H, SCREEN_W } from '@/components/brain/PubScreen';
 import { PubLounge } from '@/components/brain/PubLounge';
+import { PubArcade } from '@/components/brain/PubArcade';
+import { ARCADE_CABINETS, ARCADE_DESK, ARCADE_TAG, arcadeTableId, type ArcadeSpot } from '@/lib/pub/pubArcade';
 import { registerDeckSurface } from '@/lib/brain/sea/deckSupport';
-import { LOUNGE, LOUNGE_FLOOR, LOUNGE_SEATS, LOUNGE_WALL_H, loungeDeck, SCREEN_F, SEAT_H, STAIRS, stairHeight } from '@/lib/pub/pubLounge';
+import { LOUNGE_FLOOR, LOUNGE_SEATS, LOUNGE_WALL_H, loungeDeck, SCREEN_F, SEAT_H, STAIRS, stairHeight } from '@/lib/pub/pubLounge';
 import { MIRROR_RIGHTS, MIRROR_UP, type BarRoomLayout, type V3 } from '@/lib/brain/barMirror';
 
 /**
@@ -230,6 +232,18 @@ export const SurfaceBar = memo(function SurfaceBar({
     });
     return () => cleanups.forEach((fn) => fn());
   }, [loungeSeats, id]);
+
+  // The arcade's cabinets and its desk: one block each, for walking up to.
+  const arcadeSpots = useMemo(() => [...ARCADE_CABINETS, ARCADE_DESK].map((spot: ArcadeSpot, i) => {
+    const slot = i < ARCADE_CABINETS.length ? i : null;
+    const blockId = `${id}:arcade-${slot ?? 'desk'}:${anchorPeerId}`;
+    return { spot, slot, blockId, bodyId: `pub-arcade:${blockId}` };
+  }), [id, anchorPeerId]);
+  useEffect(() => {
+    const cleanups = arcadeSpots.map(({ slot, bodyId }) =>
+      registerPubAnchor({ key: bodyId, tag: ARCADE_TAG, bodyId, tableId: arcadeTableId(slot) }));
+    return () => cleanups.forEach((fn) => fn());
+  }, [arcadeSpots]);
 
   // The lounge floor, its stairs and walls are ground you can walk on.
   useEffect(
@@ -501,6 +515,19 @@ export const SurfaceBar = memo(function SurfaceBar({
         meta: {},
       });
     }
+    for (const { spot, blockId } of arcadeSpots) {
+      engine.placeBlock({
+        id: blockId,
+        kind: 'pub-arcade',
+        anchorPeerId,
+        rightOffset: rightOffset + spot.r,
+        forwardOffset: forwardOffset + spot.f,
+        upOffset: LOUNGE_FLOOR + 1,
+        mass: 6,
+        basin: 0,
+        meta: { solidRadius: 0 }, // solid through `loungeDeck`
+      });
+    }
     for (const m of mirrors) {
       engine.placeBlock({
         id: m.blockId,
@@ -526,9 +553,10 @@ export const SurfaceBar = memo(function SurfaceBar({
       engine.removeBlock(starsBlockId, 'bar-stars');
       engine.removeBlock(screenBlockId, 'pub-screen');
       for (const seat of loungeSeats) engine.removeBlock(seat.blockId, 'pub-sofa');
+      for (const { blockId } of arcadeSpots) engine.removeBlock(blockId, 'pub-arcade');
       for (const m of mirrors) engine.removeBlock(m.blockId, 'bar-mirror');
     };
-  }, [blocks, anchorPeerId, rightOffset, forwardOffset, roofBlockId, furniture, counterColliders, signBlockId, outSignBlockId, donorBlockId, clockBlockId, starsBlockId, screenBlockId, loungeSeats, mirrors]);
+  }, [blocks, anchorPeerId, rightOffset, forwardOffset, roofBlockId, furniture, counterColliders, signBlockId, outSignBlockId, donorBlockId, clockBlockId, starsBlockId, screenBlockId, loungeSeats, arcadeSpots, mirrors]);
 
   return (
     <>
@@ -563,6 +591,7 @@ export const SurfaceBar = memo(function SurfaceBar({
             ))}
             <group position={[0, -(WALL_H + 0.15), 0]}>
               <PubLounge />
+              <PubArcade />
               {/* Drawn in the wall's own frame, not its block's, whose up leans
                   with the planet and would sink the top into the wall. */}
               <group position={[-SCREEN_RIGHT, SCREEN_UP, SCREEN_F]} rotation={[0, SCREEN_YAW, 0]}>
@@ -760,9 +789,8 @@ function IndoorsProbe() {
     local.copy(camera.position);
     ref.current.worldToLocal(local);
     const inBar = Math.abs(local.x) < HALF_W + WALL_T && Math.abs(local.z) < HALF_D + WALL_T;
-    // The lounge covers the east half (−x here), one storey up.
-    const inLounge = -local.x > LOUNGE.west && local.y < LOUNGE_WALL_H + 0.15;
-    setIndoors(inBar && (local.y < 0 || inLounge));
+    // The lounge and the arcade cover the whole bar, one storey up.
+    setIndoors(inBar && local.y < LOUNGE_WALL_H + 0.15);
   });
   useEffect(() => () => setIndoors(false), []);
   return <group ref={ref} />;

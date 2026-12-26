@@ -88,6 +88,14 @@ scheduleIdle(() => {
     .catch((err) => console.warn('[main] hosted pages failed', err));
 });
 
+// ── The arcade — give the member's games to whoever may have a copy, and pass
+// free ones on, whatever page is open.
+scheduleIdle(() => {
+  import('./lib/arcade/arcadeMesh')
+    .then((m) => m.attachArcadeToMesh())
+    .catch((err) => console.warn('[main] arcade failed', err));
+});
+
 // ── Deployed coins: Share my Chain offers from peers, and the deployer's
 // "Start Mining my coin" session (follows its switch on Wallet > Chain).
 scheduleIdle(() => {

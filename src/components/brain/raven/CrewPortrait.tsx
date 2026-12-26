@@ -13,6 +13,8 @@ export interface CrewPortraitProps {
   who: string
   /** Picks a stable clip, e.g. the goal id. */
   clipKey?: string
+  /** Always this one of the character's clips, by position in portraits.ts. */
+  clip?: number
   /** Player's motion setting. Reduced-motion systems always get the still. */
   motion?: boolean
   /** Edge length in rem. */
@@ -20,17 +22,18 @@ export interface CrewPortraitProps {
   className?: string
 }
 
-export function CrewPortrait({ who, clipKey, motion = true, size = 4, className }: CrewPortraitProps) {
+export function CrewPortrait({ who, clipKey, clip, motion = true, size = 4, className }: CrewPortraitProps) {
   const portrait = portraitFor(who)
   const reduced = usePrefersReducedMotion()
   const [failed, setFailed] = useState(false)
   if (!portrait || failed) return null
-  return <PortraitMedia portrait={portrait} clipKey={clipKey ?? who} animate={motion && !reduced} size={size} className={className} onError={() => setFailed(true)} />
+  return <PortraitMedia portrait={portrait} clipKey={clipKey ?? who} clip={clip} animate={motion && !reduced} size={size} className={className} onError={() => setFailed(true)} />
 }
 
 function PortraitMedia({
   portrait,
   clipKey,
+  clip,
   animate,
   size,
   className,
@@ -38,12 +41,13 @@ function PortraitMedia({
 }: {
   portrait: Portrait
   clipKey: string
+  clip?: number
   animate: boolean
   size: number
   className?: string
   onError: () => void
 }) {
-  const c = clipFor(portrait, clipKey)
+  const c = (clip === undefined ? undefined : portrait.clips[clip]) ?? clipFor(portrait, clipKey)
   const style: CSSProperties = {
     display: "block",
     width: `${size}rem`,

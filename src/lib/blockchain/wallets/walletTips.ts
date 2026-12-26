@@ -135,6 +135,8 @@ export async function sendWalletTip(params: {
   weight?: TipWeight;
   /** Pays for a land listing (its id): the signed payment completes the sale (`world/landSales.ts`). */
   landSale?: string;
+  /** Pays for a copy of a game (its address): the author's device gives the copy to whoever signed this (`arcade/arcadeSales.ts`). */
+  gameSale?: string;
   /** Locks the tokens in a hold (`tokenHolds/`): goes to this account, whatever `recipient` says. */
   hold?: { id: string; ref: string };
 }): Promise<SwarmTransaction | null> {
@@ -180,6 +182,7 @@ export async function sendWalletTip(params: {
         ...(creatorSettlement ?? {}),
         intent: params.intent ?? "tip", message: message ?? null,
         ...(params.landSale ? { landSale: params.landSale } : {}),
+        ...(params.gameSale ? { gameSale: params.gameSale } : {}),
         ...(params.hold ? { holdStep: "lock", holdRef: params.hold.ref } : {}),
         ...(weight ? { tipFormat: TIP_FORMAT_VERSION, weight } : {}),
         fromAddress: await nativeWalletAddress(user.id), toAddress: await nativeWalletAddress(recipient.id) },

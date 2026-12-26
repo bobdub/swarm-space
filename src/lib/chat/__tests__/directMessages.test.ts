@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { settle } from '@/test/settle';
 import {
   DM_CHANNEL,
   DirectMessenger,
@@ -68,10 +69,6 @@ export function hub(ids: string[]) {
   return { mesh: (id: string) => meshes.get(id)!, down };
 }
 
-export async function settle(ms = 30): Promise<void> {
-  await new Promise((r) => setTimeout(r, ms));
-}
-
 describe('direct messages', () => {
   it('conversation ids match on both sides', () => {
     expect(conversationIdFor('alice', 'bob')).toBe(conversationIdFor('bob', 'alice'));
@@ -125,9 +122,10 @@ describe('direct messages', () => {
 
   it('drops a tampered line instead of storing it', async () => {
     let tamper = false;
+    let tries = 0;
     const { a, b } = linkedMeshes((_from, p) => {
       const w = p as Record<string, unknown>;
-      if (tamper && w.kind === 'msg') return { ...w, ts: (w.ts as number) + 1 };
+      if (tamper && w.kind === 'msg') { tries++; return { ...w, ts: (w.ts as number) + 1 }; }
       return p;
     });
     const storeB = memoryStore();
@@ -141,6 +139,8 @@ describe('direct messages', () => {
     await alice.send('peer-b', 'secret');
     await settle();
     expect(storeB.rows.size).toBe(0);
+    // Sent once more after a fresh handshake, then left alone: it once went round forever.
+    expect(tries).toBe(2);
   });
 
   it('re-keys and re-sends after the receiver restarts', async () => {
@@ -159,7 +159,7 @@ describe('direct messages', () => {
     bob.start();
 
     await alice.send('peer-b', 'after reload');
-    await settle(60);
+    await settle();
     expect((await bob.history(conversationIdFor('alice', 'bob'))).map((r) => r.text)).toEqual(['after reload']);
   });
   it('never re-sends earlier lines to another link claiming the same user', async () => {
@@ -181,7 +181,7 @@ describe('direct messages', () => {
 
     // Another link says hello as "bob".
     await mallory.connect('peer-a');
-    await settle(60);
+    await settle();
     expect(malloryStore.rows.size).toBe(0);
   });
 
@@ -201,7 +201,7 @@ describe('direct messages', () => {
 
     net.down.delete('peer-b');
     await alice.refresh('peer-b');
-    await settle(60);
+    await settle();
     expect((await storeA.get(line!.id))?.status).toBe('delivered');
     expect((await bob.history(conversationIdFor('alice', 'bob'))).map((r) => r.text)).toEqual(['while offline']);
   });
@@ -356,7 +356,7 @@ describe('direct message identity over time', () => {
     expect((await alice.connect('peer-b'))?.verified).toBe(false);
     bobSigner = b; // Bob unlocks
     await bob.refresh('peer-a');
-    await settle(80);
+    await settle();
     expect(alice.getSession('peer-b')?.verified).toBe(true);
     expect(alice.getSession('peer-b')?.discriminator).toBe(b.discriminator);
   });
@@ -376,7 +376,7 @@ describe('direct message identity over time', () => {
     await alice.connect('peer-b'); // the real Bob proves and pins his namespace
     await settle();
     await impostor.refresh('peer-a');
-    await settle(80);
+    await settle();
     expect(alice.getSession('peer-x')).toBeUndefined();
   });
 });
@@ -408,7 +408,7 @@ describe('manual wallet lock', () => {
 
     bobLocked = false;
     await bob.resume();
-    await settle(80);
+    await settle();
     expect((await bob.history(conversationIdFor('alice', 'bob'))).map((r) => r.text)).toEqual(['are you there?']);
     expect((await storeA.get(line!.id))?.status).toBe('delivered');
   });
@@ -439,7 +439,7 @@ describe('manual wallet lock after a reload', () => {
 
     bobLocked = false;
     await bob.resume();
-    await settle(80);
+    await settle();
     expect((await bob.history(conversationIdFor('alice', 'bob'))).map((r) => r.text)).toEqual(['sent while you were locked']);
     expect((await storeA.get(line!.id))?.status).toBe('delivered');
   });

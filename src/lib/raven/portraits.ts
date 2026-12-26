@@ -11,6 +11,8 @@
  * not by name, so reassigning a portrait is a one-line change here.
  */
 
+import { asset } from "./asset"
+
 export interface PortraitClip {
   /** Silent looping clip, H.264 MP4, 640×360. Characters drawn from the art pack have stills only. */
   video?: string
@@ -34,7 +36,7 @@ export interface CrewPortrait {
   clips: PortraitClip[]
 }
 
-const BASE = "/raven/"
+const BASE = asset("raven/")
 
 const clip = (look: string, n: number, focus = "50% 30%"): PortraitClip => ({
   video: `${BASE}crew/${look}/${n}.mp4`,
@@ -54,28 +56,28 @@ export const PORTRAITS: readonly CrewPortrait[] = [
     name: "Captain Otto",
     names: ["Captain Otto", "Otto"],
     alt: "Captain Otto, a white-bearded elder in a red robe, on the bridge of The Raven.",
-    clips: [clip("elder", 1, "40% 25%"), clip("elder", 2, "45% 25%"), clip("elder", 3, "50% 25%")],
+    clips: [clip("elder", 1, "40% 25%"), clip("elder", 2, "45% 25%"), clip("elder", 3, "50% 25%"), still("elder", 4, "50% 25%")],
   },
   {
     id: "mike",
     name: "Mike",
     names: ["Mike"],
     alt: "Mike, a dragon with glowing orange scales, at the ship’s console.",
-    clips: [clip("dragon", 2, "35% 25%"), clip("dragon", 1, "70% 20%"), clip("dragon", 3, "55% 25%"), clip("dragon", 4, "50% 20%")],
+    clips: [clip("dragon", 2, "35% 25%"), clip("dragon", 1, "70% 20%"), clip("dragon", 3, "55% 25%"), clip("dragon", 4, "50% 20%"), still("dragon", 5, "38% 25%")],
   },
   {
     id: "bob",
     name: "Bob the Green Cat",
     names: ["Bob the Green Cat", "Bob"],
     alt: "Bob the Green Cat, a large fluffy green cat, aboard The Raven.",
-    clips: [clip("green-cat", 2, "45% 35%"), clip("green-cat", 3, "45% 35%"), clip("green-cat", 1, "40% 40%")],
+    clips: [clip("green-cat", 2, "45% 35%"), clip("green-cat", 3, "45% 35%"), clip("green-cat", 1, "40% 40%"), still("green-cat", 4, "50% 35%")],
   },
   {
     id: "roger",
     name: "Roger",
     names: ["Roger"],
     alt: "Roger, the voice of The Raven, in his bronze mechanical body at the helm.",
-    clips: [still("roger", 1, "50% 30%"), still("roger", 2, "40% 30%")],
+    clips: [still("roger", 1, "50% 30%"), still("roger", 2, "40% 30%"), still("roger", 3, "40% 30%")],
   },
   {
     id: "robert",
@@ -103,7 +105,7 @@ export const PORTRAITS: readonly CrewPortrait[] = [
     name: "Death",
     names: ["Death"],
     alt: "Death, a dark-haired man in a hoodie and apron, on the bridge of The Raven.",
-    clips: [still("death", 1, "35% 25%")],
+    clips: [still("death", 1, "35% 25%"), still("death", 2, "38% 25%")],
   },
   {
     id: "botty",
@@ -117,7 +119,7 @@ export const PORTRAITS: readonly CrewPortrait[] = [
     name: "Storyella",
     names: ["Storyella"],
     alt: "Storyella the Fairy, with amber-glass wings, aboard The Raven.",
-    clips: [still("storyella", 1, "45% 25%")],
+    clips: [still("storyella", 1, "45% 25%"), still("storyella", 2, "42% 25%")],
   },
 ]
 
