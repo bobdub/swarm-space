@@ -329,7 +329,7 @@ Not yet: the tavern chapter's story (the floorboard and its clues) is still told
 
 ## Where the code comes from
 
-The voyage's rules, story and characters are developed in [`bobdub/the-raven`](https://github.com/bobdub/the-raven).
+The voyage's rules, story and characters came from [`bobdub/the-raven`](https://github.com/bobdub/the-raven), which is now a separate self-care app. Nothing more comes across without bobdub's answer (see the checkpoint in `AGENTS.md`).
 The ship log is Swarm Space's own (`ShipLogPanel.tsx`): the imported `RavenPanel.tsx` and its hand-ticked goals are still
 copied, for the sync to work, but no longer shown.
 The last imported source commit and exact shared paths are in `scripts/raven-sync.manifest.json`.
