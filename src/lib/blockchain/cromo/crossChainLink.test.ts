@@ -160,16 +160,63 @@ describe('cross-chain origin', () => {
     expect(cy.origin('ACME')?.block.hash).toBe(first.hash);
   });
 
-  it('passes the origin on within a chain, to be kept once the two chains meet', async () => {
+  // Devices on one chain share this test's storage, so it is cleared before one of them hears from another.
+  it('keeps an origin heard within its own chain once the two chains meet', async () => {
     const [ann, bo, cy, di] = [await device('ann', swarm), await device('bo', acme), await device('cy', swarm), await device('di', acme)];
     await net.connect(ann, bo);
     const first = await ann.mine();
-    await net.connect(ann, cy);
+    const origins = [ann.origin('ACME')];
     localStorage.clear();
+    await net.connect(ann, cy);
+    net.deliver('ann', 'cy', { kind: 'origins', origins });
+    await net.quiet();
     expect(cy.origin('ACME')).toBeNull();
     await net.connect(cy, di);
     expect(cy.origin('ACME')?.block.hash).toBe(first.hash);
     expect(di.origin('SWARM')?.block.hash).toBe(first.hash);
+  });
+
+  it('uses an origin heard from its own chain on a link that is already open', async () => {
+    const [ann, bo, cy, di] = [await device('ann', swarm), await device('bo', acme), await device('cy', swarm), await device('di', acme)];
+    await net.connect(ann, bo);
+    const first = await ann.mine();
+    const origins = [ann.origin('ACME')];
+    localStorage.clear();
+    await net.connect(cy, di);
+    await net.connect(ann, cy);
+    expect(cy.origin('ACME')).toBeNull();
+    net.deliver('ann', 'cy', { kind: 'origins', origins });
+    await net.quiet();
+    await cy.mine();
+    expect(cy.origin('ACME')?.block.hash).toBe(first.hash);
+    expect(di.origin('SWARM')?.block.hash).toBe(first.hash);
+  });
+
+  it('tells connected peers on its own chain as soon as an origin is settled', async () => {
+    const [ann, bo, cy] = [await device('ann', swarm), await device('bo', acme), await device('cy', swarm)];
+    await net.connect(ann, cy);
+    await net.connect(ann, bo);
+    const first = await bo.mine();
+    const told = net.log.filter(({ from, to, message }) => from === 'ann' && to === 'cy' && message.kind === 'origins');
+    expect(told.map(({ message }) => (message.origins as Array<{ block: SwarmBlock }>)[0].block.hash)).toEqual([first.hash]);
+  });
+
+  it('passes an origin along its own chain through a peer that never met the other one', async () => {
+    const [ann, bo, cy, dee, eve] = [await device('ann', swarm), await device('bo', acme), await device('cy', swarm), await device('dee', swarm), await device('eve', swarm)];
+    await net.connect(ann, bo);
+    const first = await ann.mine();
+    const origins = [ann.origin('ACME')];
+    localStorage.clear();
+    await net.connect(ann, cy);
+    await net.connect(cy, dee);
+    net.deliver('ann', 'cy', { kind: 'origins', origins });
+    await net.quiet();
+    await net.connect(cy, eve);
+    const told = (from: string, to: string) => net.log.filter((sent) => sent.from === from && sent.to === to && sent.message.kind === 'origins')
+      .map(({ message }) => (message.origins as Array<{ block: SwarmBlock }>)[0].block.hash);
+    expect(told('cy', 'dee')).toEqual([first.hash]);
+    expect(told('cy', 'eve')).toEqual([first.hash]);
+    expect(told('cy', 'ann')).toEqual([]);
   });
 
   it('links a chain to SWARM only', async () => {
