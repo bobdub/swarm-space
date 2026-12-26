@@ -17,13 +17,14 @@ vi.mock('@/lib/store', () => ({
 
 import { conversationIdFor, createIndexedDbDirectMessageStore, DirectMessenger, type DirectMessageRecord } from '@/lib/chat/directMessages';
 import { MESSAGE_CHANNEL, MessageMirror } from '../messageMirror';
+import { heldMessages, thisDevice, WaitingMessages } from '../waitingMessages';
 
 const WITH_ANN = conversationIdFor('ann', 'bob');
 let now = 0;
 let sent: { from: string; to: string; payload: unknown }[] = [];
 let devices: Map<string, Device>;
 /** `proven` is the account a device proved to others; a stranger proves another. */
-interface Device { browser: Browser; proven: string; online: boolean; locked: boolean; messenger: DirectMessenger; mirror: MessageMirror; heard: string[] }
+interface Device { browser: Browser; proven: string; online: boolean; locked: boolean; messenger: DirectMessenger; mirror: MessageMirror; waiting: WaitingMessages; heard: string[] }
 
 const newBrowser = (): Browser => ({ tables: new Map(), keys: new Map() });
 const newKey = () => crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
@@ -46,7 +47,9 @@ async function device(id: string, account = 'bob', browser = newBrowser()): Prom
   const store = createIndexedDbDirectMessageStore(async () => (d.locked ? null : key), account);
   d.messenger = new DirectMessenger(mesh, store, { userId: account, displayName: account, isLocked: () => d.locked });
   d.messenger.subscribe((e) => d.heard.push(e.type));
-  d.mirror = new MessageMirror(mesh, () => account, () => d.messenger, () => now);
+  // The notes meet in this process' one localStorage, as the account's records would.
+  d.waiting = new WaitingMessages(() => id, () => id);
+  d.mirror = new MessageMirror(mesh, () => account, () => d.messenger, () => now, d.waiting);
   devices.set(id, d);
   return d;
 }
@@ -77,7 +80,7 @@ const write = (d: Device, ...lines: DirectMessageRecord[]) => on(d, async () => 
 const read = (d: Device, id: string) => on(d, () => storeOf(d).get(id));
 const texts = async (d: Device, conversation = WITH_ANN) => (await on(d, () => d.messenger.history(conversation))).map((r) => r.text);
 
-beforeEach(() => { devices = new Map(); sent = []; now = 0; });
+beforeEach(() => { devices = new Map(); sent = []; now = 0; localStorage.clear(); heldMessages.forget(); });
 
 describe('direct messages on two devices of one account', () => {
   it('gives each what the other sent and received, sealed under its own key, and settles', async () => {
@@ -244,5 +247,61 @@ describe('direct messages on two devices of one account', () => {
     // Nor another line under an id already held.
     await on(phone, () => phone.messenger.takeOver([{ ...good, with: 'kim', text: 'other' }, { ...good, mine: true, text: 'other' }]));
     expect(await texts(phone)).toEqual(['hi']);
+  });
+});
+
+describe('messages waiting on another device', () => {
+  it('are told of by name, without a word of them leaving, until both have met', async () => {
+    const [phone, laptop] = [await device('phone'), await device('laptop')];
+    await write(phone, line('old', 'read long ago'));
+    await run();
+    expect([phone.waiting.now(), laptop.waiting.now()]).toEqual([[], []]);
+    phone.online = false;
+    const fresh = line('new', 'a secret');
+    await write(phone, fresh);
+    (phone.messenger as unknown as { emit(e: unknown): void }).emit({ type: 'message', record: fresh });
+    await run();
+    expect([phone.waiting.now(), laptop.waiting.now()]).toEqual([[], ['phone']]);
+    expect(JSON.stringify({ ...localStorage })).not.toMatch(/secret|ann/);
+    phone.online = true;
+    await run();
+    expect(laptop.waiting.now()).toEqual([]);
+    expect(await texts(laptop)).toContain('a secret');
+  });
+
+  it('stay hidden once hidden, and later ones are told of again', async () => {
+    const [phone, laptop] = [await device('phone'), await device('laptop')];
+    phone.online = false;
+    const arrive = async (id: string) => {
+      const record = line(id, id);
+      await write(phone, record);
+      (phone.messenger as unknown as { emit(e: unknown): void }).emit({ type: 'message', record });
+      await run();
+    };
+    await arrive('m1');
+    expect(laptop.waiting.now()).toEqual(['phone']);
+    laptop.waiting.dismiss('bob');
+    await run();
+    expect(laptop.waiting.now()).toEqual([]);
+    await arrive('m2');
+    expect(laptop.waiting.now()).toEqual(['phone']);
+  });
+
+  it('are not told of while devices that are connected are still swapping them, nor on a device gone for a month', async () => {
+    const waiting = new WaitingMessages(() => 'laptop', () => 'laptop');
+    heldMessages.take('bob', { phone: { on: 'phone', at: 1, ids: [['m1', 1_000]] } });
+    waiting.look('bob', () => false, 2_000);
+    waiting.look('bob', () => false, 10_000);
+    expect(waiting.now()).toEqual([]);
+    waiting.look('bob', () => false, 18_000);
+    expect(waiting.now()).toEqual(['phone']);
+    waiting.look('bob', () => false, 29 * 24 * 60 * 60 * 1000);
+    expect(waiting.now()).toEqual([]);
+  });
+
+  it('are found by the name of the browser and the kind of device', () => {
+    expect(thisDevice('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36 Edg/140.0')).toBe('Edge on your computer');
+    expect(thisDevice('Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Mobile Safari/537.36')).toBe('Chrome on your phone');
+    expect(thisDevice('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1')).toBe('Safari on your phone');
   });
 });

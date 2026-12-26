@@ -141,7 +141,7 @@ Some choices stay with each device: microphone and speakers, sounds, blocked sit
 
 What you paid for once is yours everywhere: an unlocked post, an engraved cold-wallet key and your own chain are read from your entries on the shared ledger, so your other device doesn't charge you again once those entries are in a block it has.
 
-Your direct messages follow you too: what you sent and received, and what you have read. They only go straight from one of your devices to another, so both have to be open and connected, with your wallet unlocked. Nobody else carries them for you. As before, a conversation shows in Chat while the other person is connected.
+Your direct messages follow you too: what you sent and received, and what you have read. They only go straight from one of your devices to another, so both have to be open and connected, with your wallet unlocked. Nobody else carries them for you. When messages are waiting on another device, Global Chat tells you which one, so you know to open both. That hint travels sealed like the rest of your account and holds no words and no names. As before, a conversation shows in Chat while the other person is connected.
 
 **The same on every screen**: while two of your devices are connected, the one you touched last leads. The other opens the page you open, and in the Brain it walks, looks and changes view with you. Touch the other device and it leads instead. Sign-in, invites, calls and a site you are editing stay on the device where you opened them, and a page where you are writing something is not taken away. Turn this off for one device under **Settings → Account → Mirror my other devices**.
 

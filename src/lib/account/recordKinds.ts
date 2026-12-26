@@ -48,6 +48,7 @@ import { honeyTaken } from '@/lib/world/honeyStore';
 import { pendingBuildsOf, takePendingBuild, type PendingBuild } from '@/lib/world/pendingBuildsStore';
 import type { AccountKept } from './accountKept';
 import { ACCOUNT_RECORDS_EVENT } from './recordEvents';
+import { heldMessages } from './waitingMessages';
 import { acceptSharedHolding, isSharedHolding, joinHoldings, sharedHoldings, type SharedHolding } from './tokenAccount';
 import { listFavoritesOf, setFavoriteOf } from '@/lib/p2p/contentLifecycle';
 import type { AchievementProgressRecord, Milestone, Task } from '@/types';
@@ -612,6 +613,7 @@ export const RECORD_KINDS: RecordKind[] = [
   takenKind('honey-taken', honeyTaken),
   takenKind('wild-taken', wildTaken),
   takenKind('evolved-taken', evolvedTakes),
+  takenKind('messages-held', heldMessages),
   deeds,
   pendingBuilds,
 ];
