@@ -104,6 +104,8 @@ jobs:
 
       - name: Start a phone
         run: |
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          PATH="$ANDROID_HOME/platform-tools:$PATH"
           image="system-images;android-35;google_apis;x86_64"
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$sdk/sdkmanager" --install "$image" emulator platform-tools > /dev/null || true
@@ -118,7 +120,11 @@ jobs:
       - name: Test on the phone
         working-directory: mobile/android
         timeout-minutes: 20
-        run: ./gradlew --no-daemon connectedDebugAndroidTest
+        run: |
+          ./gradlew --no-daemon connectedDebugAndroidTest || {
+            find app/build/outputs/androidTest-results -name '*.xml' -exec cat {} + | head -c 60000
+            exit 1
+          }
 
       # The very file people download, on the live site.
       - name: Install and start the release
