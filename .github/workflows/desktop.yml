@@ -95,7 +95,7 @@ jobs:
         timeout-minutes: 10
         shell: pwsh
         run: |
-          $app = Join-Path $env:LOCALAPPDATA 'Programs\swarm-browser'
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\Swarm Browser'
           $data = Join-Path $env:APPDATA 'Swarm Browser'
           $p = Start-Process -FilePath (Resolve-Path 'dist/Swarm-Browser-Setup.exe') -ArgumentList '/S' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Installer exit code: $($p.ExitCode)" }
