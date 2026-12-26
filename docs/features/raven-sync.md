@@ -27,7 +27,7 @@ Before a draft graduates to review, run `node --test scripts/__tests__/raven-syn
 
 ## Automatic proposals, not automatic releases
 
-The **Raven sync proposal** workflow checks the current public upstream main each day or on manual dispatch. It reads a chosen immutable SHA, uses no upstream credential, runs only the sync safeguard tests (not code downloaded from upstream), and produces a reviewable binary patch artifact on clean changes. A new path or conflict fails the run and needs maintainer review. It never moves main.
+The **Raven sync proposal** workflow checks the current public upstream main each day or on manual dispatch. It reads a chosen immutable SHA, uses no upstream credential, runs only the sync safeguard tests (not code downloaded from upstream), and produces a reviewable binary patch artifact on clean changes. A new path or conflict copies nothing: the run passes with a warning and lists in its summary what needs maintainer review (the script exits with 3). Any other fault still fails the run. It never moves main.
 
 After the workflow has been reviewed and merged through normal review, a repository owner may opt into automatic **draft** PRs:
 

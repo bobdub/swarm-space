@@ -10,9 +10,8 @@ import {
   type MergeExecutor,
   type MergePeerIdentity,
 } from "../mergeProtocol";
+import { settle } from "@/test/settle";
 import type { MergeAccountSummary, MergeUnionBundle } from "@/lib/blockchain/accountMerge";
-
-const flush = async () => { for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 0)); };
 
 function summary(id: string, name: string, extra: Partial<MergeAccountSummary> = {}): MergeAccountSummary {
   return { userId: id, username: name, discriminator: null, createdAt: "2026-11-12T00:00:00.000Z", swarm: 0, credits: 0, mintme: 0, posts: 0, contacts: 0, coldAddress: null, ...extra };
@@ -99,7 +98,7 @@ describe("merge handshake", () => {
     const { a, b, log } = pair();
     const listener = vi.fn();
     a.initiate("peer-b");
-    await flush();
+    await settle();
     const code = a.snapshot().session!.code!;
     expect(a.snapshot().session!.phase).toBe("offering");
     // B only stores it; a panel that subscribes later still finds it.
@@ -112,7 +111,7 @@ describe("merge handshake", () => {
 
     b.accept(offers[0].sessionId);
     await b.submitCode(code);
-    await flush();
+    await settle();
     expect(a.snapshot().session!.phase).toBe("paired");
     expect(b.snapshot().session!.phase).toBe("paired");
     expect(a.snapshot().session!.code).toBeNull();
@@ -123,35 +122,35 @@ describe("merge handshake", () => {
   it("re-sends an open offer when the acceptor probes", async () => {
     const { a, b, log } = pair();
     a.initiate("peer-b");
-    await flush();
+    await settle();
     log.length = 0;
     b.probe();
-    await flush();
+    await settle();
     expect(log.map((l) => l.kind)).toEqual(["merge:probe", "merge:offer"]);
   });
 
   it("cancels after three wrong codes", async () => {
     const { a, b } = pair();
     a.initiate("peer-b");
-    await flush();
+    await settle();
     const code = a.snapshot().session!.code!;
     const wrong = code === "000000" ? "111111" : "000000";
     b.accept(b.snapshot().offers[0].sessionId);
     for (let i = 0; i < 3; i++) {
       await b.submitCode(wrong);
-      await flush();
+      await settle();
     }
     expect(a.snapshot().session!.phase).toBe("cancelled");
     expect(b.snapshot().session!.phase).toBe("cancelled");
     await b.submitCode(code);
-    await flush();
+    await settle();
     expect(a.snapshot().session!.phase).toBe("cancelled");
   });
 
   it("expires the code after three minutes", async () => {
     const { a, b, advance } = pair();
     a.initiate("peer-b");
-    await flush();
+    await settle();
     const code = a.snapshot().session!.code!;
     b.accept(b.snapshot().offers[0].sessionId);
     advance(MERGE_CODE_TTL_MS + 1);
@@ -162,46 +161,46 @@ describe("merge handshake", () => {
     expect(b.snapshot().session!.phase).toBe("expired");
     expect(b.snapshot().offers).toHaveLength(0);
     await b.submitCode(code);
-    await flush();
+    await settle();
     expect(a.snapshot().session!.phase).toBe("expired");
   });
 
   it("mirrors the master choice, needs both passwords, then sweeps, attests, acks and retires in order", async () => {
     const { a, b, calls, bundles, log, finished } = pair();
     a.initiate("peer-b");
-    await flush();
+    await settle();
     const code = a.snapshot().session!.code!;
     b.accept(b.snapshot().offers[0].sessionId);
     await b.submitCode(code);
-    await flush();
+    await settle();
 
     b.selectMaster("aaaaaaaaaaaaaaaa");
-    await flush();
+    await settle();
     expect(a.snapshot().session!.masterUserId).toBe("aaaaaaaaaaaaaaaa");
     expect(a.isLocalMaster()).toBe(true);
 
     await expect(a.authorize("wrong")).rejects.toThrow();
     await a.authorize("pw-DeviceA");
-    await flush();
+    await settle();
     expect(a.canExecute()).toBe(false); // B has not unlocked yet
     await b.authorize("pw-DeviceB");
-    await flush();
+    await settle();
     expect(a.canExecute()).toBe(true);
     expect(b.canExecute()).toBe(true);
 
     // Changing the master clears both authorizations.
     a.selectMaster("bbbbbbbbbbbbbbbb");
-    await flush();
+    await settle();
     expect(b.snapshot().session!.localAuthorized).toBe(false);
     a.selectMaster("aaaaaaaaaaaaaaaa");
-    await flush();
+    await settle();
     await a.authorize("pw-DeviceA");
     await b.authorize("pw-DeviceB");
-    await flush();
+    await settle();
 
     await a.execute();
-    await flush();
-    await flush();
+    await settle();
+    await settle();
     expect(calls).toEqual([
       "sweep:bbbbbbbbbbbbbbbb->aaaaaaaaaaaaaaaa",
       "attest:key-bbbbbbbbbbbbbbbb",
@@ -228,10 +227,10 @@ describe("merge handshake", () => {
   it("refuses to pair with a guest, which must create an account first", async () => {
     const { a, b } = pair({ bExtra: { guest: true } });
     a.initiate("peer-b");
-    await flush();
+    await settle();
     b.accept(b.snapshot().offers[0].sessionId);
     await b.submitCode(a.snapshot().session!.code!);
-    await flush();
+    await settle();
     expect(a.snapshot().session!.phase).toBe("failed");
     expect(a.snapshot().session!.error).toMatch(/guest/i);
     expect(b.snapshot().session!.phase).toBe("cancelled");
@@ -241,7 +240,7 @@ describe("merge handshake", () => {
   it("ignores session messages from a different peer", async () => {
     const { a, b } = pair();
     a.initiate("peer-b");
-    await flush();
+    await settle();
     const sessionId = b.snapshot().offers[0].sessionId;
     await a.handle("peer-evil", { kind: "merge:decline", sessionId });
     expect(a.snapshot().session!.phase).toBe("offering");

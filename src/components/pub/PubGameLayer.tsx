@@ -11,7 +11,7 @@
  * the ring fills. Pointer events make this work with mouse and touch.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import { useNearbyInteractable } from '@/hooks/useNearbyInteractable';
@@ -29,6 +29,9 @@ import { usePubScreen } from '@/lib/pub/pubScreenStore';
 import { boardFromTavern, isRavenDoorTable } from '@/lib/raven/ship/tavernDoor';
 import { isSeated, leaveSeat, takeSeatAt } from '@/lib/pub/seating';
 import { getSeatPose, subscribeSeat } from '@/lib/pub/seatStore';
+import { arcadeSlot, houseInSlot, memberInSlot, useUpstairs } from '@/lib/pub/pubArcade';
+import { ADD_GAME } from '@/lib/arcade/arcadePath';
+import { useArcadeGames } from '@/lib/arcade/arcadeGames';
 import { barTableForStool, isBarStoolTable } from '@/lib/pub/barStools';
 import { leaveTable, setLocalPeerAliasResolver, setLocalPeerId } from '@/lib/pub/gameTableStore';
 import { getLocalMeshPeerId } from '@/lib/streaming/webrtcSignalingBridge.standalone';
@@ -37,6 +40,8 @@ import {
   isSeatDebugOn,
   subscribeSpectator,
 } from '@/lib/pub/spectatorCameraStore';
+
+const ArcadeOverlay = lazy(() => import('@/components/arcade/ArcadeOverlay').then((m) => ({ default: m.ArcadeOverlay })));
 
 /** How long to hold the prompt before you sit down or step up to play. */
 const SIT_HOLD_MS = 900;
@@ -62,7 +67,16 @@ export function PubGameLayer({
 
   const nearTableId = near?.anchor.tableId ?? null;
   const ghost = useIsGhost();
-  const promptLabel = ghost && near?.interaction.id === 'order' ? 'Get a free meal' : near?.interaction.label ?? '';
+
+  // The arcade: a cabinet plays the game in it; the desk and an empty cabinet add one.
+  const [arcadeAt, setArcadeAt] = useState<string | null>(null);
+  const games = useArcadeGames(useUpstairs());
+  const slot = arcadeSlot(nearTableId);
+  const inCabinet = slot === null || slot === undefined ? undefined : houseInSlot(slot) ?? memberInSlot(games, slot);
+
+  const promptLabel = ghost && near?.interaction.id === 'order' ? 'Get a free meal'
+    : slot !== undefined ? inCabinet ? `Play ${inCabinet.title}` : 'Add your game'
+      : near?.interaction.label ?? '';
 
   // Camera-only QA modes: overhead spectator view + seat debug read-out.
   const [, forceSpec] = useState(0);
@@ -99,6 +113,11 @@ export function PubGameLayer({
     }
     // The remote is not a table either: it never takes your seat or your game.
     if (nearTableId.startsWith('pub:screen:')) { setRemoteOpen(true); return; }
+    // A cabinet is its own window, with nobody to share a table with.
+    if (slot !== undefined) {
+      setArcadeAt(!inCabinet ? ADD_GAME : 'address' in inCabinet ? inCabinet.address : inCabinet.id);
+      return;
+    }
     // The Raven's door is a way out, not a game.
     if (isRavenDoorTable(nearTableId)) {
       const shut = boardFromTavern((why) => toast.message(why, { id: 'raven-door' }));
@@ -107,7 +126,7 @@ export function PubGameLayer({
     }
     orderedFromStool.current = atStool ? openTableId : null;
     setOpenTableId(nearTableId);
-  }, [nearTableId, selfId, atStool, openTableId]);
+  }, [nearTableId, selfId, atStool, openTableId, slot, inCabinet]);
 
   const close = useCallback(() => {
     setOpenTableId((prev) => {
@@ -163,7 +182,7 @@ export function PubGameLayer({
   // Press-and-hold to sit or play, the same gesture as raising a build.
   const hold = usePressAndHold(open, {
     durationMs: SIT_HOLD_MS,
-    enabled: (!openTableId || atStool) && !!nearTableId && !remoteOpen && showPrompt,
+    enabled: (!openTableId || atStool) && !!nearTableId && !remoteOpen && !arcadeAt && showPrompt,
   });
 
   // Keyboard: Q still leaves. Joining is press-and-hold only.
@@ -197,6 +216,12 @@ export function PubGameLayer({
           </div>,
           document.body,
         )}
+
+      {arcadeAt && (
+        <Suspense fallback={null}>
+          <ArcadeOverlay start={arcadeAt} onClose={() => setArcadeAt(null)} />
+        </Suspense>
+      )}
 
       {!remoteOpen && ((!openTableId && showPrompt) || atStool) ? (
         <div className={`pointer-events-none fixed inset-x-0 bottom-40 z-40 flex flex-wrap justify-center gap-2 px-3 ${watching ? 'sm:bottom-16' : ''}`}>

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { settle } from "@/test/settle";
 import { Wallet, parseUnits } from "ethers";
 import type { SwarmTransaction } from "../../types";
 import { nativeMintMeBalanceUnits, mintMeSource } from "../../wallets/nativeMintmeLedger";
@@ -67,7 +68,7 @@ describe("automatic claim", () => {
     expect(sent).toHaveLength(0);
     locked = false;
     await alice.tick();
-    await new Promise(r => setTimeout(r, 50));
+    await settle(50);
     expect(sent).toHaveLength(1);
     await alice.tick();
     expect(sent).toHaveLength(1);

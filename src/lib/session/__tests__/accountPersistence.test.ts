@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { settle } from '@/test/settle';
 import { IDBFactory } from 'fake-indexeddb';
 
 vi.mock('@/lib/credits', () => ({ awardGenesisCredits: vi.fn(async () => undefined) }));
@@ -104,7 +105,7 @@ describe.each([['SWARM', 'me'], ['', 'me@DEV']])('a session on chain "%s"', (cha
     let settled = false;
     const entering = app.ensureGuestIdentity().then((made) => { settled = true; return made; });
     await vi.waitFor(() => expect(choiceIds(app)).toHaveLength(2));
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await settle(20);
     expect(settled).toBe(false);
     expect(localStorage.getItem(key)).toBeNull();
 

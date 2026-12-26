@@ -56,7 +56,25 @@ jobs:
           echo "target=$target" >> "$GITHUB_OUTPUT"
           echo "swarm=$swarm" >> "$GITHUB_OUTPUT"
           git switch -c "review/raven-sync-$target"
-          node scripts/raven-sync.mjs --upstream "$upstream" --target "$target"
+          # 3 means the comparison worked and a person has to decide: say so
+          # without failing the run. Anything else that isn't 0 is a real fault.
+          code=0
+          node scripts/raven-sync.mjs --upstream "$upstream" --target "$target" > "$RUNNER_TEMP/plan.txt" 2>&1 || code=$?
+          cat "$RUNNER_TEMP/plan.txt"
+          if [[ "$code" == 3 ]]; then
+            count="$(grep -c '^ - ' "$RUNNER_TEMP/plan.txt")"
+            echo "::warning title=The Raven has changes waiting::$count points need a decision before they can be copied into Swarm. See the run summary."
+            {
+              echo "## The Raven has changes waiting for a decision"
+              echo "Nothing was copied. $count points to review, up to upstream commit \`$target\` (see docs/features/raven-sync.md):"
+              echo '```'
+              head -n 400 "$RUNNER_TEMP/plan.txt"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo 'changed=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [[ "$code" == 0 ]] || exit "$code"
           node scripts/raven-sync.mjs --upstream "$upstream" --target "$target" --apply
           git add -N -- .
           if git diff --quiet; then
