@@ -12,7 +12,7 @@
  *
  *   hi    I am here (answered with `turn`)
  *   turn  the turn I know of
- *   page  the leader went to this page
+ *   page  the leader went to this page, or is on it as another device comes
  *   ask   I came into this world: is another device of mine already there?
  *   pose  where the leader stands and looks, or the answer to an `ask`
  */
@@ -107,6 +107,10 @@ export class LiveMirror {
   private others = new Set<string>();
   private pose: { pose: LivePose; at: number } | null = null;
   private asked: { room: string; at: number } | null = null;
+  /** Where this device is, and with which shape; null for a page that stays here. */
+  private page: { page: string; avatarId?: string } | null = null;
+  /** When this device was last used. */
+  private touchedAt = -Infinity;
   private pageListeners = new Set<(page: string, avatarId?: string) => void>();
   private touchListeners = new Set<() => void>();
 
@@ -147,9 +151,16 @@ export class LiveMirror {
 
   /** The member used this device: it leads from here on. */
   touched(): void {
-    if (!this.isLeading()) { this.turn = { n: this.turn.n + 1, by: this.me }; this.pose = null; this.tellAll({ kind: 'turn' }); }
+    if (!this.isLeading()) this.lead();
     this.asked = null;
+    this.touchedAt = this.now();
     for (const heard of this.touchListeners) heard();
+  }
+
+  private lead(): void {
+    this.turn = { n: this.turn.n + 1, by: this.me };
+    this.pose = null;
+    this.tellAll({ kind: 'turn' });
   }
 
   onTouch(heard: () => void): () => void {
@@ -159,8 +170,9 @@ export class LiveMirror {
 
   /** This device is on another page now. Only the leader's matters. */
   wentTo(address: string, avatarId?: string): void {
-    const page = this.isLeading() ? sharedPage(address) : null;
-    if (page) this.tellAll({ kind: 'page', page, avatarId });
+    const page = sharedPage(address);
+    this.page = page === null ? null : { page, avatarId };
+    if (this.page && this.isLeading()) this.tellAll({ kind: 'page', ...this.page });
   }
 
   onPage(heard: (page: string, avatarId?: string) => void): () => void {
@@ -188,7 +200,7 @@ export class LiveMirror {
   }
 
   receive(peerId: string, raw: unknown): void {
-    const msg = raw as { kind?: unknown; from?: unknown; turn?: Partial<Turn>; page?: unknown; avatarId?: unknown; pose?: unknown; room?: unknown; answer?: unknown } | null;
+    const msg = raw as { kind?: unknown; from?: unknown; turn?: Partial<Turn>; page?: unknown; avatarId?: unknown; pose?: unknown; room?: unknown; answer?: unknown; idle?: unknown } | null;
     if (!msg || typeof msg !== 'object' || !this.isOn() || !this.isOwn(peerId)) return;
     if (typeof msg.from !== 'string' || msg.from === this.me) return;
     this.others.add(peerId);
@@ -197,7 +209,7 @@ export class LiveMirror {
     const theirs = turn as Turn;
     const behind = later(this.turn, theirs);
     if (later(theirs, this.turn)) this.turn = { n: theirs.n, by: theirs.by };
-    if (msg.kind === 'hi') { this.tell(peerId, { kind: 'turn' }); return; }
+    if (msg.kind === 'hi') { this.tell(peerId, { kind: 'turn' }); this.showTo(peerId); return; }
     if (msg.kind === 'ask') {
       const pose = this.here?.();
       if (pose && pose.room === msg.room) this.tell(peerId, { kind: 'pose', pose, answer: true });
@@ -208,6 +220,8 @@ export class LiveMirror {
     // It thinks it leads, but another was touched since: tell it which.
     if (!answers && (behind || theirs.by !== msg.from)) { if (behind) this.tell(peerId, { kind: 'turn' }); return; }
     if (msg.kind === 'page') {
+      // They only now met. Turns say nothing about before that, so the one used last leads.
+      if (typeof msg.idle === 'number' && this.now() - this.touchedAt < msg.idle) { this.lead(); this.showTo(peerId); return; }
       const page = typeof msg.page === 'string' ? sharedPage(msg.page) : null;
       const avatarId = typeof msg.avatarId === 'string' ? msg.avatarId.slice(0, 100) : undefined;
       if (page) for (const heard of this.pageListeners) heard(page, avatarId);
@@ -227,8 +241,15 @@ export class LiveMirror {
       if (this.greeted.has(peerId) || !this.isOwn(peerId)) continue;
       this.greeted.add(peerId);
       this.tell(peerId, { kind: 'hi' });
+      this.showTo(peerId);
       if (this.asked && this.now() - this.asked.at < ASK_MS) this.tell(peerId, { kind: 'ask', room: this.asked.room });
     }
+  }
+
+  /** The page the leader is on, for a device that just came. A tab that was never used has nothing to show. */
+  private showTo(peerId: string): void {
+    const idle = this.now() - this.touchedAt;
+    if (this.page && this.isLeading() && Number.isFinite(idle)) this.tell(peerId, { kind: 'page', ...this.page, idle });
   }
 
   private isOwn(peerId: string): boolean {

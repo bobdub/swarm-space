@@ -99,6 +99,24 @@ describe('live mirror', () => {
     expect(a.live.following('lobby')).toBeNull();
   });
 
+  it('a device that comes later opens the page the leader is on, unless it was itself used since', () => {
+    const { device } = world({ a: 'bob', b: 'bob', c: 'bob' });
+    const a = device('a');
+    a.live.wentTo('/brain');
+    a.live.touched();
+    const b = device('b');
+    expect([a.pages, b.pages]).toEqual([[], ['/brain']]);
+    clock = 60_000;
+    // Used before the others heard of it, though they are many turns further.
+    const c = device('c');
+    c.live.setOn(false);
+    c.live.wentTo('/explore');
+    c.live.touched();
+    clock += 1_000;
+    c.live.setOn(true);
+    expect([a.pages, b.pages, c.pages]).toEqual([['/explore'], ['/brain', '/explore'], ['/brain']]);
+  });
+
   it('turned off, it neither says nor hears', () => {
     const { device } = world({ a: 'bob', b: 'bob' });
     const [a, b] = [device('a'), device('b')];

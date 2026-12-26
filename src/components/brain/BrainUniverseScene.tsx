@@ -122,7 +122,7 @@ import { ClimbOutButton } from '@/components/brain/ClimbOutButton';
 import { sweepUnownedPits } from '@/lib/world/digPit';
 import { HeldToolMesh } from '@/components/world/HeldToolMesh';
 import { BoundaryMarkerLayer } from '@/components/world/BoundaryMarkerLayer';
-import { DEEDS_EVENT, installLandClaimRules, migrateLegacyPlots, MOVE_FOR_OTHER_MS, reconcileDeeds } from '@/lib/world/boundaryMarker';
+import { DEEDS_EVENT, installLandClaimRules, migrateLegacyPlots, reconcileDeeds } from '@/lib/world/boundaryMarker';
 import { subscribeLandClaims } from '@/lib/world/landClaimsStore';
 import { WeatherLayer } from '@/components/world/WeatherLayer';
 import {
@@ -1538,11 +1538,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     // Holes off claimed land go, now the land records can be read.
     sweepUnownedPits();
     let timer: ReturnType<typeof setTimeout> | null = null;
-    let again: ReturnType<typeof setTimeout> | null = null;
     const reconcile = () => {
-      void reconcileDeeds(selfId).then(({ moved, waiting }) => {
-        if (again) clearTimeout(again);
-        again = waiting > 0 ? setTimeout(reconcile, MOVE_FOR_OTHER_MS + 1000) : null;
+      void reconcileDeeds(selfId).then(({ moved }) => {
         if (moved > 0) {
           toast.message(
             moved === 1
@@ -1566,7 +1563,6 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       window.removeEventListener(DEEDS_EVENT, soon);
       off();
       if (timer) clearTimeout(timer);
-      if (again) clearTimeout(again);
     };
   }, [selfId]);
 
