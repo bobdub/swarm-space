@@ -177,12 +177,21 @@ public class AppTest {
         return new JSONTokener(json).nextValue();
     }
 
+    /** Where every tab is, the active one marked. */
+    private String tabs() throws Exception {
+        return onMain(() -> {
+            StringBuilder all = new StringBuilder();
+            for (Tabs.Tab tab : app.tabs.tabs.all()) all.append(tab == app.tabs.tabs.active ? "* " : "  ").append(tab.path()).append('\n');
+            return all.toString();
+        });
+    }
+
     private void until(String condition) throws Exception {
         long end = SystemClock.uptimeMillis() + WAIT_MS;
         while (!Boolean.TRUE.equals(js("!!(" + condition + ")"))) {
             if (SystemClock.uptimeMillis() > end) {
                 picture("failed");
-                throw new AssertionError("Never true: " + condition + "\n" + js("location.href + '\\n' + JSON.stringify(window.outcome) + '\\n' + document.body?.innerText.slice(0, 300)"));
+                throw new AssertionError("Never true: " + condition + "\n" + tabs() + js("location.href + '\\n' + JSON.stringify(window.outcome) + '\\n' + document.body?.innerText.slice(0, 300)"));
             }
             SystemClock.sleep(300);
         }
@@ -391,6 +400,13 @@ public class AppTest {
         found.click();
     }
 
+    /** Changes what the open drawer lists. Its rows are pressed only once they are the new ones. */
+    private void list(String name) {
+        press(name);
+        assertNotNull(name + " are listed", phone.wait(Until.findObject(By.text(name).selected(true)), WAIT_MS));
+        SystemClock.sleep(500);
+    }
+
     private void pressCross(String description) {
         UiObject2 found = phone.wait(Until.findObject(By.desc(description)), WAIT_MS);
         assertNotNull(description + " is on screen", found);
@@ -412,11 +428,11 @@ public class AppTest {
         assertNotNull("both tabs are listed", phone.wait(Until.findObject(By.text("Terms")), WAIT_MS));
         SystemClock.sleep(1000);
         picture("drawer-tabs");
-        press("Bookmarks");
+        list("Bookmarks");
         press("Bookmark this page");
         assertNotNull("the page is listed", phone.wait(Until.findObject(By.text("Download")), WAIT_MS));
         picture("drawer-bookmarks");
-        press("Tabs");
+        list("Tabs");
         press("Terms");
         until("location.pathname === '/terms'");
         assertEquals("changed tabs without a fresh load", "same page", js("window.mark"));
@@ -429,7 +445,7 @@ public class AppTest {
         until("location.pathname === '/new-tab'");
 
         inBar("bar_tabs").click();
-        press("History");
+        list("History");
         picture("drawer-history");
         press("Terms");
         until("location.pathname === '/terms'");
@@ -444,7 +460,7 @@ public class AppTest {
         inBar("bar_tabs").click();
         pressCross("Close Terms");
         waitFor("one tab is left", () -> app.tabs.tabs.all().size() == 1);
-        press("Bookmarks");
+        list("Bookmarks");
         pressCross("Remove Download from this list");
         assertNotNull("nothing is left", phone.wait(Until.findObject(By.text("No bookmarks yet.")), WAIT_MS));
         phone.pressBack();
@@ -453,15 +469,20 @@ public class AppTest {
     @Test
     public void anotherTabAsksBeforeItEndsAGame() throws Exception {
         useCopy();
-        enter("home/roleplay");
-        until("location.pathname === '/roleplay'");
-        inBar("bar_new_tab").click();
-        press("Stay here");
-        SystemClock.sleep(1000);
-        assertEquals(true, js("location.pathname === '/roleplay'"));
-        inBar("bar_new_tab").click();
-        press("Leave");
-        until("location.pathname === '/new-tab'");
+        try {
+            enter("home/roleplay");
+            until("location.pathname === '/roleplay'");
+            inBar("bar_new_tab").click();
+            press("Stay here");
+            SystemClock.sleep(1000);
+            assertEquals(true, js("location.pathname === '/roleplay'"));
+            inBar("bar_new_tab").click();
+            press("Leave");
+            until("location.pathname === '/new-tab'");
+        } finally {
+            // Roleplay made a guest, and home sends a guest on to the Brain.
+            js("localStorage.clear(); 0");
+        }
     }
 
     @Test
