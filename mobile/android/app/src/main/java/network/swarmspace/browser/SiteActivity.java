@@ -19,11 +19,13 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.SystemBarStyle;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -39,6 +41,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Shows one member's site, which is a page somebody else wrote and is treated as
@@ -53,11 +56,21 @@ public class SiteActivity extends AppCompatActivity {
     static final String PAGE = "page";
     static final String TITLE = "title";
     static final String ERRORS = "errors";
+    static final String LINK = "link";
 
     /** Never looked up: every request is answered here. */
     private static final Uri ADDRESS = Uri.parse("https://site.invalid/");
     private static final int MAX_ERRORS = 50;
     private static final int MAX_ERROR_LENGTH = 500;
+
+    /** SITE_LINK in siteSandbox.ts: the console line that says a link was followed. The site's own scripts can write it too. */
+    private static final String LINK_LINE = "swarm-site-link ";
+    /** Only another member's site can be opened from here; the app checks the address again. */
+    private static final Pattern SITE_LINK = Pattern.compile("swarm://[a-z0-9~-]{3,60}/?", Pattern.CASE_INSENSITIVE);
+    /** A page turned down this often is not asking for its reader any more. */
+    private static final int MAX_REFUSALS = 3;
+    /** A page could ask just as the member is about to tap. */
+    private static final int STEADY_MS = 600;
 
     /** SITE_POLICY in src/lib/sites/siteSandbox.ts, and a sandbox around it, which gives the page an origin nothing shares. */
     private static final String POLICY = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
@@ -69,6 +82,8 @@ public class SiteActivity extends AppCompatActivity {
 
     private final ArrayList<String> errors = new ArrayList<>();
     private WebView view;
+    private AlertDialog question;
+    private int refusals;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -161,14 +176,35 @@ public class SiteActivity extends AppCompatActivity {
         errors.add(message.substring(0, Math.min(message.length(), MAX_ERROR_LENGTH)));
     }
 
+    /** Leaves for another member's site only if the member says so, on a dialog the page can't reach. */
+    private void ask(String link) {
+        if (question != null || refusals >= MAX_REFUSALS || isFinishing() || !SITE_LINK.matcher(link).matches()) return;
+        question = new AlertDialog.Builder(this)
+            .setTitle(R.string.link_question)
+            .setMessage(link)
+            .setPositiveButton(R.string.link_open, (dialog, which) -> close(link))
+            .setNegativeButton(R.string.link_stay, (dialog, which) -> dialog.cancel())
+            .setOnCancelListener((dialog) -> refusals++)
+            .setOnDismissListener((dialog) -> question = null)
+            .show();
+        Button open = question.getButton(AlertDialog.BUTTON_POSITIVE);
+        open.setEnabled(false);
+        open.postDelayed(() -> open.setEnabled(true), STEADY_MS);
+    }
+
     private void close() {
-        setResult(RESULT_OK, new Intent().putStringArrayListExtra(ERRORS, errors));
+        close(null);
+    }
+
+    private void close(String link) {
+        setResult(RESULT_OK, new Intent().putStringArrayListExtra(ERRORS, errors).putExtra(LINK, link));
         finish();
     }
 
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (question != null) question.dismiss();
         if (view != null) {
             holder().removeView(view);
             view.destroy();
@@ -217,6 +253,7 @@ public class SiteActivity extends AppCompatActivity {
         @Override
         public boolean onConsoleMessage(ConsoleMessage said) {
             if (said.messageLevel() == ConsoleMessage.MessageLevel.ERROR) report(said.message());
+            else if (said.message() != null && said.message().startsWith(LINK_LINE)) ask(said.message().substring(LINK_LINE.length()));
             return true;
         }
 

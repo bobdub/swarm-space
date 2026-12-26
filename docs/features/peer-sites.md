@@ -63,6 +63,35 @@ The app's learning engine shapes the list, which shows the ten best:
 
 The engine is only read. Neither searches nor members' pages teach it.
 
+## Related pages
+
+An open site has a Related menu with up to five sites most like it, two per author at
+most. They are found the way a search is, from the site's few most telling words, what the
+learning engine relates to them and smoothness. Words that a quarter of the sites use link
+nothing. Nothing is fed to the engine.
+
+`siteSynapse.ts` fetches the likeliest pages ahead: those related to the open site, and the
+best matches of a search. The ordinary sync fetches most pages anyway, so this brings the
+likely ones forward and brings back pages let go of to save room.
+
+- At most four likely pages a round, 2 MB a round and 16 MB until the app is reloaded, all
+  within the 40 MB for pages nobody here opened.
+- It waits while a call is live, the tab is hidden, or the member saves data, and stops
+  between two pairs of pages when a call begins.
+- No visit or search is stored or sent. A peer does see which pages are asked for, so whoever is
+  asked for a likely page is asked for an unrelated one too (`fetchTogether`), in either
+  order and after a random wait. Without an unrelated one it isn't asked for. This hides interest; it can't make it
+  impossible to guess. Opening a site that isn't here asks peers for it by address, as before.
+
+## Links between sites
+
+A page links to another with `<a href="swarm://garden~a1b2c3d4e5f60718">`. A click asks the
+member first, outside the page: `SiteLinkPrompt` in the app, a dialog in `SiteActivity` on
+Android. A page's scripts can claim a click but can't answer the question. The app also
+ignores claims made while the member isn't clicking (web only), keeps Open off for a
+moment, and stops asking after three refusals. Other links do nothing. The page that is
+opened is not told where its visitor came from.
+
 ## What stays on the device
 
 Your own sites and sites you opened stay and can be read offline. Pages held only to pass
@@ -88,4 +117,6 @@ marked as a saved copy.
 | Peer sync, `loadSite` | `src/lib/sites/siteSync.ts` |
 | Search | `src/lib/sites/siteSearch.ts`, `src/components/sites/SiteSearch.tsx`, `src/components/sites/HomeSiteSearch.tsx` |
 | Where a page is | `src/components/sites/SiteStatus.tsx` |
+| Related pages, fetching ahead | `src/components/sites/RelatedSites.tsx`, `src/lib/sites/siteSynapse.ts` |
+| Links between sites | `src/lib/sites/siteLinks.ts`, `src/components/sites/SiteLinkPrompt.tsx` |
 | Page at `/sites/:address` | `src/pages/SiteView.tsx` |

@@ -2,7 +2,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FieldEngine } from '@/lib/uqrc/fieldEngine';
 import { curvatureDeltas } from '@/lib/uqrc/fieldProjection';
-import { MAX_RESULTS, rankSites, readAbout, type SearchMind } from '../siteSearch';
+import { MAX_RELATED, MAX_RESULTS, rankRelated, rankSites, readAbout, type SearchMind } from '../siteSearch';
 import type { SiteListing } from '../siteStore';
 
 const entry = (name: string, title: string, about: Partial<ReturnType<typeof readAbout>> = {}) => ({
@@ -84,6 +84,40 @@ describe('ranking', () => {
     expect(deltas[0]).toBe(deltas[2]);
     expect(deltas[0]).not.toBe(deltas[1]);
     expect(JSON.stringify(field.cloneSnapshot())).toBe(before);
+  });
+});
+
+describe('related sites', () => {
+  const by = (n: number, item: ReturnType<typeof entry>) => ({ ...item, site: { ...item.site, authorId: String(n).repeat(16) } });
+  const near = (sites: ReturnType<typeof entry>[], m: SearchMind | null = null) => rankRelated(sites[0].site.address, sites, m).map((s) => s.name);
+
+  it('share telling words, or words the engine has learned belong together', () => {
+    const sites = [
+      entry('roses', 'Growing roses', { description: 'Soil and pruning' }),
+      by(1, entry('garden', 'Roses in winter')),
+      by(2, entry('soil', 'Compost', { description: 'Better soil, less pruning' })),
+      by(3, entry('chance', 'Cooking', { description: 'Clean the soil off' })),
+      by(4, entry('bloom', 'Petals and thorns')),
+    ];
+    expect(near(sites)).toEqual(['soil', 'garden']);
+    const related = (word: string) => ({ growing: [{ word: 'petals', tension: 1 }], roses: [{ word: 'thorns', tension: 0.9 }] })[word] ?? [];
+    expect(near(sites, mind({ related }))).toContain('bloom');
+    expect(rankRelated('nowhere', sites, null)).toEqual([]);
+  });
+
+  it('give no room to one author, stuffed keywords or words everyone uses', () => {
+    const sites = [
+      entry('roses', 'Roses page'),
+      ...Array.from({ length: 3 }, (_, i) => by(1, entry(`mine-${i}`, 'Roses'))),
+      by(2, entry('stuffed', 'Buy now', { keywords: 'one two three four five six seven eight nine ten roses' })),
+      ...Array.from({ length: 6 }, (_, i) => by(i + 3, entry(`other-${i}`, `Page ${i}`))),
+    ];
+    expect(near(sites)).toEqual(['mine-0', 'mine-1']);
+    const many = [sites[0], ...Array.from({ length: 9 }, (_, i) => by(i + 1, entry(`r-${i}`, 'Roses')))];
+    // Ten sites out of ten say roses, so it links nothing here.
+    expect(near(many)).toEqual([]);
+    const mixed = [...many.slice(0, 8), ...Array.from({ length: 30 }, (_, i) => entry(`x-${i}`, `Cats${i}`))];
+    expect(near(mixed)).toHaveLength(MAX_RELATED);
   });
 });
 

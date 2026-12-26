@@ -15,7 +15,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-/** Opens a member's site in SiteActivity, and says what went wrong in it once it is closed. */
+/** Opens a member's site in SiteActivity, and says once it is closed what went wrong in it and which link the member chose to open. */
 @CapacitorPlugin(name = "SwarmSites")
 public class SwarmSites extends Plugin {
 
@@ -46,6 +46,8 @@ public class SwarmSites extends Plugin {
         if (call == null) return;
         Intent data = result.getData();
         List<String> errors = data == null ? null : data.getStringArrayListExtra(SiteActivity.ERRORS);
-        call.resolve(new JSObject().put("errors", new JSArray(errors == null ? List.of() : errors)));
+        JSObject answer = new JSObject().put("errors", new JSArray(errors == null ? List.of() : errors));
+        String link = data == null ? null : data.getStringExtra(SiteActivity.LINK);
+        call.resolve(link == null ? answer : answer.put("link", link));
     }
 }

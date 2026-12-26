@@ -2364,3 +2364,8 @@ After tending: a guest whose name is taken gives another at the gate, and a frie
 Before tending: a page was signed and sent, and its maker still had to walk round the house to see it. The search stood in a back room. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: the finished page opens beside the workbench, the search stands by the front door, and neighbours say, unasked, which pages they keep. Boundary, stated plainly: that count is the neighbours' own word, and those on an older release stay silent.
+
+## December 26, 2026 — Paths between the gardens
+Before tending: each member's garden stood behind its own hedge, and a path drawn on the ground led nowhere. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a path now ends at a gate where the visitor is asked before walking on, and gardens alike in spirit are fetched a little early. Boundary, stated plainly: a neighbour can still see which gardens are asked for; asking for others alongside blurs that, and does not erase it.

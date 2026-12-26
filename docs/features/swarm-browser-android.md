@@ -35,7 +35,8 @@ would share its process, and a page could still open a WebRTC connection. So
 - a sandboxed origin under `SITE_POLICY`, with no storage and no bridge to the app;
 - every request refused, connections sent to a proxy that isn't there, and WebRTC taken
   away in every frame before the site's scripts run;
-- every permission, dialog, file and way to another address refused.
+- every permission, dialog, file and way to another address refused. A tapped `swarm://` link
+  brings up the app's own question, and only a yes closes the sandbox and opens that site.
 
 A site stuck in a loop hangs only itself, and the bar above it still closes it. Where the
 web view is too old for these protections no site is shown. Keep the policy in

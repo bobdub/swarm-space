@@ -31,17 +31,24 @@ export const SITE_FRAME_READY = 'swarm-site-ready';
 export const SITE_FRAME_SHOW = 'swarm-site-show';
 export const SITE_ERROR = 'swarm-site-error';
 export const SITE_ERROR_MAX = 500;
+/** Also the first word of the console line that says it where there is no frame above. */
+export const SITE_LINK = 'swarm-site-link';
+export const SITE_LINK_MAX = 200;
 
 /**
  * Runs before anything in the site. It is for convenience, not safety: links to
  * a section scroll there (in a frame without an address they would load an error
- * page), other links do nothing, and script errors are reported.
+ * page), a click on any other link is told to the app, and script errors are
+ * reported. A site can send the same messages by itself, so the app never acts
+ * on a link without asking the member (`SiteLinkPrompt`).
  */
 export const SITE_GUARD = `(() => {
   for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection']) {
     try { Object.defineProperty(window, name, { value: undefined }); } catch {}
   }
   const up = window.parent;
+  const { info } = console;
+  const tell = (href) => up !== window ? up.postMessage({ type: '${SITE_LINK}', href }, '*') : info.call(console, '${SITE_LINK} ' + href);
   // In the desktop view there is nothing above; it reads errors from the console.
   const report = (message) => up !== window && up.postMessage({ type: '${SITE_ERROR}', message: String(message).slice(0, ${SITE_ERROR_MAX}) }, '*');
   addEventListener('error', (event) => { if (event.message) report(event.message); });
@@ -53,13 +60,14 @@ export const SITE_GUARD = `(() => {
     if (href === null) return;
     const handled = event.defaultPrevented;
     event.preventDefault();
-    if (!handled && href.startsWith('#')) {
+    if (handled) return;
+    if (href.startsWith('#')) {
       let id = href.slice(1);
       try { id = decodeURIComponent(id); } catch {}
       const target = id && (document.getElementById(id) ?? document.getElementsByName(id)[0]);
       if (target) target.scrollIntoView();
       else if (!id || id.toLowerCase() === 'top') scrollTo(0, 0);
-    }
+    } else if (event.isTrusted && href.trim() && href.length <= ${SITE_LINK_MAX}) tell(href.trim());
   });
 })();`;
 

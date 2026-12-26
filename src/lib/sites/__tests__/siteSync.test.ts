@@ -303,6 +303,67 @@ describe('signed sites on the mesh', () => {
     await settled(async () => (await carol.getSite(address))?.content.title === 'Back');
   });
 
+  it('bring back pages let go of ahead of a visit, asking each peer for all of them or none', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const bob = await device(net, 'bob', null);
+    bob.storeLimits.passingBytes = 900;
+    net.link('alice', 'bob');
+    const text = 'x'.repeat(200);
+    for (const name of ['one', 'two', 'three', 'four', 'five']) {
+      await publish(alice, name, page(name, text));
+      await settled(() => bob.getSite(name));
+    }
+    await settled(async () => (await bob.missingPages()).length === 2);
+    const missing = (await bob.missingPages()).map(({ address }) => address);
+    expect(missing.map((address) => address.split('~')[0]).sort()).toEqual(['one', 'two']);
+
+    const asked = () => net.sent.filter(({ msg, from }) => from === 'bob' && msg.kind === 'get').map(({ to, msg }) => `${to} ${String(msg.address).split('~')[0]}`);
+    net.sent = [];
+    net.unlink('alice', 'bob');
+    expect(await bob.fetchTogether(missing)).toEqual([]);
+    expect(asked()).toEqual([]);
+    net.link('alice', 'bob');
+    await alice.removeSite('one');
+    await settled(async () => (await bob.missingPages()).length === 1);
+    // One of the pair is no longer wanted, so the other isn't asked for alone.
+    expect(await bob.fetchTogether(missing)).toEqual([]);
+    expect(asked()).toEqual([]);
+
+    const more = [...(await bob.missingPages()).map(({ address }) => address)];
+    await publish(alice, 'six', page('six', text));
+    await settled(async () => (await bob.getSite('six')) && (await bob.missingPages()).length === 2);
+    const pair = (await bob.missingPages()).map(({ address }) => address);
+    expect(pair).toContain(more[0]);
+    net.sent = [];
+    expect((await bob.fetchTogether(pair)).sort()).toEqual([...pair].sort());
+    expect(asked()).toHaveLength(2);
+    // They count as the newest, so they aren't the first to go again.
+    for (const address of pair) expect(await bob.getSite(address)).not.toBeNull();
+    expect(await bob.listSites()).toEqual([]);
+  });
+
+  it('ask a peer known to lack one page of a pair for neither', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const [first, second] = [await publish(alice, 'first', page('First')), await publish(alice, 'second', page('Second'))];
+    const bob = await device(net, 'bob', null);
+    for (const { head } of [first, second]) await bob.acceptHead(head);
+    const empty = net.mesh('empty');
+    const said: string[] = [];
+    empty.onMessage(bob.SITES_CHANNEL, (from, payload) => {
+      const msg = payload as { kind: string; id: string; address: string };
+      if (msg.kind !== 'get') return;
+      said.push(msg.address);
+      void empty.send(bob.SITES_CHANNEL, from, { kind: 'none', id: msg.id });
+    });
+    net.link('bob', 'empty');
+    // The ordinary sync asks for both and learns that they aren't there.
+    await settled(() => said.length === 2);
+    expect(await bob.fetchTogether([first.address, second.address])).toEqual([]);
+    expect(said).toHaveLength(2);
+  });
+
   it('open a site whose page was let go of, however full the shared space is', async () => {
     const net = new Net();
     const alice = await device(net, 'alice', await member('alice'));
