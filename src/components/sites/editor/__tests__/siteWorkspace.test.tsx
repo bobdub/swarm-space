@@ -273,3 +273,20 @@ it('shows a file that comes in from a peer while the editor is open', async () =
   await announce([]);
   await waitFor(() => expect(screen.getByTestId('frame').textContent).toContain('data:image/png'), { timeout: 3000 });
 });
+
+it('leaves further pages and files out of a hosted page, and keeps them in the draft', async () => {
+  const pages = [{ path: 'about', title: 'About', html: '<p>about</p>' }];
+  fake.publish.mockResolvedValue({ ok: false, reason: 'failed', message: 'stop here' });
+  fake.drafts.set('d1', draftOf({ published: undefined, content: { ...content, pages }, hosted: { rules: 'function start() {}' } }));
+  open();
+  await screen.findByRole('textbox', { name: 'Title' });
+  expect(screen.queryByRole('button', { name: 'Add page' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Add files' })).toBeNull();
+  type('HTML', '<p>game</p>');
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+  await waitFor(() => expect(fake.publish).toHaveBeenCalled());
+  expect(Object.keys(fake.publish.mock.calls[0][0].content).sort()).toEqual(['css', 'html', 'js', 'title']);
+  fireEvent.click(screen.getByRole('radio', { name: /full distribution/ }));
+  expect(screen.getByRole('button', { name: '/about' })).toBeInTheDocument();
+  expect(html()).toBe('<p>game</p>');
+});
