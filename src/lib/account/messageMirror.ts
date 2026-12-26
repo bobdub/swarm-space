@@ -6,7 +6,8 @@
  * hand each other is the messages themselves (`chat/handedLines.ts`), straight
  * over their own link and only once each has proved it holds the account's
  * key. They are not put in the sealed parcels other peers carry
- * (`accountParcels.ts`): a conversation never goes to anyone outside it.
+ * (`accountParcels.ts`): a conversation never goes to anyone outside it. What
+ * does go there is a hint that something is waiting (`waitingMessages.ts`).
  *
  * A history can be long, so only ids and states are compared, and words are
  * opened just before they are sent, one page at a time. While direct messages
@@ -24,6 +25,8 @@ import { stateOf, type HandedLine } from '@/lib/chat/handedLines';
 import type { DirectMessageEvent, DirectMessenger } from '@/lib/chat/directMessages';
 import { PartInbox, sendInParts } from '@/lib/p2p/messageParts';
 import type { AccountMesh } from './accountMirror';
+import { readReaction } from '@/lib/chat/reactions';
+import { IDS_KEPT, waitingMessages, type WaitingMessages } from './waitingMessages';
 
 export const MESSAGE_CHANNEL = networkScoped('account:messages');
 const TICK_MS = 5_000;
@@ -67,6 +70,11 @@ export class MessageMirror {
   private lookedAt = -Infinity;
   /** What happened in this tab since. */
   private news: States = new Map();
+  /** When each record here was sent. */
+  private dates = new Map<string, number>();
+  /** Whether a record is a message to tell of: not a reaction, nor one whose words can't be opened. */
+  private isLine = new Map<string, boolean>();
+  private noted = false;
   private queue: Promise<unknown> = Promise.resolve();
   private burst: ReturnType<typeof setTimeout> | null = null;
 
@@ -76,6 +84,7 @@ export class MessageMirror {
     private readonly member: () => string | null,
     private readonly messenger: () => MessageSource | null,
     private readonly now: () => number = Date.now,
+    private readonly waiting: WaitingMessages = waitingMessages,
   ) {}
 
   start(): () => void {
@@ -89,7 +98,10 @@ export class MessageMirror {
     return this.inTurn(async () => {
       const me = this.follow();
       const own = me ? this.mesh.getConnectedPeerIds().filter((id) => this.mesh.provenUserId(id) === me) : [];
-      if (own.length === 0 || !await this.look()) return;
+      // Alone, the store is only gone through for what is new.
+      const isNew = this.lookedAt === -Infinity || this.news.size > 0;
+      if ((own.length > 0 || isNew) && !await this.look()) { this.waiting.clear(); return; }
+      if (me) await this.hint(me);
       for (const peerId of own) {
         const device = this.deviceFor(peerId);
         if (device.sentAt !== null && this.now() - device.sentAt > ANSWER_MS) this.devices.delete(peerId);
@@ -130,6 +142,9 @@ export class MessageMirror {
         if (!taken) return;
         for (const line of taken) {
           raise(this.index, line.id, line.state);
+          this.dates.set(line.id, line.ts);
+          this.isLine.delete(line.id);
+          this.noted = false;
           if (device.holds) raise(device.holds, line.id, line.state);
         }
         // Answered for all of them: one that was refused would only be refused again.
@@ -179,11 +194,40 @@ export class MessageMirror {
       if (!held) return false;
       held.sort((a, b) => b.timestamp - a.timestamp);
       this.index = new Map(held.map((r) => [r.id, stateOf(source.identity.userId, r)]));
+      this.dates = new Map(held.map((r) => [r.id, r.timestamp]));
       this.lookedAt = at;
+      this.noted = false;
     }
     for (const [id, state] of this.news) raise(this.index, id, state);
     this.news.clear();
     return true;
+  }
+
+  /** Tell the member's other devices what is here, and the member what is only there. */
+  private async hint(me: string): Promise<void> {
+    if (!this.noted) {
+      const last = await this.lastLines();
+      if (last) { this.waiting.note(me, last, this.now()); this.noted = true; }
+    }
+    this.waiting.look(me, (id) => this.index.has(id), this.now());
+  }
+
+  /** The newest messages here. Only their words tell them from reactions, so just as many are opened as it takes; null while locked. */
+  private async lastLines(): Promise<[string, number][] | null> {
+    const byAge = [...this.dates].sort((a, b) => b[1] - a[1]);
+    const found: [string, number][] = [];
+    for (let i = 0; i < byAge.length && found.length < IDS_KEPT; i += IDS_KEPT) {
+      const page = byAge.slice(i, i + IDS_KEPT);
+      const unread = page.map(([id]) => id).filter((id) => !this.isLine.has(id));
+      if (unread.length > 0) {
+        const lines = await this.source!.handOver(unread);
+        if (!lines) return null;
+        for (const id of unread) this.isLine.set(id, false);
+        for (const line of lines) this.isLine.set(line.id, !readReaction(line.text));
+      }
+      found.push(...page.filter(([id]) => this.isLine.get(id)));
+    }
+    return found;
   }
 
   /** Forget devices that left, and everything when someone else signs in. */
@@ -198,6 +242,9 @@ export class MessageMirror {
       this.devices.clear();
       this.index = new Map();
       this.news.clear();
+      this.dates.clear();
+      this.isLine.clear();
+      this.waiting.clear();
       this.lookedAt = -Infinity;
     }
     for (const peerId of [...this.devices.keys()]) if (!this.isOwn(peerId)) this.forget(peerId);
@@ -207,6 +254,8 @@ export class MessageMirror {
   private heard(source: MessageSource, e: DirectMessageEvent): void {
     if ((e.type !== 'message' && e.type !== 'status') || source !== this.source) return;
     raise(this.news, e.record.id, stateOf(source.identity.userId, e.record));
+    this.dates.set(e.record.id, e.record.timestamp);
+    this.noted = false;
     if (this.devices.size > 0) this.soon();
   }
 

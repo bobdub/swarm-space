@@ -34,6 +34,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { RoomChatView } from './RoomChatView';
 import { DirectMessageThread } from './DirectMessageThread';
+import { WaitingMessagesHint } from './WaitingMessagesHint';
 import { NO_LOOK } from '@/lib/brain/lookGuard';
 
 type RailMode = 'projects' | 'peers';
@@ -257,6 +258,8 @@ function GlobalChatPanel({ onClose }: { onClose: () => void }): JSX.Element {
           </Button>
         </div>
       </div>
+
+      {user && <WaitingMessagesHint userId={user.id} />}
 
       <div className={cn('flex min-h-0 flex-1 gap-2 p-2', isMobile && 'flex-col-reverse')}>
         <div className="min-h-0 min-w-0 flex-1">
