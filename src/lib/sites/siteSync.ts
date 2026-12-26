@@ -176,6 +176,14 @@ function fetchPage(address: string, askAll = false): Promise<string | null> {
   return job;
 }
 
+/** Fetch one page before anybody opens it, and pass its record on once it is here. False when nobody had it. */
+export async function fetchAhead(address: string): Promise<boolean> {
+  const from = await fetchPage(address);
+  const head = headOf(address);
+  if (from && head) tellOthers(head, from);
+  return from !== null;
+}
+
 /** Fetch every page still missing here, one site at a time, and pass on each one that arrives. */
 function pump(): void {
   pumpAgain = true;
@@ -183,9 +191,7 @@ function pump(): void {
     while (pumpAgain) {
       pumpAgain = false;
       for (const address of await wantedPages()) {
-        const from = await fetchPage(address);
-        const head = headOf(address);
-        if (from && head) tellOthers(head, from);
+        await fetchAhead(address);
       }
     }
   })()

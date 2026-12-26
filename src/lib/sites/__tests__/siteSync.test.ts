@@ -236,6 +236,28 @@ describe('signed sites on the mesh', () => {
     await settled(async () => (await carol.getSite(address))?.content.title === 'Back');
   });
 
+  it('bring back a page that was let go of ahead of a visit, as the newest rather than the next to go', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const bob = await device(net, 'bob', null);
+    bob.storeLimits.passingBytes = 600;
+    net.link('alice', 'bob');
+    const text = 'x'.repeat(200);
+    for (const name of ['old', 'middle', 'newest']) {
+      await publish(alice, name, page(name, text));
+      await settled(() => bob.getSite(name));
+    }
+    await settled(async () => !(await bob.getSite('old')));
+    const [{ address }] = await bob.missingPages();
+    expect(address).toMatch(/^old~/);
+    expect(await bob.fetchAhead(address)).toBe(true);
+    expect(await bob.getSite('old')).not.toBeNull();
+    expect((await bob.missingPages()).map((missing) => missing.address.split('~')[0])).toEqual(['middle']);
+    expect((await bob.listSites())).toEqual([]);
+    net.unlink('alice', 'bob');
+    expect(await bob.fetchAhead((await bob.missingPages())[0].address)).toBe(false);
+  });
+
   it('open a site whose page was let go of, however full the shared space is', async () => {
     const net = new Net();
     const alice = await device(net, 'alice', await member('alice'));

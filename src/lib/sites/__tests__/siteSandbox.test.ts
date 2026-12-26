@@ -4,6 +4,8 @@ import {
   SITE_ERROR,
   SITE_FRAME_READY,
   SITE_FRAME_SHOW,
+  SITE_LINK,
+  SITE_LINK_MAX,
   SITE_POLICY,
   SITE_SANDBOX,
   guardSiteDocument,
@@ -35,7 +37,8 @@ describe('site-frame.html', () => {
 
   it('uses the same words and sandbox as SiteFrame, and runs only when sandboxed', () => {
     const script = page.body.querySelector('script')?.textContent ?? '';
-    for (const word of [SITE_ERROR, SITE_FRAME_READY, SITE_FRAME_SHOW]) expect(script).toContain(`'${word}'`);
+    for (const word of [SITE_ERROR, SITE_LINK, SITE_FRAME_READY, SITE_FRAME_SHOW]) expect(script).toContain(`'${word}'`);
+    expect(script).toContain(`slice(0, ${SITE_LINK_MAX})`);
     expect(script).toContain(`setAttribute('sandbox', '${SITE_SANDBOX}')`);
     expect(script.replace(/^\s*\/\/.*$/gm, '').trim()).toMatch(/^if \(self\.origin === 'null'/);
   });

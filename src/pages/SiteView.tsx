@@ -7,11 +7,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, CloudOff, Loader2, Pencil } from "lucide-react";
 import { TopNavigationBar } from "@/components/TopNavigationBar";
+import { RelatedSites } from "@/components/sites/RelatedSites";
 import { SiteFrame } from "@/components/sites/SiteFrame";
+import { SiteLinkPrompt } from "@/components/sites/SiteLinkPrompt";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getCurrentUser } from "@/lib/auth";
 import { composeSiteDocument } from "@/lib/sites/siteDocument";
+import { linkedSite } from "@/lib/sites/siteLinks";
 import { parseSiteTarget } from "@/lib/sites/siteRecord";
 import { findSites, getSite, subscribeSites, type SwarmSite } from "@/lib/sites/siteStore";
 import { loadSite, type LoadResult } from "@/lib/sites/siteSync";
@@ -24,6 +27,9 @@ const NOTICES = {
   invalid: ["That isn't a site address", "A site address looks like garden, or garden~ followed by its author's id."],
   failed: ["This site could not be opened", "This device could not read its saved sites."],
 } as const;
+
+/** A page whose links were turned down this often is not asking for its reader any more. */
+const MAX_REFUSALS = 3;
 
 const who = (site: { authorName: string; authorId: string }) => site.authorName || site.authorId;
 
@@ -97,7 +103,7 @@ export default function SiteView() {
     <div className="flex h-dvh flex-col">
       <TopNavigationBar />
       {view.status === "ok" ? (
-        <OpenSite site={view.site} offline={view.offline} newer={newer} onRefresh={() => void open()} />
+        <OpenSite key={view.site.address} site={view.site} offline={view.offline} newer={newer} onRefresh={() => void open()} />
       ) : (
         <main className="mx-auto w-full max-w-xl flex-1 overflow-y-auto px-4 py-8">
           <Closed view={view} name={parseSiteTarget(address)?.name} onRetry={() => { show({ status: "loading" }); void open(); }} />
@@ -109,6 +115,17 @@ export default function SiteView() {
 
 function OpenSite({ site, offline, newer, onRefresh }: { site: SwarmSite; offline: boolean; newer: boolean; onRefresh: () => void }) {
   const page = useMemo(() => composeSiteDocument(site.content), [site.content]);
+  const navigate = useNavigate();
+  /** The address behind the link the page wants to open. */
+  const [link, setLink] = useState<string | null>(null);
+  const refusals = useRef(0);
+  const visit = (address: string) => { setLink(null); navigate(`/sites/${address}`); };
+  const follow = (href: string, agreed: boolean) => {
+    const address = linkedSite(href);
+    if (!address) return;
+    if (agreed) visit(address);
+    else if (refusals.current < MAX_REFUSALS) setLink(address);
+  };
   return (
     <>
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1.5">
@@ -128,14 +145,16 @@ function OpenSite({ site, offline, newer, onRefresh }: { site: SwarmSite; offlin
             <CloudOff className="h-3.5 w-3.5" aria-hidden /> Saved copy
           </span>
         )}
+        <RelatedSites address={site.address} />
         {site.authorId === getCurrentUser()?.id && (
           <Button asChild size="sm" variant="ghost">
             <Link to={`/sites/edit/${site.address}`}><Pencil className="mr-1 h-3.5 w-3.5" />Edit</Link>
           </Button>
         )}
       </div>
+      {link && <SiteLinkPrompt key={link} address={link} onOpen={() => visit(link)} onStay={() => { refusals.current += 1; setLink(null); }} />}
       <main className="min-h-0 flex-1">
-        <SiteFrame document={page} title={site.content.title} />
+        <SiteFrame document={page} title={site.content.title} onLink={follow} />
       </main>
     </>
   );

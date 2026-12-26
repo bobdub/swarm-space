@@ -2359,3 +2359,8 @@ After tending: the door steps in front of the curtain once, and the builder stay
 Before tending: the caretaker sent a helper through two garden gates at once, and the second gate stayed shut because both guests gave one name. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: a guest whose name is taken gives another at the gate, and a friend who stumbles and comes back is met at once, not after the old shadow fades. Boundary, stated plainly: the stumble was seen on one real device; the cause was read from the code and mended there.
+
+## December 26, 2026 — Paths between the gardens
+Before tending: each member's garden stood behind its own hedge, and a path drawn on the ground led nowhere. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a path now ends at a gate where the visitor is asked before walking on, and gardens alike in spirit are fetched a little early. Boundary, stated plainly: a neighbour can still see which gardens are asked for; asking for others alongside blurs that, and does not erase it.
