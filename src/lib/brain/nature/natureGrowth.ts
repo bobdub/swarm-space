@@ -50,7 +50,9 @@ export const FRUIT_GROW_MS = 20 * MIN;
 export const FRUIT_PER_TREE = 3;
 
 export const TREE_SPOTS = 12;
-export const FLOWER_SPOTS = 16;
+export const FLOWER_SPOTS = 24;
+/** Flower spots under the starter trees, where the bees' hive hangs. */
+export const TREE_FLOWER_SPOTS = 30;
 
 const BIOME_TAG = 'nature.biome.v1';
 
@@ -138,7 +140,11 @@ export function buildGrowthLayout(
 ): GrowthLayout {
   return {
     trees: spread(`growth-tree:${anchorPeerId}`, trees, TREE_SPOTS, 4.5, 9, 3.4, avoid, TREE_CYCLE_MS),
-    flowers: spread(`growth-flower:${anchorPeerId}`, flowers, FLOWER_SPOTS, 1.2, 3.6, 1.0, avoid, FLOWER_CYCLE_MS),
+    // New spots only ever go at the end: a flower's id is its place in this list.
+    flowers: [
+      ...spread(`growth-flower:${anchorPeerId}`, flowers, FLOWER_SPOTS, 1.2, 3.6, 1.0, avoid, FLOWER_CYCLE_MS),
+      ...spread(`growth-tree-flower:${anchorPeerId}`, trees, TREE_FLOWER_SPOTS, 1.8, 5.5, 1.0, avoid, FLOWER_CYCLE_MS),
+    ],
   };
 }
 

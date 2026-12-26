@@ -28,6 +28,14 @@ come down up to 1,250 m away: that is how bees cross the sea. The world holds
 Colonies can be lost: more often when hungry, and food runs short where hives
 stand close together. The village's own colony is never lost.
 
+## Flowers
+
+Bees visit the 16 flowers nearest their hive. In the village 54 spots flower in
+turn besides the 18 that always do, 30 of them under the trees. Every wild patch
+grows 2 to 8 flowers more than its first ones, near its trees (`blooms` in
+`wildLand.ts`). These don't count toward where colonies settle or how well they
+feed, because that would rewrite the history of the bees.
+
 ## Evolution
 
 The first queen descends from the same base cell as all other life, by a line

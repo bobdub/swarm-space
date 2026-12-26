@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { useFrame, useThree } from '@react-three/fiber';
 import { BuilderBlockView } from '@/components/brain/builder/BuilderBlockView';
 import { usePondFish } from '@/components/brain/nature/usePondFish';
@@ -195,6 +196,27 @@ function Grass({ color }: { color: string }) {
   );
 }
 
+/** Stem and bloom in one mesh, shared by every flower of this colour: one draw each, as there are many. */
+const flowerGeometries = new Map<string, THREE.BufferGeometry>();
+function flowerGeometry(color: string): THREE.BufferGeometry {
+  let geometry = flowerGeometries.get(color);
+  if (geometry) return geometry;
+  const paint = (g: THREE.BufferGeometry, c: THREE.Color) => {
+    const n = g.attributes.position.count;
+    g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3));
+    return g;
+  };
+  const stem = paint(new THREE.CylinderGeometry(0.02, 0.02, 0.4, 6).translate(0, 0.2, 0), new THREE.Color('#3a8a3a'));
+  // A little brighter than its colour, so blooms stand out in the grass.
+  const bloom = paint(new THREE.SphereGeometry(0.14, 10, 10).translate(0, 0.45, 0), new THREE.Color(color).multiplyScalar(1.2));
+  geometry = mergeGeometries([stem, bloom]);
+  stem.dispose();
+  bloom.dispose();
+  flowerGeometries.set(color, geometry);
+  return geometry;
+}
+const FLOWER_MATERIAL = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65 });
+
 function Flower({ color, block }: { color: string; block: BuilderBlock }) {
   // Flowers that grew from a seed spot bud up, bloom and wilt on the
   // shared clock; the starter flowers just bloom.
@@ -208,14 +230,7 @@ function Flower({ color, block }: { color: string; block: BuilderBlock }) {
   });
   return (
     <group ref={groupRef}>
-      <mesh position={[0, 0.2, 0]}>
-        <cylinderGeometry args={[0.02, 0.02, 0.4, 6]} />
-        <meshStandardMaterial color="#3a8a3a" roughness={0.85} />
-      </mesh>
-      <mesh position={[0, 0.45, 0]} castShadow>
-        <sphereGeometry args={[0.14, 10, 10]} />
-        <meshStandardMaterial color={color} roughness={0.6} emissive={color} emissiveIntensity={0.2} />
-      </mesh>
+      <mesh geometry={flowerGeometry(color)} material={FLOWER_MATERIAL} dispose={null} castShadow />
     </group>
   );
 }

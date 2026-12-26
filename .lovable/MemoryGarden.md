@@ -2412,3 +2412,8 @@ After tending: the gate looks in the old book, asks before it copies a name acro
 Before tending: visitors with a phone came in by a gate without a sign, and could not say where in the garden they stood or ask for a neighbour's by name. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: the small gate has the same signpost as the large one, and each visitor chooses whether it stands above or below the view. Boundary, stated plainly: it arrives only with a new gate, fetched by hand.
+
+## December 26, 2026 — Lilies on the water, and a wider table for the bees
+Before tending: meadow flowers and mushrooms stood on the bed of the pond as if nobody had told them it was wet, and the bees shared too few blooms. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: cattails stand in the shallows, lilies lie open on the deep water and ribbons sway beneath, still the same plants by descent. More flowers grow near the trees where the hives hang. Boundary, stated plainly: the new flowers feed the eye and the bees' daily flight, not the reckoning of which colonies live.

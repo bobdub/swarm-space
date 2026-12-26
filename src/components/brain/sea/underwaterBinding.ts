@@ -10,6 +10,7 @@ import { WATER_OPTICS_GLSL, MAX_DRY_PITS } from '@/lib/brain/sea/waterOptics';
  * The three.js side of `lib/brain/sea/waterOptics.ts`. The ground shader
  * reads these uniforms itself. A body made of a stock material joins when
  * part of it is under the sea or the pond (`markSubmerged`): no body is listed.
+ * Instanced meshes are not looked at; one that wants it calls `submerge` itself.
  */
 export const underwaterUniforms = {
   uUwCenter: { value: new THREE.Vector3() },
@@ -68,7 +69,11 @@ export function submerge(mat: THREE.Material): void {
         uniform vec3 uUwCenter;
         varying vec3 vUwPos;`)
       .replace('#include <project_vertex>', `#include <project_vertex>
-        vUwPos = (modelMatrix * vec4(transformed, 1.0)).xyz - uUwCenter;`);
+        vec4 uwAt = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          uwAt = instanceMatrix * uwAt;
+        #endif
+        vUwPos = (modelMatrix * uwAt).xyz - uUwCenter;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
         varying vec3 vUwPos;

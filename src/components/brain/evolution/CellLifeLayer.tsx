@@ -20,9 +20,8 @@
  *
  * In the meadows bodies are rooted: a stalk, with leaves as far as it makes its
  * own food and a cap as far as it absorbs it, so plant and mushroom are two ends
- * of one shape. In the village pond they stand on its bed under water: the more
- * buoyant a body, the nearer its stalk comes to the surface, and there its
- * leaves lie flat as pads.
+ * of one shape. In the village pond they are water plants instead: lilies,
+ * cattails and waterweed, with meshes of their own (`pondPlants.ts`).
  *
  * What the player has gathered or caught (`lib/world/evolvedHarvest.ts`) is left
  * out, and dragon-kin that hunt the player are drawn off their usual spot; both on
@@ -48,13 +47,15 @@ import {
 } from '@/lib/brain/evolution/traits';
 import { lifeClockAt } from '@/lib/brain/evolution/lifecycle';
 import {
-  D_DENSITY, D_EFIS, D_PHENO, D_RADIUS, DERIVED, liftOf,
+  D_DENSITY, D_EFIS, D_PHENO, D_RADIUS, DERIVED,
 } from '@/lib/brain/evolution/model';
 import { arcM, getNurseries, type Nursery } from '@/lib/brain/evolution/nurseries';
 import { getMeadows, getShores, lifeSitesNear } from '@/lib/brain/evolution/shore';
 import { LIFE_BUDGETS, LifeRuntime, StressGovernor, type LifeLevel, type Realized } from '@/lib/brain/evolution/runtime';
 import { followLife, isTaken, leanOf, publishLife, stepHunt } from '@/lib/world/evolvedHarvest';
 import { readStressInputs } from '@/lib/brain/evolution/stressProbes';
+import { pondGrowth } from '@/lib/brain/evolution/pondHabit';
+import { makePondPlants } from './pondPlants';
 
 /** Lobes a clustered body may show besides itself. */
 const MAX_LOBES = 3;
@@ -67,8 +68,6 @@ const MAX_SPIKES = 10;
 const STRIDE_PER_LEG = 2.4;
 /** Most leaves on one stalk; with its thorns they fit in MAX_SPIKES. */
 const MAX_LEAVES = 7;
-/** Pads one floating plant lays on the water. */
-const PADS = 5;
 /** Seconds between health readings and nursery picks. */
 const POLL_S = 0.5;
 
@@ -76,6 +75,11 @@ const POLL_S = 0.5;
 function ramp(a: number, b: number, v: number): number {
   const u = Math.min(1, Math.max(0, (v - a) / (b - a)));
   return u * u * (3 - 2 * u);
+}
+
+/** The colour of a rooted body's spots or petals. */
+function patternColor(out: THREE.Color, look: ArrayLike<number>, tr: number): THREE.Color {
+  return out.setHSL(look[tr + T_PATTERN_HUE], 0.35 + 0.55 * look[tr + T_SATURATION], look[tr + T_LIGHTNESS] > 0.5 ? 0.35 : 0.72);
 }
 
 export function makeCellMeshes() {
@@ -154,6 +158,7 @@ export function CellLifeLayer() {
   const { camera } = useThree();
   const earthRef = useRef<THREE.Group>(null);
   const meshes = useMemo(makeCellMeshes, []);
+  const pond = useMemo(makePondPlants, []);
   const runtime = useMemo(() => new LifeRuntime(), []);
   const governor = useMemo(() => new StressGovernor(), []);
   const frames = useMemo(() => new Map<string, { q: THREE.Quaternion; sign: number }>(), []);
@@ -182,11 +187,13 @@ export function CellLifeLayer() {
     publishLife([], 0, 0, 0);
     runtime.release();
     meshes.dispose();
-  }, [meshes, runtime]);
+    pond.dispose();
+  }, [meshes, pond, runtime]);
 
   const draw = useMemo(() => (list: Realized<Nursery>[], fraction: number, time: number, cap: number) => {
     let b = 0, k = 0, tl = 0, lg = 0, dt = 0, sp = 0;
     const { body, nucleus, tail, leg, spike, opacity } = meshes;
+    pond.begin(time);
     for (const r of list) {
       if (!r.ready) continue;
       const n = r.nursery;
@@ -226,15 +233,23 @@ export function CellLifeLayer() {
         ).normalize();
         const tr = i * TRAITS;
         const look = c.traits;
-        /** Water over a rooted body's foot (m); 0 on dry land. */
-        let water = 0;
         const legLen = land ? rd * (0.45 + 1.3 * look[tr + T_LEG_LENGTH]) : 0;
         if (n.env.rooted) {
           const at: Vec3 = [tmp.p.x, tmp.p.y, tmp.p.z];
           // Nothing grows through a building's floor.
           if (isGroundCleared(at, 'flower')) continue;
-          if (n.env.wet) water = pondDepthAt(at);
           tmp.p.multiplyScalar(EARTH_RADIUS + groundElevationAt(at));
+          if (n.env.wet) {
+            // The pond's tangents are shortened, so its metres are too.
+            const k = Math.hypot(n.e1[0], n.e1[1], n.e1[2]);
+            pond.add({
+              foot: tmp.p, frame: nq, x: c.x[i] * k, z: c.z[i] * k * sign, cx: c.x[i], cz: c.z[i], water: pondDepthAt(at),
+              makes: c.derived[o + D_PHENO + 1], grown: pondGrowth(c.age[i] + fraction),
+              spread: look[tr + T_EARS], neck: look[tr + T_NECK], leaves: look[tr + T_LEG_PAIRS], pattern: look[tr + T_PATTERN],
+              own: ownColor(tmp.own, look, tr), mark: patternColor(tmp.mark, look, tr),
+            });
+            continue;
+          }
         } else if (land) {
           // On the ground, held up by its legs.
           const g = groundElevationAt([tmp.p.x, tmp.p.y, tmp.p.z]);
@@ -265,21 +280,14 @@ export function CellLifeLayer() {
           const spread = look[tr + T_EARS], pattern = look[tr + T_PATTERN], thorns = look[tr + T_SPINES];
           const grown = ramp(0, SPROUT_TICKS, c.age[i] + fraction);
           const R = displayRadius(mass, 0.7) * (0.2 + 0.8 * grown);
-          let tall = R * (1.3 + 3.2 * look[tr + T_NECK]);
-          let pads = 0;
-          if (n.env.wet) {
-            // Water carries the stalk up as far as the body is buoyant, and no further than its surface.
-            tall = Math.min(tall, water * 0.85);
-            tall += (water - tall) * ramp(0.05, 0.4, liftOf(c.derived[o + D_DENSITY])) * grown;
-            pads = leafy * ramp(0.75, 1, tall / water);
-          }
+          const tall = R * (1.3 + 3.2 * look[tr + T_NECK]);
           const turnAt = (c.x[i] * 2.3 + c.z[i] * 3.7) % (Math.PI * 2);
           // Rooted, it only sways.
-          tmp.spin.setFromAxisAngle(tmp.xAxis, 0.05 * (1 - pads) * Math.sin(time * 0.9 + turnAt));
+          tmp.spin.setFromAxisAngle(tmp.xAxis, 0.05 * Math.sin(time * 0.9 + turnAt));
           tmp.q.copy(nq).multiply(tmp.spin);
           tmp.dark.setHSL(0.31, 0.65, 0.27).lerp(tmp.own, 0.15);
           tmp.c.copy(tmp.bone).lerp(tmp.dark, leafy);
-          tmp.mark.setHSL(look[tr + T_PATTERN_HUE], 0.35 + 0.55 * look[tr + T_SATURATION], look[tr + T_LIGHTNESS] > 0.5 ? 0.35 : 0.72);
+          patternColor(tmp.mark, look, tr);
           // Stalk, thicker under a cap.
           const thick = R * (0.09 + 0.08 * rigid + 0.16 * capped);
           tmp.spin.setFromAxisAngle(tmp.xAxis, Math.PI);
@@ -306,12 +314,6 @@ export function CellLifeLayer() {
               tmp.gait.setFromAxisAngle(tmp.zAxis, -(1.15 - (0.5 * l) / leaves));
               tmp.spin.multiply(tmp.gait);
               put(spike, sp++, 0, tall * (0.12 + (0.7 * l) / leaves), 0, R * 0.1, R * (0.8 + 1.3 * spread) * leafy, R * 0.42, tmp.dark, tmp.spin);
-            }
-            // Pads round the top, just out of the water.
-            for (let l = 0; pads > 0.05 && l < PADS; l++) {
-              const a = turnAt + l * 2.4;
-              const pr = R * (0.45 + 0.6 * spread) * pads * (1 - 0.09 * l);
-              put(nucleus, dt++, Math.cos(a) * pr * 1.15, tall + 0.012 + 0.004 * l, Math.sin(a) * pr * 1.15, pr, 0.012, pr, tmp.dark);
             }
             // A bud, and petals round it once it has a pattern to show.
             const bud = R * 0.3 * leafy;
@@ -446,6 +448,7 @@ export function CellLifeLayer() {
         }
       }
     }
+    pond.end();
     body.count = b;
     nucleus.count = dt;
     tail.count = tl;
@@ -462,7 +465,7 @@ export function CellLifeLayer() {
     if (tail.instanceColor) tail.instanceColor.needsUpdate = true;
     if (leg.instanceColor) leg.instanceColor.needsUpdate = true;
     if (spike.instanceColor) spike.instanceColor.needsUpdate = true;
-  }, [meshes, frames, tmp]);
+  }, [meshes, pond, frames, tmp]);
 
   useFrame((_s, delta) => {
     const pose = getEarthPose();
@@ -484,7 +487,7 @@ export function CellLifeLayer() {
       st.near = lifeSitesNear(st.viewN, VIEW_M);
     }
     const budget = LIFE_BUDGETS[st.level];
-    const hide = () => { meshes.body.count = 0; meshes.nucleus.count = 0; meshes.tail.count = 0; meshes.leg.count = 0; meshes.spike.count = 0; };
+    const hide = () => { meshes.body.count = 0; meshes.nucleus.count = 0; meshes.tail.count = 0; meshes.leg.count = 0; meshes.spike.count = 0; pond.hide(); };
     if (st.level === 3 || st.near.length === 0) {
       // Suspended or nothing near: no evaluation and nothing drawn.
       hide();
@@ -510,6 +513,7 @@ export function CellLifeLayer() {
       <primitive object={meshes.tail} />
       <primitive object={meshes.leg} />
       <primitive object={meshes.spike} />
+      <primitive object={pond.group} />
     </group>
   );
 }
