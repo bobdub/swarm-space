@@ -3,8 +3,8 @@
  *
  * Holds one `LifeState` per user in localStorage (`brain-life-v1:<userId>`),
  * so a reload keeps Health, Hunger, Stamina, the ghost phase and the
- * lifetime distance swum. Nothing here is written to the ledger, and peers
- * are only told whether the player is a ghost (room presence `ghost`).
+ * lifetime distance swum. Nothing here is written to the ledger. The member's
+ * own other devices carry the same life on (`takeLife`); peers are only told whether the player is a ghost (room presence `ghost`).
  *
  * Time only passes while the Brain is open and visible (the scene's
  * `LifeMetricsDriver` calls `tickLife`), so Hunger counts active presence,
@@ -18,6 +18,7 @@ import {
   applyDamage,
   eat,
   freshLife,
+  joinLives,
   normalizeLife,
   stepLife,
   type DeathCause,
@@ -201,8 +202,7 @@ const PLAYING_MS = 15_000;
 
 /**
  * Go on with the life as it is on another device of the same account. While
- * someone is playing here this device's own goes on; only the lifetime totals
- * are taken over.
+ * someone is playing here this device's own goes on, unless they died there.
  */
 export function takeLife(id: string, from: LifeState): void {
   const next = normalizeLife(from);
@@ -211,8 +211,7 @@ export function takeLife(id: string, from: LifeState): void {
     return;
   }
   const playing = Date.now() - livedAt < PLAYING_MS;
-  const kept = playing ? state : next;
-  state = { ...kept, swumM: Math.max(state.swumM, next.swumM), deaths: Math.max(state.deaths, next.deaths) };
+  state = playing ? joinLives(state, next) : joinLives(next, state);
   save(true);
   notify();
 }

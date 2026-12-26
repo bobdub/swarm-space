@@ -125,11 +125,12 @@ export function acceptAccountRecords(userId: string, raw: unknown, kinds = RECOR
       const theirsWins = !mine || record.at > mine.at || (record.at === mine.at && (seen ?? '') > (mine.look ?? ''));
       let next = theirsWins ? record.value : here;
       if (kind.join && !gone && here !== undefined) next = theirsWins ? kind.join(record.value, here) : kind.join(here, record.value);
-      if (next === here) continue;
-      if (gone && here === undefined) {
+      if (gone && here === undefined && theirsWins) {
+        // Never held here, but a device that was away may still bring it.
         notes[kind.name][record.id] = { at: record.at, look: null };
         continue;
       }
+      if (next === here) continue;
       await kind.write(userId, record.id, next ?? null);
       written.set(kind, [...(written.get(kind) ?? []), { ...record, at: Math.max(record.at, mine?.at ?? 0) }]);
     }

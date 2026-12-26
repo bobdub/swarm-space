@@ -11,7 +11,7 @@ import { getAchievementProgressRecord, listUserAchievementProgress, saveAchievem
 import { customTokenRef, isContractAddress, listCustomTokens, putCustomToken, removeCustomToken, type CustomToken } from '@/lib/blockchain/deposits/customTokens';
 import { listHiddenAssets, setAssetHidden } from '@/lib/blockchain/wallets/hiddenAssets';
 import { savedLife, takeLife } from '@/lib/brain/life/lifeStore';
-import type { LifeState } from '@/lib/brain/life/lifeMetrics';
+import { joinLives, type LifeState } from '@/lib/brain/life/lifeMetrics';
 import { getHiddenPostIds, hidePostForUser, unhidePostForUser } from '@/lib/hiddenPosts';
 import { FAVORITES_EVENT, FAVORITES_STORE, listFavorites, type PostFavorite } from '@/lib/p2p/contentLifecycle';
 import type { AchievementProgressRecord, Milestone, Task } from '@/types';
@@ -141,10 +141,7 @@ const life: RecordKind = {
   read: async (me) => { const now = savedLife(me); return now && new Map([['now', now]]); },
   write: async (me, _id, value) => { if (value) takeLife(me, value as LifeState); },
   valid: (_me, id, value) => id === 'now' && isRow(value),
-  join: (newer, older) => {
-    const [n, o] = [newer, older] as LifeState[];
-    return n.swumM >= o.swumM && n.deaths >= o.deaths ? n : { ...n, swumM: Math.max(n.swumM, o.swumM), deaths: Math.max(n.deaths, o.deaths) };
-  },
+  join: (newer, older) => joinLives(newer as LifeState, older as LifeState),
 };
 
 export const RECORD_KINDS: RecordKind[] = [

@@ -111,6 +111,13 @@ describe('small records on two devices', () => {
     expect(await on(b, () => getBlockedUserIds('ann'))).toEqual([]);
   });
 
+  it('remembers a deletion of something it never held', async () => {
+    const row = { id: 't', title: 'x', createdBy: 'bob', updatedAt: '' };
+    await on(b, () => acceptAccountRecords('bob', [{ kind: 'tasks', id: 't', at: clock }]));
+    await on(b, () => acceptAccountRecords('bob', [{ kind: 'tasks', id: 't', at: clock - 100, value: row }]));
+    expect(await titles(b)).toEqual([]);
+  });
+
   it('refuses what is not a record of this account, and dates far ahead', async () => {
     const row = { id: 't', title: 'x', createdBy: 'ann', updatedAt: '' };
     expect(await on(a, () => acceptAccountRecords('bob', [
@@ -168,11 +175,24 @@ describe('each kind of record', () => {
       tickLife({ dt: 1, swimming: true, swimMetres: 40 });
       bindLifeUser(null);
     });
-    b.local['brain-life-v1:bob'] = JSON.stringify({ v: 1, health: 60, hunger: 50, stamina: 50, ghost: false, swumM: 5, deaths: 2 });
+    b.local['brain-life-v1:bob'] = JSON.stringify({ v: 1, health: 60, hunger: 50, stamina: 50, ghost: false, swumM: 5, deaths: 0 });
     await settle();
     const lives = [a, b].map((d) => JSON.parse(d.local['brain-life-v1:bob']));
     expect(lives[0]).toEqual(lives[1]);
-    expect(lives[0]).toMatchObject({ swumM: 40, deaths: 2 });
+    expect(lives[0]).toMatchObject({ swumM: 40, deaths: 0 });
     expect(getLife().health).toBeGreaterThan(0);
+  });
+
+  it('a new browser does not bring a ghost back', async () => {
+    a.local['brain-life-v1:bob'] = JSON.stringify({ v: 1, health: 0, hunger: 0, stamina: 0, ghost: true, swumM: 9, deaths: 1 });
+    await on(a, () => accountRecords('bob'));
+    clock += 60_000;
+    // Playing on the new one, so its life is the newer.
+    const life = { v: 1, health: 1000, hunger: 900, stamina: 1000, ghost: false, swumM: 0, deaths: 0 };
+    b.local['brain-life-v1:bob'] = JSON.stringify(life);
+    await on(b, () => accountRecords('bob'));
+    b.local['brain-life-v1:bob'] = JSON.stringify({ ...life, hunger: 890 });
+    await settle();
+    for (const d of [a, b]) expect(JSON.parse(d.local['brain-life-v1:bob'])).toMatchObject({ ghost: true, deaths: 1, swumM: 9 });
   });
 });

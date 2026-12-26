@@ -135,6 +135,17 @@ export function normalizeLife(raw: unknown): LifeState {
   };
 }
 
+/**
+ * One life lived on two devices of the same account. A death on one is a death
+ * on both, so a device that hasn't heard of it can't bring a ghost back;
+ * otherwise the newer goes on. What was swum is never lost.
+ */
+export function joinLives(newer: LifeState, older: LifeState): LifeState {
+  const life = older.deaths > newer.deaths ? older : newer;
+  const swumM = Math.max(newer.swumM, older.swumM);
+  return life.swumM === swumM ? life : { ...life, swumM };
+}
+
 export interface Endurance {
   tier: number;
   label: string;
