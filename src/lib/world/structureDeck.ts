@@ -45,6 +45,21 @@ export function pushOutOfBoxes(
   return r === r0 && f === f0 ? null : { r, f };
 }
 
+/** Does the straight line from (r0, f0) to (r1, f1) touch the building, `gap` m of air round it included? */
+function crossesBuilding(s: BuildingShape, r0: number, f0: number, r1: number, f1: number, gap: number): boolean {
+  let from = 0, to = 1;
+  for (const [p, q, half] of [[r0, r1, s.halfW + gap], [f0, f1, s.halfD + gap]]) {
+    if (Math.abs(q - p) < 1e-9) {
+      if (Math.abs(p) > half) return false;
+      continue;
+    }
+    const a = (-half - p) / (q - p), b = (half - p) / (q - p);
+    from = Math.max(from, Math.min(a, b));
+    to = Math.min(to, Math.max(a, b));
+  }
+  return from <= to;
+}
+
 export function structureDeck(
   id: string, frame: StructureFrame, s: BuildingShape, fit: GroundFit = fitToGround(frame, s),
 ): DeckSurface {
@@ -76,5 +91,14 @@ export function structureDeck(
       const along = (p: number, q: number, lim: number) => (Math.abs(q) <= lim ? 1 : Math.min(1, Math.max(0, (Math.sign(q) * lim - p) / (q - p))));
       return Math.min(along(a.r, b.r, iw - EYE_GAP), along(a.f, b.f, id_ - EYE_GAP));
     },
+    closeUp: s.closeUp ? (from, back, feet, held) => {
+      const above = feet - fit.floor;
+      if (above > s.wallH) return false;
+      const a = normalToSite(frame, from);
+      if (!a) return false;
+      if (above >= -DECK_STEP_UP && Math.abs(a.r) <= s.halfW && Math.abs(a.f) <= s.halfD) return true;
+      const b = held ? normalToSite(frame, back) : null;
+      return !!b && crossesBuilding(s, a.r, a.f, b.r, b.f, EYE_GAP);
+    } : undefined,
   };
 }

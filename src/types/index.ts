@@ -23,6 +23,10 @@ export interface User {
       projectCount: number;
       joinedAt: string;
     };
+    /** When the member last edited their own profile (ms). */
+    editedAt?: number;
+    /** Pictures filled in from the member's posts, on a device that has no edit of theirs. */
+    fromPosts?: true;
   };
   publicKey: string;
   credits?: number;

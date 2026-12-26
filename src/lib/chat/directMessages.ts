@@ -3,7 +3,9 @@
  *
  * Transport: the mesh's direct peer data channel
  * (`mesh.send('direct-message', peerId, payload)`), never a broadcast, so a
- * conversation only ever crosses the one link between the two devices.
+ * line only ever crosses the one link between the two devices. From there it
+ * goes on to each person's own other devices, over a link that proved the
+ * account (`account/messageMirror.ts`), and to nobody else.
  *
  * Encryption: each app session makes a fresh ECDH P-256 key pair (the
  * private half is non-extractable and lives only in memory). Selecting a
@@ -16,9 +18,11 @@
  *
  * Storage: decrypted lines are kept on this device in the IndexedDB
  * `direct_messages` store so history loads instantly when switching peers.
+ * Session keys and the key that seals the store never go to another device.
  */
 import { readReaction } from './reactions';
 import { CHAT_MESSAGE_MAX_LENGTH } from './chatLimits';
+import { atState, readHandedLine, stateOf, toHandedLine, type HandedLine } from './handedLines';
 import { arrayBufferToBase64, base64ToArrayBuffer } from '../crypto';
 import {
   createHelloProof,
@@ -83,6 +87,8 @@ const SHARED_SEVER_REASONS = new Set([
 ]);
 /** At most one no-shell sever per link in this window. */
 const NO_SHELL_SEVER_EVERY_MS = 2_000;
+/** Open pages read the history again once a run of handed-over pages has paused this long. */
+const HISTORY_PAUSE_MS = 200;
 
 export type DirectMessageStatus = 'sending' | 'sent' | 'delivered' | 'read' | 'failed';
 
@@ -107,13 +113,16 @@ export interface DirectMessageRecord {
 }
 
 export interface DirectMessageStore {
-  put(record: DirectMessageRecord): Promise<void>;
+  /** With `sealedOnly` it fails rather than store words the history key can't seal. */
+  put(record: DirectMessageRecord, sealedOnly?: boolean): Promise<void>;
   get(id: string): Promise<DirectMessageRecord | undefined>;
   byConversation(conversationId: string): Promise<DirectMessageRecord[]>;
   all(): Promise<DirectMessageRecord[]>;
   /** The namespace this device has seen a user prove, if any. */
   getPin(userId: string): Promise<DmNamespace | undefined>;
   putPin(ns: DmNamespace): Promise<void>;
+  /** Can its words be opened now? */
+  canOpen?(): Promise<boolean>;
 }
 
 export interface DirectMessageMesh {
@@ -198,6 +207,8 @@ export type DirectMessageEvent =
   | { type: 'q'; status: QStatus }
   | { type: 'message'; record: DirectMessageRecord }
   | { type: 'status'; record: DirectMessageRecord }
+  /** Lines or their states came from another of this member's devices. */
+  | { type: 'history' }
   | { type: 'session'; session: DirectPeerSession }
   | { type: 'typing'; peerId: string; conversationId: string; typing: boolean }
   /** A hello claimed a user whose pinned namespace it could not prove. */
@@ -438,6 +449,7 @@ export class DirectMessenger {
   private noShellSentAt = new Map<string, number>();
   private listeners = new Set<(e: DirectMessageEvent) => void>();
   private off: (() => void) | null = null;
+  private historyTimer: ReturnType<typeof setTimeout> | undefined;
   /** Serialises inbound handling so a hello is applied before the lines behind it. */
   private inbound: Promise<void> = Promise.resolve();
 
@@ -470,6 +482,7 @@ export class DirectMessenger {
     for (const peerId of [...this.q.keys()]) this.dropQ(peerId);
     for (const r of this.discardRetry.values()) if (r.timer) clearTimeout(r.timer);
     this.discardRetry.clear();
+    clearTimeout(this.historyTimer);
     this.listeners.clear();
   }
 
@@ -620,6 +633,62 @@ export class DirectMessenger {
     if (this.mesh.getConnectedPeerIds().includes(peerId)) {
       await this.mesh.send(DM_CHANNEL, peerId, { v: WIRE_VERSION, kind: 'read', ids: unread.map((r) => r.id).slice(-200) }).catch(() => false);
     }
+  }
+
+  // ── This member's other devices (`account/messageMirror.ts`) ───────
+
+  private async canHandOver(): Promise<boolean> {
+    return !(await this.locked()) && (await this.store.canOpen?.()) !== false;
+  }
+
+  /** Every line held, without its words; null while they can't be opened. */
+  async held(): Promise<DirectMessageRecord[] | null> {
+    return (await this.canHandOver()) ? this.store.all() : null;
+  }
+
+  /** These lines for another device of this member; null while they can't be opened. */
+  async handOver(ids: string[]): Promise<HandedLine[] | null> {
+    const lines: HandedLine[] = [];
+    for (const id of ids) {
+      const r = await this.store.get(id);
+      if (r && !r.locked) lines.push(toHandedLine(this.identity.userId, r));
+    }
+    return (await this.canHandOver()) ? lines : null;
+  }
+
+  /** Store lines from another device of this member. Returns the valid ones; null when they couldn't be stored. */
+  takeOver(raw: unknown[]): Promise<HandedLine[] | null> {
+    const run = this.inbound.then(() => this.take(raw)).catch(() => null);
+    this.inbound = run.then(() => undefined);
+    return run;
+  }
+
+  private async take(raw: unknown[]): Promise<HandedLine[] | null> {
+    if (!(await this.canHandOver())) return null;
+    const me = this.identity.userId;
+    const lines = raw.map((l) => readHandedLine(me, l)).filter((l): l is HandedLine => l !== null);
+    let changed = false;
+    for (const l of lines) {
+      const conversationId = conversationIdFor(me, l.with);
+      const here = await this.store.get(l.id);
+      if (here && (here.conversationId !== conversationId || (here.senderId === me) !== l.mine)) continue;
+      const state = here ? Math.max(stateOf(me, here), l.state) : l.state;
+      // A copy whose words can't be opened here is replaced by one that can.
+      if (here && !here.locked && state === stateOf(me, here)) continue;
+      await this.store.put(here && !here.locked ? { ...here, ...atState(l.mine, state) } : {
+        id: l.id, conversationId, peerId: l.link, peerUserId: l.with, senderId: l.mine ? me : l.with,
+        text: l.text, timestamp: l.ts, seq: l.seq, vector: { [me]: l.clock[0], [l.with]: l.clock[1] },
+        ...atState(l.mine, state, l.failed),
+      }, true);
+      // What is written here next comes after it.
+      this.clocks.delete(conversationId);
+      changed = true;
+    }
+    if (changed) {
+      clearTimeout(this.historyTimer);
+      this.historyTimer = setTimeout(() => this.emit({ type: 'history' }), HISTORY_PAUSE_MS);
+    }
+    return lines;
   }
 
   // ── Q Encryption (opt-in outer shell over Base Encryption) ─────────
@@ -1331,7 +1400,11 @@ function publicSession(s: InternalSession): DirectPeerSession {
 const STORE_NAME = 'direct_messages';
 
 /** Stored row: the text is sealed under the account's wrapped history key when it is open. */
-type StoredRecord = Omit<DirectMessageRecord, 'locked'> & { sealed?: SealedText };
+type StoredRecord = Omit<DirectMessageRecord, 'locked'> & {
+  sealed?: SealedText;
+  /** The line's own id, when the row had to be kept under another. */
+  lineId?: string;
+};
 
 const PIN_KEY = (userId: string) => `dm-namespace-pin:${userId}`;
 const HISTORY_KEY = (userId: string) => `dm-history-key:${userId}`;
@@ -1402,64 +1475,78 @@ async function appWalletLocked(): Promise<boolean> {
   }
 }
 
-export function createIndexedDbDirectMessageStore(historyKey: () => Promise<CryptoKey | null> = async () => null): DirectMessageStore {
-  const seal = async (record: DirectMessageRecord): Promise<StoredRecord> => {
-    const { locked: _locked, ...row } = record;
-    const key = await historyKey();
-    if (!key || record.locked) return row;
-    return { ...row, text: '', sealed: await sealText(key, record.id, record.conversationId, record.text) };
+/**
+ * The history in this browser. `owner` is the account reading it: a browser can
+ * hold several, and when two of them write to each other both keep a copy of
+ * the same line, each sealed under its own key.
+ */
+export function createIndexedDbDirectMessageStore(
+  historyKey: () => Promise<CryptoKey | null> = async () => null,
+  owner?: string,
+): DirectMessageStore {
+  const isOurs = (row: StoredRecord) => !owner
+    || (row.peerUserId !== owner && row.conversationId === conversationIdFor(owner, row.peerUserId));
+  /** Our row of a line, and where it is or would be kept. */
+  const find = async (id: string): Promise<{ at: string; row?: StoredRecord }> => {
+    const { get } = await import('../store');
+    const row = await get<StoredRecord>(STORE_NAME, id);
+    if (!row || isOurs(row)) return { at: id, row };
+    const at = `${id}|${owner}`;
+    return { at, row: await get<StoredRecord>(STORE_NAME, at) };
   };
-  const open = async (row: StoredRecord | undefined, key: CryptoKey | null): Promise<DirectMessageRecord | undefined> => {
-    if (!row) return undefined;
-    const { sealed, ...rest } = row;
+  const keep = async (at: string, row: Omit<StoredRecord, 'lineId'>) => {
+    const { put } = await import('../store');
+    await put(STORE_NAME, at === row.id ? row : { ...row, id: at, lineId: row.id });
+  };
+  const open = async (stored: StoredRecord | undefined, key: CryptoKey | null): Promise<DirectMessageRecord | undefined> => {
+    if (!stored) return undefined;
+    const { sealed, lineId, ...rest } = stored;
+    const row = { ...rest, id: lineId ?? stored.id };
     if (!sealed) {
       // Written before the history key was open: seal it now.
       if (key && row.text) {
-        const { put } = await import('../store');
-        await put(STORE_NAME, { ...rest, text: '', sealed: await sealText(key, row.id, row.conversationId, row.text) });
+        await keep(stored.id, { ...row, text: '', sealed: await sealText(key, row.id, row.conversationId, row.text) });
       }
-      return rest;
+      return row;
     }
-    if (!key) return { ...rest, text: '', locked: true };
+    if (!key) return { ...row, text: '', locked: true };
     try {
-      return { ...rest, text: await openText(key, row.id, row.conversationId, sealed) };
+      return { ...row, text: await openText(key, row.id, row.conversationId, sealed) };
     } catch {
-      return { ...rest, text: '', locked: true };
+      return { ...row, text: '', locked: true };
     }
-  };
-  const openAll = async (rows: StoredRecord[]) => {
-    const key = await historyKey();
-    const out: DirectMessageRecord[] = [];
-    for (const r of rows) {
-      const o = await open(r, key);
-      if (o) out.push(o);
-    }
-    return out;
   };
   return {
-    async put(record) {
-      const existing = record.locked ? await (await import('../store')).get<StoredRecord>(STORE_NAME, record.id) : undefined;
-      const { put } = await import('../store');
+    async put(record, sealedOnly) {
+      const { at, row: existing } = await find(record.id);
+      const { locked, ...row } = record;
       // A locked row's text is unknown here: keep its sealed copy, change the rest.
-      if (existing?.sealed) {
-        const { locked: _locked, ...row } = record;
-        await put(STORE_NAME, { ...row, text: '', sealed: existing.sealed });
+      if (locked && existing?.sealed) {
+        await keep(at, { ...row, text: '', sealed: existing.sealed });
         return;
       }
-      await put(STORE_NAME, await seal(record));
+      const key = locked ? null : await historyKey();
+      if (!key && sealedOnly) throw new Error('Direct messages are locked');
+      await keep(at, key ? { ...row, text: '', sealed: await sealText(key, row.id, row.conversationId, row.text) } : row);
     },
     async get(id) {
-      const { get } = await import('../store');
-      return open(await get<StoredRecord>(STORE_NAME, id), await historyKey());
+      return open((await find(id)).row, await historyKey());
     },
     async byConversation(conversationId) {
       const { getAllByIndex } = await import('../store');
-      return openAll(await getAllByIndex<StoredRecord>(STORE_NAME, 'conversationId', conversationId));
+      const rows = (await getAllByIndex<StoredRecord>(STORE_NAME, 'conversationId', conversationId)).filter(isOurs);
+      const key = await historyKey();
+      const out: DirectMessageRecord[] = [];
+      for (const r of rows) out.push((await open(r, key))!);
+      return out;
     },
     async all() {
       const { getAll } = await import('../store');
       // Counting unread needs no text; skip unsealing.
-      return (await getAll<StoredRecord>(STORE_NAME)).map(({ sealed: _sealed, ...r }) => r);
+      return (await getAll<StoredRecord>(STORE_NAME)).filter(isOurs).map(({ sealed: _sealed, lineId, ...r }) => ({ ...r, id: lineId ?? r.id }));
+    },
+    async canOpen() {
+      return (await historyKey()) !== null;
     },
     async getPin(userId) {
       const { get } = await import('../store');
@@ -1492,7 +1579,7 @@ export function startDirectMessages(mesh: DirectMessageMesh, identity: DirectMes
   });
   active = new DirectMessenger(
     mesh,
-    createIndexedDbDirectMessageStore(createHistoryKeyring(identity.userId, signer, identity.signer ? undefined : appWalletLocked)),
+    createIndexedDbDirectMessageStore(createHistoryKeyring(identity.userId, signer, identity.signer ? undefined : appWalletLocked), identity.userId),
     {
       ...identity,
       signer,

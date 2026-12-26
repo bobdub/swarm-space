@@ -16,8 +16,8 @@ entered with what that body showed:
 - when it was discovered, in the world's own calendar (hover for real time).
 
 A click does nothing else: whatever the held tool did with it before, it still
-does. Entries are kept on the device (`brain-species-found-v1`, at most 1,000;
-the oldest unnamed one makes room).
+does. Entries are kept for the account (`brain-species-found-v1:<user id>`, at most
+1,000; the oldest unnamed one makes room) and go to the member's own devices.
 
 ## Names
 

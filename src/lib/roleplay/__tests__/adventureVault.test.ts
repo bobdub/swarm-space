@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SwarmBlock, SwarmTransaction } from '@/lib/blockchain/types';
 
 interface Who { id: string; publicKey: string; privateKey: string; username: string }
@@ -24,6 +24,8 @@ const { lockedHolds } = await import('@/lib/tokenHolds/holdActions');
 const { AdventureVault, CREDITS_ID } = await import('../adventureVault');
 const { NATIVE_MINTME_ASSET_ID, NATIVE_MINTME_CUSTODY } = await import('@/lib/blockchain/wallets/nativeMintmeLedger');
 const { MICROS } = await import('../vaultPool');
+const { joinNotes, keepNotes, loadNotes } = await import('../vaultNotes');
+const { _setAccountDeviceIdForTest } = await import('@/lib/account/deviceId');
 
 type Chain = InstanceType<typeof SwarmChain>;
 const chain = () => m.chain as Chain;
@@ -191,5 +193,96 @@ describe('Credits', () => {
     await put('creditBalances', { userId: vex.id, balance: 5, totalEarned: 0, totalSpent: 0, totalBurned: 0, lastUpdated: '' });
     await vault.refresh();
     expect(vault.pool()[0].left).toBe(5 * MICROS);
+  });
+});
+
+describe('on two of the Dragon Master’s devices', () => {
+  const KEY = () => `roleplay:v1:vault:${vex.id}`;
+  /** Each browser has a name and notes of its own. The ledger and the Credits are the member's on both. */
+  const devices: Record<string, { notes: string | null; vault: InstanceType<typeof AdventureVault> }> = {};
+  let now = '';
+  const at = (name: string) => {
+    if (now) devices[now].notes = localStorage.getItem(KEY());
+    devices[name] ??= { notes: null, vault: new AdventureVault(vex.id) };
+    _setAccountDeviceIdForTest(name);
+    if (devices[name].notes) localStorage.setItem(KEY(), devices[name].notes!); else localStorage.removeItem(KEY());
+    now = name;
+    return devices[name].vault;
+  };
+  /** The notes of one go to the other. */
+  const hear = (from: string, to: string) => {
+    at(from);
+    const sent = loadNotes(vex.id);
+    at(to);
+    keepNotes(vex.id, joinNotes(sent, loadNotes(vex.id)));
+    return devices[to].vault;
+  };
+  const wait = (ms: number) => vi.spyOn(Date, 'now').mockReturnValue(Date.now() + ms);
+  beforeEach(() => { for (const name of Object.keys(devices)) delete devices[name]; now = ''; });
+  afterEach(() => { vi.restoreAllMocks(); _setAccountDeviceIdForTest(null); });
+
+  it('closing on the other one leaves the winner what is owed, and either pays it, once', async () => {
+    const start = swarm(vex.id);
+    const a = at('a');
+    await a.store(SWARM, 10);
+    await a.store(CREDITS_ID, 30);
+    m.locked = true;
+    a.award(bo.id, SWARM, 2 * MICROS);
+    await a.settle();
+    m.locked = false;
+    const b = hear('a', 'b');
+    await b.ready();
+    expect(b.owed()).toHaveLength(1);
+    // Just won: the other device has it to itself for now, and nothing of it comes back here.
+    expect(await b.close()).toEqual([{ ticker: 'SWARM', amount: 8 }, { ticker: 'Credits', amount: 30 }]);
+    expect([swarm(bo.id), b.owed().length]).toEqual([0, 1]);
+    wait(61_000);
+    await b.settle();
+    expect([swarm(bo.id), b.owed().length]).toEqual([2, 0]);
+    // The first device hadn't heard, and tries as well.
+    await at('a').settle();
+    expect(swarm(bo.id)).toBe(2);
+    expect(hear('b', 'a').pool()).toEqual([]);
+    expect(total([swarm(vex.id), swarm(bo.id)])).toBeCloseTo(start, 6);
+  });
+
+  it('a win of Credits is paid by one of them, and lowers what both have left', async () => {
+    const a = at('a');
+    await a.store(CREDITS_ID, 30);
+    const b = hear('a', 'b');
+    await b.ready();
+    b.award(bo.id, CREDITS_ID, 5 * MICROS);
+    await b.settle();
+    at('a');
+    a.award(bo.id, CREDITS_ID, 3 * MICROS);
+    await a.settle();
+    await hear('b', 'a').refresh();
+    await hear('a', 'b').refresh();
+    expect(b.pool()).toMatchObject([{ total: 30 * MICROS, left: 22 * MICROS }]);
+    at('a');
+    expect(a.pool()).toMatchObject([{ total: 30 * MICROS, left: 22 * MICROS }]);
+    await a.settle();
+    expect([await getCreditBalance(vex.id), await getCreditBalance(bo.id)]).toEqual([32, 8]);
+  });
+
+  it('what another device paid stays out of reach until its transfer is on this ledger too', async () => {
+    const a = at('a');
+    await a.store(SWARM, 10);
+    const { vaultId, ...notes } = loadNotes(vex.id);
+    keepNotes(vex.id, { ...notes, vaultId, wins: [{ id: 'w', nonce: 1, vaultId: vaultId!, to: bo.id, asset: SWARM, ticker: 'SWARM', micros: 4 * MICROS, by: 'b', paid: true }] });
+    expect(a.owed()).toEqual([]);
+    expect(a.pool()).toMatchObject([{ left: 6 * MICROS }]);
+    expect(await a.close()).toEqual([{ ticker: 'SWARM', amount: 6 }]);
+  });
+
+  it('many paid wins later, the first is still remembered as paid and kept back', async () => {
+    const a = at('a');
+    await a.store(SWARM, 100);
+    const { vaultId, ...notes } = loadNotes(vex.id);
+    const wins = Array.from({ length: 150 }, (_, i) => ({ id: `w${i}`, nonce: i + 1, vaultId: vaultId!, to: bo.id, asset: SWARM, ticker: 'SWARM', micros: MICROS / 2, by: 'b' }));
+    keepNotes(vex.id, { ...notes, vaultId, wins: wins.map((w) => ({ ...w, paid: true as const })) });
+    keepNotes(vex.id, joinNotes({ ...notes, vaultId, wins: [wins[0]] }, loadNotes(vex.id)));
+    expect(a.owed()).toEqual([]);
+    expect(a.pool()).toMatchObject([{ left: 25 * MICROS }]);
   });
 });

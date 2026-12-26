@@ -1,12 +1,15 @@
 /**
- * Site drafts: what an author is still working on, kept only on this device.
+ * Site drafts: what an author is still working on, kept only on their own devices.
  *
- * Drafts live in their own IndexedDB database and are never sent to a peer; a
- * site reaches others only when its author publishes it (`siteStore`), or lets
- * one bot at one draft (`src/lib/hotbox/`). Each account sees its own drafts.
+ * Drafts live in their own IndexedDB database. They go to the member's other
+ * devices (`account/recordKinds.ts`, `account/accountFiles.ts`) and are never
+ * readable to anyone else; a site reaches others only when its author publishes
+ * it (`siteStore`), or lets one bot at one draft (`src/lib/hotbox/`). Each
+ * account sees its own drafts, and a guest's stay on this device.
  *
  * HotBox Shares and a page's earlier versions live in the same database, so
- * that checking a share and changing its page can be one transaction.
+ * that checking a share and changing its page can be one transaction. Both
+ * belong to this device.
  */
 import type { SiteContent } from '@/lib/sites/siteDocument';
 import { tellSiteWork } from '@/lib/sites/draftChanges';
@@ -27,7 +30,11 @@ export interface SiteDraft {
 
 export interface StoredDraft extends SiteDraft {
   owner: string;
+  /** The `updatedAt` it came with from another of the author's devices: while they are equal, nothing was written here since. */
+  takenAt?: number;
 }
+
+export const asDraft = ({ owner: _owner, takenAt: _takenAt, ...draft }: StoredDraft): SiteDraft => draft;
 
 /** Everyone using this browser without an account shares these drafts. */
 export const GUEST_DRAFTS = 'guest';
@@ -81,7 +88,7 @@ export async function listDrafts(owner: string): Promise<SiteDraft[]> {
     all.onerror = () => reject(all.error);
   });
   return records
-    .map(({ owner: _owner, ...draft }) => draft)
+    .map(asDraft)
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
@@ -90,10 +97,7 @@ export async function getDraft(owner: string, id: string): Promise<SiteDraft | u
   const db = await openSiteDrafts();
   return new Promise((resolve, reject) => {
     const found = db.transaction(DRAFTS).objectStore(DRAFTS).get([owner, id]);
-    found.onsuccess = () => {
-      const { owner: _owner, ...draft } = (found.result ?? {}) as StoredDraft;
-      resolve(found.result ? draft : undefined);
-    };
+    found.onsuccess = () => resolve(found.result && asDraft(found.result as StoredDraft));
     found.onerror = () => reject(found.error);
   });
 }
@@ -107,17 +111,34 @@ export async function saveDraft(owner: string, draft: SiteDraft): Promise<void> 
 /** Every version kept of one page, whoever made it. */
 export const versionsOf = (owner: string, id: string) => IDBKeyRange.bound([owner, id], [owner, id, []]);
 
-/** Deletes the draft with its earlier versions, and ends every share of it. */
-export async function deleteDraft(owner: string, id: string): Promise<void> {
-  const tx = (await openSiteDrafts()).transaction([DRAFTS, SHARES, VERSIONS], 'readwrite');
+/** Deletes the draft with its earlier versions, and ends every share of it, in a transaction over all three. */
+export function dropDraft(tx: IDBTransaction, owner: string, id: string): void {
   tx.objectStore(DRAFTS).delete([owner, id]);
   for (const [name, range] of [[SHARES, IDBKeyRange.only([owner, id])], [VERSIONS, versionsOf(owner, id)]] as const) {
     const store = tx.objectStore(name);
     const keys = store.index('page').getAllKeys(range);
     keys.onsuccess = () => { for (const key of keys.result) store.delete(key); };
   }
+}
+
+export async function deleteDraft(owner: string, id: string): Promise<void> {
+  const tx = (await openSiteDrafts()).transaction([DRAFTS, SHARES, VERSIONS], 'readwrite');
+  dropDraft(tx, owner, id);
   await done(tx);
   tellSiteWork({ kind: 'shares' });
+}
+
+/** Owns no draft: one empty row for each account whose drafts were looked at in this database. */
+const LOOKED_AT = ' looked at';
+
+/** False the first time in this database: it is new, or was cleared, so drafts missing from it were not deleted. */
+export async function lookedAtBefore(owner: string): Promise<boolean> {
+  const tx = (await openSiteDrafts()).transaction(DRAFTS, 'readwrite');
+  const store = tx.objectStore(DRAFTS);
+  const mark = store.get([LOOKED_AT, owner]);
+  mark.onsuccess = () => { if (!mark.result) store.put({ owner: LOOKED_AT, id: owner, content: {} }); };
+  await done(tx);
+  return !!mark.result;
 }
 
 /** The hash of every file that any draft or earlier version on this device uses. */

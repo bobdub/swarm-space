@@ -1,8 +1,11 @@
 /**
- * NotePad: private notes, kept only on this device.
+ * NotePad: private notes, kept only on the member's own devices.
  *
- * Each note is one AES-GCM record in its own IndexedDB database. Nothing here
- * talks to a peer, a post, a coin or a backup, and no other module reads it.
+ * Each note is one AES-GCM record in its own IndexedDB database. It never goes
+ * into a post, a coin or a backup. The one other reader is the mirror between
+ * a member's own devices (`account/recordKinds.ts`): straight to a device that
+ * has proved it holds the account's key, or through other peers in a parcel
+ * only that key opens (`account/accountParcels.ts`).
  *
  * Each account has its own key, made on this device and non-extractable, and
  * its records are addressed by a hash of the account id. The account and note

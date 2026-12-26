@@ -1,6 +1,8 @@
 /**
- * speciesNamesStore — the species this device has discovered among evolved
- * life, and the names players have given species.
+ * speciesNamesStore — the species this member has discovered among evolved
+ * life, and the names players have given species. Discoveries belong to the
+ * account and go to its own devices (`account/recordKinds.ts`); names are
+ * everybody's and stay with the browser.
  *
  * Both are keyed by the deterministic `speciesId` of the evolution kernel
  * (`lib/brain/evolution/lineage.ts`), so every device means the same species
@@ -14,6 +16,8 @@
  *
  * Asking peers and answering them is `speciesNameLookup.ts`.
  */
+
+import { AccountValue } from '@/lib/account/accountValue';
 
 /** Shown for a species without a name. Never its closest kin. */
 export const UNKNOWN_SPECIES = 'Unknown species';
@@ -53,7 +57,6 @@ export interface SpeciesName {
   namedAt: number;
 }
 
-let found: Map<number, Discovery> | null = null;
 let names: Map<number, SpeciesName> | null = null;
 let version = 0;
 const listeners = new Set<() => void>();
@@ -71,7 +74,7 @@ export function cleanSpeciesName(raw: unknown): string | null {
   return cut || null;
 }
 
-function isDiscovery(v: unknown): v is Discovery {
+export function isDiscovery(v: unknown): v is Discovery {
   const d = v as Discovery | null;
   return !!d && isSpeciesId(d.speciesId) && Number.isFinite(d.discoveredAt)
     && typeof d.swatch === 'string' && /^#[0-9a-f]{6}$/i.test(d.swatch) && typeof d.rooted === 'boolean'
@@ -99,9 +102,12 @@ function write(key: string, rows: Iterable<unknown>): void {
   } catch { /* storage blocked or full: remembered until reload */ }
 }
 
-function discoveries(): Map<number, Discovery> {
-  return (found ??= new Map(read(FOUND_KEY).filter(isDiscovery).map((d) => [d.speciesId, d])));
-}
+const found = new AccountValue<Map<number, Discovery>>({
+  key: FOUND_KEY,
+  parse: (raw) => new Map((Array.isArray(raw) ? raw : []).filter(isDiscovery).map((d) => [d.speciesId, d])),
+  store: (all) => [...all.values()],
+});
+found.subscribe(changed);
 
 function nameMap(): Map<number, SpeciesName> {
   if (!names) {
@@ -124,9 +130,8 @@ function changed(): void {
 if (typeof window !== 'undefined') {
   // Another tab of this browser wrote: read it again rather than overwrite it.
   window.addEventListener('storage', (e) => {
-    if (e.key === FOUND_KEY) found = null;
-    else if (e.key === NAMES_KEY) names = null;
-    else return;
+    if (e.key !== NAMES_KEY) return;
+    names = null;
     changed();
   });
 }
@@ -143,28 +148,38 @@ export function speciesNamesVersion(): number {
 
 /** Everything discovered here, newest first. */
 export function listDiscoveries(): Discovery[] {
-  return [...discoveries().values()].reverse();
+  return [...found.get().values()].sort((a, b) => a.discoveredAt - b.discoveredAt).reverse();
 }
 
 export function isDiscovered(speciesId: number): boolean {
-  return discoveries().has(speciesId);
+  return found.get().has(speciesId);
+}
+
+/** With one more in it. Past the limit the oldest without a name goes first, the same one on every device of the account. */
+function withDiscovery(held: Map<number, Discovery>, entry: Discovery): Map<number, Discovery> {
+  const all = new Map(held).set(entry.speciesId, entry);
+  if (all.size > MAX_DISCOVERIES) {
+    const oldest = [...all.values()].sort((a, b) => a.discoveredAt - b.discoveredAt || a.speciesId - b.speciesId);
+    all.delete((oldest.find(({ speciesId }) => !nameMap().has(speciesId)) ?? oldest[0]).speciesId);
+  }
+  return all;
 }
 
 /** Enter a species in the wiki. False when it was there already. */
 export function recordDiscovery(speciesId: number, traits: SpeciesTraits, at: number): boolean {
-  const all = discoveries();
-  if (all.has(speciesId)) return false;
+  if (isDiscovered(speciesId)) return false;
   const entry: Discovery = { speciesId, swatch: traits.swatch, rooted: traits.rooted, elements: [...traits.elements], discoveredAt: at };
   if (!isDiscovery(entry)) return false;
-  all.set(speciesId, entry);
-  if (all.size > MAX_DISCOVERIES) {
-    // The oldest without a name goes first.
-    const old = [...all.keys()].find((id) => id !== speciesId && !nameMap().has(id)) ?? all.keys().next().value;
-    if (old !== undefined) all.delete(old);
-  }
-  write(FOUND_KEY, all.values());
-  changed();
+  found.set((all) => withDiscovery(all, entry));
   return true;
+}
+
+/** What this account has discovered; null when nothing was ever stored here. */
+export const discoveriesOf = (userId: string): Map<number, Discovery> | null => found.of(userId);
+
+/** Enter what another of the account's devices discovered. */
+export function takeDiscovery(userId: string, { speciesId, swatch, rooted, elements, discoveredAt }: Discovery): void {
+  found.put(userId, withDiscovery(found.of(userId) ?? new Map(), { speciesId, swatch, rooted, elements: [...elements], discoveredAt }));
 }
 
 export function getSpeciesName(speciesId: number): SpeciesName | undefined {
@@ -202,8 +217,8 @@ export function mergeSpeciesName(record: unknown, now: number): boolean {
 }
 
 export function _resetSpeciesNamesForTest(forgetStored = true): void {
-  found = null;
   names = null;
   listeners.clear();
   if (forgetStored) try { localStorage.removeItem(FOUND_KEY); localStorage.removeItem(NAMES_KEY); } catch { /* storage blocked */ }
+  found.reread();
 }

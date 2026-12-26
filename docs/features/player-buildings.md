@@ -56,6 +56,13 @@ copies were kept, or on another device, left only its id. The id names the spot 
 it is offered too if that spot is on your land. Its posts come back; its Lab pictures, a bar's name and the way it faced do not,
 and if it had been moved it comes back where it was first built. A building put back keeps its id and counts as built now, so every peer takes it despite the deletion.
 
+## Seeing inside a house
+
+A User House is too small for the camera behind you, so from the doorway in, you see through your own eyes
+(`closeUp` in `structureShape.ts` and `structureDeck.ts`). The view you had chosen comes back once you are out and the
+camera behind you would be clear of the walls. The view button changes nothing in there; the overhead builder view
+still opens. It is the same in anybody's house and on every world. A Blank Bar has room, so it keeps your view.
+
 ## On the Moon and the planets
 
 Every piece, the house and the bar can be built on your own land on the Moon, Cindra, Verdane and Nivara, in the same way.

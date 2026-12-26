@@ -76,6 +76,19 @@ async function hostedDraftOf(site: SwarmSite): Promise<SiteDraft> {
   return { ...draftOf(site), content: row?.view ?? { title, html: '', css: '', js: '' }, hosted: { rules: row?.rules ?? '' }, changed: !row };
 }
 
+/** The one draft of a published site to go on with: one with changes in it before a mere copy. */
+const draftFor = (address: string, drafts: SiteDraft[]) => {
+  const same = drafts.filter((d) => d.published?.address === address);
+  return same.find((d) => d.changed) ?? same[0];
+};
+
+/** Two devices that each opened a published site made a draft of it apiece. An unchanged one beside another only repeats it. */
+const withoutRepeats = (drafts: SiteDraft[], openId: string) => drafts.filter((d) => {
+  if (!d.published || d.changed || d.id === openId) return true;
+  const { address } = d.published;
+  return draftFor(address, drafts) === d && !drafts.some((other) => other.id === openId && other.published?.address === address);
+});
+
 const isEmpty = ({ content: { title, html, css, js, pages, media }, hosted }: SiteDraft) =>
   ![title, html, css, js, hosted?.rules ?? ''].some((part) => part.trim()) && !pages?.length && !media?.length;
 const sameContent = (a: SiteContent, b: SiteContent) => contentText(a) === contentText(b);
@@ -118,7 +131,7 @@ export function SiteWorkspace({ account, member, address, startNew }: SiteWorksp
 
   /** Open a published site: in the draft it already has, or in a new one. */
   const openSite = useCallback((site: SwarmSite, known: SiteDraft[]) => {
-    const existing = known.find((d) => d.published?.address === site.address);
+    const existing = draftFor(site.address, known);
     const show = (draft: SiteDraft) => {
       if (!existing) update(draft, (d) => d);
       setOpenId(draft.id);
@@ -139,6 +152,15 @@ export function SiteWorkspace({ account, member, address, startNew }: SiteWorksp
     }
     if (drafts.length && !startNew) setOpenId(drafts[0].id);
   }, [address, drafts, openSite, sites, startNew, started]);
+
+  const lostOpen = started && !!drafts && openId !== blank.id && !drafts.some((d) => d.id === openId);
+  useEffect(() => {
+    if (!lostOpen) return;
+    const next = blankDraft();
+    setBlank(next);
+    setOpenId(next.id);
+    toast('The page you had open was deleted on another of your devices.');
+  }, [lostOpen]);
 
   if (loadFailed) {
     return <p role="alert" className="text-sm text-destructive">Site drafts can't be opened in this browser. Private windows often block saving.</p>;
@@ -179,7 +201,7 @@ export function SiteWorkspace({ account, member, address, startNew }: SiteWorksp
     <div className="space-y-4">
       <div className="flex items-start gap-2">
         <ul aria-label="Your sites" className="flex max-h-24 min-w-0 flex-1 flex-wrap gap-2 overflow-y-auto">
-          {drafts.map((d) => tab(
+          {withoutRepeats(drafts, openId).map((d) => tab(
             d.id,
             d.content.title.trim() || d.name || 'Untitled site',
             !isLive(d) ? 'draft' : d.changed ? 'unpublished changes' : 'published',
@@ -279,14 +301,15 @@ function Editor({ draft, kept, member, saveStatus, newer, liveHost, onChange, on
     setTitle(title, html);
   };
 
-  const takeNewer = (site: SwarmSite) => onChange((now) => (hostOf(site.content)
+  /** `updatedAt` counts as an edit of the author's between their devices, so a version taken unasked is no newer than its publishing. */
+  const takeNewer = (site: SwarmSite, updatedAt = Date.now()) => onChange((now) => (hostOf(site.content)
     // Its code stayed on the device that published it, so what is here is all there is to edit.
-    ? { ...now, hosted: now.hosted ?? { rules: '' }, changed: true, updatedAt: Date.now(), published: publishedAs(site) }
-    : { ...now, content: site.content, hosted: undefined, changed: false, updatedAt: Date.now(), published: publishedAs(site) }));
+    ? { ...now, hosted: now.hosted ?? { rules: '' }, changed: true, updatedAt, published: publishedAs(site) }
+    : { ...now, content: site.content, hosted: undefined, changed: false, updatedAt, published: publishedAs(site) }));
   // Nothing of the author's own to lose: just show the newer one.
   const quietly = newer && !draft.changed && !publishing ? newer : undefined;
   useEffect(() => {
-    if (quietly) takeNewer(quietly);
+    if (quietly) takeNewer(quietly, quietly.updatedAt);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each newer version
   }, [quietly]);
 
@@ -316,6 +339,8 @@ function Editor({ draft, kept, member, saveStatus, newer, liveHost, onChange, on
       onPublished(site);
       onChange((now) => ({
         ...now, name, changed: !sameContent(now.content, draft.content) || now.hosted?.rules !== hosted?.rules, published: publishedAs(site),
+        // Later than what another device makes of the same version by itself.
+        updatedAt: Math.max(Date.now(), site.updatedAt + 1),
       }));
       toast.success(published ? 'Your changes are published' : 'Your site is published', {
         description: `swarm://${site.address}`,
@@ -369,7 +394,7 @@ function Editor({ draft, kept, member, saveStatus, newer, liveHost, onChange, on
       />
       {elsewhere && (
         <p role="status" className="rounded-md border border-border p-3 text-sm">
-          This page runs on another of your devices, and its code is there. Publishing from here moves it to this device.
+          This page runs on another of your devices. Publishing from here moves it to this device.
         </p>
       )}
       <div className="grid gap-3 md:grid-cols-2">
@@ -546,9 +571,9 @@ function Editor({ draft, kept, member, saveStatus, newer, liveHost, onChange, on
             <Button asChild size="sm" variant="outline"><Link to={`/sites/${published.address}`}>View site</Link></Button>
           )}
           {member ? (
-            <Button type="button" className="gap-2" disabled={publishing || (!!published && !draft.changed)} onClick={() => void publish()}>
+            <Button type="button" className="gap-2" disabled={publishing || (!!published && !draft.changed && !elsewhere)} onClick={() => void publish()}>
               {publishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-              {publishing ? 'Publishing…' : !published ? 'Publish' : draft.changed ? 'Publish changes' : 'Published'}
+              {publishing ? 'Publishing…' : !published ? 'Publish' : draft.changed ? 'Publish changes' : elsewhere ? 'Publish here' : 'Published'}
             </Button>
           ) : (
             <Button asChild>
@@ -563,7 +588,7 @@ function Editor({ draft, kept, member, saveStatus, newer, liveHost, onChange, on
 
       <p className="text-xs text-foreground/60">
         {hosted
-          ? 'This page plays only while SWARM is open and online on this device, signed in to your account. Its rules are saved only here. '
+          ? 'This page plays only while SWARM is open and online on this device, signed in to your account. Its rules are kept only on your own devices. '
           : "Published sites are public, and other people's devices keep copies. "}
         A site runs shut off from everything else: it can't load anything from the internet, save data on a visitor's device, open pop-ups or
         send forms. Links work to a #section, {!hosted && 'to another page of the site by its short address, '}and to other sites as swarm:// links.

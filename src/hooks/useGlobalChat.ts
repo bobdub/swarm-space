@@ -5,6 +5,7 @@ import { getAllProjects, isProjectMember } from '@/lib/projects';
 import { syncPrivateProjectRooms } from '@/lib/p2p/privateProjectRooms';
 import { getSwarmMeshStandalone, type LibraryPeer } from '@/lib/p2p/swarmMesh.standalone';
 import { getRoomChatMessages, onRoomChatMessage } from '@/lib/streaming/webrtcSignalingBridge.standalone';
+import { chatReads } from '@/lib/chat/chatReads';
 import {
   getDirectMessenger,
   onDirectMessengerChange,
@@ -70,25 +71,11 @@ export function useMemberProjects(userId: string | undefined): MemberProjectChat
 
 // ── Room unread tracking ─────────────────────────────────────────────
 
-const LAST_READ_KEY = (roomId: string) => `swarm-chat-last-read:${roomId}`;
-
-function readLastRead(roomId: string): number {
-  try {
-    return Number(localStorage.getItem(LAST_READ_KEY(roomId))) || 0;
-  } catch {
-    return 0;
-  }
-}
-
 export function markRoomRead(roomId: string, ts: number = Date.now()): void {
-  try {
-    if (ts > readLastRead(roomId)) localStorage.setItem(LAST_READ_KEY(roomId), String(ts));
-  } catch {
-    /* storage unavailable */
-  }
+  if (ts > (chatReads.get()[roomId] ?? 0)) chatReads.set((reads) => ({ ...reads, [roomId]: ts }));
 }
 
-/** Unread lines per room from other people, since the room was last open here. */
+/** Unread lines per room from other people, since this account last had the room open. */
 export function useRoomUnread(roomIds: string[], userId: string | undefined, activeRoomId: string | null): Record<string, number> {
   const [counts, setCounts] = useState<Record<string, number>>({});
   const key = roomIds.join('|');
@@ -103,7 +90,7 @@ export function useRoomUnread(roomIds: string[], userId: string | undefined, act
           if (last) markRoomRead(roomId, last.ts);
           continue;
         }
-        const since = readLastRead(roomId);
+        const since = chatReads.get()[roomId] ?? 0;
         const n = messages.filter((m) => m.ts > since && m.senderUserId !== userId && !m.infinityReplyTo).length;
         if (n > 0) next[roomId] = n;
       }
@@ -113,7 +100,9 @@ export function useRoomUnread(roomIds: string[], userId: string | undefined, act
     const off = onRoomChatMessage((m) => {
       if (ids.includes(m.roomId)) recount();
     });
-    return off;
+    // Read on the member's other device.
+    const offReads = chatReads.subscribe(recount);
+    return () => { off(); offReads(); };
   }, [key, userId, activeRoomId]);
   return counts;
 }
@@ -213,7 +202,7 @@ export function useDirectUnread(messenger: DirectMessenger | null): Map<string, 
     };
     recount();
     const off = messenger.subscribe((e) => {
-      if (e.type === 'message' || e.type === 'status') recount();
+      if (e.type === 'message' || e.type === 'status' || e.type === 'history') recount();
     });
     return () => {
       cancelled = true;

@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { tellSiteWork } from '@/lib/sites/draftChanges';
 import type { SiteContent } from '@/lib/sites/siteDocument';
 import type { SiteDraft } from '@/lib/sites/siteDrafts';
 import { putMedia } from '@/lib/sites/siteMedia';
@@ -24,6 +25,7 @@ vi.mock('@/components/sites/SiteFrame', () => ({
 }));
 vi.mock('@/lib/sites/siteDrafts', () => ({
   listDrafts: async () => [...fake.drafts.values()],
+  getDraft: async (_owner: string, id: string) => fake.drafts.get(id),
   saveDraft: async (_owner: string, draft: SiteDraft) => { fake.drafts.set(draft.id, draft); },
   deleteDraft: async (_owner: string, id: string) => { fake.drafts.delete(id); },
 }));
@@ -289,4 +291,33 @@ it('leaves further pages and files out of a hosted page, and keeps them in the d
   fireEvent.click(screen.getByRole('radio', { name: /full distribution/ }));
   expect(screen.getByRole('button', { name: '/about' })).toBeInTheDocument();
   expect(html()).toBe('<p>game</p>');
+});
+
+it('goes on with a new page when the open one is deleted on another device', async () => {
+  fake.drafts.set('d1', draftOf({ published: undefined, changed: true }));
+  open();
+  await waitFor(() => expect(html()).toBe('<p>v1</p>'));
+  fake.drafts.clear();
+  await act(async () => tellSiteWork({ kind: 'draft', owner: 'ann', id: 'd1' }));
+  await waitFor(() => expect(html()).toBe(''));
+  type('HTML', '<p>next</p>');
+  expect(html()).toBe('<p>next</p>');
+});
+
+it('takes a newer version unasked as an edit made when it was published, not now', async () => {
+  fake.drafts.set('d1', draftOf());
+  fake.sites = [siteAt(1)];
+  open();
+  await waitFor(() => expect(html()).toBe('<p>v1</p>'));
+  await announce([siteAt(2)]);
+  await waitFor(() => expect(fake.drafts.get('d1')).toMatchObject({ updatedAt: 2, content: { html: '<p>v2</p>' } }));
+});
+
+it('lists a site once when each device had made a draft of it', async () => {
+  fake.drafts.set('d1', draftOf({ content: { ...content, title: 'Copy' } }));
+  fake.drafts.set('d2', draftOf({ id: 'd2', content: { ...content, title: 'Changed' }, changed: true }));
+  fake.sites = [siteAt(1)];
+  open({ address: 'cats' });
+  await waitFor(() => expect(screen.getByRole('button', { name: /Changed/ }).getAttribute('aria-pressed')).toBe('true'));
+  expect(screen.queryByRole('button', { name: /Copy · / })).toBeNull();
 });

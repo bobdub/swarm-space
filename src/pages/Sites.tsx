@@ -64,7 +64,7 @@ export default function Sites() {
               more={<Link to="/sites/edit" className="text-sm text-primary underline-offset-4 hover:underline">Open your drafts</Link>}
               editable
             />
-            <SiteList heading="Pinned" sites={lists.pinned} empty="Pin a site from its menu, and this device keeps it and shares it, even while its author is away." />
+            <SiteList heading="Pinned" sites={lists.pinned} empty="Pin a site from its menu, and your devices keep it and share it, even while its author is away." />
             <SiteList heading="Kept on this device" sites={lists.kept} empty="Sites you visit are kept here, so you can open them offline." />
             {lists.blocks.length > 0 && <BlockList blocks={lists.blocks} />}
           </>
