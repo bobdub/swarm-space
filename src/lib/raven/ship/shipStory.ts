@@ -10,8 +10,8 @@ import { chapterStates, progressText } from '../chapters';
 import { COURSES, courseOffered } from '../crew';
 import { catalogueQuest } from '../questCatalogue';
 import { progress, silverTarget } from '../rewards';
-import { LAST_PAGE, chestLook } from '../rooms';
-import { MAX_GOALS, canTurnLastPage, gentleOn, hasBrassKey, isComplete, roomOpen, type Course, type Voyage, type VoyageAction } from '../voyage';
+import { chestLook } from '../rooms';
+import { MAX_GOALS, gentleOn, hasBrassKey, isComplete, roomOpen, type Course, type Voyage, type VoyageAction } from '../voyage';
 import type { AboardCrewId } from './shipLayout';
 
 /** Who sets the goal, in turn, and what they say about it. */
@@ -91,6 +91,10 @@ function nextClue(read: () => Voyage | null, dispatch: (a: VoyageAction) => void
   };
 }
 
+/** The end of the second voyage: a petal from Dan's garden lifts the star book's last page, once both chapters are done and the chest is open. */
+const LAST_PAGE = 'Dan’s petal lifts the star book’s last page. Botty’s third note reads: “Wallet moved for safekeeping. Location: with a friend.” That’s the end of the second voyage.';
+const lastPageTurned = (v: Voyage): boolean => !!v.chestOpen && chapterStates(v).some((c) => c.chapter.course === 'flower' && !!c.finale);
+
 /** Something the player can decide for the story now. */
 export interface Choice { label: string; does: VoyageAction[] }
 
@@ -133,18 +137,15 @@ export function storySoFar(v: Voyage): StorySoFar {
     else if (c.found.length) told.push(progressText(c.chapter, c.found.length));
   }
   if (v.chestOpen) told.push(chestLook(v).text);
-  if (v.lastPage) told.push(LAST_PAGE.result);
-  else if (v.chestOpen) told.push(canTurnLastPage(v) ? LAST_PAGE.ready : LAST_PAGE.stuck);
+  if (lastPageTurned(v)) told.push(LAST_PAGE);
   const clues = chapters.flatMap((c) => c.found.map((q) => q.clue));
   const choices: Choice[] = [];
   if (chapters.some((c) => c.waiting)) choices.push({ label: 'Set off now', does: [{ type: 'setOff' }] });
   if (chapters[0].finale && !v.laterCourse) choices.push(headFor(v.course === 'tavern' ? 'flower' : 'tavern', true));
   if (hasBrassKey(v) && roomOpen(v) && !v.chestOpen) choices.push({ label: 'Open Botty’s chest with the brass key', does: [{ type: 'openChest' }] });
-  if (canTurnLastPage(v)) choices.push({ label: 'Lift the last page with Dan’s petal', does: [{ type: 'turnLastPage' }] });
   const more = chapters.some((c) => c.offers.some((o) => !o.found));
   const next = choices.length ? 'There is a choice for you to make.'
     : more ? 'Finish every task in a day and the next clue turns up.'
-    : v.lastPage ? 'You have found everything the crew know of. The wallet is with a friend.'
-    : 'You have found everything the crew know of. The wallet is still missing.';
+    : `You have found everything the crew know of. The wallet is ${lastPageTurned(v) ? 'with a friend' : 'still missing'}.`;
   return { told, clues, next, choices };
 }
