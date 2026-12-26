@@ -1,9 +1,10 @@
 import { useNavigate } from 'react-router-dom';
-import { Mic, MicOff, MonitorX, PhoneOff, Video, VideoOff, type LucideIcon } from 'lucide-react';
+import { Mic, MicOff, PhoneOff, Video, VideoOff, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import type { useMeetingCall } from '@/hooks/useMeetingCall';
 import { AvWindow } from './AvWindow';
 import { CallBar } from './CallBar';
+import { ScreenShareButton } from './ScreenShareButton';
 
 /** A running meeting or game while another page is open: the way back, the devices, and Leave. */
 export function CallDock({ kind, icon: Icon, title, note, path, call, onLeave }: {
@@ -47,14 +48,7 @@ export function CallDock({ kind, icon: Icon, title, note, path, call, onLeave }:
         >
           {call.cameraOn ? <Video className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}
         </Button>
-        {call.sharing && (
-          <Button
-            type="button" size="icon" variant="ghost" className="h-8 w-8 shrink-0 text-primary"
-            onClick={() => void call.toggleScreen()} aria-label="Stop sharing your screen"
-          >
-            <MonitorX className="h-4 w-4" />
-          </Button>
-        )}
+        <ScreenShareButton sharing={call.sharing} busy={call.busy === 'screen'} onClick={() => void call.toggleScreen()} />
         <Button
           type="button" size="icon" variant="destructive" className="h-8 w-8 shrink-0 rounded-full"
           onClick={() => { call.leave(); onLeave(); }} aria-label={`Leave ${kind}`}

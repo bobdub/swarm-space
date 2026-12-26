@@ -2526,3 +2526,8 @@ After tending: when a gardener is known, every visitor's badge is swept away, an
 Before tending: the garden had a tidy front gate and a plainer side gate that led to the same beds. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: both gates share one arch, a lamp to search by and the newest blooms beside it. Boundary, stated plainly: the side gate still searches only members' pages, and the longer list of a gardener's own beds now begins below the newest ones.
+
+## December 26, 2026 — A window to carry along
+Before tending: whoever walked the garden during a conversation could close the window they were showing, but had to go back to the table to open one. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the small lantern of the Brain, a meeting or a game opens the window as well as closing it, from any path. Boundary, stated plainly: most phones have no such window to open, so there the lantern does not offer one.

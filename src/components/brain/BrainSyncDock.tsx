@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Mic, MicOff, Video, VideoOff, PhoneOff, Brain, MonitorOff } from 'lucide-react';
+import { Mic, MicOff, Video, VideoOff, PhoneOff, Brain } from 'lucide-react';
 import { CallBar } from '@/components/av/CallBar';
+import { ScreenShareButton } from '@/components/av/ScreenShareButton';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
 import { getWebRTCManager } from '@/lib/webrtc/manager';
@@ -15,11 +16,13 @@ interface Props {
   micOn?: boolean;
   toggleMute: () => void;
   /** True while this user is sharing their screen to the room. */
-  isSharingScreen?: boolean;
-  stopScreenShare?: () => void;
+  isSharingScreen: boolean;
+  /** True while the browser asks what to share. */
+  choosingScreen: boolean;
+  toggleScreenShare: () => void;
 }
 
-export function BrainSyncDock({ peerCount, isMuted, micOn = true, toggleMute, isSharingScreen = false, stopScreenShare }: Props) {
+export function BrainSyncDock({ peerCount, isMuted, micOn = true, toggleMute, isSharingScreen, choosingScreen, toggleScreenShare }: Props) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const manager = user ? getWebRTCManager(user.id, user.username) : null;
@@ -71,20 +74,7 @@ export function BrainSyncDock({ peerCount, isMuted, micOn = true, toggleMute, is
       <Button type="button" size="icon" variant="ghost" className="h-8 w-8" onClick={toggleCamera} aria-label={cameraOn ? 'Turn camera off' : 'Turn camera on'}>
         {cameraOn ? <Video className="h-4 w-4" /> : <VideoOff className="h-4 w-4" />}
       </Button>
-      {isSharingScreen && stopScreenShare && (
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="h-8 gap-1 px-2 text-xs text-primary"
-          onClick={stopScreenShare}
-          aria-label="Stop sharing screen"
-          title="Stop sharing screen"
-        >
-          <MonitorOff className="h-4 w-4" />
-          <span className="hidden sm:inline">Stop sharing</span>
-        </Button>
-      )}
+      <ScreenShareButton sharing={isSharingScreen} busy={choosingScreen} onClick={toggleScreenShare} />
       <Button type="button" size="icon" variant="destructive" className="h-8 w-8 rounded-full" onClick={disconnect} aria-label="Disconnect from the Brain">
         <PhoneOff className="h-4 w-4" />
       </Button>
