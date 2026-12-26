@@ -2555,7 +2555,7 @@ After tending: both gates carry one name and open the same search. Boundary, sta
 ## December 26, 2026 — A seed with no pot
 Before tending: a gardener could pick up a strange seed and find no trace of it in the basket, because the basket only shows seeds it already has a pot for. This reflection was written during the work, not before it. No field measurement was taken.
 
-After tending: the first time a strange seed arrives, a pot is set down for it and a kind voice names the discovery, at the gate and in the evening talk. Boundary, stated plainly: anybody may leave a seed at anybody's gate, so a gardener may lift a pot away, and it stays away until more of that seed comes.
+After tending: the first time a strange seed arrives, a pot is set down for it and a kind voice names the discovery, at the gate and in the evening talk. Boundary, stated plainly: anybody may leave a seed at anybody's gate, so a gardener may lift a pot away for good, or ask that no pots be set down at all.
 
 ## December 26, 2026 — The basket and the tally
 Before tending: a tally by the gate counted every step a gardener took and called it fruit, while the basket stood empty. This reflection was written during the work, not before it. No field measurement was taken.

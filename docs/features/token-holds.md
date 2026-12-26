@@ -46,10 +46,18 @@ is given one they don't hold, it joins their wallet by itself, under the name
 its own contract gives it if that answers within 4 seconds. Infinity says "You
 discovered a new asset" in Notifications and, on that device, in the Brain chat. Tips,
 prizes and transfers count as well as drops, and a creator token is announced the same
-way once it is in the holdings. A token the member deletes stays away until more of it
-arrives (`src/lib/blockchain/wallets/assetDiscovery.ts`).
+way once it is in the holdings (`src/lib/blockchain/wallets/assetDiscovery.ts`).
 
-Anybody can put a token into somebody's list by sending them some.
+Anybody can put a token into somebody's list by sending them some, so there are two
+ways to refuse, both kept on the device:
+
+- **One token:** **Reject this token** on the chat notice, or **Delete** in the wallet.
+  It is not added by itself again, however much more arrives.
+- **All of them:** switch off **Add new assets automatically** under Assets in the wallet.
+
+What was received stays on the ledger. The same place lists tokens that were not
+added, each with an **Add** button. Creator tokens are holdings, not list entries, so
+they can't be rejected; the switch only silences their news.
 
 ## Records
 

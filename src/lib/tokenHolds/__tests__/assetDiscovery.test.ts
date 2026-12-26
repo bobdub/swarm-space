@@ -22,11 +22,11 @@ const { AbiCoder } = await import('ethers');
 const { SwarmChain } = await import('@/lib/blockchain/chain');
 const { genIdentityKeyPair, computeUserId } = await import('@/lib/crypto');
 const { CUSTOM_TOKEN_CUSTODY } = await import('@/lib/blockchain/deposits/customTokenCustody');
-const { addCustomToken, listCustomTokens, removeCustomToken } = await import('@/lib/blockchain/deposits/customTokens');
+const { addCustomToken, listCustomTokens } = await import('@/lib/blockchain/deposits/customTokens');
 const { customTipAssetId } = await import('@/lib/blockchain/deposits/customTokenTips');
-const { discoverAssets, listDiscoveries, startAssetDiscovery, _resetDiscoveriesForTest } = await import('@/lib/blockchain/wallets/assetDiscovery');
+const { addReceivedToken, discoverAssets, listDiscoveries, listUnaddedTokens, rejectToken, setAutoAdd, startAssetDiscovery, _resetDiscoveriesForTest } = await import('@/lib/blockchain/wallets/assetDiscovery');
 const { saveProfileTokenHolding } = await import('@/lib/blockchain/profileTokenBalance');
-const { get, getAll } = await import('@/lib/store');
+const { getAll } = await import('@/lib/store');
 const { reconcileCreatorTokenTips, sendWalletTip } = await import('@/lib/blockchain/wallets/walletTips');
 const { _resetPlayModeForTest } = await import('@/lib/world/playMode');
 const holds = await import('../holdStore');
@@ -106,16 +106,29 @@ describe('discovering a new asset', () => {
     stop();
   });
 
-  it('leaves a deleted token out until more of it arrives', async () => {
+  it('never adds a rejected token again, but lets its owner add it back', async () => {
     await findDrop(10);
     expect(await discoverAssets(finder.id)).toBe(1);
-    removeCustomToken(finder.id, contract);
-    // `hydrateCustomTokens` must not read the copy from before the delete.
-    await waitFor(async () => expect((await get<{ v: unknown[] }>('meta', `swarm-custom-tokens:${finder.id}`))?.v).toEqual([]));
-    expect(await discoverAssets(finder.id)).toBe(0);
+    rejectToken(finder.id, contract);
+    expect(listDiscoveries()).toEqual([]);
     await findDrop(5);
-    expect(await discoverAssets(finder.id)).toBe(1);
+    expect(await discoverAssets(finder.id)).toBe(0);
+    expect(await canDrop()).toEqual([]);
+    const [waiting] = listUnaddedTokens(finder.id);
+    expect(waiting).toMatchObject({ symbol: 'DREAMS', amount: 15 });
+    expect(await addReceivedToken(finder.id, waiting)).toBe('DREAMS');
     expect(await canDrop()).toEqual([['DREAMS', 15]]);
+  });
+
+  it('adds nothing while automatic adding is off, also when it is switched off during a look', async () => {
+    setAutoAdd(finder.id, false);
+    await findDrop(10);
+    expect(await discoverAssets(finder.id)).toBe(0);
+    expect(await bells()).toEqual([]);
+    setAutoAdd(finder.id, true);
+    m.onChain.mockImplementation(async () => { setAutoAdd(finder.id, false); throw new Error('offline'); });
+    expect(await discoverAssets(finder.id)).toBe(0);
+    expect(listUnaddedTokens(finder.id)).toHaveLength(1);
   });
 
   it('says nothing to the dropper or to whoever already has the token', async () => {

@@ -68,7 +68,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { isPeerMuted, mutePeer, unmutePeer, useMutedPeers } from '@/lib/brain/mutedPeersStore';
 import { GuestPeerConnectionPrompt } from './GuestPeerConnectionPrompt';
-import { listDiscoveries, subscribeDiscoveries } from '@/lib/blockchain/wallets/assetDiscovery';
+import { listDiscoveries, rejectToken, subscribeDiscoveries } from '@/lib/blockchain/wallets/assetDiscovery';
 import { CopyMessageButton } from '@/components/chat/CopyMessageButton';
 import { ChatPictures } from '@/components/chat/ChatPictures';
 import { AddPictureButton, PictureTray, usePictureComposer } from '@/components/chat/PictureComposer';
@@ -96,6 +96,8 @@ export interface BrainChatLine {
   infinityReplyTo?: string;
   /** Local interface status, never broadcast, learned, or sealed as conversation. */
   systemNotice?: 'app_update' | 'discovery';
+  /** The token a `discovery` notice is about, when it can be rejected. */
+  tokenRef?: string;
   replyTo?: { id: string; author: string; preview: string };
 }
 
@@ -356,7 +358,7 @@ export function BrainChatPanel({
   const discoveries = useSyncExternalStore(subscribeDiscoveries, listDiscoveries);
   const discoveryLines = useMemo<BrainChatLine[]>(
     () => (chatMode === 'classic' ? [] : discoveries.filter((d) => d.userId === user?.id)
-      .map((d) => ({ id: d.id, author: 'Infinity', text: d.text, ts: d.at, systemNotice: 'discovery' }))),
+      .map((d) => ({ id: d.id, author: 'Infinity', text: d.text, ts: d.at, systemNotice: 'discovery', tokenRef: d.ref }))),
     [chatMode, discoveries, user?.id],
   );
 
@@ -1036,6 +1038,12 @@ export function BrainChatPanel({
                       <p className="my-1 whitespace-pre-wrap">{line.text}</p>
                       {line.systemNotice === 'app_update' && (
                         <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => getAppVersionWatch().refreshNow()}>Update Now</Button>
+                      )}
+                      {line.tokenRef && user && (
+                        <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => {
+                          rejectToken(user.id, line.tokenRef!);
+                          toast.success("Removed. It won't be added automatically again.", { description: 'What you hold stays recorded. You can add it back under Assets in your wallet.' });
+                        }}>Reject this token</Button>
                       )}
                     </div>
                   );
