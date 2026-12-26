@@ -19,9 +19,12 @@ public class MainActivity extends BridgeActivity {
     /** Not private for the tests. */
     Connection connection;
     BrowserBar bar;
+    BrowserTabs tabs;
+    private boolean startedAgain;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        startedAgain = savedInstanceState != null;
         registerPlugin(SwarmFiles.class);
         registerPlugin(SwarmSites.class);
         super.onCreate(savedInstanceState);
@@ -41,7 +44,9 @@ public class MainActivity extends BridgeActivity {
         }
         connection = new Connection(this);
         // Before the page is made, so that it never leaves the window while running.
-        bar = new BrowserBar(this);
+        Library library = new Library(this);
+        tabs = new BrowserTabs(this, library);
+        bar = new BrowserBar(this, tabs, library);
         super.load();
 
         WebView page = bridge.getWebView();
@@ -51,8 +56,8 @@ public class MainActivity extends BridgeActivity {
         page.setDownloadListener((url, agent, disposition, type, length) -> AppPage.openOutside(this, Uri.parse(url)));
         WebViewCompat.addDocumentStartJavaScript(page, script("page.js"), Set.of(Address.APP_ORIGIN));
         // Capacitor has already asked for the home page, but without the script above.
-        String path = pathFrom(getIntent());
-        page.loadUrl(Address.APP_ORIGIN + (path == null ? "/" : path));
+        // Android starts a screen it ended again with the link it once had.
+        tabs.start(startedAgain ? null : pathFrom(getIntent()));
         // Otherwise a phone with a keyboard would start in the address bar.
         page.requestFocus();
 
@@ -60,9 +65,8 @@ public class MainActivity extends BridgeActivity {
             @Override
             public void handleOnBackPressed() {
                 if (chrome.leaveFullScreen()) return;
-                if (page.canGoBack()) page.goBack();
                 // Peers stay connected while the app waits in the background.
-                else moveTaskToBack(true);
+                if (!tabs.step(-1)) moveTaskToBack(true);
             }
         });
     }
@@ -87,11 +91,11 @@ public class MainActivity extends BridgeActivity {
         super.onNewIntent(intent);
         // Capacitor calls this during start too, when there is no page to move yet.
         String path = pathFrom(intent);
-        if (path != null && intent != getIntent()) openPath(path);
+        if (path != null && intent != getIntent()) tabs.openTab(path);
     }
 
     /** Moves through the app's own router, so peers and meetings stay connected; loads afresh only if it isn't there. */
-    void openPath(String path) {
+    void route(String path) {
         WebView page = bridge.getWebView();
         page.evaluateJavascript(
             "!dispatchEvent(new CustomEvent('swarm:open', { cancelable: true, detail: " + JSONObject.quote(path) + " }))",
@@ -105,5 +109,7 @@ public class MainActivity extends BridgeActivity {
     public void onDestroy() {
         super.onDestroy();
         if (connection != null) connection.close();
+        if (tabs != null) tabs.end();
+        if (bar != null) bar.close();
     }
 }

@@ -7,19 +7,37 @@
     <link rel="stylesheet" href="toolbar.css">
   </head>
   <body>
-    <button id="back" title="Back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <button id="forward" title="Forward" aria-label="Forward"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
-    <button id="reload" title="Refresh" aria-label="Refresh">
-      <svg class="when-still" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-5M17 3v4h-4"/></svg>
-      <svg class="when-loading" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
-    </button>
-    <button id="home" title="Home" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></svg></button>
-    <button id="newtab" title="New tab" aria-label="New tab"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
-    <form id="form">
-      <input id="address" aria-label="Address" placeholder="Type a site's address, or home" spellcheck="false" autocomplete="off">
-    </form>
-    <span id="note" role="status"></span>
-    <button id="menu" title="Settings and more" aria-label="Settings and more" aria-haspopup="menu"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
+    <div id="strip">
+      <div id="tabs" role="tablist" aria-label="Tabs"></div>
+      <button id="newtab" title="New tab" aria-label="New tab"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+    </div>
+    <div id="bar">
+      <button id="back" title="Back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button id="forward" title="Forward" aria-label="Forward"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button id="reload" title="Refresh" aria-label="Refresh">
+        <svg class="when-still" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-5M17 3v4h-4"/></svg>
+        <svg class="when-loading" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <button id="home" title="Home" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></svg></button>
+      <form id="form">
+        <input id="address" aria-label="Address" placeholder="Type a site's address, or home" spellcheck="false" autocomplete="off">
+      </form>
+      <span id="note" role="status"></span>
+      <button id="star" title="Bookmark this page" aria-label="Bookmark this page" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M12 4l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/></svg></button>
+      <button id="lists" title="Bookmarks, history and downloads" aria-label="Bookmarks, history and downloads" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M5 4h4v16H5zM9 4h4v16H9zM14.5 5.5l3.5-1 3.5 15-3.5 1z"/></svg></button>
+      <button id="menu" title="Settings and more" aria-label="Settings and more" aria-haspopup="menu"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
+    </div>
+    <aside id="panel" aria-label="Bookmarks, history and downloads" hidden>
+      <header>
+        <button class="choice" data-panel="bookmarks">Bookmarks</button>
+        <button class="choice" data-panel="history">History</button>
+        <button class="choice" data-panel="downloads">Downloads</button>
+        <button id="closepanel" title="Close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </header>
+      <p id="empty"></p>
+      <ul id="rows"></ul>
+      <button id="clear"></button>
+    </aside>
     <script src="toolbar.js"></script>
   </body>
 </html>

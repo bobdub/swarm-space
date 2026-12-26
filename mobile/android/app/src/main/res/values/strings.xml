@@ -3,7 +3,25 @@
     <string name="app_name">Swarm Browser</string>
     <string name="update_webview">Swarm Browser needs a newer version of Android System WebView. Update it (and Chrome) in the Play Store, then open Swarm Browser again.</string>
     <string name="bar_address">Type a site\'s address, or home</string>
-    <string name="bar_sites">Find or create a page</string>
+    <string name="bar_new_tab">New tab</string>
+    <plurals name="bar_tabs">
+        <item quantity="one">%d tab. Tabs, bookmarks and history</item>
+        <item quantity="other">%d tabs. Tabs, bookmarks and history</item>
+    </plurals>
+    <string name="tabs_full">Too many tabs are open</string>
+    <string name="drawer_tabs">Tabs</string>
+    <string name="drawer_bookmarks">Bookmarks</string>
+    <string name="drawer_history">History</string>
+    <string name="drawer_close_tab">Close %1$s</string>
+    <string name="drawer_remove">Remove %1$s from this list</string>
+    <string name="drawer_mark">Bookmark this page</string>
+    <string name="drawer_unmark">Remove this page\'s bookmark</string>
+    <string name="drawer_clear_history">Clear history</string>
+    <string name="drawer_no_bookmarks">No bookmarks yet.</string>
+    <string name="drawer_no_history">Pages you visit are listed here, on this phone only.</string>
+    <string name="room_question">Leave this room?</string>
+    <string name="room_ends">Going to another tab ends your call or game here.</string>
+    <string name="room_leave">Leave</string>
     <string name="bar_home">Home</string>
     <string name="bar_reload">Refresh</string>
     <string name="bar_stop">Stop</string>
@@ -13,6 +31,8 @@
     <string name="bar_opened_outside">Opened in your web browser</string>
     <string name="bar_nothing_opens">Nothing on this phone opens that address</string>
     <string name="menu_forward">Forward</string>
+    <string name="menu_bookmark">Bookmark this page</string>
+    <string name="menu_reopen">Reopen closed tab</string>
     <string name="menu_settings">Settings</string>
     <string name="menu_bar_at_bottom">Address bar at the bottom</string>
     <string name="menu_terms">Terms of Service</string>

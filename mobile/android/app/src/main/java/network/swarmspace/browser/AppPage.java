@@ -39,7 +39,7 @@ final class AppPage extends BridgeWebViewClient {
         if (!request.isForMainFrame()) return !("https".equals(url.getScheme()) || "http".equals(url.getScheme()) || "about".equals(url.getScheme()));
         if (Address.isApp(url)) return false;
         String path = Address.pathOf(url);
-        if (path != null) activity.openPath(path);
+        if (path != null) activity.tabs.open(path);
         else openOutside(activity, url);
         return true;
     }
@@ -58,6 +58,7 @@ final class AppPage extends BridgeWebViewClient {
     @Override
     public void onPageStarted(WebView view, String url, Bitmap favicon) {
         super.onPageStarted(view, url, favicon);
+        activity.tabs.pageLoads();
         activity.bar.show(url, true, connection.isOffline());
     }
 
@@ -66,6 +67,7 @@ final class AppPage extends BridgeWebViewClient {
     public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
         super.doUpdateVisitedHistory(view, url, isReload);
         activity.bar.show(url);
+        activity.tabs.pageMoved();
     }
 
     @Override
@@ -87,6 +89,7 @@ final class AppPage extends BridgeWebViewClient {
     @Override
     public void onPageFinished(WebView view, String url) {
         super.onPageFinished(view, url);
+        activity.tabs.pageLoaded();
         activity.bar.show(view.getUrl(), false, connection.isOffline());
         if (Address.isApp(Uri.parse(url))) connection.save();
     }

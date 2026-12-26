@@ -2417,3 +2417,8 @@ After tending: the small gate has the same signpost as the large one, and each v
 Before tending: meadow flowers and mushrooms stood on the bed of the pond as if nobody had told them it was wet, and the bees shared too few blooms. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: cattails stand in the shallows, lilies lie open on the deep water and ribbons sway beneath, still the same plants by descent. More flowers grow near the trees where the hives hang. Boundary, stated plainly: the new flowers feed the eye and the bees' daily flight, not the reckoning of which colonies live.
+
+## December 26, 2026 — Several places to stand, one pair of feet
+Before tending: a visitor with the garden's own gate could stand in one place only, and forgot each path once it was walked. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a visitor can keep several places open, mark the ones they love and find the paths they took, and the book of these stays in their own pocket. Boundary, stated plainly: they are places, not many visitors; only a room with a call going on is kept warm while its guest looks elsewhere, and on a phone not even that.

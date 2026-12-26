@@ -11,6 +11,9 @@ final class Address {
 
     static final String APP_ORIGIN = "https://swarm-space.lovable.app";
 
+    /** The app's page that the + button opens, as in desktop/src/address.cjs. */
+    static final String NEW_TAB = "/new-tab";
+
     /** Every address that serves the same app (OFFICIAL_HOSTS in src/lib/blockchain/networkIdentity.ts). */
     private static final List<String> APP_HOSTS = List.of("swarm-space.lovable.app", "swarm-space.network", "www.swarm-space.network");
 
@@ -23,6 +26,10 @@ final class Address {
     /** A colon with something straight after it is a link of a kind not opened here. */
     private static final Pattern OTHER_KIND = Pattern.compile("[a-z][a-z0-9+.-]*:\\S.*|[./\\\\].*", Pattern.CASE_INSENSITIVE);
     private static final Pattern SITE_PATH = Pattern.compile("/sites/([^/]+|(?!edit/)[^/]+/[^/]+)");
+
+    /** Pages that are not places to come back to, or whose address is an invitation. */
+    private static final Pattern NOT_KEPT = Pattern.compile("/(?:new-tab|auth|recover|hotbox)(?:/.*)?");
+    private static final Pattern ROOM = Pattern.compile("/(?:meetings/[^/?#]+|roleplay).*");
 
     /** What to do with a typed address: open a page of the app, or hand the link to the person's browser. One of the two is null. */
     record Target(String path, Uri external) {}
@@ -94,6 +101,39 @@ final class Address {
         Matcher site = SITE_PATH.matcher(url.getEncodedPath() == null ? "" : url.getEncodedPath());
         if (site.matches()) return "swarm://" + site.group(1);
         return page.equals("/") ? "swarm://home" : "swarm://home" + page;
+    }
+
+    /**
+     * A page's path as bookmarks, history and saved tabs keep it, or null when they don't.
+     * The part after # is left out: some of our links carry a key there.
+     */
+    static String keepable(String appPath) {
+        String page = pathOf(Uri.parse(APP_ORIGIN + appPath));
+        if (page == null || NOT_KEPT.matcher(page.split("[?#]", 2)[0]).matches()) return null;
+        return page.split("#", 2)[0];
+    }
+
+    /** A short name for a page. Every page of the app has the same title, so it comes from the address. */
+    static String title(String appPath) {
+        Uri url = Uri.parse(APP_ORIGIN + appPath);
+        List<String> words = url.getPathSegments();
+        String first = words.isEmpty() ? "home" : words.get(0);
+        String second = words.size() > 1 ? words.get(1) : null;
+        String third = words.size() > 2 ? words.get(2) : null;
+        if (first.equals("sites")) {
+            String search = url.getQueryParameter("q");
+            if (second == null && search != null && !search.isEmpty()) return "Search: " + search;
+            if ("edit".equals(second)) return third == null ? "Edit a page" : "Edit " + third.replaceFirst("~.*", "");
+            if (second != null) return second.replaceFirst("~.*", "") + (third == null ? "" : "/" + third);
+        }
+        if (first.equals("u") && second != null) return "@" + second;
+        if (first.equals("meetings") && second != null) return "Meeting: " + second;
+        return first.substring(0, 1).toUpperCase(Locale.ROOT) + first.substring(1).replace('-', ' ');
+    }
+
+    /** A meeting or a game at a table ends when its page goes elsewhere (useMeetingCall). */
+    static boolean isRoom(String appPath) {
+        return ROOM.matcher(appPath).matches();
     }
 
     /** Links that may be handed to the system: the web, mail and phone, never other programs. */

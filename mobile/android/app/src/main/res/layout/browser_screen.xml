@@ -55,16 +55,27 @@
         </LinearLayout>
 
         <ImageButton
-            android:id="@+id/bar_sites"
-            android:layout_width="44dp"
+            android:id="@+id/bar_new_tab"
+            android:layout_width="40dp"
             android:layout_height="48dp"
             android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/bar_sites"
+            android:contentDescription="@string/bar_new_tab"
             android:src="@drawable/ic_bar_add" />
+
+        <TextView
+            android:id="@+id/bar_tabs"
+            android:layout_width="40dp"
+            android:layout_height="48dp"
+            android:background="@drawable/bar_tabs"
+            android:gravity="center"
+            android:maxLines="1"
+            android:textColor="#E6E8EE"
+            android:textSize="12sp"
+            android:textStyle="bold" />
 
         <ImageButton
             android:id="@+id/bar_home"
-            android:layout_width="44dp"
+            android:layout_width="40dp"
             android:layout_height="48dp"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/bar_home"
@@ -72,7 +83,7 @@
 
         <ImageButton
             android:id="@+id/bar_reload"
-            android:layout_width="44dp"
+            android:layout_width="40dp"
             android:layout_height="48dp"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/bar_reload"
@@ -80,7 +91,7 @@
 
         <ImageButton
             android:id="@+id/bar_menu"
-            android:layout_width="44dp"
+            android:layout_width="40dp"
             android:layout_height="48dp"
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/bar_menu"

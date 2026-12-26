@@ -3,14 +3,23 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { app, BrowserWindow, WebContentsView, dialog, shell } = require('electron')
-const { APP_ORIGIN, NEW_TAB, isAppUrl, readAddress, showAddress } = require('./address.cjs')
+const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, keepable, pageTitle, isRoom } = require('./address.cjs')
+const { Tabs, PageHistory } = require('./tabs.cjs')
+const { getLibrary } = require('./library.cjs')
 const { showContextMenu, showMainMenu } = require('./menus.cjs')
 const { staysOpen, stayedOpen } = require('./keepSharing.cjs')
 const { barAtBottom, whenBarMoves } = require('./barPlace.cjs')
 const { showTray, hideTray } = require('./tray.cjs')
 
-const TOOLBAR_HEIGHT = 44
+/** The tabs and the bar under them, as in toolbar.css. */
+const TOOLBAR_HEIGHT = 80
+/** Bookmarks, history or downloads beside the page, or over all of it in a narrow window. */
+const PANEL_WIDTH = 340
+const PANEL_BESIDE = 760
+const PANELS = ['bookmarks', 'history', 'downloads']
 const NOTE_MS = 6000
+/** A move through the app's router takes a moment; one that never comes was refused. */
+const ARRIVE_MS = 1000
 const REVIVE_MS = 30_000
 const BACKGROUND = '#14161c'
 
@@ -28,15 +37,23 @@ function savedSize() {
 const byPage = new WeakMap()
 const byFrame = new WeakMap()
 
+const pathOf = (url) => toAppUrl(url)?.slice(APP_ORIGIN.length) ?? null
+
 /**
  * One window: our toolbar at the top or the bottom, and the page in a view of its own over the rest.
  * The toolbar is the only part with a line to this process; the page has none.
+ *
+ * Tabs share one running page (see tabs.cjs), because only one can hold the
+ * peers. A meeting would end if its page went elsewhere, so while one is open
+ * its tab keeps that page, out of sight, and the other tabs share a second.
  */
 class SwarmWindow {
-  constructor(connection, url, { show = true } = {}) {
+  /** `saved` is what `getLibrary().savedTabs()` gave, to go on with instead of `url`. */
+  constructor(connection, url, { show = true, saved = null } = {}) {
     this.connection = connection
     this.note = ''
     this.fullscreen = false
+    this.panel = null
     /** Closed by the person, and about to go on out of sight. */
     this.hiding = false
 
@@ -59,24 +76,182 @@ class SwarmWindow {
         nodeIntegration: false
       }
     })
-    // webviewTag: the app shows members' sites in one, on siteSandbox.cjs's terms.
-    this.view = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: true } })
-    this.view.setBackgroundColor(BACKGROUND)
-    this.page = this.view.webContents
-    this.window.contentView.addChildView(this.view)
-    byPage.set(this.page, this)
     byFrame.set(this.window, this)
 
+    this.tabs = new Tabs()
+    for (const each of saved?.paths ?? [pathOf(url) ?? '/']) this.tabs.active = this.tabs.add(each) ?? this.tabs.active
+    this.tabs.active = this.tabs.all[saved?.active ?? 0]
+    /** Every running page, and the one on screen: { view, page, history, tab }. */
+    this.pages = []
+    this.shown = null
+    this.addPage(this.tabs.active)
+
     this.connectToolbar()
-    this.connectPage()
     this.connectWindow()
-    connection.watch(this.page)
     if (maximized && show) this.window.maximize()
     this.layout()
 
     this.window.loadFile(path.join(__dirname, 'toolbar/toolbar.html')).catch(() => {})
-    this.page.loadURL(url).catch(() => { /* connection.watch falls back */ })
     this.page.focus()
+  }
+
+  get page() { return this.shown.page }
+  get view() { return this.shown.view }
+
+  /** Starts a page at a tab's place. */
+  addPage(tab) {
+    // webviewTag: the app shows members' sites in one, on siteSandbox.cjs's terms.
+    const view = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: true } })
+    view.setBackgroundColor(BACKGROUND)
+    const running = { view, page: view.webContents, history: new PageHistory(), tab }
+    this.window.contentView.addChildView(view)
+    byPage.set(running.page, this)
+    this.pages.push(running)
+    this.shown ??= running
+    this.connectPage(running)
+    running.history.expected = tab.entry
+    /** Nothing may load in the page before the connection follows it. */
+    running.ready = Promise.resolve(this.connection.watch(running.page))
+    this.load(running, tab.path)
+    return running
+  }
+
+  load({ page, ready }, appPath) {
+    ready.then(() => { if (!page.isDestroyed()) return page.loadURL(`${APP_ORIGIN}${appPath}`) }).catch(() => { /* connection.watch falls back */ })
+  }
+
+  /** Ends a page that is not on screen. It is not asked: nobody would see the question. */
+  dropPage(running) {
+    this.pages = this.pages.filter((each) => each !== running)
+    if (!this.window.isDestroyed()) this.window.contentView.removeChildView(running.view)
+    if (!running.page.isDestroyed()) running.page.close()
+  }
+
+  // Tabs
+
+  /** True while a page has to stay as it is for its tab. */
+  isKept({ tab }) {
+    return this.tabs.all.includes(tab) && isRoom(tab.path)
+  }
+
+  /** Puts a tab on screen. */
+  showTab(tab) {
+    if (!tab) return
+    const from = this.shown
+    this.tabs.active = tab
+    if (from.tab !== tab) {
+      if (this.fullscreen) this.leaveFullscreen()
+      let to = this.pages.find((each) => each.tab === tab && this.isKept(each))
+      if (!to && !this.isKept(from)) to = from
+      to ??= this.pages.find((each) => each !== from && !this.isKept(each))
+      if (!to) {
+        to = this.addPage(tab)
+        this.say('Peers stay with your meeting')
+      }
+      to.tab = tab
+      this.shown = to
+      for (const each of this.pages) {
+        const spare = this.isKept(to) && this.tabs.all.includes(each.tab)
+        if (each !== to && !this.isKept(each) && !spare) this.dropPage(each)
+      }
+      this.layout()
+      this.bring()
+    }
+    this.page.focus()
+    this.changed()
+  }
+
+  /** Brings the active tab's place on screen, in the page it shows. */
+  bring() {
+    const { page, history, tab } = this.shown
+    clearTimeout(this.bringTimer)
+    if (history.expected === tab.entry) return
+    if (history.expected && !page.isLoadingMainFrame()) {
+      // The router is on its way to another tab's place. `pageMoved` comes back here once it arrives.
+      this.bringTimer = setTimeout(() => { history.expected = null; this.bring() }, ARRIVE_MS)
+      return
+    }
+    if (!history.expected && history.entry === tab.entry) return
+    const step = history.expected ? null : history.stepTo(tab.entry)
+    if (step === null) return this.open(tab.path, tab.entry)
+    history.expected = tab.entry
+    page.navigationHistory.goToIndex(step)
+  }
+
+  /** Back or Forward in this tab. */
+  step(by) {
+    if (this.tabs.active.step(by)) this.bring()
+    this.changed()
+  }
+
+  /** `behind` leaves the tab in use on screen. */
+  openTab(appPath, { behind = false } = {}) {
+    const tab = this.tabs.add(appPath)
+    if (!tab) return this.say('Too many tabs are open')
+    if (behind) this.changed()
+    else this.showTab(tab)
+  }
+
+  /** The slim page with a search, the newest pages and a way to begin one. */
+  newTab() {
+    this.openTab(NEW_TAB)
+  }
+
+  /** Closing the last tab closes the window. */
+  closeTab(tab = this.tabs.active) {
+    const next = tab && this.tabs.neighbour(tab)
+    if (!tab || !next) return tab && this.window.close()
+    this.tabs.remove(tab)
+    if (tab === this.tabs.active) return this.showTab(next)
+    const own = this.pages.find((each) => each.tab === tab && each !== this.shown)
+    if (own) this.dropPage(own)
+    this.changed()
+  }
+
+  reopenTab() {
+    this.showTab(this.tabs.reopen())
+  }
+
+  /** Tells the toolbar, and keeps the tabs for the next start. */
+  changed() {
+    getLibrary().saveTabs(this.tabs.save(keepable))
+    this.tell()
+  }
+
+  pageMoved(running, url, loaded) {
+    const appPath = pathOf(url)
+    if (appPath === null) return
+    const { navigationHistory } = running.page
+    const move = { path: appPath, index: navigationHistory.getActiveIndex(), length: navigationHistory.length(), loaded }
+    if (Tabs.pageMoved(running.tab, running.history, move) && running === this.shown) this.bring()
+    if (!this.hiding) getLibrary().visited(appPath)
+    this.changed()
+  }
+
+  // Bookmarks, history and downloads
+
+  togglePanel(name) {
+    this.panel = PANELS.includes(name) && name !== this.panel ? name : null
+    this.layout()
+    this.tell()
+  }
+
+  toggleBookmark() {
+    if (!getLibrary().toggleBookmark(this.tabs.active.path)) this.say("This page can't be bookmarked")
+  }
+
+  /** `value` comes from a row of the panel: { key, behind }. */
+  openRow({ key, behind } = {}) {
+    const library = getLibrary()
+    if (this.panel === 'downloads') {
+      const file = library.fileOf(Number(key))
+      // Shown, never opened: a download may be a program.
+      if (file && fs.existsSync(file)) shell.showItemInFolder(file)
+      else this.say('That file is no longer there')
+    } else if (this.panel && library[this.panel].some((row) => row.path === key)) {
+      if (behind) this.openTab(key, { behind })
+      else this.open(key)
+    }
   }
 
   /** The window in front, if it is one of these. */
@@ -90,6 +265,7 @@ class SwarmWindow {
    */
   goOutOfSight() {
     this.hiding = true
+    for (const each of this.pages) if (each !== this.shown) this.dropPage(each)
     this.page.loadURL(`${APP_ORIGIN}/sites`).catch(() => { /* connection.watch falls back */ })
   }
 
@@ -112,21 +288,36 @@ class SwarmWindow {
     if (this.window.isDestroyed()) return
     const { width, height } = this.window.getContentBounds()
     const bar = this.fullscreen ? 0 : TOOLBAR_HEIGHT
-    this.view.setBounds({ x: 0, y: barAtBottom() ? 0 : bar, width, height: Math.max(0, height - bar) })
+    const panel = !this.panel || this.fullscreen ? 0 : width < PANEL_BESIDE ? width : PANEL_WIDTH
+    for (const each of this.pages) each.view.setVisible(each === this.shown)
+    this.view.setBounds({ x: 0, y: barAtBottom() ? 0 : bar, width: width - panel, height: Math.max(0, height - bar) })
+  }
+
+  leaveFullscreen() {
+    this.fullscreen = false
+    this.window.setFullScreen(false)
+    this.page.executeJavaScript('document.exitFullscreen().catch(() => {})').catch(() => {})
   }
 
   connectToolbar() {
-    const { page } = this
     const actions = {
       go: (typed) => this.go(String(typed ?? '')),
-      back: () => page.navigationHistory.goBack(),
-      forward: () => page.navigationHistory.goForward(),
+      back: () => this.step(-1),
+      forward: () => this.step(1),
       reload: () => this.reload(),
-      stop: () => page.stop(),
+      stop: () => this.page.stop(),
       home: () => this.open('/'),
       newtab: () => this.newTab(),
       menu: () => showMainMenu(this),
-      page: () => page.focus()
+      page: () => this.page.focus(),
+      tab: (id) => this.showTab(this.tabs.find(id)),
+      closetab: (id) => this.closeTab(this.tabs.find(id)),
+      star: () => this.toggleBookmark(),
+      panel: (name) => this.togglePanel(name),
+      row: (value) => this.openRow(value ?? {}),
+      cancel: (key) => getLibrary().cancel(Number(key)),
+      forget: (key) => { if (this.panel) getLibrary().forget(this.panel, String(key)) },
+      clear: () => { if (this.panel) getLibrary().clear(this.panel) }
     }
     // contents.ipc hears only this window's toolbar.
     this.window.webContents.ipc.on('toolbar', (_event, name, value) => {
@@ -137,13 +328,19 @@ class SwarmWindow {
 
   tell() {
     if (this.window.isDestroyed() || this.page.isDestroyed()) return
+    const library = getLibrary()
+    const { all, active } = this.tabs
     this.window.webContents.send('toolbar:state', {
-      address: showAddress(this.page.getURL()),
-      canGoBack: this.page.navigationHistory.canGoBack(),
-      canGoForward: this.page.navigationHistory.canGoForward(),
+      address: showAddress(`${APP_ORIGIN}${active.path}`),
+      canGoBack: active.canGoBack,
+      canGoForward: active.canGoForward,
       loading: this.page.isLoadingMainFrame(),
       atBottom: barAtBottom(),
-      note: this.note || (this.connection.offline ? 'Offline copy' : '')
+      note: this.note || (this.connection.offline ? 'Offline copy' : ''),
+      tabs: all.map((tab) => ({ id: tab.id, title: pageTitle(tab.path), active: tab === active })),
+      canStar: keepable(active.path) !== null,
+      starred: library.isBookmarked(active.path),
+      panel: this.panel && { name: this.panel, rows: library.rows(this.panel) }
     })
   }
 
@@ -169,22 +366,19 @@ class SwarmWindow {
   /**
    * Opens a page of the app. When the app is already running this goes through
    * its own router, because loading it afresh would drop every peer and any
-   * meeting (see src/components/routing/SwarmLinkInterceptor.tsx).
+   * meeting (see src/components/routing/SwarmLinkInterceptor.tsx). `entry` is the
+   * tab's own place when it goes back to one, or null for somewhere new.
    */
-  open(appPath) {
-    const url = `${APP_ORIGIN}${appPath}`
-    const load = () => this.page.loadURL(url).catch(() => {})
-    if (!isAppUrl(this.page.getURL()) || this.page.isLoadingMainFrame()) return load()
+  open(appPath, entry = null) {
+    const running = this.shown
+    const { page, history } = running
+    history.expected = entry
+    const load = () => this.load(running, appPath)
+    if (!isAppUrl(page.getURL()) || page.isLoadingMainFrame()) return load()
     // SwarmLinkInterceptor cancels the event when the router took it.
-    this.page.executeJavaScript(
+    page.executeJavaScript(
       `!dispatchEvent(new CustomEvent('swarm:open', { cancelable: true, detail: ${JSON.stringify(appPath)} }))`
     ).then((taken) => taken || load(), load)
-  }
-
-  /** The slim page with a search, the newest pages and a way to begin one. */
-  newTab() {
-    this.open(NEW_TAB)
-    this.page.focus()
   }
 
   reload() {
@@ -196,17 +390,18 @@ class SwarmWindow {
     this.window.webContents.send('toolbar:focus')
   }
 
-  connectPage() {
-    const { page, window } = this
-    for (const event of ['did-navigate', 'did-navigate-in-page', 'did-start-loading', 'did-stop-loading', 'did-fail-load']) {
-      page.on(event, () => this.tell())
-    }
+  connectPage(running) {
+    const { page } = running
+    const { window } = this
+    for (const event of ['did-start-loading', 'did-stop-loading', 'did-fail-load']) page.on(event, () => this.tell())
+    page.on('did-navigate', (_event, url) => this.pageMoved(running, url, true))
+    page.on('did-navigate-in-page', (_event, url, isMainFrame) => { if (isMainFrame) this.pageMoved(running, url, false) })
     page.on('did-navigate', () => this.hide())
     page.on('did-fail-load', (_event, code, _text, _url, isMainFrame) => { if (isMainFrame && code !== -3) this.hide() })
     page.on('page-title-updated', (_event, title) => {
-      if (!window.isDestroyed()) window.setTitle(`${title} - Swarm Browser`)
+      if (!window.isDestroyed() && running === this.shown) window.setTitle(`${title} - Swarm Browser`)
     })
-    page.on('context-menu', (_event, params) => showContextMenu(window, page, params))
+    page.on('context-menu', (_event, params) => showContextMenu(this, page, params))
     page.on('enter-html-full-screen', () => { this.fullscreen = true; window.setFullScreen(true); this.layout() })
     page.on('leave-html-full-screen', () => { this.fullscreen = false; window.setFullScreen(false); this.layout() })
 
@@ -225,8 +420,14 @@ class SwarmWindow {
       stayedOpen()
     })
 
+    page.once('destroyed', () => {
+      if (running === this.shown && !window.isDestroyed()) window.close()
+    })
+
     page.on('render-process-gone', async (_event, { reason }) => {
-      if (reason === 'clean-exit' || window.isDestroyed()) return
+      if (reason === 'clean-exit' || window.isDestroyed() || !this.pages.includes(running)) return
+      // Its tab starts another when it is next shown.
+      if (running !== this.shown) return this.dropPage(running)
       if (!window.isVisible()) {
         // Nobody is there to ask, and pinned sites should stay available.
         if (staysOpen()) setTimeout(() => { if (!page.isDestroyed()) this.reload() }, REVIVE_MS)
@@ -246,19 +447,14 @@ class SwarmWindow {
   }
 
   connectWindow() {
-    const { window, page } = this
+    const { window } = this
     for (const event of ['resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) {
       window.on(event, () => this.layout())
     }
     // Lets the page save (and object) before the window goes: closing a window
     // on its own would drop the view without its unload events.
-    let pageClosed = false
-    page.once('destroyed', () => {
-      pageClosed = true
-      if (!window.isDestroyed()) window.close()
-    })
     window.on('close', (event) => {
-      if (pageClosed) return
+      if (this.page.isDestroyed()) return
       event.preventDefault()
       if (this.hiding && staysOpen()) return
       this.hiding = false
@@ -268,23 +464,31 @@ class SwarmWindow {
       } catch { /* the size is a nicety */ }
       const last = BrowserWindow.getAllWindows().every((other) => other === window || !byFrame.has(other))
       if (last && staysOpen()) this.goOutOfSight()
-      else page.close({ waitForBeforeUnload: true })
+      else this.page.close({ waitForBeforeUnload: true })
     })
     window.on('show', hideTray)
     window.on('closed', () => {
       clearTimeout(this.noteTimer)
+      clearTimeout(this.bringTimer)
       // A view's page outlives a window that was destroyed outright.
-      if (!page.isDestroyed()) page.close()
+      for (const { page } of this.pages) if (!page.isDestroyed()) page.close()
     })
   }
 }
 
-whenBarMoves(() => {
-  for (const window of BrowserWindow.getAllWindows()) {
-    byFrame.get(window)?.layout()
-    byFrame.get(window)?.tell()
-  }
+const everyWindow = (action) => BrowserWindow.getAllWindows().forEach((window) => {
+  const swarm = byFrame.get(window)
+  if (swarm) action(swarm)
 })
+
+whenBarMoves(() => everyWindow((swarm) => { swarm.layout(); swarm.tell() }))
+
+/** Shows bookmarks, history and downloads as they change, in every window, and follows what `ses` saves. */
+function connectLibrary(ses) {
+  const library = getLibrary()
+  library.onChange = () => everyWindow((swarm) => swarm.tell())
+  ses.on('will-download', (_event, item) => library.download(item))
+}
 
 /** Shows the window in use, or the one that went on out of sight. */
 function showAnyWindow() {
@@ -298,4 +502,4 @@ function windowOfPage(contents) {
   return byPage.get(contents) ?? null
 }
 
-module.exports = { SwarmWindow, showAnyWindow, windowOfPage }
+module.exports = { SwarmWindow, connectLibrary, showAnyWindow, windowOfPage }

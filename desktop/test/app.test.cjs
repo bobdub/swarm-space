@@ -6,7 +6,7 @@ const { createHash } = require('node:crypto')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, isSystemLink, isAllowed } = require('../src/address.cjs')
+const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, keepable, pageTitle, isRoom, isSystemLink, isAllowed } = require('../src/address.cjs')
 const { newestCopy, respond, saveNewest, readList } = require('../src/offlineCopy.cjs')
 
 const sha = (text) => createHash('sha256').update(text).digest('hex')
@@ -72,6 +72,18 @@ test('the + button and Ctrl/Cmd+T open a page the app has', () => {
   assert.match(read('../src/browserWindow.cjs'), /newtab: \(\) => this\.newTab\(\)/)
   assert.match(read('../src/menus.cjs'), /'CmdOrCtrl\+T', click: on\(\(w\) => w\.newTab\(\)\)/)
   assert.equal(showAddress(APP_ORIGIN + NEW_TAB), 'swarm://home/new-tab')
+})
+
+test('an address gives a page its name, and says whether it may be kept', () => {
+  const names = {
+    '/': 'Home', '/new-tab': 'New tab', '/wallet?tab=1': 'Wallet', '/sites/garden~ab12': 'garden', '/sites/garden~ab12/about': 'garden/about',
+    '/sites?q=bread%20soup': 'Search: bread soup', '/sites/edit/garden~ab12': 'Edit garden', '/u/bob': '@bob', '/meetings/tea/peer-1': 'Meeting: tea', '/%zz': 'Home'
+  }
+  for (const [page, name] of Object.entries(names)) assert.equal(pageTitle(page), name, page)
+  assert.equal(keepable('/posts/1?a=b#key'), '/posts/1?a=b')
+  for (const page of ['/new-tab', '/hotbox/peer-1#secret', '/recover?id=1', '/auth', '@evil.example/']) assert.equal(keepable(page), null, page)
+  for (const page of ['/meetings/tea', '/meetings/tea/peer-1', '/roleplay']) assert.equal(isRoom(page), true, page)
+  for (const page of ['/meetings', '/', '/brain']) assert.equal(isRoom(page), false, page)
 })
 
 test('only ordinary links are handed to the system', () => {

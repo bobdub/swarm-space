@@ -8,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
 import android.app.Instrumentation;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Handler;
@@ -80,6 +81,8 @@ public class AppTest {
     public void open() {
         Configurator.getInstance().setWaitForIdleTimeout(0);
         ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(follow);
+        // Every test begins with one tab, at home.
+        test.getTargetContext().getSharedPreferences("library", Context.MODE_PRIVATE).edit().clear().commit();
         start();
     }
 
@@ -304,6 +307,16 @@ public class AppTest {
             assertEquals(typed, Address.show(Address.APP_ORIGIN + Address.read(typed).path()));
         }
         assertEquals("/sites/garden", Address.pathIn("Look: swarm://garden"));
+
+        String[][] names = {
+            { "/", "Home" }, { "/new-tab", "New tab" }, { "/wallet?tab=1", "Wallet" }, { "/sites/garden~ab12", "garden" }, { "/sites/garden~ab12/about", "garden/about" },
+            { "/sites?q=bread%20soup", "Search: bread soup" }, { "/sites/edit/garden~ab12", "Edit garden" }, { "/u/bob", "@bob" }, { "/meetings/tea/peer-1", "Meeting: tea" }
+        };
+        for (String[] name : names) assertEquals(name[0], name[1], Address.title(name[0]));
+        assertEquals("/posts/1?a=b", Address.keepable("/posts/1?a=b#key"));
+        for (String page : List.of("/new-tab", "/hotbox/peer-1#secret", "/recover?id=1", "/auth", "@evil.example/")) assertEquals(page, null, Address.keepable(page));
+        for (String page : List.of("/meetings/tea", "/meetings/tea/peer-1", "/roleplay")) assertTrue(page, Address.isRoom(page));
+        for (String page : List.of("/meetings", "/", "/brain")) assertFalse(page, Address.isRoom(page));
     }
 
     private UiObject2 inBar(String id) {
@@ -348,8 +361,9 @@ public class AppTest {
         until("location.pathname === '/download'");
         waitFor("the address follows", () -> "swarm://home/download".equals(inBar("bar_address").getText()));
         picture("bar-top");
-        inBar("bar_sites").click();
-        until("location.pathname === '/sites'");
+        inBar("bar_new_tab").click();
+        until("location.pathname === '/new-tab'");
+        waitFor("a second tab is open", () -> "2".equals(inBar("bar_tabs").getText()));
         inBar("bar_home").click();
         until("location.pathname === '/'");
         assertEquals("moved without a fresh load", "same page", js("window.mark"));
@@ -368,6 +382,86 @@ public class AppTest {
         waitFor("the page is still", () -> "Refresh".equals(inBar("bar_reload").getContentDescription()));
         inBar("bar_reload").click();
         until("window.mark === undefined && document.getElementById('root')?.innerText.trim().length > 40");
+    }
+
+    /** Presses what says this in the drawer or on a dialog. */
+    private void press(String text) {
+        UiObject2 found = phone.wait(Until.findObject(By.text(java.util.regex.Pattern.compile(java.util.regex.Pattern.quote(text), java.util.regex.Pattern.CASE_INSENSITIVE))), WAIT_MS);
+        assertNotNull(text + " is on screen", found);
+        found.click();
+    }
+
+    private void pressCross(String description) {
+        UiObject2 found = phone.wait(Until.findObject(By.desc(description)), WAIT_MS);
+        assertNotNull(description + " is on screen", found);
+        found.click();
+    }
+
+    @Test
+    public void tabsBookmarksAndHistoryInTheDrawer() throws Exception {
+        useCopy();
+        js("window.mark = 'same page'; 0");
+        enter("home/terms");
+        until("location.pathname === '/terms'");
+        inBar("bar_new_tab").click();
+        until("location.pathname === '/new-tab'");
+        enter("home/download");
+        until("location.pathname === '/download'");
+
+        inBar("bar_tabs").click();
+        assertNotNull("both tabs are listed", phone.wait(Until.findObject(By.text("Terms")), WAIT_MS));
+        SystemClock.sleep(1000);
+        picture("drawer-tabs");
+        press("Bookmarks");
+        press("Bookmark this page");
+        assertNotNull("the page is listed", phone.wait(Until.findObject(By.text("Download")), WAIT_MS));
+        picture("drawer-bookmarks");
+        press("Tabs");
+        press("Terms");
+        until("location.pathname === '/terms'");
+        assertEquals("changed tabs without a fresh load", "same page", js("window.mark"));
+
+        // Each tab has a Back of its own.
+        inBar("bar_tabs").click();
+        press("Download");
+        until("location.pathname === '/download'");
+        phone.pressBack();
+        until("location.pathname === '/new-tab'");
+
+        inBar("bar_tabs").click();
+        press("History");
+        picture("drawer-history");
+        press("Terms");
+        until("location.pathname === '/terms'");
+        assertEquals("same page", js("window.mark"));
+
+        // They are all there after a new start.
+        stop();
+        start();
+        waitFor("the tabs are back", () -> "2".equals(inBar("bar_tabs").getText()));
+        assertEquals("/terms", app.tabs.tabs.active.path());
+        useCopy();
+        inBar("bar_tabs").click();
+        pressCross("Close Terms");
+        waitFor("one tab is left", () -> app.tabs.tabs.all().size() == 1);
+        press("Bookmarks");
+        pressCross("Remove Download from this list");
+        assertNotNull("nothing is left", phone.wait(Until.findObject(By.text("No bookmarks yet.")), WAIT_MS));
+        phone.pressBack();
+    }
+
+    @Test
+    public void anotherTabAsksBeforeItEndsAMeeting() throws Exception {
+        useCopy();
+        enter("home/meetings/tea");
+        until("location.pathname.startsWith('/meetings/tea')");
+        inBar("bar_new_tab").click();
+        press("Stay here");
+        SystemClock.sleep(1000);
+        assertEquals(true, js("location.pathname.startsWith('/meetings/tea')"));
+        inBar("bar_new_tab").click();
+        press("Leave");
+        until("location.pathname === '/new-tab'");
     }
 
     @Test

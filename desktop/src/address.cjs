@@ -75,6 +75,40 @@ function showAddress(url) {
   return pathname === '/' && !search && !hash ? 'swarm://home' : `swarm://home${pathname}${search}${hash}`
 }
 
+/** Pages that are not places to come back to, or whose address is an invitation. */
+const NOT_KEPT = /^\/(new-tab|auth|recover|hotbox)(\/|$)/
+
+/**
+ * A page's path as bookmarks, history and saved tabs keep it, or null when they
+ * don't. The part after # is left out: some of our links carry a key there.
+ */
+function keepable(appPath) {
+  const url = parse(APP_ORIGIN + appPath)
+  return !url || url.origin !== APP_ORIGIN || NOT_KEPT.test(url.pathname) ? null : url.pathname + url.search
+}
+
+/** A short name for a page. Every page of the app has the same title, so it comes from the address. */
+function pageTitle(appPath) {
+  const url = parse(APP_ORIGIN + appPath)
+  if (!url) return ''
+  let words
+  try { words = decodeURIComponent(url.pathname).split('/').filter(Boolean) } catch { words = [] }
+  const [first = 'home', second, third] = words
+  const plain = first.replace(/-/g, ' ')
+  const name = plain.charAt(0).toUpperCase() + plain.slice(1)
+  if (first === 'sites' && second && second !== 'edit') return second.replace(/~.*/, '') + (third ? `/${third}` : '')
+  if (first === 'sites' && !second && url.searchParams.get('q')) return `Search: ${url.searchParams.get('q')}`
+  if (first === 'sites' && second === 'edit') return third ? `Edit ${third.replace(/~.*/, '')}` : 'Edit a page'
+  if (first === 'u' && second) return `@${second}`
+  if (first === 'meetings' && second) return `Meeting: ${second}`
+  return name
+}
+
+/** A meeting or a game at a table ends when its page goes elsewhere (useMeetingCall), so its tab keeps a page of its own. */
+function isRoom(appPath) {
+  return /^\/(meetings\/[^/?#]+|roleplay)/.test(appPath)
+}
+
 /** Links that may be handed to the system: the web, mail and phone, never other programs. */
 function isSystemLink(url) {
   return ['https:', 'http:', 'mailto:', 'tel:'].includes(parse(url)?.protocol)
@@ -86,4 +120,4 @@ function isAllowed(permission, topUrl, askingUrl) {
   return (isAppUrl(askingUrl) ? APP_PERMISSIONS : EMBED_PERMISSIONS).has(permission)
 }
 
-module.exports = { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, isSystemLink, isAllowed }
+module.exports = { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, keepable, pageTitle, isRoom, isSystemLink, isAllowed }
