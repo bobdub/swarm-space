@@ -7,7 +7,7 @@
  */
 import { networkScoped } from "@/lib/blockchain/network";
 import { networkNow } from '@/lib/time/networkClock';
-import { verifyRecord, type AdventureVaultRecord, type AnyCampaign, type Entry, type HoldRecord, type TokenDrop } from './records';
+import { verifyRecord, type AdventureVaultRecord, type AnyCampaign, type Entry, type HoldRecord, type PageVaultRecord, type TokenDrop } from './records';
 
 const DB_NAME = networkScoped('swarm-token-holds');
 const STORE = 'records';
@@ -94,6 +94,8 @@ export const listCampaigns = (): AnyCampaign[] => listHoldRecords().filter((r): 
 export const listDrops = (): TokenDrop[] => listHoldRecords().filter((r): r is TokenDrop => r.type === 'drop');
 export const listVaults = (ownerId: string): AdventureVaultRecord[] =>
   listHoldRecords().filter((r): r is AdventureVaultRecord => r.type === 'vault' && r.ownerId === ownerId);
+export const listPageVaults = (ownerId: string): PageVaultRecord[] =>
+  listHoldRecords().filter((r): r is PageVaultRecord => r.type === 'page-vault' && r.ownerId === ownerId);
 export const recordsAbout = (campaignId: string): readonly HoldRecord[] => byCampaign.get(campaignId) ?? [];
 export const entriesOf = (campaignId: string): Entry[] => recordsAbout(campaignId).filter((r): r is Entry => r.type === 'entry');
 
@@ -108,6 +110,7 @@ function fits(r: HoldRecord): boolean {
   if (r.type === 'bounty' || r.type === 'airdrop') return listCampaigns().filter((c) => c.ownerId === r.ownerId).length < MAX_CAMPAIGNS_PER_OWNER;
   if (r.type === 'drop') return listDrops().filter((d) => d.ownerId === r.ownerId).length < MAX_DROPS_PER_OWNER;
   if (r.type === 'vault') return listVaults(r.ownerId).length < MAX_VAULTS_PER_OWNER;
+  if (r.type === 'page-vault') return listPageVaults(r.ownerId).length < MAX_VAULTS_PER_OWNER;
   const campaign = getCampaign(r.campaignId);
   if (!campaign) return false;
   if (r.type !== 'entry') return r.ownerId === campaign.ownerId;

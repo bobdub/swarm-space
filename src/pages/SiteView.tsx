@@ -8,12 +8,14 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Loader2, Pencil } from "lucide-react";
 import { TopNavigationBar } from "@/components/TopNavigationBar";
 import { RelatedSites } from "@/components/sites/RelatedSites";
+import { HostedPage } from "@/components/hosted/HostedPage";
 import { SiteFrame } from "@/components/sites/SiteFrame";
 import { SiteLinkPrompt } from "@/components/sites/SiteLinkPrompt";
 import { SiteStatus } from "@/components/sites/SiteStatus";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getCurrentUser } from "@/lib/auth";
+import { hostOf } from "@/lib/hosted/hostedPage";
 import { markSiteView } from "@/lib/sites/openLiveSite";
 import { composeSiteDocument } from "@/lib/sites/siteDocument";
 import { linkedSite } from "@/lib/sites/siteLinks";
@@ -160,7 +162,9 @@ function OpenSite({ site, newer, onRefresh }: { site: SwarmSite; newer: boolean;
       </div>
       {link && <SiteLinkPrompt key={link} address={link} onOpen={() => visit(link)} onStay={() => { refusals.current += 1; setLink(null); }} />}
       <main className="min-h-0 flex-1">
-        <SiteFrame document={page} title={site.content.title} onLink={followLink} />
+        {hostOf(site.content)
+          ? <HostedPage site={site} />
+          : <SiteFrame document={page} title={site.content.title} onLink={followLink} />}
       </main>
     </>
   );

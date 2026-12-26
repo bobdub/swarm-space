@@ -1,5 +1,5 @@
 /**
- * records — the signed notes behind bounties, airdrops, token drops and adventure vaults.
+ * records — the signed notes behind bounties, airdrops, token drops and vaults.
  *
  * A record only describes: the tokens themselves move in signed ledger
  * transfers (`holdLedger.ts`), and nothing counts before its lock is there.
@@ -70,7 +70,18 @@ export interface VaultBody extends Base, Hold {
   sealedKey: string;
 }
 
-export type RecordBody = BountyBody | AirdropBody | EntryBody | DeclineBody | CancelBody | DropBody | VaultBody;
+/**
+ * The rewards of one hosted page (`src/lib/hosted/`). A type of its own, so a
+ * Roleplay game never takes it for an adventure vault. Releases without it
+ * refuse the record and still accept its transfers.
+ */
+export interface PageVaultBody extends Omit<VaultBody, 'type'> {
+  type: 'page-vault';
+  /** The page's full address, `name~ownerId`. */
+  page: string;
+}
+
+export type RecordBody = BountyBody | AirdropBody | EntryBody | DeclineBody | CancelBody | DropBody | VaultBody | PageVaultBody;
 export interface Signed { id: string; signerPublicKey: string; signature: string }
 export type Bounty = BountyBody & Signed;
 export type Airdrop = AirdropBody & Signed;
@@ -80,7 +91,10 @@ export type Decline = DeclineBody & Signed;
 export type Cancel = CancelBody & Signed;
 export type TokenDrop = DropBody & Signed;
 export type AdventureVaultRecord = VaultBody & Signed;
-export type HoldRecord = AnyCampaign | Entry | Decline | Cancel | TokenDrop | AdventureVaultRecord;
+export type PageVaultRecord = PageVaultBody & Signed;
+/** A vault its owner alone pays from. */
+export type AnyVaultRecord = AdventureVaultRecord | PageVaultRecord;
+export type HoldRecord = AnyCampaign | Entry | Decline | Cancel | TokenDrop | AnyVaultRecord;
 
 const text = (v: unknown, max: number): v is string => typeof v === 'string' && v.trim().length > 0 && v.length <= max;
 const num = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
@@ -144,6 +158,10 @@ export function readBody(raw: unknown): RecordBody | null {
     case 'vault':
       if (!userId(r.holdId) || !text(r.holdPublicKey, 1024) || !text(r.sealedKey, 2048)) return null;
       return { type: 'vault', ...base, holdId: r.holdId, holdPublicKey: r.holdPublicKey, sealedKey: r.sealedKey };
+    case 'page-vault':
+      if (!userId(r.holdId) || !text(r.holdPublicKey, 1024) || !text(r.sealedKey, 2048)) return null;
+      if (!text(r.page, 64) || !/^[a-z0-9-]+~[0-9a-f]{16}$/.test(r.page) || !r.page.endsWith(`~${r.ownerId}`)) return null;
+      return { type: 'page-vault', ...base, holdId: r.holdId, holdPublicKey: r.holdPublicKey, sealedKey: r.sealedKey, page: r.page };
     default: return null;
   }
 }

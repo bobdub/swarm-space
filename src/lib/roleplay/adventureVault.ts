@@ -17,7 +17,7 @@ import { getSwarmChain } from '@/lib/blockchain/chain';
 import { getWalletTipAssets, type TipAsset } from '@/lib/blockchain/wallets/walletTips';
 import { CREDIT_REWARDS, getCreditBalance, getPendingCreditDelta, transferCredits } from '@/lib/credits';
 import { get } from '@/lib/store';
-import { emptyVault, payFromVault, storeInVault } from '@/lib/tokenHolds/holdActions';
+import { emptyVault, payFromVault, storeInVault, vaultPayId } from '@/lib/tokenHolds/holdActions';
 import { vaultHoldings, type VaultHolding } from '@/lib/tokenHolds/holdLedger';
 import { getHoldRecord, hydrateHolds, listVaults } from '@/lib/tokenHolds/holdStore';
 import type { AdventureVaultRecord } from '@/lib/tokenHolds/records';
@@ -241,7 +241,7 @@ export class AdventureVault {
   }
 }
 
-const txIdOf = (o: Owed): string => `vault:${o.vaultId}:${o.id}`;
+const txIdOf = (o: Owed): string => vaultPayId(o.vaultId, o.id);
 
 const vaults = new Map<string, AdventureVault>();
 export function adventureVaultOf(userId: string): AdventureVault {
