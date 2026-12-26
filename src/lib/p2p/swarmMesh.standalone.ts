@@ -2895,6 +2895,8 @@ export class StandaloneSwarmMesh {
         try { conn.send(JSON.stringify({ type: networkScoped('chain-sync-request'), from: mesh.peerId, since: getChainMark(rId) })); } catch { /* ignore */ }
         yield;
         try { conn.send(JSON.stringify({ type: networkScoped('market-sync-request'), from: mesh.peerId })); } catch { /* ignore */ }
+        yield;
+        mesh.withCrossChain((link) => link.greet(rId));
       }
       void runCooperatively(join(), stillOpen)
         .catch(() => { /* channel closed */ })
@@ -2942,6 +2944,7 @@ export class StandaloneSwarmMesh {
         this.peerData.delete(rId);
         this.emitPeers();
         this.noteDroppedPeer(rId);
+        this.withCrossChain((link) => link.forget(rId));
       }
       // Feed neural engine: connection lost
       try {
@@ -4180,6 +4183,8 @@ export class StandaloneSwarmMesh {
         case networkScoped('chain-endorse'): this.handleChainEndorse(from, msg); break;
         case networkScoped('market-sync-request'): void this.handleMarketSyncRequest(from); break;
         case networkScoped('market-sync-response'): void this.handleMarketSyncResponse(from, msg); break;
+        // One name on every chain: SWARM and another chain agree where they met. No ledger reads it.
+        case 'cross-chain': this.withCrossChain((link) => link.receive(from, msg)); break;
         case 'mention-alert': this.handleMentionAlert(from, msg); break;
         case 'content-tombstone':
           void this.attachContentLifecycle()
@@ -4747,6 +4752,7 @@ export class StandaloneSwarmMesh {
       if (result === 'adopted') {
         for (const block of candidate) if (typeof block.hash === 'string') this.seenChainBlocks.add(block.hash);
         this.refreshPoolFromChain();
+        this.withCrossChain((link) => link.chainMoved());
         await this.applyMarketHistory(blocks);
       }
       return result === 'invalid' ? 'refused' : result;
@@ -4768,12 +4774,32 @@ export class StandaloneSwarmMesh {
     }
   }
 
+  private crossChain: Promise<import('../blockchain/cromo/crossChainLink').CrossChainLink> | null = null;
+
+  /** Run `use` on the cross-chain link, once our own chain is loaded. Diagnostic only, so failures are silent. */
+  private withCrossChain(use: (link: import('../blockchain/cromo/crossChainLink').CrossChainLink) => unknown): void {
+    this.crossChain ??= Promise.all([import('../blockchain/cromo/crossChainLink'), import('../blockchain/chain')])
+      .then(async ([{ CrossChainLink }, { getSwarmChain }]) => {
+        const chain = getSwarmChain();
+        await chain.whenReady();
+        return new CrossChainLink({
+          getChain: () => chain.getChain(),
+          send: (peerId, message) => {
+            const conn = this.connections.get(peerId);
+            if (conn?.open) this.sendPaced(peerId, conn, [() => message]);
+          },
+        });
+      });
+    void this.crossChain.then(use).catch(() => { /* read-only diagnostic */ });
+  }
+
   /** Shared chain: send a block we just mined to every connected peer. */
   announceChainBlock(block: unknown): void {
     const hash = (block as { hash?: unknown })?.hash;
     if (typeof hash !== 'string') return;
     this.rememberChainBlock(hash);
     this.broadcastInternal({ type: networkScoped('chain-block'), block });
+    this.withCrossChain((link) => link.mined(block as import('../blockchain/types').SwarmBlock));
   }
 
   private rememberChainBlock(hash: string): void {
@@ -4806,6 +4832,7 @@ export class StandaloneSwarmMesh {
         const extendsTip = block.previousHash === chain.getLatestBlock().hash;
         if (await chain.appendPeerBlock(block as never)) {
           this.refreshPoolFromChain();
+          this.withCrossChain((link) => link.chainMoved());
           void this.endorseChainBlock(block, true);
           const payload = JSON.stringify({ type: networkScoped('chain-block'), block, from: this.peerId });
           for (const [peerId, conn] of this.connections) {
