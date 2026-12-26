@@ -16,6 +16,7 @@ vi.mock('@/lib/store', () => ({
 }));
 
 import { conversationIdFor, createIndexedDbDirectMessageStore, DirectMessenger, type DirectMessageRecord } from '@/lib/chat/directMessages';
+import { reactionLine } from '@/lib/chat/reactions';
 import { MESSAGE_CHANNEL, MessageMirror } from '../messageMirror';
 import { heldMessages, thisDevice, WaitingMessages } from '../waitingMessages';
 
@@ -284,6 +285,21 @@ describe('messages waiting on another device', () => {
     await run();
     expect(laptop.waiting.now()).toEqual([]);
     await arrive('m2');
+    expect(laptop.waiting.now()).toEqual(['phone']);
+  });
+
+  it('are not told of for a reaction, and reactions push no message out of the note', async () => {
+    const [phone, laptop] = [await device('phone'), await device('laptop')];
+    phone.online = false;
+    const react = (n: number) => line(`r${n}`, reactionLine({ target: 'm0', emoji: '👍', on: n % 2 === 0 }));
+    await write(phone, react(0));
+    await run();
+    expect(laptop.waiting.now()).toEqual([]);
+    const real = line('m0', 'hello');
+    const later = Array.from({ length: 90 }, (_, n) => react(n + 1));
+    await write(phone, real, ...later);
+    for (const record of [real, ...later]) (phone.messenger as unknown as { emit(e: unknown): void }).emit({ type: 'message', record });
+    await run();
     expect(laptop.waiting.now()).toEqual(['phone']);
   });
 

@@ -25,7 +25,8 @@ import { stateOf, type HandedLine } from '@/lib/chat/handedLines';
 import type { DirectMessageEvent, DirectMessenger } from '@/lib/chat/directMessages';
 import { PartInbox, sendInParts } from '@/lib/p2p/messageParts';
 import type { AccountMesh } from './accountMirror';
-import { waitingMessages, type WaitingMessages } from './waitingMessages';
+import { readReaction } from '@/lib/chat/reactions';
+import { IDS_KEPT, waitingMessages, type WaitingMessages } from './waitingMessages';
 
 export const MESSAGE_CHANNEL = networkScoped('account:messages');
 const TICK_MS = 5_000;
@@ -69,8 +70,10 @@ export class MessageMirror {
   private lookedAt = -Infinity;
   /** What happened in this tab since. */
   private news: States = new Map();
-  /** When each message here was sent; not those whose words can't be opened. */
+  /** When each record here was sent. */
   private dates = new Map<string, number>();
+  /** Whether a record is a message to tell of: not a reaction, nor one whose words can't be opened. */
+  private isLine = new Map<string, boolean>();
   private noted = false;
   private queue: Promise<unknown> = Promise.resolve();
   private burst: ReturnType<typeof setTimeout> | null = null;
@@ -98,7 +101,7 @@ export class MessageMirror {
       // Alone, the store is only gone through for what is new.
       const isNew = this.lookedAt === -Infinity || this.news.size > 0;
       if ((own.length > 0 || isNew) && !await this.look()) { this.waiting.clear(); return; }
-      if (me) this.hint(me);
+      if (me) await this.hint(me);
       for (const peerId of own) {
         const device = this.deviceFor(peerId);
         if (device.sentAt !== null && this.now() - device.sentAt > ANSWER_MS) this.devices.delete(peerId);
@@ -140,6 +143,7 @@ export class MessageMirror {
         for (const line of taken) {
           raise(this.index, line.id, line.state);
           this.dates.set(line.id, line.ts);
+          this.isLine.delete(line.id);
           this.noted = false;
           if (device.holds) raise(device.holds, line.id, line.state);
         }
@@ -172,7 +176,7 @@ export class MessageMirror {
     if (!lines) return;
     // Words that can't be opened here can't be handed over: don't try them every time.
     const opened = new Set(lines.map((l) => l.id));
-    for (const id of ids) if (!opened.has(id)) { device.holds.set(id, Infinity); this.dates.delete(id); this.noted = false; }
+    for (const id of ids) if (!opened.has(id)) device.holds.set(id, Infinity);
     if (lines.length === 0) { this.soon(); return; }
     let size = 0;
     const end = lines.findIndex((l) => (size += JSON.stringify(l).length) > PAGE_CHARS);
@@ -200,9 +204,30 @@ export class MessageMirror {
   }
 
   /** Tell the member's other devices what is here, and the member what is only there. */
-  private hint(me: string): void {
-    if (!this.noted) { this.waiting.note(me, this.dates, this.now()); this.noted = true; }
+  private async hint(me: string): Promise<void> {
+    if (!this.noted) {
+      const last = await this.lastLines();
+      if (last) { this.waiting.note(me, last, this.now()); this.noted = true; }
+    }
     this.waiting.look(me, (id) => this.index.has(id), this.now());
+  }
+
+  /** The newest messages here. Only their words tell them from reactions, so just as many are opened as it takes; null while locked. */
+  private async lastLines(): Promise<[string, number][] | null> {
+    const byAge = [...this.dates].sort((a, b) => b[1] - a[1]);
+    const found: [string, number][] = [];
+    for (let i = 0; i < byAge.length && found.length < IDS_KEPT; i += IDS_KEPT) {
+      const page = byAge.slice(i, i + IDS_KEPT);
+      const unread = page.map(([id]) => id).filter((id) => !this.isLine.has(id));
+      if (unread.length > 0) {
+        const lines = await this.source!.handOver(unread);
+        if (!lines) return null;
+        for (const id of unread) this.isLine.set(id, false);
+        for (const line of lines) this.isLine.set(line.id, !readReaction(line.text));
+      }
+      found.push(...page.filter(([id]) => this.isLine.get(id)));
+    }
+    return found;
   }
 
   /** Forget devices that left, and everything when someone else signs in. */
@@ -218,6 +243,7 @@ export class MessageMirror {
       this.index = new Map();
       this.news.clear();
       this.dates.clear();
+      this.isLine.clear();
       this.waiting.clear();
       this.lookedAt = -Infinity;
     }
@@ -228,7 +254,7 @@ export class MessageMirror {
   private heard(source: MessageSource, e: DirectMessageEvent): void {
     if ((e.type !== 'message' && e.type !== 'status') || source !== this.source) return;
     raise(this.news, e.record.id, stateOf(source.identity.userId, e.record));
-    if (!e.record.locked) this.dates.set(e.record.id, e.record.timestamp);
+    this.dates.set(e.record.id, e.record.timestamp);
     this.noted = false;
     if (this.devices.size > 0) this.soon();
   }

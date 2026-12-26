@@ -15,7 +15,7 @@ import { accountDeviceId } from './deviceId';
 interface Held { on: string; at: number; ids: [id: string, sentAt: number][] }
 type Notes = Record<string, Held>;
 
-const IDS_KEPT = 40;
+export const IDS_KEPT = 40;
 const DEVICES_KEPT = 12;
 /** A device that is gone for good must not be waited for forever. */
 const KEPT_MS = 28 * 24 * 60 * 60 * 1000;
