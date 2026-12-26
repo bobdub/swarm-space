@@ -151,11 +151,13 @@ final class OfflineCopy {
     }
 
     private byte[] sound(String name) {
-        // Copies saved by apps up to 1.3 have the host's badge in this one file.
-        if (!name.equals(PAGE)) return unchanged(name, files.get(name));
+        byte[] bytes = unchanged(name, files.get(name));
+        if (bytes != null || !name.equals(PAGE)) return bytes;
         try {
-            byte[] bytes = readAll(folder.open(name));
-            return bytes.length == 0 ? null : bytes;
+            // Copies saved by apps up to 1.3 have the host's badge in this one file, before its end.
+            bytes = readAll(folder.open(name));
+            String page = new String(bytes, StandardCharsets.UTF_8);
+            return page.contains("lovable-badge") && page.stripTrailing().endsWith("</html>") ? bytes : null;
         } catch (IOException gone) {
             return null;
         }

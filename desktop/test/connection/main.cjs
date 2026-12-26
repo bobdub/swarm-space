@@ -113,8 +113,8 @@ async function main() {
   await page.loadURL(`${APP_ORIGIN}/`)
   seen.afterDetach = await run('return window.release')
 
-  // Without its page the app is given the host's, under the same address and account.
-  fs.rmSync(path.join(savedDir, '2/index.html'))
+  // With its page damaged the app is given the host's, under the same address and account.
+  fs.writeFileSync(path.join(savedDir, '2/index.html'), '<html>')
   const hosted = {
     '/': ['text/html', '<script src="/assets/host.js"></script>'],
     '/assets/host.js': ['text/javascript', 'window.release = "host"'],

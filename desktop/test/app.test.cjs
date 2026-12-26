@@ -202,6 +202,12 @@ test('a path leads to its file, and only a sound one is used', async (t) => {
   assert.deepEqual(await get('x.css'), ['new', true])
   assert.deepEqual(await get('../secret.txt'), [null, false])
 
+  const badged = `${page('b.js')}<aside id="lovable-badge"></aside></html>\n`
+  fs.writeFileSync(path.join(saved, '2/index.html'), badged)
+  assert.deepEqual(await get('index.html'), [badged, true], 'as older apps saved it')
+  fs.writeFileSync(path.join(saved, '2/index.html'), badged.slice(0, 20))
+  assert.deepEqual(await get('index.html'), [null, true], 'cut short')
+
   fs.writeFileSync(path.join(saved, '2/assets/b.js'), 'half')
   fs.rmSync(path.join(saved, '2/index.html'))
   assert.deepEqual(await get('assets/b.js'), [null, true])

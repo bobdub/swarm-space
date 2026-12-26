@@ -83,8 +83,9 @@ function send(name, bytes) {
 async function readFile({ dir, list }, name) {
   const bytes = await fs.readFile(path.join(dir, name)).catch(() => null)
   if (!bytes?.length) return null
-  // Copies saved by apps up to 1.7 have the host's badge in this one file.
-  return name === 'index.html' || sha256(bytes) === list.files[name] ? bytes : null
+  if (sha256(bytes) === list.files[name]) return bytes
+  // Copies saved by apps up to 1.7 have the host's badge in this one file, before its end.
+  return name === 'index.html' && /lovable-badge[^]*<\/html>\s*$/.test(bytes.toString()) ? bytes : null
 }
 
 /**
