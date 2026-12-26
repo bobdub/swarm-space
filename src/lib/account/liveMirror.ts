@@ -203,13 +203,17 @@ export class LiveMirror {
     const msg = raw as { kind?: unknown; from?: unknown; turn?: Partial<Turn>; page?: unknown; avatarId?: unknown; pose?: unknown; room?: unknown; answer?: unknown; idle?: unknown } | null;
     if (!msg || typeof msg !== 'object' || !this.isOn() || !this.isOwn(peerId)) return;
     if (typeof msg.from !== 'string' || msg.from === this.me) return;
+    const isNew = !this.others.has(peerId);
     this.others.add(peerId);
     const turn = msg.turn;
     if (!turn || !Number.isSafeInteger(turn.n) || turn.n! < 0 || typeof turn.by !== 'string') return;
     const theirs = turn as Turn;
     const behind = later(this.turn, theirs);
     if (later(theirs, this.turn)) this.turn = { n: theirs.n, by: theirs.by };
-    if (msg.kind === 'hi') { this.tell(peerId, { kind: 'turn' }); this.showTo(peerId); return; }
+    if (msg.kind === 'hi') this.tell(peerId, { kind: 'turn' });
+    // It may have missed the page: this device could have taken the lead before hearing of it.
+    if (msg.kind === 'hi' || isNew) this.showTo(peerId);
+    if (msg.kind === 'hi') return;
     if (msg.kind === 'ask') {
       const pose = this.here?.();
       if (pose && pose.room === msg.room) this.tell(peerId, { kind: 'pose', pose, answer: true });
@@ -221,7 +225,11 @@ export class LiveMirror {
     if (!answers && (behind || theirs.by !== msg.from)) { if (behind) this.tell(peerId, { kind: 'turn' }); return; }
     if (msg.kind === 'page') {
       // They only now met. Turns say nothing about before that, so the one used last leads.
-      if (typeof msg.idle === 'number' && this.now() - this.touchedAt < msg.idle) { this.lead(); this.showTo(peerId); return; }
+      if (typeof msg.idle === 'number' && this.now() - this.touchedAt < msg.idle) {
+        this.lead();
+        if (this.page) this.tellAll({ kind: 'page', ...this.page });
+        return;
+      }
       const page = typeof msg.page === 'string' ? sharedPage(msg.page) : null;
       const avatarId = typeof msg.avatarId === 'string' ? msg.avatarId.slice(0, 100) : undefined;
       if (page) for (const heard of this.pageListeners) heard(page, avatarId);
