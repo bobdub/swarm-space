@@ -1,44 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Loader2, Search } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { SiteStatus } from '@/components/sites/SiteStatus';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { searchSites, type SiteResult } from '@/lib/sites/siteSearch';
 import { subscribeSites, type SiteListing } from '@/lib/sites/siteStore';
 import { preloadSites } from '@/lib/sites/siteSynapse';
+import { cn } from '@/lib/utils';
 
-const QUERY_MAX = 200;
 /** Sites arrive in bursts when a peer connects. */
 const SETTLE_MS = 400;
-
-interface SiteSearchBoxProps {
-  query: string;
-  onSearch: (query: string) => void;
-}
-
-/** The search box for members' sites. Mount it again (`key`) when the search it stands for changes. */
-export function SiteSearchBox({ query, onSearch }: SiteSearchBoxProps) {
-  const [typed, setTyped] = useState(query);
-  const search = () => onSearch(typed.trim());
-  return (
-    <div role="search" className="flex gap-2">
-      <Input
-        type="search"
-        // Ready to type, but not on a phone, where the keyboard would cover the page.
-        autoFocus={!query && !!window.matchMedia?.('(pointer: fine)').matches}
-        value={typed}
-        maxLength={QUERY_MAX}
-        onChange={(event) => setTyped(event.target.value)}
-        onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) search(); }}
-        placeholder="Search members' sites"
-        aria-label="Search members' sites"
-        enterKeyHint="search"
-      />
-      <Button type="button" variant="secondary" className="shrink-0 gap-1" onClick={search}><Search className="h-4 w-4" /> Search</Button>
-    </div>
-  );
-}
 
 /** What the search found, kept up to date as more sites arrive from peers. Give a `heading` where other results stand beside it. */
 export function SiteResults({ query, heading }: { query: string; heading?: string }) {
@@ -92,9 +62,9 @@ export function SiteResults({ query, heading }: { query: string; heading?: strin
 }
 
 /** One site in a list: its own words as plain text, and where its page is now. */
-export function SiteLink({ site }: { site: SiteListing & { description?: string } }) {
+export function SiteLink({ site, className }: { site: SiteListing & { description?: string }; className?: string }) {
   return (
-    <Link to={`/sites/${site.address}`} className="block space-y-0.5 p-3 hover:bg-accent/40">
+    <Link to={`/sites/${site.address}`} className={cn('block space-y-0.5 p-3 hover:bg-accent/40', className)}>
       <span className="block truncate text-sm font-medium text-primary">{site.title}</span>
       <span className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
         <span className="min-w-0 truncate text-xs text-foreground/60" title={`swarm://${site.address}`}>swarm://{site.name} by {site.authorName || site.authorId}</span>

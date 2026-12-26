@@ -64,7 +64,9 @@ would show, and never the text of a walled or sensitive one. Words typed there s
 address, which a reload would send to the web host. Its corner shows the wifi with the number of
 connected peers; a running call's bar floats right below it (`CallBar.tsx`).
 
-`/sites` has the search at the top and Create New Page below it. `/sites?q=<words>` is a search, and so are words typed in the
+`/sites`, opened from Apps, is laid out like a new tab under the app's own menu: Create Page, the search and the
+ten newest sites (`SearchTop` and `NewestPages`, shared by both pages), then your sites and those this device pins,
+keeps and blocks. Its search covers sites only. `/sites?q=<words>` is a search, and so are words typed in the
 browser's address bar that aren't an address.
 
 Every peer passes on the sites it knows, so a search reads the copies already on the

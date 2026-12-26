@@ -18,6 +18,7 @@ vi.mock('@/components/sites/SiteStatus', () => ({ SiteStatus: () => null }));
 vi.mock('@/components/sites/SiteFrame', () => ({ SiteFrame: () => null }));
 vi.mock('@/lib/sites/siteStore', async (original) => ({
   ...(await original<typeof import('@/lib/sites/siteStore')>()),
+  listKnownSites: async () => [],
   listMySites: async () => [],
   listSites: async () => [],
   listPinned: async () => [],
@@ -42,7 +43,7 @@ afterEach(async () => {
 
 it('invites a bot to a new page nobody has written in yet, and the page can be deleted again', async () => {
   open('/sites');
-  fireEvent.click(await screen.findByRole('link', { name: 'Create page' }));
+  fireEvent.click(await screen.findByRole('link', { name: 'Create Page' }));
   fireEvent.click(await screen.findByRole('button', { name: 'HotBox Share' }));
   expect(await listDrafts(ann)).toEqual([]);
   fireEvent.click(screen.getByRole('button', { name: 'Create and copy invite' }));
