@@ -2285,3 +2285,8 @@ After tending: Test Mode has left the app and rests in the archive, with a note 
 Before tending: the caretaker found why visitors were turned away on the preview, and asked that braids be counted from where two chains last agreed. This reflection was written after the change was made, not before it. No field measurement was taken.
 
 After tending: a guest's name is now left where each house looks for it, and a braid tells only what each side added since the parting. Boundary, stated plainly: the guest door was opened in one headless browser; the braids were checked by tests, not between living devices.
+
+## December 26, 2026 — A house with its own front gate
+Before tending: the caretaker asked for a browser of our own, that anyone can install with a few clicks. This reflection was written after the work, not before it. No field measurement was taken.
+
+After tending: the garden can be entered from the desk, through a window that knows its paths and keeps a whole copy for the days the road is closed. Boundary, stated plainly: this was driven on one Linux machine, signed out; Windows was built and started only by the workshop's own robots, and no living person has clicked an installer yet.
