@@ -45,6 +45,18 @@ interface ChainSnapshotV2 {
   miningReward: number;
 }
 
+export interface MinedRewards {
+  /** Blocks on the shared chain that pay this address. */
+  blocks: number;
+  /** SWARM those blocks pay it, after the community pool's share. */
+  net: number;
+  /** The part of `net` that is not spendable yet. */
+  maturing: number;
+  /** The community pool's share of the same blocks. */
+  pool: number;
+  last: { index: number; timestamp: string; amount: number; hollow: boolean } | null;
+}
+
 export class SwarmChain {
   private chain: SwarmBlock[] = [];
   private pendingTransactions: SwarmTransaction[] = [];
@@ -774,6 +786,33 @@ export class SwarmChain {
       }
     }
     return total;
+  }
+
+  /** Every block reward the shared chain pays `address`: what mining really earned, spent or not. */
+  getMinedRewards(address: string): MinedRewards {
+    const mined: MinedRewards = { blocks: 0, net: 0, maturing: 0, pool: 0, last: null };
+    for (const block of this.chain) {
+      const reward = block.transactions.find((tx) => tx.type === "mining_reward" && tx.to === address);
+      if (!reward) continue;
+      const amount = Number(reward.amount) || 0;
+      const poolShare = block.transactions.find((tx) => tx.type === "mining_reward" && tx.to === COMMUNITY_POOL);
+      mined.blocks += 1;
+      mined.net += amount;
+      mined.pool += Number(poolShare?.amount) || 0;
+      if (!isRewardMature(block.index, this.chain.length)) mined.maturing += amount;
+      mined.last = { index: block.index, timestamp: block.timestamp, amount, hollow: reward.meta?.hollow === true };
+    }
+    return mined;
+  }
+
+  /** What the next block pays its miner, after the community pool's share. */
+  nextMinerReward(hollow: boolean): number {
+    return this.rewardAtHeight(this.chain.length) * (hollow ? HOLLOW_REWARD_SHARE : 1) * (1 - POOL_REWARD_SHARE);
+  }
+
+  /** False while this device still lacks the shared history: it can't mine until it has caught up. */
+  isCaughtUp(): boolean {
+    return holdsCheckpoint(this.chain, this.checkpoint);
   }
 
   getTotalSupply(): number {

@@ -172,6 +172,23 @@ describe("block reward is the only issuance", () => {
     expect(miner.getDeviceOnlyBalance("me")).toBe(1_000);
   }, 60_000);
 
+  it("reports mining earnings from the blocks that pay the member, matching the wallet", async () => {
+    const miner = new SwarmChain();
+    await miner.whenReady();
+    expect(miner.getMinedRewards("me")).toEqual({ blocks: 0, net: 0, maturing: 0, pool: 0, last: null });
+    expect(miner.nextMinerReward(false)).toBe(47.5);
+    expect(miner.nextMinerReward(true)).toBe(23.75);
+    await miner.minePendingTransactions("me", undefined, { allowEmpty: true, hollow: true });
+    await miner.minePendingTransactions("other", undefined, { allowEmpty: true });
+    const early = miner.getMinedRewards("me");
+    expect(early).toMatchObject({ blocks: 1, net: 23.75, maturing: 23.75, pool: 1.25, last: { index: 1, amount: 23.75, hollow: true } });
+    expect(miner.getSpendableBalance("me")).toBe(0);
+    for (let i = 0; i < 19; i++) await miner.minePendingTransactions("other", undefined, { allowEmpty: true });
+    const ripe = miner.getMinedRewards("me");
+    expect(ripe).toMatchObject({ blocks: 1, net: 23.75, maturing: 0 });
+    expect(miner.getSpendableBalance("me")).toBe(ripe.net);
+  }, 60_000);
+
   it("rejects a peer block stamped after the cutoff that carries a self-issued mint", async () => {
     const signer = await newSigner();
     const local = new SwarmChain();

@@ -1,11 +1,10 @@
 /**
  * useMeshMining — one subscription to the SWARM mesh mining state, shared by
  * the Node Dashboard mining card and the Wallet → Mining tab so both always
- * show the same status, counters and earnings.
+ * show the same status and counters. SWARM earned comes from useMinedSwarm.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { getSwarmMeshStandalone, type MiningStats } from "@/lib/p2p/swarmMesh.standalone";
-import { computeMiningEarnings, type MiningEarnings } from "@/lib/mining/miningSummary";
 
 export interface MeshMiningState {
   stats: MiningStats | null;
@@ -15,14 +14,13 @@ export interface MeshMiningState {
   active: boolean;
   /** Live peer connections held by the mesh. */
   peers: number;
-  earnings: MiningEarnings;
 }
 
 function getMesh() {
   try { return getSwarmMeshStandalone(); } catch { return null; }
 }
 
-function read(): Omit<MeshMiningState, "earnings"> {
+function read(): MeshMiningState {
   const mesh = getMesh();
   if (!mesh) return { stats: null, enabled: false, active: false, peers: 0 };
   return {
@@ -50,6 +48,5 @@ export function useMeshMining(): MeshMiningState {
     return () => unsubs.forEach((u) => u());
   }, []);
 
-  const earnings = useMemo(() => computeMiningEarnings(state.stats), [state.stats]);
-  return { ...state, earnings };
+  return state;
 }

@@ -8,9 +8,10 @@ import {
 } from "lucide-react";
 import { useP2PContext } from "@/contexts/P2PContext";
 import type { MiningStats } from "@/lib/p2p/swarmMesh.standalone";
-import { getMiningRewards } from "@/lib/blockchain/miningRewards";
-import { netRewardPerBlock } from "@/lib/mining/miningSummary";
+import { REWARD_MATURITY_BLOCKS } from "@/lib/blockchain/issuance";
+import { meshWorkUnits, serviceUnits } from "@/lib/mining/miningSummary";
 import { useMeshMining } from "@/hooks/useMeshMining";
+import { useMinedSwarm } from "@/hooks/useMinedSwarm";
 import { formatDistanceToNow } from "date-fns";
 import { MintMeMiningCard } from "./MintMeMiningCard";
 
@@ -27,9 +28,11 @@ const EMPTY_STATS: MiningStats = {
 /** Must match MINING_INTERVAL in swarmMesh.standalone. */
 const BLOCK_INTERVAL_S = 15;
 
+const fmt = (amount: number) => amount.toLocaleString(undefined, { maximumFractionDigits: 2 });
+
 export function MiningPanel() {
   const { stats: p2pStats, getActivePeerConnections } = useP2PContext();
-  const rewards = getMiningRewards();
+  const { mined, blocker, nextReward } = useMinedSwarm();
 
   // Same source as the Node Dashboard mining card.
   const mining = useMeshMining();
@@ -98,9 +101,10 @@ export function MiningPanel() {
   // ONLINE STATE — Real live mining dashboard
   // ═══════════════════════════════════════════════════════════════════
 
-  // Earnings come from the shared summary — identical to the Node Dashboard
-  // figure and to what AutoMiningService credits.
-  const { meshWorkUnits: meshWork, serviceUnits: networkService, net: netEarned, hollowConfirmedBlocks } = mining.earnings;
+  // Mesh counters are activity. SWARM figures come only from the shared chain,
+  // the same ledger the wallet's assets read.
+  const meshWork = meshWorkUnits(miningStats);
+  const networkService = serviceUnits(miningStats);
 
   // Network health score (0-100)
   const healthScore = Math.min(100, Math.round(
@@ -119,10 +123,7 @@ export function MiningPanel() {
     ? Math.round((miningStats.confirmedBlocks / totalAttempted) * 100)
     : null; // null = no data yet, don't fake 100%
 
-  // Last block reward calculation
-  const lastBlockWasHollow = hollowConfirmedBlocks > 0 && hollowConfirmedBlocks >= miningStats.confirmedBlocks;
-  const perBlockNet = netRewardPerBlock(lastBlockWasHollow);
-  const lastBlockTimestamp = miningStats.lastConfirmedAt ?? miningStats.lastBlockMinedAt;
+  const lastBlock = mined?.last ?? null;
 
   return (
     <div className="space-y-4">
@@ -142,6 +143,15 @@ export function MiningPanel() {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        {blocker && (
+          <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 flex items-center gap-2 text-sm text-muted-foreground">
+            <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0" />
+            {blocker === "wallet-locked"
+              ? "Your wallet is locked, so this device can't sign blocks and earns no SWARM. Unlock it to mine."
+              : "This device is still catching up with the shared chain. It can mine blocks once it has."}
+          </div>
+        )}
+
         {/* Block Height & Last Confirmed */}
         <div className="rounded-lg border border-primary/30 bg-primary/5 p-4">
           <div className="flex items-center justify-between mb-1">
@@ -159,22 +169,22 @@ export function MiningPanel() {
               <span className="text-xs font-medium text-muted-foreground flex items-center gap-1">
                 <CheckCircle2 className="h-3 w-3 text-emerald-400" /> Last Block Reward
               </span>
-              {lastBlockTimestamp && (
+              {lastBlock && (
                 <span className="text-xs font-bold text-emerald-400">
-                  +{perBlockNet.toFixed(4)} SWARM
+                  +{fmt(lastBlock.amount)} SWARM
                 </span>
               )}
             </div>
             <div className="text-xs text-muted-foreground">
-              {lastBlockTimestamp
+              {lastBlock
                 ? <>
-                    <span>{new Date(lastBlockTimestamp).toLocaleTimeString()}</span>
+                    <span>{new Date(lastBlock.timestamp).toLocaleString()}</span>
                     <span className="mx-1">·</span>
-                    <span>{formatDistanceToNow(lastBlockTimestamp, { addSuffix: true })}</span>
+                    <span>{formatDistanceToNow(new Date(lastBlock.timestamp), { addSuffix: true })}</span>
                     <span className="mx-1">·</span>
-                    <span>{lastBlockWasHollow ? 'Hollow (50%)' : 'Full block'}</span>
+                    <span>{lastBlock.hollow ? 'Hollow (50%)' : 'Full block'}</span>
                   </>
-                : 'Awaiting first block'
+                : 'None of your blocks is on the shared chain yet'
               }
             </div>
           </div>
@@ -193,9 +203,9 @@ export function MiningPanel() {
               <Progress value={((BLOCK_INTERVAL_S - countdown) / BLOCK_INTERVAL_S) * 100} className="h-1" />
             </div>
             <div className="mt-1 text-xs text-muted-foreground">
-              Est. reward once confirmed: {miningStats.seedingActive
-                ? `${netRewardPerBlock(false).toFixed(4)} SWARM (full block)`
-                : `${netRewardPerBlock(true).toFixed(4)} SWARM (hollow)`
+              Pays if yours is the block that lands: {miningStats.seedingActive
+                ? `${fmt(nextReward.full)} SWARM (full block)`
+                : `${fmt(nextReward.hollow)} SWARM (hollow)`
               }
             </div>
           </div>
@@ -303,23 +313,36 @@ export function MiningPanel() {
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium">Net SWARM Earned</span>
             <span className="text-xl font-bold text-primary">
-              {netEarned.toFixed(2)} SWARM
+              {mined ? `${fmt(mined.net)} SWARM` : '…'}
             </span>
           </div>
           <div className="mt-2 flex flex-col gap-1 text-xs text-muted-foreground">
-            <span>Confirmed mesh work: {meshWork} actions × {rewards.TRANSACTION_PROCESSED} SWARM</span>
-            <span>Network service: {networkService} units × {rewards.MB_HOSTED} SWARM</span>
+            {!mined ? (
+              <span>Reading the shared chain…</span>
+            ) : mined.blocks === 0 ? (
+              <span>No block you mined is on the shared chain yet, so nothing has been paid.</span>
+            ) : (
+              <>
+                <span>Paid by {mined.blocks.toLocaleString()} block{mined.blocks === 1 ? "" : "s"} you mined on the shared chain.</span>
+                {mined.maturing > 0 && (
+                  <span>{fmt(mined.maturing)} SWARM of it unlocks once {REWARD_MATURITY_BLOCKS} more blocks are on top of each.</span>
+                )}
+              </>
+            )}
+            <span>Mesh work: {meshWork.toLocaleString()} actions and {networkService.toLocaleString()} service units. These keep the mesh healthy but don't pay SWARM.</span>
           </div>
-          <div className="mt-1 text-xs text-primary/70">
-            5% network pool contribution: {mining.earnings.pool.toFixed(3)} SWARM
-          </div>
+          {mined && mined.pool > 0 && (
+            <div className="mt-1 text-xs text-primary/70">
+              5% network pool contribution: {fmt(mined.pool)} SWARM
+            </div>
+          )}
         </div>
 
         {/* Honest explainer */}
         <div className="text-xs text-muted-foreground">
           <p className="rounded-lg bg-muted/50 border border-border/30 p-3">
             <span className="font-medium text-foreground">CREATOR Proof:</span>{' '}
-            Blocks must travel the mesh and receive peer consensus before you earn. Content activity (seeding/receiving files)
+            SWARM is paid only by blocks you mine that stay on the shared chain. Content activity (seeding/receiving files)
             makes a block full. Hollow blocks (no content activity) earn 50%. 
             <strong className="text-primary"> Honest mining = honest rewards.</strong>
           </p>
