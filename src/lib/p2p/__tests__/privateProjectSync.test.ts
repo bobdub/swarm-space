@@ -9,8 +9,10 @@ import {
 import {
   clearGuestRevoked,
   noteGuestRevoked,
+  noteProjectDeleted,
   noteProjectLeft,
   projectLeftAt,
+  projectsDeleted,
   projectsLeft,
   projectsRevokedFor,
   PRIVATE_PROJECT_NOTE_TTL_MS,
@@ -79,6 +81,18 @@ describe("decideIncomingPrivateProject", () => {
       .toBe("ignore");
   });
 
+  it("follows this member's own other devices, but never brings back what they deleted", () => {
+    const own = { existing: project(["a"]), senderId: "owner", selfId: "owner", leftAt: null };
+    expect(decideIncomingPrivateProject({ ...own, incoming: project([]) }).action).toBe("write");
+    expect(decideIncomingPrivateProject({ ...own, incoming: project(["a"]), existing: null }).action).toBe("write");
+    expect(decideIncomingPrivateProject({ ...own, incoming: project(["a"]), existing: null, deleted: true }).action).toBe("ignore");
+    // A guest's other device: the newer leave is followed, an older copy is not a way back in.
+    const guest = { senderId: "a", selfId: "a", leftAt: null };
+    expect(decideIncomingPrivateProject({ ...guest, incoming: project(["b"], "2026-12-07T00:00:00.000Z"), existing: project(["a", "b"]) }).action).toBe("write");
+    expect(decideIncomingPrivateProject({ ...guest, incoming: project(["b"]), existing: project(["a", "b"], "2026-12-07T00:00:00.000Z") }).action).toBe("ignore");
+    expect(decideIncomingPrivateProject({ ...guest, incoming: project(["a"]), existing: project([]), leftAt: 1 }).action).toBe("ignore");
+  });
+
   it("does not let a stale owner copy re-add a guest who left, but a fresh invite does", () => {
     const leftAt = Date.parse("2026-12-06T01:00:00.000Z");
     expect(decideIncomingPrivateProject({ incoming: project(["guest"]), existing: project([]), senderId: "owner", selfId: "guest", leftAt }).action)
@@ -97,6 +111,9 @@ describe("privateProjectLedger", () => {
     expect(projectsRevokedFor("owner", "guest", now)).toEqual(["p1"]);
     clearGuestRevoked("owner", "p1", "guest", now);
     expect(projectsRevokedFor("owner", "guest", now)).toEqual([]);
+
+    noteProjectDeleted("owner", "p1", now);
+    expect(projectsDeleted("owner", now + PRIVATE_PROJECT_NOTE_TTL_MS * 2)).toEqual(["p1"]);
 
     noteProjectLeft("guest", "p1", now);
     expect(projectLeftAt("guest", "p1", now)).toBe(now);

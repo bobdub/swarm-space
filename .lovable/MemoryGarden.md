@@ -2431,3 +2431,8 @@ After tending: cattails stand in the shallows, lilies lie open on the deep water
 Before tending: a caretaker came by two gates and found two different baskets, one full and one nearly empty, though both carried their name. The same coins could be paid out at each gate. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: when both gates stand open the baskets are compared, and each gift is counted once. What was paid twice is remembered and made up from the next gift. Boundary, stated plainly: the gates must be open together, and someone who keeps them apart on purpose can still pay the same coin at each. Much else, such as notes, friends and private rooms, still waits at the gate where it was left.
+
+## December 27, 2026 — The same friends at every gate
+Before tending: a caretaker's friends, private rooms and lists stayed at the gate where they were made, and the other gate greeted them as someone who knew nobody. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: when both gates stand open, what was written at one is read at the other, and what was put away stays put away. Boundary, stated plainly: the newest word wins, so two different edits of one task made apart leave only the later one. Written notes, a creator's own tokens and the days aboard The Raven are still kept at one gate.

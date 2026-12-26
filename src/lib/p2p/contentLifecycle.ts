@@ -17,8 +17,9 @@
  *     the moment a relay re-sends old content, so relays cannot keep each
  *     other's copies alive forever.
  *  4. Favorites. A post this device favorites never fades. Favorites are
- *     device-local records, not a field on the post, so they never leave the
- *     device and incoming sync cannot overwrite them. Tombstones still win.
+ *     records of their own, not a field on the post, so incoming sync cannot
+ *     overwrite them. They go to the member's own other devices only
+ *     (`account/accountRecords.ts`). Tombstones still win.
  */
 import { get, getAll, put, remove, type Chunk, type Manifest } from "../store";
 import type { Comment, Post } from "@/types";
@@ -89,6 +90,8 @@ export interface AuthorPresence {
 export interface PostFavorite {
   postId: string;
   favoritedAt: string;
+  /** The member who favorited it here; absent on older ones. */
+  by?: string;
 }
 
 // ── Signing ─────────────────────────────────────────────────────────────
@@ -662,11 +665,16 @@ export async function isPostFavorited(postId: string): Promise<boolean> {
 }
 
 export async function setPostFavorited(postId: string, favorited: boolean): Promise<void> {
-  if (favorited) await put<PostFavorite>(FAVORITES_STORE, { postId, favoritedAt: new Date().toISOString() });
+  if (favorited) await put<PostFavorite>(FAVORITES_STORE, { postId, favoritedAt: new Date().toISOString(), by: getCurrentUser()?.id });
   else await remove(FAVORITES_STORE, postId);
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent(FAVORITES_EVENT, { detail: { postId, favorited } }));
   }
+}
+
+/** Every favorite in this browser, whoever's it is. */
+export function listFavorites(): Promise<PostFavorite[]> {
+  return getAll<PostFavorite>(FAVORITES_STORE);
 }
 
 async function favoriteIds(): Promise<Set<string>> {

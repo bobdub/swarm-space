@@ -9,29 +9,35 @@
  * - `left`: on a guest's device, private projects the guest left. The copy
  *   without them goes to the owner whenever the owner reconnects, and an
  *   owner copy older than the leave can't quietly re-add the guest.
+ * - `deleted`: private projects this member deleted, told to their own other
+ *   devices so one that was away can't bring the project back.
  *
- * Entries are kept for 30 days. Stored per local user in localStorage.
+ * Entries are kept for 30 days, deletions for a year. Stored per local user
+ * in localStorage.
  */
 
 const KEY_PREFIX = 'swarm-private-projects:v1:';
 export const PRIVATE_PROJECT_NOTE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const DELETED_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 
 interface LedgerShape {
   revoked: Record<string, Record<string, number>>;
   left: Record<string, number>;
+  deleted: Record<string, number>;
 }
 
 function read(selfId: string): LedgerShape {
   try {
     const raw = localStorage.getItem(KEY_PREFIX + selfId);
-    if (!raw) return { revoked: {}, left: {} };
+    if (!raw) return { revoked: {}, left: {}, deleted: {} };
     const parsed = JSON.parse(raw) as Partial<LedgerShape>;
     return {
       revoked: parsed.revoked && typeof parsed.revoked === 'object' ? parsed.revoked : {},
       left: parsed.left && typeof parsed.left === 'object' ? parsed.left : {},
+      deleted: parsed.deleted && typeof parsed.deleted === 'object' ? parsed.deleted : {},
     };
   } catch {
-    return { revoked: {}, left: {} };
+    return { revoked: {}, left: {}, deleted: {} };
   }
 }
 
@@ -45,6 +51,9 @@ function write(selfId: string, ledger: LedgerShape, now: number): void {
   }
   for (const [projectId, at] of Object.entries(ledger.left)) {
     if (!(at > cutoff)) delete ledger.left[projectId];
+  }
+  for (const [projectId, at] of Object.entries(ledger.deleted)) {
+    if (!(at > now - DELETED_TTL_MS)) delete ledger.deleted[projectId];
   }
   try {
     localStorage.setItem(KEY_PREFIX + selfId, JSON.stringify(ledger));
@@ -93,4 +102,15 @@ export function projectLeftAt(selfId: string, projectId: string, now = Date.now(
 export function projectsLeft(selfId: string, now = Date.now()): string[] {
   const cutoff = now - PRIVATE_PROJECT_NOTE_TTL_MS;
   return Object.entries(read(selfId).left).filter(([, at]) => at > cutoff).map(([id]) => id);
+}
+
+export function noteProjectDeleted(selfId: string, projectId: string, now = Date.now()): void {
+  const ledger = read(selfId);
+  ledger.deleted[projectId] = now;
+  write(selfId, ledger, now);
+}
+
+/** Private projects this member deleted. */
+export function projectsDeleted(selfId: string, now = Date.now()): string[] {
+  return Object.entries(read(selfId).deleted).filter(([, at]) => at > now - DELETED_TTL_MS).map(([id]) => id);
 }

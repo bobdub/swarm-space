@@ -37,7 +37,17 @@ import {
   toBase64 as privateProjectToBase64,
   verifyPrivateProjectProof,
 } from './privateProjectSync';
-import { clearProjectLeft, projectLeftAt, projectsLeft, projectsRevokedFor } from './privateProjectLedger';
+import {
+  clearGuestRevoked,
+  clearProjectLeft,
+  noteGuestRevoked,
+  noteProjectDeleted,
+  noteProjectLeft,
+  projectLeftAt,
+  projectsDeleted,
+  projectsLeft,
+  projectsRevokedFor,
+} from './privateProjectLedger';
 import { loadOrCreateNodeId, newNodeId } from './nodeIdentity';
 import { parseHotBoxPath } from '@/lib/hotbox/hotboxInvite';
 import { isPrivateProjectContent, privateProjectOf } from './privateProjectContent';
@@ -3564,7 +3574,8 @@ export class StandaloneSwarmMesh {
   }
 
   /**
-   * Hand a private project to the owner's and invited guests' peers only.
+   * Hand a private project to the owner's and invited guests' peers only,
+   * this member's own other devices among them.
    * Private projects never enter the content store, so they are never
    * re-gossiped to the wider mesh, and they go only to peers that proved
    * their user id on this connection (`private-project-challenge`/`-proof`).
@@ -3580,7 +3591,8 @@ export class StandaloneSwarmMesh {
       ...extraRecipients,
     ]);
     const selfId = this.getLocalProfile().userId;
-    if (selfId) recipients.delete(selfId);
+    // Told apart from the farewell to its guests: a deletion goes to own devices as such.
+    if (selfId && projectsDeleted(selfId).includes(id)) recipients.delete(selfId);
     if (recipients.size === 0) return;
     let sent = 0;
     for (const [peerId, conn] of this.connections) {
@@ -3660,6 +3672,7 @@ export class StandaloneSwarmMesh {
     this.privateProjectInbox.delete(fromPeerId);
     for (const queued of held) {
       if (queued.type === 'private-project-content') await this.handlePrivateProjectContent(fromPeerId, queued);
+      else if (queued.type === 'private-project-deleted') await this.handleDeletedPrivateProjects(fromPeerId, queued);
       else await this.handlePrivateProject(fromPeerId, queued);
     }
     await this.sendPrivateProjectsToPeer(fromPeerId, pending.claimedUserId);
@@ -3668,21 +3681,25 @@ export class StandaloneSwarmMesh {
   /**
    * A peer just proved who they are: give them the private projects they
    * belong to, the current copy of any we removed them from, and the copy
-   * without us of any we left (when they own it).
+   * without us of any we left (when they own it). Another device of our own
+   * gets all of ours, those we left, and word of those we deleted.
    */
   private async sendPrivateProjectsToPeer(peerId: string, userId: string): Promise<void> {
     try {
       const selfId = this.getLocalProfile().userId;
-      if (!selfId || selfId === userId) return;
+      if (!selfId) return;
+      const ownDevice = selfId === userId;
       const { getAll } = await import('../store');
       const projects = (await getAll('projects')) as Array<Record<string, unknown>>;
       const revoked = new Set(projectsRevokedFor(selfId, userId));
       const left = new Set(projectsLeft(selfId));
       const conn = this.connections.get(peerId);
       if (!conn?.open || this.provenUserId(peerId) !== userId) return;
+      if (ownDevice) this.sendDeletedPrivateProjects();
       for (const project of projects) {
         if (!isPrivateProjectRecord(project) || typeof project.id !== 'string') continue;
         const share =
+          (ownDevice && left.has(project.id)) ||
           (isOnProject(project, selfId) && isOnProject(project, userId)) ||
           (project.owner === selfId && revoked.has(project.id)) ||
           (project.owner === userId && left.has(project.id));
@@ -3716,6 +3733,7 @@ export class StandaloneSwarmMesh {
       senderId,
       selfId,
       leftAt: projectLeftAt(selfId, project.id),
+      deleted: projectsDeleted(selfId).includes(project.id),
     });
     if (decision.action === 'ignore') return;
     if (decision.action === 'delete') {
@@ -3725,8 +3743,55 @@ export class StandaloneSwarmMesh {
     }
     if (decision.clearLeft) clearProjectLeft(selfId, project.id);
     await this.writeProjectToDB(project);
+    if (senderId === selfId) {
+      // What was done on the other device is remembered here too, so this one
+      // can tell a guest who was away.
+      const stored = (await get('projects', project.id)) as Record<string, unknown> | undefined;
+      const before = projectMembers(existing);
+      const after = projectMembers(stored);
+      if (project.owner === selfId) {
+        for (const guest of before) if (!after.includes(guest)) noteGuestRevoked(selfId, project.id, guest);
+        for (const guest of after) if (!before.includes(guest)) clearGuestRevoked(selfId, project.id, guest);
+      } else if (existing && !isOnProject(stored, selfId)) {
+        noteProjectLeft(selfId, project.id);
+      }
+    }
     // A guest left our project: pass the new member list to everyone else.
     if (decision.redistribute) this.sendPrivateProject(project);
+  }
+
+  /** Tell this member's own other devices which private projects they deleted. */
+  sendDeletedPrivateProjects(): void {
+    const selfId = this.getLocalProfile().userId;
+    const ids = selfId ? projectsDeleted(selfId) : [];
+    if (ids.length === 0) return;
+    for (const [peerId, conn] of this.connections) {
+      if (this.provenUserId(peerId) !== selfId || !conn.open) continue;
+      try { conn.send(JSON.stringify({ type: 'private-project-deleted', ids, from: this.peerId })); } catch { /* told on next connect */ }
+    }
+  }
+
+  private async handleDeletedPrivateProjects(fromPeerId: string, msg: Record<string, unknown>): Promise<void> {
+    const senderId = this.provenUserId(fromPeerId);
+    if (!senderId) {
+      const held = this.privateProjectInbox.get(fromPeerId) ?? [];
+      if (held.length < 50) held.push(msg);
+      this.privateProjectInbox.set(fromPeerId, held);
+      return;
+    }
+    const selfId = this.getLocalProfile().userId;
+    if (!selfId || senderId !== selfId || !Array.isArray(msg.ids)) return;
+    const known = new Set(projectsDeleted(selfId));
+    const { get } = await import('../store');
+    for (const id of msg.ids.slice(0, 1_000)) {
+      if (typeof id !== 'string' || !id || known.has(id)) continue;
+      const project = (await get('projects', id)) as Record<string, unknown> | undefined;
+      if (project && project.owner !== selfId) continue;
+      noteProjectDeleted(selfId, id);
+      if (!project) continue;
+      await this.deleteProjectFromDB(id);
+      await this.deletePrivateProjectContent(id);
+    }
   }
 
   /**
@@ -3740,11 +3805,10 @@ export class StandaloneSwarmMesh {
       const { get } = await import('../store');
       const project = (await get('projects', projectId)) as Record<string, unknown> | undefined;
       if (!project || !isPrivateProjectRecord(project)) return;
-      const selfId = this.getLocalProfile().userId;
       let sent = 0;
       for (const [peerId, conn] of this.connections) {
         const userId = this.provenUserId(peerId);
-        if (!userId || userId === selfId || !isOnProject(project, userId) || !conn.open) continue;
+        if (!userId || !isOnProject(project, userId) || !conn.open) continue;
         try {
           conn.send(JSON.stringify({ type: 'private-project-content', kind, data, from: this.peerId }));
           sent++;
@@ -4187,6 +4251,7 @@ export class StandaloneSwarmMesh {
         case 'profile-exchange': this.handleProfileExchange(from, msg); break;
         // Private-project messages run in arrival order, so a project lands before its posts.
         case 'private-project': this.queuePrivateProjectWork(() => this.handlePrivateProject(from, msg)); break;
+        case 'private-project-deleted': this.queuePrivateProjectWork(() => this.handleDeletedPrivateProjects(from, msg)); break;
         case 'private-project-content': this.queuePrivateProjectWork(() => this.handlePrivateProjectContent(from, msg)); break;
         case 'private-room-signal': this.handlePrivateRoomSignal(from, msg); break;
         case 'private-project-challenge': void this.answerPrivateProjectChallenge(from, msg); break;
