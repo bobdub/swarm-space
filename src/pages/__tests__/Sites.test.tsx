@@ -13,6 +13,8 @@ vi.mock('@/lib/sites/siteStore', () => ({
   subscribeSites: (fn: () => void) => { mocks.listeners.add(fn); return () => { mocks.listeners.delete(fn); }; },
 }));
 
+vi.mock('@/components/sites/SiteStatus', () => ({ SiteStatus: () => null }));
+
 import Sites from '../Sites';
 
 const Where = () => { const { pathname, search } = useLocation(); return <output data-testid="where">{pathname + search}</output>; };

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { HotBoxButton } from '@/components/hotbox/HotBoxButton';
 import { SitePreview } from '@/components/sites/editor/SitePreview';
+import { SiteStatus } from '@/components/sites/SiteStatus';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useSiteDrafts } from '@/hooks/useSiteDrafts';
 import { guestSignupHref } from '@/lib/preview/guestAccess';
+import { openLiveSite } from '@/lib/sites/openLiveSite';
 import {
   SITE_MAX_BYTES, SITE_TITLE_MAX, loadsFromInternet, normalizeSiteAddress, siteAddressProblem, siteBytes,
   showsNothing, siteContentProblem, suggestSiteAddress, titleInHtml, type SiteContent,
@@ -226,6 +228,13 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each newer version
   }, [quietly]);
 
+  const showLive = (site: SwarmSite, asked = false) => {
+    openLiveSite(site, asked).catch((error) => {
+      console.warn('[Sites] the published page could not be opened', error);
+      toast.error("Your page is published, but it couldn't be opened here. Use View site.");
+    });
+  };
+
   const publish = async () => {
     const name = normalizeSiteAddress(draft.name);
     const wrong = siteContentProblem(content) ?? siteAddressProblem(name);
@@ -240,7 +249,11 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
       onChange((now) => ({
         ...now, name, changed: !sameContent(now.content, content), published: publishedAs(site),
       }));
-      toast.success(published ? 'Your changes are published' : 'Your site is published');
+      toast.success(published ? 'Your changes are published' : 'Your site is published', {
+        description: `swarm://${site.address}`,
+        action: { label: 'Open page', onClick: () => showLive(site, true) },
+      });
+      showLive(site);
     } catch (error) {
       console.warn('[Sites] publishing failed', error);
       setProblem("Your site couldn't be published. Your draft is safe, so try again.");
@@ -380,6 +393,7 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
             </Button>
           )}
           {member && !isEmpty(draft) && <HotBoxButton draftId={draft.id} />}
+          {published && <SiteStatus address={published.address} />}
           {published && (
             <Button asChild size="sm" variant="outline"><Link to={`/sites/${published.address}`}>View site</Link></Button>
           )}

@@ -105,6 +105,73 @@ describe('signed sites on the mesh', () => {
     expect(Math.max(...net.sent.map((m) => m.size))).toBeLessThan(47 * 1024);
   });
 
+  it('show who holds the newest page, without asking anybody', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const bob = await device(net, 'bob', null);
+    const carol = await device(net, 'carol', null);
+    net.link('alice', 'bob');
+    const { address } = await publish(alice, 'garden', page('One'));
+    expect(alice.siteSpread(address)).toEqual({ here: 'newest', holders: 0, peers: 1 });
+    await settled(() => alice.siteSpread(address).holders === 1);
+    expect(bob.siteSpread(address)).toEqual({ here: 'newest', holders: 1, peers: 1 });
+
+    // Carol, who arrives later, is told on connecting.
+    net.link('bob', 'carol');
+    await settled(() => carol.siteSpread(address).here === 'newest' && bob.siteSpread(address).holders === 2);
+
+    // A version whose page Bob can't fetch counts for nobody else, and his copy is an older one.
+    net.unlink('alice', 'bob');
+    const second = await publish(alice, 'garden', page('Two'));
+    await bob.acceptHead(second.head);
+    expect(bob.siteSpread(address)).toEqual({ here: 'older', holders: 0, peers: 1 });
+    expect(alice.siteSpread(address)).toEqual({ here: 'newest', holders: 0, peers: 0 });
+    await settled(() => net.sent.some(({ from, msg }) => from === 'bob' && msg.kind === 'pages' && (msg.gone as string[]).includes(address)));
+
+    // A made-up claim is bounded and harms nothing.
+    net.deliver('carol', 'bob', 'sites', { kind: 'pages', has: [[address], 'x', [1, 2], ['a'.repeat(101), 'b'.repeat(12)]], gone: [null] });
+    net.deliver('carol', 'bob', 'sites', { kind: 'pages', has: 'everything' });
+    await new Promise((resolve) => { setTimeout(resolve, 20); });
+    expect(bob.siteSpread(address).holders).toBe(0);
+    expect(bob.siteSpread('nobody~0')).toEqual({ here: 'none', holders: 0, peers: 1 });
+  });
+
+  it('take back a page announced on connecting, even when it goes at once', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const { address } = await publish(alice, 'garden', page('One'));
+    const again = await device(net, 'alice', alice.session.user);
+    const bob = await device(net, 'bob', null);
+    net.link('alice', 'bob');
+    await settled(() => bob.siteSpread(address).holders === 1);
+    await again.removeSite(address);
+    await settled(() => net.sent.some(({ from, msg }) => from === 'alice' && msg.kind === 'pages' && (msg.gone as string[]).includes(address)));
+  });
+
+  it('tell the other tabs of the same browser who holds a page', async () => {
+    const tabs = new Set<{ onmessage: ((event: { data: unknown }) => void) | null; name: string }>();
+    vi.stubGlobal('BroadcastChannel', class {
+      onmessage: ((event: { data: unknown }) => void) | null = null;
+      constructor(readonly name: string) { tabs.add(this); }
+      postMessage(data: unknown) { for (const tab of tabs) if (tab !== this && tab.name === this.name) setTimeout(() => tab.onmessage?.({ data }), 0); }
+      close() { tabs.delete(this); }
+    });
+    // The devices here are one browser's tabs to each other, but only these two share a database.
+    const net = new Net();
+    const editor = await device(net, 'alice', await member('alice'));
+    const { address } = await publish(editor, 'garden', page('One'));
+    const bob = await device(net, 'bob', null);
+    net.link('alice', 'bob');
+    await settled(() => editor.siteSpread(address).holders === 1);
+    // Same browser, no connection of its own.
+    const view = await device(new Net(), 'alice', editor.session.user);
+    await settled(() => view.siteSpread(address).holders === 1);
+    expect(view.siteSpread(address)).toEqual({ here: 'newest', holders: 1, peers: 1 });
+    net.unlink('alice', 'bob');
+    await settled(() => view.siteSpread(address).peers === 0);
+    expect(bob.siteSpread(address).here).toBe('newest');
+  });
+
   it('carry updates, keeping the old page readable until the new one is here', async () => {
     const net = new Net();
     const alice = await device(net, 'alice', await member('alice'));
