@@ -9,10 +9,8 @@ import java.util.regex.Pattern;
 /** Reads and shows addresses, and knows which are SWARM's own. The same rules as desktop/src/address.cjs. */
 final class Address {
 
-    static final String APP_ORIGIN = "https://swarm-space.lovable.app";
-
-    /** Every address that serves the same app (OFFICIAL_HOSTS in src/lib/blockchain/networkIdentity.ts). */
-    private static final List<String> APP_HOSTS = List.of("swarm-space.lovable.app");
+    /** Links to any of these are pages of the app (OFFICIAL_HOSTS in src/lib/blockchain/networkIdentity.ts). */
+    private static final List<String> APP_HOSTS = List.of("swarm-space.lovable.app", "swarm.localhost");
 
     private static final Pattern LINK = Pattern.compile("(?:https|swarm)://\\S+");
 
@@ -31,8 +29,7 @@ final class Address {
 
     /** True for the one address whose storage holds the member's account. */
     static boolean isApp(Uri url) {
-        String text = url.toString();
-        return text.equals(APP_ORIGIN) || text.startsWith(APP_ORIGIN + "/") || text.startsWith(APP_ORIGIN + "?") || text.startsWith(APP_ORIGIN + "#");
+        return Home.origin().substring("https://".length()).equals(url.getAuthority()) && "https".equals(url.getScheme());
     }
 
     /** The path of a SWARM page, whichever of our hosts the link names, or null when it leads elsewhere. */

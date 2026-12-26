@@ -5,7 +5,9 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.WebView;
 import android.widget.TextView;
+import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
+import androidx.appcompat.app.AlertDialog;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import com.getcapacitor.BridgeActivity;
@@ -20,6 +22,7 @@ public class MainActivity extends BridgeActivity {
     Connection connection;
     BrowserBar bar;
     private NearbyServer nearby;
+    private Move move;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -40,6 +43,19 @@ public class MainActivity extends BridgeActivity {
             setContentView(message);
             return;
         }
+        Home home = new Home(this);
+        if (!home.settle()) {
+            move = new Move(this);
+            move.start((result) -> {
+                String moved = result.optString("moved");
+                if (moved.isEmpty()) home.notMoved();
+                else home.moved(!moved.equals("nothing"));
+                if ("space".equals(result.optString("failed"))) Toast.makeText(this, getString(R.string.move_needs_room, result.optLong("need") / 1_000_000), Toast.LENGTH_LONG).show();
+                recreate();
+            });
+            return;
+        }
+        config = home.config();
         connection = new Connection(this);
         // Before the page is made, so that it never leaves the window while running.
         bar = new BrowserBar(this);
@@ -50,13 +66,13 @@ public class MainActivity extends BridgeActivity {
         bridge.setWebViewClient(new AppPage(bridge, this, connection));
         page.setWebChromeClient(chrome);
         page.setDownloadListener((url, agent, disposition, type, length) -> AppPage.openOutside(this, Uri.parse(url)));
-        nearby = new NearbyServer(Address.APP_ORIGIN, new LocalNetwork(this), NearbyNetwork.PORT);
+        nearby = new NearbyServer(Home.origin(), new LocalNetwork(this), NearbyNetwork.PORT);
         // Read by nearbyEndpoint in src/lib/p2p/signalingEndpoints.ts.
         String port = "window.swarmNearbyPort = " + nearby.start() + ";\n";
-        WebViewCompat.addDocumentStartJavaScript(page, port + script("page.js"), Set.of(Address.APP_ORIGIN));
+        WebViewCompat.addDocumentStartJavaScript(page, port + script("page.js"), Set.of(Home.origin()));
         // Capacitor has already asked for the home page, but without the script above.
         String path = pathFrom(getIntent());
-        page.loadUrl(Address.APP_ORIGIN + (path == null ? "/" : path));
+        page.loadUrl(Home.origin() + (path == null ? "/" : path));
         // Otherwise a phone with a keyboard would start in the address bar.
         page.requestFocus();
 
@@ -89,6 +105,10 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (bridge == null) {
+            setIntent(intent); // for when the page is there
+            return;
+        }
         // Capacitor calls this during start too, when there is no page to move yet.
         String path = pathFrom(intent);
         if (path != null && intent != getIntent()) openPath(path);
@@ -100,14 +120,47 @@ public class MainActivity extends BridgeActivity {
         page.evaluateJavascript(
             "!dispatchEvent(new CustomEvent('swarm:open', { cancelable: true, detail: " + JSONObject.quote(path) + " }))",
             (taken) -> {
-                if (!"true".equals(taken)) page.loadUrl(Address.APP_ORIGIN + path);
+                if (!"true".equals(taken)) page.loadUrl(Home.origin() + path);
             }
         );
+    }
+
+    /** Deleting the account from this phone has to take the other copy along (wipeLocalSettings in src/lib/account/localWipe.ts). */
+    void followWipe() {
+        Home home = new Home(this);
+        if (!home.hasOtherCopy()) return;
+        WebView page = bridge.getWebView();
+        page.evaluateJavascript(
+            "localStorage.getItem('swarm-browser:wiped') !== null ||" +
+                // Without this the page would leave no note after going back.
+                " (localStorage.getItem('swarm-browser:moved') ?? localStorage.setItem('swarm-browser:moved', 'kept'), false)",
+            (wiped) -> {
+                if (!"true".equals(wiped)) return;
+                Move.forget(this, Home.other(), () -> {
+                    home.otherCopyIsGone();
+                    page.evaluateJavascript("localStorage.setItem('swarm-browser:moved', 'wiped'); localStorage.removeItem('swarm-browser:wiped')", null);
+                });
+            }
+        );
+    }
+
+    /** Starts again on the other copy of the account, after asking. Neither copy is changed. */
+    void switchCopy() {
+        new AlertDialog.Builder(this)
+            .setTitle(Home.OWN.equals(Home.origin()) ? R.string.copy_back : R.string.copy_forward)
+            .setMessage(R.string.copy_about)
+            .setPositiveButton(R.string.copy_switch, (dialog, which) -> {
+                new Home(this).switchCopy();
+                recreate();
+            })
+            .setNegativeButton(android.R.string.cancel, null)
+            .show();
     }
 
     @Override
     public void onDestroy() {
         super.onDestroy();
+        if (move != null) move.stop();
         if (connection != null) connection.close();
         if (nearby != null) nearby.stop();
     }

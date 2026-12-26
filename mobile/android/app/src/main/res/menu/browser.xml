@@ -28,6 +28,10 @@
             android:id="@+id/menu_newest"
             android:title="@string/menu_newest" />
         <item
+            android:id="@+id/menu_other_copy"
+            android:title="@string/copy_back"
+            android:visible="false" />
+        <item
             android:id="@+id/menu_version"
             android:enabled="false"
             android:title="@string/app_name" />

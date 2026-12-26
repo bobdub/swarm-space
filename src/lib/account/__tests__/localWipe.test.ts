@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { wipeLocalDatabases, describeLocalWipe } from '../localWipe';
+import { wipeLocalDatabases, wipeLocalSettings, describeLocalWipe } from '../localWipe';
 
 type Behaviour = 'success' | 'error' | 'blocked' | 'blocked-then-success' | 'silent' | 'throw';
 
@@ -98,5 +98,22 @@ describe('wipeLocalDatabases', () => {
     ]) {
       expect(describeLocalWipe(r).message).not.toMatch(/peer|network|everywhere/i);
     }
+  });
+});
+
+describe('wipeLocalSettings', () => {
+  it('tells Swarm Browser to delete its other copy, also when it runs twice', () => {
+    localStorage.setItem('me', 'alice');
+    localStorage.setItem('swarm-browser:moved', 'then');
+    wipeLocalSettings();
+    wipeLocalSettings();
+    expect({ ...localStorage }).toEqual({ 'swarm-browser:wiped': 'then' });
+  });
+
+  it('leaves nothing in an ordinary browser', () => {
+    localStorage.clear();
+    localStorage.setItem('me', 'alice');
+    wipeLocalSettings();
+    expect(localStorage.length).toBe(0);
   });
 });

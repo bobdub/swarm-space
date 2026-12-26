@@ -8,6 +8,7 @@ const { showContextMenu, showMainMenu } = require('./menus.cjs')
 const { staysOpen, stayedOpen } = require('./keepSharing.cjs')
 const { barAtBottom, whenBarMoves } = require('./barPlace.cjs')
 const { showTray, hideTray } = require('./tray.cjs')
+const { followWipe } = require('./move/otherCopy.cjs')
 
 const TOOLBAR_HEIGHT = 44
 const NOTE_MS = 6000
@@ -203,6 +204,9 @@ class SwarmWindow {
       page.on(event, () => this.tell())
     }
     page.on('did-navigate', () => this.hide())
+    page.on('did-finish-load', () => {
+      if (isAppUrl(page.getURL())) followWipe(page).catch((error) => console.error('The other copy was not looked at:', error.message))
+    })
     page.on('did-fail-load', (_event, code, _text, _url, isMainFrame) => { if (isMainFrame && code !== -3) this.hide() })
     page.on('page-title-updated', (_event, title) => {
       if (!window.isDestroyed()) window.setTitle(`${title} - Swarm Browser`)

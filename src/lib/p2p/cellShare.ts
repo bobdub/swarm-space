@@ -7,9 +7,10 @@
 import { toast } from 'sonner';
 import { cellInviteUrl } from './brainInvite';
 import { getSwarmMeshStandalone } from './swarmMesh.standalone';
+import { publicOrigin } from '@/lib/routing/publicOrigin';
 
 function origin(): string {
-  return typeof window !== 'undefined' ? window.location.origin : '';
+  return typeof window !== 'undefined' ? publicOrigin() : '';
 }
 
 /** Our main-mesh peerId, when the mesh has one yet. */

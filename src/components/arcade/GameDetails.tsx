@@ -14,6 +14,7 @@ import { isForSale, isGameAddress, priceLine, type ArcadeGame } from '@/lib/arca
 import type { HouseGame } from '@/lib/arcade/house';
 import { loadOrCreateNodeId } from '@/lib/p2p/nodeIdentity';
 import { canUseMemberFeatures, guestSignupHref } from '@/lib/preview/guestAccess';
+import { publicOrigin } from '@/lib/routing/publicOrigin';
 import { isPinned } from '@/lib/sites/siteStore';
 import { loadSite } from '@/lib/sites/siteSync';
 import { CoinGame } from './CoinGame';
@@ -163,7 +164,7 @@ function Listed({ game, me, member, playNow = false, onBack }: { game: ArcadeGam
         <div className="flex flex-wrap items-center gap-2">
           {(game.page || playable || free) && !(wanted && busy) && <PlayButton onPlay={() => setPlaying(true)} />}
           {game.demo && !playable && <Button type="button" variant="secondary" onClick={() => setTrying(true)}>Try the demo</Button>}
-          <CopyLinkButton label="Share this game" hint="Copy this link to share the game" url={gameUrl(window.location.origin, game.address, `peer-${loadOrCreateNodeId()}`)} />
+          <CopyLinkButton label="Share this game" hint="Copy this link to share the game" url={gameUrl(publicOrigin(), game.address, `peer-${loadOrCreateNodeId()}`)} />
           {own && <Button type="button" variant="outline" className="gap-1" onClick={() => setEditing(true)}><Pencil className="h-4 w-4" aria-hidden />Edit</Button>}
         </div>
         {free && !playable && !own && !state && (

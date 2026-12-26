@@ -28,6 +28,7 @@ import { getStandaloneBuilderMode, type BuilderPhase } from "@/lib/p2p/builderMo
 import { loadConnectionState } from "@/lib/p2p/connectionState";
 import { peerConnectUrl } from "@/lib/p2p/brainInvite";
 import { MANUAL_MAX_ATTEMPTS, cancelManualConnect, getManualConnects, isManualConnectActive, manualConnectTarget, requestManualConnect, subscribeManualConnects } from "@/lib/p2p/manualConnect";
+import { publicOrigin } from "@/lib/routing/publicOrigin";
 
 function formatBandwidth(bytesUploaded: number, bytesDownloaded: number, uptimeMs: number): string {
   if (!Number.isFinite(uptimeMs) || uptimeMs <= 0) {
@@ -445,7 +446,7 @@ export function P2PStatusIndicator() {
   };
 
   // Opening this link only dials our node — it does not open the Brain or a profile.
-  const connectLink = peerId ? peerConnectUrl(window.location.origin, peerId) : "";
+  const connectLink = peerId ? peerConnectUrl(publicOrigin(), peerId) : "";
   const canNativeShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
 
   const handleCopyConnectLink = () => {

@@ -53,6 +53,7 @@ import { WalledPostUnlockModal } from "@/components/WalledPostUnlockModal";
 import { extractYoutubeVideoIds, stripYoutubeLinks } from "@/lib/blogging/youtube";
 import { YouTubeFacade } from "@/components/blogging/YouTubeFacade";
 import { SwarmLink } from "@/components/routing/SwarmLink";
+import { publicOrigin } from "@/lib/routing/publicOrigin";
 
 
 // Reads the ledger, so it is fetched only when a post needs it.
@@ -999,7 +1000,7 @@ function PostCardBody({ post }: PostCardProps) {
   };
 
   const handleShare = useCallback(async () => {
-    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const origin = typeof window !== "undefined" ? publicOrigin() : "";
     const permalink = origin ? `${origin}/posts/${post.id}` : `/posts/${post.id}`;
     const normalizedContent = post.content.replace(/\s+/g, " ").trim();
     const preview = normalizedContent.length > 160 ? `${normalizedContent.slice(0, 157)}…` : normalizedContent;

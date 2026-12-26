@@ -28,9 +28,31 @@ app's own address, because another address has no account. A file with a listed 
 match it; a host's page brings files of its own, badge included. A refresh moves on to a release saved meanwhile, and `version.json` names
 the newest saved one. Only the network clock asks a server for the time, GitHub's.
 
-`https://swarm-space.lovable.app` is still the address, but only as a name: the browser
-keeps a member's account under it. **Changing `APP_ORIGIN` strands every account** unless
-the data is copied first, with bobdub's approval.
+The app's address is `swarm.localhost` (`src/origin.cjs`). It is no domain: names ending in
+"localhost" mean "this device", so nobody can own one, and only the app answers it. Members
+see `swarm://home`. Links meant for other people always name the public site instead
+(`publicOrigin` in `src/lib/routing/publicOrigin.ts`). The browser keeps a member's account
+under this address, so **changing it again strands every account** unless the data is moved
+first, with bobdub's approval.
+
+## How an account moves
+
+Before version 1.10 the account was kept under swarm-space.lovable.app. `src/start.cjs` moves
+it before the app itself is loaded:
+
+- `move/page/swarm-move.html` is shown at the new address, and opens a hidden window at the old
+  one that only reads and answers. Every database and setting is copied, keys that can't be
+  exported included. Each piece is read back and compared. Both pages come from the app, so
+  this needs no network.
+- Only then is `address.json` written beside the profile. A move that is cut off starts over at the next start.
+  One that fails leaves the account where it was, and is tried again after a day or by a new
+  version. Too little free space is said in a window.
+- The old copy is kept. The menu switches between the two copies, with a warning. Deleting the
+  account from the device deletes both (`wipeLocalSettings`, `move/otherCopy.cjs`).
+- A folder chosen for storage has to be chosen again, and a personal server that lists the
+  addresses it accepts needs `https://swarm.localhost` added.
+
+The move must stay in the app: a member may update years later.
 
 Requests are taken through Chromium's debugger interface (`Fetch.enable`) for this one
 address. `session.protocol.handle('https')` looks simpler but takes every https request of

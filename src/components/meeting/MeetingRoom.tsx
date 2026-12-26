@@ -19,6 +19,7 @@ import { meetingUrl, type MeetingAddress } from '@/lib/meeting/meetingRoom';
 import { HostStatus } from './MeetingEntry';
 import { MeetingChat, useMeetingMessages } from './MeetingChat';
 import { MeetingPeople, type HostControls, type MeetingMember } from './MeetingPeople';
+import { publicOrigin } from '@/lib/routing/publicOrigin';
 
 interface Props {
   address: MeetingAddress;
@@ -91,7 +92,7 @@ function Room({ address, roomId, title, isHost, startWithMic, onLeave, onExit, u
       <header className="flex shrink-0 items-center gap-2 px-2 py-2">
         <ExitButton onExit={() => { call.leave(); onExit(); }} />
         <h1 className="min-w-0 flex-1 truncate text-base font-semibold">{title}</h1>
-        <CopyLinkButton url={meetingUrl(window.location.origin, address)} />
+        <CopyLinkButton url={meetingUrl(publicOrigin(), address)} />
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-2 px-2 md:flex-row">

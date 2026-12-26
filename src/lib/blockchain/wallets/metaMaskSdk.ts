@@ -10,6 +10,8 @@
  * `window.ethereum`, so the rest of the app doesn't care where it came from.
  */
 
+import { publicOrigin } from "@/lib/routing/publicOrigin";
+
 type Eip1193Provider = {
   isMetaMask?: boolean;
   request?: (args: { method: string; params?: unknown[] | Record<string, unknown> }) => Promise<unknown>;
@@ -63,7 +65,7 @@ async function bootSdk(): Promise<Eip1193Provider | null> {
     const MMSDK = new mod.MetaMaskSDK({
       dappMetadata: {
         name: "Swarm-Space",
-        url: window.location.origin,
+        url: publicOrigin(),
       },
       checkInstallationImmediately: false,
       logging: { developerMode: false },

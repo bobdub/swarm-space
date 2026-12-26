@@ -2452,6 +2452,11 @@ Before tending: the garden house was carried home by its visitors, yet every mor
 
 After tending: the house now stands on what it carries, under the same name, so every key still fits its door. Boundary, stated plainly: the name over the door is still the landlord's, and only its caretaker can decide to change it.
 
+## December 26, 2026 — The name over the door
+Before tending: the house kept its treasures in a cupboard that answered to the landlord's name. A new cupboard would have opened empty. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the treasures are carried across one by one, each held beside its twin, and only then does the new door open. The old cupboard stays full until its owner empties it. Boundary, stated plainly: a folder on another shelf has to be shown the way again, and nobody's own treasures have made the walk yet, only those of an invented gardener.
+
 ## December 27, 2026 — The last page, lifted with a petal
 Before tending: the ship's book ended with a page stuck down, while in her sister garden it had long been turned. This reflection was written during the work, not before it. No field measurement was taken.
 

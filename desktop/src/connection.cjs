@@ -1,6 +1,7 @@
 'use strict'
 
 const { APP_ORIGIN, isAppUrl } = require('./address.cjs')
+const { HOSTED } = require('./origin.cjs')
 const { copies, fileFor, find, send, sha256, saveNewest } = require('./offlineCopy.cjs')
 const { Updates } = require('./updates.cjs')
 
@@ -8,15 +9,13 @@ const { Updates } = require('./updates.cjs')
 const CLOCK = 'https://github.com/robots.txt'
 const CLOCK_WAIT_MS = 6000
 
-/** Where a file comes from when this device's own is missing or damaged. */
-const HOSTS = ['https://swarm-space.lovable.app']
+/** For a file that comes from the hosted site, when this device's own is missing or damaged. */
 const HOST_WAIT_MS = 15_000
 
 /**
  * Where the app's pages come from: always the newest checked copy on this device,
  * and a host only for what that copy can't give (`fromHost`). The address is only the name under which the
- * browser keeps the member's account, so changing it would strand the account
- * (docs/features/swarm-browser.md).
+ * browser keeps the member's account (origin.cjs).
  *
  * Requests are answered through Chromium's own interception, which touches this one
  * address. `session.protocol.handle` would take every https request of the page with
@@ -71,21 +70,20 @@ class Connection {
 
   /** The hosted site's own file, or null. Only one with a hash in `hashes` counts, when there are any to go by. */
   async fromHost(name, hashes) {
-    for (const host of HOSTS) {
-      try {
-        const res = await this.session.fetch(`${host}/${name === 'index.html' ? '' : encodeURI(name)}`, {
-          cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(HOST_WAIT_MS)
-        })
-        // A host answers with its page for a file it doesn't have.
-        const isPage = res.headers.get('content-type')?.includes('text/html') ?? false
-        if (!res.ok || isPage !== name.endsWith('.html')) continue
-        const bytes = Buffer.from(await res.arrayBuffer())
-        if (hashes && !hashes.includes(sha256(bytes))) continue
-        console.warn(`${name} came from ${host}`)
-        return bytes
-      } catch { /* the next one */ }
+    try {
+      const res = await this.session.fetch(`${HOSTED}/${name === 'index.html' ? '' : encodeURI(name)}`, {
+        cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(HOST_WAIT_MS)
+      })
+      // It answers with its page for a file it doesn't have.
+      const isPage = res.headers.get('content-type')?.includes('text/html') ?? false
+      if (!res.ok || isPage !== name.endsWith('.html')) return null
+      const bytes = Buffer.from(await res.arrayBuffer())
+      if (hashes && !hashes.includes(sha256(bytes))) return null
+      console.warn(`${name} came from ${HOSTED}`)
+      return bytes
+    } catch {
+      return null
     }
-    return null
   }
 
   async clock() {

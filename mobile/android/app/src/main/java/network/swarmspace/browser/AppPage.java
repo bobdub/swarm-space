@@ -71,7 +71,9 @@ final class AppPage extends BridgeWebViewClient {
     public void onPageFinished(WebView view, String url) {
         super.onPageFinished(view, url);
         activity.bar.show(view.getUrl(), false);
-        if (Address.isApp(Uri.parse(url))) connection.save();
+        if (!Address.isApp(Uri.parse(url))) return;
+        connection.save();
+        activity.followWipe();
     }
 
     /** Android ends the page's process when memory runs out. Start again rather than close. */

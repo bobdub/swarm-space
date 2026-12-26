@@ -156,6 +156,8 @@ final class BrowserBar {
         menu.findItem(R.id.menu_forward).setEnabled(page().canGoForward());
         menu.findItem(R.id.menu_bar_at_bottom).setChecked(isAtBottom());
         menu.findItem(R.id.menu_version).setTitle(activity.getString(R.string.menu_version, version()));
+        menu.findItem(R.id.menu_other_copy).setVisible(new Home(activity).hasOtherCopy())
+            .setTitle(Home.OWN.equals(Home.origin()) ? R.string.copy_back : R.string.copy_forward);
         popup.setOnMenuItemClickListener(this::choose);
         popup.show();
     }
@@ -169,6 +171,7 @@ final class BrowserBar {
         else if (id == R.id.menu_privacy) open("/privacy");
         else if (id == R.id.menu_whitepaper) open("/whitepaper");
         else if (id == R.id.menu_newest) open("/download");
+        else if (id == R.id.menu_other_copy) activity.switchCopy();
         return true;
     }
 

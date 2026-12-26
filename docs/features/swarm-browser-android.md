@@ -15,8 +15,8 @@ An app for Android 9 and later, in `mobile/`, built with
   phone. There it makes room for the page while the member types in it.
 - Always runs from the newest copy on the phone and never opens the hosted site
   (`Connection.java`, `OfflineCopy.java`), by the rules of the desktop app
-  ([swarm-browser.md](swarm-browser.md)). The address stays the one the account is kept
-  under. The copy is renewed from the same signed GitHub release (`Updates.java`), on mobile data at
+  ([swarm-browser.md](swarm-browser.md)). An account from before version 1.6 is moved to
+  the app's own address first (`Home.java`, `Move.java`, with the desktop app's page). The copy is renewed from the same signed GitHub release (`Updates.java`), on mobile data at
   most once a day.
 - Finds other Swarm Browsers on the same Wi-Fi when no signaling server on the internet
   answers (`NearbyServer.java`, `NearbyNetwork.java`), by the rules of the desktop app. Only

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { canonicalInviteHref, resolveInviteLocation } from '@/lib/p2p/brainInvite';
-import { hotBoxInstructions, hotBoxOrigin, hotBoxUrl, parseHotBoxInvite, type HotBoxInvite } from '../hotboxInvite';
+import { hotBoxInstructions, hotBoxUrl, parseHotBoxInvite, type HotBoxInvite } from '../hotboxInvite';
 
 const invite: HotBoxInvite = {
   hostPeerId: 'peer-abc123', ownerId: 'a1b2c3d4e5f60718', shareId: '11111111-1111-4111-8111-111111111111',
@@ -21,11 +21,6 @@ it('refuses a link with anything missing or misshapen', () => {
   expect(parseHotBoxInvite(pathname, hash.replace(/key=\w+/, 'key=short'))).toBeNull();
   expect(parseHotBoxInvite(pathname, hash.replace(/until=\d+/, 'until=soon'))).toBeNull();
   expect(parseHotBoxInvite('/hotbox/someone', hash)).toBeNull();
-});
-
-it('always enters the official network at its own address', () => {
-  expect(hotBoxOrigin({ hostname: 'swarm-space.lovable.app', origin: 'https://swarm-space.lovable.app' })).toBe('https://swarm-space.lovable.app');
-  expect(hotBoxOrigin({ hostname: 'localhost', origin: 'http://localhost:8080' })).toBe('http://localhost:8080');
 });
 
 it('tells the bot its link and its end time', () => {

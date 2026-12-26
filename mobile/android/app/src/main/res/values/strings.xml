@@ -19,6 +19,11 @@
     <string name="menu_whitepaper">Whitepaper</string>
     <string name="menu_newest">Get the newest version</string>
     <string name="menu_version">Swarm Browser %1$s</string>
+    <string name="move_needs_room">Swarm Browser needs %1$d MB free to move your account to its own place on this phone. Everything works as before until then.</string>
+    <string name="copy_back">Go back to the account from before the move</string>
+    <string name="copy_forward">Return to the moved account</string>
+    <string name="copy_about">This phone has two copies of your account, from the day Swarm Browser moved it. What you did since then is only in the copy you use now. Nothing is deleted, and the menu brings you back.</string>
+    <string name="copy_switch">Switch</string>
     <string name="site_close">Close this site</string>
     <string name="site_by_member">A member\'s site, in a sandbox</string>
     <string name="site_refused">This phone can\'t show members\' sites safely yet. Update Android System WebView (and Chrome) in the Play Store, then try again.</string>
