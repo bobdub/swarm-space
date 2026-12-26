@@ -9,9 +9,10 @@ $code = (Resolve-Path 'src/appUpdate.cjs').Path
 $setup = (Resolve-Path $Installer).Path
 
 function Running { @(Get-Process 'Swarm Browser' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }) }
+# No limit of its own: the workflow step ends a test that never gets there, and this line says where.
 function Wait-Until($what, [scriptblock]$check) {
-  for ($i = 0; $i -lt 180; $i++) { if (& $check) { return }; Start-Sleep 1 }
-  throw "Never happened: $what"
+  Write-Host "Waiting until $what"
+  while (-not (& $check)) { Start-Sleep 1 }
 }
 
 function Update-Installed([bool]$open) {
