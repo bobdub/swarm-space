@@ -95,6 +95,17 @@ describe('discovering a new asset', () => {
     expect(await canDrop()).toEqual([['DREAMS', 15]]);
   });
 
+  it('looks again when a session is restored or somebody signs in after the app opened', async () => {
+    await findDrop(10);
+    m.me = null;
+    const stop = startAssetDiscovery();
+    await new Promise((r) => setTimeout(r, 400));
+    as(finder);
+    window.dispatchEvent(new Event('user-login'));
+    await waitFor(async () => expect(await bells()).toEqual(['You discovered DREAMS!']));
+    stop();
+  });
+
   it('leaves a deleted token out until more of it arrives', async () => {
     await findDrop(10);
     expect(await discoverAssets(finder.id)).toBe(1);

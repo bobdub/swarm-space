@@ -18,6 +18,7 @@ import { customTipAssetId, customTipRef } from "../deposits/customTokenTips";
 import { readTokenMetadataPublic } from "../deposits/nativeTokenImport";
 import { parseTokenRef, TOKEN_NETWORKS } from "../deposits/tokenNetworks";
 import { getUserProfileTokenHoldings } from "../profileTokenBalance";
+import { receivedBy } from "@/lib/tokenHolds/holdLedger";
 import { creatorTipAssetId, isCreatorTokenTip } from "./creatorTokenTips";
 
 export interface AssetDiscovery { id: string; userId: string; symbol: string; amount: number; text: string; at: number }
@@ -26,8 +27,8 @@ export interface AssetDiscovery { id: string; userId: string; symbol: string; am
 const NAME_WAIT_MS = 4_000;
 /** Peers replay transfers in bursts: read the ledger once for each burst. */
 const GATHER_MS = 250;
-/** The last of these covers a transfer that arrived inside a peer's block. */
-const EVENTS = ["blockchain-transaction", "creator-vault-update", CUSTOM_TOKENS_EVENT, "notifications-updated"];
+/** `notifications-updated` covers a transfer that arrived inside a peer's block, `user-login` a session restored late. */
+const EVENTS = ["user-login", "blockchain-transaction", "creator-vault-update", CUSTOM_TOKENS_EVENT, "notifications-updated"];
 
 // ── What this member already knows ──────────────────────────────────────
 
@@ -85,8 +86,8 @@ export async function discoverAssets(uid: string): Promise<number> {
   await Promise.all([chain.whenReady(), hydrateCustomTokens(uid)]);
   const receipts = new Map<string, number>();
   const tokens = new Map<string, { ref: string; ticker: string; decimals: number }>();
-  for (const tx of [...chain.getChain().flatMap((b) => b.transactions), ...chain.getPendingTransactions()]) {
-    if (tx.type !== "wallet_tip" || tx.to !== uid || tx.from === uid) continue;
+  for (const tx of receivedBy(chain, uid)) {
+    if (tx.from === uid) continue;
     const ref = customTipRef(tx);
     const assetId = ref ? customTipAssetId(ref) : isCreatorTokenTip(tx) && tx.tokenId ? creatorTipAssetId(tx.tokenId) : null;
     if (!assetId) continue;
