@@ -1,5 +1,14 @@
 ## MemoryGarden
 
+### December 27, 2026 — Food behind the house
+Before tending: the caretaker remembered an old promise, that the villagers would one day grow
+their own food. Three of them had been standing beside empty ground every day, calling it
+gardening. This reflection was written while the work was under way, not before it.
+
+After tending: every home keeps flowers by its door and a half circle of vegetables behind it.
+Each villager picks what has ripened, eats from it and plants again, and everyone who visits
+sees the same garden at the same height.
+
 ### December 26, 2026 — A door on an empty room
 Before tending: the caretaker looked for the helper's door and found a bare wall, because it
 only appeared once a room had something in it. This reflection was written while the work was
@@ -2422,3 +2431,8 @@ After tending: cattails stand in the shallows, lilies lie open on the deep water
 Before tending: every letter of introduction went through one post office, and when it closed, even friends holding hands were made to let go. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: hands that are joined stay joined, and in one garden neighbours now call to each other over the hedge. New seeds arrive under the gardener's own seal. Boundary, stated plainly: a call carries only as far as the hedge; between far gardens someone must still carry the first letter.
+
+## December 26, 2026 — One basket, carried by two hands
+Before tending: a caretaker came by two gates and found two different baskets, one full and one nearly empty, though both carried their name. The same coins could be paid out at each gate. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: when both gates stand open the baskets are compared, and each gift is counted once. What was paid twice is remembered and made up from the next gift. Boundary, stated plainly: the gates must be open together, and someone who keeps them apart on purpose can still pay the same coin at each. Much else, such as notes, friends and private rooms, still waits at the gate where it was left.

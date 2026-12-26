@@ -53,12 +53,11 @@ export async function hypePostWithProfileTokens(params: {
   };
   await put("creditTransactions", creditTx);
   
-  const { getCreditBalanceRecord } = await import("../credits");
-  const balance = await getCreditBalanceRecord(params.postAuthor);
-  balance.balance += hypeCredits;
-  balance.totalEarned += hypeCredits;
-  balance.lastUpdated = new Date().toISOString();
-  await put("creditBalances", balance);
+  const { addToBalance, changeCreditBalance } = await import("../credits");
+  await changeCreditBalance(params.postAuthor, (balance) => {
+    addToBalance(balance, hypeCredits);
+    balance.totalEarned += hypeCredits;
+  });
 
   // Surface hype in Trending: profile-token hype now contributes to the
   // post's creditTotal so it ranks above un-hyped peers (Phase A — Shell

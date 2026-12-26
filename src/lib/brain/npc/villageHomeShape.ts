@@ -54,3 +54,28 @@ export function wallColliderAngles(): number[] {
 export function wallColliderOffsets(yaw: number): Array<{ dx: number; dz: number }> {
   return wallColliderAngles().map((a) => ({ dx: Math.sin(a + yaw) * HUT_R, dz: Math.cos(a + yaw) * HUT_R }));
 }
+
+/**
+ * Turn (about local up) to draw a home or the workshop with so its +z faces
+ * where `yaw` says. A drawn block's x runs against the tangent plane's
+ * `right` (`blockWorldBasis`), which turns angles the other way round.
+ */
+export const drawnTurn = (yaw: number): number => -yaw;
+
+/** Tangent-plane offset (right, forward) of the point drawn at local (x, z) with `drawnTurn(yaw)`. */
+export function drawnOffset(x: number, z: number, yaw: number): { dx: number; dz: number } {
+  const c = Math.cos(yaw);
+  const s = Math.sin(yaw);
+  return { dx: z * s - x * c, dz: z * c + x * s };
+}
+
+// ── Garden: angles are radians from the door, distances metres from the hut's centre ──
+
+/** Vegetable bed: a half ring behind the home, just past the eaves. */
+export const VEG_BED = { inner: 3.55, outer: 4.3, from: Math.PI * 0.56, to: Math.PI * 1.44 } as const;
+/** Flower bed on each side of the doorway (mirrored on the other side). */
+export const FLOWER_BED = { inner: 2.95, outer: 3.5, from: 0.46, to: 1.2 } as const;
+/** Where the owner tends the vegetables: on the strip between wall and bed. */
+export const GARDEN_STAND = { r: 3.2, angle: Math.PI * 0.68 } as const;
+/** The open end of that strip, where the owner steps in and out. */
+export const GARDEN_GATE = { r: 3.3, angle: Math.PI * 0.51 } as const;

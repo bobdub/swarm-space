@@ -199,6 +199,9 @@ public class SiteActivity extends AppCompatActivity {
     private void close(String link) {
         setResult(RESULT_OK, new Intent().putStringArrayListExtra(ERRORS, errors).putExtra(LINK, link));
         finish();
+        // Nothing of this site may be left for the next one. Android has the answer by now. It must not
+        // wait for onDestroy, which can come seconds later and would take the next site's screen along.
+        Process.killProcess(Process.myPid());
     }
 
     @Override
@@ -210,7 +213,7 @@ public class SiteActivity extends AppCompatActivity {
             view.destroy();
             view = null;
         }
-        // Nothing of this site may be left for the next one.
+        // Closed by Android rather than by close().
         if (isFinishing()) Process.killProcess(Process.myPid());
     }
 

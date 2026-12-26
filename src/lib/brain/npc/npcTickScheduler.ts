@@ -46,7 +46,7 @@ import { getEarthPoseTime } from '@/lib/brain/earth';
 import { mortalityProbability } from './mortality';
 import { driveToResourceKind } from '@/lib/world/resourceTargeting';
 import { listResourceSites, tickRegrowth } from '@/lib/world/baseResources';
-import { digClay, stationWork, interact as wetInteract } from '@/lib/world/wetWork';
+import { digClay, gardenWork, stationWork, interact as wetInteract } from '@/lib/world/wetWork';
 import type { StationId } from './villageCraftYard';
 import {
   listLooseTools,
@@ -65,6 +65,7 @@ import { needsTopUp, topUpVillage } from './villageFloor';
 import { homeFinished, homeProgress, stageMaterials } from './villageHomes';
 import { syncCraftYard, syncVillageHomes, _resetVillageHomesForTest } from './villageHomeBlocks';
 import { consume } from './npcChemistry';
+import { gardenAt } from './villageGarden';
 
 export { retainNpcScene, isNpcSceneActive } from './npcSceneGate';
 
@@ -315,6 +316,9 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
     if (picked === 'build') {
       spendBuildMaterial(npc, frame.seconds);
       contacted = true;
+    } else if (picked === 'grow') {
+      const garden = gardenAt(npc, frame.seconds);
+      contacted = !!garden && gardenWork(npc, garden.picking).ok;
     } else if (picked === 'craft' && plan.siteId?.startsWith(DIG_SITE_PREFIX)) {
       contacted = digClay(npc, owned).ok;
     } else if (picked === 'craft' && plan.siteId?.startsWith(STATION_SITE_PREFIX)) {
