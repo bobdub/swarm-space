@@ -1,0 +1,157 @@
+/**
+ * /sites/:address — opens a member's site by short name or full address. The
+ * site itself runs only inside `SiteFrame`; everything around it is ours, and
+ * names and titles from the site's record are shown as plain text.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, CloudOff, Loader2, Pencil } from "lucide-react";
+import { TopNavigationBar } from "@/components/TopNavigationBar";
+import { SiteFrame } from "@/components/sites/SiteFrame";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { getCurrentUser } from "@/lib/auth";
+import { composeSiteDocument } from "@/lib/sites/siteDocument";
+import { findSites, getSite, subscribeSites, type SwarmSite } from "@/lib/sites/siteStore";
+import { loadSite, type LoadResult } from "@/lib/sites/siteSync";
+
+type View = LoadResult | { status: "loading" } | { status: "failed" };
+
+const NOTICES = {
+  removed: ["This site was taken down", "Its author removed it."],
+  missing: ["Nobody online has this site right now", "Check the address. If it is right, this page opens by itself once someone who has the site connects."],
+  invalid: ["That isn't a site address", "A site address looks like garden, or garden~ followed by its author's id."],
+  failed: ["This site could not be opened", "This device could not read its saved sites."],
+} as const;
+
+const who = (site: { authorName: string; authorId: string }) => site.authorName || site.authorId;
+
+export default function SiteView() {
+  const { address = "" } = useParams();
+  const navigate = useNavigate();
+  const [view, setView] = useState<View>({ status: "loading" });
+  const [newer, setNewer] = useState(false);
+  const visit = useRef(0);
+  const shown = useRef("");
+
+  const open = useCallback(async () => {
+    const mine = ++visit.current;
+    setNewer(false);
+    let result: View;
+    try { result = await loadSite(address); } catch { result = { status: "failed" }; }
+    if (mine !== visit.current) return;
+    shown.current = result.status === "ok" ? result.site.address : "";
+    setView(result);
+    // The full address is the one to copy and share: a short name may belong to several people.
+    if (result.status === "ok" && result.site.address !== address) navigate(`/sites/${result.site.address}`, { replace: true });
+  }, [address, navigate]);
+
+  useEffect(() => {
+    // Already open: only the address was written out in full.
+    if (shown.current !== address) {
+      setView({ status: "loading" });
+      void open();
+    }
+  }, [address, open]);
+  useEffect(() => () => { visit.current++; shown.current = ""; }, []);
+
+  const site = view.status === "ok" ? view.site : null;
+  useEffect(() => subscribeSites(() => {
+    void (async () => {
+      if (site) {
+        const held = await getSite(site.address);
+        // Never swap the page under its reader.
+        setNewer(!!held && held.updatedAt > site.updatedAt);
+      } else if (view.status === "missing" && (await findSites(address)).length) {
+        await open();
+      }
+    })().catch(() => { /* read again on the next change */ });
+  }), [site, view.status, address, open]);
+
+  return (
+    <div className="flex h-dvh flex-col">
+      <TopNavigationBar />
+      {view.status === "ok" ? (
+        <OpenSite site={view.site} offline={view.offline} newer={newer} onRefresh={() => void open()} />
+      ) : (
+        <main className="mx-auto w-full max-w-xl flex-1 overflow-y-auto px-4 py-8">
+          <Closed view={view} onRetry={() => { setView({ status: "loading" }); void open(); }} />
+        </main>
+      )}
+    </div>
+  );
+}
+
+function OpenSite({ site, offline, newer, onRefresh }: { site: SwarmSite; offline: boolean; newer: boolean; onRefresh: () => void }) {
+  const page = useMemo(() => composeSiteDocument(site.content), [site.content]);
+  return (
+    <>
+      <div className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-1.5">
+        <Button asChild variant="ghost" size="icon" className="h-9 w-9 shrink-0">
+          <Link to="/sites" aria-label="All sites"><ArrowLeft className="h-4 w-4" /></Link>
+        </Button>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-sm font-medium">{site.content.title}</h1>
+          <p className="truncate text-xs text-muted-foreground" title={`swarm://${site.address}`}>
+            swarm://{site.name} by {who(site)}
+          </p>
+        </div>
+        {newer ? (
+          <Button size="sm" variant="secondary" onClick={onRefresh}>Show new version</Button>
+        ) : offline && (
+          <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground" title="Nobody online could send a newer version">
+            <CloudOff className="h-3.5 w-3.5" aria-hidden /> Saved copy
+          </span>
+        )}
+        {site.authorId === getCurrentUser()?.id && (
+          <Button asChild size="sm" variant="ghost">
+            <Link to={`/sites/edit/${site.address}`}><Pencil className="mr-1 h-3.5 w-3.5" />Edit</Link>
+          </Button>
+        )}
+      </div>
+      <main className="min-h-0 flex-1">
+        <SiteFrame document={page} title={site.content.title} />
+      </main>
+    </>
+  );
+}
+
+function Closed({ view, onRetry }: { view: Exclude<View, { status: "ok" }>; onRetry: () => void }) {
+  if (view.status === "loading") {
+    return (
+      <p role="status" className="flex items-center justify-center gap-2 py-12 text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Looking for this site…
+      </p>
+    );
+  }
+  if (view.status === "choose") {
+    return (
+      <Card className="space-y-3 p-5">
+        <h1 className="text-lg font-semibold">Which site?</h1>
+        <p className="text-sm text-muted-foreground">More than one person uses this short address. Names are chosen by their authors; the id at the end of the address can't be copied.</p>
+        <ul className="space-y-2">
+          {view.sites.map((site) => (
+            <li key={site.address}>
+              <Link to={`/sites/${site.address}`} className="block rounded-md border border-border p-3 hover:bg-accent">
+                <span className="block truncate font-medium">{site.title}</span>
+                <span className="block truncate text-sm text-muted-foreground">by {who(site)}</span>
+                <span className="block break-all text-xs text-muted-foreground">swarm://{site.address}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    );
+  }
+  const [title, text] = NOTICES[view.status];
+  return (
+    <Card className="space-y-3 p-5">
+      <h1 className="text-lg font-semibold">{title}</h1>
+      <p className="text-sm text-muted-foreground">{text}</p>
+      <div className="flex gap-2">
+        {(view.status === "missing" || view.status === "failed") && <Button size="sm" onClick={onRetry}>Try again</Button>}
+        <Button asChild size="sm" variant="outline"><Link to="/sites">All sites</Link></Button>
+      </div>
+    </Card>
+  );
+}

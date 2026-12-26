@@ -66,6 +66,7 @@ const Moderation = lazy(() => import("./pages/Moderation"));
 const ProjectDetail = lazy(() => import("./pages/ProjectDetail"));
 const ProjectSettings = lazy(() => import("./pages/ProjectSettings"));
 const Search = lazy(() => import("./pages/Search"));
+const SiteView = lazy(() => import("./pages/SiteView"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const Posts = lazy(() => import("./pages/Posts"));
 const PostDetail = lazy(() => import("./pages/PostDetail"));
@@ -204,6 +205,7 @@ function AppContent() {
             <Route path="/fundraiser" element={<Donate />} />
             <Route path="/adverts" element={<Adverts />} />
             {/* Meetings — public, so a guest with a link can walk straight in */}
+            <Route path="/sites/:address" element={<SiteView />} />
             <Route path="/meetings" element={<Meeting />} />
             <Route path="/meetings/:roomName" element={<Meeting />} />
             <Route path="/meetings/:roomName/:peerId" element={<Meeting />} />
