@@ -142,18 +142,18 @@ describe('CREATOR rounds use the chain voter list', () => {
   it('votes on a live block once catching up brings it in, and never on a stale one', () => {
     localStorage.clear();
     const h = new StandaloneSwarmMesh() as unknown as {
-      unendorsedBlocks: Map<string, unknown>; endorseChainBlock: (b: { hash: string }, agree: boolean) => void;
+      unendorsedBlocks: Set<string>; endorseChainBlock: (b: unknown, agree: boolean) => void;
       endorseCaughtUpBlocks: (chain: unknown[]) => void;
     };
-    const voted: string[] = [];
-    h.endorseChainBlock = (b, agree) => { if (agree) voted.push(b.hash); };
+    const voted: unknown[] = [];
+    h.endorseChainBlock = (b, agree) => { if (agree) voted.push(b); };
     const live = { hash: 'live', index: 5, timestamp: new Date().toISOString() };
-    const rival = { ...live, hash: 'rival' };
     const old = { hash: 'old', index: 4, timestamp: '2020-01-01T00:00:00Z' };
-    for (const b of [live, rival, old]) h.unendorsedBlocks.set(b.hash, b);
+    for (const hash of ['live', 'rival', 'old']) h.unendorsedBlocks.add(hash);
     h.endorseCaughtUpBlocks([old, live]);
     h.endorseCaughtUpBlocks([old, live]);
-    expect(voted).toEqual(['live']);
-    expect([...h.unendorsedBlocks.keys()]).toEqual(['rival']);
+    // The validated block itself is signed, once.
+    expect(voted).toEqual([live]);
+    expect([...h.unendorsedBlocks]).toEqual(['rival']);
   });
 });

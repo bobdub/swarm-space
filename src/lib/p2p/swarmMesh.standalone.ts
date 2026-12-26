@@ -606,8 +606,8 @@ export class StandaloneSwarmMesh {
     expiry?: ReturnType<typeof setTimeout>;
   }>();
   private seenEndorsements = new Set<string>();
-  /** Live blocks we couldn't add because we were behind: endorsed once catching up brings them in. */
-  private unendorsedBlocks = new Map<string, SwarmBlockShape>();
+  /** Hashes of live blocks we couldn't add because we were behind: endorsed once catching up brings them in. */
+  private unendorsedBlocks = new Set<string>();
 
   // ── General cell-based retry timer ─────────────────────────────────
   private cellRetryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1513,13 +1513,16 @@ export class StandaloneSwarmMesh {
     }
   }
 
-  /** Vote on the live blocks we were too far behind to add, now that our validated chain holds them. */
+  /**
+   * Vote on the live blocks we were too far behind to add, now that our
+   * validated chain holds them. Sign the chain's copy, never the announced
+   * packet: nothing had checked that packet's height, epoch or tick.
+   */
   private endorseCaughtUpBlocks(chain: SwarmBlockShape[]): void {
-    const held = new Set(chain.slice(-200).map((block) => block.hash));
-    for (const [hash, block] of this.unendorsedBlocks) {
+    for (const block of chain.slice(-200)) {
+      if (!this.unendorsedBlocks.delete(block.hash)) continue;
       const age = Math.abs(Date.parse(String(block.timestamp ?? '')) - networkNow());
-      if (held.has(hash) && age <= FUTURE_LIMIT_MS) void this.endorseChainBlock(block, true);
-      if (held.has(hash) || !(age <= FUTURE_LIMIT_MS)) this.unendorsedBlocks.delete(hash);
+      if (age <= FUTURE_LIMIT_MS) void this.endorseChainBlock(block, true);
     }
   }
 
@@ -5149,8 +5152,8 @@ export class StandaloneSwarmMesh {
           return;
         }
         if (block.index > chain.getLatestBlock().index) {
-          this.unendorsedBlocks.set(block.hash, block);
-          if (this.unendorsedBlocks.size > 50) this.unendorsedBlocks.delete(this.unendorsedBlocks.keys().next().value!);
+          this.unendorsedBlocks.add(block.hash);
+          if (this.unendorsedBlocks.size > 50) this.unendorsedBlocks.delete(this.unendorsedBlocks.values().next().value!);
           const conn = this.connections.get(from);
           try { conn?.send(JSON.stringify({ type: networkScoped('chain-sync-request'), from: this.peerId, since: getChainMark(from) })); } catch { /* ignore */ }
         }

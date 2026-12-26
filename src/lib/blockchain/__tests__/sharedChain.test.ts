@@ -195,7 +195,7 @@ describe("block reward is the only issuance", () => {
     for (let i = 0; i < 22; i++) await rival.minePendingTransactions("other", undefined, { allowEmpty: true });
     await miner.replaceChain(rival.getChain());
     expect(miner.getMinedRewards("me")).toEqual({ blocks: 0, net: 0, maturing: 0, pool: 0, last: null });
-  }, 60_000);
+  });
 
   it("rejects a peer block stamped after the cutoff that carries a self-issued mint", async () => {
     const signer = await newSigner();
