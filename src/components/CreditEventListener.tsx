@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { notifySystem } from "@/lib/notifications";
 import { get, put } from "@/lib/store";
 import { getCurrentUser } from "@/lib/auth";
+import { networkIso } from "@/lib/time/networkStamp";
 import { addToBalance, getCreditBalanceRecord, withCreditLock } from "@/lib/credits";
 import { isCreditAmount } from "@/lib/creditAmount";
 import { creditTransferStanding } from "@/lib/p2p/creditProof";
@@ -88,7 +89,7 @@ async function applyMeshCreditTransfer(transaction: CreditTransaction, currentUs
     const record = { ...await getCreditBalanceRecord(currentUser.id) };
     addToBalance(record, transaction.amount);
     record.totalEarned += transaction.amount;
-    record.lastUpdated = new Date().toISOString();
+    record.lastUpdated = networkIso();
     await put("creditBalances", record);
     return record;
   });

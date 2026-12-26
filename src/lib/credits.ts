@@ -371,7 +371,7 @@ export function changeCreditBalance(userId: string, change: (balance: CreditBala
   return withCreditLock(userId, async () => {
     const balance = { ...await getCreditBalanceRecord(userId) };
     change(balance);
-    balance.lastUpdated = new Date().toISOString();
+    balance.lastUpdated = networkIso();
     await put("creditBalances", balance);
     return balance;
   });

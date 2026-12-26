@@ -149,7 +149,7 @@ export class AccountMirror {
         const entries = Array.isArray(msg.entries) ? msg.entries.slice(0, ENTRIES_PER_MESSAGE) : [];
         for (const tx of entries as { id?: unknown }[]) if (typeof tx?.id === 'string') device.holds.add(tx.id);
         if (entries.length > 0 || msg.credits) await this.data.acceptCredits(me, { rows: msg.credits, entries });
-        if (msg.bag) this.data.acceptBag(me, msg.bag);
+        if (msg.bag) await this.data.acceptBag(me, msg.bag);
         if (msg.tools) this.data.acceptTools(me, strings(msg.tools));
       }
     });

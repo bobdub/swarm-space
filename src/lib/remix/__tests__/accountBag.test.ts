@@ -46,13 +46,13 @@ it('hands this browser’s bag to the first member and starts the next one fresh
 it('joins what another device counted and never spends more than is held', async () => {
   signIn('bob');
   await reload();
-  expect(acceptBagRows('bob', { laptop: { C: [80, 0], 'good:honey': [3, 0] } })).toBe(true);
+  expect(await acceptBagRows('bob', { laptop: { C: [80, 0], 'good:honey': [3, 0] } })).toBe(true);
   expect(getHarvested('C')).toBe(92);
-  expect(acceptBagRows('ann', { laptop: { C: [500, 0] } })).toBe(false);
+  expect(await acceptBagRows('ann', { laptop: { C: [500, 0] } })).toBe(false);
   expect(spendHarvested([{ symbol: 'good:honey', count: 4 }])).toBe(false);
   expect(spendHarvested([{ symbol: 'good:honey', count: 3 }])).toBe(true);
   // The laptop spent two of the same three meanwhile: later honey makes that up first.
-  acceptBagRows('bob', { laptop: { 'good:honey': [3, 2] } });
+  await acceptBagRows('bob', { laptop: { 'good:honey': [3, 2] } });
   expect(getHarvested('good:honey')).toBe(0);
   recordHarvest('good:honey', 5);
   expect(getHarvested('good:honey')).toBe(3);
@@ -76,4 +76,13 @@ it('leaves a guest’s bag to the browser', async () => {
   recordHarvest('Si', 2);
   expect(mirrorOf('g')).toBeNull();
   expect(JSON.parse(localStorage.getItem('swarm-harvested-inventory:mirror')!)).toMatchObject({ Si: 2, H: 24 });
+});
+
+it('holds on to supplies that arrive while another account’s bag is still loading', async () => {
+  signIn('ann');
+  await reload();
+  signIn('bob');
+  window.dispatchEvent(new Event('user-login'));
+  expect(await acceptBagRows('bob', { laptop: { 'good:honey': [3, 0] } })).toBe(true);
+  expect(getHarvested('good:honey')).toBe(3);
 });

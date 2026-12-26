@@ -553,8 +553,10 @@ export function bagRowsFor(userId: string): { rows: BagRows; revision: number } 
   return { rows: structuredClone(rows), revision };
 }
 
-/** Take in the rows another device of this member sent. */
-export function acceptBagRows(userId: string, sent: unknown): boolean {
+/** Take in the rows another device of this member sent, once this member's bag has loaded. */
+export async function acceptBagRows(userId: string, sent: unknown): Promise<boolean> {
+  if (owner !== userId) followAccount();
+  await hydrateHarvestedInventory();
   if (!hydrated || owner !== userId) return false;
   absorbOtherTabs();
   if (!mergeBagRows(rows, readBagRows(sent))) return false;

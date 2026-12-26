@@ -15,6 +15,7 @@
 import { addToBalance, getCreditBalanceRecord, withCreditLock } from '@/lib/credits';
 import { isCreditAmount } from '@/lib/creditAmount';
 import { get, getAll, put } from '@/lib/store';
+import { networkIso } from '@/lib/time/networkStamp';
 import type { CreditBalance, CreditTransaction, User } from '@/types';
 
 export type CreditRows = NonNullable<CreditBalance['rows']>;
@@ -110,7 +111,7 @@ export async function acceptCreditState(userId: string, sent: { rows?: unknown; 
     const moved = (mine: 'toUserId' | 'fromUserId') => entries.reduce((sum, tx) => (tx[mine] === userId ? sum + tx.amount : sum), 0);
     record.totalEarned = Math.max(record.totalEarned, tidy(moved('toUserId')));
     record.totalSpent = Math.max(record.totalSpent, tidy(moved('fromUserId')));
-    record.lastUpdated = new Date().toISOString();
+    record.lastUpdated = networkIso();
     await put('creditBalances', record);
     if (Math.abs(total - before) < 1e-9 && fresh.length === 0) return null;
     return record;

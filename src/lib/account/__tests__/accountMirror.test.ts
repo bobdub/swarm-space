@@ -151,7 +151,7 @@ describe('the two devices talking', () => {
     credits: (u) => on(d, () => creditStateFor(u)),
     acceptCredits: (u, s) => on(d, () => acceptCreditState(u, s)),
     bag: () => ({ rows: structuredClone(d.bag), revision: d.bagRevision }),
-    acceptBag: (_u, sent) => { const c = mergeBagRows(d.bag, readBagRows(sent)); if (c) d.bagRevision += 1; return c; },
+    acceptBag: async (_u, sent) => { const c = mergeBagRows(d.bag, readBagRows(sent)); if (c) d.bagRevision += 1; return c; },
     tools: () => d.tools,
     acceptTools: (_u, ids) => { d.tools = [...new Set([...d.tools, ...ids])]; },
   });
