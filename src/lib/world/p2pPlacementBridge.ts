@@ -40,7 +40,7 @@ import {
 import {
   attachPubScreenAsk,
   attachPubScreenGossip,
-  acceptPeerPubScreen,
+  receivePubScreen,
   pubScreenMessage,
   type PubScreenMessage,
 } from '@/lib/pub/pubScreenStore';
@@ -338,12 +338,13 @@ export function bootPlacementGossipBridge(): void {
     // ── Pub screen: live gossip + backfill for whoever walks in ─────
     const takePubScreen = (_peerId: string, payload: unknown) => {
       const receivedAt = networkNow();
-      const scope = (payload as PubScreenMessage | undefined)?.state?.scope;
+      const msg = payload as PubScreenMessage | undefined;
+      const scope = msg?.scope ?? msg?.state?.scope;
       if (typeof scope !== 'string') return;
       void isAcceptableScope(scope).then((ok) => {
         if (!ok) return;
-        try { acceptPeerPubScreen(payload, receivedAt); } catch { /* noop */ }
-      });
+        return receivePubScreen(payload, receivedAt);
+      }).catch(() => undefined);
     };
     mesh.onMessage(PUBSCREEN_CHANNEL, takePubScreen);
     mesh.onMessage(PUBSCREEN_SYNC_RESPONSE, takePubScreen);

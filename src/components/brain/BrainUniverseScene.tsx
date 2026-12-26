@@ -81,6 +81,7 @@ import { Constellations } from '@/components/brain/Constellations';
 import { StarHuntHud } from '@/components/brain/StarHuntHud';
 import { StarLogPanel } from '@/components/brain/StarLogPanel';
 import { GalaxyVisual } from '@/components/brain/GalaxyVisual';
+import { LampLights } from '@/components/brain/Lamp';
 import { EarthBody } from '@/components/brain/EarthBody';
 import { AtmosphereSky } from '@/components/brain/AtmosphereSky';
 import { CelestialLight } from '@/components/brain/CelestialLight';
@@ -891,11 +892,12 @@ const WorldBackdrop = memo(function WorldBackdrop({ selfId, projectId, onBuilt }
   {/* The one celestial ray: the Sun by day, sunlight off the Moon by
       night, with its shadows and the sea's glint (celestialRay.ts). */}
   <CelestialLight />
+  <LampLights />
   {/* Soft hemisphere fill so the night side / underside isn't pitch black */}
   <hemisphereLight args={['hsl(210, 70%, 55%)', 'hsl(30, 30%, 25%)', 0.45]} />
   <ambientLight intensity={0.25} color="hsl(220, 40%, 60%)" />
 
-  <GalaxyVisual lightOnly={light} />
+  {!light && <GalaxyVisual />}
   {!light && <ElementsVisual />}
   <EarthBody />
   <AssetCaster selfId={selfId || undefined} />
@@ -974,10 +976,10 @@ function InfinityBindingTicker() {
 }
 
 /**
- * Renders all non-self, non-portal bodies (pieces + remote avatars).
- * Reads transforms straight from physics on each render frame.
+ * Takes you through a portal you stand in. It draws nothing: portals, avatars
+ * and builder blocks each have a view of their own.
  */
-function BodyLayer({
+function PortalCapture({
   selfId,
   onPortalEnter,
   portals,
@@ -987,47 +989,9 @@ function BodyLayer({
   portals: BrainPortal[];
 }) {
   const physics = getBrainPhysics();
-  const groupRef = useRef<THREE.Group>(null);
-  const meshes = useRef<Map<string, THREE.Object3D>>(new Map());
   const portalDwell = useRef<Map<string, number>>(new Map());
 
   useFrame((_, dt) => {
-    if (!groupRef.current) return;
-    const bodies = physics.getBodies();
-    const seen = new Set<string>();
-    for (const b of bodies) {
-      seen.add(b.id);
-      let mesh = meshes.current.get(b.id);
-      if (!mesh) {
-        if (b.kind === 'piece') {
-          const geo = new THREE.BoxGeometry(1, 2, 1);
-          const mat = new THREE.MeshStandardMaterial({
-            color: 'hsl(265, 60%, 45%)',
-            emissive: 'hsl(265, 70%, 30%)',
-            emissiveIntensity: 0.4,
-          });
-          mesh = new THREE.Mesh(geo, mat);
-        } else {
-          // skip — handled by react components (incl. remote avatars)
-          continue;
-        }
-        groupRef.current.add(mesh);
-        meshes.current.set(b.id, mesh);
-      }
-      // Frame-interpolated read: drawing from the raw tick stamp put
-      // these meshes one step behind the smoothed camera (lateral jitter).
-      const rp = physics.getBodyRenderPos(b.id) ?? b.pos;
-      mesh.position.set(rp[0], b.kind === 'piece' ? 1 : 0, rp[2]);
-
-    }
-    // Remove stale
-    for (const [id, mesh] of meshes.current.entries()) {
-      if (!seen.has(id)) {
-        groupRef.current.remove(mesh);
-        meshes.current.delete(id);
-      }
-    }
-
     // Portal capture: portals co-rotate with the planet (their visible
     // doorway is recomputed each frame from `localPos`), so we must
     // resolve their live world position the same way before measuring
@@ -1059,7 +1023,7 @@ function BodyLayer({
     }
   });
 
-  return <group ref={groupRef} />;
+  return null;
 }
 
 /**
@@ -3078,7 +3042,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         ))}
 
         <PhysicsCameraRig selfId={selfId} fallbackId={guestCandidateId} />
-        {selfId && <BodyLayer selfId={selfId} onPortalEnter={handlePortalEnter} portals={portals} />}
+        {selfId && <PortalCapture selfId={selfId} onPortalEnter={handlePortalEnter} portals={portals} />}
         {selfId && <RemoteAvatarLayer peers={visibleVoicePeers} />}
         <AvatarShaderWarmup />
         {selfId && <GhostTint><SelfAvatarBody selfId={selfId} username={user ? brainDisplayName(user) : 'You'} /></GhostTint>}

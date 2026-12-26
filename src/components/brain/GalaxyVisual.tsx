@@ -10,10 +10,7 @@ import { COSMO_COMPOUNDS, starTint } from '@/lib/brain/cosmoChemistry';
  * galactic core. Slow rotation gives the spiral a sense of life; the
  * physics field is unaffected (stars are anchored as field pins).
  */
-export function GalaxyVisual({ lightOnly = false }: {
-  /** Hide the stars but keep the core's light: adding or removing a light recompiles every lit material. */
-  lightOnly?: boolean;
-}) {
+export function GalaxyVisual() {
   const galaxy = useMemo(() => getGalaxy(), []);
   const ref = useRef<THREE.InstancedMesh>(null);
   const groupRef = useRef<THREE.Group>(null);
@@ -52,19 +49,12 @@ export function GalaxyVisual({ lightOnly = false }: {
   return (
     <group ref={groupRef}>
       {/* Galactic core — soft glowing basin (Fe-peak compound colour) */}
-      <mesh position={galaxy.core} visible={!lightOnly}>
+      <mesh position={galaxy.core}>
         <sphereGeometry args={[1.2 * WORLD_SCALE, 24, 24]} />
         <meshBasicMaterial color={coreColor} transparent opacity={0.55} />
       </mesh>
-      <pointLight
-        position={galaxy.core}
-        color={coreColor}
-        intensity={2.5}
-        distance={30 * WORLD_SCALE}
-      />
-
       {/* 120 named stars — instance colour overridden per-star above */}
-      <instancedMesh visible={!lightOnly}
+      <instancedMesh
         ref={ref}
         args={[undefined, undefined, galaxy.stars.length]}
         castShadow={false}

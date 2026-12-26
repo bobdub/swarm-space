@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import * as THREE from 'three';
+import { Lamp } from '@/components/brain/Lamp';
 import { getEarthPose } from '@/lib/brain/earth';
 import { resolvePortalWorldPos } from '@/lib/brain/portalPlacement';
 
@@ -69,7 +70,7 @@ export function PortalDefect({ localPos, worldPos, label }: Props) {
         />
       </mesh>
       {/* Glow so it reads from a distance even on a 360px viewport */}
-      <pointLight color="hsl(180, 100%, 60%)" intensity={3} distance={12} position={[0, 1.0, 0]} />
+      <Lamp color="hsl(180, 100%, 60%)" intensity={3} distance={12} position={[0, 1.0, 0]} />
       <Html position={[0, 2.3, 0]} center distanceFactor={10}>
         <div
           style={{

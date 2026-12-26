@@ -13,6 +13,7 @@
 import { useEffect } from 'react';
 import { useBrainVoice, BRAIN_ROOM_ID } from '@/hooks/useBrainVoice';
 import { clearBrainSync } from '@/lib/brain/brainSyncStore';
+import { useMeetingCallState } from '@/lib/meeting/meetingCall';
 import { useLiveRoomBinding } from '@/lib/streaming/spectatedLiveRoomStore';
 
 function LiveRoomVoiceBinding({ roomId, audio }: { roomId: string; audio: boolean }) {
@@ -26,7 +27,10 @@ function LiveRoomVoiceBinding({ roomId, audio }: { roomId: string; audio: boolea
 
 export function LiveRoomVoiceHost(): JSX.Element | null {
   const { roomId, audio } = useLiveRoomBinding();
+  const inMeeting = useMeetingCallState() !== null;
   if (!roomId || roomId === BRAIN_ROOM_ID) return null;
+  // A live post that scrolls by in the feed never takes a member out of their meeting.
+  if (inMeeting && !audio) return null;
   return <LiveRoomVoiceBinding roomId={roomId} audio={audio} />;
 }
 

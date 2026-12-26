@@ -6,7 +6,7 @@ The explicit file manifest at `scripts/raven-sync.manifest.json` records the las
 
 ## The self-care app stays out
 
-Since 24 December 2026 The Raven's main branch has been turning into a self-care app: check-ins, the Sick Bay, friends, a practice wallet and an adults-only question. bobdub decided on 27 December 2026 that the app is a place for ideas and is not part of Swarm Space's main code. So the pin stays at `9c7df7d`, from before the app. Do not move the pin past it, or import those files, unless bobdub asks. A story or picture wanted from there goes into the ship's own files, as the ending of the second voyage did (`ship/shipStory.ts`).
+Since 24 December 2026 The Raven's main branch has been turning into a self-care app: check-ins, the Sick Bay, friends, a practice wallet and an adults-only question. bobdub decided on 27 December 2026 that the app is a place for ideas and is not part of Swarm Space's main code. So the pin stays at `9c7df7d`, from before the app. Do not move the pin past it, or import those files, without going through the checkpoint in `AGENTS.md`: stop, name exactly what would come across, and wait for bobdub's answer. A story or picture wanted from there goes into the ship's own files, as the ending of the second voyage did (`ship/shipStory.ts`).
 
 ## Local review
 
@@ -31,13 +31,13 @@ Before a draft graduates to review, run `node --test scripts/__tests__/raven-syn
 
 ## Automatic proposals, not automatic releases
 
-The **Raven sync proposal** workflow checks the current public upstream main each day or on manual dispatch. It reads a chosen immutable SHA, uses no upstream credential, runs only the sync safeguard tests (not code downloaded from upstream), and produces a reviewable binary patch artifact on clean changes. A new path or conflict copies nothing: the run passes with a warning and lists in its summary what needs maintainer review (the script exits with 3). Any other fault still fails the run. It never moves main.
+The **Raven sync proposal** workflow checks the current public upstream main when somebody starts it by hand. Its daily run was turned off on 27 December 2026, because bobdub does not want updates from there by themselves. It reads a chosen immutable SHA, uses no upstream credential, runs only the sync safeguard tests (not code downloaded from upstream), and produces a reviewable binary patch artifact on clean changes. A new path or conflict copies nothing: the run passes with a warning and lists in its summary what needs maintainer review (the script exits with 3). Any other fault still fails the run. It never moves main.
 
 After the workflow has been reviewed and merged through normal review, a repository owner may opt into automatic **draft** PRs:
 
 1. In Swarm Space's GitHub repository Settings → Secrets and variables → Actions → Variables, create `RAVEN_SYNC_DRAFT_PRS` with value `true`.
 2. In Settings → Actions → General → Workflow permissions, enable **Allow GitHub Actions to create and approve pull requests** if permitted by organization policy. Keep default workflow token permissions read-only; only the optional draft job requests `contents: write` and `pull-requests: write`. No broad personal access token is necessary.
-3. A manual dispatch still requires the Create draft input. Scheduled runs propose a draft when the opt-in variable is true. The draft job refuses stale base commits or existing branch names and never force-pushes. A new upstream pin gets a new review branch; maintainers close older proposals as appropriate.
+3. A run also needs the Create draft input. The draft job refuses stale base commits or existing branch names and never force-pushes. A new upstream pin gets a new review branch; maintainers close older proposals as appropriate.
 4. A PR created by the default GitHub Actions token normally does not trigger another workflow. Manually dispatch the existing PR checks on its branch and verify all status checks before review. If automated CI triggering is desired later, prefer a narrowly scoped GitHub App approved by the maintainers; do not place secrets in the manifest.
 
 Without this opt-in the default patch-only workflow needs no write permissions or secrets. Nothing here approves or merges a proposal, changes repository settings, or deploys Lovable.

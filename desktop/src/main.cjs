@@ -6,7 +6,8 @@ const path = require('node:path')
 const { app, Menu, session, shell } = require('electron')
 const { APP_ORIGIN, isAppUrl, toAppUrl, isSystemLink, isAllowed } = require('./address.cjs')
 const { Connection } = require('./connection.cjs')
-const { SwarmWindow, showAnyWindow, windowOfPage } = require('./browserWindow.cjs')
+const { SwarmWindow, connectLibrary, showAnyWindow, windowOfPage } = require('./browserWindow.cjs')
+const { getLibrary } = require('./library.cjs')
 const { appMenu } = require('./menus.cjs')
 const { SiteSandbox } = require('./siteSandbox.cjs')
 const { startNearby } = require('./nearby/index.cjs')
@@ -31,10 +32,14 @@ function guardNavigation(connection, sites) {
   }
   app.on('web-contents-created', (_event, contents) => {
     if (sites.watch(contents)) return
-    contents.setWindowOpenHandler(({ url }) => {
+    contents.setWindowOpenHandler(({ url, disposition }) => {
       const page = toAppUrl(url)
-      if (page) new SwarmWindow(connection, page)
-      else leave(url)
+      const opener = windowOfPage(contents)
+      // A page being written stays on screen, with what it became in a window beside it (openLiveSite.ts).
+      const beside = disposition === 'new-window' || new URL(contents.getURL()).pathname.startsWith('/sites/edit')
+      if (!page) leave(url)
+      else if (!opener || (beside && disposition !== 'background-tab')) new SwarmWindow(connection, page)
+      else opener.openTab(page.slice(APP_ORIGIN.length), { behind: disposition === 'background-tab' })
       return { action: 'deny' }
     })
     const keepInside = (event) => {
@@ -97,8 +102,9 @@ async function start() {
   const sites = new SiteSandbox({ refuse: app.commandLine.hasSwitch('no-sandbox') })
   guardNavigation(connection, sites)
   installScreenPicker(ses, { isAppUrl, windowFor: (contents) => windowOfPage(contents)?.window ?? null })
-  const openWindow = () => new SwarmWindow(connection, HOME)
-  Menu.setApplicationMenu(appMenu({ current: SwarmWindow.current, openWindow }))
+  connectLibrary(ses)
+  const openWindow = (options) => new SwarmWindow(connection, HOME, options)
+  Menu.setApplicationMenu(appMenu({ current: SwarmWindow.current, openWindow: () => openWindow() }))
 
   if (SMOKE_TEST) return smokeTest(connection)
   await startNearby(app, { isAppUrl })
@@ -107,7 +113,7 @@ async function start() {
     const window = showAnyWindow()
     if (window && argv.includes(JUST_INSTALLED)) comeOut(window)
   })
-  const { window } = openWindow()
+  const { window } = openWindow({ saved: getLibrary().savedTabs() })
   if (process.argv.includes(JUST_INSTALLED)) comeOut(window)
 }
 

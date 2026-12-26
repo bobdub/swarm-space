@@ -8,7 +8,7 @@
  */
 import { networkIso } from '@/lib/time/networkStamp';
 import { spotCreditsPerSwarm, type MarketVaultState } from './marketVaultPricing';
-import { CREDIT_TO_SWARM_RATIO } from './types';
+import { CREDIT_TO_SWARM_RATIO, type SwarmTransaction } from './types';
 
 export type VaultCurrency = 'SWARM' | 'CREDITS';
 export interface VaultPrice { swarm: number; credits: number }
@@ -36,22 +36,22 @@ export async function vaultPrice(swarm: number): Promise<VaultPrice> {
   return { swarm, credits: creditsFor(swarm, market) };
 }
 
-/** Pay one price out of the signed-in member's wallet. Throws, and charges nothing, when the balance is short. */
-export async function payVault(userId: string, price: VaultPrice, currency: VaultCurrency, label: string, meta: Record<string, unknown>): Promise<void> {
+/** Pay one price out of the signed-in member's wallet, and return the ledger entry. Throws, and charges nothing, when the balance is short. */
+export async function payVault(userId: string, price: VaultPrice, currency: VaultCurrency, label: string, meta: Record<string, unknown>): Promise<SwarmTransaction> {
   const { COMMUNITY_POOL, VAULT_CREDITS_CURRENCY } = await import('./poolLedger');
   if (currency === 'SWARM') {
     const { transferSwarm } = await import('./token');
-    await transferSwarm({ from: userId, to: COMMUNITY_POOL, amount: price.swarm, meta: { ...meta, marketVault: true, direction: 'vault-sell' } });
-    return;
+    return transferSwarm({ from: userId, to: COMMUNITY_POOL, amount: price.swarm, meta: { ...meta, marketVault: true, direction: 'vault-sell' } });
   }
   const { deductCredits } = await import('@/lib/credits');
   await deductCredits(userId, price.credits, `${label} for ${price.credits} credits`);
   const [{ generateTransactionId }, { recordEntry }, chain] = await Promise.all([import('./crypto'), import('./memberSignature'), readyChain()]);
-  await recordEntry(chain, {
+  const entry = await recordEntry(chain, {
     id: generateTransactionId(), type: 'custom_token_transfer', from: userId, to: COMMUNITY_POOL, amount: price.credits,
     timestamp: networkIso(), signature: '', publicKey: userId, nonce: Date.now(), fee: 0,
     meta: { currency: VAULT_CREDITS_CURRENCY, ...meta, marketVault: true },
   });
   // Balances on screen count again.
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('credit-transaction', { detail: { userId, amount: price.credits } }));
+  return entry;
 }
