@@ -2281,7 +2281,12 @@ Before tending: Q said Test Mode could be put away and kept as a document, since
 
 After tending: Test Mode has left the app and rests in the archive, with a note on how to wake it for troubleshooting. Each browser keeps the name it always had, so old invites still find it. Boundary, stated plainly: this was checked by tests and one headless browser, not between living devices.
 
-## December 26, 2026 — A visitor's key, and where two houses first met
-Before tending: the caretaker found why visitors were turned away on the preview, and asked that two chains remember the first block made while they held hands. This reflection was written after the change was made, not before it. No field measurement was taken.
+## December 25, 2026 — A visitor's key for every door
+Before tending: the caretaker found why visitors were turned away on the preview, and asked that braids be counted from where two chains last agreed. This reflection was written after the change was made, not before it. No field measurement was taken.
 
-After tending: a guest's name is now left where each house looks for it. Two chains keep one meeting stone between them, never moved, and count forward from it, while neighbours in one house count as they always did. Boundary, stated plainly: two headless browsers on one machine met, mined on one side and kept the same stone after a reload; the SWARM side held no real history and mined nothing there.
+After tending: a guest's name is now left where each house looks for it, and a braid tells only what each side added since the parting. Boundary, stated plainly: the guest door was opened in one headless browser; the braids were checked by tests, not between living devices.
+
+## December 26, 2026 — Where two houses first met
+Before tending: the caretaker asked that neighbours in one house be braided as before, and that two chains remember the first block made while they were joined. This reflection was written after the change was made, not before it. No field measurement was taken.
+
+After tending: two chains keep one meeting stone between them, never moved, and count forward from it. Boundary, stated plainly: two headless browsers on one machine met, one side mined, and both kept the same stone after a reload; the SWARM side held no real history and mined nothing there.
