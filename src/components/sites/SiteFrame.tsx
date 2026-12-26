@@ -96,7 +96,7 @@ function DesktopView({ html, title, className, onError }: HolderProps) {
   return <webview ref={view} title={title} src={address} className={cn('flex h-full w-full bg-white', className)} />;
 }
 
-/** On Android a site opens on a screen of its own. What it may do there is decided in `SiteActivity.java`. */
+/** On Android a site opens in a sandbox with a screen of its own. What it may do there is decided in `SiteActivity.java`. */
 function PhoneView({ html, title, className, onError }: HolderProps) {
   const report = useReporter(onError);
   const [state, setState] = useState<'closed' | 'open' | 'failed'>('closed');
@@ -115,7 +115,7 @@ function PhoneView({ html, title, className, onError }: HolderProps) {
   return (
     <div className={cn('flex h-full w-full flex-col items-center justify-center gap-4 bg-background p-6 text-center', className)}>
       <p className="max-w-sm text-sm text-muted-foreground">
-        A member made this page. It opens on its own screen, kept apart from your account and the network.
+        A member made this page. It opens in a sandbox, with no access to your account or the internet.
       </p>
       <Button type="button" disabled={state === 'open'} onClick={() => void open()}>Open {title}</Button>
       {state === 'failed' && <p role="alert" className="text-sm text-destructive">This site could not be opened.</p>}

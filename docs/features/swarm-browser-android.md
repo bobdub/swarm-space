@@ -25,11 +25,11 @@ An app for Android 9 and later, in `mobile/`, built with
 - Update itself. A new `.apk` is installed over the old one and keeps the account.
   Removing the app removes the account stored in it.
 
-## Members' sites
+## The sandbox for members' sites
 
 Other people's pages are hostile until shown otherwise. A frame inside the app's page
 would share its process, and a page could still open a WebRTC connection. So
-`SiteFrame` shows a button instead, and the site opens in `SiteActivity`:
+`SiteFrame` shows a button instead, and the site opens in a sandbox, `SiteActivity`:
 
 - a process and data folder of its own (`:site`), ended when the site is closed;
 - a sandboxed origin under `SITE_POLICY`, with no storage and no bridge to the app;
