@@ -101,6 +101,10 @@ const HUNGRY_FOR_WORK = 0.3;
 const WORK_MIN_STEPS = Math.round(1.5 / NEED_STEP_H);
 const WORK_MAX_STEPS = Math.round(3 / NEED_STEP_H);
 
+/** Longest stretch of gardening: 1 to 2 solar hours, time to pick, replant and tend one bed. */
+const gardenMaxSteps = (name: string, day: number) =>
+  Math.round((1 + hash01(`${name}:${day}:gardening`)) / NEED_STEP_H);
+
 const FOOD_WORK: ReadonlySet<NpcDrive> = new Set(['hunt', 'fish']);
 /** Daytime pursuits: work, and strolling, which tires a villager as much. */
 const WORK: ReadonlySet<NpcDrive> = new Set(['gather', 'hunt', 'fish', 'craft', 'grow', 'build', 'explore']);
@@ -199,7 +203,14 @@ export function dayNeeds(name: string, seed: PersonalitySeed, day: number, dutie
   let workBouts = 0; // pieces of work started today
   let strolled = false; // has had its stroll today
 
+  // An unfinished home comes first; its garden is laid once it stands.
+  let tended = duties.length > 0;
+  const gardenSteps = gardenMaxSteps(name, day);
+  const gardenTurn = hash01(`${name}:gardener`) < 0.5 ? 0 : 1;
+
   const pickWork = (): NpcDrive => {
+    // Once a day, its own garden (`villageGarden.ts`): some see to it first thing, some after their first job.
+    if (!tended && workBouts >= gardenTurn) { tended = true; return 'grow'; }
     workBouts += 1;
     // Hungry: go after food. Otherwise the favourite, taking turns with the other.
     if (u.hunger >= HUNGRY_FOR_WORK) return foodWork;
@@ -225,7 +236,7 @@ export function dayNeeds(name: string, seed: PersonalitySeed, day: number, dutie
       if (c === 'drink' && u.thirst > SATED && !dark) return current;
       if (c === 'eat' && u.hunger > SATED) return current;
       if (c === 'rest' && (dark || u.fatigue > 0.3) && drink < rest && eat < rest) return current;
-      if (WORK.has(c) && work > 0 && held < WORK_MAX_STEPS
+      if (WORK.has(c) && work > 0 && held < (c === 'grow' ? gardenSteps : WORK_MAX_STEPS)
         && (held < WORK_MIN_STEPS || (drink < work && eat < work))
         && u.thirst < URGENT && u.hunger < URGENT) return current;
       if (c === 'socialise' && social > 0 && drink < social + 0.15 && eat < social + 0.15) return current;

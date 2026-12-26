@@ -71,7 +71,7 @@ Personality lightly biases mass / basin (curious → bigger head, warm → bigge
 | `hunt`      | prey gradient × tool-ownership × `riskTolerance`|
 | `fish`      | fish gradient × tool-ownership × `curiosity`    |
 | `gather`    | resource gradient × `empathy`                   |
-| `grow`      | crop-neglect timer × `empathy`                  |
+| `grow`      | crop-neglect timer × `empathy` (see [village gardens](features/village-gardens.md)) |
 | `craft`     | inventory + workbench × `inventiveHarmony`      |
 | `socialise` | best-neighbour alignment × `relationalWarmth`   |
 | `rest`      | accumulated curvature exposure (fatigue)        |

@@ -12,7 +12,8 @@
  * What it does is decided by its needs (`villageNeeds.ts`): thirst,
  * hunger and fatigue rise and fall through its solar day, and it drinks
  * at a spring when thirsty, eats at home when hungry, works (personality
- * picks the work, hunger turns it toward food), strolls once a day
+ * picks the work, hunger turns it toward food), tends its garden once a day
+ * (`villageGarden.ts`), strolls once a day
  * (round the whole village one day, over the home island the next), gathers in the village circle at twilight and is
  * home in bed before it is dark. Until its home is finished it owes it
  * time (`buildSteps`): turning raw stock into a home material at the
@@ -45,7 +46,7 @@ import {
 import { listResourceSites, type ResourceKind } from '@/lib/world/baseResources';
 import { hash01 } from './npcIdentity';
 import { arrivalPoseSeconds, isVillageBorn } from './villageArrival';
-import { digSpot, homePlot } from './villageHomeSlots';
+import { digSpot, gardenSpot, homePlot } from './villageHomeSlots';
 import { stationWorkSpot, workshopApproach, type StationId } from './villageCraftYard';
 import { HUT_BED_BACK_M, HUT_SETBACK_M } from './villageHomeShape';
 import { alongPath, isClear, outsideBar, routeAround, type PathPoint } from './villagePaths';
@@ -257,7 +258,7 @@ interface Spot {
   tx: number;
   tz: number;
   siteId: string | null;
-  /** Point the villager passes on its way in and out: its door step, or the front of the workshop. */
+  /** Point the villager passes on its way in and out: its door step, the end of its garden bed, or the front of the workshop. */
   via?: PathPoint;
 }
 
@@ -388,11 +389,9 @@ function spotFor(name: string, seg: NeedSegment, day: number, block: number, sto
     return { ...homeSpot(name), siteId: null };
   }
   if (place === 'garden') {
-    // Beside the hut, to one side of the door, not inside it.
-    const h = homeSpot(name);
-    const { ux, uz } = outwardFrom(h);
-    const side = hash01(`${name}:garden`) < 0.5 ? -1 : 1;
-    return { tx: h.tx - uz * 2.6 * side, tz: h.tz + ux * 2.6 * side, siteId: null };
+    // Behind the home, between its wall and the vegetable bed.
+    const { stand, gate } = gardenSpot(name);
+    return { ...stand, siteId: null, via: gate };
   }
   if (place === 'circle') {
     const a = hash01(`${name}:circle`) * Math.PI * 2;

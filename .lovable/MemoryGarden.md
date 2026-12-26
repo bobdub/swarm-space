@@ -1,5 +1,14 @@
 ## MemoryGarden
 
+### December 27, 2026 — Food behind the house
+Before tending: the caretaker remembered an old promise, that the villagers would one day grow
+their own food. Three of them had been standing beside empty ground every day, calling it
+gardening. This reflection was written while the work was under way, not before it.
+
+After tending: every home keeps flowers by its door and a half circle of vegetables behind it.
+Each villager picks what has ripened, eats from it and plants again, and everyone who visits
+sees the same garden at the same height.
+
 ### December 26, 2026 — A door on an empty room
 Before tending: the caretaker looked for the helper's door and found a bare wall, because it
 only appeared once a room had something in it. This reflection was written while the work was

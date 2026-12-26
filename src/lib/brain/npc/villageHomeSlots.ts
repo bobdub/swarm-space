@@ -21,7 +21,7 @@
  * HUT_SETBACK_M further out (`villageHomes.ts`).
  */
 import { hash01 } from './npcIdentity';
-import { HUT_SETBACK_M } from './villageHomeShape';
+import { GARDEN_GATE, GARDEN_STAND, HUT_SETBACK_M } from './villageHomeShape';
 import { VILLAGE_CENTRE, outwardFrom } from './villageSite';
 import { INITIAL_NPCS } from './seedCommunity';
 
@@ -129,11 +129,29 @@ export function homeHutSpots(): Array<{ x: number; z: number }> {
   });
 }
 
-/** Where `name` digs clay and dirt: beside its hut, opposite its garden. */
+/** Which side of its home (+1 / −1) `name` steps into its garden from. */
+export function gardenSide(name: string): 1 | -1 {
+  return hash01(`${name}:garden`) < 0.5 ? -1 : 1;
+}
+
+/** Where `name` tends the vegetables behind its home, and the end of the bed it steps in by. */
+export function gardenSpot(name: string): { stand: HomePlot; gate: HomePlot } {
+  const p = homePlot(name);
+  const { ux, uz } = outwardFrom(p);
+  const at = ({ r, angle }: { r: number; angle: number }): HomePlot => {
+    // The hut's own frame: x to the side, z out through the door.
+    const x = Math.sin(angle) * r * gardenSide(name);
+    const z = Math.cos(angle) * r - HUT_SETBACK_M;
+    return { tx: p.tx - uz * x - ux * z, tz: p.tz + ux * x - uz * z };
+  };
+  return { stand: at(GARDEN_STAND), gate: at(GARDEN_GATE) };
+}
+
+/** Where `name` digs clay and dirt: in front of its hut, on the side away from its garden gate. */
 export function digSpot(name: string): HomePlot {
   const p = homePlot(name);
   const { ux, uz } = outwardFrom(p);
-  const side = hash01(`${name}:garden`) < 0.5 ? 1 : -1;
+  const side = -gardenSide(name);
   return { tx: p.tx - uz * 2.6 * side, tz: p.tz + ux * 2.6 * side };
 }
 
