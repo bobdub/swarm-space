@@ -167,12 +167,16 @@ export function hydrateSites(): Promise<void> {
   return hydration;
 }
 
-/** Another tab changed this site. */
+/** Another tab changed this site, or the list of blocks. Its tab may have no peers of its own, so this one asks for it. */
 async function reload(address: string): Promise<void> {
+  if (address === BLOCKS) { askPeers?.(); notify(); return; }
   const row = await read<Row | undefined>(ROWS, (s) => s.get(address));
+  // Only the tab that is connected can fetch what was just pinned in another.
+  const wanted = row?.pinnedAt !== undefined && rows.get(address)?.pinnedAt === undefined;
   if (row) rows.set(address, row);
   else rows.delete(address);
   notify();
+  if (wanted && lacksPage(address)) askPeers?.();
 }
 
 async function drop(address: string): Promise<void> {

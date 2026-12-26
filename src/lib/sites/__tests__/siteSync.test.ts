@@ -80,6 +80,17 @@ const publish = async (d: Awaited<ReturnType<typeof device>>, address: string, c
   return result.site;
 };
 
+/** Devices of one name are then tabs of one browser. */
+function connectTabs() {
+  const tabs = new Set<{ onmessage: ((event: { data: unknown }) => void) | null; name: string }>();
+  vi.stubGlobal('BroadcastChannel', class {
+    onmessage: ((event: { data: unknown }) => void) | null = null;
+    constructor(readonly name: string) { tabs.add(this); }
+    postMessage(data: unknown) { for (const tab of tabs) if (tab !== this && tab.name === this.name) setTimeout(() => tab.onmessage?.({ data }), 0); }
+    close() { tabs.delete(this); }
+  });
+}
+
 describe('signed sites on the mesh', () => {
   it('reach connected peers and latecomers, and stay readable once everyone has gone', async () => {
     const net = new Net();
@@ -149,13 +160,7 @@ describe('signed sites on the mesh', () => {
   });
 
   it('tell the other tabs of the same browser who holds a page', async () => {
-    const tabs = new Set<{ onmessage: ((event: { data: unknown }) => void) | null; name: string }>();
-    vi.stubGlobal('BroadcastChannel', class {
-      onmessage: ((event: { data: unknown }) => void) | null = null;
-      constructor(readonly name: string) { tabs.add(this); }
-      postMessage(data: unknown) { for (const tab of tabs) if (tab !== this && tab.name === this.name) setTimeout(() => tab.onmessage?.({ data }), 0); }
-      close() { tabs.delete(this); }
-    });
+    connectTabs();
     // The devices here are one browser's tabs to each other, but only these two share a database.
     const net = new Net();
     const editor = await device(net, 'alice', await member('alice'));
@@ -403,6 +408,26 @@ describe('signed sites on the mesh', () => {
     await settled(async () => (await later.listKnownSites()).length === 3);
     expect(await later.loadSite(garden.address)).toEqual({ status: 'blocked', by: 'site' });
     expect(await later.blockAuthor({ name: 'mine', authorId: bob.session.user!.id }, 'me')).toMatchObject({ ok: false });
+  });
+
+  it('come back when a block is lifted, or a pin set, in a tab without peers', async () => {
+    connectTabs();
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const connected = await device(net, 'bob', null);
+    connected.storeLimits.passingBytes = 10;
+    net.link('alice', 'bob');
+    const { address, authorId } = await publish(alice, 'garden', page('Garden'));
+    await settled(() => connected.headOf(address));
+    const other = await device(new Net(), 'bob', null);
+    await other.blockAuthor({ name: 'garden', authorId }, 'alice');
+    await settled(() => !connected.headOf(address));
+    other.unblock(authorId);
+    await settled(() => connected.headOf(address) && other.headOf(address));
+    await settled(async () => !(await connected.wantedPages()).length);
+    expect(await connected.getSite(address)).toBeNull();
+    await other.pinSite(address);
+    await settled(() => other.getSite(address));
   });
 
   it('lift a block on an author who then publishes from this very device', async () => {
