@@ -199,11 +199,11 @@ it('helps with a page that has only a title: names the site, shows the title and
   type('HTML', '<title> Hello World </title>');
   expect(field('Title').value).toBe('Hello World');
   expect(field('Address').value).toBe('hello-world');
-  expect(screen.getByText(/no text or pictures yet/)).toBeTruthy();
+  expect(screen.getByText(/no text or pictures of its own/)).toBeTruthy();
   await waitFor(() => expect(screen.getByTestId('frame').textContent).toContain('<h1>Hello World</h1>'));
 
   type('Title', 'Mine');
   type('HTML', '<title>Other</title><p>Hi</p>');
   expect(field('Title').value).toBe('Mine');
-  expect(screen.queryByText(/no text or pictures yet/)).toBeNull();
+  expect(screen.queryByText(/no text or pictures of its own/)).toBeNull();
 });

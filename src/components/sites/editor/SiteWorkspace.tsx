@@ -348,7 +348,7 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
 
       {showsNothing(content) && (
         <p role="status" className="rounded-md border border-border p-3 text-sm">
-          This page has no text or pictures yet. A &lt;title&gt; only names the page, so add something for visitors to see, such as &lt;p&gt;Hello World&lt;/p&gt;.
+          This page has no text or pictures of its own yet, so visitors see its title at most. Add something to the HTML, such as &lt;p&gt;Hello World&lt;/p&gt;.
         </p>
       )}
       {loadsFromInternet(content) && (
