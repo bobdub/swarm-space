@@ -55,7 +55,7 @@ import {
 import { loadOrCreateNodeId, newNodeId } from './nodeIdentity';
 import { parseHotBoxPath } from '@/lib/hotbox/hotboxInvite';
 import { isPrivateProjectContent, privateProjectOf } from './privateProjectContent';
-import { proveOwnContent, storeFromPeer, type AuthoredKind } from './authorProof';
+import { isLaterCopy, proveOwnContent, storeFromPeer, type AuthoredKind } from './authorProof';
 import {
   deliverPrivateRoomSignal,
   forgetPrivateProjectRoom,
@@ -3818,8 +3818,6 @@ export class StandaloneSwarmMesh {
     await this.writeProjectToDB(project);
     if (senderId === project.owner && senderId !== selfId && isOnProject(project, selfId)) {
       noteProjectJoined(selfId, project.id, projectUpdatedAt(project));
-      // Our other devices may not be linked to the owner.
-      if (!existing || !isOnProject(existing, selfId)) this.sendPrivateProjectToOwnDevices(project);
     }
     if (senderId === selfId) {
       // What was done on the other device is remembered here too, so this one
@@ -3839,8 +3837,18 @@ export class StandaloneSwarmMesh {
         noteProjectJoined(selfId, project.id, msg.joinedAt);
       }
     }
-    // A guest left our project: pass the new member list to everyone else.
-    if (decision.redistribute) this.sendPrivateProject(project);
+    // Not everyone is linked to everyone. What another of our own devices did
+    // goes on to the members here, and what a member did to our own devices.
+    const news = isLaterCopy('project', (await get('projects', project.id)) as Record<string, unknown> ?? project, existing);
+    if (senderId === selfId && news) {
+      const [before, now] = [projectMembers(existing), projectMembers(project)];
+      this.sendPrivateProject(project, before.filter((m) => !now.includes(m)), now.filter((m) => !before.includes(m)));
+    } else if (decision.redistribute) {
+      // A guest left our project: pass the new member list to everyone else.
+      this.sendPrivateProject(project);
+    } else if (news) {
+      this.sendPrivateProjectToOwnDevices(project);
+    }
   }
 
   private sendPrivateProjectToOwnDevices(project: Record<string, unknown>): void {
@@ -3911,7 +3919,7 @@ export class StandaloneSwarmMesh {
    * Hand a post or comment written in a private project to that project's
    * proven members only. Never touches the content store.
    */
-  async sendPrivateProjectContent(kind: 'post' | 'comment', data: Record<string, unknown>): Promise<void> {
+  async sendPrivateProjectContent(kind: 'post' | 'comment', data: Record<string, unknown>, to: (userId: string) => boolean = () => true): Promise<void> {
     const projectId = privateProjectOf(data);
     if (!projectId) return;
     try {
@@ -3921,7 +3929,7 @@ export class StandaloneSwarmMesh {
       let sent = 0;
       for (const [peerId, conn] of this.connections) {
         const userId = this.provenUserId(peerId);
-        if (!userId || !isOnProject(project, userId) || !conn.open) continue;
+        if (!userId || !isOnProject(project, userId) || !to(userId) || !conn.open) continue;
         try {
           conn.send(JSON.stringify({ type: 'private-project-content', kind, data, from: this.peerId }));
           sent++;
@@ -3970,6 +3978,8 @@ export class StandaloneSwarmMesh {
     const project = (await get('projects', projectId)) as Record<string, unknown> | undefined;
     // Only take it in when we and the sender are both on our copy of the project.
     if (!project || !isPrivateProjectRecord(project) || !isOnProject(project, selfId) || !isOnProject(project, senderId)) return;
+    const store = kind === 'post' ? 'posts' : 'comments';
+    const before = (await get(store, data.id)) as Record<string, unknown> | undefined;
     if (kind === 'post') {
       if (data.projectId !== projectId) return;
       if (isAuthorBlocked(typeof data.author === 'string' ? data.author : undefined)) return;
@@ -3977,6 +3987,9 @@ export class StandaloneSwarmMesh {
     } else {
       await this.writeCommentToDB(data);
     }
+    // Passed on as the project itself is (`handlePrivateProject`).
+    const held = (await get(store, data.id)) as Record<string, unknown> | undefined;
+    if (held && isLaterCopy(kind, held, before)) await this.sendPrivateProjectContent(kind, data, (userId) => (userId === selfId) !== (senderId === selfId));
   }
 
   /** True unless `item` belongs to a private project the peer hasn't proven membership of. */
