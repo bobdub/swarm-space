@@ -18,7 +18,7 @@ vi.mock('@/lib/store', () => ({
 vi.mock('@/lib/auth', () => ({ getCurrentUser: () => ({ id: 'bob' }) }));
 vi.mock('@/lib/achievements', () => ({ evaluateAchievementEvent: async () => {}, notifyAchievements: async () => {} }));
 
-import { awardAchievementCredits, awardVaultCredits, deductCredits, getCreditBalance } from '@/lib/credits';
+import { awardAchievementCredits, awardTaskCredits, awardVaultCredits, deductCredits, getCreditBalance } from '@/lib/credits';
 import { handleMeshCreditTransfer } from '@/components/CreditEventListener';
 import { bagTotals, mergeBagRows, readBagRows, rowsFromCounts, tallyBag, type BagRows } from '@/lib/remix/bagRows';
 import { acceptCreditState, creditStateFor, entriesTotal } from '../creditAccount';
@@ -98,6 +98,18 @@ describe('one Credits balance on two devices', () => {
     expect(await balance(b)).toBe(1);
     const old = (id: string): CreditTransaction => ({ ...gift(id, 1), fromUserId: 'system', type: 'achievement_reward', meta: { achievementId: 'x' } });
     expect(entriesTotal('bob', [old('1'), old('2')])).toBe(1);
+  });
+
+  it('pays once when the mirror brings a reward while it is being paid here', async () => {
+    const won = { userId: 'bob', amount: 1, achievementId: 'first-post', achievementSlug: 's', achievementTitle: 't', skipAchievementEvent: true };
+    await on(a, async () => { await awardAchievementCredits(won); await awardTaskCredits('bob', 10, 'day', 'x'); });
+    const sent = structuredClone(await on(a, () => creditStateFor('bob')));
+    await on(b, () => Promise.all([
+      awardAchievementCredits(won), awardTaskCredits('bob', 10, 'day', 'x'), acceptCreditState('bob', sent),
+    ]));
+    expect(await balance(b)).toBe(11);
+    await carry(b, a);
+    expect(await balance(a)).toBe(11);
   });
 
   it('gives a device that lost its records everything back', async () => {

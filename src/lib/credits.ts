@@ -404,27 +404,61 @@ async function updateBalance(
   delta: number,
   type: "earned" | "spent" | "burned"
 ): Promise<void> {
-  const balance = await changeCreditBalance(userId, (record) => {
-    // Phase C — mesh-gated commit:
-    // Lifetime totals (earned/spent/burned) always update so audit trails
-    // stay correct. Credits coming in wait in `pendingDelta` until the mesh
-    // has confirmed we're online. Credits going out leave at once: left
-    // waiting, the same ones could be spent again and again.
-    if (type === "earned") {
-      record.totalEarned += delta;
-    } else if (type === "spent") {
-      record.totalSpent += Math.abs(delta);
-    } else if (type === "burned") {
-      record.totalBurned += Math.abs(delta);
-    }
+  const balance = await changeCreditBalance(userId, (record) => moveBalance(record, delta, type));
+  await showBalanceOnUser(balance);
+}
 
-    if (delta < 0 || isMeshOnline()) addToBalance(record, delta);
-    else record.pendingDelta = (record.pendingDelta ?? 0) + delta;
+/**
+ * Record an entry and move `userId`'s balance by `delta` in one go, unless the
+ * entry is already there: for entries whose id every device of the account
+ * would give them, which another device may be bringing at this very moment.
+ * Returns whether it was recorded now. `paid` looks for it under another id.
+ */
+async function recordOnce(
+  userId: string,
+  transaction: CreditTransaction,
+  delta: number,
+  type: "earned" | "spent",
+  paid?: () => Promise<boolean>,
+): Promise<boolean> {
+  const balance = await withCreditLock(userId, async () => {
+    if (await get<CreditTransaction>("creditTransactions", transaction.id) || await paid?.()) return null;
+    await put("creditTransactions", transaction);
+    const record = { ...await getCreditBalanceRecord(userId) };
+    moveBalance(record, delta, type);
+    record.lastUpdated = networkIso();
+    await put("creditBalances", record);
+    return record;
   });
+  if (!balance) return false;
+  await showBalanceOnUser(balance);
+  return true;
+}
 
-  // Mirror confirmed balance only — never inflate user.credits with
-  // unconfirmed deltas, so legacy reads stay consistent.
-  const user = await get<User>("users", userId);
+function moveBalance(record: CreditBalance, delta: number, type: "earned" | "spent" | "burned"): void {
+  // Phase C — mesh-gated commit:
+  // Lifetime totals (earned/spent/burned) always update so audit trails
+  // stay correct. Credits coming in wait in `pendingDelta` until the mesh
+  // has confirmed we're online. Credits going out leave at once: left
+  // waiting, the same ones could be spent again and again.
+  if (type === "earned") {
+    record.totalEarned += delta;
+  } else if (type === "spent") {
+    record.totalSpent += Math.abs(delta);
+  } else if (type === "burned") {
+    record.totalBurned += Math.abs(delta);
+  }
+
+  if (delta < 0 || isMeshOnline()) addToBalance(record, delta);
+  else record.pendingDelta = (record.pendingDelta ?? 0) + delta;
+}
+
+/**
+ * Mirror confirmed balance only — never inflate user.credits with
+ * unconfirmed deltas, so legacy reads stay consistent.
+ */
+async function showBalanceOnUser(balance: CreditBalance): Promise<void> {
+  const user = await get<User>("users", balance.userId);
   if (user) {
     user.credits = balance.balance;
     await put("users", user);
@@ -626,7 +660,7 @@ let taskAwards: Promise<unknown> = Promise.resolve();
 export function awardTaskCredits(userId: string, amount: number, key: string, description: string): Promise<boolean> {
   const pay = async (): Promise<boolean> => {
     const id = `task:${userId}:${key}`;
-    if (amount <= 0 || await get<CreditTransaction>("creditTransactions", id)) return false;
+    if (amount <= 0) return false;
     const transaction: CreditTransaction = {
       id,
       fromUserId: "system",
@@ -637,8 +671,7 @@ export function awardTaskCredits(userId: string, amount: number, key: string, de
       meta: { description },
     };
 
-    await put("creditTransactions", transaction);
-    await updateBalance(userId, amount, "earned");
+    if (!await recordOnce(userId, transaction, amount, "earned")) return false;
 
     // Dispatch event for blockchain sync
     if (typeof window !== "undefined") {
@@ -669,11 +702,6 @@ export async function awardAchievementCredits(params: AchievementCreditParams): 
     return;
   }
 
-  // Once per account: another of its devices may have had the reward already.
-  const earlier = await getAll<CreditTransaction>("creditTransactions") ?? [];
-  if (earlier.some((tx) => tx.type === "achievement_reward" && tx.toUserId === params.userId
-    && tx.meta?.achievementId === params.achievementId)) return;
-
   const transaction: CreditTransaction = {
     id: `achievement:${params.userId}:${params.achievementId}`,
     fromUserId: "system",
@@ -688,8 +716,11 @@ export async function awardAchievementCredits(params: AchievementCreditParams): 
     },
   };
 
-  await put("creditTransactions", transaction);
-  await updateBalance(params.userId, params.amount, "earned");
+  // Once per account: another of its devices may have had the reward already,
+  // under an id of its own if that was before rewards had a fixed one.
+  const paid = async () => (await getAll<CreditTransaction>("creditTransactions")).some((tx) => tx.type === "achievement_reward"
+    && tx.toUserId === params.userId && tx.meta?.achievementId === params.achievementId);
+  if (!await recordOnce(params.userId, transaction, params.amount, "earned", paid)) return;
 
   // Dispatch event for blockchain sync
   if (typeof window !== "undefined") {
@@ -917,8 +948,8 @@ async function executeCreditTransfer(
       : undefined,
   });
 
-  await put("creditTransactions", transaction);
-  await updateBalance(user.id, -amount, "spent");
+  // A transfer with an id of its own may have been made on another device already.
+  if (!await recordOnce(user.id, transaction, -amount, "spent")) return transaction;
   await updateBalance(toUserId, amount, "earned");
 
   commitTransferRateLimit(rateLimitCheckpoint);
