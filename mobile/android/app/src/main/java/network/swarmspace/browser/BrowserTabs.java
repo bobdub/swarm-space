@@ -6,7 +6,6 @@ import android.os.Looper;
 import android.webkit.WebBackForwardList;
 import android.webkit.WebHistoryItem;
 import android.webkit.WebView;
-import androidx.appcompat.app.AlertDialog;
 
 /** Moves the one running page between the member's tabs. See Tabs for why there is one. */
 final class BrowserTabs {
@@ -109,38 +108,20 @@ final class BrowserTabs {
         return true;
     }
 
-    /** There is one page, so another tab ends a Roleplay game: only if the member says so. */
-    private void leaveRoom(Runnable then) {
-        if (!Address.isRoom(tabs.active.path())) {
-            then.run();
-            return;
-        }
-        new AlertDialog.Builder(activity)
-            .setTitle(R.string.room_question)
-            .setMessage(R.string.room_ends)
-            .setPositiveButton(R.string.room_leave, (dialog, which) -> then.run())
-            .setNegativeButton(R.string.link_stay, null)
-            .show();
-    }
-
     void show(Tabs.Tab tab) {
-        if (tab == tabs.active) return;
-        leaveRoom(() -> activate(tab));
+        if (tab != tabs.active) activate(tab);
     }
 
     private void activate(Tabs.Tab tab) {
-        if (!tabs.all().contains(tab)) return;
         tabs.active = tab;
         bring();
         changed();
     }
 
     void openTab(String path) {
-        leaveRoom(() -> {
-            Tabs.Tab tab = tabs.add(path);
-            if (tab == null) activity.bar.say(R.string.tabs_full);
-            else activate(tab);
-        });
+        Tabs.Tab tab = tabs.add(path);
+        if (tab == null) activity.bar.say(R.string.tabs_full);
+        else activate(tab);
     }
 
     /** The slim page with a search, the newest pages and a way to begin one. */
@@ -149,26 +130,17 @@ final class BrowserTabs {
     }
 
     void reopen() {
-        leaveRoom(() -> {
-            Tabs.Tab tab = tabs.reopen();
-            if (tab != null) activate(tab);
-        });
+        Tabs.Tab tab = tabs.reopen();
+        if (tab != null) activate(tab);
     }
 
-    /** Closing the last tab leaves an empty one. `then` runs once the tab is closed. */
-    void close(Tabs.Tab tab, Runnable then) {
-        if (tab == tabs.active) leaveRoom(() -> remove(tab, then));
-        else remove(tab, then);
-    }
-
-    private void remove(Tabs.Tab tab, Runnable then) {
-        if (!tabs.all().contains(tab)) return;
+    /** Closing the last tab leaves an empty one. */
+    void close(Tabs.Tab tab) {
         Tabs.Tab next = tabs.neighbour(tab);
         if (next == null) next = tabs.add(Address.NEW_TAB);
         tabs.remove(tab);
         if (tab == tabs.active) activate(next);
         else changed();
-        then.run();
     }
 
     void end() {

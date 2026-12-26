@@ -3,7 +3,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { app, BrowserWindow, WebContentsView, dialog, shell } = require('electron')
-const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, keepable, pageTitle, isRoom } = require('./address.cjs')
+const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, keepable, pageTitle } = require('./address.cjs')
 const { Tabs, PageHistory } = require('./tabs.cjs')
 const { getLibrary } = require('./library.cjs')
 const { showContextMenu, showMainMenu } = require('./menus.cjs')
@@ -52,7 +52,6 @@ class SwarmWindow {
     this.note = ''
     this.fullscreen = false
     this.panel = null
-    this.asking = false
     /** Closed by the person, and about to go on out of sight. */
     this.hiding = false
 
@@ -109,30 +108,9 @@ class SwarmWindow {
 
   // Tabs
 
-  /** There is one page, so another tab ends a Roleplay game: only if the member says so. */
-  async mayLeave() {
-    if (!isRoom(this.tabs.active.path)) return true
-    if (this.asking) return false
-    this.asking = true
-    const { response } = await dialog.showMessageBox(this.window, {
-      type: 'question',
-      message: 'Leave this game?',
-      detail: 'Going to another tab ends the game for you.',
-      buttons: ['Leave', 'Stay'],
-      defaultId: 1,
-      cancelId: 1
-    })
-    this.asking = false
-    return response === 0 && !this.window.isDestroyed()
-  }
-
   /** Puts a tab on screen. */
-  async showTab(tab) {
-    if (tab && (tab === this.tabs.active || await this.mayLeave())) this.activate(tab)
-  }
-
-  activate(tab) {
-    if (!this.tabs.all.includes(tab)) return
+  showTab(tab) {
+    if (!tab) return
     this.tabs.active = tab
     this.bring()
     this.page.focus()
@@ -163,12 +141,11 @@ class SwarmWindow {
   }
 
   /** `behind` leaves the tab in use on screen. */
-  async openTab(appPath, { behind = false } = {}) {
-    if (!behind && !await this.mayLeave()) return
+  openTab(appPath, { behind = false } = {}) {
     const tab = this.tabs.add(appPath)
     if (!tab) return this.say('Too many tabs are open')
     if (behind) this.changed()
-    else this.activate(tab)
+    else this.showTab(tab)
   }
 
   /** The slim page with a search, the newest pages and a way to begin one. */
@@ -177,18 +154,17 @@ class SwarmWindow {
   }
 
   /** Closing the last tab closes the window. */
-  async closeTab(tab = this.tabs.active) {
-    if (!tab || (tab === this.tabs.active && this.tabs.neighbour(tab) && !await this.mayLeave())) return
-    if (!this.tabs.all.includes(tab)) return
+  closeTab(tab = this.tabs.active) {
+    if (!tab) return
     const next = this.tabs.neighbour(tab)
     if (!next) return this.window.close()
     this.tabs.remove(tab)
-    if (tab === this.tabs.active) this.activate(next)
+    if (tab === this.tabs.active) this.showTab(next)
     else this.changed()
   }
 
-  async reopenTab() {
-    if (await this.mayLeave()) this.activate(this.tabs.reopen())
+  reopenTab() {
+    this.showTab(this.tabs.reopen())
   }
 
   /** Tells the toolbar, and keeps the tabs for the next start. */

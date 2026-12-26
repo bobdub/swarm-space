@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Loader2, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Video, VideoOff, Wifi, WifiOff, X } from 'lucide-react';
+import { Dices, Loader2, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Video, VideoOff, Wifi, WifiOff, X } from 'lucide-react';
 import { CallControl } from '@/components/av/CallControl';
+import { CallDock } from '@/components/av/CallDock';
 import { CopyLinkButton } from '@/components/av/CopyLinkButton';
 import { TileVideo } from '@/components/av/TileVideo';
 import { Button } from '@/components/ui/button';
@@ -15,7 +16,7 @@ import { getSwarmMeshStandalone } from '@/lib/p2p/swarmMesh.standalone';
 import { canUseMemberFeatures, isGuestUser } from '@/lib/preview/guestAccess';
 import { DM_STYLE, type Character } from '@/lib/roleplay/character';
 import { publishGamePost } from '@/lib/roleplay/gamePost';
-import { ROLEPLAY_ROOM_ID, roleplayUrl } from '@/lib/roleplay/roleplayPath';
+import { ROLEPLAY_PATH, ROLEPLAY_ROOM_ID, roleplayUrl } from '@/lib/roleplay/roleplayPath';
 import type { Phase } from '@/lib/roleplay/roleplayTable';
 import { sumsText } from '@/lib/roleplay/vaultPool';
 import { DIRECTIONS, stepPlace } from '@/lib/roleplay/squares';
@@ -39,11 +40,13 @@ const SEAT_SETTLED_MS = 30_000;
 const TAB_NAMES = { log: 'Room log', items: 'My items', vault: 'Vault' } as const;
 
 /** The gameboard. Entering joins the shared room's call; leaving ends it. */
-export function RoleplayGame({ user, selfPeerId, character, startWithMic, onLeave }: {
+export function RoleplayGame({ user, selfPeerId, character, startWithMic, away, onLeave }: {
   user: UserMeta;
   selfPeerId: string;
   character: Character;
   startWithMic: boolean;
+  /** Another page is open: the game goes on in a small bar. */
+  away: boolean;
   onLeave: () => void;
 }) {
   const { isEnabled, isConnecting, enable, stats, announceContent, broadcastPost } = useP2PContext();
@@ -82,6 +85,10 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, onLeav
   const wantsSeat = useRef(character.style === DM_STYLE);
   const goBack = useRef<() => void>(() => undefined);
   goBack.current = () => { call.leave(); onLeave(); };
+  const leave = () => {
+    if (adventure?.filled) toast('Your vault keeps its rewards', { description: 'Come back as Dragon Master to use them, or to take them back.' });
+    onLeave();
+  };
   useEffect(() => {
     const since = Date.now() - entered.current;
     if (since > SEAT_SETTLED_MS) wantsSeat.current = false;
@@ -202,6 +209,15 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, onLeav
   const tabs = (['log', 'items', 'vault'] as const).filter((id) => id !== 'vault' || ownVault || game?.vault.length);
   const shownTab = tabs.includes(tab) ? tab : 'log';
   const ownLog = useMemo(() => log.filter((e) => e.from === selfPeerId), [log, selfPeerId]);
+
+  if (away) {
+    // Rolls and dangers that wait for this Dragon Master hold up everyone else.
+    const waiting = isDm ? asks.length + dangers.length : 0;
+    return (
+      <CallDock kind="game" icon={Dices} title="Roleplay" path={ROLEPLAY_PATH} call={call} onLeave={leave}
+        note={waiting > 0 ? `${waiting} waiting for you` : undefined} />
+    );
+  }
 
   return (
     <div className="fixed inset-0 z-20 flex h-[100dvh] flex-col bg-background">
@@ -336,11 +352,7 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, onLeav
           variant="destructive"
           aria-label="Leave the game"
           className="h-14 w-14 flex-col gap-0.5 rounded-xl px-0 text-[11px] sm:w-16"
-          onClick={() => {
-            if (adventure?.filled) toast('Your vault keeps its rewards', { description: 'Come back as Dragon Master to use them, or to take them back.' });
-            call.leave();
-            onLeave();
-          }}
+          onClick={() => { call.leave(); leave(); }}
         >
           <PhoneOff className="h-5 w-5" /> Leave
         </Button>

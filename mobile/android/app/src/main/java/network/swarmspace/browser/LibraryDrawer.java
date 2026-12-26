@@ -95,7 +95,10 @@ final class LibraryDrawer {
         if (shown.equals(TABS)) {
             for (Tabs.Tab tab : tabs.tabs.all()) {
                 now.add(new Line(Address.title(tab.path()), Address.show(Address.APP_ORIGIN + tab.path()), tab == tabs.tabs.active, R.string.drawer_close_tab,
-                    () -> leaveWith(() -> tabs.show(tab)), () -> tabs.close(tab, this::refresh)));
+                    () -> leaveWith(() -> tabs.show(tab)), () -> {
+                        tabs.close(tab);
+                        refresh();
+                    }));
             }
         } else {
             String name = shown;

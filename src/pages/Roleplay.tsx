@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState, type ComponentProps } from 'react';
 import { Loader2 } from 'lucide-react';
 import { CharacterSetup } from '@/components/roleplay/CharacterSetup';
-import { RoleplayGame } from '@/components/roleplay/RoleplayGame';
 import { Button } from '@/components/ui/button';
 import { useP2PContext } from '@/contexts/P2PContext';
 import { useAdventureVault } from '@/hooks/useAdventureVault';
@@ -9,14 +8,16 @@ import { useDmSeat } from '@/hooks/useDmSeat';
 import type { UserMeta } from '@/lib/auth';
 import { useAuthReady } from '@/hooks/useAuthReady';
 import { ensureGuestIdentity, isGuestUser, setGuestName } from '@/lib/preview/guestMode';
-import { readCharacter, type Character } from '@/lib/roleplay/character';
+import { startGameCall, useMeetingCallState } from '@/lib/meeting/meetingCall';
+import { readCharacter } from '@/lib/roleplay/character';
 import { loadSaved, save } from '@/lib/roleplay/sessionSave';
 
 /** `/roleplay`: make a character, then join the one shared game. */
 export default function Roleplay() {
   const { user, isReady } = useAuthReady();
   const { getPeerId } = useP2PContext();
-  const [entered, setEntered] = useState<{ character: Character; mic: boolean; peerId: string } | null>(null);
+  // MeetingCallHost draws the running game over this page.
+  const playing = useMeetingCallState()?.kind === 'game';
   const [guestFailed, setGuestFailed] = useState(false);
 
   const needsGuest = isReady && !user;
@@ -26,7 +27,7 @@ export default function Roleplay() {
   }, []);
   useEffect(() => { if (needsGuest) openAsGuest(); }, [needsGuest, openAsGuest]);
 
-  if (!user) {
+  if (!user || playing) {
     return (
       <main className="flex min-h-[80dvh] flex-col items-center justify-center gap-4 px-5">
         {guestFailed ? (
@@ -39,18 +40,6 @@ export default function Roleplay() {
     );
   }
 
-  if (entered) {
-    return (
-      <RoleplayGame
-        user={user}
-        selfPeerId={entered.peerId}
-        character={entered.character}
-        startWithMic={entered.mic}
-        onLeave={() => setEntered(null)}
-      />
-    );
-  }
-
   const guest = isGuestUser(user);
   return (
     <Setup
@@ -60,10 +49,10 @@ export default function Roleplay() {
       suggestedName={guest ? user.guestName ?? '' : user.username}
       accountName={guest ? null : user.username}
       onEnter={(character, mic) => {
-        const peerId = getPeerId();
-        if (!peerId || (guest && !setGuestName(user.id, character.name))) return false;
+        const selfPeerId = getPeerId();
+        if (!selfPeerId || (guest && !setGuestName(user.id, character.name))) return false;
         save('character', user.id, character);
-        setEntered({ character, mic, peerId });
+        startGameCall({ selfPeerId, character, startWithMic: mic });
         return true;
       }}
     />

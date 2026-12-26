@@ -2491,3 +2491,8 @@ After tending: he comes only when called. Boundary, stated plainly: what changes
 Before tending: a visitor's chalk mark could linger beside a newly hung nameplate when the sign-up happened in a fresh tab, leaving the house to guess who lived there. No field measurement was taken.
 
 After tending: signing in or creating an account wipes every local guest mark and key unconditionally, and an open member session ignores stray guest writes from other tabs. Boundary, stated plainly: each chain still cleans only its own session entry and leaves other chains untouched.
+
+## December 27, 2026 — The table that follows its players
+Before tending: a game ended when its guest walked off, so the gate asked first. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a player may wander through the garden while the game goes on, with a small lantern to lead them back. Boundary, stated plainly: the table still folds when the garden is closed or another conversation begins.

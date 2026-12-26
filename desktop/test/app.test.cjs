@@ -8,7 +8,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { gzipSync } = require('node:zlib')
-const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, keepable, pageTitle, isRoom, isSystemLink, isAllowed } = require('../src/address.cjs')
+const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, keepable, pageTitle, isSystemLink, isAllowed } = require('../src/address.cjs')
 const { copies, newestCopy, fileFor, find, saveNewest, readList } = require('../src/offlineCopy.cjs')
 const { Updates } = require('../src/updates.cjs')
 
@@ -101,8 +101,6 @@ test('an address gives a page its name, and says whether it may be kept', () => 
   for (const [page, name] of Object.entries(names)) assert.equal(pageTitle(page), name, page)
   assert.equal(keepable('/posts/1?a=b#key'), '/posts/1?a=b')
   for (const page of ['/new-tab', '/hotbox/peer-1#secret', '/recover?id=1', '/auth', '@evil.example/']) assert.equal(keepable(page), null, page)
-  for (const page of ['/roleplay', '/roleplay?a=1']) assert.equal(isRoom(page), true, page)
-  for (const page of ['/meetings/tea/peer-1', '/', '/brain', '/roleplaying']) assert.equal(isRoom(page), false, page)
 })
 
 test('only ordinary links are handed to the system', () => {

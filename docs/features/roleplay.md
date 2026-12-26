@@ -6,6 +6,7 @@ A tabletop game page at `/roleplay`: make a character, then play on a shared 3D 
 
 - **Character:** a name, one of six styles, and exactly 10 points across Charisma, Strength, Stealth, Perception, Agility and Magic. The seventh style, **Dragon Master**, needs only a name: entering with it takes the DM's seat. While somebody in the room holds the seat, its card is off and says who. A guest's character name becomes their guest name. A member's account name never changes.
 - **Entering** joins the one shared room and its call. The microphone comes on unless the switch on the setup screen is off.
+- **Other pages:** the game and its call go on wherever you go in the app, and in every tab of Swarm Browser. A small bar at the top right has the way back, your mic and camera, and Leave, and tells a DM how many players wait for them. Leave, the Brain, a meeting, a live room or a reload ends it.
 - **Dragon-Master (DM):** anyone may take the seat while it is empty. The DM starts and ends the game, posts the story, drags pieces (or taps a piece, then a spot), and can hand the seat to another player from that player's card.
 - **Die:** one d20. A player taps an arrow (up, down, left, right) and the die rolls; every roll goes to the room log. While a game is on and someone is DM: **11–20** steps one square that way, **10** waits for the DM to choose **Move** or **Stay**, **1–9** stays. Left and right go round the globe; the up arrow rests on the top row, and the down arrow on the bottom one.
 - **Squares:** while a game is on, a piece that arrives on another square, by its own roll or by the DM's hand, rolls for what is there. The first roll picks one of six, each as likely: Danger, Gold, DragonShards, Blueberry Tobacco, Skeleton Key or an empty square. The second gives the amount: danger 1–100, Gold 1–50, DragonShards 1–25, Blueberry Tobacco 1–10, Skeleton Key 1–5. A drag rolls only where it ends.
@@ -29,6 +30,7 @@ A tabletop game page at `/roleplay`: make a character, then play on a shared 3D 
 | The vault | `vaultPool.ts`, `adventureVault.ts`, `src/hooks/useAdventureVault.ts` |
 | Who sits as DM, seen from the character screen | `src/hooks/useDmSeat.ts` |
 | Table joined to the room | `src/hooks/useRoleplayTable.ts` |
+| The running game, on every page | `src/lib/meeting/meetingCall.ts`, `src/components/meeting/MeetingCallHost.tsx` |
 | Screens | `src/components/roleplay/` |
 
 The call is the meeting call (`useMeetingCall`) in the room `roleplay-shared`. Game messages travel as `room-game` on the signaling bridge, which carries them and does not read them.
@@ -55,7 +57,7 @@ Files: `vaultPool.ts` (odds and amounts), `adventureVault.ts` (storing, paying, 
 
 - **Odds:** each ordinary find has weight 100. A reward has the percentage of it that is left, at least 25 until the last of it is won. An empty one is out of the roll.
 - **Amount:** a second roll of 1 to 100 pays 1% of what was stored (up to 60), 3% (to 85), 10% (to 97) or 25%, never more than is left.
-- **Paying:** a win is written down on the DM's device before it is sent. A locked wallet or a reload delays it; it is tried again every 15 seconds while the Roleplay page is open, and never sent twice. Credits also keep to the usual five transfers a minute.
+- **Paying:** a win is written down on the DM's device before it is sent. A locked wallet or a reload delays it; it is tried again every 15 seconds while the Roleplay page or a game is open, and never sent twice. Credits also keep to the usual five transfers a minute.
 - **Who can win:** players with an account, connected directly to the DM, whose account that link has proved. Guests, the DM and anyone else get ordinary finds. After a win a player's next squares are ordinary for 10 seconds.
 - **Who can pay:** only the DM's own device, by its own ledger. The `vault` in the game record is for show.
 - A DM who leaves without ending the game keeps the vault. It waits on the character screen, under Dragon Master or any other style.

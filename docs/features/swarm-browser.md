@@ -27,9 +27,8 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
   peer id can be online only once. So tabs share one page: each is a place with a Back and Forward of its
   own, and going to it moves the page there through the router (`src/tabs.cjs`), so peers stay
   connected. As with Back, what was typed in a form and not sent is not kept.
-- **A meeting goes on by itself** in a small bar while other tabs are used ([meetings.md](meetings.md)).
-- **A Roleplay game ends when its page moves on**, so going to another tab asks first
-  (`isRoom` in `address.cjs`). Windows (Ctrl/Cmd+N) are separate running pages, as before.
+- **A meeting or Roleplay game goes on by itself** in a small bar while other tabs are used
+  ([meetings.md](meetings.md)). Windows (Ctrl/Cmd+N) are separate running pages, as before.
 - **The panel** beside the page has bookmarks (Ctrl/Cmd+D, or the star), history (Ctrl+H, Cmd+Y on a
   Mac) and downloads (Ctrl/Cmd+J). A download can be shown in its folder but not opened from here,
   since it may be a program.
