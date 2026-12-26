@@ -29,6 +29,7 @@ import { subscribeDroppedTools, toolsOwnedByNpc } from '@/lib/world/droppedTools
 import { toolKindOf, type NpcToolKind } from '@/lib/brain/npc/npcTools';
 import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import { BUCKET_GRIP_Y, BucketModel } from '@/components/world/BucketModel';
+import { FishingRodModel } from '@/components/world/FishingRodModel';
 import { VillageHomesLayer } from './VillageHomesLayer';
 
 /** Stable color from id hash → HSL string. */
@@ -45,6 +46,7 @@ const DRIVE_TOOL: Partial<Record<string, NpcToolKind>> = {
   craft: 'chop',
   hunt: 'whittle',
   drink: 'carry',
+  fish: 'fish',
 };
 
 /** Tools this NPC picked up (prefab ids), kept live as pickups land. */
@@ -70,6 +72,7 @@ function toolInHand(owned: string[], drive: string | undefined): string | null {
 
 /** Villagers are small: a full-size bucket would drag on the ground. */
 const NPC_BUCKET_SCALE = 0.55;
+const NPC_ROD_SCALE = 0.55;
 /** The right arm lies along -x in its block's frame; its hand is at that end. */
 const NPC_HAND_X = -0.22;
 
@@ -79,6 +82,13 @@ function HeldToolMesh({ prefabId }: { prefabId: string }) {
     return (
       <group position={[NPC_HAND_X, -0.02 - BUCKET_GRIP_Y * NPC_BUCKET_SCALE, 0.04]} scale={NPC_BUCKET_SCALE}>
         <BucketModel raised />
+      </group>
+    );
+  }
+  if (toolKindOf(prefabId) === 'fish') {
+    return (
+      <group position={[NPC_HAND_X, 0, 0.05]} scale={NPC_ROD_SCALE}>
+        <FishingRodModel prefabId={prefabId} />
       </group>
     );
   }

@@ -31,16 +31,20 @@ import {
   type DroppedToolFact,
 } from '@/lib/world/droppedToolsStore';
 import {
+  listLooseTools,
   ownedToolKinds,
   pickToolToFetch,
   pickUpTool,
   toolKindOf,
+  TOOL_PICKUP_RADIUS_M,
   unwantedTools,
   vanishUnwantedTools,
   villageTangentOf,
   type LooseTool,
   type NpcToolKind,
 } from '@/lib/brain/npc/npcTools';
+import { stepToward } from '@/lib/brain/npc/villagePaths';
+import { POND_CENTRE, POND_RADIUS } from '@/lib/brain/nature/pond';
 import { EARTH_RADIUS, getEarthLocalSiteFrame, type Vec3 } from '@/lib/brain/earth';
 import { interact } from '@/lib/world/wetWork';
 import { onWorldMutation } from '@/lib/world/world.bus';
@@ -99,6 +103,7 @@ describe('dropped tools and village NPCs', () => {
     expect(toolKindOf('tool_shovel_stone')).toBe('dig');
     expect(toolKindOf('tool_pick_stone')).toBe('mine');
     expect(toolKindOf('tool_bucket_wood')).toBe('carry');
+    expect(toolKindOf('tool_fishing_rod')).toBe('fish');
     expect(toolKindOf('tool_boundary_marker')).toBeNull();
     expect(toolKindOf('fire_pit_stone')).toBeNull();
     expect(toolKindOf('wall-oak')).toBeNull();
@@ -194,6 +199,33 @@ describe('dropped tools and village NPCs', () => {
     expect(far?.tx).toBeCloseTo(-125, 2);
     expect(far?.tz).toBeCloseTo(-60, 2);
     expect(villageTangentOf(at(500, 0), 'swarm-shared-village')).toBeNull();
+  });
+
+  it('a villager walks to a fishing rod left at the pond and takes it', () => {
+    const anchor = 'swarm-shared-village';
+    const lf = getEarthLocalSiteFrame(anchor);
+    // On the bank, at the water's edge, and dropped into the middle of the pond.
+    for (const out of [POND_RADIUS + 1, POND_RADIUS, 0]) {
+      const id = `rod-${out}`;
+      const tx = POND_CENTRE.right + out;
+      const tz = POND_CENTRE.forward;
+      const p = [0, 1, 2].map((i) => lf.normal[i] * EARTH_RADIUS + lf.right[i] * tx + lf.forward[i] * tz);
+      const r = Math.hypot(...p);
+      acceptPeerPlacement({
+        ...axeDrop(id), prefabId: 'tool_fishing_rod', localNormal: [p[0] / r, p[1] / r, p[2] / r] as Vec3,
+      });
+      let at = { tx: 0, tz: 0 };
+      const rod = pickToolToFetch(at, listLooseTools(anchor), new Set<NpcToolKind>(), new Set());
+      expect(rod?.placementId, id).toBe(id);
+      const spot = { tx: rod!.tx!, tz: rod!.tz! };
+      for (let i = 0; i < 2000 && Math.hypot(spot.tx - at.tx, spot.tz - at.tz) > TOOL_PICKUP_RADIUS_M; i++) {
+        at = stepToward(at, spot, 0.1);
+      }
+      expect(Math.hypot(spot.tx - at.tx, spot.tz - at.tz), id).toBeLessThanOrEqual(TOOL_PICKUP_RADIUS_M);
+      expect(pickUpTool({ name: `Angler ${out}` }, rod!, 'peer-a', NOW)).toBe(true);
+      expect(listPlacements()).toEqual([]);
+      expect(ownedToolKinds(`Angler ${out}`).has('fish')).toBe(true);
+    }
   });
 
   it('an unwanted tool vanishes a minute after the drop, only when every NPC owns that kind', () => {
@@ -295,6 +327,9 @@ describe('NPCs work with the tools they own', () => {
     // The knife's extra food never raises the labour weight.
     expect(weights[1]).toBe(weights[0]);
     expect(interact(npc, 'drink', site('water'), new Set<NpcToolKind>(['carry'])).gained?.qty).toBe(2);
+    // A rod lands two fish where bare hands land one.
+    expect(interact(npc, 'fish', site('water')).gained?.qty).toBe(1);
+    expect(interact(npc, 'fish', site('water'), new Set<NpcToolKind>(['fish'])).gained?.qty).toBe(2);
     // A tool for other work changes nothing here.
     expect(interact(npc, 'drink', site('water'), new Set<NpcToolKind>(['chop'])).gained?.qty).toBe(1);
   });
