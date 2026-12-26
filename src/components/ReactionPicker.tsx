@@ -11,6 +11,8 @@ interface ReactionPickerProps {
   onReactionSelect: (emoji: string) => void;
   currentReactions: string[];
   className?: string;
+  /** Another button to open it with. The picker then closes after one pick. */
+  trigger?: React.ReactElement;
 }
 
 const QUICK_REACTIONS = ["❤️", "🔥", "💡", "🚀", "👏", "🎉", "💯", "✨", "🔔"];
@@ -28,12 +30,14 @@ export function ReactionPicker({
   onReactionSelect,
   currentReactions,
   className,
+  trigger,
 }: ReactionPickerProps) {
   const [open, setOpen] = useState(false);
   const [activeCategory, setActiveCategory] = useState<keyof typeof EMOJI_CATEGORIES>("Smileys");
 
   const handleReactionClick = (emoji: string) => {
     onReactionSelect(emoji);
+    if (trigger) setOpen(false);
   };
 
   const selection = new Set(currentReactions);
@@ -69,16 +73,16 @@ export function ReactionPicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button
+        {trigger ?? <Button
           type="button"
           variant="ghost"
           size="sm"
           className={`gap-2 rounded-full border border-transparent px-4 py-2 text-foreground/70 transition-all duration-200 hover:border-[hsla(326,71%,62%,0.32)] hover:bg-[hsla(245,70%,16%,0.55)] hover:text-foreground ${className ?? ""}`}
         >
           {renderTriggerLabel()}
-        </Button>
+        </Button>}
       </PopoverTrigger>
-      <PopoverContent className="w-80 rounded-2xl border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,8%,0.95)] p-4 backdrop-blur-2xl">
+      <PopoverContent className="z-[70] w-80 max-w-[calc(100vw-1rem)] rounded-2xl border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,8%,0.95)] p-4 backdrop-blur-2xl">
         <div className="space-y-4">
           {/* Quick reactions */}
           <div className="space-y-2">

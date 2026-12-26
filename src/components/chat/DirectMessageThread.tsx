@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useChatDraft } from '@/lib/chat/chatDrafts';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -22,7 +22,15 @@ import {
   type QStatus,
 } from '@/lib/chat/directMessages';
 import type { ConnectedChatPeer } from '@/hooks/useGlobalChat';
+import { toast } from 'sonner';
+import { reactionRefusal } from '@/hooks/useRoomReactions';
+import { readReaction, reactionLine, tallyReactions, type SaidReaction } from '@/lib/chat/reactions';
+import { AddReactionButton, MessageReactions } from './MessageReactions';
+import { keepPicturesOf } from '@/lib/chat/pictures/chatPictures';
+import { composeLine, splitLine } from '@/lib/chat/pictures/pictureLine';
+import { ChatPictures } from './ChatPictures';
 import { CopyMessageButton } from './CopyMessageButton';
+import { AddPictureButton, PictureTray, usePictureComposer } from './PictureComposer';
 
 const MARKDOWN_COMPONENTS = { a: SwarmLink };
 const TYPING_SEND_EVERY_MS = 3_000;
@@ -131,6 +139,7 @@ export function DirectMessageThread({
   const [handshake, setHandshake] = useState<'pending' | 'ready' | 'failed'>(session ? 'ready' : 'pending');
   const [records, setRecords] = useState<DirectMessageRecord[]>([]);
   const [text, setText] = useChatDraft(`dm:${peer.peerId}`);
+  const composer = usePictureComposer(`dm:${peer.peerId}`);
   const [peerTyping, setPeerTyping] = useState(false);
   const [rejected, setRejected] = useState<string | null>(null);
   const [q, setQ] = useState<QStatus>(() => messenger?.getQStatus(peer.peerId) ?? { peerId: peer.peerId, phase: 'base' });
@@ -140,6 +149,25 @@ export function DirectMessageThread({
 
   const conversationId =
     session?.conversationId ?? (user && peer.userId ? conversationIdFor(user.id, peer.userId) : null);
+
+  const { lines, reactions } = useMemo(() => {
+    const said: SaidReaction[] = [];
+    const messages = records.filter((r) => {
+      const reaction = r.locked ? null : readReaction(r.text);
+      if (reaction) said.push({ ...reaction, id: r.id, ts: r.timestamp, userId: r.senderId, name: peer.displayName });
+      return !reaction;
+    });
+    return { lines: messages, reactions: tallyReactions(said, user?.id) };
+  }, [records, peer.displayName, user?.id]);
+  const react = (target: string, emoji: string) => {
+    const tallies = reactions.get(target) ?? [];
+    const refusal = reactionRefusal(tallies, emoji);
+    if (refusal) { toast.error(refusal); return; }
+    const on = !tallies.some((t) => t.emoji === emoji && t.mine);
+    void messenger?.send(peer.peerId, reactionLine({ target, emoji, on })).then((sent) => {
+      if (!sent) toast.error(`${peer.displayName} can't be reached right now.`);
+    });
+  };
 
   // Entanglement handshake.
   const runHandshake = useCallback(async () => {
@@ -212,7 +240,7 @@ export function DirectMessageThread({
       if (e.record.conversationId !== conversationId) return;
       if (e.type === 'message' && e.record.senderId !== user?.id) {
         setPeerTyping(false);
-        chirpForRemoteLine({ id: e.record.id, peerId: e.record.peerId, authorId: e.record.senderId });
+        if (!readReaction(e.record.text)) chirpForRemoteLine({ id: e.record.id, peerId: e.record.peerId, authorId: e.record.senderId });
       }
       setRecords((prev) => {
         const i = prev.findIndex((r) => r.id === e.record.id);
@@ -241,7 +269,7 @@ export function DirectMessageThread({
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [records.length, peerTyping]);
+  }, [lines.length, peerTyping]);
 
   const handleChange = (value: string) => {
     setText(value);
@@ -254,19 +282,24 @@ export function DirectMessageThread({
   };
 
   const handleSend = async () => {
-    const body = text.trim();
-    if (!body || !messenger) return;
+    const words = text.trim();
+    if (!messenger || composer.preparing || (!words && !composer.pictures.length)) return;
+    const pictures = composer.take();
+    const body = composeLine(words, pictures);
     setText('');
     lastTypingSentRef.current = 0;
     const record = await messenger.send(peer.peerId, body);
     if (!record) {
-      setText(body);
+      setText(words);
+      composer.giveBack(pictures);
       setHandshake('failed');
+      return;
     }
+    if (pictures.length) void keepPicturesOf([body]).catch(() => undefined);
   };
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-xl border border-[hsla(180,80%,60%,0.18)] bg-[hsla(265,70%,8%,0.55)]">
+    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-xl border border-[hsla(180,80%,60%,0.18)] bg-[hsla(265,70%,8%,0.55)]" {...composer.zone}>
       <div className="flex items-center gap-2 border-b border-[hsla(180,80%,60%,0.18)] px-3 py-2">
         <Avatar avatarRef={peer.avatarRef} username={peer.displayName} displayName={peer.displayName} size="sm" />
         <div className="min-w-0 flex-1">
@@ -323,13 +356,14 @@ export function DirectMessageThread({
       </div>
 
       <div ref={scrollRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-3">
-        {records.length === 0 && (
+        {lines.length === 0 && (
           <p className="pt-6 text-center text-xs text-foreground/50">
             No messages yet. Lines you send here go only to {peer.displayName}, sealed end to end.
           </p>
         )}
-        {records.map((r) => {
+        {lines.map((r) => {
           const mine = r.senderId === user?.id;
+          const { words, pictures } = splitLine(r.text);
           return (
             <div key={r.id} className={cn('flex', mine ? 'justify-end' : 'justify-start')}>
               <div
@@ -343,15 +377,20 @@ export function DirectMessageThread({
                     <Lock className="h-3 w-3" /> Sealed. Unlock your account to read it.
                   </p>
                 ) : (
-                  <div className="prose prose-sm prose-invert max-w-none break-words [&_p]:my-0">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
-                      {formatChatMarkdown(r.text)}
-                    </ReactMarkdown>
-                  </div>
+                  <>
+                    <div className="prose prose-sm prose-invert max-w-none break-words [&_p]:my-0">
+                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
+                        {formatChatMarkdown(words)}
+                      </ReactMarkdown>
+                    </div>
+                    <ChatPictures pictures={pictures} author={mine ? 'you' : peer.displayName} directPeerId={peer.peerId} />
+                    <MessageReactions tallies={reactions.get(r.id)} onReact={(emoji) => react(r.id, emoji)} />
+                  </>
                 )}
                 <div className="mt-0.5 flex items-center justify-end gap-1 text-[10px] text-foreground/50">
                   {new Date(r.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                  {!r.locked && <CopyMessageButton text={r.text} />}
+                  {!r.locked && handshake === 'ready' && <AddReactionButton tallies={reactions.get(r.id)} onReact={(emoji) => react(r.id, emoji)} />}
+                  {!r.locked && words && <CopyMessageButton text={words} />}
                   {mine && r.status === 'failed' ? (
                     <button
                       type="button"
@@ -372,6 +411,7 @@ export function DirectMessageThread({
         {peerTyping && <p className="text-xs italic text-foreground/60">{peer.displayName} is typing…</p>}
       </div>
 
+      <PictureTray composer={composer} />
       <form
         className="flex items-end gap-2 border-t border-[hsla(180,80%,60%,0.18)] p-2"
         onSubmit={(e) => {
@@ -379,6 +419,7 @@ export function DirectMessageThread({
           void handleSend();
         }}
       >
+        <AddPictureButton composer={composer} disabled={!messenger || handshake !== 'ready'} />
         <Textarea
           value={text}
           onChange={(e) => handleChange(e.target.value)}
@@ -395,7 +436,7 @@ export function DirectMessageThread({
           className="min-h-[2.25rem] resize-none text-sm"
           aria-label={`Message ${peer.displayName}`}
         />
-        <Button type="submit" size="icon" className="h-9 w-9 shrink-0" disabled={!text.trim() || handshake !== 'ready'} aria-label="Send">
+        <Button type="submit" size="icon" className="h-9 w-9 shrink-0" disabled={composer.preparing > 0 || (!text.trim() && !composer.pictures.length) || handshake !== 'ready'} aria-label="Send">
           <Send className="h-4 w-4" />
         </Button>
       </form>

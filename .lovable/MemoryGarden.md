@@ -2532,10 +2532,20 @@ Before tending: the garden had a tidy front gate and a plainer side gate that le
 
 After tending: both gates share one arch, a lamp to search by and the newest blooms beside it. Boundary, stated plainly: the side gate still searches only members' pages, and the longer list of a gardener's own beds now begins below the newest ones.
 
+## December 26, 2026 — Pressed flowers in the letters
+Before tending: gardeners could write to one another but not show what had bloomed. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a letter may carry up to four pressed flowers, each in a sealed envelope that any neighbour can pass along and only the letter's readers can open. Boundary, stated plainly: a flower comes from somebody who still holds it, so when they are all away the page waits.
+
 ## December 26, 2026 — A window to carry along
 Before tending: whoever walked the garden during a conversation could close the window they were showing, but had to go back to the table to open one. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: the small lantern of the Brain, a meeting or a game opens the window as well as closing it, from any path. Boundary, stated plainly: most phones have no such window to open, so there the lantern does not offer one.
+
+## December 27, 2026 — A nod across the bench
+Before tending: a gardener who liked a letter had to write one back to say so. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a small mark on the letter is enough, and it can be taken back. Boundary, stated plainly: older benches still read each mark as a short letter of its own.
 
 ## December 27, 2026 — The same gate twice
 Before tending: the side gate had been given the front gate's arch but kept a sign of its own. This reflection was written after the work, not before it. No field measurement was taken.
@@ -2546,3 +2556,12 @@ After tending: both gates carry one name and open the same search. Boundary, sta
 Before tending: a gardener could pick up a strange seed and find no trace of it in the basket, because the basket only shows seeds it already has a pot for. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: the first time a strange seed arrives, a pot is set down for it and a kind voice names the discovery, at the gate and in the evening talk. Boundary, stated plainly: anybody may leave a seed at anybody's gate, so a gardener may lift a pot away, and it stays away until more of that seed comes.
+## December 26, 2026 — The basket and the tally
+Before tending: a tally by the gate counted every step a gardener took and called it fruit, while the basket stood empty. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the tally counts only fruit that is in the basket or still ripening, and the steps are named as steps. Boundary, stated plainly: nothing was added to any basket; the old number was never fruit.
+
+## December 27, 2026 — Hands that could be counted
+Before tending: the gate went on waiting for hands to be raised by people who had already left, and by a gardener's own two hands. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: only another gardener's hand is waited for, the wait begins once the fruit is on the table, and whoever arrives late may still raise a hand. Boundary, stated plainly: fruit was never kept back for want of hands; the raised hands are a witness, not the harvest.

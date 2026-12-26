@@ -9,6 +9,7 @@ import { useP2PContext } from '@/contexts/P2PContext';
 import { getWebRTCManager } from '@/lib/webrtc/manager';
 import type { VideoParticipant } from '@/lib/webrtc/types';
 import { useActiveSpeaker } from '@/hooks/useActiveSpeaker';
+import { linePreview } from '@/lib/chat/pictures/pictureLine';
 import { getRoomChatMessages, onRoomChatMessage } from '@/lib/streaming/webrtcSignalingBridge.standalone';
 import { registerLiveRoomBinding } from '@/lib/streaming/spectatedLiveRoomStore';
 import type { StreamRoom } from '@/types/streaming';
@@ -325,7 +326,7 @@ export function LivePostPreview({
             <div className="min-h-0 flex-1 space-y-1 overflow-hidden">
               {chatLines.length > 0 ? chatLines.map((line) => (
                 <p key={line.id} className="line-clamp-2 text-[11px] leading-snug text-foreground/75">
-                  <span className="font-medium text-foreground">{line.author}: </span>{line.text}
+                  <span className="font-medium text-foreground">{line.author}: </span>{linePreview(line.text)}
                 </p>
               )) : (
                 <p className="text-[11px] text-foreground/50">Listening for live chat…</p>

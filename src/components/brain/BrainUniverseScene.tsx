@@ -264,6 +264,7 @@ import { seatedTransform } from '@/lib/pub/seatLock';
 import { selfLearnable } from '@/lib/brain/agent/learnConsent';
 import { enqueueMemory } from '@/lib/brain/infinityMemory';
 import { causalNow, networkNow } from '@/lib/time/networkClock';
+import { splitLine } from '@/lib/chat/pictures/pictureLine';
 import { hasWebGLSupport } from '@/lib/brain/webglSupport';
 import { BrainCanvasBoundary } from '@/components/brain/BrainCanvasBoundary';
 import { BrainNoWorldNotice } from '@/components/brain/BrainNoWorldNotice';
@@ -2217,9 +2218,12 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       if (learnable) enqueueMemory({ id: `chat:${remote.id}`, kind: 'chat', text: remote.text, author: remote.authorId || remote.peerId || remote.author || remote.id, learned: true, consented: true });
       // Record the remote turn into the conversation ring + apply attraction.
       try {
-        const cur = recordTurn(eng, remote.author || remote.id, remote.text, remote.ts);
-        const prev = getPrevTurn(cur.speakerId, remote.ts);
-        if (prev) attractToPrev(eng, cur, prev, remote.ts);
+        const { words } = splitLine(remote.text);
+        if (words) {
+          const cur = recordTurn(eng, remote.author || remote.id, words, remote.ts);
+          const prev = getPrevTurn(cur.speakerId, remote.ts);
+          if (prev) attractToPrev(eng, cur, prev, remote.ts);
+        }
       } catch { /* attraction is best-effort */ }
       // Feed the partner's text into the learner so Infinity can echo /
       // bridge their actual words on the next turn (A↔B learning).
@@ -2248,7 +2252,9 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
   }, []);
 
   // ── Chat send: feed field, optionally call Infinity ───────────────
-  const handleSend = useCallback((text: string) => {
+  const handleSend = useCallback((said: string) => {
+    // Pictures are for people: the field and Infinity get only the words.
+    const { words: text, pictures } = splitLine(said);
     if (shouldOfferGuestConnection(isGuestUser(user), meshStats.connectedPeers, guestConnectionOfferedRef.current, voicePeers.length + chatPeers.length)) {
       guestConnectionOfferedRef.current = true;
       setGuestConnectionOffered(true);
@@ -2256,15 +2262,16 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     const line: BrainChatLine = {
       id: crypto.randomUUID(),
       author: user ? brainDisplayName(user) : 'You',
-      text, ts: causalNow(),
+      text: said, ts: causalNow(),
       authorId: user?.id,
       avatarRef: user?.profile?.avatarRef,
     };
     setChatLines((prev) => [...prev, line].slice(-100));
-    const selfLearn = selfLearnable();
+    const selfLearn = !pictures.length && selfLearnable();
     if (selfLearn) enqueueMemory({ id: `chat:${line.id}`, kind: 'chat', text, author: user?.id || selfId, learned: true, consented: true });
     // Broadcast to every other peer in the brain room.
-    try { sendChatLine(text, line.id); } catch { /* ignore */ }
+    try { sendChatLine(said, line.id); } catch { /* ignore */ }
+    if (!text) return;
 
     // Inject into the brain field at the speaker's position
     const self = physics.getBody(selfId);

@@ -70,6 +70,12 @@ import { isPeerMuted, mutePeer, unmutePeer, useMutedPeers } from '@/lib/brain/mu
 import { GuestPeerConnectionPrompt } from './GuestPeerConnectionPrompt';
 import { listDiscoveries, subscribeDiscoveries } from '@/lib/blockchain/wallets/assetDiscovery';
 import { CopyMessageButton } from '@/components/chat/CopyMessageButton';
+import { ChatPictures } from '@/components/chat/ChatPictures';
+import { AddPictureButton, PictureTray, usePictureComposer } from '@/components/chat/PictureComposer';
+import { AddReactionButton, MessageReactions } from '@/components/chat/MessageReactions';
+import { useRoomReactions } from '@/hooks/useRoomReactions';
+import { keepPicturesOf } from '@/lib/chat/pictures/chatPictures';
+import { composeLine, linePreview, splitLine } from '@/lib/chat/pictures/pictureLine';
 import { BrainInviteControl, BrainInviteStatus } from './BrainInviteControl';
 import { CHAT_MESSAGE_MAX_LENGTH } from '@/lib/chat/chatLimits';
 import { networkNow } from '@/lib/time/networkClock';
@@ -187,6 +193,8 @@ export function BrainChatPanel({
   const blockedIds = useMemo(() => new Set(blocklist.map((e) => e.peerId)), [blocklist]);
   const isMobile = useIsMobile();
   const [text, setText] = useChatDraft(roomId ? `room:${roomId}` : null);
+  const { reactions, react } = useRoomReactions(roomId);
+  const composer = usePictureComposer(roomId ? `room:${roomId}` : null);
   const [fullscreen, setFullscreen] = useState(false);
   const [chirpOn, setChirpOn] = useState(isChatChirpEnabled);
   const toggleChirp = useCallback(() => {
@@ -497,6 +505,7 @@ export function BrainChatPanel({
         roomId,
         engaged.map((l) => ({ author: l.author, text: l.text, ts: l.ts })),
       );
+      await keepPicturesOf(engaged.map((l) => l.text)).catch(() => undefined);
       engagedAtRef.current = null;
       await refreshHistoryCoins();
       toast.success(`Chat history sealed into coin ${coin.coinId.slice(-6)} — it stays in your wallet.`);
@@ -517,13 +526,13 @@ export function BrainChatPanel({
 
   const handleSubmit = useCallback(() => {
     const trimmed = text.trim();
-    if (!trimmed) return;
+    if (composer.preparing || (!trimmed && !composer.pictures.length)) return;
     if (engagedAtRef.current == null) engagedAtRef.current = networkNow();
-    onSend(trimmed.slice(0, MAX_LEN), replyTo ?? undefined);
+    onSend(composeLine(trimmed, composer.take()), replyTo ?? undefined);
     setText('');
     setReplyTo(null);
-    try { getSharedFieldEngine().inject(trimmed, { amplitude: 0.2 }); } catch { /* ignore */ }
-  }, [text, onSend, replyTo, setText]);
+    if (trimmed) try { getSharedFieldEngine().inject(trimmed, { amplitude: 0.2 }); } catch { /* ignore */ }
+  }, [text, composer, onSend, replyTo, setText]);
 
   const insertMention = useCallback((username: string) => {
     setText((prev) => {
@@ -704,7 +713,7 @@ export function BrainChatPanel({
       };
 
   return (
-    <Tabs defaultValue="chat" className={containerClass} style={containerStyle}>
+    <Tabs defaultValue="chat" className={containerClass} style={containerStyle} {...composer.zone}>
       {/* Header */}
       <div
         className={cn(
@@ -976,20 +985,24 @@ export function BrainChatPanel({
               <p className="text-[10px] uppercase tracking-wider text-foreground/50">
                 Saved {new Date(viewingCoin.wrappedChat.savedAt).toLocaleString()} · {viewingCoin.wrappedChat.messageCount} messages · {viewingCoin.wrappedChat.participants.length} participants
               </p>
-              {viewingCoin.wrappedChat.messages.map((m, i) => (
+              {viewingCoin.wrappedChat.messages.map((m, i) => {
+                const { words, pictures } = splitLine(m.text);
+                return (
                 <div key={`${m.ts}-${i}`} className="group rounded-md border border-white/10 bg-black/20 px-2 py-1.5 text-xs">
                   <div className="mb-1 flex items-center justify-between gap-2 text-[11px] text-foreground/60">
                     <span className="truncate font-medium">{m.author}</span>
                     <div className="flex items-center gap-1">
                       <span>{new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                      <CopyMessageButton text={m.text} />
+                      {words && <CopyMessageButton text={words} />}
                     </div>
                   </div>
                   <div className="prose prose-invert prose-sm max-w-none break-words text-foreground/90 [&_a]:text-primary [&_li]:my-0.5 [&_p]:my-1.5 [&_p:first-child]:mt-0 [&_p:last-child]:mb-0">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={CHAT_MARKDOWN_COMPONENTS}>{formatChatMarkdown(m.text)}</ReactMarkdown>
+                    <ReactMarkdown remarkPlugins={[remarkGfm]} components={CHAT_MARKDOWN_COMPONENTS}>{formatChatMarkdown(words)}</ReactMarkdown>
                   </div>
+                  <ChatPictures pictures={pictures} author={m.author} />
                 </div>
-              ))}
+                );
+              })}
             </div>
           ) : allLines.length === 0 ? (
             <p className="text-sm italic text-foreground/40">
@@ -1029,11 +1042,12 @@ export function BrainChatPanel({
                 }
                 const isInfinity = !isClassic && line.author === ENTITY_DISPLAY_NAME;
                 const hasUserTools = !isInfinity && Boolean(line.peerId || line.authorId);
-                const isLong = line.text.length > LONG_MESSAGE_THRESHOLD;
+                const { words, pictures } = splitLine(line.text);
+                const isLong = words.length > LONG_MESSAGE_THRESHOLD;
                 const isExpanded = expanded.has(line.id);
                 const display = isLong && !isExpanded
-                  ? line.text.slice(0, LONG_MESSAGE_THRESHOLD) + '…'
-                  : line.text;
+                  ? words.slice(0, LONG_MESSAGE_THRESHOLD) + '…'
+                  : words;
                 return (
                   <div
                     key={line.id}
@@ -1087,13 +1101,14 @@ export function BrainChatPanel({
                       </div>
                       <div className="flex items-center gap-1">
                         <span>{new Date(line.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                        <CopyMessageButton text={line.text} />
+                        {roomId && user && <AddReactionButton tallies={reactions.get(line.id)} onReact={(emoji) => react(line.id, emoji)} />}
+                        {words && <CopyMessageButton text={words} />}
                         <button
                           type="button"
                           onClick={() => setReplyTo({
                             id: line.id,
                             author: line.author,
-                            preview: line.text.slice(0, 150),
+                            preview: linePreview(line.text).slice(0, 150),
                           })}
                           className="inline-flex text-foreground/40 hover:text-foreground md:hidden md:group-hover:inline-flex"
                           title="Reply"
@@ -1107,6 +1122,7 @@ export function BrainChatPanel({
                         {formatChatMarkdown(display)}
                       </ReactMarkdown>
                     </div>
+                    <ChatPictures pictures={pictures} author={line.author} />
                     {isLong && (
                       <button
                         type="button"
@@ -1121,6 +1137,7 @@ export function BrainChatPanel({
                         {isExpanded ? 'Show less' : 'Show more'}
                       </button>
                     )}
+                    <MessageReactions tallies={reactions.get(line.id)} onReact={(emoji) => react(line.id, emoji)} />
                   </div>
                 );
               })}
@@ -1154,7 +1171,9 @@ export function BrainChatPanel({
 
 
       {/* Composer */}
+      <PictureTray composer={composer} />
       <div className="flex shrink-0 gap-2 border-t border-[hsla(180,80%,60%,0.18)] p-2">
+        <AddPictureButton composer={composer} />
         <Textarea
           ref={composerRef}
           value={text}
@@ -1174,7 +1193,8 @@ export function BrainChatPanel({
           type="button"
           size="sm"
           onClick={handleSubmit}
-          disabled={!text.trim()}
+          disabled={composer.preparing > 0 || (!text.trim() && !composer.pictures.length)}
+          aria-label="Send"
           className="self-end h-10 w-10 px-0 md:h-9 md:w-auto md:px-3"
         >
           <Send className="h-3.5 w-3.5" />

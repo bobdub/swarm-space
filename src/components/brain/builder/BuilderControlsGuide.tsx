@@ -158,6 +158,16 @@ export const CONTROL_GROUPS: ControlGroup[] = [
       { does: 'Leave the table or stand up', keys: ['Q'], also: 'or walk away', touch: 'Walk away, or tap "Stand up"' },
     ],
   },
+  {
+    id: 'chat',
+    label: 'Chat',
+    controls: [
+      { does: 'Send pictures', also: 'Click the picture button beside the message box, or paste or drop them on the chat', touch: 'Tap the picture button beside the message box' },
+      { does: 'See a picture large, or save it', also: 'Click it', touch: 'Tap it' },
+      { does: 'React to a message', also: 'Point at it and click the smiley', touch: 'Tap the smiley beside it' },
+      { does: 'Join a reaction, or take yours back', also: 'Click the emoji under the message', touch: 'Tap the emoji under the message' },
+    ],
+  },
 ];
 
 export function BuilderControlsGuide() {

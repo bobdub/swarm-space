@@ -603,9 +603,11 @@ export class StandaloneSwarmMesh {
     chainHash?: string;
     /** userIds of the peers connected when the round opened: the only voters who count. */
     witnesses?: Set<string>;
+    expiry?: ReturnType<typeof setTimeout>;
   }>();
   private seenEndorsements = new Set<string>();
-  private pendingBlockExpiry: ReturnType<typeof setTimeout>[] = [];
+  /** Hashes of live blocks we couldn't add because we were behind: endorsed once catching up brings them in. */
+  private unendorsedBlocks = new Set<string>();
 
   // ── General cell-based retry timer ─────────────────────────────────
   private cellRetryTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1184,6 +1186,9 @@ export class StandaloneSwarmMesh {
             (result as Record<string, unknown>)[key] = p[key];
           }
         }
+        // Open rounds live in memory only: a count saved by a closed page would
+        // show blocks "awaiting consensus" that nothing can ever settle.
+        result.pendingBlocks = 0;
         // Stats saved before confirmedHollowBlocks existed: estimate it with
         // the mined hollow share so displays and rewards stay consistent.
         if (typeof p.confirmedHollowBlocks !== 'number') {
@@ -1363,25 +1368,51 @@ export class StandaloneSwarmMesh {
         this.pendingBlockVotes.delete(blockId);
         this.miningStats.pendingBlocks = Math.max(0, this.miningStats.pendingBlocks - 1);
         return;
-      } else {
-        // Set expiry: 2 mining cycles (30s) to get consensus
-        const expiryTimer = setTimeout(() => {
-          const pending = this.pendingBlockVotes.get(blockId);
-          if (pending) {
-            // Expire without consensus
-            this.pendingBlockVotes.delete(blockId);
-            this.miningStats.pendingBlocks = Math.max(0, this.miningStats.pendingBlocks - 1);
-            this.miningStats.consensusFailures++;
-            this.saveMiningStats();
-            console.log(
-              `[SwarmMesh][Mining] ❌ CONSENSUS FAILED — block ${blockId.slice(0, 20)}… expired, ` +
-              `votes=${pending.votes.size}/${pending.totalPeers}`
-            );
-          }
-        }, MINING_INTERVAL * 2);
-        this.pendingBlockExpiry.push(expiryTimer);
       }
     }, MINING_INTERVAL);
+  }
+
+  /** Give a mined block's round two mining cycles to collect votes. Runs on even if mining stops meanwhile. */
+  private expireRoundLater(blockId: string): void {
+    const round = this.pendingBlockVotes.get(blockId);
+    if (!round) return;
+    clearTimeout(round.expiry);
+    round.expiry = setTimeout(() => {
+      if (this.pendingBlockVotes.get(blockId) !== round) return;
+      this.pendingBlockVotes.delete(blockId);
+      this.miningStats.pendingBlocks = Math.max(0, this.miningStats.pendingBlocks - 1);
+      this.miningStats.consensusFailures++;
+      this.saveMiningStats();
+      console.log(
+        `[SwarmMesh][Mining] ❌ CONSENSUS FAILED — block ${blockId.slice(0, 20)}… expired, ` +
+        `votes=${round.votes.size}/${round.totalPeers}`
+      );
+    }, MINING_INTERVAL * 2);
+  }
+
+  /**
+   * The block is on our chain: settle who can vote on it, and start the wait
+   * for votes now, since the wait for our spot can use up most of a beat.
+   * Only other members can vote. Members the chain already names as voters
+   * decide; when none of them is connected, the members who are decide.
+   */
+  private openVoting(round: { blockId: string; votes: Map<string, boolean>; totalPeers: number; witnesses?: Set<string> }, voters: Set<string>, self: string): void {
+    const others = new Set([...(round.witnesses ?? []), ...this.connectedWitnesses()]);
+    others.delete(self);
+    const named = new Set([...others].filter((id) => voters.has(id)));
+    round.witnesses = named.size > 0 ? named : others;
+    round.totalPeers = round.witnesses.size;
+    if (round.totalPeers > 0) { this.expireRoundLater(round.blockId); return; }
+    // Only our own devices are connected: nobody can vote, so nothing is awaited.
+    this.closeRound(round.blockId);
+  }
+
+  /** Stop waiting on a round without counting it as confirmed or failed. */
+  private closeRound(blockId: string): void {
+    clearTimeout(this.pendingBlockVotes.get(blockId)?.expiry);
+    if (!this.pendingBlockVotes.delete(blockId)) return;
+    this.miningStats.pendingBlocks = Math.max(0, this.miningStats.pendingBlocks - 1);
+    this.saveMiningStats();
   }
 
   private chainMiningBusy = false;
@@ -1433,13 +1464,7 @@ export class StandaloneSwarmMesh {
         const round = roundId ? this.pendingBlockVotes.get(roundId) : undefined;
         if (round) {
           round.chainHash = block.hash;
-          // Once the chain names voters, only connected voters count: newcomers wait their turn.
-          const voters = chain.getVoters();
-          voters.delete(signer.userId);
-          if (voters.size > 0) {
-            round.witnesses = new Set([...(round.witnesses ?? [])].filter((id) => voters.has(id)));
-            round.totalPeers = round.witnesses.size;
-          }
+          this.openVoting(round, chain.getVoters(), signer.userId);
         }
         this.announceChainBlock(block);
         // Wallet panels refresh on this, and it scores the A (Axe) line on the activity chart.
@@ -1460,6 +1485,7 @@ export class StandaloneSwarmMesh {
   private dropRound(roundId?: string): void {
     const round = roundId ? this.pendingBlockVotes.get(roundId) : undefined;
     if (!round) return;
+    clearTimeout(round.expiry);
     this.pendingBlockVotes.delete(roundId!);
     this.miningStats.pendingBlocks = Math.max(0, this.miningStats.pendingBlocks - 1);
     this.miningStats.blocksMinedTotal = Math.max(0, this.miningStats.blocksMinedTotal - 1);
@@ -1484,6 +1510,19 @@ export class StandaloneSwarmMesh {
       this.broadcastInternal({ type: networkScoped('chain-endorse'), endorsement, producer: block.miner });
     } catch (e) {
       console.debug('[SwarmMesh][Mining] endorsement not sent', e);
+    }
+  }
+
+  /**
+   * Vote on the live blocks we were too far behind to add, now that our
+   * validated chain holds them. Sign the chain's copy, never the announced
+   * packet: nothing had checked that packet's height, epoch or tick.
+   */
+  private endorseCaughtUpBlocks(chain: SwarmBlockShape[]): void {
+    for (const block of chain.slice(-200)) {
+      if (!this.unendorsedBlocks.delete(block.hash)) continue;
+      const age = Math.abs(Date.parse(String(block.timestamp ?? '')) - networkNow());
+      if (age <= FUTURE_LIMIT_MS) void this.endorseChainBlock(block, true);
     }
   }
 
@@ -1550,6 +1589,7 @@ export class StandaloneSwarmMesh {
     const pending = this.pendingBlockVotes.get(blockId);
     if (!pending) return;
 
+    clearTimeout(pending.expiry);
     this.pendingBlockVotes.delete(blockId);
     this.miningStats.pendingBlocks = Math.max(0, this.miningStats.pendingBlocks - 1);
     this.miningStats.confirmedBlocks++;
@@ -1569,9 +1609,6 @@ export class StandaloneSwarmMesh {
       clearInterval(this.miningTimer);
       this.miningTimer = null;
       this.emitMining();
-      // Clear pending block expiry timers
-      for (const t of this.pendingBlockExpiry) clearTimeout(t);
-      this.pendingBlockExpiry = [];
       console.log(
         `[SwarmMesh][Mining] ⛏️ STOPPED — blockHeight=${this.miningStats.blockHeight}, ` +
         `confirmed=${this.miningStats.confirmedBlocks}, pending=${this.miningStats.pendingBlocks}`
@@ -5017,6 +5054,7 @@ export class StandaloneSwarmMesh {
       const result = await chain.adoptPeerChain(candidate as never);
       if (result === 'adopted') {
         for (const block of candidate) if (typeof block.hash === 'string') this.seenChainBlocks.add(block.hash);
+        this.endorseCaughtUpBlocks(candidate);
         this.refreshPoolFromChain();
         this.withCrossChain((link) => link.chainMoved());
         await this.applyMarketHistory(blocks);
@@ -5114,6 +5152,8 @@ export class StandaloneSwarmMesh {
           return;
         }
         if (block.index > chain.getLatestBlock().index) {
+          this.unendorsedBlocks.add(block.hash);
+          if (this.unendorsedBlocks.size > 50) this.unendorsedBlocks.delete(this.unendorsedBlocks.values().next().value!);
           const conn = this.connections.get(from);
           try { conn?.send(JSON.stringify({ type: networkScoped('chain-sync-request'), from: this.peerId, since: getChainMark(from) })); } catch { /* ignore */ }
         }
