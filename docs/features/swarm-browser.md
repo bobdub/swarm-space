@@ -39,6 +39,29 @@ over newer data on the device could go wrong.
 - An AppImage on Ubuntu 24.04 or later runs without Chromium's sandbox, because Ubuntu
   blocks it there. The `.deb` installs an AppArmor profile and keeps it.
 
+## Members' sites
+
+A member's site is a page somebody else wrote, so it is treated as hostile. The one way
+to show it is `<SiteFrame document title onError />` (`src/components/sites/SiteFrame.tsx`),
+used by both the viewer and the editor's preview. The rules are in
+`src/lib/sites/siteSandbox.ts`: scripts and styles run, pictures, sound and fonts must be
+inside the page (`data:` or `blob:`), and there is no network, storage, form, popup,
+download or way to another address. Links to a `#section` scroll; other links do nothing.
+
+- **On the website** the site runs two sandboxed frames deep, inside
+  `public/site-frame.html`. The outer frame's policy also stops the site from sending
+  itself elsewhere. Two gaps no frame can close: a determined page can open a WebRTC
+  connection, which shows its visitor's IP address, and an endless loop can freeze the tab.
+- **In Swarm Browser** both are closed. The site runs in a `<webview>` with a process of its
+  own, and `desktop/src/siteSandbox.cjs` sets its terms whatever the page asked for: an
+  in-memory session, no preload or Node, every permission refused, every request cancelled,
+  and WebRTC and early connections sent to a proxy that isn't there.
+- When the app runs without Chromium's sandbox (the AppImage case above) no site is shown;
+  an explanation that points to the `.deb` takes its place.
+
+`desktop/test/siteSandbox.test.cjs` runs hostile sites in the real Electron, without their
+content policy, against listeners that notice any contact.
+
 ## Building
 
 `npx vite build` in the repo root, then in `desktop/`: `npm ci`, `npm test`, and

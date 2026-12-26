@@ -1,17 +1,14 @@
 /**
- * The rules an untrusted peer site runs under, and the document that applies them.
+ * The rules an untrusted peer site runs under. `SiteFrame` applies them.
  *
- * On the web a site runs two frames deep. The outer frame is ours: its content
- * policy allows no network and no framed addresses, and a policy covers the
- * frames inside it, so the site in the inner frame can neither fetch anything
- * nor send itself to another address. Both frames are sandboxed without
- * `allow-same-origin`, so the site has an origin of its own that nothing shares:
- * no storage, no cookies and no reach into the app.
+ * On the web a site runs two frames deep, inside `public/site-frame.html`. Both
+ * frames are sandboxed without `allow-same-origin`, so the site has an origin of
+ * its own that nothing shares: no storage, no cookies and no reach into the app.
  *
- * Two things a frame can't stop, which the desktop browser's own view does:
- * a determined page can still open a WebRTC connection (no content policy covers
- * it; `SITE_GUARD` only takes the constructor away from the page itself), and a
- * page stuck in a loop can make the tab hang.
+ * What a frame can't stop is a determined page opening a WebRTC connection: no
+ * content policy covers it, and `SITE_GUARD` only takes the constructor away from
+ * the page itself. The desktop browser does stop it: there a site runs in a
+ * process and session of its own with no network (`desktop/src/siteSandbox.cjs`).
  */
 
 export const SITE_POLICY = [
@@ -29,7 +26,9 @@ export const SITE_POLICY = [
 /** Scripts only: no same origin, popups, forms, downloads, dialogs or leaving the page. */
 export const SITE_SANDBOX = 'allow-scripts';
 
-/** Marks an error report the outer frame passes up from the site. */
+/** What `public/site-frame.html` and SiteFrame say to each other. */
+export const SITE_FRAME_READY = 'swarm-site-ready';
+export const SITE_FRAME_SHOW = 'swarm-site-show';
 export const SITE_ERROR = 'swarm-site-error';
 export const SITE_ERROR_MAX = 500;
 
@@ -43,7 +42,8 @@ export const SITE_GUARD = `(() => {
     try { Object.defineProperty(window, name, { value: undefined }); } catch {}
   }
   const up = window.parent;
-  const report = (message) => up.postMessage({ type: '${SITE_ERROR}', message: String(message).slice(0, ${SITE_ERROR_MAX}) }, '*');
+  // In the desktop view there is nothing above; it reads errors from the console.
+  const report = (message) => up !== window && up.postMessage({ type: '${SITE_ERROR}', message: String(message).slice(0, ${SITE_ERROR_MAX}) }, '*');
   addEventListener('error', (event) => { if (event.message) report(event.message); });
   addEventListener('unhandledrejection', (event) => report(event.reason));
   addEventListener('click', (event) => {
@@ -63,29 +63,13 @@ export const SITE_GUARD = `(() => {
   });
 })();`;
 
-/** Passes the site's error reports up, and nothing else it may send. */
-const RELAY = `addEventListener('message', (event) => {
-  const site = document.querySelector('iframe');
-  if (event.source !== site.contentWindow || event.data?.type !== '${SITE_ERROR}') return;
-  parent.postMessage({ type: '${SITE_ERROR}', message: String(event.data.message).slice(0, ${SITE_ERROR_MAX}) }, '*');
-});`;
-
-const escapeAttribute = (text: string) => text.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
-
-/** The site's page with the guard ahead of everything in it. */
+/** The site's page with the guard ahead of everything in it, for the inner frame. */
 export function guardSiteDocument(siteDocument: string): string {
   return `<!doctype html><script>${SITE_GUARD}</script>${siteDocument}`;
 }
 
-/** The outer frame's document, holding the site in its inner frame. */
-export function sandboxSiteDocument(siteDocument: string): string {
-  return [
-    '<!doctype html><html><head>',
-    `<meta http-equiv="Content-Security-Policy" content="${SITE_POLICY}">`,
-    '<style>html,body,iframe{margin:0;border:0;width:100%;height:100%;display:block;overflow:hidden}</style>',
-    `<script>${RELAY}</script>`,
-    '</head><body>',
-    `<iframe title="Site" sandbox="${SITE_SANDBOX}" referrerpolicy="no-referrer" srcdoc="${escapeAttribute(guardSiteDocument(siteDocument))}"></iframe>`,
-    '</body></html>',
-  ].join('');
+/** The site as an address for the desktop browser's view, which has no frame around it. */
+export function siteViewAddress(siteDocument: string): string {
+  const page = `<!doctype html><meta http-equiv="Content-Security-Policy" content="${SITE_POLICY}"><script>${SITE_GUARD}</script>${siteDocument}`;
+  return `data:text/html;charset=utf-8,${encodeURIComponent(page)}`;
 }

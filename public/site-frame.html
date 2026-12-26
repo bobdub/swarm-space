@@ -1,0 +1,39 @@
+<!doctype html>
+<!--
+  Holds a member's site for SiteFrame (src/components/sites/SiteFrame.tsx), one
+  frame deeper. It is a file because a page made in memory would take on the
+  app's own content policy, which bans the scripts in a site. This page's policy
+  covers the frame inside it, so the site can neither fetch anything nor send
+  itself to another address. The policy must equal SITE_POLICY in
+  src/lib/sites/siteSandbox.ts.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Site</title>
+<style>html, body, iframe { margin: 0; border: 0; width: 100%; height: 100%; display: block; overflow: hidden }</style>
+</head>
+<body>
+<script>
+// Outside a sandbox this page has the app's own origin, and must run nothing.
+if (self.origin === 'null' && parent !== self) {
+  let site = null;
+  addEventListener('message', (event) => {
+    if (event.source === parent && event.data?.type === 'swarm-site-show' && !site) {
+      site = document.createElement('iframe');
+      site.title = 'Site';
+      site.setAttribute('sandbox', 'allow-scripts');
+      site.referrerPolicy = 'no-referrer';
+      site.srcdoc = String(event.data.html);
+      document.body.replaceChildren(site);
+    } else if (site && event.source === site.contentWindow && event.data?.type === 'swarm-site-error') {
+      // The only thing a site can pass up.
+      parent.postMessage({ type: 'swarm-site-error', message: String(event.data.message).slice(0, 500) }, '*');
+    }
+  });
+  parent.postMessage({ type: 'swarm-site-ready' }, '*');
+}
+</script>
+</body>
+</html>

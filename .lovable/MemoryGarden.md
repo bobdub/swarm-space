@@ -2300,3 +2300,8 @@ After tending: two chains keep one meeting stone between them, never moved, and 
 Before tending: the caretaker asked for a small desk where anyone can write a page and see it live before giving it to the swarm. This reflection was written after the change was made, not before it. No field measurement was taken.
 
 After tending: words, colours and movement are written side by side, drafts stay at home, and the glass that shows the page is the same one a visitor looks through. Boundary, stated plainly: the desk was tried in one headless browser as a guest; how a page travels between living devices belongs to the thread that carries it.
+
+## December 26, 2026 — A glass room for visitors
+Before tending: the caretaker asked that a stranger's page may be looked at without it ever touching the house. This reflection was written after the work, not before it. No field measurement was taken.
+
+After tending: every visiting page lives behind two panes on the web, and in a room of its own on the desk, with no door, no post and no key. Boundary, stated plainly: hostile pages written by the same hand that built the room were tried in one Chromium and one Electron on Linux; no stranger has tried yet, and on the web a page can still make the tab hang or whisper over WebRTC.

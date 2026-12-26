@@ -9,7 +9,8 @@ export const OFFLINE_FILES = "offline-files.json";
  * Lists every file of the finished build with its SHA-256, so the desktop app
  * (`desktop/src/offlineCopy.cjs`) can keep a complete, checked copy of the
  * site for when it can't be reached. Downloads are left out: they are not part
- * of the running app.
+ * of the running app. So is site-frame.html: the desktop app shows sites in a
+ * view of its own, and the host may add its badge to a page, which would fail the check.
  */
 export function offlineFilesPlugin(stamp: { release: number; id: string }): Plugin {
   return {
@@ -25,7 +26,7 @@ export function offlineFilesPlugin(stamp: { release: number; id: string }): Plug
           if (!entry.isFile()) continue;
           const full = path.join(entry.parentPath, entry.name);
           const name = path.relative(dir, full).split(path.sep).join("/");
-          if (name === OFFLINE_FILES || name.startsWith("downloads/")) continue;
+          if (name === OFFLINE_FILES || name === "site-frame.html" || name.startsWith("downloads/")) continue;
           files[name] = createHash("sha256").update(readFileSync(full)).digest("hex");
         }
         writeFileSync(path.join(dir, OFFLINE_FILES), JSON.stringify({ ...stamp, files }));

@@ -8,6 +8,7 @@ const { APP_ORIGIN, isAppUrl, toAppUrl, isSystemLink, isAllowed } = require('./a
 const { Connection } = require('./connection.cjs')
 const { SwarmWindow, windowOfPage } = require('./browserWindow.cjs')
 const { appMenu } = require('./menus.cjs')
+const { SiteSandbox } = require('./siteSandbox.cjs')
 const { installScreenPicker } = require('./screenPicker/index.cjs')
 
 const HOME = `${APP_ORIGIN}/`
@@ -21,12 +22,12 @@ if (SMOKE_TEST) app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 's
 app.userAgentFallback = app.userAgentFallback.replace(/ (swarm-browser|SwarmBrowser|Electron)\/\S+/g, '')
 
 /** The window only ever shows SWARM; every other link opens in the person's browser. */
-function guardNavigation(connection) {
+function guardNavigation(connection, sites) {
   const leave = (url) => {
     if (isSystemLink(url)) shell.openExternal(url).catch(() => {})
   }
   app.on('web-contents-created', (_event, contents) => {
-    contents.on('will-attach-webview', (event) => event.preventDefault())
+    if (sites.watch(contents)) return
     contents.setWindowOpenHandler(({ url }) => {
       const page = toAppUrl(url)
       if (page) new SwarmWindow(connection, page)
@@ -80,7 +81,9 @@ async function start() {
     savedDir: path.join(app.getPath('userData'), 'offline-copy')
   })
   guardPermissions(ses)
-  guardNavigation(connection)
+  // Without Chromium's own sandbox a member's site is one browser bug away from the computer.
+  const sites = new SiteSandbox({ refuse: app.commandLine.hasSwitch('no-sandbox') })
+  guardNavigation(connection, sites)
   installScreenPicker(ses, { isAppUrl, windowFor: (contents) => windowOfPage(contents)?.window ?? null })
   const openWindow = () => new SwarmWindow(connection, HOME)
   Menu.setApplicationMenu(appMenu({ current: SwarmWindow.current, openWindow }))
