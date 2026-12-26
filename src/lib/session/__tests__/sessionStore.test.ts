@@ -10,6 +10,9 @@ vi.mock("@/lib/auth", () => ({
   getCurrentUser: mocks.getCurrentUser,
   hasIntentionalSignOut: mocks.hasIntentionalSignOut,
   restoreSessionAttempt: mocks.restoreSessionAttempt,
+  hasChosenGuest: () => false,
+  rememberGuestChoice: () => {},
+  reinforceSession: async () => {},
 }));
 
 import {
