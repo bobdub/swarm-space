@@ -5132,14 +5132,15 @@ export class StandaloneSwarmMesh {
   private chainSyncWork = new Map<string, Promise<void>>();
 
   private handleChainSyncResponse(from: string, msg: Record<string, unknown>): void {
+    const asked = this.chainSyncAsked.get(from);
     const previous = this.chainSyncWork.get(from) ?? Promise.resolve();
     const next = previous.then(() => this.processChainSyncResponse(from, msg)).catch(() => {});
     this.chainSyncWork.set(from, next);
     void next.finally(() => {
       if (this.chainSyncWork.get(from) === next) this.chainSyncWork.delete(from);
-      const asked = this.chainSyncAsked.get(from);
       const last = typeof msg.pages !== 'number' || (typeof msg.page === 'number' && msg.page >= msg.pages - 1);
-      if (!asked || !last || this.chainSyncWork.has(from)) return;
+      // Taking this answer in may have opened a new request, for the whole chain: leave that one be.
+      if (!asked || !last || this.chainSyncWork.has(from) || this.chainSyncAsked.get(from) !== asked) return;
       this.chainSyncAsked.delete(from);
       // Blocks landed while this was on its way: fetch just those.
       if (asked.again) void this.requestChain(from);

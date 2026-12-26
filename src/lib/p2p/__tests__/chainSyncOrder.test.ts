@@ -127,6 +127,9 @@ describe("chain sync", () => {
       mesh.handleChainSyncResponse("b", part(chainOf(6).slice(4), 0, 1));
       await settle();
       expect(asks).toEqual([null, { index: 3, hash: "h3" }, null]);
+      // The whole-chain request stays open: a new block doesn't ask on top of it.
+      await mesh.requestChain("b");
+      expect(asks).toHaveLength(3);
     });
 
     it("sends its chain once per connection however often it is asked", async () => {
