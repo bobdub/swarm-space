@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Swarm Browser</string>
+    <string name="update_webview">Swarm Browser needs a newer version of Android System WebView. Update it (and Chrome) in the Play Store, then open Swarm Browser again.</string>
+    <string name="site_close">Close this site</string>
+    <string name="site_by_member">A member\'s site, in a sandbox</string>
+    <string name="site_refused">This phone can\'t show members\' sites safely yet. Update Android System WebView (and Chrome) in the Play Store, then try again.</string>
+    <string name="file_saved">File saved</string>
+    <string name="file_not_saved">The file could not be saved</string>
+</resources>

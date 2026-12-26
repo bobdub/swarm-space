@@ -5,12 +5,13 @@ import { TopNavigationBar } from "@/components/TopNavigationBar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { version } from "../../desktop/package.json";
+import { version as androidVersion } from "../../mobile/package.json";
 
-/** One fixed release, refreshed by .github/workflows/desktop.yml, so these links never change. */
+/** One fixed release, refreshed by .github/workflows/desktop.yml and android.yml, so these links never change. */
 const RELEASE = "https://github.com/bobdub/swarm-space/releases/download/swarm-browser";
 
 interface Choice {
-  computer: string;
+  device: string;
   file: string;
   steps: ReactNode[];
   note?: string;
@@ -18,7 +19,7 @@ interface Choice {
 
 const CHOICES: Choice[] = [
   {
-    computer: "Windows 10 or 11",
+    device: "Windows 10 or 11",
     file: "Swarm-Browser-Setup.exe",
     steps: [
       "Double-click the downloaded file.",
@@ -27,7 +28,7 @@ const CHOICES: Choice[] = [
     ],
   },
   {
-    computer: "Ubuntu, Debian or Mint",
+    device: "Ubuntu, Debian or Mint",
     file: "Swarm-Browser.deb",
     steps: [
       <>Double-click the downloaded file. If it does not open in your software center, right-click it and choose <strong>Open with</strong>.</>,
@@ -36,7 +37,7 @@ const CHOICES: Choice[] = [
     ],
   },
   {
-    computer: "Other Linux",
+    device: "Other Linux",
     file: "Swarm-Browser.AppImage",
     steps: [
       <>Right-click the downloaded file and choose <strong>Properties</strong>.</>,
@@ -45,7 +46,21 @@ const CHOICES: Choice[] = [
     ],
     note: "On Ubuntu 24.04 or later use the .deb instead: Ubuntu switches off a safety layer for this kind of file.",
   },
+  {
+    device: "Android phone or tablet",
+    file: "Swarm-Browser.apk",
+    steps: [
+      "Open this page on your phone and download the file there.",
+      <>Open the file. Android will ask whether your browser may install apps, because this one is not from the Play Store. Choose <strong>Settings</strong>, allow it, and go back.</>,
+      <>Choose <strong>Install</strong>, then open <strong>Swarm Browser</strong> from your apps.</>,
+    ],
+    note: "Needs Android 9 or later. Removing the app also removes the account stored in it, so keep your Recovery Link or a backup.",
+  },
 ];
+
+/** Someone on a phone should not have to scroll past the computers. */
+const choicesFor = (userAgent: string) =>
+  /Android/.test(userAgent) ? [...CHOICES].sort((a, b) => Number(b.file.endsWith(".apk")) - Number(a.file.endsWith(".apk"))) : CHOICES;
 
 export default function Download() {
   const navigate = useNavigate();
@@ -59,17 +74,17 @@ export default function Download() {
         <header className="space-y-2">
           <h1 className="text-3xl font-bold text-foreground">Get Swarm Browser</h1>
           <p className="text-base text-muted-foreground leading-relaxed">
-            Swarm Space in a window of its own, on your computer. It opens even when the site cannot be reached.
+            Swarm Space as an app of its own, on your computer or Android phone. It opens even when the site cannot be reached.
           </p>
-          <p className="text-sm text-foreground">Version {version}</p>
+          <p className="text-sm text-foreground">Version {version} for computers, {androidVersion} for Android</p>
         </header>
 
-        {CHOICES.map(({ computer, file, steps, note }) => (
+        {choicesFor(navigator.userAgent).map(({ device, file, steps, note }) => (
           <Card key={file} className="p-6 space-y-4 bg-card border-border/40">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="text-xl font-bold text-foreground">{computer}</h2>
+              <h2 className="text-xl font-bold text-foreground">{device}</h2>
               <Button asChild>
-                <a href={`${RELEASE}/${file}`} aria-label={`Download for ${computer}`}>
+                <a href={`${RELEASE}/${file}`} aria-label={`Download for ${device}`}>
                   <DownloadIcon className="w-4 h-4 mr-2" /> Download
                 </a>
               </Button>
@@ -84,10 +99,10 @@ export default function Download() {
         <section className="space-y-3 text-sm text-foreground/80 leading-relaxed">
           <p>
             <strong>Your account:</strong> it lives in each browser separately. To use yours in Swarm Browser, open your
-            Recovery Link there, or restore a backup.
+            Recovery Link there, or restore a backup. On Android, share the link to Swarm Browser.
           </p>
           <p>
-            These files are for 64-bit Intel and AMD computers. On Windows you can also{" "}
+            The computer files are for 64-bit Intel and AMD. On Windows you can also{" "}
             <a className="text-primary underline" href={`${RELEASE}/Swarm-Browser-Portable.exe`}>run it without installing</a>.
             To check a download, compare it with the{" "}
             <a className="text-primary underline" href={`${RELEASE}/SHA256SUMS.txt`}>checksums</a>.

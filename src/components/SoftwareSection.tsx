@@ -3,8 +3,9 @@ import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { version } from "../../desktop/package.json";
+import { version as androidVersion } from "../../mobile/package.json";
 
-/** The landing page's software area: Swarm Browser, the desktop app. */
+/** The landing page's software area: Swarm Browser. */
 export function SoftwareSection() {
   return (
     <section id="software" aria-labelledby="software-title" className="px-6 py-16">
@@ -19,10 +20,10 @@ export function SoftwareSection() {
           <div className="flex-1 space-y-2">
             <h3 className="text-xl font-semibold text-foreground">Swarm Browser</h3>
             <p className="text-sm text-foreground/70 leading-relaxed">
-              Swarm Space as an app on your computer. Find and publish members' sites, and open it even when
+              Swarm Space as an app on your computer or Android phone. Find and publish members' sites, and open it even when
               this site cannot be reached.
             </p>
-            <p className="text-sm text-foreground/60">Version {version}, for Windows and Linux</p>
+            <p className="text-sm text-foreground/60">Version {version} for Windows and Linux, {androidVersion} for Android</p>
           </div>
           <Button asChild size="lg">
             <Link to="/download"><Download className="w-4 h-4 mr-2" /> Get Swarm Browser</Link>

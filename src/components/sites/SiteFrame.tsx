@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { phoneSites } from '@/lib/sites/phoneSites';
 import {
   SITE_ERROR,
   SITE_ERROR_MAX,
@@ -27,7 +29,7 @@ const hasSiteView = () => customElements.get('webview') !== undefined;
 
 /** Runs an untrusted site with no way to the app, its storage, or the network. */
 export function SiteFrame({ document: siteDocument, ...rest }: SiteFrameProps) {
-  const Holder = hasSiteView() ? DesktopView : WebFrame;
+  const Holder = phoneSites() ? PhoneView : hasSiteView() ? DesktopView : WebFrame;
   // A new page gets a new frame: changing a frame's page would add a step to Back.
   return <Holder key={siteDocument} html={siteDocument} {...rest} />;
 }
@@ -92,6 +94,33 @@ function DesktopView({ html, title, className, onError }: HolderProps) {
   }, [report]);
 
   return <webview ref={view} title={title} src={address} className={cn('flex h-full w-full bg-white', className)} />;
+}
+
+/** On Android a site opens in a sandbox with a screen of its own. What it may do there is decided in `SiteActivity.java`. */
+function PhoneView({ html, title, className, onError }: HolderProps) {
+  const report = useReporter(onError);
+  const [state, setState] = useState<'closed' | 'open' | 'failed'>('closed');
+
+  const open = async () => {
+    setState('open');
+    try {
+      const result = await phoneSites()?.open({ title, html: guardSiteDocument(html) });
+      if (Array.isArray(result?.errors)) result.errors.forEach(report);
+      setState('closed');
+    } catch {
+      setState('failed');
+    }
+  };
+
+  return (
+    <div className={cn('flex h-full w-full flex-col items-center justify-center gap-4 bg-background p-6 text-center', className)}>
+      <p className="max-w-sm text-sm text-muted-foreground">
+        A member made this page. It opens in a sandbox, with no access to your account or the internet.
+      </p>
+      <Button type="button" disabled={state === 'open'} onClick={() => void open()}>Open {title}</Button>
+      {state === 'failed' && <p role="alert" className="text-sm text-destructive">This site could not be opened.</p>}
+    </div>
+  );
 }
 
 export default SiteFrame;

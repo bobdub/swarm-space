@@ -1,6 +1,7 @@
-import { fireEvent, render } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SITE_ERROR, SITE_FRAME_READY, SITE_FRAME_SHOW, guardSiteDocument, siteViewAddress } from '@/lib/sites/siteSandbox';
+import { SITE_ERROR, SITE_FRAME_READY, SITE_FRAME_SHOW, SITE_POLICY, guardSiteDocument, siteViewAddress } from '@/lib/sites/siteSandbox';
 import { SiteFrame } from '../SiteFrame';
 
 const frameOf = (container: HTMLElement) => container.querySelector('iframe') as HTMLIFrameElement;
@@ -62,5 +63,29 @@ describe('SiteFrame', () => {
     fireEvent(view, Object.assign(new Event('console-message'), { level: 1, message: 'a log line' }));
     fireEvent(view, Object.assign(new Event('console-message'), { level: 3, message: 'Uncaught Error: boom' }));
     expect(onError).toHaveBeenCalledExactlyOnceWith('Uncaught Error: boom');
+  });
+
+  it('opens the site on its own screen in the Android app, never in the page, and reports what failed there', async () => {
+    const open = vi.fn().mockResolvedValue({ errors: ['broken', 7] });
+    vi.stubGlobal('Capacitor', { Plugins: { SwarmSites: { open } } });
+    try {
+      const onError = vi.fn();
+      const { container, getByRole } = render(<SiteFrame document="<p>hello</p>" title="Garden" onError={onError} />);
+      expect(container.querySelector('iframe, webview')).toBeNull();
+      expect(open).not.toHaveBeenCalled();
+      fireEvent.click(getByRole('button', { name: 'Open Garden' }));
+      expect(open).toHaveBeenCalledExactlyOnceWith({ title: 'Garden', html: guardSiteDocument('<p>hello</p>') });
+      await waitFor(() => expect(getByRole('button')).toBeEnabled());
+      expect(onError).toHaveBeenCalledExactlyOnceWith('broken');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('gives a site in the Android app the same policy', () => {
+    const java = readFileSync('mobile/android/app/src/main/java/network/swarmspace/browser/SiteActivity.java', 'utf8');
+    const written = /POLICY = ([^;]*(?:"[^"]*"[^;"]*)+);/.exec(java)?.[1] ?? '';
+    const policy = [...written.matchAll(/"([^"]*)"/g)].map((part) => part[1]).join('');
+    expect(policy).toBe(`sandbox allow-scripts; ${SITE_POLICY}`);
   });
 });

@@ -1,0 +1,16 @@
+{
+  "appId": "network.swarmspace.browser",
+  "appName": "Swarm Browser",
+  "webDir": "../dist",
+  "server": {
+    "url": "https://swarm-space.lovable.app",
+    "hostname": "swarm-space.lovable.app",
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#0a0a14"
+  },
+  "plugins": {
+    "SystemBars": { "style": "DARK" }
+  }
+}

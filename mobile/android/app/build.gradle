@@ -1,0 +1,61 @@
+import groovy.json.JsonSlurper
+
+apply plugin: 'com.android.application'
+
+// Raise the version in mobile/package.json with every change: Android installs only a higher one as an update.
+def version = new JsonSlurper().parse(file('../../package.json')).version
+def (major, minor, patch) = version.tokenize('.')*.toInteger()
+
+// Without the key (in a pull request from a fork, or on a developer's machine) the release build stays unsigned.
+def signingKey = System.getenv('ANDROID_SIGNING_KEY_FILE')
+
+android {
+    namespace = "network.swarmspace.browser"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "network.swarmspace.browser"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode major * 10000 + minor * 100 + patch
+        versionName version
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+            // The offline copy must hold every file the site lists, so leave out only what is never one.
+            ignoreAssetsPattern = '!.git:!.ds_store:!thumbs.db'
+        }
+    }
+    if (signingKey) {
+        signingConfigs {
+            release {
+                storeFile file(signingKey)
+                storeType 'PKCS12'
+                // The key file itself is the secret; its password adds nothing and is not one.
+                storePassword 'swarm-browser'
+                keyAlias 'swarm-browser'
+                keyPassword 'swarm-browser'
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (signingKey) signingConfig signingConfigs.release
+        }
+    }
+}
+
+dependencies {
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.activity:activity:$androidxActivityVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core:$androidxCoreVersion"
+    implementation "androidx.webkit:webkit:$androidxWebkitVersion"
+    implementation project(':capacitor-android')
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test:rules:1.7.0"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-intents:$androidxEspressoCoreVersion"
+    androidTestImplementation "androidx.test.uiautomator:uiautomator:2.3.0"
+}
+
+apply from: 'capacitor.build.gradle'

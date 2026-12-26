@@ -195,8 +195,9 @@ jobs:
           | Windows, without installing | **Swarm-Browser-Portable.exe** runs as it is |
           | Ubuntu, Debian or Mint | **Swarm-Browser.deb** |
           | Other Linux | **Swarm-Browser.AppImage** runs as it is |
+          | Android 9 or later | **Swarm-Browser.apk** |
 
-          All of them are for 64-bit Intel or AMD computers.
+          The computer files are for 64-bit Intel or AMD.
 
           **Windows:** double-click the file. The app is not code signed, so Windows will warn that it comes from an unknown publisher. Choose **More info**, then **Run anyway**.
 
@@ -204,7 +205,9 @@ jobs:
 
           **Swarm-Browser.AppImage:** right-click the file, choose **Properties**, allow it to run as a program, then double-click it. On Ubuntu 24.04 and later use Swarm-Browser.deb instead: Ubuntu blocks the browser sandbox, a safety layer, for AppImages, so the AppImage runs without it there.
 
-          Your SWARM account lives in each browser separately. To use yours here, open your Recovery Link in Swarm Browser or restore a backup. Uninstalling keeps your data on the computer.
+          Your SWARM account lives in each browser separately. To use yours here, open your Recovery Link in Swarm Browser or restore a backup. Uninstalling keeps your data on a computer, but removes it from an Android phone.
+
+          **Swarm-Browser.apk:** open it on the phone. Android asks whether your browser may install apps, because this one is not from the Play Store. Allow it, then choose **Install**.
 
           SHA256SUMS.txt lets you check that a download is complete and unchanged.
           NOTES
