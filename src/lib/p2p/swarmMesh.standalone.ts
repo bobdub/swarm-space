@@ -3761,9 +3761,11 @@ export class StandaloneSwarmMesh {
       if (!conn?.open || this.provenUserId(peerId) !== userId) return;
       if (ownDevice) {
         this.sendDeletedPrivateProjects();
-        // Taken out by their owner: nothing is kept of those but when.
+        // Taken out by their owner: nothing is kept of those but when. Of those
+        // we left ourselves a copy without us is kept, to tell the owner with.
         const kept = new Set(projects.map((p) => p.id));
         this.tellOwnDevicesLeft([...left].filter((id) => !kept.has(id)));
+        this.tellOwnDevicesLeft([...left].filter((id) => kept.has(id)), true);
       }
       for (const project of projects) {
         if (!isPrivateProjectRecord(project) || typeof project.id !== 'string') continue;
@@ -3860,13 +3862,13 @@ export class StandaloneSwarmMesh {
   }
 
   /** Tell this member's own other devices when they were let out of these projects. */
-  private tellOwnDevicesLeft(projectIds: string[]): void {
+  private tellOwnDevicesLeft(projectIds: string[], byChoice = false): void {
     const selfId = this.getLocalProfile().userId;
     if (!selfId || projectIds.length === 0) return;
     const left = Object.fromEntries(projectIds.map((id) => [id, projectLeftAt(selfId, id)]));
     for (const [peerId, conn] of this.connections) {
       if (this.provenUserId(peerId) !== selfId || !conn.open) continue;
-      try { conn.send(JSON.stringify({ type: 'private-project-deleted', ids: [], left, from: this.peerId })); } catch { /* told on next connect */ }
+      try { conn.send(JSON.stringify({ type: 'private-project-deleted', ids: [], left, byChoice, from: this.peerId })); } catch { /* told on next connect */ }
     }
   }
 
@@ -3913,12 +3915,17 @@ export class StandaloneSwarmMesh {
       noteProjectLeft(selfId, id, at);
       news.left.push(id);
       if (!project) continue;
+      if (msg.byChoice === true) {
+        const updatedAt = new Date(Math.max(at, projectUpdatedAt(project) + 1)).toISOString();
+        await this.writeProjectToDB({ ...project, members: projectMembers(project).filter((m) => m !== selfId), meta: { ...(project.meta as object), updatedAt } });
+        continue;
+      }
       await this.deleteProjectFromDB(id);
       await this.deletePrivateProjectContent(id);
     }
     // On to own devices the sender may not be linked to; what they know already goes no further.
     if (news.deleted) this.sendDeletedPrivateProjects();
-    this.tellOwnDevicesLeft(news.left);
+    this.tellOwnDevicesLeft(news.left, msg.byChoice === true);
   }
 
   /**
