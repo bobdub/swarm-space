@@ -282,6 +282,39 @@ public class AppTest {
         assertEquals("same page", js("window.mark"));
     }
 
+    /** What the page falls back on when no signaling server on the internet answers (desktop/test/nearby.test.cjs has the rest). */
+    @Test
+    public void thePageMeetsANearbyDevice() throws Exception {
+        useCopy();
+        // Another device, as far as this one can tell: a server and a network side of its own.
+        NearbyServer other = new NearbyServer(Address.APP_ORIGIN, (on) -> {}, NearbyNetwork.PORT);
+        try {
+            int port = other.start();
+            assertTrue("the other device listens", port > 0);
+            Object met = run(
+                """
+                const join = (port, id) => new Promise((resolve, reject) => {
+                  const socket = new WebSocket(`ws://127.0.0.1:${port}/peerjs?key=peerjs&id=${id}&token=t`);
+                  socket.onerror = () => reject(new Error(`${id} was refused`));
+                  socket.onmessage = () => resolve(socket);
+                });
+                const here = await join(window.swarmNearbyPort, 'peer-here');
+                const there = await join(%d, 'peer-there');
+                const heard = (socket) => new Promise((resolve) => { socket.onmessage = (event) => resolve(JSON.parse(event.data)); });
+                const offer = heard(there);
+                here.send(JSON.stringify({ type: 'OFFER', dst: 'peer-there', payload: { sdp: 'x' } }));
+                const { type, src, payload } = await offer;
+                here.close();
+                there.close();
+                return `${type} ${src} ${payload.sdp}`;
+                """.formatted(port)
+            );
+            assertEquals("OFFER peer-here x", met);
+        } finally {
+            other.stop();
+        }
+    }
+
     /** The same cases as in desktop/test/app.test.cjs. */
     @Test
     public void theAddressBarTellsSitesAppPagesAndTheWebApart() {
