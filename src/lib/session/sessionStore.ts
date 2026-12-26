@@ -15,9 +15,12 @@
 
 import { networkScoped } from "@/lib/blockchain/network";
 import {
+  discardGuest,
   getCurrentUser,
   hasChosenGuest,
   hasIntentionalSignOut,
+  listRealAccounts,
+  reclaimSessionEntry,
   reinforceSession,
   rememberGuestChoice,
   restoreSessionAttempt,
@@ -40,7 +43,7 @@ export interface SessionSnapshot {
 type Listener = (snapshot: SessionSnapshot) => void;
 
 const CHANNEL_NAME = "swarm-session";
-const MAX_RETRIES = 5;
+const retryDelay = (attempt: number) => Math.min(8000, 750 * 2 ** attempt);
 
 let snapshot: SessionSnapshot = {
   status: "unknown",
@@ -55,6 +58,8 @@ let retries = 0;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let channel: BroadcastChannel | null = null;
 let wired = false;
+/** Another tab cleared this site's storage, as deleting an account does: nothing here may be written back. */
+let cleared = false;
 
 function emit(next: SessionSnapshot): void {
   snapshot = next;
@@ -68,6 +73,7 @@ function emit(next: SessionSnapshot): void {
 }
 
 function setSignedIn(user: UserMeta): void {
+  if (!isGuestUser(user)) discardGuest();
   // A guest doesn't answer the question which account is theirs; a member does.
   const choices = isGuestUser(user) ? snapshot.choices : null;
   emit({ status: "signed-in", user, storageUnavailable: false, choices });
@@ -92,29 +98,32 @@ function getChannel(): BroadcastChannel | null {
   return channel;
 }
 
+/**
+ * True when a guest was written over the member who is signed in here, and
+ * was thrown out again. Not after a sign-out or an account deletion elsewhere.
+ */
+function keptMember(): boolean {
+  const member = snapshot.user;
+  if (!member || isGuestUser(member) || !isGuestUser(getCurrentUser())) return false;
+  if (hasIntentionalSignOut() || cleared) return false;
+  reclaimSessionEntry(member);
+  return true;
+}
+
 /** Re-read localStorage and publish whatever it says. */
 function syncFromStorage(): void {
+  if (keptMember()) return;
   const user = getCurrentUser();
-  if (user) {
-    // Never let a stray guest write from another tab replace an active member session.
-    if (
-      isGuestUser(user) &&
-      snapshot.status === "signed-in" &&
-      snapshot.user &&
-      !isGuestUser(snapshot.user) &&
-      !hasIntentionalSignOut()
-    ) {
-      return;
-    }
+  if (user && (!isGuestUser(user) || user.id === snapshot.user?.id)) {
     setSignedIn(user);
     return;
   }
-  if (hasIntentionalSignOut()) {
+  if (!user && hasIntentionalSignOut()) {
     setSignedOut();
     return;
   }
-  // Session entry vanished without an explicit sign-out — try to recover
-  // rather than declaring the user signed out.
+  // The entry vanished without an explicit sign-out, or another tab wrote a
+  // guest: ask storage rather than believing either.
   restorePromise = null;
   retries = 0;
   setUnknown(false);
@@ -122,8 +131,9 @@ function syncFromStorage(): void {
 }
 
 function scheduleRetry(): void {
-  if (retryTimer || retries >= MAX_RETRIES) return;
-  const delay = Math.min(8000, 750 * 2 ** retries);
+  // Without end: giving up would mean calling somebody signed out, or a guest, unasked.
+  if (retryTimer) return;
+  const delay = retryDelay(retries);
   retries += 1;
   retryTimer = setTimeout(() => {
     retryTimer = null;
@@ -137,8 +147,10 @@ function wireGlobalListeners(): void {
   wired = true;
 
   window.addEventListener("user-login", () => {
+    if (keptMember()) return;
     const user = getCurrentUser();
     if (user) {
+      cleared = false;
       setSignedIn(user);
       getChannel()?.postMessage({ type: "signed-in", userId: user.id });
     }
@@ -150,6 +162,7 @@ function wireGlobalListeners(): void {
   });
 
   window.addEventListener("storage", (e) => {
+    if (e.key === null) cleared = true;
     if (e.key === networkScoped("me") || e.key === networkScoped("session-signed-out")) syncFromStorage();
   });
 
@@ -181,10 +194,10 @@ export function ensureSessionRestore(): Promise<SessionSnapshot> {
   if (restorePromise) return restorePromise;
 
   // Fast path — the quick session entry is intact.
-  // A guest entry only counts when the person meant it: otherwise it may be
-  // standing in front of a member's account, so storage is asked first.
+  // A guest entry may be standing in front of a member's account, so storage
+  // is always asked before one is believed.
   const current = getCurrentUser();
-  if (current && (!isGuestUser(current) || hasIntentionalSignOut() || hasChosenGuest())) {
+  if (current && !isGuestUser(current)) {
     setSignedIn(current);
     restorePromise = Promise.resolve(snapshot);
     void reinforceSession();
@@ -192,7 +205,7 @@ export function ensureSessionRestore(): Promise<SessionSnapshot> {
   }
 
   // The user signed out on purpose; never silently restore them.
-  if (hasIntentionalSignOut()) {
+  if (hasIntentionalSignOut() && !current) {
     setSignedOut();
     restorePromise = Promise.resolve(snapshot);
     return restorePromise;
@@ -216,7 +229,7 @@ export function ensureSessionRestore(): Promise<SessionSnapshot> {
         setSignedIn(result.user);
         return snapshot;
       }
-      if (current) {
+      if (current && (!isGuestUser(current) || result.status === "none")) {
         setSignedIn(current);
         return snapshot;
       }
@@ -224,7 +237,7 @@ export function ensureSessionRestore(): Promise<SessionSnapshot> {
         setSignedOut();
       } else {
         // 'unavailable' — storage could not be read. Stay `unknown` so the UI
-        // shows "restoring", and try again shortly.
+        // shows "restoring", and try again shortly. A guest waits here too.
         setUnknown(true);
         scheduleRetry();
       }
@@ -239,30 +252,58 @@ export function ensureSessionRestore(): Promise<SessionSnapshot> {
   return restorePromise;
 }
 
-/** The person was offered their accounts and would rather be a guest. */
+/** The person was offered accounts of the original chain and would rather be a guest on this one. */
 export function continueAsGuest(): void {
   rememberGuestChoice();
   emit({ ...snapshot, choices: null });
 }
 
-/**
- * Whether a guest identity may be made now. Waits for the session to resolve
- * and for the person to pick when there are accounts to pick from, so no page
- * can put a guest in a member's place by asking early.
- */
-export function guestMayEnter(): Promise<boolean> {
-  if (hasIntentionalSignOut()) return Promise.resolve(true);
+/** The person closed the question without picking. They stay signed out, never a guest. */
+export function dismissChoices(): void {
+  emit({ ...snapshot, choices: null });
+}
+
+/** The first resolved snapshot that `accept` agrees to. */
+function sessionWhen(accept: (snapshot: SessionSnapshot) => boolean): Promise<SessionSnapshot> {
   return new Promise((resolve) => {
     let stop = () => {};
     let done = false;
-    stop = subscribeSession(({ status, user, choices }) => {
-      if (done || status === "unknown" || (!user && choices)) return;
+    stop = subscribeSession((next) => {
+      if (done || next.status === "unknown" || !accept(next)) return;
       done = true;
       stop();
-      resolve(!user);
+      resolve(next);
     });
     if (done) stop();
   });
+}
+
+async function realAccountsWhenReadable(): Promise<UserMeta[]> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await listRealAccounts();
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, retryDelay(attempt)));
+    }
+  }
+}
+
+/**
+ * Whether a guest identity may be made now: only when this chain has no real
+ * account, signed in or not. Waits for storage however long it is busy. When
+ * there is an account, the person is asked to continue with it instead.
+ */
+export async function guestMayEnter(): Promise<boolean> {
+  const { user, choices } = await sessionWhen(() => true);
+  if (user) return false;
+  if (!choices) {
+    const accounts = await realAccountsWhenReadable();
+    if (getCurrentUser()) return false;
+    if (accounts.length === 0) return true;
+    emit({ ...snapshot, choices: accounts.map((account) => ({ user: account, original: false })) });
+  }
+  const answered = await sessionWhen((next) => !!next.user || !next.choices);
+  return !answered.user && hasChosenGuest();
 }
 
 export function getSessionSnapshot(): SessionSnapshot {
@@ -288,6 +329,7 @@ export function __resetSessionStoreForTests(): void {
   snapshot = { status: "unknown", user: null, storageUnavailable: false, choices: null };
   restorePromise = null;
   retries = 0;
+  cleared = false;
   if (retryTimer) {
     clearTimeout(retryTimer);
     retryTimer = null;

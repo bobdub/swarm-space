@@ -11,8 +11,16 @@ const account = (id: string) => ({
 });
 const guest = { ...account('visitor'), _guest: true };
 
+/** What the page now loaded listens to, so that the next load can end it. */
+let listening: Parameters<typeof window.removeEventListener>[] = [];
+function unload() {
+  for (const args of listening) window.removeEventListener(...args);
+  listening = [];
+}
+
 /** One page load of a build for `chainId`: memory is gone, storage stays. */
 async function load(chainId: string) {
+  unload();
   vi.resetModules();
   vi.stubEnv('VITE_CHAIN_ID', chainId);
   const [auth, session, guestMode, records, store, enter] = await Promise.all([
@@ -35,10 +43,15 @@ const choiceIds = (app: App) => app.getSessionSnapshot().choices?.map((c) => c.u
 
 beforeEach(() => {
   localStorage.clear(); sessionStorage.clear();
+  const listen = window.addEventListener.bind(window);
+  vi.spyOn(window, 'addEventListener').mockImplementation((...args: Parameters<typeof listen>) => {
+    listening.push(args);
+    listen(...args);
+  });
   vi.stubGlobal('indexedDB', new IDBFactory());
   vi.stubGlobal('BroadcastChannel', undefined);
 });
-afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.resetModules(); });
+afterEach(() => { unload(); vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.resetModules(); });
 
 describe.each([['SWARM', 'me'], ['', 'me@DEV']])('a session on chain "%s"', (chain, key) => {
   it('stays signed in through a reload, and through losing the quick entry', async () => {
@@ -63,9 +76,14 @@ describe.each([['SWARM', 'me'], ['', 'me@DEV']])('a session on chain "%s"', (cha
 
     app = await load(chain);
     expect(await app.ensureSessionRestore()).toMatchObject({ status: 'signed-out', user: null, choices: null });
-    expect((await app.ensureGuestIdentity())?._guest).toBe(true);
-    app = await load(chain);
-    expect((await app.ensureSessionRestore()).user).toMatchObject({ _guest: true });
+
+    // Even then a guest may not enter: the account is offered instead.
+    const entering = app.ensureGuestIdentity();
+    await vi.waitFor(() => expect(choiceIds(app)).toEqual(['mike']));
+    app.dismissChoices();
+    expect(await entering).toBeNull();
+    expect(app.getSessionSnapshot()).toMatchObject({ status: 'signed-out', user: null, choices: null });
+    expect(app.hasIntentionalSignOut()).toBe(true);
   });
 
   it('asks which account to use when several exist and the marker is gone', async () => {
@@ -98,24 +116,98 @@ describe.each([['SWARM', 'me'], ['', 'me@DEV']])('a session on chain "%s"', (cha
     expect((await app.ensureSessionRestore()).user?.id).toBe('mike');
   });
 
-  it('makes no guest until the person has picked', async () => {
+  it('makes no guest while accounts exist, whatever the person answers', async () => {
     let app = await load(chain);
     await save(app, 'mike', 'anna');
     app = await load(chain);
-    let settled = false;
-    const entering = app.ensureGuestIdentity().then((made) => { settled = true; return made; });
+    const entering = app.ensureGuestIdentity();
     await vi.waitFor(() => expect(choiceIds(app)).toHaveLength(2));
     await settle(20);
-    expect(settled).toBe(false);
     expect(localStorage.getItem(key)).toBeNull();
+    app.dismissChoices();
+    expect(await entering).toBeNull();
 
-    app.continueAsGuest();
-    expect((await entering)?._guest).toBe(true);
-    // The choice holds on the next visit, and ends when a member signs in.
-    app = await load(chain);
-    expect(await app.ensureSessionRestore()).toMatchObject({ user: { _guest: true }, choices: null });
-    await app.restoreLocalAccount('mike');
+    // Asking again asks the person again, and picking an account answers it.
+    const again = app.ensureGuestIdentity();
+    await vi.waitFor(() => expect(choiceIds(app)).toHaveLength(2));
+    await app.enterAccount({ user: account('mike'), original: false });
+    expect(await again).toBeNull();
+    expect(app.getCurrentUser()?.id).toBe('mike');
+  });
+
+  /** Everything a guest leaves behind, in this tab and in shared storage. */
+  const leftovers = (entry: object) => {
+    localStorage.setItem(key, JSON.stringify(entry));
+    localStorage.setItem(key.replace('me', 'session-guest-chosen'), '1');
+    sessionStorage.setItem('preview:guest-active', '1');
+    sessionStorage.setItem(`${key}:guestKeys`, '{}');
+  };
+  const expectNoGuest = (app: App) => {
+    expect(app.isGuestActive()).toBe(false);
+    expect(sessionStorage.getItem(`${key}:guestKeys`)).toBeNull();
     expect(app.hasChosenGuest()).toBe(false);
+    expect(localStorage.getItem(key) ?? '').not.toContain('_guest');
+  };
+
+  it('wipes guest leftovers on an ordinary load with a member signed in', async () => {
+    leftovers(account('mike'));
+    const app = await load(chain);
+    expect((await app.ensureSessionRestore()).user?.id).toBe('mike');
+    expectNoGuest(app);
+  });
+
+  it('discards a guest at load whenever an account is saved, chosen or signed out', async () => {
+    let app = await load(chain);
+    await save(app, 'mike');
+    leftovers(guest);
+    app = await load(chain);
+    expect((await app.ensureSessionRestore()).user?.id).toBe('mike');
+    expectNoGuest(app);
+
+    app.logoutUser();
+    leftovers(guest);
+    app = await load(chain);
+    expect(await app.ensureSessionRestore()).toMatchObject({ status: 'signed-out', user: null });
+    expectNoGuest(app);
+  });
+
+  it('puts the member back when a login event or another tab writes a guest over them', async () => {
+    let app = await load(chain);
+    await save(app, 'mike');
+    await app.restoreLocalAccount('mike');
+    app = await load(chain);
+    await app.ensureSessionRestore();
+    for (const event of [new Event('user-login'), new StorageEvent('storage', { key })]) {
+      leftovers(guest);
+      window.dispatchEvent(event);
+      expect(app.getSessionSnapshot().user?.id).toBe('mike');
+      expect(app.getCurrentUser()?.id).toBe('mike');
+      expectNoGuest(app);
+    }
+  });
+
+  it('does not write a deleted account back over a guest', async () => {
+    let app = await load(chain);
+    await save(app, 'mike');
+    await app.restoreLocalAccount('mike');
+    app = await load(chain);
+    await app.ensureSessionRestore();
+    // Another tab deletes the account, then opens as a guest.
+    await app.remove('users', 'mike');
+    localStorage.clear();
+    window.dispatchEvent(new StorageEvent('storage', { key: null }));
+    localStorage.setItem(key, JSON.stringify(guest));
+    window.dispatchEvent(new StorageEvent('storage', { key }));
+    await vi.waitFor(() => expect(app.getSessionSnapshot().user).toMatchObject({ _guest: true }));
+  });
+
+  it('still lets a visitor without an account be a guest, across reloads', async () => {
+    let app = await load(chain);
+    const made = await app.ensureGuestIdentity();
+    expect(made?._guest).toBe(true);
+    app = await load(chain);
+    expect((await app.ensureSessionRestore()).user?.id).toBe(made!.id);
+    expect((await app.ensureGuestIdentity())?.id).toBe(made!.id);
   });
 
   it('does not sign somebody back in who signs out during the restore', async () => {
@@ -218,6 +310,17 @@ describe('an account in the original storage, seen from another chain', () => {
     expect(choiceIds(app)).toEqual(['mike']);
     window.dispatchEvent(new Event('user-login')); // a new guest name must not close the question
     expect(choiceIds(app)).toEqual(['mike']);
+  });
+
+  it('may be declined for a guest session on this chain, which has no account of its own', async () => {
+    await original('mike');
+    let app = await load('');
+    const entering = app.ensureGuestIdentity();
+    await vi.waitFor(() => expect(choiceIds(app)).toEqual(['mike']));
+    app.continueAsGuest();
+    expect((await entering)?._guest).toBe(true);
+    app = await load('');
+    expect(await app.ensureSessionRestore()).toMatchObject({ user: { _guest: true }, choices: null });
   });
 
   it('never replaces an account this chain already has', async () => {

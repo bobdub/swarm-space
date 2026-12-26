@@ -9,7 +9,7 @@ An account lives in the browser that made it. This page says how the app finds i
 | `me` | localStorage | Quick entry, read at once on load |
 | `users`, `meta:lastActiveUserId` | the chain's database | Durable record, used when the quick entry is lost |
 | `session-signed-out` | localStorage | The person signed out on purpose |
-| `session-guest-chosen` | localStorage | The person was offered their accounts and chose to be a guest |
+| `session-guest-chosen` | localStorage | The person was offered an account of the original chain and chose to be a guest on this one |
 
 All of them are named with `networkScoped`, so each chain has its own. Only `activateSession` and `logoutUser` in `src/lib/auth.ts` write them, plus guest mode for a guest's own entry. On load, `reinforceSession` puts back a durable record or marker that has gone missing.
 
@@ -19,9 +19,15 @@ All of them are named with `networkScoped`, so each chain has its own. Only `act
 2. Somebody who signed out on purpose stays signed out.
 3. Otherwise the database is asked. One account, or the last active one, is signed in again, even if a guest entry stands in its place.
 4. Several accounts and no marker: `AccountChoiceDialog` asks which one. The session store holds them in `choices`.
-5. Storage that can't be read is "not known yet", never "signed out".
+5. Storage that can't be read is "not known yet", never "signed out" and never a guest. The app keeps trying.
 
-`ensureGuestIdentity` waits for all of this (`guestMayEnter`), so no page can make a guest over a member by asking early.
+## Guests
+
+A guest and a real account never share a chain's storage. An account that a merge retired doesn't count as real.
+
+- Whenever a real account is found (load, restore, sign-in, sign-up), `discardGuest` removes the guest entry, tab flag, keys and saved choice.
+- `ensureGuestIdentity` waits for the steps above and then for the database (`guestMayEnter`). With an account there, signed out or not, no guest is made: the dialog asks the person to continue with it. "Not now" leaves them signed out.
+- A guest written over a signed-in member, by a `user-login` event or another tab, is thrown out and the member's entry put back (`keptMember`). A sign-out or an account deletion in another tab is still respected.
 
 ## Previews and other deployments
 
