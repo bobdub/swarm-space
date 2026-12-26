@@ -109,6 +109,30 @@ jobs:
           if (Test-Path (Join-Path $app 'Swarm Browser.exe')) { throw 'The app was not uninstalled' }
           if (-not (Test-Path (Join-Path $data 'keep-me.txt'))) { throw 'Uninstalling deleted user data' }
 
+      # As a person does it: press the installer's button, and SWARM must open.
+      - name: Install by hand (Windows)
+        if: runner.os == 'Windows'
+        working-directory: desktop
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          Add-Type -Namespace Win -Name Api -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, uint message, IntPtr button, IntPtr from);'
+          $installer = Start-Process -FilePath (Resolve-Path 'dist/Swarm-Browser-Setup.exe') -PassThru
+          for ($i = 0; $i -lt 60 -and $installer.MainWindowHandle -eq 0; $i++) { Start-Sleep 1; $installer.Refresh() }
+          if ($installer.MainWindowHandle -eq 0) { throw 'The installer showed no window' }
+          Start-Sleep 2
+          # A click (WM_COMMAND) on button 1, which is Install.
+          [Win.Api]::PostMessage($installer.MainWindowHandle, 0x111, 1, 0) | Out-Null
+          if (-not $installer.WaitForExit(120000)) { throw 'The installer did not close by itself' }
+          $app = $null
+          for ($i = 0; $i -lt 60 -and -not $app; $i++) {
+            Start-Sleep 1
+            $app = Get-Process 'Swarm Browser' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 }
+          }
+          if (-not $app) { throw 'Swarm Browser did not open after installing' }
+          Write-Host "Opened: $($app.MainWindowTitle)"
+          Get-Process 'Swarm Browser' | Stop-Process -Force
+
       # Installed from the deb, not run from dist: Ubuntu 24.04 lets Chromium
       # start its sandbox only through the AppArmor profile the deb installs.
       - name: Install and start the deb (Linux)

@@ -94,6 +94,7 @@ class SwarmWindow {
       reload: () => this.reload(),
       stop: () => page.stop(),
       home: () => this.open('/'),
+      sites: () => this.sites(),
       page: () => page.focus()
     }
     // contents.ipc hears only this window's toolbar.
@@ -146,6 +147,12 @@ class SwarmWindow {
     this.page.executeJavaScript(
       `!dispatchEvent(new CustomEvent('swarm:open', { cancelable: true, detail: ${JSON.stringify(appPath)} }))`
     ).then((taken) => taken || load(), load)
+  }
+
+  /** The page where members' sites are found and new ones begun. */
+  sites() {
+    this.open('/sites')
+    this.page.focus()
   }
 
   reload() {

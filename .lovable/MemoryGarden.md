@@ -2324,3 +2324,8 @@ After tending: every visiting page lives behind two panes on the web, and in a r
 Before tending: the caretaker saw half past midnight on the ship's clock and yesterday's list still under it. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: the day aboard now turns at the village's midnight, and an hour of sleep begun before it is not lost. Boundary, stated plainly: this was checked by tests, not by a night spent aboard.
+
+## December 26, 2026 — The door that opens itself
+Before tending: the caretaker put the browser on a real desk for the first time, and had to go looking for it afterwards. This reflection was written after the work, not before it. No field measurement was taken.
+
+After tending: when the house is built its door now opens by itself, and beside the way home stands a plus, where pages are found and begun. Boundary, stated plainly: the plus was pressed on one Linux machine; the opening door is tried by the workshop's robots on Windows, not yet by a person.
