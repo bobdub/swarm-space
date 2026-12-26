@@ -92,6 +92,7 @@ const Meeting = lazy(() => import("./pages/Meeting"));
 const OldMeetingLink = lazy(() => import("./pages/Meeting").then((m) => ({ default: m.OldMeetingLink })));
 const Roleplay = lazy(() => import("./pages/Roleplay"));
 const Remix = lazy(() => import("./pages/Remix"));
+const SiteEditor = lazy(() => import("./pages/SiteEditor"));
 
 // Preload of the Brain chunk once auth resolves with a logged-in
 // user. Removes the visible "Suspense fallback → wrong page" flash some
@@ -210,6 +211,9 @@ function AppContent() {
             <Route path="/chat/*" element={<OldMeetingLink />} />
             {/* Roleplay — public: guests play under their character's name */}
             <Route path="/roleplay" element={<Roleplay />} />
+            {/* Site editor — public: anyone can write and preview, publishing needs an account */}
+            <Route path="/sites/edit" element={<SiteEditor />} />
+            <Route path="/sites/edit/:address" element={<SiteEditor />} />
             {/* Brain dev preview — public, no auth gate. Used to QA scaffoldings. */}
             <Route path="/brain-dev" element={<BrainDev />} />
 

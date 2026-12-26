@@ -1,0 +1,173 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { SiteContent } from '@/lib/sites/siteDocument';
+import type { SiteDraft } from '@/lib/sites/siteDrafts';
+import type { SwarmSite } from '@/lib/sites/siteStore';
+import { SiteWorkspace } from '../SiteWorkspace';
+
+const fake = vi.hoisted(() => ({
+  drafts: new Map<string, unknown>(),
+  sites: [] as unknown[],
+  listeners: new Set<() => void>(),
+  publish: vi.fn(),
+  remove: vi.fn(),
+}));
+vi.mock('@/components/sites/SiteFrame', () => ({
+  SiteFrame: ({ document }: { document: string }) => <div data-testid="frame">{document}</div>,
+}));
+vi.mock('@/lib/sites/siteDrafts', () => ({
+  listDrafts: async () => [...fake.drafts.values()],
+  saveDraft: async (_owner: string, draft: SiteDraft) => { fake.drafts.set(draft.id, draft); },
+  deleteDraft: async (_owner: string, id: string) => { fake.drafts.delete(id); },
+}));
+vi.mock('@/lib/sites/siteStore', () => ({
+  listMySites: async () => fake.sites,
+  publishSite: fake.publish,
+  removeSite: fake.remove,
+  subscribeSites: (cb: () => void) => { fake.listeners.add(cb); return () => fake.listeners.delete(cb); },
+}));
+
+const content: SiteContent = { title: 'Cats', html: '<p>v1</p>', css: '', js: '' };
+const siteAt = (version: number, html = `<p>v${version}</p>`) => ({
+  name: 'cats', address: 'cats~abc', authorId: 'abc', version, updatedAt: version, content: { ...content, html },
+}) as SwarmSite;
+const draftOf = (parts: Partial<SiteDraft> = {}): SiteDraft => ({
+  id: 'd1', name: 'cats', content, updatedAt: 1, changed: false, published: { address: 'cats~abc', version: 1 }, ...parts,
+});
+const announce = (sites: SwarmSite[]) => act(async () => { fake.sites = sites; fake.listeners.forEach((cb) => cb()); });
+const open = (props: { member?: boolean; address?: string } = {}) =>
+  render(<MemoryRouter><SiteWorkspace account="ann" member={props.member ?? true} address={props.address} /></MemoryRouter>);
+const field = (label: string) => screen.getByRole('textbox', { name: label }) as HTMLInputElement;
+const type = (label: string, value: string) => fireEvent.change(field(label), { target: { value } });
+const html = () => field('HTML').value;
+
+beforeEach(() => {
+  fake.drafts.clear();
+  fake.sites = [];
+  fake.listeners.clear();
+  fake.publish.mockReset();
+  fake.remove.mockReset();
+  localStorage.clear();
+});
+afterEach(cleanup);
+
+it('publishes a new site at the address made from its title', async () => {
+  fake.publish.mockResolvedValue({ ok: true, site: siteAt(1) });
+  open();
+  await screen.findByRole('textbox', { name: 'Title' });
+  type('Title', 'Cats');
+  type('HTML', '<p>v1</p>');
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+  await screen.findByRole('button', { name: 'Published' });
+  expect(fake.publish).toHaveBeenCalledWith({ address: 'cats', content });
+  expect(field('Address').value).toBe('cats~abc');
+  await waitFor(() => expect([...fake.drafts.values()]).toMatchObject([{ changed: false, published: { address: 'cats~abc', version: 1 } }]));
+});
+
+it("keeps the author's own address when the title changes later", async () => {
+  open();
+  await screen.findByRole('textbox', { name: 'Title' });
+  type('Title', 'Cats');
+  type('Address', 'meow');
+  type('Title', 'Cats and dogs');
+  expect(field('Address').value).toBe('meow');
+});
+
+it('says what is wrong and publishes nothing until it is fixed', async () => {
+  open();
+  await screen.findByRole('textbox', { name: 'Title' });
+  type('HTML', '<p>v1</p>');
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+  expect((await screen.findByRole('alert')).textContent).toMatch(/title/);
+  type('Title', 'Cats');
+  type('Address', 'my cats');
+  fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
+  expect((await screen.findByRole('alert')).textContent).toMatch(/hyphens/);
+  expect(fake.publish).not.toHaveBeenCalled();
+});
+
+it('keeps the draft and shows the reason when the address is taken', async () => {
+  fake.publish.mockResolvedValue({ ok: false, reason: 'taken', message: 'Someone else uses that address.' });
+  fake.drafts.set('d1', draftOf({ published: undefined }));
+  open();
+  fireEvent.click(await screen.findByRole('button', { name: 'Publish' }));
+  await screen.findByText('Someone else uses that address.');
+  expect(html()).toBe('<p>v1</p>');
+  expect(screen.getByRole('button', { name: 'Publish' })).toBeTruthy();
+});
+
+it('does not lose what was typed while publishing', async () => {
+  let finish: (result: unknown) => void = () => undefined;
+  fake.publish.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+  fake.drafts.set('d1', draftOf({ published: undefined }));
+  open();
+  fireEvent.click(await screen.findByRole('button', { name: 'Publish' }));
+  type('HTML', '<p>more</p>');
+  await act(async () => finish({ ok: true, site: siteAt(1) }));
+  expect(html()).toBe('<p>more</p>');
+  expect(screen.getByRole('button', { name: 'Publish changes' })).toBeTruthy();
+});
+
+it('opens a published site that has no draft on this device', async () => {
+  fake.sites = [siteAt(3)];
+  open({ address: 'cats~abc' });
+  await screen.findByRole('button', { name: 'Published' });
+  expect(html()).toBe('<p>v3</p>');
+});
+
+it("says so when the address isn't one of the author's sites", async () => {
+  open({ address: 'dogs~xyz' });
+  await screen.findByText(/isn't one of your published sites/);
+});
+
+it('takes a newer version from another device, but never over unpublished changes', async () => {
+  fake.sites = [siteAt(1)];
+  fake.drafts.set('d1', draftOf());
+  open();
+  await screen.findByRole('button', { name: 'Published' });
+  await announce([siteAt(2)]);
+  await waitFor(() => expect(html()).toBe('<p>v2</p>'));
+
+  type('HTML', '<p>mine</p>');
+  await announce([siteAt(3)]);
+  await screen.findByText(/newer version from another device/);
+  expect(html()).toBe('<p>mine</p>');
+  fireEvent.click(screen.getByRole('button', { name: 'Use the newer version' }));
+  expect(html()).toBe('<p>v3</p>');
+});
+
+it('keeps the page as a draft after taking the site down', async () => {
+  fake.remove.mockResolvedValue({ ok: true });
+  fake.sites = [siteAt(1)];
+  fake.drafts.set('d1', draftOf());
+  open();
+  fireEvent.click(await screen.findByRole('button', { name: 'Take down' }));
+  expect(fake.remove).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Take down' }));
+  await screen.findByRole('button', { name: 'Publish' });
+  expect(fake.remove).toHaveBeenCalledWith('cats~abc');
+  expect(html()).toBe('<p>v1</p>');
+});
+
+it('lets a guest write and preview, and asks for an account to publish', async () => {
+  open({ member: false });
+  await screen.findByRole('textbox', { name: 'Title' });
+  type('HTML', '<p>hello</p>');
+  await waitFor(() => expect(screen.getByTestId('frame').textContent).toContain('<p>hello</p>'), { timeout: 2000 });
+  const link = screen.getByRole('link', { name: 'Create an account to publish' });
+  const redirect = new URL(link.getAttribute('href')!, 'http://x').searchParams.get('redirect');
+  expect(redirect).toMatch(/^\/sites\/edit\?draft=.+/);
+  expect(screen.queryByRole('button', { name: 'Publish' })).toBeNull();
+});
+
+it('starts paused when this page hung the preview last time', async () => {
+  fake.drafts.set('d1', draftOf({ published: undefined }));
+  localStorage.setItem('swarm-site-preview-starting', 'd1');
+  open();
+  await screen.findByText(/stopped responding last time/);
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  expect(screen.queryByTestId('frame')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Go live' }));
+  await screen.findByTestId('frame');
+});

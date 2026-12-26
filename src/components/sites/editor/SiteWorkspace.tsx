@@ -1,0 +1,380 @@
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Copy, Loader2, Plus, Trash2, Upload } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { toast } from 'sonner';
+import { SitePreview } from '@/components/sites/editor/SitePreview';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Textarea } from '@/components/ui/textarea';
+import { useSiteDrafts } from '@/hooks/useSiteDrafts';
+import { guestSignupHref } from '@/lib/preview/guestAccess';
+import {
+  SITE_MAX_BYTES, SITE_TITLE_MAX, loadsFromInternet, normalizeSiteAddress, siteAddressProblem, siteBytes,
+  siteContentProblem, suggestSiteAddress, type SiteContent,
+} from '@/lib/sites/siteDocument';
+import type { SiteDraft } from '@/lib/sites/siteDrafts';
+import { listMySites, publishSite, removeSite, subscribeSites, type SwarmSite } from '@/lib/sites/siteStore';
+import { cn } from '@/lib/utils';
+
+const PARTS = [
+  { part: 'html', label: 'HTML', hint: 'Write HTML, or paste a whole page here' },
+  { part: 'css', label: 'CSS', hint: 'h1 { color: rebeccapurple; }' },
+  { part: 'js', label: 'JavaScript', hint: "document.querySelector('h1').onclick = () => { … }" },
+] as const;
+
+const EXAMPLE: SiteContent = {
+  title: 'My first site',
+  html: '<main>\n  <h1>Hello, swarm!</h1>\n  <p>This page is shared by the people who visit it.</p>\n  <button>Say hi</button>\n</main>',
+  css: 'body {\n  margin: 0;\n  min-height: 100vh;\n  display: grid;\n  place-items: center;\n  font-family: system-ui, sans-serif;\n  color: #fff;\n  background: linear-gradient(135deg, #3b1d8f, #0b7285);\n}\n\nmain {\n  text-align: center;\n  padding: 2rem;\n}\n\nbutton {\n  padding: 0.7rem 1.4rem;\n  border: 0;\n  border-radius: 999px;\n  font: inherit;\n  cursor: pointer;\n}',
+  js: "let count = 0;\nconst button = document.querySelector('button');\nbutton.onclick = () => {\n  count += 1;\n  button.textContent = `Hi! (${count})`;\n};",
+};
+
+const blankDraft = (): SiteDraft => ({
+  id: crypto.randomUUID(), name: '', content: { title: '', html: '', css: '', js: '' }, updatedAt: Date.now(), changed: false,
+});
+
+const draftOf = (site: SwarmSite): SiteDraft => ({
+  id: crypto.randomUUID(),
+  name: site.name,
+  content: site.content,
+  updatedAt: Date.now(),
+  published: { address: site.address, version: site.version },
+  changed: false,
+});
+
+const isEmpty = ({ content }: SiteDraft) => !Object.values(content).some((part) => part.trim());
+const sameContent = (a: SiteContent, b: SiteContent) =>
+  a.title === b.title && a.html === b.html && a.css === b.css && a.js === b.js;
+
+interface SiteWorkspaceProps {
+  account: string;
+  /** Signed in with an account, so allowed to publish. */
+  member: boolean;
+  /** A published site to open first: its full address or its short name. */
+  address?: string;
+}
+
+/** The author's sites and the editor for the one that is open. Mount it once per account. */
+export function SiteWorkspace({ account, member, address }: SiteWorkspaceProps) {
+  const { drafts, loadFailed, status, update, remove } = useSiteDrafts(account);
+  const [sites, setSites] = useState<SwarmSite[] | null>(member ? null : []);
+  /** The new site on screen, until its first edit makes it a draft. */
+  const [blank, setBlank] = useState(blankDraft);
+  const [openId, setOpenId] = useState(blank.id);
+  const [notFound, setNotFound] = useState(false);
+  const started = useRef(false);
+
+  useEffect(() => {
+    if (!member) return;
+    let live = true;
+    const load = () => listMySites().then(
+      (mine) => { if (live) setSites(mine); },
+      (error) => {
+        console.warn('[Sites] published sites could not be read', error);
+        if (live) setSites((known) => known ?? []);
+      },
+    );
+    void load();
+    const stop = subscribeSites(() => void load());
+    return () => { live = false; stop(); };
+  }, [member]);
+
+  /** Open a published site: in the draft it already has, or in a new one. */
+  const openSite = useCallback((site: SwarmSite, known: SiteDraft[]) => {
+    const existing = known.find((d) => d.published?.address === site.address);
+    const draft = existing ?? draftOf(site);
+    if (!existing) update(draft, (d) => d);
+    setOpenId(draft.id);
+  }, [update]);
+
+  useEffect(() => {
+    if (started.current || !drafts || !sites) return;
+    started.current = true;
+    if (address) {
+      const wanted = normalizeSiteAddress(address);
+      const site = sites.find((s) => s.address === wanted || s.name === wanted);
+      if (site) { openSite(site, drafts); return; }
+      setNotFound(true);
+      return;
+    }
+    if (drafts.length) setOpenId(drafts[0].id);
+  }, [address, drafts, openSite, sites]);
+
+  if (loadFailed) {
+    return <p role="alert" className="text-sm text-destructive">Site drafts can't be opened in this browser. Private windows often block saving.</p>;
+  }
+  if (!drafts || !sites) return <p role="status" className="text-sm text-foreground/60">Opening your sites…</p>;
+
+  /** A site taken down from another device is a plain draft again. */
+  const isLive = (d: SiteDraft) => sites.some((s) => s.address === d.published?.address);
+  const stored = drafts.find((d) => d.id === openId) ?? blank;
+  const draft = isLive(stored) ? stored : { ...stored, published: undefined };
+  const undrafted = sites.filter((s) => !drafts.some((d) => d.published?.address === s.address));
+
+  const openNew = () => {
+    const next = blankDraft();
+    setBlank(next);
+    setOpenId(next.id);
+  };
+
+  const tab = (key: string, label: string, note: string, open: boolean, onClick: () => void) => (
+    <li key={key} className="min-w-0 max-w-full">
+      <button
+        type="button"
+        aria-pressed={open}
+        onClick={onClick}
+        className={cn(
+          'max-w-[16rem] truncate rounded-md border px-3 py-1.5 text-sm',
+          open ? 'border-primary/50 bg-primary/15 text-foreground' : 'border-border text-foreground/70 hover:text-foreground',
+        )}
+      >
+        {label}<span className="text-foreground/50"> · {note}</span>
+      </button>
+    </li>
+  );
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-start gap-2">
+        <ul aria-label="Your sites" className="flex max-h-24 min-w-0 flex-1 flex-wrap gap-2 overflow-y-auto">
+          {drafts.map((d) => tab(
+            d.id,
+            d.content.title.trim() || d.name || 'Untitled site',
+            !isLive(d) ? 'draft' : d.changed ? 'unpublished changes' : 'published',
+            d.id === draft.id,
+            () => setOpenId(d.id),
+          ))}
+          {undrafted.map((s) => tab(s.address, s.content.title, 'published', false, () => openSite(s, drafts)))}
+          {!drafts.length && !undrafted.length && (
+            <li className="py-1.5 text-sm text-foreground/60">Your sites will be listed here.</li>
+          )}
+        </ul>
+        <Button type="button" size="sm" variant="outline" className="shrink-0 gap-1" onClick={openNew}>
+          <Plus className="h-4 w-4" /> New site
+        </Button>
+      </div>
+      {notFound && <p role="alert" className="text-sm text-foreground/70">That address isn't one of your published sites, so it can't be edited here.</p>}
+      <Editor
+        key={draft.id}
+        draft={draft}
+        member={member}
+        saveStatus={status}
+        newer={sites.find((s) => draft.published?.address === s.address && s.version > draft.published.version)}
+        onChange={(next) => update(draft, next)}
+        onPublished={(site) => setSites((known) => [...(known ?? []).filter((s) => s.address !== site.address), site])}
+        onDelete={() => { remove(draft.id); openNew(); }}
+      />
+    </div>
+  );
+}
+
+interface EditorProps {
+  draft: SiteDraft;
+  member: boolean;
+  saveStatus: string;
+  /** This site as published later from another device. */
+  newer?: SwarmSite;
+  onChange: (change: (draft: SiteDraft) => SiteDraft) => void;
+  onPublished: (site: SwarmSite) => void;
+  onDelete: () => void;
+}
+
+function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDelete }: EditorProps) {
+  const id = useId();
+  const [problem, setProblem] = useState('');
+  const [publishing, setPublishing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const { content, published } = draft;
+
+  const change = (patch: Partial<SiteDraft>) => {
+    setProblem('');
+    onChange((now) => ({ ...now, ...patch, updatedAt: Date.now() }));
+  };
+  const edit = (patch: Partial<SiteContent>) => change({ content: { ...content, ...patch }, changed: true });
+
+  const setTitle = (title: string) => {
+    // The address follows the title until the author writes their own.
+    const follows = !published && draft.name === suggestSiteAddress(content.title);
+    change({ content: { ...content, title }, changed: true, ...(follows && { name: suggestSiteAddress(title) }) });
+  };
+
+  const takeNewer = (site: SwarmSite) => onChange((now) => ({
+    ...now, content: site.content, changed: false, updatedAt: Date.now(), published: { address: site.address, version: site.version },
+  }));
+  // Nothing of the author's own to lose: just show the newer one.
+  const quietly = newer && !draft.changed && !publishing ? newer : undefined;
+  useEffect(() => {
+    if (quietly) takeNewer(quietly);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each newer version
+  }, [quietly]);
+
+  const publish = async () => {
+    const name = normalizeSiteAddress(draft.name);
+    const wrong = siteContentProblem(content) ?? siteAddressProblem(name);
+    setProblem(wrong ?? '');
+    if (wrong) return;
+    setPublishing(true);
+    try {
+      const result = await publishSite({ address: name, content });
+      if (!result.ok) { setProblem(result.message); return; }
+      const { site } = result;
+      onPublished(site);
+      onChange((now) => ({
+        ...now, name, changed: !sameContent(now.content, content), published: { address: site.address, version: site.version },
+      }));
+      toast.success(published ? 'Your changes are published' : 'Your site is published');
+    } catch (error) {
+      console.warn('[Sites] publishing failed', error);
+      setProblem("Your site couldn't be published. Your draft is safe, so try again.");
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  const takeDown = async () => {
+    setConfirming(false);
+    if (!published) { onDelete(); return; }
+    try {
+      const result = await removeSite(published.address);
+      if (!result.ok) { setProblem(result.message); return; }
+      change({ published: undefined, changed: false });
+      toast.success('Your site has been taken down. The draft is still here.');
+    } catch (error) {
+      console.warn('[Sites] taking down failed', error);
+      setProblem("Your site couldn't be taken down. Try again.");
+    }
+  };
+
+  const copyAddress = async () => {
+    if (!published) return;
+    try {
+      await navigator.clipboard.writeText(`swarm://${published.address}`);
+      toast.success('Address copied');
+    } catch {
+      toast.error("The address couldn't be copied");
+    }
+  };
+
+  const bytes = siteBytes(content);
+  return (
+    <div className="space-y-4">
+      <div className="grid gap-3 md:grid-cols-2">
+        <div className="space-y-1">
+          <Label htmlFor={`${id}-title`}>Title</Label>
+          <Input id={`${id}-title`} value={content.title} maxLength={SITE_TITLE_MAX} placeholder="My site" onChange={(e) => setTitle(e.target.value)} />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor={`${id}-address`}>Address</Label>
+          <div className="flex items-center gap-2">
+            <span aria-hidden className="text-sm text-foreground/60">swarm://</span>
+            <Input
+              id={`${id}-address`}
+              value={published ? published.address : draft.name}
+              readOnly={!!published}
+              placeholder="my-site"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              className="min-w-0 read-only:text-foreground/70"
+              onChange={(e) => change({ name: e.target.value })}
+            />
+            {published && (
+              <Button type="button" size="icon" variant="outline" className="shrink-0" aria-label="Copy address" onClick={() => void copyAddress()}>
+                <Copy className="h-4 w-4" />
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {newer && draft.changed && !publishing && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-md border border-border p-3 text-sm">
+          <span className="min-w-0 flex-1">You published a newer version from another device. Publishing this draft will replace it.</span>
+          <Button type="button" size="sm" variant="outline" onClick={() => takeNewer(newer)}>Use the newer version</Button>
+        </div>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Tabs defaultValue="html" className="flex min-w-0 flex-col gap-2 lg:h-[62dvh]">
+          <div className="flex items-center justify-between gap-2">
+            <TabsList className="h-9">
+              {PARTS.map(({ part, label }) => <TabsTrigger key={part} value={part}>{label}</TabsTrigger>)}
+            </TabsList>
+            {isEmpty(draft) && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => change({ content: EXAMPLE, changed: true, name: draft.name || suggestSiteAddress(EXAMPLE.title) })}
+              >
+                Start from an example
+              </Button>
+            )}
+          </div>
+          {PARTS.map(({ part, label, hint }) => (
+            <TabsContent key={part} value={part} className="mt-0 min-h-0 flex-1">
+              <Textarea
+                aria-label={label}
+                placeholder={hint}
+                value={content[part]}
+                spellCheck={false}
+                autoCapitalize="none"
+                autoCorrect="off"
+                wrap="off"
+                className="h-[40dvh] resize-none font-mono text-[13px] leading-relaxed lg:h-full"
+                onChange={(e) => edit({ [part]: e.target.value })}
+              />
+            </TabsContent>
+          ))}
+        </Tabs>
+        <div className="h-[55dvh] min-w-0 lg:h-[62dvh]">
+          <SitePreview draftId={draft.id} content={content} />
+        </div>
+      </div>
+
+      {loadsFromInternet(content) && (
+        <p role="status" className="rounded-md border border-border p-3 text-sm">
+          This page tries to load something from the internet, and sites can't. Paste scripts and styles into their tabs, and put images in the HTML as data: addresses.
+        </p>
+      )}
+      {problem && <p role="alert" className="text-sm text-destructive">{problem}</p>}
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p role="status" className={cn('text-sm', saveStatus === 'failed' || bytes > SITE_MAX_BYTES ? 'text-destructive' : 'text-foreground/60')}>
+          {Math.ceil(bytes / 1024)} of {SITE_MAX_BYTES / 1024} KB
+          {saveStatus === 'saving' ? ' · Saving…' : saveStatus === 'saved' ? ' · Draft saved on this device' : saveStatus === 'failed' ? " · Couldn't save the last change on this device" : ''}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          {confirming ? (
+            <>
+              <span className="text-sm">{published ? 'Take this site down for everyone?' : 'Delete this draft?'}</span>
+              <Button type="button" size="sm" variant="destructive" onClick={() => void takeDown()}>{published ? 'Take down' : 'Delete'}</Button>
+              <Button type="button" size="sm" variant="outline" onClick={() => setConfirming(false)}>Keep</Button>
+            </>
+          ) : (published || !isEmpty(draft)) && (
+            <Button type="button" size="sm" variant="ghost" className="gap-1" disabled={publishing} onClick={() => setConfirming(true)}>
+              <Trash2 className="h-4 w-4" /> {published ? 'Take down' : 'Delete draft'}
+            </Button>
+          )}
+          {member ? (
+            <Button type="button" className="gap-2" disabled={publishing || (!!published && !draft.changed)} onClick={() => void publish()}>
+              {publishing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+              {publishing ? 'Publishing…' : !published ? 'Publish' : draft.changed ? 'Publish changes' : 'Published'}
+            </Button>
+          ) : (
+            <Button asChild>
+              <Link to={guestSignupHref(`/sites/edit?draft=${draft.id}`)}>Create an account to publish</Link>
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <p className="text-xs text-foreground/60">
+        Published sites are public, and people who visit one keep a copy. A site is one page that runs shut off from everything else: it can't
+        load anything from the internet, save data on a visitor's device, open pop-ups, send forms or link to other pages. Links to a #section of the page work.
+      </p>
+    </div>
+  );
+}

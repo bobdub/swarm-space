@@ -67,6 +67,20 @@ export function siteContentProblem(content: SiteContent): string | null {
   return null;
 }
 
+/**
+ * Whether the page asks for anything over the internet. A site can't: the frame
+ * it runs in has no network, so the author should hear it before publishing.
+ */
+export function loadsFromInternet({ html, css, js }: SiteContent): boolean {
+  const page = new DOMParser().parseFromString(html, 'text/html');
+  const remote = (value: string | null) => /^\s*(https?:)?\/\//i.test(value ?? '');
+  const styles = [css, ...Array.from(page.querySelectorAll('style'), (style) => style.textContent ?? '')].join('\n');
+  return Array.from(page.querySelectorAll('[src], link[href]'))
+    .some((element) => remote(element.getAttribute(element.matches('link') ? 'href' : 'src')))
+    || /(url\(\s*|@import\s+)["']?\s*(https?:)?\/\//i.test(styles)
+    || /\b(fetch|import|WebSocket|EventSource)\s*\(\s*["'`](https?:|wss?:)?\/\//.test(js);
+}
+
 /** Keeps text from closing the style element it sits in; `\/` is still `/` to CSS. */
 const insideStyle = (css: string) => css.replace(/<\/(?=style)/gi, '<\\/');
 
