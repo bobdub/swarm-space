@@ -127,7 +127,7 @@ describe('roads on land you own', () => {
     expect(loadDeeds(alice.id)).toHaveLength(1);
     await own(bob, [201, 200]);
     expect(getPlotAtCell(201, 200)?.ownerId).toBe(bob.id);
-    expect(await reconcileDeeds(alice.id, deps)).toEqual({ moved: 0, restored: 0, waiting: 0 });
+    expect(await reconcileDeeds(alice.id, deps)).toEqual({ moved: 0, restored: 0 });
     expect(loadDeeds(alice.id)).toEqual([]);
     expect(listLandClaims().filter((c) => c.ownerId === alice.id)).toHaveLength(1);
   });

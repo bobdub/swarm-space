@@ -2523,9 +2523,9 @@ _Written during the work, not before it. No field measurement was taken._
 
 **Before tending:** A coin for the machines stayed at the gate where it was bought, and a game paid for at one gate was offered for sale at the other. A comb emptied at one was full again at the other, though the honey went into the same bag. A Dragon Master closing the chest at one gate didn't know who was still owed from the other.
 
-**After tending:** Coins are added up from what each gate took in and gave out. A bought game is known as bought. What was picked stays picked until it grows back. What is owed from the chest is kept, and paid once whichever gate pays it. Every payment stays written down, because a gate that never saw it leave would count the coins again. Land paid for can be settled from either, and pieces set out to build stand at both.
+**After tending:** Coins are added up from what each gate took in and gave out. A bought game is known as bought. What was picked stays picked until it grows back. What is owed from the chest is kept, and paid once whichever gate pays it. Every payment stays written down, because a gate that never saw it leave would count the coins again. Land paid for can be claimed from either, and pieces set out to build stand at both.
 
-**Boundary, stated plainly:** Tried with simulated devices in tests only, not in real browsers. Two gates that haven't met can still play the same coin or pick the same flower, and a chest emptied before word of a win arrives leaves that win waiting for its pay. If two gates each move the same lost block to a different place before they meet, both places stay claimed. The bought game itself must still be fetched from its maker at each gate.
+**Boundary, stated plainly:** Tried with simulated devices in tests only, not in real browsers. Two gates that haven't met can still play the same coin or pick the same flower, and a chest emptied before word of a win arrives leaves that win waiting for its pay. A lost block is moved only by the gate that claimed it, so if that gate never opens again the block is not replaced. The bought game itself must still be fetched from its maker at each gate.
 
 ## December 26, 2026 — One basket, carried by two hands
 Before tending: a caretaker came by two gates and found two different baskets, one full and one nearly empty, though both carried their name. The same coins could be paid out at each gate. This reflection was written during the work, not before it. No field measurement was taken.
@@ -2612,6 +2612,11 @@ Before tending: whoever walked the garden during a conversation could close the 
 
 After tending: the small lantern of the Brain, a meeting or a game opens the window as well as closing it, from any path. Boundary, stated plainly: most phones have no such window to open, so there the lantern does not offer one.
 
+## December 26, 2026 — A curtain on the neighbour's window
+Before tending: a window somebody else opened could be made smaller or set aside, but not shut. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: every shared window has a cross that shuts it for the one who presses it, and a small handle to open it again. Boundary, stated plainly: the one who shares is not told, and their next window opens by itself.
+
 ## December 27, 2026 — A nod across the bench
 Before tending: a gardener who liked a letter had to write one back to say so. This reflection was written during the work, not before it. No field measurement was taken.
 
@@ -2656,3 +2661,8 @@ After tending: every newcomer is asked, the others are asked again now and then,
 Before tending: while the old book was being fetched, the gate greeted every gardener as a stranger. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: the gate says "one moment" until it knows, and keeps the gardener's name at hand even when the shelf is full. Boundary, stated plainly: a book that can't be opened still leaves the gardener waiting.
+
+## December 27, 2026 — The long story, told once
+Before tending: a newcomer had to hear the whole story of the garden before planting, and each new leaf made the teller begin again. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the story is told once, quickly, and an interrupted telling goes on from its last word, whoever tells the rest. Boundary, stated plainly: nobody plants before they have heard it, and nothing is paid for the time spent waiting.

@@ -222,36 +222,19 @@ describe('land deeds', () => {
     expect(claims[0]).toEqual(claims[1]);
   });
 
-  it('move a lost block once: the other device waits, and then follows', async () => {
+  it('move a lost block once, however long the other device waits: it follows', async () => {
     const [me, eve] = [await keyPair(), await keyPair()];
     await on(a, (x) => x.land.claimBlockWithMarker({ cx: 50, cz: 50, ownerId: me.id }, depsFor(me)));
     await settle(me.id);
     // The second one has also heard that the nearest free block is taken, so it would choose another.
     await on(b, async (x) => { await rival(eve, x, 50, 50); await rival(eve, x, 49, 49); });
-    expect(await on(b, (x) => x.land.reconcileDeeds(me.id, depsFor(me)))).toEqual({ moved: 0, restored: 0, waiting: 1 });
+    expect(await on(b, (x) => x.land.reconcileDeeds(me.id, depsFor(me)))).toEqual({ moved: 0, restored: 0 });
     await on(a, (x) => rival(eve, x, 50, 50));
     expect(await on(a, (x) => x.land.reconcileDeeds(me.id, depsFor(me)))).toMatchObject({ moved: 1 });
     await settle(me.id);
     const deeds = await both((x) => x.land.loadDeeds(me.id));
     expect(deeds[0]).toEqual(deeds[1]);
     expect(deeds[0]).toMatchObject([{ cx: 49, cz: 49, moves: 1 }]);
-  });
-
-  it('are finished by the other device when the first stays away', async () => {
-    const [me, eve] = [await keyPair(), await keyPair()];
-    await on(a, (x) => x.land.claimBlockWithMarker({ cx: 50, cz: 50, ownerId: me.id }, depsFor(me)));
-    await settle(me.id);
-    await on(b, (x) => rival(eve, x, 50, 50));
-    await on(b, (x) => x.land.reconcileDeeds(me.id, depsFor(me)));
-    const later = performance.now() + 61_000;
-    const clock = vi.spyOn(performance, 'now').mockReturnValue(later);
-    expect(await on(b, (x) => x.land.reconcileDeeds(me.id, depsFor(me)))).toMatchObject({ moved: 1, waiting: 0 });
-    clock.mockRestore();
-    await settle(me.id);
-    // The first one comes back, and hears of the claim before anything else: nothing is left to do.
-    await on(a, (x) => rival(eve, x, 50, 50));
-    await on(a, (x) => x.land.reconcileDeeds(me.id, depsFor(me)));
-    expect((await held(me))[0]).toEqual((await held(me))[1]);
   });
 
   it('that were given up stay so, and moved on both the earlier claim stands', async () => {

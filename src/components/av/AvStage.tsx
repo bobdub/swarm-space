@@ -6,15 +6,17 @@
  * Nobody sharing: one tile each. Someone sharing: their share fills the main
  * slot with their camera small in its bottom-right corner, and everyone else
  * sits in a strip above. With several shares the others wait in the strip as
- * thumbnails; tapping one makes it the large one.
+ * thumbnails; tapping one makes it the large one. Someone else's share can be
+ * closed with its X; a button on their tile opens it again.
  *
  * It makes no sound: PersistentAudioLayer plays every voice.
  */
 import { useState } from 'react';
-import { Mic, MicOff, MonitorUp } from 'lucide-react';
+import { Mic, MicOff, MonitorUp, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { TileVideo } from './TileVideo';
 import { mainSharer, type AvPerson } from './avPeople';
+import { closeShare, reopenShare, useShownPeople, type ShownPerson } from './closedShares';
 
 interface AvStageProps {
   people: AvPerson[];
@@ -23,9 +25,11 @@ interface AvStageProps {
   className?: string;
 }
 
-export function AvStage({ people, shareView = 'full', className }: AvStageProps) {
+export function AvStage({ people: everyone, shareView = 'full', className }: AvStageProps) {
+  const people = useShownPeople(everyone);
   const [pickedId, setPickedId] = useState<string | null>(null);
   const sharer = mainSharer(people, pickedId);
+  const reopen = (p: ShownPerson) => { setPickedId(p.id); reopenShare(p.closedScreen!); };
 
   if (!sharer) {
     const columns = Math.ceil(Math.sqrt(people.length));
@@ -35,7 +39,7 @@ export function AvStage({ people, shareView = 'full', className }: AvStageProps)
         className={cn('grid min-h-0 gap-1 bg-black p-1', className)}
         style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridAutoRows: 'minmax(0, 1fr)' }}
       >
-        {people.map((p) => <PersonTile key={p.id} person={p} />)}
+        {people.map((p) => <PersonTile key={p.id} person={p} onReopen={reopen} />)}
       </div>
     );
   }
@@ -59,7 +63,7 @@ export function AvStage({ people, shareView = 'full', className }: AvStageProps)
                   <TileLabel icon={<MonitorUp className="h-3 w-3 shrink-0 text-primary" />} text={shareLabel(p)} />
                 </button>
               )}
-              <PersonTile person={p} className="w-20" />
+              <PersonTile person={p} onReopen={reopen} className="w-20" />
             </div>
           ))}
         </div>
@@ -73,6 +77,17 @@ export function AvStage({ people, shareView = 'full', className }: AvStageProps)
           screenView={shareView}
           className="h-full w-full object-contain"
         />
+        {!sharer.isSelf && (
+          <button
+            type="button"
+            onClick={() => closeShare(sharer.screen!)}
+            aria-label={`Close ${shareLabel(sharer)}`}
+            title={`Close ${shareLabel(sharer)}`}
+            className="absolute right-1 top-1 grid h-9 w-9 place-items-center rounded-full border border-white/40 bg-black/75 text-white hover:bg-black"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        )}
         {sharer.camera && (
           <div data-testid="av-sharer-camera" className="absolute bottom-1 right-1 aspect-[4/3] w-1/4 min-w-[72px] max-w-[200px] shadow-lg">
             <PersonTile person={sharer} className="h-full w-full ring-1 ring-border" />
@@ -88,7 +103,11 @@ export function shareLabel(p: AvPerson): string {
 }
 
 /** A camera, or the person's initial while it is off. */
-function PersonTile({ person, className }: { person: AvPerson; className?: string }) {
+function PersonTile({ person, onReopen, className }: {
+  person: ShownPerson;
+  onReopen?: (person: ShownPerson) => void;
+  className?: string;
+}) {
   return (
     <div className={cn('relative min-h-0 min-w-0 overflow-hidden rounded bg-muted', className)}>
       {person.camera ? (
@@ -97,6 +116,17 @@ function PersonTile({ person, className }: { person: AvPerson; className?: strin
         <div className="flex h-full w-full items-center justify-center pb-3 text-lg font-semibold text-muted-foreground" aria-hidden="true">
           {(Array.from(person.name)[0] ?? '?').toUpperCase()}
         </div>
+      )}
+      {person.closedScreen && onReopen && (
+        <button
+          type="button"
+          onClick={() => onReopen(person)}
+          aria-label={`Watch ${shareLabel(person)}`}
+          title={`Watch ${shareLabel(person)}`}
+          className="absolute right-0.5 top-0.5 grid h-8 w-8 place-items-center rounded-full border border-primary/60 bg-black/75 text-primary hover:bg-black"
+        >
+          <MonitorUp className="h-4 w-4" />
+        </button>
       )}
       <TileLabel
         icon={person.muted

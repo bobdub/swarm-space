@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { FOLLOW_MS, LiveMirror, sharedPage, type LivePose } from '../liveMirror';
 
 let clock = 0;
-/** Devices on one mesh, delivering at once. */
-function world(proofs: Record<string, string>) {
+/** Devices on one mesh, delivering at once, or in turn when given a queue. */
+function world(proofs: Record<string, string>, queue?: (() => void)[]) {
   const heard = new Map<string, (peerId: string, payload: unknown) => void>();
   const sent: [string, string, Record<string, unknown>][] = [];
   const device = (id: string, browser = id) => {
@@ -11,7 +11,10 @@ function world(proofs: Record<string, string>) {
     const pages: string[] = [];
     live.onPage((page) => pages.push(page));
     const stop = live.start({
-      send: async (_c, to, payload) => { const copy = JSON.parse(JSON.stringify(payload)); sent.push([id, to, copy]); heard.get(to)?.(id, copy); return true; },
+      send: async (_c, to, payload) => { const copy = JSON.parse(JSON.stringify(payload)); sent.push([id, to, copy]);
+        const deliver = () => heard.get(to)?.(id, copy);
+        if (queue) queue.push(deliver); else deliver();
+        return true; },
       onMessage: (_c, handler) => { heard.set(id, handler); return () => heard.delete(id); },
       getConnectedPeerIds: () => Object.keys(proofs).filter((p) => p !== id && heard.has(p)),
       provenUserId: (p) => proofs[p],
@@ -97,6 +100,46 @@ describe('live mirror', () => {
     clock += FOLLOW_MS;
     expect(b.live.following('lobby')).toBeNull();
     expect(a.live.following('lobby')).toBeNull();
+  });
+
+  it('a device that comes later opens the page the leader is on, unless it was itself used since', () => {
+    const { device } = world({ a: 'bob', b: 'bob', c: 'bob' });
+    const a = device('a');
+    a.live.wentTo('/brain');
+    a.live.touched();
+    const b = device('b');
+    expect([a.pages, b.pages]).toEqual([[], ['/brain']]);
+    clock = 60_000;
+    // Used before the others heard of it, though they are many turns further.
+    const c = device('c');
+    c.live.setOn(false);
+    c.live.wentTo('/explore');
+    c.live.touched();
+    clock += 1_000;
+    c.live.setOn(true);
+    // Told twice is fine: a device already on that page stays put.
+    expect([a.pages.slice(-1), b.pages.slice(-1), c.pages]).toEqual([['/explore'], ['/explore'], ['/brain']]);
+  });
+
+  it('a newcomer used last is followed by all of them, also when messages take their time', () => {
+    const queue: (() => void)[] = [];
+    const run = () => { while (queue.length) queue.shift()!(); };
+    const { device } = world({ a: 'bob', b: 'bob', c: 'bob' }, queue);
+    const [a, b] = [device('a'), device('b')];
+    a.live.setOn(true);
+    run();
+    for (const d of [a, b, a]) { d.live.touched(); run(); }
+    for (const d of [a, b]) { d.live.wentTo('/brain'); run(); }
+    clock = 60_000;
+    const c = device('c');
+    c.live.wentTo('/explore');
+    c.live.touched();
+    clock += 1_000;
+    // Its greeting before it was used never arrived.
+    queue.length = 0;
+    c.live.setOn(true);
+    run();
+    expect([a.pages.slice(-1), b.pages.slice(-1), c.pages]).toEqual([['/explore'], ['/explore'], []]);
   });
 
   it('turned off, it neither says nor hears', () => {
