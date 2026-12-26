@@ -1,0 +1,21 @@
+name: Temporary install diagnosis
+on:
+  push:
+    branches: [claude/project-thread-5r6ems]
+jobs:
+  look:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          curl.exe -sL -o Swarm-Browser-Setup.exe https://github.com/bobdub/swarm-space/releases/download/swarm-browser/Swarm-Browser-Setup.exe
+          foreach ($n in 'fresh', 'again') {
+            Write-Host "== $n"
+            try { ./desktop/scripts/install-by-hand.ps1 -Installer Swarm-Browser-Setup.exe -Pictures "pics-$n" } catch { Write-Host "FAILED: $_ $($_.ScriptStackTrace)" }
+            Start-Sleep 3
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pics, path: 'pics-*' }
