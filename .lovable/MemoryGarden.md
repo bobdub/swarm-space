@@ -2339,3 +2339,8 @@ After tending: when the house is built its door now opens by itself, and beside 
 Before tending: the caretaker heard an echo after two accounts were joined. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: when two accounts become one, both devices put down their calls and wake again under a single name. Boundary, stated plainly: this was checked by tests, not between two living devices, and two devices of one person talking in the same room can still hear each other through the air.
+
+## December 26, 2026 — A page that only had a name
+Before tending: the caretaker wrote a page with a title and nothing else, and saw an empty room. This reflection was written after the change was made, not before it. No field measurement was taken.
+
+After tending: a page with only a name now shows that name, and the desk says what is still missing. Boundary, stated plainly: the empty page was seen on the live site in one headless browser, and the mending was tried in one on this machine, not in the desktop app.

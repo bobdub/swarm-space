@@ -72,13 +72,35 @@ export function siteContentProblem(content: SiteContent): string | null {
  * it runs in has no network, so the author should hear it before publishing.
  */
 export function loadsFromInternet({ html, css, js }: SiteContent): boolean {
-  const page = new DOMParser().parseFromString(html, 'text/html');
+  const page = parse(html);
   const remote = (value: string | null) => /^\s*(https?:)?\/\//i.test(value ?? '');
   const styles = [css, ...Array.from(page.querySelectorAll('style'), (style) => style.textContent ?? '')].join('\n');
   return Array.from(page.querySelectorAll('[src], link[href]'))
     .some((element) => remote(element.getAttribute(element.matches('link') ? 'href' : 'src')))
     || /(url\(\s*|@import\s+)["']?\s*(https?:)?\/\//i.test(styles)
     || /\b(fetch|import|WebSocket|EventSource)\s*\(\s*["'`](https?:|wss?:)?\/\//.test(js);
+}
+
+const parse = (html: string) => new DOMParser().parseFromString(html, 'text/html');
+
+/** The title a pasted page gives itself, or an empty string. */
+export function titleInHtml(html: string): string {
+  // Until its tag is closed, a title swallows the rest of the page.
+  return /<\/title/i.test(html) ? parse(html).title.slice(0, SITE_TITLE_MAX) : '';
+}
+
+/** No text and no element a visitor could see: a `<title>` only names the page. */
+function bodyIsEmpty(page: Document): boolean {
+  const body = page.body.cloneNode(true) as Element;
+  body.querySelectorAll('script, style, template, noscript, link, meta, title').forEach((element) => element.remove());
+  return !body.childElementCount && !body.textContent?.trim();
+}
+
+/** Whether something was written but a visitor would see none of it. A script may still draw the page, so it counts as something. */
+export function showsNothing({ html, css, js }: SiteContent): boolean {
+  if (js.trim() || !(html.trim() || css.trim())) return false;
+  const page = parse(html);
+  return !page.querySelector('script') && bodyIsEmpty(page);
 }
 
 /** Keeps text from closing the style element it sits in; `\/` is still `/` to CSS. */
@@ -90,11 +112,12 @@ const insideScript = (js: string) => js.replace(/<(?=\/script|!--)/gi, '\\x3C');
 /**
  * The one self-contained page these parts make. The HTML part may be a snippet
  * or a whole pasted document: the browser's own parser reads it, so an unclosed
- * tag or comment can't swallow the author's CSS and JavaScript.
+ * tag or comment can't swallow the author's CSS and JavaScript. A page with
+ * only a title shows that title rather than a blank screen.
  */
 export function composeSiteDocument(content: SiteContent): string {
   // A parsed document is inert: no script in it runs and nothing is fetched.
-  const page = new DOMParser().parseFromString(content.html, 'text/html');
+  const page = parse(content.html);
   const add = (parent: Element, tag: string, attributes: Record<string, string>, text = '') => {
     const element = page.createElement(tag);
     for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
@@ -102,6 +125,10 @@ export function composeSiteDocument(content: SiteContent): string {
     parent.append(element);
   };
 
+  // With styles of its own, an empty body may be meant: a page can be drawn in CSS alone.
+  if (content.html.trim() && showsNothing(content) && !content.css.trim() && !page.querySelector('style')) {
+    add(page.body, 'h1', {}, content.title);
+  }
   page.title = content.title;
   if (!page.querySelector('meta[charset]')) add(page.head, 'meta', { charset: 'utf-8' });
   if (!page.querySelector('meta[name="viewport"]')) {

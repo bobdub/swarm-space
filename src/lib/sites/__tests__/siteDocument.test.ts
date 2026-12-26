@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  SITE_MAX_BYTES, composeSiteDocument, loadsFromInternet, normalizeSiteAddress, siteAddressProblem, siteBytes, siteContentProblem,
+  SITE_MAX_BYTES, composeSiteDocument, loadsFromInternet, showsNothing, titleInHtml, normalizeSiteAddress, siteAddressProblem, siteBytes, siteContentProblem,
   suggestSiteAddress, type SiteContent,
 } from '@/lib/sites/siteDocument';
 
@@ -93,5 +93,33 @@ describe('the composed page', () => {
     expect(page.querySelectorAll('style, script')).toHaveLength(2);
     const values = new Function(`${page.querySelector('script')?.textContent}; return [s, t];`)() as string[];
     expect(values).toEqual(['</script><b id=j>', '<!--<script>']);
+  });
+});
+
+describe('a page with nothing to see', () => {
+  const titleOnly = site({ title: 'Hello World', html: '<title> Hello World </title>' });
+
+  it('shows the title of a page that has only a title', () => {
+    expect(parse(titleOnly).body.textContent).toBe('Hello World');
+    expect(showsNothing(titleOnly)).toBe(true);
+    expect(parse(site({ title: '<b>x</b>', html: '<title>x</title>' })).querySelector('b')).toBeNull();
+  });
+
+  it('adds nothing to a page that shows, draws or styles something itself', () => {
+    for (const parts of [
+      { html: 'just text' }, { html: '<img src="data:,">' }, { html: '<title>x</title><canvas></canvas>' },
+      { html: '<title>x</title>', js: 'document.body.append("hi")' }, { html: '<title>x</title><script>1</script>' },
+    ]) {
+      expect(showsNothing(site(parts)), JSON.stringify(parts)).toBe(false);
+      expect(parse(site(parts)).querySelector('h1')).toBeNull();
+    }
+    const styled = site({ html: '<title>x</title>', css: 'body::before { content: "hi" }' });
+    expect(parse(styled).querySelector('h1')).toBeNull();
+    expect(showsNothing(site({ html: ' ' }))).toBe(false);
+  });
+
+  it('reads the title of a page once its tag is closed', () => {
+    expect(titleInHtml('<title> Hello World </title>')).toBe('Hello World');
+    expect(titleInHtml('<title>Hello <p>x</p>')).toBe('');
   });
 });

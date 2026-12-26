@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Copy, Loader2, Plus, Trash2, Upload } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -13,7 +13,7 @@ import { useSiteDrafts } from '@/hooks/useSiteDrafts';
 import { guestSignupHref } from '@/lib/preview/guestAccess';
 import {
   SITE_MAX_BYTES, SITE_TITLE_MAX, loadsFromInternet, normalizeSiteAddress, siteAddressProblem, siteBytes,
-  siteContentProblem, suggestSiteAddress, type SiteContent,
+  showsNothing, siteContentProblem, suggestSiteAddress, titleInHtml, type SiteContent,
 } from '@/lib/sites/siteDocument';
 import type { SiteDraft } from '@/lib/sites/siteDrafts';
 import { listMySites, publishSite, removeSite, subscribeSites, type SwarmSite } from '@/lib/sites/siteStore';
@@ -193,6 +193,8 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
   const [publishing, setPublishing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const { content, published } = draft;
+  /** The last title taken from the HTML, kept while its tag there is empty or half typed. */
+  const titleFromHtml = useRef('');
 
   const change = (patch: Partial<SiteDraft>) => {
     setProblem('');
@@ -200,10 +202,18 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
   };
   const edit = (patch: Partial<SiteContent>) => change({ content: { ...content, ...patch }, changed: true });
 
-  const setTitle = (title: string) => {
+  const setTitle = (title: string, html = content.html) => {
     // The address follows the title until the author writes their own.
     const follows = !published && draft.name === suggestSiteAddress(content.title);
-    change({ content: { ...content, title }, changed: true, ...(follows && { name: suggestSiteAddress(title) }) });
+    change({ content: { ...content, title, html }, changed: true, ...(follows && { name: suggestSiteAddress(title) }) });
+  };
+
+  const setHtml = (html: string) => {
+    // A page's own <title> fills the title box until the author writes another there.
+    const follows = !content.title.trim() || [titleFromHtml.current, titleInHtml(content.html)].includes(content.title);
+    const title = (follows && titleInHtml(html)) || content.title;
+    if (follows) titleFromHtml.current = title;
+    setTitle(title, html);
   };
 
   const takeNewer = (site: SwarmSite) => onChange((now) => ({
@@ -330,7 +340,7 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
                 autoCorrect="off"
                 wrap="off"
                 className="h-[40dvh] resize-none font-mono text-[13px] leading-relaxed lg:h-full"
-                onChange={(e) => edit({ [part]: e.target.value })}
+                onChange={(e) => (part === 'html' ? setHtml(e.target.value) : edit({ [part]: e.target.value }))}
               />
             </TabsContent>
           ))}
@@ -340,6 +350,11 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
         </div>
       </div>
 
+      {showsNothing(content) && (
+        <p role="status" className="rounded-md border border-border p-3 text-sm">
+          This page has no text or pictures of its own yet, so visitors see its title at most. Add something to the HTML, such as &lt;p&gt;Hello World&lt;/p&gt;.
+        </p>
+      )}
       {loadsFromInternet(content) && (
         <p role="status" className="rounded-md border border-border p-3 text-sm">
           This page tries to load something from the internet, and sites can't. Paste scripts and styles into their tabs, and put images in the HTML as data: addresses.
