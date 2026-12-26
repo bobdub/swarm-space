@@ -148,6 +148,8 @@ it('gives one copy for a code, and the same account may fetch it again', async (
   const [{ code }] = await makeCodes(ADDRESS, 1);
   const wrong = ask({ want: 'code', code: 'ABCD-EFGH-JKMN' });
   await until(() => expect(wrong.getState()).toEqual({ step: 'stopped', why: 'code' }));
+  // They still have an older listing.
+  game = { ...game, copy: { ...game.copy, hash: 'e'.repeat(64) } };
   const typed = readCode(` ${code.toLowerCase().replace(/-/g, '')} `)!;
   expect(typed).toBe(code);
   const copy = ask({ want: 'code', code: typed });

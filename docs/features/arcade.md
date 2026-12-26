@@ -24,7 +24,8 @@ copies. The same screens are at `/arcade`, and `/arcade/<game>` is the link to s
 ## Limits, stated plainly
 
 - With everything inside, a game can be about 1.5 MB. It runs in the same sandbox
-  as a site: no network, no WebAssembly, nothing saved between visits.
+  as a site: no network, no WebAssembly, nothing saved between visits. A script that
+  imports other files has to be built into a single one first.
 - A buyer has the game's files. Nothing stops them from passing those on.
 - A free game can't be called back. Players keep the copies they have.
 - Sales and unused codes stay on the author's device and do not follow the account

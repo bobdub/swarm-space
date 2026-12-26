@@ -76,6 +76,14 @@ describe('packing the files of a game', () => {
     expect(missing).toEqual([]);
   });
 
+  it('turns down modules that import other files, which one page can’t', async () => {
+    const pack = (js: string) => packGame([file('g/index.html', '<script type="module" src="main.js"></script>'), file('g/main.js', js), file('g/b.js', 'export const b = 1')]);
+    for (const js of ["import { b } from './b.js';", 'const a=1;import{b}from"./b.js";b()', "import './b.js'", "export * from './b.js'", "import * as T from 'three';", "import {\n  b,\n} from './b.js'"]) {
+      await expect(pack(js), js).rejects.toThrow(/single script/);
+    }
+    for (const js of ["export const from = './b.js'", "const s = { import: './b.js' }", 'start()']) expect((await pack(js)).missing).toEqual([]);
+  });
+
   it('says what is wrong with files it can’t use', async () => {
     await expect(packGame([file('game.exe', 'MZ')])).rejects.toThrow(/HTML file/);
     await expect(packGame([file('a.html', ''), file('b.html', '')])).rejects.toThrow(/index\.html/);

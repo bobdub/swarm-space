@@ -52,6 +52,10 @@ function findPage(files: readonly File[]): File {
   throw new Error(pages.length ? 'Name the page the game starts from index.html.' : 'Add the HTML file the game starts from. A game here is a web page, not a program to install.');
 }
 
+/** What a module script imports from other files. One page has nowhere to import them from. */
+const importsIn = (js: string): string[] =>
+  Array.from(js.matchAll(/(?:^|[;}\n])\s*(?:import|export)\b(?:[^;'"`()]*?\bfrom)?\s*["']([^"'\n]+)["']/g), ([, path]) => path).filter((path) => !path.startsWith('data:'));
+
 export async function packGame(files: readonly File[]): Promise<PackedGame> {
   const start = findPage(files);
   const all = byPath(files, start);
@@ -82,6 +86,10 @@ export async function packGame(files: readonly File[]): Promise<PackedGame> {
     // A script of its own file may wait for the page; one inside it can't, unless it is a module.
     if (script.hasAttribute('defer') && script.getAttribute('type') !== 'module') page.body.append(script);
     script.textContent = (await file.text()).replace(/<(?=\/script|!--)/gi, '\\x3C');
+  }
+  const imported = Array.from(page.querySelectorAll('script[type="module"]'), (script) => importsIn(script.textContent ?? '')).flat();
+  if (imported.length) {
+    throw new Error(`This game's script imports other files (${imported.slice(0, 3).join(', ')}), which can't work inside one page. Build it into a single script first, for example with Vite or esbuild, and add that.`);
   }
   for (const link of page.querySelectorAll('link[rel~="stylesheet"][href]')) {
     const file = named(link.getAttribute('href')!);

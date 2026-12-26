@@ -30,22 +30,17 @@ async function listingOf(address: string) {
 }
 
 /** The game to hand to this account, or why not. */
-async function copyFor(msg: Extract<ToHolder, { t: 'get' | 'code' }>, player: string | undefined): Promise<{ html: string } | { why: 'unpaid' | 'code' | 'unproven' | 'gone' }> {
+async function copyFor(msg: { game: string; hash: string }, player: string | undefined): Promise<{ html: string } | { why: 'unpaid' | 'unproven' | 'gone' }> {
   const own = await getOwnGame(msg.game, getCurrentUser()?.id);
   const listing = await listingOf(msg.game);
   if (own) {
     // Whoever asks for another version has to find somebody who has that one.
-    if (listing && !isForSale(listing) && listing.copy?.hash === own.hash) return msg.t === 'get' && msg.hash === own.hash ? { html: own.html } : { why: 'gone' };
+    if (listing && !isForSale(listing) && listing.copy?.hash === own.hash) return msg.hash === own.hash ? { html: own.html } : { why: 'gone' };
     // Taken down or for sale: whoever bought it still gets it.
     if (!player) return { why: 'unproven' };
-    if (msg.t === 'code') {
-      const code = readCode(msg.code);
-      if (!code || !(await redeemCode(msg.game, code, player, Date.now()))) return { why: 'code' };
-      return { html: own.html };
-    }
     return await hasCopyComing(own, player) ? { html: own.html } : { why: 'unpaid' };
   }
-  if (msg.t !== 'get' || !listing || isForSale(listing) || listing.copy?.hash !== msg.hash) return { why: 'gone' };
+  if (!listing || isForSale(listing) || listing.copy?.hash !== msg.hash) return { why: 'gone' };
   const copy = await getCopy(msg.game, undefined);
   return copy?.hash === msg.hash ? { html: copy.html } : { why: 'gone' };
 }
@@ -73,8 +68,18 @@ export function attachArcadeHost(mesh: ArcadeMesh): () => void {
     const { game } = msg;
     const player = mesh.provenUserId(peerId);
     if (msg.t === 'ask') {
-      const found = await copyFor({ t: 'get', game, hash: msg.hash }, undefined);
+      const found = await copyFor(msg, undefined);
       if ('html' in found) await reply({ t: 'have', game, hash: msg.hash });
+      return;
+    }
+    if (msg.t === 'code') {
+      const own = await getOwnGame(game, getCurrentUser()?.id);
+      if (!own) { await reply({ t: 'no', game, why: 'gone' }); return; }
+      if (!player) { await reply({ t: 'no', game, why: 'unproven' }); return; }
+      const code = readCode(msg.code);
+      // The copy itself is asked for next, by the hash this names: the player may know an older listing.
+      await reply(code && await redeemCode(game, code, player, Date.now())
+        ? { t: 'offer', game, hash: own.hash, priceSwarm: own.priceSwarm, yours: true } : { t: 'no', game, why: 'code' });
       return;
     }
     if (msg.t === 'offer') {
