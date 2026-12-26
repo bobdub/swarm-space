@@ -1,0 +1,119 @@
+# Packages Swarm Browser. Build the site first (`npx vite build` in the
+# repo root), then `npm run dist:linux` or `npm run dist:win` here.
+appId: network.swarm-space.browser
+productName: Swarm Browser
+copyright: Copyright © Swarm Space
+
+directories:
+  buildResources: build
+  output: dist
+
+files:
+  - src/**
+  - package.json
+
+# The first offline copy of the site; main.cjs reads it from
+# process.resourcesPath/web until a newer one has been saved.
+extraResources:
+  - from: ../dist
+    to: web
+    filter:
+      - '**/*'
+      - '!downloads/**'
+
+# Never publish from here: .github/workflows/desktop.yml makes the release.
+publish: null
+
+# Switch off ways to run other code as this app. Cookie encryption keeps its
+# default, because on Linux it depends on the desktop's keyring.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+
+toolsets:
+  # The default AppImage tools need libfuse2, which Ubuntu 24.04 does not
+  # install, and always put --no-sandbox in the menu entry. This version needs
+  # neither: its launcher adds --no-sandbox only where the system blocks
+  # unprivileged user namespaces.
+  appimage: 1.0.3
+
+# There is no certificate, so the Windows files are not code signed.
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch: x64
+    - target: portable
+      arch: x64
+
+nsis:
+  artifactName: Swarm-Browser-Setup.${ext}
+  oneClick: false
+  # Per user only. build/installer.nsh skips the "for all users" page.
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Swarm Browser
+  # The user's identity keys live in the app data folder: never delete it.
+  deleteAppDataOnUninstall: false
+  differentialPackage: false
+
+portable:
+  artifactName: Swarm-Browser-Portable.${ext}
+  requestExecutionLevel: user
+
+# Not built in CI yet. On a Mac: `npm run dist:mac`. Signed only for the Mac
+# that built it (ad hoc); passing it on needs an Apple Developer certificate.
+mac:
+  icon: build/icon.png
+  category: public.app-category.social-networking
+  identity: '-'
+  artifactName: Swarm-Browser-${arch}.${ext}
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+  extendInfo:
+    NSCameraUsageDescription: Used when you turn on your camera in a meeting.
+    NSMicrophoneUsageDescription: Used when you turn on your microphone in a meeting or room.
+    NSLocalNetworkUsageDescription: Used to connect to other members and your own servers.
+
+linux:
+  executableName: swarm-browser
+  icon: build/icon.png
+  category: Network
+  # With desktopName in package.json, this ties open windows to the menu entry.
+  syncDesktopName: true
+  synopsis: Browser for SWARM and the sites its members publish
+  maintainer: bobdub <191671082+bobdub@users.noreply.github.com>
+  vendor: Swarm Space
+  target:
+    - target: AppImage
+      arch: x64
+    - target: deb
+      arch: x64
+
+appImage:
+  artifactName: Swarm-Browser.${ext}
+
+# The package installs an AppArmor profile, so Chromium's sandbox works on
+# Ubuntu 24.04 and later.
+deb:
+  artifactName: Swarm-Browser.${ext}
+  # electron-builder's defaults, plus libgbm1 and libasound2, which Electron
+  # links against and the defaults leave out.
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0
+    - libgbm1
+    - libasound2t64 | libasound2

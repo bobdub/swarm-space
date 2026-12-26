@@ -2290,3 +2290,8 @@ After tending: a guest's name is now left where each house looks for it, and a b
 Before tending: the caretaker asked that neighbours in one house be braided as before, and that two chains remember the first block made while they were joined. This reflection was written after the change was made, not before it. No field measurement was taken.
 
 After tending: two chains keep one meeting stone between them, never moved, and count forward from it. Boundary, stated plainly: two headless browsers on one machine met, one side mined, and both kept the same stone after a reload; the SWARM side held no real history and mined nothing there.
+
+## December 26, 2026 — A house with its own front gate
+Before tending: the caretaker asked for a browser of our own, that anyone can install with a few clicks. This reflection was written after the work, not before it. No field measurement was taken.
+
+After tending: the garden can be entered from the desk, through a window that knows its paths and keeps a whole copy for the days the road is closed. Boundary, stated plainly: this was driven on one Linux machine, signed out; Windows was built and started only by the workshop's own robots, and no living person has clicked an installer yet.

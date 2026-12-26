@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+    <title>Swarm Browser</title>
+    <link rel="stylesheet" href="toolbar.css">
+  </head>
+  <body>
+    <button id="back" title="Back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button id="forward" title="Forward" aria-label="Forward"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button id="reload" title="Refresh" aria-label="Refresh">
+      <svg class="when-still" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-5M17 3v4h-4"/></svg>
+      <svg class="when-loading" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <button id="home" title="Home" aria-label="Home"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7M6 10v10h12V10"/></svg></button>
+    <form id="form">
+      <input id="address" aria-label="Address" placeholder="Type a site's address, or home" spellcheck="false" autocomplete="off">
+    </form>
+    <span id="note" role="status"></span>
+    <script src="toolbar.js"></script>
+  </body>
+</html>

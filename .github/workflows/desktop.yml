@@ -1,0 +1,204 @@
+name: Swarm Browser
+
+# Builds the Windows and Linux desktop app, starts it on both, and on main
+# puts the files on one fixed release (tag "swarm-browser"), so download links never
+# change. It runs only when the desktop app itself changes: the installed app
+# loads the live site, so ordinary app changes need no new build. Run it by
+# hand to refresh the offline copy of the site inside the app.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      # Otherwise Git gives the shell scripts Windows line endings and bash fails.
+      - name: Keep line endings as committed
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install the site (frozen bun.lock)
+        shell: bash
+        run: bash scripts/ci-bun-install.sh
+
+      # VITE_CHAIN_ID stays unset: official hosts always resolve to SWARM.
+      - name: Build the site
+        run: npx vite build
+
+      - name: Install the desktop app
+        working-directory: desktop
+        run: npm ci
+
+      - name: Test the desktop app
+        working-directory: desktop
+        run: npm test
+
+      - name: Build the Windows installers
+        if: runner.os == 'Windows'
+        working-directory: desktop
+        run: npm run dist:win
+
+      - name: Build the Linux packages
+        if: runner.os == 'Linux'
+        working-directory: desktop
+        run: npm run dist:linux
+
+      # --smoke-test loads the offline copy in a hidden window and exits 0 once
+      # it has rendered. PowerShell does not wait for a windowed program unless
+      # told to, so wait and check the exit code.
+      - name: Start the unpacked app (Windows)
+        if: runner.os == 'Windows'
+        working-directory: desktop
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath (Resolve-Path 'dist/win-unpacked/Swarm Browser.exe') -ArgumentList '--smoke-test' -Wait -PassThru
+          Write-Host "Exit code: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { exit 1 }
+
+      - name: Install, start and uninstall (Windows)
+        if: runner.os == 'Windows'
+        working-directory: desktop
+        timeout-minutes: 10
+        shell: pwsh
+        run: |
+          $app = Join-Path $env:LOCALAPPDATA 'Programs\swarm-browser'
+          $data = Join-Path $env:APPDATA 'Swarm Browser'
+          $p = Start-Process -FilePath (Resolve-Path 'dist/Swarm-Browser-Setup.exe') -ArgumentList '/S' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer exit code: $($p.ExitCode)" }
+          $p = Start-Process -FilePath (Join-Path $app 'Swarm Browser.exe') -ArgumentList '--smoke-test' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "App exit code: $($p.ExitCode)" }
+          # Uninstalling must keep the user's data: their identity keys are in it.
+          New-Item -ItemType Directory -Force $data | Out-Null
+          Set-Content (Join-Path $data 'keep-me.txt') 'user data'
+          Start-Process -FilePath (Join-Path $app 'Uninstall Swarm Browser.exe') -ArgumentList '/S' -Wait
+          for ($i = 0; $i -lt 60 -and (Test-Path (Join-Path $app 'Swarm Browser.exe')); $i++) { Start-Sleep 1 }
+          if (Test-Path (Join-Path $app 'Swarm Browser.exe')) { throw 'The app was not uninstalled' }
+          if (-not (Test-Path (Join-Path $data 'keep-me.txt'))) { throw 'Uninstalling deleted user data' }
+
+      # Installed from the deb, not run from dist: Ubuntu 24.04 lets Chromium
+      # start its sandbox only through the AppArmor profile the deb installs.
+      - name: Install and start the deb (Linux)
+        if: runner.os == 'Linux'
+        working-directory: desktop
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb ./dist/Swarm-Browser.deb
+          xvfb-run -a swarm-browser --smoke-test
+
+      - name: Start the AppImage (Linux)
+        if: runner.os == 'Linux'
+        working-directory: desktop
+        timeout-minutes: 5
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: xvfb-run -a ./dist/Swarm-Browser.AppImage --smoke-test
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: swarm-browser-${{ runner.os }}
+          path: |
+            desktop/dist/Swarm-Browser-Setup.exe
+            desktop/dist/Swarm-Browser-Portable.exe
+            desktop/dist/Swarm-Browser.AppImage
+            desktop/dist/Swarm-Browser.deb
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    name: Publish the downloads
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: swarm-browser-release
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: files
+        run: |
+          sha256sum Swarm-Browser-Setup.exe Swarm-Browser-Portable.exe Swarm-Browser.AppImage Swarm-Browser.deb > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Write the release notes
+        run: |
+          cat > notes.md <<'NOTES'
+          Swarm Browser opens SWARM as its home page, in a window of its own. Pick one file:
+
+          | Your computer | File |
+          | --- | --- |
+          | Windows 10 or 11 | **Swarm-Browser-Setup.exe** installs it, no administrator needed |
+          | Windows, without installing | **Swarm-Browser-Portable.exe** runs as it is |
+          | Ubuntu, Debian or Mint | **Swarm-Browser.deb** |
+          | Other Linux | **Swarm-Browser.AppImage** runs as it is |
+
+          All of them are for 64-bit Intel or AMD computers.
+
+          **Windows:** double-click the file. The app is not code signed, so Windows will warn that it comes from an unknown publisher. Choose **More info**, then **Run anyway**.
+
+          **Swarm-Browser.deb:** double-click the file and choose **Install** in the software center.
+
+          **Swarm-Browser.AppImage:** right-click the file, choose **Properties**, allow it to run as a program, then double-click it. On Ubuntu 24.04 and later use Swarm-Browser.deb instead: Ubuntu blocks the browser sandbox, a safety layer, for AppImages, so the AppImage runs without it there.
+
+          Your SWARM account lives in each browser separately. To use yours here, open your Recovery Link in Swarm Browser or restore a backup. Uninstalling keeps your data on the computer.
+
+          SHA256SUMS.txt lets you check that a download is complete and unchanged.
+          NOTES
+          printf '\nBuilt from commit %s.\n' "$GITHUB_SHA" >> notes.md
+
+      # The tag stays where it was first made; the notes name the exact commit.
+      - name: Create or update the release
+        run: |
+          if gh release view swarm-browser > /dev/null 2>&1; then
+            gh release edit swarm-browser --title "Swarm Browser" --notes-file notes.md --latest=false
+          else
+            gh release create swarm-browser --title "Swarm Browser" --notes-file notes.md --latest=false
+          fi
+          gh release upload swarm-browser --clobber \
+            files/Swarm-Browser-Setup.exe files/Swarm-Browser-Portable.exe \
+            files/Swarm-Browser.AppImage files/Swarm-Browser.deb files/SHA256SUMS.txt
