@@ -6,6 +6,7 @@ const { app, BrowserWindow, WebContentsView, dialog, shell } = require('electron
 const { APP_ORIGIN, isAppUrl, readAddress, showAddress } = require('./address.cjs')
 const { showContextMenu, showMainMenu } = require('./menus.cjs')
 const { staysOpen, stayedOpen } = require('./keepSharing.cjs')
+const { barAtBottom, whenBarMoves } = require('./barPlace.cjs')
 const { showTray, hideTray } = require('./tray.cjs')
 
 const TOOLBAR_HEIGHT = 44
@@ -28,7 +29,7 @@ const byPage = new WeakMap()
 const byFrame = new WeakMap()
 
 /**
- * One window: our toolbar on top, and below it the page in a view of its own.
+ * One window: our toolbar at the top or the bottom, and the page in a view of its own over the rest.
  * The toolbar is the only part with a line to this process; the page has none.
  */
 class SwarmWindow {
@@ -110,8 +111,8 @@ class SwarmWindow {
   layout() {
     if (this.window.isDestroyed()) return
     const { width, height } = this.window.getContentBounds()
-    const top = this.fullscreen ? 0 : TOOLBAR_HEIGHT
-    this.view.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) })
+    const bar = this.fullscreen ? 0 : TOOLBAR_HEIGHT
+    this.view.setBounds({ x: 0, y: barAtBottom() ? 0 : bar, width, height: Math.max(0, height - bar) })
   }
 
   connectToolbar() {
@@ -141,6 +142,7 @@ class SwarmWindow {
       canGoBack: this.page.navigationHistory.canGoBack(),
       canGoForward: this.page.navigationHistory.canGoForward(),
       loading: this.page.isLoadingMainFrame(),
+      atBottom: barAtBottom(),
       note: this.note || (this.connection.offline ? 'Offline copy' : '')
     })
   }
@@ -276,6 +278,13 @@ class SwarmWindow {
     })
   }
 }
+
+whenBarMoves(() => {
+  for (const window of BrowserWindow.getAllWindows()) {
+    byFrame.get(window)?.layout()
+    byFrame.get(window)?.tell()
+  }
+})
 
 /** Shows the window in use, or the one that went on out of sight. */
 function showAnyWindow() {

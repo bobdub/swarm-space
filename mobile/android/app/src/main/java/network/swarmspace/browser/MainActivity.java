@@ -18,6 +18,7 @@ public class MainActivity extends BridgeActivity {
 
     /** Not private for the tests. */
     Connection connection;
+    BrowserBar bar;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -39,6 +40,8 @@ public class MainActivity extends BridgeActivity {
             return;
         }
         connection = new Connection(this);
+        // Before the page is made, so that it never leaves the window while running.
+        bar = new BrowserBar(this);
         super.load();
 
         WebView page = bridge.getWebView();
@@ -50,6 +53,8 @@ public class MainActivity extends BridgeActivity {
         // Capacitor has already asked for the home page, but without the script above.
         String path = pathFrom(getIntent());
         page.loadUrl(Address.APP_ORIGIN + (path == null ? "/" : path));
+        // Otherwise a phone with a keyboard would start in the address bar.
+        page.requestFocus();
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
