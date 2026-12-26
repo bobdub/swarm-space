@@ -57,6 +57,7 @@ import {
   cycleAt,
   TREE_SPOTS,
   FLOWER_SPOTS,
+  TREE_FLOWER_SPOTS,
   TREE_CYCLE_MS,
   TREE_LIFE_MS,
   TREE_GROW_MS,
@@ -100,7 +101,7 @@ describe('trees seed and grow, flowers spread', () => {
     seedDefaultBiome(ANCHOR);
     const layout = getGrowthLayout(ANCHOR)!;
     expect(layout.trees).toHaveLength(TREE_SPOTS);
-    expect(layout.flowers).toHaveLength(FLOWER_SPOTS);
+    expect(layout.flowers).toHaveLength(FLOWER_SPOTS + TREE_FLOWER_SPOTS);
     for (const s of layout.trees) {
       const d = Math.hypot(s.x - s.parent.x, s.z - s.parent.z);
       expect(d).toBeGreaterThanOrEqual(4.5 - 1e-9);

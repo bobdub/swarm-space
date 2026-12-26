@@ -39,10 +39,18 @@ The same first plant also took hold on the bed of the village pond, 1 epoch per
 (`getPondBed` in `shore.ts`, `env.wet`). Water changes three things:
 
 - nothing dries out or needs to hold itself up, and drought never comes;
-- buoyant bodies rise toward the light and gain by it (`liftOf`); one that
-  reaches the surface lays its leaves flat on it as pads;
+- buoyant bodies gain by the light nearer the surface (`liftOf`);
 - the pond's fish eat most of what dies (`POND_LEFTOVERS`), so there is little
   for mushrooms to live on. They still arise now and then.
+
+They are drawn as water plants, never as meadow flowers or mushrooms
+(`pondHabit.ts`, `pondPlants.ts`). Where a plant stands decides which:
+
+| | |
+|---|---|
+| Cattail | in the shallows, up to 1.25 m of water: strap leaves and brown heads above the surface |
+| Water lily | two in three of the plants in deeper water: notched pads on the surface and a bloom in the plant's inherited colour |
+| Waterweed | the rest, and everything that absorbs its food: ribbons that sway under water |
 
 They are gathered like any evolved plant, with a Bucket, Axe or Knife by their
 nearest kin. One that most resembles a fish can only be watched, so a line in

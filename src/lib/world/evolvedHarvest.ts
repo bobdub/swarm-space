@@ -25,7 +25,8 @@ import type { CellBuffers, LifeTrace } from '@/lib/brain/evolution/lifecycle';
 import { D_PHENO, DERIVED } from '@/lib/brain/evolution/model';
 import type { Nursery } from '@/lib/brain/evolution/nurseries';
 import type { Realized } from '@/lib/brain/evolution/runtime';
-import { TRAITS, T_LEG_LENGTH, T_NECK } from '@/lib/brain/evolution/traits';
+import { pondGrowth, pondHabit, pondPlantHeight, pondPlantReach } from '@/lib/brain/evolution/pondHabit';
+import { TRAITS, T_EARS, T_LEG_LENGTH, T_NECK } from '@/lib/brain/evolution/traits';
 import type { SpeciesTraits } from '@/lib/world/speciesNamesStore';
 
 /** Reach (m, over the ground) of a tool to a body, and most it may be above or below the feet. */
@@ -241,12 +242,18 @@ export function evolvedOnRay(origin: Vec3, dir: Vec3): { body: EvolvedBody; dist
     const { env } = site;
     const radius = displayRadius(cells.derived[i * DERIVED + D_PHENO + 5], 1);
     // The drawn body stands between `low` and `high` over the sea: a stalk from the
-    // ground (in the pond up to its surface), a walker on its legs, a swimmer just under water.
-    let low = -1.4, high = -0.2;
+    // ground (in the pond with the top of a water plant, `crown` m wide), a walker on its legs, a swimmer just under water.
+    let low = -1.4, high = -0.2, crown = radius;
     if (env.rooted) {
       low = body.height;
-      const stalk = radius * (1.6 + 3.2 * cells.traits[i * TRAITS + T_NECK]);
-      high = low + Math.max(stalk, env.wet ? pondDepthAt(body.n) : 0);
+      const neck = cells.traits[i * TRAITS + T_NECK];
+      high = low + radius * (1.6 + 3.2 * neck);
+      if (env.wet) {
+        const water = pondDepthAt(body.n);
+        const habit = pondHabit(water, cells.derived[i * DERIVED + D_PHENO + 1], cells.x[i], cells.z[i]);
+        high = low + pondPlantHeight(habit, water, neck, pondGrowth(cells.age[i]));
+        crown = pondPlantReach(habit, cells.traits[i * TRAITS + T_EARS]);
+      }
     } else if (env.land) {
       low = body.height;
       high = low + radius * (2.2 + 1.3 * cells.traits[i * TRAITS + T_LEG_LENGTH]);
@@ -258,7 +265,7 @@ export function evolvedOnRay(origin: Vec3, dir: Vec3): { body: EvolvedBody; dist
       const along = to[0] * dir[0] + to[1] * dir[1] + to[2] * dir[2];
       if (along <= 0 || along > EVOLVED_CLICK_M || (best && along >= best.distance)) continue;
       const miss = Math.sqrt(Math.max(0, to[0] * to[0] + to[1] * to[1] + to[2] * to[2] - along * along));
-      if (miss <= radius + CLICK_SLACK_M + CLICK_SLACK_PER_M * along) best = { body, distance: along, land: env.land === true && !env.wet };
+      if (miss <= (s === steps ? crown : radius) + CLICK_SLACK_M + CLICK_SLACK_PER_M * along) best = { body, distance: along, land: env.land === true && !env.wet };
     }
   }
   return best;

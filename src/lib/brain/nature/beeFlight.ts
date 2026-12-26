@@ -27,7 +27,7 @@ export const BEE_REST_S = 1.6;
 export const BEE_TRIP_S = BEE_OUT_S + BEE_HOVER_S + BEE_BACK_S + BEE_REST_S;
 
 /** How many of the closest flowers a hive forages from. */
-export const BEE_FORAGE_FLOWERS = 8;
+export const BEE_FORAGE_FLOWERS = 16;
 
 /** Solar hours the workers start and stop foraging (before each bee's spread). */
 export const BEE_WAKE_HOUR = 6.25;

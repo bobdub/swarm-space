@@ -91,6 +91,12 @@ export interface WildPatch {
   right: Vec3;
   character: WildCharacter;
   pieces: WildPiece[];
+  /**
+   * More flowers, for the bees. Kept apart from `pieces` because the history
+   * of the bees (`evolution/beeLife.ts`) was worked out from the flowers
+   * there: counting these would rewrite it.
+   */
+  blooms: WildPiece[];
 }
 
 /** How many of each kind a patch of each character tries to grow: [min, max]. */
@@ -100,6 +106,9 @@ const RECIPE: Record<WildCharacter, Record<WildKind, [number, number]>> = {
   meadow: { tree: [0, 2], grass: [7, 10], flower: [4, 7], stone: [0, 1] },
   rocky: { tree: [1, 2], grass: [3, 4], flower: [1, 2], stone: [3, 5] },
 };
+/** How many `blooms` a patch tries to grow, and the seed they are drawn from. */
+const BLOOMS: Record<WildCharacter, [number, number]> = { forest: [3, 4], grove: [4, 6], meadow: [5, 8], rocky: [2, 3] };
+const BLOOM_SEED = 0xb1005;
 /** Closest two pieces of these kinds may stand (m). */
 const SPACING: Record<WildKind, number> = { tree: 3.6, stone: 2.2, flower: 1.0, grass: 0.8 };
 const FLOWER_COMPOUNDS = ['carotenoid', 'anthocyanin', 'chlorophyll'];
@@ -300,7 +309,30 @@ function buildPatch(i: number): WildPatch | null {
     return !isUnderRaven(p) && !onNpcVillage(p);
   });
   if (clear.length === 0) return null;
-  return { index: i, anchorId: `${WILD_ANCHOR_PREFIX}${i}`, normal, forward, right, character, pieces: clear };
+  const blooms = growBlooms(i, character, clear, (x, z) => pointAt(normal, forward, right, x, z),
+    (p) => groundOk(p) && slopeOk(p, forward, right) && !isUnderRaven(p) && !onNpcVillage(p));
+  return { index: i, anchorId: `${WILD_ANCHOR_PREFIX}${i}`, normal, forward, right, character, pieces: clear, blooms };
+}
+
+/** Flowers near the patch's trees, where bees hang their hives, or anywhere in a patch without any. */
+function growBlooms(
+  i: number, character: WildCharacter, pieces: readonly WildPiece[], at: (x: number, z: number) => Vec3, ok: (p: Vec3) => boolean,
+): WildPiece[] {
+  const r = rand(BLOOM_SEED + i * 2654435761);
+  const [lo, hi] = BLOOMS[character];
+  const want = lo + Math.floor(r() * (hi - lo + 1));
+  const trees = pieces.filter((o) => o.kind === 'tree');
+  const out: WildPiece[] = [];
+  for (let attempt = 0; out.length < want && attempt < want * 6; attempt++) {
+    const a = r() * Math.PI * 2, d = r(), pick = r(), compound = r();
+    const tree = trees[Math.floor(pick * trees.length)];
+    const reach = tree ? 1.8 + 5 * d : Math.sqrt(d) * WILD_PATCH_RADIUS_M;
+    const x = (tree?.x ?? 0) + Math.cos(a) * reach, z = (tree?.z ?? 0) + Math.sin(a) * reach;
+    if (Math.hypot(x, z) > WILD_PATCH_RADIUS_M || !ok(at(x, z))) continue;
+    if ([...pieces, ...out].some((o) => Math.hypot(o.x - x, o.z - z) < (o.kind === 'stone' ? SPACING.stone : SPACING.flower))) continue;
+    out.push({ id: `wild-${i}-flower-b${out.length}`, kind: 'flower', x, z, meta: { compound: FLOWER_COMPOUNDS[Math.floor(compound * 3) % 3] } });
+  }
+  return out;
 }
 
 // ── Streaming the patches round the viewer into the block engine ─────
@@ -448,7 +480,7 @@ export function syncWildLand(viewer: Vec3, now = Date.now(), maxNewPatches = Inf
     registerLocalSiteFrame(patch.anchorId, patch.normal, patch.forward, patch.right);
     let ids = loaded.get(i);
     if (!ids) { ids = new Set(); loaded.set(i, ids); }
-    for (const piece of patch.pieces) {
+    for (const piece of [...patch.pieces, ...patch.blooms]) {
       const bodyId = `${piece.kind}:${piece.id}`;
       const built = hasClearedGround() && isGroundCleared(wildPieceNormal(patch, piece), piece.kind);
       const state = built ? 'gone' : pieceState(bodyId, piece.kind, fells, now);

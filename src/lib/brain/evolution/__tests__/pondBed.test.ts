@@ -7,6 +7,7 @@ import { LANDING_EPOCH, LANDING_SHARE, NURSERY_RADIUS_M, POND_PLANTS_VIEW_M, SPR
 import { FIRST_PLANT, isMushroom } from '../firstPlant';
 import { FIRST_WALKER } from '../firstWalker';
 import { settledKin } from '../kin';
+import { CATTAIL_MAX_WATER_M, pondHabit, pondPlantHeight } from '../pondHabit';
 import { NurseryLife, lifeAt, stepTick } from '../lifecycle';
 import { BASE_CELL_ID, canSettle } from '../lineage';
 import { DERIVED, D_VIABLE, baseGenome, derive, liftOf } from '../model';
@@ -78,6 +79,26 @@ describe("the plants on the pond's bed", () => {
       const a = (k / 24) * Math.PI * 2;
       expect(pondDepthAt(placeOf(Math.cos(a) * NURSERY_RADIUS_M * 0.95, Math.sin(a) * NURSERY_RADIUS_M * 0.95))).toBeGreaterThan(0.25);
     }
+  });
+
+  it('are drawn as water plants: cattails in the shallows, lilies and waterweed deeper', () => {
+    const seen = new Set<string>();
+    for (let e = LANDING_EPOCH + 540; e < LANDING_EPOCH + 1000; e += 144) {
+      const { cells, count } = lifeAt(bed.env, e, 60).colony;
+      for (let i = 0; i < count; i++) {
+        const water = pondDepthAt(placeOf(cells.x[i], cells.z[i]));
+        derive(cells.genome, i * 16, bed.env, d, 0);
+        const habit = pondHabit(water, isMushroom(d) ? 0 : 1, cells.x[i], cells.z[i]);
+        seen.add(habit);
+        if (habit === 'cattail') {
+          expect(water).toBeLessThanOrEqual(CATTAIL_MAX_WATER_M);
+          expect(pondPlantHeight(habit, water, 0, 1)).toBeGreaterThan(water + 0.5);
+        } else expect(pondPlantHeight(habit, water, 1, 1)).toBeLessThanOrEqual(water);
+      }
+    }
+    expect([...seen].sort()).toEqual(['cattail', 'lily', 'weed']);
+    // What makes no food of its own needs no light, wherever it stands.
+    expect(pondHabit(0.4, 0.2, 1, 1)).toBe('weed');
   });
 
   it('are in sight only near the pond, so they take no place from life further off', () => {

@@ -153,3 +153,11 @@ describe('hive blocks', () => {
 it('starts from the village frame', () => {
   expect(siteNormal(VILLAGE_SITE)).toEqual(getEarthLocalSiteFrame(SHARED_VILLAGE_ISLAND_ANCHOR).normal);
 });
+
+it('does not count the extra flowers, so the history of the bees stands', () => {
+  const patch = wildPatch(site)!;
+  expect(patch.blooms.length).toBeGreaterThan(0);
+  const flowers = patch.pieces.filter((p) => p.kind === 'flower').length;
+  expect(beeGround.place(site).forage).toBeCloseTo(0.85 + 0.05 * flowers);
+  expect(new Set([...patch.pieces, ...patch.blooms].map((p) => p.id)).size).toBe(patch.pieces.length + patch.blooms.length);
+});
