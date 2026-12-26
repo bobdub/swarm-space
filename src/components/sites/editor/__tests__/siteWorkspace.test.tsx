@@ -171,3 +171,15 @@ it('starts paused when this page hung the preview last time', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Go live' }));
   await screen.findByTestId('frame');
 });
+
+it('marks every new run of the preview until it has settled', async () => {
+  const marker = () => localStorage.getItem('swarm-site-preview-starting');
+  fake.drafts.set('d1', draftOf({ published: undefined }));
+  open();
+  await screen.findByTestId('frame');
+  expect(marker()).toBe('d1');
+  type('HTML', '<p>again</p>');
+  await waitFor(() => expect(screen.getByTestId('frame').textContent).toContain('again'));
+  expect(marker()).toBe('d1');
+  await waitFor(() => expect(marker()).toBeNull(), { timeout: 2500 });
+});

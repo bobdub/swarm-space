@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
 import { Pause, Play, RotateCw } from 'lucide-react';
 import { SiteFrame } from '@/components/sites/SiteFrame';
 import { Button } from '@/components/ui/button';
@@ -33,10 +33,9 @@ export function SitePreview({ draftId, content }: SitePreviewProps) {
 
   const show = useCallback((next: SiteContent) => {
     const page = composeSiteDocument(next);
-    markStarting(draftId);
     setError('');
     setShown((last) => ({ page, run: (last?.run ?? 0) + 1 }));
-  }, [draftId]);
+  }, []);
 
   const { title, html, css, js } = content;
   useEffect(() => {
@@ -45,8 +44,10 @@ export function SitePreview({ draftId, content }: SitePreviewProps) {
     return () => clearTimeout(timer);
   }, [live, show, title, html, css, js]);
 
-  useEffect(() => {
+  // Marked here, after the last run's own clean-up and before the new frame can run anything.
+  useLayoutEffect(() => {
     if (!shown) return;
+    markStarting(draftId);
     const clear = () => markStarting(null);
     const timer = setTimeout(clear, SETTLED_MS);
     window.addEventListener('pagehide', clear);
@@ -55,7 +56,7 @@ export function SitePreview({ draftId, content }: SitePreviewProps) {
       window.removeEventListener('pagehide', clear);
       clear();
     };
-  }, [shown]);
+  }, [draftId, shown]);
 
   return (
     <section aria-label="Preview" className="flex h-full min-h-0 flex-col gap-2">
