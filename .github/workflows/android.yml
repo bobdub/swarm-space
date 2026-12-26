@@ -14,11 +14,13 @@ on:
     paths:
       - 'mobile/**'
       - '.github/workflows/android.yml'
+      - 'scripts/ci-start-phone.sh'
   push:
     branches: [main]
     paths:
       - 'mobile/**'
       - '.github/workflows/android.yml'
+      - 'scripts/ci-start-phone.sh'
   workflow_dispatch:
 
 permissions:
@@ -29,12 +31,50 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Once a pull request has touched the app, every later push to it starts this
+  # workflow, whatever it changed. The phone takes minutes, so it is skipped when the
+  # same app files already passed. Only a run that finished green leaves a mark.
+  look:
+    name: Has this app passed already?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      passed: ${{ steps.mark.outputs.cache-hit }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: key
+        run: echo "key=phone-passed-${{ hashFiles('mobile/**', '.github/workflows/android.yml', 'scripts/ci-start-phone.sh') }}" >> "$GITHUB_OUTPUT"
+      - id: mark
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: passed.txt
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+      - if: steps.mark.outputs.cache-hit == 'true'
+        run: echo "::notice::These app files already passed on this pull request or on main, so they are not tried again."
+
   build:
     name: Build and try on a phone
+    needs: look
+    if: needs.look.outputs.passed != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+
+      - name: Let the emulator use the processor directly
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # It starts up while the app is being built.
+      - name: Start a phone
+        run: |
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          nohup bash scripts/ci-start-phone.sh > "$RUNNER_TEMP/phone.log" 2>&1 &
 
       - uses: actions/setup-node@v4
         with:
@@ -98,32 +138,11 @@ jobs:
           "$tool/aapt2" dump badging Swarm-Browser.apk | head -3
           ls -lh Swarm-Browser.apk
 
-      - name: Let the emulator use the processor directly
+      - name: Wait for the phone
         run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-
-      - name: Start a phone
-        run: |
-          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          PATH="$ANDROID_HOME/platform-tools:$PATH"
-          # Said outright: the two tools below otherwise look in different places.
-          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
-          mkdir -p "$ANDROID_AVD_HOME"
-          image="system-images;android-35;google_apis;x86_64"
-          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
-          yes | "$sdk/sdkmanager" --install "$image" emulator platform-tools > /dev/null || true
-          echo no | "$sdk/avdmanager" create avd -n phone -k "$image" -d pixel_6
-          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot \
-            -gpu swiftshader_indirect -camera-back emulated -camera-front emulated -memory 4096 > emulator.log 2>&1 &
-          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || {
-            tail -50 emulator.log
-            exit 1
-          }
-          adb shell settings put global window_animation_scale 0
-          adb shell settings put global transition_animation_scale 0
-          adb shell dumpsys webviewupdate | grep -i current || true
+          timeout 420 bash -c 'until [ -f "$RUNNER_TEMP/phone-ready" ] || [ -f "$RUNNER_TEMP/phone-failed" ]; do sleep 1; done' || true
+          cat "$RUNNER_TEMP/phone.log"
+          [ -f "$RUNNER_TEMP/phone-ready" ] || { tail -50 "$RUNNER_TEMP/emulator.log"; exit 1; }
 
       - name: Test on the phone
         working-directory: mobile/android
@@ -184,6 +203,18 @@ jobs:
           path: Swarm-Browser.apk
           if-no-files-found: error
           compression-level: 0
+
+  mark:
+    name: Remember that it passed
+    needs: [look, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: date > passed.txt
+      - uses: actions/cache/save@v4
+        with:
+          path: passed.txt
+          key: ${{ needs.look.outputs.key }}
 
   publish:
     name: Publish the download
