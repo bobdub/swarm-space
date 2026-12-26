@@ -10,6 +10,13 @@ export function WalletTipService() {
     void import("@/lib/tokenHolds/holdSync").then(({ startHoldSync }) => { if (!gone) stop = startHoldSync(); });
     return () => { gone = true; stop?.(); };
   }, []);
+  // An asset the member is given for the first time joins their wallet and is announced.
+  useEffect(() => {
+    let stop: (() => void) | undefined;
+    let gone = false;
+    void import("@/lib/blockchain/wallets/assetDiscovery").then(({ startAssetDiscovery }) => { if (!gone) stop = startAssetDiscovery(); });
+    return () => { gone = true; stop?.(); };
+  }, []);
   // News of token launches, sub-chains and bounties, once the ledger backs it.
   useEffect(() => {
     let stop: (() => void) | undefined;
