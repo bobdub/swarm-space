@@ -104,6 +104,28 @@ async function main() {
   await page.loadURL(`${APP_ORIGIN}/`)
   seen.afterDetach = await run('return window.release')
 
+  // Without its page the app is given the host's, under the same address and account.
+  fs.rmSync(path.join(savedDir, '2/index.html'))
+  const hosted = {
+    '/': ['text/html', '<script src="/assets/host.js"></script>'],
+    '/assets/host.js': ['text/javascript', 'window.release = "host"'],
+    '/assets/later2.js': ['text/javascript', 'tampered']
+  }
+  connection.session = { fetch: async (url) => {
+    const [type, text] = hosted[new URL(url).pathname] ?? hosted['/']
+    return new Response(text, { headers: { 'content-type': type } })
+  } }
+  await page.loadURL(`${APP_ORIGIN}/brain`)
+  seen.fallback = await run('return [origin, window.release, localStorage.getItem("account"), (await fetch("/assets/none.js")).status]')
+  write(path.join(savedDir, '2'), 2)
+  fs.writeFileSync(path.join(savedDir, '2/assets/later2.js'), 'broken')
+  await page.loadURL(`${APP_ORIGIN}/`)
+  seen.back = await run('return [window.release, (await fetch("/assets/later2.js")).status]')
+  fs.rmSync(path.join(savedDir, '2/index.html'))
+  connection.session = { fetch: async () => { throw new Error('offline') } }
+  await page.loadURL(`${APP_ORIGIN}/`)
+  seen.nothing = await run('return document.body.innerText.includes("your account stays")')
+
   console.log(`RESULT ${JSON.stringify({ ...seen, saves, hostAsked })}`)
   app.exit(0)
 }

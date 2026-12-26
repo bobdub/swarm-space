@@ -64,7 +64,7 @@ async function smokeTest(connection) {
     app.exit(ok ? 0 : 1)
   }
   setTimeout(() => quit(false, 'the page did not appear in time'), SMOKE_TEST_MS)
-  if (!await connection.look()) return quit(false, 'there is no copy of the site')
+  if (!(await connection.look()).length) return quit(false, 'there is no copy of the site')
   const { page } = new SwarmWindow(connection, HOME, { show: false })
   const look = async () => {
     const text = await page

@@ -32,6 +32,7 @@ import org.json.JSONObject;
 final class OfflineCopy {
 
     static final String LIST = "offline-files.json";
+    static final String PAGE = "index.html";
     private static final String BUNDLED = "public";
     private static final Pattern SAFE_NAME = Pattern.compile("[\\w@.() -]+(/[\\w@.() -]+)*");
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
@@ -120,18 +121,44 @@ final class OfflineCopy {
         return found == null ? new File[0] : found;
     }
 
-    /**
-     * Answers a path of the site as its host would, from the newest copy. A page
-     * opened before an update still finds its files in the older ones.
-     */
-    static WebResourceResponse respond(List<OfflineCopy> copies, String path) {
+    /** Which file of the site a path means. Pages such as /brain have none: the app itself routes them. */
+    static String fileFor(String path) {
         String name = path == null || path.isEmpty() ? "" : path.substring(1);
+        return name.matches("(?i).*\\.[a-z0-9]{2,5}") ? name : PAGE;
+    }
+
+    /**
+     * Finds a file of the site, newest copy first, so a page opened before an update
+     * still finds its own. The page itself comes only from the newest: an older build
+     * could spoil newer data. Null when it is missing or damaged.
+     */
+    static byte[] find(List<OfflineCopy> copies, String name) {
         for (OfflineCopy copy : copies) {
-            if (copy.files.containsKey(name)) return copy.send(name);
+            if (!copy.files.containsKey(name)) continue;
+            byte[] bytes = copy.sound(name);
+            if (bytes != null || name.equals(PAGE)) return bytes;
         }
-        // Pages such as /brain have no file: the app itself routes them.
-        if (name.matches("(?i).*\\.[a-z0-9]{2,5}")) return refusal(404, "Not Found");
-        return copies.get(0).send("index.html");
+        return null;
+    }
+
+    /** The hashes that a file may have, from every copy that lists it. */
+    static Set<String> hashesOf(List<OfflineCopy> copies, String name) {
+        Set<String> hashes = new HashSet<>();
+        for (OfflineCopy copy : copies) {
+            if (copy.files.containsKey(name)) hashes.add(copy.files.get(name));
+        }
+        return hashes;
+    }
+
+    private byte[] sound(String name) {
+        // Copies saved by apps up to 1.3 have the host's badge in this one file.
+        if (!name.equals(PAGE)) return unchanged(name, files.get(name));
+        try {
+            byte[] bytes = readAll(folder.open(name));
+            return bytes.length == 0 ? null : bytes;
+        } catch (IOException gone) {
+            return null;
+        }
     }
 
     /** What the site's version.json says. */
@@ -140,19 +167,15 @@ final class OfflineCopy {
         return new WebResourceResponse("application/json", null, 200, "OK", Map.of("Cache-Control", "no-store"), new ByteArrayInputStream(json));
     }
 
-    private WebResourceResponse send(String name) {
+    /** A file as the site's host would send it. */
+    static WebResourceResponse send(String name, byte[] bytes) {
         String type = TYPES.get(name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT));
         if (type == null) type = "application/octet-stream";
-        String charset = type.startsWith("text/") ? "utf-8" : null;
-        try {
-            return new WebResourceResponse(
-                type, charset, 200, "OK",
-                Map.of("Cache-Control", "no-store", "X-Content-Type-Options", "nosniff"),
-                folder.open(name)
-            );
-        } catch (IOException gone) {
-            return refusal(404, "Not Found");
-        }
+        return new WebResourceResponse(
+            type, type.startsWith("text/") ? "utf-8" : null, 200, "OK",
+            Map.of("Cache-Control", "no-store", "X-Content-Type-Options", "nosniff"),
+            new ByteArrayInputStream(bytes)
+        );
     }
 
     /** An empty answer, so that a request never goes on to the network. */

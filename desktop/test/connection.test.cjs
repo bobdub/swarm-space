@@ -24,5 +24,9 @@ test('SWARM comes from this device alone, and nothing else changes for the page'
   assert.deepEqual(seen.refreshed, [2, 'kept'])
   assert.equal(seen.afterCrash, 2)
   assert.equal(seen.afterDetach, 2)
-  assert.equal(seen.saves, 4)
+
+  assert.deepEqual(seen.fallback, [APP_ORIGIN, 'host', 'kept', 404])
+  assert.deepEqual(seen.back, [2, 404], 'a file that fails its hash is refused, from the host too')
+  assert.equal(seen.nothing, true)
+  assert.equal(seen.saves, 7)
 })

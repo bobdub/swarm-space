@@ -1,16 +1,20 @@
 'use strict'
 
 const { APP_ORIGIN, isAppUrl } = require('./address.cjs')
-const { copies, respond, saveNewest } = require('./offlineCopy.cjs')
+const { copies, fileFor, find, send, sha256, saveNewest } = require('./offlineCopy.cjs')
 const { Updates } = require('./updates.cjs')
 
 /** Only its clock is read: a page can't tell the time from files on the device. */
 const CLOCK = 'https://github.com/robots.txt'
 const CLOCK_WAIT_MS = 6000
 
+/** Where a file comes from when this device's own is missing or damaged, in this order. */
+const HOSTS = ['https://swarm-space.lovable.app', 'https://swarm-space.network']
+const HOST_WAIT_MS = 15_000
+
 /**
  * Where the app's pages come from: always the newest checked copy on this device,
- * never the host the address names. The address is only the name under which the
+ * and a host only for what that copy can't give (`fromHost`). The address is only the name under which the
  * browser keeps the member's account, so changing it would strand the account
  * (docs/features/swarm-browser.md).
  *
@@ -23,15 +27,17 @@ class Connection {
     this.session = session
     this.bundledDir = bundledDir
     this.savedDir = savedDir
-    this.copies = null
+    this.copies = []
+    /** The page came from a host, so files this device doesn't know are that page's. */
+    this.hosted = false
     this.saving = null
   }
 
   /** Newest first. Read again for each page, so a refresh moves on to a release saved meanwhile. */
   async look() {
     const found = await copies(this.bundledDir, this.savedDir)
-    if (found.length) this.copies = found
-    return this.copies
+    this.copies = found
+    return found
   }
 
   /** What the app's address answers. */
@@ -40,13 +46,46 @@ class Connection {
     if (searchParams.has('clock')) return this.clock()
     if (method !== 'GET' && method !== 'HEAD') return new Response(null, { status: 405 })
     const isVersion = pathname === '/version.json'
-    const found = isPage || isVersion || !this.copies ? await this.look() : this.copies
-    if (!found) return new Response('Swarm Browser is damaged. Install it again: your account stays.', { status: 500 })
-    if (isVersion) {
+    const found = isPage || isVersion || !this.copies.length ? await this.look() : this.copies
+    if (isVersion && found.length && !this.hosted) {
       const { release, id } = found[0].list
       return Response.json({ release, id }, { headers: { 'cache-control': 'no-store' } })
     }
-    return respond(found, url)
+    const name = fileFor(pathname)
+    if (!name) return new Response('Bad address', { status: 400 })
+    const { bytes, listed } = await find(found, name)
+    const isApp = name === 'index.html'
+    if (bytes) {
+      if (isApp) this.hosted = false
+      return send(name, bytes)
+    }
+    if (!isApp && !listed && !this.hosted && found.length) return new Response('Not found', { status: 404 })
+    const theirs = await this.fromHost(name, isApp || this.hosted ? null : found.map(({ list }) => list.files[name]))
+    if (theirs && isApp) this.hosted = true
+    if (theirs) return send(name, theirs)
+    if (!isApp) return new Response('Not found', { status: 404 })
+    return new Response('<!doctype html><meta charset="utf-8"><p>Some files of Swarm Browser are missing, and the internet can\'t be reached for them. Connect and refresh, or install it again: your account stays.', {
+      status: 503, headers: { 'content-type': 'text/html' }
+    })
+  }
+
+  /** The hosted site's own file, or null. Only one with a hash in `hashes` counts, when there are any to go by. */
+  async fromHost(name, hashes) {
+    for (const host of HOSTS) {
+      try {
+        const res = await this.session.fetch(`${host}/${name === 'index.html' ? '' : encodeURI(name)}`, {
+          cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(HOST_WAIT_MS)
+        })
+        // A host answers with its page for a file it doesn't have.
+        const isPage = res.headers.get('content-type')?.includes('text/html') ?? false
+        if (!res.ok || isPage !== name.endsWith('.html')) continue
+        const bytes = Buffer.from(await res.arrayBuffer())
+        if (hashes && !hashes.includes(sha256(bytes))) continue
+        console.warn(`${name} came from ${host}`)
+        return bytes
+      } catch { /* the next one */ }
+    }
+    return null
   }
 
   async clock() {

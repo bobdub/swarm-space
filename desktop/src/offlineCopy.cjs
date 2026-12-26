@@ -58,28 +58,47 @@ async function newestCopy(bundledDir, savedDir) {
   return (await copies(bundledDir, savedDir))[0] ?? null
 }
 
-/**
- * Answers a request for the app's own address as its host would, from the newest copy.
- * A page opened before an update still finds its files in the older ones.
- */
-async function respond(copies, url) {
-  let name
+/** Which file of the site a path means, or null for a path that can't be read. Pages such as /brain have none: the app itself routes them. */
+function fileFor(pathname) {
   try {
-    name = decodeURIComponent(new URL(url).pathname).slice(1)
+    const name = decodeURIComponent(pathname).slice(1)
+    return /\.[a-z0-9]{2,5}$/i.test(name) ? name : 'index.html'
   } catch {
-    return new Response('Bad address', { status: 400 })
+    return null
   }
-  let copy = copies.find(({ list }) => Object.hasOwn(list.files, name))
-  if (!copy) {
-    // Pages such as /brain have no file: the app itself routes them.
-    if (/\.[a-z0-9]{2,5}$/i.test(name)) return new Response('Not found', { status: 404 })
-    name = 'index.html'
-    copy = copies[0]
-  }
-  const type = TYPES[path.extname(name).toLowerCase()] ?? 'application/octet-stream'
-  return new Response(await fs.readFile(path.join(copy.dir, name)), {
-    headers: { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
+}
+
+/** A file as the site's host would send it. */
+function send(name, bytes) {
+  return new Response(bytes, {
+    headers: {
+      'content-type': TYPES[path.extname(name).toLowerCase()] ?? 'application/octet-stream',
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff'
+    }
   })
+}
+
+/** The file's bytes, or null if it is gone or no longer what the list says. */
+async function readFile({ dir, list }, name) {
+  const bytes = await fs.readFile(path.join(dir, name)).catch(() => null)
+  if (!bytes?.length) return null
+  // Copies saved by apps up to 1.7 have the host's badge in this one file.
+  return name === 'index.html' || sha256(bytes) === list.files[name] ? bytes : null
+}
+
+/**
+ * Finds a file of the site, newest copy first, so a page opened before an update still
+ * finds its own. The page itself comes only from the newest: an older build could spoil
+ * newer data. `listed` tells a file that is damaged from one that never was.
+ */
+async function find(copies, name) {
+  const having = copies.filter(({ list }) => Object.hasOwn(list.files, name))
+  for (const copy of name === 'index.html' ? having.slice(0, 1) : having) {
+    const bytes = await readFile(copy, name)
+    if (bytes) return { bytes, listed: true }
+  }
+  return { bytes: null, listed: having.length > 0 }
 }
 
 /**
@@ -139,4 +158,4 @@ async function saveNewest({ updates, savedDir, current }) {
   return { dir, list }
 }
 
-module.exports = { copies, newestCopy, respond, saveNewest, readList }
+module.exports = { copies, newestCopy, fileFor, find, send, sha256, saveNewest, readList }

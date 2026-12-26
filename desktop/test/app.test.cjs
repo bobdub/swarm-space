@@ -9,7 +9,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { gzipSync } = require('node:zlib')
 const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, isSystemLink, isAllowed } = require('../src/address.cjs')
-const { newestCopy, respond, saveNewest, readList } = require('../src/offlineCopy.cjs')
+const { copies, newestCopy, fileFor, find, saveNewest, readList } = require('../src/offlineCopy.cjs')
 const { Updates } = require('../src/updates.cjs')
 
 const sha = (text) => createHash('sha256').update(text).digest('hex')
@@ -134,7 +134,7 @@ test('a newer release is saved, keeping unchanged files and the copy it replaces
   const three = published(site(3, { 'index.html': page('c.js'), 'assets/c.js': 'c' }))
   await saveNewest({ updates: three.updates, savedDir: saved, current: copy })
   // Release 2 may be in use right now; it goes with the update after this one.
-  assert.equal(await (await respond([copy], `${APP_ORIGIN}/assets/b.js`)).text(), 'b')
+  assert.equal(String((await find([copy], 'assets/b.js')).bytes), 'b')
   const four = published(site(4, { 'index.html': page('d.js'), 'assets/d.js': 'd' }))
   await saveNewest({ updates: four.updates, savedDir: saved, current: await newestCopy(bundled, saved) })
   assert.deepEqual(fs.readdirSync(saved).sort(), ['3', '4'])
@@ -188,13 +188,22 @@ test('both apps trust the same key, and read what the release script writes', as
   assert.equal(fs.readFileSync(path.join(copy.dir, 'raven/r.webp'), 'utf8'), 'r')
 })
 
-test('the copy answers like the host does', async (t) => {
+test('a path leads to its file, and only a sound one is used', async (t) => {
+  assert.equal(fileFor('/brain'), 'index.html')
+  assert.equal(fileFor('/assets/a.js'), 'assets/a.js')
+  assert.equal(fileFor('/%zz'), null)
+
   const { bundled, saved } = folders(t)
-  write(bundled, site(1, { 'index.html': page('a.js'), 'assets/a.js': 'a' }).files)
-  const copy = await newestCopy(bundled, saved)
-  const get = (p) => respond([copy], `${APP_ORIGIN}${p}`)
-  assert.match((await get('/assets/a.js')).headers.get('content-type'), /javascript/)
-  assert.equal(await (await get('/brain?x=1')).text(), page('a.js'))
-  assert.equal((await get('/assets/gone.js')).status, 404)
-  assert.equal((await get('/%2e%2e%2fsecret.txt')).status, 404)
+  write(bundled, site(1, { 'index.html': page('a.js'), 'assets/a.js': 'a', 'x.css': 'old' }).files)
+  write(path.join(saved, '2'), site(2, { 'index.html': page('b.js'), 'assets/b.js': 'b', 'x.css': 'new' }).files)
+  const both = await copies(bundled, saved)
+  const get = async (name) => { const { bytes, listed } = await find(both, name); return [bytes && String(bytes), listed] }
+  assert.deepEqual(await get('assets/a.js'), ['a', true])
+  assert.deepEqual(await get('x.css'), ['new', true])
+  assert.deepEqual(await get('../secret.txt'), [null, false])
+
+  fs.writeFileSync(path.join(saved, '2/assets/b.js'), 'half')
+  fs.rmSync(path.join(saved, '2/index.html'))
+  assert.deepEqual(await get('assets/b.js'), [null, true])
+  assert.deepEqual(await get('index.html'), [null, true], 'an older page never takes its place')
 })
