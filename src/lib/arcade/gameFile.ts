@@ -126,8 +126,9 @@ export async function packGame(files: readonly File[]): Promise<PackedGame> {
   for (const element of page.querySelectorAll('[style]')) element.setAttribute('style', await css(element.getAttribute('style')!, ''));
   for (const element of page.querySelectorAll('[srcset]')) element.setAttribute('srcset', await srcset(element.getAttribute('srcset')!));
   for (const name of ['src', 'poster', 'href', 'xlink:href']) {
-    for (const element of page.querySelectorAll(name.endsWith('href') ? `image[${name.replace(':', '\\:')}]` : `[${name}]:not(script):not(iframe)`)) {
-      const file = named(element.getAttribute(name)!);
+    // Links have an `href` too: only pictures are packed by it. A selector can't find the older `xlink:href`.
+    for (const element of page.querySelectorAll(name.endsWith('href') ? 'image' : `[${name}]:not(script):not(iframe)`)) {
+      const file = named(element.getAttribute(name) ?? '');
       if (file) element.setAttribute(name, await asDataUrl(file, 'application/octet-stream'));
     }
   }
