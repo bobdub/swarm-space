@@ -6,7 +6,7 @@ const input = $('address')
 let shown = ''
 let loading = false
 
-for (const name of ['back', 'forward', 'home']) $(name).addEventListener('click', () => bar.send(name))
+for (const name of ['back', 'forward', 'home', 'sites']) $(name).addEventListener('click', () => bar.send(name))
 $('reload').addEventListener('click', () => bar.send(loading ? 'stop' : 'reload'))
 $('form').addEventListener('submit', (event) => {
   event.preventDefault()

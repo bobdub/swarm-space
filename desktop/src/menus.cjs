@@ -14,6 +14,7 @@ function appMenu({ current, openWindow }) {
     {
       label: 'File',
       submenu: [
+        { label: 'Find or create a page', accelerator: 'CmdOrCtrl+T', click: on((w) => w.sites()) },
         { label: 'New window', accelerator: 'CmdOrCtrl+N', click: () => openWindow() },
         { label: 'Go to address', accelerator: 'CmdOrCtrl+L', click: on((w) => w.focusAddress()) },
         { type: 'separator' },

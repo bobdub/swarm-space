@@ -7,7 +7,8 @@ needs a full WebRTC engine. People get it from `/download`.
 ## What it does
 
 - Opens SWARM (`https://swarm-space.lovable.app`) as its home page, under an
-  address bar with Back, Forward, Refresh and Home.
+  address bar with Back, Forward, Refresh, Home and + (`/sites`,
+  where pages are found and created).
 - The address bar (`src/address.cjs`) takes `home`, `home/wallet`, a full SWARM
   link, or a member's site such as `garden`, shown as `swarm://garden` and opened at
   `/sites/garden`. Other words search members' sites. Ordinary web addresses open in the person's own web browser.
