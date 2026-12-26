@@ -2392,3 +2392,8 @@ After tending: a garden can have many beds with paths between them, and pictures
 Before tending: every page was given away whole, so a prize behind a riddle was a prize behind a window. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: a maker may now keep the riddle at home, show only the table, and pay from a locked box with its own small rules. Boundary, stated plainly: when the maker sleeps, the game sleeps, and one person may still come to the table under many names.
+
+## December 26, 2026 — The bucket that walked away
+Before tending: a caretaker built a bucket, set it down, and a villager carried it off before it could be picked up. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a bucket now goes from the workbench into the maker's hand, as the axe and the shovel already did. Boundary, stated plainly: a bucket laid on the ground is still free for a villager to take.

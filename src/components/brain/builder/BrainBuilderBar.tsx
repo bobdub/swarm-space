@@ -42,7 +42,7 @@ import {
   type LandPlot,
 } from '@/lib/world/landPlots';
 import { LANDMARK_CATALOG, type LandmarkPrefab } from '@/lib/world/landmarkCatalog';
-import { getToolAny } from '@/lib/brain/toolCatalog';
+import { goesStraightToHand } from '@/lib/brain/toolCatalog';
 import { PrefabIcon } from '@/components/world/PrefabIcon';
 import { toast } from 'sonner';
 import { craftTool } from '@/lib/world/craftedTools';
@@ -442,7 +442,7 @@ export function BrainBuilderBar({
                 prefab={p}
                 selected={selectedPrefabId === p.id}
                 onSelect={() => {
-                  if (getToolAny(p.id)) {
+                  if (goesStraightToHand(p.id)) {
                     selectPrefab(null);
                     equipCatalogTool(p.id, selfId ?? "local");
                     return;
@@ -565,7 +565,7 @@ function PrefabTile({
     natureHint: prefab.sectionId === 'consumables' ? false : undefined,
     // A catalog tool is holdable by definition — a 0.95 m shovel is still
     // a tool, so the size heuristic must not demote it to a block.
-    toolHint: Boolean(getToolAny(prefab.id)),
+    toolHint: goesStraightToHand(prefab.id),
   });
   const tierMeta = SIZE_TIER_META[tier];
   const tooltip = [
