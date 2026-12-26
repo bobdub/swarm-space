@@ -67,16 +67,26 @@ function idSet(name: string, list: (me: string) => Promise<string[] | null>, set
 const kept = (key: string) => { try { return localStorage.getItem(key) !== null; } catch { return false; } };
 
 type Friend = Pick<Connection, 'status' | 'connectedUserName' | 'createdAt' | 'connectedAt' | 'disconnectedAt'>;
-const connectionsOf = async (me: string) => (await getAll<Connection>('connections')).filter((c) => c.userId === me);
+/** A friendship may be held under the other member, when both use this browser: it, and its end, are both of theirs. */
+const isShared = (c: Connection, me: string) => c.connectedUserId === me && c.userId !== me && (c.status === 'connected' || c.status === 'removed');
 
 /** Friends, removed friends, blocked and ignored members. Which device a friend is on now stays here. */
 const friends: RecordKind = {
   name: 'friends',
-  read: async (me) => new Map((await connectionsOf(me)).map((c): [string, Friend] => [c.connectedUserId, {
-    status: c.status, connectedUserName: c.connectedUserName, createdAt: c.createdAt, connectedAt: c.connectedAt, disconnectedAt: c.disconnectedAt,
-  }])),
+  read: async (me) => {
+    const held = new Map<string, Friend>();
+    const take = (id: string, c: Connection, name?: string) => held.set(id, {
+      status: c.status, connectedUserName: name, createdAt: c.createdAt, connectedAt: c.connectedAt, disconnectedAt: c.disconnectedAt,
+    });
+    const rows = await getAll<Connection>('connections');
+    // The name on a shared one is this member's own. Their own row goes over it.
+    for (const c of rows) if (isShared(c, me)) take(c.userId, c);
+    for (const c of rows) if (c.userId === me) take(c.connectedUserId, c, c.connectedUserName);
+    return held;
+  },
   write: async (me, id, value) => {
-    const rows = (await connectionsOf(me)).filter((c) => c.connectedUserId === id);
+    const all = await getAll<Connection>('connections');
+    const rows = all.filter((c) => c.userId === me && c.connectedUserId === id);
     if (!value) { for (const row of rows) await remove('connections', row.id); return; }
     const friend = value as Friend;
     const held: Partial<Connection>[] = rows.length ? rows : [{ id: `conn-${crypto.randomUUID()}`, userId: me, connectedUserId: id }];
@@ -90,6 +100,10 @@ const friends: RecordKind = {
         disconnectedAt: friend.disconnectedAt,
         ...(friend.status === 'connected' ? {} : { peerId: undefined }),
       });
+    }
+    if (friend.status === 'connected') return;
+    for (const row of all.filter((c) => c.userId === id && isShared(c, me) && c.status === 'connected')) {
+      await put('connections', { ...row, status: 'removed', connectedAt: undefined, peerId: undefined, disconnectedAt: friend.disconnectedAt });
     }
   },
   valid: (_me, _id, value) => isRow(value) && ['pending', 'connected', 'blocked', 'removed', 'ignored'].includes(String(value.status)),

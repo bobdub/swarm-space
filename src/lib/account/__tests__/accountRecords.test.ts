@@ -28,7 +28,7 @@ vi.mock('@/lib/auth', () => ({ getCurrentUser: () => ({ id: signedIn }) }));
 import { markAchievementUnlocked, saveAchievementProgressRecord } from '@/lib/achievementsStore';
 import { addCustomToken, listCustomTokens, removeCustomToken } from '@/lib/blockchain/deposits/customTokens';
 import { _resetLifeForTest, bindLifeUser, getLife, onLifeDeath, takeLife, tickLife } from '@/lib/brain/life/lifeStore';
-import { blockUser, createConnection, getBlockedUserIds, getUserConnections, unblockUser } from '@/lib/connections';
+import { blockUser, createConnection, disconnectUsers, getBlockedUserIds, getUserConnections, unblockUser } from '@/lib/connections';
 import { getHiddenPostIds, hidePostForUser, unhidePostForUser } from '@/lib/hiddenPosts';
 import { isPostFavorited, setPostFavorited } from '@/lib/p2p/contentLifecycle';
 import { createTask, deleteTask, getTasks, updateTask } from '@/lib/tasks';
@@ -172,6 +172,29 @@ describe('each kind of record', () => {
     expect(await on(a, () => isPostFavorited('p1'))).toBe(false);
     signedIn = 'bob';
     expect(await on(a, () => isPostFavorited('p1'))).toBe(true);
+  });
+
+  it('one favourite of two accounts keeps a date for each, and settles', async () => {
+    for (const d of [a, b]) for (const who of ['ann', 'bob']) {
+      signedIn = who;
+      vi.setSystemTime(clock += 60_000);
+      await on(d, () => setPostFavorited('p1', true));
+    }
+    await settle();
+    signedIn = 'ann';
+    expect(await on(b, () => isPostFavorited('p1'))).toBe(true);
+    signedIn = 'bob';
+    await settle();
+  });
+
+  it('a friendship held under the other member, when both use the browser', async () => {
+    await on(a, async () => { await createConnection('ann', 'bob', 'Bob'); await createConnection('bob', 'ann'); });
+    await settle();
+    expect(await on(b, async () => (await getUserConnections('bob')).map((c) => [c.connectedUserId, c.connectedUserName]))).toEqual([['ann', undefined]]);
+    vi.setSystemTime(clock += 60_000);
+    await on(b, () => disconnectUsers('bob', 'ann'));
+    await settle();
+    expect(await on(a, () => getUserConnections('bob'))).toEqual([]);
   });
 
   it('an achievement reached stays reached', async () => {

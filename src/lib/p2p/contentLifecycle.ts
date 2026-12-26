@@ -92,6 +92,8 @@ export interface PostFavorite {
   favoritedAt: string;
   /** The members of this browser who favorited it; absent on older ones, which are everyone's. */
   by?: string[];
+  /** When each of them did, where it isn't `favoritedAt`. */
+  dates?: Record<string, string>;
 }
 
 // ── Signing ─────────────────────────────────────────────────────────────
@@ -680,7 +682,10 @@ export async function setFavoriteOf(userId: string | undefined, postId: string, 
   if (favorited) {
     // One nobody is named on is everyone's already.
     const by = userId && !(held && !held.by) ? { by: [...others, userId] } : {};
-    await put<PostFavorite>(FAVORITES_STORE, { postId, favoritedAt: others.length > 0 ? held!.favoritedAt : favoritedAt, ...by });
+    await put<PostFavorite>(FAVORITES_STORE, {
+      postId, favoritedAt: held?.favoritedAt ?? favoritedAt, ...by,
+      ...(userId ? { dates: { ...held?.dates, [userId]: favoritedAt } } : {}),
+    });
   } else if (others.length > 0) await put<PostFavorite>(FAVORITES_STORE, { ...held!, by: others });
   else await remove(FAVORITES_STORE, postId);
   if (typeof window !== "undefined") {
@@ -690,7 +695,8 @@ export async function setFavoriteOf(userId: string | undefined, postId: string, 
 
 /** One member's favorites. */
 export async function listFavoritesOf(userId: string): Promise<PostFavorite[]> {
-  return (await getAll<PostFavorite>(FAVORITES_STORE)).filter((f) => isFavoriteOf(f, userId));
+  return (await getAll<PostFavorite>(FAVORITES_STORE)).filter((f) => isFavoriteOf(f, userId))
+    .map((f) => ({ ...f, favoritedAt: f.dates?.[userId] ?? f.favoritedAt }));
 }
 
 /** Every favorite in this browser, whoever's it is: none of them fades. */
