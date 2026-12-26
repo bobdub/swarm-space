@@ -4,7 +4,7 @@ import { notifySystem } from "@/lib/notifications";
 import { get, put } from "@/lib/store";
 import { getCurrentUser } from "@/lib/auth";
 import { networkIso } from "@/lib/time/networkStamp";
-import { addToBalance, getCreditBalanceRecord, withCreditLock } from "@/lib/credits";
+import { addToBalance, countEntry, getCreditBalanceRecord, withCreditLock } from "@/lib/credits";
 import { isCreditAmount } from "@/lib/creditAmount";
 import { creditTransferStanding } from "@/lib/p2p/creditProof";
 import type { CreditNotificationPayload } from "@/lib/credits";
@@ -84,8 +84,7 @@ async function applyMeshCreditTransfer(transaction: CreditTransaction, currentUs
   // Seen and counted in one go: another of our devices may be bringing the
   // same transfer at this moment (`creditAccount.ts`).
   const balance = await withCreditLock(currentUser.id, async () => {
-    if (await get<CreditTransaction>("creditTransactions", transaction.id)) return null;
-    await put("creditTransactions", transaction);
+    if (!await countEntry(currentUser.id, transaction)) return null;
     const record = { ...await getCreditBalanceRecord(currentUser.id) };
     addToBalance(record, transaction.amount);
     record.totalEarned += transaction.amount;

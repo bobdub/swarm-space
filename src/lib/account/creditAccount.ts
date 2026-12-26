@@ -12,7 +12,7 @@
  * else: two devices kept apart can still each spend the same Credits, and the
  * balance then goes below zero (`owed`) when they meet.
  */
-import { addToBalance, getCreditBalanceRecord, withCreditLock } from '@/lib/credits';
+import { addToBalance, countEntry, getCreditBalanceRecord, isCountedFor, withCreditLock } from '@/lib/credits';
 import { isCreditAmount } from '@/lib/creditAmount';
 import { get, getAll, put } from '@/lib/store';
 import { networkIso } from '@/lib/time/networkStamp';
@@ -60,8 +60,10 @@ function readRows(raw: unknown): CreditRows {
   return rows;
 }
 
+/** Entries counted in this account's balance here. One another account of this browser brought is not, yet. */
 async function entriesOf(userId: string): Promise<CreditTransaction[]> {
-  return (await getAll<CreditTransaction>('creditTransactions')).filter((tx) => tx.fromUserId === userId || tx.toUserId === userId);
+  return (await getAll<CreditTransaction>('creditTransactions')).filter((tx) => (tx.fromUserId === userId || tx.toUserId === userId)
+    && isCountedFor(tx, userId));
 }
 
 /** Everything the record holds, whether or not it can be spent yet. */
@@ -84,7 +86,7 @@ export function creditStateFor(userId: string): Promise<{ rows: CreditRows; entr
     const entries = await entriesOf(userId);
     const rows = ownRowUpdated(record, entries);
     if (JSON.stringify(rows) !== JSON.stringify(record.rows)) await put('creditBalances', { ...record, rows });
-    return { rows, entries };
+    return { rows, entries: entries.map(({ countedFor: _here, ...tx }) => tx) };
   });
 }
 
@@ -96,7 +98,7 @@ export async function acceptCreditState(userId: string, sent: { rows?: unknown; 
     const rows = ownRowUpdated(record, held);
     const known = new Set(held.map((tx) => tx.id));
     const fresh = readCreditEntries(userId, sent.entries).filter((tx) => !known.has(tx.id) && known.add(tx.id));
-    for (const tx of fresh) await put('creditTransactions', tx);
+    for (const tx of fresh) await countEntry(userId, tx);
 
     for (const [who, row] of Object.entries(readRows(sent.rows))) {
       if (who !== record.ownRow && !(rows[who]?.rev >= row.rev)) rows[who] = row;

@@ -356,6 +356,12 @@ export interface CreditTransaction {
   };
   /** The sender's signature (`p2p/creditProof.ts`). */
   proof?: IdentityProof;
+  /**
+   * Accounts whose balance in this browser has this entry in it; absent means
+   * every account it names. Two accounts can share a browser, and an entry one
+   * of them brought says nothing yet about the other's. Never leaves the device.
+   */
+  countedFor?: string[];
 }
 
 export interface CreditBalance {

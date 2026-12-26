@@ -125,6 +125,24 @@ describe('one Credits balance on two devices', () => {
     expect(await balance(a)).toBe(45);
   });
 
+  it('keeps two accounts that share a browser apart', async () => {
+    const paid = { ...gift('p1', 10), fromUserId: 'bob', toUserId: 'ann' };
+    // Bob's transfer to Ann reaches this browser through his mirror first, then she signs in here.
+    await on(b, () => acceptCreditState('bob', { rows: {}, entries: [paid] }));
+    await on(a, () => acceptCreditState('ann', { rows: {}, entries: [paid] }));
+    expect([await balance(a, 'ann'), await balance(b, 'ann')]).toEqual([10, 0]);
+    const swap = async (from: Device, to: Device) => {
+      const sent = await on(from, () => creditStateFor('ann'));
+      expect(sent.entries.every((tx) => !('countedFor' in tx))).toBe(true);
+      await on(to, () => acceptCreditState('ann', structuredClone(sent)));
+    };
+    await swap(b, a);
+    await swap(a, b);
+    await swap(b, a);
+    expect([await balance(a, 'ann'), await balance(b, 'ann')]).toEqual([10, 10]);
+    expect(await on(b, async () => (await creditStateFor('bob')).entries.length)).toBe(1);
+  });
+
   it('refuses entries that are not this account’s', async () => {
     await on(a, () => acceptCreditState('bob', {
       rows: { x: { v: Infinity, rev: 1 }, y: { v: 5, rev: 0 } },

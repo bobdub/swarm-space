@@ -408,6 +408,22 @@ async function updateBalance(
   await showBalanceOnUser(balance);
 }
 
+/** Is this entry already in `userId`'s balance in this browser? */
+export function isCountedFor(transaction: CreditTransaction, userId: string): boolean {
+  return !transaction.countedFor || transaction.countedFor.includes(userId);
+}
+
+/**
+ * Store an entry as counted for `userId`; false when it already was. The caller
+ * holds that account's lock and moves its balance.
+ */
+export async function countEntry(userId: string, transaction: CreditTransaction): Promise<boolean> {
+  const held = await get<CreditTransaction>("creditTransactions", transaction.id);
+  if (held && isCountedFor(held, userId)) return false;
+  await put("creditTransactions", { ...transaction, countedFor: [...(held?.countedFor ?? []), userId] });
+  return true;
+}
+
 /**
  * Record an entry and move `userId`'s balance by `delta` in one go, unless the
  * entry is already there: for entries whose id every device of the account
@@ -422,8 +438,7 @@ async function recordOnce(
   paid?: () => Promise<boolean>,
 ): Promise<boolean> {
   const balance = await withCreditLock(userId, async () => {
-    if (await get<CreditTransaction>("creditTransactions", transaction.id) || await paid?.()) return null;
-    await put("creditTransactions", transaction);
+    if (await paid?.() || !await countEntry(userId, transaction)) return null;
     const record = { ...await getCreditBalanceRecord(userId) };
     moveBalance(record, delta, type);
     record.lastUpdated = networkIso();
@@ -810,7 +825,9 @@ export async function hymePost(postId: string, amount: number = CREDIT_REWARDS.H
 
   // Award post load credits to post author
   if (postLoadAmount > 0) {
-    await updateBalance(post.author, postLoadAmount, "earned");
+    // The author may use this browser too: the entry keeps it from counting again when they do.
+    if (authorTransaction && post.author !== user.id) await recordOnce(post.author, authorTransaction, postLoadAmount, "earned");
+    else await updateBalance(post.author, postLoadAmount, "earned");
     void recordPostCredit(postId, postLoadAmount, createdAt);
   }
 
@@ -845,7 +862,7 @@ export async function hymePost(postId: string, amount: number = CREDIT_REWARDS.H
 export async function getCreditTransactions(userId: string): Promise<CreditTransaction[]> {
   const allTxs = await getAll<CreditTransaction>("creditTransactions");
   return allTxs
-    .filter(tx => tx.fromUserId === userId || tx.toUserId === userId)
+    .filter(tx => (tx.fromUserId === userId || tx.toUserId === userId) && isCountedFor(tx, userId))
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 }
 
@@ -950,7 +967,7 @@ async function executeCreditTransfer(
 
   // A transfer with an id of its own may have been made on another device already.
   if (!await recordOnce(user.id, transaction, -amount, "spent")) return transaction;
-  await updateBalance(toUserId, amount, "earned");
+  await recordOnce(toUserId, transaction, amount, "earned");
 
   commitTransferRateLimit(rateLimitCheckpoint);
 
