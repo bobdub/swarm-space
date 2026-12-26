@@ -45,6 +45,18 @@ interface ChainSnapshotV2 {
   miningReward: number;
 }
 
+export interface MinedRewards {
+  /** Blocks on the shared chain that pay this address. */
+  blocks: number;
+  /** SWARM those blocks pay it, after the community pool's share. */
+  net: number;
+  /** The part of `net` that is not spendable yet. */
+  maturing: number;
+  /** The community pool's share of the same blocks. */
+  pool: number;
+  last: { index: number; timestamp: string; amount: number; hollow: boolean } | null;
+}
+
 export class SwarmChain {
   private chain: SwarmBlock[] = [];
   private pendingTransactions: SwarmTransaction[] = [];
@@ -774,6 +786,51 @@ export class SwarmChain {
       }
     }
     return total;
+  }
+
+  /**
+   * Every block reward the shared chain pays `address`: what mining really
+   * earned, spent or not. Kept for the last address asked about and resumed
+   * from the tip's hash, like `confirmedBalances`.
+   */
+  getMinedRewards(address: string): MinedRewards {
+    const length = this.chain.length;
+    const cached = this.minedCache;
+    const resumes = !!cached && cached.address === address && cached.length > 0 && length >= cached.length
+      && this.chain[cached.length - 1]?.hash === cached.tipHash;
+    const walk = resumes ? cached : { address, length: 0, tipHash: "", blocks: 0, net: 0, pool: 0, last: null, unripe: [] };
+    for (let i = walk.length; i < length; i++) {
+      const block = this.chain[i];
+      const reward = block.transactions.find((tx) => tx.type === "mining_reward" && tx.to === address);
+      if (!reward) continue;
+      const amount = Number(reward.amount) || 0;
+      const poolShare = block.transactions.find((tx) => tx.type === "mining_reward" && tx.to === COMMUNITY_POOL);
+      walk.blocks += 1;
+      walk.net += amount;
+      walk.pool += Number(poolShare?.amount) || 0;
+      walk.unripe.push({ index: block.index, amount });
+      walk.last = { index: block.index, timestamp: block.timestamp, amount, hollow: reward.meta?.hollow === true };
+    }
+    walk.unripe = walk.unripe.filter((reward) => !isRewardMature(reward.index, length));
+    walk.length = length;
+    walk.tipHash = this.chain[length - 1]?.hash ?? "";
+    this.minedCache = walk;
+    const maturing = walk.unripe.reduce((sum, reward) => sum + reward.amount, 0);
+    return { blocks: walk.blocks, net: walk.net, maturing, pool: walk.pool, last: walk.last };
+  }
+
+  private minedCache: (Omit<MinedRewards, "maturing"> & {
+    address: string; length: number; tipHash: string; unripe: { index: number; amount: number }[];
+  }) | null = null;
+
+  /** What the next block pays its miner, after the community pool's share. */
+  nextMinerReward(hollow: boolean): number {
+    return this.rewardAtHeight(this.chain.length) * (hollow ? HOLLOW_REWARD_SHARE : 1) * (1 - POOL_REWARD_SHARE);
+  }
+
+  /** False while this device still lacks the shared history: it can't mine until it has caught up. */
+  isCaughtUp(): boolean {
+    return holdsCheckpoint(this.chain, this.checkpoint);
   }
 
   getTotalSupply(): number {

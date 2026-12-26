@@ -2556,3 +2556,13 @@ After tending: both gates carry one name and open the same search. Boundary, sta
 Before tending: whoever stepped into their little house was watched from behind, by an eye that kept slipping through the walls. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: at the doorway the garden is seen through the gardener's own eyes, and the old view waits outside. Boundary, stated plainly: only whole houses do this; a room pieced together from single walls does not.
+
+## December 26, 2026 — The basket and the tally
+Before tending: a tally by the gate counted every step a gardener took and called it fruit, while the basket stood empty. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the tally counts only fruit that is in the basket or still ripening, and the steps are named as steps. Boundary, stated plainly: nothing was added to any basket; the old number was never fruit.
+
+## December 27, 2026 — Hands that could be counted
+Before tending: the gate went on waiting for hands to be raised by people who had already left, and by a gardener's own two hands. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: only another gardener's hand is waited for, the wait begins once the fruit is on the table, and whoever arrives late may still raise a hand. Boundary, stated plainly: fruit was never kept back for want of hands; the raised hands are a witness, not the harvest.

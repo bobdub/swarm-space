@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { computeMiningEarnings, confirmedHollowBlocks, meshWorkUnits, serviceUnits } from "../miningSummary";
+import { confirmedHollowBlocks, meshWorkUnits, serviceUnits } from "../miningSummary";
 import { settleMiningPayout, __resetMiningPayoutMark } from "../miningPayouts";
 import type { MiningStats } from "@/lib/p2p/swarmMesh.standalone";
 
@@ -38,13 +38,6 @@ describe("miningSummary", () => {
   it("counts service in whole units of 10 messages", () => {
     expect(serviceUnits(stats({ heartbeatsSent: 17, acksReceived: 12 }))).toBe(2);
   });
-
-  it("net equals gross minus the 5% pool", () => {
-    const e = computeMiningEarnings(stats({ confirmedBlocks: 20, heartbeatsSent: 100 }));
-    expect(e.gross).toBeCloseTo(20 * 0.1 + 10 * 0.05);
-    expect(e.pool).toBeCloseTo(e.gross * 0.05);
-    expect(e.net).toBeCloseTo(e.gross * 0.95);
-  });
 });
 
 describe("settleMiningPayout", () => {
@@ -54,7 +47,7 @@ describe("settleMiningPayout", () => {
     expect(settleMiningPayout("u1", stats({ confirmedBlocks: 50 }))).toEqual({ meshWorkUnits: 0, serviceUnits: 0 });
   });
 
-  it("pays every unit exactly once so credited total equals the displayed total", () => {
+  it("pays every unit exactly once so the settled total equals the counted total", () => {
     const start = stats({});
     settleMiningPayout("u1", start);
     let paidWork = 0;
@@ -74,9 +67,8 @@ describe("settleMiningPayout", () => {
       paidWork += due.meshWorkUnits;
       paidService += due.serviceUnits;
     }
-    const total = computeMiningEarnings(current);
-    expect(paidWork).toBe(total.meshWorkUnits);
-    expect(paidService).toBe(total.serviceUnits);
+    expect(paidWork).toBe(meshWorkUnits(current));
+    expect(paidService).toBe(serviceUnits(current));
   });
 
   it("does not pay twice for the same snapshot", () => {

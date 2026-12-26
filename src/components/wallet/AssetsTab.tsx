@@ -7,6 +7,7 @@ import { ArrowDownToLine, ArrowUpFromLine, Copy, Coins, EyeOff, Eye, Plus } from
 import { toast } from "sonner";
 import { getCurrentUser } from "@/lib/auth";
 import { getAppWalletBalances, onAppWalletUpdate } from "@/lib/blockchain/wallets/appWallet";
+import { onChainTipChange } from "@/lib/blockchain/chainTip";
 import { REWARD_MATURITY_BLOCKS } from "@/lib/blockchain/issuance";
 import { getDeviceOnlySwarmBalance, getMaturingSwarmRewards, getSwarmBalance } from "@/lib/blockchain/token";
 import { getChainMintmeBalance } from "@/lib/blockchain/deposits/mintmeDeposit";
@@ -74,11 +75,13 @@ export function AssetsTab({ network = "swarm", onDeployToken }: { network?: Asse
     void refresh();
     const onHidden = () => setHiddenIds(listHiddenAssets(userId));
     const off = onAppWalletUpdate(refresh);
+    const offTip = onChainTipChange(() => void refresh());
     window.addEventListener("blockchain-transaction", refresh);
     window.addEventListener("credit-transaction", refresh);
     window.addEventListener(HIDDEN_ASSETS_EVENT, onHidden);
     return () => {
       off();
+      offTip();
       window.removeEventListener("blockchain-transaction", refresh);
       window.removeEventListener("credit-transaction", refresh);
       window.removeEventListener(HIDDEN_ASSETS_EVENT, onHidden);
