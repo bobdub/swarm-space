@@ -282,6 +282,131 @@ public class AppTest {
         assertEquals("same page", js("window.mark"));
     }
 
+    /** The same cases as in desktop/test/app.test.cjs. */
+    @Test
+    public void theAddressBarTellsSitesAppPagesAndTheWebApart() {
+        String[][] pages = {
+            { " Garden ", "/sites/garden" }, { "swarm://garden~ab12", "/sites/garden~ab12" }, { "swarm://Garden~ab12/about/", "/sites/garden~ab12/about" },
+            { "home", "/" }, { "swarm://home/wallet?tab=1", "/wallet?tab=1" }, { "https://swarm-space.network/brain#x", "/brain#x" },
+            { "Https://swarm-space.network/brain", "/brain" }, { "bread & butter", "/sites?q=bread%20%26%20butter" }, { "Recipe: soup", "/sites?q=Recipe%3A%20soup" }
+        };
+        for (String[] page : pages) assertEquals(page[0], new Address.Target(page[1], null), Address.read(page[0]));
+        assertEquals(new Address.Target(null, Uri.parse("https://example.com/a")), Address.read("example.com/a"));
+        assertEquals(new Address.Target(null, Uri.parse("http://example.com")), Address.read("http://example.com"));
+        // Another port or a user name makes it another address.
+        assertEquals(null, Address.read("https://swarm-space.lovable.app:8443/").path());
+        assertEquals(null, Address.read("https://swarm-space.lovable.app@evil.example/").path());
+        for (String text : List.of("", "https://", "https://a b.example", "javascript:alert(1)", "file:///etc/passwd", "../x")) assertEquals(text, null, Address.read(text));
+
+        assertEquals("swarm://home/sites/edit/garden", Address.show(Address.APP_ORIGIN + "/sites/edit/garden"));
+        assertEquals("", Address.show("https://example.com/"));
+        for (String typed : List.of("swarm://garden", "swarm://garden/about", "swarm://home", "swarm://home/brain?a=1#b")) {
+            assertEquals(typed, Address.show(Address.APP_ORIGIN + Address.read(typed).path()));
+        }
+        assertEquals("/sites/garden", Address.pathIn("Look: swarm://garden"));
+    }
+
+    private UiObject2 inBar(String id) {
+        UiObject2 found = phone.wait(Until.findObject(By.res(test.getTargetContext().getPackageName(), id)), WAIT_MS);
+        assertNotNull(id + " is in the bar", found);
+        return found;
+    }
+
+    private void enter(String typed) {
+        inBar("bar_address").click();
+        waitFor("the address bar is in use", () -> inBar("bar_address").isFocused());
+        inBar("bar_address").setText(typed);
+        phone.pressEnter();
+    }
+
+    private void chooseBarPlace() {
+        inBar("bar_menu").click();
+        UiObject2 place = phone.wait(Until.findObject(By.text("Address bar at the bottom")), WAIT_MS);
+        assertNotNull("the menu has the bar's place", place);
+        place.click();
+    }
+
+    private int[] barAndPage() throws Exception {
+        return onMain(() -> {
+            int[] bar = new int[2];
+            int[] page = new int[2];
+            app.findViewById(R.id.bar).getLocationInWindow(bar);
+            app.getBridge().getWebView().getLocationInWindow(page);
+            return new int[] { bar[1], page[1] };
+        });
+    }
+
+    @Test
+    public void theBarMovesThroughTheApp() throws Exception {
+        useCopy();
+        js("window.mark = 'same page'; 0");
+        enter("swarm://garden~ab12");
+        until("location.pathname === '/sites/garden~ab12'");
+        waitFor("the keyboard goes away", () -> !inBar("bar_address").isFocused());
+        assertEquals("swarm://garden~ab12", inBar("bar_address").getText());
+        enter("home/download");
+        until("location.pathname === '/download'");
+        waitFor("the address follows", () -> "swarm://home/download".equals(inBar("bar_address").getText()));
+        picture("bar-top");
+        inBar("bar_sites").click();
+        until("location.pathname === '/sites'");
+        inBar("bar_home").click();
+        until("location.pathname === '/'");
+        assertEquals("moved without a fresh load", "same page", js("window.mark"));
+
+        List<Intent> asked = new CopyOnWriteArrayList<>();
+        Instrumentation.ActivityMonitor browser = answerFor(Intent.ACTION_VIEW, null, asked);
+        try {
+            enter("example.com/a");
+            waitFor("the browser is asked", () -> !asked.isEmpty());
+        } finally {
+            test.removeMonitor(browser);
+        }
+        assertEquals(Uri.parse("https://example.com/a"), asked.get(0).getData());
+        assertEquals("same page", js("window.mark"));
+
+        waitFor("the page is still", () -> "Refresh".equals(inBar("bar_reload").getContentDescription()));
+        inBar("bar_reload").click();
+        until("window.mark === undefined && document.getElementById('root')?.innerText.trim().length > 40");
+    }
+
+    @Test
+    public void theBarGoesWhereTheMemberWantsIt() throws Exception {
+        useCopy();
+        try {
+            assertTrue("above the page at first", barAndPage()[0] < barAndPage()[1]);
+            inBar("bar_menu").click();
+            assertNotNull("the menu opens", phone.wait(Until.findObject(By.text("Address bar at the bottom")), WAIT_MS));
+            picture("bar-menu");
+            phone.pressBack();
+            chooseBarPlace();
+            waitFor("the bar is below the page", () -> barAndPage()[0] > barAndPage()[1]);
+            SystemClock.sleep(1000);
+            picture("bar-bottom");
+
+            inBar("bar_address").click();
+            waitFor("the keyboard opens", () -> shown("mInputShown=true"));
+            assertTrue("the bar stays above the keyboard", inBar("bar_address").isFocused());
+            SystemClock.sleep(1000);
+            picture("bar-typing");
+            phone.pressBack();
+            waitFor("the page has the keys again", () -> !inBar("bar_address").isFocused());
+
+            stop();
+            start();
+            waitFor("the choice is kept", () -> app.bar != null && app.bar.isAtBottom());
+            inBar("bar_menu");
+        } finally {
+            if (app.bar.isAtBottom()) chooseBarPlace();
+        }
+        waitFor("the bar is above the page again", () -> barAndPage()[0] < barAndPage()[1]);
+    }
+
+    private static boolean shown(String state) throws IOException {
+        ParcelFileDescriptor out = InstrumentationRegistry.getInstrumentation().getUiAutomation().executeShellCommand("dumpsys input_method");
+        return new String(OfflineCopy.readAll(new ParcelFileDescriptor.AutoCloseInputStream(out))).contains(state);
+    }
+
     /** Opens a site as the app does, leaves it running a while, closes it and gives the errors it wrote. */
     private String visit(String html, long forMs, String picture) throws Exception {
         js("window.left = undefined; Capacitor.Plugins.SwarmSites.open({ title: 'Garden', html: " + JSONObject.quote(html) + " }).then((value) => { window.left = value }, (error) => { window.left = { errors: ['open: ' + error] } }); 0");

@@ -25,6 +25,7 @@ bar.onFocus(() => { input.focus(); input.select() })
 bar.onState((state) => {
   loading = state.loading
   document.body.classList.toggle('loading', loading)
+  document.body.classList.toggle('at-bottom', state.atBottom)
   $('reload').title = loading ? 'Stop' : 'Refresh'
   $('reload').ariaLabel = $('reload').title
   $('back').disabled = !state.canGoBack

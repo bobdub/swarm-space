@@ -2,6 +2,24 @@
 <resources>
     <string name="app_name">Swarm Browser</string>
     <string name="update_webview">Swarm Browser needs a newer version of Android System WebView. Update it (and Chrome) in the Play Store, then open Swarm Browser again.</string>
+    <string name="bar_address">Type a site\'s address, or home</string>
+    <string name="bar_sites">Find or create a page</string>
+    <string name="bar_home">Home</string>
+    <string name="bar_reload">Refresh</string>
+    <string name="bar_stop">Stop</string>
+    <string name="bar_menu">Settings and more</string>
+    <string name="bar_offline">Offline</string>
+    <string name="bar_not_address">That is not an address</string>
+    <string name="bar_opened_outside">Opened in your web browser</string>
+    <string name="bar_nothing_opens">Nothing on this phone opens that address</string>
+    <string name="menu_forward">Forward</string>
+    <string name="menu_settings">Settings</string>
+    <string name="menu_bar_at_bottom">Address bar at the bottom</string>
+    <string name="menu_terms">Terms of Service</string>
+    <string name="menu_privacy">Security and privacy</string>
+    <string name="menu_whitepaper">Whitepaper</string>
+    <string name="menu_newest">Get the newest version</string>
+    <string name="menu_version">Swarm Browser %1$s</string>
     <string name="site_close">Close this site</string>
     <string name="site_by_member">A member\'s site, in a sandbox</string>
     <string name="site_refused">This phone can\'t show members\' sites safely yet. Update Android System WebView (and Chrome) in the Play Store, then try again.</string>

@@ -2407,3 +2407,8 @@ After tending: a bucket now goes from the workbench into the maker's hand, as th
 Before tending: a gardener who came by another gate was handed a visitor's badge, though their name was still written in the old book. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: the gate looks in the old book, asks before it copies a name across, and no longer hands out a badge while it is still looking. Boundary, stated plainly: a book kept at another address can't be read from here, and there the Recovery Link is the only way.
+
+## December 26, 2026 — A signpost on the small gate
+Before tending: visitors with a phone came in by a gate without a sign, and could not say where in the garden they stood or ask for a neighbour's by name. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the small gate has the same signpost as the large one, and each visitor chooses whether it stands above or below the view. Boundary, stated plainly: it arrives only with a new gate, fetched by hand.
