@@ -5,14 +5,13 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.webkit.RenderProcessGoneDetail;
-import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeWebViewClient;
 
-/** Keeps the app's window on SWARM, online or from the offline copy. Every other link opens in the person's browser. */
+/** Keeps the app's window on SWARM, from the copy on this phone. Every other link opens in the person's browser. */
 final class AppPage extends BridgeWebViewClient {
 
     private final MainActivity activity;
@@ -59,7 +58,7 @@ final class AppPage extends BridgeWebViewClient {
     public void onPageStarted(WebView view, String url, Bitmap favicon) {
         super.onPageStarted(view, url, favicon);
         activity.tabs.pageLoads();
-        activity.bar.show(url, true, connection.isOffline());
+        activity.bar.show(url, true);
     }
 
     /** Also called when the app's router moves to another page. */
@@ -71,26 +70,10 @@ final class AppPage extends BridgeWebViewClient {
     }
 
     @Override
-    public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-        super.onReceivedError(view, request, error);
-        if (request.isForMainFrame()) fallBack(view, request.getUrl());
-    }
-
-    @Override
-    public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
-        super.onReceivedHttpError(view, request, response);
-        if (request.isForMainFrame() && response.getStatusCode() >= 500) fallBack(view, request.getUrl());
-    }
-
-    private void fallBack(WebView view, Uri url) {
-        if (!connection.isOffline() && Address.isApp(url) && connection.goOffline()) view.loadUrl(url.toString());
-    }
-
-    @Override
     public void onPageFinished(WebView view, String url) {
         super.onPageFinished(view, url);
         activity.tabs.pageLoaded();
-        activity.bar.show(view.getUrl(), false, connection.isOffline());
+        activity.bar.show(view.getUrl(), false);
         if (Address.isApp(Uri.parse(url))) connection.save();
     }
 

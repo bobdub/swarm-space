@@ -3,7 +3,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { app, BrowserWindow, WebContentsView, dialog, shell } = require('electron')
-const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, keepable, pageTitle, isRoom, needsPeers } = require('./address.cjs')
+const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, keepable, pageTitle, isRoom } = require('./address.cjs')
 const { Tabs, PageHistory } = require('./tabs.cjs')
 const { getLibrary } = require('./library.cjs')
 const { showContextMenu, showMainMenu } = require('./menus.cjs')
@@ -43,9 +43,7 @@ const pathOf = (url) => toAppUrl(url)?.slice(APP_ORIGIN.length) ?? null
  * One window: our toolbar at the top or the bottom, and the page in a view of its own over the rest.
  * The toolbar is the only part with a line to this process; the page has none.
  *
- * Tabs share one running page (see tabs.cjs), because only one can hold the
- * peers. A Roleplay game would end if its page went elsewhere, so while one is open
- * its tab keeps that page, out of sight, and the other tabs share a second.
+ * Tabs share one running page (see tabs.cjs), because only one can hold the peers.
  */
 class SwarmWindow {
   /** `saved` is what `getLibrary().savedTabs()` gave, to go on with instead of `url`. */
@@ -82,89 +80,68 @@ class SwarmWindow {
     this.tabs = new Tabs()
     for (const each of saved?.paths ?? [pathOf(url) ?? '/']) this.tabs.active = this.tabs.add(each) ?? this.tabs.active
     this.tabs.active = this.tabs.all[saved?.active ?? 0]
-    /** Every running page, and the one on screen: { view, page, history, tab }. */
-    this.pages = []
-    this.shown = null
-    this.addPage(this.tabs.active)
+
+    // webviewTag: the app shows members' sites in one, on siteSandbox.cjs's terms.
+    this.view = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: true } })
+    this.view.setBackgroundColor(BACKGROUND)
+    this.page = this.view.webContents
+    this.history = new PageHistory()
+    this.history.expected = this.tabs.active.entry
+    this.window.contentView.addChildView(this.view)
+    byPage.set(this.page, this)
 
     this.connectToolbar()
+    this.connectPage()
     this.connectWindow()
     if (maximized && show) this.window.maximize()
     this.layout()
 
     this.window.loadFile(path.join(__dirname, 'toolbar/toolbar.html')).catch(() => {})
+    connection.watch(this.page)
+      .then(() => this.load(this.tabs.active.path))
+      .catch((error) => { if (!this.page.isDestroyed()) console.error('The page did not open:', error.message) })
     this.page.focus()
   }
 
-  get page() { return this.shown.page }
-  get view() { return this.shown.view }
-
-  /** Starts a page at a tab's place. */
-  addPage(tab) {
-    // webviewTag: the app shows members' sites in one, on siteSandbox.cjs's terms.
-    const view = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: true } })
-    view.setBackgroundColor(BACKGROUND)
-    const running = { view, page: view.webContents, history: new PageHistory(), tab }
-    this.window.contentView.addChildView(view)
-    byPage.set(running.page, this)
-    this.pages.push(running)
-    this.shown ??= running
-    this.connectPage(running)
-    running.history.expected = tab.entry
-    /** Nothing may load in the page before the connection follows it. */
-    running.ready = Promise.resolve(this.connection.watch(running.page))
-    this.load(running, tab.path)
-    return running
-  }
-
-  load({ page, ready }, appPath) {
-    ready.then(() => { if (!page.isDestroyed()) return page.loadURL(`${APP_ORIGIN}${appPath}`) }).catch(() => { /* connection.watch falls back */ })
-  }
-
-  /** Ends a page that is not on screen. It is not asked: nobody would see the question. */
-  dropPage(running) {
-    this.pages = this.pages.filter((each) => each !== running)
-    if (!this.window.isDestroyed()) this.window.contentView.removeChildView(running.view)
-    if (!running.page.isDestroyed()) running.page.close()
+  load(appPath) {
+    return this.page.loadURL(`${APP_ORIGIN}${appPath}`).catch(() => {})
   }
 
   // Tabs
 
-  /** True while a page has to stay as it is for its tab. */
-  isKept({ tab }) {
-    return this.tabs.all.includes(tab) && isRoom(tab.path)
+  /** There is one page, so another tab ends a Roleplay game: only if the member says so. */
+  async mayLeave() {
+    if (!isRoom(this.tabs.active.path)) return true
+    if (this.asking) return false
+    this.asking = true
+    const { response } = await dialog.showMessageBox(this.window, {
+      type: 'question',
+      message: 'Leave this game?',
+      detail: 'Going to another tab ends the game for you.',
+      buttons: ['Leave', 'Stay'],
+      defaultId: 1,
+      cancelId: 1
+    })
+    this.asking = false
+    return response === 0 && !this.window.isDestroyed()
   }
 
   /** Puts a tab on screen. */
-  showTab(tab) {
-    if (!tab) return
-    const from = this.shown
+  async showTab(tab) {
+    if (tab && (tab === this.tabs.active || await this.mayLeave())) this.activate(tab)
+  }
+
+  activate(tab) {
+    if (!this.tabs.all.includes(tab)) return
     this.tabs.active = tab
-    if (from.tab !== tab) {
-      if (this.fullscreen) this.leaveFullscreen()
-      let to = this.pages.find((each) => each.tab === tab && this.isKept(each))
-      if (!to && !this.isKept(from)) to = from
-      to ??= this.pages.find((each) => each !== from && !this.isKept(each))
-      if (!to) {
-        to = this.addPage(tab)
-        this.say('Peers stay with your game')
-      }
-      to.tab = tab
-      this.shown = to
-      for (const each of this.pages) {
-        const spare = this.isKept(to) && this.tabs.all.includes(each.tab)
-        if (each !== to && !this.isKept(each) && !spare) this.dropPage(each)
-      }
-      this.layout()
-      this.bring()
-    }
+    this.bring()
     this.page.focus()
     this.changed()
   }
 
-  /** Brings the active tab's place on screen, in the page it shows. */
+  /** Brings the active tab's place on screen. */
   bring() {
-    const { page, history, tab } = this.shown
+    const { page, history, tabs: { active: tab } } = this
     clearTimeout(this.bringTimer)
     if (history.expected === tab.entry) return
     if (history.expected && !page.isLoadingMainFrame()) {
@@ -186,11 +163,12 @@ class SwarmWindow {
   }
 
   /** `behind` leaves the tab in use on screen. */
-  openTab(appPath, { behind = false } = {}) {
+  async openTab(appPath, { behind = false } = {}) {
+    if (!behind && !await this.mayLeave()) return
     const tab = this.tabs.add(appPath)
     if (!tab) return this.say('Too many tabs are open')
     if (behind) this.changed()
-    else this.showTab(tab)
+    else this.activate(tab)
   }
 
   /** The slim page with a search, the newest pages and a way to begin one. */
@@ -199,18 +177,18 @@ class SwarmWindow {
   }
 
   /** Closing the last tab closes the window. */
-  closeTab(tab = this.tabs.active) {
-    const next = tab && this.tabs.neighbour(tab)
-    if (!tab || !next) return tab && this.window.close()
+  async closeTab(tab = this.tabs.active) {
+    if (!tab || (tab === this.tabs.active && this.tabs.neighbour(tab) && !await this.mayLeave())) return
+    if (!this.tabs.all.includes(tab)) return
+    const next = this.tabs.neighbour(tab)
+    if (!next) return this.window.close()
     this.tabs.remove(tab)
-    if (tab === this.tabs.active) return this.showTab(next)
-    const own = this.pages.find((each) => each.tab === tab && each !== this.shown)
-    if (own) this.dropPage(own)
-    this.changed()
+    if (tab === this.tabs.active) this.activate(next)
+    else this.changed()
   }
 
-  reopenTab() {
-    this.showTab(this.tabs.reopen())
+  async reopenTab() {
+    if (await this.mayLeave()) this.activate(this.tabs.reopen())
   }
 
   /** Tells the toolbar, and keeps the tabs for the next start. */
@@ -219,41 +197,14 @@ class SwarmWindow {
     this.tell()
   }
 
-  pageMoved(running, url, loaded) {
+  pageMoved(url, loaded) {
     const appPath = pathOf(url)
     if (appPath === null) return
-    const { navigationHistory } = running.page
+    const { navigationHistory } = this.page
     const move = { path: appPath, index: navigationHistory.getActiveIndex(), length: navigationHistory.length(), loaded }
-    if (Tabs.pageMoved(running.tab, running.history, move) && running === this.shown) this.bring()
+    if (Tabs.pageMoved(this.tabs.active, this.history, move)) this.bring()
     if (!this.hiding) getLibrary().visited(appPath)
     this.changed()
-    if (running === this.shown) void this.oneRoom(running)
-  }
-
-  /**
-   * Only one running page has the peers, so a meeting, a world or a second game
-   * could never connect while a game goes on in another tab. However it was reached, the member picks one.
-   */
-  async oneRoom(running) {
-    const other = this.pages.find((each) => each !== running && this.isKept(each))
-    if (!other || !needsPeers(running.tab.path) || this.asking) return
-    this.asking = true
-    const { response } = await dialog.showMessageBox(this.window, {
-      type: 'question',
-      message: `Leave "${pageTitle(other.tab.path)}"?`,
-      detail: 'Only one of your tabs can be with other members at a time. Entering this page ends the game in your other tab.',
-      buttons: ['Leave it', 'Stay in it'],
-      defaultId: 1,
-      cancelId: 1
-    })
-    this.asking = false
-    const both = this.pages.includes(running) && needsPeers(running.tab.path) && this.pages.includes(other) && this.isKept(other)
-    if (this.window.isDestroyed() || !both) return
-    // This page then gets the peers by itself, at its next try.
-    if (response === 0) return this.dropPage(other)
-    // The tab stays where it is, without a running page, and asks again when it is next shown.
-    this.showTab(other.tab)
-    this.dropPage(running)
   }
 
   // Bookmarks, history and downloads
@@ -293,8 +244,7 @@ class SwarmWindow {
    */
   goOutOfSight() {
     this.hiding = true
-    for (const each of this.pages) if (each !== this.shown) this.dropPage(each)
-    this.page.loadURL(`${APP_ORIGIN}/sites`).catch(() => { /* connection.watch falls back */ })
+    void this.load('/sites')
   }
 
   hide() {
@@ -317,7 +267,6 @@ class SwarmWindow {
     const { width, height } = this.window.getContentBounds()
     const bar = this.fullscreen ? 0 : TOOLBAR_HEIGHT
     const panel = !this.panel || this.fullscreen ? 0 : width < PANEL_BESIDE ? width : PANEL_WIDTH
-    for (const each of this.pages) each.view.setVisible(each === this.shown)
     this.view.setBounds({ x: 0, y: barAtBottom() ? 0 : bar, width: width - panel, height: Math.max(0, height - bar) })
   }
 
@@ -364,7 +313,7 @@ class SwarmWindow {
       canGoForward: active.canGoForward,
       loading: this.page.isLoadingMainFrame(),
       atBottom: barAtBottom(),
-      note: this.note || (this.connection.offline ? 'Offline copy' : ''),
+      note: this.note,
       tabs: all.map((tab) => ({ id: tab.id, title: pageTitle(tab.path), active: tab === active })),
       canStar: keepable(active.path) !== null,
       starred: library.isBookmarked(active.path),
@@ -398,10 +347,9 @@ class SwarmWindow {
    * tab's own place when it goes back to one, or null for somewhere new.
    */
   open(appPath, entry = null) {
-    const running = this.shown
-    const { page, history } = running
-    history.expected = entry
-    const load = () => this.load(running, appPath)
+    const { page } = this
+    this.history.expected = entry
+    const load = () => this.load(appPath)
     if (!isAppUrl(page.getURL()) || page.isLoadingMainFrame()) return load()
     // SwarmLinkInterceptor cancels the event when the router took it.
     page.executeJavaScript(
@@ -418,16 +366,15 @@ class SwarmWindow {
     this.window.webContents.send('toolbar:focus')
   }
 
-  connectPage(running) {
-    const { page } = running
-    const { window } = this
+  connectPage() {
+    const { window, page } = this
     for (const event of ['did-start-loading', 'did-stop-loading', 'did-fail-load']) page.on(event, () => this.tell())
-    page.on('did-navigate', (_event, url) => this.pageMoved(running, url, true))
-    page.on('did-navigate-in-page', (_event, url, isMainFrame) => { if (isMainFrame) this.pageMoved(running, url, false) })
+    page.on('did-navigate', (_event, url) => this.pageMoved(url, true))
+    page.on('did-navigate-in-page', (_event, url, isMainFrame) => { if (isMainFrame) this.pageMoved(url, false) })
     page.on('did-navigate', () => this.hide())
     page.on('did-fail-load', (_event, code, _text, _url, isMainFrame) => { if (isMainFrame && code !== -3) this.hide() })
     page.on('page-title-updated', (_event, title) => {
-      if (!window.isDestroyed() && running === this.shown) window.setTitle(`${title} - Swarm Browser`)
+      if (!window.isDestroyed()) window.setTitle(`${title} - Swarm Browser`)
     })
     page.on('context-menu', (_event, params) => showContextMenu(this, page, params))
     page.on('enter-html-full-screen', () => { this.fullscreen = true; window.setFullScreen(true); this.layout() })
@@ -449,13 +396,11 @@ class SwarmWindow {
     })
 
     page.once('destroyed', () => {
-      if (running === this.shown && !window.isDestroyed()) window.close()
+      if (!window.isDestroyed()) window.close()
     })
 
     page.on('render-process-gone', async (_event, { reason }) => {
-      if (reason === 'clean-exit' || window.isDestroyed() || !this.pages.includes(running)) return
-      // Its tab starts another when it is next shown.
-      if (running !== this.shown) return this.dropPage(running)
+      if (reason === 'clean-exit' || window.isDestroyed()) return
       if (!window.isVisible()) {
         // Nobody is there to ask, and pinned sites should stay available.
         if (staysOpen()) setTimeout(() => { if (!page.isDestroyed()) this.reload() }, REVIVE_MS)
@@ -499,7 +444,7 @@ class SwarmWindow {
       clearTimeout(this.noteTimer)
       clearTimeout(this.bringTimer)
       // A view's page outlives a window that was destroyed outright.
-      for (const { page } of this.pages) if (!page.isDestroyed()) page.close()
+      if (!this.page.isDestroyed()) this.page.close()
     })
   }
 }

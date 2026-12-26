@@ -43,15 +43,14 @@ async function main() {
   ses.on('will-download', (_event, item) => item.setSavePath(path.join(data, item.getFilename())))
   connectLibrary(ses)
 
-  const connection = { watch() {}, offline: false }
+  const connection = { async watch() {} }
   const swarm = new SwarmWindow(connection, `${APP_ORIGIN}/`)
   const bar = (script) => swarm.window.webContents.executeJavaScript(script)
-  const inPage = (script, { page } = swarm) => page.executeJavaScript(script)
+  const inPage = (script) => swarm.page.executeJavaScript(script)
   const press = (selector) => bar(`document.querySelector(${JSON.stringify(selector)}).click()`)
   const tab = (number) => press(`.tab:nth-child(${number})`)
   const rows = () => bar('[...document.querySelectorAll("#rows b")].map((row) => row.textContent)')
   const starIs = () => bar('document.getElementById("star").ariaPressed === "true"')
-  const calls = () => Promise.all(swarm.pages.map((each) => inPage('window.call', each)))
   /** What the toolbar draws, the tab in use with a star, and where the page really is. */
   const shows = (what, at, tabs, { page, window } = swarm) => reaches(what, async () => {
     // Electron crashes when a script is run before there is a page.
@@ -71,7 +70,6 @@ async function main() {
   await shows('an address', '/sites/garden', ['Home', '*garden'])
   await tab(1)
   await shows('another tab', '/', ['*Home', 'garden'])
-  assert.equal(swarm.pages.length, 1)
   assert.equal(await inPage('window.mark'), 'same page')
   await tab(2)
   await shows('back in the second tab', '/sites/garden', ['Home', '*garden'])
@@ -99,29 +97,26 @@ async function main() {
   await shows('the first tab', '/', ['*Home', 'Home', 'Explore', 'Wallet'])
   swarm.openTab('/roleplay')
   await shows('a game', '/roleplay', ['Home', '*Roleplay', 'Home', 'Explore', 'Wallet'])
-  await tab(1)
-  await shows('beside a game', '/', ['*Home', 'Roleplay', 'Home', 'Explore', 'Wallet'])
-  await reaches('the game goes on', calls, [true, false])
-  await tab(2)
-  await shows('the game again', '/roleplay', ['Home', '*Roleplay', 'Home', 'Explore', 'Wallet'])
-  // A meeting can't have the peers too: stay in the game, then leave it.
-  const answers = [1, 0]
+  // Going elsewhere ends it, so that is asked first: stay, then leave.
+  const answers = [1, 1, 1, 0, 0]
   dialog.showMessageBox = async () => ({ response: answers.shift() })
+  for (const [what, leave] of Object.entries({ 'another tab': () => tab(1), 'a new tab': () => press('#newtab'), 'closing it': () => press('.tab:nth-child(2) button') })) {
+    const left = answers.length - 1
+    await leave()
+    await reaches(`${what} asks`, () => answers.length, left)
+    await shows(`stayed in the game after ${what}`, '/roleplay', ['Home', '*Roleplay', 'Home', 'Explore', 'Wallet'])
+    await reaches('the game goes on', () => inPage('window.call'), true)
+  }
   swarm.openTab('/meetings/tea/peer-1')
-  await reaches('asked once', () => answers.length, 1)
-  await shows('stayed in the game', '/roleplay', ['Home', '*Roleplay', 'Meeting: tea', 'Home', 'Explore', 'Wallet'])
-  await reaches('only the game', calls, [true])
-  await tab(3)
-  await reaches('asked again', () => answers.length, 0)
   await shows('left the game', '/meetings/tea/peer-1', ['Home', 'Roleplay', '*Meeting: tea', 'Home', 'Explore', 'Wallet'])
-  await reaches('only the meeting', calls, [false])
   await press('.tab:nth-child(3) button')
   await shows('the meeting closed', '/', ['Home', 'Roleplay', '*Home', 'Explore', 'Wallet'])
   await tab(2)
-  await shows('a game once more', '/roleplay', ['Home', '*Roleplay', 'Home', 'Explore', 'Wallet'])
+  await shows('the game once more', '/roleplay', ['Home', '*Roleplay', 'Home', 'Explore', 'Wallet'])
   await press('.tab:nth-child(2) button')
   await shows('the game closed', '/', ['Home', '*Home', 'Explore', 'Wallet'])
-  assert.equal(swarm.pages.length, 1)
+  assert.equal(answers.length, 0)
+  assert.equal(await inPage('window.mark'), 'same page')
 
   await tab(4)
   await shows('a page to keep', '/wallet', ['Home', 'Home', 'Explore', '*Wallet'])

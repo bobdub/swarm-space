@@ -147,14 +147,8 @@ public class AppTest {
         return monitor;
     }
 
-    /** Moves the app to its own copy of the site, with the network still there for everything else. */
-    private void useCopy() throws Exception {
-        assertTrue(onMain(() -> {
-            boolean copied = app.connection.goOffline();
-            app.getBridge().getWebView().loadUrl(Address.APP_ORIGIN + "/?copy");
-            return copied;
-        }));
-        until("location.search === '?copy' && document.getElementById('root')?.innerText.trim().length > 40");
+    private void untilOpen() throws Exception {
+        until("document.getElementById('root')?.innerText.trim().length > 40");
     }
 
     private static void shell(String command) throws IOException {
@@ -217,13 +211,43 @@ public class AppTest {
         SystemClock.sleep(3000);
         start();
         until("location.origin === '" + Address.APP_ORIGIN + "' && document.getElementById('root')?.innerText.trim().length > 40");
-        assertTrue(app.connection.isOffline());
         picture("offline");
     }
 
     @Test
+    public void comesFromThePhoneAlone() throws Exception {
+        untilOpen();
+        // The site has these too, but only the phone's own copy answers this way.
+        assertEquals("no-store nosniff", run("const { headers } = await fetch('/'); return headers.get('cache-control') + ' ' + headers.get('x-content-type-options')"));
+        assertEquals(false, js("!!document.getElementById('lovable-badge')"));
+        assertEquals(404, run("return (await fetch('/assets/none.js')).status"));
+        assertEquals(405, run("return (await fetch('/brain', { method: 'POST', body: 'x' })).status"));
+        // Frames and workers are answered as well.
+        assertEquals("loaded", run(
+            """
+            return new Promise((done) => {
+              addEventListener('message', ({ data }) => data?.message?.loaded && done('loaded'));
+              const frame = document.createElement('iframe');
+              frame.sandbox = 'allow-scripts';
+              frame.src = '/rules-frame.html';
+              document.body.append(frame);
+            });
+            """
+        ));
+        assertEquals(true, run(
+            """
+            const code = "fetch(self.location.origin + '/version.json').then((r) => r.json()).then((v) => postMessage(v.release > 0), (e) => postMessage(String(e)))";
+            return new Promise((done) => {
+              window.worker = new Worker(URL.createObjectURL(new Blob([code])));
+              window.worker.onmessage = ({ data }) => done(data);
+            });
+            """
+        ));
+    }
+
+    @Test
     public void callsWithCameraAndMicrophone() throws Exception {
-        useCopy();
+        untilOpen();
         Object tracks = run(
             """
             const media = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
@@ -249,7 +273,7 @@ public class AppTest {
 
     @Test
     public void savesFilesThePageMakes() throws Exception {
-        useCopy();
+        untilOpen();
         File saved = new File(InstrumentationRegistry.getInstrumentation().getTargetContext().getCacheDir(), "saved.bin");
         saved.delete();
         List<Intent> asked = new CopyOnWriteArrayList<>();
@@ -277,10 +301,10 @@ public class AppTest {
 
     @Test
     public void onlySwarmLinksOpenInside() throws Exception {
-        useCopy();
+        untilOpen();
         js("window.mark = 'same page'; 0");
         test.getTargetContext().startActivity(new Intent(test.getTargetContext(), MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            .setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Look: https://swarm-space.network/download"));
+            .setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Look: https://swarm-space.lovable.app/download"));
         until("location.pathname === '/download'");
         assertEquals("moved without a fresh load", "same page", js("window.mark"));
         picture("download");
@@ -300,7 +324,7 @@ public class AppTest {
     /** What the page falls back on when no signaling server on the internet answers (desktop/test/nearby.test.cjs has the rest). */
     @Test
     public void thePageMeetsANearbyDevice() throws Exception {
-        useCopy();
+        untilOpen();
         // Another device, as far as this one can tell: a server and a network side of its own.
         NearbyServer other = new NearbyServer(Address.APP_ORIGIN, (on) -> {}, NearbyNetwork.PORT);
         try {
@@ -335,8 +359,8 @@ public class AppTest {
     public void theAddressBarTellsSitesAppPagesAndTheWebApart() {
         String[][] pages = {
             { " Garden ", "/sites/garden" }, { "swarm://garden~ab12", "/sites/garden~ab12" }, { "swarm://Garden~ab12/about/", "/sites/garden~ab12/about" },
-            { "home", "/" }, { "swarm://home/wallet?tab=1", "/wallet?tab=1" }, { "https://swarm-space.network/brain#x", "/brain#x" },
-            { "Https://swarm-space.network/brain", "/brain" }, { "bread & butter", "/sites?q=bread%20%26%20butter" }, { "Recipe: soup", "/sites?q=Recipe%3A%20soup" }
+            { "home", "/" }, { "swarm://home/wallet?tab=1", "/wallet?tab=1" }, { "https://swarm-space.lovable.app/brain#x", "/brain#x" },
+            { "Https://swarm-space.lovable.app/brain", "/brain" }, { "bread & butter", "/sites?q=bread%20%26%20butter" }, { "Recipe: soup", "/sites?q=Recipe%3A%20soup" }
         };
         for (String[] page : pages) assertEquals(page[0], new Address.Target(page[1], null), Address.read(page[0]));
         assertEquals(new Address.Target(null, Uri.parse("https://example.com/a")), Address.read("example.com/a"));
@@ -396,7 +420,7 @@ public class AppTest {
 
     @Test
     public void theBarMovesThroughTheApp() throws Exception {
-        useCopy();
+        untilOpen();
         js("window.mark = 'same page'; 0");
         enter("swarm://garden~ab12");
         until("location.pathname === '/sites/garden~ab12'");
@@ -451,7 +475,7 @@ public class AppTest {
 
     @Test
     public void tabsBookmarksAndHistoryInTheDrawer() throws Exception {
-        useCopy();
+        untilOpen();
         js("window.mark = 'same page'; 0");
         enter("home/terms");
         until("location.pathname === '/terms'");
@@ -492,7 +516,7 @@ public class AppTest {
         start();
         waitFor("the tabs are back", () -> "2".equals(inBar("bar_tabs").getText()));
         assertEquals("/terms", app.tabs.tabs.active.path());
-        useCopy();
+        untilOpen();
         inBar("bar_tabs").click();
         pressCross("Close Terms");
         waitFor("one tab is left", () -> app.tabs.tabs.all().size() == 1);
@@ -504,7 +528,7 @@ public class AppTest {
 
     @Test
     public void anotherTabAsksBeforeItEndsAGame() throws Exception {
-        useCopy();
+        untilOpen();
         try {
             enter("home/roleplay");
             until("location.pathname === '/roleplay'");
@@ -523,7 +547,7 @@ public class AppTest {
 
     @Test
     public void theBarGoesWhereTheMemberWantsIt() throws Exception {
-        useCopy();
+        untilOpen();
         try {
             assertTrue("above the page at first", barAndPage()[0] < barAndPage()[1]);
             inBar("bar_menu").click();
@@ -573,7 +597,7 @@ public class AppTest {
 
     @Test
     public void aHostileSiteGetsNothing() throws Exception {
-        useCopy();
+        untilOpen();
         List<String> reached = new CopyOnWriteArrayList<>();
         try (ServerSocket tcp = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")); DatagramSocket udp = new DatagramSocket(0, InetAddress.getByName("0.0.0.0"))) {
             listen(() -> {
@@ -643,7 +667,7 @@ public class AppTest {
 
     @Test
     public void aStuckSiteHangsOnlyItself() throws Exception {
-        useCopy();
+        untilOpen();
         assertTrue(visit("<script>console.error('stuck'); for (;;);</script>", 6000, null).contains("stuck"));
         // And the next one still opens, in a new process.
         assertTrue(visit("<script>console.error('fine')</script>", 4000, null).contains("fine"));
@@ -652,7 +676,7 @@ public class AppTest {
     /** As when a member follows links from site to site: closing one must not take the next with it. */
     @Test
     public void aSiteOpenedStraightAfterAnotherStays() throws Exception {
-        useCopy();
+        untilOpen();
         // Each opens the moment the one before it has closed, which is sooner than Android clears that one away.
         js("window.sitesClosed = 0; const next = () => Capacitor.Plugins.SwarmSites.open({ title: 'Site ' + window.sitesClosed, html: '<h1>Site</h1>' }).then(() => { if (++window.sitesClosed < 4) next(); }); next(); 0");
         for (int site = 0; site < 4; site++) {
@@ -670,7 +694,7 @@ public class AppTest {
 
     @Test
     public void aLinkOpensOnlyWhenTheMemberAgrees() throws Exception {
-        useCopy();
+        untilOpen();
         // What the app puts ahead of a page (SITE_GUARD) writes this line when a link is tapped.
         String page = "<script>console.info('swarm-site-link https://example.com/'); console.info('swarm-site-link swarm://pond')</script>";
         js("window.left = undefined; Capacitor.Plugins.SwarmSites.open({ title: 'Garden', html: " + JSONObject.quote(page) + " }).then((value) => { window.left = value }); 0");
@@ -695,7 +719,7 @@ public class AppTest {
 
     @Test
     public void aLinkToAnotherPageOfTheSiteReachesTheApp() throws Exception {
-        useCopy();
+        untilOpen();
         String page = "<script>console.info('swarm-site-link ../wallet'); console.info('swarm-site-link ./about#top')</script>";
         js("window.left = undefined; Capacitor.Plugins.SwarmSites.open({ title: 'Garden', html: " + JSONObject.quote(page) + " }).then((value) => { window.left = value }); 0");
         assertNotNull("the member is asked", phone.wait(Until.findObject(By.text("./about#top")), WAIT_MS));

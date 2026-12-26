@@ -2,9 +2,9 @@ name: Swarm Browser
 
 # Builds the Windows and Linux desktop app, starts it on both, and on main
 # puts the files on one fixed release (tag "swarm-browser"), so download links never
-# change. It runs only when the desktop app itself changes: the installed app
-# loads the live site, so ordinary app changes need no new build. Run it by
-# hand to refresh the offline copy of the site inside the app.
+# change. It runs only when the desktop app itself changes: installed apps get
+# new releases of the site from app-release.yml. Run it by hand to refresh the
+# copy of the site inside the installer.
 on:
   pull_request:
     branches: [main]
@@ -26,8 +26,35 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Once a pull request has touched the app, every later push to it starts this
+  # workflow, whatever it changed. Trying the installers takes minutes, so it is
+  # skipped when the same app files already passed. Only a run that finished
+  # green leaves a mark.
+  look:
+    name: Has this app passed already?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      passed: ${{ steps.mark.outputs.cache-hit }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: key
+        run: echo "key=desktop-passed-${{ hashFiles('desktop/**', '.github/workflows/desktop.yml') }}" >> "$GITHUB_OUTPUT"
+      - id: mark
+        if: github.event_name == 'pull_request'
+        uses: actions/cache/restore@v4
+        with:
+          path: passed.txt
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+      - if: steps.mark.outputs.cache-hit == 'true'
+        run: echo "::notice::These app files already passed on this pull request or on main, so they are not tried again."
+
   build:
     name: Build (${{ matrix.os }})
+    needs: look
+    if: needs.look.outputs.passed != 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -69,7 +96,10 @@ jobs:
       - name: Build the Windows installers
         if: runner.os == 'Windows'
         working-directory: desktop
-        run: npm run dist:win
+        # Squeezing the two files small takes nearly five minutes and changes only
+        # their size, so a pull request goes without. Main squeezes them, then
+        # tries them the same way before anything is published.
+        run: npm run dist:win -- ${{ github.event_name == 'pull_request' && '--config.compression=store' || '' }}
 
       - name: Build the Linux packages
         if: runner.os == 'Linux'
@@ -156,6 +186,18 @@ jobs:
             desktop/dist/Swarm-Browser.deb
           if-no-files-found: error
           compression-level: 0
+
+  mark:
+    name: Remember that it passed
+    needs: [look, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: date > passed.txt
+      - uses: actions/cache/save@v4
+        with:
+          path: passed.txt
+          key: ${{ needs.look.outputs.key }}
 
   publish:
     name: Publish the downloads

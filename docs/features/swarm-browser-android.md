@@ -6,7 +6,7 @@ An app for Android 9 and later, in `mobile/`, built with
 
 ## What it does
 
-- Opens SWARM (`https://swarm-space.lovable.app`) under a bar (`BrowserBar.java`) with the
+- Opens SWARM under a bar (`BrowserBar.java`) with the
   address, + (`/new-tab` in a new tab), the number of tabs, Home, Refresh and a menu. It is the desktop bar, leaner: Back is the
   phone's own, and Forward is in the menu. The address follows the desktop app's rules
   (`Address.java`, kept equal to `desktop/src/address.cjs`), so `garden`,
@@ -18,10 +18,10 @@ An app for Android 9 and later, in `mobile/`, built with
   rules (`Tabs.java`, kept equal to `desktop/src/tabs.cjs`, with the same cases in both tests). The phone's Back
   goes back in the tab. There is only one page here, so leaving a Roleplay game for another tab asks first; a meeting goes on.
   Everything is kept on the phone only (`Library.java`), by the desktop app's rules.
-- Runs the live site, so ordinary releases need no new `.apk`. When the site can't be
-  reached, `Connection.java` and `OfflineCopy.java` answer the same address from a copy
-  on the phone, by the rules of the desktop app ([swarm-browser.md](swarm-browser.md)).
-  It is renewed from the same signed GitHub release (`Updates.java`), on mobile data at
+- Always runs from the newest copy on the phone and never opens the hosted site
+  (`Connection.java`, `OfflineCopy.java`), by the rules of the desktop app
+  ([swarm-browser.md](swarm-browser.md)). The address stays the one the account is kept
+  under. The copy is renewed from the same signed GitHub release (`Updates.java`), on mobile data at
   most once a day.
 - Finds other Swarm Browsers on the same Wi-Fi when no signaling server on the internet
   answers (`NearbyServer.java`, `NearbyNetwork.java`), by the rules of the desktop app. Only

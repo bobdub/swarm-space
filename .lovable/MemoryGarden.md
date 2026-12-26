@@ -2447,10 +2447,15 @@ Before tending: a caretaker came by two gates and found two different baskets, o
 
 After tending: when both gates stand open the baskets are compared, and each gift is counted once. What was paid twice is remembered and made up from the next gift. Boundary, stated plainly: the gates must be open together, and someone who keeps them apart on purpose can still pay the same coin at each. Much else, such as notes, friends and private rooms, still waits at the gate where it was left.
 
+## December 26, 2026 — A house with its own hearth
+Before tending: the garden house was carried home by its visitors, yet every morning it asked the landlord for its walls, and the landlord hung a sign on them. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the house now stands on what it carries, under the same name, so every key still fits its door. Boundary, stated plainly: the name over the door is still the landlord's, and only its caretaker can decide to change it.
+
 ## December 26, 2026 — Several places to stand, one pair of feet
 Before tending: a visitor with the garden's own gate could stand in one place only, and forgot each path once it was walked. This reflection was written during the work, not before it. No field measurement was taken.
 
-After tending: a visitor can keep several places open, mark the ones they love and find the paths they took, and the book of these stays in their own pocket. Boundary, stated plainly: they are places, not many visitors; a conversation now walks along with its guest, but a game still waits at its own table.
+After tending: a visitor can keep several places open, mark the ones they love and find the paths they took, and the book of these stays in their own pocket. Boundary, stated plainly: they are places, not many visitors; a conversation now walks along with its guest, but a game ends when its guest walks off, and asks first.
 
 ## December 27, 2026 — The last page, lifted with a petal
 Before tending: the ship's book ended with a page stuck down, while in her sister garden it had long been turned. This reflection was written during the work, not before it. No field measurement was taken.
@@ -2461,3 +2466,8 @@ After tending: whoever has grown Dan's garden and opened the chest may lift the 
 Before tending: many seedlings from the sister garden had been carried in behind closed doors, though that garden is where ideas are tried and not part of this one. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: they are back in their own bed, and the ship keeps only the page they brought, which now turns by itself when Dan's garden has grown. Boundary, stated plainly: the daily watchman still looks over that fence and will keep reporting what he sees.
+
+## December 27, 2026 — The gate that remembers a tried key
+Before tending: whoever mended a leaf after mending the gate had to watch the gate be tried again, key by key. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a gate that has passed once is remembered by its exact shape, and only a changed gate is tried anew. Boundary, stated plainly: the small picture of the garden that hangs inside the gate is looked at again only when the gate itself changes, or when it is hung on main.

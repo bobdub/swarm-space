@@ -6,7 +6,7 @@ const APP_ORIGIN = 'https://swarm-space.lovable.app'
 const NEW_TAB = '/new-tab'
 
 /** Every address that serves the same app (OFFICIAL_HOSTS in src/lib/blockchain/networkIdentity.ts). */
-const APP_HOSTS = ['swarm-space.lovable.app', 'swarm-space.network', 'www.swarm-space.network']
+const APP_HOSTS = ['swarm-space.lovable.app']
 
 /** What the site itself may use. Anything not listed, such as location, is refused. */
 const APP_PERMISSIONS = new Set([
@@ -104,14 +104,9 @@ function pageTitle(appPath) {
   return name
 }
 
-/** A Roleplay game ends when its page goes elsewhere, so its tab keeps a page of its own. A meeting's call goes on by itself (MeetingCallHost). */
+/** A Roleplay game ends when its page goes elsewhere, so going to another tab asks first. A meeting's call goes on by itself (MeetingCallHost). */
 function isRoom(appPath) {
   return /^\/roleplay(?![^/?#])/.test(appPath)
-}
-
-/** Games, meetings and worlds: they need the peers, which one running page has at a time. The same pages as in hasOwnCall (src/lib/meeting/meetingCall.ts), and meetings. */
-function needsPeers(appPath) {
-  return isRoom(appPath) || /^\/(brain|brain-dev|projects\/[^/?#]+\/hub)(?![^/?#])|^\/meetings\/[^/?#]+\/[^/?#]/.test(appPath)
 }
 
 /** Links that may be handed to the system: the web, mail and phone, never other programs. */
@@ -125,4 +120,4 @@ function isAllowed(permission, topUrl, askingUrl) {
   return (isAppUrl(askingUrl) ? APP_PERMISSIONS : EMBED_PERMISSIONS).has(permission)
 }
 
-module.exports = { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, keepable, pageTitle, isRoom, needsPeers, isSystemLink, isAllowed }
+module.exports = { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, keepable, pageTitle, isRoom, isSystemLink, isAllowed }

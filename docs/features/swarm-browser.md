@@ -7,7 +7,7 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
 
 ## What it does
 
-- Opens SWARM (`https://swarm-space.lovable.app`) as its home page, under an
+- Opens SWARM as its home page, under an
   address bar with Back, Forward, Refresh, Home and + (`/new-tab`,
   the slim page to search from and start a page; Ctrl/Cmd+T opens it too). The menu at the end has Settings, the legal
   documents and the version. **Address bar at the bottom** there moves the bar under the
@@ -28,10 +28,8 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
   own, and going to it moves the page there through the router (`src/tabs.cjs`), so peers stay
   connected. As with Back, what was typed in a form and not sent is not kept.
 - **A meeting goes on by itself** in a small bar while other tabs are used ([meetings.md](meetings.md)).
-- **A Roleplay game keeps its tab's page**, because leaving it would end the game
-  (`isRoom` in `address.cjs`). The other tabs then share a second page, which has no peers of its own until
-  the game's tab closes or moves on. A meeting, the Brain or a second game could not connect
-  (`needsPeers`), so entering one asks which to stay in. Windows (Ctrl/Cmd+N) are separate running pages, as before.
+- **A Roleplay game ends when its page moves on**, so going to another tab asks first
+  (`isRoom` in `address.cjs`). Windows (Ctrl/Cmd+N) are separate running pages, as before.
 - **The panel** beside the page has bookmarks (Ctrl/Cmd+D, or the star), history (Ctrl+H, Cmd+Y on a
   Mac) and downloads (Ctrl/Cmd+J). A download can be shown in its folder but not opened from here,
   since it may be a program.
@@ -39,12 +37,25 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
   `downloads.json` and `tabs.json` in the app's data folder) and no page can read it. The part of an address
   after `#` is never kept, nor are sign-in, recovery and HotBox invitation pages, because those can carry keys.
 
-## Always current, and offline too
+## Always from this device
 
-The live site is used as it is, so ordinary releases need no new installer. When the
-site can't be reached, `connection.cjs` answers the same address from a copy on the
-device. Because the address is the same, so are the account and everything stored.
-The next refresh that finds the site returns to it.
+The app never opens the hosted site. `connection.cjs` answers SWARM's address from the
+newest checked copy on the device, online or not, so nothing the host adds to its pages
+reaches a member. Only when a file on the device is missing or damaged is it fetched from
+swarm-space.lovable.app (`fromHost`), and still shown under the
+app's own address, because another address has no account. A file with a listed hash must
+match it; a host's page brings files of its own, badge included. A refresh moves on to a release saved meanwhile, and `version.json` names
+the newest saved one. Only the network clock asks a server for the time, GitHub's.
+
+`https://swarm-space.lovable.app` is still the address, but only as a name: the browser
+keeps a member's account under it. **Changing `APP_ORIGIN` strands every account** unless
+the data is copied first, with bobdub's approval.
+
+Requests are taken through Chromium's debugger interface (`Fetch.enable`) for this one
+address. `session.protocol.handle('https')` looks simpler but takes every https request of
+the page: other servers' CORS refusals, cookie rules, redirects and streams all stopped
+working in a test. The interface doesn't see the file a worker starts from, so workers must
+be built in (`?worker&inline`); what they fetch is seen.
 
 The copy comes with the app and is then kept up to date from GitHub, not from the site:
 `.github/workflows/app-release.yml` builds every release and puts it on the fixed release
@@ -124,7 +135,7 @@ content policy, against listeners that notice any contact.
 
 `npx vite build` in the repo root, then in `desktop/`: `npm ci`, `npm test`, and
 `npm run dist:linux`, `dist:win` or `dist:mac`. `npm start` runs it unpackaged, and
-`--smoke-test` opens the offline copy, reports by exit code and never touches the
+`--smoke-test` opens the copy that came with the app, reports by exit code and never touches the
 member's data.
 
 `.github/workflows/desktop.yml` builds and starts it on Windows and Linux when

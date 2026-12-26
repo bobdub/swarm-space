@@ -1,4 +1,5 @@
 // Cryptographic utilities for blockchain
+import PowWorker from "./pow.worker?worker&inline";
 import { SwarmBlock, SwarmTransaction } from "./types";
 import { hasLeadingHexZeros, searchNonce, toHex, type PowJob, type PowResult } from "./powSearch";
 
@@ -49,7 +50,7 @@ function getPowWorker(): Worker | null {
   powWorker = null;
   try {
     if (typeof Worker === "undefined") return null;
-    const worker = new Worker(new URL("./pow.worker.ts", import.meta.url), { type: "module" });
+    const worker = new PowWorker();
     worker.onmessage = (e: MessageEvent<{ id: number; nonce?: number; hash?: string; error?: string }>) => {
       const done = powWaiters.get(e.data.id);
       powWaiters.delete(e.data.id);

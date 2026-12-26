@@ -45,8 +45,6 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" />
                 <data android:host="swarm-space.lovable.app" />
-                <data android:host="swarm-space.network" />
-                <data android:host="www.swarm-space.network" />
             </intent-filter>
 
             <!-- Share a SWARM link to the app, such as a Recovery Link. -->

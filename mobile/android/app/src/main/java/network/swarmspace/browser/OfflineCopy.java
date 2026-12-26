@@ -12,6 +12,7 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -31,6 +32,7 @@ import org.json.JSONObject;
 final class OfflineCopy {
 
     static final String LIST = "offline-files.json";
+    static final String PAGE = "index.html";
     private static final String BUNDLED = "public";
     private static final Pattern SAFE_NAME = Pattern.compile("[\\w@.() -]+(/[\\w@.() -]+)*");
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
@@ -57,6 +59,7 @@ final class OfflineCopy {
     }
 
     final int release;
+    private final String id;
     private final String list;
     private final Map<String, String> files;
     private final Folder folder;
@@ -65,21 +68,27 @@ final class OfflineCopy {
         try {
             JSONObject raw = new JSONObject(list);
             release = raw.getInt("release");
+            id = raw.getString("id");
             files = new HashMap<>();
-            JSONObject named = raw.getJSONObject("files");
-            for (Iterator<String> names = named.keys(); names.hasNext(); ) {
-                String name = names.next();
-                String hash = named.getString(name);
-                boolean safe = SAFE_NAME.matcher(name).matches() && !List.of(name.split("/")).contains("..") && SHA256.matcher(hash).matches();
-                if (!safe) throw new IOException("Unusable file list: " + name);
-                files.put(name, hash);
-            }
+            read(raw.getJSONObject("files"));
+            // Kept apart only for older apps, which would refuse the whole release over them.
+            if (raw.has("frames")) read(raw.getJSONObject("frames"));
         } catch (JSONException error) {
             throw new IOException("Unusable file list", error);
         }
         if (!files.containsKey("index.html")) throw new IOException("The file list has no page");
         this.list = list;
         this.folder = folder;
+    }
+
+    private void read(JSONObject named) throws IOException, JSONException {
+        for (Iterator<String> names = named.keys(); names.hasNext(); ) {
+            String name = names.next();
+            String hash = named.getString(name);
+            boolean safe = SAFE_NAME.matcher(name).matches() && !List.of(name.split("/")).contains("..") && SHA256.matcher(hash).matches();
+            if (!safe) throw new IOException("Unusable file list: " + name);
+            files.put(name, hash);
+        }
     }
 
     private static OfflineCopy open(Folder folder) {
@@ -94,14 +103,17 @@ final class OfflineCopy {
         return (name) -> new FileInputStream(new File(dir, name));
     }
 
-    /** The newest complete copy, or null. */
-    static OfflineCopy newest(AssetManager assets, File savedDir) {
-        OfflineCopy best = open((name) -> assets.open(BUNDLED + "/" + name));
+    /** Every complete copy, newest first: the one that came with the app, and those saved since. */
+    static List<OfflineCopy> all(AssetManager assets, File savedDir) {
+        List<OfflineCopy> found = new ArrayList<>();
+        OfflineCopy bundled = open((name) -> assets.open(BUNDLED + "/" + name));
+        if (bundled != null) found.add(bundled);
         for (File dir : foldersIn(savedDir)) {
             OfflineCopy copy = dir.getName().endsWith(".part") ? null : open(in(dir));
-            if (copy != null && (best == null || copy.release > best.release)) best = copy;
+            if (copy != null) found.add(copy);
         }
-        return best;
+        found.sort((a, b) -> Integer.compare(b.release, a.release));
+        return found;
     }
 
     private static File[] foldersIn(File dir) {
@@ -109,31 +121,72 @@ final class OfflineCopy {
         return found == null ? new File[0] : found;
     }
 
-    /** Answers a path of the site as its host would. */
-    WebResourceResponse respond(String path) {
+    /** Which file of the site a path means. Pages such as /brain have none: the app itself routes them. */
+    static String fileFor(String path) {
         String name = path == null || path.isEmpty() ? "" : path.substring(1);
-        if (!files.containsKey(name)) {
-            // Pages such as /brain have no file: the app itself routes them.
-            if (name.matches("(?i).*\\.[a-z0-9]{2,5}")) return refusal(404, "Not Found");
-            name = "index.html";
+        return name.matches("(?i).*\\.[a-z0-9]{2,5}") ? name : PAGE;
+    }
+
+    /**
+     * Finds a file of the site, newest copy first, so a page opened before an update
+     * still finds its own. The page itself comes only from the newest: an older build
+     * could spoil newer data. Null when it is missing or damaged.
+     */
+    static byte[] find(List<OfflineCopy> copies, String name) {
+        for (OfflineCopy copy : copies) {
+            if (!copy.files.containsKey(name)) continue;
+            byte[] bytes = copy.sound(name);
+            if (bytes != null || name.equals(PAGE)) return bytes;
         }
+        return null;
+    }
+
+    /** The hashes that a file may have, from every copy that lists it. */
+    static Set<String> hashesOf(List<OfflineCopy> copies, String name) {
+        Set<String> hashes = new HashSet<>();
+        for (OfflineCopy copy : copies) {
+            if (copy.files.containsKey(name)) hashes.add(copy.files.get(name));
+        }
+        return hashes;
+    }
+
+    private byte[] sound(String name) {
+        byte[] bytes = unchanged(name, files.get(name));
+        if (bytes != null || !name.equals(PAGE)) return bytes;
+        try {
+            // Copies saved by apps up to 1.3 have the host's badge in this one file, before its end.
+            bytes = readAll(folder.open(name));
+            String page = new String(bytes, StandardCharsets.UTF_8);
+            return page.contains("lovable-badge") && page.stripTrailing().endsWith("</html>") ? bytes : null;
+        } catch (IOException gone) {
+            return null;
+        }
+    }
+
+    /** What the site's version.json says. */
+    WebResourceResponse version() {
+        byte[] json = ("{\"release\":" + release + ",\"id\":" + JSONObject.quote(id) + "}").getBytes(StandardCharsets.UTF_8);
+        return new WebResourceResponse("application/json", null, 200, "OK", Map.of("Cache-Control", "no-store"), new ByteArrayInputStream(json));
+    }
+
+    /** A file as the site's host would send it. */
+    static WebResourceResponse send(String name, byte[] bytes) {
         String type = TYPES.get(name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT));
         if (type == null) type = "application/octet-stream";
-        String charset = type.startsWith("text/") ? "utf-8" : null;
-        try {
-            return new WebResourceResponse(
-                type, charset, 200, "OK",
-                Map.of("Cache-Control", "no-store", "X-Content-Type-Options", "nosniff"),
-                folder.open(name)
-            );
-        } catch (IOException gone) {
-            return refusal(404, "Not Found");
-        }
+        return new WebResourceResponse(
+            type, type.startsWith("text/") ? "utf-8" : null, 200, "OK",
+            Map.of("Cache-Control", "no-store", "X-Content-Type-Options", "nosniff"),
+            new ByteArrayInputStream(bytes)
+        );
     }
 
     /** An empty answer, so that a request never goes on to the network. */
     static WebResourceResponse refusal(int status, String reason) {
-        return new WebResourceResponse("text/plain", "utf-8", status, reason, Map.of("Cache-Control", "no-store"), new ByteArrayInputStream(new byte[0]));
+        return empty(status, reason, Map.of("Cache-Control", "no-store"));
+    }
+
+    static WebResourceResponse empty(int status, String reason, Map<String, String> headers) {
+        return new WebResourceResponse("text/plain", "utf-8", status, reason, headers, new ByteArrayInputStream(new byte[0]));
     }
 
     /**

@@ -62,14 +62,14 @@ function guardPermissions(ses) {
     isAllowed(permission, contents ? contents.getURL() : origin, origin))
 }
 
-/** Loads the copy that came with the app, without the network, and reports by exit code. */
+/** Opens the copy that came with the app and reports by exit code. */
 async function smokeTest(connection) {
   const quit = (ok, why) => {
     console.log(`Smoke test ${ok ? 'passed' : 'failed'}: ${why}`)
     app.exit(ok ? 0 : 1)
   }
   setTimeout(() => quit(false, 'the page did not appear in time'), SMOKE_TEST_MS)
-  if (!await connection.goOffline({ forced: true })) return quit(false, 'there is no offline copy')
+  if (!(await connection.look()).length) return quit(false, 'there is no copy of the site')
   const { page } = new SwarmWindow(connection, HOME, { show: false })
   const look = async () => {
     const text = await page
