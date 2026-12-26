@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Copy, Loader2, Plus, Trash2, Upload } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -193,6 +193,8 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
   const [publishing, setPublishing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const { content, published } = draft;
+  /** The last title taken from the HTML, kept while its tag there is empty or half typed. */
+  const titleFromHtml = useRef(titleInHtml(content.html));
 
   const change = (patch: Partial<SiteDraft>) => {
     setProblem('');
@@ -208,8 +210,10 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
 
   const setHtml = (html: string) => {
     // A page's own <title> fills the title box until the author writes another there.
-    const follows = !content.title.trim() || content.title === titleInHtml(content.html);
-    setTitle((follows && titleInHtml(html)) || content.title, html);
+    const follows = !content.title.trim() || content.title === titleFromHtml.current;
+    const found = follows && titleInHtml(html);
+    if (found) titleFromHtml.current = found;
+    setTitle(found || content.title, html);
   };
 
   const takeNewer = (site: SwarmSite) => onChange((now) => ({

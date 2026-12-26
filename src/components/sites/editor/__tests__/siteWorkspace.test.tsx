@@ -207,3 +207,15 @@ it('helps with a page that has only a title: names the site, shows the title and
   expect(field('Title').value).toBe('Mine');
   expect(screen.queryByText(/no text or pictures of its own/)).toBeNull();
 });
+
+it('keeps following the title in the HTML while it is being retyped', async () => {
+  open();
+  await screen.findByRole('textbox', { name: 'Title' });
+  type('HTML', '<title>Original</title>');
+  type('HTML', '<title></title>');
+  expect(field('Title').value).toBe('Original');
+  type('HTML', '<title>R</titl');
+  type('HTML', '<title>Replacement</title>');
+  expect(field('Title').value).toBe('Replacement');
+  expect(field('Address').value).toBe('replacement');
+});
