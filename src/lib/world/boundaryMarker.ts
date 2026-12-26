@@ -224,7 +224,7 @@ export interface LandDeed {
   legacyPlotId?: string;
   /** Times this deed has been moved. */
   moves?: number;
-  /** The device that claimed or moved it last. The owner's others leave a move to it for a while. */
+  /** The device that claimed or moved it last. Only that one moves it again. */
   device?: string;
   /** Bought from another player: the signature of the payment (`landSales.ts`). */
   payment?: string;
@@ -339,28 +339,25 @@ export function nearestFreeLandBlock(
 }
 
 let reconciling = false;
-/** When a deed that another device of the owner's claimed or moved was first seen to have lost its block. */
-const lostSince = new Map<string, number>();
-/** That device has this long to move it. Both moving it at once could claim two blocks. */
-export const MOVE_FOR_OTHER_MS = 60_000;
 
 /**
  * Make sure every deed is held. For each deed not held by its owner:
  *   1. claim its own block again with its claim time (wins if no earlier
  *      claim exists there and it is not water), else
- *   2. move it to the nearest free land block and claim that, now.
+ *   2. move it to the nearest free land block and claim that, now. Only
+ *      the device that claimed or moved it last does this: a claim can't be
+ *      taken back, so two devices apart would end up with two blocks for one.
  * Land the owner paved is everyone's (`landRoads.ts`), so its deed goes.
  * Land the owner sold is no longer theirs to keep, so its deed goes. Land
  * they bought is moved only once their payment is in a block and the land
  * still isn't theirs: someone else's payment came first.
- * Returns how many deeds were moved, and how many another of the owner's
- * devices is left to move first. A locked key just waits.
+ * Returns how many deeds were moved. A locked key just waits.
  */
 export async function reconcileDeeds(
   ownerId: string,
   deps: ClaimDeps = defaultClaimDeps,
-): Promise<{ moved: number; restored: number; waiting: number }> {
-  const out = { moved: 0, restored: 0, waiting: 0 };
+): Promise<{ moved: number; restored: number }> {
+  const out = { moved: 0, restored: 0 };
   if (!ownerId || reconciling) return out;
   reconciling = true;
   try {
@@ -380,7 +377,7 @@ export async function reconcileDeeds(
         dropDeed(ownerId, deed.id);
         continue;
       }
-      if (heldBy(deed.cx, deed.cz, ownerId) && !isWater(deed.cx, deed.cz)) { lostSince.delete(id); continue; }
+      if (heldBy(deed.cx, deed.cz, ownerId) && !isWater(deed.cx, deed.cz)) continue;
       const sold = soldBy(deed.cx, deed.cz, ownerId);
       if (sold) {
         if (sold === 'settled') dropDeed(ownerId, deed.id);
@@ -401,10 +398,7 @@ export async function reconcileDeeds(
         if (heldBy(deed.cx, deed.cz, ownerId)) { out.restored += 1; continue; }
       }
       // 2. Displaced (or water): the next free land block.
-      if (deed.device && deed.device !== accountDeviceId()) {
-        if (!lostSince.has(id)) lostSince.set(id, performance.now());
-        if (performance.now() - lostSince.get(id)! < MOVE_FOR_OTHER_MS) { out.waiting += 1; continue; }
-      }
+      if (deed.device && deed.device !== accountDeviceId()) continue;
       const spot = nearestFreeLandBlock(deed.cx, deed.cz, isWater, taken);
       if (!spot) continue;
       const at = deps.now();
@@ -419,7 +413,6 @@ export async function reconcileDeeds(
         delete deed.payment;
         deed.moves = (deed.moves ?? 0) + 1;
         deed.device = accountDeviceId();
-        lostSince.delete(id);
         // Persist each move at once, so an early exit (locked key) or a
         // purchase made meanwhile can never be overwritten or replayed.
         updateDeed(ownerId, deed);

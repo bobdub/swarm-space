@@ -3,6 +3,7 @@ import { arrayBufferToBase64, computeUserId } from '@/lib/crypto';
 import { AccountParcels, PARCEL_CHANNEL, PARCEL_LIMITS } from '../accountParcels';
 import { isParcelGenuine } from '../parcelSeal';
 import type { Parcel, ParcelLine, ParcelStore } from '../parcelStore';
+import { settle } from '@/test/settle';
 
 let privateKey: string | null = null;
 vi.mock('@/lib/auth', () => ({ getCachedPrivateKey: async () => privateKey }));
@@ -178,8 +179,7 @@ describe('one parcel holder among strangers', () => {
       open: async (parcel) => JSON.parse(parcel.data), genuine: async () => true, ...deps,
     });
     const hear = (from: string, msg: object) => parcels.receive(from, { id: 'm', i: 0, of: 1, text: JSON.stringify(msg) });
-    const settle = () => new Promise((r) => setTimeout(r, 5));
-    return { parcels, store, sent, hear, settle, wire: (on: boolean) => { up = on; }, later: (ms: number) => { now += ms; }, now: () => now };
+    return { parcels, store, sent, hear, wire: (on: boolean) => { up = on; }, later: (ms: number) => { now += ms; }, now: () => now };
   }
   const parcel = (owner: string, device = 'p', data = 'A') => ({ owner, device, at: T, iv: 'x', data, proof: { publicKey: owner, signedAt: '', signature: 'ok' } });
 
@@ -194,7 +194,7 @@ describe('one parcel holder among strangers', () => {
   });
 
   it('sends a parcel once however often it is asked for', async () => {
-    const { store, hear, sent, settle } = holder();
+    const { store, hear, sent } = holder();
     await store.put(parcel('bob'));
     await hear('x', { kind: 'want', of: Array.from({ length: 500 }, () => ['bob', 'p']) });
     await hear('x', { kind: 'want', of: [['bob', 'p']] });
