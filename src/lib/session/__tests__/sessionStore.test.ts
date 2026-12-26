@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   getCurrentUser: vi.fn(),
   hasIntentionalSignOut: vi.fn(),
   restoreSessionAttempt: vi.fn(),
+  reclaim: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -11,6 +12,9 @@ vi.mock("@/lib/auth", () => ({
   hasIntentionalSignOut: mocks.hasIntentionalSignOut,
   restoreSessionAttempt: mocks.restoreSessionAttempt,
   hasChosenGuest: () => false,
+  discardGuest: () => {},
+  listRealAccounts: async () => [],
+  reclaimSessionEntry: mocks.reclaim,
   rememberGuestChoice: () => {},
   reinforceSession: async () => {},
 }));
@@ -97,11 +101,24 @@ describe("sessionStore", () => {
     expect(snap.user?.id).toBe("u1");
   });
 
-  it("ignores a stray guest storage event while a member is signed in", async () => {
+  it("throws out a guest that another tab writes over a member", async () => {
     mocks.getCurrentUser.mockReturnValue(USER);
     await ensureSessionRestore();
     mocks.getCurrentUser.mockReturnValue({ ...USER, id: "guest-1", _guest: true });
     window.dispatchEvent(new StorageEvent("storage", { key: "me" }));
+    expect(getSessionSnapshot().user?.id).toBe("u1");
+    expect(mocks.reclaim).toHaveBeenCalledWith(USER);
+  });
+
+  it("keeps retrying a guest entry while storage is busy, and never accepts it", async () => {
+    mocks.getCurrentUser.mockReturnValue({ ...USER, id: "guest-1", _guest: true });
+    mocks.restoreSessionAttempt.mockResolvedValue({ status: "unavailable", reason: "blocked" });
+    await ensureSessionRestore();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(getSessionSnapshot()).toMatchObject({ status: "unknown", user: null });
+    expect(mocks.restoreSessionAttempt.mock.calls.length).toBeGreaterThan(6);
+    mocks.restoreSessionAttempt.mockResolvedValue({ status: "restored", user: USER });
+    await vi.advanceTimersByTimeAsync(8_000);
     expect(getSessionSnapshot().user?.id).toBe("u1");
   });
 });

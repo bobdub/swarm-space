@@ -2511,3 +2511,8 @@ After tending: signing in or creating an account wipes every local guest mark an
 Before tending: a game ended when its guest walked off, so the gate asked first. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: a player may wander through the garden while the game goes on, with a small lantern to lead them back. Boundary, stated plainly: the table still folds when the garden is closed or another conversation begins.
+
+## December 26, 2026 — One badge at a time
+Before tending: a visitor's badge could still lie on the table after a gardener had come home. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: when a gardener is known, every visitor's badge is swept away, and none is handed out while a gardener's name is in the book. Boundary, stated plainly: somebody who signed out on a shared bench must continue as the gardener or stay outside; there is no visiting beside a saved name.

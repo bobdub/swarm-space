@@ -69,10 +69,9 @@ export async function ensureGuestIdentity(): Promise<GuestIdentity | null> {
 async function provisionGuestIdentity(): Promise<GuestIdentity | null> {
   const existing = localStorage.getItem(GUEST_ME_KEY);
   if (existing) {
-    // Respect any pre-existing identity (real or guest).
+    // A member stays. A guest left from before is checked below like a new one.
     try {
-      const parsed = JSON.parse(existing) as UserMeta & { _guest?: boolean };
-      return parsed._guest ? (parsed as GuestIdentity) : null;
+      if (!isGuestUser(JSON.parse(existing))) return null;
     } catch { /* fall through and mint one */ }
   }
 

@@ -382,6 +382,22 @@ export function rememberGuestChoice(): void {
   } catch { /* ignore quota: they are asked again next time */ }
 }
 
+/** Remove everything a guest leaves in this browser: entry, tab flag, keys and choice. Never touches a member's entry. */
+export function discardGuest(): void {
+  stopGuestMode();
+  try { localStorage.removeItem(GUEST_CHOSEN_KEY); } catch { /* ignore */ }
+}
+
+/** Put a live member's quick entry back after a guest was written over it. */
+export function reclaimSessionEntry(member: UserMeta): void {
+  discardGuest();
+  try {
+    localStorage.setItem(networkScoped("me"), JSON.stringify(member));
+  } catch (error) {
+    logAuthError("Failed to write session entry", error);
+  }
+}
+
 /**
  * Single writer for "this account is now the active session".
  * Writes every session flag together and announces the login.
@@ -389,10 +405,9 @@ export function rememberGuestChoice(): void {
 async function activateSession(user: UserMeta, options: { announce?: boolean } = {}): Promise<void> {
   const { announce = true } = options;
 
-  if (!isGuestUser(user)) stopGuestMode();
+  if (!isGuestUser(user)) discardGuest();
 
   clearSignOutMarker();
-  try { localStorage.removeItem(GUEST_CHOSEN_KEY); } catch { /* ignore */ }
   try {
     localStorage.setItem(networkScoped("me"), JSON.stringify(user));
   } catch (error) {
@@ -427,26 +442,43 @@ function currentMember(): UserMeta | null {
   return current && !isGuestUser(current) ? current : null;
 }
 
+/** Accounts on this chain that a merge has not retired. Throws when storage can't be read. */
+export async function listRealAccounts(): Promise<UserMeta[]> {
+  let accounts: UserMeta[];
+  try {
+    accounts = (await getAll<UserMeta>("users")).filter(isLocalAccountMeta);
+  } catch (error) {
+    // No IndexedDB at all: there is no account here to lose.
+    if (typeof indexedDB === "undefined") return [];
+    throw error;
+  }
+  const retired = await Promise.all(accounts.map((a) =>
+    get<{ k: string; v: unknown }>("meta", RETIRED_META_PREFIX + a.id)));
+  return accounts.filter((_, i) => !retired[i]?.v);
+}
+
 /**
  * Attempt to resolve the session, distinguishing "no account on this device"
  * from "local storage could not be read right now" (blocked DB upgrade, Brave
  * shields, private mode). Callers must NOT treat `unavailable` as signed out,
- * and must let the person pick on `choose`. A guest entry is not an answer:
- * with a member's account on the device it may have taken a lost session's place.
+ * and must let the person pick on `choose`. A guest entry is never an answer
+ * while this chain has a member's account: it is discarded.
  */
 export async function restoreSessionAttempt(): Promise<SessionRestoreResult> {
   const current = currentMember();
   if (current) return { status: "restored", user: current };
 
-  if (hasIntentionalSignOut() || hasChosenGuest()) return { status: "none" };
+  // Nobody to restore, and no guest that might be standing in for somebody.
+  if (hasIntentionalSignOut() && !getCurrentUser()) return { status: "none" };
 
   let accounts: UserMeta[];
+  let real: UserMeta[];
   try {
     // Deliberately unguarded: a throw here means storage is unreadable.
     const stored = await getAll<UserMeta>("users");
     accounts = stored.filter(isLocalAccountMeta);
+    real = await listRealAccounts();
   } catch (error) {
-    // No IndexedDB at all: there is no account here to lose.
     if (typeof indexedDB === "undefined") return { status: "none" };
     logAuthError("Session restore could not read local accounts", error);
     return { status: "unavailable", reason: (error as Error)?.name ?? "storage-error" };
@@ -460,19 +492,17 @@ export async function restoreSessionAttempt(): Promise<SessionRestoreResult> {
     if (!chosen) {
       // Marker lost and several identities exist. We can't guess which one,
       // but an account that a merge retired is never the answer.
-      const retired = await Promise.all(accounts.map((a) =>
-        get<{ k: string; v: unknown }>("meta", RETIRED_META_PREFIX + a.id).catch(() => undefined)));
-      const active = accounts.filter((_, i) => !retired[i]?.v);
-      if (active.length === 1) chosen = active[0];
-      else choices = active.map((user) => ({ user, original: false }));
+      if (real.length === 1) chosen = real[0];
+      else choices = real.map((user) => ({ user, original: false }));
     }
-  } else if (!signedOutOfOriginal()) {
+  } else if (!hasChosenGuest() && !signedOutOfOriginal()) {
     choices = (await listOriginalAccounts()).map((user) => ({ user, original: true }));
   }
 
   // Somebody may have signed in or out while storage was being read.
   const since = currentMember();
   if (since) return { status: "restored", user: since };
+  if (real.length > 0) discardGuest();
   if (hasIntentionalSignOut()) return { status: "none" };
   if (choices.length > 0) return { status: "choose", accounts: choices };
   if (!chosen) return { status: "none" };

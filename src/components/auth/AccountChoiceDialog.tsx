@@ -11,7 +11,7 @@ import { SWARM_NETWORK } from "@/lib/blockchain/networkIdentity";
 import type { AccountChoice } from "@/lib/session/accountRecords";
 import { enterAccount } from "@/lib/session/enterAccount";
 import { refreshIdentity } from "@/lib/session/refreshAfterMerge";
-import { continueAsGuest } from "@/lib/session/sessionStore";
+import { continueAsGuest, dismissChoices } from "@/lib/session/sessionStore";
 
 /**
  * Asks which saved account to continue with when the app can't know, instead
@@ -46,11 +46,11 @@ export function AccountChoiceDialog() {
     <AlertDialog open>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{fromOriginal ? "Continue with your account?" : "Which account is yours?"}</AlertDialogTitle>
+          <AlertDialogTitle>{choices.length === 1 || fromOriginal ? "Continue with your account?" : "Which account is yours?"}</AlertDialogTitle>
           <AlertDialogDescription>
             {fromOriginal
               ? `This address now runs ${NETWORK.name}, a separate chain with its own coins. Your ${SWARM_NETWORK.name} account is still saved in this browser. Continuing copies it here and leaves the original as it is. Your wallet will ask for your password once.`
-              : "Several accounts are saved in this browser, and it lost track of which one you used last."}
+              : "Guest access is off while an account is saved in this browser. Continue with an account to go on."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <ul className="max-h-[40vh] space-y-2 overflow-y-auto">
@@ -68,7 +68,9 @@ export function AccountChoiceDialog() {
         </ul>
         <AlertDialogFooter>
           <Button variant="ghost" disabled={busy} onClick={() => navigate("/auth")}>Other ways to sign in</Button>
-          <Button variant="outline" disabled={busy} onClick={continueAsGuest}>Continue as guest</Button>
+          {fromOriginal
+            ? <Button variant="outline" disabled={busy} onClick={continueAsGuest}>Continue as guest</Button>
+            : <Button variant="outline" disabled={busy} onClick={dismissChoices}>Not now</Button>}
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
