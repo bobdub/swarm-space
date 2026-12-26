@@ -94,6 +94,9 @@ describe("decideIncomingPrivateProject", () => {
     expect(decideIncomingPrivateProject({ ...guest, incoming: project(["b"], "2026-12-07T00:00:00.000Z"), existing: project(["a", "b"]) }).action).toBe("write");
     expect(decideIncomingPrivateProject({ ...guest, incoming: project(["b"]), existing: project(["a", "b"], "2026-12-07T00:00:00.000Z") }).action).toBe("ignore");
     expect(decideIncomingPrivateProject({ ...guest, incoming: project(["a"]), existing: project([]), leftAt: 5 }).action).toBe("ignore");
+    // A new device keeps the copy without them once it knows they left.
+    expect(decideIncomingPrivateProject({ ...guest, incoming: project(["b"]), existing: null, leftAt: 5 }).action).toBe("write");
+    expect(decideIncomingPrivateProject({ ...guest, incoming: project(["b"]), existing: null }).action).toBe("ignore");
     // Unless the owner let them back in there since.
     expect(decideIncomingPrivateProject({ ...guest, incoming: project(["a"]), existing: project([]), leftAt: 5, joinedAt: 4 }).action).toBe("ignore");
     expect(decideIncomingPrivateProject({ ...guest, incoming: project(["a"]), existing: project([]), leftAt: 5, joinedAt: 6 }))

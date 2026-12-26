@@ -117,7 +117,9 @@ export function decideIncomingPrivateProject(input: {
       if (left && !((joinedAt ?? 0) > leftAt)) return { action: 'ignore', reason: 'left' };
       return { action: 'write', redistribute: false, clearLeft: left };
     }
-    // They left it there: this device keeps the copy without them, as that one does.
+    // They left it there: this device keeps the copy without them, as that one
+    // does, so either can tell the owner. A new device has their leave noted by now.
+    if (!existing && leftAt !== null && incoming.owner !== selfId) return { action: 'write', redistribute: false, clearLeft: false };
     if (!existing || !isOnProject(existing, selfId) || projectUpdatedAt(incoming) <= projectUpdatedAt(existing)) {
       return { action: 'ignore', reason: 'not a member' };
     }

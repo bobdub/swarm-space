@@ -3779,11 +3779,7 @@ export class StandaloneSwarmMesh {
         if (isOnProject(project, selfId) && isOnProject(project, userId)) await this.sendPrivateProjectBacklog(conn, project.id);
       }
       // Deleted while they were away: nothing is left of it here but that they were on it.
-      for (const id of projectsDeleted(selfId)) {
-        if (ownDevice || !revoked.has(id)) continue;
-        const farewell = { id, owner: selfId, members: [selfId], settings: { visibility: 'private' }, meta: { updatedAt: new Date().toISOString() } };
-        try { conn.send(this.privateProjectMessage(farewell, userId)); } catch { return; }
-      }
+      if (!ownDevice) for (const id of projectsDeleted(selfId)) if (revoked.has(id)) this.sayProjectGone(id, [userId]);
     } catch (err) {
       console.warn('[SwarmMesh] sendPrivateProjectsToPeer failed', err);
     }
@@ -3885,14 +3881,22 @@ export class StandaloneSwarmMesh {
     }
   }
 
-  /** Tell this member's own other devices which private projects they deleted. */
+  /** A last copy of a project we deleted, without its guests, so their devices drop it. */
+  private sayProjectGone(id: string, guests: string[]): void {
+    const owner = this.getLocalProfile().userId;
+    if (!owner || guests.length === 0) return;
+    this.sendPrivateProject({ id, owner, members: [owner], settings: { visibility: 'private' }, meta: { updatedAt: new Date().toISOString() } }, guests);
+  }
+
+  /** Tell this member's own other devices which private projects they deleted, and who is to hear of it. */
   sendDeletedPrivateProjects(): void {
     const selfId = this.getLocalProfile().userId;
     const ids = selfId ? projectsDeleted(selfId) : [];
-    if (ids.length === 0) return;
+    if (!selfId || ids.length === 0) return;
+    const revoked = Object.fromEntries(ids.map((id) => [id, revokedFrom(selfId, id)]));
     for (const [peerId, conn] of this.connections) {
       if (this.provenUserId(peerId) !== selfId || !conn.open) continue;
-      try { conn.send(JSON.stringify({ type: 'private-project-deleted', ids, from: this.peerId })); } catch { /* told on next connect */ }
+      try { conn.send(JSON.stringify({ type: 'private-project-deleted', ids, revoked, from: this.peerId })); } catch { /* told on next connect */ }
     }
   }
 
@@ -3909,18 +3913,24 @@ export class StandaloneSwarmMesh {
     const known = new Set(projectsDeleted(selfId));
     const news = { deleted: false, left: [] as string[] };
     const { get } = await import('../store');
+    const revoked = (msg.revoked && typeof msg.revoked === 'object' ? msg.revoked : {}) as Record<string, unknown>;
     for (const id of msg.ids.slice(0, 1_000)) {
-      if (typeof id !== 'string' || !id || known.has(id)) continue;
+      if (typeof id !== 'string' || !id) continue;
       const project = (await get('projects', id)) as Record<string, unknown> | undefined;
       if (project && project.owner !== selfId) continue;
-      noteProjectDeleted(selfId, id);
-      news.deleted = true;
+      if (!known.has(id)) {
+        noteProjectDeleted(selfId, id);
+        news.deleted = true;
+      }
+      // Its guests may only ever meet this device.
+      const guests = new Map(projectMembers(project).filter((member) => member !== selfId).map((member) => [member, Date.now()]));
+      for (const [guest, at] of Object.entries(revoked[id] ?? {}).slice(0, 1_000)) if (typeof at === 'number') guests.set(guest, at);
+      const noted = revokedFrom(selfId, id);
+      const unheard = [...guests].filter(([guest, at]) => at > (noted[guest] ?? 0));
+      for (const [guest, at] of unheard) noteGuestRevoked(selfId, id, guest, at);
+      if (unheard.length > 0) news.deleted = true;
+      this.sayProjectGone(id, unheard.map(([guest]) => guest));
       if (!project) continue;
-      // Its guests may be linked only to this device: a last copy without them, as `deleteProject` sends.
-      const guests = projectMembers(project).filter((member) => member !== selfId);
-      const updatedAt = new Date(Math.max(Date.now(), projectUpdatedAt(project) + 1)).toISOString();
-      for (const guest of guests) noteGuestRevoked(selfId, id, guest);
-      this.sendPrivateProject({ ...project, members: [selfId], meta: { ...(project.meta as object), updatedAt } }, guests);
       await this.deleteProjectFromDB(id);
       await this.deletePrivateProjectContent(id);
     }
