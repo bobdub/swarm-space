@@ -33,7 +33,7 @@ const siteAt = (version: number, html = `<p>v${version}</p>`) => ({
   name: 'cats', address: 'cats~abc', authorId: 'abc', version, updatedAt: version, content: { ...content, html },
 }) as SwarmSite;
 const draftOf = (parts: Partial<SiteDraft> = {}): SiteDraft => ({
-  id: 'd1', name: 'cats', content, updatedAt: 1, changed: false, published: { address: 'cats~abc', version: 1 }, ...parts,
+  id: 'd1', name: 'cats', content, updatedAt: 1, changed: false, published: { address: 'cats~abc', updatedAt: 1 }, ...parts,
 });
 const announce = (sites: SwarmSite[]) => act(async () => { fake.sites = sites; fake.listeners.forEach((cb) => cb()); });
 const open = (props: { member?: boolean; address?: string } = {}) =>
@@ -62,7 +62,7 @@ it('publishes a new site at the address made from its title', async () => {
   await screen.findByRole('button', { name: 'Published' });
   expect(fake.publish).toHaveBeenCalledWith({ address: 'cats', content });
   expect(field('Address').value).toBe('cats~abc');
-  await waitFor(() => expect([...fake.drafts.values()]).toMatchObject([{ changed: false, published: { address: 'cats~abc', version: 1 } }]));
+  await waitFor(() => expect([...fake.drafts.values()]).toMatchObject([{ changed: false, published: { address: 'cats~abc', updatedAt: 1 } }]));
 });
 
 it("keeps the author's own address when the title changes later", async () => {
@@ -182,4 +182,13 @@ it('marks every new run of the preview until it has settled', async () => {
   await waitFor(() => expect(screen.getByTestId('frame').textContent).toContain('again'));
   expect(marker()).toBe('d1');
   await waitFor(() => expect(marker()).toBeNull(), { timeout: 2500 });
+});
+
+it('sees that another device published the same version number later', async () => {
+  fake.sites = [siteAt(1)];
+  fake.drafts.set('d1', draftOf());
+  open();
+  await screen.findByRole('button', { name: 'Published' });
+  await announce([{ ...siteAt(1, '<p>other device</p>'), updatedAt: 2 }]);
+  await waitFor(() => expect(field('HTML').value).toBe('<p>other device</p>'));
 });

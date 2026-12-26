@@ -13,8 +13,8 @@ export interface SiteDraft {
   name: string;
   content: SiteContent;
   updatedAt: number;
-  /** Set once this draft has been published, or was opened from a published site. */
-  published?: { address: string; version: number };
+  /** The published version this draft was last in step with, by its signing time: that alone is how peers order versions. */
+  published?: { address: string; updatedAt: number };
   /** Edited since it was last published. */
   changed: boolean;
 }

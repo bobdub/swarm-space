@@ -35,12 +35,14 @@ const blankDraft = (): SiteDraft => ({
   id: crypto.randomUUID(), name: '', content: { title: '', html: '', css: '', js: '' }, updatedAt: Date.now(), changed: false,
 });
 
+const publishedAs = ({ address, updatedAt }: SwarmSite) => ({ address, updatedAt });
+
 const draftOf = (site: SwarmSite): SiteDraft => ({
   id: crypto.randomUUID(),
   name: site.name,
   content: site.content,
   updatedAt: Date.now(),
-  published: { address: site.address, version: site.version },
+  published: publishedAs(site),
   changed: false,
 });
 
@@ -164,7 +166,7 @@ export function SiteWorkspace({ account, member, address, startNew }: SiteWorksp
         draft={draft}
         member={member}
         saveStatus={status}
-        newer={sites.find((s) => draft.published?.address === s.address && s.version > draft.published.version)}
+        newer={sites.find((s) => draft.published?.address === s.address && s.updatedAt > draft.published.updatedAt)}
         onChange={(next) => update(draft, next)}
         onPublished={(site) => setSites((known) => [...(known ?? []).filter((s) => s.address !== site.address), site])}
         onDelete={() => { remove(draft.id); openNew(); }}
@@ -204,7 +206,7 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
   };
 
   const takeNewer = (site: SwarmSite) => onChange((now) => ({
-    ...now, content: site.content, changed: false, updatedAt: Date.now(), published: { address: site.address, version: site.version },
+    ...now, content: site.content, changed: false, updatedAt: Date.now(), published: publishedAs(site),
   }));
   // Nothing of the author's own to lose: just show the newer one.
   const quietly = newer && !draft.changed && !publishing ? newer : undefined;
@@ -225,7 +227,7 @@ function Editor({ draft, member, saveStatus, newer, onChange, onPublished, onDel
       const { site } = result;
       onPublished(site);
       onChange((now) => ({
-        ...now, name, changed: !sameContent(now.content, content), published: { address: site.address, version: site.version },
+        ...now, name, changed: !sameContent(now.content, content), published: publishedAs(site),
       }));
       toast.success(published ? 'Your changes are published' : 'Your site is published');
     } catch (error) {
