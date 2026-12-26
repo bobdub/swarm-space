@@ -7,11 +7,13 @@ import { SiteStatus } from '@/components/sites/SiteStatus';
 import { TopNavigationBar } from '@/components/TopNavigationBar';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
+import { canUseMemberFeatures } from '@/lib/preview/guestAccess';
 import { listMySites, listSites, subscribeSites, type SwarmSite } from '@/lib/sites/siteStore';
 
 /** `/sites`, which the browser's + button opens: search, a new page, the sites you published, and the ones this device keeps a copy of. `?q=` is a search. */
 export default function Sites() {
-  const account = useAuth().user?.id;
+  const { user } = useAuth();
+  const account = user?.id;
   const [lists, setLists] = useState<{ mine: SwarmSite[]; kept: SwarmSite[] } | null>(null);
   const [failed, setFailed] = useState(false);
   const [params, setParams] = useSearchParams();
@@ -49,7 +51,12 @@ export default function Sites() {
           <Button asChild className="gap-1"><Link to="/sites/edit?new"><Plus className="h-4 w-4" /> Create page</Link></Button>
         </section>
         {!query && failed && <p role="alert" className="text-sm text-destructive">Sites can't be read from this device right now. Reload the page to try again.</p>}
-        {!query && <ActiveHotBoxShares heading="Active HotBox Shares" hideWhenEmpty />}
+        {!query && canUseMemberFeatures(user) && (
+          <ActiveHotBoxShares
+            heading="HotBox Shares"
+            empty={<>Let a coding bot work on a page for you: <Link to="/sites/edit" className="text-primary underline-offset-4 hover:underline">open the page in the editor</Link> and press HotBox Share.</>}
+          />
+        )}
         {!query && lists && (
           <>
             <SiteList

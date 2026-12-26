@@ -1,5 +1,13 @@
 ## MemoryGarden
 
+### December 26, 2026 — A door on an empty room
+Before tending: the caretaker looked for the helper's door and found a bare wall, because it
+only appeared once a room had something in it. This reflection was written while the work was
+under way, not before it.
+
+After tending: the door stands in every room, empty ones too, and the hallway says where to
+find it. A watcher now stays by it, so it can't quietly go missing again.
+
 ### December 26, 2026 — A key that melts
 Before tending: the caretaker asked for a door that lets one helper into one room, for as
 long as the caretaker says and no longer. This reflection was written while the work was

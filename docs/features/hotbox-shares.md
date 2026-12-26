@@ -1,6 +1,6 @@
 # HotBox Shares
 
-Let one coding bot edit one page of yours for a while. In the [site editor](site-editor.md), press **HotBox Share**.
+Let one coding bot edit one page of yours for a while. In the [site editor](site-editor.md), press **HotBox Share**. It is there on every page of a signed-in member, a blank new one too: making the invite saves that page as a draft.
 
 1. **Invite.** Choose how long it lasts, from 15 minutes to 7 days. The copied text holds the link and what the bot has to do.
 2. **Connect.** The bot opens the link in a real browser and connects straight to yours. Keep SWARM open.
@@ -8,7 +8,7 @@ Let one coding bot edit one page of yours for a while. In the [site editor](site
 4. **Work.** Each save goes to your draft, never to the published site. You publish.
 5. **End.** The time runs out, or you press Revoke. The bot needs a new invite and a new approval to return.
 
-`/sites` lists every active share with its bot, whether it is connected, the time left and Revoke. **Earlier versions** in the HotBox window keeps the page before and after each bot save (the last 40 of yours, 60 of the bot's), and Put back returns to any of them.
+`/sites` always has a HotBox Shares section: how to invite a bot, or every active share with its bot, whether it is connected, the time left and Revoke. **Earlier versions** in the HotBox window keeps the page before and after each bot save (the last 40 of yours, 60 of the bot's), and Put back returns to any of them.
 
 ## For the bot
 
