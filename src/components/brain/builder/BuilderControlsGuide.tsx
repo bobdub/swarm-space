@@ -40,6 +40,18 @@ export const CONTROL_GROUPS: ControlGroup[] = [
     ],
   },
   {
+    id: 'screens',
+    label: 'Shared screens',
+    controls: [
+      { does: "Close someone else's shared screen, for you only", also: 'Click the cross on their picture', touch: 'Tap the cross on their picture' },
+      {
+        does: 'Watch it again',
+        also: 'Click the screen button on their tile, or their name at the lower right when no video is open',
+        touch: 'Tap the screen button on their tile, or their name at the lower right when no video is open',
+      },
+    ],
+  },
+  {
     id: 'building',
     label: 'Building',
     controls: [

@@ -3,7 +3,8 @@
  * while Brain-synced. It shows while anybody's camera or screen is on. Drag it
  * by the header, resize it from the corner (it reopens where it was left),
  * expand it to the whole page, or dock it to a pill. Docked, nothing in it is
- * drawn and hidden shares stop being sent.
+ * drawn and hidden shares stop being sent. Closing the only picture leaves the
+ * pill, which opens it again.
  */
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -14,6 +15,7 @@ import { NO_LOOK } from '@/lib/brain/lookGuard';
 import { useFloatingRect, type FloatingRect } from '@/hooks/useFloatingRect';
 import { AvStage, shareLabel } from './AvStage';
 import type { AvPerson } from './avPeople';
+import { reopenShare, useShownPeople } from './closedShares';
 
 interface AvWindowProps {
   people: AvPerson[];
@@ -45,7 +47,8 @@ function clearOfCorner(bottomPx: number) {
   };
 }
 
-export function AvWindow({ people, dockBottomPx = 16 }: AvWindowProps) {
+export function AvWindow({ people: everyone, dockBottomPx = 16 }: AvWindowProps) {
+  const people = useShownPeople(everyone);
   const [docked, setDocked] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
@@ -59,19 +62,23 @@ export function AvWindow({ people, dockBottomPx = 16 }: AvWindowProps) {
     if (sharerIds.split('|').some((id) => id && !before.has(id))) setDocked(false);
   }, [sharerIds]);
 
-  if (sharers.length === 0 && !people.some((p) => p.camera)) return null;
+  // Every picture there is has been closed: only the way back is left.
+  const nothingOpen = sharers.length === 0 && !people.some((p) => p.camera);
+  const closed = nothingOpen ? people.filter((p) => p.closedScreen) : [];
+  if (nothingOpen && closed.length === 0) return null;
 
-  const title = sharers.length > 1
-    ? `${sharers.length} screens shared`
-    : sharers.length === 1 ? shareLabel(sharers[0]) : 'Call video';
-  const Icon = sharers.length > 0 ? MonitorUp : Video;
+  const named = nothingOpen ? closed : sharers;
+  const title = named.length > 1
+    ? `${named.length} screens shared`
+    : named.length === 1 ? shareLabel(named[0]) : 'Call video';
+  const Icon = named.length > 0 ? MonitorUp : Video;
 
-  if (docked) {
+  if (docked || nothingOpen) {
     return createPortal(
       <button
         type="button"
         {...NO_LOOK}
-        onClick={() => setDocked(false)}
+        onClick={() => { setDocked(false); closed.forEach((p) => reopenShare(p.closedScreen!)); }}
         aria-label={`Show ${title}`}
         className="fixed right-4 z-40 flex items-center gap-2 rounded-full border border-border bg-card/95 px-3 py-2 text-xs font-medium text-foreground shadow-lg hover:bg-muted"
         style={{ bottom: `calc(env(safe-area-inset-bottom, 0px) + ${dockBottomPx}px)` }}
