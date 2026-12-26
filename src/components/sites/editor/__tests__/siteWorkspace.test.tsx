@@ -192,3 +192,18 @@ it('sees that another device published the same version number later', async () 
   await announce([{ ...siteAt(1, '<p>other device</p>'), updatedAt: 2 }]);
   await waitFor(() => expect(field('HTML').value).toBe('<p>other device</p>'));
 });
+
+it('helps with a page that has only a title: names the site, shows the title and says what is missing', async () => {
+  open();
+  await screen.findByRole('textbox', { name: 'Title' });
+  type('HTML', '<title> Hello World </title>');
+  expect(field('Title').value).toBe('Hello World');
+  expect(field('Address').value).toBe('hello-world');
+  expect(screen.getByText(/no text or pictures yet/)).toBeTruthy();
+  await waitFor(() => expect(screen.getByTestId('frame').textContent).toContain('<h1>Hello World</h1>'));
+
+  type('Title', 'Mine');
+  type('HTML', '<title>Other</title><p>Hi</p>');
+  expect(field('Title').value).toBe('Mine');
+  expect(screen.queryByText(/no text or pictures yet/)).toBeNull();
+});
