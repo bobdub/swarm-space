@@ -54,7 +54,7 @@ const file = (path: string, text: string, type = '') => {
 describe('packing the files of a game', () => {
   it('puts scripts, styles and pictures of a folder inside its page', async () => {
     const { html, missing } = await packGame([
-      file('bees/index.html', '<!doctype html><title>B</title><link rel="stylesheet" href="css/a.css"><img src="./img/a.png?v=2"><img src="gone.png"><img src="data:x"><script src="js/a.js"></script>'),
+      file('bees/index.html', '<!doctype html><title>B</title><link rel="stylesheet" href="css/a.css"><img src="./img/a.png?v=2"><img src="gone.png"><img src="data:x"><b style="color: red; background: url(img/a.png)"></b><script src="js/a.js"></script>'),
       file('bees/css/a.css', 'body { background: url("../img/a.png") } i { background: url(https://x.example/a.png) }'),
       file('bees/img/a.png', 'PNG', 'image/png'),
       file('bees/js/a.js', 'const s = "</script>"; go()'),
@@ -63,6 +63,7 @@ describe('packing the files of a game', () => {
     const picture = `data:image/png;base64,${btoa('PNG')}`;
     expect(page.querySelector('img')?.getAttribute('src')).toBe(picture);
     expect(page.querySelector('style')?.textContent).toContain(`url("${picture}")`);
+    expect(page.querySelector('b')?.getAttribute('style')).toBe(`color: red; background: url("${picture}")`);
     expect(page.querySelector('script[src], link')).toBeNull();
     expect(page.querySelectorAll('script')).toHaveLength(1);
     expect(page.querySelector('script')?.textContent).toContain('go()');

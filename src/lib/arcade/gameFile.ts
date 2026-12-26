@@ -99,6 +99,7 @@ export async function packGame(files: readonly File[]): Promise<PackedGame> {
     link.replaceWith(style);
   }
   for (const style of page.querySelectorAll('style')) style.textContent = await css(style.textContent ?? '', '');
+  for (const element of page.querySelectorAll('[style]')) element.setAttribute('style', await css(element.getAttribute('style')!, ''));
   for (const name of ['src', 'poster', 'href']) {
     for (const element of page.querySelectorAll(name === 'href' ? 'image[href]' : `[${name}]:not(script):not(iframe)`)) {
       const file = named(element.getAttribute(name)!);
