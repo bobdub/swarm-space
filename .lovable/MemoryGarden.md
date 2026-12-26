@@ -2334,3 +2334,8 @@ After tending: a word typed at home finds the pages this device has met, and the
 Before tending: the caretaker put the browser on a real desk for the first time, and had to go looking for it afterwards. This reflection was written after the work, not before it. No field measurement was taken.
 
 After tending: when the house is built its door now opens by itself, and beside the way home stands a plus, where pages are found and begun. Boundary, stated plainly: the plus was pressed on one Linux machine; the opening door is tried by the workshop's robots on Windows, not yet by a person.
+
+## December 26, 2026 — A page that only had a name
+Before tending: the caretaker wrote a page with a title and nothing else, and saw an empty room. This reflection was written after the change was made, not before it. No field measurement was taken.
+
+After tending: a page with only a name now shows that name, and the desk says what is still missing. Boundary, stated plainly: the empty page was seen on the live site in one headless browser, and the mending was tried in one on this machine, not in the desktop app.
