@@ -97,6 +97,17 @@ it('lets only the holder change the screen, on every device, until the time is u
   expect(store.showOnPubScreen(OTHER, 'Bo')).toBe(true);
 });
 
+it('plays the holder’s film where the holder put it, whatever somebody in between says', async () => {
+  await reserve();
+  store.showOnPubScreen(FILM, 'Ann', 90);
+  const fromAnn = await told();
+  device(bo);
+  await store.receivePubScreen({ ...fromAnn, state: { ...fromAnn.state!, anchorMs: m.now + 9e6 } });
+  expect(film()).toBeNull();
+  await store.receivePubScreen({ ...fromAnn, sentAt: m.now - 9e6 });
+  expect(store.getPubScreen()).toMatchObject({ videoId: FILM, positionSec: 90, anchorMs: fromAnn.state!.anchorMs });
+});
+
 it('gives the screen back to its holder on a device that heard of the reservation late', async () => {
   await reserve();
   store.showOnPubScreen(FILM, 'Ann');

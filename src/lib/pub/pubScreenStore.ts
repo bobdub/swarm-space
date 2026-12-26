@@ -116,9 +116,9 @@ function send(scope: string) {
   try { if (msg) gossip?.(msg); } catch { /* offline is fine */ }
 }
 
-/** `anchorMs` stays out: every device that passes a change on re-bases it on its own clock. */
-function signedBytes({ scope, videoId, playing, positionSec, rev, id, byName }: PubScreenState): Uint8Array {
-  return canonicalJsonBytes({ type: 'pub_screen', scope, videoId, playing, positionSec, rev, id, byName });
+/** Everything that decides what plays and where, so whoever passes a change on can't alter it. */
+function signedBytes({ scope, videoId, playing, positionSec, anchorMs, rev, id, byName }: PubScreenState): Uint8Array {
+  return canonicalJsonBytes({ type: 'pub_screen', scope, videoId, playing, positionSec, anchorMs, rev, id, byName });
 }
 
 async function signAndSend(state: PubScreenState): Promise<void> {
@@ -277,7 +277,8 @@ export function acceptPeerPubScreen(payload: unknown, receivedAt: number = netwo
   const takesOver = !!holder && cur?.signed?.ownerId !== holder.ownerId;
   if (cur && !takesOver && (state.rev < cur.rev || (state.rev === cur.rev && state.id <= cur.id))) return false;
   const skew = receivedAt - msg!.sentAt!;
-  if (Math.abs(skew) > CLOCK_SLACK_MS) state.anchorMs += skew;
+  // A signed change keeps its own time: `sentAt` is only what the sender says, and connected clocks agree.
+  if (!signerId && Math.abs(skew) > CLOCK_SLACK_MS) state.anchorMs += skew;
   states.set(state.scope, state);
   emit();
   send(state.scope);
