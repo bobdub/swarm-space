@@ -1,5 +1,4 @@
 import { IDBFactory } from 'fake-indexeddb';
-import { LAST_PAGE } from '../rooms';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { configureSaves } from '../save';
 import { CREW_ROSTER, type CrewId } from '../talk';
@@ -126,7 +125,7 @@ describe('the goal and the story', () => {
     expect(s.read().goals.filter((g) => g.label?.startsWith('My own'))).toHaveLength(MAX_GOALS - 5);
   });
 
-  it('goes from the first tasks to a heading, a clue a day, the finale, the chest and the last page', () => {
+  it('goes from the first tasks to a heading, a clue a day, the finale and the chest', () => {
     const s = sail();
     let offers = 0;
     for (const t of TASKS) if (s.task(t.label).offer) offers++;
@@ -140,16 +139,13 @@ describe('the goal and the story', () => {
     expect(labels).toEqual(['Ask Dan to plant the flower', 'Open Botty’s chest with the brass key']);
     for (const c of storySoFar(s.read()).choices) c.does.forEach(s.dispatch);
     expect(s.read().chestOpen).toBe(true);
+    expect(storySoFar(s.read()).told.join()).not.toContain('end of the second voyage');
     for (let i = 0; i < 9; i++) expect(s.day().clue).toBeTruthy();
     expect(s.day().clue).toBeNull();
-    const last = storySoFar(s.read()).choices;
-    expect(last.map((c) => c.label)).toEqual(['Lift the last page with Dan’s petal']);
-    last[0].does.forEach(s.dispatch);
     const end = storySoFar(s.read());
-    expect(end.told).toContain(LAST_PAGE.result);
+    expect(end.told.at(-1)).toContain('That’s the end of the second voyage.');
     expect(end.choices).toEqual([]);
-    expect(end.next).toContain('everything');
-    expect(end.next).toContain('with a friend');
+    expect(end.next).toBe('You have found everything the crew know of. The wallet is with a friend.');
   });
 });
 

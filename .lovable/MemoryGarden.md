@@ -2451,3 +2451,8 @@ After tending: when both gates stand open the baskets are compared, and each gif
 Before tending: the ship's book ended with a page stuck down, while in her sister garden it had long been turned. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: whoever has grown Dan's garden and opened the chest may lift the page and read where the wallet went. Boundary, stated plainly: many newer rooms of the sister garden came along behind closed doors, and no one can walk into them from here yet.
+
+## December 27, 2026 — Seedlings returned to their own bed
+Before tending: many seedlings from the sister garden had been carried in behind closed doors, though that garden is where ideas are tried and not part of this one. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: they are back in their own bed, and the ship keeps only the page they brought, which now turns by itself when Dan's garden has grown. Boundary, stated plainly: the daily watchman still looks over that fence and will keep reporting what he sees.
