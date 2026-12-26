@@ -99,8 +99,17 @@ async function main() {
   await page.loadURL(`${APP_ORIGIN}/`)
   seen.afterCrash = await run('return window.release')
 
-  page.debugger.detach()
-  await new Promise((done) => setTimeout(done, 300))
+  const line = page.debugger
+  const send = line.sendCommand.bind(line)
+  const restored = new Promise((done) => {
+    line.sendCommand = async (method, ...rest) => {
+      const result = await send(method, ...rest)
+      if (method === 'Fetch.enable') done()
+      return result
+    }
+  })
+  line.detach()
+  await restored
   await page.loadURL(`${APP_ORIGIN}/`)
   seen.afterDetach = await run('return window.release')
 
