@@ -34,7 +34,7 @@ export const CONTROL_GROUPS: ControlGroup[] = [
       { does: 'Look around', also: 'Drag the world', touch: 'Drag the world' },
       { does: 'Run', keys: ['Shift'], also: 'or the bolt button', touch: 'Tap the bolt button' },
       { does: 'Jump', keys: ['Space'], also: 'or the up arrow button', touch: 'Tap the up arrow button' },
-      { does: 'Close-up or over-the-shoulder view', keys: ['V'], also: 'or the view button at the top', touch: 'Tap the view button at the top' },
+      { does: 'Close-up or over-the-shoulder view (always close-up in a house)', keys: ['V'], also: 'or the view button at the top', touch: 'Tap the view button at the top' },
       { does: 'Star log', keys: ['L'], also: 'or the star log button at the top', touch: 'Tap the star log button at the top' },
       { does: 'Use what a prompt offers', also: 'Press and hold it until the ring fills', touch: 'Press and hold it until the ring fills' },
     ],

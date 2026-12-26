@@ -24,12 +24,14 @@ export interface BuildingShape {
   bayM: number;
   /** Steepest ground (highest minus lowest point, m) it can stand on. */
   maxDropM: number;
+  /** Too small for the camera behind you: inside, you see through your own eyes. */
+  closeUp?: boolean;
 }
 
 const HOUSE: BuildingShape = {
   prefabId: USER_HOUSE_ID,
   halfW: 3, halfD: 3, wallH: 2.7, wallT: 0.25,
-  doorHalf: 0.65, doorH: 2.15, bayM: 6, maxDropM: 1.2,
+  doorHalf: 0.65, doorH: 2.15, bayM: 6, maxDropM: 1.2, closeUp: true,
 };
 
 const BAR: BuildingShape = {

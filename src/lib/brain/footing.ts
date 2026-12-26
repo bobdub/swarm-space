@@ -47,6 +47,8 @@ export interface Footing {
   confine?(c: Vec3, radius: number): Vec3 | null;
   /** How far (0..1) a camera may pull back from `from` towards `to`. */
   reach?(from: Vec3, to: Vec3): number;
+  /** Is a body at `from` in a room too small for a camera at `back`? See `DeckSurface.closeUp`. */
+  closeUp?(from: Vec3, back: Vec3, held: boolean): boolean;
   /** Which way a view in it is measured from, when it has a front. */
   ahead?: Vec3;
   /** Is this body carried by it, even while the Earth's gravity still holds them? */

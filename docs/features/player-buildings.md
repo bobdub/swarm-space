@@ -44,6 +44,13 @@ owner can rename it later. Tap your building to move, refresh or delete it.
 - Two players who were apart may each build a bar or jetty within 800 m. Everyone then keeps the older
   one. The younger is not raised, and its owner sees its ghost with a note, to move or delete it.
 
+## Seeing inside a house
+
+A User House is too small for the camera behind you, so from the doorway in, you see through your own eyes
+(`closeUp` in `structureShape.ts` and `structureDeck.ts`). The view you had chosen comes back once you are out and the
+camera behind you would be clear of the walls. The view button changes nothing in there; the overhead builder view
+still opens. It is the same in anybody's house and on every world. A Blank Bar has room, so it keeps your view.
+
 ## On the Moon and the planets
 
 Every piece, the house and the bar can be built on your own land on the Moon, Cindra, Verdane and Nivara, in the same way.
