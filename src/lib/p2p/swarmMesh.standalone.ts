@@ -43,8 +43,11 @@ import {
   clearProjectLeft,
   noteGuestRevoked,
   noteProjectDeleted,
+  noteProjectJoined,
   noteProjectLeft,
+  projectJoinedAt,
   projectLeftAt,
+  revokedFrom,
   projectsDeleted,
   projectsLeft,
   projectsRevokedFor,
@@ -3600,13 +3603,23 @@ export class StandaloneSwarmMesh {
       const userId = this.provenUserId(peerId);
       if (!userId || !recipients.has(userId) || !conn.open) continue;
       try {
-        conn.send(JSON.stringify({ type: 'private-project', project, from: this.peerId }));
+        conn.send(this.privateProjectMessage(project, userId));
         sent++;
         // A just-invited guest also gets what was already written in the project.
         if (newMembers.includes(userId) && isOnProject(project, userId)) void this.sendPrivateProjectBacklog(conn, id);
       } catch { /* peer dropped; they get it on next connect */ }
     }
     if (sent > 0) console.log(`[SwarmMesh] 🔒 Sent private project ${id} to ${sent} member peer(s)`);
+  }
+
+  /** A private project for `userId`; our own other device is also told who was let in or out, and when. */
+  private privateProjectMessage(project: Record<string, unknown>, userId: string): string {
+    const selfId = this.getLocalProfile().userId;
+    const id = project.id as string;
+    const notes = selfId !== userId ? {}
+      : project.owner === selfId ? { revoked: revokedFrom(selfId, id) }
+        : { joinedAt: projectJoinedAt(selfId, id) };
+    return JSON.stringify({ type: 'private-project', project, ...notes, from: this.peerId });
   }
 
   /** User id this peer proved on its current connection, or undefined. */
@@ -3700,8 +3713,7 @@ export class StandaloneSwarmMesh {
         this.sendDeletedPrivateProjects();
         // Taken out by their owner: nothing is kept of those but when.
         const kept = new Set(projects.map((p) => p.id));
-        const out = [...left].filter((id) => !kept.has(id)).map((id) => [id, projectLeftAt(selfId, id)]);
-        if (out.length > 0) conn.send(JSON.stringify({ type: 'private-project-deleted', ids: [], left: Object.fromEntries(out), from: this.peerId }));
+        this.tellOwnDevicesLeft([...left].filter((id) => !kept.has(id)));
       }
       for (const project of projects) {
         if (!isPrivateProjectRecord(project) || typeof project.id !== 'string') continue;
@@ -3711,7 +3723,7 @@ export class StandaloneSwarmMesh {
           (project.owner === selfId && revoked.has(project.id)) ||
           (project.owner === userId && left.has(project.id));
         if (!share) continue;
-        try { conn.send(JSON.stringify({ type: 'private-project', project, from: this.peerId })); } catch { return; }
+        try { conn.send(this.privateProjectMessage(project, userId)); } catch { return; }
         if (isOnProject(project, selfId) && isOnProject(project, userId)) await this.sendPrivateProjectBacklog(conn, project.id);
       }
     } catch (err) {
@@ -3740,6 +3752,7 @@ export class StandaloneSwarmMesh {
       senderId,
       selfId,
       leftAt: projectLeftAt(selfId, project.id),
+      joinedAt: typeof msg.joinedAt === 'number' ? msg.joinedAt : null,
       deleted: projectsDeleted(selfId).includes(project.id),
     });
     if (decision.action === 'ignore') return;
@@ -3748,10 +3761,16 @@ export class StandaloneSwarmMesh {
       noteProjectLeft(selfId, project.id, projectUpdatedAt(project) || Date.now());
       await this.deleteProjectFromDB(project.id);
       await this.deletePrivateProjectContent(project.id);
+      this.tellOwnDevicesLeft([project.id]);
       return;
     }
     if (decision.clearLeft) clearProjectLeft(selfId, project.id);
     await this.writeProjectToDB(project);
+    if (senderId === project.owner && senderId !== selfId && isOnProject(project, selfId)) {
+      noteProjectJoined(selfId, project.id, projectUpdatedAt(project));
+      // Our other devices may not be linked to the owner.
+      if (!existing || !isOnProject(existing, selfId)) this.sendPrivateProjectToOwnDevices(project);
+    }
     if (senderId === selfId) {
       // What was done on the other device is remembered here too, so this one
       // can tell a guest who was away.
@@ -3760,13 +3779,37 @@ export class StandaloneSwarmMesh {
       const after = projectMembers(stored);
       if (project.owner === selfId) {
         for (const guest of before) if (!after.includes(guest)) noteGuestRevoked(selfId, project.id, guest);
+        // Removed before this device had the project, or while it was away.
+        const revoked = msg.revoked && typeof msg.revoked === 'object' ? Object.entries(msg.revoked as Record<string, unknown>).slice(0, 1_000) : [];
+        for (const [guest, at] of revoked) if (typeof at === 'number' && !after.includes(guest)) noteGuestRevoked(selfId, project.id, guest, at);
         for (const guest of after) if (!before.includes(guest)) clearGuestRevoked(selfId, project.id, guest);
       } else if (existing && !isOnProject(stored, selfId)) {
-        noteProjectLeft(selfId, project.id);
+        noteProjectLeft(selfId, project.id, projectUpdatedAt(stored) || Date.now());
+      } else if (typeof msg.joinedAt === 'number' && isOnProject(stored, selfId)) {
+        noteProjectJoined(selfId, project.id, msg.joinedAt);
       }
     }
     // A guest left our project: pass the new member list to everyone else.
     if (decision.redistribute) this.sendPrivateProject(project);
+  }
+
+  private sendPrivateProjectToOwnDevices(project: Record<string, unknown>): void {
+    const selfId = this.getLocalProfile().userId;
+    for (const [peerId, conn] of this.connections) {
+      if (!selfId || this.provenUserId(peerId) !== selfId || !conn.open) continue;
+      try { conn.send(this.privateProjectMessage(project, selfId)); } catch { /* sent on next connect */ }
+    }
+  }
+
+  /** Tell this member's own other devices when they were let out of these projects. */
+  private tellOwnDevicesLeft(projectIds: string[]): void {
+    const selfId = this.getLocalProfile().userId;
+    if (!selfId || projectIds.length === 0) return;
+    const left = Object.fromEntries(projectIds.map((id) => [id, projectLeftAt(selfId, id)]));
+    for (const [peerId, conn] of this.connections) {
+      if (this.provenUserId(peerId) !== selfId || !conn.open) continue;
+      try { conn.send(JSON.stringify({ type: 'private-project-deleted', ids: [], left, from: this.peerId })); } catch { /* told on next connect */ }
+    }
   }
 
   /** Tell this member's own other devices which private projects they deleted. */
@@ -3805,8 +3848,8 @@ export class StandaloneSwarmMesh {
     for (const [id, at] of left) {
       if (typeof at !== 'number' || (projectLeftAt(selfId, id) ?? 0) >= at) continue;
       const project = (await get('projects', id)) as Record<string, unknown> | undefined;
-      // Our own, or a newer invitation already came from its owner.
-      if (project && (project.owner === selfId || projectUpdatedAt(project) > at)) continue;
+      // Our own, or the owner has let us in again since.
+      if (project?.owner === selfId || (projectJoinedAt(selfId, id) ?? 0) > at) continue;
       noteProjectLeft(selfId, id, at);
       if (!project) continue;
       await this.deleteProjectFromDB(id);

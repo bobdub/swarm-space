@@ -11,7 +11,10 @@ import {
   noteGuestRevoked,
   noteProjectDeleted,
   noteProjectLeft,
+  noteProjectJoined,
+  projectJoinedAt,
   projectLeftAt,
+  revokedFrom,
   projectsDeleted,
   projectsLeft,
   projectsRevokedFor,
@@ -90,7 +93,11 @@ describe("decideIncomingPrivateProject", () => {
     const guest = { senderId: "a", selfId: "a", leftAt: null };
     expect(decideIncomingPrivateProject({ ...guest, incoming: project(["b"], "2026-12-07T00:00:00.000Z"), existing: project(["a", "b"]) }).action).toBe("write");
     expect(decideIncomingPrivateProject({ ...guest, incoming: project(["b"]), existing: project(["a", "b"], "2026-12-07T00:00:00.000Z") }).action).toBe("ignore");
-    expect(decideIncomingPrivateProject({ ...guest, incoming: project(["a"]), existing: project([]), leftAt: 1 }).action).toBe("ignore");
+    expect(decideIncomingPrivateProject({ ...guest, incoming: project(["a"]), existing: project([]), leftAt: 5 }).action).toBe("ignore");
+    // Unless the owner let them back in there since.
+    expect(decideIncomingPrivateProject({ ...guest, incoming: project(["a"]), existing: project([]), leftAt: 5, joinedAt: 4 }).action).toBe("ignore");
+    expect(decideIncomingPrivateProject({ ...guest, incoming: project(["a"]), existing: project([]), leftAt: 5, joinedAt: 6 }))
+      .toEqual({ action: "write", redistribute: false, clearLeft: true });
   });
 
   it("does not let a stale owner copy re-add a guest who left, but a fresh invite does", () => {
@@ -111,6 +118,14 @@ describe("privateProjectLedger", () => {
     expect(projectsRevokedFor("owner", "guest", now)).toEqual(["p1"]);
     clearGuestRevoked("owner", "p1", "guest", now);
     expect(projectsRevokedFor("owner", "guest", now)).toEqual([]);
+
+    noteGuestRevoked("owner", "p1", "guest", now);
+    noteGuestRevoked("owner", "p1", "guest", now - 5);
+    expect(revokedFrom("owner", "p1")).toEqual({ guest: now });
+
+    noteProjectJoined("guest", "p2", now);
+    noteProjectJoined("guest", "p2", now - 5);
+    expect(projectJoinedAt("guest", "p2")).toBe(now);
 
     noteProjectDeleted("owner", "p1", now);
     expect(projectsDeleted("owner", now + PRIVATE_PROJECT_NOTE_TTL_MS * 2)).toEqual(["p1"]);
