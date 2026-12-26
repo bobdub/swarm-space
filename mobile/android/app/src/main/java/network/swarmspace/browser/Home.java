@@ -45,6 +45,10 @@ final class Home {
         return OWN.equals(origin) ? HOSTED : OWN;
     }
 
+    static String host(String address) {
+        return address.substring("https://".length());
+    }
+
     /** Settles the address for this run. False when the account has to move first. */
     boolean settle() {
         if (!notes.contains("own") && !failedLately()) return false;
@@ -93,7 +97,7 @@ final class Home {
         File dir = new File(context.getCacheDir(), "hosted");
         try (InputStream in = context.getAssets().open("capacitor.config.json")) {
             JSONObject config = new JSONObject(new String(OfflineCopy.readAll(in), StandardCharsets.UTF_8));
-            config.getJSONObject("server").put("url", origin).put("hostname", origin.substring("https://".length()));
+            config.getJSONObject("server").put("url", origin).put("hostname", host(origin));
             Files.createDirectories(dir.toPath());
             Files.write(new File(dir, "capacitor.config.json").toPath(), config.toString().getBytes(StandardCharsets.UTF_8));
         } catch (IOException | JSONException broken) {

@@ -65,8 +65,9 @@ The copy comes with the app and is then kept up to date from GitHub, not from th
 `swarm-site` (`scripts/app-release.mjs`): two packs of files, and `swarm-site.json`, the
 file list with SHA-256 of each file (`build/offlineFiles.ts`), signed with the key in the
 secret `ANDROID_SIGNING_KEY`. After each page load the app reads that list
-(`src/updates.cjs`). It saves a release only when it is newer, the signature is ours and
-every file matched. This matters: running an old build over newer data on the device could
+(`src/updates.cjs`). It saves a release only when it is newer, the signature is ours,
+every file matched, and its list names the app's address under `hosts`: a build that doesn't
+know `swarm.localhost` would run the DEV test network there. This matters: running an old build over newer data on the device could
 go wrong. The media pack is fetched only when a picture or sound in it changed.
 
 ## With no server at all

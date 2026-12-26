@@ -30,7 +30,7 @@ function write(dir, release) {
   }
   const hash = (all) => Object.fromEntries(Object.entries(all).map(([n, t]) => [n, createHash('sha256').update(t).digest('hex')]))
   const frames = { 'rules-frame.html': FRAME }
-  const list = JSON.stringify({ release, id: `r${release}`, files: hash(files), frames: hash(frames) })
+  const list = JSON.stringify({ release, id: `r${release}`, hosts: [new URL(APP_ORIGIN).host], files: hash(files), frames: hash(frames) })
   for (const [name, text] of Object.entries({ ...files, ...frames, 'offline-files.json': list })) {
     fs.mkdirSync(path.dirname(path.join(dir, name)), { recursive: true })
     fs.writeFileSync(path.join(dir, name), text)
