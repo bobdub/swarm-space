@@ -388,14 +388,32 @@ export function discardGuest(): void {
   try { localStorage.removeItem(GUEST_CHOSEN_KEY); } catch { /* ignore */ }
 }
 
-/** Put a live member's quick entry back after a guest was written over it. */
-export function reclaimSessionEntry(member: UserMeta): void {
-  discardGuest();
+/**
+ * Write the quick entry. It decides who a page load opens as, so when this
+ * site's localStorage is full, the spare copy of the chain snapshot makes way
+ * for it. The chain itself is in the database, and the newest snapshot stays.
+ */
+function writeSessionEntry(user: UserMeta): void {
+  const key = networkScoped("me");
+  const entry = JSON.stringify(user);
   try {
-    localStorage.setItem(networkScoped("me"), JSON.stringify(member));
+    localStorage.setItem(key, entry);
+    return;
+  } catch { /* full: make room below */ }
+  try {
+    if (localStorage.getItem(networkScoped("__swarm_chain_snapshot"))) {
+      localStorage.removeItem(networkScoped("__swarm_chain_snapshot_prev"));
+    }
+    localStorage.setItem(key, entry);
   } catch (error) {
     logAuthError("Failed to write session entry", error);
   }
+}
+
+/** Put a live member's quick entry back after a guest was written over it. */
+export function reclaimSessionEntry(member: UserMeta): void {
+  discardGuest();
+  writeSessionEntry(member);
 }
 
 /**
@@ -408,11 +426,7 @@ async function activateSession(user: UserMeta, options: { announce?: boolean } =
   if (!isGuestUser(user)) discardGuest();
 
   clearSignOutMarker();
-  try {
-    localStorage.setItem(networkScoped("me"), JSON.stringify(user));
-  } catch (error) {
-    logAuthError("Failed to write session entry", error);
-  }
+  writeSessionEntry(user);
   await setLastActiveUserId(user.id);
   if (announce) window.dispatchEvent(new Event("user-login"));
 }
@@ -470,6 +484,19 @@ export async function restoreSessionAttempt(): Promise<SessionRestoreResult> {
 
   // Nobody to restore, and no guest that might be standing in for somebody.
   if (hasIntentionalSignOut() && !getCurrentUser()) return { status: "none" };
+
+  // The usual case, answered by two small reads instead of the whole table.
+  if (!hasIntentionalSignOut()) {
+    const lastId = await getLastActiveUserId();
+    const last = lastId ? await get<UserMeta>("users", lastId).catch(() => undefined) : undefined;
+    if (isLocalAccountMeta(last)) {
+      const since = currentMember();
+      if (since) return { status: "restored", user: since };
+      if (hasIntentionalSignOut()) return { status: "none" };
+      await activateSession(last);
+      return { status: "restored", user: last };
+    }
+  }
 
   let accounts: UserMeta[];
   let real: UserMeta[];

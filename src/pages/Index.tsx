@@ -5,7 +5,8 @@ import { SoftwareSection } from "@/components/SoftwareSection";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Link, Navigate, useNavigate } from "react-router-dom";
-import { useAuthReady } from "@/hooks/useAuthReady";
+import { RestoringSession } from "@/components/auth/RestoringSession";
+import { useSession } from "@/hooks/useSession";
 import { usePreview } from "@/contexts/PreviewContext";
 import { SwarmApprovalCard } from "@/components/onboarding/SwarmApprovalCard";
 import { SignupWizard } from "@/components/onboarding/SignupWizard";
@@ -15,7 +16,8 @@ import { loadConnectionState, updateConnectionState } from "@/lib/p2p/connection
 import { setFeatureFlag } from "@/config/featureFlags";
 
 export default function Index() {
-  const { user, isReady } = useAuthReady();
+  const { user, status, storageUnavailable } = useSession();
+  const isReady = status !== "unknown";
   const { isPreviewMode } = usePreview();
   const [signupOpen, setSignupOpen] = useState(false);
   const navigate = useNavigate();
@@ -45,10 +47,13 @@ export default function Index() {
 
   // Single, deterministic redirect: once auth has resolved, logged-in users
   // go straight to the Brain lobby. No rAF safety nets, no double effects —
-  // `useAuthReady` guarantees every consumer sees the same `isReady` tick.
+  // the session store gives every consumer the same answer on the same tick.
   if (isReady && user && !isPreviewMode) {
     return <Navigate to={getCanonicalHome(user)} replace />;
   }
+  // A member must not be shown the visitors' page while their account opens.
+  // Storage that can't be read may stay so: a visitor still gets the page.
+  if (!isReady && !storageUnavailable) return <RestoringSession />;
 
   return (
     <div className="min-h-screen">

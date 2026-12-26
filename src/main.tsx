@@ -6,6 +6,7 @@ import { canonicalInviteHref } from "./lib/p2p/brainInvite";
 import { canonicalRecoverHref } from "./lib/backup/recoveryVault";
 import { hasPendingAccountWipe } from "./lib/account/localWipe";
 import { finishPendingAccountWipe } from "./lib/account/pendingWipe";
+import { ensureSessionRestore } from "./lib/session/sessionStore";
 
 // Invite links wrapped by hash routers or share services (`/#/connect#peer-…`,
 // `/connect?peer=peer-…`) are rewritten to the canonical `/connect#peer-…`
@@ -23,7 +24,11 @@ const pendingAccountWipe = hasPendingAccountWipe();
 
 // Render immediately — defer all background services to idle time
 if (pendingAccountWipe) void finishPendingAccountWipe(document.getElementById("root")!);
-else createRoot(document.getElementById("root")!).render(<App />);
+else {
+  // Before the first render, so a signed-in member is known on the first frame.
+  void ensureSessionRestore();
+  createRoot(document.getElementById("root")!).render(<App />);
+}
 
 const __loadingPriority = getLoadingPriority();
 console.log(`[main] Loading priority: ${__loadingPriority}`);
