@@ -1,8 +1,9 @@
 # Site editor
 
-Part of [Swarm Browser](swarm-browser.md), and it works on the ordinary website too. **Apps → Sites** opens `/sites`: your published sites, the copies this device keeps, and New site. The editor is at `/sites/edit`; `/sites/edit/<address>` opens one of your published sites.
+Part of [Swarm Browser](swarm-browser.md), and it works on the ordinary website too. **Apps → Sites** opens `/sites`: your published sites, the copies this device keeps, and Create New Page. The editor is at `/sites/edit`; `/sites/edit/<address>` opens one of your published sites.
 
 - **A site is one page.** Write or paste HTML, CSS and JavaScript, up to 256 KB together. The HTML can be a whole pasted document.
+- **Being found.** A title and a `<meta name="description" content="…">` tag help [search](peer-sites.md#search) find a page and say what it is.
 - **Live preview.** The preview runs in the same sandboxed frame visitors get, half a second after you stop typing. It shows script errors and says when the page asks for something from the internet, which a site can't have.
 - **Drafts** save as you type, on this device only. Other accounts here don't see them.
 - **Publishing** needs an account. A guest who makes one from the editor brings the open draft along.

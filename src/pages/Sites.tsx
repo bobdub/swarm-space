@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react';
 import { Pencil, Plus } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ActiveHotBoxShares } from '@/components/hotbox/ActiveHotBoxShares';
+import { SiteResults, SiteSearchBox } from '@/components/sites/SiteSearch';
 import { TopNavigationBar } from '@/components/TopNavigationBar';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
 import { listMySites, listSites, subscribeSites, type SwarmSite } from '@/lib/sites/siteStore';
 
-/** `/sites`: the sites you published, the ones this device keeps a copy of, and the way to make a new one. */
+/** `/sites`, which the browser's + button opens: search, a new page, the sites you published, and the ones this device keeps a copy of. `?q=` is a search. */
 export default function Sites() {
   const account = useAuth().user?.id;
   const [lists, setLists] = useState<{ mine: SwarmSite[]; kept: SwarmSite[] } | null>(null);
   const [failed, setFailed] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const query = params.get('q')?.trim() ?? '';
 
   useEffect(() => {
     let live = true;
@@ -31,16 +34,22 @@ export default function Sites() {
     <div className="min-h-screen">
       <TopNavigationBar />
       <main className="mx-auto w-full max-w-3xl space-y-8 px-3 pb-24 pt-4">
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-lg font-semibold tracking-tight">Sites</h1>
-            <p className="text-sm text-foreground/70">Pages made by members and passed from peer to peer.</p>
-          </div>
-          <Button asChild className="gap-1"><Link to="/sites/edit?new"><Plus className="h-4 w-4" /> New site</Link></Button>
+        <header>
+          <h1 className="text-lg font-semibold tracking-tight">Sites</h1>
+          <p className="text-sm text-foreground/70">Pages made by members and passed from peer to peer.</p>
         </header>
-        {failed && <p role="alert" className="text-sm text-destructive">Sites can't be read from this device right now. Reload the page to try again.</p>}
-        <ActiveHotBoxShares heading="Active HotBox Shares" hideWhenEmpty />
-        {lists && (
+        <SiteSearchBox key={query} query={query} onSearch={(q) => setParams(q ? { q } : {})} />
+        {query && <SiteResults query={query} />}
+        <section aria-labelledby="create-page" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-dashed border-border p-4">
+          <div>
+            <h2 id="create-page" className="text-sm font-medium">Create New Page</h2>
+            <p className="text-sm text-foreground/70">Write your own page, see it live and share it with the swarm.</p>
+          </div>
+          <Button asChild className="gap-1"><Link to="/sites/edit?new"><Plus className="h-4 w-4" /> Create page</Link></Button>
+        </section>
+        {!query && failed && <p role="alert" className="text-sm text-destructive">Sites can't be read from this device right now. Reload the page to try again.</p>}
+        {!query && <ActiveHotBoxShares heading="Active HotBox Shares" hideWhenEmpty />}
+        {!query && lists && (
           <>
             <SiteList
               heading="Your sites"

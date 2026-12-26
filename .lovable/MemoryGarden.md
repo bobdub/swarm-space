@@ -2324,3 +2324,8 @@ After tending: every visiting page lives behind two panes on the web, and in a r
 Before tending: the caretaker saw half past midnight on the ship's clock and yesterday's list still under it. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: the day aboard now turns at the village's midnight, and an hour of sleep begun before it is not lost. Boundary, stated plainly: this was checked by tests, not by a night spent aboard.
+
+## December 26, 2026 — Finding the neighbours' pages
+Before tending: the caretaker asked that pages made by neighbours could be found by what they say, with the learning engine choosing the smoothest ten. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a word typed at home finds the pages this device has met, and the question never leaves the house. Boundary, stated plainly: smoothness only orders pages that the words already found; it knows nothing of their truth.

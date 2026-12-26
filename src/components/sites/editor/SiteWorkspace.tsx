@@ -27,7 +27,7 @@ const PARTS = [
 
 const EXAMPLE: SiteContent = {
   title: 'My first site',
-  html: '<main>\n  <h1>Hello, swarm!</h1>\n  <p>This page is shared by the people who visit it.</p>\n  <button>Say hi</button>\n</main>',
+  html: '<meta name="description" content="My first page on the swarm.">\n<main>\n  <h1>Hello, swarm!</h1>\n  <p>This page is shared by the people who visit it.</p>\n  <button>Say hi</button>\n</main>',
   css: 'body {\n  margin: 0;\n  min-height: 100vh;\n  display: grid;\n  place-items: center;\n  font-family: system-ui, sans-serif;\n  color: #fff;\n  background: linear-gradient(135deg, #3b1d8f, #0b7285);\n}\n\nmain {\n  text-align: center;\n  padding: 2rem;\n}\n\nbutton {\n  padding: 0.7rem 1.4rem;\n  border: 0;\n  border-radius: 999px;\n  font: inherit;\n  cursor: pointer;\n}',
   js: "let count = 0;\nconst button = document.querySelector('button');\nbutton.onclick = () => {\n  count += 1;\n  button.textContent = `Hi! (${count})`;\n};",
 };
