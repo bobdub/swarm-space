@@ -5,6 +5,8 @@ body {
   background: #14161c; color: #e6e8ee;
   font: 14px system-ui, sans-serif; user-select: none;
 }
+/* The page covers the rest of the window. */
+.at-bottom { position: fixed; inset: auto 0 0; }
 button {
   flex: none; display: grid; place-items: center; width: 32px; height: 32px;
   border: 0; border-radius: 8px; background: none; color: inherit;

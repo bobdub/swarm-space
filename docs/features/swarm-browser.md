@@ -10,7 +10,8 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
 - Opens SWARM (`https://swarm-space.lovable.app`) as its home page, under an
   address bar with Back, Forward, Refresh, Home and + (`/sites`,
   where pages are found and created). The menu at the end has Settings, the legal
-  documents and the version.
+  documents and the version. **Address bar at the bottom** there moves the bar under the
+  page, in every window (`src/barPlace.cjs`).
 - The address bar (`src/address.cjs`) takes `home`, `home/wallet`, a full SWARM
   link, or a member's site such as `garden`, shown as `swarm://garden` and opened at
   `/sites/garden`, or a page of it such as `garden/about`. Other words search members' sites. Ordinary web addresses open in the person's own web browser.

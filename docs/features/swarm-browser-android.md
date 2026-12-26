@@ -6,7 +6,13 @@ An app for Android 9 and later, in `mobile/`, built with
 
 ## What it does
 
-- Opens SWARM (`https://swarm-space.lovable.app`) full size, without an address bar.
+- Opens SWARM (`https://swarm-space.lovable.app`) under a bar (`BrowserBar.java`) with the
+  address, + (`/sites`), Home, Refresh and a menu. It is the desktop bar, leaner: Back is the
+  phone's own, and Forward is in the menu. The address follows the desktop app's rules
+  (`Address.java`, kept equal to `desktop/src/address.cjs`), so `garden`,
+  `swarm://garden/about` and `home/wallet` all work.
+- **Address bar at the bottom**, in the menu, moves the bar under the page and is kept on the
+  phone. There it makes room for the page while the member types in it.
 - Runs the live site, so ordinary releases need no new `.apk`. When the site can't be
   reached, `Connection.java` and `OfflineCopy.java` answer the same address from a copy
   on the phone, by the rules of the desktop app ([swarm-browser.md](swarm-browser.md)).
@@ -47,7 +53,7 @@ web view is too old for these protections no site is shown. Keep the policy in
 `npx vite build` in the repo root, then in `mobile/` (Node 24): `npm ci`, `npm run sync`,
 and in `mobile/android`: `./gradlew assembleDebug`. `./gradlew connectedDebugAndroidTest`
 runs `AppTest.java` on a connected phone or emulator: offline start, a call with camera
-and microphone, saving a file, links, and hostile sites.
+and microphone, saving a file, links, the bar, and hostile sites.
 
 `.github/workflows/android.yml` does this on an emulated phone when `mobile/` changes, and
 on `main` puts `Swarm-Browser.apk` on the release `swarm-browser`. Raise `version` in

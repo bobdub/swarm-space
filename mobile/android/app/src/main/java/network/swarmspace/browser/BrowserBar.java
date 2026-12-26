@@ -1,0 +1,185 @@
+package network.swarmspace.browser;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.view.KeyEvent;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.InputMethodManager;
+import android.webkit.WebView;
+import android.widget.EditText;
+import android.widget.ImageButton;
+import android.widget.LinearLayout;
+import android.widget.Toast;
+import androidx.appcompat.widget.PopupMenu;
+import androidx.core.graphics.Insets;
+import androidx.core.view.MenuCompat;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+
+/**
+ * The bar around the page: address, + (find or create a page), Home, Refresh and a
+ * menu. What desktop/src/toolbar is to the desktop app, without Back, which every
+ * Android phone has already. It is native, so the page can neither read nor change it.
+ */
+final class BrowserBar {
+
+    private static final String AT_BOTTOM = "at-bottom";
+
+    private final MainActivity activity;
+    private final SharedPreferences choices;
+    private final LinearLayout screen;
+    private final View bar;
+    private final EditText address;
+    private final ImageButton reload;
+    private final View offline;
+    private String shown = "";
+    private boolean loading;
+    private boolean typing;
+
+    /** Puts the bar and what the window shows now on one screen. */
+    BrowserBar(MainActivity activity) {
+        this.activity = activity;
+        choices = activity.getSharedPreferences("bar", Context.MODE_PRIVATE);
+        ViewGroup window = activity.findViewById(android.R.id.content);
+        View page = window.getChildAt(0);
+        window.removeView(page);
+        activity.setContentView(R.layout.browser_screen);
+        screen = activity.findViewById(R.id.browser_screen);
+        screen.addView(page, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        bar = activity.findViewById(R.id.bar);
+        address = activity.findViewById(R.id.bar_address);
+        reload = activity.findViewById(R.id.bar_reload);
+        offline = activity.findViewById(R.id.bar_offline);
+        place();
+
+        activity.findViewById(R.id.bar_sites).setOnClickListener((button) -> open("/sites"));
+        activity.findViewById(R.id.bar_home).setOnClickListener((button) -> open("/"));
+        reload.setOnClickListener((button) -> {
+            if (loading) page().stopLoading();
+            else page().reload();
+        });
+        activity.findViewById(R.id.bar_menu).setOnClickListener(this::showMenu);
+        address.setOnEditorActionListener((field, action, key) -> {
+            // A real keyboard's Enter arrives twice, as it goes down and as it comes up.
+            if (key == null || key.getAction() == KeyEvent.ACTION_DOWN) go(address.getText().toString());
+            return true;
+        });
+        address.setOnFocusChangeListener((field, focused) -> {
+            if (!focused) address.setText(shown);
+            ViewCompat.requestApplyInsets(screen);
+        });
+        ViewCompat.setOnApplyWindowInsetsListener(screen, (view, insets) -> fit(insets));
+    }
+
+    /** Keeps clear of the phone's own bars. The keyboard is already taken off the window (Capacitor's SystemBars). */
+    private WindowInsetsCompat fit(WindowInsetsCompat insets) {
+        int edges = WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout();
+        Insets used = insets.getInsets(edges);
+        screen.setPadding(used.left, used.top, used.right, used.bottom);
+        boolean keyboard = insets.isVisible(WindowInsetsCompat.Type.ime());
+        // Putting the keyboard away gives up on what was being typed here.
+        if (typing && !keyboard && address.hasFocus()) leave();
+        typing = keyboard;
+        // At the bottom it would take the little room left above the keyboard from the page.
+        bar.setVisibility(keyboard && isAtBottom() && !address.hasFocus() ? View.GONE : View.VISIBLE);
+        return new WindowInsetsCompat.Builder(insets).setInsets(edges, Insets.NONE).build();
+    }
+
+    boolean isAtBottom() {
+        return choices.getBoolean(AT_BOTTOM, false);
+    }
+
+    private void setAtBottom(boolean atBottom) {
+        choices.edit().putBoolean(AT_BOTTOM, atBottom).apply();
+        place();
+    }
+
+    /** Moves only the bar: the page must stay in the window, or it would stop drawing. */
+    private void place() {
+        screen.removeView(bar);
+        screen.addView(bar, isAtBottom() ? 1 : 0);
+    }
+
+    private WebView page() {
+        return activity.getBridge().getWebView();
+    }
+
+    void show(String url) {
+        shown = Address.show(url);
+        // Never replace what is being typed.
+        if (!address.hasFocus()) address.setText(shown);
+    }
+
+    void show(String url, boolean loading, boolean isOffline) {
+        show(url);
+        this.loading = loading;
+        reload.setImageResource(loading ? R.drawable.ic_bar_stop : R.drawable.ic_bar_reload);
+        reload.setContentDescription(activity.getString(loading ? R.string.bar_stop : R.string.bar_reload));
+        offline.setVisibility(isOffline ? View.VISIBLE : View.GONE);
+    }
+
+    /** What the address bar does on Enter. */
+    private void go(String typed) {
+        Address.Target target = Address.read(typed);
+        if (target == null) {
+            say(R.string.bar_not_address);
+        } else if (target.path() != null) {
+            open(target.path());
+        } else {
+            leave();
+            say(AppPage.openOutside(activity, target.external()) ? R.string.bar_opened_outside : R.string.bar_nothing_opens);
+        }
+    }
+
+    private void open(String path) {
+        leave();
+        activity.openPath(path);
+    }
+
+    /** Back to the page, with the keyboard put away. */
+    private void leave() {
+        if (!address.hasFocus()) return;
+        activity.getSystemService(InputMethodManager.class).hideSoftInputFromWindow(address.getWindowToken(), 0);
+        page().requestFocus();
+    }
+
+    private void say(int message) {
+        Toast.makeText(activity, message, Toast.LENGTH_SHORT).show();
+    }
+
+    private void showMenu(View button) {
+        PopupMenu popup = new PopupMenu(activity, button);
+        popup.inflate(R.menu.browser);
+        Menu menu = popup.getMenu();
+        MenuCompat.setGroupDividerEnabled(menu, true);
+        menu.findItem(R.id.menu_forward).setEnabled(page().canGoForward());
+        menu.findItem(R.id.menu_bar_at_bottom).setChecked(isAtBottom());
+        menu.findItem(R.id.menu_version).setTitle(activity.getString(R.string.menu_version, version()));
+        popup.setOnMenuItemClickListener(this::choose);
+        popup.show();
+    }
+
+    private boolean choose(MenuItem item) {
+        int id = item.getItemId();
+        if (id == R.id.menu_forward) page().goForward();
+        else if (id == R.id.menu_bar_at_bottom) setAtBottom(!isAtBottom());
+        else if (id == R.id.menu_settings) open("/settings");
+        else if (id == R.id.menu_terms) open("/terms");
+        else if (id == R.id.menu_privacy) open("/privacy");
+        else if (id == R.id.menu_whitepaper) open("/whitepaper");
+        else if (id == R.id.menu_newest) open("/download");
+        return true;
+    }
+
+    private String version() {
+        try {
+            return activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+}

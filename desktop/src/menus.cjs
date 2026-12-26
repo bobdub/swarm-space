@@ -2,22 +2,27 @@
 
 const { Menu, app, clipboard } = require('electron')
 const { keepsSharing, setKeepsSharing } = require('./keepSharing.cjs')
+const { barAtBottom, setBarAtBottom } = require('./barPlace.cjs')
 
-/** Settings, sharing, the legal documents and the version. `open` takes a page of the app. */
+/** A choice that is on or off. */
+const choice = (id, label, checked, set) => ({
+  id,
+  label,
+  type: 'checkbox',
+  checked,
+  click: ({ checked: on }) => {
+    set(on)
+    // The menu bar's own copy of this item is built once.
+    const item = Menu.getApplicationMenu()?.getMenuItemById(id)
+    if (item) item.checked = on
+  }
+})
+
+/** Settings, the bar's place, sharing, the legal documents and the version. `open` takes a page of the app. */
 const moreItems = (open) => [
   { label: 'Settings', click: () => open('/settings') },
-  {
-    id: 'keep-sharing',
-    label: 'Keep sharing pinned sites when closed',
-    type: 'checkbox',
-    checked: keepsSharing(),
-    click: ({ checked }) => {
-      setKeepsSharing(checked)
-      // The menu bar's own copy of this item is built once.
-      const item = Menu.getApplicationMenu()?.getMenuItemById('keep-sharing')
-      if (item) item.checked = checked
-    }
-  },
+  choice('bar-at-bottom', 'Address bar at the bottom', barAtBottom(), setBarAtBottom),
+  choice('keep-sharing', 'Keep sharing pinned sites when closed', keepsSharing(), setKeepsSharing),
   { type: 'separator' },
   { label: 'Terms of Service', click: () => open('/terms') },
   { label: 'Security and privacy', click: () => open('/privacy') },
@@ -30,8 +35,10 @@ const moreItems = (open) => [
 /** The menu at the end of the toolbar, under its button. */
 function showMainMenu(swarmWindow) {
   const { window } = swarmWindow
-  const { width } = window.getContentBounds()
-  Menu.buildFromTemplate(moreItems((page) => swarmWindow.open(page))).popup({ window, x: Math.max(0, width - 220), y: 44 })
+  const { width, height } = window.getContentBounds()
+  // Where there is no room below, the menu opens upwards from here.
+  const y = barAtBottom() ? height - 44 : 44
+  Menu.buildFromTemplate(moreItems((page) => swarmWindow.open(page))).popup({ window, x: Math.max(0, width - 220), y })
 }
 
 /** `current` gives the SwarmWindow in front, if any. */
