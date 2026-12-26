@@ -36,6 +36,10 @@ Pick the building and a ghost squares itself up with the land blocks, door towar
 go a quarter at a time (a jetty turns freely). If it can't stand there, the ghost says why. Place it,
 walk over and hold to build. A new bar asks for its name; until it has one its sign is blank, and the
 owner can rename it later. Tap your building to move, refresh or delete it.
+
+The turn, Cancel and Place buttons stand under the joystick (`PlacementControls`), never at the ghost. A
+building being moved is not drawn where it stood, or it would hide its own ghost. Its ghost goes where you
+click (or drag it by touch) and waits there for Place; it does not follow the mouse.
 **Cancel** closes the buttons and changes nothing.
 
 - No building stands on the village's own bar, workshop or huts, on The Raven, on another building, on
