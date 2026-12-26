@@ -68,7 +68,24 @@ Its prompts open a window of their own (`ArcadeOverlay`) and never take a table 
   it on the shared clock, so no video or sound crosses the mesh.
 - The player exists only while you are in the lounge, so games downstairs
   stay quiet. Mute, volume and "hide for me" are per device
-  (`pubScreenLocal.ts`). Anyone in the lounge may use the remote.
+  (`pubScreenLocal.ts`). Anyone in the lounge may use the remote, until
+  somebody reserves the screen.
+- **Reserving the screen** (`screenReservations.ts`, `ScreenReserve.tsx`): a
+  member pays 5 SWARM, or the same value in Credits at the Market's rate, per
+  15 minutes, up to an hour at once and two hours ahead. The money goes into
+  the Market Vault. Until the time is up only that member can change, pause
+  or turn off the film. Everybody else keeps their own mute, volume and hide.
+- The signed payment is the reservation. Its `screenTime` is a fingerprint of
+  the screen and the time, so one payment can't be used twice and the public
+  ledger never names a private project. Reservations travel with the screen
+  state and are kept on each device until an hour after they end.
+- While reserved, a change counts only when the holder's identity key signed
+  it. Every device checks that, so another app version can't take the screen
+  over. Someone on a release from before this still sees their own changes on
+  their own screen until they update.
+- Two people who pay at the same moment both get their time, one after the
+  other. SWARM payments count once the ledger holds them. Credits live on
+  each member's device, so peers check only the signature and the amount.
 - Films play only in the Game performance pick; in Base and Light the screen
   shows a card saying so.
 - A browser that blocks sound until a tap shows a **Join** button.

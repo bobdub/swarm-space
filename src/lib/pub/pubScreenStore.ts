@@ -11,11 +11,22 @@
  * Changes are last-writer-wins on `rev` (ties settle on `id`, so all peers
  * pick the same winner) and each accepted change is passed on once, which
  * reaches peers that share no direct link.
+ *
+ * While somebody has reserved the screen (`screenReservations.ts`), only
+ * changes signed with that member's identity key count, whatever their `rev`.
  */
 import { useSyncExternalStore } from 'react';
+import { toast } from 'sonner';
+import { getCachedPrivateKey, getCurrentUser } from '@/lib/auth';
 import { networkNow } from '@/lib/time/networkClock';
+import { canonicalJsonBytes } from '@/lib/utils/canonicalJson';
+import { signedByOwner, signWithIdentity } from '@/lib/world/landClaimsStore';
 import { getActiveUniverse } from '@/lib/world/worldPlacementsStore';
 import { firstYoutubeVideoId } from '@/lib/blogging/youtube';
+import {
+  acceptPeerReservation, buyScreenTime, listReservations, MAX_RESERVATIONS, screenHolder, type ScreenReservation,
+} from '@/lib/pub/screenReservations';
+import type { VaultCurrency, VaultPrice } from '@/lib/blockchain/vaultSale';
 
 export interface PubScreenState {
   /** Which Brain's pub this is (universe key), so project pubs stay apart. */
@@ -32,10 +43,20 @@ export interface PubScreenState {
   id: string;
   /** Who made the last change (display only). */
   byName: string;
+  /** Who signed the change: always there on one made by whoever reserved the screen. */
+  signed?: ScreenSignature;
 }
 
+export interface ScreenSignature { ownerId: string; publicKey: string; signature: string }
+
 /** On the wire the sender's clock rides along, so a skewed clock can be undone. */
-export interface PubScreenMessage { state: PubScreenState; sentAt: number }
+export interface PubScreenMessage {
+  /** Null when only reservations are sent. */
+  state: PubScreenState | null;
+  sentAt: number;
+  scope?: string;
+  reservations?: ScreenReservation[];
+}
 
 /** A new film starts this long after it is chosen, so every player can load it. */
 export const LEAD_IN_MS = 2500;
@@ -77,8 +98,11 @@ export function usePubScreen(): PubScreenState | null {
 }
 
 export function pubScreenMessage(scope: string): PubScreenMessage | null {
-  const state = states.get(scope);
-  return state ? { state, sentAt: networkNow() } : null;
+  const held = states.get(scope) ?? null;
+  // One still being signed goes out by itself in a moment.
+  const state = held?.signed?.signature === '' ? null : held;
+  const reservations = listReservations(scope).slice(-MAX_RESERVATIONS);
+  return state || reservations.length ? { state, sentAt: networkNow(), scope, reservations } : null;
 }
 
 /** Where the film should be right now, in seconds; below zero during the lead-in. */
@@ -87,12 +111,42 @@ export function screenPosition(state: PubScreenState, now: number = networkNow()
   return state.positionSec + (now - state.anchorMs) / 1000;
 }
 
-function send(state: PubScreenState) {
-  try { gossip?.({ state, sentAt: networkNow() }); } catch { /* offline is fine */ }
+function send(scope: string) {
+  const msg = pubScreenMessage(scope);
+  try { if (msg) gossip?.(msg); } catch { /* offline is fine */ }
 }
 
-function change(patch: Pick<PubScreenState, 'videoId' | 'playing' | 'positionSec' | 'anchorMs'>, byName: string): PubScreenState {
+/** `anchorMs` stays out: every device that passes a change on re-bases it on its own clock. */
+function signedBytes({ scope, videoId, playing, positionSec, rev, id, byName }: PubScreenState): Uint8Array {
+  return canonicalJsonBytes({ type: 'pub_screen', scope, videoId, playing, positionSec, rev, id, byName });
+}
+
+async function signAndSend(state: PubScreenState): Promise<void> {
+  try {
+    const key = await getCachedPrivateKey();
+    if (!key) throw new Error('locked');
+    const signature = await signWithIdentity(signedBytes(state), key);
+    // A newer change has its own signature on the way.
+    if (states.get(state.scope) !== state) return;
+    states.set(state.scope, { ...state, signed: { ...state.signed!, signature } });
+    emit();
+    send(state.scope);
+  } catch {
+    toast.error('Nobody else can see that change, because your wallet is locked. Sign in again to use your screen.', { id: 'pub-screen-locked' });
+  }
+}
+
+/** The member who really signed this state, or null. */
+async function signerOf(state: PubScreenState): Promise<string | null> {
+  const s = state.signed;
+  return s && await signedByOwner(signedBytes(state), s.signature, s.publicKey, s.ownerId) ? s.ownerId : null;
+}
+
+function change(patch: Pick<PubScreenState, 'videoId' | 'playing' | 'positionSec' | 'anchorMs'>, byName: string): boolean {
   const scope = getActiveUniverse();
+  const holder = screenHolder(scope);
+  const me = getCurrentUser();
+  if (holder && holder.ownerId !== me?.id) return false;
   const next: PubScreenState = {
     ...patch,
     positionSec: Math.min(MAX_POSITION_SEC, Math.max(0, patch.positionSec)),
@@ -100,18 +154,32 @@ function change(patch: Pick<PubScreenState, 'videoId' | 'playing' | 'positionSec
     rev: (states.get(scope)?.rev ?? 0) + 1,
     id: Math.random().toString(36).slice(2, 12).padEnd(10, '0'),
     byName: cleanName(byName),
+    ...(holder && me && { signed: { ownerId: me.id, publicKey: me.publicKey, signature: '' } }),
   };
   states.set(scope, next);
   emit();
-  send(next);
-  return next;
+  if (holder) void signAndSend(next);
+  else send(scope);
+  return true;
+}
+
+/** Pay for the screen, and make what is on it the payer's, so that nobody else can change it. */
+export async function reservePubScreen(quarters: number, currency: VaultCurrency, price: VaultPrice, byName: string): Promise<void> {
+  const scope = getActiveUniverse();
+  await buyScreenTime(quarters, currency, price, byName);
+  send(scope);
+  // Gone to another Brain while it was being paid.
+  if (getActiveUniverse() !== scope) return;
+  const cur = states.get(scope);
+  const holder = screenHolder(scope);
+  if (holder && cur?.signed?.ownerId === holder.ownerId) return;
+  change({ videoId: cur?.videoId ?? null, playing: cur?.playing ?? false, positionSec: cur?.positionSec ?? 0, anchorMs: cur?.anchorMs ?? networkNow() }, byName);
 }
 
 /** Put a film on for the whole pub. */
 export function showOnPubScreen(videoId: string, byName: string, startSec = 0): boolean {
   if (!VIDEO_ID.test(videoId)) return false;
-  change({ videoId, playing: true, positionSec: startSec, anchorMs: networkNow() + LEAD_IN_MS }, byName);
-  return true;
+  return change({ videoId, playing: true, positionSec: startSec, anchorMs: networkNow() + LEAD_IN_MS }, byName);
 }
 
 export function setPubScreenPlaying(playing: boolean, byName: string): void {
@@ -141,7 +209,7 @@ export function turnOffPubScreen(byName: string): void {
 function cleanName(name: unknown): string {
   // eslint-disable-next-line no-control-regex
   const text = typeof name === 'string' ? name.replace(/[\u0000-\u001f\u007f]/g, '').trim() : '';
-  return text.slice(0, MAX_NAME) || 'Someone';
+  return text.slice(0, MAX_NAME).trim() || 'Someone';
 }
 
 function parseState(raw: unknown): PubScreenState | null {
@@ -163,21 +231,56 @@ function parseState(raw: unknown): PubScreenState | null {
     rev: s.rev!,
     id: s.id,
     byName: cleanName(s.byName),
+    ...readSignature(s.signed),
   };
 }
 
-/** Take a peer's screen state if it is newer than ours, and pass it on once. */
-export function acceptPeerPubScreen(payload: unknown, receivedAt: number = networkNow()): boolean {
+function readSignature(raw: unknown): { signed?: ScreenSignature } {
+  const s = raw as Partial<ScreenSignature> | null | undefined;
+  const ok = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 1024;
+  return ok(s?.ownerId) && ok(s.publicKey) && ok(s.signature) ? { signed: { ownerId: s.ownerId, publicKey: s.publicKey, signature: s.signature } } : {};
+}
+
+/** Take everything a peer says about a screen: who has reserved it, then what is on. */
+export async function receivePubScreen(payload: unknown, receivedAt: number = networkNow()): Promise<void> {
+  const msg = payload as Partial<PubScreenMessage> | null | undefined;
+  const scope = msg?.scope ?? msg?.state?.scope;
+  if (typeof scope !== 'string') return;
+  let news = false;
+  if (Array.isArray(msg!.reservations)) {
+    for (const raw of msg!.reservations.slice(0, MAX_RESERVATIONS)) news = await acceptPeerReservation(raw, scope) || news;
+  }
+  const state = parseState(msg!.state);
+  const cur = states.get(scope);
+  // An unsigned copy of a signed change, passed on by an older release, is still worth replacing.
+  const known = !!state && cur?.id === state.id && (!!cur.signed || !state.signed);
+  const passedOn = !!state && !known && state.scope === scope && acceptPeerPubScreen(payload, receivedAt, await signerOf(state));
+  if (news) {
+    emit();
+    if (!passedOn) send(scope);
+  }
+}
+
+/**
+ * Take a peer's screen state if it is newer than ours, and pass it on once.
+ * `signerId` is who was found to have signed it. On a reserved screen only
+ * the holder's own changes count, and they win over anything made before.
+ */
+export function acceptPeerPubScreen(payload: unknown, receivedAt: number = networkNow(), signerId: string | null = null): boolean {
   const msg = payload as Partial<PubScreenMessage> | null | undefined;
   const state = parseState(msg?.state);
   if (!state || !Number.isFinite(msg?.sentAt)) return false;
+  if (!signerId) delete state.signed;
+  const holder = screenHolder(state.scope);
+  if (holder && signerId !== holder.ownerId) return false;
   const cur = states.get(state.scope);
-  if (cur && (state.rev < cur.rev || (state.rev === cur.rev && state.id <= cur.id))) return false;
+  const takesOver = !!holder && cur?.signed?.ownerId !== holder.ownerId;
+  if (cur && !takesOver && (state.rev < cur.rev || (state.rev === cur.rev && state.id <= cur.id))) return false;
   const skew = receivedAt - msg!.sentAt!;
   if (Math.abs(skew) > CLOCK_SLACK_MS) state.anchorMs += skew;
   states.set(state.scope, state);
   emit();
-  send(state);
+  send(state.scope);
   return true;
 }
 

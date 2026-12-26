@@ -153,6 +153,7 @@ export const CONTROL_GROUPS: ControlGroup[] = [
     label: 'In the bar',
     controls: [
       { does: 'Sit or play', also: 'Press and hold the prompt', touch: 'Press and hold the prompt' },
+      { does: 'Reserve the big screen', also: 'Up the stairs in the lounge, hold the prompt by the screen, then pay for 15 minutes or more', touch: 'Up the stairs in the lounge, hold the prompt by the screen, then pay for 15 minutes or more' },
       { does: 'Play or add a game', also: 'Up the stairs and through the lounge to the arcade. Hold the prompt at a cabinet, or at the desk to add yours', touch: 'Up the stairs and through the lounge to the arcade. Hold the prompt at a cabinet, or at the desk to add yours' },
       { does: 'Leave the table or stand up', keys: ['Q'], also: 'or walk away', touch: 'Walk away, or tap "Stand up"' },
     ],

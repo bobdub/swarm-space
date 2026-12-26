@@ -16,7 +16,10 @@ import {
   usePubScreen,
 } from '@/lib/pub/pubScreenStore';
 import { joinPubScreen, setPubScreenPrefs, usePubScreenLocal } from '@/lib/pub/pubScreenLocal';
+import { getCurrentUser } from '@/lib/auth';
+import { useScreenHolder } from '@/lib/pub/screenReservations';
 import { NO_LOOK } from '@/lib/brain/lookGuard';
+import { ScreenReserve } from './ScreenReserve';
 
 const SKIP_SEC = 10;
 
@@ -39,6 +42,9 @@ export function PubScreenPanel({ username, onClose }: { username: string; onClos
   const [drag, setDrag] = useState<number | null>(null);
   const [, tick] = useState(0);
   const on = !!state?.videoId;
+  const holder = useScreenHolder();
+  /** Somebody else has reserved the screen, so only what is "just for you" works. */
+  const taken = !!holder && holder.ownerId !== getCurrentUser()?.id;
 
   useEffect(() => {
     if (!on) return;
@@ -49,7 +55,7 @@ export function PubScreenPanel({ username, onClose }: { username: string; onClos
   const putOn = () => {
     const video = parseVideoInput(link);
     if (!video) { setProblem('Paste a YouTube link, such as youtube.com/watch?v=… or youtu.be/…'); return; }
-    showOnPubScreen(video.videoId, username, video.startSec);
+    if (!showOnPubScreen(video.videoId, username, video.startSec)) { setProblem('Somebody has just reserved the screen.'); return; }
     setLink('');
     setProblem(null);
   };
@@ -81,7 +87,7 @@ export function PubScreenPanel({ username, onClose }: { username: string; onClos
         </button>
       </div>
 
-      <form onSubmit={(e) => { e.preventDefault(); putOn(); }} className="flex flex-col gap-1.5">
+      {!taken && <form onSubmit={(e) => { e.preventDefault(); putOn(); }} className="flex flex-col gap-1.5">
         <label htmlFor="pub-screen-link" className="text-xs font-semibold">YouTube link</label>
         <div className="flex gap-2">
           <input
@@ -95,7 +101,7 @@ export function PubScreenPanel({ username, onClose }: { username: string; onClos
           <button type="submit" className="rounded-lg bg-amber-400 px-3 py-2 text-sm font-semibold text-black hover:bg-amber-300">Put it on</button>
         </div>
         {problem && <p role="alert" className="text-xs text-rose-300">{problem}</p>}
-      </form>
+      </form>}
 
       {on && state && (
         <div className="flex flex-col gap-2 border-t border-foreground/15 pt-3">
@@ -113,6 +119,7 @@ export function PubScreenPanel({ username, onClose }: { username: string; onClos
                 max={Math.floor(duration)}
                 step={1}
                 value={Math.floor(drag ?? position)}
+                disabled={taken}
                 onChange={(e) => setDrag(Number(e.target.value))}
                 onPointerUp={release}
                 onKeyUp={release}
@@ -123,7 +130,7 @@ export function PubScreenPanel({ username, onClose }: { username: string; onClos
               <span>{formatFilmTime(duration)}</span>
             </div>
           )}
-          <div className="flex items-center gap-2">
+          {!taken && <div className="flex items-center gap-2">
             {player.finished ? (
               <button type="button" onClick={() => replayPubScreen(username)} aria-label="Play it again" title="Play it again" className={ICON_BUTTON}><RotateCcw className="h-4 w-4" /></button>
             ) : (
@@ -138,9 +145,11 @@ export function PubScreenPanel({ username, onClose }: { username: string; onClos
             <button type="button" onClick={() => turnOffPubScreen(username)} className="ml-auto flex items-center gap-1.5 rounded-full border border-rose-400/50 px-3 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-500/15">
               <Power className="h-3.5 w-3.5" /> Turn off
             </button>
-          </div>
+          </div>}
         </div>
       )}
+
+      <ScreenReserve username={username} />
 
       <div className="flex flex-col gap-2 border-t border-foreground/15 pt-3">
         <p className="text-xs font-semibold">Just for you</p>
