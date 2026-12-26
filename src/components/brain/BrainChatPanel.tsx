@@ -71,6 +71,8 @@ import { GuestPeerConnectionPrompt } from './GuestPeerConnectionPrompt';
 import { CopyMessageButton } from '@/components/chat/CopyMessageButton';
 import { ChatPictures } from '@/components/chat/ChatPictures';
 import { AddPictureButton, PictureTray, usePictureComposer } from '@/components/chat/PictureComposer';
+import { AddReactionButton, MessageReactions } from '@/components/chat/MessageReactions';
+import { useRoomReactions } from '@/hooks/useRoomReactions';
 import { keepPicturesOf } from '@/lib/chat/pictures/chatPictures';
 import { composeLine, linePreview, splitLine } from '@/lib/chat/pictures/pictureLine';
 import { BrainInviteControl, BrainInviteStatus } from './BrainInviteControl';
@@ -190,6 +192,7 @@ export function BrainChatPanel({
   const blockedIds = useMemo(() => new Set(blocklist.map((e) => e.peerId)), [blocklist]);
   const isMobile = useIsMobile();
   const [text, setText] = useChatDraft(roomId ? `room:${roomId}` : null);
+  const { reactions, react } = useRoomReactions(roomId);
   const composer = usePictureComposer(roomId ? `room:${roomId}` : null);
   const [fullscreen, setFullscreen] = useState(false);
   const [chirpOn, setChirpOn] = useState(isChatChirpEnabled);
@@ -1089,6 +1092,7 @@ export function BrainChatPanel({
                       </div>
                       <div className="flex items-center gap-1">
                         <span>{new Date(line.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                        {roomId && user && <AddReactionButton tallies={reactions.get(line.id)} onReact={(emoji) => react(line.id, emoji)} />}
                         {words && <CopyMessageButton text={words} />}
                         <button
                           type="button"
@@ -1124,6 +1128,7 @@ export function BrainChatPanel({
                         {isExpanded ? 'Show less' : 'Show more'}
                       </button>
                     )}
+                    <MessageReactions tallies={reactions.get(line.id)} onReact={(emoji) => react(line.id, emoji)} />
                   </div>
                 );
               })}

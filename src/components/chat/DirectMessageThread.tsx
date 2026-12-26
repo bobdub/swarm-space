@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useChatDraft } from '@/lib/chat/chatDrafts';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -22,6 +22,10 @@ import {
   type QStatus,
 } from '@/lib/chat/directMessages';
 import type { ConnectedChatPeer } from '@/hooks/useGlobalChat';
+import { toast } from 'sonner';
+import { reactionRefusal } from '@/hooks/useRoomReactions';
+import { readReaction, reactionLine, tallyReactions, type SaidReaction } from '@/lib/chat/reactions';
+import { AddReactionButton, MessageReactions } from './MessageReactions';
 import { keepPicturesOf } from '@/lib/chat/pictures/chatPictures';
 import { composeLine, splitLine } from '@/lib/chat/pictures/pictureLine';
 import { ChatPictures } from './ChatPictures';
@@ -146,6 +150,25 @@ export function DirectMessageThread({
   const conversationId =
     session?.conversationId ?? (user && peer.userId ? conversationIdFor(user.id, peer.userId) : null);
 
+  const { lines, reactions } = useMemo(() => {
+    const said: SaidReaction[] = [];
+    const messages = records.filter((r) => {
+      const reaction = r.locked ? null : readReaction(r.text);
+      if (reaction) said.push({ ...reaction, id: r.id, ts: r.timestamp, userId: r.senderId, name: peer.displayName });
+      return !reaction;
+    });
+    return { lines: messages, reactions: tallyReactions(said, user?.id) };
+  }, [records, peer.displayName, user?.id]);
+  const react = (target: string, emoji: string) => {
+    const tallies = reactions.get(target) ?? [];
+    const refusal = reactionRefusal(tallies, emoji);
+    if (refusal) { toast.error(refusal); return; }
+    const on = !tallies.some((t) => t.emoji === emoji && t.mine);
+    void messenger?.send(peer.peerId, reactionLine({ target, emoji, on })).then((sent) => {
+      if (!sent) toast.error(`${peer.displayName} can't be reached right now.`);
+    });
+  };
+
   // Entanglement handshake.
   const runHandshake = useCallback(async () => {
     if (!messenger) return;
@@ -217,7 +240,7 @@ export function DirectMessageThread({
       if (e.record.conversationId !== conversationId) return;
       if (e.type === 'message' && e.record.senderId !== user?.id) {
         setPeerTyping(false);
-        chirpForRemoteLine({ id: e.record.id, peerId: e.record.peerId, authorId: e.record.senderId });
+        if (!readReaction(e.record.text)) chirpForRemoteLine({ id: e.record.id, peerId: e.record.peerId, authorId: e.record.senderId });
       }
       setRecords((prev) => {
         const i = prev.findIndex((r) => r.id === e.record.id);
@@ -246,7 +269,7 @@ export function DirectMessageThread({
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [records.length, peerTyping]);
+  }, [lines.length, peerTyping]);
 
   const handleChange = (value: string) => {
     setText(value);
@@ -333,12 +356,12 @@ export function DirectMessageThread({
       </div>
 
       <div ref={scrollRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-3">
-        {records.length === 0 && (
+        {lines.length === 0 && (
           <p className="pt-6 text-center text-xs text-foreground/50">
             No messages yet. Lines you send here go only to {peer.displayName}, sealed end to end.
           </p>
         )}
-        {records.map((r) => {
+        {lines.map((r) => {
           const mine = r.senderId === user?.id;
           const { words, pictures } = splitLine(r.text);
           return (
@@ -361,10 +384,12 @@ export function DirectMessageThread({
                       </ReactMarkdown>
                     </div>
                     <ChatPictures pictures={pictures} author={mine ? 'you' : peer.displayName} directPeerId={peer.peerId} />
+                    <MessageReactions tallies={reactions.get(r.id)} onReact={(emoji) => react(r.id, emoji)} />
                   </>
                 )}
                 <div className="mt-0.5 flex items-center justify-end gap-1 text-[10px] text-foreground/50">
                   {new Date(r.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  {!r.locked && handshake === 'ready' && <AddReactionButton tallies={reactions.get(r.id)} onReact={(emoji) => react(r.id, emoji)} />}
                   {!r.locked && words && <CopyMessageButton text={words} />}
                   {mine && r.status === 'failed' ? (
                     <button

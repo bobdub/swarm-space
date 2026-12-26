@@ -8,6 +8,8 @@ import { SwarmLink } from '@/components/routing/SwarmLink';
 import { ChatPictures } from '@/components/chat/ChatPictures';
 import { AddPictureButton, PictureTray, usePictureComposer } from '@/components/chat/PictureComposer';
 import { CHAT_MESSAGE_MAX_LENGTH } from '@/lib/chat/chatLimits';
+import { AddReactionButton, MessageReactions } from '@/components/chat/MessageReactions';
+import { chatLineId, useRoomReactions } from '@/hooks/useRoomReactions';
 import { composeLine, splitLine } from '@/lib/chat/pictures/pictureLine';
 import {
   getRoomChatMessages, onRoomChatHistory, onRoomChatMessage, requestRoomChatHistory, type RoomChatMessage,
@@ -38,6 +40,7 @@ export function MeetingChat({ roomId, messages, selfUserId, onSend }: {
   onSend: (text: string) => void;
 }) {
   const [text, setText] = useState('');
+  const { reactions, react } = useRoomReactions(roomId);
   const composer = usePictureComposer(`room:${roomId}`);
   const logRef = useRef<HTMLDivElement>(null);
   const followRef = useRef(true);
@@ -67,21 +70,24 @@ export function MeetingChat({ roomId, messages, selfUserId, onSend }: {
         {messages.length === 0 && <p className="text-sm text-foreground/60">No messages yet.</p>}
         {messages.map((m) => {
           const { words, pictures } = splitLine(textOf(m));
+          const id = chatLineId(m);
           const author = m.senderUserId === selfUserId ? 'You' : m.senderUsername || m.senderPeerId.slice(0, 11);
           return (
-          <div key={m.id} className="text-sm">
-            <p className="flex items-baseline gap-2">
+          <div key={m.id} className="group text-sm">
+            <div className="flex items-center gap-2">
               <span className="truncate font-medium text-foreground">{author}</span>
               <time className="shrink-0 text-xs text-foreground/50">
                 {new Date(m.ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
               </time>
-            </p>
+              <AddReactionButton tallies={reactions.get(id)} onReact={(emoji) => react(id, emoji)} />
+            </div>
             <div className="prose prose-invert prose-sm max-w-none break-words text-foreground/90 [&_a]:text-primary [&_p]:my-1">
               <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>
                 {words.split(/\r?\n/).join('\n\n')}
               </ReactMarkdown>
             </div>
             <ChatPictures pictures={pictures} author={author === 'You' ? 'you' : author} />
+            <MessageReactions tallies={reactions.get(id)} onReact={(emoji) => react(id, emoji)} />
           </div>
           );
         })}

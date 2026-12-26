@@ -2536,3 +2536,8 @@ After tending: a letter may carry up to four pressed flowers, each in a sealed e
 Before tending: whoever walked the garden during a conversation could close the window they were showing, but had to go back to the table to open one. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: the small lantern of the Brain, a meeting or a game opens the window as well as closing it, from any path. Boundary, stated plainly: most phones have no such window to open, so there the lantern does not offer one.
+
+## December 27, 2026 — A nod across the bench
+Before tending: a gardener who liked a letter had to write one back to say so. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a small mark on the letter is enough, and it can be taken back. Boundary, stated plainly: older benches still read each mark as a short letter of its own.

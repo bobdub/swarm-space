@@ -17,6 +17,7 @@
  * Storage: decrypted lines are kept on this device in the IndexedDB
  * `direct_messages` store so history loads instantly when switching peers.
  */
+import { readReaction } from './reactions';
 import { CHAT_MESSAGE_MAX_LENGTH } from './chatLimits';
 import { arrayBufferToBase64, base64ToArrayBuffer } from '../crypto';
 import {
@@ -959,7 +960,8 @@ export class DirectMessenger {
       text,
       // A clock far from ours means a wrong device clock: place it on arrival.
       timestamp: Math.abs(msg.ts - Date.now()) > 5 * 60_000 ? Date.now() : msg.ts,
-      read: false,
+      // A reaction isn't a message to catch up on.
+      read: !!readReaction(text),
       status: 'delivered',
       seq: msg.seq,
       vector: { ...msg.vector },
