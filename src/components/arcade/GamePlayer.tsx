@@ -12,14 +12,17 @@ const Line = ({ children }: { children: string }) => <p role="status" className=
 
 /** One game over the whole screen, cut off from the app and the network like any site. */
 export function GamePlayer({ title, html, onClose, frame, children }: {
-  title: string; html: string | null; onClose: () => void;
+  title: string;
+  /** The game's page, null until it is here, and empty once it may not be opened again. */
+  html: string | null;
+  onClose: () => void;
   frame?: Pick<ComponentProps<typeof SiteFrame>, 'hosted' | 'onClosed'>;
   /** What stands over the game. */
   children?: ReactNode;
 }) {
   return (
     <ArcadeDialog full title={title} closeLabel="Leave game" onClose={onClose}>
-      {html ? <SiteFrame document={html} title={title} {...frame} /> : <Line>Starting the game…</Line>}
+      {html === null ? <Line>Starting the game…</Line> : html && <SiteFrame document={html} title={title} {...frame} />}
       {children}
     </ArcadeDialog>
   );

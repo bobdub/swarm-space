@@ -39,6 +39,9 @@ it('takes a coin for every game', async () => {
   expect(m.coins).toBe(0);
   expect(screen.queryByText(/Game over/)).toBeNull();
   await act(async () => { (m.frame as Frame).onClosed!(); });
+  // Android's own button to open the page is gone with it.
+  expect(screen.queryByText('the game')).toBeNull();
+  expect(screen.getByText(/Game over/)).toBeTruthy();
   expect(button(/Play again for 1 coin/).disabled).toBe(true);
 });
 
