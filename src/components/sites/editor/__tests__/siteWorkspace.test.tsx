@@ -192,3 +192,42 @@ it('sees that another device published the same version number later', async () 
   await announce([{ ...siteAt(1, '<p>other device</p>'), updatedAt: 2 }]);
   await waitFor(() => expect(field('HTML').value).toBe('<p>other device</p>'));
 });
+
+it('helps with a page that has only a title: names the site, shows the title and says what is missing', async () => {
+  open();
+  await screen.findByRole('textbox', { name: 'Title' });
+  type('HTML', '<title> Hello World </title>');
+  expect(field('Title').value).toBe('Hello World');
+  expect(field('Address').value).toBe('hello-world');
+  expect(screen.getByText(/no text or pictures of its own/)).toBeTruthy();
+  await waitFor(() => expect(screen.getByTestId('frame').textContent).toContain('<h1>Hello World</h1>'));
+
+  type('Title', 'Mine');
+  type('HTML', '<title>Other</title><p>Hi</p>');
+  expect(field('Title').value).toBe('Mine');
+  expect(screen.queryByText(/no text or pictures of its own/)).toBeNull();
+});
+
+it('keeps following the title in the HTML while it is being retyped', async () => {
+  open();
+  await screen.findByRole('textbox', { name: 'Title' });
+  type('HTML', '<title>Original</title>');
+  type('HTML', '<title></title>');
+  expect(field('Title').value).toBe('Original');
+  type('HTML', '<title>R</titl');
+  type('HTML', '<title>Replacement</title>');
+  expect(field('Title').value).toBe('Replacement');
+  expect(field('Address').value).toBe('replacement');
+});
+
+it('follows the HTML title of a newer version too', async () => {
+  const titled = (version: number, title: string) => ({ ...siteAt(version), content: { ...content, title, html: `<title>${title}</title>` } });
+  fake.sites = [titled(1, 'Original')];
+  open();
+  fireEvent.click(await screen.findByRole('button', { name: /Original/ }));
+  await announce([titled(2, 'Updated')]);
+  await waitFor(() => expect(field('Title').value).toBe('Updated'));
+  type('HTML', '<title></title>');
+  type('HTML', '<title>Third</title>');
+  expect(field('Title').value).toBe('Third');
+});
