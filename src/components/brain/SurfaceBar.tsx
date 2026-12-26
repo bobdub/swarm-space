@@ -21,6 +21,7 @@ import { setIndoors } from '@/lib/brain/starHuntStore';
 import { useFrame } from '@react-three/fiber';
 import { BarMirror } from '@/components/brain/BarMirror';
 import { LoungePresenceProbe, PubScreen, SCREEN_H, SCREEN_W } from '@/components/brain/PubScreen';
+import { Lamp } from '@/components/brain/Lamp';
 import { PubLounge } from '@/components/brain/PubLounge';
 import { PubArcade } from '@/components/brain/PubArcade';
 import { ARCADE_CABINETS, ARCADE_DESK, ARCADE_TAG, arcadeTableId, type ArcadeSpot } from '@/lib/pub/pubArcade';
@@ -61,6 +62,8 @@ const SIGN_TEXT = '#f4c46a';       // warm amber spill light on the sign
 
 // Lighting palette — warm interior tungsten + cool accent.
 const CEILING_LIGHT_COLOR = '#ffd9a8';   // warm tungsten
+/** Each ceiling lamp's strength, with the sconces' share in it. */
+const CEILING_LIGHT = 6;
 const SCONCE_LIGHT_COLOR = '#ffb070';    // amber sconce
 const FIXTURE_OFF_COLOR = '#1a1410';     // dim when switched off
 
@@ -620,10 +623,10 @@ export const SurfaceBar = memo(function SurfaceBar({
                   />
                 </mesh>
                 {lightsOn && (
-                  <pointLight
+                  <Lamp
                     position={[0, -0.1, 0]}
                     color={CEILING_LIGHT_COLOR}
-                    intensity={4.5}
+                    intensity={CEILING_LIGHT}
                     distance={14}
                     decay={1.6}
                   />
@@ -631,7 +634,8 @@ export const SurfaceBar = memo(function SurfaceBar({
               </group>
             ))}
 
-            {/* Wall sconces — small emissive boxes mounted high on each wall. */}
+            {/* Wall sconces — small emissive boxes mounted high on each wall. They glow; the
+                ceiling lamps give the light, since the scene lights few lamps at once. */}
             {wallSconces.map((s, i) => {
               // Position sconce ~0.8m below ceiling.
               const y = -WALL_H * 0.35;
@@ -646,15 +650,6 @@ export const SurfaceBar = memo(function SurfaceBar({
                       roughness={0.5}
                     />
                   </mesh>
-                  {lightsOn && (
-                    <pointLight
-                      position={[s.nx * 0.4, 0, s.nz * 0.4]}
-                      color={SCONCE_LIGHT_COLOR}
-                      intensity={2.2}
-                      distance={8}
-                      decay={1.8}
-                    />
-                  )}
                 </group>
               );
             })}
@@ -676,7 +671,7 @@ export const SurfaceBar = memo(function SurfaceBar({
             {/* The Green Cat & Red Dragon, facing south into the room over the counter */}
             <BarSignArt width={SIGN_W} glow={0.3} />
             {signOn && (
-              <pointLight
+              <Lamp
                 position={[0, 0, 0.6]}
                 color={SIGN_TEXT}
                 intensity={1.5}

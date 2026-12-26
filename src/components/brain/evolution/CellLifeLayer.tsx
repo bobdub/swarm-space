@@ -56,6 +56,7 @@ import { followLife, isTaken, leanOf, publishLife, stepHunt } from '@/lib/world/
 import { readStressInputs } from '@/lib/brain/evolution/stressProbes';
 import { pondGrowth } from '@/lib/brain/evolution/pondHabit';
 import { makePondPlants } from './pondPlants';
+import { sendInstances, sendUsed } from '@/components/brain/instanceUpload';
 
 /** Lobes a clustered body may show besides itself. */
 const MAX_LOBES = 3;
@@ -70,6 +71,8 @@ const STRIDE_PER_LEG = 2.4;
 const MAX_LEAVES = 7;
 /** Seconds between health readings and nursery picks. */
 const POLL_S = 0.5;
+/** Seconds between layings-out of the pond's plants. */
+const REPLANT_S = 0.5;
 
 /** 0 at `a`, 1 at `b`, smooth between. */
 function ramp(a: number, b: number, v: number): number {
@@ -190,10 +193,14 @@ export function CellLifeLayer() {
     pond.dispose();
   }, [meshes, pond, runtime]);
 
+  const plants = useRef({ next: 0 });
   const draw = useMemo(() => (list: Realized<Nursery>[], fraction: number, time: number, cap: number) => {
     let b = 0, k = 0, tl = 0, lg = 0, dt = 0, sp = 0;
     const { body, nucleus, tail, leg, spike, opacity } = meshes;
-    pond.begin(time);
+    pond.tick(time);
+    // The pond's plants are rooted and grow over days: they are laid out now and then.
+    const replant = plants.current.next <= time || plants.current.next > time + REPLANT_S;
+    if (replant) { plants.current.next = time + REPLANT_S; pond.begin(); }
     for (const r of list) {
       if (!r.ready) continue;
       const n = r.nursery;
@@ -234,6 +241,7 @@ export function CellLifeLayer() {
         const tr = i * TRAITS;
         const look = c.traits;
         const legLen = land ? rd * (0.45 + 1.3 * look[tr + T_LEG_LENGTH]) : 0;
+        if (n.env.wet && n.env.rooted && !replant) continue;
         if (n.env.rooted) {
           const at: Vec3 = [tmp.p.x, tmp.p.y, tmp.p.z];
           // Nothing grows through a building's floor.
@@ -448,23 +456,13 @@ export function CellLifeLayer() {
         }
       }
     }
-    pond.end();
-    body.count = b;
-    nucleus.count = dt;
-    tail.count = tl;
-    leg.count = lg;
-    spike.count = sp;
-    body.instanceMatrix.needsUpdate = true;
-    nucleus.instanceMatrix.needsUpdate = true;
-    tail.instanceMatrix.needsUpdate = true;
-    leg.instanceMatrix.needsUpdate = true;
-    spike.instanceMatrix.needsUpdate = true;
-    opacity.needsUpdate = true;
-    if (body.instanceColor) body.instanceColor.needsUpdate = true;
-    if (nucleus.instanceColor) nucleus.instanceColor.needsUpdate = true;
-    if (tail.instanceColor) tail.instanceColor.needsUpdate = true;
-    if (leg.instanceColor) leg.instanceColor.needsUpdate = true;
-    if (spike.instanceColor) spike.instanceColor.needsUpdate = true;
+    if (replant) pond.end();
+    sendInstances(body, b);
+    sendInstances(nucleus, dt);
+    sendInstances(tail, tl);
+    sendInstances(leg, lg);
+    sendInstances(spike, sp);
+    sendUsed(opacity, b);
   }, [meshes, pond, frames, tmp]);
 
   useFrame((_s, delta) => {
@@ -487,7 +485,7 @@ export function CellLifeLayer() {
       st.near = lifeSitesNear(st.viewN, VIEW_M);
     }
     const budget = LIFE_BUDGETS[st.level];
-    const hide = () => { meshes.body.count = 0; meshes.nucleus.count = 0; meshes.tail.count = 0; meshes.leg.count = 0; meshes.spike.count = 0; pond.hide(); };
+    const hide = () => { meshes.body.count = 0; meshes.nucleus.count = 0; meshes.tail.count = 0; meshes.leg.count = 0; meshes.spike.count = 0; pond.hide(); plants.current.next = 0; };
     if (st.level === 3 || st.near.length === 0) {
       // Suspended or nothing near: no evaluation and nothing drawn.
       hide();

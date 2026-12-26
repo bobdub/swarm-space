@@ -28,6 +28,9 @@ export function AvatarShaderWarmup(): JSX.Element {
   const { gl, scene, camera } = useThree();
   const groupRef = useRef<THREE.Group>(null);
 
+  // Hundreds of parts that are never drawn: don't place them anew every frame.
+  useEffect(() => { if (groupRef.current) groupRef.current.updateMatrixWorld = () => {}; }, []);
+
   useEffect(() => {
     let cancelled = false;
     const timer = window.setTimeout(() => {

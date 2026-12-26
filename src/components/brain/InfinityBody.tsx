@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { Lamp } from '@/components/brain/Lamp';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 
 interface Props {
@@ -29,7 +30,7 @@ export function InfinityBody({ position }: Props) {
           wireframe
         />
       </mesh>
-      <pointLight color="hsl(265, 90%, 70%)" intensity={2.5} distance={12} />
+      <Lamp color="hsl(265, 90%, 70%)" intensity={2.5} distance={12} />
     </group>
   );
 }
