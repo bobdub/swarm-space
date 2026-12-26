@@ -225,8 +225,11 @@ function subscribe(cb: () => void): () => void {
   return () => { listeners.delete(cb); clearInterval(timer); };
 }
 
+/** Whose screen it is, drawn again whenever the minutes left change. */
 export function useScreenHolder(): ScreenSlot | null {
-  return useSyncExternalStore(subscribe, () => screenHolder(), () => null);
+  const holder = useSyncExternalStore(subscribe, () => screenHolder(), () => null);
+  useSyncExternalStore(subscribe, () => (holder ? minutesLeft(holder.until) : ''), () => '');
+  return holder;
 }
 
 // ── Paying ──────────────────────────────────────────────────────────────

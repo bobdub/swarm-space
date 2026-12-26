@@ -1,3 +1,4 @@
+import { act, renderHook } from '@testing-library/react';
 import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import type { SwarmTransaction } from '@/lib/blockchain/types';
 import type { PubScreenMessage } from '@/lib/pub/pubScreenStore';
@@ -35,7 +36,7 @@ vi.mock('@/lib/blockchain/vaultSale', () => ({
 }));
 
 const store = await import('@/lib/pub/pubScreenStore');
-const { __resetReservations, buyScreenTime, listReservations, QUARTER_MS, reservationPrice, screenHolder, screenSlots, waitingSlot } = await import('@/lib/pub/screenReservations');
+const { __resetReservations, buyScreenTime, listReservations, minutesLeft, QUARTER_MS, reservationPrice, screenHolder, screenSlots, useScreenHolder, waitingSlot } = await import('@/lib/pub/screenReservations');
 const { arrayBufferToBase64, computeUserId } = await import('@/lib/crypto');
 
 const FILM = 'aqz-KE-bpKQ';
@@ -212,4 +213,20 @@ it('is still reserved after a reload', async () => {
   vi.resetModules();
   const again = await import('@/lib/pub/screenReservations');
   expect(again.screenHolder()?.ownerId).toBe(ann.id);
+});
+
+it('counts the minutes down with nothing on', async () => {
+  await reserve();
+  vi.useFakeTimers();
+  try {
+    const { result, unmount } = renderHook(() => { const holder = useScreenHolder(); return holder && minutesLeft(holder.until); });
+    expect(result.current).toBe('15 minutes');
+    m.now += 14 * 60_000;
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(result.current).toBe('1 minute');
+    m.now += 60_000;
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(result.current).toBeNull();
+    unmount();
+  } finally { vi.useRealTimers(); }
 });
