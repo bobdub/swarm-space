@@ -11,6 +11,7 @@ import {
   FLUX_TOS_VERSION,
   ONBOARDING_STORAGE_KEYS,
 } from "@/lib/onboarding/constants";
+import { tourDone } from "@/lib/onboarding/tour";
 import { useAuth } from "@/hooks/useAuth";
 
 interface OnboardingState {
@@ -65,7 +66,7 @@ function readOnboardingState(hasUser: boolean): OnboardingState {
       : null;
 
     const walkthroughDone =
-      window.localStorage.getItem(ONBOARDING_STORAGE_KEYS.walkthroughDone) === "true";
+      tourDone.get();
 
     return {
       tosAccepted,
@@ -86,6 +87,10 @@ export const OnboardingProvider = ({ children }: { children: ReactNode }) => {
   // Sync state when user changes
   useEffect(() => {
     setState(readOnboardingState(!!user));
+    // Finished on the member's other device.
+    return tourDone.subscribe(() => {
+      if (user) setState((prev) => (prev.walkthroughDone === tourDone.get() ? prev : { ...prev, walkthroughDone: tourDone.get() }));
+    });
   }, [user]);
 
   /**
@@ -115,13 +120,7 @@ export const OnboardingProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const markWalkthroughDone = useCallback((done = true) => {
-    if (typeof window !== "undefined") {
-      try {
-        window.localStorage.setItem(ONBOARDING_STORAGE_KEYS.walkthroughDone, String(done));
-      } catch {
-        // Storage blocked
-      }
-    }
+    tourDone.set(done);
     setState((prev) => ({ ...prev, walkthroughDone: done }));
   }, []);
 

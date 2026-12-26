@@ -24,6 +24,7 @@ import { validateMineHealth } from "./mineHealthValidator";
 import { generateTransactionId } from "./crypto";
 import { getSwarmChain } from "./chain";
 import { recordEntry } from "./memberSignature";
+import { hasUnlockedPost, oncePerAccount } from "./ownEntries";
 import { extractTokensFromCoin } from "./coinWrap";
 import type {
   SwarmCoin,
@@ -382,7 +383,13 @@ export async function unlockPost(
   if (!post) throw new Error(`Post ${postId} not found`);
   if (!post.walled) throw new Error("Post is not walled");
   if (post.walledCommunityUnlocked) throw new Error("Post is already community-unlocked");
-  if (post.unlockedBy?.includes(userId)) throw new Error("You already unlocked this post");
+  const chain = getSwarmChain();
+  await chain.whenReady();
+  if (post.unlockedBy?.includes(userId) || hasUnlockedPost(chain, userId, postId)) {
+    // Paid on another device: open pages show it now.
+    if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("p2p-posts-updated"));
+    throw new Error("You already unlocked this post");
+  }
   if (post.author === userId) throw new Error("You own this post — already visible");
 
   let lock = await get<WalledPostLock>("walledPosts", postId);
@@ -455,8 +462,9 @@ export async function unlockPost(
   } else {
     // SWARM — verify balance and debit it so unlock always charges
     const { getSwarmBalance, burnSwarm } = await import("./token");
+    const onceId = `post-unlock-pay:${userId}:${postId}`;
     const balance = await getSwarmBalance(userId);
-    if (balance < paymentInUserAsset) {
+    if (!oncePerAccount(chain, userId, onceId).made && balance < paymentInUserAsset) {
       throw new Error(
         `Insufficient SWARM balance. Need: ${paymentInUserAsset}, Have: ${balance}`,
       );
@@ -465,6 +473,7 @@ export async function unlockPost(
       from: userId,
       amount: paymentInUserAsset,
       reason: `Walled post unlock payment for post ${postId}`,
+      onceId,
     });
   }
 
@@ -533,7 +542,7 @@ export async function unlockPost(
 
   // 9. Record transaction
   const unsigned: SwarmTransaction = {
-    id: generateTransactionId(),
+    id: oncePerAccount(chain, userId, `post-unlock:${userId}:${postId}`).id,
     type: "post_unlock",
     from: userId,
     to: lock.creatorId,
@@ -563,7 +572,6 @@ export async function unlockPost(
     },
   };
 
-  const chain = getSwarmChain();
   const transaction = await recordEntry(chain, unsigned);
 
   if (typeof window !== "undefined") {
@@ -643,12 +651,17 @@ export async function extractWalledPostPayments(
 
 // ── Query Helpers ──────────────────────────────────────────────────────
 
+/**
+ * `unlockedBy` is only on the copy of the device that paid, and a newer copy
+ * from a peer can drop it, so the member's own ledger entry counts as well.
+ * Components use `useCanViewWalledPost`, which waits for the ledger.
+ */
 export function canViewWalledPost(post: Post, userId: string | undefined): boolean {
   if (!post.walled) return true;
   if (post.walledCommunityUnlocked) return true;
   if (!userId) return false;
   if (post.author === userId) return true;
-  return post.unlockedBy?.includes(userId) ?? false;
+  return !!post.unlockedBy?.includes(userId) || hasUnlockedPost(getSwarmChain(), userId, post.id);
 }
 
 export async function getWalledPostLock(postId: string): Promise<WalledPostLock | undefined> {

@@ -5,6 +5,7 @@ import { SwarmTransaction, SwarmTokenBalance } from "./types";
 import { getSwarmChain } from "./chain";
 import { recordEntry } from "./memberSignature";
 import { generateTransactionId } from "./crypto";
+import { oncePerAccount } from "./ownEntries";
 import { getTokenBalance, saveTokenBalance } from "./storage";
 import { getCachedPrivateKey, getCurrentUser } from "../auth";
 import { assertStorageWritable } from "../storage/quotaGuard";
@@ -88,9 +89,13 @@ export async function transferSwarm(params: {
   amount: number;
   fee?: number;
   meta?: Record<string, unknown>;
+  /** For what is paid once per account: see `oncePerAccount`. Paid already, that entry is returned and nothing moves. */
+  onceId?: string;
 }): Promise<SwarmTransaction> {
   await assertStorageWritable();
   const chain = getSwarmChain();
+  const { id, made } = await payOnce(chain, params);
+  if (made) return made;
   const currentBalance = await getSwarmBalance(params.from);
 
   if (currentBalance < params.amount + (params.fee || 0)) {
@@ -98,7 +103,7 @@ export async function transferSwarm(params: {
   }
 
   const unsigned: SwarmTransaction = {
-    id: generateTransactionId(),
+    id,
     type: "token_transfer",
     from: params.from,
     to: params.to,
@@ -117,6 +122,13 @@ export async function transferSwarm(params: {
   const transaction = await signOwnTransfer(unsigned);
   chain.addTransaction(transaction);
   return transaction;
+}
+
+async function payOnce(chain: ReturnType<typeof getSwarmChain>, { from, onceId }: { from: string; onceId?: string }) {
+  if (!onceId) return { id: generateTransactionId(), made: undefined };
+  await chain.whenReady();
+  const { id, made } = oncePerAccount(chain, from, onceId);
+  return { id, made };
 }
 
 /** Sign a transfer of the signed-in member's own SWARM with their identity key. Fails closed when locked. */
@@ -170,9 +182,13 @@ export async function burnSwarm(params: {
   from: string;
   amount: number;
   reason: string;
+  /** As in `transferSwarm`. */
+  onceId?: string;
 }): Promise<SwarmTransaction> {
   await assertStorageWritable();
   const chain = getSwarmChain();
+  const { id, made } = await payOnce(chain, params);
+  if (made) return made;
   const currentBalance = await getSwarmBalance(params.from);
 
   if (currentBalance < params.amount) {
@@ -180,7 +196,7 @@ export async function burnSwarm(params: {
   }
 
   const transaction: SwarmTransaction = {
-    id: generateTransactionId(),
+    id,
     type: "token_burn",
     from: params.from,
     to: "0x0",

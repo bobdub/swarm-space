@@ -145,7 +145,7 @@ function WallChip(props: StructurePlacementProps & { slot: string }) {
   );
 }
 
-function OwnerChip({ record: rec, panel, position, onEdit, onDelete, onDecorate, onRename }: StructurePlacementProps & {
+function OwnerChip({ record: rec, panel, position, onSelect, onEdit, onDelete, onDecorate, onRename }: StructurePlacementProps & {
   panel?: WallPanel; position: [number, number, number];
 }) {
   const picture = panel ? hungPicture(rec, panel.slot) : null;
@@ -183,6 +183,7 @@ function OwnerChip({ record: rec, panel, position, onEdit, onDelete, onDecorate,
         </button>
       )}
       <button type="button" style={{ ...btn, color: '#fda4af' }} onClick={() => onDelete(rec)}>Delete</button>
+      <button type="button" style={btn} onClick={() => onSelect(null)}>Cancel</button>
     </Chip>
   );
 }

@@ -20,6 +20,8 @@ import { importFileKey, decryptAndReassembleFile, type Manifest } from '@/lib/fi
 import { progressiveDecryptToBlob } from '@/lib/torrent/streamingDecryptor';
 import { ensureManifestChunks } from '@/lib/p2p/chunkFetch';
 import { tryGetP2PManager } from '@/lib/p2p/manager';
+import { getCurrentUser } from '@/lib/auth';
+import { useCanViewWalledPost } from '@/hooks/useCanViewWalledPost';
 import type { Post } from '@/types';
 
 interface WallPostBillboardProps {
@@ -71,6 +73,7 @@ export function WallPostBillboard(props: WallPostBillboardProps) {
 
 function Billboard({ postId, placementId, width, height, depth }: WallPostBillboardProps) {
   const [post, setPost] = useState<Post | null>(null);
+  const paidFor = useCanViewWalledPost(post, getCurrentUser()?.id);
   const [media, setMedia] = useState<MediaState>({ kind: 'none' });
   const [extraCount, setExtraCount] = useState(0);
   const [retryTick, setRetryTick] = useState(0);
@@ -131,7 +134,7 @@ function Billboard({ postId, placementId, width, height, depth }: WallPostBillbo
     setExtraCount(Math.max(0, ids.length - 1));
     if (ids.length === 0) { setMedia({ kind: 'none' }); revoke(); return; }
     // Lock-out states keep header+body but block media.
-    const unlocked = (post.unlockedBy ?? []).length > 0 || post.walledCommunityUnlocked;
+    const unlocked = paidFor || (post.unlockedBy ?? []).length > 0 || post.walledCommunityUnlocked;
     if (post.walled && !unlocked) { setMedia({ kind: 'locked', reason: 'walled' }); revoke(); return; }
     if (post.nsfw) { setMedia({ kind: 'locked', reason: 'nsfw' }); revoke(); return; }
 
@@ -245,7 +248,7 @@ function Billboard({ postId, placementId, width, height, depth }: WallPostBillbo
       window.removeEventListener('p2p-posts-updated', onUpdate);
       window.removeEventListener('content-transfer-progress', onUpdate);
     };
-  }, [post, retryTick]);
+  }, [post, retryTick, paidFor]);
 
   useEffect(() => {
     return () => {

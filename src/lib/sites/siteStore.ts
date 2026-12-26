@@ -20,7 +20,7 @@ import {
   composeSiteDocument, normalizeSiteAddress, siteAddressProblem, siteBytes, siteContentProblem, sitePage,
   SITE_MAX_BYTES, type SiteContent, type SiteMedia,
 } from './siteDocument';
-import { draftMedia } from './siteDrafts';
+import { draftMedia, listDrafts } from './siteDrafts';
 import { dropUnusedMedia, hasMedia, hydrateMedia, mediaUrls, putMedia, readMedia } from './siteMedia';
 import { siteViewAddress } from './siteSandbox';
 import { addBlock, blockOn, removeBlock } from './siteBlocks';
@@ -80,7 +80,7 @@ interface Row {
   media?: MediaRef[];
   /** When the member first opened it. */
   openedAt?: number;
-  /** When the member pinned it: kept, brought up to date and shared until they unpin it. */
+  /** A pin from before pins belonged to an account. `takeOldPins` moves it to `pins`. */
   pinnedAt?: number;
   /** A page let go of to save room: not fetched again until somebody opens it. */
   dropped?: string;
@@ -88,6 +88,9 @@ interface Row {
 
 /** Told to other tabs in place of an address, which always has a `~`. */
 const BLOCKS = 'blocks';
+const PINS = 'pins';
+/** An account's pins: address to when it was pinned. All of them are one record among the pages, under `PINS`. */
+type Pins = Record<string, number>;
 const DB_NAME = networkScoped('swarm-sites');
 const ROWS = 'rows';
 const PAGES = 'pages';
@@ -103,6 +106,12 @@ export const SITE_VIEW_MAX = 2_000_000;
 const rows = new Map<string, Row>();
 /** Held pages that an earlier release kept without their extra pages and files: to be fetched again. */
 const cut = new Set<string>();
+/**
+ * Pins by account; '' for guests. A pinned site is kept, brought up to date and
+ * shared until it is unpinned. It may be one this device has yet to hear of.
+ */
+let pins: Record<string, Pins> = {};
+let pinnedByAnyone = new Set<string>();
 const listeners = new Set<() => void>();
 let hydration: Promise<void> | null = null;
 let watchingRetired: (() => void) | null = null;
@@ -170,6 +179,8 @@ export function hydrateSites(): Promise<void> {
     // Listening first, then checking: an account may close before, during or after this.
     watchingRetired ??= onAccountRetired((authorId) => { void forgetAuthor(authorId).catch(() => { /* store busy */ }); });
     for (const row of await read<Row[]>(ROWS, (s) => s.getAll())) rows.set(row.address, row);
+    await readPins();
+    await takeOldPins();
     for (const authorId of new Set([...rows.values()].map((row) => row.head.authorId))) {
       if (await isAccountRetired(authorId)) await dropAuthor(authorId);
     }
@@ -194,10 +205,17 @@ async function reload(address: string): Promise<void> {
     notify();
     return;
   }
-  const row = await read<Row | undefined>(ROWS, (s) => s.get(address));
   // Only the tab that is connected can fetch what was just opened or pinned in another.
+  if (address === PINS) {
+    // In turn, so that a page isn't let go of here just as it is pinned there.
+    const before = await inTurn(async () => { const held = pinnedByAnyone; await readPins(); return held; });
+    notify();
+    if ([...pinnedByAnyone].some((pinned) => !before.has(pinned) && (!rows.has(pinned) || lacksAnything(pinned)))) askPeers?.();
+    return;
+  }
+  const row = await read<Row | undefined>(ROWS, (s) => s.get(address));
   const before = rows.get(address);
-  const wanted = !!row && ((row.pinnedAt !== undefined && before?.pinnedAt === undefined) || (isKept(row) && !(before && isKept(before))));
+  const wanted = !!row && isKept(row) && !(before && isKept(before) && before.dropped === row.dropped);
   if (row) rows.set(address, row);
   else rows.delete(address);
   await hydrateMedia();
@@ -237,9 +255,58 @@ async function dropBlocked(): Promise<void> {
 
 const myId = (): string | undefined => getCurrentUser()?.id;
 
-const isKept = (row: Row): boolean => row.openedAt !== undefined || row.pinnedAt !== undefined || row.head.authorId === myId();
+/** Whose pins count now: the member's, or '' for guests and signed-out visitors. */
+function pinner(): string {
+  const user = getCurrentUser();
+  return user && !isGuestUser(user) ? user.id : '';
+}
 
-const listing = ({ address, head, pinnedAt }: Row): SiteListing => ({
+function myPins(): Pins {
+  const me = pinner();
+  const held = pins[me];
+  if (held || !me) return held ?? {};
+  // Pinned before this, or as a guest: they go to the one who signs in, once.
+  const { '': loose, ...rest } = pins;
+  if (!loose) return {};
+  setPins({ ...rest, [me]: loose });
+  void write((_rows, pages) => { pages.put(pins, PINS); }).catch((err) => console.warn('[sites] pins were not moved', err));
+  return loose;
+}
+
+function setPins(next: Record<string, Pins>): void {
+  pins = next;
+  pinnedByAnyone = new Set(Object.values(next).flatMap((held) => Object.keys(held)));
+}
+
+const readPins = async (): Promise<void> => setPins((await read<Record<string, Pins> | undefined>(PAGES, (s) => s.get(PINS))) ?? {});
+
+/** Another tab may have pinned something meanwhile, so this looks before it writes. */
+async function savePins(owner: string, change: (held: Pins) => Pins): Promise<void> {
+  await readPins();
+  if (owner === pinner()) myPins();
+  const next = { ...pins, [owner]: change(pins[owner] ?? {}) };
+  await write((_rows, pages) => { pages.put(next, PINS); });
+  setPins(next);
+  changed(PINS);
+}
+
+const without = (held: Pins, address: string): Pins => { const { [address]: _gone, ...rest } = held; return rest; };
+
+/** Pins used to sit on the sites, for whoever used the browser. */
+async function takeOldPins(): Promise<void> {
+  const old = [...rows.values()].filter((row) => row.pinnedAt !== undefined);
+  if (old.length === 0) return;
+  const loose: Pins = { ...pins[''] };
+  for (const { address, pinnedAt } of old) loose[address] = pinnedAt!;
+  const next = old.map(({ pinnedAt: _moved, ...row }): Row => row);
+  await write((rowStore, pages) => { for (const row of next) rowStore.put(row); pages.put({ ...pins, '': loose }, PINS); });
+  for (const row of next) rows.set(row.address, row);
+  setPins({ ...pins, '': loose });
+}
+
+const isKept = (row: Row): boolean => row.openedAt !== undefined || pinnedByAnyone.has(row.address) || row.head.authorId === myId();
+
+const listing = ({ address, head }: Row): SiteListing => ({
   address,
   name: head.name,
   authorId: head.authorId,
@@ -247,7 +314,7 @@ const listing = ({ address, head, pinnedAt }: Row): SiteListing => ({
   title: head.title,
   version: head.version,
   updatedAt: signedAtOf(head),
-  ...(pinnedAt !== undefined && { pinned: true as const }),
+  ...(isPinned(address) && { pinned: true as const }),
 });
 
 /** Every live site known under a typed address: one at most for a full address, any number for a short name. */
@@ -304,16 +371,17 @@ export async function listMySites(): Promise<SwarmSite[]> {
   return sites.filter((site): site is SwarmSite => site !== null).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-/** Every live site pinned on this device, whether or not its page has arrived. Last pinned first. */
+/** Every live site this account pinned, whether or not its page has arrived. Last pinned first. */
 export async function listPinned(): Promise<SiteListing[]> {
   await hydrateSites();
+  const mine = myPins();
   return [...rows.values()]
-    .filter((row) => row.pinnedAt !== undefined && !row.head.removed)
-    .sort((a, b) => b.pinnedAt! - a.pinnedAt!)
+    .filter((row) => row.address in mine && !row.head.removed)
+    .sort((a, b) => mine[b.address] - mine[a.address])
     .map(listing);
 }
 
-export const isPinned = (address: string): boolean => rows.get(address)?.pinnedAt !== undefined;
+export const isPinned = (address: string): boolean => address in myPins();
 
 /** Sites by others that the member has opened, whose pages stay on this device. Newest first. */
 export async function listSites(): Promise<SwarmSite[]> {
@@ -344,7 +412,9 @@ export async function pinSite(address: string): Promise<boolean> {
   const pinned = await inTurn(async () => {
     const row = rows.get(address);
     if (!row || row.head.removed) return false;
-    if (row.pinnedAt === undefined) await saveRow({ ...row, pinnedAt: networkNow(), dropped: undefined });
+    if (isPinned(address)) return true;
+    await savePins(pinner(), (held) => ({ ...held, [address]: networkNow() }));
+    if (row.dropped) await saveRow({ ...row, dropped: undefined });
     return true;
   });
   if (pinned && lacksAnything(address)) askPeers?.();
@@ -353,11 +423,32 @@ export async function pinSite(address: string): Promise<boolean> {
 
 export function unpinSite(address: string): Promise<void> {
   return inTurn(async () => {
-    const row = rows.get(address);
-    if (!row || row.pinnedAt === undefined) return;
-    await saveRow({ ...row, pinnedAt: undefined });
+    if (!isPinned(address)) return;
+    await savePins(pinner(), (held) => without(held, address));
     await trimPassing();
   });
+}
+
+/** This account's pins by address; null when none were ever stored here. */
+export function pinsOf(owner: string): Promise<Pins | null> {
+  return inTurn(async () => {
+    if (owner === pinner()) myPins();
+    return pins[owner] ?? null;
+  });
+}
+
+/**
+ * Pin or unpin as another of the account's devices did. A site that isn't
+ * known here yet is kept from the moment a peer brings it.
+ */
+export async function takePin(owner: string, address: string, at: number | null): Promise<void> {
+  await inTurn(async () => {
+    await savePins(owner, (held) => (at === null ? without(held, address) : { ...held, [address]: at }));
+    const row = rows.get(address);
+    if (at === null) await trimPassing();
+    else if (row?.dropped) await saveRow({ ...row, dropped: undefined });
+  });
+  if (at !== null && (!rows.has(address) || lacksAnything(address))) askPeers?.();
 }
 
 /**
@@ -515,7 +606,7 @@ async function saveRow(next: Row, content?: SiteContent): Promise<void> {
 
 async function saveRemoved(address: string, head: SiteHead): Promise<void> {
   // A pin outlives the removal, in case the author puts the site back up.
-  const row: Row = { address, head, heldAt: networkNow(), pinnedAt: rows.get(address)?.pinnedAt };
+  const row: Row = { address, head, heldAt: networkNow() };
   const hadMedia = !!rows.get(address)?.media;
   await write((rowStore, pages) => { rowStore.put(row); pages.delete(address); });
   rows.set(address, row);
@@ -561,7 +652,7 @@ export async function acceptHead(raw: unknown): Promise<{ head: SiteHead; result
 
 /** Whether an author not signed in here may have one more address on this device. */
 function withinShare(head: SiteHead): boolean {
-  if (head.authorId === myId()) return true;
+  if (head.authorId === myId() || pinnedByAnyone.has(siteAddress(head))) return true;
   if (namesOf(head.authorId) >= MAX_NAMES_PER_AUTHOR) return false;
   return !!head.removed || namesOf(head.authorId, true) < MAX_SITES_PER_AUTHOR;
 }
@@ -624,10 +715,12 @@ export function lacksPage(address: string): boolean {
   return !!row && !row.head.removed && (row.copy?.hash !== row.head.hash || cut.has(address));
 }
 
-/** Addresses whose newest page is worth fetching without being asked. */
+/** Addresses whose newest page is worth fetching without being asked. A pin asks, even one from a tab that had yet to hear the page was let go of. */
 export async function wantedPages(): Promise<string[]> {
   await hydrateSites();
-  return [...rows.values()].filter((row) => lacksPage(row.address) && row.dropped !== row.head.hash).map((row) => row.address);
+  return [...rows.values()]
+    .filter((row) => lacksPage(row.address) && (row.dropped !== row.head.hash || pinnedByAnyone.has(row.address)))
+    .map((row) => row.address);
 }
 
 /** Every site whose newest page is not here, those let go of included, with the size of that page. */
@@ -659,6 +752,32 @@ export async function acceptMedia(address: string, hash: string, bytes: Uint8Arr
     changed(address);
     return true;
   });
+}
+
+/** The files the member's drafts name that are not on this device. */
+export async function filesDraftsLack(owner: string): Promise<MediaRef[]> {
+  const named = (await listDrafts(owner)).flatMap((draft) => draft.content.media ?? []);
+  if (named.every(({ hash }) => hasMedia(hash))) return [];
+  await hydrateMedia();
+  return [...new Map(named.filter(({ hash }) => !hasMedia(hash)).map(({ hash, size }) => [hash, { hash, size }])).values()];
+}
+
+/** Keep a file another of the member's devices sent for a draft. False when no draft here lacks it. */
+export async function acceptDraftFile(owner: string, hash: string, bytes: Uint8Array): Promise<boolean> {
+  if ((await hashBytes(bytes)) !== hash) return false;
+  return inTurn(async () => {
+    if (!(await filesDraftsLack(owner)).some((file) => file.hash === hash && file.size === bytes.length)) return false;
+    await putMedia(bytes);
+    // No site's address: every tab looks again at the files it holds.
+    changed('');
+    return true;
+  });
+}
+
+/** A file one of the member's drafts uses, for another of their devices. */
+export async function draftFile(owner: string, hash: string): Promise<Uint8Array | null> {
+  const used = (await listDrafts(owner)).some(({ content }) => content.media?.some((file) => file.hash === hash));
+  return used ? readMedia(hash) : null;
 }
 
 /** The page held for `hash`, or a file of it, as it travels, or null. */

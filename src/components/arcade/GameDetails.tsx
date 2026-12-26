@@ -116,13 +116,13 @@ export function GameDetails({ address, playNow, onBack }: { address: string; pla
   );
 }
 
-/** Bought here, and out of the arcade before the copy came. Its author's device still gives it. */
+/** Bought, and out of the arcade with no copy on this device. Its author's device still gives it. */
 function Uncollected({ game, me, onBack }: { game: CopiedGame; me: string; onBack: () => void }) {
   const author = game.authorName || game.authorId;
   const { state, wanted, begin, stop } = useCopyLink(game, me);
   const get = () => begin({ want: 'copy' });
   return (
-    <Layout title={game.title} by={author} price="Bought" cover={game.cover} onBack={onBack} blurb={`This game is not in the arcade right now, and your copy hasn't arrived yet. ${author}'s device can still send it to you when it is online.`}>
+    <Layout title={game.title} by={author} price="Bought" cover={game.cover} onBack={onBack} blurb={`This game is not in the arcade right now, and your copy isn't on this device. ${author}'s device can still send it to you when it is online.`}>
       {!state && <Button type="button" onClick={get}>Get your copy</Button>}
       {state && <Progress state={state} author={author} wanted={wanted} paidWay onStop={stop} onAgain={get} />}
     </Layout>
@@ -226,10 +226,13 @@ const OFFER_FRESH_MS = 60_000;
 /** The ways to get a copy. Money moves only once the author's device has said that it is there and sells the game. */
 function Buy({ game, author, link }: { game: CopiedGame; author: string; link: ReturnType<typeof useCopyLink> }) {
   const { state, begin } = link;
-  const [paid, setPaid] = useState(false);
+  const [paidNow, setPaid] = useState(false);
   const [paying, setPaying] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const me = useAuth().user?.id;
+  /** Bought, on this device or another of theirs, also with a code, which the ledger knows nothing of. */
+  const owned = useReceipts(me).some((r) => r.sure && r.game.address === game.address);
+  const paid = paidNow || owned;
   const refused = state?.step === 'stopped' && state.why === 'code';
   useEffect(() => { if (refused && me) void dropReceipt(game.address, me).catch(() => { /* it only offers to ask again */ }); }, [refused, me, game.address]);
   const [typing, setTyping] = useState(false);
@@ -252,6 +255,7 @@ function Buy({ game, author, link }: { game: CopiedGame; author: string; link: R
         // Kept first: a game can leave the arcade between the payment and the copy.
         if (me) await saveReceipt(me, game);
         await payForGame(game, priceSwarm);
+        if (me) await saveReceipt(me, game, true);
         setPaid(true);
         link.fetch();
       } catch (error) {
@@ -281,7 +285,7 @@ function Buy({ game, author, link }: { game: CopiedGame; author: string; link: R
   return (
     <div className="space-y-2">
       {paid ? (
-        <p className="flex flex-wrap items-center gap-2 text-sm">You paid for this game. <Button type="button" size="sm" onClick={() => begin({ want: 'copy' })}>Get your copy</Button></p>
+        <p className="flex flex-wrap items-center gap-2 text-sm">You own this game. <Button type="button" size="sm" onClick={() => begin({ want: 'copy' })}>Get your copy</Button></p>
       ) : (
         <div className="flex flex-wrap gap-2">
           {game.priceSwarm !== undefined && <Button type="button" onClick={() => begin({ want: 'offer' })}>Buy for {game.priceSwarm.toLocaleString()} SWARM</Button>}

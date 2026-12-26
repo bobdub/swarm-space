@@ -4,7 +4,7 @@
  */
 import { PartInbox, sendInParts } from '@/lib/p2p/messageParts';
 import { hashBytes } from '@/lib/sites/siteRecord';
-import { saveCopy } from './arcadeStore';
+import { saveCopy, saveReceipt } from './arcadeStore';
 import { ARCADE_CHANNEL, readToPlayer, TO_PLAYER_MAX_CHARS, type ArcadeMesh, type ToHolder, type ToPlayer } from './arcadeWire';
 import { isForSale, type ArcadeGame, type CopyInfo } from './gameListing';
 
@@ -172,13 +172,15 @@ export class CopyLink {
     if ((await hashBytes(new TextEncoder().encode(html))) !== this.hash) { this.finish({ step: 'stopped', why: 'different' }); return; }
     const { hash } = this;
     const { address, title, authorName } = this.game;
+    const buyer = isForSale(this.game) ? this.me ?? null : null;
     try {
-      await saveCopy({ address, owner: isForSale(this.game) ? this.me ?? null : null, title, authorName, html, hash, at: Date.now() });
+      await saveCopy({ address, owner: buyer, title, authorName, html, hash, at: Date.now() });
     } catch (error) {
       console.warn('[arcade] a game could not be kept', error);
       this.finish({ step: 'stopped', why: 'storage' });
       return;
     }
+    if (buyer) await saveReceipt(buyer, this.game, true).catch((error) => console.warn('[arcade] a receipt could not be kept', error));
     this.finish({ step: 'here' });
   }
 }

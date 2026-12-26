@@ -32,6 +32,7 @@ export function MeetingCallHost(): JSX.Element | null {
     <Suspense fallback={null}>
       {call.kind === 'meeting' ? <RunningCall key={call.roomId} call={call} pathname={pathname} /> : (
         <RoleplayGame
+          key={user.id}
           user={user}
           selfPeerId={call.selfPeerId}
           character={call.character}

@@ -16,12 +16,15 @@ export function useSiteDrafts(owner: string) {
   /** Edited, not yet handed to storage. */
   const unsaved = useRef(new Map<string, SiteDraft>());
   const timer = useRef<ReturnType<typeof setTimeout>>();
+  /** Being deleted here: what storage still says of them is old. */
+  const leaving = useRef(new Set<string>());
   /** One write at a time, so an older copy never lands on a newer one. */
   const work = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     let live = true;
-    listDrafts(owner).then(
+    // In turn with the changes below, so that none of them is undone by an older list.
+    work.current = work.current.then(() => listDrafts(owner)).then(
       (found) => {
         if (!live) return;
         current.current = new Map(found.map((draft) => [draft.id, draft]));
@@ -58,16 +61,23 @@ export function useSiteDrafts(owner: string) {
     return work.current;
   }, [owner]);
 
-  // A bot's edit or a version put back, made in storage: show it, unless the author has typed since.
-  // What they typed then wins, and the other version stays in the page's history.
+  // A bot's edit, a version put back or a change from another device, made in storage: show it, unless the
+  // author has typed since. What they typed then wins, and the other version stays in the page's history.
   useEffect(() => {
     const stops = [registerEditor(flush), onSiteWork((change) => {
       if (change.kind !== 'draft' || change.owner !== owner) return;
-      getDraft(owner, change.id).then((draft) => {
-        if (!draft || !current.current.has(draft.id) || unsaved.current.has(draft.id)) return;
-        current.current.set(draft.id, draft);
-        setDrafts((list) => (list ?? []).map((d) => (d.id === draft.id ? draft : d)));
-      }, (error) => console.warn('[Sites] a changed draft could not be read', error));
+      const { id } = change;
+      // After the writes under way, or an older copy would be shown.
+      work.current = work.current.then(() => getDraft(owner, id)).then((draft) => {
+        if (unsaved.current.has(id) || leaving.current.has(id)) return;
+        if (draft) current.current.set(id, draft);
+        else current.current.delete(id);
+        setDrafts((list) => {
+          const known = list ?? [];
+          if (!draft) return known.filter((d) => d.id !== id);
+          return known.some((d) => d.id === id) ? known.map((d) => (d.id === id ? draft : d)) : [draft, ...known];
+        });
+      }).catch((error) => console.warn('[Sites] a changed draft could not be read', error));
     })];
     return () => { for (const stop of stops) stop(); };
   }, [flush, owner]);
@@ -101,11 +111,12 @@ export function useSiteDrafts(owner: string) {
   const remove = useCallback((id: string) => {
     current.current.delete(id);
     unsaved.current.delete(id);
+    leaving.current.add(id);
     setDrafts((list) => (list ?? []).filter((d) => d.id !== id));
     work.current = work.current.then(() => deleteDraft(owner, id)).catch((error) => {
       console.warn('[Sites] draft could not be deleted', error);
       setStatus('failed');
-    });
+    }).then(() => { leaving.current.delete(id); });
   }, [owner]);
 
   return { drafts, loadFailed, status, update, remove };

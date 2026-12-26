@@ -81,12 +81,12 @@ const publish = async (d: Awaited<ReturnType<typeof device>>, address: string, c
 };
 
 /** Devices of one name are then tabs of one browser. */
-function connectTabs() {
+function connectTabs(lost: (data: unknown) => boolean = () => false) {
   const tabs = new Set<{ onmessage: ((event: { data: unknown }) => void) | null; name: string }>();
   vi.stubGlobal('BroadcastChannel', class {
     onmessage: ((event: { data: unknown }) => void) | null = null;
     constructor(readonly name: string) { tabs.add(this); }
-    postMessage(data: unknown) { for (const tab of tabs) if (tab !== this && tab.name === this.name) setTimeout(() => tab.onmessage?.({ data }), 0); }
+    postMessage(data: unknown) { if (lost(data)) return; for (const tab of tabs) if (tab !== this && tab.name === this.name) setTimeout(() => tab.onmessage?.({ data }), 0); }
     close() { tabs.delete(this); }
   });
 }
@@ -419,6 +419,57 @@ describe('signed sites on the mesh', () => {
     expect(await bob.listPinned()).toEqual([]);
   });
 
+  it('keep a site pinned on the member\'s other device from the moment it comes in, for that account only', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const bob = await member('bob');
+    const phone = await device(net, 'phone', bob);
+    phone.storeLimits.passingBytes = 300;
+    const text = 'x'.repeat(200);
+    const { address } = await publish(alice, 'pinned', page('Pinned', text));
+    await phone.takePin(bob.id, address, Date.now());
+    expect(await phone.listPinned()).toEqual([]);
+    net.link('alice', 'phone');
+    await settled(async () => (await phone.listPinned()).length === 1);
+    for (const name of ['one', 'two']) {
+      await publish(alice, name, page(name, text));
+      await settled(() => phone.getSite(name));
+    }
+    await settled(() => phone.getSite(address));
+    // Still there after a reload, and another account in this browser has pins of its own.
+    const later = await device(new Net(), 'phone', bob);
+    expect(later.isPinned(address)).toBe(true);
+    later.session.user = await member('ann');
+    expect([later.isPinned(address), await later.pinsOf(later.session.user.id)]).toEqual([false, null]);
+  });
+
+  it('give pins from before they belonged to an account to the one who signs in, once', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const shared = await device(net, 'shared', null);
+    net.link('alice', 'shared');
+    const { address } = await publish(alice, 'garden', page('Garden'));
+    await settled(() => shared.getSite(address));
+    const db = await new Promise<IDBDatabase>((resolve) => { const req = indexedDB.open('swarm-sites:shared', 1); req.onsuccess = () => resolve(req.result); });
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction('rows', 'readwrite');
+      const rows = tx.objectStore('rows');
+      const req = rows.get(address);
+      req.onsuccess = () => { rows.put({ ...req.result, pinnedAt: 5 }); };
+      tx.oncomplete = () => resolve();
+    });
+    db.close();
+    const [bob, ann] = [await member('bob'), await member('ann')];
+    const later = await device(new Net(), 'shared', null);
+    expect(later.isPinned(address)).toBe(true);
+    later.session.user = bob;
+    expect(await later.pinsOf(bob.id)).toEqual({ [address]: 5 });
+    later.session.user = ann;
+    expect([later.isPinned(address), await later.pinsOf(ann.id)]).toEqual([false, null]);
+    later.session.user = null;
+    expect(later.isPinned(address)).toBe(false);
+  });
+
   it('fetch a page that had been let go of as soon as it is pinned', async () => {
     const net = new Net();
     const alice = await device(net, 'alice', await member('alice'));
@@ -490,6 +541,22 @@ describe('signed sites on the mesh', () => {
     expect(await connected.getSite(address)).toBeNull();
     await other.pinSite(address);
     await settled(() => other.getSite(address));
+  });
+
+  it('come when pinned in a tab that has yet to hear the page was let go of', async () => {
+    connectTabs((data) => data !== 'pins');
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const connected = await device(net, 'bob', null);
+    net.link('alice', 'bob');
+    const { address } = await publish(alice, 'garden', page('Garden'));
+    await settled(() => connected.getSite(address));
+    const other = await device(new Net(), 'bob', null);
+    connected.storeLimits.passingBytes = 10;
+    await publish(alice, 'meadow', page('Meadow'));
+    await settled(async () => !(await connected.getSite(address)));
+    await other.pinSite(address);
+    await settled(() => connected.getSite(address));
   });
 
   it('lift a block on an author who then publishes from this very device', async () => {

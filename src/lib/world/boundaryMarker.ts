@@ -17,6 +17,7 @@
  * the block under the pointer) and the HUD (which offers the same hold
  * on a button for the block in front of the player).
  */
+import { accountDeviceId } from '@/lib/account/deviceId';
 import { burnSwarm, getSwarmBalance } from '@/lib/blockchain/token';
 import { sampleSurfaceClass } from '@/lib/brain/surfaceClass';
 import type { Vec3 } from '@/lib/brain/earth';
@@ -201,11 +202,11 @@ export async function claimBlockWithMarker(
   return { ok: true, claim: kept[0] };
 }
 
-// ── Deeds: blocks this device's owner has paid for ──────────────────────
+// ── Deeds: blocks this owner has paid for ──────────────────────
 
 /**
  * A deed is a paid-for block that this owner must end up holding
- * somewhere. Claims can be displaced: an owner who was offline (or whose
+ * somewhere. The owner's devices share them (`account/recordKinds.ts`). Claims can be displaced: an owner who was offline (or whose
  * old walk-claimed plot only now syncs) may hold an earlier claim on the
  * same block, and the earliest claim wins on every peer. When that
  * happens the loser's device moves the deed to the nearest free,
@@ -223,6 +224,8 @@ export interface LandDeed {
   legacyPlotId?: string;
   /** Times this deed has been moved. */
   moves?: number;
+  /** The device that claimed or moved it last. Only that one moves it again. */
+  device?: string;
   /** Bought from another player: the signature of the payment (`landSales.ts`). */
   payment?: string;
 }
@@ -265,6 +268,36 @@ function updateDeed(ownerId: string, deed: LandDeed): void {
   saveDeeds(ownerId, deeds);
 }
 
+const deedOf = (ownerId: string, id: string) => loadDeeds(ownerId).find((d) => d.id === id);
+
+/** A deed changed on another of the owner's devices. */
+export const DEEDS_EVENT = 'land-deeds-updated';
+
+/** This owner's deeds, for their other devices; null when none were ever stored here, or they can't be read. */
+export function deedsToShare(ownerId: string): LandDeed[] | null {
+  try { if (!Array.isArray(JSON.parse(globalThis.localStorage?.getItem(deedsKey(ownerId)) ?? 'null'))) return null; } catch { return null; }
+  const deeds = loadDeeds(ownerId);
+  if (deeds.some((d) => !d.device)) {
+    for (const d of deeds) d.device ??= accountDeviceId();
+    saveDeeds(ownerId, deeds);
+  }
+  return deeds;
+}
+
+/** The deed as two devices have it: where it was moved to last. Moved on both, the earlier claim stands. */
+export function joinDeeds(a: LandDeed, b: LandDeed): LandDeed {
+  const [am, bm] = [a.moves ?? 0, b.moves ?? 0];
+  if (am !== bm) return am > bm ? a : b;
+  return a.claimedAt < b.claimedAt || (a.claimedAt === b.claimedAt && (a.cx < b.cx || (a.cx === b.cx && a.cz <= b.cz))) ? a : b;
+}
+
+/** Take over a deed from another of the owner's devices; null when it is no longer theirs. */
+export function takeDeed(ownerId: string, id: string, deed: LandDeed | null): void {
+  if (!deed) { dropDeed(ownerId, id); return; }
+  const here = deedOf(ownerId, id);
+  updateDeed(ownerId, here ? joinDeeds(deed, here) : deed);
+}
+
 function dropDeed(ownerId: string, id: string): void {
   saveDeeds(ownerId, loadDeeds(ownerId).filter((d) => d.id !== id));
 }
@@ -272,7 +305,7 @@ function dropDeed(ownerId: string, id: string): void {
 function addDeeds(ownerId: string, add: LandDeed[]): void {
   const deeds = loadDeeds(ownerId);
   const ids = new Set(deeds.map((d) => d.id));
-  for (const d of add) if (!ids.has(d.id)) { deeds.push(d); ids.add(d.id); }
+  for (const d of add) if (!ids.has(d.id)) { deeds.push({ ...d, device: accountDeviceId() }); ids.add(d.id); }
   saveDeeds(ownerId, deeds);
 }
 
@@ -311,7 +344,9 @@ let reconciling = false;
  * Make sure every deed is held. For each deed not held by its owner:
  *   1. claim its own block again with its claim time (wins if no earlier
  *      claim exists there and it is not water), else
- *   2. move it to the nearest free land block and claim that, now.
+ *   2. move it to the nearest free land block and claim that, now. Only
+ *      the device that claimed or moved it last does this: a claim can't be
+ *      taken back, so two devices apart would end up with two blocks for one.
  * Land the owner paved is everyone's (`landRoads.ts`), so its deed goes.
  * Land the owner sold is no longer theirs to keep, so its deed goes. Land
  * they bought is moved only once their payment is in a block and the land
@@ -327,9 +362,15 @@ export async function reconcileDeeds(
   reconciling = true;
   try {
     const isWater = deps.isWater ?? isWaterBlock;
-    const deeds = loadDeeds(ownerId);
     const taken = new Set<string>();
-    for (const deed of deeds) {
+    for (const { id } of loadDeeds(ownerId)) {
+      // Read again each time: another device's news may have come in meanwhile.
+      const deed = deedOf(ownerId, id);
+      if (!deed) continue;
+      const unchanged = () => {
+        const now = deedOf(ownerId, id);
+        return now?.cx === deed.cx && now.cz === deed.cz && now.claimedAt === deed.claimedAt;
+      };
       // Paved, on this device or another of theirs: given away, so nothing keeps or replaces it.
       const title = deed.payment ? saleTitle({ signature: deed.payment }) : landTitle(deed);
       if (roadLaidAt(deed.cx, deed.cz, ownerId, title) !== null) {
@@ -352,15 +393,18 @@ export async function reconcileDeeds(
           cx: deed.cx, cz: deed.cz, claimedAt: deed.claimedAt, priceSwarm: deed.priceSwarm,
         }]);
         if (!signed) return out; // key locked
+        if (!unchanged()) continue;
         recordLocalLandClaims(signed, deps.now());
         if (heldBy(deed.cx, deed.cz, ownerId)) { out.restored += 1; continue; }
       }
       // 2. Displaced (or water): the next free land block.
+      if (deed.device && deed.device !== accountDeviceId()) continue;
       const spot = nearestFreeLandBlock(deed.cx, deed.cz, isWater, taken);
       if (!spot) continue;
       const at = deps.now();
       const signed = await signAs(deps, ownerId, [{ cx: spot.cx, cz: spot.cz, claimedAt: at, priceSwarm: deed.priceSwarm }]);
       if (!signed) return out;
+      if (!unchanged()) continue;
       recordLocalLandClaims(signed, at);
       if (heldBy(spot.cx, spot.cz, ownerId)) {
         deed.cx = spot.cx;
@@ -368,6 +412,7 @@ export async function reconcileDeeds(
         deed.claimedAt = at;
         delete deed.payment;
         deed.moves = (deed.moves ?? 0) + 1;
+        deed.device = accountDeviceId();
         // Persist each move at once, so an early exit (locked key) or a
         // purchase made meanwhile can never be overwritten or replayed.
         updateDeed(ownerId, deed);

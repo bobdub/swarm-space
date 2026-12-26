@@ -29,7 +29,9 @@
  * on the volcano, on polar ice, where The Raven stands or in the village,
  * which has its own meadow.
  */
+import { networkNow } from '@/lib/time/networkClock';
 import { EARTH_RADIUS, SHARED_VILLAGE_ISLAND_ANCHOR, getEarthLocalSiteFrame, registerLocalSiteFrame, type Vec3 } from '../earth';
+import { WILD_REGROW_MS, wildTaken } from './wildTaken';
 import { groundElevationAt } from '../groundHeight';
 import { BEACH_TOP_M } from '../beach';
 import { getVolcanoOrgan, SHARED_VOLCANO_ANCHOR_ID } from '../volcanoOrgan';
@@ -62,12 +64,7 @@ const MAX_GROUND_M = 60;
 const MAX_RISE_M = 1.2;
 /** A felled wild tree grows back after this long (the event's lifetime). */
 export const WILD_TREE_REGROW_MS = HEN_EVENT_TTL_MS;
-/** Gathered grass and flowers, and broken boulders, grow back after this long. */
-export const WILD_REGROW_MS: Record<'grass' | 'flower' | 'stone', number> = {
-  grass: 15 * 60_000,
-  flower: 20 * 60_000,
-  stone: 45 * 60_000,
-};
+export { WILD_REGROW_MS };
 
 export type WildKind = 'tree' | 'grass' | 'flower' | 'stone';
 export type WildCharacter = 'forest' | 'grove' | 'meadow' | 'rocky';
@@ -338,13 +335,9 @@ function growBlooms(
 // ── Streaming the patches round the viewer into the block engine ─────
 
 const BIOME_TAG = 'nature.biome.v1';
-const TAKEN_KEY = 'brain.wildTaken.v1';
-const TAKEN_CAP = 4000;
 
 /** Patches currently placed, by index → body ids placed for it. */
 const loaded = new Map<number, Set<string>>();
-/** Body id → when this player took it (gathered or broke it). */
-let taken: Map<string, number> | null = null;
 /** Earth-local unit normal a piece stands on. */
 export function wildPieceNormal(p: WildPatch, piece: Pick<WildPiece, 'x' | 'z'>): Vec3 {
   const at = (k: 0 | 1 | 2) => p.normal[k] * EARTH_RADIUS + p.right[k] * piece.x + p.forward[k] * piece.z;
@@ -355,44 +348,16 @@ export function wildPieceNormal(p: WildPatch, piece: Pick<WildPiece, 'x' | 'z'>)
 let selfRemoving = false;
 let unsubEngine: (() => void) | null = null;
 
-function loadTaken(): Map<string, number> {
-  if (taken) return taken;
-  taken = new Map();
-  try {
-    const raw = globalThis.localStorage?.getItem(TAKEN_KEY);
-    const parsed = raw ? (JSON.parse(raw) as Record<string, number>) : {};
-    for (const [k, v] of Object.entries(parsed)) {
-      if (typeof k === 'string' && Number.isFinite(v)) taken.set(k, v);
-    }
-  } catch { /* storage unavailable */ }
-  return taken;
-}
-
-function saveTaken(now: number): void {
-  const t = loadTaken();
-  for (const [k, at] of t) {
-    if (now - at > WILD_REGROW_MS.stone || at > now + 60_000) t.delete(k);
-  }
-  if (t.size > TAKEN_CAP) {
-    const oldest = [...t.entries()].sort((a, b) => a[1] - b[1]).slice(0, t.size - TAKEN_CAP);
-    for (const [k] of oldest) t.delete(k);
-  }
-  try {
-    globalThis.localStorage?.setItem(TAKEN_KEY, JSON.stringify(Object.fromEntries(t)));
-  } catch { /* storage unavailable */ }
-}
-
 /** True while a piece this player gathered or broke has not grown back. */
-export function isWildPieceTaken(bodyId: string, kind: WildKind, now = Date.now()): boolean {
+export function isWildPieceTaken(bodyId: string, kind: WildKind, now = networkNow()): boolean {
   if (kind === 'tree') return false;
-  const at = loadTaken().get(bodyId);
+  const at = wildTaken.now()[bodyId];
   return at !== undefined && now - at < WILD_REGROW_MS[kind];
 }
 
 /** Record that this player took a wild piece (gathered or broke it). */
-export function markWildPieceTaken(bodyId: string, at = Date.now()): void {
-  loadTaken().set(bodyId, at);
-  saveTaken(at);
+export function markWildPieceTaken(bodyId: string, at = networkNow()): void {
+  wildTaken.add({ [bodyId]: at });
 }
 
 function watchHarvests(): void {
@@ -433,7 +398,7 @@ function pieceState(bodyId: string, kind: WildKind, fells: Map<string, number>, 
     if (f === undefined) return 'show';
     return now < f + TOPPLE_MS + STUMP_FADE_MS ? 'falling' : 'gone';
   }
-  return isWildPieceTaken(bodyId, kind, now) ? 'gone' : 'show';
+  return isWildPieceTaken(bodyId, kind) ? 'gone' : 'show';
 }
 
 /**
@@ -543,7 +508,7 @@ export function loadedWildPatchCount(): number {
 export function _resetWildLandForTest(): void {
   clearWildLand();
   patchCache.clear();
-  taken = null;
+  wildTaken.forget();
   guards = null;
   unsubEngine?.();
   unsubEngine = null;

@@ -1,6 +1,6 @@
 /**
  * Working evolved life: which lineages may be touched, which tool takes what
- * from which kin, and that only this device's own memory ever changes.
+ * from which kin, and that only this player's own memory ever changes.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -21,9 +21,9 @@ vi.mock('@/lib/world/playerHarvest', () => ({ recordPlayerHarvest: harvest }));
 const nest = vi.hoisted(() => vi.fn(() => false));
 vi.mock('@/lib/world/henHunting', () => ({ tryCatchNearbyHen: () => false, tryTakeNestEgg: nest }));
 
-import { EARTH_RADIUS, getEarthPose, quatRotate, type Vec3 } from '@/lib/brain/earth';
+import { EARTH_RADIUS, getEarthPose, quatRotate, setEarthPoseTime, type Vec3 } from '@/lib/brain/earth';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
-import { LAND_SPECIES_MIN_EPOCHS, SPECIES_MIN_EPOCHS } from '@/lib/brain/evolution/constants';
+import { EPOCH_SECONDS, LAND_SPECIES_MIN_EPOCHS, LIFE_GENESIS_S, SPECIES_MIN_EPOCHS } from '@/lib/brain/evolution/constants';
 import { defaultEnv, type NurseryEnv } from '@/lib/brain/evolution/environment';
 import { bodyKin, isSettled, settledKin, type KinKey } from '@/lib/brain/evolution/kin';
 import { LANDMARKS, classify } from '@/lib/brain/evolution/landmarks';
@@ -87,7 +87,10 @@ function standAt(n: Vec3, height = groundElevationAt(n)): void {
 }
 const swing = (tool: string) => applyToolToTarget(tool, null, 'me');
 
+const clockAt = (epoch: number) => setEarthPoseTime(LIFE_GENESIS_S + (epoch + 0.5) * EPOCH_SECONDS);
 beforeEach(() => {
+  // The epochs played here are the next to it.
+  clockAt(EPOCH + 1);
   _resetEvolvedHarvestForTest();
   _resetSpeciesNamesForTest();
   Object.values(toastFns).forEach((f) => f.mockClear());
@@ -322,7 +325,7 @@ describe('dragon-kin', () => {
   });
 });
 
-describe('only this device remembers', () => {
+describe('only this player remembers', () => {
   it('leaves the colony and its lineages exactly as they were, and tells no peer', async () => {
     const { life } = place('chicken');
     const before = JSON.stringify([life.checkpoint, life.colony.count, [...life.colony.cells.id], [...life.colony.cells.genome]]);
@@ -334,6 +337,8 @@ describe('only this device remembers', () => {
   });
 
   it('survives a reload within the epoch, and follows a body through its divisions', async () => {
+    clockAt(EPOCH);
+    standAt(HOME);
     const { life } = place('chicken');
     await swing(KNIFE);
     const id = life.colony.cells.id[0];

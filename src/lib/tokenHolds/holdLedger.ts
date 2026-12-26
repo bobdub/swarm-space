@@ -51,6 +51,9 @@ function moves(ledger: LedgerView, address: string): { in: Moved[]; out: Moved[]
   return all;
 }
 
+/** Every signed transfer to this address, mined ones first. */
+export const receivedBy = (ledger: LedgerView, address: string): SwarmTransaction[] => moves(ledger, address).in.map(({ tx }) => tx);
+
 // ── Bounties and airdrops ───────────────────────────────────────────────
 
 export interface CampaignView<C extends AnyCampaign = AnyCampaign> {

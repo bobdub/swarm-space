@@ -1,5 +1,6 @@
 import { getAll } from "./store";
 import type { Post } from "@/types";
+import { AccountValue } from "./account/accountValue";
 import { getCurrentUser, type UserMeta } from "./auth";
 import { getBlockedUserIds } from "./connections";
 import { getHiddenPostIds } from "./hiddenPosts";
@@ -24,30 +25,31 @@ export const FEED_FILTER_STORAGE_KEY = "home.feed.filter";
  * naturally; ON shows only posts authored or signed by the local identity
  * (see `isOwnPost`), with no exceptions (walled peer posts included).
  *
+ * Kept per account and the same on a member's own devices (`account/recordKinds.ts`).
  * Stored under its own key: the old `feed.showNetworkContent` defaulted to
  * hiding network content, so it is deliberately not read any more.
  */
 const MY_CONTENT_ONLY_KEY = "feed.myContentOnly";
 
+const myContentOnly = new AccountValue<boolean>({ key: MY_CONTENT_ONLY_KEY, parse: (raw) => raw === true });
+// Switched here, on the member's other device, or somebody else signed in: feeds show themselves again.
+myContentOnly.subscribe(() => {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent("network-content-toggle"));
+});
+
 export function getMyContentOnly(): boolean {
-  try {
-    return localStorage.getItem(MY_CONTENT_ONLY_KEY) === "true";
-  } catch {
-    return false;
-  }
+  return myContentOnly.get();
 }
 
 export function setMyContentOnly(only: boolean): void {
-  try {
-    localStorage.setItem(MY_CONTENT_ONLY_KEY, String(only));
-  } catch {
-    console.warn("[feed] Failed to persist My Content Only");
-  }
-  // Notify feeds to re-render
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("network-content-toggle"));
-  }
+  myContentOnly.set(only);
 }
+
+/** How this account has the switch; null when it was never touched here. */
+export const myContentOnlyOf = (userId: string): boolean | null => myContentOnly.of(userId);
+
+/** Set the switch as another of the account's devices has it. */
+export const takeMyContentOnly = (userId: string, only: boolean): void => myContentOnly.put(userId, only);
 
 /** Whether peers' synced posts show — the inverse of "My Content Only". */
 export function getShowNetworkContent(): boolean {
@@ -168,8 +170,8 @@ export async function fetchHomeFeed(
     ]);
   }
 
-  const myContentOnly = getMyContentOnly();
-  const identity = myContentOnly || filter === "local"
+  const mineOnly = getMyContentOnly();
+  const identity = mineOnly || filter === "local"
     ? await (deps.resolveIdentity ?? resolveLocalIdentity)(user).catch(() => ({ userId: userId ?? null }))
     : null;
 
@@ -186,7 +188,7 @@ export async function fetchHomeFeed(
     // "My Content Only": strictly the local identity's own posts. Walled
     // network posts get no exception here — that loophole kept peers' paid
     // posts in a feed the user had switched to their own content only.
-    return isPostVisibleForContentFilter(post, identity, myContentOnly);
+    return isPostVisibleForContentFilter(post, identity, mineOnly);
   });
 
   const membershipFilteredPosts = await filterPostsByProjectMembership(visiblePosts, userId ?? null);

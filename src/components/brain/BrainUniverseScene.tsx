@@ -27,6 +27,7 @@ import { WorldDropsLayer } from '@/components/brain/world/WorldDropsLayer';
 import {
   getCameraView,
   setCameraView,
+  setCloseUpRoom,
   toggleShoulderView,
   subscribeCameraView,
   THIRD_PERSON_BACK_M,
@@ -121,7 +122,7 @@ import { ClimbOutButton } from '@/components/brain/ClimbOutButton';
 import { sweepUnownedPits } from '@/lib/world/digPit';
 import { HeldToolMesh } from '@/components/world/HeldToolMesh';
 import { BoundaryMarkerLayer } from '@/components/world/BoundaryMarkerLayer';
-import { installLandClaimRules, migrateLegacyPlots, reconcileDeeds } from '@/lib/world/boundaryMarker';
+import { DEEDS_EVENT, installLandClaimRules, migrateLegacyPlots, reconcileDeeds } from '@/lib/world/boundaryMarker';
 import { subscribeLandClaims } from '@/lib/world/landClaimsStore';
 import { WeatherLayer } from '@/components/world/WeatherLayer';
 import {
@@ -142,7 +143,6 @@ import { movedPlacementHandle, placementLocalDir, placementTurn, placementWorldP
 import { ownsPlacement } from '@/lib/world/buildOwnership';
 import { isDev } from '@/lib/world/devRoles';
 import {
-  removeLocalPlacement,
   updateLocalPlacement,
   hydrateWorldPlacements,
   setActiveUniverse,
@@ -155,6 +155,7 @@ import { DropPortalModal } from '@/components/brain/DropPortalModal';
 import { HangPictureBar } from '@/components/world/HangPictureBar';
 import { getPictureInHand, setPictureInHand } from '@/lib/world/pictureHanging';
 import { hangPicture } from '@/lib/world/wallDecorations';
+import { DeleteBuildingDialog } from '@/components/world/DeleteBuildingDialog';
 import { WallDecorateComposer } from '@/components/world/WallDecorateComposer';
 import { getCurrentUser } from '@/lib/auth';
 import {
@@ -204,7 +205,7 @@ import {
 import { getLiveSiteFrame } from '@/lib/brain/earth';
 import { earthLocalToWorld, quatRotate } from '@/lib/brain/earth';
 import { worldPosToLocalNormal } from '@/lib/brain/earth';
-import { deckCameraReach } from '@/lib/brain/sea/deckSupport';
+import { deckCameraReach, deckCloseUp } from '@/lib/brain/sea/deckSupport';
 import { feetRadiusBelowAt, supportElevationAt } from '@/lib/brain/groundHeight';
 import { RemoteAvatarBody } from '@/components/brain/RemoteAvatarBody';
 
@@ -215,6 +216,7 @@ const apartmentTrackerState = { apartmentRadius: 0, feetRadius: 0 };
 import {
   loadHubPrefs,
   saveHubPrefs,
+  subscribeAccountHubPrefs,
   getAvatarMassFromId,
   subscribeAvatarChange,
 } from '@/lib/virtualHub/avatars';
@@ -222,6 +224,8 @@ import { BrainEntryModal } from '@/components/brain/BrainEntryModal';
 import { AvatarShaderWarmup } from '@/components/brain/AvatarShaderWarmup';
 import { isGuestUser, brainDisplayName } from '@/lib/preview/guestAccess';
 import { useBrainVoice } from '@/hooks/useBrainVoice';
+import { liveMirror, type LivePose } from '@/lib/account/liveMirror';
+import { followBody } from '@/lib/brain/followBody';
 import { encodeSelfPosition, localDistance, resolvePeerWorldPosition } from '@/lib/brain/peerPosition';
 import { isBrainEntryComplete, setBrainMic, useBrainMicChoice } from '@/lib/brain/brainMicChoice';
 import { useNetworkChatPeers } from '@/hooks/useNetworkChatPeers';
@@ -293,6 +297,13 @@ const RUN_COOLDOWN_MS = 6000;
 // ceiling. See `walkCap` in uqrcPhysics.ts where the cap widens by the
 // same intent magnitude.
 const RUN_MULTIPLIER = 2.0;
+
+/** How often a leading device tells the member's others where it stands. */
+const LIVE_POSE_MS = 80;
+const poseMoved = (a: LivePose, b: LivePose): boolean => a.room !== b.room || a.view !== b.view
+  || a.footing?.id !== b.footing?.id || a.move[0] !== b.move[0] || a.move[1] !== b.move[1]
+  || Math.abs(a.yaw - b.yaw) > 0.002 || Math.abs(a.pitch - b.pitch) > 0.002
+  || localDistance(a.footing?.now ?? a.local, b.footing?.now ?? b.local) > 0.02;
 
 /** What one presence says about a remote peer's avatar. */
 interface RemotePeerPose {
@@ -419,7 +430,7 @@ function spawnNearSharedVillage(
  * applies to the local body. No direct camera translation — the camera
  * follows the body whose position is integrated from field gradients.
  */
-function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: string }) {
+function PhysicsCameraRig({ selfId, fallbackId, room }: { selfId: string; fallbackId: string; room: string }) {
   // Builder "Top view" boom, in metres. The height adapts to the land the
   // player owns so a whole holding fits in frame.
   const TOP_VIEW_UP_MIN_M = 14;
@@ -464,6 +475,8 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
   const wasPiloting = useRef(false);
   /** The view to go back to when the pilot lets go. */
   const viewBefore = useRef(getCameraView());
+  /** In a house, or not yet far enough out of one for the camera behind you. */
+  const closeUp = useRef(false);
   /** Until the pilot looks about, the view tips to keep the horizon in sight. */
   const pilotLooked = useRef(false);
   const pitchTarget = useRef(0);
@@ -522,10 +535,56 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
     };
   }, []);
 
+  // The member's other devices: the one touched last leads, and this body goes where theirs goes.
+  const walk = useRef<[number, number]>([0, 0]);
+  const saidPose = useRef<{ pose: LivePose; at: number } | null>(null);
+  const poseHere = useCallback((): LivePose | null => {
+    const body = physics.getBody(selfId);
+    if (!body?.local) return null;
+    return {
+      room, local: [...body.local],
+      ...(body.footing ? { footing: { id: body.footing.id, now: [...body.footing.now] } } : {}),
+      yaw: yawRef.current, pitch: pitchRef.current, view: getCameraView(), move: walk.current,
+    };
+  }, [physics, room, selfId]);
+  useEffect(() => {
+    if (!selfId) return;
+    let leave: (() => void) | null = null;
+    let carried = false;
+    const off = physics.subscribe(() => {
+      const body = physics.getBody(selfId);
+      if (!body) return;
+      leave ??= liveMirror.enter(room, poseHere);
+      const pose = liveMirror.following(room);
+      if (pose) followBody(body, pose, getEarthPose());
+      if (carried !== !!pose) {
+        carried = !!pose;
+        body.kinematic = carried;
+        physics.resetAirborne(selfId);
+      }
+    });
+    return () => {
+      off();
+      leave?.();
+      const body = physics.getBody(selfId);
+      if (body && carried) body.kinematic = false;
+    };
+  }, [physics, poseHere, room, selfId]);
+
   // Leaving the Brain while flying: the view is one for the whole app.
   useEffect(() => () => { if (wasPiloting.current) setCameraView(viewBefore.current); }, []);
+  useEffect(() => () => setCloseUpRoom(false), []);
 
   useFrame((_, dt) => {
+    // 0. Look where the leading device looks.
+    const led = liveMirror.following(room);
+    if (led) {
+      setCameraView(led.view);
+      const share = 1 - Math.exp(-14 * Math.min(dt, 0.25));
+      yawRef.current += Math.atan2(Math.sin(led.yaw - yawRef.current), Math.cos(led.yaw - yawRef.current)) * share;
+      pitchRef.current += (led.pitch - pitchRef.current) * share;
+      pitchGliding.current = false;
+    }
     // 1. Drain drag deltas into persistent yaw/pitch state.
     const topView = getBuilderTopView();
     if (topView !== prevTopView.current) {
@@ -722,15 +781,27 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
       + THIRD_PERSON_UP_M * thirdAmt
       + seatLift.current;
     let boomX = 0, boomY = 0, boomZ = 0;
+    const viewFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    // Strip the radial component so the boom pulls back along the ground.
+    const vdot = viewFwd.x * upN[0] + viewFwd.y * upN[1] + viewFwd.z * upN[2];
+    let bx = viewFwd.x - upN[0] * vdot;
+    let by = viewFwd.y - upN[1] * vdot;
+    let bz = viewFwd.z - upN[2] * vdot;
+    const bn = Math.hypot(bx, by, bz) || 1;
+    bx /= bn; by /= bn; bz /= bn;
+    // In a house you see through your own eyes; the next frame draws it.
+    try {
+      const at = source as [number, number, number];
+      const back: [number, number, number] = [-bx * THIRD_PERSON_BACK_M, -by * THIRD_PERSON_BACK_M, -bz * THIRD_PERSON_BACK_M];
+      closeUp.current = footing ? footingView.closeUp(footing, at, back, closeUp.current, pose) : deckCloseUp(
+        worldPosToLocalNormal(at, pose),
+        worldPosToLocalNormal([at[0] + back[0], at[1] + back[1], at[2] + back[2]], pose),
+        radialLen - BODY_SHELL_RADIUS - FOOT_CUSHION,
+        closeUp.current,
+      );
+      setCloseUpRoom(closeUp.current);
+    } catch { /* no room data: keep the chosen view */ }
     if (needsBoomClearance(boomAmt, specAmt, thirdAmt)) {
-      const viewFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-      // Strip the radial component so the boom pulls back along the ground.
-      const vdot = viewFwd.x * upN[0] + viewFwd.y * upN[1] + viewFwd.z * upN[2];
-      let bx = viewFwd.x - upN[0] * vdot;
-      let by = viewFwd.y - upN[1] * vdot;
-      let bz = viewFwd.z - upN[2] * vdot;
-      const bn = Math.hypot(bx, by, bz) || 1;
-      bx /= bn; by /= bn; bz /= bn;
       const back =
         TOP_VIEW_BACK_M * boomAmt
         + SPECTATOR_BACK_M * specAmt
@@ -828,12 +899,23 @@ function PhysicsCameraRig({ selfId, fallbackId }: { selfId: string; fallbackId: 
     //   - physics rotates fwd/right by `intent.yaw` exactly once.
     // Pre-rotating the basis here AND letting physics rotate again was the
     // double-yaw bug that flipped controls after spinning past 90°.
+    // Following, the legs go as the leader's do.
+    if (led) [fwd, right] = led.move;
+    walk.current = [fwd, right];
     physics.setIntent(selfId, {
       fwd,
       right,
       yaw: yawRef.current,
       basis: { up: upN, forward: fwdN, right: rightN },
     });
+    if (liveMirror.isLeading() && liveMirror.hasOthers()) {
+      const said = saidPose.current;
+      const pose = now - (said?.at ?? -Infinity) >= LIVE_POSE_MS ? poseHere() : null;
+      if (pose && (!said || poseMoved(said.pose, pose))) {
+        saidPose.current = { pose, at: now };
+        liveMirror.sendPose(pose);
+      }
+    }
   }, -1); // Read the shared frame before avatar render callbacks.
 
   return null;
@@ -1131,6 +1213,8 @@ function RemoteAvatarLayer({ peers }: { peers: { peerId: string; username: strin
   return (
     <>
       {peers.map((p) => {
+        // Your own other device stands where you do: one of you is enough.
+        if (liveMirror.isMine(p.peerId)) return null;
         const id = `peer-${p.peerId}`;
         const body = physics.getBody(id);
         // Seat lock wins over the broadcast body: if the shared table
@@ -1468,12 +1552,15 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     const run = () => { void migrateLegacyPlots(selfId).catch(() => 0).then(reconcile); };
     run();
     window.addEventListener('user-login', run);
-    const off = subscribeLandClaims(() => {
+    const soon = () => {
       if (timer) clearTimeout(timer);
       timer = setTimeout(reconcile, 1500);
-    });
+    };
+    const off = subscribeLandClaims(soon);
+    window.addEventListener(DEEDS_EVENT, soon);
     return () => {
       window.removeEventListener('user-login', run);
+      window.removeEventListener(DEEDS_EVENT, soon);
       off();
       if (timer) clearTimeout(timer);
     };
@@ -1518,6 +1605,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     moveInput,
     lookInput,
     onRunPress: () => { tryStartRun(performance.now()); forceRunRender((n) => (n + 1) & 0xfff); },
+    // Taken up here, this device leads its member's others, as it does by a key or a touch.
+    onTouch: () => liveMirror.touched(),
   });
   const [voiceEnabled, setVoiceEnabled] = useState<boolean>(() => {
     try { return loadHubPrefs().infinityVoice !== false; } catch { return true; }
@@ -1547,6 +1636,20 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     infinityReplyEpochRef.current++;
     cancelInfinity();
   }, [user?.id]);
+  // Changed on the member's other device: this scene follows.
+  useEffect(() => subscribeAccountHubPrefs(() => {
+    if (isGuestUser(user)) return;
+    const prefs = loadHubPrefs();
+    const voice = prefs.infinityVoice !== false;
+    const mode = resolveInfinityChatMode(prefs.infinityChatMode);
+    if (voice === voiceEnabledRef.current && mode === infinityChatModeRef.current) return;
+    if (mode === 'off' && infinityChatModeRef.current !== 'off') infinityReplyEpochRef.current += 1;
+    if (!canInfinitySpeak(mode, voice)) cancelInfinity();
+    voiceEnabledRef.current = voice;
+    setVoiceEnabled(voice);
+    infinityChatModeRef.current = mode;
+    setInfinityChatMode(mode);
+  }), [user]);
   const roomConsent = useMemo(() => new InfinityRoomConsent<BrainChatLine>(), [roomId]);
   const [infinitySyncRequested, setInfinitySyncRequested] = useState(false);
   useEffect(() => { setInfinitySyncRequested(false); }, [roomId]);
@@ -2454,17 +2557,21 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
     });
   }, [handleDropPortal]);
 
-  const handleDeleteWorldPlacement = useCallback(async (record: PlacementRecord) => {
+  // Delete asks first; the dialog does the deleting.
+  const [deleteTarget, setDeleteTarget] = useState<PlacementRecord | null>(null);
+  const handleDeleteWorldPlacement = useCallback((record: PlacementRecord) => {
     if (!ownsPlacement(record, selfId)) return;
     const perm = canClearAtWorldPoint(placementWorldPoint(record), selfId);
     if (!perm.ok) {
       toast.error(perm.reason ?? 'You cannot alter buildings here.');
       return;
     }
-    await removeLocalPlacement(record.placementId);
+    setDeleteTarget(record);
+  }, [selfId]);
+  const handleDeletedWorldPlacement = useCallback((record: PlacementRecord) => {
     if (builder.selectedBlockId === record.placementId) builder.selectBlock(null);
     if (editingPlacementRef.current?.placementId === record.placementId) editingPlacementRef.current = null;
-  }, [builder, selfId]);
+  }, [builder]);
 
   const handleEditWorldPlacement = useCallback((record: PlacementRecord) => {
     if (!ownsPlacement(record, selfId)) return;
@@ -2926,7 +3033,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           />
         ))}
 
-        <PhysicsCameraRig selfId={selfId} fallbackId={guestCandidateId} />
+        <PhysicsCameraRig selfId={selfId} fallbackId={guestCandidateId} room={universeKey} />
         {selfId && <PortalCapture selfId={selfId} onPortalEnter={handlePortalEnter} portals={portals} />}
         {selfId && <RemoteAvatarLayer peers={visibleVoicePeers} />}
         <AvatarShaderWarmup />
@@ -3016,6 +3123,15 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
             decoratingPlacementRef.current = null;
             setDecorateTarget(null);
           }}
+        />
+      )}
+
+      {deleteTarget && (
+        <DeleteBuildingDialog
+          key={deleteTarget.placementId}
+          record={deleteTarget}
+          onDeleted={handleDeletedWorldPlacement}
+          onClose={() => setDeleteTarget(null)}
         />
       )}
 

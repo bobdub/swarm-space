@@ -120,6 +120,32 @@ describe('direct messages', () => {
     await vi.waitFor(async () => expect((await alice.history(cid)).map((r) => r.text)).toEqual(['hello **bob**', 'hi alice']));
   });
 
+  it('goes on with a conversation another own device began, and delivers what it could not', async () => {
+    const { mesh, down } = hub(['phone', 'laptop', 'ann']);
+    const me = { userId: 'bob', displayName: 'Bob' };
+    const [phoneStore, laptopStore, annStore] = [memoryStore(), memoryStore(), memoryStore()];
+    const phone = new DirectMessenger(mesh('phone'), phoneStore, me);
+    const laptop = new DirectMessenger(mesh('laptop'), laptopStore, me);
+    const ann = new DirectMessenger(mesh('ann'), annStore, { userId: 'ann', displayName: 'Ann' });
+    for (const m of [phone, laptop, ann]) m.start();
+    await phone.connect('ann');
+    down.add('phone');
+    const stuck = (await phone.send('ann', 'from the phone'))!;
+    expect((await phoneStore.get(stuck.id))?.status).toBe('failed');
+    await laptop.takeOver((await phone.handOver([stuck.id]))!);
+    // The laptop makes a session of its own: none came with the message.
+    expect(laptop.getSession('ann')).toBeUndefined();
+    await laptop.connect('ann');
+    await vi.waitFor(async () => expect((await laptopStore.get(stuck.id))?.status).toBe('delivered'));
+    const next = (await laptop.send('ann', 'from the laptop'))!;
+    expect(next.seq).toBe(2);
+    // The phone sends its copy again too; ann still has it once.
+    down.delete('phone');
+    await phone.connect('ann');
+    await vi.waitFor(async () => expect((await phoneStore.get(stuck.id))?.status).toBe('delivered'));
+    await vi.waitFor(async () => expect((await ann.history(conversationIdFor('ann', 'bob'))).map((r) => r.text)).toEqual(['from the phone', 'from the laptop']));
+  });
+
   it('drops a tampered line instead of storing it', async () => {
     let tamper = false;
     let tries = 0;

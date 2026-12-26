@@ -36,6 +36,7 @@ Pick the building and a ghost squares itself up with the land blocks, door towar
 go a quarter at a time (a jetty turns freely). If it can't stand there, the ghost says why. Place it,
 walk over and hold to build. A new bar asks for its name; until it has one its sign is blank, and the
 owner can rename it later. Tap your building to move, refresh or delete it.
+**Cancel** closes the buttons and changes nothing.
 
 - No building stands on the village's own bar, workshop or huts, on The Raven, on another building, on
   steep ground, or over the bees' tree. Trees, boulders and flowers under a new building are cleared.
@@ -43,6 +44,24 @@ owner can rename it later. Tap your building to move, refresh or delete it.
   and roads can go on any continent.
 - Two players who were apart may each build a bar or jetty within 800 m. Everyone then keeps the older
   one. The younger is not raised, and its owner sees its ghost with a note, to move or delete it.
+
+## Deleting, and putting back
+
+**Delete** asks first. A deleted building or piece can be put back for 30 days, with what hung on its walls and at
+no cost: press **Undo** in the notice, or open the hammer, **Options**, **Deleted buildings**. The spot must still
+be free and yours. Trading Stands and Fire Pits are not kept (a stand's goods wait for your next stand).
+
+The copy is kept on the device it was deleted on (`src/lib/world/deletedBuildings.ts`). A house or bar deleted before
+copies were kept, or on another device, left only its id. The id names the spot and the time it was built, so
+it is offered too if that spot is on your land. Its posts come back; its Lab pictures, a bar's name and the way it faced do not,
+and if it had been moved it comes back where it was first built. A building put back keeps its id and counts as built now, so every peer takes it despite the deletion.
+
+## Seeing inside a house
+
+A User House is too small for the camera behind you, so from the doorway in, you see through your own eyes
+(`closeUp` in `structureShape.ts` and `structureDeck.ts`). The view you had chosen comes back once you are out and the
+camera behind you would be clear of the walls. The view button changes nothing in there; the overhead builder view
+still opens. It is the same in anybody's house and on every world. A Blank Bar has room, so it keeps your view.
 
 ## On the Moon and the planets
 

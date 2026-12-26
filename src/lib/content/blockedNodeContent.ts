@@ -41,6 +41,7 @@ function rebuild(): void {
 }
 
 function load(): void {
+  records = new Map();
   try {
     if (typeof localStorage === 'undefined') return;
     const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]') as unknown;
@@ -69,6 +70,10 @@ function emit(): void {
 }
 
 load();
+if (typeof window !== 'undefined') {
+  // Another tab blocked a node, or took a block from the member's other device.
+  window.addEventListener('storage', (e) => { if (e.key === null || e.key === STORAGE_KEY) { load(); emit(); } });
+}
 
 /** True when this author's content belongs to a node this device blocked. */
 export function isAuthorBlocked(author: string | null | undefined): boolean {

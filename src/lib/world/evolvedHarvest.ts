@@ -6,8 +6,9 @@
  * what this player has taken. The colonies themselves are never touched: a
  * taken body goes on living in the shared rules and is only no longer drawn
  * or offered here, until the next epoch founds its place again. Each lineage
- * gives once per place and epoch (10 minutes). That memory is this device's
- * own (localStorage, so a reload does not refill a beach); nothing is sent.
+ * gives once per place and epoch (10 minutes). That memory is the account's
+ * (`accountKept.ts`), so neither a reload nor another of the player's devices
+ * refills a beach; other players are never sent it.
  *
  * Dragon-kin are never prey. They leave their usual spot to come at a player
  * in sight, on that player's device only, like a shark backing off
@@ -27,6 +28,7 @@ import type { Nursery } from '@/lib/brain/evolution/nurseries';
 import type { Realized } from '@/lib/brain/evolution/runtime';
 import { pondGrowth, pondHabit, pondPlantHeight, pondPlantReach } from '@/lib/brain/evolution/pondHabit';
 import { TRAITS, T_EARS, T_LEG_LENGTH, T_NECK } from '@/lib/brain/evolution/traits';
+import { evolvedTakes, liveEpoch, showEpoch, shownEpoch, type Takes } from '@/lib/world/evolvedTakes';
 import type { SpeciesTraits } from '@/lib/world/speciesNamesStore';
 
 /** Reach (m, over the ground) of a tool to a body, and most it may be above or below the feet. */
@@ -59,14 +61,13 @@ export interface EvolvedBody {
 }
 
 interface Lean { x: number; z: number; vx: number; vz: number }
-interface Taken { epoch: number; gone: Set<string>; rest: Set<string> }
-
-const STORE_KEY = 'brain-evolved-takes-v1';
+interface Taken { gone: Set<string>; rest: Set<string> }
 
 let list: ReadonlyArray<Realized<Nursery>> = [];
 let fraction = 0;
 let cap = 0;
-let taken: Taken | null = null;
+/** What was taken in the epoch on screen, ready to look up, and the stored value it was made from. */
+let taken: (Taken & { from: Takes; epoch: number }) | null = null;
 /** Cuts landed on each tree-kin body, this session. */
 const cuts = new Map<string, number>();
 /** How far each dragon-kin has left its spot, in its site's metres. */
@@ -78,22 +79,17 @@ const bodyKey = (siteId: string, id: number) => `${siteId}:${id}`;
 const restKey = (b: Pick<EvolvedBody, 'siteId' | 'lineage'>, what = '') => `${b.siteId}:${b.lineage}${what}`;
 
 function load(): Taken {
-  if (taken) return taken;
-  taken = { epoch: -1, gone: new Set(), rest: new Set() };
-  try {
-    const v = JSON.parse(globalThis.localStorage?.getItem(STORE_KEY) ?? 'null');
-    if (v && Number.isInteger(v.epoch) && Array.isArray(v.gone) && Array.isArray(v.rest)) {
-      taken = { epoch: v.epoch, gone: new Set(v.gone), rest: new Set(v.rest) };
-    }
-  } catch { /* storage blocked or unreadable: start empty */ }
+  const from = evolvedTakes.now();
+  const epoch = liveEpoch();
+  if (taken?.from !== from || taken.epoch !== epoch) {
+    const now = from[epoch];
+    taken = { from, epoch, gone: new Set(now?.gone), rest: new Set(now?.rest) };
+  }
   return taken;
 }
 
-function save(): void {
-  const t = load();
-  try {
-    globalThis.localStorage?.setItem(STORE_KEY, JSON.stringify({ epoch: t.epoch, gone: [...t.gone], rest: [...t.rest] }));
-  } catch { /* storage blocked: remembered until reload */ }
+function take(gone: string[], rest: string[]): void {
+  evolvedTakes.add({ [liveEpoch()]: { gone, rest } });
 }
 
 /** The colonies on screen now, and how many bodies of them are drawn at most. */
@@ -101,15 +97,11 @@ export function publishLife(realized: ReadonlyArray<Realized<Nursery>>, epoch: n
   list = realized;
   fraction = tickFraction;
   cap = drawn;
-  if (!realized.length) return;
-  const t = load();
-  if (t.epoch === epoch) return;
+  if (!realized.length || shownEpoch() === epoch) return;
   // A new epoch founds every place again: all that was taken has grown back.
-  const had = t.gone.size + t.rest.size > 0;
-  taken = { epoch, gone: new Set(), rest: new Set() };
+  showEpoch(epoch);
   cuts.clear();
   leans.clear();
-  if (had) save();
 }
 
 /** Has this player taken the body? Then it is not drawn. */
@@ -124,9 +116,9 @@ export function followLife(siteId: string, e: Parameters<LifeTrace>[0]): void {
   const { gone } = load();
   const lean = leans.get(from);
   const cut = cuts.get(from);
-  for (const id of e.daughters) {
-    const key = bodyKey(siteId, id);
-    if (gone.has(from)) gone.add(key);
+  const born = e.daughters.map((id) => bodyKey(siteId, id));
+  if (gone.has(from) && !born.every((key) => gone.has(key))) take(born, []);
+  for (const key of born) {
     if (lean) leans.set(key, { ...lean });
     if (cut) cuts.set(key, cut);
   }
@@ -295,28 +287,23 @@ export function traitsOfEvolved(b: Pick<EvolvedBody, 'siteId' | 'id'>): SpeciesT
 
 /** The body is gone for this player, and its lineage rests here until the next epoch. */
 export function takeEvolved(b: EvolvedBody): void {
-  const t = load();
-  t.gone.add(bodyKey(b.siteId, b.id));
-  t.rest.add(restKey(b));
-  save();
+  take([bodyKey(b.siteId, b.id)], [restKey(b)]);
 }
 
 /** Fruit or honey: the body stays, and its lineage has no more here until the next epoch. */
 export function pickEvolved(b: EvolvedBody): void {
-  load().rest.add(restKey(b, FRUIT));
-  save();
+  take([], [restKey(b, FRUIT)]);
 }
 
 /** The bees' home is broken: the whole colony of that lineage leaves, and settles elsewhere next epoch. */
 export function scatterEvolved(b: EvolvedBody): void {
-  const t = load();
+  const gone: string[] = [];
   for (const r of list) {
     if (r.nursery.id !== b.siteId) continue;
     const { cells, count } = r.life.colony;
-    for (let i = 0; i < count; i++) if (cells.lineage[i] === b.lineage) t.gone.add(bodyKey(b.siteId, cells.id[i]));
+    for (let i = 0; i < count; i++) if (cells.lineage[i] === b.lineage) gone.push(bodyKey(b.siteId, cells.id[i]));
   }
-  t.rest.add(restKey(b));
-  save();
+  take(gone, [restKey(b)]);
 }
 
 /** One more cut on a tree-kin body; returns how many it has. */
@@ -466,9 +453,11 @@ export function _resetEvolvedHarvestForTest(forgetStored = true): void {
   fraction = 0;
   cap = 0;
   taken = null;
+  showEpoch(-1);
+  evolvedTakes.forget();
   cuts.clear();
   leans.clear();
   prey = null;
   dragonsRestUntil = -Infinity;
-  if (forgetStored) try { globalThis.localStorage?.removeItem(STORE_KEY); } catch { /* storage blocked */ }
+  if (forgetStored) try { globalThis.localStorage?.removeItem(evolvedTakes.kind.key); } catch { /* storage blocked */ }
 }

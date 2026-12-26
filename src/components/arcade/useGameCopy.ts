@@ -27,7 +27,7 @@ export function usePlayable(address: string, me: string | undefined): Playable |
   return found?.for === key ? found.copy : undefined;
 }
 
-/** What this account paid for on this device, whether or not the copy came. */
+/** What this account bought, or is buying here, whether or not the copy came to this device. */
 export function useReceipts(me: string | undefined): Receipt[] {
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   useEffect(() => {

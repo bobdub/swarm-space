@@ -34,7 +34,7 @@ export const CONTROL_GROUPS: ControlGroup[] = [
       { does: 'Look around', also: 'Drag the world', touch: 'Drag the world' },
       { does: 'Run', keys: ['Shift'], also: 'or the bolt button', touch: 'Tap the bolt button' },
       { does: 'Jump', keys: ['Space'], also: 'or the up arrow button', touch: 'Tap the up arrow button' },
-      { does: 'Close-up or over-the-shoulder view', keys: ['V'], also: 'or the view button at the top', touch: 'Tap the view button at the top' },
+      { does: 'Close-up or over-the-shoulder view (always close-up in a house)', keys: ['V'], also: 'or the view button at the top', touch: 'Tap the view button at the top' },
       { does: 'Star log', keys: ['L'], also: 'or the star log button at the top', touch: 'Tap the star log button at the top' },
       { does: 'Use what a prompt offers', also: 'Press and hold it until the ring fills', touch: 'Press and hold it until the ring fills' },
     ],
@@ -49,6 +49,8 @@ export const CONTROL_GROUPS: ControlGroup[] = [
       { does: 'Put it back', keys: ['Esc'], also: 'or the cross', touch: 'Tap the cross' },
       { does: 'Hang a picture', also: 'Choose Hang in the Lab, pick the picture in the Lab tab, then click a wall you own, inside or out', touch: 'Choose Hang in the Lab, pick the picture in the Lab tab, then tap a wall you own, inside or out' },
       { does: 'Raise a ghost building', also: 'Press and hold its prompt', touch: 'Press and hold its prompt' },
+      { does: 'Move, decorate or delete a building', also: 'Click it, then choose. Cancel leaves it as it is', touch: 'Tap it, then choose. Cancel leaves it as it is' },
+      { does: 'Put back a deleted building', also: 'Under Deleted buildings, on this tab, for 30 days', touch: 'Under Deleted buildings, on this tab, for 30 days' },
       {
         does: 'Claim free land',
         also: 'Take the Boundary Marker from Tools, then press and hold a grid block. It shows the price, and works on the Moon and the planets too',

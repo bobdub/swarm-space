@@ -54,7 +54,7 @@ one. A species that has lasted 98 village days (two weeks) becomes stable.
 
 ## What players do
 
-- **Bucket:** 3 Honey once a day from every hive, wild ones too.
+- **Bucket:** 3 Honey once a day from every hive, wild ones too, counted for the account on all its devices.
 - **Axe on the hive's tree, or any tool but a Bucket on the hive:** the bees move
   to the next tree of the same patch, for everyone, and may come back after an
   hour, when the tree has grown again. With no other tree there the hive is gone
