@@ -3910,6 +3910,10 @@ export class StandaloneSwarmMesh {
       noteProjectDeleted(selfId, id);
       news.deleted = true;
       if (!project) continue;
+      // Its guests may be linked only to this device: a last copy without them, as `deleteProject` sends.
+      const guests = projectMembers(project).filter((member) => member !== selfId);
+      const updatedAt = new Date(Math.max(Date.now(), projectUpdatedAt(project) + 1)).toISOString();
+      this.sendPrivateProject({ ...project, members: [selfId], meta: { ...(project.meta as object), updatedAt } }, guests);
       await this.deleteProjectFromDB(id);
       await this.deletePrivateProjectContent(id);
     }
