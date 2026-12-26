@@ -8,7 +8,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, ChevronUp } from 'lucide-react';
-import { HoldProgressRing } from '@/components/ui/HoldProgressRing';
+import { GameAction } from '@/components/brain/hud/ActionDock';
 import { usePressAndHold } from '@/hooks/usePressAndHold';
 import { moveInput } from '@/lib/brain/moveInput';
 import { courseLine, groundCall, nextWorld, skyLine } from './CrewHud';
@@ -104,23 +104,22 @@ export function PilotControls({ raven, mobile }: { raven: RavenFlight; mobile: b
   }, [raven]);
 
   const lift = (way: 1 | -1, label: string, icon: React.ReactNode) => (
-    <button
-      type="button"
-      aria-label={label}
+    <GameAction
+      row="steady"
+      label={label}
       title={label}
-      onPointerDown={(e) => {
-        e.preventDefault();
-        e.currentTarget.setPointerCapture(e.pointerId);
-        button.current = way;
+      hold={{
+        onPointerDown: (e) => {
+          e.preventDefault();
+          try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+          button.current = way;
+        },
+        onPointerUp: () => { button.current = 0; },
+        onPointerCancel: () => { button.current = 0; },
+        onLostPointerCapture: () => { button.current = 0; },
       }}
-      onPointerUp={() => { button.current = 0; }}
-      onPointerCancel={() => { button.current = 0; }}
-      onLostPointerCapture={() => { button.current = 0; }}
-      onContextMenu={(e) => e.preventDefault()}
-      className="flex h-11 w-11 shrink-0 touch-none select-none items-center justify-center rounded-full border border-[#c9983f]/70 bg-[#1a130d]/85 text-[#ffd9a0] active:bg-[#4a3a26]"
-    >
-      {icon}
-    </button>
+      icon={icon}
+    />
   );
 
   // Why she won't do as asked, never how to fly her: the keys are in the builder's Options tab.
@@ -151,24 +150,17 @@ export function PilotControls({ raven, mobile }: { raven: RavenFlight; mobile: b
         {read.course && <p data-raven-course="" className="rounded-lg bg-[#1a130d]/75 px-3 py-1 text-sm tabular-nums text-[#ffc56a]">{read.course}</p>}
         {read.call && <p className="rounded-lg bg-[#1a130d]/75 px-3 py-1 text-xs">Lookout: {read.call}</p>}
       </div>
-      {/* The same places as a boat's wheel (sea/ShipWheel.tsx): joystick above, compass and "Let go" below. */}
-      <div
-        data-no-look="true"
-        className="absolute right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+6.25rem)] z-[90] flex h-11 w-28 items-center justify-center gap-1"
-      >
-        {lift(1, read.space ? 'Nose up (Space)' : 'Climb (Space)', <ChevronUp className="h-5 w-5" />)}
-        {lift(-1, read.space ? 'Nose down (C)' : 'Come down (C)', <ChevronDown className="h-5 w-5" />)}
-      </div>
-      <button
-        type="button"
-        data-no-look="true"
-        {...leave.bind}
-        onClick={(e) => { if (e.detail === 0) raven.leaveControls(); }}
-        className="absolute right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+0.5rem)] z-[90] flex h-9 w-28 touch-none select-none items-center justify-center gap-1.5 rounded-full border border-[#6b5230] bg-[#2d241a]/95 px-2 text-xs font-semibold text-[#ffd9a0]"
-      >
-        <HoldProgressRing value={Math.max(leave.progress, keyHold)} size={16} />
-        Let go {!mobile && <kbd className="rounded border border-[#ffd9a0]/60 px-1.5 text-xs">E</kbd>}
-      </button>
+      {lift(1, read.space ? 'Nose up (Space)' : 'Climb (Space)', <ChevronUp className="h-4 w-4" />)}
+      {lift(-1, read.space ? 'Nose down (C)' : 'Come down (C)', <ChevronDown className="h-4 w-4" />)}
+      <GameAction
+        testId="raven-let-go"
+        label="Let go of the controls"
+        text="Let go"
+        title="Hold to let go (E)"
+        hold={leave.bind}
+        progress={Math.max(leave.progress, keyHold)}
+        onKeyboard={() => raven.leaveControls()}
+      />
     </>
   );
 }

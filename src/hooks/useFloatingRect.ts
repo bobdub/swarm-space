@@ -9,6 +9,8 @@ interface Options {
   minH: number;
   /** Where the window opens the first time (no saved rect yet). */
   initial: (vw: number, vh: number) => FloatingRect;
+  /** Moves a remembered window off something it must not open over. */
+  settle?: (r: FloatingRect, vw: number, vh: number) => FloatingRect;
 }
 
 /** Keep a floating window fully on screen and no smaller than its minimum. */
@@ -34,7 +36,7 @@ function startsOnControl(target: EventTarget | null): boolean {
  * handle, resize it from a corner, and it is restored where the user left
  * it. Shared by the popped-out live dock and the Global Chat window.
  */
-export function useFloatingRect({ storageKey, minW, minH, initial }: Options) {
+export function useFloatingRect({ storageKey, minW, minH, initial, settle }: Options) {
   const clamp = useCallback((r: FloatingRect) => clampFloatingRect(r, minW, minH), [minW, minH]);
 
   const [rect, setRect] = useState<FloatingRect>(() => {
@@ -43,7 +45,10 @@ export function useFloatingRect({ storageKey, minW, minH, initial }: Options) {
       const raw = window.localStorage.getItem(storageKey);
       if (raw) {
         const parsed = JSON.parse(raw) as FloatingRect;
-        if (typeof parsed?.x === 'number' && typeof parsed?.w === 'number') return clamp(parsed);
+        if (typeof parsed?.x === 'number' && typeof parsed?.w === 'number') {
+          const saved = clamp(parsed);
+          return settle ? clamp(settle(saved, window.innerWidth, window.innerHeight)) : saved;
+        }
       }
     } catch { /* ignore */ }
     return clamp(initial(window.innerWidth, window.innerHeight));

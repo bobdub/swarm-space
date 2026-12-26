@@ -280,7 +280,7 @@ function Hud({ raven, host, flying, mobile, toVillage }: { raven: RavenFlight; h
         </div>
       )}
       {flying && <PilotControls raven={raven} mobile={mobile} />}
-      {outside && <RopePanel raven={raven} mobile={mobile} />}
+      {outside && <RopePanel raven={raven} />}
       {post && !host.logOpen && <PostPanel raven={raven} post={post} underWay={seen.underWay} mobile={mobile} />}
       {bunk && <SleepPanel raven={raven} day={host.day} purse={host.purse} mobile={mobile} />}
       {seen.canReturn && <ReturnCard raven={raven} mobile={mobile} />}

@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Maximize2, Minimize2, MonitorUp, Video } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { CONTROLS_LEFT_PX, CONTROLS_TOP_PX } from '@/lib/brain/actionDock';
 import { NO_LOOK } from '@/lib/brain/lookGuard';
 import { useFloatingRect, type FloatingRect } from '@/hooks/useFloatingRect';
 import { AvStage, shareLabel } from './AvStage';
@@ -16,7 +17,7 @@ import type { AvPerson } from './avPeople';
 
 interface AvWindowProps {
   people: AvPerson[];
-  /** Pixels above the bottom edge to keep clear (e.g. the Brain's phone joystick). */
+  /** Pixels above the bottom edge to keep clear (e.g. the Brain's joystick and action buttons). */
   dockBottomPx?: number;
 }
 
@@ -31,6 +32,16 @@ function openingRect(sharing: boolean, bottomPx: number) {
     const w = Math.min(wide ? 480 : 288, vw - 32);
     const h = Math.round((w * 9) / 16) + HEADER_H + (sharing ? 60 : 0);
     return { x: vw - w - 16, y: vh - bottomPx - h, w, h };
+  };
+}
+
+/** Where it was left, unless that is over the controls kept clear in the lower right: then just above them. */
+function clearOfCorner(bottomPx: number) {
+  return (r: FloatingRect, vw: number, vh: number): FloatingRect => {
+    const floor = vh - bottomPx;
+    if (bottomPx < CONTROLS_TOP_PX || r.y + r.h <= floor || r.x + r.w <= vw - CONTROLS_LEFT_PX) return r;
+    const h = Math.min(r.h, floor - 8);
+    return { ...r, y: floor - h, h };
   };
 }
 
@@ -105,6 +116,7 @@ function Frame({ sharing, people, title, icon, dockBottomPx, expanded, onExpand,
     minW: 220,
     minH: 150,
     initial: openingRect(sharing, dockBottomPx),
+    settle: clearOfCorner(dockBottomPx),
   });
   return (
     <div

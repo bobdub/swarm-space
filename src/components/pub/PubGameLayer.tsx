@@ -16,7 +16,8 @@ import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
 import { useNearbyInteractable } from '@/hooks/useNearbyInteractable';
 import { usePressAndHold } from '@/hooks/usePressAndHold';
-import { HoldProgressRing } from '@/components/ui/HoldProgressRing';
+import { PubLeaveHold } from '@/components/pub/PubLeaveHold';
+import { GameAction } from '@/components/brain/hud/ActionDock';
 import { setActiveTable } from '@/lib/pub/activeTableStore';
 import { DartsPanel } from '@/components/pub/DartsPanel';
 import { CardTablePanel } from '@/components/pub/CardTablePanel';
@@ -49,11 +50,9 @@ const SIT_HOLD_MS = 900;
 export function PubGameLayer({
   selfId,
   username,
-  mobile,
 }: {
   selfId: string;
   username: string;
-  mobile?: boolean;
 }) {
   const [openTableId, setOpenTableId] = useState<string | null>(null);
   // While playing, stay locked to the active game's anchor instead of
@@ -141,7 +140,7 @@ export function PubGameLayer({
     });
   }, [selfId]);
 
-  // Let the 3D bar draw the in-world "hold to leave" button.
+  // Lets "hold to leave" close this table.
   useEffect(() => {
     setActiveTable(openTableId, close);
   }, [openTableId, close]);
@@ -178,6 +177,9 @@ export function PubGameLayer({
     const timer = window.setTimeout(() => close(), 10_000);
     return () => window.clearTimeout(timer);
   }, [openTableId, nearTableId, close]);
+
+  /** At a game, not on a stool or at the counter. */
+  const playing = !!openTableId && !atStool && !openTableId.startsWith('pub:bar:');
 
   // Press-and-hold to sit or play, the same gesture as raising a build.
   const hold = usePressAndHold(open, {
@@ -223,37 +225,19 @@ export function PubGameLayer({
         </Suspense>
       )}
 
-      {!remoteOpen && ((!openTableId && showPrompt) || atStool) ? (
-        <div className={`pointer-events-none fixed inset-x-0 bottom-40 z-40 flex flex-wrap justify-center gap-2 px-3 ${watching ? 'sm:bottom-16' : ''}`}>
-          {(!openTableId || atStool) && near && showPrompt && (
-            <button
-              type="button"
-              {...hold.bind}
-              data-testid="pub-hold-prompt"
-              aria-label={`Press and hold to ${promptLabel}`}
-              style={{ touchAction: 'none', WebkitTouchCallout: 'none' }}
-              className="pointer-events-auto flex select-none items-center gap-2 rounded-full border border-primary/60 bg-[hsla(265,70%,8%,0.92)] py-1.5 pl-1.5 pr-4 text-xs font-semibold uppercase tracking-wide text-foreground shadow-[0_0_20px_hsla(265,70%,55%,0.4)]"
-            >
-              <HoldProgressRing value={hold.progress} size={24} />
-              <span>
-                {hold.progress > 0
-                  ? `${promptLabel} · ${Math.round(hold.progress * 100)}%`
-                  : `${mobile ? 'Touch' : 'Press'} and hold to ${promptLabel}`}
-              </span>
-            </button>
-          )}
-          {atStool && (
-            <button
-              type="button"
-              onClick={close}
-              data-testid="pub-stand-up"
-              className="pointer-events-auto rounded-full border border-primary/60 bg-[hsla(265,70%,8%,0.92)] px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-foreground shadow-[0_0_20px_hsla(265,70%,55%,0.4)]"
-            >
-              Stand up{mobile ? '' : ' · Q'}
-            </button>
-          )}
-        </div>
-      ) : null}
+      {!remoteOpen && (!openTableId || atStool) && near && showPrompt && (
+        <GameAction
+          testId="pub-hold-prompt"
+          label={`Press and hold to ${promptLabel}`}
+          text={promptLabel}
+          hold={hold.bind}
+          progress={hold.progress}
+          onKeyboard={open}
+        />
+      )}
+      {!remoteOpen && atStool && (
+        <GameAction testId="pub-stand-up" label="Stand up" text="Stand up" title="Stand up (Q)" order={-1} onRelease={close} />
+      )}
 
       {/* The drinks menu opens in the middle of the screen, above every HUD
           button. It is portalled to <body> because the Brain's root is its
@@ -270,7 +254,8 @@ export function PubGameLayer({
           document.body,
         )}
 
-      {openTableId && !atStool && !openTableId.startsWith('pub:bar:') && (
+      {playing && <PubLeaveHold />}
+      {playing && (
         <div className="pointer-events-none fixed right-3 top-20 z-[60] flex justify-end">
           {openTableId.startsWith('pub:cards:') ? (
             <CardTablePanel

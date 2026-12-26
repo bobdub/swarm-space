@@ -2521,3 +2521,8 @@ After tending: a player may wander through the garden while the game goes on, wi
 Before tending: a visitor's badge could still lie on the table after a gardener had come home. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: when a gardener is known, every visitor's badge is swept away, and none is handed out while a gardener's name is in the book. Boundary, stated plainly: somebody who signed out on a shared bench must continue as the gardener or stay outside; there is no visiting beside a saved name.
+
+## December 27, 2026 — Everything within a thumb's reach
+Before tending: the garden's tools hung on every wall, some on the left, some in the middle of the view, and a hand on the gate could not lift one. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the small handles hang together beneath the wheel that walks you, and one hand may hold while the other steers. Boundary, stated plainly: the little menus that open on a thing you touched, and the switch on the wall, stay where the thing is.

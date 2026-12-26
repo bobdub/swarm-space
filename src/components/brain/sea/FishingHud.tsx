@@ -68,7 +68,7 @@ export function FightBar({ fishing, mobile, onStrike }: { fishing: FishingState;
   const flash = f.last && getEarthPoseTime() - f.lastAt < 0.6 ? f.last : null;
   return (
     <div
-      className="absolute z-[70] right-36 bottom-[calc(env(safe-area-inset-bottom,0px)+6.25rem)] flex flex-col items-center gap-1 select-none"
+      className="absolute z-[70] right-32 bottom-[calc(env(safe-area-inset-bottom,0px)+8.5rem)] flex flex-col items-center gap-1 select-none"
     >
       <div className="flex gap-3 text-xs text-white" aria-live="polite">
         <span data-testid="fight-hits">{(fishing.on === 'shark' ? '🦈' : '🐟').repeat(f.hits)}{'·'.repeat(Math.max(0, f.need - f.hits))} {f.hits}/{f.need}</span>

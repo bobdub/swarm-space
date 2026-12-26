@@ -98,4 +98,18 @@ describe('buildAvPeople', () => {
     expect(camera({ screenStream: stream({ readyState: 'ended' }) }).screen).toBeNull();
     expect(camera({}).name).toBe('peer-123');
   });
+
+  it('reopens where it was left, but never over the controls it is told to keep clear', () => {
+    const left = { x: 900, y: 400, w: 370, h: 300 };
+    const open = () => {
+      const view = render(<AvWindow dockBottomPx={240} people={[person('ana', { camera: true })]} />);
+      const top = screen.getByRole('region').style.top;
+      view.unmount();
+      return top;
+    };
+    localStorage.setItem('swarm:av-window:people', JSON.stringify(left));
+    expect(open()).toBe('260px');
+    localStorage.setItem('swarm:av-window:people', JSON.stringify({ ...left, x: 100 }));
+    expect(open()).toBe('400px');
+  });
 });

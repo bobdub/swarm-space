@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { ShipControls } from '../sea/ShipWheel';
+import { ActionDock } from '../hud/ActionDock';
 
 const crew = vi.hoisted(() => ({
   role: 'helm' as 'helm' | 'rod',
@@ -35,7 +36,7 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); crew.role = 'helm'; });
 
 describe('compact boat action input', () => {
   it('holds the sail direction until release or cancellation', () => {
-    const view = render(<ShipControls mobile={false} readoutTarget={null} />);
+    const view = render(<><ActionDock /><ShipControls mobile={false} readoutTarget={null} /></>);
     const raise = view.getByRole('button', { name: 'Hold to raise sail' });
     fireEvent.pointerDown(raise);
     expect(crew.holdSail).toHaveBeenLastCalledWith(1);
@@ -51,7 +52,7 @@ describe('compact boat action input', () => {
   });
   it('casts with current shared time and fishing conditions', () => {
     crew.role = 'rod';
-    const view = render(<ShipControls mobile readoutTarget={null} />);
+    const view = render(<><ActionDock /><ShipControls mobile readoutTarget={null} /></>);
     fireEvent.pointerDown(view.getByRole('button', { name: 'Cast the line' }));
     expect(crew.cast).toHaveBeenCalledExactlyOnceWith(123, 12, true, null, false, null);
   });

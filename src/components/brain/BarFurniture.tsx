@@ -7,10 +7,8 @@
  * work the same in every bar.
  */
 import { useEffect } from 'react';
-import { Html } from '@react-three/drei';
 import { registerPubAnchor, registerPubSeatAnchor } from '@/lib/world/pubAnchors';
 import { barStoolOffsets, barStoolTableId } from '@/lib/pub/barStools';
-import { PubLeaveHold } from '@/components/pub/PubLeaveHold';
 import { BAR_HALF_D_M, BAR_HALF_W_M } from '@/lib/brain/barSite';
 import { DrinksMenuBoard } from '@/components/brain/BarSignage';
 
@@ -254,11 +252,8 @@ export function useBarFurnitureAnchors(furniture: BarFurnitureItem[], id: string
 }
 
 /** One piece, drawn in its own block's frame. */
-export function BarFurnitureMesh({ item: f, atDarts, atCards }: {
+export function BarFurnitureMesh({ item: f }: {
   item: BarFurnitureItem;
-  /** The local player is at this bar's darts / cards (shows "hold to leave"). */
-  atDarts: boolean;
-  atCards: boolean;
 }) {
   if (f.kind === 'bar-counter') {
     const len = (f.meta.length as number) ?? 2;
@@ -313,18 +308,6 @@ export function BarFurnitureMesh({ item: f, atDarts, atCards }: {
     // proud of the backing board instead of facing the stone.
     return (
       <group>
-      {atDarts && (
-        // Hold-to-leave sits on the wall just beside the board.
-        <Html
-          position={[0.12, 0, r + 0.45]}
-          center
-          distanceFactor={6}
-          zIndexRange={[60, 0]}
-          style={{ pointerEvents: 'auto' }}
-        >
-          <PubLeaveHold />
-        </Html>
-      )}
       <group rotation={[0, 0, DARTS_BOARD_ROLL]}>
         {/* Backing board */}
         <mesh castShadow>
@@ -410,18 +393,6 @@ export function BarFurnitureMesh({ item: f, atDarts, atCards }: {
             </mesh>
           );
         })}
-        {atCards && (
-          // Hold-to-leave in the middle of the felt.
-          <Html
-            position={[0, CARD_TABLE_H / 2 + 0.12, 0]}
-            center
-            distanceFactor={6}
-            zIndexRange={[60, 0]}
-            style={{ pointerEvents: 'auto' }}
-          >
-            <PubLeaveHold />
-          </Html>
-        )}
       </group>
     );
   }

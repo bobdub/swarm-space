@@ -1,6 +1,6 @@
 /**
- * HeldToolHUD — bottom-right floating chip showing the tool currently
- * held in the player's hand. Exposes:
+ * HeldToolHUD — the buttons of the tool in the player's hand, in the action
+ * dock under the joystick. Exposes:
  *   • Use   — applies the tool's verb to the currently selected
  *             placement (selectedBlockId in builder state).
  *   • Fill  — shovels only: puts one Dirt from the bag back into the pit
@@ -12,7 +12,7 @@
  * Pure UI seam; physics + verb logic live in `toolActions.ts`.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { Fish, Hand, X, Flag } from 'lucide-react';
+import { X, Flag } from 'lucide-react';
 import { toast } from 'sonner';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { FightBar, castLabel, castText, fishingLine, sharkLine, useFishing } from '@/components/brain/sea/FishingHud';
@@ -27,7 +27,7 @@ import { isBarePublicLand } from '@/lib/world/landPlots';
 import { ROAD_BLOCK_PRICE_SWARM, canPave } from '@/lib/world/roads';
 import { landWorldName, landWorldOfBlock } from '@/lib/world/landGrid';
 import { toolIconFor } from '@/components/world/toolIcon';
-import { Button } from '@/components/ui/button';
+import { GameAction } from '@/components/brain/hud/ActionDock';
 import {
   getHeldTool,
   setHeldTool,
@@ -73,11 +73,11 @@ export function HeldToolHUD({ selectedPlacementId, selfId }: HeldToolHUDProps) {
   const prefab = getPrefab(held.prefabId);
   if (!prefab) return null;
   if (isBoundaryMarker(held.prefabId)) {
-    return <BoundaryMarkerHUD selfId={selfId} label={prefab.label} color={prefab.color} />;
+    return <BoundaryMarkerHUD selfId={selfId} label={prefab.label} />;
   }
 
   if (isFishingRod(held.prefabId) && selfId) {
-    return <FishingRodHUD selfId={selfId} held={held} label={prefab.label} color={prefab.color} />;
+    return <FishingRodHUD selfId={selfId} held={held} label={prefab.label} />;
   }
 
   const ToolIcon = toolIconFor(held.prefabId);
@@ -100,63 +100,37 @@ export function HeldToolHUD({ selectedPlacementId, selfId }: HeldToolHUDProps) {
   };
 
   return (
-    <div
-      role="form"
-      aria-label="Held tool"
-      title={`${prefab.label} — ${target ? target.label : 'swing'}`}
-      className="pointer-events-auto absolute right-2 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-1 rounded-full border border-primary/40 bg-background/80 p-1 shadow-md backdrop-blur"
-    >
-      <Button
-        type="button"
-        size="icon"
-        variant="default"
-        onClick={onUse}
-        className="h-9 w-9 rounded-full"
-        aria-label={`Use ${prefab.label}`}
-        title={`Use ${prefab.label}`}
-      >
-        <ToolIcon className="h-4 w-4" aria-hidden="true" data-testid="held-tool-icon" />
-      </Button>
+    <>
+      <GameAction
+        row="steady"
+        order={5}
+        testId="held-tool-use"
+        label={`Use ${prefab.label}`}
+        title={`${prefab.label} — ${target ? target.label : 'swing'}`}
+        className="bg-primary text-primary-foreground"
+        icon={<ToolIcon className="h-4 w-4" aria-hidden="true" data-testid="held-tool-icon" />}
+        onPress={() => { void onUse(); }}
+      />
       {canFillPits(held.prefabId) && (
-        <Button
-          type="button"
-          size="icon"
-          variant="secondary"
-          onClick={onFill}
-          className="relative h-8 w-8 rounded-full text-sm"
-          aria-label={`Fill the pit with Dirt (${dirt} held)`}
+        <GameAction
+          row="steady"
+          order={4}
+          testId="held-tool-fill"
+          label={`Fill the pit with Dirt (${dirt} held)`}
           title={`Fill pit · 1 Dirt (${dirt} held)`}
-          data-testid="held-tool-fill"
-        >
-          <span aria-hidden="true">🟫</span>
-          <span
-            className="absolute -bottom-1 -right-1 min-w-[16px] rounded-full bg-background px-1 text-[9px] leading-4 text-foreground shadow"
-            aria-hidden="true"
-          >
-            {dirt}
-          </span>
-        </Button>
+          text={String(dirt)}
+          icon={<span aria-hidden="true">🟫</span>}
+          onPress={() => { void onFill(); }}
+        />
       )}
-      <span
-        className="flex h-5 w-5 items-center justify-center rounded-full border border-border/50"
-        style={{ backgroundColor: prefab.color }}
-        aria-hidden="true"
-      >
-        <Hand className="h-3 w-3 text-foreground/80" />
-      </span>
-      <Button
-        type="button"
-        size="icon"
-        variant="ghost"
-        onClick={onDrop}
-        className="h-6 w-6"
-        aria-label={`Drop ${prefab.label}`}
-        title="Drop tool"
-      >
-        <X className="h-3 w-3" />
-      </Button>
-    </div>
+      <PutDown label={`Drop ${prefab.label}`} title={`Drop ${prefab.label}`} onDrop={() => { void onDrop(); }} />
+    </>
   );
+}
+
+/** Lets go of what is in the hand, on release: a slip of the thumb must not drop it. */
+function PutDown({ label, title, onDrop }: { label: string; title: string; onDrop: () => void }) {
+  return <GameAction row="steady" order={3} testId="held-tool-drop" label={label} title={title} onRelease={onDrop} icon={<X className="h-4 w-4" />} />;
 }
 
 /**
@@ -164,7 +138,7 @@ export function HeldToolHUD({ selectedPlacementId, selfId }: HeldToolHUDProps) {
  * boat's rod holder. F does the same as the button. With a rod from the Lab it
  * also says how far off the nearest shark is.
  */
-function FishingRodHUD({ selfId, held, label, color }: { selfId: string; held: HeldTool; label: string; color: string }) {
+function FishingRodHUD({ selfId, held, label }: { selfId: string; held: HeldTool; label: string }) {
   const fishing = useFishing();
   const mobile = useIsMobile();
   const [ready, setReady] = useState<string | null>(null);
@@ -212,34 +186,25 @@ function FishingRodHUD({ selfId, held, label, color }: { selfId: string; held: H
   const crewed = !!getCrewRole();
   return (
     <>
+      <GameAction
+        row="steady"
+        order={5}
+        testId="rod-cast"
+        label={castLabel(fishing)}
+        title="F"
+        text={castText(fishing)}
+        on={hot}
+        disabled={crewed}
+        onPress={press}
+      />
+      <PutDown label={held.borrowed ? `Put the ${label} back` : `Drop ${label}`} title={held.borrowed ? 'Put it back' : 'Drop rod'} onDrop={() => { void onDrop(); }} />
       <div
-        role="form"
-        aria-label="Fishing rod"
         data-testid="fishing-rod-hud"
-        className="pointer-events-auto absolute right-2 top-1/2 z-30 flex w-24 -translate-y-1/2 flex-col items-center gap-1 rounded-2xl border border-primary/40 bg-background/80 p-1.5 shadow-md backdrop-blur"
+        className="pointer-events-none absolute right-2 top-1/2 z-30 w-24 -translate-y-1/2 rounded-2xl border border-primary/40 bg-background/80 p-1.5 text-center text-[10px] leading-tight text-foreground/90 shadow-md"
       >
-        <Button
-          type="button"
-          variant={hot ? 'secondary' : 'default'}
-          data-testid="rod-cast"
-          disabled={crewed}
-          onPointerDown={(e) => { e.preventDefault(); press(); }}
-          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); press(); } }}
-          className="h-11 w-full touch-none select-none rounded-full px-1 text-xs"
-          aria-label={castLabel(fishing)}
-          title={mobile ? undefined : 'F'}
-        >
-          {castText(fishing)}
-        </Button>
-        <span className="text-center text-[10px] leading-tight text-foreground/90" aria-live="polite" data-testid="rod-status">
+        <span aria-live="polite" data-testid="rod-status">
           {fishing.phase === 'idle' ? ready ?? 'Line ready' : fishingLine(fishing)}
         </span>
-        <span className="flex h-5 w-5 items-center justify-center rounded-full border border-border/50" style={{ backgroundColor: color }} aria-hidden="true">
-          <Fish className="h-3 w-3 text-foreground/80" />
-        </span>
-        <Button type="button" size="icon" variant="ghost" onClick={onDrop} className="h-6 w-6" aria-label={held.borrowed ? `Put the ${label} back` : `Drop ${label}`} title={held.borrowed ? 'Put it back' : 'Drop rod'}>
-          <X className="h-3 w-3" />
-        </Button>
       </div>
       {!crewed && <FightBar fishing={fishing} mobile={mobile} onStrike={press} />}
     </>
@@ -273,7 +238,7 @@ const STATUS_TEXT = {
  * gamepad players). Pointer players can also press and hold the block
  * itself in the world (BoundaryMarkerLayer).
  */
-function BoundaryMarkerHUD({ selfId, label, color }: { selfId?: string; label: string; color: string }) {
+function BoundaryMarkerHUD({ selfId, label }: { selfId?: string; label: string }) {
   const [hold, setHold] = useState<MarkerHoldState | null>(null);
   useEffect(() => subscribeMarkerHold(setHold), []);
   useEffect(() => () => setMarkerHold({ hudPressed: false }), []);
@@ -293,7 +258,6 @@ function BoundaryMarkerHUD({ selfId, label, color }: { selfId?: string; label: s
       : 'Point at a block';
   const world = hold?.target ? landWorldOfBlock(hold.target.cx) : 'earth';
   const priced = quote && !hold?.busy ? `${text} · ${quote.price} SWARM` : listing ? `For sale · ${listing.priceSwarm} SWARM` : text;
-  const pct = Math.round((hold?.progress ?? 0) * 100);
   const press = (down: boolean) => setMarkerHold({ hudPressed: down });
 
   const onDrop = () => {
@@ -309,27 +273,28 @@ function BoundaryMarkerHUD({ selfId, label, color }: { selfId?: string; label: s
       data-testid="boundary-marker-hud"
       className="pointer-events-auto absolute right-2 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-1 rounded-2xl border border-primary/40 bg-background/80 p-1.5 shadow-md backdrop-blur"
     >
-      <button
-        type="button"
-        aria-label={road ? `Hold to lay road here with the ${label}` : `Hold to claim this block with the ${label}`}
+      <GameAction
+        row="steady"
+        order={5}
+        testId="boundary-marker-hold"
+        label={road ? `Hold to lay road here with the ${label}` : `Hold to claim this block with the ${label}`}
         title={road ? 'Press and hold to lay public road on the highlighted block' : 'Press and hold to claim the highlighted block'}
-        data-testid="boundary-marker-hold"
+        text={road ? 'Lay road' : 'Claim'}
+        icon={<Flag className="h-4 w-4 shrink-0" />}
         disabled={hold?.busy || !block || (road ? !canPave(block) : status !== 'free')}
-        onPointerDown={(e) => { e.preventDefault(); press(true); }}
-        onPointerUp={() => press(false)}
-        onPointerLeave={() => press(false)}
-        onPointerCancel={() => press(false)}
-        onContextMenu={(e) => e.preventDefault()}
-        className="relative flex h-11 w-11 items-center justify-center rounded-full bg-primary text-primary-foreground disabled:opacity-50"
-        style={{
-          touchAction: 'none',
-          background: pct > 0
-            ? `conic-gradient(#22c55e ${pct * 3.6}deg, hsl(var(--primary)) 0deg)`
-            : undefined,
+        hold={{
+          onPointerDown: (e) => {
+            e.preventDefault();
+            try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+            press(true);
+          },
+          onPointerUp: () => press(false),
+          onPointerCancel: () => press(false),
+          onLostPointerCapture: () => press(false),
         }}
-      >
-        <Flag className="h-4 w-4" />
-      </button>
+        progress={hold?.progress ?? 0}
+      />
+      <PutDown label={`Put away ${label}`} title="Put away" onDrop={onDrop} />
       <span className="max-w-[92px] text-center text-[10px] leading-tight text-foreground/90" data-testid="boundary-marker-status">
         {world !== 'earth' && <span className="block font-semibold first-letter:uppercase">{landWorldName(world)}</span>}
         {priced}
@@ -349,24 +314,6 @@ function BoundaryMarkerHUD({ selfId, label, color }: { selfId?: string; label: s
           </button>
         ))}
       </div>
-      <span
-        className="flex h-5 w-5 items-center justify-center rounded-full border border-border/50"
-        style={{ backgroundColor: color }}
-        aria-hidden="true"
-      >
-        <Hand className="h-3 w-3 text-foreground/80" />
-      </span>
-      <Button
-        type="button"
-        size="icon"
-        variant="ghost"
-        onClick={onDrop}
-        className="h-6 w-6"
-        aria-label={`Put away ${label}`}
-        title="Put away"
-      >
-        <X className="h-3 w-3" />
-      </Button>
     </div>
   );
 }

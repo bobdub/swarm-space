@@ -3,8 +3,7 @@
  * prompt to borrow one. Rules in `lib/brain/nature/pondRods.ts`.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { HoldProgressRing } from '@/components/ui/HoldProgressRing';
+import { GameAction } from '@/components/brain/hud/ActionDock';
 import { FishingRodModel, ROD_BUTT_M } from '@/components/world/FishingRodModel';
 import { EarthLocalGroup, at, frameQuat } from '@/components/brain/sea/JettyMesh';
 import { usePressAndHold } from '@/hooks/usePressAndHold';
@@ -65,7 +64,7 @@ function canBorrow(selfId: string): boolean {
   return !!pos && atPondRack(worldPosToLocalNormal([pos[0], pos[1], pos[2]], getEarthPose()) as Vec3);
 }
 
-export function PondRodPrompt({ selfId, mobile }: { selfId: string; mobile: boolean }) {
+export function PondRodPrompt({ selfId }: { selfId: string }) {
   const [near, setNear] = useState(false);
   useEffect(() => {
     const poll = () => setNear(canBorrow(selfId));
@@ -74,24 +73,17 @@ export function PondRodPrompt({ selfId, mobile }: { selfId: string; mobile: bool
     const off = subscribeHeldTool(poll);
     return () => { window.clearInterval(id); off(); };
   }, [selfId]);
-  const hold = usePressAndHold(() => borrowPondRod(selfId), { durationMs: HOLD_MS, enabled: near });
+  const borrow = () => { borrowPondRod(selfId); };
+  const hold = usePressAndHold(borrow, { durationMs: HOLD_MS, enabled: near });
   if (!near) return null;
   return (
-    <Button
-      type="button"
-      variant="ghost"
-      {...hold.bind}
-      data-testid="pond-rod-prompt"
-      aria-label="Press and hold: borrow a fishing rod"
-      className="absolute right-4 z-[70] flex min-h-9 max-w-[calc(100%-2rem)] touch-none select-none items-center gap-1 rounded-full border border-accent/50 bg-background/80 px-2 py-1 text-[11px] font-semibold tracking-normal text-foreground"
-      style={{
-        // Where the boat's prompt sits, clear of the joystick and compass.
-        bottom: mobile ? 'calc(env(safe-area-inset-bottom, 0px) + 15rem)' : 'calc(env(safe-area-inset-bottom, 0px) + 5.5rem)',
-        WebkitTouchCallout: 'none',
-      }}
-    >
-      <HoldProgressRing value={hold.progress} size={16} />
-      <span>Borrow a rod</span>
-    </Button>
+    <GameAction
+      testId="pond-rod-prompt"
+      label="Press and hold: borrow a fishing rod"
+      text="Borrow a rod"
+      hold={hold.bind}
+      progress={hold.progress}
+      onKeyboard={borrow}
+    />
   );
 }

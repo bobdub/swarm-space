@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { toast } from 'sonner';
+import { GameAction } from '@/components/brain/hud/ActionDock';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import { getMapLandmarks, type MapLandmark } from '@/lib/brain/mapLandmarks';
 import { mendLife } from '@/lib/brain/life/lifeStore';
@@ -296,14 +297,14 @@ export function SleepPanel({ raven, day, purse, mobile }: { raven: RavenFlight; 
     <div
       data-raven-sleep=""
       data-no-look="true"
-      className="absolute left-1/2 z-[70] flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl border border-[#6b5230] bg-[#1a130d]/90 p-1 pl-3 text-sm text-[#f6ecd9]"
+      className="absolute left-1/2 z-[70] flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-3 rounded-xl border border-[#6b5230] bg-[#1a130d]/90 px-3 py-1.5 text-sm text-[#f6ecd9]"
       style={{ bottom: `calc(env(safe-area-inset-bottom, 0px) + ${mobile ? '16.5rem' : '5.5rem'})` }}
     >
       <div role="status" className="tabular-nums">
         <p data-raven-total=""><strong className="text-lg text-[#ffc56a]">{purse.today(getEarthPoseTime())}</strong> Credits today</p>
         <p className="text-xs text-[#d2bf9f]">Asleep · {sayAsleep(asleep)}</p>
       </div>
-      <button type="button" onClick={() => raven.getUp(getBrainPhysics())} className="min-h-11 rounded-lg bg-[#c9983f] px-3 font-semibold text-[#1a130d]">Get up</button>
+      <GameAction label="Get up" text="Get up" testId="raven-get-up" onPress={() => raven.getUp(getBrainPhysics())} />
     </div>
   );
 }

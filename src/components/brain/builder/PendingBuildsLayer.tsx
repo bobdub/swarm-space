@@ -16,6 +16,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { isGhost } from '@/lib/brain/life/lifeStore';
 import * as THREE from 'three';
+import { GameAction } from '@/components/brain/hud/ActionDock';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { toast } from 'sonner';
@@ -294,15 +295,7 @@ function PendingGhost({ record, selfId, onBuilt }: {
           style={{ pointerEvents: 'auto', userSelect: 'none' }}
         >
           <div
-            data-testid={`build-prompt-${record.id}`}
-            onPointerDown={(e) => {
-              e.stopPropagation();
-              setBlocked(null);
-              holdingRef.current = true;
-            }}
-            onPointerUp={(e) => { e.stopPropagation(); holdingRef.current = false; }}
-            onPointerLeave={() => { holdingRef.current = false; }}
-            title={blocked ?? 'Hold to build'}
+            title={blocked ?? 'Not built yet'}
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -315,11 +308,26 @@ function PendingGhost({ record, selfId, onBuilt }: {
               fontSize: 10,
               color: 'white',
               whiteSpace: 'nowrap',
-              cursor: 'pointer',
               touchAction: 'none',
             }}
           >
-            <ProgressRing value={progress} />
+            <GameAction
+              testId={`build-prompt-${record.id}`}
+              label={`Hold to build: ${prefab.label}`}
+              text={`Build ${prefab.label}`}
+              hold={{
+                onPointerDown: (e) => {
+                  e.stopPropagation();
+                  try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+                  setBlocked(null);
+                  holdingRef.current = true;
+                },
+                onPointerUp: () => { holdingRef.current = false; },
+                onPointerCancel: () => { holdingRef.current = false; },
+                onLostPointerCapture: () => { holdingRef.current = false; },
+              }}
+              progress={progress}
+            />
             {(blocked || progress > 0) && (
               <span style={{ paddingRight: 4 }}>
                 {blocked ? blocked : `${remaining.toFixed(1)}s · ${pct}%`}
@@ -350,27 +358,5 @@ function PendingGhost({ record, selfId, onBuilt }: {
         </Html>
       )}
     </group>
-  );
-}
-
-function ProgressRing({ value }: { value: number }) {
-  const R = 11;
-  const C = 2 * Math.PI * R;
-  return (
-    <svg width={20} height={20} viewBox="0 0 28 28" aria-hidden="true">
-      <circle cx={14} cy={14} r={R} fill="none" stroke="hsla(0,0%,100%,0.18)" strokeWidth={3} />
-      <circle
-        cx={14}
-        cy={14}
-        r={R}
-        fill="none"
-        stroke="hsl(265,85%,70%)"
-        strokeWidth={3}
-        strokeLinecap="round"
-        strokeDasharray={C}
-        strokeDashoffset={C * (1 - value)}
-        transform="rotate(-90 14 14)"
-      />
-    </svg>
   );
 }

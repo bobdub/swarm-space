@@ -238,7 +238,7 @@ Every project comes with its own walkable 3D **Virtual Hub** — a shared room w
 
 1. Open any project and click **"Open Virtual Hub"**.
 2. **Desktop**: click the canvas to enter pointer-lock, then **W A S D** to move and the mouse to look around.
-3. **Mobile**: drag anywhere on the canvas to look; the on-screen joystick (bottom-left) moves your avatar.
+3. **Mobile**: drag anywhere on the canvas to look; the on-screen joystick (bottom-right) moves your avatar. Run, jump, the tool in your hand and whatever is on offer where you stand are small buttons under it, on desktop too; you can hold one while you steer.
 4. Walk up to a panel to read a post; walk away to come back to the lobby.
 
 ### Build Mode (Members Only)

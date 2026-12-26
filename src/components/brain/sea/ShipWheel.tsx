@@ -30,7 +30,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Anchor, ChevronDown, ChevronUp, Wind, Undo2 } from 'lucide-react';
 import { createPortal } from 'react-dom';
-import { Button } from '@/components/ui/button';
+import { GameAction } from '@/components/brain/hud/ActionDock';
 import { moveInput } from '@/lib/brain/moveInput';
 import {
   OUT_OF_FOOD_NOTE,
@@ -274,89 +274,60 @@ export function ShipControls({ mobile, readoutTarget }: { mobile: boolean; reado
   const deg = Math.round((readout.windFrom * 180) / Math.PI);
   const windSide = Math.abs(deg) < 3 ? 'dead ahead' : Math.abs(deg) > 177 ? 'astern' : `${Math.abs(deg)}° ${deg > 0 ? 'starboard' : 'port'}`;
   const hot = fishing.phase === 'bite' || fishing.phase === 'fight';
-  const castButton = role === 'rod' ? (
-    <Button
-      type="button"
-      variant={hot ? 'secondary' : 'outline'}
-      data-testid="fishing-cast"
-      onPointerDown={(e) => { e.preventDefault(); rodPress(); }}
-      className="h-11 w-28 shrink-0 rounded-full border-accent/50 bg-background/80 px-2 text-[11px] text-foreground select-none touch-none"
-      aria-label={castLabel(fishing)}
-    >
-      {castText(fishing)}
-    </Button>
-  ) : null;
   const sailButton = (dir: 1 | -1, label: string) => (
-    <Button
-      type="button"
-      variant="ghost"
-      data-testid={dir > 0 ? 'sail-raise' : 'sail-lower'}
-      onPointerDown={(e) => {
-        e.preventDefault();
-        try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
-        holdSail(dir);
+    <GameAction
+      row="steady"
+      testId={dir > 0 ? 'sail-raise' : 'sail-lower'}
+      label={`Hold to ${label.toLowerCase()}`}
+      on={readout.mast === dir}
+      hold={{
+        onPointerDown: (e) => {
+          e.preventDefault();
+          try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+          holdSail(dir);
+        },
+        onPointerUp: () => stopMastHold(),
+        onPointerCancel: () => stopMastHold(),
+        onLostPointerCapture: () => stopMastHold(),
       }}
-      onPointerUp={() => stopMastHold()}
-      onPointerCancel={() => stopMastHold()}
-      onLostPointerCapture={() => stopMastHold()}
-      onContextMenu={(e) => e.preventDefault()}
-      className={`shrink-0 rounded-full border border-accent/50 text-foreground select-none touch-none ${readout.mast === dir ? 'bg-secondary/90' : 'bg-background/80'} h-11 w-11 p-0`}
-      style={{
-        WebkitTouchCallout: 'none',
-      }}
-      aria-label={`Hold to ${label.toLowerCase()}`}
-    >
-      {dir > 0 ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
-    </Button>
+      icon={dir > 0 ? <ChevronUp className="h-4 w-4" aria-hidden="true" /> : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
+    />
   );
-  const sailButtons = role === 'helm' ? (
-    <>
-      {sailButton(1, 'Raise sail')}
-      {sailButton(-1, 'Lower sail')}
-    </>
-  ) : null;
-  const anchorButton = role === 'helm' ? (
-    <Button
-      type="button"
-      variant="outline"
-      data-testid="anchor-toggle"
-      onPointerDown={(e) => { e.preventDefault(); toggleAnchor(); }}
-      className={`h-11 shrink-0 gap-1 rounded-full border-accent/50 px-3 text-[11px] text-foreground select-none touch-none ${readout.anchored ? 'bg-secondary/90' : 'bg-background/80'}`}
-      aria-label={readout.anchored ? 'Raise the anchor (G)' : 'Drop the anchor here (G)'}
-      title={readout.anchored ? 'Raise anchor (G)' : 'Drop anchor (G)'}
-    >
-      <Anchor className="h-3.5 w-3.5" aria-hidden="true" />
-      {readout.anchored ? 'Raise anchor' : 'Drop anchor'}
-    </Button>
-  ) : null;
-  const pushOffButton = (role === 'helm' || role === 'oars') && readout.aground ? (
-    <Button
-      type="button"
-      variant="outline"
-      data-testid="push-off"
-      onPointerDown={(e) => { e.preventDefault(); pushOff(); }}
-      className="h-11 shrink-0 gap-1 rounded-full border-destructive/60 bg-background/80 px-3 text-[11px] text-foreground select-none touch-none"
-      aria-label={readout.aground === 'pinned' ? 'Push off (R)' : 'Push off the ground (R)'}
-      title="Push off (R)"
-    >
-      <Undo2 className="h-4 w-4" aria-hidden="true" />
-      {mobile ? 'Push off' : 'Push off (R)'}
-    </Button>
-  ) : null;
   return (
     <>
-    <div className="absolute right-4 bottom-[calc(env(safe-area-inset-bottom,0px)+6.25rem)] z-[70] flex h-11 w-28 items-center justify-center gap-1">
-      {castButton}
-      {sailButtons}
-      {(anchorButton || pushOffButton) && (
-        // Left of the sail buttons: above them sit the compass (desktop)
-        // and the joystick (phone).
-        <div className="absolute right-full mr-1 flex items-center gap-1">
-          {pushOffButton}
-          {anchorButton}
-        </div>
-      )}
-    </div>
+    {role === 'rod' && (
+      <GameAction row="steady" testId="fishing-cast" label={castLabel(fishing)} text={castText(fishing)} on={hot} onPress={rodPress} />
+    )}
+    {(role === 'helm' || role === 'oars') && readout.aground && (
+      <GameAction
+        row="steady"
+        order={-2}
+        testId="push-off"
+        alert
+        label={readout.aground === 'pinned' ? 'Push off (R)' : 'Push off the ground (R)'}
+        title="Push off (R)"
+        text="Push off"
+        icon={<Undo2 className="h-4 w-4 shrink-0" aria-hidden="true" />}
+        onPress={pushOff}
+      />
+    )}
+    {role === 'helm' && (
+      <>
+        <GameAction
+          row="steady"
+          order={-1}
+          testId="anchor-toggle"
+          on={readout.anchored}
+          label={readout.anchored ? 'Raise the anchor (G)' : 'Drop the anchor here (G)'}
+          title={readout.anchored ? 'Raise anchor (G)' : 'Drop anchor (G)'}
+          text={mobile ? undefined : readout.anchored ? 'Raise anchor' : 'Drop anchor'}
+          icon={<Anchor className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
+          onPress={toggleAnchor}
+        />
+        {sailButton(1, 'Raise sail')}
+        {sailButton(-1, 'Lower sail')}
+      </>
+    )}
     {role === 'rod' && <FightBar fishing={fishing} mobile={mobile} onStrike={rodPress} />}
     {readoutTarget && createPortal(
       <div data-testid="ship-readout" className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5 tabular-nums">

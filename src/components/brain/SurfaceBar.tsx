@@ -7,7 +7,6 @@ import { COMPOUND_TABLE } from '@/lib/virtualHub/compoundCatalog';
 import { useBarLightsOn } from '@/lib/brain/barLightsStore';
 import { BarLightSwitchButton } from '@/components/brain/BarLightSwitchButton';
 import { registerPubAnchor, registerPubSeatAnchor } from '@/lib/world/pubAnchors';
-import { useActiveTableId } from '@/lib/pub/activeTableStore';
 import { barStoolOffsets, loungeSeatTableId, counterColliderOffsets } from '@/lib/pub/barStools';
 import { BAR_FORWARD_M, BAR_HALF_D_M, BAR_HALF_W_M, BAR_RIGHT_M } from '@/lib/brain/barSite';
 import {
@@ -299,11 +298,6 @@ export const SurfaceBar = memo(function SurfaceBar({
   // graph is what makes it 100% reliable — the click is a normal HTML
   // button click, never a WebGL raycast.
   const lightsOn = useBarLightsOn();
-  // Which of this bar's games the local player is at, for the in-world
-  // "hold to leave" buttons.
-  const activeTableId = useActiveTableId();
-  const atDarts = activeTableId === `pub:darts:${id}`;
-  const atCards = activeTableId === `pub:cards:${id}`;
   const signOn = true;
 
   // Ceiling fixture grid (positions are local to the roof block centre).
@@ -662,7 +656,7 @@ export const SurfaceBar = memo(function SurfaceBar({
       </BuilderBlockView>
       {furniture.map((f) => (
         <BuilderBlockView key={f.bodyId} bodyId={f.bodyId}>
-          {() => <BarFurnitureMesh item={f} atDarts={atDarts} atCards={atCards} />}
+          {() => <BarFurnitureMesh item={f} />}
         </BuilderBlockView>
       ))}
       <BuilderBlockView bodyId={signBodyId}>

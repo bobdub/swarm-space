@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { Html } from '@react-three/drei';
 import { toast } from 'sonner';
-import { HoldProgressRing } from '@/components/ui/HoldProgressRing';
+import { GameAction } from '@/components/brain/hud/ActionDock';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import { getLife, heldFood } from '@/lib/brain/life/lifeStore';
 import type { Line } from '@/lib/raven/crew';
@@ -303,6 +303,25 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     hold.current.spent = false;
   };
   const release = () => { hold.current.down = false; hold.current.spent = false; };
+  /** The finger holding the button: another one coming off the joystick must not let go of it. */
+  const finger = useRef<number | null>(null);
+  const lift = useCallback((e: { pointerId: number }) => {
+    if (e.pointerId !== finger.current) return;
+    finger.current = null;
+    hold.current.down = false;
+    hold.current.spent = false;
+  }, []);
+  const holdBind = (cat = false) => ({
+    onPointerDown: (e: React.PointerEvent<HTMLElement>) => {
+      e.stopPropagation();
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not capturable */ }
+      finger.current = e.pointerId;
+      press(cat);
+    },
+    onPointerUp: lift,
+    onPointerCancel: lift,
+    onLostPointerCapture: lift,
+  });
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
       if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || !/^[eq]$/i.test(e.key) || isTyping(e.target)) return;
@@ -313,16 +332,16 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     window.addEventListener('keyup', onUp);
     window.addEventListener('blur', release);
     // A finished task takes its button away from under the finger: the letting go is heard here.
-    window.addEventListener('pointerup', release);
-    window.addEventListener('pointercancel', release);
+    window.addEventListener('pointerup', lift);
+    window.addEventListener('pointercancel', lift);
     return () => {
       window.removeEventListener('keydown', onDown);
       window.removeEventListener('keyup', onUp);
       window.removeEventListener('blur', release);
-      window.removeEventListener('pointerup', release);
-      window.removeEventListener('pointercancel', release);
+      window.removeEventListener('pointerup', lift);
+      window.removeEventListener('pointercancel', lift);
     };
-  }, []);
+  }, [lift]);
 
   const label = !near ? '' : station ? station.label : near.id in PLACES ? PLACES[near.id as keyof typeof PLACES] : said ? 'Hold for more' : `Hold to talk to ${near.name}`;
   return (
@@ -338,41 +357,25 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
               </div>
             )}
             {meal && <p role="status" className="rounded-xl border border-[#6b5230] bg-[#1a130d]/90 px-3 py-2">{meal}</p>}
-            {sharing ? <ShareFood pot={flight.pot} bowls={bowls} /> : !ready ? <p className="rounded-lg border border-[#6b5230]/70 bg-[#1a130d]/90 px-3 py-1.5 text-sm text-[#d2bf9f]">{label}</p> : <button
-              type="button"
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                e.currentTarget.setPointerCapture(e.pointerId);
-                press();
-              }}
-              onPointerUp={release}
-              onPointerCancel={release}
-              onLostPointerCapture={release}
-              onContextMenu={(e) => e.preventDefault()}
-              // A screen reader or the Enter key cannot hold: their click has no pointer behind it.
-              onClick={(e) => { if (e.detail === 0) act(); }}
-              className="flex min-h-11 touch-none items-center gap-2 rounded-lg border border-[#6b5230] bg-[#2d241a]/95 px-3.5 py-2 font-semibold text-[#ffd9a0]"
-            >
-              <HoldProgressRing value={shooing ? 0 : progress} />
-              {label} <kbd className="hidden rounded border border-[#ffd9a0]/60 px-1.5 text-xs sm:inline">E</kbd>
-            </button>}
-            {near.id === 'bob' && <button
-              type="button"
-              onPointerDown={(e) => {
-                e.stopPropagation();
-                e.currentTarget.setPointerCapture(e.pointerId);
-                press(true);
-              }}
-              onPointerUp={release}
-              onPointerCancel={release}
-              onLostPointerCapture={release}
-              onContextMenu={(e) => e.preventDefault()}
-              onClick={(e) => { if (e.detail === 0) shoo(); }}
-              className="flex min-h-11 touch-none items-center gap-2 rounded-lg border border-[#6b5230] bg-[#2d241a]/95 px-3.5 py-2 font-semibold text-[#ffd9a0]"
-            >
-              <HoldProgressRing value={shooing ? progress : 0} />
-              Hold to shoo her off <kbd className="hidden rounded border border-[#ffd9a0]/60 px-1.5 text-xs sm:inline">Q</kbd>
-            </button>}
+            {sharing ? <ShareFood pot={flight.pot} bowls={bowls} /> : !ready ? <p className="rounded-lg border border-[#6b5230]/70 bg-[#1a130d]/90 px-3 py-1.5 text-sm text-[#d2bf9f]">{label}</p> : <GameAction
+              testId="raven-act"
+              label={label}
+              text={label.replace(/^Hold (to |for )/, '').replace(/^./, (c) => c.toUpperCase())}
+              title={`${label} (E)`}
+              hold={holdBind()}
+              progress={shooing ? 0 : progress}
+              onKeyboard={act}
+            />}
+            {near.id === 'bob' && <GameAction
+              testId="raven-shoo"
+              label="Hold to shoo her off"
+              text="Shoo her off"
+              title="Hold to shoo her off (Q)"
+              order={-1}
+              hold={holdBind(true)}
+              progress={shooing ? progress : 0}
+              onKeyboard={shoo}
+            />}
           </div>
         </Html>
       )}
