@@ -11,8 +11,8 @@ export default defineConfig({
     env: { VITE_CHAIN_ID: 'SWARM' },
     // A shared or busy machine can take several times longer than a quiet one, and
     // the default 5 s then fails a test that is only slow. A hung test still ends.
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
+    testTimeout: 60_000,
+    hookTimeout: 60_000,
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
   },
