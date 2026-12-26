@@ -135,18 +135,16 @@ class SwarmWindow {
   /**
    * Opens a page of the app. When the app is already running this goes through
    * its own router, because loading it afresh would drop every peer and any
-   * meeting (see src/lib/routing/swarmLinks.ts).
+   * meeting (see src/components/routing/SwarmLinkInterceptor.tsx).
    */
   open(appPath) {
     const url = `${APP_ORIGIN}${appPath}`
     const load = () => this.page.loadURL(url).catch(() => {})
     if (!isAppUrl(this.page.getURL()) || this.page.isLoadingMainFrame()) return load()
-    this.page.executeJavaScript(`(() => {
-      if (!document.getElementById('root')?.childElementCount) return false
-      history.pushState(null, '', ${JSON.stringify(appPath)})
-      dispatchEvent(new PopStateEvent('popstate', { state: null }))
-      return true
-    })()`).then((moved) => moved || load(), load)
+    // SwarmLinkInterceptor cancels the event when the router took it.
+    this.page.executeJavaScript(
+      `!dispatchEvent(new CustomEvent('swarm:open', { cancelable: true, detail: ${JSON.stringify(appPath)} }))`
+    ).then((taken) => taken || load(), load)
   }
 
   reload() {
