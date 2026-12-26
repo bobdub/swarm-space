@@ -31,6 +31,7 @@ function makeMesh() {
   mesh.chainSyncPages = new Map();
   mesh.connections = new Map();
   mesh.seenChainBlocks = new Set();
+  mesh.unendorsedBlocks = new Map();
   mesh.refreshPoolFromChain = () => {};
   return mesh as unknown as { processChainSyncResponse(from: string, msg: unknown): Promise<void> };
 }
