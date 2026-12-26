@@ -2531,3 +2531,8 @@ After tending: both gates share one arch, a lamp to search by and the newest blo
 Before tending: whoever walked the garden during a conversation could close the window they were showing, but had to go back to the table to open one. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: the small lantern of the Brain, a meeting or a game opens the window as well as closing it, from any path. Boundary, stated plainly: most phones have no such window to open, so there the lantern does not offer one.
+
+## December 27, 2026 — The same gate twice
+Before tending: the side gate had been given the front gate's arch but kept a sign of its own. This reflection was written after the work, not before it. No field measurement was taken.
+
+After tending: both gates carry one name and open the same search. Boundary, stated plainly: the side gate still stands under the house's own porch, with the gardener's beds listed below.

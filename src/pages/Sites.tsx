@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Pencil } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { ActiveHotBoxShares } from '@/components/hotbox/ActiveHotBoxShares';
-import { NewestPages } from '@/components/sites/NewestPages';
-import { SearchTop } from '@/components/sites/SearchTop';
+import { SearchHome } from '@/components/sites/SearchHome';
 import { SiteMenu } from '@/components/sites/SiteMenu';
 import { liftBlock } from '@/components/sites/liftBlock';
-import { SiteLink, SiteResults } from '@/components/sites/SiteSearch';
+import { SiteLink } from '@/components/sites/SiteSearch';
 import { TopNavigationBar } from '@/components/TopNavigationBar';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
@@ -24,14 +23,12 @@ async function readLists(): Promise<Lists> {
   return { mine: mine.map(listed), pinned, kept: kept.map(listed).filter((site) => !site.pinned), blocks: listBlocks() };
 }
 
-/** `/sites`: a new tab's search and newest pages inside the app, then the sites you published, and the ones this device keeps, pins and blocks. `?q=` is a search. */
+/** `/sites`: the new tab's page inside the app, then the sites you published, and the ones this device keeps, pins and blocks. `?q=` is a search. */
 export default function Sites() {
   const { user } = useAuth();
   const account = user?.id;
   const [lists, setLists] = useState<Lists | null>(null);
   const [failed, setFailed] = useState(false);
-  const [params, setParams] = useSearchParams();
-  const query = params.get('q')?.trim() ?? '';
 
   useEffect(() => {
     let live = true;
@@ -50,23 +47,15 @@ export default function Sites() {
   return (
     <div className="min-h-screen">
       <TopNavigationBar />
-      <main className="mx-auto w-full max-w-2xl space-y-6 px-4 pb-24 pt-2 sm:pt-4">
-        <SearchTop
-          title="Sites"
-          hint="Search pages made by members and passed from peer to peer."
-          label="Search members' sites"
-          query={query}
-          onSearch={(words) => { if (words !== query) setParams(words ? { q: words } : {}); }}
-        />
-        {query ? <SiteResults query={query} /> : <NewestPages />}
-        {!query && failed && <p role="alert" className="text-sm text-destructive">Sites can't be read from this device right now. Reload the page to try again.</p>}
-        {!query && canUseMemberFeatures(user) && (
+      <SearchHome path="/sites">
+        {failed && <p role="alert" className="text-sm text-destructive">Sites can't be read from this device right now. Reload the page to try again.</p>}
+        {canUseMemberFeatures(user) && (
           <ActiveHotBoxShares
             heading="HotBox Shares"
             empty={<>Let a coding bot work on a page for you: <Link to="/sites/edit" className="text-primary underline-offset-4 hover:underline">open the page in the editor</Link> and press HotBox Share.</>}
           />
         )}
-        {!query && lists && (
+        {lists && (
           <>
             <SiteList
               heading="Your sites"
@@ -80,7 +69,7 @@ export default function Sites() {
             {lists.blocks.length > 0 && <BlockList blocks={lists.blocks} />}
           </>
         )}
-      </main>
+      </SearchHome>
     </div>
   );
 }

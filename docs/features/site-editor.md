@@ -1,6 +1,6 @@
 # Site editor
 
-Part of [Swarm Browser](swarm-browser.md), and it works on the ordinary website too. **Apps → Sites** opens `/sites`, laid out like a new tab: Create Page, the search and the newest pages, then your published sites and the copies this device keeps. The editor is at `/sites/edit`; `/sites/edit/<address>` opens one of your published sites.
+Part of [Swarm Browser](swarm-browser.md), and it works on the ordinary website too. **Apps → Sites** opens `/sites`: the new tab's page inside the app, then your published sites and the copies this device keeps. The editor is at `/sites/edit`; `/sites/edit/<address>` opens one of your published sites.
 
 - **Parts.** Write or paste HTML, CSS and JavaScript, up to 256 KB together. The HTML can be a whole pasted document.
 - **Pages.** Add page gives a site up to 30 more pages, each with a title and a short address. All pages share the CSS and JavaScript. Link to one with `<a href="about">`, and back to the first with `<a href="/">`.
