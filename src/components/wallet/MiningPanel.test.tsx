@@ -26,7 +26,7 @@ const earned = () => screen.getByText("Net SWARM Earned").parentElement?.textCon
 beforeEach(() => { state.swarm = null; });
 
 it("shows nothing earned when no block pays the member, however busy the mesh is", () => {
-  state.swarm = { mined: { blocks: 0, net: 0, maturing: 0, pool: 0, last: null }, blocker: null, nextReward } satisfies MinedSwarm;
+  state.swarm = { mined: { blocks: 0, net: 0, maturing: 0, pool: 0, last: null }, blocker: null, progress: null, nextReward } satisfies MinedSwarm;
   render(<MiningPanel />);
   expect(earned()).toBe("Net SWARM Earned0 SWARM");
   expect(screen.getByText(/nothing has been paid/)).toBeTruthy();
@@ -35,7 +35,7 @@ it("shows nothing earned when no block pays the member, however busy the mesh is
 it("shows what the chain paid and what is still maturing", () => {
   state.swarm = {
     mined: { blocks: 3, net: 118.75, maturing: 47.5, pool: 6.25, last: { index: 9000, timestamp: new Date().toISOString(), amount: 47.5, hollow: false } },
-    blocker: null, nextReward,
+    blocker: null, progress: null, nextReward,
   } satisfies MinedSwarm;
   render(<MiningPanel />);
   expect(earned()).toBe("Net SWARM Earned118.75 SWARM");
@@ -44,7 +44,13 @@ it("shows what the chain paid and what is still maturing", () => {
 });
 
 it("says why this device can't mine while the wallet is locked", () => {
-  state.swarm = { mined: { blocks: 0, net: 0, maturing: 0, pool: 0, last: null }, blocker: "wallet-locked", nextReward } satisfies MinedSwarm;
+  state.swarm = { mined: { blocks: 0, net: 0, maturing: 0, pool: 0, last: null }, blocker: "wallet-locked", progress: null, nextReward } satisfies MinedSwarm;
   render(<MiningPanel />);
   expect(screen.getByRole("status").textContent).toMatch(/wallet is locked/);
+});
+
+it("shows how far this device has caught up with the chain", () => {
+  state.swarm = { mined: { blocks: 0, net: 0, maturing: 0, pool: 0, last: null }, blocker: "catching-up", progress: { have: 4200, total: 8900 }, nextReward } satisfies MinedSwarm;
+  render(<MiningPanel />);
+  expect(screen.getByRole("status").textContent).toMatch(/4,200 of 8,900 blocks/);
 });

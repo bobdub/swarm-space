@@ -2656,3 +2656,8 @@ After tending: the last button now says Cancel, taking a house down asks first, 
 Before tending: fifteen baskets stood half full by the gate. The gardener had asked for the rest a few times, written them down as hopeless, and never asked again, even when a neighbour with the fruit walked in. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: every newcomer is asked, the others are asked again now and then, and fruit that arrives late is still put in the basket. Boundary, stated plainly: a basket nobody present can fill stays half full, and the gate now says so.
+
+## December 27, 2026 — The long story, told once
+Before tending: a newcomer had to hear the whole story of the garden before planting, and each new leaf made the teller begin again. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the story is told once, quickly, and an interrupted telling goes on from its last word, whoever tells the rest. Boundary, stated plainly: nobody plants before they have heard it, and nothing is paid for the time spent waiting.
