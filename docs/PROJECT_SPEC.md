@@ -198,16 +198,10 @@ The hybrid "Integrated Mode" (WebTorrent DHT + GUN.js overlay) was retired in Ap
 ## Configuration
 
 ### Rendezvous Beacons
-Configured in `index.html`:
+None is configured: peers find each other through PeerJS signaling and Gun. A deployment
+that runs its own beacon can name it in `VITE_RENDEZVOUS_CONFIG`:
 ```json
-{
-  "beacons": [
-    "https://beacon1.swarm-space.network",
-    "https://beacon2.swarm-space.network"
-  ],
-  "capsules": [],
-  "trustedCapsulePublicKeys": []
-}
+{ "beacons": [{ "url": "<your beacon address>", "community": "mainnet" }] }
 ```
 
 ### Auto-Connect Settings
