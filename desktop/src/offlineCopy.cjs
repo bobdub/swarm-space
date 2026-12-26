@@ -120,8 +120,11 @@ async function saveNewest({ origin, savedDir, current, fetch }) {
     throw error
   }
 
+  // The app may have gone offline meanwhile and be running from `current`: that
+  // one goes with the next update.
+  const keep = [dir, current?.dir]
   for (const name of await fs.readdir(savedDir)) {
-    if (name !== String(list.release)) await fs.rm(path.join(savedDir, name), { recursive: true, force: true }).catch(() => {})
+    if (!keep.includes(path.join(savedDir, name))) await fs.rm(path.join(savedDir, name), { recursive: true, force: true }).catch(() => {})
   }
   return { dir, list }
 }

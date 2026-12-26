@@ -26,9 +26,12 @@ async function main() {
   await new Promise((done) => tcp.listen(0, '127.0.0.1', done))
   const udp = dgram.createSocket('udp4')
   udp.on('message', () => reached.push('udp'))
-  await new Promise((done) => udp.bind(0, '127.0.0.1', done))
+  await new Promise((done) => udp.bind(0, '0.0.0.0', done))
+  // On Windows WebRTC sends from the network card, which can't reach 127.0.0.1.
+  const card = Object.values(os.networkInterfaces()).flat().find((at) => at.family === 'IPv4' && !at.internal)
+  const stun = `stun:${card?.address ?? '127.0.0.1'}:${udp.address().port}`
   const web = `http://127.0.0.1:${tcp.address().port}`
-  const rtc = `const p = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:${udp.address().port}' }] })
+  const rtc = `const p = new RTCPeerConnection({ iceServers: [{ urls: '${stun}' }] })
     p.createDataChannel('x'); p.createOffer().then((offer) => p.setLocalDescription(offer))`
 
   const sites = {
