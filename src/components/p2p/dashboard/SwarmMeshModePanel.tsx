@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { useState, useEffect, useMemo } from "react";
 import { useP2PContext } from "@/contexts/P2PContext";
 import { useMeshMining } from "@/hooks/useMeshMining";
+import { useMinedSwarm } from "@/hooks/useMinedSwarm";
 import { BlockUserModal } from "./BlockUserModal";
 import { getSwarmMeshStandalone, type SwarmPhase, type SwarmPeer, type LibraryPeer } from "@/lib/p2p/swarmMesh.standalone";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -43,6 +44,7 @@ export function SwarmMeshModePanel({
   const [isMining, setIsMining] = useState<boolean>(() => mesh.getToggles().mining);
   const [manualPeerId, setManualPeerId] = useState("");
   const mining = useMeshMining();
+  const { mined } = useMinedSwarm();
   const miningStats = mining.stats;
   const [blockUserModalOpen, setBlockUserModalOpen] = useState(false);
 
@@ -161,7 +163,7 @@ export function SwarmMeshModePanel({
                   <div className="text-muted-foreground">Confirmed Blocks</div>
                   <div className="font-bold">{miningStats?.confirmedBlocks ?? 0}</div>
                   <div className="text-primary">
-                    +{mining.earnings.net.toFixed(2)} SWARM earned
+                    {mined ? `+${mined.net.toLocaleString(undefined, { maximumFractionDigits: 2 })} SWARM earned` : "…"}
                   </div>
                 </div>
                 <div>

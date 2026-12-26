@@ -91,4 +91,69 @@ describe('CREATOR rounds use the chain voter list', () => {
     expect(h.pendingBlockVotes.has('r')).toBe(false);
     fake.spotWait = 0;
   });
+
+  it('lets connected members vote when none of the named voters is online', async () => {
+    fake.voters = new Set(['offline-voter']);
+    const h = round(['newcomer', 'me']);
+    await h.mineChainBlock(false, 'r');
+    const r = h.pendingBlockVotes.get('r')!;
+    expect([...r.witnesses!]).toEqual(['newcomer']);
+    expect(r.totalPeers).toBe(1);
+  });
+
+  it("awaits no votes when only the miner's own devices are connected", async () => {
+    fake.voters = new Set(['offline-voter']);
+    const h = round(['me']) as Harness & { miningStats: { pendingBlocks: number; consensusFailures: number } };
+    h.miningStats.pendingBlocks = 1;
+    await h.mineChainBlock(false, 'r');
+    expect(h.pendingBlockVotes.has('r')).toBe(false);
+    expect(h.miningStats).toMatchObject({ pendingBlocks: 0, consensusFailures: 0 });
+  });
+
+  it('waits for votes from when the block is mined, and still settles after mining stops', async () => {
+    vi.useFakeTimers();
+    try {
+      fake.voters = new Set();
+      const h = round(['a']) as Harness & { miningStats: { pendingBlocks: number; consensusFailures: number }; stopMiningLoop: () => void; miningTimer: unknown };
+      h.miningStats.pendingBlocks = 1;
+      fake.spotWait = 24_000;
+      (h as unknown as { toggles: { mining: boolean } }).toggles.mining = true;
+      const mining = h.mineChainBlock(false, 'r');
+      await vi.advanceTimersByTimeAsync(24_000);
+      await mining;
+      h.miningTimer = setInterval(() => {}, 1e6);
+      h.stopMiningLoop();
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect(h.miningStats.pendingBlocks).toBe(1);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(h.miningStats).toMatchObject({ pendingBlocks: 0, consensusFailures: 1 });
+    } finally {
+      fake.spotWait = 0;
+      vi.useRealTimers();
+    }
+  });
+
+  it('forgets blocks a closed page left awaiting votes', () => {
+    localStorage.setItem('swarm-mesh-mining-stats', JSON.stringify({ confirmedBlocks: 4, pendingBlocks: 7 }));
+    const h = new StandaloneSwarmMesh() as unknown as { miningStats: { pendingBlocks: number; confirmedBlocks: number } };
+    expect(h.miningStats).toMatchObject({ confirmedBlocks: 4, pendingBlocks: 0 });
+  });
+
+  it('votes on a live block once catching up brings it in, and never on a stale one', () => {
+    localStorage.clear();
+    const h = new StandaloneSwarmMesh() as unknown as {
+      unendorsedBlocks: Set<string>; endorseChainBlock: (b: unknown, agree: boolean) => void;
+      endorseCaughtUpBlocks: (chain: unknown[]) => void;
+    };
+    const voted: unknown[] = [];
+    h.endorseChainBlock = (b, agree) => { if (agree) voted.push(b); };
+    const live = { hash: 'live', index: 5, timestamp: new Date().toISOString() };
+    const old = { hash: 'old', index: 4, timestamp: '2020-01-01T00:00:00Z' };
+    for (const hash of ['live', 'rival', 'old']) h.unendorsedBlocks.add(hash);
+    h.endorseCaughtUpBlocks([old, live]);
+    h.endorseCaughtUpBlocks([old, live]);
+    // The validated block itself is signed, once.
+    expect(voted).toEqual([live]);
+    expect([...h.unendorsedBlocks]).toEqual(['rival']);
+  });
 });
