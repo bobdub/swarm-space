@@ -1,9 +1,9 @@
 name: Swarm Browser for Android
 
 # Builds the Android app, runs it on an emulated phone, and on main puts the
-# .apk on the same fixed release as the desktop app (tag "swarm-browser"). Like
-# the desktop app it loads the live site, so it runs only when the app itself
-# changes, or by hand to refresh the offline copy inside it.
+# .apk on the same fixed release as the desktop app (tag "swarm-browser"). Installed
+# apps get new releases of the site from app-release.yml, so this runs only when
+# the app itself changes, or by hand to refresh the copy inside it.
 #
 # The secret ANDROID_SIGNING_KEY is the signing key (a PKCS12 file in base64).
 # Android accepts an update only from the same key, so nothing is published
@@ -149,7 +149,7 @@ jobs:
         timeout-minutes: 20
         run: ./gradlew --no-daemon connectedDebugAndroidTest
 
-      # The very file people download, on the live site.
+      # The very file people download.
       - name: Install and start the release
         timeout-minutes: 5
         run: |

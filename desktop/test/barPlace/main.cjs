@@ -31,7 +31,7 @@ async function main() {
     new Response('<!doctype html><title>app</title><body>app', { headers: { 'content-type': 'text/html' } }))
   const windows = []
   const open = async () => {
-    const swarm = new SwarmWindow({ watch() {}, offline: false }, `${APP_ORIGIN}/`)
+    const swarm = new SwarmWindow({ watch: async () => {} }, `${APP_ORIGIN}/`)
     windows.push(swarm)
     await wait(1500)
     return swarm

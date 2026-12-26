@@ -7,7 +7,7 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
 
 ## What it does
 
-- Opens SWARM (`https://swarm-space.lovable.app`) as its home page, under an
+- Opens SWARM as its home page, under an
   address bar with Back, Forward, Refresh, Home and + (`/new-tab`,
   the slim page to search from and start a page; Ctrl/Cmd+T opens it too). The menu at the end has Settings, the legal
   documents and the version. **Address bar at the bottom** there moves the bar under the
@@ -18,12 +18,25 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
 - Typed pages go to the running app's router (a `swarm:open` event), not a fresh load,
   so peers and meetings stay connected (`browserWindow.cjs`).
 
-## Always current, and offline too
+## Always from this device
 
-The live site is used as it is, so ordinary releases need no new installer. When the
-site can't be reached, `connection.cjs` answers the same address from a copy on the
-device. Because the address is the same, so are the account and everything stored.
-The next refresh that finds the site returns to it.
+The app never opens the hosted site. `connection.cjs` answers SWARM's address from the
+newest checked copy on the device, online or not, so nothing the host adds to its pages
+reaches a member. Only when a file on the device is missing or damaged is it fetched from
+swarm-space.lovable.app (`fromHost`), and still shown under the
+app's own address, because another address has no account. A file with a listed hash must
+match it; a host's page brings files of its own, badge included. A refresh moves on to a release saved meanwhile, and `version.json` names
+the newest saved one. Only the network clock asks a server for the time, GitHub's.
+
+`https://swarm-space.lovable.app` is still the address, but only as a name: the browser
+keeps a member's account under it. **Changing `APP_ORIGIN` strands every account** unless
+the data is copied first, with bobdub's approval.
+
+Requests are taken through Chromium's debugger interface (`Fetch.enable`) for this one
+address. `session.protocol.handle('https')` looks simpler but takes every https request of
+the page: other servers' CORS refusals, cookie rules, redirects and streams all stopped
+working in a test. The interface doesn't see the file a worker starts from, so workers must
+be built in (`?worker&inline`); what they fetch is seen.
 
 The copy comes with the app and is then kept up to date from GitHub, not from the site:
 `.github/workflows/app-release.yml` builds every release and puts it on the fixed release
@@ -103,7 +116,7 @@ content policy, against listeners that notice any contact.
 
 `npx vite build` in the repo root, then in `desktop/`: `npm ci`, `npm test`, and
 `npm run dist:linux`, `dist:win` or `dist:mac`. `npm start` runs it unpackaged, and
-`--smoke-test` opens the offline copy, reports by exit code and never touches the
+`--smoke-test` opens the copy that came with the app, reports by exit code and never touches the
 member's data.
 
 `.github/workflows/desktop.yml` builds and starts it on Windows and Linux when

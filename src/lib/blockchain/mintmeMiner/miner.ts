@@ -3,6 +3,7 @@
  * switch: when getMintMeMinerEnabled() is false nothing starts, and turning it
  * off stops the pool connection and worker immediately.
  */
+import HashWorker from "./hash.worker?worker&inline";
 import { getMintMeMinerEnabled, onMintMeMinerEnabledChange, getMintMeBridgeUrl } from "@/lib/mining/mintmeMinerPreference";
 import { StratumClient, MINTME_POOL_LOW_DIFF, type StratumJob } from "./stratum";
 import { ShareTracker, type MeshLike } from "./shareTracker";
@@ -91,7 +92,7 @@ export class MintMeMiner {
     this.client = this.connect(this.route);
     this.set({ status: "connecting", message: "Checking the MintMe browser hashing engine…" });
     try {
-      const worker = new Worker(new URL("./hash.worker.ts", import.meta.url), { type: "module" });
+      const worker = new HashWorker();
       this.worker = worker;
       worker.onmessage = (e) => {
         if (this.worker !== worker || !getMintMeMinerEnabled()) return;

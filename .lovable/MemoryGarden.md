@@ -2447,6 +2447,11 @@ Before tending: a caretaker came by two gates and found two different baskets, o
 
 After tending: when both gates stand open the baskets are compared, and each gift is counted once. What was paid twice is remembered and made up from the next gift. Boundary, stated plainly: the gates must be open together, and someone who keeps them apart on purpose can still pay the same coin at each. Much else, such as notes, friends and private rooms, still waits at the gate where it was left.
 
+## December 26, 2026 — A house with its own hearth
+Before tending: the garden house was carried home by its visitors, yet every morning it asked the landlord for its walls, and the landlord hung a sign on them. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the house now stands on what it carries, under the same name, so every key still fits its door. Boundary, stated plainly: the name over the door is still the landlord's, and only its caretaker can decide to change it.
+
 ## December 27, 2026 — The last page, lifted with a petal
 Before tending: the ship's book ended with a page stuck down, while in her sister garden it had long been turned. This reflection was written during the work, not before it. No field measurement was taken.
 

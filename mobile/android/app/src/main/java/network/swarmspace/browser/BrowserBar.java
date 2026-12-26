@@ -35,7 +35,6 @@ final class BrowserBar {
     private final View bar;
     private final EditText address;
     private final ImageButton reload;
-    private final View offline;
     private String shown = "";
     private boolean loading;
     private boolean typing;
@@ -53,7 +52,6 @@ final class BrowserBar {
         bar = activity.findViewById(R.id.bar);
         address = activity.findViewById(R.id.bar_address);
         reload = activity.findViewById(R.id.bar_reload);
-        offline = activity.findViewById(R.id.bar_offline);
         place();
 
         activity.findViewById(R.id.bar_sites).setOnClickListener((button) -> open("/sites"));
@@ -114,12 +112,11 @@ final class BrowserBar {
         if (!address.hasFocus()) address.setText(shown);
     }
 
-    void show(String url, boolean loading, boolean isOffline) {
+    void show(String url, boolean loading) {
         show(url);
         this.loading = loading;
         reload.setImageResource(loading ? R.drawable.ic_bar_stop : R.drawable.ic_bar_reload);
         reload.setContentDescription(activity.getString(loading ? R.string.bar_stop : R.string.bar_reload));
-        offline.setVisibility(isOffline ? View.VISIBLE : View.GONE);
     }
 
     /** What the address bar does on Enter. */
