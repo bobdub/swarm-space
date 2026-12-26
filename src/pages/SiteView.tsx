@@ -33,13 +33,21 @@ export default function SiteView() {
   const [newer, setNewer] = useState(false);
   const visit = useRef(0);
   const shown = useRef("");
+  /** A visit is under way, and whether the known sites changed meanwhile. */
+  const busy = useRef(false);
+  const changed = useRef(false);
 
   const open = useCallback(async () => {
     const mine = ++visit.current;
     setNewer(false);
+    busy.current = true;
     let result: View;
-    try { result = await loadSite(address); } catch { result = { status: "failed" }; }
-    if (mine !== visit.current) return;
+    do {
+      changed.current = false;
+      try { result = await loadSite(address); } catch { result = { status: "failed" }; }
+      if (mine !== visit.current) return;
+    } while (result.status === "missing" && changed.current && (await findSites(address)).length);
+    busy.current = false;
     shown.current = result.status === "ok" ? result.site.address : "";
     setView(result);
     // The full address is the one to copy and share: a short name may belong to several people.
@@ -57,6 +65,8 @@ export default function SiteView() {
 
   const site = view.status === "ok" ? view.site : null;
   useEffect(() => subscribeSites(() => {
+    changed.current = true;
+    if (busy.current) return;
     void (async () => {
       if (site) {
         const held = await getSite(site.address);

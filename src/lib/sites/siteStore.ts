@@ -60,6 +60,7 @@ interface Row {
   heldAt: number;
   /** The version the held page belongs to. */
   copy?: SiteHead;
+  /** When the member first opened it. */
   openedAt?: number;
   /** A page let go of to save room: not fetched again until somebody opens it. */
   dropped?: string;
@@ -252,7 +253,7 @@ export function subscribeSites(fn: () => void): () => void {
 export function markOpened(address: string): Promise<void> {
   return inTurn(async () => {
     const row = rows.get(address);
-    if (row) await saveRow({ ...row, openedAt: networkNow() });
+    if (row && row.openedAt === undefined) await saveRow({ ...row, openedAt: networkNow() });
   });
 }
 
