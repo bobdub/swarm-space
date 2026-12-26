@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { brainDisplayName } from '@/lib/preview/guestAccess';
 import { getWebRTCManager } from '@/lib/webrtc/manager';
+import { shareScreen } from '@/lib/webrtc/shareScreen';
 import { sameParticipants } from '@/lib/webrtc/participantsEqual';
 import type { VideoParticipant } from '@/lib/webrtc/types';
 import { isPeerMuted, useMutedPeers } from '@/lib/brain/mutedPeersStore';
@@ -15,6 +16,7 @@ export function useCallPeople(nameByPeerId: Record<string, string>, selfMuted: b
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [cameraOn, setCameraOn] = useState(false);
   const [screen, setScreen] = useState<MediaStream | null>(null);
+  const [choosingScreen, setChoosingScreen] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -47,11 +49,15 @@ export function useCallPeople(nameByPeerId: Record<string, string>, selfMuted: b
     self: { name: user ? brainDisplayName(user) : 'You', muted: selfMuted, cameraOn, stream, screen },
   });
 
-  const stopSharing = () => {
+  const toggleScreen = async () => {
     if (!user) return;
-    try { getWebRTCManager(user.id, user.username).stopScreenShare(); } catch { /* ignore */ }
-    setScreen(null);
+    const manager = getWebRTCManager(user.id, user.username);
+    if (manager.getScreenStream()) { manager.stopScreenShare(); setScreen(null); return; }
+    setChoosingScreen(true);
+    const shared = await shareScreen(manager);
+    setChoosingScreen(false);
+    if (shared) setScreen(shared);
   };
 
-  return { people, isSharing: !!screen, stopSharing };
+  return { people, isSharing: !!screen, choosingScreen, toggleScreen };
 }

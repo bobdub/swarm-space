@@ -5,7 +5,8 @@ import type { AvPerson } from '@/components/av/avPeople';
 import { useBrainVoice } from '@/hooks/useBrainVoice';
 import { brainDisplayName } from '@/lib/preview/guestAccess';
 import { getLocalMeshPeerId } from '@/lib/streaming/webrtcSignalingBridge.standalone';
-import { getWebRTCManager, SCREEN_CAPTURE_CONSTRAINTS } from '@/lib/webrtc/manager';
+import { getWebRTCManager } from '@/lib/webrtc/manager';
+import { shareScreen } from '@/lib/webrtc/shareScreen';
 import { leaveOtherCalls } from '@/lib/meeting/meetingCall';
 import { mutedEntryFor, useMeetingModeration } from '@/lib/meeting/meetingModeration';
 
@@ -140,29 +141,10 @@ export function useMeetingCall(roomId: string, user: UserMeta, isHost: boolean, 
 
   const toggleScreen = useCallback(async () => {
     if (manager.getScreenStream()) { manager.stopScreenShare(); setScreen(null); return; }
-    if (typeof navigator.mediaDevices?.getDisplayMedia !== 'function') {
-      toast.error('This browser cannot share a screen. Try a desktop browser.');
-      return;
-    }
-    let stream: MediaStream;
-    try {
-      // First thing after the click: Firefox refuses a picker that comes later.
-      stream = await navigator.mediaDevices.getDisplayMedia(SCREEN_CAPTURE_CONSTRAINTS);
-    } catch (err) {
-      // Closing the picker is a choice, not a failure.
-      if (!['AbortError', 'NotAllowedError'].includes((err as DOMException)?.name)) toast.error('Your screen could not be shared.');
-      return;
-    }
     setBusy('screen');
-    try {
-      await manager.publishScreenStream(stream);
-      setScreen(stream);
-    } catch {
-      stream.getTracks().forEach((t) => t.stop());
-      toast.error('Your screen could not be shared.');
-    } finally {
-      setBusy(null);
-    }
+    const stream = await shareScreen(manager);
+    setBusy(null);
+    if (stream) setScreen(stream);
   }, [manager]);
 
   const leave = useCallback(() => { void manager.leaveRoom(); }, [manager]);
