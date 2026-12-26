@@ -1,8 +1,13 @@
 /**
  * harvestedInventory — tracks the local user's in-world harvested chemical
  * inventory (element symbol → atom count). Persisted to IndexedDB so it
- * survives reload. Local-only; no P2P gossip (the user's inventory is not
- * something peers need to mirror).
+ * survives reload. Other members never see it.
+ *
+ * A member's bag belongs to their account, not to the browser: each of their
+ * devices keeps its own row (`bagRows.ts`) and they swap rows over
+ * `account/accountMirror.ts`, so every device holds the same. The first
+ * member to sign in here takes over the bag this browser kept before that.
+ * Without an account the bag is this browser's own, as plain counts.
  *
  * Public API:
  *   recordHarvest(symbol, count)
@@ -40,6 +45,20 @@ import {
   subscribePlayMode,
   type HarvestOrigin,
 } from '@/lib/world/playMode';
+
+import { networkScoped } from '@/lib/blockchain/network';
+import { accountDeviceId } from '@/lib/account/deviceId';
+import {
+  STARTER_ATOMS,
+  STARTER_ROW,
+  bagTotals,
+  mergeBagRows,
+  readBagRows,
+  rowsFromCounts,
+  starterRow,
+  tallyBag,
+  type BagRows,
+} from './bagRows';
 
 export type { HarvestOrigin } from '@/lib/world/playMode';
 
@@ -105,6 +124,31 @@ let writeTimer: number | null = null;
 /** Changes made before hydration finished, applied on top of the stored bag. */
 const pendingDeltas: Map<string, number> = new Map();
 let unloadHooked = false;
+/** The member whose bag this is; null for the browser's own bag. */
+let owner: string | null = null;
+/** A member's rows, their own device's among them. Unused for the browser's own bag. */
+let rows: BagRows = {};
+/** Goes up whenever a member's rows change, so the mirror knows to send them. */
+let revision = 0;
+/** Counts loads, so one overtaken by a change of account stands down. */
+let loads = 0;
+
+/** The signed-in member, read straight from the session so nothing has to load first. */
+function signedInMember(): string | null {
+  try {
+    const me = JSON.parse(localStorage.getItem(networkScoped('me')) ?? 'null') as { id?: unknown; _guest?: unknown } | null;
+    return me && !me._guest && typeof me.id === 'string' && me.id ? me.id : null;
+  } catch { return null; }
+}
+
+const bagKey = (userId: string | null) => (userId ? `bag:${userId}` : KEY);
+const mirrorKey = (userId: string | null) => (userId ? `${MIRROR_KEY}:${userId}` : MIRROR_KEY);
+
+/** What is held, from the rows. */
+function recount(): void {
+  counts.clear();
+  for (const [key, total] of bagTotals(rows)) if (total > 0) counts.set(key, total);
+}
 
 function openDb(): Promise<IDBDatabase | null> {
   return new Promise((resolve) => {
@@ -125,33 +169,36 @@ function openDb(): Promise<IDBDatabase | null> {
   });
 }
 
-async function readSnap(): Promise<Record<string, number>> {
+async function readSnap(key: string): Promise<Record<string, unknown>> {
   const db = await openDb();
   if (!db) return {};
-  const out = await new Promise<Record<string, number>>((resolve) => {
+  const out = await new Promise<Record<string, unknown>>((resolve) => {
     const tx = db.transaction(STORE, 'readonly');
-    const req = tx.objectStore(STORE).get(KEY);
-    req.onsuccess = () => resolve((req.result as Record<string, number>) ?? {});
+    const req = tx.objectStore(STORE).get(key);
+    req.onsuccess = () => resolve((req.result as Record<string, unknown>) ?? {});
     req.onerror = () => resolve({});
   });
   try { db.close(); } catch { /* noop */ }
   return out;
 }
 
-async function writeSnap(snap: Record<string, number>): Promise<void> {
+/** Whether it was stored. */
+async function writeSnap(key: string, snap: Record<string, unknown>): Promise<boolean> {
   const db = await openDb();
-  if (!db) return;
-  await new Promise<void>((resolve) => {
+  if (!db) return false;
+  const stored = await new Promise<boolean>((resolve) => {
     const tx = db.transaction(STORE, 'readwrite');
-    tx.objectStore(STORE).put(snap, KEY);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => resolve();
-    tx.onabort = () => resolve();
+    tx.objectStore(STORE).put(snap, key);
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => resolve(false);
+    tx.onabort = () => resolve(false);
   });
   try { db.close(); } catch { /* noop */ }
+  return stored;
 }
 
-function currentSnap(): Record<string, number> {
+function currentSnap(): Record<string, unknown> {
+  if (owner) return structuredClone(rows);
   const snap: Record<string, number> = {};
   for (const [k, v] of counts) snap[k] = v;
   return snap;
@@ -159,26 +206,32 @@ function currentSnap(): Record<string, number> {
 
 function writeMirror(): void {
   if (!hydrated) return;
-  try { localStorage.setItem(MIRROR_KEY, JSON.stringify(currentSnap())); } catch {
+  try { localStorage.setItem(mirrorKey(owner), JSON.stringify(currentSnap())); } catch {
     // A stale mirror would win over IndexedDB on the next load; drop it.
-    try { localStorage.removeItem(MIRROR_KEY); } catch { /* private mode */ }
+    try { localStorage.removeItem(mirrorKey(owner)); } catch { /* private mode */ }
   }
 }
 
-function readMirror(): Record<string, number> | null {
+function readMirror(userId: string | null): Record<string, unknown> | null {
   try {
-    const raw = localStorage.getItem(MIRROR_KEY);
+    const raw = localStorage.getItem(mirrorKey(userId));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, number> : null;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
   } catch { return null; }
+}
+
+/** Take in what this account's other tabs here have counted since. */
+function absorbOtherTabs(): void {
+  if (!hydrated || !owner) return;
+  if (mergeBagRows(rows, readBagRows(readMirror(owner)))) { revision += 1; recount(); }
 }
 
 function flushNow(): void {
   if (!hydrated) return;
   if (writeTimer !== null) { clearTimeout(writeTimer); writeTimer = null; }
   writeMirror();
-  void writeSnap(currentSnap());
+  void writeSnap(bagKey(owner), currentSnap());
 }
 
 function hookUnloadOnce(): void {
@@ -189,6 +242,11 @@ function hookUnloadOnce(): void {
   window.addEventListener('visibilitychange', () => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') flushNow();
   });
+  window.addEventListener('storage', (e) => {
+    if (owner && e.key === mirrorKey(owner)) { absorbOtherTabs(); notify(); }
+  });
+  window.addEventListener('user-login', followAccount);
+  window.addEventListener('user-logout', followAccount);
 }
 
 function scheduleWrite(): void {
@@ -197,12 +255,20 @@ function scheduleWrite(): void {
   if (writeTimer !== null) return;
   writeTimer = (typeof window !== 'undefined' ? window.setTimeout : setTimeout)(() => {
     writeTimer = null;
-    void writeSnap(currentSnap());
+    void writeSnap(bagKey(owner), currentSnap());
   }, 1500) as unknown as number;
 }
 
 /** Apply a change; before hydration it is also remembered as a delta. */
 function bump(symbol: string, count: number): void {
+  if (hydrated && owner) {
+    // No more leaves than is held, as below.
+    const change = Math.max(count, -(counts.get(symbol) ?? 0));
+    tallyBag(rows, accountDeviceId(), symbol, change);
+    revision += 1;
+    recount();
+    return;
+  }
   counts.set(symbol, Math.max(0, (counts.get(symbol) ?? 0) + count));
   if (!hydrated) {
     pendingDeltas.set(symbol, (pendingDeltas.get(symbol) ?? 0) + count);
@@ -227,6 +293,7 @@ function notify(): void {
  */
 export function recordHarvest(symbol: string, count: number, origin: HarvestOrigin = currentHarvestOrigin()): void {
   if (!symbol || !Number.isFinite(count) || count === 0) return;
+  absorbOtherTabs();
   bump(rawKeyFor(symbol, origin), count);
   scheduleWrite();
   notify();
@@ -237,6 +304,7 @@ export function recordHarvestMany(
   origin: HarvestOrigin = currentHarvestOrigin(),
 ): void {
   if (!parts || parts.length === 0) return;
+  absorbOtherTabs();
   let changed = false;
   for (const { symbol, count } of parts) {
     if (!symbol || !Number.isFinite(count) || count === 0) continue;
@@ -352,6 +420,7 @@ export function listSeededHarvested(projectId: string): { symbol: string; count:
  */
 export function moveOfflineToProjectSeed(projectId: string): { symbol: string; count: number }[] {
   if (!projectId) return [];
+  absorbOtherTabs();
   const moved = listOfflineHarvested();
   if (moved.length === 0) return moved;
   for (const { symbol, count } of moved) {
@@ -373,30 +442,127 @@ export function hydrateHarvestedInventory(): Promise<void> {
   if (hydrated) return Promise.resolve();
   if (hydrating) return hydrating;
   hookUnloadOnce();
+  const load = ++loads;
   hydrating = (async () => {
-    // The mirror is written synchronously on every change, so when it is
-    // present it is at least as fresh as the throttled IndexedDB copy.
-    const stored = readMirror() ?? await readSnap();
-    counts.clear();
-    for (const [k, v] of Object.entries(stored)) {
-      if (typeof v === 'number' && Number.isFinite(v) && v > 0) counts.set(k, v);
-    }
-    const isFirstRun = counts.size === 0 && Object.keys(stored).length === 0;
-    for (const [k, d] of pendingDeltas) counts.set(k, Math.max(0, (counts.get(k) ?? 0) + d));
-    const hadPending = pendingDeltas.size > 0;
-    pendingDeltas.clear();
-    // Seed starter atoms so the user has something to draw with on first
-    // run — small enough to motivate harvesting but enough to demo H₂O.
-    if (isFirstRun) {
-      for (const [k, v] of [['H', 24], ['O', 12], ['C', 12], ['N', 4]] as const) {
-        counts.set(k, (counts.get(k) ?? 0) + v);
-      }
+    const userId = signedInMember();
+    const loaded = userId ? await loadMemberBag(userId) : await loadBrowserBag();
+    // Someone signed in or out meanwhile: that load takes over.
+    if (load !== loads) return hydrating ?? undefined;
+    owner = userId;
+    rows = loaded.rows;
+    if (owner) recount();
+    else {
+      counts.clear();
+      for (const [k, v] of loaded.counts) counts.set(k, v);
     }
     hydrated = true;
-    if (isFirstRun || hadPending) scheduleWrite();
+    revision += 1;
+    const pending = [...pendingDeltas];
+    pendingDeltas.clear();
+    for (const [k, d] of pending) bump(k, d);
+    if (loaded.changed || pending.length > 0) scheduleWrite();
     notify();
   })();
   return hydrating;
+}
+
+interface LoadedBag { rows: BagRows; counts: Map<string, number>; changed: boolean }
+
+function plainCounts(stored: Record<string, unknown>): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const [k, v] of Object.entries(stored)) {
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) out.set(k, v);
+  }
+  return out;
+}
+
+/** The browser's own bag, for someone without an account. */
+async function loadBrowserBag(): Promise<LoadedBag> {
+  // The mirror is written synchronously on every change, so when it is
+  // present it is at least as fresh as the throttled IndexedDB copy.
+  const stored = readMirror(null) ?? await readSnap(KEY);
+  const held = plainCounts(stored);
+  const isFirstRun = Object.keys(stored).length === 0;
+  // Seed starter atoms so the user has something to draw with on first
+  // run — small enough to motivate harvesting but enough to demo H₂O.
+  if (isFirstRun) for (const [k, v] of STARTER_ATOMS) held.set(k, v);
+  return { rows: {}, counts: held, changed: isFirstRun };
+}
+
+/** A member's bag. Their first time here, it takes over what this browser held. */
+async function loadMemberBag(userId: string): Promise<LoadedBag> {
+  const mine = readBagRows(await readSnap(bagKey(userId)));
+  // Each may hold what the other lacks, and joining them loses nothing.
+  mergeBagRows(mine, readBagRows(readMirror(userId)));
+  let changed = false;
+  if (Object.keys(mine).length === 0) {
+    changed = true;
+    const before = plainCounts(readMirror(null) ?? await readSnap(KEY));
+    if (before.size > 0) {
+      mergeBagRows(mine, rowsFromCounts(Object.fromEntries(before), accountDeviceId()));
+      // Stored under the member first: only then does the browser let go of it.
+      let stored = await writeSnap(bagKey(userId), structuredClone(mine));
+      try { localStorage.setItem(mirrorKey(userId), JSON.stringify(mine)); stored = true; } catch { /* storage full or blocked */ }
+      if (stored) {
+        try { localStorage.removeItem(MIRROR_KEY); } catch { /* private mode */ }
+        await writeSnap(KEY, {});
+      }
+    } else mine[STARTER_ROW] = starterRow();
+  }
+  if (await takeMergedBags(userId, mine)) changed = true;
+  return { rows: mine, counts: new Map(), changed };
+}
+
+/** Accounts merged into this one bring their supplies along, except the starting ones. */
+async function takeMergedBags(userId: string, mine: BagRows): Promise<boolean> {
+  if (typeof indexedDB === 'undefined') return false;
+  let changed = false;
+  try {
+    const { getLinkedAliases } = await import('@/lib/blockchain/accountMerge');
+    for (const { retiringId } of await getLinkedAliases(userId)) {
+      const theirs = readBagRows(await readSnap(bagKey(retiringId)));
+      mergeBagRows(theirs, readBagRows(readMirror(retiringId)));
+      const renamed: BagRows = {};
+      for (const [id, row] of Object.entries(theirs)) if (id !== STARTER_ROW) renamed[`${id}@${retiringId}`] = row;
+      if (mergeBagRows(mine, renamed)) changed = true;
+    }
+  } catch { /* looked for again on the next load */ }
+  return changed;
+}
+
+/** The bag follows whoever is signed in. */
+function followAccount(): void {
+  if (!hydrated && !hydrating) return;
+  if (hydrated) {
+    if (signedInMember() === owner) return;
+    flushNow();
+  }
+  if (writeTimer !== null) { clearTimeout(writeTimer); writeTimer = null; }
+  hydrated = false;
+  hydrating = null;
+  counts.clear();
+  rows = {};
+  void hydrateHarvestedInventory();
+}
+
+/** This member's rows, for their other devices; null while they are not loaded. */
+export function bagRowsFor(userId: string): { rows: BagRows; revision: number } | null {
+  if (owner !== userId) followAccount();
+  if (!hydrated || owner !== userId) return null;
+  absorbOtherTabs();
+  return { rows: structuredClone(rows), revision };
+}
+
+/** Take in the rows another device of this member sent. */
+export function acceptBagRows(userId: string, sent: unknown): boolean {
+  if (!hydrated || owner !== userId) return false;
+  absorbOtherTabs();
+  if (!mergeBagRows(rows, readBagRows(sent))) return false;
+  revision += 1;
+  recount();
+  scheduleWrite();
+  notify();
+  return true;
 }
 
 /** One draw from one bag: the raw bag key and how much was taken from it. */
@@ -410,6 +576,7 @@ export interface BagDraw { key: string; count: number }
  * `restoreDraws` so goods go back to the bag they came from.
  */
 export function spendHarvestedDraws(parts: { symbol: string; count: number }[], scope?: BagScope): BagDraw[] | null {
+  absorbOtherTabs();
   const need = new Map<string, number>();
   for (const { symbol, count } of parts) {
     if (!symbol || !Number.isFinite(count) || count <= 0) continue;
@@ -439,6 +606,7 @@ export function spendHarvested(parts: { symbol: string; count: number }[], scope
 
 /** Put drawn goods back into exactly the bags they were drawn from. */
 export function restoreDraws(draws: BagDraw[]): void {
+  absorbOtherTabs();
   let changed = false;
   for (const { key, count } of draws) {
     if (!key || !Number.isFinite(count) || count <= 0) continue;
@@ -464,6 +632,7 @@ export function recordHarvestInBag(bag: string, symbol: string, count: number): 
   if (!symbol || !Number.isFinite(count) || count === 0) return;
   const known = bag === '' || bag === OFFLINE_PREFIX || (bag.startsWith(SEED_PREFIX) && bag.endsWith('|'));
   // An unknown bag is treated as offline, never as online.
+  absorbOtherTabs();
   bump(`${known ? bag : OFFLINE_PREFIX}${symbol}`, count);
   scheduleWrite();
   notify();
@@ -479,6 +648,9 @@ export function _resetHarvestedForTest(): void {
   pendingDeltas.clear();
   hydrated = false;
   hydrating = null;
+  loads += 1;
+  owner = null;
+  rows = {};
   if (writeTimer !== null) { clearTimeout(writeTimer); writeTimer = null; }
 }
 

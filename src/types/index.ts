@@ -373,6 +373,17 @@ export interface CreditBalance {
    * letting the user perceive an unconfirmed balance change.
    */
   pendingDelta?: number;
+  /** Credits spent beyond what was held, as two devices apart can do. What comes in next repays it first. */
+  owed?: number;
+  /**
+   * Per device of this account, the part of the balance its entries don't
+   * explain (`creditAccount.ts`). Only that device writes its row, with a
+   * higher `rev` each time. `ownRow` names this device's: it lives and is lost
+   * with the record, so a browser that starts over never writes over the row
+   * it had before.
+   */
+  ownRow?: string;
+  rows?: Record<string, { v: number; rev: number }>;
 }
 
 export type AchievementCategory =

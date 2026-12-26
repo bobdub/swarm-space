@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { notifySystem } from "@/lib/notifications";
 import { get, put } from "@/lib/store";
 import { getCurrentUser } from "@/lib/auth";
-import { getCreditBalanceRecord } from "@/lib/credits";
+import { addToBalance, getCreditBalanceRecord, withCreditLock } from "@/lib/credits";
 import { isCreditAmount } from "@/lib/creditAmount";
 import { creditTransferStanding } from "@/lib/p2p/creditProof";
 import type { CreditNotificationPayload } from "@/lib/credits";
@@ -58,6 +58,8 @@ export async function handleMeshCreditTransfer(transaction: CreditTransaction, f
 
   // Only process if we are the recipient
   if (transaction.toUserId !== currentUser.id) return;
+  // From ourselves (a hype on our own post): the device it was made on counts it.
+  if (transaction.fromUserId === currentUser.id) return;
   if (inFlightTransfers.has(transaction.id)) return;
   inFlightTransfers.add(transaction.id);
   // Apply one transfer at a time: the balance update below is an async
@@ -78,19 +80,19 @@ async function applyMeshCreditTransfer(transaction: CreditTransaction, currentUs
   if (standing === "refused") return;
   const currentUser = { id: currentUserId };
 
-  // Deduplicate — check if we already have this transaction
-  const existing = await get<CreditTransaction>("creditTransactions", transaction.id);
-  if (existing) return;
-
-  // Store the transaction
-  await put("creditTransactions", transaction);
-
-  // Credit our balance
-  const balance = await getCreditBalanceRecord(currentUser.id);
-  balance.balance += transaction.amount;
-  balance.totalEarned += transaction.amount;
-  balance.lastUpdated = new Date().toISOString();
-  await put("creditBalances", balance);
+  // Seen and counted in one go: another of our devices may be bringing the
+  // same transfer at this moment (`creditAccount.ts`).
+  const balance = await withCreditLock(currentUser.id, async () => {
+    if (await get<CreditTransaction>("creditTransactions", transaction.id)) return null;
+    await put("creditTransactions", transaction);
+    const record = { ...await getCreditBalanceRecord(currentUser.id) };
+    addToBalance(record, transaction.amount);
+    record.totalEarned += transaction.amount;
+    record.lastUpdated = new Date().toISOString();
+    await put("creditBalances", record);
+    return record;
+  });
+  if (!balance) return;
 
   // Update user credits field
   const user = await get<User>("users", currentUser.id);

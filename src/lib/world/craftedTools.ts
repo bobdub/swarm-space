@@ -2,8 +2,9 @@
  * craftedTools — hand tools that are made once from gathered materials.
  *
  * The first time a player takes one from the Tools section its cost is
- * spent; after that it is theirs on this device and goes into the hand for
- * free, the way the other hand tools do.
+ * spent; after that it is theirs, on every device of their account
+ * (`account/accountMirror.ts`), and goes into the hand for free, the way the
+ * other hand tools do.
  */
 import { FISHING_ROD_ID, type Prefab } from '@/lib/brain/prefabHouseCatalog';
 import { checkAffordable, describeMissing, prefabCostFor, spendMaterials, type MaterialCost } from '@/lib/world/materials';
@@ -38,8 +39,21 @@ export function craftTool(prefab: Prefab, actorId: string): string | null {
   const afford = checkAffordable(cost);
   if (!afford.ok) return describeMissing(afford.missing);
   if (!spendMaterials(cost)) return 'Materials were used elsewhere.';
-  try {
-    globalThis.localStorage?.setItem(KEY + actorId, JSON.stringify([...made(actorId), prefab.id]));
-  } catch { /* storage blocked: it lasts until it is put away */ }
+  addMadeTools(actorId, [prefab.id]);
   return null;
+}
+
+/** Tools this player has made. */
+export function listMadeTools(actorId: string): string[] {
+  return made(actorId);
+}
+
+/** Count these as made, whether here or on another of the player's devices. */
+export function addMadeTools(actorId: string, prefabIds: readonly string[]): void {
+  const have = new Set(made(actorId));
+  const added = prefabIds.filter((id) => CRAFTED.has(id) && !have.has(id));
+  if (added.length === 0) return;
+  try {
+    globalThis.localStorage?.setItem(KEY + actorId, JSON.stringify([...have, ...added]));
+  } catch { /* storage blocked: it lasts until it is put away */ }
 }

@@ -71,13 +71,13 @@ async function drainAllPendingCreditsBestEffort(): Promise<void> {
  * automatically on mesh-online transition; safe to call manually.
  */
 export async function drainPendingCredits(userId: string): Promise<void> {
-  const balance = await getCreditBalanceRecord(userId);
-  const pending = balance.pendingDelta ?? 0;
+  let pending = 0;
+  await changeCreditBalance(userId, (balance) => {
+    pending = balance.pendingDelta ?? 0;
+    balance.pendingDelta = 0;
+    addToBalance(balance, pending);
+  });
   if (pending === 0) return;
-  balance.balance = Math.max(0, balance.balance + pending);
-  balance.pendingDelta = 0;
-  balance.lastUpdated = new Date().toISOString();
-  await put("creditBalances", balance);
   if (typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent('credits:transaction', {
       detail: { userId, drained: pending },
@@ -304,17 +304,14 @@ export async function deductCredits(
   amount: number, 
   reason: string
 ): Promise<void> {
-  const balance = await getCreditBalanceRecord(userId);
-  
-  if (balance.balance < amount) {
-    throw new Error(`Insufficient credits. Required: ${amount}, Available: ${balance.balance}`);
-  }
-
-  balance.balance -= amount;
-  balance.totalSpent += amount;
-  balance.lastUpdated = new Date().toISOString();
-
-  await put("creditBalances", balance);
+  await changeCreditBalance(userId, (balance) => {
+    const available = spendableCredits(balance);
+    if (available < amount) {
+      throw new Error(`Insufficient credits. Required: ${amount}, Available: ${available}`);
+    }
+    addToBalance(balance, -amount);
+    balance.totalSpent += amount;
+  });
 
   const transaction: CreditTransaction = {
     id: `txn-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
@@ -335,11 +332,49 @@ export async function deductCredits(
 export async function getCreditBalance(userId: string): Promise<number> {
   const balance = await get<CreditBalance>("creditBalances", userId);
   if (balance?.balance != null) {
-    return balance.balance;
+    return spendableCredits(balance);
   }
 
   const user = await get<User>("users", userId);
   return user?.credits ?? 0;
+}
+
+/** What can be spent now: Credits on their way in don't count yet, any on their way out do. */
+function spendableCredits(balance: CreditBalance): number {
+  return Math.max(0, balance.balance + Math.min(0, balance.pendingDelta ?? 0));
+}
+
+/** Move a balance. Below zero is kept as `owed`, never forgiven. */
+export function addToBalance(balance: CreditBalance, delta: number): void {
+  const total = balance.balance - (balance.owed ?? 0) + delta;
+  balance.balance = Math.max(0, total);
+  if (total < 0) balance.owed = -total;
+  else delete balance.owed;
+}
+
+let creditChanges: Promise<unknown> = Promise.resolve();
+
+/**
+ * Run `work` alone, in every tab: a balance is read, changed and written in
+ * separate steps, and two at once would lose one. Not to be nested.
+ */
+export function withCreditLock<T>(userId: string, work: () => Promise<T>): Promise<T> {
+  const run = creditChanges.then(() => (typeof navigator !== "undefined" && navigator.locks
+    ? navigator.locks.request(`credits:balance:${userId}`, work) as Promise<T>
+    : work()));
+  creditChanges = run.catch(() => undefined);
+  return run;
+}
+
+/** Change a balance under the lock. `change` may throw to leave it as it was. */
+export function changeCreditBalance(userId: string, change: (balance: CreditBalance) => void): Promise<CreditBalance> {
+  return withCreditLock(userId, async () => {
+    const balance = { ...await getCreditBalanceRecord(userId) };
+    change(balance);
+    balance.lastUpdated = new Date().toISOString();
+    await put("creditBalances", balance);
+    return balance;
+  });
 }
 
 /**
@@ -369,29 +404,23 @@ async function updateBalance(
   delta: number,
   type: "earned" | "spent" | "burned"
 ): Promise<void> {
-  const balance = await getCreditBalanceRecord(userId);
+  const balance = await changeCreditBalance(userId, (record) => {
+    // Phase C — mesh-gated commit:
+    // Lifetime totals (earned/spent/burned) always update so audit trails
+    // stay correct. Credits coming in wait in `pendingDelta` until the mesh
+    // has confirmed we're online. Credits going out leave at once: left
+    // waiting, the same ones could be spent again and again.
+    if (type === "earned") {
+      record.totalEarned += delta;
+    } else if (type === "spent") {
+      record.totalSpent += Math.abs(delta);
+    } else if (type === "burned") {
+      record.totalBurned += Math.abs(delta);
+    }
 
-  // Phase C — mesh-gated commit:
-  // Lifetime totals (earned/spent/burned) always update so audit trails
-  // stay correct. The visible `balance`, however, only moves when the
-  // mesh has confirmed we're online; otherwise the delta is staged in
-  // `pendingDelta` and drained on the next online transition.
-  if (type === "earned") {
-    balance.totalEarned += delta;
-  } else if (type === "spent") {
-    balance.totalSpent += Math.abs(delta);
-  } else if (type === "burned") {
-    balance.totalBurned += Math.abs(delta);
-  }
-
-  if (isMeshOnline()) {
-    balance.balance = Math.max(0, balance.balance + delta);
-  } else {
-    balance.pendingDelta = (balance.pendingDelta ?? 0) + delta;
-  }
-
-  balance.lastUpdated = new Date().toISOString();
-  await put("creditBalances", balance);
+    if (delta < 0 || isMeshOnline()) addToBalance(record, delta);
+    else record.pendingDelta = (record.pendingDelta ?? 0) + delta;
+  });
 
   // Mirror confirmed balance only — never inflate user.credits with
   // unconfirmed deltas, so legacy reads stay consistent.
@@ -640,8 +669,13 @@ export async function awardAchievementCredits(params: AchievementCreditParams): 
     return;
   }
 
+  // Once per account: another of its devices may have had the reward already.
+  const earlier = await getAll<CreditTransaction>("creditTransactions") ?? [];
+  if (earlier.some((tx) => tx.type === "achievement_reward" && tx.toUserId === params.userId
+    && tx.meta?.achievementId === params.achievementId)) return;
+
   const transaction: CreditTransaction = {
-    id: crypto.randomUUID(),
+    id: `achievement:${params.userId}:${params.achievementId}`,
     fromUserId: "system",
     toUserId: params.userId,
     amount: params.amount,
