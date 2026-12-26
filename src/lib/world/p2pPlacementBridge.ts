@@ -196,6 +196,10 @@ export function bootPlacementGossipBridge(): void {
     });
     // Lab creations (pieces, pictures, tools, rods): live and for latecomers.
     const askForCreations = wireCreationSync(mesh);
+    // The member's own other devices: Credits, supplies and made tools.
+    void import('@/lib/account/accountMirror')
+      .then((m) => m.startAccountMirror(mesh!))
+      .catch((err) => console.warn('[placementBridge] account mirror unavailable', err));
     // Bar lights are lobby-wide shared state — relay every local flip.
     attachBarLightsGossip((snap) => {
       try { mesh!.broadcast(BARLIGHTS_CHANNEL, snap); } catch { /* noop */ }

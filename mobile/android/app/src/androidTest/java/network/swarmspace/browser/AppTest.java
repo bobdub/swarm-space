@@ -592,6 +592,25 @@ public class AppTest {
         assertTrue(visit("<script>console.error('fine')</script>", 4000, null).contains("fine"));
     }
 
+    /** As when a member follows links from site to site: closing one must not take the next with it. */
+    @Test
+    public void aSiteOpenedStraightAfterAnotherStays() throws Exception {
+        useCopy();
+        // Each opens the moment the one before it has closed, which is sooner than Android clears that one away.
+        js("window.sitesClosed = 0; const next = () => Capacitor.Plugins.SwarmSites.open({ title: 'Site ' + window.sitesClosed, html: '<h1>Site</h1>' }).then(() => { if (++window.sitesClosed < 4) next(); }); next(); 0");
+        for (int site = 0; site < 4; site++) {
+            assertNotNull("site " + site + " opens", phone.wait(Until.findObject(By.text("Site " + site)), WAIT_MS));
+            // Android may take ten seconds to do so.
+            SystemClock.sleep(site == 0 ? 2000 : 12_000);
+            assertEquals("site " + site + " is still open", site, js("window.sitesClosed"));
+            UiObject2 close = phone.wait(Until.findObject(By.desc("Close this site")), WAIT_MS);
+            assertNotNull("site " + site + " can be closed", close);
+            close.click();
+            int left = site + 1;
+            waitFor("site " + site + " closes", () -> (int) js("window.sitesClosed") >= left);
+        }
+    }
+
     @Test
     public void aLinkOpensOnlyWhenTheMemberAgrees() throws Exception {
         useCopy();
