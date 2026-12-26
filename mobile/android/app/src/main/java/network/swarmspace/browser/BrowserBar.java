@@ -2,7 +2,6 @@ package network.swarmspace.browser;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -79,6 +78,10 @@ final class BrowserBar {
             else page().reload();
         });
         activity.findViewById(R.id.bar_menu).setOnClickListener(this::showMenu);
+        activity.findViewById(R.id.bar_update).setOnClickListener((button) -> {
+            leave();
+            activity.update.ask();
+        });
         address.setOnEditorActionListener((field, action, key) -> {
             // A real keyboard's Enter arrives twice, as it goes down and as it comes up.
             if (key == null || key.getAction() == KeyEvent.ACTION_DOWN) go(address.getText().toString());
@@ -167,6 +170,13 @@ final class BrowserBar {
         count.setContentDescription(activity.getResources().getQuantityString(R.plurals.bar_tabs, open, open));
     }
 
+    /** Shows the button for a new version of the app, which is ready to be installed. */
+    void showUpdate(String version) {
+        View button = activity.findViewById(R.id.bar_update);
+        button.setContentDescription(activity.getString(R.string.bar_update, version));
+        button.setVisibility(View.VISIBLE);
+    }
+
     /** Closes the drawer, which may not outlive its screen. */
     void close() {
         if (drawer != null) drawer.close();
@@ -186,7 +196,7 @@ final class BrowserBar {
         menu.findItem(R.id.menu_bookmark).setEnabled(Address.keepable(here) != null).setChecked(library.isBookmarked(here));
         menu.findItem(R.id.menu_reopen).setEnabled(tabs.tabs.canReopen());
         menu.findItem(R.id.menu_bar_at_bottom).setChecked(isAtBottom());
-        menu.findItem(R.id.menu_version).setTitle(activity.getString(R.string.menu_version, version()));
+        menu.findItem(R.id.menu_version).setTitle(activity.getString(R.string.menu_version, AppUpdate.versionOf(activity)));
         menu.findItem(R.id.menu_other_copy).setVisible(new Home(activity).hasOtherCopy())
             .setTitle(Home.OWN.equals(Home.origin()) ? R.string.copy_back : R.string.copy_forward);
         popup.setOnMenuItemClickListener(this::choose);
@@ -203,16 +213,11 @@ final class BrowserBar {
         else if (id == R.id.menu_terms) open("/terms");
         else if (id == R.id.menu_privacy) open("/privacy");
         else if (id == R.id.menu_whitepaper) open("/whitepaper");
-        else if (id == R.id.menu_newest) open("/download");
+        else if (id == R.id.menu_newest) {
+            if (activity.update.version() == null) open("/download");
+            else activity.update.ask();
+        }
         else if (id == R.id.menu_other_copy) activity.switchCopy();
         return true;
-    }
-
-    private String version() {
-        try {
-            return activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0).versionName;
-        } catch (PackageManager.NameNotFoundException impossible) {
-            throw new IllegalStateException(impossible);
-        }
     }
 }

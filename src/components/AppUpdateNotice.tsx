@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { notifyAppUpdate } from '@/lib/notifications';
+import { tellOfOldApp } from '@/lib/app/oldApp';
 import { getAppVersionWatch } from '@/lib/p2p/appVersion';
 import { isBrainUpdateContext, subscribeBrainUpdateContext } from '@/lib/p2p/appUpdateNotices';
 
@@ -15,6 +16,9 @@ export function AppUpdateNotice() {
     setState(watch.getState());
     return off;
   }, [watch]);
+  useEffect(() => {
+    if (!isLoading && user) void tellOfOldApp(user.id).catch(() => {});
+  }, [user?.id, isLoading]);
   useEffect(() => {
     // Defer one task so a newly mounted scene can claim its context first.
     if (isLoading || !user || inBrain || state.status !== 'available') return;

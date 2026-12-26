@@ -2,7 +2,7 @@ import groovy.json.JsonSlurper
 
 apply plugin: 'com.android.application'
 
-// Raise the version in mobile/package.json with every change: Android installs only a higher one as an update.
+// Every published build gets a last number of its own (scripts/app-version.mjs): Android installs only a higher one as an update.
 def version = new JsonSlurper().parse(file('../../package.json')).version
 def (major, minor, patch) = version.tokenize('.')*.toInteger()
 
@@ -16,7 +16,7 @@ android {
         applicationId "network.swarmspace.browser"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode major * 10000 + minor * 100 + patch
+        versionCode major * 100_000_000 + minor * 1_000_000 + patch
         versionName version
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {

@@ -17,6 +17,7 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 /**
  * Where the app's pages come from, as in desktop/src/connection.cjs: always the
@@ -44,8 +45,11 @@ final class Connection {
     private volatile List<OfflineCopy> copies = List.of();
     /** The page came from a host, so files this phone doesn't know are that page's. */
     private volatile boolean hosted;
+    /** Told a release that was saved, as version.json would name it. Not on the main thread. */
+    private final Consumer<String> onSaved;
 
-    Connection(Context context) {
+    Connection(Context context, Consumer<String> onSaved) {
+        this.onSaved = onSaved;
         this.context = context.getApplicationContext();
         this.savedDir = new File(context.getFilesDir(), "offline-copy");
     }
@@ -63,7 +67,7 @@ final class Connection {
         if (!"GET".equals(request.getMethod()) && !"HEAD".equals(request.getMethod())) return OfflineCopy.refusal(405, "Method Not Allowed");
         boolean isVersion = "/version.json".equals(url.getPath());
         List<OfflineCopy> from = request.isForMainFrame() || isVersion || copies.isEmpty() ? look() : copies;
-        if (isVersion && !from.isEmpty() && !hosted) return from.get(0).version();
+        if (isVersion && !from.isEmpty() && !hosted) return from.get(0).version(AppUpdate.versionOf(context));
 
         String name = OfflineCopy.fileFor(url.getPath());
         boolean isPage = name.equals(OfflineCopy.PAGE);
@@ -134,7 +138,10 @@ final class Connection {
             try {
                 List<OfflineCopy> found = OfflineCopy.all(context.getAssets(), savedDir);
                 OfflineCopy current = found.isEmpty() ? null : found.get(0);
-                if (OfflineCopy.saveNewest(new Updates(Connection::download, Updates.PUBLIC_KEY), savedDir, current)) Log.i(TAG, "The saved copy is up to date");
+                if (OfflineCopy.saveNewest(new Updates((name) -> download(Updates.ADDRESS + "/" + name), Updates.PUBLIC_KEY), savedDir, current)) {
+                    Log.i(TAG, "The saved copy is up to date");
+                    onSaved.accept(OfflineCopy.all(context.getAssets(), savedDir).get(0).stamp().toString());
+                }
             } catch (IOException | RuntimeException error) {
                 Log.w(TAG, "The saved copy was not updated", error);
             } finally {
@@ -148,11 +155,11 @@ final class Connection {
         return network.isActiveNetworkMetered() && System.currentTimeMillis() - savedDir.lastModified() < METERED_RENEWAL_MS;
     }
 
-    private static InputStream download(String name) throws IOException {
-        HttpURLConnection asked = ask(Updates.ADDRESS + "/" + name, DOWNLOAD_WAIT_MS);
+    static InputStream download(String url) throws IOException {
+        HttpURLConnection asked = ask(url, DOWNLOAD_WAIT_MS);
         if (asked.getResponseCode() == 200) return asked.getInputStream();
         asked.disconnect();
-        throw new IOException(name + ": HTTP " + asked.getResponseCode());
+        throw new IOException(url + ": HTTP " + asked.getResponseCode());
     }
 
     void close() {

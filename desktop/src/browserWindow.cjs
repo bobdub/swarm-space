@@ -10,6 +10,7 @@ const { showContextMenu, showMainMenu } = require('./menus.cjs')
 const { staysOpen, stayedOpen } = require('./keepSharing.cjs')
 const { barAtBottom, whenBarMoves } = require('./barPlace.cjs')
 const { showTray, hideTray } = require('./tray.cjs')
+const { getAppUpdate, stayWithVersion, useNewVersion } = require('./appUpdate.cjs')
 const { followWipe } = require('./move/otherCopy.cjs')
 
 /** The tabs and the bar under them, as in toolbar.css. */
@@ -267,6 +268,7 @@ class SwarmWindow {
       tab: (id) => this.showTab(this.tabs.find(id)),
       closetab: (id) => this.closeTab(this.tabs.find(id)),
       star: () => this.toggleBookmark(),
+      update: () => this.update(),
       panel: (name) => this.togglePanel(name),
       row: (value) => this.openRow(value ?? {}),
       cancel: (key) => getLibrary().cancel(Number(key)),
@@ -291,11 +293,33 @@ class SwarmWindow {
       loading: this.page.isLoadingMainFrame(),
       atBottom: barAtBottom(),
       note: this.note,
+      update: getAppUpdate()?.ready ?? null,
       tabs: all.map((tab) => ({ id: tab.id, title: pageTitle(tab.path), active: tab === active })),
       canStar: keepable(active.path) !== null,
       starred: library.isBookmarked(active.path),
       panel: this.panel && { name: this.panel, rows: library.rows(this.panel) }
     })
+  }
+
+  /** Goes on with the new version, after asking, or shows where to get it. */
+  update() {
+    return useNewVersion(app, {
+      byHand: () => this.open('/download'),
+      ask: async (version) => (await dialog.showMessageBox(this.window, {
+        type: 'question',
+        message: `Restart to use Swarm Browser ${version}?`,
+        detail: 'Your tabs come back. A call or game you are in ends. If you wait, the new version is there the next time you open Swarm Browser.',
+        buttons: ['Restart', 'Later'],
+        defaultId: 0,
+        cancelId: 1
+      })).response === 0
+    })
+  }
+
+  /** Tells the page about a newer release of the site, which it then offers to move on to (appVersion.ts). */
+  tellRelease({ release, id }) {
+    if (this.page.isDestroyed() || !isAppUrl(this.page.getURL())) return
+    this.page.executeJavaScript(`dispatchEvent(new CustomEvent('swarm:release', { detail: ${JSON.stringify({ release, id })} })), 0`).catch(() => {})
   }
 
   say(note) {
@@ -373,6 +397,7 @@ class SwarmWindow {
       if (choice === 0) return event.preventDefault()
       this.hiding = false
       stayedOpen()
+      stayWithVersion()
     })
 
     page.once('destroyed', () => {
@@ -455,4 +480,4 @@ function windowOfPage(contents) {
   return byPage.get(contents) ?? null
 }
 
-module.exports = { SwarmWindow, connectLibrary, showAnyWindow, windowOfPage }
+module.exports = { SwarmWindow, connectLibrary, everyWindow, showAnyWindow, windowOfPage }

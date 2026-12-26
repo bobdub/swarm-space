@@ -4,10 +4,11 @@ const path = require('node:path')
 const { app, Menu, session, shell } = require('electron')
 const { APP_ORIGIN, isAppUrl, toAppUrl, isSystemLink, isAllowed } = require('./address.cjs')
 const { Connection } = require('./connection.cjs')
-const { SwarmWindow, connectLibrary, showAnyWindow, windowOfPage } = require('./browserWindow.cjs')
+const { SwarmWindow, connectLibrary, everyWindow, showAnyWindow, windowOfPage } = require('./browserWindow.cjs')
 const { getLibrary } = require('./library.cjs')
 const { appMenu } = require('./menus.cjs')
 const { SiteSandbox } = require('./siteSandbox.cjs')
+const { getAppUpdate } = require('./appUpdate.cjs')
 const { startNearby } = require('./nearby/index.cjs')
 const { installScreenPicker } = require('./screenPicker/index.cjs')
 
@@ -16,6 +17,8 @@ const SMOKE_TEST = process.argv.includes('--smoke-test')
 const SMOKE_TEST_MS = 60_000
 /** The Windows installer starts the app with this (build/installer.nsh). */
 const JUST_INSTALLED = '--installed'
+/** An app that is left open looks for new versions this often. */
+const LOOK_MS = 3 * 60 * 60 * 1000
 
 /** The window only ever shows SWARM; every other link opens in the person's browser. */
 function guardNavigation(connection, sites) {
@@ -82,12 +85,25 @@ function comeOut(window) {
   setTimeout(() => { if (!window.isDestroyed()) window.setAlwaysOnTop(false) }, 1500)
 }
 
+/** Keeps the app and its copy of the site up to date for as long as it is open. */
+function stayUpToDate(connection) {
+  const update = getAppUpdate()
+  update.onChange = () => everyWindow((swarm) => swarm.tell())
+  connection.onSaved = (list) => everyWindow((swarm) => swarm.tellRelease(list))
+  void update.look()
+  setInterval(() => {
+    void update.look()
+    void connection.save()
+  }, LOOK_MS)
+}
+
 /** Called by start.cjs once the app is ready and its address is settled. */
 async function start() {
   const ses = session.defaultSession
   const connection = new Connection(ses, {
     bundledDir: app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '../../dist'),
-    savedDir: path.join(app.getPath('userData'), 'offline-copy')
+    savedDir: path.join(app.getPath('userData'), 'offline-copy'),
+    version: app.getVersion()
   })
   guardPermissions(ses)
   // Without Chromium's own sandbox a member's site is one browser bug away from the computer.
@@ -107,6 +123,7 @@ async function start() {
   })
   const { window } = openWindow({ saved: getLibrary().savedTabs() })
   if (process.argv.includes(JUST_INSTALLED)) comeOut(window)
+  stayUpToDate(connection)
 }
 
 app.on('window-all-closed', () => app.quit())

@@ -10,7 +10,7 @@ test('SWARM comes from this device alone, and nothing else changes for the page'
   const seen = await runElectron(path.join(__dirname, 'connection/main.cjs'))
   assert.equal(seen.hostAsked, 0, 'the host the address names was never contacted')
   assert.deepEqual(seen.first, [APP_ORIGIN, true, 1])
-  assert.deepEqual(seen.version, { release: 1, id: 'r1' })
+  assert.deepEqual(seen.version, { release: 1, id: 'r1', app: '1.12.98' })
   assert.equal(seen.missing, 404)
   assert.equal(seen.posted, 405)
   assert.equal(seen.worker, 1)

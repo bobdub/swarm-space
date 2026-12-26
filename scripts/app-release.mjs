@@ -8,10 +8,13 @@
  *     file list. Pictures and sounds rarely change, so they stay apart.
  *   node scripts/app-release.mjs seal <list> <signature> <out>
  *     Puts the list and its signature in one file, so they can't be mixed up.
+ *   node scripts/app-release.mjs describe <desktop|android> <version> <out> <file>...
+ *     The list of the app's own downloads, by which it updates itself.
  *
  * Uses only Node, because `seal` runs beside the signing key. The readers are
- * desktop/src/updates.cjs and mobile's Updates.java.
+ * desktop/src/updates.cjs and appUpdate.cjs, and mobile's Updates.java and AppUpdate.java.
  */
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -44,10 +47,16 @@ function seal(list, signature, out) {
   writeFileSync(out, JSON.stringify({ list: readFileSync(list, 'utf8'), signature: readFileSync(signature).toString('base64') }));
 }
 
+function describe(app, version, out, ...names) {
+  const files = Object.fromEntries(names.map((name) => [path.basename(name), createHash('sha256').update(readFileSync(name)).digest('hex')]));
+  writeFileSync(out, JSON.stringify({ app, version, files }));
+}
+
 const [command, ...args] = process.argv.slice(2);
 if (command === 'pack' && args.length === 2) pack(...args);
 else if (command === 'seal' && args.length === 3) seal(...args);
+else if (command === 'describe' && args.length >= 4) describe(...args);
 else {
-  console.error('Usage: app-release.mjs pack <dist> <out> | seal <list> <signature> <out>');
+  console.error('Usage: app-release.mjs pack <dist> <out> | seal <list> <signature> <out> | describe <app> <version> <out> <file>...');
   process.exit(1);
 }

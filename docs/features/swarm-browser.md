@@ -88,6 +88,31 @@ every file matched, and its list names the app's address under `hosts`: a build 
 know `swarm.localhost` would run the DEV test network there. This matters: running an old build over newer data on the device could
 go wrong. The media pack is fetched only when a picture or sound in it changed.
 
+While it stays open the app looks again every 3 hours, and tells the page about a release it
+saved (`swarm:release`), so the page can offer it as it does when a peer has a newer one.
+
+## The program updates itself
+
+Each build has a version of its own: `desktop/package.json` gives the first two numbers, and
+the number of the workflow run is the last (`scripts/app-version.mjs`). At the end,
+`desktop.yml` signs a list of the files with their SHA-256, `swarm-browser-desktop.json`, with
+the same key as above. The app reads it when it starts and every 3 hours, and uses only
+a higher version whose file matches (`src/appUpdate.cjs`). What happens then depends on how
+it was installed:
+
+| Installed with | A new version |
+| --- | --- |
+| Windows installer, portable `.exe` | is installed without a window when the app closes, or at the next start if the computer was just switched off |
+| AppImage | takes the file's place at once and is used from the next start |
+| `.deb` | waits for the **Update** button, because the system asks for the password |
+
+**Update** appears beside the address when a version is ready. It asks, restarts the app and brings the tabs
+back. An installer that failed twice is not run again; the button then opens `/download`, as
+it does when a file can't be replaced. Members' data is in another folder and is not touched.
+
+Versions before 1.12 can't do this. Their members get one notice to install the newest by
+hand (`src/lib/app/oldApp.ts`): only newer apps name their own version in `version.json`.
+
 ## With no server at all
 
 Peers find each other through PeerJS Cloud, never through the site. When that doesn't
@@ -162,6 +187,6 @@ member's data.
 
 `.github/workflows/desktop.yml` builds and starts it on Windows and Linux when
 `desktop/` changes, and on `main` replaces the files of the fixed release
-`swarm-browser`. Raise `version` in `desktop/package.json` with each change, and take
-new Electron versions regularly: they carry Chromium's security fixes. The app does not
-update itself, and nothing is code signed yet. macOS has a build setup but no build.
+`swarm-browser`. Take new Electron versions regularly: they carry Chromium's security fixes, and
+installed apps get them by themselves. Nothing is code signed for Windows yet. macOS has a build
+setup but no build.

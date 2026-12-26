@@ -3,7 +3,9 @@ name: Swarm Browser for Android
 # Builds the Android app, runs it on an emulated phone, and on main puts the
 # .apk on the same fixed release as the desktop app (tag "swarm-browser"). Installed
 # apps get new releases of the site from app-release.yml, so this runs only when
-# the app itself changes, or by hand to refresh the copy inside it.
+# the app itself changes, or by hand to refresh the copy inside it. Every build has a
+# version of its own (scripts/app-version.mjs), and installed apps offer it by themselves,
+# by the list signed at the end (AppUpdate.java).
 #
 # The secret ANDROID_SIGNING_KEY is the signing key (a PKCS12 file in base64).
 # Android accepts an update only from the same key, so nothing is published
@@ -16,6 +18,7 @@ on:
       - 'desktop/src/move/page/**'
       - '.github/workflows/android.yml'
       - 'scripts/ci-start-phone.sh'
+      - 'scripts/app-*'
   push:
     branches: [main]
     paths:
@@ -23,6 +26,7 @@ on:
       - 'desktop/src/move/page/**'
       - '.github/workflows/android.yml'
       - 'scripts/ci-start-phone.sh'
+      - 'scripts/app-*'
   workflow_dispatch:
 
 permissions:
@@ -46,7 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - id: key
-        run: echo "key=phone-passed-${{ hashFiles('mobile/**', 'desktop/src/move/page/**', '.github/workflows/android.yml', 'scripts/ci-start-phone.sh') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=phone-passed-${{ hashFiles('mobile/**', 'desktop/src/move/page/**', '.github/workflows/android.yml', 'scripts/ci-start-phone.sh', 'scripts/app-*') }}" >> "$GITHUB_OUTPUT"
       - id: mark
         if: github.event_name == 'pull_request'
         uses: actions/cache/restore@v4
@@ -112,6 +116,9 @@ jobs:
           npm run sync
           git diff --exit-code .
 
+      - name: Give this build its version
+        run: node scripts/app-version.mjs mobile ${{ github.run_number }}
+
       - name: Signing key
         env:
           KEY: ${{ github.event_name != 'pull_request' && secrets.ANDROID_SIGNING_KEY || '' }}
@@ -151,6 +158,22 @@ jobs:
         timeout-minutes: 20
         run: ./gradlew --no-daemon connectedDebugAndroidTest
 
+      # The app hands its own file to Android as if it were a new version, and is ended by that.
+      - name: Update by itself
+        timeout-minutes: 5
+        run: |
+          app=network.swarmspace.browser
+          adb install -r mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          adb install -r mobile/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell appops set $app REQUEST_INSTALL_PACKAGES allow
+          when() { adb shell dumpsys package $app | grep -m1 lastUpdateTime; }
+          before=$(when)
+          adb shell am instrument -w -e replace yes -e class $app.AppTest#theAppReplacesItself $app.test/androidx.test.runner.AndroidJUnitRunner || true
+          after=$(when)
+          echo "before: $before, after: $after"
+          [ -n "$after" ] && [ "$before" != "$after" ]
+          adb uninstall $app.test
+
       # The very file people download.
       - name: Install and start the release
         timeout-minutes: 5
@@ -168,7 +191,7 @@ jobs:
         timeout-minutes: 2
         run: |
           mkdir -p seen
-          for name in offline download site drawer-tabs drawer-bookmarks drawer-history bar-top bar-menu bar-bottom bar-typing failed; do adb pull "/sdcard/Download/swarm-$name.png" seen/ || true; done
+          for name in offline download site drawer-tabs drawer-bookmarks drawer-history bar-top bar-menu bar-bottom bar-typing update failed; do adb pull "/sdcard/Download/swarm-$name.png" seen/ || true; done
           mv release.png seen/ || true
           adb logcat -d > seen/logcat.txt || true
           cp -r mobile/android/app/build/reports/androidTests seen/ || true
@@ -202,7 +225,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: swarm-browser-android
-          path: Swarm-Browser.apk
+          path: |
+            Swarm-Browser.apk
+            mobile/package.json
           if-no-files-found: error
           compression-level: 0
 
@@ -241,12 +266,31 @@ jobs:
             exit 1
           fi
 
+      # No packages are installed in this job, because the signing key is used in it.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/app-release.mjs
+            scripts/app-sign.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - uses: actions/download-artifact@v4
         with:
           name: swarm-browser-android
+
+      - name: Sign the list for installed apps
+        env:
+          KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+        run: |
+          node scripts/app-release.mjs describe android "$(node -p 'require("./mobile/package.json").version')" list.json Swarm-Browser.apk
+          cat list.json
+          bash scripts/app-sign.sh list.json swarm-browser-android.json
 
       # The release and its notes belong to desktop.yml.
       - name: Put it on the release
         run: |
           sha256sum Swarm-Browser.apk | tee Swarm-Browser.apk.sha256
           gh release upload swarm-browser --clobber Swarm-Browser.apk Swarm-Browser.apk.sha256
+          # Last, so that no app reads a list whose file is not there yet.
+          gh release upload swarm-browser --clobber swarm-browser-android.json
