@@ -5,7 +5,7 @@
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { app, session } = require('electron')
+const { app, dialog, session } = require('electron')
 
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-tabs-'))
 app.setPath('userData', data)
@@ -15,12 +15,13 @@ const { SwarmWindow, connectLibrary } = require('../../src/browserWindow.cjs')
 const { getLibrary } = require('../../src/library.cjs')
 
 const PAGE = `<!doctype html><title>app</title><body>app<script>
-  window.call = location.pathname.startsWith('/meetings/')
+  const room = () => /^\\/(meetings\\/|roleplay)/.test(location.pathname)
+  window.call = room()
   addEventListener('swarm:open', (event) => {
     event.preventDefault()
     const same = event.detail === location.pathname + location.search
     history[same ? 'replaceState' : 'pushState'](null, '', event.detail)
-    window.call = location.pathname.startsWith('/meetings/')
+    window.call = room()
   })
 </script>`
 
@@ -86,6 +87,20 @@ async function main() {
   seen.meeting = { pages: swarm.pages.length, calls: await Promise.all(swarm.pages.map((each) => inPage('window.call', each))), ...await look() }
   await tab(2)
   seen.meetingAgain = { at: (await look()).at, call: await inPage('window.call') }
+  // A second room can't have the peers too: stay in the first, then leave it.
+  const answers = [1, 0]
+  dialog.showMessageBox = async () => ({ response: answers.shift() })
+  const rooms = async () => ({ at: (await look()).at, calls: await Promise.all(swarm.pages.map((each) => inPage('window.call', each))) })
+  swarm.openTab('/roleplay')
+  await wait(1500)
+  seen.stayed = await rooms()
+  await tab(3)
+  await wait(1500)
+  seen.left = { ...await rooms(), asked: 2 - answers.length }
+  await press('.tab:nth-child(3) button')
+  await look()
+  await tab(2)
+  await look()
   await press('.tab:nth-child(2) button')
   seen.meetingClosed = { ...await look(), pages: swarm.pages.length }
 

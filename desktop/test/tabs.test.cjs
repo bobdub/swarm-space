@@ -164,6 +164,8 @@ test('tabs, bookmarks, history and downloads in the real window', async () => {
     reopened: { tabs: ['Home', 'Home', '*Explore', 'Wallet'], at: '/explore' },
     meeting: { pages: 2, calls: [true, false], at: '/', tabs: ['*Home', 'Meeting: tea', 'Home', 'Explore', 'Wallet'] },
     meetingAgain: { call: true, at: '/meetings/tea/peer-1' },
+    stayed: { at: '/meetings/tea/peer-1', calls: [true] },
+    left: { at: '/roleplay', calls: [true], asked: 2 },
     meetingClosed: { pages: 1, tabs: ['Home', '*Home', 'Explore', 'Wallet'], at: '/' },
     starred: [true, ['Wallet'], false],
     history: ['Explore', 'Home'],

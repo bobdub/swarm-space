@@ -54,6 +54,7 @@ class SwarmWindow {
     this.note = ''
     this.fullscreen = false
     this.panel = null
+    this.asking = false
     /** Closed by the person, and about to go on out of sight. */
     this.hiding = false
 
@@ -226,6 +227,33 @@ class SwarmWindow {
     if (Tabs.pageMoved(running.tab, running.history, move) && running === this.shown) this.bring()
     if (!this.hiding) getLibrary().visited(appPath)
     this.changed()
+    if (running === this.shown) void this.oneRoom(running)
+  }
+
+  /**
+   * Only one running page has the peers, so a second room could never connect
+   * while the first goes on. However it was reached, the member picks one.
+   */
+  async oneRoom(running) {
+    const other = this.pages.find((each) => each !== running && this.isKept(each))
+    if (!other || !this.isKept(running) || this.asking) return
+    this.asking = true
+    const { response } = await dialog.showMessageBox(this.window, {
+      type: 'question',
+      message: `Leave "${pageTitle(other.tab.path)}"?`,
+      detail: 'You can be in one meeting or game at a time. Entering this one ends the one in your other tab.',
+      buttons: ['Leave it', 'Stay in it'],
+      defaultId: 1,
+      cancelId: 1
+    })
+    this.asking = false
+    const both = [running, other].every((each) => this.pages.includes(each) && this.isKept(each))
+    if (this.window.isDestroyed() || !both) return
+    // This page then gets the peers by itself, at its next try.
+    if (response === 0) return this.dropPage(other)
+    // The tab stays where it is, without a running page, and asks again when it is next shown.
+    this.showTab(other.tab)
+    this.dropPage(running)
   }
 
   // Bookmarks, history and downloads

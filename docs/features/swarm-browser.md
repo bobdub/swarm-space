@@ -29,7 +29,7 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
   connected. As with Back, what was typed in a form and not sent is not kept.
 - **A meeting or Roleplay game keeps its tab's page**, because leaving it would end the call
   (`isRoom` in `address.cjs`). The other tabs then share a second page, which has no peers of its own until
-  the room's tab closes or moves on. Windows (Ctrl/Cmd+N) are separate running pages, as before.
+  the room's tab closes or moves on. A second room could not connect, so entering one asks which to stay in. Windows (Ctrl/Cmd+N) are separate running pages, as before.
 - **The panel** beside the page has bookmarks (Ctrl/Cmd+D, or the star), history (Ctrl+H, Cmd+Y on a
   Mac) and downloads (Ctrl/Cmd+J). A download can be shown in its folder but not opened from here,
   since it may be a program.
