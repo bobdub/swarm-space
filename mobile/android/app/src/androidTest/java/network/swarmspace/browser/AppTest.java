@@ -69,12 +69,12 @@ public class AppTest {
 
     private final UiDevice phone = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
     private final Instrumentation test = InstrumentationRegistry.getInstrumentation();
+    private volatile MainActivity app;
     private final ActivityLifecycleCallback follow = (activity, stage) -> {
         if (!(activity instanceof MainActivity)) return;
         if (stage == Stage.CREATED) app = (MainActivity) activity;
         else if (stage == Stage.DESTROYED && app == activity) app = null;
     };
-    private volatile MainActivity app;
 
     @Before
     public void open() {
