@@ -33,19 +33,20 @@ const GATHER_MS = 250;
 // ── What this member already knows, and what they want ───────────────────
 
 const KNOWN = (uid: string) => networkScoped(`swarm-known-assets:${uid}`);
+const LOOKED = "*";
 const OFF = (uid: string) => networkScoped(`swarm-asset-discovery-off:${uid}`);
 export const DISCOVERY_SETTING_EVENT = "swarm-asset-discovery-setting";
 
 /**
  * Every asset that has been in this wallet on this device. An imported token
  * that is known but no longer listed was deleted: its owner rejected it, so it
- * is never added by itself again.
+ * is never added by itself again. `LOOKED` joins them after the first look.
  */
-function readKnown(uid: string): Set<string> | null {
+function readKnown(uid: string): Set<string> {
   try {
-    const v: unknown = JSON.parse(localStorage.getItem(KNOWN(uid)) ?? "null");
-    return Array.isArray(v) ? new Set(v.map(String)) : null;
-  } catch { return null; }
+    const v: unknown = JSON.parse(localStorage.getItem(KNOWN(uid)) ?? "[]");
+    return new Set(Array.isArray(v) ? v.map(String) : []);
+  } catch { return new Set(); }
 }
 function saveKnown(uid: string, known: ReadonlySet<string>): void {
   try { localStorage.setItem(KNOWN(uid), JSON.stringify([...known])); } catch { /* looked at again next time */ }
@@ -62,10 +63,7 @@ export function setAutoAdd(uid: string, on: boolean): void {
 
 /** Take a token out of the wallet for good. What is held stays on the ledger, and it can be added back by hand. */
 export function rejectToken(uid: string, ref: string): void {
-  const assetId = customTipAssetId(ref);
-  // Without a first look nothing is known yet, and saying otherwise would announce every creator token already held.
-  const known = readKnown(uid);
-  if (known) saveKnown(uid, known.add(assetId));
+  saveKnown(uid, readKnown(uid).add(customTipAssetId(ref)));
   removeCustomToken(uid, ref);
   discoveries = discoveries.filter((d) => d.ref !== ref || d.userId !== uid);
   listeners.forEach((fn) => fn());
@@ -143,20 +141,20 @@ export async function discoverAssets(uid: string): Promise<number> {
   await chain.whenReady();
   // Once only: the durable copy lags behind, so reading it again could bring back a token just deleted.
   if (!hydrated.has(uid)) { await hydrateCustomTokens(uid); hydrated.add(uid); }
-  const first = readKnown(uid) === null;
+  const first = !readKnown(uid).has(LOOKED);
   /** Reads what is known afresh, because a token may be rejected while this waits. */
   const learn = (ids: string[]) => {
-    const known = readKnown(uid) ?? new Set<string>();
+    const known = readKnown(uid);
     const size = known.size;
     ids.forEach((id) => known.add(id));
-    if (known.size > size || readKnown(uid) === null) saveKnown(uid, known);
+    if (known.size > size) saveKnown(uid, known);
   };
   learn(listCustomTokens(uid).map((t) => customTipAssetId(customTokenRef(t))));
   let found = 0;
 
   for (const t of listUnaddedTokens(uid)) {
     const assetId = customTipAssetId(t.ref);
-    const wanted = () => isAutoAddOn(uid) && !readKnown(uid)?.has(assetId);
+    const wanted = () => isAutoAddOn(uid) && !readKnown(uid).has(assetId);
     if (!wanted()) continue;
     const symbol = await addReceivedToken(uid, t, wanted);
     if (!symbol) continue;
@@ -168,13 +166,14 @@ export async function discoverAssets(uid: string): Promise<number> {
   const given = new Set(receivedBy(chain, uid).filter((tx) => tx.from !== uid && isCreatorTokenTip(tx)).map((tx) => creatorTipAssetId(tx.tokenId!)));
   for (const h of await getUserProfileTokenHoldings(uid)) {
     const assetId = creatorTipAssetId(h.tokenId);
-    if (!(h.amount > 0) || readKnown(uid)?.has(assetId)) continue;
+    if (!(h.amount > 0) || readKnown(uid).has(assetId)) continue;
     learn([assetId]);
     // What was already held at the first look, bought or made here is no discovery.
     if (first || !given.has(assetId) || !isAutoAddOn(uid)) continue;
     await announce(uid, assetId, h.ticker, h.amount, "creator token");
     found++;
   }
+  learn([LOOKED]);
   return found;
 }
 

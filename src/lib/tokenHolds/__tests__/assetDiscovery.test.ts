@@ -6,11 +6,11 @@ import type { SwarmTransaction } from '@/lib/blockchain/types';
 
 interface Who { id: string; publicKey: string; privateKey: string; username: string }
 const m = vi.hoisted(() => ({
-  me: null as Who | null, chain: null as unknown,
+  me: null as Who | null, chain: null as unknown, asked: 0,
   onChain: vi.fn(async (): Promise<string> => { throw new Error('offline'); }),
 }));
 
-vi.mock('@/lib/auth', () => ({ getCurrentUser: () => m.me, getCachedPrivateKey: async () => m.me?.privateKey ?? null }));
+vi.mock('@/lib/auth', () => ({ getCurrentUser: () => { m.asked += 1; return m.me; }, getCachedPrivateKey: async () => m.me?.privateKey ?? null }));
 vi.mock('@/lib/blockchain/storage', () => ({ getChainState: async () => null, saveChainState: async () => {}, saveBlock: async () => {} }));
 vi.mock('@/lib/blockchain/chainHealthBridge', () => ({ recordBlockAccepted: () => {}, bootstrapChainBridge: () => {} }));
 vi.mock('@/lib/blockchain/chain', async (load) => ({ ...await load<object>(), getSwarmChain: () => m.chain }));
@@ -26,7 +26,7 @@ const { addCustomToken, listCustomTokens } = await import('@/lib/blockchain/depo
 const { customTipAssetId } = await import('@/lib/blockchain/deposits/customTokenTips');
 const { addReceivedToken, discoverAssets, listDiscoveries, listUnaddedTokens, rejectToken, setAutoAdd, startAssetDiscovery, _resetDiscoveriesForTest } = await import('@/lib/blockchain/wallets/assetDiscovery');
 const { saveProfileTokenHolding } = await import('@/lib/blockchain/profileTokenBalance');
-const { getAll } = await import('@/lib/store');
+const { get, getAll } = await import('@/lib/store');
 const { reconcileCreatorTokenTips, sendWalletTip } = await import('@/lib/blockchain/wallets/walletTips');
 const { _resetPlayModeForTest } = await import('@/lib/world/playMode');
 const holds = await import('../holdStore');
@@ -98,8 +98,10 @@ describe('discovering a new asset', () => {
   it('looks again when a session is restored or somebody signs in after the app opened', async () => {
     await findDrop(10);
     m.me = null;
+    m.asked = 0;
     const stop = startAssetDiscovery();
-    await new Promise((r) => setTimeout(r, 400));
+    // The first look has asked who is signed in, and found nobody.
+    await waitFor(() => expect(m.asked).toBeGreaterThan(0));
     as(finder);
     window.dispatchEvent(new Event('user-login'));
     await waitFor(async () => expect(await bells()).toEqual(['You discovered DREAMS!']));
@@ -118,6 +120,15 @@ describe('discovering a new asset', () => {
     expect(waiting).toMatchObject({ symbol: 'DREAMS', amount: 15 });
     expect(await addReceivedToken(finder.id, waiting)).toBe('DREAMS');
     expect(await canDrop()).toEqual([['DREAMS', 15]]);
+  });
+
+  it('keeps a rejection made before the first look', async () => {
+    addCustomToken(finder.id, { address: contract, symbol: 'DREAMS', decimals: 12 });
+    await findDrop(10);
+    rejectToken(finder.id, contract);
+    await waitFor(async () => expect((await get<{ v: unknown[] }>('meta', `swarm-custom-tokens:${finder.id}`))?.v).toEqual([]));
+    expect(await discoverAssets(finder.id)).toBe(0);
+    expect(await canDrop()).toEqual([]);
   });
 
   it('adds nothing while automatic adding is off, also when it is switched off during a look', async () => {
