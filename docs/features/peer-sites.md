@@ -57,12 +57,13 @@ the counts on to the others.
 
 ## Search
 
-The landing page and Explore have the search too (`HomeSiteSearch.tsx`), above the four newest
-sites peers have brought. Words typed there stay out of the address, which a reload would send
-to the web host.
+`/new-tab`, which the + button in Swarm Browser opens, is a slim page with the search, Create Page
+and the ten newest sites this device knows. For somebody signed in or visiting as a guest it also
+finds projects, creator tokens and posts on the device (`newTabSearch.ts`): only posts the home feed
+would show, and never the text of a walled or sensitive one. Words typed there stay out of the
+address, which a reload would send to the web host.
 
-`/sites`, which the + button in Swarm Browser opens, has the search at the top and Create
-New Page below it. `/sites?q=<words>` is a search, and so are words typed in the
+`/sites` has the search at the top and Create New Page below it. `/sites?q=<words>` is a search, and so are words typed in the
 browser's address bar that aren't an address.
 
 Every peer passes on the sites it knows, so a search reads the copies already on the
@@ -144,7 +145,7 @@ marked as a saved copy.
 
 ## Limits
 
-- The Brain, where members land by default, has no search on screen. Explore does.
+- The Brain, where members land by default, has no search on screen. `/new-tab` and `/sites` do.
 - A site has at most 31 pages and 256 KB of text, and 40 files of 1 MB, 4 MB together.
 - A site can be opened only while someone who has it is online, or if you have it already.
 - Publishing needs an account with an unlocked wallet. Guests can visit.
@@ -161,7 +162,7 @@ marked as a saved copy.
 | Pages, files and their limits | `src/lib/sites/siteDocument.ts`, `src/lib/sites/siteMedia.ts` |
 | Pins | `pinSite`, `unpinSite` in `src/lib/sites/siteStore.ts` |
 | Blocks | `src/lib/sites/siteBlocks.ts` |
-| Search | `src/lib/sites/siteSearch.ts`, `src/components/sites/SiteSearch.tsx`, `src/components/sites/HomeSiteSearch.tsx` |
+| Search | `src/lib/sites/siteSearch.ts`, `src/components/sites/SiteSearch.tsx`, `src/pages/NewTab.tsx`, `src/lib/newTabSearch.ts` |
 | Where a page is | `src/components/sites/SiteStatus.tsx` |
 | Related pages, fetching ahead | `src/components/sites/RelatedSites.tsx`, `src/lib/sites/siteSynapse.ts` |
 | Links between sites | `src/lib/sites/siteLinks.ts`, `src/components/sites/SiteLinkPrompt.tsx` |

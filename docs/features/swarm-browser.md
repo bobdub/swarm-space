@@ -8,8 +8,8 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
 ## What it does
 
 - Opens SWARM (`https://swarm-space.lovable.app`) as its home page, under an
-  address bar with Back, Forward, Refresh, Home and + (`/sites`,
-  where pages are found and created). The menu at the end has Settings, the legal
+  address bar with Back, Forward, Refresh, Home and + (`/new-tab`,
+  the slim page to search from and start a page; Ctrl/Cmd+T opens it too). The menu at the end has Settings, the legal
   documents and the version. **Address bar at the bottom** there moves the bar under the
   page, in every window (`src/barPlace.cjs`).
 - The address bar (`src/address.cjs`) takes `home`, `home/wallet`, a full SWARM
