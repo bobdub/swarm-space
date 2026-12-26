@@ -5699,8 +5699,9 @@ export class StandaloneSwarmMesh {
         await new Promise<void>((resolve) => {
           const req = db.transaction('personalServerSync', 'readonly').objectStore('personalServerSync').getAll();
           req.onsuccess = () => {
-            for (const r of (req.result ?? []) as Array<{ manifestId?: string; status?: string }>) {
-              if (r.status === 'complete' && r.manifestId) onServer.add(r.manifestId);
+            for (const r of (req.result ?? []) as Array<{ manifestId?: string; status?: string; error?: string }>) {
+              // An upload given up on is closed as 'complete' too, but keeps its error.
+              if (r.status === 'complete' && !r.error && r.manifestId) onServer.add(r.manifestId);
             }
             resolve();
           };
@@ -6786,6 +6787,8 @@ export class StandaloneSwarmMesh {
     const chunk = message.chunk as StoredChunkLike | undefined;
     if (message.found !== true || chunk?.ref !== ask.chunkRef) return;
     try {
+      // Flushed or deleted since it was asked for: nothing left to put it in.
+      if (!(await this.getManifestFromDB(ask.manifestId))) return;
       if (!(await this.saveChunkToDB(chunk))) return;
     } catch { return; }
     this._assetSyncCounters.chunksPulled++;

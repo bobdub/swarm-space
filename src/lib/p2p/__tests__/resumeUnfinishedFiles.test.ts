@@ -119,6 +119,27 @@ describe("unfinished files are taken up again", () => {
     await vi.waitFor(async () => expect((await file()).receivedChunks).toBe(1));
   });
 
+  it("drops a late piece of a file that was flushed meanwhile", async () => {
+    const { mesh } = makeMesh();
+    await mesh.flushStuckTransfers();
+    mesh.lateChunkAsks.set("late", { chunkRef: "c1", manifestId: "file" });
+    await mesh.keepLateChunk({ found: true, chunk: { ref: "c1" }, from: "slow" }, "late");
+    expect(await mesh.getChunkFromDB("c1")).toBeNull();
+  });
+
+  it("still asks for a file whose upload to the member's server was given up on", async () => {
+    const { mesh, connect, file } = makeMesh();
+    connect("holder", ["c1", "c2"]);
+    const db: IDBDatabase = await mesh.openDB();
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction("personalServerSync", "readwrite");
+      tx.objectStore("personalServerSync").put({ id: "s", manifestId: "file", status: "complete", error: "Cleared — not found" });
+      tx.oncomplete = () => { db.close(); resolve(); };
+    });
+    await mesh.resumeUnfinishedFiles();
+    expect((await file()).percent).toBe(100);
+  });
+
   it("finishes the file and tells the page when the last piece is a late one", async () => {
     const { mesh, connect } = makeMesh();
     connect("slow", ["c1"]);
