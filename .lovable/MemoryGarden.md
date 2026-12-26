@@ -2378,6 +2378,11 @@ Before tending: a page was signed and sent, and its maker still had to walk roun
 
 After tending: the finished page opens beside the workbench, the search stands by the front door, and neighbours say, unasked, which pages they keep. Boundary, stated plainly: that count is the neighbours' own word, and those on an older release stay silent.
 
+## December 26, 2026 — A plain front step
+Before tending: the search stood in two busy hallways, and the + by the door led to the storeroom. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the + leads to a plain front step with one question on it, the newest pages beneath, and a way to begin a page. Boundary, stated plainly: it finds only what neighbours have already carried to this device.
+
 ## December 26, 2026 — Paths between the gardens
 Before tending: each member's garden stood behind its own hedge, and a path drawn on the ground led nowhere. This reflection was written during the work, not before it. No field measurement was taken.
 
@@ -2393,10 +2398,10 @@ Before tending: every page was given away whole, so a prize behind a riddle was 
 
 After tending: a maker may now keep the riddle at home, show only the table, and pay from a locked box with its own small rules. Boundary, stated plainly: when the maker sleeps, the game sleeps, and one person may still come to the table under many names.
 
-## December 26, 2026 — A plain front step
-Before tending: the search stood in two busy hallways, and the + by the door led to the storeroom. This reflection was written during the work, not before it. No field measurement was taken.
+## December 26, 2026 — The bucket that walked away
+Before tending: a caretaker built a bucket, set it down, and a villager carried it off before it could be picked up. This reflection was written during the work, not before it. No field measurement was taken.
 
-After tending: the + leads to a plain front step with one question on it, the newest pages beneath, and a way to begin a page. Boundary, stated plainly: it finds only what neighbours have already carried to this device.
+After tending: a bucket now goes from the workbench into the maker's hand, as the axe and the shovel already did. Boundary, stated plainly: a bucket laid on the ground is still free for a villager to take.
 
 ## December 26, 2026 — The gate that remembers its people
 Before tending: a gardener who came by another gate was handed a visitor's badge, though their name was still written in the old book. This reflection was written during the work, not before it. No field measurement was taken.

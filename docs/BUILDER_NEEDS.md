@@ -4,6 +4,7 @@ The Brain builder's current status and what it still needs. This is the live che
 
 ## Working now
 - Starter tools are free: Axe, Shovel, Knife, Bucket and Pick (stone).
+- Every hand tool, the Bucket included, goes straight into the hand (`goesStraightToHand` in `toolCatalog.ts`) and is never raised on the ground: villagers collect any tool lying there.
 - An equipped tool shows in the hand, and the compact HUD shows Use / Drop.
 - **Swing-to-hit:** press Use near something you can work and the tool hits it without tapping it first (`resolveNearbyTarget` in `toolActions.ts`). It picks the closest thing in reach and favours what you are facing.
   - Axe → tree, 4.2 m reach. Three cuts fell the tree, then 3 wood drops land on the ground.
