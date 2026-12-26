@@ -13,9 +13,7 @@ function runElectron(...extra) {
   const args = [path.join(__dirname, 'siteSandbox/main.cjs'), ...extra,
     ...(process.platform === 'linux' ? ['--no-sandbox', '--ozone-platform=headless', '--disable-gpu'] : [])]
   return new Promise((resolve, reject) => {
-    // Electron's advice to developers would mix with what the sites say.
-    const env = { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: 'true' }
-    const child = spawn(electron, args, { timeout: 60_000, env })
+    const child = spawn(electron, args, { timeout: 60_000 })
     let out = ''
     child.stdout.on('data', (data) => { out += data })
     child.stderr.on('data', (data) => { out += data })

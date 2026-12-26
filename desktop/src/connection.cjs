@@ -29,6 +29,8 @@ class Connection {
     if (!copy) return false
     if (this.offline) return true
     this.offline = true
+    // The page that just failed comes from the copy, whatever the host says now.
+    this.askHost = false
     this.session.protocol.handle('https', (request) => this.answer(request, copy, forced))
     return true
   }
@@ -47,7 +49,9 @@ class Connection {
     if (url.pathname === '/version.json' || url.searchParams.has('clock')) return live()
 
     const isPage = request.headers.get('accept')?.includes('text/html')
-    if (isPage && !forced && await this.hostAnswers()) {
+    const ask = this.askHost && !forced
+    if (isPage) this.askHost = true
+    if (isPage && ask && await this.hostServes(request.url)) {
       this.goLive()
       // This load is still tied to the handler; the next one goes to the host.
       return new Response('<meta http-equiv="refresh" content="0">', { headers: { 'content-type': 'text/html' } })
@@ -55,10 +59,11 @@ class Connection {
     return respond(copy, request.url)
   }
 
-  async hostAnswers() {
+  /** Asks for the very page, because a host in trouble may still serve other files. */
+  async hostServes(url) {
     if (!net.isOnline()) return false
     try {
-      const res = await this.session.fetch(`${APP_ORIGIN}/version.json`, {
+      const res = await this.session.fetch(url, {
         bypassCustomProtocolHandlers: true,
         cache: 'no-store',
         signal: AbortSignal.timeout(HOST_WAIT_MS)

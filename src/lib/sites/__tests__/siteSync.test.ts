@@ -17,13 +17,15 @@ class Net {
   devices = new Map<string, { inbox: Map<string, (from: string, payload: unknown) => void>; changed: Set<() => void> }>();
   links = new Set<string>();
   sent: { from: string; to: string; msg: { kind: string } & Record<string, unknown>; size: number }[] = [];
+  /** Milliseconds a kind of message takes, when that matters. */
+  delay: Record<string, number> = {};
   private touch() { for (const d of this.devices.values()) for (const fn of d.changed) fn(); }
   link(a: string, b: string) { this.links.add(`${a}|${b}`); this.links.add(`${b}|${a}`); this.touch(); }
   unlink(a: string, b: string) { this.links.delete(`${a}|${b}`); this.links.delete(`${b}|${a}`); this.touch(); }
   deliver(from: string, to: string, channel: string, payload: unknown) {
     const wire = JSON.stringify(payload);
     this.sent.push({ from, to, msg: JSON.parse(wire), size: wire.length });
-    setTimeout(() => this.devices.get(to)?.inbox.get(channel)?.(from, JSON.parse(wire)), 0);
+    setTimeout(() => this.devices.get(to)?.inbox.get(channel)?.(from, JSON.parse(wire)), this.delay[(payload as { kind: string }).kind] ?? 0);
   }
   mesh(me: string) {
     const self = { inbox: new Map<string, (from: string, payload: unknown) => void>(), changed: new Set<() => void>() };
@@ -122,6 +124,20 @@ describe('signed sites on the mesh', () => {
     net.link('alice', 'bob');
     await settled(async () => (await bob.getSite(address))?.version === 2);
     expect(await bob.loadSite(address)).toMatchObject({ status: 'ok', offline: false, site: { content: page('Two') } });
+  });
+
+  it('fetch the latest version when it is published while the one before is on its way', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const bob = await device(net, 'bob', null);
+    net.link('alice', 'bob');
+    const parts = () => net.sent.filter((m) => m.msg.kind === 'part').length;
+    // Bob hears of the second version before he learns the first is gone.
+    net.delay = { none: 100 };
+    await publish(alice, 'garden', page('One', 'x'.repeat(200_000)));
+    await settled(() => parts() > 0);
+    await publish(alice, 'garden', page('Two'));
+    await settled(async () => (await bob.getSite('garden'))?.content.title === 'Two');
   });
 
   it('refuse a version the author did not sign, an older one, and one from the future', async () => {
@@ -240,6 +256,10 @@ describe('signed sites on the mesh', () => {
     const carol = await device(net, 'carol', null);
     retired.add(head.authorId);
     expect(await carol.acceptHead(heads[0])).toBeNull();
+    // Closed while this device was off: what it had saved goes too.
+    expect(await bob.listKnownSites()).toHaveLength(alice.MAX_SITES_PER_AUTHOR);
+    const later = await device(net, 'bob', null);
+    expect(await later.allHeads()).toEqual([]);
   });
 
   it('answer for addresses nobody knows, and for what is no address', async () => {
