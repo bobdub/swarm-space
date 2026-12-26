@@ -53,6 +53,7 @@ import {
 import type { UseBrainBuilder } from '@/lib/brain/useBrainBuilder';
 import { BuilderDeviceOptions } from '@/components/brain/builder/BuilderDeviceOptions';
 import { BuilderControlsGuide } from '@/components/brain/builder/BuilderControlsGuide';
+import { DeletedBuildingsCard } from '@/components/brain/builder/DeletedBuildingsCard';
 import { RemixBrainOption } from '@/components/brain/builder/RemixBrainOption';
 import {
   AVATAR_REGISTRY,
@@ -118,6 +119,9 @@ export function BuilderOptionsPanel({
 
   return (
     <div className={`flex flex-col gap-2 ${className}`} data-testid="builder-options-panel">
+      {/* Buildings deleted by mistake, for 30 days */}
+      <DeletedBuildingsCard />
+
       {/* Controls — every key and touch; the world itself shows no help tips */}
       <BuilderControlsGuide />
 
