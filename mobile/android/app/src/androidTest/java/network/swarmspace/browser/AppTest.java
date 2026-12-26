@@ -1,7 +1,5 @@
 package network.swarmspace.browser;
 
-import static androidx.test.espresso.intent.Intents.intending;
-import static androidx.test.espresso.intent.matcher.IntentMatchers.hasAction;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -12,14 +10,18 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
-import androidx.test.core.app.ActivityScenario;
-import androidx.test.espresso.intent.Intents;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.rule.GrantPermissionRule;
+import androidx.test.runner.lifecycle.ActivityLifecycleCallback;
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry;
+import androidx.test.runner.lifecycle.Stage;
 import androidx.test.uiautomator.By;
+import androidx.test.uiautomator.Configurator;
 import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.Until;
@@ -33,7 +35,9 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.json.JSONArray;
@@ -43,38 +47,109 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.Timeout;
 import org.junit.runner.RunWith;
 
-/** Runs the real app on a phone, on the copy of the site inside it, so the live site's state doesn't matter. */
+/**
+ * Runs the real app on a phone, on the copy of the site inside it, so the live
+ * site's state doesn't matter. SWARM's pages never stop drawing, so nothing here
+ * may wait for the app to be idle, as ActivityScenario and Espresso do.
+ */
 @RunWith(AndroidJUnit4.class)
 public class AppTest {
 
     private static final long WAIT_MS = 60_000;
 
-    @Rule
+    /** Says where a test is stuck instead of waiting for ever. */
+    @Rule(order = 0)
+    public Timeout limit = Timeout.seconds(180);
+
+    @Rule(order = 1)
     public GrantPermissionRule permissions = GrantPermissionRule.grant(android.Manifest.permission.CAMERA, android.Manifest.permission.RECORD_AUDIO);
 
     private final UiDevice phone = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
-    private ActivityScenario<MainActivity> app;
+    private final Instrumentation test = InstrumentationRegistry.getInstrumentation();
+    private volatile MainActivity app;
+    private final ActivityLifecycleCallback follow = (activity, stage) -> {
+        if (!(activity instanceof MainActivity)) return;
+        if (stage == Stage.CREATED) app = (MainActivity) activity;
+        else if (stage == Stage.DESTROYED && app == activity) app = null;
+    };
 
     @Before
-    public void open() throws Exception {
-        app = ActivityScenario.launch(MainActivity.class);
+    public void open() {
+        Configurator.getInstance().setWaitForIdleTimeout(0);
+        ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback(follow);
+        start();
+    }
+
+    private void start() {
+        Intent start = new Intent(test.getTargetContext(), MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        test.getTargetContext().startActivity(start);
+        waitFor("the app opens", () -> app != null);
+    }
+
+    private void stop() {
+        MainActivity open = app;
+        if (open == null) return;
+        new Handler(Looper.getMainLooper()).post(open::finishAndRemoveTask);
+        waitFor("the app closes", () -> app == null);
     }
 
     @After
     public void close() throws Exception {
         shell("svc wifi enable");
         shell("svc data enable");
-        app.close();
+        stop();
+        ActivityLifecycleMonitorRegistry.getInstance().removeLifecycleCallback(follow);
+    }
+
+    private interface Check {
+        boolean holds() throws Exception;
+    }
+
+    private static void waitFor(String what, Check check) {
+        long end = SystemClock.uptimeMillis() + WAIT_MS;
+        try {
+            while (!check.holds()) {
+                if (SystemClock.uptimeMillis() > end) throw new AssertionError("Never happened: " + what);
+                SystemClock.sleep(200);
+            }
+        } catch (RuntimeException error) {
+            throw error;
+        } catch (Exception error) {
+            throw new AssertionError(what, error);
+        }
+    }
+
+    /** Runs something on the app's main thread. */
+    private static <T> T onMain(Callable<T> action) throws Exception {
+        FutureTask<T> task = new FutureTask<>(action);
+        new Handler(Looper.getMainLooper()).post(task);
+        return task.get(20, TimeUnit.SECONDS);
+    }
+
+    /** Answers in place of the other apps this one opens, and notes what it asked them. */
+    private Instrumentation.ActivityMonitor answerFor(String action, Intent answer, List<Intent> asked) {
+        Instrumentation.ActivityMonitor monitor = new Instrumentation.ActivityMonitor() {
+            @Override
+            public Instrumentation.ActivityResult onStartActivity(Intent intent) {
+                if (!action.equals(intent.getAction())) return null;
+                asked.add(intent);
+                return new Instrumentation.ActivityResult(Activity.RESULT_OK, answer);
+            }
+        };
+        test.addMonitor(monitor);
+        return monitor;
     }
 
     /** Moves the app to its own copy of the site, with the network still there for everything else. */
     private void useCopy() throws Exception {
-        app.onActivity((activity) -> {
-            assertTrue(activity.connection.goOffline());
-            activity.getBridge().getWebView().loadUrl(Address.APP_ORIGIN + "/?copy");
-        });
+        assertTrue(onMain(() -> {
+            boolean copied = app.connection.goOffline();
+            app.getBridge().getWebView().loadUrl(Address.APP_ORIGIN + "/?copy");
+            return copied;
+        }));
         until("location.search === '?copy' && document.getElementById('root')?.innerText.trim().length > 40");
     }
 
@@ -90,7 +165,10 @@ public class AppTest {
     /** What the script gives in the app's page, as JSON. */
     private Object js(String script) throws Exception {
         BlockingQueue<String> answer = new LinkedBlockingQueue<>();
-        app.onActivity((activity) -> activity.getBridge().getWebView().evaluateJavascript(script, answer::add));
+        onMain(() -> {
+            app.getBridge().getWebView().evaluateJavascript(script, answer::add);
+            return null;
+        });
         String json = answer.poll(20, TimeUnit.SECONDS);
         assertNotNull("the page answers: " + script, json);
         return new JSONTokener(json).nextValue();
@@ -118,13 +196,13 @@ public class AppTest {
 
     @Test
     public void opensWithoutAnyNetwork() throws Exception {
-        app.close();
+        stop();
         shell("svc wifi disable");
         shell("svc data disable");
         SystemClock.sleep(3000);
-        app = ActivityScenario.launch(MainActivity.class);
+        start();
         until("location.origin === '" + Address.APP_ORIGIN + "' && document.getElementById('root')?.innerText.trim().length > 40");
-        app.onActivity((activity) -> assertTrue(activity.connection.isOffline()));
+        assertTrue(app.connection.isOffline());
         picture("offline");
     }
 
@@ -158,10 +236,10 @@ public class AppTest {
     public void savesFilesThePageMakes() throws Exception {
         useCopy();
         File saved = new File(InstrumentationRegistry.getInstrumentation().getTargetContext().getCacheDir(), "saved.bin");
-        Intents.init();
+        saved.delete();
+        List<Intent> asked = new CopyOnWriteArrayList<>();
+        Instrumentation.ActivityMonitor files = answerFor(Intent.ACTION_CREATE_DOCUMENT, new Intent().setData(Uri.fromFile(saved)), asked);
         try {
-            intending(hasAction(Intent.ACTION_CREATE_DOCUMENT))
-                .respondWith(new Instrumentation.ActivityResult(Activity.RESULT_OK, new Intent().setData(Uri.fromFile(saved))));
             // As the app's own backup does: a link never put on the page, dropped straight after.
             js("""
                 (() => {
@@ -172,11 +250,11 @@ public class AppTest {
                   URL.revokeObjectURL(link.href);
                 })()
                 """);
-            long end = SystemClock.uptimeMillis() + WAIT_MS;
-            while (saved.length() < 2000003 && SystemClock.uptimeMillis() < end) SystemClock.sleep(200);
+            waitFor("the file is written", () -> saved.length() >= 2000003);
         } finally {
-            Intents.release();
+            test.removeMonitor(files);
         }
+        assertEquals("backup.bin", asked.get(0).getStringExtra(Intent.EXTRA_TITLE));
         byte[] expected = new byte[2000003];
         for (int i = 0; i < expected.length; i++) expected[i] = (byte) (i * 7);
         assertArrayEquals(expected, OfflineCopy.readAll(new FileInputStream(saved)));
@@ -186,36 +264,35 @@ public class AppTest {
     public void onlySwarmLinksOpenInside() throws Exception {
         useCopy();
         js("window.mark = 'same page'; 0");
-        app.onActivity((activity) -> activity.startActivity(new Intent(activity, MainActivity.class)
-            .setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Look: https://swarm-space.network/download")));
+        test.getTargetContext().startActivity(new Intent(test.getTargetContext(), MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .setAction(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, "Look: https://swarm-space.network/download"));
         until("location.pathname === '/download'");
         assertEquals("moved without a fresh load", "same page", js("window.mark"));
         picture("download");
 
-        Intents.init();
+        List<Intent> asked = new CopyOnWriteArrayList<>();
+        Instrumentation.ActivityMonitor browser = answerFor(Intent.ACTION_VIEW, null, asked);
         try {
-            intending(hasAction(Intent.ACTION_VIEW)).respondWith(new Instrumentation.ActivityResult(Activity.RESULT_OK, null));
             js("location.href = 'https://example.com/'; 0");
-            long end = SystemClock.uptimeMillis() + WAIT_MS;
-            while (Intents.getIntents().isEmpty() && SystemClock.uptimeMillis() < end) SystemClock.sleep(200);
-            assertEquals(Uri.parse("https://example.com/"), Intents.getIntents().get(0).getData());
+            waitFor("the browser is asked", () -> !asked.isEmpty());
         } finally {
-            Intents.release();
+            test.removeMonitor(browser);
         }
+        assertEquals(Uri.parse("https://example.com/"), asked.get(0).getData());
         assertEquals("same page", js("window.mark"));
     }
 
     /** Opens a site as the app does, leaves it running a while, closes it and gives the errors it wrote. */
     private String visit(String html, long forMs, String picture) throws Exception {
-        js("window.closed = undefined; Capacitor.Plugins.SwarmSites.open({ title: 'Garden', html: " + JSONObject.quote(html) + " }).then((value) => { window.closed = value }, (error) => { window.closed = { errors: ['open: ' + error] } }); 0");
+        js("window.left = undefined; Capacitor.Plugins.SwarmSites.open({ title: 'Garden', html: " + JSONObject.quote(html) + " }).then((value) => { window.left = value }, (error) => { window.left = { errors: ['open: ' + error] } }); 0");
         UiObject2 close = phone.wait(Until.findObject(By.desc("Close this site")), WAIT_MS);
         assertNotNull("the site's screen opened", close);
         SystemClock.sleep(forMs);
         if (picture != null) picture(picture);
         assertEquals("the app answers meanwhile", 2, js("1 + 1"));
         close.click();
-        until("window.closed");
-        return ((JSONArray) js("window.closed.errors")).join("\n");
+        until("window.left");
+        return ((JSONArray) js("window.left.errors")).join("\n");
     }
 
     @Test

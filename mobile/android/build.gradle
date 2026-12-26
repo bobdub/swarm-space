@@ -4,6 +4,8 @@ buildscript {
     
     repositories {
         google()
+        // Google's copy of Maven Central, which itself turns busy build machines away.
+        maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
         mavenCentral()
     }
     dependencies {
@@ -19,6 +21,8 @@ apply from: "variables.gradle"
 allprojects {
     repositories {
         google()
+        // Google's copy of Maven Central, which itself turns busy build machines away.
+        maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
         mavenCentral()
     }
 }

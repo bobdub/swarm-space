@@ -60,6 +60,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
+          cache-dependency-path: mobile/android/**/*.gradle*
 
       - name: Put the site in the app
         working-directory: mobile
@@ -126,11 +128,7 @@ jobs:
       - name: Test on the phone
         working-directory: mobile/android
         timeout-minutes: 20
-        run: |
-          ./gradlew --no-daemon connectedDebugAndroidTest || {
-            find app/build/outputs/androidTest-results -name '*.xml' -exec cat {} + | head -c 60000
-            exit 1
-          }
+        run: ./gradlew --no-daemon connectedDebugAndroidTest
 
       # The very file people download, on the live site.
       - name: Install and start the release
@@ -153,6 +151,23 @@ jobs:
           mv release.png seen/ || true
           adb logcat -d > seen/logcat.txt || true
           cp -r mobile/android/app/build/reports/androidTests seen/ || true
+          echo '::group::Tests'
+          find mobile/android/app/build/outputs/androidTest-results -name '*.xml' -exec cat {} + | cut -c1-600 | head -300 || true
+          echo '::endgroup::'
+          echo '::group::Phone log'
+          grep -E 'TestRunner|AndroidRuntime|SwarmConnection|Capacitor/Console|chromium|ActivityManager: (Killing|Process|ANR)|swarmspace' seen/logcat.txt | cut -c1-400 | tail -700 || true
+          echo '::endgroup::'
+          # Small copies, for whoever can read this log but not download the files.
+          pip install -q pillow && python3 - <<'PY' || true
+          import base64, glob, io
+          from PIL import Image
+          for name in glob.glob('seen/*.png'):
+              picture = Image.open(name).convert('RGB')
+              picture.thumbnail((360, 800))
+              out = io.BytesIO()
+              picture.save(out, 'JPEG', quality=60)
+              print('PICTURE', name, base64.b64encode(out.getvalue()).decode())
+          PY
 
       - uses: actions/upload-artifact@v4
         if: always()

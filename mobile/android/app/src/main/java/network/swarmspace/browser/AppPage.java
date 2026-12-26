@@ -78,7 +78,7 @@ final class AppPage extends BridgeWebViewClient {
     @Override
     public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
         super.onRenderProcessGone(view, detail);
-        activity.recreate();
+        if (!activity.isFinishing() && !activity.isDestroyed()) activity.recreate();
         return true;
     }
 }
