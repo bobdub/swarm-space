@@ -8,7 +8,7 @@ import { creatorTipAssetId, creatorTokenAmount, creatorTokenUnits } from '@/lib/
 import { microsOf } from '@/lib/roleplay/vaultPool';
 import { networkNow } from '@/lib/time/networkClock';
 import { entriesOf, listCampaigns, recordsAbout } from './holdStore';
-import { MAX_ACTIVE_BOUNTIES, poolTotal, type AdventureVaultRecord, type Airdrop, type AnyCampaign, type Bounty, type Entry, type TokenDrop } from './records';
+import { MAX_ACTIVE_BOUNTIES, poolTotal, type Airdrop, type AnyCampaign, type AnyVaultRecord, type Bounty, type Entry, type TokenDrop } from './records';
 
 export type HoldStep = 'lock' | 'pay' | 'claim' | 'reclaim';
 /** `meta.holdStep` of a transfer into or out of a hold, or null for any other entry. */
@@ -137,7 +137,7 @@ export const activeBounties = (ledger: LedgerView, ownerId: string): CampaignVie
 export const bountiesOf = (ledger: LedgerView, ownerId: string): CampaignView<Bounty>[] => viewsOf(ledger, 'bounty', ownerId);
 export const airdropsOf = (ledger: LedgerView, ownerId?: string): CampaignView<Airdrop>[] => viewsOf(ledger, 'airdrop', ownerId);
 
-// ── Adventure vaults ────────────────────────────────────────────────────
+// ── Vaults ────────────────────────────────────────────────────
 
 export interface VaultHolding {
   assetId: string;
@@ -153,8 +153,8 @@ export interface VaultHolding {
 
 const unitsIn = (tx: SwarmTransaction) => BigInt(String(tx.meta?.amountUnits ?? 0));
 
-/** What an adventure vault holds of each asset, by its owner's transfers into it and every transfer out. */
-export function vaultHoldings(ledger: LedgerView, vault: AdventureVaultRecord): VaultHolding[] {
+/** What a vault holds of each asset, by its owner's transfers into it and every transfer out. */
+export function vaultHoldings(ledger: LedgerView, vault: AnyVaultRecord): VaultHolding[] {
   const { in: arrived, out } = moves(ledger, vault.holdId);
   const held = new Map<string, VaultHolding>();
   for (const { tx } of arrived) {
@@ -172,6 +172,10 @@ export function vaultHoldings(ledger: LedgerView, vault: AdventureVaultRecord): 
   }
   return [...held.values()];
 }
+
+/** Every payment a vault has made to this person. */
+export const vaultPaysTo = (ledger: LedgerView, vault: AnyVaultRecord, userId: string): SwarmTransaction[] =>
+  moves(ledger, vault.holdId).out.map(({ tx }) => tx).filter((tx) => tx.to === userId && holdStepOf(tx) === 'pay');
 
 // ── Drops ───────────────────────────────────────────────────────────────
 

@@ -2382,3 +2382,8 @@ After tending: the finished page opens beside the workbench, the search stands b
 Before tending: each member's garden stood behind its own hedge, and a path drawn on the ground led nowhere. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: a path now ends at a gate where the visitor is asked before walking on, and gardens alike in spirit are fetched a little early. Boundary, stated plainly: a neighbour can still see which gardens are asked for; asking for others alongside blurs that, and does not erase it.
+
+## December 26, 2026 — A game kept in the maker's own hands
+Before tending: every page was given away whole, so a prize behind a riddle was a prize behind a window. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a maker may now keep the riddle at home, show only the table, and pay from a locked box with its own small rules. Boundary, stated plainly: when the maker sleeps, the game sleeps, and one person may still come to the table under many names.

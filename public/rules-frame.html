@@ -1,0 +1,31 @@
+<!doctype html>
+<!--
+  Runs the rules of a hosted page on its author's device (src/lib/hosted/rulesRunner.ts).
+  The frame is sandboxed, so it has an origin of its own that nothing shares, and the
+  rules run in a worker inside it. The worker takes on this page's policy: no network,
+  no imports, no eval. Taking the frame away ends a rule that never stops.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; base-uri 'none'">
+<title>Rules</title>
+</head>
+<body>
+<script>
+// Outside a sandbox this page has the app's own origin, and must run nothing.
+if (self.origin === 'null' && parent !== self) {
+  let worker = null;
+  const tell = (message) => parent.postMessage({ type: 'swarm-rules', message }, '*');
+  addEventListener('message', ({ source, data }) => {
+    if (source !== parent || data?.type !== 'swarm-rules') return;
+    if (worker) { worker.postMessage(data.call); return; }
+    worker = new Worker(URL.createObjectURL(new Blob([String(data.code)], { type: 'text/javascript' })));
+    worker.onmessage = (event) => tell(event.data);
+    worker.onerror = (event) => { event.preventDefault(); tell({ broken: String(event.message).slice(0, 500) }); };
+  });
+  tell({ loaded: true });
+}
+</script>
+</body>
+</html>

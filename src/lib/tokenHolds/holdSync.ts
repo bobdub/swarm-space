@@ -16,7 +16,7 @@ import type { Notification } from '@/types';
 import { campaignView, dropView, isDropOpen, pendingEntries, vaultHoldings } from './holdLedger';
 import { dropLostClaims, settleAirdrops } from './holdActions';
 import { acceptRecords, attachHoldGossip, getCampaign, getHoldRecord, hydrateHolds, listHoldRecords, notifyHolds, removeRecords } from './holdStore';
-import type { AdventureVaultRecord, AnyCampaign, HoldRecord } from './records';
+import type { AnyCampaign, AnyVaultRecord, HoldRecord } from './records';
 
 export const HOLD_CHANNEL = networkScoped('token-holds');
 export const HOLD_REQUEST = networkScoped('token-holds:sync-request');
@@ -40,13 +40,13 @@ const isOver = (c: AnyCampaign) => {
   return v.funded && !(v.left > 0);
 };
 
-const vaultHolds = (v: AdventureVaultRecord) => vaultHoldings(getSwarmChain(), v);
+const vaultHolds = (v: AnyVaultRecord) => vaultHoldings(getSwarmChain(), v);
 
 /** Is this still worth sending to a peer? */
 function isLive(r: HoldRecord, now: number): boolean {
   if (r.type === 'drop') return isDropOpen(dropView(getSwarmChain(), r));
   // Kept by peers only so its owner's key outlives this browser.
-  if (r.type === 'vault') return vaultHolds(r).some((h) => h.left > 0);
+  if (r.type === 'vault' || r.type === 'page-vault') return vaultHolds(r).some((h) => h.left > 0);
   const c = r.type === 'bounty' || r.type === 'airdrop' ? r : getCampaign(r.campaignId);
   return !!c && campaignView(getSwarmChain(), c).funded && (!isOver(c) || now - c.createdAt < KEEP_MS);
 }
@@ -56,7 +56,7 @@ export function stale(now = networkNow()): string[] {
   const me = getCurrentUser()?.id;
   const old = (r: HoldRecord) => now - r.createdAt > KEEP_MS;
   const gone = new Set(listHoldRecords().filter((r) => {
-    if (r.type === 'vault') {
+    if (r.type === 'vault' || r.type === 'page-vault') {
       const held = vaultHolds(r);
       return old(r) && (held.length > 0 ? held.every((h) => h.left <= 0) : r.ownerId !== me);
     }

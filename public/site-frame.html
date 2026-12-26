@@ -28,10 +28,15 @@ if (self.origin === 'null' && parent !== self) {
       site.srcdoc = String(event.data.html);
       document.body.replaceChildren(site);
     } else if (site && event.source === site.contentWindow && event.data?.type === 'swarm-site-error') {
-      // This and a clicked link are the only things a site can pass up.
+      // This, a clicked link and a hosted page's inputs are the only things a site can pass up.
       parent.postMessage({ type: 'swarm-site-error', message: String(event.data.message).slice(0, 500) }, '*');
     } else if (site && event.source === site.contentWindow && event.data?.type === 'swarm-site-link') {
       parent.postMessage({ type: 'swarm-site-link', href: String(event.data.href).slice(0, 200) }, '*');
+    } else if (site && event.source === site.contentWindow && event.data?.type === 'swarm-site-input') {
+      const text = String(event.data.text);
+      if (text.length <= 4096) parent.postMessage({ type: 'swarm-site-input', text }, '*');
+    } else if (site && event.source === parent && event.data?.type === 'swarm-site-result') {
+      site.contentWindow.postMessage({ type: 'swarm-site-result', text: String(event.data.text) }, '*');
     }
   });
   parent.postMessage({ type: 'swarm-site-ready' }, '*');

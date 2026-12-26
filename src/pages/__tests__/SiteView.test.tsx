@@ -24,6 +24,16 @@ vi.mock('@/lib/sites/siteStore', () => ({
   subscribeSites: (fn: () => void) => { store.listeners.add(fn); return () => { store.listeners.delete(fn); }; },
 }));
 
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
+vi.mock('@/lib/preview/guestMode', () => ({ ensureGuestIdentity: async () => {} }));
+vi.mock('@/lib/hosted/hostedHost', () => ({ ownMesh: () => ({}) }));
+vi.mock('@/lib/hosted/hostedMesh', () => ({ hostedMesh: () => ({}), dialHost: () => () => {} }));
+vi.mock('@/lib/hosted/hostedVisit', () => {
+  const live = { status: 'live', view: { title: 'Quiz', html: '<p>x</p>', css: '', js: '' }, views: 1, result: null, vault: null, failed: false };
+  return { HostedVisit: class { subscribe = () => () => {}; getState = () => live; start() {} stop() {} input() {} restart() {} } };
+});
+
+import { hostedNotice } from '@/lib/hosted/hostedPage';
 import SiteView from '../SiteView';
 
 const site = (version: number, authorId = 'a'.repeat(16)) => ({
@@ -159,6 +169,17 @@ describe('SiteView', () => {
       expect(screen.queryByRole('alert')).toBeNull();
       expect(screen.getByTestId('where')).toHaveTextContent(here);
     } finally { clock.mockRestore(); }
+  });
+
+  it('asks about a link in a page its author hosts as well', async () => {
+    const hosted = site(1, 'b'.repeat(16));
+    store.held = { ...hosted, content: hostedNotice(hosted.content, `peer-${'c'.repeat(16)}`) };
+    store.load.mockResolvedValue({ status: 'ok', site: store.held as SwarmSite, offline: false } satisfies LoadResult);
+    visit(`garden~${'b'.repeat(16)}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect and play' }));
+    const frame = await screen.findByTitle('Garden 1') as HTMLIFrameElement;
+    fireEvent(window, new MessageEvent('message', { source: frame.contentWindow, data: { type: SITE_LINK, href: 'swarm://pond' } }));
+    expect(await screen.findByRole('button', { name: 'Open' })).toBeInTheDocument();
   });
 
   it('goes to the linked site when the member opens it', async () => {

@@ -1,5 +1,5 @@
 /**
- * holdActions — everything a person does with bounties, airdrops, drops and adventure vaults.
+ * holdActions — everything a person does with bounties, airdrops, drops and vaults.
  *
  * Locking sends the whole amount from the wallet to a hold as an ordinary
  * signed transfer. Bounties and airdrops are paid by the creator's device,
@@ -7,7 +7,7 @@
  * so its finder signs the transfer: it can be made only once, because the
  * ledger never lets a hold spend more than it has.
  *
- * All but an adventure vault needs an open link to a peer, so what is claimed
+ * All but a vault needs an open link to a peer, so what is claimed
  * is seen. Only its owner can move anything out of a vault.
  */
 import { formatUnits } from 'ethers';
@@ -30,10 +30,10 @@ import {
   activeBounties, airdropEnded, airdropsOf, campaignView, canReclaim, dropView, isAirdropOpen, isBountyOpen, isDropOpen, lostClaims,
   holdStepOf, owedClaims, pendingEntries, vaultHoldings, type CampaignView, type HoldStep, type VaultHolding,
 } from './holdLedger';
-import { MAX_TRIES, acceptRecords, entriesOf, getHoldRecord, hydrateHolds, listCampaigns, listDrops, listVaults, notifyHolds, removeRecords } from './holdStore';
+import { MAX_TRIES, acceptRecords, entriesOf, getHoldRecord, hydrateHolds, listCampaigns, listDrops, listPageVaults, listVaults, notifyHolds, removeRecords } from './holdStore';
 import {
   MAX_ACTIVE_BOUNTIES, poolTotal, signRecord,
-  type AdventureVaultRecord, type Airdrop, type AnyCampaign, type Bounty, type DropBody, type Entry, type RecordBody, type Signer, type TokenDrop,
+  type AdventureVaultRecord, type Airdrop, type AnyCampaign, type AnyVaultRecord, type Bounty, type DropBody, type Entry, type PageVaultRecord, type RecordBody, type Signer, type TokenDrop,
 } from './records';
 
 /** Most drops one player may have lying about. */
@@ -244,7 +244,7 @@ export async function settleAirdrops(): Promise<void> {
   });
 }
 
-// ── Adventure vaults ────────────────────────────────────────────────────
+// ── Vaults ────────────────────────────────────────────────────
 
 /**
  * `micros` of an asset as a transfer out of a hold names it: like the transfer
@@ -268,26 +268,32 @@ function outOf({ lock, units: there }: VaultHolding, micros: number, holdId: str
   return { amount: Number(formatUnits(units, places)), tokenId: lock.tokenId, assetMeta: { ...assetMeta, amountUnits: units.toString() } };
 }
 
-/** Lock `amount` in the vault, or in a new one when there is none yet. */
-export function storeInVault(vault: AdventureVaultRecord | null, assetId: string, amount: number): Promise<AdventureVaultRecord> {
+/** Lock `amount` in the vault, or in a new one when there is none yet: a hosted page's when `page` names one. */
+export function storeInVault(vault: AdventureVaultRecord | null, assetId: string, amount: number): Promise<AdventureVaultRecord>;
+export function storeInVault(vault: PageVaultRecord | null, assetId: string, amount: number, page: string): Promise<PageVaultRecord>;
+export function storeInVault(vault: AnyVaultRecord | null, assetId: string, amount: number, page?: string): Promise<AnyVaultRecord> {
   return inTurn(async () => {
     const who = await member('store rewards', true);
     if (vault) {
-      if (vault.ownerId !== who.id) throw new Error('Only its Dragon Master can do this.');
+      if (vault.ownerId !== who.id) throw new Error('Only its owner can do this.');
       await sendWalletTip({ recipient: '', assetId, amount, intent: 'transfer', hold: { id: vault.holdId, ref: vault.id } });
       notifyHolds();
       return vault;
     }
     const hold = await makeHoldKey();
-    return await lockInto({
-      type: 'vault', ownerId: who.id, createdAt: networkNow(), holdId: hold.id, holdPublicKey: hold.publicKey,
+    const body = {
+      ownerId: who.id, createdAt: networkNow(), holdId: hold.id, holdPublicKey: hold.publicKey,
       sealedKey: await sealHoldKey(hold, who.privateKey),
-    }, who, assetId, amount) as AdventureVaultRecord;
+    };
+    return await lockInto(page ? { type: 'page-vault', ...body, page } : { type: 'vault', ...body }, who, assetId, amount) as AnyVaultRecord;
   });
 }
 
+/** Names a payout out of a vault. The ledger takes each name once. */
+export const vaultPayId = (vaultId: string, id: string): string => `vault:${vaultId}:${id}`;
+
 /** Send some of the vault to a winner. The same `id` never pays twice. */
-export function payFromVault(vault: AdventureVaultRecord, p: { id: string; nonce: number; to: string; assetId: string; micros: number }): Promise<void> {
+export function payFromVault(vault: AnyVaultRecord, p: { id: string; nonce: number; to: string; assetId: string; micros: number }): Promise<void> {
   return inTurn(async () => {
     const who = await member('pay from the vault', true);
     const held = vaultHoldings(getSwarmChain(), vault).find((h) => h.assetId === p.assetId);
@@ -295,14 +301,15 @@ export function payFromVault(vault: AdventureVaultRecord, p: { id: string; nonce
     const out = outOf(held, p.micros, vault.holdId);
     await payOut({
       hold: await openHoldKey(vault, who.privateKey), ref: vault.id, step: 'pay', to: p.to,
-      id: `vault:${vault.id}:${p.id}`, nonce: p.nonce, message: 'Won in a Roleplay adventure',
-      ...out, assetMeta: { ...out.assetMeta, holdOwner: vault.ownerId },
+      id: vaultPayId(vault.id, p.id), nonce: p.nonce,
+      message: vault.type === 'page-vault' ? `Won on swarm://${vault.page}` : 'Won in a Roleplay adventure',
+      ...out, assetMeta: { ...out.assetMeta, holdOwner: vault.ownerId, ...(vault.type === 'page-vault' ? { holdPage: vault.page } : {}) },
     });
   });
 }
 
 /** Bring what is left of the vault back to its owner's wallet, except what is still owed to winners (micros, by asset). */
-export function emptyVault(vault: AdventureVaultRecord, owed: Readonly<Record<string, number>> = {}): Promise<Array<{ assetId: string; ticker: string; micros: number }>> {
+export function emptyVault(vault: AnyVaultRecord, owed: Readonly<Record<string, number>> = {}): Promise<Array<{ assetId: string; ticker: string; micros: number }>> {
   return inTurn(async () => {
     const who = await member('empty the vault', true);
     const back: Array<{ assetId: string; ticker: string; micros: number }> = [];
@@ -381,12 +388,14 @@ export function dropLostClaims(): TokenDrop[] {
 }
 
 /** Tokens of this account still locked in holds, and drops it picked up or took back that no block holds yet. */
-export async function lockedHolds(userId: string): Promise<{ campaigns: number; drops: number; vaults: number; claims: number }> {
+export async function lockedHolds(userId: string): Promise<{ campaigns: number; drops: number; vaults: number; pageVaults: string[]; claims: number }> {
   await Promise.all([hydrateHolds(), getSwarmChain().whenReady()]);
   return {
     campaigns: listCampaigns().filter((c) => c.ownerId === userId && viewOf(c).left > 0).length,
     drops: openDrops(userId).length,
     vaults: listVaults(userId).filter((v) => vaultHoldings(getSwarmChain(), v).some((h) => h.left > 0)).length,
+    /** The pages whose vault still holds something. */
+    pageVaults: listPageVaults(userId).filter((v) => vaultHoldings(getSwarmChain(), v).some((h) => h.left > 0)).map((v) => v.page),
     claims: getSwarmChain().getPendingTransactions().filter((tx) => tx.to === userId && holdStepOf(tx) === 'claim').length,
   };
 }

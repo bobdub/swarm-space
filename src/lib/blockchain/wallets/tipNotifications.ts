@@ -64,7 +64,7 @@ export async function notifyTipReceived(tx: SwarmTransaction, userId: string): P
   await put("notifications", {
     id, userId, type: "wallet_deposit", triggeredBy: payer, triggeredByName: name,
     title: `+${amount} ${ticker}`,
-    content: typeof tx.meta?.holdOwner === "string" ? `Won in ${name}'s Roleplay adventure` : step === "pay" ? (message ? `${name} accepted your bounty submission${message}` : `Airdrop from ${name}`)
+    content: typeof tx.meta?.holdPage === "string" ? `Won on swarm://${tx.meta.holdPage.slice(0, 64)}, made by ${name}` : typeof tx.meta?.holdOwner === "string" ? `Won in ${name}'s Roleplay adventure` : step === "pay" ? (message ? `${name} accepted your bounty submission${message}` : `Airdrop from ${name}`)
       : `${kind === "transfer" ? "Transfer" : "Tip"} from ${name}${message}`,
     link: "/wallet", linkLabel: "Open wallet", read: false, createdAt: new Date().toISOString(),
   } satisfies Notification);
