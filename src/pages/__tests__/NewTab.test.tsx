@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 
@@ -79,6 +79,18 @@ it('starts afresh when + is pressed on it, and goes back to the list with Back',
   fireEvent.change(box(), { target: { value: 'half typed' } });
   fireEvent.click(screen.getByTestId('plus'));
   expect(box()).toHaveValue('');
+});
+
+it('brings an open search up to date when posts arrive or are taken away', async () => {
+  open();
+  searchFor('red');
+  await screen.findByRole('link', { name: /roses/ });
+  mocks.device.mockResolvedValue([{ heading: 'Posts', items: [{ id: 'x', path: '/posts/x', title: 'Post by Dana', text: '' }] }]);
+  act(() => { window.dispatchEvent(new CustomEvent('p2p-posts-updated')); });
+  expect(await screen.findByRole('link', { name: 'Post by Dana' })).toBeInTheDocument();
+  mocks.device.mockResolvedValue([]);
+  act(() => { window.dispatchEvent(new CustomEvent('p2p-posts-updated')); });
+  await waitFor(() => expect(screen.queryByText('Post by Dana')).toBeNull());
 });
 
 it('searches only sites for somebody signed out, and says so', async () => {

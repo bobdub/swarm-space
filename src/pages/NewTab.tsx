@@ -12,6 +12,8 @@ const NEWEST = 10;
 const QUERY_MAX = 200;
 /** Sites arrive in bursts when a peer connects. */
 const SETTLE_MS = 400;
+/** Said when what `searchDevice` reads may have changed, a Stop Support in another window included. */
+const CONTENT_EVENTS = ['p2p-posts-updated', 'p2p-projects-updated', 'creator-token-updated', 'network-content-toggle'];
 
 /** `/new-tab`, which Swarm Browser's + button and Ctrl/Cmd+T open: a search, the newest pages known here, and a way to make one. */
 export default function NewTab() {
@@ -73,8 +75,21 @@ function DeviceResults({ query }: { query: string }) {
     setGroups([]);
     if (!user) return;
     let live = true;
-    void searchDevice(query, user).then((found) => { if (live) setGroups(found); });
-    return () => { live = false; };
+    let latest = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const run = async () => {
+      const mine = ++latest;
+      const found = await searchDevice(query, user);
+      if (live && mine === latest) setGroups(found);
+    };
+    const again = () => { clearTimeout(timer); timer = setTimeout(() => void run(), SETTLE_MS); };
+    void run();
+    for (const name of CONTENT_EVENTS) window.addEventListener(name, again);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      for (const name of CONTENT_EVENTS) window.removeEventListener(name, again);
+    };
   }, [query, user]);
 
   if (!user) {
