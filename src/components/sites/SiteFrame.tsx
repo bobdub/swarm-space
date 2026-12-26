@@ -49,6 +49,8 @@ interface SiteFrameProps {
   onLink?: (href: string, agreed: boolean) => void;
   /** Only for a hosted page: gives it `swarm.send` and `swarm.onShow`. */
   hosted?: HostedLink;
+  /** On Android, where a site has a screen of its own: that screen was closed. */
+  onClosed?: () => void;
 }
 
 /** The one thing asked of the desktop view's element that React's types leave out. */
@@ -181,7 +183,7 @@ function DesktopView({ html, title, className, onError, onLink, hosted }: Holder
 }
 
 /** On Android a site opens in a sandbox with a screen of its own. What it may do there is decided in `SiteActivity.java`. */
-function PhoneView({ html, title, className, onError, onLink }: HolderProps) {
+function PhoneView({ html, title, className, onError, onLink, onClosed }: HolderProps) {
   const report = useReporter(onError);
   const follow = useLinks(onLink);
   const [state, setState] = useState<'closed' | 'open' | 'failed'>('closed');
@@ -193,6 +195,7 @@ function PhoneView({ html, title, className, onError, onLink }: HolderProps) {
       if (Array.isArray(result?.errors)) result.errors.forEach(report);
       setState('closed');
       follow(result?.link, true);
+      onClosed?.();
     } catch {
       setState('failed');
     }

@@ -1,27 +1,20 @@
 /** Honey Chase, one of the house games: a bee gathers nectar in a maze of comb while wasps hunt it. Ours, maze and all. */
 
 import { BEE_START, MAZE, NEST } from './honeyMaze';
+import { gamePage } from './shell';
 
-export const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Honey Chase</title>
-<style>html,body{margin:0;height:100%;background:#1a0f04;overflow:hidden}canvas{display:block;width:100%;height:100%;touch-action:none}</style></head>
-<body><canvas id="c" role="img" aria-label="Honey Chase: gather the nectar and keep away from the wasps"></canvas><script>
+export const html = gamePage({
+  title: 'Honey Chase', background: '#1a0f04', label: 'Honey Chase: gather the nectar and keep away from the wasps',
+  script: `
 const MAZE = ${JSON.stringify(MAZE)}, BEE = ${JSON.stringify(BEE_START)}, NEST = ${JSON.stringify(NEST)};
-const canvas = document.getElementById('c'), g = canvas.getContext('2d');
 const COLS = MAZE[0].length, ROWS = MAZE.length, S = 24, TOP = 44, W = COLS * S, H = ROWS * S + TOP + 34;
 const DIRS = { up: [0, -1], left: [-1, 0], down: [0, 1], right: [1, 0] };
 const KEYS = { ArrowUp: 'up', ArrowLeft: 'left', ArrowDown: 'down', ArrowRight: 'right', KeyW: 'up', KeyA: 'left', KeyS: 'down', KeyD: 'right' };
 const COLORS = ['#ef4444', '#fb923c', '#38bdf8', '#c084fc'];
-let mode = 'ready', timer = 0, score = 0, best = 0, lives = 3, level = 1, food, left, bee, wasps, fright = 0, eaten = 0, clock = 0, pops = [], audio;
+let mode = 'ready', timer = 0, score = 0, lives = 3, level = 1, food, left, bee, wasps, fright = 0, eaten = 0, clock = 0, pops = [];
 const wrap = (x) => (x + COLS) % COLS;
 const at = (x, y) => (MAZE[y] || '')[wrap(x)] || '#';
 const open = (x, y, wasp) => { const c = at(x, y); return c !== '#' && (c !== '-' || wasp); };
-function beep(from, to, time, kind) {
-  if (!audio) return;
-  const o = audio.createOscillator(), v = audio.createGain(), t = audio.currentTime;
-  o.type = kind || 'triangle'; o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + time);
-  v.gain.setValueAtTime(0.06, t); v.gain.exponentialRampToValueAtTime(0.001, t + time);
-  o.connect(v).connect(audio.destination); o.start(t); o.stop(t + time);
-}
 function place() {
   // p is how far an actor is from its tile (x, y) to the next one in its direction.
   bee = { x: BEE[0], y: BEE[1], dir: null, want: null, p: 0, face: 0 };
@@ -31,8 +24,8 @@ function place() {
 function fill() { food = MAZE.map((row) => [...row].map((c) => (c === '.' || c === 'o' ? c : ''))); left = food.flat().filter(Boolean).length; }
 function begin() { score = 0; lives = 3; level = 1; fill(); place(); mode = 'get'; timer = 1.4; }
 function go(dir) {
-  try { audio = audio || new AudioContext(); if (audio.state === 'suspended') audio.resume(); } catch {}
-  if (mode === 'ready' || (mode === 'over' && timer <= 0)) begin();
+  wake();
+  if (mode === 'ready') begin();
   if (dir) bee.want = dir;
 }
 addEventListener('keydown', (e) => {
@@ -120,7 +113,7 @@ function tick(dt) {
   else if (timer > 0) return;
   else if (mode === 'get') mode = 'play';
   else if (mode === 'won') { level += 1; fill(); place(); mode = 'get'; timer = 1.4; }
-  else if (mode === 'caught') { if (lives) { place(); mode = 'get'; timer = 1.2; } else { mode = 'over'; timer = 0.6; } }
+  else if (mode === 'caught') { if (lives) { place(); mode = 'get'; timer = 1.2; } else { mode = 'over'; finish(score); } }
 }
 const X = (x) => x * S + S / 2, Y = (y) => y * S + S / 2 + TOP;
 function hex(x, y, r) { g.beginPath(); for (let i = 0; i < 6; i++) g.lineTo(x + r * Math.sin(i * Math.PI / 3), y + r * Math.cos(i * Math.PI / 3)); g.closePath(); }
@@ -134,11 +127,7 @@ function bug(x, y, body, stripes, flip, now, small) {
   g.fillStyle = '#fff'; g.beginPath(); g.arc(7, -2, 2.8, 0, 7); g.fill(); g.fillStyle = '#111'; g.beginPath(); g.arc(8, -2, 1.4, 0, 7); g.fill();
   g.restore();
 }
-function say(line, y, size, color, align, x) { g.font = '800 ' + size + 'px system-ui, sans-serif'; g.textAlign = align || 'center'; g.fillStyle = color; g.fillText(line, x === undefined ? W / 2 : x, y); }
 function draw(now) {
-  const k = Math.min(canvas.width / W, canvas.height / H);
-  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#1a0f04'; g.fillRect(0, 0, canvas.width, canvas.height);
-  g.setTransform(k, 0, 0, k, (canvas.width - W * k) / 2, (canvas.height - H * k) / 2);
   for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
     const c = MAZE[y][x];
     if (c === '#') {
@@ -157,17 +146,12 @@ function draw(now) {
     everywhere(w, (x, y) => bug(x, y, w.home ? '#a8a29e' : w.scared && !ending ? '#1d4ed8' : w.color, w.scared && !ending ? '#bfdbfe' : '#1c1917', w.dir === 'left', now, w.home));
   }
   g.restore();
-  for (const p of pops) say(p.text, Y(p.y) - (0.9 - p.left) * 20, 15, '#fff', 'center', X(p.x));
-  say('SCORE ' + score, 28, 18, '#fde68a', 'left', 8); say('BEST ' + best, 28, 18, '#fde68a', 'right', W - 8); say('LEVEL ' + level, 28, 14, '#fff');
+  for (const p of pops) say(p.text, X(p.x), Y(p.y) - (0.9 - p.left) * 20, 15, '#fff');
+  say('SCORE ' + score, 8, 28, 18, '#fde68a', 'left'); say('BEST ' + best, W - 8, 28, 18, '#fde68a', 'right'); say('LEVEL ' + level, W / 2, 28, 14, '#fff');
   for (let i = 0; i < lives; i++) bug(20 + i * 30, H - 15, '#facc15', '#1c1917', 0, 0, true);
-  const words = { ready: ['HONEY CHASE', 'Tap or press an arrow key'], get: ['GET READY', 'Level ' + level], won: ['HONEY!', 'The comb is full'], over: ['STUNG OUT', 'Tap or press Space to fly again'], pause: ['PAUSED', 'Tap or press a key to go on'] }[mode];
-  if (words) { g.fillStyle = 'rgba(26,15,4,.88)'; g.fillRect(30, H / 2 - 62, W - 60, 104); say(words[0], H / 2 - 14, 36, '#facc15'); say(words[1], H / 2 + 20, 17, '#fff'); }
+  const words = { ready: ['HONEY CHASE', 'Tap or press an arrow key'], get: ['GET READY', 'Level ' + level], won: ['HONEY!', 'The comb is full'], over: ['STUNG OUT', 'Put in another coin to fly again'], pause: ['PAUSED', 'Tap or press a key to go on'] }[mode];
+  if (words) sign(W, H / 2, words, '#facc15');
 }
-let last = 0;
-function frame(now) {
-  const w = Math.round(innerWidth * devicePixelRatio), h = Math.round(innerHeight * devicePixelRatio);
-  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-  tick(Math.min(0.05, (now - last) / 1000)); last = now; draw(now); requestAnimationFrame(frame);
-}
-fill(); place(); requestAnimationFrame((now) => { last = now; frame(now); });
-</script></body></html>`;
+fill(); place(); run(W, H, tick, draw);
+`,
+});

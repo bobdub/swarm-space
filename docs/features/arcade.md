@@ -6,10 +6,15 @@ copies. The same screens are at `/arcade`, and `/arcade/<game>` is the link to s
 
 ## Using it
 
-- Hold the prompt at a cabinet to play its game. The first two are the house's:
-  **Honey Chase**, a bee maze chase in a yellow and red eighties upright whose
-  screen plays by itself, and **Raven Run**. Members' games follow,
-  the last changed first. Twelve stand in the room; `/arcade` lists them all.
+- Hold the prompt at a cabinet to play its game. The first three are the house's
+  own machines, whose screens play by themselves: **Honey Chase**, a bee maze chase
+  in a yellow and red eighties upright; **Cargo Drop**, falling crates to pack into a
+  ship's hold; and **Raven Pinball**, a table with a lit back box. Members' games
+  follow, the last changed first. Twelve stand in the room; `/arcade` lists them all.
+- The house's machines take **coins**: one coin, one game. When it is over the
+  machine asks for the next. A coin costs 0.1 SWARM or the same in Credits at the
+  Market's rate, in lots of 1, 5 or 10, and what is paid goes into the Market Vault.
+  Members' games take no coins: their authors set their own price.
 - The desk, or an empty cabinet, opens **Add your game**: an HTML file with its
   scripts, pictures and sounds (or a folder), a draft from the site editor, or,
   for a free game, a page you published. A hosted page with a Page Vault works too.
@@ -31,19 +36,24 @@ copies. The same screens are at `/arcade`, and `/arcade/<game>` is the link to s
 - A free game can't be called back. Players keep the copies they have.
 - Sales and unused codes stay on the author's device and do not follow the account
   to another one. SWARM payments can be checked again from the ledger; used codes can't.
+- Coins and best scores stay on the device they were made on, for each account.
+  Buying coins needs an account and the mesh; playing with coins you have doesn't.
+  The coin slot guards the house's own takings and nothing of anybody else's: a
+  member who edits their own browser's storage can play for nothing.
 - A game is one of the twenty sites an author can have.
 
 ## How it works
 
 | Part | Where |
 | --- | --- |
-| Room, cabinets, which game is in which | `src/lib/pub/pubArcade.ts`, drawn by `PubArcade.tsx` and, for Honey Chase, `BeeCabinet.tsx`; floor, walls and camera in `pubLounge.ts` |
+| Room, cabinets, which game is in which | `src/lib/pub/pubArcade.ts`, drawn by `PubArcade.tsx`, with the house's machines in `UprightCabinet.tsx` (art in `machineArt.ts`) and `PinballTable.tsx`; floor, walls and camera in `pubLounge.ts` |
 | Listing: a peer site with a `swarm-game` mark | `src/lib/arcade/gameListing.ts` |
-| Full copies, bought copies, sales, codes | `src/lib/arcade/arcadeStore.ts` (IndexedDB, this device only) |
+| Full copies, bought copies, sales, codes, coins | `src/lib/arcade/arcadeStore.ts` (IndexedDB, this device only) |
 | Paying, checking a payment, codes | `arcadeSales.ts` |
 | Giving copies out, fetching one | `arcadeHost.ts`, `copyLink.ts`, on direct links only |
 | Files into one page, the cabinet's picture | `gameFile.ts` |
-| House games | `src/lib/arcade/house/` |
+| House games | `src/lib/arcade/house/`, each inside the page `shell.ts` makes |
+| Coins | `src/lib/arcade/coins.ts`, paid through `src/lib/blockchain/vaultSale.ts`; the slot is `CoinGame.tsx` |
 | Screens | `src/components/arcade/`, `src/pages/Arcade.tsx` |
 
 A listing holds the SHA-256 of the game, never the game, unless the game is itself
@@ -53,3 +63,7 @@ its own ledger holds a signed `wallet_tip` from that account whose `meta.gameSal
 is the game and which covers the price, or when that account used a code. The
 device writes down each price it offers an account and accepts it from that account
 for 30 days, so a raised price doesn't catch anybody who was about to pay.
+
+A house game says `{ over: true, score }` through the bridge hosted pages use and
+then waits: only a new coin opens the machine again. Its names and art are ours.
+Don't add another company's game, name or characters.
