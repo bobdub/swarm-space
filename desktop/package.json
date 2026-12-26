@@ -2,7 +2,7 @@
   "name": "swarm-browser",
   "productName": "Swarm Browser",
   "desktopName": "swarm-browser.desktop",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "private": true,
   "description": "Browser for SWARM and the sites its members publish",
   "homepage": "https://swarm-space.lovable.app",
@@ -18,5 +18,8 @@
   "devDependencies": {
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
   }
 }

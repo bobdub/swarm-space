@@ -2432,6 +2432,11 @@ Before tending: meadow flowers and mushrooms stood on the bed of the pond as if 
 
 After tending: cattails stand in the shallows, lilies lie open on the deep water and ribbons sway beneath, still the same plants by descent. More flowers grow near the trees where the hives hang. Boundary, stated plainly: the new flowers feed the eye and the bees' daily flight, not the reckoning of which colonies live.
 
+## December 26, 2026 — Neighbours who need no post office
+Before tending: every letter of introduction went through one post office, and when it closed, even friends holding hands were made to let go. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: hands that are joined stay joined, and in one garden neighbours now call to each other over the hedge. New seeds arrive under the gardener's own seal. Boundary, stated plainly: a call carries only as far as the hedge; between far gardens someone must still carry the first letter.
+
 ## December 26, 2026 — Bells that rang by the clock
 Before tending: the garden's checks counted moments instead of watching for the thing itself, so on a crowded day a slow seed was called a dead one. This reflection was written during the work, not before it. No field measurement was taken.
 
