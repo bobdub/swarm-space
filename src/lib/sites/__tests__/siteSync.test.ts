@@ -236,6 +236,20 @@ describe('signed sites on the mesh', () => {
     await settled(async () => (await carol.getSite(address))?.content.title === 'Back');
   });
 
+  it('keep the record of a removal when many other sites come in', async () => {
+    const net = new Net();
+    const alice = await device(net, 'alice', await member('alice'));
+    const { head } = await publish(alice, 'garden', page('One'));
+    await alice.removeSite('garden');
+    const bob = await device(net, 'bob', null);
+    bob.recordLimits.live = 3;
+    await bob.acceptHead(alice.headOf(alice.siteAddress(head)));
+    const { proof: _p, ...plain } = head;
+    for (let i = 0; i < 5; i++) await bob.acceptHead(await alice.signHead({ ...plain, name: `new-${i}` }, Date.now()));
+    expect(await bob.listKnownSites()).toHaveLength(3);
+    expect(await bob.acceptHead(head)).toBeNull();
+  });
+
   it('say why a site cannot be published', async () => {
     const net = new Net();
     const alice = await device(net, 'alice', await member('alice'));
