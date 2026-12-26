@@ -3,15 +3,13 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const { execFileSync } = require('node:child_process')
-const { EventEmitter } = require('node:events')
 const { createHash, generateKeyPairSync, sign } = require('node:crypto')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { gzipSync } = require('node:zlib')
 const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, isSystemLink, isAllowed } = require('../src/address.cjs')
-const { newestCopy, respond, saveNewest, readList } = require('../src/offlineCopy.cjs')
-const { Connection } = require('../src/connection.cjs')
+const { copies, newestCopy, fileFor, find, saveNewest, readList } = require('../src/offlineCopy.cjs')
 const { Updates } = require('../src/updates.cjs')
 
 const sha = (text) => createHash('sha256').update(text).digest('hex')
@@ -64,7 +62,7 @@ test('only the one app address counts as the app', () => {
     assert.equal(isAppUrl(url), false, url)
     assert.equal(toAppUrl(url), null, url)
   }
-  assert.equal(toAppUrl('https://www.swarm-space.network/posts/1?a=b#c'), `${APP_ORIGIN}/posts/1?a=b#c`)
+  assert.equal(toAppUrl('https://Swarm-Space.lovable.app/posts/1?a=b#c'), `${APP_ORIGIN}/posts/1?a=b#c`)
 })
 
 test('the address bar tells sites, app pages and the web apart', () => {
@@ -73,7 +71,7 @@ test('the address bar tells sites, app pages and the web apart', () => {
   assert.deepEqual(readAddress('swarm://Garden~ab12/about/'), { path: '/sites/garden~ab12/about' })
   assert.deepEqual(readAddress('home'), { path: '/' })
   assert.deepEqual(readAddress('swarm://home/wallet?tab=1'), { path: '/wallet?tab=1' })
-  assert.deepEqual(readAddress('https://swarm-space.network/brain#x'), { path: '/brain#x' })
+  assert.deepEqual(readAddress('https://swarm-space.lovable.app/brain#x'), { path: '/brain#x' })
   assert.deepEqual(readAddress('example.com/a'), { external: 'https://example.com/a' })
   assert.deepEqual(readAddress('http://example.com'), { external: 'http://example.com' })
   assert.deepEqual(readAddress('bread & butter'), { path: '/sites?q=bread%20%26%20butter' })
@@ -136,7 +134,7 @@ test('a newer release is saved, keeping unchanged files and the copy it replaces
   const three = published(site(3, { 'index.html': page('c.js'), 'assets/c.js': 'c' }))
   await saveNewest({ updates: three.updates, savedDir: saved, current: copy })
   // Release 2 may be in use right now; it goes with the update after this one.
-  assert.equal(await (await respond(copy, `${APP_ORIGIN}/assets/b.js`)).text(), 'b')
+  assert.equal(String((await find([copy], 'assets/b.js')).bytes), 'b')
   const four = published(site(4, { 'index.html': page('d.js'), 'assets/d.js': 'd' }))
   await saveNewest({ updates: four.updates, savedDir: saved, current: await newestCopy(bundled, saved) })
   assert.deepEqual(fs.readdirSync(saved).sort(), ['3', '4'])
@@ -190,35 +188,28 @@ test('both apps trust the same key, and read what the release script writes', as
   assert.equal(fs.readFileSync(path.join(copy.dir, 'raven/r.webp'), 'utf8'), 'r')
 })
 
-test('the copy answers like the host does', async (t) => {
-  const { bundled, saved } = folders(t)
-  write(bundled, site(1, { 'index.html': page('a.js'), 'assets/a.js': 'a' }).files)
-  const copy = await newestCopy(bundled, saved)
-  const get = (p) => respond(copy, `${APP_ORIGIN}${p}`)
-  assert.match((await get('/assets/a.js')).headers.get('content-type'), /javascript/)
-  assert.equal(await (await get('/brain?x=1')).text(), page('a.js'))
-  assert.equal((await get('/assets/gone.js')).status, 404)
-  assert.equal((await get('/%2e%2e%2fsecret.txt')).status, 404)
-})
+test('a path leads to its file, and only a sound one is used', async (t) => {
+  assert.equal(fileFor('/brain'), 'index.html')
+  assert.equal(fileFor('/assets/a.js'), 'assets/a.js')
+  assert.equal(fileFor('/%zz'), null)
 
-test('without the site the app still looks for updates, and opens them with the next page', async (t) => {
   const { bundled, saved } = folders(t)
-  write(bundled, site(1, { 'index.html': page('a.js'), 'assets/a.js': 'a' }).files)
-  let answer
-  const session = { protocol: { handle: (_scheme, handler) => { answer = handler } }, fetch: async () => { throw new Error('no network') } }
-  const connection = new Connection(session, { bundledDir: bundled, savedDir: saved })
-  connection.hostServes = async () => false
-  let looked = 0
-  connection.save = () => { looked++ }
-  const contents = new EventEmitter()
-  connection.watch(contents)
-  await connection.goOffline()
-  contents.emit('did-navigate', {}, `${APP_ORIGIN}/`, 200)
-  assert.equal(looked, 1)
+  write(bundled, site(1, { 'index.html': page('a.js'), 'assets/a.js': 'a', 'x.css': 'old' }).files)
+  write(path.join(saved, '2'), site(2, { 'index.html': page('b.js'), 'assets/b.js': 'b', 'x.css': 'new' }).files)
+  const both = await copies(bundled, saved)
+  const get = async (name) => { const { bytes, listed } = await find(both, name); return [bytes && String(bytes), listed] }
+  assert.deepEqual(await get('assets/a.js'), ['a', true])
+  assert.deepEqual(await get('x.css'), ['new', true])
+  assert.deepEqual(await get('../secret.txt'), [null, false])
 
-  const ask = async (at, accept) => (await answer(new Request(`${APP_ORIGIN}${at}`, { headers: { accept } }))).text()
-  assert.equal(await ask('/', 'text/html'), page('a.js'))
-  write(path.join(saved, '2'), site(2, { 'index.html': page('b.js'), 'assets/b.js': 'b' }).files)
-  assert.equal(await ask('/assets/a.js', '*/*'), 'a')
-  assert.equal(await ask('/brain', 'text/html'), page('b.js'))
+  const badged = `${page('b.js')}<aside id="lovable-badge"></aside></html>\n`
+  fs.writeFileSync(path.join(saved, '2/index.html'), badged)
+  assert.deepEqual(await get('index.html'), [badged, true], 'as older apps saved it')
+  fs.writeFileSync(path.join(saved, '2/index.html'), badged.slice(0, 20))
+  assert.deepEqual(await get('index.html'), [null, true], 'cut short')
+
+  fs.writeFileSync(path.join(saved, '2/assets/b.js'), 'half')
+  fs.rmSync(path.join(saved, '2/index.html'))
+  assert.deepEqual(await get('assets/b.js'), [null, true])
+  assert.deepEqual(await get('index.html'), [null, true], 'an older page never takes its place')
 })

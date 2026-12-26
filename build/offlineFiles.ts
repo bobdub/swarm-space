@@ -4,14 +4,14 @@ import { readdirSync, readFileSync, writeFileSync } from "fs";
 import path from "path";
 
 export const OFFLINE_FILES = "offline-files.json";
+const FRAMES = new Set(["site-frame.html", "rules-frame.html"]);
 
 /**
- * Lists every file of the finished build with its SHA-256, so the desktop app
- * (`desktop/src/offlineCopy.cjs`) can keep a complete, checked copy of the
- * site for when it can't be reached. Downloads are left out: they are not part
- * of the running app. So are the two pages that frames load, because the host
- * may add its badge to a page, which would fail the check: the desktop app shows
- * sites in a view of its own, and hosting (rules-frame.html) needs a connection.
+ * Lists every file of the finished build with its SHA-256. Swarm Browser runs
+ * from such a copy (`desktop/src/offlineCopy.cjs`, `OfflineCopy.java`). Downloads
+ * are left out: they are not part of the running app. The two pages that frames
+ * load stand apart, under `frames`: apps up to 1.7 (Android 1.3) check `files`
+ * against the hosted site, whose badge would fail them.
  */
 export function offlineFilesPlugin(stamp: { release: number; id: string }): Plugin {
   return {
@@ -23,14 +23,15 @@ export function offlineFilesPlugin(stamp: { release: number; id: string }): Plug
       handler({ dir }) {
         if (!dir) return;
         const files: Record<string, string> = {};
+        const frames: Record<string, string> = {};
         for (const entry of readdirSync(dir, { recursive: true, withFileTypes: true })) {
           if (!entry.isFile()) continue;
           const full = path.join(entry.parentPath, entry.name);
           const name = path.relative(dir, full).split(path.sep).join("/");
-          if (name === OFFLINE_FILES || name === "site-frame.html" || name === "rules-frame.html" || name.startsWith("downloads/")) continue;
-          files[name] = createHash("sha256").update(readFileSync(full)).digest("hex");
+          if (name === OFFLINE_FILES || name.startsWith("downloads/")) continue;
+          (FRAMES.has(name) ? frames : files)[name] = createHash("sha256").update(readFileSync(full)).digest("hex");
         }
-        writeFileSync(path.join(dir, OFFLINE_FILES), JSON.stringify({ ...stamp, files }));
+        writeFileSync(path.join(dir, OFFLINE_FILES), JSON.stringify({ ...stamp, files, frames }));
       },
     },
   };

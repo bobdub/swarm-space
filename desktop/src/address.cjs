@@ -6,7 +6,7 @@ const APP_ORIGIN = 'https://swarm-space.lovable.app'
 const NEW_TAB = '/new-tab'
 
 /** Every address that serves the same app (OFFICIAL_HOSTS in src/lib/blockchain/networkIdentity.ts). */
-const APP_HOSTS = ['swarm-space.lovable.app', 'swarm-space.network', 'www.swarm-space.network']
+const APP_HOSTS = ['swarm-space.lovable.app']
 
 /** What the site itself may use. Anything not listed, such as location, is refused. */
 const APP_PERMISSIONS = new Set([

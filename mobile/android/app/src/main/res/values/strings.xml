@@ -8,7 +8,6 @@
     <string name="bar_reload">Refresh</string>
     <string name="bar_stop">Stop</string>
     <string name="bar_menu">Settings and more</string>
-    <string name="bar_offline">Offline</string>
     <string name="bar_not_address">That is not an address</string>
     <string name="bar_opened_outside">Opened in your web browser</string>
     <string name="bar_nothing_opens">Nothing on this phone opens that address</string>
