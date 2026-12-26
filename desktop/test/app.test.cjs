@@ -83,7 +83,7 @@ test('a file list may not reach outside its folder', () => {
   }
 })
 
-test('a newer release is saved, keeping unchanged files and dropping the old copy', async (t) => {
+test('a newer release is saved, keeping unchanged files and the copy it replaces', async (t) => {
   const { bundled, saved } = folders(t)
   write(bundled, site(1, { 'index.html': page('a.js'), 'assets/a.js': 'a', 'sounds/s.mp3': 's' }).files)
   const current = await newestCopy(bundled, saved)
@@ -101,7 +101,11 @@ test('a newer release is saved, keeping unchanged files and dropping the old cop
 
   const three = site(3, { 'index.html': page('c.js'), 'assets/c.js': 'c' })
   await saveNewest({ origin: APP_ORIGIN, savedDir: saved, current: copy, fetch: host(three.files).fetch })
-  assert.deepEqual(fs.readdirSync(saved), ['3'])
+  // Release 2 may be in use right now; it goes with the update after this one.
+  assert.equal(await (await respond(copy, `${APP_ORIGIN}/assets/b.js`)).text(), 'b')
+  const four = site(4, { 'index.html': page('d.js'), 'assets/d.js': 'd' })
+  await saveNewest({ origin: APP_ORIGIN, savedDir: saved, current: await newestCopy(bundled, saved), fetch: host(four.files).fetch })
+  assert.deepEqual(fs.readdirSync(saved).sort(), ['3', '4'])
 })
 
 test('a damaged, mixed or missing release leaves the current copy alone', async (t) => {
