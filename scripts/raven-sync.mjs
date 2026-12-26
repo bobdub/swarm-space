@@ -15,8 +15,19 @@ const HOST_FILES = new Set([
 const MANIFEST = 'scripts/raven-sync.manifest.json';
 const SHA = /^[a-f0-9]{40}$/;
 const REPO = 'https://github.com/bobdub/the-raven.git';
-const COMPAT = 'es2020-error-cause-v1';
 const SAVE = 'src/lib/raven/save.ts';
+const COMPANY = 'src/components/brain/raven/CompanyPanel.tsx';
+/** The only edits Swarm makes to a shared file: what its compiler settings need, reapplied to each new version. */
+const RULES = {
+  [SAVE]: { name: 'es2020-error-cause-v1', edits: [[
+    '  constructor(code: SaveErrorCode, message: string = code, options?: { cause?: unknown }) {\n    super(message, options)',
+    '  readonly cause?: unknown\n  constructor(code: SaveErrorCode, message: string = code, options?: { cause?: unknown }) {\n    super(message)\n    if (options) this.cause = options.cause',
+  ]] },
+  [COMPANY]: { name: 'explicit-body-type-v1', edits: [
+    ['import { useId, useState, type FormEvent } from "react"', 'import { useId, useState, type FormEvent, type ReactNode } from "react"'],
+    ['  let body = null\n', '  let body: ReactNode = null\n'],
+  ] },
+};
 
 /** The sources were read and compared, and what changed needs a person's decision. */
 export class ReviewNeeded extends Error {}
@@ -58,12 +69,14 @@ function blob(dir, entry, path) {
 
 function transform(path, content, compatibility) {
   if (content === null || !compatibility[path]) return content;
-  if (path !== SAVE || compatibility[path] !== COMPAT) throw new Error(`Unexpected compatibility rule: ${path}`);
-  const original = '  constructor(code: SaveErrorCode, message: string = code, options?: { cause?: unknown }) {\n    super(message, options)';
-  const replacement = '  readonly cause?: unknown\n  constructor(code: SaveErrorCode, message: string = code, options?: { cause?: unknown }) {\n    super(message)\n    if (options) this.cause = options.cause';
-  const source = content.toString('utf8');
-  if (source.split(original).length !== 2) throw new Error(`Manual review required: upstream ${SAVE} no longer matches compatibility patch`);
-  return Buffer.from(source.replace(original, replacement));
+  const rule = Object.hasOwn(RULES, path) ? RULES[path] : null;
+  if (!rule || compatibility[path] !== rule.name) throw new Error(`Unexpected compatibility rule: ${path}`);
+  let source = content.toString('utf8');
+  for (const [original, replacement] of rule.edits) {
+    if (source.split(original).length !== 2) throw new Error(`Manual review required: upstream ${path} no longer matches compatibility patch`);
+    source = source.replace(original, () => replacement);
+  }
+  return Buffer.from(source);
 }
 
 function validateManifest(manifest) {
@@ -72,8 +85,11 @@ function validateManifest(manifest) {
   const paths = [...manifest.sharedPaths, ...manifest.upstreamOnlyPaths];
   if (new Set(paths).size !== paths.length) throw new Error('Duplicate path classification in manifest');
   for (const path of paths) if (!validPath(path) || protectedPath(path)) throw new Error(`Unsafe or Swarm-owned manifest path: ${path}`);
-  if (!manifest.sharedPaths.includes(SAVE) || JSON.stringify(manifest.compatibility) !== JSON.stringify({[SAVE]: COMPAT})) {
-    throw new Error('The explicit SaveError compatibility patch must remain in the manifest');
+  // Each rule goes with its file: neither can be dropped, or a new one added, from the manifest alone.
+  const needed = Object.keys(RULES).filter(path => path === SAVE || manifest.sharedPaths.includes(path));
+  const given = manifest.compatibility ?? {};
+  if (!manifest.sharedPaths.includes(SAVE) || Object.keys(given).length !== needed.length || needed.some(path => given[path] !== RULES[path].name)) {
+    throw new Error('The explicit compatibility patches must remain in the manifest');
   }
 }
 

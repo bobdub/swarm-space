@@ -2441,3 +2441,8 @@ After tending: the checks wait until the work is still, and only then look. Two 
 Before tending: a caretaker came by two gates and found two different baskets, one full and one nearly empty, though both carried their name. The same coins could be paid out at each gate. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: when both gates stand open the baskets are compared, and each gift is counted once. What was paid twice is remembered and made up from the next gift. Boundary, stated plainly: the gates must be open together, and someone who keeps them apart on purpose can still pay the same coin at each. Much else, such as notes, friends and private rooms, still waits at the gate where it was left.
+
+## December 27, 2026 — The last page, lifted with a petal
+Before tending: the ship's book ended with a page stuck down, while in her sister garden it had long been turned. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: whoever has grown Dan's garden and opened the chest may lift the page and read where the wallet went. Boundary, stated plainly: many newer rooms of the sister garden came along behind closed doors, and no one can walk into them from here yet.
