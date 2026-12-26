@@ -60,6 +60,6 @@ describe('pictures in chat', () => {
     await waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringContaining('notes.png can\'t be sent')));
     pick(...[1, 2, 3, 4, 5].map((n) => gif(`${n}.gif`)));
     await waitFor(() => expect(error).toHaveBeenCalledWith('One message holds up to 4 pictures.'));
-    expect(screen.getAllByAltText('Picture to send')).toHaveLength(4);
+    await waitFor(() => expect(screen.getAllByAltText('Picture to send')).toHaveLength(4));
   });
 });
