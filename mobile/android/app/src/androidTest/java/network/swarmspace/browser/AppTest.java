@@ -43,6 +43,7 @@ import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.Timeout;
 import org.junit.runner.RunWith;
 
 /** Runs the real app on a phone, on the copy of the site inside it, so the live site's state doesn't matter. */
@@ -51,7 +52,11 @@ public class AppTest {
 
     private static final long WAIT_MS = 60_000;
 
-    @Rule
+    /** Says where a test is stuck instead of waiting for ever. */
+    @Rule(order = 0)
+    public Timeout limit = Timeout.seconds(180);
+
+    @Rule(order = 1)
     public GrantPermissionRule permissions = GrantPermissionRule.grant(android.Manifest.permission.CAMERA, android.Manifest.permission.RECORD_AUDIO);
 
     private final UiDevice phone = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
