@@ -15,6 +15,7 @@ The Achievement & Quantum Creator Metrics (QCM) system turns notable actions int
   - Credit rewards & hype flows (`src/lib/credits.ts`) → `credits:earned` / `credits:hype`
   - Comment creation (`src/lib/interactions.ts`) → `social:comment`
   - P2P connection success (`src/hooks/useP2P.ts`) → `p2p:connected`
+  - A person using Swarm Browser or SwarmOS (`src/components/IronyBadgeWatch.tsx`) → `app:used`
 - **Profile surfaces** display signature badges, the full gallery, and live QCM charts via `AchievementBadgeGrid`, `AchievementGallery`, and `QCMChart` (see `src/pages/Profile.tsx`).
 - **Credit rewards** for each unlocked badge flow through `awardAchievementCredits()` ensuring balances and `CreditHistory` stay consistent.
 
@@ -32,6 +33,7 @@ The Achievement & Quantum Creator Metrics (QCM) system turns notable actions int
 | Credit Claimer | First meaningful credit earned | +10 | Social spike (value 10) | Responds to non-burn reward transactions. |
 | Mesh Runner | First successful P2P connect | +30 | Node surge (value 30) | Stores connection metadata when available. |
 | Conversation Starter | Three comments posted | +20 | Social ripple (value 20) | Counts authored comments via IndexedDB index. |
+| Irony | A member presses or types something in SWARM inside Swarm Browser or SwarmOS (`app:used`) | +1 | Node series boost (value 20) | `IronyBadgeWatch` takes only real input (`isTrusted`), so an app that merely started with the computer earns nothing. Guests don't earn it. |
 
 > Scriptable achievements remain an available category in `AchievementCategory`, but no scriptable definitions ship yet.
 

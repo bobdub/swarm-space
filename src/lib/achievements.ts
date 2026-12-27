@@ -25,6 +25,7 @@ export type AchievementEvent =
   | { type: "credits:earned"; userId: string; amount: number; source: string; transactionId?: string; meta?: Record<string, unknown> }
   | { type: "credits:hype"; userId: string; amount: number; postId: string; recipientId: string }
   | { type: "social:comment"; userId: string; postId: string; commentId: string }
+  | { type: "app:used"; userId: string }
   | { type: "p2p:connected"; userId: string; stats?: P2PStats }
   | { type: "p2p:stats-update"; userId: string; stats: P2PStats };
 
@@ -130,6 +131,16 @@ const BUILT_IN_ACHIEVEMENTS: AchievementDefinition[] = [
     qcmImpact: "Social ripple",
     category: "social",
     rarity: "uncommon",
+  },
+  {
+    id: "achv-irony",
+    slug: "irony",
+    title: "Irony",
+    description: "Use Swarm, which runs in any browser, from Swarm Browser or SwarmOS.",
+    creditReward: 1,
+    qcmImpact: "Node home surge",
+    category: "node",
+    rarity: "rare",
   },
 ];
 
@@ -457,6 +468,14 @@ const ACHIEVEMENT_RULES: AchievementRule[] = [
             }
           : undefined,
       };
+    },
+  },
+  {
+    slug: "irony",
+    supportedEvents: ["app:used"],
+    // Whether it was a person, in the app, is settled by IronyBadgeWatch.
+    async evaluate() {
+      return { unlocked: true, qcm: { series: "node", value: 20, source: "irony" } };
     },
   },
 ];
