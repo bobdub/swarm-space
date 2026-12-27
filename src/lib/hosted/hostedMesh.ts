@@ -21,11 +21,12 @@ const DIAL_AGAIN_MS = 20_000;
 /**
  * Reach the device a hosted page names, which the visitor has just agreed to,
  * and keep trying. Later tries respect the mesh's own backoff. Returns how to stop.
+ * With 'link' the address alone names it, which a reload repeats.
  */
-export function dialHost(peerId: string): () => void {
+export function dialHost(peerId: string, intent: 'person' | 'link' = 'person'): () => void {
   const mesh = getSwarmMeshStandalone();
   const linked = () => mesh.getConnectedPeerIds().includes(peerId);
-  if (!linked()) mesh.connectToPeer(peerId);
+  if (!linked()) mesh.connectToPeer(peerId, intent);
   const timer = setInterval(() => { if (!linked()) mesh.dialViaBus(peerId, 'manual'); }, DIAL_AGAIN_MS);
   return () => clearInterval(timer);
 }

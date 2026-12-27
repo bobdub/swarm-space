@@ -65,6 +65,7 @@ import {
   subscribeToConnectionState,
   updateConnectionState,
 } from '@/lib/p2p/connectionState';
+import { cancelManualConnect, getManualConnects, matchesManualTarget } from '@/lib/p2p/manualConnect';
 import { getStandaloneBuilderMode } from '@/lib/p2p/builderMode.standalone-archived';
 import { getSwarmMeshStandalone } from '@/lib/p2p/swarmMesh.standalone';
 import { cellAllowsMeshBroadcast } from '@/lib/p2p/userCell';
@@ -80,6 +81,9 @@ async function notifyAchievements(event: AchievementEvent): Promise<void> {
     console.warn('[useP2P] Failed to notify achievements', error);
   }
 }
+
+/** Dials for a link in the address bar, which a reload repeats. */
+const LINK_DIALS = new Set(['brain-invite', 'preview-mode-dial']);
 
 let p2pManager: P2PManager | null = null;
 // Module-level guard: once P2P has been enabled in this session, block
@@ -168,7 +172,6 @@ const DEFAULT_CONTROLS: P2PControlState = {
 };
 
 const CONTROLS_STORAGE_KEY = 'p2p-user-controls';
-const P2P_ENABLED_STORAGE_KEY = 'p2p-enabled';
 const SIGNALING_ENDPOINT_STORAGE_KEY = 'p2p-signaling-endpoint-id';
 const TRANSPORT_SWITCH_WINDOW_MS = 60_000;
 
@@ -355,21 +358,8 @@ const loadSignalingConfigFromEnvironment = (): PeerJSSignalingConfiguration => {
   return config;
 };
 
-const getStoredP2PPreference = (): boolean => {
-  if (typeof window === 'undefined') {
-    return true;
-  }
-  try {
-    const stored = window.localStorage.getItem(P2P_ENABLED_STORAGE_KEY);
-    if (stored === null) {
-      return true;
-    }
-    return stored === 'true';
-  } catch (error) {
-    console.warn('[useP2P] Failed to read stored P2P preference', error);
-    return true;
-  }
-};
+/** The person wants the network on: they enabled it and have not disconnected since. */
+const getStoredP2PPreference = (): boolean => loadConnectionState().enabled;
 
 // The one connection toast we keep: "Connected to the mesh", shown once per
 // session when the first real peer link opens. Signaling coming online is not
@@ -1111,7 +1101,8 @@ export function useP2P() {
 
     // Store preference via unified state
     if (persistPreference && typeof window !== 'undefined') {
-      updateConnectionState({ enabled: false });
+      wasEnabledBeforePauseRef.current = false;
+      updateConnectionState({ enabled: false, turnedOffAt: Date.now(), resumeAt: null });
     }
   }, []);
 
@@ -1123,6 +1114,8 @@ export function useP2P() {
     if (!readyUser?.id) return;
 
     if (!connectionState.enabled) return;
+    // Paused: stays off, across reloads, until the person resumes or connects.
+    if (connectionState.turnedOffAt) return;
 
     const swarmOff = connectionState.mode === 'swarm'
       && getSwarmMeshStandalone().getPhase() === 'off';
@@ -1158,7 +1151,7 @@ export function useP2P() {
       return () => clearTimeout(timer);
     }
     void enableP2P();
-  }, [authIsReady, readyUser?.id, connectionState.enabled, connectionState.mode, enableP2P]);
+  }, [authIsReady, readyUser?.id, connectionState.enabled, connectionState.turnedOffAt, connectionState.mode, enableP2P]);
 
   useEffect(() => {
     const handleLogout = () => {
@@ -1480,13 +1473,16 @@ export function useP2P() {
   }, [diagnosticsStore]);
 
   const enable = useCallback(async () => {
+    // Connecting ends a pause, whichever button asked for it.
+    if (controls.paused) applyControlState({ ...controls, paused: false }, { flag: 'paused' });
     await enableP2P();
-  }, [enableP2P]);
+  }, [applyControlState, controls, enableP2P]);
 
   const setControlFlag = useCallback(
     (key: keyof P2PControlState, value: boolean, options?: { autoResumeMs?: number }) => {
       if (controls[key] === value) {
         if (value && options?.autoResumeMs) {
+          if (key === 'paused' && loadConnectionState().turnedOffAt) updateConnectionState({ resumeAt: Date.now() + options.autoResumeMs });
           applyControlState(controls, { flag: key, autoResumeMs: options.autoResumeMs });
         }
         if (key === 'autoConnect' && value) {
@@ -1510,6 +1506,10 @@ export function useP2P() {
         } else {
           wasEnabledBeforePauseRef.current = false;
         }
+        if (loadConnectionState().enabled) {
+          const resumeAt = options?.autoResumeMs ? Date.now() + options.autoResumeMs : null;
+          updateConnectionState({ turnedOffAt: Date.now(), resumeAt });
+        }
         applyControlState(next, { flag: key, autoResumeMs: options?.autoResumeMs });
         return;
       }
@@ -1526,8 +1526,9 @@ export function useP2P() {
           !next.paused
         );
         wasEnabledBeforePauseRef.current = false;
+        if (storedPreference) updateConnectionState({ turnedOffAt: null, resumeAt: null });
         if (shouldResume && !isEnabled) {
-          void enable();
+          void enableP2P();
         }
         return;
       }
@@ -1547,8 +1548,25 @@ export function useP2P() {
         }
       }
     },
-    [applyControlState, controls, disable, enable, isEnabled],
+    [applyControlState, controls, disable, enable, enableP2P, isEnabled],
   );
+
+  // A pause with a time limit ends then, also after a reload.
+  useEffect(() => {
+    const { turnedOffAt, resumeAt } = connectionState;
+    if (!turnedOffAt || !resumeAt || !readyUser?.id) return;
+    setControlResumes((targets) => ({ ...targets, paused: resumeAt }));
+    const timer = setTimeout(() => {
+      setControlResumes(({ paused: _ended, ...others }) => others);
+      setControlFlag('paused', false);
+    }, Math.max(0, resumeAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [connectionState, readyUser?.id, setControlFlag]);
+
+  // Signing in or entering a cell turned the network on: it is not paused any more.
+  useEffect(() => {
+    if (controls.paused && connectionState.enabled && !connectionState.turnedOffAt) applyControlState({ ...controls, paused: false }, { flag: 'paused' });
+  }, [applyControlState, connectionState, controls]);
 
   const requestChunk = useCallback(async (chunkHash: string): Promise<Uint8Array | null> => {
     if (!p2pManager) {
@@ -1778,7 +1796,8 @@ export function useP2P() {
       }
       if (connState.mode === 'swarm') {
         try {
-          return getSwarmMeshStandalone().connectToPeer(trimmed);
+          const intent = !options.manual ? 'auto' : options.source && LINK_DIALS.has(options.source) ? 'link' : 'person';
+          return getSwarmMeshStandalone().connectToPeer(trimmed, intent);
         } catch {
           return false;
         }
@@ -1791,6 +1810,8 @@ export function useP2P() {
   }, [outboundBlockedPeers]);
 
   const disconnectFromPeer = useCallback((peerId: string) => {
+    // A Connect still knocking would undo it, also one made with their Node ID.
+    for (const target of [...getManualConnects().keys()]) if (matchesManualTarget(target, peerId.trim())) cancelManualConnect(target);
     if (!p2pManager) {
       const connState = loadConnectionState();
       if (connState.mode === 'builder') {

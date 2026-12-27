@@ -70,8 +70,8 @@ export function registerDefaultPoints(): void {
       // Local sync flag reconciliation — cheap, always runs.
       try {
         const rawState = localStorage.getItem('p2p-connection-state');
-        const connState = rawState ? (JSON.parse(rawState) as { enabled?: boolean }) : null;
-        if (connState?.enabled) {
+        const connState = rawState ? (JSON.parse(rawState) as { enabled?: boolean; turnedOffAt?: number | null }) : null;
+        if (connState?.enabled && !connState.turnedOffAt) {
           const raw = localStorage.getItem('swarm-mesh-flags');
           if (raw) {
             const flags = JSON.parse(raw);

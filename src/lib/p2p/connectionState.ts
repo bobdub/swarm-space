@@ -6,12 +6,21 @@
  * p2p-swarm-mesh-mode, flux_network_mode.
  */
 
+import { linkOpenedAfter } from './linkVisit';
+
 export type NetworkMode = 'swarm' | 'builder';
 
 export interface ConnectionState {
   enabled: boolean;
   mode: NetworkMode;
   lastConnectedAt: number | null;
+  /**
+   * When the person turned the network off or paused it, until it is turned
+   * on again. Nothing the app does by itself may start the network meanwhile.
+   */
+  turnedOffAt?: number | null;
+  /** A pause that ends by itself ends then. */
+  resumeAt?: number | null;
 }
 
 const STORAGE_KEY = 'p2p-connection-state';
@@ -119,6 +128,8 @@ export function loadConnectionState(): ConnectionState {
         enabled: typeof parsed.enabled === 'boolean' ? parsed.enabled : DEFAULT_STATE.enabled,
         mode: parsed.mode === 'builder' ? 'builder' : 'swarm',
         lastConnectedAt: typeof parsed.lastConnectedAt === 'number' ? parsed.lastConnectedAt : null,
+        ...(typeof parsed.turnedOffAt === 'number' ? { turnedOffAt: parsed.turnedOffAt } : {}),
+        ...(typeof parsed.resumeAt === 'number' ? { resumeAt: parsed.resumeAt } : {}),
       };
       return cached;
     }
@@ -145,11 +156,15 @@ export function saveConnectionState(state: ConnectionState): void {
 }
 
 /**
- * Update partial fields and broadcast.
+ * Update partial fields and broadcast. Enabling the network ends a pause or Disconnect.
  */
 export function updateConnectionState(partial: Partial<ConnectionState>): void {
   const current = loadConnectionState();
-  const next: ConnectionState = { ...current, ...partial };
+  const next: ConnectionState = {
+    ...current,
+    ...(partial.enabled && current.turnedOffAt ? { turnedOffAt: null, resumeAt: null } : {}),
+    ...partial,
+  };
   saveConnectionState(next);
 }
 
@@ -174,6 +189,16 @@ export function subscribeToConnectionState(listener: Listener): () => void {
  */
 export function getConnectionMode(): NetworkMode {
   return loadConnectionState().mode;
+}
+
+/**
+ * May the app start the network without the person asking for it here and now?
+ * Not after they turned it off, unless they opened a link (an invite, a shared
+ * post) since then.
+ */
+export function mayStartNetwork(): boolean {
+  const { turnedOffAt } = loadConnectionState();
+  return !turnedOffAt || linkOpenedAfter(turnedOffAt);
 }
 
 /**
