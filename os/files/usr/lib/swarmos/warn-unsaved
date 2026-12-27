@@ -1,6 +1,7 @@
 #!/bin/sh
 # Says so when nothing is kept (data.sh).
 [ -e /run/swarmos-part ] && exit 0
+grep -qw nopersistent /proc/cmdline && exit 0 # chosen in the start menu
 say() {
   exec yad --title="Nothing is saved" --window-icon=dialog-warning --image=dialog-warning --center --on-top \
     --width=460 --height=240 --borders=16 --button="I understand:0" --text="$1"
