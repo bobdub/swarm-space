@@ -1,0 +1,59 @@
+# What SwarmOS installs from Ubuntu, besides the packages these need. Recommended packages are left out.
+
+# The system
+apt
+systemd-sysv
+systemd-timesyncd
+systemd-resolved
+systemd-zram-generator
+libpam-systemd
+dbus-user-session
+polkitd
+pkexec
+apparmor
+locales
+tzdata
+ca-certificates
+jq
+openssl
+
+# Starting from a stick or disc, and keeping data on it
+linux-image-generic
+initramfs-tools
+casper
+zstd
+
+# Network
+network-manager
+network-manager-gnome
+wpasupplicant
+iw
+
+# Screen, keyboard and sound
+xserver-xorg-core
+xserver-xorg-input-libinput
+xinit
+x11-utils
+x11-xserver-utils
+x11-xkb-utils
+libgl1-mesa-dri
+mesa-va-drivers
+pipewire-audio
+firmware-sof-signed
+alsa-ucm-conf
+pavucontrol
+pasystray
+
+# Around the browser
+openbox
+tint2
+dunst
+yad
+pcmanfm
+arandr
+xdg-utils
+xdg-user-dirs
+adwaita-icon-theme
+fonts-noto-core
+fonts-noto-cjk
+fonts-noto-color-emoji

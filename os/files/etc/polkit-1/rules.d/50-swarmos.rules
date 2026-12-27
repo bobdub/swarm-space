@@ -1,0 +1,6 @@
+// Whoever sits at the computer may choose its time zone.
+polkit.addRule(function (action, subject) {
+  if (action.id === 'org.freedesktop.timedate1.set-timezone' && subject.user === 'swarm' && subject.local && subject.active) {
+    return polkit.Result.YES
+  }
+})

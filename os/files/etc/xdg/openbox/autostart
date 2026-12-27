@@ -1,0 +1,8 @@
+xsetroot -solid '#14161c'
+xdg-user-dirs-update
+# The bar can fall over when icons join it while it starts, so they come later, and it is started again.
+(until tint2; do sleep 1; done) &
+(sleep 3; nm-applet & pasystray) &
+dunst &
+swarm-browser &
+/usr/lib/swarmos/warn-unsaved &

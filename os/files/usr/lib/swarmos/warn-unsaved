@@ -1,0 +1,8 @@
+#!/bin/sh
+# From a disc, a virtual machine or a full stick there is nowhere to keep the account.
+grep -qw persistent /proc/cmdline && [ -e /dev/disk/by-label/writable ] && exit 0
+exec yad --title="Nothing is saved" --window-icon=dialog-warning --image=dialog-warning --center --on-top \
+  --width=460 --borders=16 --button="I understand:0" \
+  --text="SwarmOS found no place to keep your data. Your account, settings and downloads are gone when this computer is switched off.
+
+To keep them, start SwarmOS from a USB stick of 8 GB or more. Before you make an account here, save its Recovery Link somewhere else."

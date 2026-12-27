@@ -1,0 +1,29 @@
+#!/bin/sh
+# Settings and power, from the bar. One choice, then it closes.
+pick() { yad --center --borders=8 --window-icon=preferences-system --button="Cancel:1" --button="Choose:0" "$@"; }
+
+choice=$(pick --title="SwarmOS" --width=360 --height=400 --list --no-headers --print-column=1 --hide-column=1 \
+  --column=id --column=name \
+  network "Wi-Fi and network" sound "Sound" screens "Screens" keyboard "Keyboard" zone "Time zone" files "Files" \
+  restart "Restart" off "Switch off") || exit 0
+
+case "${choice%|}" in
+  network) exec nm-connection-editor ;;
+  sound) exec pavucontrol ;;
+  screens) exec arandr ;;
+  files) exec pcmanfm "$HOME" ;;
+  keyboard)
+    layout=$(sed -n '/^! layout/,/^$/{/^!/d;/^$/d;s/^ *\([^ ]*\) *\(.*\)$/\1\n\2/p}' /usr/share/X11/xkb/rules/base.lst |
+      pick --title="Keyboard" --width=420 --height=520 --list --search-column=2 --print-column=1 --column=Code --column=Keyboard) || exit 0
+    mkdir -p "$HOME/.config"
+    printf '%s\n' "${layout%|}" > "$HOME/.config/swarmos-keyboard"
+    exec setxkbmap "${layout%|}"
+    ;;
+  zone)
+    zone=$(timedatectl list-timezones |
+      pick --title="Time zone" --width=420 --height=520 --list --search-column=1 --column=Place) || exit 0
+    exec timedatectl set-timezone "${zone%|}"
+    ;;
+  restart) exec systemctl reboot ;;
+  off) exec systemctl poweroff ;;
+esac

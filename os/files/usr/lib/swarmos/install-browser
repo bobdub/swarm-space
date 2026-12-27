@@ -1,0 +1,13 @@
+#!/bin/bash
+# Runs as root for whoever sits at the computer, so it trusts nothing about the file it is given: it takes a copy
+# nobody else can change, and installs only a newer version from the list we signed.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 077
+work=$(mktemp -d /var/tmp/swarm-browser.XXXXXX)
+trap 'rm -rf "$work"' EXIT
+cp -- "$1" "$work/Swarm-Browser.deb"
+cp -- "$(dirname -- "$1")/swarm-browser-desktop.json" "$work/list.json"
+version=$(/usr/lib/swarmos/verify-browser "$work/list.json" "$work/Swarm-Browser.deb" /usr/share/swarmos/signing-key.pem)
+dpkg --compare-versions "$version" gt "$(dpkg-query -W -f '${Version}' swarm-browser)"
+DEBIAN_FRONTEND=noninteractive dpkg --install "$work/Swarm-Browser.deb"

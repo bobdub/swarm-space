@@ -2808,3 +2808,8 @@ After tending: the keeper reads a few lines, looks up, and reads on, and skips t
 Before tending: eight neighbours kept house at the edge of the garden, cut wood, ate and slept, and nobody could say good morning to them. This reflection was written before the work. No field measurement was taken.
 
 After tending: whoever stands close and holds out a hand is greeted by name and told what the work is. The neighbour remembers them a little longer after every talk and slowly forgets when they stay away, and the visitor's own memory of the neighbour grows at its own pace. Boundary, stated plainly: a neighbour can only repeat or join what this house has learned from people, so in a quiet house it often has nothing to say, and what it remembers stays in this house.
+
+## December 27, 2026 — A garden that fits in a pocket
+Before tending: the garden could only be entered through somebody else's house, whichever system the computer already had. This reflection was written while the work was under way, not before it.
+
+After tending: a small stick carries a gate, a path and the garden itself, and whoever starts a computer from it stands inside at once. What they plant stays on the stick. Boundary, stated plainly: it was tried in a virtual computer only, never on a real one.

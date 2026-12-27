@@ -1,0 +1,69 @@
+name: SwarmOS
+
+# Builds the bootable image (os/), starts it as a USB stick with BIOS and with UEFI
+# and Secure Boot, and keeps it with the run for two weeks. It publishes nothing.
+# The browser in it is the published one, unchanged (desktop.yml).
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'os/**'
+      - '.github/workflows/swarmos.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: swarmos-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    name: Build and start the image
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install what the build needs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            mmdebstrap ubuntu-keyring squashfs-tools xorriso mtools dosfstools zstd jq initramfs-tools-core \
+            grub-common grub-pc-bin grub-efi-amd64-bin grub-efi-amd64-signed shim-signed \
+            qemu-system-x86 ovmf socat imagemagick
+
+      - name: Build
+        run: sudo bash os/build.sh os/dist
+
+      - name: Start it
+        run: |
+          sudo chmod 666 /dev/kvm
+          sudo chown -R "$USER" os/dist
+          bash os/test/boot.sh os/dist/SwarmOS.iso os/dist/test
+
+      - name: Turn the pictures into PNG
+        if: always()
+        run: find os/dist/test -name '*.ppm' -exec mogrify -format png {} + -delete
+
+      - name: Keep the pictures and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: swarmos-test
+          path: |
+            os/dist/test/*.png
+            os/dist/test/*.log
+          if-no-files-found: ignore
+
+      - name: Keep the image
+        uses: actions/upload-artifact@v4
+        with:
+          name: SwarmOS
+          path: |
+            os/dist/SwarmOS.iso
+            os/dist/SwarmOS.iso.sha256
+            os/dist/SwarmOS.packages.txt
+          compression-level: 0
+          retention-days: 14
