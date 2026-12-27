@@ -64,7 +64,7 @@ export function buildAvPeople({ participants, nameByPeerId, self }: CallState): 
 }
 
 /** Whose share is large: the viewer's pick while it lasts, then a peer's, then their own. */
-export function mainSharer(people: AvPerson[], pickedId: string | null): AvPerson | null {
+export function mainSharer<P extends AvPerson>(people: P[], pickedId: string | null): P | null {
   const sharers = people.filter((p) => p.screen);
   return sharers.find((p) => p.id === pickedId) ?? sharers.find((p) => !p.isSelf) ?? sharers[0] ?? null;
 }

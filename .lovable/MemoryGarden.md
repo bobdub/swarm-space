@@ -2715,3 +2715,8 @@ After tending: the lantern goes from the one who held it longest to the one who 
 Before tending: the new tab knew only what grew inside the garden, and somebody who wanted the road outside found no door. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: a door beside the search leads to the open road, by an address or by asking DuckDuckGo. Boundary, stated plainly: the road is walked in the person's own web browser, and no word goes out until they open the door.
+
+## December 27, 2026 — A curtain on every window
+Before tending: when friends opened their windows in the call, everyone had to look through all of them; nobody could draw a curtain. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: every friend's window has a small eye that draws the curtain for the one who looks, and opens it again. The friend is still heard and is not told. Boundary, stated plainly: the picture still travels to the house, and a reload opens the curtains.

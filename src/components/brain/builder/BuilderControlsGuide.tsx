@@ -41,8 +41,13 @@ export const CONTROL_GROUPS: ControlGroup[] = [
   },
   {
     id: 'screens',
-    label: 'Shared screens',
+    label: 'Cameras and shared screens',
     controls: [
+      {
+        does: "Hide someone else's camera, or show it again, for you only",
+        also: 'Click the eye on their picture',
+        touch: 'Tap the eye on their picture',
+      },
       { does: "Close someone else's shared screen, for you only", also: 'Click the cross at the top of its window', touch: 'Tap the cross at the top of its window' },
       {
         does: 'Watch it again',

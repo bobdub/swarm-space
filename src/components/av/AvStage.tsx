@@ -8,13 +8,15 @@
  * sits in a strip above. With several shares the others wait in the strip as
  * thumbnails; tapping one makes it the large one. `closable` puts an
  * X on someone else's share, for a stage with no window bar of its own. A
- * button on the tile of whoever's share is closed opens it again.
+ * button on the tile of whoever's share is closed opens it again. Every other
+ * person's camera has a button that hides it, for this viewer only.
  *
  * It makes no sound: PersistentAudioLayer plays every voice.
  */
 import { useState } from 'react';
 import { Mic, MicOff, MonitorUp, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { HideCameraButton } from './HideCameraButton';
 import { TileVideo } from './TileVideo';
 import { mainSharer, type AvPerson } from './avPeople';
 import { closeShare, reopenShare, useShownPeople, type ShownPerson } from './closedShares';
@@ -95,6 +97,9 @@ export function AvStage({ people: everyone, shareView = 'full', closable = false
             <PersonTile person={sharer} className="h-full w-full ring-1 ring-border" />
           </div>
         )}
+        {sharer.cameraHidden && (
+          <HideCameraButton peerId={sharer.id} name={sharer.name} hidden className="bottom-0 left-auto right-0 top-auto grid place-items-center" />
+        )}
       </div>
     </div>
   );
@@ -118,6 +123,9 @@ function PersonTile({ person, onReopen, className }: {
         <div className="flex h-full w-full items-center justify-center pb-3 text-lg font-semibold text-muted-foreground" aria-hidden="true">
           {(Array.from(person.name)[0] ?? '?').toUpperCase()}
         </div>
+      )}
+      {!person.isSelf && (person.camera || person.cameraHidden) && (
+        <HideCameraButton peerId={person.id} name={person.name} hidden={!!person.cameraHidden} />
       )}
       {person.closedScreen && onReopen && (
         <button

@@ -1,5 +1,7 @@
 import { Mic, MicOff } from 'lucide-react';
 import type { AvPerson } from '@/components/av/avPeople';
+import { useIsCameraHidden } from '@/components/av/closedShares';
+import { HideCameraButton } from '@/components/av/HideCameraButton';
 import { TileVideo } from '@/components/av/TileVideo';
 import { Button } from '@/components/ui/button';
 import { SKILLS, type Character } from '@/lib/roleplay/character';
@@ -26,12 +28,14 @@ export function PlayerRail({ players, openId, onOpen, onHandDm, onWatch }: {
   onHandDm?: (id: string) => void;
   onWatch: (id: string) => void;
 }) {
+  const isCameraHidden = useIsCameraHidden();
   return (
     <ul
       aria-label="Players"
       className="z-10 flex shrink-0 items-start gap-2 overflow-x-auto p-2 md:pointer-events-none md:absolute md:inset-y-0 md:left-0 md:w-56 md:flex-col md:overflow-x-hidden md:overflow-y-auto"
     >
       {players.map(({ person: p, character, isDm }) => {
+        const cameraHidden = !p.isSelf && isCameraHidden(p.id);
         const open = openId === p.id && !!character;
         return (
           <li key={p.id} className={cn('pointer-events-auto shrink-0 rounded-xl border bg-card/90 p-1.5 md:w-full', isDm ? 'border-gold/70' : 'border-border')}>
@@ -58,7 +62,10 @@ export function PlayerRail({ players, openId, onOpen, onHandDm, onWatch }: {
               {(p.camera || p.screen) && (
                 <div className="flex shrink-0 gap-1.5 md:basis-full md:pl-11">
                   {p.camera && (
-                    <TileVideo stream={p.camera} muted className={cn('h-11 w-14 md:h-14 md:w-16 shrink-0 rounded-md bg-black object-cover', p.isSelf && '-scale-x-100')} />
+                    <div className="relative h-11 w-14 shrink-0 overflow-hidden rounded-md bg-black md:h-14 md:w-16">
+                      {!cameraHidden && <TileVideo stream={p.camera} muted className={cn('h-full w-full object-cover', p.isSelf && '-scale-x-100')} />}
+                      {!p.isSelf && <HideCameraButton peerId={p.id} name={character?.name ?? p.name} hidden={cameraHidden} />}
+                    </div>
                   )}
                   {p.screen && (
                     <button
