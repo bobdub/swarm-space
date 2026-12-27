@@ -7,7 +7,12 @@
  * are untouched. Own IndexedDB database; never touches user data stores.
  */
 
-export type MemoryKind = 'post' | 'comment' | 'chat';
+import { holdNpcLine, isNpcEcho } from './npc/talk/echo';
+
+/** What people wrote. */
+export type HumanMemoryKind = 'post' | 'comment' | 'chat';
+/** `npc`: a villager's own line, tagged where it is made, so nothing learns it as somebody's words. */
+export type MemoryKind = HumanMemoryKind | 'npc';
 
 export interface MemoryPiece {
   id: string;
@@ -25,6 +30,8 @@ export interface MemoryPiece {
 }
 
 export const MEMORY_MAX_PIECES = 2000;
+/** Villagers' lines kept, apart from people's: they never push a person's words out. */
+export const NPC_MAX_PIECES = 200;
 export const MEMORY_MAX_TEXT = 1000;
 const DB_NAME = 'infinity-memory';
 const STORE = 'pieces';
@@ -41,7 +48,7 @@ export function hashAuthor(author: string): string {
 }
 
 /** `consented` is required: callers store only items whose author was not shy. */
-export interface MemoryInput { id: string; kind: MemoryKind; text: string; author?: string; ts?: number; learned?: boolean; consented: true }
+export interface MemoryInput { id: string; kind: HumanMemoryKind; text: string; author?: string; ts?: number; learned?: boolean; consented: true }
 
 export function toPiece(input: MemoryInput): MemoryPiece | null {
   const text = (input.text ?? '').trim();
@@ -57,10 +64,25 @@ export function toPiece(input: MemoryInput): MemoryPiece | null {
   };
 }
 
-/** Keep the newest `max` pieces; returns ids to evict. */
-export function selectEvictions(pieces: Array<Pick<MemoryPiece, 'id' | 'ts'>>, max = MEMORY_MAX_PIECES): string[] {
-  if (pieces.length <= max) return [];
-  return [...pieces].sort((a, b) => a.ts - b.ts).slice(0, pieces.length - max).map((p) => p.id);
+/**
+ * A villager's line as it is stored: never `learned` and never `consented`,
+ * which every reader that feeds the learner asks for, older releases included.
+ */
+export function toNpcPiece(input: { id: string; npcId: string; text: string; ts?: number }): MemoryPiece | null {
+  const piece = toPiece({ id: `npc:${input.id}`, kind: 'chat', text: input.text, author: input.npcId, ts: input.ts, consented: true });
+  return piece && { ...piece, kind: 'npc', learned: false, consented: false };
+}
+
+type Aged = { id: string; ts: number; kind?: MemoryKind };
+const oldestBeyond = (pieces: Aged[], max: number): string[] =>
+  (pieces.length <= max ? [] : [...pieces].sort((a, b) => a.ts - b.ts).slice(0, pieces.length - max).map((p) => p.id));
+
+/** Keep the newest `max` pieces, villagers' lines counted apart; returns ids to evict. */
+export function selectEvictions(pieces: Aged[], max = MEMORY_MAX_PIECES): string[] {
+  return [
+    ...oldestBeyond(pieces.filter((p) => p.kind !== 'npc'), max),
+    ...oldestBeyond(pieces.filter((p) => p.kind === 'npc'), NPC_MAX_PIECES),
+  ];
 }
 
 /** Private content (walled / paywalled / encrypted) never enters memory. */
@@ -107,9 +129,25 @@ function scheduleFlush(): void {
 }
 
 export function enqueueMemory(input: MemoryInput): void {
+  if (isNpcEcho(input.text ?? '')) return;
+  enqueue(() => toPiece(input));
+}
+
+/** Store what a villager said, tagged as such. */
+export function rememberNpcLine(input: { id: string; npcId: string; text: string; ts?: number }): void {
+  holdNpcLine(input.text);
+  enqueue(() => toNpcPiece(input));
+}
+
+/** Hold the villagers' lines stored here, so what repeats them is known after a reload. */
+export async function recallNpcLines(): Promise<void> {
+  for (const p of (await readNpcLines()).reverse()) holdNpcLine(p.text);
+}
+
+function enqueue(make: () => MemoryPiece | null): void {
   try {
     if (typeof indexedDB === 'undefined') return;
-    const piece = toPiece(input);
+    const piece = make();
     if (!piece) return;
     const prev = queue.get(piece.id);
     if (prev?.learned) piece.learned = true;
@@ -140,23 +178,32 @@ export async function flushMemory(): Promise<void> {
   } catch { /* best effort */ }
 }
 
-function readAllKeys(db: IDBDatabase): Promise<Array<{ id: string; ts: number }>> {
+function readAllKeys(db: IDBDatabase): Promise<Aged[]> {
   return new Promise((resolve) => {
-    const out: Array<{ id: string; ts: number }> = [];
+    const out: Aged[] = [];
     const req = db.transaction(STORE).objectStore(STORE).index('ts').openCursor();
     req.onsuccess = () => {
       const c = req.result;
       if (!c) return resolve(out);
       const v = c.value as MemoryPiece;
-      out.push({ id: v.id, ts: v.ts });
+      out.push({ id: v.id, ts: v.ts, kind: v.kind });
       c.continue();
     };
     req.onerror = () => resolve(out);
   });
 }
 
-/** Read newest pieces (for Phase 2 learning). */
-export async function readMemory(limit = 500): Promise<MemoryPiece[]> {
+/** Read the newest pieces people wrote (for Phase 2 learning). Villagers' lines are left out. */
+export function readMemory(limit = 500): Promise<MemoryPiece[]> {
+  return readNewest(limit, (p) => p.kind !== 'npc');
+}
+
+/** The newest lines villagers said here. */
+export function readNpcLines(limit = NPC_MAX_PIECES): Promise<MemoryPiece[]> {
+  return readNewest(limit, (p) => p.kind === 'npc');
+}
+
+async function readNewest(limit: number, wanted: (p: MemoryPiece) => boolean): Promise<MemoryPiece[]> {
   try {
     const db = await openDb();
     return await new Promise((resolve) => {
@@ -165,7 +212,7 @@ export async function readMemory(limit = 500): Promise<MemoryPiece[]> {
       req.onsuccess = () => {
         const c = req.result;
         if (!c || out.length >= limit) return resolve(out);
-        out.push(c.value as MemoryPiece);
+        if (wanted(c.value as MemoryPiece)) out.push(c.value as MemoryPiece);
         c.continue();
       };
       req.onerror = () => resolve(out);
@@ -175,7 +222,7 @@ export async function readMemory(limit = 500): Promise<MemoryPiece[]> {
   }
 }
 
-/** Oldest pieces strictly newer than `afterTs`, ascending (for paging forward). */
+/** Oldest pieces people wrote strictly newer than `afterTs`, ascending (for paging forward). */
 export async function readMemorySince(afterTs: number, limit = 200): Promise<MemoryPiece[]> {
   try {
     const db = await openDb();
@@ -186,7 +233,7 @@ export async function readMemorySince(afterTs: number, limit = 200): Promise<Mem
       req.onsuccess = () => {
         const c = req.result;
         if (!c || out.length >= limit) return resolve(out);
-        out.push(c.value as MemoryPiece);
+        if ((c.value as MemoryPiece).kind !== 'npc') out.push(c.value as MemoryPiece);
         c.continue();
       };
       req.onerror = () => resolve(out);

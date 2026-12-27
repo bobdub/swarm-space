@@ -2804,6 +2804,11 @@ Before tending: when a friend came to the gate, the keeper read their whole ledg
 
 After tending: the keeper reads a few lines, looks up, and reads on, and skips the pages already in our own hand. The picture somebody is looking at is carried in first, and between two books there is time to walk about. Boundary, stated plainly: this was measured with two browsers on one machine, one of them slowed down, not on the computer where it was first seen.
 
+## December 27, 2026 — A word with the woodcutter
+Before tending: eight neighbours kept house at the edge of the garden, cut wood, ate and slept, and nobody could say good morning to them. This reflection was written before the work. No field measurement was taken.
+
+After tending: whoever stands close and holds out a hand is greeted by name and told what the work is. The neighbour remembers them a little longer after every talk and slowly forgets when they stay away, and the visitor's own memory of the neighbour grows at its own pace. Boundary, stated plainly: a neighbour can only repeat or join what this house has learned from people, so in a quiet house it often has nothing to say, and what it remembers stays in this house.
+
 ## December 27, 2026 — Faces for the village
 Before tending: the villagers were six smooth stones each, sliding over the grass without a face to turn to one another. This reflection was written during the work, not before it. No field measurement was taken.
 
