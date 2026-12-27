@@ -8,6 +8,19 @@ What the villagers do depends on the Performance pick (Builder Panel → Options
 | Base | Real water and real trees | As on Light |
 | Game | Real water and real trees | Lives that carry on and change |
 
+## Who lives in the village (every pick)
+
+- **Everyone sees the same villagers and the same huts.** Births, deaths and home plots come from
+  the shared clock, so nothing has to be sent and players agree even before they connect.
+- **The eight founders stay for good.** The bar and the Trading Stand count on them.
+- **One child is born each day,** a little after midnight UTC, to two grown villagers who aren't
+  close kin. Its hut is finished within the hour, and it is grown after about three days.
+- **A life lasts 14 to 17 days.** Then the hut comes down and its plot is free for somebody else.
+  So the village gains a hut a day until about 24 stand, and then renews itself.
+- Until December 2026 every device had births and deaths of its own. Those villagers are not
+  shown any more. The old save is left where it was; only what the founders had gathered is read.
+- What a villager has gathered, its tools and how well it knows you are still kept per device.
+
 ## Real destinations (Base and Game)
 
 - **Water and fishing:** the sea at the low-water line, so there is water at any tide, or the
@@ -54,6 +67,7 @@ millisecond for each village day (seven a real day).
 
 | What | Where |
 | --- | --- |
+| Who lives here, births and home plots | `src/lib/brain/npc/villageRoster.ts` |
 | Real water and trees | `src/lib/brain/npc/villageFeatures.ts` |
 | Needs, health, drift, who keeps the bar | `src/lib/brain/npc/villageLife.ts` |
 | Where everyone is on each pick | `src/lib/brain/npc/villageSchedule.ts` |

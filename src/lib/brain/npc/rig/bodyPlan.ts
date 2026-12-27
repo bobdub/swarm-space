@@ -60,7 +60,7 @@ export interface BodyPlan {
   palette: { skin: string; hair: string; iris: string; tunic: string; trim: string; legs: string; sandal: string };
 }
 
-/** Brain-years at which a child is grown (it may then have children of its own, `socialStandards.ts`). */
+/** Brain-years at which a child is grown (it may then have children of its own, `villageRoster.ts`). */
 export const GROWN_AT_YEARS = 6;
 /** A newborn's height as a share of its grown height. */
 const BIRTH_SIZE = 0.55;
@@ -100,7 +100,7 @@ export function colorFromId(id: string): string {
   return `hsl(${h % 360}, 70%, 55%)`;
 }
 
-/** How grown a villager is. The founders came to the village as adults, whatever age this device counts. */
+/** How grown a villager is. The founders came to the village as adults. */
 export function growth(npc: Pick<Npc, 'name' | 'ageYears'>): number {
   if (!isVillageBorn(npc.name)) return 1;
   const t = clamp(npc.ageYears / GROWN_AT_YEARS, 0, 1);

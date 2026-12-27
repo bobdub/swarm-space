@@ -8,7 +8,7 @@
  * eight days. The four start with a drink at the counter, move to the gaming
  * table for a round, and end the evening in the arcade upstairs. A villager
  * born here comes every other evening and sits at the pub table or upstairs:
- * who was born differs per device, so the bar never waits for one of them.
+ * they come and go, so the bar never waits for one of them.
  *
  * Who, where and when is a pure function of (name, solar day, hour). What the
  * community chest pays for is on the ledger (`villageTab.ts`).

@@ -20,33 +20,26 @@
  *      the home blocks in step with the shared clock once a second
  *   5. emit `npc:decision` on a new drive or a piece of work, and record
  *      the outcome in the NPC's skill memory
- *   6. age the NPC by `dt / brainYearSeconds`
  *
- * Population maintenance is light-touch here — `seedCommunity` is
- * spawned lazily on first start; reproduction stays in
- * `reproduce.ts` and is intentionally NOT triggered by this scheduler
- * yet (the harmony window requires sustained 600 brain-seconds and is
- * gated for Phase 3 stress-testing).
+ * Who lives here, who is born and who dies is never decided in this loop:
+ * once a second it takes them from the shared roster (`villageRoster.ts`).
  */
 import { getSharedFieldEngine } from '@/lib/uqrc/fieldEngine';
-import { selectByMinCurvature } from '@/lib/uqrc/fieldProjection';
 import { getFeatureFlags, subscribeToFeatureFlags } from '@/config/featureFlags';
 import { listNpcs, update as updateNpc } from './npcRegistry';
-import { spawnNpc, despawnNpc, syncNpcBodyBlocks } from './npcEngine';
-import { INITIAL_NPCS } from './seedCommunity';
+import { syncNpcBodyBlocks } from './npcEngine';
 import { sampleSignalsForNpc, applyDriveOutcome, clearNpcSignalMemo } from './npcSignals';
 import { recordOutcome } from './npcSkills';
 import { emitNpcDecision } from './npc.bus';
 import { batchScaffoldInjects } from '@/lib/uqrc/scaffoldBus';
 import { startBeatLoop, type BeatLoop } from '@/lib/time/sharedBeat';
-import { scheduleNpcRosterSave, flushNpcRosterSave } from './npcPersistence';
+import { scheduleNpcStoresSave, flushNpcStoresSave } from './npcPersistence';
 import { type Npc, type NpcDrive } from './npcTypes';
 import { PUB_SITE_ID } from './villagePub';
 import { tendVillageTab } from '@/lib/world/tradingStand/villageTab';
 import { DIG_SITE_PREFIX, STATION_SITE_PREFIX, villagePlan } from './villageSchedule';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import { hash01 } from './npcIdentity';
-import { mortalityProbability } from './mortality';
 import { driveToResourceKind } from '@/lib/world/resourceTargeting';
 import { listWorkSites, tickRegrowth } from '@/lib/world/baseResources';
 import { isWildTreeDown } from '@/lib/brain/nature/wildLand';
@@ -65,7 +58,7 @@ import {
 import { stepToward } from './villagePaths';
 import { resolveLocalAnchorId } from './localAnchor';
 import { isNpcSceneActive } from './npcSceneGate';
-import { needsTopUp, topUpVillage } from './villageFloor';
+import { syncVillageRoster } from './villageRosterSync';
 import { homeFinished, homeProgress, stageMaterials } from './villageHomes';
 import { syncCraftYard, syncVillageHomes, syncVillageStand, _resetVillageHomesForTest } from './villageHomeBlocks';
 import { consume } from './npcChemistry';
@@ -79,8 +72,6 @@ const TICK_MS = 1000 / TICK_HZ;
 const MAX_CATCHUP_BEATS = 16;
 /** Brain-time compression — 1 wall second ≈ N brain-seconds. */
 const BRAIN_TIME_SCALE = 4;
-/** Brain-seconds in a brain-year (compact for play; matches lifespan ≈ 30 y). */
-const BRAIN_YEAR_SECONDS = 60 * 60;
 
 /**
  * UQRC locomotion — speed is the inertial response to a drive impulse:
@@ -130,6 +121,9 @@ const VANISH_SWEEP_MS = 1000;
 /** How often home blocks are brought up to the shared clock. */
 const HOME_SYNC_MS = 1000;
 let _lastHomeSyncAt = 0;
+/** How often births and deaths are taken from the shared roster. */
+const ROSTER_SYNC_MS = 1000;
+let _lastRosterSyncAt = 0;
 
 /**
  * One piece of building work: spend one unit of the current stage's
@@ -208,35 +202,14 @@ let _timer: BeatLoop | null = null;
 /** False while asleep, so the first awake beat steps one beat, not the gap. */
 let _awake = false;
 
-let _seeded = false;
 let _flagUnsub: (() => void) | null = null;
 let _unloadHooked = false;
 
-/** Spawn the initial roster on first start. Idempotent. */
-function ensureSeed(): void {
-  if (_seeded) return;
-  _seeded = true;
-  if (listNpcs().length > 0) {
-    console.log(`[npcTick] seed skipped — registry already has ${listNpcs().length} NPC(s) from persistence`);
-    return;
-  }
-  console.log(`[npcTick] seeding initial roster (${INITIAL_NPCS.length} NPCs)`);
-  let ok = 0;
-  for (const spec of INITIAL_NPCS) {
-    try {
-      const res = spawnNpc({
-        name: spec.name,
-        sex: spec.sex,
-        anchorPeerId: 'self',
-        seed: spec.baseString,
-      });
-      if ('ok' in res && res.ok) ok += 1;
-      else console.warn('[npcTick] seed spawn rejected', spec.name, res);
-    } catch (err) {
-      console.warn('[npcTick] seed spawn failed for', spec.name, err);
-    }
-  }
-  console.log(`[npcTick] seed complete — ${ok}/${INITIAL_NPCS.length} spawned, registry now has ${listNpcs().length} NPC(s)`);
+/** Bring the villagers in step with the shared roster, and forget the work of any who left. */
+function syncRoster(): void {
+  syncVillageRoster(listNpcs()[0]?.anchorPeerId ?? 'self');
+  const alive = new Set(listNpcs().map((n) => n.id));
+  for (const id of _lastWorkSlot.keys()) if (!alive.has(id)) _lastWorkSlot.delete(id);
 }
 
 /** Candidate verbs for tie-breaking (top-K by utility). */
@@ -280,7 +253,6 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
   if (fetched) {
     const moved: Npc = {
       ...npc,
-      ageYears: npc.ageYears + dtSeconds / BRAIN_YEAR_SECONDS,
       currentDrive: 'gather',
       tx: fetched.tx,
       tz: fetched.tz,
@@ -348,10 +320,8 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
   // Inside: asleep or at a meal in the finished home (the hearth is lit).
   const indoors = (picked === 'rest' || picked === 'eat') && !atPub && plan.arrived && onSpot && homeFinished(npc.name, frame.seconds);
 
-  // Aging in brain-years — no clamp; mortality is a smooth logistic.
-  const aged: Npc = {
+  const stepped: Npc = {
     ...npc,
-    ageYears: npc.ageYears + dtSeconds / BRAIN_YEAR_SECONDS,
     currentDrive: picked,
     tx: nextTx,
     tz: nextTz,
@@ -359,28 +329,8 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
     atPub,
     indoors,
   };
-  updateNpc(aged);
-  syncNpcBodyBlocks(aged);
-
-  // Smooth-decay mortality — deterministic via min-curvature gate.
-  const pDeath = mortalityProbability(aged.ageYears);
-  if (pDeath > 0.001) {
-    const verdict = selectByMinCurvature<'live' | 'die'>(
-      ['live', 'die'],
-      engine,
-      (d) => `npc:${aged.id}:mortality:${d}`,
-      pDeath,
-    );
-    if (verdict === 'die') {
-      despawnNpc(aged.id);
-      clearNpcSignalMemo(aged.id);
-      _lastWorkSlot.delete(aged.id);
-      emitNpcDecision({ npcId: aged.id, verb: 'die', qDelta: pDeath });
-      // Below the floor, or without a female × male pair, refill.
-      if (needsTopUp()) topUpVillage(aged.anchorPeerId);
-      return;
-    }
-  }
+  updateNpc(stepped);
+  syncNpcBodyBlocks(stepped);
 
   // Tell the field (and the body pulse) about real events only: a new
   // drive or a piece of work, not every 8 Hz beat of a walk.
@@ -408,6 +358,11 @@ function tickAll(_beat: number, elapsedBeats: number): void {
   // Regrow resource sites once per tick (cheap O(n_sites)).
   try { tickRegrowth(now); } catch { /* noop */ }
 
+  // Births and deaths, on the shared clock.
+  if (now - _lastRosterSyncAt >= ROSTER_SYNC_MS) {
+    _lastRosterSyncAt = now;
+    syncRoster();
+  }
   const roster = listNpcs();
   if (roster.length === 0) return;
 
@@ -447,13 +402,13 @@ function tickAll(_beat: number, elapsedBeats: number): void {
       console.warn('[npcTick] home sync failed', err);
     }
   }
-  scheduleNpcRosterSave(roster);
+  scheduleNpcStoresSave(roster);
 }
 
 function hookUnloadOnce(): void {
   if (_unloadHooked || typeof window === 'undefined') return;
   _unloadHooked = true;
-  const flush = () => { try { flushNpcRosterSave(listNpcs()); } catch { /* noop */ } };
+  const flush = () => { try { flushNpcStoresSave(listNpcs()); } catch { /* noop */ } };
   window.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flush();
   });
@@ -464,15 +419,7 @@ function hookUnloadOnce(): void {
 export function startNpcTickScheduler(): void {
   if (_timer !== null) return;
   if (typeof window === 'undefined') return;
-  ensureSeed();
-  // Safety net: if seeding silently produced zero NPCs (e.g. a stale
-  // `_seeded` flag from HMR), force one more pass without the guard so
-  // the world is never empty of entities.
-  if (listNpcs().length === 0) {
-    console.warn('[npcTick] registry still empty after ensureSeed — forcing fallback seed');
-    _seeded = false;
-    ensureSeed();
-  }
+  syncRoster();
   hookUnloadOnce();
   _awake = false;
   _timer = startBeatLoop(TICK_MS, tickAll);
@@ -498,7 +445,6 @@ export function stopNpcTickScheduler(): void {
 /** Test seam. */
 export function _resetTickSchedulerForTest(): void {
   stopNpcTickScheduler();
-  _seeded = false;
   _awake = false;
   _unloadHooked = false;
   _looseTools = new Map();
@@ -506,5 +452,6 @@ export function _resetTickSchedulerForTest(): void {
   _lastWorkSlot.clear();
   _lastVanishSweepAt = 0;
   _lastHomeSyncAt = 0;
+  _lastRosterSyncAt = 0;
   _resetVillageHomesForTest();
 }

@@ -39,77 +39,20 @@ export function bootNpcWorld(anchorPeerId?: string): Promise<void> {
     try {
       console.log(`[npcBoot] world boot starting (anchor=${anchor})`);
       const persistence = await import('./npcPersistence');
-      const engine = await import('./npcEngine');
       const reg = await import('./npcRegistry');
       const chemistry = await import('./npcChemistry');
-      const roster = await persistence.loadNpcRoster();
-      const persisted = roster?.length ?? 0;
-      console.log(`[npcBoot] persisted roster loaded — ${persisted} NPC(s)`);
+      const { syncVillageRoster } = await import('./villageRosterSync');
+      const stores = await persistence.loadNpcStores();
 
-      if (roster && roster.length > 0 && reg.listNpcs().length === 0) {
-        let restored = 0;
-        for (const n of roster) {
-          try {
-            const res = engine.spawnNpc({
-              name: n.name,
-              sex: n.sex,
-              // Always anchor to the shared village frame — historic peer-id
-              // anchors stranded NPCs on the player's far hemisphere and the
-              // camera never visited them.
-              anchorPeerId: anchor,
-              tx: n.tx,
-              tz: n.tz,
-              seed: n.seed,
-              // Keep the villager's age, or nobody ever reaches the
-              // maturity age needed to have children: aging only runs
-              // while the village is on screen, so restarting at 0 on
-              // every load meant ~90 unbroken minutes per visit.
-              ageYears: n.ageYears,
-              bornAt: n.bornAt,
-              homePlot: n.homePlot,
-            });
-            if ('ok' in res && res.ok) {
-              restored += 1;
-              chemistry.restoreInventory(res.npc.id, n.inventory);
-            }
-          } catch (err) {
-            console.warn('[npcBoot] rehydrate spawn failed', n.name, err);
-          }
-        }
-        console.log(`[npcBoot] rehydrated ${restored}/${persisted} NPC(s)`);
-      }
-
-      // First boot: seed the full starter community. Afterwards, only top
-      // the saved village up when it is below the floor or has no
-      // female × male pair (e.g. one survivor who can't have children).
-      if (reg.listNpcs().length === 0) {
-        const { INITIAL_NPCS } = await import('./seedCommunity');
-        let seeded = 0;
-        for (const spec of INITIAL_NPCS) {
-          try {
-            const res = engine.spawnNpc({
-              name: spec.name,
-              sex: spec.sex,
-              anchorPeerId: anchor,
-              seed: spec.baseString,
-            });
-            if ('ok' in res && res.ok) seeded += 1;
-          } catch (err) {
-            console.warn('[npcBoot] seed spawn failed', spec.name, err);
-          }
-        }
-        console.log(`[npcBoot] seeded ${seeded}/${INITIAL_NPCS.length} starter NPC(s)`);
-      } else {
-        const { topUpVillage } = await import('./villageFloor');
-        const added = topUpVillage(anchor);
-        if (added > 0) console.log(`[npcBoot] topped up village with ${added} starter NPC(s)`);
-      }
+      // Who lives here comes from the shared clock, the same on every
+      // device; only what each has gathered on this one is restored. Always
+      // anchor to the shared village frame: peer-id anchors stranded NPCs
+      // on the player's far hemisphere and the camera never visited them.
+      syncVillageRoster(anchor);
+      for (const npc of reg.listNpcs()) chemistry.restoreInventory(npc.id, stores?.[npc.name]);
 
       const sched = await import('./npcTickScheduler');
       sched.startNpcTickScheduler();
-
-      const repro = await import('./reproductionScheduler');
-      repro.startReproductionScheduler();
 
       scheduleLocalAnchorHeal(anchor);
 

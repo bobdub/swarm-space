@@ -8,8 +8,8 @@
  * it gather that day (`gatheredOn`), be it water, wood, fish, meat, stone, fibre
  * or clay and dirt. A day nobody cut wood brings no wood. All of it comes from
  * names and the day, never from the stores villagers keep on each device, so
- * every device counts the same deliveries. Children are left out: which of them
- * live here differs per device.
+ * every device counts the same deliveries. Children are left out:
+ * devices on older releases each have their own, and would count other goods.
  */
 import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
 import type { TradingGood } from '@/lib/world/tradingStand/pricing';

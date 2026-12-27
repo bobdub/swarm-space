@@ -1,32 +1,31 @@
 /**
- * npcPersistence — throttled IndexedDB snapshots of the NPC registry.
+ * npcPersistence — throttled IndexedDB snapshots of the villagers' stores.
+ *
+ * Who lives in the village comes from the shared clock (`villageRoster.ts`),
+ * never from here: only what each villager has gathered on this device
+ * (water, food, wood…) is saved, by name, under 'stores'.
  *
  * Honors the project core rule: throttled writes (≥ 2.5 m project rule).
  * Uses non-destructive cross-tab upgrade handling — never deletes the
- * existing DB on `VersionError`.
- *
- * Stores a single rolling snapshot of `listNpcs()` keyed by 'roster'.
- * Hydration is best-effort: if any record fails to spawn (e.g. seed
- * collides after a personality-uniqueness epsilon change) we just skip
- * that NPC and continue. The seed roster fills the rest.
+ * existing DB on `VersionError`. Releases before the shared roster kept a
+ * village of their own per device under 'roster': its stores are read once
+ * where there are no new ones, and the record itself is left as it was.
  */
 import type { Npc } from './npcTypes';
 import { getInventory, type Inventory } from './npcChemistry';
 
-/**
- * A saved villager: the registry record plus its stores (water, food,
- * wood…). Age travels on the Npc itself. Both are restored on boot, so
- * the reproduction gates (maturity age, food + water reserves) build up
- * across visits instead of starting from zero on every page load.
- */
-export type SavedNpc = Npc & { inventory?: Inventory };
+/** Villager name → its stores. */
+export type SavedStores = Record<string, Partial<Inventory>>;
 
-function withStores(roster: Npc[]): SavedNpc[] {
-  return roster.map((n) => ({ ...n, inventory: getInventory(n.id) }));
+function storesOf(roster: readonly Npc[]): SavedStores {
+  return Object.fromEntries(roster.map((n) => [n.name, { ...getInventory(n.id) }]));
 }
 
 const DB_NAME = 'swarm-npcs';
 const STORE = 'roster';
+const STORES_KEY = 'stores';
+/** The per-device village of older releases. Read only. */
+const OLD_ROSTER_KEY = 'roster';
 const VERSION = 1;
 const SAVE_THROTTLE_MS = 2.5 * 60 * 1000;
 
@@ -79,13 +78,13 @@ async function dbGet<T>(key: string): Promise<T | null> {
   return out;
 }
 
-/** Schedule a throttled save of the roster. Coalesces bursts. */
-export function scheduleNpcRosterSave(roster: Npc[]): void {
+/** Schedule a throttled save of the villagers' stores. Coalesces bursts. */
+export function scheduleNpcStoresSave(roster: Npc[]): void {
   const now = Date.now();
   const elapsed = now - lastSaveAt;
   if (elapsed >= SAVE_THROTTLE_MS) {
     lastSaveAt = now;
-    void dbPut('roster', withStores(roster));
+    void dbPut(STORES_KEY, storesOf(roster));
     return;
   }
   // Keep the newest roster so the deferred save isn't minutes stale.
@@ -97,18 +96,23 @@ export function scheduleNpcRosterSave(roster: Npc[]): void {
     lastSaveAt = Date.now();
     const latest = pendingRoster ?? roster;
     pendingRoster = null;
-    void dbPut('roster', withStores(latest));
+    void dbPut(STORES_KEY, storesOf(latest));
   }, wait);
 }
 
 /** Force a save right now (used on visibilitychange / beforeunload). */
-export function flushNpcRosterSave(roster: Npc[]): void {
+export function flushNpcStoresSave(roster: Npc[]): void {
   if (saveTimer !== null) { clearTimeout(saveTimer); saveTimer = null; }
   pendingRoster = null;
   lastSaveAt = Date.now();
-  void dbPut('roster', withStores(roster));
+  void dbPut(STORES_KEY, storesOf(roster));
 }
 
-export async function loadNpcRoster(): Promise<SavedNpc[] | null> {
-  return dbGet<SavedNpc[]>('roster');
+/** The saved stores by villager name, or null when nothing was saved. */
+export async function loadNpcStores(): Promise<SavedStores | null> {
+  const stores = await dbGet<SavedStores>(STORES_KEY);
+  if (stores) return stores;
+  const old = await dbGet<Array<{ name: string; inventory?: Partial<Inventory> }>>(OLD_ROSTER_KEY);
+  if (!Array.isArray(old)) return null;
+  return Object.fromEntries(old.flatMap((n) => (n.inventory ? [[n.name, n.inventory]] : [])));
 }
