@@ -6980,6 +6980,8 @@ export class StandaloneSwarmMesh {
     this.pendingNotices.add(eventName);
     setTimeout(() => {
       this.pendingNotices.delete(eventName);
+      // The page (or a test's window) may have gone while this waited.
+      if (typeof window === 'undefined') return;
       window.dispatchEvent(new Event(eventName));
     }, NOTICE_COALESCE_MS);
   }

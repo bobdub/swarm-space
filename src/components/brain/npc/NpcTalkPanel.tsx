@@ -85,7 +85,7 @@ function Conversation({ npcId, talk, playerId }: { npcId: string; talk: TalkStat
       data-testid="npc-talk"
       {...NO_LOOK}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeTalk(); } }}
-      className="absolute left-1/2 top-16 z-[74] flex w-[min(22rem,calc(100vw-1.5rem))] -translate-x-1/2 flex-col gap-2 rounded-xl border border-accent/40 bg-background/90 p-3 text-sm text-foreground shadow-xl"
+      className="absolute left-1/2 top-36 z-[74] flex w-[min(22rem,calc(100vw-1.5rem))] -translate-x-1/2 flex-col gap-2 rounded-xl border border-accent/40 bg-background/90 p-3 text-sm text-foreground shadow-xl sm:top-16"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">

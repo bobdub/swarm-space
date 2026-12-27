@@ -9,10 +9,12 @@ import { useEffect, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { Raycaster, Vector2, Vector3 } from 'three';
 import { blockWorldBasis } from '@/lib/brain/blockFrame';
-import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
+import { blockWorldPos, getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { listNpcs, getNpc } from '@/lib/brain/npc/npcRegistry';
 import type { Npc } from '@/lib/brain/npc/npcTypes';
+import { HUT_R } from '@/lib/brain/npc/villageHomeShape';
+import { hutPlacement } from '@/lib/brain/npc/villageHomes';
 import { recordLinger } from '@/lib/brain/npc/talk/acquaintance';
 import { closeTalk, openTalk } from '@/lib/brain/npc/talk/conversation';
 import { getTalk, setTalk, TALK_HOLD_MS } from '@/lib/brain/npc/talk/talkStore';
@@ -31,6 +33,8 @@ const BODY_R = 0.34;
 /** Heights over the body's middle block that the ray is tried against (m). */
 const BODY_UP = [-0.35, -0.1, 0.15, 0.4];
 const LINGER_CHECK_S = 5;
+/** Further up or down than this is another floor of the bar (m). */
+const FLOOR_M = 2.5;
 
 /** The middle of a villager's body and which way is up, in the world. */
 function bodyOf(npc: Npc): { at: Vector3; up: Vector3 } | null {
@@ -40,10 +44,20 @@ function bodyOf(npc: Npc): { at: Vector3; up: Vector3 } | null {
   return { at: new Vector3(...worldPos), up: new Vector3().setFromMatrixColumn(m, 1) };
 }
 
+/** How far the player is from a villager; Infinity through a floor or the wall of its home. */
 function metresTo(npc: Npc, selfId: string): number {
   const self = getBrainPhysics().getBody(selfId);
   const body = self && bodyOf(npc);
-  return self && body ? body.at.distanceTo(new Vector3(self.pos[0], self.pos[1], self.pos[2])) : Infinity;
+  if (!self || !body) return Infinity;
+  const me = new Vector3(self.pos[0], self.pos[1], self.pos[2]);
+  const away = me.clone().sub(body.at);
+  if (Math.abs(away.dot(body.up)) > FLOOR_M) return Infinity;
+  if (npc.indoors) {
+    const hut = hutPlacement(npc.name);
+    const middle = new Vector3(...blockWorldPos({ anchorPeerId: npc.anchorPeerId, rightOffset: hut.tx, forwardOffset: hut.tz, upOffset: 0 }));
+    if (me.clone().sub(middle).projectOnPlane(body.up).length() > HUT_R) return Infinity;
+  }
+  return away.length();
 }
 
 export function NpcTalkLayer({ selfId }: { selfId?: string }) {
