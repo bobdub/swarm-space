@@ -43,6 +43,7 @@ function seedOffset(id: string): { tx: number; tz: number } {
 
 function syncNpcBlocks(npc: Npc): void {
   const engine = getBuilderBlockEngine();
+  const up = npc.up ?? 0;
   for (const slot of npc.body) {
     const id = `${npc.id}:${slot.kind}`;
     // The 8 Hz heartbeat syncs every slot of every NPC. Skip slots whose
@@ -52,7 +53,7 @@ function syncNpcBlocks(npc: Npc): void {
     if (current
       && current.rightOffset === npc.tx + slot.rightOffset
       && current.forwardOffset === npc.tz + slot.forwardOffset
-      && current.upOffset === slot.upOffset
+      && current.upOffset === slot.upOffset + up
       && current.yaw === slot.yaw
       && current.meta.npcId === npc.id
       && current.meta.compoundName === slot.compoundName
@@ -63,7 +64,7 @@ function syncNpcBlocks(npc: Npc): void {
     engine.upgradeBlock(id, {
       rightOffset: npc.tx + slot.rightOffset,
       forwardOffset: npc.tz + slot.forwardOffset,
-      upOffset: slot.upOffset,
+      upOffset: slot.upOffset + up,
       yaw: slot.yaw,
       meta: {
         npcId: npc.id,
@@ -212,7 +213,7 @@ export function reanchorNpc(npcId: string, anchorPeerId: string): boolean {
       anchorPeerId,
       rightOffset: next.tx + slot.rightOffset,
       forwardOffset: next.tz + slot.forwardOffset,
-      upOffset: slot.upOffset,
+      upOffset: slot.upOffset + (next.up ?? 0),
       yaw: slot.yaw,
       meta: {
         npcId: npcId,

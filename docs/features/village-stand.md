@@ -11,6 +11,7 @@ could spare. Walk up to it and open it like any other Trading Stand.
   has bought, what is left stays on the shelf until it sells, as at any stand.
 - **The community chest** is the stand's own vault. Nobody owns the stand, so 95% of a
   sale goes into the chest and 5% to the community pool. No villager has a wallet.
+- **What the chest buys** is the villagers' evenings out: see [Village evenings](village-evenings.md).
 
 ## How it works
 

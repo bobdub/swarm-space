@@ -26,7 +26,8 @@
  * its own, so the village doesn't move in lockstep. Springs, woods and
  * game come from the deterministic resource sites (`baseResources.ts`),
  * picked by hash rather than by local yield, because yield is per-device
- * state.
+ * state. Some evenings it goes to the pub instead of the circle
+ * (`villagePub.ts`).
  *
  * Between activities a villager walks in the village's tangent plane at its
  * own speed, leaving when the activity starts, on a route that bends
@@ -49,6 +50,7 @@ import { arrivalPoseSeconds, isVillageBorn } from './villageArrival';
 import { digSpot, gardenSpot, homePlot } from './villageHomeSlots';
 import { stationWorkSpot, workshopApproach, type StationId } from './villageCraftYard';
 import { HUT_BED_BACK_M, HUT_SETBACK_M } from './villageHomeShape';
+import { PUB_CLOSES_H, PUB_PHASES, PUB_SITE_ID, pubPhase, pubRole, pubSpot, type PubRole } from './villagePub';
 import { alongPath, isClear, outsideBar, routeAround, type PathPoint } from './villagePaths';
 import {
   VILLAGE_CENTRE, VILLAGE_HALF_M, VILLAGE_RANGE_M, fromVillageCentre, outwardFrom,
@@ -112,6 +114,8 @@ export interface VillagePlan {
   /** Scheduled tangent-plane position (m from the village anchor). */
   tx: number;
   tz: number;
+  /** Height over the ground there (m): on a stool, the stairs or the pub's upper floor. */
+  up: number;
   /** True once the walk to this block's spot is over. */
   arrived: boolean;
   /** Solar day number (shared). */
@@ -259,19 +263,17 @@ function craftWork(name: string, seg: NeedSegment, day: number, block: number): 
 }
 
 /** A spot the routine sends a villager to. */
-interface Spot {
-  tx: number;
-  tz: number;
+interface Spot extends PathPoint {
   siteId: string | null;
-  /** Point the villager passes on its way in and out: its door step, the end of its garden bed, or the front of the workshop. */
-  via?: PathPoint;
+  /** Points the villager passes on its way in, and back on its way out: its door step, the end of its garden bed, the front of the workshop, or through the pub. */
+  path?: readonly PathPoint[];
 }
 
 function stationSpot(id: StationId, name: string): Spot {
   return {
     ...stationWorkSpot(id, name, hash01(`${name}:${id}:side`)),
     siteId: `${STATION_SITE_PREFIX}${id}`,
-    via: workshopApproach(),
+    path: [workshopApproach()],
   };
 }
 
@@ -367,16 +369,35 @@ interface VillagerDay {
   segments: NeedSegment[];
 }
 
-/** Where an activity leaves the villager: its spot, or the last stop of a stroll. */
-function endSpot(name: string, day: VillagerDay, block: number): Spot {
-  const seg = day.segments[block];
-  if (seg.drive !== 'explore') return spotFor(name, seg, day.day, block);
-  const end = day.segments[block + 1]?.start ?? 24;
-  return strollSpot(name, day.day, block, Math.max(0, Math.round((end - seg.start) / STROLL_STOP_H) - 1));
+/** What the villager does at the pub during this activity, or null when it stays in the village. */
+function outing(name: string, seg: NeedSegment, day: number): PubRole | null {
+  // Once there it drinks and eats at the pub as well: only bed or closing time takes it home.
+  if (seg.duty || seg.drive === 'rest' || seg.start < PUB_PHASES[0] || seg.start >= PUB_CLOSES_H) return null;
+  return homeDoneAt(name, day, seg.start) ? pubRole(name, day) : null;
 }
 
-function spotFor(name: string, seg: NeedSegment, day: number, block: number, stop = 0): Spot {
+/** The stop `hour` falls in, of a stroll or an evening at the pub, and when it began. Other activities have one. */
+function stopAt(name: string, seg: NeedSegment, day: number, hour: number): { stop: number; from: number } {
+  if (seg.drive === 'explore') {
+    const stop = Math.floor((hour - seg.start) / STROLL_STOP_H);
+    return { stop, from: seg.start + stop * STROLL_STOP_H };
+  }
+  if (!outing(name, seg, day)) return { stop: 0, from: seg.start };
+  const stop = pubPhase(hour);
+  return { stop, from: Math.max(seg.start, PUB_PHASES[stop]) };
+}
+
+/** Where an activity leaves the villager: its spot, or the last stop of it. */
+function endSpot(name: string, day: VillagerDay, block: number): Spot {
+  const seg = day.segments[block];
+  const end = day.segments[block + 1]?.start ?? 24;
+  return spotFor(name, seg, day.day, block, stopAt(name, seg, day.day, end - NEED_STEP_H / 2).stop);
+}
+
+function spotFor(name: string, seg: NeedSegment, day: number, block: number, stop: number): Spot {
   const drive = seg.drive;
+  const role = outing(name, seg, day);
+  if (role && stop < PUB_PHASES.length - 1) return { ...pubSpot(role, stop), siteId: PUB_SITE_ID };
   if (drive === 'explore') return strollSpot(name, day, block, stop);
   let place: Place = placeFor(drive);
   if (drive === 'craft') {
@@ -389,14 +410,14 @@ function spotFor(name: string, seg: NeedSegment, day: number, block: number, sto
   if (place === 'home') {
     // Building is at the door; sleep and meals are inside once there is an inside.
     if (drive !== 'build' && homeDoneAt(name, day, seg.start)) {
-      return { ...(drive === 'eat' ? mealSpot(name) : bedSpot(name)), siteId: null, via: homeSpot(name) };
+      return { ...(drive === 'eat' ? mealSpot(name) : bedSpot(name)), siteId: null, path: [homeSpot(name)] };
     }
     return { ...homeSpot(name), siteId: null };
   }
   if (place === 'garden') {
     // Behind the home, between its wall and the vegetable bed.
     const { stand, gate } = gardenSpot(name);
-    return { ...stand, siteId: null, via: gate };
+    return { ...stand, siteId: null, path: [gate] };
   }
   if (place === 'circle') {
     const a = hash01(`${name}:circle`) * Math.PI * 2;
@@ -422,6 +443,22 @@ export function villagerDay(villager: VillagerRef, day: number): NeedSegment[] {
   return dayNeeds(villager.name, villager.seed, day, dutiesOn(villager.name, day));
 }
 
+const samePoint = (a: PathPoint, b: PathPoint) => a.tx === b.tx && a.tz === b.tz && (a.up ?? 0) === (b.up ?? 0);
+
+/** The walk between two spots: out the way it came in, round whatever stands between, and in again. */
+function walk(from: Spot, to: Spot): PathPoint[] {
+  const out = from.path ?? [];
+  const into = to.path ?? [];
+  let shared = 0;
+  while (shared < out.length && shared < into.length && samePoint(out[shared], into[shared])) shared += 1;
+  // The same room: bed to table is straight across the floor, not out and back in.
+  if (shared > 0 && shared === out.length && shared === into.length) return [to];
+  // The last point both ways in have in common is as far out as it needs to go.
+  if (shared > 0) return [...out.slice(shared - 1).reverse(), ...into.slice(shared), to];
+  const outside = out[0] ?? from;
+  return [...out.slice().reverse(), ...routeAround(outside, into[0] ?? to), ...into.slice(1), ...(into.length > 0 ? [to] : [])];
+}
+
 /**
  * Where `villager` is and what it is doing at epoch `seconds`, walking at
  * `speed` m/s between spots. Pure: same inputs, same answer, any device.
@@ -433,30 +470,20 @@ export function villagePlan(villager: VillagerRef, seconds: number, speed: numbe
   const block = segmentAt(today, hour);
   const seg = today[block];
   const drive = seg.drive;
-  // A stroll is a string of stops, each reached from the one before.
-  const stop = drive === 'explore' ? Math.floor((hour - seg.start) / STROLL_STOP_H) : 0;
+  // A stroll and an evening out are strings of stops, each reached from the one before.
+  const { stop, from: since } = stopAt(name, seg, day, hour);
   const to = spotFor(name, seg, day, block, stop);
 
   // Where it was before: the activity before this one, yesterday's last at midnight.
   const prevDay = block === 0 ? day - 1 : day;
   const before = block === 0 ? villagerDay(villager, prevDay) : today;
   const prevBlock = block === 0 ? before.length - 1 : block - 1;
-  const from = stop > 0
+  const from = since > seg.start
     ? spotFor(name, seg, day, block, stop - 1)
     : endSpot(name, { day: prevDay, segments: before }, prevBlock);
 
-  const sinceStart = ((hour - seg.start - stop * STROLL_STOP_H) / 24) * GAME_DAY_SECONDS;
-  // Out through the last spot's door, round whatever stands between, in through the next one's.
-  const points: PathPoint[] = [];
-  const sameRoom = !!from.via && !!to.via && from.via.tx === to.via.tx && from.via.tz === to.via.tz;
-  if (sameRoom) {
-    // Bed to table inside its own home: straight across the floor, not out and back in.
-    points.push({ tx: to.tx, tz: to.tz });
-  } else {
-    if (from.via) points.push(from.via);
-    points.push(...routeAround(from.via ?? from, to.via ?? to));
-    if (to.via) points.push({ tx: to.tx, tz: to.tz });
-  }
+  const sinceStart = ((hour - since) / 24) * GAME_DAY_SECONDS;
+  const points = walk(from, to);
   const walked = speed > 0 ? Math.max(0, sinceStart) * speed : Infinity;
   const at = alongPath(from, points, walked);
   return {
@@ -464,6 +491,7 @@ export function villagePlan(villager: VillagerRef, seconds: number, speed: numbe
     siteId: to.siteId,
     tx: at.tx,
     tz: at.tz,
+    up: at.up,
     arrived: walked >= at.length,
     day,
     block,
