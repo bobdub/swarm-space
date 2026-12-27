@@ -10,10 +10,6 @@
       "q": 0.5
     },
     {
-      "file": "src/lib/brain/npc/reproduce.ts",
-      "q": 0.4667
-    },
-    {
       "file": "src/lib/brain/galaxy.ts",
       "q": 0.4479
     },
@@ -60,10 +56,6 @@
     {
       "file": "src/lib/brain/sculpting.ts",
       "q": 0.3198
-    },
-    {
-      "file": "src/lib/brain/npc/reproductionScheduler.ts",
-      "q": 0.3188
     },
     {
       "file": "src/lib/brain/wetWorkGrowth.ts",

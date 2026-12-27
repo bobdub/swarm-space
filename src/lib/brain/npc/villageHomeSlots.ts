@@ -11,11 +11,10 @@
  *     its birth hour, offset by its parents' initials, so children of one
  *     pair rarely want the same one;
  *   - any other name prefers a remaining plot by hash.
- * Two villagers never share a plot: as each joins the village
- * (`settleHome`, oldest first) it steps on to the next free plot when its
- * preferred one is taken, and it keeps that plot until it leaves: the
- * plot is saved with it (`Npc.homePlot`), so its house stays put when a
- * neighbour's falls free. With the starters' plots kept for them, there is
+ * Two villagers never share a plot: a child born while its preferred one is
+ * taken steps on to the next free plot (`pickPlot`) and keeps it for life,
+ * so its house stays put when a neighbour's falls free. The shared roster
+ * (`villageRoster.ts`) decides that at its birth, the same on every device. With the starters' plots kept for them, there is
  * still one for every other villager there can be (`NPC_CAP`).
  * The returned spot is the villager's door step; the hut stands
  * HUT_SETBACK_M further out (`villageHomes.ts`).
@@ -74,22 +73,34 @@ const CHILD_NAME = /^[^-]+-([0-9a-z]+)$/;
 /** Plots of the villagers living here now, by name. */
 const _settled = new Map<string, number>();
 
+/** Plot kept for the starter called `name`. */
+export function starterPlot(name: string): number {
+  return starterPlots().get(name)!;
+}
+
 /**
- * Give a villager joining the village its plot: the one it had before
- * (`saved`), else the one it prefers, else the next free one.
+ * The plot for a villager who isn't a starter: the one it prefers, else the
+ * next that is neither in `taken` nor kept for a starter, alive or not.
  */
-export function settleHome(name: string, saved?: number): number {
-  const has = _settled.get(name);
-  if (has !== undefined) return has;
-  const starters = starterPlots();
-  const taken = new Set([...starters.values(), ..._settled.values()]);
+export function pickPlot(name: string, taken: ReadonlySet<number>): number {
+  const kept = new Set([...starterPlots().values(), ...taken]);
   const n = homePlots().length;
   let i = preferredPlot(name);
-  // A starter's plot is kept for it, whether or not it is alive.
-  if (!starters.has(name)) {
-    if (saved !== undefined && homePlots()[saved] && !taken.has(saved)) i = saved;
-    for (let k = 0; k < n && taken.has(i); k++) i = (i + 1) % n;
-  }
+  for (let k = 0; k < n && kept.has(i); k++) i = (i + 1) % n;
+  return i;
+}
+
+/**
+ * Settle a villager joining the village on its plot: the one the shared
+ * roster gave it (`given`), else the one it prefers, else the next free one.
+ */
+export function settleHome(name: string, given?: number): number {
+  const has = _settled.get(name);
+  if (has !== undefined) return has;
+  const taken = new Set(_settled.values());
+  const starters = starterPlots();
+  const free = given !== undefined && homePlots()[given] && !taken.has(given) && ![...starters.values()].includes(given);
+  const i = starters.get(name) ?? (free ? given : pickPlot(name, taken));
   _settled.set(name, i);
   return i;
 }

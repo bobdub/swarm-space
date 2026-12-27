@@ -24,7 +24,7 @@ A village day is about 3 hours 26 minutes of real time.
 4. The crop is ripe about 2 real hours later, and stands until the next picking.
 
 Villagers still hunt and fish when they are hungry later in the day. Garden food
-counts like any other: it is what they eat, and it counts toward having children.
+counts like any other: it is what they eat.
 
 ## How it stays the same for everyone
 

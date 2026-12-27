@@ -28,8 +28,8 @@ Looks come from the villager's name, personality, age and body chemistry, so eve
 the same Aria. Curious villagers have larger heads and eyes, warm ones broader trunks, bold
 ones stronger limbs. A child born in the village starts just over half an adult's height,
 with a large head, and is grown at six of its years; hair greys late in life. The founders
-arrived as adults. Ages are counted on each device, so a child's size can differ a little
-from one player to the next.
+arrived as adults and don't age. Ages come from the shared clock, so a child is the same size
+for every player.
 
 ## How it works
 

@@ -2,7 +2,7 @@
  * npcSceneGate — tells the NPC schedulers whether anyone can see the village.
  *
  * The NPC layer boots app-wide from the loading chain, but its heartbeat
- * (8 Hz) and reproduction check only matter while a 3D Brain scene showing
+ * (8 Hz) only matters while a 3D Brain scene showing
  * the village is mounted, the tab is visible and the viewer is near the
  * village. On 2D pages (/index, /wallet, /settings, ...) and while the
  * viewer is off exploring elsewhere on the planet they sleep, so the

@@ -9,9 +9,9 @@ vi.mock('@/lib/uqrc/fieldEngine', async (importOriginal) => ({
   }),
 }));
 vi.mock('../npcPersistence', () => ({
-  scheduleNpcRosterSave: () => {},
-  flushNpcRosterSave: () => {},
-  loadNpcRoster: async () => null,
+  scheduleNpcStoresSave: () => {},
+  flushNpcStoresSave: () => {},
+  loadNpcStores: async () => null,
 }));
 vi.mock('@/lib/time/networkClock', () => ({ networkNow: () => Date.now() }));
 
