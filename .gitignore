@@ -23,3 +23,7 @@ ops/capsules/.capsule-alerts.json
 *.njsproj
 *.sln
 *.sw?
+
+# SwarmOS.exe (os/windows)
+os/windows/bin
+os/windows/obj
