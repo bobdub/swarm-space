@@ -86,12 +86,13 @@ interface Seen {
   /** The world you were left on, with no ship there and no place aboard her. */
   stranded: string | null;
   pilot: string | null;
+  anchored: boolean;
   crew: readonly CrewMember[];
 }
 
 /** Watches the ship twice a second, mends Health while life support is worked, and tells the news. */
 export function useCrewWatch(raven: RavenFlight): Seen {
-  const [seen, setSeen] = useState<Seen>({ aboard: false, underWay: false, canReturn: false, stranded: null, pilot: null, crew: [] });
+  const [seen, setSeen] = useState<Seen>({ aboard: false, underWay: false, canReturn: false, stranded: null, pilot: null, anchored: false, crew: [] });
   const old = useRef<Seen | null>(null);
   useEffect(() => {
     old.current = null;
@@ -103,7 +104,7 @@ export function useCrewWatch(raven: RavenFlight): Seen {
       last = now;
       const on = raven.walkingOn();
       const next: Seen = {
-        aboard: raven.aboard() !== null, underWay: raven.voyage() !== null, canReturn: raven.canReturn(), stranded: on && !raven.canReturn() && !(raven.landed() && raven.world() === on) ? on.called : null, pilot: raven.pilot(),
+        aboard: raven.aboard() !== null, underWay: raven.voyage() !== null, canReturn: raven.canReturn(), stranded: on && !raven.canReturn() && !(raven.landed() && raven.world() === on) ? on.called : null, pilot: raven.pilot(), anchored: raven.anchored(),
         crew: raven.crew.aboard().map((m) => ({ ...m })),
       };
       if (next.aboard && next.underWay && raven.crew.manned('life') && !raven.runOut().length) mendLife(LIFE_SUPPORT_PER_S * dt);
@@ -111,7 +112,13 @@ export function useCrewWatch(raven: RavenFlight): Seen {
         turned = raven.turnedAway();
         toast.message('The Raven is full', { id: 'raven-full', description: 'All seven places are taken. Someone has to step off first.' });
       }
+      if (raven.flewHome()) toast.message('The Raven flew home to Earth', { id: 'raven-anchor', description: 'None of her crew was online for five minutes.' });
       const was = old.current;
+      if (was?.aboard && next.aboard && next.underWay && was.anchored !== next.anchored) {
+        toast.message(next.anchored ? 'The anchor is down' : 'The anchor is up', {
+          id: 'raven-anchor', description: next.anchored ? 'She waits here while any of her crew is online in SWARM.' : 'Left empty for five minutes, she flies home.',
+        });
+      }
       if (was?.aboard && next.aboard) {
         for (const m of next.crew) if (!m.self && !was.crew.some((o) => o.id === m.id)) toast.message(`${crewName(m.id)} came aboard`, { id: `raven-crew-${m.id}` });
         for (const m of was.crew) if (!m.self && !next.crew.some((o) => o.id === m.id)) toast.message(`${crewName(m.id)} left the ship`, { id: `raven-crew-${m.id}` });

@@ -2,7 +2,7 @@
  * ShipLife — what you can do aboard: walk up to someone and talk, up to the
  * bridge's log stand and read it, take the pilot's controls, share food for
  * the stew pot, do one of the day's tasks at its station (`shipDay.ts`), lie
- * down in a bunk, or press the button by the back door: home to the village or, in
+ * down in a bunk, drop the anchor, or press the button by the back door: home to the village or, in
  * space, outside on a rope (`Ropes.tsx`). The words hang in the air beside whoever
  * is speaking; walk away and they stop. Nothing here takes the controls.
  * Everything is press-and-hold, with the same ring as building, so a stray key
@@ -19,7 +19,7 @@ import { getLife, heldFood } from '@/lib/brain/life/lifeStore';
 import type { Line } from '@/lib/raven/crew';
 import { usePrefs } from '@/lib/raven/prefs';
 import type { CrewMind, Remark } from '@/lib/raven/ship/crewMind';
-import { inCompany, isRavenInSpace, subscribeRaven, type RavenFlight } from '@/lib/raven/ship/flight';
+import { inCompany, isRavenAnchored, isRavenInSpace, subscribeRaven, type RavenFlight } from '@/lib/raven/ship/flight';
 import { shipClock, shipMealToday, taskState, type DayPart, type ShipDay, type ShipDayLog } from '@/lib/raven/ship/shipDay';
 import { POT_FOODS, POT_MAX_BOWLS, type StewPot } from '@/lib/raven/ship/stewPot';
 import { BUNK_SPOTS, CREW_SPOTS, EPISODE_SCREEN, LOG_SCREEN, POST_SPOTS, STATIONS, TAVERN_DOOR, roomAt, type AboardCrewId, type BunkId, type StationId } from '@/lib/raven/ship/shipLayout';
@@ -47,7 +47,7 @@ const isPost = (id: Spot['id']): id is PostId => POST_SPOTS.some((s) => s.id ===
 const isBunk = (id: Spot['id']): id is BunkId => BUNK_SPOTS.some((s) => s.id === id);
 const POST_S = 0.8;
 /** How long (s) each station takes. */
-const STATION_S: Record<StationId, number> = { pilot: 0.8, eat: 2, morning: 1.2, shower: 5, engine: 5, exercise: 8, water: 1.5, stew: 0.6, home: 1.2, calendar: 1.2 };
+const STATION_S: Record<StationId, number> = { pilot: 0.8, eat: 2, morning: 1.2, shower: 5, engine: 5, exercise: 8, water: 1.5, stew: 0.6, home: 1.2, calendar: 1.2, anchor: 1.2 };
 const isStation = (id: Spot['id']): id is StationId => id in STATION_S;
 interface Offer { label: string; ready: boolean }
 const offer = (label: string): Offer => ({ label, ready: true });
@@ -56,9 +56,11 @@ const closed = (label: string): Offer => ({ label, ready: false });
 const NOT_YET = closed('Your day aboard starts when she flies');
 
 /** What a station offers now, and why not when it doesn't. */
-function stationOffer(id: StationId, day: ShipDay | null, underWay: boolean, taken: boolean, part: DayPart, bowls: number, mates: boolean, calendar: 'open' | 'you' | 'crew', inSpace: boolean, aloft: boolean): Offer {
+function stationOffer(id: StationId, day: ShipDay | null, underWay: boolean, taken: boolean, part: DayPart, bowls: number, mates: boolean, calendar: 'open' | 'you' | 'crew', inSpace: boolean, aloft: boolean, anchored: boolean): Offer {
   if (id === 'pilot') return taken ? closed('Someone else is flying her') : offer('Hold to fly The Raven');
   if (id === 'home') return inSpace ? offer('Hold to go outside') : aloft ? closed('Spacewalks start in space. The tavern door is the way off') : offer('Hold to go back to the village');
+  if (id === 'anchor') return anchored ? offer('Hold to raise the anchor') : !underWay ? closed('She is home and needs no anchor')
+    : aloft && !inSpace ? closed('The anchor drops in space or on the ground') : offer('Hold to drop the anchor');
   if (id === 'stew') return offer(`Hold to share your food · ${bowls} in the pot`);
   if (!underWay || !day) return NOT_YET;
   if (id === 'eat') {
@@ -171,6 +173,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
   const bowls = useSyncExternalStore(flight.pot.subscribe, flight.pot.bowls);
   const inSpace = useSyncExternalStore(subscribeRaven, isRavenInSpace);
   const aloft = useSyncExternalStore(subscribeRaven, () => !flight.landed());
+  const anchored = useSyncExternalStore(subscribeRaven, isRavenAnchored);
   const [sharing, setSharing] = useState(false);
   const [part, setPart] = useState<DayPart>('morning');
   const [taken, setTaken] = useState(false);
@@ -198,6 +201,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
     if (near.id === 'pilot') { flight.takeControls(); return; }
     if (near.id === 'eat') return setMeal(day.eat(getEarthPoseTime(), flight.crew.manned('cook'), flight.pot).text);
     if (near.id === 'home') return onHome();
+    if (near.id === 'anchor') { if (!flight.raiseAnchor()) flight.dropAnchor(); return; }
     if (near.id === 'stew') return setSharing(true);
     if (near.id === 'calendar') { flight.calendar.check(getEarthPoseTime(), inCompany()); return; }
     if (isBunk(near.id)) { flight.lieDown(near.id); return; }
@@ -219,7 +223,7 @@ export function ShipLife({ whereAmI, voyage, mind, logOpen, onOpenLog, onCloseLo
   }, [whereAmI, flight]);
 
   const station = !near ? null
-    : isStation(near.id) ? stationOffer(near.id, today, underWay, taken, part, bowls, mates, calendar, inSpace, aloft)
+    : isStation(near.id) ? stationOffer(near.id, today, underWay, taken, part, bowls, mates, calendar, inSpace, aloft, anchored)
     : isBunk(near.id) ? bunkOffer(postedBy, underWay)
     : isPost(near.id) ? (postedBy ? closed(`${postName(near.id)}: ${postedBy}`) : offer(`Hold to be the ${postName(near.id).toLowerCase()}`))
     : null;

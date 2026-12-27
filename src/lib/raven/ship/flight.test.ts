@@ -398,12 +398,15 @@ describe('left alone', () => {
     expect(again.raven.aboard()).not.toBeNull();
   });
 
-  it('keeps your journey for a day while you are away, but not an empty ship', () => {
+  it('keeps your journey for a day where she stands on the Earth, but not an empty ship', () => {
     const w = aloft();
+    // Well away from her berth.
+    w.raven.setInput({ ahead: 1, turn: 0, lift: 0 });
+    w.run(6);
     w.raven.leaveControls(w.now);
     w.run(2);
     const back = (hours: number, spot: object | null) => {
-      const wire = w.raven.presence()!.rv;
+      const wire = { ...w.raven.presence()!.rv!, l: 5 };
       localStorage.setItem('raven-flight-v1', JSON.stringify({ at: Date.now() - hours * 3_600_000, wire, spot, supplies: w.raven.supplies.wire() }));
       const again = new World('ann');
       again.now = w.now + hours * 3600;
@@ -415,10 +418,10 @@ describe('left alone', () => {
     const spot = { x: 1, y: 0, z: 3 };
     const later = back(9, spot);
     expect(later.where('ann').z).toBeCloseTo(3, 2);
-    // Alone, nobody used her air while you were gone.
-    expect(later.raven.level('air', later.now)).toBeLessThan(0.5);
+    // Alone, nobody used her power while you were gone.
+    expect(later.raven.level('power', later.now)).toBeLessThan(0.5);
     later.run(8);
-    expect(later.raven.level('air', later.now)).toBeGreaterThan(0.95);
+    expect(later.raven.level('power', later.now)).toBeGreaterThan(0.95);
     expect(back(25, spot).raven.voyage()).toBeNull();
     expect(back(1, null).raven.voyage()).toBeNull();
     expect(back(0.1, null).raven.voyage()).not.toBeNull();
