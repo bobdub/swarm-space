@@ -108,7 +108,7 @@ describe('WebRTC negotiation loop — theoretical edge cases', () => {
     // @ts-expect-error – private
     await m.createOfferForPeer('peer-C');
     created[0].signalingState = 'have-local-offer';
-    sentSignals.length = 0;
+    const [first] = sentSignals.splice(0);
     for (let i = 0; i < 7; i++) {
       // @ts-expect-error – private
       await m.createOfferForPeer('peer-C');
@@ -117,7 +117,9 @@ describe('WebRTC negotiation loop — theoretical edge cases', () => {
     await vi.advanceTimersByTimeAsync(12_000);
     expect(reconnectSignals).toHaveLength(0);
     expect(created[0].close).not.toHaveBeenCalled();
-    expect(sentSignals).toHaveLength(0);
+    // The offer may be lost, so it goes out once more: the same one, never a new one.
+    expect(sentSignals).toEqual([first]);
+    sentSignals.length = 0;
     await m.handleSignal({ type: 'answer', from: 'peer-C', to: 'local-peer', data: { type: 'answer', sdp: 'answer' } });
     expect(sentSignals.filter(s => s.type === 'offer')).toHaveLength(1);
   });

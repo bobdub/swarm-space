@@ -254,3 +254,60 @@ describe('trust and older versions', () => {
     expect([A!.state('C'), C!.state('A'), A!.state('B')]).toEqual(['direct', 'direct', 'direct']);
   });
 });
+
+describe('knocks', () => {
+  /** What B does when it knocks on C through A, or hears C's knock. */
+  async function caller(punch: () => boolean, edges = ['A']) {
+    const node = await import('../webrtcSignalingBridge.standalone');
+    const mesh = makeMesh('B', false);
+    for (const id of edges) { makeMesh(id, false); link('B', id); }
+    const punchRoomPeer = vi.fn(punch);
+    const registerPeerConnection = vi.fn(() => false);
+    node.startSignalingBridge({ ...mesh, punchRoomPeer, registerPeerConnection } as never);
+    node.announceJoinRoom('r', 'uB', 'B');
+    const says = (from: string, p: Partial<Payload>) => nodes.get('B')!.handler!(from, { roomId: 'r', ts: Date.now(), ...p });
+    return { node, punchRoomPeer, registerPeerConnection, says };
+  }
+  const knocksBy = (by: string) => wire.filter((w) => w.by === by && w.p.msgType === 'direct-knock');
+
+  it('the one who knocks clears old failures too, each time it knocks', async () => {
+    const { node, punchRoomPeer, says } = await caller(() => true);
+    says('A', { msgType: 'room-sync', from: 'A', to: 'B', participants: ['A', 'B', 'C'] });
+    await run(10_000);
+    const knocks = knocksBy('B').filter((w) => w.p.to === 'C');
+    expect(knocks.length).toBeGreaterThan(1);
+    expect(punchRoomPeer.mock.calls.filter(([id]: unknown[]) => id === 'C')).toHaveLength(knocks.length);
+    node.stopSignalingBridge();
+  });
+
+  it('with nobody to carry the knock, the dial keeps its cooldowns', async () => {
+    const { node, punchRoomPeer, registerPeerConnection, says } = await caller(() => true, []);
+    says('C', { msgType: 'join-room', from: 'C' });
+    await run(10_000);
+    expect(registerPeerConnection).toHaveBeenCalledWith('C');
+    expect(punchRoomPeer).not.toHaveBeenCalled();
+    node.stopSignalingBridge();
+  });
+
+  it('one that started no dial does not use up the next', async () => {
+    let free = false;
+    const { node, punchRoomPeer, says } = await caller(() => free);
+    const knock = () => says('A', { msgType: 'direct-knock', from: 'C', to: 'B', data: { id: `${Math.random()}` } });
+    knock();
+    free = true;
+    knock();
+    knock();
+    expect(punchRoomPeer).toHaveBeenCalledTimes(2);
+    node.stopSignalingBridge();
+  });
+
+  it('cross a member who does not reach the target, and stop at the hop budget', async () => {
+    const { node, says } = await caller(() => true, ['A', 'D']);
+    says('A', { msgType: 'direct-knock', from: 'A', to: 'Z', data: { id: 'k1' } });
+    says('A', { msgType: 'direct-knock', from: 'A', to: 'Z', data: { id: 'k1' } });
+    says('A', { msgType: 'direct-knock', from: 'A', to: 'Z', data: { id: 'k2' }, hops: 4 });
+    await run(10);
+    expect(knocksBy('B').filter((w) => w.p.from === 'A').map((w) => [w.to, w.p.hops, (w.p.data as { id: string }).id])).toEqual([['D', 1, 'k1']]);
+    node.stopSignalingBridge();
+  });
+});

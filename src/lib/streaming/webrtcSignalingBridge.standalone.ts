@@ -722,14 +722,14 @@ function relayDirected(fromPeerId: string, envelope: SignalEnvelope): void {
   const mesh = meshRef;
   if (!mesh || !envelope.to) return;
   const hops = envelope.hops ?? 0;
-  const isCall = CALL_SIGNAL_TYPES.has(envelope.msgType);
-  if (hops >= (isCall ? MAX_CALL_SIGNAL_HOPS : MAX_SIGNAL_HOPS)) return;
+  const floods = CALL_SIGNAL_TYPES.has(envelope.msgType) || envelope.msgType === 'direct-knock';
+  if (hops >= (floods ? MAX_CALL_SIGNAL_HOPS : MAX_SIGNAL_HOPS)) return;
   if (envelope.to === fromPeerId) return;
   const next = { ...envelope, hops: hops + 1 };
-  // Call setup that we cannot hand to the target goes on to every other
-  // neighbour, so it crosses any line of members; dedup ends the flood.
+  // Call setup or a knock that we cannot hand to the target goes on to every
+  // other neighbour, so it crosses any line of members; dedup ends the flood.
   const flood = () => {
-    if (!isCall || meshRef !== mesh) return;
+    if (!floods || meshRef !== mesh) return;
     for (const peerId of reachablePeerIds(mesh)) {
       if (peerId === fromPeerId || peerId === envelope.from || peerId === envelope.to) continue;
       void Promise.resolve(mesh.send(SIGNAL_CHANNEL, peerId, next)).catch(() => undefined);
@@ -920,7 +920,9 @@ function noteAdvertisedLinks(fromPeerId: string, envelope: SignalEnvelope): void
 /**
  * Knock on a member we have no channel to, through the members who may see
  * both of us, and dial at the same moment. They dial back on hearing it, so
- * both sides punch at once without waiting for Gun.
+ * both sides punch at once without waiting for Gun. Our half must go out even
+ * if earlier dials failed, or theirs arrives alone; the knock's own backoff
+ * spaces these dials. With nobody to carry the knock it is an ordinary dial.
  */
 function knockThroughRoom(peerId: string): void {
   const mesh = meshRef;
@@ -933,7 +935,8 @@ function knockThroughRoom(peerId: string): void {
   const now = Date.now();
   const knock: SignalEnvelope = { msgType: 'direct-knock', from: mesh.getPeerId(), to: peerId, roomId, data: { id: newSignalId(mesh.getPeerId()) }, ts: now };
   for (const p of via) void mesh.send(SIGNAL_CHANNEL, p, knock).catch(() => undefined);
-  dialRoomPeer(peerId);
+  if (via.length && mesh.punchRoomPeer) mesh.punchRoomPeer(peerId);
+  else dialRoomPeer(peerId);
 }
 
 /** Someone in our room cannot reach us directly and is dialling right now. */
@@ -944,9 +947,10 @@ function handleDirectKnock(envelope: SignalEnvelope): void {
   if (mesh.getConnectedPeerIds().includes(peerId) || isBlockedPeer(peerId)) return;
   const now = Date.now();
   if (now - (knockAnsweredAt.get(peerId) ?? 0) < KNOCK_ANSWER_GAP_MS) return;
+  // A knock that started no dial (one is still pending) leaves the next one free to.
+  if (mesh.punchRoomPeer) { if (mesh.punchRoomPeer(peerId)) knockAnsweredAt.set(peerId, now); return; }
   knockAnsweredAt.set(peerId, now);
-  if (mesh.punchRoomPeer) mesh.punchRoomPeer(peerId);
-  else dialRoomPeer(peerId);
+  dialRoomPeer(peerId);
 }
 
 function handleDirectProbe(fromPeerId: string, envelope: SignalEnvelope): void {

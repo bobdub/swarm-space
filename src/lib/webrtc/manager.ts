@@ -29,6 +29,14 @@ const DISCONNECT_GRACE_MS = 20_000;
 const SILENT_RECOVERY_GRACE_MS = 120_000;
 const RECONNECT_TIMEOUT_MS = 15_000;
 const NEGOTIATION_WAIT_MS = 30_000;
+/**
+ * An offer with no answer is sent again after these waits, well before the
+ * connection counts as stalled: either message may have been lost on its way
+ * through another member.
+ */
+const OFFER_RESEND_MS = [6_000, 10_000];
+/** Offers remembered per peer, to recognise a repeat that arrives late. */
+const MAX_OFFER_HISTORY = 20;
 /** How often to verify each connection is really carrying media both ways. */
 const MEDIA_HEALTH_INTERVAL_MS = 8_000;
 /** Minimum gap between repairs of the same peer. */
@@ -191,6 +199,16 @@ function savePreferredInput(kind: 'audio' | 'video', deviceId: string): void {
   } catch { /* storage unavailable */ }
 }
 
+/** An offer names itself and its answer names it back; versions before December 2026 send neither. */
+type TaggedOffer = RTCSessionDescriptionInit & { offerId?: string };
+type TaggedAnswer = RTCSessionDescriptionInit & { answerTo?: string };
+interface OpenOffer {
+  pc: RTCPeerConnection;
+  id: string;
+  resends: number;
+  timer?: ReturnType<typeof setTimeout>;
+}
+
 export class WebRTCManager {
   private rooms = new Map<string, VideoRoom>();
   private connections = new Map<string, RTCPeerConnection>();
@@ -230,6 +248,12 @@ export class WebRTCManager {
   private makingOffer = new Map<string, boolean>();
   /** One deadline per connection, not a retry loop competing with signaling. */
   private negotiationTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Our offer waiting for its answer, per peer. */
+  private openOffers = new Map<string, OpenOffer>();
+  /** The offer each connection answers or answered last, so a repeat of it is not applied again. */
+  private takenOffers = new WeakMap<RTCPeerConnection, string>();
+  /** Offers taken from each peer, newest last, across rebuilt connections: a late repeat of an older one is void. */
+  private offerHistory = new Map<string, string[]>();
   private queuedIceRestarts = new Set<string>();
   private ignoredOffers = new Set<string>();
   private applyingRemoteOffer = new Set<string>();
@@ -553,6 +577,38 @@ export class WebRTCManager {
     const timer = this.negotiationTimers.get(peerId);
     if (timer) clearTimeout(timer);
     this.negotiationTimers.delete(peerId);
+    clearTimeout(this.openOffers.get(peerId)?.timer);
+    this.openOffers.delete(peerId);
+  }
+
+  /** Send an offer under an id its answer names, and repeat it while no answer comes. */
+  private sendOffer(peerId: string, pc: RTCPeerConnection): void {
+    clearTimeout(this.openOffers.get(peerId)?.timer);
+    const id = Math.random().toString(36).slice(2, 12);
+    this.openOffers.set(peerId, { pc, id, resends: 0 });
+    this.transmitOffer(peerId);
+  }
+
+  private transmitOffer(peerId: string): void {
+    const open = this.openOffers.get(peerId);
+    const offer = open?.pc.localDescription;
+    if (!open || !offer || !this.currentRoomId) return;
+    sendSignalViaMesh(peerId, this.currentRoomId, 'offer', { type: offer.type, sdp: offer.sdp, offerId: open.id } satisfies TaggedOffer);
+    clearTimeout(open.timer);
+    const wait = OFFER_RESEND_MS[open.resends];
+    if (wait === undefined) return;
+    open.timer = setTimeout(() => {
+      open.resends += 1;
+      this.resendOffer(peerId);
+    }, wait);
+  }
+
+  /** The same offer again, never a new one, so it cannot start a competing negotiation. */
+  private resendOffer(peerId: string): void {
+    const open = this.openOffers.get(peerId);
+    if (!open || this.connections.get(peerId) !== open.pc || open.pc.signalingState !== 'have-local-offer') return;
+    console.log(`[WebRTC] 📤 No answer from ${peerId} yet — sending the offer again`);
+    this.transmitOffer(peerId);
   }
 
   private waitForNegotiation(peerId: string, pc: RTCPeerConnection): void {
@@ -607,7 +663,7 @@ export class WebRTCManager {
       await pc.setLocalDescription(offer);
       if (!isCurrent()) return;
       this.queuedIceRestarts.delete(meshPeerId);
-      sendSignalViaMesh(meshPeerId, roomId, 'offer', pc.localDescription ?? offer);
+      this.sendOffer(meshPeerId, pc);
       this.waitForNegotiation(meshPeerId, pc);
     } finally {
       // An obsolete async offer must never release a replacement PC's lock.
@@ -619,9 +675,33 @@ export class WebRTCManager {
     }
   }
 
-  private async handleRemoteOffer(meshPeerId: string, offer: RTCSessionDescriptionInit): Promise<void> {
+  private sendAnswer(peerId: string, roomId: string, answer: RTCSessionDescriptionInit, offerId: string | undefined): void {
+    sendSignalViaMesh(peerId, roomId, 'answer', { type: answer.type, sdp: answer.sdp, ...(offerId && { answerTo: offerId }) } satisfies TaggedAnswer);
+  }
+
+  /**
+   * An offer we already took came again: our answer was lost, or is still being
+   * made. One that a newer offer has replaced since is dropped.
+   */
+  private repeatAnswer(peerId: string, roomId: string, offerId: string): boolean {
+    const history = this.offerHistory.get(peerId);
+    if (history?.includes(offerId) && history.at(-1) !== offerId) return true;
+    const pc = this.connections.get(peerId);
+    if (!pc || pc.connectionState === 'closed' || this.takenOffers.get(pc) !== offerId) return false;
+    // The answer in force, even while a newer offer of our own is open: the
+    // repeat must not roll that one back, and the peer drops an answer it has.
+    const answer = pc.currentLocalDescription;
+    if (!this.applyingRemoteOffer.has(peerId) && answer?.type === 'answer') {
+      this.sendAnswer(peerId, roomId, answer, offerId);
+    }
+    return true;
+  }
+
+  private async handleRemoteOffer(meshPeerId: string, offer: TaggedOffer): Promise<void> {
     const roomId = this.currentRoomId;
     if (!roomId) return;
+    const offerId = typeof offer.offerId === 'string' ? offer.offerId : undefined;
+    if (offerId && this.repeatAnswer(meshPeerId, roomId, offerId)) return;
     console.log(`[WebRTC] 📥 Received offer from ${meshPeerId}`);
     // Same DTLS fingerprint = same remote connection (a renegotiation or an
     // ICE restart, which may revive a failed one). A new fingerprint means
@@ -659,6 +739,9 @@ export class WebRTCManager {
     const pc = await this.createPeerConnection(meshPeerId, { reuseFailed: sameRemote, forAnswer: true });
     if (this.currentRoomId !== roomId || this.connections.get(meshPeerId) !== pc) return;
 
+    // The same offer may have come twice while the connection was being made.
+    if (offerId && this.repeatAnswer(meshPeerId, roomId, offerId)) return;
+
     const isCurrentlyMakingOffer = this.makingOffer.get(meshPeerId) ?? false;
     const offerCollision = isCurrentlyMakingOffer || pc.signalingState !== 'stable';
 
@@ -673,6 +756,11 @@ export class WebRTCManager {
     }
 
     this.applyingRemoteOffer.add(meshPeerId);
+    if (offerId) {
+      this.takenOffers.set(pc, offerId);
+      const earlier = (this.offerHistory.get(meshPeerId) ?? []).filter((id) => id !== offerId);
+      this.offerHistory.set(meshPeerId, [...earlier, offerId].slice(-MAX_OFFER_HISTORY));
+    } else this.takenOffers.delete(pc);
     try {
       // Keep queued offers out of the brief stable state during rollback.
       if (offerCollision && pc.signalingState !== 'stable') {
@@ -687,7 +775,11 @@ export class WebRTCManager {
       if (this.currentRoomId !== roomId || this.connections.get(meshPeerId) !== pc) return;
       await pc.setLocalDescription(answer);
       if (this.currentRoomId !== roomId || this.connections.get(meshPeerId) !== pc) return;
-      sendSignalViaMesh(meshPeerId, roomId, 'answer', pc.localDescription ?? answer);
+      this.sendAnswer(meshPeerId, roomId, pc.localDescription ?? answer, offerId);
+    } catch (error) {
+      // Not taken after all: a repeat of it deserves another try.
+      this.takenOffers.delete(pc);
+      throw error;
     } finally {
       if (this.connections.get(meshPeerId) === pc) {
         this.applyingRemoteOffer.delete(meshPeerId);
@@ -696,7 +788,7 @@ export class WebRTCManager {
     }
   }
 
-  private async handleRemoteAnswer(meshPeerId: string, answer: RTCSessionDescriptionInit): Promise<void> {
+  private async handleRemoteAnswer(meshPeerId: string, answer: TaggedAnswer): Promise<void> {
     console.log(`[WebRTC] 📥 Received answer from ${meshPeerId}`);
     const pc = this.connections.get(meshPeerId);
     if (!pc) return;
@@ -710,6 +802,10 @@ export class WebRTCManager {
       );
       return;
     }
+    // A repeated answer to an earlier offer must not settle the one open now.
+    // Versions before December 2026 do not say which offer they answer.
+    const open = this.openOffers.get(meshPeerId);
+    if (open && typeof answer.answerTo === 'string' && answer.answerTo !== open.id) return;
     // Our renegotiation reached a peer that had rebuilt their side, so they
     // answered from a brand-new connection. Ours cannot take it: rebuild and
     // offer again instead of sitting on a broken pair.
@@ -1839,6 +1935,7 @@ export class WebRTCManager {
   /** Full cleanup: connection + participant + timers */
   private cleanupPeer(peerId: string): void {
     this.removePeer(peerId);
+    this.offerHistory.delete(peerId);
     this.participants.delete(peerId);
     this.meshSilentAt.delete(peerId);
     this.remoteMicExpected.delete(peerId);
@@ -2136,6 +2233,7 @@ export class WebRTCManager {
     this.negotiationTimers.clear();
     this.queuedIceRestarts.clear();
     this.ignoredOffers.clear();
+    this.offerHistory.clear();
     this.applyingRemoteOffer.clear();
     this.pendingCandidates.clear();
     this.participants.clear();
