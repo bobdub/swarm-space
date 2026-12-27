@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       show:
-        description: Also write the pictures into the log
+        description: Also write the pictures and the program into the log
         type: boolean
         default: false
 
@@ -51,6 +51,13 @@ jobs:
         shell: pwsh
         timeout-minutes: 20
         run: ./os/windows/test.ps1 -App os/dist/windows/SwarmOS.exe -Pictures os/dist/windows/test -Show:$${{ inputs.show || false }}
+
+      - name: Write the program into the log
+        if: inputs.show
+        shell: pwsh
+        run: |
+          $text = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path os/dist/windows/SwarmOS.exe)))
+          for ($at = 0; $at -lt $text.Length; $at += 4000) { Write-Host "program $($text.Substring($at, [Math]::Min(4000, $text.Length - $at)))" }
 
       - name: Keep the pictures
         if: always()
