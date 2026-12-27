@@ -5,7 +5,7 @@ import { webcrypto } from 'node:crypto';
 import { AppVersionWatch, type ReleaseStamp } from '@/lib/p2p/appVersion';
 import { AppUpdateNotice } from '@/components/AppUpdateNotice';
 import { useBrainAppUpdate } from '../useBrainAppUpdate';
-import { appUpdateNamespace, enterBrainUpdateContext, isBrainUpdateContext } from '@/lib/p2p/appUpdateNotices';
+import { appUpdateNamespace, enterBrainUpdateContext, isBrainUpdateContext, updateNoticeStandings } from '@/lib/p2p/appUpdateNotices';
 import { notifyAppUpdate } from '@/lib/notifications';
 import type { Notification } from '@/types';
 import Notifications from '@/pages/Notifications';
@@ -82,6 +82,27 @@ describe('gentle update delivery', () => {
     expect(reload).not.toHaveBeenCalled();
     fireEvent.click(await view.findByRole('button', { name: 'Update Now' }));
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers Update Now only on the newest notice', async () => {
+    for (const release of [10, 13, 14]) await notifyAppUpdate('mike-id', { release, id: '' });
+    const view = render(<MemoryRouter><Notifications /></MemoryRouter>);
+    await view.findByText('Updated');
+    expect(view.queryByRole('button', { name: 'Update Now' })).toBeNull();
+    act(() => { mocks.watch?.notePeerRelease(NEW); });
+    const button = await view.findByRole('button', { name: 'Update Now' });
+    expect(view.getAllByRole('button', { name: 'Update Now' })).toHaveLength(1);
+    expect(button.closest('.rounded-3xl')?.textContent).toContain('v0.014');
+    expect(view.getByText('Updated').closest('.rounded-3xl')?.textContent).toContain('v0.010');
+    expect(view.getByText('Replaced by a newer version').closest('.rounded-3xl')?.textContent).toContain('v0.013');
+  });
+
+  it('keeps the confirmed update on offer while a later one is unconfirmed', () => {
+    const notices = [384, 391, 392, 393].map(appRelease => ({ id: `r${appRelease}`, appRelease }));
+    expect(Object.fromEntries(updateNoticeStandings(notices, 390, 392))).toEqual({
+      r384: 'installed', r391: 'replaced', r392: 'offer', r393: 'waiting',
+    });
+    expect(updateNoticeStandings(notices, 393, null).get('r393')).toBe('installed');
   });
 
   it('deduplicates inbox entries across remounts and preserves read state', async () => {

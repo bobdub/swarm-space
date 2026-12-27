@@ -2735,3 +2735,8 @@ After tending: the table hands each voice back as it was brought, open or quiet,
 Before tending: a friend's picture was still carried all the way to the house when the curtain was drawn, and nobody looked at it. This reflection was written during the work, not before it. In a test call between three browsers, one hidden camera halved the video that arrived, from about 980 to about 490 kbps.
 
 After tending: the friend's house keeps the picture at home until the curtain opens, and goes on carrying their voice. Boundary, stated plainly: a house with an older lantern still sends the picture.
+
+## December 27, 2026 — One open door among the old invitations
+Before tending: every old invitation to a newer garden still had its door handle, even those for gardens already walked through. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: only the newest invitation has a handle; the older ones say they were answered or replaced. Boundary, stated plainly: the old invitations stay in the inbox, and nothing updates until somebody chooses it.
