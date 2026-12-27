@@ -49,6 +49,8 @@ import { ravenDeck, ropeFooting, shipFooting } from '@/lib/raven/ship/shipDeck';
 import { registerFooting } from '@/lib/brain/footing';
 import { getEarthPose, getEarthPoseTime } from '@/lib/brain/earth';
 import { getLocalMeshPeerId } from '@/lib/streaming/webrtcSignalingBridge.standalone';
+import { getGlobalCell } from '@/lib/p2p/globalCell';
+import { getSwarmMeshStandalone } from '@/lib/p2p/swarmMesh.standalone';
 import { registerDeckSurface } from '@/lib/brain/sea/deckSupport';
 import { PHYSICS_HZ, getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import type { BrainVariant } from '@/lib/brain/variants';
@@ -72,6 +74,16 @@ export interface RavenHost {
   screenOn: boolean;
   openScreen: () => void;
   closeScreen: () => void;
+}
+
+/** Mesh peers online anywhere in SWARM, not only in the Brain: linked to us, or known by their beacon. Read afresh every two seconds. */
+let inSwarm = { at: -Infinity, ids: new Set<string>() };
+function isInSwarm(peerId: string): boolean {
+  const now = performance.now();
+  if (now - inSwarm.at > 2000) {
+    inSwarm = { at: now, ids: new Set([...getSwarmMeshStandalone().getConnectedPeers(), ...getGlobalCell().getKnownPeers().map((p) => p.peerId)]) };
+  }
+  return inSwarm.ids.has(peerId);
 }
 
 const unpaid = (err: unknown): void => {
@@ -184,7 +196,7 @@ export function RavenWorld({ host, selfId, busy, toVillage }: { host: RavenHost;
 
   // She takes to the world with her decks, and moves on the physics clock.
   useEffect(() => {
-    const land = launchRaven(() => selfId, () => getLocalMeshPeerId() ?? selfId);
+    const land = launchRaven(() => selfId, () => getLocalMeshPeerId() ?? selfId, isInSwarm);
     const made = getRaven();
     if (!land || !made) return;
     const physics = getBrainPhysics();

@@ -125,6 +125,7 @@ export const CONTROL_GROUPS: ControlGroup[] = [
       { does: 'In space: go faster, or slow down', keys: ['W', 'S'], also: 'She keeps her speed when you let go of the key', touch: 'Joystick up and down. She keeps her speed when you let go' },
       { does: 'In space: choose which world to head for', also: 'Click the line that says how far it is', touch: 'Tap the line that says how far it is' },
       { does: 'In space: go outside on a rope', keys: ['E'], also: 'Hold it at the button by the back door', touch: 'Press and hold the prompt at the button by the back door' },
+      { does: 'Drop or raise the anchor, in space or landed', keys: ['E'], also: 'Hold it at the anchor button, across the back door from the way out. Down, she waits while any of her crew is online', touch: 'Press and hold the prompt at the anchor button, across the back door from the way out. Down, she waits while any of her crew is online' },
       { does: 'Outside: push off the way you look', keys: ['W', 'A', 'S', 'D'], also: 'or the joystick', touch: 'Joystick' },
       { does: 'Outside: come back aboard', keys: ['E'], also: 'Hold it, or hold the rope', touch: 'Press and hold the rope, or its button' },
       { does: 'Let go of the controls', keys: ['E'], also: 'Hold it, or hold "Let go"', touch: 'Press and hold "Let go"' },

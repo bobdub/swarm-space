@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { shipParts } from '@/components/brain/raven/ship/shipParts';
 import { FRAME_M, PICTURES, PICTURE_ASPECT, PLATE_DROP_M, type Picture } from './gallery';
-import { BRIDGE_CLOCK, CEILING, CREW_CALENDAR, DOOR_HALF, EPISODE_SCREEN, GAUGE_BOARD, HOME_BUTTON, SOLIDS, STERN_Z, hullHalfWidthAt, roomAt } from './shipLayout';
+import { ANCHOR_BUTTON, BRIDGE_CLOCK, CEILING, CREW_CALENDAR, DOOR_HALF, EPISODE_SCREEN, GAUGE_BOARD, HOME_BUTTON, SOLIDS, STERN_Z, hullHalfWidthAt, roomAt } from './shipLayout';
 
 interface Hanging { id: string; x: number; y: number; z: number; w: number; h: number; turn: number }
 /** A picture with its frame, its lamp and its name plate. */
@@ -19,6 +19,7 @@ const ALREADY_UP: Hanging[] = [
   { id: 'dwmw', ...EPISODE_SCREEN, w: EPISODE_SCREEN.width + 0.16, h: EPISODE_SCREEN.height + 0.8, turn: 0 },
   { id: 'star-chart', x: 2.4, y: 1.95, z: 5.86, w: 1.8, h: 1.6, turn: Math.PI },
   { id: 'home', x: HOME_BUTTON.x, y: HOME_BUTTON.y, z: STERN_Z, w: 0.7, h: 1, turn: Math.PI },
+  { id: 'anchor', ...ANCHOR_BUTTON, w: 0.7, h: 1, turn: Math.PI / 2 },
 ];
 /** The strip of light along the passage walls. */
 const AISLE_LIGHT_TOP = 1.225;

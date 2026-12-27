@@ -156,7 +156,7 @@ export const STEW_POT_Z = -6.5;
 /** The sink, with drinking water at its tap. */
 export const SINK_Z = -8.5;
 /** Things to do aboard: stand within `reach` (m) of the spot, facing it, and hold. */
-export type StationId = 'pilot' | 'eat' | 'exercise' | 'shower' | 'engine' | 'home' | 'stew' | 'water' | 'morning' | 'calendar';
+export type StationId = 'pilot' | 'eat' | 'exercise' | 'shower' | 'engine' | 'home' | 'stew' | 'water' | 'morning' | 'calendar' | 'anchor';
 /** The bridge clock, on the starboard side of the door to the galley, and the board of gauges on the other. */
 export const BRIDGE_CLOCK = { x: 1.72, y: 2.05, z: BULKHEADS[0] - BULKHEAD_T / 2 - 0.05 } as const;
 export const GAUGE_BOARD = { x: -1.72, y: 2.05, z: BRIDGE_CLOCK.z, width: 0.95, height: 0.72 } as const;
@@ -164,6 +164,8 @@ export const GAUGE_BOARD = { x: -1.72, y: 2.05, z: BRIDGE_CLOCK.z, width: 0.95, 
 export const CREW_CALENDAR = { x: 2.35, y: 1.85, z: BULKHEADS[0] + BULKHEAD_T / 2 + 0.03, width: 2.1 } as const;
 /** The button beside the back door that takes you home to the village. */
 export const HOME_BUTTON = { x: RAMP_HALF + 0.55, y: 1.35 } as const;
+/** The anchor's button, on the shower wall: across the back door from the way out, facing starboard. */
+export const ANCHOR_BUTTON = { x: SHOWER.x + SHOWER.t / 2, y: 1.35, z: STERN_Z - 0.6 } as const;
 export const STATIONS: ReadonlyArray<{ id: StationId; x: number; y: number; z: number; reach: number }> = [
   { id: 'pilot', x: 0, y: 1.75, z: -15.8, reach: 2.2 },
   { id: 'eat', x: COUNTER.x0, y: 1.6, z: -7.4, reach: 1.7 },
@@ -175,6 +177,8 @@ export const STATIONS: ReadonlyArray<{ id: StationId; x: number; y: number; z: n
   { id: 'morning', x: BRIDGE_CLOCK.x, y: 1.6, z: BRIDGE_CLOCK.z, reach: 1.8 },
   { id: 'calendar', x: CREW_CALENDAR.x, y: 1.4, z: CREW_CALENDAR.z, reach: 1.9 },
   { id: 'home', x: HOME_BUTTON.x, y: HOME_BUTTON.y + 0.45, z: STERN_Z - 0.05, reach: 1.5 },
+  // A step out from the wall, so it counts as in the engine room.
+  { id: 'anchor', x: ANCHOR_BUTTON.x + 0.05, y: ANCHOR_BUTTON.y + 0.45, z: ANCHOR_BUTTON.z, reach: 1.5 },
 ];
 /** Panels on the engine room's side of the shower wall: life support forward, the engines aft. */
 export const WALL_PANEL = { x0: SHOWER.x + SHOWER.t / 2, x1: -1.32, top: 1.9, life: { z0: 6.4, z1: 7.8 }, engines: { z0: 11.4, z1: 12.8 } } as const;

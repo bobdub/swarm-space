@@ -7,7 +7,7 @@
  */
 import * as THREE from 'three';
 import {
-  BOW_Z, BULKHEADS, BULKHEAD_T, BUNK, BUNKS, BUNK_DOOR, CEILING, CHEST, CONSOLE, CORRIDOR_T, CORRIDOR_X,
+  ANCHOR_BUTTON, BOW_Z, BULKHEADS, BULKHEAD_T, BUNK, BUNKS, BUNK_DOOR, CEILING, CHEST, CONSOLE, CORRIDOR_T, CORRIDOR_X,
   BASIN, COUNTER, DESK, DOOR_H, DOOR_HALF, HOME_BUTTON, HULL_STATIONS, LOG_SCREEN, EPISODE_SCREEN, PILOT_SEAT, RAMP_HALF, RAMP_RAIL_ABOVE, RAMP_SLOPE,
   REACTORS, REACTOR_R, SHOWER, SIDE_CONSOLE, SINK_Z, STERN_Z, STEW_POT_Z, TAVERN_DOOR, TREADMILL, VALVES, WALL_PANEL, WALL_T, WEIGHTS, hullHalfWidthAt,
 } from '@/lib/raven/ship/shipLayout';
@@ -212,6 +212,14 @@ function shell(glass: Glass[]): Part[] {
         box([0.7, 0.86, 0.05], PLATE, [x, y + 0.08, STERN_Z - 0.025]),
         tube(0.17, 0.17, 0.05, BRASS, [x, y, STERN_Z - 0.06], [Math.PI / 2, 0, 0]),
         tube(0.125, 0.135, 0.07, '#ff6a3a', [x, y, STERN_Z - 0.1], [Math.PI / 2, 0, 0], 'glow'),
+      );
+    }
+    // The anchor's button across the doorway from it, on the end of the shower wall.
+    else {
+      const { x, y, z } = ANCHOR_BUTTON;
+      parts.push(
+        box([0.05, 0.86, 0.7], PLATE, [x + 0.025, y + 0.08, z]),
+        tube(0.17, 0.17, 0.05, BRASS, [x + 0.06, y, z], [0, 0, Math.PI / 2]),
       );
     }
     // Strip lights and pipes the length of the ship.
@@ -665,6 +673,40 @@ export function flyingParts(): Part[] {
       { shape: new THREE.ConeGeometry(0.4, 2.8, 12), colour: '#fff0c8', at: [side * 6.5, 1.2, 15.45] as V3, turn: [Math.PI / 2, 0, 0] as V3, finish: 'glow' as const },
       box([0.1, DOOR_H, 0.04], AMBER, [side * (RAMP_HALF - 0.1), DOOR_H / 2, STERN_Z - 0.02], undefined, 'glow'),
     ]),
+  ];
+}
+
+/** Where the anchor's chain comes out, under the stern to port, clear of the ramp and the legs. */
+const HAWSE = { x: -2.6, z: 11.5 } as const;
+/** How far below her belly it hangs in space (m). */
+const ANCHOR_HANGS_M = 7;
+
+/** An anchor standing on its crown at `at`, 1.5 m tall. */
+const anchorShape = (at: V3): Part[] => place([
+  tube(0.07, 0.09, 1.3, STEEL, [0, 0.75, 0]),
+  box([0.75, 0.09, 0.09], BRASS, [0, 1.15, 0]),
+  { shape: new THREE.TorusGeometry(0.13, 0.035, 8, 18), colour: BRASS, at: [0, 1.5, 0] },
+  { shape: new THREE.TorusGeometry(0.6, 0.08, 8, 20, Math.PI), colour: STEEL, at: [0, 0.68, 0], turn: [0, 0, Math.PI] },
+  ...[-1, 1].map((side) => ({ shape: new THREE.ConeGeometry(0.17, 0.36, 4), colour: STEEL, at: [side * 0.6, 0.8, 0] as V3 })),
+], at);
+
+/** The button's lamp, and the anchor on its chain while it is down. `groundAt` is null in space. */
+export function anchorParts(down: boolean, groundAt: ((x: number, z: number) => number) | null): Part[] {
+  const b = ANCHOR_BUTTON;
+  const lamp = tube(0.125, 0.135, 0.07, down ? '#5fe08a' : '#ff6a3a', [b.x + 0.1, b.y, b.z], [0, 0, -Math.PI / 2], 'glow');
+  if (!down) return [lamp];
+  const { x, z } = HAWSE;
+  const foot = groundAt ? groundAt(x, z) - 0.25 : -BELLY_T - ANCHOR_HANGS_M;
+  const top = -BELLY_T + 0.1;
+  const links = Math.max(1, Math.round((top - foot - 1.6) / 0.24));
+  return [
+    lamp,
+    tube(0.26, 0.26, 0.14, BRASS, [x, top - 0.08, z]),
+    ...Array.from({ length: links }, (_, i): Part => ({
+      shape: new THREE.TorusGeometry(0.11, 0.03, 6, 12), colour: STEEL, scale: [0.75, 1.35, 1],
+      at: [x, foot + 1.72 + ((top - foot - 1.72) * i) / links, z], turn: [0, i % 2 ? Math.PI / 2 : 0, 0],
+    })),
+    ...anchorShape([x, foot, z]),
   ];
 }
 
