@@ -160,7 +160,7 @@ jobs:
           for ($i = 0; $i -lt 60 -and -not (Test-Path 'HKCU:\Software\Classes\swarm\shell\open\command'); $i++) { Start-Sleep 1 }
           $command = (Get-Item 'HKCU:\Software\Classes\swarm\shell\open\command').GetValue('')
           Write-Host "swarm:// opens $command"
-          if ($command -notlike '*\Programs\Swarm Browser\Swarm Browser.exe" "--" "%1"') { throw 'swarm:// links do not open Swarm Browser' }
+          if ($command -notlike '*\Programs\Swarm Browser\Swarm Browser.exe" -- "%1"') { throw 'swarm:// links do not open Swarm Browser' }
 
       # Over the app that was just installed by hand, while it is open.
       - name: Update by itself (Windows)
