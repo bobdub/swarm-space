@@ -1,8 +1,10 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuthReady } from '@/hooks/useAuthReady';
 import { useP2PContext } from '@/contexts/P2PContext';
-import { dialBrainInviteFirst, resolveInviteLocation, getBrainInviteState, markBrainInviteSynced, prepareBrainInvite, subscribeBrainInvite, updateBrainInviteConnection } from '@/lib/p2p/brainInvite';
+import { dialBrainInviteFirst, resolveInviteLocation, getBrainInviteState, markBrainInviteSynced, prepareBrainInvite, shelveBrainInvite, subscribeBrainInvite, updateBrainInviteConnection } from '@/lib/p2p/brainInvite';
+import { loadConnectionState, mayStartNetwork } from '@/lib/p2p/connectionState';
+import { noteLinkOpened } from '@/lib/p2p/linkVisit';
 import { ROLEPLAY_PATH } from '@/lib/roleplay/roleplayPath';
 import { isGuestUser } from '@/lib/preview/guestAccess';
 import { useNetworkChatOpen } from '@/lib/chat/networkChatStore';
@@ -15,7 +17,15 @@ export function BrainInviteConnection() {
   const { user, isReady } = useAuthReady();
   const { stats, isEnabled, isConnecting, enable, connectToPeer, getPeerId, isPeerBlocked, getActivePeerConnections } = useP2PContext();
   const invite = useSyncExternalStore(subscribeBrainInvite, getBrainInviteState);
-  useEffect(() => { prepareBrainInvite(pathname, hash); }, [pathname, hash]);
+  const address = useRef(pathname + hash);
+  useEffect(() => {
+    // The page's own first address may be a reload; a later one is a link just opened.
+    if (address.current !== pathname + hash) {
+      address.current = pathname + hash;
+      if (resolveInviteLocation(pathname, hash)) noteLinkOpened();
+    }
+    prepareBrainInvite(pathname, hash);
+  }, [pathname, hash]);
   // A guest who enters the Brain directly (not through an invite) has a
   // guest identity but no running node, so the invite link they share would
   // point at a peer that is offline. Bring their node online in the Brain
@@ -27,10 +37,9 @@ export function BrainInviteConnection() {
   const chatOpen = useNetworkChatOpen();
   // The roleplay room is found through the node too, so it warms up during character setup.
   const wantsNode = inBrain || chatOpen || pathname === ROLEPLAY_PATH;
-  // Only once per page load: if the guest later turns networking off, that
-  // choice stands until they reload.
+  // Only once per page load, and not after the guest turned networking off.
   useEffect(() => {
-    if (guestBrainAutoStarted || !isReady || !isGuest || !wantsNode || isEnabled || isConnecting) return;
+    if (guestBrainAutoStarted || !isReady || !isGuest || !wantsNode || isEnabled || isConnecting || loadConnectionState().turnedOffAt) return;
     guestBrainAutoStarted = true;
     void enable().catch(() => { guestBrainAutoStarted = false; });
   }, [isReady, isGuest, wantsNode, isEnabled, isConnecting, enable]);
@@ -38,7 +47,12 @@ export function BrainInviteConnection() {
     // Until auth/guest identity resolves, the invite stays buffered in its
     // "starting" phase; this effect re-runs as soon as `user` appears.
     if (!resolveInviteLocation(pathname, hash) || !isReady || !user) return;
-    if (!isEnabled) { if (!isConnecting) void enable().catch(() => updateBrainInviteConnection(false)); return; }
+    if (!isEnabled) {
+      if (isConnecting) return;
+      if (mayStartNetwork()) void enable().catch(() => updateBrainInviteConnection(false));
+      else shelveBrainInvite();
+      return;
+    }
     const check = () => {
       // Startup consumes this first; this path only dials an unconsumed invite.
       // While the mesh is still connecting, the dial is queued until online.

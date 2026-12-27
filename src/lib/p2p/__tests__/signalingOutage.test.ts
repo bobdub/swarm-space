@@ -54,6 +54,20 @@ afterEach(() => {
 
 const last = () => world.peers[world.peers.length - 1];
 
+it('stays off when it is stopped while still connecting, and starts again after', async () => {
+  world.up.clear(); // nobody answers yet, so the start is still under way
+  const start = mesh.start();
+  await vi.waitFor(() => expect(mesh.getPhase()).toBe('connecting'));
+  world.up.add(CLOUD);
+  mesh.stop();
+  await start;
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(mesh.getPhase()).toBe('off');
+  expect(world.peers.every((peer) => peer.destroyed)).toBe(true);
+  await mesh.start();
+  expect(mesh.getPhase()).toBe('online');
+});
+
 it('moves to the nearby server when the shared one is down, and back once it answers', async () => {
   world.up.delete(CLOUD);
   await mesh.start();

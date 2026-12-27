@@ -23,7 +23,7 @@ export default function Arcade() {
   }, [newcomer]);
   const met = !!user;
   useEffect(() => {
-    if (from && met && from !== `peer-${loadOrCreateNodeId()}`) return dialHost(from);
+    if (from && met && from !== `peer-${loadOrCreateNodeId()}`) return dialHost(from, 'link');
   }, [from, met]);
 
   return (

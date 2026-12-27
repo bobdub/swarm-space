@@ -34,7 +34,7 @@ describe('manual dials while the mesh is connecting', () => {
     h.phase = 'online';
     h.peer = { destroyed: false };
     h.flushQueuedManualDials();
-    expect(h.dialPeer).toHaveBeenCalledWith('peer-target', 'manual');
+    expect(h.dialPeer).toHaveBeenCalledWith('peer-target', 'manual', 'person');
     expect(h.queuedManualDials.size).toBe(0);
   });
 

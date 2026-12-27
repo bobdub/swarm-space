@@ -2705,3 +2705,8 @@ After tending: each lantern now bears its own number, and takes a newer one's pl
 Before tending: whoever lit the first lantern stood at the crossroads all day, and every traveller knew only them. Two travellers who missed each other once were never introduced again. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: the lantern bearer names others on the road, and hands the lantern on after a while. A friend in common keeps saying "they are still here" until the two have met. Boundary, stated plainly: a wall between two homes that no path crosses still needs someone in between.
+
+## December 27, 2026 — Four lanterns, many hands
+Before tending: a lantern bearer kept the light for minutes on end, two travellers knocked on each other's doors at different hours, and a door closed on purpose swung open again by itself. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the lantern goes from the one who held it longest to the one who came last, a friend in common tells both travellers to knock at the same moment, and a closed door stays closed until the one who closed it opens it. Boundary, stated plainly: a bearer with an old lantern does not know how to hand it on.
