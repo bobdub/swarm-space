@@ -2,7 +2,8 @@
  * Brain sync — app-wide "stay in this Brain room" setting. Leaving the
  * Brain page does not end the conversation; only an explicit Disconnect
  * (or joining a live stream room) clears it. A page refresh starts fresh:
- * the setting lives in memory only, never restored.
+ * the setting lives in memory only. The one exception is Update Now, after
+ * which `CallAfterUpdateHost` joins the room again.
  */
 import { useSyncExternalStore } from 'react';
 

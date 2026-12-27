@@ -2,7 +2,7 @@
  * The meeting or Roleplay game this member is in. It belongs to the app and not
  * to its page, so the call goes on wherever the member goes (`MeetingCallHost`); only
  * Leave, being removed, or entering another call ends it. Kept in memory: a
- * reload asks again before joining.
+ * reload asks again before joining, except the one Update Now makes (`CallAfterUpdateHost`).
  */
 import { useSyncExternalStore } from 'react';
 import type { Character } from '@/lib/roleplay/character';

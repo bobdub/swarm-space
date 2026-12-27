@@ -34,6 +34,7 @@ import { BrainSyncHost } from "@/components/brain/BrainSyncHost";
 import { MeetingCallHost } from "@/components/meeting/MeetingCallHost";
 import { BrainInviteConnection } from "@/components/brain/BrainInviteConnection";
 import { ManualConnectionRunner } from "@/components/p2p/ManualConnectionRunner";
+import { CallAfterUpdateHost } from "@/components/CallAfterUpdateHost";
 import { PersistentAudioLayer } from "@/components/streaming/PersistentAudioLayer";
 import { AvPriorityHost } from "@/components/streaming/AvPriorityHost";
 import { LiveMirrorHost } from '@/components/LiveMirrorHost';
@@ -287,6 +288,7 @@ function AppContent() {
       <NetworkChatHost />
       <FloatingLiveDock />
       <LiveRoomVoiceHost />
+      <CallAfterUpdateHost />
       <BrainSyncHost />
       <MeetingCallHost />
       <PersistentAudioLayer />
