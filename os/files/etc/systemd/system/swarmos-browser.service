@@ -1,0 +1,14 @@
+# After a newer image was written: an account must not go back to an older browser than it was used with.
+[Unit]
+Description=Bring back the newer Swarm Browser this stick was used with
+ConditionPathExists=/var/lib/swarmos/browser/check
+Before=getty@tty1.service
+
+[Service]
+Type=oneshot
+ExecStart=-/usr/lib/swarmos/install-browser /var/lib/swarmos/browser/Swarm-Browser.deb
+ExecStart=/bin/rm -f /var/lib/swarmos/browser/check
+TimeoutStartSec=5min
+
+[Install]
+WantedBy=multi-user.target

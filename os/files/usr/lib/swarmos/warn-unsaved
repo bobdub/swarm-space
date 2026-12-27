@@ -1,8 +1,19 @@
 #!/bin/sh
-# From a disc, a virtual machine or a full stick there is nowhere to keep the account.
-grep -qw persistent /proc/cmdline && [ -e /dev/disk/by-label/writable ] && exit 0
-exec yad --title="Nothing is saved" --window-icon=dialog-warning --image=dialog-warning --center --on-top \
-  --width=460 --height=240 --borders=16 --button="I understand:0" \
-  --text="SwarmOS found no place to keep your data. Your account, settings and downloads are gone when this computer is switched off.
+# Says so when nothing is kept (data.sh).
+[ -e /run/swarmos-part ] && exit 0
+grep -qw nopersistent /proc/cmdline && exit 0 # chosen in the start menu
+say() {
+  exec yad --title="Nothing is saved" --window-icon=dialog-warning --image=dialog-warning --center --on-top \
+    --width=460 --height=240 --borders=16 --button="I understand:0" --text="$1"
+}
+case "$(cat /run/swarmos-unsaved 2> /dev/null)" in
+  locked) say "SwarmOS started without the password, so your account stays locked, safe and unchanged.
+
+Whatever you do now is gone when this computer is switched off. To get to your account, restart and type the password." ;;
+  damaged) say "SwarmOS could not open the place where your data is kept. Restart once and see if it comes back.
+
+If it does not, the start menu can erase it, and you can bring your account back with its Recovery Link. Until then, whatever you do is gone when this computer is switched off." ;;
+esac
+say "SwarmOS found no place to keep your data. Your account, settings and downloads are gone when this computer is switched off.
 
 To keep them, start SwarmOS from a USB stick of 8 GB or more. If you make an account here, save its Recovery Link somewhere else before you switch off."

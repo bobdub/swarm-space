@@ -10,6 +10,17 @@ exec bash <<'LOOK'
     done
   }
   say "$(. /etc/os-release; echo "$PRETTY_NAME")"
+  if grep -qw swarmos-install /proc/cmdline; then
+    disk=$(lsblk -dnro NAME,SIZE | sed -n 's/ 9G$//p')
+    installer() { titles | grep -q 'Install SwarmOS'; }
+    for _ in $(seq 120); do installer && break; sleep 2; done
+    check 'the installer lists the disk' installer
+    check 'a wrong password erases nothing' sh -c 'echo wrong | pkexec /usr/lib/swarmos/install-disk account $0; [ $? = 2 ] && ! lsblk -nro TYPE /dev/$0 | grep part' "$disk"
+    check 'it can be installed on a disk' sh -c 'echo zyx87654 | pkexec /usr/lib/swarmos/install-disk account $0' "$disk"
+    : > "$HOME/installed-from-here"
+    say end
+    exit
+  fi
   # The title in index.html, which is there only once the site has loaded.
   page() { titles | grep -q 'Imagination.* - Swarm Browser'; }
   for _ in $(seq 240); do page && break; sleep 2; done
@@ -24,14 +35,24 @@ exec bash <<'LOOK'
   check 'the user has no way to be root' sh -c '! sudo -n true && ! pkexec --disable-internal-agent true'
   # The browser's Update button: a file we did not sign is refused, whatever it is.
   check 'a file nobody signed is not installed' sh -c 'mkdir -p /tmp/t && echo x > /tmp/t/Swarm-Browser.deb && echo "{\"list\":\"{}\",\"signature\":\"AAAA\"}" > /tmp/t/swarm-browser-desktop.json && ! PATH=/usr/lib/swarmos/bin:$PATH pkexec apt-get install -y /tmp/t/Swarm-Browser.deb && dpkg-query -W swarm-browser'
-  [ -e "$HOME/kept" ] && say 'ok   kept from the last start'
+  [ -e "$HOME/kept" ] && timedatectl show | grep -q '^Timezone=Pacific/Auckland$' && say 'ok   kept from the last start'
   date > "$HOME/kept"
-  check 'the stick keeps data' sh -c 'grep -qw persistent /proc/cmdline && [ -e /dev/disk/by-label/writable ]'
+  check 'the time zone can be chosen' timedatectl set-timezone Pacific/Auckland
+  check 'the stick keeps data' test -s /run/swarmos-part
   if [ -d /sys/firmware/efi ]; then
     check 'secure boot' sh -c 'od -An -tu1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c | grep -q " 1$"'
   fi
   say "started in: $(systemd-analyze time | head -1)"
   say "failed parts: $(systemctl --failed --no-legend --plain | cut -d' ' -f1 | tr '\n' ' ')"
+  # A German keyboard has z and y the other way round, so boot.sh types it wrong if the keyboard is not taken along.
+  if [ -e /run/swarmos-password ]; then
+    say 'ok   the password opened the stick'
+    check 'a wrong password changes nothing' sh -c 'printf "wrong\n12345678\n" | pkexec /usr/lib/swarmos/start-password change de; [ $? = 2 ]'
+  else
+    check 'a password can be chosen' sh -c 'printf "\nzyx87654\n" | pkexec /usr/lib/swarmos/start-password change de'
+  fi
+  [ -e "$HOME/installed-from-here" ] && say 'this is the stick it was installed from'
+  [ -e /etc/swarmos-first-start ] && say 'files of the first image are there'
   sync
   say end
 LOOK

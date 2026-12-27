@@ -1,0 +1,12 @@
+#!/bin/sh
+# What openbox opens on the desktop.
+xsetroot -solid '#14161c'
+# The bar can fall over when icons join it while it starts.
+(until tint2 -c /usr/share/swarmos/tint2rc; do sleep 1; xset q > /dev/null 2>&1 || exit; done) &
+# Over another desktop these run already.
+if [ -n "$SWARMOS_LOGIN" ]; then
+  for helper in lxpolkit dunst; do ! command -v $helper > /dev/null || $helper & done
+  sleep 3
+  for icon in nm-applet pasystray; do ! command -v $icon > /dev/null || $icon & done
+fi
+/usr/lib/swarmos/need-browser && swarm-browser &

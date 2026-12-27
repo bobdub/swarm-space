@@ -1,0 +1,19 @@
+#!/bin/sh
+# browser is-open   says by its exit status whether this person has Swarm Browser open
+# browser close     closes it as the person would, and waits until it has put everything away
+main() {
+  for id in $(pgrep -u "$(id -u)" -x swarm-browser); do
+    tr '\0' ' ' < "/proc/$id/cmdline" 2> /dev/null | grep -q -- ' --type=' || echo "$id"
+  done
+}
+case $1 in
+  is-open) [ -n "$(main)" ] ;;
+  close)
+    ids=$(main)
+    [ -n "$ids" ] || exit 0
+    # shellcheck disable=SC2086 # one number each
+    kill $ids 2> /dev/null
+    for _ in $(seq 75); do [ -n "$(main)" ] || exit 0; sleep 0.2; done
+    exit 1
+    ;;
+esac

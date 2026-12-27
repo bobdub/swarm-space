@@ -4,5 +4,10 @@ xdg-user-dirs-update
 (until tint2; do sleep 1; done) &
 (sleep 3; nm-applet & pasystray) &
 dunst &
-swarm-browser &
-/usr/lib/swarmos/warn-unsaved &
+if grep -qw swarmos-install /proc/cmdline; then # chosen in the start menu
+  /usr/lib/swarmos/install &
+else
+  swarm-browser &
+  /usr/lib/swarmos/warn-unsaved &
+  /usr/lib/swarmos/password --once &
+fi

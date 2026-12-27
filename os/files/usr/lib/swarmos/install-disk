@@ -1,0 +1,102 @@
+#!/bin/bash
+# Puts SwarmOS on a disk, as it is on the drive it started from: the same image, and the same place for the account.
+# Runs as root for whoever sits at the computer, but only after "Install" was chosen in the start menu, which nothing
+# that runs in SwarmOS can do.
+#
+#   install-disk new <disk>       erases the disk, such as sda
+#   install-disk account <disk>   erases the disk and takes the account along. Reads the start password, if there is one
+#   install-disk renew <disk>     the disk has SwarmOS on it, and keeps its account
+#
+# Prints percentages. Ends with 2 when the password is wrong, 3 when the disk is too small. Nothing is erased then.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 022
+. /usr/lib/swarmos/data.sh
+SWARMOS_DATA=/dev/mapper/swarmos-target
+grep -qw swarmos-install /proc/cmdline
+# Closing the window with the percentages must not stop it half way.
+trap '' PIPE
+percent() { echo "$1" 2> /dev/null || true; }
+[[ $1 =~ ^(new|account|renew)$ && $2 =~ ^[a-z0-9]+$ ]]
+mode=$1 target=/dev/$2
+sectors=$((SWARMOS_START / 512))
+
+from=$(findmnt -nro SOURCE /cdrom)
+drive=$(lsblk -ndo PKNAME "$from")
+drive=/dev/${drive:-${from#/dev/}}
+[ "$target" != "$drive" ]
+[ "$(lsblk -dnro TYPE,RO "$target")" = "disk 0" ]
+[ -z "$(lsblk -nro MOUNTPOINTS "$target" | xargs)" ]
+# The list of partitions in the image counts in blocks of 512 bytes.
+[ "$(blockdev --getss "$target")" = 512 ] || exit 3
+
+work=$(mktemp -d /run/install-disk.XXXXXX)
+clean_up() {
+  mountpoint -q "$work/data" && umount "$work/data"
+  [ ! -e "$SWARMOS_DATA" ] || cryptsetup close swarmos-target
+  [ -z "${source:-}" ] || losetup -d "$source"
+  rm -rf "$work"
+}
+trap clean_up EXIT
+mkdir "$work/data"
+
+if [ "$mode" = renew ]; then
+  part=$(swarmos_part_at "$target" $sectors)
+  [ "$(cryptsetup luksDump "$part" | sed -n 's/^Label:[[:space:]]*//p')" = "$SWARMOS_LABEL" ]
+else
+  needed=$((SWARMOS_START / SWARMOS_MB + 1024))
+  if [ "$mode" = account ]; then
+    needed=$((needed + $(du -smx /home | cut -f1)))
+    password=
+    if [ -e /run/swarmos-password ]; then
+      IFS= read -r password
+      printf %s "$password" | cryptsetup open --test-passphrase --key-file - "$(cat /run/swarmos-part)" || exit 2
+    fi
+  fi
+  [ $(($(blockdev --getsize64 "$target") / SWARMOS_MB)) -ge $needed ] || exit 3
+fi
+
+# As a disk with blocks of 512 bytes, which a DVD is not by itself.
+source=$(losetup --find --show --read-only --sector-size 512 "$drive")
+sfdisk -d "$source" 2> /dev/null | sed -e '/^device:/d' -e '/^label-id:/d' -e '/^last-lba:/d' -e "/start= *$sectors,/d" > "$work/partitions"
+end=$(sed -n 's/.*start= *\([0-9]*\), size= *\([0-9]*\),.*/\1 \2/p' "$work/partitions" | awk '$1 + $2 > end { end = $1 + $2 } END { print end }')
+[ "$end" -gt 0 ] && [ "$end" -lt "$sectors" ]
+all=$(((end + 2047) / 2048))
+for ((at = 0; at < all; at += 16)); do
+  dd if="$source" of="$target" bs=1M skip=$at seek=$at count=$((all - at < 16 ? all - at : 16)) conv=notrunc,fsync status=none
+  percent $((at * 85 / all))
+done
+sfdisk --no-reread --wipe never --wipe-partitions never -q "$target" < "$work/partitions" > /dev/null
+# What a BIOS starts from: sfdisk leaves out the program and the old-style table (see swarmos_enter).
+dd if="$source" of="$target" bs=1 count=440 conv=notrunc status=none
+dd if="$source" of="$target" bs=1 skip=462 seek=462 count=48 conv=notrunc status=none
+part=$(swarmos_enter "$target")
+percent 88
+
+if [ "$mode" != renew ]; then
+  swarmos_new "$part"
+  if [ "$mode" = account ]; then
+    mount "$SWARMOS_DATA" "$work/data"
+    mkdir "$work/data/upper"
+    for kept in $SWARMOS_KEPT; do
+      # This is another computer, so it gets an id of its own.
+      [ "$kept" = etc/machine-id ] || { [ ! -e "/$kept" ] && [ ! -L "/$kept" ]; } || (cd / && cp -a --parents "$kept" "$work/data/upper")
+    done
+    umount "$work/data"
+  fi
+  cryptsetup close swarmos-target
+  if [ -n "${password:-}" ]; then
+    cryptsetup token export --token-id 0 "$(cat /run/swarmos-part)" > "$work/keyboard"
+    printf '\n%s\n' "$password" | SWARMOS_PART=$part /usr/lib/swarmos/start-password change us
+    cryptsetup token import --token-id 0 --token-replace --json-file "$work/keyboard" "$part"
+  fi
+fi
+sync
+percent 97
+
+# Many computers find it by themselves. This puts it first.
+if [ -d /sys/firmware/efi/efivars ]; then
+  for old in $(efibootmgr | sed -n 's/^Boot\([0-9A-F]\{4\}\)[* ] SwarmOS\b.*/\1/p'); do efibootmgr -q -b "$old" -B || true; done
+  efibootmgr -q --create --disk "$target" --part 2 --label SwarmOS --loader '\EFI\boot\bootx64.efi' || true
+fi
+percent 100

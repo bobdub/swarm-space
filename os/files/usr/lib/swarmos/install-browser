@@ -4,10 +4,14 @@
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 umask 077
+kept=/var/lib/swarmos/browser
 work=$(mktemp -d /var/tmp/swarm-browser.XXXXXX)
 trap 'rm -rf "$work"' EXIT
 cp -- "$1" "$work/Swarm-Browser.deb"
-cp -- "$(dirname -- "$1")/swarm-browser-desktop.json" "$work/list.json"
-version=$(/usr/lib/swarmos/verify-browser "$work/list.json" "$work/Swarm-Browser.deb" /usr/share/swarmos/signing-key.pem)
+cp -- "$(dirname -- "$1")/swarm-browser-desktop.json" "$work/swarm-browser-desktop.json"
+version=$(/usr/lib/swarmos/verify-browser "$work/swarm-browser-desktop.json" "$work/Swarm-Browser.deb" /usr/share/swarmos/signing-key.pem)
 dpkg --compare-versions "$version" gt "$(dpkg-query -W -f '${Version}' swarm-browser)"
 DEBIAN_FRONTEND=noninteractive dpkg --install "$work/Swarm-Browser.deb"
+# Kept for when a newer image is written that has an older browser in it (swarmos-browser.service).
+mkdir -p "$kept"
+mv -f "$work/Swarm-Browser.deb" "$work/swarm-browser-desktop.json" "$kept/"

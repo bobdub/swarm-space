@@ -1,0 +1,50 @@
+#!/bin/bash
+# Opens the SwarmOS desktop on top of the desktop that is running, over the whole screen.
+set -uo pipefail
+app=/usr/lib/swarmos
+ask() { yad --title=SwarmOS --window-icon=swarmos --center --borders=16 --width=460 "$@"; }
+
+run=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/swarmos
+mkdir -p "$run" && chmod 700 "$run"
+exec 8> "$run/lock"
+if ! flock -n 8; then
+  ask --button="Close:0" --text="SwarmOS is open already. Look for its window with Alt+Tab."
+  exit
+fi
+
+"$app/need-browser" || exit
+# The browser runs once for each account, so a second start would only open a window in the first.
+if "$app/browser" is-open; then
+  ask --image=dialog-question --button="Cancel:1" --button="Close it and go on:0" \
+    --text="Swarm Browser is open. SwarmOS uses the same account, so the browser has to close first. Your tabs come back in SwarmOS." || exit
+  "$app/browser" close
+fi
+
+# A screen inside the screen. Where the desktop is a Wayland one, as on Ubuntu, Xwayland lets the browser use the
+# graphics chip. On the older kind there is only Xephyr, and the processor draws.
+if [ -n "${WAYLAND_DISPLAY:-}" ] && [[ $(Xwayland -help 2>&1) == *-fullscreen* ]]; then
+  # It would make its screen 640x480 and enlarge that, so it is told the size of the main one.
+  size=$(xrandr --current 2> /dev/null | grep -o ' \(connected\|primary\) [0-9]\+x[0-9]\+' | sort -r | awk '{ print $2; exit }')
+  screen=(Xwayland -fullscreen -geometry "${size:-1920x1080}")
+else
+  screen=(Xephyr -fullscreen -resizeable -title SwarmOS)
+fi
+# It lets in only who has this key. It chooses its number itself and writes it down when it is ready.
+key=$(mcookie)
+rm -f "$run/keys" "$run/number"
+xauth -q -f "$run/keys" add :0 . "$key" 2> /dev/null
+mkfifo "$run/number"
+exec 9<> "$run/number"
+"${screen[@]}" -auth "$run/keys" -nolisten tcp -displayfd 9 8>&- > "$run/screen.log" 2>&1 &
+server=$!
+number=
+while [ -z "$number" ] && kill -0 $server 2> /dev/null; do read -r -t 0.5 -u 9 number || true; done
+exec 9>&-
+if [ -z "$number" ]; then
+  ask --image=dialog-error --button="Close:0" --text="SwarmOS could not open its screen here. You can also choose SwarmOS where you log in."
+  exit 1
+fi
+xauth -q -f "$run/keys" add ":$number" . "$key"
+env -u WAYLAND_DISPLAY DISPLAY=":$number" XAUTHORITY="$run/keys" XDG_SESSION_TYPE=x11 GDK_BACKEND=x11 "$app/desktop" 8>&-
+kill $server 2> /dev/null
+wait $server

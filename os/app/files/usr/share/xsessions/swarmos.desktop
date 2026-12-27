@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=SwarmOS
+Comment=The SwarmOS desktop instead of the usual one
+Exec=/usr/lib/swarmos/desktop login
+DesktopNames=SwarmOS

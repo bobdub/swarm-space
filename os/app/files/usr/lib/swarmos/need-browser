@@ -1,0 +1,23 @@
+#!/bin/bash
+# Installs Swarm Browser when it isn't there: the published one, if the list we signed names it. The system asks for
+# the password of an administrator, as it does for every program.
+command -v swarm-browser > /dev/null && exit 0
+set -euo pipefail
+from=https://github.com/bobdub/swarm-space/releases/download/swarm-browser
+show() { yad --title=SwarmOS --window-icon=swarmos --center --borders=16 --width=460 "$@"; }
+show --image=swarmos --button="Cancel:1" --button="Install:0" \
+  --text="SwarmOS needs Swarm Browser, which is not on this computer yet. It is 112 MB." || exit 1
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+chmod 755 "$work" # apt reads it as another user
+get() {
+  curl -fsSL --retry 3 -o "$work/swarm-browser-desktop.json" "$from/swarm-browser-desktop.json" &&
+    curl -fsSL --retry 3 -o "$work/Swarm-Browser.deb" "$from/Swarm-Browser.deb" &&
+    /usr/lib/swarmos/verify-browser "$work/swarm-browser-desktop.json" "$work/Swarm-Browser.deb" /usr/share/swarmos/signing-key.pem &&
+    pkexec apt-get install -y "$work/Swarm-Browser.deb"
+}
+get > "$work/log" 2>&1 | show --progress --pulsate --auto-close --no-buttons --text="Getting Swarm Browser..." || true
+command -v swarm-browser > /dev/null && exit 0
+show --image=dialog-error --button="Close:0" --no-markup \
+  --text="Swarm Browser could not be installed. Is this computer online? The last thing it said: $(tail -1 "$work/log")"
+exit 1
