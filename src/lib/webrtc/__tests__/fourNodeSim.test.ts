@@ -225,6 +225,22 @@ describe('four people in a line (A-B-C-D)', () => {
     expect(remoteCandidates(D, 'A')).toBeGreaterThanOrEqual(2);
   });
 
+  it('hiding a camera, and showing it again, reaches a person three hops away', async () => {
+    const [A, B, C, D] = [await makeNode('A'), await makeNode('B'), await makeNode('C'), await makeNode('D')];
+    link('A', 'B'); link('B', 'C'); link('C', 'D');
+    await Promise.all([A, B, C, D].map(n => n.m.joinRoom('brain')));
+    await vi.advanceTimersByTimeAsync(30_000);
+    const heard: unknown[] = [];
+    const others: unknown[] = [];
+    D.bridge.onSignal((e) => { if (e.msgType === 'camera-view') heard.push([e.from, e.data]); });
+    for (const n of [B, C]) n.bridge.onSignal((e) => { if (e.msgType === 'camera-view') others.push(e); });
+    A.bridge.sendCameraView('D', 'brain', true);
+    A.bridge.sendCameraView('D', 'brain', false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(heard).toEqual([['A', { hidden: true }], ['A', { hidden: false }]]);
+    expect(others).toEqual([]);
+  });
+
   it('staggered joins: each newcomer reaches everyone already in the room', async () => {
     const [A, B, C, D] = [await makeNode('A'), await makeNode('B'), await makeNode('C'), await makeNode('D')];
     link('A', 'B'); link('B', 'C'); link('C', 'D');

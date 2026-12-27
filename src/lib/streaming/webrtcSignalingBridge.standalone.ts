@@ -671,6 +671,8 @@ const MAX_SIGNAL_HOPS = 2;
 const MAX_CALL_SIGNAL_HOPS = 4;
 const CALL_SIGNAL_TYPES = new Set<SignalEnvelope['msgType']>([
   'offer', 'answer', 'candidate', 'reconnect-request', 'reconnect-ack',
+  // A lost "show" would leave the camera off, so it goes as far as the call does.
+  'camera-view',
 ]);
 let midSeq = 0;
 function newSignalId(from: string): string {
@@ -2041,6 +2043,7 @@ export function sendCameraView(toPeerId: string, roomId: string, hidden: boolean
     to: toPeerId,
     roomId,
     data: { hidden },
+    mid: newSignalId(meshRef.getPeerId()),
     ts: Date.now(),
   });
 }
