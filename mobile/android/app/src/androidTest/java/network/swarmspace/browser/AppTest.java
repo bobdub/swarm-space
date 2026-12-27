@@ -384,6 +384,15 @@ public class AppTest {
         assertEquals("moved without a fresh load", "same page", js("window.mark"));
         picture("download");
 
+        // The phone finds the app by the kind of link alone.
+        test.getTargetContext().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("swarm://home/connect#peer-friend"))
+            .addCategory(Intent.CATEGORY_BROWSABLE).setPackage(test.getTargetContext().getPackageName()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        until("location.pathname + location.hash === '/connect#peer-friend'");
+        assertEquals("moved without a fresh load", "same page", js("window.mark"));
+        test.getTargetContext().startActivity(new Intent(test.getTargetContext(), MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .setAction(Intent.ACTION_VIEW).setData(Uri.parse("https://swarm-space.lovable.app/download")));
+        until("location.pathname === '/download'");
+
         js("location.href = 'https://example.com/'; 0");
         waitFor("a website has a tab of its own", () -> "https://example.com/".equals(app.tabs.tabs.active.path()));
         assertEquals("/download", js("location.pathname"));
@@ -575,6 +584,13 @@ public class AppTest {
         assertEquals(null, Address.read("https://swarm-space.lovable.app:8443/").path());
         assertEquals(null, Address.read("https://swarm-space.lovable.app@evil.example/").path());
         for (String text : List.of("", "https://", "https://a b.example", "javascript:alert(1)", "file:///etc/passwd", "../x")) assertEquals(text, null, Address.read(text));
+
+        String[][] links = {
+            { "swarm://home/brain/join#peer-a", "/brain/join#peer-a" }, { "SWARM://home/connect?cell=u%2Fbob%2Fab#peer-a", "/connect?cell=u%2Fbob%2Fab#peer-a" },
+            { "swarm://garden", "/sites/garden" }, { "swarm://example.com/", null }, { "swarm:javascript:alert(1)", null }, { "swarm://", null },
+            { "https://swarm-space.lovable.app/brain", "/brain" }, { "https://example.com/", null }
+        };
+        for (String[] link : links) assertEquals(link[0], link[1], Address.linkPath(Uri.parse(link[0])));
 
         assertEquals("swarm://home/sites/edit/garden", Address.show(Home.origin() + "/sites/edit/garden"));
         assertEquals("", Address.show("https://example.com/"));

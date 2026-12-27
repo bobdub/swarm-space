@@ -31,6 +31,13 @@ async function makesWay() {
   return true
 }
 
+/** What other programs ask to open while the app is not there yet: a Mac by an event, the rest by starting it again. */
+const links = []
+const keepLink = (event, link) => { event.preventDefault(); links.push(link) }
+const keepWords = (_event, argv) => { links.push(...argv.slice(1)) }
+app.on('open-url', keepLink)
+app.on('second-instance', keepWords)
+
 async function start() {
   await app.whenReady()
   if (!SMOKE_TEST && await makesWay()) return app.quit()
@@ -45,7 +52,9 @@ async function start() {
   if (closed) return app.quit()
   if (failed && SMOKE_TEST) throw new Error(`The move failed: ${failed}`)
   settle(origin)
-  await require('./main.cjs').start()
+  await require('./main.cjs').start({ links })
+  app.off('open-url', keepLink)
+  app.off('second-instance', keepWords)
   app.off('window-all-closed', stay)
   if (failed === 'space') {
     await dialog.showMessageBox({

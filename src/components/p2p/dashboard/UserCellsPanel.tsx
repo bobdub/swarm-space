@@ -15,6 +15,8 @@ import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { getCurrentUser } from '@/lib/auth';
+import { InviteLinkMenu } from '@/components/routing/InviteLinkChoice';
+import { appLinkOf, inSwarmBrowser } from '@/lib/routing/appLink';
 import { canNativeShare, copyCellInvite, myCellInviteUrl, shareCellInvite } from '@/lib/p2p/cellShare';
 import {
   Dialog,
@@ -75,9 +77,12 @@ export function UserCellsPanel() {
       toast.success(`Cell created: ${cell.name}`, {
         description: cell.cellId,
         action: {
-          label: 'Copy invite link',
-          onClick: () => void copyCellInvite(myCellInviteUrl(cell.cellId)),
+          label: inSwarmBrowser() ? 'Copy swarm:// link' : 'Copy invite link',
+          onClick: () => void copyCellInvite(inSwarmBrowser() ? appLinkOf(myCellInviteUrl(cell.cellId)) : myCellInviteUrl(cell.cellId)),
         },
+        cancel: inSwarmBrowser()
+          ? { label: 'Copy https:// link', onClick: () => void copyCellInvite(myCellInviteUrl(cell.cellId)) }
+          : undefined,
       });
       setName('');
       setNameTouched(false);
@@ -206,15 +211,16 @@ export function UserCellsPanel() {
                       <span>· entered {formatRelative(cell.lastEnteredAt)}</span>
                     </div>
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        type="button"
-                        className="h-7 gap-1 px-2 text-[0.65rem]"
-                        onClick={() => void copyCellInvite(myCellInviteUrl(cell.cellId))}
-                      >
-                        <Link2 className="h-3 w-3" /> Copy invite link
-                      </Button>
+                      <InviteLinkMenu url={myCellInviteUrl(cell.cellId)} onPick={(link) => void copyCellInvite(link)}>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          type="button"
+                          className="h-7 gap-1 px-2 text-[0.65rem]"
+                        >
+                          <Link2 className="h-3 w-3" /> Copy invite link
+                        </Button>
+                      </InviteLinkMenu>
                       {canNativeShare() && (
                         <Button
                           size="sm"

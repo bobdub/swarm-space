@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { remarkAppLinks } from '@/lib/routing/remarkAppLinks';
 import { Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -82,7 +83,7 @@ export function MeetingChat({ roomId, messages, selfUserId, onSend }: {
               <AddReactionButton tallies={reactions.get(id)} onReact={(emoji) => react(id, emoji)} />
             </div>
             <div className="prose prose-invert prose-sm max-w-none break-words text-foreground/90 [&_a]:text-primary [&_p]:my-1">
-              <ReactMarkdown remarkPlugins={[remarkGfm]} components={COMPONENTS}>
+              <ReactMarkdown remarkPlugins={[remarkGfm, remarkAppLinks]} components={COMPONENTS}>
                 {words.split(/\r?\n/).join('\n\n')}
               </ReactMarkdown>
             </div>

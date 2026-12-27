@@ -14,6 +14,7 @@ app.setPath('userData', data)
 
 const { APP_ORIGIN } = require('../../src/address.cjs')
 const { SwarmWindow, connectLibrary } = require('../../src/browserWindow.cjs')
+const { withLink } = require('../../src/links.cjs')
 const { getLibrary } = require('../../src/library.cjs')
 const { connectWeb } = require('../../src/webTabs.cjs')
 
@@ -24,7 +25,7 @@ const SWARM = `<title>app</title>app<script>
 const LINKS = `<title>Links</title><style>a{display:block;height:40px}</style><body style="margin:0">
   <a href="/next">Next</a><a href="https://other.example/" target="_blank">Other</a>
   <a href="https://swarm-space.lovable.app/wallet">SWARM</a><a href="mailto:a@example.com">Mail</a><a href="https://file.example/x" target="_blank">File</a>
-  <a href="https://metamask.app.link/x">Wallet</a>`
+  <a href="https://metamask.app.link/x">Wallet</a><a href="swarm://home/connect#peer-friend">Invite</a>`
 
 async function reaches(what, look, expected) {
   let seen
@@ -65,7 +66,7 @@ async function main() {
   const press = (row) => {
     for (const kind of ['mouseDown', 'mouseUp']) swarm.here.sendInputEvent({ type: kind, x: 20, y: row * 40 - 20, button: 'left', clickCount: 1 })
   }
-  const painted = () => reaches('the links are drawn', () => swarm.here.executeJavaScript('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(document.links.length))))'), 6)
+  const painted = () => reaches('the links are drawn', () => swarm.here.executeJavaScript('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(document.links.length))))'), 7)
 
   await shows('start', ['*Home'], 'swarm://home')
   await inSwarm('window.mark = "same page"; localStorage.setItem("account", "secret"); 0')
@@ -108,6 +109,12 @@ async function main() {
   assert.equal(await inSwarm('window.mark'), 'same page')
 
   swarm.showTab(swarm.tabs.all[1])
+  await painted()
+  press(7)
+  await shows('an invite, by a press', ['Home', 'Links', '*Connect', 'Wallet'], 'swarm://home/connect#peer-friend')
+  swarm.closeTab()
+
+  swarm.showTab(swarm.tabs.all[1])
   await shows('the website as it was', ['Home', '*Links', 'Wallet'], 'https://links.example/')
   swarm.toggleBookmark()
   assert.deepEqual(getLibrary().rows('bookmarks').map(({ title, address }) => [title, address]), [['links.example', 'https://links.example/']])
@@ -128,6 +135,11 @@ async function main() {
   assert.deepEqual(saved, { paths: ['/', 'https://links.example/', '/'], active: 1 })
   const later = new SwarmWindow({ async watch() {} }, `${APP_ORIGIN}/`, { saved })
   await reaches('both are there', () => [later.web.page?.getURL(), later.page.getURL()], ['https://links.example/', `${APP_ORIGIN}/`])
+
+  // Another program hands over an invite: the app's first page then, or a new tab in the window that is open.
+  const invited = new SwarmWindow({ async watch() {} }, `${APP_ORIGIN}/`, { saved: withLink({ paths: ['/', '/wallet'], active: 0 }, '/connect#peer-friend') })
+  await reaches('the invite is opened first', () => invited.page.getURL(), `${APP_ORIGIN}/connect#peer-friend`)
+  assert.deepEqual(invited.tabs.all.map((tab) => tab.path), ['/', '/wallet', '/connect#peer-friend'])
 
   // Going on without a window ends every website.
   swarm.goOutOfSight()

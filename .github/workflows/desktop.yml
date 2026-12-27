@@ -156,6 +156,11 @@ jobs:
         run: |
           ./scripts/install-by-hand.ps1 -Installer dist/Swarm-Browser-Setup.exe -Pictures pictures/first
           ./scripts/install-by-hand.ps1 -Installer dist/Swarm-Browser-Setup.exe -Pictures pictures/again -Away
+          # Opening it told Windows that swarm:// links are for this app.
+          for ($i = 0; $i -lt 60 -and -not (Test-Path 'HKCU:\Software\Classes\swarm\shell\open\command'); $i++) { Start-Sleep 1 }
+          $command = (Get-Item 'HKCU:\Software\Classes\swarm\shell\open\command').GetValue('')
+          Write-Host "swarm:// opens $command"
+          if ($command -notlike '*\Programs\Swarm Browser\Swarm Browser.exe" "--" "%1"') { throw 'swarm:// links do not open Swarm Browser' }
 
       # Over the app that was just installed by hand, while it is open.
       - name: Update by itself (Windows)
@@ -183,6 +188,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y xvfb ./dist/Swarm-Browser.deb
           xvfb-run -a swarm-browser --smoke-test
+          # The system opens swarm:// links with it.
+          test "$(xdg-mime query default x-scheme-handler/swarm)" = swarm-browser.desktop
 
       - name: Start the AppImage (Linux)
         if: runner.os == 'Linux'

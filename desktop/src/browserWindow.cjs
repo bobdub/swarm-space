@@ -535,10 +535,13 @@ function connectLibrary(ses) {
   })
 }
 
-/** Shows the window in use, or the one that went on out of sight. */
-function showAnyWindow() {
+/** Shows the window in use, or the one that went on out of sight, with `path` in a new tab if there is one. */
+function showAnyWindow(path = null) {
   const window = BrowserWindow.getAllWindows().find((each) => byFrame.has(each))
-  if (window) byFrame.get(window).comeBack()
+  if (window) {
+    byFrame.get(window).comeBack()
+    if (path) byFrame.get(window).openTab(path)
+  }
   return window ?? null
 }
 
