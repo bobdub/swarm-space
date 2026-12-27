@@ -16,7 +16,8 @@
 import { getBuilderBlockEngine } from '@/lib/brain/builderBlockEngine';
 import type { Npc } from './npcTypes';
 import { homeProgress, hutPlacement } from './villageHomes';
-import { gardenAt } from './villageGarden';
+import { gardenSide } from './villageHomeSlots';
+import { gardenAt, harvestAt } from './villageGarden';
 import { BAY_SPACING_M, WORKSHOP_LABEL, craftStations, workshopSite } from './villageCraftYard';
 import { WALL_COLLIDER_R, wallColliderOffsets } from './villageHomeShape';
 
@@ -46,7 +47,16 @@ function gardenMeta(npc: Npc, seconds: number): Record<string, unknown> {
   const g = gardenAt(npc, seconds);
   if (!g) return {};
   const step = (v: number) => Math.round(v * GARDEN_STEPS) / GARDEN_STEPS;
-  return { gardenGrowth: step(g.growth), gardenPicked: step(g.picked), gardenCrop: g.crop };
+  const crate = harvestAt(npc, seconds);
+  return {
+    // On the side away from the garden gate; drawn x runs against the plane's (`drawnTurn`).
+    crateSide: gardenSide(npc.name),
+    crateCrop: crate?.crop ?? g.crop,
+    crateLeft: step(crate?.left ?? 0),
+    gardenGrowth: step(g.growth),
+    gardenPicked: step(g.picked),
+    gardenCrop: g.crop,
+  };
 }
 
 /** npc id → anchor of a home block this module placed. */

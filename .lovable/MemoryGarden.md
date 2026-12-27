@@ -1,5 +1,13 @@
 ## MemoryGarden
 
+### December 27, 2026 — Where the vegetables went
+Before tending: the caretaker asked where all the picked vegetables were, and there was nothing to
+point at; they had become a number nobody could see. This reflection was written while the work
+was under way, not before it.
+
+After tending: a wooden crate stands beside every home. It fills as its owner picks and goes down
+meal by meal, and everyone who visits sees the same vegetables in it.
+
 ### December 27, 2026 — A house that turned in secret
 Before tending: a gardener turned their house and saw nothing, because the old walls still stood
 round the turning one, and the buttons ran away with it. This reflection was written while the

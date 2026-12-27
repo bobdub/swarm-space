@@ -16,9 +16,9 @@ import { getBrainPhysics } from '@/lib/brain/uqrcPhysics';
 import { INITIAL_NPCS } from '../seedCommunity';
 import { seedFromString } from '../personalitySeed';
 import { VILLAGE_CENTRE, onVillagePlot, outwardFrom } from '../villageSite';
-import { homeHutSpots, homePlots } from '../villageHomeSlots';
+import { gardenSide, gardenSpot, homeHutSpots, homePlots } from '../villageHomeSlots';
 import { craftStations, workshopSite, WORKSHOP_CLEAR_M } from '../villageCraftYard';
-import { HUT_DOOR_W, HUT_R, HUT_ROOF_R, WALL_COLLIDER_R, drawnOffset, drawnTurn, wallColliderOffsets } from '../villageHomeShape';
+import { HARVEST_CRATE, HUT_DOOR_W, HUT_R, HUT_ROOF_R, WALL_COLLIDER_R, drawnOffset, drawnTurn, wallColliderOffsets } from '../villageHomeShape';
 import { routeAround, villageObstacles } from '../villagePaths';
 import { bedSpot, firstBuildDay, homeSpot, villageNoonSeconds, villagePlan, villagerClock, BUILD_EVENINGS } from '../villageSchedule';
 import { hutPlacement } from '../villageHomes';
@@ -96,6 +96,20 @@ describe('walls are solid', () => {
     }
     expect(widest).toBeLessThan(AVATAR_R * 2);          // a player does not fit anywhere else
     expect(HUT_R - WALL_COLLIDER_R - AVATAR_R).toBeGreaterThan(1.5); // and there is room to stand inside
+  });
+
+  it('stands the harvest crate on the side away from the garden gate', () => {
+    for (const { name } of INITIAL_NPCS) {
+      const hut = hutPlacement(name);
+      const { gate, stand } = gardenSpot(name);
+      const seen = (side: number) => {
+        const a = HARVEST_CRATE.angle * side;
+        const o = drawnOffset(Math.sin(a) * HARVEST_CRATE.r, Math.cos(a) * HARVEST_CRATE.r, hut.yaw);
+        return { tx: hut.tx + o.dx, tz: hut.tz + o.dz };
+      };
+      const crate = seen(gardenSide(name));
+      for (const p of [gate, stand]) expect(Math.hypot(crate.tx - p.tx, crate.tz - p.tz), name).toBeGreaterThan(4);
+    }
   });
 
   it('draws each home and its doorway where the wall leaves it open', () => {

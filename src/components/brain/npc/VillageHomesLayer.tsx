@@ -154,6 +154,8 @@ function Hut({ progress, occupied }: { progress: number; occupied: boolean }) {
   );
 }
 
+const cropFrom = (v: unknown): Crop => (CROPS.includes(v as Crop) ? v as Crop : CROPS[0]);
+
 function HomeView({ bodyId }: { bodyId: string }) {
   return (
     <BuilderBlockView bodyId={bodyId}>
@@ -168,7 +170,12 @@ function HomeView({ bodyId }: { bodyId: string }) {
               yaw={block.yaw}
               growth={block.meta.gardenGrowth}
               picked={Number(block.meta.gardenPicked ?? 0)}
-              crop={CROPS.includes(block.meta.gardenCrop as Crop) ? block.meta.gardenCrop as Crop : CROPS[0]}
+              crop={cropFrom(block.meta.gardenCrop)}
+              crate={{
+                side: block.meta.crateSide === -1 ? -1 : 1,
+                crop: cropFrom(block.meta.crateCrop),
+                left: Number(block.meta.crateLeft ?? 0),
+              }}
             />
           )}
         </group>

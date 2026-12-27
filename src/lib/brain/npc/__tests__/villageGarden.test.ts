@@ -7,7 +7,7 @@ import { listResourceSites } from '@/lib/world/baseResources';
 import { gardenWork } from '@/lib/world/wetWork';
 import { INITIAL_NPCS } from '../seedCommunity';
 import { seedFromString } from '../personalitySeed';
-import { gardenAt, pickingHours } from '../villageGarden';
+import { gardenAt, harvestAt, pickingHours } from '../villageGarden';
 import { BUILD_EVENINGS, firstBuildDay, homeSpot, villageNoonSeconds, villagePlan, villagerClock, villagerDay } from '../villageSchedule';
 import { gardenSpot, homeHutSpots } from '../villageHomeSlots';
 import { HUT_R, VEG_BED } from '../villageHomeShape';
@@ -56,6 +56,38 @@ describe('village gardens', () => {
         expect(after.growth).toBeLessThan(0.01);
         expect(later.growth).toBeGreaterThan(after.growth);
         expect(later.growth).toBeLessThan(1);
+      }
+    }
+  });
+
+  it('fills the crate as the bed is picked and empties it meal by meal', () => {
+    for (const v of starters) {
+      const first = firstBuildDay(v.name) + BUILD_EVENINGS;
+      // Planted for the first time, nothing harvested yet.
+      expect(harvestAt(v, atHours(v.name, pickingHours(v, first)!.to + 1))).toBeNull();
+      for (let day = first + 1; day < first + 12; day++) {
+        const pick = pickingHours(v, day)!;
+        const next = pickingHours(v, day + 1)!;
+        const ripe = gardenAt(v, atHours(v.name, pick.from - 0.01))!;
+        const half = harvestAt(v, atHours(v.name, (pick.from + pick.to) / 2))!;
+        expect(half.crop).toBe(ripe.crop);
+        expect(half.left).toBeCloseTo(0.5, 3);
+        const full = harvestAt(v, atHours(v.name, pick.to + 0.001))!;
+        expect(full.crop).toBe(ripe.crop);
+        expect(full.left).toBeGreaterThan(0.99);
+        let prev = 1;
+        for (let h = pick.to + 0.001; h < next.from; h += 0.25) {
+          const crate = harvestAt(v, atHours(v.name, h))!;
+          expect(crate.crop).toBe(ripe.crop);
+          expect(crate.left).toBeLessThanOrEqual(prev + 1e-9);
+          // It only goes down while the owner is eating.
+          if (crate.left < prev - 1e-6) {
+            const ate = [h - 0.25, h].some((x) => villagePlan(v, atHours(v.name, x), SPEED).drive === 'eat');
+            expect(ate, `${v.name} ${h}`).toBe(true);
+          }
+          prev = crate.left;
+        }
+        expect(harvestAt(v, atHours(v.name, next.from - 0.001))!.left).toBeLessThan(0.02);
       }
     }
   });

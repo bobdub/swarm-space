@@ -1,6 +1,6 @@
 /**
- * HomeGarden — flowers beside a villager's door and the half ring of
- * vegetables behind its home. Read-only: how tall and how far picked the
+ * HomeGarden — flowers beside a villager's door, the half ring of
+ * vegetables behind its home and the crate its harvest is kept in. Read-only: how tall and how far picked the
  * vegetables are comes from the home block (`villageGarden.ts`).
  *
  * Drawn in the hut's own frame (door on +z). Plants are instanced, a few
@@ -9,7 +9,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { FLOWER_BED, VEG_BED, drawnOffset } from '@/lib/brain/npc/villageHomeShape';
+import { FLOWER_BED, HARVEST_CRATE, VEG_BED, drawnOffset } from '@/lib/brain/npc/villageHomeShape';
 import { groundElevationAt } from '@/lib/brain/groundHeight';
 import { tangentDirection } from '@/lib/world/landGrid';
 import type { Crop } from '@/lib/brain/npc/villageGarden';
@@ -145,6 +145,73 @@ function rows(name: string, bed: Bed, n: number, ground: Ground): Placed[] {
   });
 }
 
+/** One picked vegetable of each crop, centred on its middle. */
+const PICKED: Record<Crop, { make: () => THREE.BufferGeometry; color: string }> = {
+  cabbage: { make: () => ball(0.12, 0.9, 0), color: '#a9cf7c' },
+  carrot: { make: () => new THREE.ConeGeometry(0.055, 0.32, 7).rotateZ(Math.PI / 2), color: '#f0802a' },
+  corn: { make: () => ball(0.065, 2.3, 0).rotateZ(Math.PI / 2), color: '#f2cf4a' },
+  pumpkin: { make: () => ball(0.135, 0.78, 0), color: '#e8791f' },
+};
+const _picked = new Map<Crop, THREE.BufferGeometry>();
+function pickedGeometry(crop: Crop): THREE.BufferGeometry {
+  let g = _picked.get(crop);
+  if (!g) { g = PICKED[crop].make(); _picked.set(crop, g); }
+  return g;
+}
+
+const CRATE_WOOD = '#9a6a3c';
+let _crate: THREE.BufferGeometry | null = null;
+/** An open wooden box standing on y = 0. */
+function crateGeometry(): THREE.BufferGeometry {
+  if (_crate) return _crate;
+  const { width: w, depth: d, height: h } = HARVEST_CRATE;
+  const t = 0.04;
+  const board = (x: number, y: number, z: number, sx: number, sy: number, sz: number) =>
+    new THREE.BoxGeometry(sx, sy, sz).translate(x, y, z);
+  // The floor reaches down, so no gap shows where the ground falls away.
+  const boards = [board(0, -0.05, 0, w, 0.3, d)];
+  for (const side of [-1, 1]) {
+    boards.push(board(side * (w - t) / 2, h / 2, 0, t, h, d));
+    for (const y of [0.1, 0.3]) boards.push(board(0, y, side * (d - t) / 2, w, 0.16, t));
+  }
+  _crate = mergeGeometries(boards);
+  return _crate;
+}
+
+/** Where the picked vegetables lie in the crate, bottom layer first. */
+const CRATE_SPOTS: ReadonlyArray<[number, number, number]> = [
+  ...[-0.33, -0.11, 0.11, 0.33].flatMap((x): Array<[number, number, number]> => [[x, 0.21, -0.11], [x, 0.21, 0.11]]),
+  ...[-0.26, 0, 0.26].map((x): [number, number, number] => [x, 0.37, 0.02]),
+  [-0.13, 0.5, -0.02],
+  [0.13, 0.5, 0.03],
+];
+
+export interface CrateState {
+  /** Side of the home it stands on, along the drawn x. */
+  side: 1 | -1;
+  crop: Crop;
+  /** Share of a full harvest in it, 0 → 1. */
+  left: number;
+}
+
+function HarvestCrate({ name, y, side, crop, left }: CrateState & { name: string; y: number }) {
+  // Any food left at all shows as at least one vegetable.
+  const count = Math.ceil(left * CRATE_SPOTS.length);
+  const pile = useMemo(() => CRATE_SPOTS.slice(0, count).map(([px, py, pz], i): Placed => {
+    const own = hash01(`${name}:crate:${i}`);
+    return { x: px, y: py, z: pz, turn: (own - 0.5) * 0.9, scale: 0.9 + own * 0.2 };
+  }), [name, count]);
+  const a = HARVEST_CRATE.angle * side;
+  return (
+    <group position={[Math.sin(a) * HARVEST_CRATE.r, y, Math.cos(a) * HARVEST_CRATE.r]} rotation={[0, a, 0]}>
+      <mesh geometry={crateGeometry()} dispose={null} castShadow receiveShadow>
+        <meshStandardMaterial color={CRATE_WOOD} roughness={0.9} />
+      </mesh>
+      <Plants key={crop} geometry={pickedGeometry(crop)} color={PICKED[crop].color} at={pile} />
+    </group>
+  );
+}
+
 interface HomeGardenProps {
   name: string;
   /** Where the hut stands (tangent plane) and how it is turned. */
@@ -154,20 +221,23 @@ interface HomeGardenProps {
   growth: number;
   picked: number;
   crop: Crop;
+  crate: CrateState;
 }
 
-export function HomeGarden({ name, tx, tz, yaw, growth, picked, crop }: HomeGardenProps) {
+export function HomeGarden({ name, tx, tz, yaw, growth, picked, crop, crate }: HomeGardenProps) {
   // The plot can't be dug, so its ground only needs reading once.
-  const { beds, flowers, vegetables } = useMemo(() => {
+  const { beds, flowers, vegetables, crateY } = useMemo(() => {
     const ground = groundRound(tx, tz, yaw);
+    const crateAt = HARVEST_CRATE.angle * crate.side;
     return {
+      crateY: ground(Math.sin(crateAt) * HARVEST_CRATE.r, Math.cos(crateAt) * HARVEST_CRATE.r),
       beds: BEDS.map((bed) => bedGeometry(bed, ground)),
       flowers: [FLOWER_BED, mirrored(FLOWER_BED)]
         .flatMap((bed) => rows(name, bed, FLOWERS_A_SIDE, ground))
         .map((p, i) => ({ ...p, color: PETALS[Math.floor(hash01(`${name}:petal:${i}`) * PETALS.length)] })),
       vegetables: rows(name, VEG_BED, PLANTS, ground),
     };
-  }, [name, tx, tz, yaw]);
+  }, [name, tx, tz, yaw, crate.side]);
   const { leaves, fruit } = useMemo(() => {
     const standing = vegetables.slice(Math.floor(picked * PLANTS));
     const sized = (k: number) => standing.map((p) => ({ ...p, scale: p.scale * k }));
@@ -186,6 +256,7 @@ export function HomeGarden({ name, tx, tz, yaw, growth, picked, crop }: HomeGard
       ))}
       <Plants geometry={stem()} color={LEAF} at={flowers} />
       <Plants geometry={bloom()} at={flowers} />
+      <HarvestCrate name={name} y={crateY} {...crate} />
       {cropParts(crop).map((p, i) => (
         <Plants key={`${crop}:${i}`} geometry={p.geometry} color={p.color} at={p.fruit ? fruit : leaves} />
       ))}
