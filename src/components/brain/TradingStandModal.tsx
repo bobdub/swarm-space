@@ -241,8 +241,8 @@ export function TradingStandModal({ open, onOpenChange, selfId, placementId }: {
   const n = Number.parseInt(qty, 10);
   const units = Number.isFinite(n) ? n : 0;
   const held = heldGood(selected);
-  // Food at the village's stand is what its gardens grew.
-  const nameOf = (g: { id: TradingGood; label: string; icon: string }) => (isVillage && g.id === 'food' ? { icon: '🥕', label: 'Vegetables' } : g);
+  // Food at the village's stand is vegetables from its gardens and meat from its hunters.
+  const nameOf = (g: { id: TradingGood; label: string; icon: string }) => (isVillage && g.id === 'food' ? { icon: '🥕', label: 'Food' } : g);
   const good = TRADING_GOODS.find((g) => g.id === selected);
   const label = good ? nameOf(good).label : selected;
 
@@ -403,7 +403,7 @@ export function TradingStandModal({ open, onOpenChange, selfId, placementId }: {
           )}
           {isVillage && state && (
             <p className="text-[11px] text-muted-foreground" data-testid="village-chest">
-              {`Community chest: ${fmtSwarm(state.swarmPool)} SWARM · ${fmtCredits(state.creditReserve)} Credits, shared by all the villagers. The vegetables are what their gardens could spare. Of each sale, ${pct(1 - STAND_COMMUNITY_SHARE)} goes into the chest and ${pct(STAND_COMMUNITY_SHARE)} to the community pool.`}
+              {`Community chest: ${fmtSwarm(state.swarmPool)} SWARM · ${fmtCredits(state.creditReserve)} Credits, shared by all the villagers. The goods are what they could spare of all they gather and grow. Of each sale, ${pct(1 - STAND_COMMUNITY_SHARE)} goes into the chest and ${pct(STAND_COMMUNITY_SHARE)} to the community pool.`}
             </p>
           )}
           {stand && (

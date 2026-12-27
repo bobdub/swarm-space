@@ -1,5 +1,13 @@
 ## MemoryGarden
 
+### December 27, 2026 — More than vegetables
+Before tending: the villagers fetched water, wood, fish and stone every day, and only their
+vegetables ever reached the stall. This reflection was written while the work was under way,
+not before it.
+
+After tending: whatever a villager spent the day gathering, a share of it lies on the counter by
+late afternoon. If nobody went to the forest that day, there is no wood.
+
 ### December 27, 2026 — Last orders
 Before tending: the villagers had a chest of their own and nowhere to spend it, and the bar had a
 walkway behind the counter where nobody ever stood. This reflection was written while the work was

@@ -32,7 +32,9 @@ const { getProfileTokenHolding } = await import("../profileTokenBalance");
 const { listSwarmForSale, reserveListing, confirmPayment, settleListing, cancelListing } = await import("../coinMarket");
 const { payBuyIn, settleEscrow } = await import("@/lib/pub/stakes");
 const stands = await import("@/lib/world/tradingStand/tradingStandStore");
-const { villageStandScope } = await import("@/lib/world/tradingStand/villageStand");
+const { VILLAGE_SHELF, villageStandScope } = await import("@/lib/world/tradingStand/villageStand");
+const { SURPLUS_GOODS, surplusDeliveries } = await import("@/lib/brain/npc/villageSurplus");
+const { getEarthPoseTime } = await import("@/lib/brain/earth");
 const { CHEST_PURPOSES, VILLAGE_CHEST_ADDRESS, chestSlot, chestSpendId, chestSpendMeta } = await import("@/lib/world/tradingStand/villageChest");
 const { payFromChest } = await import("@/lib/world/tradingStand/villageTab");
 const { heldGood } = await import("@/lib/world/tradingStand/goods");
@@ -214,7 +216,7 @@ describe("every trade the app makes is one peers accept", () => {
     }
   });
 
-  it("the village's Trading Stand: sells what its gardens spared, buys from players and spends its chest", async () => {
+  it("the village's Trading Stand: sells what its villagers spared, buys from players and spends its chest", async () => {
     _resetHarvestedForTest(); _resetPlayModeForTest({ online: true });
     await credits(ben, 50_000);
     as(ben);
@@ -241,6 +243,17 @@ describe("every trade the app makes is one peers accept", () => {
     // Two buyers who each write a day's vegetables give it the same id, so it adds up once.
     expect(new Set(deliveries().map((t) => t.id)).size).toBe(delivered);
     for (const t of deliveries()) expect(t.id).toBe(`village-delivery-${t.meta?.suppliedTo}`);
+    // Everything else they gather is for sale too, and each good is delivered on its own.
+    const others = await stands.getStandLocalStock(scope);
+    for (const good of SURPLUS_GOODS.filter((g) => g !== "food")) {
+      const brought = surplusDeliveries(good, 0, getEarthPoseTime()).reduce((n, d) => n + d.qty, 0);
+      expect(others[good] ?? 0, good).toBe(Math.min(VILLAGE_SHELF, brought));
+    }
+    await stands.buyFromStand({ userId: ben.userId, scope, good: "water", qty: 2, currency: "SWARM" });
+    await settles();
+    const after = await stands.getStandLocalStock(scope);
+    expect(ledger().some((t) => t.id === `village-delivery-water-${t.meta?.suppliedTo}`)).toBe(true);
+    expect(after).toEqual({ ...others, water: others.water! - 2 });
     expect((await stands.getStandLocalStock(scope)).food).toBe(before - 15);
 
     chain.addTransaction(await signed(ann, { to: scope.address, amount: 20 }));

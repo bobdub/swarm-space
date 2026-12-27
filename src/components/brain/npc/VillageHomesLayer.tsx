@@ -336,7 +336,7 @@ function StationView({ bodyId }: { bodyId: string }) {
 }
 
 /** What the village has to sell, along the counter. */
-const STAND_GOODS = ['#a9cf7c', '#f0802a', '#f2cf4a', '#e8791f', '#a9cf7c', '#f0802a', '#f2cf4a'];
+const STAND_GOODS = ['#a9cf7c', '#f0802a', '#7c4a24', '#4aa3d8', '#9aa0a6', '#d8c27a', '#b5653a'];
 
 function VillageStandView({ bodyId }: { bodyId: string }) {
   return (
