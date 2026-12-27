@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=SwarmOS
+Comment=The SwarmOS desktop on top of this one
+Exec=swarmos
+Icon=swarmos
+Categories=Network;

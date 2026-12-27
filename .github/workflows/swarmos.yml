@@ -2,7 +2,8 @@ name: SwarmOS
 
 # Builds the bootable image (os/), starts it as a USB stick with BIOS and with UEFI
 # and Secure Boot, installs it on a disk (os/test/boot.sh), and keeps it with the run
-# for two weeks. It publishes nothing.
+# for two weeks. The other job does the same for SwarmOS.deb (os/app/), the desktop for a
+# computer that keeps its own system. Neither publishes anything.
 # The browser in it is the published one, unchanged (desktop.yml).
 on:
   pull_request:
@@ -69,4 +70,35 @@ jobs:
             os/dist/SwarmOS.iso.sha256
             os/dist/SwarmOS.packages.txt
           compression-level: 0
+          retention-days: 14
+
+  app:
+    name: Build and open SwarmOS.deb
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: bash os/app/build.sh os/dist
+
+      - name: Open it over a desktop
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb weston xdotool imagemagick openbox
+          bash os/app/test.sh os/dist/SwarmOS.deb os/dist/test
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: swarmos-app-test
+          path: os/dist/test/*.png
+          if-no-files-found: ignore
+
+      - name: Keep the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: SwarmOS-deb
+          path: os/dist/SwarmOS.deb
           retention-days: 14

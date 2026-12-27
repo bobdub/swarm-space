@@ -2,7 +2,8 @@
 
 A small system that a computer starts from a USB stick, straight into Swarm Browser. It is in `os/` and is a
 product of its own: it installs the published `Swarm-Browser.deb` as it is, and nothing in `desktop/` knows about it.
-Nothing is published yet. The workflow `swarmos.yml` builds the image, starts it, and keeps it with the run.
+The same desktop also comes as `SwarmOS.deb`, for a computer that keeps the system it has ([below](#on-top-of-another-linux)).
+Nothing is published yet. The workflow `swarmos.yml` builds both, starts them, and keeps them with the run.
 
 ## What is in it
 
@@ -66,6 +67,25 @@ A newer version is written to the stick the same way. The account stays (below),
 - With SwarmOS on a stick and on a disk there are two of the same image. Grub passes on which of them it was started from
   (`swarmos-from`), so that the right account is opened.
 
+## On top of another Linux
+
+`SwarmOS.deb` (`os/app/`) is SwarmOS without the system underneath, for Ubuntu, Debian and what is made from them, 64-bit:
+
+```
+sudo apt install ./SwarmOS.deb
+```
+
+- **SwarmOS** in the app menu opens the desktop over the whole screen, on top of the one that is running. Alt+Tab goes back and forth, and
+  *Leave SwarmOS* in its settings closes it. It can also be chosen at the login, instead of the usual desktop.
+- The first start installs Swarm Browser if it isn't there: the published one, checked against our signed list like in the image.
+- It uses the account Swarm Browser has on that computer. The browser runs once for each account, so SwarmOS offers to close it first.
+- It changes nothing about the system: its settings are its own files, and it only suggests the packages that would bring half of another desktop along.
+  Network, sound, screen, updates and passwords stay that system's business. Removing the package leaves the account.
+- The menu, the bar and the look come from `os/files/`, so the two stay the same.
+- How: a screen inside the screen (`os/app/files/usr/bin/swarmos`). On Wayland, as on Ubuntu, that is Xwayland and the graphics chip can draw. On an X11
+  desktop it is Xephyr and the processor draws, so 3D worlds are slow there. SwarmOS chosen at the login has no such limit.
+- There is no such package for Windows. There, Swarm Browser is the way in.
+
 ## Safety
 
 - The user `swarm` has no password, no `sudo` and no way to become root. For repairs, press `e` in the start menu and
@@ -95,6 +115,8 @@ On Ubuntu 24.04, with the packages from the workflow's first step:
 ```
 sudo bash os/build.sh            # os/dist/SwarmOS.iso
 bash os/test/boot.sh os/dist/SwarmOS.iso
+bash os/app/build.sh             # os/dist/SwarmOS.deb
+bash os/app/test.sh os/dist/SwarmOS.deb   # installs it on this computer
 ```
 
 The test starts the image as a USB stick: with BIOS, with UEFI and Secure Boot, and after another image was written over it. Then it installs

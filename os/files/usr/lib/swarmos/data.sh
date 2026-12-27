@@ -54,31 +54,40 @@ swarmos_ask() {
     printf '\033[2J\033[H'
 }
 
+# Removes from a folder of the old system what is not the person's own. What is stays where it is, untouched.
+swarmos_prune() { # <the kept files> <folder in there, empty or with a / at its end>
+    local found path kept
+    for found in "$1/$2"* "$1/$2".[!.]* "$1/$2"..?*; do
+        [ -e "$found" ] || [ -L "$found" ] || continue
+        path=${found#"$1/"}
+        for kept in $SWARMOS_KEPT; do
+            case $kept in
+                "$path") continue 2 ;;
+                "$path"/*) swarmos_prune "$1" "$path/" || return 1; continue 2 ;;
+            esac
+        done
+        rm -rf "$found" || return 1
+    done
+}
+
 # Leaves only the person's own things when the stick was last used with another image. The files of two systems
-# must never mix. It can be cut off anywhere: `old` is there until all of them have moved.
+# must never mix. It only ever removes, so a full stick is no trouble, and when it was cut off it starts again.
 swarmos_only_own_things() {
-    local data=/swarmos-data image kept
+    local data=/swarmos-data image
     image=$(cat /conf/uuid.conf)
     mkdir -p $data
     mount -t ext4 -o rw,noatime "$SWARMOS_DATA" $data || return 1
-    if [ -d $data/upper ] && [ ! -d $data/old ] && [ "$(cat $data/image 2>/dev/null)" != "$image" ]; then
-        mv $data/upper $data/old
+    if [ "$(cat $data/image 2>/dev/null)" = "$image" ] || {
+        mkdir -p $data/upper && swarmos_prune $data/upper "" && rm -rf $data/work &&
+            # Has the browser the person updated to put back, if the one in the image is older (swarmos-browser.service).
+            { [ ! -d $data/upper/var/lib/swarmos/browser ] || touch $data/upper/var/lib/swarmos/browser/check; } &&
+            sync && echo "$image" > $data/image
+    }; then
+        umount $data
+    else
+        umount $data
+        return 1
     fi
-    mkdir -p $data/upper
-    if [ -d $data/old ]; then
-        for kept in $SWARMOS_KEPT; do
-            [ -e "$data/old/$kept" ] || [ -L "$data/old/$kept" ] || continue
-            mkdir -p "$(dirname "$data/upper/$kept")"
-            mv "$data/old/$kept" "$data/upper/$kept"
-        done
-        # Has the browser the person updated to put back, if the one in the image is older (swarmos-browser.service).
-        [ ! -d $data/upper/var/lib/swarmos/browser ] || touch $data/upper/var/lib/swarmos/browser/check
-        echo "$image" > $data/image
-        sync
-        rm -rf $data/old $data/work
-    fi
-    echo "$image" > $data/image
-    umount $data
 }
 
 # Prints the partition for the account on this disk, and enters it first if there is none or an image was written over

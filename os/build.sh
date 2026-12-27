@@ -26,9 +26,7 @@ for file in Swarm-Browser.deb swarm-browser-desktop.json; do
   if [ -n "${SWARM_DEB:-}" ]; then cp "$SWARM_DEB/$file" "$work/browser/"
   else curl -fsSL --retry 3 -o "$work/browser/$file" "$downloads/$file"; fi
 done
-# The one public key, from the app that uses it too.
-sed -n '/BEGIN PUBLIC KEY/,/END PUBLIC KEY/p' "$here/../desktop/src/updates.cjs" |
-  sed -e 's/.*\(-----BEGIN\)/\1/' -e 's/\(KEY-----\)`.*/\1/' > "$work/signing-key.pem"
+bash "$here/signing-key.sh" > "$work/signing-key.pem"
 browser=$("$here/files/usr/lib/swarmos/verify-browser" \
   "$work/browser/swarm-browser-desktop.json" "$work/browser/Swarm-Browser.deb" "$work/signing-key.pem")
 echo "Swarm Browser $browser is signed by us"
@@ -85,9 +83,7 @@ echo "SwarmOS $version" > "$root/etc/issue"
 echo swarmos > "$root/etc/hostname"
 # "LOCAL" keeps the system from writing to the computer's own clock, which may belong to Windows.
 printf '0.0 0 0\n0\nLOCAL\n' > "$root/etc/adjtime"
-# Browser windows fill the screen, in a dark frame.
-sed -i 's#</applications>#  <application class="Swarm*" type="normal"><maximized>yes</maximized></application>\n  <application class="swarm*" type="normal"><maximized>yes</maximized></application>\n</applications>#' "$root/etc/xdg/openbox/rc.xml"
-sed -i 's#<name>Clearlooks</name>#<name>Onyx</name>#' "$root/etc/xdg/openbox/rc.xml"
+sed -i -f "$here/files/usr/share/swarmos/openbox.sed" "$root/etc/xdg/openbox/rc.xml"
 grep -q 'class="swarm\*"' "$root/etc/xdg/openbox/rc.xml"
 
 # No administrator and no password: nothing the browser runs as can change the system.

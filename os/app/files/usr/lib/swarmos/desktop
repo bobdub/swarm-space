@@ -1,0 +1,12 @@
+#!/bin/sh
+# The SwarmOS desktop on a computer that has a system of its own: inside the desktop that runs there (bin/swarmos), or
+# instead of it, when SwarmOS was chosen at the login. It uses nothing from the settings of that system, and
+# changes none.
+export SWARMOS_GUEST=1 XDG_CURRENT_DESKTOP=SwarmOS
+[ "${1:-}" != login ] || export SWARMOS_LOGIN=1
+settings=$(mktemp -d)
+trap 'rm -rf "$settings"' EXIT
+sed -f /usr/share/swarmos/openbox.sed -e 's#<file>menu.xml</file>#<file>/usr/share/swarmos/menu.xml</file>#' \
+  /etc/xdg/openbox/rc.xml > "$settings/rc.xml"
+openbox --config-file "$settings/rc.xml" --startup /usr/lib/swarmos/desktop-start
+/usr/lib/swarmos/browser close
