@@ -14,6 +14,7 @@ trap 'rm -rf "$work"' EXIT
 flathub() {
   flatpak remotes --user --columns=name 2> /dev/null | grep -qx flathub && return
   busy "Asking Flathub, where the programs are kept…" flatpak remote-add --user --if-not-exists flathub "$repo" && return
+  [ -z "$stopped" ] || return 1
   tell dialog-warning "Flathub, where the programs are kept, did not answer. Is the network connected?
 
 What you added before still works."
@@ -41,7 +42,7 @@ add() {
     flatpak install --user --noninteractive flathub "$id"; then
     tell dialog-information "$name was added. It is in the menu, under Applications."
   else
-    tell dialog-error "$name could not be added.
+    failed "$name could not be added.
 
 $(tail -n 4 "$work/said")"
   fi
@@ -58,7 +59,7 @@ remove() {
     # And what only it needed.
     flatpak uninstall --user --noninteractive --unused > /dev/null 2>&1
   else
-    tell dialog-error "$name could not be taken away.
+    failed "$name could not be taken away.
 
 $(tail -n 4 "$work/said")"
   fi
@@ -78,6 +79,7 @@ search() {
   [ -n "$term" ] || return
   flathub || return
   busy "Looking through Flathub…" flatpak search --user --columns=application,name,description "$term" || true
+  [ -z "$stopped" ] || return
   # Lines of other kinds are what flatpak says about its own work.
   awk -F'\t' 'NF == 3 && $1 ~ /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+$/ { print $1 "\t" $2 "\t" $3 "\t" }' "$work/said" > "$work/found"
   if [ ! -s "$work/found" ]; then

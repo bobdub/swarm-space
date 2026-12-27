@@ -106,7 +106,7 @@ exec bash <<'LOOK'
     check 'a program from there can be added' flatpak install --user --noninteractive flathub $godot
     check 'it is in the menu' listed Godot
     check 'it runs in its box' sh -c "flatpak run --command=sh $godot -c 'test -e /.flatpak-info'"
-    check 'Flathub says whether there is a newer version' flatpak remote-ls --user --updates --app --columns=application
+    check 'Flathub says whether there is a newer version' flatpak remote-ls --user --updates --columns=application
     check 'it can be taken away' sh -c "flatpak uninstall --user --noninteractive $godot && ! flatpak list --user --app --columns=application | grep -q ."
     unlisted() { ! listed Godot; }
     check 'and is gone from the menu' unlisted

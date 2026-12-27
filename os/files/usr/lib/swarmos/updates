@@ -10,7 +10,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 . /usr/lib/swarmos/dialogs.sh
 
-# What is there: the browser's newest version in $work/browser, and the added programs with a newer version in $work/programs.
+# What is there: the browser's newest version in $work/browser, and in $work/programs what has a newer version among the
+# added programs and the parts they run on, which Flathub updates on their own.
 look() {
   rm -f "$work/browser" "$work/programs" "$work/unanswered"
   echo "Asking for the newest Swarm Browser"
@@ -21,7 +22,7 @@ look() {
   fi
   if flatpak list --user --app --columns=application 2> /dev/null | grep -q .; then
     echo "Asking Flathub about the programs you added"
-    flatpak remote-ls --user --updates --app --columns=application > "$work/programs" || rm -f "$work/programs"
+    flatpak remote-ls --user --updates --columns=application > "$work/programs" || rm -f "$work/programs"
   fi
 }
 
@@ -36,7 +37,7 @@ update_browser() {
   if [ $done -eq 0 ]; then
     tell dialog-information "Swarm Browser $version is installed. You get it when the browser is opened the next time: close its windows, then open it again."
   else
-    tell dialog-error "Swarm Browser $version could not be installed. The one you have stays as it is.
+    failed "Swarm Browser $version could not be installed. The one you have stays as it is.
 
 $(tail -n 3 "$work/said")"
   fi
@@ -44,7 +45,7 @@ $(tail -n 3 "$work/said")"
 
 update_programs() {
   busy "Updating the programs you added…" flatpak update --user --noninteractive && return
-  tell dialog-error "Not every program could be updated.
+  failed "Not every program could be updated.
 
 $(tail -n 4 "$work/said")"
 }
@@ -61,7 +62,7 @@ while :; do
   else browser="This is the newest"; fi
   if ! flatpak list --user --app --columns=application 2> /dev/null | grep -q .; then programs="None added"
   elif [ ! -e "$work/programs" ]; then programs="Flathub did not answer"
-  elif [ "${count:-0}" -gt 0 ]; then programs="$count can be updated"; ready=1
+  elif [ "${count:-0}" -gt 0 ]; then programs="$count can be updated, counting the parts they run on"; ready=1
   else programs="All are the newest"; fi
   if [ -n "$ready" ]; then buttons=(--button="Close:1" --button="Look again:2" --button="Update:0"); else buttons=(--button="Look again:2" --button="Close:1"); fi
   window --list --no-selection --width=640 --height=300 "${buttons[@]}" --column=" " --column="Here" --column="News" \
