@@ -60,7 +60,8 @@ final class WebTabs {
     private final LinkedHashMap<Tabs.Tab, Site> live = new LinkedHashMap<>();
     private final Map<Tabs.Tab, Bundle> away = new HashMap<>();
     private Tabs.Tab shown;
-    private AlertDialog question;
+    /** Not private for the tests. */
+    AlertDialog question;
     /** The last address a website asked for that is not opened in its view. For the tests. */
     volatile Uri turnedAway;
 

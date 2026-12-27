@@ -484,6 +484,8 @@ public class AppTest {
             // A file a website starts by itself, as Android tells it.
             siteStartsAFile("https://example.com/x.zip");
             press("Cancel");
+            // It is still closing for a moment, and there is only one at a time.
+            waitFor("the question is gone", () -> onMain(() -> app.tabs.web.question == null));
             siteStartsAFile("https://example.com/y.zip");
             press("Download");
             waitFor("only a yes hands a file on", () -> !asked.isEmpty());
