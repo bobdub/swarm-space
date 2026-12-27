@@ -185,6 +185,22 @@ describe('call setup between two members who only share A', () => {
     expect(pc.signalingState).toBe('have-local-offer');
   });
 
+  it.each([['the same connection', 'ONE'], ['a rebuilt one', 'TWO']])('drops a repeat that comes after a newer offer on %s', async (_name, newer) => {
+    const { B } = await triangle();
+    const offer = (offerId: string, fp: string) => B.m.handleSignal({
+      type: 'offer', from: 'C', data: { type: 'offer', sdp: `${offerId}\na=fingerprint:sha-256 ${fp}\n`, offerId },
+    } as never);
+    await offer('first', 'ONE');
+    await offer('second', newer);
+    const pc = pcsOf(B.m).get('C')!;
+    const settled = pc.remoteDescription;
+    sent.length = 0;
+    await offer('first', 'ONE');
+    expect(pcsOf(B.m).get('C')).toBe(pc);
+    expect(pc.remoteDescription).toBe(settled);
+    expect(sent.filter((p) => p.msgType === 'answer')).toEqual([]);
+  });
+
   it('still answers a version that does not name its offers', async () => {
     const { B } = await triangle();
     sent.length = 0;

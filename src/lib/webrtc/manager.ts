@@ -35,6 +35,8 @@ const NEGOTIATION_WAIT_MS = 30_000;
  * through another member.
  */
 const OFFER_RESEND_MS = [6_000, 10_000];
+/** Offers remembered per peer, to recognise a repeat that arrives late. */
+const MAX_OFFER_HISTORY = 20;
 /** How often to verify each connection is really carrying media both ways. */
 const MEDIA_HEALTH_INTERVAL_MS = 8_000;
 /** Minimum gap between repairs of the same peer. */
@@ -250,6 +252,8 @@ export class WebRTCManager {
   private openOffers = new Map<string, OpenOffer>();
   /** The offer each connection answers or answered last, so a repeat of it is not applied again. */
   private takenOffers = new WeakMap<RTCPeerConnection, string>();
+  /** Offers taken from each peer, newest last, across rebuilt connections: a late repeat of an older one is void. */
+  private offerHistory = new Map<string, string[]>();
   private queuedIceRestarts = new Set<string>();
   private ignoredOffers = new Set<string>();
   private applyingRemoteOffer = new Set<string>();
@@ -675,8 +679,13 @@ export class WebRTCManager {
     sendSignalViaMesh(peerId, roomId, 'answer', { type: answer.type, sdp: answer.sdp, ...(offerId && { answerTo: offerId }) } satisfies TaggedAnswer);
   }
 
-  /** An offer we already took came again: our answer was lost, or is still being made. */
+  /**
+   * An offer we already took came again: our answer was lost, or is still being
+   * made. One that a newer offer has replaced since is dropped.
+   */
   private repeatAnswer(peerId: string, roomId: string, offerId: string): boolean {
+    const history = this.offerHistory.get(peerId);
+    if (history?.includes(offerId) && history.at(-1) !== offerId) return true;
     const pc = this.connections.get(peerId);
     if (!pc || pc.connectionState === 'closed' || this.takenOffers.get(pc) !== offerId) return false;
     // We have offered something since: the usual glare rules decide.
@@ -747,8 +756,11 @@ export class WebRTCManager {
     }
 
     this.applyingRemoteOffer.add(meshPeerId);
-    if (offerId) this.takenOffers.set(pc, offerId);
-    else this.takenOffers.delete(pc);
+    if (offerId) {
+      this.takenOffers.set(pc, offerId);
+      const earlier = (this.offerHistory.get(meshPeerId) ?? []).filter((id) => id !== offerId);
+      this.offerHistory.set(meshPeerId, [...earlier, offerId].slice(-MAX_OFFER_HISTORY));
+    } else this.takenOffers.delete(pc);
     try {
       // Keep queued offers out of the brief stable state during rollback.
       if (offerCollision && pc.signalingState !== 'stable') {
@@ -1923,6 +1935,7 @@ export class WebRTCManager {
   /** Full cleanup: connection + participant + timers */
   private cleanupPeer(peerId: string): void {
     this.removePeer(peerId);
+    this.offerHistory.delete(peerId);
     this.participants.delete(peerId);
     this.meshSilentAt.delete(peerId);
     this.remoteMicExpected.delete(peerId);
@@ -2220,6 +2233,7 @@ export class WebRTCManager {
     this.negotiationTimers.clear();
     this.queuedIceRestarts.clear();
     this.ignoredOffers.clear();
+    this.offerHistory.clear();
     this.applyingRemoteOffer.clear();
     this.pendingCandidates.clear();
     this.participants.clear();
