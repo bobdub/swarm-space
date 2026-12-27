@@ -12,6 +12,7 @@ trap 'rm -rf "$work"' EXIT
 root=$work/root
 
 cp -r "$here/files" "$root"
+mkdir -p "$root/usr/share/swarmos"
 install "$shared"/usr/lib/swarmos/{menu,verify-browser} "$root/usr/lib/swarmos/"
 install -m 644 "$shared/usr/share/swarmos/openbox.sed" "$shared/etc/xdg/openbox/menu.xml" \
   "$shared/usr/share/applications/swarmos-menu.desktop" "$root/usr/share/swarmos/"
