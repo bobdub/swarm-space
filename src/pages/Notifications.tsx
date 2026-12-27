@@ -11,6 +11,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { toast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { getAppVersionWatch } from '@/lib/p2p/appVersion';
+import { updateNoticeStandings } from '@/lib/p2p/appUpdateNotices';
 import { isNotificationRoarEnabled, setNotificationRoarEnabled } from '@/lib/notificationRoar';
 import { QRequestActions } from '@/components/chat/QRequestActions';
 
@@ -24,6 +25,12 @@ const SYSTEM_STYLE: Partial<Record<Notification["type"], { icon: typeof Bell; to
   moderation: { icon: EyeOff, tone: "text-foreground/80", bg: "bg-foreground/10", label: "Manage blocked users", fallbackLink: "/settings#blocked-users" },
   system: { icon: Info, tone: "text-[hsl(174,59%,56%)]", bg: "bg-[hsla(174,59%,56%,0.15)]", label: "Open" },
   app_update: { icon: Info, tone: 'text-primary', bg: 'bg-primary/10', label: 'Update App' },
+};
+
+const UPDATE_STANDING_TEXT: Record<string, string> = {
+  installed: 'Updated',
+  replaced: 'Replaced by a newer version',
+  waiting: 'Waiting for update confirmation',
 };
 
 const Notifications = () => {
@@ -186,6 +193,11 @@ const Notifications = () => {
   };
 
   const unreadCount = notifications.filter((n) => !n.read).length;
+  const updateStandings = updateNoticeStandings(
+    notifications.filter((n) => n.type === 'app_update'),
+    watch.getLocalRelease().release,
+    updateState.status === 'available' ? updateState.deployed.release : null,
+  );
 
   return (
     <div className="min-h-screen">
@@ -309,9 +321,9 @@ const Notifications = () => {
                           </Link>
                         )}
                         {notif.type === 'app_update' && (
-                          updateState.status === 'available' && (notif.appRelease ?? 0) <= updateState.deployed.release ? (
+                          updateStandings.get(notif.id) === 'offer' ? (
                             <Button type="button" size="sm" className="h-7 gap-1 text-xs" onClick={() => watch.refreshNow()}>Update Now</Button>
-                          ) : <span className="text-xs text-muted-foreground">{watch.getLocalRelease().release >= (notif.appRelease ?? Infinity) ? 'Updated' : 'Waiting for update confirmation'}</span>
+                          ) : <span className="text-xs text-muted-foreground">{UPDATE_STANDING_TEXT[updateStandings.get(notif.id) ?? '']}</span>
                         )}
                       </div>
                     </div>
