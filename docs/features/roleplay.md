@@ -5,7 +5,7 @@ A tabletop game page at `/roleplay`: make a character, then play on a shared 3D 
 ## Using it
 
 - **Character:** a name, one of six styles, and exactly 10 points across Charisma, Strength, Stealth, Perception, Agility and Magic. The seventh style, **Dragon Master**, needs only a name: entering with it takes the DM's seat. While somebody in the room holds the seat, its card is off and says who. A guest's character name becomes their guest name. A member's account name never changes.
-- **Entering** joins the one shared room and its call. The microphone comes on unless the switch on the setup screen is off.
+- **Entering** joins the one shared room and its call. The microphone comes on unless the switch on the setup screen is off. Leaving puts your microphone back as it was in the Brain: open if it was open, muted if you had muted it.
 - **Other pages:** the game and its call go on wherever you go in the app, and in every tab of Swarm Browser. A small bar at the top right has the way back, your mic, camera and screen share, and Leave, and tells a DM how many players wait for them. Leave, the Brain, a meeting, a live room or a reload ends it.
 - **Dragon-Master (DM):** anyone may take the seat while it is empty. The DM starts and ends the game, posts the story, drags pieces (or taps a piece, then a spot), and can hand the seat to another player from that player's card.
 - **Die:** one d20. A player taps an arrow (up, down, left, right) and the die rolls; every roll goes to the room log. While a game is on and someone is DM: **11–20** steps one square that way, **10** waits for the DM to choose **Move** or **Stay**, **1–9** stays. Left and right go round the globe; the up arrow rests on the top row, and the down arrow on the bottom one.

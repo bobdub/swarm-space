@@ -2726,6 +2726,11 @@ Before tending: when friends opened their windows in the call, everyone had to l
 
 After tending: every friend's window has a small eye that draws the curtain for the one who looks, and opens it again. The friend is still heard and is not told. Boundary, stated plainly: the picture still travels to the house, and a reload opens the curtains.
 
+## December 27, 2026 — The voice left at the game table
+Before tending: whoever got up from the game table and walked back into the garden found their voice still folded away, as if they had asked for silence. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the table hands each voice back as it was brought, open or quiet, and the garden asks again at its gate. Boundary, stated plainly: somebody who chose silence in the garden is still silent when they return.
+
 ## December 27, 2026 — No pictures carried to a drawn curtain
 Before tending: a friend's picture was still carried all the way to the house when the curtain was drawn, and nobody looked at it. This reflection was written during the work, not before it. In a test call between three browsers, one hidden camera halved the video that arrived, from about 980 to about 490 kbps.
 
