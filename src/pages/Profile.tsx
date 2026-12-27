@@ -767,8 +767,8 @@ const Profile = () => {
     if (!user) return;
 
     const handleAchievementUnlocked = (event: Event) => {
-      const detail = (event as CustomEvent<{ userId: string }>).detail;
-      if (!detail || detail.userId !== user.id) return;
+      const detail = (event as CustomEvent<{ progress?: { userId: string } }>).detail;
+      if (detail?.progress?.userId !== user.id) return;
 
       void loadAchievementData(user.id);
     };
