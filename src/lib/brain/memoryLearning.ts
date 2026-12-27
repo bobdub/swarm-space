@@ -7,10 +7,10 @@
  *    shared neural engine (Dual A: pattern learner, Dual B: language learner
  *    smoothed by the UQRC field), then marked learned so nothing repeats.
  */
-import { enqueueMemory, flushMemory, hasMemory, isPrivatePost, markLearned, readMemory, readNpcLines, type MemoryPiece } from './infinityMemory';
+import { enqueueMemory, flushMemory, hasMemory, isPrivatePost, markLearned, readMemory, recallNpcLines, type MemoryPiece } from './infinityMemory';
 import type { ContentEvent } from '@/lib/p2p/dualLearningFusion';
 import { isLearnable } from './agent/learnConsent';
-import { repeatsLine } from './npc/talk/echo';
+import { isNpcEcho } from './npc/talk/echo';
 
 export const LEARN_BATCH = 60;
 const BACKFILL_CAP = 400;
@@ -71,12 +71,9 @@ export async function backfillMemory(): Promise<number> {
 export async function learnFromMemory(): Promise<number> {
   const batch = selectUnlearned(await readMemory(2000));
   if (!batch.length) return 0;
-  // A villager's line that somebody copied into a post is still the villager's.
-  const said = (await readNpcLines()).map((p) => p.text);
   const { getSharedNeuralEngine } = await import('@/lib/p2p/sharedNeuralEngine');
   const engine = getSharedNeuralEngine();
   for (const piece of batch) {
-    if (said.some((line) => repeatsLine(piece.text, line))) continue;
     try { engine.ingestContentEvent(pieceToEvent(piece)); } catch { /* skip */ }
   }
   try { engine.persistToStorage(); } catch { /* ignore */ }
@@ -93,6 +90,7 @@ function idle(fn: () => void): void {
 export function startMemoryLearning(): void {
   if (started || typeof window === 'undefined') return;
   started = true;
+  void recallNpcLines();
   const tick = () => idle(() => { void learnFromMemory(); });
   setTimeout(() => idle(async () => {
     await backfillMemory();
@@ -100,9 +98,8 @@ export function startMemoryLearning(): void {
     // without replaying pattern/vocabulary ingestion or learned markers.
     const { getSharedNeuralEngine } = await import('@/lib/p2p/sharedNeuralEngine');
     const learner = getSharedNeuralEngine().getDualLearning().languageLearner;
-    const said = (await readNpcLines()).map((p) => p.text);
     for (const piece of (await readMemory(256)).reverse()) {
-      if (piece.learned && !said.some((line) => repeatsLine(piece.text, line))) learner.rememberExpressions(piece.text);
+      if (piece.learned && !isNpcEcho(piece.text)) learner.rememberExpressions(piece.text);
     }
     tick();
     setInterval(tick, INTERVAL_MS);

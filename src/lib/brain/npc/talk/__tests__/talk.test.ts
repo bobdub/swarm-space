@@ -11,7 +11,7 @@ import {
   acquaintanceWith, familiarityOf, recordExchange, recordGreeting, recordLinger, HIGH_FROM, MID_FROM, SAME_TALK_MS,
 } from '../acquaintance';
 import { npcActivity, type NpcActivity } from '../activity';
-import { repeatsLine } from '../echo';
+import { holdNpcLine, isNpcEcho, repeatsLine } from '../echo';
 
 const voice = vi.hoisted(() => ({ text: null as string | null, generate: vi.fn(), ingest: vi.fn() }));
 const memory = vi.hoisted(() => ({ npc: vi.fn(), human: vi.fn() }));
@@ -171,6 +171,7 @@ describe('talking', () => {
     consent.on = false;
     sayTo(villager(), wood, 'Is the sea calm', [], 'me');
     consent.on = true;
+    holdNpcLine('The old tree gives good wood.');
     sayTo(villager(), wood, 'the old tree gives good wood!', [{ id: '1', from: 'npc', text: 'The old tree gives good wood.' }], 'me');
     expect(memory.human).not.toHaveBeenCalled();
     expect(voice.ingest).not.toHaveBeenCalled();
@@ -196,6 +197,24 @@ describe('talking', () => {
     expect(repeatsLine('The old TREE gives', 'the old tree gives good wood.')).toBe(true);
     expect(repeatsLine('good wood', 'the old tree gives good wood.')).toBe(false);
     expect(repeatsLine('the old tree is tall today', 'the old tree gives good wood.')).toBe(false);
+  });
+});
+
+describe('a villager\'s line copied somewhere else', () => {
+  it('never reaches the learner, while other words do', () => {
+    holdNpcLine('Every villager sleeps when the lanterns go out.');
+    const fusion = new DualLearningFusion();
+    const post = (text: string) => fusion.ingestContentEvent({ text, reactions: 3, comments: 1, shares: 0, trustScore: 60, timestamp: NOW });
+    post('Every villager sleeps when the lanterns go out.');
+    expect(fusion.languageLearner.getExpressions()).toEqual([]);
+    expect(fusion.getSnapshot().totalContentEvents).toBe(0);
+    post('My own lanterns burn all through the night.');
+    expect(fusion.languageLearner.getExpressions()).toHaveLength(1);
+  });
+  it('holds only the newest lines', () => {
+    holdNpcLine('The very first thing anybody said.');
+    for (let i = 0; i < 200; i++) holdNpcLine(`Line number ${i} about the weather.`);
+    expect(isNpcEcho('The very first thing anybody said.')).toBe(false);
   });
 });
 

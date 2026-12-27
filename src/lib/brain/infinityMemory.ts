@@ -7,6 +7,8 @@
  * are untouched. Own IndexedDB database; never touches user data stores.
  */
 
+import { holdNpcLine, isNpcEcho } from './npc/talk/echo';
+
 /** What people wrote. */
 export type HumanMemoryKind = 'post' | 'comment' | 'chat';
 /** `npc`: a villager's own line, tagged where it is made, so nothing learns it as somebody's words. */
@@ -127,12 +129,19 @@ function scheduleFlush(): void {
 }
 
 export function enqueueMemory(input: MemoryInput): void {
+  if (isNpcEcho(input.text ?? '')) return;
   enqueue(() => toPiece(input));
 }
 
 /** Store what a villager said, tagged as such. */
 export function rememberNpcLine(input: { id: string; npcId: string; text: string; ts?: number }): void {
+  holdNpcLine(input.text);
   enqueue(() => toNpcPiece(input));
+}
+
+/** Hold the villagers' lines stored here, so what repeats them is known after a reload. */
+export async function recallNpcLines(): Promise<void> {
+  for (const p of (await readNpcLines()).reverse()) holdNpcLine(p.text);
 }
 
 function enqueue(make: () => MemoryPiece | null): void {

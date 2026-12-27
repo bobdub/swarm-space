@@ -17,7 +17,7 @@ import type { GenerationIntent, VoiceSpeaker } from '@/lib/p2p/dualLearningFusio
 import type { Npc, NpcDrive, PersonalitySeed } from '../npcTypes';
 import { acquaintanceWith, familiarityOf, recordExchange, recordGreeting, stillTalking, type Acquaintance } from './acquaintance';
 import { npcActivity, type NpcActivity } from './activity';
-import { repeatsLine } from './echo';
+import { isNpcEcho } from './echo';
 import { getTalk, setTalk } from './talkStore';
 import { getNpc } from '../npcRegistry';
 import { getEarthPoseTime } from '@/lib/brain/earth';
@@ -134,13 +134,12 @@ export function sayTo(npc: Npc, activity: NpcActivity, said: string, lines: read
  */
 function learnFrom(text: string, lines: readonly TalkLine[], playerId: string): void {
   if (!selfLearnable()) return;
-  const heard = lines.filter((l) => l.from === 'npc').map((l) => l.text);
-  if (heard.some((line) => repeatsLine(text, line))) return;
+  if (isNpcEcho(text)) return;
   enqueueMemory({ id: `chat:${crypto.randomUUID()}`, kind: 'chat', text, author: playerId, learned: true, consented: true });
   try {
     getSharedNeuralEngine().getDualLearning().ingestContentEvent({
       text, reactions: 0, comments: 1, shares: 0, trustScore: 95, peerId: playerId, timestamp: Date.now(),
-      recentForOverlap: heard.at(-1),
+      recentForOverlap: lines.filter((l) => l.from === 'npc').at(-1)?.text,
     });
   } catch { /* learner optional */ }
 }

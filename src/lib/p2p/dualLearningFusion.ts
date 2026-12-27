@@ -22,6 +22,7 @@
 
 import { PatternLearner, PatternEventType, PatternEvent, PatternSnapshot } from './patternLearner';
 import { LanguageLearner, LanguageSnapshot } from './languageLearner';
+import { isNpcEcho } from '../brain/npc/talk/echo';
 import { rankExpressions } from '../brain/infinityPersonality';
 import { getSharedFieldEngine } from '../uqrc/fieldEngine';
 import { selectByMinCurvature } from '../uqrc/fieldProjection';
@@ -247,6 +248,9 @@ export class DualLearningFusion {
   // ── Content Ingestion ─────────────────────────────────────────────
 
   ingestContentEvent(event: ContentEvent): void {
+    // A villager's line that somebody copied is still the villager's. Every
+    // way in, live or from memory, comes through here.
+    if (isNpcEcho(event.text)) return;
     this.contentEventCount++;
     const reward = this.computeReward(event);
     const patternEvents = this.contentToPatternEvents(event, reward);

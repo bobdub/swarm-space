@@ -32,4 +32,4 @@ The villager's strongest trait, nudged by its work, picks the kind of answer. Am
 
 - A villager's line is tagged `npc` where it is made and stored apart (the newest 200). Nothing that feeds the learner reads it.
 - The player's words teach Infinity as Brain chat does, only while the player is not shy, and after the answer.
-- Saying a villager's line back teaches nothing, and words shared with its last line count for less. A post or comment that only repeats a villager's line on this device is not learned from memory either.
+- Saying a villager's line back teaches nothing, and words shared with its last line count for less. Nor does a post, a comment or a chat line that only repeats what a villager said on this device, whether it arrives live or is read from memory.
