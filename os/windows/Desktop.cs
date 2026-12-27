@@ -8,11 +8,10 @@ using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-using Microsoft.Win32;
 
 namespace SwarmOS;
 
-/// <summary>What is on the SwarmOS desktop besides the open programs: something behind them on every screen, and the bar.</summary>
+/// <summary>What is on the SwarmOS desktop besides the open programs: something behind them on all screens, and the bar.</summary>
 static class Desktop
 {
     public static readonly Color Dark = Color.FromArgb(0x14, 0x16, 0x1c), Lit = Color.FromArgb(0x2a, 0x2f, 0x3a), Light = Color.FromArgb(0xd6, 0xda, 0xe3);
@@ -32,19 +31,11 @@ static class Desktop
             }
             catch (ArgumentException) { /* gone already: the bar leaves at once */ }
 
-            var behind = new List<Behind>();
-            void Cover()
-            {
-                foreach (var old in behind) old.Dispose();
-                behind.Clear();
-                behind.AddRange(Screen.AllScreens.Select(screen => new Behind(screen.Bounds)));
-                foreach (var one in behind) one.Show();
-            }
-            Cover();
+            using var behind = new Behind();
+            behind.Show();
             // What the bar opens ends with this program, however that happens: nothing may go on where nobody sees it.
             using var job = new Native.Job();
-            using var bar = new Bar(job, guard);
-            SystemEvents.DisplaySettingsChanged += (_, _) => { Cover(); bar.Place(); };
+            using var bar = new Bar(job, guard, behind);
             Application.Run(bar);
             return 0;
         }
@@ -68,14 +59,14 @@ static class Desktop
     }
 }
 
-/// <summary>Covers a screen, under everything else.</summary>
+/// <summary>Covers all screens, under everything else.</summary>
 sealed class Behind : Form
 {
-    public Behind(Rectangle area)
+    public Behind()
     {
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
-        Bounds = area;
+        Bounds = Native.AllScreens;
         BackColor = Desktop.Dark;
         ShowInTaskbar = false;
     }
@@ -111,6 +102,7 @@ sealed class Bar : Form
 
     readonly Native.Job job;
     readonly Process? guard;
+    readonly Behind behind;
     readonly EventWaitHandle alive = new(false, EventResetMode.AutoReset, Program.Alive);
     readonly EventWaitHandle leave = new(false, EventResetMode.AutoReset, Program.Leave);
     readonly int shellHook = Native.RegisterWindowMessage("SHELLHOOK");
@@ -123,16 +115,18 @@ sealed class Bar : Form
     readonly Padding windowsBar;
     EventWaitHandle? there;
     List<IntPtr> windows = [];
+    /// <summary>The screens that all of this was last laid out for.</summary>
+    (Rectangle main, Rectangle all) screens;
     IntPtr front;
     string shown = "";
     bool opened, leaving;
 
-    public Bar(Native.Job job, Process? guard)
+    public Bar(Native.Job job, Process? guard, Behind behind)
     {
         this.job = job;
         this.guard = guard;
-        var (screen, free) = (Screen.PrimaryScreen.Bounds, Native.WorkArea);
-        windowsBar = new Padding(free.Left - screen.Left, free.Top - screen.Top, screen.Right - free.Right, screen.Bottom - free.Bottom);
+        this.behind = behind;
+        windowsBar = Native.BarOfWindows();
 
         Text = "SwarmOS bar";
         FormBorderStyle = FormBorderStyle.None;
@@ -181,29 +175,23 @@ sealed class Bar : Form
         timer.Start();
     }
 
-    /// <summary>Along the bottom of the main screen.</summary>
-    public void Place()
+    /// <summary>Along the bottom of the main screen, and behind it all the screens as they are now.</summary>
+    void Place()
     {
-        var screen = Screen.PrimaryScreen.Bounds;
+        screens = (Native.MainScreen, Native.AllScreens);
+        behind.Bounds = screens.all;
         var thick = Scaled(Thick);
-        Bounds = new Rectangle(screen.Left, screen.Bottom - thick, screen.Width, thick);
+        Bounds = new Rectangle(screens.main.Left, screens.main.Bottom - thick, screens.main.Width, thick);
         Invalidate();
     }
 
     int Scaled(int size) => size * Native.GetDpiForWindow(Handle) / 96;
 
     /// <summary>What a maximized window fills here: all above this bar.</summary>
-    Rectangle Free => Rectangle.FromLTRB(Screen.PrimaryScreen.Bounds.Left, Screen.PrimaryScreen.Bounds.Top, Screen.PrimaryScreen.Bounds.Right, Top);
+    Rectangle Free => Rectangle.FromLTRB(screens.main.Left, screens.main.Top, screens.main.Right, Top);
 
     /// <summary>And in Windows, where its own bar may be on any side.</summary>
-    Rectangle FreeInWindows
-    {
-        get
-        {
-            var screen = Screen.PrimaryScreen.Bounds;
-            return Rectangle.FromLTRB(screen.Left + windowsBar.Left, screen.Top + windowsBar.Top, screen.Right - windowsBar.Right, screen.Bottom - windowsBar.Bottom);
-        }
-    }
+    Rectangle FreeInWindows => Native.FreeInWindows(windowsBar);
 
     protected override void WndProc(ref Message message)
     {
@@ -224,6 +212,8 @@ sealed class Bar : Form
             Close();
             return;
         }
+        // A screen was plugged in or changed its size. Asked each time: word of it does not always get to a desktop out of sight.
+        if (screens != (Native.MainScreen, Native.AllScreens)) Place();
         // That size is one for all desktops, so each gets its own while it is on the screen.
         var where = Native.InputDesktop;
         if (where == Program.Name) Native.SetWorkArea(Free, fit: true);
@@ -257,7 +247,7 @@ sealed class Bar : Form
         front = Native.GetForegroundWindow();
         // A film over the whole screen is over the bar as well.
         Native.GetWindowRect(front, out var area);
-        var covered = windows.Contains(front) && area.Area.Contains(Screen.PrimaryScreen.Bounds);
+        var covered = windows.Contains(front) && area.Area.Contains(screens.main);
         Native.PutAt(Handle, covered ? Native.HWND_BOTTOM : Native.HWND_TOPMOST);
 
         var now = string.Join("\n", [$"{Clock} {Battery} {front}", .. windows.Select(window => window + Native.TitleOf(window))]);

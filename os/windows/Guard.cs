@@ -43,7 +43,8 @@ sealed class Guard : ApplicationContext
             }
         }
 
-        var area = Native.WorkArea;
+        // Windows' bar is remembered, not the room it left: the screen may have another size by the end.
+        var windowsBar = Native.BarOfWindows();
         Native.MakeDesktop(Program.Name); // held until this program ends
         using var alive = new EventWaitHandle(false, EventResetMode.AutoReset, Program.Alive);
         using var leave = new EventWaitHandle(false, EventResetMode.AutoReset, Program.Leave);
@@ -69,7 +70,7 @@ sealed class Guard : ApplicationContext
         finally
         {
             Native.BackToWindows();
-            Native.SetWorkArea(area, fit: false);
+            Native.SetWorkArea(Native.FreeInWindows(windowsBar), fit: false);
         }
         if (!desktop.HasExited) End(desktop);
         else if (!ended && desktop.ExitCode != 0)

@@ -119,6 +119,7 @@ static class Native
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll")]
     static extern IntPtr SendMessageTimeout(IntPtr window, int message, IntPtr w, IntPtr l, uint flags, uint milliseconds, out IntPtr result);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int which);
     [DllImport("user32.dll")] static extern bool SystemParametersInfo(int action, int number, ref RECT area, int save);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
 
@@ -310,6 +311,26 @@ static class Native
             SystemParametersInfo(0x30, 0, ref area, 0);
             return area.Area;
         }
+    }
+
+    /// <summary>The main screen as it is now. It always begins at 0,0.</summary>
+    public static Rectangle MainScreen => new(0, 0, GetSystemMetrics(0), GetSystemMetrics(1));
+
+    /// <summary>All screens together, as they are now.</summary>
+    public static Rectangle AllScreens => new(GetSystemMetrics(76), GetSystemMetrics(77), GetSystemMetrics(78), GetSystemMetrics(79));
+
+    /// <summary>What Windows' own bar takes from each side of the main screen. Only right while Windows is on the screen.</summary>
+    public static System.Windows.Forms.Padding BarOfWindows()
+    {
+        var (screen, free) = (MainScreen, WorkArea);
+        return new(Math.Max(0, free.Left - screen.Left), Math.Max(0, free.Top - screen.Top), Math.Max(0, screen.Right - free.Right), Math.Max(0, screen.Bottom - free.Bottom));
+    }
+
+    /// <summary>What a maximized window fills in Windows: the main screen as it is now, without Windows' bar.</summary>
+    public static Rectangle FreeInWindows(System.Windows.Forms.Padding bar)
+    {
+        var screen = MainScreen;
+        return Rectangle.FromLTRB(screen.Left + bar.Left, screen.Top + bar.Top, screen.Right - bar.Right, screen.Bottom - bar.Bottom);
     }
 
     /// <summary>With `fit`, the maximized windows of this desktop take the new size.</summary>

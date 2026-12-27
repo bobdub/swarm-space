@@ -47,6 +47,19 @@ public static class Win
     [StructLayout(LayoutKind.Sequential)]
     struct PROCESS_INFORMATION { public IntPtr hProcess, hThread; public int dwProcessId, dwThreadId; }
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct DEVMODE
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmDeviceName;
+        public short dmSpecVersion, dmDriverVersion, dmSize, dmDriverExtra;
+        public int dmFields, dmPositionX, dmPositionY, dmDisplayOrientation, dmDisplayFixedOutput;
+        public short dmColor, dmDuplex, dmYResolution, dmTTOption, dmCollate;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string dmFormName;
+        public short dmLogPixels;
+        public int dmBitsPerPel, dmPelsWidth, dmPelsHeight, dmDisplayFlags, dmDisplayFrequency;
+        public int dmICMMethod, dmICMIntent, dmMediaType, dmDitherType, dmReserved1, dmReserved2, dmPanningWidth, dmPanningHeight;
+    }
+
     delegate bool WindowSeen(IntPtr window, IntPtr extra);
 
     [DllImport("user32.dll")] static extern bool EnumWindows(WindowSeen seen, IntPtr extra);
@@ -75,6 +88,9 @@ public static class Win
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, int message, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int which);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettings(string screen, int which, ref DEVMODE mode);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettings(ref DEVMODE mode, int flags);
 
     /// <summary>Every window that shows on the desktop this runs on, the front one first. Not those that are minimized or kept out of sight.</summary>
     public static List<Window> Windows()
@@ -159,6 +175,42 @@ public static class Win
         return area.Left + "," + area.Top + "," + area.Right + "," + area.Bottom;
     }
 
+    /// <summary>Width and height of the main screen. Asked anew each time.</summary>
+    public static int[] Size()
+    {
+        return new[] { GetSystemMetrics(0), GetSystemMetrics(1) };
+    }
+
+    static IEnumerable<DEVMODE> Modes()
+    {
+        var now = new DEVMODE { dmSize = (short)Marshal.SizeOf(typeof(DEVMODE)) };
+        if (!EnumDisplaySettings(null, -1, ref now)) yield break;
+        var mode = new DEVMODE { dmSize = now.dmSize };
+        for (var which = 0; EnumDisplaySettings(null, which, ref mode); which++)
+            if (mode.dmBitsPerPel == now.dmBitsPerPel) yield return mode;
+    }
+
+    /// <summary>The sizes that the main screen can have, each as width and height.</summary>
+    public static List<int[]> Sizes()
+    {
+        var found = new List<int[]>();
+        foreach (var mode in Modes())
+            if (!found.Exists(size => size[0] == mode.dmPelsWidth && size[1] == mode.dmPelsHeight)) found.Add(new[] { mode.dmPelsWidth, mode.dmPelsHeight });
+        return found;
+    }
+
+    /// <summary>Gives the main screen another size, until the next time or the next sign-in.</summary>
+    public static bool SetSize(int width, int height)
+    {
+        foreach (var mode in Modes())
+        {
+            if (mode.dmPelsWidth != width || mode.dmPelsHeight != height) continue;
+            var to = mode;
+            if (ChangeDisplaySettings(ref to, 0) == 0) return true;
+        }
+        return false;
+    }
+
     public static void Close(IntPtr window)
     {
         PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero);
@@ -189,10 +241,10 @@ function Wait-For([string]$what, [int]$seconds, [scriptblock]$is) {
 }
 
 function Screen-Picture {
-  $size = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-  $image = [System.Drawing.Bitmap]::new($size.Width, $size.Height)
+  $size = [Win]::Size()
+  $image = [System.Drawing.Bitmap]::new($size[0], $size[1])
   $canvas = [System.Drawing.Graphics]::FromImage($image)
-  $canvas.CopyFromScreen($size.Left, $size.Top, 0, 0, $image.Size)
+  $canvas.CopyFromScreen(0, 0, 0, 0, $image.Size)
   $canvas.Dispose()
   $image
 }
@@ -230,19 +282,30 @@ if ($Inside) {
       }
       Start-Sleep -Milliseconds 500
     }
+    # The bar along the bottom, and the browser in all the room above it. After a change of the screen that takes a moment.
+    $screen = [Win]::Size()
+    $bar = $null
+    $wrong = 'nothing was looked at'
+    $settled = [Diagnostics.Stopwatch]::StartNew()
+    while ($wrong -and $settled.Elapsed.TotalSeconds -lt 30) {
+      $all = [Win]::Windows()
+      $bar = $all | Where-Object Title -eq 'SwarmOS bar' | Select-Object -First 1
+      $page = $all | Where-Object { $_.Title -match 'Imagination.* - Swarm Browser$' } | Select-Object -First 1
+      $free = [Win]::FreeScreen()
+      $wrong = if (-not $page -or $colors -le 500) { 'the page is not there' }
+        elseif (-not $bar) { 'the bar is not there' }
+        elseif ($bar.Bottom -ne $screen[1] -or $bar.Left -ne 0 -or $bar.Right -ne $screen[0]) { 'the bar is not along the bottom' }
+        elseif ($free -ne "0,0,$($screen[0]),$($bar.Top)") { "windows may fill $free of the screen, but the bar begins at $($bar.Top)" }
+        # A maximized window has a frame that reaches a little beyond its screen.
+        elseif (-not $page.Zoomed -or $page.Top -gt 0 -or $page.Left -gt 0 -or $page.Right -lt $screen[0] -or $page.Bottom -lt $bar.Top -or $page.Bottom -gt $bar.Top + 24) {
+          'the browser does not fill the screen above the bar'
+        }
+      if ($wrong) { Start-Sleep -Milliseconds 250 }
+    }
     Picture $Inside
-    $screen = [System.Windows.Forms.Screen]::PrimaryScreen
-    Say "the page has $colors colors, on a screen of $($screen.Bounds.Width)x$($screen.Bounds.Height), after $([int]$clock.Elapsed.TotalSeconds) seconds"
+    Say "the page has $colors colors, on a screen of $($screen[0])x$($screen[1]), after $([int]$clock.Elapsed.TotalSeconds) seconds"
     [Win]::Windows() | ForEach-Object { Say "  window '$($_.Title)' $($_.Class) $($_.Left),$($_.Top) $($_.Right),$($_.Bottom) zoomed: $($_.Zoomed)" }
-    if (-not $page -or $colors -le 500) { throw 'the page is not there' }
-
-    $bar = [Win]::Windows() | Where-Object Title -eq 'SwarmOS bar' | Select-Object -First 1
-    if (-not $bar) { throw 'the bar is not there' }
-    if ($bar.Bottom -ne $screen.Bounds.Bottom -or $bar.Left -ne $screen.Bounds.Left -or $bar.Right -ne $screen.Bounds.Right) { throw 'the bar is not along the bottom' }
-    $free = [Win]::FreeScreen()
-    if ($free -ne "$($screen.Bounds.Left),$($screen.Bounds.Top),$($screen.Bounds.Right),$($bar.Top)") { throw "windows may fill $free of the screen, but the bar begins at $($bar.Top)" }
-    # A maximized window has a frame that reaches a little beyond its screen.
-    if (-not $page.Zoomed -or $page.Bottom -gt $bar.Top + 24 -or $page.Top -gt $screen.Bounds.Top) { throw 'the browser does not fill the screen above the bar' }
+    if ($wrong) { throw $wrong }
 
     if ($Inside -like 'away*') {
       [Win]::Press(0x11, 0x12, 0x08) # Ctrl+Alt+Backspace
@@ -254,7 +317,7 @@ if ($Inside) {
       $menu = $null
       Wait-For 'the menu of the bar' 20 {
         $script:menu = [Win]::Windows() | Where-Object {
-          $_.Process -eq $bar.Process -and $_.Title -eq '' -and $_.Class -notmatch 'tooltips' -and $_.Bottom -le $bar.Top + 2 -and $_.Right - $_.Left -lt $screen.Bounds.Width / 2
+          $_.Process -eq $bar.Process -and $_.Title -eq '' -and $_.Class -notmatch 'tooltips' -and $_.Bottom -le $bar.Top + 2 -and $_.Right - $_.Left -lt $screen[0] / 2
         } | Select-Object -First 1
         $null -ne $script:menu
       }
@@ -273,6 +336,7 @@ if ($Inside) {
 # From here on: the Windows desktop.
 $failed = $true
 $free = [Win]::FreeScreen()
+$size = [Win]::Size()
 $shell = (Get-Process -Id $PID).Path
 
 function On-Screen { [Win]::InputDesktop() }
@@ -362,6 +426,15 @@ try {
   $button = $null
   Wait-For 'the button of SwarmOS in the bar of Windows' 30 { $script:button = Bar-Button 'SwarmOS'; $null -ne $script:button }
   Picture 'away'
+  # The screen gets larger while SwarmOS is out of sight, as when a laptop is put on a desk with a screen. Both sides have to follow.
+  $larger = [Win]::Sizes() | Where-Object { $_[0] -gt $size[0] -and $_[1] -gt $size[1] } | Sort-Object { $_[0] * $_[1] } | Select-Object -First 1
+  if (-not $larger) { throw "This screen can't be larger than $($size -join 'x'), so a change of its size can't be tried" }
+  $room = $free -split ','
+  if (-not [Win]::SetSize($larger[0], $larger[1])) { throw "The screen did not take the size $($larger -join 'x')" }
+  $free = "$($room[0]),$($room[1]),$([int]$room[2] + $larger[0] - $size[0]),$([int]$room[3] + $larger[1] - $size[1])"
+  Wait-For "windows in Windows to get the room of the larger screen, $free" 30 { [Win]::FreeScreen() -eq $free }
+  Write-Host "The screen is $($larger -join 'x') now. Windows may fill $free."
+  Wait-For 'the button of SwarmOS in the bar of Windows on the larger screen' 30 { $script:button = Bar-Button 'SwarmOS'; $null -ne $script:button }
   Write-Host "The button of SwarmOS is at $button"
   [Win]::Click($button[0], $button[1])
   Wait-For 'SwarmOS to be back on the screen by its button' 20 { (On-Screen) -eq 'SwarmOS' }
@@ -405,6 +478,7 @@ try {
     [void][Win]::ShowDesktop('Default')
     try { Picture 'failed' } catch { Write-Host "No picture: $_" }
   }
+  if (([Win]::Size() -join 'x') -ne ($size -join 'x')) { [void][Win]::SetSize($size[0], $size[1]) }
   if ($Show) {
     $jpeg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
     $how = [System.Drawing.Imaging.EncoderParameters]::new(1)

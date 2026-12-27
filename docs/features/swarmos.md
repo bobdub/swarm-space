@@ -98,7 +98,9 @@ It is not code signed, so Windows warns about it like about Swarm Browser: **Mor
   bar has a button for it like for any open program: pressing it goes back there, and closing it leaves SwarmOS. Starting `SwarmOS.exe` again
   goes back there too.
 - Windows goes on underneath with everything that is open in it, and nothing of it is changed. The one thing they share is the room that a
-  maximized window gets, so each side is given its own whenever it comes on the screen (`Bar.Tick`).
+  maximized window gets, so each side is given its own whenever it comes on the screen (`Bar.Tick`). Windows' is worked out from the screen
+  as it is at that moment and from what Windows' bar takes, never from a size that was remembered. The bar asks Windows for the screens
+  itself (`Native.MainScreen`), because news of a change does not reliably reach a desktop that is out of sight.
 - How: a desktop of its own, as the lock screen has one (`CreateDesktop`). Windows' bar, start menu and settings are not there, and neither
   are its notifications: Wi-Fi, screens and the like stay Windows' business. A link that another program opens shows up in Windows, not here.
 - **Windows must always come back.** SwarmOS runs as two programs that watch each other: `Guard.cs` stays on the Windows desktop and
@@ -148,5 +150,6 @@ browser opened SWARM in its sandbox, that network and sound run, that an unsigne
 finds what the first one kept. It can't tell how real Wi-Fi, graphics or sound chips behave.
 
 `os/windows/test.ps1` runs on a Windows with Swarm Browser installed, such as GitHub's: it opens SwarmOS as a person would, looks at its
-desktop from a copy of itself that it starts there, goes to Windows for a moment and back, and leaves by the menu. Then it ends each of the
-two programs the hard way. Every time Windows must be back on the screen, with nothing of SwarmOS still running.
+desktop from a copy of itself that it starts there, goes to Windows for a moment and back, and leaves by the menu. While it is in Windows
+it makes the screen larger, which both sides have to follow. Then it ends each of the two programs the hard way. Every time Windows must be
+back on the screen, with nothing of SwarmOS still running and with the room for its windows that fits the screen as it is then.
