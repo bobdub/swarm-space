@@ -45,9 +45,11 @@ import { PUB_SITE_ID } from './villagePub';
 import { tendVillageTab } from '@/lib/world/tradingStand/villageTab';
 import { DIG_SITE_PREFIX, STATION_SITE_PREFIX, villagePlan } from './villageSchedule';
 import { getEarthPoseTime } from '@/lib/brain/earth';
+import { hash01 } from './npcIdentity';
 import { mortalityProbability } from './mortality';
 import { driveToResourceKind } from '@/lib/world/resourceTargeting';
-import { listResourceSites, tickRegrowth } from '@/lib/world/baseResources';
+import { listWorkSites, tickRegrowth } from '@/lib/world/baseResources';
+import { isWildTreeDown } from '@/lib/brain/nature/wildLand';
 import { digClay, gardenWork, stationWork, interact as wetInteract } from '@/lib/world/wetWork';
 import type { StationId } from './villageCraftYard';
 import {
@@ -313,7 +315,9 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
   // Wet work: once per WORK_PERIOD_S while standing on the block's spot.
   const kind = driveToResourceKind(picked);
   const slot = Math.floor(frame.seconds / WORK_PERIOD_S);
-  const working = plan.arrived && onSpot && _lastWorkSlot.get(npc.id) !== slot;
+  // Poor health (Game) misses some of its turns.
+  const fit = plan.health >= 1 || hash01(`${npc.name}:${slot}:fit`) < 0.4 + 0.6 * plan.health;
+  const working = plan.arrived && onSpot && fit && _lastWorkSlot.get(npc.id) !== slot;
   let qDelta = 0;
   if (working) {
     _lastWorkSlot.set(npc.id, slot);
@@ -330,10 +334,11 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
     } else if (picked === 'craft' && plan.siteId?.startsWith(STATION_SITE_PREFIX)) {
       contacted = stationWork(npc, plan.siteId.slice(STATION_SITE_PREFIX.length) as StationId).ok;
     } else if (kind && !atPub) {
-      const sites = listResourceSites();
+      const sites = listWorkSites();
       // Eating only needs food in hand; any site satisfies the signature.
       const site = sites.find((x) => x.id === plan.siteId) ?? (picked === 'eat' ? sites[0] : undefined);
-      if (site) contacted = wetInteract(npc, picked, site, owned).ok;
+      // A tree a player has felled gives nothing until it has grown back.
+      if (site && !(site.kind === 'wood' && isWildTreeDown(site.id))) contacted = wetInteract(npc, picked, site, owned).ok;
     }
     if (contacted) applyDriveOutcome(npc.id, picked);
     recordOutcome(npc.id, picked, contacted);

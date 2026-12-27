@@ -29,6 +29,14 @@
  * state. Some evenings it goes to the pub instead of the circle
  * (`villagePub.ts`).
  *
+ * That is the Light pick (Builder Panel → Options → Performance), and Base
+ * and Game change two things. Both send villagers to water and trees that are
+ * really there (`villageFeatures.ts`). Game also replaces the daily reset and
+ * the pub's rota with lives that carry on (`villageLife.ts`). Every pick is a
+ * pure function of the same inputs, so devices with the same pick agree;
+ * devices with different picks may show a villager in different places. What
+ * peers check against the ledger (`gatheredOn`) always reads the Light day.
+ *
  * Between activities a villager walks in the village's tangent plane at its
  * own speed, leaving when the activity starts, on a route that bends
  * round every home, the workshop and the bar (`villagePaths.ts`). It
@@ -44,9 +52,14 @@ import {
   quatRotate,
   type Vec3,
 } from '@/lib/brain/earth';
+import { getBuilderRenderMode, type BuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
 import { listResourceSites, type ResourceKind } from '@/lib/world/baseResources';
 import { hash01 } from './npcIdentity';
 import { arrivalPoseSeconds, isVillageBorn } from './villageArrival';
+import { LifeRoll, type LifeState } from './villageLife';
+import { featureStand, nearestFeatures } from './villageFeatures';
+import { seedFromString } from './personalitySeed';
+import { INITIAL_NPCS } from './seedCommunity';
 import { digSpot, gardenSpot, homePlot } from './villageHomeSlots';
 import { stationWorkSpot, workshopApproach, type StationId } from './villageCraftYard';
 import { HUT_BED_BACK_M, HUT_SETBACK_M } from './villageHomeShape';
@@ -99,6 +112,8 @@ const STROLL_STOP_H = NEED_STEP_H;
 const STROLL_GRID = 4;
 /** Strolls keep this far inside the fence (m). */
 const STROLL_INSET_M = 1.5;
+/** In Base and Game a villager works at one of this many real places nearest its home. */
+const FEATURES_NEAR = 4;
 
 export interface VillagerRef {
   /** Cross-device identity. */
@@ -124,6 +139,10 @@ export interface VillagePlan {
   block: number;
   /** Thirst, hunger and fatigue when this activity started (0 sated, 1 critical). */
   needs: NeedState;
+  /** Its place at the pub while `siteId` is the pub's, or null. */
+  pub: { role: PubRole; phase: number } | null;
+  /** 1 well, 0 worn out. Always 1 outside Game. */
+  health: number;
 }
 
 // ── Solar time over the village ────────────────────────────────────────
@@ -369,8 +388,10 @@ interface VillagerDay {
   segments: NeedSegment[];
 }
 
-/** What the villager does at the pub during this activity, or null when it stays in the village. */
+/** What the villager does at the pub on its rota during this activity, or null when it stays in the village. */
 function outing(name: string, seg: NeedSegment, day: number): PubRole | null {
+  // An evolving life says itself where it is (`seg.pub`).
+  if (seg.evolved) return null;
   // Once there it drinks and eats at the pub as well: only bed or closing time takes it home.
   if (seg.duty || seg.drive === 'rest' || seg.start < PUB_PHASES[0] || seg.start >= PUB_CLOSES_H) return null;
   return homeDoneAt(name, day, seg.start) ? pubRole(name, day) : null;
@@ -388,16 +409,23 @@ function stopAt(name: string, seg: NeedSegment, day: number, hour: number): { st
 }
 
 /** Where an activity leaves the villager: its spot, or the last stop of it. */
-function endSpot(name: string, day: VillagerDay, block: number): Spot {
+function endSpot(name: string, day: VillagerDay, block: number, mode: BuilderRenderMode): Spot {
   const seg = day.segments[block];
   const end = day.segments[block + 1]?.start ?? 24;
-  return spotFor(name, seg, day.day, block, stopAt(name, seg, day.day, end - NEED_STEP_H / 2).stop);
+  return spotFor(name, seg, day.day, block, stopAt(name, seg, day.day, end - NEED_STEP_H / 2).stop, mode);
 }
 
-function spotFor(name: string, seg: NeedSegment, day: number, block: number, stop: number): Spot {
-  const drive = seg.drive;
+/** Its place at the pub during a stop of an activity, or null when it is not there. */
+function pubPlace(name: string, seg: NeedSegment, day: number, stop: number): VillagePlan['pub'] {
+  if (seg.pub) return seg.pub;
   const role = outing(name, seg, day);
-  if (role && stop < PUB_PHASES.length - 1) return { ...pubSpot(role, stop), siteId: PUB_SITE_ID };
+  return role && stop < PUB_PHASES.length - 1 ? { role, phase: stop } : null;
+}
+
+function spotFor(name: string, seg: NeedSegment, day: number, block: number, stop: number, mode: BuilderRenderMode): Spot {
+  const drive = seg.drive;
+  const pub = pubPlace(name, seg, day, stop);
+  if (pub) return { ...pubSpot(pub.role, pub.phase), siteId: PUB_SITE_ID };
   if (drive === 'explore') return strollSpot(name, day, block, stop);
   let place: Place = placeFor(drive);
   if (drive === 'craft') {
@@ -427,6 +455,12 @@ function spotFor(name: string, seg: NeedSegment, day: number, block: number, sto
       siteId: null,
     };
   }
+  if (mode !== 'light' && (place === 'water' || place === 'wood')) {
+    // One of the few nearest its home, another each time.
+    const near = nearestFeatures(place, homeSpot(name), FEATURES_NEAR);
+    const feature = near[Math.floor(hash01(`${name}:${day}:${block}:site`) * near.length)];
+    if (feature) return { ...featureStand(feature, hash01(`${name}:${feature.id}:stand`)), siteId: feature.id };
+  }
   const sites = listResourceSites()
     .filter((s) => s.kind === place && fromVillageCentre(s.tx, s.tz) <= VILLAGE_RANGE_M);
   if (sites.length === 0) return { ...homeSpot(name), siteId: null };
@@ -438,8 +472,80 @@ function spotFor(name: string, seg: NeedSegment, day: number, block: number, sto
   };
 }
 
+let _founders: LifeRoll | null = null;
+const _born = new Map<string, LifeRoll>();
+/** Village-born lives kept ready: more than a village holds. */
+const BORN_KEPT = 64;
+
+/** First whole solar day after the villager's home was finished. */
+function settledFrom(name: string): number {
+  const steps = buildSteps(name);
+  return Math.ceil(steps[steps.length - 1].to / 24);
+}
+
+/** The evolving life a villager is part of: the founders share one, because they share the bar. */
+function lifeOf(villager: VillagerRef): { roll: LifeRoll; index: number } {
+  const index = INITIAL_NPCS.findIndex((n) => n.name === villager.name);
+  if (index >= 0) {
+    _founders ??= new LifeRoll(
+      INITIAL_NPCS.map((n) => ({ name: n.name, seed: seedFromString(n.baseString) })),
+      Math.max(...INITIAL_NPCS.map((n) => settledFrom(n.name))),
+      true,
+    );
+    return { roll: _founders, index };
+  }
+  let roll = _born.get(villager.name);
+  if (!roll) {
+    if (_born.size >= BORN_KEPT) _born.clear();
+    roll = new LifeRoll([villager], settledFrom(villager.name), false);
+    _born.set(villager.name, roll);
+  }
+  return { roll, index: 0 };
+}
+
+/** How a villager's evolving life stood when solar `day` began, or null before it had a home. */
+export function lifeAt(villager: VillagerRef, day: number): LifeState | null {
+  const { roll, index } = lifeOf(villager);
+  return day >= roll.from ? roll.day(day).states[index] : null;
+}
+
+/** The founder who offers to keep the bar on the evening of `day` in Game, or null before any could. */
+export function keeperOn(day: number): string | null {
+  const { roll } = lifeOf({ name: INITIAL_NPCS[0].name, seed: seedFromString(INITIAL_NPCS[0].baseString) });
+  return day >= roll.from ? INITIAL_NPCS[roll.day(day).keeper].name : null;
+}
+
+/**
+ * Where at the pub the villager's evening has it at epoch `seconds`, or null. On Light and Base that is
+ * its rota, whether or not it has a home yet.
+ */
+export function pubNow(villager: VillagerRef, seconds: number, mode: BuilderRenderMode = getBuilderRenderMode()): VillagePlan['pub'] {
+  const { day, hour } = villagerClock(villager.name, seconds);
+  if (mode === 'game') {
+    const today = villagerDay(villager, day, mode);
+    const seg = today[segmentAt(today, hour)];
+    if (seg.evolved) return seg.pub ?? null;
+  }
+  const role = pubRole(villager.name, day);
+  const phase = pubPhase(hour);
+  return role && phase < PUB_PHASES.length - 1 ? { role, phase } : null;
+}
+
+/** The founders together at one place of the evening in Game, by seat: 0 the counter, 1 the gaming table, 2 the arcade. */
+export function pubCompany(phase: number, seconds: number): string[] {
+  return INITIAL_NPCS
+    .map((n) => ({ name: n.name, pub: pubNow({ name: n.name, seed: seedFromString(n.baseString) }, seconds, 'game') }))
+    .flatMap(({ name, pub }) => (pub?.role.kind === 'party' && pub.phase === phase ? [{ name, seat: pub.role.seat }] : []))
+    .sort((a, b) => a.seat - b.seat)
+    .map((x) => x.name);
+}
+
 /** The villager's activities on solar `day`, each started by its most pressing need. */
-export function villagerDay(villager: VillagerRef, day: number): NeedSegment[] {
+export function villagerDay(villager: VillagerRef, day: number, mode: BuilderRenderMode = getBuilderRenderMode()): NeedSegment[] {
+  if (mode === 'game') {
+    const { roll, index } = lifeOf(villager);
+    if (day >= roll.from) return roll.day(day).segments[index];
+  }
   return dayNeeds(villager.name, villager.seed, day, dutiesOn(villager.name, day));
 }
 
@@ -462,9 +568,12 @@ function walk(from: Spot, to: Spot): PathPoint[] {
 /** What a villager can bring home from a day's work. Meat from a hunt is food; clay and dirt come up together. */
 export type GatheredKind = 'water' | 'wood' | 'fish' | 'meat' | 'stone' | 'fiber' | 'clay';
 
-/** What `villager` gathers on solar `day` before solar hour `until`, and for how many hours: what its routine shows it doing. */
+/**
+ * What `villager` gathers on solar `day` before solar hour `until`, and for how many hours. Always from the
+ * Light day, whatever this device shows: the village's stand sells by it, and every peer has to count alike.
+ */
 export function gatheredOn(villager: VillagerRef, day: number, until: number): Array<{ kind: GatheredKind; hours: number }> {
-  const segments = villagerDay(villager, day);
+  const segments = villagerDay(villager, day, 'light');
   return segments.flatMap((seg, block) => {
     const hours = Math.min(until, segments[block + 1]?.start ?? 24) - seg.start;
     const kind = hours > 0 ? gatheredBy(villager.name, seg, day, block) : null;
@@ -490,24 +599,26 @@ function gatheredBy(name: string, seg: NeedSegment, day: number, block: number):
  * Where `villager` is and what it is doing at epoch `seconds`, walking at
  * `speed` m/s between spots. Pure: same inputs, same answer, any device.
  */
-export function villagePlan(villager: VillagerRef, seconds: number, speed: number): VillagePlan {
+export function villagePlan(
+  villager: VillagerRef, seconds: number, speed: number, mode: BuilderRenderMode = getBuilderRenderMode(),
+): VillagePlan {
   const { name } = villager;
   const { day, hour } = villagerClock(name, seconds);
-  const today = villagerDay(villager, day);
+  const today = villagerDay(villager, day, mode);
   const block = segmentAt(today, hour);
   const seg = today[block];
   const drive = seg.drive;
   // A stroll and an evening out are strings of stops, each reached from the one before.
   const { stop, from: since } = stopAt(name, seg, day, hour);
-  const to = spotFor(name, seg, day, block, stop);
+  const to = spotFor(name, seg, day, block, stop, mode);
 
   // Where it was before: the activity before this one, yesterday's last at midnight.
   const prevDay = block === 0 ? day - 1 : day;
-  const before = block === 0 ? villagerDay(villager, prevDay) : today;
+  const before = block === 0 ? villagerDay(villager, prevDay, mode) : today;
   const prevBlock = block === 0 ? before.length - 1 : block - 1;
   const from = since > seg.start
-    ? spotFor(name, seg, day, block, stop - 1)
-    : endSpot(name, { day: prevDay, segments: before }, prevBlock);
+    ? spotFor(name, seg, day, block, stop - 1, mode)
+    : endSpot(name, { day: prevDay, segments: before }, prevBlock, mode);
 
   const sinceStart = ((hour - since) / 24) * GAME_DAY_SECONDS;
   const points = walk(from, to);
@@ -523,6 +634,8 @@ export function villagePlan(villager: VillagerRef, seconds: number, speed: numbe
     day,
     block,
     needs: seg.needs,
+    pub: pubPlace(name, seg, day, stop),
+    health: seg.health ?? 1,
   };
 }
 
@@ -530,4 +643,6 @@ export function villagePlan(villager: VillagerRef, seconds: number, speed: numbe
 export function _resetVillageScheduleForTest(): void {
   _noonSeconds = null;
   _buildSteps.clear();
+  _founders = null;
+  _born.clear();
 }

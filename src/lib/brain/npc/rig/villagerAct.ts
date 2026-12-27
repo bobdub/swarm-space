@@ -3,12 +3,13 @@
  * tools say: the act, the seat under it and what it turns to. Read-only.
  */
 import { getEarthPoseTime } from '@/lib/brain/earth';
+import { getBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
 import { driveToResourceKind } from '@/lib/world/resourceTargeting';
-import { listResourceSites, type ResourceSite } from '@/lib/world/baseResources';
+import { listWorkSites, type ResourceSite } from '@/lib/world/baseResources';
 import type { Npc, NpcDrive } from '../npcTypes';
 import { toolKindOf, type NpcToolKind } from '../npcTools';
-import { CRATE_LIFT, pubFacing, pubPhase, pubRole, pubSeat, pubSpot } from '../villagePub';
-import { villagerClock } from '../villageSchedule';
+import { CRATE_LIFT, pubFacing, pubSeat, pubSpot } from '../villagePub';
+import { pubNow } from '../villageSchedule';
 import { hutPlacement } from '../villageHomes';
 import { craftStations, workshopSite } from '../villageCraftYard';
 import { VILLAGE_CENTRE } from '../villageSite';
@@ -58,11 +59,10 @@ const MATERIALS: ReadonlySet<ResourceSite['kind']> = new Set(['stone', 'fiber'])
 /** What `npc` shows while standing still, with `held` (a tool kind) in its hand. */
 export function villagerAct(npc: Npc, held: NpcToolKind | null, seconds = getEarthPoseTime()): VillagerAct {
   if (npc.atPub) {
-    const { day, hour } = villagerClock(npc.name, seconds);
-    const role = pubRole(npc.name, day);
-    const phase = pubPhase(hour);
     // After closing it is on its way home, and on the stairs it has no place yet.
-    if (!role || phase > 2) return { act: 'stand', seat: 0, face: null };
+    const pub = pubNow(npc, seconds);
+    if (!pub) return { act: 'stand', seat: 0, face: null };
+    const { role, phase } = pub;
     if (near(npc, pubSpot(role, phase)) > 0.1) return { act: 'stand', seat: 0, face: null };
     const up = npc.up ?? 0;
     const seat = pubSeat(up);
@@ -92,14 +92,16 @@ export function villagerAct(npc: Npc, held: NpcToolKind | null, seconds = getEar
     case 'craft': {
       const bench = closest(npc, craftStations());
       if (bench) return { act: 'work', seat: 0, face: { tx: npc.tx + workshopSite().ux, tz: npc.tz + workshopSite().uz } };
-      const site = closest(npc, listResourceSites().filter((s) => MATERIALS.has(s.kind)));
+      const site = closest(npc, listWorkSites().filter((s) => MATERIALS.has(s.kind)));
       return { act: site?.kind === 'stone' && held === 'chop' ? 'chop' : 'pick', seat: 0, face: site };
     }
     case 'gather':
     case 'hunt':
     case 'fish':
     case 'drink': {
-      const face = closest(npc, listResourceSites().filter((s) => s.kind === kind));
+      const face = closest(npc, listWorkSites().filter((s) => s.kind === kind));
+      // Where the places are real, nobody works at one it hasn't reached.
+      if (!face && getBuilderRenderMode() !== 'light') return { act: 'stand', seat: 0, face: null };
       const act: Act = drive === 'drink' ? 'scoop'
         : drive === 'hunt' ? 'hunt'
           : drive === 'fish' ? (held === 'fish' ? 'fish' : 'scoop')

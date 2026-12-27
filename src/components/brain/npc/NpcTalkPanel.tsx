@@ -14,6 +14,9 @@ import { NO_LOOK } from '@/lib/brain/lookGuard';
 import { getNpc } from '@/lib/brain/npc/npcRegistry';
 import { acquaintanceWith } from '@/lib/brain/npc/talk/acquaintance';
 import { npcActivity } from '@/lib/brain/npc/talk/activity';
+import { lifeWords } from '@/lib/brain/npc/talk/lifeWords';
+import { tipsEarned } from '@/lib/pub/bartenderTip';
+import { formatSwarm } from '@/lib/blockchain/infinity/barTab';
 import { closeTalk, MAX_SAID, tell } from '@/lib/brain/npc/talk/conversation';
 import { TALK_HOLD_MS, useTalk, type TalkState } from '@/lib/brain/npc/talk/talkStore';
 
@@ -57,6 +60,27 @@ function Known({ label, value }: { label: string; value: number }) {
   );
 }
 
+/** SWARM the villager has earned in tips at the bar, 0 until the ledger has been read. */
+function useTips(name: string | undefined): number {
+  const [tips, setTips] = useState(0);
+  useEffect(() => {
+    if (!name) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const { getSwarmChain } = await import('@/lib/blockchain/chain');
+        const chain = getSwarmChain();
+        await chain.whenReady();
+        if (alive) setTips(tipsEarned(chain).get(name) ?? 0);
+      } catch (err) {
+        console.warn('[npc-talk] tips could not be read', err);
+      }
+    })();
+    return () => { alive = false; };
+  }, [name]);
+  return tips;
+}
+
 function Conversation({ npcId, talk, playerId }: { npcId: string; talk: TalkState; playerId: string }) {
   const [said, setSaid] = useState('');
   const [, again] = useReducer((n: number) => n + 1, 0);
@@ -73,9 +97,11 @@ function Conversation({ npcId, talk, playerId }: { npcId: string; talk: TalkStat
   useEffect(() => { end.current?.scrollIntoView?.({ block: 'nearest' }); }, [talk.lines, talk.mood]);
 
   const npc = getNpc(npcId);
+  const tips = useTips(npc?.name);
   if (!npc) return null;
   const { doing } = npcActivity(npc, getEarthPoseTime());
   const known = acquaintanceWith(npc);
+  const life = lifeWords(npc, getEarthPoseTime());
   const send = () => { if (tell(said, playerId)) setSaid(''); };
 
   return (
@@ -91,6 +117,8 @@ function Conversation({ npcId, talk, playerId }: { npcId: string; talk: TalkStat
         <div className="min-w-0">
           <div className="font-semibold">{npc.name}</div>
           <div className="truncate text-xs text-muted-foreground" data-testid="npc-doing">{doing[0].toUpperCase() + doing.slice(1)}</div>
+          {life && <div className="text-[11px] text-muted-foreground" data-testid="npc-life">{life}</div>}
+          {tips > 0 && <div className="text-[11px] text-muted-foreground">{formatSwarm(tips)} in tips, put in the village chest</div>}
         </div>
         <Button type="button" variant="ghost" size="icon" onClick={closeTalk} aria-label="Stop talking" className="h-7 w-7 shrink-0">
           <X className="h-4 w-4" />

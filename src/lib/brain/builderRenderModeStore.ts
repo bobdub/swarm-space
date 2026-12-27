@@ -9,6 +9,9 @@
  *    labels), shadows and background layers, and sends positions less often,
  *    so calls come first.
  *
+ * The villagers follow it too (`npc/villageSchedule.ts`): plain destinations on
+ * Light, real water and trees from Base up, evolving lives on Game.
+ *
  * Devices that had chosen the old "Stacked" get Game.
  */
 import { useSyncExternalStore } from 'react';

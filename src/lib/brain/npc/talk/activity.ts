@@ -6,9 +6,10 @@
 import type { Npc, NpcDrive } from '../npcTypes';
 import { DIG_SITE_PREFIX, STATION_SITE_PREFIX, villagePlan, type VillagePlan } from '../villageSchedule';
 import { npcWalkSpeed } from '../npcTickScheduler';
-import { PUB_SITE_ID, pubRole } from '../villagePub';
+import { PUB_SITE_ID } from '../villagePub';
 import type { StationId } from '../villageCraftYard';
-import { listResourceSites } from '@/lib/world/baseResources';
+import { getBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
+import { listWorkSites } from '@/lib/world/baseResources';
 
 export interface NpcActivity {
   /** Stable name of the work, the same on the way to it and at it. */
@@ -50,9 +51,9 @@ const TOOL = work('fetching a tool somebody dropped', 'to fetch a tool somebody 
 const BAR = work('minding the bar', 'to mind the bar', 'bar', 'drink', 'beer', 'people', 'story', 'stories');
 const EVENING = work('at the bar for the evening', 'to the bar', 'bar', 'drink', 'beer', 'game', 'games', 'music', 'friends');
 
-function workOf(name: string, plan: Pick<VillagePlan, 'drive' | 'siteId' | 'day'>): [string, Work] {
+function workOf(plan: Pick<VillagePlan, 'drive' | 'siteId' | 'pub'>): [string, Work] {
   const { drive, siteId } = plan;
-  if (siteId === PUB_SITE_ID) return pubRole(name, plan.day)?.kind === 'bartender' ? ['bar', BAR] : ['evening', EVENING];
+  if (siteId === PUB_SITE_ID) return plan.pub?.role.kind === 'bartender' ? ['bar', BAR] : ['evening', EVENING];
   if (drive === 'craft' && siteId) {
     if (siteId.startsWith(STATION_SITE_PREFIX)) {
       const id = siteId.slice(STATION_SITE_PREFIX.length) as StationId;
@@ -66,7 +67,7 @@ function workOf(name: string, plan: Pick<VillagePlan, 'drive' | 'siteId' | 'day'
 
 /** A crafter out for its raw stock: a boulder or a grass tuft, told apart by the site. */
 function craftSite(siteId: string): [string, Work] {
-  const kind = listResourceSites().find((s) => s.id === siteId)?.kind;
+  const kind = listWorkSites().find((s) => s.id === siteId)?.kind;
   return kind === 'stone' ? ['rock', ROCK] : kind === 'fiber' ? ['grass', GRASS] : ['craft', DRIVES.craft];
 }
 
@@ -75,6 +76,8 @@ export function npcActivity(npc: Npc, seconds: number): NpcActivity {
   const plan = villagePlan(npc, seconds, npcWalkSpeed(npc));
   // The one thing outside the routine: off to pick up a dropped tool.
   const detour = npc.currentDrive === 'gather' && plan.drive !== 'gather' && !npc.atPub && Math.hypot(plan.tx - npc.tx, plan.tz - npc.tz) > 1;
-  const [key, { at, to, topics }] = detour ? (['tool', TOOL] as [string, Work]) : workOf(npc.name, plan);
-  return { key, doing: plan.arrived && !detour ? at : to, topics };
+  const [key, { at, to, topics }] = detour ? (['tool', TOOL] as [string, Work]) : workOf(plan);
+  // Where the places are real, it is at work only once it stands there itself, not when the routine says so.
+  const there = getBuilderRenderMode() === 'light' || Math.hypot(plan.tx - npc.tx, plan.tz - npc.tz) <= 1;
+  return { key, doing: plan.arrived && there && !detour ? at : to, topics };
 }

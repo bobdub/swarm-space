@@ -3,7 +3,8 @@
  *
  * The SWARM goes into the Market Vault as a signed pool donation, exactly
  * like Support the Vault, but marked for the bar tab so it lands on the
- * patron's own drinking record and never on the Donor Leaderboard. Once paid,
+ * patron's own drinking record and never on the Donor Leaderboard. When a
+ * villager is serving, 2% of the price is their tip (`bartenderTip.ts`). Once paid,
  * the glass is poured: the floating pint and the chat line everyone sees.
  */
 
@@ -17,6 +18,7 @@ import {
   type BarDrink,
 } from '@/lib/blockchain/infinity/barTab';
 import { offlineSpendProblem } from '@/lib/world/playMode';
+import { payTip, servingBartender, shareOrder } from './bartenderTip';
 import { serveDrink, type DrinkEvent } from './drinks';
 
 let ordering = false;
@@ -34,7 +36,7 @@ export async function orderAtBar(params: {
   /** Who to show the glass beside: the local avatar's body id(s). */
   bodyIds: string[];
   fromName: string;
-}): Promise<{ drink: BarDrink; qty: number; cost: number }> {
+}): Promise<{ drink: BarDrink; qty: number; cost: number; tip: { to: string; amount: number } | null }> {
   if (ordering) throw new Error('The barkeep is still pouring your last order.');
   const drink = findDrink(params.drinkId);
   if (!drink) throw new Error("That's not on the menu.");
@@ -46,11 +48,29 @@ export async function orderAtBar(params: {
   const problem = barOrderProblem(user);
   if (problem || !user) throw new Error(problem ?? 'Sign in to order at the bar.');
   const cost = orderCost(drink, qty);
+  const bartender = servingBartender();
+  const { tip, vault } = shareOrder(cost, bartender);
+  let tipped: { to: string; amount: number } | null = null;
   ordering = true;
   try {
     // Same vault, same signed record as a donation; the bar tab marker keeps it off the board.
     const { donateToRewardPool } = await import('@/lib/blockchain/creditWrapping');
-    await donateToRewardPool(user.id, cost, barTabMeta(drink, qty));
+    if (bartender) {
+      // Both parts together have to be there before either is paid.
+      const { swarmSpendProblem } = await import('@/lib/blockchain/token');
+      const short = await swarmSpendProblem(user.id, cost, 'charged');
+      if (short) throw new Error(short);
+    }
+    await donateToRewardPool(user.id, vault, barTabMeta(drink, qty));
+    if (bartender && tip > 0) {
+      try {
+        await payTip(user.id, bartender, tip);
+        tipped = { to: bartender, amount: tip };
+      } catch (err) {
+        // The drink is paid for. A lost tip is no reason to say otherwise.
+        console.warn('[bar] the tip could not be paid', err);
+      }
+    }
   } finally {
     ordering = false;
   }
@@ -66,5 +86,5 @@ export async function orderAtBar(params: {
     ts: Date.now(),
   };
   serveDrink(evt);
-  return { drink, qty, cost };
+  return { drink, qty, cost: tipped ? cost : vault, tip: tipped };
 }

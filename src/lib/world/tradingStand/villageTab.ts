@@ -8,6 +8,10 @@
  * holds it once, and every peer checks it against `villageChest.ts`. Devices
  * wait a little, each its own time, so one usually finds it already written.
  *
+ * In Game the villagers go out when they feel like it (`villageLife.ts`), so an
+ * order there is for those at the counter, the table or the machines right now.
+ * While one of their own is serving they pay 2% less.
+ *
  * What was served is read back off the ledger, so a glass is only in a
  * villager's hand when the chest has paid for it, and everybody sees the same.
  */
@@ -15,7 +19,9 @@ import { useSyncExternalStore } from 'react';
 import { EARTH_EPOCH_MS, GAME_DAY_SECONDS } from '@/lib/brain/earth';
 import { hash01 } from '@/lib/brain/npc/npcIdentity';
 import { PARTY, partyOn } from '@/lib/brain/npc/villagePub';
-import { villageNoonSeconds } from '@/lib/brain/npc/villageSchedule';
+import { pubCompany, villageNoonSeconds } from '@/lib/brain/npc/villageSchedule';
+import { getBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
+import { BARTENDER_SHARE, servingBartender } from '@/lib/pub/bartenderTip';
 import { COIN_SWARM } from '@/lib/arcade/coins';
 import { DRINKS_MENU, findDrink, type BarDrink } from '@/lib/blockchain/infinity/barTab';
 import { CREDIT_TO_SWARM_RATIO, type SwarmTransaction } from '@/lib/blockchain/types';
@@ -73,20 +79,33 @@ export interface ChestOrder {
 
 const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
 
+/** Who an order is for, and what is taken off its price while one of the villagers serves. */
+export interface ChestCompany { most: number; off: number }
+const ROTA: ChestCompany = { most: PARTY, off: 0 };
+
+/** Where in the evening each order is served (`pubCompany`). */
+const SERVED_AT: Partial<Record<ChestPurpose, number>> = { bar: 0, drinks: 1, arcade: 2 };
+
+/** Who is there for `purpose` in Game, or null on the picks with a rota. */
+function companyFor(purpose: ChestPurpose, seconds: number): string[] | null {
+  const phase = SERVED_AT[purpose];
+  return phase === undefined || getBuilderRenderMode() !== 'game' ? null : pubCompany(phase, seconds);
+}
+
 /** What the villagers order with `held` SWARM in the chest, or null when it can't pay for any of it. */
-export function chestOrder(purpose: ChestPurpose, held: number, day: number): ChestOrder | null {
+export function chestOrder(purpose: ChestPurpose, held: number, day: number, { most: company, off }: ChestCompany = ROTA): ChestOrder | null {
   if (purpose === 'gift') return held > GIFT_ABOVE ? { cost: round6(held * GIFT_SHARE), qty: 1 } : null;
   const most = held * CHEST_SPEND_SHARE;
   if (purpose === 'arcade') {
-    const qty = Math.min(PLAYERS, Math.floor(most / COIN_SWARM + 1e-9));
-    return qty > 0 ? { cost: round6(qty * COIN_SWARM), qty } : null;
+    const qty = Math.min(PLAYERS, company, Math.floor(most / COIN_SWARM + 1e-9));
+    return qty > 0 ? { cost: round6(qty * COIN_SWARM * (1 - off)), qty } : null;
   }
   const glass = (d: BarDrink) => d.price * SMALL_GLASS;
   const within = DRINKS_MENU.filter((d) => glass(d) * PARTY <= held * ORDER_SHARE);
   // Something else every evening among what they can afford; else as much of the cheapest as they can.
   const drink = within[Math.floor(hash01(`village:${day}:${purpose}`) * within.length)] ?? DRINKS_MENU[0];
-  const qty = Math.min(PARTY, Math.floor(most / glass(drink) + 1e-9));
-  return qty > 0 ? { cost: round6(glass(drink) * qty), qty, drink } : null;
+  const qty = Math.min(PARTY, company, Math.floor(most / glass(drink) + 1e-9));
+  return qty > 0 ? { cost: round6(glass(drink) * qty * (1 - off)), qty, drink } : null;
 }
 
 // ── What the ledger says was served tonight ──────────────────────────────
@@ -118,10 +137,11 @@ export function drinkInHand(t: Tab, seat: number, phase: number): BarDrink | nul
   return served && seat < served.qty ? findDrink(served.drinkId ?? '') ?? null : null;
 }
 
-/** The line in the chat, in the villagers' names. */
-export function servedLine(purpose: ChestPurpose, served: Served, day: number): string {
-  const party = partyOn(day);
+/** The line in the chat, in the names of the `party`. */
+export function servedLine(purpose: ChestPurpose, served: Served, day: number, party: readonly string[] = partyOn(day)): string {
   const drink = findDrink(served.drinkId ?? '')?.name ?? 'something cold';
+  // Paid for by a device that saw others there than this one does.
+  if (party.length === 0 && purpose !== 'gift') return purpose === 'arcade' ? '🕹️ The villagers played in the arcade, on the village chest.' : `🍺 The villagers ordered ${drink}, on the village chest.`;
   if (purpose === 'bar') return `🍺 ${party.slice(0, served.qty).join(', ')} ordered ${drink} at the bar, on the village chest.`;
   // A different one of the four gets the round in every evening.
   if (purpose === 'drinks') return `🍻 ${party[Math.floor(hash01(`village:${day}:round`) * party.length)]} got the table a round of ${drink}, on the village chest.`;
@@ -165,15 +185,15 @@ function dropStale(chain: Chain, slot: number) {
 }
 
 /** Pay for one order from the chest: in SWARM, or in Credits when it has too little SWARM. */
-export async function payFromChest(chain: Chain, purpose: ChestPurpose, evening: Evening): Promise<SwarmTransaction | null> {
+export async function payFromChest(chain: Chain, purpose: ChestPurpose, evening: Evening, company: ChestCompany = ROTA): Promise<SwarmTransaction | null> {
   const id = chestSpendId(purpose, evening.slot);
   if (chain.hasTransaction(id)) return null;
   // Half of what the mined ledger holds, less what this device knows is on its way out.
   const swarm = Math.min(chain.getConfirmedBalance(VILLAGE_CHEST_ADDRESS), chain.getBalance(VILLAGE_CHEST_ADDRESS));
   const credits = Math.min(confirmedStandTotals(chain, VILLAGE_CHEST_ADDRESS).credits, localStandTotals(chain, VILLAGE_CHEST_ADDRESS).credits);
-  let order = chestOrder(purpose, swarm, evening.day);
+  let order = chestOrder(purpose, swarm, evening.day, company);
   const inCredits = !order;
-  order ??= chestOrder(purpose, credits / CREDIT_TO_SWARM_RATIO, evening.day);
+  order ??= chestOrder(purpose, credits / CREDIT_TO_SWARM_RATIO, evening.day, company);
   if (!order) return null;
   const amount = inCredits ? Math.floor(order.cost * CREDIT_TO_SWARM_RATIO) : order.cost;
   if (!(amount > 0)) return null;
@@ -215,8 +235,11 @@ export async function tendVillageTab(seconds: number): Promise<void> {
     for (const purpose of PURPOSES) {
       const late = ((evening.hour - DUE[purpose]) / 24) * GAME_DAY_SECONDS;
       if (late < 0) continue;
+      const company = companyFor(purpose, seconds);
       let entry = findEntry(chain, chestSpendId(purpose, evening.slot), nowMs - GAME_DAY_SECONDS * 1000);
-      if (!entry && evening.hour < LAST_ORDERS_H && await mayPay(purpose, evening, late)) entry = await payFromChest(chain, purpose, evening) ?? undefined;
+      if (!entry && evening.hour < LAST_ORDERS_H && company?.length !== 0 && await mayPay(purpose, evening, late)) {
+        entry = await payFromChest(chain, purpose, evening, company ? { most: company.length, off: servingBartender(seconds) ? BARTENDER_SHARE : 0 } : ROTA) ?? undefined;
+      }
       const shown = tab[purpose];
       const served = entry && servedBy(entry);
       // Two devices can order at once: the version a block carries is the one everybody sees.
@@ -227,7 +250,7 @@ export async function tendVillageTab(seconds: number): Promise<void> {
       // Someone who comes by later sees the glasses, not old news.
       if (nowMs - served.atMs < 120_000 && typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('pub:chat-line', {
-          detail: { id: entry.id, author: 'The Bar', text: servedLine(purpose, served, evening.day), ts: served.atMs },
+          detail: { id: entry.id, author: 'The Bar', text: servedLine(purpose, served, evening.day, company ?? undefined), ts: served.atMs },
         }));
       }
     }

@@ -25,6 +25,7 @@ import {
   type BarTab,
 } from '@/lib/blockchain/infinity/barTab';
 import { barOrderProblem, orderAtBar } from '@/lib/pub/barOrders';
+import { servingBartender } from '@/lib/pub/bartenderTip';
 import { getLocalMeshPeerId } from '@/lib/streaming/webrtcSignalingBridge.standalone';
 import { useOnlinePlay } from '@/lib/world/useOnlinePlay';
 import { NO_LOOK } from '@/lib/brain/lookGuard';
@@ -76,6 +77,16 @@ function useBarTab(): { tab: BarTab; names: Record<string, string>; ready: boole
   return state;
 }
 
+/** The villager behind the counter (Game), followed as they come and go. */
+function useBartender(): string | null {
+  const [name, setName] = useState(servingBartender);
+  useEffect(() => {
+    const timer = window.setInterval(() => setName(servingBartender()), 2000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return name;
+}
+
 function ago(iso: string): string {
   const ms = Date.now() - Date.parse(iso);
   if (!Number.isFinite(ms) || ms < 60_000) return 'just now';
@@ -99,6 +110,7 @@ export function BarMenuPanel({
   // Re-render when the mesh comes or goes: ordering is online play only.
   useOnlinePlay();
   const problem = barOrderProblem(user);
+  const bartender = useBartender();
   const ghost = useIsGhost();
   const { tab, names, ready } = useBarTab();
   const [qty, setQty] = useState<Record<string, number>>({});
@@ -120,8 +132,8 @@ export function BarMenuPanel({
     try {
       let mesh = '';
       try { mesh = getLocalMeshPeerId() ?? ''; } catch { /* not on the mesh yet */ }
-      const { drink, cost } = await orderAtBar({ drinkId, qty: n, bodyIds: [selfId, mesh], fromName: username });
-      toast.success(`${drink.emoji} ${n > 1 ? `${n} × ` : ''}${drink.name} poured. ${formatSwarm(cost)} on your tab, paid into the vault.`);
+      const { drink, cost, tip } = await orderAtBar({ drinkId, qty: n, bodyIds: [selfId, mesh], fromName: username });
+      toast.success(`${drink.emoji} ${n > 1 ? `${n} × ` : ''}${drink.name} poured. ${tip ? `${formatSwarm(cost)} paid, ${formatSwarm(tip.amount)} of it a tip for ${tip.to}.` : `${formatSwarm(cost)} on your tab, paid into the vault.`}`);
       setQty((q) => ({ ...q, [drinkId]: 1 }));
       void refreshBalance();
     } catch (err) {
@@ -148,6 +160,7 @@ export function BarMenuPanel({
           <p className="text-[11px] text-muted-foreground">
             Every drink is paid into the Market Vault and kept on the bar tab, not the Donor Leaderboard.
           </p>
+          {bartender && <p className="text-[11px] text-amber-200/80">{bartender} is serving. 2% of what you pay is their tip.</p>}
         </div>
         <button
           type="button"

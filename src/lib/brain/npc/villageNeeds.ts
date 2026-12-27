@@ -25,10 +25,12 @@
  * read the live field engine: that field differs on every device, and
  * villagers must stand on the same spot for everyone. The day starts
  * from a fixed sleeping state at the villager's midnight, so any day can
- * be worked out without the days before it.
+ * be worked out without the days before it. The Game pick carries the state
+ * on from day to day instead (`villageLife.ts`), with these same rates.
  */
 import { hash01 } from './npcIdentity';
 import type { NpcDrive, PersonalitySeed } from './npcTypes';
+import type { PubRole } from './villagePub';
 
 /** Solar hours per step. */
 export const NEED_STEP_H = 0.25;
@@ -65,6 +67,12 @@ export interface NeedSegment {
   duty: boolean;
   /** Needs when the activity started. */
   needs: NeedState;
+  /** From an evolving life (`villageLife.ts`): `pub` alone then says whether it is at the pub. */
+  evolved?: true;
+  /** Its place at the pub, for an evolving life. */
+  pub?: { role: PubRole; phase: number };
+  /** Health when the activity started, for an evolving life. */
+  health?: number;
 }
 
 /** A stretch of the day (solar hours) owed to the villager's own unfinished home. */
@@ -105,9 +113,9 @@ const WORK_MAX_STEPS = Math.round(3 / NEED_STEP_H);
 const gardenMaxSteps = (name: string, day: number) =>
   Math.round((1 + hash01(`${name}:${day}:gardening`)) / NEED_STEP_H);
 
-const FOOD_WORK: ReadonlySet<NpcDrive> = new Set(['hunt', 'fish']);
+export const FOOD_WORK: ReadonlySet<NpcDrive> = new Set(['hunt', 'fish']);
 /** Daytime pursuits: work, and strolling, which tires a villager as much. */
-const WORK: ReadonlySet<NpcDrive> = new Set(['gather', 'hunt', 'fish', 'craft', 'grow', 'build', 'explore']);
+export const WORK: ReadonlySet<NpcDrive> = new Set(['gather', 'hunt', 'fish', 'craft', 'grow', 'build', 'explore']);
 
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const pos = (n: number) => Math.max(0, n);
@@ -145,7 +153,7 @@ export function wakeHour(name: string): number {
 const isTwilight = (hour: number) => hour >= EVENING_CRAFT_H && hour < BEDTIME_H;
 
 /** One step of the needs under `drive`; `settled` is false on the step spent walking there. */
-function stepNeeds(u: NeedState, drive: NpcDrive, settled: boolean, m: number): NeedState {
+export function stepNeeds(u: NeedState, drive: NpcDrive, settled: boolean, m: number): NeedState {
   const dt = NEED_STEP_H;
   const working = WORK.has(drive);
   const asleep = drive === 'rest';

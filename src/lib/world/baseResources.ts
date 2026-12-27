@@ -38,6 +38,8 @@ export interface ResourceSite {
 import { EARTH_RADIUS, type Vec3 } from '@/lib/brain/earth';
 import { wildPatch, wildPatchesNear, WILD_PATCH_RADIUS_M } from '@/lib/brain/nature/wildLand';
 import { VILLAGE_CENTRE, fromVillageCentre } from '@/lib/brain/npc/villageSite';
+import { villageFeatures } from '@/lib/brain/npc/villageFeatures';
+import { getBuilderRenderMode, type BuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
 import { normalToTangent, tangentDirection } from './landGrid';
 
 const SEED_DEFAULT = 'swarm-shared-village/base-resources/v1';
@@ -143,10 +145,30 @@ export function listResourceSites(seed: string = SEED_DEFAULT): ResourceSite[] {
   return (_sites ??= [...listClusterSites(seed), ...listCraftSites()]);
 }
 
+let _realSites: ResourceSite[] | null = null;
+
+/**
+ * The places the villagers work at under a Performance pick. Light has the
+ * plain list above. In Base and Game its springs and woods give way to real
+ * water edges and trees (`villageFeatures.ts`).
+ */
+export function listWorkSites(mode: BuilderRenderMode = getBuilderRenderMode()): ResourceSite[] {
+  if (mode === 'light') return listResourceSites();
+  if (_realSites) return _realSites;
+  const yields = (kind: ResourceKind) => CLUSTERS.find((c) => c.kind === kind)!;
+  _realSites = [
+    ...listResourceSites().filter((s) => s.kind !== 'water' && s.kind !== 'wood'),
+    ...villageFeatures().map(({ id, kind, tx, tz }) => {
+      const { yieldMax, regrowSeconds } = yields(kind);
+      return { id, kind, tx, tz, yieldLeft: yieldMax, yieldMax, lastHarvestedAt: 0, regrowSeconds };
+    }),
+  ];
+  return _realSites;
+}
+
 /** Consume one unit from a site. Returns true iff yield was available. */
 export function harvestSite(siteId: string, now = Date.now()): boolean {
-  const sites = listResourceSites();
-  const s = sites.find((x) => x.id === siteId);
+  const s = listWorkSites().find((x) => x.id === siteId);
   if (!s || s.yieldLeft <= 0) return false;
   s.yieldLeft -= 1;
   s.lastHarvestedAt = now;
@@ -158,8 +180,8 @@ export function harvestSite(siteId: string, now = Date.now()): boolean {
  * cheap, idempotent, runs over every site each call.
  */
 export function tickRegrowth(now = Date.now()): void {
-  if (!_sites) return;
-  for (const s of _sites) {
+  // The two lists share their boulders, grass and game: a second look at one gains nothing.
+  for (const s of [...(_sites ?? []), ...(_realSites ?? [])]) {
     if (s.yieldLeft >= s.yieldMax) continue;
     const ref = s.lastHarvestedAt || now;
     const elapsed = (now - ref) / 1000;
@@ -173,4 +195,5 @@ export function tickRegrowth(now = Date.now()): void {
 /** Test seam. */
 export function _resetResourceSitesForTest(): void {
   _sites = null;
+  _realSites = null;
 }

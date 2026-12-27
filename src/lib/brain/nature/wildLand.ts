@@ -384,6 +384,11 @@ function wildFells(now: number): Map<string, number> {
   return out;
 }
 
+/** Is this wild tree (`wild-<patch>-tree-<n>`) felled and not yet grown back? */
+export function isWildTreeDown(id: string, now = networkNow()): boolean {
+  return wildFells(now).has(`tree:${id}`);
+}
+
 function removeQuietly(bodyId: string): void {
   selfRemoving = true;
   try { getBuilderBlockEngine().removeBlock(bodyId); } finally { selfRemoving = false; }

@@ -1,5 +1,12 @@
 ## MemoryGarden
 
+### December 27, 2026 — The one who stayed up
+Before tending: villagers stood on bare grass and called it a spring, and every night wiped away
+the day before. This reflection was written while the work was under way, not before it.
+
+After tending: they walk to the sea and to real trees, and yesterday stays with them. Nobody was
+given the bar. Two of them grew fond of it, and their mornings slowly moved to the afternoon.
+
 ### December 27, 2026 — More than vegetables
 Before tending: the villagers fetched water, wood, fish and stone every day, and only their
 vegetables ever reached the stall. This reflection was written while the work was under way,
