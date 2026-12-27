@@ -69,7 +69,8 @@ export class ShipAnchor {
     // The same drop: put together what each of us knows of it.
     else if (said.d === mine.d && said.s === mine.s) {
       const p = names([...mine.p, ...said.p]);
-      if (p.length !== mine.p.length || (said.u && !mine.u)) this.known = { ...mine, p, ...(mine.u || said.u ? { u: 1 as const } : {}) };
+      // Two full lists can be the same length and name different people.
+      if (p.length !== mine.p.length || p.some((id, i) => id !== mine.p[i]) || (said.u && !mine.u)) this.known = { ...mine, p, ...(mine.u || said.u ? { u: 1 as const } : {}) };
     }
   }
 }

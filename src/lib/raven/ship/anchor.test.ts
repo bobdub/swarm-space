@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BODY_SHELL_RADIUS, EARTH_RADIUS, FOOT_CUSHION, earthLocalToWorld, getEarthPose, setEarthPoseTime, type Vec3 } from '@/lib/brain/earth';
 import { BODY_LIFT_M, registerFooting } from '@/lib/brain/footing';
 import type { Body } from '@/lib/brain/uqrcPhysics';
-import { CREWLESS_S, STORE_KEY, ShipAnchor, decodeAnchor, lastOnline, stampOnline } from './anchor';
+import { ANCHOR_NAMES_MAX, CREWLESS_S, STORE_KEY, ShipAnchor, decodeAnchor, lastOnline, stampOnline } from './anchor';
 import { getRavenBerth, shipToEarth } from './berth';
 import { RavenFlight } from './flight';
 import { ropeFooting, shipFooting } from './shipDeck';
@@ -279,6 +279,16 @@ describe('the record', () => {
       expect(a.wire(5)).toEqual({ s: 5, d: 10, p: ['a', 'b', 'c'], u: 1 });
       expect(a.down(5)).toBeNull();
     }
+  });
+
+  it('settles two full lists that name different people', () => {
+    const list = (from: number) => Array.from({ length: ANCHOR_NAMES_MAX }, (_, i) => `p${String(from + i).padStart(2, '0')}`);
+    const [a, b] = [new ShipAnchor(), new ShipAnchor()];
+    a.hear({ s: 5, d: 10, p: list(0) }, 20);
+    b.hear({ s: 5, d: 10, p: list(3) }, 20);
+    a.hear(b.wire(5), 20);
+    b.hear(a.wire(5), 20);
+    expect(b.wire(5)).toEqual(a.wire(5));
   });
 
   it('believes nothing impossible, and belongs to one voyage', () => {
