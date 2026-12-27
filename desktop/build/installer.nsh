@@ -58,6 +58,19 @@
   ${EndIf}
 !macroend
 
+; swarm:// links must not lead to an app that is gone. An update keeps them, and so
+; does the portable app when it was the last to ask for them (src/links.cjs).
+!macro customUnInstall
+  ${ifNot} ${isUpdated}
+    ReadRegStr $R0 HKCU "Software\Classes\swarm\shell\open\command" ""
+    StrLen $R1 '"$INSTDIR\'
+    StrCpy $R2 $R0 $R1
+    ${If} $R2 == '"$INSTDIR\'
+      DeleteRegKey HKCU "Software\Classes\swarm"
+    ${EndIf}
+  ${endIf}
+!macroend
+
 ; Nothing is left to ask, so there is no last page.
 !macro customFinishPage
   AutoCloseWindow true

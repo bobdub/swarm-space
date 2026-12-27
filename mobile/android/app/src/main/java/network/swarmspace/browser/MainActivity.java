@@ -140,7 +140,7 @@ public class MainActivity extends BridgeActivity {
     private static String pathFrom(Intent intent) {
         if (intent == null) return null;
         if (Intent.ACTION_SEND.equals(intent.getAction())) return Address.pathIn(intent.getCharSequenceExtra(Intent.EXTRA_TEXT));
-        return Address.pathOf(intent.getData());
+        return Address.linkPath(intent.getData());
     }
 
     @Override

@@ -21,6 +21,12 @@ extraResources:
       - '**/*'
       - '!downloads/**'
 
+# swarm:// links open in this app. Windows ignores this: there the app says so itself (src/links.cjs).
+protocols:
+  - name: Swarm link
+    schemes:
+      - swarm
+
 # Never publish from here: .github/workflows/desktop.yml makes the release.
 publish: null
 

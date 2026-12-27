@@ -60,9 +60,9 @@ import { publicOrigin } from "@/lib/routing/publicOrigin";
 // Reads the ledger, so it is fetched only when a post needs it.
 const AnnouncementEmbed = lazy(() => import("@/components/announcements/AnnouncementEmbed"));
 
-const URL_REGEX = /(https?:\/\/[^\s]+|www\.[^\s]+)/gi;
+const URL_REGEX = /(https?:\/\/[^\s]+|www\.[^\s]+|swarm:\/\/home[/?#][^\s]*)/gi;
 
-const normalizeUrl = (rawUrl: string): string => (rawUrl.startsWith("http") ? rawUrl : `https://${rawUrl}`);
+const normalizeUrl = (rawUrl: string): string => (/^(http|swarm:)/i.test(rawUrl) ? rawUrl : `https://${rawUrl}`);
 
 const MENTION_REGEX = /@(\w+)/g;
 

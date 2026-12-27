@@ -68,7 +68,8 @@ async function main() {
     return { on() {}, unref() {} }
   }
   if (process.env.PICTURE) fs.writeFileSync(process.env.PICTURE, (await swarm.window.webContents.capturePage()).toPNG())
-  await press()
+  // The window may be gone before it can answer. The result line says whether the app restarted.
+  await press().catch(() => {})
 }
 
 app.whenReady().then(main).catch((error) => {

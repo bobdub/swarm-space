@@ -19,6 +19,7 @@ import {
   onActiveCellChange,
   onCellsChange,
 } from '@/lib/p2p/userCell';
+import { InviteLinkMenu } from '@/components/routing/InviteLinkChoice';
 import { canNativeShare, cellInviteUrlVia, copyCellInvite, shareCellInvite } from '@/lib/p2p/cellShare';
 import { getCurrentUser } from '@/lib/auth';
 import type { PeerConnectionDetail } from '@/lib/p2p/manager';
@@ -76,17 +77,15 @@ function PublicCellCard({ cell, activeCellId, onJoin, joining }: {
           {joining ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <LogIn className="h-3.5 w-3.5" />}
           {isActive ? 'Joined' : known || mine ? 'Enter cell' : 'Join cell'}
         </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="gap-1.5"
-          onClick={() => void (canNativeShare() ? shareCellInvite(invite, cell.name) : copyCellInvite(invite))}
-          aria-label={`Invite link for ${cell.name}`}
+        <InviteLinkMenu
+          url={invite}
+          onPick={(link) => void (canNativeShare() && link === invite ? shareCellInvite(link, cell.name) : copyCellInvite(link))}
         >
-          {canNativeShare() ? <Share2 className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
-          Invite link
-        </Button>
+          <Button type="button" size="sm" variant="outline" className="gap-1.5" aria-label={`Invite link for ${cell.name}`}>
+            {canNativeShare() ? <Share2 className="h-3.5 w-3.5" /> : <Link2 className="h-3.5 w-3.5" />}
+            Invite link
+          </Button>
+        </InviteLinkMenu>
       </div>
     </Card>
   );

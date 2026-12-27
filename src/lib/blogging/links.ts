@@ -4,7 +4,7 @@
  * blog page can show a player or a link card instead of a dead string.
  */
 
-const URL_SOURCE = String.raw`(?:https?:\/\/|www\.)[^\s<>"]+`;
+const URL_SOURCE = String.raw`(?:https?:\/\/|www\.|swarm:\/\/home(?=[/?#]))[^\s<>"]+`;
 
 /** Punctuation that usually ends a sentence rather than the link. */
 const TRAILING_PUNCTUATION = /[.,;:!?'")\]}]+$/;
@@ -14,7 +14,7 @@ export type LinkPiece =
   | { kind: "url"; text: string; href: string };
 
 export const normalizeUrl = (rawUrl: string): string =>
-  /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+  /^(?:https?|swarm):\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
 
 /** Break a string into plain text and URL pieces, in order. */
 export function splitLinks(text: string): LinkPiece[] {

@@ -1,5 +1,12 @@
 ## MemoryGarden
 
+### December 27, 2026 — An invitation in our own hand
+Before tending: every invitation sent from the garden's own house carried somebody else's address
+on the envelope. This reflection was written while the work was under way, not before it.
+
+After tending: whoever writes one chooses the envelope: ours, for friends who have a house here,
+or the old one, which every postman knows.
+
 ### December 27, 2026 — Where the vegetables went
 Before tending: the caretaker asked where all the picked vegetables were, and there was nothing to
 point at; they had become a number nobody could see. This reflection was written while the work

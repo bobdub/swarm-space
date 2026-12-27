@@ -11,6 +11,7 @@ const { SiteSandbox } = require('./siteSandbox.cjs')
 const { connectWeb, isWebPage } = require('./webTabs.cjs')
 const { getAppUpdate } = require('./appUpdate.cjs')
 const { startNearby } = require('./nearby/index.cjs')
+const { linkPath, pathIn, withLink, registerLinks } = require('./links.cjs')
 const { installScreenPicker } = require('./screenPicker/index.cjs')
 
 const HOME = `${APP_ORIGIN}/`
@@ -100,8 +101,8 @@ function stayUpToDate(connection) {
   }, LOOK_MS)
 }
 
-/** Called by start.cjs once the app is ready and its address is settled. */
-async function start() {
+/** Called by start.cjs once the app is ready and its address is settled. `links` holds what other programs asked for before that. */
+async function start({ links }) {
   const ses = session.defaultSession
   const connection = new Connection(ses, {
     bundledDir: app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '../../dist'),
@@ -124,10 +125,16 @@ async function start() {
   await startNearby(app, { isAppUrl })
 
   app.on('second-instance', (_event, argv) => {
-    const window = showAnyWindow()
+    const window = showAnyWindow(pathIn(argv))
     if (window && argv.includes(JUST_INSTALLED)) comeOut(window)
   })
-  const { window } = openWindow({ saved: getLibrary().savedTabs() })
+  // A Mac hands links over this way.
+  app.on('open-url', (event, link) => {
+    event.preventDefault()
+    showAnyWindow(linkPath(link))
+  })
+  const { window } = openWindow({ saved: withLink(getLibrary().savedTabs(), pathIn([...process.argv, ...links])) })
+  registerLinks(app)
   if (process.argv.includes(JUST_INSTALLED)) comeOut(window)
   stayUpToDate(connection)
 }

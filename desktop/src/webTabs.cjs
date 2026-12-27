@@ -2,6 +2,7 @@
 
 const { WebContentsView, app, session, shell } = require('electron')
 const { APP_ORIGIN, isSystemLink, isWeb, opensHere, toAppUrl } = require('./address.cjs')
+const { linkPath } = require('./links.cjs')
 
 /** Kept on disk, so websites stay signed in, and apart from the session that holds the account. */
 const PARTITION = 'persist:web'
@@ -132,8 +133,8 @@ class WebTabs {
     })
 
     const elsewhere = (url) => {
-      const own = toAppUrl(url)
-      if (own) return () => swarm.openTab(own.slice(APP_ORIGIN.length))
+      const own = toAppUrl(url)?.slice(APP_ORIGIN.length) ?? linkPath(url)
+      if (own) return () => swarm.openTab(own)
       if (!opensHere(url) && isSystemLink(url)) return () => { shell.openExternal(url).catch(() => {}) }
       return null
     }
