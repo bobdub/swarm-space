@@ -41,6 +41,8 @@ import { batchScaffoldInjects } from '@/lib/uqrc/scaffoldBus';
 import { startBeatLoop, type BeatLoop } from '@/lib/time/sharedBeat';
 import { scheduleNpcRosterSave, flushNpcRosterSave } from './npcPersistence';
 import { type Npc, type NpcDrive } from './npcTypes';
+import { PUB_SITE_ID } from './villagePub';
+import { tendVillageTab } from '@/lib/world/tradingStand/villageTab';
 import { DIG_SITE_PREFIX, STATION_SITE_PREFIX, villagePlan } from './villageSchedule';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import { mortalityProbability } from './mortality';
@@ -266,10 +268,11 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
   const plan = villagePlan(npc, frame.seconds, speed);
 
   // A dropped tool anywhere on the island that this NPC has no kind of yet: go and get it,
-  // except during its scheduled drink, meal or sleep, which every peer
+  // except during its scheduled drink, meal, sleep or evening out, which every peer
   // agrees on (deficits are per device, so they can't gate this). Picking it up
   // counts as gathering.
-  const busy = UNINTERRUPTED_DRIVES.has(plan.drive);
+  const atPub = plan.siteId === PUB_SITE_ID;
+  const busy = atPub || UNINTERRUPTED_DRIVES.has(plan.drive);
   if (busy) releaseFetch(npc.id);
   const fetched = busy ? null : fetchTool(npc, owned, dtSeconds);
   if (fetched) {
@@ -279,6 +282,8 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
       currentDrive: 'gather',
       tx: fetched.tx,
       tz: fetched.tz,
+      up: 0,
+      atPub: false,
       indoors: false,
     };
     updateNpc(moved);
@@ -312,7 +317,8 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
   let qDelta = 0;
   if (working) {
     _lastWorkSlot.set(npc.id, slot);
-    let contacted = !kind;
+    // A drink or a meal at the pub needs no spring and no game.
+    let contacted = !kind || atPub;
     if (picked === 'build') {
       spendBuildMaterial(npc, frame.seconds);
       contacted = true;
@@ -323,7 +329,7 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
       contacted = digClay(npc, owned).ok;
     } else if (picked === 'craft' && plan.siteId?.startsWith(STATION_SITE_PREFIX)) {
       contacted = stationWork(npc, plan.siteId.slice(STATION_SITE_PREFIX.length) as StationId).ok;
-    } else if (kind) {
+    } else if (kind && !atPub) {
       const sites = listResourceSites();
       // Eating only needs food in hand; any site satisfies the signature.
       const site = sites.find((x) => x.id === plan.siteId) ?? (picked === 'eat' ? sites[0] : undefined);
@@ -335,7 +341,7 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
   }
 
   // Inside: asleep or at a meal in the finished home (the hearth is lit).
-  const indoors = (picked === 'rest' || picked === 'eat') && plan.arrived && onSpot && homeFinished(npc.name, frame.seconds);
+  const indoors = (picked === 'rest' || picked === 'eat') && !atPub && plan.arrived && onSpot && homeFinished(npc.name, frame.seconds);
 
   // Aging in brain-years — no clamp; mortality is a smooth logistic.
   const aged: Npc = {
@@ -344,6 +350,8 @@ function tickOne(npc: Npc, dtSeconds: number, frame: TickFrame): void {
     currentDrive: picked,
     tx: nextTx,
     tz: nextTz,
+    up: plan.up,
+    atPub,
     indoors,
   };
   updateNpc(aged);
@@ -429,6 +437,7 @@ function tickAll(_beat: number, elapsedBeats: number): void {
       syncCraftYard(roster[0].anchorPeerId);
       syncVillageStand(roster[0].anchorPeerId);
       syncVillageHomes(listNpcs(), frame.seconds);
+      void tendVillageTab(frame.seconds);
     } catch (err) {
       console.warn('[npcTick] home sync failed', err);
     }

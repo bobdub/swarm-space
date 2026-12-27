@@ -116,6 +116,10 @@ export interface Npc {
   tx: number;
   /** Tangent-plane position of the NPC root relative to the anchor, metres. */
   tz: number;
+  /** Height over the ground (m): on a stool, the stairs or the pub's upper floor. 0 when left out. */
+  up?: number;
+  /** Out at the pub (`villagePub.ts`). Set by the heartbeat from the shared routine. */
+  atPub?: boolean;
   /** Body slots — placed via BuilderBlockEngine. */
   body: NpcBodySlot[];
   /** Skill memory snapshot (sparse). */

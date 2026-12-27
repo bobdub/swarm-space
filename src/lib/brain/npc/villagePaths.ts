@@ -18,7 +18,8 @@ import { HUT_R } from './villageHomeShape';
 import { WORKSHOP_CLEAR_M, workshopSite } from './villageCraftYard';
 import { VILLAGE_STAND_CLEAR_M, VILLAGE_STAND_SITE } from './villageStandSite';
 
-export interface PathPoint { tx: number; tz: number }
+/** `up` is the height over the ground there (m), 0 when left out. */
+export interface PathPoint { tx: number; tz: number; up?: number }
 export interface PathObstacle { x: number; z: number; r: number }
 
 /** A villager's own half-width (m), kept between it and a wall. */
@@ -154,7 +155,7 @@ export function stepToward(from: PathPoint, to: PathPoint, step: number): PathPo
 }
 
 /** Where a walker is after `metres` along `from` → `points`, and the whole length. */
-export function alongPath(from: PathPoint, points: readonly PathPoint[], metres: number): { tx: number; tz: number; length: number } {
+export function alongPath(from: PathPoint, points: readonly PathPoint[], metres: number): { tx: number; tz: number; up: number; length: number } {
   let length = 0;
   let prev = from;
   let at: PathPoint | null = null;
@@ -162,13 +163,13 @@ export function alongPath(from: PathPoint, points: readonly PathPoint[], metres:
     const seg = Math.hypot(p.tx - prev.tx, p.tz - prev.tz);
     if (at === null && metres <= length + seg) {
       const f = seg > 0 ? Math.max(0, metres - length) / seg : 1;
-      at = { tx: prev.tx + (p.tx - prev.tx) * f, tz: prev.tz + (p.tz - prev.tz) * f };
+      at = { tx: prev.tx + (p.tx - prev.tx) * f, tz: prev.tz + (p.tz - prev.tz) * f, up: (prev.up ?? 0) + ((p.up ?? 0) - (prev.up ?? 0)) * f };
     }
     length += seg;
     prev = p;
   }
   const end = at ?? prev;
-  return { tx: end.tx, tz: end.tz, length };
+  return { tx: end.tx, tz: end.tz, up: end.up ?? 0, length };
 }
 
 /** Test seam. */

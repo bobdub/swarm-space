@@ -26,6 +26,7 @@ import {
   HOME_WALL_KIND, STATION_BLOCK_KIND, STATION_SOLID_KIND, WORKSHOP_BLOCK_ID,
   syncCraftYard, syncVillageHomes, _resetVillageHomesForTest,
 } from '../villageHomeBlocks';
+import { PUB_PHASES, pubRole } from '../villagePub';
 import type { Npc } from '../npcTypes';
 
 const AVATAR_R = 0.45;
@@ -203,7 +204,9 @@ describe('villagers walk round walls', () => {
       let slept = false;
       for (let s = 0; s < 7 * GAME_DAY_SECONDS; s += 2) {
         const p = villagePlan(v, t0 + s, 4.8);
-        if (inBar(p.tx, p.tz)) throw new Error(`${spec.name} walked into the bar at ${p.tx.toFixed(1)}, ${p.tz.toFixed(1)} (${p.drive} ${p.siteId})`);
+        // The pub is `villagePub.test.ts`'s: here, only that nobody is in it without an evening out.
+        const out = pubRole(spec.name, p.day) && villagerClock(spec.name, t0 + s).hour >= PUB_PHASES[0];
+        if (!out && inBar(p.tx, p.tz)) throw new Error(`${spec.name} walked into the bar at ${p.tx.toFixed(1)}, ${p.tz.toFixed(1)} (${p.drive} ${p.siteId})`);
         for (const h of huts) {
           const d = Math.hypot(p.tx - h.x, p.tz - h.z);
           if (d > HUT_R + 0.3) continue;

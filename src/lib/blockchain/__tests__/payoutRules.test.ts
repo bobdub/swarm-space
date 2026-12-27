@@ -33,7 +33,8 @@ const { listSwarmForSale, reserveListing, confirmPayment, settleListing, cancelL
 const { payBuyIn, settleEscrow } = await import("@/lib/pub/stakes");
 const stands = await import("@/lib/world/tradingStand/tradingStandStore");
 const { villageStandScope } = await import("@/lib/world/tradingStand/villageStand");
-const { VILLAGE_CHEST_ADDRESS, chestSlot, chestSpendId, chestSpendMeta } = await import("@/lib/world/tradingStand/villageChest");
+const { CHEST_PURPOSES, VILLAGE_CHEST_ADDRESS, chestSlot, chestSpendId, chestSpendMeta } = await import("@/lib/world/tradingStand/villageChest");
+const { payFromChest } = await import("@/lib/world/tradingStand/villageTab");
 const { heldGood } = await import("@/lib/world/tradingStand/goods");
 const { _resetHarvestedForTest, recordHarvestForResource } = await import("@/lib/remix/harvestedInventory");
 const { _resetPlayModeForTest } = await import("@/lib/world/playMode");
@@ -254,6 +255,19 @@ describe("every trade the app makes is one peers accept", () => {
       chain.addTransaction(await signed(ann, { id: chestSpendId(purpose, slot), from: scope.address, to: POOL, amount, meta: chestSpendMeta(purpose, slot) as never }));
       await settles();
       expect(chain.getConfirmedBalance(POOL) - pool).toBeCloseTo(amount, 5);
+    }
+    // And that is what an evening out writes, once each, in SWARM or else in Credits.
+    as(ann);
+    chain.addTransaction(await signed(ann, { to: scope.address, amount: 30 }));
+    await settles();
+    const evening = { day: 4000, hour: 19, slot: chestSlot(f.now) + 1 };
+    f.now += 3 * 60 * 60 * 1000;
+    for (const purpose of CHEST_PURPOSES) {
+      const paid = await payFromChest(chain, purpose, evening);
+      expect(paid?.amount).toBeGreaterThan(0);
+      expect(await payFromChest(chain, purpose, evening)).toBeNull();
+      await settles();
+      expect(ledger().filter((t) => t.id === paid!.id)).toHaveLength(1);
     }
   });
 });

@@ -30,6 +30,11 @@ import { toolKindOf, type NpcToolKind } from '@/lib/brain/npc/npcTools';
 import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import { BUCKET_GRIP_Y, BucketModel } from '@/components/world/BucketModel';
 import { FishingRodModel } from '@/components/world/FishingRodModel';
+import { CRATE_LIFT, pubPhase, pubRole } from '@/lib/brain/npc/villagePub';
+import { villagerClock } from '@/lib/brain/npc/villageSchedule';
+import { LOUNGE_FLOOR } from '@/lib/pub/pubLounge';
+import { getEarthPoseTime } from '@/lib/brain/earth';
+import { drinkInHand, useVillageTab } from '@/lib/world/tradingStand/villageTab';
 import { VillageHomesLayer } from './VillageHomesLayer';
 
 /** Stable color from id hash → HSL string. */
@@ -107,12 +112,63 @@ function HeldToolMesh({ prefabId }: { prefabId: string }) {
   );
 }
 
+/** Glass of each drink on the menu, by what is in it. */
+const DRINK_COLOR: Record<string, string> = {
+  'spring-water': '#bfe3f5', 'green-cat-ale': '#d98a1f', 'orchard-cider': '#e3b23c',
+  'red-dragon-stout': '#2b1712', 'honey-mead': '#e0a526', 'dragonfire-whisky': '#b5541c',
+};
+
+/** A small glass in the villager's hand. */
+function HeldGlass({ drinkId }: { drinkId: string }) {
+  return (
+    <group position={[NPC_HAND_X, 0.05, 0.06]}>
+      <mesh>
+        <cylinderGeometry args={[0.055, 0.045, 0.15, 12, 1, true]} />
+        <meshStandardMaterial color="#e6f3fa" transparent opacity={0.4} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh position={[0, -0.015, 0]}>
+        <cylinderGeometry args={[0.049, 0.042, 0.11, 12]} />
+        <meshStandardMaterial color={DRINK_COLOR[drinkId] ?? '#d98a1f'} roughness={0.35} />
+      </mesh>
+    </group>
+  );
+}
+
+/** What a villager standing `lift` metres off the floor stands on, seen from its body. */
+function Crate({ lift }: { lift: number }) {
+  return (
+    <mesh position={[0, -CORE_UP - lift / 2, 0]} castShadow receiveShadow>
+      <boxGeometry args={[0.6, lift, 0.6]} />
+      <meshStandardMaterial color="#8a6238" roughness={0.9} />
+    </mesh>
+  );
+}
+/** Height of a villager's body block over its feet (`npcBody.ts`). */
+const CORE_UP = 0.46;
+
+/** What an evening out puts in a villager's hand and under its feet. */
+function usePubProps(npc: Npc): { drinkId: string | null; crate: number } {
+  const tab = useVillageTab();
+  if (!npc.atPub) return { drinkId: null, crate: 0 };
+  const { day, hour } = villagerClock(npc.name, getEarthPoseTime());
+  const role = pubRole(npc.name, day);
+  const up = npc.up ?? 0;
+  if (role?.kind === 'bartender') return { drinkId: null, crate: up === CRATE_LIFT.bar ? up : 0 };
+  if (role?.kind !== 'party') return { drinkId: null, crate: 0 };
+  return {
+    drinkId: drinkInHand(tab, role.seat, pubPhase(hour))?.id ?? null,
+    crate: up === LOUNGE_FLOOR + CRATE_LIFT.arcade ? CRATE_LIFT.arcade : 0,
+  };
+}
+
 function NpcBodies({ npc }: { npc: Npc }) {
   const pulseRef = useRef<number>(0); // seconds remaining on pulse
 
   const color = useMemo(() => colorFromId(npc.id), [npc.id]);
   const owned = useOwnedTools(npc.name);
-  const inHand = toolInHand(owned, npc.currentDrive);
+  // Tools stay at home on an evening out.
+  const inHand = npc.atPub ? null : toolInHand(owned, npc.currentDrive);
+  const { drinkId, crate } = usePubProps(npc);
 
   useEffect(() => {
     const unsub = onNpcDecision((evt) => {
@@ -138,6 +194,8 @@ function NpcBodies({ npc }: { npc: Npc }) {
             <>
               <NpcBodyMesh slotKind={slot.kind} color={color} pulseRef={pulseRef} />
               {slot.kind === 'arm_r' && inHand && <HeldToolMesh prefabId={inHand} />}
+              {slot.kind === 'arm_r' && drinkId && <HeldGlass drinkId={drinkId} />}
+              {slot.kind === 'core' && crate > 0 && <Crate lift={crate} />}
             </>
           )}
         </BuilderBlockView>
