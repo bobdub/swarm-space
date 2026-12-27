@@ -1,0 +1,11 @@
+#!/bin/sh
+# The bar, where the person wants it (Settings), for as long as the desktop is there. It is started again when it falls
+# over, which it can when icons join it while it starts, and when it is ended so that it takes a new place.
+settings=$(mktemp)
+trap 'rm -f "$settings"' EXIT
+while xset q > /dev/null 2>&1; do
+  case "$(cat "$HOME/.config/swarmos-bar" 2> /dev/null)" in top) side=top ;; *) side=bottom ;; esac
+  sed "s/^panel_position = .*/panel_position = $side center horizontal/" /etc/xdg/tint2/tint2rc > "$settings"
+  tint2 -c "$settings"
+  sleep 1
+done

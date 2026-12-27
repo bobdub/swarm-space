@@ -2845,3 +2845,8 @@ After tending: whoever knocks lets go of the old quarrel first and runs to the g
 Before tending: the garden could be opened as a room only in houses built the one way. In the houses most people live in, there was the window and nothing else. This reflection was written during the work, not before it.
 
 After tending: there too a door now opens on the garden, with its own path along the bottom, and the house behind it stays exactly as it was left. Two keepers stand at that door and watch each other, so that whoever goes in is always let out again, even when one of them falls asleep. Boundary, stated plainly: it was walked through in a borrowed house with nobody living in it, never in one where somebody had their own things lying about. A reader of the plans then noticed that the keepers gave the house back at the size it had when they arrived, even if a wall had been moved meanwhile; now they measure the house again on the way out.
+
+## December 28, 2026 — Furnishing the room
+Before tending: the garden's own house had one door and one window in it, and whoever came to make something had to bring every tool along. This reflection was written during the work, not before it.
+
+After tending: there is now a gate with a small sign of what is inside: a shed of tools, benches to make pictures, films, sound and shapes at, a cart that fetches more benches and takes them away again, and somebody who says when a newer window is ready. At the first visit a short word of welcome is said, and it stops the moment one walks on. A sky hangs behind it all. Boundary, stated plainly: the cart fetches from a market that is not the garden's, so what it brings is only as good as its maker, and it was first tried here with a wooden cart that only pretends to roll.

@@ -1,0 +1,76 @@
+#!/bin/bash
+# Welcome to SWARM: a few pages about what SwarmOS is and how to find one's way. Every page can be skipped.
+# With --once it only shows at the first start. The menu has it for later.
+seen=$HOME/.config/swarmos-welcomed
+if [ "${1:-}" = --once ]; then
+  [ ! -e "$seen" ] || exit 0
+  mkdir -p "$HOME/.config"
+  : > "$seen"
+fi
+
+titles=(
+  "Welcome to SwarmOS"
+  "How it differs from a regular system"
+  "Finding your way"
+  "Make it yours"
+  "Before you go on"
+)
+pages=(
+  "SwarmOS is a small system built around <b>SWARM</b>, the Imagination network.
+
+It starts straight into <b>Swarm Browser</b>, where your account, your posts, your calls and the 3D world are. Around it are the tools to make things with: Blender, Kdenlive, Krita and more.
+
+These few pages say what is different here. You can skip them, and find them again in the menu."
+
+  "<b>Your account is a key, not a login.</b> SwarmOS asks for no user name. You sign in to SWARM in the browser, and your Recovery Link brings the account back on any computer.
+
+<b>It keeps to itself.</b> What you save is kept on the drive SwarmOS started from, encrypted. The computer's own system and disks are left alone.
+
+<b>Nobody is administrator.</b> No program and no web page can change the system. What you add with the Software Manager is kept with your account, and every added program runs in a box of its own.
+
+<b>No company in the middle.</b> SWARM connects you to other people directly."
+
+  "<b>The first button on the bar</b> opens the menu:
+
+  •  <b>Tools</b>: files, calculator, terminal, text editor
+  •  <b>Applications</b>: everything to create with, by kind
+  •  <b>Software Manager</b>: add more programs, or take them away
+  •  <b>Update Manager</b>: newer versions of the browser and of what you added
+  •  <b>Settings</b>, and <b>Restart</b>, <b>Sleep</b>, <b>Turn off</b>
+
+The bar shows what is open. Network, sound and battery are at its right end."
+
+  "<b>Two windows side by side:</b> hold the Windows key and press ← or →. With ↑ a window fills the screen, with ↓ it gets its own size back.
+
+<b>Move a window:</b> drag its title, or hold Alt and drag it anywhere.
+
+<b>The bar</b> can be at the bottom or the top, and <b>the background</b> can be a picture of yours: both are in Settings.
+
+<b>More than one screen:</b> Settings, Screens. <b>Your keyboard:</b> Settings, Keyboard."
+
+  "<b>Save your Recovery Link</b> somewhere outside this drive. It is in Swarm Browser under Settings, Security, and it is the only way back to your account if the drive is lost.
+
+<b>A start password</b> keeps the drive closed to whoever finds it. SwarmOS offers one next, and Settings has it later.
+
+If SwarmOS says that <b>nothing is saved</b>, it was started from a disc or without its drive. Then everything is gone when the computer is switched off."
+)
+
+page=0
+last=$((${#pages[@]} - 1))
+while :; do
+  buttons=(--button="Skip:1")
+  [ $page -eq 0 ] || buttons+=(--button="Back:2")
+  if [ $page -lt $last ]; then buttons+=(--button="Next:0"); else buttons=(--button="Back:2" --button="Start:1"); fi
+  # The lines are broken here: left to itself the window gets far too tall for its words.
+  yad --title="Welcome to SWARM" --window-icon=swarm-browser --image=swarm-browser --center --on-top \
+    --width=680 --height=430 --borders=20 --fixed "${buttons[@]}" \
+    --text="<span size='x-large' weight='bold'>${titles[$page]}</span>
+<span size='small' alpha='60%'>$((page + 1)) of ${#pages[@]}</span>
+
+$(fold -s -w 80 <<< "${pages[$page]}")"
+  case $? in
+    0) page=$((page + 1)) ;;
+    2) page=$((page - 1)) ;;
+    *) exit 0 ;;
+  esac
+done

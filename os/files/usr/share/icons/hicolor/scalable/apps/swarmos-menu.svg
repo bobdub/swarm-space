@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="mesh" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e05aa6"/>
+      <stop offset="1" stop-color="#4dd1c4"/>
+    </linearGradient>
+  </defs>
+  <path d="M32 4 56.2 18v28L32 60 7.8 46V18z" fill="url(#mesh)" stroke="url(#mesh)" stroke-width="4" stroke-linejoin="round"/>
+  <g fill="none" stroke="#14161c" stroke-width="3.5" stroke-linecap="round">
+    <path d="M32 21 21 40h22z"/>
+  </g>
+  <g fill="#14161c">
+    <circle cx="32" cy="21" r="5.5"/>
+    <circle cx="21" cy="40" r="5.5"/>
+    <circle cx="43" cy="40" r="5.5"/>
+  </g>
+</svg>

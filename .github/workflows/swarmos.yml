@@ -13,6 +13,11 @@ on:
       - '!os/windows/**' # swarmos-windows.yml
       - '.github/workflows/swarmos.yml'
   workflow_dispatch:
+    inputs:
+      flathub:
+        description: Also add a program from Flathub and take it away again
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -25,7 +30,7 @@ jobs:
   image:
     name: Build and start the image
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -41,6 +46,8 @@ jobs:
         run: sudo bash os/build.sh os/dist
 
       - name: Start it
+        env:
+          SWARMOS_TEST_FLATHUB: ${{ inputs.flathub && '1' || '' }}
         run: |
           sudo chmod 666 /dev/kvm
           sudo chown -R "$USER" os/dist

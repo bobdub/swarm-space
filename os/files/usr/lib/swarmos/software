@@ -1,0 +1,115 @@
+#!/bin/bash
+# The Software Manager: programs to add to SwarmOS, and to take away again.
+# They come from Flathub through flatpak, which needs no administrator: each is kept in the home folder, so with the account,
+# and runs in a box of its own. What is part of SwarmOS itself is not listed: it comes and goes with the image.
+set -uo pipefail
+repo=https://dl.flathub.org/repo/flathub.flatpakrepo
+title="Software Manager"
+icon=system-software-install
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+. /usr/lib/swarmos/dialogs.sh
+
+# Flathub is asked for once. It needs the network.
+flathub() {
+  flatpak remotes --user --columns=name 2> /dev/null | grep -qx flathub && return
+  busy "Asking Flathub, where the programs are kept…" flatpak remote-add --user --if-not-exists flathub "$repo" && return
+  tell dialog-warning "Flathub, where the programs are kept, did not answer. Is the network connected?
+
+What you added before still works."
+  return 1
+}
+
+added() { flatpak list --user --app --columns=application 2> /dev/null; }
+
+add() {
+  local id=$1 name=$2 free
+  flathub || return
+  if added | grep -qxF "$id"; then
+    tell dialog-information "$name is added already. It is in the menu, under Applications."
+    return
+  fi
+  if [ ! -e /run/swarmos-part ] && [ -z "${SWARMOS_GUEST:-}" ]; then
+    ask "SwarmOS keeps nothing this time, so $name would be gone when the computer is switched off, and it takes room in the memory until then." "Add it for now" || return
+  fi
+  free=$(df --output=avail -BM "$HOME" | tail -1 | tr -dc 0-9)
+  if [ "${free:-0}" -lt 1500 ]; then
+    tell dialog-warning "There are only $free MB free where SwarmOS keeps your things. A program and what it needs can take more than that, so nothing was added."
+    return
+  fi
+  if busy "Adding $name. The first program brings along what the others need too, so it takes longest." \
+    flatpak install --user --noninteractive flathub "$id"; then
+    tell dialog-information "$name was added. It is in the menu, under Applications."
+  else
+    tell dialog-error "$name could not be added.
+
+$(tail -n 4 "$work/said")"
+  fi
+}
+
+remove() {
+  local id=$1 name=$2
+  if ! added | grep -qxF "$id"; then
+    tell dialog-information "$name was not added here, so there is nothing to take away."
+    return
+  fi
+  ask "Take $name away? What you made with it stays." "Take it away" || return
+  if busy "Taking $name away…" flatpak uninstall --user --noninteractive "$id"; then
+    # And what only it needed.
+    flatpak uninstall --user --noninteractive --unused > /dev/null 2>&1
+  else
+    tell dialog-error "$name could not be taken away.
+
+$(tail -n 4 "$work/said")"
+  fi
+}
+
+# choose <words> <file of rows: id, name, what, state> <buttons>...: prints the chosen row's id and name.
+choose() {
+  local words=$1 rows=$2
+  shift 2
+  tr '\t' '\n' < "$rows" | window --list --width=780 --height=540 --text="$words" --hide-column=1 --print-column=0 --separator='	' \
+    --search-column=2 --column=id --column="Program" --column="What it is" --column=" " "$@"
+}
+
+search() {
+  local term answer button id name
+  term=$(window --entry --width=440 --text="What kind of program are you looking for?" --button="Cancel:1" --button="Search:0") || return
+  [ -n "$term" ] || return
+  flathub || return
+  busy "Looking through Flathub…" flatpak search --user --columns=application,name,description "$term" || true
+  # Lines of other kinds are what flatpak says about its own work.
+  awk -F'\t' 'NF == 3 && $1 ~ /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+$/ { print $1 "\t" $2 "\t" $3 "\t" }' "$work/said" > "$work/found"
+  if [ ! -s "$work/found" ]; then
+    tell dialog-information "Flathub has nothing for “$term”."
+    return
+  fi
+  answer=$(choose "Found for “$term”:" "$work/found" --button="Back:1" --button="Add:0") || return
+  IFS='	' read -r id name _ <<< "$answer"
+  [ -z "$id" ] || add "$id" "$name"
+}
+
+if ! command -v flatpak > /dev/null; then
+  tell dialog-information "Programs are added through flatpak, which is not on this computer."
+  exit
+fi
+while :; do
+  mine=$(added)
+  {
+    flatpak list --user --app --columns=application,name,description 2> /dev/null | awk -F'\t' 'NF >= 2 { print $1 "\t" $2 "\t" $3 "\tAdded" }'
+    grep -v '^#' /usr/share/swarmos/software | while IFS='	' read -r id name what; do
+      grep -qxF "$id" <<< "$mine" || printf '%s\t%s\t%s\t\n' "$id" "$name" "$what"
+    done
+  } > "$work/rows"
+  answer=$(choose "Programs to add to SwarmOS, and those you added. They are kept with your account, and each runs in a box of its own.
+Blender, Kdenlive and the others under Applications are part of SwarmOS and are not listed here." \
+    "$work/rows" --button="Close:1" --button="Search Flathub:2" --button="Take away:4" --button="Add:0")
+  button=$?
+  IFS='	' read -r id name _ <<< "$answer"
+  case $button in
+    0) [ -z "$id" ] || add "$id" "$name" ;;
+    2) search ;;
+    4) [ -z "$id" ] || remove "$id" "$name" ;;
+    *) exit 0 ;;
+  esac
+done

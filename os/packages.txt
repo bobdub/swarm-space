@@ -51,13 +51,43 @@ pasystray
 # Around the browser
 openbox
 tint2
+jgmenu
+feh
 dunst
 yad
-pcmanfm
 arandr
 xdg-utils
 xdg-user-dirs
 adwaita-icon-theme
+breeze-icon-theme
+
+# Tools
+pcmanfm
+galculator
+lxterminal
+mousepad
+gpicview
+mpv
+
+# To create with. Each brings a good part of the image, so think before adding one.
+blender
+kdenlive
+frei0r-plugins
+swh-plugins
+mediainfo
+kde-style-breeze
+krita
+kolourpaint
+gimp
+inkscape
+python3-lxml
+python3-cssselect
+python3-scour
+audacity
+
+# Programs the person adds (Software Manager), kept in the home folder
+flatpak
+xdg-desktop-portal-gtk
 fonts-noto-core
 fonts-noto-cjk
 fonts-noto-color-emoji

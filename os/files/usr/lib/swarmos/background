@@ -1,0 +1,5 @@
+#!/bin/sh
+# Puts the background behind the windows: the picture of SwarmOS, one of the person's own, or none (Settings).
+picture=$(cat "$HOME/.config/swarmos-background" 2> /dev/null)
+[ "$picture" = none ] || [ -r "$picture" ] || picture=/usr/share/swarmos/background.jpg
+[ "$picture" != none ] && feh --no-fehbg --bg-fill "$picture" 2> /dev/null || xsetroot -solid '#14161c'

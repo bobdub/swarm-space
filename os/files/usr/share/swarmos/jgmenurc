@@ -1,0 +1,35 @@
+# The menu of the first button on the bar (start-menu), in the colors of the bar (tint2rc).
+# The bar says where its button is, so the menu opens next to it wherever the bar is.
+stay_alive = 0
+tint2_look = 0
+position_mode = ipc
+menu_margin_x = 4
+menu_margin_y = 4
+menu_width = 270
+menu_padding_top = 6
+menu_padding_right = 6
+menu_padding_bottom = 6
+menu_padding_left = 6
+menu_radius = 6
+menu_border = 1
+item_margin_x = 0
+item_margin_y = 1
+item_height = 34
+item_padding_x = 10
+item_radius = 4
+item_border = 0
+sep_height = 9
+font = Noto Sans 11
+icon_size = 24
+icon_theme = breeze-dark
+icon_theme_fallback = Adwaita
+arrow_width = 14
+color_menu_bg = #14161c 100
+color_menu_border = #2a2f3a 100
+color_norm_bg = #000000 0
+color_norm_fg = #d6dae3 100
+color_sel_bg = #2a2f3a 100
+color_sel_fg = #ffffff 100
+color_sep_fg = #2a2f3a 100
+color_title_fg = #d6dae3 100
+color_title_bg = #000000 0

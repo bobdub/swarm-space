@@ -9,6 +9,10 @@ exec bash <<'LOOK'
       xprop -id "$id" _NET_WM_NAME WM_CLASS | cut -d= -f2- | tr '\n' ' '
     done
   }
+  # Waits up to so many seconds for something to be so.
+  within() { local seconds=$1; shift; for _ in $(seq "$seconds"); do "$@" > /dev/null 2>&1 && return; sleep 1; done; return 1; }
+  # boot.sh takes a picture of the screen when it reads this, which can take it a few seconds.
+  picture() { say "picture $1"; sleep 8; }
   say "$(. /etc/os-release; echo "$PRETTY_NAME")"
   if grep -qw swarmos-install /proc/cmdline; then
     disk=$(lsblk -dnro NAME,SIZE | sed -n 's/ 9G$//p')
@@ -21,6 +25,15 @@ exec bash <<'LOOK'
     say end
     exit
   fi
+  # The welcome comes at the first start, and only then. Closing its window skips it.
+  welcome() { titles | grep -q 'Welcome to SWARM'; }
+  if [ ! -e "$HOME/kept" ]; then
+    check 'the first start says welcome' within 120 welcome
+    picture welcome
+    pkill -f '^yad --title=Welcome to SWARM'
+    skipped() { ! pgrep -f '^/bin/bash /usr/lib/swarmos/welcome' && [ -e "$HOME/.config/swarmos-welcomed" ]; }
+    check 'the welcome can be skipped' within 30 skipped
+  fi
   # The title in index.html, which is there only once the site has loaded.
   page() { titles | grep -q 'Imagination.* - Swarm Browser'; }
   for _ in $(seq 240); do page && break; sleep 2; done
@@ -30,6 +43,61 @@ exec bash <<'LOOK'
   check 'the browser runs in its sandbox' sh -c 'pgrep -f "^/opt/Swarm Browser/swarm-browser.*--type=renderer" && ! pgrep -f -- "[-]-no-sandbox"'
   check 'AppArmor knows the browser' sh -c 'grep -q "^swarm-browser" /proc/$(pgrep -o -f "^/opt/Swarm Browser/swarm-browser")/attr/current'
   check 'the bar is there' pgrep -x tint2
+  [ ! -e "$HOME/kept" ] || { unwelcome() { ! welcome; }; check 'the welcome comes only once' unwelcome; }
+  check 'the background is a picture' sh -c 'xprop -root _XROOTPMAP_ID | grep -q "pixmap id # 0x"'
+  listed() { /usr/lib/swarmos/start-menu-list | grep -qi "^$1"; }
+  for line in 'Tools,' 'Terminal,lxterminal,' 'Calculator,galculator,' 'Files,pcmanfm,' 'Software Manager,' 'Update Manager,' 'Welcome to SWARM,' \
+    'Restart,systemctl reboot,' 'Sleep,systemctl suspend,' 'Turn off,systemctl poweroff,' Blender Kdenlive Krita KolourPaint 'GNU Image' Inkscape Audacity; do
+    check "the menu has: ${line%%,*}" listed "$line"
+  done
+  may() { [ "$(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager "$1")" = 's "yes"' ]; }
+  check 'the person may restart the computer' may CanReboot
+  check 'the person may switch it off' may CanPowerOff
+  say "sleep: $(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanSuspend)"
+  /usr/lib/swarmos/start-menu &
+  check 'the menu opens' within 30 pgrep -x jgmenu
+  picture menu
+  pkill -x jgmenu
+  # The bar goes where the settings put it, and the menu's button with it.
+  bar_from_top() { xwininfo -root -tree | sed -n 's/.*("tint2" "Tint2") *[0-9]*x[0-9]*+[0-9]*+\([0-9]*\) .*/\1/p' | head -1; }
+  bar_is() { case "$(bar_from_top)" in '') return 1 ;; 0) [ "$1" = top ] ;; *) [ "$1" = bottom ] ;; esac; }
+  check 'the bar is at the bottom' within 30 bar_is bottom
+  echo top > "$HOME/.config/swarmos-bar"
+  pkill -x tint2
+  check 'the bar can go to the top' within 60 bar_is top
+  rm "$HOME/.config/swarmos-bar"
+  pkill -x tint2
+  check 'and back to the bottom' within 60 bar_is bottom
+  # What a person adds runs in a box of its own, which needs no administrator but does need the system to allow it.
+  check 'added programs can have a box of their own' bwrap --unshare-user --unshare-pid --ro-bind / / --proc /proc --dev /dev true
+  check 'the Software Manager has programs to suggest' sh -c 'flatpak --version && grep -q "^org\.[a-z]" /usr/share/swarmos/software'
+  check 'the Update Manager can read the list we signed' sh -c 'curl -fsSL --retry 3 -o /tmp/list.json https://github.com/bobdub/swarm-space/releases/download/swarm-browser/swarm-browser-desktop.json && /usr/lib/swarmos/verify-browser --list /tmp/list.json /usr/share/swarmos/signing-key.pem | grep -q "^[0-9]"'
+  check 'and trusts no list that we did not sign' sh -c 'printf "%s" "{\"list\":\"{\\\"app\\\":\\\"desktop\\\",\\\"version\\\":\\\"9.9.9\\\",\\\"files\\\":{}}\",\"signature\":\"AAAA\"}" > /tmp/unsigned.json && jq -e .list /tmp/unsigned.json && ! /usr/lib/swarmos/verify-browser --list /tmp/unsigned.json /usr/share/swarmos/signing-key.pem'
+  if [ ! -e "$HOME/kept" ]; then
+    # Each of the programs to create with has to come up. Once is enough: they are the same files at every start.
+    opens() {
+      "$1" > /dev/null 2>&1 &
+      local program=$! found=1
+      if within 240 sh -c "xprop -root _NET_CLIENT_LIST | grep -o '0x[0-9a-f]*' | while read -r id; do xprop -id \$id WM_CLASS; done | grep -qi '$1'"; then found=0; fi
+      [ $found -ne 0 ] || { [ "$1" != blender ] && [ "$1" != kdenlive ]; } || picture "$1"
+      kill $program
+      return $found
+    }
+    for program in blender kdenlive krita kolourpaint gimp inkscape audacity; do check "$program opens" opens $program; done
+  fi
+  if [ -e /etc/swarmos-test-flathub ]; then
+    # Only when the test is asked to: it fetches half a gigabyte from Flathub, which is not ours to rely on.
+    godot=org.godotengine.Godot
+    check 'Flathub answers' flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    check 'a program from there can be added' flatpak install --user --noninteractive flathub $godot
+    check 'it is in the menu' listed Godot
+    check 'it runs in its box' sh -c "flatpak run --command=sh $godot -c 'test -e /.flatpak-info'"
+    check 'Flathub says whether there is a newer version' flatpak remote-ls --user --updates --app --columns=application
+    check 'it can be taken away' sh -c "flatpak uninstall --user --noninteractive $godot && ! flatpak list --user --app --columns=application | grep -q ."
+    unlisted() { ! listed Godot; }
+    check 'and is gone from the menu' unlisted
+    say "what it left: $(du -sh "$HOME/.local/share/flatpak" | cut -f1)"
+  fi
   check 'notices can be shown' sh -c 'gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.GetServerInformation'
   check 'sound is running' sh -c 'pgrep -x pipewire && pgrep -x wireplumber'
   check 'the user has no way to be root' sh -c '! sudo -n true && ! pkexec --disable-internal-agent true'
