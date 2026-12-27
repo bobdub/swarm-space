@@ -1,5 +1,12 @@
 ## MemoryGarden
 
+### December 27, 2026 — A house inside the house
+Before tending: the garden that opens in any window was given a window of its own, and nobody
+smiled about it. This reflection was written while the work was under way, not before it.
+
+After tending: whoever walks through that window and touches something gets a small badge named
+Irony. A window that merely opened by itself in the morning gets nothing.
+
 ### December 27, 2026 — The one who stayed up
 Before tending: villagers stood on bare grass and called it a spring, and every night wiped away
 the day before. This reflection was written while the work was under way, not before it.

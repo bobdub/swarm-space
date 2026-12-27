@@ -62,6 +62,7 @@ Unlock badges by:
 - Reaching engagement milestones
 - Contributing to projects
 - Helping the network grow
+- Using Swarm from Swarm Browser or SwarmOS (the **Irony** badge)
 
 View your achievements as collectible NFTs in your wallet!
 
