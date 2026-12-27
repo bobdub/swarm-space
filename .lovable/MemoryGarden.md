@@ -2808,3 +2808,8 @@ After tending: the keeper reads a few lines, looks up, and reads on, and skips t
 Before tending: eight neighbours kept house at the edge of the garden, cut wood, ate and slept, and nobody could say good morning to them. This reflection was written before the work. No field measurement was taken.
 
 After tending: whoever stands close and holds out a hand is greeted by name and told what the work is. The neighbour remembers them a little longer after every talk and slowly forgets when they stay away, and the visitor's own memory of the neighbour grows at its own pace. Boundary, stated plainly: a neighbour can only repeat or join what this house has learned from people, so in a quiet house it often has nothing to say, and what it remembers stays in this house.
+
+## December 27, 2026 — Faces for the village
+Before tending: the villagers were six smooth stones each, sliding over the grass without a face to turn to one another. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: each has a face, hands and feet, and the feet stay where they are put. They blink, breathe, lift a glass and look up when a neighbour comes near, and a child grows. Boundary, stated plainly: the quietest lantern setting still shows the stones, the middle one shows faces that stand still, and only the neighbours are noticed, not yet the visitor.

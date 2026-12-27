@@ -1,0 +1,112 @@
+/**
+ * villagerAct — what a villager's body shows, from what its routine and its
+ * tools say: the act, the seat under it and what it turns to. Read-only.
+ */
+import { getEarthPoseTime } from '@/lib/brain/earth';
+import { driveToResourceKind } from '@/lib/world/resourceTargeting';
+import { listResourceSites, type ResourceSite } from '@/lib/world/baseResources';
+import type { Npc, NpcDrive } from '../npcTypes';
+import { toolKindOf, type NpcToolKind } from '../npcTools';
+import { CRATE_LIFT, pubFacing, pubPhase, pubRole, pubSeat, pubSpot } from '../villagePub';
+import { villagerClock } from '../villageSchedule';
+import { hutPlacement } from '../villageHomes';
+import { craftStations, workshopSite } from '../villageCraftYard';
+import { VILLAGE_CENTRE } from '../villageSite';
+import { LOUNGE_FLOOR } from '@/lib/pub/pubLounge';
+import type { Act } from './acts';
+
+export interface VillagerAct {
+  act: Act;
+  /** Top of the seat from the villager's own feet (m); 0 is the floor. */
+  seat: number;
+  /** Village tangent point it turns to once it stands still, or null to stay as it is. */
+  face: { tx: number; tz: number } | null;
+}
+
+/** The tool kind a drive works with, so the villager holds the right one. */
+export const DRIVE_TOOL: Partial<Record<NpcDrive, NpcToolKind>> = {
+  gather: 'chop',
+  craft: 'chop',
+  hunt: 'whittle',
+  drink: 'carry',
+  fish: 'fish',
+};
+
+/** Things that hang or stand upright from the hand, rather than turning with it. */
+export const hangsUpright = (prefabId: string): boolean => {
+  const kind = toolKindOf(prefabId);
+  return kind === 'carry' || kind === 'fish';
+};
+
+/** A site or bench this near is what it works at (m). */
+const AT_WORK_M = 2;
+
+const near = (a: { tx: number; tz: number }, b: { tx: number; tz: number }) => Math.hypot(a.tx - b.tx, a.tz - b.tz);
+
+function closest<T extends { tx: number; tz: number }>(npc: Npc, list: readonly T[]): T | null {
+  let best: T | null = null;
+  let bestD = AT_WORK_M;
+  for (const s of list) {
+    const d = near(npc, s);
+    if (d < bestD) { bestD = d; best = s; }
+  }
+  return best;
+}
+
+const MATERIALS: ReadonlySet<ResourceSite['kind']> = new Set(['stone', 'fiber']);
+
+/** What `npc` shows while standing still, with `held` (a tool kind) in its hand. */
+export function villagerAct(npc: Npc, held: NpcToolKind | null, seconds = getEarthPoseTime()): VillagerAct {
+  if (npc.atPub) {
+    const { day, hour } = villagerClock(npc.name, seconds);
+    const role = pubRole(npc.name, day);
+    const phase = pubPhase(hour);
+    // After closing it is on its way home, and on the stairs it has no place yet.
+    if (!role || phase > 2) return { act: 'stand', seat: 0, face: null };
+    if (near(npc, pubSpot(role, phase)) > 0.1) return { act: 'stand', seat: 0, face: null };
+    const up = npc.up ?? 0;
+    const seat = pubSeat(up);
+    const face = pubFacing(role, phase);
+    if (seat !== null) return { act: 'sit', seat, face };
+    if (role.kind === 'bartender') return { act: 'serve', seat: 0, face };
+    return { act: up === LOUNGE_FLOOR + CRATE_LIFT.arcade ? 'play' : 'stand', seat: 0, face };
+  }
+
+  const drive = npc.currentDrive;
+  const kind = driveToResourceKind(drive);
+  switch (drive) {
+    case 'rest':
+      return { act: 'sleep', seat: 0, face: null };
+    case 'eat': {
+      return npc.indoors ? { act: 'eat', seat: 0, face: hutPlacement(npc.name) } : { act: 'stand', seat: 0, face: null };
+    }
+    case 'build':
+      return { act: held === 'chop' ? 'chop' : 'work', seat: 0, face: hutPlacement(npc.name) };
+    case 'grow': {
+      // The bed runs round the back of the home, outside the strip it stands on.
+      const hut = hutPlacement(npc.name);
+      return { act: 'pick', seat: 0, face: { tx: npc.tx * 2 - hut.tx, tz: npc.tz * 2 - hut.tz } };
+    }
+    case 'socialise':
+      return { act: 'talk', seat: 0, face: VILLAGE_CENTRE };
+    case 'craft': {
+      const bench = closest(npc, craftStations());
+      if (bench) return { act: 'work', seat: 0, face: { tx: npc.tx + workshopSite().ux, tz: npc.tz + workshopSite().uz } };
+      const site = closest(npc, listResourceSites().filter((s) => MATERIALS.has(s.kind)));
+      return { act: site?.kind === 'stone' && held === 'chop' ? 'chop' : 'pick', seat: 0, face: site };
+    }
+    case 'gather':
+    case 'hunt':
+    case 'fish':
+    case 'drink': {
+      const face = closest(npc, listResourceSites().filter((s) => s.kind === kind));
+      const act: Act = drive === 'drink' ? 'scoop'
+        : drive === 'hunt' ? 'hunt'
+          : drive === 'fish' ? (held === 'fish' ? 'fish' : 'scoop')
+            : held === 'chop' ? 'chop' : 'pick';
+      return { act, seat: 0, face };
+    }
+    default:
+      return { act: 'stand', seat: 0, face: null };
+  }
+}

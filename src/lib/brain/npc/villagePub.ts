@@ -78,12 +78,24 @@ const onSite = ({ r, f, up }: At): PathPoint & { up: number } => ({ tx: BAR_RIGH
 /** Counter, stools and gaming table, as `BarFurniture` builds them. */
 export const COUNTER = { length: 10, forward: BAR_HALF_D_M - 2.5, stoolForward: BAR_HALF_D_M - 3.7 } as const;
 export const GAMING_TABLE = { r: -BAR_HALF_W_M + 3.5, f: 3, stoolsOut: 1.6 } as const;
+const PUB_TABLE = at(2, -2);
 const PUB_TABLE_STOOLS = [at(0.6, -2), at(3.4, -2)];
 
 /** How far a seated villager is lifted: its hips come to the top of a bar stool. */
 const STOOL_LIFT = 0.62;
+/** Top of a stool's cushion (m), as `BarFurniture` builds them. */
+const STOOL_TOP = 0.85;
+/** How far a villager in a lounge sofa is lifted over the lounge floor. */
+const SOFA_LIFT = SEAT_H - 0.12;
 /** Villagers are a metre tall, so they stand on a crate to serve over the counter or reach a game. */
 export const CRATE_LIFT = { bar: 0.8, arcade: 0.45 } as const;
+
+/** Top of the seat under a villager `up` metres over the bar's floor, from its own feet (m), or null when it stands. */
+export function pubSeat(up: number): number | null {
+  if (up === STOOL_LIFT) return STOOL_TOP - STOOL_LIFT;
+  if (up === LOUNGE_FLOOR + SOFA_LIFT) return SEAT_H - SOFA_LIFT;
+  return null;
+}
 
 /** Well clear of the front wall, on the way to the door. */
 const APPROACH = at(0, -BAR_HALF_D_M - 7);
@@ -141,7 +153,7 @@ const PATRON_SEATS: readonly PubSpot[] = [
   ...LOUNGE_SEATS.map(({ r, f }) => spot(
     [...UPSTAIRS, at(r + 1.3, STAIRS.north + 0.95, LOUNGE_FLOOR)],
     at(r + 1.3, f, LOUNGE_FLOOR),
-    at(r + 0.15, f, LOUNGE_FLOOR + SEAT_H - 0.12),
+    at(r + 0.15, f, LOUNGE_FLOOR + SOFA_LIFT),
   )),
 ];
 
@@ -150,4 +162,16 @@ export function pubSpot(role: PubRole, phase: number): PubSpot {
   if (role.kind === 'bartender') return BARTENDER;
   if (role.kind === 'patron') return PATRON_SEATS[role.seat];
   return [COUNTER_SEATS, TABLE_SEATS, ARCADE_SPOTS][phase][role.seat];
+}
+
+/** What a villager in its place turns to: the counter, the middle of a table, its machine, or the lounge's screen. */
+export function pubFacing(role: PubRole, phase: number): PathPoint {
+  const here = pubSpot(role, phase);
+  const r = here.tx - BAR_RIGHT_M;
+  const f = here.tz - BAR_FORWARD_M;
+  const towards = (tr: number, tf: number): PathPoint => ({ tx: BAR_RIGHT_M + tr, tz: BAR_FORWARD_M + tf });
+  if (role.kind === 'bartender') return towards(r, f - 1);
+  if (role.kind === 'patron') return role.seat < PUB_TABLE_STOOLS.length ? towards(PUB_TABLE.r, PUB_TABLE.f) : towards(r + 1, f);
+  if (phase === 0) return towards(r, f + 1);
+  return phase === 1 ? towards(GAMING_TABLE.r, GAMING_TABLE.f) : towards(r - 1, f);
 }
