@@ -3,13 +3,12 @@ import { useLocation } from 'react-router-dom';
 import { useAuthReady } from '@/hooks/useAuthReady';
 import { useP2PContext } from '@/contexts/P2PContext';
 import { dialBrainInviteFirst, resolveInviteLocation, getBrainInviteState, markBrainInviteSynced, prepareBrainInvite, shelveBrainInvite, subscribeBrainInvite, updateBrainInviteConnection } from '@/lib/p2p/brainInvite';
-import { loadConnectionState, mayStartNetwork } from '@/lib/p2p/connectionState';
+import { mayStartNetwork } from '@/lib/p2p/connectionState';
 import { noteAddress } from '@/lib/p2p/linkVisit';
-import { ROLEPLAY_PATH } from '@/lib/roleplay/roleplayPath';
 import { isGuestUser } from '@/lib/preview/guestAccess';
-import { useNetworkChatOpen } from '@/lib/chat/networkChatStore';
 
-let guestBrainAutoStarted = false;
+/** The guest whose network this page load already started. */
+let guestStarted: string | null = null;
 
 /** Handles navigation into invites when signaling was already initialized. */
 export function BrainInviteConnection() {
@@ -21,23 +20,16 @@ export function BrainInviteConnection() {
     noteAddress(pathname + hash);
     prepareBrainInvite(pathname, hash);
   }, [pathname, hash]);
-  // A guest who enters the Brain directly (not through an invite) has a
-  // guest identity but no running node, so the invite link they share would
-  // point at a peer that is offline. Bring their node online in the Brain
-  // or when they open the network chat.
-  const isGuest = isGuestUser(user);
-  const inBrain = pathname === '/brain' || pathname.startsWith('/brain/');
-  // Opening Chat from the main menu needs a running node just as much: the
-  // network chat reaches connected peers wherever each of them is.
-  const chatOpen = useNetworkChatOpen();
-  // The roleplay room is found through the node too, so it warms up during character setup.
-  const wantsNode = inBrain || chatOpen || pathname === ROLEPLAY_PATH;
-  // Only once per page load, and not after the guest turned networking off.
+  // Signing in switches a member's network on; nothing did so for a guest, who
+  // stayed out of the lobby and heard no knocks outside the Brain, chat and
+  // roleplay. Once per guest and page load, and not after they turned it off.
+  const guest = isGuestUser(user) ? user : null;
   useEffect(() => {
-    if (guestBrainAutoStarted || !isReady || !isGuest || !wantsNode || isEnabled || isConnecting || loadConnectionState().turnedOffAt) return;
-    guestBrainAutoStarted = true;
-    void enable().catch(() => { guestBrainAutoStarted = false; });
-  }, [isReady, isGuest, wantsNode, isEnabled, isConnecting, enable]);
+    if (!isReady || !guest || guestStarted === guest.id || isEnabled || isConnecting) return;
+    if (!mayStartNetwork(Date.parse(guest.createdAt) || 0)) return;
+    guestStarted = guest.id;
+    void enable().catch(() => { guestStarted = null; });
+  }, [isReady, guest, isEnabled, isConnecting, enable]);
   useEffect(() => {
     // Until auth/guest identity resolves, the invite stays buffered in its
     // "starting" phase; this effect re-runs as soon as `user` appears.
