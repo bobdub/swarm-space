@@ -40,6 +40,8 @@ export interface SpeciesTrace {
 const SLACK_EPOCHS = 1;
 /** Work done in one go (ms). */
 const SLICE_MS = 6;
+/** How often an open tab looks whether a new epoch began, and with it who lives where. */
+const EPOCH_CHECK_MS = 15_000;
 
 const met = new Color();
 const shown = new Color();
@@ -162,7 +164,9 @@ export function useSpeciesTracing(): void {
   const version = useSyncExternalStore(subscribeSpeciesNames, speciesNamesVersion);
   useEffect(() => {
     viewers++;
+    const check = setInterval(start, EPOCH_CHECK_MS);
     return () => {
+      clearInterval(check);
       if (--viewers > 0) return;
       clearTimeout(timer);
       timer = undefined;

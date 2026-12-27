@@ -19,7 +19,7 @@ import { BuilderInventory } from '@/components/brain/builder/BuilderInventory';
 import type { UseBrainBuilder } from '@/lib/brain/useBrainBuilder';
 import { _resetPlayModeForTest, setMeshOnline } from '@/lib/world/playMode';
 import { getMeadows } from '@/lib/brain/evolution/shore';
-import { genesisCheckpoint } from '@/lib/brain/evolution/lineage';
+import { genesisCheckpoint, stepCheckpoint } from '@/lib/brain/evolution/lineage';
 import { EARTH_EPOCH_MS } from '@/lib/brain/earth';
 import { EPOCH_SECONDS, LIFE_GENESIS_S } from '@/lib/brain/evolution/constants';
 import { _resetSpeciesTracingForTest } from '@/lib/world/speciesTracing';
@@ -110,6 +110,23 @@ describe('the Discovered tab', () => {
     expect(screen.getByTestId('discovered-picture').getAttribute('src')).toBe(`data:image/jpeg,${speciesId}`);
     expect(screen.getByTestId('discovered-place').textContent).toMatch(/^Met in a meadow, .* of the village\. It /);
     expect(screen.getByTestId('discovered-7').textContent).toMatch(/No picture, only its colour/);
+  });
+
+  it('looks again who still lives when an epoch passes while it is open', () => {
+    const { env } = getMeadows()[0];
+    let cp = genesisCheckpoint(env);
+    const { speciesId } = cp.lineages[0];
+    const first = cp.epoch;
+    while (cp.lineages.some((l) => l.speciesId === speciesId)) cp = stepCheckpoint(cp, env);
+    const during = (epoch: number) => EARTH_EPOCH_MS + (LIFE_GENESIS_S + (epoch + 0.5) * EPOCH_SECONDS) * 1000;
+    vi.setSystemTime(during(first));
+    recordDiscovery(speciesId, LOOK, during(first));
+    open();
+    act(() => { vi.advanceTimersByTime(1_000); });
+    expect(screen.getByTestId('discovered-place').textContent).toMatch(/It still lives there/);
+    vi.setSystemTime(during(cp.epoch));
+    act(() => { vi.advanceTimersByTime(20_000); });
+    expect(screen.getByTestId('discovered-place').textContent).not.toMatch(/It still lives there/);
   });
 
   it('is a tab of the builder bar too', () => {
