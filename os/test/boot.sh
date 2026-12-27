@@ -43,8 +43,15 @@ start() {
     if grep -qs '^swarmos-test: end' "$out/$name.log"; then done=1; break; fi
     sleep 2
   done
-  echo "screendump $out/$name.ppm" | socat - "UNIX-CONNECT:$out/monitor" > /dev/null || true
-  sleep 2
+  # A title proves little: the page has to be on screen. Where nothing is drawn yet, it has a handful of colors.
+  local colors=0
+  while kill -0 $vm 2> /dev/null; do
+    echo "screendump $out/$name.ppm" | socat - "UNIX-CONNECT:$out/monitor" > /dev/null || true
+    sleep 3
+    colors=$(convert "$out/$name.ppm" -gravity center -crop 80%x60%+0+0 +repage -format %k info: 2> /dev/null || echo 0)
+    if [ "$colors" -gt 500 ] || [ $SECONDS -ge $until ]; then break; fi
+  done
+  echo "the page has $colors colors"
   if [ -n "$done" ]; then
     # As the power button does it, so that the stick is written properly.
     echo system_powerdown | socat - "UNIX-CONNECT:$out/monitor" > /dev/null
@@ -53,7 +60,7 @@ start() {
   if kill -0 $vm 2> /dev/null; then echo "It did not switch off."; kill $vm; done=; fi
   wait $vm || true
   grep -a '^swarmos-test:' "$out/$name.log" || true
-  if [ -z "$done" ] || grep -aq '^swarmos-test: FAIL' "$out/$name.log"; then
+  if [ -z "$done" ] || [ "$colors" -le 500 ] || grep -aq '^swarmos-test: FAIL' "$out/$name.log"; then
     echo "$name: failed"
     return 1
   fi

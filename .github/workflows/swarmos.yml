@@ -45,7 +45,9 @@ jobs:
 
       - name: Turn the pictures into PNG
         if: always()
-        run: find os/dist/test -name '*.ppm' -exec mogrify -format png {} + -delete
+        run: |
+          shopt -s nullglob
+          for picture in os/dist/test/*.ppm; do convert "$picture" "${picture%.ppm}.png"; done
 
       - name: Keep the pictures and logs
         if: always()

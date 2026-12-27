@@ -15,7 +15,7 @@ exec bash <<'LOOK'
   for _ in $(seq 240); do page && break; sleep 2; done
   sleep 5
   say "windows: $(titles)"
-  check 'the browser shows SWARM' page
+  check 'the browser opened SWARM' page
   check 'the browser runs in its sandbox' sh -c 'pgrep -f "^/opt/Swarm Browser/swarm-browser.*--type=renderer" && ! pgrep -f -- "[-]-no-sandbox"'
   check 'AppArmor knows the browser' sh -c 'grep -q "^swarm-browser" /proc/$(pgrep -o -f "^/opt/Swarm Browser/swarm-browser")/attr/current'
   check 'the bar is there' pgrep -x tint2
@@ -32,7 +32,6 @@ exec bash <<'LOOK'
   fi
   say "started in: $(systemd-analyze time | head -1)"
   say "failed parts: $(systemctl --failed --no-legend --plain | cut -d' ' -f1 | tr '\n' ' ')"
-  sleep 20 # for the picture
   sync
   say end
 LOOK
