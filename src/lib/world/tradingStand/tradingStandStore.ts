@@ -322,7 +322,7 @@ async function addRecord(params: {
   const { generateTransactionId } = await import('@/lib/blockchain/crypto');
   const chain = await readyChain();
   const tx: SwarmTransaction = {
-    id: params.id && !chain.hasTransaction(params.id) ? params.id : generateTransactionId(), type: 'custom_token_transfer', from: params.from, to: params.to, amount: params.amount,
+    id: params.id ?? generateTransactionId(), type: 'custom_token_transfer', from: params.from, to: params.to, amount: params.amount,
     timestamp: networkIso(), signature: '', publicKey: params.from, nonce: Date.now(), fee: 0,
     meta: { currency: params.currency, ...params.meta },
   };
@@ -338,8 +338,11 @@ async function addRecord(params: {
  */
 async function recordSupply(scope: StandScope, userId: string, good: TradingGood): Promise<void> {
   if (scope.supply?.good !== good) return;
-  for (const { qty, at } of pendingSupply(scope, localStandTotals(await readyChain(), scope.address))) {
+  const chain = await readyChain();
+  for (const { qty, at } of pendingSupply(scope, localStandTotals(chain, scope.address))) {
     const operationId = `${scope.key}-delivery-${at}`;
+    // Another buyer's device may have written it a moment ago.
+    if (chain.hasTransaction(operationId)) continue;
     await addRecord({ from: userId, to: scope.address, amount: qty, currency: goodCurrency(good), id: operationId,
       meta: { tradingStand: true, standKey: scope.key, direction: VILLAGE_DELIVERY, operationId, suppliedTo: at } });
   }

@@ -18,7 +18,7 @@ const SPARE_MIN = 3;
 const SPARE_MAX = 6;
 /** Solar hour they are brought: after the day's picking. */
 const DELIVERY_H = 17;
-/** Older vegetables than this many solar days have gone to compost. */
+/** Vegetables no trade has put on the ledger go to compost after this many solar days. */
 export const SURPLUS_KEEPS_DAYS = 3;
 
 export interface SurplusDelivery {
