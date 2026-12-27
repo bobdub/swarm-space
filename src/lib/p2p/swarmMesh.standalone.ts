@@ -507,6 +507,8 @@ const CELL_DIAL_FAST_THRESHOLD = 4;
 
 /** Target mesh size — grow beyond triangles to full mesh */
 const TARGET_MESH_CONNECTIONS = 20;
+/** Links beyond the target kept for people in the same room, whom a full mesh would otherwise never reach directly. */
+export const ROOM_LINK_RESERVE = 6;
 
 /** Max dials per pass — enough to grow but avoid dial storms */
 const MAX_AUTO_DIALS_PER_PASS = 5;
@@ -832,10 +834,10 @@ export class StandaloneSwarmMesh {
     this.outgoingDials.delete(peerId);
   }
 
-  private getAutoDialBudget(): number {
+  private getAutoDialBudget(reserve = 0): number {
     this.prunePendingDials();
     const occupiedSlots = this.connections.size + this.pendingDials.size;
-    return Math.max(0, Math.min(MAX_AUTO_DIALS_PER_PASS, TARGET_MESH_CONNECTIONS - occupiedSlots));
+    return Math.max(0, Math.min(MAX_AUTO_DIALS_PER_PASS, TARGET_MESH_CONNECTIONS + reserve - occupiedSlots));
   }
 
   private getFreshExpansionCandidates(preferredPeerIds: string[] = []): Array<{
@@ -2339,6 +2341,19 @@ export class StandaloneSwarmMesh {
     }
   }
 
+  /**
+   * A peer just linked to us: name our links in the next heartbeat instead of
+   * up to `LINKS_ANNOUNCE_MS` later, and drop what we knew of theirs. They may
+   * be on another network now, so earlier failed introductions do not count.
+   */
+  private noteNewLink(peerId: string): void {
+    this.linksAnnouncedAt = 0;
+    this.neighbourLinks.delete(peerId);
+    for (const pair of this.introductions.keys()) {
+      if (pair.split(' ').includes(peerId)) this.introductions.delete(pair);
+    }
+  }
+
   /** Send both halves of an introduction, or neither. */
   private introduce(a: string, b: string): boolean {
     if (!this.connections.get(a)?.open || !this.connections.get(b)?.open) return false;
@@ -3229,6 +3244,7 @@ export class StandaloneSwarmMesh {
       const existingEntry = this.library.get(rId);
       this.knownPeerRejoin.delete(rId);
       this.neighbourRetry.delete(rId);
+      if (!existingConn) this.noteNewLink(rId);
       if (existingEntry) {
         existingEntry.lastSeenAt = now();
         existingEntry.lastConnectedAt = now();
@@ -3539,24 +3555,29 @@ export class StandaloneSwarmMesh {
 
   /** Remember an app-level meeting before readiness checks; never override dial policy. */
   registerPeerConnection(remotePeerId: string): boolean {
+    return this.registerAndDial(remotePeerId, 0);
+  }
+
+  private registerAndDial(remotePeerId: string, reserve: number): boolean {
     remotePeerId = remotePeerId.trim();
     if (!remotePeerId || remotePeerId === this.peerId || this.blockedPeers.has(remotePeerId)) return false;
     this.addToLibrary(remotePeerId, 'library');
     if (!this.toggles.autoConnect || !this.library.get(remotePeerId)?.autoConnect) return false;
-    if (this.getAutoDialBudget() === 0) return false;
+    if (this.getAutoDialBudget(reserve) === 0) return false;
     return this.dialViaBus(remotePeerId);
   }
 
   /**
    * A room member we cannot reach is knocking, or another member still sees
    * them: they are online now, so old failures must not hold the dial back.
-   * Still one dial at a time, within the Auto-connect switch and dial budget.
+   * Still one dial at a time, within the Auto-connect switch, and never for a
+   * peer kept apart. A full mesh keeps a few links in reserve for these.
    */
   punchRoomPeer(remotePeerId: string): boolean {
     remotePeerId = remotePeerId.trim();
     if (!remotePeerId || this.connections.has(remotePeerId) || this.isDialPending(remotePeerId)) return false;
     this.restorePeerEligibility(remotePeerId);
-    return this.registerPeerConnection(remotePeerId);
+    return this.registerAndDial(remotePeerId, ROOM_LINK_RESERVE);
   }
 
   /** Ping one open channel now. */

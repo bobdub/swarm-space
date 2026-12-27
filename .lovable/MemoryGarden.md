@@ -2836,6 +2836,11 @@ Before tending: the garden that fits in a pocket could be given a newer house, b
 
 After tending: the planting stands in a bed of its own, further back, and a newer house is set down in front of it. The gate, the clock on the wall and the seedlings are carried across, and whatever belonged to the old house stays behind. Whoever likes puts a lock on the bed, and the whole garden can move from the pocket to a plot of its own, once the owner has said out loud that the plot may be cleared. Who already has a house can now also open the garden as a room in it, and close the door again. Boundary, stated plainly: gardens started with the very first stick stood too close to the house and lose their planting that one time, nobody can open the lock for somebody who lost the key, and all of this was tried in a virtual computer only.
 
+## December 27, 2026 — Two friends and the one between them
+Before tending: two friends stood on either side of a hedge, and the neighbour who knew both carried every word across. When one of them knocked, the other came running to the gate, while the one who had knocked was still counting out an old quarrel. This reflection was written before the work. No field measurement was taken.
+
+After tending: whoever knocks lets go of the old quarrel first and runs to the gate at the same moment, and a knock finds its way past neighbours who don't know the house. An invitation nobody answered is read out again, word for word, instead of waiting most of a minute. The neighbour still carries every word until both friends say they hear each other. Boundary, stated plainly: this was tried with pretend friends on one machine, and some hedges cannot be crossed at all.
+
 ## December 28, 2026 — A room in the other kind of house
 Before tending: the garden could be opened as a room only in houses built the one way. In the houses most people live in, there was the window and nothing else. This reflection was written during the work, not before it.
 
