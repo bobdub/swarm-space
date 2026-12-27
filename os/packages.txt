@@ -17,10 +17,12 @@ ca-certificates
 jq
 openssl
 
-# Starting from a stick or disc, and keeping data on it
+# Starting from a stick, disc or disk, and keeping data on it
 linux-image-generic
 initramfs-tools
 casper
+cryptsetup-bin
+efibootmgr
 zstd
 
 # Network
@@ -36,6 +38,8 @@ xinit
 x11-utils
 x11-xserver-utils
 x11-xkb-utils
+console-setup
+kbd
 libgl1-mesa-dri
 mesa-va-drivers
 pipewire-audio

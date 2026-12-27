@@ -9,9 +9,9 @@ Nothing is published yet. The workflow `swarmos.yml` builds the image, starts it
 - **Ubuntu 24.04** with Ubuntu's own kernel, drivers and firmware, because that is what the `.deb` is tried on
   (`desktop.yml`) and its signed start files work with Secure Boot. `os/packages.txt` lists what is installed.
 - **Swarm Browser**, opened at the start with its window filling the screen. Signing in to SWARM happens there, with the
-  account's key, as on any computer. The system itself asks for no password.
+  account's key, as on any computer. The system itself asks for no password, unless you choose a start password.
 - **A bar** along the bottom: the browser, settings and power, open windows, network, sound, battery and time. Settings
-  has Wi-Fi, sound, screens, keyboard, time zone and files.
+  has Wi-Fi, sound, screens, keyboard, time zone, files and the start password.
 
 ## Trying it
 
@@ -19,25 +19,52 @@ Write `SwarmOS.iso` to a stick of 8 GB or more with balenaEtcher, or Rufus in it
 stick is lost.** Then start the computer from it (often F12, F9 or Esc while it starts). In VirtualBox, choose the
 `.iso` as the disc of a new 64-bit Ubuntu machine with 4 GB of memory.
 
-The start menu also has *safe graphics*, for a screen that stays black, *save nothing this time*, and *Erase the account
-on this stick*, which asks once more.
+The start menu also has *safe graphics*, for a screen that stays black, *save nothing this time*, *Install on a disk of this
+computer* and *Erase the saved account*. The last two ask once more.
 
 A newer version is written to the stick the same way. The account stays (below), but save its Recovery Link first all the same.
 
 ## Where things are kept
 
 - The first start makes a partition named `SwarmOS-data` at 3 GB, far behind the image, and everything is kept there: the
-  account, Wi-Fi passwords, downloads and new versions of the browser. **It is not encrypted**: whoever has the stick can read it.
+  account, Wi-Fi passwords, downloads and new versions of the browser (`os/files/usr/lib/swarmos/data.sh`).
 - **Writing a newer image keeps the account.** Programs that write images only touch the length of the image and the last megabyte, so
-  that place survives and the next start enters the partition again (`os/initramfs/data.sh`). Files of two systems must not mix,
-  so only the person's own things go along: the home folder, Wi-Fi, time zone and the browser. The rest is
-  the new image's. If the image has an older browser than the stick was used with, the newer one is put back
-  (`swarmos-browser.service`), because old programs must not run over newer data.
-- So writing an image does **not** erase an account. The start menu does. A quick format in Windows does not.
+  that place survives and the next start enters the partition again. Files of two systems must not mix, so only the person's own
+  things go along: the home folder, Wi-Fi, time zone and the browser. The rest is the new image's. If the image has an older
+  browser than the one last used, the newer one is put back (`swarmos-browser.service`), because old programs must
+  not run over newer data.
+- So writing an image does **not** erase an account. *Erase the saved account* in the start menu does.
 - `build.sh` refuses an image of more than 2.9 GB, which could run over the account. Never move the place at 3 GB.
 - Sticks made with the image of 28 December 2026 kept the account right behind the image. A newer image erases it, that once.
 - From a disc or in a virtual machine there is no such room. SwarmOS then says that nothing is saved.
-- Only the stick itself is used for this, never a disk that happens to have the same name. The computer's own disks are not opened and its clock is not changed. It can't be installed on a disk yet.
+- Only the drive it was started from is used for this, never one that happens to have the same name.
+
+## The start password
+
+- The first start offers one, and *Settings and power* has it later: SwarmOS then asks for it before anything else. Without it,
+  Enter alone starts SwarmOS with nothing of the account, and saves nothing.
+- The partition is encrypted (LUKS2, AES) from its first moment. Until there is a password, one that everybody knows opens it
+  (`/usr/share/swarmos/no-password`). Choosing one swaps only the key, so it takes a few seconds however much is kept. A flash drive may
+  hold on to the old key somewhere, so somebody with a laboratory could undo it. Who needs more chooses the
+  password at the first start, before there is an account.
+- **Nobody can replace a forgotten password.** The Recovery Link brings the account back after *Erase the saved account*.
+- It is asked for before there is a desktop, on a console that knows only the American keyboard. So the person's keyboard is
+  kept next to the key, and changes with the one in the settings.
+- The image itself is not encrypted, and nothing checks at the start whether somebody changed it. The password protects a lost stick, not
+  one that somebody returned after tampering with it.
+
+## On a disk
+
+- *Install on a disk of this computer* starts SwarmOS with the installer instead of the browser. It lists the disks and what is on them,
+  and erases one only after the person typed ERASE. `install-disk`, the part with the rights to do so, works only after that
+  choice in the start menu, so nothing that runs in SwarmOS can erase a disk.
+- The disk gets the same image and the same place for the account, so everything above holds for it too. The whole disk is
+  used: there is no installing next to Windows.
+- The account can come along, with its start password. It should then be used on one of the two at a time: SWARM takes the two for the same device.
+- A newer version: start it from a stick, choose Install and the same disk, and *Keep the account*.
+- Outside the installer the computer's own disks are not opened. Its clock is never changed.
+- With SwarmOS on a stick and on a disk there are two of the same image. Grub passes on which of them it was started from
+  (`swarmos-from`), so that the right account is opened.
 
 ## Safety
 
@@ -70,6 +97,7 @@ sudo bash os/build.sh            # os/dist/SwarmOS.iso
 bash os/test/boot.sh os/dist/SwarmOS.iso
 ```
 
-The test starts the image three times as one USB stick: with BIOS, with UEFI and Secure Boot, and after another image was written over it. It looks at the screen for the page, and from inside it checks that the
-browser opened SWARM in its sandbox, that network and sound run, that an unsigned update is refused, and that the later starts
-find what the first one kept. It can't tell how real Wi-Fi, graphics or sound chips behave.
+The test starts the image as a USB stick: with BIOS, with UEFI and Secure Boot, and after another image was written over it. Then it installs
+it on an empty disk and starts that. It looks at the screen for the page, types the start password, and from inside it checks that the
+browser opened SWARM in its sandbox, that network and sound run, that an unsigned update is refused, and that every later start
+finds what the first one kept. It can't tell how real Wi-Fi, graphics or sound chips behave.

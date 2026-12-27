@@ -1,7 +1,8 @@
 name: SwarmOS
 
 # Builds the bootable image (os/), starts it as a USB stick with BIOS and with UEFI
-# and Secure Boot, and keeps it with the run for two weeks. It publishes nothing.
+# and Secure Boot, installs it on a disk (os/test/boot.sh), and keeps it with the run
+# for two weeks. It publishes nothing.
 # The browser in it is the published one, unchanged (desktop.yml).
 on:
   pull_request:
@@ -32,7 +33,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             mmdebstrap ubuntu-keyring squashfs-tools xorriso mtools dosfstools zstd jq initramfs-tools-core \
             grub-common grub-pc-bin grub-efi-amd64-bin grub-efi-amd64-signed shim-signed \
-            qemu-system-x86 ovmf socat imagemagick cpio e2fsprogs
+            qemu-system-x86 ovmf socat imagemagick cpio
 
       - name: Build
         run: sudo bash os/build.sh os/dist

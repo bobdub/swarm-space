@@ -1,0 +1,67 @@
+#!/bin/bash
+# Asks where to install SwarmOS, and what to do there. install-disk does the work.
+set -uo pipefail
+show() { yad --title="Install SwarmOS" --window-icon=drive-harddisk --center --borders=16 --width=520 "$@"; }
+stop() { show --image=dialog-error --button="Close:0" --text="$1"; exit 1; }
+
+from=$(findmnt -nro SOURCE /cdrom)
+drive=$(lsblk -ndo PKNAME "$from")
+disks=$(lsblk -Jbo NAME,SIZE,MODEL,TYPE,RO,TRAN,FSTYPE,LABEL | jq -r --arg drive "${drive:-${from#/dev/}}" '
+  .blockdevices[] | select(.type == "disk" and (.ro | not) and .name != $drive and .size > 4.5e9 and (.name | startswith("zram") | not))
+  | [.. | objects | .fstype // empty] as $types
+  | .name,
+    "\((.model // "Disk") | gsub("^ +| +$"; "")), \(.size / 1e9 | floor) GB\(if .tran == "usb" then ", USB" else "" end)",
+    if any(.. | objects; .fstype == "crypto_LUKS" and .label == "SwarmOS-data") then "SwarmOS"
+    elif any($types[]; test("ntfs|BitLocker"; "i")) then "Windows"
+    elif $types != [] then "Other files" else "Nothing we know" end')
+[ -n "$disks" ] || stop "SwarmOS found no other disk in this computer that it could be installed on."
+
+mapfile -t rows <<< "$disks"
+choice=$(show --height=360 --no-markup --list --separator='\n' --column=id --column=Disk --column="What is on it" --hide-column=1 --print-column=0 \
+  --text="Where should SwarmOS go? Nothing is erased yet." --button="Do not install:1" --button="Next:0" "${rows[@]}") || exec swarm-browser
+{ read -r disk; read -r name; read -r holds; } <<< "$choice"
+[ -n "$disk" ] || exec "$0"
+
+mode=
+if [ "$holds" = SwarmOS ]; then
+  show --image=dialog-question --button="Cancel:1" --button="Erase it all:2" --button="Keep the account:0" \
+    --text="There already is a SwarmOS on this disk. This version can take its place and keep the account that is on it."
+  case $? in 0) mode=renew ;; 2) ;; *) exec "$0" ;; esac
+fi
+
+password=
+if [ -z "$mode" ]; then
+  mode=new
+  fields=(--field="Type ERASE to go on")
+  if [ -e /run/swarmos-part ]; then
+    fields+=(--field="Take my account and files from this drive along:CHK")
+    [ ! -e /run/swarmos-password ] || fields+=(--field="Your start password:H")
+  fi
+  what="everything on it"
+  [ "$holds" = Windows ] && what="Windows and all files on it"
+  marked=$(printf %s "$name" | sed 's/&/\&amp;/g; s/</\&lt;/g')
+  hint=
+  while :; do
+    answer=$(show --image=dialog-warning --form --separator='\n' "${fields[@]}" --button="Cancel:1" --button="Erase and install:0" \
+      --text="${hint}This erases the disk $marked: $what is gone. It can't be undone.
+
+If you take your account along, use it on one of the two at a time." -- "" TRUE "") || exec "$0"
+    { read -r typed; read -r along; IFS= read -r password; } <<< "$answer"
+    [ "${along:-}" != TRUE ] || mode=account
+    [ "${typed^^}" != ERASE ] || break
+    hint="Please type the word ERASE.
+
+"
+  done
+fi
+
+printf '%s\n' "$password" | pkexec /usr/lib/swarmos/install-disk $mode "$disk" |
+  show --progress --percentage=0 --auto-close --no-buttons --text="Installing. This takes a few minutes. Leave the stick in and the computer on."
+case ${PIPESTATUS[1]} in
+  0) ;;
+  2) stop "That was not your start password. Nothing was changed on the disk." ;;
+  3) stop "This disk can't be used, or it is too small for what you want to take along. Nothing was changed on it." ;;
+  *) stop "It did not work, and SwarmOS will probably not start from that disk. You can try again: restart and choose Install once more." ;;
+esac
+show --image=drive-harddisk --button="Restart:0" --text="SwarmOS is installed. Press Restart, and take the stick out when the screen goes dark."
+exec systemctl reboot

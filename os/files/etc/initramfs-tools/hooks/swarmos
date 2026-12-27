@@ -1,6 +1,13 @@
 #!/bin/sh
-# What os/initramfs/data.sh needs besides what casper brings.
+# data.sh, and what it needs besides what casper brings.
 [ "$1" = prereqs ] && exit 0
 . /usr/share/initramfs-tools/hook-functions
+copy_file script /usr/lib/swarmos/data.sh
 copy_exec /sbin/e2fsck /sbin
 copy_exec /sbin/blkid /sbin
+copy_exec /sbin/cryptsetup /sbin
+copy_exec /usr/bin/base64 /usr/bin
+# cryptsetup loads this one only when it works on a password, so copy_exec does not see it.
+copy_exec "$(ldconfig -p | sed -n 's/.*libgcc_s.so.1 .*=> //p' | head -1)"
+copy_file data /usr/share/swarmos/no-password
+manual_add_modules dm-crypt aes xts sha256 algif_skcipher aesni-intel

@@ -12,4 +12,26 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/swarmos/install-browser</annotate>
   </action>
+  <!-- Needs no other password: start-password asks for the one of now. -->
+  <action id="network.swarm-space.os.start-password">
+    <description>Change the start password</description>
+    <message>SwarmOS wants to change its start password</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/swarmos/start-password</annotate>
+  </action>
+  <!-- Needs no password, because install-disk works only after "Install" was chosen in the start menu. -->
+  <action id="network.swarm-space.os.install-disk">
+    <description>Install SwarmOS on a disk</description>
+    <message>SwarmOS wants to install itself on a disk</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/swarmos/install-disk</annotate>
+  </action>
 </policyconfig>

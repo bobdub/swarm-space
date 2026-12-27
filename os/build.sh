@@ -97,10 +97,11 @@ chroot "$root" passwd --lock root > /dev/null
 # Casper's own steps would give the user every right, and use swap space on the computer's disks. Only these stay.
 find "$root/usr/share/initramfs-tools/scripts/casper-bottom" -type f \
   ! -name 05mountpoints ! -name 12fstab ! -name 18hostname ! -name 25disable_cdrom.mount ! -name 99casperboot -delete
-# casper.service asks to take the disc out and press Enter before it switches off.
-chroot "$root" systemctl mask casper.service casper-md5check.service NetworkManager-wait-online.service systemd-networkd-wait-online.service
-# The account's place on the stick is ours to look after, not casper's.
-cat "$here/initramfs/data.sh" >> "$root/usr/share/initramfs-tools/scripts/casper-helpers"
+# casper.service asks to take the disc out and press Enter before it switches off. The two for the console would only take time.
+chroot "$root" systemctl mask casper.service casper-md5check.service NetworkManager-wait-online.service systemd-networkd-wait-online.service \
+  console-setup.service keyboard-setup.service
+# The place of the account is ours to look after, not casper's.
+echo '. /usr/lib/swarmos/data.sh' >> "$root/usr/share/initramfs-tools/scripts/casper-helpers"
 chroot "$root" systemctl enable swarmos-browser NetworkManager systemd-resolved systemd-timesyncd apparmor
 chroot "$root" env CASPER_GENERATE_UUID=1 update-initramfs -u -k all
 rm -f "$root/etc/machine-id" "$root/var/lib/dbus/machine-id"
@@ -121,36 +122,62 @@ mksquashfs "$root" "$iso/casper/filesystem.squashfs" -comp zstd -Xcompression-le
 cat > "$iso/boot/grub/grub.cfg" <<'EOF'
 set timeout=3
 set default=0
-if loadfont unicode; then
-  set gfxmode=auto
-  terminal_output gfxterm
+# With SwarmOS on a stick and on the computer's disk there are two of the same. This tells the system which one
+# the person chose (data.sh).
+insmod part_gpt
+insmod regexp
+insmod probe
+regexp --set=1:disk '^([^,]*)' "$root"
+if [ -d "($disk,gpt1)/casper" ]; then
+  probe --set=id --part-uuid "($disk,gpt1)"
+  set from="swarmos-from=$id"
+  export from
+fi
+# With UEFI the menu keeps the screen as the firmware made it. Another size here would leave Linux drawing in the
+# old one, and the question for the start password could not be read.
+if [ "$grub_platform" = pc ]; then
+  if loadfont unicode; then
+    set gfxmode=auto
+    terminal_output gfxterm
+  fi
 fi
 menuentry "SwarmOS" {
   set gfxpayload=keep
-  linux /casper/vmlinuz persistent quiet loglevel=3 console=tty0 ---
+  linux /casper/vmlinuz persistent $from quiet loglevel=3 console=tty0 ---
   initrd /casper/initrd
 }
 menuentry "SwarmOS (safe graphics)" {
   set gfxpayload=keep
-  linux /casper/vmlinuz persistent nomodeset console=tty0 ---
+  linux /casper/vmlinuz persistent $from nomodeset console=tty0 ---
   initrd /casper/initrd
 }
 menuentry "SwarmOS (save nothing this time)" {
   set gfxpayload=keep
-  linux /casper/vmlinuz nopersistent quiet loglevel=3 console=tty0 ---
+  linux /casper/vmlinuz nopersistent $from quiet loglevel=3 console=tty0 ---
   initrd /casper/initrd
 }
-submenu "Erase the account on this stick..." {
+submenu "Install on a disk of this computer..." {
   menuentry "No, go back" {
     configfile /boot/grub/grub.cfg
   }
-  menuentry "Yes, erase the account and everything saved on this stick" {
+  menuentry "Yes, show me the disks" {
     set gfxpayload=keep
-    linux /casper/vmlinuz persistent swarmos-erase quiet loglevel=3 console=tty0 ---
+    linux /casper/vmlinuz persistent swarmos-install $from quiet loglevel=3 console=tty0 ---
+    initrd /casper/initrd
+  }
+}
+submenu "Erase the saved account..." {
+  menuentry "No, go back" {
+    configfile /boot/grub/grub.cfg
+  }
+  menuentry "Yes, erase the account and everything else saved here" {
+    set gfxpayload=keep
+    linux /casper/vmlinuz persistent swarmos-erase $from quiet loglevel=3 console=tty0 ---
     initrd /casper/initrd
   }
 }
 EOF
+grub-script-check "$iso/boot/grub/grub.cfg"
 cp -r /usr/lib/grub/x86_64-efi /usr/lib/grub/i386-pc "$iso/boot/grub/"
 mkdir "$iso/boot/grub/fonts"
 cp /usr/share/grub/unicode.pf2 "$iso/boot/grub/fonts/"
@@ -161,6 +188,16 @@ cp /usr/lib/grub/x86_64-efi-signed/gcdx64.efi.signed "$iso/EFI/boot/grubx64.efi"
 truncate -s 8M "$work/efi.img"
 mkfs.vfat -n SWARMOS-EFI "$work/efi.img" > /dev/null
 mcopy -s -i "$work/efi.img" "$iso/EFI" ::
+# Grub looks here first. Without this file it would take the first drive that looks like a live system.
+cat > "$work/grub.cfg" <<'EOF'
+regexp --set=1:disk '^([^,]*)' "$root"
+set root="$disk"
+set prefix="($root)/boot/grub"
+source "$prefix/grub.cfg"
+EOF
+grub-script-check "$work/grub.cfg"
+mmd -i "$work/efi.img" ::/boot ::/boot/grub
+mcopy -i "$work/efi.img" "$work/grub.cfg" ::/boot/grub/grub.cfg
 # BIOS.
 grub-mkimage -O i386-pc-eltorito -p /boot/grub -o "$iso/boot/grub/i386-pc/eltorito.img" biosdisk iso9660
 xorriso -as mkisofs -quiet -r -J -joliet-long -iso-level 3 -V SwarmOS -o "$work/SwarmOS.iso" \
@@ -171,7 +208,7 @@ xorriso -as mkisofs -quiet -r -J -joliet-long -iso-level 3 -V SwarmOS -o "$work/
   -b boot/grub/i386-pc/eltorito.img -c boot.catalog -no-emul-boot -boot-load-size 4 -boot-info-table --grub2-boot-info \
   -eltorito-alt-boot -e '--interval:appended_partition_2:::' -no-emul-boot \
   "$iso"
-# The account on a stick begins at 3 GB (initramfs/data.sh). An image that reached it would erase it.
+# The account begins at 3 GB (data.sh). An image that reached it would erase it.
 [ "$(stat -c %s "$work/SwarmOS.iso")" -lt $((2900 * 1024 * 1024)) ] || { echo "The image is too large." >&2; exit 1; }
 mv "$work/SwarmOS.iso" "$out/SwarmOS.iso"
 (cd "$out" && sha256sum SwarmOS.iso > SwarmOS.iso.sha256)

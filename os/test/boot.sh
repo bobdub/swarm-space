@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Starts SwarmOS.iso in a virtual machine as a USB stick, three times, and looks at the desktop from inside:
+# Starts SwarmOS.iso in a virtual machine as a USB stick, a few times, and looks at the desktop from inside:
 # with BIOS on a fresh stick, with UEFI and Secure Boot on the same stick, and once more after a newer image
-# was written to it. What the first start kept must be there both times.
+# was written to it. What the first start kept must be there both times. The first one also chooses a password, which
+# the other two have to type. Then the stick installs SwarmOS on an empty disk, account and all, and the disk starts.
 #
 #   bash os/test/boot.sh os/dist/SwarmOS.iso [folder for pictures and logs]
 #
@@ -28,47 +29,64 @@ printf '%s\n' \
   'd /home/swarm/.config/openbox 0755 swarm swarm' \
   "f+~ /home/swarm/.config/openbox/autostart 0644 swarm swarm - $(base64 -w0 "$here/look.sh")" > "$out/tmpfiles.extra"
 
+monitor() { socat - "UNIX-CONNECT:$out/monitor" > /dev/null || true; }
+
+# Types the password that look.sh chose, on a German keyboard, when the screen asks for it: only then are there
+# just a few colors and this blue among them.
+type_password() {
+  echo "screendump $out/$1.ppm" | monitor
+  sleep 1
+  [ "$(convert "$out/$1.ppm" -format %k info: 2> /dev/null || echo 999)" -le 16 ] || return 0
+  [ "$(convert "$out/$1.ppm" -fill black +opaque '#55ffff' -format '%[fx:mean > 0]' info:)" = 1 ] || return 0
+  cp "$out/$1.ppm" "$out/$1-password.ppm"
+  local key
+  for key in y z x 8 7 6 5 4 ret; do echo "sendkey $key" | monitor; sleep 0.3; done
+  sleep 10
+}
+
 # start <name> <what qemu needs for this firmware>...
 start() {
   local name=$1; shift
   echo "== $name"
   rm -f "$out/$name.log" "$out/monitor"
-  qemu-system-x86_64 "${accel[@]}" -m 4096 -smp 4 -display none -vga std "$@" \
-    -drive "if=none,id=stick,format=raw,file=$stick" -device qemu-xhci -device usb-storage,drive=stick,removable=on \
+  qemu-system-x86_64 "${accel[@]}" -m 4096 -smp 4 -display none -vga std \
+    -drive "if=none,id=stick,format=raw,file=$stick" -device qemu-xhci -device usb-storage,drive=stick,removable=on "$@" \
     -device usb-tablet -chardev "file,id=report,path=$out/$name.log" \
     -nic "user,model=virtio-net-pci,guestfwd=tcp:10.0.2.100:7-chardev:report" \
     -fw_cfg "name=opt/io.systemd.credentials/tmpfiles.extra,file=$out/tmpfiles.extra" \
     -monitor "unix:$out/monitor,server,nowait" &
-  local vm=$! until=$((SECONDS + minutes * 60)) done=
+  local vm=$! until=$((SECONDS + minutes * 60)) done= drawn=1
   while kill -0 $vm 2> /dev/null && [ $SECONDS -lt $until ]; do
     if grep -qs '^swarmos-test: end' "$out/$name.log"; then done=1; break; fi
     sleep 2
+    type_password "$name"
   done
   # A title proves little: the page has to be on screen. Where nothing is drawn yet, it has a handful of colors.
+  # The installer has no page.
   local colors=0
-  while kill -0 $vm 2> /dev/null; do
-    echo "screendump $out/$name.ppm" | socat - "UNIX-CONNECT:$out/monitor" > /dev/null || true
+  while [ "$name" != install ] && kill -0 $vm 2> /dev/null; do
+    echo "screendump $out/$name.ppm" | monitor
     sleep 3
     colors=$(convert "$out/$name.ppm" -gravity center -crop 80%x60%+0+0 +repage -format %k info: 2> /dev/null || echo 0)
     if [ "$colors" -gt 500 ] || [ $SECONDS -ge $until ]; then break; fi
   done
-  echo "the page has $colors colors"
+  if [ "$name" != install ]; then
+    echo "the page has $colors colors"
+    [ "$colors" -gt 500 ] || drawn=
+  fi
   if [ -n "$done" ]; then
     # As the power button does it, so that the stick is written properly.
-    echo system_powerdown | socat - "UNIX-CONNECT:$out/monitor" > /dev/null
+    echo system_powerdown | monitor
     for ((i = 0; i < 120; i++)); do kill -0 $vm 2> /dev/null || break; sleep 1; done
   fi
   if kill -0 $vm 2> /dev/null; then echo "It did not switch off."; kill $vm; done=; fi
   wait $vm || true
   grep -a '^swarmos-test:' "$out/$name.log" || true
-  if [ -z "$done" ] || [ "$colors" -le 500 ] || grep -aq '^swarmos-test: FAIL' "$out/$name.log"; then
+  if [ -z "$done" ] || [ -z "$drawn" ] || grep -aq '^swarmos-test: FAIL' "$out/$name.log"; then
     echo "$name: failed"
     return 1
   fi
 }
-
-# The person's part of the stick, as a file system inside its file. It begins where os/initramfs/data.sh says.
-data="$stick?offset=$((3 * 1024 * 1024 * 1024))"
 
 # Writes another image over the stick, the way the usual programs do: the image goes to the start, and what
 # was the first and last megabyte is gone. It differs from the first image only in its id.
@@ -90,9 +108,13 @@ write_newer_image() {
 
 kept() {
   grep -aq '^swarmos-test: ok   kept from the last start' "$out/$1.log" || { echo "The stick kept nothing."; exit 1; }
+  grep -aq '^swarmos-test: ok   the password opened the stick' "$out/$1.log" || { echo "Nothing asked for the password."; exit 1; }
 }
 
+cp "$out/tmpfiles.extra" "$out/later"
+echo 'f /etc/swarmos-first-start' >> "$out/tmpfiles.extra"
 start bios
+cp "$out/later" "$out/tmpfiles.extra"
 uefi=(-machine "q35,smm=on" -global "driver=cfi.pflash01,property=secure,value=on"
   -drive "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.ms.fd"
   -drive "if=pflash,format=raw,file=$out/vars.fd")
@@ -101,15 +123,27 @@ kept uefi
 grep -aq '^swarmos-test: ok   secure boot' "$out/uefi.log" || { echo "Secure Boot was off."; exit 1; }
 
 echo "== writing a newer image"
-echo "from the older system" > "$out/stale"
-debugfs -w -R "write $out/stale /upper/etc/stale" "$data" 2> /dev/null
-debugfs -R "stat /upper/etc/stale" "$data" 2> /dev/null | grep -q '^Inode' || { echo "The test could not write to the stick."; exit 1; }
+grep -aq '^swarmos-test: files of the first image are there' "$out/uefi.log" || { echo "The system kept nothing."; exit 1; }
 write_newer_image
 start newer "${uefi[@]}"
 kept newer
-if debugfs -R "stat /upper/etc/stale" "$data" 2> /dev/null | grep -q '^Inode'; then
+if grep -aq '^swarmos-test: files of the first image are there' "$out/newer.log"; then
   echo "Files of the older system are mixed into the newer one."
   exit 1
 fi
-rm -rf "$stick" "$out/newer" "$out/stale" "$out/vars.fd" "$out/monitor" "$out/tmpfiles.extra"
-echo "SwarmOS started with BIOS and UEFI, and kept its data, also through a newer image."
+
+truncate -s 9G "$out/disk.img"
+disk=(-drive "if=none,id=disk,format=raw,file=$out/disk.img")
+# As grub starts it after "Install", so that the test needs no keys in its menu.
+xorriso -osirrox on -indev "$out/newer/newer.iso" -extract /casper/vmlinuz "$out/newer/vmlinuz" 2> /dev/null
+start install "${disk[@]}" -device ide-hd,drive=disk -kernel "$out/newer/vmlinuz" -initrd "$out/newer/initrd" \
+  -append "persistent swarmos-install quiet loglevel=3 console=tty0"
+# The stick stays in, with the same image and an account of its own. The one on the disk must be opened.
+start installed "${uefi[@]}" "${disk[@]}" -device nvme,serial=swarmos,drive=disk,bootindex=1
+kept installed
+if grep -aq '^swarmos-test: this is the stick it was installed from' "$out/installed.log"; then
+  echo "The disk was started, but the stick was opened."
+  exit 1
+fi
+rm -rf "$stick" "$out/disk.img" "$out/newer" "$out/later" "$out/vars.fd" "$out/monitor" "$out/tmpfiles.extra"
+echo "SwarmOS started with BIOS and UEFI, and kept its data behind a password, also through a newer image and on a disk."
