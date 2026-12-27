@@ -106,6 +106,15 @@ export function useBrainVoice(
   );
   const isMutedRef = useRef(false);
   useEffect(() => { isMutedRef.current = isMuted; }, [isMuted]);
+  // A call left for this one (a meeting, a game) puts the member's mute back
+  // only as it goes, which is after the first render here read it.
+  useEffect(() => {
+    if (!enabled || !audio || !user) return;
+    const muted = getWebRTCManager(user.id, user.username).isSelfMuted();
+    isMutedRef.current = muted;
+    setIsMuted(muted);
+    // Not on `audio`: while it is off the call layer is muted for want of a mic.
+  }, [enabled, user?.id]);
   const [joined, setJoined] = useState(false);
   const joinedRef = useRef(false);
   const lastSelfPosRef = useRef<[number, number, number] | undefined>(undefined);

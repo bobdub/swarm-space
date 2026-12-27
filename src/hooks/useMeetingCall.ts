@@ -42,6 +42,11 @@ export function useMeetingCall(roomId: string, user: UserMeta, isHost: boolean, 
     return null;
   });
 
+  // How the member had left their mute, for the next call. Read before `useBrainVoice`, which
+  // mutes while there is no microphone here, and after a call just left has put its own back.
+  const mutedBefore = useRef(false);
+  useEffect(() => { mutedBefore.current = manager.isSelfMuted(); }, [manager]);
+
   const voice = useBrainVoice(true, roomId, { audio: micReady });
   const { enableMic, toggleMute, isMuted, joined, participants, getPeerPresence } = voice;
 
@@ -50,15 +55,12 @@ export function useMeetingCall(roomId: string, user: UserMeta, isHost: boolean, 
   }, [manager, joined, roomId, isHost]);
 
   // The end of the call, however it comes, lets go of every device.
-  useEffect(() => {
-    const wasMuted = manager.isSelfMuted();
-    return () => {
-      void manager.leaveRoom();
-      manager.toggleVideo(false);
-      manager.stopLocalStream();
-      manager.setHostMuteLock(false);
-      manager.toggleAudio(!wasMuted);
-    };
+  useEffect(() => () => {
+    void manager.leaveRoom();
+    manager.toggleVideo(false);
+    manager.stopLocalStream();
+    manager.setHostMuteLock(false);
+    manager.toggleAudio(!mutedBefore.current);
   }, [manager]);
 
   useEffect(() => {
