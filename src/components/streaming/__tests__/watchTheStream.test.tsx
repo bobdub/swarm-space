@@ -101,7 +101,7 @@ beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockReturnValue();
 });
-afterEach(() => act(() => { stopWatchingLiveRoom(); clearBrainSync(); endMeetingCall(); }));
+afterEach(() => act(() => { setFloatingLiveDock(null); stopWatchingLiveRoom(); clearBrainSync(); endMeetingCall(); }));
 
 describe('a live post in the feed', () => {
   it('shows its name and description and connects nothing by itself', () => {
@@ -191,6 +191,17 @@ describe('the stage', () => {
     const videoIn = (id: string) => (screen.getByTestId(id).querySelector('video')?.srcObject as MediaStream | undefined)?.id;
     expect(videoIn('av-main')).toBe('screen');
     expect(videoIn('av-sharer-camera')).toBe('camera');
+  });
+
+  it('plays in one place: the floating window while that is open', () => {
+    streamerLinked({ screenStream: pictures('screen') });
+    show(streamRoom());
+    watch();
+    fireEvent.click(screen.getByRole('button', { name: 'Open live chat in floating window' }));
+    expect(screen.queryByTestId('av-main')).toBeNull();
+    expect(screen.getByText('Playing in the floating window')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Dock floating live window back into post' }));
+    expect(screen.getByTestId('av-main')).toBeInTheDocument();
   });
 
   it('counts watchers without drawing them', () => {

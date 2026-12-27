@@ -167,7 +167,12 @@ export function LivePostPreview({
           >
             {brainOpened && <LiveBrainScene variant={liveVariant} hidden={viewMode !== 'brain'} />}
           </div>
-          {viewMode === 'classic' && <LiveStage stage={stage} className="h-full w-full" />}
+          {/* The floating window plays the stage while it is open: once is enough. */}
+          {viewMode === 'classic' && (isPoppedOut ? (
+            <p className="flex h-full items-center justify-center p-4 text-center text-xs text-white/70">
+              Playing in the floating window
+            </p>
+          ) : <LiveStage stage={stage} className="h-full w-full" />)}
         </div>
 
         <div className="space-y-1 rounded-lg border border-border bg-background/55 p-2 text-[11px]">

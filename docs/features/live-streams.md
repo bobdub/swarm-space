@@ -9,7 +9,7 @@ The post shows the stream's name, its description and **Watch the stream**. Draw
 ## Watching
 
 - Watch connects receive-only, without asking for a microphone. One stream at a time; it takes over from a Brain sync, and is refused while in a meeting, a game or on stage in another stream.
-- It lasts until Stop watching, the post leaving the page, or the stream ending. **Open chat** moves it to the floating window, which follows from page to page.
+- It lasts until Stop watching, the post leaving the page, or the stream ending. **Open chat** moves it to the floating window, which follows from page to page. The video then plays there only.
 - A shared screen takes the main place with the sharer's camera in its corner (`AvStage`, as in meetings). Without one, the cameras fill the stage. Watchers are counted, not drawn.
 - **Normal** and **Brain** are two views of the same room, chosen by each viewer for themselves. A watcher's Brain has no microphone, camera or screen share.
 
