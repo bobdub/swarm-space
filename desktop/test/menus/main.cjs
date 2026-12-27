@@ -12,7 +12,7 @@ const { startAppUpdate } = require('../../src/appUpdate.cjs')
 
 function main() {
   const did = []
-  const window = { open: (page) => did.push(page), update: () => did.push('update') }
+  const window = { getNewest: () => did.push('newest') }
   const newest = () => {
     const item = appMenu({ current: () => window, openWindow() {} }).getMenuItemById('newest')
     item.click()

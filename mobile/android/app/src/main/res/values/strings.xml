@@ -49,6 +49,8 @@
     <string name="update_now">Update</string>
     <string name="update_later">Later</string>
     <string name="update_allow">Allow Swarm Browser to install its own updates, then come back.</string>
+    <string name="update_getting">Getting the newest version. This can take a minute.</string>
+    <string name="update_none">You have the newest version</string>
     <string name="update_by_hand">The update did not work. Download it here instead.</string>
     <string name="move_needs_room">Swarm Browser needs %1$d MB free to move your account to its own place on this phone. Everything works as before until then.</string>
     <string name="copy_back">Go back to the account from before the move</string>

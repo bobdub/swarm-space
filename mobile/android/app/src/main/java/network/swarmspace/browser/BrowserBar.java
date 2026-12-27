@@ -244,10 +244,7 @@ final class BrowserBar {
         else if (id == R.id.menu_terms) open("/terms");
         else if (id == R.id.menu_privacy) open("/privacy");
         else if (id == R.id.menu_whitepaper) open("/whitepaper");
-        else if (id == R.id.menu_newest) {
-            if (activity.update.version() == null) open("/download");
-            else activity.update.ask();
-        }
+        else if (id == R.id.menu_newest) activity.update.get();
         else if (id == R.id.menu_other_copy) activity.switchCopy();
         return true;
     }

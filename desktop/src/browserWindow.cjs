@@ -2,7 +2,7 @@
 
 const fs = require('node:fs')
 const path = require('node:path')
-const { app, BrowserWindow, WebContentsView, dialog, shell } = require('electron')
+const { app, BrowserWindow, WebContentsView, clipboard, dialog, shell } = require('electron')
 const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showPlace, isSystemLink, opensHere, keepable, pageTitle } = require('./address.cjs')
 const { Tabs, PageHistory } = require('./tabs.cjs')
 const { WebTabs, showsWeb } = require('./webTabs.cjs')
@@ -353,10 +353,48 @@ class SwarmWindow {
     })
   }
 
+  /** The person asked for the newest version: fetches it unless that was done already, and goes on with it. */
+  async getNewest() {
+    if (this.fetching) return
+    this.fetching = true
+    try {
+      const update = getAppUpdate()
+      // A copy that is not updated, such as one run from the source.
+      if (!update?.how) return this.open('/download')
+      if (!update.ready) {
+        this.say('Getting the newest version. This can take a few minutes.', { stays: true })
+        const found = await update.look()
+        if (this.window.isDestroyed()) return
+        this.say(found === 'newest' ? 'You have the newest version' : '')
+        if (found === 'newest') return
+      }
+      if (update.ready) await this.update()
+      else this.updateByHand()
+    } finally {
+      this.fetching = false
+    }
+  }
+
+  updateByHand() {
+    this.open('/download')
+    this.say('The update did not work. Download it here instead.')
+  }
+
   /** Goes on with the new version, after asking, or shows where to get it. */
   update() {
     return useNewVersion(app, {
-      byHand: () => this.open('/download'),
+      byHand: () => this.updateByHand(),
+      refused: async (command) => {
+        const { response } = await dialog.showMessageBox(this.window, {
+          type: 'warning',
+          message: 'The new version was not installed',
+          detail: `Your system did not let Swarm Browser install it. It is downloaded already, so you can install it with this command in a terminal, and then open Swarm Browser again:\n\n${command}`,
+          buttons: ['Copy the command', 'Close'],
+          defaultId: 0,
+          cancelId: 1
+        })
+        if (response === 0) clipboard.writeText(command)
+      },
       ask: async (version) => (await dialog.showMessageBox(this.window, {
         type: 'question',
         message: `Restart to use Swarm Browser ${version}?`,
@@ -374,10 +412,11 @@ class SwarmWindow {
     this.page.executeJavaScript(`dispatchEvent(new CustomEvent('swarm:release', { detail: ${JSON.stringify({ release, id })} })), 0`).catch(() => {})
   }
 
-  say(note) {
+  say(note, { stays = false } = {}) {
     this.note = note
     this.tell()
     clearTimeout(this.noteTimer)
+    if (stays) return
     this.noteTimer = setTimeout(() => { this.note = ''; this.tell() }, NOTE_MS)
   }
 

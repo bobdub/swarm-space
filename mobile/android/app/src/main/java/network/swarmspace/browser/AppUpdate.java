@@ -62,6 +62,8 @@ final class AppUpdate {
     private volatile Newest ready;
     /** The member is in Android's settings, to let this app install its own new version. */
     private boolean asking;
+    /** The member asked for the newest version and waits for it. */
+    private boolean wanted;
 
     private final BroadcastReceiver answer = new BroadcastReceiver() {
         @Override
@@ -125,23 +127,49 @@ final class AppUpdate {
 
     /** Looks for a newer version and fetches it, in the background. Once one is ready it looks no further. */
     void look() {
-        if (ready != null || isCostly() || !busy.compareAndSet(false, true)) return;
+        if (ready == null && !isCostly()) find();
+    }
+
+    /** The member asked for the newest version: fetches it unless that was done already, on any network, and goes on with it. */
+    void get() {
+        if (ready != null) {
+            ask();
+            return;
+        }
+        wanted = true;
+        activity.bar.say(R.string.update_getting);
+        find();
+    }
+
+    private void find() {
+        if (!busy.compareAndSet(false, true)) return;
         background.execute(() -> {
+            boolean failed = false;
             try {
                 Newest newest = read(new Updates((name) -> Connection.download(DOWNLOADS + "/" + name), Updates.PUBLIC_KEY).signed(SIGNED_LIST), versionOf(activity));
                 notes.edit().putLong("looked", System.currentTimeMillis()).apply();
-                if (newest == null) {
-                    apk.delete();
-                    return;
+                if (newest == null) apk.delete();
+                else {
+                    if (!newest.hash.equals(hashOf(apk))) fetch(newest);
+                    offer(newest);
                 }
-                if (!newest.hash.equals(hashOf(apk))) fetch(newest);
-                offer(newest);
             } catch (IOException | RuntimeException error) {
                 Log.w(TAG, "No new version was fetched", error);
+                failed = true;
             } finally {
                 busy.set(false);
             }
+            boolean nothing = failed;
+            activity.runOnUiThread(() -> found(nothing));
         });
+    }
+
+    private void found(boolean failed) {
+        if (!wanted || activity.isDestroyed()) return;
+        wanted = false;
+        if (ready != null) ask();
+        else if (failed) byHand();
+        else activity.bar.say(R.string.update_none);
     }
 
     /** Not private for the tests. */
