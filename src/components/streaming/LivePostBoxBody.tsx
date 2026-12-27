@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, Brain, ExternalLink, LayoutGrid, LogOut, Maximize2, Mic, MicOff, Minimize2, Radio, RefreshCw, Video, VideoOff, X } from 'lucide-react';
+import { ArrowLeft, Brain, ExternalLink, EyeOff, LayoutGrid, LogOut, Maximize2, Mic, MicOff, Minimize2, MonitorUp, MonitorX, Radio, Video, VideoOff, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { BrainChatPanel, type BrainChatLine } from '@/components/brain/BrainChatPanel';
-import { useIsCameraHidden } from '@/components/av/closedShares';
-import { HideCameraButton } from '@/components/av/HideCameraButton';
-import { TileVideo } from '@/components/av/TileVideo';
+import { clearBrainSync, isBrainSynced } from '@/lib/brain/brainSyncStore';
+import { canShareScreen } from '@/lib/webrtc/shareScreen';
 import { LiveBrainScene } from './LiveBrainScene';
+import { LiveStage, ResyncButton, ViewerCount } from './LiveStage';
+import { useLiveStage } from './useLiveStage';
 import { liveChatVariant } from '@/lib/brain/variants';
 import { useStreaming } from '@/hooks/useStreaming';
 import { useAuth } from '@/hooks/useAuth';
-import { useP2PContext } from '@/contexts/P2PContext';
 import type { BrainVoicePeer } from '@/hooks/useBrainVoice';
 import {
   sendRoomChatMessage,
@@ -20,7 +20,7 @@ import {
   getRoomChatMessages,
   type RoomChatMessage,
 } from '@/lib/streaming/webrtcSignalingBridge.standalone';
-import { registerLiveRoomBinding, latchLeave, clearLeaveLatch } from '@/lib/streaming/spectatedLiveRoomStore';
+import { chooseLiveMic, clearLeaveLatch, latchLeave, registerLiveRoomBinding, stopWatchingLiveRoom } from '@/lib/streaming/spectatedLiveRoomStore';
 import { getWebRTCManager } from '@/lib/webrtc/manager';
 import type { VideoParticipant } from '@/lib/webrtc/types';
 import type { StreamRoom } from '@/types/streaming';
@@ -42,10 +42,10 @@ interface LivePostBoxBodyProps {
 }
 
 /**
- * Shared live post box content. Hosts the brain preview tiles, classic
- * chat (no Infinity), A/V controls, and the immersive "Join Live Brain"
- * overlay. Used both inline inside a feed post card and inside the
- * app-level `FloatingLiveDock`.
+ * Shared live post box content: the stage, classic chat (no Infinity) and
+ * the immersive Brain overlay. Only people on stage get microphone, camera
+ * and leave controls, and only the host the screen share; a watcher watches
+ * and chats. Used inside the app-level `FloatingLiveDock`.
  */
 export function LivePostBoxBody({
   room,
@@ -56,7 +56,6 @@ export function LivePostBoxBody({
   onPopOut,
 }: LivePostBoxBodyProps): JSX.Element {
   const { user } = useAuth();
-  const { getPeerId } = useP2PContext();
   const { leaveRoom, setRoomBroadcastState } = useStreaming();
   const roomId = room.id;
   const displayTitle = (room.title || title || 'Live room').trim();
@@ -68,28 +67,42 @@ export function LivePostBoxBody({
   const [immersiveOpen, setImmersiveOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [viewMode, setViewMode] = useState<'classic' | 'brain'>('classic');
-  const [localStream, setLocalStream] = useState<MediaStream | null>(null);
+  const [brainOpened, setBrainOpened] = useState(false);
   const [cameraOn, setCameraOn] = useState(false);
-  const [micOn, setMicOn] = useState(true);
+  const [micOn, setMicOn] = useState(false);
   const [rtcParticipants, setRtcParticipants] = useState<VideoParticipant[]>([]);
-  const isCameraHidden = useIsCameraHidden();
+  const stage = useLiveStage(room);
+  const { isHost, onStage } = stage;
 
-  // Register this surface as a *participant* of `roomId`. The single
-  // app-level <LiveRoomVoiceHost/> owns joinRoom/leaveRoom; here we
-  // just declare intent so multiple surfaces (inline preview + dock)
-  // never both call leaveRoom and kick each other out.
+  // Clear any prior latch when the body genuinely mounts (user re-engaged).
+  // Before registering, which a standing latch would refuse.
+  useEffect(() => { clearLeaveLatch(roomId); }, [roomId]);
+
+  // Say how this surface takes part in `roomId`. The single app-level
+  // <LiveRoomVoiceHost/> owns joinRoom/leaveRoom; here we just declare
+  // intent so multiple surfaces (inline preview + dock) never both call
+  // leaveRoom and kick each other out.
   useEffect(() => {
     if (roomEnded) return;
-    return registerLiveRoomBinding(roomId, { audio: true });
-  }, [roomId, roomEnded]);
+    return registerLiveRoomBinding(roomId, { audio: onStage });
+  }, [roomId, roomEnded, onStage]);
   const isMuted = !micOn;
   const toggleMute = useCallback(() => {
     if (!user) return;
     const manager = getWebRTCManager(user.id, user.username);
     const next = !micOn;
+    if (next && !manager.hasLiveAudioTrack()) {
+      // Came on stage without a microphone: this is where it is asked for.
+      void manager.startLocalStream(true, false).then(() => {
+        chooseLiveMic(roomId, true);
+        manager.toggleAudio(true);
+        setMicOn(true);
+      }).catch(() => toast.error("Couldn't turn on your mic. Check the browser's microphone permission."));
+      return;
+    }
     manager.toggleAudio(next);
     setMicOn(next);
-  }, [micOn, user]);
+  }, [micOn, roomId, user]);
   const sendChatLine = useCallback((text: string, lineId: string) => {
     if (!user) return;
     try {
@@ -123,10 +136,9 @@ export function LivePostBoxBody({
     const sync = () => {
       setRtcParticipants(manager.getParticipants());
       const stream = manager.getLocalStream?.() ?? null;
-      setLocalStream(stream);
       setCameraOn(Boolean(stream?.getVideoTracks().some((t) => t.enabled && t.readyState === 'live')));
       const audioTrack = stream?.getAudioTracks().find((t) => t.readyState === 'live');
-      if (audioTrack) setMicOn(audioTrack.enabled);
+      setMicOn(Boolean(audioTrack?.enabled));
     };
     sync();
     const unsub = manager.onMessage(() => sync());
@@ -184,47 +196,60 @@ export function LivePostBoxBody({
     try { sendChatLine(text, id); } catch { /* ignore */ }
   }, [sendChatLine, user]);
 
-  const localPeerId = (() => { try { return getPeerId?.() ?? null; } catch { return null; } })();
-  const isHost = Boolean(localPeerId && room.hostPeerId === localPeerId);
+  // The room's Brain view may have asked to stay in the call; leaving it means leaving it.
+  const letGo = useCallback(() => {
+    stopWatchingLiveRoom(roomId);
+    if (isBrainSynced(roomId)) clearBrainSync();
+  }, [roomId]);
 
   const handleLeave = useCallback(async () => {
     if (leaving) return;
     setLeaving(true);
     try {
+      letGo();
       if (user) {
-        await getWebRTCManager(user.id, user.username).leaveRoom().catch(() => undefined);
+        const manager = getWebRTCManager(user.id, user.username);
+        await manager.leaveRoom().catch(() => undefined);
+        manager.stopLocalStream();
       }
       // Latch so a remounting passive preview can't silently re-join us.
       latchLeave(roomId);
-      await leaveRoom(roomId);
+      // Close first: with the window still open the post would take them for a watcher.
       setFloatingLiveDock(null);
+      await leaveRoom(roomId);
     } catch (err) {
       console.warn('[LivePostBox] leaveRoom failed', err);
     } finally {
       setLeaving(false);
     }
-  }, [leaveRoom, roomId, leaving, user]);
+  }, [leaveRoom, roomId, leaving, user, letGo]);
 
-  // Clear any prior latch when the body genuinely mounts (user re-engaged).
-  useEffect(() => { clearLeaveLatch(roomId); }, [roomId]);
+  const stopWatching = () => {
+    letGo();
+    setFloatingLiveDock(null);
+  };
 
   const handleEndLive = useCallback(async () => {
     if (!isHost) return;
     try {
       await setRoomBroadcastState(roomId, 'ended');
+      letGo();
       if (user) {
-        await getWebRTCManager(user.id, user.username).leaveRoom().catch(() => undefined);
+        const manager = getWebRTCManager(user.id, user.username);
+        await manager.leaveRoom().catch(() => undefined);
+        manager.stopLocalStream();
       }
       setFloatingLiveDock(null);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to end live');
     }
-  }, [isHost, roomId, setRoomBroadcastState, user]);
+  }, [isHost, roomId, setRoomBroadcastState, user, letGo]);
 
   const liveVariant = useMemo(() => liveChatVariant({
     room: { id: roomId, title: displayTitle, projectId: room.projectId ?? null },
     onLeave: () => setImmersiveOpen(false),
-  }), [roomId, displayTitle, room.projectId]);
+    watchOnly: !onStage,
+  }), [roomId, displayTitle, room.projectId, onStage]);
 
   const voicePeers = useMemo<BrainVoicePeer[]>(() => rtcParticipants.map((p) => ({
     peerId: p.peerId,
@@ -239,44 +264,21 @@ export function LivePostBoxBody({
       setCameraOn(false);
       return;
     }
-    const stream = await manager.startLocalStream(true, true).catch((err) => {
+    // A camera alone must not bring in a microphone nobody turned on.
+    const stream = await manager.startLocalStream(manager.hasLiveAudioTrack(), true).catch((err) => {
       console.warn('[LivePostBox] camera request denied', err);
       return null;
     });
     if (stream) {
       manager.toggleVideo(true);
-      setLocalStream(stream);
       setCameraOn(true);
     }
   }, [cameraOn, user]);
 
-  // Build inline (non-overlay) video tiles so nothing is clipped or
-  // positioned outside the post box.
-  const tiles = useMemo(() => {
-    const out: Array<{ key: string; label: string; stream: MediaStream; isSelf: boolean; muted: boolean }> = [];
-    if (cameraOn && localStream && localStream.getVideoTracks().some((t) => t.enabled)) {
-      out.push({ key: 'self', label: `${user?.username ?? 'You'} (you)`, stream: localStream, isSelf: true, muted: isMuted });
-    }
-    for (const p of rtcParticipants) {
-      if (!p.stream) continue;
-      const hasVideo = p.stream.getVideoTracks().some((t) => t.enabled && t.readyState === 'live');
-      if (!hasVideo) continue;
-      out.push({ key: p.peerId, label: p.username || p.peerId.slice(0, 8), stream: p.stream, isSelf: false, muted: p.isMuted });
-    }
-    return out;
-  }, [cameraOn, localStream, isMuted, rtcParticipants, user?.username]);
-
-  const handleResyncTile = useCallback((peerId: string) => {
-    if (!user) return;
-    const manager = getWebRTCManager(user.id, user.username);
-    manager.resyncPeer(peerId).catch(() => {});
-  }, [user]);
-
-  const participantCount = Math.max(rtcParticipants.length + 1, 1);
-
-  const previewPaneClass = cn(
-    'relative w-full overflow-hidden bg-gradient-to-br from-[hsl(265,70%,12%)] via-[hsl(245,70%,8%)] to-[hsl(200,70%,10%)]',
-    floating ? 'h-[150px] shrink-0' : 'min-h-[180px] flex-1',
+  const paneClass = cn(
+    'relative w-full overflow-hidden bg-black',
+    // A shared screen is what people came to see: give it more of the window.
+    floating ? (stage.people.some((p) => p.screen) ? 'min-h-[150px] flex-[0_0_42%]' : 'h-[150px] shrink-0') : 'min-h-[180px] flex-1',
   );
 
   return (
@@ -290,7 +292,7 @@ export function LivePostBoxBody({
             {displayTitle}
           </span>
         )}
-        {isHost && (
+        {onStage && (
           <Badge variant={isMuted ? 'outline' : 'default'} className="gap-1">
             {isMuted ? <MicOff className="h-3 w-3" /> : <Mic className="h-3 w-3 animate-pulse" />}
             {isMuted ? 'Mic muted' : 'Broadcasting'}
@@ -299,7 +301,8 @@ export function LivePostBoxBody({
         {visibility && (
           <Badge variant="outline" className="capitalize">{visibility.replace('-', ' ')}</Badge>
         )}
-        <span className="ml-auto text-[10px] text-foreground/50">{participantCount} in room</span>
+        <ViewerCount count={stage.viewers} className="ml-auto" />
+        <ResyncButton onClick={stage.resync} />
         {floating ? (
           <Button
             type="button"
@@ -326,7 +329,7 @@ export function LivePostBoxBody({
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[hsla(180,80%,60%,0.18)] bg-[hsla(245,70%,12%,0.55)] shadow-xl backdrop-blur">
-        {/* View switcher: Classic tiles vs live Brain world preview */}
+        {/* View switcher: the normal stage or the Brain world, for this viewer alone */}
         <div className="flex items-center gap-1 border-b border-[hsla(180,80%,60%,0.18)] bg-black/40 p-1.5">
           <Button
             type="button"
@@ -336,27 +339,27 @@ export function LivePostBoxBody({
             className="h-7 gap-1 px-2 text-[11px]"
             aria-pressed={viewMode === 'classic'}
           >
-            <LayoutGrid className="h-3.5 w-3.5" /> Classic
+            <LayoutGrid className="h-3.5 w-3.5" /> Normal
           </Button>
           <Button
             type="button"
             size="sm"
             variant={viewMode === 'brain' ? 'secondary' : 'ghost'}
-            onClick={() => setViewMode('brain')}
+            onClick={() => { setBrainOpened(true); setViewMode('brain'); }}
             className="h-7 gap-1 px-2 text-[11px]"
             aria-pressed={viewMode === 'brain'}
           >
-            <Brain className="h-3.5 w-3.5" /> Brain view
+            <Brain className="h-3.5 w-3.5" /> Brain
           </Button>
-          <span className="ml-auto text-[10px] uppercase tracking-[0.18em] text-foreground/40">
-            {viewMode === 'brain' ? 'Spectator' : 'Tiles'}
-          </span>
         </div>
 
-        {/* Preview pane — fixed aspect so it never overflows the post / dock */}
-        {viewMode === 'brain' ? (
-          <div className={cn('relative w-full overflow-hidden bg-black', floating ? 'h-[150px] shrink-0' : 'min-h-[180px] flex-1')}>
-            <LiveBrainScene variant={liveVariant} />
+        <div className={paneClass}>
+          {/* Loads the first time it is chosen, then stays mounted, as in the post. */}
+          <div
+            className={cn('absolute inset-0', viewMode !== 'brain' && 'pointer-events-none invisible opacity-0')}
+            aria-hidden={viewMode !== 'brain'}
+          >
+            {brainOpened && <LiveBrainScene variant={liveVariant} hidden={viewMode !== 'brain' || immersiveOpen} />}
             <Button
               type="button"
               size="sm"
@@ -367,55 +370,14 @@ export function LivePostBoxBody({
               <Maximize2 className="h-3.5 w-3.5" /> Enter
             </Button>
           </div>
-        ) : (
-        <div className={previewPaneClass}>
-          <div className="pointer-events-none absolute inset-0 opacity-60">
-            <div className="absolute left-1/2 top-1/2 h-[120%] w-[120%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[radial-gradient(circle_at_center,hsla(180,80%,60%,0.18),transparent_60%)]" />
-            <div className="absolute left-1/3 top-1/2 h-[60%] w-[60%] -translate-y-1/2 rounded-full bg-[radial-gradient(circle_at_center,hsla(326,71%,62%,0.12),transparent_70%)]" />
-            <div className="absolute right-1/4 bottom-1/4 h-[40%] w-[40%] rounded-full bg-[radial-gradient(circle_at_center,hsla(265,70%,55%,0.18),transparent_70%)]" />
-          </div>
-          <div className="relative z-10 flex h-full flex-col items-center justify-center gap-1.5 overflow-y-auto p-3 text-center">
-            {tiles.length > 0 && (
-              <div className="mt-2 flex w-full flex-wrap items-center justify-center gap-2 overflow-y-auto">
-                {tiles.map((t) => (
-                  <div
-                    key={t.key}
-                    className="relative overflow-hidden rounded-md border border-[hsla(180,80%,60%,0.3)] bg-[hsla(265,70%,8%,0.85)] shadow-lg"
-                  >
-                    <div className="h-[64px] w-[88px] bg-black sm:h-[80px] sm:w-[112px]">
-                      {(t.isSelf || !isCameraHidden(t.key)) && <TileVideo stream={t.stream} muted className="h-full w-full object-cover" />}
-                    </div>
-                    <div className="absolute bottom-0 left-0 right-0 flex items-center gap-1 bg-gradient-to-t from-black/80 to-transparent px-1.5 py-1 text-[10px] text-white">
-                      {t.muted ? <MicOff className="h-3 w-3 text-red-400" /> : <Mic className="h-3 w-3 text-emerald-400" />}
-                      <span className="truncate">{t.label}</span>
-                    </div>
-                    {!t.isSelf && <HideCameraButton peerId={t.key} name={t.label} hidden={isCameraHidden(t.key)} />}
-                    {!t.isSelf && (
-                      <button
-                        type="button"
-                        title="Resync this stream"
-                        aria-label={`Resync ${t.label}`}
-                        onClick={() => handleResyncTile(t.key)}
-                        className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white hover:bg-black/80"
-                      >
-                        <RefreshCw className="h-3 w-3" />
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-            {tiles.length === 0 && (
-              <Radio className="h-8 w-8 animate-pulse text-primary" />
-            )}
-          </div>
+          {viewMode === 'classic' && <LiveStage stage={stage} className="h-full w-full" />}
         </div>
-        )}
 
         {/* Remote audio is rendered globally by <PersistentAudioLayer/> in App.tsx. */}
 
-        {/* Classic controls — mic/camera on the local participant. */}
+        {/* Controls for people on stage; a watcher can only stop watching. */}
         <div className="flex flex-wrap items-center gap-2 border-t border-[hsla(180,80%,60%,0.18)] bg-black/30 p-2">
+          {onStage && <>
           <Button
             type="button"
             size="sm"
@@ -436,7 +398,27 @@ export function LivePostBoxBody({
             {cameraOn ? <Video className="h-3.5 w-3.5" /> : <VideoOff className="h-3.5 w-3.5" />}
             {cameraOn ? 'Cam on' : 'Cam off'}
           </Button>
+          {isHost && (stage.isSharing || canShareScreen()) && (
+            <Button
+              type="button"
+              size="sm"
+              variant={stage.isSharing ? 'secondary' : 'outline'}
+              onClick={() => void stage.toggleScreen()}
+              disabled={stage.choosingScreen}
+              className="gap-1.5"
+            >
+              {stage.isSharing ? <MonitorX className="h-3.5 w-3.5" /> : <MonitorUp className="h-3.5 w-3.5" />}
+              {stage.isSharing ? 'Stop sharing' : 'Share screen'}
+            </Button>
+          )}
+          </>}
           <div className="ml-auto flex items-center gap-2">
+            {!onStage && (
+              <Button type="button" size="sm" variant="ghost" onClick={stopWatching} className="gap-1.5 text-foreground/70">
+                <EyeOff className="h-3.5 w-3.5" /> Stop watching
+              </Button>
+            )}
+            {onStage && (
             <Button
               type="button"
               size="sm"
@@ -448,6 +430,7 @@ export function LivePostBoxBody({
             >
               <LogOut className="h-3.5 w-3.5" /> {leaving ? 'Leaving…' : 'Leave'}
             </Button>
+            )}
             {isHost && (
               <Button
                 type="button"

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { formatDistanceToNow } from "date-fns";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -7,12 +7,23 @@ import { useAuth } from "@/hooks/useAuth";
 import type { Post } from "@/types";
 import { getAll } from "@/lib/store";
 import { toast } from "sonner";
-import { Loader2, Lock, PlayCircle, Radio, Users, Clock } from "lucide-react";
+import { Loader2, Lock, PlayCircle, Radio, Clock } from "lucide-react";
 import { Progress } from "@/components/ui/progress";
 import { getKnownRoom, requestRoom as requestRoomFromPeers } from "@/lib/streaming/streamSync.standalone";
 import { getRecordingBlob } from "@/lib/streaming/recordingStore";
 import { PreJoinModal } from "./PreJoinModal";
 import { LivePostBox } from "./LivePostBox";
+import { ViewerCount } from "./LiveStage";
+import { getMeetingCall } from "@/lib/meeting/meetingCall";
+import { getFloatingLiveDock, setFloatingLiveDock, subscribeFloatingLiveDock } from "@/lib/streaming/floatingLiveDockStore";
+import { MAX_STREAM_DESCRIPTION } from "@/lib/streaming/liveRoom";
+import {
+  chooseLiveMic,
+  getLiveRoomBinding,
+  stopWatchingLiveRoom,
+  useWatchedLiveRoom,
+  watchLiveRoom,
+} from "@/lib/streaming/spectatedLiveRoomStore";
 import type { StreamRoom } from "@/types/streaming";
 
 interface StreamPostCardContentProps {
@@ -23,7 +34,7 @@ const RECORDING_PROCESSING_WINDOW_MS = 180_000;
 
 export function StreamPostCardContent({ post }: StreamPostCardContentProps): JSX.Element {
   const stream = post.stream ?? null;
-  const { roomsById, connect, joinRoom, refreshRoom } = useStreaming();
+  const { roomsById, activeRoom, connect, joinRoom, refreshRoom } = useStreaming();
   const { user } = useAuth();
   const [isJoining, setIsJoining] = useState(false);
   const [hydrateAttempted, setHydrateAttempted] = useState(false);
@@ -152,7 +163,6 @@ export function StreamPostCardContent({ post }: StreamPostCardContentProps): JSX
 
   const visibility = stream ? (previewRoom?.visibility ?? stream.visibility) : "public";
   const requiresInvite = visibility === "invite-only";
-  const participantCount = previewRoom?.participants.length ?? 0;
   const effectiveBroadcastState = endedLocked ? "ended" : stream?.broadcastState ?? "backstage";
   const isEnded = endedLocked;
   // Treat any non-ended hydrated room as live, and for unhydrated
@@ -184,17 +194,29 @@ export function StreamPostCardContent({ post }: StreamPostCardContentProps): JSX
       knownRoomSnapshot?.recording?.recordingId,
   );
   const title = stream?.title || post.content || "Live room";
+  const description = (previewRoom?.description ?? stream?.description ?? "").slice(0, MAX_STREAM_DESCRIPTION);
 
-  // Once the local user has joined a live (non-ended) room, swap the
-  // generic join card for the immersive-capable LivePostBox. Make it
-  // STICKY: room.participants can momentarily drop a peer while the
-  // mesh reconciles, which previously caused the post box to collapse
-  // back to the lobby card on its own. Stay mounted until the stream
-  // truly ends.
-  const stickyParticipantRef = useRef(false);
-  if (isLive && isParticipant && room) stickyParticipantRef.current = true;
-  if (isEnded) stickyParticipantRef.current = false;
-  const showLivePostBox = Boolean(!isEnded && isLive && previewRoom && canJoin);
+  // Drawing the post connects nothing. The live box, which does, takes the
+  // card's place once this person presses Watch, or while they are on stage
+  // or have the room in the floating window. `activeRoom` is this device's own
+  // joining: room.participants can drop a peer while the mesh reconciles.
+  const roomId = stream?.roomId;
+  const watching = useWatchedLiveRoom() === roomId && Boolean(roomId);
+  const docked = useSyncExternalStore(subscribeFloatingLiveDock, getFloatingLiveDock, () => null)?.roomId === roomId;
+  const onStage = Boolean(roomId) && activeRoom?.id === roomId;
+  const showLivePostBox = Boolean(isLive && previewRoom && canJoin && (watching || onStage || docked));
+
+  // A watcher's floating window is docked back into this post and keeps playing.
+  useEffect(() => {
+    if (roomId && docked && !onStage && !isEnded) watchLiveRoom(roomId);
+  }, [roomId, docked, onStage, isEnded]);
+
+  // Scrolled away, page changed or stream over: let the connection go.
+  useEffect(() => {
+    if (!roomId) return;
+    if (isEnded) stopWatchingLiveRoom(roomId);
+    return () => stopWatchingLiveRoom(roomId);
+  }, [roomId, isEnded]);
 
   // Listen for background recording finalized event to re-check for recording
   const retryLoadRecording = useCallback(async () => {
@@ -360,6 +382,27 @@ export function StreamPostCardContent({ post }: StreamPostCardContentProps): JSX
     );
   }
 
+  const handleWatch = () => {
+    if (!user) {
+      toast.error("Sign in to watch live streams");
+      return;
+    }
+    // A person is only ever in one call, and neither of these is left by accident.
+    if (getMeetingCall()) {
+      toast.error("You're in a meeting or game. Leave it first to watch this stream.");
+      return;
+    }
+    const live = getLiveRoomBinding();
+    if (live.audio && live.roomId !== stream.roomId) {
+      toast.error("You're on stage in another stream. Leave it first to watch this one.");
+      return;
+    }
+    const dock = getFloatingLiveDock();
+    if (dock && dock.roomId !== stream.roomId) setFloatingLiveDock(null);
+    if (!previewRoom) requestRoomFromPeers(stream.roomId);
+    watchLiveRoom(stream.roomId);
+  };
+
   const handleJoin = async () => {
     if (!user) {
       toast.error("Sign in to join live rooms");
@@ -415,6 +458,7 @@ export function StreamPostCardContent({ post }: StreamPostCardContentProps): JSX
         );
       }
       await connect();
+      chooseLiveMic(roomId, selection.audio);
       await joinRoom(roomId);
     } catch (error) {
       console.error("[StreamPostCardContent] Failed to join live room", error);
@@ -447,11 +491,12 @@ export function StreamPostCardContent({ post }: StreamPostCardContentProps): JSX
         <LivePostBox
           room={previewRoom}
           title={title}
+          description={description}
           visibility={visibility}
           onJoin={handleJoin}
           canJoin={canJoin}
           isJoining={isJoining}
-          autoPop={isParticipant || stickyParticipantRef.current}
+          autoPop={onStage}
         />
       ) : (
       <div className="space-y-4 rounded-2xl border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,12%,0.45)] p-5 backdrop-blur">
@@ -460,14 +505,12 @@ export function StreamPostCardContent({ post }: StreamPostCardContentProps): JSX
             <p className="text-xs font-semibold uppercase tracking-[0.25em] text-foreground/60">
               {isEnded && hasRecording ? "Recorded session" : "Live room"}
             </p>
-            <h3 className="text-lg font-semibold text-foreground">{title}</h3>
+            <h3 className="break-words text-lg font-semibold text-foreground">{title}</h3>
+            {description && (
+              <p className="whitespace-pre-wrap break-words text-sm text-foreground/75">{description}</p>
+            )}
             <div className="flex flex-wrap items-center gap-3 text-xs text-foreground/60">
-              {!isEnded && (
-                <span className="flex items-center gap-1">
-                  <Users className="h-3.5 w-3.5" />
-                  {participantCount}
-                </span>
-              )}
+              {!isEnded && previewRoom?.viewerCount !== undefined && <ViewerCount count={previewRoom.viewerCount} />}
               <span className="flex items-center gap-1">
                 <Radio className="h-3.5 w-3.5" />
                 {isLive ? "Broadcasting" : isEnded && hasRecording ? "Recording available" : "Off-air"}
@@ -557,18 +600,21 @@ export function StreamPostCardContent({ post }: StreamPostCardContentProps): JSX
         ) : (
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <p className="text-sm text-foreground/70">
-              {canJoin
-                ? "Hop in to co-create the conversation in real time."
-                : "Waiting for an invitation before you can join."}
+              {!canJoin
+                ? "Waiting for an invitation before you can watch."
+                : watching
+                  ? "Looking for the streamer. The stream opens here once they are found."
+                  : "Nothing connects until you press Watch."}
             </p>
             <Button
               type="button"
-              onClick={handleJoin}
-              disabled={isJoining || (requiresInvite && !canJoin)}
-              className="gap-2"
+              onClick={watching ? () => stopWatchingLiveRoom(stream.roomId) : handleWatch}
+              disabled={!canJoin}
+              variant={watching ? "outline" : "default"}
+              className="shrink-0 gap-2"
             >
-              <Radio className="h-4 w-4" />
-              {isJoining ? "Joining…" : "Participate Live"}
+              {watching ? <Loader2 className="h-4 w-4 animate-spin" /> : <PlayCircle className="h-4 w-4" />}
+              {watching ? "Cancel" : "Watch the stream"}
             </Button>
           </div>
         )}

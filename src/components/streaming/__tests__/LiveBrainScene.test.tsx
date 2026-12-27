@@ -9,7 +9,7 @@ vi.mock('@/components/brain/BrainUniverseScene', () => {
   return { default: () => <p>the world</p> };
 });
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => ({ user: null }) }));
-vi.mock('@/contexts/P2PContext', () => ({ useP2PContext: () => ({ getPeerId: () => null }) }));
+vi.mock('@/hooks/useStreaming', () => ({ useStreaming: () => ({ activeRoom: null }) }));
 
 const room = { id: 'room-1', title: 'Evening call', state: 'live', participants: [] } as unknown as StreamRoom;
 
@@ -22,6 +22,6 @@ it('a live post fetches the 3D world only when Brain is chosen, then keeps it', 
   expect(screen.getByText('Loading the Brain…')).toBeInTheDocument();
   expect(await screen.findByText('the world')).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('button', { name: 'Live' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Normal' }));
   expect(screen.getByText('the world')).toBeInTheDocument();
 });

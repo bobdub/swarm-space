@@ -19,6 +19,7 @@ import {
 } from "@/lib/streaming/webrtcSignalingBridge.standalone";
 import { BRAIN_PHYSICS_VERSION } from "@/lib/brain/brainPersistence";
 import { isBrainSynced } from "@/lib/brain/brainSyncStore";
+import { getLiveRoomBinding } from "@/lib/streaming/spectatedLiveRoomStore";
 import { ENTITY_DISPLAY_NAME, ENTITY_USER_ID } from '@/lib/p2p/entityVoice';
 import { brainDisplayName } from '@/lib/preview/guestAccess';
 import { selfLearnStamp } from "@/lib/brain/agent/learnConsent";
@@ -81,9 +82,13 @@ let pendingLeave: ReturnType<typeof setTimeout> | null = null;
 export function useBrainVoice(
   enabled: boolean,
   roomId: string = BRAIN_ROOM_ID,
-  options: { audio?: boolean } = {},
+  options: {
+    audio?: boolean;
+    /** Asked as the mic comes on: true when the member has just chosen to be heard. */
+    takeUnmute?: () => boolean;
+  } = {},
 ) {
-  const { audio = true } = options;
+  const { audio = true, takeUnmute } = options;
   const { user } = useAuth();
   const [rawParticipants, setRawParticipants] = useState<VideoParticipant[]>([]);
   const refreshParticipants = useCallback((manager: { getParticipants(): VideoParticipant[] }) => {
@@ -262,7 +267,8 @@ export function useBrainVoice(
         if (!isBrainSynced(roomId)) {
           pendingLeave = setTimeout(() => {
             pendingLeave = null;
-            if (isBrainSynced(roomId)) return;
+            // A live post still has this room open: only its Brain view closed.
+            if (isBrainSynced(roomId) || getLiveRoomBinding().roomId === roomId) return;
             try { void manager.leaveRoom(); } catch { /* ignore */ }
           }, 1500);
         }
@@ -287,6 +293,7 @@ export function useBrainVoice(
     const prefs = (() => { try { return loadHubPrefs(); } catch { return null; } })();
     let cancelled = false;
     if (audio) {
+      if (takeUnmute?.()) { isMutedRef.current = false; setIsMuted(false); }
       void (async () => {
         // Never force-unmute here: acquiring the mic must respect the
         // user's own mute choice, even across re-runs of this effect.
@@ -303,6 +310,7 @@ export function useBrainVoice(
       try { manager.toggleAudio(false); } catch { /* ignore */ }
     }
     return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- takeUnmute is asked once, when the mic comes on
   }, [audio, enabled, user]);
 
   // Merge raw WebRTC participants with presence data so callers get

@@ -19,6 +19,9 @@
 interface StreamRoomSnapshot {
   id: string;
   title: string;
+  description?: string;
+  allowGuests?: boolean;
+  viewerCount?: number;
   context: 'profile' | 'project';
   projectId?: string;
   visibility: 'public' | 'followers' | 'invite-only';

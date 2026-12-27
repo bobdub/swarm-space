@@ -85,6 +85,9 @@ export interface PostBadgeSnapshot {
 export interface StreamPostMetadata {
   roomId: string;
   title: string;
+  description?: string;
+  /** False when only the streamer goes on stage; absent on older posts, which welcome guests. */
+  allowGuests?: boolean;
   context: "profile" | "project";
   projectId?: string | null;
   visibility: StreamVisibility;

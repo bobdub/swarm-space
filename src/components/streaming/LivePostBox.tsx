@@ -12,6 +12,7 @@ import {
 interface LivePostBoxProps {
   room: StreamRoom;
   title?: string;
+  description?: string;
   visibility?: string;
   onJoin?: () => void;
   canJoin?: boolean;
@@ -21,11 +22,7 @@ interface LivePostBoxProps {
 
 /**
  * LivePostBox — the post-card surface for a live-stream post the
- * local user has joined. Shows a "brain preview" pane (participant
- * video tiles over a brain-gradient backdrop), a classic chat tab
- * (no Infinity), classic A/V controls, and a primary "Join Live
- * Brain" CTA that opens the full immersive scene as an overlay so
- * leaving the immersive view returns the user to this post box.
+ * local user is watching or on stage in, and its floating window.
  *
  * Scoped strictly to live-stream posts; the lobby `/brain` and
  * project hubs are untouched.
@@ -33,6 +30,7 @@ interface LivePostBoxProps {
 export function LivePostBox({
   room,
   title,
+  description,
   visibility,
   onJoin,
   canJoin = true,
@@ -85,12 +83,13 @@ export function LivePostBox({
 
   // Always render the inline preview — even when popped out — so the
   // post stays a real live surface (participant count, badges, Dock
-  // back / Join Brain). The floating dock owns the heavy A/V + chat;
+  // back). The floating dock owns the heavy A/V + chat;
   // the inline preview is the post-side handle for it.
   return (
     <LivePostPreview
       room={room}
       title={title}
+      description={description}
       visibility={visibility}
       onPopOut={handlePopOut}
       isPoppedOut={isPoppedOut}

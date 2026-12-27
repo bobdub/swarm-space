@@ -2203,6 +2203,13 @@ export class WebRTCManager {
     return Boolean(pc && pc.connectionState !== 'closed' && pc.connectionState !== 'failed');
   }
 
+  /** How many people are linked to this call right now; someone still dialling, or gone, is not. */
+  connectedPeerCount(): number {
+    let count = 0;
+    for (const pc of this.connections.values()) if (pc.connectionState === 'connected') count += 1;
+    return count;
+  }
+
   getLocalStream(): MediaStream | null { return this.localStream; }
   /**
    * A snapshot of each participant. Participants are updated in place as

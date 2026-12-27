@@ -9,6 +9,7 @@ import {
   setFloatingLiveDock,
   subscribeFloatingLiveDock,
 } from '@/lib/streaming/floatingLiveDockStore';
+import { getExistingWebRTCManager } from '@/lib/webrtc/manager';
 import { NO_LOOK } from '@/lib/brain/lookGuard';
 
 const STORAGE_KEY = 'swarm:floating-live-dock-rect';
@@ -45,6 +46,9 @@ export function FloatingLiveDock(): JSX.Element | null {
     if (closedForRoomIdRef.current === entry.roomId) return;
     closedForRoomIdRef.current = entry.roomId;
     toast.info('Live room ended');
+    // Whoever was on stage must not be left with a running camera.
+    const manager = getExistingWebRTCManager();
+    if (manager && [undefined, entry.roomId].includes(manager.getCurrentRoom()?.id)) manager.stopLocalStream();
     setFloatingLiveDock(null);
   }, [entry, roomEnded]);
 
@@ -75,7 +79,7 @@ export function FloatingLiveDock(): JSX.Element | null {
       </div>
       <div className="min-h-0 flex-1 p-1.5">
         <LivePostBoxBody
-          room={entry.room}
+          room={liveRoom ?? entry.room}
           title={entry.title}
           visibility={entry.visibility}
           floating

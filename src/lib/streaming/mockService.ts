@@ -101,14 +101,16 @@ export function injectRoom(room: StreamRoom): void {
 /**
  * Refresh the lastHeartbeatAt of a participant. Used by the local client to
  * signal liveness for the host (or any joined user) so peers can detect
- * abandonment when the user closes/refreshes the tab without leaving.
+ * abandonment when the user closes/refreshes the tab without leaving. The
+ * host's own beat also carries how many peers are linked to their call.
  */
-export function touchParticipantHeartbeat(roomId: string, userId: string): StreamRoom | null {
+export function touchParticipantHeartbeat(roomId: string, userId: string, viewerCount?: number): StreamRoom | null {
   const room = state.rooms.get(roomId);
   if (!room) return null;
   const participant = room.participants.find((p) => p.userId === userId);
   if (!participant) return null;
   participant.lastHeartbeatAt = new Date().toISOString();
+  if (viewerCount !== undefined) room.viewerCount = viewerCount;
   return cloneRoom(room);
 }
 
@@ -152,6 +154,8 @@ export async function createStreamRoom(input: CreateStreamRoomInput): Promise<St
   const room: StreamRoom = {
     id: roomId,
     title: input.title,
+    description: input.description,
+    allowGuests: input.allowGuests,
     context: input.context,
     projectId: input.context === "project" ? input.projectId : undefined,
     visibility: input.visibility,

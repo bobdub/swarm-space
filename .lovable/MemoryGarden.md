@@ -2793,3 +2793,8 @@ After tending: only the newest invitation has a handle; the older ones say they 
 Before tending: a visitor without an account got a lantern only in the great garden, at the chat table and at the roleplay table. On every other path they walked dark, and no neighbour could call to them. If somebody before them had put the lantern out, it stayed out for them too. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: a visitor's lantern is lit wherever they come in, and only their own hand keeps it out. Boundary, stated plainly: this was watched with three visitors in browsers on one machine, not between homes far apart.
+
+## December 27, 2026 — A door you knock on yourself
+Before tending: whoever strolled past a neighbour's lit stage was pulled quietly into the audience, and sometimes lost the friends they were already talking with in the garden. This reflection was written before the work. No field measurement was taken.
+
+After tending: the stage stays lit at the roadside, and whoever wants in knocks. Inside, the game fills the wall with the player's face in its corner, the lamp counts who came, and a guest climbs up only where guests are welcome. Boundary, stated plainly: this was watched with three browsers on one machine, not between homes far apart, and the rule about guests is a custom of the house, not a lock.
