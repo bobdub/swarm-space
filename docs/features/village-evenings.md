@@ -25,7 +25,7 @@ A village evening is about 25 minutes long and comes round every three and a hal
 | Walking there and home, on the shared clock | `src/lib/brain/npc/villageSchedule.ts` |
 | Ordering, paying and what was served | `src/lib/world/tradingStand/villageTab.ts` |
 | What peers accept as a payment out of the chest | `src/lib/world/tradingStand/villageChest.ts` |
-| Glass in hand and the crate underfoot | `src/components/brain/npc/NpcSwarmLayer.tsx` |
+| Glass in hand and the crate underfoot | `src/components/brain/npc/HeldProps.tsx`, `NpcSwarmLayer.tsx` |
 
 Who is where comes from names and the shared clock, so everybody sees the same evening
 with nothing sent. The payments are ledger entries. The device of a signed-in, online member near

@@ -17,7 +17,7 @@ import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'rea
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { subscribe as subscribeRegistry } from '@/lib/brain/npc/npcRegistry';
-import type { Npc } from '@/lib/brain/npc/npcTypes';
+import type { Npc, NpcDrive, NpcSlotKind } from '@/lib/brain/npc/npcTypes';
 import { BuilderBlockView } from '@/components/brain/builder/BuilderBlockView';
 import { onNpcDecision } from '@/lib/brain/npc/npc.bus';
 import { bootNpcWorld } from '@/lib/brain/npc/bootNpcWorld';
@@ -26,33 +26,20 @@ import { retainNpcScene, reportNpcViewerDistance } from '@/lib/brain/npc/npcScen
 import { getEarthLocalSiteFrame, worldPosToLocalNormal } from '@/lib/brain/earth';
 import { arcMetres } from '@/lib/brain/sea/seaLife';
 import { subscribeDroppedTools, toolsOwnedByNpc } from '@/lib/world/droppedToolsStore';
-import { toolKindOf, type NpcToolKind } from '@/lib/brain/npc/npcTools';
-import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
-import { BUCKET_GRIP_Y, BucketModel } from '@/components/world/BucketModel';
-import { FishingRodModel } from '@/components/world/FishingRodModel';
+import { toolKindOf } from '@/lib/brain/npc/npcTools';
+import { colorFromId } from '@/lib/brain/npc/rig/bodyPlan';
+import { DRIVE_TOOL } from '@/lib/brain/npc/rig/villagerAct';
+import { useBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
 import { CRATE_LIFT, pubPhase, pubRole } from '@/lib/brain/npc/villagePub';
 import { villagerClock } from '@/lib/brain/npc/villageSchedule';
 import { LOUNGE_FLOOR } from '@/lib/pub/pubLounge';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import { drinkInHand, useVillageTab } from '@/lib/world/tradingStand/villageTab';
 import { VillageHomesLayer } from './VillageHomesLayer';
+import { HeldGlass, HeldToolMesh } from './HeldProps';
+import { CORE_UP, VillagerRig } from './VillagerRig';
 
-/** Stable color from id hash → HSL string. */
-function colorFromId(id: string): string {
-  let h = 5381 >>> 0;
-  for (let i = 0; i < id.length; i++) h = (((h << 5) + h) ^ id.charCodeAt(i)) >>> 0;
-  const hue = h % 360;
-  return `hsl(${hue}, 70%, 55%)`;
-}
-
-/** The tool kind a drive works with, so the NPC holds the right one. */
-const DRIVE_TOOL: Partial<Record<string, NpcToolKind>> = {
-  gather: 'chop',
-  craft: 'chop',
-  hunt: 'whittle',
-  drink: 'carry',
-  fish: 'fish',
-};
+const npcBlockBodyId = (id: string, slot: NpcSlotKind) => `npc:${slot}:${id}:${slot}`;
 
 /** Tools this NPC picked up (prefab ids), kept live as pickups land. */
 function useOwnedTools(npcName: string): string[] {
@@ -69,70 +56,14 @@ function useOwnedTools(npcName: string): string[] {
 }
 
 /** Which owned tool is in hand: the one the current work needs, else the first. */
-function toolInHand(owned: string[], drive: string | undefined): string | null {
+function toolInHand(owned: string[], drive: NpcDrive | undefined): string | null {
   if (owned.length === 0) return null;
   const want = drive ? DRIVE_TOOL[drive] : undefined;
   return (want && owned.find((id) => toolKindOf(id) === want)) || owned[0];
 }
 
-/** Villagers are small: a full-size bucket would drag on the ground. */
-const NPC_BUCKET_SCALE = 0.55;
-const NPC_ROD_SCALE = 0.55;
 /** The right arm lies along -x in its block's frame; its hand is at that end. */
 const NPC_HAND_X = -0.22;
-
-function HeldToolMesh({ prefabId }: { prefabId: string }) {
-  if (toolKindOf(prefabId) === 'carry') {
-    // Hanging from the hand by its handle.
-    return (
-      <group position={[NPC_HAND_X, -0.02 - BUCKET_GRIP_Y * NPC_BUCKET_SCALE, 0.04]} scale={NPC_BUCKET_SCALE}>
-        <BucketModel raised />
-      </group>
-    );
-  }
-  if (toolKindOf(prefabId) === 'fish') {
-    return (
-      <group position={[NPC_HAND_X, 0, 0.05]} scale={NPC_ROD_SCALE}>
-        <FishingRodModel prefabId={prefabId} />
-      </group>
-    );
-  }
-  const color = getPrefab(prefabId)?.color ?? '#9ca3af';
-  return (
-    <group position={[NPC_HAND_X, 0.0, 0.05]}>
-      <mesh castShadow>
-        <cylinderGeometry args={[0.014, 0.014, 0.42, 8]} />
-        <meshStandardMaterial color="#8b5a2b" roughness={0.85} />
-      </mesh>
-      <mesh position={[0.03, 0.19, 0]} castShadow>
-        <boxGeometry args={[0.08, 0.05, 0.02]} />
-        <meshStandardMaterial color={color} roughness={0.5} metalness={0.2} />
-      </mesh>
-    </group>
-  );
-}
-
-/** Glass of each drink on the menu, by what is in it. */
-const DRINK_COLOR: Record<string, string> = {
-  'spring-water': '#bfe3f5', 'green-cat-ale': '#d98a1f', 'orchard-cider': '#e3b23c',
-  'red-dragon-stout': '#2b1712', 'honey-mead': '#e0a526', 'dragonfire-whisky': '#b5541c',
-};
-
-/** A small glass in the villager's hand. */
-function HeldGlass({ drinkId }: { drinkId: string }) {
-  return (
-    <group position={[NPC_HAND_X, 0.05, 0.06]}>
-      <mesh>
-        <cylinderGeometry args={[0.055, 0.045, 0.15, 12, 1, true]} />
-        <meshStandardMaterial color="#e6f3fa" transparent opacity={0.4} side={THREE.DoubleSide} />
-      </mesh>
-      <mesh position={[0, -0.015, 0]}>
-        <cylinderGeometry args={[0.049, 0.042, 0.11, 12]} />
-        <meshStandardMaterial color={DRINK_COLOR[drinkId] ?? '#d98a1f'} roughness={0.35} />
-      </mesh>
-    </group>
-  );
-}
 
 /** What a villager standing `lift` metres off the floor stands on, seen from its body. */
 function Crate({ lift }: { lift: number }) {
@@ -143,9 +74,6 @@ function Crate({ lift }: { lift: number }) {
     </mesh>
   );
 }
-/** Height of a villager's body block over its feet (`npcBody.ts`). */
-const CORE_UP = 0.46;
-
 /** What an evening out puts in a villager's hand and under its feet. */
 function usePubProps(npc: Npc): { drinkId: string | null; crate: number } {
   const tab = useVillageTab();
@@ -161,14 +89,35 @@ function usePubProps(npc: Npc): { drinkId: string | null; crate: number } {
   };
 }
 
+/**
+ * One villager. Light draws its six plain slots; Base and Game draw one
+ * detailed body (`VillagerRig`) on the core block. The physics blocks are the
+ * same six in every mode.
+ */
 function NpcBodies({ npc }: { npc: Npc }) {
-  const pulseRef = useRef<number>(0); // seconds remaining on pulse
-
-  const color = useMemo(() => colorFromId(npc.id), [npc.id]);
+  const mode = useBuilderRenderMode();
   const owned = useOwnedTools(npc.name);
   // Tools stay at home on an evening out.
   const inHand = npc.atPub ? null : toolInHand(owned, npc.currentDrive);
   const { drinkId, crate } = usePubProps(npc);
+  if (mode === 'light') return <PlainBody npc={npc} inHand={inHand} drinkId={drinkId} crate={crate} />;
+  return (
+    <BuilderBlockView bodyId={npcBlockBodyId(npc.id, 'core')}>
+      {() => (
+        <>
+          <VillagerRig key={mode} npc={npc} animated={mode === 'game'} inHand={inHand} drinkId={drinkId} />
+          {crate > 0 && <Crate lift={crate} />}
+        </>
+      )}
+    </BuilderBlockView>
+  );
+}
+
+/** Light: a sphere, a capsule trunk and four capsule limbs in one colour. */
+function PlainBody({ npc, inHand, drinkId, crate }: { npc: Npc; inHand: string | null; drinkId: string | null; crate: number }) {
+  const pulseRef = useRef<number>(0); // seconds remaining on pulse
+
+  const color = useMemo(() => colorFromId(npc.id), [npc.id]);
 
   useEffect(() => {
     const unsub = onNpcDecision((evt) => {
@@ -189,12 +138,16 @@ function NpcBodies({ npc }: { npc: Npc }) {
   return (
     <>
       {npc.body.map((slot) => (
-        <BuilderBlockView key={`${npc.id}:${slot.kind}`} bodyId={`npc:${slot.kind}:${npc.id}:${slot.kind}`}>
+        <BuilderBlockView key={`${npc.id}:${slot.kind}`} bodyId={npcBlockBodyId(npc.id, slot.kind)}>
           {() => (
             <>
               <NpcBodyMesh slotKind={slot.kind} color={color} pulseRef={pulseRef} />
-              {slot.kind === 'arm_r' && inHand && <HeldToolMesh prefabId={inHand} />}
-              {slot.kind === 'arm_r' && drinkId && <HeldGlass drinkId={drinkId} />}
+              {slot.kind === 'arm_r' && inHand && (
+                <group position={[NPC_HAND_X, 0, 0.05]}><HeldToolMesh prefabId={inHand} /></group>
+              )}
+              {slot.kind === 'arm_r' && drinkId && (
+                <group position={[NPC_HAND_X, 0.05, 0.06]}><HeldGlass drinkId={drinkId} /></group>
+              )}
               {slot.kind === 'core' && crate > 0 && <Crate lift={crate} />}
             </>
           )}

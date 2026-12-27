@@ -2803,3 +2803,8 @@ After tending: the stage stays lit at the roadside, and whoever wants in knocks.
 Before tending: when a friend came to the gate, the keeper read their whole ledger aloud without taking a breath, and then carried in every book they had brought, one straight after another. Whoever sat in the garden could not move, and the picture on the first page came in last. This reflection was written during the work, not before it.
 
 After tending: the keeper reads a few lines, looks up, and reads on, and skips the pages already in our own hand. The picture somebody is looking at is carried in first, and between two books there is time to walk about. Boundary, stated plainly: this was measured with two browsers on one machine, one of them slowed down, not on the computer where it was first seen.
+
+## December 27, 2026 — Faces for the village
+Before tending: the villagers were six smooth stones each, sliding over the grass without a face to turn to one another. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: each has a face, hands and feet, and the feet stay where they are put. They blink, breathe, lift a glass and look up when a neighbour comes near, and a child grows. Boundary, stated plainly: the quietest lantern setting still shows the stones, the middle one shows faces that stand still, and only the neighbours are noticed, not yet the visitor.
