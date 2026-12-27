@@ -12,6 +12,7 @@ vi.mock('@/lib/blockchain/chain', () => ({
   }),
 }));
 
+import { setBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
 import { EARTH_EPOCH_MS } from '@/lib/brain/earth';
 import { partyOn } from '@/lib/brain/npc/villagePub';
 import { villageNoonSeconds } from '@/lib/brain/npc/villageSchedule';
@@ -33,6 +34,38 @@ describe('what the village chest pays for', () => {
     }
     // No two evenings share a slot.
     expect(new Set(Array.from({ length: 200 }, (_, i) => eveningAt(atHour(4000 + i, 19))!.slot)).size).toBe(200);
+  });
+
+  it('stays open in Game for the night owls, on the slot of the evening it began', () => {
+    for (let day = 4000; day < 4040; day++) {
+      const first = eveningAt(atHour(day, 18.01), 'game')!;
+      for (const hour of [22.5, 24.1, 27, 29.9]) {
+        expect(eveningAt(atHour(day, hour), 'game')).toMatchObject({ day, slot: first.slot });
+        expect(eveningAt(atHour(day, hour), 'game')!.hour).toBeCloseTo(hour, 3);
+        // Every peer still takes a spend written this late.
+        expect(chestSlot(EARTH_EPOCH_MS + atHour(day, hour) * 1000) - first.slot).toBeLessThanOrEqual(1);
+        for (const mode of ['light', 'base'] as const) expect(eveningAt(atHour(day, hour), mode)).toBeNull();
+      }
+      expect(eveningAt(atHour(day, 30.1), 'game')).toBeNull();
+      expect(eveningAt(atHour(day, 17.9), 'game')).toBeNull();
+    }
+  });
+
+  it('keeps the glasses on the table past ten in Game, and clears them on the other picks', async () => {
+    _resetVillageTabForTest();
+    const at = atHour(4000, 19.5);
+    const slot = eveningAt(at)!.slot;
+    ledger.blocks = [{
+      timestamp: new Date(EARTH_EPOCH_MS + at * 1000).toISOString(),
+      transactions: [{ id: chestSpendId('bar', slot), timestamp: new Date(EARTH_EPOCH_MS + at * 1000).toISOString(), meta: { drink: 'honey-mead', qty: 2 } }],
+    }];
+    setBuilderRenderMode('game');
+    await tendVillageTab(atHour(4000, 26));
+    expect(villageTabNow().bar).toMatchObject({ drinkId: 'honey-mead', qty: 2 });
+    setBuilderRenderMode('light');
+    await tendVillageTab(atHour(4000, 26));
+    expect(villageTabNow().bar).toBeUndefined();
+    ledger.blocks = [];
   });
 
   it('buys nothing with an empty chest and never more than the rules let it', () => {

@@ -38,6 +38,8 @@ What the villagers do depends on the Performance pick (Builder Panel → Options
   price is the same and the rest goes to the Market Vault. With nobody there, there is no tip.
 - **Villagers** share one chest, so they don't tip each other. They pay 2% less for drinks and
   arcade games while one of them serves.
+- **The tab stays open until six in the morning,** village time, with last orders at five. Each of
+  drinks, a round and arcade games is still bought at most once a night.
 - A tip is a signed ledger transfer into the village chest, marked with the bartender's name.
 
 ## What agrees between devices

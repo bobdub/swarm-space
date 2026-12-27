@@ -9,7 +9,8 @@
  * wait a little, each its own time, so one usually finds it already written.
  *
  * In Game the villagers go out when they feel like it (`villageLife.ts`), so an
- * order there is for those at the counter, the table or the machines right now.
+ * order there is for those at the counter, the table or the machines right now,
+ * and the tab stays open through the small hours for the night owls.
  * While one of their own is serving they pay 2% less.
  *
  * What was served is read back off the ledger, so a glass is only in a
@@ -20,7 +21,8 @@ import { EARTH_EPOCH_MS, GAME_DAY_SECONDS } from '@/lib/brain/earth';
 import { hash01 } from '@/lib/brain/npc/npcIdentity';
 import { PARTY, partyOn } from '@/lib/brain/npc/villagePub';
 import { pubCompany, villageNoonSeconds } from '@/lib/brain/npc/villageSchedule';
-import { getBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
+import { getBuilderRenderMode, type BuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
+import { PUB_UNTIL_H } from '@/lib/brain/npc/villageLife';
 import { BARTENDER_SHARE, servingBartender } from '@/lib/pub/bartenderTip';
 import { COIN_SWARM } from '@/lib/arcade/coins';
 import { DRINKS_MENU, findDrink, type BarDrink } from '@/lib/blockchain/infinity/barTab';
@@ -44,27 +46,32 @@ const GIFT_SHARE = 0.1;
 /** Solar hour each is paid for (the village's clock): when the party is there. */
 const DUE: Record<ChestPurpose, number> = { bar: 18.35, drinks: 19, arcade: 20.4, gift: 20.6 };
 const PURPOSES = Object.keys(DUE) as ChestPurpose[];
-/** The evening is over. Nothing more is bought. */
-const LAST_ORDERS_H = 21;
 const EVENING_H = 18;
+/**
+ * When the evening's glasses are cleared, and how long before that nothing more is bought, in hours from the
+ * evening's own midnight. In Game it lasts until the pub's night does: half a village day, well inside the
+ * three hours every peer takes a spend for (`villageChest.ts`).
+ */
+const CLOSES_H = (mode: BuilderRenderMode) => (mode === 'game' ? 24 + PUB_UNTIL_H : 22);
+const LAST_ORDERS_BEFORE_H = 1;
 /** Real seconds a device waits at most for another to pay first. */
 const WAIT_S = 40;
 
 export interface Evening {
-  /** Solar day, as `villagePub.ts` counts it. */
+  /** Solar day it began on, as `villagePub.ts` counts it. */
   day: number;
-  /** Village solar hour, 18 to 22. */
+  /** Village solar hour, from 18. Past midnight it counts on: 26 is two in the morning. */
   hour: number;
   /** The slot all its spends are marked with. */
   slot: number;
 }
 
 /** The evening out under way at epoch `seconds`, or null. */
-export function eveningAt(seconds: number): Evening | null {
+export function eveningAt(seconds: number, mode: BuilderRenderMode = getBuilderRenderMode()): Evening | null {
   const u = (seconds - villageNoonSeconds()) / GAME_DAY_SECONDS + 0.5;
-  const day = Math.floor(u);
+  const day = Math.floor(u - EVENING_H / 24);
   const hour = (u - day) * 24;
-  if (hour < EVENING_H || hour >= 22) return null;
+  if (hour >= CLOSES_H(mode)) return null;
   const began = villageNoonSeconds() + (day + EVENING_H / 24 - 0.5) * GAME_DAY_SECONDS;
   return { day, hour, slot: chestSlot(EARTH_EPOCH_MS + began * 1000) };
 }
@@ -237,7 +244,7 @@ export async function tendVillageTab(seconds: number): Promise<void> {
       if (late < 0) continue;
       const company = companyFor(purpose, seconds);
       let entry = findEntry(chain, chestSpendId(purpose, evening.slot), nowMs - GAME_DAY_SECONDS * 1000);
-      if (!entry && evening.hour < LAST_ORDERS_H && company?.length !== 0 && await mayPay(purpose, evening, late)) {
+      if (!entry && evening.hour < CLOSES_H(getBuilderRenderMode()) - LAST_ORDERS_BEFORE_H && company?.length !== 0 && await mayPay(purpose, evening, late)) {
         entry = await payFromChest(chain, purpose, evening, company ? { most: company.length, off: servingBartender(seconds) ? BARTENDER_SHARE : 0 } : ROTA) ?? undefined;
       }
       const shown = tab[purpose];
