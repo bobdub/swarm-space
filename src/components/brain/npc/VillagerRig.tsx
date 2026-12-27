@@ -17,12 +17,13 @@ import { getEarthPoseTime } from '@/lib/brain/earth';
 import { listNpcs } from '@/lib/brain/npc/npcRegistry';
 import { hash01 } from '@/lib/brain/npc/npcIdentity';
 import { toolKindOf } from '@/lib/brain/npc/npcTools';
+import { npcWalkSpeed } from '@/lib/brain/npc/npcTickScheduler';
 import type { Npc } from '@/lib/brain/npc/npcTypes';
 import { planKey, villagerPlan, type BodyPlan } from '@/lib/brain/npc/rig/bodyPlan';
 import { solveGait } from '@/lib/brain/npc/rig/gait';
 import type { ActInput } from '@/lib/brain/npc/rig/acts';
 import { HIPS, TRUNK, blankPose, limbJoint, poseBody } from '@/lib/brain/npc/rig/pose';
-import { ease, headingOf, startMotion, stepMotion } from '@/lib/brain/npc/rig/motion';
+import { ease, headingOf, sharedStride, startMotion, stepMotion } from '@/lib/brain/npc/rig/motion';
 import { hangsUpright, villagerAct } from '@/lib/brain/npc/rig/villagerAct';
 import { HeldGlass, HeldToolMesh } from './HeldProps';
 import { gripAt, restJoints, villagerGeometry } from './villagerGeometry';
@@ -138,6 +139,9 @@ function MovingBody({ npc, plan, geometry, upright, tool, drink, children }: Bod
     return { bone: bones[limbJoint(i) + 2], grip: gripAt(plan) };
   }, [plan, bones]);
 
+  const speed = npcWalkSpeed(npc);
+  const walk = useMemo(() => ({ speed, stride: solveGait(plan, speed).stride }), [plan, speed]);
+
   const self = useRef<ReturnType<typeof firstState> | null>(null);
   self.current ??= firstState(npc);
 
@@ -147,7 +151,8 @@ function MovingBody({ npc, plan, geometry, upright, tool, drink, children }: Bod
     if (!s || !g) return;
     const dt = Math.min(0.1, delta);
     const now = state.clock.elapsedTime;
-    const clock = getEarthPoseTime() % DAY_S + s.offset;
+    const seconds = getEarthPoseTime();
+    const clock = seconds % DAY_S + s.offset;
 
     if (now - s.noticed > NOTICE_S) {
       s.noticed = now;
@@ -168,7 +173,7 @@ function MovingBody({ npc, plan, geometry, upright, tool, drink, children }: Bod
     s.mix = Math.min(1, s.mix + dt / ACT_BLEND_S);
 
     const m = s.motion;
-    stepMotion(m, npc, now, dt, s.face, (speed) => solveGait(plan, speed).stride);
+    stepMotion(m, npc, now, Math.min(0.5, delta), s.face, (speed) => solveGait(plan, speed).stride, sharedStride(walk.speed, walk.stride, seconds));
     g.rotation.y = m.heading;
     // The block is already on the newest spot: stand back from it by what is left to walk.
     const block = engine.getBlock(`npc:core:${npc.id}:core`);

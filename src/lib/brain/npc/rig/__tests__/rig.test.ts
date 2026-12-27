@@ -8,7 +8,7 @@ import { GROWN_AT_YEARS, legPhase, planKey, villagerPlan, type BodyPlan, type Pl
 import { BALL, HEEL, footStep, hipHeight, legLength, solveGait, solveLeg } from '../gait';
 import { HEAD, LIDS, blankPose, blinkAt, jointCount, limbJoint, poseBody, reach, type PoseInput } from '../pose';
 import type { Act, ActInput } from '../acts';
-import { headingOf, startMotion, stepMotion } from '../motion';
+import { headingOf, sharedStride, startMotion, stepMotion } from '../motion';
 
 function villager(name: string, sex: NpcSex = 'female', ageYears = 10): PlanSource {
   const seed = seedFromString(`npc:${name}`);
@@ -226,13 +226,35 @@ describe('motion between heartbeats', () => {
 
   it('glides instead of jumping eight times a second, and knows its speed', () => {
     let last = 0;
-    let most = 0;
-    const m = walk(4.8, 3, (at) => { most = Math.max(most, at.tz - last); last = at.tz; });
-    expect(most).toBeLessThan(0.2);
+    const steps: number[] = [];
+    const m = walk(4.8, 3, (at, now) => { if (now > 1.5) steps.push((at.tz - last) * 60); last = at.tz; });
+    // Every frame within a tenth of the villager's own speed.
+    expect(Math.min(...steps)).toBeGreaterThan(4.3);
+    expect(Math.max(...steps)).toBeLessThan(5.3);
     expect(m.speed).toBeGreaterThan(3.8);
     expect(m.speed).toBeLessThan(5.3);
     expect(m.move).toBeGreaterThan(0.95);
     expect(Math.abs(m.heading - headingOf(0, 1))).toBeLessThan(0.05);
+  });
+
+  it('is in the same step for two watchers who came at different times', () => {
+    const speed = 4.8;
+    const watch = (from: number, fps: number, until: number) => {
+      const spotAt = (t: number) => ({ tx: 0, tz: (Math.floor(t * 8) / 8) * speed });
+      const m = startMotion(spotAt(from), 0);
+      // Their last frames fall at slightly different moments: compare each with its own.
+      let ahead = 0;
+      for (let f = 0; from + f / fps <= until; f++) {
+        const t = from + f / fps;
+        stepMotion(m, spotAt(t), f / fps, 1 / fps, null, strideOf, sharedStride(speed, strideOf(), t));
+        ahead = m.phase - sharedStride(speed, strideOf(), t).phase;
+      }
+      return ahead;
+    };
+    for (const until of [1006, 1006.13, 1006.31]) {
+      const apart = watch(1000, 60, until) - watch(1003.37, 45, until);
+      expect(Math.abs(apart - Math.round(apart))).toBeLessThan(0.05);
+    }
   });
 
   it('comes to rest on the villager’s own spot and turns to its work', () => {
