@@ -20,10 +20,11 @@ describe('the vegetables the village can spare', () => {
     }
   });
 
-  it('arrive once from every founder each solar day', () => {
+  it('arrive together once a solar day, a few from every founder', () => {
     const day = surplusDeliveries(NOW - GAME_DAY_SECONDS, NOW);
-    expect(day).toHaveLength(INITIAL_NPCS.length);
-    for (const d of day) expect(d.qty).toBeGreaterThanOrEqual(3);
+    expect(day).toHaveLength(1);
+    expect(day[0].qty).toBeGreaterThanOrEqual(3 * INITIAL_NPCS.length);
+    expect(day[0].qty).toBeLessThanOrEqual(6 * INITIAL_NPCS.length);
   });
 
   it('are counted once however the time is cut up', () => {
@@ -36,7 +37,7 @@ describe('the vegetables the village can spare', () => {
 
   it('keep for a few days only', () => {
     const all = surplusDeliveries(0, NOW);
-    expect(all.length).toBeLessThanOrEqual(INITIAL_NPCS.length * SURPLUS_KEEPS_DAYS);
+    expect(all).toHaveLength(SURPLUS_KEEPS_DAYS);
     expect(all[0].at).toBeGreaterThan(NOW - (SURPLUS_KEEPS_DAYS + 1) * GAME_DAY_SECONDS);
   });
 });

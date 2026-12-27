@@ -29,10 +29,12 @@ const SCOPE: StandScope = {
     since(suppliedTo, stocked) {
       const now = Math.floor(getEarthPoseTime());
       // A delivery dated in the future is somebody's mistake or trick: pass over it.
-      const fresh = surplusDeliveries(suppliedTo <= now ? suppliedTo : 0, now);
-      const room = Math.max(0, VILLAGE_SHELF - stocked);
-      const qty = Math.min(room, fresh.reduce((sum, d) => sum + d.qty, 0));
-      return { qty, upTo: fresh[fresh.length - 1]?.at ?? suppliedTo };
+      let room = Math.max(0, VILLAGE_SHELF - stocked);
+      return surplusDeliveries(suppliedTo <= now ? suppliedTo : 0, now).flatMap(({ at, qty }) => {
+        const taken = Math.min(room, qty);
+        room -= taken;
+        return taken > 0 ? [{ at, qty: taken }] : [];
+      });
     },
   },
 };

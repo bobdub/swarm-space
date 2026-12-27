@@ -226,6 +226,9 @@ describe("every trade the app makes is one peers accept", () => {
     expect((await stands.getStandLocalStock(scope)).food).toBe(before - 10);
     await settles();
     expect((await stands.getStandLocalStock(scope)).food).toBe(before - 10);
+    const deliveries = () => ledger().filter((t) => t.meta?.direction === "village-delivery");
+    const delivered = deliveries().length;
+    expect(delivered).toBeGreaterThan(0);
     // What else is in the bag can round up to a little more food.
     expect(heldGood("food") - bag).toBeGreaterThanOrEqual(10);
     // With no owner to pay, all but the community's 5% stays in the chest.
@@ -233,7 +236,10 @@ describe("every trade the app makes is one peers accept", () => {
     // The same vegetables aren't delivered twice.
     await stands.buyFromStand({ userId: ben.userId, scope, good: "food", qty: 5, currency: "CREDITS" });
     await settles();
-    expect(ledger().filter((t) => t.meta?.direction === "village-delivery")).toHaveLength(1);
+    expect(deliveries()).toHaveLength(delivered);
+    // Two buyers who each write a day's vegetables give it the same id, so it adds up once.
+    expect(new Set(deliveries().map((t) => t.id)).size).toBe(delivered);
+    for (const t of deliveries()) expect(t.id).toBe(`village-delivery-${t.meta?.suppliedTo}`);
     expect((await stands.getStandLocalStock(scope)).food).toBe(before - 15);
 
     chain.addTransaction(await signed(ann, { to: scope.address, amount: 20 }));

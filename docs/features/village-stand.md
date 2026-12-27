@@ -6,7 +6,7 @@ could spare. Walk up to it and open it like any other Trading Stand.
 - **Same prices, same window** as a player's stand: SWARM or Credits, dearer as a good
   runs short. It buys goods from players too, paid from its chest above the 40% floor.
 - **Vegetables** are the bag's Food. Each founding villager's home spares 3 to 6 every
-  village day, in the afternoon; they keep for three village days, and the stand has room for 100.
+  village day, brought together late in the afternoon; they keep for three village days, and the stand has room for 100.
 - **The community chest** is the stand's own vault. Nobody owns the stand, so 95% of a
   sale goes into the chest and 5% to the community pool. No villager has a wallet.
 
@@ -21,8 +21,8 @@ could spare. Walk up to it and open it like any other Trading Stand.
 
 Stock is what the ledger holds plus what has come in from the gardens since. Nothing is
 written on a harvest: when somebody buys, their device first records the vegetables that
-came in (`village-delivery`), under an id every device would give them, so they count
-once. As at every stand, peers can check that goods arrived but not where they grew.
+came in (`village-delivery`), one entry for each day's, under an id every device would
+give it, so a day's vegetables count once whoever writes them. As at every stand, peers can check that goods arrived but not where they grew.
 
 The chest has no key. Every peer accepts a payment out of it only to a player selling
 goods, or to the Market Vault for what the villagers spend: once per purpose in three

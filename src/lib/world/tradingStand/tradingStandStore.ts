@@ -67,6 +67,9 @@ export {
 
 // ── Scope ────────────────────────────────────────────────────────────
 
+/** Goods that came in together, at `at` (epoch seconds): the same moment on every device. */
+export interface StandDelivery { qty: number; at: number }
+
 export interface StandScope {
   /** Stable vault key, e.g. "room:global" or "cell:u/abc". */
   key: string;
@@ -79,8 +82,8 @@ export interface StandScope {
   /** A good this stand gets from the world rather than from an owner (`villageStand.ts`). */
   supply?: {
     good: TradingGood;
-    /** What has come in since `suppliedTo` (epoch seconds), with `stocked` of it on the shelf. */
-    since(suppliedTo: number, stocked: number): { qty: number; upTo: number };
+    /** The deliveries since `suppliedTo` (epoch seconds), oldest first, with `stocked` of the good on the shelf. */
+    since(suppliedTo: number, stocked: number): StandDelivery[];
   };
 }
 
@@ -148,19 +151,16 @@ export function confirmedStandTotals(chain: { getChain(): SwarmBlock[] }, addres
   return totals;
 }
 
-/** What came in from the world and isn't on the ledger yet, given what is. */
-function pendingSupply(scope: StandScope, totals: StandTotals) {
-  if (!scope.supply) return null;
-  const { good } = scope.supply;
-  const waiting = scope.supply.since(totals.suppliedTo, Math.max(0, totals.stock.get(good) ?? 0));
-  return waiting.qty > 0 ? { good, ...waiting } : null;
+/** Deliveries from the world that aren't on the ledger yet, given what is. */
+function pendingSupply(scope: StandScope, totals: StandTotals): StandDelivery[] {
+  if (!scope.supply) return [];
+  return scope.supply.since(totals.suppliedTo, Math.max(0, totals.stock.get(scope.supply.good) ?? 0));
 }
 
 /** A stand's stock: what the ledger holds, plus what came in from the world since. */
 function stockWithSupply(scope: StandScope, totals: StandTotals): Partial<Record<TradingGood, number>> {
   const stock = standStock(totals);
-  const waiting = pendingSupply(scope, totals);
-  if (waiting) stock[waiting.good] = (stock[waiting.good] ?? 0) + waiting.qty;
+  for (const { qty } of pendingSupply(scope, totals)) stock[scope.supply!.good] = (stock[scope.supply!.good] ?? 0) + qty;
   return stock;
 }
 
@@ -333,15 +333,16 @@ async function addRecord(params: {
 /**
  * Put what came in from the world on the ledger, so the goods a buyer has paid
  * for are there to hand over. The buyer's device writes it: nobody else is sure
- * to be around. The id is the same on every device, so one delivery counts once.
+ * to be around. Each delivery is an entry of its own, with the same id on every
+ * device, so two buyers who each write it add it once.
  */
 async function recordSupply(scope: StandScope, userId: string, good: TradingGood): Promise<void> {
   if (scope.supply?.good !== good) return;
-  const waiting = pendingSupply(scope, localStandTotals(await readyChain(), scope.address));
-  if (!waiting) return;
-  const operationId = `${scope.key}-delivery-${waiting.upTo}`;
-  await addRecord({ from: userId, to: scope.address, amount: waiting.qty, currency: goodCurrency(good), id: operationId,
-    meta: { tradingStand: true, standKey: scope.key, direction: VILLAGE_DELIVERY, operationId, suppliedTo: waiting.upTo } });
+  for (const { qty, at } of pendingSupply(scope, localStandTotals(await readyChain(), scope.address))) {
+    const operationId = `${scope.key}-delivery-${at}`;
+    await addRecord({ from: userId, to: scope.address, amount: qty, currency: goodCurrency(good), id: operationId,
+      meta: { tradingStand: true, standKey: scope.key, direction: VILLAGE_DELIVERY, operationId, suppliedTo: at } });
+  }
 }
 
 /** Player buys goods from the stand, paying SWARM or Credits. */
