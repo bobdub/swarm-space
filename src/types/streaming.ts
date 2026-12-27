@@ -53,6 +53,12 @@ export interface StreamRoomBroadcast {
 export interface StreamRoom {
   id: string;
   title: string;
+  /** What the stream is about, in the streamer's words. */
+  description?: string;
+  /** False when nobody but the streamer may go on stage. Absent (older rooms) means guests are welcome. */
+  allowGuests?: boolean;
+  /** Peers linked to the streamer's call, as the streamer's device last counted them. */
+  viewerCount?: number;
   context: "profile" | "project";
   projectId?: string;
   visibility: StreamVisibility;
@@ -80,6 +86,8 @@ export interface CreateStreamRoomInput {
   context: "profile" | "project";
   projectId?: string;
   title: string;
+  description?: string;
+  allowGuests?: boolean;
   visibility: StreamVisibility;
   invitees?: Array<{ handle: string; role: StreamParticipantRole }>;
 }

@@ -30,6 +30,7 @@ import { StreamNotificationBanner } from "@/components/streaming/StreamNotificat
 import { PreJoinModal } from "@/components/streaming/PreJoinModal";
 import { FloatingLiveDock } from "@/components/streaming/FloatingLiveDock";
 import { LiveRoomVoiceHost } from "@/components/streaming/LiveRoomVoiceHost";
+import { chooseLiveMic } from "@/lib/streaming/spectatedLiveRoomStore";
 import { BrainSyncHost } from "@/components/brain/BrainSyncHost";
 import { MeetingCallHost } from "@/components/meeting/MeetingCallHost";
 import { BrainInviteConnection } from "@/components/brain/BrainInviteConnection";
@@ -175,6 +176,7 @@ function AppContent() {
         );
       }
       await connect();
+      chooseLiveMic(roomId, selection.audio);
       await joinRoom(roomId);
       navigate("/");
     } catch (error) {

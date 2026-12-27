@@ -1,35 +1,32 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Brain, Eye, MessageSquare, Mic, MicOff, Minimize2, Radio, RefreshCw, Users, Video, Volume2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Brain, EyeOff, MessageSquare, Minimize2, PartyPopper, Radio, Video } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { useIsCameraHidden } from '@/components/av/closedShares';
-import { HideCameraButton } from '@/components/av/HideCameraButton';
-import { TileVideo } from '@/components/av/TileVideo';
 import { LiveBrainScene } from './LiveBrainScene';
 import { liveChatVariant } from '@/lib/brain/variants';
 import { useAuth } from '@/hooks/useAuth';
-import { useP2PContext } from '@/contexts/P2PContext';
-import { getWebRTCManager } from '@/lib/webrtc/manager';
-import type { VideoParticipant } from '@/lib/webrtc/types';
-import { useActiveSpeaker } from '@/hooks/useActiveSpeaker';
 import { linePreview } from '@/lib/chat/pictures/pictureLine';
+import { guestsWelcome } from '@/lib/streaming/liveRoom';
 import { getRoomChatMessages, onRoomChatMessage } from '@/lib/streaming/webrtcSignalingBridge.standalone';
-import { registerLiveRoomBinding } from '@/lib/streaming/spectatedLiveRoomStore';
+import { registerLiveRoomBinding, stopWatchingLiveRoom } from '@/lib/streaming/spectatedLiveRoomStore';
 import type { StreamRoom } from '@/types/streaming';
 import { setFloatingLiveDock } from '@/lib/streaming/floatingLiveDockStore';
 import { cn } from '@/lib/utils';
 import { BrainPreviewBackdrop } from './BrainPreviewBackdrop';
+import { LiveStage, ResyncButton, ViewerCount } from './LiveStage';
+import { useLiveStage } from './useLiveStage';
 
 interface LivePostPreviewProps {
   room: StreamRoom;
   title?: string;
+  description?: string;
   visibility?: string;
   onPopOut: () => void;
   /** When true the floating dock is currently showing this room. The
    *  preview swaps "Open chat" for a "Dock back" control so the user
    *  can collapse the floating window from the inline post. */
   isPoppedOut?: boolean;
-  /** Escalates from passive spectator into the room participant/pre-join flow. */
+  /** Takes a watcher on stage, through the pre-join screen. */
   onJoin?: () => void;
   canJoin?: boolean;
   isJoining?: boolean;
@@ -37,20 +34,15 @@ interface LivePostPreviewProps {
 
 type PreviewChatLine = { id: string; author: string; text: string; ts: number };
 
-function hasLiveTrack(stream: MediaStream | null | undefined, kind: 'audio' | 'video'): boolean {
-  if (!stream) return false;
-  const tracks = kind === 'audio' ? stream.getAudioTracks() : stream.getVideoTracks();
-  return tracks.some((track) => track.readyState === 'live' && track.enabled);
-}
-
 /**
- * Inline spectator surface for a live-stream feed post. Non-participants
- * receive room media/chat over the mesh without entering the stage roster;
- * mic/camera toggles escalate only when the viewer chooses to speak.
+ * A live post somebody is watching, or on stage in. It is mounted only after
+ * they asked for it (`StreamPostCardContent`), and holds the connection open
+ * while it is on the page.
  */
 export function LivePostPreview({
   room,
   title,
+  description,
   visibility,
   onPopOut,
   isPoppedOut = false,
@@ -59,50 +51,24 @@ export function LivePostPreview({
   isJoining = false,
 }: LivePostPreviewProps): JSX.Element {
   const { user } = useAuth();
-  const { getPeerId } = useP2PContext();
   const displayTitle = (room.title || title || 'Live room').trim();
-  const [rtcParticipants, setRtcParticipants] = useState<VideoParticipant[]>([]);
   const [viewMode, setViewMode] = useState<'classic' | 'brain'>('classic');
   const [brainOpened, setBrainOpened] = useState(false);
   const [chatLines, setChatLines] = useState<PreviewChatLine[]>([]);
-  const isCameraHidden = useIsCameraHidden();
-
-  const participantCount = useMemo(() => {
-    // StreamRoom.participants is the authoritative server count when present.
-    const arr = (room as { participants?: Array<unknown> }).participants;
-    return Array.isArray(arr) ? arr.length : 0;
-  }, [room]);
+  const stage = useLiveStage(room);
+  const { onStage } = stage;
 
   const liveVariant = useMemo(() => liveChatVariant({
     room: { id: room.id, title: displayTitle, projectId: room.projectId ?? null },
     onLeave: () => setViewMode('classic'),
-  }), [room.id, displayTitle, room.projectId]);
+    watchOnly: !onStage,
+  }), [room.id, displayTitle, room.projectId, onStage]);
 
-  // Role-aware audio binding. Hosts and existing participants need
-  // `audio:true` so dismissing the floating dock never silently
-  // downgrades them to receive-only. Pure spectators bind passive.
-  const localPeerId = (() => { try { return getPeerId?.() ?? null; } catch { return null; } })();
-  const isHost = Boolean(localPeerId && room.hostPeerId === localPeerId);
-  const isParticipant = Boolean(
-    localPeerId && (room.participants ?? []).some((p) => p.peerId === localPeerId),
-  );
-  const wantsAudio = isHost || isParticipant;
+  // People on stage keep their microphone when the window is docked back here.
   useEffect(() => {
     if (!user || isPoppedOut || room.state === 'ended') return;
-    return registerLiveRoomBinding(room.id, { audio: wantsAudio });
-  }, [room.id, room.state, isPoppedOut, user, wantsAudio]);
-
-  useEffect(() => {
-    if (!user) return;
-    const manager = getWebRTCManager(user.id, user.username);
-    const sync = () => setRtcParticipants(manager.getParticipants());
-    sync();
-    const unsubscribe = manager.onMessage(() => sync());
-    const poll = window.setInterval(sync, 1500);
-    return () => { unsubscribe(); window.clearInterval(poll); };
-  }, [user]);
-
-  const previewConnected = rtcParticipants.length > 0;
+    return registerLiveRoomBinding(room.id, { audio: onStage });
+  }, [room.id, room.state, isPoppedOut, user, onStage]);
 
   useEffect(() => {
     try {
@@ -131,65 +97,23 @@ export function LivePostPreview({
     });
   }, [room.id]);
 
-  const videoTiles = useMemo(() => {
-    const out: Array<{ key: string; label: string; stream: MediaStream; isSelf: boolean; muted: boolean }> = [];
-    for (const participant of rtcParticipants) {
-      if (!participant.stream || !hasLiveTrack(participant.stream, 'video')) continue;
-      out.push({
-        key: participant.peerId,
-        label: participant.username || participant.peerId.slice(0, 8),
-        stream: participant.stream,
-        isSelf: false,
-        muted: participant.isMuted,
-      });
-    }
-    return out;
-  }, [rtcParticipants]);
-
-  const audioParticipants = useMemo(
-    () => rtcParticipants.filter((participant) => participant.stream?.getAudioTracks().some((track) => track.readyState === 'live')),
-    [rtcParticipants],
-  );
-
-  const activeSpeaker = useActiveSpeaker(audioParticipants);
-  const hostPeerId = (room as { hostPeerId?: string | null }).hostPeerId ?? null;
-  const hostParticipant = hostPeerId
-    ? rtcParticipants.find((p) => p.peerId === hostPeerId)
-    : null;
-  const hostHasAudio = hasLiveTrack(hostParticipant?.stream, 'audio') && !hostParticipant?.isMuted;
-  const hostIsSpeaking = hostPeerId ? activeSpeaker === hostPeerId : false;
-
-  const handleResyncTile = useCallback((peerId: string) => {
-    if (!user) return;
-    getWebRTCManager(user.id, user.username).resyncPeer(peerId).catch(() => {});
-  }, [user]);
-
   // Remote audio is rendered globally by <PersistentAudioLayer/> in App.tsx.
 
-  const openChat = () => {
-    onPopOut();
-    setFloatingLiveDock({
-      roomId: room.id,
-      room,
-      title: displayTitle,
-      visibility,
-    });
+  const stopWatching = () => {
+    stopWatchingLiveRoom(room.id);
+    if (isPoppedOut) setFloatingLiveDock(null);
   };
-
-  const dockBack = () => setFloatingLiveDock(null);
-
 
   return (
     <div
       role="group"
       aria-label={`Live room ${displayTitle}`}
       className="relative w-full overflow-hidden rounded-2xl border border-border bg-card shadow-lg"
-      style={{ minHeight: 260 }}
     >
       <BrainPreviewBackdrop />
 
-      <div className="relative z-10 flex min-h-[260px] flex-col gap-2 p-3">
-        <div className="flex flex-wrap items-center gap-1.5 text-[10px] uppercase tracking-[0.18em] text-foreground/60">
+      <div className="relative z-10 flex flex-col gap-2 p-3">
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <Badge variant="destructive" className="gap-1">
             <Radio className="h-3 w-3 animate-pulse" /> Live
           </Badge>
@@ -198,18 +122,12 @@ export function LivePostPreview({
               {visibility.replace('-', ' ')}
             </Badge>
           )}
-          {participantCount > 0 && (
-            <span className="ml-auto inline-flex items-center gap-1 text-foreground/55">
-              <Users className="h-3 w-3" /> {participantCount}
-            </span>
-          )}
-          <span className="inline-flex items-center gap-1 text-foreground/55">
-            <Eye className="h-3 w-3" /> {previewConnected ? 'preview synced' : 'syncing'}
-          </span>
+          <ViewerCount count={stage.viewers} className="ml-auto" />
+          <ResyncButton onClick={stage.resync} />
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground drop-shadow sm:text-base">
+          <h3 className="min-w-0 flex-[1_1_100%] break-words text-sm font-semibold text-foreground drop-shadow sm:flex-1 sm:truncate sm:text-base">
             {displayTitle}
           </h3>
           <div className="flex items-center gap-1">
@@ -221,7 +139,7 @@ export function LivePostPreview({
               className="h-7 gap-1 px-2 text-[11px]"
               aria-pressed={viewMode === 'classic'}
             >
-              <Video className="h-3.5 w-3.5" /> Live
+              <Video className="h-3.5 w-3.5" /> Normal
             </Button>
             <Button
               type="button"
@@ -235,103 +153,56 @@ export function LivePostPreview({
             </Button>
           </div>
         </div>
+        {description && <p className="line-clamp-2 whitespace-pre-wrap break-words text-xs text-foreground/70">{description}</p>}
 
-        <div className="grid min-h-[128px] flex-1 gap-2 md:grid-cols-[minmax(0,1fr)_minmax(150px,0.38fr)]">
-          <div className="relative min-h-[128px] overflow-hidden rounded-lg border border-border bg-background/70">
-            {/* The Brain scene loads the first time it is chosen, then stays
-                mounted across tab toggles to avoid expensive WebGL re-init. */}
-            <div
-              className={cn(
-                'absolute inset-0',
-                viewMode === 'brain' ? 'opacity-100' : 'pointer-events-none invisible opacity-0',
-              )}
-              aria-hidden={viewMode !== 'brain'}
-            >
-              {brainOpened && <LiveBrainScene variant={liveVariant} />}
-            </div>
-            {viewMode === 'classic' && videoTiles.length > 0 ? (
-              <div className="grid h-full min-h-[128px] grid-cols-1 gap-1.5 p-1.5 sm:grid-cols-2">
-                {videoTiles.slice(0, 4).map((tile) => (
-                  <div
-                    key={tile.key}
-                    className={cn(
-                      'relative min-h-[90px] overflow-hidden rounded-md bg-background ring-1 ring-border',
-                      !tile.isSelf && tile.key === hostPeerId && 'ring-2 ring-amber-400/70',
-                      !tile.isSelf && activeSpeaker === tile.key && 'ring-2 ring-primary',
-                    )}
-                  >
-                    {!isCameraHidden(tile.key) && <TileVideo stream={tile.stream} muted className="h-full w-full object-cover" />}
-                    <div className="absolute bottom-0 left-0 right-0 flex items-center gap-1 bg-background/80 px-1.5 py-1 text-[10px] text-foreground">
-                      {tile.muted ? <MicOff className="h-3 w-3 text-destructive" /> : <Mic className="h-3 w-3 text-primary" />}
-                      <span className="truncate">{tile.label}{tile.key === hostPeerId ? ' · host' : ''}</span>
-                    </div>
-                    {!tile.isSelf && <HideCameraButton peerId={tile.key} name={tile.label} hidden={isCameraHidden(tile.key)} />}
-                    {!tile.isSelf && (
-                      <button
-                        type="button"
-                        title="Resync this stream"
-                        aria-label={`Resync ${tile.label}`}
-                        onClick={() => handleResyncTile(tile.key)}
-                        className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white hover:bg-black/80"
-                      >
-                        <RefreshCw className="h-3 w-3" />
-                      </button>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : viewMode === 'classic' ? (
-              <div className="flex h-full min-h-[128px] flex-col items-center justify-center gap-2 p-3 text-center">
-                <Radio className="h-8 w-8 animate-pulse text-primary" />
-                <p className="text-xs text-foreground/65">
-                  Live audio/video preview is syncing from the room.
-                </p>
-                {audioParticipants.length > 0 && (
-                  <Badge variant="secondary" className="gap-1 text-[10px]">
-                    <Volume2 className="h-3 w-3" /> Audio live
-                  </Badge>
-                )}
-                {hostPeerId && (
-                  <Badge
-                    variant={hostIsSpeaking ? 'default' : 'outline'}
-                    className={cn('gap-1 text-[10px]', hostIsSpeaking && 'animate-pulse')}
-                  >
-                    <Mic className="h-3 w-3" />
-                    Host {hostHasAudio ? (hostIsSpeaking ? 'speaking' : 'mic on') : 'muted'}
-                  </Badge>
-                )}
-              </div>
-            ) : null}
+        <div className="relative aspect-video min-h-[180px] w-full overflow-hidden rounded-lg border border-border bg-black">
+          {/* The Brain scene loads the first time it is chosen, then stays
+              mounted across tab toggles to avoid expensive WebGL re-init. */}
+          <div
+            className={cn(
+              'absolute inset-0',
+              viewMode === 'brain' ? 'opacity-100' : 'pointer-events-none invisible opacity-0',
+            )}
+            aria-hidden={viewMode !== 'brain'}
+          >
+            {brainOpened && <LiveBrainScene variant={liveVariant} hidden={viewMode !== 'brain'} />}
           </div>
-
-          <div className="flex min-h-[128px] flex-col rounded-lg border border-border bg-background/55 p-2">
-            <div className="mb-1 flex items-center justify-between gap-2 text-[10px] uppercase tracking-[0.18em] text-foreground/50">
-              <span>Chat</span>
-              <span>{audioParticipants.length} audio</span>
-            </div>
-            <div className="min-h-0 flex-1 space-y-1 overflow-hidden">
-              {chatLines.length > 0 ? chatLines.map((line) => (
-                <p key={line.id} className="line-clamp-2 text-[11px] leading-snug text-foreground/75">
-                  <span className="font-medium text-foreground">{line.author}: </span>{linePreview(line.text)}
-                </p>
-              )) : (
-                <p className="text-[11px] text-foreground/50">Listening for live chat…</p>
-              )}
-            </div>
-          </div>
+          {/* The floating window plays the stage while it is open: once is enough. */}
+          {viewMode === 'classic' && (isPoppedOut ? (
+            <p className="flex h-full items-center justify-center p-4 text-center text-xs text-white/70">
+              Playing in the floating window
+            </p>
+          ) : <LiveStage stage={stage} className="h-full w-full" />)}
         </div>
 
-        {/* Remote audio rendered globally by <PersistentAudioLayer/> in App.tsx. */}
+        <div className="space-y-1 rounded-lg border border-border bg-background/55 p-2 text-[11px]">
+          {chatLines.length > 0 ? chatLines.map((line) => (
+            <p key={line.id} className="line-clamp-2 leading-snug text-foreground/75">
+              <span className="font-medium text-foreground">{line.author}: </span>{linePreview(line.text)}
+            </p>
+          )) : (
+            <p className="text-foreground/50">No chat yet.</p>
+          )}
+        </div>
 
-        <div className="mt-auto flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1 text-[11px] text-foreground/60">
-            <Volume2 className="h-3.5 w-3.5" /> Listening
-          </span>
+        <div className="flex flex-wrap items-center gap-2">
+          {onJoin && !onStage && stage.connected && guestsWelcome(room) && (
+            <Button
+              type="button"
+              size="sm"
+              onClick={onJoin}
+              disabled={!canJoin || isJoining}
+              className="h-8 gap-1.5 px-3 text-xs"
+            >
+              <PartyPopper className="h-3.5 w-3.5" /> {isJoining ? 'Joining…' : 'Join the Fun'}
+            </Button>
+          )}
           {isPoppedOut ? (
             <Button
               type="button"
               size="sm"
-              onClick={dockBack}
+              variant="secondary"
+              onClick={() => setFloatingLiveDock(null)}
               className="h-8 gap-1.5 px-3 text-xs"
               aria-label="Dock floating live window back into post"
             >
@@ -341,24 +212,17 @@ export function LivePostPreview({
             <Button
               type="button"
               size="sm"
-              onClick={openChat}
+              variant="secondary"
+              onClick={onPopOut}
               className="h-8 gap-1.5 px-3 text-xs"
               aria-label="Open live chat in floating window"
             >
               <MessageSquare className="h-3.5 w-3.5" /> Open chat
             </Button>
           )}
-          {onJoin && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={onJoin}
-              disabled={!canJoin || isJoining}
-              className={cn('h-8 gap-1.5 px-3 text-xs', !canJoin && 'opacity-60')}
-              aria-label="Join live room as a participant"
-            >
-              <Radio className="h-3.5 w-3.5" /> {isJoining ? 'Joining…' : 'Participate Live'}
+          {!onStage && (
+            <Button type="button" size="sm" variant="ghost" onClick={stopWatching} className="ml-auto h-8 gap-1.5 px-3 text-xs">
+              <EyeOff className="h-3.5 w-3.5" /> Stop watching
             </Button>
           )}
         </div>

@@ -25,6 +25,8 @@ interface BrainEntryModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onConfirm: () => void;
+  /** Watching a live stream: there is no microphone to set up. */
+  listenOnly?: boolean;
 }
 
 type Step = "avatar" | "devices";
@@ -36,7 +38,7 @@ type Step = "avatar" | "devices";
  * Brain turns it on later. Persists to the shared
  * `swarm-virtual-hub-prefs` key so the choice carries across virtual hubs.
  */
-export function BrainEntryModal({ open, onOpenChange, onConfirm }: BrainEntryModalProps) {
+export function BrainEntryModal({ open, onOpenChange, onConfirm, listenOnly = false }: BrainEntryModalProps) {
   const { user } = useAuth();
   const guest = isGuestUser(user);
   const [guestName, setGuestNameInput] = useState('');
@@ -120,8 +122,8 @@ export function BrainEntryModal({ open, onOpenChange, onConfirm }: BrainEntryMod
             Cancel
           </Button>
           {step === "avatar" ? (
-            <Button type="button" disabled={guest && !guestName.trim()} onClick={() => setStep("devices")}>
-              Continue
+            <Button type="button" disabled={guest && !guestName.trim()} onClick={() => (listenOnly ? handleEnter(false) : setStep("devices"))}>
+              {listenOnly ? "Enter the Brain" : "Continue"}
             </Button>
           ) : (
             <>

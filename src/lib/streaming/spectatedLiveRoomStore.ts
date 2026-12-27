@@ -102,6 +102,55 @@ export function subscribeLiveRoomBinding(listener: Listener): () => void {
   return () => { listeners.delete(listener); };
 }
 
+/** The one stream this member pressed Watch on. Nothing connects a watcher but that press. */
+let watchedRoomId: string | null = null;
+
+export function watchLiveRoom(roomId: string): void {
+  leaveLatch.delete(roomId);
+  if (watchedRoomId === roomId) return;
+  watchedRoomId = roomId;
+  emit();
+}
+
+/** With a room id, stops only if that is still the one being watched. */
+export function stopWatchingLiveRoom(roomId?: string): void {
+  if (watchedRoomId === null || (roomId !== undefined && watchedRoomId !== roomId)) return;
+  watchedRoomId = null;
+  emit();
+}
+
+const getWatchedLiveRoom = () => watchedRoomId;
+
+export function useWatchedLiveRoom(): string | null {
+  return useSyncExternalStore(subscribeLiveRoomBinding, getWatchedLiveRoom, getWatchedLiveRoom);
+}
+
+/**
+ * The microphone someone chose on their way on stage. `fresh` until the call
+ * has acted on it, so a later reconnect never undoes a mute made since.
+ */
+const micChoice: Map<string, { on: boolean; fresh: boolean }> = new Map();
+
+export function chooseLiveMic(roomId: string, on: boolean): void {
+  micChoice.set(roomId, { on, fresh: true });
+  emit();
+}
+
+const wantsLiveMic = (roomId: string | null) => !roomId || micChoice.get(roomId)?.on !== false;
+
+export function useLiveMicWanted(roomId: string): boolean {
+  const read = () => wantsLiveMic(roomId);
+  return useSyncExternalStore(subscribeLiveRoomBinding, read, read);
+}
+
+/** True once per choice to come in with the microphone on. */
+export function takeLiveMicStart(roomId: string): boolean {
+  const choice = micChoice.get(roomId);
+  if (!choice?.on || !choice.fresh) return false;
+  choice.fresh = false;
+  return true;
+}
+
 export function useLiveRoomBinding(): { roomId: string | null; audio: boolean } {
   return useSyncExternalStore(subscribeLiveRoomBinding, getLiveRoomBinding, () => snapshot);
 }

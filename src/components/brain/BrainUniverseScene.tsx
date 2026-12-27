@@ -1368,10 +1368,12 @@ export interface BrainUniverseSceneProps {
    *  the wrapper page (lobby / project / liveChat factory in
    *  `@/lib/brain/variants`). */
   variant: BrainVariant;
+  /** Kept mounted behind another view, which shows the call's cameras and screens itself. */
+  hidden?: boolean;
 }
 
-const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
-  const { roomId, universeKey, onLeave, leaveLabel, title, capabilities, projectId } = variant;
+const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps) => {
+  const { roomId, universeKey, onLeave, leaveLabel, title, capabilities, projectId, watchOnly = false } = variant;
   // Scope the placements store BEFORE any child layer reads it during the
   // first render. A post-mount useEffect would briefly flash the previous
   // universe's walls in the new Brain.
@@ -1666,7 +1668,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
   // ── P2P voice chat (joined only after gate passes) ────────────────
   // Users who entered without a mic join listen-only: they hear everyone
   // and the mic is only requested when they press the mic button.
-  const micOn = useBrainMicChoice();
+  const micChoice = useBrainMicChoice();
+  const micOn = micChoice && !watchOnly;
   const {
     participants: voicePeers,
     isMuted,
@@ -1710,8 +1713,8 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
   // Entering the Brain marks this room as synced: leaving the page keeps
   // the conversation going until the user presses Disconnect.
   useEffect(() => {
-    if (ready) syncBrainRoom(roomId);
-  }, [ready, roomId]);
+    if (ready && !watchOnly) syncBrainRoom(roomId);
+  }, [ready, roomId, watchOnly]);
 
   // Names from Brain presence, so every video box and screen share is
   // labelled with the person's username instead of a placeholder.
@@ -2794,6 +2797,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
       {/* Entry gate — avatar + mic test */}
       <BrainEntryModal
         open={entryOpen}
+        listenOnly={watchOnly}
         onOpenChange={(o) => {
           setEntryOpen(o);
           if (!o && !ready) navigate(-1);
@@ -2816,6 +2820,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         </Button>
         <div className="flex flex-wrap justify-end gap-1.5 sm:gap-2">
           <WatchAgainButton people={avPeople} variant="outline" size="sm" className="bg-[hsla(265,70%,8%,0.7)] text-gold" />
+          {!watchOnly && <>
           <Button
             type="button"
             variant="outline"
@@ -2856,6 +2861,7 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
           >
             {!micOn || isMuted ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
           </Button>
+          </>}
           {infinityChatMode === 'audio' && <Button
             type="button"
             variant={voiceEnabled ? 'outline' : 'secondary'}
@@ -3046,9 +3052,9 @@ const BrainUniverseScene = ({ variant }: BrainUniverseSceneProps) => {
         <RenderGovernorProbe />
       </Canvas></BrainCanvasBoundary>}
 
-      {ready && (
+      {ready && !hidden && (
         <AvWindow
-          people={avPeople}
+          people={watchOnly ? avPeople.filter((p) => !p.isSelf) : avPeople}
           // The joystick and the action buttons fill the bottom-right corner.
           dockBottomPx={CONTROLS_TOP_PX}
           // Docked, it fits in the corner under them; a phone's chat pushes them down over it.

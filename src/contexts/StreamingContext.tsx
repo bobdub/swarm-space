@@ -40,6 +40,8 @@ import { getSwarmMeshStandalone } from "@/lib/p2p/swarmMesh.standalone";
 import { get, put } from "@/lib/store";
 import { signAuthored } from "@/lib/p2p/authorProof";
 import { getCurrentUser } from "@/lib/auth";
+import { guestsWelcome, isRoomHost, streamPostText } from "@/lib/streaming/liveRoom";
+import { getExistingWebRTCManager } from "@/lib/webrtc/manager";
 import type { Post } from "@/types";
 import type {
   CreateStreamRoomInput,
@@ -273,6 +275,10 @@ export function StreamingProvider({
   const activeRoomIdRef = useRef<string | null>(null);
   const enabledRef = useRef<boolean>(STREAMING_ENABLED);
   const socketRef = useRef<WebSocket | null>(null);
+  const roomsByIdRef = useRef(state.roomsById);
+  useEffect(() => {
+    roomsByIdRef.current = state.roomsById;
+  }, [state.roomsById]);
 
   const resolveLifecycleStatus = useCallback((): StreamingState["status"] => {
     const socket = socketRef.current;
@@ -357,6 +363,7 @@ export function StreamingProvider({
             ...post,
             type: "stream",
             stream: {
+              ...post.stream,
               roomId: room.id,
               title: post.stream?.title ?? room.title,
               context: post.stream?.context ?? room.context,
@@ -570,6 +577,10 @@ export function StreamingProvider({
   const joinRoom = useCallback(
     async (roomId: string, options?: JoinStreamRoomOptions) => {
       try {
+        const wanted = roomsByIdRef.current[roomId] ?? (getKnownRoom(roomId) as StreamRoom | undefined);
+        if (wanted && !guestsWelcome(wanted) && !isRoomHost(wanted, getCurrentUser()?.id)) {
+          throw new Error("The streamer isn't taking guests. You can still watch.");
+        }
         // Ensure the room exists in mock service — it may only be in P2P sync
         if (STREAMING_API_MOCK_ENABLED) {
           const knownRoom = getKnownRoom(roomId);
@@ -705,13 +716,15 @@ export function StreamingProvider({
           ? {
               ...existingPost,
               type: "stream",
-              content: existingPost.content?.trim() ? existingPost.content : promotedRoom.title,
+              content: existingPost.content?.trim() ? existingPost.content : streamPostText(promotedRoom),
               projectId:
                 existingPost.projectId ??
                 (promotedRoom.context === "project" ? promotedRoom.projectId ?? null : null),
               stream: {
                 roomId: promotedRoom.id,
                 title: existingPost.stream?.title ?? promotedRoom.title,
+                description: existingPost.stream?.description ?? promotedRoom.description,
+                allowGuests: existingPost.stream?.allowGuests ?? promotedRoom.allowGuests,
                 context: existingPost.stream?.context ?? promotedRoom.context,
                 projectId: existingPost.stream?.projectId ?? promotedRoom.projectId ?? null,
                 visibility: existingPost.stream?.visibility ?? promotedRoom.visibility,
@@ -735,7 +748,7 @@ export function StreamingProvider({
               authorBadgeSnapshots: undefined,
               projectId: promotedRoom.context === "project" ? promotedRoom.projectId ?? null : null,
               type: "stream",
-              content: promotedRoom.title,
+              content: streamPostText(promotedRoom),
               manifestIds: [],
               createdAt: nowIso,
               nsfw: false,
@@ -745,6 +758,8 @@ export function StreamingProvider({
               stream: {
                 roomId: promotedRoom.id,
                 title: promotedRoom.title,
+                description: promotedRoom.description,
+                allowGuests: promotedRoom.allowGuests,
                 context: promotedRoom.context,
                 projectId: promotedRoom.projectId ?? null,
                 visibility: promotedRoom.visibility,
@@ -1043,7 +1058,11 @@ export function StreamingProvider({
     if (!currentUser) return;
 
     const tick = () => {
-      const updated = touchMockHeartbeat(roomId, currentUser.id);
+      const manager = getExistingWebRTCManager();
+      const viewers = isRoomHost(roomsByIdRef.current[roomId], currentUser.id) && manager?.getCurrentRoom()?.id === roomId
+        ? manager.connectedPeerCount()
+        : undefined;
+      const updated = touchMockHeartbeat(roomId, currentUser.id, viewers);
       if (updated) {
         dispatch({ type: "upsert-room", room: updated });
         try { broadcastRoomToMesh(updated); } catch { /* non-critical */ }
@@ -1055,10 +1074,6 @@ export function StreamingProvider({
   }, [state.isStreamingEnabled, state.activeRoomId, dispatch]);
 
   // (b) Sweep all known rooms; if the host's heartbeat is stale, end the room.
-  const roomsByIdRef = useRef(state.roomsById);
-  useEffect(() => {
-    roomsByIdRef.current = state.roomsById;
-  }, [state.roomsById]);
   useEffect(() => {
     if (!state.isStreamingEnabled) return;
 

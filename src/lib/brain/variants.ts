@@ -33,6 +33,8 @@ export interface BrainVariant {
   leaveLabel: string;
   onLeave: () => void;
   capabilities: BrainVariantCapabilities;
+  /** Watching a live stream: no microphone, camera or screen share, and no Brain sync. */
+  watchOnly?: boolean;
 }
 
 /** Public Brain — `/brain`. Lobby is open, Infinity always chatters. */
@@ -86,6 +88,7 @@ export function projectVariant(opts: {
 export function liveChatVariant(opts: {
   room: { id: string; title?: string; projectId?: string | null };
   onLeave: () => void;
+  watchOnly?: boolean;
 }): BrainVariant {
   const universeKey = opts.room.projectId
     ? `project-${opts.room.projectId}`
@@ -98,6 +101,7 @@ export function liveChatVariant(opts: {
     title: opts.room.title,
     leaveLabel: 'Leave Room',
     onLeave: opts.onLeave,
+    watchOnly: opts.watchOnly,
     capabilities: {
       // No portal authoring inside ephemeral live rooms.
       portals: false,

@@ -1,0 +1,89 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { AvPerson } from '@/components/av/avPeople';
+import { useCallPeople } from '@/components/av/useCallPeople';
+import { useAuth } from '@/hooks/useAuth';
+import { useStreaming } from '@/hooks/useStreaming';
+import { isRoomHost } from '@/lib/streaming/liveRoom';
+import { getRoomPresences } from '@/lib/streaming/webrtcSignalingBridge.standalone';
+import { getWebRTCManager } from '@/lib/webrtc/manager';
+import type { StreamRoom } from '@/types/streaming';
+
+const RECHECK_MS = 1000;
+const NOBODY: Record<string, { name: string; role: 'host' | 'guest' }> = {};
+
+/** A live room as this device sees it: who is on stage, how many are linked, and this person's part in it. */
+export function useLiveStage(room: StreamRoom) {
+  const { user } = useAuth();
+  const { activeRoom } = useStreaming();
+  // By this device's own joining: the same account elsewhere is only watching.
+  const onStage = activeRoom?.id === room.id;
+  const isHost = onStage && isRoomHost(room, user?.id);
+
+  const [inRoom, setInRoom] = useState(false);
+  const [linked, setLinked] = useState(0);
+  const [selfMuted, setSelfMuted] = useState(true);
+  // Stage people by mesh peer id. The room lists accounts; presence says which peer each one is.
+  const [stagePeers, setStagePeers] = useState(NOBODY);
+  useEffect(() => {
+    if (!user) return;
+    const manager = getWebRTCManager(user.id, user.username);
+    const refresh = () => {
+      const here = manager.getCurrentRoom()?.id === room.id;
+      setInRoom(here);
+      setSelfMuted(!manager.hasLiveAudioTrack() || manager.isSelfMuted());
+      setLinked(here ? manager.connectedPeerCount() : 0);
+      const next: typeof NOBODY = {};
+      for (const p of here ? getRoomPresences(room.id) : []) {
+        if (!p.userId) continue;
+        const host = isRoomHost(room, p.userId);
+        if (host || room.participants.some((who) => who.userId === p.userId)) {
+          next[p.peerId] = { name: p.username ?? '', role: host ? 'host' : 'guest' };
+        }
+      }
+      setStagePeers((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+    };
+    refresh();
+    const off = manager.onMessage(refresh);
+    const timer = window.setInterval(refresh, RECHECK_MS);
+    return () => { off(); window.clearInterval(timer); };
+  }, [user, room]);
+
+  const names = useMemo(() => Object.fromEntries(
+    Object.entries(stagePeers).filter(([, p]) => p.name).map(([id, p]) => [id, p.role === 'host' ? `${p.name} · host` : p.name]),
+  ), [stagePeers]);
+  const call = useCallPeople(names, selfMuted);
+
+  // Watchers have nothing to show, so they are counted and not drawn. The host comes first.
+  const people = useMemo<AvPerson[]>(() => {
+    if (!inRoom) return [];
+    const rank = (p: AvPerson) => (stagePeers[p.id]?.role === 'host' ? 0 : 1);
+    return call.people
+      .filter((p) => (p.isSelf ? onStage : !!(stagePeers[p.id] || p.camera || p.screen)))
+      .sort((a, b) => rank(a) - rank(b));
+  }, [call.people, inRoom, onStage, stagePeers]);
+
+  const resync = useCallback(() => {
+    if (!user) return;
+    const manager = getWebRTCManager(user.id, user.username);
+    for (const p of people) if (!p.isSelf) void manager.resyncPeer(p.id).catch(() => {});
+  }, [people, user]);
+
+  return {
+    people,
+    onStage,
+    isHost,
+    connected: linked > 0,
+    /**
+     * Everyone linked over WebRTC but the streamer. The streamer counts their
+     * own links; for anyone else the link to the streamer stands for themselves.
+     * Before connecting it is what the streamer's device last reported.
+     */
+    viewers: linked > 0 || isHost ? linked : room.viewerCount ?? 0,
+    isSharing: call.isSharing,
+    choosingScreen: call.choosingScreen,
+    toggleScreen: call.toggleScreen,
+    resync,
+  };
+}
+
+export type LiveStageState = ReturnType<typeof useLiveStage>;

@@ -12,6 +12,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { MAX_STREAM_DESCRIPTION } from "@/lib/streaming/liveRoom";
+import { chooseLiveMic } from "@/lib/streaming/spectatedLiveRoomStore";
 import {
   Select,
   SelectContent,
@@ -76,12 +80,16 @@ export function StartLiveRoomButton({
   } = useStreaming();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState(defaultTitle);
+  const [description, setDescription] = useState("");
+  const [allowGuests, setAllowGuests] = useState(true);
   const [visibility, setVisibility] = useState<StreamVisibility>(defaultVisibility);
   const [showPreJoin, setShowPreJoin] = useState(false);
   const [pendingRoomConfig, setPendingRoomConfig] = useState<{
     context: "profile" | "project";
     projectId?: string;
     title: string;
+    description?: string;
+    allowGuests: boolean;
     visibility: StreamVisibility;
   } | null>(null);
 
@@ -110,7 +118,7 @@ export function StartLiveRoomButton({
 
     const trimmedTitle = title.trim();
     if (!trimmedTitle) {
-      toast.error("Please enter a room title");
+      toast.error("Please enter a stream name");
       return;
     }
 
@@ -131,13 +139,15 @@ export function StartLiveRoomButton({
     setPendingRoomConfig({
       ...contextValue,
       title: trimmedTitle,
+      description: description.trim() || undefined,
+      allowGuests,
       visibility,
     });
     setOpen(false);
     setShowPreJoin(true);
   };
 
-  const handlePreJoinComplete = async () => {
+  const handlePreJoinComplete = async (selection: { audio: boolean }) => {
     if (!pendingRoomConfig) return;
     setIsSubmitting(true);
     let createdRoom: StreamRoom | null = null;
@@ -147,9 +157,12 @@ export function StartLiveRoomButton({
         context: pendingRoomConfig.context,
         ...(pendingRoomConfig.projectId ? { projectId: pendingRoomConfig.projectId } : {}),
         title: pendingRoomConfig.title,
+        description: pendingRoomConfig.description,
+        allowGuests: pendingRoomConfig.allowGuests,
         visibility: pendingRoomConfig.visibility,
       });
       createdRoom = room;
+      chooseLiveMic(room.id, selection.audio);
 
       // Auto-publish public rooms to the feed so others can discover and
       // join from Explore. Private/invite-only rooms stay unlisted.
@@ -214,6 +227,8 @@ export function StartLiveRoomButton({
             setOpen(nextOpen);
             if (nextOpen) {
               setTitle(defaultTitle);
+              setDescription("");
+              setAllowGuests(true);
               setVisibility(defaultVisibility);
               setTarget(initialTarget);
             }
@@ -233,7 +248,7 @@ export function StartLiveRoomButton({
             </DialogHeader>
 
             <div className="space-y-2">
-              <Label htmlFor="streaming-title">Room title</Label>
+              <Label htmlFor="streaming-title">Stream name</Label>
               <Input
                 id="streaming-title"
                 value={title}
@@ -246,6 +261,18 @@ export function StartLiveRoomButton({
                 }}
                 placeholder="Team sync"
                 autoFocus
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="streaming-description">Description (optional)</Label>
+              <Textarea
+                id="streaming-description"
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                maxLength={MAX_STREAM_DESCRIPTION}
+                rows={2}
+                placeholder="What are you streaming?"
               />
             </div>
 
@@ -276,6 +303,16 @@ export function StartLiveRoomButton({
               </Select>
             </div>
 
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <Label htmlFor="streaming-guests">Allow guests</Label>
+                <p className="text-xs text-foreground/60">
+                  Viewers can press Join the Fun to come on stage with their mic and camera.
+                </p>
+              </div>
+              <Switch id="streaming-guests" checked={allowGuests} onCheckedChange={setAllowGuests} />
+            </div>
+
             <p className="text-xs text-foreground/60">Status: {currentStatusLabel}</p>
 
             <DialogFooter>
@@ -289,7 +326,7 @@ export function StartLiveRoomButton({
       <PreJoinModal
         open={showPreJoin}
         roomTitle={pendingRoomConfig?.title ?? "Live Room"}
-        onJoin={() => void handlePreJoinComplete()}
+        onJoin={(selection) => void handlePreJoinComplete(selection)}
         onCancel={() => { setShowPreJoin(false); setPendingRoomConfig(null); }}
       />
     </>
