@@ -2710,3 +2710,8 @@ After tending: the lantern bearer names others on the road, and hands the lanter
 Before tending: the new tab knew only what grew inside the garden, and somebody who wanted the road outside found no door. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: a door beside the search leads to the open road, by an address or by asking DuckDuckGo. Boundary, stated plainly: the road is walked in the person's own web browser, and no word goes out until they open the door.
+
+## December 27, 2026 — The ship nobody was holding
+Before tending: somebody could sail the great black ship out past the Moon, close the gate behind them, and she would hang there alone waiting for them for a day. This reflection was written before the work. No field measurement was taken.
+
+After tending: she has an anchor by her back door. While one of those who sailed her is somewhere in the garden she waits, and when they have all gone home she follows five minutes later. Boundary, stated plainly: she knows only what the lanterns nearby can tell her of who is still awake.
