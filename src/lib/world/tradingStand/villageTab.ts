@@ -103,7 +103,10 @@ function setTab(next: Tab) {
   for (const fn of [...listeners]) fn();
 }
 
-/** What the chest has paid for this evening. */
+/** What the ledger says the chest has paid for this evening. */
+export const villageTabNow = (): Tab => tab;
+
+/** `villageTabNow`, kept up to date in a component. */
 export function useVillageTab(): Tab {
   return useSyncExternalStore((fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; }, () => tab, () => EMPTY);
 }
@@ -124,6 +127,15 @@ export function servedLine(purpose: ChestPurpose, served: Served, day: number): 
   if (purpose === 'drinks') return `🍻 ${party[Math.floor(hash01(`village:${day}:round`) * party.length)]} got the table a round of ${drink}, on the village chest.`;
   if (purpose === 'arcade') return `🕹️ ${party.slice(0, served.qty).join(', ')} went up to the arcade for a game, on the village chest.`;
   return '💚 The villagers gave some of their chest to the Market Vault.';
+}
+
+/** What an entry says was served. */
+function servedBy(entry: SwarmTransaction): Served {
+  return {
+    qty: Math.max(0, Math.floor(Number(entry.meta?.qty) || 0)),
+    drinkId: typeof entry.meta?.drink === 'string' ? entry.meta.drink : undefined,
+    atMs: Date.parse(entry.timestamp),
+  };
 }
 
 function findEntry(chain: VaultLedgerSource & { hasTransaction(id: string): boolean }, id: string, sinceMs: number): SwarmTransaction | undefined {
@@ -178,6 +190,8 @@ export async function payFromChest(chain: Chain, purpose: ChestPurpose, evening:
 }
 
 let busy = false;
+/** Entries already told in the chat this evening. */
+const announced = new Set<string>();
 
 /**
  * Called about once a second while the village is on screen: shows what the
@@ -196,21 +210,20 @@ export async function tendVillageTab(seconds: number): Promise<void> {
     const { getSwarmChain } = await import('@/lib/blockchain/chain');
     const chain = getSwarmChain();
     await chain.whenReady();
-    if (tabSlot !== evening.slot) { tabSlot = evening.slot; setTab(EMPTY); dropStale(chain, evening.slot); }
+    if (tabSlot !== evening.slot) { tabSlot = evening.slot; announced.clear(); setTab(EMPTY); dropStale(chain, evening.slot); }
     const nowMs = EARTH_EPOCH_MS + seconds * 1000;
     for (const purpose of PURPOSES) {
-      if (tab[purpose]) continue;
       const late = ((evening.hour - DUE[purpose]) / 24) * GAME_DAY_SECONDS;
       if (late < 0) continue;
       let entry = findEntry(chain, chestSpendId(purpose, evening.slot), nowMs - GAME_DAY_SECONDS * 1000);
       if (!entry && evening.hour < LAST_ORDERS_H && await mayPay(purpose, evening, late)) entry = await payFromChest(chain, purpose, evening) ?? undefined;
-      if (!entry) continue;
-      const served: Served = {
-        qty: Math.max(0, Math.floor(Number(entry.meta?.qty) || 0)),
-        drinkId: typeof entry.meta?.drink === 'string' ? entry.meta.drink : undefined,
-        atMs: Date.parse(entry.timestamp),
-      };
+      const shown = tab[purpose];
+      const served = entry && servedBy(entry);
+      // Two devices can order at once: the version a block carries is the one everybody sees.
+      if (served?.qty === shown?.qty && served?.drinkId === shown?.drinkId && served?.atMs === shown?.atMs) continue;
       setTab({ ...tab, [purpose]: served });
+      if (!entry || !served || announced.has(entry.id)) continue;
+      announced.add(entry.id);
       // Someone who comes by later sees the glasses, not old news.
       if (nowMs - served.atMs < 120_000 && typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('pub:chat-line', {
@@ -238,5 +251,6 @@ async function mayPay(purpose: ChestPurpose, evening: Evening, lateSeconds: numb
 export function _resetVillageTabForTest(): void {
   tabSlot = null;
   busy = false;
+  announced.clear();
   setTab(EMPTY);
 }
