@@ -47,7 +47,8 @@ An app for Android 9 and later, in `mobile/`, built with
 
 `AppUpdate.java` follows the desktop app's rules ([swarm-browser.md](swarm-browser.md#the-program-updates-itself)),
 with the list `swarm-browser-android.json`. A new version is fetched in the background, on mobile data at most
-once a day, and a button beside + installs it. The first time, Android asks the member to allow
+once a day, and a button beside + installs it. **Get the newest version** in the menu
+then stands out and names the version. Choosing it fetches the version first if that was not done yet, on any network. The first time, Android asks the member to allow
 this in its settings. Before Android 12 it asks about each update as well. Versions before 1.8 have to be
 replaced by hand once.
 

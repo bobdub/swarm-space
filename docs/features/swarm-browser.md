@@ -133,7 +133,10 @@ it was installed:
 | AppImage | takes the file's place at once and is used from the next start |
 | `.deb` | waits for the **Update** button, because the system asks for the password |
 
-**Update** appears beside the address when a version is ready. It asks, restarts the app and brings the tabs
+**Update** appears beside the address when a version is ready, and **Get the newest version** in the menu
+then carries a sign and the version. Choosing it fetches the version first if that was not done yet, or says
+that this is the newest. If the system will not ask for the password, the app gives the command that installs
+the `.deb` it has fetched. It asks, restarts the app and brings the tabs
 back. An installer that failed twice is not run again; the button then opens `/download`, as
 it does when a file can't be replaced. Members' data is in another folder and is not touched.
 

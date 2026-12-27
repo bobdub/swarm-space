@@ -109,12 +109,15 @@ async function replace(file, target) {
   }
 }
 
-/** Installs a .deb. The system asks for the password. Resolves to whether it was installed. */
+/** What pkexec ends with when the person closed the question for the password. */
+const CANCELLED = 126
+
+/** Installs a .deb. The system asks for the password. Resolves to 0 once it is installed, or to what went wrong. */
 function installDeb(file) {
   return new Promise((resolve) => {
     spawn('pkexec', ['apt-get', 'install', '-y', file], { stdio: 'ignore' })
-      .on('error', () => resolve(false))
-      .on('close', (code) => resolve(code === 0))
+      .on('error', () => resolve(-1))
+      .on('close', (code) => resolve(code ?? -1))
   })
 }
 
@@ -172,11 +175,19 @@ class AppUpdate {
     return null
   }
 
-  /** Looks for a newer version and fetches it, in the background. Once one is ready it looks no further. */
+  /**
+   * Looks for a newer version and fetches it, in the background. Once one is ready it looks no further.
+   * Resolves to 'ready', 'newest' when this is the newest already, or 'failed'.
+   */
   look() {
-    if (!this.how || this.ready) return Promise.resolve()
+    if (this.ready) return Promise.resolve('ready')
+    if (!this.how) return Promise.resolve('failed')
     this.looking ??= this.fetchNewest()
-      .catch((error) => console.warn('No new version was fetched:', error.message))
+      .then(() => (this.ready ? 'ready' : 'newest'))
+      .catch((error) => {
+        console.warn('No new version was fetched:', error.message)
+        return 'failed'
+      })
       .finally(() => { this.looking = null })
     return this.looking
   }
@@ -285,13 +296,19 @@ function startAppUpdate(app, fetch) {
 
 /**
  * The person asked for the new version now. `ask` puts a question and resolves to yes or no,
- * `byHand` opens the page with the downloads.
+ * `byHand` opens the page with the downloads, and `refused` tells how to install the file that is here
+ * already, when the system would not ask for the password.
  */
-async function useNewVersion(app, { ask, byHand }) {
+async function useNewVersion(app, { ask, byHand, refused }) {
   const { ready, failed, how } = update ?? {}
   if (!ready || failed) return byHand()
   if (!await ask(ready)) return
-  if (how.asks && !await installDeb(update.path(how.file))) return byHand()
+  if (how.asks) {
+    const file = update.path(how.file)
+    const code = await installDeb(file)
+    if (code === CANCELLED) return
+    if (code !== 0) return refused(`sudo apt install '${file.replaceAll("'", "'\\''")}'`)
+  }
   update.reopen = true
   app.quit()
 }

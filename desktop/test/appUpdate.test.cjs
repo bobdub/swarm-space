@@ -69,7 +69,7 @@ test('a new version is fetched once and installed when the app closes', async (t
   const app = start('1.12.98')
   let told = 0
   app.onChange = () => { told += 1 }
-  await Promise.all([app.look(), app.look()])
+  assert.deepEqual(await Promise.all([app.look(), app.look()]), ['ready', 'ready'])
   await app.look()
   assert.equal(app.ready, '1.12.99')
   assert.equal(told, 1)
@@ -80,7 +80,7 @@ test('a new version is fetched once and installed when the app closes', async (t
 
   const next = start('1.12.99')
   assert.equal(await next.finishWaiting(), false)
-  await next.look()
+  assert.equal(await next.look(), 'newest')
   assert.equal(next.ready, null)
   assert.equal(fs.existsSync(path.join(root, 'update', SETUP)), false, 'the used installer is cleared away')
 })
@@ -196,9 +196,15 @@ test('the app reads what the release scripts write, and each build gets a higher
   assert.equal(fs.readFileSync(at('desktop/package.json'), 'utf8'), '{\n  "version": "1.12.412",\n  "main": "x"\n}\n')
 })
 
-test('the Update button asks first, and then restarts into the new version', async () => {
+test('the Update button and the menu ask first, and then restart into the new version', async () => {
+  const question = 'Restart to use Swarm Browser 1.12.99?'
   assert.deepEqual(await runElectron(path.join(__dirname, 'appUpdate/main.cjs')), {
     atFirst: false, told: { release: 385, id: 'abc' }, shown: true, byHand: true, waits: true,
-    asked: Array(2).fill('Restart to use Swarm Browser 1.12.99?'), installs: [SETUP, true]
+    newest: ['You have the newest version', 0],
+    failed: 'The update did not work. Download it here instead.',
+    while: 'Getting the newest version. This can take a few minutes.',
+    fromMenu: [question],
+    ...(process.platform === 'linux' && { refused: [question, 'The new version was not installed'], command: true, cancelled: [question] }),
+    asked: [question, question], installs: [SETUP, true]
   })
 })

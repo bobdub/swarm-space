@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="space">#0A0A14</color>
+    <!-- Readable on the menu, which is light by day and dark by night. -->
+    <color name="new_version">#4F3FE0</color>
 </resources>

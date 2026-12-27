@@ -2746,6 +2746,11 @@ Before tending: the new door led out of the gatehouse altogether, into somebody 
 
 After tending: on phone and desk alike the road can be walked from the gatehouse itself, in a room with its own walls, while the garden goes on next door. Boundary, stated plainly: the strangers on that road see neither the garden nor its keys, and some doors out there still want another key.
 
+## December 27, 2026 — The signpost lights up
+Before tending: the signpost to the newest garden read the same whether or not a new one was ready, so nobody knew when to look. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: when a newer garden is ready, the signpost carries a light and says its number. Boundary, stated plainly: on some gates the keeper's own key is still asked for.
+
 ## December 27, 2026 — A door in the garden wall
 Before tending: the new tab knew only what grew inside the garden, and somebody who wanted the road outside found no door. This reflection was written during the work, not before it. No field measurement was taken.
 

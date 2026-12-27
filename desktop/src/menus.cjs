@@ -1,5 +1,6 @@
 'use strict'
 
+const path = require('node:path')
 const { BrowserWindow, Menu, app, clipboard } = require('electron')
 const { keepsSharing, setKeepsSharing } = require('./keepSharing.cjs')
 const { barAtBottom, setBarAtBottom } = require('./barPlace.cjs')
@@ -30,8 +31,15 @@ const listItems = (current) => [
   { label: 'Reopen closed tab', accelerator: 'CmdOrCtrl+Shift+T', click: () => current()?.reopenTab() }
 ]
 
-/** Settings, the bar's place, sharing, the legal documents and the version. `open` takes a page of the app, `update` moves to a new version. */
-const moreItems = (open, update) => [
+/** The way to the newest version. Once one is ready this stands out, with a sign and the version. */
+function newestItem(getNewest) {
+  const version = getAppUpdate()?.ready
+  const item = { id: 'newest', label: 'Get the newest version', click: getNewest }
+  return version ? { ...item, label: `${item.label}: ${version}`, icon: path.join(__dirname, 'newVersion.png') } : item
+}
+
+/** Settings, the bar's place, sharing, the legal documents and the version. `open` takes a page of the app, `getNewest` moves to the newest version. */
+const moreItems = (open, getNewest) => [
   { label: 'Settings', click: () => open('/settings') },
   choice('bar-at-bottom', 'Address bar at the bottom', barAtBottom(), setBarAtBottom),
   choice('keep-sharing', 'Keep sharing pinned sites when closed', keepsSharing(), setKeepsSharing),
@@ -40,7 +48,7 @@ const moreItems = (open, update) => [
   { label: 'Security and privacy', click: () => open('/privacy') },
   { label: 'Whitepaper', click: () => open('/whitepaper') },
   { type: 'separator' },
-  { label: 'Get the newest version', click: () => (getAppUpdate()?.ready ? update() : open('/download')) },
+  newestItem(getNewest),
   ...(hasOtherCopy() ? [{ label: otherCopyLabel(), click: () => switchCopy(BrowserWindow.getFocusedWindow()) }] : []),
   { label: `Swarm Browser ${app.getVersion()}`, enabled: false }
 ]
@@ -55,7 +63,7 @@ function showMainMenu(swarmWindow) {
     ...listItems(() => swarmWindow),
     ...(swarmWindow.web.page ? [{ label: 'Open in another browser', click: () => swarmWindow.openOutside(swarmWindow.tabs.active.path) }] : []),
     { type: 'separator' },
-    ...moreItems((page) => swarmWindow.open(page), () => swarmWindow.update())
+    ...moreItems((page) => swarmWindow.open(page), () => swarmWindow.getNewest())
   ]).popup({ window, x: Math.max(0, width - 220), y })
 }
 
@@ -116,7 +124,7 @@ function appMenu({ current, openWindow }) {
         ...listItems(current)
       ]
     },
-    { label: 'More', submenu: moreItems((page) => on((w) => w.open(page))(), on((w) => w.update())) }
+    { label: 'More', submenu: moreItems((page) => on((w) => w.open(page))(), on((w) => w.getNewest())) }
   ])
 }
 

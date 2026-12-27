@@ -1,11 +1,11 @@
 'use strict'
 
-// Run by appUpdate.test.cjs inside Electron: the Update button, and the restart it leads to.
+// Run by appUpdate.test.cjs inside Electron: the Update button, the menu's way to the newest version, and the restart they lead to.
 
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
-const { app, dialog, session } = require('electron')
+const { app, clipboard, dialog, session } = require('electron')
 
 app.setPath('userData', fs.mkdtempSync(path.join(os.tmpdir(), 'swarm-button-')))
 
@@ -59,6 +59,51 @@ async function main() {
   const asked = []
   let answer = 1
   dialog.showMessageBox = async (_window, { message }) => { asked.push(message); return { response: answer } }
+
+  // From the menu, before anything was fetched.
+  const { look } = update
+  update.ready = null
+  update.look = async () => 'newest'
+  await swarm.getNewest()
+  seen.newest = [swarm.note, asked.length]
+  await inPage("history.pushState(null, '', '/')")
+  update.look = async () => 'failed'
+  await swarm.getNewest()
+  await until(async () => await inPage('location.pathname') === '/download')
+  seen.failed = swarm.note
+  update.look = async () => {
+    seen.while = swarm.note
+    update.ready = '1.12.99'
+    return 'ready'
+  }
+  await swarm.getNewest()
+  seen.fromMenu = asked.splice(0)
+  update.look = look
+
+  if (process.platform === 'linux') {
+    // A computer that does not ask for the password.
+    const { how } = update
+    // There is no clipboard without a screen.
+    let copied = ''
+    clipboard.writeText = (text) => { copied = text }
+    const { PATH } = process.env
+    const bin = path.join(app.getPath('userData'), 'bin')
+    fs.mkdirSync(bin)
+    const pkexec = (code) => fs.writeFileSync(path.join(bin, 'pkexec'), `#!/bin/sh\nexit ${code}\n`, { mode: 0o755 })
+    process.env.PATH = `${bin}:${PATH}`
+    update.how = { file: 'Swarm-Browser.deb', asks: true }
+    answer = 0
+    pkexec(127)
+    await swarm.getNewest()
+    seen.refused = asked.splice(0)
+    seen.command = copied === `sudo apt install '${update.path('Swarm-Browser.deb')}'`
+    pkexec(126)
+    await swarm.getNewest()
+    seen.cancelled = asked.splice(0)
+    process.env.PATH = PATH
+    update.how = how
+    answer = 1
+  }
   await press()
   await until(() => asked.length === 1)
   seen.waits = !update.reopen
