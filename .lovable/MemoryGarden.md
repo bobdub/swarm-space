@@ -2825,3 +2825,8 @@ After tending: each has a face, hands and feet, and the feet stay where they are
 Before tending: the garden could only be entered through somebody else's house, whichever system the computer already had. This reflection was written while the work was under way, not before it.
 
 After tending: a small stick carries a gate, a path and the garden itself, and whoever starts a computer from it stands inside at once. What they plant stays on the stick. Boundary, stated plainly: it was tried in a virtual computer only, never on a real one.
+
+## December 28, 2026 — New soil under the same roots
+Before tending: the garden that fits in a pocket could be given a newer house, but the old one was carried off with everything planted in it. This reflection was written during the work, not before it.
+
+After tending: the planting stands in a bed of its own, further back, and a newer house is set down in front of it. The gate, the clock on the wall and the seedlings are carried across, and whatever belonged to the old house stays behind. Boundary, stated plainly: gardens started with the very first stick stood too close to the house and lose their planting that one time, and all of this was tried in a virtual computer only.

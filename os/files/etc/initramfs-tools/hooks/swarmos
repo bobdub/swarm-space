@@ -1,0 +1,6 @@
+#!/bin/sh
+# What os/initramfs/data.sh needs besides what casper brings.
+[ "$1" = prereqs ] && exit 0
+. /usr/share/initramfs-tools/hook-functions
+copy_exec /sbin/e2fsck /sbin
+copy_exec /sbin/blkid /sbin

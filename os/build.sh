@@ -99,7 +99,9 @@ find "$root/usr/share/initramfs-tools/scripts/casper-bottom" -type f \
   ! -name 05mountpoints ! -name 12fstab ! -name 18hostname ! -name 25disable_cdrom.mount ! -name 99casperboot -delete
 # casper.service asks to take the disc out and press Enter before it switches off.
 chroot "$root" systemctl mask casper.service casper-md5check.service NetworkManager-wait-online.service systemd-networkd-wait-online.service
-chroot "$root" systemctl enable NetworkManager systemd-resolved systemd-timesyncd apparmor
+# The account's place on the stick is ours to look after, not casper's.
+cat "$here/initramfs/data.sh" >> "$root/usr/share/initramfs-tools/scripts/casper-helpers"
+chroot "$root" systemctl enable swarmos-browser NetworkManager systemd-resolved systemd-timesyncd apparmor
 chroot "$root" env CASPER_GENERATE_UUID=1 update-initramfs -u -k all
 rm -f "$root/etc/machine-id" "$root/var/lib/dbus/machine-id"
 : > "$root/etc/machine-id"
@@ -133,10 +135,20 @@ menuentry "SwarmOS (safe graphics)" {
   linux /casper/vmlinuz persistent nomodeset console=tty0 ---
   initrd /casper/initrd
 }
-menuentry "SwarmOS (leave nothing behind)" {
+menuentry "SwarmOS (save nothing this time)" {
   set gfxpayload=keep
   linux /casper/vmlinuz nopersistent quiet loglevel=3 console=tty0 ---
   initrd /casper/initrd
+}
+submenu "Erase the account on this stick..." {
+  menuentry "No, go back" {
+    configfile /boot/grub/grub.cfg
+  }
+  menuentry "Yes, erase the account and everything saved on this stick" {
+    set gfxpayload=keep
+    linux /casper/vmlinuz persistent swarmos-erase quiet loglevel=3 console=tty0 ---
+    initrd /casper/initrd
+  }
 }
 EOF
 cp -r /usr/lib/grub/x86_64-efi /usr/lib/grub/i386-pc "$iso/boot/grub/"
@@ -159,6 +171,8 @@ xorriso -as mkisofs -quiet -r -J -joliet-long -iso-level 3 -V SwarmOS -o "$work/
   -b boot/grub/i386-pc/eltorito.img -c boot.catalog -no-emul-boot -boot-load-size 4 -boot-info-table --grub2-boot-info \
   -eltorito-alt-boot -e '--interval:appended_partition_2:::' -no-emul-boot \
   "$iso"
+# The account on a stick begins at 3 GB (initramfs/data.sh). An image that reached it would erase it.
+[ "$(stat -c %s "$work/SwarmOS.iso")" -lt $((2900 * 1024 * 1024)) ] || { echo "The image is too large." >&2; exit 1; }
 mv "$work/SwarmOS.iso" "$out/SwarmOS.iso"
 (cd "$out" && sha256sum SwarmOS.iso > SwarmOS.iso.sha256)
 ls -l "$out"

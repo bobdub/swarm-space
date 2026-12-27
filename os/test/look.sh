@@ -24,9 +24,10 @@ exec bash <<'LOOK'
   check 'the user has no way to be root' sh -c '! sudo -n true && ! pkexec --disable-internal-agent true'
   # The browser's Update button: a file we did not sign is refused, whatever it is.
   check 'a file nobody signed is not installed' sh -c 'mkdir -p /tmp/t && echo x > /tmp/t/Swarm-Browser.deb && echo "{\"list\":\"{}\",\"signature\":\"AAAA\"}" > /tmp/t/swarm-browser-desktop.json && ! PATH=/usr/lib/swarmos/bin:$PATH pkexec apt-get install -y /tmp/t/Swarm-Browser.deb && dpkg-query -W swarm-browser'
-  [ -e "$HOME/kept" ] && say 'ok   kept from the last start'
+  [ -e "$HOME/kept" ] && timedatectl show | grep -q '^Timezone=Pacific/Auckland$' && say 'ok   kept from the last start'
   date > "$HOME/kept"
-  check 'the stick keeps data' sh -c 'grep -qw persistent /proc/cmdline && [ -e /dev/disk/by-label/writable ]'
+  check 'the time zone can be chosen' timedatectl set-timezone Pacific/Auckland
+  check 'the stick keeps data' test -s /run/swarmos-data
   if [ -d /sys/firmware/efi ]; then
     check 'secure boot' sh -c 'od -An -tu1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c | grep -q " 1$"'
   fi

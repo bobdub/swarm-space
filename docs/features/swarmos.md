@@ -19,15 +19,25 @@ Write `SwarmOS.iso` to a stick of 8 GB or more with balenaEtcher, or Rufus in it
 stick is lost.** Then start the computer from it (often F12, F9 or Esc while it starts). In VirtualBox, choose the
 `.iso` as the disc of a new 64-bit Ubuntu machine with 4 GB of memory.
 
-The start menu also has *safe graphics*, for a screen that stays black, and *leave nothing behind*.
+The start menu also has *safe graphics*, for a screen that stays black, *save nothing this time*, and *Erase the account
+on this stick*, which asks once more.
+
+A newer version is written to the stick the same way. The account stays (below), but save its Recovery Link first all the same.
 
 ## Where things are kept
 
-- The first start makes a partition in the free room of the stick, and everything is kept there: the account,
-  Wi-Fi passwords, downloads and new versions of the browser. **It is not encrypted**: whoever has the stick can read it.
+- The first start makes a partition named `SwarmOS-data` at 3 GB, far behind the image, and everything is kept there: the
+  account, Wi-Fi passwords, downloads and new versions of the browser. **It is not encrypted**: whoever has the stick can read it.
+- **Writing a newer image keeps the account.** Programs that write images only touch the length of the image and the last megabyte, so
+  that place survives and the next start enters the partition again (`os/initramfs/data.sh`). Files of two systems must not mix,
+  so only the person's own things go along: the home folder, Wi-Fi, time zone and the browser. The rest is
+  the new image's. If the image has an older browser than the stick was used with, the newer one is put back
+  (`swarmos-browser.service`), because old programs must not run over newer data.
+- So writing an image does **not** erase an account. The start menu does. A quick format in Windows does not.
+- `build.sh` refuses an image of more than 2.9 GB, which could run over the account. Never move the place at 3 GB.
+- Sticks made with the image of 28 December 2026 kept the account right behind the image. A newer image erases it, that once.
 - From a disc or in a virtual machine there is no such room. SwarmOS then says that nothing is saved.
-- **Writing a newer image to the stick deletes the account on it.** Save the Recovery Link or a backup first.
-- The computer's own disks are not opened and its clock is not changed. It can't be installed on a disk yet.
+- Only the stick itself is used for this, never a disk that happens to have the same name. The computer's own disks are not opened and its clock is not changed. It can't be installed on a disk yet.
 
 ## Safety
 
@@ -60,6 +70,6 @@ sudo bash os/build.sh            # os/dist/SwarmOS.iso
 bash os/test/boot.sh os/dist/SwarmOS.iso
 ```
 
-The test starts the image twice as one USB stick, with BIOS and then with UEFI and Secure Boot. It looks at the screen for the page, and from inside it checks that the
-browser opened SWARM in its sandbox, that network and sound run, that an unsigned update is refused, and that the second start
-finds what the first one kept. It can't tell how real Wi-Fi, graphics or sound chips behave.
+The test starts the image three times as one USB stick: with BIOS, with UEFI and Secure Boot, and after another image was written over it. It looks at the screen for the page, and from inside it checks that the
+browser opened SWARM in its sandbox, that network and sound run, that an unsigned update is refused, and that the later starts
+find what the first one kept. It can't tell how real Wi-Fi, graphics or sound chips behave.

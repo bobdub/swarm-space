@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Starts SwarmOS.iso in a virtual machine as a USB stick, twice, and looks at the desktop from inside:
-# first with BIOS on a fresh stick, then with UEFI and Secure Boot on the same stick, where what the
-# first start kept must still be there.
+# Starts SwarmOS.iso in a virtual machine as a USB stick, three times, and looks at the desktop from inside:
+# with BIOS on a fresh stick, with UEFI and Secure Boot on the same stick, and once more after a newer image
+# was written to it. What the first start kept must be there both times.
 #
 #   bash os/test/boot.sh os/dist/SwarmOS.iso [folder for pictures and logs]
 #
@@ -67,11 +67,49 @@ start() {
   fi
 }
 
+# The person's part of the stick, as a file system inside its file. It begins where os/initramfs/data.sh says.
+data="$stick?offset=$((3 * 1024 * 1024 * 1024))"
+
+# Writes another image over the stick, the way the usual programs do: the image goes to the start, and what
+# was the first and last megabyte is gone. It differs from the first image only in its id.
+write_newer_image() {
+  local work=$out/newer
+  mkdir -p "$work/conf"
+  cat /proc/sys/kernel/random/uuid > "$work/conf/uuid.conf"
+  xorriso -osirrox on -indev "$iso" -extract /casper/initrd "$work/initrd" 2> /dev/null
+  chmod u+w "$work/initrd"
+  # A later piece of an initrd wins over an earlier one. Each starts at a multiple of four bytes.
+  truncate -s %4 "$work/initrd"
+  (cd "$work" && echo conf/uuid.conf | cpio --quiet -o -H newc) >> "$work/initrd"
+  xorriso -indev "$iso" -outdev "$work/newer.iso" -boot_image any replay \
+    -map "$work/initrd" /casper/initrd -map "$work/conf/uuid.conf" /.disk/casper-uuid-generic 2> /dev/null
+  dd if=/dev/zero of="$stick" bs=1M count=1 conv=notrunc status=none
+  dd if=/dev/zero of="$stick" bs=1M count=1 seek=$(($(stat -c %s "$stick") / 1048576 - 1)) conv=notrunc status=none
+  dd if="$work/newer.iso" of="$stick" bs=1M conv=notrunc status=none
+}
+
+kept() {
+  grep -aq '^swarmos-test: ok   kept from the last start' "$out/$1.log" || { echo "The stick kept nothing."; exit 1; }
+}
+
 start bios
-start uefi -machine q35,smm=on -global driver=cfi.pflash01,property=secure,value=on \
-  -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.ms.fd \
-  -drive "if=pflash,format=raw,file=$out/vars.fd"
-grep -aq '^swarmos-test: ok   kept from the last start' "$out/uefi.log" || { echo "The stick kept nothing."; exit 1; }
+uefi=(-machine "q35,smm=on" -global "driver=cfi.pflash01,property=secure,value=on"
+  -drive "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.ms.fd"
+  -drive "if=pflash,format=raw,file=$out/vars.fd")
+start uefi "${uefi[@]}"
+kept uefi
 grep -aq '^swarmos-test: ok   secure boot' "$out/uefi.log" || { echo "Secure Boot was off."; exit 1; }
-rm -f "$stick" "$out/vars.fd" "$out/monitor" "$out/tmpfiles.extra"
-echo "SwarmOS started with BIOS and UEFI, and kept its data."
+
+echo "== writing a newer image"
+echo "from the older system" > "$out/stale"
+debugfs -w -R "write $out/stale /upper/etc/stale" "$data" 2> /dev/null
+debugfs -R "stat /upper/etc/stale" "$data" 2> /dev/null | grep -q '^Inode' || { echo "The test could not write to the stick."; exit 1; }
+write_newer_image
+start newer "${uefi[@]}"
+kept newer
+if debugfs -R "stat /upper/etc/stale" "$data" 2> /dev/null | grep -q '^Inode'; then
+  echo "Files of the older system are mixed into the newer one."
+  exit 1
+fi
+rm -rf "$stick" "$out/newer" "$out/stale" "$out/vars.fd" "$out/monitor" "$out/tmpfiles.extra"
+echo "SwarmOS started with BIOS and UEFI, and kept its data, also through a newer image."

@@ -1,6 +1,6 @@
 #!/bin/sh
-# From a disc, a virtual machine or a full stick there is nowhere to keep the account.
-grep -qw persistent /proc/cmdline && [ -e /dev/disk/by-label/writable ] && exit 0
+# From a disc, a virtual machine or a small stick there is nowhere to keep the account.
+[ -e /run/swarmos-data ] && exit 0 # os/initramfs/data.sh
 exec yad --title="Nothing is saved" --window-icon=dialog-warning --image=dialog-warning --center --on-top \
   --width=460 --height=240 --borders=16 --button="I understand:0" \
   --text="SwarmOS found no place to keep your data. Your account, settings and downloads are gone when this computer is switched off.
