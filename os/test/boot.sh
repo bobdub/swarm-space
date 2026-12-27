@@ -14,7 +14,8 @@ out=$(mkdir -p "${2:-os/dist/test}" && cd "${2:-os/dist/test}" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
 minutes=${BOOT_MINUTES:-15}
 
-accel=(-accel "tcg,thread=multi" -cpu max)
+# Without KVM the processor is made up in software. Its newest instructions crash Chromium's drawing, so it is an older one.
+accel=(-accel "tcg,thread=multi" -cpu Nehalem)
 if [ -w /dev/kvm ]; then accel=(-accel kvm -cpu host); fi
 
 stick=$out/stick.img

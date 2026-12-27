@@ -60,6 +60,6 @@ sudo bash os/build.sh            # os/dist/SwarmOS.iso
 bash os/test/boot.sh os/dist/SwarmOS.iso
 ```
 
-The test starts the image twice as one USB stick, with BIOS and then with UEFI and Secure Boot. From inside it checks that the
-browser shows SWARM in its sandbox, that network and sound run, that an unsigned update is refused, and that the second start
+The test starts the image twice as one USB stick, with BIOS and then with UEFI and Secure Boot. It looks at the screen for the page, and from inside it checks that the
+browser opened SWARM in its sandbox, that network and sound run, that an unsigned update is refused, and that the second start
 finds what the first one kept. It can't tell how real Wi-Fi, graphics or sound chips behave.
