@@ -27,23 +27,9 @@ export const NPC_LIFESPAN_YEARS = 30;
 export const INITIAL_FEMALES = 5;
 export const INITIAL_MALES = 3;
 
-// ── Mortality (smooth UQRC logistic decay) ───────────────────────────
-/** Logistic steepness for mortality. Higher = sharper cliff at lifespan. */
-export const MORTALITY_K = 0.6;
-/** Centre of the mortality logistic, in brain-years. */
-export const MORTALITY_MU = NPC_LIFESPAN_YEARS;
-
 // ── Personality uniqueness ────────────────────────────────────────────
 /** Min Euclidean distance between any two PersonalitySeed vectors. */
 export const PERSONALITY_UNIQUENESS_EPS = 0.18;
-
-// ── Smooth-relations reproduction gates ──────────────────────────────
-/** Max sustained pairwise commutator norm to count as "harmonic". */
-export const HARMONY_EPS = 0.05;
-/** Brain-seconds the harmony band must hold before reproduction is allowed. */
-export const HARMONY_WINDOW_SECONDS = 600;
-/** Per-parent minimum reserve of H₂O + carbon-rich blocks before gestation. */
-export const GESTATION_RESERVE = 8;
 
 // ── Identity ──────────────────────────────────────────────────────────
 export type NpcSex = 'female' | 'male';
@@ -93,17 +79,6 @@ export type NpcDrive =
 /** Skill memory key — `${activity}` or `${activity}:${target}`. */
 export type SkillKey = string;
 
-export interface RelationalEdge {
-  /** Stable pair id — `min(idA,idB)::max(idA,idB)`. */
-  pairId: string;
-  /** Welford-smoothed alignment in [0, 1]. */
-  alignment: number;
-  /** Brain-seconds the pair has stayed inside HARMONY_EPS contiguously. */
-  harmonyStreakSeconds: number;
-  /** Last update timestamp (epoch ms). */
-  updatedAt: number;
-}
-
 export interface Npc {
   id: string;
   /** Display name — derived from seed string, never edited. */
@@ -124,11 +99,11 @@ export interface Npc {
   body: NpcBodySlot[];
   /** Skill memory snapshot (sparse). */
   skills: Record<SkillKey, number>;
-  /** Brain-years lived so far. */
+  /** Brain-years lived so far, from the shared clock (`villageRoster.ts`). */
   ageYears: number;
   /** ISO timestamp of birth. */
   bornAt: string;
-  /** Its home plot (index into `homePlots()`), kept across visits. Set when it joins the village. */
+  /** Its home plot (index into `homePlots()`), kept for life. Set by the shared roster. */
   homePlot?: number;
   /** Currently-selected drive (UI / inspector hint; engine recomputes). */
   currentDrive?: NpcDrive;

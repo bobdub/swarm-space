@@ -2826,6 +2826,11 @@ Before tending: the garden could only be entered through somebody else's house, 
 
 After tending: a small stick carries a gate, a path and the garden itself, and whoever starts a computer from it stands inside at once. What they plant stays on the stick. Boundary, stated plainly: it was tried in a virtual computer only, never on a real one.
 
+## December 27, 2026 — One village, not one in every window
+Before tending: every house kept a village of its own behind the glass. Two friends looked out at the same green and counted different roofs, and a neighbour aged only while somebody was watching. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: births and farewells follow the clock that everybody shares, so every window shows the same neighbours and the same roofs, and a new one goes up each day. Boundary, stated plainly: the children each house had raised by itself are not in the shared village, and a house that hasn't been updated still sees its own.
+
 ## December 28, 2026 — New soil under the same roots
 Before tending: the garden that fits in a pocket could be given a newer house, but the old one was carried off with everything planted in it. Its gate had no lock, and it could not be planted in the ground. This reflection was written during the work, not before it.
 

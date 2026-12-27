@@ -4,7 +4,7 @@
  *
  * Starter villagers (Aria, Bren, …) all arrived when the village was
  * founded (`VILLAGE_FOUNDED_MS`). A child is named `<A><B>-<slot>` by
- * `reproductionScheduler`, where `slot` is the base-36 epoch hour it was
+ * the shared roster (`villageRoster.ts`), where `slot` is the base-36 epoch hour it was
  * born in, so its arrival is the start of that hour: work on its home is
  * already under way when it is born, however late in the hour that is.
  * Used to start each villager's home building.
@@ -22,7 +22,7 @@ import { EARTH_EPOCH_MS } from '@/lib/brain/earth';
 export const VILLAGE_FOUNDED_MS = Date.UTC(2026, 11, 20, 0, 44, 0);
 
 const HOUR_MS = 60 * 60 * 1000;
-/** `<A><B>-<base-36 epoch hour>`, as `reproductionScheduler` names a child. */
+/** `<A><B>-<base-36 epoch hour>`, as `villageRoster.ts` names a child. */
 const CHILD_NAME = /^[^-]+-([0-9a-z]+)$/;
 
 /** Epoch ms a villager arrived, from its name. */
