@@ -194,11 +194,12 @@ export function getConnectionMode(): NetworkMode {
 /**
  * May the app start the network without the person asking for it here and now?
  * Not after they turned it off, unless they opened a link (an invite, a shared
- * post) since then.
+ * post) since then, or whoever is here now came after it: `arrivedAt` is when a
+ * guest did. Signing in clears the choice for a member; a guest never signs in.
  */
-export function mayStartNetwork(): boolean {
+export function mayStartNetwork(arrivedAt = 0): boolean {
   const { turnedOffAt } = loadConnectionState();
-  return !turnedOffAt || linkOpenedAfter(turnedOffAt);
+  return !turnedOffAt || arrivedAt > turnedOffAt || linkOpenedAfter(turnedOffAt);
 }
 
 /**
