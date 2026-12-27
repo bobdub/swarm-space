@@ -450,6 +450,14 @@ public class AppTest {
         assertEquals("same page", js("window.mark"));
     }
 
+    private void siteStartsAFile(String url) throws Exception {
+        onMain(() -> {
+            app.tabs.web.askToDownload(app.tabs.tabs.active, Uri.parse(url));
+            return null;
+        });
+        assertNotNull("the member is asked", phone.wait(Until.findObject(By.text("Download this file?")), WAIT_MS));
+    }
+
     @Test
     public void linksOfAWebsiteOpenWhereTheyShould() throws Exception {
         untilOpen();
@@ -473,6 +481,14 @@ public class AppTest {
         List<Intent> asked = new CopyOnWriteArrayList<>();
         Instrumentation.ActivityMonitor others = answerFor(Intent.ACTION_VIEW, null, asked);
         try {
+            // A file a website starts by itself, as Android tells it.
+            siteStartsAFile("https://example.com/x.zip");
+            press("Cancel");
+            siteStartsAFile("https://example.com/y.zip");
+            press("Download");
+            waitFor("only a yes hands a file on", () -> !asked.isEmpty());
+            assertEquals(Uri.parse("https://example.com/y.zip"), asked.remove(0).getData());
+
             press("Wallet app");
             waitFor("the other app is asked", () -> !asked.isEmpty());
         } finally {

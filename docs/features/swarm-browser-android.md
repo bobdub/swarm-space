@@ -60,7 +60,8 @@ open in the person's browser instead.
 - Back goes back in the website, then to the tab it came from. Home and SWARM's addresses go to SWARM's tab.
 - A website leads into SWARM only by a tap, never by itself, and can't open a window without one.
 - `http:` addresses are opened as `https:`; a website without a secure connection isn't shown.
-- Camera, microphone and place are refused. Downloads are handed to the person's browser, and the menu
+- Camera, microphone and place are refused. Downloads are handed to the person's browser after
+  a yes, and the menu
   has **Open in another browser**, which is also the way for sign-ins that refuse web views, as Google's does.
 - The five tabs seen last stay loaded; others load again when shown. Bookmarks, history and saved tabs hold
   websites as full addresses beside SWARM's paths. Clearing the history doesn't clear cookies.

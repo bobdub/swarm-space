@@ -20,6 +20,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import androidx.appcompat.app.AlertDialog;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import java.util.HashMap;
@@ -59,6 +60,7 @@ final class WebTabs {
     private final LinkedHashMap<Tabs.Tab, Site> live = new LinkedHashMap<>();
     private final Map<Tabs.Tab, Bundle> away = new HashMap<>();
     private Tabs.Tab shown;
+    private AlertDialog question;
     /** The last address a website asked for that is not opened in its view. For the tests. */
     volatile Uri turnedAway;
 
@@ -116,6 +118,7 @@ final class WebTabs {
     void hide() {
         if (shown == null) return;
         activity.chrome.leaveFullScreen();
+        if (question != null) question.dismiss();
         Site site = live.get(shown);
         shown = null;
         if (site != null) {
@@ -152,6 +155,7 @@ final class WebTabs {
     }
 
     void end() {
+        if (question != null) question.dismiss();
         for (Tabs.Tab tab : live.keySet().toArray(new Tabs.Tab[0])) drop(tab);
     }
 
@@ -177,9 +181,21 @@ final class WebTabs {
         settings.setDisplayZoomControls(false);
         view.setWebViewClient(new Client(tab));
         view.setWebChromeClient(new Chrome(tab));
-        view.setDownloadListener((url, agent, disposition, type, length) -> leaveFor(tab, () ->
-            activity.bar.say(AppPage.openOutside(activity, Uri.parse(url)) ? R.string.bar_opened_outside : R.string.bar_nothing_opens)));
+        view.setDownloadListener((url, agent, disposition, type, length) -> askToDownload(tab, Uri.parse(url)));
         return view;
+    }
+
+    /** The person's browser saves files. A website can start one by itself, so it leaves the app only on a yes. */
+    void askToDownload(Tabs.Tab tab, Uri url) {
+        if (tab != shown || question != null || !Address.isSystemLink(url)) return;
+        question = new AlertDialog.Builder(activity)
+            .setTitle(R.string.web_download)
+            .setMessage(activity.getString(R.string.web_download_about, url.getHost()))
+            .setPositiveButton(R.string.web_download_yes, (dialog, which) -> leaveFor(tab, () ->
+                activity.bar.say(AppPage.openOutside(activity, url) ? R.string.bar_opened_outside : R.string.bar_nothing_opens)))
+            .setNegativeButton(android.R.string.cancel, null)
+            .setOnDismissListener((dialog) -> question = null)
+            .show();
     }
 
     /** Does something in place of opening a page, and closes the tab when it was opened only for that. */
