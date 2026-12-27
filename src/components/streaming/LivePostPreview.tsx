@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Brain, Eye, MessageSquare, Mic, MicOff, Minimize2, Radio, RefreshCw, Users, Video, Volume2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useIsCameraHidden } from '@/components/av/closedShares';
+import { HideCameraButton } from '@/components/av/HideCameraButton';
+import { TileVideo } from '@/components/av/TileVideo';
 import { LiveBrainScene } from './LiveBrainScene';
 import { liveChatVariant } from '@/lib/brain/variants';
 import { useAuth } from '@/hooks/useAuth';
@@ -62,7 +65,7 @@ export function LivePostPreview({
   const [viewMode, setViewMode] = useState<'classic' | 'brain'>('classic');
   const [brainOpened, setBrainOpened] = useState(false);
   const [chatLines, setChatLines] = useState<PreviewChatLine[]>([]);
-  const videoRefs = useRef<Map<string, HTMLVideoElement>>(new Map());
+  const isCameraHidden = useIsCameraHidden();
 
   const participantCount = useMemo(() => {
     // StreamRoom.participants is the authoritative server count when present.
@@ -155,15 +158,6 @@ export function LivePostPreview({
     : null;
   const hostHasAudio = hasLiveTrack(hostParticipant?.stream, 'audio') && !hostParticipant?.isMuted;
   const hostIsSpeaking = hostPeerId ? activeSpeaker === hostPeerId : false;
-
-  useEffect(() => {
-    for (const tile of videoTiles) {
-      const el = videoRefs.current.get(tile.key);
-      if (el && el.srcObject !== tile.stream) {
-        el.srcObject = tile.stream;
-      }
-    }
-  }, [videoTiles]);
 
   const handleResyncTile = useCallback((peerId: string) => {
     if (!user) return;
@@ -266,20 +260,12 @@ export function LivePostPreview({
                       !tile.isSelf && activeSpeaker === tile.key && 'ring-2 ring-primary',
                     )}
                   >
-                    <video
-                      ref={(el) => {
-                        if (el) videoRefs.current.set(tile.key, el);
-                        else videoRefs.current.delete(tile.key);
-                      }}
-                      autoPlay
-                      playsInline
-                      muted
-                      className="h-full w-full object-cover"
-                    />
+                    {!isCameraHidden(tile.key) && <TileVideo stream={tile.stream} muted className="h-full w-full object-cover" />}
                     <div className="absolute bottom-0 left-0 right-0 flex items-center gap-1 bg-background/80 px-1.5 py-1 text-[10px] text-foreground">
                       {tile.muted ? <MicOff className="h-3 w-3 text-destructive" /> : <Mic className="h-3 w-3 text-primary" />}
                       <span className="truncate">{tile.label}{tile.key === hostPeerId ? ' · host' : ''}</span>
                     </div>
+                    {!tile.isSelf && <HideCameraButton peerId={tile.key} name={tile.label} hidden={isCameraHidden(tile.key)} />}
                     {!tile.isSelf && (
                       <button
                         type="button"

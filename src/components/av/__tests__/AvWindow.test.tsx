@@ -108,6 +108,34 @@ describe('AvWindow', () => {
     expect(screen.getByTestId('video-di-screen')).toBeTruthy();
   });
 
+  it("hides one peer's camera for this viewer, on every page and after it is turned off and on, until it is shown again", () => {
+    const people = [person(SELF_ID, { camera: true }), person('eve', { camera: true }), person('fay', { camera: true })];
+    const view = render(<AvWindow people={people} />);
+    // One's own camera has its own off switch, so no eye.
+    expect(screen.getAllByRole('button', { name: /^Hide .* camera$/ })).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: "Hide eve's camera" }));
+    expect(screen.queryByTestId('video-eve-cam')).toBeNull();
+    expect(screen.getByTestId('video-fay-cam')).toBeTruthy();
+    expect(screen.getByTestId('av-grid').children).toHaveLength(3);
+    // Another page of the same call; eve's camera goes off, then on as a new picture.
+    view.unmount();
+    const { rerender } = render(<AvWindow people={[person(SELF_ID), person('eve')]} />);
+    expect(screen.queryByRole('region')).toBeNull();
+    rerender(<AvWindow people={[person(SELF_ID), { ...person('eve'), camera: media('eve-next') }]} />);
+    expect(screen.queryByTestId('video-eve-next')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: "Show eve's camera" }));
+    expect(screen.getByTestId('video-eve-next')).toBeTruthy();
+  });
+
+  it("hides a sharer's camera without closing their screen, and leaves the way back in the corner", () => {
+    render(<AvStage people={[person(SELF_ID), person('gus', { camera: true, screen: true })]} />);
+    fireEvent.click(screen.getByRole('button', { name: "Hide gus's camera" }));
+    expect(screen.queryByTestId('video-gus-cam')).toBeNull();
+    expect(screen.getByTestId('video-gus-screen')).toBeTruthy();
+    fireEvent.click(within(screen.getByTestId('av-main')).getByRole('button', { name: "Show gus's camera" }));
+    expect(screen.getByTestId('video-gus-cam')).toBeTruthy();
+  });
+
   it('moves where it is dragged', () => {
     render(<AvWindow people={[person('ana', { camera: true })]} />);
     const win = screen.getByRole('region');

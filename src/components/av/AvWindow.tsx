@@ -1,6 +1,7 @@
 /**
  * AvWindow — the call's one floating window, in the Brain and on every page
- * while Brain-synced. It shows while anybody's camera or screen is on. Drag it
+ * while Brain-synced. It shows while anybody's camera or screen is on, hidden
+ * cameras included, so there is a tile to show them again from. Drag it
  * by the header, resize it from the corner (it reopens where it was left),
  * expand it to the whole page, or dock it to a pill. Docked, nothing in it is
  * drawn and hidden shares stop being sent. The X closes everybody else's
@@ -65,7 +66,7 @@ export function AvWindow({ people: everyone, dockBottomPx = 16, pillBottomPx = 1
     if (sharerIds.split('|').some((id) => id && !before.has(id))) setDocked(false);
   }, [sharerIds]);
 
-  if (sharers.length === 0 && !people.some((p) => p.camera)) return null;
+  if (sharers.length === 0 && !people.some((p) => p.camera || p.cameraHidden)) return null;
 
   const title = sharers.length > 1
     ? `${sharers.length} screens shared`
