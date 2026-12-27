@@ -38,9 +38,14 @@ class FakeSignaling {
 }
 
 class FakeConn extends Emitter {
+  static delayMs = 0;
   other!: FakeConn;
   constructor(public peer: string) { super(); }
-  send(data: unknown): void { queueMicrotask(() => this.other.emit('data', data)); }
+  send(data: unknown): void {
+    const deliver = () => this.other.emit('data', data);
+    if (FakeConn.delayMs) setTimeout(deliver, FakeConn.delayMs);
+    else queueMicrotask(deliver);
+  }
   close(): void { this.emit('close'); }
 }
 
@@ -96,7 +101,7 @@ async function flush(): Promise<void> {
 
 describe('lobby beacon', () => {
   beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => { vi.useRealTimers(); FakeConn.delayMs = 0; });
 
   it('parses only well-formed hellos', () => {
     expect(parseLobbyHello('{"type":"lobby-hello","peerId":"peer-abc123"}')).toEqual({ type: 'lobby-hello', peerId: 'peer-abc123' });
@@ -241,7 +246,7 @@ describe('lobby beacon', () => {
   it('reads the peers and hold time in a hello, and drops what is malformed', () => {
     const many = Array.from({ length: 20 }, (_, i) => `peer-many${i}`);
     expect(parseLobbyHello({ type: 'lobby-hello', peerId: 'peer-abc123', peers: many })?.peers).toHaveLength(LOBBY_SHARED_PEERS);
-    expect(parseLobbyHello({ type: 'lobby-hello', peerId: 'peer-abc123', peers: ['peer-good1', 'bad id', 7, 'peer-good1'], heldMs: 'x' }))
+    expect(parseLobbyHello({ type: 'lobby-hello', peerId: 'peer-abc123', peers: ['peer-good1', 'bad id', 7, 'peer-good1'], leaving: 'x', covers: 1 }))
       .toEqual({ type: 'lobby-hello', peerId: 'peer-abc123', peers: ['peer-good1'] });
   });
 
@@ -298,12 +303,18 @@ describe('lobby beacon', () => {
     only.stop();
   });
 
-  it('the first holder steps aside for a later one, and the lobby is never empty', async () => {
+  it.each([
+    ['one after the other', 5_000, 0],
+    ['at the same moment', 0, 0],
+    ['at the same moment, over a slow link', 0, 100],
+    ['at the same moment, over a very slow link', 0, 4_000],
+  ])('holders who claimed %s take turns, and the lobby is never empty', async (_name, apart, delay) => {
+    FakeConn.delayMs = delay;
     const server = new FakeSignaling();
     const c = clock();
     const first = new LobbyBeacon(() => fakeMesh('peer-first1', ['peer-second1', 'peer-x2', 'peer-x3']), server.make, c.now);
     first.start();
-    await c.run(5_000);
+    if (apart) await c.run(apart);
     const second = new LobbyBeacon(() => fakeMesh('peer-second1', ['peer-first1', 'peer-x2', 'peer-x3']), server.make, c.now);
     second.start();
     // The one random slot it tries may be taken: let it try again.

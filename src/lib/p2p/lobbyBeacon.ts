@@ -21,9 +21,9 @@
  *     the holder.
  *   - Isolated nodes also hold a lobby id, so two newcomers find each other.
  *   - A connected holder steps aside after `LOBBY_HOLD_MS` and rests, so the
- *     first node online is not everybody's first contact for good. It goes only
- *     when another slot answers and has been held for less time, so of several
- *     holders one always stays and the lobby is never left empty.
+ *     first node online is not everybody's first contact for good. It asks the
+ *     other holders first and goes only when one promises to stay, so holders
+ *     cannot all leave at once, however slowly their messages travel.
  *
  * Only the probing side dials; a holder just answers.
  */
@@ -48,6 +48,8 @@ export const LOBBY_PROBE_INTERVAL_MAX_MS = 10 * 60_000;
 export const LOBBY_HOLD_MS = 3 * 60_000;
 /** After stepping aside a node leaves the slots to others for this long. */
 export const LOBBY_REST_MS = 2 * 60_000;
+/** A holder who promised to stay keeps its slot this long: until the other may be back. */
+export const LOBBY_COVER_MS = LOBBY_REST_MS + LOBBY_CLAIM_INTERVAL_CONNECTED_MS;
 /** Connected peers a holder names in its answer. */
 export const LOBBY_SHARED_PEERS = 8;
 /** Peers dialed from one probe, holders included. */
@@ -70,8 +72,10 @@ export interface LobbyHello {
   peerId: string;
   /** Peers the holder is connected to. Absent from older versions. */
   peers?: string[];
-  /** How long the holder has had its slot. Absent from older versions, which never let go. */
-  heldMs?: number;
+  /** From a holder that wants to step aside: will you stay? */
+  leaving?: boolean;
+  /** The answer to `leaving`. Absent from older versions, which never let go. */
+  covers?: boolean;
 }
 
 const PEER_ID = /^peer-[A-Za-z0-9_-]{4,64}$/;
@@ -83,7 +87,7 @@ export function parseLobbyHello(raw: unknown): LobbyHello | null {
     try { msg = JSON.parse(raw); } catch { return null; }
   }
   if (!msg || typeof msg !== 'object') return null;
-  const m = msg as { type?: unknown; peerId?: unknown; peers?: unknown; heldMs?: unknown };
+  const m = msg as { type?: unknown; peerId?: unknown; peers?: unknown; leaving?: unknown; covers?: unknown };
   if (m.type !== 'lobby-hello' || typeof m.peerId !== 'string') return null;
   if (!PEER_ID.test(m.peerId)) return null;
   const hello: LobbyHello = { type: 'lobby-hello', peerId: m.peerId };
@@ -91,7 +95,8 @@ export function parseLobbyHello(raw: unknown): LobbyHello | null {
     const valid = m.peers.slice(0, LOBBY_SHARED_PEERS).filter((id): id is string => typeof id === 'string' && PEER_ID.test(id));
     hello.peers = [...new Set(valid)];
   }
-  if (typeof m.heldMs === 'number' && m.heldMs >= 0) hello.heldMs = m.heldMs;
+  if (m.leaving === true) hello.leaving = true;
+  if (typeof m.covers === 'boolean') hello.covers = m.covers;
   return hello;
 }
 
@@ -161,6 +166,10 @@ export class LobbyBeacon {
   private lastLinks = 0;
   /** We stepped aside: leave the slots to others until then. */
   private restUntil = 0;
+  /** We promised a holder who left that we stay. */
+  private coverUntil = 0;
+  /** The probe under way also asks the other holders whether we may leave. */
+  private asking = false;
 
   constructor(
     private readonly mesh: () => LobbyMesh = () => getSwarmMeshStandalone(),
@@ -219,7 +228,7 @@ export class LobbyBeacon {
   }
 
   private isDueToStepAside(links: number): boolean {
-    return links > 0 && this.held !== null && this.now() - this.held.since >= LOBBY_HOLD_MS;
+    return links > 0 && this.held !== null && this.now() >= this.coverUntil && this.now() - this.held.since >= LOBBY_HOLD_MS;
   }
 
   private async claim(slots: number[]): Promise<void> {
@@ -280,12 +289,22 @@ export class LobbyBeacon {
         type: 'lobby-hello',
         peerId: mesh.getPeerId(),
         peers: shuffled(others).slice(0, LOBBY_SHARED_PEERS),
-        ...(this.held ? { heldMs: this.now() - this.held.since } : {}),
       };
+      if (hello.leaving) reply.covers = this.promiseToStay(hello.peerId, mesh.getPeerId());
       try { conn.send(JSON.stringify(reply)); } catch { /* ignore */ }
       console.log(`${LOG} 👋 Newcomer ${hello.peerId.slice(0, 16)} found us through the lobby`);
     });
     conn.on('close', () => clearTimeout(close));
+  }
+
+  /**
+   * Another holder wants to leave. Promising binds us before our answer goes
+   * out. When both ask at once the lower peer id leaves, so exactly one does.
+   */
+  private promiseToStay(askerId: string, selfId: string): boolean {
+    if (!this.held || (this.asking && selfId < askerId)) return false;
+    this.coverUntil = this.now() + LOBBY_COVER_MS;
+    return true;
   }
 
   /**
@@ -295,6 +314,7 @@ export class LobbyBeacon {
    */
   private async probe(): Promise<void> {
     this.probing = true;
+    this.asking = false;
     let mesh: LobbyMesh;
     let peer: LobbyPeer;
     try {
@@ -307,11 +327,14 @@ export class LobbyBeacon {
     const selfId = mesh.getPeerId();
     const dialed = new Set<string>();
     let covered = false;
+    this.asking = this.isDueToStepAside(mesh.getConnectedPeerIds().length);
+    const hello: LobbyHello = { type: 'lobby-hello', peerId: selfId, ...(this.asking ? { leaving: true } : {}) };
     const finish = () => {
       try { peer.destroy(); } catch { /* ignore */ }
       this.probing = false;
       if (this.lastLinks > 0) this.probeWait = Math.min(this.probeWait * 2, LOBBY_PROBE_INTERVAL_MAX_MS);
-      if (covered) this.stepAside();
+      if (this.asking && covered) this.stepAside();
+      this.asking = false;
     };
     setTimeout(finish, LOBBY_PROBE_TTL_MS);
     peer.on('error', () => { /* a free slot answers peer-unavailable; ignore */ });
@@ -321,16 +344,14 @@ export class LobbyBeacon {
         let conn: LobbyConn;
         try { conn = peer.connect(lobbySlotId(slot), { reliable: true }); } catch { continue; }
         conn.on('open', () => {
-          try { conn.send(JSON.stringify({ type: 'lobby-hello', peerId: selfId } satisfies LobbyHello)); } catch { /* ignore */ }
+          try { conn.send(JSON.stringify(hello)); } catch { /* ignore */ }
         });
         conn.on('data', (raw) => {
-          const hello = parseLobbyHello(raw);
+          const answer = parseLobbyHello(raw);
           try { conn.close(); } catch { /* ignore */ }
-          if (!hello || hello.peerId === selfId) return;
-          // Compared on arrival, while the time they sent is still true. An older
-          // version sends none and never lets go, so it always covers for us.
-          if (this.held && (hello.heldMs === undefined || this.now() - hello.heldMs > this.held.since)) covered = true;
-          this.dialFrom(hello, slot, dialed);
+          if (!answer || answer.peerId === selfId) return;
+          if (answer.covers !== false) covered = true;
+          this.dialFrom(answer, slot, dialed);
         });
         conn.on('error', () => { /* slot empty or holder gone */ });
       }
@@ -354,8 +375,8 @@ export class LobbyBeacon {
   }
 
   /**
-   * Our turn is over and another holder, who took a slot after us, answers.
-   * The one who has held longest goes first, so two never leave together.
+   * Our turn is over and another holder stays. Checked again here, because we
+   * may have promised somebody to stay while we were asking.
    */
   private stepAside(): void {
     let links = 0;
