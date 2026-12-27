@@ -11,7 +11,7 @@ import android.webkit.WebView;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeWebViewClient;
 
-/** Keeps the app's window on SWARM, from the copy on this phone. Every other link opens in the person's browser. */
+/** Keeps the app's window on SWARM, from the copy on this phone. Every other link opens in a tab of its own (WebTabs), or in another app. */
 final class AppPage extends BridgeWebViewClient {
 
     private final MainActivity activity;
@@ -39,6 +39,7 @@ final class AppPage extends BridgeWebViewClient {
         if (Address.isApp(url)) return false;
         String path = Address.pathOf(url);
         if (path != null) activity.tabs.open(path);
+        else if (Address.opensHere(url)) activity.tabs.openWeb(url);
         else openOutside(activity, url);
         return true;
     }
@@ -58,14 +59,14 @@ final class AppPage extends BridgeWebViewClient {
     public void onPageStarted(WebView view, String url, Bitmap favicon) {
         super.onPageStarted(view, url, favicon);
         activity.tabs.pageLoads();
-        activity.bar.show(url, true);
+        activity.tabs.showPage(url);
     }
 
     /** Also called when the app's router moves to another page. */
     @Override
     public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
         super.doUpdateVisitedHistory(view, url, isReload);
-        activity.bar.show(url);
+        activity.tabs.showPage(url);
         activity.tabs.pageMoved();
     }
 
@@ -73,7 +74,7 @@ final class AppPage extends BridgeWebViewClient {
     public void onPageFinished(WebView view, String url) {
         super.onPageFinished(view, url);
         activity.tabs.pageLoaded();
-        activity.bar.show(view.getUrl(), false);
+        activity.tabs.showPage(view.getUrl());
         if (!Address.isApp(Uri.parse(url))) return;
         connection.save();
         activity.update.look();

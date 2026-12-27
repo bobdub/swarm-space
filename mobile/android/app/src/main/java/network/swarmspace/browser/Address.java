@@ -28,7 +28,10 @@ final class Address {
     /** Pages that are not places to come back to, or whose address is an invitation. */
     private static final Pattern NOT_KEPT = Pattern.compile("/(?:new-tab|auth|recover|hotbox)(?:/.*)?");
 
-    /** What to do with a typed address: open a page of the app, or hand the link to the person's browser. One of the two is null. */
+    /** Links that exist to start another app, such as a wallet. */
+    private static final Pattern APP_LINK = Pattern.compile("(?:.+\\.)?(?:app|page)\\.link", Pattern.CASE_INSENSITIVE);
+
+    /** What to do with a typed address: open a page of the app, or a website. One of the two is null. */
     record Target(String path, Uri external) {}
 
     private Address() {}
@@ -47,6 +50,25 @@ final class Address {
         String query = url.getEncodedQuery() == null ? "" : "?" + url.getEncodedQuery();
         String section = url.getEncodedFragment() == null ? "" : "#" + url.getEncodedFragment();
         return path + query + section;
+    }
+
+    /** True for a website's address, as tabs, bookmarks and history hold it. Pages of the app are held as paths. */
+    static boolean isWeb(String place) {
+        Uri url = Uri.parse(place);
+        String host = url.getHost();
+        return "https".equals(url.getScheme()) && host != null && !host.isEmpty() && url.getUserInfo() == null && pathOf(url) == null;
+    }
+
+    /** Websites that this app shows itself. The rest is for other apps. */
+    static boolean opensHere(Uri url) {
+        return url.getHost() != null && ("https".equals(url.getScheme()) || "http".equals(url.getScheme())) && !APP_LINK.matcher(url.getHost()).matches();
+    }
+
+    /** The same page over an encrypted line, the only kind the app opens. */
+    static Uri secure(Uri url) {
+        if (!"http".equals(url.getScheme())) return url;
+        String authority = url.getEncodedAuthority();
+        return url.buildUpon().scheme("https").encodedAuthority(authority == null ? "" : authority.replaceFirst(":80$", "")).build();
     }
 
     /** The first SWARM link in shared text, as a path. */
@@ -89,6 +111,11 @@ final class Address {
         return host == null || host.isEmpty() || host.contains(" ") ? null : new Target(null, url);
     }
 
+    /** What a list shows as the address of a page of the app or a website. */
+    static String showPlace(String place) {
+        return place.startsWith("/") ? show(Home.origin() + place) : place;
+    }
+
     /** The other way round: what the address bar shows for a page of the app. */
     static String show(String link) {
         Uri url = link == null ? null : Uri.parse(link);
@@ -104,6 +131,7 @@ final class Address {
      * The part after # is left out: some of our links carry a key there.
      */
     static String keepable(String appPath) {
+        if (isWeb(appPath)) return appPath.split("#", 2)[0];
         String page = pathOf(Uri.parse(Home.origin() + appPath));
         if (page == null || NOT_KEPT.matcher(page.split("[?#]", 2)[0]).matches()) return null;
         return page.split("#", 2)[0];
@@ -111,6 +139,10 @@ final class Address {
 
     /** A short name for a page. Every page of the app has the same title, so it comes from the address. */
     static String title(String appPath) {
+        if (!appPath.startsWith("/")) {
+            String host = Uri.parse(appPath).getHost();
+            return host == null ? "Website" : host.replaceFirst("^www\\.", "");
+        }
         Uri url = Uri.parse(Home.origin() + appPath);
         List<String> words = url.getPathSegments();
         String first = words.isEmpty() ? "home" : words.get(0);

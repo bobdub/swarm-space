@@ -7,7 +7,8 @@
  *
  * SWARM can hold its peers and a call in one running page only, so tabs share
  * that page: a tab is a place in SWARM with its own Back and Forward, and going
- * to another tab moves the page there through the app's router.
+ * to another tab moves the page there through the app's router. Websites are the
+ * exception: each has a page of its own (webTabs.cjs), kept apart from SWARM's.
  */
 
 /** Chromium keeps this many entries in a page's own history. */
@@ -24,10 +25,14 @@ class Tab {
     this.id = id
     this.entries = entries
     this.at = at
+    /** The tab that opened this one, to go back to when it closes. */
+    this.from = null
   }
 
   get entry() { return this.entries[this.at] }
   get path() { return this.entry.path }
+  /** A website, which has a page and a history of its own. Only its present address is kept here. */
+  get isWeb() { return !this.path.startsWith('/') }
   get canGoBack() { return this.at > 0 }
   get canGoForward() { return this.at < this.entries.length - 1 }
 
@@ -105,6 +110,16 @@ class Tabs {
     this.nextId = 1
   }
 
+  /** A tab in no list, for a page that no open tab is at. */
+  static lone(path) { return new Tab(0, [entryAt(path)], 0) }
+
+  /** Leaves out websites, where they can't be shown. */
+  withoutWeb() {
+    this.all = this.all.filter((tab) => !tab.isWeb)
+    if (!this.all.includes(this.active)) this.active = this.all[0] ?? null
+    if (!this.active) this.add('/')
+  }
+
   find(id) { return this.all.find((tab) => tab.id === id) ?? null }
 
   get full() { return this.all.length >= MAX_TABS }
@@ -118,8 +133,9 @@ class Tabs {
     return tab
   }
 
-  /** The tab to go to once this one is closed: its neighbour, or null for the last tab. */
+  /** The tab to go to once this one is closed: the one it came from or its neighbour, or null for the last tab. */
   neighbour(tab) {
+    if (this.all.includes(tab.from)) return tab.from
     const index = this.all.indexOf(tab)
     return this.all[index + 1] ?? this.all[index - 1] ?? null
   }

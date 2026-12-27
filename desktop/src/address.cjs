@@ -46,7 +46,7 @@ function toAppUrl(url) {
 
 /**
  * What the address bar should do with what was typed: { path } for a page of
- * the app, { external } for the ordinary web, or null when it means nothing.
+ * the app, { external } for a website, or null when it means nothing.
  * Words that are no address look for members' sites.
  * `home/wallet` is a page of SWARM; `garden` or `swarm://garden` is a member's
  * site, which the app shows under /sites/. `garden/about` is another page of it.
@@ -68,6 +68,26 @@ function readAddress(typed) {
   return { path: `/sites?q=${encodeURIComponent(text)}` }
 }
 
+/** True for a website's address, as tabs, bookmarks and history hold it. Pages of the app are held as paths. */
+function isWeb(place) {
+  const url = parse(place)
+  return !!url && /^https?:$/.test(url.protocol) && !url.username && !url.password && !isAppUrl(place) && !toAppUrl(place)
+}
+
+/** Links that exist to start another app, such as a wallet. */
+const APP_LINK = /(^|\.)(app|page)\.link$/i
+
+/** Websites that this app shows itself. The rest is for other apps. */
+function opensHere(url) {
+  const parsed = parse(url)
+  return !!parsed && /^https?:$/.test(parsed.protocol) && !APP_LINK.test(parsed.hostname)
+}
+
+/** What a list shows as the address of a page of the app or a website. */
+function showPlace(place) {
+  return place.startsWith('/') ? showAddress(APP_ORIGIN + place) : place === 'about:blank' ? '' : place
+}
+
 /** The other way round: what the address bar shows for a page of the app. */
 function showAddress(url) {
   const page = toAppUrl(url)
@@ -86,12 +106,14 @@ const NOT_KEPT = /^\/(new-tab|auth|recover|hotbox)(\/|$)/
  * don't. The part after # is left out: some of our links carry a key there.
  */
 function keepable(appPath) {
+  if (isWeb(appPath)) return appPath.split('#', 1)[0]
   const url = parse(APP_ORIGIN + appPath)
   return !url || url.origin !== APP_ORIGIN || NOT_KEPT.test(url.pathname) ? null : url.pathname + url.search
 }
 
 /** A short name for a page. Every page of the app has the same title, so it comes from the address. */
 function pageTitle(appPath) {
+  if (!appPath.startsWith('/')) return parse(appPath)?.hostname.replace(/^www\./, '') || 'Website'
   const url = parse(APP_ORIGIN + appPath)
   if (!url) return ''
   let words
@@ -118,4 +140,4 @@ function isAllowed(permission, topUrl, askingUrl) {
   return (isAppUrl(askingUrl) ? APP_PERMISSIONS : EMBED_PERMISSIONS).has(permission)
 }
 
-module.exports = { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, keepable, pageTitle, isSystemLink, isAllowed }
+module.exports = { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, showPlace, isWeb, opensHere, keepable, pageTitle, isSystemLink, isAllowed }

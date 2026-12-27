@@ -118,6 +118,7 @@ final class Library {
     Tabs savedTabs() {
         Tabs tabs = new Tabs();
         for (Row row : read(TABS)) {
+            if (Address.isWeb(row.path) && !WebTabs.canProtect()) continue;
             Tabs.Tab tab = tabs.add(row.path);
             if (tab != null) tabs.active = tab;
         }

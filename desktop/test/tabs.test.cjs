@@ -126,6 +126,18 @@ test('a step into a page loaded separately goes through the router', () => {
   assert.equal(page.steps, false)
 })
 
+test('a closed tab leaves for the one it came from', () => {
+  const tabs = new Tabs()
+  const first = tabs.add('/')
+  const last = tabs.add('/wallet')
+  const site = tabs.add('https://example.com/')
+  site.from = first
+  assert.equal(tabs.neighbour(site), first)
+  tabs.remove(first)
+  assert.equal(tabs.neighbour(site), last)
+  assert.deepEqual([site.isWeb, last.isWeb], [true, false])
+})
+
 test('closing goes to the neighbour, and a closed tab comes back where it was', () => {
   const page = browser('/a', '/b', '/c')
   const { tabs } = page

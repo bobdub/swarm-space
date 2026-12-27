@@ -2711,6 +2711,11 @@ Before tending: a lantern bearer kept the light for minutes on end, two travelle
 
 After tending: the lantern goes from the one who held it longest to the one who came last, a friend in common tells both travellers to knock at the same moment, and a closed door stays closed until the one who closed it opens it. Boundary, stated plainly: a bearer with an old lantern does not know how to hand it on.
 
+## December 27, 2026 — The road runs through the garden's own gatehouse
+Before tending: the new door led out of the gatehouse altogether, into somebody else's house. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: on phone and desk alike the road can be walked from the gatehouse itself, in a room with its own walls, while the garden goes on next door. Boundary, stated plainly: the strangers on that road see neither the garden nor its keys, and some doors out there still want another key.
+
 ## December 27, 2026 — A door in the garden wall
 Before tending: the new tab knew only what grew inside the garden, and somebody who wanted the road outside found no door. This reflection was written during the work, not before it. No field measurement was taken.
 

@@ -12,6 +12,10 @@
             android:id="@+id/menu_reopen"
             android:title="@string/menu_reopen" />
         <item
+            android:id="@+id/menu_outside"
+            android:title="@string/menu_outside"
+            android:visible="false" />
+        <item
             android:id="@+id/menu_settings"
             android:title="@string/menu_settings" />
         <item

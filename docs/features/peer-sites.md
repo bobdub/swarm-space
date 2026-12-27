@@ -66,8 +66,8 @@ connected peers; a running call's bar floats right below it (`CallBar.tsx`).
 
 The button under the search leads to the ordinary web (`src/lib/webAddress.ts`): DuckDuckGo with the
 words in the box, or its front page. A web address typed in the box, such as `duckduckgo.com`, opens
-with Enter. Both open outside SWARM: in Swarm Browser in the person's own web browser, on the website
-in another tab. DuckDuckGo gets the words only when the button is pressed.
+with Enter. Both open outside SWARM: in Swarm Browser in a tab kept apart from
+the account ([swarm-browser.md](swarm-browser.md#websites)), on the website in another tab. DuckDuckGo gets the words only when the button is pressed.
 
 `/sites`, opened from Apps, shows the same page (`SearchHome`) under the app's own menu, with the same title and
 search, then your sites and those this device pins, keeps and blocks. `/sites?q=<words>` is a search, and so are words typed in the

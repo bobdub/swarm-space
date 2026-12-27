@@ -5,7 +5,7 @@ const { keepsSharing, setKeepsSharing } = require('./keepSharing.cjs')
 const { barAtBottom, setBarAtBottom } = require('./barPlace.cjs')
 const { getAppUpdate } = require('./appUpdate.cjs')
 const { hasOtherCopy, otherCopyLabel, switchCopy } = require('./move/otherCopy.cjs')
-const { APP_ORIGIN, toAppUrl } = require('./address.cjs')
+const { APP_ORIGIN, isWeb, toAppUrl } = require('./address.cjs')
 
 /** A choice that is on or off. */
 const choice = (id, label, checked, set) => ({
@@ -53,6 +53,7 @@ function showMainMenu(swarmWindow) {
   const y = barAtBottom() ? height - 44 : 80
   Menu.buildFromTemplate([
     ...listItems(() => swarmWindow),
+    ...(swarmWindow.web.page ? [{ label: 'Open in another browser', click: () => swarmWindow.openOutside(swarmWindow.tabs.active.path) }] : []),
     { type: 'separator' },
     ...moreItems((page) => swarmWindow.open(page), () => swarmWindow.update())
   ]).popup({ window, x: Math.max(0, width - 220), y })
@@ -64,7 +65,7 @@ function appMenu({ current, openWindow }) {
     const window = current()
     if (window) action(window)
   }
-  const zoom = (step) => on(({ page }) => page.setZoomLevel(step === 0 ? 0 : page.getZoomLevel() + step))
+  const zoom = (step) => on(({ here }) => here.setZoomLevel(step === 0 ? 0 : here.getZoomLevel() + step))
   return Menu.buildFromTemplate([
     ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
     {
@@ -95,7 +96,7 @@ function appMenu({ current, openWindow }) {
         { label: 'Normal size', accelerator: 'CmdOrCtrl+0', click: zoom(0) },
         { role: 'togglefullscreen' },
         { type: 'separator' },
-        { label: 'Developer tools', accelerator: 'CmdOrCtrl+Shift+I', click: on(({ page }) => page.toggleDevTools()) }
+        { label: 'Developer tools', accelerator: 'CmdOrCtrl+Shift+I', click: on(({ here }) => here.toggleDevTools()) }
       ]
     },
     {
@@ -138,6 +139,7 @@ function showContextMenu(swarmWindow, page, params) {
   }
   const appLink = linkURL && toAppUrl(linkURL)
   if (appLink) items.push({ label: 'Open in new tab', click: () => swarmWindow.openTab(appLink.slice(APP_ORIGIN.length), { behind: true }) })
+  else if (linkURL && isWeb(linkURL)) items.push({ label: 'Open in new tab', click: () => swarmWindow.openWeb(linkURL, { behind: true }) })
   if (linkURL) items.push({ label: 'Copy link', click: () => clipboard.writeText(linkURL) })
   if (mediaType === 'image') items.push({ label: 'Copy image', click: () => page.copyImageAt(params.x, params.y) })
   if (items.length) Menu.buildFromTemplate(items).popup({ window })

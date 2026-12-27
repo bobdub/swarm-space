@@ -25,6 +25,7 @@ public class MainActivity extends BridgeActivity {
     BrowserBar bar;
     BrowserTabs tabs;
     AppUpdate update;
+    AppChrome chrome;
     /** An app that is left open looks for new versions this often. */
     private static final long LOOK_MS = 3 * 60 * 60 * 1000L;
     private final Handler clock = new Handler(Looper.getMainLooper());
@@ -76,7 +77,7 @@ public class MainActivity extends BridgeActivity {
         super.load();
 
         WebView page = bridge.getWebView();
-        AppChrome chrome = new AppChrome(bridge, this);
+        chrome = new AppChrome(bridge, this);
         bridge.setWebViewClient(new AppPage(bridge, this, connection));
         page.setWebChromeClient(chrome);
         page.setDownloadListener((url, agent, disposition, type, length) -> AppPage.openOutside(this, Uri.parse(url)));
@@ -89,7 +90,7 @@ public class MainActivity extends BridgeActivity {
         tabs.start(startedAgain ? null : pathFrom(getIntent()));
         clock.postDelayed(this::lookAgain, LOOK_MS);
         // Otherwise a phone with a keyboard would start in the address bar.
-        page.requestFocus();
+        tabs.view().requestFocus();
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override

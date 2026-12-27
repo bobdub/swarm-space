@@ -2,12 +2,13 @@
 
 const path = require('node:path')
 const { app, Menu, session, shell } = require('electron')
-const { APP_ORIGIN, isAppUrl, toAppUrl, isSystemLink, isAllowed } = require('./address.cjs')
+const { APP_ORIGIN, isAppUrl, toAppUrl, isSystemLink, isAllowed, opensHere } = require('./address.cjs')
 const { Connection } = require('./connection.cjs')
 const { SwarmWindow, connectLibrary, everyWindow, showAnyWindow, windowOfPage } = require('./browserWindow.cjs')
 const { getLibrary } = require('./library.cjs')
 const { appMenu } = require('./menus.cjs')
 const { SiteSandbox } = require('./siteSandbox.cjs')
+const { connectWeb, isWebPage } = require('./webTabs.cjs')
 const { getAppUpdate } = require('./appUpdate.cjs')
 const { startNearby } = require('./nearby/index.cjs')
 const { installScreenPicker } = require('./screenPicker/index.cjs')
@@ -20,19 +21,21 @@ const JUST_INSTALLED = '--installed'
 /** An app that is left open looks for new versions this often. */
 const LOOK_MS = 3 * 60 * 60 * 1000
 
-/** The window only ever shows SWARM; every other link opens in the person's browser. */
+/** SWARM's page only ever shows SWARM. Links to websites open in tabs of their own (webTabs.cjs), the rest in other programs. */
 function guardNavigation(connection, sites) {
-  const leave = (url) => {
-    if (isSystemLink(url)) shell.openExternal(url).catch(() => {})
+  const leave = (url, opener, behind = false) => {
+    if (opener && opensHere(url)) opener.openWeb(url, { behind })
+    else if (isSystemLink(url)) shell.openExternal(url).catch(() => {})
   }
   app.on('web-contents-created', (_event, contents) => {
+    if (isWebPage(contents)) return
     if (sites.watch(contents)) return
     contents.setWindowOpenHandler(({ url, disposition }) => {
       const page = toAppUrl(url)
       const opener = windowOfPage(contents)
       // A page being written stays on screen, with what it became in a window beside it (openLiveSite.ts).
       const beside = disposition === 'new-window' || new URL(contents.getURL()).pathname.startsWith('/sites/edit')
-      if (!page) leave(url)
+      if (!page) leave(url, opener, disposition === 'background-tab')
       else if (!opener || (beside && disposition !== 'background-tab')) new SwarmWindow(connection, page)
       else opener.openTab(page.slice(APP_ORIGIN.length), { behind: disposition === 'background-tab' })
       return { action: 'deny' }
@@ -42,7 +45,7 @@ function guardNavigation(connection, sites) {
       event.preventDefault()
       const page = toAppUrl(event.url)
       if (page) contents.loadURL(page).catch(() => {})
-      else leave(event.url)
+      else leave(event.url, windowOfPage(contents))
     }
     contents.on('will-navigate', keepInside)
     contents.on('will-redirect', keepInside)
@@ -107,10 +110,13 @@ async function start() {
   })
   guardPermissions(ses)
   // Without Chromium's own sandbox a member's site is one browser bug away from the computer.
-  const sites = new SiteSandbox({ refuse: app.commandLine.hasSwitch('no-sandbox') })
+  const refuse = app.commandLine.hasSwitch('no-sandbox')
+  const sites = new SiteSandbox({ refuse })
+  const web = connectWeb({ refuse })
   guardNavigation(connection, sites)
   installScreenPicker(ses, { isAppUrl, windowFor: (contents) => windowOfPage(contents)?.window ?? null })
   connectLibrary(ses)
+  connectLibrary(web)
   const openWindow = (options) => new SwarmWindow(connection, HOME, options)
   Menu.setApplicationMenu(appMenu({ current: SwarmWindow.current, openWindow: () => openWindow() }))
 
