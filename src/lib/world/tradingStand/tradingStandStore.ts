@@ -39,7 +39,7 @@ import {
 } from '@/lib/blockchain/poolLedger';
 import { TOKEN_VIRTUAL_RESERVE, marketVaultLayers, type MarketVaultState } from '@/lib/blockchain/marketVaultPricing';
 import { tokenRefFromCurrency } from '@/lib/blockchain/deposits/tokenNetworks';
-import { STAND_ADDRESS_PREFIX, cloneTotals, emptyTotals, goodCurrency, isTokenCurrency, standStock, stepStandTotals, type StandTotals } from './standTotals';
+import { STAND_ADDRESS_PREFIX, cloneTotals, emptyTotals, VILLAGE_DELIVERY, goodCurrency, isTokenCurrency, standStock, stepStandTotals, type StandTotals } from './standTotals';
 import {
   TRADING_GOODS,
   getTradingGood,
@@ -67,6 +67,9 @@ export {
 
 // ── Scope ────────────────────────────────────────────────────────────
 
+/** Goods that came in together, at `at` (epoch seconds): the same moment on every device. */
+export interface StandDelivery { qty: number; at: number }
+
 export interface StandScope {
   /** Stable vault key, e.g. "room:global" or "cell:u/abc". */
   key: string;
@@ -76,6 +79,12 @@ export interface StandScope {
   settlesMain: boolean;
   /** Shown in the stand window. */
   label: string;
+  /** A good this stand gets from the world rather than from an owner (`villageStand.ts`). */
+  supply?: {
+    good: TradingGood;
+    /** The deliveries since `suppliedTo` (epoch seconds), oldest first, with `stocked` of the good on the shelf. */
+    since(suppliedTo: number, stocked: number): StandDelivery[];
+  };
 }
 
 /**
@@ -142,6 +151,19 @@ export function confirmedStandTotals(chain: { getChain(): SwarmBlock[] }, addres
   return totals;
 }
 
+/** Deliveries from the world that aren't on the ledger yet, given what is. */
+function pendingSupply(scope: StandScope, totals: StandTotals): StandDelivery[] {
+  if (!scope.supply) return [];
+  return scope.supply.since(totals.suppliedTo, Math.max(0, totals.stock.get(scope.supply.good) ?? 0));
+}
+
+/** A stand's stock: what the ledger holds, plus what came in from the world since. */
+function stockWithSupply(scope: StandScope, totals: StandTotals): Partial<Record<TradingGood, number>> {
+  const stock = standStock(totals);
+  for (const { qty } of pendingSupply(scope, totals)) stock[scope.supply!.good] = (stock[scope.supply!.good] ?? 0) + qty;
+  return stock;
+}
+
 /** Mined totals plus this device's unmined entries. */
 export function localStandTotals(chain: { getChain(): SwarmBlock[]; getPendingTransactions(): SwarmTransaction[] }, address: string): StandTotals {
   const t = cloneTotals(confirmedStandTotals(chain, address));
@@ -176,7 +198,7 @@ export function sharedStandVaultState(chain: VaultLedgerSource, scope: StandScop
     const symbol = totals.symbols.get(currency);
     if (symbol) tokenSymbols[currency] = symbol;
   }
-  return { swarmPool: round6(swarm), creditReserve: Math.max(0, Math.floor(totals.credits)), stock: standStock(totals), market, tokens, tokenPrices, tokenSymbols };
+  return { swarmPool: round6(swarm), creditReserve: Math.max(0, Math.floor(totals.credits)), stock: stockWithSupply(scope, totals), market, tokens, tokenPrices, tokenSymbols };
 }
 
 /**
@@ -187,7 +209,7 @@ export function spendableStandVaultState(chain: VaultLedgerSource, scope: StandS
   const shared = sharedStandVaultState(chain, scope);
   const local = localStandTotals(chain, scope.address);
   const stock: Partial<Record<TradingGood, number>> = {};
-  const localStock = standStock(local);
+  const localStock = stockWithSupply(scope, local);
   for (const g of TRADING_GOODS) stock[g.id] = Math.min(shared.stock[g.id] ?? 0, localStock[g.id] ?? 0);
   if (scope.settlesMain) {
     const credits = Math.min(shared.creditReserve, vaultCredits(localVaultTotals(chain)));
@@ -227,7 +249,7 @@ export async function getStandVaultState(scope: StandScope): Promise<StandVaultS
  * quoted from the mined figures every peer shares.
  */
 export function localStandStock(chain: VaultLedgerSource, scope: StandScope): Partial<Record<TradingGood, number>> {
-  return standStock(localStandTotals(chain, scope.address));
+  return stockWithSupply(scope, localStandTotals(chain, scope.address));
 }
 
 export async function getStandLocalStock(scope: StandScope): Promise<Partial<Record<TradingGood, number>>> {
@@ -294,16 +316,36 @@ async function addRecord(params: {
   amount: number;
   currency: string;
   meta: Record<string, unknown>;
+  /** An id every device would give this entry, so the ledger holds it once. */
+  id?: string;
 }): Promise<SwarmTransaction> {
   const { generateTransactionId } = await import('@/lib/blockchain/crypto');
   const chain = await readyChain();
   const tx: SwarmTransaction = {
-    id: generateTransactionId(), type: 'custom_token_transfer', from: params.from, to: params.to, amount: params.amount,
+    id: params.id ?? generateTransactionId(), type: 'custom_token_transfer', from: params.from, to: params.to, amount: params.amount,
     timestamp: networkIso(), signature: '', publicKey: params.from, nonce: Date.now(), fee: 0,
     meta: { currency: params.currency, ...params.meta },
   };
   const { recordEntry } = await import('@/lib/blockchain/memberSignature');
   return recordEntry(chain, tx);
+}
+
+/**
+ * Put what came in from the world on the ledger, so the goods a buyer has paid
+ * for are there to hand over. The buyer's device writes it: nobody else is sure
+ * to be around. Each delivery is an entry of its own, with the same id on every
+ * device, so two buyers who each write it add it once.
+ */
+async function recordSupply(scope: StandScope, userId: string, good: TradingGood): Promise<void> {
+  if (scope.supply?.good !== good) return;
+  const chain = await readyChain();
+  for (const { qty, at } of pendingSupply(scope, localStandTotals(chain, scope.address))) {
+    const operationId = `${scope.key}-delivery-${at}`;
+    // Another buyer's device may have written it a moment ago.
+    if (chain.hasTransaction(operationId)) continue;
+    await addRecord({ from: userId, to: scope.address, amount: qty, currency: goodCurrency(good), id: operationId,
+      meta: { tradingStand: true, standKey: scope.key, direction: VILLAGE_DELIVERY, operationId, suppliedTo: at } });
+  }
 }
 
 /** Player buys goods from the stand, paying SWARM or Credits. */
@@ -376,6 +418,7 @@ async function buyInStandCurrency(req: StandTradeRequest & { currency: StandCurr
         await awardVaultCredits(req.userId, split.owner, 'Trading Stand: your 15% of a sale at your stand');
       }
     }
+    await recordSupply(req.scope, req.userId, req.good);
     const goods = await addRecord({ from: req.scope.address, to: req.userId, amount: req.qty, currency: goodCurrency(req.good),
       meta: { ...meta, tradeLeg: 'goods', paidAmount: quote.amount, paidAsset: req.currency } });
     giveGood(req.good, req.qty);
@@ -505,6 +548,7 @@ async function buyFromStandWithToken(req: StandTradeRequest, token: string): Pro
     const refund = ownerBuys && owner > 0
       ? await addRecord({ from: req.scope.address, to: req.userId, amount: owner, currency: token, meta: { ...meta, tradeLeg: 'owner-cut' } })
       : undefined;
+    await recordSupply(req.scope, req.userId, req.good);
     const goods = await addRecord({ from: req.scope.address, to: req.userId, amount: req.qty, currency: goodCurrency(req.good),
       meta: { ...meta, tradeLeg: 'goods', paidAmount: total, paidAsset: token } });
     giveGood(req.good, req.qty);

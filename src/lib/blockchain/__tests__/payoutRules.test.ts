@@ -32,6 +32,9 @@ const { getProfileTokenHolding } = await import("../profileTokenBalance");
 const { listSwarmForSale, reserveListing, confirmPayment, settleListing, cancelListing } = await import("../coinMarket");
 const { payBuyIn, settleEscrow } = await import("@/lib/pub/stakes");
 const stands = await import("@/lib/world/tradingStand/tradingStandStore");
+const { villageStandScope } = await import("@/lib/world/tradingStand/villageStand");
+const { VILLAGE_CHEST_ADDRESS, chestSlot, chestSpendId, chestSpendMeta } = await import("@/lib/world/tradingStand/villageChest");
+const { heldGood } = await import("@/lib/world/tradingStand/goods");
 const { _resetHarvestedForTest, recordHarvestForResource } = await import("@/lib/remix/harvestedInventory");
 const { _resetPlayModeForTest } = await import("@/lib/world/playMode");
 
@@ -209,6 +212,50 @@ describe("every trade the app makes is one peers accept", () => {
       await settles();
     }
   });
+
+  it("the village's Trading Stand: sells what its gardens spared, buys from players and spends its chest", async () => {
+    _resetHarvestedForTest(); _resetPlayModeForTest({ online: true });
+    await credits(ben, 50_000);
+    as(ben);
+    const scope = villageStandScope();
+    const bag = heldGood("food");
+    const before = (await stands.getStandLocalStock(scope)).food!;
+    expect(before).toBeGreaterThan(20);
+    const quote = await stands.buyFromStand({ userId: ben.userId, scope, good: "food", qty: 10, currency: "SWARM" });
+    // Shown the same before and after the block, less what was bought.
+    expect((await stands.getStandLocalStock(scope)).food).toBe(before - 10);
+    await settles();
+    expect((await stands.getStandLocalStock(scope)).food).toBe(before - 10);
+    const deliveries = () => ledger().filter((t) => t.meta?.direction === "village-delivery");
+    const delivered = deliveries().length;
+    expect(delivered).toBeGreaterThan(0);
+    // What else is in the bag can round up to a little more food.
+    expect(heldGood("food") - bag).toBeGreaterThanOrEqual(10);
+    // With no owner to pay, all but the community's 5% stays in the chest.
+    expect(chain.getConfirmedBalance(scope.address)).toBeCloseTo(quote.swarm * 0.95, 5);
+    // The same vegetables aren't delivered twice.
+    await stands.buyFromStand({ userId: ben.userId, scope, good: "food", qty: 5, currency: "CREDITS" });
+    await settles();
+    expect(deliveries()).toHaveLength(delivered);
+    // Two buyers who each write a day's vegetables give it the same id, so it adds up once.
+    expect(new Set(deliveries().map((t) => t.id)).size).toBe(delivered);
+    for (const t of deliveries()) expect(t.id).toBe(`village-delivery-${t.meta?.suppliedTo}`);
+    expect((await stands.getStandLocalStock(scope)).food).toBe(before - 15);
+
+    chain.addTransaction(await signed(ann, { to: scope.address, amount: 20 }));
+    await settles();
+    recordHarvestForResource("wood", 400, "online");
+    await stands.sellToStand({ userId: ben.userId, scope, good: "wood", qty: 10, currency: "SWARM" });
+    await settles();
+    // Any member's device may carry out what the villagers spend.
+    for (const [purpose, amount] of [["drinks", 4], ["arcade", 0.2]] as const) {
+      const pool = chain.getConfirmedBalance(POOL);
+      const slot = chestSlot(f.now);
+      chain.addTransaction(await signed(ann, { id: chestSpendId(purpose, slot), from: scope.address, to: POOL, amount, meta: chestSpendMeta(purpose, slot) as never }));
+      await settles();
+      expect(chain.getConfirmedBalance(POOL) - pool).toBeCloseTo(amount, 5);
+    }
+  });
 });
 
 describe("payouts nobody owes are refused", () => {
@@ -336,6 +383,24 @@ describe("payouts nobody owes are refused", () => {
     const share = (by: Member) => signed(by, { from, to: by.userId, amount: 0.01, meta: leg("owner-cut", "op-2") });
     expect(await accepts(await buy(ben, 0.07, "op-2"), await give(ben, 5, "op-2"), await share(ben))).toBe(false);
     expect(await accepts(await buy(ann, 0.07, "op-2"), await give(ann, 5, "op-2"), await share(ann))).toBe(true);
+  });
+
+  it("from the village chest to a member, twice in one stretch, at another time, or past half of it", async () => {
+    const chest = VILLAGE_CHEST_ADDRESS;
+    expect(await accepts(await signed(ann, { to: chest, amount: 10 }))).toBe(true);
+    const slot = () => chestSlot(f.now + 30_000);
+    const spend = (amount: number, meta: object = {}, to = POOL) =>
+      signed(ann, { from: chest, to, amount, meta: { ...chestSpendMeta("drinks", slot()), ...meta } as never });
+    expect(await accepts(await spend(1, {}, ann.userId))).toBe(false);
+    expect(await accepts(await spend(1, { villageSpend: "me" }))).toBe(false);
+    expect(await accepts(await spend(1, { marketVault: false }))).toBe(false);
+    expect(await accepts(await spend(1, { slot: slot() + 1 }))).toBe(false);
+    expect(await accepts(await spend(1, { slot: slot() - 2 }))).toBe(false);
+    expect(await accepts(await spend(6))).toBe(false);
+    expect(await accepts(await spend(3), await spend(1))).toBe(false);
+    // It holds no Credits to pay in.
+    expect(await accepts(await signed(ann, { type: "custom_token_transfer", from: chest, to: POOL, amount: 1, meta: { ...chestSpendMeta("drinks", slot()), currency: "CREDITS" } as never }))).toBe(false);
+    expect(await accepts(await spend(3))).toBe(true);
   });
 
   it("from an account no rule knows", async () => {

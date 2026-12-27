@@ -19,6 +19,7 @@ import { sharedPoolBalance, vaultCredits, vaultTokenHeld, vaultTotalsOf, VAULT_C
 import { CREATOR_VAULT_BUYBACK_SHARE, CREATOR_VAULT_CREATOR_SHARE, CREATOR_VAULT_STABILITY_SHARE, CREDIT_TO_SWARM_RATIO, type SwarmBlock, type SwarmTransaction } from "./types";
 import { standPayoutStands } from "@/lib/world/tradingStand/standPayouts";
 import { STAND_ADDRESS_PREFIX } from "@/lib/world/tradingStand/standTotals";
+import { chestSpendStands, VILLAGE_CHEST_ADDRESS } from "@/lib/world/tradingStand/villageChest";
 
 export const MARKET_ESCROW_PREFIX = "market_escrow:";
 export const PUB_ESCROW_PREFIX = "pub-escrow:";
@@ -217,6 +218,7 @@ export function payoutStands(tx: SwarmTransaction, c: PayoutContext): boolean {
   if (tx.from.startsWith(CREATOR_VAULT_PREFIX)) return creatorVaultPayoutStands(tx, c);
   if (tx.from.startsWith(MARKET_ESCROW_PREFIX)) return saleEscrowPayoutStands(tx, c);
   if (tx.from.startsWith(PUB_ESCROW_PREFIX)) return pubPayoutStands(tx, c);
+  if (tx.from === VILLAGE_CHEST_ADDRESS && tx.to === COMMUNITY_POOL) return chestSpendStands(tx, c);
   if (tx.from.startsWith(STAND_ADDRESS_PREFIX)) return standPayoutStands(tx, c);
   return false;
 }

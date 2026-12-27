@@ -184,6 +184,11 @@ export function villagerClock(name: string, seconds: number): { day: number; hou
   return { day, hour: (u - day) * 24 };
 }
 
+/** Epoch seconds at `hours` since day 0 on the villager's own clock (`villagerClock` the other way round). */
+export function villagerSeconds(name: string, hours: number): number {
+  return villageNoonSeconds() + ((hours + shiftHours(name)) / 24 - 0.5) * GAME_DAY_SECONDS;
+}
+
 /**
  * First solar day the villager spends its evening building: the evening
  * of the day it arrived, or the next one if it arrived after the craft

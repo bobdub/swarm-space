@@ -57,7 +57,12 @@ import {
   sellToStand,
   type StandScope,
 } from '@/lib/world/tradingStand/tradingStandStore';
+import { VILLAGE_STAND_ID, villageStandScope } from '@/lib/world/tradingStand/villageStand';
+import { VILLAGE_STAND_BODY } from '@/lib/brain/npc/villageHomeBlocks';
 import { currentStandVault, restoreClosedStand } from '@/lib/world/tradingStand/standVaults';
+
+/** The placed block of a stand, the village's included. */
+const standBody = (id: string) => (id === VILLAGE_STAND_ID ? VILLAGE_STAND_BODY : `${TRADING_STAND_ID}:${id}`);
 
 function useNearbyStand(selfId: string, held: string | null): { near: string | null; left: boolean } {
   const [near, setNear] = useState<string | null>(null);
@@ -68,7 +73,7 @@ function useNearbyStand(selfId: string, held: string | null): { near: string | n
   const awayPolls = useRef(0);
   useEffect(() => {
     const read = () => {
-      stands.current = listPlacements().filter((r) => r.prefabId === TRADING_STAND_ID).map((r) => r.placementId);
+      stands.current = [VILLAGE_STAND_ID, ...listPlacements().filter((r) => r.prefabId === TRADING_STAND_ID).map((r) => r.placementId)];
     };
     read();
     return subscribePlacements(read);
@@ -85,7 +90,7 @@ function useNearbyStand(selfId: string, held: string | null): { near: string | n
       if (h) {
         // The window is open: only a player clearly walked away, for several
         // polls in a row, lets go of the stand. A missed frame never does.
-        const block = engine.getBlock(`${TRADING_STAND_ID}:${h}`);
+        const block = engine.getBlock(standBody(h));
         const gone = !stands.current.includes(h) && !block;
         if (gone || hasLeftStand(self?.pos, block ? blockWorldPos(block) : null)) {
           awayPolls.current += 1;
@@ -96,10 +101,9 @@ function useNearbyStand(selfId: string, held: string | null): { near: string | n
         return;
       }
       if (!self) return;
-      if (stands.current.length === 0) { setNear(null); return; }
       const points: StandPoint[] = [];
       for (const id of stands.current) {
-        const block = engine.getBlock(`${TRADING_STAND_ID}:${id}`);
+        const block = engine.getBlock(standBody(id));
         if (block) points.push({ placementId: id, pos: blockWorldPos(block) });
       }
       const hit = nearestStandWithin(self.pos, points);
@@ -137,7 +141,7 @@ export function TradingStandPrompt({ selfId }: { selfId: string }) {
   const setOpen = useCallback((next: boolean) => {
     // Opening a stand is activity on it, so a visited stand stays shared
     // with every peer (Main Brain 5-day gate), not only its owner.
-    if (next && near) recordWallView(near, selfId);
+    if (next && near && near !== VILLAGE_STAND_ID) recordWallView(near, selfId);
     setOpenStand(next ? near : null);
   }, [near, selfId]);
   // Close only once the player has really walked away from the open stand.
@@ -172,7 +176,8 @@ export function TradingStandModal({ open, onOpenChange, selfId, placementId }: {
   const standRec = standId ? listPlacements().find((r) => r.placementId === standId) : undefined;
   // Every stand is its own market, whoever opens it: the stand and its owner
   // come from the stand itself, never from the viewer.
-  const stand = standId ? resolveStand(standId) : null;
+  const isVillage = standId === VILLAGE_STAND_ID;
+  const stand = standId && !isVillage ? resolveStand(standId) : null;
   const isOwner = !!stand && !!selfId && stand.ownerId === selfId;
   const [scope, setScope] = useState<StandScope | null>(null);
   const [state, setState] = useState<StandVaultState | null>(null);
@@ -189,19 +194,19 @@ export function TradingStandModal({ open, onOpenChange, selfId, placementId }: {
 
   // A different stand: drop the last one's figures before this one's load.
   const currentStand = useRef(standId);
-  useEffect(() => { currentStand.current = standId; setScope(null); setState(null); setLocalStock({}); }, [standId]);
+  useEffect(() => { currentStand.current = standId; if (standId === VILLAGE_STAND_ID) setSelected('food'); setScope(null); setState(null); setLocalStock({}); }, [standId]);
 
   const refresh = useCallback(async () => {
     try {
       // Each stand trades from its own vault, and only from a stand: there is
       // no fallback to the viewer's room or Cell market.
       if (!standId) return;
-      const at = resolveStand(standId);
-      if (!at) return;
+      const at = isVillage ? null : resolveStand(standId);
+      if (!at && !isVillage) return;
       // The owner's empty stand takes back what their deleted stand held, if
       // that did not already happen when it was built.
-      if (at.ownerId === selfId) await restoreClosedStand(standId).catch(() => false);
-      const s = await currentStandVault(at);
+      if (at?.ownerId === selfId) await restoreClosedStand(standId).catch(() => false);
+      const s = at ? await currentStandVault(at) : villageStandScope();
       const [vault, local, bal] = await Promise.all([getStandVaultState(s), getStandLocalStock(s), getPlayerBalances(selfId)]);
       // A reply for a stand the window has since moved off is dropped.
       if (currentStand.current !== standId) return;
@@ -209,7 +214,7 @@ export function TradingStandModal({ open, onOpenChange, selfId, placementId }: {
     } catch (err) {
       console.warn('[TradingStand] refresh failed', err);
     }
-  }, [selfId, standId]);
+  }, [selfId, standId, isVillage]);
 
   useEffect(() => {
     if (!open) return;
@@ -236,7 +241,10 @@ export function TradingStandModal({ open, onOpenChange, selfId, placementId }: {
   const n = Number.parseInt(qty, 10);
   const units = Number.isFinite(n) ? n : 0;
   const held = heldGood(selected);
-  const label = TRADING_GOODS.find((g) => g.id === selected)?.label ?? selected;
+  // Food at the village's stand is what its gardens grew.
+  const nameOf = (g: { id: TradingGood; label: string; icon: string }) => (isVillage && g.id === 'food' ? { icon: '🥕', label: 'Vegetables' } : g);
+  const good = TRADING_GOODS.find((g) => g.id === selected);
+  const label = good ? nameOf(good).label : selected;
 
   // Tokens this stand holds (e.g. Dreams), priced at the main Market Vault's rate.
   const tokenOptions = useMemo(() => (state ? standTokenOptions(state) : []), [state]);
@@ -322,7 +330,7 @@ export function TradingStandModal({ open, onOpenChange, selfId, placementId }: {
                   className={`cursor-pointer border-t border-border/50 ${selected === row.good.id ? 'bg-accent/40' : ''}`}
                   data-testid={`stand-row-${row.good.id}`}
                 >
-                  <td className="break-words py-1.5 pr-2">{row.good.icon} {row.good.label} <span className="text-muted-foreground">({heldGood(row.good.id)})</span></td>
+                  <td className="break-words py-1.5 pr-2">{nameOf(row.good).icon} {nameOf(row.good).label} <span className="text-muted-foreground">({heldGood(row.good.id)})</span></td>
                   <td className="py-1.5 pr-2 text-right tabular-nums" data-testid={`stand-stock-${row.good.id}`}>
                     {localStock[row.good.id] ?? row.stock}
                     {(localStock[row.good.id] ?? row.stock) !== row.stock && (
@@ -392,6 +400,11 @@ export function TradingStandModal({ open, onOpenChange, selfId, placementId }: {
             <Button type="button" size="sm" variant="ghost" data-testid="stand-stock-button" disabled={busy || !!offline || units <= 0 || units > held} onClick={() => void trade('donate', 'SWARM')} className="w-full text-xs">
               Stock this stand with {units > 0 ? units : ''} {label.toLowerCase()} (nothing back)
             </Button>
+          )}
+          {isVillage && state && (
+            <p className="text-[11px] text-muted-foreground" data-testid="village-chest">
+              {`Community chest: ${fmtSwarm(state.swarmPool)} SWARM · ${fmtCredits(state.creditReserve)} Credits, shared by all the villagers. The vegetables are what their gardens could spare. Of each sale, ${pct(1 - STAND_COMMUNITY_SHARE)} goes into the chest and ${pct(STAND_COMMUNITY_SHARE)} to the community pool.`}
+            </p>
           )}
           {stand && (
             <p className="text-[11px] text-muted-foreground" data-testid="stand-owner-share">
