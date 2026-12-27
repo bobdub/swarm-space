@@ -70,8 +70,12 @@ static class Program
         }
     }
 
-    public static bool Ask(string question) =>
-        MessageBox.Show(question, Name, MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK;
+    /// <summary>In front of everything: a program that is not in front itself would otherwise ask from behind the other windows.</summary>
+    const MessageBoxOptions InFront = (MessageBoxOptions)0x50000;
 
-    public static void Tell(string words) => MessageBox.Show(words, Name, MessageBoxButtons.OK, MessageBoxIcon.Information);
+    public static bool Ask(string question) =>
+        MessageBox.Show(question, Name, MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button1, InFront) == DialogResult.OK;
+
+    public static void Tell(string words) =>
+        MessageBox.Show(words, Name, MessageBoxButtons.OK, MessageBoxIcon.Information, MessageBoxDefaultButton.Button1, InFront);
 }

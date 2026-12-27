@@ -8,8 +8,8 @@ using System.Windows.Forms;
 namespace SwarmOS;
 
 /// <summary>
-/// The part that stays on the Windows desktop: it starts SwarmOS, shows an icon in the Windows bar while it is open, and puts
-/// Windows back on the screen when SwarmOS ends or stops answering.
+/// The part that stays on the Windows desktop: it starts SwarmOS, is the way back to it in Windows' bar while it is open, and
+/// puts Windows back on the screen when SwarmOS ends or stops answering.
 /// </summary>
 sealed class Guard : ApplicationContext
 {
@@ -18,6 +18,7 @@ sealed class Guard : ApplicationContext
     readonly Process desktop;
     readonly EventWaitHandle alive, leave;
     readonly NotifyIcon icon;
+    readonly Door door;
     readonly System.Windows.Forms.Timer timer = new() { Interval = 1000 };
     string last = Program.Name;
     int quiet;
@@ -90,6 +91,8 @@ sealed class Guard : ApplicationContext
         };
         icon.MouseClick += (_, click) => { if (click.Button == MouseButtons.Left) Go(); };
         icon.BalloonTipClicked += (_, _) => Go();
+        door = new Door(Go, Leave) { Icon = icon.Icon };
+        door.Stand();
         timer.Tick += (_, _) => Look();
         timer.Start();
     }
@@ -153,7 +156,62 @@ sealed class Guard : ApplicationContext
             timer.Dispose();
             icon.Visible = false;
             icon.Dispose();
+            door.Dispose();
         }
         base.Dispose(disposing);
+    }
+}
+
+/// <summary>
+/// The button in Windows' bar while SwarmOS is open, like that of any open program: pressing it goes there, and closing it leaves
+/// SwarmOS. It is a window that stays minimized.
+/// </summary>
+sealed class Door : Form
+{
+    readonly Action go, leave;
+
+    public Door(Action go, Action leave)
+    {
+        this.go = go;
+        this.leave = leave;
+        Text = Program.Name;
+        StartPosition = FormStartPosition.Manual;
+        Size = new Size(320, 120);
+    }
+
+    /// <summary>Without coming forward: the person is in SwarmOS now, and what they left in front in Windows stays in front.</summary>
+    public void Stand() => Native.ShowWindow(Handle, Native.SW_SHOWMINNOACTIVE);
+
+    protected override void WndProc(ref Message message)
+    {
+        if (message.Msg == Native.WM_SYSCOMMAND)
+        {
+            switch (message.WParam.ToInt64() & 0xFFF0)
+            {
+                case 0xF120 or 0xF030: // restore, maximize
+                    go();
+                    return;
+                case 0xF060: // close
+                    leave();
+                    return;
+            }
+        }
+        base.WndProc(ref message);
+        // Opened some other way.
+        if (message.Msg == Native.WM_SIZE && message.WParam != new IntPtr(1))
+        {
+            Stand();
+            go();
+        }
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs closing)
+    {
+        if (closing.CloseReason == CloseReason.UserClosing)
+        {
+            closing.Cancel = true;
+            leave();
+        }
+        base.OnFormClosing(closing);
     }
 }

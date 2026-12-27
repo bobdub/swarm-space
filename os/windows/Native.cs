@@ -12,9 +12,9 @@ namespace SwarmOS;
 /// <summary>What Windows offers beyond .NET.</summary>
 static class Native
 {
-    public const int WM_CLOSE = 0x10, WM_WINDOWPOSCHANGING = 0x46, WM_HOTKEY = 0x312, WM_DPICHANGED = 0x2E0;
+    public const int WM_SIZE = 0x5, WM_CLOSE = 0x10, WM_WINDOWPOSCHANGING = 0x46, WM_SYSCOMMAND = 0x112, WM_HOTKEY = 0x312, WM_DPICHANGED = 0x2E0;
     public const int WS_EX_TOPMOST = 0x8, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x8000000;
-    public const int SW_MAXIMIZE = 3, SW_MINIMIZE = 6, SW_RESTORE = 9;
+    public const int SW_MAXIMIZE = 3, SW_MINIMIZE = 6, SW_SHOWMINNOACTIVE = 7, SW_RESTORE = 9;
     public static readonly IntPtr HWND_BOTTOM = new(1), HWND_TOPMOST = new(-1);
 
     const uint GENERIC_ALL = 0x10000000, DESKTOP_READOBJECTS = 0x1, DESKTOP_SWITCHDESKTOP = 0x100;
@@ -124,6 +124,7 @@ static class Native
 
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr window, int how);
     [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr window, int how);
     [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr window);
     [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, int message, IntPtr w, IntPtr l);

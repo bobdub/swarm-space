@@ -2,8 +2,9 @@
 
 A small system that a computer starts from a USB stick, straight into Swarm Browser. It is in `os/` and is a
 product of its own: it installs the published `Swarm-Browser.deb` as it is, and nothing in `desktop/` knows about it.
-The same desktop also comes as `SwarmOS.deb`, for a computer that keeps the system it has ([below](#on-top-of-another-linux)).
-Nothing is published yet. The workflow `swarmos.yml` builds both, starts them, and keeps them with the run.
+The same desktop also comes for a computer that keeps the system it has: as `SwarmOS.deb` [on top of another Linux](#on-top-of-another-linux),
+and as `SwarmOS.exe` [on top of Windows](#on-top-of-windows).
+Nothing is published yet. The workflows `swarmos.yml` and `swarmos-windows.yml` build all three, start them, and keep them with the run.
 
 ## What is in it
 
@@ -84,7 +85,28 @@ sudo apt install ./SwarmOS.deb
 - The menu, the bar and the look come from `os/files/`, so the two stay the same.
 - How: a screen inside the screen (`os/app/files/usr/bin/swarmos`). On Wayland, as on Ubuntu, that is Xwayland and the graphics chip can draw. On an X11
   desktop it is Xephyr and the processor draws, so 3D worlds are slow there. SwarmOS chosen at the login has no such limit.
-- There is no such package for Windows. There, Swarm Browser is the way in.
+
+## On top of Windows
+
+`SwarmOS.exe` (`os/windows/`) is one small file that runs as it is, on Windows 10 and 11. It installs nothing and needs no administrator.
+It is not code signed, so Windows warns about it like about Swarm Browser: **More info**, then **Run anyway**.
+
+- It opens the SwarmOS desktop over the whole screen: the bar along the bottom, and the Swarm Browser that is installed on the computer,
+  with its account. If the browser is open in Windows, SwarmOS offers to close it first, for the same reason as on Linux. Without an installed
+  Swarm Browser it opens the page to get one. The file that runs without installing can't be used.
+- The gear on the bar has *Sound*, *Windows for a moment* (also Ctrl+Alt+Backspace) and *Leave SwarmOS*. While SwarmOS is open, Windows'
+  bar has a button for it like for any open program: pressing it goes back there, and closing it leaves SwarmOS. Starting `SwarmOS.exe` again
+  goes back there too.
+- Windows goes on underneath with everything that is open in it, and nothing of it is changed. The one thing they share is the room that a
+  maximized window gets, so each side is given its own whenever it comes on the screen (`Bar.Tick`).
+- How: a desktop of its own, as the lock screen has one (`CreateDesktop`). Windows' bar, start menu and settings are not there, and neither
+  are its notifications: Wi-Fi, screens and the like stay Windows' business. A link that another program opens shows up in Windows, not here.
+- **Windows must always come back.** SwarmOS runs as two programs that watch each other: `Guard.cs` stays on the Windows desktop and
+  `Desktop.cs` is the SwarmOS desktop. Whichever ends, in whatever way, the other puts Windows back on the screen. If the bar stops answering
+  for half a minute, the guard does too. What SwarmOS opened is in a job that ends with it, so nothing goes on where nobody sees it.
+  Keep all of that when changing it: a person left on a desktop without a bar can only sign out, and loses what was open in Windows.
+- The bar draws itself, in the colors and sizes of `os/files/etc/xdg/tint2/tint2rc`. It is one file for the .NET that Windows brings along,
+  so it must not start to need a package.
 
 ## Safety
 
@@ -117,9 +139,14 @@ sudo bash os/build.sh            # os/dist/SwarmOS.iso
 bash os/test/boot.sh os/dist/SwarmOS.iso
 bash os/app/build.sh             # os/dist/SwarmOS.deb
 bash os/app/test.sh os/dist/SwarmOS.deb   # installs it on this computer
+dotnet build os/windows -c Release -o os/dist/windows   # os/dist/windows/SwarmOS.exe, on Windows or Linux
 ```
 
 The test starts the image as a USB stick: with BIOS, with UEFI and Secure Boot, and after another image was written over it. Then it installs
 it on an empty disk and starts that. It looks at the screen for the page, types the start password, and from inside it checks that the
 browser opened SWARM in its sandbox, that network and sound run, that an unsigned update is refused, and that every later start
 finds what the first one kept. It can't tell how real Wi-Fi, graphics or sound chips behave.
+
+`os/windows/test.ps1` runs on a Windows with Swarm Browser installed, such as GitHub's: it opens SwarmOS as a person would, looks at its
+desktop from a copy of itself that it starts there, goes to Windows for a moment and back, and leaves by the menu. Then it ends each of the
+two programs the hard way. Every time Windows must be back on the screen, with nothing of SwarmOS still running.

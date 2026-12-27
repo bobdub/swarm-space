@@ -72,14 +72,18 @@ public static class Win
         IntPtr environment, string folder, ref STARTUPINFO start, out PROCESS_INFORMATION made);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
     [DllImport("user32.dll")] static extern bool SystemParametersInfo(int action, int number, ref RECT area, int save);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, int message, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr window, int attribute, out int value, int size);
 
-    /// <summary>Every window that shows on the desktop this runs on, the front one first.</summary>
+    /// <summary>Every window that shows on the desktop this runs on, the front one first. Not those that are minimized or kept out of sight.</summary>
     public static List<Window> Windows()
     {
         var found = new List<Window>();
         EnumWindows((handle, extra) =>
         {
-            if (!IsWindowVisible(handle)) return true;
+            int cloaked;
+            if (!IsWindowVisible(handle) || IsIconic(handle) || DwmGetWindowAttribute(handle, 14, out cloaked, 4) == 0 && cloaked != 0) return true;
             var title = new StringBuilder(512);
             var kind = new StringBuilder(256);
             GetWindowText(handle, title, title.Capacity);
@@ -155,6 +159,11 @@ public static class Win
         return area.Left + "," + area.Top + "," + area.Right + "," + area.Bottom;
     }
 
+    public static void Close(IntPtr window)
+    {
+        PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero);
+    }
+
     /// <summary>Windows only lets a program take the front right after a key was pressed.</summary>
     public static bool Forward(IntPtr window)
     {
@@ -164,7 +173,7 @@ public static class Win
     }
 }
 '@
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
 
 New-Item -ItemType Directory -Force $Pictures | Out-Null
 $Pictures = (Resolve-Path $Pictures).Path
@@ -235,7 +244,7 @@ if ($Inside) {
     # A maximized window has a frame that reaches a little beyond its screen.
     if (-not $page.Zoomed -or $page.Bottom -gt $bar.Top + 24 -or $page.Top -gt $screen.Bounds.Top) { throw 'the browser does not fill the screen above the bar' }
 
-    if ($Inside -eq 'away') {
+    if ($Inside -like 'away*') {
       [Win]::Press(0x11, 0x12, 0x08) # Ctrl+Alt+Backspace
     }
     if ($Inside -eq 'leave') {
@@ -269,6 +278,40 @@ $shell = (Get-Process -Id $PID).Path
 function On-Screen { [Win]::InputDesktop() }
 function Browsers { @(Get-Process 'Swarm Browser' -ErrorAction SilentlyContinue) }
 function Parts { @(Get-CimInstance Win32_Process -Filter "Name = 'SwarmOS.exe'") }
+# What SwarmOS asks or says in Windows.
+function Box { [Win]::Windows() | Where-Object { $_.Class -eq '#32770' -and $_.Title -eq 'SwarmOS' } | Select-Object -First 1 }
+
+# Whether no other window lies over a part of this one.
+function In-Front($window) {
+  foreach ($other in [Win]::Windows()) {
+    if ($other.Handle -eq $window.Handle) { return $true }
+    if ($other.Left -lt $window.Right -and $other.Right -gt $window.Left -and $other.Top -lt $window.Bottom -and $other.Bottom -gt $window.Top) { return $false }
+  }
+  $false
+}
+
+# Where a program's button is in Windows' bar, as x and y of its middle.
+function Bar-Button([string]$name) {
+  $automation = [System.Windows.Automation.AutomationElement]
+  $all = [System.Windows.Automation.TreeScope]::Descendants
+  $bar = $automation::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children,
+    [System.Windows.Automation.PropertyCondition]::new($automation::ClassNameProperty, 'Shell_TrayWnd'))
+  if (-not $bar) { return $null }
+  foreach ($button in $bar.FindAll($all, [System.Windows.Automation.Condition]::TrueCondition)) {
+    if ($button.Current.Name -match "^$name( - |$)" -and -not $button.Current.BoundingRectangle.IsEmpty) {
+      $place = $button.Current.BoundingRectangle
+      return @([int]($place.Left + $place.Width / 2), [int]($place.Top + $place.Height / 2))
+    }
+  }
+  $null
+}
+
+function Away([string]$as) {
+  Look-Inside $as
+  Wait-For 'Windows for a moment' 20 { (On-Screen) -eq 'Default' }
+  Wait-For 'windows in Windows to get their own room' 20 { [Win]::FreeScreen() -eq $free }
+  if ((Parts).Count -ne 2 -or (Browsers).Count -eq 0) { throw 'SwarmOS did not stay open while Windows was looked at' }
+}
 
 # Looks at the SwarmOS desktop from a copy of this script that runs there.
 function Look-Inside([string]$as) {
@@ -285,7 +328,8 @@ function Open-SwarmOS {
   Wait-For 'the SwarmOS desktop' 120 {
     $guard.Refresh()
     if ($guard.HasExited) { throw "SwarmOS ended at once, with $($guard.ExitCode)" }
-    if ((On-Screen) -ne 'SwarmOS' -and $guard.MainWindowHandle -ne 0 -and [Win]::Forward($guard.MainWindowHandle)) {
+    $box = Box
+    if ((On-Screen) -ne 'SwarmOS' -and $box -and [Win]::Forward($box.Handle)) {
       Picture 'question'
       [Win]::Press(0x0D)
       Start-Sleep 1
@@ -313,14 +357,17 @@ try {
   Start-Process -FilePath $browser
   Wait-For 'Swarm Browser to open in Windows' 180 { [Win]::Windows() | Where-Object { $_.Title -match 'Swarm Browser$' } }
   $guard = Open-SwarmOS
-  # To Windows for a moment, by the keys for that, and back by starting SwarmOS again.
-  Look-Inside 'away'
-  Wait-For 'Windows for a moment' 20 { (On-Screen) -eq 'Default' }
-  Wait-For 'windows in Windows to get their own room' 20 { [Win]::FreeScreen() -eq $free }
-  if ((Parts).Count -ne 2 -or (Browsers).Count -eq 0) { throw 'SwarmOS did not stay open while Windows was looked at' }
+  # To Windows for a moment, by the keys for that. Back by its button in Windows' bar, and by starting SwarmOS again.
+  Away 'away'
+  $button = $null
+  Wait-For 'the button of SwarmOS in the bar of Windows' 30 { $script:button = Bar-Button 'SwarmOS'; $null -ne $script:button }
   Picture 'away'
+  Write-Host "The button of SwarmOS is at $button"
+  [Win]::Click($button[0], $button[1])
+  Wait-For 'SwarmOS to be back on the screen by its button' 20 { (On-Screen) -eq 'SwarmOS' }
+  Away 'away-again'
   $again = Start-Process -FilePath $App -PassThru
-  Wait-For 'SwarmOS to be back on the screen' 20 { (On-Screen) -eq 'SwarmOS' }
+  Wait-For 'SwarmOS to be back on the screen by starting it again' 20 { (On-Screen) -eq 'SwarmOS' }
   $again.WaitForExit()
   Look-Inside 'leave'
   Back-In-Windows 'leaving'
@@ -333,9 +380,10 @@ try {
   Parts | Where-Object CommandLine -match '--desktop' | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
   Wait-For 'Windows to be back on the screen' 30 { (On-Screen) -eq 'Default' }
   # It says what happened, and waits for an answer.
-  Wait-For 'the words about it' 30 { $guard.Refresh(); $guard.MainWindowHandle -ne 0 }
+  Wait-For 'the words about it' 30 { $null -ne (Box) }
+  Wait-For 'the words about it to be in front of the other windows' 30 { In-Front (Box) }
   Picture 'ended'
-  [void]$guard.CloseMainWindow()
+  [Win]::Close((Box).Handle)
   Back-In-Windows 'its desktop was ended'
 
   Write-Host '== the part in Windows is ended'
