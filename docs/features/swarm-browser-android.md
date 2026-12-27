@@ -31,7 +31,8 @@ An app for Android 9 and later, in `mobile/`, built with
 - Saves files the page makes, such as backups, where the member chooses
   (`assets/swarm/page.js` and `SwarmFiles.java`), because a web view can't.
 - Opens SWARM links shared to it, moving through the app's router so that calls go on.
-  Every other link opens in the person's browser.
+  Links for other apps (mail, phone, `app.link`) open there.
+- Opens ordinary websites in tabs of their own, see below.
 
 ## What it doesn't do
 
@@ -47,6 +48,22 @@ with the list `swarm-browser-android.json`. A new version is fetched in the back
 once a day, and a button beside + installs it. The first time, Android asks the member to allow
 this in its settings. Before Android 12 it asks about each update as well. Versions before 1.8 have to be
 replaced by hand once.
+
+## Websites
+
+A website gets a tab with a view of its own (`WebTabs.java`), laid over SWARM's page, which goes on
+beneath. Unlike a member's site it has the network, scripts, storage and cookies, so it is kept apart
+from the account by a web view profile, `web`: other storage, other cookies and other processes than
+SWARM's, and no bridge to the app. Where the web view has no profiles (`MULTI_PROFILE`), websites
+open in the person's browser instead.
+
+- Back goes back in the website, then to the tab it came from. Home and SWARM's addresses go to SWARM's tab.
+- A website leads into SWARM only by a tap, never by itself, and can't open a window without one.
+- `http:` addresses are opened as `https:`; a website without a secure connection isn't shown.
+- Camera, microphone and place are refused. Downloads are handed to the person's browser, and the menu
+  has **Open in another browser**, which is also the way for sign-ins that refuse web views, as Google's does.
+- The five tabs seen last stay loaded; others load again when shown. Bookmarks, history and saved tabs hold
+  websites as full addresses beside SWARM's paths. Clearing the history doesn't clear cookies.
 
 ## The sandbox for members' sites
 

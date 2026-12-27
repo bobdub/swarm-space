@@ -384,16 +384,117 @@ public class AppTest {
         assertEquals("moved without a fresh load", "same page", js("window.mark"));
         picture("download");
 
+        js("location.href = 'https://example.com/'; 0");
+        waitFor("a website has a tab of its own", () -> "https://example.com/".equals(app.tabs.tabs.active.path()));
+        assertEquals("/download", js("location.pathname"));
+
+        // What starts another app, such as a wallet, still does.
         List<Intent> asked = new CopyOnWriteArrayList<>();
         Instrumentation.ActivityMonitor browser = answerFor(Intent.ACTION_VIEW, null, asked);
         try {
-            js("location.href = 'https://example.com/'; 0");
-            waitFor("the browser is asked", () -> !asked.isEmpty());
+            js("location.href = 'https://metamask.app.link/x'; 0");
+            waitFor("the other app is asked", () -> !asked.isEmpty());
         } finally {
             test.removeMonitor(browser);
         }
-        assertEquals(Uri.parse("https://example.com/"), asked.get(0).getData());
+        assertEquals(Uri.parse("https://metamask.app.link/x"), asked.get(0).getData());
         assertEquals("same page", js("window.mark"));
+    }
+
+    /** What the script gives in the website on screen, as JSON. */
+    private String inSite(String script) throws Exception {
+        BlockingQueue<String> answer = new LinkedBlockingQueue<>();
+        onMain(() -> {
+            app.tabs.web.view().evaluateJavascript(script, answer::add);
+            return null;
+        });
+        String json = answer.poll(20, TimeUnit.SECONDS);
+        assertNotNull("the website answers: " + script, json);
+        return json;
+    }
+
+    /** Puts a page in place of the website on screen, under its address, so that no network is needed. */
+    private void siteSays(String address, String html) throws Exception {
+        onMain(() -> {
+            app.tabs.web.view().stopLoading();
+            app.tabs.web.view().loadDataWithBaseURL(address, "<!doctype html><meta name='viewport' content='width=device-width'><title>ours</title>" + html, "text/html", "utf-8", address);
+            return null;
+        });
+        waitFor("the website is there", () -> "\"ours\"".equals(inSite("document.title")));
+    }
+
+    @Test
+    public void aWebsiteOpensInATabKeptApartFromTheAccount() throws Exception {
+        assertTrue("this web view can keep websites apart", WebTabs.canProtect());
+        untilOpen();
+        js("window.mark = 'same page'; document.cookie = 'account=secret; secure'; localStorage.setItem('phone-test', 'secret'); 0");
+        enter("example.com/a");
+        waitFor("it has a tab of its own", () -> "https://example.com/a".equals(app.tabs.tabs.active.path()));
+        siteSays("https://example.com/a", "<h1>A website</h1><script>document.cookie = 'theirs=1; secure'</script>");
+        waitFor("the bar says where it is", () -> "https://example.com/a".equals(inBar("bar_address").getText()));
+        assertEquals("nothing of the app is in reach", "\"undefined undefined undefined\"", inSite("typeof Capacitor + ' ' + typeof androidBridge + ' ' + typeof swarmNearbyPort"));
+        assertEquals("web", onMain(() -> androidx.webkit.WebViewCompat.getProfile(app.tabs.web.view()).getName()));
+        assertTrue("another process", onMain(() -> app.tabs.web.view().getWebViewRenderProcess() != app.getBridge().getWebView().getWebViewRenderProcess()));
+        assertEquals("SWARM's side has no cookie of it", null, android.webkit.CookieManager.getInstance().getCookie("https://example.com/a"));
+        // The very address of the account, seen from the web's side, is empty.
+        siteSays(Home.origin() + "/", "<h1>Not SWARM</h1>");
+        assertEquals("\"null \"", inSite("localStorage.getItem('phone-test') + ' ' + document.cookie"));
+        js("localStorage.removeItem('phone-test'); document.cookie = 'account=; max-age=0; secure'; 0");
+        assertEquals("SWARM goes on beneath", "same page", js("window.mark"));
+
+        // Home is SWARM's, in the tab it had.
+        inBar("bar_home").click();
+        until("location.pathname === '/'");
+        waitFor("SWARM is on screen", () -> app.tabs.web.view() == null && "swarm://home".equals(inBar("bar_address").getText()));
+        assertEquals("2", inBar("bar_tabs").getText());
+        assertEquals("same page", js("window.mark"));
+    }
+
+    @Test
+    public void linksOfAWebsiteOpenWhereTheyShould() throws Exception {
+        untilOpen();
+        js("window.mark = 'same page'; 0");
+        enter("example.com/a");
+        waitFor("the website has a tab", () -> app.tabs.web.view() != null);
+        siteSays("https://example.com/a", "<p><a href='https://example.org/b' target='_blank'>Another window</a></p><p><a href='https://swarm-space.lovable.app/download'>To SWARM</a></p>");
+
+        inSite("location.href = 'https://swarm-space.lovable.app/terms'; 0");
+        SystemClock.sleep(3000);
+        assertEquals("a website can't lead into SWARM by itself", "/", js("location.pathname"));
+        assertEquals(2, app.tabs.tabs.all().size());
+
+        press("Another window");
+        waitFor("it has a tab of its own", () -> app.tabs.tabs.all().size() == 3 && "https://example.org/b".equals(app.tabs.tabs.active.path()));
+        phone.pressBack();
+        waitFor("Back closes it", () -> app.tabs.tabs.all().size() == 2 && "https://example.com/a".equals(app.tabs.tabs.active.path()));
+
+        press("To SWARM");
+        until("location.pathname === '/download'");
+        waitFor("SWARM is on screen", () -> app.tabs.web.view() == null);
+        assertEquals("same page", js("window.mark"));
+
+        // The website is there again after a new start, with SWARM beneath.
+        inBar("bar_tabs").click();
+        press("example.com");
+        waitFor("the website is back", () -> app.tabs.web.view() != null);
+        stop();
+        start();
+        waitFor("it still is", () -> "https://example.com/a".equals(app.tabs.tabs.active.path()) && app.tabs.web.view() != null);
+        untilOpen();
+    }
+
+    /** For looking at only: it needs the internet. */
+    @Test
+    public void duckDuckGoFromTheNewTab() throws Exception {
+        untilOpen();
+        inBar("bar_new_tab").click();
+        until("location.pathname === '/new-tab' && document.querySelector('a[href^=\"https://duckduckgo.com\"]')");
+        js("document.querySelector('a[href^=\"https://duckduckgo.com\"]').click(); 0");
+        waitFor("it opens here", () -> app.tabs.tabs.active.path().startsWith("https://duckduckgo.com/") && app.tabs.web.view() != null);
+        SystemClock.sleep(8000);
+        picture("web");
+        phone.pressBack();
+        waitFor("Back is the new tab", () -> Address.NEW_TAB.equals(app.tabs.tabs.active.path()));
     }
 
     /** What the page falls back on when no signaling server on the internet answers (desktop/test/nearby.test.cjs has the rest). */
@@ -450,6 +551,9 @@ public class AppTest {
         for (String typed : List.of("swarm://garden", "swarm://garden/about", "swarm://home", "swarm://home/brain?a=1#b")) {
             assertEquals(typed, Address.show(Home.origin() + Address.read(typed).path()));
         }
+        assertEquals(Uri.parse("https://example.com/a?b"), Address.secure(Uri.parse("http://example.com:80/a?b")));
+        assertTrue(Address.opensHere(Uri.parse("https://duckduckgo.com/")));
+        for (String other : List.of("https://metamask.app.link/x", "mailto:a@example.com", "intent://x", "file:///x")) assertFalse(other, Address.opensHere(Uri.parse(other)));
         assertEquals("/sites/garden", Address.pathIn("Look: swarm://garden"));
 
         String[][] names = {
@@ -458,7 +562,9 @@ public class AppTest {
         };
         for (String[] name : names) assertEquals(name[0], name[1], Address.title(name[0]));
         assertEquals("/posts/1?a=b", Address.keepable("/posts/1?a=b#key"));
-        for (String page : List.of("/new-tab", "/hotbox/peer-1#secret", "/recover?id=1", "/auth", "@evil.example/")) assertEquals(page, null, Address.keepable(page));
+        assertEquals("https://example.com/a?b", Address.keepable("https://example.com/a?b#c"));
+        assertEquals("example.com", Address.title("https://www.example.com/a"));
+        for (String page : List.of("about:blank", "http://example.com/", "https://me@example.com/", "https://swarm.localhost/wallet", "/new-tab", "/hotbox/peer-1#secret", "/recover?id=1", "/auth", "@evil.example/")) assertEquals(page, null, Address.keepable(page));
     }
 
     private UiObject2 inBar(String id) {
@@ -509,17 +615,6 @@ public class AppTest {
         inBar("bar_home").click();
         until("location.pathname === '/'");
         assertEquals("moved without a fresh load", "same page", js("window.mark"));
-
-        List<Intent> asked = new CopyOnWriteArrayList<>();
-        Instrumentation.ActivityMonitor browser = answerFor(Intent.ACTION_VIEW, null, asked);
-        try {
-            enter("example.com/a");
-            waitFor("the browser is asked", () -> !asked.isEmpty());
-        } finally {
-            test.removeMonitor(browser);
-        }
-        assertEquals(Uri.parse("https://example.com/a"), asked.get(0).getData());
-        assertEquals("same page", js("window.mark"));
 
         waitFor("the page is still", () -> "Refresh".equals(inBar("bar_reload").getContentDescription()));
         inBar("bar_reload").click();

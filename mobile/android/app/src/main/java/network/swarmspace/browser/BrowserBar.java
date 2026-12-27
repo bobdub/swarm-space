@@ -2,6 +2,7 @@ package network.swarmspace.browser;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -10,6 +11,7 @@ import android.view.ViewGroup;
 import android.view.inputmethod.InputMethodManager;
 import android.webkit.WebView;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -54,7 +56,10 @@ final class BrowserBar {
         window.removeView(page);
         activity.setContentView(R.layout.browser_screen);
         screen = activity.findViewById(R.id.browser_screen);
-        screen.addView(page, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        // Websites are laid over SWARM's page here.
+        FrameLayout pages = new FrameLayout(activity);
+        pages.addView(page, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        screen.addView(pages, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         bar = activity.findViewById(R.id.bar);
         address = activity.findViewById(R.id.bar_address);
         reload = activity.findViewById(R.id.bar_reload);
@@ -124,17 +129,17 @@ final class BrowserBar {
     }
 
     private WebView page() {
-        return activity.getBridge().getWebView();
-    }
-
-    void show(String url) {
-        shown = Address.show(url);
-        // Never replace what is being typed.
-        if (!address.hasFocus()) address.setText(shown);
+        return tabs.view();
     }
 
     void show(String url, boolean loading) {
-        show(url);
+        showAddress(Address.show(url), loading);
+    }
+
+    void showAddress(String text, boolean loading) {
+        shown = text;
+        // Never replace what is being typed.
+        if (!address.hasFocus()) address.setText(shown);
         this.loading = loading;
         reload.setImageResource(loading ? R.drawable.ic_bar_stop : R.drawable.ic_bar_reload);
         reload.setContentDescription(activity.getString(loading ? R.string.bar_stop : R.string.bar_reload));
@@ -149,7 +154,7 @@ final class BrowserBar {
             open(target.path());
         } else {
             leave();
-            say(AppPage.openOutside(activity, target.external()) ? R.string.bar_opened_outside : R.string.bar_nothing_opens);
+            tabs.openWeb(target.external());
         }
     }
 
@@ -182,6 +187,13 @@ final class BrowserBar {
         if (drawer != null) drawer.close();
     }
 
+    /** Runs this after what is going on now, unless the screen is gone by then. */
+    void later(Runnable action) {
+        screen.post(() -> {
+            if (!activity.isDestroyed()) action.run();
+        });
+    }
+
     void say(int message) {
         Toast.makeText(activity, message, Toast.LENGTH_SHORT).show();
     }
@@ -191,7 +203,8 @@ final class BrowserBar {
         popup.inflate(R.menu.browser);
         Menu menu = popup.getMenu();
         MenuCompat.setGroupDividerEnabled(menu, true);
-        menu.findItem(R.id.menu_forward).setEnabled(tabs.tabs.active.canGoForward());
+        menu.findItem(R.id.menu_forward).setEnabled(tabs.tabs.active.isWeb() ? tabs.web.canGoForward() : tabs.tabs.active.canGoForward());
+        menu.findItem(R.id.menu_outside).setVisible(Address.isWeb(tabs.tabs.active.path()));
         String here = tabs.tabs.active.path();
         menu.findItem(R.id.menu_bookmark).setEnabled(Address.keepable(here) != null).setChecked(library.isBookmarked(here));
         menu.findItem(R.id.menu_reopen).setEnabled(tabs.tabs.canReopen());
@@ -208,6 +221,9 @@ final class BrowserBar {
         if (id == R.id.menu_forward) tabs.step(1);
         else if (id == R.id.menu_bookmark) library.toggleBookmark(tabs.tabs.active.path());
         else if (id == R.id.menu_reopen) tabs.reopen();
+        else if (id == R.id.menu_outside) {
+            if (!AppPage.openOutside(activity, Uri.parse(tabs.tabs.active.path()))) say(R.string.bar_nothing_opens);
+        }
         else if (id == R.id.menu_bar_at_bottom) setAtBottom(!isAtBottom());
         else if (id == R.id.menu_settings) open("/settings");
         else if (id == R.id.menu_terms) open("/terms");

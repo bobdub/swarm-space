@@ -12,7 +12,8 @@ import java.util.List;
  *
  * SWARM can hold its peers and a call in one running page only, so tabs share that
  * page: a tab is a place in SWARM with its own Back and Forward, and going to
- * another tab moves the page there through the app's router.
+ * another tab moves the page there through the app's router. Websites are the
+ * exception: each has a page of its own (WebTabs), kept apart from SWARM's.
  */
 final class Tabs {
 
@@ -36,6 +37,8 @@ final class Tabs {
 
         final List<Entry> entries = new ArrayList<>();
         int at;
+        /** The tab that opened this one, to go back to when it closes. */
+        Tab from;
 
         Tab(String path) {
             entries.add(new Entry(path));
@@ -47,6 +50,11 @@ final class Tabs {
 
         String path() {
             return entry().path;
+        }
+
+        /** A website, which has a page and a history of its own. Only its present address is kept here. */
+        boolean isWeb() {
+            return !path().startsWith("/");
         }
 
         boolean canGoBack() {
@@ -164,8 +172,9 @@ final class Tabs {
         return tab;
     }
 
-    /** The tab to go to once this one is closed: its neighbour, or null for the last tab. */
+    /** The tab to go to once this one is closed: the one it came from or its neighbour, or null for the last tab. */
     Tab neighbour(Tab tab) {
+        if (tab.from != null && all.contains(tab.from)) return tab.from;
         int index = all.indexOf(tab);
         if (index + 1 < all.size()) return all.get(index + 1);
         return index > 0 ? all.get(index - 1) : null;

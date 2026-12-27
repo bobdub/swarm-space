@@ -29,6 +29,9 @@
     <string name="menu_forward">Forward</string>
     <string name="menu_bookmark">Bookmark this page</string>
     <string name="menu_reopen">Reopen closed tab</string>
+    <string name="menu_outside">Open in another browser</string>
+    <string name="web_not_secure">This website has no secure connection, so it can\'t be opened here</string>
+    <string name="web_stopped">That website stopped working</string>
     <string name="menu_settings">Settings</string>
     <string name="menu_bar_at_bottom">Address bar at the bottom</string>
     <string name="menu_terms">Terms of Service</string>

@@ -84,6 +84,20 @@ public class TabsTest {
     }
 
     @Test
+    public void aClosedTabLeavesForTheOneItCameFrom() {
+        Tabs tabs = new Tabs();
+        Tabs.Tab first = tabs.add("/");
+        Tabs.Tab last = tabs.add("/wallet");
+        Tabs.Tab site = tabs.add("https://example.com/");
+        site.from = first;
+        assertSame(first, tabs.neighbour(site));
+        tabs.remove(first);
+        assertSame(last, tabs.neighbour(site));
+        assertTrue(site.isWeb());
+        assertFalse(last.isWeb());
+    }
+
+    @Test
     public void eachTabHasItsOwnBackAndForward() {
         Page page = new Page("/");
         Tabs.Tab first = page.tabs.active;
