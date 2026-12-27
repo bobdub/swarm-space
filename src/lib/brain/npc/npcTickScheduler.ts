@@ -63,7 +63,7 @@ import { resolveLocalAnchorId } from './localAnchor';
 import { isNpcSceneActive } from './npcSceneGate';
 import { needsTopUp, topUpVillage } from './villageFloor';
 import { homeFinished, homeProgress, stageMaterials } from './villageHomes';
-import { syncCraftYard, syncVillageHomes, _resetVillageHomesForTest } from './villageHomeBlocks';
+import { syncCraftYard, syncVillageHomes, syncVillageStand, _resetVillageHomesForTest } from './villageHomeBlocks';
 import { consume } from './npcChemistry';
 import { gardenAt } from './villageGarden';
 
@@ -427,6 +427,7 @@ function tickAll(_beat: number, elapsedBeats: number): void {
     _lastHomeSyncAt = now;
     try {
       syncCraftYard(roster[0].anchorPeerId);
+      syncVillageStand(roster[0].anchorPeerId);
       syncVillageHomes(listNpcs(), frame.seconds);
     } catch (err) {
       console.warn('[npcTick] home sync failed', err);

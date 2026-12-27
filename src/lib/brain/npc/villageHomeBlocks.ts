@@ -19,6 +19,7 @@ import { homeProgress, hutPlacement } from './villageHomes';
 import { gardenSide } from './villageHomeSlots';
 import { gardenAt, harvestAt } from './villageGarden';
 import { BAY_SPACING_M, WORKSHOP_LABEL, craftStations, workshopSite } from './villageCraftYard';
+import { VILLAGE_STAND_SITE, VILLAGE_STAND_SOLIDS, VILLAGE_STAND_SOLID_R } from './villageStandSite';
 import { WALL_COLLIDER_R, wallColliderOffsets } from './villageHomeShape';
 
 export const HOME_BLOCK_KIND = 'npc-home';
@@ -28,6 +29,10 @@ export const HOME_WALL_KIND = 'npc-home-wall';
 export const STATION_BLOCK_KIND = 'npc-station';
 /** Solid parts of the workshop: its bench and roof posts. */
 export const STATION_SOLID_KIND = 'npc-station-solid';
+/** The village's Trading Stand (`villageStandSite.ts`), and the solid posts in it. */
+export const VILLAGE_STAND_KIND = 'npc-stand';
+const STAND_SOLID_KIND = 'npc-stand-solid';
+export const VILLAGE_STAND_BODY = `${VILLAGE_STAND_KIND}:village`;
 /** Block id of the workshop. */
 export const WORKSHOP_BLOCK_ID = 'workshop';
 /** Walls are solid once they start to rise (the second building evening). */
@@ -202,6 +207,27 @@ export function syncCraftYard(anchorPeerId: string): void {
     _yardSolids.push(s.id);
   }
   _yardAnchor = anchorPeerId;
+}
+
+/** Keep the village's Trading Stand standing, like the workshop. */
+export function syncVillageStand(anchorPeerId: string): void {
+  const engine = getBuilderBlockEngine();
+  const current = engine.getBlock(VILLAGE_STAND_BODY);
+  if (current?.anchorPeerId === anchorPeerId) return;
+  if (current) engine.removeBlock(VILLAGE_STAND_BODY);
+  engine.placeBlock({
+    id: 'village', kind: VILLAGE_STAND_KIND, anchorPeerId,
+    rightOffset: VILLAGE_STAND_SITE.tx, forwardOffset: VILLAGE_STAND_SITE.tz, upOffset: 0, yaw: VILLAGE_STAND_SITE.yaw,
+    mass: 40, basin: 0.3, meta: { solidRadius: 0 },
+  });
+  VILLAGE_STAND_SOLIDS.forEach((s, i) => {
+    engine.removeBlock(`${STAND_SOLID_KIND}:${i}`);
+    engine.placeBlock({
+      id: String(i), kind: STAND_SOLID_KIND, anchorPeerId,
+      rightOffset: s.tx, forwardOffset: s.tz, upOffset: 0,
+      mass: 20, basin: 0, meta: { solidRadius: VILLAGE_STAND_SOLID_R },
+    });
+  });
 }
 
 /** Ids of the homes currently placed (renderer + tests). */

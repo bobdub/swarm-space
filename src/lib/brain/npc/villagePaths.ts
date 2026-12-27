@@ -4,7 +4,7 @@
  *
  * The routine (`villageSchedule.ts`) names two spots; this turns the
  * straight line between them into a short polyline that bends round
- * every home, the shared workshop, the village bar, the pond and The
+ * every home, the shared workshop, the village's Trading Stand, the bar, the pond and The
  * Raven's berth. The obstacles are
  * fixed layouts (every home plot, built on or not), so the route is a
  * pure function of its two ends and every device walks the same one.
@@ -16,6 +16,7 @@ import { ravenFootprintCircles } from '@/lib/raven/ship/berth';
 import { homeHutSpots } from './villageHomeSlots';
 import { HUT_R } from './villageHomeShape';
 import { WORKSHOP_CLEAR_M, workshopSite } from './villageCraftYard';
+import { VILLAGE_STAND_CLEAR_M, VILLAGE_STAND_SITE } from './villageStandSite';
 
 export interface PathPoint { tx: number; tz: number }
 export interface PathObstacle { x: number; z: number; r: number }
@@ -85,6 +86,7 @@ export function villageObstacles(): PathObstacle[] {
   _obstacles = [
     ...homeHutSpots().map((h) => ({ x: h.x, z: h.z, r: HUT_R + BODY_M })),
     { x: w.tx, z: w.tz, r: WORKSHOP_CLEAR_M },
+    { x: VILLAGE_STAND_SITE.tx, z: VILLAGE_STAND_SITE.tz, r: VILLAGE_STAND_CLEAR_M },
     { x: POND_CENTRE.right, z: POND_CENTRE.forward, r: POND_RIM_M },
     ...barObstacles(),
     ...ravenObstacles(),

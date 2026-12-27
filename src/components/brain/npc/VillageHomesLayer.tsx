@@ -22,7 +22,10 @@ import { getBuilderBlockEngine, type BuilderBlock } from '@/lib/brain/builderBlo
 import { HomeGarden } from './HomeGarden';
 import { CROPS, type Crop } from '@/lib/brain/npc/villageGarden';
 import { BuilderBlockView } from '@/components/brain/builder/BuilderBlockView';
-import { HOME_BLOCK_KIND, STATION_BLOCK_KIND } from '@/lib/brain/npc/villageHomeBlocks';
+import { HOME_BLOCK_KIND, STATION_BLOCK_KIND, VILLAGE_STAND_BODY, VILLAGE_STAND_KIND } from '@/lib/brain/npc/villageHomeBlocks';
+import { VILLAGE_STAND_SIZE } from '@/lib/brain/npc/villageStandSite';
+import { VILLAGE_STAND_NAME } from '@/lib/world/tradingStand/villageStand';
+import { TradingStandView } from '@/components/world/TradingStandView';
 import { Text } from '@/components/brain/SafeText';
 import * as SHAPE from '@/lib/brain/npc/villageHomeShape';
 import { bayOffset, BAY_SPACING_M } from '@/lib/brain/npc/villageCraftYard';
@@ -332,7 +335,22 @@ function StationView({ bodyId }: { bodyId: string }) {
   );
 }
 
-const DRAWN = new Set([HOME_BLOCK_KIND, STATION_BLOCK_KIND]);
+/** What the village has to sell, along the counter. */
+const STAND_GOODS = ['#a9cf7c', '#f0802a', '#f2cf4a', '#e8791f', '#a9cf7c', '#f0802a', '#f2cf4a'];
+
+function VillageStandView({ bodyId }: { bodyId: string }) {
+  return (
+    <BuilderBlockView bodyId={bodyId}>
+      {(block) => (
+        <group rotation={[0, SHAPE.drawnTurn(block.yaw), 0]}>
+          <TradingStandView {...VILLAGE_STAND_SIZE} ownerName={VILLAGE_STAND_NAME} goods={STAND_GOODS} />
+        </group>
+      )}
+    </BuilderBlockView>
+  );
+}
+
+const DRAWN = new Set([HOME_BLOCK_KIND, STATION_BLOCK_KIND, VILLAGE_STAND_KIND]);
 
 /** Every villager home and craft-yard station currently placed. */
 export function VillageHomesLayer() {
@@ -351,7 +369,9 @@ export function VillageHomesLayer() {
     <group>
       {ids.map((id) => (id.startsWith(`${STATION_BLOCK_KIND}:`)
         ? <StationView key={id} bodyId={id} />
-        : <HomeView key={id} bodyId={id} />))}
+        : id === VILLAGE_STAND_BODY
+          ? <VillageStandView key={id} bodyId={id} />
+          : <HomeView key={id} bodyId={id} />))}
     </group>
   );
 }

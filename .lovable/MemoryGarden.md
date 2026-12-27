@@ -1,5 +1,12 @@
 ## MemoryGarden
 
+### December 27, 2026 — A stall for the whole village
+Before tending: the gardens grew more than their owners ate, and nobody who walked by could have
+any. This reflection was written while the work was under way, not before it.
+
+After tending: one stall stands on the lane into the village, with what the gardens could spare
+on its counter. What visitors pay goes into one chest that belongs to every villager alike.
+
 ### December 27, 2026 — Where the vegetables went
 Before tending: the caretaker asked where all the picked vegetables were, and there was nothing to
 point at; they had become a number nobody could see. This reflection was written while the work

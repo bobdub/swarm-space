@@ -1,0 +1,40 @@
+/**
+ * villageStand — the NPC village's one Trading Stand and its community chest.
+ *
+ * It trades by the same rules and prices as a player's stand. Two things
+ * differ. Nobody owns it, so the owner's share stays in its vault with the
+ * rest: that vault is the chest all the villagers share. And its vegetables
+ * come from the village gardens (`villageSurplus.ts`): what they could spare
+ * since the last delivery on the ledger counts as stock, and is written to the
+ * ledger by the buyer's device when somebody buys, not on every harvest.
+ */
+import { getEarthPoseTime } from '@/lib/brain/earth';
+import { surplusDeliveries } from '@/lib/brain/npc/villageSurplus';
+import type { StandScope } from './tradingStandStore';
+import { VILLAGE_CHEST_ADDRESS } from './villageChest';
+
+/** Stands in for a placement id wherever a stand is named: the village's is not a placement. */
+export const VILLAGE_STAND_ID = 'npc-village-stand';
+export const VILLAGE_STAND_NAME = 'The Village';
+/** Vegetables the stand has room for. */
+export const VILLAGE_SHELF = 100;
+
+const SCOPE: StandScope = {
+  key: 'village',
+  address: VILLAGE_CHEST_ADDRESS,
+  settlesMain: false,
+  label: 'The village community chest',
+  supply: {
+    good: 'food',
+    since(suppliedTo, stocked) {
+      const now = Math.floor(getEarthPoseTime());
+      // A delivery dated in the future is somebody's mistake or trick: pass over it.
+      const fresh = surplusDeliveries(suppliedTo <= now ? suppliedTo : 0, now);
+      const room = Math.max(0, VILLAGE_SHELF - stocked);
+      const qty = Math.min(room, fresh.reduce((sum, d) => sum + d.qty, 0));
+      return { qty, upTo: fresh[fresh.length - 1]?.at ?? suppliedTo };
+    },
+  },
+};
+
+export const villageStandScope = (): StandScope => SCOPE;

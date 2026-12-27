@@ -22,6 +22,7 @@ export function TradingStandView({
   highlight = false,
   ownerName,
   ownerId,
+  goods = GOODS,
 }: {
   width: number;
   depth: number;
@@ -31,6 +32,8 @@ export function TradingStandView({
   ownerName?: string;
   /** The builder's id: their name is looked up when the record carries none. */
   ownerId?: string;
+  /** Colours of the crates on the counter. */
+  goods?: readonly string[];
 }) {
   const name = useBuilderName(ownerName, ownerId);
   const footH = 0.18;
@@ -72,11 +75,11 @@ export function TradingStandView({
         <meshStandardMaterial color={TIMBER_DARK} roughness={0.7} />
       </mesh>
       {/* Goods crates on the counter, one per good */}
-      {GOODS.map((c, i) => {
+      {goods.map((c, i) => {
         const span = width - 0.5;
-        const x = -span / 2 + (span * (i + 0.5)) / GOODS.length;
+        const x = -span / 2 + (span * (i + 0.5)) / goods.length;
         return (
-          <mesh key={c} position={[x, footH + counterH + 0.15, depth / 2 - 0.3]} castShadow>
+          <mesh key={i} position={[x, footH + counterH + 0.15, depth / 2 - 0.3]} castShadow>
             <boxGeometry args={[0.22, 0.18, 0.26]} />
             <meshStandardMaterial color={c} roughness={0.7} />
           </mesh>
