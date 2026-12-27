@@ -23,6 +23,7 @@ import { getPeerBraids } from "./cromo/cromoChainBridge";
 import { anchorFromBraid, recordCromoBlock, selectAnchorBraid } from "./cromo/cromoLineage";
 import { networkNow } from "@/lib/time/networkClock";
 import type { Endorsement } from "./endorsements";
+import { createBreather } from "@/lib/utils/breather";
 import { contradictsCheckpoint, holdsCheckpoint, NETWORK_CHECKPOINT, type ChainCheckpoint } from "./checkpoint";
 import { isProvenEntry, tokenIsThere } from "./ledgerRules";
 import { isCreditRelease, isKeylessPayout, payoutStands, recentReleases, type CreditRelease } from "./payoutRules";
@@ -954,7 +955,14 @@ export class SwarmChain {
     if (await calculateHash(blocks[0]) !== genesis.hash) return false;
     const participation = new Participation();
     participation.add(blocks[0]);
-    for (let i = 1; i < blocks.length; i++) {
+    const breathe = createBreather();
+    // What a peer adds to our own chain comes with our own blocks below it. Those
+    // very objects were checked when they joined; a peer's copy never counts as one.
+    const own = this.chain;
+    let i = 1;
+    while (i < blocks.length && blocks[i] === own[i]) participation.add(blocks[i++]);
+    for (; i < blocks.length; i++) {
+      await breathe();
       const block = blocks[i];
       const prev = blocks[i - 1];
       if (block.index !== prev.index + 1 || block.previousHash !== prev.hash) return false;
@@ -1337,8 +1345,10 @@ export class SwarmChain {
     const { balances, seen, accepted, nonces, maturing } = walk;
     let block!: SwarmBlock;
     const fail = (tx: SwarmTransaction): LedgerProblem => ({ tx, blockIndex: block.index, unfundable: false, shortfall: 0 });
+    const breathe = createBreather();
     // Rewards from blocks under the new issuance rules wait to mature before they can be spent.
     for (let b = start; b < blocks.length; b++) {
+      await breathe();
       block = blocks[b];
       for (let i = maturing.length - 1; i >= 0; i--) {
         if (!isRewardMature(maturing[i].index, block.index)) continue;

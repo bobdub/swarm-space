@@ -396,6 +396,20 @@ export async function decryptAndReassembleFile(
   return new Blob(decryptedChunks, { type: manifest.mime });
 }
 
+/** Whether every piece can be read: kept here, or on the member's own server. */
+export async function hasEveryPiece(manifest: Pick<Manifest, "chunks">): Promise<boolean> {
+  const db = await openDB();
+  // Keys only: a piece is over a megabyte.
+  const store = db.transaction("chunks", "readonly").objectStore("chunks");
+  const here = await Promise.all(manifest.chunks.map((ref) => new Promise<boolean>((resolve, reject) => {
+    const req = store.getKey(ref);
+    req.onsuccess = () => resolve(req.result !== undefined);
+    req.onerror = () => reject(req.error);
+  })));
+  const missing = manifest.chunks.find((_, i) => !here[i]);
+  return missing === undefined || Boolean(await fetchChunkFromPersonalServers(missing));
+}
+
 // Get all manifests
 export async function getAllManifests(): Promise<Manifest[]> {
   return getAll("manifests") as Promise<Manifest[]>;
