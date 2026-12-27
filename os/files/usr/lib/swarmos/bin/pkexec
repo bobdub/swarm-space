@@ -1,0 +1,7 @@
+#!/bin/sh
+# Swarm Browser updates itself with `pkexec apt-get install -y <file>` (desktop/src/appUpdate.cjs), which asks for
+# the password of an administrator. SwarmOS has none, so that one call goes to a program that checks the file itself.
+if [ "$#" -eq 4 ] && [ "$1 $2 $3" = 'apt-get install -y' ]; then
+  exec /usr/bin/pkexec /usr/lib/swarmos/install-browser "$4"
+fi
+exec /usr/bin/pkexec "$@"

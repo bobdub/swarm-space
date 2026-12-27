@@ -1,0 +1,58 @@
+# The bar along the bottom: the browser, settings and power, open windows, network and sound, battery, time.
+rounded = 0
+border_width = 0
+background_color = #14161c 100
+border_color = #14161c 100
+
+rounded = 4
+border_width = 0
+background_color = #2a2f3a 100
+border_color = #2a2f3a 100
+
+panel_items = LTSBC
+panel_size = 100% 36
+panel_position = bottom center horizontal
+panel_background_id = 1
+panel_padding = 6 2 8
+panel_layer = normal
+strut_policy = follow_size
+wm_menu = 0
+
+launcher_icon_size = 26
+launcher_padding = 2 0 8
+launcher_tooltip = 1
+launcher_item_app = /usr/share/applications/swarm-browser.desktop
+launcher_item_app = /usr/share/applications/swarmos-menu.desktop
+launcher_icon_theme = Adwaita
+
+taskbar_mode = single_desktop
+taskbar_padding = 0 0 4
+task_text = 1
+task_icon = 1
+task_maximum_size = 260 32
+task_padding = 8 2 6
+task_font = Noto Sans 10
+task_font_color = #d6dae3 100
+task_active_background_id = 2
+mouse_left = toggle_iconify
+
+systray_padding = 0 4 8
+systray_icon_size = 20
+systray_sort = ascending
+
+battery_tooltip = 1
+battery_low_status = 10
+bat1_font = Noto Sans 10
+battery_font_color = #d6dae3 100
+battery_padding = 6 0
+
+time1_format = %H:%M
+time1_font = Noto Sans 11
+clock_font_color = #ffffff 100
+clock_padding = 8 0
+clock_tooltip = %A %d %B %Y
+
+tooltip_background_id = 2
+tooltip_padding = 6 4
+tooltip_font = Noto Sans 10
+tooltip_font_color = #ffffff 100

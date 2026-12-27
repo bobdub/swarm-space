@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+# Builds SwarmOS.iso: a small Ubuntu 24.04 system that starts straight into the published Swarm Browser.
+# Starts from a USB stick, a disc or in a virtual machine, on 64-bit Intel and AMD, with BIOS or UEFI.
+#
+#   sudo bash os/build.sh [folder for the result, default os/dist]
+#
+# SWARM_DEB=<folder> uses Swarm-Browser.deb and swarm-browser-desktop.json from there instead of downloading them.
+# Needs Ubuntu 24.04, 15 GB of room and the packages in the "Install what the build needs" step of
+# .github/workflows/swarmos.yml.
+set -euo pipefail
+
+here=$(cd "$(dirname "$0")" && pwd)
+out=$(mkdir -p "${1:-$here/dist}" && cd "${1:-$here/dist}" && pwd)
+release=noble
+downloads=https://github.com/bobdub/swarm-space/releases/download/swarm-browser
+
+[ "$(id -u)" = 0 ] || { echo "Run this with sudo: it makes a whole system with its own users." >&2; exit 1; }
+work=$(mktemp -d "$out/build.XXXXXX")
+trap 'rm -rf --one-file-system "$work"' EXIT
+root=$work/root
+iso=$work/iso
+mkdir -p "$iso"/{casper,.disk,boot/grub,EFI/boot} "$work/browser"
+
+echo "== Swarm Browser, as published"
+for file in Swarm-Browser.deb swarm-browser-desktop.json; do
+  if [ -n "${SWARM_DEB:-}" ]; then cp "$SWARM_DEB/$file" "$work/browser/"
+  else curl -fsSL --retry 3 -o "$work/browser/$file" "$downloads/$file"; fi
+done
+# The one public key, from the app that uses it too.
+sed -n '/BEGIN PUBLIC KEY/,/END PUBLIC KEY/p' "$here/../desktop/src/updates.cjs" |
+  sed -e 's/.*\(-----BEGIN\)/\1/' -e 's/\(KEY-----\)`.*/\1/' > "$work/signing-key.pem"
+browser=$("$here/files/usr/lib/swarmos/verify-browser" \
+  "$work/browser/swarm-browser-desktop.json" "$work/browser/Swarm-Browser.deb" "$work/signing-key.pem")
+echo "Swarm Browser $browser is signed by us"
+
+echo "== The system"
+components="main restricted universe multiverse"
+keyring=/usr/share/keyrings/ubuntu-archive-keyring.gpg
+# Firmware that only servers, switches and phones use is left out: it is a quarter of the image.
+mmdebstrap --mode=root --variant=minbase --format=directory --architectures=amd64 \
+  --include="$(sed 's/#.*//' "$here/packages.txt" | xargs | tr ' ' ',')" \
+  --aptopt='APT::Install-Recommends "false"' \
+  --dpkgopt='force-unsafe-io' \
+  --dpkgopt='path-exclude=/usr/share/man/*' \
+  --dpkgopt='path-exclude=/usr/share/doc/*' \
+  --dpkgopt='path-include=/usr/share/doc/*/copyright' \
+  --dpkgopt='path-exclude=*/lib/firmware/netronome/*' \
+  --dpkgopt='path-exclude=*/lib/firmware/mellanox/*' \
+  --dpkgopt='path-exclude=*/lib/firmware/mrvl/prestera/*' \
+  --dpkgopt='path-exclude=*/lib/firmware/liquidio/*' \
+  --dpkgopt='path-exclude=*/lib/firmware/qcom/*' \
+  --dpkgopt='path-exclude=*/lib/firmware/qed/*' \
+  --customize-hook="copy-in $work/browser/Swarm-Browser.deb /var/tmp" \
+  --customize-hook='chroot "$1" apt-get install -y /var/tmp/Swarm-Browser.deb' \
+  --customize-hook='rm "$1/var/tmp/Swarm-Browser.deb"' \
+  "$release" "$root" \
+  "deb [signed-by=$keyring] http://archive.ubuntu.com/ubuntu $release $components" \
+  "deb [signed-by=$keyring] http://archive.ubuntu.com/ubuntu $release-updates $components" \
+  "deb [signed-by=$keyring] http://security.ubuntu.com/ubuntu $release-security $components"
+
+echo "== SwarmOS on top"
+# Quick and careless writing was for the build only: a stick may be pulled out at any time.
+sed -i /force-unsafe-io/d "$root/etc/dpkg/dpkg.cfg.d/99mmdebstrap"
+cp -r --no-preserve=ownership "$here/files/." "$root/"
+chmod 600 "$root/etc/netplan/01-network-manager.yaml"
+install -D -m 644 "$work/signing-key.pem" "$root/usr/share/swarmos/signing-key.pem"
+# The package leaves this out when it is installed where AppArmor isn't running, as here. Without it
+# Ubuntu's kernel refuses Chromium's sandbox, and the browser then shows no members' sites.
+install -m 644 "$root/opt/Swarm Browser/resources/apparmor-profile" "$root/etc/apparmor.d/swarm-browser"
+# With the profile nothing needs this helper to run as root.
+chmod 755 "$root/opt/Swarm Browser/chrome-sandbox"
+mkdir -p "$root/var/crash" # casper looks for it
+version="$(date -u +%Y.%m.%d)"
+rm -f "$root/etc/os-release" "$root/etc/issue" "$root/etc/legal"
+cat > "$root/etc/os-release" <<EOF
+NAME="SwarmOS"
+PRETTY_NAME="SwarmOS $version"
+ID=swarmos
+ID_LIKE="ubuntu debian"
+VERSION_ID="$version"
+UBUNTU_CODENAME=$release
+HOME_URL="https://swarm-space.lovable.app"
+EOF
+echo "SwarmOS $version" > "$root/etc/issue"
+echo swarmos > "$root/etc/hostname"
+# "LOCAL" keeps the system from writing to the computer's own clock, which may belong to Windows.
+printf '0.0 0 0\n0\nLOCAL\n' > "$root/etc/adjtime"
+# Browser windows fill the screen, in a dark frame.
+sed -i 's#</applications>#  <application class="Swarm*" type="normal"><maximized>yes</maximized></application>\n  <application class="swarm*" type="normal"><maximized>yes</maximized></application>\n</applications>#' "$root/etc/xdg/openbox/rc.xml"
+sed -i 's#<name>Clearlooks</name>#<name>Onyx</name>#' "$root/etc/xdg/openbox/rc.xml"
+grep -q 'class="swarm\*"' "$root/etc/xdg/openbox/rc.xml"
+
+# No administrator and no password: nothing the browser runs as can change the system.
+# netdev may join networks.
+chroot "$root" useradd --create-home --shell /bin/bash --comment SwarmOS --groups audio,video,netdev swarm
+chroot "$root" passwd --lock root > /dev/null
+# Casper's own steps would give the user every right, and use swap space on the computer's disks. Only these stay.
+find "$root/usr/share/initramfs-tools/scripts/casper-bottom" -type f \
+  ! -name 05mountpoints ! -name 12fstab ! -name 18hostname ! -name 25disable_cdrom.mount ! -name 99casperboot -delete
+# casper.service asks to take the disc out and press Enter before it switches off.
+chroot "$root" systemctl mask casper.service casper-md5check.service NetworkManager-wait-online.service systemd-networkd-wait-online.service
+chroot "$root" systemctl enable NetworkManager systemd-resolved systemd-timesyncd apparmor
+chroot "$root" env CASPER_GENERATE_UUID=1 update-initramfs -u -k all
+rm -f "$root/etc/machine-id" "$root/var/lib/dbus/machine-id"
+: > "$root/etc/machine-id"
+ln -sf ../run/systemd/resolve/stub-resolv.conf "$root/etc/resolv.conf"
+rm -rf "$root"/var/lib/apt/lists/* "$root"/var/cache/apt/*.bin "$root"/var/log/*.log "$root"/tmp/*
+chroot "$root" dpkg-query -W -f '${Package} ${Version}\n' > "$out/SwarmOS.packages.txt"
+
+echo "== The image"
+mv "$root"/boot/vmlinuz-* "$iso/casper/vmlinuz"
+mv "$root"/boot/initrd.img-* "$iso/casper/initrd"
+chmod 644 "$iso"/casper/*
+unmkinitramfs "$iso/casper/initrd" "$work/initrd"
+cp "$(find "$work/initrd" -path '*/conf/uuid.conf' | head -1)" "$iso/.disk/casper-uuid-generic"
+echo "SwarmOS $version amd64, Swarm Browser $browser" > "$iso/.disk/info"
+mksquashfs "$root" "$iso/casper/filesystem.squashfs" -comp zstd -Xcompression-level "${SQUASH_LEVEL:-19}" -b 1M -noappend -no-progress -quiet
+
+cat > "$iso/boot/grub/grub.cfg" <<'EOF'
+set timeout=3
+set default=0
+if loadfont unicode; then
+  set gfxmode=auto
+  terminal_output gfxterm
+fi
+menuentry "SwarmOS" {
+  set gfxpayload=keep
+  linux /casper/vmlinuz persistent quiet loglevel=3 console=tty0 ---
+  initrd /casper/initrd
+}
+menuentry "SwarmOS (safe graphics)" {
+  set gfxpayload=keep
+  linux /casper/vmlinuz persistent nomodeset console=tty0 ---
+  initrd /casper/initrd
+}
+menuentry "SwarmOS (leave nothing behind)" {
+  set gfxpayload=keep
+  linux /casper/vmlinuz nopersistent quiet loglevel=3 console=tty0 ---
+  initrd /casper/initrd
+}
+EOF
+cp -r /usr/lib/grub/x86_64-efi /usr/lib/grub/i386-pc "$iso/boot/grub/"
+mkdir "$iso/boot/grub/fonts"
+cp /usr/share/grub/unicode.pf2 "$iso/boot/grub/fonts/"
+# UEFI: Ubuntu's signed files, so that Secure Boot can stay on.
+cp /usr/lib/shim/shimx64.efi.signed.latest "$iso/EFI/boot/bootx64.efi"
+cp /usr/lib/shim/mmx64.efi "$iso/EFI/boot/mmx64.efi"
+cp /usr/lib/grub/x86_64-efi-signed/gcdx64.efi.signed "$iso/EFI/boot/grubx64.efi"
+truncate -s 8M "$work/efi.img"
+mkfs.vfat -n SWARMOS-EFI "$work/efi.img" > /dev/null
+mcopy -s -i "$work/efi.img" "$iso/EFI" ::
+# BIOS.
+grub-mkimage -O i386-pc-eltorito -p /boot/grub -o "$iso/boot/grub/i386-pc/eltorito.img" biosdisk iso9660
+xorriso -as mkisofs -quiet -r -J -joliet-long -iso-level 3 -V SwarmOS -o "$work/SwarmOS.iso" \
+  --grub2-mbr /usr/lib/grub/i386-pc/boot_hybrid.img --protective-msdos-label -partition_cyl_align off \
+  -partition_offset 16 --mbr-force-bootable \
+  -append_partition 2 28732ac11ff8d211ba4b00a0c93ec93b "$work/efi.img" -appended_part_as_gpt \
+  -iso_mbr_part_type a2a0d0ebe5b9334487c068b6b72699c7 \
+  -b boot/grub/i386-pc/eltorito.img -c boot.catalog -no-emul-boot -boot-load-size 4 -boot-info-table --grub2-boot-info \
+  -eltorito-alt-boot -e '--interval:appended_partition_2:::' -no-emul-boot \
+  "$iso"
+mv "$work/SwarmOS.iso" "$out/SwarmOS.iso"
+(cd "$out" && sha256sum SwarmOS.iso > SwarmOS.iso.sha256)
+ls -l "$out"

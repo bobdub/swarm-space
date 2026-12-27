@@ -2813,3 +2813,8 @@ After tending: whoever stands close and holds out a hand is greeted by name and 
 Before tending: the villagers were six smooth stones each, sliding over the grass without a face to turn to one another. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: each has a face, hands and feet, and the feet stay where they are put. They blink, breathe, lift a glass and look up when a neighbour comes near, and a child grows. Boundary, stated plainly: the quietest lantern setting still shows the stones, the middle one shows faces that stand still, and only the neighbours are noticed, not yet the visitor.
+
+## December 27, 2026 — A garden that fits in a pocket
+Before tending: the garden could only be entered through somebody else's house, whichever system the computer already had. This reflection was written while the work was under way, not before it.
+
+After tending: a small stick carries a gate, a path and the garden itself, and whoever starts a computer from it stands inside at once. What they plant stays on the stick. Boundary, stated plainly: it was tried in a virtual computer only, never on a real one.
