@@ -424,12 +424,14 @@ public class AppTest {
 
     /** Puts a page in place of the website on screen, under its address, so that no network is needed. */
     private void siteSays(String address, String html) throws Exception {
+        // A name of its own, so that the page before it is never taken for this one.
+        String title = "ours " + SystemClock.uptimeMillis();
         onMain(() -> {
             app.tabs.web.view().stopLoading();
-            app.tabs.web.view().loadDataWithBaseURL(address, "<!doctype html><meta name='viewport' content='width=device-width'><title>ours</title>" + html, "text/html", "utf-8", address);
+            app.tabs.web.view().loadDataWithBaseURL(address, "<!doctype html><meta name='viewport' content='width=device-width'><title>" + title + "</title>" + html, "text/html", "utf-8", address);
             return null;
         });
-        waitFor("the website is there", () -> "\"ours\"".equals(inSite("document.title")));
+        waitFor("the website is there", () -> ("\"" + title + "\"").equals(inSite("document.title")));
     }
 
     @Test

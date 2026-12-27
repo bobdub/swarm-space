@@ -75,6 +75,8 @@ export function drawnOffset(x: number, z: number, yaw: number): { dx: number; dz
 export const VEG_BED = { inner: 3.55, outer: 4.3, from: Math.PI * 0.56, to: Math.PI * 1.44 } as const;
 /** Flower bed on each side of the doorway (mirrored on the other side). */
 export const FLOWER_BED = { inner: 2.95, outer: 3.5, from: 0.46, to: 1.2 } as const;
+/** The harvest crate: against the wall under the eaves, in the gap between flowers and vegetables. */
+export const HARVEST_CRATE = { r: 3.2, angle: 1.48, width: 1, depth: 0.5, height: 0.4 } as const;
 /** Where the owner tends the vegetables: on the strip between wall and bed. */
 export const GARDEN_STAND = { r: 3.2, angle: Math.PI * 0.68 } as const;
 /** The open end of that strip, where the owner steps in and out. */

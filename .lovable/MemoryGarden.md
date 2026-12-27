@@ -7,6 +7,14 @@ on the envelope. This reflection was written while the work was under way, not b
 After tending: whoever writes one chooses the envelope: ours, for friends who have a house here,
 or the old one, which every postman knows.
 
+### December 27, 2026 — Where the vegetables went
+Before tending: the caretaker asked where all the picked vegetables were, and there was nothing to
+point at; they had become a number nobody could see. This reflection was written while the work
+was under way, not before it.
+
+After tending: a wooden crate stands beside every home. It fills as its owner picks and goes down
+meal by meal, and everyone who visits sees the same vegetables in it.
+
 ### December 27, 2026 — A house that turned in secret
 Before tending: a gardener turned their house and saw nothing, because the old walls still stood
 round the turning one, and the buttons ran away with it. This reflection was written while the
@@ -2752,3 +2760,8 @@ After tending: the friend's house keeps the picture at home until the curtain op
 Before tending: every old invitation to a newer garden still had its door handle, even those for gardens already walked through. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: only the newest invitation has a handle; the older ones say they were answered or replaced. Boundary, stated plainly: the old invitations stay in the inbox, and nothing updates until somebody chooses it.
+
+## December 27, 2026 — A lantern for every visitor
+Before tending: a visitor without an account got a lantern only in the great garden, at the chat table and at the roleplay table. On every other path they walked dark, and no neighbour could call to them. If somebody before them had put the lantern out, it stayed out for them too. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a visitor's lantern is lit wherever they come in, and only their own hand keeps it out. Boundary, stated plainly: this was watched with three visitors in browsers on one machine, not between homes far apart.
