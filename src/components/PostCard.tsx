@@ -14,7 +14,7 @@ import { AuthorProofMark } from "@/components/AuthorProofMark";
 import { Button } from "@/components/ui/button";
 import { Post, User, PostMetrics, type MentionBinding } from "@/types";
 import { get } from "@/lib/store";
-import { decryptAndReassembleFile, importFileKey, Manifest } from "@/lib/fileEncryption";
+import { decryptAndReassembleFile, hasEveryPiece, importFileKey, Manifest } from "@/lib/fileEncryption";
 import { progressiveDecryptToBlob } from "@/lib/torrent/streamingDecryptor";
 import { ReactionPicker } from "@/components/ReactionPicker";
 import { CommentThread } from "@/components/CommentThread";
@@ -174,7 +174,10 @@ function PostCardBody({ post }: PostCardProps) {
   const [authorAvatarRef, setAuthorAvatarRef] = useState<string | undefined>(post.authorAvatarRef);
   const { toast } = useToast();
   const { user: currentUser } = useAuth();
-  const { broadcastPost, stats } = useP2PContext();
+  const { broadcastPost, ensureManifest, stats } = useP2PContext();
+  // The offline context hands out a new function on every render.
+  const ensureManifestRef = useRef(ensureManifest);
+  ensureManifestRef.current = ensureManifest;
   const isConnectedToMesh = (stats?.connectedPeers ?? 0) > 0;
   const [isEditing, setIsEditing] = useState(false);
   const [editedContent, setEditedContent] = useState(post.content);
@@ -192,6 +195,8 @@ function PostCardBody({ post }: PostCardProps) {
   const [mediaHints, setMediaHints] = useState<Array<{ mime: string; w?: number; h?: number }>>([]);
   // Cache of already-decrypted attachment URLs to avoid re-decrypting on every feed update
   const decryptedCache = useRef<Map<string, DecryptedAttachment>>(new Map());
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(typeof IntersectionObserver === "undefined");
   const [isUnlockModalOpen, setIsUnlockModalOpen] = useState(false);
   const [isExtracting, setIsExtracting] = useState(false);
   const isAuthor = currentUser?.id === post.author;
@@ -308,6 +313,11 @@ function PostCardBody({ post }: PostCardProps) {
         }
 
         try {
+          // The manifest arrives before the pieces: still on its way, not broken.
+          if (!(await hasEveryPiece(manifest))) {
+            if (!missingManifests.includes(fileId)) missingManifests.push(fileId);
+            continue;
+          }
           const fileKey = await importFileKey(manifest);
           // Use progressive decryptor for large files (>100 chunks ≈ >6.4MB)
           const blob = manifest.chunks.length > 100
@@ -394,6 +404,29 @@ function PostCardBody({ post }: PostCardProps) {
   useEffect(() => {
     void loadFiles();
   }, [loadFiles]);
+
+  useEffect(() => {
+    if (near || !cardRef.current) return;
+    const watch = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) setNear(true);
+    });
+    watch.observe(cardRef.current);
+    return () => watch.disconnect();
+  }, [near]);
+
+  // Files come over one at a time. Ask for the ones on screen, or a picture
+  // at the top of the feed waits behind everything else the peer has.
+  const missingFiles = pendingManifestIds.join("\n");
+  useEffect(() => {
+    if (!near || !missingFiles || !isConnectedToMesh || nsfwHidden || isWalledHidden) return;
+    let cancelled = false;
+    for (const fileId of missingFiles.split("\n")) {
+      void ensureManifestRef.current(fileId, { includeChunks: true })
+        .then((manifest) => { if (manifest && !cancelled) void loadFiles(); })
+        .catch(() => { /* the background sync goes on trying */ });
+    }
+    return () => { cancelled = true; };
+  }, [near, missingFiles, isConnectedToMesh, nsfwHidden, isWalledHidden, loadFiles]);
 
   useEffect(() => {
     if (pendingManifestIds.length === 0) {
@@ -1047,7 +1080,7 @@ function PostCardBody({ post }: PostCardProps) {
   }, [post.authorName, post.content, post.id, toast]);
 
   return (
-    <div id={`post-${post.id}`} className="group relative overflow-hidden rounded-[26px]">
+    <div ref={cardRef} id={`post-${post.id}`} className="group relative overflow-hidden rounded-[26px]">
       <div className="absolute inset-0 rounded-[26px] bg-gradient-to-br from-[hsla(326,71%,62%,0.28)] via-transparent to-[hsla(174,59%,56%,0.28)] opacity-60 transition-opacity duration-300 group-hover:opacity-100" />
       <div className="absolute inset-0 rounded-[26px] bg-[hsla(326,71%,62%,0.18)] opacity-0 blur-3xl transition-opacity duration-300 group-hover:opacity-60" />
       <Card className="relative rounded-[26px] border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,8%,0.82)] p-6 text-foreground shadow-[0_30px_90px_hsla(244,70%,5%,0.65)] backdrop-blur-2xl transition-transform duration-300 group-hover:-translate-y-1">

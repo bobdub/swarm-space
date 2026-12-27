@@ -19,7 +19,6 @@ import { isGuestUser } from "@/lib/preview/guestAccess";
 import { BlogPostCard } from "@/components/BlogPostCard";
 import { classifyPost } from "@/lib/blogging/awareness";
 import { getAll } from "@/lib/store";
-import { getPostsNewerThan } from "@/lib/posts";
 import { useAuth } from "@/hooks/useAuth";
 import { useP2PContext } from "@/contexts/P2PContext";
 import { getBlockedUserIds } from "@/lib/connections";
@@ -52,6 +51,9 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from "@/components/ui/pagination";
+
+/** How long Explore gathers changes from peers before it reads them, once. */
+const RELOAD_GATHER_MS = 1500;
 
 const Explore = () => {
   const { user } = useAuth();
@@ -87,10 +89,10 @@ const Explore = () => {
   }, [filters]);
 
   const loadProjects = useCallback(
-    async (state: ExploreFilters) => {
+    async (state: ExploreFilters, background = false) => {
       const requestId = activeRequestRef.current + 1;
       activeRequestRef.current = requestId;
-      setIsLoading(true);
+      if (!background) setIsLoading(true);
       setErrorMessage(null);
       try {
         // Include the viewer's own private projects (and ones they were
@@ -128,7 +130,6 @@ const Explore = () => {
   );
 
   const postsLoadingRef = useRef(false);
-  const newestLoadedAtRef = useRef<string | null>(null);
   const knownIdsRef = useRef<Set<string>>(new Set());
 
   const applyPostFilters = useCallback(
@@ -180,9 +181,8 @@ const Explore = () => {
       const filtered = await applyPostFilters(allPosts, blockedIds, hiddenIds);
       const sorted = [...filtered].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
-      // Refresh incremental-merge cursors so subsequent P2P deltas only add new rows.
+      // Remember what is shown so subsequent P2P deltas only add new rows.
       knownIdsRef.current = new Set(sorted.map((p) => p.id));
-      newestLoadedAtRef.current = sorted.length > 0 ? sorted[0].createdAt : null;
 
       // Stable merge: only update state if posts actually changed
       setRecentPosts((prev) => {
@@ -213,14 +213,14 @@ const Explore = () => {
     }
   }, [user, applyPostFilters]);
 
-  // Incremental merge — only pull rows newer than what we've already rendered
-  // and prepend them so existing PostCard/BlogPostCard instances keep their
-  // DOM identity. No metrics refetch for IDs already hydrated.
+  // Incremental merge — add the rows we haven't rendered yet, each in its
+  // place by date (a peer's posts come in no particular order), so existing
+  // PostCard/BlogPostCard instances keep their DOM identity. No metrics
+  // refetch for IDs already hydrated.
   const mergeIncomingPosts = useCallback(async () => {
     if (postsLoadingRef.current) return;
     try {
-      const fresh = await getPostsNewerThan(newestLoadedAtRef.current);
-      const unseen = fresh.filter((p) => !knownIdsRef.current.has(p.id));
+      const unseen = (await getAll<Post>("posts")).filter((p) => !knownIdsRef.current.has(p.id));
       if (unseen.length === 0) return;
 
       let blockedIds: string[] = [];
@@ -239,9 +239,10 @@ const Explore = () => {
       );
 
       for (const p of sortedNew) knownIdsRef.current.add(p.id);
-      newestLoadedAtRef.current = sortedNew[0].createdAt;
 
-      setRecentPosts((prev) => [...sortedNew, ...prev]);
+      setRecentPosts((prev) => [...prev, ...sortedNew].sort(
+        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      ));
 
       // Only hydrate metrics for IDs we haven't seen yet.
       try {
@@ -296,24 +297,35 @@ const Explore = () => {
     void loadRecentPosts();
   }, [filters.query, loadRecentPosts]);
 
+  // Read through a ref: these change with every batch of posts, which must not
+  // drop a reload that is already waiting.
+  const reloadRef = useRef<() => void>(() => {});
+  reloadRef.current = () => {
+    void loadProjects(filtersRef.current, true);
+    void mergeIncomingPosts();
+  };
+  const meshLive = p2pEnabled && p2pStats.connectedPeers > 0;
+
   useEffect(() => {
     if (typeof window === "undefined") {
       return;
     }
 
-    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+    let reloadTimer: ReturnType<typeof setTimeout> | null = null;
 
     const reload = () => {
       // Only react when the mesh is actually delivering new content. When
       // offline, local writes update state directly via composer flows —
       // there's no reason to re-scan IndexedDB.
-      if (!p2pEnabled || p2pStats.connectedPeers <= 0) return;
-      // Debounce rapid-fire events (e.g. comment/react triggers store write → event)
-      if (debounceTimer) clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(() => {
-        void loadProjects(filtersRef.current);
-        void mergeIncomingPosts();
-      }, 3000);
+      if (!meshLive) return;
+      // One reload for a burst of events. A joining peer sends them for as long
+      // as its files arrive, so a new event must never put the reload off.
+      reloadTimer ??= setTimeout(() => {
+        reloadTimer = null;
+        // The first read is still under way and may have missed these.
+        if (postsLoadingRef.current) reload();
+        else reloadRef.current();
+      }, RELOAD_GATHER_MS);
     };
 
     // The My Content Only switch changes which posts belong here at all, so
@@ -323,13 +335,15 @@ const Explore = () => {
     window.addEventListener("p2p-projects-updated", reload);
     window.addEventListener("p2p-posts-updated", reload);
     window.addEventListener("network-content-toggle", reloadForContentToggle);
+    // A peer's posts can land before this page hears that the peer is there.
+    reload();
     return () => {
-      if (debounceTimer) clearTimeout(debounceTimer);
+      if (reloadTimer) clearTimeout(reloadTimer);
       window.removeEventListener("network-content-toggle", reloadForContentToggle);
       window.removeEventListener("p2p-projects-updated", reload);
       window.removeEventListener("p2p-posts-updated", reload);
     };
-  }, [loadProjects, loadRecentPosts, mergeIncomingPosts, p2pEnabled, p2pStats.connectedPeers]);
+  }, [loadRecentPosts, meshLive]);
 
   const handleQueryChange = useCallback(
     (value: string) => {

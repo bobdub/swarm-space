@@ -437,6 +437,17 @@ const ASSET_REQUEST_TIMEOUT_MS = 10_000;
 const ASSET_RETRY_INTERVAL_MS = 2_500;
 const ASSET_RETRY_MAX_ATTEMPTS = 24;
 const ASSET_PULL_MAX_CONSECUTIVE_MISSES = 2;
+/** Pieces a file someone is waiting on takes before the next such file has its turn. */
+const ASSET_PULL_TURN_PIECES = 4;
+/**
+ * Unpacking, reading and storing a piece holds the page about three times as
+ * long as parsing it does, whatever the device. Resting in proportion keeps a
+ * slow computer usable: nobody waits on a background file, so it rests longest.
+ */
+const PIECE_WORK_PER_PARSE = 3;
+const PIECE_REST_BACKGROUND = 6;
+const PIECE_REST_WANTED = 2;
+const PIECE_REST_MAX_MS = 3_000;
 /** A peer that couldn't serve a file is asked for it again after this long. */
 const ASSET_REASK_MS = 5 * 60_000;
 /** Look for unfinished files at least this often; a new peer is noticed sooner. */
@@ -4769,9 +4780,11 @@ export class StandaloneSwarmMesh {
 
   private handleMessage(from: string, raw: unknown): void {
     try {
+      const parsedFrom = performance.now();
       const data = typeof raw === 'string' ? JSON.parse(raw) : raw;
       if (!data || typeof data !== 'object') return;
       const msg = data as { type?: string; [key: string]: unknown };
+      if (msg.type === 'chunk-response') this.pieceParseMs = performance.now() - parsedFrom;
 
       // Feed every peer message into the shared neural engine. The module is
       // resolved once and then called synchronously — this runs for every
@@ -7407,6 +7420,24 @@ export class StandaloneSwarmMesh {
     }
   }
 
+  /** The pieces not here yet. Looks up keys only: a piece is over a megabyte. */
+  private async missingChunks(chunkRefs: string[]): Promise<string[]> {
+    if (chunkRefs.length === 0) return [];
+    const db = await this.openDB();
+    try {
+      if (!db.objectStoreNames.contains('chunks')) return chunkRefs;
+      const store = db.transaction('chunks', 'readonly').objectStore('chunks');
+      const here = await Promise.all(chunkRefs.map((ref) => new Promise<boolean>((resolve) => {
+        const req = store.getKey(ref);
+        req.onsuccess = () => resolve(req.result !== undefined);
+        req.onerror = () => resolve(false);
+      })));
+      return chunkRefs.filter((_, i) => !here[i]);
+    } finally {
+      db.close();
+    }
+  }
+
   private async saveChunkToDB(chunk: StoredChunkLike): Promise<boolean> {
     const chunkRef = typeof chunk.ref === 'string' ? chunk.ref : null;
     if (!chunkRef) {
@@ -7419,11 +7450,11 @@ export class StandaloneSwarmMesh {
         return false;
       }
 
-      const existing = await new Promise<StoredChunkLike | null>((resolve) => {
+      const existing = await new Promise<boolean>((resolve) => {
         const tx = db.transaction('chunks', 'readonly');
-        const req = tx.objectStore('chunks').get(chunkRef);
-        req.onsuccess = () => resolve((req.result as StoredChunkLike | null) ?? null);
-        req.onerror = () => resolve(null);
+        const req = tx.objectStore('chunks').getKey(chunkRef);
+        req.onsuccess = () => resolve(req.result !== undefined);
+        req.onerror = () => resolve(false);
       });
 
       if (existing) {
@@ -7491,16 +7522,25 @@ export class StandaloneSwarmMesh {
   // Post media (manifest + chunks) is pulled one file at a time, FIFO,
   // across every caller: post sync from each peer, retries, seeding
   // announces and on-demand loads. A second ask for a file already queued
-  // or in flight shares the same pull instead of starting another. A file
-  // someone is looking at (`{ next: true }`) goes next in line, never
-  // interrupting the pull already in progress.
+  // or in flight shares the same pull instead of starting another. Files
+  // someone is looking at (`{ next: true }`) go ahead of all others, in the
+  // order they were asked for. A pull steps aside for them between two
+  // pieces and carries on later from the pieces it has.
   private assetPulls = new Map<string, Promise<{ changed: boolean; complete: boolean }>>();
   private assetPullQueue: Array<{
     manifestId: string;
     sourcePeerId?: string;
+    /** Someone is looking at it. */
+    wanted: boolean;
+    /** Pieces arrived in an earlier turn. */
+    changed: boolean;
     resolve: (r: { changed: boolean; complete: boolean }) => void;
   }> = [];
   private activeAssetPull: string | null = null;
+  /** The file being pulled is one someone is looking at. */
+  private activePullWanted = false;
+  /** How long the last piece took to parse, the measure of this device's speed. */
+  private pieceParseMs = 0;
 
   /** 'active' while a file's chunks are being pulled, 'queued' while it waits its turn. */
   getAssetPullState(fileId: string): 'active' | 'queued' | null {
@@ -7522,20 +7562,46 @@ export class StandaloneSwarmMesh {
     const existing = this.assetPulls.get(manifestId);
     if (existing) {
       if (opts.next) {
+        if (this.activeAssetPull === manifestId) this.activePullWanted = true;
         const idx = this.assetPullQueue.findIndex((e) => e.manifestId === manifestId);
-        if (idx > 0) this.assetPullQueue.unshift(...this.assetPullQueue.splice(idx, 1));
+        if (idx >= 0 && !this.assetPullQueue[idx].wanted) {
+          const [entry] = this.assetPullQueue.splice(idx, 1);
+          this.queueAssetPull({ ...entry, wanted: true });
+        }
       }
       return existing;
     }
 
     const run = new Promise<{ changed: boolean; complete: boolean }>((resolve) => {
-      const entry = { manifestId, sourcePeerId, resolve };
-      if (opts.next) this.assetPullQueue.unshift(entry);
-      else this.assetPullQueue.push(entry);
+      this.queueAssetPull({ manifestId, sourcePeerId, wanted: opts.next === true, changed: false, resolve });
     });
     this.assetPulls.set(manifestId, run);
     void this.pumpAssetPulls();
     return run;
+  }
+
+  /**
+   * Files someone is looking at line up ahead of the rest. One that stepped
+   * aside keeps its place: `resumed` puts a background file first among those.
+   */
+  private queueAssetPull(entry: StandaloneSwarmMesh['assetPullQueue'][number], resumed = false): void {
+    const at = entry.wanted || resumed ? this.assetPullQueue.findIndex((e) => !e.wanted) : -1;
+    if (at < 0) this.assetPullQueue.push(entry);
+    else this.assetPullQueue.splice(at, 0, entry);
+  }
+
+  /** Whether the active pull should let a file someone is looking at go first. */
+  private shouldStepAside(piecesThisTurn: number): boolean {
+    if (!this.assetPullQueue[0]?.wanted) return false;
+    return !this.activePullWanted || piecesThisTurn >= ASSET_PULL_TURN_PIECES;
+  }
+
+  /** Give the page time back after a piece. Nobody is watching a hidden tab, and its timers crawl. */
+  private async restAfterPiece(): Promise<void> {
+    if (typeof document === 'undefined' || document.hidden) return;
+    const share = this.activePullWanted ? PIECE_REST_WANTED : PIECE_REST_BACKGROUND;
+    const rest = Math.min(PIECE_REST_MAX_MS, this.pieceParseMs * PIECE_WORK_PER_PARSE * share);
+    if (rest >= 1) await this.sleep(rest);
   }
 
   private async pumpAssetPulls(): Promise<void> {
@@ -7543,25 +7609,32 @@ export class StandaloneSwarmMesh {
     const entry = this.assetPullQueue.shift();
     if (!entry) return;
     this.activeAssetPull = entry.manifestId;
+    this.activePullWanted = entry.wanted;
     let result = { changed: false, complete: false };
     const askedPeers = [...this.connections.keys()];
     try {
-      result = await this.pullManifestAndChunks(entry.manifestId, entry.sourcePeerId);
+      const turn = await this.pullManifestAndChunks(entry.manifestId, entry.sourcePeerId);
+      result = { changed: turn.changed || entry.changed, complete: turn.complete };
+      if (turn.steppedAside) {
+        this.queueAssetPull({ ...entry, wanted: this.activePullWanted, changed: result.changed }, true);
+        this.activeAssetPull = null;
+        void this.pumpAssetPulls();
+        return;
+      }
       this.noteAssetAsked(entry.manifestId, askedPeers, result.complete);
     } catch (err) {
       console.warn(`[SwarmMesh] Media pull failed for ${entry.manifestId}:`, err);
-    } finally {
-      this.activeAssetPull = null;
-      this.assetPulls.delete(entry.manifestId);
-      entry.resolve(result);
-      void this.pumpAssetPulls();
     }
+    this.activeAssetPull = null;
+    this.assetPulls.delete(entry.manifestId);
+    entry.resolve(result);
+    void this.pumpAssetPulls();
   }
 
   private async pullManifestAndChunks(
     manifestId: string,
     sourcePeerId?: string
-  ): Promise<{ changed: boolean; complete: boolean }> {
+  ): Promise<{ changed: boolean; complete: boolean; steppedAside?: boolean }> {
     // Respect user file preferences
     if (this.isFileBlocked(manifestId)) {
       return { changed: false, complete: false };
@@ -7587,12 +7660,12 @@ export class StandaloneSwarmMesh {
       ? manifest.chunks.filter((ref): ref is string => typeof ref === 'string' && ref.length > 0)
       : [];
 
+    const missing = await this.missingChunks(chunkRefs);
     let consecutiveMisses = 0;
-    for (const chunkRef of chunkRefs) {
-      const existingChunk = await this.getChunkFromDB(chunkRef);
-      if (existingChunk) {
-        continue;
-      }
+    let asked = 0;
+    for (const chunkRef of missing) {
+      if (this.shouldStepAside(asked)) return { changed, complete: false, steppedAside: true };
+      asked++;
 
       const fetchedChunk = await this.requestChunkFromPeers(chunkRef, manifestId, sourcePeerId);
       if (!fetchedChunk) {
@@ -7615,6 +7688,7 @@ export class StandaloneSwarmMesh {
           void this.emitTransferProgress(manifestId);
         }
       }
+      await this.restAfterPiece();
     }
 
     return { changed, complete };
