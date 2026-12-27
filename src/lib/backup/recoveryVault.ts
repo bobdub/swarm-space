@@ -22,6 +22,7 @@
 import { arrayBufferToBase64, base64ToArrayBuffer, computeUserId } from "../crypto";
 import { canonicalJsonBytes } from "../utils/canonicalJson";
 import { resolveInviteLocation } from "../p2p/brainInvite";
+import { webLinkOf } from "../routing/appLink";
 
 export const VAULT_FORMAT = "swarm-recovery-vault";
 export const VAULT_PBKDF2_ITERATIONS = 250_000;
@@ -356,7 +357,7 @@ export function canonicalRecoverHref(pathname: string, hash: string, search: str
  * `/#/recover?…` wrapper, or a bare `?id=…` query. Null for anything else.
  */
 export function recoverySearchFromLink(text: string, origin: string): string | null {
-  const trimmed = text.trim();
+  const trimmed = webLinkOf(text);
   if (!trimmed) return null;
   let url: URL;
   try {
@@ -377,7 +378,7 @@ export function recoverySearchFromLink(text: string, origin: string): string | n
  * hash-routed or `?peer=` forms). Null for anything else.
  */
 export function peerIdFromInput(text: string, origin: string): string | null {
-  const trimmed = text.trim();
+  const trimmed = webLinkOf(text);
   if (!trimmed) return null;
   if (PEER_ID_PATTERN.test(trimmed)) return trimmed;
   let url: URL;

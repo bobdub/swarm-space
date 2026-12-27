@@ -8,6 +8,8 @@
  * separately, in a new tab.
  */
 
+import { webLinkOf } from './appLink';
+
 /** Hosts that serve this same app. The current origin always counts. */
 export const SWARM_APP_HOSTS: readonly string[] = [
   'swarm-space.lovable.app',
@@ -32,7 +34,8 @@ function resolveBase(origin: string | null): string {
 }
 
 /**
- * Returns the in-app path (`/posts/abc?x=1#y`) for a SWARM link, or `null`
+ * Returns the in-app path (`/posts/abc?x=1#y`) for a SWARM link, https or
+ * `swarm://home/…`, or `null`
  * when the URL is external, not http(s), or not a routable page.
  */
 export function resolveSwarmPath(
@@ -40,7 +43,7 @@ export function resolveSwarmPath(
   origin: string | null = currentOrigin(),
 ): string | null {
   if (!href) return null;
-  const raw = href.trim();
+  const raw = webLinkOf(href);
   if (!raw) return null;
   // Same-page anchors are left to the browser.
   if (raw.startsWith('#')) return null;

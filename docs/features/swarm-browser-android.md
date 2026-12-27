@@ -30,6 +30,8 @@ An app for Android 9 and later, in `mobile/`, built with
   Capacitor's own). Embedded pages never get them.
 - Saves files the page makes, such as backups, where the member chooses
   (`assets/swarm/page.js` and `SwarmFiles.java`), because a web view can't.
+- Opens `swarm://` links from other apps, and offers them beside `https` on invite buttons
+  ([invite links](swarm-browser.md#invite-links)).
 - Opens SWARM links shared to it, moving through the app's router so that calls go on.
   Links for other apps (mail, phone, `app.link`) open there.
 - Opens ordinary websites in tabs of their own, see below.

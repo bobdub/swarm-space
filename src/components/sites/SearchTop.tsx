@@ -4,6 +4,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { resolveSwarmPath } from '@/lib/routing/swarmLinks';
+import { isAppLink } from '@/lib/routing/appLink';
 import { typedWebAddress, webSearchLink } from '@/lib/webAddress';
 
 const QUERY_MAX = 200;
@@ -30,7 +31,7 @@ export function SearchTop({ query, onSearch }: SearchTopProps) {
 
   const web = typedWebAddress(typed);
   // A link to SWARM stays in the app, where a fresh load would end calls and drop peers.
-  const inApp = web && resolveSwarmPath(web.href);
+  const inApp = isAppLink(typed) ? resolveSwarmPath(typed) : web && resolveSwarmPath(web.href);
   const words = typed.trim();
 
   const onSubmit = (event: FormEvent) => {

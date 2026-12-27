@@ -29,6 +29,7 @@ import {
   type UserCell,
 } from '@/lib/p2p/userCell';
 import { getSwarmMeshStandalone } from '@/lib/p2p/swarmMesh.standalone';
+import { InviteLinkMenu } from '@/components/routing/InviteLinkChoice';
 import { canNativeShare, copyCellInvite, myCellInviteUrl, shareCellInvite } from '@/lib/p2p/cellShare';
 
 /** The cell the switcher targets: the active one, else the most recently entered. */
@@ -153,15 +154,16 @@ export function CellNetworkSwitcher({ className }: { className?: string }) {
           <code className="min-w-0 flex-1 truncate font-mono text-[0.65rem] text-muted-foreground" title={selected.cellId}>
             {selected.cellId}
           </code>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-7 gap-1 px-2 text-[0.65rem]"
-            onClick={() => void copyCellInvite(myCellInviteUrl(selected.cellId))}
-          >
-            <Link2 className="h-3 w-3" /> Copy invite link
-          </Button>
+          <InviteLinkMenu url={myCellInviteUrl(selected.cellId)} onPick={(link) => void copyCellInvite(link)}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1 px-2 text-[0.65rem]"
+            >
+              <Link2 className="h-3 w-3" /> Copy invite link
+            </Button>
+          </InviteLinkMenu>
           {canNativeShare() && (
             <Button
               type="button"

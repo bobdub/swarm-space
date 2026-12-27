@@ -29,6 +29,8 @@ import { loadConnectionState } from "@/lib/p2p/connectionState";
 import { peerConnectUrl } from "@/lib/p2p/brainInvite";
 import { MANUAL_MAX_ATTEMPTS, cancelManualConnect, getManualConnects, isManualConnectActive, manualConnectTarget, requestManualConnect, subscribeManualConnects } from "@/lib/p2p/manualConnect";
 import { publicOrigin } from "@/lib/routing/publicOrigin";
+import { appLinkOf, inSwarmBrowser } from "@/lib/routing/appLink";
+import { InviteLinkToggle } from "@/components/routing/InviteLinkChoice";
 
 function formatBandwidth(bytesUploaded: number, bytesDownloaded: number, uptimeMs: number): string {
   if (!Number.isFinite(uptimeMs) || uptimeMs <= 0) {
@@ -99,6 +101,7 @@ export function P2PStatusIndicator({ showPeers = false }: { showPeers?: boolean 
   } = useP2PContext();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [appLink, setAppLink] = useState(true);
   const [remotePeerId, setRemotePeerId] = useState("");
   const [pendingPeers, setPendingPeers] = useState<Record<string, "connect" | "disconnect">>({});
   const manualConnects = useSyncExternalStore(subscribeManualConnects, getManualConnects);
@@ -449,7 +452,8 @@ export function P2PStatusIndicator({ showPeers = false }: { showPeers?: boolean 
   };
 
   // Opening this link only dials our node — it does not open the Brain or a profile.
-  const connectLink = peerId ? peerConnectUrl(publicOrigin(), peerId) : "";
+  const webConnectLink = peerId ? peerConnectUrl(publicOrigin(), peerId) : "";
+  const connectLink = webConnectLink && appLink && inSwarmBrowser() ? appLinkOf(webConnectLink) : webConnectLink;
   const canNativeShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
 
   const handleCopyConnectLink = () => {
@@ -462,7 +466,7 @@ export function P2PStatusIndicator({ showPeers = false }: { showPeers?: boolean 
 
   const handleShareConnectLink = () => {
     if (!connectLink || !canNativeShare) return;
-    navigator.share({ title: "Connect to my node", url: connectLink }).catch(() => { /* dismissed */ });
+    navigator.share({ title: "Connect to my node", ...(connectLink === webConnectLink ? { url: connectLink } : { text: connectLink }) }).catch(() => { /* dismissed */ });
   };
 
   const isSwarmMeshMode = flags.swarmMeshMode;
@@ -550,6 +554,7 @@ export function P2PStatusIndicator({ showPeers = false }: { showPeers?: boolean 
                   <Link2 className="h-3.5 w-3.5" />
                   Share connect link
                 </p>
+                <InviteLinkToggle app={appLink} onChange={setAppLink} />
                 <div className="flex items-center gap-2">
                   <Input
                     readOnly

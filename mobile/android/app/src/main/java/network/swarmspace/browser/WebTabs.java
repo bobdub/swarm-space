@@ -228,7 +228,7 @@ final class WebTabs {
             Uri url = request.getUrl();
             String kind = url.getScheme();
             if (!request.isForMainFrame()) return !("https".equals(kind) || "http".equals(kind) || "about".equals(kind));
-            String path = Address.pathOf(url);
+            String path = Address.linkPath(url);
             boolean here = path == null && Address.opensHere(url);
             if (here && "https".equals(kind)) return false;
             if (here) {

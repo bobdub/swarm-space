@@ -19,6 +19,19 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
 - Typed pages go to the running app's router (a `swarm:open` event), not a fresh load,
   so peers and meetings stay connected (`browserWindow.cjs`).
 
+## Invite links
+
+- In the apps every invite button offers two links to the same page: `swarm://home/connect#peer-…` for people with
+  Swarm Browser, and the `https` one for everybody else (`src/components/routing/InviteLinkChoice.tsx`,
+  `src/lib/routing/appLink.ts`). The website can't tell whether the app is installed, so there it is always `https`.
+  Recovery, HotBox and account merge links stay `https`, since they often go to a device without the app.
+- The system hands a clicked `swarm://` link to the app (`src/links.cjs`), which opens it in a new tab of the window
+  that is open, or after the saved tabs when it starts. The app registers itself on Windows, the `.deb` and
+  Android by their package. An AppImage is not registered: paste the link in the address bar.
+- Only an address of SWARM is taken from such a link, by the address bar's rules. It opens a page and does nothing else.
+- Posts, chats, the new tab's box and the fields for a peer or Recovery Link understand `swarm://home/…` on the website too.
+  Mail and chat programs often leave `swarm://` as plain text that can't be clicked.
+
 ## Tabs, bookmarks, history and downloads
 
 - **Tabs** sit above the address bar, wherever it is. + and Ctrl/Cmd+T open `/new-tab` in one, Ctrl/Cmd+W closes it,
@@ -62,8 +75,8 @@ the newest saved one. Only the network clock asks a server for the time, GitHub'
 
 The app's address is `swarm.localhost` (`src/origin.cjs`). It is no domain: names ending in
 "localhost" mean "this device", so nobody can own one, and only the app answers it. Members
-see `swarm://home`. Links meant for other people always name the public site instead
-(`publicOrigin` in `src/lib/routing/publicOrigin.ts`). The browser keeps a member's account
+see `swarm://home`. Links meant for other people name the public site instead
+(`publicOrigin` in `src/lib/routing/publicOrigin.ts`), or `swarm://home` ([invite links](#invite-links)). The browser keeps a member's account
 under this address, so **changing it again strands every account** unless the data is moved
 first, with bobdub's approval.
 

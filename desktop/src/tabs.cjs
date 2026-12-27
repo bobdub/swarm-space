@@ -192,4 +192,4 @@ class Tabs {
   }
 }
 
-module.exports = { Tabs, PageHistory, PAGE_ENTRIES }
+module.exports = { Tabs, PageHistory, PAGE_ENTRIES, MAX_TABS }

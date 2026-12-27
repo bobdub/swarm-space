@@ -15,7 +15,7 @@ final class Address {
     /** Links to any of these are pages of the app (OFFICIAL_HOSTS in src/lib/blockchain/networkIdentity.ts). */
     private static final List<String> APP_HOSTS = List.of("swarm-space.lovable.app", "swarm.localhost");
 
-    private static final Pattern LINK = Pattern.compile("(?:https|swarm)://\\S+");
+    private static final Pattern LINK = Pattern.compile("(?:https|swarm)://\\S+", Pattern.CASE_INSENSITIVE);
 
     private static final Pattern HOME = Pattern.compile("home(?:/(.*))?", Pattern.CASE_INSENSITIVE);
     /** A member's site, `garden` or `garden~ab12`, or a page of it, `garden/about`. */
@@ -50,6 +50,14 @@ final class Address {
         String query = url.getEncodedQuery() == null ? "" : "?" + url.getEncodedQuery();
         String section = url.getEncodedFragment() == null ? "" : "#" + url.getEncodedFragment();
         return path + query + section;
+    }
+
+    /** The page of SWARM a link from another app leads to, https or swarm://, or null. The same as linkPath in desktop/src/links.cjs. */
+    static String linkPath(Uri url) {
+        if (url == null || !"swarm".equalsIgnoreCase(url.getScheme())) return pathOf(url);
+        String link = url.toString();
+        Target target = LINK.matcher(link).matches() ? read(link) : null;
+        return target == null ? null : target.path();
     }
 
     /** True for a website's address, as tabs, bookmarks and history hold it. Pages of the app are held as paths. */

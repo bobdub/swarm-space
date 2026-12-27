@@ -125,6 +125,8 @@ it('opens a typed web address outside, and a SWARM link here', async () => {
   outside.mockClear();
   searchFor('https://swarm-space.lovable.app/wallet');
   expect(screen.getByTestId('where')).toHaveTextContent('/wallet');
+  searchFor('swarm://home/connect#peer-friend');
+  expect(screen.getByTestId('where')).toHaveTextContent('/connect');
   expect(outside).not.toHaveBeenCalled();
   outside.mockRestore();
 });

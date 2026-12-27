@@ -6,13 +6,17 @@ import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useP2PContext } from '@/contexts/P2PContext';
 import { brainInviteUrl, getBrainInviteState, subscribeBrainInvite, retryBrainInvite } from '@/lib/p2p/brainInvite';
+import { InviteLinkToggle } from '@/components/routing/InviteLinkChoice';
+import { appLinkOf, inSwarmBrowser } from '@/lib/routing/appLink';
 import { publicOrigin } from '@/lib/routing/publicOrigin';
 
 export function BrainInviteControl() {
   const { getPeerId } = useP2PContext();
   const [open, setOpen] = useState(false);
+  const [app, setApp] = useState(true);
   const peerId = getPeerId();
-  const url = peerId ? brainInviteUrl(publicOrigin(), peerId) : '';
+  const webUrl = peerId ? brainInviteUrl(publicOrigin(), peerId) : '';
+  const url = webUrl && app && inSwarmBrowser() ? appLinkOf(webUrl) : webUrl;
   const copy = async () => {
     try { await navigator.clipboard.writeText(url); toast.success('Brain invite copied'); }
     catch { toast.error('Could not copy. Select the link to copy it.'); }
@@ -26,6 +30,7 @@ export function BrainInviteControl() {
       </PopoverTrigger>
       <PopoverContent align="start" className="w-72 max-w-[calc(100vw-2rem)] space-y-2">
         <p className="text-sm font-medium">Brain join link</p>
+        {url && <InviteLinkToggle app={app} onChange={setApp} />}
         {url ? <div className="flex min-w-0 gap-2">
           <Input aria-label="Brain invite URL" readOnly value={url} onFocus={event => event.target.select()} className="min-w-0 text-xs" />
           <Button type="button" variant="outline" size="icon" className="shrink-0" aria-label="Copy Brain invite" title="Copy Brain invite" onClick={() => void copy()}><Copy className="h-4 w-4" /></Button>

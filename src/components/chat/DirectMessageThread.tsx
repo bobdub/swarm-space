@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useChatDraft } from '@/lib/chat/chatDrafts';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { remarkAppLinks } from '@/lib/routing/remarkAppLinks';
 import { AlertCircle, Atom, Check, CheckCheck, Clock, Lock, Send, ShieldAlert, ShieldCheck, ShieldX } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -382,7 +383,7 @@ export function DirectMessageThread({
                 ) : (
                   <>
                     <div className="prose prose-sm prose-invert max-w-none break-words [&_p]:my-0">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]} components={MARKDOWN_COMPONENTS}>
+                      <ReactMarkdown remarkPlugins={[remarkGfm, remarkAppLinks]} components={MARKDOWN_COMPONENTS}>
                         {formatChatMarkdown(words)}
                       </ReactMarkdown>
                     </div>
