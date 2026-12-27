@@ -13,6 +13,8 @@ exec bash <<'LOOK'
   within() { local seconds=$1; shift; for _ in $(seq "$seconds"); do "$@" > /dev/null 2>&1 && return; sleep 1; done; return 1; }
   # boot.sh takes a picture of the screen when it reads this, which can take it a few seconds.
   picture() { say "picture $1"; sleep 8; }
+  # Whether a window has these words in its name.
+  shown() { for id in $(xprop -root _NET_CLIENT_LIST | grep -o '0x[0-9a-f]*'); do xprop -id "$id" _NET_WM_NAME; done | grep -q "$1"; }
   say "$(. /etc/os-release; echo "$PRETTY_NAME")"
   if grep -qw swarmos-install /proc/cmdline; then
     disk=$(lsblk -dnro NAME,SIZE | sed -n 's/ 9G$//p')
@@ -56,11 +58,14 @@ exec bash <<'LOOK'
   say "sleep: $(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanSuspend)"
   /usr/lib/swarmos/start-menu &
   check 'the menu opens' within 30 pgrep -x jgmenu
+  # It draws its icons the first time it is opened, and keeps them for later.
+  check 'the menu has its icons' within 120 sh -c 'ls "$HOME/.cache/jgmenu/icons" | grep -q .'
   picture menu
   pkill -x jgmenu
   # The bar goes where the settings put it, and the menu's button with it.
-  bar_from_top() { xwininfo -root -tree | sed -n 's/.*("tint2" "Tint2") *[0-9]*x[0-9]*+[0-9]*+\([0-9]*\) .*/\1/p' | head -1; }
-  bar_is() { case "$(bar_from_top)" in '') return 1 ;; 0) [ "$1" = top ] ;; *) [ "$1" = bottom ] ;; esac; }
+  # The bar keeps room free for itself at one edge of the screen: the third number is the room at the top, the fourth at the bottom.
+  bar_room() { xprop -name tint2 _NET_WM_STRUT_PARTIAL | sed -n 's/.*= *//p' | tr -d ' ' | cut -d, -f"$1"; }
+  bar_is() { local top bottom; top=$(bar_room 3) bottom=$(bar_room 4); case $1 in top) [ "${top:-0}" -gt 0 ] ;; bottom) [ "${bottom:-0}" -gt 0 ] ;; esac; }
   check 'the bar is at the bottom' within 30 bar_is bottom
   echo top > "$HOME/.config/swarmos-bar"
   pkill -x tint2
@@ -69,21 +74,30 @@ exec bash <<'LOOK'
   pkill -x tint2
   check 'and back to the bottom' within 60 bar_is bottom
   # What a person adds runs in a box of its own, which needs no administrator but does need the system to allow it.
-  check 'added programs can have a box of their own' bwrap --unshare-user --unshare-pid --ro-bind / / --proc /proc --dev /dev true
+  # Ubuntu allows it to the program that adds them, by its name in AppArmor, and to nobody else.
+  check 'added programs can have a box of their own' aa-exec -p flatpak -- bwrap --unshare-user --unshare-pid --ro-bind / / --proc /proc --dev /dev true
+  check 'and nothing else may make such a box' sh -c '! bwrap --unshare-user --unshare-pid --ro-bind / / --proc /proc --dev /dev true'
   check 'the Software Manager has programs to suggest' sh -c 'flatpak --version && grep -q "^org\.[a-z]" /usr/share/swarmos/software'
   check 'the Update Manager can read the list we signed' sh -c 'curl -fsSL --retry 3 -o /tmp/list.json https://github.com/bobdub/swarm-space/releases/download/swarm-browser/swarm-browser-desktop.json && /usr/lib/swarmos/verify-browser --list /tmp/list.json /usr/share/swarmos/signing-key.pem | grep -q "^[0-9]"'
   check 'and trusts no list that we did not sign' sh -c 'printf "%s" "{\"list\":\"{\\\"app\\\":\\\"desktop\\\",\\\"version\\\":\\\"9.9.9\\\",\\\"files\\\":{}}\",\"signature\":\"AAAA\"}" > /tmp/unsigned.json && jq -e .list /tmp/unsigned.json && ! /usr/lib/swarmos/verify-browser --list /tmp/unsigned.json /usr/share/swarmos/signing-key.pem'
   if [ ! -e "$HOME/kept" ]; then
     # Each of the programs to create with has to come up. Once is enough: they are the same files at every start.
+    # opens <program> <words in the name of its window>: a window that only says it is loading does not count.
     opens() {
       "$1" > /dev/null 2>&1 &
       local program=$! found=1
-      if within 240 sh -c "xprop -root _NET_CLIENT_LIST | grep -o '0x[0-9a-f]*' | while read -r id; do xprop -id \$id WM_CLASS; done | grep -qi '$1'"; then found=0; fi
-      [ $found -ne 0 ] || { [ "$1" != blender ] && [ "$1" != kdenlive ]; } || picture "$1"
+      if within 300 shown "$2"; then found=0; fi
+      [ $found -ne 0 ] || { [ "$1" != blender ] && [ "$1" != kdenlive ]; } || { sleep 30; picture "$1"; }
       kill $program
       return $found
     }
-    for program in blender kdenlive krita kolourpaint gimp inkscape audacity; do check "$program opens" opens $program; done
+    check 'blender opens' opens blender ' - Blender'
+    check 'kdenlive opens' opens kdenlive 'fps .* Kdenlive'
+    check 'krita opens' opens krita 'Krita'
+    check 'kolourpaint opens' opens kolourpaint 'KolourPaint'
+    check 'gimp opens' opens gimp 'GNU Image Manipulation'
+    check 'inkscape opens' opens inkscape 'Inkscape'
+    check 'audacity opens' opens audacity 'Audacity'
   fi
   if [ -e /etc/swarmos-test-flathub ]; then
     # Only when the test is asked to: it fetches half a gigabyte from Flathub, which is not ours to rely on.
