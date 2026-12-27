@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LINKS_ANNOUNCE_MS, NEIGHBOUR_LINK_BACKOFF_MS, StandaloneSwarmMesh, UNANSWERED_DIAL_TIMEOUT_MS } from '../swarmMesh.standalone';
+import { LINKS_ANNOUNCE_MS, NEIGHBOUR_LINK_BACKOFF_MS, ROOM_LINK_RESERVE, StandaloneSwarmMesh, UNANSWERED_DIAL_TIMEOUT_MS } from '../swarmMesh.standalone';
 
 vi.mock('../globalCell', () => ({ getGlobalCell: () => ({ sendInviteKnock: vi.fn(), pulsePresence: vi.fn() }) }));
 
@@ -106,5 +106,16 @@ describe('peers a neighbour is linked to and we are not', () => {
     expect(made[0].close).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(6_000);
     expect(h.isDialPending('peer-slow1')).toBe(false);
+  });
+
+  it('a full mesh still has a few links for people in the same room, and no more', () => {
+    const { mesh, h, dials } = setup();
+    while (h.connections.size < 20) h.connections.set(`peer-full${h.connections.size}`, { open: true, send: vi.fn() });
+    expect(mesh.registerPeerConnection('peer-far1')).toBe(false);
+    for (let i = 0; i < ROOM_LINK_RESERVE + 2; i++) mesh.punchRoomPeer(`peer-room${i}`);
+    expect(dials()).toHaveLength(ROOM_LINK_RESERVE);
+    h.toggles.autoConnect = false;
+    h.connections.clear();
+    expect(mesh.punchRoomPeer('peer-far1')).toBe(false);
   });
 });

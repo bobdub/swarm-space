@@ -19,6 +19,8 @@ type Harness = {
   handleIncomingInviteKnock(id: string): void;
   addToLibrary(id: string, source: string): void;
   clearPendingDial(id: string): void;
+  handleConnection(conn: unknown, source: string): void;
+  linksToAnnounce(t: number): string[] | undefined;
 };
 
 function setup() {
@@ -238,5 +240,27 @@ describe('introducing two friends that have no link with each other', () => {
     names(HUB, 'peer-self');
     names(HUB2, 'peer-self');
     expect(toHub()).toEqual([]);
+  });
+
+  it('starts afresh when one of them links to us again', () => {
+    const { h, hub, names, toHub } = friends();
+    names(HUB, 'peer-self');
+    names(HUB2, 'peer-self');
+    names(HUB2, 'peer-self');
+    expect(toHub()).toEqual([HUB2]);
+    expect(h.linksToAnnounce(Date.now())).toBeDefined();
+    expect(h.linksToAnnounce(Date.now())).toBeUndefined();
+    h.connections.delete(HUB2);
+    let opened = () => {};
+    const back = { peer: HUB2, open: true, send: vi.fn(), close: vi.fn(), on: (e: string, f: () => void) => { if (e === 'open') opened = f; } };
+    h.handleConnection(back, 'exchange');
+    opened();
+    // Our links are named in the very next heartbeat, and the old wait is gone.
+    expect(h.linksToAnnounce(Date.now())).toEqual([HUB, HUB2]);
+    names(HUB, 'peer-self');
+    expect(toHub()).toEqual([HUB2]);
+    names(HUB2, 'peer-self');
+    expect(toHub()).toEqual([HUB2, HUB2]);
+    expect(hub.open).toBe(true);
   });
 });
