@@ -29,9 +29,9 @@ import { subscribeDroppedTools, toolsOwnedByNpc } from '@/lib/world/droppedTools
 import { toolKindOf } from '@/lib/brain/npc/npcTools';
 import { colorFromId } from '@/lib/brain/npc/rig/bodyPlan';
 import { DRIVE_TOOL } from '@/lib/brain/npc/rig/villagerAct';
-import { useBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
-import { CRATE_LIFT, pubPhase, pubRole } from '@/lib/brain/npc/villagePub';
-import { villagerClock } from '@/lib/brain/npc/villageSchedule';
+import { getBuilderRenderMode, useBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
+import { CRATE_LIFT } from '@/lib/brain/npc/villagePub';
+import { pubCompany, pubNow } from '@/lib/brain/npc/villageSchedule';
 import { LOUNGE_FLOOR } from '@/lib/pub/pubLounge';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import { drinkInHand, useVillageTab } from '@/lib/world/tradingStand/villageTab';
@@ -78,13 +78,16 @@ function Crate({ lift }: { lift: number }) {
 function usePubProps(npc: Npc): { drinkId: string | null; crate: number } {
   const tab = useVillageTab();
   if (!npc.atPub) return { drinkId: null, crate: 0 };
-  const { day, hour } = villagerClock(npc.name, getEarthPoseTime());
-  const role = pubRole(npc.name, day);
+  const seconds = getEarthPoseTime();
+  const pub = pubNow(npc, seconds);
+  const role = pub?.role;
   const up = npc.up ?? 0;
   if (role?.kind === 'bartender') return { drinkId: null, crate: up === CRATE_LIFT.bar ? up : 0 };
   if (role?.kind !== 'party') return { drinkId: null, crate: 0 };
+  // In Game any of the four seats may be empty, so the glasses go round to whoever is there.
+  const place = getBuilderRenderMode() === 'game' ? pubCompany(pub!.phase, seconds).indexOf(npc.name) : role.seat;
   return {
-    drinkId: drinkInHand(tab, role.seat, pubPhase(hour))?.id ?? null,
+    drinkId: place >= 0 ? drinkInHand(tab, place, pub!.phase)?.id ?? null : null,
     crate: up === LOUNGE_FLOOR + CRATE_LIFT.arcade ? CRATE_LIFT.arcade : 0,
   };
 }

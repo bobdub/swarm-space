@@ -21,6 +21,7 @@ import { npcWalkSpeed, startNpcTickScheduler, _resetTickSchedulerForTest } from 
 import { retainNpcScene, reportNpcViewerDistance, _resetNpcSceneGateForTest } from '../npcSceneGate';
 import { villageNoonSeconds, villagePlan } from '../villageSchedule';
 import { npcIdForName } from '../npcIdentity';
+import { setBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
 
 describe('NPC heartbeat follows the shared routine', () => {
   beforeEach(() => {
@@ -37,10 +38,12 @@ describe('NPC heartbeat follows the shared routine', () => {
   afterEach(() => {
     _resetTickSchedulerForTest();
     setEarthPoseTime(null);
+    setBuilderRenderMode('light');
     vi.useRealTimers();
   });
 
-  it('seeds villagers with name ids and keeps each on its scheduled spot', () => {
+  it.each(['light', 'base', 'game'] as const)('seeds villagers with name ids and keeps each on its scheduled spot (%s)', (mode) => {
+    setBuilderRenderMode(mode);
     startNpcTickScheduler();
     const roster = listNpcs();
     expect(roster.length).toBe(8);

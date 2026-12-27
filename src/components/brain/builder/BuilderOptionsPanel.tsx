@@ -66,7 +66,7 @@ import {
 import { LifeBiologyCard } from '@/components/brain/life/LifeBiologyCard';
 
 const PERFORMANCE_PICKS: { mode: BuilderRenderMode; label: string; Icon: typeof Feather; about: string }[] = [
-  { mode: 'game', label: 'Game', Icon: Gamepad2, about: 'Everything on: full detail, shadows, posts on walls and lounge films.' },
+  { mode: 'game', label: 'Game', Icon: Gamepad2, about: 'Everything on: full detail, shadows, posts on walls, lounge films, and villagers whose lives carry on from day to day.' },
   { mode: 'base', label: 'Base', Icon: House, about: 'Buildings stay. Posts on walls and lounge films are off, to save data.' },
   { mode: 'light', label: 'Light', Icon: Feather, about: 'Calls come first. Buildings (yours too) and shadows are off, and others may see you move with a slight lag.' },
 ];

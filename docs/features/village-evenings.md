@@ -1,5 +1,8 @@
 # The villagers' evenings out
 
+This is the evening on the Light and Base picks (Builder Panel → Options → Performance).
+On Game nobody is on a rota: see [Villagers' lives](villager-lives.md).
+
 From sunset until a little after 9 in the evening, village time, the villagers go out.
 A village evening is about 25 minutes long and comes round every three and a half hours.
 
