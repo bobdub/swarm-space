@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // Browsers in one process: each has its own database, and works only in its turn.
 type Table = Map<string, Record<string, unknown>>;
@@ -81,6 +81,10 @@ const write = (d: Device, ...lines: DirectMessageRecord[]) => on(d, async () => 
 const read = (d: Device, id: string) => on(d, () => storeOf(d).get(id));
 const texts = async (d: Device, conversation = WITH_ANN) => (await on(d, () => d.messenger.history(conversation))).map((r) => r.text);
 
+// The mirror ticks by itself a moment after news. That tick would come in some
+// other browser's turn on a slow machine, so only the ticks of `run` count.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+afterEach(() => { vi.useRealTimers(); });
 beforeEach(() => { devices = new Map(); sent = []; now = 0; localStorage.clear(); heldMessages.forget(); });
 
 describe('direct messages on two devices of one account', () => {

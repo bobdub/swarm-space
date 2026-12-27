@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
-/** Which hosts answer, and every Peer made. */
-const world = vi.hoisted(() => ({ up: new Set<string>(), peers: [] as Array<{ host: string; destroyed: boolean; disconnected: boolean; open: boolean }> }));
+/** Which hosts answer (silent: neither yes nor no), and every Peer made. */
+const world = vi.hoisted(() => ({ silent: false, up: new Set<string>(), peers: [] as Array<{ host: string; destroyed: boolean; disconnected: boolean; open: boolean }> }));
 
 vi.mock('peerjs', async () => {
   const { EventEmitter } = await import('events');
@@ -15,6 +15,7 @@ vi.mock('peerjs', async () => {
       this.host = options.host;
       world.peers.push(this);
       queueMicrotask(() => {
+        if (world.silent) return;
         if (world.up.has(this.host)) { this.open = true; this.emit('open', id); }
         else this.emit('error', Object.assign(new Error('no answer'), { type: 'network' }));
       });
@@ -37,6 +38,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   world.up = new Set([CLOUD, NEARBY]);
   world.peers.length = 0;
+  world.silent = false;
   (globalThis as { swarmNearbyPort?: number }).swarmNearbyPort = 41234;
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (!world.up.has(new URL(url).hostname)) throw new TypeError('Failed to fetch');
@@ -53,6 +55,22 @@ afterEach(() => {
 });
 
 const last = () => world.peers[world.peers.length - 1];
+
+it('stays off when it is stopped while still connecting, and starts again after', async () => {
+  world.silent = true;
+  const start = mesh.start();
+  await vi.waitFor(() => expect(world.peers).toHaveLength(1), { timeout: 15_000 });
+  expect(mesh.getPhase()).toBe('connecting');
+  mesh.stop();
+  world.silent = false;
+  (world.peers[0] as unknown as { emit(event: string): void }).emit('open'); // the answer comes too late
+  await vi.advanceTimersByTimeAsync(60_000);
+  await start;
+  expect(mesh.getPhase()).toBe('off');
+  expect(world.peers.every((peer) => peer.destroyed)).toBe(true);
+  await mesh.start();
+  expect(mesh.getPhase()).toBe('online');
+});
 
 it('moves to the nearby server when the shared one is down, and back once it answers', async () => {
   world.up.delete(CLOUD);

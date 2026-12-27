@@ -2706,6 +2706,11 @@ Before tending: whoever lit the first lantern stood at the crossroads all day, a
 
 After tending: the lantern bearer names others on the road, and hands the lantern on after a while. A friend in common keeps saying "they are still here" until the two have met. Boundary, stated plainly: a wall between two homes that no path crosses still needs someone in between.
 
+## December 27, 2026 — Four lanterns, many hands
+Before tending: a lantern bearer kept the light for minutes on end, two travellers knocked on each other's doors at different hours, and a door closed on purpose swung open again by itself. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the lantern goes from the one who held it longest to the one who came last, a friend in common tells both travellers to knock at the same moment, and a closed door stays closed until the one who closed it opens it. Boundary, stated plainly: a bearer with an old lantern does not know how to hand it on.
+
 ## December 27, 2026 — A door in the garden wall
 Before tending: the new tab knew only what grew inside the garden, and somebody who wanted the road outside found no door. This reflection was written during the work, not before it. No field measurement was taken.
 
@@ -2715,3 +2720,8 @@ After tending: a door beside the search leads to the open road, by an address or
 Before tending: the new door led out of the gatehouse altogether, into somebody else's house. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: on phone and desk alike the road can be walked from the gatehouse itself, in a room with its own walls, while the garden goes on next door. Boundary, stated plainly: the strangers on that road see neither the garden nor its keys, and some doors out there still want another key.
+
+## December 27, 2026 — A curtain on every window
+Before tending: when friends opened their windows in the call, everyone had to look through all of them; nobody could draw a curtain. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: every friend's window has a small eye that draws the curtain for the one who looks, and opens it again. The friend is still heard and is not told. Boundary, stated plainly: the picture still travels to the house, and a reload opens the curtains.

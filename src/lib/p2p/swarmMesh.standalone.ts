@@ -21,6 +21,7 @@ import { MeshRelayLink } from './meshRelayLink';
 import { fitsRelay, isRelayableMessage, RelayPresenceThrottle, summarizeCandidatePairs, type StallDiagnosis } from './meshRelayPolicy';
 import { isPublicWalletAddress } from '@/lib/uqrc/namespaceIdentity';
 import { FUTURE_LIMIT_MS, getChainMark, planCatchup, saveChainMark, type ChainMark } from '@/lib/blockchain/chainCatchup';
+import { KeptApart, type DialIntent } from './keptApart';
 import { resolveSignalingEndpoints, signalingAnswers, SignalingEndpointRotation, type SignalingEndpoint } from './signalingEndpoints';
 import { networkNow, recordPeerClockSample } from '@/lib/time/networkClock';
 import { appReleasePacket, getAppVersionWatch } from './appVersion';
@@ -521,6 +522,11 @@ const MAX_ANNOUNCED_LINKS = 32;
  * to right now, but we are not; the last repeats.
  */
 export const NEIGHBOUR_LINK_BACKOFF_MS = [30_000, 60_000, 2 * 60_000, 4 * 60_000, 8 * 60_000, 10 * 60_000] as const;
+/** No knock over Gun is older than this when it arrives (`INVITE_KNOCK_TTL_MS`, both ways of clock drift). */
+const INVITE_KNOCK_LIFE_MS = 60_000;
+/** Knocks for the same peer closer together than this count as one, whichever way they came. */
+export const KNOCK_GAP_MS = 15_000;
+const PEER_ID_PATTERN = /^peer-[A-Za-z0-9_-]{4,64}$/;
 
 function getExhaustedRetries(): Set<string> {
   try {
@@ -634,6 +640,8 @@ export class StandaloneSwarmMesh {
     });
   }
   private blockedPeers = new Set<string>();
+  /** Peers disconnected on purpose, by us or by them. */
+  private keptApart = new KeptApart();
 
   // ── Mining ────────────────────────────────────────────────────────
   private miningStats: MiningStats;
@@ -701,7 +709,9 @@ export class StandaloneSwarmMesh {
   private static readonly HANDSHAKE_FAILURE_MAX = 3;
   private static readonly HANDSHAKE_FAILURE_COOLDOWN_MS = 3 * 60 * 1000; // 3 minutes (reduced from 15)
 
+  /** No dial of our own to this peer now: disconnected on purpose, or it failed a moment ago. */
   private isPeerCoolingDown(peerId: string): boolean {
+    if (this.keptApart.has(peerId)) return true;
     const lastFail = this.peerCooldowns.get(peerId);
     if (lastFail && now() - lastFail < StandaloneSwarmMesh.PEER_COOLDOWN_MS) return true;
     if (lastFail && now() - lastFail >= StandaloneSwarmMesh.PEER_COOLDOWN_MS) this.peerCooldowns.delete(peerId);
@@ -890,14 +900,75 @@ export class StandaloneSwarmMesh {
   /** Bumped on every knock subscribe and on teardown, so a late import cannot attach after disable. */
   private globalCellGeneration = 0;
 
-  /** A peer knocked: remember them and dial back through the backoff-respecting Bus path. */
-  private handleIncomingInviteKnock(callerPeerId: string): void {
-    if (this.blockedPeers.has(callerPeerId) || this.connections.has(callerPeerId)) return;
-    this.addToLibrary(callerPeerId, 'manual');
-    this.clearHandshakeFailures(callerPeerId);
-    this.peerCooldowns.delete(callerPeerId);
-    this.dialViaBus(callerPeerId);
+  /** When we last dialed back each peer that knocked, over whichever path. */
+  private knockedAt = new Map<string, number>();
+  /** When we last knocked on each peer over Gun. */
+  private gunKnockedAt = new Map<string, number>();
+
+  /**
+   * The one guard for every knock: over Gun, at the lobby, or passed on by a
+   * shared friend. The other side is dialing us this very moment, so earlier
+   * failures do not hold our half back; everything else does.
+   *
+   * It never makes the caller a saved friend: a knock may come from anybody.
+   * A channel they opened on purpose does that once it is up.
+   */
+  private answerKnock(callerPeerId: string, via: 'gun' | 'lobby' | 'mesh'): boolean {
+    if (!PEER_ID_PATTERN.test(callerPeerId) || callerPeerId === this.peerId) return false;
+    if (this.phase !== 'online' || !this.toggles.autoConnect) return false;
+    if (this.connections.has(callerPeerId) || this.blockedPeers.has(callerPeerId)) return false;
+    if (this.library.get(callerPeerId)?.autoConnect === false) return false;
+    // Peers disconnected here stay off. If they disconnected us, a knock they sent
+    // us since says they want us back. Visiting the lobby or knowing the same
+    // friend does not, and a Gun knock may arrive this long after it was sent.
+    if (this.keptApart.has(callerPeerId) && !(via === 'gun' && this.keptApart.byThemBefore(callerPeerId, now() - INVITE_KNOCK_LIFE_MS))) return false;
+    if (this.isDialPending(callerPeerId)) return false;
+    if (via !== 'gun' && this.getAutoDialBudget() === 0) return false;
+    const t = now();
+    for (const [id, at] of this.knockedAt) if (t - at >= KNOCK_GAP_MS) this.knockedAt.delete(id);
+    if (this.knockedAt.has(callerPeerId)) return false;
+    this.knockedAt.set(callerPeerId, t);
+    this.keptApart.delete(callerPeerId);
+    this.restorePeerEligibility(callerPeerId);
+    return this.dialPeer(callerPeerId, 'exchange');
   }
+
+  /** A knock over Gun: remember who it was and dial back. */
+  private handleIncomingInviteKnock(callerPeerId: string): void {
+    if (!this.answerKnock(callerPeerId, 'gun')) return;
+    this.addToLibrary(callerPeerId, 'exchange');
+  }
+
+  /** A newcomer reached us through the lobby and is dialing us now: dial back. */
+  knockBack(newcomerPeerId: string): boolean {
+    return this.answerKnock(newcomerPeerId, 'lobby');
+  }
+
+  /** Ask a peer we are connected to, over that link, to dial `peerId`, who is dialing them. */
+  relayKnock(viaPeerId: string, peerId: string): boolean {
+    const conn = this.connections.get(viaPeerId);
+    if (!conn?.open || viaPeerId === peerId || !PEER_ID_PATTERN.test(peerId)) return false;
+    if (this.blockedPeers.has(viaPeerId) || this.blockedPeers.has(peerId) || this.keptApart.has(peerId)) return false;
+    try { conn.send(JSON.stringify({ type: 'mesh-knock', from: this.peerId, peerId })); } catch { return false; }
+    return true;
+  }
+
+  private handleMeshKnock(from: string, peerId: unknown): void {
+    if (typeof peerId !== 'string' || !this.toggles.libraryExchange || !this.connections.has(from)) return;
+    this.answerKnock(peerId, 'mesh');
+  }
+
+  /** Knock over Gun as well, so the other side dials back while our own dial is on its way. */
+  private knockOverGun(peerId: string): void {
+    const t = now();
+    for (const [id, at] of this.gunKnockedAt) if (t - at >= KNOCK_GAP_MS) this.gunKnockedAt.delete(id);
+    if (this.gunKnockedAt.has(peerId)) return;
+    this.gunKnockedAt.set(peerId, t);
+    void import('./globalCell').then(({ getGlobalCell }) => getGlobalCell().sendInviteKnock(peerId)).catch(() => {});
+  }
+
+  /** Disconnected on purpose, by the person here or by that peer. */
+  isKeptApart(peerId: string): boolean { return this.keptApart.has(peerId); }
 
   private subscribeGlobalCell(): void {
     if (!this.inviteKnockUnsub) {
@@ -1090,6 +1161,9 @@ export class StandaloneSwarmMesh {
 
   // ── Guard ─────────────────────────────────────────────────────────
   private initInProgress = false;
+  /** Bumped by stop(), so a start still waiting for storage or signaling gives up. */
+  private signalingRun = 0;
+  private openingPeer: import('peerjs').default | null = null;
   private visibilityHandler: (() => void) | null = null;
 
   constructor() {
@@ -2218,6 +2292,49 @@ export class StandaloneSwarmMesh {
       .slice(0, MAX_ANNOUNCED_LINKS);
   }
 
+  /** What each connected peer last said it is linked to. */
+  private neighbourLinks = new Map<string, Set<string>>();
+  /** Introductions made per pair, for the waits between them. */
+  private introductions = new Map<string, { attempts: number; nextAt: number }>();
+
+  /**
+   * Two peers we are both connected to have no link with each other: tell both
+   * at the same moment to dial. Each retries on its own clock otherwise, and a
+   * dial from one side alone often fails between two home networks, while two
+   * at once open the way for each other. Both must have named their links, so
+   * peers on older versions are left alone.
+   */
+  private introduceNeighbours(from: string, links: unknown): void {
+    if (!Array.isArray(links) || !this.toggles.libraryExchange || this.phase !== 'online' || !this.connections.has(from)) return;
+    // A full list may leave somebody out, so it cannot show a missing link.
+    if (links.length >= MAX_ANNOUNCED_LINKS) { this.neighbourLinks.delete(from); return; }
+    const theirs = new Set(links.filter((id): id is string => typeof id === 'string'));
+    this.neighbourLinks.set(from, theirs);
+    const t = now();
+    for (const [pair, { nextAt }] of this.introductions) {
+      if (t - nextAt > PEER_GONE_AFTER_SILENCE_MS) this.introductions.delete(pair);
+    }
+    for (const [other, others] of this.neighbourLinks) {
+      if (!this.connections.has(other)) { this.neighbourLinks.delete(other); continue; }
+      if (other === from) continue;
+      const pair = from < other ? `${from} ${other}` : `${other} ${from}`;
+      if (theirs.has(other) || others.has(from)) { this.introductions.delete(pair); continue; }
+      const last = this.introductions.get(pair);
+      if (last && t < last.nextAt) continue;
+      if (!this.introduce(from, other)) continue;
+      const attempts = (last?.attempts ?? 0) + 1;
+      const wait = NEIGHBOUR_LINK_BACKOFF_MS[Math.min(attempts, NEIGHBOUR_LINK_BACKOFF_MS.length) - 1];
+      this.introductions.set(pair, { attempts, nextAt: t + wait });
+    }
+  }
+
+  /** Send both halves of an introduction, or neither. */
+  private introduce(a: string, b: string): boolean {
+    if (!this.connections.get(a)?.open || !this.connections.get(b)?.open) return false;
+    console.log(`[SwarmMesh] 🤝 Introducing ${a.slice(0, 16)} and ${b.slice(0, 16)} to each other`);
+    return this.relayKnock(a, b) && this.relayKnock(b, a);
+  }
+
   /**
    * Somebody we are connected to is connected to these peers right now. A
    * library exchange says so only once, and a peer learned from it goes stale
@@ -2235,7 +2352,7 @@ export class StandaloneSwarmMesh {
       if (t - retry.nextAt > PEER_GONE_AFTER_SILENCE_MS) this.neighbourRetry.delete(peerId);
     }
     for (const peerId of links.slice(0, MAX_ANNOUNCED_LINKS)) {
-      if (typeof peerId !== 'string' || !/^peer-[A-Za-z0-9_-]{4,64}$/.test(peerId)) continue;
+      if (typeof peerId !== 'string' || !PEER_ID_PATTERN.test(peerId)) continue;
       if (peerId === this.peerId || this.connections.has(peerId) || this.blockedPeers.has(peerId)) continue;
       if (this.library.get(peerId)?.autoConnect === false) continue;
       const retry = this.neighbourRetry.get(peerId);
@@ -2339,10 +2456,12 @@ export class StandaloneSwarmMesh {
       window.addEventListener('profile-updated', this._onProfileUpdated);
     }
 
+    const run = this.signalingRun;
     await this.attachContentLifecycle();
     await this.loadPostsFromDB();
     this.watchOwnProofs();
     await this.scanLocalSeeders();
+    if (run !== this.signalingRun) return;
     await this.connectSignaling();
   }
 
@@ -2454,8 +2573,11 @@ export class StandaloneSwarmMesh {
     return sent > 0;
   }
 
-  /** The peer switched its mesh off: drop the link now and let rooms and chat forget them. */
-  private handlePeerGoodbye(peerId: string): void {
+  /**
+   * The peer switched its mesh off: drop the link now and let rooms and chat
+   * forget them. With `apart` they only disconnected us.
+   */
+  private handlePeerGoodbye(peerId: string, apart = false): void {
     const conn = this.connections.get(peerId);
     if (conn) {
       this.connections.delete(peerId);
@@ -2464,8 +2586,13 @@ export class StandaloneSwarmMesh {
       this.emitPeers();
     }
     this.clearPendingDial(peerId);
-    this.peerLastHeard.delete(peerId);
     this.stallTracker.drop(peerId);
+    if (apart) {
+      // They disconnected this one link and are still online: rooms keep them, we stop dialing.
+      this.keptApart.add(peerId, 'them', now());
+      return;
+    }
+    this.peerLastHeard.delete(peerId);
     // They are offline on purpose: pause redials (a fresh beacon or their own dial lifts it).
     this.handshakeFailureCooldowns.set(peerId, now() + GOODBYE_REDIAL_PAUSE_MS);
     this.emitPeerDeparted(peerId, 'goodbye');
@@ -2491,6 +2618,10 @@ export class StandaloneSwarmMesh {
     // Say goodbye while the links are still open, so peers drop us from
     // rooms, chat and the world right away instead of waiting for silence.
     const sentGoodbye = this.sayGoodbye();
+    this.signalingRun++;
+    this.initInProgress = false;
+    if (this.openingPeer) this.destroyPeerInstance(this.openingPeer);
+    this.openingPeer = null;
     this.flags.enabled = false;
     this.saveFlags();
     this.clearReconnectTimer();
@@ -2536,7 +2667,7 @@ export class StandaloneSwarmMesh {
         const raw = localStorage.getItem('p2p-connection-state');
         if (raw) {
           const unified = JSON.parse(raw);
-          if (unified?.enabled === true) {
+          if (unified?.enabled === true && !unified.turnedOffAt) {
             console.log('[SwarmMesh] Own flags say disabled but unified state says enabled — syncing');
             this.flags.enabled = true;
             this.saveFlags();
@@ -2564,6 +2695,8 @@ export class StandaloneSwarmMesh {
     }
 
     this.initInProgress = true;
+    const run = this.signalingRun;
+    const stopped = () => run !== this.signalingRun;
     this.clearSignalingRecovery();
     this.clearHomeCheck();
     this.setPhase(this.reconnectAttempt > 0 ? 'reconnecting' : 'connecting');
@@ -2573,10 +2706,12 @@ export class StandaloneSwarmMesh {
       const cooldown = Math.min(2000 + this.reconnectAttempt * 500, 5000);
       console.log(`[SwarmMesh] Waiting ${cooldown}ms for server to release session...`);
       await this.sleep(cooldown);
+      if (stopped()) return;
     }
 
     try {
       const Peer = (await import('peerjs')).default;
+      if (stopped()) return;
       const endpoint = this.signalingRotation.current();
 
       console.log(`[SwarmMesh] 🔌 Creating PeerJS instance with ID: ${this.peerId} via ${endpoint.label}`);
@@ -2592,7 +2727,10 @@ export class StandaloneSwarmMesh {
         config: { iceServers: DEFAULT_ICE },
       });
 
+      this.openingPeer = peer;
       const initResult = await this.waitForOpen(peer);
+      if (stopped()) { this.destroyPeerInstance(peer); return; }
+      this.openingPeer = null;
 
       if (!initResult.success) {
         console.warn(`[SwarmMesh] ❌ PeerJS init failed on ${endpoint.label}: ${initResult.error}`);
@@ -2632,8 +2770,9 @@ export class StandaloneSwarmMesh {
       this.setPhase('online');
       // An explicit Brain invite knocks first, before subscribing to the Cell.
       const { dialBrainInviteFirst } = await import('./brainInvite');
+      if (stopped()) return;
       dialBrainInviteFirst({ pathname: window.location.pathname, hash: window.location.hash,
-        selfId: this.peerId, isBlocked: id => this.blockedPeers.has(id), dial: id => this.connectToPeer(id) });
+        selfId: this.peerId, isBlocked: id => this.blockedPeers.has(id), dial: id => this.connectToPeer(id, 'link') });
       this.emitAlert('Connected to P2P network', 'info');
       console.log(`[SwarmMesh] ✅ Online as ${this.peerId}`);
       this.flushQueuedManualDials();
@@ -2848,6 +2987,11 @@ export class StandaloneSwarmMesh {
         try { conn.close(); } catch { /* ignore */ }
         return;
       }
+      if (this.keptApart.byMe(remotePeerId)) {
+        console.log(`[SwarmMesh] ✋ Refusing ${remotePeerId}: disconnected here`);
+        conn.on('open', () => this.closeApart(conn));
+        return;
+      }
 
       const meta = conn.metadata as { source?: string } | undefined;
       this.handleConnection(conn, (meta?.source as ConnectionSource) ?? 'manual');
@@ -3005,6 +3149,12 @@ export class StandaloneSwarmMesh {
     }
 
     conn.on('open', () => {
+      if (this.keptApart.byMe(rId)) {
+        // Disconnected while this channel was still opening.
+        this.closeApart(conn);
+        return;
+      }
+      this.keptApart.delete(rId);
       console.log(`[SwarmMesh] ✅ Channel open: ${rId} (${source})`);
       this.clearPendingDial(rId);
       // Direct path is up: traffic moves back to it and any relay route ends.
@@ -3159,7 +3309,7 @@ export class StandaloneSwarmMesh {
     });
 
     conn.on('data', (raw: unknown) => {
-      if (this.phase === 'off') return;
+      if (this.phase === 'off' || this.keptApart.byMe(rId)) return;
       this.peerLastHeard.set(rId, now());
       const p = this.peerData.get(rId);
       if (p) { p.lastActivity = now(); p.messagesReceived++; }
@@ -3167,7 +3317,9 @@ export class StandaloneSwarmMesh {
     });
 
     conn.on('close', () => {
-      this.clearPendingDial(rId);
+      // An old channel closing late must not end a new dial to the same peer.
+      const dialing = this.outgoingDials.get(rId);
+      if (!dialing || dialing === conn) this.clearPendingDial(rId);
       if (this.dialConns.get(rId) === conn) {
         this.dialConns.delete(rId);
         this.stallTracker.noteDialEnded(rId);
@@ -3234,7 +3386,8 @@ export class StandaloneSwarmMesh {
     return opener(incoming) === keepOpener;
   }
 
-  private dialPeer(remotePeerId: string, source: ConnectionSource): boolean {
+  private dialPeer(remotePeerId: string, source: ConnectionSource, intent: DialIntent = 'auto'): boolean {
+    if (!this.keptApart.allows(remotePeerId, intent)) return false;
     if (!this.peer || this.peer.destroyed) return false;
     // While signaling is reconnecting a new dial cannot be delivered.
     if (this.peer.disconnected) return false;
@@ -3260,7 +3413,11 @@ export class StandaloneSwarmMesh {
     }
   }
 
-  connectToPeer(remotePeerId: string): boolean {
+  /**
+   * Connect on somebody's wish. Only the person's own (the default), or a link
+   * they opened since, brings back a peer they disconnected.
+   */
+  connectToPeer(remotePeerId: string, intent: DialIntent = 'person'): boolean {
     remotePeerId = remotePeerId.trim();
     if (!remotePeerId) {
       this.emitAlert('Enter a peer ID to connect', 'warn');
@@ -3275,6 +3432,7 @@ export class StandaloneSwarmMesh {
       this.emitAlert('That peer is blocked', 'warn');
       return false;
     }
+    if (!this.keptApart.allows(remotePeerId, intent)) return false;
     // Persist intent even while signaling warms up or the connection exists.
     this.addToLibrary(remotePeerId, 'manual');
 
@@ -3319,7 +3477,7 @@ export class StandaloneSwarmMesh {
     // Trip 1: knock so the target dials back at the same time (two-way punch).
     void import('./globalCell').then(({ getGlobalCell }) => getGlobalCell().sendInviteKnock(remotePeerId)).catch(() => {});
 
-    this.dialPeer(remotePeerId, 'manual');
+    this.dialPeer(remotePeerId, 'manual', intent);
     this.emitAlert(`Dialing ${remotePeerId.slice(0, 16)}…`, 'info');
     return true;
   }
@@ -3363,6 +3521,7 @@ export class StandaloneSwarmMesh {
     const started = this.dialPeer(remotePeerId, source);
     if (started) {
       this.globalCellDialCooldowns.set(remotePeerId, now());
+      this.knockOverGun(remotePeerId);
     }
     return started;
   }
@@ -3401,14 +3560,34 @@ export class StandaloneSwarmMesh {
     return p?.lastPongFor != null && p.lastPongFor >= since ? p.avgRttMs : null;
   }
 
+  /** The person disconnected this peer: it stays off, on both sides, until they connect again. */
   disconnectPeer(remotePeerId: string): void {
+    remotePeerId = remotePeerId.trim();
+    if (!remotePeerId || remotePeerId === this.peerId) return;
+    this.keptApart.add(remotePeerId, 'me', now());
+    this.queuedManualDials.delete(remotePeerId);
+    const opening = this.outgoingDials.get(remotePeerId);
+    this.clearPendingDial(remotePeerId);
+    if (opening && !opening.open) try { opening.close(); } catch { /* ignore */ }
+    this.stallTracker.drop(remotePeerId);
     const conn = this.connections.get(remotePeerId);
     if (conn) {
-      try { conn.close(); } catch { /* ignore */ }
       this.connections.delete(remotePeerId);
       this.peerData.delete(remotePeerId);
+      this.closeApart(conn);
+      this.withCrossChain((link) => link.forget(remotePeerId));
       this.emitPeers();
     }
+  }
+
+  /**
+   * Close a channel to a peer the person disconnected, and say so: their side
+   * redials for as long as it does not know. Older versions pause for two minutes.
+   */
+  private closeApart(conn: import('peerjs').DataConnection): void {
+    try { conn.send(JSON.stringify({ type: 'goodbye', from: this.peerId, apart: true, ts: now() })); } catch { /* ignore */ }
+    // Give it a moment to leave the channel first.
+    setTimeout(() => { try { conn.close(); } catch { /* ignore */ } }, GOODBYE_FLUSH_MS);
   }
 
   // ═══════════════════════════════════════════════════════════════════
@@ -4639,8 +4818,9 @@ export class StandaloneSwarmMesh {
         case 'private-room-signal': this.handlePrivateRoomSignal(from, msg); break;
         case 'private-project-challenge': void this.answerPrivateProjectChallenge(from, msg); break;
         case 'private-project-proof': this.queuePrivateProjectWork(() => this.checkPrivateProjectProof(from, msg)); break;
-        case 'heartbeat': this.handleHeartbeat(from); this.handleNeighbourLinks(from, msg.links); break;
-        case 'goodbye': this.handlePeerGoodbye(from); break;
+        case 'heartbeat': this.handleHeartbeat(from); this.introduceNeighbours(from, msg.links); this.handleNeighbourLinks(from, msg.links); break;
+        case 'goodbye': this.handlePeerGoodbye(from, msg.apart === true); break;
+        case 'mesh-knock': this.handleMeshKnock(from, msg.peerId); break;
         case 'heartbeat-ack': this.handleHeartbeatAck(from); break;
         case 'ping': this.handlePing(from, msg); break;
         case 'pong': this.handlePong(from, msg); break;

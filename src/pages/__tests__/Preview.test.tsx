@@ -37,7 +37,7 @@ vi.mock('@/lib/p2p/contentLookup', () => ({
 }));
 vi.mock('@/lib/preview/previewCache', () => ({ cachePreviewPost: () => {}, getCachedPreviewPost: () => null }));
 vi.mock('@/lib/p2p/swarmMesh.standalone', () => ({ getSwarmMeshStandalone: () => ({ requestContent: state.requestContent }) }));
-vi.mock('@/lib/p2p/connectionState', () => ({ loadConnectionState: () => ({ mode: 'swarm' }) }));
+vi.mock('@/lib/p2p/connectionState', () => ({ mayStartNetwork: () => true, loadConnectionState: () => ({ mode: 'swarm' }) }));
 vi.mock('@/components/TopNavigationBar', () => ({ TopNavigationBar: () => null }));
 vi.mock('@/components/PreviewBanner', () => ({ PreviewBanner: () => null }));
 vi.mock('@/components/preview/NetworkPulse', () => ({ NetworkPulse: () => null }));

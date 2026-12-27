@@ -24,7 +24,7 @@ import { requestContentHost, startContentLookupResponder } from '@/lib/p2p/conte
 import { cachePreviewPost, getCachedPreviewPost } from '@/lib/preview/previewCache';
 import { NetworkPulse } from '@/components/preview/NetworkPulse';
 import { getSwarmMeshStandalone } from '@/lib/p2p/swarmMesh.standalone';
-import { loadConnectionState } from '@/lib/p2p/connectionState';
+import { loadConnectionState, mayStartNetwork } from '@/lib/p2p/connectionState';
 
 /** Ask every open Swarm Mesh peer for one post by id (no-op outside swarm mode). */
 function requestPostFromMesh(postId: string): void {
@@ -71,7 +71,7 @@ export default function Preview() {
       // Kick the mesh — for guests the freshly-minted `me` will satisfy
       // the auth gate in useP2P; for authed users this is a no-op if
       // already enabled.
-      try { await p2pRef.current.enable(); } catch { /* ignore */ }
+      if (mayStartNetwork()) try { await p2pRef.current.enable(); } catch { /* ignore */ }
       setPhase('dialing-origin');
     })();
   }, [isPreviewMode, previewSession, user]);
