@@ -22,11 +22,11 @@ export function InviteLinkMenu({ url, onPick, children }: InviteLinkMenuProps) {
       <DropdownMenuContent align="end" className="max-w-[calc(100vw-1rem)]">
         <DropdownMenuItem className="gap-2" onSelect={() => onPick(appLinkOf(url))}>
           <AppWindow className="h-4 w-4 shrink-0" aria-hidden />
-          <span>swarm:// link<span className="block text-xs text-muted-foreground">For people with Swarm Browser</span></span>
+          <span>swarm:// link<span className="block text-xs opacity-75">For people with Swarm Browser</span></span>
         </DropdownMenuItem>
         <DropdownMenuItem className="gap-2" onSelect={() => onPick(url)}>
           <Globe className="h-4 w-4 shrink-0" aria-hidden />
-          <span>https:// link<span className="block text-xs text-muted-foreground">Opens in any web browser</span></span>
+          <span>https:// link<span className="block text-xs opacity-75">Opens in any web browser</span></span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
