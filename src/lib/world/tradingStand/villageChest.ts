@@ -16,7 +16,8 @@ import { STAND_ADDRESS_PREFIX, standTotalsOf } from './standTotals';
 /** Ledger account of the chest. No player's stand can have it: theirs start `stand:`. */
 export const VILLAGE_CHEST_ADDRESS = `${STAND_ADDRESS_PREFIX}village`;
 
-export const CHEST_PURPOSES = ['drinks', 'arcade', 'gift'] as const;
+/** A drink at the bar, a round for the table, games in the arcade, a gift to the vault. */
+export const CHEST_PURPOSES = ['bar', 'drinks', 'arcade', 'gift'] as const;
 export type ChestPurpose = (typeof CHEST_PURPOSES)[number];
 
 /** Most of the chest one spend may take. */
