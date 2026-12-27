@@ -10,6 +10,11 @@ on:
       - 'os/windows/**'
       - '.github/workflows/swarmos-windows.yml'
   workflow_dispatch:
+    inputs:
+      show:
+        description: Also write the pictures into the log
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -27,7 +32,9 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build
-        run: dotnet build os/windows -c Release -o os/dist/windows
+        run: |
+          dotnet build os/windows -c Release -o os/dist/windows
+          Get-FileHash os/dist/windows/SwarmOS.exe -Algorithm SHA256 | Format-List Hash
 
       - name: Install the published Swarm Browser
         shell: pwsh
@@ -43,7 +50,7 @@ jobs:
       - name: Open it over Windows
         shell: pwsh
         timeout-minutes: 20
-        run: ./os/windows/test.ps1 -App os/dist/windows/SwarmOS.exe -Pictures os/dist/windows/test
+        run: ./os/windows/test.ps1 -App os/dist/windows/SwarmOS.exe -Pictures os/dist/windows/test -Show:$${{ inputs.show || false }}
 
       - name: Keep the pictures
         if: always()

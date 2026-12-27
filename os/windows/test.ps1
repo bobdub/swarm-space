@@ -2,10 +2,11 @@
 # programs the hard way: Windows must be back on the screen every time, with nothing of SwarmOS still running.
 # Swarm Browser has to be installed. For a machine to throw away, such as GitHub's.
 #
-#   ./os/windows/test.ps1 -App os/dist/windows/SwarmOS.exe [-Pictures <folder>]
+#   ./os/windows/test.ps1 -App os/dist/windows/SwarmOS.exe [-Pictures <folder>] [-Show]
 #
+# -Show also writes the pictures into the output, for who can read that but can't get at the folder.
 # -Inside is for the copy of this script that it starts on the SwarmOS desktop, which is the only place to see that from.
-param([Parameter(Mandatory)][string]$App, [string]$Pictures = 'os/dist/windows/test', [string]$Inside = '')
+param([Parameter(Mandatory)][string]$App, [string]$Pictures = 'os/dist/windows/test', [switch]$Show, [string]$Inside = '')
 $ErrorActionPreference = 'Stop'
 
 Add-Type -TypeDefinition @'
@@ -70,6 +71,7 @@ public static class Win
     static extern bool CreateProcess(string file, StringBuilder command, IntPtr process, IntPtr thread, bool inherit, uint flags,
         IntPtr environment, string folder, ref STARTUPINFO start, out PROCESS_INFORMATION made);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+    [DllImport("user32.dll")] static extern bool SystemParametersInfo(int action, int number, ref RECT area, int save);
 
     /// <summary>Every window that shows on the desktop this runs on, the front one first.</summary>
     public static List<Window> Windows()
@@ -137,10 +139,20 @@ public static class Win
         mouse_event(4, 0, 0, 0, IntPtr.Zero);
     }
 
-    public static void Press(byte key)
+    /// <summary>Presses keys together.</summary>
+    public static void Press(params byte[] keys)
     {
-        keybd_event(key, 0, 0, IntPtr.Zero);
-        keybd_event(key, 0, 2, IntPtr.Zero);
+        foreach (var key in keys) keybd_event(key, 0, 0, IntPtr.Zero);
+        Array.Reverse(keys);
+        foreach (var key in keys) keybd_event(key, 0, 2, IntPtr.Zero);
+    }
+
+    /// <summary>The part of the main screen that a maximized window fills, as left,top,right,bottom. Asked anew each time.</summary>
+    public static string FreeScreen()
+    {
+        var area = new RECT();
+        SystemParametersInfo(0x30, 0, ref area, 0);
+        return area.Left + "," + area.Top + "," + area.Right + "," + area.Bottom;
     }
 
     /// <summary>Windows only lets a program take the front right after a key was pressed.</summary>
@@ -218,10 +230,14 @@ if ($Inside) {
     $bar = [Win]::Windows() | Where-Object Title -eq 'SwarmOS bar' | Select-Object -First 1
     if (-not $bar) { throw 'the bar is not there' }
     if ($bar.Bottom -ne $screen.Bounds.Bottom -or $bar.Left -ne $screen.Bounds.Left -or $bar.Right -ne $screen.Bounds.Right) { throw 'the bar is not along the bottom' }
-    if ($screen.WorkingArea.Bottom -ne $bar.Top) { throw "windows may fill the screen down to $($screen.WorkingArea.Bottom), but the bar begins at $($bar.Top)" }
+    $free = [Win]::FreeScreen()
+    if ($free -ne "$($screen.Bounds.Left),$($screen.Bounds.Top),$($screen.Bounds.Right),$($bar.Top)") { throw "windows may fill $free of the screen, but the bar begins at $($bar.Top)" }
     # A maximized window has a frame that reaches a little beyond its screen.
     if (-not $page.Zoomed -or $page.Bottom -gt $bar.Top + 24 -or $page.Top -gt $screen.Bounds.Top) { throw 'the browser does not fill the screen above the bar' }
 
+    if ($Inside -eq 'away') {
+      [Win]::Press(0x11, 0x12, 0x08) # Ctrl+Alt+Backspace
+    }
     if ($Inside -eq 'leave') {
       # Settings is the second picture on the bar, and Leave the last line of its menu.
       $high = $bar.Bottom - $bar.Top
@@ -247,7 +263,7 @@ if ($Inside) {
 
 # From here on: the Windows desktop.
 $failed = $true
-$free = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+$free = [Win]::FreeScreen()
 $shell = (Get-Process -Id $PID).Path
 
 function On-Screen { [Win]::InputDesktop() }
@@ -283,8 +299,7 @@ function Back-In-Windows([string]$after) {
   Wait-For "Windows to be back on the screen after $after" 30 { (On-Screen) -eq 'Default' }
   Wait-For "Swarm Browser to end after $after" 30 { (Browsers).Count -eq 0 }
   Wait-For "SwarmOS to end after $after" 100 { (Parts).Count -eq 0 }
-  $now = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-  if ($now -ne $free) { throw "After $after, windows fill $now of the screen. Before, it was $free." }
+  if ([Win]::FreeScreen() -ne $free) { throw "After $after, windows may fill $([Win]::FreeScreen()) of the screen. Before, it was $free." }
   Write-Host "$after`: Windows is back, and nothing of SwarmOS still runs"
 }
 
@@ -298,6 +313,15 @@ try {
   Start-Process -FilePath $browser
   Wait-For 'Swarm Browser to open in Windows' 180 { [Win]::Windows() | Where-Object { $_.Title -match 'Swarm Browser$' } }
   $guard = Open-SwarmOS
+  # To Windows for a moment, by the keys for that, and back by starting SwarmOS again.
+  Look-Inside 'away'
+  Wait-For 'Windows for a moment' 20 { (On-Screen) -eq 'Default' }
+  Wait-For 'windows in Windows to get their own room' 20 { [Win]::FreeScreen() -eq $free }
+  if ((Parts).Count -ne 2 -or (Browsers).Count -eq 0) { throw 'SwarmOS did not stay open while Windows was looked at' }
+  Picture 'away'
+  $again = Start-Process -FilePath $App -PassThru
+  Wait-For 'SwarmOS to be back on the screen' 20 { (On-Screen) -eq 'SwarmOS' }
+  $again.WaitForExit()
   Look-Inside 'leave'
   Back-In-Windows 'leaving'
   $guard.WaitForExit()
@@ -332,5 +356,18 @@ try {
     Get-ChildItem $Pictures -Filter *.log | ForEach-Object { Get-Content $_ | ForEach-Object { Write-Host "  $_" } }
     [void][Win]::ShowDesktop('Default')
     try { Picture 'failed' } catch { Write-Host "No picture: $_" }
+  }
+  if ($Show) {
+    $jpeg = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+    $how = [System.Drawing.Imaging.EncoderParameters]::new(1)
+    $how.Param[0] = [System.Drawing.Imaging.EncoderParameter]::new([System.Drawing.Imaging.Encoder]::Quality, 60L)
+    Get-ChildItem $Pictures -Filter *.png | ForEach-Object {
+      $image = [System.Drawing.Image]::FromFile($_.FullName)
+      $bytes = [System.IO.MemoryStream]::new()
+      $image.Save($bytes, $jpeg, $how)
+      $image.Dispose()
+      $text = [Convert]::ToBase64String($bytes.ToArray())
+      for ($at = 0; $at -lt $text.Length; $at += 4000) { Write-Host "picture $($_.BaseName) $($text.Substring($at, [Math]::Min(4000, $text.Length - $at)))" }
+    }
   }
 }

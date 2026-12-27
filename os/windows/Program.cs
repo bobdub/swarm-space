@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Windows.Forms;
@@ -26,15 +27,15 @@ static class Program
         if (arguments.Length == 1 && arguments[0] == "--back") return Native.ShowDesktop(Windows) ? 0 : 1; // see Native.BackToWindows
 
         using var open = new Mutex(false, @"Local\SwarmOS");
-        if (!Take(open, 0))
+        // Open already: go there. If it is only on its way there, or closing, that is waited for.
+        for (var clock = Stopwatch.StartNew(); !Take(open, 200);)
         {
             if (IsThere)
             {
                 Native.ShowDesktop(Name);
                 return 0;
             }
-            // The last one is just closing.
-            if (!Take(open, 90_000)) return 1;
+            if (clock.Elapsed.TotalSeconds > 90) return 1;
         }
         try
         {
