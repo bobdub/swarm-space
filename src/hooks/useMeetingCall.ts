@@ -1,17 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { UserMeta } from '@/lib/auth';
-import type { AvPerson } from '@/components/av/avPeople';
+import { liveCamera, type AvPerson } from '@/components/av/avPeople';
 import { useBrainVoice } from '@/hooks/useBrainVoice';
 import { brainDisplayName } from '@/lib/preview/guestAccess';
 import { getLocalMeshPeerId } from '@/lib/streaming/webrtcSignalingBridge.standalone';
+import { isQuietOnRequest } from '@/lib/webrtc/hiddenCameras';
 import { getWebRTCManager } from '@/lib/webrtc/manager';
 import { shareScreen } from '@/lib/webrtc/shareScreen';
 import { leaveOtherCalls } from '@/lib/meeting/meetingCall';
 import { mutedEntryFor, useMeetingModeration } from '@/lib/meeting/meetingModeration';
-
-const liveVideo = (stream: MediaStream | null | undefined): MediaStream | null =>
-  stream?.getVideoTracks().some((t) => t.readyState === 'live' && t.enabled && !t.muted) ? stream : null;
 
 const samePeople = (a: RemoteAv[], b: RemoteAv[]) => a.length === b.length && a.every((x, i) =>
   x.peerId === b[i].peerId && x.camera === b[i].camera && x.screen === b[i].screen && x.muted === b[i].muted);
@@ -65,7 +63,7 @@ export function useMeetingCall(roomId: string, user: UserMeta, isHost: boolean, 
     const refresh = () => {
       const next = manager.getParticipants().map((p) => ({
         peerId: p.peerId,
-        camera: p.isVideoEnabled ? liveVideo(p.stream) : null,
+        camera: p.isVideoEnabled ? liveCamera(p.stream, isQuietOnRequest(p.peerId)) : null,
         screen: p.screenStream?.getVideoTracks().some((t) => t.readyState === 'live') ? p.screenStream : null,
         muted: p.isMuted,
       }));

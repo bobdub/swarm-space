@@ -1,3 +1,4 @@
+import { isQuietOnRequest } from '@/lib/webrtc/hiddenCameras';
 import type { VideoParticipant } from '@/lib/webrtc/types';
 
 /** Someone in the call, as the shared audio/video grid draws them. */
@@ -15,8 +16,9 @@ export interface AvPerson {
 
 export const SELF_ID = 'self';
 
-function liveCamera(stream: MediaStream | null | undefined): MediaStream | null {
-  return stream?.getVideoTracks().some((t) => t.enabled && !t.muted && t.readyState === 'live') ? stream : null;
+/** `quiet`: we asked for no picture, so a muted track still counts. */
+export function liveCamera(stream: MediaStream | null | undefined, quiet = false): MediaStream | null {
+  return stream?.getVideoTracks().some((t) => t.enabled && (quiet || !t.muted) && t.readyState === 'live') ? stream : null;
 }
 
 /** A share told to send nothing goes quiet but stays live, so `muted` does not count here. */
@@ -56,7 +58,7 @@ export function buildAvPeople({ participants, nameByPeerId, self }: CallState): 
         isSelf: false,
         muted: p.isMuted,
         // The peer said their camera is on AND a picture really arrives.
-        camera: p.isVideoEnabled !== false ? liveCamera(p.stream) : null,
+        camera: p.isVideoEnabled !== false ? liveCamera(p.stream, isQuietOnRequest(p.peerId)) : null,
         screen: liveScreen(p.screenStream),
       };
     }),

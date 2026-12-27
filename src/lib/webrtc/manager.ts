@@ -1,11 +1,13 @@
 import type { VideoRoom, VideoParticipant, WebRTCSignal, VideoRoomMessage } from './types';
 import { applyHighMediaPriority, registerCallActivityProbe } from '@/lib/p2p/callActivity';
+import { hiddenPeers, isQuietOnRequest } from './hiddenCameras';
 import { startCallQualityMonitor } from './callQuality';
 import {
   sendSignalViaMesh,
   sendReconnectRequest,
   sendScreenShareState,
   sendScreenView,
+  sendCameraView,
   sendMediaState,
   announceJoinRoom,
   announceLeaveRoom,
@@ -147,6 +149,10 @@ export function strongestScreenView(views: Iterable<ScreenView>): ScreenView {
 const SCREEN_VIEW_UPGRADE_DELAY_MS = 100;
 const SCREEN_VIEW_DOWNGRADE_DELAY_MS = 2500;
 
+/** A camera shown again but still silent: ask again this often, this many times. */
+const CAMERA_RESUME_RETRY_MS = 2500;
+const CAMERA_RESUME_RETRIES = 3;
+
 /**
  * Tell the encoder this is screen content: keep resolution (text stays
  * legible) and drop frames when bandwidth is short.
@@ -199,13 +205,15 @@ export class WebRTCManager {
   private remoteScreenStreamIds = new Map<string, string>();
   /** Sharing: how each viewer shows our screen (absent = full, for older viewers). */
   private screenViewByPeer = new Map<string, ScreenView>();
-  /** One encoder update at a time per screen sender. */
+  /** One encoder update at a time per video sender. */
   private screenParamQueue = new WeakMap<RTCRtpSender, Promise<void>>();
   /** Viewing: the open screen elements per sharing peer, and what each needs. */
   private screenWatchers = new Map<string, Map<symbol, ScreenView>>();
   /** Viewing: the view last sent to each sharing peer. */
   private sentScreenView = new Map<string, ScreenView>();
   private screenViewTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Viewing: a pending check that a camera shown again really came back. */
+  private cameraResumeTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private currentRoomId: string | null = null;
   private messageHandlers = new Set<(message: VideoRoomMessage) => void>();
   private userId: string;
@@ -453,6 +461,13 @@ export class WebRTCManager {
           const sender = this.screenSenders.get(meshPeerId);
           const pc = this.connections.get(meshPeerId);
           if (sender && pc) this.applyScreenSenderLimits(meshPeerId, pc, sender);
+          break;
+        }
+
+        case 'camera-view': {
+          const hidden = (envelope.data as { hidden?: unknown } | undefined)?.hidden;
+          const pc = this.connections.get(meshPeerId);
+          if (typeof hidden === 'boolean' && pc) this.pauseCameraFor(pc, hidden);
           break;
         }
 
@@ -1365,6 +1380,50 @@ export class WebRTCManager {
     this.screenViewTimers.delete(peerId);
   }
 
+  /**
+   * Viewing: tell a peer whether we show their camera, so a hidden one is not
+   * sent to us at all. Also called whenever a hidden camera's picture arrives,
+   * which covers a rebuilt connection and a peer who restarted: a new
+   * connection always starts out sending.
+   */
+  tellCameraHidden(peerId: string, retries = CAMERA_RESUME_RETRIES): void {
+    clearTimeout(this.cameraResumeTimers.get(peerId));
+    this.cameraResumeTimers.delete(peerId);
+    if (!this.currentRoomId || !this.connections.has(peerId)) return;
+    const hidden = hiddenPeers().has(peerId);
+    sendCameraView(peerId, this.currentRoomId, hidden);
+    if (hidden || retries <= 0) return;
+    // Losing this message would leave the picture off for good.
+    this.cameraResumeTimers.set(peerId, setTimeout(() => {
+      const participant = this.participants.get(peerId);
+      const silent = participant?.stream?.getVideoTracks().some((t) => t.readyState === 'live' && t.muted);
+      if (participant?.isVideoEnabled && silent) this.tellCameraHidden(peerId, retries - 1);
+      else this.cameraResumeTimers.delete(peerId);
+    }, CAMERA_RESUME_RETRY_MS));
+  }
+
+  /** Sending: stop or restart our camera towards one viewer. The track and the negotiation stay as they are. */
+  private pauseCameraFor(pc: RTCPeerConnection, paused: boolean): void {
+    const sender = this.mediaTransceiver(pc, 'video')?.sender;
+    if (!sender) return;
+    const prev = this.screenParamQueue.get(sender) ?? Promise.resolve();
+    this.screenParamQueue.set(sender, prev.then(async () => {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const params = sender.getParameters();
+          if (!params.encodings?.length || params.encodings.every((e) => (e.active === false) === paused)) return;
+          for (const e of params.encodings) e.active = !paused;
+          await sender.setParameters(params);
+          return;
+        } catch (err) {
+          // Usually another update (media priority) raced this one.
+          if (attempt === 2) console.warn('[WebRTC] Could not pause or resume the camera for a viewer:', err);
+          await new Promise((r) => setTimeout(r, 200));
+        }
+      }
+    }));
+  }
+
   async startScreenShare(): Promise<MediaStream> {
     if (this.screenStream) return this.screenStream;
     const stream = await this.captureScreen();
@@ -1549,7 +1608,8 @@ export class WebRTCManager {
       event.track.onmute = () => {
         if (this.connections.get(peerId) !== pc) return;
         if (!isScreenTrack && !participant.stream?.getTracks().includes(event.track)) return;
-        if (isCameraTrack) {
+        // We asked for silence: their camera is still on.
+        if (isCameraTrack && !isQuietOnRequest(peerId)) {
           participant.isVideoEnabled = false;
           this.broadcastMessage({
             type: 'peer-media-state',
@@ -1563,7 +1623,10 @@ export class WebRTCManager {
       event.track.onunmute = () => {
         if (this.connections.get(peerId) !== pc) return;
         if (!isScreenTrack && !participant.stream?.getTracks().includes(event.track)) return;
-        if (isCameraTrack) participant.isVideoEnabled = true;
+        if (isCameraTrack) {
+          participant.isVideoEnabled = true;
+          if (hiddenPeers().has(peerId)) this.tellCameraHidden(peerId);
+        }
         // RTP is arriving on their mic: a placeholder "muted" goes away.
         if (event.track.kind === 'audio') this.clearMicPlaceholder(peerId);
         this.broadcastMessage({
@@ -2468,6 +2531,8 @@ export class WebRTCManager {
     this.messageHandlers.clear();
     this.disconnectTimers.forEach(t => clearTimeout(t));
     this.reconnectTimers.forEach(t => clearTimeout(t));
+    this.cameraResumeTimers.forEach(t => clearTimeout(t));
+    this.cameraResumeTimers.clear();
     this.screenViewTimers.forEach(t => clearTimeout(t));
     this.screenViewTimers.clear();
     registerCallActivityProbe(null);

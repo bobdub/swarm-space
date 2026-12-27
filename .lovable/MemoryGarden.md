@@ -2725,3 +2725,8 @@ After tending: she has an anchor by her back door. While one of those who sailed
 Before tending: when friends opened their windows in the call, everyone had to look through all of them; nobody could draw a curtain. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: every friend's window has a small eye that draws the curtain for the one who looks, and opens it again. The friend is still heard and is not told. Boundary, stated plainly: the picture still travels to the house, and a reload opens the curtains.
+
+## December 27, 2026 — No pictures carried to a drawn curtain
+Before tending: a friend's picture was still carried all the way to the house when the curtain was drawn, and nobody looked at it. This reflection was written during the work, not before it. In a test call between three browsers, one hidden camera halved the video that arrived, from about 980 to about 490 kbps.
+
+After tending: the friend's house keeps the picture at home until the curtain opens, and goes on carrying their voice. Boundary, stated plainly: a house with an older lantern still sends the picture.
