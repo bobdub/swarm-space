@@ -52,7 +52,7 @@ import { isGhost } from '@/lib/brain/life/lifeStore';
 import { BELLY_T, earthToShip, getRavenBerth, originOf, shipToEarth, standAt, type Berth, type ShipPose, type Stand } from './berth';
 import { COPILOT_BOOST, CREW_MAX, ENGINEER_BOOST, RavenCrew, type Course, type CrewWire } from './crew';
 import { INTO_THE_PUB, pubLandingPos } from './tavernDoorSite';
-import { CREWLESS_S, STORE_KEY, ShipAnchor, lastOnline, type AnchorWire } from './anchor';
+import { CREWLESS_S, STORE_KEY, ShipAnchor, decodeAnchor, lastOnline, type AnchorWire } from './anchor';
 import { BobCat, type CatWire } from './bobCat';
 import { CrewCalendar, type CalendarWire } from './crewCalendar';
 import { StewPot, type PotWire } from './stewPot';
@@ -248,6 +248,8 @@ const PLACE_MS = 24 * 60 * 60 * 1000;
 const ADRIFT_FROM_S = 120;
 /** Back after a while, this long (s) to hear of anyone else aboard. */
 const ADRIFT_WAIT_S = 6;
+/** Back too late to have held her anchor yourself, this long (s) for SWARM to find somebody else who did. */
+const CREW_WAIT_S = 45;
 /** Ashore this long (s) beside her while she stands, you have left the voyage. */
 const ASHORE_S = 2;
 /** Someone who said something within this long (s) is online: a page out of sight speaks about once a minute. */
@@ -533,6 +535,8 @@ export class RavenFlight {
   private heardAt = new Map<string, number>();
   /** She went home while you were away: how long (s) until it is certain nobody else kept her out. */
   private missed: number | null = null;
+  /** That voyage, while another of the crew on her anchor (`crew`) may turn out to be online: `after` this long (s), so that anyone who knows better is heard first. */
+  private lapsed: { crew: string[]; after: number; resume: (now: number) => void } | null = null;
   private berthed: Place | null = null;
   private leftFor: number | null = null;
   private refused = 0;
@@ -954,7 +958,7 @@ export class RavenFlight {
     if (this.self && since !== null) this.supplies.tick(since, now, dt, this.openToAir(), this.crew.myPost());
     this.reboard(physics, dt);
     this.keepPlace(dt);
-    if (this.missed !== null) this.missed -= dt;
+    this.findCrew(dt, now);
     this.remember();
   }
 
@@ -1241,8 +1245,9 @@ export class RavenFlight {
     this.savedAt = at;
     try {
       if (this.self && this.berthed) localStorage.setItem(PLACE_KEY, JSON.stringify({ at, ...this.berthed }));
-      if (this.voyage() === null) localStorage.removeItem(STORE_KEY);
-      else localStorage.setItem(STORE_KEY, JSON.stringify({ at, wire: this.wire, spot: this.self?.out ? REBOARD_SPOT : this.self ?? this.boarding, supplies: this.supplies.wire(), alone: this.alone, anchor: this.anchor.wire(this.voyage()), held: this.onAnchor() }));
+      if (this.voyage() === null) {
+        if (!this.lapsed) localStorage.removeItem(STORE_KEY);
+      } else localStorage.setItem(STORE_KEY, JSON.stringify({ at, wire: this.wire, spot: this.self?.out ? REBOARD_SPOT : this.self ?? this.boarding, supplies: this.supplies.wire(), alone: this.alone, anchor: this.anchor.wire(this.voyage()), held: this.onAnchor() }));
     } catch { /* storage full or blocked */ }
   }
 
@@ -1302,20 +1307,39 @@ export class RavenFlight {
       const alone = isNum(saved.alone) ? clamp(saved.alone, 0, HOME_FROM_LAND_S) + gone : gone;
       const onEarth = w.l > 0 && !w.k;
       if (onEarth ? gone * 1000 > (spot ? PLACE_MS : REMEMBER_MS) : alone > HOME_FROM_AIR_S) {
-        if (spot || saved.held) this.missed = ADRIFT_WAIT_S;
+        const down = decodeAnchor(saved.anchor, now);
+        const crew = down && down.s === w.s && !down.u ? down.p.filter((id) => id !== this.peerId() && id !== this.selfId()) : [];
+        if (crew.length) this.lapsed = { crew, after: ADRIFT_WAIT_S, resume: (at) => this.resume(saved, w, spot, 0, at) };
+        if (spot || saved.held) this.missed = crew.length ? CREW_WAIT_S : ADRIFT_WAIT_S;
         return;
       }
-      if (!spot) this.alone = alone;
-      this.anchor.hear(saved.anchor, now);
-      this.wire = { ...w, m: 0 };
-      this.supplies.hear(saved.supplies, now);
-      this.ease = null;
-      this.boarding = spot;
-      this.boardingFor = 20;
-      const away = (Date.now() - saved.at) / 1000;
-      if (spot && away > ADRIFT_FROM_S) this.adrift = { since: now - away, wait: ADRIFT_WAIT_S };
-      if (this.boarding && this.berthed?.s === w.s) this.crew.keepPlace(this.berthed.j);
+      this.resume(saved, w, spot, alone, now);
     } catch { /* nothing usable */ }
+  }
+  private resume(saved: { at?: number; supplies?: unknown; anchor?: unknown }, w: RavenWire, spot: AboardWire | null, alone: number, now: number): void {
+    if (!spot) this.alone = alone;
+    this.anchor.hear(saved.anchor, now);
+    this.wire = { ...w, m: 0 };
+    this.supplies.hear(saved.supplies, now);
+    this.ease = null;
+    this.boarding = spot;
+    this.boardingFor = 20;
+    const away = (Date.now() - saved.at!) / 1000;
+    if (spot && away > ADRIFT_FROM_S) this.adrift = { since: now - away, wait: ADRIFT_WAIT_S };
+    if (this.boarding && this.berthed?.s === w.s) this.crew.keepPlace(this.berthed.j);
+  }
+  /** Back after she should have gone home: she is still out if another of the crew on her anchor is online, on whatever page. */
+  private findCrew(dt: number, now: number): void {
+    if (this.missed !== null) this.missed -= dt;
+    const l = this.lapsed;
+    if (!l) return;
+    l.after -= dt;
+    // Any word of her, or a new voyage, is newer than ours.
+    if (this.wire || l.after < ADRIFT_WAIT_S - CREW_WAIT_S) this.lapsed = null;
+    else if (l.after <= 0 && l.crew.some((id) => this.online(id))) {
+      this.lapsed = this.missed = null;
+      l.resume(now);
+    }
   }
 
   /** You were aboard when the page closed: be there again, not in the village. */

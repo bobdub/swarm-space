@@ -260,6 +260,35 @@ describe('with the anchor down', () => {
     expect(shut().raven.voyage()).toBeNull();
   });
 
+  it('is still out when you come back late, if another of her crew is online on another page', () => {
+    const late = (crew: string[], home = false) => {
+      localStorage.clear();
+      const ann = inSpace();
+      ann.put('peer-bob', 0, 0);
+      ann.run(DT);
+      ann.raven.dropAnchor(ann.now);
+      const say = ann.raven.presence()!.rv!;
+      const back = reload(ann, 20 * MIN)();
+      expect(back.raven.voyage()).toBeNull();
+      if (home) back.raven.hear({ rv: { ...say, e: say.e + 1, b: 'zed', t: back.now, o: 1 } }, back.now, 'zed');
+      back.run(12); // SWARM is still connecting
+      expect(back.raven.flewHome()).toBe(false);
+      crew.forEach((id) => back.linked.add(id));
+      back.run(2);
+      return back;
+    };
+    const held = late(['bob']);
+    expect(held.raven.voyage()).not.toBeNull();
+    expect(held.raven.anchored()).toBe(true);
+    expect(held.raven.aboard()).not.toBeNull();
+    const lost = late(['zed']);
+    expect(lost.raven.voyage()).toBeNull();
+    lost.run(40);
+    expect(lost.raven.flewHome()).toBe(true);
+    // Whoever saw her go home knows better.
+    expect(late(['bob'], true).raven.voyage()).toBeNull();
+  });
+
   it('stamps nothing for someone who is not on her anchor', () => {
     const ann = inSpace();
     reload(ann, 0);

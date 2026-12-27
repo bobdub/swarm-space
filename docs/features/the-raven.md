@@ -133,7 +133,8 @@ If she went home while you were away, you are told when you come back to the Bra
 How it works: `src/lib/raven/ship/anchor.ts`. The anchor is one record passed on in presence (`rg`), so she outlasts whoever
 dropped it. Whether a crew member is online is judged by each device in the Brain: heard there in the last 75 seconds,
 linked to it, or known by their beacon. Your own device notes that you are online from every page (`watchAnchor` in
-`main.tsx`), for when you come back with nobody else there to tell. Someone on a version from before the anchor does not
+`main.tsx`), for when you come back with nobody else there to tell. Back too late, it
+looks for another of the crew online for up to 45 seconds before it takes her as gone home. Someone on a version from before the anchor does not
 know of it, and their device may send her home sooner.
 
 ## The three planets
