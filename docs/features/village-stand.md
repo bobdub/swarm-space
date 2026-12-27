@@ -5,8 +5,8 @@ could spare. Walk up to it and open it like any other Trading Stand.
 
 - **Same prices, same window** as a player's stand: SWARM or Credits, dearer as a good
   runs short. It buys goods from players too, paid from its chest above the 40% floor.
-- **Vegetables** are the bag's Food. Each founding villager brings 3 to 6 from every
-  picking; they keep for three village days, and the stand has room for 100.
+- **Vegetables** are the bag's Food. Each founding villager's home spares 3 to 6 every
+  village day, in the afternoon; they keep for three village days, and the stand has room for 100.
 - **The community chest** is the stand's own vault. Nobody owns the stand, so 95% of a
   sale goes into the chest and 5% to the community pool. No villager has a wallet.
 

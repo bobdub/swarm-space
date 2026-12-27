@@ -22,8 +22,7 @@ describe('the vegetables the village can spare', () => {
 
   it('arrive once from every founder each solar day', () => {
     const day = surplusDeliveries(NOW - GAME_DAY_SECONDS, NOW);
-    expect(day.length).toBeGreaterThanOrEqual(INITIAL_NPCS.length - 2);
-    expect(day.length).toBeLessThanOrEqual(INITIAL_NPCS.length + 2);
+    expect(day).toHaveLength(INITIAL_NPCS.length);
     for (const d of day) expect(d.qty).toBeGreaterThanOrEqual(3);
   });
 
