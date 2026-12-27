@@ -101,14 +101,22 @@ exec bash <<'LOOK'
   fi
   if [ -e /etc/swarmos-test-flathub ]; then
     # Only when the test is asked to: it fetches half a gigabyte from Flathub, which is not ours to rely on.
-    godot=org.godotengine.Godot
+    # A small program on the smallest of Flathub's bases, and one that SwarmOS does not have already.
+    game=org.luanti.luanti
+    room() { df --output=avail -BM "$HOME" | tail -1 | tr -d ' '; }
+    say "room for programs: $(room)"
     check 'Flathub answers' flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-    check 'a program from there can be added' flatpak install --user --noninteractive flathub $godot
-    check 'it is in the menu' listed Godot
-    check 'it runs in its box' sh -c "flatpak run --command=sh $godot -c 'test -e /.flatpak-info'"
+    # What flatpak says when it cannot, because "it failed" helps nobody who has to find out why.
+    add() { flatpak install --user --noninteractive flathub $game > /tmp/flatpak.said 2>&1 || { say "flatpak said: $(tail -n 3 /tmp/flatpak.said | tr '\n' ' ' | cut -c1-400)"; return 1; }; }
+    check 'a program from there can be added' add
+    say "it and what it needs take: $(du -sh "$HOME/.local/share/flatpak" | cut -f1), room left: $(room)"
+    check 'it is in the menu' listed Luanti
+    check 'it runs in its box' sh -c "flatpak run --command=sh $game -c 'test -e /.flatpak-info'"
     check 'Flathub says whether there is a newer version' flatpak remote-ls --user --updates --columns=application
-    check 'it can be taken away' sh -c "flatpak uninstall --user --noninteractive $godot && ! flatpak list --user --app --columns=application | grep -q ."
-    unlisted() { ! listed Godot; }
+    # The way the Software Manager takes it away: the program, then what only it needed.
+    check 'it can be taken away' sh -c "flatpak uninstall --user --noninteractive $game && flatpak uninstall --user --noninteractive --unused"
+    check 'and nothing it needed stays behind' sh -c '! flatpak list --user --columns=application | grep -q .'
+    unlisted() { ! listed Luanti; }
     check 'and is gone from the menu' unlisted
     say "what it left: $(du -sh "$HOME/.local/share/flatpak" | cut -f1)"
   fi

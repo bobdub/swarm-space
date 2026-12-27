@@ -42,6 +42,8 @@ add() {
     flatpak install --user --noninteractive flathub "$id"; then
     tell dialog-information "$name was added. It is in the menu, under Applications."
   else
+    # What it brought along before it failed or was stopped, and nothing else uses, would stay and take the room.
+    flatpak uninstall --user --noninteractive --unused > /dev/null 2>&1
     failed "$name could not be added.
 
 $(tail -n 4 "$work/said")"
