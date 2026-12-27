@@ -12,7 +12,7 @@ vi.mock('@/lib/blockchain/memberSignature', () => ({ recordEntry: async (_c: unk
 
 import { setBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
 import { setEarthPoseTime } from '@/lib/brain/earth';
-import { _resetRegistryForTest, register } from '@/lib/brain/npc/npcRegistry';
+import { _resetRegistryForTest, listNpcs, register, update } from '@/lib/brain/npc/npcRegistry';
 import { npcIdForName } from '@/lib/brain/npc/npcIdentity';
 import { seedFromString } from '@/lib/brain/npc/personalitySeed';
 import { INITIAL_NPCS } from '@/lib/brain/npc/seedCommunity';
@@ -76,6 +76,14 @@ describe('the bartender\'s tip', () => {
     await order();
     expect(donate.mock.calls.map((c) => c[1])).toEqual([5, 5]);
     expect(ledger.added).toHaveLength(0);
+  });
+
+  it('is nothing while the villager itself lags behind its routine', async () => {
+    const name = serving(0.24);
+    const npc = listNpcs().find((n) => n.name === name)!;
+    update({ ...npc, tx: npc.tx + 5 });
+    expect(servingBartender()).toBeNull();
+    expect(await order()).toMatchObject({ tip: null });
   });
 
   it('is nothing outside Game', async () => {

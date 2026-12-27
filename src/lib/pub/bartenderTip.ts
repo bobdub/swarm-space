@@ -16,7 +16,7 @@ import { getEarthPoseTime } from '@/lib/brain/earth';
 import { getBuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
 import { listNpcs } from '@/lib/brain/npc/npcRegistry';
 import { CRATE_LIFT } from '@/lib/brain/npc/villagePub';
-import { pubNow } from '@/lib/brain/npc/villageSchedule';
+import { pubNow, villagePlan } from '@/lib/brain/npc/villageSchedule';
 import type { SwarmBlock, SwarmTransaction } from '@/lib/blockchain/types';
 import { networkIso } from '@/lib/time/networkStamp';
 import { VILLAGE_CHEST_ADDRESS } from '@/lib/world/tradingStand/villageChest';
@@ -24,12 +24,20 @@ import { VILLAGE_CHEST_ADDRESS } from '@/lib/world/tradingStand/villageChest';
 /** The bartender's share of a player's order, and what a villager saves at the bar. */
 export const BARTENDER_SHARE = 0.02;
 
+/** A pace (m/s) no walk takes any time at: `villagePlan` then gives the place itself. */
+const AT_ONCE = 1e6;
+
 const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
 
 /** The villager serving at the counter right now, or null: nobody on duty, still on the way, or gone to eat. */
 export function servingBartender(seconds = getEarthPoseTime()): string | null {
   if (getBuilderRenderMode() !== 'game') return null;
-  const npc = listNpcs().find((n) => n.atPub && n.up === CRATE_LIFT.bar && pubNow(n, seconds)?.role.kind === 'bartender');
+  const npc = listNpcs().find((n) => {
+    if (!n.atPub || n.up !== CRATE_LIFT.bar || pubNow(n, seconds)?.role.kind !== 'bartender') return false;
+    // The routine can be ahead of the villager (a clock put right, someone in the way): it serves once it stands there itself.
+    const counter = villagePlan(n, seconds, AT_ONCE);
+    return Math.hypot(counter.tx - n.tx, counter.tz - n.tz) <= 1;
+  });
   return npc?.name ?? null;
 }
 
