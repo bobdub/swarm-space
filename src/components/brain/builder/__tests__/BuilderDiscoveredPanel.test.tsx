@@ -8,11 +8,21 @@ vi.mock('@/lib/world/toolPurchases', () => ({ ownsTool: async () => false, TOOL_
 vi.mock('@/lib/remix/mintedPrefabsStore', () => ({ subscribeMintedPrefabs: () => () => {} }));
 vi.mock('@/lib/brain/toolMintStore', () => ({ subscribeForgedTools: () => () => {} }));
 
+vi.mock('@/components/brain/evolution/speciesPortraits', () => ({
+  portraitOf: () => undefined,
+  requestPortrait: (id: number, _trace: unknown, done: (url: string) => void) => { done(`data:image/jpeg,${id}`); return () => {}; },
+}));
+
 import { MemoryRouter } from 'react-router-dom';
 import { BrainBuilderBar } from '@/components/brain/builder/BrainBuilderBar';
 import { BuilderInventory } from '@/components/brain/builder/BuilderInventory';
 import type { UseBrainBuilder } from '@/lib/brain/useBrainBuilder';
 import { _resetPlayModeForTest, setMeshOnline } from '@/lib/world/playMode';
+import { getMeadows } from '@/lib/brain/evolution/shore';
+import { genesisCheckpoint } from '@/lib/brain/evolution/lineage';
+import { EARTH_EPOCH_MS } from '@/lib/brain/earth';
+import { EPOCH_SECONDS, LIFE_GENESIS_S } from '@/lib/brain/evolution/constants';
+import { _resetSpeciesTracingForTest } from '@/lib/world/speciesTracing';
 import { LOOKUP_WAIT_MS, _resetSpeciesLookupsForTest, attachSpeciesNameGossip } from '@/lib/world/speciesNameLookup';
 import { NAMING_SINCE_MS, _resetSpeciesNamesForTest, mergeSpeciesName, recordDiscovery } from '@/lib/world/speciesNamesStore';
 
@@ -32,6 +42,7 @@ beforeEach(() => {
   send.mockClear();
   _resetSpeciesNamesForTest();
   _resetSpeciesLookupsForTest();
+  _resetSpeciesTracingForTest();
   _resetPlayModeForTest({ online: true });
   attachSpeciesNameGossip(send);
 });
@@ -85,6 +96,20 @@ describe('the Discovered tab', () => {
     expect(send).not.toHaveBeenCalled();
     act(() => attachSpeciesNameGossip(send));
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows a picture of a species it can trace, where it was met, and only the colour of one it cannot', () => {
+    const first = genesisCheckpoint(getMeadows()[0].env);
+    const { speciesId } = first.lineages[0];
+    recordDiscovery(speciesId, LOOK, EARTH_EPOCH_MS + (LIFE_GENESIS_S + (first.epoch + 0.5) * EPOCH_SECONDS) * 1000);
+    recordDiscovery(7, LOOK, NOW);
+    open();
+    expect(screen.getAllByText(/Drawing its picture/)).toHaveLength(2);
+    act(() => { vi.runOnlyPendingTimers(); });
+    act(() => { vi.runOnlyPendingTimers(); });
+    expect(screen.getByTestId('discovered-picture').getAttribute('src')).toBe(`data:image/jpeg,${speciesId}`);
+    expect(screen.getByTestId('discovered-place').textContent).toMatch(/^Met in a meadow, .* of the village\. It /);
+    expect(screen.getByTestId('discovered-7').textContent).toMatch(/No picture, only its colour/);
   });
 
   it('is a tab of the builder bar too', () => {
