@@ -36,6 +36,7 @@ export const CONTROL_GROUPS: ControlGroup[] = [
       { does: 'Jump', keys: ['Space'], also: 'or the up arrow button', touch: 'Tap the up arrow button' },
       { does: 'Close-up or over-the-shoulder view (always close-up in a house)', keys: ['V'], also: 'or the view button at the top', touch: 'Tap the view button at the top' },
       { does: 'Star log', keys: ['L'], also: 'or the star log button at the top', touch: 'Tap the star log button at the top' },
+      { does: 'Talk to a villager', also: 'Stand close, then press and hold on them until the ring fills', touch: 'Stand close, then press and hold on them until the ring fills' },
       { does: 'Use what a prompt offers', also: 'Press and hold it until the ring fills', touch: 'Press and hold it until the ring fills' },
     ],
   },

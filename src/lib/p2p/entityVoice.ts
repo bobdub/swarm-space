@@ -7,7 +7,7 @@ import type { NeuralStateEngine } from './neuralStateEngine';
 import type { Comment, Post } from '@/types';
 import { getSharedFieldEngine } from '../uqrc/fieldEngine';
 import { getLastInfinitySnapshot, getInfinityProjection } from '../brain/infinityBinding';
-import { computeMassScore, type GenerationIntent } from './dualLearningFusion';
+import { computeMassScore, type GenerationIntent, type VoiceSpeaker } from './dualLearningFusion';
 import { seedInfinityCanon } from '../brain/infinityCorpus';
 import { routingFromNeurons } from '../brain/coreMemories';
 
@@ -296,8 +296,11 @@ export class EntityVoice {
     return roll < finalProb;
   }
 
-  /** All surfaces share this personality projection and Dual realization. */
-  generateText(contextText: string, engine: NeuralStateEngine, intent?: GenerationIntent): string | null {
+  /**
+   * All surfaces share this personality projection and Dual realization.
+   * `speaker` is somebody other than Infinity talking through it (a villager).
+   */
+  generateText(contextText: string, engine: NeuralStateEngine, intent?: GenerationIntent, speaker?: VoiceSpeaker): string | null {
     const snapshot = engine.getNetworkSnapshot();
     const fusion = engine.getDualLearning();
     seedInfinityCanon(fusion.languageLearner, ENTITY_USER_ID, text => fusion.ingestContentEvent({
@@ -319,10 +322,11 @@ export class EntityVoice {
       currentEnergy: snapshot.averageEnergy / Math.max(1, snapshot.totalNeurons),
       creativityActive: projection.intent,
       temperatureModifier: getPhiTemperatureModifier(engine),
-      personality: projection,
+      personality: speaker?.personality ? { ...projection, ...speaker.personality } : projection,
       heartbeat: heart ?? undefined,
       massScore,
       routing: routingFromNeurons(engine),
+      speaker,
     })?.text ?? null;
   }
 

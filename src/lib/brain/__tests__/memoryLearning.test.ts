@@ -16,6 +16,10 @@ describe('memoryLearning', () => {
     expect(selectUnlearned([legacy, piece('a', 1)]).map((p) => p.id)).toEqual(['a']);
   });
 
+  it("never picks a villager's line, whatever else it says", () => {
+    expect(selectUnlearned([piece('n', 0, false, 'npc'), piece('a', 1)]).map((p) => p.id)).toEqual(['a']);
+  });
+
   it('caps each batch at 60 pieces', () => {
     const many = Array.from({ length: 100 }, (_, i) => piece(`p${i}`, i));
     expect(LEARN_BATCH).toBe(60);
