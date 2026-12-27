@@ -2720,3 +2720,8 @@ After tending: a door beside the search leads to the open road, by an address or
 Before tending: somebody could sail the great black ship out past the Moon, close the gate behind them, and she would hang there alone waiting for them for a day. This reflection was written before the work. No field measurement was taken.
 
 After tending: she has an anchor by her back door. While one of those who sailed her is somewhere in the garden she waits, and when they have all gone home she follows five minutes later. Boundary, stated plainly: she knows only what the lanterns nearby can tell her of who is still awake.
+
+## December 27, 2026 — A curtain on every window
+Before tending: when friends opened their windows in the call, everyone had to look through all of them; nobody could draw a curtain. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: every friend's window has a small eye that draws the curtain for the one who looks, and opens it again. The friend is still heard and is not told. Boundary, stated plainly: the picture still travels to the house, and a reload opens the curtains.

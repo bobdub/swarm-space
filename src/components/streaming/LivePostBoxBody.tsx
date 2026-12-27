@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Brain, ExternalLink, LayoutGrid, LogOut, Maximize2, Mic, MicOff, Minimize2, Radio, RefreshCw, Video, VideoOff, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { BrainChatPanel, type BrainChatLine } from '@/components/brain/BrainChatPanel';
+import { useIsCameraHidden } from '@/components/av/closedShares';
+import { HideCameraButton } from '@/components/av/HideCameraButton';
+import { TileVideo } from '@/components/av/TileVideo';
 import { LiveBrainScene } from './LiveBrainScene';
 import { liveChatVariant } from '@/lib/brain/variants';
 import { useStreaming } from '@/hooks/useStreaming';
@@ -18,7 +21,7 @@ import {
   type RoomChatMessage,
 } from '@/lib/streaming/webrtcSignalingBridge.standalone';
 import { registerLiveRoomBinding, latchLeave, clearLeaveLatch } from '@/lib/streaming/spectatedLiveRoomStore';
-import { getWebRTCManager, LOCAL_INPUT_SWITCHED_EVENT } from '@/lib/webrtc/manager';
+import { getWebRTCManager } from '@/lib/webrtc/manager';
 import type { VideoParticipant } from '@/lib/webrtc/types';
 import type { StreamRoom } from '@/types/streaming';
 import { claimAvPriority } from '@/lib/streaming/avPriority';
@@ -69,7 +72,7 @@ export function LivePostBoxBody({
   const [cameraOn, setCameraOn] = useState(false);
   const [micOn, setMicOn] = useState(true);
   const [rtcParticipants, setRtcParticipants] = useState<VideoParticipant[]>([]);
-  const videoRefs = useRef<Map<string, HTMLVideoElement>>(new Map());
+  const isCameraHidden = useIsCameraHidden();
 
   // Register this surface as a *participant* of `roomId`. The single
   // app-level <LiveRoomVoiceHost/> owns joinRoom/leaveRoom; here we
@@ -263,29 +266,6 @@ export function LivePostBoxBody({
     return out;
   }, [cameraOn, localStream, isMuted, rtcParticipants, user?.username]);
 
-  useEffect(() => {
-    for (const t of tiles) {
-      const el = videoRefs.current.get(t.key);
-      if (el && el.srcObject !== t.stream) {
-        el.srcObject = t.stream;
-      }
-    }
-  }, [tiles]);
-
-  // A camera switch (builder Options) swaps the track in place; re-attach.
-  useEffect(() => {
-    if (!localStream) return;
-    const rebind = () => {
-      const el = videoRefs.current.get('self');
-      if (!el) return;
-      el.srcObject = null;
-      el.srcObject = localStream;
-      void el.play().catch(() => {});
-    };
-    localStream.addEventListener(LOCAL_INPUT_SWITCHED_EVENT, rebind);
-    return () => localStream.removeEventListener(LOCAL_INPUT_SWITCHED_EVENT, rebind);
-  }, [localStream]);
-
   const handleResyncTile = useCallback((peerId: string) => {
     if (!user) return;
     const manager = getWebRTCManager(user.id, user.username);
@@ -402,20 +382,14 @@ export function LivePostBoxBody({
                     key={t.key}
                     className="relative overflow-hidden rounded-md border border-[hsla(180,80%,60%,0.3)] bg-[hsla(265,70%,8%,0.85)] shadow-lg"
                   >
-                    <video
-                      ref={(el) => {
-                        if (el) videoRefs.current.set(t.key, el);
-                        else videoRefs.current.delete(t.key);
-                      }}
-                      autoPlay
-                      playsInline
-                      muted
-                      className={cn('block bg-black object-cover', 'h-[64px] w-[88px] sm:h-[80px] sm:w-[112px]')}
-                    />
+                    <div className="h-[64px] w-[88px] bg-black sm:h-[80px] sm:w-[112px]">
+                      {(t.isSelf || !isCameraHidden(t.key)) && <TileVideo stream={t.stream} muted className="h-full w-full object-cover" />}
+                    </div>
                     <div className="absolute bottom-0 left-0 right-0 flex items-center gap-1 bg-gradient-to-t from-black/80 to-transparent px-1.5 py-1 text-[10px] text-white">
                       {t.muted ? <MicOff className="h-3 w-3 text-red-400" /> : <Mic className="h-3 w-3 text-emerald-400" />}
                       <span className="truncate">{t.label}</span>
                     </div>
+                    {!t.isSelf && <HideCameraButton peerId={t.key} name={t.label} hidden={isCameraHidden(t.key)} />}
                     {!t.isSelf && (
                       <button
                         type="button"
