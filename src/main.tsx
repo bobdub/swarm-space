@@ -101,6 +101,13 @@ scheduleIdle(() => {
     .catch((err) => console.warn('[main] arcade failed', err));
 });
 
+// ── The Raven's anchor — a crew member on any page of SWARM still holds her.
+scheduleIdle(() => {
+  import('./lib/raven/ship/anchor')
+    .then((m) => m.watchAnchor())
+    .catch((err) => console.warn('[main] ship anchor failed', err));
+});
+
 // ── Chat pictures — hand over those this device holds, whatever page is open.
 scheduleIdle(() => {
   import('./lib/chat/pictures/chatPictures')

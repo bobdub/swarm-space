@@ -19,7 +19,8 @@
  * - Near a world she is reckoned in that world's own frame, and goes and turns
  *   with it. Between the Earth and the planets she is reckoned from the Sun
  *   against the stars, and the farther from every world the faster she may go.
- * - With nobody aboard she flies herself home to the berth after a while.
+ * - With nobody aboard she flies herself home to the berth after a while,
+ *   unless her anchor is down (`anchor.ts`) and one of its crew is online.
  * - Whoever stands aboard moves with her as one rigid piece each physics tick,
  *   so walking about in flight is the same as on the ground. They send where
  *   on her deck they stand (`rd`), and others draw them there.
@@ -51,6 +52,7 @@ import { isGhost } from '@/lib/brain/life/lifeStore';
 import { BELLY_T, earthToShip, getRavenBerth, originOf, shipToEarth, standAt, type Berth, type ShipPose, type Stand } from './berth';
 import { COPILOT_BOOST, CREW_MAX, ENGINEER_BOOST, RavenCrew, type Course, type CrewWire } from './crew';
 import { INTO_THE_PUB, pubLandingPos } from './tavernDoorSite';
+import { CREWLESS_S, STORE_KEY, ShipAnchor, decodeAnchor, lastOnline, type AnchorWire } from './anchor';
 import { BobCat, type CatWire } from './bobCat';
 import { CrewCalendar, type CalendarWire } from './crewCalendar';
 import { StewPot, type PotWire } from './stewPot';
@@ -230,23 +232,28 @@ const OBSTACLES_EVERY_S = 1;
 /** Viewers trust a silent pilot's last course this long (s); then the controls are free. */
 export const PILOT_SILENT_S = 3;
 const EASE_S = 0.5;
-/** With nobody aboard, how long (s) before she goes home: from the air, from the ground, and beside her berth. */
-export const HOME_FROM_AIR_S = 120;
+/** With nobody aboard, how long (s) before she goes home: from the air, space or another world, from the Earth's ground, and beside her berth. */
+export const HOME_FROM_AIR_S = CREWLESS_S;
 export const HOME_FROM_LAND_S = 20 * 60;
 const HOME_FROM_BERTH_S = 15;
 const BESIDE_BERTH_M = 18;
 /** News that she is home is passed on this long (s). */
 const HOME_NEWS_S = 60;
-/** With nobody of this device aboard, a reload within this long (ms) finds her where she was. Someone aboard has a day (`PLACE_MS`). */
+/** With nobody of this device aboard, a reload within this long (ms) finds her where she was. Someone aboard has a day (`PLACE_MS`). Both only on the Earth's ground: anywhere else she has gone home after `HOME_FROM_AIR_S`. */
 const REMEMBER_MS = 15 * 60 * 1000;
-const STORE_KEY = 'raven-flight-v1';
 /** Your place in a voyage you dropped out of, kept while that voyage lasts, up to a day (ms). */
 const PLACE_KEY = 'raven-place-v1';
 const PLACE_MS = 24 * 60 * 60 * 1000;
+/** Away longer than this (s), alone, you used none of her air, power and heat. */
+const ADRIFT_FROM_S = 120;
 /** Back after a while, this long (s) to hear of anyone else aboard. */
 const ADRIFT_WAIT_S = 6;
+/** Back too late to have held her anchor yourself, this long (s) for SWARM to find somebody else who did. */
+const CREW_WAIT_S = 45;
 /** Ashore this long (s) beside her while she stands, you have left the voyage. */
 const ASHORE_S = 2;
+/** Someone who said something within this long (s) is online: a page out of sight speaks about once a minute. */
+const HEARD_S = 75;
 /** How often (s) the ground below is judged for the lookout. */
 const CALL_EVERY_S = 0.5;
 /** Others' avatar bodies are named for their mesh peer id. */
@@ -391,6 +398,7 @@ export interface PilotInput {
   turn: number;
   lift: number;
 }
+const AT_REST: PilotInput = { ahead: 0, turn: 0, lift: 0 };
 
 /** What stands on the ground: where, how tall (m) above it, and whether she could stand on it. */
 interface Obstacle { n: Vec3; top: number }
@@ -429,6 +437,7 @@ export const PILOT_NOTES = {
   room: 'No room to land here: something is in the way. Find open ground.',
   steep: 'Too steep to land here. Find flatter ground.',
   wet: 'She can’t stand in the water. Find dry ground.',
+  anchor: 'The anchor is down. Raise it by the back door to fly her.',
   edge: 'That is as far out as she goes. Turn back for a world, or home.',
 } as const;
 export type PilotNote = keyof typeof PILOT_NOTES | null;
@@ -460,7 +469,7 @@ export interface DrawnPose { origin: Vec3; up: Vec3; heading: Vec3; starboard: V
 const lerp = (a: Vec3, b: Vec3, k: number): Vec3 => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 
 /** What a player's presence says of her. `rm`: where they walk on the Moon; `rw`: which planet they walk on, and where. */
-interface RavenPresence { rv?: RavenWire; rd?: AboardWire & Partial<CrewWire>; rc?: Course; rk?: PotWire; rb?: CatWire; rn?: CalendarWire; ra?: SuppliesWire; rm?: Vec3; rw?: { k: WorldId; p: Vec3 } }
+interface RavenPresence { rv?: RavenWire; rd?: AboardWire & Partial<CrewWire>; rc?: Course; rk?: PotWire; rb?: CatWire; rn?: CalendarWire; ra?: SuppliesWire; rg?: AnchorWire; rm?: Vec3; rw?: { k: WorldId; p: Vec3 } }
 
 export class RavenFlight {
   readonly berth: Berth;
@@ -521,12 +530,21 @@ export class RavenFlight {
   readonly calendar = new CrewCalendar();
   /** Her air, power and heat. */
   readonly supplies = new Supplies();
+  private readonly anchor = new ShipAnchor();
+  /** When each player last said anything (shared clock, s), by peer id. */
+  private heardAt = new Map<string, number>();
+  /** She went home while you were away: how long (s) until it is certain nobody else kept her out. */
+  private missed: number | null = null;
+  /** That voyage, while another of the crew on her anchor (`crew`) may turn out to be online: `after` this long (s), so that anyone who knows better is heard first. */
+  private lapsed: { crew: string[]; after: number; resume: (now: number) => void } | null = null;
   private berthed: Place | null = null;
   private leftFor: number | null = null;
   private refused = 0;
   private called: { at: number; why: PilotNote } | null = null;
 
-  constructor(berth: Berth, private selfId: () => string, private peerId: () => string = selfId) {
+  constructor(berth: Berth, private selfId: () => string, private peerId: () => string = selfId,
+    /** Is this mesh peer connected to SWARM, in the Brain or not? */
+    private online: (peerId: string) => boolean = () => false) {
     this.berth = berth;
     this.at = berth;
     this.stood = berth;
@@ -640,6 +658,42 @@ export class RavenFlight {
     this.walk = null;
     this.leftFor = null;
     this.forgetPlace();
+  }
+
+  // ── The anchor ────────────────────────────────────────────────────
+
+  /** Is her anchor down? */
+  anchored = (): boolean => this.anchor.down(this.voyage()) !== null;
+  /** In space or landed, on a voyage: the anchor has something to hold. */
+  canAnchor = (): boolean => this.voyage() !== null && (this.inSpace() || (!!this.stood && this.stood !== this.berth));
+  /** Drop it, made fast to everyone aboard. */
+  dropAnchor(now = getEarthPoseTime()): boolean {
+    if (!this.self || this.self.out || this.anchored() || !this.canAnchor()) return false;
+    this.anchor.drop(this.voyage()!, this.crew.aboard(), now);
+    this.emit();
+    return true;
+  }
+  raiseAnchor(): boolean {
+    if (!this.self || this.self.out || !this.anchored()) return false;
+    this.anchor.raise();
+    this.emit();
+    return true;
+  }
+  /** Is this player one of those her anchor is made fast to? */
+  private onAnchor(): boolean {
+    const p = this.anchor.down(this.voyage())?.p;
+    return !!p && (p.includes(this.peerId()) || p.includes(this.selfId()));
+  }
+  /** Down, with at least one of its crew online. */
+  private held(now: number): boolean {
+    const down = this.anchor.down(this.voyage());
+    return !!down && (this.onAnchor() || down.p.some((id) => now - (this.heardAt.get(id) ?? -Infinity) < HEARD_S || this.online(id)));
+  }
+  /** Once, after you come back: she went home without a crew while you were away. */
+  flewHome(): boolean {
+    if (this.missed === null || this.missed > 0) return false;
+    this.missed = null;
+    return this.voyage() === null;
   }
 
   // ── Out on a rope ─────────────────────────────────────────────────
@@ -775,6 +829,8 @@ export class RavenFlight {
     const out: RavenPresence = {};
     if (w) out.rv = w;
     if (this.voyage() !== null) out.ra = this.supplies.wire();
+    const anchor = this.anchor.wire(this.voyage());
+    if (anchor) out.rg = anchor;
     if (this.walk) {
       const at = this.walk.at.map((v) => round(v, 1e3)) as Vec3;
       if (this.walk.world === 'moon') out.rm = at;
@@ -804,8 +860,11 @@ export class RavenFlight {
    * Returns the world position to draw them at when they are. `from` is their peer id.
    */
   hear(raw: unknown, now = getEarthPoseTime(), from?: string): [number, number, number] | null {
-    const { rv, rd, rb, rc, rk, rn, ra, rm, rw } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-    if (from) this.crew.hear(from, rd, rc, now);
+    const { rv, rd, rb, rc, rk, rn, ra, rg, rm, rw } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+    if (from) {
+      this.crew.hear(from, rd, rc, now);
+      this.heardAt.set(from, now);
+    }
     this.pot.hear(rk, now);
     this.cat.hear(rb, now);
     this.calendar.hear(rn, now);
@@ -813,6 +872,9 @@ export class RavenFlight {
     if (!raw || typeof raw !== 'object') return null;
     const w = decodeRaven(rv, now);
     if (w && (!this.wire || newer(w, this.wire)) && (!w.o || now - w.t < HOME_NEWS_S)) this.take(w, now);
+    const wasDown = this.anchored();
+    this.anchor.hear(rg, now);
+    if (this.anchored() !== wasDown) this.emit();
     const spot = this.voyage() === null ? null : decodeAboard(rd);
     if (spot) return this.standOn(spot);
     const { k, p } = (rw && typeof rw === 'object' ? rw : {}) as Record<string, unknown>;
@@ -822,8 +884,8 @@ export class RavenFlight {
   }
 
   private take(w: RavenWire, now: number): void {
-    // Someone who can't see that you are aboard sent her home: she stays.
-    if (w.o && (this.self || this.boarding) && this.wire && !this.wire.o) {
+    // Someone who can't see that you are aboard, or on her anchor, sent her home: she stays.
+    if (w.o && (this.self || this.boarding || this.onAnchor()) && this.wire && !this.wire.o) {
       const since = this.wire.s;
       this.wire = { ...this.wire, e: w.e };
       this.own(now, since);
@@ -865,6 +927,7 @@ export class RavenFlight {
     this.crew.ghost = isGhost();
     this.crew.update(this.self, riders.filter((p) => p !== this.self).map((p) => peerOf(p.id)), this.peerId(), now, dt);
     if (this.voyage() === null) this.crew.clearCourse();
+    if (this.self && this.anchored()) this.anchor.join(this.peerId());
     if (!this.self) this.fromTavern = false;
     if (this.self && this.crew.over()) this.turnAway(physics, riders);
     if (this.seated && !this.self) this.leaveControls(now);
@@ -895,6 +958,7 @@ export class RavenFlight {
     if (this.self && since !== null) this.supplies.tick(since, now, dt, this.openToAir(), this.crew.myPost());
     this.reboard(physics, dt);
     this.keepPlace(dt);
+    this.findCrew(dt, now);
     this.remember();
   }
 
@@ -944,8 +1008,10 @@ export class RavenFlight {
   /** The pilot's side: answer the controls, keep off the ground, take off and land. */
   private fly(dt: number): void {
     const m = this.motion;
-    const { ahead, turn, lift } = this.input;
+    const held = this.anchored();
+    const { ahead, turn, lift } = held ? AT_REST : this.input;
     if (this.at.rampLength > 0) {
+      this.noted = held ? 'anchor' : null;
       if (!(this.seated && lift > 0.3)) { m.v = m.c = m.w = 0; return; }
       // Up: the ramp comes in and she is off.
       this.place(null);
@@ -993,7 +1059,7 @@ export class RavenFlight {
         return;
       }
     }
-    this.noted = down && site?.why && gap < 3 ? site.why : null;
+    this.noted = held ? 'anchor' : down && site?.why && gap < 3 ? site.why : null;
     // Above the last of the air she is free to point where she likes.
     if (m.r - world.radius > world.level && m.c > 0) {
       const { up, heading } = rigOf(m);
@@ -1007,12 +1073,13 @@ export class RavenFlight {
 
   /** Out in space: turn and tip her any way, and she keeps the speed she has until told otherwise. */
   private cruise(m: Motion, free: NonNullable<Motion['free']>, dt: number): void {
-    const { ahead, turn, lift } = this.input;
+    const held = this.anchored();
+    const { ahead, turn, lift } = held ? AT_REST : this.input;
     const power = this.crew.manned('engineer') ? ENGINEER_BOOST : 1;
     const hands = this.crew.manned('copilot') ? COPILOT_BOOST : 1;
     m.w = approach(m.w, turn * TURN_MAX * hands, TWIST * hands * dt);
     free.q = approach(free.q, lift * PITCH_MAX * hands, TWIST * hands * dt);
-    if (!this.seated) m.v = approach(m.v, 0, SPACE_THRUST * dt);
+    if (!this.seated || held) m.v = approach(m.v, 0, SPACE_THRUST * dt);
     else if (Math.abs(ahead) > 0.1) m.v += ahead * SPACE_THRUST * power * dt;
     else if (Math.abs(m.v) < 1) m.v = 0;
     // Slower the nearer she is to a world, so there is always time to right herself.
@@ -1021,7 +1088,7 @@ export class RavenFlight {
       + clamp((above - DEEP_FROM_M) * DEEP_PER_M, 0, DEEP_MAX - SPACE_MAX);
     m.v = clamp(m.v, -SPACE_ASTERN, most);
     advance(m, dt);
-    this.noted = null;
+    this.noted = held ? 'anchor' : null;
     if (m.world === 'space' && m.r > SPACE_EDGE_M) {
       m.r = SPACE_EDGE_M;
       free.d = plus(free.d, m.n, -Math.max(0, dot(free.d, m.n)));
@@ -1158,13 +1225,16 @@ export class RavenFlight {
     }
   }
 
-  /** Nobody aboard for long enough: she goes home by herself. */
+  /** Nobody aboard for long enough, and nobody online on her anchor: she goes home by herself. Outside on a rope is aboard. */
   private mind(dt: number, now: number, attended: boolean): void {
-    if (this.voyage() === null || attended || this.flownByOther(now) || this.boarding) { this.alone = 0; return; }
+    if (this.voyage() === null || attended || this.flownByOther(now) || this.boarding || this.held(now)) { this.alone = 0; return; }
     this.alone += dt;
+    if (this.alone > this.homeAfter()) this.goHome(now);
+  }
+  /** How long (s) she waits here without a crew. */
+  private homeAfter(): number {
     const beside = this.motion.world === 'earth' && dot(this.motion.n, this.berth.pose.up) > Math.cos(BESIDE_BERTH_M / EARTH_RADIUS);
-    const limit = this.at.rampLength === 0 ? HOME_FROM_AIR_S : beside ? HOME_FROM_BERTH_S : HOME_FROM_LAND_S;
-    if (this.alone > limit) this.goHome(now);
+    return this.at.rampLength === 0 || this.motion.world !== 'earth' ? HOME_FROM_AIR_S : beside ? HOME_FROM_BERTH_S : HOME_FROM_LAND_S;
   }
 
   // ── A reload on the way ───────────────────────────────────────────
@@ -1175,8 +1245,9 @@ export class RavenFlight {
     this.savedAt = at;
     try {
       if (this.self && this.berthed) localStorage.setItem(PLACE_KEY, JSON.stringify({ at, ...this.berthed }));
-      if (this.voyage() === null) localStorage.removeItem(STORE_KEY);
-      else localStorage.setItem(STORE_KEY, JSON.stringify({ at, wire: this.wire, spot: this.self?.out ? REBOARD_SPOT : this.self ?? this.boarding, supplies: this.supplies.wire() }));
+      if (this.voyage() === null) {
+        if (!this.lapsed) localStorage.removeItem(STORE_KEY);
+      } else localStorage.setItem(STORE_KEY, JSON.stringify({ at, wire: this.wire, spot: this.self?.out ? REBOARD_SPOT : this.self ?? this.boarding, supplies: this.supplies.wire(), alone: this.alone, anchor: this.anchor.wire(this.voyage()), held: this.onAnchor() }));
     } catch { /* storage full or blocked */ }
   }
 
@@ -1227,20 +1298,48 @@ export class RavenFlight {
       if (p && spot && isNum(p.at) && isNum(p.s) && isNum(p.j) && Date.now() - p.at < PLACE_MS) this.berthed = { s: p.s, j: p.j, spot };
     } catch { /* nothing usable */ }
     try {
-      const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null') as { at?: number; wire?: unknown; spot?: unknown; supplies?: unknown } | null;
+      const saved = JSON.parse(localStorage.getItem(STORE_KEY) ?? 'null') as { at?: number; wire?: unknown; spot?: unknown; supplies?: unknown; alone?: unknown; anchor?: unknown; held?: unknown } | null;
       const spot = decodeAboard(saved?.spot);
-      if (!saved || !isNum(saved.at) || Date.now() - saved.at > (spot ? PLACE_MS : REMEMBER_MS)) return;
-      const w = decodeRaven(saved.wire, now);
-      if (!w || w.o || (this.wire && !newer(w, this.wire))) return;
-      this.wire = { ...w, m: 0 };
-      this.supplies.hear(saved.supplies, now);
-      this.ease = null;
-      this.boarding = spot;
-      this.boardingFor = 20;
-      const away = (Date.now() - saved.at) / 1000;
-      if (spot && away > HOME_FROM_AIR_S) this.adrift = { since: now - away, wait: ADRIFT_WAIT_S };
-      if (this.boarding && this.berthed?.s === w.s) this.crew.keepPlace(this.berthed.j);
+      const w = decodeRaven(saved?.wire, now);
+      if (!saved || !isNum(saved.at) || !w || w.o || (this.wire && !newer(w, this.wire))) return;
+      // On her anchor, you held her for as long as you were anywhere in SWARM.
+      const gone = Math.max(0, Date.now() - Math.max(saved.at, saved.held ? lastOnline() : 0)) / 1000;
+      const alone = isNum(saved.alone) ? clamp(saved.alone, 0, HOME_FROM_LAND_S) + gone : gone;
+      const onEarth = w.l > 0 && !w.k;
+      if (onEarth ? gone * 1000 > (spot ? PLACE_MS : REMEMBER_MS) : alone > HOME_FROM_AIR_S) {
+        const down = decodeAnchor(saved.anchor, now);
+        const crew = down && down.s === w.s && !down.u ? down.p.filter((id) => id !== this.peerId() && id !== this.selfId()) : [];
+        if (crew.length) this.lapsed = { crew, after: ADRIFT_WAIT_S, resume: (at) => this.resume(saved, w, spot, 0, at) };
+        if (spot || saved.held) this.missed = crew.length ? CREW_WAIT_S : ADRIFT_WAIT_S;
+        return;
+      }
+      this.resume(saved, w, spot, alone, now);
     } catch { /* nothing usable */ }
+  }
+  private resume(saved: { at?: number; supplies?: unknown; anchor?: unknown }, w: RavenWire, spot: AboardWire | null, alone: number, now: number): void {
+    if (!spot) this.alone = alone;
+    this.anchor.hear(saved.anchor, now);
+    this.wire = { ...w, m: 0 };
+    this.supplies.hear(saved.supplies, now);
+    this.ease = null;
+    this.boarding = spot;
+    this.boardingFor = 20;
+    const away = (Date.now() - saved.at!) / 1000;
+    if (spot && away > ADRIFT_FROM_S) this.adrift = { since: now - away, wait: ADRIFT_WAIT_S };
+    if (this.boarding && this.berthed?.s === w.s) this.crew.keepPlace(this.berthed.j);
+  }
+  /** Back after she should have gone home: she is still out if another of the crew on her anchor is online, on whatever page. */
+  private findCrew(dt: number, now: number): void {
+    if (this.missed !== null) this.missed -= dt;
+    const l = this.lapsed;
+    if (!l) return;
+    l.after -= dt;
+    // Any word of her, or a new voyage, is newer than ours.
+    if (this.wire || l.after < ADRIFT_WAIT_S - CREW_WAIT_S) this.lapsed = null;
+    else if (l.after <= 0 && l.crew.some((id) => this.online(id))) {
+      this.lapsed = this.missed = null;
+      l.resume(now);
+    }
   }
 
   /** You were aboard when the page closed: be there again, not in the village. */
@@ -1381,10 +1480,10 @@ const watchers = new Set<() => void>();
 export const getRaven = (): RavenFlight | null => raven;
 
 /** Put her in the world. Returns the way to take her out again. */
-export function launchRaven(selfId: () => string, peerId: () => string): (() => void) | null {
+export function launchRaven(selfId: () => string, peerId: () => string, online?: (peerId: string) => boolean): (() => void) | null {
   const berth = getRavenBerth();
   if (!berth) return null;
-  const made = new RavenFlight(berth, selfId, peerId);
+  const made = new RavenFlight(berth, selfId, peerId, online);
   made.recall();
   raven = made;
   const off = made.subscribe(() => watchers.forEach((fn) => fn()));
@@ -1402,6 +1501,7 @@ export function subscribeRaven(fn: () => void): () => void {
 }
 
 export const isPilotingRaven = (): boolean => raven?.piloting() ?? false;
+export const isRavenAnchored = (): boolean => raven?.anchored() ?? false;
 export const isRavenInSpace = (): boolean => raven?.inSpace() ?? false;
 /** Joined to another person's device, with a crewmate aboard: the only time a task pays. */
 export const inCompany = (): boolean => isOnlinePlay() && (raven?.crew.othersAboard() ?? 0) > 0;

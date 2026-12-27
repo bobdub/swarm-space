@@ -83,9 +83,12 @@ joystick that walk you about now steer her:
   builder's Options tab.
 - Everyone aboard goes with her and can walk about. One person flies at a time; if they leave or drop out,
   anyone aboard can take over.
-- With nobody aboard she flies herself home: after 2 minutes in the air, or 20 minutes on the ground.
+- With nobody aboard she flies herself home: after 5 minutes in the air, in space or on another world, or 20 minutes on
+  the Earth's ground. Someone outside on a rope counts as aboard, and she waits while anyone walks on the world she
+  stands on. Her **anchor** keeps her out for longer (see "The anchor").
 - Under way, the tavern door is the only way off. Reload the page, open Explore or lose your connection, and when you
-  come back you are aboard again, where you stood, for up to a day. You come
+  come back you are aboard again, where you stood, if she is still out: a crewmate stayed aboard, her anchor held, or you
+  were gone less than 5 minutes. Standing on the Earth's ground she keeps your place for a day. You come
   back to the deck, not to the controls. If nobody else was aboard, no air, power or heat was used while you were away.
 
 ## To the Moon
@@ -111,6 +114,28 @@ between, the line leads you round it instead.
   there yet.
 - **She waits** while anyone walks on the Moon. If she has gone without you, "Go back aboard" or "Back to the
   village" gets you off it.
+
+## The anchor
+
+Across the back door from the way out, on the end of the shower wall, is a button signed **ANCHOR**. Hold it in space, or
+where she has landed, and the anchor goes down on its chain. Hold it again to raise it. Anyone aboard can do either.
+
+- **It holds her for her crew.** Everyone aboard is made fast to it, and so is anyone who comes aboard later. While any one
+  of them is online in SWARM, in the Brain or on another page, she stays where she is, empty or not.
+- **It breaks** when none of them has been online for about 5 minutes, and she flies home. Without an anchor, 5 minutes
+  empty is enough.
+- **She can't be flown** while it is down. The pilot is told so, and she comes to a stop if she was moving.
+- It does not drop in the air, where there is nothing to hold, or at home. Out on a rope the button is out of reach.
+- Where she stands on the Earth's ground she waits 20 minutes instead of 5, with a broken anchor or none.
+
+If she went home while you were away, you are told when you come back to the Brain.
+
+How it works: `src/lib/raven/ship/anchor.ts`. The anchor is one record passed on in presence (`rg`), so she outlasts whoever
+dropped it. Whether a crew member is online is judged by each device in the Brain: heard there in the last 75 seconds,
+linked to it, or known by their beacon. Your own device notes that you are online from every page (`watchAnchor` in
+`main.tsx`), for when you come back with nobody else there to tell. Back too late, it
+looks for another of the crew online for up to 45 seconds before it takes her as gone home. Someone on a version from before the anchor does not
+know of it, and their device may send her home sooner.
 
 ## The three planets
 
@@ -156,7 +181,7 @@ post, and walking away leaves it.
 The Crew card at the top left lists who is aboard, who has each post and who is asleep. If the pilot lets go,
 drops out or leaves the page for ten seconds, she holds steady and anyone aboard can take over; everyone is
 told. Someone who drops out while she is under way is put back aboard when they return, for as long as that voyage
-lasts, up to a day, if there is still room. Walking off while she stands gives your place up, and so does the
+lasts, up to a day, if there is still room. With nobody left aboard it lasts 5 minutes, unless her anchor is down. Walking off while she stands gives your place up, and so does the
 button below.
 
 **The button by the back door** takes you home to the village circle while she stands on the ground. Hold it. Its
@@ -297,6 +322,7 @@ seconds later, once that is settled.
   line to hang another: its test fails if it has no wall behind it, or covers a doorway or something already up.
 - `src/lib/raven/ship/stewPot.ts`: the pot. Bowls put in and eaten, counted per device under a random id and
   passed on as `rk`. The counts only go up and the higher wins, so the order news arrives in does not matter.
+- `src/lib/raven/ship/anchor.ts`: the anchor, who it is made fast to, and when it breaks.
 - `src/lib/raven/ship/supplies.ts`: air, power and heat. Only the moment each was last full is kept and passed on
   (`ra`); the latest wins, so the gauges agree on every device. `useSurvival.ts` is what they do to you.
 - `src/lib/raven/ship/spaceChart.ts`: what the map shows off the Earth; drawn by `src/components/brain/spaceMapDraw.ts` in `MiniMapHUD.tsx`.

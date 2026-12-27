@@ -123,7 +123,7 @@ export function PilotControls({ raven, mobile }: { raven: RavenFlight; mobile: b
   );
 
   // Why she won't do as asked, never how to fly her: the keys are in the builder's Options tab.
-  const note = !read.landed && read.note && PILOT_NOTES[read.note];
+  const note = read.note && (!read.landed || read.note === 'anchor') && PILOT_NOTES[read.note];
   return (
     <>
       <div
