@@ -1,5 +1,6 @@
 import type { VideoRoom, VideoParticipant, WebRTCSignal, VideoRoomMessage } from './types';
 import { applyHighMediaPriority, registerCallActivityProbe } from '@/lib/p2p/callActivity';
+import { wasMutedBeforeUpdate } from '@/lib/session/callAfterUpdate';
 import { hiddenPeers, isQuietOnRequest } from './hiddenCameras';
 import { startCallQualityMonitor } from './callQuality';
 import {
@@ -275,6 +276,7 @@ export class WebRTCManager {
   constructor(userId: string, username: string) {
     this.userId = userId;
     this.username = username;
+    this.selfMuted = wasMutedBeforeUpdate(userId);
     this.setupSignalListener();
     this.roomWebUnsub = onRoomWebPeer((roomId, peerId) => this.handleRoomWebPeer(roomId, peerId));
     // Torrents throttle themselves while any call connection is live.
@@ -291,7 +293,8 @@ export class WebRTCManager {
       const state = this.connections.get(peerId)?.connectionState;
       return state === 'connected' || state === 'disconnected';
     });
-    // A refresh or tab close is a disconnect, never a resume: drop every
+    // A refresh or tab close is a disconnect (after Update Now the new page
+    // joins afresh, see `CallAfterUpdateHost`): drop every
     // call connection so peers see us leave instead of a frozen avatar.
     if (typeof window !== 'undefined') {
       window.addEventListener('pagehide', () => {

@@ -36,7 +36,8 @@
  *   preview, a dev server) changes nothing, so a refresh can never land on
  *   the same old build and loop.
  * - Every update waits for an explicit choice; there is no auto-refresh.
- *   A live call, the current world and mesh sync remain intact until then.
+ *   A live call, the current world and mesh sync remain intact until then,
+ *   and the call is joined again afterwards (`CallAfterUpdateHost`).
  */
 
 import { isCallActive } from './callActivity';
@@ -122,6 +123,14 @@ export interface AppVersionDeps {
 }
 
 type Listener = (state: AppUpdateState) => void;
+
+const beforeUpdate = new Set<() => void>();
+
+/** Runs when Update Now is pressed, just before the page reloads. */
+export function onBeforeUpdate(handler: () => void): () => void {
+  beforeUpdate.add(handler);
+  return () => { beforeUpdate.delete(handler); };
+}
 
 export class AppVersionWatch {
   private state: AppUpdateState = { status: 'idle' };
@@ -248,6 +257,9 @@ export class AppVersionWatch {
   refreshNow(): void {
     if (this.state.status !== 'available') return;
     this.recordAttempt();
+    for (const handler of beforeUpdate) {
+      try { handler(); } catch { /* the update goes ahead */ }
+    }
     this.deps.reload();
   }
 
