@@ -102,3 +102,29 @@ it('searches only sites for somebody signed out, and says so', async () => {
   expect(screen.getByText(/to search projects, creator tokens and posts too/)).toBeInTheDocument();
   expect(mocks.device).not.toHaveBeenCalled();
 });
+
+it('leads to the ordinary web, for the words typed or none', async () => {
+  open();
+  const out = () => screen.getByRole('link', { name: /web|Go to/ });
+  expect(out()).toHaveAttribute('href', 'https://duckduckgo.com/');
+  expect(out()).toHaveAttribute('target', '_blank');
+  fireEvent.change(box(), { target: { value: 'red roses' } });
+  expect(out()).toHaveTextContent('Search the web for “red roses”');
+  expect(out()).toHaveAttribute('href', 'https://duckduckgo.com/?q=red%20roses');
+  expect(await screen.findByText(/No pages here yet/)).toBeInTheDocument();
+});
+
+it('opens a typed web address outside, and a SWARM link here', async () => {
+  const outside = vi.spyOn(window, 'open').mockReturnValue(null);
+  open();
+  await screen.findByText(/No pages here yet/);
+  searchFor('duckduckgo.com');
+  expect(outside).toHaveBeenCalledWith('https://duckduckgo.com/', '_blank', 'noopener,noreferrer');
+  expect(screen.getByRole('link', { name: 'Go to duckduckgo.com' })).toHaveAttribute('href', 'https://duckduckgo.com/');
+  expect(mocks.search).not.toHaveBeenCalled();
+  outside.mockClear();
+  searchFor('https://swarm-space.lovable.app/wallet');
+  expect(screen.getByTestId('where')).toHaveTextContent('/wallet');
+  expect(outside).not.toHaveBeenCalled();
+  outside.mockRestore();
+});

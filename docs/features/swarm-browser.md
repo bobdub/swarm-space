@@ -15,6 +15,7 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
 - The address bar (`src/address.cjs`) takes `home`, `home/wallet`, a full SWARM
   link, or a member's site such as `garden`, shown as `swarm://garden` and opened at
   `/sites/garden`, or a page of it such as `garden/about`. Other words search members' sites. Ordinary web addresses open in the person's own web browser.
+  The new tab has a button that searches the web there too.
 - Typed pages go to the running app's router (a `swarm:open` event), not a fresh load,
   so peers and meetings stay connected (`browserWindow.cjs`).
 
