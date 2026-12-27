@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Plus, Search } from 'lucide-react';
-import { Link, useLocation } from 'react-router-dom';
+import { ExternalLink, Plus, Search } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { resolveSwarmPath } from '@/lib/routing/swarmLinks';
+import { typedWebAddress, webSearchLink } from '@/lib/webAddress';
 
 const QUERY_MAX = 200;
 
@@ -13,9 +15,10 @@ interface SearchTopProps {
   onSearch: (words: string) => void;
 }
 
-/** The top that a new tab and the Sites page share: a title, a way to make a page, and the search. */
+/** The top that a new tab and the Sites page share: a title, a way to make a page, the search, and a way out to the ordinary web. */
 export function SearchTop({ query, onSearch }: SearchTopProps) {
   const { key } = useLocation();
+  const navigate = useNavigate();
   const [typed, setTyped] = useState(query);
   const box = useRef<HTMLInputElement>(null);
 
@@ -25,10 +28,20 @@ export function SearchTop({ query, onSearch }: SearchTopProps) {
     if (!query && window.matchMedia?.('(pointer: fine)').matches) box.current?.focus();
   }, [key, query]);
 
-  const onSubmit = (event: FormEvent) => { event.preventDefault(); onSearch(typed.trim()); };
-  const onType = (words: string) => {
-    setTyped(words);
-    if (!words) onSearch('');
+  const web = typedWebAddress(typed);
+  // A link to SWARM stays in the app, where a fresh load would end calls and drop peers.
+  const inApp = web && resolveSwarmPath(web.href);
+  const words = typed.trim();
+
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    if (inApp) navigate(inApp);
+    else if (web) window.open(web.href, '_blank', 'noopener,noreferrer');
+    else onSearch(words);
+  };
+  const onType = (text: string) => {
+    setTyped(text);
+    if (!text) onSearch('');
   };
 
   return (
@@ -38,7 +51,7 @@ export function SearchTop({ query, onSearch }: SearchTopProps) {
           <h1 className="font-display text-2xl font-bold tracking-tight sm:col-start-2 sm:text-3xl"><Link to="/">Swarm Networking</Link></h1>
           <Button asChild size="sm" variant="outline" className="gap-1 sm:justify-self-end"><Link to="/sites/edit?new"><Plus className="h-4 w-4" /> Create Page</Link></Button>
         </div>
-        <p className="text-sm text-foreground/70">Search for a project, page, creator token or post your system knows.</p>
+        <p className="text-sm text-foreground/70">Search for a project, page, creator token or post your system knows, or type a web address.</p>
       </header>
       <form role="search" className="flex gap-2" onSubmit={onSubmit}>
         <Input
@@ -47,12 +60,22 @@ export function SearchTop({ query, onSearch }: SearchTopProps) {
           value={typed}
           maxLength={QUERY_MAX}
           onChange={(event) => onType(event.target.value)}
-          placeholder="Search"
-          aria-label="Search this device"
+          placeholder="Search or type a web address"
+          aria-label="Search this device or type a web address"
           enterKeyHint="search"
         />
         <Button type="submit" className="shrink-0 gap-1"><Search className="h-4 w-4" /> Search</Button>
       </form>
+      {!inApp && (
+        <div className="flex justify-center">
+          <Button asChild size="sm" variant="outline" className="max-w-full gap-1">
+            <a href={web?.href ?? webSearchLink(words)} target="_blank" rel="noopener noreferrer">
+              <ExternalLink className="h-4 w-4 shrink-0" />
+              <span className="truncate">{web ? `Go to ${web.host}` : words ? `Search the web for “${words}”` : 'Search the web with DuckDuckGo'}</span>
+            </a>
+          </Button>
+        </div>
+      )}
     </>
   );
 }

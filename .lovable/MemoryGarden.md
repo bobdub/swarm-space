@@ -2705,3 +2705,8 @@ After tending: each lantern now bears its own number, and takes a newer one's pl
 Before tending: whoever lit the first lantern stood at the crossroads all day, and every traveller knew only them. Two travellers who missed each other once were never introduced again. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: the lantern bearer names others on the road, and hands the lantern on after a while. A friend in common keeps saying "they are still here" until the two have met. Boundary, stated plainly: a wall between two homes that no path crosses still needs someone in between.
+
+## December 27, 2026 — A door in the garden wall
+Before tending: the new tab knew only what grew inside the garden, and somebody who wanted the road outside found no door. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: a door beside the search leads to the open road, by an address or by asking DuckDuckGo. Boundary, stated plainly: the road is walked in the person's own web browser, and no word goes out until they open the door.

@@ -64,12 +64,17 @@ would show, and never the text of a walled or sensitive one. Words typed there s
 address, which a reload would send to the web host. Its corner shows the wifi with the number of
 connected peers; a running call's bar floats right below it (`CallBar.tsx`).
 
+The button under the search leads to the ordinary web (`src/lib/webAddress.ts`): DuckDuckGo with the
+words in the box, or its front page. A web address typed in the box, such as `duckduckgo.com`, opens
+with Enter. Both open outside SWARM: in Swarm Browser in the person's own web browser, on the website
+in another tab. DuckDuckGo gets the words only when the button is pressed.
+
 `/sites`, opened from Apps, shows the same page (`SearchHome`) under the app's own menu, with the same title and
 search, then your sites and those this device pins, keeps and blocks. `/sites?q=<words>` is a search, and so are words typed in the
 browser's address bar that aren't an address.
 
 Every peer passes on the sites it knows, so a search reads the copies already on the
-device: nothing typed is sent to anyone, and it works offline. A site is matched on its
+device: a search here sends nothing typed to anyone, and it works offline. A site is matched on its
 title, address and author, and on what its page says about itself: its `description`,
 `keywords`, `og:` and `twitter:` tags and its headings. A page without a description is
 known by its first words. A site whose page isn't here is matched on its title, address and author.
