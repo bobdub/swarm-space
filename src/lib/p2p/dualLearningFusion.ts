@@ -22,6 +22,7 @@
 
 import { PatternLearner, PatternEventType, PatternEvent, PatternSnapshot } from './patternLearner';
 import { LanguageLearner, LanguageSnapshot } from './languageLearner';
+import { isNpcEcho } from '../brain/npc/talk/echo';
 import { rankExpressions } from '../brain/infinityPersonality';
 import { getSharedFieldEngine } from '../uqrc/fieldEngine';
 import { selectByMinCurvature } from '../uqrc/fieldProjection';
@@ -33,6 +34,19 @@ import { CognitiveDna } from '../brain/dna/cognitiveDna';
 // ── Types ───────────────────────────────────────────────────────────
 
 export type GenerationIntent = 'engage' | 'explore' | 'create' | 'reflect';
+
+/**
+ * Somebody other than Infinity speaking through the shared voice, such as a
+ * villager. It leans the choice between lines that already answer the prompt;
+ * it never lets one in that doesn't.
+ */
+export interface VoiceSpeaker {
+  /** Its own character, laid over Infinity's projection. */
+  personality?: Partial<NonNullable<GenerationContext['personality']>>;
+  /** How much a line suits this speaker now, 0 or more. */
+  lean: (text: string) => number;
+  maxChars: number;
+}
 
 export interface GenerationContext {
   recentPosts: string[];
@@ -80,6 +94,8 @@ export interface GenerationContext {
   intent?: GenerationIntent;
   /** Phase 4 attentional routing: 0..1 weight of the peers that carried a line. */
   routing?: (voices: string[] | undefined) => number;
+  /** Who speaks, when it is not Infinity. */
+  speaker?: VoiceSpeaker;
 }
 
 export interface GeneratedOutput {
@@ -232,6 +248,9 @@ export class DualLearningFusion {
   // ── Content Ingestion ─────────────────────────────────────────────
 
   ingestContentEvent(event: ContentEvent): void {
+    // A villager's line that somebody copied is still the villager's. Every
+    // way in, live or from memory, comes through here.
+    if (isNpcEcho(event.text)) return;
     this.contentEventCount++;
     const reward = this.computeReward(event);
     const patternEvents = this.contentToPatternEvents(event, reward);
@@ -389,6 +408,7 @@ export class DualLearningFusion {
    * Geometry ranks candidates only after relevance and echo checks pass.
    */
   generateText(pattern: PatternEventType[], context: GenerationContext): string {
+    if (context.speaker) return this.speakAs(context.speaker, context);
     const mass = clamp01(context.massScore ?? 0);
     const patternSupport = clamp01(this.patternLearner.scorePattern(pattern));
     const maxChars = Math.min(1200, 400 + Math.round(800 * mass * (0.5 + 0.5 * patternSupport)));
@@ -467,6 +487,44 @@ export class DualLearningFusion {
       if (picked) return picked.text;
     } catch { /* field optional; relevance order remains deterministic */ }
     return first.text;
+  }
+
+  /**
+   * One short line for a speaker who is not Infinity, from the same learned
+   * lines by the same relevance and echo checks. Infinity's own personality
+   * lines and engraved memories stay its own, and nothing said here is
+   * engraved into a coin.
+   */
+  private speakAs(speaker: VoiceSpeaker, context: GenerationContext): string {
+    const { maxChars, lean } = speaker;
+    const semantic = this.languageLearner.semantic;
+    const expressions = this.languageLearner.getExpressions().filter(e => e.source !== 'personality');
+    const assemble = () => assembleSentence(extractMotifs(expressions), {
+      prompt: context.recentPosts[0] ?? '',
+      semantic,
+      maxChars,
+      creative: context.intent !== 'engage',
+      tissue: this.languageLearner.tissue,
+    });
+    if (context.intent !== 'engage') {
+      const assembled = assemble();
+      if (assembled && assembled.relevance >= 1) return assembled.text;
+    }
+    const candidates = rankExpressions(expressions, {
+      recentPosts: context.recentPosts,
+      personality: context.personality,
+      maxChars,
+      semantic,
+      cognitiveSupport: lean,
+    });
+    if (!candidates.length) return assemble()?.text ?? '';
+    const most = Math.max(...candidates.map(c => lean(c.text)));
+    const suited = candidates.filter(c => lean(c.text) >= most - 0.05);
+    try {
+      const picked = selectByMinCurvature(suited, getSharedFieldEngine(), c => c.text);
+      if (picked) return picked.text;
+    } catch { /* field optional */ }
+    return suited[0].text;
   }
 
   /**

@@ -149,6 +149,8 @@ import {
   type PlacementRecord,
 } from '@/lib/world/worldPlacementsStore';
 import { NpcSwarmLayer } from '@/components/brain/npc/NpcSwarmLayer';
+import { NpcTalkLayer } from '@/components/brain/npc/NpcTalkLayer';
+import { NpcTalkPanel } from '@/components/brain/npc/NpcTalkPanel';
 import { BrainChatPanel, type BrainChatLine } from '@/components/brain/BrainChatPanel';
 import { useBrainAppUpdate } from './useBrainAppUpdate';
 import { DropPortalModal } from '@/components/brain/DropPortalModal';
@@ -992,6 +994,7 @@ const WorldBackdrop = memo(function WorldBackdrop({ selfId, projectId, onBuilt }
   {!projectId && <TokenDropsLayer selfId={selfId || undefined} />}
   <WorldToolTargetsLayer />
   <SpeciesClickLayer />
+  <NpcTalkLayer selfId={selfId || undefined} />
   <ToolSwingFX />
   <CarvedCellsLayer />
   <WeatherLayer />
@@ -2949,6 +2952,9 @@ const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps
       {/* Star hunt: hold ring + find toast (constellations in the sky), and the star log. */}
       <StarHuntHud />
       {starLogOpen && <StarLogPanel onClose={() => setStarLogOpen(false)} />}
+
+      {/* The ring over a villager being held, and the conversation it opens. */}
+      <NpcTalkPanel playerId={user?.id || selfId} />
 
       {/* 3-D scene. Without WebGL (or if the world throws) only this view is
           replaced, so chat, voice and an incoming invite keep running. */}
