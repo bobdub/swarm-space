@@ -10,7 +10,7 @@ import { TRADING_GOODS, isTradingGood, type TradingGood } from './pricing';
 export const STAND_ADDRESS_PREFIX = 'trading-stand:';
 export const GOOD_CURRENCY_PREFIX = 'GOOD:';
 
-/** `meta.direction` of vegetables the village's gardens put on its stand. */
+/** `meta.direction` of what the villagers bring to the village's stand. */
 export const VILLAGE_DELIVERY = 'village-delivery';
 
 export const goodCurrency = (good: TradingGood) => `${GOOD_CURRENCY_PREFIX}${good}`;
@@ -24,16 +24,16 @@ export interface StandTotals {
   /** A token's symbol, from the `ticker` its funding carried. */
   symbols: Map<string, string>;
   seen: Set<string>;
-  /** Epoch seconds up to which the village's gardens have delivered (`villageStand.ts`). */
-  suppliedTo: number;
+  /** Epoch seconds up to which the villagers have delivered each good (`villageStand.ts`). */
+  suppliedTo: Map<TradingGood, number>;
 }
 
 export function emptyTotals(): StandTotals {
-  return { stock: new Map(), credits: 0, tokens: new Map(), symbols: new Map(), seen: new Set(), suppliedTo: 0 };
+  return { stock: new Map(), credits: 0, tokens: new Map(), symbols: new Map(), seen: new Set(), suppliedTo: new Map() };
 }
 
 export function cloneTotals(t: StandTotals): StandTotals {
-  return { stock: new Map(t.stock), credits: t.credits, tokens: new Map(t.tokens), symbols: new Map(t.symbols), seen: new Set(t.seen), suppliedTo: t.suppliedTo };
+  return { stock: new Map(t.stock), credits: t.credits, tokens: new Map(t.tokens), symbols: new Map(t.symbols), seen: new Set(t.seen), suppliedTo: new Map(t.suppliedTo) };
 }
 
 /** True for a synced token's ledger currency (`MINTME:0x…`, `ETHEREUM:0x…`). */
@@ -66,7 +66,7 @@ export function stepStandTotals(t: StandTotals, tx: SwarmTransaction, address: s
     t.stock.set(good, (t.stock.get(good) ?? 0) + sign * Math.floor(amount));
     const upTo = Number(m.suppliedTo);
     // Never dated after the entry itself.
-    if (sign > 0 && m.direction === VILLAGE_DELIVERY && upTo > t.suppliedTo && upTo * 1000 <= Date.parse(tx.timestamp) + 60_000) t.suppliedTo = upTo;
+    if (sign > 0 && m.direction === VILLAGE_DELIVERY && upTo > (t.suppliedTo.get(good) ?? 0) && upTo * 1000 <= Date.parse(tx.timestamp) + 60_000) t.suppliedTo.set(good, upTo);
   }
 }
 

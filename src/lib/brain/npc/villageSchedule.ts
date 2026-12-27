@@ -459,6 +459,33 @@ function walk(from: Spot, to: Spot): PathPoint[] {
   return [...out.slice().reverse(), ...routeAround(outside, into[0] ?? to), ...into.slice(1), ...(into.length > 0 ? [to] : [])];
 }
 
+/** What a villager can bring home from a day's work. Meat from a hunt is food; clay and dirt come up together. */
+export type GatheredKind = 'water' | 'wood' | 'fish' | 'meat' | 'stone' | 'fiber' | 'clay';
+
+/** What `villager` gathers on solar `day` before solar hour `until`, and for how many hours: what its routine shows it doing. */
+export function gatheredOn(villager: VillagerRef, day: number, until: number): Array<{ kind: GatheredKind; hours: number }> {
+  const segments = villagerDay(villager, day);
+  return segments.flatMap((seg, block) => {
+    const hours = Math.min(until, segments[block + 1]?.start ?? 24) - seg.start;
+    const kind = hours > 0 ? gatheredBy(villager.name, seg, day, block) : null;
+    return kind ? [{ kind, hours }] : [];
+  });
+}
+
+function gatheredBy(name: string, seg: NeedSegment, day: number, block: number): GatheredKind | null {
+  switch (seg.drive) {
+    case 'drink': return 'water';
+    case 'gather': return 'wood';
+    case 'fish': return 'fish';
+    case 'hunt': return 'meat';
+    case 'craft': {
+      const work = craftWork(name, seg, day, block);
+      return 'day' in work && work.day !== 'sawpit' ? work.day : null;
+    }
+    default: return null;
+  }
+}
+
 /**
  * Where `villager` is and what it is doing at epoch `seconds`, walking at
  * `speed` m/s between spots. Pure: same inputs, same answer, any device.
