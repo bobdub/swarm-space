@@ -47,6 +47,7 @@ interface SignalEnvelope {
     | 'chat-message'
     | 'screen-share-state'
     | 'screen-view'
+    | 'camera-view'
     | 'media-state'
     | 'presence'
     | 'room-hello'
@@ -670,6 +671,8 @@ const MAX_SIGNAL_HOPS = 2;
 const MAX_CALL_SIGNAL_HOPS = 4;
 const CALL_SIGNAL_TYPES = new Set<SignalEnvelope['msgType']>([
   'offer', 'answer', 'candidate', 'reconnect-request', 'reconnect-ack',
+  // A lost "show" would leave the camera off, so it goes as far as the call does.
+  'camera-view',
 ]);
 let midSeq = 0;
 function newSignalId(from: string): string {
@@ -1311,6 +1314,7 @@ function handleIncoming(fromPeerId: string, raw: unknown): void {
       break;
     }
 
+    case 'camera-view':
     case 'screen-view': {
       for (const h of signalHandlers) {
         try { h(envelope); } catch { /* ignore */ }
@@ -2023,6 +2027,23 @@ export function sendScreenView(toPeerId: string, roomId: string, view: 'full' | 
     to: toPeerId,
     roomId,
     data: { view },
+    ts: Date.now(),
+  });
+}
+
+/**
+ * Ask a peer to stop sending their camera to this device, or to send it
+ * again. Older versions ignore it and keep sending.
+ */
+export function sendCameraView(toPeerId: string, roomId: string, hidden: boolean): void {
+  if (!meshRef) return;
+  sendDirected({
+    msgType: 'camera-view',
+    from: meshRef.getPeerId(),
+    to: toPeerId,
+    roomId,
+    data: { hidden },
+    mid: newSignalId(meshRef.getPeerId()),
     ts: Date.now(),
   });
 }
