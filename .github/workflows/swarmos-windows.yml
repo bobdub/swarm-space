@@ -1,0 +1,61 @@
+name: SwarmOS for Windows
+
+# Builds SwarmOS.exe (os/windows/), the SwarmOS desktop over Windows, and opens it on a real Windows over the published
+# Swarm Browser: used, left, and ended the hard way (os/windows/test.ps1). It publishes nothing: the file is kept with
+# the run for two weeks.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'os/windows/**'
+      - '.github/workflows/swarmos-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: swarmos-windows-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Build and open SwarmOS.exe
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build
+        run: dotnet build os/windows -c Release -o os/dist/windows
+
+      - name: Install the published Swarm Browser
+        shell: pwsh
+        run: |
+          $from = 'https://github.com/bobdub/swarm-space/releases/download/swarm-browser'
+          Invoke-WebRequest "$from/Swarm-Browser-Setup.exe" -OutFile Swarm-Browser-Setup.exe
+          Invoke-WebRequest "$from/SHA256SUMS.txt" -OutFile SHA256SUMS.txt
+          $hash = (Get-FileHash Swarm-Browser-Setup.exe -Algorithm SHA256).Hash.ToLower()
+          if (-not (Select-String -Path SHA256SUMS.txt -Pattern "^$hash\s+\*?Swarm-Browser-Setup\.exe" -Quiet)) { throw 'The download is cut short or changed' }
+          $setup = Start-Process -FilePath (Resolve-Path Swarm-Browser-Setup.exe) -ArgumentList '/S' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) { throw "Installer exit code: $($setup.ExitCode)" }
+
+      - name: Open it over Windows
+        shell: pwsh
+        timeout-minutes: 20
+        run: ./os/windows/test.ps1 -App os/dist/windows/SwarmOS.exe -Pictures os/dist/windows/test
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: swarmos-windows-test
+          path: os/dist/windows/test
+          if-no-files-found: ignore
+
+      - name: Keep the program
+        uses: actions/upload-artifact@v4
+        with:
+          name: SwarmOS-exe
+          path: os/dist/windows/SwarmOS.exe
+          retention-days: 14
