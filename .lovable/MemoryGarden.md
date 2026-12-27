@@ -2700,3 +2700,8 @@ After tending: a villager without a rod walks over, takes it and lands more fish
 Before tending: the garden inside the lantern grew by itself, but the lantern around it stayed as old as the day it was carried home, unless somebody fetched a new one. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: each lantern now bears its own number, and takes a newer one's place quietly when it is put down. Boundary, stated plainly: the lanterns already out there must be swapped by hand one last time, and a phone still asks its owner first.
+
+## December 27, 2026 — The first lantern at the crossroads
+Before tending: whoever lit the first lantern stood at the crossroads all day, and every traveller knew only them. Two travellers who missed each other once were never introduced again. This reflection was written during the work, not before it. No field measurement was taken.
+
+After tending: the lantern bearer names others on the road, and hands the lantern on after a while. A friend in common keeps saying "they are still here" until the two have met. Boundary, stated plainly: a wall between two homes that no path crosses still needs someone in between.

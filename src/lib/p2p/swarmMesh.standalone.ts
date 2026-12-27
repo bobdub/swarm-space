@@ -506,6 +506,22 @@ const MAX_AUTO_DIALS_PER_PASS = 5;
  */
 const PENDING_DIAL_TIMEOUT_MS = 45_000;
 
+/**
+ * A dial the other side has not even answered by now was lost on the way: an
+ * answer comes back in a second or two, long before the slow part (ICE). It is
+ * closed, so the next knock or retry can dial again.
+ */
+export const UNANSWERED_DIAL_TIMEOUT_MS = 15_000;
+
+/** A heartbeat names our open links this often. */
+export const LINKS_ANNOUNCE_MS = 30_000;
+const MAX_ANNOUNCED_LINKS = 32;
+/**
+ * Waits between dials to a peer that somebody we are connected to is connected
+ * to right now, but we are not; the last repeats.
+ */
+export const NEIGHBOUR_LINK_BACKOFF_MS = [30_000, 60_000, 2 * 60_000, 4 * 60_000, 8 * 60_000, 10 * 60_000] as const;
+
 function getExhaustedRetries(): Set<string> {
   try {
     const raw = localStorage.getItem(EXHAUSTED_RETRIES_KEY);
@@ -655,6 +671,11 @@ export class StandaloneSwarmMesh {
   private handshakeFailures = new Map<string, number>();
   private handshakeFailureCooldowns = new Map<string, number>(); // peerId → cooldown-until timestamp
   private pendingDials = new Map<string, number>();
+  /** The channel each pending dial of ours is opening. */
+  private outgoingDials = new Map<string, import('peerjs').DataConnection>();
+  /** Peers our neighbours are linked to and we are not: dials made and the earliest next one. */
+  private neighbourRetry = new Map<string, { attempts: number; nextAt: number }>();
+  private linksAnnouncedAt = 0;
   private discoveryTelemetry = new DiscoveryTelemetry();
 
   // ── Stalled new dials → per-peer Gun relay ───────────────────────
@@ -759,9 +780,16 @@ export class StandaloneSwarmMesh {
 
   private prunePendingDials(): void {
     const cutoff = now() - PENDING_DIAL_TIMEOUT_MS;
+    const answerCutoff = now() - UNANSWERED_DIAL_TIMEOUT_MS;
     for (const [peerId, startedAt] of this.pendingDials) {
       if (startedAt < cutoff) {
-        this.pendingDials.delete(peerId);
+        this.clearPendingDial(peerId);
+      } else if (startedAt < answerCutoff) {
+        const conn = this.outgoingDials.get(peerId);
+        const pc = conn?.peerConnection as RTCPeerConnection | undefined;
+        if (!conn || conn.open || !pc || pc.remoteDescription) continue;
+        this.clearPendingDial(peerId);
+        try { conn.close(); } catch { /* ignore */ }
       }
     }
   }
@@ -780,6 +808,7 @@ export class StandaloneSwarmMesh {
 
   private clearPendingDial(peerId: string): void {
     this.pendingDials.delete(peerId);
+    this.outgoingDials.delete(peerId);
   }
 
   private getAutoDialBudget(): number {
@@ -1859,7 +1888,7 @@ export class StandaloneSwarmMesh {
     for (const peerId of peerIds) {
       this.blockedPeers.add(peerId);
       this.library.delete(peerId);
-      this.pendingDials.delete(peerId);
+      this.clearPendingDial(peerId);
       this.stallTracker.drop(peerId);
       for (const seeders of this.fileSeeders.values()) seeders.delete(peerId);
       const conn = this.connections.get(peerId);
@@ -2179,6 +2208,47 @@ export class StandaloneSwarmMesh {
     }
   }
 
+  /** Our open links, for the heartbeat that names them; undefined on the ones between. */
+  private linksToAnnounce(t: number): string[] | undefined {
+    if (!this.toggles.libraryExchange || t - this.linksAnnouncedAt < LINKS_ANNOUNCE_MS) return undefined;
+    this.linksAnnouncedAt = t;
+    return [...this.connections]
+      .filter(([peerId, conn]) => conn.open && !this.blockedPeers.has(peerId))
+      .map(([peerId]) => peerId)
+      .slice(0, MAX_ANNOUNCED_LINKS);
+  }
+
+  /**
+   * Somebody we are connected to is connected to these peers right now. A
+   * library exchange says so only once, and a peer learned from it goes stale
+   * after 75 s: when the first dial or two failed, the pair was never tried
+   * again and stayed dependent on the peer in between. Keep dialing, with
+   * backoff, for as long as a neighbour vouches for them. Cooldowns, pending
+   * dials, the dial budget and the Auto-connect switch still apply.
+   */
+  private handleNeighbourLinks(from: string, links: unknown): void {
+    if (!Array.isArray(links) || !this.toggles.libraryExchange || !this.toggles.autoConnect || this.phase !== 'online') return;
+    if (!this.connections.has(from)) return;
+    const t = now();
+    for (const [peerId, retry] of this.neighbourRetry) {
+      // Nobody has vouched for them in a long while.
+      if (t - retry.nextAt > PEER_GONE_AFTER_SILENCE_MS) this.neighbourRetry.delete(peerId);
+    }
+    for (const peerId of links.slice(0, MAX_ANNOUNCED_LINKS)) {
+      if (typeof peerId !== 'string' || !/^peer-[A-Za-z0-9_-]{4,64}$/.test(peerId)) continue;
+      if (peerId === this.peerId || this.connections.has(peerId) || this.blockedPeers.has(peerId)) continue;
+      if (this.library.get(peerId)?.autoConnect === false) continue;
+      const retry = this.neighbourRetry.get(peerId);
+      if (retry && t < retry.nextAt) continue;
+      if (this.isDialPending(peerId) || this.isPeerCoolingDown(peerId)) continue;
+      if (this.getAutoDialBudget() === 0) return;
+      if (!this.dialPeer(peerId, 'exchange')) continue;
+      const attempts = (retry?.attempts ?? 0) + 1;
+      const wait = NEIGHBOUR_LINK_BACKOFF_MS[Math.min(attempts, NEIGHBOUR_LINK_BACKOFF_MS.length) - 1];
+      this.neighbourRetry.set(peerId, { attempts, nextAt: t + wait });
+    }
+  }
+
   private startLibraryReconnectLoop(): void {
     this.stopLibraryReconnectLoop();
     this.libraryReconnectTimer = setInterval(() => {
@@ -2435,6 +2505,7 @@ export class StandaloneSwarmMesh {
     this.clearPendingAssetRequests();
     this.clearAssetRetryTimers();
     this.pendingDials.clear();
+    this.outgoingDials.clear();
     this.queuedManualDials.clear();
     this.stopRelayFallback();
     this.stopTorrentSwarm();
@@ -2889,6 +2960,7 @@ export class StandaloneSwarmMesh {
     this.stopMiningLoop();
     this.stopTorrentSwarm();
     this.pendingDials.clear();
+    this.outgoingDials.clear();
 
     // Soft cleanup: preserve data channels that are still open
     const deadPeers: string[] = [];
@@ -2995,6 +3067,7 @@ export class StandaloneSwarmMesh {
       const nodeIdForLibrary = meta?.nodeId ?? rId.replace(/^peer-/, '');
       const existingEntry = this.library.get(rId);
       this.knownPeerRejoin.delete(rId);
+      this.neighbourRetry.delete(rId);
       if (existingEntry) {
         existingEntry.lastSeenAt = now();
         existingEntry.lastConnectedAt = now();
@@ -3176,6 +3249,7 @@ export class StandaloneSwarmMesh {
       });
       if (!conn) throw new Error('signaling unavailable');
       this.outgoingChannels.add(conn);
+      this.outgoingDials.set(remotePeerId, conn);
       this.handleConnection(conn, source);
       this.watchNewDial(remotePeerId, conn);
       return true;
@@ -4565,7 +4639,7 @@ export class StandaloneSwarmMesh {
         case 'private-room-signal': this.handlePrivateRoomSignal(from, msg); break;
         case 'private-project-challenge': void this.answerPrivateProjectChallenge(from, msg); break;
         case 'private-project-proof': this.queuePrivateProjectWork(() => this.checkPrivateProjectProof(from, msg)); break;
-        case 'heartbeat': this.handleHeartbeat(from); break;
+        case 'heartbeat': this.handleHeartbeat(from); this.handleNeighbourLinks(from, msg.links); break;
         case 'goodbye': this.handlePeerGoodbye(from); break;
         case 'heartbeat-ack': this.handleHeartbeatAck(from); break;
         case 'ping': this.handlePing(from, msg); break;
@@ -5413,6 +5487,7 @@ export class StandaloneSwarmMesh {
     this.heartbeatTimer = setInterval(() => {
       this.observeConnectionTime();
       const t = now();
+      const links = this.linksToAnnounce(t);
       for (const [peerId, peer] of this.peerData) {
         // Mining as Motion: peers actively mining get a longer stale threshold
         const isMining = peer.lastMinedBlock != null && (t - peer.lastMinedBlock) < MINING_COLD_THRESHOLD;
@@ -5437,7 +5512,7 @@ export class StandaloneSwarmMesh {
         }
         const conn = this.connections.get(peerId);
         if (conn) {
-          try { conn.send(JSON.stringify({ type: 'heartbeat', from: this.peerId })); this.miningStats.heartbeatsSent++; } catch { /* ignore */ }
+          try { conn.send(JSON.stringify({ type: 'heartbeat', from: this.peerId, links })); this.miningStats.heartbeatsSent++; } catch { /* ignore */ }
           try { conn.send(JSON.stringify({ type: 'ping', from: this.peerId, ts: now() })); } catch { /* ignore */ }
           this.miningStats.lastHeartbeatAt = now();
           this.saveMiningStats();
