@@ -36,15 +36,37 @@ export function registerSyncSaver(fn: (() => SyncSaver) | null): void {
   saver = fn ?? (() => 'off');
 }
 
-/** True while torrents should trickle: always on a call, and in Light mode's world. */
+/** The guardrails register how to tell whether this device is short of headroom. */
+let strain: Probe | null = null;
+
+export function registerStrainProbe(fn: Probe | null): void {
+  strain = fn;
+}
+
+/** True while the device itself is struggling (`guardrails/governor.ts`). */
+export function isDeviceStrained(): boolean {
+  try {
+    return strain?.() ?? false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * True while torrents should trickle: always on a call, and in Light mode's world.
+ * A struggling device does not slow them: the person asked for those files.
+ */
 export function shouldYieldTorrents(): boolean {
   return saver() === 'always' || isCallActive();
 }
 
-/** True while keeping spare copies for others should slow down too. */
+/**
+ * True while keeping spare copies for others should slow down too: for a call,
+ * and while the device is struggling. On Game everything runs.
+ */
 export function shouldYieldReplication(): boolean {
   const s = saver();
-  return s === 'always' || (s === 'calls' && isCallActive());
+  return s === 'always' || (s === 'calls' && (isCallActive() || isDeviceStrained()));
 }
 
 /**

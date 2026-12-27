@@ -159,7 +159,7 @@ It is not code signed, so Windows warns about it like about Swarm Browser: **Mor
 | Hard rules: memory, drivers, permissions, signatures, files | Linux, systemd, AppArmor and the signed lists. Nothing adaptive touches them. |
 | Local tick from the start | Linux's monotonic clock. The start waits for no network and no time server. |
 | Anchored time and `causalNow()` | `src/lib/time/networkClock.ts`, in the app, once a server or a peer answers. |
-| Health score that holds background work back | [Browser Guardrails](browser-guardrails.md), in the app. The system has none of its own. |
+| Health score that holds background work back | [Browser Guardrails](browser-guardrails.md), in the app: its governor steps spare copies and page fetching back while the browser struggles, whatever the cause. The system has no score of its own, and the browser is not told how busy the other programs are. |
 | Peers without the internet | The browser's [own signaling](swarm-browser.md#with-no-server-at-all) on the local network. |
 | Smoothing, routing and pruning across the whole system | Not built. Linux's own scheduler and caches do this work. |
 

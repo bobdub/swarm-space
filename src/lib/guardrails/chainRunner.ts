@@ -11,6 +11,7 @@ import { effectiveChainOrder, getLoadingChainConfig } from './config';
 import { neededQ } from './neededQ';
 import { recordChainSample } from './deviceProfile';
 import { waitForHealth } from './waitForHealth';
+import { startGovernor } from './governor';
 
 let running = false;
 /** The step the chain is waiting to start, and how to let it go early. */
@@ -85,6 +86,7 @@ export async function startChain(): Promise<void> {
   if (running) return;
   running = true;
   startBrowserHealth();
+  startGovernor();
 
   // Register defaults once. Idempotent.
   registerDefaultPoints();

@@ -17,6 +17,27 @@ in `src/lib/guardrails/`.
   its threshold and holds there for 2.5 seconds.
 - Each point starts once per page load (`runPoint`), whoever asks first.
 
+## The governor: work for others steps back
+
+Starting late is one half. The other is what runs all day: keeping spare copies
+of other people's files, and fetching site pages ahead. While health is at
+*degrade* or *critical*, both step back the way they already do for a call:
+one copy at a time, and no pages ahead (`governor.ts`, read through
+`shouldYieldReplication` in `src/lib/p2p/callActivity.ts`).
+
+- It holds for 20 seconds after the last bad reading, so the work that strained
+  the device does not return at once and strain it again.
+- Files the person asked for themselves are not slowed. Torrents step back for
+  calls only.
+- With Adaptive pausing off, and on the Game performance pick ("everything
+  runs"), nothing steps back.
+- A hidden page is not read: it draws no frames and its timers run late, which
+  looks like strain where there is none.
+
+The score is the browser's own, so it follows whatever makes the browser slow.
+On [SwarmOS](swarmos.md) that includes another program taking the processor,
+such as a render in Blender, as long as the browser's window is on screen.
+
 ## The Brain
 
 The Brain's placed pieces and NPC village wait for the *Brain game functions*
