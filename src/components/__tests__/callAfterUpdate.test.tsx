@@ -8,6 +8,7 @@ import { AppVersionWatch } from '@/lib/p2p/appVersion';
 import { _resetPrivateProjectRoomsForTests, isPrivateProjectRoom } from '@/lib/p2p/privateProjectRooms';
 import { KEPT_CALL_MS } from '@/lib/session/callAfterUpdate';
 import { destroyWebRTCManager, getExistingWebRTCManager, getWebRTCManager } from '@/lib/webrtc/manager';
+import { settle } from '@/test/settle';
 
 const mocks = vi.hoisted(() => ({
   user: { id: 'mike-id', username: 'Mike' },
@@ -50,8 +51,6 @@ beforeEach(() => {
   getWebRTCManager('mike-id', 'Mike');
 });
 afterEach(() => { vi.restoreAllMocks(); endPage(); });
-
-const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
 
 describe('the call after Update Now', () => {
   it('puts a member back in the Brain call, once', async () => {
