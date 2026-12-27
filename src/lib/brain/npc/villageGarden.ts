@@ -8,7 +8,8 @@
  * is worked out from the hours of that routine, so it is a pure function
  * of (name, personality, epoch seconds) and every device shows the same
  * crop at the same height without a byte on the wire. The food picked goes
- * into the villager's per-device stores (`gardenWork` in `wetWork.ts`) and
+ * into the crate beside its home (`harvestAt`, the same on every device) and
+ * is counted in the villager's per-device stores (`gardenWork` in `wetWork.ts`) and
  * never feeds back into the bed.
  */
 import { hash01 } from './npcIdentity';
@@ -48,6 +49,57 @@ export function pickingHours(villager: VillagerRef, day: number): { from: number
     const to = from + PICK_H;
     const end = day * 24 + (segments[i + 1]?.start ?? 24);
     if (s.drive === 'grow' && to <= end && day * 24 + s.start >= homeDone) return { from, to };
+  }
+  return null;
+}
+
+export interface HarvestState {
+  crop: Crop;
+  /** Share of a full bed's vegetables still in the crate, 0 → 1. */
+  left: number;
+}
+
+/** Hours the villager spends at meals between `from` and `to` (its clock, since day 0). */
+function mealHours(villager: VillagerRef, from: number, to: number): number {
+  let hours = 0;
+  for (let day = Math.floor(from / 24); day * 24 < to; day++) {
+    const segments = villagerDay(villager, day);
+    segments.forEach((s, i) => {
+      if (s.drive !== 'eat') return;
+      const start = Math.max(from, day * 24 + s.start);
+      const end = Math.min(to, day * 24 + (segments[i + 1]?.start ?? 24));
+      hours += Math.max(0, end - start);
+    });
+  }
+  return hours;
+}
+
+/**
+ * What is in the crate beside the villager's home at epoch `seconds`, or null
+ * before its first harvest. It fills as the bed is picked, and each meal takes
+ * its share, so the last of it is eaten by the next picking.
+ */
+export function harvestAt(villager: VillagerRef, seconds: number): HarvestState | null {
+  const garden = gardenAt(villager, seconds);
+  if (!garden) return null;
+  if (garden.picking) return { crop: garden.crop, left: garden.picked };
+  const { day, hour } = villagerClock(villager.name, seconds);
+  const now = day * 24 + hour;
+  for (let d = day; d >= day - LOOKBACK_DAYS; d--) {
+    const picked = pickingHours(villager, d);
+    if (!picked || now < picked.to) continue;
+    // What was picked had been planted at the picking before.
+    let planted: number | null = null;
+    for (let p = d - 1; p >= d - LOOKBACK_DAYS && planted === null; p--) if (pickingHours(villager, p)) planted = p;
+    if (planted === null) return null;
+    let next = (d + 1) * 24 + 24;
+    for (let n = d + 1; n <= d + LOOKBACK_DAYS; n++) {
+      const p = pickingHours(villager, n);
+      if (p) { next = p.from; break; }
+    }
+    const meals = mealHours(villager, picked.to, next);
+    const eaten = meals > 0 ? mealHours(villager, picked.to, now) / meals : 0;
+    return { crop: cropOf(villager.name, planted), left: Math.max(0, 1 - eaten) };
   }
   return null;
 }

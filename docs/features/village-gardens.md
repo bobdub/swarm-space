@@ -7,6 +7,9 @@ Every villager in the NPC village grows vegetables behind its own home.
 - **Flowers** in a small bed on each side of the door.
 - **Vegetables** in a half-circle bed behind the house: cabbages, carrots, corn
   or pumpkins. Each day's planting is a new pick.
+- **A wooden crate** against the wall, between the flowers and the vegetables. It
+  holds what was picked: it fills during the picking and empties meal by meal
+  until the next one.
 - A garden is laid when its home is finished, so a newborn's comes with its hut.
 
 ## A day in the garden
@@ -25,11 +28,12 @@ counts like any other: it is what they eat, and it counts toward having children
 
 ## How it stays the same for everyone
 
-What is planted, how tall it is and how much is picked are worked out from the
-villager's name, personality and the shared clock (`gardenAt` in
+What is planted, how tall it is, how much is picked and what is left in the
+crate are worked out from the
+villager's name, personality and the shared clock (`gardenAt` and `harvestAt` in
 `src/lib/brain/npc/villageGarden.ts`). Nothing is sent between devices. The food
-in a villager's stores is counted per device, as before, and never changes how
-the bed looks. Gardening earns labour credit like other village work.
+in a villager's stores is counted per device, as before, together with what it
+hunts and fishes, and never changes how the bed or the crate looks. Gardening earns labour credit like other village work.
 
 | What | Where |
 |---|---|
