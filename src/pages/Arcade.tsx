@@ -5,13 +5,14 @@ import { TopNavigationBar } from '@/components/TopNavigationBar';
 import { useAuthReady } from '@/hooks/useAuthReady';
 import { arcadePath, sharedBy } from '@/lib/arcade/arcadePath';
 import { dialHost } from '@/lib/arcade/arcadeMesh';
+import { noteAddress } from '@/lib/p2p/linkVisit';
 import { loadOrCreateNodeId } from '@/lib/p2p/nodeIdentity';
 import { ensureGuestIdentity } from '@/lib/preview/guestMode';
 
 /** `/arcade`: the games of the arcade above the bar, for whoever isn't walking there. `/arcade/<game>` is the link to share one. */
 export default function Arcade() {
   const { address = '' } = useParams();
-  const { hash } = useLocation();
+  const { pathname, hash } = useLocation();
   const navigate = useNavigate();
   const { user, isReady } = useAuthReady();
   const from = sharedBy(hash);
@@ -23,8 +24,9 @@ export default function Arcade() {
   }, [newcomer]);
   const met = !!user;
   useEffect(() => {
+    noteAddress(pathname + hash);
     if (from && met && from !== `peer-${loadOrCreateNodeId()}`) return dialHost(from, 'link');
-  }, [from, met]);
+  }, [from, met, pathname, hash]);
 
   return (
     <div className="min-h-screen">

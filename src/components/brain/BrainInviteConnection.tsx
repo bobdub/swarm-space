@@ -1,10 +1,10 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useAuthReady } from '@/hooks/useAuthReady';
 import { useP2PContext } from '@/contexts/P2PContext';
 import { dialBrainInviteFirst, resolveInviteLocation, getBrainInviteState, markBrainInviteSynced, prepareBrainInvite, shelveBrainInvite, subscribeBrainInvite, updateBrainInviteConnection } from '@/lib/p2p/brainInvite';
 import { loadConnectionState, mayStartNetwork } from '@/lib/p2p/connectionState';
-import { noteLinkOpened } from '@/lib/p2p/linkVisit';
+import { noteAddress } from '@/lib/p2p/linkVisit';
 import { ROLEPLAY_PATH } from '@/lib/roleplay/roleplayPath';
 import { isGuestUser } from '@/lib/preview/guestAccess';
 import { useNetworkChatOpen } from '@/lib/chat/networkChatStore';
@@ -17,13 +17,8 @@ export function BrainInviteConnection() {
   const { user, isReady } = useAuthReady();
   const { stats, isEnabled, isConnecting, enable, connectToPeer, getPeerId, isPeerBlocked, getActivePeerConnections } = useP2PContext();
   const invite = useSyncExternalStore(subscribeBrainInvite, getBrainInviteState);
-  const address = useRef(pathname + hash);
   useEffect(() => {
-    // The page's own first address may be a reload; a later one is a link just opened.
-    if (address.current !== pathname + hash) {
-      address.current = pathname + hash;
-      if (resolveInviteLocation(pathname, hash)) noteLinkOpened();
-    }
+    noteAddress(pathname + hash);
     prepareBrainInvite(pathname, hash);
   }, [pathname, hash]);
   // A guest who enters the Brain directly (not through an invite) has a

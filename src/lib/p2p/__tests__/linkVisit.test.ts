@@ -51,6 +51,16 @@ describe('starting the network for a link', () => {
     expect(page.mayStartNetwork()).toBe(false);
   });
 
+  it('counts a new address inside the app as opening a link, not the address of a reloaded page', async () => {
+    const page = await openPage('reload', OPENED);
+    vi.advanceTimersByTime(5);
+    page.noteAddress('/arcade/chess#peer-far1');
+    page.noteAddress('/arcade/chess#peer-far1');
+    expect(page.linkOpenedAfter(OPENED)).toBe(false);
+    page.noteAddress('/arcade/ludo#peer-far1');
+    expect(page.linkOpenedAfter(OPENED)).toBe(true);
+  });
+
   it('is allowed after Retry on an invite', async () => {
     const page = await openPage('navigate', OPENED);
     page.updateConnectionState({ enabled: false, turnedOffAt: Date.now() });

@@ -22,6 +22,18 @@ export function noteLinkOpened(at = Date.now()): void {
   openedAt = at;
 }
 
+let address: string | null = null;
+
+/**
+ * Where the app is now. The first address is the page's own, maybe a reload;
+ * every later one was opened by the person inside the app. Call it before
+ * dialing for a link: whoever sees a new address first records the visit.
+ */
+export function noteAddress(next: string): void {
+  if (address !== null && address !== next) noteLinkOpened();
+  address = next;
+}
+
 export function linkOpenedAfter(at: number): boolean {
   return openedAt > at;
 }
