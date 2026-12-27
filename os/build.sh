@@ -63,7 +63,7 @@ echo "== SwarmOS on top"
 sed -i /force-unsafe-io/d "$root/etc/dpkg/dpkg.cfg.d/99mmdebstrap"
 cp -r --no-preserve=ownership "$here/files/." "$root/"
 chmod 600 "$root/etc/netplan/01-network-manager.yaml"
-install -m 644 "$work/signing-key.pem" "$root/usr/share/swarmos/signing-key.pem"
+install -D -m 644 "$work/signing-key.pem" "$root/usr/share/swarmos/signing-key.pem"
 # The package leaves this out when it is installed where AppArmor isn't running, as here. Without it
 # Ubuntu's kernel refuses Chromium's sandbox, and the browser then shows no members' sites.
 install -m 644 "$root/opt/Swarm Browser/resources/apparmor-profile" "$root/etc/apparmor.d/swarm-browser"
