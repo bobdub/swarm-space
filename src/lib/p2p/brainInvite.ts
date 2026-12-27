@@ -1,3 +1,4 @@
+import { noteLinkOpened } from './linkVisit';
 import { parseMeetingPath } from '@/lib/meeting/meetingRoom';
 import { parseHotBoxPath } from '@/lib/hotbox/hotboxInvite';
 import { ROLEPLAY_PATH } from '@/lib/roleplay/roleplayPath';
@@ -231,7 +232,14 @@ export function markBrainInviteSynced() {
   if (state.phase === 'syncing') publish({ ...state, phase: 'connected' });
 }
 
+/** The network is off by choice: nothing will dial, so offer Retry instead of waiting. */
+export function shelveBrainInvite() {
+  if (state.phase === 'starting' || state.phase === 'connecting') publish({ ...state, phase: 'unavailable' });
+}
+
+/** The person pressed Retry, which asks for the connection as much as opening the link did. */
 export function retryBrainInvite() {
+  noteLinkOpened();
   attemptedUrl = '';
   attemptCount = 0;
   lastAttemptAt = 0;

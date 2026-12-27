@@ -4,7 +4,9 @@ vi.mock('../swarmMesh.standalone', () => ({ getSwarmMeshStandalone: () => { thro
 
 import {
   LOBBY_CLAIM_INTERVAL_CONNECTED_MS,
+  LOBBY_CLAIM_INTERVAL_ISOLATED_MS,
   LOBBY_DIALS_PER_LIST,
+  LOBBY_FLUSH_MS,
   LOBBY_HOLD_MS,
   LOBBY_PROBE_INTERVAL_CONNECTED_MS,
   LOBBY_PROBE_TTL_MS,
@@ -12,10 +14,12 @@ import {
   LOBBY_SHARED_PEERS,
   LOBBY_PROBE_INTERVAL_MS,
   LOBBY_SLOT_COUNT,
+  LOBBY_TARGET_LINKS,
   LobbyBeacon,
   lobbySlotId,
   parseLobbyHello,
   slotsToClaim,
+  type LobbyHello,
   type LobbyMesh,
 } from '../lobbyBeacon';
 
@@ -34,38 +38,63 @@ class Emitter {
 /** A tiny signaling server: ids are unique, connect() reaches the holder. */
 class FakeSignaling {
   peers = new Map<string, FakePeer>();
-  make = async (id: string) => new FakePeer(this, id);
+  /** Every id somebody tried to register, and every message sent over a connection. */
+  made: string[] = [];
+  sent: Array<{ to: string; msg: LobbyHello }> = [];
+  make = async (id: string) => { this.made.push(id); return new FakePeer(this, id); };
+  slots(): number[] { return [0, 1, 2, 3].filter((i) => this.peers.has(lobbySlotId(i))); }
 }
 
 class FakeConn extends Emitter {
   static delayMs = 0;
+  /** What was sent this shortly before the peer is destroyed is lost, like a data channel's buffer. */
+  static bufferMs = 50;
   other!: FakeConn;
-  constructor(public peer: string) { super(); }
+  private closed = false;
+  private abortedAt = Infinity;
+  constructor(public peer: string, private server: FakeSignaling) { super(); }
   send(data: unknown): void {
-    const deliver = () => this.other.emit('data', data);
-    if (FakeConn.delayMs) setTimeout(deliver, FakeConn.delayMs);
-    else queueMicrotask(deliver);
+    const at = Date.now();
+    this.server.sent.push({ to: this.peer, msg: JSON.parse(String(data)) as LobbyHello });
+    this.later(() => { if (this.abortedAt - at >= FakeConn.bufferMs) this.other.emit('data', data); });
   }
-  close(): void { this.emit('close'); }
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.emit('close');
+    if (this.other) this.later(() => this.other.close());
+  }
+  abort(): void { this.abortedAt = Date.now(); this.close(); }
+  private later(fn: () => void): void {
+    if (FakeConn.delayMs) setTimeout(fn, FakeConn.delayMs);
+    else queueMicrotask(fn);
+  }
 }
 
 class FakePeer extends Emitter {
   destroyed = false;
+  private conns: FakeConn[] = [];
   constructor(private server: FakeSignaling, public id: string) {
     super();
     // Opens on a later turn, like a real signaling round trip.
     setTimeout(() => {
+      if (this.destroyed) return;
       if (server.peers.has(id)) { this.emit('error', { type: 'unavailable-id' }); return; }
       server.peers.set(id, this);
       this.emit('open');
     }, 1);
   }
   connect(target: string): FakeConn {
-    const mine = new FakeConn(target);
-    const holder = this.server.peers.get(target);
+    const mine = new FakeConn(target, this.server);
+    this.conns.push(mine);
     queueMicrotask(() => {
-      if (!holder || holder.destroyed) { this.emit('error', { type: 'peer-unavailable' }); mine.emit('error'); return; }
-      const theirs = new FakeConn(this.id);
+      const holder = this.server.peers.get(target);
+      if (!holder || holder.destroyed) {
+        this.emit('error', { type: 'peer-unavailable', message: `Could not connect to peer ${target}` });
+        return;
+      }
+      const theirs = new FakeConn(this.id, this.server);
+      holder.conns.push(theirs);
       mine.other = theirs;
       theirs.other = mine;
       holder.emit('connection', theirs);
@@ -75,24 +104,51 @@ class FakePeer extends Emitter {
     return mine;
   }
   destroy(): void {
+    if (this.destroyed) return;
     this.destroyed = true;
     if (this.server.peers.get(this.id) === this) this.server.peers.delete(this.id);
+    for (const conn of this.conns) conn.abort();
   }
 }
 
-function fakeMesh(peerId: string, connected: string[] = []): LobbyMesh & { dials: string[]; connected: string[] } {
+interface FakeMesh extends LobbyMesh {
+  dials: string[];
+  connected: string[];
+  knocks: string[];
+  relays: Array<[via: string, newcomer: string]>;
+}
+
+function fakeMesh(peerId: string, connected: string[] = []): FakeMesh {
   const dials: string[] = [];
+  const knocks: string[] = [];
+  const relays: FakeMesh['relays'] = [];
   return {
     dials,
     connected,
+    knocks,
+    relays,
     getSignalingEndpoint: () => ({ id: 'cloud' }),
     getPhase: () => 'online',
     getPeerId: () => peerId,
     getConnectedPeerIds: () => connected,
     isBlocked: () => false,
+    isKeptApart: () => false,
     isAutoConnectEnabled: () => true,
     dialViaBus: (id: string) => { dials.push(id); return true; },
+    knockBack: (id: string) => { knocks.push(id); return true; },
+    relayKnock: (via: string, id: string) => { relays.push([via, id]); return true; },
   };
+}
+
+/** Enough links not to look for more. */
+const LINKS = Array.from({ length: LOBBY_TARGET_LINKS }, (_, i) => `peer-link${i}`);
+
+/** A holder of an older version: answers every hello, but does not say how long it has held. */
+async function oldHolder(server: FakeSignaling, slot: number, peerId = `peer-old${slot}`): Promise<FakePeer> {
+  const peer = await server.make(lobbySlotId(slot));
+  peer.on('connection', (conn) => (conn as FakeConn).on('data', () => (conn as FakeConn).send(JSON.stringify({ type: 'lobby-hello', peerId, covers: true }))));
+  await flush();
+  return peer;
 }
 
 async function flush(): Promise<void> {
@@ -111,9 +167,8 @@ describe('lobby beacon', () => {
     expect(parseLobbyHello('nonsense')).toBeNull();
   });
 
-  it('tries every slot when isolated and one when connected', () => {
-    expect(slotsToClaim(true).sort()).toEqual(Array.from({ length: LOBBY_SLOT_COUNT }, (_, i) => i));
-    expect(slotsToClaim(false)).toHaveLength(1);
+  it('tries every slot', () => {
+    expect(slotsToClaim().sort()).toEqual(Array.from({ length: LOBBY_SLOT_COUNT }, (_, i) => i));
   });
 
   it('lets a brand-new node find a connected node with no Gun at all', async () => {
@@ -133,8 +188,9 @@ describe('lobby beacon', () => {
 
     // The holder, and the peer it is connected to: not everybody on the holder alone.
     expect(newcomerMesh.dials).toEqual(['peer-veteran0001', 'peer-friend00001']);
-    // The holder only answers.
-    expect(veteranMesh.dials).toEqual([]);
+    // The other ends dial too: the holder itself, and its friend, whom it tells.
+    expect(veteranMesh.knocks).toEqual(['peer-newcomer001']);
+    expect(veteranMesh.relays).toEqual([['peer-friend00001', 'peer-newcomer001']]);
     veteran.stop();
     newcomer.stop();
   });
@@ -202,7 +258,6 @@ describe('lobby beacon', () => {
 
     const slot = holder.heldSlot()!;
     let phase = 'online';
-    // Isolated, so it tries every free slot rather than one random pick.
     const goingOff = { ...fakeMesh('peer-leaving0001'), getPhase: () => phase };
     const leaving = new LobbyBeacon(() => goingOff, server.make, () => 0);
     holder.stop();
@@ -234,20 +289,19 @@ describe('lobby beacon', () => {
     lobby.stop();
   });
 
-  /** Move the shared clock and the timers together. */
+  /** Beacons on the fake timers' clock. */
   function clock() {
-    const c = { t: 0, now: () => c.t, run: async (ms: number) => {
-      for (let left = ms; left > 0; left -= 5_000) { c.t += Math.min(5_000, left); await vi.advanceTimersByTimeAsync(Math.min(5_000, left)); }
-      await flush();
-    } };
-    return c;
+    return { now: () => Date.now(), run: async (ms: number) => { await vi.advanceTimersByTimeAsync(ms); await flush(); } };
   }
 
-  it('reads the peers and hold time in a hello, and drops what is malformed', () => {
+  it('reads the optional parts of a hello, and drops what is malformed', () => {
     const many = Array.from({ length: 20 }, (_, i) => `peer-many${i}`);
     expect(parseLobbyHello({ type: 'lobby-hello', peerId: 'peer-abc123', peers: many })?.peers).toHaveLength(LOBBY_SHARED_PEERS);
-    expect(parseLobbyHello({ type: 'lobby-hello', peerId: 'peer-abc123', peers: ['peer-good1', 'bad id', 7, 'peer-good1'], leaving: 'x', covers: 1 }))
+    expect(parseLobbyHello({ type: 'lobby-hello', peerId: 'peer-abc123', peers: ['peer-good1', 'bad id', 7, 'peer-good1'], leaving: 'x', covers: 1, wants: 'no', replace: 1, released: 'true', heldMs: '5' }))
       .toEqual({ type: 'lobby-hello', peerId: 'peer-abc123', peers: ['peer-good1'] });
+    for (const heldMs of [-1, NaN, Infinity, null]) expect(parseLobbyHello({ type: 'lobby-hello', peerId: 'peer-abc123', heldMs })).not.toHaveProperty('heldMs');
+    const full = { type: 'lobby-hello', peerId: 'peer-abc123', peers: [], heldMs: 0, wants: false, leaving: true, covers: false, replace: true, released: false };
+    expect(parseLobbyHello(JSON.stringify(full))).toEqual(full);
   });
 
   it('dials only a few of a long list, never itself, blocked or connected peers', async () => {
@@ -280,7 +334,8 @@ describe('lobby beacon', () => {
     await flush();
     expect(mesh.dials).toEqual([]);
     holderMesh.connected.push('peer-later1');
-    await c.run(LOBBY_PROBE_INTERVAL_CONNECTED_MS + LOBBY_PROBE_TTL_MS);
+    // The holder may be resting when it asks first.
+    await c.run(3 * LOBBY_PROBE_INTERVAL_CONNECTED_MS + LOBBY_PROBE_TTL_MS);
     expect(mesh.dials).toEqual(['peer-later1']);
 
     mesh.connected.push('peer-later1', 'peer-other1');
@@ -317,8 +372,8 @@ describe('lobby beacon', () => {
     if (apart) await c.run(apart);
     const second = new LobbyBeacon(() => fakeMesh('peer-second1', ['peer-first1', 'peer-x2', 'peer-x3']), server.make, c.now);
     second.start();
-    // The one random slot it tries may be taken: let it try again.
-    while (second.heldSlot() === null) await c.run(LOBBY_CLAIM_INTERVAL_CONNECTED_MS);
+    await flush();
+    expect(second.heldSlot()).not.toBeNull();
     let firstLeft = false;
     let firstBack = false;
     let secondLeft = false;
@@ -344,8 +399,7 @@ describe('lobby beacon', () => {
     await flush();
     // Somebody with a slot from an older version, which never lets go.
     const free = [0, 1, 2, 3].find((i) => i !== node.heldSlot())!;
-    const old = await server.make(lobbySlotId(free));
-    old.on('connection', (conn) => (conn as FakeConn).on('data', () => (conn as FakeConn).send('{"type":"lobby-hello","peerId":"peer-old1"}')));
+    await oldHolder(server, free);
     for (let i = 0; i < 200 && node.heldSlot() !== null; i++) await c.run(5_000);
     expect(node.heldSlot()).toBeNull();
     mesh.connected.length = 0;
@@ -363,5 +417,292 @@ describe('lobby beacon', () => {
     server.peers.get(lobbySlotId(slot))!.emit('error', { type: 'peer-unavailable' });
     expect(node.heldSlot()).toBe(slot);
     node.stop();
+  });
+
+  async function hold(beacon: LobbyBeacon, slot: number): Promise<void> {
+    // Without its own ticks it neither picks a slot at random nor asks to leave by itself.
+    vi.spyOn(beacon, 'tick').mockImplementation(() => {});
+    beacon.start();
+    void (beacon as unknown as { tryHold(slot: number): Promise<boolean> }).tryHold(slot);
+    await flush();
+    expect(beacon.heldSlot()).toBe(slot);
+  }
+
+  /** One holder a mesh in slots 0, 1, …, the first one the oldest, bound by no promise. */
+  async function fullLobby(server: FakeSignaling, meshes: LobbyMesh[]): Promise<LobbyBeacon[]> {
+    const holders: LobbyBeacon[] = [];
+    for (const mesh of meshes) {
+      const holder = new LobbyBeacon(() => mesh, server.make);
+      await hold(holder, holders.length);
+      holders.push(holder);
+      await vi.advanceTimersByTimeAsync(1_000);
+    }
+    return holders;
+  }
+  const holderMeshes = () => [1, 2, 3, 4].map((i) => fakeMesh(`peer-holder${i}`, [...LINKS]));
+  const heldSlots = (beacons: LobbyBeacon[]) => beacons.map((b) => b.heldSlot());
+
+  it('hands the slot held longest to the newest node when all are taken', async () => {
+    const server = new FakeSignaling();
+    const meshes = holderMeshes();
+    const holders = await fullLobby(server, meshes);
+    await vi.advanceTimersByTimeAsync(LOBBY_HOLD_MS);
+    const mesh = fakeMesh('peer-newest1', [...LINKS]);
+    const newest = new LobbyBeacon(() => mesh, server.make);
+    newest.start();
+    await flush();
+    await vi.advanceTimersByTimeAsync(0);
+    // Given up at once, but the slot peer lives until its yes has left.
+    expect(heldSlots(holders)).toEqual([null, 1, 2, 3]);
+    expect(server.slots()).toEqual([0, 1, 2, 3]);
+    await vi.advanceTimersByTimeAsync(LOBBY_FLUSH_MS);
+    expect(server.slots()).toEqual([1, 2, 3]);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(newest.heldSlot()).toBe(0);
+    // Everybody has enough links: rotating dials nobody.
+    for (const m of [mesh, ...meshes]) expect([m.dials, m.knocks, m.relays]).toEqual([[], [], []]);
+    [newest, ...holders].forEach((b) => b.stop());
+  });
+
+  it('asks nobody who has not held long enough', async () => {
+    const server = new FakeSignaling();
+    const holders = await fullLobby(server, holderMeshes());
+    const newest = new LobbyBeacon(() => fakeMesh('peer-newest1', [...LINKS]), server.make);
+    newest.start();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(heldSlots(holders)).toEqual([0, 1, 2, 3]);
+    expect(server.sent.some(({ msg }) => msg.replace)).toBe(false);
+    [newest, ...holders].forEach((b) => b.stop());
+  });
+
+  it('has a single winner when two take over at the same moment', async () => {
+    FakeConn.delayMs = 100; // both have heard everybody before either asks
+    const server = new FakeSignaling();
+    const holders = await fullLobby(server, holderMeshes());
+    await vi.advanceTimersByTimeAsync(LOBBY_HOLD_MS);
+    const rivals = ['peer-rival1', 'peer-rival2'].map((id) => new LobbyBeacon(() => fakeMesh(id, [...LINKS]), server.make));
+    rivals.forEach((b) => b.start());
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(server.sent.filter(({ msg }) => msg.replace)).toHaveLength(2);
+    expect(server.sent.filter(({ msg }) => msg.released)).toHaveLength(1);
+    expect(heldSlots(holders)).toEqual([null, 1, 2, 3]);
+    expect(heldSlots(rivals).filter((slot) => slot !== null)).toEqual([0]);
+    [...rivals, ...holders].forEach((b) => b.stop());
+  });
+
+  it('takes the next-oldest slot when older holders cannot hand over', async () => {
+    const server = new FakeSignaling();
+    await oldHolder(server, 0);
+    await oldHolder(server, 1);
+    // Isolated: whoever is alone keeps being reachable.
+    const loner = new LobbyBeacon(() => fakeMesh('peer-loner1'), server.make);
+    await hold(loner, 2);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const next = new LobbyBeacon(() => fakeMesh('peer-next1', [...LINKS]), server.make);
+    await hold(next, 3);
+    await vi.advanceTimersByTimeAsync(LOBBY_HOLD_MS);
+    const newest = new LobbyBeacon(() => fakeMesh('peer-newest1', [...LINKS]), server.make);
+    newest.start();
+    await vi.advanceTimersByTimeAsync(5_000);
+    // The old versions are not even asked; the loner is, and refuses.
+    expect(server.sent.filter(({ msg }) => msg.replace).map(({ to }) => to)).toEqual([lobbySlotId(2), lobbySlotId(3)]);
+    expect(heldSlots([loner, next, newest])).toEqual([2, null, 3]);
+    [loner, next, newest].forEach((b) => b.stop());
+  });
+
+  it('leaves on the promise of the latest holder, and binds nobody else', async () => {
+    const server = new FakeSignaling();
+    const holders = await fullLobby(server, holderMeshes());
+    await vi.advanceTimersByTimeAsync(LOBBY_HOLD_MS);
+    server.sent.length = 0;
+    vi.mocked(holders[0].tick).mockRestore();
+    holders[0].tick();
+    await flush();
+    expect(server.sent.filter(({ msg }) => msg.leaving).map(({ to }) => to)).toEqual([lobbySlotId(3)]);
+    expect(heldSlots(holders)).toEqual([null, 1, 2, 3]);
+    holders.forEach((b) => b.stop());
+  });
+
+  it('a holder who promised to stay promises nobody else, and hands over to nobody', async () => {
+    const server = new FakeSignaling();
+    const holders = await fullLobby(server, holderMeshes());
+    await vi.advanceTimersByTimeAsync(LOBBY_HOLD_MS);
+    const probe = await server.make('lobbyprobe-test');
+    await flush();
+    const answers: LobbyHello[] = [];
+    const conn = probe.connect(lobbySlotId(0));
+    conn.on('data', (raw) => answers.push(parseLobbyHello(raw)!));
+    await flush();
+    conn.send(JSON.stringify({ type: 'lobby-hello', peerId: 'peer-asker1', leaving: true, wants: false }));
+    await flush();
+    conn.send(JSON.stringify({ type: 'lobby-hello', peerId: 'peer-asker2', leaving: true, wants: false }));
+    await flush();
+    conn.send(JSON.stringify({ type: 'lobby-hello', peerId: 'peer-asker2', replace: true, wants: false }));
+    await flush();
+    expect(answers.map((a) => [a.covers, a.released])).toEqual([[true, undefined], [false, undefined], [undefined, false]]);
+    expect(holders[0].heldSlot()).toBe(0);
+    holders.forEach((b) => b.stop());
+  });
+
+  it('asks every slot, and dials what all the holders name, each peer once', async () => {
+    const server = new FakeSignaling();
+    const meshes = [fakeMesh('peer-holder1', ['peer-shared1', 'peer-one1']), fakeMesh('peer-holder2', ['peer-shared1', 'peer-two1'])];
+    const holders = await fullLobby(server, meshes);
+    const mesh = fakeMesh('peer-newcomer1');
+    const newcomer = new LobbyBeacon(() => mesh, server.make);
+    newcomer.start();
+    await flush();
+    expect([...mesh.dials].sort()).toEqual(['peer-holder1', 'peer-holder2', 'peer-one1', 'peer-shared1', 'peer-two1']);
+    for (const m of meshes) {
+      expect(m.knocks).toEqual(['peer-newcomer1']);
+      expect([...m.relays].sort()).toEqual(m.connected.map((id) => [id, 'peer-newcomer1']).sort());
+    }
+    // Everything answered or proved empty: the probe does not linger.
+    expect([...server.peers.keys()].filter((id) => id.startsWith('lobbyprobe-'))).toEqual([]);
+    [newcomer, ...holders].forEach((b) => b.stop());
+  });
+
+  it('reaches all four holders in one probe', async () => {
+    const server = new FakeSignaling();
+    const meshes = holderMeshes();
+    const holders = await fullLobby(server, meshes);
+    const mesh = fakeMesh('peer-newcomer1');
+    const newcomer = new LobbyBeacon(() => mesh, server.make);
+    newcomer.start();
+    await flush();
+    expect(meshes.map((m) => m.knocks)).toEqual(meshes.map(() => ['peer-newcomer1']));
+    [newcomer, ...holders].forEach((b) => b.stop());
+  });
+
+  it('has exactly those peers knock whom the newcomer dials from a long list', async () => {
+    const server = new FakeSignaling();
+    const holderMesh = fakeMesh('peer-holder1', Array.from({ length: 12 }, (_, i) => `peer-friend${i}`));
+    const [holder] = await fullLobby(server, [holderMesh]);
+    const mesh = fakeMesh('peer-newcomer1');
+    const newcomer = new LobbyBeacon(() => mesh, server.make);
+    newcomer.start();
+    await flush();
+    expect(holderMesh.relays).toHaveLength(LOBBY_DIALS_PER_LIST);
+    expect(holderMesh.relays.map(([via]) => via)).toEqual(mesh.dials.slice(1));
+    holder.stop();
+    newcomer.stop();
+  });
+
+  it('knocks only for hellos that look for peers, once per connection', async () => {
+    const server = new FakeSignaling();
+    const holderMesh = fakeMesh('peer-holder1', ['peer-friend1']);
+    const [holder] = await fullLobby(server, [holderMesh]);
+    const probe = await server.make('lobbyprobe-test');
+    await flush();
+    const say = async (...hellos: Array<Partial<LobbyHello>>) => {
+      const conn = probe.connect(lobbySlotId(0));
+      await flush();
+      for (const hello of hellos) conn.send(JSON.stringify({ type: 'lobby-hello', peerId: 'peer-asker1', ...hello }));
+      await flush();
+      return holderMesh.knocks.splice(0).length + holderMesh.relays.splice(0).length;
+    };
+    expect(await say({ wants: false })).toBe(0);
+    expect(await say({ leaving: true })).toBe(0);
+    expect(await say({ replace: true })).toBe(0);
+    expect(await say({ leaving: true, wants: true })).toBe(2);
+    expect(await say({}, {})).toBe(2); // older versions do not say
+    holder.stop();
+  });
+
+  it('neither shares nor dials peers who are kept apart', async () => {
+    const server = new FakeSignaling();
+    const holderMesh = { ...fakeMesh('peer-holder1', ['peer-apart1', 'peer-friend1', 'peer-friend2']), isKeptApart: (id: string) => id === 'peer-apart1' };
+    const [holder] = await fullLobby(server, [holderMesh]);
+    const mesh = { ...fakeMesh('peer-newcomer1'), isKeptApart: (id: string) => id === 'peer-friend2' };
+    const newcomer = new LobbyBeacon(() => mesh, server.make);
+    newcomer.start();
+    await flush();
+    expect(server.sent.flatMap(({ msg }) => msg.peers ?? []).sort()).toEqual(['peer-friend1', 'peer-friend2']);
+    expect(holderMesh.relays.map(([via]) => via)).not.toContain('peer-apart1');
+    expect(mesh.dials).toEqual(['peer-holder1', 'peer-friend1']);
+    holder.stop();
+    newcomer.stop();
+  });
+
+  it('stays out of the lobby while Auto-connect is off', async () => {
+    const server = new FakeSignaling();
+    let auto = false;
+    const node = new LobbyBeacon(() => ({ ...fakeMesh('peer-quiet1'), isAutoConnectEnabled: () => auto }), server.make);
+    node.start();
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(server.made).toEqual([]);
+    auto = true;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(node.heldSlot()).not.toBeNull();
+    auto = false;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(node.heldSlot()).toBeNull();
+    expect(server.peers.size).toBe(0);
+    node.stop();
+  });
+
+  it('closes a slot it handed over even when it is stopped meanwhile', async () => {
+    const server = new FakeSignaling();
+    const [holder] = await fullLobby(server, [fakeMesh('peer-holder1', [...LINKS])]);
+    await vi.advanceTimersByTimeAsync(LOBBY_HOLD_MS);
+    const probe = await server.make('lobbyprobe-test');
+    await flush();
+    const conn = probe.connect(lobbySlotId(0));
+    await flush();
+    conn.send(JSON.stringify({ type: 'lobby-hello', peerId: 'peer-asker1', replace: true }));
+    await flush();
+    expect(holder.heldSlot()).toBeNull();
+    holder.stop();
+    await vi.advanceTimersByTimeAsync(LOBBY_FLUSH_MS);
+    expect(server.slots()).toEqual([]);
+  });
+
+  it('asks ever less often while connected and no slot is to be had, but not when isolated', async () => {
+    const server = new FakeSignaling();
+    for (let slot = 0; slot < LOBBY_SLOT_COUNT; slot++) await oldHolder(server, slot);
+    const attempts = async (connected: string[], ms: number) => {
+      const node = new LobbyBeacon(() => fakeMesh('peer-late1', connected), server.make);
+      server.made.length = 0;
+      node.start();
+      await vi.advanceTimersByTimeAsync(ms);
+      node.stop();
+      return server.made.filter((id) => id.startsWith('swarm-lobby')).length / LOBBY_SLOT_COUNT;
+    };
+    // At 0, 1, 3, 7, 15, 25, 35, 45 and 55 minutes.
+    expect(await attempts([...LINKS], 60 * 60_000 - 10_000)).toBe(9);
+    expect(await attempts([], 10 * LOBBY_CLAIM_INTERVAL_ISOLATED_MS - 5_000)).toBe(10);
+  });
+
+  it.each([
+    ['fast', 0, 10, 4 * LOBBY_HOLD_MS],
+    ['slow', 100, 10, 4 * LOBBY_HOLD_MS],
+    // Asking takes four trips of four seconds, and often comes at a bad moment.
+    ['very slow', 4_000, 5, 15 * LOBBY_HOLD_MS],
+  ])('six nodes rotate through the slots over %s links, and the lobby is never empty', async (_name, delay, minTurns, maxHold) => {
+    FakeConn.delayMs = delay;
+    const server = new FakeSignaling();
+    const ids = Array.from({ length: 6 }, (_, i) => `peer-node${i}`);
+    const nodes = ids.map((id) => new LobbyBeacon(() => fakeMesh(id, ids.filter((other) => other !== id)), server.make));
+    const turns = ids.map(() => 0);
+    let before = nodes.map(() => null as number | null);
+    let fewest = LOBBY_SLOT_COUNT;
+    let longest = 0;
+    const heldFor = ids.map(() => 0);
+    for (const node of nodes) { node.start(); await vi.advanceTimersByTimeAsync(700); }
+    for (let s = 0; s < 3_600; s++) {
+      await vi.advanceTimersByTimeAsync(1_000);
+      fewest = Math.min(fewest, server.slots().length);
+      const held = heldSlots(nodes);
+      held.forEach((slot, i) => {
+        if (slot !== null && slot !== before[i]) { turns[i]++; heldFor[i] = 0; }
+        if (slot !== null) longest = Math.max(longest, ++heldFor[i]);
+      });
+      before = held;
+    }
+    expect(fewest).toBeGreaterThan(0);
+    // An hour gives everybody many turns, and nobody sits on a slot.
+    expect(Math.min(...turns)).toBeGreaterThanOrEqual(minTurns);
+    expect(longest * 1_000).toBeLessThan(maxHold);
+    nodes.forEach((b) => b.stop());
   });
 });

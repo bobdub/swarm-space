@@ -710,7 +710,7 @@ class RoomDiscoveryStandalone {
       }
 
       console.log(`${LOG_PREFIX} 🔗 Silent dial → ${remotePeerId} [phase: ${phase}]`);
-      mesh.connectToPeer(remotePeerId);
+      mesh.connectToPeer(remotePeerId, 'auto');
     } catch {
       console.debug(`${LOG_PREFIX} Dial to ${remotePeerId} failed (swallowed)`);
     }

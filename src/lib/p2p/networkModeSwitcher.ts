@@ -78,7 +78,7 @@ export async function switchNetworkMode(
   await new Promise(r => setTimeout(r, 300));
 
   // 3. Start new standalone + reconnect
-  if (opts.isOnline || state.enabled) {
+  if (opts.isOnline || (state.enabled && !state.turnedOffAt)) {
     console.log(`[ModeSwitcher] Starting ${targetMode} standalone…`);
     try {
       if (targetMode === 'swarm') {
