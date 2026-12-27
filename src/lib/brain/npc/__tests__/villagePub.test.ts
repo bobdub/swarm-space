@@ -136,7 +136,7 @@ describe('the evening', () => {
       }
     }
     expect(seen.size).toBeGreaterThan(5);
-  }, 60_000);
+  });
 
   it('is in bed after it', () => {
     for (const v of villagers) for (let day = DAY; day < DAY + 8; day++) {

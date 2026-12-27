@@ -1,10 +1,23 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+const ledger = vi.hoisted(() => ({ pending: [] as unknown[], blocks: [] as unknown[] }));
+vi.mock('@/lib/blockchain/chain', () => ({
+  getSwarmChain: () => ({
+    whenReady: async () => {},
+    getPendingTransactions: () => ledger.pending,
+    getChain: () => ledger.blocks,
+    withdrawPending: () => false,
+    hasTransaction: (id: string) => [...ledger.pending, ...ledger.blocks.flatMap((b) => (b as { transactions: unknown[] }).transactions)]
+      .some((t) => (t as { id: string }).id === id),
+  }),
+}));
+
 import { EARTH_EPOCH_MS } from '@/lib/brain/earth';
 import { partyOn } from '@/lib/brain/npc/villagePub';
 import { villageNoonSeconds } from '@/lib/brain/npc/villageSchedule';
 import { GAME_DAY_SECONDS } from '@/lib/brain/earth';
-import { CHEST_SPEND_SHARE, chestSlot } from '@/lib/world/tradingStand/villageChest';
-import { chestOrder, drinkInHand, eveningAt, servedLine } from '@/lib/world/tradingStand/villageTab';
+import { CHEST_SPEND_SHARE, chestSlot, chestSpendId } from '@/lib/world/tradingStand/villageChest';
+import { chestOrder, drinkInHand, eveningAt, servedLine, tendVillageTab, villageTabNow, _resetVillageTabForTest } from '@/lib/world/tradingStand/villageTab';
 
 const atHour = (day: number, hour: number) => villageNoonSeconds() + (day + hour / 24 - 0.5) * GAME_DAY_SECONDS;
 
@@ -55,5 +68,29 @@ describe('what the village chest pays for', () => {
     const line = servedLine('drinks', { qty: 4, drinkId: 'honey-mead', atMs: 0 }, 4000);
     expect(partyOn(4000).some((n) => line.includes(n))).toBe(true);
     expect(line).toContain('Hive Honey Mead');
+  });
+
+  it('shows the order a block carries, not the one this device first saw', async () => {
+    _resetVillageTabForTest();
+    const seconds = atHour(4000, 18.5);
+    const at = new Date(EARTH_EPOCH_MS + seconds * 1000).toISOString();
+    const order = (drink: string, qty: number) => ({ id: chestSpendId('bar', eveningAt(seconds)!.slot), timestamp: at, meta: { drink, qty } });
+    const lines: string[] = [];
+    const hear = (e: Event) => lines.push((e as CustomEvent).detail.text);
+    window.addEventListener('pub:chat-line', hear);
+    ledger.pending = [order('spring-water', 2)];
+    await tendVillageTab(seconds);
+    expect(villageTabNow().bar).toMatchObject({ drinkId: 'spring-water', qty: 2 });
+    // Another device's version of the same order is mined.
+    ledger.pending = [];
+    ledger.blocks = [{ timestamp: at, transactions: [order('honey-mead', 4)] }];
+    await tendVillageTab(seconds + 1);
+    expect(villageTabNow().bar).toMatchObject({ drinkId: 'honey-mead', qty: 4 });
+    // Or it is refused after all.
+    ledger.blocks = [];
+    await tendVillageTab(seconds + 2);
+    expect(villageTabNow().bar).toBeUndefined();
+    window.removeEventListener('pub:chat-line', hear);
+    expect(lines).toHaveLength(1);
   });
 });
