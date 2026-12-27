@@ -30,6 +30,18 @@ function LiveRoomVoiceBinding({ roomId, audio }: { roomId: string; audio: boolea
     return () => { if (!manager.hasLiveAudioTrack()) manager.toggleAudio(!wasMuted); };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per visit to a room
   }, [roomId, user?.id]);
+  // A camera left on in the call before this one would go out to the room, and a
+  // watcher has no button to see or stop it. Runs ahead of the join below.
+  useEffect(() => {
+    if (!user || audio) return;
+    const manager = getWebRTCManager(user.id, user.username);
+    const local = manager.getLocalStream();
+    const cameras = local?.getVideoTracks() ?? [];
+    if (!local || cameras.length === 0) return;
+    manager.toggleVideo(false);
+    cameras.forEach((track) => { track.stop(); local.removeTrack(track); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- as they come in to watch
+  }, [roomId, audio, user?.id]);
   const takeUnmute = useCallback(() => takeLiveMicStart(roomId), [roomId]);
   useBrainVoice(true, roomId, { audio: audio && micWanted, takeUnmute });
   return null;
