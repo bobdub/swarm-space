@@ -90,9 +90,13 @@ function comeOut(window) {
 }
 
 /** Keeps the app and its copy of the site up to date for as long as it is open. */
-function stayUpToDate(connection) {
+function stayUpToDate(connection, { showMenu }) {
   const update = getAppUpdate()
-  update.onChange = () => everyWindow((swarm) => swarm.tell())
+  update.onChange = () => {
+    everyWindow((swarm) => swarm.tell())
+    // The menu bar is built once, and names a version that is ready.
+    showMenu()
+  }
   connection.onSaved = (list) => everyWindow((swarm) => swarm.tellRelease(list))
   void update.look()
   setInterval(() => {
@@ -119,7 +123,8 @@ async function start({ links }) {
   connectLibrary(ses)
   connectLibrary(web)
   const openWindow = (options) => new SwarmWindow(connection, HOME, options)
-  Menu.setApplicationMenu(appMenu({ current: SwarmWindow.current, openWindow: () => openWindow() }))
+  const showMenu = () => Menu.setApplicationMenu(appMenu({ current: SwarmWindow.current, openWindow: () => openWindow() }))
+  showMenu()
 
   if (SMOKE_TEST) return smokeTest(connection)
   await startNearby(app, { isAppUrl })
@@ -136,7 +141,7 @@ async function start({ links }) {
   const { window } = openWindow({ saved: withLink(getLibrary().savedTabs(), pathIn([...process.argv, ...links])) })
   registerLinks(app)
   if (process.argv.includes(JUST_INSTALLED)) comeOut(window)
-  stayUpToDate(connection)
+  stayUpToDate(connection, { showMenu })
 }
 
 app.on('window-all-closed', () => app.quit())

@@ -1,5 +1,6 @@
 'use strict'
 
+const path = require('node:path')
 const { BrowserWindow, Menu, app, clipboard } = require('electron')
 const { keepsSharing, setKeepsSharing } = require('./keepSharing.cjs')
 const { barAtBottom, setBarAtBottom } = require('./barPlace.cjs')
@@ -30,6 +31,13 @@ const listItems = (current) => [
   { label: 'Reopen closed tab', accelerator: 'CmdOrCtrl+Shift+T', click: () => current()?.reopenTab() }
 ]
 
+/** The way to the newest version. Once one is ready this stands out, with a sign and the version. */
+function newestItem(open, update) {
+  const version = getAppUpdate()?.ready
+  const item = { id: 'newest', label: 'Get the newest version', click: () => (getAppUpdate()?.ready ? update() : open('/download')) }
+  return version ? { ...item, label: `${item.label}: ${version}`, icon: path.join(__dirname, 'newVersion.png') } : item
+}
+
 /** Settings, the bar's place, sharing, the legal documents and the version. `open` takes a page of the app, `update` moves to a new version. */
 const moreItems = (open, update) => [
   { label: 'Settings', click: () => open('/settings') },
@@ -40,7 +48,7 @@ const moreItems = (open, update) => [
   { label: 'Security and privacy', click: () => open('/privacy') },
   { label: 'Whitepaper', click: () => open('/whitepaper') },
   { type: 'separator' },
-  { label: 'Get the newest version', click: () => (getAppUpdate()?.ready ? update() : open('/download')) },
+  newestItem(open, update),
   ...(hasOtherCopy() ? [{ label: otherCopyLabel(), click: () => switchCopy(BrowserWindow.getFocusedWindow()) }] : []),
   { label: `Swarm Browser ${app.getVersion()}`, enabled: false }
 ]

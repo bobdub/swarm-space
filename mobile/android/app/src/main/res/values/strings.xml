@@ -41,6 +41,7 @@
     <string name="menu_privacy">Security and privacy</string>
     <string name="menu_whitepaper">Whitepaper</string>
     <string name="menu_newest">Get the newest version</string>
+    <string name="menu_newest_ready">Get the newest version: %1$s</string>
     <string name="menu_version">Swarm Browser %1$s</string>
     <string name="bar_update">Update to Swarm Browser %1$s</string>
     <string name="update_question">Update to Swarm Browser %1$s?</string>

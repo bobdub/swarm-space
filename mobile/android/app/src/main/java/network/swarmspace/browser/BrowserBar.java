@@ -2,7 +2,12 @@ package network.swarmspace.browser;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Typeface;
 import android.net.Uri;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.view.KeyEvent;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -209,11 +214,21 @@ final class BrowserBar {
         menu.findItem(R.id.menu_bookmark).setEnabled(Address.keepable(here) != null).setChecked(library.isBookmarked(here));
         menu.findItem(R.id.menu_reopen).setEnabled(tabs.tabs.canReopen());
         menu.findItem(R.id.menu_bar_at_bottom).setChecked(isAtBottom());
+        String newest = activity.update.version();
+        if (newest != null) menu.findItem(R.id.menu_newest).setTitle(standOut(activity.getString(R.string.menu_newest_ready, newest)));
         menu.findItem(R.id.menu_version).setTitle(activity.getString(R.string.menu_version, AppUpdate.versionOf(activity)));
         menu.findItem(R.id.menu_other_copy).setVisible(new Home(activity).hasOtherCopy())
             .setTitle(Home.OWN.equals(Home.origin()) ? R.string.copy_back : R.string.copy_forward);
         popup.setOnMenuItemClickListener(this::choose);
         popup.show();
+    }
+
+    /** The words in bold and in the colour of the button for a new version. */
+    private CharSequence standOut(String words) {
+        SpannableString shown = new SpannableString(words);
+        shown.setSpan(new StyleSpan(Typeface.BOLD), 0, words.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        shown.setSpan(new ForegroundColorSpan(activity.getColor(R.color.new_version)), 0, words.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        return shown;
     }
 
     private boolean choose(MenuItem item) {

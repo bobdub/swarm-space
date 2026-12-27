@@ -962,6 +962,10 @@ public class AppTest {
         assertEquals("the page can tell that this app updates itself", own, run("return (await (await fetch('/version.json')).json()).app"));
         // There is no such file, as if it had been damaged.
         app.update.offer(new AppUpdate.Newest("99.0.0", "b".repeat(64)));
+        inBar("bar_menu").click();
+        assertNotNull("the menu names it", phone.wait(Until.findObject(By.text("Get the newest version: 99.0.0")), WAIT_MS));
+        picture("update-menu");
+        phone.pressBack();
         inBar("bar_update").click();
         assertNotNull("it asks first", phone.wait(Until.findObject(By.text("Update to Swarm Browser 99.0.0?")), WAIT_MS));
         SystemClock.sleep(1000);
