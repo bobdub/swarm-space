@@ -3,7 +3,7 @@
  *
  * Which of them a body is comes from `evolution/pondHabit.ts`; its bloom's
  * colour, its size and its number of leaves are inherited. Drawn by
- * `CellLifeLayer` with fixed instanced meshes of its own. The water tints what is under it (`submerge`).
+ * `lifeDrawing.ts` with fixed instanced meshes of its own. The water tints what is under it (`submerge`).
  */
 import * as THREE from 'three';
 import { sendInstances } from '@/components/brain/instanceUpload';
@@ -95,7 +95,8 @@ function petalGeometry(): THREE.BufferGeometry {
   return g;
 }
 
-export function makePondPlants() {
+/** `underWater`: seen through the pond's water, as they are in the world. */
+export function makePondPlants(underWater = true) {
   const time = { value: 0 };
   const cylinder = new THREE.CylinderGeometry(1, 1, 1, 7);
   cylinder.translate(0, 0.5, 0);
@@ -124,7 +125,7 @@ export function makePondPlants() {
   };
 
   const make = (geo: THREE.BufferGeometry, mat: THREE.Material, count: number) => {
-    submerge(mat);
+    if (underWater) submerge(mat);
     const m = new THREE.InstancedMesh(geo, mat, count);
     m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(count * 3).fill(1), 3);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

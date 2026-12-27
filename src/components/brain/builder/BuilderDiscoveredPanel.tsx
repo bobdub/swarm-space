@@ -2,6 +2,9 @@
  * BuilderDiscoveredPanel — the Species Wiki: every evolved species this player
  * has met, in the Builder panel's Discovered tab.
  *
+ * Each entry shows a picture of what was met, where, and whether it still lives:
+ * `speciesTracing` finds the species again and `speciesPortraits` draws it.
+ *
  * A species without a name is "Unknown species"; what it resembles is never
  * said. While connected, an unnamed entry first asks other players whether
  * they know a name, and only then offers to give it one (`speciesNameLookup`).
@@ -11,6 +14,7 @@ import { Award, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { portraitOf, requestPortrait } from '@/components/brain/evolution/speciesPortraits';
 import { getWorldClock, worldDateLabel } from '@/lib/time/worldClock';
 import { isOnlinePlay, subscribePlayMode } from '@/lib/world/playMode';
 import { poseTimeFromCreatedAt } from '@/lib/world/placementController';
@@ -18,8 +22,9 @@ import {
   lookupState, nameSpecies, requestSpeciesName, speciesLookupsVersion, subscribeSpeciesLookups,
 } from '@/lib/world/speciesNameLookup';
 import {
-  MAX_SPECIES_NAME, UNKNOWN_SPECIES, getSpeciesName, listDiscoveries, speciesNamesVersion, subscribeSpeciesNames, type Discovery,
+  MAX_SPECIES_NAME, UNKNOWN_SPECIES, getSpeciesName, listDiscoveries, speciesLabel, speciesNamesVersion, subscribeSpeciesNames, type Discovery,
 } from '@/lib/world/speciesNamesStore';
+import { placeOf, useSpeciesTrace, useSpeciesTracing, type SpeciesTrace } from '@/lib/world/speciesTracing';
 
 const ELEMENTS = ['H', 'C', 'N', 'O', 'P', 'S'] as const;
 /** Entries shown at once; only shown entries ask peers for a name. */
@@ -27,6 +32,7 @@ const PAGE = 30;
 
 export function BuilderDiscoveredPanel({ selfId, className = '' }: { selfId?: string; className?: string }) {
   useSyncExternalStore(subscribeSpeciesNames, speciesNamesVersion);
+  useSpeciesTracing();
   const [shown, setShown] = useState(PAGE);
   const all = listDiscoveries();
 
@@ -51,9 +57,35 @@ export function BuilderDiscoveredPanel({ selfId, className = '' }: { selfId?: st
   );
 }
 
+/** Its picture; the colour it had while there is none. */
+function Portrait({ speciesId, swatch, trace }: { speciesId: number; swatch: string; trace: SpeciesTrace | null | undefined }) {
+  const [url, setUrl] = useState(() => portraitOf(speciesId));
+  useEffect(() => (trace && url === undefined ? requestPortrait(speciesId, trace, setUrl) : undefined), [speciesId, trace, url]);
+  const looking = trace === undefined || (trace !== null && url === undefined);
+  if (url) {
+    return <img src={url} alt={`What ${speciesLabel(speciesId)} looks like`} className="aspect-[8/5] w-full rounded-lg object-cover" data-testid="discovered-picture" />;
+  }
+  return (
+    <div className="flex aspect-[8/5] w-full items-center justify-center rounded-lg" style={{ backgroundColor: swatch }} data-testid="discovered-no-picture">
+      <span className="flex items-center gap-1.5 rounded-full bg-background/80 px-2 py-0.5 text-[11px] text-foreground">
+        {looking ? <><Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> Drawing its picture</> : 'No picture, only its colour'}
+      </span>
+    </div>
+  );
+}
+
+/** Where it was met, and where to find it now. */
+function Whereabouts({ trace: { site, livesAt } }: { trace: SpeciesTrace }) {
+  const now = livesAt.some((s) => s.id === site.id) ? 'It still lives there.'
+    : livesAt.length > 0 ? `It now lives ${placeOf(livesAt[0])}.`
+      : 'It has died out since.';
+  return <p className="text-[11px] text-muted-foreground" data-testid="discovered-place">Met {placeOf(site)}. {now}</p>;
+}
+
 function DiscoveredEntry({ entry, selfId }: { entry: Discovery; selfId?: string }) {
   const { speciesId, swatch, rooted, elements, discoveredAt } = entry;
   const named = getSpeciesName(speciesId);
+  const trace = useSpeciesTrace(speciesId);
   const online = useSyncExternalStore(subscribePlayMode, isOnlinePlay);
   // Asked when the entry comes into view and after a reconnect, also with a name: a peer may hold an earlier one.
   useEffect(() => { if (online) requestSpeciesName(speciesId); }, [online, speciesId]);
@@ -64,6 +96,7 @@ function DiscoveredEntry({ entry, selfId }: { entry: Discovery; selfId?: string 
       data-testid={`discovered-${speciesId}`}
       className={`flex flex-col gap-2 rounded-xl border bg-muted/25 p-2.5 ${mine ? 'border-gold/60' : 'border-border/50'}`}
     >
+      <Portrait speciesId={speciesId} swatch={swatch} trace={trace} />
       <div className="flex items-center gap-2.5">
         <span
           aria-hidden="true"
@@ -97,6 +130,7 @@ function DiscoveredEntry({ entry, selfId }: { entry: Discovery; selfId?: string 
       <div className="text-[11px] text-muted-foreground" title={new Date(discoveredAt).toLocaleString()}>
         Discovered {worldDateLabel(clock)}, Year {clock.year}, {clock.time}
       </div>
+      {trace && <Whereabouts trace={trace} />}
       {!named && <Naming speciesId={speciesId} selfId={selfId} />}
     </li>
   );

@@ -19,6 +19,21 @@ A click does nothing else: whatever the held tool did with it before, it still
 does. Entries are kept for the account (`brain-species-found-v1:<user id>`, at most
 1,000; the oldest unnamed one makes room) and go to the member's own devices.
 
+## Pictures
+
+Each entry has a picture of the species, where it was met, and whether it still
+lives there, lives elsewhere now, or has died out. None of it is stored: evolved
+life is a pure function of its place and the shared clock, so
+`speciesTracing.ts` lives every place through again, in slices of 6 ms (about two
+seconds in all, while the tab is open), and meets each species on the day it was
+discovered. This also gives pictures to entries made before there were any.
+`speciesPortraits.ts` draws the lineage it finds with the code that draws it in
+the world (`lifeDrawing.ts`), and the picture is kept until reload.
+
+The picture is of the line whose colour is nearest to the one that was seen; the
+very body that was clicked may have differed a little. A species from before a
+change to the rules of evolution can't be met again and shows only its colour.
+
 ## Names
 
 An unnamed species is "Unknown species" everywhere. What it resembles is never
