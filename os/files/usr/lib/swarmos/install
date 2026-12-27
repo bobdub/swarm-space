@@ -31,7 +31,6 @@ fi
 
 password=
 if [ -z "$mode" ]; then
-  mode=new
   fields=(--field="Type ERASE to go on")
   if [ -e /run/swarmos-part ]; then
     fields+=(--field="Take my account and files from this drive along:CHK")
@@ -47,7 +46,7 @@ if [ -z "$mode" ]; then
 
 If you take your account along, use it on one of the two at a time." -- "" TRUE "") || exec "$0"
     { read -r typed; read -r along; IFS= read -r password; } <<< "$answer"
-    [ "${along:-}" != TRUE ] || mode=account
+    if [ "${along:-}" = TRUE ]; then mode=account; else mode=new; fi
     [ "${typed^^}" != ERASE ] || break
     hint="Please type the word ERASE.
 

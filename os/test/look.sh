@@ -12,8 +12,9 @@ exec bash <<'LOOK'
   say "$(. /etc/os-release; echo "$PRETTY_NAME")"
   if grep -qw swarmos-install /proc/cmdline; then
     disk=$(lsblk -dnro NAME,SIZE | sed -n 's/ 9G$//p')
-    sleep 15
-    check 'the installer lists the disk' sh -c 'xprop -root _NET_CLIENT_LIST | grep -o "0x[0-9a-f]*" | xargs -n1 xprop WM_NAME -id | grep "Install SwarmOS"'
+    installer() { titles | grep -q 'Install SwarmOS'; }
+    for _ in $(seq 120); do installer && break; sleep 2; done
+    check 'the installer lists the disk' installer
     check 'a wrong password erases nothing' sh -c 'echo wrong | pkexec /usr/lib/swarmos/install-disk account $0; [ $? = 2 ] && ! lsblk -nro TYPE /dev/$0 | grep part' "$disk"
     check 'it can be installed on a disk' sh -c 'echo zyx87654 | pkexec /usr/lib/swarmos/install-disk account $0' "$disk"
     : > "$HOME/installed-from-here"
