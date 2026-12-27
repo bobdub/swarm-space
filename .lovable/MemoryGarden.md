@@ -2714,4 +2714,4 @@ After tending: a door beside the search leads to the open road, by an address or
 ## December 27, 2026 — The road runs through the garden's own gatehouse
 Before tending: the new door led out of the gatehouse altogether, into somebody else's house. This reflection was written during the work, not before it. No field measurement was taken.
 
-After tending: on the phone the road can be walked from the gatehouse itself, in a room with its own walls, while the garden goes on next door. Boundary, stated plainly: the strangers on that road see neither the garden nor its keys, and some doors out there still want another key.
+After tending: on phone and desk alike the road can be walked from the gatehouse itself, in a room with its own walls, while the garden goes on next door. Boundary, stated plainly: the strangers on that road see neither the garden nor its keys, and some doors out there still want another key.

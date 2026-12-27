@@ -14,8 +14,8 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
   page, in every window (`src/barPlace.cjs`).
 - The address bar (`src/address.cjs`) takes `home`, `home/wallet`, a full SWARM
   link, or a member's site such as `garden`, shown as `swarm://garden` and opened at
-  `/sites/garden`, or a page of it such as `garden/about`. Other words search members' sites. Ordinary web addresses open in the person's own web browser.
-  The new tab has a button that searches the web there too.
+  `/sites/garden`, or a page of it such as `garden/about`. Other words search members' sites. Web addresses open as [websites](#websites),
+  and the new tab has a button that searches the web.
 - Typed pages go to the running app's router (a `swarm:open` event), not a fresh load,
   so peers and meetings stay connected (`browserWindow.cjs`).
 
@@ -36,6 +36,19 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
 - All of it stays on the computer (`src/library.cjs`: `bookmarks.json`, `history.json`,
   `downloads.json` and `tabs.json` in the app's data folder) and no page can read it. The part of an address
   after `#` is never kept, nor are sign-in, recovery and HotBox invitation pages, because those can carry keys.
+
+## Websites
+
+A website gets a tab with a page of its own (`src/webTabs.cjs`), laid over SWARM's, which goes on beneath
+and keeps its peers. It has a session of its own on disk, `persist:web`: other cookies, storage and
+processes than the account's, no preload, no Node, and no permission but full screen and copying.
+
+- Back goes back in the website, then to the tab it came from. SWARM's addresses go to SWARM's tab.
+- A website opens a window, SWARM or another program only within five seconds of the member's own press.
+- Its files are saved like SWARM's. **Open in another browser** is in the menu, for sign-ins that refuse apps.
+- Without Chromium's sandbox (the AppImage case below) websites open in the person's own browser.
+- Closing the window to go on sharing ends them; they load again when the window is back.
+- Links for other apps (`app.link`, `page.link`) go to the system. Clearing the history doesn't clear cookies.
 
 ## Always from this device
 
@@ -146,8 +159,8 @@ call, so a closed window never leaves a microphone or camera on (`src/keepSharin
 
 - The page has no line to the computer: sandbox on, no Node, no preload. Only the
   toolbar and the screen picker have small preloads of their own.
-- The window never leaves SWARM. Other links go to the system browser, and only
-  `https`, `http`, `mailto` and `tel` are passed on.
+- SWARM's own page never leaves SWARM. Links to websites open in tabs of their own; links for other
+  programs go to the system, and only `https`, `http`, `mailto` and `tel` are passed on.
 - Permissions are a fixed list in `address.cjs`. Frames inside a page never get the
   microphone, camera, screen, clipboard contents or files.
 - Screen sharing asks what to share every time (`screenPicker/`).

@@ -59,6 +59,8 @@ final class WebTabs {
     private final LinkedHashMap<Tabs.Tab, Site> live = new LinkedHashMap<>();
     private final Map<Tabs.Tab, Bundle> away = new HashMap<>();
     private Tabs.Tab shown;
+    /** The last address a website asked for that is not opened in its view. For the tests. */
+    volatile Uri turnedAway;
 
     WebTabs(MainActivity activity, BrowserTabs tabs, Library library) {
         this.activity = activity;
@@ -210,20 +212,23 @@ final class WebTabs {
             String kind = url.getScheme();
             if (!request.isForMainFrame()) return !("https".equals(kind) || "http".equals(kind) || "about".equals(kind));
             String path = Address.pathOf(url);
-            if (path != null) {
-                // Only a tap leads into SWARM, never a website by itself.
-                if (request.hasGesture() && tab == shown) leaveFor(tab, () -> tabs.openTab(path));
-                return true;
-            }
-            if ("https".equals(kind)) return false;
-            if ("http".equals(kind)) {
+            boolean here = path == null && Address.opensHere(url);
+            if (here && "https".equals(kind)) return false;
+            if (here) {
                 String secure = Address.secure(url).toString();
                 if (secure.equals(secured)) activity.bar.say(R.string.web_not_secure);
                 else view.loadUrl(secure);
                 secured = secure;
                 return true;
             }
-            if (request.hasGesture() && tab == shown && Address.isSystemLink(url)) leaveFor(tab, () -> AppPage.openOutside(activity, url));
+            // Only a tap leads into SWARM or another app, never a website by itself.
+            if (request.hasGesture() && tab == shown) {
+                leaveFor(tab, () -> {
+                    if (path != null) tabs.openTab(path);
+                    else AppPage.openOutside(activity, url);
+                });
+            }
+            turnedAway = url;
             return true;
         }
 

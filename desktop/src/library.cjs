@@ -3,7 +3,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { app } = require('electron')
-const { APP_ORIGIN, keepable, pageTitle, showAddress } = require('./address.cjs')
+const { keepable, pageTitle, showPlace } = require('./address.cjs')
 
 const MAX_HISTORY = 500
 const MAX_BOOKMARKS = 500
@@ -119,7 +119,7 @@ class Library {
     if (name === 'downloads') {
       return this.downloads.map(({ id, file: saved, at, state, part }) => ({ key: String(id), title: path.basename(saved), at, state, part }))
     }
-    return this[name].map((row) => ({ key: row.path, title: pageTitle(row.path), address: showAddress(APP_ORIGIN + row.path), at: row.at ?? 0 }))
+    return this[name].map((row) => ({ key: row.path, title: pageTitle(row.path), address: showPlace(row.path), at: row.at ?? 0 }))
   }
 
   savedTabs() {

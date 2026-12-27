@@ -8,7 +8,7 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { gzipSync } = require('node:zlib')
-const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, keepable, pageTitle, isSystemLink, isAllowed } = require('../src/address.cjs')
+const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, isWeb, opensHere, keepable, pageTitle, isSystemLink, isAllowed } = require('../src/address.cjs')
 const { copies, newestCopy, fileFor, find, saveNewest, readList } = require('../src/offlineCopy.cjs')
 const { HOSTED, OWN, settle } = require('../src/origin.cjs')
 const { Updates } = require('../src/updates.cjs')
@@ -101,13 +101,21 @@ test('an address gives a page its name, and says whether it may be kept', () => 
   }
   for (const [page, name] of Object.entries(names)) assert.equal(pageTitle(page), name, page)
   assert.equal(keepable('/posts/1?a=b#key'), '/posts/1?a=b')
-  for (const page of ['/new-tab', '/hotbox/peer-1#secret', '/recover?id=1', '/auth', '@evil.example/']) assert.equal(keepable(page), null, page)
+  assert.equal(keepable('https://example.com/a?b#c'), 'https://example.com/a?b')
+  assert.equal(pageTitle('https://www.example.com/a'), 'example.com')
+  for (const page of ['about:blank', 'https://me@example.com/', 'https://swarm.localhost/wallet', 'file:///x']) assert.equal(isWeb(page), false, page)
+  for (const page of ['about:blank', 'https://me@example.com/', '/new-tab', '/hotbox/peer-1#secret', '/recover?id=1', '/auth', '@evil.example/']) assert.equal(keepable(page), null, page)
 })
 
 test('only ordinary links are handed to the system', () => {
   assert.equal(isSystemLink('https://example.com'), true)
   assert.equal(isSystemLink('mailto:a@example.com'), true)
   for (const url of ['file:///etc/passwd', 'ms-msdt:/id', 'javascript:alert(1)', 'smb://x/y']) assert.equal(isSystemLink(url), false, url)
+})
+
+test('websites open here, and links for other apps there', () => {
+  assert.equal(opensHere('https://duckduckgo.com/'), true)
+  for (const url of ['https://metamask.app.link/x', 'mailto:a@example.com', 'intent://x', 'file:///x']) assert.equal(opensHere(url), false, url)
 })
 
 test('embedded pages never get the microphone, camera or screen', () => {

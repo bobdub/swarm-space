@@ -456,10 +456,12 @@ public class AppTest {
         js("window.mark = 'same page'; 0");
         enter("example.com/a");
         waitFor("the website has a tab", () -> app.tabs.web.view() != null);
-        siteSays("https://example.com/a", "<p><a href='https://example.org/b' target='_blank'>Another window</a></p><p><a href='https://swarm-space.lovable.app/download'>To SWARM</a></p>");
+        siteSays("https://example.com/a", "<p><a href='https://example.org/b' target='_blank'>Another window</a></p><p><a href='https://swarm-space.lovable.app/download'>To SWARM</a></p><p><a href='https://metamask.app.link/x'>Wallet app</a></p>");
 
         inSite("location.href = 'https://swarm-space.lovable.app/terms'; 0");
-        SystemClock.sleep(3000);
+        waitFor("that is turned away", () -> Uri.parse("https://swarm-space.lovable.app/terms").equals(app.tabs.web.turnedAway));
+        // What it would have done comes after what is going on now.
+        onMain(() -> null);
         assertEquals("a website can't lead into SWARM by itself", "/", js("location.pathname"));
         assertEquals(2, app.tabs.tabs.all().size());
 
@@ -467,6 +469,16 @@ public class AppTest {
         waitFor("it has a tab of its own", () -> app.tabs.tabs.all().size() == 3 && "https://example.org/b".equals(app.tabs.tabs.active.path()));
         phone.pressBack();
         waitFor("Back closes it", () -> app.tabs.tabs.all().size() == 2 && "https://example.com/a".equals(app.tabs.tabs.active.path()));
+
+        List<Intent> asked = new CopyOnWriteArrayList<>();
+        Instrumentation.ActivityMonitor others = answerFor(Intent.ACTION_VIEW, null, asked);
+        try {
+            press("Wallet app");
+            waitFor("the other app is asked", () -> !asked.isEmpty());
+        } finally {
+            test.removeMonitor(others);
+        }
+        assertEquals(Uri.parse("https://metamask.app.link/x"), asked.get(0).getData());
 
         press("To SWARM");
         until("location.pathname === '/download'");

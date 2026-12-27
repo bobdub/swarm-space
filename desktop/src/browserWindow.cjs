@@ -3,8 +3,9 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { app, BrowserWindow, WebContentsView, dialog, shell } = require('electron')
-const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showAddress, keepable, pageTitle } = require('./address.cjs')
+const { APP_ORIGIN, NEW_TAB, isAppUrl, toAppUrl, readAddress, showPlace, isSystemLink, opensHere, keepable, pageTitle } = require('./address.cjs')
 const { Tabs, PageHistory } = require('./tabs.cjs')
+const { WebTabs, showsWeb } = require('./webTabs.cjs')
 const { getLibrary } = require('./library.cjs')
 const { showContextMenu, showMainMenu } = require('./menus.cjs')
 const { staysOpen, stayedOpen } = require('./keepSharing.cjs')
@@ -45,7 +46,7 @@ const pathOf = (url) => toAppUrl(url)?.slice(APP_ORIGIN.length) ?? null
  * One window: our toolbar at the top or the bottom, and the page in a view of its own over the rest.
  * The toolbar is the only part with a line to this process; the page has none.
  *
- * Tabs share one running page (see tabs.cjs), because only one can hold the peers.
+ * Tabs share one running page (see tabs.cjs), because only one can hold the peers. Websites have their own (webTabs.cjs).
  */
 class SwarmWindow {
   /** `saved` is what `getLibrary().savedTabs()` gave, to go on with instead of `url`. */
@@ -81,15 +82,19 @@ class SwarmWindow {
     this.tabs = new Tabs()
     for (const each of saved?.paths ?? [pathOf(url) ?? '/']) this.tabs.active = this.tabs.add(each) ?? this.tabs.active
     this.tabs.active = this.tabs.all[saved?.active ?? 0]
+    if (!showsWeb()) this.tabs.withoutWeb()
+    /** The tab whose place SWARM's page is at. It is not the active one while a website is, and may be closed already. */
+    this.onPage = this.tabs.active.isWeb ? this.tabs.all.find((tab) => !tab.isWeb) ?? Tabs.lone('/') : this.tabs.active
 
     // webviewTag: the app shows members' sites in one, on siteSandbox.cjs's terms.
     this.view = new WebContentsView({ webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: true } })
     this.view.setBackgroundColor(BACKGROUND)
     this.page = this.view.webContents
     this.history = new PageHistory()
-    this.history.expected = this.tabs.active.entry
+    this.history.expected = this.onPage.entry
     this.window.contentView.addChildView(this.view)
     byPage.set(this.page, this)
+    this.web = new WebTabs(this)
 
     this.connectToolbar()
     this.connectPage()
@@ -99,10 +104,14 @@ class SwarmWindow {
 
     this.window.loadFile(path.join(__dirname, 'toolbar/toolbar.html')).catch(() => {})
     connection.watch(this.page)
-      .then(() => this.load(this.tabs.active.path))
+      .then(() => this.load(this.onPage.path))
       .catch((error) => { if (!this.page.isDestroyed()) console.error('The page did not open:', error.message) })
-    this.page.focus()
+    if (this.tabs.active.isWeb) this.web.show(this.tabs.active)
+    this.here.focus()
   }
+
+  /** The page on screen: a website's, or SWARM's. */
+  get here() { return this.web.page ?? this.page }
 
   load(appPath) {
     return this.page.loadURL(`${APP_ORIGIN}${appPath}`).catch(() => {})
@@ -114,14 +123,20 @@ class SwarmWindow {
   showTab(tab) {
     if (!tab) return
     this.tabs.active = tab
-    this.bring()
-    this.page.focus()
+    if (tab.isWeb) {
+      this.web.show(tab)
+    } else {
+      this.web.hide()
+      this.onPage = tab
+      this.bring()
+    }
+    this.here.focus()
     this.changed()
   }
 
-  /** Brings the active tab's place on screen. */
+  /** Brings the place of SWARM's tab on screen. */
   bring() {
-    const { page, history, tabs: { active: tab } } = this
+    const { page, history, onPage: tab } = this
     clearTimeout(this.bringTimer)
     if (history.expected === tab.entry) return
     if (history.expected && !page.isLoadingMainFrame()) {
@@ -131,23 +146,46 @@ class SwarmWindow {
     }
     if (!history.expected && history.entry === tab.entry) return
     const step = history.expected ? null : history.stepTo(tab.entry)
-    if (step === null) return this.open(tab.path, tab.entry)
+    if (step === null) return this.route(tab.path, tab.entry)
     history.expected = tab.entry
     page.navigationHistory.goToIndex(step)
   }
 
   /** Back or Forward in this tab. */
   step(by) {
+    const { active } = this.tabs
+    if (active.isWeb) {
+      const { navigationHistory } = this.here
+      if (navigationHistory.canGoToOffset(by)) navigationHistory.goToOffset(by)
+      // Back from a website's first page is where the member came from.
+      else if (by < 0 && this.tabs.all.includes(active.from)) this.closeTab(active)
+      return
+    }
     if (this.tabs.active.step(by)) this.bring()
     this.changed()
   }
 
   /** `behind` leaves the tab in use on screen. */
-  openTab(appPath, { behind = false } = {}) {
-    const tab = this.tabs.add(appPath)
+  openTab(place, { behind = false, from = null } = {}) {
+    const tab = this.tabs.add(place)
     if (!tab) return this.say('Too many tabs are open')
+    tab.from = from
     if (behind) this.changed()
     else this.showTab(tab)
+  }
+
+  /** Opens a website: in the tab in use when that is one already, or in one after it. */
+  openWeb(url, { behind = false } = {}) {
+    if (!showsWeb() || !opensHere(url)) return this.openOutside(url)
+    const { active } = this.tabs
+    if (active.isWeb && !behind) this.here.loadURL(url).catch(() => {})
+    else this.openTab(url, { behind, from: active })
+  }
+
+  openOutside(url) {
+    if (!isSystemLink(url)) return
+    shell.openExternal(url).catch(() => {})
+    this.say('Opened in your web browser')
   }
 
   /** The slim page with a search, the newest pages and a way to begin one. */
@@ -163,6 +201,7 @@ class SwarmWindow {
     this.tabs.remove(tab)
     if (tab === this.tabs.active) this.showTab(next)
     else this.changed()
+    this.web.drop(tab)
   }
 
   reopenTab() {
@@ -180,9 +219,13 @@ class SwarmWindow {
     if (appPath === null) return
     const { navigationHistory } = this.page
     const move = { path: appPath, index: navigationHistory.getActiveIndex(), length: navigationHistory.length(), loaded }
-    if (Tabs.pageMoved(this.tabs.active, this.history, move)) this.bring()
-    if (!this.hiding) getLibrary().visited(appPath)
+    if (Tabs.pageMoved(this.onPage, this.history, move)) this.bring()
+    this.visited(appPath)
     this.changed()
+  }
+
+  visited(place) {
+    if (!this.hiding) getLibrary().visited(place)
   }
 
   // Bookmarks, history and downloads
@@ -206,7 +249,8 @@ class SwarmWindow {
       if (file && fs.existsSync(file)) shell.showItemInFolder(file)
       else this.say('That file is no longer there')
     } else if (this.panel && library[this.panel].some((row) => row.path === key)) {
-      if (behind) this.openTab(key, { behind })
+      if (behind && key.startsWith('/')) this.openTab(key, { behind })
+      else if (behind) this.openWeb(key, { behind })
       else this.open(key)
     }
   }
@@ -222,6 +266,7 @@ class SwarmWindow {
    */
   goOutOfSight() {
     this.hiding = true
+    this.web.end()
     void this.load('/sites')
   }
 
@@ -235,6 +280,7 @@ class SwarmWindow {
   comeBack() {
     this.hiding = false
     if (this.window.isDestroyed()) return
+    if (this.tabs.active.isWeb) this.web.show(this.tabs.active)
     if (this.window.isMinimized()) this.window.restore()
     this.window.show()
     this.window.focus()
@@ -245,13 +291,15 @@ class SwarmWindow {
     const { width, height } = this.window.getContentBounds()
     const bar = this.fullscreen ? 0 : TOOLBAR_HEIGHT
     const panel = !this.panel || this.fullscreen ? 0 : width < PANEL_BESIDE ? width : PANEL_WIDTH
-    this.view.setBounds({ x: 0, y: barAtBottom() ? 0 : bar, width: width - panel, height: Math.max(0, height - bar) })
+    const bounds = { x: 0, y: barAtBottom() ? 0 : bar, width: width - panel, height: Math.max(0, height - bar) }
+    this.view.setBounds(bounds)
+    this.web.layout(bounds)
   }
 
   leaveFullscreen() {
     this.fullscreen = false
     this.window.setFullScreen(false)
-    this.page.executeJavaScript('document.exitFullscreen().catch(() => {})').catch(() => {})
+    this.here.executeJavaScript('document.exitFullscreen().catch(() => {})').catch(() => {})
   }
 
   connectToolbar() {
@@ -260,11 +308,11 @@ class SwarmWindow {
       back: () => this.step(-1),
       forward: () => this.step(1),
       reload: () => this.reload(),
-      stop: () => this.page.stop(),
+      stop: () => this.here.stop(),
       home: () => this.open('/'),
       newtab: () => this.newTab(),
       menu: () => showMainMenu(this),
-      page: () => this.page.focus(),
+      page: () => this.here.focus(),
       tab: (id) => this.showTab(this.tabs.find(id)),
       closetab: (id) => this.closeTab(this.tabs.find(id)),
       star: () => this.toggleBookmark(),
@@ -286,15 +334,19 @@ class SwarmWindow {
     if (this.window.isDestroyed() || this.page.isDestroyed()) return
     const library = getLibrary()
     const { all, active } = this.tabs
+    const { page: site } = this.web
+    const at = site?.getURL()
+    this.window.setTitle(`${(site ?? this.page).getTitle() || pageTitle(active.path)} - Swarm Browser`)
     this.window.webContents.send('toolbar:state', {
-      address: showAddress(`${APP_ORIGIN}${active.path}`),
-      canGoBack: active.canGoBack,
-      canGoForward: active.canGoForward,
-      loading: this.page.isLoadingMainFrame(),
+      // Until a website is there, where it was asked to go.
+      address: showPlace(at || active.path),
+      canGoBack: site ? site.navigationHistory.canGoBack() || all.includes(active.from) : active.canGoBack,
+      canGoForward: site ? site.navigationHistory.canGoForward() : active.canGoForward,
+      loading: this.here.isLoadingMainFrame(),
       atBottom: barAtBottom(),
       note: this.note,
       update: getAppUpdate()?.ready ?? null,
-      tabs: all.map((tab) => ({ id: tab.id, title: pageTitle(tab.path), active: tab === active })),
+      tabs: all.map((tab) => ({ id: tab.id, title: this.web.pageOf(tab)?.getTitle() || pageTitle(tab.path), active: tab === active })),
       canStar: keepable(active.path) !== null,
       starred: library.isBookmarked(active.path),
       panel: this.panel && { name: this.panel, rows: library.rows(this.panel) }
@@ -333,12 +385,19 @@ class SwarmWindow {
   go(typed) {
     const target = readAddress(typed)
     if (!target) return this.say('That is not an address')
-    if (target.external) {
-      shell.openExternal(target.external).catch(() => {})
-      return this.say('Opened in your web browser')
+    if (target.external) this.openWeb(target.external)
+    else this.open(target.path)
+    this.here.focus()
+  }
+
+  /** Opens a page of SWARM or a website in this tab, or in one of its own kind when this is the other. */
+  open(place) {
+    if (!place.startsWith('/')) return this.openWeb(place)
+    if (this.tabs.active.isWeb) {
+      if (!this.tabs.all.includes(this.onPage)) return this.openTab(place)
+      this.showTab(this.onPage)
     }
-    this.open(target.path)
-    this.page.focus()
+    this.route(place)
   }
 
   /**
@@ -347,7 +406,7 @@ class SwarmWindow {
    * meeting (see src/components/routing/SwarmLinkInterceptor.tsx). `entry` is the
    * tab's own place when it goes back to one, or null for somewhere new.
    */
-  open(appPath, entry = null) {
+  route(appPath, entry = null) {
     const { page } = this
     this.history.expected = entry
     const load = () => this.load(appPath)
@@ -359,12 +418,20 @@ class SwarmWindow {
   }
 
   reload() {
-    this.page.reload()
+    this.here.reload()
   }
 
   focusAddress() {
     this.window.webContents.focus()
     this.window.webContents.send('toolbar:focus')
+  }
+
+  /** What every page needs of the window, SWARM's or a website's. */
+  connectScreen(page) {
+    const { window } = this
+    page.on('context-menu', (_event, params) => showContextMenu(this, page, params))
+    page.on('enter-html-full-screen', () => { this.fullscreen = true; window.setFullScreen(true); this.layout() })
+    page.on('leave-html-full-screen', () => { this.fullscreen = false; window.setFullScreen(false); this.layout() })
   }
 
   connectPage() {
@@ -377,12 +444,8 @@ class SwarmWindow {
       if (isAppUrl(page.getURL())) followWipe(page).catch((error) => console.error('The other copy was not looked at:', error.message))
     })
     page.on('did-fail-load', (_event, code, _text, _url, isMainFrame) => { if (isMainFrame && code !== -3) this.hide() })
-    page.on('page-title-updated', (_event, title) => {
-      if (!window.isDestroyed()) window.setTitle(`${title} - Swarm Browser`)
-    })
-    page.on('context-menu', (_event, params) => showContextMenu(this, page, params))
-    page.on('enter-html-full-screen', () => { this.fullscreen = true; window.setFullScreen(true); this.layout() })
-    page.on('leave-html-full-screen', () => { this.fullscreen = false; window.setFullScreen(false); this.layout() })
+    page.on('page-title-updated', () => this.tell())
+    this.connectScreen(page)
 
     // Without this a page that asks "Leave site?" could never be closed.
     page.on('will-prevent-unload', (event) => {
@@ -408,7 +471,7 @@ class SwarmWindow {
       if (reason === 'clean-exit' || window.isDestroyed()) return
       if (!window.isVisible()) {
         // Nobody is there to ask, and pinned sites should stay available.
-        if (staysOpen()) setTimeout(() => { if (!page.isDestroyed()) this.reload() }, REVIVE_MS)
+        if (staysOpen()) setTimeout(() => { if (!page.isDestroyed()) page.reload() }, REVIVE_MS)
         return
       }
       const { response } = await dialog.showMessageBox(window, {
@@ -419,7 +482,7 @@ class SwarmWindow {
         cancelId: 1
       })
       if (window.isDestroyed()) return
-      if (response === 0) this.reload()
+      if (response === 0) page.reload()
       else window.destroy()
     })
   }
@@ -450,6 +513,7 @@ class SwarmWindow {
       clearTimeout(this.bringTimer)
       // A view's page outlives a window that was destroyed outright.
       if (!this.page.isDestroyed()) this.page.close()
+      this.web.end()
     })
   }
 }
@@ -465,7 +529,10 @@ whenBarMoves(() => everyWindow((swarm) => { swarm.layout(); swarm.tell() }))
 function connectLibrary(ses) {
   const library = getLibrary()
   library.onChange = () => everyWindow((swarm) => swarm.tell())
-  ses.on('will-download', (_event, item) => library.download(item))
+  ses.on('will-download', (_event, item, contents) => {
+    library.download(item)
+    item.once('done', () => everyWindow((swarm) => swarm.web.downloaded(contents)))
+  })
 }
 
 /** Shows the window in use, or the one that went on out of sight. */
