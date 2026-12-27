@@ -688,10 +688,10 @@ export class WebRTCManager {
     if (history?.includes(offerId) && history.at(-1) !== offerId) return true;
     const pc = this.connections.get(peerId);
     if (!pc || pc.connectionState === 'closed' || this.takenOffers.get(pc) !== offerId) return false;
-    // We have offered something since: the usual glare rules decide.
-    if (pc.signalingState === 'have-local-offer') return false;
-    const answer = pc.localDescription;
-    if (!this.applyingRemoteOffer.has(peerId) && pc.signalingState === 'stable' && answer?.type === 'answer') {
+    // The answer in force, even while a newer offer of our own is open: the
+    // repeat must not roll that one back, and the peer drops an answer it has.
+    const answer = pc.currentLocalDescription;
+    if (!this.applyingRemoteOffer.has(peerId) && answer?.type === 'answer') {
       this.sendAnswer(peerId, roomId, answer, offerId);
     }
     return true;

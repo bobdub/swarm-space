@@ -44,6 +44,7 @@ class FakePC {
   iceConnectionState = 'new';
   remoteDescription: RTCSessionDescriptionInit | null = null;
   localDescription: RTCSessionDescriptionInit | null = null;
+  currentLocalDescription: RTCSessionDescriptionInit | null = null;
   onicecandidate: unknown = null;
   ontrack: unknown = null;
   onconnectionstatechange: (() => void) | null = null;
@@ -73,11 +74,13 @@ class FakePC {
   async setLocalDescription(d: RTCSessionDescriptionInit) {
     if (d.type === 'rollback') { this.signalingState = 'stable'; this.settle(); return; }
     this.localDescription = d;
+    if (d.type === 'answer') this.currentLocalDescription = d;
     this.signalingState = d.type === 'offer' ? 'have-local-offer' : 'stable';
     this.settle();
   }
   async setRemoteDescription(d: RTCSessionDescriptionInit) {
     this.remoteDescription = d;
+    if (d.type === 'answer') this.currentLocalDescription = this.localDescription;
     this.signalingState = d.type === 'offer' ? 'have-remote-offer' : 'stable';
     this.settle();
   }
@@ -199,6 +202,24 @@ describe('call setup between two members who only share A', () => {
     expect(pcsOf(B.m).get('C')).toBe(pc);
     expect(pc.remoteDescription).toBe(settled);
     expect(sent.filter((p) => p.msgType === 'answer')).toEqual([]);
+  });
+
+  it('answers a repeat without rolling back a newer offer of its own', async () => {
+    const { B } = await triangle();
+    // B < C, so B is the polite side, which would give way in a glare.
+    const offer = () => B.m.handleSignal({
+      type: 'offer', from: 'C', data: { type: 'offer', sdp: 'first\na=fingerprint:sha-256 ONE\n', offerId: 'first' },
+    } as never);
+    await offer();
+    const pc = pcsOf(B.m).get('C')!;
+    const given = pc.localDescription!;
+    await B.m.createOffer('C');
+    const ours = pc.localDescription;
+    sent.length = 0;
+    await offer();
+    expect(pc.signalingState).toBe('have-local-offer');
+    expect(pc.localDescription).toBe(ours);
+    expect(sent.filter((p) => p.from === 'B' && p.to === 'C').map((p) => p.data)).toEqual([{ ...given, answerTo: 'first' }]);
   });
 
   it('still answers a version that does not name its offers', async () => {
