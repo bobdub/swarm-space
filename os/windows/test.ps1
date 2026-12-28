@@ -1,5 +1,6 @@
-# Opens SwarmOS.exe on this Windows as a person would, looks at its desktop, and leaves it again. Then it ends each of its two
-# programs the hard way: Windows must be back on the screen every time, with nothing of SwarmOS still running.
+# Opens SwarmOS.exe on this Windows as a person would, looks at its desktop, uses its menu (the tools, the installed programs,
+# Sleep, Restart and Shut down), and leaves it again. Then it ends each of its two programs the hard way: Windows must be back
+# on the screen every time, with nothing of SwarmOS still running.
 # Swarm Browser has to be installed. For a machine to throw away, such as GitHub's.
 #
 #   ./os/windows/test.ps1 -App os/dist/windows/SwarmOS.exe [-Pictures <folder>] [-Show]
@@ -269,7 +270,38 @@ function Colors {
 if ($Inside) {
   $log = Join-Path $Pictures "$Inside.log"
   function Say([string]$words) { Add-Content -Path $log -Value $words }
+  # Opens the menu of the bar and returns its window.
+  function Open-Menu($bar) {
+    $high = $bar.Bottom - $bar.Top
+    [Win]::Click($bar.Left + [int]($high * 50 / 36), $bar.Top + [int]($high / 2))
+    $script:menu = $null
+    Wait-For 'the menu of the bar' 20 {
+      $script:menu = [Win]::Windows() | Where-Object {
+        $_.Process -eq $bar.Process -and $_.Title -eq '' -and $_.Class -notmatch 'tooltips' -and $_.Bottom -le $bar.Top + 2 -and $_.Right - $_.Left -lt $screen[0] / 2
+      } | Select-Object -First 1
+      $null -ne $script:menu
+    }
+    Start-Sleep -Milliseconds 400
+    $script:menu
+  }
+  # Goes through an open menu with the keys, as a person without a mouse would. 0x26 up, 0x28 down, 0x27 right, 0x0D Enter.
+  function Keys([byte[]]$keys) {
+    foreach ($key in $keys) { [Win]::Press($key); Start-Sleep -Milliseconds 250 }
+  }
+  # By the words in its title, or by its kind of window where the title is not ours to choose.
+  function Tool-Window([string]$title) { [Win]::Windows() | Where-Object { $_.Title -match $title -or $_.Class -eq $title } | Select-Object -First 1 }
   try {
+    if ($Inside -eq 'away') {
+      # The very first start on this computer shows the welcome, over the browser. It can be skipped.
+      Wait-For 'the welcome' 120 { $null -ne (Tool-Window '^Welcome to SWARM') }
+      Start-Sleep 1
+      Picture 'welcome'
+      [Win]::Close((Tool-Window '^Welcome to SWARM').Handle)
+      Wait-For 'the welcome to close' 20 { $null -eq (Tool-Window '^Welcome to SWARM') }
+      Say 'the welcome was shown and skipped'
+    } elseif (Tool-Window '^Welcome to SWARM') {
+      throw 'the welcome came a second time'
+    }
     # A title proves little: the page has to be on screen.
     $page = $null
     $colors = 0
@@ -307,27 +339,66 @@ if ($Inside) {
     [Win]::Windows() | ForEach-Object { Say "  window '$($_.Title)' $($_.Class) $($_.Left),$($_.Top) $($_.Right),$($_.Bottom) zoomed: $($_.Zoomed)" }
     if ($wrong) { throw $wrong }
 
-    if ($Inside -like 'away*') {
+    if ($Inside -eq 'away') {
       [Win]::Press(0x11, 0x12, 0x08) # Ctrl+Alt+Backspace
     }
-    if ($Inside -eq 'leave') {
-      # Settings is the second picture on the bar, and Leave the last line of its menu.
-      $high = $bar.Bottom - $bar.Top
-      [Win]::Click($bar.Left + [int]($high * 55 / 36), $bar.Top + [int]($high / 2))
-      $menu = $null
-      Wait-For 'the menu of the bar' 20 {
-        $script:menu = [Win]::Windows() | Where-Object {
-          $_.Process -eq $bar.Process -and $_.Title -eq '' -and $_.Class -notmatch 'tooltips' -and $_.Bottom -le $bar.Top + 2 -and $_.Right - $_.Left -lt $screen[0] / 2
-        } | Select-Object -First 1
-        $null -ne $script:menu
-      }
+    if ($Inside -eq 'tools') {
+      # The menu is the first thing on the bar. Tools is its second line, and Applications its third.
+      $menu = Open-Menu $bar
       Picture 'menu'
       Say "the menu is at $($menu.Left),$($menu.Top) $($menu.Right),$($menu.Bottom)"
+      $tools = @(
+        @('Files', ' - Files$', @(0x28, 0x28, 0x27, 0x0D)),
+        @('Calculator', '^Calculator$', @(0x28, 0x28, 0x27, 0x28, 0x0D)),
+        @('Terminal', 'ConsoleWindowClass', @(0x28, 0x28, 0x27, 0x28, 0x28, 0x0D)),
+        @('Text editor', ' - Text editor$', @(0x28, 0x28, 0x27, 0x28, 0x28, 0x28, 0x0D))
+      )
+      foreach ($tool in $tools) {
+        if (-not $menu) { $menu = Open-Menu $bar }
+        Keys $tool[2]
+        $menu = $null
+        Wait-For "the window of $($tool[0])" 30 { $null -ne (Tool-Window $tool[1]) }
+        Start-Sleep 1
+        Picture ($tool[0].ToLower() -replace ' ', '-')
+        $window = Tool-Window $tool[1]
+        Say "$($tool[0]) opened: '$($window.Title)' $($window.Left),$($window.Top) $($window.Right),$($window.Bottom)"
+        # The calculator stays, so that Restart has something to close.
+        if ($tool[0] -ne 'Calculator') {
+          [Win]::Close($window.Handle)
+          Wait-For "$($tool[0]) to close" 20 { $null -eq (Tool-Window $tool[1]) }
+        }
+      }
+      # The programs of this computer. The list is made when it is first opened.
+      $menu = Open-Menu $bar
+      Keys @(0x28, 0x28, 0x28, 0x27)
+      $lists = @()
+      Wait-For 'the list of programs' 60 {
+        $script:lists = @([Win]::Windows() | Where-Object { $_.Process -eq $bar.Process -and $_.Title -eq '' -and $_.Class -notmatch 'tooltips' -and $_.Right - $_.Left -lt $screen[0] / 2 })
+        $script:lists.Count -ge 2
+      }
+      Picture 'applications'
+      Say "the menu and the list of programs: $($lists.Count) windows"
+      Keys @(0x1B, 0x1B, 0x1B)
+    }
+    if ($Inside -eq 'sleep') {
+      # The second line from the bottom of the menu.
+      [void](Open-Menu $bar)
+      Keys @(0x26, 0x26, 0x0D)
+    }
+    if ($Inside -eq 'restart') {
+      [void](Open-Menu $bar)
+      Keys @(0x26, 0x26, 0x26, 0x0D)
+    }
+    if ($Inside -eq 'leave') {
+      # Shut down is the last line of the menu.
+      $menu = Open-Menu $bar
       [Win]::Click($menu.Left + 40, $menu.Bottom - 14)
     }
     Say 'passed'
   } catch {
     Say "FAIL $_"
+    [Win]::Windows() | ForEach-Object { Say "  then: window '$($_.Title)' $($_.Class) $($_.Left),$($_.Top) $($_.Right),$($_.Bottom)" }
+    try { Picture 'failed-inside' } catch { }
     exit 1
   }
   exit 0
@@ -341,7 +412,9 @@ $shell = (Get-Process -Id $PID).Path
 
 function On-Screen { [Win]::InputDesktop() }
 function Browsers { @(Get-Process 'Swarm Browser' -ErrorAction SilentlyContinue) }
-function Parts { @(Get-CimInstance Win32_Process -Filter "Name = 'SwarmOS.exe'") }
+# The two programs that SwarmOS is. Its tools are the same file, started with --tool.
+function Parts { @(Get-CimInstance Win32_Process -Filter "Name = 'SwarmOS.exe'" | Where-Object CommandLine -notmatch '--tool') }
+function Tools { @(Get-CimInstance Win32_Process -Filter "Name = 'SwarmOS.exe'" | Where-Object CommandLine -match '--tool') }
 # What SwarmOS asks or says in Windows.
 function Box { [Win]::Windows() | Where-Object { $_.Class -eq '#32770' -and $_.Title -eq 'SwarmOS' } | Select-Object -First 1 }
 
@@ -407,6 +480,7 @@ function Back-In-Windows([string]$after) {
   Wait-For "Windows to be back on the screen after $after" 30 { (On-Screen) -eq 'Default' }
   Wait-For "Swarm Browser to end after $after" 30 { (Browsers).Count -eq 0 }
   Wait-For "SwarmOS to end after $after" 100 { (Parts).Count -eq 0 }
+  Wait-For "the tools of SwarmOS to end after $after" 30 { (Tools).Count -eq 0 }
   if ([Win]::FreeScreen() -ne $free) { throw "After $after, windows may fill $([Win]::FreeScreen()) of the screen. Before, it was $free." }
   Write-Host "$after`: Windows is back, and nothing of SwarmOS still runs"
 }
@@ -438,12 +512,32 @@ try {
   Write-Host "The button of SwarmOS is at $button"
   [Win]::Click($button[0], $button[1])
   Wait-For 'SwarmOS to be back on the screen by its button' 20 { (On-Screen) -eq 'SwarmOS' }
-  Away 'away-again'
+  # Sleep in the menu does the same as the keys. Starting SwarmOS again wakes it.
+  Away 'sleep'
   $again = Start-Process -FilePath $App -PassThru
   Wait-For 'SwarmOS to be back on the screen by starting it again' 20 { (On-Screen) -eq 'SwarmOS' }
   $again.WaitForExit()
+  if (-not (Select-String -Path (Join-Path $Pictures 'away.log') -Pattern 'the welcome was shown' -Quiet)) { throw 'The first start showed no welcome' }
+
+  Write-Host '== the tools and the programs of the menu'
+  Look-Inside 'tools'
+  if ((Tools).Count -ne 1) { throw "After the tools were closed but the calculator, $((Tools).Count) of them run" }
+
+  Write-Host '== restarted from the menu'
+  $before = (Parts | Where-Object CommandLine -match '--desktop').ProcessId
+  Look-Inside 'restart'
+  Wait-For 'SwarmOS to open anew' 120 {
+    $now = (Parts | Where-Object CommandLine -match '--desktop').ProcessId
+    $now -and $now -ne $before -and (On-Screen) -eq 'SwarmOS'
+  }
+  $guard.Refresh()
+  if ($guard.HasExited) { throw 'Restart ended SwarmOS' }
+  if ((Tools).Count -ne 0) { throw 'A tool is still open after Restart' }
+  Look-Inside 'restarted'
+
+  Write-Host '== shut down from the menu'
   Look-Inside 'leave'
-  Back-In-Windows 'leaving'
+  Back-In-Windows 'shutting down'
   $guard.WaitForExit()
   if ($guard.ExitCode -ne 0) { throw "SwarmOS ended with $($guard.ExitCode)" }
 
@@ -471,7 +565,7 @@ try {
 } finally {
   if ($failed) {
     Write-Host "On the screen: $(On-Screen)"
-    Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'SwarmOS|Swarm Browser' } | ForEach-Object { Write-Host "  $($_.ProcessId) $($_.CommandLine)" }
+    Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'SwarmOS|Swarm Browser|conhost|^cmd|OpenConsole|WindowsTerminal' -and $_.CommandLine -notmatch '--type=' } | ForEach-Object { Write-Host "  $($_.ProcessId) $($_.CommandLine)" }
     $notes = Join-Path $env:TEMP 'SwarmOS.log'
     if (Test-Path $notes) { Get-Content $notes | ForEach-Object { Write-Host "  note: $_" } }
     Get-ChildItem $Pictures -Filter *.log | ForEach-Object { Get-Content $_ | ForEach-Object { Write-Host "  $_" } }

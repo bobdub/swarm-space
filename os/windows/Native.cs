@@ -196,11 +196,12 @@ static class Native
     /// Starts a program, on a desktop of its own if one is named. What it starts itself is there too. In a job, it and
     /// all it starts end with the job.
     /// </summary>
-    public static Process Start(string file, string arguments, string? desktop = null, Job? job = null)
+    public static Process Start(string file, string arguments, string? desktop = null, Job? job = null, string? folder = null)
     {
         var start = new STARTUPINFO { cb = Marshal.SizeOf(typeof(STARTUPINFO)), lpDesktop = desktop };
+        // In the folder that was named, such as the one a shortcut starts its program in, or else in the program's own.
         if (!CreateProcess(file, new StringBuilder($"\"{file}\" {arguments}"), IntPtr.Zero, IntPtr.Zero, false, CREATE_SUSPENDED, IntPtr.Zero,
-            Path.GetDirectoryName(file), ref start, out var made)) throw new Win32Exception();
+            !string.IsNullOrEmpty(folder) && Directory.Exists(folder) ? folder : Path.GetDirectoryName(file), ref start, out var made)) throw new Win32Exception();
         try
         {
             if (job is not null && !AssignProcessToJobObject(job.Handle, made.hProcess)) throw new Win32Exception();

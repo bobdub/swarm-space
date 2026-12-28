@@ -1,5 +1,14 @@
 ## MemoryGarden
 
+### December 28, 2026 — A door with its name on it
+Before tending: the room on Windows had a way out, behind a small gear that nobody would think
+to turn. The first guest stood inside and found no door, no cupboard and no table. This
+reflection was written while the work was under way, not before it.
+
+After tending: the first thing on the bar says Menu. Behind it are the cupboards (files, a
+calculator, something to write with), the house's other rooms, and three plain words at the
+bottom: Restart, Sleep, Shut down.
+
 ### December 28, 2026 — The house that mends its own roof
 Before tending: the Update Manager could freshen the browser and the added programs, and for the
 house itself it could only say: bring another stick. It did not reach downward. This reflection
