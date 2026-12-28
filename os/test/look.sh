@@ -159,10 +159,11 @@ exec bash <<'LOOK'
   check 'notices can be shown' sh -c 'gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.GetServerInformation'
   check 'sound is running' sh -c 'pgrep -x pipewire && pgrep -x wireplumber'
   # Ubuntu's App Center and what it runs on are set up from the image by snapd, at the first start with this image.
-  check 'the snaps of the image are in place' sh -c 'timeout 900 snap wait system seed.loaded && snap list snap-store'
+  check 'the snaps of the image are in place' within 300 sh -c '/usr/lib/swarmos/app-center --ready && snap list snap-store'
+  say "set up: $(systemctl is-active snapd.seeded.service) by the service, $(snap debug seeding 2>&1 | head -n 1) by snapd"
   say "snaps: $(snap list 2> /dev/null | sed 1d | cut -d' ' -f1 | tr '\n' ' ')"
   check 'the menu has OBS and the App Center, once' sh -c '
-    list=$(/usr/lib/swarmos/start-menu-list) && echo "$list" | grep -q "^OBS Studio," &&
+    list=$(/usr/lib/swarmos/start-menu-list) && echo "$list" | grep -q "^OBS Studio[ ,]" &&
     [ "$(echo "$list" | grep -c "^App Center,")" = 1 ] && ! echo "$list" | grep -q /snap/bin/snap-store'
   held() { snap refresh --time 2> /dev/null | grep -q '^hold: forever'; }
   check 'snapd fetches nothing unasked' within 300 held || say "snapd says: $(snap refresh --time 2>&1 | tr '\n' ' ')"
