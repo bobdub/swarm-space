@@ -311,7 +311,7 @@ exec bash <<'LOOK'
   check 'swarm-get changes nothing without the password' sh -c '! swarm-get update < /dev/null && ! echo zyx87655 | sudo -S -k swarm-get update'
   check 'swarm-get installs nothing that somebody names' sh -c '! echo zyx87654 | sudo -S -k swarm-get install vim && ! echo zyx87654 | sudo -S -k swarm-get upgrade /tmp/unsigned.json'
   check 'swarm-get update asks our releases' sh -c 'echo zyx87654 | sudo -S -k swarm-get update | grep "^Swarm Browser "'
-  check 'swarm-get asks before it changes anything' sh -c 'echo zyx87654 | sudo -S -k swarm-get rollback | grep -q "no recovery point"; echo zyx87654 | sudo -S -k swarm-get auto-remove | grep -q "^Freed: "'
+  check 'swarm-get auto-remove says what it freed' sh -c 'echo zyx87654 | sudo -S -k swarm-get auto-remove | grep -q "^Freed: "'
   check 'swarm auto-remove is the same word' sh -c 'echo zyx87654 | sudo -S -k swarm auto-remove | grep -q "^Freed: "'
   check 'swarm-get repair finds the browser whole' sh -c 'echo zyx87654 | sudo -S -k swarm-get repair | grep "^Swarm Browser .* Every file is as it was installed"'
   if [ -e /etc/swarmos-test-update ]; then

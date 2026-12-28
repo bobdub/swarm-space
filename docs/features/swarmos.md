@@ -213,12 +213,12 @@ alike (`os/files/usr/bin/swarm-get`; `swarm` is the same program under a shorter
 | `sudo swarm-get dist-upgrade` | Shows the newer SwarmOS, what it fetches and the room it needs, asks Y/N, and installs it. |
 | `sudo swarm auto-remove` | Removes what is out of date and says how much that freed. Also `swarm-get auto-remove` and `autoremove`. |
 | `sudo swarm-get autoclean` | Shows the programs open in SwarmOS, asks, closes them as a person would, clears caches and frees memory. |
-| `swarm-get status` | SwarmOS and the browser, what the last update found, recovery points, memory, storage, load, network, clock, and what runs. No sudo. |
+| `swarm-get status` | SwarmOS and the browser, what the last update found, memory, storage, load, network, clock, and what runs. No sudo. |
 | `sudo swarm-get repair` | Looks for missing or changed files in SwarmOS's own software, asks, and installs that version anew. |
-| `sudo swarm-get rollback` | Shows the versions that were installed here before, asks, and puts one back. |
 | `swarm-get moo` | Summons the SWARM Dragon. No sudo. |
 
-`swarm-UQRC` is a program of its own and not part of this file.
+`swarm-UQRC` is a program of its own and not part of this file. `rollback`, the ninth word of the list, is left out for
+now, as bobdub asked on 29 December 2026: nothing here installs an older version.
 
 - **It asks before it changes anything.** `-y` says yes beforehand. Where nobody can answer (no terminal), it does nothing.
 - **It believes only our signature.** `update` keeps the signed lists that carry it (`/var/lib/swarmos/swarm-get`). Every
@@ -226,10 +226,7 @@ alike (`os/files/usr/bin/swarm-get`; `swarm` is the same program under a shorter
   it only when it is exactly the file the list names. What comes over the network is read by a program without rights.
 - **It takes nothing from whoever starts it** but one of its words and `-y`: no file, no place, no version, and no program
   to install. It needs the administrator's password through `sudo`, in the image too; `status` and `moo` need nothing.
-- **Recovery points**: each version it installs is kept with the signed list that names it, the newest two of each
-  (`/var/lib/swarmos/swarm-get/points`). `rollback` puts back only such a version, after checking it against its list again,
-  and warns that the account was used with the newer one. `repair` takes the installed version from there, or from our
-  release when that still has it. The first recovery point to go back to exists after the second upgrade.
+- `repair` installs the version that is there anew, from our release, while the release still has that version.
 - **What is the same everywhere, and what is not.** In the image SwarmOS is the whole system. On top of another Linux
   (`SwarmOS.deb`, `SwarmOS.rpm`) it is the desktop only, and that system's packages stay its own business, so there each word
   says so plainly and names that system's own command:
@@ -241,7 +238,6 @@ alike (`os/files/usr/bin/swarm-get`; `swarm` is the same program under a shorter
 | `auto-remove` | A fetched SwarmOS that is no longer newer, Ubuntu's unused packages (asks), fetched package files. | Only swarm-get's own leftovers. |
 | `autoclean` | Every window but the bar, Swarm Browser and the terminal it was typed in. | The same, and only when typed in a terminal inside SwarmOS: programs of the desktop underneath are never closed. |
 | `repair` | Swarm Browser, and Ubuntu packages that were cut off while installing. | Swarm Browser and the SwarmOS package. |
-| `rollback` | Swarm Browser. The image has no recovery point: the drive holds one SwarmOS. | Swarm Browser and the SwarmOS package. |
 
 - `autoclean` clears thumbnails and, while Swarm Browser is closed, its cache folders (`Cache`, `Code Cache`, `GPUCache`).
   The account lies beside them and is never touched. It leaves Swarm Browser open, because SWARM itself runs there.
@@ -250,8 +246,7 @@ alike (`os/files/usr/bin/swarm-get`; `swarm` is the same program under a shorter
   published, `update` says so.
 - The place it asks is the release `swarmos` (`/usr/share/swarmos/system-from` in the image), and the browser's release beside it.
 - Tried by `os/test/swarm-get.sh` on the installed package, with a server and a key of its own: every word, and that lists a
-  stranger signed, a list of ours for another app, a file other than the one named, an older version and a changed recovery
-  point are all left alone. The image's test asks it too, with the administrator's password (`os/test/look.sh`).
+  stranger signed, a list of ours for another app, a file other than the one named and an older version are all left alone. The image's test asks it too, with the administrator's password (`os/test/look.sh`).
 
 ## On top of another Linux
 

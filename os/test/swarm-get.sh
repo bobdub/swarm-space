@@ -118,8 +118,6 @@ unchanged() { [ "$(has swarmos)" = "$system_before" ] && [ "$(has swarm-browser)
 # get <words>: what swarm-get says, in $work/said. Fails as swarm-get does. Nobody is there to answer its questions.
 get() { swarm-get "$@" > "$work/said" 2>&1 < /dev/null; }
 says() { grep -q -- "$1" "$work/said"; }
-mkdir "$work/later"
-package swarm-browser 9999.0.1 "$work/later/$browser"
 
 # It takes its own words, and nothing that names a program, a file or a place.
 for words in "install vim" "upgrade $work/newer/$system" "update http://127.0.0.1:$port" "" "remove" "update upgrade"; do
@@ -199,7 +197,7 @@ ok "and then they say that this is the newest"
 anyone() { setpriv --reuid=nobody --regid="$(id -g nobody)" --clear-groups "$@" > "$work/said" 2>&1 < /dev/null; }
 anyone swarm-get status || fail "status failed for somebody who is no administrator"
 says '^SwarmOS  *9999.01.01.0000 ' && says '^Swarm Browser  *9999.0.0 ' && says '^Updates .* everything is the newest' &&
-  says '^Recovery points 2 ' && says '^Memory ' && says '^Storage ' && says '^Running' || fail "status does not say how things are"
+  says '^Memory ' && says '^Storage ' && says '^Running' || fail "status does not say how things are"
 anyone swarm-get moo && says 'SWARM Dragon' || fail "the dragon did not come"
 anyone swarm-get update && fail "update ran for somebody who is no administrator"
 ok "status and moo need no administrator, and the rest does"
@@ -215,28 +213,12 @@ says '^SwarmOS .* 1 files are missing or changed' && says 'SwarmOS 9999.01.01.00
 get repair -y && says '^SwarmOS .* Every file is as it was installed' || fail "repair still finds something broken"
 ok "repair brings back a missing file of SwarmOS, after a yes"
 
-# rollback: a later browser is installed, and the one before comes back, only as it was signed.
-cp "$work/later/$browser" "$site/swarm-browser/$browser"
-publish ours swarm-browser swarm-browser-desktop.json desktop 9999.0.1 "$work/later/$browser"
-get update && get upgrade -y || fail "the later Swarm Browser was not installed"
-[ "$(has swarm-browser)" = 9999.0.1 ] || fail "the later Swarm Browser was not installed"
-get rollback || fail "rollback failed when nobody answered"
-says 'Swarm Browser 9999.0.0' && says 'Nobody is here to answer' || fail "rollback does not show its recovery points and ask"
-[ "$(has swarm-browser)" = 9999.0.1 ] || fail "rollback went back without a yes"
-cp "$found/points/browser/9999.0.0/$browser" "$work/point"
-echo changed >> "$found/points/browser/9999.0.0/$browser"
-get rollback -y || true
-[ "$(has swarm-browser)" = 9999.0.1 ] || fail "rollback installed a recovery point that somebody changed"
-cp "$work/point" "$found/points/browser/9999.0.0/$browser"
-get rollback -y || fail "rollback failed"
-[ "$(has swarm-browser)" = 9999.0.0 ] || fail "rollback did not put the version before back"
-ok "rollback puts the version before back, after a yes, and only as we signed it"
-
-# Older versions that we signed once: nothing but rollback goes back.
+# Older versions that we signed once: nothing goes back, and there is no word for it.
 cp "$work/older/$system" "$site/swarmos/"
 cp "$work/older/$browser" "$site/swarm-browser/"
 publish ours swarmos swarmos-app.json swarmos-app 2001.01.01.0000 "$work/older/$system"
 publish ours swarm-browser swarm-browser-desktop.json desktop 0.0.1 "$work/older/$browser"
+get rollback && fail "there is a word that goes back"
 get update || fail "update failed on older lists"
 get upgrade -y || fail "upgrade failed on older lists"
 get dist-upgrade -y || fail "dist-upgrade failed on older lists"

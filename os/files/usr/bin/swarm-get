@@ -7,7 +7,6 @@
 #   sudo swarm-get auto-remove    removes what is out of date and of no use any more, and says what that freed
 #   sudo swarm-get autoclean      closes the programs that are open in SwarmOS, clears caches, and frees memory
 #   sudo swarm-get repair         looks for what is broken in SwarmOS's own software, and installs it anew
-#   sudo swarm-get rollback       shows the versions that were installed here before, asks, and puts one back
 #        swarm-get status         how the computer and SwarmOS are doing
 #        swarm-get moo            the SWARM Dragon
 #
@@ -20,7 +19,7 @@
 # It runs as root for whoever sits at the computer, and takes nothing from them but one of the words above: no file, no
 # place and no version. It asks the places below itself and installs only what a list we signed names, of which the file
 # is as that list says. The place is not what it trusts. The signature is. Nothing here installs a program that somebody
-# names. Only rollback installs an older version, and only one that swarm-get itself installed here from such a list.
+# names, and no older version than the one that is there.
 set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 umask 022
@@ -35,7 +34,6 @@ swarm-get looks after SwarmOS's own software, from our releases on GitHub.
   sudo swarm-get auto-remove    remove what is out of date
   sudo swarm-get autoclean      close open programs, clear caches, free memory
   sudo swarm-get repair         mend SwarmOS's own software
-  sudo swarm-get rollback       put back a version that was installed before
        swarm-get status         how the computer and SwarmOS are doing
        swarm-get moo
 
@@ -48,7 +46,7 @@ word= yes=
 for said in "$@"; do
   case $said in
     -y | --yes) yes=1 ;;
-    update | upgrade | dist-upgrade | autoclean | status | repair | rollback | moo) [ -z "$word" ] || { usage >&2; exit 2; }; word=$said ;;
+    update | upgrade | dist-upgrade | autoclean | status | repair | moo) [ -z "$word" ] || { usage >&2; exit 2; }; word=$said ;;
     auto-remove | autoremove) [ -z "$word" ] || { usage >&2; exit 2; }; word=auto-remove ;;
     help | --help | -h) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
@@ -89,8 +87,6 @@ system_from=$(cat /usr/share/swarmos/system-from 2> /dev/null) || system_from=
 browser_from=${system_from%/*}/swarm-browser
 # What the last update found: the signed lists as they came. Every word that uses them checks their signature again.
 found=/var/lib/swarmos/swarm-get
-# What swarm-get installed here, each with the signed list that names it, for rollback and repair: the newest two.
-points=$found/points
 
 # Which SwarmOS this is, and what it has.
 if [ -x /usr/lib/swarmos/install-system ]; then
@@ -248,44 +244,16 @@ get() {
   fi
 }
 
-# put <file> [older|again]: installs a file that was checked against our list, with the system's own program for
-# packages. "older" lets a version go back (rollback), "again" installs the version that is there anew (repair).
+# put <file> [again]: installs a file that was checked against our list, with the system's own program for packages.
+# "again" installs the version that is there anew (repair).
 put() {
-  local file=$1 how=${2:-}
   if [ $packages = deb ]; then
-    case $how in
-      older) DEBIAN_FRONTEND=noninteractive apt-get install -y --allow-downgrades "$file" ;;
-      again) DEBIAN_FRONTEND=noninteractive apt-get install -y --reinstall "$file" ;;
-      *) DEBIAN_FRONTEND=noninteractive apt-get install -y "$file" ;;
-    esac
+    DEBIAN_FRONTEND=noninteractive apt-get install -y ${2:+--reinstall} "$1"
+  elif [ -n "${2:-}" ]; then
+    dnf reinstall -y "$1"
   else
-    case $how in
-      older) dnf downgrade -y "$file" ;;
-      again) dnf reinstall -y "$file" ;;
-      *) dnf install -y "$file" ;;
-    esac
+    dnf install -y "$1"
   fi
-}
-
-# keep <app> <version> <file> <signed list as it came>: a recovery point of what was just installed. The newest two of
-# an app stay: the one in use, which repair may need, and the one before, which rollback puts back.
-keep() {
-  local at=$points/$1/$2 old
-  mkdir -p "$at"
-  cp "$3" "$at/$(basename "$3")"
-  cp "$4" "$at/list.json"
-  for old in $(ls "$points/$1" | sort -V | head -n -2); do rm -rf "${points:?}/$1/$old"; done
-}
-
-# checked <app> <version> <file name> <list's app>: the path of a kept file, if it is still exactly what its signed list
-# names, and that list is ours and names this version.
-checked() {
-  local at=$points/$1/$2 list hash
-  [ -s "$at/$3" ] && list=$(signed "$at/list.json" "$4") || return 1
-  [ "$(jq -r .version <<< "$list")" = "$2" ] || return 1
-  hash=$(jq -er --arg file "$3" '.files[$file] | select(type == "string" and test("^[0-9a-f]{64}$"))' <<< "$list") || return 1
-  printf '%s  %s\n' "$hash" "$at/$3" | sha256sum --check --strict --quiet > /dev/null 2>&1 || return 1
-  echo "$at/$3"
 }
 
 # ---- upgrade: the applications
@@ -318,7 +286,6 @@ upgrade() {
     echo "Swarm Browser $newest could not be installed. The one you have stays as it is."
     return 1
   }
-  keep browser "$newest" "$work/files/$browser_file" "$found/swarm-browser-desktop.json"
   echo "Swarm Browser $newest is installed. You get it when the browser is opened the next time."
 }
 
@@ -343,7 +310,6 @@ dist_upgrade_package() {
     echo "SwarmOS $newest could not be installed. The one you have stays as it is."
     return 1
   }
-  keep system "$newest" "$work/files/$system_file" "$found/swarmos-app.json"
   echo "SwarmOS $newest is installed. You get it when SwarmOS is opened the next time."
 }
 
@@ -499,10 +465,10 @@ changed() {
   else rpm -V "$1" 2> /dev/null | grep -v '^.\{9\}  *c ' || true; fi
 }
 
-# mend <name> <package> <app> <here> <file name> <list's app> <saved list> <place>: installs the version that is there
-# anew, from the recovery point or from our release, when files of it are broken.
+# mend <name> <package> <here> <file name> <list's app> <saved list> <place>: installs the version that is there anew
+# from our release, when files of it are broken and the release still has that version.
 mend() {
-  local name=$1 package=$2 app=$3 here=$4 file=$5 list_app=$6 saved=$7 from=$8 broken path list
+  local name=$1 package=$2 here=$3 file=$4 list_app=$5 saved=$6 from=$7 broken list
   [ -n "$here" ] || { say "$name" "" "Not installed, so there is nothing to mend"; return 0; }
   broken=$(changed "$package")
   if [ -z "$broken" ]; then
@@ -511,16 +477,11 @@ mend() {
   fi
   say "$name" "$here" "$(grep -c . <<< "$broken") files are missing or changed:"
   head -n 5 <<< "$broken" | sed 's/^/  /'
-  if path=$(checked "$app" "$here" "$file" "$list_app"); then
-    confirm "Install $name $here anew?" || return 0
-    mkdir -p "$work/files"
-    chmod 755 "$work" "$work/files"
-    cp "$path" "$work/files/$file"
-  elif list=$(signed "$saved" "$list_app") && [ "$(jq -r .version <<< "$list")" = "$here" ]; then
+  if list=$(signed "$saved" "$list_app") && [ "$(jq -r .version <<< "$list")" = "$here" ]; then
     confirm "Fetch $name $here and install it anew?" || return 0
     get "$from" "$file" "$list" || return 1
   else
-    echo "  Version $here is neither kept here nor the one our release has now. Look with: sudo swarm-get update"
+    echo "  Version $here is not the one our release has now. Look with: sudo swarm-get update"
     echo "  A newer version replaces every file of it."
     return 1
   fi
@@ -537,9 +498,9 @@ repair() {
       rm -f "$found/${list%%:*}"
     }
   done
-  mend "Swarm Browser" swarm-browser browser "$browser_here" "$browser_file" desktop "$found/swarm-browser-desktop.json" "$browser_from" || failed=1
+  mend "Swarm Browser" swarm-browser "$browser_here" "$browser_file" desktop "$found/swarm-browser-desktop.json" "$browser_from" || failed=1
   if [ $kind = package ]; then
-    mend "SwarmOS" swarmos system "$system_here" "$system_file" swarmos-app "$found/swarmos-app.json" "$system_from" || failed=1
+    mend "SwarmOS" swarmos "$system_here" "$system_file" swarmos-app "$found/swarmos-app.json" "$system_from" || failed=1
     echo "Broken packages of $underneath are that system's to mend: $theirs $([ $packages = deb ] && echo "install -f" || echo "check")"
   else
     # The image is Ubuntu's packages. Those that were cut off while being installed are finished.
@@ -555,56 +516,6 @@ repair() {
     echo "The image itself is checked when it is written. A newer one replaces all of it: sudo swarm-get dist-upgrade"
   fi
   [ -z "$failed" ]
-}
-
-# ---- rollback: a version that was installed here before
-
-rollback() {
-  local choices=() choice app version here file list_app name number path
-  for app in browser system; do
-    case $app in
-      browser) here=$browser_here file=$browser_file list_app=desktop name="Swarm Browser" ;;
-      system) [ $kind = package ] || continue; here=$system_here file=$system_file list_app=swarmos-app name="SwarmOS" ;;
-    esac
-    for version in $(ls "$points/$app" 2> /dev/null | sort -rV); do
-      [ -n "$here" ] && newer "$here" "$version" && checked "$app" "$version" "$file" "$list_app" > /dev/null || continue
-      choices+=("$app $version $file $list_app $here $name")
-    done
-  done
-  if [ ${#choices[@]} = 0 ]; then
-    echo "There is no recovery point yet. swarm-get keeps one each time it installs a version, so the first to go back to is there after the second upgrade."
-    [ $kind != image ] || echo "The image itself has no recovery point: the drive holds one SwarmOS. Writing an older image to it keeps the account."
-    return 0
-  fi
-  echo "Recovery points:"
-  number=0
-  for choice in "${choices[@]}"; do
-    number=$((number + 1))
-    read -r app version file list_app here name <<< "$choice"
-    echo "  $number  $name $version  (now: $here)"
-  done
-  [ $kind != image ] || echo "The image itself has none: the drive holds one SwarmOS."
-  number=1
-  if [ -z "$yes" ] && [ ${#choices[@]} -gt 1 ]; then
-    [ -t 0 ] || { echo "Nobody is here to choose, so nothing is done."; return 1; }
-    read -r -p "Which one? [1-${#choices[@]}, anything else for none] " number || return 0
-    [[ $number =~ ^[0-9]+$ ]] && [ "$number" -ge 1 ] && [ "$number" -le ${#choices[@]} ] || { echo "Nothing was changed."; return 0; }
-  fi
-  read -r app version file list_app here name <<< "${choices[$((number - 1))]}"
-  echo "Your account was used with $name $here. An older version may not know everything the newer one saved."
-  confirm "Put $name $version back?" || { echo "Nothing was changed."; return 0; }
-  path=$(checked "$app" "$version" "$file" "$list_app") || { echo "The recovery point is not what our list names any more, so it is left alone."; return 1; }
-  mkdir -p "$work/files"
-  chmod 755 "$work" "$work/files"
-  cp "$path" "$work/files/$file"
-  put "$work/files/$file" older > /dev/null || { echo "$name $version could not be put back. The one you have stays as it is."; return 1; }
-  if [ $kind = image ] && [ $app = browser ]; then
-    # What the next image brings back is the browser of now, not the one that was just left.
-    mkdir -p /var/lib/swarmos/browser
-    cp "$path" /var/lib/swarmos/browser/Swarm-Browser.deb
-    cp "$points/$app/$version/list.json" /var/lib/swarmos/browser/swarm-browser-desktop.json
-  fi
-  echo "$name $version is back. You get it when it is opened the next time. The next upgrade offers $here again."
 }
 
 # ---- status
@@ -625,7 +536,6 @@ status() {
     line="never looked. Look with: sudo swarm-get update"
   fi
   echo "Updates         $line"
-  echo "Recovery points $(ls -d "$points"/*/* 2> /dev/null | wc -l) (sudo swarm-get rollback)"
   echo
   awk '/^MemTotal/ { total = $2 } /^MemAvailable/ { free = $2 } END { printf "Memory          %d MB of %d MB free\n", free / 1000, total / 1000 }' /proc/meminfo
   echo "Storage         $(megabytes "$(room /)") MB free$([ $kind != image ] || echo ", $(megabytes "$(room "$HOME")") MB in your account")"
