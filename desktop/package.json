@@ -11,8 +11,10 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test --test-concurrency=1 test/*.test.cjs",
-    "dist:linux": "electron-builder --linux --publish never",
-    "dist:win": "electron-builder --win --publish never",
+    "dist:linux": "electron-builder --linux --x64 --publish never",
+    "dist:linux:arm64": "electron-builder --linux --arm64 --config electron-builder.arm64.yml --publish never",
+    "dist:win": "electron-builder --win --x64 --publish never",
+    "dist:win:arm64": "electron-builder --win --arm64 --config electron-builder.arm64.yml --publish never",
     "dist:mac": "electron-builder --mac --publish never"
   },
   "devDependencies": {

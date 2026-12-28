@@ -1,0 +1,14 @@
+# The same packages for 64-bit ARM, under names of their own: the names without one belong
+# to Intel and AMD, and installed apps ask for them. A Mac's files name the processor anyway.
+extends: electron-builder.yml
+
+nsis:
+  artifactName: Swarm-Browser-Setup-arm64.${ext}
+portable:
+  artifactName: Swarm-Browser-Portable-arm64.${ext}
+appImage:
+  artifactName: Swarm-Browser-arm64.${ext}
+deb:
+  artifactName: Swarm-Browser-arm64.${ext}
+rpm:
+  artifactName: Swarm-Browser-arm64.${ext}

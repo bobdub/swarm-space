@@ -1,7 +1,7 @@
 name: Swarm Browser
 
-# Builds the Windows and Linux desktop app, starts it on both, and on main
-# puts the files on one fixed release (tag "swarm-browser"), so download links never
+# Builds the desktop app for Windows, Linux and Mac, on Intel and on ARM, starts each on a
+# computer of its own kind, and on main puts the files on one fixed release (tag "swarm-browser"), so download links never
 # change. It runs only when the desktop app itself changes: installed apps get
 # new releases of the site from app-release.yml. Run it by hand to refresh the
 # copy of the site inside the installer.
@@ -56,16 +56,57 @@ jobs:
       - if: steps.mark.outputs.cache-hit == 'true'
         run: echo "::notice::These app files already passed on this pull request or on main, so they are not tried again."
 
-  build:
-    name: Build (${{ matrix.os }})
+  # The same for every computer, so it is built once.
+  site:
+    name: Build the site
     needs: look
     if: needs.look.outputs.passed != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Install the site (frozen bun.lock)
+        run: bash scripts/ci-bun-install.sh
+
+      # VITE_CHAIN_ID stays unset: official hosts always resolve to SWARM.
+      - name: Build the site
+        run: npx vite build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: dist
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: site
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        # `suffix` is in the names of the files, and `unpacked` is electron-builder's folder.
+        include:
+          - { name: Windows, os: windows-latest, dist: 'dist:win', suffix: '', unpacked: win-unpacked }
+          - { name: Windows on ARM, os: windows-11-arm, dist: 'dist:win:arm64', suffix: -arm64, unpacked: win-arm64-unpacked }
+          - { name: Linux, os: ubuntu-latest, dist: 'dist:linux', suffix: '', image: 'fedora:latest almalinux:9' }
+          - { name: Linux on ARM, os: ubuntu-24.04-arm, dist: 'dist:linux:arm64', suffix: -arm64, image: 'fedora:latest almalinux:9' }
+          - { name: Mac, os: macos-latest, dist: 'dist:mac', suffix: -arm64 }
+          - { name: Mac with Intel, os: macos-15-intel, dist: 'dist:mac', suffix: -x64 }
+    env:
+      SUFFIX: ${{ matrix.suffix }}
     steps:
       # Otherwise Git gives the shell scripts Windows line endings and bash fails.
       - name: Keep line endings as committed
@@ -78,17 +119,10 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/download-artifact@v4
         with:
-          bun-version-file: .bun-version
-
-      - name: Install the site (frozen bun.lock)
-        shell: bash
-        run: bash scripts/ci-bun-install.sh
-
-      # VITE_CHAIN_ID stays unset: official hosts always resolve to SWARM.
-      - name: Build the site
-        run: npx vite build
+          name: site
+          path: dist
 
       - name: Install the desktop app
         working-directory: desktop
@@ -107,12 +141,19 @@ jobs:
         # Squeezing the two files small takes nearly five minutes and changes only
         # their size, so a pull request goes without. Main squeezes them, then
         # tries them the same way before anything is published.
-        run: npm run dist:win -- ${{ github.event_name == 'pull_request' && '--config.compression=store' || '' }}
+        run: npm run ${{ matrix.dist }} -- ${{ github.event_name == 'pull_request' && '--config.compression=store' || '' }}
 
       - name: Build the Linux packages
         if: runner.os == 'Linux'
         working-directory: desktop
-        run: npm run dist:linux
+        run: |
+          command -v rpmbuild || { sudo apt-get update && sudo apt-get install -y rpm; }
+          npm run ${{ matrix.dist }}
+
+      - name: Build the Mac disk image
+        if: runner.os == 'macOS'
+        working-directory: desktop
+        run: npm run ${{ matrix.dist }}
 
       # --smoke-test loads the offline copy in a hidden window and exits 0 once
       # it has rendered. PowerShell does not wait for a windowed program unless
@@ -123,7 +164,7 @@ jobs:
         timeout-minutes: 5
         shell: pwsh
         run: |
-          $p = Start-Process -FilePath (Resolve-Path 'dist/win-unpacked/Swarm Browser.exe') -ArgumentList '--smoke-test' -Wait -PassThru
+          $p = Start-Process -FilePath (Resolve-Path 'dist/${{ matrix.unpacked }}/Swarm Browser.exe') -ArgumentList '--smoke-test' -Wait -PassThru
           Write-Host "Exit code: $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { exit 1 }
 
@@ -135,7 +176,7 @@ jobs:
         run: |
           $app = Join-Path $env:LOCALAPPDATA 'Programs\Swarm Browser'
           $data = Join-Path $env:APPDATA 'Swarm Browser'
-          $p = Start-Process -FilePath (Resolve-Path 'dist/Swarm-Browser-Setup.exe') -ArgumentList '/S' -Wait -PassThru
+          $p = Start-Process -FilePath (Resolve-Path 'dist/Swarm-Browser-Setup${{ matrix.suffix }}.exe') -ArgumentList '/S' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Installer exit code: $($p.ExitCode)" }
           $p = Start-Process -FilePath (Join-Path $app 'Swarm Browser.exe') -ArgumentList '--smoke-test' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "App exit code: $($p.ExitCode)" }
@@ -154,8 +195,8 @@ jobs:
         timeout-minutes: 10
         shell: pwsh
         run: |
-          ./scripts/install-by-hand.ps1 -Installer dist/Swarm-Browser-Setup.exe -Pictures pictures/first
-          ./scripts/install-by-hand.ps1 -Installer dist/Swarm-Browser-Setup.exe -Pictures pictures/again -Away
+          ./scripts/install-by-hand.ps1 -Installer dist/Swarm-Browser-Setup${{ matrix.suffix }}.exe -Pictures pictures/first
+          ./scripts/install-by-hand.ps1 -Installer dist/Swarm-Browser-Setup${{ matrix.suffix }}.exe -Pictures pictures/again -Away
           # Opening it told Windows that swarm:// links are for this app.
           for ($i = 0; $i -lt 60 -and -not (Test-Path 'HKCU:\Software\Classes\swarm\shell\open\command'); $i++) { Start-Sleep 1 }
           $command = (Get-Item 'HKCU:\Software\Classes\swarm\shell\open\command').GetValue('')
@@ -168,13 +209,13 @@ jobs:
         working-directory: desktop
         timeout-minutes: 10
         shell: pwsh
-        run: ./scripts/update-by-itself.ps1 -Installer dist/Swarm-Browser-Setup.exe -Portable dist/Swarm-Browser-Portable.exe
+        run: ./scripts/update-by-itself.ps1 -Installer dist/Swarm-Browser-Setup${{ matrix.suffix }}.exe -Portable dist/Swarm-Browser-Portable${{ matrix.suffix }}.exe
 
       - name: Keep the pictures (Windows)
         if: always() && runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
-          name: install-pictures
+          name: install-pictures${{ matrix.suffix }}
           path: desktop/pictures
           if-no-files-found: ignore
 
@@ -186,7 +227,7 @@ jobs:
         timeout-minutes: 10
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb ./dist/Swarm-Browser.deb
+          sudo apt-get install -y xvfb "./dist/Swarm-Browser$SUFFIX.deb"
           xvfb-run -a swarm-browser --smoke-test
           # The system opens swarm:// links with it.
           test "$(xdg-mime query default x-scheme-handler/swarm)" = swarm-browser.desktop
@@ -197,16 +238,45 @@ jobs:
         timeout-minutes: 5
         env:
           APPIMAGE_EXTRACT_AND_RUN: '1'
-        run: xvfb-run -a ./dist/Swarm-Browser.AppImage --smoke-test
+        run: xvfb-run -a "./dist/Swarm-Browser$SUFFIX.AppImage" --smoke-test
+
+      # In Fedora itself, and in what is made from RHEL.
+      - name: Install, update, start and remove the rpm (Linux)
+        if: runner.os == 'Linux'
+        working-directory: desktop
+        timeout-minutes: 15
+        run: |
+          # Ubuntu keeps programs in a container from starting Chromium's sandbox. Fedora does not.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          for image in ${{ matrix.image }}; do
+            echo "== $image"
+            docker run --rm --privileged --shm-size=1g -v "$PWD:/desktop:ro" "$image" \
+              bash /desktop/scripts/try-rpm.sh "/desktop/dist/Swarm-Browser$SUFFIX.rpm"
+          done
+
+      - name: Install and start the disk image (Mac)
+        if: runner.os == 'macOS'
+        working-directory: desktop
+        timeout-minutes: 10
+        run: |
+          hdiutil attach "dist/Swarm-Browser$SUFFIX.dmg" -mountpoint /tmp/swarm -nobrowse
+          cp -R '/tmp/swarm/Swarm Browser.app' /Applications/
+          hdiutil detach /tmp/swarm
+          app='/Applications/Swarm Browser.app'
+          # macOS calls an app damaged, and offers no way to open it, when even this kind of signature is wrong.
+          codesign --verify --deep --strict --verbose=2 "$app"
+          test "$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw "$app/Contents/Info.plist")" = swarm
+          "$app/Contents/MacOS/Swarm Browser" --smoke-test
 
       - uses: actions/upload-artifact@v4
         with:
-          name: swarm-browser-${{ runner.os }}
+          name: swarm-browser-${{ matrix.os }}
           path: |
-            desktop/dist/Swarm-Browser-Setup.exe
-            desktop/dist/Swarm-Browser-Portable.exe
-            desktop/dist/Swarm-Browser.AppImage
-            desktop/dist/Swarm-Browser.deb
+            desktop/dist/Swarm-Browser*.exe
+            desktop/dist/Swarm-Browser*.AppImage
+            desktop/dist/Swarm-Browser*.deb
+            desktop/dist/Swarm-Browser*.rpm
+            desktop/dist/Swarm-Browser*.dmg
             desktop/package.json
           if-no-files-found: error
           compression-level: 0
@@ -257,6 +327,22 @@ jobs:
         run: |
           mkdir files
           mv built/dist/Swarm-Browser* files/
+          # Installed apps look for these names. None may be missing or be called something else.
+          diff <(LC_ALL=C ls files) <(LC_ALL=C sort <<'NAMES'
+          Swarm-Browser-Portable-arm64.exe
+          Swarm-Browser-Portable.exe
+          Swarm-Browser-Setup-arm64.exe
+          Swarm-Browser-Setup.exe
+          Swarm-Browser-arm64.AppImage
+          Swarm-Browser-arm64.deb
+          Swarm-Browser-arm64.dmg
+          Swarm-Browser-arm64.rpm
+          Swarm-Browser-x64.dmg
+          Swarm-Browser.AppImage
+          Swarm-Browser.deb
+          Swarm-Browser.rpm
+          NAMES
+          )
           echo "VERSION=$(node -p 'require("./built/package.json").version')" >> "$GITHUB_ENV"
 
       - name: Sign the list for installed apps
@@ -270,7 +356,7 @@ jobs:
       - name: Checksums
         working-directory: files
         run: |
-          sha256sum Swarm-Browser-Setup.exe Swarm-Browser-Portable.exe Swarm-Browser.AppImage Swarm-Browser.deb > SHA256SUMS.txt
+          sha256sum Swarm-Browser* > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Write the release notes
@@ -278,19 +364,26 @@ jobs:
           cat > notes.md <<'NOTES'
           Swarm Browser opens SWARM as its home page, in a window of its own. Pick one file:
 
-          | Your computer | File |
-          | --- | --- |
-          | Windows 10 or 11 | **Swarm-Browser-Setup.exe** installs it, no administrator needed |
-          | Windows, without installing | **Swarm-Browser-Portable.exe** runs as it is |
-          | Ubuntu, Debian or Mint | **Swarm-Browser.deb** |
-          | Other Linux | **Swarm-Browser.AppImage** runs as it is |
-          | Android 9 or later | **Swarm-Browser.apk** |
+          | Your computer | Intel or AMD | ARM |
+          | --- | --- | --- |
+          | Windows 10 or 11 | **Swarm-Browser-Setup.exe** installs it, no administrator needed | **Swarm-Browser-Setup-arm64.exe** |
+          | Windows, without installing | **Swarm-Browser-Portable.exe** runs as it is | **Swarm-Browser-Portable-arm64.exe** |
+          | Mac | **Swarm-Browser-x64.dmg** | **Swarm-Browser-arm64.dmg**, for M1 and later |
+          | Ubuntu, Debian or Mint | **Swarm-Browser.deb** | **Swarm-Browser-arm64.deb** |
+          | Fedora or RHEL | **Swarm-Browser.rpm** | **Swarm-Browser-arm64.rpm** |
+          | Other Linux | **Swarm-Browser.AppImage** runs as it is | **Swarm-Browser-arm64.AppImage** |
 
-          The computer files are for 64-bit Intel or AMD.
+          For Android 9 or later there is **Swarm-Browser.apk**.
+
+          The computer files are for 64-bit processors. If you do not know yours, it is most likely Intel or AMD, except on a Mac from late 2020 or newer.
 
           **Windows:** double-click the file. The app is not code signed, so Windows will warn that it comes from an unknown publisher. Choose **More info**, then **Run anyway**.
 
           **Swarm-Browser.deb:** double-click the file and choose **Install** in the software center.
+
+          **Swarm-Browser.rpm:** open a terminal in the folder with the file and type `sudo dnf install ./Swarm-Browser.rpm`. Fedora's software center may refuse the file, because the package itself is not signed.
+
+          **Mac:** open the file and drag Swarm Browser into Applications. The app is not signed with a certificate from Apple, so macOS will not open it the first time. Close that message, open **System Settings**, then **Privacy & Security**, and choose **Open Anyway** next to Swarm Browser.
 
           **Swarm-Browser.AppImage:** right-click the file, choose **Properties**, allow it to run as a program, then double-click it. On Ubuntu 24.04 and later use Swarm-Browser.deb instead: Ubuntu blocks the browser sandbox, a safety layer, for AppImages, so the AppImage runs without it there.
 
@@ -298,7 +391,7 @@ jobs:
 
           **Swarm-Browser.apk:** open it on the phone. Android asks whether your browser may install apps, because this one is not from the Play Store. Allow it, then choose **Install**.
 
-          Swarm Browser updates itself after that. The .deb asks for your password first, and an Android phone asks you to agree.
+          Swarm Browser updates itself after that. The .deb and .rpm ask for your password first, and an Android phone asks you to agree. On a Mac it tells you about a new version, and you download it here.
 
           SHA256SUMS.txt lets you check that a download is complete and unchanged.
           NOTES
@@ -312,8 +405,6 @@ jobs:
           else
             gh release create swarm-browser --title "Swarm Browser" --notes-file notes.md --latest=false
           fi
-          gh release upload swarm-browser --clobber \
-            files/Swarm-Browser-Setup.exe files/Swarm-Browser-Portable.exe \
-            files/Swarm-Browser.AppImage files/Swarm-Browser.deb files/SHA256SUMS.txt
+          gh release upload swarm-browser --clobber files/Swarm-Browser* files/SHA256SUMS.txt
           # Last, so that no app reads a list whose files are not there yet.
           gh release upload swarm-browser --clobber files/swarm-browser-desktop.json

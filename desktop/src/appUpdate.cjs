@@ -12,24 +12,32 @@ const { Updates } = require('./updates.cjs')
 /** Where the app itself is published (.github/workflows/desktop.yml). */
 const DOWNLOADS = 'https://github.com/bobdub/swarm-space/releases/download/swarm-browser'
 const SIGNED_LIST = 'swarm-browser-desktop.json'
+/** There when the .deb is installed: the .rpm puts the app in the same place. */
+const DEB_FILES = '/var/lib/dpkg/info/swarm-browser.list'
 /** An installer that failed this often is left alone until there is a newer version. */
 const MAX_TRIES = 2
 
 /**
  * How this copy of the app was installed, which decides what replaces it:
  * `file` is its download, and `target` the one file it runs from, if it is one. `closed`
- * means that only a program outside can put the new version in place, once the app has ended.
- * Null for a copy that is not updated, such as one run from the source.
+ * means that only a program outside can put the new version in place, once the app has ended,
+ * `asks` is the command that installs it once the system asked for the password, and `byHand`
+ * means that the person is only told. Null for a copy that is not updated, such as one run from the source.
  */
-function installedAs({ platform = process.platform, env = process.env, execPath = process.execPath, packaged }) {
+function installedAs({ platform = process.platform, arch = process.arch, env = process.env, execPath = process.execPath, packaged, isDeb = () => fs.existsSync(DEB_FILES) }) {
   if (!packaged) return null
+  // The names without a processor are those of Intel and AMD.
+  const arm = arch === 'arm64' ? '-arm64' : ''
   if (platform === 'win32') {
     const target = env.PORTABLE_EXECUTABLE_FILE
-    return target ? { file: 'Swarm-Browser-Portable.exe', target, closed: true } : { file: 'Swarm-Browser-Setup.exe', closed: true }
+    return target ? { file: `Swarm-Browser-Portable${arm}.exe`, target, closed: true } : { file: `Swarm-Browser-Setup${arm}.exe`, closed: true }
   }
+  // A Mac lets an app replace itself only when it is signed with a certificate from Apple.
+  if (platform === 'darwin') return { file: `Swarm-Browser-${arch}.dmg`, byHand: true }
   if (platform !== 'linux') return null
-  if (env.APPIMAGE) return { file: 'Swarm-Browser.AppImage', target: env.APPIMAGE }
-  return execPath.startsWith('/opt/') ? { file: 'Swarm-Browser.deb', asks: true } : null
+  if (env.APPIMAGE) return { file: `Swarm-Browser${arm}.AppImage`, target: env.APPIMAGE }
+  if (!execPath.startsWith('/opt/')) return null
+  return isDeb() ? { file: `Swarm-Browser${arm}.deb`, asks: 'apt-get' } : { file: `Swarm-Browser${arm}.rpm`, asks: 'dnf' }
 }
 
 /** Versions are three numbers. */
@@ -112,10 +120,10 @@ async function replace(file, target) {
 /** What pkexec ends with when the person closed the question for the password. */
 const CANCELLED = 126
 
-/** Installs a .deb. The system asks for the password. Resolves to 0 once it is installed, or to what went wrong. */
-function installDeb(file) {
+/** Installs a .deb or .rpm. The system asks for the password. Resolves to 0 once it is installed, or to what went wrong. */
+function installPackage(command, file) {
   return new Promise((resolve) => {
-    spawn('pkexec', ['apt-get', 'install', '-y', file], { stdio: 'ignore' })
+    spawn('pkexec', [command, 'install', '-y', file], { stdio: 'ignore' })
       .on('error', () => resolve(-1))
       .on('close', (code) => resolve(code ?? -1))
   })
@@ -136,7 +144,7 @@ class AppUpdate {
     this.run = run
     /** The version that waits to be used, once there is one. */
     this.ready = null
-    /** The installer failed before, so the person has to do it by hand. */
+    /** The installer failed before, or this system has none, so the person has to do it by hand. */
     this.failed = false
     this.onChange = () => {}
     this.looking = null
@@ -196,6 +204,11 @@ class AppUpdate {
     const raw = await this.updates.get(SIGNED_LIST)
     const list = this.newer(raw)
     if (!list) return
+    if (this.how.byHand) {
+      this.failed = true
+      this.ready = list.version
+      return this.onChange()
+    }
     const waiting = await this.waiting()
     if (waiting?.hash !== list.hash) {
       await fs.promises.mkdir(this.dir, { recursive: true })
@@ -305,9 +318,9 @@ async function useNewVersion(app, { ask, byHand, refused }) {
   if (!await ask(ready)) return
   if (how.asks) {
     const file = update.path(how.file)
-    const code = await installDeb(file)
+    const code = await installPackage(how.asks, file)
     if (code === CANCELLED) return
-    if (code !== 0) return refused(`sudo apt install '${file.replaceAll("'", "'\\''")}'`)
+    if (code !== 0) return refused(`sudo ${how.asks === 'dnf' ? 'dnf' : 'apt'} install '${file.replaceAll("'", "'\\''")}'`)
   }
   update.reopen = true
   app.quit()

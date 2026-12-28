@@ -29,9 +29,11 @@ it("asks what somebody is looking for before it offers a file", () => {
 
 it.each([
   [/^Android/, ["Swarm-Browser.apk", "Swarm-Browser.apk.sha256"]],
-  [/^Windows/, ["Swarm-Browser-Setup.exe", "Swarm-Browser-Portable.exe", "SHA256SUMS.txt"]],
-  [/^Linux \(\.deb\)/, ["Swarm-Browser.deb", "SHA256SUMS.txt"]],
-  [/^Linux \(Other\)/, ["Swarm-Browser.AppImage", "SHA256SUMS.txt"]],
+  [/^Windows/, ["Swarm-Browser-Setup.exe", "Swarm-Browser-Portable.exe", "Swarm-Browser-Setup-arm64.exe", "Swarm-Browser-Portable-arm64.exe", "SHA256SUMS.txt"]],
+  [/^Mac/, ["Swarm-Browser-arm64.dmg", "Swarm-Browser-x64.dmg", "SHA256SUMS.txt"]],
+  [/^Linux \(\.deb\)/, ["Swarm-Browser.deb", "Swarm-Browser-arm64.deb", "SHA256SUMS.txt"]],
+  [/^Linux \(\.rpm\)/, ["Swarm-Browser.rpm", "Swarm-Browser-arm64.rpm", "SHA256SUMS.txt"]],
+  [/^Linux \(Other\)/, ["Swarm-Browser.AppImage", "Swarm-Browser-arm64.AppImage", "SHA256SUMS.txt"]],
 ])("offers the browser for %s", (system, files) => {
   open();
   pick(/^Browser/);
@@ -63,4 +65,7 @@ it("sends the bootable image to its release page, never to a file whose name cha
 it("picks the system it is open on, where the browser tells", () => {
   open("/download?what=browser", "Mozilla/5.0 (Linux; Android 14; Pixel 8)");
   expect(links()).toContain(`${BROWSER}/Swarm-Browser.apk`);
+  cleanup();
+  open("/download?what=browser", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)");
+  expect(links()).toContain(`${BROWSER}/Swarm-Browser-arm64.dmg`);
 });

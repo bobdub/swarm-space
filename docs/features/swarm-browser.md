@@ -1,6 +1,6 @@
 # Swarm Browser
 
-A desktop app for Windows and Linux, in `desktop/`. It is built on
+A desktop app for Windows, Linux and Mac, on Intel, AMD and 64-bit ARM, in `desktop/`. It is built on
 [Electron](https://www.electronjs.org) (open source, on Chromium), because SWARM
 needs a full WebRTC engine. People get it from `/download`. The Android app is in
 `mobile/` ([swarm-browser-android.md](swarm-browser-android.md)).
@@ -26,8 +26,8 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
   `src/lib/routing/appLink.ts`). The website can't tell whether the app is installed, so there it is always `https`.
   Recovery, HotBox and account merge links stay `https`, since they often go to a device without the app.
 - The system hands a clicked `swarm://` link to the app (`src/links.cjs`), which opens it in a new tab of the window
-  that is open, or after the saved tabs when it starts. The app registers itself on Windows, the `.deb` and
-  Android by their package. An AppImage is not registered: paste the link in the address bar.
+  that is open, or after the saved tabs when it starts. The app registers itself on Windows; the `.deb`, the `.rpm`, a Mac and
+  Android do it by their package. An AppImage is not registered: paste the link in the address bar.
 - Only an address of SWARM is taken from such a link, by the address bar's rules. It opens a page and does nothing else.
 - Posts, chats, the new tab's box and the fields for a peer or Recovery Link understand `swarm://home/…` on the website too.
   Mail and chat programs often leave `swarm://` as plain text that can't be clicked.
@@ -131,12 +131,17 @@ it was installed:
 | --- | --- |
 | Windows installer, portable `.exe` | is installed without a window when the app closes, or at the next start if the computer was just switched off |
 | AppImage | takes the file's place at once and is used from the next start |
-| `.deb` | waits for the **Update** button, because the system asks for the password |
+| `.deb`, `.rpm` | waits for the **Update** button, because the system asks for the password |
+| Mac | is not fetched: **Update** opens `/download`, because macOS lets an app replace itself only when it is signed with a certificate from Apple |
+
+Each asks for the file of its own processor. The names without one are for Intel and AMD, those with `-arm64` for ARM, and
+a Mac's say `-arm64` or `-x64`. The `.deb` and the `.rpm` put the app in the same place, so it looks whether the system's list of
+installed `.deb`s has it. An Intel app that Windows on ARM or a Mac translates goes on with the Intel files.
 
 **Update** appears beside the address when a version is ready, and **Get the newest version** in the menu
 then carries a sign and the version. Choosing it fetches the version first if that was not done yet, or says
 that this is the newest. If the system will not ask for the password, the app gives the command that installs
-the `.deb` it has fetched. It asks, restarts the app and brings the tabs
+the `.deb` or `.rpm` it has fetched. It asks, restarts the app and brings the tabs
 back. An installer that failed twice is not run again; the button then opens `/download`, as
 it does when a file can't be replaced. Members' data is in another folder and is not touched.
 
@@ -211,12 +216,19 @@ content policy, against listeners that notice any contact.
 ## Building
 
 `npx vite build` in the repo root, then in `desktop/`: `npm ci`, `npm test`, and
-`npm run dist:linux`, `dist:win` or `dist:mac`. `npm start` runs it unpackaged, and
+`npm run dist:linux`, `dist:win` or `dist:mac`. For ARM there are `dist:linux:arm64` and `dist:win:arm64`; `dist:mac` builds
+for the Mac it runs on. An `.rpm` needs `rpmbuild` (package `rpm`). `npm start` runs it unpackaged, and
 `--smoke-test` opens the copy that came with the app, reports by exit code and never touches the
 member's data.
 
-`.github/workflows/desktop.yml` builds and starts it on Windows and Linux when
+`.github/workflows/desktop.yml` builds the site once, then the app on Windows, Linux and Mac, each on Intel and on ARM, and starts it there, when
 `desktop/` changes, and on `main` replaces the files of the fixed release
 `swarm-browser`. Take new Electron versions regularly: they carry Chromium's security fixes, and
-installed apps get them by themselves. Nothing is code signed for Windows yet. macOS has a build
-setup but no build.
+installed apps get them by themselves. Nothing is code signed yet:
+
+- **Windows** warns of an unknown publisher.
+- **A Mac** refuses the first start until the person chooses *Open Anyway* in *Privacy & Security*. The signature it has
+  (ad hoc) names nobody; without it macOS would call the app damaged. A certificate and notarizing need a paid Apple
+  Developer account. With one, turn `hardenedRuntime` on again and add the camera and microphone entitlements.
+- **The `.rpm`** is installed with `sudo dnf install ./Swarm-Browser.rpm`. From Fedora 45 on `rpm -i` refuses packages without
+  a signature, while `dnf` still takes a file it is given. `desktop/scripts/try-rpm.sh` tries it in Fedora and AlmaLinux.

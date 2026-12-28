@@ -91,12 +91,16 @@ async function main() {
     fs.mkdirSync(bin)
     const pkexec = (code) => fs.writeFileSync(path.join(bin, 'pkexec'), `#!/bin/sh\nexit ${code}\n`, { mode: 0o755 })
     process.env.PATH = `${bin}:${PATH}`
-    update.how = { file: 'Swarm-Browser.deb', asks: true }
+    update.how = { file: 'Swarm-Browser.deb', asks: 'apt-get' }
     answer = 0
     pkexec(127)
     await swarm.getNewest()
     seen.refused = asked.splice(0)
     seen.command = copied === `sudo apt install '${update.path('Swarm-Browser.deb')}'`
+    update.how = { file: 'Swarm-Browser.rpm', asks: 'dnf' }
+    await swarm.getNewest()
+    seen.dnf = copied === `sudo dnf install '${update.path('Swarm-Browser.rpm')}'`
+    asked.splice(0)
     pkexec(126)
     await swarm.getNewest()
     seen.cancelled = asked.splice(0)

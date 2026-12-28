@@ -1,5 +1,6 @@
 # Packages Swarm Browser. Build the site first (`npx vite build` in the
-# repo root), then `npm run dist:linux` or `npm run dist:win` here.
+# repo root), then `npm run dist:linux`, `dist:win` or `dist:mac` here. For Linux and
+# Windows on 64-bit ARM: `dist:linux:arm64` and `dist:win:arm64` (electron-builder.arm64.yml).
 appId: network.swarm-space.browser
 productName: Swarm Browser
 copyright: Copyright © Swarm Space
@@ -49,10 +50,8 @@ toolsets:
 win:
   icon: build/icon.png
   target:
-    - target: nsis
-      arch: x64
-    - target: portable
-      arch: x64
+    - nsis
+    - portable
 
 nsis:
   artifactName: Swarm-Browser-Setup.${ext}
@@ -72,16 +71,17 @@ portable:
   artifactName: Swarm-Browser-Portable.${ext}
   requestExecutionLevel: user
 
-# Not built in CI yet. On a Mac: `npm run dist:mac`. Signed only for the Mac
-# that built it (ad hoc); passing it on needs an Apple Developer certificate.
+# Signed without a certificate (ad hoc), so macOS warns before the first start. Apple's
+# hardened runtime is of use only with a certificate, and would keep the camera and
+# microphone from the app unless it had an entitlement for each.
 mac:
   icon: build/icon.png
   category: public.app-category.social-networking
   identity: '-'
+  hardenedRuntime: false
   artifactName: Swarm-Browser-${arch}.${ext}
   target:
-    - target: dmg
-      arch: [arm64, x64]
+    - dmg
   extendInfo:
     NSCameraUsageDescription: Used when you turn on your camera in a meeting.
     NSMicrophoneUsageDescription: Used when you turn on your microphone in a meeting or room.
@@ -97,10 +97,9 @@ linux:
   maintainer: bobdub <191671082+bobdub@users.noreply.github.com>
   vendor: Swarm Space
   target:
-    - target: AppImage
-      arch: x64
-    - target: deb
-      arch: x64
+    - AppImage
+    - deb
+    - rpm
 
 appImage:
   artifactName: Swarm-Browser.${ext}
@@ -123,3 +122,19 @@ deb:
     - libsecret-1-0
     - libgbm1
     - libasound2t64 | libasound2
+
+# For Fedora, RHEL and what is made from them. It asks for libraries by the names in the files
+# themselves, because the packages that hold them are not called the same everywhere.
+rpm:
+  artifactName: Swarm-Browser.${ext}
+  afterRemove: build/rpm-after-remove.tpl
+  depends:
+    - libgtk-3.so.0()(64bit)
+    - libnotify.so.4()(64bit)
+    - libnss3.so()(64bit)
+    - libatspi.so.0()(64bit)
+    - libsecret-1.so.0()(64bit)
+    - libcups.so.2()(64bit)
+    - libgbm.so.1()(64bit)
+    - libasound.so.2()(64bit)
+    - xdg-utils

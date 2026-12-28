@@ -30,7 +30,9 @@ interface Software extends Option {
   /** What to have or know before downloading. */
   before?: ReactNode;
   action: { label: string; href: string; page?: boolean };
-  other?: { label: string; href: string; hint: string };
+  others?: { label: string; href: string }[];
+  /** Which of the files to take. */
+  choice?: ReactNode;
   steps: ReactNode[];
   note?: ReactNode;
   checksums: { label: string; href: string };
@@ -43,6 +45,8 @@ const installDeb = [
   <>Double-click the downloaded file. If it does not open in your software center, right-click it and choose <strong>Open with</strong>.</>,
   <>Choose <strong>Install</strong>.</>,
 ];
+/** What the files for ARM are for, where most computers are Intel or AMD. */
+const forArm = "The first is for 64-bit Intel and AMD, which most computers have. Take the one for ARM if yours has an ARM processor";
 const browserSums = { label: "SHA256SUMS.txt", href: `${BROWSER}/SHA256SUMS.txt` };
 const osVersion = <>The newest version is named on the <a className="text-primary underline" href={OS_PAGE}>release page</a></>;
 
@@ -82,13 +86,34 @@ const BROWSERS: Software[] = [
     title: "Swarm Browser for Windows",
     version: `Version ${line(version)}`,
     action: { label: "Download", href: `${BROWSER}/Swarm-Browser-Setup.exe` },
-    other: { label: "Download portable", href: `${BROWSER}/Swarm-Browser-Portable.exe`, hint: "The portable one runs as it is, without installing." },
+    others: [
+      { label: "Download portable", href: `${BROWSER}/Swarm-Browser-Portable.exe` },
+      { label: "Download for ARM", href: `${BROWSER}/Swarm-Browser-Setup-arm64.exe` },
+      { label: "Portable for ARM", href: `${BROWSER}/Swarm-Browser-Portable-arm64.exe` },
+    ],
+    choice: <>{forArm}, such as a Snapdragon: Windows names it under <strong>Settings</strong>, <strong>System</strong>, <strong>About</strong>. The portable ones run as they are, without installing.</>,
     steps: [
       "Double-click the downloaded file.",
       unsigned,
       <>Follow the installer, and <strong>Swarm Browser</strong> opens when it is done.</>,
     ],
-    note: "For 64-bit Intel and AMD.",
+    checksums: browserSums,
+  },
+  {
+    id: "mac",
+    icon: Laptop,
+    label: "Mac",
+    hint: "Apple or Intel processor",
+    title: "Swarm Browser for Mac",
+    version: `Version ${line(version)}`,
+    action: { label: "Download for Apple", href: `${BROWSER}/Swarm-Browser-arm64.dmg` },
+    others: [{ label: "Download for Intel", href: `${BROWSER}/Swarm-Browser-x64.dmg` }],
+    choice: <>In the Apple menu choose <strong>About This Mac</strong>. A chip named M1, M2 or later is from Apple. Macs from before late 2020 have Intel.</>,
+    steps: [
+      <>Open the downloaded file and drag <strong>Swarm Browser</strong> into <strong>Applications</strong>.</>,
+      "Open it from there. macOS will refuse, because the app is not signed with a certificate from Apple yet. Close the message.",
+      <>Open <strong>System Settings</strong>, then <strong>Privacy &amp; Security</strong>, scroll down and choose <strong>Open Anyway</strong> next to Swarm Browser. This is needed once for each version.</>,
+    ],
     checksums: browserSums,
   },
   {
@@ -99,8 +124,26 @@ const BROWSERS: Software[] = [
     title: "Swarm Browser for Ubuntu, Debian or Mint",
     version: `Version ${line(version)}`,
     action: { label: "Download", href: `${BROWSER}/Swarm-Browser.deb` },
+    others: [{ label: "Download for ARM", href: `${BROWSER}/Swarm-Browser-arm64.deb` }],
+    choice: <>{forArm}.</>,
     steps: [...installDeb, <>Open <strong>Swarm Browser</strong> from your apps.</>],
-    note: "For 64-bit Intel and AMD.",
+    checksums: browserSums,
+  },
+  {
+    id: "linux-rpm",
+    icon: Terminal,
+    label: "Linux (.rpm)",
+    hint: "Fedora or RHEL",
+    title: "Swarm Browser for Fedora or RHEL",
+    version: `Version ${line(version)}`,
+    action: { label: "Download", href: `${BROWSER}/Swarm-Browser.rpm` },
+    others: [{ label: "Download for ARM", href: `${BROWSER}/Swarm-Browser-arm64.rpm` }],
+    choice: <>{forArm}.</>,
+    steps: [
+      "Open a terminal in the folder with the downloaded file.",
+      <>Type <code>sudo dnf install ./Swarm-Browser.rpm</code>, or <code>./Swarm-Browser-arm64.rpm</code> at the end for ARM. The software center may refuse the file, because the package is not signed.</>,
+      <>Open <strong>Swarm Browser</strong> from your apps.</>,
+    ],
     checksums: browserSums,
   },
   {
@@ -111,12 +154,14 @@ const BROWSERS: Software[] = [
     title: "Swarm Browser for other Linux",
     version: `Version ${line(version)}`,
     action: { label: "Download", href: `${BROWSER}/Swarm-Browser.AppImage` },
+    others: [{ label: "Download for ARM", href: `${BROWSER}/Swarm-Browser-arm64.AppImage` }],
+    choice: <>{forArm}.</>,
     steps: [
       <>Right-click the downloaded file and choose <strong>Properties</strong>.</>,
       "Allow it to run as a program.",
       "Double-click it. There is nothing to install.",
     ],
-    note: "For 64-bit Intel and AMD. On Ubuntu 24.04 or later use the .deb instead: Ubuntu switches off a safety layer for this kind of file.",
+    note: "On Ubuntu 24.04 or later use the .deb instead: Ubuntu switches off a safety layer for this kind of file.",
     checksums: browserSums,
   },
 ];
@@ -183,7 +228,12 @@ const BOOTABLE: Software = {
 };
 
 /** The system this page is open on, where the browser tells. It can't tell one Linux from another. */
-const thisSystem = (userAgent: string) => (/Android/.test(userAgent) ? "android" : /Windows NT/.test(userAgent) ? "windows" : null);
+const thisSystem = ({ userAgent, maxTouchPoints }: Navigator) => {
+  if (/Android/.test(userAgent)) return "android";
+  if (/Windows NT/.test(userAgent)) return "windows";
+  // An iPad says it is a Mac, but no Mac has a touch screen.
+  return /Macintosh/.test(userAgent) && !maxTouchPoints ? "mac" : null;
+};
 
 function Picker({ step, question, options, picked, onPick }: {
   step: number;
@@ -221,7 +271,7 @@ function Picker({ step, question, options, picked, onPick }: {
   );
 }
 
-function SoftwareCard({ software: { title, version, before, action, other, steps, note, checksums } }: { software: Software }) {
+function SoftwareCard({ software: { title, version, before, action, others, choice, steps, note, checksums } }: { software: Software }) {
   const Icon = action.page ? ExternalLink : DownloadIcon;
   return (
     <Card role="region" aria-label={title} className="p-6 space-y-4 bg-card border-border/40">
@@ -236,9 +286,9 @@ function SoftwareCard({ software: { title, version, before, action, other, steps
             <Icon className="w-4 h-4 mr-2" /> {action.label}
           </a>
         </Button>
-        {other && <Button asChild variant="outline"><a href={other.href}>{other.label}</a></Button>}
+        {others?.map(({ label, href }) => <Button key={href} asChild variant="outline"><a href={href}>{label}</a></Button>)}
       </div>
-      {other && <p className="text-sm text-muted-foreground">{other.hint}</p>}
+      {choice && <p className="text-sm text-muted-foreground">{choice}</p>}
       <ol className="list-decimal pl-5 space-y-2 text-sm text-foreground/80 leading-relaxed">
         {steps.map((step, i) => <li key={i}>{step}</li>)}
       </ol>
@@ -259,7 +309,7 @@ export default function Download() {
   const what = WHAT.find(({ id }) => id === params.get("what"))?.id;
   const kind = what === "os" ? KINDS.find(({ id }) => id === params.get("kind"))?.id : undefined;
   const systems = what === "browser" ? BROWSERS : kind === "app" ? OS_APPS : null;
-  const wanted = params.get("system") ?? thisSystem(navigator.userAgent);
+  const wanted = params.get("system") ?? thisSystem(navigator);
   const system = systems?.find(({ id }) => id === wanted);
   const software = kind === "bootable" ? BOOTABLE : system;
 
@@ -294,8 +344,9 @@ export default function Download() {
           {software && what === "browser" && (
             <>
               <p>
-                <strong>Updates:</strong> Swarm Browser keeps itself up to date from then on. The .deb asks for your password
-                first, and an Android phone asks you to agree.
+                <strong>Updates:</strong> Swarm Browser keeps itself up to date from then on. The .deb and .rpm ask for your
+                password first, and an Android phone asks you to agree. On a Mac it tells you about a new version, and you
+                download it here.
               </p>
               <p>
                 <strong>Your account:</strong> it lives in each browser separately. To use yours in Swarm Browser, open your
