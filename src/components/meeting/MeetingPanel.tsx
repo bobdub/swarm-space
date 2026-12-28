@@ -9,6 +9,7 @@ import { CallDockBar } from '@/components/av/CallDock';
 import { CopyLinkButton } from '@/components/av/CopyLinkButton';
 import { ScreenShareButton } from '@/components/av/ScreenShareButton';
 import { WatchAgainButton } from '@/components/av/WatchAgainButton';
+import { ChannelMenu } from '@/components/channels/ChannelMenu';
 import { Button } from '@/components/ui/button';
 import type { useMeetingCall } from '@/hooks/useMeetingCall';
 import { cn } from '@/lib/utils';
@@ -54,6 +55,7 @@ const Unread = ({ count }: { count: number }) => count === 0 ? null : (
 interface MeetingPanelProps {
   view: MeetingPanelView;
   title: string;
+  roomId: string;
   path: string;
   inviteUrl: string;
   call: ReturnType<typeof useMeetingCall>;
@@ -68,12 +70,12 @@ interface MeetingPanelProps {
 
 /** The meeting while another page is open: a panel with the room's essentials, or a small bar, and the call's window. */
 export function MeetingPanel(props: MeetingPanelProps) {
-  const { view, title, path, call, unread, onLeave } = props;
+  const { view, title, roomId, path, call, unread, onLeave } = props;
   const chatLabel = unread ? `Chat, ${unread} new` : 'Chat';
   return (
     <>
       {view.open ? <Card {...props} chatLabel={chatLabel} /> : (
-        <CallDockBar kind="meeting" icon={Users} title={title} path={path} call={call} onLeave={onLeave}>
+        <CallDockBar kind="meeting" icon={Users} title={title} roomId={roomId} path={path} call={call} onLeave={onLeave}>
           <Button
             type="button" size="icon" variant="ghost" className="relative h-8 w-8 shrink-0"
             aria-label={chatLabel} title={chatLabel}
@@ -99,7 +101,7 @@ export function MeetingPanel(props: MeetingPanelProps) {
 
 const FACES = 6;
 
-function Card({ view, title, path, inviteUrl, call, members, unread, chatLabel, hostHere, chat, people, onLeave }: MeetingPanelProps & { chatLabel: string }) {
+function Card({ view, title, roomId, path, inviteUrl, call, members, unread, chatLabel, hostHere, chat, people, onLeave }: MeetingPanelProps & { chatLabel: string }) {
   const navigate = useNavigate();
   const top = useCallBarTop();
   const { tab, setTab } = view;
@@ -119,7 +121,10 @@ function Card({ view, title, path, inviteUrl, call, members, unread, chatLabel, 
     >
       <header className="flex shrink-0 items-center gap-1 px-3 pt-2">
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-sm font-semibold">{title}</h2>
+          <div className="flex min-w-0 items-center gap-1">
+            <h2 className="truncate text-sm font-semibold">{title}</h2>
+            <ChannelMenu current={roomId} className="h-6" />
+          </div>
           <p className="text-xs text-foreground/60">{hostHere ? `${members.length} in the meeting` : 'The host is away'}</p>
         </div>
         <Button type="button" size="icon" variant="ghost" className="h-8 w-8 shrink-0" onClick={() => navigate(path)} aria-label={`Return to ${title}`} title="Return to the room">

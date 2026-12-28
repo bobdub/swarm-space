@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, MessageSquare, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Users, Video, VideoOff } from 'lucide-react';
 import { AvStage } from '@/components/av/AvStage';
 import { CallControl } from '@/components/av/CallControl';
+import { ChannelMenu } from '@/components/channels/ChannelMenu';
 import { CopyLinkButton } from '@/components/av/CopyLinkButton';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
@@ -88,6 +89,7 @@ function Room({ address, roomId, title, isHost, startWithMic, away, onLeave, use
       <MeetingPanel
         view={small}
         title={title}
+        roomId={roomId}
         path={meetingPath(address)}
         inviteUrl={meetingUrl(publicOrigin(), address)}
         call={call}
@@ -107,7 +109,10 @@ function Room({ address, roomId, title, isHost, startWithMic, away, onLeave, use
         <Button asChild variant="ghost" size="icon" className="shrink-0">
           <Link to={MEETING_EXIT_PATH} aria-label="Back to the app" title="Back to the app"><ArrowLeft className="h-5 w-5" /></Link>
         </Button>
-        <h1 className="min-w-0 flex-1 truncate text-base font-semibold">{title}</h1>
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <h1 className="truncate text-base font-semibold">{title}</h1>
+          <ChannelMenu current={roomId} />
+        </div>
         <CopyLinkButton url={meetingUrl(publicOrigin(), address)} />
       </header>
 

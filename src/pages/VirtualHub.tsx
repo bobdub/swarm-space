@@ -84,5 +84,6 @@ export default function VirtualHub() {
     activeRoomId,
     onLeave: () => navigate(`/projects/${project.id}`),
   });
-  return <BrainUniverseScene variant={variant} />;
+  // Another project is another channel: its scene starts afresh, with nothing of this one's call.
+  return <BrainUniverseScene key={project.id} variant={variant} />;
 }

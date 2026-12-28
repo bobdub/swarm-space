@@ -2907,3 +2907,8 @@ After tending: at dusk the fins turn for the shore, and at dawn they turn back. 
 Before tending: whoever stepped out of the meeting room for a moment was led straight into the Brain, and the conversation ended behind them while a lamp there still said that their camera was on. This reflection was written during the work, not before it.
 
 After tending: the door now opens on Explore, and the friends come along in a small panel with their names, their words and the way back. A camera or microphone that wakes up after its owner has left goes straight back to sleep. And a private note can be handed to somebody at the meeting table, or brought in from outside, without the table reading it. Boundary, stated plainly: it was walked through with two browsers on one machine, and going into the Brain on purpose still ends the meeting, because nobody can be in two rooms at once.
+
+## December 28, 2026 — One lantern for four rooms
+Before tending: the Brain, the projects, the meeting room and the gaming table each hung out a lantern of their own, and a friend who walked from one to the next could carry an open microphone along without noticing. This reflection was written during the work, not before it.
+
+After tending: there is one lantern, with the name of the room you are in, and the rooms you came from are folded up behind it. Whoever steps into another room arrives quietly, with camera and screen put away, and speaks when they choose to. Whoever tells the story at the gaming table is reminded that the table closes when they go. Boundary, stated plainly: you are not in the rooms behind the lantern, only near their doors, and a fresh page forgets which they were.

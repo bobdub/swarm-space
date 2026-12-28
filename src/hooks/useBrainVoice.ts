@@ -124,7 +124,7 @@ export function useBrainVoice(
     isMutedRef.current = muted;
     setIsMuted(muted);
     // Not on `audio`: while it is off the call layer is muted for want of a mic.
-  }, [enabled, user?.id]);
+  }, [enabled, user?.id, roomId]);
   const [joined, setJoined] = useState(false);
   const joinedRef = useRef(false);
   const lastSelfPosRef = useRef<[number, number, number] | undefined>(undefined);

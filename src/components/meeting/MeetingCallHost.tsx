@@ -7,7 +7,7 @@ import { lazy, Suspense, useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useP2PContext } from '@/contexts/P2PContext';
 import { useAuth } from '@/hooks/useAuth';
-import { endMeetingCall, hasOwnCall, useMeetingCallState, type MeetingCall } from '@/lib/meeting/meetingCall';
+import { endMeetingCall, hasOwnCall, setMeetingCallAside, useMeetingCallState, type MeetingCall } from '@/lib/meeting/meetingCall';
 import {
   isRemovedFromMeeting, startHosting, useMeetingModeration,
 } from '@/lib/meeting/meetingModeration';
@@ -25,7 +25,7 @@ export function MeetingCallHost(): JSX.Element | null {
   const live = useLiveRoomBinding();
   // Taking part in a live room, unlike seeing one in the feed, is another call.
   const over = !user || hasOwnCall(pathname) || (!!live.roomId && live.audio);
-  useEffect(() => { if (call && over) endMeetingCall(call.roomId); }, [call, over]);
+  useEffect(() => { if (call && over) setMeetingCallAside(call.roomId); }, [call, over]);
   // Gone in the same render that shows the other page, so this call lets go of its devices before that one starts.
   if (!call || over) return null;
   return (

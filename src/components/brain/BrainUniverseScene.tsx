@@ -234,6 +234,8 @@ import { useNetworkChatPeers } from '@/hooks/useNetworkChatPeers';
 import { isPeerMuted, useMutedPeers } from '@/lib/brain/mutedPeersStore';
 import { armChatChirpAudio, chirpForRemoteLine } from '@/lib/brain/chatChirp';
 import { isBrainSynced, syncBrainRoom } from '@/lib/brain/brainSyncStore';
+import { ChannelMenu } from '@/components/channels/ChannelMenu';
+import { BRAIN_CHANNEL, comesFromAnother, enterChannel, projectChannel } from '@/lib/channels/channelStore';
 import { getMeetingCall } from '@/lib/meeting/meetingCall';
 import type { BrainVariant } from '@/lib/brain/variants';
 // The Raven: the ship by the village jetty and her log (docs/features/the-raven.md).
@@ -1581,17 +1583,21 @@ const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps
     [builder],
   );
   const [portals, setPortals] = useState<BrainPortal[]>([]);
-  // A meeting or game being left for the Brain lets go of its camera and screen
-  // only after this first render, so what they still show is not ours.
+  // A live room's view is not a channel of its own.
+  const channel = useMemo(() => variant.kind === 'lobby' ? BRAIN_CHANNEL
+    : variant.kind === 'project' && projectId ? projectChannel(projectId, title) : null, [variant.kind, projectId, title]);
+  // The channel being left for this one lets go of its camera and screen only
+  // after this first render, so what they still show is not ours.
+  const [othersMedia] = useState(() => (channel ? comesFromAnother(channel.id) : getMeetingCall() !== null));
   const [cameraOn, setCameraOn] = useState(() =>
-    user && !getMeetingCall() ? getWebRTCManager(user.id, user.username).isCameraOn() : false,
+    user && !othersMedia ? getWebRTCManager(user.id, user.username).isCameraOn() : false,
   );
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const canvasDpr = useAdaptiveDpr();
   // A share started earlier keeps running while Brain-synced on other pages,
   // so coming back picks the live capture up again.
   const [screenStream, setScreenStream] = useState<MediaStream | null>(() =>
-    user && !getMeetingCall() ? getWebRTCManager(user.id, user.username).getScreenStream() : null,
+    user && !othersMedia ? getWebRTCManager(user.id, user.username).getScreenStream() : null,
   );
   const [rtcParticipants, setRtcParticipants] = useState<import('@/lib/webrtc/types').VideoParticipant[]>([]);
 
@@ -1676,6 +1682,8 @@ const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps
   // and the mic is only requested when they press the mic button.
   const micChoice = useBrainMicChoice();
   const micOn = micChoice && !watchOnly;
+  // Ahead of the call's own effects, which read the mute this may set.
+  useEffect(() => { if (ready && channel) enterChannel(channel); }, [ready, channel]);
   const {
     participants: voicePeers,
     isMuted,
@@ -2825,6 +2833,7 @@ const BrainUniverseScene = ({ variant, hidden = false }: BrainUniverseSceneProps
           <ArrowLeft className="mr-1 h-4 w-4" /> {leaveLabel}
         </Button>
         <div className="flex flex-wrap justify-end gap-1.5 sm:gap-2">
+          {channel && <ChannelMenu current={channel.id} label="Channels" className="h-9 rounded-md border border-input bg-[hsla(265,70%,8%,0.7)] px-3" />}
           <WatchAgainButton people={avPeople} variant="outline" size="sm" className="bg-[hsla(265,70%,8%,0.7)] text-gold" />
           {!watchOnly && <>
           <Button
