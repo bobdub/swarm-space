@@ -3088,3 +3088,8 @@ After tending: each window has its own sill with the same door, and what stands 
 Before tending: six carts left for the market together or not at all. One needed a horse from a stable that is often empty, and so the other five stood loaded in the yard while travellers asked for their goods. Written before the work.
 
 After tending: the carts for Windows and Linux still leave together, because the guest house lives from them. The two for the Mac may follow when their horse comes, and a late cart never unloads over a newer one. Boundary, stated plainly: nobody is sent for the horse. Somebody has to start the waiting cart again by hand, or the next market day brings it.
+
+## December 28, 2026 — The villager's window that would not step aside
+Before tending: when a villager spoke, its words hung in one fixed place at the top of the view, over whatever the traveller wanted to look at, and no hand could move them. This reflection was written during the work, not before it.
+
+After tending: the window is carried by its top and stretched from any corner, stays inside the view, and waits where it was left for the next villager. Boundary, stated plainly: it was moved with a mouse in a real Brain and by tests, not yet by a finger on a real phone, and one place is remembered for all villagers, not one for each.

@@ -1,6 +1,6 @@
 # Talking to villagers
 
-Stand within 5 m of a villager and press and hold on its body until the ring fills (0.7 s). A small window opens with its name, what it is doing now, how well the two of you know each other, and what was said. It goes on with its day, so it may walk off: past 9 m it can't hear, and catching up lets the talk go on. A villager asleep or eating at home is spoken to inside its home, not through the wall. The Boundary Marker and a piece waiting to be placed keep their own press.
+Stand within 5 m of a villager and press and hold on its body until the ring fills (0.7 s). A small window opens with its name, what it is doing now, how well the two of you know each other, and what was said. Drag the window by its top to move it and by any corner to resize it; it stays on the screen and opens where you left it, for every villager on this device. It goes on with its day, so it may walk off: past 9 m it can't hear, and catching up lets the talk go on. A villager asleep or eating at home is spoken to inside its home, not through the wall. The Boundary Marker and a piece waiting to be placed keep their own press.
 
 ## What a villager has to go on
 

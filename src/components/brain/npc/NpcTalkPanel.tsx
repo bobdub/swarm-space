@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { HoldProgressRing } from '@/components/ui/HoldProgressRing';
 import { Input } from '@/components/ui/input';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { useFloatingRect, type FloatingRect, type ResizeCorner } from '@/hooks/useFloatingRect';
 import { getEarthPoseTime } from '@/lib/brain/earth';
 import { NO_LOOK } from '@/lib/brain/lookGuard';
 import { getNpc } from '@/lib/brain/npc/npcRegistry';
@@ -19,6 +20,26 @@ import { tipsEarned } from '@/lib/pub/bartenderTip';
 import { formatSwarm } from '@/lib/blockchain/infinity/barTab';
 import { closeTalk, MAX_SAID, tell } from '@/lib/brain/npc/talk/conversation';
 import { TALK_HOLD_MS, useTalk, type TalkState } from '@/lib/brain/npc/talk/talkStore';
+import { cn } from '@/lib/utils';
+
+/** Where the window was left, for every villager on this device. */
+export const TALK_RECT_KEY = 'swarm:npc-talk-rect:v1';
+const MIN_W = 240;
+const MIN_H = 220;
+
+const CORNERS: Record<ResizeCorner, { place: string; name: string }> = {
+  nw: { place: 'left-0 top-0 cursor-nwse-resize rounded-tl-xl border-l-2 border-t-2', name: 'top left' },
+  ne: { place: 'right-0 top-0 cursor-nesw-resize rounded-tr-xl border-r-2 border-t-2', name: 'top right' },
+  sw: { place: 'bottom-0 left-0 cursor-nesw-resize rounded-bl-xl border-b-2 border-l-2', name: 'bottom left' },
+  se: { place: 'bottom-0 right-0 cursor-nwse-resize rounded-br-xl border-b-2 border-r-2', name: 'bottom right' },
+};
+
+/** Top centre, below the Brain's own bars, as it opened before it could be moved. */
+function initialRect(vw: number, vh: number): FloatingRect {
+  const w = Math.min(352, vw - 24);
+  const h = Math.min(320, vh - 16);
+  return { x: (vw - w) / 2, y: vw < 640 ? 144 : 64, w, h };
+}
 
 export function NpcTalkPanel({ playerId }: { playerId: string }) {
   const talk = useTalk();
@@ -98,6 +119,7 @@ function Conversation({ npcId, talk, playerId }: { npcId: string; talk: TalkStat
 
   const npc = getNpc(npcId);
   const tips = useTips(npc?.name);
+  const { style, beginMove, beginResizeFrom } = useFloatingRect({ storageKey: TALK_RECT_KEY, minW: MIN_W, minH: MIN_H, initial: initialRect });
   if (!npc) return null;
   const { doing } = npcActivity(npc, getEarthPoseTime());
   const known = acquaintanceWith(npc);
@@ -111,9 +133,15 @@ function Conversation({ npcId, talk, playerId }: { npcId: string; talk: TalkStat
       data-testid="npc-talk"
       {...NO_LOOK}
       onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeTalk(); } }}
-      className="absolute left-1/2 top-36 z-[74] flex w-[min(22rem,calc(100vw-1.5rem))] -translate-x-1/2 flex-col gap-2 rounded-xl border border-accent/40 bg-background/90 p-3 text-sm text-foreground shadow-xl sm:top-16"
+      style={style}
+      className="fixed z-[74] flex flex-col gap-2 rounded-xl border border-accent/40 bg-background/90 p-3 text-sm text-foreground shadow-xl"
     >
-      <div className="flex items-start justify-between gap-2">
+      <div
+        onPointerDown={beginMove}
+        data-testid="npc-talk-handle"
+        title="Drag to move"
+        className="flex shrink-0 cursor-move touch-none select-none items-start justify-between gap-2"
+      >
         <div className="min-w-0">
           <div className="font-semibold">{npc.name}</div>
           <div className="truncate text-xs text-muted-foreground" data-testid="npc-doing">{doing[0].toUpperCase() + doing.slice(1)}</div>
@@ -124,11 +152,11 @@ function Conversation({ npcId, talk, playerId }: { npcId: string; talk: TalkStat
           <X className="h-4 w-4" />
         </Button>
       </div>
-      <div className="flex gap-3">
+      <div className="flex shrink-0 gap-3">
         <Known label={`${npc.name} knows you`} value={known.npc} />
         <Known label={`You know ${npc.name}`} value={known.player} />
       </div>
-      <div aria-live="polite" className="max-h-40 space-y-1.5 overflow-y-auto overscroll-contain [overflow-wrap:anywhere]">
+      <div aria-live="polite" className="min-h-0 flex-1 space-y-1.5 overflow-y-auto overscroll-contain [overflow-wrap:anywhere]">
         {talk.lines.map((line) => (
           <p key={line.id} className={line.from === 'npc' ? 'rounded-lg bg-secondary/60 px-2 py-1' : 'ml-6 rounded-lg bg-primary/20 px-2 py-1 text-right'}>
             {line.text}
@@ -138,8 +166,8 @@ function Conversation({ npcId, talk, playerId }: { npcId: string; talk: TalkStat
         {talk.mood === 'quiet' && <p className="px-2 text-xs italic text-muted-foreground">{npc.name} has nothing to say to that.</p>}
         <div ref={end} />
       </div>
-      {!talk.near && <p className="text-xs text-muted-foreground">{npc.name} has walked on. Catch up to keep talking.</p>}
-      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
+      {!talk.near && <p className="shrink-0 text-xs text-muted-foreground">{npc.name} has walked on. Catch up to keep talking.</p>}
+      <form className="flex shrink-0 gap-2" onSubmit={(e) => { e.preventDefault(); send(); }}>
         <Input
           ref={input}
           value={said}
@@ -154,6 +182,15 @@ function Conversation({ npcId, talk, playerId }: { npcId: string; talk: TalkStat
           <Send className="h-4 w-4" />
         </Button>
       </form>
+      {(Object.keys(CORNERS) as ResizeCorner[]).map((corner) => (
+        <div
+          key={corner}
+          onPointerDown={beginResizeFrom(corner)}
+          data-testid={`npc-talk-resize-${corner}`}
+          className={cn('absolute z-20 h-4 w-4 touch-none border-accent/70', CORNERS[corner].place)}
+          aria-label={`Resize window from the ${CORNERS[corner].name}`}
+        />
+      ))}
     </div>
   );
 }
