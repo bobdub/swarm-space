@@ -1,0 +1,27 @@
+#!/bin/sh
+# SwarmOS in a window on Windows (os/window, SwarmOS-Linux.exe): what differs there from a computer of its own.
+# The virtual machine names itself, and anywhere else this does nothing.
+#   window          for the person, with the desktop: the screen takes the size of the window.
+#   window clock    as root (swarmos-window.service): the clock is put right after the virtual machine stood still.
+[ "$(cat /sys/class/dmi/id/product_name 2> /dev/null)" = "SwarmOS window" ] || exit 0
+
+if [ "${1:-}" = clock ]; then
+  # The machine's own clock is kept by QEMU, in UTC whatever /etc/adjtime says, and is always right. The system's clock
+  # stops whenever the virtual machine does: while Windows sleeps, and it would only catch up once a time server answers.
+  while sleep 10; do
+    real=$(cat /sys/class/rtc/rtc0/since_epoch 2> /dev/null) || continue
+    off=$((real - $(date +%s)))
+    [ "${off#-}" -le 5 ] || date -s "@$real" > /dev/null
+  done
+fi
+
+# QEMU tells the screen which size the window has now, and the screen has to be told to take it.
+fit() {
+  screen=$(xrandr | sed -n 's/^\([^ ]*\) connected.*/\1/p' | head -n 1)
+  [ -n "$screen" ] || return 0
+  before=$(xrandr | sed -n 's/^Screen 0:.* current \([0-9]* x [0-9]*\),.*/\1/p')
+  xrandr --output "$screen" --auto
+  [ "$before" = "$(xrandr | sed -n 's/^Screen 0:.* current \([0-9]* x [0-9]*\),.*/\1/p')" ] || /usr/lib/swarmos/background
+}
+fit
+udevadm monitor --udev --subsystem-match=drm | while read -r _; do fit; done

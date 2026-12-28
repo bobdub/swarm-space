@@ -20,7 +20,7 @@ jobs:
           Test-Path C:\Windows\System32\WinHvPlatform.dll
           bcdedit | sls hypervisor
       - uses: msys2/setup-msys2@v2
-        with: { msystem: UCRT64, install: mingw-w64-ucrt-x86_64-qemu mingw-w64-ucrt-x86_64-ntldd }
+        with: { msystem: UCRT64, update: true, install: mingw-w64-ucrt-x86_64-qemu mingw-w64-ucrt-x86_64-ntldd mingw-w64-ucrt-x86_64-virglrenderer }
       - shell: msys2 {0}
         run: |
           set +e
@@ -33,6 +33,18 @@ jobs:
           ntldd -R $Q | grep -v -i 'windows' | awk '{print $3}' | sort -u > dlls; wc -l dlls; cat dlls | tr '\\' '/' | xargs -I{} cygpath -u {} > dl2
           xargs du -ch < dl2 | sort -h | tail -30; ls -l $Q
           mkdir b; cp $(cat dl2) $Q b/; tar cJf b.tar.xz b; ls -l b.tar.xz
+      - name: Which library does not load
+        shell: pwsh
+        run: |
+          $bin = (Get-ChildItem -Path D:\a\_temp\msys64\ucrt64\bin -ErrorAction SilentlyContinue | Select-Object -First 1).DirectoryName
+          if (-not $bin) { $bin = (Get-ChildItem -Recurse -Filter qemu-system-x86_64.exe -Path D:\a\_temp -ErrorAction SilentlyContinue | Select-Object -First 1).DirectoryName }
+          "bin: $bin"
+          Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class L { [DllImport("kernel32.dll", SetLastError=true, CharSet=CharSet.Unicode)] public static extern IntPtr LoadLibraryEx(string n, IntPtr f, uint flags); [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] public static extern bool SetDllDirectory(string d); [DllImport("kernel32.dll")] public static extern uint SetErrorMode(uint m); }'
+          [void][L]::SetErrorMode(0x8003); [void][L]::SetDllDirectory($bin)
+          $names = (Get-Content dlls -ErrorAction SilentlyContinue | ForEach-Object { Split-Path $_ -Leaf })
+          foreach ($name in $names) { $h = [L]::LoadLibraryEx((Join-Path $bin $name), [IntPtr]::Zero, 0); if ($h -eq [IntPtr]::Zero) { "FAILS $name error $([Runtime.InteropServices.Marshal]::GetLastWin32Error())" } }
+          & "$bin\qemu-system-x86_64.exe" --version; "exit {0:x}" -f $LASTEXITCODE
+          $env:PATH = "$bin;$env:PATH"; & "$bin\qemu-system-x86_64.exe" --version; "exit {0:x}" -f $LASTEXITCODE
       - shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
         run: gh run download 52193541376 -R ${{ github.repository }} -n SwarmOS -D iso; ls -l iso
