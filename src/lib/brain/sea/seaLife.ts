@@ -17,13 +17,24 @@
  * the creature's roam radius, so a creature can never swim into the
  * shallows or onto a beach without any per-frame terrain checks.
  *
+ * Sharks keep a day, as real ones do. From dusk (`SHARK_IN_FROM_H`, solar
+ * time where they live) they leave deep water for the nearest shore, prowl a
+ * smaller loop there through the night, and are back out by the morning.
+ * Those within reach of the villagers' night beach come there for the bait
+ * (`npc/nightFishing.ts`). The way in is picked once from the same terrain:
+ * a straight run with at least SHARK_INSHORE_DEPTH of water under the whole
+ * loop all the way, so no shark is ever stranded.
+ *
  * Everything is in Earth-local coordinates (the frame that spins with the
  * planet), like the jetty and the boats.
  */
 
 import { EARTH_RADIUS, type Vec3 } from '../earth';
 import { groundElevationAt } from '../groundHeight';
-import { getVillageDockSite, starboardOf, travel } from './dockSite';
+import { hoursSince, solarHourAt } from '../nature/wildClock';
+import { villageNormal } from '../npc/homeIsland';
+import { VILLAGE_CENTRE } from '../npc/villageSite';
+import { getVillageDockSite, starboardOf, travel, travelTangent } from './dockSite';
 
 export type SeaCreatureKind = 'school' | 'shark';
 
@@ -49,6 +60,8 @@ export interface SeaCreature {
   depth: number;
   /** Seed for per-fish colour and offsets. */
   seed: number;
+  /** Sharks near a shore: the way in at night, a unit tangent at `home` and how far (m). */
+  inshore?: { way: Vec3; metres: number };
 }
 
 export interface SeaPose {
@@ -70,6 +83,23 @@ export const SHARK_MIN_DEPTH = 12;
 export const SCHOOL_DEPTH = 0.9;
 /** Shark body centre (m under): the dorsal fin breaks the surface. */
 export const SHARK_DEPTH = 0.45;
+/** Water (m, at mean sea level) a shark keeps under its whole loop at night. */
+export const SHARK_INSHORE_DEPTH = 1.6;
+/** Farthest a shark comes in for the night (m). */
+export const SHARK_INSHORE_REACH_M = 700;
+/** Its loop inshore, as a share of the one out in deep water. */
+const SHARK_INSHORE_SCALE = 0.4;
+/** Solar hours a shark leaves deep water, is inshore, turns back, and is out again. */
+export const SHARK_IN_FROM_H = 18;
+export const SHARK_IN_H = 20.5;
+export const SHARK_OUT_FROM_H = 4;
+export const SHARK_OUT_H = 6.5;
+/**
+ * The villagers' night beach: the way to it from the village circle (degrees
+ * from east towards north), and how far out along it the sharks gather (m).
+ */
+export const NIGHT_BEACH_DEG = 65;
+const NIGHT_BEACH_SHARKS_M = 146;
 /** Lattice sizes over the planet. */
 const SCHOOL_LATTICE = 450;
 const SHARK_LATTICE = 140;
@@ -182,6 +212,91 @@ function make(
   };
 }
 
+/** The unit tangent at the shark's home `angle` round from e1. */
+function wayAt(c: SeaCreature, angle: number): Vec3 {
+  const co = Math.cos(angle);
+  const si = Math.sin(angle);
+  return normalize([c.e1[0] * co + c.e2[0] * si, c.e1[1] * co + c.e2[1] * si, c.e1[2] * co + c.e2[2] * si]);
+}
+
+/** The loop's centre and tangents once the shark has come `share` of its way in. */
+function loopFrame(c: SeaCreature, share: number): { home: Vec3; e1: Vec3; e2: Vec3; scale: number } {
+  const { inshore } = c;
+  if (!inshore || share <= 0) return { home: c.home, e1: c.e1, e2: c.e2, scale: 1 };
+  const { way } = inshore;
+  const m = inshore.metres * share;
+  // The part of a tangent along the way turns with the ground; the part across it stays.
+  const ahead = travelTangent(c.home, way, m);
+  const carry = (e: Vec3): Vec3 => {
+    const along = e[0] * way[0] + e[1] * way[1] + e[2] * way[2];
+    return normalize([
+      e[0] + (ahead[0] - way[0]) * along,
+      e[1] + (ahead[1] - way[1]) * along,
+      e[2] + (ahead[2] - way[2]) * along,
+    ]);
+  };
+  return { home: travel(c.home, way, m), e1: carry(c.e1), e2: carry(c.e2), scale: 1 - (1 - SHARK_INSHORE_SCALE) * share };
+}
+
+/** Is there water enough under the loop all the way in? */
+function wayIsWet(c: SeaCreature): boolean {
+  const steps = Math.ceil(c.inshore!.metres / 40);
+  for (let i = steps; i > 0; i--) {
+    const f = loopFrame(c, i / steps);
+    if (!loopIsWet(f.home, f.e1, f.e2, c.ax * f.scale, c.az * f.scale, SHARK_INSHORE_DEPTH)) return false;
+  }
+  return true;
+}
+
+/** How far the search for a shore steps (m), and the ways it looks. */
+const SHORE_STEP_M = 15;
+const SHORE_WAYS = 16;
+/** A shore this near (m) is no trip worth making. */
+const MIN_TRIP_M = 40;
+
+/** Where shark `c` spends its nights: by the villagers' beach if it can get there, else the nearest shore. */
+function findInshore(c: SeaCreature): SeaCreature['inshore'] {
+  const a = (NIGHT_BEACH_DEG * Math.PI) / 180;
+  const beach = villageNormal(
+    VILLAGE_CENTRE.tx + Math.cos(a) * NIGHT_BEACH_SHARKS_M,
+    VILLAGE_CENTRE.tz + Math.sin(a) * NIGHT_BEACH_SHARKS_M,
+  );
+  const metres = arcMetres(c.home, beach);
+  if (metres <= SHARK_INSHORE_REACH_M && metres > MIN_TRIP_M) {
+    const up = beach[0] * c.home[0] + beach[1] * c.home[1] + beach[2] * c.home[2];
+    const way = normalize([beach[0] - c.home[0] * up, beach[1] - c.home[1] * up, beach[2] - c.home[2] * up]);
+    const inshore = { way, metres };
+    if (wayIsWet({ ...c, inshore })) return inshore;
+  }
+  for (let m = SHORE_STEP_M; m <= SHARK_INSHORE_REACH_M; m += SHORE_STEP_M) {
+    for (let k = 0; k < SHORE_WAYS; k++) {
+      const way = wayAt(c, (k / SHORE_WAYS) * Math.PI * 2);
+      if (-groundElevationAt(travel(c.home, way, m)) >= SHARK_INSHORE_DEPTH) continue;
+      // Back off from the shallows until the whole loop floats.
+      for (let to = m - SHORE_STEP_M; to > MIN_TRIP_M; to -= SHORE_STEP_M) {
+        const inshore = { way, metres: to };
+        if (wayIsWet({ ...c, inshore })) return inshore;
+      }
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
+const smooth = (x: number) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
+
+/** How much of its way in shark `c` has come at shared time `t`: 0 by day, 1 through the night. */
+export function inshoreShare(c: SeaCreature, t: number): number {
+  if (!c.inshore) return 0;
+  const hour = solarHourAt(c.home, t);
+  const since = hoursSince(hour, SHARK_IN_FROM_H);
+  if (since >= hoursSince(SHARK_OUT_H, SHARK_IN_FROM_H)) return 0;
+  const out = hoursSince(SHARK_OUT_FROM_H, SHARK_IN_FROM_H);
+  return since < out
+    ? smooth(since / (SHARK_IN_H - SHARK_IN_FROM_H))
+    : 1 - smooth((since - out) / (SHARK_OUT_H - SHARK_OUT_FROM_H));
+}
+
 function nearVillage(
   kind: SeaCreatureKind,
   count: number,
@@ -244,33 +359,47 @@ export function getSeaLife(): SeaCreature[] {
     const c = make('shark', `shark-${i}`, normalize(n), 0x9000 + i * 40503, SHARK_ROAM_M, SHARK_MIN_DEPTH);
     if (c && spacedApart(all, c)) all.push(c);
   }
+  for (const c of all) if (c.kind === 'shark') c.inshore = findInshore(c);
   cached = all;
   return all;
 }
+
+/** Seconds over which a shark's pace towards the shore is read. */
+const PACE_S = 1;
 
 /** Where a creature is at shared time `t` (seconds). */
 export function seaPoseAt(c: SeaCreature, t: number): SeaPose {
   const a1 = c.w1 * t + c.p1;
   const a2 = c.w2 * t + c.p2;
-  const x = c.ax * Math.sin(a1);
-  const z = c.az * Math.sin(a2);
-  const vx = c.ax * c.w1 * Math.cos(a1);
-  const vz = c.az * c.w2 * Math.cos(a2);
-  const n = offsetPoint(c.home, c.e1, c.e2, x, z);
-  const speed = Math.hypot(vx, vz);
-  // Heading: the loop's velocity, carried to `n` (the loop is a few tens
-  // of metres on a 1.7 km planet, so projecting onto n's tangent plane is
+  const share = inshoreShare(c, t);
+  const { home, e1, e2, scale } = loopFrame(c, share);
+  const ax = c.ax * scale;
+  const az = c.az * scale;
+  const n = offsetPoint(home, e1, e2, ax * Math.sin(a1), az * Math.sin(a2));
+  let v = add(e1, ax * c.w1 * Math.cos(a1), e2, az * c.w2 * Math.cos(a2));
+  if (c.inshore) {
+    // On the way in or out, the whole loop moves along with it and shrinks or grows.
+    const gain = (inshoreShare(c, t + PACE_S / 2) - inshoreShare(c, t - PACE_S / 2)) / PACE_S;
+    if (gain !== 0) {
+      const pace = travelTangent(c.home, c.inshore.way, c.inshore.metres * share);
+      v = add(v, 1, pace, c.inshore.metres * gain);
+      const shrink = -(1 - SHARK_INSHORE_SCALE) * gain;
+      v = add(v, 1, add(e1, c.ax * shrink * Math.sin(a1), e2, c.az * shrink * Math.sin(a2)), 1);
+    }
+  }
+  const speed = Math.hypot(v[0], v[1], v[2]);
+  // Heading: the velocity, carried to `n` (the loop is a few tens of
+  // metres on a 1.7 km planet, so projecting onto n's tangent plane is
   // plenty). A momentary stop keeps the last good direction via e1.
-  const raw: Vec3 = speed > 1e-6
-    ? [
-        (c.e1[0] * vx + c.e2[0] * vz) / speed,
-        (c.e1[1] * vx + c.e2[1] * vz) / speed,
-        (c.e1[2] * vx + c.e2[2] * vz) / speed,
-      ]
-    : c.e1;
+  const raw: Vec3 = speed > 1e-6 ? [v[0] / speed, v[1] / speed, v[2] / speed] : e1;
   const d = raw[0] * n[0] + raw[1] * n[1] + raw[2] * n[2];
   const heading = normalize([raw[0] - n[0] * d, raw[1] - n[1] * d, raw[2] - n[2] * d]);
   return { n, heading, speed };
+}
+
+/** `a`·x + `b`·z. */
+function add(a: Vec3, x: number, b: Vec3, z: number): Vec3 {
+  return [a[0] * x + b[0] * z, a[1] * x + b[1] * z, a[2] * x + b[2] * z];
 }
 
 /** Surface distance (m) between two Earth-local unit normals. */
@@ -281,14 +410,17 @@ export function arcMetres(a: Vec3, b: Vec3): number {
   return Math.atan2(Math.hypot(cx, cy, cz), a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) * EARTH_RADIUS;
 }
 
-/** Creatures whose loop comes within `radiusM` of `n` (cheap broad phase). */
+/** Creatures whose loop, by day or by night, comes within `radiusM` of `n` (cheap broad phase). */
 export function seaLifeNear(n: Vec3, radiusM: number, kind?: SeaCreatureKind): SeaCreature[] {
   const out: SeaCreature[] = [];
   for (const c of getSeaLife()) {
     if (kind && c.kind !== kind) continue;
     // The loop stays in the box ±ax × ±az, so its corners are the farthest out.
     const reach = radiusM + Math.hypot(c.ax, c.az) * 1.02;
-    if (arcMetres(n, c.home) <= reach) out.push(c);
+    // Halfway in, and half the way more, covers a shark's whole night.
+    const half = (c.inshore?.metres ?? 0) / 2;
+    const middle = c.inshore ? travel(c.home, c.inshore.way, half) : c.home;
+    if (arcMetres(n, middle) <= reach + half) out.push(c);
   }
   return out;
 }

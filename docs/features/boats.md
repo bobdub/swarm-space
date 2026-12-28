@@ -88,7 +88,7 @@ Status: **live** in the Brain world. The full design and build history is in
   - Sharks on a rod from the Lab ([how to make one](player-buildings.md)):
     no luck is involved. Cast from the shore, a deck or a rod holder, with
     the rod in your hand, and the readout says how far off the nearest shark
-    swims. Once it is within the rod's range of the float (in 3 m of water or
+    swims. Once it is within the rod's range of the float (in 1.6 m of water or
     more) it comes for the bait, in about 4 s right beside it and 20 s from
     the edge of the range, and only a boat under way outruns it. Fish keep
     clear meanwhile. The farther off it came from, the more line it runs out
@@ -99,6 +99,11 @@ Status: **live** in the Brain world. The full design and build history is in
   sea, with a few close to the jetty, and now and then one leaps clear.
   Sharks patrol deep water well out past the shelf, their fins cutting the
   surface. Everyone sees the same fish and sharks in the same places.
+- **Sharks at night.** From dusk (18:00 where they live) most sharks leave
+  deep water and are close to a shore by 20:30. They prowl there in water as
+  shallow as 1.6 m until 4:00 and are back out by 6:30, so a night swim is
+  riskier and a Lab rod reaches them from closer in. Two come to the beach
+  north-east of the village, where [villagers fish for them](villager-lives.md).
 - **Sharks and swimmers.** Swim within about 12 m of a shark and you get a
   warning. Within 3 m it bites once: you lose 2 Food (whatever you have, up
   to 2) and get shoved 2 m away, and that shark dives away for 30 s. Swing
@@ -170,7 +175,7 @@ Rules worth keeping:
   `useBrainVoice`, which only pass it along.
 - **Sea life is never sent.** Every school and shark has a home picked from
   shared terrain (only where the whole loop is in deep enough water) and a
-  path on the shared clock, so every peer computes the same creatures.
+  path on the shared clock, a shark's way inshore at night included, so every peer computes the same creatures.
   The one shared fact is a caught shark: a `shark-caught` nature event
   (`world/natureEventsStore.ts`) gossiped like a felled tree. A shark
   backing off after a bite or fleeing a knife is local to the player it

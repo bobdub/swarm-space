@@ -31,6 +31,15 @@ export const ROD_MATERIALS: Record<LabMaterialId, RodRatings> = {
   gem: { fish: 0.7, shark: 0.85 },
   gold: { fish: 0.6, shark: 1 },
 };
+
+/**
+ * The shark rod a villager takes to the beach at night (`npc/nightFishing.ts`):
+ * wood, stone and fiber, all things the village gathers itself. It is only ever
+ * in a villager's hand, so it is no tool of the catalogue.
+ */
+export const VILLAGE_SHARK_ROD_ID = 'villager_shark_rod';
+export const VILLAGE_SHARK_ROD: RodMix = { wood: 6, stone: 5, fiber: 1 };
+
 const MATERIAL_IDS = Object.keys(ROD_MATERIALS) as LabMaterialId[];
 
 /** Units of material that make a full-size rod; fewer make a flimsy one. */

@@ -37,7 +37,7 @@ static class Desktop
             using var job = new Native.Job();
             using var bar = new Bar(job, guard, behind);
             Application.Run(bar);
-            return 0;
+            return bar.Again ? Program.Again : 0;
         }
         catch (Exception wrong)
         {
@@ -59,9 +59,12 @@ static class Desktop
     }
 }
 
-/// <summary>Covers all screens, under everything else.</summary>
+/// <summary>Covers all screens, under everything else, with the picture of SwarmOS on each.</summary>
 sealed class Behind : Form
 {
+    /// <summary>The same picture as in the image (os/files/usr/share/swarmos/background.jpg), built into this file.</summary>
+    readonly Image? picture;
+
     public Behind()
     {
         FormBorderStyle = FormBorderStyle.None;
@@ -69,6 +72,26 @@ sealed class Behind : Form
         Bounds = Native.AllScreens;
         BackColor = Desktop.Dark;
         ShowInTaskbar = false;
+        DoubleBuffered = true;
+        ResizeRedraw = true;
+        using var built = typeof(Behind).Assembly.GetManifestResourceStream("background.jpg");
+        if (built is not null) picture = Image.FromStream(built);
+    }
+
+    /// <summary>On every screen the picture fills it, and what does not fit is cut off evenly.</summary>
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        base.OnPaint(e);
+        if (picture is null) return;
+        e.Graphics.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+        foreach (var screen in Screen.AllScreens)
+        {
+            var place = new Rectangle(screen.Bounds.Left - Left, screen.Bounds.Top - Top, screen.Bounds.Width, screen.Bounds.Height);
+            var wider = (long)picture.Width * place.Height > (long)picture.Height * place.Width;
+            var width = wider ? picture.Height * place.Width / place.Height : picture.Width;
+            var height = wider ? picture.Height : picture.Width * place.Height / place.Width;
+            e.Graphics.DrawImage(picture, place, new Rectangle((picture.Width - width) / 2, (picture.Height - height) / 2, width, height), GraphicsUnit.Pixel);
+        }
     }
 
     protected override bool ShowWithoutActivation => true;
@@ -95,7 +118,7 @@ sealed class Behind : Form
     }
 }
 
-/// <summary>The bar along the bottom: the browser, settings, open windows, battery and time. It looks like the one in os/files.</summary>
+/// <summary>The bar along the bottom: the menu, the browser, open windows, battery and time. It looks like the one in os/files.</summary>
 sealed class Bar : Form
 {
     const int Thick = 36, Widest = 260;
@@ -109,6 +132,7 @@ sealed class Bar : Form
     readonly System.Windows.Forms.Timer timer = new() { Interval = 250 };
     readonly ToolTip hint = new() { ShowAlways = true };
     readonly Icon raven = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+    readonly Icon? browser = Browser.Find() is { } file ? Icon.ExtractAssociatedIcon(file) : null;
     readonly HashSet<IntPtr> known = [];
     readonly ContextMenuStrip menu;
     /// <summary>What Windows' own bar takes from each side of the main screen.</summary>
@@ -119,7 +143,10 @@ sealed class Bar : Form
     (Rectangle main, Rectangle all) screens;
     IntPtr front;
     string shown = "";
-    bool opened, leaving;
+    bool opened, welcomed, leaving;
+
+    /// <summary>The person chose Restart: SwarmOS is to be opened again once this has closed.</summary>
+    public bool Again { get; private set; }
 
     public Bar(Native.Job job, Process? guard, Behind behind)
     {
@@ -134,18 +161,120 @@ sealed class Bar : Form
         BackColor = Desktop.Dark;
         ShowInTaskbar = false;
         DoubleBuffered = true;
-        menu = new ContextMenuStrip
+        menu = new ContextMenuStrip { Font = new Font("Segoe UI", 11) };
+        Dress(menu);
+        menu.Items.Add(Line("Swarm &Browser", () => Open(Browser.Find())));
+        var tools = Line("&Tools");
+        tools.DropDownItems.Add(Line("&Files", () => Tool(Tools.Files)));
+        tools.DropDownItems.Add(Line("&Calculator", () => Tool(Tools.Calculator)));
+        // conhost itself, because Windows 11 would hand a bare cmd to its Terminal app, which only shows on Windows' desktop.
+        tools.DropDownItems.Add(Line("&Terminal", () => Open(Path.Combine(Environment.SystemDirectory, "conhost.exe"), "cmd.exe /k cd /d \"%USERPROFILE%\"")));
+        tools.DropDownItems.Add(Line("Text &editor", () => Tool(Tools.Editor)));
+        Dress(tools.DropDown);
+        menu.Items.Add(tools);
+        var programs = Line("&Applications");
+        programs.DropDownItems.Add(Line("Looking…"));
+        Dress(programs.DropDown);
+        var listed = false;
+        programs.DropDownOpening += (_, _) =>
         {
-            BackColor = Desktop.Dark, ForeColor = Desktop.Light, ShowImageMargin = false, Font = new Font("Segoe UI", 10),
-            Renderer = new ToolStripProfessionalRenderer(new MenuColors()) { RoundedEdges = false }
+            if (listed) return;
+            listed = true;
+            List(programs);
         };
-        menu.Items.Add("&Sound", null, (_, _) => Open(Path.Combine(Environment.SystemDirectory, "SndVol.exe")));
-        menu.Items.Add(new ToolStripMenuItem("&Windows for a moment", null, (_, _) => Native.ShowDesktop(Program.Windows))
-        {
-            ShortcutKeyDisplayString = "Ctrl+Alt+Backspace"
-        });
-        menu.Items.Add("&Leave SwarmOS", null, async (_, _) => await LeaveAll());
+        menu.Items.Add(programs);
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(Line("S&ound", () => Open(Path.Combine(Environment.SystemDirectory, "SndVol.exe"))));
+        menu.Items.Add(Line("&Welcome to SWARM", () => Tool(Tools.Welcome)));
+        menu.Items.Add(new ToolStripSeparator());
+        // As bobdub asked: Restart opens SwarmOS anew, Sleep rests it until it is used again, Shut down closes it.
+        menu.Items.Add(Line("&Restart", async () => await LeaveAll(again: true)));
+        var sleep = Line("&Sleep", () => Native.ShowDesktop(Program.Windows));
+        sleep.ShortcutKeyDisplayString = "Ctrl+Alt+Backspace";
+        menu.Items.Add(sleep);
+        menu.Items.Add(Line("Shut &down", async () => await LeaveAll()));
         timer.Tick += (_, _) => Tick();
+    }
+
+    ToolStripMenuItem Line(string words, Action? does = null, Image? picture = null)
+    {
+        var line = new ToolStripMenuItem(words, picture) { ForeColor = Desktop.Light };
+        if (does is not null) line.Click += (_, _) => does();
+        return line;
+    }
+
+    void Dress(ToolStripDropDown list, bool pictures = false)
+    {
+        list.BackColor = Desktop.Dark;
+        list.ForeColor = Desktop.Light;
+        list.Font = menu.Font;
+        list.Renderer = new MenuLook();
+        if (list is ToolStripDropDownMenu lines) lines.ShowImageMargin = pictures;
+    }
+
+    /// <summary>The programs of this computer, by name. Where Windows keeps several in one folder, they are in one here too.</summary>
+    void List(ToolStripMenuItem into)
+    {
+        into.DropDownItems.Clear();
+        Dress(into.DropDown, pictures: true);
+        var groups = new Dictionary<string, ToolStripMenuItem>(StringComparer.OrdinalIgnoreCase);
+        var found = Programs.Find();
+        var alone = found.GroupBy(one => one.Group, StringComparer.OrdinalIgnoreCase).Where(group => group.Count() == 1).Select(group => group.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var program in found)
+        {
+            Image? picture = null;
+            try
+            {
+                using var icon = Icon.ExtractAssociatedIcon(program.File);
+                picture = icon is null ? null : new Bitmap(icon.ToBitmap(), SystemInformation.SmallIconSize);
+            }
+            catch (Exception none) when (none is IOException or ArgumentException or UnauthorizedAccessException) { /* then without a picture */ }
+            var line = Line(program.Name.Replace("&", "&&"), () => Start(program), picture);
+            if (program.Group == "" || alone.Contains(program.Group))
+            {
+                into.DropDownItems.Add(line);
+                continue;
+            }
+            var name = program.Group.Split('\\')[0];
+            if (!groups.TryGetValue(name, out var group))
+            {
+                groups[name] = group = Line(name.Replace("&", "&&"));
+                Dress(group.DropDown, pictures: true);
+                into.DropDownItems.Add(group);
+            }
+            group.DropDownItems.Add(line);
+        }
+        if (found.Count == 0) into.DropDownItems.Add(Line("None found") is var none ? Off(none) : null!);
+    }
+
+    static ToolStripMenuItem Off(ToolStripMenuItem line)
+    {
+        line.Enabled = false;
+        return line;
+    }
+
+    void Start(Programs.Entry program)
+    {
+        try
+        {
+            using (Native.Start(program.File, program.Arguments, job: job, folder: program.Folder)) { }
+        }
+        catch (System.ComponentModel.Win32Exception refused)
+        {
+            Program.Tell(refused.NativeErrorCode == 740
+                ? $"{program.Name} asks for an administrator, which SwarmOS can't give it. Start it in Windows."
+                : $"{program.Name} did not start here: {refused.Message}");
+        }
+    }
+
+    void Tool(string tool)
+    {
+        try
+        {
+            Tools.Open(tool, job: job);
+        }
+        catch (System.ComponentModel.Win32Exception) { /* nothing opens; the menu is still there */ }
     }
 
     protected override bool ShowWithoutActivation => true;
@@ -223,6 +352,12 @@ sealed class Bar : Form
             opened = true;
             Open(Browser.Find());
         }
+        // Once the browser is there, so that the welcome is not the first and only thing on an empty desktop.
+        if (opened && !welcomed && windows.Any(Browser.Owns))
+        {
+            welcomed = true;
+            if (Tools.FirstTime()) Tool(Tools.Welcome);
+        }
         LookAround();
         if (leave.WaitOne(0)) await LeaveAll();
     }
@@ -268,12 +403,12 @@ sealed class Bar : Form
         }
     }
 
-    Rectangle BrowserButton => new(Scaled(4), 0, Scaled(34), Height);
-    Rectangle SettingsButton => new(Scaled(38), 0, Scaled(34), Height);
+    Rectangle MenuButton => new(Scaled(4), Scaled(3), Scaled(92), Height - Scaled(6));
+    Rectangle BrowserButton => new(Scaled(100), 0, Scaled(34), Height);
 
     IEnumerable<(IntPtr window, Rectangle place)> Buttons()
     {
-        var left = SettingsButton.Right + Scaled(6);
+        var left = BrowserButton.Right + Scaled(6);
         var each = Math.Min(Scaled(Widest), (Width - left - Scaled(150)) / Math.Max(1, windows.Count));
         return windows.Select((window, index) => (window, new Rectangle(left + index * each, Scaled(2), each - Scaled(4), Height - Scaled(4))));
     }
@@ -284,10 +419,12 @@ sealed class Bar : Form
         var canvas = e.Graphics;
         using var small = new Font("Segoe UI", Scaled(13), GraphicsUnit.Pixel);
         using var large = new Font("Segoe UI", Scaled(15), GraphicsUnit.Pixel);
-        using var signs = new Font("Segoe MDL2 Assets", Scaled(17), GraphicsUnit.Pixel);
         using var lit = new SolidBrush(Desktop.Lit);
-        canvas.DrawIcon(raven, Middle(BrowserButton, Scaled(24)));
-        TextRenderer.DrawText(canvas, "\uE713", signs, SettingsButton, Desktop.Light, Line | TextFormatFlags.HorizontalCenter);
+        // The menu looks like the button it is, with its name on it: it is the way to everything, and the way out.
+        canvas.FillRectangle(lit, MenuButton);
+        canvas.DrawIcon(raven, Middle(new Rectangle(MenuButton.Left + Scaled(4), MenuButton.Top, Scaled(28), MenuButton.Height), Scaled(22)));
+        TextRenderer.DrawText(canvas, "Menu", large, Rectangle.FromLTRB(MenuButton.Left + Scaled(34), MenuButton.Top, MenuButton.Right, MenuButton.Bottom), Color.White, Line);
+        canvas.DrawIcon(browser ?? raven, Middle(BrowserButton, Scaled(24)));
         foreach (var (window, place) in Buttons())
         {
             if (window == front) canvas.FillRectangle(lit, place);
@@ -308,7 +445,7 @@ sealed class Bar : Form
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        var words = BrowserButton.Contains(e.Location) ? "Swarm Browser" : SettingsButton.Contains(e.Location) ? "Sound, Windows and leaving"
+        var words = BrowserButton.Contains(e.Location) ? "Swarm Browser" : MenuButton.Contains(e.Location) ? "Programs, tools, Sleep, Restart and Shut down"
             : e.X > Width - Scaled(60) ? DateTime.Now.ToString("D") : "";
         if (hint.GetToolTip(this) != words) hint.SetToolTip(this, words);
     }
@@ -321,12 +458,12 @@ sealed class Bar : Form
         {
             Open(Browser.Find());
         }
-        else if (SettingsButton.Contains(e.Location))
+        else if (MenuButton.Contains(e.Location))
         {
             // Only the front program's menu closes by a click beside it.
             Native.SetForegroundWindow(Handle);
             hint.Hide(this);
-            menu.Show(this, new Point(SettingsButton.Left, 0), ToolStripDropDownDirection.AboveRight);
+            menu.Show(this, new Point(MenuButton.Left, 0), ToolStripDropDownDirection.AboveRight);
         }
         else if (Buttons().FirstOrDefault(one => one.place.Contains(e.Location)).window is var window && window != IntPtr.Zero)
         {
@@ -344,14 +481,14 @@ sealed class Bar : Form
     }
 
     /// <summary>Opens a program here. The browser, when it is open, brings its window forward instead.</summary>
-    void Open(string? file)
+    void Open(string? file, string arguments = "")
     {
         if (file is null || !File.Exists(file)) return;
-        using (Native.Start(file, "", job: job)) { }
+        using (Native.Start(file, arguments, job: job)) { }
     }
 
-    /// <summary>Closes what is open, then goes back to Windows for good.</summary>
-    async Task LeaveAll()
+    /// <summary>Closes what is open, then goes back to Windows: for good, or with `again` until SwarmOS has opened anew.</summary>
+    async Task LeaveAll(bool again = false)
     {
         if (leaving) return;
         leaving = true;
@@ -367,24 +504,44 @@ sealed class Bar : Form
         {
             // Asked for from Windows' bar, the person may be over there.
             Native.ShowDesktop(Program.Name);
-            if (!Program.Ask("Something is still open here, and maybe asks you something first.\n\nLeave SwarmOS all the same? What was not saved is lost."))
+            if (!Program.Ask($"Something is still open here, and maybe asks you something first.\n\n{(again ? "Restart" : "Shut down")} SwarmOS all the same? What was not saved is lost."))
             {
                 Cursor = Cursors.Default;
                 leaving = false;
                 return;
             }
         }
+        Again = again;
         GoToWindows();
         // The browser may be in the middle of installing its next version. That gets a minute to end.
         for (var i = 0; closed && i < 300 && job.Count > 0; i++) await Task.Delay(200);
         Close();
     }
 
+    sealed class MenuLook() : ToolStripProfessionalRenderer(new MenuColors())
+    {
+        /// <summary>The arrow of a line that opens more: Windows would draw it black on this dark ground.</summary>
+        protected override void OnRenderArrow(ToolStripArrowRenderEventArgs arrow)
+        {
+            arrow.ArrowColor = Desktop.Light;
+            base.OnRenderArrow(arrow);
+        }
+    }
+
     sealed class MenuColors : ProfessionalColorTable
     {
         public override Color ToolStripDropDownBackground => Desktop.Dark;
+        public override Color ImageMarginGradientBegin => Desktop.Dark;
+        public override Color ImageMarginGradientMiddle => Desktop.Dark;
+        public override Color ImageMarginGradientEnd => Desktop.Dark;
         public override Color MenuBorder => Desktop.Lit;
         public override Color MenuItemBorder => Desktop.Lit;
         public override Color MenuItemSelected => Desktop.Lit;
+        public override Color MenuItemSelectedGradientBegin => Desktop.Lit;
+        public override Color MenuItemSelectedGradientEnd => Desktop.Lit;
+        public override Color MenuItemPressedGradientBegin => Desktop.Lit;
+        public override Color MenuItemPressedGradientEnd => Desktop.Lit;
+        public override Color SeparatorDark => Desktop.Lit;
+        public override Color SeparatorLight => Desktop.Lit;
     }
 }

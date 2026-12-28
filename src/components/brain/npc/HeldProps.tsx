@@ -1,9 +1,11 @@
 /** What a villager holds, drawn with the hand at the origin and up along +y. */
+import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { toolKindOf } from '@/lib/brain/npc/npcTools';
 import { getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import { BUCKET_GRIP_Y, BucketModel } from '@/components/world/BucketModel';
 import { FishingRodModel } from '@/components/world/FishingRodModel';
+import { SHARK_BELLY, SHARK_COLOR, sharkGeometries } from '@/components/brain/sea/sharkShape';
 
 /** Villagers are small: a full-size bucket would drag on the ground. */
 const NPC_BUCKET_SCALE = 0.55;
@@ -55,5 +57,27 @@ export function HeldGlass({ drinkId }: { drinkId: string }) {
         <meshStandardMaterial color={DRINK_COLOR[drinkId] ?? '#d98a1f'} roughness={0.35} />
       </mesh>
     </>
+  );
+}
+
+/** The shark a villager landed tonight, lying on its side on the sand. The origin is the ground under it. */
+export function LandedShark() {
+  const shape = useMemo(sharkGeometries, []);
+  useEffect(() => () => { shape.body.dispose(); shape.fins.dispose(); shape.tail.dispose(); }, [shape]);
+  return (
+    <group position={[0, 0.26, 0]} rotation={[0, 0, Math.PI / 2 - 0.15]}>
+      <mesh geometry={shape.body} castShadow>
+        <meshStandardMaterial color={SHARK_COLOR} roughness={0.5} />
+      </mesh>
+      <mesh geometry={shape.body} position={[0, -0.1, 0]} scale={[0.92, 0.82, 0.95]}>
+        <meshStandardMaterial color={SHARK_BELLY} roughness={0.6} />
+      </mesh>
+      <mesh geometry={shape.fins} castShadow>
+        <meshStandardMaterial color={SHARK_COLOR} roughness={0.5} side={THREE.DoubleSide} />
+      </mesh>
+      <mesh geometry={shape.tail} position={[0, 0.05, 1.25]} castShadow>
+        <meshStandardMaterial color={SHARK_COLOR} roughness={0.5} side={THREE.DoubleSide} />
+      </mesh>
+    </group>
   );
 }

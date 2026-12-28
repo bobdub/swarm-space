@@ -39,7 +39,7 @@ import { getCrewRole } from './crew';
 import { castOrReel, getFishing, stopFishing, updateFishing, type NearShark } from './fishing';
 import { getFleet } from './fleet';
 import { readRodMix, rodHandling, type RodHandling } from './rodCraft';
-import { schoolNear } from './seaLife';
+import { SHARK_INSHORE_DEPTH, schoolNear } from './seaLife';
 import { hookableShark, sharkGone, sharkNearest, sharkStillHookable } from './sharks';
 import { starboardOf, travel } from './dockSite';
 import {
@@ -63,7 +63,7 @@ export const LINE_SLACK_M = 1.5;
 /** On a deck the boat drifts under the angler, so the line pays out this far (m). */
 export const LINE_SLACK_ABOARD_M = 12;
 /** A shark of the sea won't come into water shallower than this (m) at the float. */
-export const SHARK_LURE_DEPTH_M = 3;
+export const SHARK_LURE_DEPTH_M = SHARK_INSHORE_DEPTH;
 /** A grown pond fish this close to the float (m) takes the bait sooner, like a school at sea. */
 const POND_NEAR_M = 2;
 /** Feet this far below the sea's surface (m) are swimming, not wading. */

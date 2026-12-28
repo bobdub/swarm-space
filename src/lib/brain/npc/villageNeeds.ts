@@ -71,6 +71,10 @@ export interface NeedSegment {
   evolved?: true;
   /** Its place at the pub, for an evolving life. */
   pub?: { role: PubRole; phase: number };
+  /** Out for sharks: its place on the beach (`nightFishing.ts`). */
+  sharks?: number;
+  /** Where it stands in the day the routine drew up, when nights out have moved it along the list. */
+  block?: number;
   /** Health when the activity started, for an evolving life. */
   health?: number;
 }

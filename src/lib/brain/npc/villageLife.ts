@@ -12,6 +12,8 @@
  *    Poor health takes the pull out of work and play alike.
  *  - The bar, the gaming table, the arcade, the film upstairs and the village
  *    circle are choices, weighed against its needs. Nobody has to go.
+ *  - Two founders a night may go down to the beach after sharks, which feeds
+ *    them too, but it is weighed like any evening out: a tired one goes to bed.
  *  - A late night out moves its body clock a little later, morning work a
  *    little earlier. Nothing caps that, so a villager can become a night owl.
  *  - Nobody is put on a rota for the bar. Whoever is most drawn to it and fit
@@ -63,7 +65,7 @@ export interface LifeState extends Body {
 /** A way to spend an evening. All but the circle are at the pub. */
 export type Leisure = 'circle' | 'counter' | 'table' | 'arcade' | 'film';
 
-interface Choice { drive: NpcDrive; pub?: 'tend' | Exclude<Leisure, 'circle'> }
+interface Choice { drive: NpcDrive; sharks?: true; pub?: 'tend' | Exclude<Leisure, 'circle'> }
 
 export interface LifeVillager { name: string; seed: PersonalitySeed }
 
@@ -77,6 +79,8 @@ export interface Night {
   filmSeat: number;
   options: readonly Leisure[];
   keeps: boolean;
+  /** Its place on the beach, on a night it may fish for sharks. */
+  sharks?: number;
 }
 
 /** The pub's evening starts, and its night ends, at these solar hours. */
@@ -93,6 +97,10 @@ const LEISURE_FROM_H = 15;
 const POORLY = 0.35;
 const EXHAUSTED = 0.8;
 const STARVING = 0.6;
+
+/** Sharks are inshore, and worth going out for, between these solar hours. */
+const SHARKS_FROM_H = 20;
+const SHARKS_UNTIL_H = 4;
 
 const MEALS_KEPT = 4;
 /** Meals an hour's hunting or fishing brings home, and an hour in the garden. */
@@ -159,6 +167,7 @@ export function liveDay(v: LifeVillager, start: LifeState, day: number, nights: 
   /** Hours given to each way of spending the evening, which grows stale. */
   let spent: Partial<Record<Leisure, number>> = {};
   let served = 0;
+  let sharking = 0;
   const mood = nights.map((n) => new Map(n.options.map((o) => [o, APPEAL[o](seed) + 0.12 * hash01(`${name}:${n.night}:${o}`)])));
 
   const pickWork = (): NpcDrive => {
@@ -212,6 +221,10 @@ export function liveDay(v: LifeVillager, start: LifeState, day: number, nights: 
     if (evening && s.health > POORLY && s.fatigue < EXHAUSTED && s.hunger < STARVING && s.thirst < STARVING) {
       const spirits = vigour * (1 - 0.6 * pos(s.fatigue - 0.5)) ;
       if (night.keeps) offer({ drive: 'socialise', pub: 'tend' }, (0.7 + 0.15 * s.keeping) * spirits);
+      if (night.sharks !== undefined && !night.keeps && (hour >= SHARKS_FROM_H || hour < SHARKS_UNTIL_H)) {
+        const draw = 0.68 + 0.1 * pos(seed.riskTolerance) + (s.larder < 1 ? 0.1 : 0) - 0.05 * sharking;
+        offer({ drive: 'fish', sharks: true }, (draw + (s.doing.sharks ? 0.06 : 0)) * spirits);
+      }
       for (const o of night.options) {
         // Out under the stars only while there is some light left.
         if (o === 'circle' && !(hour >= PUB_FROM_H && hour < BEDTIME_H)) continue;
@@ -228,9 +241,9 @@ export function liveDay(v: LifeVillager, start: LifeState, day: number, nights: 
   for (let i = 0; i * NEED_STEP_H < 24; i++) {
     const hour = i * NEED_STEP_H;
     const night = hour < 12 ? nights[0] : nights[1];
-    if (hour === 12) spent = {};
+    if (hour === 12) { spent = {}; sharking = 0; }
     const next = choose(hour, night);
-    if (next.drive !== s.doing.drive || next.pub !== s.doing.pub) {
+    if (next.drive !== s.doing.drive || next.pub !== s.doing.pub || next.sharks !== s.doing.sharks) {
       // Up from a real sleep: a new day's garden, stroll and work.
       if (s.doing.drive === 'rest' && s.held * NEED_STEP_H >= 3) { s.bouts = 0; s.tended = false; s.strolled = false; }
       s.held = 0;
@@ -241,9 +254,11 @@ export function liveDay(v: LifeVillager, start: LifeState, day: number, nights: 
         start: hour, drive: next.drive, duty: false, evolved: true,
         needs: { thirst: s.thirst, hunger: s.hunger, fatigue: s.fatigue }, health: s.health,
         ...(next.pub ? { pub: placeOf(next.pub, night) } : {}),
+        ...(next.sharks ? { sharks: night.sharks } : {}),
       });
     }
     live(s, m, mod24(hour - s.drift));
+    if (next.sharks) sharking += NEED_STEP_H;
     if (next.drive === 'socialise') {
       const o = next.pub ?? 'circle';
       if (o === 'tend') served += NEED_STEP_H;
@@ -306,11 +321,13 @@ const GUESTS: readonly Leisure[] = ['circle', 'film'];
  * A founder's place on `night`. Four have seats downstairs and four upstairs,
  * and it changes every night, so no two are ever given the same seat.
  */
-function founderNight(index: number, night: number, keeper: number): Night {
+function founderNight(index: number, night: number, keeper: number, sharks: boolean): Night {
   const n = (((index + night * 3) % 8) + 8) % 8;
   const down = n < GROUP;
   const seat = n % GROUP;
-  return { night, seat, filmSeat: seat + LOUNGE_FROM, options: down ? DOWNSTAIRS : UPSTAIRS, keeps: index === keeper };
+  // The last of each four has a place on the beach as well.
+  const beach = sharks && seat === GROUP - 1 ? { sharks: down ? 0 : 1 } : {};
+  return { night, seat, filmSeat: seat + LOUNGE_FROM, options: down ? DOWNSTAIRS : UPSTAIRS, keeps: index === keeper, ...beach };
 }
 
 /** A village-born villager's place: a seat for the night, clear of the founders'. */
@@ -339,7 +356,7 @@ export class LifeRoll {
   private ends = new Map<number, End>();
   private marks = new Map<number, End>();
 
-  constructor(private readonly who: readonly LifeVillager[], readonly from: number, private readonly founders: boolean) {
+  constructor(private readonly who: readonly LifeVillager[], readonly from: number, private readonly founders: boolean, private readonly sharksFrom = Infinity) {
     this.marks.set(from, { states: who.map(newLife), keeper: -1 });
   }
 
@@ -372,7 +389,7 @@ export class LifeRoll {
   }
 
   private night(v: LifeVillager, i: number, night: number, keeper: number): Night {
-    return this.founders ? founderNight(i, night, keeper) : guestNight(v.name, night);
+    return this.founders ? founderNight(i, night, keeper, night >= this.sharksFrom) : guestNight(v.name, night);
   }
 
   private offers(states: readonly LifeState[], night: number): number {

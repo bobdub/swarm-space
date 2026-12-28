@@ -48,10 +48,10 @@ export interface PubSpot extends PathPoint {
 
 const FOUNDERS = INITIAL_NPCS.map((n) => n.name);
 /** The founder `turn` places down the list on `day`: 0 keeps the bar, 1 to 4 are the party. */
-const onTurn = (day: number, turn: number) => FOUNDERS[(((day + turn) % FOUNDERS.length) + FOUNDERS.length) % FOUNDERS.length];
+export const founderOnTurn = (day: number, turn: number): string => FOUNDERS[(((day + turn) % FOUNDERS.length) + FOUNDERS.length) % FOUNDERS.length];
 
-export const bartenderOn = (day: number): string => onTurn(day, 0);
-export const partyOn = (day: number): string[] => Array.from({ length: PARTY }, (_, seat) => onTurn(day, seat + 1));
+export const bartenderOn = (day: number): string => founderOnTurn(day, 0);
+export const partyOn = (day: number): string[] => Array.from({ length: PARTY }, (_, seat) => founderOnTurn(day, seat + 1));
 
 /** What the villager does at the pub on the evening of `day`, or null when it stays in the village. */
 export function pubRole(name: string, day: number): PubRole | null {

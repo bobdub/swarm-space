@@ -24,22 +24,23 @@ sealed class Guard : ApplicationContext
     int quiet;
     bool ended;
 
-    public static void Run()
+    /// <summary>Opens SwarmOS and stays until it is closed. True when the person chose Restart there.</summary>
+    public static bool Run()
     {
         if (Browser.Find() is null)
         {
             if (Program.Ask("SwarmOS needs Swarm Browser, which is not installed on this computer yet.\n\nOpen the page to get it? Start SwarmOS again after that."))
                 using (Process.Start(Downloads)) { }
-            return;
+            return false;
         }
         // The browser runs once for each account, so a second start would only open a window on the Windows desktop.
         if (Browser.IsOpen)
         {
-            if (!Program.Ask("Swarm Browser is open. SwarmOS uses the same account, so the browser has to close first. Your tabs come back in SwarmOS.\n\nClose it and go on?")) return;
+            if (!Program.Ask("Swarm Browser is open. SwarmOS uses the same account, so the browser has to close first. Your tabs come back in SwarmOS.\n\nClose it and go on?")) return false;
             if (!Browser.Close())
             {
                 Program.Tell("Swarm Browser did not close. Maybe it asks you something. Close it, then start SwarmOS again.");
-                return;
+                return false;
             }
         }
 
@@ -73,9 +74,16 @@ sealed class Guard : ApplicationContext
             Native.SetWorkArea(Native.FreeInWindows(windowsBar), fit: false);
         }
         if (!desktop.HasExited) End(desktop);
+        else if (desktop.ExitCode == Program.Again && wrong is null)
+        {
+            // What was open there ends with its desktop, which can take a moment. The browser must be gone before it is opened anew.
+            for (var i = 0; i < 100 && Browser.IsOpen; i++) Thread.Sleep(100);
+            return true;
+        }
         else if (!ended && desktop.ExitCode != 0)
             wrong ??= $"SwarmOS ended by a mistake of its own, so you are back in Windows. You can start it again.\n\nIf it said why, that is in {Program.Notes}";
         if (wrong is not null) Program.Tell(wrong);
+        return false;
     }
 
     Guard(Process desktop, EventWaitHandle alive, EventWaitHandle leave)
@@ -85,7 +93,7 @@ sealed class Guard : ApplicationContext
         this.leave = leave;
         var menu = new ContextMenuStrip();
         menu.Items.Add("Go to SwarmOS", null, (_, _) => Go());
-        menu.Items.Add("Leave SwarmOS", null, (_, _) => Leave());
+        menu.Items.Add("Shut down SwarmOS", null, (_, _) => Leave());
         icon = new NotifyIcon
         {
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath), Text = "SwarmOS is open", ContextMenuStrip = menu, Visible = true
@@ -143,7 +151,7 @@ sealed class Guard : ApplicationContext
         }
         else if (where == Program.Windows && last == Program.Name && Program.IsThere)
         {
-            Say("SwarmOS is still open. Click here to go back to it.");
+            Say("SwarmOS sleeps, with everything in it still open. Click here to wake it.");
         }
         if (where is not null) last = where;
     }

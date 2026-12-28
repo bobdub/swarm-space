@@ -22,6 +22,7 @@ import {
   worldPosToLocalNormal,
   type Vec3,
 } from '@/lib/brain/earth';
+import { VILLAGE_SHARK_ROD_ID } from '@/lib/brain/sea/rodCraft';
 import { getToolAny } from '@/lib/brain/toolCatalog';
 import { FIRE_PIT_ID, getPrefab } from '@/lib/brain/prefabHouseCatalog';
 import { listPlacements, type PlacementRecord } from '@/lib/world/worldPlacementsStore';
@@ -58,6 +59,7 @@ export interface LooseTool {
  */
 export function toolKindOf(prefabId: string): NpcToolKind | null {
   if (prefabId === FIRE_PIT_ID) return null;
+  if (prefabId === VILLAGE_SHARK_ROD_ID) return 'fish';
   const tool = getToolAny(prefabId);
   if (tool) {
     // Claiming land is the players' own work.
