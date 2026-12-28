@@ -2,8 +2,9 @@
 # that it can read the kind: GIMP for a PDF, Audacity for a song, the background's helper for a picture.
 [Default Applications]
 # A web link clicked in another program, such as one in a document or a program's Help.
-x-scheme-handler/http=swarm-browser.desktop
-x-scheme-handler/https=swarm-browser.desktop
+x-scheme-handler/http=swarmos-web.desktop
+x-scheme-handler/https=swarmos-web.desktop
+x-scheme-handler/swarm=swarmos-web.desktop
 application/pdf=org.gnome.Evince.desktop
 image/vnd.djvu=org.gnome.Evince.desktop
 application/postscript=org.gnome.Evince.desktop
@@ -43,7 +44,8 @@ image/webp=gpicview.desktop
 image/bmp=gpicview.desktop
 image/tiff=gpicview.desktop
 
-# Swarm Browser's package names only swarm:// links as its own, so the system is told here that it takes these too.
+# Said here too, because the list of what each program opens is made before SwarmOS adds its own files.
 [Added Associations]
-x-scheme-handler/http=swarm-browser.desktop
-x-scheme-handler/https=swarm-browser.desktop
+x-scheme-handler/http=swarmos-web.desktop
+x-scheme-handler/https=swarmos-web.desktop
+x-scheme-handler/swarm=swarmos-web.desktop

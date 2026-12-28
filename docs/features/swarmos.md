@@ -53,7 +53,7 @@ the file's name changes with every version.
 - **What opens a file** (`/etc/xdg/mimeapps.list`): a PDF the document viewer (Evince), a zip or other archive Xarchiver, music and
   films mpv, a picture the image viewer. Without the list the system takes whichever program says first that it reads the kind, which
   was GIMP for a PDF and Audacity for a song. A web link clicked in another program, such as one in a document or a program's Help, opens in Swarm Browser in a tab of
-  its own: the list names the browser for `http` and `https`, and the browser takes such a link from outside (`linkPlace` in
+  its own: the list names `swarmos-web.desktop` for `http`, `https` and `swarm` links, which starts the browser by its plain name (the browser's own entry starts it by a path with a space in it, which `xdg-open` can't read, so Qt programs such as Krita opened nothing with it), and the browser takes such a link from outside (`linkPlace` in
   `desktop/src/links.cjs`) from the version after 0.453 on. An older browser only comes to the front.
 - **A welcome** (`welcome`): five short pages on what SwarmOS is, how it differs from a regular system and how to arrange
   it. The set-up's last page leads to them, and the menu has them for later.
