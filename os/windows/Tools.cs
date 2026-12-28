@@ -699,6 +699,12 @@ sealed class EditorWindow : ToolWindow
                 encoding = Encoding.Default;
                 words = encoding.GetString(bytes);
             }
+            // The field would show it up to its first empty letter only, and saving would cut the rest away.
+            if (words.IndexOf('\0') >= 0)
+            {
+                Program.Tell($"{Path.GetFileName(path)} is not a text that this editor can show whole, so it is not opened.");
+                return;
+            }
             shortEnds = words.Contains('\n') && !words.Contains("\r\n");
             text.Text = shortEnds ? words.Replace("\n", "\r\n") : words;
             text.Select(0, 0);
