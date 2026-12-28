@@ -21,6 +21,7 @@ else
 fi
 browser=Swarm-Browser$arch.$kind
 share=/usr/share/swarmos
+found=/var/lib/swarmos/swarm-get
 rm -rf /var/lib/swarmos/swarm-get # what an earlier update found
 work=$(mktemp -d)
 chmod 755 "$work"
@@ -114,20 +115,24 @@ has() {
 }
 system_before=$(has swarmos) browser_before=$(has swarm-browser)
 unchanged() { [ "$(has swarmos)" = "$system_before" ] && [ "$(has swarm-browser)" = "$browser_before" ]; }
-# get <word>: what swarm-get says, in $work/said. Fails as swarm-get does.
-get() { swarm-get "$@" > "$work/said" 2>&1; }
+# get <words>: what swarm-get says, in $work/said. Fails as swarm-get does. Nobody is there to answer its questions.
+get() { swarm-get "$@" > "$work/said" 2>&1 < /dev/null; }
+says() { grep -q -- "$1" "$work/said"; }
+mkdir "$work/later"
+package swarm-browser 9999.0.1 "$work/later/$browser"
 
-# It takes two words, and nothing that names a program, a file or a place.
-for words in "install vim" "upgrade $work/newer/SwarmOS.deb" "update http://127.0.0.1:$port" "" "remove"; do
+# It takes its own words, and nothing that names a program, a file or a place.
+for words in "install vim" "upgrade $work/newer/$system" "update http://127.0.0.1:$port" "" "remove" "update upgrade"; do
   # shellcheck disable=SC2086
   if get $words; then fail "swarm-get $words was not refused"; fi
 done
 unchanged || fail "a refused word changed something"
-ok "only update and upgrade are taken"
+ok "only its own words are taken"
 
 get upgrade && fail "upgrade did something before any update"
-grep -q 'sudo swarm-get update' "$work/said" || fail "upgrade does not say to update first"
-ok "upgrade asks for an update first"
+says 'sudo swarm-get update' || fail "upgrade does not say to update first"
+get dist-upgrade && fail "dist-upgrade did something before any update"
+ok "upgrade and dist-upgrade ask for an update first"
 
 # Lists a stranger signed, naming files that are really there.
 cp "$work/newer/$system" "$site/swarmos/"
@@ -136,7 +141,8 @@ publish strangers swarmos swarmos-app.json swarmos-app 9999.01.01.0000 "$work/ne
 publish strangers swarm-browser swarm-browser-desktop.json desktop 9999.0.0 "$work/newer/$browser"
 get update && fail "update was content with lists a stranger signed"
 [ "$(grep -c 'does not carry our signature' "$work/said")" = 2 ] || fail "update believed a list a stranger signed"
-get upgrade || true
+get upgrade -y || true
+get dist-upgrade -y || true
 unchanged || fail "something a stranger signed was installed"
 ok "lists that we did not sign are left alone"
 
@@ -144,7 +150,8 @@ ok "lists that we did not sign are left alone"
 publish ours swarmos swarmos-app.json desktop 9999.01.01.0000 "$work/newer/$system"
 publish ours swarm-browser swarm-browser-desktop.json swarmos-app 9999.0.0 "$work/newer/$browser"
 get update && fail "update was content with the list of another app"
-get upgrade || true
+get upgrade -y || true
+get dist-upgrade -y || true
 unchanged || fail "the list of another app installed something"
 ok "nor is a list of ours for something else"
 
@@ -154,42 +161,102 @@ publish ours swarm-browser swarm-browser-desktop.json desktop 9999.0.0 "$work/ne
 echo changed >> "$site/swarmos/$system"
 echo changed >> "$site/swarm-browser/$browser"
 get update || fail "update could not read the lists we signed"
-grep -q '^SwarmOS .* 9999.01.01.0000 is ready' "$work/said" || fail "update did not find the newer SwarmOS"
-grep -q '^Swarm Browser .* 9999.0.0 is ready' "$work/said" || fail "update did not find the newer Swarm Browser"
+says '^SwarmOS .* 9999.01.01.0000 is ready: sudo swarm-get dist-upgrade' || fail "update did not find the newer SwarmOS"
+says '^Swarm Browser .* 9999.0.0 is ready: sudo swarm-get upgrade' || fail "update did not find the newer Swarm Browser"
 unchanged || fail "update installed something"
 ok "update finds what is newer, and installs nothing"
-get upgrade && fail "upgrade was content with files the lists do not name"
+get upgrade -y && fail "upgrade was content with a file the list does not name"
+get dist-upgrade -y && fail "dist-upgrade was content with a file the list does not name"
 unchanged || fail "a file the list does not name was installed"
 ok "a file that is not the one our list names is not installed"
 
-# The files the lists name.
+# The files the lists name. Without a yes, nothing.
 cp "$work/newer/$system" "$site/swarmos/"
 cp "$work/newer/$browser" "$site/swarm-browser/"
-get upgrade || fail "upgrade did not install what was ready"
-[ "$(has swarmos)" = 9999.01.01.0000 ] || fail "the newer SwarmOS is not installed"
+get upgrade || fail "upgrade failed when nobody answered"
+says 'Swarm Browser .* -> 9999.0.0' && says 'Nobody is here to answer' || fail "upgrade does not show what it would install and ask"
+get dist-upgrade || fail "dist-upgrade failed when nobody answered"
+says 'SwarmOS .* -> 9999.01.01.0000' && says 'To fetch: ' && says 'Nobody is here to answer' || fail "dist-upgrade does not show what it would install and ask"
+unchanged || fail "something was installed without a yes"
+ok "upgrade and dist-upgrade show what is newer and ask first"
+
+get upgrade -y || fail "upgrade did not install what was ready"
 [ "$(has swarm-browser)" = 9999.0.0 ] || fail "the newer Swarm Browser is not installed"
-[ -x /usr/bin/swarm-get ] && [ -x /usr/bin/swarmos ] || fail "SwarmOS is not whole after its upgrade"
-ok "upgrade installs the newer SwarmOS and Swarm Browser"
+[ "$(has swarmos)" = "$system_before" ] || fail "upgrade changed SwarmOS, which is dist-upgrade's"
+ok "upgrade installs the newer application, and leaves SwarmOS alone"
+get dist-upgrade -y || fail "dist-upgrade did not install what was ready"
+[ "$(has swarmos)" = 9999.01.01.0000 ] || fail "the newer SwarmOS is not installed"
+[ -x /usr/bin/swarm-get ] && [ -x /usr/bin/swarm ] && [ -x /usr/bin/swarmos ] || fail "SwarmOS is not whole after its upgrade"
+ok "dist-upgrade installs the newer SwarmOS"
 
 get update || fail "update failed when all is the newest"
 [ "$(grep -c 'This is the newest' "$work/said")" = 2 ] || fail "update does not say that this is the newest"
-get upgrade || fail "upgrade failed when there was nothing to do"
-grep -q 'Everything is the newest' "$work/said" || fail "upgrade does not say that there was nothing to do"
-ok "and then says that this is the newest"
+get upgrade -y && says 'Every application is the newest' || fail "upgrade does not say that there was nothing to do"
+get dist-upgrade -y && says 'This SwarmOS is the newest' || fail "dist-upgrade does not say that there was nothing to do"
+ok "and then they say that this is the newest"
 
-# Older versions that we signed once: nothing goes back.
+# status and the dragon need no administrator.
+anyone() { setpriv --reuid=nobody --regid="$(id -g nobody)" --clear-groups "$@" > "$work/said" 2>&1 < /dev/null; }
+anyone swarm-get status || fail "status failed for somebody who is no administrator"
+says '^SwarmOS  *9999.01.01.0000 ' && says '^Swarm Browser  *9999.0.0 ' && says '^Updates .* everything is the newest' &&
+  says '^Recovery points 2 ' && says '^Memory ' && says '^Storage ' && says '^Running' || fail "status does not say how things are"
+anyone swarm-get moo && says 'SWARM Dragon' || fail "the dragon did not come"
+anyone swarm-get update && fail "update ran for somebody who is no administrator"
+ok "status and moo need no administrator, and the rest does"
+
+# repair: a file of SwarmOS is gone, and comes back from the version that was installed.
+rm /usr/lib/swarmos/menu
+get repair || fail "repair failed when nobody answered"
+says 'Nobody is here to answer' || fail "repair does not ask"
+[ ! -e /usr/lib/swarmos/menu ] || fail "repair mended something without a yes"
+get repair -y || fail "repair failed"
+says '^SwarmOS .* 1 files are missing or changed' && says 'SwarmOS 9999.01.01.0000 is installed anew' || fail "repair did not find the missing file"
+[ -x /usr/lib/swarmos/menu ] || fail "repair did not bring the missing file back"
+get repair -y && says '^SwarmOS .* Every file is as it was installed' || fail "repair still finds something broken"
+ok "repair brings back a missing file of SwarmOS, after a yes"
+
+# rollback: a later browser is installed, and the one before comes back, only as it was signed.
+cp "$work/later/$browser" "$site/swarm-browser/$browser"
+publish ours swarm-browser swarm-browser-desktop.json desktop 9999.0.1 "$work/later/$browser"
+get update && get upgrade -y || fail "the later Swarm Browser was not installed"
+[ "$(has swarm-browser)" = 9999.0.1 ] || fail "the later Swarm Browser was not installed"
+get rollback || fail "rollback failed when nobody answered"
+says 'Swarm Browser 9999.0.0' && says 'Nobody is here to answer' || fail "rollback does not show its recovery points and ask"
+[ "$(has swarm-browser)" = 9999.0.1 ] || fail "rollback went back without a yes"
+cp "$found/points/browser/9999.0.0/$browser" "$work/point"
+echo changed >> "$found/points/browser/9999.0.0/$browser"
+get rollback -y || true
+[ "$(has swarm-browser)" = 9999.0.1 ] || fail "rollback installed a recovery point that somebody changed"
+cp "$work/point" "$found/points/browser/9999.0.0/$browser"
+get rollback -y || fail "rollback failed"
+[ "$(has swarm-browser)" = 9999.0.0 ] || fail "rollback did not put the version before back"
+ok "rollback puts the version before back, after a yes, and only as we signed it"
+
+# Older versions that we signed once: nothing but rollback goes back.
 cp "$work/older/$system" "$site/swarmos/"
 cp "$work/older/$browser" "$site/swarm-browser/"
 publish ours swarmos swarmos-app.json swarmos-app 2001.01.01.0000 "$work/older/$system"
 publish ours swarm-browser swarm-browser-desktop.json desktop 0.0.1 "$work/older/$browser"
 get update || fail "update failed on older lists"
-get upgrade || fail "upgrade failed on older lists"
+get upgrade -y || fail "upgrade failed on older lists"
+get dist-upgrade -y || fail "dist-upgrade failed on older lists"
 [ "$(has swarmos)" = 9999.01.01.0000 ] && [ "$(has swarm-browser)" = 9999.0.0 ] || fail "an older version was installed"
-ok "an older version that we signed is not put back"
+ok "an older version that we signed is not put back by an upgrade"
+
+# The two that tidy up.
+mkdir /run/swarm-get.abcdef
+get auto-remove -y && says '^Freed: ' || fail "auto-remove failed"
+[ ! -e /run/swarm-get.abcdef ] || fail "auto-remove left what an earlier swarm-get left behind"
+swarm auto-remove -y > "$work/said" 2>&1 < /dev/null && says '^Freed: ' || fail "swarm auto-remove is not the same word"
+[ "$(has swarmos)" = 9999.01.01.0000 ] && [ "$(has swarm-browser)" = 9999.0.0 ] || fail "auto-remove removed SwarmOS's own software"
+ok "auto-remove tidies up, also as swarm auto-remove, and says that the system's packages are the system's"
+get autoclean -y && says '^Freed: .* of memory and .* of storage' || fail "autoclean failed"
+says 'no program is closed' || fail "autoclean closed programs outside SwarmOS"
+ok "autoclean clears caches, and closes nothing outside SwarmOS"
 
 # Nothing published yet, as before the first list of packages.
 rm "$site/swarmos/swarmos-app.json"
 get update || fail "update failed because nothing is published"
-grep -q '^SwarmOS .* Nothing is published for it yet' "$work/said" || fail "update does not say that nothing is published"
+says '^SwarmOS .* Nothing is published for it yet' || fail "update does not say that nothing is published"
 ok "it says so when nothing is published yet"
-echo "swarm-get took only newer versions that carry our signature."
+echo "swarm-get took only versions that carry our signature, and asked before it changed anything."

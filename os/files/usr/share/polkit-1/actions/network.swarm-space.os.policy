@@ -68,15 +68,4 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/swarmos/clock</annotate>
   </action>
-  <!-- Needs no password, because swarm-get takes one of two words from whoever starts it and nothing else, and installs only a newer SwarmOS or Swarm Browser that carries our signature. -->
-  <action id="network.swarm-space.os.swarm-get">
-    <description>Look for or install a new version of SwarmOS and Swarm Browser</description>
-    <message>swarm-get wants to look for new versions</message>
-    <defaults>
-      <allow_any>no</allow_any>
-      <allow_inactive>no</allow_inactive>
-      <allow_active>yes</allow_active>
-    </defaults>
-    <annotate key="org.freedesktop.policykit.exec.path">/usr/bin/swarm-get</annotate>
-  </action>
 </policyconfig>

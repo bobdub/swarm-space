@@ -128,11 +128,6 @@ exec bash <<'LOOK'
     fetch() { pkexec /usr/lib/swarmos/install-system > /tmp/fetched.said 2>&1 || { say "install-system said: $(tail -n 3 /tmp/fetched.said | tr '\n' ' ' | cut -c1-300)"; return 1; }; }
     check 'and fetches it' fetch
     check 'it lies ready for the next start' grep -q '^9999' /var/lib/swarmos/system/ready
-    # The same from the terminal. It asks for its rights itself, and finds the newer SwarmOS fetched already.
-    check 'swarm-get update finds it too' sh -c 'swarm-get update | grep "^SwarmOS .* 9999[0-9.]* is ready"'
-    check 'and swarm-get upgrade has it ready for the next start' sh -c 'swarm-get upgrade | grep "^SwarmOS 9999[0-9.]* is fetched and checked"'
-    check 'swarm-get installs nothing that somebody names' sh -c '! swarm-get install vim 2> /dev/null && ! swarm-get upgrade /tmp/unsigned.json 2> /dev/null'
-    say "room left beside it: $(df --output=avail -BM "$HOME" | tail -1 | tr -d ' ')"
   else
     # Asked without need, it keeps nothing: what is published is not newer than this one, or there is none.
     check 'no SwarmOS is fetched that is not newer' sh -c 'pkexec /usr/lib/swarmos/install-system; [ $? != 0 ] && [ ! -e /var/lib/swarmos/system/ready ]'
@@ -310,6 +305,21 @@ exec bash <<'LOOK'
   check 'sudo takes the password' sh -c 'echo zyx87654 | sudo -S -k id -u | grep -qx 0'
   check 'and no other' sh -c '! echo zyx87655 | sudo -S -k true && ! echo | sudo -S -k true'
   check 'and asks under the user name' sh -c 'echo | sudo -S -k true 2>&1 | grep -q "password for tester-1"'
+  # The terminal words. They take the administrator's password, and nothing that names a program or a file.
+  check 'swarm-get status needs no password' sh -c 'swarm-get status | grep "^SwarmOS .* the whole system"'
+  check 'swarm-get moo summons the dragon' sh -c 'swarm-get moo | grep -q "SWARM Dragon"'
+  check 'swarm-get changes nothing without the password' sh -c '! swarm-get update < /dev/null && ! echo zyx87655 | sudo -S -k swarm-get update'
+  check 'swarm-get installs nothing that somebody names' sh -c '! echo zyx87654 | sudo -S -k swarm-get install vim && ! echo zyx87654 | sudo -S -k swarm-get upgrade /tmp/unsigned.json'
+  check 'swarm-get update asks our releases' sh -c 'echo zyx87654 | sudo -S -k swarm-get update | grep "^Swarm Browser "'
+  check 'swarm-get asks before it changes anything' sh -c 'echo zyx87654 | sudo -S -k swarm-get rollback | grep -q "no recovery point"; echo zyx87654 | sudo -S -k swarm-get auto-remove | grep -q "^Freed: "'
+  check 'swarm auto-remove is the same word' sh -c 'echo zyx87654 | sudo -S -k swarm auto-remove | grep -q "^Freed: "'
+  check 'swarm-get repair finds the browser whole' sh -c 'echo zyx87654 | sudo -S -k swarm-get repair | grep "^Swarm Browser .* Every file is as it was installed"'
+  if [ -e /etc/swarmos-test-update ]; then
+    check 'swarm-get update finds the newer SwarmOS' sh -c 'echo zyx87654 | sudo -S -k swarm-get update | grep "^SwarmOS .* 9999[0-9.]* is ready"'
+    check 'swarm-get dist-upgrade does not fetch it unasked' sh -c 'echo zyx87654 | sudo -S -k swarm-get dist-upgrade | grep -q "Nobody is here to answer"'
+    check 'and has it ready after a yes' sh -c 'echo zyx87654 | sudo -S -k swarm-get dist-upgrade -y | grep "is fetched and checked"'
+    check 'swarm-get auto-remove leaves the newer SwarmOS that waits' sh -c 'echo zyx87654 | sudo -S -k swarm-get auto-remove > /dev/null; grep -q "^9999" /var/lib/swarmos/system/ready'
+  fi
   check 'nobody else reads the kept password' sh -c '[ -e /var/lib/swarmos/admin-key ] && ! cat /var/lib/swarmos/admin-key'
   [ -e "$HOME/installed-from-here" ] && say 'this is the stick it was installed from'
   [ -e /etc/swarmos-first-start ] && say 'files of the first image are there'

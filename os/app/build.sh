@@ -15,8 +15,9 @@ root=$work/root
 cp -r "$here/files" "$root"
 mkdir -p "$root/usr/share/swarmos"
 install "$shared"/usr/lib/swarmos/{menu,start-menu,start-menu-list,verify-browser} "$root/usr/lib/swarmos/"
-# The same words as in the image for newer versions: sudo swarm-get update, sudo swarm-get upgrade.
+# The same terminal words as in the image: sudo swarm-get update, upgrade, dist-upgrade and the rest.
 install -D "$shared/usr/bin/swarm-get" "$root/usr/bin/swarm-get"
+install "$shared/usr/bin/swarm" "$root/usr/bin/swarm"
 install -m 644 "$shared/usr/share/swarmos/openbox.sed" "$shared/usr/share/swarmos/jgmenurc" "$shared/etc/xdg/openbox/menu.xml" \
   "$shared/usr/share/applications/swarmos-menu.desktop" "$root/usr/share/swarmos/"
 install -D -m 644 "$shared/usr/share/icons/hicolor/scalable/apps/swarmos-menu.svg" "$root/usr/share/icons/hicolor/scalable/apps/swarmos-menu.svg"
