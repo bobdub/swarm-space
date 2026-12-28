@@ -23,7 +23,15 @@ fail() {
   picture failed
   exit 1
 }
-trap 'pkill -x SwarmOS; pkill -x Calculator; pkill -x TextEdit; pkill -x "Swarm Browser"; true' EXIT
+tidy() { # under "set -e" a failing line here would become the result of the whole test
+  set +e
+  pkill -x SwarmOS
+  pkill -x Calculator
+  pkill -x TextEdit
+  pkill -x "Swarm Browser"
+  return 0
+}
+trap tidy EXIT
 
 # Tries for so many seconds. Nothing here waits a fixed time for a result.
 within() {

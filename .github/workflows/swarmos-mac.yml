@@ -17,6 +17,11 @@ on:
       - 'os/files/usr/share/swarmos/background.jpg'
       - '.github/workflows/swarmos-mac.yml'
   workflow_dispatch:
+    inputs:
+      show:
+        description: Also write the pictures into the log
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -58,6 +63,16 @@ jobs:
       - name: Open it over macOS
         timeout-minutes: 15
         run: bash os/mac/test.sh os/dist/mac/SwarmOS.app os/dist/mac/test
+
+      # For whoever can read the log and can't fetch the files of a run. Smaller, so that the log stays readable.
+      - name: Write the pictures into the log
+        if: always() && (inputs.show || github.event_name == 'pull_request')
+        run: |
+          for picture in os/dist/mac/test/*.png; do
+            [ -e "$picture" ] || continue
+            sips -s format jpeg -s formatOptions 40 -Z 1024 "$picture" --out /tmp/small.jpg > /dev/null
+            base64 -i /tmp/small.jpg | fold -w 4000 | sed "s|^|picture $(basename "$picture" .png) |"
+          done
 
       - name: Keep the pictures
         if: always()
