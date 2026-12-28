@@ -1,5 +1,14 @@
 ## MemoryGarden
 
+### December 28, 2026 — The house that mends its own roof
+Before tending: the Update Manager could freshen the browser and the added programs, and for the
+house itself it could only say: bring another stick. It did not reach downward. This reflection
+was written while the work was under way, not before it.
+
+After tending: it fetches the newer house into the cellar, checks the seal, and at the next
+waking, before anyone is up, lays it over the old one. The cellar is never touched, which is why
+everything in it is still there in the morning.
+
 ### December 28, 2026 — More than one table
 Before tending: there was one table, and whoever came late to someone else's story could only sit
 down in it or go home. This reflection was written while the work was under way, not before it.

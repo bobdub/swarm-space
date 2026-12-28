@@ -3,6 +3,8 @@
 # with BIOS on a fresh stick, with UEFI and Secure Boot on the same stick, and once more after a newer image
 # was written to it. What the first start kept must be there both times. The first one also chooses a password, which
 # the other two have to type. Then the stick installs SwarmOS on an empty disk, account and all, and the disk starts.
+# Last, the stick fetches a newer SwarmOS by itself, from a server here, puts it in place at its next start, and
+# still has the account.
 #
 #   bash os/test/boot.sh os/dist/SwarmOS.iso [folder for pictures and logs]
 #
@@ -97,10 +99,9 @@ start() {
   fi
 }
 
-# Writes another image over the stick, the way the usual programs do: the image goes to the start, and what
-# was the first and last megabyte is gone. It differs from the first image only in its id.
-write_newer_image() {
-  local work=$out/newer
+# Makes another image in a folder. It differs from the first image only in its id.
+newer_image() {
+  local work=$1
   mkdir -p "$work/conf"
   cat /proc/sys/kernel/random/uuid > "$work/conf/uuid.conf"
   xorriso -osirrox on -indev "$iso" -extract /casper/initrd "$work/initrd" 2> /dev/null
@@ -110,6 +111,13 @@ write_newer_image() {
   (cd "$work" && echo conf/uuid.conf | cpio --quiet -o -H newc) >> "$work/initrd"
   xorriso -indev "$iso" -outdev "$work/newer.iso" -boot_image any replay \
     -map "$work/initrd" /casper/initrd -map "$work/conf/uuid.conf" /.disk/casper-uuid-generic 2> /dev/null
+}
+
+# Writes another image over the stick, the way the usual programs do: the image goes to the start, and what
+# was the first and last megabyte is gone.
+write_newer_image() {
+  local work=$out/newer
+  newer_image "$work"
   dd if=/dev/zero of="$stick" bs=1M count=1 conv=notrunc status=none
   dd if=/dev/zero of="$stick" bs=1M count=1 seek=$(($(stat -c %s "$stick") / 1048576 - 1)) conv=notrunc status=none
   dd if="$work/newer.iso" of="$stick" bs=1M conv=notrunc status=none
@@ -156,5 +164,40 @@ if grep -aq '^swarmos-test: this is the stick it was installed from' "$out/insta
   echo "The disk was started, but the stick was opened."
   exit 1
 fi
-rm -rf "$stick" "$out/disk.img" "$out/newer" "$out/later" "$out/vars.fd" "$out/monitor" "$out/tmpfiles.extra"
-echo "SwarmOS started with BIOS and UEFI, and kept its data behind a password, also through a newer image and on a disk."
+rm -rf "$out/disk.img" "$out/newer"
+
+echo "== fetching a newer SwarmOS"
+# Published as .github/workflows/swarmos.yml does it, with a key made here. The stick is told to trust that key and to
+# ask this computer, which is all the test changes: 10.0.2.2 is this computer as the virtual machine sees it.
+newer_image "$out/fetched"
+PART_MB=700 bash "$here/../release.sh" "$out/fetched/newer.iso" 9999.01.01.0000 "$out/release"
+own=$(sfdisk -d "$out/fetched/newer.iso" 2> /dev/null | sed -n 's/^[^ ]*2 :.*uuid=\([0-9A-Fa-f-]*\).*/\1/p')
+rm "$out/fetched/newer.iso"
+openssl genrsa -out "$out/fetched/key.pem" 2048 2> /dev/null
+openssl rsa -in "$out/fetched/key.pem" -pubout -out "$out/fetched/key.pub" 2> /dev/null
+openssl dgst -sha256 -sign "$out/fetched/key.pem" -out "$out/fetched/signature" "$out/release/swarmos.list"
+node "$here/../../scripts/app-release.mjs" seal "$out/release/swarmos.list" "$out/fetched/signature" "$out/release/swarmos.json"
+port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+python3 -m http.server "$port" --bind 127.0.0.1 --directory "$out/release" > /dev/null 2>&1 &
+server=$!
+trap 'kill $server 2> /dev/null || true' EXIT
+printf '%s\n' \
+  "f+~ /usr/share/swarmos/signing-key.pem 0644 root root - $(base64 -w0 "$out/fetched/key.pub")" \
+  "f+~ /usr/share/swarmos/system-from 0644 root root - $(echo "http://10.0.2.2:$port" | base64 -w0)" \
+  'f /etc/swarmos-test-update' >> "$out/tmpfiles.extra"
+start update "${uefi[@]}"
+kept update
+grep -aq '^swarmos-test: ok   it lies ready for the next start' "$out/update.log" || { echo "Nothing was fetched."; exit 1; }
+cp "$out/later" "$out/tmpfiles.extra"
+# This start writes the newer SwarmOS over the old one before anything else, and starts once more by itself.
+start updated "${uefi[@]}"
+kept updated
+kill $server 2> /dev/null || true
+grep -aq "^swarmos-test: image $(cat "$out/fetched/conf/uuid.conf")\$" "$out/updated.log" || { echo "It is not the newer SwarmOS that started."; exit 1; }
+grep -aq '^swarmos-test: the newer SwarmOS still lies there' "$out/updated.log" && { echo "What was fetched was not cleared away."; exit 1; }
+# The computer's own list of what to start names this part of the drive by its id, so it has to stay.
+id=$(sed -n 's/^swarmos-test: the part the computer starts has the id //p' "$out/update.log")
+echo "The newer image by itself would give it the id $own, and it had $id."
+[ -n "$id" ] && grep -aq "^swarmos-test: the part the computer starts has the id $id\$" "$out/updated.log" || { echo "The part the computer starts got another id."; exit 1; }
+rm -rf "$stick" "$out/fetched" "$out/release" "$out/later" "$out/vars.fd" "$out/monitor" "$out/tmpfiles.extra"
+echo "SwarmOS started with BIOS and UEFI, and kept its data behind a password, also through a newer image, on a disk, and through updating itself."

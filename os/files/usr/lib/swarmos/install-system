@@ -1,0 +1,76 @@
+#!/bin/bash
+# Fetches the newer SwarmOS and lays it ready in the account. At the next start it is written over the old one, before
+# anything of the old one is in use (swarmos_update in data.sh).
+#
+# Runs as root for whoever sits at the computer, and takes nothing from them: it asks the place named in
+# /usr/share/swarmos/system-from itself, and keeps only a newer SwarmOS from a list we signed, of which every part is as
+# that list says. The place is not what it trusts. The signature is.
+#
+# Prints percentages. Ends with 2 when this is the newest, 3 when the account has too little room, and 4 when SwarmOS
+# saves nothing this time, so that there is nowhere to lay it. Whoever reads the percentages stops it by going away.
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+umask 022
+. /usr/lib/swarmos/data.sh
+from=$(cat /usr/share/swarmos/system-from)
+store=/var/lib/swarmos/system
+[ -s /run/swarmos-part ] || exit 4
+exec 9> /run/swarmos-install-system.lock
+flock -n 9
+
+work=$(mktemp -d /run/install-system.XXXXXX)
+trap 'pkill -P $$ || true; rm -rf "$work"' EXIT
+trap 'exit 1' PIPE
+# What comes over the network is read by a program with no rights, and reaches the files through a pipe.
+fetch=(setpriv --reuid=nobody --regid=nogroup --clear-groups curl -fsSL --proto '=https,http' --connect-timeout 30 --speed-limit 1000 --speed-time 60)
+
+"${fetch[@]}" --max-time 120 "$from/swarmos.json" | head -c 100000 > "$work/swarmos.json"
+/usr/lib/swarmos/verify-system "$work/swarmos.json" /usr/share/swarmos/signing-key.pem > "$work/plan" 2> /dev/null
+read -r version size sum < "$work/plan"
+dpkg --compare-versions "$version" gt "$(. /etc/os-release && echo "$VERSION_ID")" || exit 2
+# The account begins at 3 GB. An image that reached it would erase it.
+[ "$size" -lt $((SWARMOS_START - 64 * SWARMOS_MB)) ]
+if [ "$(head -n 1 "$store/ready" 2> /dev/null)" = "$version $size $sum" ]; then
+  echo 100
+  exit 0
+fi
+
+# What was fetched of this version before stays, and the rest is added to it.
+[ "$(cat "$store/fetching" 2> /dev/null)" = "$version $size $sum" ] || rm -rf "$store"
+mkdir -p "$store"
+rm -f "$store/ready"
+echo "$version $size $sum" > "$store/fetching"
+have=0
+for part in "$store"/part.*; do [ ! -e "$part" ] || have=$((have + $(stat -c %s "$part"))); done
+[ $(($(df --output=avail -B1 "$store" | tail -n 1) + have)) -gt $((size + 256 * SWARMOS_MB)) ] || exit 3
+
+number=0 before=0
+while read -r name bytes hash; do
+  part=$store/part.$(printf %02d $number)
+  for try in 1 2 3 4 5; do
+    : >> "$part"
+    have=$(stat -c %s "$part")
+    [ "$have" -lt "$bytes" ] || break
+    [ $try = 1 ] || sleep 3
+    "${fetch[@]}" --range "$have-" "$from/$name" 2> /dev/null | cat >> "$part" &
+    while [ -n "$(jobs -r)" ]; do
+      echo $(((before + $(stat -c %s "$part")) * 97 / size))
+      sleep 1
+    done
+  done
+  # A part that is still short stays for the next time. One that is all there and wrong is of no use.
+  [ "$(stat -c %s "$part")" -ge "$bytes" ] || exit 1
+  if ! printf '%s  %s\n' "$hash" "$part" | sha256sum --check --strict --quiet > /dev/null 2>&1; then
+    rm -f "$part"
+    exit 1
+  fi
+  before=$((before + bytes))
+  number=$((number + 1))
+done < <(tail -n +2 "$work/plan")
+echo 98
+[ "$(cat "$store"/part.* | sha256sum | cut -d' ' -f1)" = "$sum" ]
+# The word that it is all there comes last, and only once the parts have reached the drive.
+sync -f "$store/fetching"
+mv "$store/fetching" "$store/ready"
+sync -f "$store/ready"
+echo 100

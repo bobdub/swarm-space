@@ -7,6 +7,9 @@ copy_exec /sbin/e2fsck /sbin
 copy_exec /sbin/blkid /sbin
 copy_exec /sbin/cryptsetup /sbin
 copy_exec /usr/bin/base64 /usr/bin
+# For swarmos_update: what was fetched is looked over once more, and it has to know which SwarmOS this is.
+copy_exec /usr/bin/sha256sum /usr/bin
+copy_file data /etc/os-release /usr/share/swarmos/os-release
 # cryptsetup loads this one only when it works on a password, so copy_exec does not see it.
 copy_exec "$(ldconfig -p | sed -n 's/.*libgcc_s.so.1 .*=> //p' | head -1)"
 copy_file data /usr/share/swarmos/no-password

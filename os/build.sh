@@ -68,7 +68,8 @@ install -m 644 "$root/opt/Swarm Browser/resources/apparmor-profile" "$root/etc/a
 # With the profile nothing needs this helper to run as root.
 chmod 755 "$root/opt/Swarm Browser/chrome-sandbox"
 mkdir -p "$root/var/crash" # casper looks for it
-version="$(date -u +%Y.%m.%d)"
+# With the time, so that of two from one day SwarmOS knows the newer (install-system, swarmos_newer in data.sh).
+version="$(date -u +%Y.%m.%d.%H%M)"
 rm -f "$root/etc/os-release" "$root/etc/issue" "$root/etc/legal"
 cat > "$root/etc/os-release" <<EOF
 NAME="SwarmOS"
@@ -208,4 +209,5 @@ xorriso -as mkisofs -quiet -r -J -joliet-long -iso-level 3 -V SwarmOS -o "$work/
 [ "$(stat -c %s "$work/SwarmOS.iso")" -lt $((2900 * 1024 * 1024)) ] || { echo "The image is too large." >&2; exit 1; }
 mv "$work/SwarmOS.iso" "$out/SwarmOS.iso"
 (cd "$out" && sha256sum SwarmOS.iso > SwarmOS.iso.sha256)
+echo "$version" > "$out/SwarmOS.version"
 ls -l "$out"

@@ -1,16 +1,25 @@
 name: SwarmOS
 
 # Builds the bootable image (os/), starts it as a USB stick with BIOS and with UEFI
-# and Secure Boot, installs it on a disk (os/test/boot.sh), and keeps it with the run
-# for two weeks. The other job does the same for SwarmOS.deb (os/app/), the desktop for a
-# computer that keeps its own system. Neither publishes anything.
+# and Secure Boot, has it update itself, installs it on a disk (os/test/boot.sh), and
+# keeps it with the run for two weeks. The other job does the same for SwarmOS.deb
+# (os/app/), the desktop for a computer that keeps its own system.
 # The browser in it is the published one, unchanged (desktop.yml).
+#
+# On main, what passed is published on the release "swarmos", where a SwarmOS that is
+# in use finds its newer version (os/files/usr/lib/swarmos/install-system).
 on:
   pull_request:
     branches: [main]
     paths:
       - 'os/**'
       - '!os/windows/**' # swarmos-windows.yml
+      - '.github/workflows/swarmos.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'os/**'
+      - '!os/windows/**'
       - '.github/workflows/swarmos.yml'
   workflow_dispatch:
     inputs:
@@ -28,7 +37,8 @@ permissions:
 
 concurrency:
   group: swarmos-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # On main a run is left to finish: it may be publishing.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   image:
@@ -89,6 +99,7 @@ jobs:
           path: |
             os/dist/SwarmOS.iso
             os/dist/SwarmOS.iso.sha256
+            os/dist/SwarmOS.version
             os/dist/SwarmOS.packages.txt
           compression-level: 0
           retention-days: 14
@@ -123,3 +134,102 @@ jobs:
           name: SwarmOS-deb
           path: os/dist/SwarmOS.deb
           retention-days: 14
+
+  publish:
+    name: Publish SwarmOS
+    needs: [image, app]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    concurrency:
+      group: swarmos-release
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      # No packages are installed in this job, because the signing key is used in it.
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            os/release.sh
+            scripts/app-release.mjs
+            scripts/app-sign.sh
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: SwarmOS
+          path: built
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: SwarmOS-deb
+          path: built
+
+      # A release takes no file over 2 GB, so a larger image goes there in parts.
+      - name: Cut the image into parts and list them
+        run: |
+          (cd built && sha256sum --check SwarmOS.iso.sha256)
+          VERSION=$(cat built/SwarmOS.version)
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          bash os/release.sh built/SwarmOS.iso "$VERSION" files
+          rm built/SwarmOS.iso
+          mv built/SwarmOS.deb files/
+          cat files/swarmos.list
+
+      - name: Sign the list
+        env:
+          KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+        run: |
+          bash scripts/app-sign.sh files/swarmos.list files/swarmos.json
+          rm files/swarmos.list
+
+      - name: Checksums
+        working-directory: files
+        run: |
+          sha256sum SwarmOS-*.iso* SwarmOS.deb > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Write the release notes
+        run: |
+          cat > notes.md <<NOTES
+          SwarmOS is a whole system that starts straight into SWARM, with a desktop and programs to create with. Pick one file:
+
+          | You want | File |
+          | --- | --- |
+          | A computer that starts SwarmOS from a USB stick, or has it installed | **SwarmOS-$VERSION.iso** |
+          | The SwarmOS desktop on Ubuntu, Debian or Mint, which keep their own system | **SwarmOS.deb** |
+          | The SwarmOS desktop on Windows 10 or 11 | **SwarmOS.exe** |
+
+          **SwarmOS-$VERSION.iso:** write it to a USB stick of 8 GB or more with balenaEtcher, or with Rufus in its DD image mode, then start the computer from the stick. Everything on the stick is erased. The computer is 64-bit Intel or AMD.
+
+          **SwarmOS.exe:** install Swarm Browser first, from the release "Swarm Browser". The app is not code signed, so Windows will warn that it comes from an unknown publisher. Choose **More info**, then **Run anyway**.
+
+          A SwarmOS that is in use needs none of this again: its Update Manager fetches the newer version from here and puts it in place at the next start, and the account stays.
+
+          SHA256SUMS.txt lets you check that a download is complete and unchanged.
+          NOTES
+          if ls files/*.iso.01 > /dev/null 2>&1; then
+            printf '\nThis image comes in parts. Fetch them all and join them in their order before writing: on Windows with `copy /b SwarmOS-%s.iso.00 + SwarmOS-%s.iso.01 SwarmOS.iso` in the Command Prompt, elsewhere with `cat SwarmOS-%s.iso.* > SwarmOS.iso`.\n' "$VERSION" "$VERSION" "$VERSION" >> notes.md
+          fi
+          printf '\nVersion %s, built from commit %s.\n' "$VERSION" "$GITHUB_SHA" >> notes.md
+
+      # The tag stays where it was first made; the notes name the exact commit.
+      - name: Create or update the release
+        run: |
+          if gh release view swarmos > /dev/null 2>&1; then
+            gh release edit swarmos --title "SwarmOS" --notes-file notes.md --latest=false
+          else
+            gh release create swarmos --title "SwarmOS" --notes-file notes.md --latest=false
+          fi
+          gh release upload swarmos --clobber files/SwarmOS-*.iso* files/SwarmOS.deb files/SHA256SUMS.txt
+          # Last, so that no SwarmOS reads a list whose parts are not there yet.
+          gh release upload swarmos --clobber files/swarmos.json
+          # The image before this one goes only now. A SwarmOS that was fetching it asks again and gets this one.
+          for old in $(gh release view swarmos --json assets --jq '.assets[].name' | grep '^SwarmOS-.*\.iso'); do
+            [ -e "files/$old" ] || gh release delete-asset swarmos "$old" --yes
+          done

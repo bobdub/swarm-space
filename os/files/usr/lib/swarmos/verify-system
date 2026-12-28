@@ -1,0 +1,20 @@
+#!/bin/bash
+# Prints what a list of a newer SwarmOS says, if we signed it. Fails otherwise.
+#   verify-system <signed list> <public key>
+# The first line has the version, the size of the image in bytes and its SHA-256. Then comes a line for each part of
+# the image, in their order, with its name, size and SHA-256. os/release.sh makes such a list.
+set -euo pipefail
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+jq -ej .list "$1" > "$work/list"
+jq -ej .signature "$1" | base64 -d > "$work/signature"
+openssl dgst -sha256 -verify "$2" -signature "$work/signature" "$work/list" >&2
+# Every part but the last is whole megabytes, because swarmos_update (data.sh) writes them one behind the other.
+jq -er '
+  def bytes: type == "number" and . > 0 and . == floor;
+  def sum: type == "string" and test("^[0-9a-f]{64}$");
+  select(.app == "swarmos" and (.version | type == "string" and test("^[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}\\.[0-9]{4}$")))
+  | select((.size | bytes) and (.sha256 | sum) and (.parts | type == "array" and length > 0 and length <= 99))
+  | select(all(.parts[]; (.name | type == "string" and test("^SwarmOS-[0-9.]+\\.iso(\\.[0-9]{2})?$")) and (.size | bytes) and (.sha256 | sum)))
+  | select(([.parts[].size] | add) == .size and all(.parts[:-1][]; .size % 1048576 == 0))
+  | "\(.version) \(.size) \(.sha256)", (.parts[] | "\(.name) \(.size) \(.sha256)")' "$work/list"

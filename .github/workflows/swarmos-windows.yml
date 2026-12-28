@@ -1,10 +1,15 @@
 name: SwarmOS for Windows
 
 # Builds SwarmOS.exe (os/windows/), the SwarmOS desktop over Windows, and opens it on a real Windows over the published
-# Swarm Browser: used, left, and ended the hard way (os/windows/test.ps1). It publishes nothing: the file is kept with
-# the run for two weeks.
+# Swarm Browser: used, left, and ended the hard way (os/windows/test.ps1). The file is kept with the run for two weeks.
+# On main, what passed is published on the release "swarmos", beside the image (swarmos.yml).
 on:
   pull_request:
+    branches: [main]
+    paths:
+      - 'os/windows/**'
+      - '.github/workflows/swarmos-windows.yml'
+  push:
     branches: [main]
     paths:
       - 'os/windows/**'
@@ -21,7 +26,8 @@ permissions:
 
 concurrency:
   group: swarmos-windows-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # On main a run is left to finish: it may be publishing.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   windows:
@@ -73,3 +79,31 @@ jobs:
           name: SwarmOS-exe
           path: os/dist/windows/SwarmOS.exe
           retention-days: 14
+
+  publish:
+    name: Publish SwarmOS.exe
+    needs: windows
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: swarmos-release
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SwarmOS-exe
+
+      # The notes of the release are written with the image (swarmos.yml).
+      - name: Put it on the release
+        run: |
+          sha256sum SwarmOS.exe > SwarmOS.exe.sha256
+          cat SwarmOS.exe.sha256
+          gh release view swarmos > /dev/null 2>&1 ||
+            gh release create swarmos --title "SwarmOS" --notes "SwarmOS.exe is the SwarmOS desktop on Windows 10 or 11. Install Swarm Browser first." --latest=false
+          gh release upload swarmos --clobber SwarmOS.exe SwarmOS.exe.sha256
