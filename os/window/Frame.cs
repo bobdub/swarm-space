@@ -7,8 +7,8 @@ using System.Windows.Forms;
 namespace SwarmOS.Window;
 
 /// <summary>
-/// The window that SwarmOS is in. QEMU draws the screen in a window of its own, which is made a part of this one, so that it looks
-/// and closes like any program: closing it shuts SwarmOS down properly instead of pulling its plug.
+/// The window that SwarmOS is in. It looks and closes like any program: closing it shuts SwarmOS down properly instead of
+/// pulling its plug. The screen inside is drawn by Screen.cs.
 ///
 /// Shut down in SwarmOS's menu closes the window, Restart starts SwarmOS again in it, and Sleep puts the window away until it is
 /// brought back, with SwarmOS standing still meanwhile.
@@ -19,14 +19,13 @@ sealed class Frame : Form
     const int Patience = 25, PatienceWhenSlow = 120;
 
     readonly Machine machine;
-    readonly Panel screen = new() { Dock = DockStyle.Fill, BackColor = Color.FromArgb(0x14, 0x16, 0x1c) };
+    readonly Screen screen;
     readonly Label word = new()
     {
         Dock = DockStyle.Fill, ForeColor = Color.FromArgb(0xd6, 0xda, 0xe3), Font = new Font("Segoe UI", 14), TextAlign = ContentAlignment.MiddleCenter
     };
     readonly Timer timer = new() { Interval = 200 };
     readonly Stopwatch leavingFor = new();
-    IntPtr inside;
     /// <summary>Resting: stopped where it stood. Asleep: a SwarmOS from before it could ask for that went to sleep by itself.</summary>
     enum Rest { Awake, Resting, Asleep }
 
@@ -40,6 +39,7 @@ sealed class Frame : Form
     public Frame(Machine machine)
     {
         this.machine = machine;
+        screen = new Screen(() => machine.HasEnded) { Dock = DockStyle.Fill, BackColor = Color.FromArgb(0x14, 0x16, 0x1c) };
         Text = Program.Name;
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         BackColor = screen.BackColor;
@@ -54,7 +54,7 @@ sealed class Frame : Form
         machine.Happened += happened => Later(() => Happened(happened));
         machine.Gone += () => Later(Close);
         timer.Tick += (_, _) => Tick();
-        screen.Resize += (_, _) => { if (inside != IntPtr.Zero) Native.Fit(inside, screen.ClientSize.Width, screen.ClientSize.Height); };
+        screen.Showing += () => word.Visible = false;
     }
 
     void Later(Action what)
@@ -90,28 +90,14 @@ sealed class Frame : Form
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
-        machine.Start(screen.ClientSize);
+        machine.Start(screen.Wanted);
+        screen.Open();
+        screen.Focus();
         timer.Start();
     }
 
     void Tick()
     {
-        if (inside == IntPtr.Zero)
-        {
-            // QEMU opens its window by itself, a moment after it starts.
-            if (Native.WindowOf(machine.Id) is var found && found != IntPtr.Zero)
-            {
-                Native.Adopt(found, screen.Handle, screen.ClientSize.Width, screen.ClientSize.Height);
-                inside = found;
-                word.Visible = false;
-                Program.Note("the screen is in the window");
-            }
-        }
-        // Keys go to whichever window has them. Ours passes them on to the screen inside.
-        else if (Native.GetForegroundWindow() == Handle && Native.GetFocus() != inside && !asking)
-        {
-            Native.SetFocus(inside);
-        }
         if (leaving && !asking && leavingFor.Elapsed.TotalSeconds > (machine.Fast ? Patience : PatienceWhenSlow))
         {
             asking = true;
@@ -195,6 +181,8 @@ sealed class Frame : Form
         base.OnActivated(e);
         // F11 is ours only while this window is in front.
         Native.RegisterHotKey(Handle, 1, 0x4000 /* once */, 0x7A /* F11 */);
+        // The keys belong to the screen, whatever was clicked last.
+        screen.Focus();
         Wake();
     }
 

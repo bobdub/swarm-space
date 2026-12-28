@@ -192,6 +192,11 @@ create with, the Software Manager and the Update Manager. `SwarmOS.exe` above is
 - **The window** (`Frame.cs`) is an ordinary one: it can have any size, fills the screen with F11, and closing it shuts SwarmOS down
   properly, as the power button of a computer would. *Turn off* in SwarmOS's menu closes the window, *Restart* starts SwarmOS again in
   it, and *Sleep* puts the window away, with SwarmOS standing still, until the person brings it back.
+- **The app draws the screen itself** (`Screen.cs`, `Rfb.cs`). QEMU's own windows stop answering on Windows as soon as SwarmOS takes
+  the mouse (one of its threads waits for the window while the window waits for it), so QEMU runs without one and offers its screen on
+  a socket instead, which the app reads. The mouse and the keys go back the same way, the keys by their place on the keyboard, so
+  the layout chosen in SwarmOS decides what they write. The Windows key stays with Windows, and so does F11. On a very fine monitor
+  (175 % and more) every point of SwarmOS is drawn as four, so that it can be read.
 - SwarmOS knows that it is in a window by the name the virtual machine gives itself (`/usr/lib/swarmos/window`). There the screen takes
   the size of the window, and the clock is put right after the virtual machine stood still, as it does while Windows sleeps.
 - **Sleep is the app's to do.** A real sleep can't be woken from in a window: the driver of the virtual screen does not come back,
@@ -204,8 +209,9 @@ create with, the Software Manager and the Update Manager. `SwarmOS.exe` above is
   visible in it, and what is downloaded in SwarmOS stays in SwarmOS. 3D is drawn by the processor, so worlds and Blender are slower than
   on the computer itself. It takes half of the computer's memory while it is open (at most 8 GB), and SwarmOS is on its own small network
   behind Windows, so peers on the local network do not find it by themselves.
-- The virtual machine is spoken to over its own input and output only (`Machine.cs`), so there is no port and no pipe that another
-  program or another person on the computer could reach. It runs in a job that ends with the app, however the app ends.
+- The virtual machine is spoken to over its own input and output (`Machine.cs`), and shows its screen on a socket that is a file in
+  the app's folder (`Link.cs`). So there is no port on the network, and nothing that another person on the computer could reach. It
+  runs in a job that ends with the app, however the app ends.
 - QEMU is not ours. It is packed as MSYS2 builds it (`engine.sh`), with the libraries it needs, and the zip lists every package with its
   version and licence. `SwarmOS-Linux.exe` is that zip and a small program, so it is about as large as the zip.
 

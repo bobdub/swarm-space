@@ -10,8 +10,9 @@ using System.Web.Script.Serialization;
 namespace SwarmOS.Window;
 
 /// <summary>
-/// The virtual machine: QEMU with the disk of SwarmOS. It is spoken to over its own input and output (QMP), so there is no port
-/// and no pipe that another program or another person on this computer could reach.
+/// The virtual machine: QEMU with the disk of SwarmOS. It is spoken to over its own input and output (QMP), and shows its screen
+/// on a socket that is a file in SwarmOS's folder. So there is no port on the network, and nothing that another person on this
+/// computer could reach.
 /// </summary>
 sealed class Machine : IDisposable
 {
@@ -56,8 +57,9 @@ sealed class Machine : IDisposable
             "-smbios", "type=1,manufacturer=Swarm Space,product=SwarmOS window",
             "-drive", $"if=virtio,format=qcow2,cache=writeback,file={Disk.Path.Replace(",", ",,")}",
             "-vga", "none", "-device", $"virtio-vga,xres={screen.Width},yres={screen.Height}",
-            // The window is ours to close (Frame.cs), and QEMU's own keys take the right Ctrl key, which nobody presses by accident.
-            "-display", "sdl,window-close=off,grab-mod=rctrl",
+            // QEMU opens no window of its own: on Windows that one stops answering. It offers its screen on a socket that is a
+            // file in SwarmOS's folder, where it stands (below), and this program draws it (Screen.cs).
+            "-display", "none", "-vnc", $"unix:{Link.Name}",
             "-device", "qemu-xhci", "-device", "usb-tablet",
             // A computer with nothing to play sound on has no sound here either, and QEMU would refuse to start with one.
             "-audiodev", Native.HasSound ? "dsound,id=sound" : "none,id=sound", "-device", "ich9-intel-hda", "-device", "hda-duplex,audiodev=sound",
@@ -75,10 +77,12 @@ sealed class Machine : IDisposable
 
         var start = new ProcessStartInfo(engine.Machine, string.Join(" ", arguments.Select(one => one.Contains(' ') ? $"\"{one}\"" : one)))
         {
-            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = engine.Folder,
+            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Program.Home,
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
         };
         Program.Note($"machine: {start.Arguments}");
+        // One left behind by a start that was cut off would be in the way of the new one.
+        File.Delete(Path.Combine(Program.Home, Link.Name));
         process = new Process { StartInfo = start, EnableRaisingEvents = true };
         process.OutputDataReceived += (_, line) => Hear(line.Data);
         process.ErrorDataReceived += (_, line) =>

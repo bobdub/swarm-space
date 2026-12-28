@@ -34,12 +34,14 @@ static class Program
         }
         try
         {
+            // --image <SwarmOS.iso>: for who has the image already. Otherwise the first start fetches it.
+            var image = arguments.Length == 2 && arguments[0] == "--image" ? Path.GetFullPath(arguments[1]) : null;
             Directory.CreateDirectory(Home);
+            // The virtual machine and this program find each other's socket by standing in the same folder (Link.cs).
+            Environment.CurrentDirectory = Home;
             Note($"start {Application.ProductVersion} on {Environment.OSVersion.VersionString}");
             var engine = Engine.Find();
             if (Hypervisor.Choose() is not { } fast) return 0;
-            // --image <SwarmOS.iso>: for who has the image already. Otherwise the first start fetches it.
-            var image = arguments.Length == 2 && arguments[0] == "--image" ? Path.GetFullPath(arguments[1]) : null;
             if (image is not null && File.Exists(Disk.Path))
             {
                 Tell($"There is a SwarmOS here already, with what was done in it. To start over from another image, delete the folder {Home} first. That erases the account in it.");

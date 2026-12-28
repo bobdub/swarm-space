@@ -18,10 +18,6 @@ namespace SwarmOS.Window
         public const int WM_SYSCOMMAND = 0x112, WM_HOTKEY = 0x312, WM_CLOSE = 0x10;
         public const int SW_RESTORE = 9;
         public static readonly IntPtr HWND_BROADCAST = new(0xffff);
-        const int GWL_STYLE = -16;
-        const long WS_CHILD = 0x40000000, WS_POPUP = 0x80000000, WS_CAPTION = 0xC00000, WS_THICKFRAME = 0x40000, WS_SYSMENU = 0x80000,
-            WS_MINIMIZEBOX = 0x20000, WS_MAXIMIZEBOX = 0x10000;
-        const uint SWP_NOZORDER = 0x4, SWP_NOACTIVATE = 0x10, SWP_FRAMECHANGED = 0x20, SWP_SHOWWINDOW = 0x40;
 
         /// <summary>Sent to every window by a second start, so that the one that is open comes forward.</summary>
         public static readonly int Forward = RegisterWindowMessage("SwarmOS-Linux-forward");
@@ -46,21 +42,48 @@ namespace SwarmOS.Window
             public UIntPtr ProcessMemoryLimit, JobMemoryLimit, PeakProcessMemoryUsed, PeakJobMemoryUsed;
         }
 
-        delegate bool WindowSeen(IntPtr window, IntPtr extra);
+        [StructLayout(LayoutKind.Sequential)]
+        public struct BITMAPINFOHEADER
+        {
+            public int biSize, biWidth, biHeight;
+            public short biPlanes, biBitCount;
+            public int biCompression, biSizeImage, biXPelsPerMeter, biYPelsPerMeter, biClrUsed, biClrImportant;
+        }
 
-        [DllImport("user32.dll")] static extern bool EnumWindows(WindowSeen seen, IntPtr extra);
-        [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
-        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int size);
-        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] static extern IntPtr GetWindowLongPtr(IntPtr window, int which);
-        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetWindowLongPtr(IntPtr window, int which, IntPtr value);
-        [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SetParent(IntPtr child, IntPtr parent);
-        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
-        [DllImport("user32.dll")] public static extern IntPtr SetFocus(IntPtr window);
-        [DllImport("user32.dll")] public static extern IntPtr GetFocus();
-        [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+        [StructLayout(LayoutKind.Sequential)]
+        struct ICONINFO
+        {
+            public bool fIcon;
+            public int xHotspot, yHotspot;
+            public IntPtr hbmMask, hbmColor;
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        struct MSG
+        {
+            public IntPtr hwnd;
+            public int message;
+            public IntPtr wParam, lParam;
+            public int time, x, y;
+        }
+
+        public const int SRCCOPY = 0xCC0020, COLORONCOLOR = 3, HALFTONE = 4;
+
+        [DllImport("gdi32.dll")] public static extern IntPtr CreateCompatibleDC(IntPtr like);
+        [DllImport("gdi32.dll")] public static extern IntPtr CreateDIBSection(IntPtr dc, ref BITMAPINFOHEADER about, int colors, out IntPtr bits, IntPtr section, int offset);
+        [DllImport("gdi32.dll")] public static extern IntPtr SelectObject(IntPtr dc, IntPtr thing);
+        [DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr thing);
+        [DllImport("gdi32.dll")] public static extern bool DeleteDC(IntPtr dc);
+        [DllImport("gdi32.dll")] public static extern bool BitBlt(IntPtr to, int x, int y, int width, int height, IntPtr from, int fromX, int fromY, int how);
+        [DllImport("gdi32.dll")] public static extern bool StretchBlt(IntPtr to, int x, int y, int width, int height, IntPtr from, int fromX, int fromY, int fromWidth, int fromHeight, int how);
+        [DllImport("gdi32.dll")] public static extern int SetStretchBltMode(IntPtr dc, int mode);
+        [DllImport("user32.dll")] public static extern int MapVirtualKey(int key, int how);
+        [DllImport("user32.dll")] static extern bool PeekMessage(out MSG message, IntPtr window, int first, int last, int remove);
+        [DllImport("user32.dll")] static extern int GetMessageTime();
+        [DllImport("user32.dll", SetLastError = true)] static extern bool GetIconInfo(IntPtr icon, out ICONINFO about);
+        [DllImport("user32.dll", SetLastError = true)] static extern IntPtr CreateIconIndirect(ref ICONINFO about);
+        [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr icon);
         [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr window);
-        [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr window);
         [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr window, int message, IntPtr w, IntPtr l);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int RegisterWindowMessage(string name);
         [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
@@ -107,36 +130,31 @@ namespace SwarmOS.Window
             }
         }
 
-        /// <summary>The window that a program opened by itself, or zero while there is none.</summary>
-        public static IntPtr WindowOf(int process)
+        /// <summary>Whether the Ctrl that was just announced is the one Windows makes up for the AltGr key: that key follows at once.</summary>
+        public static bool AltGrFollows(IntPtr window) =>
+            PeekMessage(out var next, window, 0x100, 0x109, 0) && next.message is 0x100 or 0x104 && next.wParam == new IntPtr(0x12)
+            && (next.lParam.ToInt64() >> 24 & 1) == 1 && next.time == GetMessageTime();
+
+        /// <summary>A pointer for the mouse from a picture. It is given back with DestroyIcon.</summary>
+        public static IntPtr Pointer(System.Drawing.Bitmap picture, int hotX, int hotY)
         {
-            var found = IntPtr.Zero;
-            EnumWindows((window, _) =>
+            var icon = picture.GetHicon();
+            try
             {
-                GetWindowThreadProcessId(window, out var owner);
-                if (owner != process || !IsWindowVisible(window)) return true;
-                var kind = new StringBuilder(256);
-                GetClassName(window, kind, kind.Capacity);
-                // SDL names its windows so. A console or a helper window is not the screen.
-                if (!kind.ToString().StartsWith("SDL", StringComparison.Ordinal)) return true;
-                found = window;
-                return false;
-            }, IntPtr.Zero);
-            return found;
+                if (!GetIconInfo(icon, out var about)) throw new Win32Exception();
+                about.fIcon = false;
+                about.xHotspot = hotX;
+                about.yHotspot = hotY;
+                var pointer = CreateIconIndirect(ref about);
+                DeleteObject(about.hbmMask);
+                DeleteObject(about.hbmColor);
+                return pointer != IntPtr.Zero ? pointer : throw new Win32Exception();
+            }
+            finally
+            {
+                DestroyIcon(icon);
+            }
         }
-
-        /// <summary>Makes another program's window a part of ours: no frame of its own, and inside `parent`.</summary>
-        public static void Adopt(IntPtr child, IntPtr parent, int width, int height)
-        {
-            var style = GetWindowLongPtr(child, GWL_STYLE).ToInt64();
-            style = style & ~(WS_POPUP | WS_CAPTION | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX) | WS_CHILD;
-            SetWindowLongPtr(child, GWL_STYLE, new IntPtr(style));
-            if (SetParent(child, parent) == IntPtr.Zero) throw new Win32Exception();
-            SetWindowPos(child, IntPtr.Zero, 0, 0, width, height, SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-        }
-
-        public static void Fit(IntPtr child, int width, int height) =>
-            SetWindowPos(child, IntPtr.Zero, 0, 0, width, height, SWP_NOZORDER | SWP_NOACTIVATE);
 
         /// <summary>What runs in it ends when this program ends in any way: no virtual machine may go on where nobody sees it.</summary>
         public sealed class Job : IDisposable

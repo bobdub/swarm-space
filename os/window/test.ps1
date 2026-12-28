@@ -237,8 +237,6 @@ function Desktop-Up([string]$name, [int]$minutes) {
   }
   $window = App-Window
   [void][Win]::Forward($window.Handle)
-  $inside = [Win]::Inside($window.Handle) | Where-Object { $_.Class -like 'SDL*' }
-  if (-not $inside) { throw 'The screen of the virtual machine is not inside the window' }
   Wait-For "$name`: the SwarmOS desktop" ($minutes * 60) { (Colors (App-Window).Handle) -gt 500 }
   Start-Sleep -Seconds 20
   Picture $name
@@ -262,21 +260,24 @@ try {
   [Win]::Place($window.Handle, 20, 20, [int]($all[0] * 0.7), [int]($all[1] * 0.7))
   Start-Sleep -Seconds 5
   $room = [Win]::Room($window.Handle)
-  $inside = [Win]::Inside($window.Handle) | Where-Object { $_.Class -like 'SDL*' } | Select-Object -First 1
-  if ([Math]::Abs(($inside.Right - $inside.Left) - ($room[2] - $room[0])) -gt 2 -or [Math]::Abs(($inside.Bottom - $inside.Top) - ($room[3] - $room[1])) -gt 2) {
-    throw "The screen is $($inside.Right - $inside.Left)x$($inside.Bottom - $inside.Top) in a window with room for $($room[2] - $room[0])x$($room[3] - $room[1])"
-  }
-  Write-Host 'ok   the screen follows the size of the window'
+  # A SwarmOS that knows it is in a window takes the size of the window. One from before that keeps its own, and is drawn to fit.
+  $asked = "screen: $([Math]::Max(640, $room[2] - $room[0]))x$([Math]::Max(480, $room[3] - $room[1]))"
+  $follows = $false
+  for ($clock = [Diagnostics.Stopwatch]::StartNew(); $clock.Elapsed.TotalSeconds -lt 30 -and -not $follows; Start-Sleep -Seconds 1) { $follows = Said $asked }
+  Write-Host "the screen $(if ($follows) { 'took the size of the window' } else { 'kept its size and is drawn to fit' }) ($asked)"
   Picture 'smaller'
 
   # Sleep, from SwarmOS's own menu: its button is the first on the bar, and the menu finds what is typed.
   [void][Win]::Forward($window.Handle)
   $room = [Win]::Room($window.Handle)
-  # The screen keeps the size it started with and is drawn to fit the window, so its 36 lines of bar are fewer here.
-  $began = [regex]::Match((Get-Content $notes -Raw), 'xres=(\d+),yres=(\d+)')
-  $wide = ($room[2] - $room[0]) / [double]$began.Groups[1].Value
-  $high = ($room[3] - $room[1]) / [double]$began.Groups[2].Value
-  [Win]::Click($room[0] + [int](23 * $wide), $room[3] - [int](18 * $high))
+  # Where that is in the window depends on the size SwarmOS's screen has now: it is drawn as large as fits, in the middle.
+  $now = [regex]::Matches((Get-Content $notes -Raw), 'screen: (\d+)x(\d+)') | Select-Object -Last 1
+  $wide = [double]$now.Groups[1].Value
+  $high = [double]$now.Groups[2].Value
+  $scale = [Math]::Min(($room[2] - $room[0]) / $wide, ($room[3] - $room[1]) / $high)
+  $left = $room[0] + (($room[2] - $room[0]) - $wide * $scale) / 2
+  $top = $room[1] + (($room[3] - $room[1]) - $high * $scale) / 2
+  [Win]::Click([int]($left + 23 * $scale), [int]($top + ($high - 18) * $scale))
   Start-Sleep -Seconds $(if ($minutes -gt 6) { 30 } else { 6 })
   Picture 'menu'
   [Win]::Type('sleep')
@@ -290,6 +291,8 @@ try {
   [void][Win]::Forward((App-Window).Handle)
   Wait-For 'bringing the window back wakes SwarmOS' ($minutes * 20) { ((Said 'machine: RESUME') -or (Said 'machine: WAKEUP')) -and -not (App-Window).Small }
   Write-Host "SwarmOS $(if (Said 'machine: REST') { 'rested and went on where it was' } else { 'slept by itself and started anew' })"
+  # The SwarmOS that asks the app to rest it is also the one that takes the window's size.
+  if ((Said 'machine: REST') -and -not $follows) { throw "SwarmOS did not take the size of the window ($asked)" }
   # The one that slept by itself starts anew, which takes as long as a start.
   Wait-For 'and its desktop is there again' ($minutes * 60) { (Colors (App-Window).Handle) -gt 500 }
   Start-Sleep -Seconds 5
