@@ -489,6 +489,25 @@ function Bar-Button([string]$name) {
   $null
 }
 
+# A fresh Windows 11 opens its start menu by itself, whenever its desktop comes on the screen for the first times, and nothing
+# gets in front of that. A person would close it: Escape.
+function Close-Start {
+  if ((Get-Process -Id ([Win]::Front()) -ErrorAction SilentlyContinue).ProcessName -notmatch '^(StartMenuExperienceHost|SearchHost)$') { return }
+  Write-Host 'The start menu of Windows is open, and is closed'
+  [Win]::Press(0x1B)
+  Start-Sleep 1
+}
+
+# What Windows' bar says it has, for when a button is not found on it.
+function Bar-Names {
+  $automation = [System.Windows.Automation.AutomationElement]
+  $bar = $automation::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children,
+    [System.Windows.Automation.PropertyCondition]::new($automation::ClassNameProperty, 'Shell_TrayWnd'))
+  if (-not $bar) { return 'no bar' }
+  @($bar.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) |
+    ForEach-Object { "'$($_.Current.Name)'$(if ($_.Current.BoundingRectangle.IsEmpty) { ' (no place)' })" }) -join ', '
+}
+
 function Away([string]$as) {
   Look-Inside $as
   Wait-For 'Windows for a moment' 20 { (On-Screen) -eq 'Default' }
@@ -517,11 +536,8 @@ function Open-SwarmOS {
         Picture 'question'
         [Win]::Press(0x0D)
         Start-Sleep 1
-      } elseif ((Get-Process -Id ([Win]::Front()) -ErrorAction SilentlyContinue).ProcessName -match '^(StartMenuExperienceHost|SearchHost)$') {
-        # A fresh Windows 11 opens its start menu by itself, and nothing gets in front of that. A person would close it: Escape.
-        Write-Host 'The start menu of Windows is open, and is closed'
-        [Win]::Press(0x1B)
-        Start-Sleep 1
+      } else {
+        Close-Start
       }
     }
     (On-Screen) -eq 'SwarmOS'
@@ -552,7 +568,7 @@ try {
   # To Windows for a moment, by the keys for that. Back by its button in Windows' bar, and by starting SwarmOS again.
   Away 'away'
   $button = $null
-  Wait-For 'the button of SwarmOS in the bar of Windows' 30 { $script:button = Bar-Button 'SwarmOS'; $null -ne $script:button }
+  Wait-For 'the button of SwarmOS in the bar of Windows' 30 { Close-Start; $script:button = Bar-Button 'SwarmOS'; $null -ne $script:button }
   Picture 'away'
   # The screen gets larger while SwarmOS is out of sight, as when a laptop is put on a desk with a screen. Both sides have to follow.
   $larger = [Win]::Sizes() | Where-Object { $_[0] -gt $size[0] -and $_[1] -gt $size[1] } | Sort-Object { $_[0] * $_[1] } | Select-Object -First 1
@@ -562,7 +578,7 @@ try {
   $free = "$($room[0]),$($room[1]),$([int]$room[2] + $larger[0] - $size[0]),$([int]$room[3] + $larger[1] - $size[1])"
   Wait-For "windows in Windows to get the room of the larger screen, $free" 30 { [Win]::FreeScreen() -eq $free }
   Write-Host "The screen is $($larger -join 'x') now. Windows may fill $free."
-  Wait-For 'the button of SwarmOS in the bar of Windows on the larger screen' 30 { $script:button = Bar-Button 'SwarmOS'; $null -ne $script:button }
+  Wait-For 'the button of SwarmOS in the bar of Windows on the larger screen' 30 { Close-Start; $script:button = Bar-Button 'SwarmOS'; $null -ne $script:button }
   Write-Host "The button of SwarmOS is at $button"
   [Win]::Click($button[0], $button[1])
   Wait-For 'SwarmOS to be back on the screen by its button' 20 { (On-Screen) -eq 'SwarmOS' }
@@ -619,6 +635,7 @@ try {
 } finally {
   if ($failed) {
     Write-Host "On the screen: $(On-Screen)"
+    try { Write-Host "In the bar of Windows: $(Bar-Names)" } catch { Write-Host "The bar of Windows can't be read: $_" }
     Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'SwarmOS|Swarm Browser|conhost|^cmd|OpenConsole|WindowsTerminal' -and $_.CommandLine -notmatch '--type=' } | ForEach-Object { Write-Host "  $($_.ProcessId) $($_.CommandLine)" }
     $notes = Join-Path $env:TEMP 'SwarmOS.log'
     if (Test-Path $notes) { Get-Content $notes | ForEach-Object { Write-Host "  note: $_" } }
