@@ -43,6 +43,9 @@ A newer version is written to the stick the same way. The account stays (below),
   administrator, and what is added is kept in the home folder: with the account, behind the start password, and through a newer image.
   Each added program runs in a box of its own. It suggests a few (`/usr/share/swarmos/software`) and searches the rest. Without a place
   to keep things it asks first, because the program would sit in memory. What is part of the image is not listed: it can't be taken away.
+  The first program brings the base all of them run on, 2.1 GB with a small program, so it asks for 2.5 GB free before the first and
+  1.5 GB after. An 8 GB stick leaves about 4.5 GB for the account, which is one or two programs: use a larger stick to add more. An add
+  that fails or is stopped takes away again what it had brought.
 - **The Update Manager** (`updates`) asks for the newest Swarm Browser, believes only the list we signed, and installs it through
   `install-browser` like the browser's own button. It also updates what the Software Manager added. It can't update SwarmOS itself:
   that comes as a whole image, and nothing is published yet that it could ask.

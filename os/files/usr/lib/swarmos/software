@@ -24,7 +24,7 @@ What you added before still works."
 added() { flatpak list --user --app --columns=application 2> /dev/null; }
 
 add() {
-  local id=$1 name=$2 free
+  local id=$1 name=$2 free need=1500
   flathub || return
   if added | grep -qxF "$id"; then
     tell dialog-information "$name is added already. It is in the menu, under Applications."
@@ -34,8 +34,10 @@ add() {
     ask "SwarmOS keeps nothing this time, so $name would be gone when the computer is switched off, and it takes room in the memory until then." "Add it for now" || return
   fi
   free=$(df --output=avail -BM "$HOME" | tail -1 | tr -dc 0-9)
-  if [ "${free:-0}" -lt 1500 ]; then
-    tell dialog-warning "There are only $free MB free where SwarmOS keeps your things. A program and what it needs can take more than that, so nothing was added."
+  # The first program brings the base that all of them run on: 2.1 GB with a small program, as the test measured.
+  flatpak list --user --columns=application 2> /dev/null | grep -q . || need=2500
+  if [ "${free:-0}" -lt $need ]; then
+    tell dialog-warning "There are only $free MB free where SwarmOS keeps your things. A program and what it needs can take more than $need MB, so nothing was added."
     return
   fi
   if busy "Adding $name. The first program brings along what the others need too, so it takes longest." \
