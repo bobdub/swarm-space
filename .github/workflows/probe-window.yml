@@ -24,14 +24,15 @@ jobs:
       - shell: msys2 {0}
         run: |
           set +e
-          pacman -Ql mingw-w64-ucrt-x86_64-qemu | grep -E 'x86_64|\.dll|share/qemu/(bios|vga|efi|kvmvapic|linuxboot|pxe)' | head -80
-          Q=$(pacman -Ql mingw-w64-ucrt-x86_64-qemu | awk '{print $2}' | grep -E 'qemu-system-x86_64\.exe$'); echo "Q=$Q"; D=$(dirname $Q)
-          export PATH=$D:$PATH
+          Q=/ucrt64/bin/qemu-system-x86_64.exe; D=/ucrt64/bin
+          ntldd -R $Q | grep -i 'not found' | sort -u
+          ntldd -R /ucrt64/bin/libvirglrenderer-1.dll | grep -i 'not found'
+          pacman -S --noconfirm --needed mingw-w64-ucrt-x86_64-virglrenderer mingw-w64-ucrt-x86_64-angleproject 2>&1 | tail -3
+          ntldd -R $Q | grep -i 'not found' | sort -u
           $Q --version; echo "exit $?"; $Q -accel help; $Q -display help; $Q -audiodev help; $Q -device help | grep -i -E 'virtio-(vga|gpu)|hda|usb-tablet|virtio-serial'
           ntldd -R $Q | grep -v -i 'windows' | awk '{print $3}' | sort -u > dlls; wc -l dlls; cat dlls | tr '\\' '/' | xargs -I{} cygpath -u {} > dl2
           xargs du -ch < dl2 | sort -h | tail -30; ls -l $Q
           mkdir b; cp $(cat dl2) $Q b/; tar cJf b.tar.xz b; ls -l b.tar.xz
-          ls $D | head -50; ls -l $D/../share/qemu 2>/dev/null | head -80; ls $D/../lib/qemu 2>/dev/null | head -60
       - shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
         run: gh run download 52193541376 -R ${{ github.repository }} -n SwarmOS -D iso; ls -l iso
