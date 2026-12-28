@@ -148,4 +148,4 @@ leaves_nothing wayland
 
 # Last, because it leaves a made-up Swarm Browser behind: newer versions from the terminal.
 echo "== swarm-get"
-sudo bash "$(dirname "$0")/../test/swarm-get.sh" "$deb"
+sudo bash "$(dirname "$0")/../test/swarm-get.sh" "$(realpath "$1")"

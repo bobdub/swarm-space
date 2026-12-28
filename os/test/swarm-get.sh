@@ -1,13 +1,25 @@
 #!/usr/bin/env bash
-# Tries swarm-get on a computer that has SwarmOS.deb installed: it stands in for our releases with a server on this
+# Tries swarm-get on a computer that has SwarmOS.deb or SwarmOS.rpm installed: it stands in for our releases with a server on this
 # computer and a key of its own, and looks whether swarm-get installs a newer SwarmOS and Swarm Browser that carry the
 # signature, and nothing else. For a machine to throw away: it runs as root, and leaves a made-up Swarm Browser behind.
 #
-#   sudo bash os/test/swarm-get.sh os/dist/SwarmOS.deb
+#   sudo bash os/test/swarm-get.sh <the SwarmOS.deb or SwarmOS.rpm that is installed>
 set -euo pipefail
-deb=$(realpath "$1")
+installed=$(realpath "$1")
 [ "$(id -u)" = 0 ] || { echo "Run it as root."; exit 1; }
-[ -x /usr/bin/swarm-get ] || { echo "SwarmOS.deb is not installed."; exit 1; }
+[ -x /usr/bin/swarm-get ] || { echo "SwarmOS is not installed."; exit 1; }
+# The kind of package this computer takes, as swarm-get tells it, and the names our files have for it.
+case $(uname -m) in aarch64) arch=-arm64 ;; *) arch= ;; esac
+if command -v apt-get > /dev/null && command -v dpkg-query > /dev/null; then
+  kind=deb
+  system=SwarmOS.deb
+else
+  kind=rpm
+  system=SwarmOS$arch.rpm
+  # What the test itself needs, on a Fedora that was just made.
+  command -v python3 > /dev/null && command -v rpmbuild > /dev/null && command -v cpio > /dev/null || dnf install -y python3 rpm-build cpio > /dev/null
+fi
+browser=Swarm-Browser$arch.$kind
 share=/usr/share/swarmos
 rm -rf /var/lib/swarmos/swarm-get # what an earlier update found
 work=$(mktemp -d)
@@ -52,26 +64,54 @@ publish() {
   jq -cn --rawfile list "$work/list" --arg signature "$(base64 -w 0 "$work/signature")" '{list: $list, signature: $signature}' > "$site/$folder/$list"
 }
 
-# package <name> <version> <file>: a package with nothing in it but its name and version.
+# package <name> <version> <file> [folder of its files]: a package with nothing in it but its name and version, or with
+# the files of that folder.
 package() {
   local root=$work/package
-  rm -rf "$root" && mkdir -p "$root/DEBIAN"
-  printf 'Package: %s\nVersion: %s\nArchitecture: all\nMaintainer: A test <test@example.com>\nDescription: Made up by os/test/swarm-get.sh\n' "$1" "$2" > "$root/DEBIAN/control"
-  dpkg-deb --root-owner-group --build "$root" "$3" > /dev/null
+  rm -rf "$root" "$work/rpm" && mkdir -p "$root"
+  [ -z "${4:-}" ] || cp -a "$4/." "$root/"
+  if [ $kind = deb ]; then
+    mkdir -p "$root/DEBIAN"
+    printf 'Package: %s\nVersion: %s\nArchitecture: all\nMaintainer: A test <test@example.com>\nDescription: Made up by os/test/swarm-get.sh\n' "$1" "$2" > "$root/DEBIAN/control"
+    dpkg-deb --root-owner-group --build "$root" "$3" > /dev/null
+  else
+    cat > "$work/package.spec" <<SPEC
+Name: $1
+Version: $2
+Release: 1
+Summary: Made up by os/test/swarm-get.sh
+License: LicenseRef-Test
+AutoReqProv: no
+%description
+Made up by os/test/swarm-get.sh
+%install
+cp -a "$root/." "%{buildroot}"
+%files
+$(cd "$root" && find . -type f -printf '"/%P"\n')
+SPEC
+    rpmbuild -bb --quiet --define "_topdir $work/rpm" --define "_rpmdir $work" --define "_build_name_fmt made.rpm" \
+      --define '__os_install_post %{nil}' --define 'debug_package %{nil}' "$work/package.spec"
+    mv "$work/made.rpm" "$3"
+  fi
 }
-# The newer SwarmOS is this one with a later version, so the computer still has a whole SwarmOS afterwards.
-mkdir "$work/newer" "$work/older"
-dpkg-deb -R "$deb" "$work/root"
-sed -i 's/^Version: .*/Version: 9999.01.01.0000/' "$work/root/DEBIAN/control"
-# It brings its key along, which here is the test's.
+# The newer SwarmOS is this one with a later version, so the computer still has a whole SwarmOS afterwards. It brings
+# its key along, which here is the test's.
+mkdir "$work/newer" "$work/older" "$work/root"
+if [ $kind = deb ]; then
+  dpkg-deb -x "$installed" "$work/root"
+else
+  (cd "$work/root" && rpm2cpio "$installed" | cpio -idm --quiet)
+fi
 cp "$share/signing-key.pem" "$work/root/usr/share/swarmos/signing-key.pem"
-dpkg-deb --root-owner-group --build "$work/root" "$work/newer/SwarmOS.deb" > /dev/null
-package swarmos 2001.01.01.0000 "$work/older/SwarmOS.deb"
-case $(uname -m) in aarch64) browser=Swarm-Browser-arm64.deb ;; *) browser=Swarm-Browser.deb ;; esac
+package swarmos 9999.01.01.0000 "$work/newer/$system" "$work/root"
+package swarmos 2001.01.01.0000 "$work/older/$system"
 package swarm-browser 9999.0.0 "$work/newer/$browser"
 package swarm-browser 0.0.1 "$work/older/$browser"
 
-has() { dpkg-query -W -f '${Version}' "$1" 2> /dev/null || true; }
+has() {
+  if [ $kind = deb ]; then dpkg-query -W -f '${Version}' "$1" 2> /dev/null || true
+  elif rpm -q "$1" > /dev/null 2>&1; then rpm -q --queryformat '%{VERSION}' "$1"; fi
+}
 system_before=$(has swarmos) browser_before=$(has swarm-browser)
 unchanged() { [ "$(has swarmos)" = "$system_before" ] && [ "$(has swarm-browser)" = "$browser_before" ]; }
 # get <word>: what swarm-get says, in $work/said. Fails as swarm-get does.
@@ -90,9 +130,9 @@ grep -q 'sudo swarm-get update' "$work/said" || fail "upgrade does not say to up
 ok "upgrade asks for an update first"
 
 # Lists a stranger signed, naming files that are really there.
-cp "$work/newer/SwarmOS.deb" "$site/swarmos/"
+cp "$work/newer/$system" "$site/swarmos/"
 cp "$work/newer/$browser" "$site/swarm-browser/"
-publish strangers swarmos swarmos-app.json swarmos-app 9999.01.01.0000 "$work/newer/SwarmOS.deb"
+publish strangers swarmos swarmos-app.json swarmos-app 9999.01.01.0000 "$work/newer/$system"
 publish strangers swarm-browser swarm-browser-desktop.json desktop 9999.0.0 "$work/newer/$browser"
 get update && fail "update was content with lists a stranger signed"
 [ "$(grep -c 'does not carry our signature' "$work/said")" = 2 ] || fail "update believed a list a stranger signed"
@@ -101,7 +141,7 @@ unchanged || fail "something a stranger signed was installed"
 ok "lists that we did not sign are left alone"
 
 # A list of ours, for another app, under this one's name.
-publish ours swarmos swarmos-app.json desktop 9999.01.01.0000 "$work/newer/SwarmOS.deb"
+publish ours swarmos swarmos-app.json desktop 9999.01.01.0000 "$work/newer/$system"
 publish ours swarm-browser swarm-browser-desktop.json swarmos-app 9999.0.0 "$work/newer/$browser"
 get update && fail "update was content with the list of another app"
 get upgrade || true
@@ -109,9 +149,9 @@ unchanged || fail "the list of another app installed something"
 ok "nor is a list of ours for something else"
 
 # Our lists, and behind them other files than they name.
-publish ours swarmos swarmos-app.json swarmos-app 9999.01.01.0000 "$work/newer/SwarmOS.deb"
+publish ours swarmos swarmos-app.json swarmos-app 9999.01.01.0000 "$work/newer/$system"
 publish ours swarm-browser swarm-browser-desktop.json desktop 9999.0.0 "$work/newer/$browser"
-echo changed >> "$site/swarmos/SwarmOS.deb"
+echo changed >> "$site/swarmos/$system"
 echo changed >> "$site/swarm-browser/$browser"
 get update || fail "update could not read the lists we signed"
 grep -q '^SwarmOS .* 9999.01.01.0000 is ready' "$work/said" || fail "update did not find the newer SwarmOS"
@@ -123,7 +163,7 @@ unchanged || fail "a file the list does not name was installed"
 ok "a file that is not the one our list names is not installed"
 
 # The files the lists name.
-cp "$work/newer/SwarmOS.deb" "$site/swarmos/"
+cp "$work/newer/$system" "$site/swarmos/"
 cp "$work/newer/$browser" "$site/swarm-browser/"
 get upgrade || fail "upgrade did not install what was ready"
 [ "$(has swarmos)" = 9999.01.01.0000 ] || fail "the newer SwarmOS is not installed"
@@ -138,9 +178,9 @@ grep -q 'Everything is the newest' "$work/said" || fail "upgrade does not say th
 ok "and then says that this is the newest"
 
 # Older versions that we signed once: nothing goes back.
-cp "$work/older/SwarmOS.deb" "$site/swarmos/"
+cp "$work/older/$system" "$site/swarmos/"
 cp "$work/older/$browser" "$site/swarm-browser/"
-publish ours swarmos swarmos-app.json swarmos-app 2001.01.01.0000 "$work/older/SwarmOS.deb"
+publish ours swarmos swarmos-app.json swarmos-app 2001.01.01.0000 "$work/older/$system"
 publish ours swarm-browser swarm-browser-desktop.json desktop 0.0.1 "$work/older/$browser"
 get update || fail "update failed on older lists"
 get upgrade || fail "upgrade failed on older lists"
