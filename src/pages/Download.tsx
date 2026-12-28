@@ -192,6 +192,29 @@ const OS_APPS: Software[] = [
     checksums: { label: "SwarmOS.exe.sha256", href: `${OS}/SwarmOS.exe.sha256` },
   },
   {
+    id: "mac",
+    icon: Laptop,
+    label: "Mac",
+    hint: "Apple or Intel processor",
+    title: "SwarmOS for Mac",
+    version: osVersion,
+    before: (
+      <>
+        <strong>Install Swarm Browser first.</strong> SwarmOS opens the one installed on your Mac.{" "}
+        <Link className="text-primary underline" to="/download?what=browser&system=mac">Get Swarm Browser for Mac</Link>
+      </>
+    ),
+    action: { label: "Download", href: `${OS}/SwarmOS.dmg` },
+    steps: [
+      <>Open the downloaded file and drag <strong>SwarmOS</strong> into <strong>Applications</strong>.</>,
+      "Open it from there. macOS will refuse, because the app is not signed with a certificate from Apple yet. Close the message.",
+      <>Open <strong>System Settings</strong>, then <strong>Privacy &amp; Security</strong>, scroll down and choose <strong>Open Anyway</strong> next to SwarmOS.</>,
+      <>SwarmOS lies over your desktop and the Dock. <strong>Menu</strong>, then <strong>Close SwarmOS</strong>, brings macOS back as you left it.</>,
+    ],
+    note: "One file for Apple and Intel processors, on macOS 11 or later.",
+    checksums: { label: "SwarmOS.dmg.sha256", href: `${OS}/SwarmOS.dmg.sha256` },
+  },
+  {
     id: "linux",
     icon: Terminal,
     label: "Linux (.deb)",
@@ -216,12 +239,12 @@ const BOOTABLE: Software = {
   before: (
     <>
       <strong>You need a USB stick of 8 GB or more, and everything on it is erased.</strong> Take a larger one if you want to
-      add programs. The computer has to be 64-bit Intel or AMD.
+      add programs. The computer has to be 64-bit Intel or AMD, or 64-bit ARM that starts with UEFI.
     </>
   ),
   action: { label: "Open the release page", href: OS_PAGE, page: true },
   steps: [
-    <>On the release page, under <strong>Assets</strong>, download the file that starts with <strong>SwarmOS-</strong> and ends in <strong>.iso</strong>.</>,
+    <>On the release page, under <strong>Assets</strong>, download the file that starts with <strong>SwarmOS-</strong> and ends in <strong>.iso</strong>. For a computer with an ARM processor, take the one that ends in <strong>-arm64.iso</strong>. For every other computer, take the one without arm64 in its name.</>,
     <>If there are files ending in <strong>.iso.00</strong> and <strong>.iso.01</strong> instead, the image comes in parts. Download them all, then join them with the line that the release page gives for your computer.</>,
     <>Write the image to the stick with <a className="text-primary underline" href="https://etcher.balena.io" target="_blank" rel="noopener noreferrer">balenaEtcher</a>, or with <a className="text-primary underline" href="https://rufus.ie" target="_blank" rel="noopener noreferrer">Rufus</a>. When Rufus asks, choose <strong>DD Image mode</strong>: a stick written in ISO mode can't keep your account.</>,
     "Restart the computer with the stick in it, and choose the stick to start from. The key for that is often F12, F9 or Esc, pressed while the computer starts.",

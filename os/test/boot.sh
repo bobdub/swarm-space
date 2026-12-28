@@ -9,6 +9,11 @@
 #
 #   bash os/test/boot.sh os/dist/SwarmOS.iso [folder for pictures and logs]
 #
+# The image for ARM computers (SwarmOS-arm64.iso) is started on an ARM computer, and only with UEFI, which is all it
+# starts with. Where that computer has no KVM every start takes many times as long, so there the test is the short
+# one: a first start, a second with the password and Secure Boot, and fetching a newer SwarmOS and starting it.
+# SWARMOS_TEST_WHOLE=1 asks for the rest too, which is the same code on both kinds of processor.
+#
 # Nothing in the image knows about this test. systemd takes a file from the virtual machine's firmware
 # (the credential tmpfiles.extra), and it becomes the user's own openbox autostart.
 set -euo pipefail
@@ -18,19 +23,51 @@ out=$(mkdir -p "${2:-os/dist/test}" && cd "${2:-os/dist/test}" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
 minutes=${BOOT_MINUTES:-25}
 
-# Without KVM the processor is made up in software. Its newest instructions crash Chromium's drawing, so it is an older one.
-accel=(-accel "tcg,thread=multi" -cpu Nehalem)
-if [ -w /dev/kvm ]; then accel=(-accel kvm -cpu host); fi
+# The image is for the kind of processor it was built on, and is started on the same kind.
+arch=$(dpkg --print-architecture)
+whole=1
+case $arch in
+  amd64)
+    suffix= first=bios
+    # Without KVM the processor is made up in software. Its newest instructions crash Chromium's drawing, so it is an older one.
+    computer=(qemu-system-x86_64 -accel "tcg,thread=multi" -cpu Nehalem -vga std)
+    if [ -w /dev/kvm ]; then computer=(qemu-system-x86_64 -accel kvm -cpu host -vga std); fi
+    # The keyboard is part of the computer.
+    keyboard=()
+    firmware=/usr/share/OVMF/OVMF_CODE_4M.ms.fd variables=/usr/share/OVMF/OVMF_VARS_4M.ms.fd
+    secure=(-machine "q35,smm=on" -global "driver=cfi.pflash01,property=secure,value=on")
+    inner=ide-hd
+    ;;
+  arm64)
+    suffix=-arm64 first=first
+    computer=(qemu-system-aarch64 -machine virt -accel "tcg,thread=multi" -cpu neoverse-n1 -device virtio-gpu-pci)
+    if [ -w /dev/kvm ]; then computer=(qemu-system-aarch64 -machine virt -accel kvm -cpu host -device virtio-gpu-pci); fi
+    # This kind of virtual machine has no keyboard unless it is given one, and the password has to be typed.
+    keyboard=(-device usb-kbd)
+    firmware=/usr/share/AAVMF/AAVMF_CODE.ms.fd variables=/usr/share/AAVMF/AAVMF_VARS.ms.fd
+    secure=()
+    inner=virtio-blk-pci
+    [ -w /dev/kvm ] || [ -n "${SWARMOS_TEST_WHOLE:-}" ] || whole=
+    ;;
+  *) echo "There is no SwarmOS for $arch." >&2; exit 1 ;;
+esac
+# Made up in software, everything takes many times as long. look.sh is told, and waits longer before it gives up.
+slow=
+if [ ! -w /dev/kvm ]; then
+  slow=1
+  minutes=${BOOT_MINUTES:-90}
+fi
 
 stick=$out/stick.img
 cp --sparse=always "$iso" "$stick"
 truncate -s 8G "$stick"
-cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$out/vars.fd"
+cp "$variables" "$out/vars.fd"
 
 printf '%s\n' \
   'd /home/swarm/.config 0755 swarm swarm' \
   'd /home/swarm/.config/openbox 0755 swarm swarm' \
   "f+~ /home/swarm/.config/openbox/autostart 0644 swarm swarm - $(base64 -w0 "$here/look.sh")" > "$out/tmpfiles.extra"
+[ -z "$slow" ] || echo 'f /etc/swarmos-test-slow' >> "$out/tmpfiles.extra"
 
 monitor() { socat - "UNIX-CONNECT:$out/monitor" > /dev/null || true; }
 
@@ -60,15 +97,15 @@ start() {
   local name=$1; shift
   echo "== $name"
   rm -f "$out/$name.log" "$out/monitor"
-  qemu-system-x86_64 "${accel[@]}" -m 4096 -smp 4 -display none -vga std \
+  "${computer[@]}" -m 4096 -smp 4 -display none \
     -drive "if=none,id=stick,format=raw,file=$stick" -device qemu-xhci -device usb-storage,drive=stick,removable=on "$@" \
-    -device usb-tablet -chardev "file,id=report,path=$out/$name.log" \
+    -device usb-tablet "${keyboard[@]}" -chardev "file,id=report,path=$out/$name.log" \
     -nic "user,model=virtio-net-pci,guestfwd=tcp:10.0.2.100:7-chardev:report" \
     -fw_cfg "name=opt/io.systemd.credentials/tmpfiles.extra,file=$out/tmpfiles.extra" \
     -monitor "unix:$out/monitor,server,nowait" &
-  local vm=$! until=$((SECONDS + minutes * 60)) done= drawn=1
+  local vm=$! began=$SECONDS until=$((SECONDS + minutes * 60)) done= drawn=1
   while kill -0 $vm 2> /dev/null && [ $SECONDS -lt $until ]; do
-    if grep -aqs '^swarmos-test: end' "$out/$name.log"; then done=1; break; fi
+    if grep -aqs '^swarmos-test: end' "$out/$name.log"; then done=1; echo "it reported its end after $(((SECONDS - began) / 60)) minutes"; break; fi
     take_pictures "$name"
     sleep 2
     type_password "$name"
@@ -77,6 +114,9 @@ start() {
   # The installer has no page.
   local colors=0
   while [ "$name" != install ] && kill -0 $vm 2> /dev/null; do
+    # A screen nobody touched for ten minutes goes dark, and a slow start takes longer than that. A key wakes it.
+    echo 'sendkey shift' | monitor
+    sleep 2
     echo "screendump $out/$name.ppm" | monitor
     sleep 3
     colors=$(convert "$out/$name.ppm" -gravity center -crop 80%x60%+0+0 +repage -format %k info: 2> /dev/null || echo 0)
@@ -144,15 +184,17 @@ cp "$out/tmpfiles.extra" "$out/later"
 echo 'f /etc/swarmos-first-start' >> "$out/tmpfiles.extra"
 # SWARMOS_TEST_FLATHUB=1 also adds a program from Flathub and takes it away again (look.sh).
 [ -z "${SWARMOS_TEST_FLATHUB:-}" ] || echo 'f /etc/swarmos-test-flathub' >> "$out/tmpfiles.extra"
-start bios
-cp "$out/later" "$out/tmpfiles.extra"
-uefi=(-machine "q35,smm=on" -global "driver=cfi.pflash01,property=secure,value=on"
-  -drive "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.ms.fd"
+uefi=("${secure[@]}"
+  -drive "if=pflash,format=raw,readonly=on,file=$firmware"
   -drive "if=pflash,format=raw,file=$out/vars.fd")
+# The first start is with BIOS where the image has one.
+if [ "$first" = bios ]; then start bios; else start "$first" "${uefi[@]}"; fi
+cp "$out/later" "$out/tmpfiles.extra"
 start uefi "${uefi[@]}"
 kept uefi
 grep -aq '^swarmos-test: ok   secure boot' "$out/uefi.log" || { echo "Secure Boot was off."; exit 1; }
 
+if [ -n "$whole" ]; then
 echo "== writing a newer image"
 grep -aq '^swarmos-test: files of the first image are there' "$out/uefi.log" || { echo "The system kept nothing."; exit 1; }
 write_newer_image
@@ -167,7 +209,7 @@ truncate -s 9G "$out/disk.img"
 disk=(-drive "if=none,id=disk,format=raw,file=$out/disk.img")
 # As grub starts it after "Install", so that the test needs no keys in its menu.
 xorriso -osirrox on -indev "$out/newer/newer.iso" -extract /casper/vmlinuz "$out/newer/vmlinuz" 2> /dev/null
-start install "${disk[@]}" -device ide-hd,drive=disk -kernel "$out/newer/vmlinuz" -initrd "$out/newer/initrd" \
+start install "${disk[@]}" -device "$inner,drive=disk" -kernel "$out/newer/vmlinuz" -initrd "$out/newer/initrd" \
   -append "persistent swarmos-install quiet loglevel=3 console=tty0"
 # The stick stays in, with the same image and an account of its own. The one on the disk must be opened.
 start installed "${uefi[@]}" "${disk[@]}" -device nvme,serial=swarmos,drive=disk,bootindex=1
@@ -177,18 +219,19 @@ if grep -aq '^swarmos-test: this is the stick it was installed from' "$out/insta
   exit 1
 fi
 rm -rf "$out/disk.img" "$out/newer"
+fi
 
 echo "== fetching a newer SwarmOS"
 # Published as .github/workflows/swarmos.yml does it, with a key made here. The stick is told to trust that key and to
 # ask this computer, which is all the test changes: 10.0.2.2 is this computer as the virtual machine sees it.
 newer_image "$out/fetched"
-PART_MB=700 bash "$here/../release.sh" "$out/fetched/newer.iso" 9999.01.01.0000 "$out/release"
+PART_MB=700 bash "$here/../release.sh" "$out/fetched/newer.iso" 9999.01.01.0000 "$out/release" "${suffix#-}"
 own=$(sfdisk -d "$out/fetched/newer.iso" 2> /dev/null | sed -n 's/^[^ ]*2 :.*uuid=\([0-9A-Fa-f-]*\).*/\1/p')
 rm "$out/fetched/newer.iso"
 openssl genrsa -out "$out/fetched/key.pem" 2048 2> /dev/null
 openssl rsa -in "$out/fetched/key.pem" -pubout -out "$out/fetched/key.pub" 2> /dev/null
-openssl dgst -sha256 -sign "$out/fetched/key.pem" -out "$out/fetched/signature" "$out/release/swarmos.list"
-node "$here/../../scripts/app-release.mjs" seal "$out/release/swarmos.list" "$out/fetched/signature" "$out/release/swarmos.json"
+openssl dgst -sha256 -sign "$out/fetched/key.pem" -out "$out/fetched/signature" "$out/release/swarmos$suffix.list"
+node "$here/../../scripts/app-release.mjs" seal "$out/release/swarmos$suffix.list" "$out/fetched/signature" "$out/release/swarmos$suffix.json"
 port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 python3 -m http.server "$port" --bind 127.0.0.1 --directory "$out/release" > /dev/null 2>&1 &
 server=$!
@@ -215,6 +258,11 @@ id=$(sed -n 's/^swarmos-test: the part the computer starts has the id //p' "$out
 echo "The newer image by itself would give it the id $own, and it had $id."
 [ -n "$id" ] && grep -aq "^swarmos-test: the part the computer starts has the id $id\$" "$out/updated.log" || { echo "The part the computer starts got another id."; exit 1; }
 rm -rf "$stick" "$out/fetched" "$out/release"
+if [ -z "$whole" ]; then
+  rm -rf "$out/later" "$out/vars.fd" "$out/monitor" "$out/tmpfiles.extra"
+  echo "SwarmOS started with UEFI and Secure Boot, kept its data behind a password, and updated itself. The rest of this test was left out: it is run on Intel, where a start takes minutes."
+  exit 0
+fi
 
 echo "== a stick made by copying the image's files onto it"
 # As Rufus does unless it is told otherwise: one part for files under an old-style table, and the image's files in it.
@@ -229,7 +277,7 @@ echo 'start=2048, type=c, bootable' | sfdisk -q "$stick"
 mkfs.vfat -F 32 -n SWARMOS --offset 2048 "$stick" $((8 * 1024 * 1024 - 1024)) > /dev/null
 for file in "$out/files"/* "$out/files"/.disk; do MTOOLS_SKIP_CHECK=1 mcopy -s -Q -i "$stick@@1048576" "$file" ::; done
 rm -rf "$out/files"
-cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$out/vars.fd"
+cp "$variables" "$out/vars.fd"
 cp "$out/later" "$out/tmpfiles.extra"
 echo 'f /etc/swarmos-test-copied' >> "$out/tmpfiles.extra"
 # This start has no password to wait for and nothing to fetch, so it is given less time before it counts as stuck.

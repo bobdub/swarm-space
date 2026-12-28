@@ -3,11 +3,12 @@
 A small system that a computer starts from a USB stick, straight into Swarm Browser. It is in `os/` and is a
 product of its own: it installs the published `Swarm-Browser.deb` as it is, and nothing in `desktop/` knows about it.
 The same desktop also comes for a computer that keeps the system it has: as `SwarmOS.deb` [on top of another Linux](#on-top-of-another-linux),
-and as `SwarmOS.exe` [on top of Windows](#on-top-of-windows). The image itself runs on Windows too, as `SwarmOS-Linux.exe`
+as `SwarmOS.exe` [on top of Windows](#on-top-of-windows), and as `SwarmOS.dmg` [on top of macOS](#on-top-of-macos). The image itself runs on Windows too, as `SwarmOS-Linux.exe`
 [in a window](#in-a-window-on-windows).
 The workflows `swarmos.yml`, `swarmos-windows.yml` and `swarmos-window.yml` build all four and start them. On main, what passed is published on the
 GitHub release `swarmos`: the image as one file `SwarmOS-<version>.iso` (the build refuses one of 2 GB or more, which a release does not take, because bobdub wants nothing to join), and only the newest, `SwarmOS.deb`,
 `SwarmOS.exe`, `SwarmOS-arm64.exe`, `SwarmOS-Linux.exe`, and the signed list `swarmos.json` that a SwarmOS in use reads to update itself. A pull request publishes nothing.
+The image also comes for 64-bit ARM computers, as `SwarmOS-<version>-arm64.iso` with a list of its own: see [On ARM computers](#on-arm-computers).
 People get all three from `/download` (`src/pages/Download.tsx`). It links the image's release page, never the image, because
 the file's name changes with every version.
 
@@ -201,6 +202,35 @@ A newer version is written to the stick the same way. The account stays (below),
 - With SwarmOS on a stick and on a disk there are two of the same image. Grub passes on which of them it was started from
   (`swarmos-from`), so that the right account is opened.
 
+## On ARM computers
+
+`os/build.sh` builds the image for the kind of processor it runs on. On a 64-bit ARM computer that is
+`SwarmOS-arm64.iso`: the same files, packages and desktop from Ubuntu's ARM archive, with the published
+`Swarm-Browser-arm64.deb` in it. What differs:
+
+- **It starts with UEFI only**, with Ubuntu's signed files for ARM, so Secure Boot can stay on. There is no BIOS on ARM.
+  The parts of the drive are in the same places as on Intel, so the account, the start password, *Install* and the
+  update are the same code.
+- **Where it starts**: in virtual machines on a Mac with Apple silicon (UTM, Parallels, VMware Fusion), and on ARM
+  servers and boards with UEFI. A Mac with Apple silicon does not start it by itself, and a Raspberry Pi only with UEFI
+  firmware added. Windows laptops with a Snapdragon processor often need a newer Linux than Ubuntu 24.04's, so it may
+  not start there. Qualcomm's firmware stays in this image for them, where the Intel one leaves it out.
+- **Its own list**: `swarmos-arm64.json` on the same release, made by `os/release.sh <image> <version> <folder> arm64`.
+  What we sign says `swarmos-arm64` in it where the Intel list says `swarmos`, and `verify-system` takes only the one
+  for the processor it runs on. So a SwarmOS for Intel can never be handed the ARM image as its newer version, whatever
+  the file is called and wherever it comes from, nor the other way round. A SwarmOS for Intel from before this refuses
+  the ARM list too, by that same word. The Update Manager and `install-system` ask for the list of their own kind, and
+  `install-browser` checks the browser under the name `Swarm-Browser-arm64.deb`, which is the name `verify-browser` then looks up in the browser's list.
+- **Its own workflow**, `swarmos-arm64.yml`, on GitHub's ARM runner. On main it publishes the image, the list and
+  `SHA256SUMS-arm64.txt`, and takes away only older ARM images. `swarmos.yml` takes away only older Intel images. Neither
+  touches the other's files, and one failing does not hold the other back.
+- **Its test is the short one.** GitHub's ARM runners have no KVM, so the virtual machine's processor is made up in
+  software and a start takes many times as long. `os/test/boot.sh` then does a first start (the whole look at the
+  desktop), a second with the password and Secure Boot, and the update. Writing a newer image over the stick, *Install*
+  and the stick of copied files are left to the Intel run, where the same code is started. `SWARMOS_TEST_WHOLE=1` runs
+  them on ARM too. A pull request runs the ARM workflow only when it changes what differs between the two (the paths at
+  the top of the workflow); on main every change to the image runs it.
+
 ## On top of another Linux
 
 `SwarmOS.deb` (`os/app/`) is SwarmOS without the system underneath, for Ubuntu, Debian and what is made from them.
@@ -283,6 +313,44 @@ It is not code signed, so Windows warns about it like about Swarm Browser: **Mor
 - `os/windows/test.ps1` goes through all of it on GitHub's Windows: the welcome comes once, each tool opens its window from the menu by
   the keys, the list of programs opens, Sleep shows Windows, Restart brings SwarmOS back without its guard ending, and Shut down leaves
   nothing running.
+
+## On top of macOS
+
+`SwarmOS.dmg` (`os/mac/`) holds `SwarmOS.app`, one small app for Macs with Apple's chips and with Intel's, on macOS 11 and later. It is dragged
+into Applications and needs no administrator. It is signed without a certificate from Apple, so macOS refuses it the first time like Swarm
+Browser: **System Settings**, **Privacy & Security**, **Open Anyway**. `swarmos-mac.yml` builds it and publishes it on the release `swarmos`.
+
+- It lays the SwarmOS desktop over the one of macOS: the picture of the image over the desktop on every screen, and the bar over the Dock.
+  It opens the Swarm Browser that is installed on the Mac, with its account. Without one it says so and offers the page to get it.
+- **macOS has one desktop**, so SwarmOS can't have one of its own as on Windows. Instead, what was showing in macOS is put away (hidden,
+  as with *Hide* in a program's own menu) while SwarmOS is on the screen, and comes back with Sleep and Close. Nothing is closed, and no
+  setting of macOS is changed. Swarm Browser belongs on both sides and is never put away.
+- **The bar of macOS at the top stays.** The open program has its menus there, and network, sound and battery are there too, so the bar of
+  SwarmOS has only the menu, the browser, what is open, and the time. Cmd+Tab still reaches every program, and one that is brought up that
+  way shows in SwarmOS.
+- **The bar lies over the Dock**, as thick as the Dock (36 to 72 points), with more of the picture over whatever of the Dock would still
+  show. Windows keep off the Dock, and so they keep off the bar. **Where the Dock hides itself or is at the side**, macOS keeps no room
+  free along the bottom: the bar then lies over the lower edge of a window that fills the screen, and a Dock that hides itself still comes
+  up when the pointer rests at the bottom edge. Only macOS could change that, through a setting of the person's, which SwarmOS never touches.
+- **The Menu button** is the first thing on the bar, with Swarm Browser, *Tools* (Files is the Finder, Calculator, Terminal, and TextEdit as
+  the text editor: on a Mac its own tools can show, so SwarmOS brings none), *Applications* (what lies in the Applications folders, `Menu.swift`),
+  *Settings* (those of the Mac), *Welcome to SWARM*, and *Restart SwarmOS*, *Sleep* and *Close SwarmOS* (`Shell.swift`). These three
+  are about the app, as everywhere, and never reach the Mac:
+  - **Close** closes what SwarmOS opened itself as the person would, then SwarmOS, and macOS is back as it was. If something stays open,
+    because it asks about something unsaved, SwarmOS asks first. A program that was open before SwarmOS is never closed, only shown again.
+  - **Restart** does the same and opens SwarmOS again.
+  - **Sleep** shows macOS and leaves everything in SwarmOS open and put away. SwarmOS in the Dock, or opening it again, wakes it.
+- A program on the bar is brought forward by a click, and put away by a click when it is in front.
+- **The welcome** comes once, and is in the menu afterwards.
+- **macOS always comes back**, with no second program to watch for it: the picture and the bar are windows of the app and go with it,
+  however it ends. Quit from the Dock, the Mac being switched off and an ordinary end from outside bring back what was put away first.
+  After a crash those programs are still open and in the Dock, one click away.
+- `SwarmOS --tell sleep` (or `wake`, `restart`, `close`) tells the open SwarmOS what the menu would. `os/mac/test.sh` uses it on GitHub's
+  Mac, with a few more words that are only heard when the test started the app: it opens SwarmOS over an open Calculator, opens the menu
+  and a tool, and goes through Sleep, waking by a second start, Restart, Close and an end from outside. What is on the screen each time
+  is asked of macOS (`look.swift`), not of SwarmOS. The half for Intel's chips is run through Rosetta.
+- There is no keyboard shortcut for Sleep, no Software Manager, Update Manager or Personal Server, and SwarmOS does not update itself
+  here: a newer `SwarmOS.dmg` is put over the old app by hand.
 
 ## In a window on Windows
 
@@ -421,7 +489,7 @@ What it is not, and what was measured (`os/test/uqrcd_test.py` holds each of the
 On Ubuntu 24.04, with the packages from the workflow's first step:
 
 ```
-sudo bash os/build.sh            # os/dist/SwarmOS.iso
+sudo bash os/build.sh            # os/dist/SwarmOS.iso, or SwarmOS-arm64.iso on an ARM computer
 bash os/test/boot.sh os/dist/SwarmOS.iso
 bash os/app/build.sh             # os/dist/SwarmOS.deb
 bash os/app/test.sh os/dist/SwarmOS.deb   # installs it on this computer
