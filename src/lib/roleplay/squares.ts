@@ -52,6 +52,9 @@ export function stepPlace(place: Place, toward: Direction): Place | null {
   return toPlace(Math.cos(lat) * Math.sin(lon), Math.sin(lat), Math.cos(lat) * Math.cos(lon));
 }
 
+/** How many squares a roll of this total carries a piece: one for every five over 10. */
+export const stepsFor = (total: number): number => (total > 10 ? Math.ceil((total - 10) / 5) : 0);
+
 export function readSquare(raw: unknown): Square | null {
   const { row, column } = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const within = (n: unknown, end: number): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) < end;

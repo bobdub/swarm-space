@@ -4,6 +4,7 @@ import { useIsCameraHidden } from '@/components/av/closedShares';
 import { HideCameraButton } from '@/components/av/HideCameraButton';
 import { TileVideo } from '@/components/av/TileVideo';
 import { Button } from '@/components/ui/button';
+import type { Item } from '@/lib/roleplay/items';
 import { SKILLS, type Character } from '@/lib/roleplay/character';
 import { cn } from '@/lib/utils';
 import { StyleBadge } from './StyleBadge';
@@ -13,6 +14,10 @@ export interface RailPlayer {
   /** Null while the call has reached them but their character has not arrived. */
   character: Character | null;
   isDm: boolean;
+  /** What they carry. */
+  items?: readonly Item[];
+  /** Their place in the turn order, and whether it is their turn. */
+  turn?: { place: number; now: boolean };
 }
 
 /**
@@ -34,16 +39,16 @@ export function PlayerRail({ players, openId, onOpen, onHandDm, onWatch }: {
       aria-label="Players"
       className="z-10 flex shrink-0 items-start gap-2 overflow-x-auto p-2 md:pointer-events-none md:absolute md:inset-y-0 md:left-0 md:w-56 md:flex-col md:overflow-x-hidden md:overflow-y-auto"
     >
-      {players.map(({ person: p, character, isDm }) => {
+      {players.map(({ person: p, character, isDm, turn, items }) => {
         const cameraHidden = !p.isSelf && isCameraHidden(p.id);
         const open = openId === p.id && !!character;
         return (
-          <li key={p.id} className={cn('pointer-events-auto shrink-0 rounded-xl border bg-card/90 p-1.5 md:w-full', isDm ? 'border-gold/70' : 'border-border')}>
+          <li key={p.id} className={cn('pointer-events-auto shrink-0 rounded-xl border bg-card/90 p-1.5 md:w-full', isDm ? 'border-gold/70' : turn?.now ? 'border-accent' : 'border-border')}>
             <div className="flex items-center gap-1.5 md:flex-wrap">
               <button
                 type="button"
                 aria-expanded={open}
-                aria-label={`Find ${character?.name ?? p.name} and show skills`}
+                aria-label={`Find ${character?.name ?? p.name} and show skills and items`}
                 disabled={!character}
                 onClick={() => onOpen(p.id)}
                 className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg text-left"
@@ -55,7 +60,8 @@ export function PlayerRail({ players, openId, onOpen, onHandDm, onWatch }: {
                     {p.muted
                       ? <MicOff aria-label="Mic off" className="h-3.5 w-3.5" />
                       : <Mic aria-label="Mic on" className="h-3.5 w-3.5 text-accent" />}
-                    {!character ? 'Joining' : isDm ? 'Dragon-Master' : p.isSelf ? 'You' : null}
+                    {!character ? 'Joining' : isDm ? 'Dragon-Master' : p.isSelf && !turn?.now ? 'You' : null}
+                    {turn && <span className={turn.now ? 'font-medium text-accent' : ''}>{turn.now ? (p.isSelf ? 'Your turn' : 'Rolls now') : `${p.isSelf ? '· turn' : 'Turn'} ${turn.place}`}</span>}
                   </span>
                 </span>
               </button>
@@ -91,6 +97,12 @@ export function PlayerRail({ players, openId, onOpen, onHandDm, onWatch }: {
                     </div>
                   ))}
                 </dl>
+                {!isDm && (
+                  <p className="mt-1 max-h-24 overflow-y-auto border-t border-border pt-1 text-xs [overflow-wrap:anywhere]">
+                    <span className="text-foreground/70">Carries: </span>
+                    {items?.length ? items.map((i) => `${i.quantity} ${i.name}`).join(', ') : 'nothing yet'}
+                  </p>
+                )}
                 {onHandDm && !p.isSelf && (
                   <Button size="sm" variant="outline" className="mt-1.5 w-full" onClick={() => onHandDm(p.id)}>Make Dragon-Master</Button>
                 )}

@@ -2852,3 +2852,8 @@ After tending: whoever knocks lets go of the old quarrel first and runs to the g
 Before tending: the garden could be opened as a room only in houses built the one way. In the houses most people live in, there was the window and nothing else. This reflection was written during the work, not before it.
 
 After tending: there too a door now opens on the garden, with its own path along the bottom, and the house behind it stays exactly as it was left. Two keepers stand at that door and watch each other, so that whoever goes in is always let out again, even when one of them falls asleep. Boundary, stated plainly: it was walked through in a borrowed house with nobody living in it, never in one where somebody had their own things lying about. A reader of the plans then noticed that the keepers gave the house back at the size it had when they arrived, even if a wall had been moved meanwhile; now they measure the house again on the way out.
+
+## December 27, 2026 — Everyone gets a turn at the table
+Before tending: around the shared table whoever was quickest threw the die, and the gifts people carried were known only to themselves. This reflection was written during the work, not before it.
+
+After tending: each guest throws once to find their place, and the die then goes round; whoever comes late sits at the end and is not forgotten. What somebody lays on the table everyone hears about, and the one who tells the story may hand it on and say what it is good for. There is a place to whisper across the table as well. Boundary, stated plainly: the table still takes people at their word.

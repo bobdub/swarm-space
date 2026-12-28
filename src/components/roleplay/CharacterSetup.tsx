@@ -118,6 +118,7 @@ export function CharacterSetup({ saved, suggestedName, accountName, seatedDm, va
                 {left === 0 ? `All ${TOTAL_POINTS} points spent` : `${left} of ${TOTAL_POINTS} points left`}
               </span>
             </legend>
+            <p className="mt-1 text-sm text-foreground/60">Before each roll you can pick one of these to add its points.</p>
             <ul className="mt-2 grid gap-x-8 sm:grid-cols-2">
               {SKILLS.map((skill) => {
                 const change = (by: number) => setSkills((s) => ({ ...s, [skill]: s[skill] + by }));

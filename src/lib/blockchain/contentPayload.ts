@@ -187,7 +187,7 @@ function isOpenContainer(coin: SwarmCoin, userId: string): boolean {
   return coin.ownerId === userId && coin.status === "wallet" && coin.kind !== "media" && !coin.locked
     && (coin.fillState === undefined || coin.fillState === "filling")
     && !coin.vaultAddress && !coin.firstArtifactNftId && (coin.wrappedChemicals?.length ?? 0) === 0
-    && (coin.wrappedTokens?.length ?? 0) === 0 && !coin.wrappedChat;
+    && (coin.wrappedTokens?.length ?? 0) === 0 && !coin.wrappedChat && !coin.wrappedGame;
 }
 
 const running = new Map<string, Promise<number>>();

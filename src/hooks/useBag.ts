@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { EMPTY_BAG, isOldBag, openBag, readBags, type Bags } from '@/lib/roleplay/bag';
+import { EMPTY_BAG, isOldBag, openBag, readBags, type Bags, type Earned } from '@/lib/roleplay/bag';
 import { readItems, type Item } from '@/lib/roleplay/items';
-import type { Found } from '@/lib/roleplay/savedGame';
 import { keep, loadKept, loadSaved, onKept } from '@/lib/roleplay/sessionSave';
 
-const NOTHING: Found = {};
+const NOTHING: Earned = {};
 
 /**
  * This player's items in the game being played. Finds go in by themselves, whichever tab is open.
  * Other devices and tabs write the bags too, so each change is made to what is stored at that moment.
  */
-export function useBag(userId: string, gameId: string, selfPeerId: string, found: Found = NOTHING): { items: Item[]; change: (edit: (items: Item[]) => Item[]) => void } {
+export function useBag(userId: string, gameId: string, selfPeerId: string, found: Earned = NOTHING): { items: Item[]; change: (edit: (items: Item[]) => Item[]) => void } {
   /** The bags of a browser that had no room for them. */
   const unkept = useRef<{ userId: string; bags: Bags } | null>(null);
   const load = useCallback((): Bags => {
@@ -30,7 +29,7 @@ export function useBag(userId: string, gameId: string, selfPeerId: string, found
   // Every message of the game brings a new `found`, mostly with the same in it.
   const finds = JSON.stringify(found);
   useEffect(() => {
-    const settle = () => update((held) => openBag(held, gameId, selfPeerId, JSON.parse(finds) as Found));
+    const settle = () => update((held) => openBag(held, gameId, selfPeerId, JSON.parse(finds) as Earned));
     // Bags from before finds were kept for each device are this one's.
     if (Object.values(loadKept('bags', userId) ?? {}).some(isOldBag)) update((held) => ({ ...held }));
     settle();

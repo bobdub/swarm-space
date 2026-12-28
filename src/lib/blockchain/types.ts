@@ -483,6 +483,8 @@ export interface SwarmCoin {
   wrappedChemicals?: { symbol: string; count: number }[];
   /** Sealed chat transcript — wrapped by "Save History" in Brain chat. */
   wrappedChat?: WrappedChatPayload;
+  /** A saved RolePlay game, sealed by its Dragon-Master's Save game. */
+  wrappedGame?: WrappedGamePayload;
   /** Infinity's crystallized 2–3 paragraph reflection, engraved into a pool coin. */
   wrappedReflection?: WrappedReflectionPayload;
   // ── Media Coin flavor (Sync Vault container) ─────────────────────────
@@ -568,6 +570,20 @@ export interface WrappedChatPayload {
   messageCount: number;
   participants: string[];
   messages: { author: string; text: string; ts: number }[];
+}
+
+/** A saved RolePlay game sealed inside a mined SWARM coin of the Dragon-Master who saved it (`roleplay/saveCoin.ts`). */
+export interface WrappedGamePayload {
+  gameId: string;
+  /** When it was saved, on the network clock. */
+  savedAt: number;
+  savedBy: string;
+  /** SHA-256 of the save, as the chain's entry records it. */
+  hash: string;
+  /** Accounts of the players at the table. */
+  players: string[];
+  /** The save itself; read it with `readSave`. */
+  save: unknown;
 }
 
 export interface WrappedReflectionPayload {
