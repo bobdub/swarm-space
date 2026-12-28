@@ -3050,3 +3050,8 @@ After tending: the door is back, with the same rooms behind it as at home, minus
 Before tending: the garden had a gate for two kinds of traveller, and those who came on other roads found only wall. This reflection was written during the work, not before it.
 
 After tending: there are gates for the Mac, for Fedora and for the small ARM machines, and at each one a traveller of that very kind walks through before it opens to anybody. The old gates kept their names, because those who already live here know them by name. Boundary, stated plainly: nobody has sealed these gates with an official seal, so the Mac asks its owner to say yes by hand, and there the garden can only tell of a new version, not bring it.
+
+## December 28, 2026 — The cart that waited for one horse
+Before tending: six carts left for the market together or not at all. One needed a horse from a stable that is often empty, and so the other five stood loaded in the yard while travellers asked for their goods. Written before the work.
+
+After tending: the carts for Windows and Linux still leave together, because the guest house lives from them. The two for the Mac may follow when their horse comes, and a late cart never unloads over a newer one. Boundary, stated plainly: nobody is sent for the horse. Somebody has to start the waiting cart again by hand, or the next market day brings it.

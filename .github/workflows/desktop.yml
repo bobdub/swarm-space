@@ -312,7 +312,8 @@ jobs:
   publish:
     name: Publish the downloads
     needs: build
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # Also when a build did not pass: GitHub has too few Macs, and that must not hold up the files for Windows and Linux.
+    if: ${{ !cancelled() && needs.build.result != 'skipped' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -341,25 +342,35 @@ jobs:
 
       - name: Put the files together
         run: |
+          [ -d built/dist ] || { echo "::error::No build passed, so nothing is published."; exit 1; }
           mkdir files
           mv built/dist/Swarm-Browser* files/
-          # Installed apps look for these names. None may be missing or be called something else.
-          diff <(LC_ALL=C ls files) <(LC_ALL=C sort <<'NAMES'
-          Swarm-Browser-Portable-arm64.exe
-          Swarm-Browser-Portable.exe
-          Swarm-Browser-Setup-arm64.exe
-          Swarm-Browser-Setup.exe
-          Swarm-Browser-arm64.AppImage
-          Swarm-Browser-arm64.deb
-          Swarm-Browser-arm64.dmg
-          Swarm-Browser-arm64.rpm
-          Swarm-Browser-x64.dmg
-          Swarm-Browser.AppImage
-          Swarm-Browser.deb
-          Swarm-Browser.rpm
-          NAMES
-          )
+          # Installed apps look for these names. None may be called something else, and none for Windows or Linux
+          # may be missing: SwarmOS gets its browser from them. A Mac only tells of a new version, so a Mac file
+          # whose build did not pass is left out. What is on the release under its name stays, as the version before.
+          wanted='Swarm-Browser-Portable-arm64.exe Swarm-Browser-Portable.exe Swarm-Browser-Setup-arm64.exe
+            Swarm-Browser-Setup.exe Swarm-Browser-arm64.AppImage Swarm-Browser-arm64.deb Swarm-Browser-arm64.rpm
+            Swarm-Browser.AppImage Swarm-Browser.deb Swarm-Browser.rpm'
+          mac='Swarm-Browser-arm64.dmg Swarm-Browser-x64.dmg'
+          for name in $wanted; do
+            [ -e "files/$name" ] || { echo "::error::$name was not built, so nothing is published."; exit 1; }
+          done
+          for file in files/*; do
+            grep -qx "$(basename "$file")" <(printf '%s\n' $wanted $mac) || { echo "::error::Installed apps know no $(basename "$file")."; exit 1; }
+          done
+          left_out=
+          for name in $mac; do [ -e "files/$name" ] || left_out="$left_out $name"; done
+          [ -z "$left_out" ] || echo "::warning::Not in this version, because its build did not pass:$left_out. Run the failed jobs again to add it."
+          echo "LEFT_OUT=${left_out# }" >> "$GITHUB_ENV"
           echo "VERSION=$(node -p 'require("./built/package.json").version')" >> "$GITHUB_ENV"
+
+      # A run that is started again later, to add a Mac file, must not put its files over those of a newer run.
+      - name: Check that nothing newer is published
+        run: |
+          now=$(gh release download swarm-browser --pattern swarm-browser-desktop.json --output - 2> /dev/null | jq -r '.list | fromjson | .version | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))' || true)
+          echo "Published now: ${now:-nothing}. This run: $VERSION."
+          [ "$(printf '%s\n' "$now" "$VERSION" | sort -V | tail -n 1)" = "$VERSION" ] ||
+            { echo "::error::Version $now is published already, which is newer than this one."; exit 1; }
 
       - name: Sign the list for installed apps
         env:
@@ -373,6 +384,10 @@ jobs:
         working-directory: files
         run: |
           sha256sum Swarm-Browser* > SHA256SUMS.txt
+          # A Mac file that stays as it was keeps its line.
+          for name in $LEFT_OUT; do
+            gh release download swarm-browser --pattern SHA256SUMS.txt --output - 2> /dev/null | grep "  $name\$" >> SHA256SUMS.txt || true
+          done
           cat SHA256SUMS.txt
 
       - name: Write the release notes
@@ -412,6 +427,7 @@ jobs:
           SHA256SUMS.txt lets you check that a download is complete and unchanged.
           NOTES
           printf '\nVersion %s for computers, built from commit %s.\n' "$VERSION" "$GITHUB_SHA" >> notes.md
+          [ -z "$LEFT_OUT" ] || printf '\nNot in this version yet: %s. A file of that name here is the version before.\n' "${LEFT_OUT// /, }" >> notes.md
 
       # The tag stays where it was first made; the notes name the exact commit.
       - name: Create or update the release
