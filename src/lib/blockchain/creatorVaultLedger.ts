@@ -27,6 +27,7 @@ import { isCreatorMarketBusy, withCreatorMarketOperation } from "./creatorMarket
 import { splitTopUp } from "./creatorVaultLiquidity";
 import { creatorTipTokenId } from "./wallets/creatorTokenTips";
 import {
+  CREATOR_TOKEN_INITIAL_CREATOR_SEED,
   CREATOR_TOKEN_SWARM_DEPLOY_COST,
   type CreatorVault,
   type SwarmTransaction,
@@ -66,6 +67,9 @@ export function vaultFromLedger(ledger: readonly SwarmTransaction[], tokenId: st
   };
   let explained = market.creator !== null;
   let openingPaid = 0;
+  let opened = false;
+  /** Tokens out as every entry states them, to hold against what the ledger can prove. */
+  let stated = 0;
 
   for (const tx of ledger) {
     const amount = positive(tx.amount);
@@ -79,7 +83,8 @@ export function vaultFromLedger(ledger: readonly SwarmTransaction[], tokenId: st
       vault.creatorEarnings = round6(vault.creatorEarnings + split.creator);
       vault.communityContributed = round6(vault.communityContributed + split.community);
       vault.totalDeposited = round6(vault.totalDeposited + amount);
-      if (tx.type === "credit_lock" || tx.from === market.creator) openingPaid += amount;
+      // Only what was in the vault when the market opened can have been its opening price.
+      if (!opened && (tx.type === "credit_lock" || tx.from === market.creator)) openingPaid += amount;
     } else if (tx.type === "token_transfer" && tx.from === address) {
       if (!amount) continue;
       const layer = m.layer;
@@ -101,9 +106,15 @@ export function vaultFromLedger(ledger: readonly SwarmTransaction[], tokenId: st
         vault.buybackReserve = round6(vault.buybackReserve - split.fromReserve);
         vault.stabilityFloor = round6(vault.stabilityFloor - split.fromFloor);
         vault.lifetimeBuybacks = round6(vault.lifetimeBuybacks + amount);
+        stated -= positive(m.tokens);
       } else {
         explained = false;
       }
+    } else if (tx.type === "profile_token_deploy" && tx.tokenId === tokenId && !opened) {
+      opened = true;
+      stated += Math.min(amount, CREATOR_TOKEN_INITIAL_CREATOR_SEED);
+    } else if (tx.type === "creator_token_buy" && m.tokenId === tokenId && m.liquidityTopUp !== true) {
+      stated += positive(m.tokens);
     } else if (tx.type === "creator_token_earnings_withdraw" && m.tokenId === tokenId && m.closed === true && tx.from === market.creator) {
       vault.closed = true;
       vault.closedAt = vault.closedAt ?? tx.timestamp;
@@ -113,6 +124,8 @@ export function vaultFromLedger(ledger: readonly SwarmTransaction[], tokenId: st
   // A market opened before coin custody never put its opening price in the vault,
   // so the ledger counts none of its opening tokens. Its record stays the device's.
   if (openingPaid + EPS < CREATOR_TOKEN_SWARM_DEPLOY_COST) explained = false;
+  // A purchase or opening the ledger holds no payment for was settled on some device alone.
+  if (Math.abs(stated - market.circulating) > 1e-4) explained = false;
   const layers = [vault.buybackReserve, vault.stabilityFloor, vault.creatorEarnings, vault.communityContributed];
   if (layers.some((n) => !Number.isFinite(n) || n < -EPS) || (vault.communityForwarded ?? 0) > vault.communityContributed + EPS) explained = false;
   vault.buybackReserve = Math.max(0, vault.buybackReserve);

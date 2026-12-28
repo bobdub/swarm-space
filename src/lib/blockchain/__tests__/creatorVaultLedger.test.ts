@@ -137,6 +137,13 @@ describe("a creator vault worked out from the ledger", () => {
     const odd = [...opening(), entry("token_transfer", VAULT, BUYER, 1, { layer: "something-new" })];
     expect(vaultFromLedger(odd, TOKEN).explained).toBe(false);
     expect(vaultFromLedger([], TOKEN).explained).toBe(false);
+
+    // A later top-up of the opening price doesn't make an old market's history whole.
+    const toppedUp = [...legacy, lock(OWNER, 100), entry("creator_token_buy", OWNER, OWNER, 100, { tokenId: TOKEN, liquidityTopUp: true })];
+    expect(vaultFromLedger(toppedUp, TOKEN).explained).toBe(false);
+    // Nor does a purchase the ledger holds no payment for.
+    const unpaid = [...opening(), entry("creator_token_buy", BUYER, OWNER, 1, { tokenId: TOKEN, tokens: 5 })];
+    expect(vaultFromLedger(unpaid, TOKEN).explained).toBe(false);
   });
 });
 
