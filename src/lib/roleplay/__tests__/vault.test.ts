@@ -125,10 +125,12 @@ describe('the seat', () => {
   it('is shown to someone still choosing a character', () => {
     const { t, sent } = table();
     t.receive('newcomer', { t: 'peek' });
-    expect(sent).toEqual([]);
+    expect(sent.map((s) => s.message)).toMatchObject([{ t: 'table', dm: null }]);
     t.claimDm();
     t.receive('newcomer', { t: 'peek' });
-    const { to, message } = sent.at(-1)!;
+    expect(sent.at(-1)!.message).toMatchObject({ t: 'table', dm: 'Vex' });
+    // Older apps know the seat by the whole record.
+    const { to, message } = sent.at(-2)!;
     expect(to).toBe('newcomer');
     expect(seatedDm('dm', message)).toBe('Vex');
     expect(seatedDm('someone-else', message)).toBeNull();

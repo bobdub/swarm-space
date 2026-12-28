@@ -38,6 +38,7 @@ import {
   type SavedGame, type Shares,
 } from './savedGame';
 import { amountOf, microsOf, readPool, type Sum, type VaultAsset } from './vaultPool';
+import type { TableCard } from './tables';
 import { isOpening, openTurns, passTurn, readTurns, settleOrder, tendTurns, type Turns } from './turns';
 import { isDirection, readFind, readSquare, rollSquare, sameSquare, squareOf, stepPlace, stepsFor, type Direction, type Find, type Square } from './squares';
 
@@ -110,6 +111,8 @@ export interface TablePort {
   roll?(sides: number): number;
   /** This player has no account. */
   guest?: boolean;
+  /** The table has a room of its own, which older versions of the app never look into. */
+  ownRoom?: boolean;
   /** DM only: can this player be sent tokens? */
   canPay?(peerId: string): boolean;
   /** DM only: owe this player some of the vault, to be paid at once. False when it can't be noted down. */
@@ -256,6 +259,14 @@ export class RoleplayTable {
     };
   }
 
+  /** What this table tells someone choosing a game, if it is ours to say: the Dragon-Master's, or with none here, the player first by id. */
+  private card(): TableCard | null {
+    const { players, game } = this.view;
+    const dm = game ? players.get(game.dm) : undefined;
+    if (dm ? !this.isDm() : [...players.keys()].sort()[0] !== this.selfId) return null;
+    return { t: 'table', dm: dm?.character.name ?? null, host: players.get(this.selfId)!.character.name, phase: game?.phase ?? null, players: players.size };
+  }
+
   /** Say who we are. `fresh` asks everyone to answer with what they hold. */
   announce(fresh = false): void {
     this.port.broadcast(this.me({ fresh: fresh || this.view.players.size === 1 }));
@@ -291,7 +302,12 @@ export class RoleplayTable {
     if (from === this.selfId || !raw || typeof raw !== 'object') return;
     const message = raw as Record<string, unknown>;
     if (this.view.players.has(from)) this.heardAt.set(from, this.port.now());
-    if (message.t === 'peek') { if (this.isDm()) this.port.sendTo(from, this.me()); }
+    if (message.t === 'peek') {
+      // Someone choosing a game. Older versions of the app know the first table by its Dragon-Master's record.
+      if (this.isDm() && !this.port.ownRoom) this.port.sendTo(from, this.me());
+      const card = this.card();
+      if (card) this.port.sendTo(from, card);
+    }
     // Somebody looks on through a stream: they get our record and lines, and no seat.
     else if (message.t === 'watch') this.port.sendTo(from, this.me({ log: newestPage(this.ownLog().slice(-MAX_LOG_SENT)) }));
     else if (message.t === 'me') this.receiveMe(from, message);
@@ -1049,6 +1065,14 @@ export class RoleplayTable {
     return { shares: { ...others, [peerId]: { ...share, name, found } }, dangers: elsewhere };
   }
 }
+
+/** How far the game in a player's record is, for someone not in the room. */
+export function phaseIn(raw: unknown): Phase | null {
+  return readGame((raw as { game?: unknown } | null)?.game)?.phase ?? null;
+}
+
+/** Is this the question of someone choosing a game? Every table answers it, whichever room it was asked in. */
+export const isPeek = (raw: unknown): boolean => (raw as { t?: unknown } | null)?.t === 'peek';
 
 /** For someone not in the room yet: the name of `from` if this message shows them in the DM's seat, null if it shows they are not, undefined if it doesn't say. */
 export function seatedDm(from: string, raw: unknown): string | null | undefined {

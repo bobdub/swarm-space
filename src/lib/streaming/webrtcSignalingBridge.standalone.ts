@@ -17,7 +17,7 @@
 import { CHAT_WIRE_MAX_LENGTH } from '@/lib/chat/chatLimits';
 import { BRAIN_ROOM_ID, isNetworkChatRoom } from '@/lib/chat/networkChatRoom';
 import { isMeetingRoom, meetingHostPeerId } from '@/lib/meeting/meetingRoom';
-import { ROLEPLAY_ROOM_ID } from '@/lib/roleplay/roleplayPath';
+import { isRoleplayRoom } from '@/lib/roleplay/roleplayPath';
 import { causalNow, networkNow, observeCausalTimestamp, reconcileLiveTimestamp, syncNetworkClock } from '@/lib/time/networkClock';
 import { causalOrder } from '@/lib/chat/chatOrder';
 import { readReaction, supersedes } from '@/lib/chat/reactions';
@@ -196,7 +196,7 @@ export function setRoomGuard(guard: RoomGuard | null): void { roomGuard = guard;
 
 /** May Infinity learn what is said here? What a character says in a game is not what its player means. */
 const isLearnableRoom = (roomId: string): boolean =>
-  !isPrivateProjectRoom(roomId) && !isMeetingRoom(roomId) && roomId !== ROLEPLAY_ROOM_ID;
+  !isPrivateProjectRoom(roomId) && !isMeetingRoom(roomId) && !isRoleplayRoom(roomId);
 
 function isRemovedFromRoom(roomId: string, peerId: string, userId?: string): boolean {
   return isMeetingRoom(roomId) && (roomGuard?.isRemoved(roomId, peerId, userId) ?? false);

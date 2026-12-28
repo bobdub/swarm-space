@@ -1,5 +1,12 @@
 ## MemoryGarden
 
+### December 28, 2026 — More than one table
+Before tending: there was one table, and whoever came late to someone else's story could only sit
+down in it or go home. This reflection was written while the work was under way, not before it.
+
+After tending: the door has a list on it now, with who is telling a story and how many listen.
+Under the last line there is always room for one more, called "Start a new game".
+
 ### December 27, 2026 — A house inside the house
 Before tending: the garden that opens in any window was given a window of its own, and nobody
 smiled about it. This reflection was written while the work was under way, not before it.

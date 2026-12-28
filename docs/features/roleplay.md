@@ -4,8 +4,9 @@ A tabletop game page at `/roleplay`: make a character, then play on a shared 3D 
 
 ## Using it
 
-- **Character:** a name, one of six styles, and exactly 10 points across Charisma, Strength, Stealth, Perception, Agility and Magic. The seventh style, **Dragon Master**, needs only a name: entering with it takes the DM's seat. While somebody in the room holds the seat, its card is off and says who. A guest's character name becomes their guest name. A member's account name never changes.
-- **Entering** joins the one shared room and its call. The microphone comes on unless the switch on the setup screen is off. Leaving puts your microphone back as it was in the Brain: open if it was open, muted if you had muted it.
+- **Character:** a name, one of six styles, and exactly 10 points across Charisma, Strength, Stealth, Perception, Agility and Magic. The seventh style, **Dragon Master**, needs only a name: entering with it takes the DM's seat. While somebody in the chosen game holds the seat, its card is off and says who. A guest's character name becomes their guest name. A member's account name never changes.
+- **Games:** any number of games can go on at once, each with its own players, voices, chat and stream. When there are any, the character screen lists them with who runs each, how many play and whether it has begun. Pick one to join it, or **Start a new game** for one of your own, which then shows in everyone else's list. An invite link opens the game it was copied from. With no game going on there is nothing to pick.
+- **Entering** joins the room of that game and its call. The microphone comes on unless the switch on the setup screen is off. Leaving puts your microphone back as it was in the Brain: open if it was open, muted if you had muted it.
 - **Other pages:** the game and its call go on wherever you go in the app, and in every tab of Swarm Browser. A small bar at the top right has the way back, your mic, camera and screen share, and Leave, and tells a DM how many players wait for them. Leave, the Brain, a meeting, a live room or a reload ends it.
 - **Dragon-Master (DM):** anyone may take the seat while it is empty. The DM starts and ends the game, posts the story, drags pieces (or taps a piece, then a spot), and can hand the seat to another player from that player's card.
 - **Streaming:** while a game is on, a DM with an account can press **Go live** in the top bar. The game becomes a public live post: viewers turn and watch the board, read the story and rolls, and see and hear the players, without a seat at the table (`live-streams.md`). Everyone playing sees **Live**. The streamer's Live button shows the viewer count, the chat with viewers and Stop. The stream also ends when the game ends or the streamer leaves; handing on the seat does not end it.
@@ -37,13 +38,14 @@ A tabletop game page at `/roleplay`: make a character, then play on a shared 3D 
 | A save in a coin | `saveCoin.ts` |
 | A player's items per game | `items.ts`, `bag.ts`, `src/hooks/useBag.ts` |
 | The vault | `vaultPool.ts`, `adventureVault.ts`, `src/hooks/useAdventureVault.ts` |
-| Who sits as DM, seen from the character screen | `src/hooks/useDmSeat.ts` |
+| The games going on, seen from the character screen | `tables.ts`, `src/hooks/useOpenTables.ts` |
+| Rooms and links | `roleplayPath.ts` |
 | Table joined to the room | `src/hooks/useRoleplayTable.ts` |
 | The running game, on every page | `src/lib/meeting/meetingCall.ts`, `src/components/meeting/MeetingCallHost.tsx` |
 | Streaming it | `src/lib/streaming/gameStream.ts`, `src/hooks/useGameStream.ts`, `GameStreamControl.tsx`; for viewers `useWatchedTable.ts`, `src/components/streaming/GameStage.tsx` |
 | Screens | `src/components/roleplay/` |
 
-The call is the meeting call (`useMeetingCall`) in the room `roleplay-shared`. Game messages travel as `room-game` on the signaling bridge, which carries them and does not read them.
+The call is the meeting call (`useMeetingCall`) in the room of the game. The first table is `roleplay-shared`, where everyone met before there were several and where someone who hears of no game still goes; every other is `roleplay-table-` and a random name, which its link carries as `?table=`. Someone choosing a game asks everybody (`peek`, in the first room's name) every 5 seconds, and one player of each table answers with a card: its Dragon-Master, or the first player by id while it has none. A table that has not answered for 20 seconds leaves the list. Game messages travel as `room-game` on the signaling bridge, which carries them and does not read them.
 
 There is no server. Each player's character and log lines are believed only from that player. The DM, the phase, the moved pieces, the dangers and what each player has found are one record; the higher term wins, and only the DM named in it, or the one being replaced, can change it. Everyone repeats their record every 10 seconds and hands it to newcomers.
 
@@ -84,11 +86,12 @@ Files: `vaultPool.ts` (odds and amounts), `adventureVault.ts` (storing, paying, 
 - An app from before the Dragon Master style does not see a player who uses it.
 
 - What a player carries is taken on their word. The DM's device refuses a send or swap of more than they last said they carry, and counts down as items move, so an item cannot leave twice.
-- There is one room for everybody, open to anyone who visits the page. There are no private tables, and no way to remove a player.
+- Every game is in the list, open to anyone who visits the page. There are no private tables, and no way to remove a player.
+- An app from before there were several games only knows the first table: it cannot see or join the others, and does not show their streams. The list shows its game while it has a Dragon-Master.
 - The rules keep honest players in step. They do not stop someone who runs a modified app, who could fake a roll or take the DM's seat.
 - When everyone has left, a game that was not saved is gone.
 - Only the DM's coin holds a save. The players are named in the chain's entry and keep their copies in their browsers; a coin lives on the device that sealed it.
 - Saved finds belong to a browser's peer id: someone who returns on another device starts without them. Items a player spent or typed in are not part of the save; they stay with that player, on their own devices.
-- The room is public, so saves reach everyone at the table, strangers too.
+- The rooms are public, so saves reach everyone at the table, strangers too.
 - A stream's viewers are linked to every player, not to the streamer alone, so many viewers cost each player upload too. Viewers with an app from before game streams see the post, but no board.
 - Every person sends video to every other, so large tables depend on upload speed.

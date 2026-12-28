@@ -15,7 +15,7 @@ import { useGameStream } from '../useGameStream';
 const user = { id: 'me', username: 'me' } as UserMeta;
 const room = { id: 'room-g', title: 'Game', game: 'roleplay', state: 'live', hostPeerId: 'peer-me', createdAt: '2026-12-28T00:00:00Z', participants: [] };
 const table = new Set(['me']);
-const sit = () => renderHook(({ phase }: { phase: Phase }) => useGameStream(user, phase, table), { initialProps: { phase: 'live' as Phase } });
+const sit = () => renderHook(({ phase }: { phase: Phase }) => useGameStream(user, 'roleplay-shared', phase, table), { initialProps: { phase: 'live' as Phase } });
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -27,7 +27,7 @@ beforeEach(() => {
 it('starts as a public post that takes nobody on stage', async () => {
   const { result } = sit();
   await act(async () => { expect(await result.current.start('Game', '')).toBe(true); });
-  expect(streaming.startRoom).toHaveBeenCalledWith(expect.objectContaining({ game: 'roleplay', visibility: 'public', allowGuests: false }));
+  expect(streaming.startRoom).toHaveBeenCalledWith(expect.objectContaining({ game: 'roleplay', gameRoom: 'roleplay-shared', visibility: 'public', allowGuests: false }));
   expect(streaming.promoteRoomToPost).toHaveBeenCalledWith('room-g');
   expect(streaming.leaveRoom).not.toHaveBeenCalled();
 });

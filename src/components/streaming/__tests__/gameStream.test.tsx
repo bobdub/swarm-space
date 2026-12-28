@@ -42,9 +42,9 @@ vi.mock('@/components/roleplay/HologramBoard', () => ({
   ),
 }));
 
-import { ROLEPLAY_ROOM_ID } from '@/lib/roleplay/roleplayPath';
+import { newRoleplayRoom, ROLEPLAY_ROOM_ID } from '@/lib/roleplay/roleplayPath';
 import { noSkills } from '@/lib/roleplay/character';
-import { bindToStream, streamOfTable } from '@/lib/streaming/gameStream';
+import { bindToStream, callRoomOf, streamOfTable } from '@/lib/streaming/gameStream';
 import { getLiveRoomBinding, stopWatchingLiveRoom } from '@/lib/streaming/spectatedLiveRoomStore';
 import { StreamPostCardContent } from '../StreamPostCardContent';
 
@@ -103,8 +103,15 @@ it('leaves the streamer in the game they are playing', () => {
 
 it('is announced at the table only while it runs and its streamer sits there', () => {
   const at = new Set(['master']);
-  expect(streamOfTable([gameRoom()], at)?.id).toBe('room-g');
-  expect(streamOfTable([gameRoom()], new Set(['p']))).toBeNull();
-  expect(streamOfTable([gameRoom({ state: 'ended' })], at)).toBeNull();
-  expect(streamOfTable([gameRoom({ game: undefined })], at)).toBeNull();
+  const first = ROLEPLAY_ROOM_ID;
+  expect(streamOfTable([gameRoom()], at, first)?.id).toBe('room-g');
+  expect(streamOfTable([gameRoom()], new Set(['p']), first)).toBeNull();
+  expect(streamOfTable([gameRoom({ state: 'ended' })], at, first)).toBeNull();
+  expect(streamOfTable([gameRoom({ game: undefined })], at, first)).toBeNull();
+  // Each table has its own stream, and its viewers join that table's call.
+  const other = newRoleplayRoom();
+  expect(streamOfTable([gameRoom({ gameRoom: other })], at, first)).toBeNull();
+  expect(streamOfTable([gameRoom({ gameRoom: other })], at, other)?.id).toBe('room-g');
+  expect(callRoomOf(gameRoom({ gameRoom: other }))).toBe(other);
+  expect(callRoomOf(gameRoom({ gameRoom: 'brain-universe-shared' }))).toBe(first);
 });

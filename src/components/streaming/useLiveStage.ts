@@ -37,7 +37,7 @@ export function useLiveStage(room: StreamRoom) {
       setInRoom(here);
       setSelfMuted(!manager.hasLiveAudioTrack() || manager.isSelfMuted());
       setLinked(here ? manager.connectedPeerCount() : 0);
-      setWatchers(here && isGame ? gameWatchers().length : 0);
+      setWatchers(here && isGame ? gameWatchers(callRoom).length : 0);
       const next: typeof NOBODY = {};
       for (const p of here ? getRoomPresences(callRoom) : []) {
         if (!p.userId) continue;

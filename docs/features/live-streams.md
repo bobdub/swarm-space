@@ -25,7 +25,7 @@ Allow guests is a rule the app follows, not a lock: a changed app could still se
 
 ## A Roleplay game
 
-A stream whose room has `game: 'roleplay'` has a post, a chat and an end like any other, but no call of its own. Watch joins the game's call (`callRoomOf`), marked `watching` in room presence, so players don't see the viewer at the table and the count leaves players out. The viewer's device draws the board from the game's own messages (`GameStage`), so nothing is filmed and a phone can stream. There is no Brain view and no stage: **Play too** opens the Roleplay page. The streamer is already in that call as a player, so their own stream never binds one (`bindToStream`).
+A stream whose room has `game: 'roleplay'` has a post, a chat and an end like any other, but no call of its own. The room's `gameRoom` names the table; without one it is the first. Watch joins that game's call (`callRoomOf`), marked `watching` in room presence, so players don't see the viewer at the table and the count leaves players out. The viewer's device draws the board from the game's own messages (`GameStage`), so nothing is filmed and a phone can stream. There is no Brain view and no stage: **Play too** opens the Roleplay page with that game picked. The streamer is already in that call as a player, so their own stream never binds one (`bindToStream`).
 
 ## In the code
 

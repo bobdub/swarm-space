@@ -1,13 +1,16 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const bridge = vi.hoisted(() => ({ hear: null as unknown, sent: [] as unknown[] }));
 vi.mock('@/lib/streaming/webrtcSignalingBridge.standalone', () => ({
-  onRoomGame: () => () => undefined, onRoomPresenceRemoved: () => () => undefined, sendRoomGame: () => undefined,
+  onRoomGame: (hear: unknown) => { bridge.hear = hear; return () => undefined; }, onRoomPresenceRemoved: () => () => undefined,
+  sendRoomGame: (...sent: unknown[]) => { bridge.sent.push(sent); },
 }));
 
 import { RECORD_KINDS } from '@/lib/account/recordKinds';
 import { noSkills, type Character } from '@/lib/roleplay/character';
 import { addItem } from '@/lib/roleplay/items';
+import { newRoleplayRoom, ROLEPLAY_ROOM_ID } from '@/lib/roleplay/roleplayPath';
 import type { SavedGame } from '@/lib/roleplay/savedGame';
 import { useBag } from '../useBag';
 import { useRoleplayTable } from '../useRoleplayTable';
@@ -26,7 +29,7 @@ const read = (part: string, who = 'bob') => JSON.parse(localStorage.getItem(`rol
 describe('saved games while the RolePlay page is open', () => {
   const hero: Character = { name: 'Bob', style: 'knight', skills: { ...noSkills(), strength: 10 } };
   const none: string[] = [];
-  const open = () => renderHook(() => useRoleplayTable('peer-bob', 'bob', hero, none)).result;
+  const open = () => renderHook(() => useRoleplayTable(ROLEPLAY_ROOM_ID, 'peer-bob', 'bob', hero, none)).result;
   const game = (id: string, at: number): SavedGame => ({ id, at, dm: 'Kim', over: false, places: {}, shares: {}, tale: [] });
   const ids = (saves: readonly SavedGame[]) => saves.map((s) => s.id).sort();
   type Page = ReturnType<typeof open>;
@@ -122,5 +125,35 @@ describe('the bag while the RolePlay page is open', () => {
     const { result } = open('bob', 3);
     expect(result.current.items).toEqual([{ name: 'Gold', quantity: 3 }]);
     expect(read('bags').g1.taken).toEqual({ 'peer-bob': { gold: 3 } });
+  });
+});
+
+describe('a game with a room of its own', () => {
+  const hero: Character = { name: 'Bob', style: 'knight', skills: { ...noSkills(), strength: 10 } };
+  const none: string[] = [];
+  const open = (roomId: string) => renderHook(() => useRoleplayTable(roomId, 'peer-bob', 'bob', hero, none));
+
+  it('answers someone choosing a game from its own room, and hears nothing else of the first', () => {
+    const roomId = newRoleplayRoom();
+    const { result } = open(roomId);
+    bridge.sent = [];
+    const hear = bridge.hear as (roomId: string, from: string, data: unknown) => void;
+    act(() => {
+      hear(ROLEPLAY_ROOM_ID, 'peer-new', { t: 'peek' });
+      hear(ROLEPLAY_ROOM_ID, 'peer-ann', { t: 'me', player: { character: { ...hero, name: 'Ann' }, spawn: [0, 0, 1] }, game: null });
+    });
+    expect(bridge.sent).toEqual([[roomId, { t: 'table', dm: null, host: 'Bob', phase: null, players: 1 }, 'peer-new']]);
+    expect(result.current.view.players.size).toBe(1);
+  });
+
+  it('keeps its log to itself', () => {
+    const [one, two] = [newRoleplayRoom(), newRoleplayRoom()];
+    const first = open(one);
+    act(() => { first.result.current.table.claimDm(); first.result.current.table.start(); });
+    const lines = first.result.current.table.ownLog();
+    expect(lines.length).toBeGreaterThan(0);
+    first.unmount();
+    expect(open(two).result.current.table.ownLog()).toEqual([]);
+    expect(open(one).result.current.table.ownLog()).toEqual(lines);
   });
 });

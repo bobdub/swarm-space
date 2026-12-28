@@ -7,10 +7,10 @@ import { LiveBrainScene } from './LiveBrainScene';
 import { liveChatVariant } from '@/lib/brain/variants';
 import { useAuth } from '@/hooks/useAuth';
 import { linePreview } from '@/lib/chat/pictures/pictureLine';
-import { ROLEPLAY_PATH } from '@/lib/roleplay/roleplayPath';
+import { roleplayPathOf } from '@/lib/roleplay/roleplayPath';
 import { guestsWelcome } from '@/lib/streaming/liveRoom';
 import { getRoomChatMessages, onRoomChatMessage } from '@/lib/streaming/webrtcSignalingBridge.standalone';
-import { bindToStream, isGameStream } from '@/lib/streaming/gameStream';
+import { bindToStream, callRoomOf, isGameStream } from '@/lib/streaming/gameStream';
 import { stopWatchingLiveRoom } from '@/lib/streaming/spectatedLiveRoomStore';
 import type { StreamRoom } from '@/types/streaming';
 import { setFloatingLiveDock } from '@/lib/streaming/floatingLiveDockStore';
@@ -71,8 +71,8 @@ export function LivePostPreview({
   // People on stage keep their microphone when the window is docked back here.
   useEffect(() => {
     if (!user || isPoppedOut || room.state === 'ended') return;
-    return bindToStream({ id: room.id, game: room.game }, onStage);
-  }, [room.id, room.game, room.state, isPoppedOut, user, onStage]);
+    return bindToStream({ id: room.id, game: room.game, gameRoom: room.gameRoom }, onStage);
+  }, [room.id, room.game, room.gameRoom, room.state, isPoppedOut, user, onStage]);
 
   useEffect(() => {
     try {
@@ -193,7 +193,7 @@ export function LivePostPreview({
         <div className="flex flex-wrap items-center gap-2">
           {isGame && !onStage && (
             <Button asChild size="sm" className="h-8 gap-1.5 px-3 text-xs">
-              <Link to={ROLEPLAY_PATH}><Dices className="h-3.5 w-3.5" /> Play too</Link>
+              <Link to={roleplayPathOf(callRoomOf(room))}><Dices className="h-3.5 w-3.5" /> Play too</Link>
             </Button>
           )}
           {onJoin && !isGame && !onStage && stage.connected && guestsWelcome(room) && (
