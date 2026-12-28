@@ -1,6 +1,23 @@
-// Whoever sits at the computer may choose its time zone.
+// Ubuntu's App Center adds snaps for the whole system, and asks for an administrator's password, which nobody here has.
+// bobdub chose to have it all the same. It is the one place where the person at the computer can change the system:
+// whoever may add any snap may add one that does anything. Keep it to this one action.
 polkit.addRule(function (action, subject) {
-  if (action.id === 'org.freedesktop.timedate1.set-timezone' && subject.user === 'swarm' && subject.local && subject.active) {
+  if (action.id === 'io.snapcraft.snapd.manage' && subject.user === 'swarm' && subject.local && subject.active) {
     return polkit.Result.YES
+  }
+})
+
+// Whoever sits at the computer may say whether the network sets the clock.
+polkit.addRule(function (action, subject) {
+  if (action.id === 'org.freedesktop.timedate1.set-ntp' && subject.user === 'swarm' && subject.local && subject.active) {
+    return polkit.Result.YES
+  }
+})
+
+// Nobody sets the time, the time zone or how the computer's own clock is read through timedated: it writes each of them
+// to that clock, which may belong to another system on the computer. /usr/lib/swarmos/clock sets the first two without.
+polkit.addRule(function (action) {
+  if (['org.freedesktop.timedate1.set-time', 'org.freedesktop.timedate1.set-timezone', 'org.freedesktop.timedate1.set-local-rtc'].indexOf(action.id) >= 0) {
+    return polkit.Result.NO
   }
 })

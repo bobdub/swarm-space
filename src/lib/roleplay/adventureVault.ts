@@ -18,7 +18,7 @@ import { accountDeviceId } from '@/lib/account/deviceId';
 import { getCurrentUser } from '@/lib/auth';
 import { getSwarmChain } from '@/lib/blockchain/chain';
 import { getWalletTipAssets, type TipAsset } from '@/lib/blockchain/wallets/walletTips';
-import { CREDIT_REWARDS, getCreditBalance, transferCredits } from '@/lib/credits';
+import { CREDIT_REWARDS, getCreditBalance, tipUser, transferCredits } from '@/lib/credits';
 import { get } from '@/lib/store';
 import { emptyVault, payFromVault, storeInVault, vaultPayId } from '@/lib/tokenHolds/holdActions';
 import { vaultHoldings, type VaultHolding } from '@/lib/tokenHolds/holdLedger';
@@ -148,14 +148,14 @@ export class AdventureVault {
     this.write((n) => ({ ...n, vaultId: vault.id }));
   }
 
-  /** Owe a winner this much, and set about paying it. False when it could not be noted down, and nothing was promised. */
-  award(to: string, asset: string, micros: number): boolean {
+  /** Owe a winner, or whoever is given a gift, this much, and set about paying it. False when it could not be noted down, and nothing was promised. */
+  award(to: string, asset: string, micros: number, gift = false): boolean {
     const notes = this.notes();
     const held = this.pool().find((a) => a.id === asset);
     const vaultId = asset === CREDITS_ID ? CREDITS_ID : this.current(notes)?.id;
     if (!held || !vaultId || !isUserId(to) || to === this.userId || !isMicros(micros) || micros > held.left) return false;
     this.lastNonce = Math.max(Date.now(), this.lastNonce + 1, ...notes.wins.map((o) => o.nonce + 1));
-    const win: Owed = { id: crypto.randomUUID(), nonce: this.lastNonce, vaultId, to, asset, ticker: held.ticker, micros, by: accountDeviceId() };
+    const win: Owed = { id: crypto.randomUUID(), nonce: this.lastNonce, vaultId, to, asset, ticker: held.ticker, micros, by: accountDeviceId(), ...(gift ? { gift: true as const } : {}) };
     const saved = this.write((n) => ({
       ...n,
       credits: asset === CREDITS_ID ? countCredits(n, 0, micros) : n.credits,
@@ -198,12 +198,15 @@ export class AdventureVault {
       if (await get('creditTransactions', id)) return;
       // Credits leave whichever account is signed in at this moment, so it must be the one that owes them.
       if (getCurrentUser()?.id !== this.userId) throw new Error('Sign in as the Dragon Master who owes this.');
-      await transferCredits(win.to, amountOf(win.micros), { id, message: 'Won in a Roleplay adventure' });
+      const amount = amountOf(win.micros);
+      // A gift is a tip; one larger than a tip may be goes as a transfer.
+      if (win.gift && amount <= CREDIT_REWARDS.TIP_MAX) await tipUser(win.to, amount, { id, message: 'A gift in a Roleplay adventure' });
+      else await transferCredits(win.to, amount, { id, message: win.gift ? 'A gift in a Roleplay adventure' : 'Won in a Roleplay adventure' });
       return;
     }
     const vault = getHoldRecord(win.vaultId);
     if (vault?.type !== 'vault') throw new Error('The vault this was won from is not on this device.');
-    await payFromVault(vault, { id: win.id, nonce: win.nonce, to: win.to, assetId: win.asset, micros: win.micros });
+    await payFromVault(vault, { id: win.id, nonce: win.nonce, to: win.to, assetId: win.asset, micros: win.micros, gift: win.gift });
   }
 
   /** Pay the winners, then bring everything left back to the wallet. Returns what came back. */

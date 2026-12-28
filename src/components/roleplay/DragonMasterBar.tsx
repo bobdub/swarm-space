@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Flame, FolderOpen, Play, Save, Send, Square, TriangleAlert } from 'lucide-react';
+import { Flame, FolderOpen, Loader2, LogOut, Play, Save, Send, Square, TriangleAlert } from 'lucide-react';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader,
   AlertDialogTitle, AlertDialogTrigger,
@@ -15,6 +15,8 @@ import { SavedGamesDialog } from './SavedGamesDialog';
 interface Props {
   isDm: boolean;
   seatFree: boolean;
+  /** They entered as Dragon Master, and the room is about to say whether the seat is free. */
+  seating: boolean;
   phase: Phase;
   /** A member's finished game becomes a post; a guest cannot post. */
   canPost: boolean;
@@ -25,6 +27,7 @@ interface Props {
   asks: Array<{ id: string; who: string; toward: Direction }>;
   onRule: (playerId: string, moves: boolean) => void;
   onClaim: () => void;
+  onLeave: () => void;
   onStart: () => void;
   onEnd: () => void;
   onSave: () => void;
@@ -36,17 +39,29 @@ interface Props {
 
 /** Under the board: the Dragon-Master's controls, or the empty seat for anyone to take. */
 export function DragonMasterBar({
-  isDm, seatFree, phase, canPost, dangers, saves, asks, onRule, onClaim, onStart, onEnd, onSave, onResume, onNarrate, onScene, onPassDanger,
+  isDm, seatFree, seating, phase, canPost, dangers, saves, asks, onRule, onClaim, onLeave, onStart, onEnd, onSave, onResume, onNarrate, onScene, onPassDanger,
 }: Props) {
   const [story, setStory] = useState('');
   const [choosing, setChoosing] = useState(false);
+  const ended = phase === 'ended' && (
+    <Button type="button" variant="outline" className="shrink-0 gap-2 px-3" aria-label="Leave" onClick={onLeave}><LogOut className="h-4 w-4" /> <span className={isDm ? 'hidden sm:inline' : undefined}>Leave</span></Button>
+  );
   if (!isDm) {
-    return seatFree ? (
+    if (!seatFree && !ended) return null;
+    return (
       <div className="flex flex-wrap items-center justify-center gap-3 px-2 py-1.5 text-sm">
-        <span className="text-foreground/80">Nobody is Dragon-Master.</span>
-        <Button size="sm" className="gap-2" onClick={onClaim}><Flame className="h-4 w-4" /> Become Dragon-Master</Button>
+        {ended && <span>The game is over.</span>}
+        {seatFree && (seating ? (
+          <span role="status" className="flex items-center gap-2 text-foreground/80"><Loader2 className="h-4 w-4 animate-spin" /> Taking the Dragon-Master's seat…</span>
+        ) : (
+          <>
+            <span className="text-foreground/80">Nobody is Dragon-Master.</span>
+            <Button size="sm" className="gap-2" onClick={onClaim}><Flame className="h-4 w-4" /> Become Dragon-Master</Button>
+          </>
+        ))}
+        {ended}
       </div>
-    ) : null;
+    );
   }
   const ask = asks[0];
   // One prompt at a time: a waiting 10 is answered first, and no scene can be sent for a danger not shown yet.
@@ -112,6 +127,7 @@ export function DragonMasterBar({
                 <FolderOpen className="h-4 w-4" /> <span className="hidden sm:inline">Saved games</span>
               </Button>
             )}
+            {ended}
           </>
         )}
         <Textarea

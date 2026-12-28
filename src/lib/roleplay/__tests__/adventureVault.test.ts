@@ -14,7 +14,7 @@ vi.mock('@/lib/storage/quotaGuard', async (load) => ({ ...await load<object>(), 
 
 const { SwarmChain } = await import('@/lib/blockchain/chain');
 const { genIdentityKeyPair, computeUserId } = await import('@/lib/crypto');
-const { signWalletTip } = await import('@/lib/blockchain/wallets/tipSignature');
+const { signWalletTip, verifyWalletTip } = await import('@/lib/blockchain/wallets/tipSignature');
 const { getProfileTokenHolding, saveProfileTokenHolding } = await import('@/lib/blockchain/profileTokenBalance');
 const { reconcileCreatorTokenTips } = await import('@/lib/blockchain/wallets/walletTips');
 const { getCreditBalance } = await import('@/lib/credits');
@@ -93,6 +93,21 @@ describe('tokens', () => {
     // The next adventure starts from nothing.
     await vault.store(SWARM, 1);
     expect(vault.pool()).toMatchObject([{ total: MICROS, left: MICROS }]);
+  });
+
+  it('given away go out as a signed tip on the chain, once', async () => {
+    await vault.store(SWARM, 10);
+    expect(vault.award(bo.id, SWARM, 2 * MICROS, true)).toBe(true);
+    expect(vault.award(bo.id, SWARM, MICROS)).toBe(true);
+    await vault.settle();
+    await vault.settle();
+    const paid = chain().getPendingTransactions().filter((tx) => tx.to === bo.id);
+    expect(paid).toMatchObject([
+      { type: 'wallet_tip', amount: 2, meta: { intent: 'tip', holdStep: 'pay', holdOwner: vex.id, message: 'A gift in a Roleplay adventure' } },
+      { type: 'wallet_tip', amount: 1, meta: { intent: 'transfer', message: 'Won in a Roleplay adventure' } },
+    ]);
+    expect(await verifyWalletTip(paid[0])).toBe(true);
+    expect(swarm(bo.id)).toBe(3);
   });
 
   it('with 18 decimals are split and returned without losing a unit', async () => {

@@ -3,7 +3,7 @@ import { SKILLS, TOTAL_POINTS, type Skill } from './character';
 import { isDie, type Die } from './dice';
 import { cleanItemName, isBoost } from './items';
 import { isAssetId, isMicros, isTicker, MAX_VAULT_ASSETS, microsOf, type Sum } from './vaultPool';
-import { isDirection, readFind, type Direction, type Find } from './squares';
+import { isDirection, isFound, readFind, type Direction, type Find } from './squares';
 
 const MAX_WON_LINES = 60;
 const MAX_ORDER_LINES = 100;
@@ -45,6 +45,8 @@ export type NewEntry =
   | ({ kind: 'reward' } & Handover)
   /** The player `by` sent the player `to` an item; written by the Dragon-Master's device once it is done. */
   | ({ kind: 'sent'; by: string; byWho: string } & Handover)
+  /** The Dragon-Master gave the player `to` some of the vault, on its way to their wallet. */
+  | ({ kind: 'gift'; to: string; who: string } & Sum)
   /** The Dragon-Master's choice after a roll that left it to them. */
   | { kind: 'ruling'; who: string; moved: boolean }
   | { kind: 'story'; text: string }
@@ -52,6 +54,8 @@ export type NewEntry =
   | { kind: 'scene'; text: string; level: number; who: string }
   /** What a square held for the player `to`, whose piece entered it. */
   | ({ kind: 'square'; to: string; who: string } & Find)
+  /** The piece of the player `to` came to a square that was unlocked before, which held `found`. */
+  | { kind: 'revisit'; to: string; who: string; found: Find['found'] }
   /** The vault is closed: what the players won, and what went back to the Dragon-Master. */
   | { kind: 'vault'; won: Array<Sum & { who: string }>; back: Sum[] }
   /** The player `to` has `health` left, after gaining or losing `by`. */
@@ -139,6 +143,10 @@ export function readEntry(raw: unknown, from: string, now: number): LogEntry | n
       const byWho = readText(e.byWho, 32);
       return by && byWho ? { ...base, kind: 'sent', by, byWho, to, who, item, quantity } : null;
     }
+    case 'gift': {
+      const to = readText(e.to, 200);
+      return to && who && isAmount(e.amount) && isTicker(e.ticker) ? { ...base, kind: 'gift', to, who, amount: e.amount, ticker: e.ticker } : null;
+    }
     case 'ruling':
       return who && typeof e.moved === 'boolean' ? { ...base, kind: 'ruling', who, moved: e.moved } : null;
     case 'story': {
@@ -161,6 +169,10 @@ export function readEntry(raw: unknown, from: string, now: number): LogEntry | n
         : readFind(e.found, e.amount);
       const to = readText(e.to, 200);
       return find && to && who ? { ...base, kind: 'square', to, who, ...find } : null;
+    }
+    case 'revisit': {
+      const to = readText(e.to, 200);
+      return to && who && isFound(e.found) ? { ...base, kind: 'revisit', to, who, found: e.found } : null;
     }
     case 'health': {
       const to = readText(e.to, 200);

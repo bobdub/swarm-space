@@ -15,7 +15,7 @@ import { isAssetId, isMicros, isTicker } from './vaultPool';
 export const CREDITS_ID = 'credits';
 
 /** A win on its way to its winner. */
-export interface Owed { id: string; nonce: number; vaultId: string; to: string; asset: string; ticker: string; micros: number; /** The device it was won on. */ by?: string }
+export interface Owed { id: string; nonce: number; vaultId: string; to: string; asset: string; ticker: string; micros: number; /** The device it was won on. */ by?: string; /** Handed over by the Dragon Master, not won on a square. */ gift?: true }
 export interface Win extends Owed { paid?: true }
 export interface VaultNotes {
   /** One more each time everything was taken back. */

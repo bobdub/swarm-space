@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Dices, Loader2, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Video, VideoOff, Wifi, WifiOff } from 'lucide-react';
+import { ArrowLeft, Dices, Loader2, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Video, VideoOff, Wifi, WifiOff } from 'lucide-react';
 import { CallControl } from '@/components/av/CallControl';
 import { CallDock } from '@/components/av/CallDock';
 import { CopyLinkButton } from '@/components/av/CopyLinkButton';
 import { ChannelMenu } from '@/components/channels/ChannelMenu';
 import { MeetingChat, useMeetingMessages, useUnreadChat } from '@/components/meeting/MeetingChat';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { useP2PContext } from '@/contexts/P2PContext';
@@ -86,7 +89,7 @@ export function RoleplayGame({ user, roomId, selfPeerId, character, startWithMic
     return {
       guest: isGuestUser(user),
       canPay: (peerId) => { const to = payee(peerId); return !!to && to !== user.id; },
-      award: (peerId, asset, micros) => { const to = payee(peerId); return !!to && !!adventure?.vault.award(to, asset, micros); },
+      award: (peerId, asset, micros, gift) => { const to = payee(peerId); return !!to && !!adventure?.vault.award(to, asset, micros, gift); },
     };
     // The table keeps the first one; the vault behind it is the same for as long as the user is.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -99,7 +102,7 @@ export function RoleplayGame({ user, roomId, selfPeerId, character, startWithMic
   const isDm = table.isDm();
   const phase = game?.phase ?? 'waiting';
 
-  // A Dragon Master takes the seat by entering, once the room has had time to say who holds it.
+  // A Dragon Master takes the seat by entering, and gives it up if the room turns out to have a game led by someone else.
   const entered = useRef(Date.now());
   const wantsSeat = useRef(character.style === DM_STYLE);
   const goBack = useRef<() => void>(() => undefined);
@@ -118,6 +121,10 @@ export function RoleplayGame({ user, roomId, selfPeerId, character, startWithMic
     if (adventure?.filled) toast('Your vault keeps its rewards', { description: 'Come back as Dragon Master to use them, or to take them back.' });
     onLeave();
   };
+  const exit = () => { saveOnLeaving(); call.leave(); leave(); };
+  const [leaving, setLeaving] = useState(false);
+  // A Dragon Master who leaves a running game ends the evening for everyone, so they are asked first.
+  const askToLeave = () => (isDm && phase === 'live' ? setLeaving(true) : exit());
   useEffect(() => {
     const since = Date.now() - entered.current;
     if (since > SEAT_SETTLED_MS) wantsSeat.current = false;
@@ -224,13 +231,18 @@ export function RoleplayGame({ user, roomId, selfPeerId, character, startWithMic
     setOpenId((held) => (held === id ? null : id));
     setFocus({ id });
   };
+  const giveFromVault = (id: string, asset: string, micros: number): boolean => {
+    const given = table.gift(id, asset, micros);
+    if (!given) toast.error('The gift was not sent', { description: 'Check that enough is left in the vault, and that the player is still here.' });
+    return given;
+  };
   const move = useCallback((id: string, place: BoardPiece['place'], done: boolean) => table.move(id, place, done), [table]);
 
   const myPlace = game?.places[selfPeerId] ?? players.get(selfPeerId)?.spawn;
   const moving = phase === 'live' && !!dm;
   const blocked = moving && myPlace ? DIRECTIONS.filter((d) => !stepPlace(myPlace, d)) : [];
   // Turn the board after our own piece once it has arrived on a new square.
-  const arrival = useMemo(() => [...log].reverse().find((e) => e.kind === 'square' && e.to === selfPeerId)?.id, [log, selfPeerId]);
+  const arrival = useMemo(() => [...log].reverse().find((e) => (e.kind === 'square' || e.kind === 'revisit') && e.to === selfPeerId)?.id, [log, selfPeerId]);
   const seenArrival = useRef(arrival);
   useEffect(() => {
     if (seenArrival.current === arrival) return;
@@ -334,7 +346,10 @@ export function RoleplayGame({ user, roomId, selfPeerId, character, startWithMic
 
   return (
     <div className="fixed inset-0 z-20 flex h-[100dvh] flex-col bg-background">
-      <header className="flex shrink-0 items-center gap-3 px-3 py-2">
+      <header className="flex shrink-0 items-center gap-2 px-2 py-1 sm:gap-3">
+        <Button type="button" variant="ghost" className="h-11 shrink-0 gap-1.5 px-2" aria-label="Back to the games" title="Leave the game" onClick={askToLeave}>
+          <ArrowLeft className="h-5 w-5" /> <span className="hidden sm:inline">Back</span>
+        </Button>
         <h1 className="sr-only text-base sm:not-sr-only sm:truncate font-semibold">Roleplay</h1>
         <ChannelMenu current={roomId} />
         <span role="status" className={cn('shrink-0 text-sm', phase === 'live' ? 'text-gold' : 'text-foreground/60')}>{PHASE_TEXT[phase]}</span>
@@ -360,7 +375,7 @@ export function RoleplayGame({ user, roomId, selfPeerId, character, startWithMic
               onHandDm={isDm ? (id) => { wantsSeat.current = false; returnVault(); table.handDmTo(id); } : undefined}
               onWatch={setWatchedId}
             />
-            <div className="min-h-0 flex-1"><HologramBoard pieces={pieces} canMove={isDm} onMove={move} focus={focus} /></div>
+            <div className="min-h-0 flex-1"><HologramBoard pieces={pieces} opened={game?.opened ?? ''} canMove={isDm} onMove={move} focus={focus} /></div>
             <StoryCaption log={log} selfId={selfPeerId} />
             {watched && (
               <SharedScreen
@@ -373,8 +388,10 @@ export function RoleplayGame({ user, roomId, selfPeerId, character, startWithMic
           <DragonMasterBar
             isDm={isDm}
             seatFree={!dm && phase !== 'live'}
+            seating={wantsSeat.current}
             phase={phase}
             onClaim={() => table.claimDm()}
+            onLeave={exit}
             canPost={canPost}
             dangers={dangers}
             saves={saves}
@@ -436,8 +453,8 @@ export function RoleplayGame({ user, roomId, selfPeerId, character, startWithMic
               : shownTab === 'chat' ? <MeetingChat roomId={roomId} messages={messages} selfUserId={user.id} onSend={sendChat} label="Player chat" nameOf={chatName} />
               : shownTab === 'health' ? <HealthPanel players={takers.map((p) => ({ ...p, health: healthOf(game?.shares[p.id]), isSelf: p.id === selfPeerId }))} onSet={isDm && phase === 'live' ? (id, health) => table.setHealth(id, health) : undefined} />
               : shownTab === 'items' ? isDm
-                ? <MasterItemsPanel items={declared} players={takers} live={phase === 'live'} onDeclare={(name, boost) => table.declare(name, boost)} onReward={(id, item, quantity) => table.reward(id, item, quantity)} />
-                : <ItemsPanel items={bag.items} declared={declared} players={traders} offers={swaps} canSend={table.maySend()} onSend={(id, item, quantity) => table.sendItem(id, item, quantity)} onOffer={(id, give, want) => table.offerSwap(id, give, want)} onAnswer={(from, yes) => table.answerSwap(from, yes)} onChange={bag.change} onDeclare={(name) => table.declare(name)} />
+                ? <MasterItemsPanel items={declared} vault={game?.vault ?? []} hasWallet={!!adventure} players={takers.map((p) => ({ ...p, wallet: table.walletOf(p.id) }))} live={phase === 'live'} onGift={giveFromVault} onDeclare={(name, boost) => table.declare(name, boost)} onReward={(id, item, quantity) => table.reward(id, item, quantity)} />
+                : <ItemsPanel items={bag.items} declared={declared} vault={game?.vault ?? []} won={game?.shares[selfPeerId]?.won} players={traders} offers={swaps} canSend={table.maySend()} onSend={(id, item, quantity) => table.sendItem(id, item, quantity)} onOffer={(id, give, want) => table.offerSwap(id, give, want)} onAnswer={(from, yes) => table.answerSwap(from, yes)} onChange={bag.change} onDeclare={(name) => table.declare(name)} />
                 : (
                   <div className="h-full overflow-y-auto p-3">
                     {ownVault ? <VaultPanel view={ownVault} userId={user.id} /> : <VaultReserves pool={game?.vault ?? []} />}
@@ -480,11 +497,26 @@ export function RoleplayGame({ user, roomId, selfPeerId, character, startWithMic
           variant="destructive"
           aria-label="Leave the game"
           className="h-14 w-14 flex-col gap-0.5 rounded-xl px-0 text-[11px] sm:w-16"
-          onClick={() => { saveOnLeaving(); call.leave(); leave(); }}
+          onClick={askToLeave}
         >
           <PhoneOff className="h-5 w-5" /> Leave
         </Button>
       </footer>
+
+      <AlertDialog open={leaving} onOpenChange={setLeaving}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Leave the game?</AlertDialogTitle>
+            <AlertDialogDescription>
+              The game is saved for everyone at the table, and they all leave with you. You can carry on with it another day under Saved games.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep playing</AlertDialogCancel>
+            <AlertDialogAction onClick={exit}>Save and leave</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
