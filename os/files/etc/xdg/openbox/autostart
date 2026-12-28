@@ -1,6 +1,7 @@
 /usr/lib/swarmos/background
 xdg-user-dirs-update
 /usr/lib/swarmos/bar &
+/usr/lib/swarmos/window & # only in a window on Windows
 # Icons that join the bar while it starts can make it fall over, so they come later.
 (sleep 3; nm-applet & pasystray) &
 dunst &

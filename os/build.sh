@@ -99,7 +99,7 @@ chroot "$root" systemctl mask casper.service casper-md5check.service NetworkMana
   console-setup.service keyboard-setup.service
 # The place of the account is ours to look after, not casper's.
 echo '. /usr/lib/swarmos/data.sh' >> "$root/usr/share/initramfs-tools/scripts/casper-helpers"
-chroot "$root" systemctl enable swarmos-browser NetworkManager systemd-resolved systemd-timesyncd apparmor
+chroot "$root" systemctl enable swarmos-browser swarmos-window NetworkManager systemd-resolved systemd-timesyncd apparmor
 chroot "$root" env CASPER_GENERATE_UUID=1 update-initramfs -u -k all
 rm -f "$root/etc/machine-id" "$root/var/lib/dbus/machine-id"
 : > "$root/etc/machine-id"

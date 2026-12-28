@@ -1,5 +1,12 @@
 ## MemoryGarden
 
+### December 28, 2026 — A house carried into another house
+Before tending: on Windows the garden's house was only its front door, painted over the neighbour's
+wall. Whoever walked in looked for the shed and the benches and found the neighbour's rooms. This
+reflection was written while the work was under way, not before it.
+
+After tending: AFTER_TENDING
+
 ### December 28, 2026 — The house that mends its own roof
 Before tending: the Update Manager could freshen the browser and the added programs, and for the
 house itself it could only say: bring another stick. It did not reach downward. This reflection

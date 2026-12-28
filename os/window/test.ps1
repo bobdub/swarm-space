@@ -1,0 +1,308 @@
+# Opens SwarmOS-Linux.exe on this Windows as a person would: sets it up, waits for the SwarmOS desktop in its window, puts it to
+# sleep from SwarmOS's own menu and wakes it, closes the window, and opens it once more. Then it ends the program the hard way,
+# which must take the virtual machine with it. For a machine to throw away, such as GitHub's.
+#
+#   ./os/window/test.ps1 -App os/dist/window/SwarmOS-Linux.exe [-Image SwarmOS.iso] [-Pictures <folder>] [-Show]
+#
+# Without -Image the app fetches the published SwarmOS, as it does for a person. -Show also writes the pictures into the
+# output, for who can read that but can't get at the folder.
+param([Parameter(Mandatory)][string]$App, [string]$Image = '', [string]$Pictures = 'os/dist/window/test', [switch]$Show)
+$ErrorActionPreference = 'Stop'
+
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class Win
+{
+    public class Window
+    {
+        public IntPtr Handle { get; set; }
+        public int Process { get; set; }
+        public int Left { get; set; }
+        public int Top { get; set; }
+        public int Right { get; set; }
+        public int Bottom { get; set; }
+        public string Class { get; set; }
+        public string Title { get; set; }
+        public bool Small { get; set; }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct RECT { public int Left, Top, Right, Bottom; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct POINT { public int X, Y; }
+
+    delegate bool WindowSeen(IntPtr window, IntPtr extra);
+
+    [DllImport("user32.dll")] static extern bool EnumWindows(WindowSeen seen, IntPtr extra);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, WindowSeen seen, IntPtr extra);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, StringBuilder text, int size);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr window, out RECT area);
+    [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr window, out RECT area);
+    [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr window, ref POINT point);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int process);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr window, int how);
+    [DllImport("user32.dll")] static extern bool MoveWindow(IntPtr window, int x, int y, int width, int height, bool repaint);
+    [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, IntPtr extra);
+    [DllImport("user32.dll")] static extern void mouse_event(uint flags, int x, int y, int data, IntPtr extra);
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, int message, IntPtr w, IntPtr l);
+    [DllImport("user32.dll")] static extern short VkKeyScan(char letter);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int which);
+
+    static Window Describe(IntPtr handle)
+    {
+        var title = new StringBuilder(512);
+        var kind = new StringBuilder(256);
+        GetWindowText(handle, title, title.Capacity);
+        GetClassName(handle, kind, kind.Capacity);
+        RECT area;
+        GetWindowRect(handle, out area);
+        int process;
+        GetWindowThreadProcessId(handle, out process);
+        return new Window
+        {
+            Handle = handle, Process = process, Class = kind.ToString(), Title = title.ToString(), Small = IsIconic(handle),
+            Left = area.Left, Top = area.Top, Right = area.Right, Bottom = area.Bottom
+        };
+    }
+
+    /// <summary>Every window that shows on the desktop, minimized ones too.</summary>
+    public static List<Window> Windows()
+    {
+        var found = new List<Window>();
+        EnumWindows((handle, extra) => { if (IsWindowVisible(handle)) found.Add(Describe(handle)); return true; }, IntPtr.Zero);
+        return found;
+    }
+
+    /// <summary>The windows inside a window, at any depth.</summary>
+    public static List<Window> Inside(IntPtr parent)
+    {
+        var found = new List<Window>();
+        EnumChildWindows(parent, (handle, extra) => { found.Add(Describe(handle)); return true; }, IntPtr.Zero);
+        return found;
+    }
+
+    /// <summary>What a window shows inside its frame, on the screen: left, top, right, bottom.</summary>
+    public static int[] Room(IntPtr window)
+    {
+        RECT area;
+        GetClientRect(window, out area);
+        var corner = new POINT();
+        ClientToScreen(window, ref corner);
+        return new[] { corner.X, corner.Y, corner.X + area.Right, corner.Y + area.Bottom };
+    }
+
+    public static void Click(int x, int y)
+    {
+        SetCursorPos(x, y);
+        System.Threading.Thread.Sleep(300);
+        mouse_event(2, 0, 0, 0, IntPtr.Zero);
+        System.Threading.Thread.Sleep(80);
+        mouse_event(4, 0, 0, 0, IntPtr.Zero);
+    }
+
+    public static void Press(byte key)
+    {
+        keybd_event(key, 0, 0, IntPtr.Zero);
+        System.Threading.Thread.Sleep(60);
+        keybd_event(key, 0, 2, IntPtr.Zero);
+        System.Threading.Thread.Sleep(120);
+    }
+
+    /// <summary>Types small letters, slowly enough for a virtual machine.</summary>
+    public static void Type(string letters)
+    {
+        foreach (var letter in letters) Press((byte)(VkKeyScan(letter) & 0xff));
+    }
+
+    /// <summary>Windows only lets a program take the front right after a key was pressed.</summary>
+    public static bool Forward(IntPtr window)
+    {
+        Press(0x12); // Alt
+        ShowWindow(window, IsIconic(window) ? 9 : 5);
+        SetForegroundWindow(window);
+        return GetForegroundWindow() == window;
+    }
+
+    public static void Close(IntPtr window) { PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero); }
+    public static void Place(IntPtr window, int x, int y, int width, int height) { ShowWindow(window, 9); MoveWindow(window, x, y, width, height, true); }
+    public static int[] Size() { return new[] { GetSystemMetrics(0), GetSystemMetrics(1) }; }
+}
+'@
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+
+New-Item -ItemType Directory -Force $Pictures | Out-Null
+$Pictures = (Resolve-Path $Pictures).Path
+$App = (Resolve-Path $App).Path
+$home_ = Join-Path $env:LOCALAPPDATA 'SwarmOS-Linux'
+$notes = Join-Path $home_ 'SwarmOS-Linux.log'
+
+function Wait-For([string]$what, [int]$seconds, [scriptblock]$is) {
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  while ($clock.Elapsed.TotalSeconds -lt $seconds) {
+    if (& $is) { Write-Host "ok   $what, after $([int]$clock.Elapsed.TotalSeconds) s"; return }
+    Start-Sleep -Milliseconds 500
+  }
+  throw "Waited $seconds seconds for $what"
+}
+
+function Grab([int[]]$room) {
+  $image = [System.Drawing.Bitmap]::new([Math]::Max(1, $room[2] - $room[0]), [Math]::Max(1, $room[3] - $room[1]))
+  $canvas = [System.Drawing.Graphics]::FromImage($image)
+  $canvas.CopyFromScreen($room[0], $room[1], 0, 0, $image.Size)
+  $canvas.Dispose()
+  $image
+}
+
+function Picture([string]$name) {
+  $size = [Win]::Size()
+  $image = Grab @(0, 0, $size[0], $size[1])
+  $image.Save((Join-Path $Pictures "$name.png"))
+  if ($Show) {
+    $small = [System.Drawing.Bitmap]::new($image, [int]($image.Width * 0.6), [int]($image.Height * 0.6))
+    $memory = [IO.MemoryStream]::new()
+    $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object MimeType -eq 'image/jpeg'
+    $how = [System.Drawing.Imaging.EncoderParameters]::new(1)
+    $how.Param[0] = [System.Drawing.Imaging.EncoderParameter]::new([System.Drawing.Imaging.Encoder]::Quality, [long]55)
+    $small.Save($memory, $codec, $how)
+    $text = [Convert]::ToBase64String($memory.ToArray())
+    for ($at = 0; $at -lt $text.Length; $at += 4000) { Write-Host "picture $name $($text.Substring($at, [Math]::Min(4000, $text.Length - $at)))" }
+    $small.Dispose()
+  }
+  $image.Dispose()
+}
+
+# The colors in the middle of what a window shows. A desktop with a page has thousands, a console a handful.
+function Colors([IntPtr]$window) {
+  $image = Grab ([Win]::Room($window))
+  $seen = [System.Collections.Generic.HashSet[int]]::new()
+  for ($y = [int]($image.Height * 0.2); $y -lt $image.Height * 0.8; $y += 3) {
+    for ($x = [int]($image.Width * 0.1); $x -lt $image.Width * 0.9; $x += 3) { [void]$seen.Add($image.GetPixel($x, $y).ToArgb()) }
+  }
+  $image.Dispose()
+  $seen.Count
+}
+
+function Said([string]$words) { (Test-Path $notes) -and (Select-String -Path $notes -SimpleMatch $words -Quiet) }
+function Machines { @(Get-Process -Name 'qemu-system-x86_64' -ErrorAction SilentlyContinue) }
+function App-Window { [Win]::Windows() | Where-Object { $_.Process -eq $script:app.Id -and $_.Class -like 'WindowsForms*' -and $_.Title -like 'SwarmOS*' } | Select-Object -First 1 }
+# A question of the app: the usual box of Windows, which Enter answers with its first button.
+function Answer([string]$what, [int]$seconds) {
+  Wait-For $what $seconds {
+    $box = [Win]::Windows() | Where-Object { $_.Process -eq $script:app.Id -and $_.Class -eq '#32770' } | Select-Object -First 1
+    if (-not $box) { return $false }
+    Picture ($what -replace '[^a-z]', '-')
+    [void][Win]::Forward($box.Handle)
+    [Win]::Press(0x0D)
+    Start-Sleep -Seconds 1
+    $true
+  }
+}
+
+function Open-It([string]$name, [string[]]$with) {
+  $script:app = if ($with) { Start-Process -FilePath $App -ArgumentList $with -PassThru } else { Start-Process -FilePath $App -PassThru }
+  $slow = $false
+  # Where the processor can't help, the app asks first whether to start slowly. "No" is that, the second button.
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  while ($clock.Elapsed.TotalSeconds -lt 20 -and -not (Machines) -and -not (Said 'disk made') -and -not $slow) {
+    $box = [Win]::Windows() | Where-Object { $_.Process -eq $script:app.Id -and $_.Class -eq '#32770' } | Select-Object -First 1
+    if ($box -and (Said 'hypervisor platform is')) {
+      Picture "$name-slow"
+      [void][Win]::Forward($box.Handle)
+      if (Said 'hypervisor platform is off') { [Win]::Press(0x4E) } else { [Win]::Press(0x0D) } # N, or OK
+      $slow = $true
+    }
+    Start-Sleep -Milliseconds 500
+  }
+  $slow
+}
+
+function Desktop-Up([string]$name, [int]$minutes) {
+  Wait-For "$name`: the screen is in the window" 120 { (App-Window) -and (Machines) -and (Said 'the screen is in the window') }
+  $window = App-Window
+  [void][Win]::Forward($window.Handle)
+  $inside = [Win]::Inside($window.Handle) | Where-Object { $_.Class -like 'SDL*' }
+  if (-not $inside) { throw 'The screen of the virtual machine is not inside the window' }
+  Wait-For "$name`: the SwarmOS desktop" ($minutes * 60) { (Colors (App-Window).Handle) -gt 500 }
+  Start-Sleep -Seconds 20
+  Picture $name
+  $window
+}
+
+try {
+  if (Test-Path $home_) { throw "There is a SwarmOS on this computer already ($home_). This test is for a machine to throw away." }
+
+  # The first start.
+  $slow = Open-It 'first' $(if ($Image) { @('--image', "`"$((Resolve-Path $Image).Path)`"") } else { @() })
+  if (-not $Image) { Answer 'the question before fetching' 120 }
+  Wait-For 'the disk is made' 1800 { (Said 'disk made') -or $script:app.HasExited }
+  if ($script:app.HasExited) { throw 'The app ended while setting up' }
+  if (-not $slow -and -not (Machines)) {
+    # Asked only now, when the image was given by hand.
+  }
+  $minutes = if ($slow -or (Said 'tcg')) { 30 } else { 6 }
+  Write-Host "the processor helps: $(-not (Said 'tcg'))"
+  $window = Desktop-Up 'first' $minutes
+
+  # The size of the window is the person's to choose.
+  [Win]::Place($window.Handle, 40, 40, 1100, 760)
+  Start-Sleep -Seconds 5
+  $room = [Win]::Room($window.Handle)
+  $inside = [Win]::Inside($window.Handle) | Where-Object { $_.Class -like 'SDL*' } | Select-Object -First 1
+  if ([Math]::Abs(($inside.Right - $inside.Left) - ($room[2] - $room[0])) -gt 2 -or [Math]::Abs(($inside.Bottom - $inside.Top) - ($room[3] - $room[1])) -gt 2) {
+    throw "The screen is $($inside.Right - $inside.Left)x$($inside.Bottom - $inside.Top) in a window with room for $($room[2] - $room[0])x$($room[3] - $room[1])"
+  }
+  Write-Host 'ok   the screen follows the size of the window'
+  Picture 'smaller'
+
+  # Sleep, from SwarmOS's own menu: its button is the first on the bar, and the menu finds what is typed.
+  [void][Win]::Forward($window.Handle)
+  $room = [Win]::Room($window.Handle)
+  $high = ($room[3] - $room[1]) * 36 / 760 # the bar is 36 of the screen's own lines high, however the window scales them
+  [Win]::Click($room[0] + [int]($high * 0.55), $room[3] - [int]($high / 2))
+  Start-Sleep -Seconds $(if ($minutes -gt 6) { 30 } else { 6 })
+  Picture 'menu'
+  [Win]::Type('sleep')
+  Start-Sleep -Seconds $(if ($minutes -gt 6) { 10 } else { 3 })
+  Picture 'menu-sleep'
+  [Win]::Press(0x0D)
+  Wait-For 'Sleep in the menu puts the window away' ($minutes * 20) { (Said 'machine: SUSPEND') -and (App-Window).Small }
+  Start-Sleep -Seconds 3
+  Picture 'asleep'
+  [void][Win]::Forward((App-Window).Handle)
+  Wait-For 'bringing the window back wakes SwarmOS' ($minutes * 20) { (Said 'machine: WAKEUP') -and -not (App-Window).Small }
+  Wait-For 'and its desktop is there again' ($minutes * 20) { (Colors (App-Window).Handle) -gt 500 }
+  Start-Sleep -Seconds 5
+  Picture 'awake'
+
+  # Closing the window shuts SwarmOS down, as its own Shut down does.
+  [Win]::Close((App-Window).Handle)
+  Wait-For 'closing the window shuts SwarmOS down' ($minutes * 30) { $script:app.HasExited -and -not (Machines) }
+  if (-not (Said 'machine: SHUTDOWN') -or (Said 'ended the hard way')) { throw 'SwarmOS did not shut down by itself' }
+
+  # The second start fetches nothing and finds what the first one left.
+  [void](Open-It 'second' @())
+  $window = Desktop-Up 'second' $minutes
+  if ((Select-String -Path $notes -SimpleMatch 'disk made').Count -ne 1) { throw 'The disk was made twice' }
+
+  # Ended the hard way, the app must not leave a virtual machine running where nobody sees it.
+  Stop-Process -Id $script:app.Id -Force
+  Wait-For 'the virtual machine ends with the app' 30 { -not (Machines) }
+  Write-Host 'SwarmOS started in its window, slept, woke, shut down and started again.'
+} catch {
+  Write-Host "FAIL $_"
+  try { Picture 'failed' } catch { }
+  throw
+} finally {
+  if (Test-Path $notes) { Get-Content $notes | ForEach-Object { Write-Host "notes: $_" }; Copy-Item $notes $Pictures }
+  Get-Process -Name 'SwarmOS-Linux', 'qemu-system-x86_64' -ErrorAction SilentlyContinue | Stop-Process -Force
+}

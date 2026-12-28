@@ -1,0 +1,129 @@
+name: SwarmOS in a window on Windows
+
+# Builds SwarmOS-Linux.exe (os/window/): the real SwarmOS, the Linux one, in a window on Windows. It packs QEMU into it,
+# and opens it on a real Windows: set up, started, put to sleep, woken, closed and started again (os/window/test.ps1).
+# The file is kept with the run for two weeks. On main, what passed is published on the release "swarmos", beside the
+# image (swarmos.yml) and SwarmOS.exe (swarmos-windows.yml).
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'os/window/**'
+      - 'os/windows/app.manifest'
+      - 'os/windows/swarmos.ico'
+      - 'desktop/src/updates.cjs' # the key it trusts
+      - '.github/workflows/swarmos-window.yml'
+  push:
+    branches: [main, claude/project-thread-a15s3q] # TEMP
+    paths:
+      - 'os/window/**'
+      - 'os/windows/app.manifest'
+      - 'os/windows/swarmos.ico'
+      - 'desktop/src/updates.cjs'
+      - '.github/workflows/swarmos-window.yml'
+  workflow_dispatch:
+    inputs:
+      show:
+        description: Also write the pictures into the log
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: swarmos-window-${{ github.event.pull_request.number || github.ref }}
+  # On main a run is left to finish: it may be publishing.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  window:
+    name: Build and open SwarmOS-Linux.exe
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: mingw-w64-ucrt-x86_64-qemu mingw-w64-ucrt-x86_64-ntldd
+
+      - name: Pack QEMU
+        shell: msys2 {0}
+        run: bash os/window/engine.sh
+
+      - name: Build
+        run: |
+          dotnet build os/window -c Release -o os/dist/window
+          Get-Item os/dist/window/SwarmOS-Linux.exe | Format-List Length
+          Get-FileHash os/dist/window/SwarmOS-Linux.exe -Algorithm SHA256 | Format-List Hash
+
+      # The app fetches the published SwarmOS by itself. Until one is published, the test hands it the image of the last
+      # run that built one, the way a person can who has the image already.
+      - name: Is a SwarmOS published?
+        id: image
+        shell: bash
+        run: |
+          if curl -fsSL -o /dev/null https://github.com/bobdub/swarm-space/releases/download/swarmos/swarmos.json; then
+            echo "A SwarmOS is published: the app fetches it."
+          else
+            run=$(gh run list --workflow swarmos.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+            gh run download "$run" --name SwarmOS --dir image
+            ls -l image
+            echo "file=image/SwarmOS.iso" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open it
+        shell: pwsh
+        timeout-minutes: 90
+        run: ./os/window/test.ps1 -App os/dist/window/SwarmOS-Linux.exe -Image '${{ steps.image.outputs.file }}' -Pictures os/dist/window/test -Show:$${{ inputs.show || github.ref != 'refs/heads/main' }}
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: swarmos-window-test
+          path: os/dist/window/test
+          if-no-files-found: ignore
+
+      - name: Keep the program
+        uses: actions/upload-artifact@v4
+        with:
+          name: SwarmOS-Linux-exe
+          path: os/dist/window/SwarmOS-Linux.exe
+          compression-level: 0
+          retention-days: 14
+
+  publish:
+    name: Publish SwarmOS-Linux.exe
+    needs: window
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: swarmos-release
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SwarmOS-Linux-exe
+
+      # The notes of the release are written with the image (swarmos.yml).
+      - name: Put it on the release
+        run: |
+          sha256sum SwarmOS-Linux.exe > SwarmOS-Linux.exe.sha256
+          cat SwarmOS-Linux.exe.sha256
+          gh release view swarmos > /dev/null 2>&1 ||
+            gh release create swarmos --title "SwarmOS" --notes "SwarmOS-Linux.exe is the whole SwarmOS in a window on Windows 10 or 11." --latest=false
+          gh release upload swarmos --clobber SwarmOS-Linux.exe SwarmOS-Linux.exe.sha256

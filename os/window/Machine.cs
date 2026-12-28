@@ -1,0 +1,148 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Web.Script.Serialization;
+
+namespace SwarmOS.Window;
+
+/// <summary>
+/// The virtual machine: QEMU with the disk of SwarmOS. It is spoken to over its own input and output (QMP), so there is no port
+/// and no pipe that another program or another person on this computer could reach.
+/// </summary>
+sealed class Machine : IDisposable
+{
+    readonly Engine engine;
+    readonly bool fast;
+    readonly Native.Job job = new();
+    readonly StringBuilder complaints = new();
+    readonly Stopwatch running = new();
+    Process? process;
+    bool shutDown;
+
+    /// <summary>What the machine reports, by QMP's names: SHUTDOWN, RESET, SUSPEND, WAKEUP. Raised on another thread.</summary>
+    public event Action<string>? Happened;
+
+    /// <summary>Raised on another thread when QEMU has ended.</summary>
+    public event Action? Gone;
+
+    public Machine(Engine engine, bool fast)
+    {
+        this.engine = engine;
+        this.fast = fast;
+    }
+
+    public bool Fast => fast;
+    public int Id => process?.Id ?? 0;
+    public bool HasEnded => process is null || process.HasExited;
+    public string Ended { get; private set; } = "not started";
+
+    /// <summary>Why it could not start, when it ended before SwarmOS was up without being asked to.</summary>
+    public string? Failed { get; private set; }
+
+    /// <summary>Starts it with a screen of this size.</summary>
+    public void Start(Size screen)
+    {
+        // Half of what the computer has, so that Windows keeps the other half.
+        var memory = Math.Max(2048, Math.Min(8192, Native.Memory / 2));
+        var processors = Math.Max(1, Math.Min(8, Environment.ProcessorCount / 2));
+        var arguments = new List<string>
+        {
+            "-name", "SwarmOS", "-machine", "q35", "-m", $"{memory}", "-smp", $"{processors}",
+            // SwarmOS knows by this name that it is in a window (os/files/usr/lib/swarmos/window).
+            "-smbios", "type=1,manufacturer=Swarm Space,product=SwarmOS window",
+            "-drive", $"if=virtio,format=qcow2,cache=writeback,file={Disk.Path.Replace(",", ",,")}",
+            "-vga", "none", "-device", $"virtio-vga,xres={screen.Width},yres={screen.Height}",
+            // The window is ours to close (Frame.cs), and QEMU's own keys take the right Ctrl key, which nobody presses by accident.
+            "-display", "sdl,window-close=off,grab-mod=rctrl",
+            "-device", "qemu-xhci", "-device", "usb-tablet",
+            "-audiodev", "dsound,id=sound", "-device", "ich9-intel-hda", "-device", "hda-duplex,audiodev=sound",
+            "-nic", "user,model=virtio-net-pci",
+            "-device", "virtio-rng-pci",
+            "-rtc", "base=utc",
+            "-serial", "none", "-parallel", "none", "-monitor", "none",
+            "-chardev", "stdio,id=control,signal=off", "-mon", "chardev=control,mode=control",
+            "-L", engine.Firmware, "-no-user-config"
+        };
+        // In software the processor is made up. Its newest instructions crash Chromium's drawing, so it is an older one (os/test/boot.sh).
+        arguments.AddRange(fast ? ["-accel", "whpx"] : ["-accel", "tcg,thread=multi", "-cpu", "Nehalem"]);
+
+        var start = new ProcessStartInfo(engine.Machine, string.Join(" ", arguments.Select(one => one.Contains(' ') ? $"\"{one}\"" : one)))
+        {
+            UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = engine.Folder,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true
+        };
+        Program.Note($"machine: {start.Arguments}");
+        process = new Process { StartInfo = start, EnableRaisingEvents = true };
+        process.OutputDataReceived += (_, line) => Hear(line.Data);
+        process.ErrorDataReceived += (_, line) =>
+        {
+            if (string.IsNullOrWhiteSpace(line.Data)) return;
+            Program.Note($"qemu: {line.Data}");
+            lock (complaints) if (complaints.Length < 2000) complaints.AppendLine(line.Data);
+        };
+        process.Exited += (_, _) =>
+        {
+            Ended = $"with {process.ExitCode} after {running.Elapsed.TotalSeconds:N0} s";
+            Program.Note($"machine ended {Ended}");
+            if (!shutDown && process.ExitCode != 0)
+            {
+                lock (complaints) Failed = complaints.Length > 0 ? complaints.ToString().Trim() : $"The virtual machine ended by itself ({process.ExitCode}).";
+            }
+            Gone?.Invoke();
+        };
+        process.Start();
+        running.Start();
+        job.Add(process);
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
+    }
+
+    /// <summary>What QEMU says: its greeting, answers and events, one on each line.</summary>
+    void Hear(string? line)
+    {
+        if (string.IsNullOrWhiteSpace(line)) return;
+        Dictionary<string, object>? said;
+        try
+        {
+            said = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(line);
+        }
+        catch (Exception unread) when (unread is ArgumentException or InvalidOperationException)
+        {
+            return;
+        }
+        if (said is null) return;
+        if (said.ContainsKey("QMP")) Say("qmp_capabilities");
+        if (said.TryGetValue("error", out var error)) Program.Note($"machine refused: {new JavaScriptSerializer().Serialize(error)}");
+        if (!said.TryGetValue("event", out var name) || name is not string happened) return;
+        Program.Note($"machine: {happened}");
+        if (happened == "SHUTDOWN") shutDown = true;
+        Happened?.Invoke(happened);
+    }
+
+    /// <summary>A command without arguments: system_powerdown, system_wakeup, quit.</summary>
+    public void Say(string command)
+    {
+        if (process is null || process.HasExited) return;
+        try
+        {
+            if (command == "quit") shutDown = true;
+            lock (job)
+            {
+                process.StandardInput.Write($"{{\"execute\":\"{command}\"}}\n");
+                process.StandardInput.Flush();
+            }
+        }
+        catch (Exception gone) when (gone is IOException or InvalidOperationException or ObjectDisposedException) { /* it just ended */ }
+    }
+
+    public void Dispose()
+    {
+        // Whatever is left of it ends with the job.
+        job.Dispose();
+        process?.Dispose();
+    }
+}
