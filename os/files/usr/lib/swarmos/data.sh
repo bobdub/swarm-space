@@ -70,6 +70,22 @@ swarmos_prune() { # <the kept files> <folder in there, empty or with a / at its 
     done
 }
 
+# Writes down which snaps the old system had, before it goes: those the person added are added again (snaps). The ones
+# of the image are in the list too, and are there already. If it can't be written, the account matters more.
+swarmos_snaps() { # <the kept files>
+    local list="$1/var/lib/swarmos/snaps" found name
+    for found in "$1"/snap/*/; do
+        name=${found%/}
+        name=${name##*/}
+        [ -d "$found" ] && [ "$name" != bin ] || continue
+        case " $(echo $(cat "$list" 2>/dev/null)) " in
+            *" $name "*) ;;
+            *) mkdir -p "$1/var/lib/swarmos" && echo "$name" >> "$list" ;;
+        esac
+    done
+    return 0
+}
+
 # Leaves only the person's own things when the stick was last used with another image. The files of two systems
 # must never mix. It only ever removes, so a full stick is no trouble, and when it was cut off it starts again.
 swarmos_only_own_things() {
@@ -78,7 +94,7 @@ swarmos_only_own_things() {
     mkdir -p $data
     mount -t ext4 -o rw,noatime "$SWARMOS_DATA" $data || return 1
     if [ "$(cat $data/image 2>/dev/null)" = "$image" ] || {
-        mkdir -p $data/upper && swarmos_prune $data/upper "" && rm -rf $data/work &&
+        mkdir -p $data/upper && swarmos_snaps $data/upper && swarmos_prune $data/upper "" && rm -rf $data/work &&
             # Has the browser the person updated to put back, if the one in the image is older (swarmos-browser.service).
             { [ ! -d $data/upper/var/lib/swarmos/browser ] || touch $data/upper/var/lib/swarmos/browser/check; } &&
             sync && echo "$image" > $data/image

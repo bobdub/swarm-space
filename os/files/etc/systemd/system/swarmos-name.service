@@ -1,0 +1,12 @@
+# The name the person gave the computer (setup). Before the network, which tells it to others.
+[Unit]
+Description=Give the computer its name
+ConditionPathExists=/var/lib/swarmos/name
+Before=getty@tty1.service NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/swarmos/computer-name
+
+[Install]
+WantedBy=multi-user.target

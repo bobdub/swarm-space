@@ -7,7 +7,8 @@ dunst &
 if grep -qw swarmos-install /proc/cmdline; then # chosen in the start menu
   /usr/lib/swarmos/install &
 else
-  swarm-browser &
   /usr/lib/swarmos/warn-unsaved &
-  (/usr/lib/swarmos/welcome --once; /usr/lib/swarmos/password --once) &
+  # The set-up of the first start comes before the browser, and says where the browser should open. Its last line is
+  # empty, or the page to sign up on.
+  (link=$(/usr/lib/swarmos/setup --once | tail -n 1); swarm-browser ${link:+"$link"} & /usr/lib/swarmos/password --once) &
 fi

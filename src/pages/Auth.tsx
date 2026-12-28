@@ -33,6 +33,12 @@ export default function Auth() {
   // in to one leads nowhere, so the list offers its master instead.
   const [retiredById, setRetiredById] = useState<Record<string, RetiredRecord>>({});
   const [signupOpen, setSignupOpen] = useState(() => new URLSearchParams(window.location.search).get('signup') === '1');
+  // A link may bring a user name for the sign-up, as SwarmOS's set-up does with the computer's name (os/files/usr/lib/swarmos/setup).
+  // Only ever a name: a link that could fill in a password would let whoever sent it choose the password.
+  const [signupName] = useState(() => {
+    const name = new URLSearchParams(window.location.search).get('name') ?? '';
+    return /^[a-zA-Z0-9_]{3,20}$/.test(name) ? name : '';
+  });
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const location = useLocation();
@@ -295,6 +301,7 @@ export default function Auth() {
         open={signupOpen}
         onComplete={handleSignupComplete}
         onDismiss={() => setSignupOpen(false)}
+        defaultUsername={signupName}
       />
     </div>
   );

@@ -54,7 +54,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             mmdebstrap ubuntu-keyring squashfs-tools xorriso mtools dosfstools zstd jq initramfs-tools-core \
             grub-common grub-pc-bin grub-efi-amd64-bin grub-efi-amd64-signed shim-signed \
-            qemu-system-x86 ovmf socat imagemagick cpio
+            qemu-system-x86 ovmf socat imagemagick cpio snapd
 
       - name: Build
         run: sudo bash os/build.sh os/dist

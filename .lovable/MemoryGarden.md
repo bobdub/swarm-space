@@ -15,6 +15,32 @@ This reflection was written while the work was under way, not before it.
 After tending: the chest lies among the ropes and lanterns now, and the storyteller may reach in
 and give. What they give is truly gone from them, so the hand is asked once whether it is sure.
 
+### December 28, 2026 — Asking a name at the door
+Before tending: a new guest was shown straight into the big room, and a note on the wall said
+what the house was. Nobody asked what to call their corner of it, or what time it was where
+they came from. The gardener drew the hallway they wanted. This reflection was written while
+the work was under way, not before it.
+
+After tending: the hallway is there. It asks the computer's name, offers a lock, offers the
+way to an account, sets the clock, and says in two short paragraphs what is true about this
+place today. The lock's key is not passed through the wall to the big room: the guest carries
+it in themselves.
+
+A reader of the hallway's plan saw what the caretaker had not: the clock on the hallway wall
+was wired to the house's own clock, the one that stays when the guest leaves and that another
+household may live by. The older time-zone switch in the big room had the same wire. Both now
+turn only the guest's watch, and the old wire is capped so that no hand finds it again.
+
+### December 28, 2026 — A second gate, and who holds its key
+Before tending: this garden had one wall all the way round, and nobody inside held a key to
+it. The gardener asked for Ubuntu's own shop to stand in it, and that shop sells things that
+dig under walls. I said so on a card, and the gardener chose the shop. This reflection was
+written while the work was under way, not before it.
+
+After tending: the shop stands, with OBS beside the other tools. The gate it needs is in the
+wall, it is the only one, and the page says in plain words what it is. Nothing comes through
+it unasked.
+
 ### December 28, 2026 — A door with its name on it
 Before tending: the room on Windows had a way out, behind a small gear that nobody would think
 to turn. The first guest stood inside and found no door, no cupboard and no table. This
