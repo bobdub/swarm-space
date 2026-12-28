@@ -180,7 +180,10 @@ exec bash <<'LOOK'
   # Ubuntu's App Center is not in the image. snapd, which fetches it, has to be ready to.
   check 'snapd takes orders' within 300 /usr/lib/swarmos/app-center --ready
   say "set up: $(systemctl is-active snapd.seeded.service) by the service, $(snap debug seeding 2>&1 | head -n 1) by snapd"
-  if [ -e /etc/swarmos-first-start ]; then
+  if [ -e "$HOME/kept" ]; then
+    # With an account it is fetched once: at a later start with the same image it is there.
+    [ ! -e /etc/swarmos-first-start ] || check 'the App Center stayed with the account' sh -c '[ -x /snap/bin/snap-store ] && snap list snap-store'
+  else
     # Once, for real: it is fetched from the Snap Store the way its entry in the menu does it, and opens.
     check 'the App Center is not in the image' sh -c '[ ! -e /snap/bin/snap-store ]'
     /usr/lib/swarmos/app-center > /dev/null 2>&1 &
