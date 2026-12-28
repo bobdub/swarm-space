@@ -3021,6 +3021,11 @@ Before tending: somebody drew a rod for sharks, rowed out by day and landed one.
 
 After tending: a rod made for sharks is left alone by most fish, calls sharks from twice as far, and says where the next one swims. Boundary, stated plainly: a landed shark still rests for ten minutes, so the next one has to be sailed to.
 
+## December 28, 2026 — A visitor with somebody's hand on the shoulder
+Before tending: a machine that wanted to help could be let in to one page, for an hour, and then stood outside again. It had no name in the village and nobody who answered for it. Written before the work.
+
+After tending: the machine keeps one name and one door for as long as its caretaker wants it there. Its seal stays in the caretaker's house, so it can speak in the square but never carry the seal away, and whatever it says wears the caretaker's name beside its own. Boundary, stated plainly: when the caretaker's house is dark, the machine is out of the village too. No other house will let it in.
+
 ## December 28, 2026 — The front door of the guest house
 Before tending: the house that stands in somebody else's garden had its front door taken off, so guests found the rooms only through a side window marked "Settings and leaving". This reflection was written during the work, not before it.
 

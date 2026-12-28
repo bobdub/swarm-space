@@ -240,6 +240,8 @@ export interface Comment {
   authorProof?: IdentityProof;
   /** On a post in this private project: only its members receive it */
   _privateProject?: string;
+  /** Written by a caretaker's bot: who answers for it, signed by them (`agents/agentVouch.ts`) */
+  agent?: string;
 }
 
 export type HubPieceSection = "walls" | "doors" | "windows" | "roof" | "floor";

@@ -31,6 +31,10 @@ export interface HotBoxShare {
   /** A bot that asked and waits for an answer. */
   request?: { bot: string; name: string; at: number };
   grant?: HotBoxGrant;
+  /** The member's own bot this page was lent to over their link (`lib/agents/`), with no invite. */
+  agent?: string;
+  /** What they asked it for. */
+  ask?: string;
   edits: number;
   lastEditAt?: number;
 }
@@ -89,16 +93,41 @@ async function allShares(): Promise<HotBoxShare[]> {
 
 // ── Shares ───────────────────────────────────────────────────────────────
 
-export async function createShare(draftId: string, durationMs: number): Promise<HotBoxShare> {
+export const createShare = (draftId: string, durationMs: number): Promise<HotBoxShare> => addShare(draftId, durationMs);
+
+/** Lend a page to the member's own paired bot: one press is the invite and the approval. */
+export const lendToAgent = (draftId: string, durationMs: number, to: { bot: string; name: string; key: string; ask: string }): Promise<HotBoxShare> =>
+  addShare(draftId, durationMs, async (share) => {
+    const grant = await signGrant(share.owner, {
+      share: share.id, page: draftId, bot: to.key, botName: to.name, expiresAt: share.expiresAt,
+    });
+    if (!grant) throw new Error('Unlock your wallet first: your key signs what the bot may do.');
+    return { ...share, grant, agent: to.bot, ask: cleanNote(to.ask) };
+  });
+
+/** The pages lent to one session of a member's bot, newest first. */
+export const agentShares = async (bot: string, key: string): Promise<ListedShare[]> =>
+  (await listShares()).filter((share) => share.agent === bot && share.grant?.bot === key);
+
+/** End the pages lent to a bot, but for those of the session with `exceptKey`. */
+export async function endAgentShares(bot: string, exceptKey?: string): Promise<void> {
+  const ending = (await allShares()).filter((share) => share.agent === bot && share.grant?.bot !== exceptKey);
+  if (!ending.length) return;
+  await change(({ shares }) => { for (const { id } of ending) shares.delete(id); });
+  sharesChanged();
+}
+
+async function addShare(draftId: string, durationMs: number, complete?: (share: HotBoxShare) => Promise<HotBoxShare>): Promise<HotBoxShare> {
   const owner = hotBoxOwner();
   if (!owner) throw new Error('Sign in with an account to share a page.');
   if (!(durationMs > 0 && durationMs <= HOTBOX_MAX_MS)) throw new Error('Choose how long the invite lasts.');
   if ((await listShares()).length >= MAX_SHARES) throw new Error(`You can have ${MAX_SHARES} open shares. Revoke one first.`);
   await settleEditors();
   const now = Date.now();
-  const share: HotBoxShare = {
+  const bare: HotBoxShare = {
     id: crypto.randomUUID(), owner, draftId, secret: randomHex(32), createdAt: now, expiresAt: now + durationMs, edits: 0,
   };
+  const share = complete ? await complete(bare) : bare;
   let found = false;
   await change(({ shares, drafts }) => {
     const draft = get<StoredDraft>(drafts, [owner, draftId]);
