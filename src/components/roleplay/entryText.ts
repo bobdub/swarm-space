@@ -6,13 +6,14 @@ import { REWARDS } from '@/lib/roleplay/squares';
 const nameFor = (e: LogEntry, selfId: string) => (e.from === selfId ? 'You' : e.name);
 
 /** News about an item, as one sentence. */
-export function itemText(e: Extract<LogEntry, { kind: 'item' | 'boost' | 'reward' | 'sent' | 'swap' }>, selfId: string): string {
+export function itemText(e: Extract<LogEntry, { kind: 'item' | 'boost' | 'reward' | 'gift' | 'sent' | 'swap' }>, selfId: string): string {
   if (e.kind === 'item') return `${nameFor(e, selfId)} added a new item: ${e.item}${e.boost ? ` (+${e.boost})` : ''}`;
   if (e.kind === 'boost') return e.boost ? `${e.item} now adds +${e.boost} to a roll` : `${e.item} no longer adds to a roll`;
   if (e.kind === 'swap') {
     const lot = (l: { name: string; quantity: number }) => `${l.quantity} ${l.name}`;
     return `${e.by === selfId ? 'You' : e.byWho} swapped ${lot(e.gave)} for ${e.to === selfId ? 'your' : `${e.who}'s`} ${lot(e.got)}`;
   }
+  if (e.kind === 'gift') return `${nameFor(e, selfId)} gave ${e.to === selfId ? 'you' : e.who} ${amountText(e.amount, e.ticker)} from the vault!`;
   if (e.kind === 'sent') return `${e.by === selfId ? 'You' : e.byWho} sent ${e.to === selfId ? 'you' : e.who} ${e.quantity} ${e.item}`;
   return `${nameFor(e, selfId)} gave ${e.to === selfId ? 'you' : e.who} ${e.quantity} ${e.item}`;
 }

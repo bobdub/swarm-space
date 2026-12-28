@@ -45,6 +45,8 @@ export type NewEntry =
   | ({ kind: 'reward' } & Handover)
   /** The player `by` sent the player `to` an item; written by the Dragon-Master's device once it is done. */
   | ({ kind: 'sent'; by: string; byWho: string } & Handover)
+  /** The Dragon-Master gave the player `to` some of the vault, on its way to their wallet. */
+  | ({ kind: 'gift'; to: string; who: string } & Sum)
   /** The Dragon-Master's choice after a roll that left it to them. */
   | { kind: 'ruling'; who: string; moved: boolean }
   | { kind: 'story'; text: string }
@@ -138,6 +140,10 @@ export function readEntry(raw: unknown, from: string, now: number): LogEntry | n
       const by = readText(e.by, 200);
       const byWho = readText(e.byWho, 32);
       return by && byWho ? { ...base, kind: 'sent', by, byWho, to, who, item, quantity } : null;
+    }
+    case 'gift': {
+      const to = readText(e.to, 200);
+      return to && who && isAmount(e.amount) && isTicker(e.ticker) ? { ...base, kind: 'gift', to, who, amount: e.amount, ticker: e.ticker } : null;
     }
     case 'ruling':
       return who && typeof e.moved === 'boolean' ? { ...base, kind: 'ruling', who, moved: e.moved } : null;

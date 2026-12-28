@@ -86,6 +86,8 @@ function nonceFor(userId: string): number {
 
 async function payOut(p: {
   hold: HoldKey; ref: string; step: HoldStep; to: string; id: string; nonce: number; amount: number; message?: string;
+  /** What the wallet and the bell call it. */
+  intent?: 'tip' | 'transfer';
   /** What the lock said about the asset. */
   assetMeta: Record<string, unknown>; tokenId?: string;
 }): Promise<SwarmTransaction> {
@@ -93,7 +95,7 @@ async function payOut(p: {
     id: p.id, type: 'wallet_tip', from: p.hold.id, to: p.to, amount: p.amount, chainId: CHAIN_ID, tokenId: p.tokenId,
     timestamp: networkIso(), nonce: p.nonce, fee: 0, signature: '', publicKey: p.hold.publicKey,
     meta: {
-      ...p.assetMeta, intent: 'transfer', message: p.message ?? null, holdStep: p.step, holdRef: p.ref,
+      ...p.assetMeta, intent: p.intent ?? 'transfer', message: p.message ?? null, holdStep: p.step, holdRef: p.ref,
       fromAddress: await nativeWalletAddress(p.hold.id), toAddress: await nativeWalletAddress(p.to),
     },
   }, p.hold.privateKey);
@@ -292,8 +294,8 @@ export function storeInVault(vault: AnyVaultRecord | null, assetId: string, amou
 /** Names a payout out of a vault. The ledger takes each name once. */
 export const vaultPayId = (vaultId: string, id: string): string => `vault:${vaultId}:${id}`;
 
-/** Send some of the vault to a winner. The same `id` never pays twice. */
-export function payFromVault(vault: AnyVaultRecord, p: { id: string; nonce: number; to: string; assetId: string; micros: number }): Promise<void> {
+/** Send some of the vault to a winner, or as a tip to whoever its owner gives it to. The same `id` never pays twice. */
+export function payFromVault(vault: AnyVaultRecord, p: { id: string; nonce: number; to: string; assetId: string; micros: number; gift?: boolean }): Promise<void> {
   return inTurn(async () => {
     const who = await member('pay from the vault', true);
     const held = vaultHoldings(getSwarmChain(), vault).find((h) => h.assetId === p.assetId);
@@ -301,8 +303,8 @@ export function payFromVault(vault: AnyVaultRecord, p: { id: string; nonce: numb
     const out = outOf(held, p.micros, vault.holdId);
     await payOut({
       hold: await openHoldKey(vault, who.privateKey), ref: vault.id, step: 'pay', to: p.to,
-      id: vaultPayId(vault.id, p.id), nonce: p.nonce,
-      message: vault.type === 'page-vault' ? `Won on swarm://${vault.page}` : 'Won in a Roleplay adventure',
+      id: vaultPayId(vault.id, p.id), nonce: p.nonce, intent: p.gift ? 'tip' : 'transfer',
+      message: vault.type === 'page-vault' ? `Won on swarm://${vault.page}` : p.gift ? 'A gift in a Roleplay adventure' : 'Won in a Roleplay adventure',
       ...out, assetMeta: { ...out.assetMeta, holdOwner: vault.ownerId, ...(vault.type === 'page-vault' ? { holdPage: vault.page } : {}) },
     });
   });

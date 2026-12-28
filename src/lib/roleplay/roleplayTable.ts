@@ -37,7 +37,7 @@ import {
   gamePostText, HARMFUL_DANGER, healthOf, isHealth, joinTales, keepSave, MAX_PEOPLE, MAX_SAVES, newestPage, readPlaces, readSave, readSaves, readShares, readTale, taleMark, talePages, wantsSave,
   type SavedGame, type Shares,
 } from './savedGame';
-import { amountOf, microsOf, readPool, type Sum, type VaultAsset } from './vaultPool';
+import { amountOf, isPayable, microsOf, readPool, type Sum, type VaultAsset } from './vaultPool';
 import type { TableCard } from './tables';
 import { isOpening, openTurns, passTurn, readTurns, settleOrder, tendTurns, type Turns } from './turns';
 import { isDirection, readFind, readSquare, rollSquare, sameSquare, squareOf, stepPlace, stepsFor, type Direction, type Find, type Square } from './squares';
@@ -116,7 +116,7 @@ export interface TablePort {
   /** DM only: can this player be sent tokens? */
   canPay?(peerId: string): boolean;
   /** DM only: owe this player some of the vault, to be paid at once. False when it can't be noted down. */
-  award?(peerId: string, asset: string, micros: number): boolean;
+  award?(peerId: string, asset: string, micros: number, gift?: boolean): boolean;
 }
 
 /** A roll above this steps by itself; this one exactly is the DM's choice. */
@@ -847,6 +847,37 @@ export class RoleplayTable {
     return true;
   }
 
+  /** DM: can this player be sent some of the vault, and if not, why? */
+  walletOf(peerId: string): 'ready' | 'guest' | 'unknown' {
+    if (this.view.players.get(peerId)?.guest) return 'guest';
+    return this.port.canPay?.(peerId) ? 'ready' : 'unknown';
+  }
+
+  /** DM: give a player some of the vault, for their own wallet. False when nothing was promised. */
+  gift(peerId: string, asset: string, micros: number): boolean {
+    const { game, players } = this.view;
+    const who = players.get(peerId)?.character.name;
+    const held = game?.vault.find((a) => a.id === asset);
+    if (!this.isDm() || game?.phase !== 'live' || peerId === this.selfId || !who || !held || !isPayable(held, micros)) return false;
+    if (this.walletOf(peerId) !== 'ready' || !this.port.award?.(peerId, asset, micros, true)) return false;
+    // Paying may have shown the room a new vault already.
+    this.change(this.paidFrom(peerId, held, micros));
+    this.write({ kind: 'gift', to: peerId, who, amount: amountOf(micros), ticker: held.ticker });
+    return true;
+  }
+
+  /** The record once this much of the vault as it was is the player's. */
+  private paidFrom(peerId: string, { id, ticker, left }: Pick<VaultAsset, 'id' | 'ticker' | 'left'>, micros: number): Pick<GameState, 'shares' | 'vault'> {
+    const { shares, vault } = this.view.game!;
+    const name = this.view.players.get(peerId)!.character.name;
+    const { [peerId]: share = { name, found: {}, dangers: 0 }, ...rest } = shares;
+    const won = { ...share.won, [id]: { ticker, micros: (share.won?.[id]?.micros ?? 0) + micros } };
+    return {
+      shares: { ...Object.fromEntries(Object.entries(rest).slice(-(MAX_PEOPLE - 1))), [peerId]: { ...share, name, won } },
+      vault: vault.map((a) => (a.id === id ? { ...a, left: left - micros } : a)),
+    };
+  }
+
   /** The shares with more of an item given to, or sent by, this player; null when their list is full or the count can go no higher. */
   private withItem(shares: Shares, peerId: string, side: 'given' | 'sent', item: string, quantity: number): Shares | null {
     const name = this.view.players.get(peerId)!.character.name;
@@ -1053,13 +1084,8 @@ export class RoleplayTable {
       };
     }
     if (find.found === 'vault') {
-      const micros = microsOf(find.amount);
-      const won = { ...share.won, [find.asset]: { ticker: find.ticker, micros: (share.won?.[find.asset]?.micros ?? 0) + micros } };
-      return {
-        shares: { ...others, [peerId]: { ...share, name, won } },
-        dangers: elsewhere,
-        vault: vault.map((a) => (a.id === find.asset ? { ...a, left: a.left - micros } : a)),
-      };
+      const held = vault.find((a) => a.id === find.asset);
+      return { ...this.paidFrom(peerId, { id: find.asset, ticker: find.ticker, left: held?.left ?? 0 }, microsOf(find.amount)), dangers: elsewhere };
     }
     const found = { ...share.found, [find.found]: (share.found[find.found] ?? 0) + find.amount };
     return { shares: { ...others, [peerId]: { ...share, name, found } }, dangers: elsewhere };

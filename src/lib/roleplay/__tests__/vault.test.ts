@@ -92,6 +92,34 @@ describe('winning from the vault', () => {
     expect(t.getView().log.at(-1)).toMatchObject({ kind: 'vault', won: [{ who: 'bo', amount: 10, ticker: 'SWARM' }], back: [{ amount: 90, ticker: 'SWARM' }] });
   });
 
+  it('gives some of the vault to a player in one tap, told to everyone and counted once', () => {
+    const { t, award, sent, hero } = live({ canPay: (id) => id !== 'far' });
+    hero('visitor', { guest: true }); hero('far');
+    expect(t.gift('bo', 'chain:SWARM', 2.5 * MICROS)).toBe(true);
+    expect(award).toHaveBeenCalledExactlyOnceWith('bo', 'chain:SWARM', 2.5 * MICROS, true);
+    expect(t.getView().game!.vault[0].left).toBe(97.5 * MICROS);
+    const wire = sent.map((s) => s.message).filter((m) => m.t === 'log').at(-1)!.entry;
+    expect(readEntry(wire, 'dm', 2_000_000)).toMatchObject({ kind: 'gift', to: 'bo', who: 'bo', amount: 2.5, ticker: 'SWARM' });
+    expect(readEntry({ ...(wire as object), amount: -1 }, 'dm', 2_000_000)).toBeNull();
+    // Nobody without a wallet, no more than is left, no part of a unit, and nothing that isn't there.
+    expect([t.walletOf('bo'), t.walletOf('visitor'), t.walletOf('far')]).toEqual(['ready', 'guest', 'unknown']);
+    for (const [to, asset, micros] of [['visitor', 'chain:SWARM', 1], ['far', 'chain:SWARM', 1], ['dm', 'chain:SWARM', 1], ['gone', 'chain:SWARM', 1],
+      ['bo', 'chain:SWARM', 98 * MICROS], ['bo', 'chain:SWARM', 0], ['bo', 'chain:SWARM', 0.5], ['bo', 'credits', 1]] as const) expect(t.gift(to, asset, micros)).toBe(false);
+    t.setVault([gem({ id: 'credits', ticker: 'Credits', step: MICROS })]);
+    expect(t.gift('bo', 'credits', 1.5 * MICROS)).toBe(false);
+    expect(award).toHaveBeenCalledTimes(1);
+    expect(t.end()).toContain('• bo: 2.5 SWARM');
+    // Only during a game.
+    expect(t.gift('bo', 'credits', MICROS)).toBe(false);
+  });
+
+  it('gives nothing that cannot be noted down', () => {
+    const { t } = live({ award: () => false });
+    expect(t.gift('bo', 'chain:SWARM', MICROS)).toBe(false);
+    expect(t.getView().game!.vault[0].left).toBe(100 * MICROS);
+    expect(t.getView().log.some((e) => e.kind === 'gift')).toBe(false);
+  });
+
   it('leaves the vault out for a while after a win, for guests, and for players who cannot be paid', () => {
     const { t, step, rolls, award, wait, hero } = live({ canPay: (id) => id !== 'far' });
     step('bo'); rolls.length = 0; step('bo');

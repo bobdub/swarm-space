@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import type { LogEntry } from '@/lib/roleplay/log';
 import { findText, itemText } from './entryText';
 
-const isItemNews = (e: LogEntry): e is Extract<LogEntry, { kind: 'item' | 'reward' | 'sent' | 'swap' }> =>
-  e.kind === 'item' || e.kind === 'reward' || e.kind === 'sent' || e.kind === 'swap';
+const isItemNews = (e: LogEntry): e is Extract<LogEntry, { kind: 'item' | 'reward' | 'gift' | 'sent' | 'swap' }> =>
+  e.kind === 'item' || e.kind === 'reward' || e.kind === 'gift' || e.kind === 'sent' || e.kind === 'swap';
 
 /** How long a new line of story stays over the board. */
 const CAPTION_MS = 20_000;

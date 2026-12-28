@@ -81,7 +81,7 @@ export function RoleplayGame({ user, roomId, selfPeerId, character, startWithMic
     return {
       guest: isGuestUser(user),
       canPay: (peerId) => { const to = payee(peerId); return !!to && to !== user.id; },
-      award: (peerId, asset, micros) => { const to = payee(peerId); return !!to && !!adventure?.vault.award(to, asset, micros); },
+      award: (peerId, asset, micros, gift) => { const to = payee(peerId); return !!to && !!adventure?.vault.award(to, asset, micros, gift); },
     };
     // The table keeps the first one; the vault behind it is the same for as long as the user is.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -211,6 +211,11 @@ export function RoleplayGame({ user, roomId, selfPeerId, character, startWithMic
   const openPlayer = (id: string) => {
     setOpenId((held) => (held === id ? null : id));
     setFocus({ id });
+  };
+  const giveFromVault = (id: string, asset: string, micros: number): boolean => {
+    const given = table.gift(id, asset, micros);
+    if (!given) toast.error('The gift was not sent', { description: 'Check that enough is left in the vault, and that the player is still here.' });
+    return given;
   };
   const move = useCallback((id: string, place: BoardPiece['place'], done: boolean) => table.move(id, place, done), [table]);
 
@@ -423,8 +428,8 @@ export function RoleplayGame({ user, roomId, selfPeerId, character, startWithMic
               : shownTab === 'chat' ? <MeetingChat roomId={roomId} messages={messages} selfUserId={user.id} onSend={sendChat} label="Player chat" nameOf={chatName} />
               : shownTab === 'health' ? <HealthPanel players={takers.map((p) => ({ ...p, health: healthOf(game?.shares[p.id]), isSelf: p.id === selfPeerId }))} onSet={isDm && phase === 'live' ? (id, health) => table.setHealth(id, health) : undefined} />
               : shownTab === 'items' ? isDm
-                ? <MasterItemsPanel items={declared} players={takers} live={phase === 'live'} onDeclare={(name, boost) => table.declare(name, boost)} onReward={(id, item, quantity) => table.reward(id, item, quantity)} />
-                : <ItemsPanel items={bag.items} declared={declared} players={traders} offers={swaps} canSend={table.maySend()} onSend={(id, item, quantity) => table.sendItem(id, item, quantity)} onOffer={(id, give, want) => table.offerSwap(id, give, want)} onAnswer={(from, yes) => table.answerSwap(from, yes)} onChange={bag.change} onDeclare={(name) => table.declare(name)} />
+                ? <MasterItemsPanel items={declared} vault={game?.vault ?? []} hasWallet={!!adventure} players={takers.map((p) => ({ ...p, wallet: table.walletOf(p.id) }))} live={phase === 'live'} onGift={giveFromVault} onDeclare={(name, boost) => table.declare(name, boost)} onReward={(id, item, quantity) => table.reward(id, item, quantity)} />
+                : <ItemsPanel items={bag.items} declared={declared} vault={game?.vault ?? []} won={game?.shares[selfPeerId]?.won} players={traders} offers={swaps} canSend={table.maySend()} onSend={(id, item, quantity) => table.sendItem(id, item, quantity)} onOffer={(id, give, want) => table.offerSwap(id, give, want)} onAnswer={(from, yes) => table.answerSwap(from, yes)} onChange={bag.change} onDeclare={(name) => table.declare(name)} />
                 : (
                   <div className="h-full overflow-y-auto p-3">
                     {ownVault ? <VaultPanel view={ownVault} userId={user.id} /> : <VaultReserves pool={game?.vault ?? []} />}

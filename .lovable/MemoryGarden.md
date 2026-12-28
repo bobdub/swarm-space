@@ -1,5 +1,12 @@
 ## MemoryGarden
 
+### December 28, 2026 — An open hand
+Before tending: the one who told the story had a chest of real things, and only luck could open it.
+This reflection was written while the work was under way, not before it.
+
+After tending: the chest lies among the ropes and lanterns now, and the storyteller may reach in
+and give. What they give is truly gone from them, so the hand is asked once whether it is sure.
+
 ### December 28, 2026 — A door with its name on it
 Before tending: the room on Windows had a way out, behind a small gear that nobody would think
 to turn. The first guest stood inside and found no door, no cupboard and no table. This
