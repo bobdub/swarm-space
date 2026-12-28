@@ -1,0 +1,13 @@
+# The administrator's password and name (start-password). The system is a new one with every image, so they are given
+# to it at every start, before anybody can open a terminal.
+[Unit]
+Description=Give the administrator the kept password
+ConditionPathExists=/var/lib/swarmos/admin-key
+Before=getty@tty1.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/swarmos/start-password apply
+
+[Install]
+WantedBy=multi-user.target

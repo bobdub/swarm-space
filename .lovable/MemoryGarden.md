@@ -3079,15 +3079,30 @@ Before tending: the garden had a gate for two kinds of traveller, and those who 
 
 After tending: there are gates for the Mac, for Fedora and for the small ARM machines, and at each one a traveller of that very kind walks through before it opens to anybody. The old gates kept their names, because those who already live here know them by name. Boundary, stated plainly: nobody has sealed these gates with an official seal, so the Mac asks its owner to say yes by hand, and there the garden can only tell of a new version, not bring it.
 
+## December 28, 2026 — The same lantern for another kind of hand
+Before tending: the small lantern that lays the garden over somebody else's house was made for one kind of hand. The other kind could hold it only through a glove, and it was said that the lantern would have to be forged anew for them. This reflection was written during the work, not before it.
+
+After tending: nothing was forged anew. The same lantern is marked for the other hand and given a name of its own, and the first one keeps its name and its shape, because people already carry it. Before it is handed out, a hand of that very kind lights it, and the gate checks that no glove was worn. Boundary, stated plainly: the bare hand needs the newer house, Windows 11; in the older one neither lantern lights for it.
+
 ## December 28, 2026 — The second window of the house
 Before tending: the house had two windows on the garden, and the second one was only painted sky. A hand could reach it, but there was no latch, no sill and no door beside it. This reflection was written during the work, not before it.
 
 After tending: each window has its own sill with the same door, and what stands on one sill can be carried to the other. Boundary, stated plainly: this was tried on two made-up windows of different sizes, not yet on the real pair, and the order they hang in is still forgotten at every start when it was changed by hand.
 
+## December 28, 2026 — One coat for every traveller
+Before tending: the coat of the guest house was cut for one build of traveller, though it is only cloth and thread and fits anybody. Those on the small ARM machines were sent away at the door. This reflection was written during the work, not before it.
+
+After tending: the same coat is tried on by a traveller of either build before it is handed out, and it then fetches the lantern that suits whoever wears it. Boundary, stated plainly: a second coat in Fedora's fashion was sewn and put away again, because Fedora no longer keeps the rail the house hangs its bar on. Whether to forge that rail ourselves is the caretaker's to say. The house on a stick and the house inside Windows are still built for Intel and AMD only.
+
 ## December 28, 2026 — The cart that waited for one horse
 Before tending: six carts left for the market together or not at all. One needed a horse from a stable that is often empty, and so the other five stood loaded in the yard while travellers asked for their goods. Written before the work.
 
 After tending: the carts for Windows and Linux still leave together, because the guest house lives from them. The two for the Mac may follow when their horse comes, and a late cart never unloads over a newer one. Boundary, stated plainly: nobody is sent for the horse. Somebody has to start the waiting cart again by hand, or the next market day brings it.
+
+## December 29, 2026 — One key for the house
+Before tending: the house had a lock on its gate and no master inside. Whoever lived there could tend the rooms but never the walls, and the workshop's tools hung behind glass. Written during the work, not before it.
+
+After tending: the one who names the house also names themself and chooses one key. It opens the gate at every start, and the same key opens the workshop when the terminal asks. Boundary, stated plainly: the house still calls its keeper by the old name underneath, what the keeper builds into the walls is gone when the house is rebuilt, and the key for SWARM itself is still a separate one.
 
 ## December 28, 2026 — The villager's window that would not step aside
 Before tending: when a villager spoke, its words hung in one fixed place at the top of the view, over whatever the traveller wanted to look at, and no hand could move them. This reflection was written during the work, not before it.

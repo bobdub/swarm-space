@@ -5,6 +5,8 @@
 #
 #   ./os/windows/test.ps1 -App os/dist/windows/SwarmOS.exe [-Pictures <folder>] [-Show]
 #
+# The file for ARM (SwarmOS-arm64.exe) goes the same way, on a Windows on ARM, and has to run there as ARM.
+#
 # -Show also writes the pictures into the output, for who can read that but can't get at the folder.
 # -Inside is for the copy of this script that it starts on the SwarmOS desktop, which is the only place to see that from.
 param([Parameter(Mandatory)][string]$App, [string]$Pictures = 'os/dist/windows/test', [switch]$Show, [string]$Inside = '')
@@ -62,6 +64,26 @@ public static class Win
     }
 
     delegate bool WindowSeen(IntPtr window, IntPtr extra);
+
+    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(int rights, bool inherit, int process);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetProcessInformation(IntPtr process, int kind, out long answer, int size);
+
+    /// <summary>The processor a running program was started for, as the mark in a file names it: 0xAA64 is ARM, 0x8664 is Intel.</summary>
+    public static int Machine(int process)
+    {
+        IntPtr handle = OpenProcess(0x1000 /* to ask only */, false, process);
+        if (handle == IntPtr.Zero) throw new Win32Exception();
+        try
+        {
+            long answer;
+            if (!GetProcessInformation(handle, 9 /* the machine */, out answer, 8)) throw new Win32Exception();
+            return (int)(answer & 0xFFFF);
+        }
+        finally
+        {
+            CloseHandle(handle);
+        }
+    }
 
     [DllImport("user32.dll")] static extern bool EnumWindows(WindowSeen seen, IntPtr extra);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
@@ -218,6 +240,14 @@ public static class Win
     }
 
     /// <summary>Windows only lets a program take the front right after a key was pressed.</summary>
+    /// <summary>The program whose window is in front, by its number.</summary>
+    public static int Front()
+    {
+        int process;
+        GetWindowThreadProcessId(GetForegroundWindow(), out process);
+        return process;
+    }
+
     public static bool Forward(IntPtr window)
     {
         Press(0x12); // Alt
@@ -413,8 +443,24 @@ $shell = (Get-Process -Id $PID).Path
 function On-Screen { [Win]::InputDesktop() }
 function Browsers { @(Get-Process 'Swarm Browser' -ErrorAction SilentlyContinue) }
 # The two programs that SwarmOS is. Its tools are the same file, started with --tool.
-function Parts { @(Get-CimInstance Win32_Process -Filter "Name = 'SwarmOS.exe'" | Where-Object CommandLine -notmatch '--tool') }
-function Tools { @(Get-CimInstance Win32_Process -Filter "Name = 'SwarmOS.exe'" | Where-Object CommandLine -match '--tool') }
+# The file has another name for ARM (SwarmOS-arm64.exe), and it is tried under the name that people get.
+$file = Split-Path $App -Leaf
+function Parts { @(Get-CimInstance Win32_Process -Filter "Name = '$file'" | Where-Object CommandLine -notmatch '--tool') }
+function Tools { @(Get-CimInstance Win32_Process -Filter "Name = '$file'" | Where-Object CommandLine -match '--tool') }
+# The processor that the file says it is for.
+$bytes = [IO.File]::ReadAllBytes($App)
+$made = [BitConverter]::ToUInt16($bytes, [BitConverter]::ToInt32($bytes, 0x3C) + 4)
+# The file for ARM is there to run as ARM. Windows could also run it as Intel, by emulation, and nobody would see the difference.
+function Runs-As-Made {
+  if ($made -ne 0xAA64) { return }
+  $parts = Parts
+  if ($parts.Count -ne 2) { throw "SwarmOS is $($parts.Count) programs instead of 2" }
+  foreach ($part in $parts) {
+    $runs = [Win]::Machine($part.ProcessId)
+    if ($runs -ne $made) { throw ('{0} runs for the processor 0x{1:X4}, not for ARM (0xAA64)' -f $file, $runs) }
+  }
+  Write-Host "$file runs for ARM itself, without emulation"
+}
 # What SwarmOS asks or says in Windows.
 function Box { [Win]::Windows() | Where-Object { $_.Class -eq '#32770' -and $_.Title -eq 'SwarmOS' } | Select-Object -First 1 }
 
@@ -443,6 +489,25 @@ function Bar-Button([string]$name) {
   $null
 }
 
+# A fresh Windows 11 opens its start menu by itself, whenever its desktop comes on the screen for the first times, and nothing
+# gets in front of that. A person would close it: Escape.
+function Close-Start {
+  if ((Get-Process -Id ([Win]::Front()) -ErrorAction SilentlyContinue).ProcessName -notmatch '^(StartMenuExperienceHost|SearchHost)$') { return }
+  Write-Host 'The start menu of Windows is open, and is closed'
+  [Win]::Press(0x1B)
+  Start-Sleep 1
+}
+
+# What Windows' bar says it has, for when a button is not found on it.
+function Bar-Names {
+  $automation = [System.Windows.Automation.AutomationElement]
+  $bar = $automation::RootElement.FindFirst([System.Windows.Automation.TreeScope]::Children,
+    [System.Windows.Automation.PropertyCondition]::new($automation::ClassNameProperty, 'Shell_TrayWnd'))
+  if (-not $bar) { return 'no bar' }
+  @($bar.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition) |
+    ForEach-Object { "'$($_.Current.Name)'$(if ($_.Current.BoundingRectangle.IsEmpty) { ' (no place)' })" }) -join ', '
+}
+
 function Away([string]$as) {
   Look-Inside $as
   Wait-For 'Windows for a moment' 20 { (On-Screen) -eq 'Default' }
@@ -466,10 +531,14 @@ function Open-SwarmOS {
     $guard.Refresh()
     if ($guard.HasExited) { throw "SwarmOS ended at once, with $($guard.ExitCode)" }
     $box = Box
-    if ((On-Screen) -ne 'SwarmOS' -and $box -and [Win]::Forward($box.Handle)) {
-      Picture 'question'
-      [Win]::Press(0x0D)
-      Start-Sleep 1
+    if ((On-Screen) -ne 'SwarmOS' -and $box) {
+      if ([Win]::Forward($box.Handle)) {
+        Picture 'question'
+        [Win]::Press(0x0D)
+        Start-Sleep 1
+      } else {
+        Close-Start
+      }
     }
     (On-Screen) -eq 'SwarmOS'
   }
@@ -495,10 +564,11 @@ try {
   Start-Process -FilePath $browser
   Wait-For 'Swarm Browser to open in Windows' 180 { [Win]::Windows() | Where-Object { $_.Title -match 'Swarm Browser$' } }
   $guard = Open-SwarmOS
+  Runs-As-Made
   # To Windows for a moment, by the keys for that. Back by its button in Windows' bar, and by starting SwarmOS again.
   Away 'away'
   $button = $null
-  Wait-For 'the button of SwarmOS in the bar of Windows' 30 { $script:button = Bar-Button 'SwarmOS'; $null -ne $script:button }
+  Wait-For 'the button of SwarmOS in the bar of Windows' 30 { Close-Start; $script:button = Bar-Button 'SwarmOS'; $null -ne $script:button }
   Picture 'away'
   # The screen gets larger while SwarmOS is out of sight, as when a laptop is put on a desk with a screen. Both sides have to follow.
   $larger = [Win]::Sizes() | Where-Object { $_[0] -gt $size[0] -and $_[1] -gt $size[1] } | Sort-Object { $_[0] * $_[1] } | Select-Object -First 1
@@ -508,7 +578,7 @@ try {
   $free = "$($room[0]),$($room[1]),$([int]$room[2] + $larger[0] - $size[0]),$([int]$room[3] + $larger[1] - $size[1])"
   Wait-For "windows in Windows to get the room of the larger screen, $free" 30 { [Win]::FreeScreen() -eq $free }
   Write-Host "The screen is $($larger -join 'x') now. Windows may fill $free."
-  Wait-For 'the button of SwarmOS in the bar of Windows on the larger screen' 30 { $script:button = Bar-Button 'SwarmOS'; $null -ne $script:button }
+  Wait-For 'the button of SwarmOS in the bar of Windows on the larger screen' 30 { Close-Start; $script:button = Bar-Button 'SwarmOS'; $null -ne $script:button }
   Write-Host "The button of SwarmOS is at $button"
   [Win]::Click($button[0], $button[1])
   Wait-For 'SwarmOS to be back on the screen by its button' 20 { (On-Screen) -eq 'SwarmOS' }
@@ -565,6 +635,7 @@ try {
 } finally {
   if ($failed) {
     Write-Host "On the screen: $(On-Screen)"
+    try { Write-Host "In the bar of Windows: $(Bar-Names)" } catch { Write-Host "The bar of Windows can't be read: $_" }
     Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'SwarmOS|Swarm Browser|conhost|^cmd|OpenConsole|WindowsTerminal' -and $_.CommandLine -notmatch '--type=' } | ForEach-Object { Write-Host "  $($_.ProcessId) $($_.CommandLine)" }
     $notes = Join-Path $env:TEMP 'SwarmOS.log'
     if (Test-Path $notes) { Get-Content $notes | ForEach-Object { Write-Host "  note: $_" } }
