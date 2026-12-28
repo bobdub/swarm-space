@@ -65,17 +65,17 @@ final class BarItem: NSView {
 /// The bar along the bottom: the menu, the browser, what is open, and the time. Network, sound and battery are in
 /// macOS's own bar at the top, which stays, because the open program has its menus there.
 final class Bar: NSView {
-    private let menu: BarItem
+    private let start: BarItem
     private let browser: BarItem?
     private var open: [BarItem] = []
     private var shown = ""
     private var time = ""
 
     init(menu: @escaping () -> Void, browser: (picture: NSImage, does: () -> Void)?) {
-        self.menu = BarItem(picture: NSApp.applicationIconImage, words: "Menu", hint: "Menu", does: menu)
+        self.start = BarItem(picture: NSApp.applicationIconImage, words: "Menu", hint: "Menu", does: menu)
         self.browser = browser.map { BarItem(picture: $0.picture, words: "", hint: "Swarm Browser", does: $0.does) }
         super.init(frame: .zero)
-        addSubview(self.menu)
+        addSubview(self.start)
         if let button = self.browser { addSubview(button) }
     }
 
@@ -111,8 +111,8 @@ final class Bar: NSView {
 
     private func arrange() {
         var left: CGFloat = 4
-        menu.frame = NSRect(x: left, y: 0, width: menu.wanted, height: bounds.height)
-        left += menu.wanted + 2
+        start.frame = NSRect(x: left, y: 0, width: start.wanted, height: bounds.height)
+        left += start.wanted + 2
         if let button = browser {
             button.frame = NSRect(x: left, y: 0, width: button.wanted, height: bounds.height)
             left += button.wanted + 6
