@@ -78,6 +78,17 @@ export async function ensureCreatorVault(
   return vault;
 }
 
+
+/** Take up trades other devices made, so this one prices and pays from the shared ledger. */
+async function vaultFromSharedLedger(tokenId: string): Promise<CreatorVault | null> {
+  try {
+    const { reconcileCreatorVaultUnlocked } = await import("./creatorVaultLedger");
+    return await reconcileCreatorVaultUnlocked(tokenId);
+  } catch {
+    return getCreatorVault(tokenId);
+  }
+}
+
 // ── Pricing ──────────────────────────────────────────────────────────
 
 /** Preview cost/price for a buy without side effects. */
@@ -182,7 +193,7 @@ async function buyCreatorTokensUnlocked(params: {
   if (tokens <= 0 || !Number.isFinite(tokens)) {
     throw new Error("Token amount must be positive");
   }
-  const existingVault = await getCreatorVault(tokenId);
+  const existingVault = await vaultFromSharedLedger(tokenId);
   if (existingVault?.closed) throw new Error("This creator market has been closed.");
   // profileTokens store is keyed by userId, so scan by tokenId.
   const allTokens = await getAll<{ tokenId: string; userId: string; ticker: string; name: string; supply: number; maxSupply: number }>(
@@ -318,7 +329,7 @@ async function sellCreatorTokensUnlocked(params: {
   const { sellerId, tokenId, tokens } = params;
   if (!Number.isFinite(tokens) || tokens <= 0) throw new Error("Token amount must be positive and finite");
 
-  const vault = await getCreatorVault(tokenId);
+  const vault = await vaultFromSharedLedger(tokenId);
   if (!vault) throw new Error("Vault not initialized");
   if (vault.closed) throw new Error("This creator market has been closed.");
 
@@ -398,7 +409,7 @@ export async function withdrawCreatorEarnings(params: {
 
 async function releaseCreatorEarnings(params: { creatorId: string; tokenId: string; amount: number }): Promise<CreatorVault> {
   const { creatorId, tokenId, amount } = params;
-  const vault = await getCreatorVault(tokenId);
+  const vault = await vaultFromSharedLedger(tokenId);
   if (!vault) throw new Error("Vault not initialized");
   if (vault.creatorUserId !== creatorId) throw new Error("Only the creator can withdraw");
   if (!Number.isFinite(amount) || amount <= 0) throw new Error("Amount must be positive and finite");
@@ -455,7 +466,7 @@ async function closeCreatorMarketUnlocked(params: {
   reason?: string;
 }): Promise<CreatorVault> {
   const { creatorId, tokenId, reason } = params;
-  const vault = await getCreatorVault(tokenId);
+  const vault = await vaultFromSharedLedger(tokenId);
   if (!vault) throw new Error("Vault not initialized");
   if (vault.creatorUserId !== creatorId) throw new Error("Only the creator can close the market");
   if (vault.closed) return vault;
