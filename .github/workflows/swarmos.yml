@@ -203,9 +203,12 @@ jobs:
           | --- | --- |
           | A computer that starts SwarmOS from a USB stick, or has it installed | **SwarmOS-$VERSION.iso** |
           | The SwarmOS desktop on Ubuntu, Debian or Mint, which keep their own system | **SwarmOS.deb** |
-          | The SwarmOS desktop on Windows 10 or 11 | **SwarmOS.exe** |
+          | The whole SwarmOS in a window on Windows 10 or 11 | **SwarmOS-Linux.exe** |
+          | Only the SwarmOS desktop on Windows 10 or 11, small, over the programs of Windows | **SwarmOS.exe** |
 
           **SwarmOS-$VERSION.iso:** write it to a USB stick of 8 GB or more with balenaEtcher, or with Rufus in its DD image mode, then start the computer from the stick. Everything on the stick is erased. The computer is 64-bit Intel or AMD.
+
+          **SwarmOS-Linux.exe:** runs as it is and fetches SwarmOS at its first start, about 2 GB. To be fast it needs a part of Windows named Windows Hypervisor Platform, which it offers to turn on: Windows then asks for an administrator and restarts once. It is not code signed either, so choose **More info**, then **Run anyway**.
 
           **SwarmOS.exe:** install Swarm Browser first, from the release "Swarm Browser". The app is not code signed, so Windows will warn that it comes from an unknown publisher. Choose **More info**, then **Run anyway**.
 

@@ -27,3 +27,8 @@ ops/capsules/.capsule-alerts.json
 # SwarmOS.exe (os/windows)
 os/windows/bin
 os/windows/obj
+
+# SwarmOS-Linux.exe (os/window)
+os/window/bin
+os/window/obj
+os/window/engine.zip

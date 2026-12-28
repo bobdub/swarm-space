@@ -1,0 +1,11 @@
+# In a window on Windows (os/window): the clock, after the virtual machine stood still, and Sleep. Ends at once anywhere else.
+[Unit]
+Description=SwarmOS in a window: the clock and Sleep
+ConditionVirtualization=vm
+
+[Service]
+ExecStart=/usr/lib/swarmos/window clock
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
