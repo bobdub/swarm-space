@@ -21,10 +21,9 @@ the file's name changes with every version.
   has Wi-Fi, sound, screens, keyboard, time zone, the background, the place of the bar and the start password.
 - **A menu** behind the first button on the bar: tools (files, calculator, terminal, text editor), the applications by kind with
   Ubuntu's App Center first, the Software Manager, the Update Manager, settings, the welcome, and *Restart*, *Sleep* and *Turn off*.
-- **Programs to create with**: Kdenlive, Krita, GIMP, Inkscape and Audacity, as Ubuntu 24.04 has them. Blender and OBS Studio
-  are not in the image, so that it stays one file under 2 GB (bobdub's choice, as is leaving KolourPaint out, since GIMP does
-  what it did). The welcome has a page *Add more creative tools* that offers both, and the Software Manager lists them first:
-  they come from Flathub into the home folder, without a password (`software --add`, which takes only a name from its own list).
+- **Programs to create with**: Blender, Kdenlive, OBS Studio, Krita, GIMP, Inkscape and Audacity, as Ubuntu 24.04 has them.
+  The image has to stay one file under 2 GB. If it ever gets too large, bobdub wants OBS Studio to leave first. KolourPaint
+  left already, since GIMP does what it did.
 - **A set-up** at the first start, before the browser opens (`setup`), in the order bobdub laid out. *Next* goes on, *Skip*
   leaves a page as it is, and closing the window leaves the set-up:
   1. **Welcome.**
@@ -77,8 +76,8 @@ A newer version is written to the stick the same way. The account stays (below),
   that fails or is stopped takes away again what it had brought.
 - **Ubuntu's App Center** (the snap `snap-store`) is in *Applications*, because bobdub asked for it. It adds snaps from the
   [Snap Store](https://snapcraft.io/store). It is **not in the image**: with the snaps it runs on it is 1.2 GB, which an image of one file under 2 GB has no room
-  for, and it shows nothing without the Snap Store anyway. Its entry in the menu (`app-center`) asks, then fetches it from the
-  Snap Store and opens it. With an account that happens once, and after a newer SwarmOS it comes back by itself like every
+  for, and it shows nothing without the Snap Store anyway. The welcome has a page *Get the App Center* that recommends it and fetches it (`app-center --get`), and its entry in the
+  menu (`app-center`) asks, then fetches it from the Snap Store and opens it. With an account that happens once, and after a newer SwarmOS it comes back by itself like every
   other snap (below). Without an account it lasts until the computer is switched off.
   - **What it adds becomes part of the system**, not of the home folder, and may be given the whole system. It asks no password
     for that, because nobody here has one (`50-swarmos.rules`). See *Safety*.
@@ -119,8 +118,8 @@ A newer version is written to the stick the same way. The account stays (below),
   hold one image.
 - A SwarmOS from before this (the images up to 28 December 2026) has no such Update Manager. It gets there by being written to the
   stick once more, which keeps the account.
-- The programs of the image are Ubuntu's packages, so they are as new as the image. The Software Manager has the newest Kdenlive
-  for who needs it, next to that one.
+- The programs of the image are Ubuntu's packages, so they are as new as the image. The Software Manager has the newest Blender and
+  Kdenlive for who needs them, next to those.
 
 ## Where things are kept
 

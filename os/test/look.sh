@@ -81,7 +81,7 @@ exec bash <<'LOOK'
   check 'the background is a picture' sh -c 'xprop -root _XROOTPMAP_ID | grep -q "pixmap id # 0x"'
   listed() { /usr/lib/swarmos/start-menu-list | grep -qi "^$1"; }
   for line in 'Tools,' 'Terminal,lxterminal,' 'Calculator,galculator,' 'Files,pcmanfm,' 'Software Manager,' 'Update Manager,' 'Welcome to SWARM,' \
-    'Restart,systemctl reboot,' 'Sleep,systemctl suspend,' 'Turn off,systemctl poweroff,' Kdenlive Krita 'GNU Image' Inkscape Audacity; do
+    'Restart,systemctl reboot,' 'Sleep,systemctl suspend,' 'Turn off,systemctl poweroff,' Blender Kdenlive Krita 'GNU Image' Inkscape Audacity; do
     check "the menu has: ${line%%,*}" listed "$line"
   done
   may() { [ "$(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager "$1")" = 's "yes"' ]; }
@@ -140,19 +140,19 @@ exec bash <<'LOOK'
       "$1" > /dev/null 2>&1 &
       local program=$! found=1
       if within 300 shown "$2"; then found=0; else say "instead of '$2' there was: $(titles)"; fi
-      [ $found -ne 0 ] || [ "$1" != kdenlive ] || { sleep 30; picture "$1"; }
+      [ $found -ne 0 ] || { [ "$1" != blender ] && [ "$1" != kdenlive ]; } || { sleep 30; picture "$1"; }
       kill $program
       return $found
     }
+    check 'blender opens' opens blender ' - Blender'
     check 'kdenlive opens' opens kdenlive 'fps .* Kdenlive'
     check 'krita opens' opens krita 'Krita'
     check 'gimp opens' opens gimp 'GNU Image Manipulation'
     check 'inkscape opens' opens inkscape 'Inkscape'
     check 'audacity opens' opens audacity 'Audacity'
-    # Blender, OBS Studio and KolourPaint are not in the image, which has to stay one file under 2 GB.
-    check 'what the image has no room for is not in it' sh -c '! command -v blender && ! command -v obs && ! command -v kolourpaint'
-    check 'and the Software Manager offers Blender and OBS Studio' sh -c 'grep -q "^org.blender.Blender	Blender	" /usr/share/swarmos/software && grep -q "^com.obsproject.Studio	OBS Studio	" /usr/share/swarmos/software'
-    check 'which it adds by their name only' sh -c '/usr/lib/swarmos/software --add org.example.Other; [ $? = 2 ]'
+    check 'obs opens' opens obs 'OBS .*Profile'
+    # bobdub took KolourPaint out: GIMP does what it did.
+    check 'KolourPaint is not in the image' sh -c '! command -v kolourpaint'
   fi
   if [ -e /etc/swarmos-test-flathub ]; then
     # Only when the test is asked to: it fetches half a gigabyte from Flathub, which is not ours to rely on.
@@ -207,8 +207,8 @@ exec bash <<'LOOK'
     check 'the App Center opens' center
   fi
   say "snaps: $(snap list 2> /dev/null | sed 1d | cut -d' ' -f1 | tr '\n' ' ')"
-  check 'the menu has the App Center, once' sh -c '
-    list=$(/usr/lib/swarmos/start-menu-list) &&
+  check 'the menu has OBS and the App Center, once' sh -c '
+    list=$(/usr/lib/swarmos/start-menu-list) && echo "$list" | grep -q "^OBS Studio[ ,]" &&
     [ "$(echo "$list" | grep -c "^App Center,")" = 1 ] && ! echo "$list" | grep -q /snap/bin/snap-store'
   held() { snap refresh --time 2> /dev/null | grep -q '^hold: forever'; }
   check 'snapd fetches nothing unasked' within 300 held || say "snapd says: $(snap refresh --time 2>&1 | tr '\n' ' ')"

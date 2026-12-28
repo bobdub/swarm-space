@@ -7,6 +7,7 @@
 #   app-center            asks, fetches it if it is not there, and opens it
 #   app-center --ready    whether snapd is set up and takes orders
 #   app-center --fetch    fetches it without asking or showing anything
+#   app-center --get      asks and fetches it, and says where it is instead of opening it (the welcome)
 set -uo pipefail
 # Not "App Center": that is the name of the App Center's own window.
 title="Fetching the App Center"
@@ -31,6 +32,14 @@ case ${1:-} in
   --fetch) [ -x /snap/bin/snap-store ] || fetch; exit ;;
 esac
 
+if [ "${1:-}" = --get ]; then
+  get=1
+  shift
+  if [ -x /snap/bin/snap-store ]; then
+    tell dialog-information "The App Center is here already. It is in the menu, under Applications."
+    exit 0
+  fi
+fi
 if [ ! -x /snap/bin/snap-store ]; then
   words="The App Center is not part of SwarmOS itself, so that SwarmOS stays one small download. It is fetched from Ubuntu's Snap Store now, about 1.2 GB, which needs the network and takes a few minutes."
   if [ -e /run/swarmos-part ] || [ -n "${SWARMOS_GUEST:-}" ]; then
@@ -65,5 +74,9 @@ SwarmOS keeps nothing this time, so it would be gone when the computer is switch
 $(tail -n 4 "$work/said")"
     exit 1
   fi
+fi
+if [ -n "${get:-}" ]; then
+  tell dialog-information "The App Center is here. It is in the menu, under Applications."
+  exit 0
 fi
 exec /snap/bin/snap-store "$@"
