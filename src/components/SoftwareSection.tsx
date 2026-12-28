@@ -26,7 +26,7 @@ export function SoftwareSection() {
             <p className="text-sm text-foreground/60">Version {version} for Windows and Linux, {androidVersion} for Android</p>
           </div>
           <Button asChild size="lg">
-            <Link to="/download"><Download className="w-4 h-4 mr-2" /> Get Swarm Browser</Link>
+            <Link to="/download?what=browser"><Download className="w-4 h-4 mr-2" /> Get Swarm Browser</Link>
           </Button>
         </Card>
       </div>
