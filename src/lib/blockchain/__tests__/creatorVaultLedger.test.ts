@@ -11,10 +11,16 @@ vi.mock("../../store", () => ({
 
 let mined: SwarmTransaction[] = [];
 let pending: SwarmTransaction[] = [];
+/** When set, the chain as blocks; otherwise `mined` is its one block. */
+let blocks: Array<{ hash: string; transactions: SwarmTransaction[] }> | null = null;
+let blocksRead = 0;
 vi.mock("../chain", () => ({
   getSwarmChain: () => ({
     whenReady: async () => {},
-    getChain: () => [{ transactions: mined }],
+    getChain: () => (blocks ?? [{ hash: `one:${mined.map((tx) => tx.id).join()}`, transactions: mined }]).map((b) => ({
+      hash: b.hash,
+      get transactions() { blocksRead++; return b.transactions; },
+    })),
     getPendingTransactions: () => pending,
   }),
 }));
@@ -22,7 +28,7 @@ vi.mock("../chain", () => ({
 import { integratedBuyCost } from "../creatorPricing";
 import { quoteSell } from "../creatorVault";
 import { creatorVaultBacking } from "../creatorVaultBacking";
-import { reconcileCreatorVaultUnlocked, vaultFromLedger } from "../creatorVaultLedger";
+import { forgetLedgerReads, reconcileCreatorVaultUnlocked, vaultFromLedger } from "../creatorVaultLedger";
 
 const TOKEN = "tok-1";
 const VAULT = `vault:creator:${TOKEN}`;
@@ -55,7 +61,7 @@ const sell = (ledger: SwarmTransaction[], who: string, tokens: number) => {
 const heldBy = (ledger: SwarmTransaction[]) =>
   ledger.reduce((sum, tx) => sum + (tx.to === VAULT && tx.type === "token_transfer" ? tx.amount : 0) - (tx.from === VAULT ? tx.amount : 0), 0);
 
-beforeEach(() => { stores.clear(); mined = []; pending = []; n = 0; });
+beforeEach(() => { stores.clear(); mined = []; pending = []; blocks = null; blocksRead = 0; n = 0; forgetLedgerReads(); });
 
 describe("a creator vault worked out from the ledger", () => {
   it("splits the opening price 40/40/15/5 and counts the opening tokens", () => {
@@ -164,5 +170,28 @@ describe("bringing a device's vault record in line", () => {
     mined = opening();
     expect(await reconcileCreatorVaultUnlocked(TOKEN)).toBeNull();
     expect(s("creatorVaults").size).toBe(0);
+  });
+
+  it("walks a long chain once, then only the blocks added since, and again after the chain is replaced", async () => {
+    const other = () => entry("token_transfer", BUYER, "cccccccccccccccc", 1);
+    const start = opening();
+    blocks = [{ hash: "h0", transactions: [other(), start[0]] }, { hash: "h1", transactions: [start[1], other()] }];
+    s("creatorVaults").set(TOKEN, record({}));
+    expect((await reconcileCreatorVaultUnlocked(TOKEN))?.circulatingSupply).toBe(100);
+    expect(blocksRead).toBe(2);
+
+    // Nothing new: no block is read again, whatever else is pending.
+    pending = [other()];
+    await reconcileCreatorVaultUnlocked(TOKEN);
+    expect(blocksRead).toBe(2);
+
+    blocks = [...blocks, { hash: "h2", transactions: buy(BUYER, 100, 5) }];
+    expect((await reconcileCreatorVaultUnlocked(TOKEN))?.circulatingSupply).toBe(105);
+    expect(blocksRead).toBe(3);
+
+    // Another chain won from the second block on: the purchase is gone.
+    blocks = [blocks[0], { hash: "h1b", transactions: [start[1]] }, { hash: "h2b", transactions: [other()] }];
+    expect((await reconcileCreatorVaultUnlocked(TOKEN))?.circulatingSupply).toBe(100);
+    expect(blocksRead).toBe(6);
   });
 });

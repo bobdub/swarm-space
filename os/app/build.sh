@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Builds SwarmOS.deb: the SwarmOS desktop for a computer that keeps its own system: Ubuntu, Debian and what is made from them.
+# It holds scripts and nothing for one processor only, so it is for every one that Swarm Browser is built for.
 # It has the same desktop as the image (../files). Swarm Browser is not in it, and is installed at the first start.
 #
 #   bash os/app/build.sh [folder for the result, default os/dist]
@@ -29,7 +30,7 @@ mkdir "$root/DEBIAN"
 cat > "$root/DEBIAN/control" <<EOF
 Package: swarmos
 Version: $(date -u +%Y.%m.%d.%H%M)
-Architecture: amd64
+Architecture: all
 Maintainer: Swarm Space <swarm-space@users.noreply.github.com>
 Homepage: https://swarm-space.lovable.app
 Section: net

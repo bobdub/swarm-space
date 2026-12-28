@@ -17,6 +17,7 @@
 import { get, put } from "../store";
 import { networkIso } from "@/lib/time/networkStamp";
 import {
+  CREATOR_CURRENCY_PREFIX,
   CREATOR_EARNINGS_LAYER,
   CREATOR_VAULT_PREFIX,
   creatorMarketOf,
@@ -24,6 +25,7 @@ import {
 import { computeTier, quoteSell } from "./creatorVault";
 import { isCreatorMarketBusy, withCreatorMarketOperation } from "./creatorMarketOperation";
 import { splitTopUp } from "./creatorVaultLiquidity";
+import { creatorTipTokenId } from "./wallets/creatorTokenTips";
 import {
   CREATOR_TOKEN_SWARM_DEPLOY_COST,
   type CreatorVault,
@@ -152,12 +154,45 @@ export function sameAsLedger(stored: CreatorVault, ledger: LedgerVault): boolean
     && !!stored.closed === !!ledger.closed;
 }
 
-async function readLedger(): Promise<SwarmTransaction[] | null> {
+/** Whether an entry can change what `vaultFromLedger` says of this market. */
+function concerns(tx: SwarmTransaction, tokenId: string, address: string): boolean {
+  if (tx.to === address || tx.from === address || tx.tokenId === tokenId) return true;
+  const m = tx.meta;
+  if (!m) return false;
+  if (m.tokenId === tokenId || m.currency === `${CREATOR_CURRENCY_PREFIX}${tokenId}`) return true;
+  return tx.type === "wallet_tip" && creatorTipTokenId(tx) === tokenId;
+}
+
+/**
+ * A market's own entries in mined blocks, kept between reads so that a long
+ * chain is walked once: later reads take up only the blocks added since. A
+ * chain that was replaced below the last block read is walked again.
+ */
+const minedEntries = new Map<string, { blocks: number; tip: string; entries: SwarmTransaction[] }>();
+const MAX_MARKETS_REMEMBERED = 32;
+
+/** For tests: forget what was read. */
+export function forgetLedgerReads(): void {
+  minedEntries.clear();
+}
+
+async function readLedger(tokenId: string): Promise<SwarmTransaction[] | null> {
   try {
     const { getSwarmChain } = await import("./chain");
     const chain = getSwarmChain();
     await chain.whenReady();
-    return [...chain.getChain().flatMap((b) => b.transactions ?? []), ...chain.getPendingTransactions()];
+    const address = `${CREATOR_VAULT_PREFIX}${tokenId}`;
+    const blocks = chain.getChain();
+    const kept = minedEntries.get(tokenId);
+    const follows = !!kept && kept.blocks > 0 && kept.blocks <= blocks.length && blocks[kept.blocks - 1]?.hash === kept.tip;
+    const entries = follows && kept ? kept.entries : [];
+    for (let i = follows && kept ? kept.blocks : 0; i < blocks.length; i++) {
+      for (const tx of blocks[i].transactions ?? []) if (concerns(tx, tokenId, address)) entries.push(tx);
+    }
+    minedEntries.delete(tokenId);
+    if (blocks.length) minedEntries.set(tokenId, { blocks: blocks.length, tip: blocks[blocks.length - 1].hash, entries });
+    if (minedEntries.size > MAX_MARKETS_REMEMBERED) minedEntries.delete(minedEntries.keys().next().value as string);
+    return [...entries, ...chain.getPendingTransactions().filter((tx) => concerns(tx, tokenId, address))];
   } catch {
     return null;
   }
@@ -171,7 +206,7 @@ async function readLedger(): Promise<SwarmTransaction[] | null> {
 export async function reconcileCreatorVaultUnlocked(tokenId: string): Promise<CreatorVault | null> {
   const stored = (await get<CreatorVault>(VAULT_STORE, tokenId)) ?? null;
   if (!stored) return null;
-  const ledger = await readLedger();
+  const ledger = await readLedger(tokenId);
   if (!ledger) return stored;
   let view: LedgerVaultView;
   try {
