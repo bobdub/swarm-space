@@ -3088,3 +3088,9 @@ After tending: each window has its own sill with the same door, and what stands 
 Before tending: six carts left for the market together or not at all. One needed a horse from a stable that is often empty, and so the other five stood loaded in the yard while travellers asked for their goods. Written before the work.
 
 After tending: the carts for Windows and Linux still leave together, because the guest house lives from them. The two for the Mac may follow when their horse comes, and a late cart never unloads over a newer one. Boundary, stated plainly: nobody is sent for the horse. Somebody has to start the waiting cart again by hand, or the next market day brings it.
+
+## December 29, 2026 — One key for the house
+Before tending: the house had a lock on its gate and no master inside. Whoever lived there could tend the rooms but never the walls, and the workshop's tools hung behind glass. Written during the work, not before it.
+
+After tending: the one who names the house also names themself and chooses one key. It opens the gate at every start, and the same key opens the workshop when the terminal asks. Boundary, stated plainly: the house still calls its keeper by the old name underneath, what the keeper builds into the walls is gone when the house is rebuilt, and the key for SWARM itself is still a separate one.
+

@@ -23,11 +23,11 @@ It starts straight into <b>Swarm Browser</b>, where your account, your posts, yo
 
 These few pages say what is different here. You can skip them, and find them again in the menu."
 
-  "<b>Your account is a key, not a login.</b> SwarmOS asks for no user name. You sign in to SWARM in the browser, and your Recovery Link brings the account back on any computer.
+  "<b>Your account is a key, not a login.</b> You sign in to SWARM in the browser, and your Recovery Link brings the account back on any computer.
 
 <b>It keeps to itself.</b> What you save is kept on the drive SwarmOS started from, encrypted. The computer's own system and disks are left alone.
 
-<b>Nobody is administrator.</b> No web page can change the system, and SwarmOS asks for no administrator's password. What you add with the Software Manager is kept with your account, and every added program runs in a box of its own. Ubuntu's App Center is the one exception: what it adds becomes part of the system, so add there only what you trust.
+<b>You are the administrator.</b> The user name and password of the set-up are yours alone: <tt>sudo</tt> in the terminal asks for the password, and no web page can change the system without it. What you change with sudo lasts until the next version of SwarmOS, which is a whole new system; your account and files stay. What you add with the Software Manager is kept with your account, and every added program runs in a box of its own. Ubuntu's App Center asks for no password: what it adds becomes part of the system, so add there only what you trust.
 
 <b>No company in the middle.</b> SWARM connects you to other people directly."
 
@@ -61,7 +61,7 @@ This step is optional. <b>Next</b> goes on without it."
 
   "<b>Save your Recovery Link</b> somewhere outside this drive. It is in Swarm Browser under Settings, Security, and it is the only way back to your account if the drive is lost.
 
-<b>A start password</b> keeps the drive closed to whoever finds it. The set-up of the first start offers one, and Settings has it later.
+<b>Your password</b> keeps the drive closed to whoever finds it, and is the one sudo asks for. The set-up of the first start asks for it, and Settings changes it. Nobody can replace it if you forget it.
 
 If SwarmOS says that <b>nothing is saved</b>, it was started from a disc or without its drive. Then everything is gone when the computer is switched off."
 )
