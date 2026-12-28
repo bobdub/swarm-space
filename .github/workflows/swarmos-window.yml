@@ -75,7 +75,7 @@ jobs:
         id: image
         shell: bash
         env:
-          IMAGE_RUN: ${{ inputs.image_run || '52230512513' }} # TEMP
+          IMAGE_RUN: ${{ inputs.image_run }}
         run: |
           run=$IMAGE_RUN
           if [ -z "$run" ]; then
