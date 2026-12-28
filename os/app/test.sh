@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
-# Installs SwarmOS.deb on this computer, opens it over a desktop as a person would, and leaves it again: on the older kind
-# of desktop (X11) and on a Wayland one. For a machine to throw away with a sudo that asks nothing, such as GitHub's.
+# Installs SwarmOS.deb on this computer, opens it over a desktop as a person would, uses its menu (Sleep, Restart, Close)
+# and leaves it again: on the older kind of desktop (X11) and on a Wayland one. For a machine to throw away with a sudo that asks nothing, such as GitHub's.
 #
 #   bash os/app/test.sh os/dist/SwarmOS.deb [folder for the pictures]
 set -euo pipefail
 deb=$(realpath "$1")
 out=$(mkdir -p "${2:-os/dist/test}" && cd "${2:-os/dist/test}" && pwd)
-fail() { echo "FAIL $*"; exit 1; }
+fail() {
+  echo "FAIL $*"
+  # What is open, on the desktop underneath and in SwarmOS, for whoever reads the log.
+  [ -z "${DISPLAY:-}" ] || { wmctrl -lx; import -window root "$out/failed-underneath.png"; } || true
+  { inside wmctrl -lx; inside import -window root "$out/failed.png"; } 2> /dev/null || true
+  pgrep -af 'yad|usr/lib/swarmos' || true
+  exit 1
+}
 trap 'kill $(jobs -p) 2> /dev/null || true' EXIT
 
 sudo apt-get install -y "$deb"
@@ -34,8 +41,71 @@ page_opens() {
   inside xdotool search --class tint2 > /dev/null || fail "$1: the bar is not there"
 }
 
+# pick <points>: opens the menu with its button on the bar, and presses the line that many points above its lower edge.
+pick() {
+  local X Y WIDTH HEIGHT menu=
+  eval "$(inside xdotool getdisplaygeometry --shell)"
+  for _ in $(seq 30); do
+    inside xdotool mousemove 22 $((HEIGHT - 18)) click 1
+    sleep 1
+    menu=$(inside xdotool search --onlyvisible --class jgmenu 2> /dev/null | head -n 1) || true
+    [ -z "$menu" ] || break
+  done
+  [ -n "$menu" ] || fail "the menu does not open"
+  [ -z "${2:-}" ] || inside import -window root "$out/$2.png"
+  eval "$(inside xdotool getwindowgeometry --shell "$menu")"
+  inside xdotool mousemove $((X + 90)) $((Y + HEIGHT - $1))
+  sleep 0.5
+  inside xdotool click 1
+}
+restart=94 sleep=59 close=24
+
+server() { pgrep -x 'Xephyr|Xwayland' | tr '\n' ' ' || true; }
+
+# The menu is the image's, without what belongs to the system underneath, and nothing in it reaches the computer.
+menu_works() {
+  local list before line
+  list=$(SWARMOS_GUEST=1 /usr/lib/swarmos/start-menu-list)
+  for line in "Tools," "Applications," "Settings," "Calculator," "Restart SwarmOS,/usr/lib/swarmos/power restart," \
+    "Sleep,/usr/lib/swarmos/power sleep," "Close SwarmOS,/usr/lib/swarmos/power close,"; do
+    grep -q "^$line" <<< "$list" || fail "the menu has no line $line"
+  done
+  ! grep -Ei 'systemctl|poweroff|reboot|suspend|/software|/updates|app-center' <<< "$(cut -d, -f1,2 <<< "$list")" ||
+    fail "the menu has something of the computer's"
+
+  # Sleep shows the desktop underneath and leaves everything open. On X11 the window is put away, and starting SwarmOS
+  # again brings it back. This Wayland desktop is neither GNOME nor KDE, so there SwarmOS says how to get there.
+  before=$(server)
+  pick $sleep "$1-menu"
+  if [ "$1" = x11 ]; then
+    for _ in $(seq 20); do xdotool search --onlyvisible --class Xephyr > /dev/null 2>&1 || break; sleep 0.5; done
+    ! xdotool search --onlyvisible --class Xephyr > /dev/null 2>&1 || fail "$1: Sleep did not put SwarmOS away"
+    swarmos
+    for _ in $(seq 20); do xdotool search --onlyvisible --class Xephyr > /dev/null 2>&1 && break; sleep 0.5; done
+    xdotool search --onlyvisible --class Xephyr > /dev/null 2>&1 || fail "$1: SwarmOS did not come back from Sleep"
+  else
+    for _ in $(seq 20); do pgrep -f 'text=Press Alt\+Tab' > /dev/null && break; sleep 0.5; done
+    pkill -f 'text=Press Alt\+Tab' || fail "$1: Sleep said nothing"
+  fi
+  # Asked more than once: a window that is just closing, as the one above, makes the search itself fail.
+  local open=
+  for _ in $(seq 20); do
+    if inside xdotool search --name 'Imagination.* - Swarm Browser' > /dev/null 2>&1; then open=1; break; fi
+    sleep 0.5
+  done
+  [ "$(server)" = "$before" ] && [ -n "$open" ] || fail "$1: Sleep closed something"
+  echo "$1: Sleep left everything open"
+
+  # Restart closes SwarmOS and opens it anew, with a new screen.
+  pick $restart
+  for _ in $(seq 60); do [ -n "$(server)" ] && [ "$(server)" != "$before" ] && break; sleep 0.5; done
+  [ -n "$(server)" ] && [ "$(server)" != "$before" ] || fail "$1: Restart did not open SwarmOS anew"
+  page_opens "$1-restarted"
+  [ "$(inside xdotool search --class tint2 | wc -l)" -le 2 ] || fail "$1: there is more than one bar after Restart"
+}
+
 leaves_nothing() {
-  inside openbox --exit
+  pick $close
   for _ in $(seq 60); do
     pgrep -f '/usr/bin/swarmos|usr/lib/swarmos|usr/share/swarmos|Swarm Browser|Xephyr|Xwayland' > /dev/null || { echo "$1: left, and nothing still runs"; return; }
     sleep 1
@@ -49,6 +119,9 @@ Xvfb :95 -screen 0 1280x800x24 &
 export DISPLAY=:95
 for _ in $(seq 50); do xset q > /dev/null 2>&1 && break; sleep 0.2; done
 openbox &
+# A bar of the desktop underneath, which SwarmOS has to leave alone.
+tint2 > /dev/null 2>&1 &
+own_bar=$!
 swarmos &
 # The first start offers to install Swarm Browser.
 xdotool search --sync --onlyvisible --name '^SwarmOS$' > /dev/null
@@ -59,7 +132,10 @@ for _ in $(seq 60); do
   sleep 1
 done
 page_opens x11
+menu_works x11
 leaves_nothing x11
+kill -0 $own_bar 2> /dev/null || fail "x11: SwarmOS ended the bar of the desktop underneath"
+kill $own_bar
 
 echo "== over a Wayland desktop"
 unset DISPLAY
@@ -67,4 +143,5 @@ weston --backend=headless --width=1600 --height=900 --renderer=pixman --socket=s
 for _ in $(seq 50); do [ -S "$XDG_RUNTIME_DIR/swarmos-test" ] && break; sleep 0.2; done
 WAYLAND_DISPLAY=swarmos-test swarmos &
 page_opens wayland
+menu_works wayland
 leaves_nothing wayland

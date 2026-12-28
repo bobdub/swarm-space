@@ -155,7 +155,7 @@ const OS_APPS: Software[] = [
     steps: [
       ...installDeb,
       <>Open <strong>SwarmOS</strong> from your apps. The first start installs Swarm Browser if you don't have it.</>,
-      <><strong>Leave SwarmOS</strong>, in its settings, brings you back to your own desktop.</>,
+      <>The <strong>Menu</strong> button, then <strong>Close SwarmOS</strong>, brings you back to your own desktop.</>,
     ],
     note: "For 64-bit Intel and AMD.",
     checksums: { label: "SHA256SUMS.txt", href: `${OS}/SHA256SUMS.txt` },

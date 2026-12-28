@@ -1,10 +1,20 @@
 #!/bin/sh
 # What openbox opens on the desktop.
 xsetroot -solid '#14161c'
-# The bar can fall over when icons join it while it starts.
-(until tint2 -c /usr/share/swarmos/tint2rc; do sleep 1; xset q > /dev/null 2>&1 || exit; done) &
+# The bar can fall over when icons join it while it starts, and is then started again. After Restart at the login the bar
+# of before is still there, or comes back, so each start has a number, and a bar goes on only for its own. Only the
+# bar of SwarmOS is ended: the desktop underneath may have a tint2 too.
+[ ! -e "$SWARMOS_STATE/bar" ] || kill "$(cat "$SWARMOS_STATE/bar")" 2> /dev/null
+(while :; do
+  tint2 -c /usr/share/swarmos/tint2rc &
+  echo $! > "$SWARMOS_STATE/bar"
+  wait $! && exit
+  sleep 1
+  [ "$(cat "$SWARMOS_STATE/start" 2> /dev/null)" = "$SWARMOS_START" ] && xset q > /dev/null 2>&1 || exit
+done) &
 # Over another desktop these run already.
-if [ -n "$SWARMOS_LOGIN" ]; then
+# After Restart there they still do.
+if [ -n "$SWARMOS_LOGIN" ] && [ "$SWARMOS_START" = 1 ]; then
   for helper in lxpolkit dunst; do ! command -v $helper > /dev/null || $helper & done
   sleep 3
   for icon in nm-applet pasystray; do ! command -v $icon > /dev/null || $icon & done

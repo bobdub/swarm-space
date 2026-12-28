@@ -13,19 +13,19 @@ root=$work/root
 
 cp -r "$here/files" "$root"
 mkdir -p "$root/usr/share/swarmos"
-install "$shared"/usr/lib/swarmos/{menu,verify-browser} "$root/usr/lib/swarmos/"
-install -m 644 "$shared/usr/share/swarmos/openbox.sed" "$shared/etc/xdg/openbox/menu.xml" \
+install "$shared"/usr/lib/swarmos/{menu,start-menu,start-menu-list,verify-browser} "$root/usr/lib/swarmos/"
+install -m 644 "$shared/usr/share/swarmos/openbox.sed" "$shared/usr/share/swarmos/jgmenurc" "$shared/etc/xdg/openbox/menu.xml" \
   "$shared/usr/share/applications/swarmos-menu.desktop" "$root/usr/share/swarmos/"
-# The bar without the menu button of the image: what that opens is the business of the system underneath. Leaving is in the settings.
-sed -e 's#/usr/share/applications/swarmos-menu#/usr/share/swarmos/swarmos-menu#' -e 's/^panel_items = P/panel_items = /' -e '/^button/d' \
+install -D -m 644 "$shared/usr/share/icons/hicolor/scalable/apps/swarmos-menu.svg" "$root/usr/share/icons/hicolor/scalable/apps/swarmos-menu.svg"
+# The bar of the image. The settings are not among the programs of the system underneath, so they lie elsewhere here.
+sed -e 's#/usr/share/applications/swarmos-menu#/usr/share/swarmos/swarmos-menu#' \
   -e 's/^launcher_icon_theme = .*/launcher_icon_theme = Adwaita/' "$shared/etc/xdg/tint2/tint2rc" > "$root/usr/share/swarmos/tint2rc"
-grep -q '^panel_items = LTSBC$' "$root/usr/share/swarmos/tint2rc"
-sed -i 's/^Name=.*/Name=Settings and leaving/' "$root/usr/share/swarmos/swarmos-menu.desktop"
 bash "$here/../signing-key.sh" > "$root/usr/share/swarmos/signing-key.pem"
 install -D -m 644 "$here/../../desktop/build/icon.png" "$root/usr/share/icons/hicolor/512x512/apps/swarmos.png"
 
 mkdir "$root/DEBIAN"
-# Suggested only, because they bring half of another desktop along: the menu shows what is there.
+# The tools of the menu are recommended, and so come along unless somebody says no: they are small. What would bring half of
+# another desktop along is only suggested. The menu shows what is there.
 cat > "$root/DEBIAN/control" <<EOF
 Package: swarmos
 Version: $(date -u +%Y.%m.%d.%H%M)
@@ -35,8 +35,8 @@ Homepage: https://swarm-space.lovable.app
 Section: net
 Priority: optional
 Installed-Size: $(du -sk "$root/usr" | cut -f1)
-Depends: openbox, tint2, yad, xauth, x11-xserver-utils, xwayland, xserver-xephyr, xdg-utils, procps, util-linux, curl, jq, openssl, pkexec | policykit-1
-Recommends: pcmanfm, lxpolkit | polkit-1-auth-agent
+Depends: openbox, tint2, jgmenu, yad, wmctrl, xdotool, xauth, x11-xserver-utils, xwayland, xserver-xephyr, xdg-utils, procps, util-linux, curl, jq, openssl, pkexec | policykit-1
+Recommends: pcmanfm, galculator, lxterminal, mousepad, breeze-icon-theme, lxpolkit | polkit-1-auth-agent
 Suggests: network-manager-gnome, pavucontrol, pasystray, arandr, dunst
 Description: The SwarmOS desktop on top of the system you have
  Opens SwarmOS over the desktop that is running, or instead of it when it is

@@ -1,0 +1,13 @@
+#!/bin/sh
+# Prints the window that SwarmOS has on the X11 desktop underneath, which is the screen in DISPLAY, or nothing.
+# Asked more than once: looking through the windows fails when one of them closes just then.
+for _ in 1 2 3 4 5 6; do
+  for window in $(xdotool search --class '^Xephyr$' 2> /dev/null); do
+    if [ "$(xdotool getwindowname "$window" 2> /dev/null)" = SwarmOS ]; then
+      echo "$window"
+      exit
+    fi
+  done
+  sleep 0.3
+done
+exit 1

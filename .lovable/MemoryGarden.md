@@ -3025,3 +3025,8 @@ After tending: a rod made for sharks is left alone by most fish, calls sharks fr
 Before tending: a machine that wanted to help could be let in to one page, for an hour, and then stood outside again. It had no name in the village and nobody who answered for it. Written before the work.
 
 After tending: the machine keeps one name and one door for as long as its caretaker wants it there. Its seal stays in the caretaker's house, so it can speak in the square but never carry the seal away, and whatever it says wears the caretaker's name beside its own. Boundary, stated plainly: when the caretaker's house is dark, the machine is out of the village too. No other house will let it in.
+
+## December 28, 2026 — The front door of the guest house
+Before tending: the house that stands in somebody else's garden had its front door taken off, so guests found the rooms only through a side window marked "Settings and leaving". This reflection was written during the work, not before it.
+
+After tending: the door is back, with the same rooms behind it as at home, minus those that belong to the host. Its three last lines close the house, open it anew, or let it rest while the host's garden shows, and none of them touches the host's own lights. Boundary, stated plainly: resting was walked through on the older kind of desktop and on a bare Wayland one; on GNOME and KDE it asks the host politely, and that asking was not tried on a real one.
