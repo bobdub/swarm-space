@@ -116,6 +116,15 @@ function tierUnlockShare(tier: number): number {
   return step?.unlockShare ?? 0;
 }
 
+/** What one sell-back may take from the Buyback Reserve: its tier's share, never below the hard floor. */
+export function spendableReserve(vault: Pick<CreatorVault, "buybackReserve" | "totalDeposited">): number {
+  const tier = computeTier(vault as CreatorVault);
+  if (tier <= 0) return 0;
+  const unlocked = vault.buybackReserve * tierUnlockShare(tier);
+  const hardFloor = vault.totalDeposited * CREATOR_VAULT_HARD_FLOOR;
+  return Math.max(0, Math.min(unlocked, vault.buybackReserve - hardFloor));
+}
+
 /** Preview sell-back proceeds for `tokens`. */
 export function quoteSell(vault: CreatorVault | null, tokens: number) {
   if (!vault || tokens <= 0) {
@@ -126,13 +135,7 @@ export function quoteSell(vault: CreatorVault | null, tokens: number) {
   const bondingProceeds = bondingPerToken * tokens;
 
   // Ladder portion (Buyback Reserve, tier-gated, never breaching the hard floor)
-  let fromReserve = 0;
-  if (tier > 0) {
-    const unlocked = vault.buybackReserve * tierUnlockShare(tier);
-    const hardFloor = vault.totalDeposited * CREATOR_VAULT_HARD_FLOOR;
-    const spendable = Math.max(0, Math.min(unlocked, vault.buybackReserve - hardFloor));
-    fromReserve = round6(Math.min(bondingProceeds, spendable));
-  }
+  const fromReserve = round6(Math.min(bondingProceeds, spendableReserve(vault)));
 
   // Stability Floor fallback — this is what "Redeem at Floor" used to do.
   // It guarantees holders always have an exit, even at Tier 0.

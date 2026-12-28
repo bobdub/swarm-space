@@ -102,6 +102,29 @@ describe("a creator vault worked out from the ledger", () => {
     expect(vault).toMatchObject({ creatorEarnings: 5, buybackReserve: 0, closed: true, currentTier: 0 });
   });
 
+  it("takes a sell-back off the layer its payout names, whatever the seller wrote beside it", () => {
+    const base = [...opening(), ...buy(BUYER, 100, 10)];
+    const honest = sell(base, BUYER, 4);
+    expect(honest[0].meta?.layer).toBe("reserve");
+    const lying = [honest[0], { ...honest[1], meta: { ...honest[1].meta, fromReserve: 0, fromFloor: honest[1].amount } }];
+    const a = vaultFromLedger([...base, ...honest], TOKEN);
+    const b = vaultFromLedger([...base, ...lying], TOKEN);
+    expect(b.vault).toEqual(a.vault);
+    expect(b.vault.stabilityFloor).toBe(vaultFromLedger(base, TOKEN).vault.stabilityFloor);
+    expect(b.explained).toBe(true);
+  });
+
+  it("splits a mixed sell-back as the trade does: all the reserve it may take, then the floor", () => {
+    const base = [...opening(), ...buy(BUYER, 100, 3900)];
+    const before = vaultFromLedger(base, TOKEN).vault;
+    const out = sell(base, BUYER, 1500);
+    expect(out[0].meta?.layer).toBe("mixed");
+    const after = vaultFromLedger([...base, out[0]], TOKEN);
+    expect(after.explained).toBe(true);
+    expect(before.buybackReserve - after.vault.buybackReserve).toBeCloseTo(Number(out[1].meta?.fromReserve), 5);
+    expect(before.stabilityFloor - after.vault.stabilityFloor).toBeCloseTo(Number(out[1].meta?.fromFloor), 5);
+  });
+
   it("ignores what a deposit says of its own split", () => {
     const ledger = opening();
     ledger[0].meta = { ...ledger[0].meta, split: { buyback: 100, stability: 0, creator: 0, community: 0 } };

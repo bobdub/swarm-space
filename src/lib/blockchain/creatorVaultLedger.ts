@@ -22,7 +22,7 @@ import {
   CREATOR_VAULT_PREFIX,
   creatorMarketOf,
 } from "./creatorMarketLedger";
-import { computeTier, quoteSell } from "./creatorVault";
+import { computeTier, spendableReserve } from "./creatorVault";
 import { isCreatorMarketBusy, withCreatorMarketOperation } from "./creatorMarketOperation";
 import { splitTopUp } from "./creatorVaultLiquidity";
 import { creatorTipTokenId } from "./wallets/creatorTokenTips";
@@ -67,18 +67,6 @@ export function vaultFromLedger(ledger: readonly SwarmTransaction[], tokenId: st
   let explained = market.creator !== null;
   let openingPaid = 0;
 
-  // How each sell-back was split between the reserve and the floor, as its seller wrote it.
-  const sells = ledger.filter((tx) => tx.type === "creator_token_sell" && tx.meta?.tokenId === tokenId);
-  const usedSells = new Set<SwarmTransaction>();
-  const splitOfSell = (to: string, amount: number): { fromReserve: number; fromFloor: number } | null => {
-    const sell = sells.find((s) => !usedSells.has(s) && s.to === to && Math.abs(positive(s.amount) - amount) <= EPS);
-    if (!sell) return null;
-    usedSells.add(sell);
-    const fromReserve = positive(sell.meta?.fromReserve);
-    const fromFloor = positive(sell.meta?.fromFloor);
-    return Math.abs(fromReserve + fromFloor - amount) <= EPS ? { fromReserve, fromFloor } : null;
-  };
-
   for (const tx of ledger) {
     const amount = positive(tx.amount);
     const m = tx.meta ?? {};
@@ -104,15 +92,12 @@ export function vaultFromLedger(ledger: readonly SwarmTransaction[], tokenId: st
         vault.closed = true;
         vault.closedAt = tx.timestamp;
       } else if (positive(m.tokens) && (layer === "reserve" || layer === "floor" || layer === "mixed")) {
-        let split = splitOfSell(tx.to, amount);
-        if (!split) {
-          if (layer === "reserve") split = { fromReserve: amount, fromFloor: 0 };
-          else if (layer === "floor") split = { fromReserve: 0, fromFloor: amount };
-          else {
-            const fromReserve = Math.min(amount, quoteSell({ ...asRecord(vault, tokenId), circulatingSupply: Math.max(positive(m.tokens), market.circulating) }, positive(m.tokens)).fromReserve);
-            split = { fromReserve, fromFloor: round6(amount - fromReserve) };
-          }
-        }
+        // The layer comes from the payout itself, never from what the seller wrote beside it.
+        // A sell-back takes all the reserve it may before it touches the floor.
+        const fromReserve = layer === "reserve" ? amount
+          : layer === "floor" ? 0
+          : round6(Math.min(amount, spendableReserve(vault)));
+        const split = { fromReserve, fromFloor: round6(amount - fromReserve) };
         vault.buybackReserve = round6(vault.buybackReserve - split.fromReserve);
         vault.stabilityFloor = round6(vault.stabilityFloor - split.fromFloor);
         vault.lifetimeBuybacks = round6(vault.lifetimeBuybacks + amount);
