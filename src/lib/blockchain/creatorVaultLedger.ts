@@ -1,0 +1,238 @@
+/**
+ * A creator vault's layers as the ledger alone shows them.
+ *
+ * A vault record is kept on each device and was only ever changed by that
+ * device's own trades, so two devices trading in one market drifted apart for
+ * good: the owner never heard of a visitor's purchase, and the visitor's
+ * record claimed layers the vault no longer held, which closed its sell-back.
+ * Every trade is already a transfer in or out of the vault's address, so the
+ * record can be worked out from those, the same on every device.
+ *
+ * The rules are the ones the trades themselves use (40/40/15/5 in, ladder then
+ * floor out); nothing here prices, pays or moves anything. A vault whose
+ * history the ledger can't fully account for (opened before coin custody, or
+ * holding an entry this code doesn't know) is reported as not `explained` and
+ * its record is left as the device has it.
+ */
+import { get, put } from "../store";
+import { networkIso } from "@/lib/time/networkStamp";
+import {
+  CREATOR_CURRENCY_PREFIX,
+  CREATOR_EARNINGS_LAYER,
+  CREATOR_VAULT_PREFIX,
+  creatorMarketOf,
+} from "./creatorMarketLedger";
+import { computeTier, spendableReserve } from "./creatorVault";
+import { isCreatorMarketBusy, withCreatorMarketOperation } from "./creatorMarketOperation";
+import { splitTopUp } from "./creatorVaultLiquidity";
+import { creatorTipTokenId } from "./wallets/creatorTokenTips";
+import {
+  CREATOR_TOKEN_INITIAL_CREATOR_SEED,
+  CREATOR_TOKEN_SWARM_DEPLOY_COST,
+  type CreatorVault,
+  type SwarmTransaction,
+} from "./types";
+
+const VAULT_STORE = "creatorVaults";
+const EPS = 1e-6;
+const round6 = (n: number) => Math.round(n * 1_000_000) / 1_000_000;
+const positive = (value: unknown): number => {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+
+/** The fields of a vault record that the ledger decides. */
+export type LedgerVault = Pick<
+  CreatorVault,
+  | "buybackReserve" | "stabilityFloor" | "creatorEarnings" | "communityContributed"
+  | "communityForwarded" | "totalDeposited" | "lifetimeBuybacks" | "circulatingSupply"
+  | "currentTier" | "closed" | "closedAt"
+>;
+
+export interface LedgerVaultView {
+  /** Who opened the market, or null when the ledger holds no opening. */
+  creator: string | null;
+  vault: LedgerVault;
+  /** False when the ledger can't account for the whole vault: keep the device's record. */
+  explained: boolean;
+}
+
+/** Work a vault's layers out from the ledger. Pure: every device gets the same answer. */
+export function vaultFromLedger(ledger: readonly SwarmTransaction[], tokenId: string): LedgerVaultView {
+  const address = `${CREATOR_VAULT_PREFIX}${tokenId}`;
+  const market = creatorMarketOf(ledger, tokenId);
+  const vault: LedgerVault = {
+    buybackReserve: 0, stabilityFloor: 0, creatorEarnings: 0, communityContributed: 0,
+    communityForwarded: 0, totalDeposited: 0, lifetimeBuybacks: 0, circulatingSupply: 0, currentTier: 0,
+  };
+  let explained = market.creator !== null;
+  let openingPaid = 0;
+  let opened = false;
+  /** Tokens out as every entry states them, to hold against what the ledger can prove. */
+  let stated = 0;
+
+  for (const tx of ledger) {
+    const amount = positive(tx.amount);
+    const m = tx.meta ?? {};
+    if ((tx.type === "token_transfer" || tx.type === "credit_lock") && tx.to === address) {
+      if (!amount) continue;
+      // Every deposit is split the same way, whatever the entry says of itself.
+      const split = splitTopUp(amount);
+      vault.buybackReserve = round6(vault.buybackReserve + split.buyback);
+      vault.stabilityFloor = round6(vault.stabilityFloor + split.stability);
+      vault.creatorEarnings = round6(vault.creatorEarnings + split.creator);
+      vault.communityContributed = round6(vault.communityContributed + split.community);
+      vault.totalDeposited = round6(vault.totalDeposited + amount);
+      // Only what was in the vault when the market opened can have been its opening price.
+      if (!opened && (tx.type === "credit_lock" || tx.from === market.creator)) openingPaid += amount;
+    } else if (tx.type === "token_transfer" && tx.from === address) {
+      if (!amount) continue;
+      const layer = m.layer;
+      if (layer === CREATOR_EARNINGS_LAYER) {
+        vault.creatorEarnings = round6(vault.creatorEarnings - amount);
+      } else if (layer === "community") {
+        vault.communityForwarded = round6((vault.communityForwarded ?? 0) + amount);
+      } else if (layer === "market-close-dissolve") {
+        vault.buybackReserve = round6(vault.buybackReserve - amount);
+        vault.closed = true;
+        vault.closedAt = tx.timestamp;
+      } else if (positive(m.tokens) && (layer === "reserve" || layer === "floor" || layer === "mixed")) {
+        // The layer comes from the payout itself, never from what the seller wrote beside it.
+        // A sell-back takes all the reserve it may before it touches the floor.
+        const fromReserve = layer === "reserve" ? amount
+          : layer === "floor" ? 0
+          : round6(Math.min(amount, spendableReserve(vault)));
+        const split = { fromReserve, fromFloor: round6(amount - fromReserve) };
+        vault.buybackReserve = round6(vault.buybackReserve - split.fromReserve);
+        vault.stabilityFloor = round6(vault.stabilityFloor - split.fromFloor);
+        vault.lifetimeBuybacks = round6(vault.lifetimeBuybacks + amount);
+        stated -= positive(m.tokens);
+      } else {
+        explained = false;
+      }
+    } else if (tx.type === "profile_token_deploy" && tx.tokenId === tokenId && !opened) {
+      opened = true;
+      stated += Math.min(amount, CREATOR_TOKEN_INITIAL_CREATOR_SEED);
+    } else if (tx.type === "creator_token_buy" && m.tokenId === tokenId && m.liquidityTopUp !== true) {
+      stated += positive(m.tokens);
+    } else if (tx.type === "creator_token_earnings_withdraw" && m.tokenId === tokenId && m.closed === true && tx.from === market.creator) {
+      vault.closed = true;
+      vault.closedAt = vault.closedAt ?? tx.timestamp;
+    }
+  }
+
+  // A market opened before coin custody never put its opening price in the vault,
+  // so the ledger counts none of its opening tokens. Its record stays the device's.
+  if (openingPaid + EPS < CREATOR_TOKEN_SWARM_DEPLOY_COST) explained = false;
+  // A purchase or opening the ledger holds no payment for was settled on some device alone.
+  if (Math.abs(stated - market.circulating) > 1e-4) explained = false;
+  const layers = [vault.buybackReserve, vault.stabilityFloor, vault.creatorEarnings, vault.communityContributed];
+  if (layers.some((n) => !Number.isFinite(n) || n < -EPS) || (vault.communityForwarded ?? 0) > vault.communityContributed + EPS) explained = false;
+  vault.buybackReserve = Math.max(0, vault.buybackReserve);
+  vault.stabilityFloor = Math.max(0, vault.stabilityFloor);
+  vault.creatorEarnings = Math.max(0, vault.creatorEarnings);
+  vault.circulatingSupply = round6(Math.max(0, market.circulating));
+  vault.currentTier = vault.closed ? 0 : computeTier(asRecord(vault, tokenId));
+  if (!vault.communityForwarded) delete vault.communityForwarded;
+  return { creator: market.creator, vault, explained };
+}
+
+function asRecord(vault: LedgerVault, tokenId: string): CreatorVault {
+  return { tokenId, creatorUserId: "", updatedAt: "", ...vault };
+}
+
+const FIELDS = [
+  "buybackReserve", "stabilityFloor", "creatorEarnings", "communityContributed", "communityForwarded",
+  "totalDeposited", "lifetimeBuybacks", "circulatingSupply", "currentTier",
+] as const;
+
+/** Whether a stored record already says what the ledger says. */
+export function sameAsLedger(stored: CreatorVault, ledger: LedgerVault): boolean {
+  return FIELDS.every((f) => Math.abs((stored[f] ?? 0) - (ledger[f] ?? 0)) <= EPS)
+    && !!stored.closed === !!ledger.closed;
+}
+
+/** Whether an entry can change what `vaultFromLedger` says of this market. */
+function concerns(tx: SwarmTransaction, tokenId: string, address: string): boolean {
+  if (tx.to === address || tx.from === address || tx.tokenId === tokenId) return true;
+  const m = tx.meta;
+  if (!m) return false;
+  if (m.tokenId === tokenId || m.currency === `${CREATOR_CURRENCY_PREFIX}${tokenId}`) return true;
+  return tx.type === "wallet_tip" && creatorTipTokenId(tx) === tokenId;
+}
+
+/**
+ * A market's own entries in mined blocks, kept between reads so that a long
+ * chain is walked once: later reads take up only the blocks added since. A
+ * chain that was replaced below the last block read is walked again.
+ */
+const minedEntries = new Map<string, { blocks: number; tip: string; entries: SwarmTransaction[] }>();
+const MAX_MARKETS_REMEMBERED = 32;
+
+/** For tests: forget what was read. */
+export function forgetLedgerReads(): void {
+  minedEntries.clear();
+}
+
+async function readLedger(tokenId: string): Promise<SwarmTransaction[] | null> {
+  try {
+    const { getSwarmChain } = await import("./chain");
+    const chain = getSwarmChain();
+    await chain.whenReady();
+    const address = `${CREATOR_VAULT_PREFIX}${tokenId}`;
+    const blocks = chain.getChain();
+    const kept = minedEntries.get(tokenId);
+    const follows = !!kept && kept.blocks > 0 && kept.blocks <= blocks.length && blocks[kept.blocks - 1]?.hash === kept.tip;
+    const entries = follows && kept ? kept.entries : [];
+    for (let i = follows && kept ? kept.blocks : 0; i < blocks.length; i++) {
+      for (const tx of blocks[i].transactions ?? []) if (concerns(tx, tokenId, address)) entries.push(tx);
+    }
+    minedEntries.delete(tokenId);
+    if (blocks.length) minedEntries.set(tokenId, { blocks: blocks.length, tip: blocks[blocks.length - 1].hash, entries });
+    if (minedEntries.size > MAX_MARKETS_REMEMBERED) minedEntries.delete(minedEntries.keys().next().value as string);
+    return [...entries, ...chain.getPendingTransactions().filter((tx) => concerns(tx, tokenId, address))];
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Bring this device's record of a vault in line with the ledger. Only an
+ * existing record is changed, and only when the ledger accounts for all of it.
+ * Call inside the market's operation guard. Returns the record as it now stands.
+ */
+export async function reconcileCreatorVaultUnlocked(tokenId: string): Promise<CreatorVault | null> {
+  const stored = (await get<CreatorVault>(VAULT_STORE, tokenId)) ?? null;
+  if (!stored) return null;
+  const ledger = await readLedger(tokenId);
+  if (!ledger) return stored;
+  let view: LedgerVaultView;
+  try {
+    view = vaultFromLedger(ledger, tokenId);
+  } catch {
+    return stored;
+  }
+  if (!view.explained || view.creator !== stored.creatorUserId || sameAsLedger(stored, view.vault)) return stored;
+  const next: CreatorVault = { ...stored, ...view.vault, updatedAt: networkIso() };
+  if (!view.vault.communityForwarded) delete next.communityForwarded;
+  if (!view.vault.closed) { delete next.closed; delete next.closedAt; }
+  await put(VAULT_STORE, next);
+  return next;
+}
+
+/**
+ * The same, for a screen that shows a market. Skipped while a trade is running
+ * here, whose own entries are still being written. Announces a change.
+ */
+export async function reconcileCreatorVault(tokenId: string): Promise<void> {
+  if (isCreatorMarketBusy(tokenId)) return;
+  try {
+    const before = await get<CreatorVault>(VAULT_STORE, tokenId);
+    const after = await withCreatorMarketOperation(tokenId, () => reconcileCreatorVaultUnlocked(tokenId));
+    if (before && after && after !== before && after.updatedAt !== before.updatedAt && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("creator-vault-update", { detail: { tokenId, source: "ledger" } }));
+    }
+  } catch {
+    // A trade started meanwhile; it reconciles before it prices.
+  }
+}
