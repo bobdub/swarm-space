@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Dices, Loader2, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Video, VideoOff, Wifi, WifiOff, X } from 'lucide-react';
+import { Dices, Loader2, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, Video, VideoOff, Wifi, WifiOff } from 'lucide-react';
 import { CallControl } from '@/components/av/CallControl';
 import { CallDock } from '@/components/av/CallDock';
 import { CopyLinkButton } from '@/components/av/CopyLinkButton';
-import { TileVideo } from '@/components/av/TileVideo';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { useP2PContext } from '@/contexts/P2PContext';
 import { useAdventureVault } from '@/hooks/useAdventureVault';
 import { useBag } from '@/hooks/useBag';
+import { useGameStream } from '@/hooks/useGameStream';
 import { useMeetingCall } from '@/hooks/useMeetingCall';
 import { useRoleplayTable } from '@/hooks/useRoleplayTable';
 import type { UserMeta } from '@/lib/auth';
@@ -23,17 +23,17 @@ import { DIRECTIONS, stepPlace } from '@/lib/roleplay/squares';
 import { cn } from '@/lib/utils';
 import { DicePanel } from './DicePanel';
 import { DragonMasterBar } from './DragonMasterBar';
-import { findText } from './entryText';
+import { GameStreamControl } from './GameStreamControl';
 import { HologramBoard, type BoardPiece } from './HologramBoard';
 import { ItemsPanel } from './ItemsPanel';
 import { PlayerRail, type RailPlayer } from './PlayerRail';
 import { RoomLog } from './RoomLog';
+import { SharedScreen } from './SharedScreen';
+import { StoryCaption } from './StoryCaption';
 import { VaultPanel, VaultReserves } from './VaultPanel';
 import { publicOrigin } from '@/lib/routing/publicOrigin';
 
 const PHASE_TEXT: Record<Phase, string> = { waiting: 'Not started', live: 'Game on', ended: 'Game over' };
-/** How long a new line of story stays over the board. */
-const CAPTION_MS = 20_000;
 /** Time for the room to say who is Dragon-Master before a new one sits down. */
 const SEAT_WAIT_MS = 6_000;
 /** Two who sat down at once hear of each other within this; the later one makes another character. */
@@ -61,7 +61,7 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, away, 
   }, [isEnabled, isConnecting, enable]);
 
   const call = useMeetingCall(ROLEPLAY_ROOM_ID, user, false, startWithMic);
-  const { people } = call;
+  const { people, userIdOf } = call;
   const others = useMemo(() => people.filter((p) => !p.isSelf).map((p) => p.id), [people]);
   const adventure = useAdventureVault(user);
   const { table, view } = useRoleplayTable(selfPeerId, user.id, character, others, useMemo(() => {
@@ -211,12 +211,17 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, away, 
   const shownTab = tabs.includes(tab) ? tab : 'log';
   const ownLog = useMemo(() => log.filter((e) => e.from === selfPeerId), [log, selfPeerId]);
 
+  // A stream belongs to whoever started it: it outlives the seat, but not the game or their place at the table.
+  const accounts = useMemo(() => new Set([user.id, ...others.flatMap((id) => userIdOf(id) ?? [])]), [others, user.id, userIdOf]);
+  const stream = useGameStream(user, phase, accounts);
+  const canStream = isDm && canPost && phase === 'live';
+
   if (away) {
     // Rolls and dangers that wait for this Dragon Master hold up everyone else.
     const waiting = isDm ? asks.length + dangers.length : 0;
     return (
       <CallDock kind="game" icon={Dices} title="Roleplay" path={ROLEPLAY_PATH} call={call} onLeave={leave}
-        note={waiting > 0 ? `${waiting} waiting for you` : undefined} />
+        note={waiting > 0 ? `${waiting} waiting for you` : stream.mine ? 'Live' : undefined} />
     );
   }
 
@@ -225,6 +230,7 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, away, 
       <header className="flex shrink-0 items-center gap-3 px-3 py-2">
         <h1 className="sr-only text-base sm:not-sr-only sm:truncate font-semibold">Roleplay</h1>
         <span role="status" className={cn('shrink-0 text-sm', phase === 'live' ? 'text-gold' : 'text-foreground/60')}>{PHASE_TEXT[phase]}</span>
+        <GameStreamControl stream={stream} canStart={canStream} />
         <div className="ml-auto flex min-w-0 items-center gap-3">
           <Connection
             others={others.length}
@@ -232,7 +238,7 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, away, 
             connecting={isConnecting || stats.status === 'connecting' || stats.status === 'waiting'}
             onReconnect={() => void enable().catch(() => undefined)}
           />
-          <CopyLinkButton url={roleplayUrl(publicOrigin(), selfPeerId)} />
+          <CopyLinkButton url={roleplayUrl(publicOrigin(), selfPeerId)} compact={canStream || !!stream.mine || !!stream.atTable} />
         </div>
       </header>
 
@@ -249,19 +255,11 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, away, 
             <div className="min-h-0 flex-1"><HologramBoard pieces={pieces} canMove={isDm} onMove={move} focus={focus} /></div>
             <StoryCaption log={log} selfId={selfPeerId} />
             {watched && (
-              <div className="absolute inset-0 z-20 flex flex-col bg-black">
-                <div className="flex items-center justify-between px-3 py-1 text-sm">
-                  {watched.person.isSelf ? 'Your screen' : `${watched.character?.name ?? watched.person.name}'s screen`}
-                  <Button size="icon" variant="ghost" aria-label="Back to the board" onClick={() => setWatchedId(null)}><X className="h-5 w-5" /></Button>
-                </div>
-                <TileVideo
-                  stream={watched.person.screen!}
-                  muted
-                  screenOf={watched.person.isSelf ? undefined : watched.person.id}
-                  screenView="full"
-                  className="min-h-0 w-full flex-1 object-contain"
-                />
-              </div>
+              <SharedScreen
+                person={watched.person}
+                name={watched.character?.name ?? watched.person.name}
+                onClose={() => setWatchedId(null)}
+              />
             )}
           </div>
           <DragonMasterBar
@@ -358,30 +356,6 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, away, 
           <PhoneOff className="h-5 w-5" /> Leave
         </Button>
       </footer>
-    </div>
-  );
-}
-
-/** The newest line of the story or find on a square, over the board for a while so nobody has to watch the log. */
-function StoryCaption({ log, selfId }: { log: ReturnType<typeof useRoleplayTable>['view']['log']; selfId: string }) {
-  const last = useMemo(() => [...log].reverse().find((e) => e.kind === 'story' || e.kind === 'scene' || e.kind === 'square'), [log]);
-  const [goneId, setGoneId] = useState(last?.id);
-  useEffect(() => {
-    if (!last || last.id === goneId) return;
-    const timer = window.setTimeout(() => setGoneId(last.id), CAPTION_MS);
-    return () => window.clearTimeout(timer);
-  }, [last, goneId]);
-  const shown = !last || last.id === goneId ? null
-    : last.kind === 'square' ? findText(last, selfId)
-      : last.kind === 'story' || last.kind === 'scene' ? last.text : null;
-  return (
-    <div aria-live="polite" className="pointer-events-none absolute inset-x-2 bottom-2 z-10 flex justify-center">
-      {shown && (
-        // The padding stays outside the clamp, or the line after the last one shows through it.
-        <div className="min-w-0 max-w-xl rounded-xl bg-background/85 px-3 py-1.5">
-          <p className="line-clamp-2 whitespace-pre-wrap text-center text-sm [overflow-wrap:anywhere] md:line-clamp-4 md:text-base md:short:line-clamp-2 md:short:text-sm">{shown}</p>
-        </div>
-      )}
     </div>
   );
 }

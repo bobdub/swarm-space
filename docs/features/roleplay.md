@@ -8,6 +8,7 @@ A tabletop game page at `/roleplay`: make a character, then play on a shared 3D 
 - **Entering** joins the one shared room and its call. The microphone comes on unless the switch on the setup screen is off. Leaving puts your microphone back as it was in the Brain: open if it was open, muted if you had muted it.
 - **Other pages:** the game and its call go on wherever you go in the app, and in every tab of Swarm Browser. A small bar at the top right has the way back, your mic, camera and screen share, and Leave, and tells a DM how many players wait for them. Leave, the Brain, a meeting, a live room or a reload ends it.
 - **Dragon-Master (DM):** anyone may take the seat while it is empty. The DM starts and ends the game, posts the story, drags pieces (or taps a piece, then a spot), and can hand the seat to another player from that player's card.
+- **Streaming:** while a game is on, a DM with an account can press **Go live** in the top bar. The game becomes a public live post: viewers turn and watch the board, read the story and rolls, and see and hear the players, without a seat at the table (`live-streams.md`). Everyone playing sees **Live**. The streamer's Live button shows the viewer count, the chat with viewers and Stop. The stream also ends when the game ends or the streamer leaves; handing on the seat does not end it.
 - **Die:** one d20. A player taps an arrow (up, down, left, right) and the die rolls; every roll goes to the room log. While a game is on and someone is DM: **11–20** steps one square that way, **10** waits for the DM to choose **Move** or **Stay**, **1–9** stays. Left and right go round the globe; the up arrow rests on the top row, and the down arrow on the bottom one.
 - **Squares:** while a game is on, a piece that arrives on another square, by its own roll or by the DM's hand, rolls for what is there. The first roll picks one of six, each as likely: Danger, Gold, DragonShards, Blueberry Tobacco, Skeleton Key or an empty square. The second gives the amount: danger 1–100, Gold 1–50, DragonShards 1–25, Blueberry Tobacco 1–10, Skeleton Key 1–5. A drag rolls only where it ends.
 - **Vault:** a DM with an account can add rewards from their wallet, on the character screen or in the game's Vault tab: SWARM, Credits, MintMe, deposited ETH, imported tokens and creator tokens, up to six kinds. Everyone sees what is left and how often it turns up. A win is paid at once. Ending the game, or handing the seat on, brings the rest back, and the log sums up who won what.
@@ -31,6 +32,7 @@ A tabletop game page at `/roleplay`: make a character, then play on a shared 3D 
 | Who sits as DM, seen from the character screen | `src/hooks/useDmSeat.ts` |
 | Table joined to the room | `src/hooks/useRoleplayTable.ts` |
 | The running game, on every page | `src/lib/meeting/meetingCall.ts`, `src/components/meeting/MeetingCallHost.tsx` |
+| Streaming it | `src/lib/streaming/gameStream.ts`, `src/hooks/useGameStream.ts`, `GameStreamControl.tsx`; for viewers `useWatchedTable.ts`, `src/components/streaming/GameStage.tsx` |
 | Screens | `src/components/roleplay/` |
 
 The call is the meeting call (`useMeetingCall`) in the room `roleplay-shared`. Game messages travel as `room-game` on the signaling bridge, which carries them and does not read them.
@@ -74,4 +76,5 @@ Files: `vaultPool.ts` (odds and amounts), `adventureVault.ts` (storing, paying, 
 - When everyone has left, a game that was not saved is gone.
 - Saved finds belong to a browser's peer id: someone who returns on another device starts without them. Items a player spent or typed in are not part of the save; they stay with that player, on their own devices.
 - The room is public, so saves reach everyone at the table, strangers too.
+- A stream's viewers are linked to every player, not to the streamer alone, so many viewers cost each player upload too. Viewers with an app from before game streams see the post, but no board.
 - Every person sends video to every other, so large tables depend on upload speed.

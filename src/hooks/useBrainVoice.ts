@@ -50,6 +50,8 @@ export interface BrainVoicePeer {
   boat?: unknown;
   /** True while the peer is a ghost (see `lib/brain/life`). */
   ghost?: boolean;
+  /** Looks on at a game through its stream, without playing. */
+  watching?: boolean;
   /** Camera state reported by the peer. */
   cameraOn?: boolean;
   /** Microphone muted state reported by the peer. */
@@ -57,7 +59,7 @@ export interface BrainVoicePeer {
 }
 
 /** The roster part of a presence: who a peer is, not where they stand. */
-type PresenceMeta = Pick<RoomPresence, "peerId" | "username" | "avatarId" | "color" | "pv" | "ghost">;
+type PresenceMeta = Pick<RoomPresence, "peerId" | "username" | "avatarId" | "color" | "pv" | "ghost" | "watching">;
 
 const metaOf = (p: RoomPresence): PresenceMeta => ({
   peerId: p.peerId,
@@ -66,11 +68,12 @@ const metaOf = (p: RoomPresence): PresenceMeta => ({
   color: p.color,
   pv: p.pv,
   ghost: p.ghost,
+  watching: p.watching,
 });
 
 const sameMeta = (a: PresenceMeta, b: PresenceMeta): boolean =>
   a.username === b.username && a.avatarId === b.avatarId && a.color === b.color && a.pv === b.pv
-  && a.ghost === b.ghost;
+  && a.ghost === b.ghost && a.watching === b.watching;
 
 /**
  * P2P voice chat for the Brain. Reuses the existing WebRTCManager exactly
@@ -86,9 +89,11 @@ export function useBrainVoice(
     audio?: boolean;
     /** Asked as the mic comes on: true when the member has just chosen to be heard. */
     takeUnmute?: () => boolean;
+    /** Tells the room that this member only looks on. */
+    watching?: boolean;
   } = {},
 ) {
-  const { audio = true, takeUnmute } = options;
+  const { audio = true, takeUnmute, watching } = options;
   const { user } = useAuth();
   const [rawParticipants, setRawParticipants] = useState<VideoParticipant[]>([]);
   const refreshParticipants = useCallback((manager: { getParticipants(): VideoParticipant[] }) => {
@@ -149,6 +154,7 @@ export function useBrainVoice(
           pv: BRAIN_PHYSICS_VERSION,
           boat: lastSelfBoatRef.current,
           ghost: isGhost() || undefined,
+          watching,
         });
       } catch (err) {
         console.warn("[BrainVoice] presence broadcast failed", err);
@@ -282,7 +288,7 @@ export function useBrainVoice(
       rosterRef.current = {};
       setRosterById({});
     };
-  }, [enabled, user?.id, roomId, refreshParticipants]);
+  }, [enabled, user?.id, roomId, refreshParticipants, watching]);
 
   // Mic acquisition is independent of join lifecycle. Toggling `audio`
   // (e.g. a spectator opening the dock as a participant) must NOT tear
@@ -334,6 +340,7 @@ export function useBrainVoice(
         pv: pres?.pv,
         boat: pres?.boat,
         ghost: pres?.ghost,
+        watching: pres?.watching,
         cameraOn: p.isVideoEnabled,
         muted: p.isMuted,
       };
@@ -359,6 +366,7 @@ export function useBrainVoice(
         pv: pres.pv,
         boat: pres.boat,
         ghost: pres.ghost,
+        watching: pres.watching,
         cameraOn: false,
         muted: true,
       }));

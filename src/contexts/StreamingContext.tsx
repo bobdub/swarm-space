@@ -41,6 +41,7 @@ import { get, put } from "@/lib/store";
 import { signAuthored } from "@/lib/p2p/authorProof";
 import { getCurrentUser } from "@/lib/auth";
 import { guestsWelcome, isRoomHost, streamPostText } from "@/lib/streaming/liveRoom";
+import { callRoomOf, gameWatchers, isGameStream } from "@/lib/streaming/gameStream";
 import { getExistingWebRTCManager } from "@/lib/webrtc/manager";
 import type { Post } from "@/types";
 import type {
@@ -1059,8 +1060,9 @@ export function StreamingProvider({
 
     const tick = () => {
       const manager = getExistingWebRTCManager();
-      const viewers = isRoomHost(roomsByIdRef.current[roomId], currentUser.id) && manager?.getCurrentRoom()?.id === roomId
-        ? manager.connectedPeerCount()
+      const room = roomsByIdRef.current[roomId];
+      const viewers = room && isRoomHost(room, currentUser.id) && manager?.getCurrentRoom()?.id === callRoomOf(room)
+        ? isGameStream(room) ? gameWatchers().length : manager.connectedPeerCount()
         : undefined;
       const updated = touchMockHeartbeat(roomId, currentUser.id, viewers);
       if (updated) {
