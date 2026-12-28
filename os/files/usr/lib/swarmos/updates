@@ -5,6 +5,11 @@
 set -uo pipefail
 downloads=https://github.com/bobdub/swarm-space/releases/download/swarm-browser
 system_from=$(cat /usr/share/swarmos/system-from)
+# On an ARM computer both come from files of their own: the list of the newest SwarmOS for ARM, and the browser for ARM
+# (verify-system, verify-browser).
+arch=$(dpkg --print-architecture)
+suffix=
+[ "$arch" = amd64 ] || suffix=-$arch
 title="Update Manager"
 icon=system-software-update
 work=$(mktemp -d)
@@ -17,7 +22,7 @@ trap 'rm -rf "$work"' EXIT
 look() {
   rm -f "$work/browser" "$work/programs" "$work/unanswered" "$work/system" "$work/system-unanswered"
   echo "Asking for the newest SwarmOS"
-  if curl -fsSL --retry 2 --max-time 60 -o "$work/swarmos.json" "$system_from/swarmos.json"; then
+  if curl -fsSL --retry 2 --max-time 60 -o "$work/swarmos.json" "$system_from/swarmos$suffix.json"; then
     /usr/lib/swarmos/verify-system "$work/swarmos.json" /usr/share/swarmos/signing-key.pem | head -n 1 > "$work/system"
     [ -s "$work/system" ] || rm -f "$work/system"
   else
@@ -39,7 +44,7 @@ update_browser() {
   local version=$1 kept=$HOME/.cache/swarmos
   mkdir -p "$kept"
   cp "$work/swarm-browser-desktop.json" "$kept/"
-  busy "Fetching Swarm Browser $version…" curl -fL --retry 2 -o "$kept/Swarm-Browser.deb" "$downloads/Swarm-Browser.deb" &&
+  busy "Fetching Swarm Browser $version…" curl -fL --retry 2 -o "$kept/Swarm-Browser.deb" "$downloads/Swarm-Browser$suffix.deb" &&
     busy "Installing Swarm Browser $version…" /usr/bin/pkexec /usr/lib/swarmos/install-browser "$kept/Swarm-Browser.deb"
   local done=$?
   rm -f "$kept/Swarm-Browser.deb" "$kept/swarm-browser-desktop.json"

@@ -57,7 +57,8 @@ async function addVaultLiquidityUnlocked(params: {
 }): Promise<{ vault: CreatorVault; split: VaultTopUpSplit }> {
   const { creatorId, tokenId, amount } = params;
   if (!(amount > 0) || !Number.isFinite(amount)) throw new Error("Amount must be > 0");
-  const vault = await getCreatorVault(tokenId);
+  const { reconcileCreatorVaultUnlocked } = await import("./creatorVaultLedger");
+  const vault = await reconcileCreatorVaultUnlocked(tokenId).catch(() => getCreatorVault(tokenId));
   if (!vault) throw new Error("Vault not initialized");
   if (vault.creatorUserId !== creatorId) throw new Error("Only the creator can add liquidity");
   if (vault.closed) throw new Error("This market has been closed.");

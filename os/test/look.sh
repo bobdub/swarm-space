@@ -12,7 +12,10 @@ exec bash <<'LOOK'
     done
   }
   # Waits up to so many seconds for something to be so.
-  within() { local seconds=$1; shift; for _ in $(seq "$seconds"); do "$@" > /dev/null 2>&1 && return; sleep 1; done; return 1; }
+  # Where boot.sh says that this computer is a slow one, six times as long.
+  slow=1
+  [ ! -e /etc/swarmos-test-slow ] || slow=6
+  within() { local seconds=$(($1 * slow)); shift; for _ in $(seq "$seconds"); do "$@" > /dev/null 2>&1 && return; sleep 1; done; return 1; }
   # boot.sh takes a picture of the screen when it reads this, which can take it a few seconds.
   picture() { say "picture $1"; sleep 8; }
   # Whether a window has these words in its name.
@@ -74,7 +77,7 @@ exec bash <<'LOOK'
   fi
   # The title in index.html, which is there only once the site has loaded.
   page() { titles | grep -q 'Imagination.* - Swarm Browser'; }
-  for _ in $(seq 240); do page && break; sleep 2; done
+  for _ in $(seq $((240 * slow))); do page && break; sleep 2; done
   sleep 5
   say "windows: $(titles)"
   check 'the browser opened SWARM' page
@@ -126,7 +129,7 @@ exec bash <<'LOOK'
   [ -e /var/lib/swarmos/system ] && say 'the newer SwarmOS still lies there'
   if [ -e /etc/swarmos-test-update ]; then
     # boot.sh stands in for the place SwarmOS asks. The same steps as the Update Manager takes.
-    check 'the Update Manager finds the newer SwarmOS' sh -c 'curl -fsS -o /tmp/swarmos.json "$(cat /usr/share/swarmos/system-from)/swarmos.json" && /usr/lib/swarmos/verify-system /tmp/swarmos.json /usr/share/swarmos/signing-key.pem | grep -q "^9999"'
+    check 'the Update Manager finds the newer SwarmOS' sh -c 'curl -fsS -o /tmp/swarmos.json "$(cat /usr/share/swarmos/system-from)/swarmos$([ "$(dpkg --print-architecture)" = amd64 ] || echo -arm64).json" && /usr/lib/swarmos/verify-system /tmp/swarmos.json /usr/share/swarmos/signing-key.pem | grep -q "^9999"'
     fetch() { pkexec /usr/lib/swarmos/install-system > /tmp/fetched.said 2>&1 || { say "install-system said: $(tail -n 3 /tmp/fetched.said | tr '\n' ' ' | cut -c1-300)"; return 1; }; }
     check 'and fetches it' fetch
     check 'it lies ready for the next start' grep -q '^9999' /var/lib/swarmos/system/ready
