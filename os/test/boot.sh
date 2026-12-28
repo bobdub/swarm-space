@@ -94,6 +94,10 @@ start() {
   if [ -z "$done" ] && kill -0 $vm 2> /dev/null; then
     # Where the machine is, for whoever reads this log: in the firmware, in grub or in Linux, and whether it runs.
     echo "It never reported its end. The virtual machine says:"
+    # The count above is of the middle of the screen. Words at its edge are a question or a shell that waits.
+    echo "screendump $out/$name-stuck.ppm" | monitor
+    sleep 2
+    echo "the whole screen has $(convert "$out/$name-stuck.ppm" -format %k info: 2> /dev/null || echo an unknown number of) colors"
     for ask in 'info status' 'info registers' 'x /6i $pc' 'info usb' 'info block'; do
       echo "$ask" | timeout 10 socat - "UNIX-CONNECT:$out/monitor" 2> /dev/null | tr -d '\r' | grep -av '^QEMU\|^(qemu) *$' | head -n 14 || true
     done
@@ -230,7 +234,11 @@ cp "$out/later" "$out/tmpfiles.extra"
 echo 'f /etc/swarmos-test-copied' >> "$out/tmpfiles.extra"
 # This start has no password to wait for and nothing to fetch, so it is given less time before it counts as stuck.
 minutes=10
-start copied "${uefi[@]}"
-grep -aq '^swarmos-test: ok   a stick of copied files says so' "$out/copied.log" || { echo "Nothing said why the stick keeps no data."; exit 1; }
+# Three times: what once went wrong here did so at one start in three, when the image was looked for at the very
+# moment the computer read the stick's partitions again (swarmos_enter in data.sh).
+for again in 1 2 3; do
+  start copied "${uefi[@]}"
+  grep -aq '^swarmos-test: ok   a stick of copied files says so' "$out/copied.log" || { echo "Nothing said why the stick keeps no data."; exit 1; }
+done
 rm -rf "$stick" "$out/later" "$out/vars.fd" "$out/monitor" "$out/tmpfiles.extra"
 echo "SwarmOS started with BIOS and UEFI, and kept its data behind a password, also through a newer image, on a disk, and through updating itself. It also started from a stick of copied files, and said what that stick can't do."

@@ -22,6 +22,16 @@ swarmos_part_at() {
     sfdisk -d "$1" 2>/dev/null | sed -n "s/^\([^ ]*\) *: start= *$2,.*/\1/p"
 }
 
+# Whether nothing on the disk lies in the place for the account. Only reads.
+swarmos_free() { # <disk> <first sector> <the sector behind the last>
+    sfdisk -d "$1" 2>/dev/null | sed -n 's/.*start= *\([0-9]*\), *size= *\([0-9]*\).*/\1 \2/p' | {
+        while read -r from size; do
+            [ "$from" -ge "$3" ] || [ $((from + size)) -le "$2" ] || exit 1
+        done
+        exit 0
+    }
+}
+
 swarmos_open() {
     cryptsetup open --type luks2 --key-file - "$1" "${SWARMOS_DATA##*/}" 2>/dev/null
 }
@@ -119,11 +129,21 @@ swarmos_enter() {
 
     part=$(swarmos_part_at "$disk" $start)
     if [ -z "$part" ]; then
+        # A stick made by copying the image's files has one partition over all of it, so there is no place to enter.
+        # That is found out by reading only. Whatever opens a disk to write, even without writing, has the computer
+        # read its list of partitions again when it lets go, and for that moment they are gone: casper, which mounts
+        # the image right after this, then finds no image, never looks at this stick again and gives up (check_dev).
+        swarmos_free "$disk" $start $last || return 1
         # Some BIOSes start the stick only with the old-style table left as it is (Ubuntu bug 1922342).
         stash=$(mktemp)
         dd if="$disk" bs=1 skip=462 count=48 of="$stash" 2>/dev/null
         echo "start=$start, size=$((last - start))" |
-            sfdisk --no-reread --wipe never --wipe-partitions never -q "$disk" -a >/dev/null 2>&1 || return 1
+            sfdisk --no-reread --wipe never --wipe-partitions never -q "$disk" -a >/dev/null 2>&1 || {
+            # It had the disk open to write, so the partitions are waited for (above).
+            rm -f "$stash"
+            udevadm settle
+            return 1
+        }
         # Its own id from now on. All that were written from one image have the same (subdevices below).
         sfdisk --no-reread -q --part-uuid "$disk" 1 "$(cat /proc/sys/kernel/random/uuid)" >/dev/null 2>&1
         # The computer's own list of what to start names the second one by its id (install-disk, swarmos_update).

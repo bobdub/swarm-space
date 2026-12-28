@@ -49,6 +49,8 @@ stick is lost.** Then start the computer from it (often F12, F9 or Esc while it 
 Rufus asks how to write, and recommends *ISO Image mode*, which copies the image's files onto the stick. A computer
 starts SwarmOS from such a stick too, but the stick is then one place for files: there is no room for the account, and no
 image to put a newer one over. SwarmOS says so when it starts (`warn-unsaved`), and how to write the stick again.
+On such a stick the start only reads the list of partitions (`swarmos_free` in `data.sh`) and never opens the stick to
+write: that makes the computer read the list again, and for that moment casper finds no image and gives up for good.
 
 If the computer does not offer the stick at all: the start files are Ubuntu's, signed with Microsoft's key of 2011
 for other systems. A computer whose Secure Boot does not trust that key passes the stick over without a word. Its
