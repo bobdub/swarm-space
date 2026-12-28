@@ -18,6 +18,15 @@ SWARMOS_START=$((3 * 1024 * SWARMOS_MB))
 # What stays when the image is another one. The rest belongs to the system and comes from the new image.
 SWARMOS_KEPT="home etc/NetworkManager/system-connections etc/localtime etc/timezone etc/machine-id var/lib/swarmos"
 
+# Says on the bare screen what the start is doing, so that it is not black while it works. Without the blue of the
+# question for the password: the image test types the password when it sees that (os/test/boot.sh).
+swarmos_say() { # <line>...
+    {
+        printf '\033[2J\033[H\n  \033[1mSwarmOS\033[0m\n\n'
+        printf '  %s\n' "$@"
+    } > /dev/console 2>/dev/null || true
+}
+
 swarmos_part_at() {
     sfdisk -d "$1" 2>/dev/null | sed -n "s/^\([^ ]*\) *: start= *$2,.*/\1/p"
 }
@@ -41,7 +50,10 @@ swarmos_new() {
     cryptsetup luksFormat -q --type luks2 --label SwarmOS-new --pbkdf pbkdf2 --pbkdf-force-iterations 1000 \
         --key-file "$SWARMOS_NO_PASSWORD" "$1" || return 1
     swarmos_open "$1" < "$SWARMOS_NO_PASSWORD" || return 1
-    mkfs.ext4 -q -F -L "$SWARMOS_LABEL" "$SWARMOS_DATA" && cryptsetup config "$1" --label "$SWARMOS_LABEL"
+    # Without these two, every table of the new place and its whole journal are written out now: a gigabyte and more
+    # on a large stick, which is minutes of a black screen on a slow one. Linux fills them in later, bit by bit.
+    mkfs.ext4 -q -F -E lazy_itable_init=1,lazy_journal_init=1 -L "$SWARMOS_LABEL" "$SWARMOS_DATA" &&
+        cryptsetup config "$1" --label "$SWARMOS_LABEL"
 }
 
 # Asks for the password on the bare screen, with the keys of the keyboard it was chosen with.
@@ -264,6 +276,7 @@ find_or_create_persistent_partition() {
     echo damaged > /run/swarmos-unsaved
     if grep -qw swarmos-erase /proc/cmdline ||
         [ "$(cryptsetup luksDump "$part" 2>/dev/null | sed -n 's/^Label:[[:space:]]*//p')" != "$SWARMOS_LABEL" ]; then
+        swarmos_say "This is the first start from this drive." "SwarmOS is making the place where your account is kept. This takes a moment."
         swarmos_new "$part" || return 0
     elif ! swarmos_open "$part" < "$SWARMOS_NO_PASSWORD"; then
         if ! swarmos_ask "$part" < /dev/console > /dev/console; then
@@ -281,6 +294,7 @@ find_or_create_persistent_partition() {
     rm /run/swarmos-unsaved
     # Read by find_cow_device below, and in the running system.
     echo "$part" > /run/swarmos-part
+    swarmos_say "SwarmOS is starting. Your account is open." "The desktop comes in a moment. From a stick, the first start takes longest."
 }
 
 find_cow_device() {
@@ -306,3 +320,9 @@ subdevices() {
 get_fstype() {
     blkid -s TYPE -o value "$1" 2>/dev/null
 }
+
+# In the first moments of a start, and once: casper reads this file several times.
+if [ -e /scripts/casper ] && [ ! -e /run/swarmos-starting ]; then
+    : > /run/swarmos-starting
+    swarmos_say "SwarmOS is starting." "This takes a moment, longer from a slow stick."
+fi

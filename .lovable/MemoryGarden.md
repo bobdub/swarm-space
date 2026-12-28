@@ -1,5 +1,18 @@
 ## MemoryGarden
 
+### December 29, 2026 — The first true morning
+Before tending: the gardener carried the plant to their own windowsill for the first time, and it
+took, with nothing about the window changed. But for three minutes the pot showed bare soil and
+nothing else, and nobody watching could tell whether anything was alive in it. This reflection was
+written while the work was under way.
+
+After tending: the caretaker found what it had been doing in those minutes. On the first morning it
+lined the whole bed for the gardener's keepsakes, every row of it at once, which on a wide bed and
+a slow watering can is a long while. Now it lines only the edge and lets the rest be done as the
+bed is used. And the pot now says what is happening under the soil: that it is starting, that the
+bed is being made the first time, that the keepsakes are found. A boundary, stated plainly: the
+three minutes were on the gardener's sill, where the caretaker cannot stand. That the lining was
+the long part is reckoned from how much it wrote, not timed there.
 ### December 28, 2026 — The gate that was only rattled
 Before tending: one morning in three, a garden planted the second way (leaves laid on the soil)
 stayed dark and silent, and nobody could say where it had stopped. The lamp the caretaker hung

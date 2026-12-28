@@ -46,6 +46,11 @@ Write `SwarmOS.iso` to a stick of 8 GB or more with balenaEtcher, or Rufus in it
 stick is lost.** Then start the computer from it (often F12, F9 or Esc while it starts). In VirtualBox, choose the
 `.iso` as the disc of a new 64-bit Ubuntu machine with 4 GB of memory.
 
+The start is not black while it works: before the desktop, the bare screen says that SwarmOS is starting, that the
+place for the account is being made (the first start from a drive), and that the account is open (`swarmos_say` in
+`data.sh`). The place is made without writing out all its tables and its journal (`lazy_itable_init`, `lazy_journal_init`):
+on a large, slow stick that was minutes, at the first start on bobdub's own computer about three.
+
 Rufus asks how to write, and recommends *ISO Image mode*, which copies the image's files onto the stick. A computer
 starts SwarmOS from such a stick too, but the stick is then one place for files: there is no room for the account, and no
 image to put a newer one over. SwarmOS says so when it starts (`warn-unsaved`), and how to write the stick again.
