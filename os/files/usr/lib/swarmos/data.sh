@@ -110,6 +110,8 @@ swarmos_enter() {
             sfdisk --no-reread --wipe never --wipe-partitions never -q "$disk" -a >/dev/null 2>&1 || return 1
         # Its own id from now on. All that were written from one image have the same (subdevices below).
         sfdisk --no-reread -q --part-uuid "$disk" 1 "$(cat /proc/sys/kernel/random/uuid)" >/dev/null 2>&1
+        # The computer's own list of what to start names the second one by its id (install-disk, swarmos_update).
+        [ -z "${SWARMOS_EFI_ID:-}" ] || sfdisk --no-reread -q --part-uuid "$disk" 2 "$SWARMOS_EFI_ID" >/dev/null 2>&1
         dd if="$stash" bs=1 seek=462 count=48 conv=notrunc of="$disk" 2>/dev/null
         rm "$stash"
         udevadm trigger
@@ -117,6 +119,90 @@ swarmos_enter() {
         part=$(swarmos_part_at "$disk" $start)
     fi
     [ -b "$part" ] && echo "$part"
+}
+
+# Whether the first version is the newer one. Both are numbers and dots of the same widths (os/build.sh).
+swarmos_newer() {
+    [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort | tail -n 1)" = "$1" ]
+}
+
+# Writes the parts of an image to the start of the disk, one behind the other, and says how far it is.
+swarmos_write() { # <disk> <folder with the parts> <megabytes in all>
+    local part at=0 size from
+    for part in "$2"/part.*; do
+        size=$((($(stat -c %s "$part") + SWARMOS_MB - 1) / SWARMOS_MB))
+        from=0
+        while [ $from -lt $size ]; do
+            printf '\r  Writing: %s %%  ' $(((at + from) * 100 / $3))
+            # The dd of the first moments of a start knows no "1M".
+            dd if="$part" of="$1" bs=$SWARMOS_MB skip=$from seek=$((at + from)) count=16 conv=notrunc 2>/dev/null || return 1
+            from=$((from + 16))
+        done
+        at=$((at + size))
+    done
+    printf '\r  Writing: 100 %%  \n'
+    sync
+}
+
+# Puts a newer SwarmOS in place, if install-system laid one ready in the account, and starts the computer again.
+# This is the one moment for it: the account is open, nothing of the old system is in use yet, and all that works
+# here is in memory. So the old one can be written over, which is what writing a newer image to the stick does too,
+# and the account stays for the same reason (above). If the power fails while it writes, the drive no longer starts
+# and has to be written from another computer. The account is still there then.
+swarmos_update() {
+    local disk=$1 data=/swarmos-data store version size sum old try=1
+    grep -qw swarmos-install /proc/cmdline && return 0
+    mkdir -p $data
+    mount -t ext4 -o rw,noatime "$SWARMOS_DATA" $data || return 0
+    store=$data/upper/var/lib/swarmos/system
+    if [ ! -e $store/ready ]; then
+        umount $data
+        return 0
+    fi
+    read -r version size sum < $store/ready
+    printf '\033[2J\033[H\n  \033[1;36mSwarmOS\033[0m\n\n  SwarmOS is putting its newer version in place: %s\n' "$version"
+    printf '  This takes a few minutes. Please leave the computer on, and the stick in.\n\n  Looking it over...\n'
+    # Only what is all there, as the list we signed said, and newer than this one. Anything else is dropped, and
+    # SwarmOS starts as it is.
+    if ! swarmos_newer "$version" "$(sed -n 's/^VERSION_ID="\(.*\)"$/\1/p' /usr/share/swarmos/os-release)" ||
+        ! [ "$size" -gt 0 ] || ! [ "$size" -lt $((SWARMOS_START - 64 * SWARMOS_MB)) ] ||
+        [ "$(cat $store/part.* | wc -c)" != "$size" ] ||
+        [ "$(cat $store/part.* | sha256sum | cut -d' ' -f1)" != "$sum" ]; then
+        rm -rf $store
+        sync
+        umount $data
+        printf '\033[2J\033[H'
+        return 0
+    fi
+    old=$(sfdisk --part-uuid "$disk" 2 2>/dev/null)
+    while :; do
+        if swarmos_write "$disk" $store $(((size + SWARMOS_MB - 1) / SWARMOS_MB)); then
+            printf '  Reading it back...\n'
+            echo 3 > /proc/sys/vm/drop_caches
+            cat $store/part.* | cmp -s -n "$size" - "$disk" && break
+        fi
+        if [ $try -ge 3 ]; then
+            umount $data
+            printf '\n  This drive does not take it: what was written cannot be read back.\n'
+            printf '  Press Enter to try again. If it stays like this, write SwarmOS to this drive from another\n'
+            printf '  computer, as the first time. Your account stays.\n'
+            read -r try
+            reboot -f
+            sleep 60
+        fi
+        try=$((try + 1))
+        printf '  Once more.\n'
+    done
+    SWARMOS_EFI_ID=$old swarmos_enter "$disk" >/dev/null
+    rm -rf $store
+    sync
+    umount $data
+    cryptsetup close "${SWARMOS_DATA##*/}"
+    sync
+    printf '\n  Done. SwarmOS starts again.\n'
+    sleep 3
+    reboot -f
+    sleep 60
 }
 
 # Casper calls this with the disk it found the image on, and with nothing of it mounted.
@@ -139,6 +225,7 @@ find_or_create_persistent_partition() {
     fi
     # A stick that was pulled out is put right first.
     e2fsck -p "$SWARMOS_DATA" >/dev/null 2>&1 || [ $? -lt 4 ] || e2fsck -y "$SWARMOS_DATA" >/dev/null 2>&1
+    swarmos_update "$1" < /dev/console > /dev/console 2>&1
     if ! swarmos_only_own_things; then
         cryptsetup close swarmos-data
         return 0

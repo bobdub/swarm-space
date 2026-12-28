@@ -4,7 +4,9 @@ A small system that a computer starts from a USB stick, straight into Swarm Brow
 product of its own: it installs the published `Swarm-Browser.deb` as it is, and nothing in `desktop/` knows about it.
 The same desktop also comes for a computer that keeps the system it has: as `SwarmOS.deb` [on top of another Linux](#on-top-of-another-linux),
 and as `SwarmOS.exe` [on top of Windows](#on-top-of-windows).
-Nothing is published yet. The workflows `swarmos.yml` and `swarmos-windows.yml` build all three, start them, and keep them with the run.
+The workflows `swarmos.yml` and `swarmos-windows.yml` build all three and start them. On main, what passed is published on the
+GitHub release `swarmos`: the image as `SwarmOS-<version>.iso` (in parts when it is over 2 GB, which a release does not take), `SwarmOS.deb`,
+`SwarmOS.exe`, and the signed list `swarmos.json` that a SwarmOS in use reads to update itself. A pull request publishes nothing.
 
 ## What is in it
 
@@ -47,8 +49,21 @@ A newer version is written to the stick the same way. The account stays (below),
   1.5 GB after. An 8 GB stick leaves about 4.5 GB for the account, which is one or two programs: use a larger stick to add more. An add
   that fails or is stopped takes away again what it had brought.
 - **The Update Manager** (`updates`) asks for the newest Swarm Browser, believes only the list we signed, and installs it through
-  `install-browser` like the browser's own button. It also updates what the Software Manager added. It can't update SwarmOS itself:
-  that comes as a whole image, and nothing is published yet that it could ask.
+  `install-browser` like the browser's own button. It also updates what the Software Manager added.
+- **SwarmOS updates itself there too**, without a second stick. The Update Manager asks the release `swarmos` on GitHub for the
+  newest image. `install-system` fetches it into the account, as root and taking nothing from whoever started it: only a newer
+  SwarmOS from a list we signed, of which every part is as the list says (`verify-system`). What comes over the network is read by
+  a program without rights. A fetch that was cut off goes on where it stopped. The newer image is put in place at the **next start**
+  (`swarmos_update` in `data.sh`): once the account is open and before anything of the old system is in use, it is looked over
+  again, written over the old image from memory, read back and compared, and the computer starts once more. That is the same as
+  writing a newer image to the stick by hand, so the account stays for the same reason. It takes a few minutes and says so on the
+  screen. It needs the image's size plus 256 MB free in the account until then, and an account at all: a start that saves nothing
+  can't do it.
+- **If the power fails while it writes**, the drive no longer starts. Write the image to it from another computer, as the first
+  time: the account is still there. There is no second copy of the system to fall back on, because the 3 GB before the account
+  hold one image.
+- A SwarmOS from before this (the images up to 28 December 2026) has no such Update Manager. It gets there by being written to the
+  stick once more, which keeps the account.
 - The programs of the image are Ubuntu's packages, so they are as new as the image. The Software Manager has the newest Blender and
   Kdenlive for who needs them, next to those.
 
@@ -146,7 +161,13 @@ It is not code signed, so Windows warns about it like about Swarm Browser: **Mor
   that one call to `install-browser`, which copies the file first and installs it only when the list we signed names it and
   it is newer. If the call in `desktop/src/appUpdate.cjs` changes, change it here too. The build takes the public key from
   `desktop/src/updates.cjs` and checks the browser it downloads the same way.
-- Ubuntu's security fixes reach a stick only with a new image, for now.
+- Ubuntu's security fixes reach a SwarmOS with its next version, which the Update Manager fetches. Nothing fetches it unasked.
+- `install-system` needs no password, like `install-browser`, because all it can be made to do is fetch a newer SwarmOS that we
+  signed. The place it asks (`/usr/share/swarmos/system-from`) is not what it trusts: the signature is, with the same key as the
+  browser's (`/usr/share/swarmos/signing-key.pem`). It never takes an older version, and neither does the start
+  (`swarmos_newer`), so a stick that was written by hand with something newer is not put back.
+- On a disk, the computer's own list of what to start names SwarmOS's part of the disk by its id. A newer image would bring
+  another, so the update keeps the old one (`SWARMOS_EFI_ID` in `swarmos_enter`).
 - The Software Manager goes through flatpak's installation for the user alone. It has no helper with more rights, and must not get one:
   what a person adds can then never change the system. Flathub is not ours: a program from there is as trustworthy as its maker,
   and its box is as tight as that program asked for.
@@ -181,7 +202,9 @@ a box for added programs can be made. `SWARMOS_TEST_FLATHUB=1` (or the workflow'
 and takes it away: that fetches half a gigabyte from somebody else's server, so it is not part of every run.
 
 The test starts the image as a USB stick: with BIOS, with UEFI and Secure Boot, and after another image was written over it. Then it installs
-it on an empty disk and starts that. It looks at the screen for the page, types the start password, and from inside it checks that the
+it on an empty disk and starts that. Last, the stick updates itself: the test publishes another image the way the workflow does, on a
+server of its own and signed with a key made there, tells the stick to trust that key and ask that server, and has it fetch the image in
+three parts. The start after that must put it in place, start once more, be that image, and still have the account. It looks at the screen for the page, types the start password, and from inside it checks that the
 browser opened SWARM in its sandbox, that network and sound run, that an unsigned update is refused, and that every later start
 finds what the first one kept. It can't tell how real Wi-Fi, graphics or sound chips behave.
 
