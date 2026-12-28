@@ -11,7 +11,7 @@ const { SiteSandbox } = require('./siteSandbox.cjs')
 const { connectWeb, isWebPage } = require('./webTabs.cjs')
 const { getAppUpdate } = require('./appUpdate.cjs')
 const { startNearby } = require('./nearby/index.cjs')
-const { linkPath, pathIn, withLink, registerLinks } = require('./links.cjs')
+const { linkPlace, pathIn, withLink, registerLinks } = require('./links.cjs')
 const { installScreenPicker } = require('./screenPicker/index.cjs')
 
 const HOME = `${APP_ORIGIN}/`
@@ -136,7 +136,7 @@ async function start({ links }) {
   // A Mac hands links over this way.
   app.on('open-url', (event, link) => {
     event.preventDefault()
-    showAnyWindow(linkPath(link))
+    showAnyWindow(linkPlace(link))
   })
   // Its sign in a Mac's Dock was pressed, also while it goes on without a window.
   app.on('activate', () => showAnyWindow())

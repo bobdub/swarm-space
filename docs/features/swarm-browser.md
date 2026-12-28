@@ -29,6 +29,10 @@ needs a full WebRTC engine. People get it from `/download`. The Android app is i
   that is open, or after the saved tabs when it starts. The app registers itself on Windows; the `.deb`, the `.rpm`, a Mac and
   Android do it by their package. An AppImage is not registered: paste the link in the address bar.
 - Only an address of SWARM is taken from such a link, by the address bar's rules. It opens a page and does nothing else.
+- A web link (`http`, `https`) handed over the same way opens as a website in a tab of its own (`linkPlace`), and one to
+  SWARM's own address as its page. The app does not ask any system to send it web links. SwarmOS sends them
+  (`/etc/xdg/mimeapps.list` in `os/`), so that a link clicked in a document there opens. Such a link is never handed back to the
+  system, which there would bring it straight here again. Files and other kinds of link are not taken.
 - Posts, chats, the new tab's box and the fields for a peer or Recovery Link understand `swarm://home/…` on the website too.
   Mail and chat programs often leave `swarm://` as plain text that can't be clicked.
 

@@ -295,6 +295,7 @@ exec bash <<'LOOK'
   fi
   # A double click in Files opens a file in a program made for it.
   opener() { [ "$(xdg-mime query default "$1")" = "$2" ] && [ -e "/usr/share/applications/$2" ]; }
+  check 'a web link opens in Swarm Browser' opener x-scheme-handler/https swarm-browser.desktop
   check 'a PDF opens in the document viewer' opener application/pdf org.gnome.Evince.desktop
   check 'a zip opens in the archive manager' opener application/zip xarchiver.desktop
   check 'a song opens in the player' opener audio/mpeg mpv.desktop

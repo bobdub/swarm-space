@@ -182,6 +182,15 @@ class SwarmWindow {
     else this.openTab(url, { behind, from: active })
   }
 
+  /**
+   * Opens what another program handed over, in a tab of its own: a page of SWARM or a website (links.cjs). A website
+   * is never handed on to the system from here: where the system sends web links to this app, it would come straight back.
+   */
+  openLink(place) {
+    if (!place.startsWith('/') && !showsWeb()) return this.say('Websites are not shown here')
+    this.openTab(place)
+  }
+
   openOutside(url) {
     if (!isSystemLink(url)) return
     shell.openExternal(url).catch(() => {})
@@ -583,7 +592,7 @@ function showAnyWindow(path = null) {
   const window = BrowserWindow.getAllWindows().find((each) => byFrame.has(each))
   if (window) {
     byFrame.get(window).comeBack()
-    if (path) byFrame.get(window).openTab(path)
+    if (path) byFrame.get(window).openLink(path)
   }
   return window ?? null
 }

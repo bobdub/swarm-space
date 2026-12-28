@@ -2,7 +2,7 @@
 
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { linkPath, pathIn, withLink, registerLinks } = require('../src/links.cjs')
+const { linkPath, linkPlace, pathIn, withLink, registerLinks } = require('../src/links.cjs')
 const { MAX_TABS } = require('../src/tabs.cjs')
 
 /** The same cases are in mobile's AppTest.java. */
@@ -13,8 +13,18 @@ test('a swarm:// link leads to a page of SWARM, and to nothing else', () => {
   for (const link of ['swarm://example.com/', 'swarm:javascript:alert(1)', 'swarm://', 'https://example.com/', '--no-sandbox', '']) assert.equal(linkPath(link), null, link)
 })
 
+test('a web link from another program opens as a website, and one to SWARM as its page', () => {
+  assert.equal(linkPlace('https://example.com/a?b=1#c'), 'https://example.com/a?b=1#c')
+  assert.equal(linkPlace('http://example.com/'), 'http://example.com/')
+  assert.equal(linkPlace('https://swarm-space.lovable.app/wallet'), '/wallet')
+  assert.equal(linkPlace('swarm://home/wallet'), '/wallet')
+  for (const link of ['https://user:secret@example.com/', 'https://wallet.app.link/x', 'file:///etc/passwd', '/etc/passwd', 'javascript:alert(1)',
+    'ftp://example.com/', 'https://', 'https://exa mple.com/', 'example.com', '--no-sandbox', '', null]) assert.equal(linkPlace(link), null, String(link))
+})
+
 test('the link the app was started with is found among the rest', () => {
   assert.equal(pathIn(['app.exe', '--', 'swarm://home/meetings/tea/peer-a']), '/meetings/tea/peer-a')
+  assert.equal(pathIn(['app.exe', '--', 'https://example.com/page']), 'https://example.com/page')
   assert.equal(pathIn(['app.exe', '--installed']), null)
 })
 
