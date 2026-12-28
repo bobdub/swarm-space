@@ -15,6 +15,9 @@ if (-not $Image) {
 $disk = "$work\disk.qcow2"
 & "$work\engine\qemu-img.exe" convert -f raw -O qcow2 (Resolve-Path $Image).Path $disk
 & "$work\engine\qemu-img.exe" resize $disk 64G | Out-Null
+$cdb = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe' -ErrorAction SilentlyContinue
+Write-Host "debugger: $($cdb.FullName)"
+Get-ChildItem "$work\engine" -Recurse -Include 'SDL*.dll', '*gtk*.dll', 'ui-*.dll' | ForEach-Object { Write-Host "has $($_.FullName)" }
 
 function Show([string]$name, [System.Drawing.Image]$image) {
   $small = [System.Drawing.Bitmap]::new($image, [int]($image.Width * 0.6), [int]($image.Height * 0.6))
@@ -38,58 +41,58 @@ function Desktop([string]$name) {
   $image.Dispose()
 }
 
-function Try-It([string]$name, [string]$accel, [string]$display, [int]$port) {
-  Write-Host "=== $name`: $accel, $display"
-  $arguments = "-name probe -machine q35 -m 4096 -smp 2 -snapshot -drive if=virtio,format=qcow2,file=$disk -vga none -device virtio-vga,xres=800,yres=600 " +
+function Try-It([string]$name, [string]$accel, [string]$display, [int]$port, [hashtable]$with = @{}) {
+  Write-Host "=== $name`: $accel, $display, $($with.Keys | ForEach-Object { "$_=$($with[$_])" })"
+  foreach ($key in $with.Keys) { Set-Item "env:$key" $with[$key] }
+  $arguments = "-name probe -machine q35 -m 4096 -snapshot -drive if=virtio,format=qcow2,file=$disk -vga none -device virtio-vga,xres=800,yres=600 " +
     "-display $display -device qemu-xhci -device usb-tablet -nic user,model=virtio-net-pci -rtc base=utc -serial none -parallel none -monitor none " +
     "-qmp tcp:127.0.0.1:$port,server=on,wait=off -L $work\engine\share -no-user-config $accel"
   $machine = Start-Process -FilePath $qemu -ArgumentList $arguments -PassThru -RedirectStandardError "$work\$name.err" -RedirectStandardOutput "$work\$name.out"
+  foreach ($key in $with.Keys) { Remove-Item "env:$key" }
   Start-Sleep -Seconds 5
-  $say = $null
   try {
     $link = [Net.Sockets.TcpClient]::new('127.0.0.1', $port)
     $stream = $link.GetStream()
-    $stream.ReadTimeout = 15000
+    $stream.ReadTimeout = 8000
     $read = [IO.StreamReader]::new($stream)
     $write = [IO.StreamWriter]::new($stream)
     $write.AutoFlush = $true
     Write-Host "greeting: $($read.ReadLine())"
-    $say = {
-      param($command)
-      $clock = [Diagnostics.Stopwatch]::StartNew()
-      $write.WriteLine($command)
-      while ($true) {
-        $line = $read.ReadLine()
-        if ($line -match '"return"|"error"') { Write-Host "  $command -> $line ($($clock.ElapsedMilliseconds) ms)"; return $line }
-        Write-Host "  event $line"
-      }
-    }
-    [void](& $say '{"execute":"qmp_capabilities"}')
-    foreach ($after in 40, 90, 150) {
+    $write.WriteLine('{"execute":"qmp_capabilities"}')
+    [void]$read.ReadLine()
+    foreach ($after in 20, 45, 70) {
       while (((Get-Date) - $machine.StartTime).TotalSeconds -lt $after) { Start-Sleep -Seconds 1 }
       $machine.Refresh()
       Write-Host "at $after s: exited $($machine.HasExited), cpu $([int]$machine.TotalProcessorTime.TotalSeconds) s, responding $($machine.Responding)"
       if ($machine.HasExited) { break }
-      [void](& $say '{"execute":"query-status"}')
-      $file = "$work\$name-$after.png" -replace '\\', '/'
-      $answer = & $say "{`"execute`":`"screendump`",`"arguments`":{`"filename`":`"$file`",`"format`":`"png`"}}"
-      if ($answer -match '"return"' -and (Test-Path $file)) {
-        $image = [System.Drawing.Image]::FromFile($file)
-        Show "$name-screen-$after" $image
-        $image.Dispose()
-      }
-      if ($display -ne 'none') { Desktop "$name-desktop-$after" }
+      $write.WriteLine('{"execute":"query-status"}')
+      while ($true) { $line = $read.ReadLine(); if ($line -match '"return"|"error"') { Write-Host "  $line"; break } }
     }
+    $file = "$work\$name.png" -replace '\\', '/'
+    $write.WriteLine("{`"execute`":`"screendump`",`"arguments`":{`"filename`":`"$file`",`"format`":`"png`"}}")
+    while ($true) { $line = $read.ReadLine(); if ($line -match '"return"|"error"') { break } }
+    $image = [System.Drawing.Image]::FromFile($file)
+    Show "$name-screen" $image
+    $image.Dispose()
+    Write-Host "RESULT $name works"
   } catch {
-    Write-Host "probe trouble: $_"
+    Write-Host "RESULT $name stuck: $("$_".Substring(0, [Math]::Min(120, "$_".Length)))"
+    if ($cdb -and -not $machine.HasExited) {
+      & $cdb.FullName -p $machine.Id -c '~*kc 25; qd' 2>&1 | Select-Object -Last 500 | ForEach-Object { Write-Host "  stack: $_" }
+    }
   } finally {
+    if ($display -ne 'none') { try { Desktop "$name-desktop" } catch { } }
     if (-not $machine.HasExited) { Stop-Process -Id $machine.Id -Force }
     Start-Sleep -Seconds 2
     Get-Content "$work\$name.err" -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "  stderr: $_" }
   }
 }
 
-Try-It 'whpx-none' '-accel whpx -cpu host' 'none' 4461
-Try-It 'whpx-sdl' '-accel whpx -cpu host' 'sdl,window-close=off' 4462
-Try-It 'whpx-plain' '-accel whpx,kernel-irqchip=off -cpu Nehalem' 'none' 4463
+Try-It 'whpx-sdl' '-smp 2 -accel whpx -cpu host' 'sdl,window-close=off' 4462
+Try-It 'tcg-sdl' '-smp 2 -accel tcg,thread=multi -cpu Nehalem' 'sdl,window-close=off' 4461
+Try-It 'whpx-sdl-software' '-smp 2 -accel whpx -cpu host' 'sdl,window-close=off' 4463 @{ SDL_RENDER_DRIVER = 'software' }
+Try-It 'whpx-sdl-opengl' '-smp 2 -accel whpx -cpu host' 'sdl,window-close=off' 4464 @{ SDL_RENDER_DRIVER = 'opengl' }
+Try-It 'whpx-sdl-paused' '-smp 2 -accel whpx -cpu host -S' 'sdl,window-close=off' 4465
+Try-It 'whpx-gtk' '-smp 2 -accel whpx -cpu host' 'gtk' 4466
+Try-It 'whpx-sdl-one' '-smp 1 -accel whpx -cpu host' 'sdl,window-close=off' 4467
 exit 0
