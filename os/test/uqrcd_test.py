@@ -294,20 +294,38 @@ class TheDiagnosis(unittest.TestCase):
         self.d.SECONDS = 0.5
 
     def test_it_names_the_program_that_works_the_most(self):
-        busy = subprocess.Popen([sys.executable, "-c", "while True: pass"])
-        try:
-            self.d.manifold.pressures = lambda: {"cpu": 0.9, "memory": 0.1}
-            found = self.d.diagnose()
-        finally:
-            busy.kill()
-            busy.wait()
+        # Two looks at made-up programs, a second apart at 100 ticks a second: nothing here depends on the machine.
+        before = {"10": ("krita", 1000, 800 << 20), "11": ("krita", 50, 100 << 20), "20": ("lxterminal", 5, 20 << 20), "30": ("gone", 9, 1 << 20)}
+        after = {"10": ("krita", 1090, 800 << 20), "11": ("krita", 55, 100 << 20), "20": ("lxterminal", 5, 20 << 20), "40": ("new", 70, 5 << 20),
+                 "99": ("swarm-UQRC", 500, 9 << 20)}
+        apps = {a["name"]: a for a in self.d.usage(before, after, 1.0, 100, self="99")}
+        self.assertEqual(sorted(apps), ["krita", "lxterminal", "new"])
+        self.assertEqual((apps["krita"]["processes"], round(apps["krita"]["cpu"]), apps["krita"]["memory"]), (2, 95, 900 << 20))
+        self.assertEqual(apps["new"]["cpu"], 0)  # seen once, so nothing is known of its work
+        self.d.measure = lambda: list(apps.values())
+        self.d.manifold.pressures = lambda: {"cpu": 0.9, "memory": 0.1}
+        found = self.d.diagnose()
         self.assertEqual(found["stress"], "severe")
         self.assertEqual([c["pressure"] for c in found["causes"]], ["cpu"])
-        self.assertIn("python", found["causes"][0]["text"])
+        self.assertIn("krita (95% of a processor)", found["causes"][0]["text"])
+        self.assertNotIn("lxterminal", found["causes"][0]["text"])
+        self.assertEqual(found["applications"][0]["name"], "krita")
         self.assertIsNone(found["manifold"])
         shown = self.d.report(found)
         self.assertIn("Stress: severe", shown)
         self.assertIn("not running", shown)
+
+    def test_it_says_who_holds_the_memory(self):
+        self.d.measure = lambda: [{"name": "blender", "processes": 1, "cpu": 2.0, "memory": 3 << 30}, {"name": "sh", "processes": 4, "cpu": 0.0, "memory": 1 << 20}]
+        self.d.manifold.pressures = lambda: {"cpu": 0.0, "memory": 0.6}
+        found = self.d.diagnose()
+        self.assertEqual(found["stress"], "raised")
+        self.assertIn("blender (3.0 GB)", found["causes"][0]["text"])
+
+    def test_it_reads_the_programs_of_this_computer(self):
+        mine = self.d.programs()[str(os.getpid())]
+        self.assertIn("python", mine[0])
+        self.assertGreater(mine[2], 0)
 
     def test_a_calm_computer_has_no_cause(self):
         self.d.manifold.pressures = lambda: {"cpu": 0.0, "memory": 0.1, "drive": 0.0}
