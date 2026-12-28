@@ -4,7 +4,7 @@ import { useCallPeople } from '@/components/av/useCallPeople';
 import { useAuth } from '@/hooks/useAuth';
 import { useStreaming } from '@/hooks/useStreaming';
 import { callRoomOf, gameWatchers, isGameStream } from '@/lib/streaming/gameStream';
-import { isRoomHost } from '@/lib/streaming/liveRoom';
+import { isRoomHost, mayShareScreen } from '@/lib/streaming/liveRoom';
 import { getRoomPresences } from '@/lib/streaming/webrtcSignalingBridge.standalone';
 import { getWebRTCManager } from '@/lib/webrtc/manager';
 import type { StreamRoom } from '@/types/streaming';
@@ -26,6 +26,9 @@ export function useLiveStage(room: StreamRoom) {
   const [inRoom, setInRoom] = useState(false);
   const [linked, setLinked] = useState(0);
   const [watchers, setWatchers] = useState(0);
+  const [guests, setGuests] = useState(0);
+  // Peers whose screen the streamer has not allowed.
+  const [noScreen, setNoScreen] = useState('');
   const [selfMuted, setSelfMuted] = useState(true);
   // Stage people by mesh peer id. The room lists accounts; presence says which peer each one is.
   const [stagePeers, setStagePeers] = useState(NOBODY);
@@ -38,8 +41,12 @@ export function useLiveStage(room: StreamRoom) {
       setSelfMuted(!manager.hasLiveAudioTrack() || manager.isSelfMuted());
       setLinked(here ? manager.connectedPeerCount() : 0);
       setWatchers(here && isGame ? gameWatchers(callRoom).length : 0);
+      const presences = here ? getRoomPresences(callRoom) : [];
+      // By what each says of itself: the list of accounts in the room lags behind.
+      setGuests(presences.filter((p) => p.userId && !p.watching && !isRoomHost(room, p.userId)).length);
+      setNoScreen(isGame ? '' : presences.filter((p) => p.userId && !mayShareScreen(room, p.userId)).map((p) => p.peerId).sort().join('|'));
       const next: typeof NOBODY = {};
-      for (const p of here ? getRoomPresences(callRoom) : []) {
+      for (const p of presences) {
         if (!p.userId) continue;
         const host = isRoomHost(room, p.userId);
         if (host || room.participants.some((who) => who.userId === p.userId)) {
@@ -64,17 +71,22 @@ export function useLiveStage(room: StreamRoom) {
     if (!inRoom) return [];
     // The board knows who plays, and draws nobody else.
     if (isGame) return call.people.filter((p) => !p.isSelf);
+    const refused = new Set(noScreen.split('|'));
     const rank = (p: AvPerson) => (stagePeers[p.id]?.role === 'host' ? 0 : 1);
     return call.people
+      .map((p) => (p.screen && refused.has(p.id) ? { ...p, screen: null } : p))
       .filter((p) => (p.isSelf ? onStage : !!(stagePeers[p.id] || p.camera || p.screen)))
       .sort((a, b) => rank(a) - rank(b));
-  }, [call.people, inRoom, isGame, onStage, stagePeers]);
+  }, [call.people, inRoom, isGame, noScreen, onStage, stagePeers]);
 
   const resync = useCallback(() => {
     if (!user) return;
     const manager = getWebRTCManager(user.id, user.username);
     for (const p of people) if (!p.isSelf) void manager.resyncPeer(p.id).catch(() => {});
   }, [people, user]);
+
+  // Someone linked who has not said who they are yet counts as watching.
+  const present = isGame ? Math.max(0, linked - watchers) : Math.min(guests, linked);
 
   return {
     people,
@@ -88,6 +100,11 @@ export function useLiveStage(room: StreamRoom) {
      * In a game most links are to its players, so onlookers say what they are.
      */
     viewers: isGame && inRoom ? watchers : linked > 0 || isHost ? linked : room.viewerCount ?? 0,
+    /** Joined the room, the streamer not counted. */
+    present,
+    /** Looking on without having joined. */
+    watching: isGame ? watchers : linked - present,
+    mayShareScreen: onStage && mayShareScreen(room, user?.id),
     isSharing: call.isSharing,
     choosingScreen: call.choosingScreen,
     toggleScreen: call.toggleScreen,

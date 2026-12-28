@@ -15,6 +15,11 @@ export function isRoomHost(room: StreamRoom | null | undefined, userId: string |
     || room.participants.some((p) => p.userId === userId && p.role === "host");
 }
 
+/** Whether this account may share its screen: the streamer always, guests only when the streamer chose so. */
+export function mayShareScreen(room: StreamRoom | null | undefined, userId: string | null | undefined): boolean {
+  return room?.guestScreens === true || isRoomHost(room, userId);
+}
+
 /** The words of the feed post, which its author signs: the name, then the description. */
 export function streamPostText(room: Pick<StreamRoom, "title" | "description">): string {
   return room.description ? `${room.title}\n\n${room.description}` : room.title;

@@ -26,6 +26,24 @@ export function clampFloatingRect(r: FloatingRect, minW: number, minH: number): 
   return { x, y, w, h };
 }
 
+export type ResizeCorner = 'nw' | 'ne' | 'sw' | 'se';
+
+/** Resize from one corner; the corner across from it stays where it is. */
+export function resizeFloatingRect(r: FloatingRect, corner: ResizeCorner, dx: number, dy: number, minW: number, minH: number): FloatingRect {
+  // From the lower right the window may also be pushed back from the screen's edge.
+  if (corner === 'se') return clampFloatingRect({ ...r, w: r.w + dx, h: r.h + dy }, minW, minH);
+  const stretch = (start: number, size: number, by: number, min: number, view: number, fromStart: boolean): [number, number] => {
+    const end = start + size;
+    const least = Math.min(min, size);
+    if (!fromStart) return [start, Math.max(least, Math.min(size + by, view - 8 - start))];
+    const next = Math.max(8, Math.min(start + by, end - least));
+    return [next, end - next];
+  };
+  const [x, w] = stretch(r.x, r.w, dx, minW, window.innerWidth, corner.endsWith('w'));
+  const [y, h] = stretch(r.y, r.h, dy, minH, window.innerHeight, corner.startsWith('n'));
+  return { x, y, w, h };
+}
+
 /** Header controls (close, dock, tabs…) must stay clickable inside a drag handle. */
 function startsOnControl(target: EventTarget | null): boolean {
   return target instanceof Element && !!target.closest('button, a, input, select, textarea, [role="tab"]');
@@ -54,7 +72,7 @@ export function useFloatingRect({ storageKey, minW, minH, initial, settle }: Opt
     return clamp(initial(window.innerWidth, window.innerHeight));
   });
 
-  const dragRef = useRef<{ mode: 'move' | 'resize'; startX: number; startY: number; orig: FloatingRect } | null>(null);
+  const dragRef = useRef<{ mode: 'move' | ResizeCorner; startX: number; startY: number; orig: FloatingRect } | null>(null);
   const pendingRectRef = useRef<FloatingRect | null>(null);
   const rafIdRef = useRef<number | null>(null);
 
@@ -76,7 +94,7 @@ export function useFloatingRect({ storageKey, minW, minH, initial, settle }: Opt
     const dy = e.clientY - d.startY;
     const next = d.mode === 'move'
       ? clamp({ ...d.orig, x: d.orig.x + dx, y: d.orig.y + dy })
-      : clamp({ ...d.orig, w: d.orig.w + dx, h: d.orig.h + dy });
+      : resizeFloatingRect(d.orig, d.mode, dx, dy, minW, minH);
     pendingRectRef.current = next;
     if (rafIdRef.current != null) return;
     rafIdRef.current = window.requestAnimationFrame(() => {
@@ -85,7 +103,7 @@ export function useFloatingRect({ storageKey, minW, minH, initial, settle }: Opt
       pendingRectRef.current = null;
       if (pending) setRect(pending);
     });
-  }, [clamp]);
+  }, [clamp, minW, minH]);
 
   const onPointerUp = useCallback(() => {
     dragRef.current = null;
@@ -106,7 +124,7 @@ export function useFloatingRect({ storageKey, minW, minH, initial, settle }: Opt
   // A window closed mid-drag must not leave listeners behind.
   useEffect(() => () => onPointerUp(), [onPointerUp]);
 
-  const beginDrag = (mode: 'move' | 'resize') => (e: React.PointerEvent) => {
+  const beginDrag = (mode: 'move' | ResizeCorner) => (e: React.PointerEvent) => {
     if (e.button !== 0) return;
     if (mode === 'move' && startsOnControl(e.target)) return;
     e.preventDefault();
@@ -120,6 +138,7 @@ export function useFloatingRect({ storageKey, minW, minH, initial, settle }: Opt
     rect,
     style: { left: rect.x, top: rect.y, width: rect.w, height: rect.h } as React.CSSProperties,
     beginMove: beginDrag('move'),
-    beginResize: beginDrag('resize'),
+    beginResize: beginDrag('se'),
+    beginResizeFrom: beginDrag,
   };
 }

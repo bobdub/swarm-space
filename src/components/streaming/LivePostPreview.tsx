@@ -16,7 +16,7 @@ import type { StreamRoom } from '@/types/streaming';
 import { setFloatingLiveDock } from '@/lib/streaming/floatingLiveDockStore';
 import { cn } from '@/lib/utils';
 import { BrainPreviewBackdrop } from './BrainPreviewBackdrop';
-import { LiveStage, ResyncButton, ViewerCount } from './LiveStage';
+import { Audience, LiveStage, ResyncButton } from './LiveStage';
 import { useLiveStage } from './useLiveStage';
 
 interface LivePostPreviewProps {
@@ -66,7 +66,8 @@ export function LivePostPreview({
     room: { id: room.id, title: displayTitle, projectId: room.projectId ?? null },
     onLeave: () => setViewMode('classic'),
     watchOnly: !onStage,
-  }), [room.id, displayTitle, room.projectId, onStage]);
+    live: { mayShareScreen: stage.mayShareScreen, chatOpen: isPoppedOut, toggleChat: isPoppedOut ? () => setFloatingLiveDock(null) : onPopOut },
+  }), [room.id, displayTitle, room.projectId, onStage, stage.mayShareScreen, isPoppedOut, onPopOut]);
 
   // People on stage keep their microphone when the window is docked back here.
   useEffect(() => {
@@ -126,7 +127,7 @@ export function LivePostPreview({
               {visibility.replace('-', ' ')}
             </Badge>
           )}
-          <ViewerCount count={stage.viewers} className="ml-auto" />
+          <Audience stage={stage} className="ml-auto" />
           <ResyncButton onClick={stage.resync} />
         </div>
 
@@ -165,12 +166,13 @@ export function LivePostPreview({
               mounted across tab toggles to avoid expensive WebGL re-init. */}
           <div
             className={cn(
-              'absolute inset-0',
+              // A transform keeps the full-page world inside this box.
+              'absolute inset-0 overflow-hidden [transform:translateZ(0)]',
               viewMode === 'brain' ? 'opacity-100' : 'pointer-events-none invisible opacity-0',
             )}
             aria-hidden={viewMode !== 'brain'}
           >
-            {brainOpened && <LiveBrainScene variant={liveVariant} hidden={viewMode !== 'brain'} />}
+            {brainOpened && <LiveBrainScene variant={liveVariant} />}
           </div>
           {/* The floating window plays the stage while it is open: once is enough. */}
           {viewMode === 'classic' && (isPoppedOut ? (

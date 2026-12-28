@@ -6,6 +6,7 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import BrainUniverseScene from '@/components/brain/BrainUniverseScene';
+import { useLiveRoomView } from '@/hooks/useLiveRoomView';
 import { useStreaming } from '@/hooks/useStreaming';
 import { lobbyVariant } from '@/lib/brain/variants';
 import { isGameStream } from '@/lib/streaming/gameStream';
@@ -14,6 +15,9 @@ import { waitForCalm } from '@/lib/guardrails/sceneGate';
 export default function BrainUniverse() {
   const navigate = useNavigate();
   const { activeRoom } = useStreaming();
+  // A game's stream has no call to enter; going into the Brain ends the game.
+  const room = isGameStream(activeRoom) ? null : activeRoom;
+  const live = useLiveRoomView(room);
   // Fetch the page "Leave" goes to ahead of time, so leaving after a long
   // stay never waits on the network, but only once the Brain has settled.
   useEffect(() => {
@@ -25,8 +29,8 @@ export default function BrainUniverse() {
   }, []);
   const variant = lobbyVariant({
     onLeave: () => navigate('/explore'),
-    // A game's stream has no call to enter; going into the Brain ends the game.
-    activeRoomId: isGameStream(activeRoom) ? undefined : activeRoom?.id,
+    activeRoomId: room?.id,
+    live,
   });
   return <BrainUniverseScene variant={variant} />;
 }

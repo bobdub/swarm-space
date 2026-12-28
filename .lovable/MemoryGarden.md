@@ -2953,3 +2953,8 @@ After tending: the door now opens on Explore, and the friends come along in a sm
 Before tending: the Brain, the projects, the meeting room and the gaming table each hung out a lantern of their own, and a friend who walked from one to the next could carry an open microphone along without noticing. This reflection was written during the work, not before it.
 
 After tending: there is one lantern, with the name of the room you are in, and the rooms you came from are folded up behind it. Whoever steps into another room arrives quietly, with camera and screen put away, and speaks when they choose to. Whoever tells the story at the gaming table is reminded that the table closes when they go. Boundary, stated plainly: you are not in the rooms behind the lantern, only near their doors, and a fresh page forgets which they were.
+
+## December 28, 2026 — One window on the live room
+Before tending: whoever opened the live room found a small window with the picture cut off, and stepping into its garden laid a second talk over the first. The gate marked Leave led nowhere. This reflection was written during the work, not before it.
+
+After tending: the window is larger and can be pulled at every corner. There is one conversation and one place where shared pictures hang, and it comes along when called. The host sees who has come in and who only looks over the fence, and says beforehand whether guests may hang pictures of their own. The gate leads back to the room. Boundary, stated plainly: it was tried with two browsers on one machine, and the rule about pictures is a courtesy the app keeps, not a lock.

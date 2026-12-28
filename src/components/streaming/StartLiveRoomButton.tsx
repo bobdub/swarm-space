@@ -82,6 +82,7 @@ export function StartLiveRoomButton({
   const [title, setTitle] = useState(defaultTitle);
   const [description, setDescription] = useState("");
   const [allowGuests, setAllowGuests] = useState(true);
+  const [guestScreens, setGuestScreens] = useState(false);
   const [visibility, setVisibility] = useState<StreamVisibility>(defaultVisibility);
   const [showPreJoin, setShowPreJoin] = useState(false);
   const [pendingRoomConfig, setPendingRoomConfig] = useState<{
@@ -90,6 +91,7 @@ export function StartLiveRoomButton({
     title: string;
     description?: string;
     allowGuests: boolean;
+    guestScreens: boolean;
     visibility: StreamVisibility;
   } | null>(null);
 
@@ -141,6 +143,7 @@ export function StartLiveRoomButton({
       title: trimmedTitle,
       description: description.trim() || undefined,
       allowGuests,
+      guestScreens: allowGuests && guestScreens,
       visibility,
     });
     setOpen(false);
@@ -159,6 +162,7 @@ export function StartLiveRoomButton({
         title: pendingRoomConfig.title,
         description: pendingRoomConfig.description,
         allowGuests: pendingRoomConfig.allowGuests,
+        guestScreens: pendingRoomConfig.guestScreens,
         visibility: pendingRoomConfig.visibility,
       });
       createdRoom = room;
@@ -229,6 +233,7 @@ export function StartLiveRoomButton({
               setTitle(defaultTitle);
               setDescription("");
               setAllowGuests(true);
+              setGuestScreens(false);
               setVisibility(defaultVisibility);
               setTarget(initialTarget);
             }
@@ -311,6 +316,16 @@ export function StartLiveRoomButton({
                 </p>
               </div>
               <Switch id="streaming-guests" checked={allowGuests} onCheckedChange={setAllowGuests} />
+            </div>
+
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <Label htmlFor="streaming-guest-screens">Guests may share their screen</Label>
+                <p className="text-xs text-foreground/60">
+                  Off, only you can share a screen in this room.
+                </p>
+              </div>
+              <Switch id="streaming-guest-screens" checked={allowGuests && guestScreens} disabled={!allowGuests} onCheckedChange={setGuestScreens} />
             </div>
 
             <p className="text-xs text-foreground/60">Status: {currentStatusLabel}</p>
