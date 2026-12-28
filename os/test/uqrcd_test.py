@@ -257,5 +257,55 @@ class TheDoor(unittest.TestCase):
         self.assertIn("not running", self.uqrc("show").stdout)
 
 
+class TheDiagnosis(unittest.TestCase):
+    """swarm-UQRC: what the computer is under and which programs cause it, without sudo and without the manifold."""
+
+    def setUp(self):
+        os.environ["UQRC_DAEMON"] = DAEMON
+        os.environ["UQRC_DOOR"] = os.path.join(tempfile.mkdtemp(), "nobody-there")
+        loader = importlib.machinery.SourceFileLoader("swarm_uqrc", os.path.join(HERE, "../files/usr/bin/swarm-UQRC"))
+        self.d = importlib.util.module_from_spec(importlib.util.spec_from_loader("swarm_uqrc", loader))
+        loader.exec_module(self.d)
+        self.d.SECONDS = 0.5
+
+    def test_it_names_the_program_that_works_the_most(self):
+        busy = subprocess.Popen([sys.executable, "-c", "while True: pass"])
+        try:
+            self.d.manifold.pressures = lambda: {"cpu": 0.9, "memory": 0.1}
+            found = self.d.diagnose()
+        finally:
+            busy.kill()
+            busy.wait()
+        self.assertEqual(found["stress"], "severe")
+        self.assertEqual([c["pressure"] for c in found["causes"]], ["cpu"])
+        self.assertIn("python", found["causes"][0]["text"])
+        self.assertIsNone(found["manifold"])
+        shown = self.d.report(found)
+        self.assertIn("Stress: severe", shown)
+        self.assertIn("not running", shown)
+
+    def test_a_calm_computer_has_no_cause(self):
+        self.d.manifold.pressures = lambda: {"cpu": 0.0, "memory": 0.1, "drive": 0.0}
+        found = self.d.diagnose()
+        self.assertEqual((found["stress"], found["causes"]), ("calm", []))
+        self.assertTrue(found["applications"])
+        json.dumps(found)
+
+    def test_it_reads_the_manifold_when_it_is_there(self):
+        door = os.path.join(tempfile.mkdtemp(), "manifold.sock")
+        daemon = subprocess.Popen([sys.executable, DAEMON, door])
+        try:
+            until = time.monotonic() + 20
+            while not os.path.exists(door) and time.monotonic() < until:
+                time.sleep(0.05)
+            out = subprocess.run([sys.executable, os.path.join(HERE, "../files/usr/bin/swarm-UQRC"), "--json"], capture_output=True, text=True,
+                                 env={**os.environ, "UQRC_DOOR": door, "UQRC_DAEMON": DAEMON}, timeout=60)
+        finally:
+            daemon.kill()
+            daemon.wait()
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn(json.loads(out.stdout)["manifold"]["rule"], ("allow", "throttle", "defer"))
+
+
 if __name__ == "__main__":
     unittest.main()

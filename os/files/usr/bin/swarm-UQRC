@@ -1,0 +1,163 @@
+#!/usr/bin/python3
+"""swarm-UQRC: what this computer is under, and which programs cause it. Needs no sudo, and changes nothing.
+
+    swarm-UQRC            the report
+    swarm-UQRC --json     the same as JSON
+
+It reads the pressures as the manifold does (uqrcd: processor, memory, heat, battery, drive), watches every program
+for a second to see what each uses, and asks the manifold for its own view. It works when the manifold is not running.
+"""
+import importlib.machinery
+import importlib.util
+import json
+import os
+import sys
+import time
+
+sys.dont_write_bytecode = True
+
+
+def part(name, path):
+    loader = importlib.machinery.SourceFileLoader(name, path)
+    module = importlib.util.module_from_spec(importlib.util.spec_from_loader(name, loader))
+    loader.exec_module(module)
+    return module
+
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+manifold = part("uqrcd", os.environ.get("UQRC_DAEMON", "/usr/lib/swarmos/uqrcd"))
+client = part("uqrc", os.path.join(HERE, "uqrc"))
+
+WORDS = {"cpu": "Processor", "memory": "Memory", "heat": "Heat", "battery": "Battery", "drive": "Drive"}
+SECONDS = 1.0
+
+
+def programs():
+    """Each process: its name, the processor time it has used (ticks) and the memory it holds (bytes)."""
+    found = {}
+    page = os.sysconf("SC_PAGE_SIZE")
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            with open(f"/proc/{pid}/stat") as file:
+                stat = file.read()
+            with open(f"/proc/{pid}/statm") as file:
+                held = int(file.read().split()[1]) * page
+        except (OSError, ValueError, IndexError):
+            continue  # it ended meanwhile
+        name = stat[stat.index("(") + 1:stat.rindex(")")]
+        rest = stat[stat.rindex(")") + 2:].split()
+        if held == 0:
+            continue  # a part of the kernel
+        found[pid] = (name, int(rest[11]) + int(rest[12]), held)
+    return found
+
+
+def measure(seconds=SECONDS):
+    """Programs by name: how many processes, how much of one processor, how much memory."""
+    ticks = os.sysconf("SC_CLK_TCK")
+    before = programs()
+    began = time.monotonic()
+    time.sleep(seconds)
+    after = programs()
+    passed = max(0.001, time.monotonic() - began)
+    apps = {}
+    for pid, (name, used, held) in after.items():
+        if int(pid) == os.getpid():
+            continue
+        app = apps.setdefault(name, {"name": name, "processes": 0, "cpu": 0.0, "memory": 0})
+        app["processes"] += 1
+        app["memory"] += held
+        if pid in before and before[pid][0] == name:
+            app["cpu"] += 100 * (used - before[pid][1]) / ticks / passed
+    return list(apps.values())
+
+
+def total_memory():
+    for line in manifold.read("/proc/meminfo").splitlines():
+        if line.startswith("MemTotal:"):
+            return int(line.split()[1]) * 1024
+    return 0
+
+
+def size(count):
+    for unit in ("B", "KB", "MB", "GB"):
+        if count < 1024 or unit == "GB":
+            return f"{count:.0f} {unit}" if unit in ("B", "KB") else f"{count:.1f} {unit}"
+        count /= 1024
+
+
+def diagnose():
+    apps = measure()
+    pressure = manifold.pressures()
+    state = client.call({"op": "state"}) or None
+    worst = max(pressure.values(), default=0.0)
+    rule = "defer" if worst >= manifold.RULE_DEFER else "throttle" if worst >= manifold.RULE_THROTTLE else "allow"
+    cores = os.cpu_count() or 1
+    memory = total_memory()
+    by_cpu = sorted(apps, key=lambda a: -a["cpu"])
+    by_memory = sorted(apps, key=lambda a: -a["memory"])
+    causes = []
+    for name, level in sorted(pressure.items(), key=lambda item: -item[1]):
+        if level < 0.25:
+            continue
+        if name in ("cpu", "heat", "battery"):
+            busy = [a for a in by_cpu[:3] if a["cpu"] >= 5]
+            who = ", ".join(f'{a["name"]} ({a["cpu"]:.0f}% of a processor)' for a in busy) or "no single program: many small ones together"
+            what = {"cpu": "More is asked of the processors than they have", "heat": "The computer is hot, which comes from work",
+                    "battery": "The battery is running down, and work drains it"}[name]
+            causes.append({"pressure": name, "level": level, "text": f"{what}. Doing the most now: {who}."})
+        elif name == "memory":
+            who = ", ".join(f'{a["name"]} ({size(a["memory"])})' for a in by_memory[:3])
+            causes.append({"pressure": name, "level": level, "text": f"Little memory is free. Holding the most: {who}."})
+        elif name == "drive":
+            causes.append({"pressure": name, "level": level, "text": "The drive is nearly full. No program causes that now: files do (see df -h and du -sh ~/*)."})
+    listed = {a["name"]: a for a in by_cpu[:6] + by_memory[:6]}
+    for app in listed.values():
+        app["stress"] = max(app["cpu"] / (100 * cores), app["memory"] / memory if memory else 0)
+    return {
+        "stress": "severe" if rule == "defer" else "raised" if rule == "throttle" else "calm",
+        "pressure": pressure,
+        "causes": causes,
+        "applications": sorted(listed.values(), key=lambda a: -a["stress"])[:8],
+        "processors": cores,
+        "memory": memory,
+        "manifold": None if state is None else {
+            "q": state["q"], "context": state["context"], "field": state["field"], "rule": state["rule"], "gates": state["gates"],
+            "warmest": [s["id"] for s in sorted(state["synapses"], key=lambda s: -s["heat"])[:5] if s["heat"] > 0],
+        },
+    }
+
+
+def report(found):
+    lines = ["SWARM UQRC diagnostics", "", f"Stress: {found['stress']}", ""]
+    lines.append("What the computer is under")
+    for name, level in found["pressure"].items():
+        lines.append(f"  {WORDS[name]:<10} {client.bar(level)} {level * 100:3.0f}%")
+    lines.append("")
+    lines.append("Causes")
+    lines += [f"  {WORDS[c['pressure']]}: {c['text']}" for c in found["causes"]] or ["  None. Nothing presses on this computer now."]
+    lines.append("")
+    lines.append(f"Programs that ask the most ({found['processors']} processors, {size(found['memory'])} of memory)")
+    lines.append(f"  {'program':<22} {'processes':>9} {'processor':>10} {'memory':>10}")
+    for app in found["applications"]:
+        lines.append(f"  {app['name'][:22]:<22} {app['processes']:>9} {app['cpu']:>9.0f}% {size(app['memory']):>10}")
+    lines.append("")
+    m = found["manifold"]
+    if m is None:
+        lines.append("The manifold is not running (systemctl status swarmos-uqrc). The above was read without it.")
+    else:
+        lines.append(f"The manifold: Q_Score {m['q']:.4f}, the lattice says {m['field']}, the plain rule says {m['rule']}.")
+        if m["warmest"]:
+            lines.append(f"  Warmest synapses: {', '.join(m['warmest'])}")
+        lines.append("  More: uqrc show")
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] not in ("--json",):
+        print(__doc__.strip())
+        sys.exit(0 if sys.argv[1] in ("-h", "--help") else 1)
+    found = diagnose()
+    print(json.dumps(found) if sys.argv[1:] == ["--json"] else report(found))

@@ -315,6 +315,7 @@ exec bash <<'LOOK'
   check 'the windows of the desktop are its synapses' within 30 sh -c 'uqrc state | jq -e "[.synapses[].id] | any(startswith(\"app.open.\") or startswith(\"focus.\"))"'
   check 'what the system knows is held by root' sh -c 'uqrc state | jq -e "[.synapses[] | select(.id == \"system.started\" and .pinned)] | length == 1"'
   check 'the user holds nothing still' sh -c '! uqrc pin drive.open && ! uqrc unpin system.started'
+  check 'swarm-UQRC says what the computer is under, without sudo' sh -c 'swarm-UQRC | grep -q "^Stress: " && swarm-UQRC --json | jq -e ".manifold.rule and (.applications | length > 0)" && swarm-uqrc | grep -q "Q_Score"'
   check 'its gate answers' sh -c 'uqrc gate test.work | grep -Eqx "allow|throttle|defer"'
   check 'it has no network and no home folder' sh -c 'pid=$(systemctl show -p MainPID --value swarmos-uqrc) && [ "$pid" -gt 1 ] && [ "$(echo zyx87654 | sudo -S -k readlink /proc/$pid/ns/net)" != "$(readlink /proc/self/ns/net)" ] && [ "$(ps -o user= -p "$pid" | tr -d " ")" != root ]'
   /usr/lib/swarmos/uqrc-monitor &
@@ -322,7 +323,7 @@ exec bash <<'LOOK'
   sleep 3
   picture manifold
   pkill -f '^yad --title=SwarmOS Manifold'
-  check 'everything goes on without it' sh -c 'echo zyx87654 | sudo -S -k systemctl stop swarmos-uqrc && [ "$(uqrc gate test.work)" = allow ] && uqrc fire test.work && uqrc wait test.work 600'
+  check 'everything goes on without it' sh -c 'echo zyx87654 | sudo -S -k systemctl stop swarmos-uqrc && [ "$(uqrc gate test.work)" = allow ] && uqrc fire test.work && uqrc wait test.work 600 && swarm-UQRC | grep -q "manifold is not running"'
   check 'and it starts again' sh -c 'echo zyx87654 | sudo -S -k systemctl start swarmos-uqrc && sleep 3 && uqrc state | jq -e ".ticks >= 0"'
   [ -e "$HOME/installed-from-here" ] && say 'this is the stick it was installed from'
   [ -e /etc/swarmos-first-start ] && say 'files of the first image are there'

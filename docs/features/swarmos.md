@@ -336,6 +336,10 @@ held by one small program, and the parts of the system are its synapses. *Tools 
 it is, which fire together, the Q_Score and what the gate answers. `uqrc show` prints the same in a terminal, and
 `uqrc state` gives it as JSON.
 
+`swarm-UQRC` in a terminal is the diagnosis, and needs no `sudo`: how stressed the computer is, each pressure, the cause in
+words (which programs do the most work or hold the most memory, watched for a second), and the manifold's own view. It
+changes nothing, works when the manifold is stopped, and `swarm-UQRC --json` gives the same as JSON.
+
 - **Axes.** 0 is action (what happened), 1 is context (what the computer is under), 2 is reward (what ended well).
 - **Synapses.** A part of the system fires one by its name over `/run/uqrc/manifold.sock`, one line of JSON each way
   (`uqrc fire <name>`). A name has its place by the same hash as `textSites()` in the app. Today these fire: the kinds of
