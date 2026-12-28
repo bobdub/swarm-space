@@ -59,6 +59,8 @@ export interface StreamRoom {
   allowGuests?: boolean;
   /** Peers linked to the streamer's call, as the streamer's device last counted them. */
   viewerCount?: number;
+  /** Set when the stream shows a running game instead of a call of its own (`gameStream.ts`). */
+  game?: "roleplay";
   context: "profile" | "project";
   projectId?: string;
   visibility: StreamVisibility;
@@ -88,6 +90,7 @@ export interface CreateStreamRoomInput {
   title: string;
   description?: string;
   allowGuests?: boolean;
+  game?: "roleplay";
   visibility: StreamVisibility;
   invitees?: Array<{ handle: string; role: StreamParticipantRole }>;
 }

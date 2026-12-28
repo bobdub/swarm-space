@@ -8,6 +8,7 @@ import { useNavigate } from 'react-router-dom';
 import BrainUniverseScene from '@/components/brain/BrainUniverseScene';
 import { useStreaming } from '@/hooks/useStreaming';
 import { lobbyVariant } from '@/lib/brain/variants';
+import { isGameStream } from '@/lib/streaming/gameStream';
 import { waitForCalm } from '@/lib/guardrails/sceneGate';
 
 export default function BrainUniverse() {
@@ -24,7 +25,8 @@ export default function BrainUniverse() {
   }, []);
   const variant = lobbyVariant({
     onLeave: () => navigate('/explore'),
-    activeRoomId: activeRoom?.id,
+    // A game's stream has no call to enter; going into the Brain ends the game.
+    activeRoomId: isGameStream(activeRoom) ? undefined : activeRoom?.id,
   });
   return <BrainUniverseScene variant={variant} />;
 }
