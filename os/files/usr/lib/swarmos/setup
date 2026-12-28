@@ -228,7 +228,7 @@ Without a network you can go on, and SWARM shows what it has kept." \
         *WPA3*) short=1 ;;
         *) short=8 ;;
       esac
-      [ ${#key} -ge $short ] || { hint=$(warn "A password for this Wi-Fi has at least $short characters."); continue; }
+      [ ${#key} -ge $short ] || { hint=$(warn "Type the password of this Wi-Fi$([ $short -eq 1 ] || echo ", which has at least $short characters")."); continue; }
     fi
     if busy "Connecting to $(plain "$ssid")..." join "$ssid" "$kind" "$key"; then
       hint=
