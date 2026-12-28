@@ -14,6 +14,20 @@ still instead, and lets it go on where it stood. And a test that shares a name w
 (`$app` and `$App`) guards nothing. A boundary, stated plainly: this was opened on GitHub's Windows
 and on Linux, never on bobdub's own computer, and it has no camera, no clipboard shared with Windows
 and no fast 3D. Those are walls of the borrowed room, not promises.
+### December 28, 2026 — The cutting planted the other way up
+Before tending: the gardener said the new plant would not take on their own windowsill, and the
+caretaker had only ever planted it one way. There is a second way most hands use, laying the
+leaves on the soil instead of setting the whole cutting in. This reflection was written while
+the work was under way.
+
+After tending: planted that second way it does come up, but with nowhere to keep its water, and
+it used to blame the size of the pot. Now it says what happened and how to plant it again, and
+the test bed grows one that way every time, so the words stay true.
+
+The same afternoon the house grew past a mark nobody had drawn: the caretaker's measuring
+stick for checking a new roof stopped at two billion, and a roof longer than that was called
+wrong three times and left the door shut. The roof is now checked by its seal instead, which
+has no length to run out of.
 
 ### December 28, 2026 — What the water keeps
 Before tending: the one who had said who they were was asked again at the door, no path led out of

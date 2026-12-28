@@ -4,7 +4,8 @@
 # was written to it. What the first start kept must be there both times. The first one also chooses a password, which
 # the other two have to type. Then the stick installs SwarmOS on an empty disk, account and all, and the disk starts.
 # Last, the stick fetches a newer SwarmOS by itself, from a server here, puts it in place at its next start, and
-# still has the account.
+# still has the account. At the end the image's files are copied onto a stick, as some programs write one, and SwarmOS
+# has to start from that too and say what such a stick can't do.
 #
 #   bash os/test/boot.sh os/dist/SwarmOS.iso [folder for pictures and logs]
 #
@@ -202,5 +203,25 @@ grep -aq '^swarmos-test: a snap of the older system still lies there' "$out/upda
 id=$(sed -n 's/^swarmos-test: the part the computer starts has the id //p' "$out/update.log")
 echo "The newer image by itself would give it the id $own, and it had $id."
 [ -n "$id" ] && grep -aq "^swarmos-test: the part the computer starts has the id $id\$" "$out/updated.log" || { echo "The part the computer starts got another id."; exit 1; }
-rm -rf "$stick" "$out/fetched" "$out/release" "$out/later" "$out/vars.fd" "$out/monitor" "$out/tmpfiles.extra"
-echo "SwarmOS started with BIOS and UEFI, and kept its data behind a password, also through a newer image, on a disk, and through updating itself."
+rm -rf "$stick" "$out/fetched" "$out/release"
+
+echo "== a stick made by copying the image's files onto it"
+# As Rufus does unless it is told otherwise: one part for files under an old-style table, and the image's files in it.
+# A computer starts from it too, but it has no room for the account and no image to put a newer one over, and SwarmOS
+# has to say that this is why nothing is kept.
+stick=$out/copied.img
+mkdir "$out/files"
+xorriso -osirrox on -indev "$iso" -extract / "$out/files" 2> /dev/null
+chmod -R u+rwX "$out/files"
+truncate -s 8G "$stick"
+echo 'start=2048, type=c, bootable' | sfdisk -q "$stick"
+mkfs.vfat -F 32 -n SWARMOS --offset 2048 "$stick" $((8 * 1024 * 1024 - 1024)) > /dev/null
+for file in "$out/files"/* "$out/files"/.disk; do MTOOLS_SKIP_CHECK=1 mcopy -s -Q -i "$stick@@1048576" "$file" ::; done
+rm -rf "$out/files"
+cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$out/vars.fd"
+cp "$out/later" "$out/tmpfiles.extra"
+echo 'f /etc/swarmos-test-copied' >> "$out/tmpfiles.extra"
+start copied "${uefi[@]}"
+grep -aq '^swarmos-test: ok   a stick of copied files says so' "$out/copied.log" || { echo "Nothing said why the stick keeps no data."; exit 1; }
+rm -rf "$stick" "$out/later" "$out/vars.fd" "$out/monitor" "$out/tmpfiles.extra"
+echo "SwarmOS started with BIOS and UEFI, and kept its data behind a password, also through a newer image, on a disk, and through updating itself. It also started from a stick of copied files, and said what that stick can't do."
