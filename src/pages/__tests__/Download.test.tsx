@@ -57,6 +57,13 @@ it("offers the whole SwarmOS for Windows, and only the desktop for ARM, which ne
 
   pick(/^OS(?! App)/);
   pick(/^OS App/);
+  pick(/^Mac/);
+  expect(links()).toEqual(expect.arrayContaining([`${OS}/SwarmOS.dmg`, `${OS}/SwarmOS.dmg.sha256`]));
+  fireEvent.click(screen.getByRole("link", { name: "Get Swarm Browser for Mac" }));
+  expect(links()).toContain(`${BROWSER}/Swarm-Browser-arm64.dmg`);
+
+  pick(/^OS(?! App)/);
+  pick(/^OS App/);
   pick(/^Linux/);
   expect(links()).toEqual(expect.arrayContaining([`${OS}/SwarmOS.deb`, `${OS}/SHA256SUMS.txt`]));
 });
