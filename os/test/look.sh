@@ -148,7 +148,7 @@ exec bash <<'LOOK'
     list=$(/usr/lib/swarmos/start-menu-list) && echo "$list" | grep -q "^OBS Studio," &&
     [ "$(echo "$list" | grep -c "^App Center,")" = 1 ] && ! echo "$list" | grep -q /snap/bin/snap-store'
   held() { snap refresh --time 2> /dev/null | grep -q '^hold: forever'; }
-  check 'snapd fetches nothing unasked' within 300 held
+  check 'snapd fetches nothing unasked' within 300 held || say "snapd says: $(snap refresh --time 2>&1 | tr '\n' ' ')"
   # bobdub chose this: the App Center may add snaps, which asks for an administrator everywhere else.
   check 'the App Center may add snaps without a password' pkcheck --action-id io.snapcraft.snapd.manage --process $$
   check 'and nothing else of snapd is allowed' sh -c '! pkcheck --action-id io.snapcraft.snapd.manage-interfaces --process $0' $$
