@@ -6,10 +6,10 @@ The same desktop also comes for a computer that keeps the system it has: as `Swa
 and as `SwarmOS.exe` [on top of Windows](#on-top-of-windows). The image itself runs on Windows too, as `SwarmOS-Linux.exe`
 [in a window](#in-a-window-on-windows).
 The workflows `swarmos.yml`, `swarmos-windows.yml` and `swarmos-window.yml` build all four and start them. On main, what passed is published on the
-GitHub release `swarmos`: the image as `SwarmOS-<version>.iso` (in parts when it is over 2 GB, which a release does not take), `SwarmOS.deb`,
+GitHub release `swarmos`: the image as one file `SwarmOS-<version>.iso` (the build refuses one of 2 GB or more, which a release does not take, because bobdub wants nothing to join), and only the newest, `SwarmOS.deb`,
 `SwarmOS.exe`, `SwarmOS-Linux.exe`, and the signed list `swarmos.json` that a SwarmOS in use reads to update itself. A pull request publishes nothing.
 People get all three from `/download` (`src/pages/Download.tsx`). It links the image's release page, never the image, because
-the file's name changes with every version and it may be in parts.
+the file's name changes with every version.
 
 ## What is in it
 
@@ -21,8 +21,9 @@ the file's name changes with every version and it may be in parts.
   has Wi-Fi, sound, screens, keyboard, time zone, the background, the place of the bar and the start password.
 - **A menu** behind the first button on the bar: tools (files, calculator, terminal, text editor), the applications by kind with
   Ubuntu's App Center first, the Software Manager, the Update Manager, settings, the welcome, and *Restart*, *Sleep* and *Turn off*.
-- **Programs to create with**: Blender, Kdenlive, OBS Studio, Krita, GIMP, Inkscape, Audacity and KolourPaint, as Ubuntu 24.04 has
-  them.
+- **Programs to create with**: Blender, Kdenlive, OBS Studio, Krita, GIMP, Inkscape and Audacity, as Ubuntu 24.04 has them.
+  The image has to stay one file under 2 GB. If it ever gets too large, bobdub wants OBS Studio to leave first. KolourPaint
+  left already, since GIMP does what it did.
 - **A set-up** at the first start, before the browser opens (`setup`), in the order bobdub laid out. *Next* goes on, *Skip*
   leaves a page as it is, and closing the window leaves the set-up:
   1. **Welcome.**
@@ -74,9 +75,10 @@ A newer version is written to the stick the same way. The account stays (below),
   1.5 GB after. An 8 GB stick leaves about 4.5 GB for the account, which is one or two programs: use a larger stick to add more. An add
   that fails or is stopped takes away again what it had brought.
 - **Ubuntu's App Center** (the snap `snap-store`) is in *Applications*, because bobdub asked for it. It adds snaps from the
-  [Snap Store](https://snapcraft.io/store). The build fetches it and the snaps it runs on (`os/build.sh` reads from each which
-  those are), about 700 MB, and puts them in the image as Ubuntu's own images have theirs. snapd sets them up at the start, once
-  with an account and every time without, which takes a moment: the entry in the menu waits for it (`app-center`).
+  [Snap Store](https://snapcraft.io/store). It is **not in the image**: with the snaps it runs on it is 1.2 GB, which an image of one file under 2 GB has no room
+  for, and it shows nothing without the Snap Store anyway. The welcome has a page *Get the App Center* that recommends it and fetches it (`app-center --get`), and its entry in the
+  menu (`app-center`) asks, then fetches it from the Snap Store and opens it. With an account that happens once, and after a newer SwarmOS it comes back by itself like every
+  other snap (below). Without an account it lasts until the computer is switched off.
   - **What it adds becomes part of the system**, not of the home folder, and may be given the whole system. It asks no password
     for that, because nobody here has one (`50-swarmos.rules`). See *Safety*.
   - Without an account, what is added lies in memory and is gone at the next start.

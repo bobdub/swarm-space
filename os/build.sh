@@ -69,47 +69,8 @@ install -m 644 "$root/opt/Swarm Browser/resources/apparmor-profile" "$root/etc/a
 chmod 755 "$root/opt/Swarm Browser/chrome-sandbox"
 mkdir -p "$root/var/crash" # casper looks for it
 
-echo "== Ubuntu's App Center"
-# It comes as a snap, with the snaps it runs on. They lie in the image as Ubuntu's own images have theirs, and snapd puts
-# them in place at the start (once with an account, every time without). Which those are is read from each snap itself.
-seed=$root/var/lib/snapd/seed
-mkdir -p "$seed/snaps" "$seed/assertions"
-wanted="snapd snap-store" had=" " lines=
-while [ -n "$wanted" ]; do
-  name=${wanted%% *}
-  wanted=${wanted#"$name"}
-  wanted=${wanted# }
-  case $had in *" $name "*) continue ;; esac
-  had="$had$name "
-  # The App Center has a branch for each Ubuntu, as Ubuntu's own image takes it.
-  channels=stable
-  [ "$name" != snap-store ] || channels="2/stable/ubuntu-24.04 2/stable"
-  for channel in $channels; do
-    ! (cd "$seed/snaps" && UBUNTU_STORE_ARCH=amd64 snap download --channel="$channel" "$name" > /dev/null) || break
-  done
-  mv "$seed/snaps/${name}"_*.assert "$seed/assertions/"
-  file=$(basename "$seed/snaps/${name}"_*.snap)
-  about=$(unsquashfs -cat "$seed/snaps/$file" meta/snap.yaml)
-  echo "$name $(sed -n 's/^version: *//p' <<< "$about"), $(($(stat -c %s "$seed/snaps/$file") / 1024 / 1024)) MB"
-  # What it needs comes before it in the list, as snapd wants it.
-  lines="  - name: $name
-    channel: $channel
-    file: $file
-$lines"
-  base=$(sed -n 's/^base: *//p' <<< "$about")
-  # A program that names nothing to run on means the oldest of them.
-  [ -n "$base" ] || grep -Eq '^type: *(snapd|base|os|core)' <<< "$about" || base=core
-  # shellcheck disable=SC2046,SC2086 # one space between the names, and none before the first
-  wanted=$(echo $wanted $base $(sed -n 's/^ *default-provider: *\([^:]*\).*/\1/p' <<< "$about" | sort -u))
-done
-printf 'snaps:\n%s' "$lines" > "$seed/seed.yaml"
-# Who vouches for the list: Ubuntu's general model for a computer, with its key and its owner.
-snap known --remote model series=16 model=generic-classic brand-id=generic > "$seed/assertions/model"
-snap known --remote account-key \
-  public-key-sha3-384="$(sed -n 's/^sign-key-sha3-384: //p' "$seed/assertions/model")" > "$seed/assertions/account-key"
-snap known --remote account account-id="$(sed -n 's/^account-id: //p' "$seed/assertions/account-key")" > "$seed/assertions/account"
-snap debug validate-seed "$seed/seed.yaml"
-grep -q 'name: snap-store' "$seed/seed.yaml"
+# Ubuntu's App Center is not in the image. With the snaps it runs on it is 1.2 GB, which no image under 2 GB has room
+# for, and it shows nothing without the Snap Store. It is fetched from there when it is first opened (app-center).
 # With the time, so that of two from one day SwarmOS knows the newer (install-system, swarmos_newer in data.sh).
 version="$(date -u +%Y.%m.%d.%H%M)"
 rm -f "$root/etc/os-release" "$root/etc/issue" "$root/etc/legal"
@@ -247,8 +208,12 @@ xorriso -as mkisofs -quiet -r -J -joliet-long -iso-level 3 -V SwarmOS -o "$work/
   -b boot/grub/i386-pc/eltorito.img -c boot.catalog -no-emul-boot -boot-load-size 4 -boot-info-table --grub2-boot-info \
   -eltorito-alt-boot -e '--interval:appended_partition_2:::' -no-emul-boot \
   "$iso"
-# The account begins at 3 GB (data.sh). An image that reached it would erase it.
-[ "$(stat -c %s "$work/SwarmOS.iso")" -lt $((2900 * 1024 * 1024)) ] || { echo "The image is too large." >&2; exit 1; }
+# The image is one file to download, and a release on GitHub takes no file of 2 GB or more. bobdub asked for this:
+# joining parts is not something most people will do. That also keeps it clear of the account, which begins at 3 GB
+# (data.sh): an image that reached it would erase it.
+size=$(stat -c %s "$work/SwarmOS.iso")
+echo "The image is $((size / 1024 / 1024)) MB."
+[ "$size" -lt $((2000 * 1024 * 1024)) ] || { echo "The image is too large to be one file on GitHub." >&2; exit 1; }
 mv "$work/SwarmOS.iso" "$out/SwarmOS.iso"
 (cd "$out" && sha256sum SwarmOS.iso > SwarmOS.iso.sha256)
 echo "$version" > "$out/SwarmOS.version"

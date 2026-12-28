@@ -75,7 +75,8 @@ mousepad
 gpicview
 mpv
 
-# To create with. Each brings a good part of the image, so think before adding one.
+# To create with. Each brings a good part of the image, so think before adding one: the image is one file on GitHub,
+# which takes none over 2 GB (build.sh). If it ever gets too large, bobdub wants OBS Studio to leave first.
 blender
 kdenlive
 frei0r-plugins
@@ -83,7 +84,6 @@ swh-plugins
 mediainfo
 kde-style-breeze
 krita
-kolourpaint
 gimp
 inkscape
 python3-lxml
@@ -97,5 +97,5 @@ obs-plugins
 flatpak
 xdg-desktop-portal-gtk
 
-# Ubuntu's App Center is a snap. The build brings it and what it runs on (build.sh).
+# Ubuntu's App Center is a snap. It is fetched when it is first opened (app-center): this is what fetches it.
 snapd

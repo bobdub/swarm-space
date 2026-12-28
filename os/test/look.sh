@@ -81,7 +81,7 @@ exec bash <<'LOOK'
   check 'the background is a picture' sh -c 'xprop -root _XROOTPMAP_ID | grep -q "pixmap id # 0x"'
   listed() { /usr/lib/swarmos/start-menu-list | grep -qi "^$1"; }
   for line in 'Tools,' 'Terminal,lxterminal,' 'Calculator,galculator,' 'Files,pcmanfm,' 'Software Manager,' 'Update Manager,' 'Welcome to SWARM,' \
-    'Restart,systemctl reboot,' 'Sleep,systemctl suspend,' 'Turn off,systemctl poweroff,' Blender Kdenlive Krita KolourPaint 'GNU Image' Inkscape Audacity; do
+    'Restart,systemctl reboot,' 'Sleep,systemctl suspend,' 'Turn off,systemctl poweroff,' Blender Kdenlive Krita 'GNU Image' Inkscape Audacity; do
     check "the menu has: ${line%%,*}" listed "$line"
   done
   may() { [ "$(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager "$1")" = 's "yes"' ]; }
@@ -147,13 +147,12 @@ exec bash <<'LOOK'
     check 'blender opens' opens blender ' - Blender'
     check 'kdenlive opens' opens kdenlive 'fps .* Kdenlive'
     check 'krita opens' opens krita 'Krita'
-    check 'kolourpaint opens' opens kolourpaint 'KolourPaint'
     check 'gimp opens' opens gimp 'GNU Image Manipulation'
     check 'inkscape opens' opens inkscape 'Inkscape'
     check 'audacity opens' opens audacity 'Audacity'
     check 'obs opens' opens obs 'OBS .*Profile'
-    # The entry in the menu waits until snapd has set it up. Its window for that has another name.
-    check 'the App Center opens' opens /usr/lib/swarmos/app-center '= "App Center"'
+    # bobdub took KolourPaint out: GIMP does what it did.
+    check 'KolourPaint is not in the image' sh -c '! command -v kolourpaint'
   fi
   if [ -e /etc/swarmos-test-flathub ]; then
     # Only when the test is asked to: it fetches half a gigabyte from Flathub, which is not ours to rely on.
@@ -178,9 +177,35 @@ exec bash <<'LOOK'
   fi
   check 'notices can be shown' sh -c 'gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.GetServerInformation'
   check 'sound is running' sh -c 'pgrep -x pipewire && pgrep -x wireplumber'
-  # Ubuntu's App Center and what it runs on are set up from the image by snapd, at the first start with this image.
-  check 'the snaps of the image are in place' within 300 sh -c '/usr/lib/swarmos/app-center --ready && snap list snap-store'
+  # Ubuntu's App Center is not in the image. snapd, which fetches it, has to be ready to.
+  check 'snapd takes orders' within 300 /usr/lib/swarmos/app-center --ready
   say "set up: $(systemctl is-active snapd.seeded.service) by the service, $(snap debug seeding 2>&1 | head -n 1) by snapd"
+  if [ -e "$HOME/kept" ]; then
+    # With an account it is fetched once: at a later start with the same image it is there.
+    [ ! -e /etc/swarmos-first-start ] || check 'the App Center stayed with the account' sh -c '[ -x /snap/bin/snap-store ] && snap list snap-store'
+  else
+    # Once, for real: it is fetched from the Snap Store the way its entry in the menu does it, and opens.
+    check 'the App Center is not in the image' sh -c '[ ! -e /snap/bin/snap-store ]'
+    /usr/lib/swarmos/app-center > /dev/null 2>&1 &
+    check 'its entry in the menu asks before it fetches' within 60 shown 'Fetching the App Center'
+    pkill -f '^yad --title=Fetching the App Center'
+    left() { ! pgrep -f '^/bin/bash /usr/lib/swarmos/app-center'; }
+    check 'and fetches nothing when the answer is no' sh -c '[ ! -e /snap/bin/snap-store ]' && check 'and leaves' within 30 left
+    fetched() { /usr/lib/swarmos/app-center --fetch > /tmp/center.said 2>&1 && snap list snap-store; }
+    # The store is asked until it answers.
+    if within 20 fetched; then say 'ok   the App Center is fetched from the Snap Store'
+    else say "FAIL the App Center is fetched from the Snap Store: $(tail -n 2 /tmp/center.said | tr '\n' ' ' | cut -c1-240)"; fi
+    say "room left beside it: $(df --output=avail -BM /var/lib/snapd | tail -1 | tr -d ' ')"
+    center() {
+      /usr/lib/swarmos/app-center > /dev/null 2>&1 &
+      local program=$! found=1
+      if within 300 shown '= "App Center"'; then found=0; else say "instead of the App Center there was: $(titles)"; fi
+      kill $program
+      pkill -f snap-store
+      return $found
+    }
+    check 'the App Center opens' center
+  fi
   say "snaps: $(snap list 2> /dev/null | sed 1d | cut -d' ' -f1 | tr '\n' ' ')"
   check 'the menu has OBS and the App Center, once' sh -c '
     list=$(/usr/lib/swarmos/start-menu-list) && echo "$list" | grep -q "^OBS Studio[ ,]" &&
@@ -201,7 +226,8 @@ exec bash <<'LOOK'
   # A newer SwarmOS brings its own system. The names of the snaps a person added stay, to be added again.
   if [ -e "$HOME/snap-added" ]; then
     remembered() { grep -qsx swarmos-test-snap /var/lib/swarmos/snaps /var/lib/swarmos/snaps.gone; }
-    check 'the snap that was added is remembered' within 300 remembered
+    # Before it, the App Center and what it runs on are fetched again, which the older system had.
+    check 'the snap that was added is remembered' within 1200 remembered
     [ ! -d /snap/swarmos-test-snap ] || say 'a snap of the older system still lies there'
     rm "$HOME/snap-added"
   fi

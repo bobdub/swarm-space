@@ -232,12 +232,9 @@ jobs:
           gh release upload swarmos --clobber files/SwarmOS-*.iso* files/SwarmOS.deb files/SHA256SUMS.txt
           # Last, so that no SwarmOS reads a list whose parts are not there yet.
           gh release upload swarmos --clobber files/swarmos.json
-          # The image before this one stays until the next one comes, so that a link someone was given an hour ago
-          # still answers. Older ones go only now. A SwarmOS that was fetching one asks again and gets this one.
-          # The version is in the name, and versions sort by their digits (os/build.sh).
-          images=$(gh release view swarmos --json assets --jq '.assets[].name' | grep '^SwarmOS-.*\.iso' || true)
-          kept=$(printf '%s\n' "$images" | sed -n 's/^SwarmOS-\([0-9.]*[0-9]\)\.iso.*/\1/p' | sort -u | tail -n 2)
-          for old in $images; do
-            version=$(printf '%s\n' "$old" | sed -n 's/^SwarmOS-\([0-9.]*[0-9]\)\.iso.*/\1/p')
-            printf '%s\n' "$kept" | grep -qxF "$version" || gh release delete-asset swarmos "$old" --yes
+          # bobdub asked for this: only the newest image is on the release, as one file. Every older one goes, and so
+          # do the parts of an image from when it was too large for one. A SwarmOS that was fetching one asks again
+          # and gets this one.
+          for old in $(gh release view swarmos --json assets --jq '.assets[].name' | grep '^SwarmOS-.*\.iso'); do
+            [ -e "files/$old" ] || gh release delete-asset swarmos "$old" --yes
           done
