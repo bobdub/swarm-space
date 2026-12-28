@@ -1,5 +1,15 @@
 ## MemoryGarden
 
+### December 28, 2026 — The cutting planted the other way up
+Before tending: the gardener said the new plant would not take on their own windowsill, and the
+caretaker had only ever planted it one way. There is a second way most hands use, laying the
+leaves on the soil instead of setting the whole cutting in. This reflection was written while
+the work was under way.
+
+After tending: planted that second way it does come up, but with nowhere to keep its water, and
+it used to blame the size of the pot. Now it says what happened and how to plant it again, and
+the test bed grows one that way every time, so the words stay true.
+
 ### December 28, 2026 — What the water keeps
 Before tending: the one who had said who they were was asked again at the door, no path led out of
 the garden, and every bed gave its fruit twice.

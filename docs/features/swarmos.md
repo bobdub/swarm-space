@@ -42,6 +42,14 @@ Write `SwarmOS.iso` to a stick of 8 GB or more with balenaEtcher, or Rufus in it
 stick is lost.** Then start the computer from it (often F12, F9 or Esc while it starts). In VirtualBox, choose the
 `.iso` as the disc of a new 64-bit Ubuntu machine with 4 GB of memory.
 
+Rufus asks how to write, and recommends *ISO Image mode*, which copies the image's files onto the stick. A computer
+starts SwarmOS from such a stick too, but the stick is then one place for files: there is no room for the account, and no
+image to put a newer one over. SwarmOS says so when it starts (`warn-unsaved`), and how to write the stick again.
+
+If the computer does not offer the stick at all: the start files are Ubuntu's, signed with Microsoft's key of 2011
+for other systems. A computer whose Secure Boot does not trust that key passes the stick over without a word. Its
+firmware settings then have *Allow Microsoft 3rd Party UEFI CA*, or Secure Boot can be switched off there.
+
 The start menu also has *safe graphics*, for a screen that stays black, *save nothing this time*, *Install on a disk of this
 computer* and *Erase the saved account*. The last two ask once more.
 
