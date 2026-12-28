@@ -738,15 +738,30 @@ sealed class EditorWindow : ToolWindow
             if (where.ShowDialog(this) != DialogResult.OK) return false;
             to = where.FileName;
         }
+        var words = shortEnds ? text.Text.Replace("\r\n", "\n") : text.Text;
+        var kept = encoding;
+        // What is written must read back as what is here. An older file's encoding does not have every letter that can be typed.
+        if (kept.GetString(kept.GetBytes(words)) != words)
+        {
+            var wide = new UTF8Encoding(true);
+            if (wide.GetString(wide.GetBytes(words)) != words)
+            {
+                Program.Tell("Some of what is here is not a letter that any file can keep, so it is not saved. Take it out and save again.");
+                return false;
+            }
+            if (!Program.Ask("Some of these letters can't be kept in the encoding this file came in.\n\nSave it as UTF-8 instead? A very old program may show such a file differently.")) return false;
+            kept = wide;
+        }
         try
         {
-            File.WriteAllText(to, shortEnds ? text.Text.Replace("\r\n", "\n") : text.Text, encoding);
+            File.WriteAllText(to, words, kept);
         }
         catch (Exception unwritten) when (unwritten is IOException or UnauthorizedAccessException or NotSupportedException)
         {
             Program.Tell($"It could not be saved: {unwritten.Message}");
             return false;
         }
+        encoding = kept;
         file = to;
         changed = false;
         Title();
