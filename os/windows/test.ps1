@@ -5,6 +5,8 @@
 #
 #   ./os/windows/test.ps1 -App os/dist/windows/SwarmOS.exe [-Pictures <folder>] [-Show]
 #
+# The file for ARM (SwarmOS-arm64.exe) goes the same way, on a Windows on ARM, and has to run there as ARM.
+#
 # -Show also writes the pictures into the output, for who can read that but can't get at the folder.
 # -Inside is for the copy of this script that it starts on the SwarmOS desktop, which is the only place to see that from.
 param([Parameter(Mandatory)][string]$App, [string]$Pictures = 'os/dist/windows/test', [switch]$Show, [string]$Inside = '')
@@ -62,6 +64,26 @@ public static class Win
     }
 
     delegate bool WindowSeen(IntPtr window, IntPtr extra);
+
+    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(int rights, bool inherit, int process);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetProcessInformation(IntPtr process, int kind, out long answer, int size);
+
+    /// <summary>The processor a running program was started for, as the mark in a file names it: 0xAA64 is ARM, 0x8664 is Intel.</summary>
+    public static int Machine(int process)
+    {
+        IntPtr handle = OpenProcess(0x1000 /* to ask only */, false, process);
+        if (handle == IntPtr.Zero) throw new Win32Exception();
+        try
+        {
+            long answer;
+            if (!GetProcessInformation(handle, 9 /* the machine */, out answer, 8)) throw new Win32Exception();
+            return (int)(answer & 0xFFFF);
+        }
+        finally
+        {
+            CloseHandle(handle);
+        }
+    }
 
     [DllImport("user32.dll")] static extern bool EnumWindows(WindowSeen seen, IntPtr extra);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
@@ -413,8 +435,24 @@ $shell = (Get-Process -Id $PID).Path
 function On-Screen { [Win]::InputDesktop() }
 function Browsers { @(Get-Process 'Swarm Browser' -ErrorAction SilentlyContinue) }
 # The two programs that SwarmOS is. Its tools are the same file, started with --tool.
-function Parts { @(Get-CimInstance Win32_Process -Filter "Name = 'SwarmOS.exe'" | Where-Object CommandLine -notmatch '--tool') }
-function Tools { @(Get-CimInstance Win32_Process -Filter "Name = 'SwarmOS.exe'" | Where-Object CommandLine -match '--tool') }
+# The file has another name for ARM (SwarmOS-arm64.exe), and it is tried under the name that people get.
+$file = Split-Path $App -Leaf
+function Parts { @(Get-CimInstance Win32_Process -Filter "Name = '$file'" | Where-Object CommandLine -notmatch '--tool') }
+function Tools { @(Get-CimInstance Win32_Process -Filter "Name = '$file'" | Where-Object CommandLine -match '--tool') }
+# The processor that the file says it is for.
+$bytes = [IO.File]::ReadAllBytes($App)
+$made = [BitConverter]::ToUInt16($bytes, [BitConverter]::ToInt32($bytes, 0x3C) + 4)
+# The file for ARM is there to run as ARM. Windows could also run it as Intel, by emulation, and nobody would see the difference.
+function Runs-As-Made {
+  if ($made -ne 0xAA64) { return }
+  $parts = Parts
+  if ($parts.Count -ne 2) { throw "SwarmOS is $($parts.Count) programs instead of 2" }
+  foreach ($part in $parts) {
+    $runs = [Win]::Machine($part.ProcessId)
+    if ($runs -ne $made) { throw ('{0} runs for the processor 0x{1:X4}, not for ARM (0xAA64)' -f $file, $runs) }
+  }
+  Write-Host "$file runs for ARM itself, without emulation"
+}
 # What SwarmOS asks or says in Windows.
 function Box { [Win]::Windows() | Where-Object { $_.Class -eq '#32770' -and $_.Title -eq 'SwarmOS' } | Select-Object -First 1 }
 
@@ -495,6 +533,7 @@ try {
   Start-Process -FilePath $browser
   Wait-For 'Swarm Browser to open in Windows' 180 { [Win]::Windows() | Where-Object { $_.Title -match 'Swarm Browser$' } }
   $guard = Open-SwarmOS
+  Runs-As-Made
   # To Windows for a moment, by the keys for that. Back by its button in Windows' bar, and by starting SwarmOS again.
   Away 'away'
   $button = $null

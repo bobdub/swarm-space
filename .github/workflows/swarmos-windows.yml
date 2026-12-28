@@ -2,6 +2,7 @@ name: SwarmOS for Windows
 
 # Builds SwarmOS.exe (os/windows/), the SwarmOS desktop over Windows, and opens it on a real Windows over the published
 # Swarm Browser: used, left, and ended the hard way (os/windows/test.ps1). The file is kept with the run for two weeks.
+# SwarmOS-arm64.exe is the same for Windows 11 on ARM, built and opened on a Windows on ARM, over the browser for ARM.
 # On main, what passed is published on the release "swarmos", beside the image (swarmos.yml).
 on:
   pull_request:
@@ -31,59 +32,69 @@ concurrency:
 
 jobs:
   windows:
-    name: Build and open SwarmOS.exe
-    runs-on: windows-latest
+    name: Build and open ${{ matrix.file }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    strategy:
+      # One going wrong says nothing about the other, and must not keep the other from being published.
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, processor: x64, file: SwarmOS.exe, browser: Swarm-Browser-Setup.exe, kept: SwarmOS-exe, pictures: swarmos-windows-test }
+          - { os: windows-11-arm, processor: arm64, file: SwarmOS-arm64.exe, browser: Swarm-Browser-Setup-arm64.exe, kept: SwarmOS-arm64-exe, pictures: swarmos-windows-arm64-test }
     steps:
       - uses: actions/checkout@v4
 
       - name: Build
         run: |
-          dotnet build os/windows -c Release -o os/dist/windows
-          Get-FileHash os/dist/windows/SwarmOS.exe -Algorithm SHA256 | Format-List Hash
+          dotnet build os/windows -c Release -o os/dist/windows -p:Processor=${{ matrix.processor }}
+          Get-FileHash os/dist/windows/${{ matrix.file }} -Algorithm SHA256 | Format-List Hash
 
       - name: Install the published Swarm Browser
         shell: pwsh
         run: |
           $from = 'https://github.com/bobdub/swarm-space/releases/download/swarm-browser'
-          Invoke-WebRequest "$from/Swarm-Browser-Setup.exe" -OutFile Swarm-Browser-Setup.exe
+          $file = '${{ matrix.browser }}'
+          Invoke-WebRequest "$from/$file" -OutFile $file
           Invoke-WebRequest "$from/SHA256SUMS.txt" -OutFile SHA256SUMS.txt
-          $hash = (Get-FileHash Swarm-Browser-Setup.exe -Algorithm SHA256).Hash.ToLower()
-          if (-not (Select-String -Path SHA256SUMS.txt -Pattern "^$hash\s+\*?Swarm-Browser-Setup\.exe" -Quiet)) { throw 'The download is cut short or changed' }
-          $setup = Start-Process -FilePath (Resolve-Path Swarm-Browser-Setup.exe) -ArgumentList '/S' -Wait -PassThru
+          $hash = (Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
+          if (-not (Select-String -Path SHA256SUMS.txt -Pattern "^$hash\s+\*?$([regex]::Escape($file))$" -Quiet)) { throw 'The download is cut short or changed' }
+          $setup = Start-Process -FilePath (Resolve-Path $file) -ArgumentList '/S' -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "Installer exit code: $($setup.ExitCode)" }
 
       - name: Open it over Windows
         shell: pwsh
         timeout-minutes: 20
-        run: ./os/windows/test.ps1 -App os/dist/windows/SwarmOS.exe -Pictures os/dist/windows/test -Show:$${{ inputs.show || false }}
+        run: ./os/windows/test.ps1 -App os/dist/windows/${{ matrix.file }} -Pictures os/dist/windows/test -Show:$${{ inputs.show || false }}
 
       - name: Write the program into the log
         if: inputs.show
         shell: pwsh
         run: |
-          $text = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path os/dist/windows/SwarmOS.exe)))
+          $text = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path os/dist/windows/${{ matrix.file }})))
           for ($at = 0; $at -lt $text.Length; $at += 4000) { Write-Host "program $($text.Substring($at, [Math]::Min(4000, $text.Length - $at)))" }
 
       - name: Keep the pictures
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: swarmos-windows-test
+          name: ${{ matrix.pictures }}
           path: os/dist/windows/test
           if-no-files-found: ignore
 
       - name: Keep the program
         uses: actions/upload-artifact@v4
         with:
-          name: SwarmOS-exe
-          path: os/dist/windows/SwarmOS.exe
+          name: ${{ matrix.kept }}
+          path: os/dist/windows/${{ matrix.file }}
           retention-days: 14
 
   publish:
     name: Publish SwarmOS.exe
     needs: windows
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    # Also when only one of the two passed: a file is kept with the run only after it was opened and left well, so what is
+    # there is published, and the other stays on the release as it was.
+    if: always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -97,13 +108,20 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: SwarmOS-exe
+          pattern: SwarmOS-*exe
+          merge-multiple: true
 
       # The notes of the release are written with the image (swarmos.yml).
       - name: Put it on the release
         run: |
-          sha256sum SwarmOS.exe > SwarmOS.exe.sha256
-          cat SwarmOS.exe.sha256
           gh release view swarmos > /dev/null 2>&1 ||
             gh release create swarmos --title "SwarmOS" --notes "SwarmOS.exe is the SwarmOS desktop on Windows 10 or 11. Install Swarm Browser first." --latest=false
-          gh release upload swarmos --clobber SwarmOS.exe SwarmOS.exe.sha256
+          passed=0
+          for file in SwarmOS.exe SwarmOS-arm64.exe; do
+            [ -e "$file" ] || continue
+            sha256sum "$file" > "$file.sha256"
+            cat "$file.sha256"
+            gh release upload swarmos --clobber "$file" "$file.sha256"
+            passed=$((passed + 1))
+          done
+          [ "$passed" -gt 0 ] || { echo "Neither file passed, so nothing is published"; exit 1; }

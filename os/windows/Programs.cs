@@ -28,6 +28,8 @@ static class Programs
     static readonly Regex Beside = new("uninstall|remove|read ?me|help|manual|documentation|licen[cs]e|website|release notes|what's new|changelog",
         RegexOptions.IgnoreCase);
     static readonly string[] OfWindows = ["Startup", "Administrative Tools", "Accessibility", "Accessories", "System Tools", "Maintenance"];
+    /// <summary>SwarmOS itself under its two names, for Intel and for ARM: it is open already.</summary>
+    static readonly string[] Own = ["SwarmOS.exe", "SwarmOS-arm64.exe"];
 
     /// <summary>By name. Takes a moment, so ask once.</summary>
     public static List<Entry> Find()
@@ -52,7 +54,7 @@ static class Programs
                     var (file, arguments, folder) = Read(shell!, shortcut);
                     var program = Path.GetFileName(file);
                     if (!file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(file)
-                        || program.Equals("SwarmOS.exe", StringComparison.OrdinalIgnoreCase) || program.Equals("Swarm Browser.exe", StringComparison.OrdinalIgnoreCase)) continue;
+                        || Own.Contains(program, StringComparer.OrdinalIgnoreCase) || program.Equals("Swarm Browser.exe", StringComparison.OrdinalIgnoreCase)) continue;
                     // The person's own shortcut comes first and stands for the same one in the menu for everybody.
                     if (!found.ContainsKey($"{file}|{arguments}")) found[$"{file}|{arguments}"] = new Entry(name, group, file, arguments, folder);
                 }
