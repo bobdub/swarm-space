@@ -131,12 +131,18 @@ jobs:
       - name: Give this build its version
         run: node scripts/app-version.mjs desktop ${{ github.run_number }}
 
-      # Windows 11 asks whether an app may use the network when one first listens there, as the tests do. The
-      # question stays in front of everything until it is answered, and nobody is there to answer it.
-      - name: Let the firewall ask nothing
+      # Windows 11 puts questions of its own in front of everything until they are answered, and nobody is there to
+      # answer: whether an app may use the network when it first listens there, as the tests do, and whether to
+      # finish setting up the computer (WWAHost).
+      - name: Let Windows ask nothing
         if: runner.os == 'Windows'
         shell: pwsh
-        run: Set-NetFirewallProfile -All -NotifyOnListen False
+        run: |
+          Set-NetFirewallProfile -All -NotifyOnListen False
+          $setup = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement'
+          New-Item -Force $setup | Out-Null
+          Set-ItemProperty $setup ScoobeSystemSettingEnabled 0 -Type DWord
+          Get-Process WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force
 
       - name: Test the desktop app
         working-directory: desktop
