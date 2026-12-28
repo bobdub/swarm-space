@@ -139,7 +139,6 @@ function Conversation({ npcId, talk, playerId }: { npcId: string; talk: TalkStat
       <div
         onPointerDown={beginMove}
         data-testid="npc-talk-handle"
-        title="Drag to move"
         className="flex shrink-0 cursor-move touch-none select-none items-start justify-between gap-2"
       >
         <div className="min-w-0">
