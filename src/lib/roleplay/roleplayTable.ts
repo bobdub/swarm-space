@@ -31,7 +31,7 @@
 import { readCharacter, type Character, type Skill } from './character';
 import { rollUpTo } from './dice';
 import { distance, landingPlace, PIECE_GAP, readPlace, type Place } from './globe';
-import { cleanItemName, findCarried, readItems, shownItems, type Item, declareItem, findDeclared, gainItem, isBoost, MAX_DECLARED, readDeclared, type Declared } from './items';
+import { cleanItemName, findCarried, readItems, shownItems, type Item, declareItem, findDeclared, gainItem, isBoost, tallyItem, MAX_DECLARED, readDeclared, type Declared } from './items';
 import { isPlayersLine, isQuantity, readLot, type Lot, isTale, MAX_STORY_LENGTH, mergeEntries, readEntry, readText, type LogEntry, type NewEntry, type TaleEntry } from './log';
 import {
   gamePostText, HARMFUL_DANGER, healthOf, isHealth, joinTales, keepSave, MAX_PEOPLE, MAX_SAVES, newestPage, readPlaces, readSave, readSaves, readShares, readTale, taleMark, talePages, wantsSave,
@@ -831,12 +831,13 @@ export class RoleplayTable {
     return true;
   }
 
-  /** The shares with more of an item given to, or sent by, this player; null when their list is full. */
+  /** The shares with more of an item given to, or sent by, this player; null when their list is full or the count can go no higher. */
   private withItem(shares: Shares, peerId: string, side: 'given' | 'sent', item: string, quantity: number): Shares | null {
     const name = this.view.players.get(peerId)!.character.name;
     const { [peerId]: share = { name, found: {}, dangers: 0 }, ...rest } = shares;
-    const list = gainItem(share[side] ?? [], item, quantity);
-    if (list.length > MAX_DECLARED) return null;
+    // A total that stopped counting would let an item be handed on and kept.
+    const list = tallyItem(share[side] ?? [], item, quantity);
+    if (!list || list.length > MAX_DECLARED) return null;
     return { ...Object.fromEntries(Object.entries(rest).slice(-(MAX_PEOPLE - 1))), [peerId]: { ...share, name, [side]: list } };
   }
 

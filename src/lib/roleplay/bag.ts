@@ -43,12 +43,21 @@ export function settleBag(bag: Bag, self: string, found: Earned): Bag {
   const { [self]: had = {}, ...others } = bag.taken;
   const taken: Earned = {};
   let changed = false;
+  // One item can be found, given and sent on. What the bag gains is the sum of those, so that
+  // an item that came and went again leaves nothing behind, whichever is counted first.
+  const gains = new Map<string, { name: string; by: number }>();
   for (const reward of new Set([...Object.keys(found), ...Object.keys(had)])) {
     const now = found[reward] ?? 0;
     const more = now - (had[reward] ?? 0);
     if (now) taken[reward] = now;
-    if (more) { items = gainItem(items, nameOf(reward), reward.startsWith(SENT) ? -more : more); changed = true; }
+    if (!more) continue;
+    changed = true;
+    const name = nameOf(reward);
+    const gain = gains.get(name.toLowerCase()) ?? { name, by: 0 };
+    gain.by += reward.startsWith(SENT) ? -more : more;
+    gains.set(name.toLowerCase(), gain);
   }
+  for (const { name, by } of gains.values()) if (by) items = gainItem(items, name, by);
   return changed ? { items, taken: Object.keys(taken).length ? { ...others, [self]: taken } : others } : bag;
 }
 

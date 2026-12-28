@@ -31,6 +31,16 @@ export function gainItem(items: Item[], name: string, by: number): Item[] {
   return by > 0 ? changeQuantity([...items, { name, quantity: 0 }], name, by) : items;
 }
 
+/** A running total is not a bag: it only ever grows, so it is not held to what a bag may hold. */
+const MAX_TALLY = 1e12;
+
+/** Count `by` more of an item on a running total of what was given or sent. Null when the total can take no more. */
+export function tallyItem(items: readonly Item[], name: string, by: number): Item[] | null {
+  const held = items.find((i) => same(i.name, name));
+  if (!held) return [...items, { name, quantity: by }];
+  return held.quantity + by > MAX_TALLY ? null : items.map((i) => (i === held ? { ...i, quantity: i.quantity + by } : i));
+}
+
 export const findCarried = (items: readonly Item[], name: string): Item | undefined => items.find((i) => same(i.name, name));
 
 export const removeItem = (items: Item[], name: string): Item[] => items.filter((i) => !same(i.name, name));
