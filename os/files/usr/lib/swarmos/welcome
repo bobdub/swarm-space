@@ -50,7 +50,7 @@ The bar shows what is open. Network, sound and battery are at its right end."
 
   "<b>Save your Recovery Link</b> somewhere outside this drive. It is in Swarm Browser under Settings, Security, and it is the only way back to your account if the drive is lost.
 
-<b>A start password</b> keeps the drive closed to whoever finds it. SwarmOS offers one next, and Settings has it later.
+<b>A start password</b> keeps the drive closed to whoever finds it. The set-up of the first start offers one, and Settings has it later.
 
 If SwarmOS says that <b>nothing is saved</b>, it was started from a disc or without its drive. Then everything is gone when the computer is switched off."
 )

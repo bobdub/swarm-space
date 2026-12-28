@@ -20,8 +20,21 @@ GitHub release `swarmos`: the image as `SwarmOS-<version>.iso` (in parts when it
   Ubuntu's App Center first, the Software Manager, the Update Manager, settings, the welcome, and *Restart*, *Sleep* and *Turn off*.
 - **Programs to create with**: Blender, Kdenlive, OBS Studio, Krita, GIMP, Inkscape, Audacity and KolourPaint, as Ubuntu 24.04 has
   them.
-- **A welcome** at the first start: five short pages on what SwarmOS is, how it differs from a regular system and how to arrange
-  it. Every page can be skipped, and the menu has them for later.
+- **A set-up** at the first start, before the browser opens (`setup`), in the order bobdub laid out. *Next* goes on, *Skip*
+  leaves a page as it is, and closing the window leaves the set-up:
+  1. **Welcome.**
+  2. **This computer**: its name, and the password that is asked for at every start (the start password, which keeps the drive
+     closed). The name is kept by `computer-name` and given to the system at every start (`swarmos-name.service`), because
+     casper names the computer `swarmos` each time before that. So a new name is used from the next start. *Settings* has it too.
+  3. **Your SWARM account**, if SWARM is in reach: *Use computer name* opens the browser on the sign-up with that name filled in
+     (`swarm://home/auth?signup=1&name=...`, read in `src/pages/Auth.tsx`), *Custom account* opens it empty. **The password is
+     not handed over**: the person types it in the sign-up. A link that could fill in a password would let whoever sent a link
+     choose someone's password, and the page can't tell SwarmOS's link from another. Without internet the page says how to get
+     it, and can be passed.
+  4. **Time and date**: the time zone, and whether the network sets the clock. Without that, the date and time by hand.
+  5. **About SWARM**, with *Learn more* for the pages below.
+- **A welcome** (`welcome`): five short pages on what SwarmOS is, how it differs from a regular system and how to arrange
+  it. The set-up's last page leads to them, and the menu has them for later.
 
 ## Trying it
 
@@ -207,6 +220,8 @@ It is not code signed, so Windows warns about it like about Swarm Browser: **Mor
 - The Software Manager goes through flatpak's installation for the user alone. It has no helper with more rights, and must not get one:
   what a person adds there can then never change the system. Flathub is not ours: a program from there is as trustworthy as its maker,
   and its box is as tight as that program asked for.
+- `computer-name` needs no password, because all it can be made to do is name the computer, and a name is letters, digits and
+  hyphens. The person at the computer may also set the clock and say whether the network sets it (`50-swarmos.rules`).
 - The terminal is the user's own shell. It can do what the user can, which is nothing to the system.
 
 ## How the design fits

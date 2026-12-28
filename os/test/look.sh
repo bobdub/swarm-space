@@ -27,14 +27,21 @@ exec bash <<'LOOK'
     say end
     exit
   fi
-  # The welcome comes at the first start, and only then. Closing its window skips it.
+  # The set-up comes at the first start, before the browser, and only then. Closing its window leaves it.
   welcome() { titles | grep -q 'Welcome to SWARM'; }
   if [ ! -e "$HOME/kept" ]; then
     check 'the first start says welcome' within 120 welcome
+    check 'and the browser waits for it' sh -c '! pgrep -f "^/opt/Swarm Browser/swarm-browser"'
     picture welcome
     pkill -f '^yad --title=Welcome to SWARM'
-    skipped() { ! pgrep -f '^/bin/bash /usr/lib/swarmos/welcome' && [ -e "$HOME/.config/swarmos-welcomed" ]; }
-    check 'the welcome can be skipped' within 30 skipped
+    skipped() { ! pgrep -f '^/bin/bash /usr/lib/swarmos/setup' && [ -e "$HOME/.config/swarmos-welcomed" ]; }
+    check 'the set-up can be left' within 30 skipped
+    # What its pages do, without the pages. The name is used from the next start on.
+    check 'the computer can be named' pkexec /usr/lib/swarmos/computer-name Swarm-Test-7
+    check 'but not anything' sh -c '! pkexec /usr/lib/swarmos/computer-name "a;b" && ! pkexec /usr/lib/swarmos/computer-name -x && grep -qx Swarm-Test-7 /var/lib/swarmos/name'
+    check 'the clock can be left to the network or not' sh -c 'timedatectl set-ntp false && timedatectl set-ntp true'
+  else
+    check 'the computer has the name it was given' test "$(hostname)" = Swarm-Test-7
   fi
   # The title in index.html, which is there only once the site has loaded.
   page() { titles | grep -q 'Imagination.* - Swarm Browser'; }

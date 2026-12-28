@@ -1,5 +1,16 @@
 ## MemoryGarden
 
+### December 28, 2026 — Asking a name at the door
+Before tending: a new guest was shown straight into the big room, and a note on the wall said
+what the house was. Nobody asked what to call their corner of it, or what time it was where
+they came from. The gardener drew the hallway they wanted. This reflection was written while
+the work was under way, not before it.
+
+After tending: the hallway is there. It asks the computer's name, offers a lock, offers the
+way to an account, sets the clock, and says in two short paragraphs what is true about this
+place today. The lock's key is not passed through the wall to the big room: the guest carries
+it in themselves.
+
 ### December 28, 2026 — A second gate, and who holds its key
 Before tending: this garden had one wall all the way round, and nobody inside held a key to
 it. The gardener asked for Ubuntu's own shop to stand in it, and that shop sells things that

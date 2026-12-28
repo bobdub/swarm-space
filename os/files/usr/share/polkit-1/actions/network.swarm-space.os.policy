@@ -45,4 +45,15 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/swarmos/install-system</annotate>
   </action>
+  <!-- Needs no password, because all computer-name can be made to do is name the computer. -->
+  <action id="network.swarm-space.os.computer-name">
+    <description>Name the computer</description>
+    <message>SwarmOS wants to keep the computer's name</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/swarmos/computer-name</annotate>
+  </action>
 </policyconfig>

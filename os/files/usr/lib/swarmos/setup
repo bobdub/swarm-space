@@ -1,0 +1,183 @@
+#!/bin/bash
+# The set-up of the first start, in the order bobdub laid out: welcome, the computer's name and password, the SWARM account,
+# time and date, and what SWARM is. It comes before the browser opens. Next goes on, Skip leaves a page as it is, and closing
+# the window leaves the set-up. With --once it only shows at the first start, and with --name only the page for the name.
+# Says, on its last line, where the browser should open: nothing, or the page to sign up on.
+seen=$HOME/.config/swarmos-welcomed
+if [ "${1:-}" = --once ]; then
+  [ ! -e "$seen" ] || exit 0
+  mkdir -p "$HOME/.config"
+  : > "$seen"
+fi
+name=$(cat /var/lib/swarmos/name 2> /dev/null || hostname)
+link=
+
+# show <heading> <words> <more for yad>...
+show() {
+  local heading=$1 words=$2
+  shift 2
+  # The lines are broken here: left to itself the window gets far too tall for its words.
+  yad --title="Welcome to SWARM" --window-icon=swarm-browser --image=swarm-browser --center --on-top --width=680 --borders=20 --fixed \
+    --text="<span size='x-large' weight='bold'>$heading</span>
+
+$(fold -s -w 80 <<< "$words")" "$@"
+}
+
+# What was wrong with an answer, under the words of a page.
+warn() { printf "\n\n<span foreground='#ff8080'>%s</span>" "$1"; }
+
+hello() {
+  show "Welcome to SwarmOS" "SwarmOS is a small system built around <b>SWARM</b>, the Imagination network.
+
+A few questions first: what this computer is called, how it is kept closed, your SWARM account, and the time. Each can be skipped, and Settings has them later." \
+    --button="Skip all:9" --button="Next:0"
+}
+
+# The computer's name, and the password that is asked for at every start.
+computer() {
+  local hint= words answer button new again asked= typed=$name
+  while :; do
+    words="Give this computer a name. Other computers on your network see it. Letters, digits and hyphens, without spaces. It is used from the next start."
+    set -- --field="Computer name" "$typed"
+    if [ ! -e /run/swarmos-part ]; then
+      words="$words
+
+This start saves nothing, so there is no password to choose."
+    elif [ -e /run/swarmos-password ]; then
+      words="$words
+
+This SwarmOS has a start password already. Settings changes it."
+    else
+      asked=1
+      words="$words
+
+<b>The password</b> is asked for at every start, and keeps what you save closed to whoever finds the drive. It can't be replaced if you forget it. Leave it empty to go without one."
+      set -- --field="Computer name" --field="Password:H" --field="Password again:H" "$typed" "" ""
+    fi
+    [ -z "$hint" ] || words="$words$(warn "$hint")"
+    answer=$(show "This computer" "$words" --form --separator='\n' "$@" --button="Back:2" --button="Skip:1" --button="Next:0")
+    button=$?
+    [ $button -eq 0 ] || return $button
+    new=$(printf '%s\n' "$answer" | sed -n 1p)
+    typed=$new
+    if ! printf '%s' "$new" | grep -Eqx '[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?'; then
+      hint="A name has letters, digits and hyphens, and neither starts nor ends with a hyphen."
+      continue
+    fi
+    if [ "$new" != "$name" ]; then
+      pkexec /usr/lib/swarmos/computer-name "$new" || { hint="The name could not be kept."; continue; }
+      name=$new
+    fi
+    [ -n "$asked" ] || return 0
+    new=$(printf '%s\n' "$answer" | sed -n 2p)
+    again=$(printf '%s\n' "$answer" | sed -n 3p)
+    : > "$HOME/.config/swarmos-password-offered"
+    [ -n "$new$again" ] || return 0
+    if [ "$new" != "$again" ]; then
+      hint="The two passwords are not the same."
+    elif [ ${#new} -lt 8 ]; then
+      hint="Please use at least 8 characters for the password."
+    elif printf '\n%s\n' "$new" | pkexec /usr/lib/swarmos/start-password change "$(cat "$HOME/.config/swarmos-keyboard" 2> /dev/null || echo us)"; then
+      return 0
+    else
+      hint="The password could not be set."
+    fi
+  done
+}
+
+# SWARM has to be in reach to make an account on it.
+online() { curl -fsS --max-time 10 -o /dev/null https://swarm-space.lovable.app/; }
+
+account() {
+  local member offer=
+  # What SWARM takes as a user name: 3 to 20 letters, digits and underscores.
+  member=$(printf '%s' "$name" | tr - _ | cut -c1-20)
+  [ ${#member} -ge 3 ] || member=
+  [ -z "$member" ] || offer="<b>Use computer name</b> opens the sign-up with the name $member filled in. Type your password there yourself: SwarmOS hands no password to a web page.
+
+"
+  while :; do
+    if online; then
+      set -- --button="Back:2" --button="Skip:1" --button="Custom account:4"
+      [ -z "$member" ] || set -- "$@" --button="Use computer name:3"
+      show "Your SWARM account" "You are connected, and SWARM is in reach. Would you like to set up your SWARM account now?
+
+$offer<b>Custom account</b> opens the sign-up empty. With <b>Skip</b> you can sign up later, sign in to an account you have, or bring one back with its Recovery Link." "$@"
+      case $? in
+        3) link="swarm://home/auth?signup=1&name=$member"; return 0 ;;
+        4) link="swarm://home/auth?signup=1"; return 0 ;;
+        *) return $? ;;
+      esac
+    else
+      show "No internet yet" "SWARM is not in reach. Choose your Wi-Fi at the right end of the bar, or plug in a network cable, and check again.
+
+Without it you can go on, and set up your SWARM account in the browser later." \
+        --button="Back:2" --button="Go on without:1" --button="Check again:0" || return $?
+    fi
+  done
+}
+
+clock() {
+  local hint= zones zone network day time answer button shown_day shown_time
+  while :; do
+    zone=$(timedatectl show -p Timezone --value)
+    zones=$(timedatectl list-timezones | sed "s|^$zone\$|^$zone|" | paste -sd '!')
+    [ "$(timedatectl show -p NTP --value)" = no ] && network=FALSE || network=TRUE
+    shown_day=$(date +%Y-%m-%d)
+    shown_time=$(date +%H:%M)
+    answer=$(show "Time and date" "Where you are decides what the clock shows. With <b>network time</b> the clock is set by itself whenever there is internet. Without it, set the date and the time here.$hint" --form --separator='\n' --date-format=%Y-%m-%d \
+      --field="Time zone:CBE" --field="Network time:CHK" --field="Date:DT" --field="Time (24 hours)" \
+      "$zones" "$network" "$shown_day" "$shown_time" --button="Back:2" --button="Skip:1" --button="Next:0")
+    button=$?
+    [ $button -eq 0 ] || return $button
+    zone=$(printf '%s\n' "$answer" | sed -n 1p)
+    network=$(printf '%s\n' "$answer" | sed -n 2p)
+    day=$(printf '%s\n' "$answer" | sed -n 3p)
+    time=$(printf '%s\n' "$answer" | sed -n 4p)
+    if ! timedatectl list-timezones | grep -qxF "$zone"; then
+      hint=$(warn "Choose a time zone from the list.")
+      continue
+    fi
+    timedatectl set-timezone "$zone" || { hint=$(warn "The time zone could not be set."); continue; }
+    if [ "$network" = TRUE ]; then
+      timedatectl set-ntp true
+      return 0
+    fi
+    timedatectl set-ntp false
+    [ "$day $time" != "$shown_day $shown_time" ] || return 0
+    if ! printf '%s' "$day $time" | grep -Eqx '[0-9]{4}-[0-9]{2}-[0-9]{2} ([01][0-9]|2[0-3]):[0-5][0-9]'; then
+      hint=$(warn "Write the time as hours and minutes, like 14:05.")
+      continue
+    fi
+    timedatectl set-time "$day $time:00" && return 0
+    hint=$(warn "That date and time could not be set.")
+  done
+}
+
+about() {
+  show "About SWARM" "<b>SWARM is peer to peer.</b> The people on it connect to each other directly, pass each other's posts and calls along, and keep each other's sites in reach. No company's servers sit in the middle.
+
+<b>SwarmOS is built on Ubuntu.</b> Its programs are Ubuntu's, and SwarmOS itself comes signed by the SWARM project, so nothing that was changed on the way is taken." \
+    --button="Back:2" --button="Learn more:3" --button="Start:0"
+  case $? in
+    3) /usr/lib/swarmos/welcome; return 0 ;;
+    *) return $? ;;
+  esac
+}
+
+if [ "${1:-}" = --name ]; then
+  computer
+  exit 0
+fi
+page=0
+pages=(hello computer account clock about)
+while [ $page -lt ${#pages[@]} ]; do
+  "${pages[$page]}"
+  case $? in
+    0 | 1) page=$((page + 1)) ;;
+    2) page=$((page - 1)) ;;
+    # The window was closed, or all of it skipped.
+    *) break ;;
+  esac
+done
+echo "$link"

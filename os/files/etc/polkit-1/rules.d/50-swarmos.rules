@@ -7,9 +7,10 @@ polkit.addRule(function (action, subject) {
   }
 })
 
-// Whoever sits at the computer may choose its time zone.
+// Whoever sits at the computer may choose its time zone, set its clock, and say whether the network sets it.
 polkit.addRule(function (action, subject) {
-  if (action.id === 'org.freedesktop.timedate1.set-timezone' && subject.user === 'swarm' && subject.local && subject.active) {
+  if (['org.freedesktop.timedate1.set-timezone', 'org.freedesktop.timedate1.set-time', 'org.freedesktop.timedate1.set-ntp'].indexOf(action.id) >= 0 &&
+      subject.user === 'swarm' && subject.local && subject.active) {
     return polkit.Result.YES
   }
 })
