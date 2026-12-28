@@ -8,7 +8,7 @@ After=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/lib/swarmos/install-apps
+ExecStart=-/usr/lib/swarmos/install-apps
 TimeoutStartSec=10min
 
 [Install]

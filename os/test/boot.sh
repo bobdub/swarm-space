@@ -190,12 +190,20 @@ openssl rsa -in "$out/fetched/key.pem" -pubout -out "$out/fetched/key.pub" 2> /d
 openssl dgst -sha256 -sign "$out/fetched/key.pem" -out "$out/fetched/signature" "$out/release/swarmos.list"
 node "$here/../../scripts/app-release.mjs" seal "$out/release/swarmos.list" "$out/fetched/signature" "$out/release/swarmos.json"
 port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
-python3 -m http.server "$port" --bind 127.0.0.1 --directory "$out/release" > /dev/null 2>&1 &
+# Our releases lie side by side: "swarmos", and "swarm-apps" with a newer Personal Server than the image has, which
+# has to arrive through "sudo swarm-get upgrade" (look.sh).
+mkdir -p "$out/site/apps"
+ln -s ../release "$out/site/swarmos"
+SWARM_APP_VERSION=9999.0.0 bash "$here/../apps/personal-server/build.sh" "$out/site/apps" > /dev/null
+bash "$here/../apps/release.sh" "$out/site/apps" "$out/site/swarm-apps"
+openssl dgst -sha256 -sign "$out/fetched/key.pem" -out "$out/fetched/signature" "$out/site/swarm-apps/swarm-apps.list"
+node "$here/../../scripts/app-release.mjs" seal "$out/site/swarm-apps/swarm-apps.list" "$out/fetched/signature" "$out/site/swarm-apps/swarm-apps.json"
+python3 -m http.server "$port" --bind 127.0.0.1 --directory "$out/site" > /dev/null 2>&1 &
 server=$!
 trap 'kill $server 2> /dev/null || true' EXIT
 printf '%s\n' \
   "f+~ /usr/share/swarmos/signing-key.pem 0644 root root - $(base64 -w0 "$out/fetched/key.pub")" \
-  "f+~ /usr/share/swarmos/system-from 0644 root root - $(echo "http://10.0.2.2:$port" | base64 -w0)" \
+  "f+~ /usr/share/swarmos/system-from 0644 root root - $(echo "http://10.0.2.2:$port/swarmos" | base64 -w0)" \
   'f /etc/swarmos-test-update' 'd /snap/swarmos-test-snap 0755 root root -' >> "$out/tmpfiles.extra"
 start update "${uefi[@]}"
 kept update
@@ -214,7 +222,7 @@ grep -aq '^swarmos-test: a snap of the older system still lies there' "$out/upda
 id=$(sed -n 's/^swarmos-test: the part the computer starts has the id //p' "$out/update.log")
 echo "The newer image by itself would give it the id $own, and it had $id."
 [ -n "$id" ] && grep -aq "^swarmos-test: the part the computer starts has the id $id\$" "$out/updated.log" || { echo "The part the computer starts got another id."; exit 1; }
-rm -rf "$stick" "$out/fetched" "$out/release"
+rm -rf "$stick" "$out/fetched" "$out/release" "$out/site"
 
 echo "== a stick made by copying the image's files onto it"
 # As Rufus does unless it is told otherwise: one part for files under an old-style table, and the image's files in it.

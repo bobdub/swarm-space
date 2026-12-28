@@ -151,6 +151,22 @@ jobs:
           path: os/dist/SwarmOS.deb
           retention-days: 14
 
+      # Our apps that reach a SwarmOS in use through "sudo swarm-get upgrade", with no new image. The first is the
+      # Personal Server, which the image job tries: it installs a newer one this way (os/test/look.sh).
+      - name: Build the apps
+        if: matrix.suffix == ''
+        run: |
+          bash os/apps/personal-server/build.sh os/dist/apps
+          [ "$(dpkg-deb -f os/dist/apps/Swarm-Personal-Server.deb Package)" = swarm-personal-server ]
+
+      - name: Keep the apps
+        if: matrix.suffix == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: Swarm-Apps
+          path: os/dist/apps
+          retention-days: 14
+
   publish:
     name: Publish SwarmOS
     needs: [image, app]
@@ -171,6 +187,7 @@ jobs:
         with:
           sparse-checkout: |
             os/release.sh
+            os/apps/release.sh
             scripts/app-release.mjs
             scripts/app-sign.sh
           sparse-checkout-cone-mode: false
@@ -185,6 +202,11 @@ jobs:
         with:
           name: SwarmOS-deb
           path: built
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: Swarm-Apps
+          path: built-apps
 
       # A release takes no file over 2 GB, so a larger image goes there in parts.
       - name: Cut the image into parts and list them
@@ -203,6 +225,15 @@ jobs:
         run: |
           bash scripts/app-sign.sh files/swarmos.list files/swarmos.json
           rm files/swarmos.list
+
+      - name: List the apps and sign the list
+        env:
+          KEY: ${{ secrets.ANDROID_SIGNING_KEY }}
+        run: |
+          bash os/apps/release.sh built-apps apps
+          cat apps/swarm-apps.list
+          bash scripts/app-sign.sh apps/swarm-apps.list apps/swarm-apps.json
+          rm apps/swarm-apps.list
 
       - name: Checksums
         working-directory: files
@@ -256,3 +287,20 @@ jobs:
           for old in $(gh release view swarmos --json assets --jq '.assets[].name' | grep '^SwarmOS-.*\.iso'); do
             [ -e "files/$old" ] || gh release delete-asset swarmos "$old" --yes
           done
+
+      # The apps have a release of their own, where "sudo swarm-get upgrade" asks for them.
+      - name: Create or update the release of the apps
+        run: |
+          cat > apps-notes.md <<NOTES
+          The apps of SwarmOS that arrive without a new image. Nothing here is for downloading by hand: a SwarmOS in use fetches them with \`sudo swarm-get update\` and \`sudo swarm-get upgrade\`, and takes only what the signed list swarm-apps.json names.
+
+          Built from commit $GITHUB_SHA.
+          NOTES
+          if gh release view swarm-apps > /dev/null 2>&1; then
+            gh release edit swarm-apps --title "SwarmOS apps" --notes-file apps-notes.md --latest=false
+          else
+            gh release create swarm-apps --title "SwarmOS apps" --notes-file apps-notes.md --latest=false
+          fi
+          gh release upload swarm-apps --clobber apps/*.deb
+          # Last, so that no SwarmOS reads a list whose files are not there yet.
+          gh release upload swarm-apps --clobber apps/swarm-apps.json

@@ -264,11 +264,22 @@ this computer never had too. A change to the shell or the system is separate and
   The files are `<file>.deb`, `<file>-arm64.deb`, `<file>.rpm` and `<file>-arm64.rpm`, as the browser's are.
 - A package is ours: its name is `swarm-` and a word. A list with one entry in another form is left alone as a whole. The
   file must have the SHA-256 the list gives and be the package and version the list says.
-- **Nothing publishes this list yet**, because there is no second app. `update` then says so and nothing fails. The build
-  of the first app signs the list as `scripts/app-sign.sh` signs the others, in a job that installs no packages.
+- **The Personal Server is the first such app**, as bobdub asked: the package `swarm-personal-server`
+  (`os/apps/personal-server/build.sh`), made of the same files as in the image (`os/files`). The image is built with this
+  package in it, so it is there from the first start and the system knows its version. A change to it needs a higher
+  number in `os/apps/personal-server/version`; a SwarmOS in use then gets it through `upgrade`, with no new image.
+- An entry with `"for": "image"` is for the bootable SwarmOS only. The Personal Server has it for now: on top of another
+  Linux its drive (`/run/media/<person>`), its windows and its place in the menu are not there yet, and `update` says so
+  plainly there.
+- The workflow `swarmos.yml` builds the apps, and on main lists them (`os/apps/release.sh`), signs the list
+  (`scripts/app-sign.sh`, in the job that installs no packages) and publishes both on the release `swarm-apps`, the list last.
 - In the image the checked file and its list are kept in `/var/lib/swarmos/apps`. A newer image has only the apps it was
   built with, so `swarmos-apps.service` puts the kept ones back at the next start (`install-apps`, which checks them
-  again). That part is not tried by any test in an image yet.
+  again).
+- The image's test installs a Personal Server 9999.0.0 this way, from a release of its own with a key of its own
+  (`boot.sh`, `look.sh`): not unasked, then after a yes, and the server still holds its piece afterwards. Putting it back
+  after a newer image was tried by hand on Ubuntu only: the test's newer image trusts our real key again, so it rightly
+  leaves that made-up one alone.
 
 ## On top of another Linux
 

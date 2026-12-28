@@ -243,6 +243,7 @@ exec bash <<'LOOK'
   in_files() { gio mount -l | grep -q '^Mount.*: Test one -> file:///run/media/.*/Test%20one$'; }
   how_to() { pgrep -f '^yad --title=Personal Server.*To use it in SWARM.*To unmount it' && shown 'Personal Server'; }
   holds() { [ "$(ask_server "http://localhost:7777/chunks/$piece")" = swarm ]; }
+  check 'the Personal Server is an app of its own, which an upgrade can renew' sh -c 'dpkg-query -W -f "\${Version}" swarm-personal-server | grep -Eq "^[0-9]+\.[0-9]+\.[0-9]+$"'
   check 'the menu has the Personal Server' listed 'Personal Server,/usr/lib/swarmos/personal-server,'
   if [ ! -e "$HOME/kept" ]; then
     # Its real windows, one after the other. Only the form is filled in by this stand-in, since nobody types here.
@@ -318,6 +319,12 @@ exec bash <<'LOOK'
     check 'swarm-get update finds the newer SwarmOS' sh -c 'echo zyx87654 | sudo -S -k swarm-get update | grep "^SwarmOS .* 9999[0-9.]* is ready"'
     check 'swarm-get dist-upgrade does not fetch it unasked' sh -c 'echo zyx87654 | sudo -S -k swarm-get dist-upgrade | grep -q "Nobody is here to answer"'
     check 'and has it ready after a yes' sh -c 'echo zyx87654 | sudo -S -k swarm-get dist-upgrade -y | grep "is fetched and checked"'
+    # An app arrives with no new image: the Personal Server that boot.sh published is newer than the one in the image.
+    check 'swarm-get update finds the newer Personal Server' sh -c 'echo zyx87654 | sudo -S -k swarm-get update | grep "^Personal Server  *1[0-9.]*  *9999.0.0 is ready: sudo swarm-get upgrade"'
+    check 'swarm-get upgrade does not install it unasked' sh -c 'echo zyx87654 | sudo -S -k swarm-get upgrade | grep -q "Nobody is here to answer" && dpkg-query -W -f "\${Version}" swarm-personal-server | grep -q "^1\."'
+    check 'and installs it after a yes' sh -c 'echo zyx87654 | sudo -S -k swarm-get upgrade -y | grep "Personal Server 9999.0.0 is installed" && [ "$(dpkg-query -W -f "\${Version}" swarm-personal-server)" = 9999.0.0 ]'
+    check 'the Personal Server still holds the piece after its upgrade' holds
+    check 'and it is kept for a newer image' test -e /var/lib/swarmos/apps/Swarm-Personal-Server.deb -a -e /var/lib/swarmos/apps/swarm-apps.json
     check 'swarm-get auto-remove leaves the newer SwarmOS that waits' sh -c 'echo zyx87654 | sudo -S -k swarm-get auto-remove > /dev/null; grep -q "^9999" /var/lib/swarmos/system/ready'
   fi
   check 'nobody else reads the kept password' sh -c '[ -e /var/lib/swarmos/admin-key ] && ! cat /var/lib/swarmos/admin-key'

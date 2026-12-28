@@ -277,6 +277,9 @@ get update && says '^Swarm Notes  *1.0.0  *1.1.0 is ready' || fail "update did n
 get upgrade -y && [ "$(has swarm-notes)" = 1.1.0 ] || fail "upgrade did not install the newer application"
 publish_apps ours "$(app 1.0.0)" "$work/notes/$notes"
 get update && get upgrade -y && [ "$(has swarm-notes)" = 1.1.0 ] || fail "an older application was installed"
+publish_apps ours "$(app 2.0.0 | jq -c '.[0].for = "image"')" "$work/notes-1.1/$notes"
+get update && says '^Swarm Notes .* For the bootable SwarmOS only' || fail "update does not say that an application is for the image only"
+get upgrade -y && [ "$(has swarm-notes)" = 1.1.0 ] || fail "an application for the image only was installed on top of another Linux"
 ok "upgrade installs an application we add later, and its newer versions, with no new SwarmOS"
 
 # The two that tidy up.
