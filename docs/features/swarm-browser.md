@@ -223,7 +223,10 @@ member's data.
 
 `.github/workflows/desktop.yml` builds the site once, then the app on Windows, Linux and Mac, each on Intel and on ARM, and starts it there, when
 `desktop/` changes, and on `main` replaces the files of the fixed release
-`swarm-browser`. Take new Electron versions regularly: they carry Chromium's security fixes, and
+`swarm-browser`. The files for Windows and Linux are published together or not at all, because SwarmOS gets its browser
+from them. A Mac file whose build did not pass is left out of that version, since GitHub often has no Mac free: the
+other files are published, a Mac keeps what it has (`readList`), and running the failed jobs again adds it. A run that
+is started again after a newer one was published publishes nothing. Take new Electron versions regularly: they carry Chromium's security fixes, and
 installed apps get them by themselves. Nothing is code signed yet:
 
 - **Windows** warns of an unknown publisher.

@@ -197,6 +197,17 @@ test('a Mac is told of a new version and sent to the downloads', async (t) => {
   assert.deepEqual(asked, [LIST], 'nothing is fetched that would not be used')
 })
 
+test('a version without the file for this computer is not for it', async (t) => {
+  const { served, start, asked } = setUp(t, { file: 'Swarm-Browser-arm64.dmg', byHand: true })
+  // As when GitHub had no Mac to build on: the others are published, and the Mac keeps what it has.
+  served[LIST] = seal({ app: 'desktop', version: '1.12.99', files: { [SETUP]: sha('new') } })
+  const app = start('1.12.98')
+  let told = 0
+  app.onChange = () => { told += 1 }
+  assert.equal(await app.look(), 'newest')
+  assert.deepEqual([app.ready, told, asked], [null, 0, [LIST]])
+})
+
 test('the app reads what the release scripts write, and each build gets a higher version', { skip: process.platform === 'win32' }, async (t) => {
   const { root, served, start } = setUp(t)
   const scripts = path.join(__dirname, '../../scripts')
