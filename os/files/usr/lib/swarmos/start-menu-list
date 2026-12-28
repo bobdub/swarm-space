@@ -45,6 +45,7 @@ Files,pcmanfm,system-file-manager
 Calculator,galculator,accessories-calculator
 Terminal,lxterminal,utilities-terminal
 Text editor,mousepad,accessories-text-editor
+Manifold,/usr/lib/swarmos/uqrc-monitor,utilities-system-monitor
 Apps,/usr/lib/swarmos/software,system-software-install
 
 MENU

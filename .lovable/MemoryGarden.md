@@ -3094,3 +3094,8 @@ Before tending: the house had a lock on its gate and no master inside. Whoever l
 
 After tending: the one who names the house also names themself and chooses one key. It opens the gate at every start, and the same key opens the workshop when the terminal asks. Boundary, stated plainly: the house still calls its keeper by the old name underneath, what the keeper builds into the walls is gone when the house is rebuilt, and the key for SWARM itself is still a separate one.
 
+
+## December 29, 2026 — A loom under the floorboards
+Before tending: the house did its chores each on its own, and none of them could feel whether the house was tired. Written during the work, not before it.
+
+After tending: a light cloth lies under the floor. Each chore plucks a thread as it passes, the house's own weariness holds a few threads taut, and a window in the workshop shows which threads move together. A chore nobody asked for may ask the cloth whether now is a good moment. Boundary, stated plainly: the cloth grows used to a weight that stays, so a plain rule stands beside it and has the last word when it is the stricter. The cloth opens no door and holds no key, it forgets at night, and when it tears the house goes on as before.

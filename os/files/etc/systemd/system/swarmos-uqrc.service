@@ -1,0 +1,32 @@
+# The manifold (uqrcd): an adaptive layer that watches the computer's pressures and what happens on it, and advises
+# when heavy work in the background should wait. Nothing depends on it. It runs as a user of its own that has nothing
+# and may do nothing, sees no network and no home folder, and keeps nothing on the drive.
+[Unit]
+Description=The UQRC manifold of SwarmOS
+
+[Service]
+ExecStart=/usr/lib/swarmos/uqrcd /run/uqrc/manifold.sock
+# As root, which alone may hold a place still: what the system knows to be in order.
+ExecStartPost=+/usr/lib/swarmos/uqrc-facts
+DynamicUser=yes
+RuntimeDirectory=uqrc
+RuntimeDirectoryMode=0755
+Restart=on-failure
+RestartSec=5
+Nice=10
+CPUQuota=10%
+MemoryMax=64M
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

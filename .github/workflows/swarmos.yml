@@ -56,6 +56,9 @@ jobs:
             grub-common grub-pc-bin grub-efi-amd64-bin grub-efi-amd64-signed shim-signed \
             qemu-system-x86 ovmf socat imagemagick cpio snapd
 
+      - name: Try the manifold
+        run: python3 os/test/uqrcd_test.py
+
       - name: Build
         run: sudo bash os/build.sh os/dist
 

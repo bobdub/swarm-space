@@ -1,0 +1,465 @@
+#!/usr/bin/python3
+"""uqrcd: the manifold of SwarmOS, a small adaptive layer for scheduling and telemetry.
+
+It owns one UQRC ring lattice, the same field as src/lib/uqrc/field.ts (256 sites, three axes, four steps a second):
+
+    u(t+1) = u(t) + O_UQRC(u) + sum_mu D_mu u + lambda(eps_0) grad grad S(u)
+
+    axis 0   action     something happened: a program opened, a window took the focus, an update was asked for
+    axis 1   context    pressure: processor, memory, heat, battery, room on the drive
+    axis 2   reward     how it went: a program ended well or badly
+
+Parts of the system are synapses. Each has a name, which gives it its place on the lattice, and speaks to the manifold
+over /run/uqrc/manifold.sock, one line of JSON a call:
+
+    {"op":"fire","id":"app.open.krita","axis":0,"amp":0.3}      something happened
+    {"op":"gate","id":"snaps.restore"}                           may heavy work in the background start now?
+    {"op":"pin","id":"boot.complete","axis":1,"value":0}         hold a place still (root only)
+    {"op":"unpin","id":"boot.complete","axis":1}                 let it go (root only)
+    {"op":"state"}                                               the graph: synapses, links, heat, Q_Score
+
+What it is not. Linux stays as it is underneath: memory protection, drivers, signatures, the drive's encryption, sudo
+and polkit never ask the manifold anything, and a synapse gives nobody a right they did not have. The manifold only
+advises. Whoever asks the gate must go on when nothing answers (/usr/bin/uqrc does), so everything works without it.
+It runs as a user of its own with no rights, keeps nothing on the drive, and takes only the kind of a thing that
+happened (a program's class, never a window's title, a command or a file's name).
+"""
+import json
+import math
+import os
+import re
+import selectors
+import socket
+import struct
+import sys
+import time
+
+# ── The field, as in src/lib/uqrc/field.ts ──────────────────────────────────────────────────────────────────────────
+FIELD_LENGTH = 256
+NUM_AXES = 3
+NU_VISCOSITY = 0.05
+RICCI_DECAY = 0.001
+ENTROPY_LAMBDA = 1e-100
+STEP_DAMPING = 0.15
+PIN_STIFFNESS = 0.85
+BOUND = 4.0
+TICK_SECONDS = 0.25
+
+
+class Field:
+    def __init__(self, length=FIELD_LENGTH):
+        self.L = length
+        self.axes = [[0.0] * length for _ in range(NUM_AXES)]
+        self.pins = {}  # (axis, site) -> value
+        self.ticks = 0
+
+
+def derivative(u):
+    n = len(u)
+    return [u[(x + 1) % n] - u[x] for x in range(n)]
+
+
+def laplacian(u):
+    n = len(u)
+    return [u[(x + 1) % n] - 2 * u[x] + u[x - 1] for x in range(n)]
+
+
+def norm(buf):
+    return math.sqrt(sum(v * v for v in buf) / max(1, len(buf)))
+
+
+def entropy_hessian(u):
+    return laplacian([-(v * v + 1e-9) * math.log(v * v + 1e-9) for v in u])
+
+
+def commutator(field, mu, nu):
+    a = derivative(derivative(field.axes[nu]))
+    b = derivative(derivative(field.axes[mu]))
+    return [a[x] - b[x] for x in range(field.L)]
+
+
+def step(field):
+    for u in field.axes:
+        lap = laplacian(u)
+        drift = derivative(u)
+        eh = entropy_hessian(u)
+        for x in range(field.L):
+            delta = NU_VISCOSITY * lap[x] - RICCI_DECAY * u[x] + drift[x] * 0.01 + ENTROPY_LAMBDA * eh[x]
+            v = u[x] + STEP_DAMPING * delta
+            if not math.isfinite(v):
+                v = 0.0
+            u[x] = max(-BOUND, min(BOUND, v))
+    for (axis, site), target in field.pins.items():
+        cur = field.axes[axis][site]
+        field.axes[axis][site] = cur * (1 - PIN_STIFFNESS) + target * PIN_STIFFNESS
+    field.ticks += 1
+
+
+def q_score(field):
+    curvature = 0.0
+    pairs = 0
+    for mu in range(NUM_AXES):
+        for nu in range(mu + 1, NUM_AXES):
+            curvature += norm(commutator(field, mu, nu))
+            pairs += 1
+    entropy = sum(norm(entropy_hessian(u)) for u in field.axes)
+    return curvature / pairs + ENTROPY_LAMBDA * entropy + ENTROPY_LAMBDA
+
+
+def site_of(name, length=FIELD_LENGTH):
+    """A synapse's place: the hash of its name, exactly as textSites() in field.ts places a word. That one multiplies
+    as JavaScript does, in floating point, so the product is rounded before its low 32 bits are taken."""
+    h = 0x811C9DC5
+    for ch in name.lower().encode():
+        h ^= ch
+        if h >= 0x80000000:  # there the XOR gives a signed number
+            h -= 0x100000000
+        h = int(float(h * 0x01000193)) % 0x100000000
+    return h % length
+
+
+def inject(field, site, amplitude, axis):
+    """A Gaussian bump, sigma 3, as inject() in field.ts."""
+    if not (0 <= axis < NUM_AXES) or not math.isfinite(amplitude):
+        return
+    u = field.axes[axis]
+    for dx in range(-6, 7):
+        x = (site + dx) % field.L
+        u[x] = max(-BOUND, min(BOUND, u[x] + amplitude * math.exp(-(dx * dx) / 18.0)))
+
+
+def heat_at(field, site, reach=6):
+    """Local curvature: the commutators around one place."""
+    total = 0.0
+    for mu in range(NUM_AXES):
+        for nu in range(mu + 1, NUM_AXES):
+            c = commutator(field, mu, nu)
+            total += math.sqrt(sum(c[(site + dx) % field.L] ** 2 for dx in range(-reach, reach + 1)) / (2 * reach + 1))
+    return total / 3
+
+
+# ── The manifold: synapses, links, the gate ─────────────────────────────────────────────────────────────────────────
+ID = re.compile(r"^[a-z0-9][a-z0-9._:-]{0,63}$")
+MAX_SYNAPSES = 512
+MAX_AMPLITUDE = 1.0
+# Two synapses that fire within this time of each other are linked a little more.
+COFIRE_SECONDS = 2.0
+LINK_HALF_LIFE = 600.0
+MAX_LINKS = 2048
+# A place quietens between firings faster than the field's own slow decay would, or a busy desktop would fill the
+# lattice within the hour. Each firing leaves at most this much standing at its place.
+FIRE_CEILING = 1.5
+# Firings a process may send: this many at once, and so many a second after.
+BURST = 30
+PER_SECOND = 10.0
+# The gate reads the curvature of the context axis, where the pressures are: what happens on the desktop (axis 0) must
+# not count as pressure, and in the whole Q_Score a busy but healthy desktop reads like a strained one.
+# Measured (os/test/uqrcd_test.py holds the daemon to it): the lattice answers a pressure that is new strongly and one
+# that lasts less and less, as its neighbourhood fills in. A severe pressure reads 0.125 after five seconds, 0.03 after
+# three minutes and 0.019 after an hour. So the lattice alone would let heavy work start under a strain that has only
+# lasted long enough. The gate therefore takes the stricter of two answers: the lattice's, and a plain rule on the
+# pressures themselves. Both are given and counted, so that how often they agree can be seen.
+FIELD_THROTTLE = 0.012
+FIELD_DEFER = 0.03
+# The plain rule: any one pressure this high.
+RULE_THROTTLE = 0.5
+RULE_DEFER = 0.8
+ORDER = {"allow": 0, "throttle": 1, "defer": 2}
+
+
+def context_curvature(field):
+    return norm(derivative(derivative(field.axes[1])))
+
+
+class Manifold:
+    def __init__(self, now=time.monotonic):
+        self.field = Field()
+        self.now = now
+        self.synapses = {}  # id -> {axis, site, fires, last}
+        self.links = {}  # (a, b) -> [weight, at]
+        self.recent = []  # (at, id)
+        self.pressure = {}  # sensor -> 0..1
+        self.buckets = {}  # pid -> [tokens, at]
+        self.dropped = 0
+        self.gates = {"allow": 0, "throttle": 0, "defer": 0, "agree": 0, "asked": 0}
+
+    def synapse(self, name, axis):
+        s = self.synapses.get(name)
+        if s is None:
+            if len(self.synapses) >= MAX_SYNAPSES:
+                oldest = min(self.synapses, key=lambda k: self.synapses[k]["last"])
+                del self.synapses[oldest]
+            s = self.synapses[name] = {"axis": axis, "site": site_of(name), "fires": 0, "last": 0.0}
+        return s
+
+    def allowed(self, pid):
+        """Keeps one process from flooding the lattice."""
+        at = self.now()
+        tokens, last = self.buckets.get(pid, (BURST, at))
+        tokens = min(BURST, tokens + (at - last) * PER_SECOND)
+        if len(self.buckets) > 4096:
+            self.buckets.clear()
+        if tokens < 1:
+            self.buckets[pid] = [tokens, at]
+            self.dropped += 1
+            return False
+        self.buckets[pid] = [tokens - 1, at]
+        return True
+
+    def fire(self, name, axis=0, amplitude=0.3):
+        s = self.synapse(name, axis)
+        at = self.now()
+        s["fires"] += 1
+        s["last"] = at
+        amplitude = max(-MAX_AMPLITUDE, min(MAX_AMPLITUDE, amplitude))
+        standing = self.field.axes[axis][s["site"]]
+        if abs(standing + amplitude) > FIRE_CEILING:
+            amplitude = math.copysign(max(0.0, FIRE_CEILING - abs(standing)), amplitude)
+        inject(self.field, s["site"], amplitude, axis)
+        self.recent = [(t, n) for t, n in self.recent if at - t <= COFIRE_SECONDS][-32:]
+        for _, other in self.recent:
+            if other != name:
+                key = (min(name, other), max(name, other))
+                weight, was = self.links.get(key, (0.0, at))
+                self.links[key] = [weight * 0.5 ** ((at - was) / LINK_HALF_LIFE) + 1.0, at]
+        if len(self.links) > MAX_LINKS:
+            for key in sorted(self.links, key=lambda k: self.links[k][1])[: MAX_LINKS // 4]:
+                del self.links[key]
+        self.recent.append((at, name))
+
+    def pin(self, name, axis, value):
+        s = self.synapse(name, axis)
+        self.field.pins[(axis, s["site"])] = max(-BOUND, min(BOUND, value))
+
+    def unpin(self, name, axis):
+        s = self.synapses.get(name)
+        if s:
+            self.field.pins.pop((axis, s["site"]), None)
+
+    def sense(self, name, level):
+        """A pressure, 0 when all is well and 1 when it is severe. Its place is held at that height, so the
+        lattice shows how things are now and a healthy part keeps its place calm."""
+        level = max(0.0, min(1.0, level))
+        self.pressure[name] = level
+        s = self.synapse("pressure." + name, 1)
+        s["last"] = self.now()
+        self.field.pins[(1, s["site"])] = level
+
+    def rule(self):
+        worst = max(self.pressure.values(), default=0.0)
+        return "defer" if worst >= RULE_DEFER else "throttle" if worst >= RULE_THROTTLE else "allow"
+
+    def field_answer(self):
+        c = context_curvature(self.field)
+        return "defer" if c >= FIELD_DEFER else "throttle" if c >= FIELD_THROTTLE else "allow"
+
+    def gate(self, name):
+        """Whether heavy work in the background may start now. Advice only: the one who asks decides."""
+        self.synapse(name, 0)
+        field, rule = self.field_answer(), self.rule()
+        answer = max(field, rule, key=ORDER.get)
+        self.gates[answer] += 1
+        self.gates["asked"] += 1
+        self.gates["agree"] += field == rule
+        return {"gate": answer, "field": field, "rule": rule, "q": q_score(self.field),
+                "context": context_curvature(self.field), "heat": heat_at(self.field, self.synapses[name]["site"])}
+
+    def state(self):
+        at = self.now()
+        links = sorted(
+            ((w * 0.5 ** ((at - t) / LINK_HALF_LIFE), a, b) for (a, b), (w, t) in self.links.items()), reverse=True
+        )[:40]
+        return {
+            "q": q_score(self.field),
+            "context": context_curvature(self.field),
+            "field": self.field_answer(),
+            "ticks": self.field.ticks,
+            "pressure": self.pressure,
+            "rule": self.rule(),
+            "gates": self.gates,
+            "dropped": self.dropped,
+            "synapses": [
+                {"id": n, "axis": s["axis"], "site": s["site"], "fires": s["fires"],
+                 "heat": heat_at(self.field, s["site"]), "pinned": (s["axis"], s["site"]) in self.field.pins}
+                for n, s in sorted(self.synapses.items())
+            ],
+            "links": [{"a": a, "b": b, "weight": round(w, 3)} for w, a, b in links if w >= 0.05],
+        }
+
+    def call(self, request, uid, pid):
+        """One call from a synapse. Root alone may pin: a pin holds a part of the lattice still, and with it the gate."""
+        op = request.get("op")
+        if op == "state":
+            return self.state()
+        name = request.get("id")
+        axis = request.get("axis", 0)
+        if not isinstance(name, str) or not ID.match(name) or axis not in (0, 1, 2):
+            return {"error": "name"}
+        if name.startswith("pressure."):
+            return {"error": "name"}
+        if op == "gate":
+            return self.gate(name)
+        if op == "fire":
+            amp = request.get("amp", 0.3)
+            if not isinstance(amp, (int, float)) or isinstance(amp, bool) or not math.isfinite(amp):
+                return {"error": "amp"}
+            if not self.allowed(pid):
+                return {"ok": False, "dropped": True}
+            self.fire(name, axis, float(amp))
+            return {"ok": True}
+        if op in ("pin", "unpin"):
+            if uid != 0:
+                return {"error": "root"}
+            if op == "unpin":
+                self.unpin(name, axis)
+                return {"ok": True}
+            value = request.get("value", 0)
+            if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value):
+                return {"error": "value"}
+            self.pin(name, axis, float(value))
+            return {"ok": True}
+        return {"error": "op"}
+
+
+# ── What the computer itself says: the inner synapses of pressure ───────────────────────────────────────────────────
+def ramp(value, calm, severe):
+    return max(0.0, min(1.0, (value - calm) / (severe - calm)))
+
+
+def read(path):
+    try:
+        with open(path) as file:
+            return file.read().strip()
+    except OSError:
+        return None
+
+
+def pressures(home="/"):
+    """Each between 0 (well) and 1 (severe). A part the computer does not have is left out."""
+    found = {}
+    load = read("/proc/loadavg")
+    if load:
+        found["cpu"] = ramp(float(load.split()[0]) / (os.cpu_count() or 1), 0.7, 1.5)
+    memory = dict(line.split(":")[:2] for line in (read("/proc/meminfo") or "").splitlines() if ":" in line)
+    try:
+        available = int(memory["MemAvailable"].split()[0]) / int(memory["MemTotal"].split()[0])
+        found["memory"] = ramp(1 - available, 0.75, 0.95)
+    except (KeyError, ValueError, ZeroDivisionError):
+        pass
+    hottest = None
+    try:
+        for zone in os.listdir("/sys/class/thermal"):
+            value = read(f"/sys/class/thermal/{zone}/temp") if zone.startswith("thermal_zone") else None
+            if value and value.lstrip("-").isdigit():
+                hottest = max(hottest or 0, int(value) / 1000)
+    except OSError:
+        pass
+    if hottest is not None:
+        found["heat"] = ramp(hottest, 70, 90)
+    try:
+        for supply in os.listdir("/sys/class/power_supply"):
+            base = f"/sys/class/power_supply/{supply}"
+            if read(f"{base}/type") == "Battery" and (read(f"{base}/capacity") or "").isdigit():
+                draining = read(f"{base}/status") == "Discharging"
+                found["battery"] = ramp(100 - int(read(f"{base}/capacity")), 70, 95) if draining else 0.0
+                break
+    except OSError:
+        pass
+    try:
+        # The whole system lies over the place of the account, so its room is the drive's.
+        room = os.statvfs(home)
+        found["drive"] = ramp(1 - room.f_bavail / max(1, room.f_blocks), 0.90, 0.98)
+    except OSError:
+        pass
+    return found
+
+
+# ── The door ────────────────────────────────────────────────────────────────────────────────────────────────────────
+MAX_LINE = 1024
+MAX_CLIENTS = 64
+
+
+def serve(path):
+    manifold = Manifold()
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+    door = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    door.bind(path)
+    os.chmod(path, 0o666)  # Anybody on the computer may speak to it. Who they are comes from the kernel, below.
+    door.listen(16)
+    door.setblocking(False)
+    watch = selectors.DefaultSelector()
+    watch.register(door, selectors.EVENT_READ)
+    clients = {}  # socket -> [buffer, uid, pid]
+
+    def close(client):
+        clients.pop(client, None)
+        try:
+            watch.unregister(client)
+        except (KeyError, ValueError):
+            pass
+        client.close()
+
+    next_tick = time.monotonic()
+    next_sense = 0.0
+    while True:
+        now = time.monotonic()
+        if now >= next_sense:
+            for name, level in pressures().items():
+                manifold.sense(name, level)
+            next_sense = now + 1.0
+        # A computer that slept does not make up for every step it missed.
+        steps = 0
+        while now >= next_tick and steps < 4:
+            step(manifold.field)
+            next_tick += TICK_SECONDS
+            steps += 1
+        if now >= next_tick:
+            next_tick = now + TICK_SECONDS
+        for key, _ in watch.select(max(0.0, min(next_tick, next_sense) - time.monotonic())):
+            client = key.fileobj
+            if client is door:
+                try:
+                    new, _ = door.accept()
+                except OSError:
+                    continue
+                if len(clients) >= MAX_CLIENTS:
+                    new.close()
+                    continue
+                new.setblocking(False)
+                pid, uid, _ = struct.unpack("3i", new.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")))
+                clients[new] = [b"", uid, pid]
+                watch.register(new, selectors.EVENT_READ)
+                continue
+            try:
+                data = client.recv(4096)
+            except BlockingIOError:
+                continue
+            except OSError:
+                data = b""
+            if not data:
+                close(client)
+                continue
+            entry = clients[client]
+            entry[0] += data
+            if len(entry[0]) > MAX_LINE and b"\n" not in entry[0][:MAX_LINE + 1]:
+                close(client)
+                continue
+            *lines, entry[0] = entry[0].split(b"\n")
+            for line in lines:
+                try:
+                    request = json.loads(line)
+                    answer = manifold.call(request, entry[1], entry[2]) if isinstance(request, dict) else {"error": "op"}
+                except (ValueError, RecursionError):
+                    answer = {"error": "json"}
+                try:
+                    client.sendall(json.dumps(answer, separators=(",", ":")).encode() + b"\n")
+                except OSError:
+                    close(client)
+                    break
+
+
+if __name__ == "__main__":
+    serve(sys.argv[1] if len(sys.argv) > 1 else "/run/uqrc/manifold.sock")
