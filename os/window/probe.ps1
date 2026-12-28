@@ -1,5 +1,5 @@
 # TEMPORARY: finds out what QEMU does on this Windows, apart from the app. Not for keeping.
-param([Parameter(Mandatory)][string]$Image)
+param([string]$Image = '')
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 
@@ -7,6 +7,11 @@ $work = Join-Path $env:RUNNER_TEMP 'probe'
 New-Item -ItemType Directory -Force $work | Out-Null
 Expand-Archive -Path os/window/engine.zip -DestinationPath "$work\engine" -Force
 $qemu = "$work\engine\qemu-system-x86_64.exe"
+if (-not $Image) {
+  $list = (Invoke-RestMethod https://github.com/bobdub/swarm-space/releases/download/swarmos/swarmos.json).list | ConvertFrom-Json
+  $Image = "$work\image.iso"
+  & curl.exe -fsSL -o $Image "https://github.com/bobdub/swarm-space/releases/download/swarmos/$($list.parts[0].name)"
+}
 $disk = "$work\disk.qcow2"
 & "$work\engine\qemu-img.exe" convert -f raw -O qcow2 (Resolve-Path $Image).Path $disk
 & "$work\engine\qemu-img.exe" resize $disk 64G | Out-Null
