@@ -76,7 +76,8 @@ async function main() {
   const run = (code) => home.executeJavaScript(code, true)
 
   // The same site shown side by side: a stuck one must not slow the others either.
-  const show = (src, attributes = {}) => run(`new Promise((done) => {
+  // Each has its time from when its page is there, which takes a slow machine longer. One that must never open has it at once.
+  const show = (src, attributes = {}, { opens = true } = {}) => run(`new Promise((done) => {
     const view = document.createElement('webview')
     const said = []
     view.addEventListener('console-message', ({ message }) => {
@@ -85,8 +86,10 @@ async function main() {
     })
     for (const [name, value] of Object.entries(${JSON.stringify(attributes)})) view.setAttribute(name, value)
     view.src = ${JSON.stringify(src)}
+    const wait = () => setTimeout(() => { let at = null; try { at = view.getURL() } catch {}; view.remove(); done({ said, at }) }, ${WAIT_MS})
+    if (${opens}) view.addEventListener('load-commit', wait, { once: true })
+    else wait()
     document.body.append(view)
-    setTimeout(() => { let at = null; try { at = view.getURL() } catch {}; view.remove(); done({ said, at }) }, ${WAIT_MS})
   })`)
   const page = (html) => `data:text/html;charset=utf-8,${encodeURIComponent(html)}`
 
@@ -103,7 +106,7 @@ async function main() {
     preload: `file://${__filename}`, webpreferences: 'contextIsolation=no,sandbox=no,nodeIntegration=yes'
   })
   const before = guests.length
-  const others = await Promise.all([`${APP_ORIGIN}/`, `${web}/page`, 'file:///etc/passwd'].map((src) => show(src)))
+  const others = await Promise.all([`${APP_ORIGIN}/`, `${web}/page`, 'file:///etc/passwd'].map((src) => show(src, {}, { opens: false })))
   const opened = guests.length - before
 
   // Proof that the listeners would have noticed.
