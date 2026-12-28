@@ -4,6 +4,10 @@ ACTION=="remove", GOTO="swarmos_drives_end"
 SUBSYSTEM!="block", GOTO="swarmos_drives_end"
 # SwarmOS's own drive is not one to open: the image, its start files and the closed place of the account.
 ENV{ID_FS_LABEL}=="SwarmOS|SWARMOS-EFI|SwarmOS-data|SwarmOS-new", ENV{UDISKS_IGNORE}="1"
+# What is plugged in: anything on USB, and a card in the computer's own reader. The kernel names a card "SD", and the
+# storage soldered into a small computer (eMMC), which has the same kind of name, "MMC".
+ENV{ID_BUS}=="usb", GOTO="swarmos_drives_end"
+KERNEL=="mmcblk*", ATTRS{type}=="SD", GOTO="swarmos_drives_end"
 # The computer's own disks belong to its own system, and SwarmOS leaves them alone.
-KERNEL!="mmcblk*", ENV{ID_BUS}!="usb", ENV{UDISKS_IGNORE}="1"
+ENV{UDISKS_IGNORE}="1"
 LABEL="swarmos_drives_end"

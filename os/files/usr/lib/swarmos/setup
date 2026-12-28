@@ -147,16 +147,20 @@ join() {
 
 join_as() {
   local ssid=$1 lock=$2 key=$3
-  nmcli connection delete id "$ssid" > /dev/null 2>&1
+  # A Wi-Fi that was set up before, by the network icon perhaps, keeps what was set there: it is only asked to connect.
+  if nmcli -t -f NAME connection show 2> /dev/null | grep -qxF "$ssid"; then
+    nmcli --wait 45 connection up id "$ssid" passwd-file <(printf '802-11-wireless-security.psk:%s\n' "$key") > /dev/null 2>&1
+    return
+  fi
   nmcli connection add type wifi con-name "$ssid" ssid "$ssid" ${lock:+wifi-sec.key-mgmt "$lock"} > /dev/null 2>&1 || return 1
   if nmcli --wait 45 connection up id "$ssid" passwd-file <(printf '802-11-wireless-security.psk:%s\n' "$key") > /dev/null 2>&1; then return 0; fi
-  # Left there, it would be tried again by itself with the wrong password.
+  # Left there, it would be tried again by itself with the wrong password. Only what was made here is taken away.
   nmcli connection delete id "$ssid" > /dev/null 2>&1
   return 1
 }
 
 network() {
-  local hint= now words found line row answer button ssid kind key
+  local hint= now words found line row answer button ssid kind key short
   local -a names kinds rows
   local -A listed
   while :; do
@@ -218,7 +222,13 @@ Without a network you can go on, and SWARM shows what it has kept." \
       key=$(show "Network" "The password of the Wi-Fi <b>$(plain "$ssid")</b>. It is often on the back of the Wi-Fi box." \
         --form --separator='\n' --field="Wi-Fi password:H" "" --button="Back:2" --button="Connect:0") || continue
       key=$(printf '%s\n' "$key" | sed -n 1p)
-      [ ${#key} -ge 8 ] || { hint=$(warn "A Wi-Fi password has at least 8 characters."); continue; }
+      # Only the newest kind of Wi-Fi (WPA3 alone) takes a shorter password.
+      case $kind in
+        *WPA1* | *WPA2*) short=8 ;;
+        *WPA3*) short=1 ;;
+        *) short=8 ;;
+      esac
+      [ ${#key} -ge $short ] || { hint=$(warn "A password for this Wi-Fi has at least $short characters."); continue; }
     fi
     if busy "Connecting to $(plain "$ssid")..." join "$ssid" "$kind" "$key"; then
       hint=
