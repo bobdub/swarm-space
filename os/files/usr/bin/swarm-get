@@ -561,8 +561,9 @@ autoclean() {
 # changed <package>: the files of an installed package that are missing or not as the package has them. Settings that
 # somebody changed on purpose do not count.
 changed() {
+  # Not settings, which are the person's to change, and not the manuals and notes: the image is built without them.
   if [ $packages = deb ]; then dpkg --verify "$1" 2> /dev/null | grep -v '^.\{9\} c ' || true
-  else rpm -V "$1" 2> /dev/null | grep -v '^.\{9\}  *c ' || true; fi
+  else rpm -V "$1" 2> /dev/null | grep -v '^.\{9\}  *c ' || true; fi | grep -v ' /usr/share/\(doc\|man\)/' || true
 }
 
 # mend <name> <package> <here> <file name> <list's app> <saved list> <place>: installs the version that is there anew
