@@ -151,8 +151,11 @@ public class AppTest {
         return monitor;
     }
 
+    /** The app has drawn a page. A dialog that is open, such as the Brain's choice of a form, lies beside #root. */
+    private static final String DRAWN = "document.getElementById('root')?.firstElementChild && document.body.innerText.trim().length > 40";
+
     private void untilOpen() throws Exception {
-        until("document.getElementById('root')?.innerText.trim().length > 40");
+        until(DRAWN);
     }
 
     private static void shell(String command) throws IOException {
@@ -214,7 +217,7 @@ public class AppTest {
         shell("svc data disable");
         SystemClock.sleep(3000);
         start();
-        until("location.origin === '" + Home.origin() + "' && document.getElementById('root')?.innerText.trim().length > 40");
+        until("location.origin === '" + Home.origin() + "' && " + DRAWN);
         picture("offline");
     }
 
@@ -666,7 +669,7 @@ public class AppTest {
 
         waitFor("the page is still", () -> "Refresh".equals(inBar("bar_reload").getContentDescription()));
         inBar("bar_reload").click();
-        until("window.mark === undefined && document.getElementById('root')?.innerText.trim().length > 40");
+        until("window.mark === undefined && " + DRAWN);
     }
 
     /** Presses what says this in the drawer or on a dialog. */
@@ -817,7 +820,7 @@ public class AppTest {
             assertTrue("control: " + reached, reached.contains("tcp") && reached.contains("udp"));
             js("location.reload(); 0");
             SystemClock.sleep(3000);
-            until("window.Capacitor && document.getElementById('root')?.innerText.trim().length > 40");
+            until("window.Capacitor && " + DRAWN);
             reached.clear();
 
             String said = visit(
