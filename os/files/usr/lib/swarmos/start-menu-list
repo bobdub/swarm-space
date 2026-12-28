@@ -1,0 +1,46 @@
+#!/bin/sh
+# What the menu holds, as jgmenu reads it: name, what it opens, icon.
+cat <<'MENU'
+Swarm Browser,swarm-browser,swarm-browser
+^sep()
+Tools,^checkout(tools),applications-utilities
+Applications,^checkout(applications),applications-all
+^sep()
+Software Manager,/usr/lib/swarmos/software,system-software-install
+Update Manager,/usr/lib/swarmos/updates,system-software-update
+Settings,/usr/lib/swarmos/menu,preferences-system
+Welcome to SWARM,/usr/lib/swarmos/welcome,help-about
+^sep()
+Restart,systemctl reboot,system-reboot
+Sleep,systemctl suspend,system-suspend
+Turn off,systemctl poweroff,system-shutdown
+
+^tag(tools)
+Files,pcmanfm,system-file-manager
+Calculator,galculator,accessories-calculator
+Terminal,lxterminal,utilities-terminal
+Text editor,mousepad,accessories-text-editor
+Apps,/usr/lib/swarmos/software,system-software-install
+
+MENU
+# Every program that says it is an application, by kind: those of SwarmOS and those added with the Software Manager.
+# What the menu has a place for already is left out, and so are the settings of single parts.
+jgmenu_run apps 2> /dev/null | awk -F, '
+  function known(command) {
+    return command ~ /^(pcmanfm|galculator|lxterminal|mousepad|tint2|tint2conf|jgmenu_run|pasystray|yad-icon-browser|swarmos)( |$)/ ||
+      command ~ /swarm-browser|\/usr\/lib\/swarmos\//
+  }
+  /^\^tag\(/ { section = $0; next }
+  section == "" && /\^checkout\(apps-dir-/ { kind[$2] = $0; order[++kinds] = $2; next }
+  section != "" && NF >= 2 && $NF !~ /#Settings(#|$)/ && !known($2) { lines[section] = lines[section] $0 "\n"; next }
+  END {
+    print "^tag(applications)"
+    for (i = 1; i <= kinds; i++) {
+      tag = order[i]; sub(/^\^checkout/, "^tag", tag)
+      if (lines[tag] != "") print kind[order[i]]
+    }
+    for (i = 1; i <= kinds; i++) {
+      tag = order[i]; sub(/^\^checkout/, "^tag", tag)
+      if (lines[tag] != "") printf "\n%s\n%s", tag, lines[tag]
+    }
+  }'

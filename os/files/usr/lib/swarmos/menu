@@ -1,10 +1,10 @@
 #!/bin/sh
-# Settings and power, from the bar. One choice, then it closes.
+# Settings, from the bar and the menu. One choice, then it closes.
 pick() { yad --center --borders=8 --window-icon=preferences-system --button="Cancel:1" --button="Choose:0" "$@"; }
 
 if [ -z "$SWARMOS_GUEST" ]; then
-  set -- network "Wi-Fi and network" sound "Sound" screens "Screens" keyboard "Keyboard" zone "Time zone" files "Files" \
-    password "Start password" restart "Restart" off "Switch off"
+  set -- network "Wi-Fi and network" sound "Sound" screens "Screens" keyboard "Keyboard" zone "Time zone" \
+    background "Background" bar "Bar at the top or the bottom" password "Start password"
 else
   # On a computer with a system of its own (os/app) there may be less, and the rest is that system's business.
   has() { command -v "$1" > /dev/null; }
@@ -38,7 +38,25 @@ case "${choice%|}" in
       pick --title="Time zone" --width=420 --height=520 --list --search-column=1 --column=Place) || exit 0
     exec timedatectl set-timezone "${zone%|}"
     ;;
+  background)
+    choice=$(pick --title="Background" --width=420 --height=240 --list --no-headers --print-column=1 --hide-column=1 --column=id --column=name \
+      /usr/share/swarmos/background.jpg "The picture of SwarmOS" own "A picture of yours" none "No picture") || exit 0
+    picture=${choice%|}
+    if [ "$picture" = own ]; then
+      picture=$(yad --title="Background" --window-icon=preferences-desktop-wallpaper --center --width=760 --height=520 --file \
+        --filename="$(xdg-user-dir PICTURES)/" --file-filter="Pictures | *.jpg *.jpeg *.png *.webp *.bmp *.gif") || exit 0
+    fi
+    mkdir -p "$HOME/.config"
+    printf '%s\n' "$picture" > "$HOME/.config/swarmos-background"
+    exec /usr/lib/swarmos/background
+    ;;
+  bar)
+    choice=$(pick --title="Bar" --width=360 --height=200 --list --no-headers --print-column=1 --hide-column=1 --column=id --column=name \
+      bottom "At the bottom" top "At the top") || exit 0
+    mkdir -p "$HOME/.config"
+    printf '%s\n' "${choice%|}" > "$HOME/.config/swarmos-bar"
+    # It starts again in its new place (bar).
+    pkill -u "$(id -u)" -x tint2
+    ;;
   leave) exec openbox --exit ;;
-  restart) exec systemctl reboot ;;
-  off) exec systemctl poweroff ;;
 esac

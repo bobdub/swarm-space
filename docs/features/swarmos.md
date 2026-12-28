@@ -12,8 +12,13 @@ Nothing is published yet. The workflows `swarmos.yml` and `swarmos-windows.yml` 
   (`desktop.yml`) and its signed start files work with Secure Boot. `os/packages.txt` lists what is installed.
 - **Swarm Browser**, opened at the start with its window filling the screen. Signing in to SWARM happens there, with the
   account's key, as on any computer. The system itself asks for no password, unless you choose a start password.
-- **A bar** along the bottom: the browser, settings and power, open windows, network, sound, battery and time. Settings
-  has Wi-Fi, sound, screens, keyboard, time zone, files and the start password.
+- **A bar** along the bottom: the menu, the browser, settings, open windows, network, sound, battery and time. Settings
+  has Wi-Fi, sound, screens, keyboard, time zone, the background, the place of the bar and the start password.
+- **A menu** behind the first button on the bar: tools (files, calculator, terminal, text editor), the applications by kind, the
+  Software Manager, the Update Manager, settings, the welcome, and *Restart*, *Sleep* and *Turn off*.
+- **Programs to create with**: Blender, Kdenlive, Krita, GIMP, Inkscape, Audacity and KolourPaint, as Ubuntu 24.04 has them.
+- **A welcome** at the first start: five short pages on what SwarmOS is, how it differs from a regular system and how to arrange
+  it. Every page can be skipped, and the menu has them for later.
 
 ## Trying it
 
@@ -25,6 +30,27 @@ The start menu also has *safe graphics*, for a screen that stays black, *save no
 computer* and *Erase the saved account*. The last two ask once more.
 
 A newer version is written to the stick the same way. The account stays (below), but save its Recovery Link first all the same.
+
+## The desktop
+
+- **The menu** (`start-menu`, `start-menu-list`) is drawn by jgmenu in the colors of the bar. *Applications* lists every program that
+  announces itself, those of the image and those the person added, by kind. What the menu has a place for already is left out there.
+- **Arranging it**: the Windows key with ← or → puts a window on that half of the screen, with ↑ it fills the screen and with ↓ it gets
+  its size back (`openbox.sed`). The bar can be at the top (`bar`), and the background can be a picture of the person's own
+  (`background`). Both choices are single files in the home folder, so they go along to a newer image, and the bar's settings stay the image's.
+- **The background** is drawn by `os/art/background.py` and kept in the repository, so the build needs nothing to draw with.
+- **The Software Manager** (`software`) adds programs from [Flathub](https://flathub.org) with flatpak, for this person only. That needs no
+  administrator, and what is added is kept in the home folder: with the account, behind the start password, and through a newer image.
+  Each added program runs in a box of its own. It suggests a few (`/usr/share/swarmos/software`) and searches the rest. Without a place
+  to keep things it asks first, because the program would sit in memory. What is part of the image is not listed: it can't be taken away.
+  The first program brings the base all of them run on, 2.1 GB with a small program, so it asks for 2.5 GB free before the first and
+  1.5 GB after. An 8 GB stick leaves about 4.5 GB for the account, which is one or two programs: use a larger stick to add more. An add
+  that fails or is stopped takes away again what it had brought.
+- **The Update Manager** (`updates`) asks for the newest Swarm Browser, believes only the list we signed, and installs it through
+  `install-browser` like the browser's own button. It also updates what the Software Manager added. It can't update SwarmOS itself:
+  that comes as a whole image, and nothing is published yet that it could ask.
+- The programs of the image are Ubuntu's packages, so they are as new as the image. The Software Manager has the newest Blender and
+  Kdenlive for who needs them, next to those.
 
 ## Where things are kept
 
@@ -43,7 +69,7 @@ A newer version is written to the stick the same way. The account stays (below),
 
 ## The start password
 
-- The first start offers one, and *Settings and power* has it later: SwarmOS then asks for it before anything else. Without it,
+- The first start offers one, and *Settings* has it later: SwarmOS then asks for it before anything else. Without it,
   Enter alone starts SwarmOS with nothing of the account, and saves nothing.
 - The partition is encrypted (LUKS2, AES) from its first moment. Until there is a password, one that everybody knows opens it
   (`/usr/share/swarmos/no-password`). Choosing one swaps only the key, so it takes a few seconds however much is kept. A flash drive may
@@ -82,7 +108,8 @@ sudo apt install ./SwarmOS.deb
 - It uses the account Swarm Browser has on that computer. The browser runs once for each account, so SwarmOS offers to close it first.
 - It changes nothing about the system: its settings are its own files, and it only suggests the packages that would bring half of another desktop along.
   Network, sound, screen, updates and passwords stay that system's business. Removing the package leaves the account.
-- The menu, the bar and the look come from `os/files/`, so the two stay the same.
+- The settings, the bar and the look come from `os/files/`, so the two stay the same. The menu button of the image is left out: programs,
+  updates and switching off are the business of the system underneath.
 - How: a screen inside the screen (`os/app/files/usr/bin/swarmos`). On Wayland, as on Ubuntu, that is Xwayland and the graphics chip can draw. On an X11
   desktop it is Xephyr and the processor draws, so 3D worlds are slow there. SwarmOS chosen at the login has no such limit.
 
@@ -120,6 +147,10 @@ It is not code signed, so Windows warns about it like about Swarm Browser: **Mor
   it is newer. If the call in `desktop/src/appUpdate.cjs` changes, change it here too. The build takes the public key from
   `desktop/src/updates.cjs` and checks the browser it downloads the same way.
 - Ubuntu's security fixes reach a stick only with a new image, for now.
+- The Software Manager goes through flatpak's installation for the user alone. It has no helper with more rights, and must not get one:
+  what a person adds can then never change the system. Flathub is not ours: a program from there is as trustworthy as its maker,
+  and its box is as tight as that program asked for.
+- The terminal is the user's own shell. It can do what the user can, which is nothing to the system.
 
 ## How the design fits
 
@@ -143,6 +174,11 @@ bash os/app/build.sh             # os/dist/SwarmOS.deb
 bash os/app/test.sh os/dist/SwarmOS.deb   # installs it on this computer
 dotnet build os/windows -c Release -o os/dist/windows   # os/dist/windows/SwarmOS.exe, on Windows or Linux
 ```
+
+The first start in the test also looks at the desktop: the welcome comes once and can be skipped, the menu has its parts and opens, the bar
+goes to the top and back, every program to create with opens a window, the Update Manager reads our signed list and refuses another, and
+a box for added programs can be made. `SWARMOS_TEST_FLATHUB=1` (or the workflow's *flathub* choice) also adds a program from Flathub, runs it
+and takes it away: that fetches half a gigabyte from somebody else's server, so it is not part of every run.
 
 The test starts the image as a USB stick: with BIOS, with UEFI and Secure Boot, and after another image was written over it. Then it installs
 it on an empty disk and starts that. It looks at the screen for the page, types the start password, and from inside it checks that the

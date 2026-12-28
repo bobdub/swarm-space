@@ -13,7 +13,7 @@ set -euo pipefail
 iso=$1
 out=$(mkdir -p "${2:-os/dist/test}" && cd "${2:-os/dist/test}" && pwd)
 here=$(cd "$(dirname "$0")" && pwd)
-minutes=${BOOT_MINUTES:-15}
+minutes=${BOOT_MINUTES:-25}
 
 # Without KVM the processor is made up in software. Its newest instructions crash Chromium's drawing, so it is an older one.
 accel=(-accel "tcg,thread=multi" -cpu Nehalem)
@@ -44,6 +44,14 @@ type_password() {
   sleep 10
 }
 
+# look.sh asks for a picture of the screen with a line of its own. Each is taken once.
+take_pictures() {
+  local wanted
+  for wanted in $(sed -n 's/^swarmos-test: picture \([a-z-]*\).*/\1/p' "$out/$1.log" 2> /dev/null); do
+    [ -e "$out/$1-$wanted.ppm" ] || echo "screendump $out/$1-$wanted.ppm" | monitor
+  done
+}
+
 # start <name> <what qemu needs for this firmware>...
 start() {
   local name=$1; shift
@@ -57,7 +65,8 @@ start() {
     -monitor "unix:$out/monitor,server,nowait" &
   local vm=$! until=$((SECONDS + minutes * 60)) done= drawn=1
   while kill -0 $vm 2> /dev/null && [ $SECONDS -lt $until ]; do
-    if grep -qs '^swarmos-test: end' "$out/$name.log"; then done=1; break; fi
+    if grep -aqs '^swarmos-test: end' "$out/$name.log"; then done=1; break; fi
+    take_pictures "$name"
     sleep 2
     type_password "$name"
   done
@@ -113,6 +122,8 @@ kept() {
 
 cp "$out/tmpfiles.extra" "$out/later"
 echo 'f /etc/swarmos-first-start' >> "$out/tmpfiles.extra"
+# SWARMOS_TEST_FLATHUB=1 also adds a program from Flathub and takes it away again (look.sh).
+[ -z "${SWARMOS_TEST_FLATHUB:-}" ] || echo 'f /etc/swarmos-test-flathub' >> "$out/tmpfiles.extra"
 start bios
 cp "$out/later" "$out/tmpfiles.extra"
 uefi=(-machine "q35,smm=on" -global "driver=cfi.pflash01,property=secure,value=on"

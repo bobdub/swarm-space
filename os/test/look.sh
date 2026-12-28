@@ -9,6 +9,12 @@ exec bash <<'LOOK'
       xprop -id "$id" _NET_WM_NAME WM_CLASS | cut -d= -f2- | tr '\n' ' '
     done
   }
+  # Waits up to so many seconds for something to be so.
+  within() { local seconds=$1; shift; for _ in $(seq "$seconds"); do "$@" > /dev/null 2>&1 && return; sleep 1; done; return 1; }
+  # boot.sh takes a picture of the screen when it reads this, which can take it a few seconds.
+  picture() { say "picture $1"; sleep 8; }
+  # Whether a window has these words in its name.
+  shown() { for id in $(xprop -root _NET_CLIENT_LIST | grep -o '0x[0-9a-f]*'); do xprop -id "$id" _NET_WM_NAME; done | grep -q "$1"; }
   say "$(. /etc/os-release; echo "$PRETTY_NAME")"
   if grep -qw swarmos-install /proc/cmdline; then
     disk=$(lsblk -dnro NAME,SIZE | sed -n 's/ 9G$//p')
@@ -21,6 +27,15 @@ exec bash <<'LOOK'
     say end
     exit
   fi
+  # The welcome comes at the first start, and only then. Closing its window skips it.
+  welcome() { titles | grep -q 'Welcome to SWARM'; }
+  if [ ! -e "$HOME/kept" ]; then
+    check 'the first start says welcome' within 120 welcome
+    picture welcome
+    pkill -f '^yad --title=Welcome to SWARM'
+    skipped() { ! pgrep -f '^/bin/bash /usr/lib/swarmos/welcome' && [ -e "$HOME/.config/swarmos-welcomed" ]; }
+    check 'the welcome can be skipped' within 30 skipped
+  fi
   # The title in index.html, which is there only once the site has loaded.
   page() { titles | grep -q 'Imagination.* - Swarm Browser'; }
   for _ in $(seq 240); do page && break; sleep 2; done
@@ -30,6 +45,81 @@ exec bash <<'LOOK'
   check 'the browser runs in its sandbox' sh -c 'pgrep -f "^/opt/Swarm Browser/swarm-browser.*--type=renderer" && ! pgrep -f -- "[-]-no-sandbox"'
   check 'AppArmor knows the browser' sh -c 'grep -q "^swarm-browser" /proc/$(pgrep -o -f "^/opt/Swarm Browser/swarm-browser")/attr/current'
   check 'the bar is there' pgrep -x tint2
+  [ ! -e "$HOME/kept" ] || { unwelcome() { ! welcome; }; check 'the welcome comes only once' unwelcome; }
+  check 'the background is a picture' sh -c 'xprop -root _XROOTPMAP_ID | grep -q "pixmap id # 0x"'
+  listed() { /usr/lib/swarmos/start-menu-list | grep -qi "^$1"; }
+  for line in 'Tools,' 'Terminal,lxterminal,' 'Calculator,galculator,' 'Files,pcmanfm,' 'Software Manager,' 'Update Manager,' 'Welcome to SWARM,' \
+    'Restart,systemctl reboot,' 'Sleep,systemctl suspend,' 'Turn off,systemctl poweroff,' Blender Kdenlive Krita KolourPaint 'GNU Image' Inkscape Audacity; do
+    check "the menu has: ${line%%,*}" listed "$line"
+  done
+  may() { [ "$(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager "$1")" = 's "yes"' ]; }
+  check 'the person may restart the computer' may CanReboot
+  check 'the person may switch it off' may CanPowerOff
+  say "sleep: $(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanSuspend)"
+  /usr/lib/swarmos/start-menu &
+  check 'the menu opens' within 30 pgrep -x jgmenu
+  # It draws its icons the first time it is opened, and keeps them for later.
+  check 'the menu has its icons' within 120 sh -c 'ls "$HOME/.cache/jgmenu/icons" | grep -q .'
+  picture menu
+  pkill -x jgmenu
+  # The bar goes where the settings put it, and the menu's button with it.
+  # The bar keeps room free for itself at one edge of the screen: the third number is the room at the top, the fourth at the bottom.
+  bar_room() { xprop -name tint2 _NET_WM_STRUT_PARTIAL | sed -n 's/.*= *//p' | tr -d ' ' | cut -d, -f"$1"; }
+  bar_is() { local top bottom; top=$(bar_room 3) bottom=$(bar_room 4); case $1 in top) [ "${top:-0}" -gt 0 ] ;; bottom) [ "${bottom:-0}" -gt 0 ] ;; esac; }
+  check 'the bar is at the bottom' within 30 bar_is bottom
+  echo top > "$HOME/.config/swarmos-bar"
+  pkill -x tint2
+  check 'the bar can go to the top' within 60 bar_is top
+  rm "$HOME/.config/swarmos-bar"
+  pkill -x tint2
+  check 'and back to the bottom' within 60 bar_is bottom
+  # What a person adds runs in a box of its own, which needs no administrator but does need the system to allow it.
+  # Ubuntu allows it to the program that adds them, by its name in AppArmor, and to nobody else.
+  check 'added programs can have a box of their own' aa-exec -p flatpak -- bwrap --unshare-user --unshare-pid --ro-bind / / --proc /proc --dev /dev true
+  check 'and nothing else may make such a box' sh -c '! bwrap --unshare-user --unshare-pid --ro-bind / / --proc /proc --dev /dev true'
+  check 'the Software Manager has programs to suggest' sh -c 'flatpak --version && grep -q "^org\.[a-z]" /usr/share/swarmos/software'
+  check 'the Update Manager can read the list we signed' sh -c 'curl -fsSL --retry 3 -o /tmp/list.json https://github.com/bobdub/swarm-space/releases/download/swarm-browser/swarm-browser-desktop.json && /usr/lib/swarmos/verify-browser --list /tmp/list.json /usr/share/swarmos/signing-key.pem | grep -q "^[0-9]"'
+  check 'and trusts no list that we did not sign' sh -c 'printf "%s" "{\"list\":\"{\\\"app\\\":\\\"desktop\\\",\\\"version\\\":\\\"9.9.9\\\",\\\"files\\\":{}}\",\"signature\":\"AAAA\"}" > /tmp/unsigned.json && jq -e .list /tmp/unsigned.json && ! /usr/lib/swarmos/verify-browser --list /tmp/unsigned.json /usr/share/swarmos/signing-key.pem'
+  if [ ! -e "$HOME/kept" ]; then
+    # Each of the programs to create with has to come up. Once is enough: they are the same files at every start.
+    # opens <program> <words in the name of its window>: a window that only says it is loading does not count.
+    opens() {
+      "$1" > /dev/null 2>&1 &
+      local program=$! found=1
+      if within 300 shown "$2"; then found=0; fi
+      [ $found -ne 0 ] || { [ "$1" != blender ] && [ "$1" != kdenlive ]; } || { sleep 30; picture "$1"; }
+      kill $program
+      return $found
+    }
+    check 'blender opens' opens blender ' - Blender'
+    check 'kdenlive opens' opens kdenlive 'fps .* Kdenlive'
+    check 'krita opens' opens krita 'Krita'
+    check 'kolourpaint opens' opens kolourpaint 'KolourPaint'
+    check 'gimp opens' opens gimp 'GNU Image Manipulation'
+    check 'inkscape opens' opens inkscape 'Inkscape'
+    check 'audacity opens' opens audacity 'Audacity'
+  fi
+  if [ -e /etc/swarmos-test-flathub ]; then
+    # Only when the test is asked to: it fetches half a gigabyte from Flathub, which is not ours to rely on.
+    # A small program on the smallest of Flathub's bases, and one that SwarmOS does not have already.
+    game=org.luanti.luanti
+    room() { df --output=avail -BM "$HOME" | tail -1 | tr -d ' '; }
+    say "room for programs: $(room)"
+    check 'Flathub answers' flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+    # What flatpak says when it cannot, because "it failed" helps nobody who has to find out why.
+    add() { flatpak install --user --noninteractive flathub $game > /tmp/flatpak.said 2>&1 || { say "flatpak said: $(tail -n 3 /tmp/flatpak.said | tr '\n' ' ' | cut -c1-400)"; return 1; }; }
+    check 'a program from there can be added' add
+    say "it and what it needs take: $(du -sh "$HOME/.local/share/flatpak" | cut -f1), room left: $(room)"
+    check 'it is in the menu' listed Luanti
+    check 'it runs in its box' sh -c "flatpak run --command=sh $game -c 'test -e /.flatpak-info'"
+    check 'Flathub says whether there is a newer version' flatpak remote-ls --user --updates --columns=application
+    # The way the Software Manager takes it away: the program, then what only it needed.
+    check 'it can be taken away' sh -c "flatpak uninstall --user --noninteractive $game && flatpak uninstall --user --noninteractive --unused"
+    check 'and nothing it needed stays behind' sh -c '! flatpak list --user --columns=application | grep -q .'
+    unlisted() { ! listed Luanti; }
+    check 'and is gone from the menu' unlisted
+    say "what it left: $(du -sh "$HOME/.local/share/flatpak" | cut -f1)"
+  fi
   check 'notices can be shown' sh -c 'gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.GetServerInformation'
   check 'sound is running' sh -c 'pgrep -x pipewire && pgrep -x wireplumber'
   check 'the user has no way to be root' sh -c '! sudo -n true && ! pkexec --disable-internal-agent true'

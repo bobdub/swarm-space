@@ -1,4 +1,4 @@
-# The bar along the bottom: the browser, settings and power, open windows, network and sound, battery, time.
+# The bar along the bottom: the menu, the browser and settings, open windows, network and sound, battery, time.
 rounded = 0
 border_width = 0
 background_color = #14161c 100
@@ -9,7 +9,7 @@ border_width = 0
 background_color = #2a2f3a 100
 border_color = #2a2f3a 100
 
-panel_items = LTSBC
+panel_items = PLTSBC
 panel_size = 100% 36
 panel_position = bottom center horizontal
 panel_background_id = 1
@@ -18,12 +18,19 @@ panel_layer = normal
 strut_policy = follow_size
 wm_menu = 0
 
+button = new
+button_icon = /usr/share/icons/hicolor/scalable/apps/swarmos-menu.svg
+button_tooltip = Menu
+button_lclick_command = /usr/lib/swarmos/start-menu
+button_padding = 4 0
+button_max_icon_size = 26
+
 launcher_icon_size = 26
 launcher_padding = 2 0 8
 launcher_tooltip = 1
 launcher_item_app = /usr/share/applications/swarm-browser.desktop
 launcher_item_app = /usr/share/applications/swarmos-menu.desktop
-launcher_icon_theme = Adwaita
+launcher_icon_theme = breeze-dark
 
 taskbar_mode = single_desktop
 taskbar_padding = 0 0 4

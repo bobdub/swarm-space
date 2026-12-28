@@ -1,0 +1,8 @@
+#!/bin/sh
+# The menu of the first button on the bar: tools, applications, software, settings, and switching off.
+# A press on the button while the menu is open closes it, and must not open it again.
+closed=${XDG_RUNTIME_DIR:-/tmp}/swarmos-menu-closed
+now() { date +%s%3N; }
+[ $(($(now) - $(cat "$closed" 2> /dev/null || echo 0))) -gt 400 ] || exit 0
+jgmenu --config-file=/usr/share/swarmos/jgmenurc --csv-cmd=/usr/lib/swarmos/start-menu-list
+now > "$closed"

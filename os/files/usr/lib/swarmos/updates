@@ -1,0 +1,81 @@
+#!/bin/bash
+# The Update Manager: newer versions of Swarm Browser and of the programs added with the Software Manager.
+# The browser is installed by install-browser, which takes only a newer one from the list we signed. SwarmOS itself comes
+# as a whole image, so here it only says which one this is.
+set -uo pipefail
+downloads=https://github.com/bobdub/swarm-space/releases/download/swarm-browser
+title="Update Manager"
+icon=system-software-update
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+. /usr/lib/swarmos/dialogs.sh
+
+# What is there: the browser's newest version in $work/browser, and in $work/programs what has a newer version among the
+# added programs and the parts they run on, which Flathub updates on their own.
+look() {
+  rm -f "$work/browser" "$work/programs" "$work/unanswered"
+  echo "Asking for the newest Swarm Browser"
+  if curl -fsSL --retry 2 --max-time 60 -o "$work/swarm-browser-desktop.json" "$downloads/swarm-browser-desktop.json"; then
+    /usr/lib/swarmos/verify-browser --list "$work/swarm-browser-desktop.json" /usr/share/swarmos/signing-key.pem > "$work/browser" || rm -f "$work/browser"
+  else
+    : > "$work/unanswered"
+  fi
+  if flatpak list --user --app --columns=application 2> /dev/null | grep -q .; then
+    echo "Asking Flathub about the programs you added"
+    flatpak remote-ls --user --updates --columns=application > "$work/programs" || rm -f "$work/programs"
+  fi
+}
+
+update_browser() {
+  local version=$1 kept=$HOME/.cache/swarmos
+  mkdir -p "$kept"
+  cp "$work/swarm-browser-desktop.json" "$kept/"
+  busy "Fetching Swarm Browser $version…" curl -fL --retry 2 -o "$kept/Swarm-Browser.deb" "$downloads/Swarm-Browser.deb" &&
+    busy "Installing Swarm Browser $version…" /usr/bin/pkexec /usr/lib/swarmos/install-browser "$kept/Swarm-Browser.deb"
+  local done=$?
+  rm -f "$kept/Swarm-Browser.deb" "$kept/swarm-browser-desktop.json"
+  if [ $done -eq 0 ]; then
+    tell dialog-information "Swarm Browser $version is installed. You get it when the browser is opened the next time: close its windows, then open it again."
+  else
+    failed "Swarm Browser $version could not be installed. The one you have stays as it is.
+
+$(tail -n 3 "$work/said")"
+  fi
+}
+
+update_programs() {
+  busy "Updating the programs you added…" flatpak update --user --noninteractive && return
+  failed "Not every program could be updated.
+
+$(tail -n 4 "$work/said")"
+}
+
+while :; do
+  busy "Looking for newer versions…" look
+  here=$(dpkg-query -W -f '${Version}' swarm-browser 2> /dev/null)
+  newest=$(cat "$work/browser" 2> /dev/null)
+  count=$(grep -c . "$work/programs" 2> /dev/null)
+  ready=
+  if [ -e "$work/unanswered" ]; then browser="Nobody answered. Is the network connected?"
+  elif [ -z "$newest" ]; then browser="The answer does not carry our signature, so it is left alone"
+  elif dpkg --compare-versions "$newest" gt "${here:-0}"; then browser="$newest is ready"; ready=1
+  else browser="This is the newest"; fi
+  if ! flatpak list --user --app --columns=application 2> /dev/null | grep -q .; then programs="None added"
+  elif [ ! -e "$work/programs" ]; then programs="Flathub did not answer"
+  elif [ "${count:-0}" -gt 0 ]; then programs="$count can be updated, counting the parts they run on"; ready=1
+  else programs="All are the newest"; fi
+  if [ -n "$ready" ]; then buttons=(--button="Close:1" --button="Look again:2" --button="Update:0"); else buttons=(--button="Look again:2" --button="Close:1"); fi
+  window --list --no-selection --width=640 --height=300 "${buttons[@]}" --column=" " --column="Here" --column="News" \
+    --text="SwarmOS itself comes as a whole: a newer one is written to the stick like the first, and the account stays." \
+    "Swarm Browser" "${here:-not installed}" "$browser" \
+    "Programs you added" "" "$programs" \
+    "SwarmOS" "$(. /etc/os-release; echo "${VERSION_ID:-}")" "Comes as a new image" > /dev/null
+  case $? in
+    0)
+      if [ -n "$newest" ] && dpkg --compare-versions "$newest" gt "${here:-0}"; then update_browser "$newest"; fi
+      [ "${count:-0}" -eq 0 ] || update_programs
+      ;;
+    2) ;;
+    *) exit 0 ;;
+  esac
+done

@@ -1,5 +1,5 @@
 [Desktop Entry]
 Type=Application
-Name=Settings and power
+Name=Settings
 Exec=/usr/lib/swarmos/menu
 Icon=preferences-system

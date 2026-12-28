@@ -13,6 +13,15 @@ on:
       - '!os/windows/**' # swarmos-windows.yml
       - '.github/workflows/swarmos.yml'
   workflow_dispatch:
+    inputs:
+      flathub:
+        description: Also add a program from Flathub and take it away again
+        type: boolean
+        default: false
+      show:
+        description: Also write the pictures of the first start into the log
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -25,7 +34,7 @@ jobs:
   image:
     name: Build and start the image
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -41,6 +50,8 @@ jobs:
         run: sudo bash os/build.sh os/dist
 
       - name: Start it
+        env:
+          SWARMOS_TEST_FLATHUB: ${{ inputs.flathub && '1' || '' }}
         run: |
           sudo chmod 666 /dev/kvm
           sudo chown -R "$USER" os/dist
@@ -51,6 +62,15 @@ jobs:
         run: |
           shopt -s nullglob
           for picture in os/dist/test/*.ppm; do convert "$picture" "${picture%.ppm}.png"; done
+
+      - name: Write the pictures of the first start into the log
+        if: always() && inputs.show
+        run: |
+          shopt -s nullglob
+          for picture in os/dist/test/bios-*.png; do
+            convert "$picture" -quality 75 /tmp/picture.jpg
+            base64 -w 4000 /tmp/picture.jpg | sed "s/^/picture $(basename "$picture" .png) /"
+          done
 
       - name: Keep the pictures and logs
         if: always()

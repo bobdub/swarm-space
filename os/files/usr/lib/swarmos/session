@@ -3,8 +3,10 @@
 # Our own pkexec comes first, so that the browser's Update button works without a password (bin/pkexec).
 export PATH="/usr/lib/swarmos/bin:$PATH"
 export XDG_CURRENT_DESKTOP=SwarmOS
+# Where programs say that they are there: also those added with the Software Manager, so that the menu lists them.
+export XDG_DATA_DIRS="$HOME/.local/share/flatpak/exports/share:/usr/local/share:/usr/share"
 # startx forgets the one systemd made.
 export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 [ -r "$HOME/.config/swarmos-keyboard" ] && setxkbmap "$(cat "$HOME/.config/swarmos-keyboard")"
-dbus-update-activation-environment --systemd DISPLAY XAUTHORITY PATH XDG_CURRENT_DESKTOP
+dbus-update-activation-environment --systemd DISPLAY XAUTHORITY PATH XDG_CURRENT_DESKTOP XDG_DATA_DIRS
 exec openbox-session

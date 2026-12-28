@@ -16,7 +16,11 @@ mkdir -p "$root/usr/share/swarmos"
 install "$shared"/usr/lib/swarmos/{menu,verify-browser} "$root/usr/lib/swarmos/"
 install -m 644 "$shared/usr/share/swarmos/openbox.sed" "$shared/etc/xdg/openbox/menu.xml" \
   "$shared/usr/share/applications/swarmos-menu.desktop" "$root/usr/share/swarmos/"
-sed 's#/usr/share/applications/swarmos-menu#/usr/share/swarmos/swarmos-menu#' "$shared/etc/xdg/tint2/tint2rc" > "$root/usr/share/swarmos/tint2rc"
+# The bar without the menu button of the image: what that opens is the business of the system underneath. Leaving is in the settings.
+sed -e 's#/usr/share/applications/swarmos-menu#/usr/share/swarmos/swarmos-menu#' -e 's/^panel_items = P/panel_items = /' -e '/^button/d' \
+  -e 's/^launcher_icon_theme = .*/launcher_icon_theme = Adwaita/' "$shared/etc/xdg/tint2/tint2rc" > "$root/usr/share/swarmos/tint2rc"
+grep -q '^panel_items = LTSBC$' "$root/usr/share/swarmos/tint2rc"
+sed -i 's/^Name=.*/Name=Settings and leaving/' "$root/usr/share/swarmos/swarmos-menu.desktop"
 bash "$here/../signing-key.sh" > "$root/usr/share/swarmos/signing-key.pem"
 install -D -m 644 "$here/../../desktop/build/icon.png" "$root/usr/share/icons/hicolor/512x512/apps/swarmos.png"
 
