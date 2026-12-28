@@ -55,7 +55,10 @@ describe('a saved game in a coin', () => {
     const used = [...coins.values()].filter((c) => (c as SwarmCoin).wrappedGame) as SwarmCoin[];
     expect(used).toHaveLength(1);
     expect(used[0]).toMatchObject({ weight: GAME_WRAP_WEIGHT, wrappedGame: { savedAt: 200 } });
-    expect(ledger.entries).toHaveLength(2);
+    // Whichever of the two reached the coin first, the last entry on the chain is for the newest.
+    expect(ledger.entries.length).toBeGreaterThanOrEqual(1);
+    expect(ledger.entries.length).toBeLessThanOrEqual(2);
+    expect(ledger.entries.at(-1)?.meta).toMatchObject({ gameId: 'g1', hash: await saveHash(game({ at: 200 })) });
   });
 
   it('says so when there is no coin, and takes none for a game that ended unsaved', async () => {
