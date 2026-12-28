@@ -55,7 +55,7 @@ export function isHollowWalletCoin(c: SwarmCoin, userId: string): boolean {
     (c.wrappedTokens?.length ?? 0) === 0 &&
     (c.wrappedChemicals?.length ?? 0) === 0 &&
     !c.firstArtifactNftId &&
-    !c.wrappedChat &&
+    !c.wrappedChat && !c.wrappedGame &&
     (c.payloadEntries?.length ?? 0) === 0 &&
     (c.sealBytes ?? 0) === 0 &&
     (c.weight ?? 0) <= 0

@@ -8,6 +8,7 @@ import { HologramBoard, type BoardPiece } from '@/components/roleplay/HologramBo
 import { SharedScreen } from '@/components/roleplay/SharedScreen';
 import { StoryCaption } from '@/components/roleplay/StoryCaption';
 import { StyleBadge } from '@/components/roleplay/StyleBadge';
+import { healthOf } from '@/lib/roleplay/savedGame';
 import { useWatchedTable } from '@/hooks/useWatchedTable';
 import { cn } from '@/lib/utils';
 
@@ -22,7 +23,7 @@ export default function GameStage({ people }: { people: AvPerson[] }) {
   const inCall = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
   const pieces = useMemo<BoardPiece[]>(() => [...players].map(([id, p]) => ({
     id, name: p.character.name, style: p.character.style, place: game?.places[id] ?? p.spawn,
-    isSelf: false, isDm: id === dm, danger: game?.dangers[id] ?? null,
+    isSelf: false, isDm: id === dm, danger: game?.dangers[id] ?? null, health: id === dm ? null : healthOf(game?.shares[id]),
   })), [players, game, dm]);
   const sharer = screenId ? inCall.get(screenId) : undefined;
 

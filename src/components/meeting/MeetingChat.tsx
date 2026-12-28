@@ -11,6 +11,7 @@ import { AddPictureButton, PictureTray, usePictureComposer } from '@/components/
 import { CHAT_MESSAGE_MAX_LENGTH } from '@/lib/chat/chatLimits';
 import { AddReactionButton, MessageReactions } from '@/components/chat/MessageReactions';
 import { chatLineId, useRoomReactions } from '@/hooks/useRoomReactions';
+import { armChatChirpAudio, chirpForRemoteLine } from '@/lib/brain/chatChirp';
 import { composeLine, splitLine } from '@/lib/chat/pictures/pictureLine';
 import {
   getRoomChatMessages, onRoomChatHistory, onRoomChatMessage, requestRoomChatHistory, type RoomChatMessage,
@@ -34,11 +35,31 @@ export function useMeetingMessages(roomId: string): RoomChatMessage[] {
   return messages;
 }
 
-export function MeetingChat({ roomId, messages, selfUserId, onSend }: {
+/** How many lines arrived while the chat was out of sight. Chirps for each line of somebody else's. */
+export function useUnreadChat(messages: readonly RoomChatMessage[], selfUserId: string, visible: boolean): number {
+  const [seen, setSeen] = useState(messages.length);
+  useEffect(() => { if (visible) setSeen(messages.length); }, [visible, messages.length]);
+
+  const heard = useRef(messages.length);
+  useEffect(() => { armChatChirpAudio(); }, []);
+  useEffect(() => {
+    const last = messages[messages.length - 1];
+    if (messages.length > heard.current && last && last.senderUserId !== selfUserId) {
+      chirpForRemoteLine({ id: last.id, peerId: last.senderPeerId, authorId: last.senderUserId });
+    }
+    heard.current = messages.length;
+  }, [messages, selfUserId]);
+  return Math.max(0, messages.length - seen);
+}
+
+export function MeetingChat({ roomId, messages, selfUserId, onSend, label = 'Meeting chat', nameOf }: {
   roomId: string;
   messages: RoomChatMessage[];
   selfUserId: string;
   onSend: (text: string) => void;
+  label?: string;
+  /** A name to show instead of the account's, by peer id. */
+  nameOf?: (peerId: string) => string | undefined;
 }) {
   const [text, setText] = useState('');
   const { reactions, react } = useRoomReactions(roomId);
@@ -61,7 +82,7 @@ export function MeetingChat({ roomId, messages, selfUserId, onSend }: {
       <div
         ref={logRef}
         role="log"
-        aria-label="Meeting chat"
+        aria-label={label}
         className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3 py-3"
         onScroll={(e) => {
           const el = e.currentTarget;
@@ -72,7 +93,7 @@ export function MeetingChat({ roomId, messages, selfUserId, onSend }: {
         {messages.map((m) => {
           const { words, pictures } = splitLine(textOf(m));
           const id = chatLineId(m);
-          const author = m.senderUserId === selfUserId ? 'You' : m.senderUsername || m.senderPeerId.slice(0, 11);
+          const author = m.senderUserId === selfUserId ? 'You' : nameOf?.(m.senderPeerId) || m.senderUsername || m.senderPeerId.slice(0, 11);
           return (
           <div key={m.id} className="group text-sm">
             <div className="flex items-center gap-2">

@@ -17,6 +17,7 @@
 import { CHAT_WIRE_MAX_LENGTH } from '@/lib/chat/chatLimits';
 import { BRAIN_ROOM_ID, isNetworkChatRoom } from '@/lib/chat/networkChatRoom';
 import { isMeetingRoom, meetingHostPeerId } from '@/lib/meeting/meetingRoom';
+import { ROLEPLAY_ROOM_ID } from '@/lib/roleplay/roleplayPath';
 import { causalNow, networkNow, observeCausalTimestamp, reconcileLiveTimestamp, syncNetworkClock } from '@/lib/time/networkClock';
 import { causalOrder } from '@/lib/chat/chatOrder';
 import { readReaction, supersedes } from '@/lib/chat/reactions';
@@ -192,6 +193,10 @@ export interface RoomGuard {
 }
 let roomGuard: RoomGuard | null = null;
 export function setRoomGuard(guard: RoomGuard | null): void { roomGuard = guard; }
+
+/** May Infinity learn what is said here? What a character says in a game is not what its player means. */
+const isLearnableRoom = (roomId: string): boolean =>
+  !isPrivateProjectRoom(roomId) && !isMeetingRoom(roomId) && roomId !== ROLEPLAY_ROOM_ID;
 
 function isRemovedFromRoom(roomId: string, peerId: string, userId?: string): boolean {
   return isMeetingRoom(roomId) && (roomGuard?.isRemoved(roomId, peerId, userId) ?? false);
@@ -1398,7 +1403,7 @@ function handleIncoming(fromPeerId: string, raw: unknown): void {
         replyToUsername: typeof data.replyToUsername === 'string' ? data.replyToUsername : undefined,
         replyToPreview: typeof data.replyToPreview === 'string' ? data.replyToPreview : undefined,
         infinityReplyTo: typeof data.infinityReplyTo === 'string' ? data.infinityReplyTo.slice(0, 200) : undefined,
-        infinityLearn: data.infinityLearn === true && !isPrivateProjectRoom(envelope.roomId) && !isMeetingRoom(envelope.roomId) ? true : undefined,
+        infinityLearn: data.infinityLearn === true && isLearnableRoom(envelope.roomId) ? true : undefined,
       };
       appendRoomChatMessage(message);
       break;
@@ -2192,8 +2197,8 @@ export function sendRoomChatMessage(
     replyToUsername: replyTo?.username,
     replyToPreview: replyTo?.preview,
     infinityReplyTo,
-    // Infinity never learns from a private project's chat or a meeting's.
-    infinityLearn: options.infinityLearn === true && !isPrivateProjectRoom(roomId) && !isMeetingRoom(roomId) ? true : undefined,
+    // Infinity never learns from a private project's chat, a meeting's or a game's.
+    infinityLearn: options.infinityLearn === true && isLearnableRoom(roomId) ? true : undefined,
   };
   appendRoomChatMessage(message);
   broadcastRoomLine({

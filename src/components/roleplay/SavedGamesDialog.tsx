@@ -24,8 +24,8 @@ export function SavedGamesDialog({ open, onOpenChange, saves, onResume }: {
               <div className="min-w-0 flex-1">
                 <p className="font-medium">{save.dm}'s game</p>
                 <p className="text-xs text-foreground/60">Saved {formatDistance(save.at, networkNow(), { addSuffix: true })}</p>
-                {Object.entries(save.shares).map(([id, { name, found, won }]) => (
-                  <p key={id} className="mt-1 break-words text-xs text-foreground/80">{name}: {earnedText({ found, won }) || 'nothing yet'}</p>
+                {Object.entries(save.shares).map(([id, { name, found, won, given, sent }]) => (
+                  <p key={id} className="mt-1 break-words text-xs text-foreground/80">{name}: {earnedText({ found, won, given, sent }) || 'nothing yet'}</p>
                 ))}
               </div>
               <Button size="sm" onClick={() => { onResume(save.id); onOpenChange(false); }}>Continue</Button>

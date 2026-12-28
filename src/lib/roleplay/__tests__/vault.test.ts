@@ -74,6 +74,7 @@ describe('winning from the vault', () => {
     const award = vi.fn(() => true);
     const game = table({ canPay: () => true, award, ...port });
     game.t.claimDm(); game.hero('bo'); game.t.setVault([gem()]); game.t.start();
+    game.t.receive('bo', { t: 'log', entry: { id: 'bo:open', name: 'bo', at: 1, kind: 'opening', value: 9 } });
     return { ...game, award };
   };
 
@@ -92,13 +93,14 @@ describe('winning from the vault', () => {
   });
 
   it('leaves the vault out for a while after a win, for guests, and for players who cannot be paid', () => {
-    const { step, rolls, award, wait, hero } = live({ canPay: (id) => id !== 'far' });
+    const { t, step, rolls, award, wait, hero } = live({ canPay: (id) => id !== 'far' });
     step('bo'); rolls.length = 0; step('bo');
     expect(award).toHaveBeenCalledTimes(1);
     wait(VAULT_REST_MS); step('bo');
     expect(award).toHaveBeenCalledTimes(2);
     hero('visitor', { guest: true }); hero('far');
-    step('visitor'); step('far');
+    t.skipTurn(); step('visitor'); step('far');
+    expect(t.getView().log.filter((e) => e.kind === 'square' && e.to !== 'bo')).toHaveLength(2);
     expect(award).toHaveBeenCalledTimes(2);
   });
 

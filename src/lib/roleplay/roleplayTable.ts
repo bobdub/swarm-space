@@ -12,8 +12,10 @@
  * - A changed record is taken only from the DM it names, or from the DM it
  *   replaces. Someone with no record yet takes whatever the room tells them.
  *
- * A player's d20 roll names a direction, and the DM's device carries it out:
- * over 10 the piece steps that way, on 10 the DM chooses, under 10 it stays.
+ * Players roll in turn (`turns.ts`). A player's d20 roll names a direction,
+ * and the DM's device carries it out: over 10, with the boosts chosen for it,
+ * the piece steps that way, on 10 the DM chooses, under 10 it stays. The DM
+ * has no turn and finds nothing: their own piece goes wherever they set it.
  *
  * Pieces roll for what a new square holds on the DM's device, and the finds go
  * into the same record. The game's story is a second list, told by the DM and
@@ -26,16 +28,18 @@
  *
  * This keeps honest players in step. It does not stop a modified app.
  */
-import { readCharacter, type Character } from './character';
+import { readCharacter, type Character, type Skill } from './character';
 import { rollUpTo } from './dice';
 import { distance, landingPlace, PIECE_GAP, readPlace, type Place } from './globe';
-import { isTale, MAX_STORY_LENGTH, mergeEntries, readEntry, readText, type LogEntry, type NewEntry, type TaleEntry } from './log';
+import { cleanItemName, findCarried, readItems, shownItems, type Item, declareItem, findDeclared, gainItem, isBoost, MAX_DECLARED, readDeclared, type Declared } from './items';
+import { isPlayersLine, isQuantity, readLot, type Lot, isTale, MAX_STORY_LENGTH, mergeEntries, readEntry, readText, type LogEntry, type NewEntry, type TaleEntry } from './log';
 import {
-  gamePostText, joinTales, keepSave, MAX_PEOPLE, MAX_SAVES, newestPage, readPlaces, readSave, readSaves, readShares, readTale, taleMark, talePages, wantsSave,
+  gamePostText, HARMFUL_DANGER, healthOf, isHealth, joinTales, keepSave, MAX_PEOPLE, MAX_SAVES, newestPage, readPlaces, readSave, readSaves, readShares, readTale, taleMark, talePages, wantsSave,
   type SavedGame, type Shares,
 } from './savedGame';
 import { amountOf, microsOf, readPool, type Sum, type VaultAsset } from './vaultPool';
-import { isDirection, readFind, readSquare, rollSquare, sameSquare, squareOf, stepPlace, type Direction, type Find, type Square } from './squares';
+import { isOpening, openTurns, passTurn, readTurns, settleOrder, tendTurns, type Turns } from './turns';
+import { isDirection, readFind, readSquare, rollSquare, sameSquare, squareOf, stepPlace, stepsFor, type Direction, type Find, type Square } from './squares';
 
 export type Phase = 'waiting' | 'live' | 'ended';
 
@@ -46,6 +50,9 @@ export interface Danger {
   /** The DM has told its scene, or passed it over. */
   told: boolean;
 }
+
+/** A swap one player has put to another: `give` for `want`. */
+export interface Offer { id: string; to: string; give: Lot; want: Lot }
 
 /** A step waiting for the DM to allow it. */
 export interface Ask { roll: string; toward: Direction }
@@ -71,9 +78,15 @@ export interface GameState {
   asks: Record<string, Ask>;
   /** What the DM's vault still holds for this adventure. */
   vault: VaultAsset[];
+  /** Whose turn it is; null outside a running game. */
+  turns: Turns | null;
+  /** Every item the players and the DM have told of. */
+  items: Declared[];
+  /** Swaps waiting for an answer, by the peer id of whoever offers; one each. */
+  offers: Record<string, Offer>;
 }
 
-export interface Player { character: Character; spawn: Place; /** Plays without an account. */ guest?: true }
+export interface Player { character: Character; spawn: Place; /** Plays without an account. */ guest?: true; /** What they carry, by their own word. */ items?: Item[] }
 
 export interface TableView {
   players: ReadonlyMap<string, Player>;
@@ -83,6 +96,8 @@ export interface TableView {
   tale: readonly TaleEntry[];
   /** Newest first. */
   saves: readonly SavedGame[];
+  /** The Dragon-Master left a running game: it is saved, and the table is over. */
+  closed: boolean;
 }
 
 /** How the table reaches the room, and the clock and chance it uses. */
@@ -114,6 +129,10 @@ const DRAG_SEND_MS = 140;
 export const PLAYER_GONE_MS = 3 * 60_000;
 /** Time for a saved game to arrive before another player is asked for it. */
 const ASK_SAVE_AGAIN_MS = 25_000;
+/** A roll the DM's device has not answered for this long was lost, and may be made again. */
+const ROLL_LOST_MS = 15_000;
+/** A Dragon-Master out of the room this long has left; shorter is a reload or a bad connection. */
+export const DM_GONE_MS = 20_000;
 
 function readGame(raw: unknown): GameState | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -125,7 +144,7 @@ function readGame(raw: unknown): GameState | null {
     id: readText(g.id, 260), term: g.term as number, rev: g.rev as number, dm, since: g.since as number, phase: g.phase,
     endedAt: Number.isFinite(g.endedAt) ? g.endedAt as number : 0,
     places: readPlaces(g.places), shares: readShares(g.shares), dangers: readDangers(g.dangers), asks: readAsks(g.asks),
-    vault: readPool(g.vault),
+    vault: readPool(g.vault), turns: readTurns(g.turns), items: readDeclared(g.items), offers: readOffers(g.offers),
   };
 }
 
@@ -135,6 +154,14 @@ function readDangers(raw: unknown): Record<string, Danger> {
     const level = readFind('danger', d.level)?.amount;
     const square = readSquare(d.square);
     return level && square ? [[id, { level, square, told: d.told === true }]] : [];
+  }));
+}
+
+function readOffers(raw: unknown): Record<string, Offer> {
+  return Object.fromEntries(Object.entries(raw && typeof raw === 'object' ? raw : {}).slice(0, MAX_PEOPLE).flatMap(([from, value]) => {
+    const o = (value ?? {}) as Record<string, unknown>;
+    const [id, to, give, want] = [readText(o.id, 60), readText(o.to, 200), readLot(o.give), readLot(o.want)];
+    return id && to && give && want ? [[from, { id, to, give, want }]] : [];
   }));
 }
 
@@ -169,6 +196,15 @@ export class RoleplayTable {
   private readonly asked = new Map<string, { from: string; at: number }>();
   /** When each player last won from the vault. */
   private readonly wonAt = new Map<string, number>();
+  /** DM: what players sent each other, so that a message heard twice moves it once. */
+  private readonly handed = new Set<string>();
+  /** Since when a running game's Dragon-Master has been out of the room. */
+  private dmGoneAt: number | null = null;
+  private dmName = '';
+  /** An item on its way to another player, until the DM's device has moved it. */
+  private sending: { id: string; at: number } | null = null;
+  /** The turn this player last rolled in, until the DM's device has answered. */
+  private rolled: { turn: string; at: number } | null = null;
 
   constructor(
     readonly selfId: string,
@@ -185,6 +221,7 @@ export class RoleplayTable {
       log: own.slice(-MAX_LOG),
       tale: [],
       saves: readSaves(savedGames, port.now()),
+      closed: false,
     };
   }
 
@@ -233,6 +270,10 @@ export class RoleplayTable {
   beat(): void {
     const now = this.port.now();
     for (const [peerId, at] of this.heardAt) if (now - at > PLAYER_GONE_MS) this.remove(peerId);
+    this.watchDm();
+    if (this.rolled && now - this.rolled.at > ROLL_LOST_MS) { this.rolled = null; this.set({}); }
+    if (this.sending && now - this.sending.at > ROLL_LOST_MS) { this.sending = null; this.set({}); }
+    this.tend();
     this.announce();
   }
 
@@ -242,6 +283,8 @@ export class RoleplayTable {
     const players = new Map(this.view.players);
     players.delete(peerId);
     this.set({ players });
+    this.watchDm();
+    this.tend();
   }
 
   receive(from: string, raw: unknown): void {
@@ -255,16 +298,22 @@ export class RoleplayTable {
     else if (message.t === 'game') this.receiveGame(from, message.game);
     else if (message.t === 'log') {
       const entry = readEntry(message.entry, from, this.port.now());
-      // Rolls are anyone's; only the DM starts, ends and tells the story.
-      if (!entry || (entry.kind !== 'roll' && this.view.game && this.view.game.dm !== from)) return;
+      // Rolls and new items are anyone's; only the DM starts, ends and tells the story.
+      if (!entry || (!isPlayersLine(entry) && this.view.game && this.view.game.dm !== from)) return;
       const heard = this.view.log.some((e) => e.id === entry.id);
       this.addToLog([entry]);
       // Only a roll arriving now moves a piece, never one repeated from someone's history.
       if (!heard && entry.kind === 'roll' && this.isDm()) this.follow(from, entry);
+      if (!heard && entry.kind === 'opening') this.takeOpening(from, entry.value);
+      if (entry.kind === 'item') this.gatherItems();
       if (isTale(entry) && this.view.game?.dm === from) this.addToTale([entry]);
     } else if (message.t === 'tale') this.receiveTale(from, message);
     else if (message.t === 'want') this.sendSave(this.view.saves.find((s) => s.id === message.id), from);
     else if (message.t === 'save') this.receiveSave(from, message.save);
+    else if (message.t === 'bye') { if (from === this.view.game?.dm && message.game === this.view.game.id) this.closeFor(false); }
+    else if (message.t === 'send') this.handOver(from, message);
+    else if (message.t === 'offer') this.takeOffer(from, message);
+    else if (message.t === 'answer') this.settleOffer(from, message);
   }
 
   /** The story comes from the DM, or back to a DM who reloaded, from anyone who heard it. */
@@ -330,14 +379,15 @@ export class RoleplayTable {
   }
 
   private receiveMe(from: string, message: Record<string, unknown>): void {
-    const raw = message.player as { character?: unknown; spawn?: unknown; guest?: unknown } | undefined;
+    const raw = message.player as { character?: unknown; spawn?: unknown; guest?: unknown; items?: unknown } | undefined;
     const character = readCharacter(raw?.character);
     const spawn = readPlace(raw?.spawn);
     const known = this.view.players.has(from);
     if (!character || !spawn || (!known && this.view.players.size >= MAX_PEOPLE)) return;
     this.heardAt.set(from, this.port.now());
     const held = this.view.players.get(from);
-    const player: Player = { character, spawn, ...(raw?.guest === true ? { guest: true } : {}) };
+    const items = shownItems(readItems(raw?.items));
+    const player: Player = { character, spawn, ...(raw?.guest === true ? { guest: true } : {}), ...(items.length ? { items } : {}) };
     if (JSON.stringify(held) !== JSON.stringify(player)) {
       this.set({ players: new Map(this.view.players).set(from, player) });
     }
@@ -346,7 +396,9 @@ export class RoleplayTable {
       const now = this.port.now();
       this.addToLog(message.log.slice(-MAX_LOG_SENT).map((e) => readEntry(e, from, now)).filter((e): e is LogEntry => !!e));
     }
+    this.gatherItems();
     this.makeRoom(from, !known);
+    this.tend();
     if (!known || message.fresh === true) {
       this.port.sendTo(from, this.me({ log: newestPage(this.ownLog().slice(-MAX_LOG_SENT)) }));
     }
@@ -377,6 +429,9 @@ export class RoleplayTable {
     if (held && !returning && from !== next.dm && from !== held.dm) return;
     // Lines told before the first game belong to it; those of a finished one do not follow into the next.
     this.set({ game: next, ...(held?.id && held.id !== next.id ? { tale: [] } : {}) });
+    this.watchDm();
+    if (this.sending && JSON.stringify(held?.shares[this.selfId]?.sent) !== JSON.stringify(next.shares[this.selfId]?.sent)) this.sending = null;
+    this.tend();
   }
 
   private addToLog(entries: readonly LogEntry[]): void {
@@ -406,21 +461,126 @@ export class RoleplayTable {
     return this.view.game?.places[peerId] ?? this.view.players.get(peerId)?.spawn ?? null;
   }
 
-  /** Tell the room a d20 roll; the DM's device moves the piece by it. */
-  roll(value: number, toward: Direction): void {
-    const entry = this.write({ kind: 'roll', sides: 20, value, toward });
-    if (entry.kind === 'roll' && this.isDm()) this.follow(this.selfId, entry);
+  /** Everyone in the room who takes turns. */
+  private takers(): string[] { return [...this.view.players.keys()].filter((id) => id !== this.view.game?.dm); }
+
+  private turnMark(): string { return `${this.view.game?.id}:${this.view.game?.turns?.n}`; }
+
+  /** May this player roll now? Outside a running game a roll moves nothing, and is always free. */
+  mayRoll(): boolean {
+    const { game } = this.view;
+    if (game?.phase !== 'live' || !this.dm() || !game.turns) return true;
+    return game.turns.at === this.selfId && !isOpening(game.turns) && this.rolled?.turn !== this.turnMark();
+  }
+
+  /** Is this player's opening roll still to be made? */
+  mayOpen(): boolean {
+    const { game } = this.view;
+    return game?.phase === 'live' && !!this.dm() && !this.isDm() && !!game.turns && isOpening(game.turns)
+      && !(this.selfId in game.turns.rolls) && this.rolled?.turn !== this.turnMark();
+  }
+
+  /** Roll for a place in the turn order. */
+  open(value: number): void {
+    if (!this.mayOpen()) return;
+    this.rolled = { turn: this.turnMark(), at: this.port.now() };
+    this.write({ kind: 'opening', value });
+  }
+
+  private takeOpening(peerId: string, value: number): void {
+    const { game, players } = this.view;
+    if (!this.isDm() || game?.phase !== 'live' || !game.turns || !isOpening(game.turns) || !players.has(peerId) || peerId in game.turns.rolls) return;
+    this.takeTurns({ ...game.turns, rolls: { ...game.turns.rolls, [peerId]: value } });
+  }
+
+  /** DM: keep the turns in step with who is in the room. */
+  private tend(): void {
+    const { game } = this.view;
+    if (!this.isDm() || game?.phase !== 'live') return;
+    this.takeTurns(game.turns ?? openTurns(null));
+    // A swap needs both of its players in the room.
+    const here = (id: string) => id !== this.selfId && this.view.players.has(id);
+    const offers = Object.entries(this.view.game!.offers).filter(([from, o]) => here(from) && here(o.to));
+    if (offers.length !== Object.keys(game.offers).length) this.change({ offers: Object.fromEntries(offers) });
+  }
+
+  private takeTurns(next: Turns, settle = false): void {
+    const { turns } = this.view.game!;
+    const present = this.takers();
+    const tended = settle ? settleOrder(next, present) : tendTurns(next, present, this.selfId);
+    if (tended === turns) return;
+    this.change({ turns: tended });
+    if (!isOpening(next) || isOpening(tended)) return;
+    this.write({
+      kind: 'order',
+      order: tended.order.flatMap((id) => {
+        const who = this.view.players.get(id)?.character.name;
+        return who && next.rolls[id] ? [{ who, value: next.rolls[id] }] : [];
+      }),
+    });
+  }
+
+  /** The turn goes on once this player's roll is dealt with. */
+  private pass(peerId: string): void {
+    const turns = this.view.game?.turns;
+    if (turns && !isOpening(turns) && turns.at === peerId) this.change({ turns: passTurn(turns, this.takers()) });
+  }
+
+  /** DM: go on without whoever everyone is waiting for. */
+  skipTurn(): void {
+    const { game } = this.view;
+    const turns = game?.turns;
+    if (!turns || !this.isDm()) return;
+    if (isOpening(turns)) {
+      if (Object.keys(turns.rolls).length) this.takeTurns(turns, true);
+      return;
+    }
+    if (game.asks[turns.at]) this.change({ asks: without(game.asks, turns.at) });
+    this.pass(turns.at);
+  }
+
+  /** Tell the room a d20 roll; the DM's device moves the piece by it. The boosts are this player's to choose, one ability and one item. */
+  roll(value: number, toward: Direction, use: { skill?: Skill; item?: string } = {}): void {
+    if (!this.isDm() && !this.mayRoll()) return;
+    const { game, players } = this.view;
+    if (game?.turns) this.rolled = { turn: this.turnMark(), at: this.port.now() };
+    const plus = use.skill ? players.get(this.selfId)!.character.skills[use.skill] : 0;
+    const item = use.item ? findDeclared(game?.items ?? [], use.item) : undefined;
+    this.write({
+      kind: 'roll', sides: 20, value, toward,
+      ...(use.skill && plus ? { ability: { skill: use.skill, plus } } : {}),
+      ...(item?.boost ? { item: { name: item.name, plus: item.boost } } : {}),
+    });
+  }
+
+  /** What a roll comes to by the DM's own records, whatever the player's line says. */
+  private totalFor(peerId: string, roll: Extract<LogEntry, { kind: 'roll' }>): number {
+    const { game, players } = this.view;
+    const ability = roll.ability ? players.get(peerId)!.character.skills[roll.ability.skill] : 0;
+    return roll.value + ability + (roll.item ? findDeclared(game!.items, roll.item.name)?.boost ?? 0 : 0);
   }
 
   private follow(peerId: string, roll: Extract<LogEntry, { kind: 'roll' }>): void {
     const { game, players } = this.view;
     // A piece in the DM's hand stays there.
-    if (game?.phase !== 'live' || !players.has(peerId) || roll.sides !== 20 || !roll.toward || this.liftedFrom.has(peerId)) return;
+    if (game?.phase !== 'live' || peerId === game.dm || !players.has(peerId) || roll.sides !== 20 || !roll.toward || this.liftedFrom.has(peerId)) return;
+    if (game.turns && game.turns.at !== peerId) return;
     const next = stepPlace(this.placeOf(peerId)!, roll.toward);
+    const total = this.totalFor(peerId, roll);
     const asks = without(game.asks, peerId);
-    if (next && roll.value > CHOICE_ROLL) this.step(peerId, next, asks);
-    else if (next && roll.value === CHOICE_ROLL) this.change({ asks: { ...asks, [peerId]: { roll: roll.id, toward: roll.toward } } });
+    if (next && total === CHOICE_ROLL) {
+      this.change({ asks: { ...asks, [peerId]: { roll: roll.id, toward: roll.toward } } });
+      return;
+    }
+    if (next && total > CHOICE_ROLL) this.step(peerId, this.ahead(next, roll.toward, stepsFor(total) - 1), asks);
     else if (game.asks[peerId]) this.change({ asks });
+    this.pass(peerId);
+  }
+
+  /** Where a piece comes to rest `more` squares on, or at the last square that way. */
+  private ahead(place: Place, toward: Direction, more: number): Place {
+    const next = more > 0 ? stepPlace(place, toward) : null;
+    return next ? this.ahead(next, toward, more - 1) : place;
   }
 
   /** The DM's answer to a 10: the piece steps the way it asked, or stays. */
@@ -434,11 +594,13 @@ export class RoleplayTable {
     this.write({ kind: 'ruling', who, moved: !!next });
     if (next) this.step(peerId, next, asks);
     else this.change({ asks });
+    this.pass(peerId);
   }
 
-  /** Take the DM's seat while nobody in the room holds it. */
+  /** Take the DM's seat while nobody in the room holds it. A running game waits for its own DM, and closes without them. */
   claimDm(): boolean {
-    if (this.dm()) return false;
+    const { game } = this.view;
+    if (this.dm() || (game?.phase === 'live' && game.dm !== this.selfId)) return false;
     this.seat(this.selfId);
     return true;
   }
@@ -460,9 +622,13 @@ export class RoleplayTable {
     const held = this.view.game;
     this.liftedFrom.clear();
     this.setGame({
-      id: '', phase: 'waiting', endedAt: 0, places: {}, shares: {}, dangers: {}, asks: {}, ...held, vault: [],
+      id: '', phase: 'waiting', endedAt: 0, places: {}, shares: {}, dangers: {}, asks: {}, turns: null, items: [], ...held, vault: [], offers: {},
+      // Whoever leads has no danger to stand in and nothing to ask.
+      ...(held ? { dangers: without(held.dangers, dm), asks: without(held.asks, dm) } : {}),
       term: (held?.term ?? 0) + 1, rev: 0, dm, since: this.port.now(),
     });
+    this.gatherItems();
+    this.tend();
   }
 
   private setGame(game: GameState, send = true): void {
@@ -493,7 +659,7 @@ export class RoleplayTable {
     if (!held || !this.isDm() || held.phase === 'live') return;
     // An opening told since the last game ended belongs to the new one.
     if (held.phase === 'ended') this.set({ tale: this.view.tale.filter((e) => e.at > held.endedAt) });
-    this.change({ id: `${this.selfId}:${this.port.now().toString(36)}`, phase: 'live', shares: {}, dangers: {}, asks: {} });
+    this.change({ id: `${this.selfId}:${this.port.now().toString(36)}`, phase: 'live', shares: {}, dangers: {}, asks: {}, offers: {}, turns: openTurns(held.turns) });
     this.write({ kind: 'start' });
   }
 
@@ -502,7 +668,7 @@ export class RoleplayTable {
     const { game, tale, saves } = this.view;
     if (!this.isDm() || game?.phase !== 'live') return null;
     const post = gamePostText(this.ownName(), tale, this.everyone());
-    this.change({ phase: 'ended', endedAt: this.port.now(), dangers: {}, asks: {} });
+    this.change({ phase: 'ended', endedAt: this.port.now(), dangers: {}, asks: {}, offers: {}, turns: null, items: [] });
     this.write({ kind: 'end' });
     // A finished game cannot be continued: its save is replaced by a note saying so.
     if (saves.some((s) => s.id === game.id)) {
@@ -519,7 +685,7 @@ export class RoleplayTable {
     const standing = Object.fromEntries([...this.view.players.keys()].map((id) => [id, this.placeOf(id)!]));
     this.publishSave({
       id: game.id, at: this.saveTime(game.id), dm: this.ownName(), over: false,
-      places: { ...game.places, ...standing }, shares: this.everyone(), tale,
+      places: { ...game.places, ...standing }, shares: this.everyone(), tale, ...(game.items.length ? { items: game.items } : {}),
     });
     this.write({ kind: 'save' });
     return true;
@@ -532,11 +698,59 @@ export class RoleplayTable {
     if (!save || !this.isDm() || !game || game.phase === 'live') return false;
     this.liftedFrom.clear();
     if (game.phase === 'ended') this.set({ tale: [] });
-    this.change({ id, phase: 'live', places: { ...game.places, ...save.places }, shares: save.shares, dangers: {}, asks: {} });
+    this.change({
+      id, phase: 'live', places: { ...game.places, ...save.places }, shares: save.shares, dangers: {}, asks: {}, offers: {},
+      turns: openTurns(game.turns), items: game.items.reduce((list, d) => declareItem(list, d.name, d.boost), save.items ?? []),
+    });
     this.addToTale(save.tale);
     for (const tale of talePages(save.tale)) this.port.broadcast({ t: 'tale', id, tale });
     this.write({ kind: 'resume' });
     return true;
+  }
+
+  /** Tell the table that the save just made is sealed in a coin. */
+  sealed(): void {
+    if (this.isDm() && this.view.game?.phase === 'live') this.write({ kind: 'sealed' });
+  }
+
+  /** A save found in one of this member's coins. */
+  addSave(raw: unknown): void {
+    const save = readSave(raw, this.port.now());
+    if (save) this.keepSave(save);
+  }
+
+  /** DM, on leaving a running game: save it for everyone and close the table. */
+  closeTable(): boolean {
+    if (this.view.closed || !this.save()) return false;
+    this.set({ closed: true });
+    this.write({ kind: 'left' });
+    this.port.broadcast({ t: 'bye', game: this.view.game!.id });
+    return true;
+  }
+
+  /** A running game whose Dragon-Master is gone for good is saved by every player left, and over. */
+  private watchDm(): void {
+    const { game, players } = this.view;
+    const name = game && players.get(game.dm)?.character.name;
+    if (name) this.dmName = name;
+    if (game?.phase !== 'live' || !game.id || this.isDm() || players.has(game.dm) || this.view.closed) { this.dmGoneAt = null; return; }
+    const now = this.port.now();
+    this.dmGoneAt ??= now;
+    if (now - this.dmGoneAt >= DM_GONE_MS) this.closeFor(true);
+  }
+
+  /** The table is over for this player. `keep`: the Dragon-Master could not save, so this player does, as far as they heard the game. */
+  private closeFor(keep: boolean): void {
+    const { game, tale, players, closed } = this.view;
+    if (closed || !game || this.isDm()) return;
+    if (keep) {
+      const standing = Object.fromEntries([...players.keys()].map((id) => [id, this.placeOf(id)!]));
+      this.keepSave({
+        id: game.id, at: this.saveTime(game.id), dm: this.dmName || 'Dragon-Master', over: false,
+        places: { ...game.places, ...standing }, shares: this.everyone(game.dm), tale, ...(game.items.length ? { items: game.items } : {}),
+      });
+    }
+    this.set({ closed: true });
   }
 
   private publishSave(save: SavedGame): void {
@@ -552,12 +766,177 @@ export class RoleplayTable {
   private ownName(): string { return this.view.players.get(this.selfId)!.character.name; }
 
   /** Everyone's share, with those who found nothing yet. The DM is listed only for finds of their own. */
-  private everyone(): Shares {
+  private everyone(dm = this.selfId): Shares {
     const shares = { ...this.view.game?.shares };
     for (const [id, p] of this.view.players) {
-      if (id !== this.selfId) shares[id] ??= { name: p.character.name, found: {}, dangers: 0 };
+      if (id !== dm) shares[id] ??= { name: p.character.name, found: {}, dangers: 0 };
     }
     return shares;
+  }
+
+  /** Show the table what this player carries. */
+  carry(all: readonly Item[]): void {
+    const { [this.selfId]: mine } = Object.fromEntries(this.view.players);
+    const items = shownItems(all);
+    if (JSON.stringify(mine.items ?? []) === JSON.stringify(items)) return;
+    const { items: _held, ...rest } = mine;
+    this.set({ players: new Map(this.view.players).set(this.selfId, items.length ? { ...rest, items } : rest) });
+    this.announce();
+  }
+
+  /** DM: set a player's health. */
+  setHealth(peerId: string, health: number): void {
+    const { game, players } = this.view;
+    const who = players.get(peerId)?.character.name ?? game?.shares[peerId]?.name;
+    const had = healthOf(game?.shares[peerId]);
+    if (!this.isDm() || game?.phase !== 'live' || peerId === this.selfId || !who || !isHealth(health) || health === had) return;
+    const { [peerId]: share = { name: who, found: {}, dangers: 0 }, ...rest } = game.shares;
+    this.change({ shares: { ...Object.fromEntries(Object.entries(rest).slice(-(MAX_PEOPLE - 1))), [peerId]: { ...share, health } } });
+    this.write({ kind: 'health', to: peerId, who, health, by: health - had });
+  }
+
+  // ── Items ────────────────────────────────────────────────────────────
+
+  /** Tell everyone about an item. Only the DM gives it a boost. */
+  declare(rawName: string, boost = 0): void {
+    const [item] = declareItem([], rawName, boost);
+    if (!item || !isBoost(boost)) return;
+    const { game } = this.view;
+    if (!this.isDm()) { this.write({ kind: 'item', item: item.name }); return; }
+    const items = declareItem(game!.items, item.name, boost);
+    if (items === game!.items) return;
+    const known = !!findDeclared(game!.items, item.name);
+    this.change({ items });
+    this.write(known ? { kind: 'boost', item: item.name, boost } : { kind: 'item', item: item.name, ...(boost ? { boost } : {}) });
+  }
+
+  /** DM: put what players told of since the last game on the list of items. */
+  private gatherItems(): void {
+    const { game, log } = this.view;
+    if (!game || !this.isDm()) return;
+    const items = log.reduce((list, e) => (e.kind === 'item' && e.at > game.endedAt ? declareItem(list, e.item) : list), game.items);
+    if (items !== game.items) this.change({ items });
+  }
+
+  /** DM: give a player some of an item on the list. */
+  reward(peerId: string, name: string, quantity = 1): boolean {
+    const { game, players } = this.view;
+    const item = findDeclared(game?.items ?? [], name);
+    const who = players.get(peerId)?.character.name;
+    if (!this.isDm() || game?.phase !== 'live' || peerId === this.selfId || !item || !who || !isQuantity(quantity)) return false;
+    const shares = this.withItem(game.shares, peerId, 'given', item.name, quantity);
+    if (!shares) return false;
+    this.change({ shares });
+    this.write({ kind: 'reward', to: peerId, who, item: item.name, quantity });
+    return true;
+  }
+
+  /** The shares with more of an item given to, or sent by, this player; null when their list is full. */
+  private withItem(shares: Shares, peerId: string, side: 'given' | 'sent', item: string, quantity: number): Shares | null {
+    const name = this.view.players.get(peerId)!.character.name;
+    const { [peerId]: share = { name, found: {}, dangers: 0 }, ...rest } = shares;
+    const list = gainItem(share[side] ?? [], item, quantity);
+    if (list.length > MAX_DECLARED) return null;
+    return { ...Object.fromEntries(Object.entries(rest).slice(-(MAX_PEOPLE - 1))), [peerId]: { ...share, name, [side]: list } };
+  }
+
+  /** Does this player carry that much of the item, by their own last word? */
+  private carries(peerId: string, lot: Lot): boolean {
+    return (findCarried(this.view.players.get(peerId)?.items ?? [], lot.name)?.quantity ?? 0) >= lot.quantity;
+  }
+
+  /**
+   * DM: what the players carry once these lots have changed hands, ahead of their own word,
+   * so that the same item cannot be sent or swapped away twice in the meantime.
+   */
+  private settleCarried(moves: ReadonlyArray<[from: string, to: string, lot: Lot]>): void {
+    const players = new Map(this.view.players);
+    for (const [from, to, lot] of moves) {
+      for (const [id, by] of [[from, -lot.quantity], [to, lot.quantity]] as const) {
+        const p = players.get(id);
+        if (p) players.set(id, { ...p, items: shownItems(gainItem([...(p.items ?? [])], lot.name, by)) });
+      }
+    }
+    this.set({ players });
+  }
+
+  /** Can this player send an item now? One at a time, or a quick second tap would send what is already gone. */
+  maySend(): boolean {
+    const { game } = this.view;
+    return game?.phase === 'live' && !!game.turns && !!this.dm() && !this.isDm() && !this.sending;
+  }
+
+  /** Send another player something from this player's items. The DM's device moves it in the record, and both bags follow that. */
+  sendItem(peerId: string, name: string, quantity: number): boolean {
+    if (!this.maySend() || peerId === this.selfId || !isQuantity(quantity)) return false;
+    const at = this.port.now();
+    this.seq += 1;
+    this.sending = { id: `${at.toString(36)}:${this.seq.toString(36)}`, at };
+    this.set({});
+    this.port.sendTo(this.view.game!.dm, { t: 'send', id: this.sending.id, game: this.view.game!.id, to: peerId, item: name, quantity });
+    return true;
+  }
+
+  private handOver(from: string, message: Record<string, unknown>): void {
+    const { game, players } = this.view;
+    const id = `${from} ${readText(message.id, 60)}`;
+    const to = readText(message.to, 200);
+    const item = typeof message.item === 'string' ? cleanItemName(message.item) : '';
+    const { quantity } = message;
+    const byWho = players.get(from)?.character.name;
+    const who = players.get(to)?.character.name;
+    if (!this.isDm() || game?.phase !== 'live' || message.game !== game.id || this.handed.has(id)) return;
+    if (!byWho || !who || to === from || to === this.selfId || !item || !isQuantity(quantity) || !this.carries(from, { name: item, quantity })) return;
+    const less = this.withItem(game.shares, from, 'sent', item, quantity);
+    const shares = less && this.withItem(less, to, 'given', item, quantity);
+    if (!shares) return;
+    this.handed.add(id);
+    this.change({ shares });
+    this.settleCarried([[from, to, { name: item, quantity }]]);
+    this.write({ kind: 'sent', by: from, byWho, to, who, item, quantity });
+  }
+
+  /** Offer another player a swap: some of an item of ours for some of theirs. A new offer replaces this player's last. */
+  offerSwap(peerId: string, give: Lot, want: Lot): boolean {
+    const { game } = this.view;
+    if (game?.phase !== 'live' || !game.turns || !this.dm() || this.isDm() || peerId === this.selfId || !readLot(give) || !readLot(want)) return false;
+    this.seq += 1;
+    this.port.sendTo(game.dm, { t: 'offer', id: `${this.port.now().toString(36)}:${this.seq.toString(36)}`, game: game.id, to: peerId, give, want });
+    return true;
+  }
+
+  /** Accept or turn down a swap `from` offered us; or, with our own id, take our offer back. */
+  answerSwap(from: string, yes: boolean): void {
+    const { game } = this.view;
+    const offer = game?.offers[from];
+    if (offer && this.dm() && (from === this.selfId || offer.to === this.selfId)) this.port.sendTo(game.dm, { t: 'answer', game: game.id, from, id: offer.id, yes });
+  }
+
+  private takeOffer(from: string, message: Record<string, unknown>): void {
+    const { game, players } = this.view;
+    const [id, to, give, want] = [readText(message.id, 60), readText(message.to, 200), readLot(message.give), readLot(message.want)];
+    if (!this.isDm() || game?.phase !== 'live' || message.game !== game.id || from === this.selfId || to === this.selfId) return;
+    if (!id || !give || !want || to === from || !players.has(from) || !players.has(to) || !this.carries(from, give) || !this.carries(to, want)) return;
+    this.change({ offers: { ...game.offers, [from]: { id, to, give, want } } });
+  }
+
+  private settleOffer(sender: string, message: Record<string, unknown>): void {
+    const { game, players } = this.view;
+    const from = readText(message.from, 200);
+    const offer = game?.offers[from];
+    if (!this.isDm() || game?.phase !== 'live' || message.game !== game.id || !offer || offer.id !== message.id) return;
+    if (sender !== from && sender !== offer.to) return;
+    const offers = without(game.offers, from);
+    const [byWho, who] = [players.get(from)?.character.name, players.get(offer.to)?.character.name];
+    // Either may have parted with their half since the offer was made: then there is no swap.
+    if (sender === from || message.yes !== true || !byWho || !who || !this.carries(from, offer.give) || !this.carries(offer.to, offer.want)) { this.change({ offers }); return; }
+    // Both halves or neither.
+    const moves: Array<[string, 'given' | 'sent', Lot]> = [[from, 'sent', offer.give], [offer.to, 'given', offer.give], [offer.to, 'sent', offer.want], [from, 'given', offer.want]];
+    const shares = moves.reduce<Shares | null>((held, [id, side, lot]) => held && this.withItem(held, id, side, lot.name, lot.quantity), game.shares);
+    if (!shares) { this.change({ offers }); return; }
+    this.change({ offers, shares });
+    this.settleCarried([[from, offer.to, offer.give], [offer.to, from, offer.want]]);
+    this.write({ kind: 'swap', by: from, byWho, to: offer.to, who, gave: offer.give, got: offer.want });
   }
 
   /** Tell what the danger around this player is. */
@@ -601,7 +980,9 @@ export class RoleplayTable {
     }
     this.liftedFrom.delete(peerId);
     // Carried to another square, the DM has answered whatever the piece was asking.
-    this.setDown(peerId, from, places, sameSquare(from, squareOf(place)) ? game.asks : without(game.asks, peerId));
+    const answered = !!game.asks[peerId] && !sameSquare(from, squareOf(place));
+    this.setDown(peerId, from, places, answered ? without(game.asks, peerId) : game.asks);
+    if (answered) this.pass(peerId);
   }
 
   /** Move a piece where a roll takes it. */
@@ -615,13 +996,17 @@ export class RoleplayTable {
     return { ...Object.fromEntries(kept), [peerId]: place };
   }
 
-  /** Record a piece at rest; on a new square of a running game it rolls for what is there. */
+  /** Record a piece at rest; on a new square of a running game it rolls for what is there, unless it is the DM's own. */
   private setDown(peerId: string, from: Square, places: GameState['places'], asks: GameState['asks']): void {
     const square = squareOf(places[peerId]);
-    if (this.view.game!.phase !== 'live' || sameSquare(from, square)) { this.change({ places, asks }); return; }
+    if (this.view.game!.phase !== 'live' || peerId === this.selfId || sameSquare(from, square)) { this.change({ places, asks }); return; }
     const find = this.rollFor(peerId);
+    const who = this.view.players.get(peerId)!.character.name;
+    const had = healthOf(this.view.game!.shares[peerId]);
     this.change({ places, asks, ...this.afterFind(peerId, square, find) });
-    this.write({ kind: 'square', to: peerId, who: this.view.players.get(peerId)!.character.name, ...find });
+    this.write({ kind: 'square', to: peerId, who, ...find });
+    const health = healthOf(this.view.game!.shares[peerId]);
+    if (health !== had) this.write({ kind: 'health', to: peerId, who, health, by: health - had });
   }
 
   private rollFor(peerId: string): Find {
@@ -646,7 +1031,7 @@ export class RoleplayTable {
     if (find.found === 'empty') return { shares, dangers: elsewhere };
     if (find.found === 'danger') {
       return {
-        shares: { ...others, [peerId]: { ...share, name, dangers: share.dangers + 1 } },
+        shares: { ...others, [peerId]: { ...share, name, dangers: share.dangers + 1, ...(find.amount > HARMFUL_DANGER ? { health: Math.max(0, healthOf(share) - 1) } : {}) } },
         dangers: { ...elsewhere, [peerId]: { level: find.amount, square, told: false } },
       };
     }

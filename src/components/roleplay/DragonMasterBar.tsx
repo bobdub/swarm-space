@@ -63,7 +63,7 @@ export function DragonMasterBar({
     <form className="flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); tell(); }}>
       {ask && (
         <div role="status" className="flex items-center gap-2 rounded-lg bg-accent/15 px-3 py-1 text-sm">
-          <span className="min-w-0 flex-1"><span className="inline-block max-w-32 truncate align-bottom sm:max-w-none">{ask.who}</span> rolled 10. Move {ask.toward}?{asks.length > 1 ? ` (${asks.length - 1} more waiting)` : ''}</span>
+          <span className="min-w-0 flex-1"><span className="inline-block max-w-32 truncate align-bottom sm:max-w-none">{ask.who}</span> reached 10. Move {ask.toward}?{asks.length > 1 ? ` (${asks.length - 1} more waiting)` : ''}</span>
           <Button type="button" size="sm" variant="ghost" onClick={() => onRule(ask.id, false)}>Stay</Button>
           <Button type="button" size="sm" onClick={() => onRule(ask.id, true)}>Move</Button>
         </div>

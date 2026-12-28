@@ -1,5 +1,5 @@
 /** A streamed game: its viewers listen in on the game's call, are no players there, and see its board. */
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Post } from '@/types';
@@ -73,7 +73,8 @@ it('Watch joins the call of the game, and shows its board, players and story', a
   fireEvent.click(screen.getByRole('button', { name: 'Watch the stream' }));
   expect(getLiveRoomBinding()).toEqual({ roomId: ROLEPLAY_ROOM_ID, audio: false });
   await screen.findByText('Finding the game…');
-  expect(world.sent).toContainEqual([ROLEPLAY_ROOM_ID, { t: 'watch' }]);
+  // The ask goes out once the stage has settled, which can be a beat after it is first drawn.
+  await waitFor(() => expect(world.sent).toContainEqual([ROLEPLAY_ROOM_ID, { t: 'watch' }]));
   // Three links, but one onlooker.
   expect(screen.getByLabelText('1 viewer connected')).toBeInTheDocument();
 

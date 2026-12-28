@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react';
-import type { LogEntry } from '@/lib/roleplay/log';
+import { totalOf, type LogEntry } from '@/lib/roleplay/log';
 import { dangerText } from '@/lib/roleplay/savedGame';
 import { ARROWS } from '@/lib/roleplay/squares';
 import { amountText, sumsText } from '@/lib/roleplay/vaultPool';
-import { findText } from './entryText';
+import { findText, healthText, itemText } from './entryText';
 
-const DEEDS = { start: 'started the game', end: 'ended the game', save: 'saved the game', resume: 'continued a saved game' } as const;
+const DEEDS = { start: 'started the game', end: 'ended the game', save: 'saved the game', resume: 'continued a saved game', sealed: 'sealed the save in a coin on the chain' } as const;
 
 /** Everyone's rolls and finds, and the Dragon-Master's story, oldest first. */
 export function RoomLog({ log, selfId }: { log: readonly LogEntry[]; selfId: string }) {
@@ -36,10 +36,25 @@ export function RoomLog({ log, selfId }: { log: readonly LogEntry[]; selfId: str
               <span className="font-medium">{who}</span> rolled{' '}
               <span className={`font-semibold tabular-nums ${e.value === e.sides ? 'text-gold' : 'text-accent'}`}>{e.value}</span>
               {e.toward && <span aria-label={`toward ${e.toward}`}> {ARROWS[e.toward]}</span>}
+              {(e.ability || e.item) && (
+                <span className="text-foreground/70">
+                  {e.ability && <> +{e.ability.plus} <span className="capitalize">{e.ability.skill}</span></>}
+                  {e.item && ` +${e.item.plus} ${e.item.name}`} = <span className="font-semibold tabular-nums text-foreground">{totalOf(e)}</span>
+                </span>
+              )}
               {e.sides !== 20 && <span className="text-foreground/60"> on d{e.sides}</span>}
             </p>
           );
         }
+        if (e.kind === 'opening') {
+          return <p key={e.id}><span className="font-medium">{who}</span> rolled <span className="font-semibold tabular-nums text-accent">{e.value}</span> for the turn order</p>;
+        }
+        if (e.kind === 'order') {
+          return <p key={e.id} className="text-gold">Turn order: {e.order.map((o) => `${o.who} (${o.value})`).join(', ')}</p>;
+        }
+        if (e.kind === 'item' || e.kind === 'boost' || e.kind === 'reward' || e.kind === 'sent' || e.kind === 'swap') return <p key={e.id} className="text-gold">{itemText(e, selfId)}</p>;
+        if (e.kind === 'health') return <p key={e.id} className={e.by < 0 ? 'text-destructive' : 'text-accent'}>♥ {healthText(e, selfId)}</p>;
+        if (e.kind === 'left') return <p key={e.id} className="text-gold">{who} left. The game is saved for everyone.</p>;
         if (e.kind === 'story') {
           return (
             <blockquote key={e.id} className="whitespace-pre-wrap break-words rounded-lg bg-gold/10 px-3 py-2">

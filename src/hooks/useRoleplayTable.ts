@@ -34,6 +34,14 @@ export function useRoleplayTable(selfPeerId: string, userId: string, character: 
     return () => { offGame(); offGone(); again.forEach(clearTimeout); window.clearInterval(beat); };
   }, [table]);
 
+  // Saves sealed in this member's coins come back even to a browser that lost its own copy.
+  useEffect(() => {
+    let live = true;
+    void import('@/lib/roleplay/saveCoin').then((m) => m.savesInCoins(userId))
+      .then((saves) => { if (live) saves.forEach((s) => table.addSave(s)); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [table, userId]);
+
   // Someone the call has already reached but the game has not.
   const callers = peersInCall.join(' ');
   useEffect(() => { for (const id of callers.split(' ')) if (id) table.greet(id); }, [callers, table]);

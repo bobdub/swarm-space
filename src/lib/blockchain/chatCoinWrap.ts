@@ -39,7 +39,7 @@ export async function findChatWrapCoin(userId: string): Promise<SwarmCoin | null
   const eligible = (c: SwarmCoin) =>
     c.ownerId === userId && c.status === 'wallet' && !c.locked &&
     !c.vaultAddress && c.fillState !== 'spent' && c.kind !== 'media' &&
-    !c.firstArtifactNftId && !c.wrappedChat &&
+    !c.firstArtifactNftId && !c.wrappedChat && !c.wrappedGame &&
     (c.wrappedTokens?.length ?? 0) === 0 &&
     (c.wrappedChemicals?.length ?? 0) === 0 &&
     Number.isFinite(c.weight) && Number.isFinite(c.maxWeight) &&

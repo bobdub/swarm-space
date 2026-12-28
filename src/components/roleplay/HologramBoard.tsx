@@ -20,6 +20,8 @@ export interface BoardPiece {
   place: Place;
   isSelf: boolean;
   isDm: boolean;
+  /** Health left; null for the Dragon-Master, who has none. */
+  health: number | null;
   /** The danger this piece stands in. */
   danger: { level: number; square: Square } | null;
 }
@@ -227,10 +229,11 @@ function Piece({ piece, marked, onGrab }: {
       <Html center position={[0, 1.2, 0]} zIndexRange={[5, 0]} style={{ pointerEvents: 'none' }}>
         <div
           ref={label}
-          className="max-w-32 -translate-y-5 truncate whitespace-nowrap rounded-full bg-background/80 px-2 py-0.5 text-xs font-medium transition-opacity"
+          className="max-w-32 -translate-y-5 rounded-xl bg-background/80 px-2 py-0.5 text-center text-xs font-medium leading-tight transition-opacity"
           style={{ color: STYLES[piece.style].color, boxShadow: `0 0 0 1px ${STYLES[piece.style].color}66` }}
         >
-          {piece.isDm ? '🐉 ' : ''}{piece.name}{piece.isSelf ? ' (you)' : ''}{piece.danger ? ` ⚠️ ${piece.danger.level}` : ''}
+          <span className="block truncate whitespace-nowrap">{piece.isDm ? '🐉 ' : ''}{piece.name}{piece.isSelf ? ' (you)' : ''}{piece.danger ? ` ⚠️ ${piece.danger.level}` : ''}</span>
+          {piece.health !== null && <span className={`block whitespace-nowrap tabular-nums ${piece.health ? 'text-foreground' : 'text-destructive'}`}><span aria-hidden>♥</span><span className="sr-only">Health</span> {piece.health}</span>}
         </div>
       </Html>
     </group>

@@ -3,7 +3,7 @@ import { noSkills, type Character, type StyleId } from '../character';
 import { distance, landingPlace, PIECE_GAP, readPlace, type Place } from '../globe';
 import { joinTales, keepSave, talePages, type SavedGame } from '../savedGame';
 import { squareOf, stepPlace } from '../squares';
-import { PLAYER_GONE_MS, RoleplayTable, type GameState } from '../roleplayTable';
+import { DM_GONE_MS, PLAYER_GONE_MS, RoleplayTable, type GameState } from '../roleplayTable';
 
 const hero = (name: string, style: StyleId = 'knight'): Character => ({ name, style, skills: { ...noSkills(), strength: 10 } });
 
@@ -264,6 +264,7 @@ describe('rolling to move', () => {
     const b = join('peer-b', 'Bo');
     a.claimDm();
     a.start();
+    b.open(12);
     a.move('peer-b', HERE);
     return { a, b, at: () => squareOf(a.placeOf('peer-b')!), start: squareOf(HERE) };
   }
@@ -274,11 +275,22 @@ describe('rolling to move', () => {
     b.roll(11, 'up');
     expect(at()).toEqual({ row: start.row + 1, column: start.column });
     expect(b.getView().game?.shares['peer-b'].found).toEqual({ gold: 12 });
-    b.roll(20, 'left');
+    b.roll(15, 'left');
     expect(at()).toEqual({ row: start.row + 1, column: 17 });
     b.roll(15, 'right');
     b.roll(15, 'down');
     expect(at()).toEqual(start);
+  });
+
+  it('goes a square further for every five over 10, as far as the globe goes', () => {
+    const { b, at, start } = playing();
+    b.roll(16, 'left');
+    expect(at()).toEqual({ row: start.row, column: 16 });
+    b.roll(20, 'up', { skill: 'strength' });
+    expect(at()).toEqual({ row: start.row + 4, column: 16 });
+    b.roll(20, 'up', { skill: 'strength' });
+    expect(at()).toEqual({ row: 8, column: 16 });
+    expect(b.getView().log.filter((e) => e.kind === 'square')).toHaveLength(3);
   });
 
   it('under 10 stays where it is', () => {
@@ -313,6 +325,320 @@ describe('rolling to move', () => {
     expect(stepPlace([0, 1, 0], 'up')).toBeNull();
     expect(stepPlace([0, -1, 0], 'down')).toBeNull();
     expect(squareOf(stepPlace([0, 1, 0], 'down')!).row).toBe(7);
+  });
+});
+
+describe('taking turns', () => {
+  function table3() {
+    const [a, b, c, d] = ['Asha', 'Bo', 'Cy', 'Di'].map((name, i) => join(`peer-${'abcd'[i]}`, name));
+    a.claimDm();
+    a.start();
+    return { a, b, c, d, turns: () => c.getView().game!.turns! };
+  }
+
+  it('starts once everyone but the DM has rolled, highest first', () => {
+    const { a, b, c, d, turns } = table3();
+    expect(a.mayOpen()).toBe(false);
+    b.open(7);
+    b.open(20);
+    c.open(15);
+    b.roll(20, 'left');
+    expect(turns().order).toEqual([]);
+    d.open(15);
+    expect(turns()).toMatchObject({ order: ['peer-c', 'peer-d', 'peer-b'], at: 'peer-c' });
+    expect(b.getView().log.find((e) => e.kind === 'order')).toMatchObject({ order: [{ who: 'Cy', value: 15 }, { who: 'Di', value: 15 }, { who: 'Bo', value: 7 }] });
+  });
+
+  it('passes after each roll, waits for a 10, and moves nobody out of turn', () => {
+    const { a, b, c, d, turns } = table3();
+    b.open(7); c.open(15); d.open(12);
+    const before = a.placeOf('peer-b');
+    b.roll(20, 'left');
+    a.receive('peer-b', { t: 'log', entry: { id: 'peer-b:x', name: 'Bo', at: clock, kind: 'roll', sides: 20, value: 20, toward: 'left' } });
+    expect(a.placeOf('peer-b')).toEqual(before);
+    c.roll(3, 'left');
+    expect(turns().at).toBe('peer-d');
+    d.roll(10, 'left');
+    expect(turns().at).toBe('peer-d');
+    a.rule('peer-d', false);
+    expect(turns().at).toBe('peer-b');
+    b.roll(20, 'left');
+    expect(turns().at).toBe('peer-c');
+  });
+
+  it('puts whoever joins a running game last, and goes past those who leave', () => {
+    const { a, b, c, d, turns } = table3();
+    b.open(7); c.open(15); d.open(12);
+    const e = join('peer-e', 'Ed');
+    expect(turns().order).toEqual(['peer-c', 'peer-d', 'peer-b', 'peer-e']);
+    expect(e.mayOpen()).toBe(false);
+    c.roll(2, 'up');
+    room.delete('peer-d');
+    for (const t of [a, b, c, e]) t.remove('peer-d');
+    expect(turns().at).toBe('peer-b');
+    a.skipTurn();
+    expect(turns().at).toBe('peer-e');
+    // Back after a reload, they still have their place.
+    join('peer-d', 'Di');
+    e.roll(2, 'up');
+    c.roll(2, 'up');
+    expect(turns().at).toBe('peer-d');
+  });
+
+  it('can start without a player who does not roll, and follows the seat to its next holder', () => {
+    const { a, b, c, turns } = table3();
+    a.skipTurn();
+    expect(turns().order).toEqual([]);
+    b.open(7); c.open(15);
+    a.skipTurn();
+    expect(turns().order).toEqual(['peer-c', 'peer-b', 'peer-d']);
+    a.handDmTo('peer-c');
+    expect(turns()).toMatchObject({ order: ['peer-b', 'peer-d', 'peer-a'], at: 'peer-b' });
+  });
+
+  it('lets a lost roll be made again', () => {
+    const { a, b, c, d } = table3();
+    b.open(7); c.open(15); d.open(12);
+    room.delete('peer-a');
+    c.roll(2, 'up');
+    expect(c.mayRoll()).toBe(false);
+    clock += 16_000;
+    c.beat();
+    expect(c.mayRoll()).toBe(true);
+    room.set('peer-a', a);
+    c.roll(2, 'up');
+    expect(a.getView().game?.turns?.at).toBe('peer-d');
+  });
+});
+
+describe('boosts, items and the Dragon-Master', () => {
+  function two() {
+    const a = join('peer-a', 'Asha');
+    const b = join('peer-b', 'Bo');
+    b.declare(' Old   map ');
+    a.claimDm();
+    a.start();
+    b.open(12);
+    return { a, b };
+  }
+
+  it('add an ability and an item to the roll, by the DM\'s own records', () => {
+    const { a, b } = two();
+    a.declare('Old Map', 3);
+    a.move('peer-b', HERE);
+    b.roll(1, 'up', { skill: 'magic' });
+    expect(squareOf(a.placeOf('peer-b')!)).toEqual(squareOf(HERE));
+    b.roll(1, 'up', { skill: 'strength' });
+    expect(squareOf(a.placeOf('peer-b')!).row).toBe(squareOf(HERE).row + 1);
+    b.roll(7, 'up', { item: 'old map' });
+    expect(a.getView().game?.asks['peer-b']).toBeTruthy();
+    expect(a.getView().log.at(-1)).toMatchObject({ kind: 'roll', value: 7, item: { name: 'Old map', plus: 3 } });
+    a.skipTurn();
+    a.receive('peer-b', { t: 'log', entry: { id: 'peer-b:x', name: 'Bo', at: clock, kind: 'roll', sides: 20, value: 2, toward: 'up', item: { name: 'Old map', plus: 20 } } });
+    expect(squareOf(a.placeOf('peer-b')!).row).toBe(squareOf(HERE).row + 1);
+  });
+
+  it('tell everyone of a new item, which only the DM boosts and gives', () => {
+    const { a, b } = two();
+    const c = join('peer-c', 'Cy');
+    b.declare('Lamp');
+    expect(c.getView().log).toContainEqual(expect.objectContaining({ kind: 'item', name: 'Bo', item: 'Lamp' }));
+    a.declare('Crown', 2);
+    expect(c.getView().game?.items).toEqual([{ name: 'Old map', boost: 0 }, { name: 'Lamp', boost: 0 }, { name: 'Crown', boost: 2 }]);
+    expect(b.reward('peer-c', 'Crown')).toBe(false);
+    expect(a.reward('peer-c', 'Sword')).toBe(false);
+    expect(a.reward('peer-c', 'crown', 2)).toBe(true);
+    a.reward('peer-c', 'Crown');
+    expect(c.getView().game?.shares['peer-c'].given).toEqual([{ name: 'Crown', quantity: 3 }]);
+    expect(b.getView().log).toContainEqual(expect.objectContaining({ kind: 'reward', to: 'peer-c', who: 'Cy', item: 'Crown', quantity: 1 }));
+    a.save();
+    expect(reload(b.getView().saves[0]).items).toHaveLength(3);
+    expect(a.end()).toContain('• Cy: 3 Crown');
+    clock += 1;
+    a.start();
+    expect(a.getView().game?.items).toEqual([]);
+  });
+
+  it('go from one player to another once, through the DM', () => {
+    const { a, b } = two();
+    const c = join('peer-c', 'Cy');
+    b.sendItem('peer-c', 'Old map', 2);
+    expect(c.getView().game?.shares['peer-c']).toBeUndefined();
+    clock += 16_000;
+    b.beat();
+    b.carry([{ name: 'Old map', quantity: 3 }]);
+    expect(b.sendItem('peer-c', 'Old map', 2)).toBe(true);
+    const asked = sent.find((s) => s.message.t === 'send')!.message;
+    a.receive('peer-b', asked);
+    expect(c.getView().game?.shares).toMatchObject({ 'peer-b': { sent: [{ name: 'Old map', quantity: 2 }] }, 'peer-c': { given: [{ name: 'Old map', quantity: 2 }] } });
+    expect(c.getView().log.filter((e) => e.kind === 'sent')).toMatchObject([{ byWho: 'Bo', who: 'Cy', item: 'Old map', quantity: 2 }]);
+    expect(b.maySend()).toBe(true);
+    // What is gone cannot be sent again, even before the sender's own bag has caught up.
+    b.sendItem('peer-c', 'Old map', 2);
+    expect(c.getView().game?.shares['peer-c'].given).toEqual([{ name: 'Old map', quantity: 2 }]);
+    clock += 16_000;
+    b.beat();
+    // Nothing moves without the DM's device, and a second one waits for the first.
+    room.delete('peer-a');
+    b.sendItem('peer-c', 'Old map', 1);
+    expect(b.sendItem('peer-c', 'Old map', 1)).toBe(false);
+    expect(c.getView().game?.shares['peer-c'].given).toEqual([{ name: 'Old map', quantity: 2 }]);
+    expect(a.end()).toContain('• Cy: 2 Old map');
+  });
+
+  it('show everyone what a player carries', () => {
+    const { a, b } = two();
+    b.carry([{ name: 'Rope', quantity: 2 }, { name: 'Dust', quantity: 0 }]);
+    const c = join('peer-c', 'Cy');
+    for (const t of [a, c]) expect(t.getView().players.get('peer-b')?.items).toEqual([{ name: 'Rope', quantity: 2 }]);
+    sent.length = 0;
+    b.carry([{ name: 'Rope', quantity: 2 }]);
+    expect(sent).toEqual([]);
+    b.carry([]);
+    expect(a.getView().players.get('peer-b')?.items).toBeUndefined();
+  });
+
+  it('are swapped whole, once the other player says yes', () => {
+    const { a, b } = two();
+    const c = join('peer-c', 'Cy');
+    const [rope, lamp] = [{ name: 'Rope', quantity: 2 }, { name: 'Lamp', quantity: 1 }];
+    b.offerSwap('peer-c', rope, lamp);
+    expect(c.getView().game?.offers).toEqual({});
+    b.carry([rope]);
+    c.carry([lamp]);
+    expect(b.offerSwap('peer-a', rope, lamp)).toBe(true);
+    expect(a.getView().game?.offers).toEqual({});
+    b.offerSwap('peer-c', rope, lamp);
+    expect(c.getView().game?.offers['peer-b']).toMatchObject({ to: 'peer-c', give: rope, want: lamp });
+    c.answerSwap('peer-b', false);
+    expect(c.getView().game?.offers).toEqual({});
+    b.offerSwap('peer-c', rope, lamp);
+    // Only the two of them have a say.
+    a.receive('peer-d', { t: 'answer', game: a.getView().game!.id, from: 'peer-b', id: a.getView().game!.offers['peer-b'].id, yes: true });
+    expect(c.getView().game?.shares['peer-c']?.given).toBeUndefined();
+    const yes = () => c.answerSwap('peer-b', true);
+    yes(); yes();
+    expect(c.getView().game).toMatchObject({
+      offers: {},
+      shares: { 'peer-b': { sent: [rope], given: [lamp] }, 'peer-c': { sent: [lamp], given: [rope] } },
+    });
+    expect(b.getView().log.filter((e) => e.kind === 'swap')).toMatchObject([{ byWho: 'Bo', who: 'Cy', gave: rope, got: lamp }]);
+    // The offered item was sent to someone else in the meantime: no swap.
+    const d = join('peer-d', 'Di');
+    // Their bags have settled, and each found another of the same.
+    b.carry([lamp]); b.carry([rope]);
+    c.carry([rope]); c.carry([lamp]);
+    b.offerSwap('peer-c', rope, lamp);
+    b.sendItem('peer-d', 'Rope', 2);
+    yes();
+    expect(d.getView().game?.shares['peer-d'].given).toEqual([rope]);
+    expect(c.getView().game?.shares['peer-c'].given).toEqual([rope]);
+    expect(c.getView().log.filter((e) => e.kind === 'swap')).toHaveLength(1);
+    expect(c.getView().game?.offers).toEqual({});
+    // An offer goes when one of the two leaves.
+    b.carry([]); b.carry([rope]);
+    clock += 16_000;
+    b.beat();
+    b.offerSwap('peer-c', rope, lamp);
+    expect(a.getView().game?.offers['peer-b']).toBeTruthy();
+    room.delete('peer-c');
+    a.remove('peer-c');
+    expect(a.getView().game?.offers).toEqual({});
+  });
+
+  it('leave the DM\'s own piece free of squares', () => {
+    const { a } = two();
+    a.move('peer-a', HERE);
+    rolls = [DANGER, 73];
+    a.move('peer-a', FAR);
+    expect(a.placeOf('peer-a')).toEqual(FAR);
+    expect(a.getView().game?.dangers).toEqual({});
+    expect(a.getView().log.some((e) => e.kind === 'square')).toBe(false);
+  });
+});
+
+describe('health', () => {
+  it('starts at 10, is the DM\'s to change, and goes down in a danger above 50', () => {
+    const a = join('peer-a', 'Asha');
+    const b = join('peer-b', 'Bo');
+    a.claimDm();
+    a.start();
+    const health = () => b.getView().game?.shares['peer-b']?.health;
+    a.move('peer-b', HERE);
+    rolls = [DANGER, 50];
+    a.move('peer-b', FAR);
+    expect(health()).toBeUndefined();
+    rolls = [DANGER, 51];
+    a.move('peer-b', HERE);
+    expect(health()).toBe(9);
+    expect(b.getView().log.at(-1)).toMatchObject({ kind: 'health', who: 'Bo', health: 9, by: -1 });
+    b.setHealth('peer-b', 20);
+    a.setHealth('peer-b', 100);
+    a.setHealth('peer-a', 3);
+    expect(health()).toBe(9);
+    a.setHealth('peer-b', 12);
+    expect(health()).toBe(12);
+    a.setHealth('peer-b', 0);
+    rolls = [DANGER, 99];
+    a.move('peer-b', FAR);
+    expect(health()).toBe(0);
+    a.save();
+    expect(reload(b.getView().saves[0]).shares['peer-b'].health).toBe(0);
+  });
+});
+
+describe('when the Dragon-Master leaves a running game', () => {
+  function running() {
+    const a = join('peer-a', 'Asha');
+    const b = join('peer-b', 'Bo');
+    const c = join('peer-c', 'Cy');
+    a.claimDm();
+    a.narrate('Long ago.');
+    a.start();
+    return { a, b, c };
+  }
+
+  it('saves it for everyone and closes the table, once', () => {
+    const { a, b, c } = running();
+    expect(b.closeTable()).toBe(false);
+    expect(a.closeTable()).toBe(true);
+    expect(a.closeTable()).toBe(false);
+    for (const t of [b, c]) {
+      expect(t.getView().closed).toBe(true);
+      expect(t.getView().saves).toMatchObject([{ dm: 'Asha', over: false, tale: [{ text: 'Long ago.' }] }]);
+    }
+  });
+
+  it('waits for one who only reloaded, then every player saves what they heard', () => {
+    const { a, b, c } = running();
+    room.delete('peer-a');
+    for (const t of [b, c]) t.remove('peer-a');
+    clock += DM_GONE_MS - 1;
+    b.beat();
+    expect(b.getView().closed).toBe(false);
+    expect(b.claimDm()).toBe(false);
+    // The first one is back before the time is up, and still leads.
+    const back = join('peer-a', 'Asha');
+    expect(c.dm()).toBe('peer-a');
+    room.delete('peer-a');
+    for (const t of [b, c]) t.remove('peer-a');
+    clock += DM_GONE_MS;
+    c.beat();
+    expect(c.getView().closed).toBe(true);
+    expect(c.getView().saves).toMatchObject([{ id: back.getView().game!.id, dm: 'Asha', shares: { 'peer-b': { name: 'Bo' } } }]);
+    expect(c.getView().saves[0].shares['peer-a']).toBeUndefined();
+  });
+
+  it('leaves a game that has not started open for the next Dragon-Master', () => {
+    const a = join('peer-a');
+    const b = join('peer-b');
+    a.claimDm();
+    expect(a.closeTable()).toBe(false);
+    room.delete('peer-a');
+    b.remove('peer-a');
+    clock += DM_GONE_MS * 2;
+    b.beat();
+    expect(b.getView().closed).toBe(false);
   });
 });
 

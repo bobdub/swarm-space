@@ -8,14 +8,13 @@ import { CopyLinkButton } from '@/components/av/CopyLinkButton';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
 import { useMeetingCall } from '@/hooks/useMeetingCall';
-import { armChatChirpAudio, chirpForRemoteLine } from '@/lib/brain/chatChirp';
 import type { UserMeta } from '@/lib/auth';
 import {
   hostLiftMute, hostMute, hostReadmit, hostRemove, hostSetAllowUnmute, type MeetingPerson,
 } from '@/lib/meeting/meetingModeration';
 import { meetingPath, meetingUrl, type MeetingAddress } from '@/lib/meeting/meetingRoom';
 import { HostStatus } from './MeetingEntry';
-import { MeetingChat, useMeetingMessages } from './MeetingChat';
+import { MeetingChat, useMeetingMessages, useUnreadChat } from './MeetingChat';
 import { MeetingPeople, type HostControls, type MeetingMember } from './MeetingPeople';
 import { publicOrigin } from '@/lib/routing/publicOrigin';
 
@@ -43,20 +42,7 @@ function Room({ address, roomId, title, isHost, startWithMic, away, onLeave, use
   const messages = useMeetingMessages(roomId);
   const [panel, setPanel] = useState<Panel | null>('chat');
 
-  // Lines that arrived while the chat was out of sight.
-  const [seen, setSeen] = useState(messages.length);
-  useEffect(() => { if (panel === 'chat' && !away) setSeen(messages.length); }, [panel, away, messages.length]);
-  const unread = Math.max(0, messages.length - seen);
-
-  const heard = useRef(messages.length);
-  useEffect(() => { armChatChirpAudio(); }, []);
-  useEffect(() => {
-    const last = messages[messages.length - 1];
-    if (messages.length > heard.current && last && last.senderUserId !== user.id) {
-      chirpForRemoteLine({ id: last.id, peerId: last.senderPeerId, authorId: last.senderUserId });
-    }
-    heard.current = messages.length;
-  }, [messages, user.id]);
+  const unread = useUnreadChat(messages, user.id, panel === 'chat' && !away);
 
   const send = useCallback((text: string) => sendChatLine(text, crypto.randomUUID()), [sendChatLine]);
 
