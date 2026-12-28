@@ -22,8 +22,9 @@ busy() {
   # What is said reaches the window from the side. In one line with it, Stop would wait until the command says its next
   # word, which a quiet download does not do before it is finished. What the command started itself is stopped with it.
   window --progress --pulsate --auto-close --width=560 --text="$words" --enable-log="What it says" --log-height=160 --button="Stop:1" \
-    < <(tail -f --pid=$job -n +1 "$work/said" | sed -u 's/^/#/') ||
-    { stopped=1; pkill -P $job 2> /dev/null; kill $job 2> /dev/null; }
+    < <(tail -f --pid=$job -n +1 "$work/said" | sed -u 's/^/#/')
+  # The button and Escape. A window that could not open stops nothing.
+  case $? in 1 | 252) stopped=1; pkill -P $job 2> /dev/null; kill $job 2> /dev/null ;; esac
   wait $job
 }
 

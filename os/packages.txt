@@ -18,6 +18,7 @@ curl
 jq
 openssl
 python3
+bindfs
 
 # Starting from a stick, disc or disk, and keeping data on it
 linux-image-generic
