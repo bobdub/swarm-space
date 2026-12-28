@@ -128,7 +128,8 @@ esac
 browser_file=Swarm-Browser$arch.$packages
 # SwarmOS.deb holds scripts only and is for every processor. The .rpm has the bar in it, which is a program.
 if [ $packages = deb ]; then system_file=SwarmOS.deb; else system_file=SwarmOS$arch.rpm; fi
-if [ $kind = image ]; then system_list=swarmos.json; else system_list=swarmos-app.json; fi
+# The image has a list for each kind of processor, and verify-system takes only the one for its own.
+if [ $kind = image ]; then system_list=swarmos$arch.json; else system_list=swarmos-app.json; fi
 
 if [ "$(id -u)" = 0 ]; then
   exec 9> /run/swarm-get.lock
@@ -410,7 +411,7 @@ dist_upgrade_package() {
 # install-system asks for the list itself and takes only a newer image we signed. It says how far it is in numbers.
 dist_upgrade_image() {
   local newest size codes
-  if ! read -r newest size < <(image_newest "$found/swarmos.json") || ! newer "$newest" "$system_here"; then
+  if ! read -r newest size < <(image_newest "$found/$system_list") || ! newer "$newest" "$system_here"; then
     echo "This SwarmOS is the newest that the last update found."
     return 0
   fi
