@@ -196,6 +196,34 @@ function Picture([string]$name) {
   $image.Dispose()
 }
 
+# What a window shows, thinned out, to tell whether it changed: the menu opening, or the menu finding what was typed.
+function Look([IntPtr]$window) {
+  $image = Grab ([Win]::Room($window))
+  $seen = [System.Collections.Generic.List[int]]::new()
+  for ($y = 2; $y -lt $image.Height; $y += 4) { for ($x = 2; $x -lt $image.Width; $x += 4) { $seen.Add($image.GetPixel($x, $y).ToArgb()) } }
+  $image.Dispose()
+  , $seen
+}
+# How many of the thinned-out points differ between two looks at a window.
+function Differ($one, $other) {
+  if ($one.Count -ne $other.Count) { return [Math]::Max($one.Count, $other.Count) }
+  $differs = 0
+  for ($at = 0; $at -lt $one.Count; $at++) { if ($one[$at] -ne $other[$at]) { $differs++ } }
+  $differs
+}
+# Waits until more than a hundredth of the window differs from how it looked, and then until it stays as it is, but for
+# a blinking mark or a clock.
+function Wait-Change([string]$what, [int]$seconds, [IntPtr]$window, $before) {
+  $kept = @{ last = $null }
+  Wait-For $what $seconds {
+    $now = Look $window
+    if ((Differ $now $before) * 100 -le $now.Count) { return $false }
+    $still = $null -ne $kept.last -and (Differ $now $kept.last) * 500 -le $now.Count
+    $kept.last = $now
+    $still
+  }
+}
+
 # The colors in the middle of what a window shows. A desktop with a page has thousands, a console a handful.
 function Colors([IntPtr]$window) {
   $image = Grab ([Win]::Room($window))
@@ -290,11 +318,13 @@ try {
   $scale = [Math]::Min(($room[2] - $room[0]) / $wide, ($room[3] - $room[1]) / $high)
   $left = $room[0] + (($room[2] - $room[0]) - $wide * $scale) / 2
   $top = $room[1] + (($room[3] - $room[1]) - $high * $scale) / 2
+  $before = Look $window.Handle
   [Win]::Click([int]($left + 23 * $scale), [int]($top + ($high - 18) * $scale))
-  Start-Sleep -Seconds $(if ($minutes -gt 6) { 30 } else { 6 })
+  Wait-Change 'the menu opens' ($minutes * 20) $window.Handle $before
   Picture 'menu'
+  $before = Look $window.Handle
   [Win]::Type('sleep')
-  Start-Sleep -Seconds $(if ($minutes -gt 6) { 10 } else { 3 })
+  Wait-Change 'the menu finds Sleep' ($minutes * 20) $window.Handle $before
   Picture 'menu-sleep'
   [Win]::Press(0x0D)
   # A SwarmOS that knows it is in a window asks the app to rest it. One from before that goes to sleep by itself.
