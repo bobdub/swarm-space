@@ -48,6 +48,8 @@ const installDeb = [
 /** What the files for ARM are for, where most computers are Intel or AMD. */
 const forArm = "The first is for 64-bit Intel and AMD, which most computers have. Take the one for ARM if yours has an ARM processor";
 const browserSums = { label: "SHA256SUMS.txt", href: `${BROWSER}/SHA256SUMS.txt` };
+const firstOsStart = <>Open <strong>SwarmOS</strong> from your apps. The first start installs Swarm Browser if you don't have it.</>;
+const closeOs = <>The <strong>Menu</strong> button, then <strong>Close SwarmOS</strong>, brings you back to your own desktop.</>;
 const osVersion = <>The newest version is named on the <a className="text-primary underline" href={OS_PAGE}>release page</a></>;
 
 const WHAT: Option[] = [
@@ -199,10 +201,27 @@ const OS_APPS: Software[] = [
     action: { label: "Download", href: `${OS}/SwarmOS.deb` },
     steps: [
       ...installDeb,
-      <>Open <strong>SwarmOS</strong> from your apps. The first start installs Swarm Browser if you don't have it.</>,
-      <>The <strong>Menu</strong> button, then <strong>Close SwarmOS</strong>, brings you back to your own desktop.</>,
+      firstOsStart,
+      closeOs,
     ],
-    note: "For 64-bit Intel and AMD.",
+    note: "For 64-bit Intel, AMD and ARM.",
+    checksums: { label: "SHA256SUMS.txt", href: `${OS}/SHA256SUMS.txt` },
+  },
+  {
+    id: "linux-rpm",
+    icon: Terminal,
+    label: "Linux (.rpm)",
+    hint: "Fedora",
+    title: "SwarmOS for Fedora",
+    version: osVersion,
+    action: { label: "Download", href: `${OS}/SwarmOS.rpm` },
+    steps: [
+      "Open a terminal in the folder with the downloaded file.",
+      <>Type <code>sudo dnf install ./SwarmOS.rpm</code>. The software center may refuse the file, because the package is not signed.</>,
+      firstOsStart,
+      closeOs,
+    ],
+    note: "For 64-bit Intel, AMD and ARM.",
     checksums: { label: "SHA256SUMS.txt", href: `${OS}/SHA256SUMS.txt` },
   },
 ];

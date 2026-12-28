@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Installs SwarmOS.deb on this computer, opens it over a desktop as a person would, uses its menu (Sleep, Restart, Close)
+# Installs SwarmOS.deb or SwarmOS.rpm on this computer, opens it over a desktop as a person would, uses its menu (Sleep, Restart, Close)
 # and leaves it again: on the older kind of desktop (X11) and on a Wayland one. For a machine to throw away with a sudo that asks nothing, such as GitHub's.
 #
-#   bash os/app/test.sh os/dist/SwarmOS.deb [folder for the pictures]
+#   bash os/app/test.sh <SwarmOS.deb or SwarmOS.rpm> [folder for the pictures]
 set -euo pipefail
-deb=$(realpath "$1")
+package=$(realpath "$1")
 out=$(mkdir -p "${2:-os/dist/test}" && cd "${2:-os/dist/test}" && pwd)
 fail() {
   echo "FAIL $*"
@@ -16,7 +16,7 @@ fail() {
 }
 trap 'kill $(jobs -p) 2> /dev/null || true' EXIT
 
-sudo apt-get install -y "$deb"
+case $package in *.rpm) sudo dnf install -y "$package" ;; *) sudo apt-get install -y "$package" ;; esac
 # Nobody is there to type the password of an administrator.
 printf '#!/bin/sh\nexec sudo "$@"\n' | sudo tee /usr/local/bin/pkexec > /dev/null
 sudo chmod 755 /usr/local/bin/pkexec

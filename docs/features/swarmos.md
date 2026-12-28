@@ -2,11 +2,11 @@
 
 A small system that a computer starts from a USB stick, straight into Swarm Browser. It is in `os/` and is a
 product of its own: it installs the published `Swarm-Browser.deb` as it is, and nothing in `desktop/` knows about it.
-The same desktop also comes for a computer that keeps the system it has: as `SwarmOS.deb` [on top of another Linux](#on-top-of-another-linux),
+The same desktop also comes for a computer that keeps the system it has: as `SwarmOS.deb` or `SwarmOS.rpm` [on top of another Linux](#on-top-of-another-linux),
 and as `SwarmOS.exe` [on top of Windows](#on-top-of-windows). The image itself runs on Windows too, as `SwarmOS-Linux.exe`
 [in a window](#in-a-window-on-windows).
 The workflows `swarmos.yml`, `swarmos-windows.yml` and `swarmos-window.yml` build all four and start them. On main, what passed is published on the
-GitHub release `swarmos`: the image as one file `SwarmOS-<version>.iso` (the build refuses one of 2 GB or more, which a release does not take, because bobdub wants nothing to join), and only the newest, `SwarmOS.deb`,
+GitHub release `swarmos`: the image as one file `SwarmOS-<version>.iso` (the build refuses one of 2 GB or more, which a release does not take, because bobdub wants nothing to join), and only the newest, `SwarmOS.deb`, `SwarmOS.rpm`,
 `SwarmOS.exe`, `SwarmOS-Linux.exe`, and the signed list `swarmos.json` that a SwarmOS in use reads to update itself. A pull request publishes nothing.
 People get all three from `/download` (`src/pages/Download.tsx`). It links the image's release page, never the image, because
 the file's name changes with every version.
@@ -177,11 +177,17 @@ A newer version is written to the stick the same way. The account stays (below),
 
 ## On top of another Linux
 
-`SwarmOS.deb` (`os/app/`) is SwarmOS without the system underneath, for Ubuntu, Debian and what is made from them, 64-bit:
+`SwarmOS.deb` (`os/app/`) is SwarmOS without the system underneath, for Ubuntu, Debian and what is made from them.
+`SwarmOS.rpm` is the same for Fedora:
 
 ```
 sudo apt install ./SwarmOS.deb
+sudo dnf install ./SwarmOS.rpm
 ```
+
+- Both hold scripts only, so one file is for 64-bit Intel, AMD and ARM alike. The image, `SwarmOS.exe` and `SwarmOS-Linux.exe` are for Intel and AMD.
+- The `.rpm` names what it needs by program (`/usr/bin/tint2`), because Fedora divides things among its packages differently. It is not tried on a RHEL.
+  It has no signature, which `dnf` accepts for a file it is given, and `rpm -i` on Fedora 45 does not.
 
 - **SwarmOS** in the app menu opens the desktop over the whole screen, on top of the one that is running. Alt+Tab goes back and forth.
   It can also be chosen at the login, instead of the usual desktop.
@@ -197,7 +203,8 @@ sudo apt install ./SwarmOS.deb
     is nothing underneath, so the screen goes dark until a key is pressed.
 - The tools (Files, Calculator, Terminal, Text editor) and the menu's icons are recommended packages, so they come along unless
   somebody installs without those. The menu lists the tools that are there.
-- The first start installs Swarm Browser if it isn't there: the published one, checked against our signed list like in the image.
+- The first start installs Swarm Browser if it isn't there: the published one for its processor, as a `.deb` or an `.rpm` like SwarmOS itself
+  (`need-browser`), checked against our signed list like in the image.
 - It uses the account Swarm Browser has on that computer. The browser runs once for each account, so SwarmOS offers to close it first.
 - It changes nothing about the system: its settings are its own files, and it only suggests the packages that would bring half of another desktop along.
   Network, sound, screen, updates and passwords stay that system's business. Removing the package leaves the account.

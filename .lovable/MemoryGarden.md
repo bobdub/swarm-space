@@ -3073,3 +3073,8 @@ After tending: each window has its own sill with the same door, and what stands 
 Before tending: six carts left for the market together or not at all. One needed a horse from a stable that is often empty, and so the other five stood loaded in the yard while travellers asked for their goods. Written before the work.
 
 After tending: the carts for Windows and Linux still leave together, because the guest house lives from them. The two for the Mac may follow when their horse comes, and a late cart never unloads over a newer one. Boundary, stated plainly: nobody is sent for the horse. Somebody has to start the waiting cart again by hand, or the next market day brings it.
+
+## December 28, 2026 — One coat for every traveller
+Before tending: the coat of the guest house was cut for one build of traveller and sewn in one town's fashion, though it is only cloth and thread and fits anybody. Those from Fedora, and those on the small ARM machines, were sent away at the door. This reflection was written during the work, not before it.
+
+After tending: the same coat hangs there in two fashions, and each is tried on by a traveller of either build before it is handed out. It then fetches the lantern that suits whoever wears it. Boundary, stated plainly: the house on a stick and the house inside Windows are still built for Intel and AMD only, and the Fedora coat carries no official seal, so it is put on from the terminal.
