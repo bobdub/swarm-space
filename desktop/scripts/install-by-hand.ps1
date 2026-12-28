@@ -30,7 +30,10 @@ function Seen { Owner ([Win.Api]::WindowFromPoint((300L -shl 32) -bor 300L)) }
 
 function Wait-Window($process) {
   for ($i = 0; $i -lt 60 -and $process.MainWindowHandle -eq 0; $i++) { Start-Sleep 1; $process.Refresh() }
-  if ($process.MainWindowHandle -eq 0) { throw "$($process.ProcessName) showed no window" }
+  if ($process.MainWindowHandle -eq 0) {
+    Get-Process | Where-Object MainWindowHandle -ne 0 | ForEach-Object { Write-Host "open: $($_.ProcessName) '$($_.MainWindowTitle)'" }
+    throw "$($process.ProcessName) showed no window"
+  }
 }
 
 # Windows only lets a program take the front right after a key was pressed.
@@ -56,8 +59,9 @@ function Picture($name) {
   $image.Save((Join-Path (Resolve-Path $Pictures) "$name.png"))
 }
 
-# The web browser the installer was downloaded with, in effect.
-$other = Start-Process notepad -PassThru
+# The web browser the installer was downloaded with, in effect. Any program with a plain window of its own does:
+# Notepad does not, since on Windows 11 it is an app that goes on in another process.
+$other = Start-Process regedit -PassThru
 Wait-Window $other
 [Win.Api]::ShowWindow($other.MainWindowHandle, 3) | Out-Null # maximized
 Bring-Forward $other
