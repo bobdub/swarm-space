@@ -1,0 +1,13 @@
+# The person's Personal Server (/usr/lib/swarmos/personal-server). It is enabled while a server is mounted, and only then.
+[Unit]
+Description=Personal Server
+ConditionPathExists=%h/.config/swarmos-personal-server/mounted
+
+[Service]
+ExecStart=/usr/lib/swarmos/personal-server-run
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

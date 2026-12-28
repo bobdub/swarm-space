@@ -2983,3 +2983,8 @@ After tending: the top holds one short row, and what is seldom needed waits behi
 Before tending: the shelf by the entrance held only the small lantern, the browser. The whole house, SwarmOS, stood finished behind the shed, and nobody who came to the shelf was told. This reflection was written during the work, not before it.
 
 After tending: the shelf asks first what somebody is looking for, then what they have at home, and hands over that one thing with the steps that belong to it. Boundary, stated plainly: the shelf does not know which image lies in the shed today, so for that one it only points to the door.
+
+## December 28, 2026 — A cellar under the house
+Before tending: whoever wanted to keep sealed jars of their own had to dig a cellar by hand, from a drawing on the wall. This reflection was written during the work, not before it.
+
+After tending: the house has a cellar door. It asks for a name and a key, says word for word what to tell the garden, and can be shut and opened again without a jar being moved. Boundary, stated plainly: the garden's own browser only finds the cellar of the house it stands in. The neighbour's cellar on the same street it will not enter, and the door says so.

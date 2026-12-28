@@ -198,6 +198,31 @@ exec bash <<'LOOK'
     rm "$HOME/snap-added"
   fi
   [ ! -e /etc/swarmos-test-update ] || [ ! -d /snap/swarmos-test-snap ] || date > "$HOME/snap-added"
+  # A Personal Server is set up at the first start, and must be back by itself at every later one, with what it holds.
+  server=/usr/lib/swarmos/personal-server
+  piece=$(printf swarm | sha256sum | cut -d' ' -f1)
+  ask_server() { curl -fsS --max-time 10 -H 'Authorization: Bearer test-pass-1' "$@"; }
+  in_files() { grep -qs '^file://.*/Personal%20Server/Test%20one Test one$' "$HOME/.config/gtk-3.0/bookmarks" "$HOME/.gtk-bookmarks"; }
+  holds() { [ "$(ask_server "http://localhost:7777/chunks/$piece")" = swarm ]; }
+  check 'the menu has the Personal Server' listed 'Personal Server,/usr/lib/swarmos/personal-server,'
+  if [ ! -e "$HOME/kept" ]; then
+    check 'a Personal Server can be created' sh -c 'echo test-pass-1 | "$0" create "Test one"' "$server"
+    check 'and takes a piece' ask_server -X PUT --data-binary swarm "http://localhost:7777/chunks/$piece"
+    check 'but not one with another hash' sh -c '[ "$(curl -s -o /dev/null -w "%{http_code}" -X PUT --data-binary other -H "Authorization: Bearer test-pass-1" "http://localhost:7777/chunks/$0")" = 400 ]' "$piece"
+    check 'and nothing without the password' sh -c '[ "$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:7777/chunks/$0")" = 401 ]' "$piece"
+    check 'its address can be copied' sh -c '"$0" copy address && [ "$(xclip -o -selection clipboard)" = http://localhost:7777 ]' "$server"
+    check 'it is in Files' in_files
+    "$server" &
+    check 'its window opens' within 30 shown 'Personal Server'
+    sleep 3
+    picture personal-server
+    pkill -f '^yad --title=Personal Server'
+    check 'it can be ejected' "$server" eject
+    check 'then nothing answers, and it is gone from Files' eval '! ask_server http://localhost:7777/health && ! in_files'
+    check 'and mounted again' "$server" mount 'Test one'
+  fi
+  check 'the Personal Server runs, and holds the piece' within 60 holds
+  check 'and has its place in Files' in_files
   check 'sudo and pkexec give the user nothing' sh -c '! sudo -n true && ! pkexec --disable-internal-agent true'
   # The browser's Update button: a file we did not sign is refused, whatever it is.
   check 'a file nobody signed is not installed' sh -c 'mkdir -p /tmp/t && echo x > /tmp/t/Swarm-Browser.deb && echo "{\"list\":\"{}\",\"signature\":\"AAAA\"}" > /tmp/t/swarm-browser-desktop.json && ! PATH=/usr/lib/swarmos/bin:$PATH pkexec apt-get install -y /tmp/t/Swarm-Browser.deb && dpkg-query -W swarm-browser'

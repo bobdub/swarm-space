@@ -50,6 +50,9 @@ app.options("*", (c) => new Response(null, { status: 204, headers: {
 }}));
 ```
 
+SwarmOS has such a server ready to use: *Applications, Personal Server* ([SwarmOS](../features/swarmos.md)). Its program,
+`os/files/usr/lib/swarmos/personal-server-run`, needs only Python and also runs elsewhere.
+
 ## ~40 LOC Deno reference (Hono + filesystem)
 
 ```ts
@@ -105,6 +108,7 @@ your machine or LAN: `localhost`, `127.0.0.1`, `*.local`, `10.x.x.x`,
 2. Allow that port through the OS firewall.
 3. On the same machine, link `http://localhost:7777`. From another device on
    the same network, use the machine's LAN IP, e.g. `http://192.168.1.20:7777`.
+   Chrome and Edge ask first. Swarm Browser blocks plain `http://` to another computer.
 4. Send the private-network CORS headers above, or Chrome/Edge will block
    the call before it reaches your server.
 5. For access away from home — and for other users to download your shared

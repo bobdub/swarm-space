@@ -17,6 +17,7 @@ ca-certificates
 curl
 jq
 openssl
+python3
 
 # Starting from a stick, disc or disk, and keeping data on it
 linux-image-generic
@@ -56,6 +57,7 @@ jgmenu
 feh
 dunst
 yad
+xclip
 arandr
 xdg-utils
 xdg-user-dirs
