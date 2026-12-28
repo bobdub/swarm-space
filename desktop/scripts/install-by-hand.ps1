@@ -40,7 +40,10 @@ function Bring-Forward($process) {
     [Win.Api]::SetForegroundWindow($process.MainWindowHandle) | Out-Null
     Start-Sleep -Milliseconds 500
   }
-  if ((Front).Id -ne $process.Id) { throw "$($process.ProcessName) could not be brought to the front" }
+  if ((Front).Id -ne $process.Id) {
+    Picture 'not-in-front'
+    throw "$($process.ProcessName) could not be brought to the front, where $((Front).ProcessName) '$((Front).MainWindowTitle)' is"
+  }
 }
 
 function Picture($name) {

@@ -283,6 +283,8 @@ class SwarmWindow {
     if (this.tabs.active.isWeb) this.web.show(this.tabs.active)
     if (this.window.isMinimized()) this.window.restore()
     this.window.show()
+    // A Mac says only later that it is shown.
+    hideTray()
     this.window.focus()
   }
 
