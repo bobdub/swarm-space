@@ -1,9 +1,9 @@
 /**
  * Word of changes to drafts and their HotBox Shares that the open editor did
  * not make itself: an approved bot's edit, a version put back, a share that
- * ended. Every tab of this browser hears it.
+ * ended. A member's bots and their sessions are told of the same way. Every tab of this browser hears it.
  */
-export type SiteWorkChange = { kind: 'draft'; owner: string; id: string } | { kind: 'shares' };
+export type SiteWorkChange = { kind: 'draft'; owner: string; id: string } | { kind: 'shares' } | { kind: 'agents' };
 
 const listeners = new Set<(change: SiteWorkChange) => void>();
 const editors = new Set<() => Promise<void>>();

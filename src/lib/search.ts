@@ -55,7 +55,8 @@ export async function searchPosts(query: string): Promise<SearchResult[]> {
     relevance += calculateRelevance(post.content, query);
     
     if (post.tags) {
-      for (const tag of post.tags) {
+      // One with a colon carries data, such as a signature, and no word anybody would look for.
+      for (const tag of post.tags.filter((one) => !one.includes(':'))) {
         relevance += calculateRelevance(tag, query) * 2; // Tags weighted higher
       }
     }

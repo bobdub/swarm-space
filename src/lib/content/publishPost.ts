@@ -70,6 +70,53 @@ export async function postAuthorFields(user: UserMeta): Promise<AuthorFields> {
   };
 }
 
+/** Broadcast a stored, signed post through whichever network mode is online. */
+export async function sendToMesh(post: Post): Promise<void> {
+  try {
+    const { getSwarmMeshStandalone } = await import('@/lib/p2p/swarmMesh.standalone');
+    const { cellAllowsMeshBroadcast } = await import('@/lib/p2p/userCell');
+    const sm = getSwarmMeshStandalone();
+    // Inside a private cell the post stays in the cell (sync boundary).
+    if (sm.getPhase() === 'online' && cellAllowsMeshBroadcast()) {
+      sm.broadcastNewPost(post as unknown as Record<string, unknown>);
+    }
+  } catch { /* non-critical */ }
+  try {
+    const { getStandaloneBuilderMode } = await import('@/lib/p2p/builderMode.standalone-archived');
+    const bm = getStandaloneBuilderMode();
+    if (bm.getPhase() === 'online') {
+      bm.broadcastNewPost(post as unknown as Record<string, unknown>);
+    }
+  } catch { /* non-critical */ }
+}
+
+/** Notify everybody a post or comment mentions, here and over the mesh. */
+export async function tellMentioned(item: Pick<Post, 'id' | 'author' | 'mentions' | '_privateProject'>, authorName: string, commentOn?: string): Promise<void> {
+  const about = commentOn
+    ? { postId: commentOn, content: 'mentioned you in a comment' }
+    : { postId: item.id, content: 'mentioned you in a post' };
+  try {
+    for (const recipient of mentionNotificationRecipients(item.mentions ?? [], item.author)) {
+      await createNotification({
+        userId: recipient,
+        type: 'mention',
+        triggeredBy: item.author,
+        triggeredByName: authorName,
+        ...about,
+        ...(commentOn && { commentId: item.id }),
+      });
+      // Relay mention-alert via swarm for offline peers (never for a
+      // private-project post: members receive the post itself).
+      if (!item._privateProject) try {
+        const { getSwarmMeshStandalone } = await import('@/lib/p2p/swarmMesh.standalone');
+        getSwarmMeshStandalone().broadcastMentionAlert({
+          targetUserId: recipient, triggeredBy: item.author, triggeredByName: authorName, ...about,
+        });
+      } catch { /* swarm not available */ }
+    }
+  } catch { /* non-critical */ }
+}
+
 export interface PublishPostOptions {
   user: UserMeta;
   /** The private project the post stays inside: never on the chain or the open mesh. */
@@ -138,23 +185,7 @@ export async function publishPost(post: Post, options: PublishPostOptions): Prom
     broadcastPost(signedPost);
   }
 
-  // Broadcast through whichever network mode is online
-  try {
-    const { getSwarmMeshStandalone } = await import('@/lib/p2p/swarmMesh.standalone');
-    const { cellAllowsMeshBroadcast } = await import('@/lib/p2p/userCell');
-    const sm = getSwarmMeshStandalone();
-    // Inside a private cell the post stays in the cell (sync boundary).
-    if (sm.getPhase() === 'online' && cellAllowsMeshBroadcast()) {
-      sm.broadcastNewPost(signedPost as unknown as Record<string, unknown>);
-    }
-  } catch { /* non-critical */ }
-  try {
-    const { getStandaloneBuilderMode } = await import('@/lib/p2p/builderMode.standalone-archived');
-    const bm = getStandaloneBuilderMode();
-    if (bm.getPhase() === 'online') {
-      bm.broadcastNewPost(signedPost as unknown as Record<string, unknown>);
-    }
-  } catch { /* non-critical */ }
+  await sendToMesh(signedPost);
 
   // Trigger entity voice evaluation for the new post
   try {
@@ -164,33 +195,7 @@ export async function publishPost(post: Post, options: PublishPostOptions): Prom
     }));
   } catch { /* non-critical */ }
 
-  // Generate mention notifications
-  try {
-    for (const recipient of mentionNotificationRecipients(signedPost.mentions ?? [], user.id)) {
-      const resolved = { userId: recipient };
-      await createNotification({
-        userId: resolved.userId,
-        type: 'mention',
-        triggeredBy: user.id,
-        triggeredByName: user.displayName || user.username,
-        postId: signedPost.id,
-        content: `mentioned you in a post`,
-      });
-      // Relay mention-alert via swarm for offline peers (never for a
-      // private-project post: members receive the post itself).
-      if (!privateProjectId) try {
-        const { getSwarmMeshStandalone } = await import('@/lib/p2p/swarmMesh.standalone');
-        const sm = getSwarmMeshStandalone();
-        sm.broadcastMentionAlert({
-          targetUserId: resolved.userId,
-          postId: signedPost.id,
-          triggeredBy: user.id,
-          triggeredByName: user.displayName || user.username,
-          content: `mentioned you in a post`,
-        });
-      } catch { /* swarm not available */ }
-    }
-  } catch { /* non-critical */ }
+  await tellMentioned(signedPost, user.displayName || user.username);
 
   if (!privateProjectId) {
     manifestIds.forEach((manifestId) => {

@@ -85,6 +85,13 @@ scheduleIdle(() => {
     .catch((err) => console.warn('[main] HotBox Shares failed', err));
 });
 
+// ── Agents — relay for this member's own bots, whatever page is open.
+scheduleIdle(() => {
+  import('./lib/agents/agentMesh')
+    .then((m) => m.attachAgentsToMesh())
+    .catch((err) => console.warn('[main] agents failed', err));
+});
+
 // ── Hosted pages — run this member's games for their players and pay what the
 // Page Vaults owe, whatever page is open.
 scheduleIdle(() => {

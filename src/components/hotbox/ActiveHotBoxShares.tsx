@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import { Copy } from 'lucide-react';
 import { toast } from 'sonner';
 import { BotCode } from '@/components/hotbox/BotCode';
@@ -6,6 +6,7 @@ import { RequestAnswer } from '@/components/hotbox/RequestAnswer';
 import { clockTime, copyInvite, timeLeft } from '@/components/hotbox/hotBoxText';
 import { Button } from '@/components/ui/button';
 import { useHotBoxShares } from '@/hooks/useHotBoxShares';
+import { connectedAgents, subscribeAgents } from '@/lib/agents/agentHost';
 import { endShare, type HotBoxShare } from '@/lib/hotbox/hotboxStore';
 
 const revoke = (share: HotBoxShare) => endShare(share.id).then(
@@ -24,6 +25,7 @@ interface ActiveHotBoxSharesProps {
 /** Who may edit what right now, for how long, and the way to stop it. */
 export function ActiveHotBoxShares({ heading, draftId, empty = 'No bot can edit this page.' }: ActiveHotBoxSharesProps) {
   const { shares, now, connected } = useHotBoxShares(draftId);
+  const agents = useSyncExternalStore(subscribeAgents, connectedAgents);
   return (
     <section aria-label={heading} className="space-y-2">
       <h2 className="text-sm font-medium">{heading}</h2>
@@ -41,7 +43,7 @@ export function ActiveHotBoxShares({ heading, draftId, empty = 'No bot can edit 
                     </p>
                     {!draftId && <p className="truncate text-foreground/70">{share.pageTitle}</p>}
                     <p className="text-foreground/60">
-                      {share.grant ? (connected.has(share.id) ? 'Connected' : 'Not connected') : share.request ? 'Asks to edit' : 'Nobody has asked yet'}
+                      {share.grant ? (connected.has(share.id) || agents.has(share.grant.bot) ? 'Connected' : 'Not connected') : share.request ? 'Asks to edit' : 'Nobody has asked yet'}
                       {' · '}{timeLeft(share.expiresAt - now)} left
                       {share.lastEditAt && ` · ${share.edits} ${share.edits === 1 ? 'edit' : 'edits'}, last ${clockTime(share.lastEditAt)}`}
                     </p>

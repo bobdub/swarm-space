@@ -151,7 +151,7 @@ const Explore = () => {
       const query = filtersRef.current.query.trim().toLowerCase();
       if (!query) return membershipFiltered;
       return membershipFiltered.filter((post) => {
-        const haystack = [post.content, post.authorName, ...(post.tags ?? [])]
+        const haystack = [post.content, post.authorName, ...(post.tags ?? []).filter((tag) => !tag.includes(':'))]
           .filter(Boolean)
           .join(" ")
           .toLowerCase();

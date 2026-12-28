@@ -55,6 +55,7 @@ import {
   projectsRevokedFor,
 } from './privateProjectLedger';
 import { loadOrCreateNodeId, newNodeId } from './nodeIdentity';
+import { agentTab } from '@/lib/agents/agentTab';
 import { parseHotBoxPath } from '@/lib/hotbox/hotboxInvite';
 import { isPrivateProjectContent, privateProjectOf } from './privateProjectContent';
 import { isLaterCopy, proveOwnContent, storeFromPeer, type AuthoredKind } from './authorProof';
@@ -1181,7 +1182,8 @@ export class StandaloneSwarmMesh {
 
   constructor() {
     this.installPrivateRoomTransport();
-    this.nodeId = loadOrCreateNodeId();
+    // A caretaker's bot goes by the ID kept for it, which this browser never stores.
+    this.nodeId = agentTab()?.nodeId ?? loadOrCreateNodeId();
     this.peerId = `peer-${this.nodeId}`;
     this.flags = this.loadFlags();
     this.toggles = this.loadToggles();
@@ -1265,6 +1267,7 @@ export class StandaloneSwarmMesh {
   // ═══════════════════════════════════════════════════════════════════
 
   private loadToggles(): SwarmToggles {
+    if (agentTab()) return { autoConnect: false, mining: false, libraryExchange: false };
     try {
       const raw = localStorage.getItem(KEYS.TOGGLES);
       if (raw) {
@@ -1287,6 +1290,7 @@ export class StandaloneSwarmMesh {
   getToggles(): SwarmToggles { return { ...this.toggles }; }
 
   setToggle<K extends keyof SwarmToggles>(key: K, value: boolean): void {
+    if (agentTab()) return; // locked off for a caretaker's bot
     this.toggles[key] = value;
     this.saveToggles();
     console.log(`[SwarmMesh] Toggle ${key} → ${value}`);
@@ -3013,6 +3017,10 @@ export class StandaloneSwarmMesh {
         try { conn.close(); } catch { /* ignore */ }
         return;
       }
+      if (!this.mayLinkTo(remotePeerId)) {
+        try { conn.close(); } catch { /* ignore */ }
+        return;
+      }
       if (this.keptApart.byMe(remotePeerId)) {
         console.log(`[SwarmMesh] ✋ Refusing ${remotePeerId}: disconnected here`);
         conn.on('open', () => this.closeApart(conn));
@@ -3413,7 +3421,14 @@ export class StandaloneSwarmMesh {
     return opener(incoming) === keepOpener;
   }
 
+  /** A caretaker's bot reaches the network through its caretaker and nobody else. */
+  private mayLinkTo(remotePeerId: string): boolean {
+    const host = agentTab()?.hostPeerId;
+    return !host || host === remotePeerId;
+  }
+
   private dialPeer(remotePeerId: string, source: ConnectionSource, intent: DialIntent = 'auto'): boolean {
+    if (!this.mayLinkTo(remotePeerId)) return false;
     if (!this.keptApart.allows(remotePeerId, intent)) return false;
     if (!this.peer || this.peer.destroyed) return false;
     // While signaling is reconnecting a new dial cannot be delivered.

@@ -4,6 +4,7 @@ import { useLocation, useParams, useSearchParams, useNavigate } from "react-rout
 import { Calendar, MapPin, Link2, Edit2, Coins, Send, File as FileIcon, Trash2, Eye, Loader2 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 
+import { AgentProfileMark } from "@/components/agents/AgentMark";
 import { TopNavigationBar } from "@/components/TopNavigationBar";
 import { PostCard } from "@/components/PostCard";
 import { ProjectCard } from "@/components/ProjectCard";
@@ -1072,6 +1073,7 @@ const Profile = () => {
                   <p className="text-sm font-display uppercase tracking-[0.3em] text-foreground/55">
                     @{user.username}
                   </p>
+                  <AgentProfileMark userId={user.id} />
                 </div>
 
                 {/* Bio */}
