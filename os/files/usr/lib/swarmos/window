@@ -1,0 +1,49 @@
+#!/bin/sh
+# SwarmOS in a window on Windows (os/window, SwarmOS-Linux.exe): what differs there from a computer of its own.
+# The virtual machine names itself, and anywhere else this does nothing.
+#   window          for the person, with the desktop: the screen takes the size of the window.
+#   window clock    as root (swarmos-window.service): the clock is put right after the virtual machine stood still,
+#                   and Sleep is handed to the app.
+#   window sleep    as root, in the place of the system's own sleep: asks the app to rest the virtual machine.
+[ "$(cat /sys/class/dmi/id/product_name 2> /dev/null)" = "SwarmOS window" ] || exit 0
+
+# The machine's own clock is kept by QEMU, in UTC whatever /etc/adjtime says, and is always right. The system's clock
+# stops whenever the virtual machine does.
+right_clock() {
+  real=$(cat /sys/class/rtc/rtc0/since_epoch 2> /dev/null) || return 0
+  off=$((real - $(date +%s)))
+  [ "${off#-}" -le 5 ] || date -s "@$real" > /dev/null
+}
+
+if [ "${1:-}" = sleep ]; then
+  # The app sees this door open and stops the virtual machine right here, until the person brings the window back.
+  # Then the wait below ends, and to the system that was its sleep.
+  rest=/dev/virtio-ports/swarmos.rest
+  [ -e "$rest" ] || exit 1
+  exec 3< "$rest"
+  sleep 3
+  exec 3<&-
+  right_clock
+  exit 0
+fi
+
+if [ "${1:-}" = clock ]; then
+  # A real sleep can't be woken from here: the screen's driver would stay dark. So whatever asks the system to sleep
+  # (the menu, a key, a timer) gets the app's rest instead. Written where it is gone with the next start.
+  mkdir -p /run/systemd/system/systemd-suspend.service.d
+  printf '[Service]\nExecStart=\nExecStart=/usr/lib/swarmos/window sleep\n' > /run/systemd/system/systemd-suspend.service.d/window.conf
+  systemctl daemon-reload
+  # While Windows sleeps the virtual machine stands still too, and the clock would only catch up once a time server answers.
+  while sleep 10; do right_clock; done
+fi
+
+# QEMU tells the screen which size the window has now, and the screen has to be told to take it.
+fit() {
+  screen=$(xrandr | sed -n 's/^\([^ ]*\) connected.*/\1/p' | head -n 1)
+  [ -n "$screen" ] || return 0
+  before=$(xrandr | sed -n 's/^Screen 0:.* current \([0-9]* x [0-9]*\),.*/\1/p')
+  xrandr --output "$screen" --auto
+  [ "$before" = "$(xrandr | sed -n 's/^Screen 0:.* current \([0-9]* x [0-9]*\),.*/\1/p')" ] || /usr/lib/swarmos/background
+}
+fit
+udevadm monitor --udev --subsystem-match=drm | grep --line-buffered '^UDEV *\[' | while read -r _; do fit; done

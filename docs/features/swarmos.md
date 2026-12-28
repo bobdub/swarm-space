@@ -3,10 +3,11 @@
 A small system that a computer starts from a USB stick, straight into Swarm Browser. It is in `os/` and is a
 product of its own: it installs the published `Swarm-Browser.deb` as it is, and nothing in `desktop/` knows about it.
 The same desktop also comes for a computer that keeps the system it has: as `SwarmOS.deb` [on top of another Linux](#on-top-of-another-linux),
-and as `SwarmOS.exe` [on top of Windows](#on-top-of-windows).
-The workflows `swarmos.yml` and `swarmos-windows.yml` build all three and start them. On main, what passed is published on the
+and as `SwarmOS.exe` [on top of Windows](#on-top-of-windows). The image itself runs on Windows too, as `SwarmOS-Linux.exe`
+[in a window](#in-a-window-on-windows).
+The workflows `swarmos.yml`, `swarmos-windows.yml` and `swarmos-window.yml` build all four and start them. On main, what passed is published on the
 GitHub release `swarmos`: the image as `SwarmOS-<version>.iso` (in parts when it is over 2 GB, which a release does not take), `SwarmOS.deb`,
-`SwarmOS.exe`, and the signed list `swarmos.json` that a SwarmOS in use reads to update itself. A pull request publishes nothing.
+`SwarmOS.exe`, `SwarmOS-Linux.exe`, and the signed list `swarmos.json` that a SwarmOS in use reads to update itself. A pull request publishes nothing.
 People get all three from `/download` (`src/pages/Download.tsx`). It links the image's release page, never the image, because
 the file's name changes with every version and it may be in parts.
 
@@ -206,6 +207,50 @@ It is not code signed, so Windows warns about it like about Swarm Browser: **Mor
   the keys, the list of programs opens, Sleep shows Windows, Restart brings SwarmOS back without its guard ending, and Shut down leaves
   nothing running.
 
+## In a window on Windows
+
+`SwarmOS-Linux.exe` (`os/window/`) is the whole SwarmOS, the Linux one, in a window on Windows 10 and 11: the image above, started in a
+virtual machine instead of from a stick. It has everything the image has, because it is the image: the menu, the tools, the programs to
+create with, the Software Manager and the Update Manager. `SwarmOS.exe` above is the other way: small, with no Linux in it.
+
+- **One file.** It carries the virtual machine (QEMU) inside and unpacks it at the first start. It is not code signed, so Windows warns:
+  **More info**, then **Run anyway**. Everything it keeps is in one folder, `%LOCALAPPDATA%\SwarmOS-Linux`, and nothing else of Windows
+  is changed. Deleting that folder removes it, with the account in it.
+- **The first start fetches the image**: the newest one from the release `swarmos`, about 2 GB, and only one that the list we signed
+  names (`Signed.cs`, the same key and list as `verify-system`). A fetch that was cut off goes on where it stopped. Who has the image
+  already starts it once as `SwarmOS-Linux.exe --image SwarmOS.iso`, which fetches nothing and checks nothing: it is their own file.
+- **The disk is a file** (`SwarmOS.qcow2`), laid out like a stick the image was written to (`Disk.cs`). SwarmOS makes the place for the
+  account behind the image at its first start, as on a stick. So the account, the start password and SwarmOS updating itself work
+  as they do there, and the app never needs to fetch an image again. The file holds only what was written, and can grow to 64 GB.
+- **Fast needs a part of Windows**: the Windows Hypervisor Platform, which is off until somebody turns it on. The app offers to do
+  that (`Hypervisor.cs`): Windows asks for an administrator and restarts once. That is the only time it needs one. Without it, or where
+  virtualization is switched off in the computer's own settings, SwarmOS can be started all the same, and is then many times slower.
+- **The window** (`Frame.cs`) is an ordinary one: it can have any size, fills the screen with F11, and closing it shuts SwarmOS down
+  properly, as the power button of a computer would. *Turn off* in SwarmOS's menu closes the window, *Restart* starts SwarmOS again in
+  it, and *Sleep* puts the window away, with SwarmOS standing still, until the person brings it back.
+- **The app draws the screen itself** (`Screen.cs`, `Rfb.cs`). QEMU's own windows stop answering on Windows as soon as SwarmOS takes
+  the mouse (one of its threads waits for the window while the window waits for it), so QEMU runs without one and offers its screen on
+  a socket instead, which the app reads. The mouse and the keys go back the same way, the keys by their place on the keyboard, so
+  the layout chosen in SwarmOS decides what they write. The Windows key stays with Windows, and so does F11. On a very fine monitor
+  (175 % and more) every point of SwarmOS is drawn as four, so that it can be read.
+- SwarmOS knows that it is in a window by the name the virtual machine gives itself (`/usr/lib/swarmos/window`). There the screen takes
+  the size of the window, and the clock is put right after the virtual machine stood still, as it does while Windows sleeps.
+- **Sleep is the app's to do.** A real sleep can't be woken from in a window: the driver of the virtual screen does not come back,
+  and the screen would stay dark. So in a window whatever asks the system to sleep reaches `window sleep` instead, which opens a door
+  the virtual machine has for nothing else (`swarmos.rest`). The app sees it open and stops the whole virtual machine where it stands,
+  using no processor, and lets it go on when the window is brought back. A SwarmOS from before it knew this still goes to sleep by
+  itself: the app then starts it anew when the window comes back, which loses nothing, because a system puts everything on the disk
+  before it sleeps.
+- **What it can't do**: there is no camera in it, so calls are with the microphone only. USB sticks and the files of Windows are not
+  visible in it, what is downloaded in SwarmOS stays in SwarmOS, and what is copied on one side can't be pasted on the other. 3D is drawn by the processor, so worlds and Blender are slower than
+  on the computer itself. It takes half of the computer's memory while it is open (at most 8 GB), and SwarmOS is on its own small network
+  behind Windows, so peers on the local network do not find it by themselves.
+- The virtual machine is spoken to over its own input and output (`Machine.cs`), and shows its screen on a socket that is a file in
+  the app's folder (`Link.cs`). So there is no port on the network, and nothing that another person on the computer could reach. It
+  runs in a job that ends with the app, however the app ends.
+- QEMU is not ours. It is packed as MSYS2 builds it (`engine.sh`), with the libraries it needs, and the zip lists every package with its
+  version and licence. `SwarmOS-Linux.exe` is that zip and a small program, so it is about as large as the zip.
+
 ## Safety
 
 - The user `swarm` has no password and no `sudo`, and nothing but the App Center (below) gives it a way to become root. For repairs, press `e` in the start menu and
@@ -257,6 +302,8 @@ bash os/test/boot.sh os/dist/SwarmOS.iso
 bash os/app/build.sh             # os/dist/SwarmOS.deb
 bash os/app/test.sh os/dist/SwarmOS.deb   # installs it on this computer
 dotnet build os/windows -c Release -o os/dist/windows   # os/dist/windows/SwarmOS.exe, on Windows or Linux
+bash os/window/engine.sh         # os/window/engine.zip, in MSYS2's UCRT64 shell on Windows
+dotnet build os/window -c Release -o os/dist/window     # os/dist/window/SwarmOS-Linux.exe, with that zip inside
 ```
 
 The first start in the test also looks at the desktop: the welcome comes once and can be skipped, the menu has its parts and opens, the bar
@@ -275,3 +322,8 @@ finds what the first one kept. It can't tell how real Wi-Fi, graphics or sound c
 desktop from a copy of itself that it starts there, goes to Windows for a moment and back, and leaves by the menu. While it is in Windows
 it makes the screen larger, which both sides have to follow. Then it ends each of the two programs the hard way. Every time Windows must be
 back on the screen, with nothing of SwarmOS still running and with the room for its windows that fits the screen as it is then.
+
+`os/window/test.ps1` runs on a Windows to throw away, such as GitHub's: it sets `SwarmOS-Linux.exe` up as a person would, waits for the
+SwarmOS desktop in its window, gives the window another size, chooses *Sleep* in SwarmOS's own menu with mouse and keys, brings the
+window back, closes it and waits for SwarmOS to shut down by itself, and opens it once more. Last it ends the app the hard way, which
+must take the virtual machine with it. It can't tell how a real graphics chip, microphone or a computer without virtualization behave.

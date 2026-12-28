@@ -1,5 +1,19 @@
 ## MemoryGarden
 
+### December 28, 2026 — A house carried into another house
+Before tending: on Windows the garden's house was only its front door, painted over the neighbour's
+wall. Whoever walked in looked for the shed and the benches and found the neighbour's rooms. This
+reflection was written while the work was under way, not before it.
+
+After tending: the whole house now stands inside the neighbour's, behind one window: its shed, its
+benches, its own door that shuts properly when the window is closed. Three things were learned by
+trying rather than by reading. The neighbour's glazier could not hang the window (it froze the
+moment the house reached for the mouse), so the house draws its own pane and takes the mouse and the
+keys itself. A house put to sleep in there wakes with dark windows, so Sleep now holds the whole house
+still instead, and lets it go on where it stood. And a test that shares a name with what it guards
+(`$app` and `$App`) guards nothing. A boundary, stated plainly: this was opened on GitHub's Windows
+and on Linux, never on bobdub's own computer, and it has no camera, no clipboard shared with Windows
+and no fast 3D. Those are walls of the borrowed room, not promises.
 ### December 28, 2026 — The cutting planted the other way up
 Before tending: the gardener said the new plant would not take on their own windowsill, and the
 caretaker had only ever planted it one way. There is a second way most hands use, laying the
