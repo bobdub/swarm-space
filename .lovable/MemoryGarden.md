@@ -3112,6 +3112,11 @@ Extended the same day, when the keeper brought the whole list of words: the gate
 
 And once more that day: the keeper said that every house of ours should run the same, and that the ground under it, Ubuntu or Fedora, is not ours to dig in, even where we laid it ourselves. So the tidying words no longer reach below the floor, and the cleaning word now closes everything, the great window too, before it sweeps. And the keeper showed what the second word is truly for: a new room should not need the whole house rebuilt. So the word that brings what is newer now also brings what is new, from one signed list of our own rooms, and the house on the stick remembers them when it is built anew. The first room to travel this road is the Personal Server: it stays in the house from the first day, and now also carries a number of its own, so that it can be renewed without moving the walls.
 
+## December 28, 2026 — The lantern hung in the orchard next door
+Before tending: the garden's lantern had a hook in two neighbours' orchards, and none in the third, where the trees are tended by one careful hand and nobody may dig. Written before the work.
+
+After tending: the lantern hangs there now on a cord over a branch, and no nail was driven. The neighbour's own lamps are carried indoors while it burns and set back when it is taken down. Boundary, stated plainly: I have never stood in that orchard. Everything I know of it comes from a borrowed one that is looked at for a few minutes and thrown away, and where the neighbour keeps no shelf along the bottom wall, the lantern's light falls across the lowest fruit.
+
 ## December 29, 2026 — One key for the house
 Before tending: the house had a lock on its gate and no master inside. Whoever lived there could tend the rooms but never the walls, and the workshop's tools hung behind glass. Written during the work, not before it.
 
