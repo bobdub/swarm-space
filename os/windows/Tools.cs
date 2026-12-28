@@ -9,6 +9,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
 namespace SwarmOS;
@@ -163,6 +164,27 @@ static class Shell
         var found = file.ToString();
         return found.IndexOf(@"\WindowsApps\", StringComparison.OrdinalIgnoreCase) >= 0 || !File.Exists(found)
             || Path.GetFileName(found).Equals("OpenWith.exe", StringComparison.OrdinalIgnoreCase) ? null : found;
+    }
+
+    /// <summary>
+    /// The program for files of this ending, and the words Windows starts it with for this file (as in `"program" "%1"`). Null
+    /// as with ProgramFor. Started by us it is a child of ours: on this desktop, and gone with SwarmOS. Left to Windows, some
+    /// files are handed to a program that Windows starts itself, on its own desktop.
+    /// </summary>
+    public static (string Program, string Words)? CommandFor(string ending, string path)
+    {
+        var program = ProgramFor(ending);
+        if (program is null) return null;
+        var size = 2048;
+        var line = new StringBuilder(size);
+        var words = AssocQueryString(0, 1 /* the whole line */, ending, null, line, ref size) == 0 ? line.ToString().Trim() : "";
+        // Without the program at its start.
+        var end = words.StartsWith("\"") ? words.IndexOf('"', 1) : words.IndexOf(".exe", StringComparison.OrdinalIgnoreCase) + 3;
+        words = end < 3 ? "" : words.Substring(end + 1);
+        var named = false;
+        words = Regex.Replace(words, "\"?%[1LlVv]\"?", _ => { named = true; return $"\"{path}\""; });
+        words = Regex.Replace(words, "%[*2-9]", "").Trim();
+        return (program, named ? words : $"{words} \"{path}\"".Trim());
     }
 
     /// <summary>A dark title, and dark scroll bars where Windows has them.</summary>
@@ -484,8 +506,13 @@ sealed class FilesWindow : ToolWindow
             }
             else if (Tools.Pictures.Contains(ending)) Tools.Open(Tools.Picture, path);
             else if (Tools.Texts.Contains(ending)) Tools.Open(Tools.Editor, path);
-            else if (ending is ".exe" or ".bat" or ".cmd" || Shell.ProgramFor(ending) is not null)
-                using (Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(path) })) { }
+            // Each of these is started by us and not handed to Windows, so that it is a child of ours: here, and gone with SwarmOS.
+            else if (ending == ".exe") using (Native.Start(path, "")) { }
+            else if (ending is ".bat" or ".cmd")
+                // In the plain console window, as the terminal: Windows 11 would hand a bare one to its Terminal app.
+                using (Native.Start(Path.Combine(Environment.SystemDirectory, "conhost.exe"),
+                    $"cmd.exe /s /c \"cd /d \"{Path.GetDirectoryName(path)}\" && \"{path}\"\"")) { }
+            else if (Shell.CommandFor(ending, path) is { } command) using (Native.Start(command.Program, command.Words)) { }
             else InWindows(path);
         }
         catch (Exception unopened) when (unopened is Win32Exception or IOException or InvalidOperationException)

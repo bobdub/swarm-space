@@ -371,11 +371,13 @@ if ($Inside) {
       # The programs of this computer. The list is made when it is first opened.
       $menu = Open-Menu $bar
       Keys @(0x28, 0x28, 0x28, 0x27)
-      Start-Sleep 3
+      $lists = @()
+      Wait-For 'the list of programs' 60 {
+        $script:lists = @([Win]::Windows() | Where-Object { $_.Process -eq $bar.Process -and $_.Title -eq '' -and $_.Class -notmatch 'tooltips' -and $_.Right - $_.Left -lt $screen[0] / 2 })
+        $script:lists.Count -ge 2
+      }
       Picture 'applications'
-      $lists = @([Win]::Windows() | Where-Object { $_.Process -eq $bar.Process -and $_.Title -eq '' -and $_.Class -notmatch 'tooltips' -and $_.Right - $_.Left -lt $screen[0] / 2 })
       Say "the menu and the list of programs: $($lists.Count) windows"
-      if ($lists.Count -lt 2) { throw 'the list of programs did not open' }
       Keys @(0x1B, 0x1B, 0x1B)
     }
     if ($Inside -eq 'sleep') {
