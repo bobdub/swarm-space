@@ -47,11 +47,7 @@ static class Programs
                     var group = Path.GetDirectoryName(shortcut)!.Substring(root.Length).Trim('\\');
                     var top = group.Split('\\')[0];
                     if (Beside.IsMatch(name) || OfWindows.Contains(top, StringComparer.OrdinalIgnoreCase) || top.StartsWith("Windows ")) continue;
-                    var link = Ask(shell!, "CreateShortcut", BindingFlags.InvokeMethod, shortcut);
-                    if (link is null) continue;
-                    var file = Ask(link, "TargetPath", BindingFlags.GetProperty) as string ?? "";
-                    var arguments = Ask(link, "Arguments", BindingFlags.GetProperty) as string ?? "";
-                    Marshal.ReleaseComObject(link);
+                    var (file, arguments) = Read(shell!, shortcut);
                     var program = Path.GetFileName(file);
                     if (!file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(file)
                         || program.Equals("SwarmOS.exe", StringComparison.OrdinalIgnoreCase) || program.Equals("Swarm Browser.exe", StringComparison.OrdinalIgnoreCase)) continue;
@@ -69,6 +65,42 @@ static class Programs
             if (shell is not null) Marshal.ReleaseComObject(shell);
         }
         return [.. found.Values.OrderBy(entry => entry.Name, StringComparer.CurrentCultureIgnoreCase)];
+    }
+
+    /// <summary>What a shortcut points to, and the words it starts that with. Both empty when it can't be read, as with
+    /// the shortcuts to Windows' own apps, which name no file.</summary>
+    public static (string File, string Arguments) Target(string shortcut)
+    {
+        object? shell = null;
+        try
+        {
+            var kind = Type.GetTypeFromProgID("WScript.Shell");
+            if (kind is null) return ("", "");
+            shell = Activator.CreateInstance(kind);
+            return Read(shell!, shortcut);
+        }
+        catch (Exception closed) when (closed is COMException or TargetInvocationException or IOException or UnauthorizedAccessException or InvalidCastException)
+        {
+            return ("", "");
+        }
+        finally
+        {
+            if (shell is not null) Marshal.ReleaseComObject(shell);
+        }
+    }
+
+    static (string File, string Arguments) Read(object shell, string shortcut)
+    {
+        var link = Ask(shell, "CreateShortcut", BindingFlags.InvokeMethod, shortcut);
+        if (link is null) return ("", "");
+        try
+        {
+            return (Ask(link, "TargetPath", BindingFlags.GetProperty) as string ?? "", Ask(link, "Arguments", BindingFlags.GetProperty) as string ?? "");
+        }
+        finally
+        {
+            Marshal.ReleaseComObject(link);
+        }
     }
 
     static IEnumerable<string> Shortcuts(string folder)

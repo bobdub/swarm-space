@@ -472,20 +472,34 @@ sealed class FilesWindow : ToolWindow
         var ending = Path.GetExtension(path).ToLowerInvariant();
         try
         {
-            if (Tools.Pictures.Contains(ending)) Tools.Open(Tools.Picture, path);
-            else if (Tools.Texts.Contains(ending)) Tools.Open(Tools.Editor, path);
-            else if (ending is ".exe" or ".lnk" or ".bat" or ".cmd" || Shell.ProgramFor(ending) is not null)
-                using (Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, WorkingDirectory = folder })) { }
-            else if (Program.Ask($"Windows opens {Path.GetFileName(path)} with one of its own apps, and those only show on the Windows desktop.\n\nOpen it there? SwarmOS sleeps meanwhile, and its button in the Windows bar wakes it."))
+            if (ending == ".lnk")
             {
-                using (Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, WorkingDirectory = folder })) { }
-                Native.ShowDesktop(Program.Windows);
+                // A shortcut is opened as what it points to. Left to Windows, one to a folder or to one of Windows' own apps
+                // would open on Windows' desktop, where nobody sees it from here.
+                var (file, arguments) = Programs.Target(path);
+                if (Directory.Exists(file)) Go(file);
+                else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(file)) using (Native.Start(file, arguments)) { }
+                else if (File.Exists(file) && !file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) OpenFile(file);
+                else InWindows(path);
             }
+            else if (Tools.Pictures.Contains(ending)) Tools.Open(Tools.Picture, path);
+            else if (Tools.Texts.Contains(ending)) Tools.Open(Tools.Editor, path);
+            else if (ending is ".exe" or ".bat" or ".cmd" || Shell.ProgramFor(ending) is not null)
+                using (Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(path) })) { }
+            else InWindows(path);
         }
         catch (Exception unopened) when (unopened is Win32Exception or IOException or InvalidOperationException)
         {
             Say($"{Path.GetFileName(path)} did not open: {unopened.Message}");
         }
+    }
+
+    /// <summary>What only Windows can show is opened there, if the person wants that.</summary>
+    void InWindows(string path)
+    {
+        if (!Program.Ask($"Windows opens {Path.GetFileName(path)} with one of its own apps, and those only show on the Windows desktop.\n\nOpen it there? SwarmOS sleeps meanwhile, and its button in the Windows bar wakes it.")) return;
+        using (Process.Start(new ProcessStartInfo(path) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(path) })) { }
+        Native.ShowDesktop(Program.Windows);
     }
 
     void Take(bool cut)
