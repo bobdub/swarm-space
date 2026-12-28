@@ -498,9 +498,9 @@ sealed class FilesWindow : ToolWindow
             {
                 // A shortcut is opened as what it points to. Left to Windows, one to a folder or to one of Windows' own apps
                 // would open on Windows' desktop, where nobody sees it from here.
-                var (file, arguments) = Programs.Target(path);
+                var (file, arguments, startsIn) = Programs.Target(path);
                 if (Directory.Exists(file)) Go(file);
-                else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(file)) using (Native.Start(file, arguments)) { }
+                else if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(file)) using (Native.Start(file, arguments, folder: startsIn)) { }
                 else if (File.Exists(file) && !file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase)) OpenFile(file);
                 else InWindows(path);
             }
@@ -682,9 +682,23 @@ sealed class EditorWindow : ToolWindow
                 Program.Tell($"{Path.GetFileName(path)} is too large for this editor.");
                 return;
             }
-            using var reader = new StreamReader(path, new UTF8Encoding(false), true);
-            var words = reader.ReadToEnd();
-            encoding = reader.CurrentEncoding;
+            var bytes = File.ReadAllBytes(path);
+            string words;
+            try
+            {
+                // Strictly: a file that is not what it is read as must not be saved back with its letters replaced.
+                using var reader = new StreamReader(new MemoryStream(bytes), new UTF8Encoding(false, true), true);
+                words = reader.ReadToEnd();
+                encoding = reader.CurrentEncoding is UTF8Encoding
+                    ? new UTF8Encoding(bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+                    : reader.CurrentEncoding;
+            }
+            catch (DecoderFallbackException)
+            {
+                // An older file, in this computer's own encoding. It is saved as it came.
+                encoding = Encoding.Default;
+                words = encoding.GetString(bytes);
+            }
             shortEnds = words.Contains('\n') && !words.Contains("\r\n");
             text.Text = shortEnds ? words.Replace("\n", "\r\n") : words;
             text.Select(0, 0);

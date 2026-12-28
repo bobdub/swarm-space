@@ -14,8 +14,10 @@ namespace SwarmOS;
 /// </summary>
 static class Programs
 {
-    public sealed class Entry(string name, string group, string file, string arguments)
+    public sealed class Entry(string name, string group, string file, string arguments, string folder)
     {
+        /// <summary>The folder the shortcut starts it in, or "" for the program's own.</summary>
+        public string Folder => folder;
         public string Name => name;
         /// <summary>The folder it is in there, or "" for none.</summary>
         public string Group => group;
@@ -47,12 +49,12 @@ static class Programs
                     var group = Path.GetDirectoryName(shortcut)!.Substring(root.Length).Trim('\\');
                     var top = group.Split('\\')[0];
                     if (Beside.IsMatch(name) || OfWindows.Contains(top, StringComparer.OrdinalIgnoreCase) || top.StartsWith("Windows ")) continue;
-                    var (file, arguments) = Read(shell!, shortcut);
+                    var (file, arguments, folder) = Read(shell!, shortcut);
                     var program = Path.GetFileName(file);
                     if (!file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(file)
                         || program.Equals("SwarmOS.exe", StringComparison.OrdinalIgnoreCase) || program.Equals("Swarm Browser.exe", StringComparison.OrdinalIgnoreCase)) continue;
                     // The person's own shortcut comes first and stands for the same one in the menu for everybody.
-                    if (!found.ContainsKey($"{file}|{arguments}")) found[$"{file}|{arguments}"] = new Entry(name, group, file, arguments);
+                    if (!found.ContainsKey($"{file}|{arguments}")) found[$"{file}|{arguments}"] = new Entry(name, group, file, arguments, folder);
                 }
             }
         }
@@ -67,21 +69,21 @@ static class Programs
         return [.. found.Values.OrderBy(entry => entry.Name, StringComparer.CurrentCultureIgnoreCase)];
     }
 
-    /// <summary>What a shortcut points to, and the words it starts that with. Both empty when it can't be read, as with
-    /// the shortcuts to Windows' own apps, which name no file.</summary>
-    public static (string File, string Arguments) Target(string shortcut)
+    /// <summary>What a shortcut points to, the words it starts that with, and the folder it starts it in. All empty when it
+    /// can't be read, as with the shortcuts to Windows' own apps, which name no file.</summary>
+    public static (string File, string Arguments, string Folder) Target(string shortcut)
     {
         object? shell = null;
         try
         {
             var kind = Type.GetTypeFromProgID("WScript.Shell");
-            if (kind is null) return ("", "");
+            if (kind is null) return ("", "", "");
             shell = Activator.CreateInstance(kind);
             return Read(shell!, shortcut);
         }
         catch (Exception closed) when (closed is COMException or TargetInvocationException or IOException or UnauthorizedAccessException or InvalidCastException)
         {
-            return ("", "");
+            return ("", "", "");
         }
         finally
         {
@@ -89,13 +91,14 @@ static class Programs
         }
     }
 
-    static (string File, string Arguments) Read(object shell, string shortcut)
+    static (string File, string Arguments, string Folder) Read(object shell, string shortcut)
     {
         var link = Ask(shell, "CreateShortcut", BindingFlags.InvokeMethod, shortcut);
-        if (link is null) return ("", "");
+        if (link is null) return ("", "", "");
         try
         {
-            return (Ask(link, "TargetPath", BindingFlags.GetProperty) as string ?? "", Ask(link, "Arguments", BindingFlags.GetProperty) as string ?? "");
+            return (Ask(link, "TargetPath", BindingFlags.GetProperty) as string ?? "", Ask(link, "Arguments", BindingFlags.GetProperty) as string ?? "",
+                Environment.ExpandEnvironmentVariables(Ask(link, "WorkingDirectory", BindingFlags.GetProperty) as string ?? ""));
         }
         finally
         {

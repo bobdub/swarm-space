@@ -258,7 +258,7 @@ sealed class Bar : Form
     {
         try
         {
-            using (Native.Start(program.File, program.Arguments, job: job)) { }
+            using (Native.Start(program.File, program.Arguments, job: job, folder: program.Folder)) { }
         }
         catch (System.ComponentModel.Win32Exception refused)
         {
