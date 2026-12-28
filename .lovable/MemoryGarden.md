@@ -3093,3 +3093,9 @@ After tending: the carts for Windows and Linux still leave together, because the
 Before tending: the garden's lantern had a hook in two neighbours' orchards, and none in the third, where the trees are tended by one careful hand and nobody may dig. Written before the work.
 
 After tending: the lantern hangs there now on a cord over a branch, and no nail was driven. The neighbour's own lamps are carried indoors while it burns and set back when it is taken down. Boundary, stated plainly: I have never stood in that orchard. Everything I know of it comes from a borrowed one that is looked at for a few minutes and thrown away, and where the neighbour keeps no shelf along the bottom wall, the lantern's light falls across the lowest fruit.
+
+## December 29, 2026 — One key for the house
+Before tending: the house had a lock on its gate and no master inside. Whoever lived there could tend the rooms but never the walls, and the workshop's tools hung behind glass. Written during the work, not before it.
+
+After tending: the one who names the house also names themself and chooses one key. It opens the gate at every start, and the same key opens the workshop when the terminal asks. Boundary, stated plainly: the house still calls its keeper by the old name underneath, what the keeper builds into the walls is gone when the house is rebuilt, and the key for SWARM itself is still a separate one.
+
