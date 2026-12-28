@@ -253,6 +253,23 @@ now, as bobdub asked on 29 December 2026: nothing here installs an older version
 - Tried by `os/test/swarm-get.sh` on the installed package, with a server and a key of its own: every word, and that lists a
   stranger signed, a list of ours for another app, a file other than the one named and an older version are all left alone. The image's test asks it too, with the administrator's password (`os/test/look.sh`).
 
+### Apps that arrive through upgrade
+
+A new app must not need a new image, as bobdub asked on 29 December 2026: `upgrade` installs the apps we build, the ones
+this computer never had too. A change to the shell or the system is separate and is `dist-upgrade`.
+
+- The apps are named by one signed list, `swarm-apps.json`, on a release of its own, `swarm-apps`, beside `swarmos` and
+  `swarm-browser`:
+  `{"app":"swarm-apps","apps":[{"package":"swarm-notes","name":"Swarm Notes","version":"1.0.0","file":"Swarm-Notes"}],"files":{"Swarm-Notes.deb":"<sha256>"}}`.
+  The files are `<file>.deb`, `<file>-arm64.deb`, `<file>.rpm` and `<file>-arm64.rpm`, as the browser's are.
+- A package is ours: its name is `swarm-` and a word. A list with one entry in another form is left alone as a whole. The
+  file must have the SHA-256 the list gives and be the package and version the list says.
+- **Nothing publishes this list yet**, because there is no second app. `update` then says so and nothing fails. The build
+  of the first app signs the list as `scripts/app-sign.sh` signs the others, in a job that installs no packages.
+- In the image the checked file and its list are kept in `/var/lib/swarmos/apps`. A newer image has only the apps it was
+  built with, so `swarmos-apps.service` puts the kept ones back at the next start (`install-apps`, which checks them
+  again). That part is not tried by any test in an image yet.
+
 ## On top of another Linux
 
 `SwarmOS.deb` (`os/app/`) is SwarmOS without the system underneath, for Ubuntu, Debian and what is made from them.

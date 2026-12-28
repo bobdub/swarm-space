@@ -33,6 +33,8 @@ tidy() {
   cp "$work/our-key.pem" "$share/signing-key.pem"
   if [ -n "$had_place" ]; then cp "$work/our-place" "$share/system-from"; else rm -f "$share/system-from"; fi
   rm -rf "$work" /var/lib/swarmos/swarm-get
+  # The made-up application of this test.
+  if [ $kind = deb ]; then dpkg --purge swarm-notes > /dev/null 2>&1 || true; else rpm -e swarm-notes > /dev/null 2>&1 || true; fi
 }
 trap tidy EXIT
 fail() { echo "FAIL $*"; [ ! -e "$work/said" ] || sed 's/^/  | /' "$work/said"; exit 1; }
@@ -40,7 +42,7 @@ ok() { echo "ok   $*"; }
 
 # The releases, as folders: swarmos and swarm-browser side by side.
 site=$work/site
-mkdir -p "$site/swarmos" "$site/swarm-browser"
+mkdir -p "$site/swarmos" "$site/swarm-browser" "$site/swarm-apps"
 port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 python3 -m http.server "$port" --bind 127.0.0.1 --directory "$site" > /dev/null 2>&1 &
 server=$!
@@ -63,6 +65,18 @@ publish() {
   jq -cnj --arg app "$app" --arg version "$version" --argjson files "$files" '{app: $app, version: $version, files: $files}' > "$work/list"
   openssl dgst -sha256 -sign "$work/$key.pem" -out "$work/signature" "$work/list"
   jq -cn --rawfile list "$work/list" --arg signature "$(base64 -w 0 "$work/signature")" '{list: $list, signature: $signature}' > "$site/$folder/$list"
+}
+
+# publish_apps <key> <the apps, as JSON> <file>...: the signed list of our other applications.
+publish_apps() {
+  local key=$1 apps=$2 files='{}' file
+  shift 2
+  for file in "$@"; do
+    files=$(jq -c --arg name "$(basename "$file")" --arg hash "$(sha256sum "$file" | cut -d' ' -f1)" '.[$name] = $hash' <<< "$files")
+  done
+  jq -cnj --argjson apps "$apps" --argjson files "$files" '{app: "swarm-apps", apps: $apps, files: $files}' > "$work/list"
+  openssl dgst -sha256 -sign "$work/$key.pem" -out "$work/signature" "$work/list"
+  jq -cn --rawfile list "$work/list" --arg signature "$(base64 -w 0 "$work/signature")" '{list: $list, signature: $signature}' > "$site/swarm-apps/swarm-apps.json"
 }
 
 # package <name> <version> <file> [folder of its files]: a package with nothing in it but its name and version, or with
@@ -224,6 +238,46 @@ get upgrade -y || fail "upgrade failed on older lists"
 get dist-upgrade -y || fail "dist-upgrade failed on older lists"
 [ "$(has swarmos)" = 9999.01.01.0000 ] && [ "$(has swarm-browser)" = 9999.0.0 ] || fail "an older version was installed"
 ok "an older version that we signed is not put back by an upgrade"
+
+# Another application of ours, which this computer never had: it comes through upgrade, with no new image.
+notes=Swarm-Notes$arch.$kind
+mkdir "$work/notes" "$work/notes-1.1" "$work/not-notes"
+package swarm-notes 1.0.0 "$work/notes/$notes"
+package swarm-notes 1.1.0 "$work/notes-1.1/$notes"
+package swarm-other 1.0.0 "$work/not-notes/$notes"
+app() { jq -cn --arg version "$1" --arg package "${2:-swarm-notes}" '[{package: $package, name: "Swarm Notes", version: $version, file: "Swarm-Notes"}]'; }
+[ -z "$(has swarm-notes)" ] || fail "the made-up application is here already"
+cp "$work/notes/$notes" "$site/swarm-apps/"
+publish_apps strangers "$(app 1.0.0)" "$work/notes/$notes"
+get update && fail "update was content with a list of applications that a stranger signed"
+get upgrade -y || true
+publish_apps ours "$(app 1.0.0 vim)" "$work/notes/$notes"
+get update && fail "update was content with a list that names a program which is not ours"
+get upgrade -y || true
+publish_apps ours "$(app 1.0.0)" "$work/not-notes/$notes"
+cp "$work/not-notes/$notes" "$site/swarm-apps/"
+get update || fail "update could not read our list of applications"
+says '^Swarm Notes  *not installed  *1.0.0 is ready: sudo swarm-get upgrade' || fail "update did not find the new application"
+get upgrade -y && fail "upgrade was content with a package that is not the one the list names"
+says 'is not Swarm Notes 1.0.0' || fail "upgrade does not say that the package is another one"
+[ -z "$(has swarm-notes)$(has swarm-other)" ] || fail "an application was installed that our list does not name"
+ok "an application comes only from a list we signed, and only as the package the list names"
+cp "$work/notes/$notes" "$site/swarm-apps/"
+publish_apps ours "$(app 1.0.0)" "$work/notes/$notes"
+get update || fail "update failed on our list of applications"
+get upgrade || fail "upgrade failed when nobody answered"
+says 'Swarm Notes  new -> 1.0.0' && says 'Nobody is here to answer' || fail "upgrade does not show the new application and ask"
+[ -z "$(has swarm-notes)" ] || fail "the new application was installed without a yes"
+get upgrade -y && says 'Swarm Notes 1.0.0 is installed' || fail "upgrade did not install the new application"
+[ "$(has swarm-notes)" = 1.0.0 ] || fail "the new application is not installed"
+anyone swarm-get status && says '^Swarm Notes  *1.0.0 ' || fail "status does not name the new application"
+cp "$work/notes-1.1/$notes" "$site/swarm-apps/"
+publish_apps ours "$(app 1.1.0)" "$work/notes-1.1/$notes"
+get update && says '^Swarm Notes  *1.0.0  *1.1.0 is ready' || fail "update did not find the newer application"
+get upgrade -y && [ "$(has swarm-notes)" = 1.1.0 ] || fail "upgrade did not install the newer application"
+publish_apps ours "$(app 1.0.0)" "$work/notes/$notes"
+get update && get upgrade -y && [ "$(has swarm-notes)" = 1.1.0 ] || fail "an older application was installed"
+ok "upgrade installs an application we add later, and its newer versions, with no new SwarmOS"
 
 # The two that tidy up.
 mkdir /run/swarm-get.abcdef

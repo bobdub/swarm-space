@@ -1,0 +1,15 @@
+# After a newer image was written: the applications that came through "sudo swarm-get upgrade" are put back.
+# It tries again at the next start if it could not, for instance without a network for what an application needs.
+[Unit]
+Description=Bring back the applications that swarm-get installed on this stick
+ConditionPathExists=/var/lib/swarmos/apps/swarm-apps.json
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/swarmos/install-apps
+TimeoutStartSec=10min
+
+[Install]
+WantedBy=multi-user.target
