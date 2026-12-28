@@ -1,16 +1,17 @@
 #!/bin/bash
-# Personal Server: a server for SWARM's encrypted storage on this computer, with a folder in Files that comes and goes like
-# a drive. The server itself is personal-server-run, which systemd keeps running for the person while one is mounted.
-# Nothing here needs more rights than the person has.
+# Personal Server: a server for SWARM's encrypted storage on this computer, with a drive of its own in Files. The server
+# itself is personal-server-run, which systemd keeps running for the person while one is mounted: it mounts the drive, and
+# ends when the person unmounts it in Files. Nothing here needs more rights than the person has.
 #
-#   personal-server                  the windows: set one up, see what to paste into SWARM, eject it, mount it again
+#   personal-server                  the windows: set one up, see how to use it in SWARM, mount it again. They never unmount one
 #   personal-server create <name>    the same without windows. Reads the password, says nothing if all went well
 #   personal-server mount <name>
 #   personal-server eject
 #   personal-server copy address|network|password
+#   personal-server view | swarm     its drive in Files, and the page of SWARM to add it on
 #
-# A server is a folder "~/Personal Server/<name>" and a file with its password and port in $servers. Ejecting deletes
-# neither, and nothing here ever does.
+# A server is what its drive holds, which lies in ~/.local/share/swarmos-personal-server/<name>, and a file with its password
+# and port in $servers. Unmounting deletes neither, and nothing here ever does.
 set -uo pipefail
 title="Personal Server"
 icon=network-server
@@ -20,7 +21,8 @@ unit=swarmos-personal-server.service
 . /usr/lib/swarmos/dialogs.sh
 
 now() { cat "$settings/mounted" 2> /dev/null; }
-folder() { printf '%s/Personal Server/%s' "$HOME" "$1"; }
+# Its drive, where a stick would be too (personal-server-run).
+folder() { printf '/run/media/%s/%s' "$(id -un)" "$1"; }
 password() { sed -n 1p "$servers/$1"; }
 port() { sed -n 2p "$servers/$1"; }
 address() { echo "http://localhost:$(port "$1")"; }
@@ -36,50 +38,29 @@ network() {
 # read what another was started with.
 health() { printf 'Authorization: Bearer %s\n' "$(password "$1")" | curl -fsS --noproxy localhost --max-time 5 -H @- "$(address "$1")/health" 2> /dev/null; }
 
-# Files keeps its bookmarks in the first of these if it is there.
-bookmarks() {
-  local file=$HOME/.config/gtk-3.0/bookmarks
-  [ -e "$file" ] || file=$HOME/.gtk-bookmarks
-  echo "$file"
-}
-link() { printf 'file://%s' "$(jq -rn --arg path "$(folder "$1")" '$path | split("/") | map(@uri) | join("/")')"; }
-
-unlist() {
-  local file left link
-  file=$(bookmarks)
-  [ -e "$file" ] || return 0
-  link=$(link "$1")
-  left=$(awk -v link="$link" '$1 != link' "$file")
-  printf '%s' "${left:+$left
-}" > "$file"
-}
-
-list() {
-  unlist "$1"
-  printf '%s %s\n' "$(link "$1")" "$1" >> "$(bookmarks)"
-}
-
 eject() {
-  local name
-  name=$(now) || return 0
   systemctl --user disable --now "$unit" 2> /dev/null
-  unlist "$name"
   rm -f "$settings/mounted"
+}
+
+answers() {
+  for _ in $(seq 40); do
+    health "$1" > /dev/null && return
+    sleep 0.5
+  done
+  return 1
 }
 
 mount() {
   local name=$1
   [ -f "$servers/$name" ] || { echo "There is no server with that name." >&2; return 1; }
   eject
-  mkdir -p "$(folder "$name")" && printf '%s\n' "$name" > "$settings/mounted" || return 1
+  printf '%s\n' "$name" > "$settings/mounted" || return 1
   systemctl --user reset-failed "$unit" 2> /dev/null
   systemctl --user enable --now "$unit" 2> /dev/null
-  for _ in $(seq 20); do
-    if health "$name" > /dev/null; then list "$name"; return 0; fi
-    sleep 0.5
-  done
+  answers "$name" && return
   eject
-  echo "The server did not start. Perhaps another program uses its port, $(port "$name"), or the drive is full." >&2
+  echo "The server did not start. Perhaps another program uses its port, $(port "$name"), or there is no room left." >&2
   return 1
 }
 
@@ -103,7 +84,7 @@ create() {
   for port in $(seq 7777 7799); do (: > "/dev/tcp/127.0.0.1/$port") 2> /dev/null || break; done
   (umask 077; mkdir -p "$servers" && printf '%s\n%s\n' "$password" "$port" > "$servers/$name") || return 1
   mount "$name" && return
-  # The name stays free. The folder stays too: it may have been there before.
+  # The name stays free. What it would hold stays too: it may have been there before.
   rm -f "$servers/$name"
   return 1
 }
@@ -122,6 +103,12 @@ copy() {
   dunstify -a "$title" -t 3000 "Copied" "Paste it with Ctrl+V." > /dev/null 2>&1 &
 }
 
+# After a start it may still be on its way.
+bring_back() { answers "$1" || mount "$1"; }
+
+view() { local name; name=$(now) && exec pcmanfm "$(folder "$name")"; }
+swarm() { exec swarm-browser "swarm://home/settings?tab=storage"; }
+
 case "${1:-}" in
   '') ;;
   create)
@@ -132,7 +119,7 @@ case "${1:-}" in
     exit
     ;;
   mount | copy) "$1" "$2"; exit ;;
-  eject) eject; exit ;;
+  eject | view | swarm) "$1"; exit ;;
   *) exit 1 ;;
 esac
 
@@ -143,7 +130,7 @@ trap 'rm -rf "$work"' EXIT
 try() {
   busy "$@" && return
   [ -n "$stopped" ] || tell dialog-error "$(tail -n 3 "$work/said")"
-  # Stopped half way there may be a server without its place in Files, or the other way round.
+  # Stopped half way it would start by itself some time later.
   eject
   return 1
 }
@@ -171,22 +158,19 @@ $(words "SWARM can keep encrypted copies of what is yours here. Give the server 
   done
 }
 
-# What to paste where, and the way out. It stays until it is closed: the buttons that copy leave it open.
-details() {
+# How to use it, where its drive is and how to unmount it. The buttons that copy and open leave the window open.
+how_to() {
   local name=$1 used there= fields
-  used=$(health "$name" | jq -r '.used') || used=
-  if [ -z "$used" ]; then
-    try "$name does not answer. Starting it again…" mount "$name" || return
-    used=$(health "$name" | jq -r '.used')
-  fi
+  health "$name" > /dev/null || try "Starting $name…" bring_back "$name" || return
+  used=$(health "$name" | jq -r .used)
   fields=(--field="On this computer:RO" "$(address "$name")" --field="Copy the address:FBTN" "$0 copy address")
   if there=$(network "$name"); then
     fields+=(--field="On your network:RO" "$there" --field="Copy the network address:FBTN" "$0 copy network")
   fi
   fields+=(--field="Copy the password:FBTN" "$0 copy password")
   window --fixed --width=620 --image="$icon" --form --separator= \
-    --text="<span size='x-large' weight='bold'>$name</span>
-Mounted, and holding $([ "${used:-0}" = 0 ] && echo "nothing yet" || numfmt --to=iec --suffix=B "$used"). It is in Files, on the left.
+    --text="<span size='x-large' weight='bold'>$name is mounted</span>
+Its drive is in Files, on the left, and holds $([ "${used:-0}" = 0 ] && echo "nothing yet" || numfmt --to=iec --suffix=B "$used"). All that SWARM sends to this server is kept there.
 
 <b>To use it in SWARM</b>
 1.  Press <b>Open SWARM</b> below, or go to Settings, Storage, Personal Servers.
@@ -194,25 +178,20 @@ Mounted, and holding $([ "${used:-0}" = 0 ] && echo "nothing yet" || numfmt --to
 3.  Type any name. Copy the address here and paste it at <b>HTTPS URL</b>.
 4.  Copy the password here and paste it at <b>Bearer token</b>.
 5.  Press <b>Test connection</b>, then <b>Next</b>, choose how much it may hold, and press <b>Link server</b>.
+
+<b>To unmount it</b>
+Open Files and press the eject button beside <b>$name</b> on the left, as with a USB stick. The server is
+then off, and what it holds is kept. Open Personal Server again to mount it.
 ${there:+
 $(fold -s -w 84 <<< "The network address is for Chrome or Edge on another computer of your home, which ask whether SWARM may use the local network. Swarm Browser reaches only a server on its own computer.")}" \
-    "${fields[@]}" --button="Eject:3" --button="Show in Files:4" --button="Open SWARM:5" --button="Close:0" > /dev/null
-  case $? in
-    3)
-      eject
-      tell dialog-information "$name is ejected. The server is off, and its place in Files is gone. What it holds stays on this drive. Open Personal Server again to mount it."
-      return 1
-      ;;
-    4) pcmanfm "$(folder "$name")" & ;;
-    5) swarm-browser "swarm://home/settings?tab=storage" & ;;
-  esac
+    "${fields[@]}" --button="View drive:$0 view" --button="Open SWARM:$0 swarm" --button="Close:0" > /dev/null
 }
 
-stopped_server() {
+mount_again() {
   local names name choice
   mapfile -t names < <(ls -t "$servers")
   choice=$(window --width=540 --height=320 --image="$icon" --list --no-headers --print-column=1 --column=Name \
-    --text="<span size='x-large' weight='bold'>Ejected</span>
+    --text="<span size='x-large' weight='bold'>Not mounted</span>
 
 $(words "Choose a server to mount again, with the name, password and pieces it had. Or create a new one beside it: nothing is deleted.")
 " --button="Close:1" --button="Create new:3" --button="Re-mount:0" "${names[@]}")
@@ -227,6 +206,6 @@ $(words "Choose a server to mount again, with the name, password and pieces it h
 }
 
 if ! now > /dev/null; then
-  if [ -n "$(ls "$servers" 2> /dev/null)" ]; then stopped_server; else set_up; fi
+  if [ -n "$(ls "$servers" 2> /dev/null)" ]; then mount_again; else set_up; fi
 fi
-! name=$(now) || details "$name"
+! name=$(now) || how_to "$name"
