@@ -192,6 +192,29 @@ const OS_APPS: Software[] = [
     checksums: { label: "SwarmOS.exe.sha256", href: `${OS}/SwarmOS.exe.sha256` },
   },
   {
+    id: "mac",
+    icon: Laptop,
+    label: "Mac",
+    hint: "Apple or Intel processor",
+    title: "SwarmOS for Mac",
+    version: osVersion,
+    before: (
+      <>
+        <strong>Install Swarm Browser first.</strong> SwarmOS opens the one installed on your Mac.{" "}
+        <Link className="text-primary underline" to="/download?what=browser&system=mac">Get Swarm Browser for Mac</Link>
+      </>
+    ),
+    action: { label: "Download", href: `${OS}/SwarmOS.dmg` },
+    steps: [
+      <>Open the downloaded file and drag <strong>SwarmOS</strong> into <strong>Applications</strong>.</>,
+      "Open it from there. macOS will refuse, because the app is not signed with a certificate from Apple yet. Close the message.",
+      <>Open <strong>System Settings</strong>, then <strong>Privacy &amp; Security</strong>, scroll down and choose <strong>Open Anyway</strong> next to SwarmOS.</>,
+      <>SwarmOS lies over your desktop and the Dock. <strong>Menu</strong>, then <strong>Close SwarmOS</strong>, brings macOS back as you left it.</>,
+    ],
+    note: "One file for Apple and Intel processors, on macOS 11 or later.",
+    checksums: { label: "SwarmOS.dmg.sha256", href: `${OS}/SwarmOS.dmg.sha256` },
+  },
+  {
     id: "linux",
     icon: Terminal,
     label: "Linux (.deb)",
