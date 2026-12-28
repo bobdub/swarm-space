@@ -11,7 +11,7 @@ import { version as androidVersion } from "../../mobile/package.json";
 /** Each build has a last number of its own, given to it when it is made (scripts/app-version.mjs). */
 const line = (full: string) => full.split(".").slice(0, 2).join(".");
 
-/** Two fixed releases. desktop.yml and android.yml refresh the first, swarmos.yml and swarmos-windows.yml the second. */
+/** Two fixed releases. desktop.yml and android.yml refresh the first, swarmos.yml, swarmos-window.yml and swarmos-windows.yml the second. */
 const BROWSER = "https://github.com/bobdub/swarm-space/releases/download/swarm-browser";
 const OS = "https://github.com/bobdub/swarm-space/releases/download/swarmos";
 /** The image has its version in its name and comes in parts when it is large, so only this page can be linked. */
@@ -56,7 +56,7 @@ const WHAT: Option[] = [
 ];
 
 const KINDS: Option[] = [
-  { id: "app", icon: Laptop, label: "OS App", hint: "Opens on top of the Windows or Linux you have, which stays as it is" },
+  { id: "app", icon: Laptop, label: "OS App", hint: "Opens on the Windows or Linux you have, which stays as it is" },
   { id: "bootable", icon: Usb, label: "Bootable OS", hint: "Starts a computer from a USB stick" },
 ];
 
@@ -176,19 +176,28 @@ const OS_APPS: Software[] = [
     version: osVersion,
     before: (
       <>
-        <strong>Install Swarm Browser first.</strong> SwarmOS opens the one installed on your computer, and can't use the portable one.{" "}
-        <Link className="text-primary underline" to="/download?what=browser&system=windows">Get Swarm Browser for Windows</Link>
+        <strong>This is the whole SwarmOS, the same system as on a USB stick,</strong> in a window of its own. The first start
+        downloads it, about 2 GB. It keeps its own files, apart from those of Windows.
       </>
     ),
     action: { label: "Download", href: `${OS}/SwarmOS.exe` },
-    others: [{ label: "Download for ARM", href: `${OS}/SwarmOS-arm64.exe` }],
-    choice: <>{forArm}, such as a Snapdragon: Windows names it under <strong>Settings</strong>, <strong>System</strong>, <strong>About</strong>. The one for ARM needs Windows 11.</>,
+    others: [{ label: "Desktop only, for ARM", href: `${OS}/SwarmOS-Overlay-arm64.exe` }],
+    choice: (
+      <>
+        The first is for 64-bit Intel and AMD, which most computers have. The whole SwarmOS does not run on ARM processors yet, such as a
+        Snapdragon: Windows names yours under <strong>Settings</strong>, <strong>System</strong>, <strong>About</strong>. The one for ARM is
+        only the SwarmOS desktop over Windows 11, without the Software Manager, the Update Manager and SwarmOS's own programs. It
+        needs <Link className="text-primary underline" to="/download?what=browser&system=windows">Swarm Browser for Windows</Link> installed first.
+      </>
+    ),
     steps: [
       "Double-click the downloaded file. There is nothing to install.",
       unsigned,
-      <>SwarmOS opens over the whole screen. <strong>Menu</strong>, then <strong>Shut down</strong>, brings you back to Windows.</>,
+      <>To be fast, SwarmOS needs a part of Windows named <strong>Windows Hypervisor Platform</strong>. The app offers to turn it on: Windows then asks for an administrator and restarts once.</>,
+      "Wait while it downloads SwarmOS, then follow its set-up. That happens once.",
+      <>Closing the window shuts SwarmOS down. So does <strong>Menu</strong>, then <strong>Turn off</strong>.</>,
     ],
-    note: <>The one for ARM is checked with <a className="text-primary underline" href={`${OS}/SwarmOS-arm64.exe.sha256`}>SwarmOS-arm64.exe.sha256</a>.</>,
+    note: <>The one for ARM is checked with <a className="text-primary underline" href={`${OS}/SwarmOS-Overlay-arm64.exe.sha256`}>SwarmOS-Overlay-arm64.exe.sha256</a>.</>,
     checksums: { label: "SwarmOS.exe.sha256", href: `${OS}/SwarmOS.exe.sha256` },
   },
   {
@@ -356,7 +365,13 @@ export default function Download() {
               </p>
             </>
           )}
-          {software && kind === "app" && (
+          {software && kind === "app" && system?.id === "windows" && (
+            <p>
+              <strong>Your account:</strong> it is kept inside SwarmOS, apart from Windows. To use yours there, open your Recovery
+              Link in SwarmOS, or restore a backup. The one for ARM uses the account that Swarm Browser has on that computer.
+            </p>
+          )}
+          {software && kind === "app" && system?.id !== "windows" && (
             <p><strong>Your account:</strong> SwarmOS uses the one that Swarm Browser has on that computer.</p>
           )}
           {software && kind === "bootable" && (

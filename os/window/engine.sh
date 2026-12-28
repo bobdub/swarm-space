@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Makes engine.zip: QEMU for Windows with just what SwarmOS-Linux.exe starts, from MSYS2's packages. The app carries it inside
-# (SwarmOS-Linux.csproj) and unpacks it at its first start (Engine.cs).
+# Makes engine.zip: QEMU for Windows with just what SwarmOS.exe starts, from MSYS2's packages. The app carries it inside
+# (SwarmOS.csproj) and unpacks it at its first start (Engine.cs).
 #
 #   bash os/window/engine.sh [folder for engine.zip, default os/window]
 #
@@ -45,7 +45,7 @@ cp /ucrt64/share/qemu/keymaps/en-us "$work/engine/share/keymaps/"
 # Whose work this is. QEMU is under the GPL, version 2, and so are several of the libraries: their source is MSYS2's,
 # at the versions named here.
 {
-  echo "The virtual machine in SwarmOS-Linux.exe is QEMU (https://www.qemu.org), unchanged, as MSYS2 builds it for Windows,"
+  echo "The virtual machine in SwarmOS.exe is QEMU (https://www.qemu.org), unchanged, as MSYS2 builds it for Windows,"
   echo "with the libraries it needs. Each package is listed below with its version, and the licences are in the folders beside"
   echo "this file. The source of every package, and how MSYS2 built it, is at https://packages.msys2.org/ under its name."
   echo

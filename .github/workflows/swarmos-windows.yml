@@ -1,9 +1,10 @@
-name: SwarmOS for Windows
+name: SwarmOS over Windows
 
-# Builds SwarmOS.exe (os/windows/), the SwarmOS desktop over Windows, and opens it on a real Windows over the published
+# Builds SwarmOS-Overlay.exe (os/windows/), the SwarmOS desktop over Windows, and opens it on a real Windows over the published
 # Swarm Browser: used, left, and ended the hard way (os/windows/test.ps1). The file is kept with the run for two weeks.
-# SwarmOS-arm64.exe is the same for Windows 11 on ARM, built and opened on a Windows on ARM, over the browser for ARM.
-# On main, what passed is published on the release "swarmos", beside the image (swarmos.yml).
+# SwarmOS-Overlay-arm64.exe is the same for Windows 11 on ARM, built and opened on a Windows on ARM, over the browser for ARM.
+# On main, what passed is published on the release "swarmos", beside the image (swarmos.yml). SwarmOS.exe there is not
+# this one: it is the whole SwarmOS in a window (swarmos-window.yml), and this workflow never touches it.
 on:
   pull_request:
     branches: [main]
@@ -40,8 +41,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: windows-latest, processor: x64, file: SwarmOS.exe, browser: Swarm-Browser-Setup.exe, kept: SwarmOS-exe, pictures: swarmos-windows-test }
-          - { os: windows-11-arm, processor: arm64, file: SwarmOS-arm64.exe, browser: Swarm-Browser-Setup-arm64.exe, kept: SwarmOS-arm64-exe, pictures: swarmos-windows-arm64-test }
+          - { os: windows-latest, processor: x64, file: SwarmOS-Overlay.exe, browser: Swarm-Browser-Setup.exe, kept: SwarmOS-Overlay-exe, pictures: swarmos-windows-test }
+          - { os: windows-11-arm, processor: arm64, file: SwarmOS-Overlay-arm64.exe, browser: Swarm-Browser-Setup-arm64.exe, kept: SwarmOS-Overlay-arm64-exe, pictures: swarmos-windows-arm64-test }
     steps:
       - uses: actions/checkout@v4
 
@@ -103,7 +104,7 @@ jobs:
           retention-days: 14
 
   publish:
-    name: Publish SwarmOS.exe
+    name: Publish SwarmOS-Overlay.exe
     needs: windows
     # Also when only one of the two passed: a file is kept with the run only after it was opened and left well, so what is
     # there is published, and the other stays on the release as it was.
@@ -121,16 +122,16 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: SwarmOS-*exe
+          pattern: SwarmOS-Overlay-*exe
           merge-multiple: true
 
       # The notes of the release are written with the image (swarmos.yml).
       - name: Put it on the release
         run: |
           gh release view swarmos > /dev/null 2>&1 ||
-            gh release create swarmos --title "SwarmOS" --notes "SwarmOS.exe is the SwarmOS desktop on Windows 10 or 11. Install Swarm Browser first." --latest=false
+            gh release create swarmos --title "SwarmOS" --notes "SwarmOS-Overlay.exe is the SwarmOS desktop over Windows 10 or 11. Install Swarm Browser first." --latest=false
           passed=0
-          for file in SwarmOS.exe SwarmOS-arm64.exe; do
+          for file in SwarmOS-Overlay.exe SwarmOS-Overlay-arm64.exe; do
             [ -e "$file" ] || continue
             sha256sum "$file" > "$file.sha256"
             cat "$file.sha256"
@@ -138,3 +139,10 @@ jobs:
             passed=$((passed + 1))
           done
           [ "$passed" -gt 0 ] || { echo "Neither file passed, so nothing is published"; exit 1; }
+          # The file for ARM under its first name. SwarmOS.exe, the first name of the other, stays: it is now the whole
+          # SwarmOS in a window, which swarmos-window.yml puts there.
+          if [ -e SwarmOS-Overlay-arm64.exe ]; then
+            for old in SwarmOS-arm64.exe SwarmOS-arm64.exe.sha256; do
+              gh release delete-asset swarmos "$old" --yes 2> /dev/null || true
+            done
+          fi
