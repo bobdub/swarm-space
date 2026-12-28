@@ -10,6 +10,7 @@ libpam-systemd
 dbus-user-session
 polkitd
 pkexec
+sudo
 apparmor
 locales
 tzdata

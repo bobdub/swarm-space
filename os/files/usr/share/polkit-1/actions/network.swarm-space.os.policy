@@ -12,10 +12,11 @@
     </defaults>
     <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/swarmos/install-browser</annotate>
   </action>
-  <!-- Needs no other password: start-password asks for the one of now. -->
+  <!-- Needs no other password: start-password asks for the one of now. It is also the administrator's (sudo), so whoever
+       chooses the first one becomes the administrator: the set-up asks for it before the browser opens. -->
   <action id="network.swarm-space.os.start-password">
-    <description>Change the start password</description>
-    <message>SwarmOS wants to change its start password</message>
+    <description>Change the password, or the administrator's user name</description>
+    <message>SwarmOS wants to change its password</message>
     <defaults>
       <allow_any>no</allow_any>
       <allow_inactive>no</allow_inactive>

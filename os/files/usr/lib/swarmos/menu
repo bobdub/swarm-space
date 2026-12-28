@@ -3,8 +3,8 @@
 pick() { yad --center --borders=8 --window-icon=preferences-system --button="Cancel:1" --button="Choose:0" "$@"; }
 
 if [ -z "$SWARMOS_GUEST" ]; then
-  set -- network "Wi-Fi and network" sound "Sound" screens "Screens" keyboard "Keyboard" zone "Time zone" name "Computer name" \
-    background "Background" bar "Bar at the top or the bottom" password "Start password"
+  set -- network "Wi-Fi and network" sound "Sound" screens "Screens" keyboard "Keyboard" zone "Time zone" name "Computer and user name" \
+    background "Background" bar "Bar at the top or the bottom" password "Password"
 else
   # On a computer with a system of its own (os/app) there may be less, and the rest is that system's business.
   has() { command -v "$1" > /dev/null; }

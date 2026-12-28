@@ -90,9 +90,10 @@ printf '0.0 0 0\n0\nLOCAL\n' > "$root/etc/adjtime"
 sed -i -f "$here/files/usr/share/swarmos/openbox.sed" "$root/etc/xdg/openbox/rc.xml"
 grep -q 'class="swarm\*"' "$root/etc/xdg/openbox/rc.xml"
 
-# No administrator and no password: nothing the browser runs as can change the system.
-# netdev may join networks.
-chroot "$root" useradd --create-home --shell /bin/bash --comment SwarmOS --groups audio,video,netdev swarm
+# The user has no password until the person chooses one in the set-up (start-password), and is locked until then: sudo
+# gives nothing, so nothing the browser runs as can change the system. With the password the person is the administrator,
+# which is what the group sudo means on Ubuntu. netdev may join networks.
+chroot "$root" useradd --create-home --shell /bin/bash --comment SwarmOS --groups audio,video,netdev,sudo swarm
 chroot "$root" passwd --lock root > /dev/null
 # Casper's own steps would give the user every right, and use swap space on the computer's disks. Only these stay.
 find "$root/usr/share/initramfs-tools/scripts/casper-bottom" -type f \
@@ -102,7 +103,7 @@ chroot "$root" systemctl mask casper.service casper-md5check.service NetworkMana
   console-setup.service keyboard-setup.service
 # The place of the account is ours to look after, not casper's.
 echo '. /usr/lib/swarmos/data.sh' >> "$root/usr/share/initramfs-tools/scripts/casper-helpers"
-chroot "$root" systemctl enable swarmos-browser swarmos-snaps swarmos-name swarmos-window NetworkManager systemd-resolved systemd-timesyncd apparmor
+chroot "$root" systemctl enable swarmos-browser swarmos-snaps swarmos-name swarmos-admin swarmos-window NetworkManager systemd-resolved systemd-timesyncd apparmor
 chroot "$root" env CASPER_GENERATE_UUID=1 update-initramfs -u -k all
 rm -f "$root/etc/machine-id" "$root/var/lib/dbus/machine-id"
 : > "$root/etc/machine-id"
