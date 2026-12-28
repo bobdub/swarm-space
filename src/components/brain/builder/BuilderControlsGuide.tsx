@@ -37,6 +37,7 @@ export const CONTROL_GROUPS: ControlGroup[] = [
       { does: 'Close-up or over-the-shoulder view (always close-up in a house)', keys: ['V'], also: 'or the view button at the top', touch: 'Tap the three dots at the top, then the view' },
       { does: 'Star log', keys: ['L'], also: 'or the star log button at the top', touch: 'Tap the three dots at the top, then Star log' },
       { does: 'Talk to a villager', also: 'Stand close, then press and hold on them until the ring fills', touch: 'Stand close, then press and hold on them until the ring fills' },
+      { does: 'Move or resize the window of a talk with a villager', also: 'Drag it by its top to move it, or by a corner to resize it', touch: 'Drag it by its top to move it, or by a corner to resize it' },
       { does: 'Use what a prompt offers', also: 'Press and hold it until the ring fills', touch: 'Press and hold it until the ring fills' },
     ],
   },

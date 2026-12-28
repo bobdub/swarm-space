@@ -3079,6 +3079,11 @@ Before tending: the garden had a gate for two kinds of traveller, and those who 
 
 After tending: there are gates for the Mac, for Fedora and for the small ARM machines, and at each one a traveller of that very kind walks through before it opens to anybody. The old gates kept their names, because those who already live here know them by name. Boundary, stated plainly: nobody has sealed these gates with an official seal, so the Mac asks its owner to say yes by hand, and there the garden can only tell of a new version, not bring it.
 
+## December 28, 2026 — The same lantern for another kind of hand
+Before tending: the small lantern that lays the garden over somebody else's house was made for one kind of hand. The other kind could hold it only through a glove, and it was said that the lantern would have to be forged anew for them. This reflection was written during the work, not before it.
+
+After tending: nothing was forged anew. The same lantern is marked for the other hand and given a name of its own, and the first one keeps its name and its shape, because people already carry it. Before it is handed out, a hand of that very kind lights it, and the gate checks that no glove was worn. Boundary, stated plainly: the bare hand needs the newer house, Windows 11; in the older one neither lantern lights for it.
+
 ## December 28, 2026 — The second window of the house
 Before tending: the house had two windows on the garden, and the second one was only painted sky. A hand could reach it, but there was no latch, no sill and no door beside it. This reflection was written during the work, not before it.
 
@@ -3104,3 +3109,7 @@ Before tending: the house had a lock on its gate and no master inside. Whoever l
 
 After tending: the one who names the house also names themself and chooses one key. It opens the gate at every start, and the same key opens the workshop when the terminal asks. Boundary, stated plainly: the house still calls its keeper by the old name underneath, what the keeper builds into the walls is gone when the house is rebuilt, and the key for SWARM itself is still a separate one.
 
+## December 28, 2026 — The villager's window that would not step aside
+Before tending: when a villager spoke, its words hung in one fixed place at the top of the view, over whatever the traveller wanted to look at, and no hand could move them. This reflection was written during the work, not before it.
+
+After tending: the window is carried by its top and stretched from any corner, stays inside the view, and waits where it was left for the next villager. Boundary, stated plainly: it was moved with a mouse in a real Brain and by tests, not yet by a finger on a real phone, and one place is remembered for all villagers, not one for each.

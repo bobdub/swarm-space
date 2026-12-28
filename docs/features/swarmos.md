@@ -7,7 +7,7 @@ and as `SwarmOS.exe` [on top of Windows](#on-top-of-windows). The image itself r
 [in a window](#in-a-window-on-windows).
 The workflows `swarmos.yml`, `swarmos-windows.yml` and `swarmos-window.yml` build all four and start them. On main, what passed is published on the
 GitHub release `swarmos`: the image as one file `SwarmOS-<version>.iso` (the build refuses one of 2 GB or more, which a release does not take, because bobdub wants nothing to join), and only the newest, `SwarmOS.deb`, `SwarmOS.rpm` and `SwarmOS-arm64.rpm`,
-`SwarmOS.exe`, `SwarmOS-Linux.exe`, the signed list `swarmos.json` that a SwarmOS in use reads to update itself, and the signed list
+`SwarmOS.exe`, `SwarmOS-arm64.exe`, `SwarmOS-Linux.exe`, the signed list `swarmos.json` that a SwarmOS in use reads to update itself, and the signed list
 `swarmos-app.json` that `swarm-get` reads for the packages. A pull request publishes nothing.
 People get all three from `/download` (`src/pages/Download.tsx`). It links the image's release page, never the image, because
 the file's name changes with every version.
@@ -295,6 +295,12 @@ It is not code signed, so Windows warns about it like about Swarm Browser: **Mor
   Keep all of that when changing it: a person left on a desktop without a bar can only sign out, and loses what was open in Windows.
 - The bar draws itself, in the colors and sizes of `os/files/etc/xdg/tint2/tint2rc`. It is one file for the .NET that Windows brings along,
   so it must not start to need a package.
+- **For ARM** there is `SwarmOS-arm64.exe`: the same code, built with `-p:Processor=arm64`, which only changes the mark in the file
+  that tells Windows which processor to run it for. `SwarmOS.exe` stays the file for Intel and AMD, under the name people already
+  have. The .NET of Windows runs a program as ARM since its version 4.8.1, which Windows 11 has brought along since its 2022 update, and a program made for
+  the older 4.7.2 runs on it unchanged, so the file still needs no package and still starts on the Intel side with a .NET as old
+  as that. Windows 11 on ARM also runs `SwarmOS.exe`, by emulation; Windows 10 on ARM runs neither. The test below runs on
+  GitHub's Windows on ARM too, over the browser for ARM, and fails if Windows runs the file as anything but ARM.
 - `os/windows/test.ps1` goes through all of it on GitHub's Windows: the welcome comes once, each tool opens its window from the menu by
   the keys, the list of programs opens, Sleep shows Windows, Restart brings SwarmOS back without its guard ending, and Shut down leaves
   nothing running.
