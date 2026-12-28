@@ -99,6 +99,7 @@ static class Disk
                         have += read;
                         progress((before + have) * 0.9 / listed.Size, $"Fetching SwarmOS {listed.Version}: {(before + have) / 1048576:N0} of {listed.Size / 1048576:N0} MB");
                     }
+                    if (have < part.Size) throw new IOException("The server ended the file early");
                 }
                 catch (Exception cut) when (cut is HttpRequestException or IOException or OperationCanceledException && !stop.IsCancellationRequested)
                 {
