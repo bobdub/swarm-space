@@ -230,7 +230,10 @@ function Open-It([string]$name, [string[]]$with) {
 }
 
 function Desktop-Up([string]$name, [int]$minutes) {
-  Wait-For "$name`: the screen is in the window" 120 { (App-Window) -and (Machines) -and (Said 'the screen is in the window') }
+  Wait-For "$name`: the screen is in the window" 120 {
+    if ($script:app.HasExited) { throw 'The app ended instead of opening its window' }
+    (App-Window) -and (Machines) -and (Said 'the screen is in the window')
+  }
   $window = App-Window
   [void][Win]::Forward($window.Handle)
   $inside = [Win]::Inside($window.Handle) | Where-Object { $_.Class -like 'SDL*' }

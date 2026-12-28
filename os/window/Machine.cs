@@ -59,12 +59,13 @@ sealed class Machine : IDisposable
             // The window is ours to close (Frame.cs), and QEMU's own keys take the right Ctrl key, which nobody presses by accident.
             "-display", "sdl,window-close=off,grab-mod=rctrl",
             "-device", "qemu-xhci", "-device", "usb-tablet",
-            "-audiodev", "dsound,id=sound", "-device", "ich9-intel-hda", "-device", "hda-duplex,audiodev=sound",
+            // A computer with nothing to play sound on has no sound here either, and QEMU would refuse to start with one.
+            "-audiodev", Native.HasSound ? "dsound,id=sound" : "none,id=sound", "-device", "ich9-intel-hda", "-device", "hda-duplex,audiodev=sound",
             "-nic", "user,model=virtio-net-pci",
             "-device", "virtio-rng-pci",
             "-rtc", "base=utc",
             "-serial", "none", "-parallel", "none", "-monitor", "none",
-            "-chardev", "stdio,id=control,signal=off", "-mon", "chardev=control,mode=control",
+            "-chardev", "stdio,id=control,signal=off", "-object", "monitor-qmp,id=monitor,chardev=control",
             "-L", engine.Firmware, "-no-user-config"
         };
         // In software the processor is made up. Its newest instructions crash Chromium's drawing, so it is an older one (os/test/boot.sh).
@@ -82,7 +83,9 @@ sealed class Machine : IDisposable
         {
             if (string.IsNullOrWhiteSpace(line.Data)) return;
             Program.Note($"qemu: {line.Data}");
-            lock (complaints) if (complaints.Length < 2000) complaints.AppendLine(line.Data);
+            // It begins every line with where it is, which tells a person nothing.
+            var said = line.Data.StartsWith(engine.Machine, StringComparison.OrdinalIgnoreCase) ? line.Data.Substring(engine.Machine.Length).TrimStart(':', ' ') : line.Data;
+            lock (complaints) if (complaints.Length < 2000 && !said.Contains("warning:")) complaints.AppendLine(said);
         };
         process.Exited += (_, _) =>
         {

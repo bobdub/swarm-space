@@ -65,6 +65,7 @@ namespace SwarmOS.Window
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int RegisterWindowMessage(string name);
         [DllImport("user32.dll")] public static extern bool RegisterHotKey(IntPtr window, int id, uint modifiers, uint key);
         [DllImport("user32.dll")] public static extern bool UnregisterHotKey(IntPtr window, int id);
+        [DllImport("winmm.dll")] static extern uint waveOutGetNumDevs();
         [DllImport("kernel32.dll")] static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX status);
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateJobObject(IntPtr security, string? name);
         [DllImport("kernel32.dll")] static extern bool SetInformationJobObject(IntPtr job, int kind, ref JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits, int size);
@@ -82,6 +83,9 @@ namespace SwarmOS.Window
                 return GlobalMemoryStatusEx(ref status) ? (long)(status.ullTotalPhys >> 20) : 8192;
             }
         }
+
+        /// <summary>Whether this computer has anything to play sound on.</summary>
+        public static bool HasSound => waveOutGetNumDevs() > 0;
 
         /// <summary>Whether Windows has its part for virtual machines turned on at all: the file comes with it.</summary>
         public static bool HasHypervisorPlatform => LoadLibrary("WinHvPlatform.dll") != IntPtr.Zero;
