@@ -11,6 +11,11 @@ way to an account, sets the clock, and says in two short paragraphs what is true
 place today. The lock's key is not passed through the wall to the big room: the guest carries
 it in themselves.
 
+A reader of the hallway's plan saw what the caretaker had not: the clock on the hallway wall
+was wired to the house's own clock, the one that stays when the guest leaves and that another
+household may live by. The older time-zone switch in the big room had the same wire. Both now
+turn only the guest's watch, and the old wire is capped so that no hand finds it again.
+
 ### December 28, 2026 — A second gate, and who holds its key
 Before tending: this garden had one wall all the way round, and nobody inside held a key to
 it. The gardener asked for Ubuntu's own shop to stand in it, and that shop sells things that

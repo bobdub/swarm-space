@@ -221,7 +221,9 @@ It is not code signed, so Windows warns about it like about Swarm Browser: **Mor
   what a person adds there can then never change the system. Flathub is not ours: a program from there is as trustworthy as its maker,
   and its box is as tight as that program asked for.
 - `computer-name` needs no password, because all it can be made to do is name the computer, and a name is letters, digits and
-  hyphens. The person at the computer may also set the clock and say whether the network sets it (`50-swarmos.rules`).
+  hyphens. The person at the computer may also choose the time zone and set the time (`clock`, which takes only a zone that exists
+  and a date and time), and say whether the network sets it (`50-swarmos.rules`). `timedatectl` is refused for the first two,
+  because it would also write them to the computer's own clock, which may belong to another system there.
 - The terminal is the user's own shell. It can do what the user can, which is nothing to the system.
 
 ## How the design fits

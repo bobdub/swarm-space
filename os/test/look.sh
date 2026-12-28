@@ -39,7 +39,17 @@ exec bash <<'LOOK'
     # What its pages do, without the pages. The name is used from the next start on.
     check 'the computer can be named' pkexec /usr/lib/swarmos/computer-name Swarm-Test-7
     check 'but not anything' sh -c '! pkexec /usr/lib/swarmos/computer-name "a;b" && ! pkexec /usr/lib/swarmos/computer-name -x && grep -qx Swarm-Test-7 /var/lib/swarmos/name'
-    check 'the clock can be left to the network or not' sh -c 'timedatectl set-ntp false && timedatectl set-ntp true'
+    # The computer's own clock, against the time since the start: the two keep step unless something writes to it.
+    own() { echo $(( $(cat /sys/class/rtc/rtc0/since_epoch) - $(cut -d. -f1 /proc/uptime) )); }
+    alone() { local now; now=$(own); [ $(( now - $1 )) -ge -5 ] && [ $(( now - $1 )) -le 5 ]; }
+    before=$(own) was=$(date +%s) up=$(cut -d. -f1 /proc/uptime)
+    check 'the network can be told to leave the clock' timedatectl set-ntp false
+    check 'the time can be set' sh -c 'pkexec /usr/lib/swarmos/clock time "$(date -d "+2 hours" "+%Y-%m-%d %H:%M")" && [ $(( $(date +%s) - $0 )) -ge 7000 ]' "$was"
+    check 'but not to anything' sh -c '! pkexec /usr/lib/swarmos/clock time "2031-02-30 25:00" && ! pkexec /usr/lib/swarmos/clock time "now; id" && ! pkexec /usr/lib/swarmos/clock zone ../../etc/passwd && ! pkexec /usr/lib/swarmos/clock zone Nowhere/Town'
+    pkexec /usr/lib/swarmos/clock time "$(date -d "@$(( was + $(cut -d. -f1 /proc/uptime) - up ))" '+%Y-%m-%d %H:%M')"
+    check 'and set by the network again' timedatectl set-ntp true
+    check 'timedatectl, which writes to the computer'"'"'s own clock, is refused' sh -c '! timedatectl --no-ask-password set-time "2031-02-03 04:05:06" && ! timedatectl --no-ask-password set-timezone Asia/Tokyo && ! timedatectl --no-ask-password set-local-rtc 0'
+    if alone "$before"; then say "ok   the computer's own clock is left alone"; else say "FAIL the computer's own clock is left alone: it moved by $(( $(own) - before )) seconds"; fi
   else
     check 'the computer has the name it was given' test "$(hostname)" = Swarm-Test-7
   fi
@@ -172,7 +182,10 @@ exec bash <<'LOOK'
   check 'a file nobody signed is not installed' sh -c 'mkdir -p /tmp/t && echo x > /tmp/t/Swarm-Browser.deb && echo "{\"list\":\"{}\",\"signature\":\"AAAA\"}" > /tmp/t/swarm-browser-desktop.json && ! PATH=/usr/lib/swarmos/bin:$PATH pkexec apt-get install -y /tmp/t/Swarm-Browser.deb && dpkg-query -W swarm-browser'
   [ -e "$HOME/kept" ] && timedatectl show | grep -q '^Timezone=Pacific/Auckland$' && say 'ok   kept from the last start'
   date > "$HOME/kept"
-  check 'the time zone can be chosen' timedatectl set-timezone Pacific/Auckland
+  zoned=$(( $(cat /sys/class/rtc/rtc0/since_epoch) - $(cut -d. -f1 /proc/uptime) ))
+  check 'the time zone can be chosen' sh -c 'pkexec /usr/lib/swarmos/clock zone Pacific/Auckland && [ "$(date +%z)" != +0000 ] && readlink /etc/localtime | grep -q "zoneinfo/Pacific/Auckland$"'
+  zoned=$(( $(cat /sys/class/rtc/rtc0/since_epoch) - $(cut -d. -f1 /proc/uptime) - zoned ))
+  if [ "$zoned" -ge -5 ] && [ "$zoned" -le 5 ]; then say "ok   and the computer's own clock stays as it was"; else say "FAIL and the computer's own clock stays as it was: it moved by $zoned seconds"; fi
   check 'the stick keeps data' test -s /run/swarmos-part
   if [ -d /sys/firmware/efi ]; then
     check 'secure boot' sh -c 'od -An -tu1 /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c | grep -q " 1$"'
