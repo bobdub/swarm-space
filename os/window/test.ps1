@@ -148,7 +148,8 @@ public static class Win
         return GetForegroundWindow() == window;
     }
 
-    public static void Close(IntPtr window) { PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero); }
+    /// <summary>As the X of the window does it. A bare WM_CLOSE is what Task Manager sends, and the app gives that one only seconds.</summary>
+    public static void Close(IntPtr window) { PostMessage(window, 0x112 /* WM_SYSCOMMAND */, (IntPtr)0xF060 /* SC_CLOSE */, IntPtr.Zero); }
     public static void Place(IntPtr window, int x, int y, int width, int height) { ShowWindow(window, 9); MoveWindow(window, x, y, width, height, true); }
     public static int[] Size() { return new[] { GetSystemMetrics(0), GetSystemMetrics(1) }; }
 }
