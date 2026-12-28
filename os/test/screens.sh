@@ -76,6 +76,10 @@ menu_from() {
   [ "$X" = "$1" ]
 }
 # Closes the menu as a person does, with Escape, and goes on only when it is gone: while it is open, the keys are its own.
+# This Escape is also the first key the server ever gets, and that matters. At the first key the server tells every
+# program that there is a keyboard, and openbox lets go of its shortcuts and takes them again. A shortcut that comes in
+# that instant is not caught, and the keys of this test follow each other in milliseconds, as no person's do. So the
+# first key must not be a shortcut. When openbox puts the window further down in its place, it has its shortcuts again.
 close_menu() { xdotool key Escape; check "the menu closes $1" not pgrep -x jgmenu; }
 not() { ! "$@" > /dev/null; }
 check 'the menu opens on the second screen' menu_from 1920 1006

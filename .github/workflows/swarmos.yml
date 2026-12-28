@@ -137,14 +137,6 @@ jobs:
           mkdir -p os/dist/test # the next step writes there too, and not as root
           sudo bash os/test/screens.sh os/dist/test
 
-      # FOR THIS RUN ONLY, deleted before this is merged: why the keys failed on ARM (os/test/probe.sh), and whether
-      # they still do.
-      - name: Find out what the menu does when it is ended with a signal
-        run: sudo bash os/test/probe.sh 30
-
-      - name: Use the desktop on two screens, six more times
-        run: for round in 1 2 3 4 5 6; do sudo bash os/test/screens.sh os/dist/test | tail -n 3; done
-
       - name: Open it over a desktop
         run: |
           sudo apt-get update
