@@ -57,7 +57,7 @@ server() { pgrep -x 'Xephyr|Xwayland' | tr '\n' ' ' || true; }
 
 # The menu is the image's, without what belongs to the system underneath, and nothing in it reaches the computer.
 menu_works() {
-  local list before
+  local list before line
   list=$(SWARMOS_GUEST=1 /usr/lib/swarmos/start-menu-list)
   for line in "Tools," "Applications," "Settings," "Calculator," "Restart SwarmOS,/usr/lib/swarmos/power restart," \
     "Sleep,/usr/lib/swarmos/power sleep," "Close SwarmOS,/usr/lib/swarmos/power close,"; do
@@ -80,7 +80,13 @@ menu_works() {
     for _ in $(seq 20); do pgrep -f 'text=Press Alt\+Tab' > /dev/null && break; sleep 0.5; done
     pkill -f 'text=Press Alt\+Tab' || fail "$1: Sleep said nothing"
   fi
-  [ "$(server)" = "$before" ] && inside xdotool search --name 'Imagination.* - Swarm Browser' > /dev/null || fail "$1: Sleep closed something"
+  # Asked more than once: a window that is just closing, as the one above, makes the search itself fail.
+  local open=
+  for _ in $(seq 20); do
+    if inside xdotool search --name 'Imagination.* - Swarm Browser' > /dev/null 2>&1; then open=1; break; fi
+    sleep 0.5
+  done
+  [ "$(server)" = "$before" ] && [ -n "$open" ] || fail "$1: Sleep closed something"
   echo "$1: Sleep left everything open"
 
   # Restart closes SwarmOS and opens it anew, with a new screen.
