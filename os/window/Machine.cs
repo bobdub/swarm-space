@@ -23,7 +23,7 @@ sealed class Machine : IDisposable
     Process? process;
     bool shutDown;
 
-    /// <summary>What the machine reports, by QMP's names: SHUTDOWN, RESET, SUSPEND, WAKEUP. Raised on another thread.</summary>
+    /// <summary>What the machine reports, by QMP's names: SHUTDOWN, RESET, SUSPEND, WAKEUP, STOP, RESUME. REST is ours: SwarmOS asks to rest. Raised on another thread.</summary>
     public event Action<string>? Happened;
 
     /// <summary>Raised on another thread when QEMU has ended.</summary>
@@ -64,6 +64,8 @@ sealed class Machine : IDisposable
             "-nic", "user,model=virtio-net-pci",
             "-device", "virtio-rng-pci",
             "-rtc", "base=utc",
+            // A door that leads nowhere. SwarmOS opens it to say "let me rest", and QEMU tells us (Hear).
+            "-device", "virtio-serial-pci", "-chardev", "null,id=nothing", "-device", "virtserialport,id=rest,chardev=nothing,name=swarmos.rest",
             "-serial", "none", "-parallel", "none", "-monitor", "none",
             "-chardev", "stdio,id=control,signal=off", "-object", "monitor-qmp,id=monitor,chardev=control",
             "-L", engine.Firmware, "-no-user-config"
@@ -121,12 +123,19 @@ sealed class Machine : IDisposable
         if (said.ContainsKey("QMP")) Say("qmp_capabilities");
         if (said.TryGetValue("error", out var error)) Program.Note($"machine refused: {new JavaScriptSerializer().Serialize(error)}");
         if (!said.TryGetValue("event", out var name) || name is not string happened) return;
+        if (happened == "VSERPORT_CHANGE")
+        {
+            // SwarmOS opened the door that says "let me rest" (os/files/usr/lib/swarmos/window). Its closing says nothing.
+            if (said.TryGetValue("data", out var about) && about is Dictionary<string, object> door
+                && door.TryGetValue("id", out var which) && which as string == "rest" && door.TryGetValue("open", out var open) && open is true) happened = "REST";
+            else return;
+        }
         Program.Note($"machine: {happened}");
         if (happened == "SHUTDOWN") shutDown = true;
         Happened?.Invoke(happened);
     }
 
-    /// <summary>A command without arguments: system_powerdown, system_wakeup, quit.</summary>
+    /// <summary>A command without arguments: system_powerdown, system_wakeup, system_reset, stop, cont, quit.</summary>
     public void Say(string command)
     {
         if (process is null || process.HasExited) return;

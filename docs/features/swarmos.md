@@ -194,6 +194,12 @@ create with, the Software Manager and the Update Manager. `SwarmOS.exe` above is
   it, and *Sleep* puts the window away, with SwarmOS standing still, until the person brings it back.
 - SwarmOS knows that it is in a window by the name the virtual machine gives itself (`/usr/lib/swarmos/window`). There the screen takes
   the size of the window, and the clock is put right after the virtual machine stood still, as it does while Windows sleeps.
+- **Sleep is the app's to do.** A real sleep can't be woken from in a window: the driver of the virtual screen does not come back,
+  and the screen would stay dark. So in a window whatever asks the system to sleep reaches `window sleep` instead, which opens a door
+  the virtual machine has for nothing else (`swarmos.rest`). The app sees it open and stops the whole virtual machine where it stands,
+  using no processor, and lets it go on when the window is brought back. A SwarmOS from before it knew this still goes to sleep by
+  itself: the app then starts it anew when the window comes back, which loses nothing, because a system puts everything on the disk
+  before it sleeps.
 - **What it can't do**: there is no camera in it, so calls are with the microphone only. USB sticks and the files of Windows are not
   visible in it, and what is downloaded in SwarmOS stays in SwarmOS. 3D is drawn by the processor, so worlds and Blender are slower than
   on the computer itself. It takes half of the computer's memory while it is open (at most 8 GB), and SwarmOS is on its own small network

@@ -27,7 +27,11 @@ sealed class Frame : Form
     readonly Timer timer = new() { Interval = 200 };
     readonly Stopwatch leavingFor = new();
     IntPtr inside;
-    bool asleep, leaving, asking, full;
+    /// <summary>Resting: stopped where it stood. Asleep: a SwarmOS from before it could ask for that went to sleep by itself.</summary>
+    enum Rest { Awake, Resting, Asleep }
+
+    Rest rest;
+    bool leaving, asking, full;
     Rectangle before;
     FormWindowState stateBefore;
 
@@ -132,24 +136,52 @@ sealed class Frame : Form
     {
         switch (happened)
         {
-            // Sleep in SwarmOS's menu: the window goes away until it is wanted, and SwarmOS stands still.
-            case "SUSPEND":
-                asleep = true;
-                Text = $"{Program.Name} (asleep)";
-                if (full) Full(false);
-                WindowState = FormWindowState.Minimized;
+            // Sleep in SwarmOS's menu: the window goes away until it is wanted, and SwarmOS stands still, using no processor.
+            case "REST":
+                machine.Say("stop");
+                Away(Rest.Resting);
                 break;
+            // A SwarmOS from before it knew how to ask: it has gone to sleep by itself.
+            case "SUSPEND":
+                Away(Rest.Asleep);
+                break;
+            // From that sleep its screen stays dark, because the screen's driver can't wake. Starting anew is the way back,
+            // and nothing is lost by it: SwarmOS put everything on the disk before it slept.
             case "WAKEUP":
-                asleep = false;
+                rest = Rest.Awake;
                 Text = Program.Name;
+                if (!leaving) machine.Say("system_reset");
                 break;
         }
     }
 
-    /// <summary>Brought back by the person: SwarmOS wakes.</summary>
+    void Away(Rest how)
+    {
+        rest = how;
+        Text = $"{Program.Name} (asleep)";
+        if (full) Full(false);
+        WindowState = FormWindowState.Minimized;
+    }
+
+    /// <summary>Brought back by the person: SwarmOS goes on.</summary>
     void Wake()
     {
-        if (asleep && WindowState != FormWindowState.Minimized) machine.Say("system_wakeup");
+        if (rest == Rest.Awake || WindowState == FormWindowState.Minimized) return;
+        if (rest == Rest.Resting)
+        {
+            machine.Say("cont");
+            rest = Rest.Awake;
+            Text = Program.Name;
+        }
+        else machine.Say("system_wakeup");
+    }
+
+    /// <summary>Whatever is asked of SwarmOS next, it has to be going to hear it.</summary>
+    void Rouse()
+    {
+        if (rest == Rest.Resting) machine.Say("cont");
+        if (rest == Rest.Asleep) machine.Say("system_wakeup");
+        rest = Rest.Awake;
     }
 
     protected override void OnResize(EventArgs e)
@@ -218,8 +250,8 @@ sealed class Frame : Form
             if (closing.CloseReason is CloseReason.WindowsShutDown or CloseReason.TaskManagerClosing)
             {
                 // Windows won't wait long. SwarmOS is told, and what it does not manage ends with this program, like a stick pulled out.
-                machine.Say(asleep ? "system_wakeup" : "system_powerdown");
-                if (asleep) machine.Say("system_powerdown");
+                Rouse();
+                machine.Say("system_powerdown");
                 for (var clock = Stopwatch.StartNew(); !machine.HasEnded && clock.Elapsed.TotalSeconds < 4;) System.Threading.Thread.Sleep(100);
             }
             else
@@ -232,7 +264,7 @@ sealed class Frame : Form
                     leavingFor.Restart();
                     Text = $"{Program.Name}: shutting down…";
                     Program.Note("asked to shut down");
-                    if (asleep) machine.Say("system_wakeup");
+                    Rouse();
                     machine.Say("system_powerdown");
                 }
             }

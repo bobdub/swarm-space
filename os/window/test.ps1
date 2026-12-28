@@ -283,12 +283,15 @@ try {
   Start-Sleep -Seconds $(if ($minutes -gt 6) { 10 } else { 3 })
   Picture 'menu-sleep'
   [Win]::Press(0x0D)
-  Wait-For 'Sleep in the menu puts the window away' ($minutes * 20) { (Said 'machine: SUSPEND') -and (App-Window).Small }
+  # A SwarmOS that knows it is in a window asks the app to rest it. One from before that goes to sleep by itself.
+  Wait-For 'Sleep in the menu puts the window away' ($minutes * 20) { ((Said 'machine: REST') -or (Said 'machine: SUSPEND')) -and (App-Window).Small }
   Start-Sleep -Seconds 3
   Picture 'asleep'
   [void][Win]::Forward((App-Window).Handle)
-  Wait-For 'bringing the window back wakes SwarmOS' ($minutes * 20) { (Said 'machine: WAKEUP') -and -not (App-Window).Small }
-  Wait-For 'and its desktop is there again' ($minutes * 20) { (Colors (App-Window).Handle) -gt 500 }
+  Wait-For 'bringing the window back wakes SwarmOS' ($minutes * 20) { ((Said 'machine: RESUME') -or (Said 'machine: WAKEUP')) -and -not (App-Window).Small }
+  Write-Host "SwarmOS $(if (Said 'machine: REST') { 'rested and went on where it was' } else { 'slept by itself and started anew' })"
+  # The one that slept by itself starts anew, which takes as long as a start.
+  Wait-For 'and its desktop is there again' ($minutes * 60) { (Colors (App-Window).Handle) -gt 500 }
   Start-Sleep -Seconds 5
   Picture 'awake'
 
