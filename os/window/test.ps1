@@ -194,11 +194,11 @@ function Colors([IntPtr]$window) {
 
 function Said([string]$words) { (Test-Path $notes) -and (Select-String -Path $notes -SimpleMatch $words -Quiet) }
 function Machines { @(Get-Process -Name 'qemu-system-x86_64' -ErrorAction SilentlyContinue) }
-function App-Window { [Win]::Windows() | Where-Object { $_.Process -eq $script:app.Id -and $_.Class -like 'WindowsForms*' -and $_.Title -like 'SwarmOS*' } | Select-Object -First 1 }
+function App-Window { [Win]::Windows() | Where-Object { $_.Process -eq $script:program.Id -and $_.Class -like 'WindowsForms*' -and $_.Title -like 'SwarmOS*' } | Select-Object -First 1 }
 # A question of the app: the usual box of Windows, which Enter answers with its first button.
 function Answer([string]$what, [int]$seconds) {
   Wait-For $what $seconds {
-    $box = [Win]::Windows() | Where-Object { $_.Process -eq $script:app.Id -and $_.Class -eq '#32770' } | Select-Object -First 1
+    $box = [Win]::Windows() | Where-Object { $_.Process -eq $script:program.Id -and $_.Class -eq '#32770' } | Select-Object -First 1
     if (-not $box) { return $false }
     Picture ($what -replace '[^a-z]', '-')
     [void][Win]::Forward($box.Handle)
@@ -208,15 +208,16 @@ function Answer([string]$what, [int]$seconds) {
   }
 }
 
-function Setup-Window { [Win]::Windows() | Where-Object { $_.Process -eq $script:app.Id -and $_.Class -like 'WindowsForms*' } | Select-Object -First 1 }
+function Setup-Window { [Win]::Windows() | Where-Object { $_.Process -eq $script:program.Id -and $_.Class -like 'WindowsForms*' } | Select-Object -First 1 }
 
 # Starts the app. Where the processor can't help a virtual machine, the app asks first whether to start slowly, and the test
 # says yes. Returns whether that happened.
 function Open-It([string]$name, [string[]]$with) {
-  $script:app = if ($with) { Start-Process -FilePath $App -ArgumentList $with -PassThru } else { Start-Process -FilePath $App -PassThru }
+  # Not "$app": to PowerShell that is $App, the place of the program, and what is put there becomes words.
+  $script:program = if ($with) { Start-Process -FilePath $App -ArgumentList $with -PassThru } else { Start-Process -FilePath $App -PassThru }
   $clock = [Diagnostics.Stopwatch]::StartNew()
-  while ($clock.Elapsed.TotalSeconds -lt 180 -and -not $script:app.HasExited -and -not (Setup-Window)) {
-    $box = [Win]::Windows() | Where-Object { $_.Process -eq $script:app.Id -and $_.Class -eq '#32770' } | Select-Object -First 1
+  while ($clock.Elapsed.TotalSeconds -lt 180 -and -not $script:program.HasExited -and -not (Setup-Window)) {
+    $box = [Win]::Windows() | Where-Object { $_.Process -eq $script:program.Id -and $_.Class -eq '#32770' } | Select-Object -First 1
     if ($box -and (Said 'hypervisor platform is')) {
       Picture "$name-slow"
       [void][Win]::Forward($box.Handle)
@@ -231,7 +232,7 @@ function Open-It([string]$name, [string[]]$with) {
 
 function Desktop-Up([string]$name, [int]$minutes) {
   Wait-For "$name`: the screen is in the window" 120 {
-    if ($script:app.HasExited) { throw 'The app ended instead of opening its window' }
+    if ($script:program.HasExited) { throw 'The app ended instead of opening its window' }
     (App-Window) -and (Machines) -and (Said 'the screen is in the window')
   }
   $window = App-Window
@@ -250,8 +251,8 @@ try {
   # The first start.
   $slow = Open-It 'first' $(if ($Image) { @('--image', "`"$((Resolve-Path $Image).Path)`"") } else { @() })
   if (-not $Image) { Answer 'the question before fetching' 120 }
-  Wait-For 'the disk is made' 1800 { (Said 'disk made') -or $script:app.HasExited }
-  if ($script:app.HasExited) { throw 'The app ended while setting up' }
+  Wait-For 'the disk is made' 1800 { (Said 'disk made') -or $script:program.HasExited }
+  if ($script:program.HasExited) { throw 'The app ended while setting up' }
   $minutes = if ($slow) { 30 } else { 6 }
   Write-Host "the processor helps the virtual machine: $(-not $slow)"
   $window = Desktop-Up 'first' $minutes
@@ -293,7 +294,7 @@ try {
 
   # Closing the window shuts SwarmOS down, as its own Shut down does.
   [Win]::Close((App-Window).Handle)
-  Wait-For 'closing the window shuts SwarmOS down' ($minutes * 30) { $script:app.HasExited -and -not (Machines) }
+  Wait-For 'closing the window shuts SwarmOS down' ($minutes * 30) { $script:program.HasExited -and -not (Machines) }
   if (-not (Said 'machine: SHUTDOWN') -or (Said 'ended the hard way')) { throw 'SwarmOS did not shut down by itself' }
 
   # The second start fetches nothing and finds what the first one left.
@@ -302,7 +303,7 @@ try {
   if ((Select-String -Path $notes -SimpleMatch 'disk made').Count -ne 1) { throw 'The disk was made twice' }
 
   # Ended the hard way, the app must not leave a virtual machine running where nobody sees it.
-  Stop-Process -Id $script:app.Id -Force
+  Stop-Process -Id $script:program.Id -Force
   Wait-For 'the virtual machine ends with the app' 30 { -not (Machines) }
   Write-Host 'SwarmOS started in its window, slept, woke, shut down and started again.'
 } catch {
