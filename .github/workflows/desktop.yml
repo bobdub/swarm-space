@@ -131,6 +131,13 @@ jobs:
       - name: Give this build its version
         run: node scripts/app-version.mjs desktop ${{ github.run_number }}
 
+      # Windows 11 asks whether an app may use the network when one first listens there, as the tests do. The
+      # question stays in front of everything until it is answered, and nobody is there to answer it.
+      - name: Let the firewall ask nothing
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Set-NetFirewallProfile -All -NotifyOnListen False
+
       - name: Test the desktop app
         working-directory: desktop
         run: npm test
