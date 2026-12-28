@@ -70,7 +70,7 @@ export default function GameStage({ people, gameRoom }: { people: AvPerson[]; ga
         })}
       </ul>
       <div className="relative min-h-0 flex-1">
-        <HologramBoard pieces={pieces} canMove={false} onMove={noMoves} focus={focus} />
+        <HologramBoard pieces={pieces} opened={game?.opened ?? ''} canMove={false} onMove={noMoves} focus={focus} />
         <StoryCaption log={log} selfId="" watching />
       </div>
       {sharer?.screen && (

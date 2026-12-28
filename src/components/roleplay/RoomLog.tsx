@@ -3,7 +3,7 @@ import { totalOf, type LogEntry } from '@/lib/roleplay/log';
 import { dangerText } from '@/lib/roleplay/savedGame';
 import { ARROWS } from '@/lib/roleplay/squares';
 import { amountText, sumsText } from '@/lib/roleplay/vaultPool';
-import { findText, healthText, itemText } from './entryText';
+import { findText, healthText, itemText, revisitText } from './entryText';
 
 const DEEDS = { start: 'started the game', end: 'ended the game', save: 'saved the game', resume: 'continued a saved game', sealed: 'sealed the save in a coin on the chain' } as const;
 
@@ -79,6 +79,7 @@ export function RoomLog({ log, selfId }: { log: readonly LogEntry[]; selfId: str
             </p>
           );
         }
+        if (e.kind === 'revisit') return <p key={e.id} className="text-foreground/60">{revisitText(e, selfId)}</p>;
         if (e.kind === 'ruling') {
           return <p key={e.id}><span className="font-medium">{who}</span> {e.moved ? `let ${e.who} move` : `kept ${e.who} in place`}</p>;
         }

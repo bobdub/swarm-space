@@ -3,7 +3,7 @@ import { SKILLS, TOTAL_POINTS, type Skill } from './character';
 import { isDie, type Die } from './dice';
 import { cleanItemName, isBoost } from './items';
 import { isAssetId, isMicros, isTicker, MAX_VAULT_ASSETS, microsOf, type Sum } from './vaultPool';
-import { isDirection, readFind, type Direction, type Find } from './squares';
+import { isDirection, isFound, readFind, type Direction, type Find } from './squares';
 
 const MAX_WON_LINES = 60;
 const MAX_ORDER_LINES = 100;
@@ -54,6 +54,8 @@ export type NewEntry =
   | { kind: 'scene'; text: string; level: number; who: string }
   /** What a square held for the player `to`, whose piece entered it. */
   | ({ kind: 'square'; to: string; who: string } & Find)
+  /** The piece of the player `to` came to a square that was unlocked before, which held `found`. */
+  | { kind: 'revisit'; to: string; who: string; found: Find['found'] }
   /** The vault is closed: what the players won, and what went back to the Dragon-Master. */
   | { kind: 'vault'; won: Array<Sum & { who: string }>; back: Sum[] }
   /** The player `to` has `health` left, after gaining or losing `by`. */
@@ -167,6 +169,10 @@ export function readEntry(raw: unknown, from: string, now: number): LogEntry | n
         : readFind(e.found, e.amount);
       const to = readText(e.to, 200);
       return find && to && who ? { ...base, kind: 'square', to, who, ...find } : null;
+    }
+    case 'revisit': {
+      const to = readText(e.to, 200);
+      return to && who && isFound(e.found) ? { ...base, kind: 'revisit', to, who, found: e.found } : null;
     }
     case 'health': {
       const to = readText(e.to, 200);

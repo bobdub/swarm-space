@@ -1,7 +1,7 @@
 import type { LogEntry } from '@/lib/roleplay/log';
 import { dangerText } from '@/lib/roleplay/savedGame';
 import { amountText } from '@/lib/roleplay/vaultPool';
-import { REWARDS } from '@/lib/roleplay/squares';
+import { REWARDS, type Find } from '@/lib/roleplay/squares';
 
 const nameFor = (e: LogEntry, selfId: string) => (e.from === selfId ? 'You' : e.name);
 
@@ -26,8 +26,16 @@ export function healthText(e: Extract<LogEntry, { kind: 'health' }>, selfId: str
 /** What a square held, as one sentence. */
 export function findText(e: Extract<LogEntry, { kind: 'square' }>, selfId: string): string {
   const who = e.to === selfId ? 'You' : e.who;
-  if (e.found === 'empty') return `${who} stepped on an empty square`;
+  if (e.found === 'empty') return `${who} found only water`;
   if (e.found === 'vault') return `${who} won ${amountText(e.amount, e.ticker)} from the vault!`;
   if (e.found === 'danger') return `${who} walked into danger! ${dangerText(e.amount)}`;
   return `${who} found ${e.amount} ${REWARDS[e.found].label}`;
+}
+
+const placeName = (found: Find['found']): string =>
+  (found === 'empty' ? 'water' : found === 'danger' ? 'danger' : found === 'vault' ? 'a vault reward' : REWARDS[found].label);
+
+/** A piece back on a square unlocked before. */
+export function revisitText(e: Extract<LogEntry, { kind: 'revisit' }>, selfId: string): string {
+  return `${e.to === selfId ? 'You' : e.who} came to a square already unlocked (${placeName(e.found)})`;
 }

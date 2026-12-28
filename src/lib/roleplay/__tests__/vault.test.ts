@@ -126,7 +126,7 @@ describe('winning from the vault', () => {
     expect(award).toHaveBeenCalledTimes(1);
     wait(VAULT_REST_MS); step('bo');
     expect(award).toHaveBeenCalledTimes(2);
-    hero('visitor', { guest: true }); hero('far');
+    hero('visitor', { guest: true, spawn: [0, 0, -1] }); hero('far', { spawn: [-1, 0, 0] });
     t.skipTurn(); step('visitor'); step('far');
     expect(t.getView().log.filter((e) => e.kind === 'square' && e.to !== 'bo')).toHaveLength(2);
     expect(award).toHaveBeenCalledTimes(2);
@@ -165,12 +165,45 @@ describe('the seat', () => {
     expect(seatedDm('dm', { t: 'log' })).toBeUndefined();
   });
 
-  it('waits for the room, and a returning Dragon Master gets their game back from a player', () => {
+  it('is taken at once on entering, and told to the room once that had time to answer', () => {
+    const { t, sent, hero } = table();
+    t.takeSeat(false);
+    expect(t.isDm()).toBe(true);
+    hero('bo');
+    t.declare('Rope');
+    t.receive('newcomer', { t: 'peek' });
+    expect(sent.some(({ message: m }) => m.t === 'game' || m.t === 'table' || m.game)).toBe(false);
+    t.takeSeat(true);
+    expect(sent.at(-1)!.message).toMatchObject({ t: 'game', game: { dm: 'dm', term: 1, items: [{ name: 'Rope' }] } });
+    // Starting a game does not wait for that.
+    const quick = table();
+    quick.t.takeSeat(false);
+    quick.t.start();
+    expect(quick.sent.map((s) => s.message)).toContainEqual(expect.objectContaining({ t: 'game', game: expect.objectContaining({ phase: 'live' }) }));
+  });
+
+  it('gives way to a game the room already has, however its clocks run', () => {
+    const { t, hero, wait } = table();
+    t.takeSeat(false);
+    hero('vex2');
+    const theirs = { ...t.getView().game!, id: 'vex2:1', dm: 'vex2', since: 9_000_000, phase: 'live' };
+    t.receive('vex2', { t: 'game', game: theirs });
+    expect([t.isDm(), t.dm()]).toEqual([false, 'vex2']);
+    // Told by a player before its own Dragon Master is met: that one is given time to speak.
+    const late = table();
+    late.t.takeSeat(false);
+    late.hero('bo');
+    late.t.receive('bo', { t: 'game', game: { ...theirs, phase: 'waiting' } });
+    late.t.takeSeat(false);
+    expect(late.t.isDm()).toBe(false);
+    wait(6000);
+    late.t.takeSeat(true);
+    expect(late.t.isDm()).toBe(true);
+  });
+
+  it('comes with their game when a Dragon Master returns, from any player who has it', () => {
     const { t, hero } = table();
     t.takeSeat(false);
-    expect(t.isDm()).toBe(false);
-    t.takeSeat(true);
-    expect(t.isDm()).toBe(true);
     hero('bo');
     const old = { ...t.getView().game!, id: 'dm:1', term: 4, rev: 9, phase: 'live' };
     t.receive('bo', { t: 'game', game: old });

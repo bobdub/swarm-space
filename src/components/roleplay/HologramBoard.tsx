@@ -10,8 +10,10 @@ import { useAdaptiveFrameRate } from '@/hooks/useAdaptiveFrameRate';
 import { hasWebGLSupport } from '@/lib/brain/webglSupport';
 import { STYLES, type StyleId } from '@/lib/roleplay/character';
 import { toPlace, type Place } from '@/lib/roleplay/globe';
-import { SQUARE_COLUMNS, SQUARE_ROWS, type Square } from '@/lib/roleplay/squares';
+import { SQUARE_COLUMNS, SQUARE_ROWS, type Opened, type Square } from '@/lib/roleplay/squares';
 import { CharacterToken } from './CharacterToken';
+import { OpenSquares } from './OpenSquares';
+import { squareGeometry } from './squareShapes';
 
 export interface BoardPiece {
   id: string;
@@ -28,6 +30,8 @@ export interface BoardPiece {
 
 interface Props {
   pieces: BoardPiece[];
+  /** The squares unlocked so far, each with a picture of what was there. */
+  opened: Opened;
   /** The Dragon-Master moves pieces; everyone else only looks around. */
   canMove: boolean;
   onMove: (id: string, place: Place, done: boolean) => void;
@@ -72,7 +76,7 @@ function NoHologram() {
   );
 }
 
-function Scene({ pieces, canMove, onMove, focus }: Props) {
+function Scene({ pieces, opened, canMove, onMove, focus }: Props) {
   const controls = useRef<OrbitControlsImpl>(null);
   const { camera, gl, size, invalidate } = useThree();
   useEffect(() => {
@@ -153,6 +157,7 @@ function Scene({ pieces, canMove, onMove, focus }: Props) {
           setPicked(null);
         }}
       />
+      <OpenSquares opened={opened} />
       {pieces.map((p) => p.danger && <DangerSquare key={`danger-${p.id}`} row={p.danger.square.row} column={p.danger.square.column} />)}
       {pieces.map((p) => (
         <Piece
@@ -259,18 +264,13 @@ function gridGeometry(): THREE.BufferGeometry {
 /** A square with danger in it, lit red between the board's lines. */
 function DangerSquare({ row, column }: Square) {
   const { invalidate } = useThree();
-  const geometry = useMemo(() => {
-    const width = (Math.PI * 2) / SQUARE_COLUMNS;
-    const height = Math.PI / SQUARE_ROWS;
-    // Three.js measures a sphere's angles down from its top, and round from -x towards +z.
-    return new THREE.SphereGeometry(1.001, 8, 8, column * width + Math.PI / 2, width, (SQUARE_ROWS - 1 - row) * height, height);
-  }, [row, column]);
+  const geometry = useMemo(() => squareGeometry({ row, column }, 1.002), [row, column]);
   useEffect(() => {
     invalidate();
     return () => { geometry.dispose(); invalidate(); };
   }, [geometry, invalidate]);
   return (
-    <mesh geometry={geometry} raycast={() => null}>
+    <mesh geometry={geometry} raycast={() => null} renderOrder={-2}>
       <meshBasicMaterial color="#ef4444" transparent opacity={0.55} depthWrite={false} />
     </mesh>
   );
