@@ -2958,3 +2958,8 @@ After tending: there is one lantern, with the name of the room you are in, and t
 Before tending: whoever opened the live room found a small window with the picture cut off, and stepping into its garden laid a second talk over the first. The gate marked Leave led nowhere. This reflection was written during the work, not before it.
 
 After tending: the window is larger and can be pulled at every corner. There is one conversation and one place where shared pictures hang, and it comes along when called. The host sees who has come in and who only looks over the fence, and says beforehand whether guests may hang pictures of their own. The gate leads back to the room. Boundary, stated plainly: it was tried with two browsers on one machine, and the rule about pictures is a courtesy the app keeps, not a lock.
+
+## December 28, 2026 — A clear path for small windows
+Before tending: a visitor on a phone wrote that the garden was so full of signs that the path could not be found. The map hung over the buttons, the chat hung under the joystick, and the names on the map were written on top of each other. This reflection was written during the work, not before it.
+
+After tending: the top holds one short row, and what is seldom needed waits behind three dots with its name beside it. The map and the chat open in the empty middle, one at a time, and every name on the map has its own place or waits for a closer look. Boundary, stated plainly: it was tried at three phone sizes in a browser on one machine, not in the visitor's own hand.

@@ -15,8 +15,7 @@ import { NO_LOOK } from '@/lib/brain/lookGuard';
 import { setDockRow, useDockRow, type DockRow } from '@/lib/brain/actionDock';
 import { cn } from '@/lib/utils';
 
-/** `chatOver`: a phone's chat covers the upper row, so only the prompts stay, under its edge. */
-export function ActionDock({ chatOver = false }: { chatOver?: boolean }) {
+export function ActionDock() {
   const steady = useCallback((el: HTMLElement | null) => setDockRow('steady', el), []);
   const prompt = useCallback((el: HTMLElement | null) => setDockRow('prompt', el), []);
   // Both rows keep their height, so run and jump never move when a prompt
@@ -28,10 +27,10 @@ export function ActionDock({ chatOver = false }: { chatOver?: boolean }) {
     <div
       data-testid="action-dock"
       {...NO_LOOK}
-      className={`pointer-events-none absolute right-4 flex w-max flex-col items-end gap-1 ${chatOver ? 'z-20' : 'z-[70]'}`}
-      style={{ bottom: `calc(env(safe-area-inset-bottom, 0px) + ${chatOver ? '1rem' : '2.25rem'})` }}
+      className="pointer-events-none absolute right-4 z-[70] flex w-max flex-col items-end gap-1"
+      style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 2.25rem)' }}
     >
-      <div ref={steady} data-testid="dock-steady" className={`${row} max-w-[calc(100vw-2rem)] ${chatOver ? 'hidden' : 'flex'}`} />
+      <div ref={steady} data-testid="dock-steady" className={`flex ${row} max-w-[calc(100vw-2rem)]`} />
       <div ref={prompt} data-testid="dock-prompt" className={`flex ${row} max-w-[calc(100vw-6.5rem)]`} />
     </div>
   );
