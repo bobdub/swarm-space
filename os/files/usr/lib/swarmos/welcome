@@ -13,6 +13,7 @@ titles=(
   "How it differs from a regular system"
   "Finding your way"
   "Make it yours"
+  "Get the App Center"
   "Before you go on"
 )
 pages=(
@@ -48,6 +49,14 @@ The bar shows what is open. Network, sound and battery are at its right end."
 
 <b>More than one screen:</b> Settings, Screens. <b>Your keyboard:</b> Settings, Keyboard."
 
+  "<b>Ubuntu's App Center</b> has thousands more programs, from the Snap Store. We recommend getting it now.
+
+It is not in SwarmOS itself, so that SwarmOS stays one small download: the App Center and what it runs on are about 1.2 GB. Getting it needs the network and takes a few minutes. It is kept with your account, and needs no password.
+
+You can also get it any time later: it is in the menu under <b>Applications</b>, and is fetched the first time you open it.
+
+This step is optional. <b>Next</b> goes on without it."
+
   "<b>Save your Recovery Link</b> somewhere outside this drive. It is in Swarm Browser under Settings, Security, and it is the only way back to your account if the drive is lost.
 
 <b>A start password</b> keeps the drive closed to whoever finds it. The set-up of the first start offers one, and Settings has it later.
@@ -60,6 +69,8 @@ last=$((${#pages[@]} - 1))
 while :; do
   buttons=(--button="Skip:1")
   [ $page -eq 0 ] || buttons+=(--button="Back:2")
+  # The page that recommends the App Center has a button to get it (app-center --get).
+  [ "${titles[$page]}" != "Get the App Center" ] || buttons+=(--button="Get the App Center:3")
   if [ $page -lt $last ]; then buttons+=(--button="Next:0"); else buttons=(--button="Back:2" --button="Start:1"); fi
   # The lines are broken here: left to itself the window gets far too tall for its words.
   yad --title="Welcome to SWARM" --window-icon=swarm-browser --image=swarm-browser --center --on-top \
@@ -71,6 +82,8 @@ $(fold -s -w 80 <<< "${pages[$page]}")"
   case $? in
     0) page=$((page + 1)) ;;
     2) page=$((page - 1)) ;;
+    # It says itself how it went, and the same page comes back.
+    3) /usr/lib/swarmos/app-center --get ;;
     *) exit 0 ;;
   esac
 done
