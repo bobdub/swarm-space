@@ -18,7 +18,7 @@ import { canUseMemberFeatures, isGuestUser } from '@/lib/preview/guestAccess';
 import { DM_STYLE, SKILLS, type Character, type Skill } from '@/lib/roleplay/character';
 import { earnedOf } from '@/lib/roleplay/bag';
 import { publishGamePost } from '@/lib/roleplay/gamePost';
-import { ROLEPLAY_PATH, ROLEPLAY_ROOM_ID, roleplayUrl } from '@/lib/roleplay/roleplayPath';
+import { ROLEPLAY_PATH, roleplayUrl } from '@/lib/roleplay/roleplayPath';
 import type { Phase } from '@/lib/roleplay/roleplayTable';
 import { healthOf } from '@/lib/roleplay/savedGame';
 import { sumsText } from '@/lib/roleplay/vaultPool';
@@ -49,9 +49,11 @@ const SEAT_WAIT_MS = 6_000;
 const SEAT_SETTLED_MS = 30_000;
 const TAB_NAMES = { log: 'Room log', chat: 'Chat', items: 'My items', health: 'Player Health', vault: 'Vault' } as const;
 
-/** The gameboard. Entering joins the shared room's call; leaving ends it. */
-export function RoleplayGame({ user, selfPeerId, character, startWithMic, away, onLeave }: {
+/** The gameboard. Entering joins the call of the table's room; leaving ends it. */
+export function RoleplayGame({ user, roomId, selfPeerId, character, startWithMic, away, onLeave }: {
   user: UserMeta;
+  /** The room of the table played at. */
+  roomId: string;
   selfPeerId: string;
   character: Character;
   startWithMic: boolean;
@@ -69,11 +71,11 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, away, 
     if (!isEnabled && !isConnecting) void enable().catch(() => undefined);
   }, [isEnabled, isConnecting, enable]);
 
-  const call = useMeetingCall(ROLEPLAY_ROOM_ID, user, false, startWithMic);
+  const call = useMeetingCall(roomId, user, false, startWithMic);
   const { people, userIdOf } = call;
   const others = useMemo(() => people.filter((p) => !p.isSelf).map((p) => p.id), [people]);
   const adventure = useAdventureVault(user);
-  const { table, view } = useRoleplayTable(selfPeerId, user.id, character, others, useMemo(() => {
+  const { table, view } = useRoleplayTable(roomId, selfPeerId, user.id, character, others, useMemo(() => {
     // Only an account this peer has proved is theirs is ever paid.
     const payee = (peerId: string) => getSwarmMeshStandalone().provenUserId(peerId);
     return {
@@ -284,7 +286,7 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, away, 
   const ownVault = adventure && (isDm || adventure.filled || adventure.owed > 0) ? adventure : null;
   const tabs = (['log', 'chat', 'items', 'health', 'vault'] as const).filter((id) => id !== 'vault' || ownVault || game?.vault.length);
   const shownTab = tabs.includes(tab) ? tab : 'log';
-  const messages = useMeetingMessages(ROLEPLAY_ROOM_ID);
+  const messages = useMeetingMessages(roomId);
   const unread = useUnreadChat(messages, user.id, shownTab === 'chat' && !away);
   const { sendChatLine } = call;
   const sendChat = useCallback((text: string) => sendChatLine(text, crypto.randomUUID()), [sendChatLine]);
@@ -305,7 +307,7 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, away, 
 
   // A stream belongs to whoever started it: it outlives the seat, but not the game or their place at the table.
   const accounts = useMemo(() => new Set([user.id, ...others.flatMap((id) => userIdOf(id) ?? [])]), [others, user.id, userIdOf]);
-  const stream = useGameStream(user, phase, accounts);
+  const stream = useGameStream(user, roomId, phase, accounts);
   const canStream = isDm && canPost && phase === 'live';
 
   if (away) {
@@ -331,7 +333,7 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, away, 
             connecting={isConnecting || stats.status === 'connecting' || stats.status === 'waiting'}
             onReconnect={() => void enable().catch(() => undefined)}
           />
-          <CopyLinkButton url={roleplayUrl(publicOrigin(), selfPeerId)} compact={canStream || !!stream.mine || !!stream.atTable} />
+          <CopyLinkButton url={roleplayUrl(publicOrigin(), selfPeerId, roomId)} compact={canStream || !!stream.mine || !!stream.atTable} />
         </div>
       </header>
 
@@ -418,7 +420,7 @@ export function RoleplayGame({ user, selfPeerId, character, startWithMic, away, 
           </div>
           <div id="roleplay-tabpanel" role="tabpanel" aria-labelledby={`roleplay-tab-${shownTab}`} className="min-h-0 flex-1">
             {shownTab === 'log' ? <RoomLog log={log} selfId={selfPeerId} />
-              : shownTab === 'chat' ? <MeetingChat roomId={ROLEPLAY_ROOM_ID} messages={messages} selfUserId={user.id} onSend={sendChat} label="Player chat" nameOf={chatName} />
+              : shownTab === 'chat' ? <MeetingChat roomId={roomId} messages={messages} selfUserId={user.id} onSend={sendChat} label="Player chat" nameOf={chatName} />
               : shownTab === 'health' ? <HealthPanel players={takers.map((p) => ({ ...p, health: healthOf(game?.shares[p.id]), isSelf: p.id === selfPeerId }))} onSet={isDm && phase === 'live' ? (id, health) => table.setHealth(id, health) : undefined} />
               : shownTab === 'items' ? isDm
                 ? <MasterItemsPanel items={declared} players={takers} live={phase === 'live'} onDeclare={(name, boost) => table.declare(name, boost)} onReward={(id, item, quantity) => table.reward(id, item, quantity)} />

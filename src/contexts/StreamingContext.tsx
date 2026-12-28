@@ -1062,7 +1062,7 @@ export function StreamingProvider({
       const manager = getExistingWebRTCManager();
       const room = roomsByIdRef.current[roomId];
       const viewers = room && isRoomHost(room, currentUser.id) && manager?.getCurrentRoom()?.id === callRoomOf(room)
-        ? isGameStream(room) ? gameWatchers().length : manager.connectedPeerCount()
+        ? isGameStream(room) ? gameWatchers(callRoomOf(room)).length : manager.connectedPeerCount()
         : undefined;
       const updated = touchMockHeartbeat(roomId, currentUser.id, viewers);
       if (updated) {

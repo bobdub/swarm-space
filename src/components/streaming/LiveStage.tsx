@@ -4,7 +4,7 @@ import { Eye, Loader2, RefreshCw } from 'lucide-react';
 import { AvStage } from '@/components/av/AvStage';
 import { Button } from '@/components/ui/button';
 import { ROLEPLAY_PATH } from '@/lib/roleplay/roleplayPath';
-import { isGameStream } from '@/lib/streaming/gameStream';
+import { callRoomOf, isGameStream } from '@/lib/streaming/gameStream';
 import { cn } from '@/lib/utils';
 import type { StreamRoom } from '@/types/streaming';
 import type { LiveStageState } from './useLiveStage';
@@ -24,7 +24,7 @@ export function LiveStage({ room, stage, className }: { room: StreamRoom; stage:
   if (isGameStream(room) && stage.connected) {
     return (
       <div className={className}>
-        <Suspense fallback={<div className="h-full bg-[#050819]" />}><GameStage people={stage.people} /></Suspense>
+        <Suspense fallback={<div className="h-full bg-[#050819]" />}><GameStage people={stage.people} gameRoom={callRoomOf(room)} /></Suspense>
       </div>
     );
   }

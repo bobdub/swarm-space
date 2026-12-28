@@ -15,17 +15,25 @@ import {
   cleanName, DM_STYLE, MAX_NAME_LENGTH, noSkills, pointsLeft, SKILLS, STYLE_IDS, STYLES, TOTAL_POINTS,
   type Character, type StyleId,
 } from '@/lib/roleplay/character';
+import { tableName, tableState, type OpenTable } from '@/lib/roleplay/tables';
 import { cn } from '@/lib/utils';
 import { CharacterToken } from './CharacterToken';
 import { VaultPanel } from './VaultPanel';
 import { StyleBadge } from './StyleBadge';
 
-export function CharacterSetup({ saved, suggestedName, accountName, seatedDm, vault, userId, onEnter }: {
+export function CharacterSetup({ saved, suggestedName, accountName, tables, roomId, linked, onPickRoom, seatedDm, vault, userId, onEnter }: {
   saved: Character | null;
   suggestedName: string;
   /** A member's username, which the character's name never replaces; null for a guest. */
   accountName: string | null;
-  /** The Dragon-Master already playing in the room, if any. */
+  /** The games going on. */
+  tables: readonly OpenTable[];
+  /** The room of the game chosen; null for a new game. */
+  roomId: string | null;
+  /** The room of the game a link brought them to, which may not have been heard from yet. */
+  linked: string | null;
+  onPickRoom: (roomId: string | null) => void;
+  /** The Dragon-Master already playing in the chosen game, if any. */
   seatedDm: string | null;
   /** Null for a guest, who has no wallet. */
   vault: VaultView | null;
@@ -42,6 +50,11 @@ export function CharacterSetup({ saved, suggestedName, accountName, seatedDm, va
   const master = style === DM_STYLE;
   const taken = master && !!seatedDm;
   const ready = !!cleanName(name) && (master ? !taken : left === 0);
+  const games: Array<{ roomId: string | null; name: string; state: string }> = [
+    ...tables.map((t) => ({ roomId: t.roomId, name: tableName(t), state: tableState(t) })),
+    ...(linked && !tables.some((t) => t.roomId === linked) ? [{ roomId: linked, name: 'The game you were invited to', state: 'Waiting to hear from it' }] : []),
+    { roomId: null, name: 'Start a new game', state: 'A game of your own. Others can join it from this list, or by your link.' },
+  ];
 
   return (
     <div className="min-h-screen">
@@ -55,6 +68,30 @@ export function CharacterSetup({ saved, suggestedName, accountName, seatedDm, va
             if (ready) setFailed(!onEnter({ name: cleanName(name), style, skills: master ? noSkills() : skills }, mic));
           }}
         >
+          {games.length > 1 && (
+            <fieldset>
+              <legend className="mb-2 text-sm font-medium">Game</legend>
+              <div className="grid gap-2">
+                {games.map((g) => (
+                  <label
+                    key={g.roomId ?? ''}
+                    className={cn(
+                      'flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border p-2.5 focus-within:ring-2 focus-within:ring-ring',
+                      g.roomId === roomId ? 'border-accent bg-card' : 'border-border hover:bg-card/60',
+                    )}
+                  >
+                    <input type="radio" name="game" checked={g.roomId === roomId} onChange={() => onPickRoom(g.roomId)} className="sr-only" />
+                    <span aria-hidden className={cn('h-3 w-3 shrink-0 rounded-full border', g.roomId === roomId ? 'border-accent bg-accent' : 'border-foreground/50')} />
+                    <span className="min-w-0 text-sm font-medium">
+                      <span className="block truncate">{g.name}</span>
+                      <span className="block font-normal text-foreground/70">{g.state}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+
           <div className="space-y-2">
             <Label htmlFor="character-name">Character name</Label>
             <Input
@@ -94,7 +131,7 @@ export function CharacterSetup({ saved, suggestedName, accountName, seatedDm, va
                       {STYLES[id].label}
                       {id === DM_STYLE && (
                         <span className="block font-normal text-foreground/70">
-                          {occupied ? `Seat occupied by ${seatedDm}` : 'Runs the game and tells the story. No skills needed.'}
+                          {occupied ? `Seat occupied by ${seatedDm}. Start a new game to run your own.` : 'Runs the game and tells the story. No skills needed.'}
                         </span>
                       )}
                     </span>
@@ -151,7 +188,7 @@ export function CharacterSetup({ saved, suggestedName, accountName, seatedDm, va
             </div>
             <Button type="submit" size="lg" className="w-full" disabled={!ready}>Enter the game</Button>
             {failed && <p role="alert" className="text-sm text-destructive">The game could not be opened yet. Please try again.</p>}
-            <p className="text-sm text-foreground/60">Everyone on this page plays and talks in one shared room.</p>
+            <p className="text-sm text-foreground/60">Everyone in a game plays and talks together in its room.</p>
           </div>
         </form>
       </main>

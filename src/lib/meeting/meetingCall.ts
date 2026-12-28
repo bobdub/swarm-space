@@ -6,7 +6,6 @@
  */
 import { useSyncExternalStore } from 'react';
 import type { Character } from '@/lib/roleplay/character';
-import { ROLEPLAY_ROOM_ID } from '@/lib/roleplay/roleplayPath';
 import { clearBrainSync } from '@/lib/brain/brainSyncStore';
 import { setFloatingLiveDock } from '@/lib/streaming/floatingLiveDockStore';
 import { getLiveRoomBinding, latchLeave } from '@/lib/streaming/spectatedLiveRoomStore';
@@ -21,7 +20,8 @@ export interface MeetingCall {
 
 export interface GameCall {
   kind: 'game';
-  roomId: typeof ROLEPLAY_ROOM_ID;
+  /** The room of the table they play at (`roleplayPath.ts`). */
+  roomId: string;
   selfPeerId: string;
   character: Character;
   startWithMic: boolean;
@@ -46,9 +46,9 @@ export function startMeetingCall(address: MeetingAddress, startWithMic: boolean)
   emit();
 }
 
-export function startGameCall(game: Pick<GameCall, 'selfPeerId' | 'character' | 'startWithMic'>): void {
+export function startGameCall(game: Omit<GameCall, 'kind'>): void {
   leaveOtherCalls();
-  current = { kind: 'game', roomId: ROLEPLAY_ROOM_ID, ...game };
+  current = { kind: 'game', ...game };
   emit();
 }
 

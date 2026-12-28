@@ -89,8 +89,8 @@ export function LivePostBoxBody({
   // leaveRoom and kick each other out.
   useEffect(() => {
     if (roomEnded) return;
-    return bindToStream({ id: roomId, game: room.game }, onStage);
-  }, [roomId, room.game, roomEnded, onStage]);
+    return bindToStream({ id: roomId, game: room.game, gameRoom: room.gameRoom }, onStage);
+  }, [roomId, room.game, room.gameRoom, roomEnded, onStage]);
   const isMuted = !micOn;
   const toggleMute = useCallback(() => {
     if (!user) return;

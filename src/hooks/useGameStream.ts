@@ -9,7 +9,7 @@ import { isRoomHost } from '@/lib/streaming/liveRoom';
 import type { StreamRoom } from '@/types/streaming';
 
 /** The live stream of the game this member plays: starting, stopping, and what everyone at the table is told of it. */
-export function useGameStream(user: UserMeta, phase: Phase, accountsAtTable: ReadonlySet<string>) {
+export function useGameStream(user: UserMeta, gameRoom: string, phase: Phase, accountsAtTable: ReadonlySet<string>) {
   const streaming = useStreaming();
   const { activeRoom, roomsById } = streaming;
   const latest = useRef(streaming);
@@ -17,7 +17,7 @@ export function useGameStream(user: UserMeta, phase: Phase, accountsAtTable: Rea
   const [busy, setBusy] = useState(false);
 
   const mine = isGameStream(activeRoom) && isRoomHost(activeRoom, user.id) ? activeRoom : null;
-  const atTable = useMemo(() => streamOfTable(Object.values(roomsById), accountsAtTable), [roomsById, accountsAtTable]);
+  const atTable = useMemo(() => streamOfTable(Object.values(roomsById), accountsAtTable, gameRoom), [roomsById, accountsAtTable, gameRoom]);
 
   const stop = useCallback(async (room: StreamRoom) => {
     if (getFloatingLiveDock()?.roomId === room.id) setFloatingLiveDock(null);
@@ -45,9 +45,9 @@ export function useGameStream(user: UserMeta, phase: Phase, accountsAtTable: Rea
     let room: StreamRoom | null = null;
     try {
       await latest.current.connect();
-      // Anyone can come and play at the shared table, so nobody comes "on stage" from the post.
+      // Anyone can come and play at the table, so nobody comes "on stage" from the post.
       room = await latest.current.startRoom({
-        context: 'profile', title, description: description || undefined, allowGuests: false, visibility: 'public', game: 'roleplay',
+        context: 'profile', title, description: description || undefined, allowGuests: false, visibility: 'public', game: 'roleplay', gameRoom,
       });
       await latest.current.promoteRoomToPost(room.id);
       if (over.current) { await stop(room); return false; }
@@ -60,7 +60,7 @@ export function useGameStream(user: UserMeta, phase: Phase, accountsAtTable: Rea
     } finally {
       setBusy(false);
     }
-  }, [stop]);
+  }, [stop, gameRoom]);
 
   return { mine, atTable, busy, start, stop: () => (mine ? stop(mine) : Promise.resolve()) };
 }

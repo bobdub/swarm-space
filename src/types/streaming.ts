@@ -61,6 +61,8 @@ export interface StreamRoom {
   viewerCount?: number;
   /** Set when the stream shows a running game instead of a call of its own (`gameStream.ts`). */
   game?: "roleplay";
+  /** The call room of that game's table. Absent (older streams) means the first table. */
+  gameRoom?: string;
   context: "profile" | "project";
   projectId?: string;
   visibility: StreamVisibility;
@@ -91,6 +93,7 @@ export interface CreateStreamRoomInput {
   description?: string;
   allowGuests?: boolean;
   game?: "roleplay";
+  gameRoom?: string;
   visibility: StreamVisibility;
   invitees?: Array<{ handle: string; role: StreamParticipantRole }>;
 }

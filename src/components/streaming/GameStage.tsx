@@ -15,8 +15,8 @@ import { cn } from '@/lib/utils';
 const noMoves = () => undefined;
 
 /** A streamed Roleplay game for its viewers: the board to turn and look at, the players along its top, and the story. */
-export default function GameStage({ people }: { people: AvPerson[] }) {
-  const { players, game, log, dm } = useWatchedTable();
+export default function GameStage({ people, gameRoom }: { people: AvPerson[]; gameRoom: string }) {
+  const { players, game, log, dm } = useWatchedTable(gameRoom);
   const isCameraHidden = useIsCameraHidden();
   const [focus, setFocus] = useState<{ id: string } | null>(null);
   const [screenId, setScreenId] = useState<string | null>(null);
