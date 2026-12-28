@@ -1,7 +1,7 @@
 import { hasPictures } from "@/lib/chat/pictures/pictureLine";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sameParticipants } from "@/lib/webrtc/participantsEqual";
-import { getWebRTCManager } from "@/lib/webrtc/manager";
+import { getWebRTCManager, MediaReleasedError } from "@/lib/webrtc/manager";
 import type { VideoParticipant } from "@/lib/webrtc/types";
 import { useAuth } from "./useAuth";
 import { loadHubPrefs } from "@/lib/virtualHub/avatars";
@@ -423,7 +423,8 @@ export function useBrainVoice(
     const prefs = (() => { try { return loadHubPrefs(); } catch { return null; } })();
     try {
       await manager.startLocalStream(true, false, { audioInputId: prefs?.audioInputId });
-    } catch {
+    } catch (err) {
+      if (err instanceof MediaReleasedError) return false;
       // The saved mic may be gone; fall back to the default one.
       try { await manager.startLocalStream(true, false); } catch { return false; }
     }

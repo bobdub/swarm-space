@@ -15,7 +15,7 @@ import { clearMeetingStarted, wasMeetingJustStarted } from '@/lib/meeting/meetin
 import {
   isRemovedFromMeeting, rememberRemovedHere, startHosting, useMeetingModeration, wasRemovedHere,
 } from '@/lib/meeting/meetingModeration';
-import { MEETING_LOBBY_PATH, meetingTitle, type MeetingAddress } from '@/lib/meeting/meetingRoom';
+import { MEETING_EXIT_PATH, MEETING_LOBBY_PATH, meetingTitle, type MeetingAddress } from '@/lib/meeting/meetingRoom';
 
 /** A meeting link: the join screen first, then the room. */
 export function MeetingEntry({ address, roomId }: { address: MeetingAddress; roomId: string }) {
@@ -120,11 +120,12 @@ function Screen({ title, children }: { title: string; children: React.ReactNode 
   );
 }
 
-/** Home is `/`: it opens the right place for an account, a guest or a visitor. */
+/** Explore, as from the room. A visitor whose guest access failed has only the front page. */
 function BackToApp() {
+  const { user } = useAuthReady();
   return (
     <Button asChild variant="ghost" className="mt-3 w-full gap-2">
-      <Link to="/"><ArrowLeft className="h-4 w-4" /> Back to the app</Link>
+      <Link to={user ? MEETING_EXIT_PATH : '/'}><ArrowLeft className="h-4 w-4" /> Back to the app</Link>
     </Button>
   );
 }

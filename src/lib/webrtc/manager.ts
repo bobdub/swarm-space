@@ -209,6 +209,11 @@ interface OpenOffer {
   timer?: ReturnType<typeof setTimeout>;
 }
 
+/** A camera or microphone that came on after its call had ended. It was turned off again. */
+export class MediaReleasedError extends Error {
+  constructor() { super('The call ended before the device was ready'); }
+}
+
 export class WebRTCManager {
   private rooms = new Map<string, VideoRoom>();
   private connections = new Map<string, RTCPeerConnection>();
@@ -234,6 +239,8 @@ export class WebRTCManager {
   /** Viewing: a pending check that a camera shown again really came back. */
   private cameraResumeTimers = new Map<string, ReturnType<typeof setTimeout>>();
   private currentRoomId: string | null = null;
+  /** Goes up whenever the local media is let go of, so a device still opening then is not kept. */
+  private mediaRelease = 0;
   private messageHandlers = new Set<(message: VideoRoomMessage) => void>();
   private userId: string;
   private username: string;
@@ -1010,6 +1017,14 @@ export class WebRTCManager {
     video: boolean = true,
     deviceIds?: { audioInputId?: string; videoInputId?: string },
   ): Promise<MediaStream> {
+    const release = this.mediaRelease;
+    const open = async (constraints: MediaStreamConstraints): Promise<MediaStream> => {
+      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      if (release === this.mediaRelease) return stream;
+      // The call ended while the browser was still asking.
+      stream.getTracks().forEach((track) => track.stop());
+      throw new MediaReleasedError();
+    };
     try {
       // If every track on the cached stream is dead (e.g. the user left the
       // Brain, which stop()'d every track, and is now re-entering), drop the
@@ -1039,7 +1054,7 @@ export class WebRTCManager {
             audio: audioConstraint,
             video: videoConstraint,
           };
-          const extraStream = await navigator.mediaDevices.getUserMedia(constraints);
+          const extraStream = await open(constraints);
           console.log('[WebRTC] Adding incremental tracks:', { needAudio, needVideo });
 
           for (const newTrack of extraStream.getTracks()) {
@@ -1074,7 +1089,7 @@ export class WebRTCManager {
       // some browsers and always re-acquires the mic).
       const audioConstraint = audio ? this.inputConstraintFor('audio', deviceIds?.audioInputId) : false;
       const videoConstraint = video ? this.inputConstraintFor('video', deviceIds?.videoInputId) : false;
-      this.localStream = await navigator.mediaDevices.getUserMedia({
+      this.localStream = await open({
         audio: audioConstraint,
         video: videoConstraint,
       });
@@ -1119,6 +1134,7 @@ export class WebRTCManager {
   }
 
   stopLocalStream(): void {
+    this.mediaRelease += 1;
     if (this.localStream) {
       this.localStream.getTracks().forEach(track => track.stop());
       this.localStream = null;
