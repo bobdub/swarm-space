@@ -37,6 +37,7 @@ jgmenu_run apps 2> /dev/null | awk -F, '
     print "^tag(applications)"
     # The App Center of Ubuntu. Its own line would only come once it is set up, which takes a moment at the start.
     print "App Center,/usr/lib/swarmos/app-center,system-software-installer"
+    print "Personal Server,/usr/lib/swarmos/personal-server,network-server"
     for (i = 1; i <= kinds; i++) {
       tag = order[i]; sub(/^\^checkout/, "^tag", tag)
       if (lines[tag] != "") print kind[order[i]]

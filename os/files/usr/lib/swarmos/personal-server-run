@@ -1,0 +1,258 @@
+#!/usr/bin/python3 -I
+"""The server behind Personal Server: keeps SWARM's encrypted pieces in a folder of the person's own.
+
+What it answers is SWARM's "HTTPS blob" contract (docs/runbooks/personal-server-reference.md, httpsBlob.ts):
+
+    PUT, GET, HEAD, DELETE /chunks/<SHA-256 of the piece>      GET /health
+
+    personal-server-run <folder> <port> <file with the password on its first line>
+
+Without arguments it serves what personal-server mounted, which is how systemd starts it.
+"""
+import hashlib
+import hmac
+import ipaddress
+import json
+import os
+import re
+import shutil
+import socket
+import socketserver
+import sys
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+# SWARM sends at most 20 MiB at once (MAX_CHUNK_BYTES).
+LARGEST = 32 * 1024 * 1024
+# The account lies on the same drive, and SwarmOS needs room to go on working.
+SPARE = 512 * 1024 * 1024
+AT_ONCE = 32
+WRONG_PASSWORD_SECONDS = 1
+CHUNK = re.compile(r'/chunks/([0-9a-f]{64})')
+
+
+class Store:
+    """The pieces, each in a file named after its hash, in folders by its first two letters."""
+
+    def __init__(self, folder):
+        self.folder = os.path.join(folder, 'chunks')
+        self.writing = threading.Lock()
+        os.makedirs(self.folder, exist_ok=True)
+        # Left behind if the power failed while a piece was written.
+        for where, _, names in os.walk(self.folder):
+            for name in names:
+                if name.startswith('.new-'):
+                    os.unlink(os.path.join(where, name))
+
+    def path(self, name):
+        return os.path.join(self.folder, name[:2], name)
+
+    def put(self, name, body):
+        """Whether there was room. One at a time, so that several together can't take what is spare."""
+        path = self.path(name)
+        with self.writing:
+            if len(body) > self.room():
+                return False
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            fresh, beside = tempfile.mkstemp(prefix='.new-', dir=os.path.dirname(path))
+            try:
+                with os.fdopen(fresh, 'wb') as file:
+                    file.write(body)
+                    file.flush()
+                    os.fsync(file.fileno())
+                os.replace(beside, path)
+            except BaseException:
+                os.unlink(beside)
+                raise
+        return True
+
+    def used(self):
+        total = 0
+        for where, _, names in os.walk(self.folder):
+            for name in names:
+                try:
+                    total += os.stat(os.path.join(where, name)).st_size
+                except FileNotFoundError:
+                    pass
+        return total
+
+    def room(self):
+        return max(0, shutil.disk_usage(self.folder).free - SPARE)
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+    server_version = 'SwarmOS'
+    sys_version = ''
+    timeout = 60
+
+    def log_message(self, *_):
+        pass
+
+    def answer(self, status, body=b'', kind='text/plain; charset=utf-8', length=None):
+        self.send_response(status)
+        # Any page may ask, and none gets an answer without the password.
+        self.send_header('Access-Control-Allow-Origin', '*')
+        self.send_header('Access-Control-Allow-Methods', 'GET, PUT, HEAD, DELETE, OPTIONS')
+        self.send_header('Access-Control-Allow-Headers', 'Authorization, Content-Type')
+        self.send_header('Access-Control-Allow-Private-Network', 'true')
+        self.send_header('Access-Control-Max-Age', '86400')
+        self.send_header('Cache-Control', 'no-store')
+        if status != 204:
+            self.send_header('Content-Type', kind)
+            self.send_header('Content-Length', str(len(body) if length is None else length))
+        if self.close_connection:
+            self.send_header('Connection', 'close')
+        self.end_headers()
+        if self.command != 'HEAD':
+            self.wfile.write(body)
+
+    def read_body(self, keep):
+        """The body, or None if it is not wanted or not one we take. It is read either way: a browser that is cut off
+        while it sends reports a server out of reach, and not what was wrong."""
+        length = self.headers.get('Content-Length', '')
+        if self.headers.get('Transfer-Encoding') or not re.fullmatch(r'[0-9]{1,12}', length or '0'):
+            self.close_connection = True
+            return None
+        left = int(length or 0)
+        if left > LARGEST:
+            self.close_connection = True
+            return None
+        parts = []
+        while left:
+            part = self.rfile.read(min(left, 1024 * 1024))
+            if not part:
+                self.close_connection = True
+                return None
+            left -= len(part)
+            if keep:
+                parts.append(part)
+        return b''.join(parts)
+
+    def allowed(self):
+        given = self.headers.get('Authorization', '').encode('latin-1', 'replace')
+        return hmac.compare_digest(given, b'Bearer ' + self.server.password)
+
+    def handle_request(self):
+        if self.command == 'OPTIONS':
+            self.read_body(False)
+            return self.answer(204)
+        known = self.allowed()
+        body = self.read_body(known)
+        if not known:
+            # Makes guessing slow. A browser that asks first without the password is not held up for long.
+            time.sleep(WRONG_PASSWORD_SECONDS)
+            return self.answer(401, b'wrong password')
+        if self.path == '/health' and self.command in ('GET', 'HEAD'):
+            used = self.server.store.used()
+            said = {'ok': True, 'used': used, 'cap': used + self.server.store.room(), 'version': '1'}
+            return self.answer(200, json.dumps(said).encode(), 'application/json')
+        chunk = CHUNK.fullmatch(self.path)
+        if not chunk:
+            return self.answer(404, b'not found')
+        name = chunk[1]
+        path = self.server.store.path(name)
+        if self.command == 'PUT':
+            if body is None:
+                return self.answer(413, b'a piece has at most 32 MiB, and says its size')
+            if not hmac.compare_digest(hashlib.sha256(body).hexdigest(), name):
+                return self.answer(400, b'this is not the piece with that hash')
+            if not self.server.store.put(name, body):
+                return self.answer(507, b'the drive is full')
+            return self.answer(201, b'ok')
+        if self.command == 'DELETE':
+            try:
+                os.unlink(path)
+            except FileNotFoundError:
+                pass
+            return self.answer(204)
+        try:
+            if self.command == 'HEAD':
+                return self.answer(200, kind='application/octet-stream', length=os.stat(path).st_size)
+            with open(path, 'rb') as file:
+                piece = file.read()
+        except FileNotFoundError:
+            return self.answer(404, b'not found')
+        return self.answer(200, piece, 'application/octet-stream')
+
+    def one(self):
+        try:
+            self.handle_request()
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True
+        except OSError as error:
+            print(f'{self.command}: {error}', file=sys.stderr, flush=True)
+            self.close_connection = True
+            self.answer(500, b'the drive could not be used')
+
+    do_GET = do_HEAD = do_PUT = do_DELETE = do_OPTIONS = one
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(self, port, store, password):
+        self.store = store
+        self.password = password
+        self.places = threading.BoundedSemaphore(AT_ONCE)
+        # Both kinds of address, because "localhost" can mean either.
+        if socket.has_dualstack_ipv6():
+            self.address_family = socket.AF_INET6
+            super().__init__(('::', port), Handler)
+        else:
+            super().__init__(('0.0.0.0', port), Handler)
+
+    def server_bind(self):
+        if self.address_family == socket.AF_INET6:
+            self.socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)
+        # Not HTTPServer's, which asks the network for this computer's name and can wait long for it.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = 'localhost', self.server_address[1]
+
+    def verify_request(self, request, client_address):
+        """Only this computer and its own network, also where the computer is reachable from outside."""
+        address = ipaddress.ip_address(client_address[0].split('%')[0])
+        address = getattr(address, 'ipv4_mapped', None) or address
+        return address.is_loopback or address.is_private or address.is_link_local
+
+    def process_request(self, request, client_address):
+        self.places.acquire()
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.places.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.places.release()
+
+
+def mounted():
+    settings = os.path.expanduser('~/.config/swarmos-personal-server')
+    with open(os.path.join(settings, 'mounted'), encoding='utf-8') as file:
+        name = file.read().strip()
+    with open(os.path.join(settings, 'servers', name), encoding='utf-8') as file:
+        file.readline()
+        port = file.readline().strip()
+    return os.path.expanduser(f'~/Personal Server/{name}'), port, os.path.join(settings, 'servers', name)
+
+
+def main():
+    folder, port, secret = sys.argv[1:] if len(sys.argv) > 1 else mounted()
+    with open(secret, 'rb') as file:
+        password = file.readline().strip()
+    if not password:
+        sys.exit('There is no password.')
+    os.umask(0o077)
+    with Server(int(port), Store(folder), password) as server:
+        server.serve_forever()
+
+
+if __name__ == '__main__':
+    main()
