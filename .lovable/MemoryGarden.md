@@ -3122,3 +3122,8 @@ After tending: the window is carried by its top and stretched from any corner, s
 Before tending: each stall at the token market kept its own book of the vault, and wrote in it only what it sold itself. A keeper and a visitor who both traded ended with books that never matched, and the visitor's book promised more than the vault held, so the visitor could not sell back. This reflection was written during the work, not before it.
 
 After tending: every stall now reads the vault from the one shared ledger, where each coin in and out was already written, so the books agree by themselves. Boundary, stated plainly: a market opened before coins were kept in the vault has no such trail, and its book stays as its stall wrote it. And a trade is seen elsewhere only once the ledger has carried it there, which took about a minute between two made-up stalls.
+
+## December 28, 2026 — The lantern at the vault door
+Before tending: once in a great while a winner was left unpaid in one of the garden's trials, and the trial said only that the purse was empty, not why. Written before the work.
+
+After tending: the trial now asks the vault what troubled it and writes that down beside the empty purse. Boundary, stated plainly: nothing is mended. The cause is still unknown, and the lantern only shows it the next time it happens.

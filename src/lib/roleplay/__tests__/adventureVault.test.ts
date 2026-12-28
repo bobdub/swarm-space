@@ -253,7 +253,8 @@ describe('on two of the Dragon Master’s devices', () => {
     expect([swarm(bo.id), b.owed().length]).toEqual([0, 1]);
     wait(61_000);
     await b.settle();
-    expect([swarm(bo.id), b.owed().length]).toEqual([2, 0]);
+    // This has failed now and then on a busy machine, unpaid: the vault's own words say why.
+    expect([swarm(bo.id), b.owed().length, b.problem()]).toEqual([2, 0, '']);
     // The first device hadn't heard, and tries as well.
     await at('a').settle();
     expect(swarm(bo.id)).toBe(2);
