@@ -91,6 +91,13 @@ start() {
     echo system_powerdown | monitor
     for ((i = 0; i < 120; i++)); do kill -0 $vm 2> /dev/null || break; sleep 1; done
   fi
+  if [ -z "$done" ] && kill -0 $vm 2> /dev/null; then
+    # Where the machine is, for whoever reads this log: in the firmware, in grub or in Linux, and whether it runs.
+    echo "It never reported its end. The virtual machine says:"
+    for ask in 'info status' 'info registers' 'x /6i $pc' 'info usb' 'info block'; do
+      echo "$ask" | timeout 10 socat - "UNIX-CONNECT:$out/monitor" 2> /dev/null | tr -d '\r' | grep -av '^QEMU\|^(qemu) *$' | head -n 14 || true
+    done
+  fi
   if kill -0 $vm 2> /dev/null; then echo "It did not switch off."; kill $vm; done=; fi
   wait $vm || true
   grep -a '^swarmos-test:' "$out/$name.log" || true
@@ -221,6 +228,8 @@ rm -rf "$out/files"
 cp /usr/share/OVMF/OVMF_VARS_4M.ms.fd "$out/vars.fd"
 cp "$out/later" "$out/tmpfiles.extra"
 echo 'f /etc/swarmos-test-copied' >> "$out/tmpfiles.extra"
+# This start has no password to wait for and nothing to fetch, so it is given less time before it counts as stuck.
+minutes=10
 start copied "${uefi[@]}"
 grep -aq '^swarmos-test: ok   a stick of copied files says so' "$out/copied.log" || { echo "Nothing said why the stick keeps no data."; exit 1; }
 rm -rf "$stick" "$out/later" "$out/vars.fd" "$out/monitor" "$out/tmpfiles.extra"
