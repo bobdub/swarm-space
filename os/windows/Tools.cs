@@ -684,27 +684,31 @@ sealed class EditorWindow : ToolWindow
             }
             var bytes = File.ReadAllBytes(path);
             string words;
+            // Kept apart from the file that is open until this one is taken: a file that is turned away must change nothing.
+            Encoding read;
             try
             {
                 // Strictly: a file that is not what it is read as must not be saved back with its letters replaced.
                 using var reader = new StreamReader(new MemoryStream(bytes), new UTF8Encoding(false, true), true);
                 words = reader.ReadToEnd();
-                encoding = reader.CurrentEncoding is UTF8Encoding
+                read = reader.CurrentEncoding is UTF8Encoding
                     ? new UTF8Encoding(bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
                     : reader.CurrentEncoding;
             }
             catch (DecoderFallbackException)
             {
                 // An older file, in this computer's own encoding. It is saved as it came.
-                encoding = Encoding.Default;
-                words = encoding.GetString(bytes);
+                read = Encoding.Default;
+                words = read.GetString(bytes);
             }
-            // The field would show it up to its first empty letter only, and saving would cut the rest away.
-            if (words.IndexOf('\0') >= 0)
+            // Saving writes what the field holds. The field shows a text up to its first empty letter only, and a file that
+            // does not come out of its encoding as it went in would be saved with letters replaced.
+            if (words.IndexOf('\0') >= 0 || !read.GetPreamble().Concat(read.GetBytes(words)).SequenceEqual(bytes))
             {
                 Program.Tell($"{Path.GetFileName(path)} is not a text that this editor can show whole, so it is not opened.");
                 return;
             }
+            encoding = read;
             shortEnds = words.Contains('\n') && !words.Contains("\r\n");
             text.Text = shortEnds ? words.Replace("\n", "\r\n") : words;
             text.Select(0, 0);
