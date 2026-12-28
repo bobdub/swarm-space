@@ -103,9 +103,8 @@ create() {
   for port in $(seq 7777 7799); do (: > "/dev/tcp/127.0.0.1/$port") 2> /dev/null || break; done
   (umask 077; mkdir -p "$servers" && printf '%s\n%s\n' "$password" "$port" > "$servers/$name") || return 1
   mount "$name" && return
-  # Never used, so there is nothing to keep, and the name stays free.
+  # The name stays free. The folder stays too: it may have been there before.
   rm -f "$servers/$name"
-  rmdir "$(folder "$name")/chunks" "$(folder "$name")" 2> /dev/null
   return 1
 }
 
