@@ -208,22 +208,25 @@ function Answer([string]$what, [int]$seconds) {
   }
 }
 
+function Setup-Window { [Win]::Windows() | Where-Object { $_.Process -eq $script:app.Id -and $_.Class -like 'WindowsForms*' } | Select-Object -First 1 }
+
+# Starts the app. Where the processor can't help a virtual machine, the app asks first whether to start slowly, and the test
+# says yes. Returns whether that happened.
 function Open-It([string]$name, [string[]]$with) {
   $script:app = if ($with) { Start-Process -FilePath $App -ArgumentList $with -PassThru } else { Start-Process -FilePath $App -PassThru }
-  $slow = $false
-  # Where the processor can't help, the app asks first whether to start slowly. "No" is that, the second button.
   $clock = [Diagnostics.Stopwatch]::StartNew()
-  while ($clock.Elapsed.TotalSeconds -lt 20 -and -not (Machines) -and -not (Said 'disk made') -and -not $slow) {
+  while ($clock.Elapsed.TotalSeconds -lt 180 -and -not $script:app.HasExited -and -not (Setup-Window)) {
     $box = [Win]::Windows() | Where-Object { $_.Process -eq $script:app.Id -and $_.Class -eq '#32770' } | Select-Object -First 1
     if ($box -and (Said 'hypervisor platform is')) {
       Picture "$name-slow"
       [void][Win]::Forward($box.Handle)
-      if (Said 'hypervisor platform is off') { [Win]::Press(0x4E) } else { [Win]::Press(0x0D) } # N, or OK
-      $slow = $true
+      # "No" of yes, no and cancel starts slowly where the part of Windows is off. Where it is on and does not work, OK does.
+      if (Said 'hypervisor platform is off') { [Win]::Press(0x4E) } else { [Win]::Press(0x0D) }
+      return $true
     }
     Start-Sleep -Milliseconds 500
   }
-  $slow
+  $false
 }
 
 function Desktop-Up([string]$name, [int]$minutes) {
@@ -246,15 +249,13 @@ try {
   if (-not $Image) { Answer 'the question before fetching' 120 }
   Wait-For 'the disk is made' 1800 { (Said 'disk made') -or $script:app.HasExited }
   if ($script:app.HasExited) { throw 'The app ended while setting up' }
-  if (-not $slow -and -not (Machines)) {
-    # Asked only now, when the image was given by hand.
-  }
-  $minutes = if ($slow -or (Said 'tcg')) { 30 } else { 6 }
-  Write-Host "the processor helps: $(-not (Said 'tcg'))"
+  $minutes = if ($slow) { 30 } else { 6 }
+  Write-Host "the processor helps the virtual machine: $(-not $slow)"
   $window = Desktop-Up 'first' $minutes
 
   # The size of the window is the person's to choose.
-  [Win]::Place($window.Handle, 40, 40, 1100, 760)
+  $all = [Win]::Size()
+  [Win]::Place($window.Handle, 20, 20, [int]($all[0] * 0.7), [int]($all[1] * 0.7))
   Start-Sleep -Seconds 5
   $room = [Win]::Room($window.Handle)
   $inside = [Win]::Inside($window.Handle) | Where-Object { $_.Class -like 'SDL*' } | Select-Object -First 1
@@ -267,8 +268,11 @@ try {
   # Sleep, from SwarmOS's own menu: its button is the first on the bar, and the menu finds what is typed.
   [void][Win]::Forward($window.Handle)
   $room = [Win]::Room($window.Handle)
-  $high = ($room[3] - $room[1]) * 36 / 760 # the bar is 36 of the screen's own lines high, however the window scales them
-  [Win]::Click($room[0] + [int]($high * 0.55), $room[3] - [int]($high / 2))
+  # The screen keeps the size it started with and is drawn to fit the window, so its 36 lines of bar are fewer here.
+  $began = [regex]::Match((Get-Content $notes -Raw), 'xres=(\d+),yres=(\d+)')
+  $wide = ($room[2] - $room[0]) / [double]$began.Groups[1].Value
+  $high = ($room[3] - $room[1]) / [double]$began.Groups[2].Value
+  [Win]::Click($room[0] + [int](23 * $wide), $room[3] - [int](18 * $high))
   Start-Sleep -Seconds $(if ($minutes -gt 6) { 30 } else { 6 })
   Picture 'menu'
   [Win]::Type('sleep')

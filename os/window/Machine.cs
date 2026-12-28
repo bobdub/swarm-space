@@ -68,7 +68,7 @@ sealed class Machine : IDisposable
             "-L", engine.Firmware, "-no-user-config"
         };
         // In software the processor is made up. Its newest instructions crash Chromium's drawing, so it is an older one (os/test/boot.sh).
-        arguments.AddRange(fast ? ["-accel", "whpx"] : ["-accel", "tcg,thread=multi", "-cpu", "Nehalem"]);
+        arguments.AddRange(fast ? ["-accel", "whpx", "-cpu", "host"] : ["-accel", "tcg,thread=multi", "-cpu", "Nehalem"]);
 
         var start = new ProcessStartInfo(engine.Machine, string.Join(" ", arguments.Select(one => one.Contains(' ') ? $"\"{one}\"" : one)))
         {
