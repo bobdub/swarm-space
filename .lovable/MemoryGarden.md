@@ -3084,6 +3084,11 @@ Before tending: the house had two windows on the garden, and the second one was 
 
 After tending: each window has its own sill with the same door, and what stands on one sill can be carried to the other. Boundary, stated plainly: this was tried on two made-up windows of different sizes, not yet on the real pair, and the order they hang in is still forgotten at every start when it was changed by hand.
 
+## December 28, 2026 — One coat for every traveller
+Before tending: the coat of the guest house was cut for one build of traveller, though it is only cloth and thread and fits anybody. Those on the small ARM machines were sent away at the door. This reflection was written during the work, not before it.
+
+After tending: the same coat is tried on by a traveller of either build before it is handed out, and it then fetches the lantern that suits whoever wears it. Boundary, stated plainly: a second coat in Fedora's fashion was sewn and put away again, because Fedora no longer keeps the rail the house hangs its bar on. Whether to forge that rail ourselves is the caretaker's to say. The house on a stick and the house inside Windows are still built for Intel and AMD only.
+
 ## December 28, 2026 — The cart that waited for one horse
 Before tending: six carts left for the market together or not at all. One needed a horse from a stable that is often empty, and so the other five stood loaded in the yard while travellers asked for their goods. Written before the work.
 
@@ -3093,3 +3098,9 @@ After tending: the carts for Windows and Linux still leave together, because the
 Before tending: each house of the garden had its own way to ask for news. One had a window with buttons, one waited to be carried in again by hand, and the newest house on the far hill had no way at all. This reflection was written during the work, not before it.
 
 After tending: at every gate the same two words are spoken. The first asks what is new and touches nothing. The second brings it in, and only what bears the garden's own seal and is newer than what stands there. Whoever names a stranger's parcel is turned away kindly. Boundary, stated plainly: the words were tried for real on the house that keeps its own ground, and brought the true browser in. In the house that travels on a stick only the asking and the finding were tried, and the list for the far hill is not written yet, so there the gate says that nothing is published.
+
+## December 29, 2026 — One key for the house
+Before tending: the house had a lock on its gate and no master inside. Whoever lived there could tend the rooms but never the walls, and the workshop's tools hung behind glass. Written during the work, not before it.
+
+After tending: the one who names the house also names themself and chooses one key. It opens the gate at every start, and the same key opens the workshop when the terminal asks. Boundary, stated plainly: the house still calls its keeper by the old name underneath, what the keeper builds into the walls is gone when the house is rebuilt, and the key for SWARM itself is still a separate one.
+

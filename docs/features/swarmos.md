@@ -16,21 +16,22 @@ the file's name changes with every version.
 - **Ubuntu 24.04** with Ubuntu's own kernel, drivers and firmware, because that is what the `.deb` is tried on
   (`desktop.yml`) and its signed start files work with Secure Boot. `os/packages.txt` lists what is installed.
 - **Swarm Browser**, opened at the start with its window filling the screen. Signing in to SWARM happens there, with the
-  account's key, as on any computer. The system itself asks for no password, unless you choose a start password.
+  account's key, as on any computer. The system itself asks for one password, chosen in the set-up: at every start, and for `sudo`.
 - **A bar** along the bottom: the menu, the browser, settings, open windows, network, sound, battery and time. Settings
-  has Wi-Fi, sound, screens, keyboard, time zone, the background, the place of the bar and the start password.
+  has Wi-Fi, sound, screens, keyboard, time zone, the background, the place of the bar and the password.
 - **A menu** behind the first button on the bar: tools (files, calculator, terminal, text editor), the applications by kind with
   Ubuntu's App Center first, the Software Manager, the Update Manager, settings, the welcome, and *Restart*, *Sleep* and *Turn off*.
 - **Programs to create with**: Blender, Kdenlive, OBS Studio, Krita, GIMP, Inkscape and Audacity, as Ubuntu 24.04 has them.
   The image has to stay one file under 2 GB. If it ever gets too large, bobdub wants OBS Studio to leave first. KolourPaint
   left already, since GIMP does what it did.
 - **A set-up** at the first start, before the browser opens (`setup`), in the order bobdub laid out. *Next* goes on, *Skip*
-  leaves a page as it is, and closing the window leaves the set-up:
+  leaves a page as it is, and closing the window leaves the set-up. The user name and password have no *Skip*:
   1. **Welcome.**
-  2. **This computer**: its name, and the password that is asked for at every start (the start password, which keeps the drive
-     closed). The name is kept by `computer-name` and given to the system at every start (`swarmos-name.service`), because
+  2. **This computer**: its name, the administrator's user name and the password. bobdub wants one key for the system, so it is
+     one password: asked for at every start, where it keeps the drive closed, and by `sudo` (see *The password and the
+     administrator*). The computer's name is kept by `computer-name` and given to the system at every start (`swarmos-name.service`), because
      casper names the computer `swarmos` each time before that. So a new name is used from the next start. *Settings* has it too.
-  3. **Your SWARM account**, if SWARM is in reach: *Use computer name* opens the browser on the sign-up with that name filled in
+  3. **Your SWARM account**, if SWARM is in reach: *Use the name ...* opens the browser on the sign-up with the user name filled in
      (`swarm://home/auth?signup=1&name=...`, read in `src/pages/Auth.tsx`), *Custom account* opens it empty. **The password is
      not handed over**: the person types it in the sign-up. A link that could fill in a password would let whoever sent a link
      choose someone's password, and the page can't tell SwarmOS's link from another. Without internet the page says how to get
@@ -157,9 +158,25 @@ A newer version is written to the stick the same way. The account stays (below),
 - From a disc or in a virtual machine there is no such room. SwarmOS then says that nothing is saved.
 - Only the drive it was started from is used for this, never one that happens to have the same name.
 
+## The password and the administrator
+
+- **One password** (`start-password`): it opens the drive at the start, and it is the administrator's, which `sudo` asks for
+  in the terminal. bobdub asked for both to be one key, so they are only ever changed together, in the set-up or under
+  *Settings, Password*. The SWARM account keeps its own password, typed in the browser: the set-up hands it nothing.
+- **The user name** of the set-up is the one `sudo` asks under (`/etc/sudoers.d/swarmos`), and the one offered to the SWARM
+  sign-up. The system's own name for the user stays `swarm`, which its files and rules go by, so the terminal shows that.
+- The user is in Ubuntu's group `sudo` and is locked until there is a password: `sudo` gives nothing before.
+- The system is a new one with every image, so the password and name are kept with the account (`/var/lib/swarmos/admin-key`,
+  a salted hash only root reads, and `admin-name`) and given to the system at every start (`swarmos-admin.service`).
+- **What `sudo` changes lasts until the next version of SwarmOS**, which replaces the whole system and keeps only the
+  account (`SWARMOS_KEPT`). `sudo apt update` comes first, since the image carries no package lists.
+- A SwarmOS that had a start password before this gets `sudo` once the password is entered again under *Settings, Password*
+  (the same one may be chosen).
+- A start that saves nothing can have the password too, until the computer is switched off.
+
 ## The start password
 
-- The first start offers one, and *Settings* has it later: SwarmOS then asks for it before anything else. Without it,
+- The first start asks for it, and *Settings* changes it: SwarmOS then asks for it before anything else. Without it,
   Enter alone starts SwarmOS with nothing of the account, and saves nothing.
 - The partition is encrypted (LUKS2, AES) from its first moment. Until there is a password, one that everybody knows opens it
   (`/usr/share/swarmos/no-password`). Choosing one swaps only the key, so it takes a few seconds however much is kept. A flash drive may
@@ -216,7 +233,8 @@ sudo swarm-get upgrade    # installs what the last update found
 
 ## On top of another Linux
 
-`SwarmOS.deb` (`os/app/`) is SwarmOS without the system underneath, for Ubuntu, Debian and what is made from them, 64-bit:
+`SwarmOS.deb` (`os/app/`) is SwarmOS without the system underneath, for Ubuntu, Debian and what is made from them.
+It holds scripts only, so the one file is for 64-bit Intel, AMD and ARM alike (`Architecture: all`):
 
 ```
 sudo apt install ./SwarmOS.deb
@@ -236,7 +254,10 @@ sudo apt install ./SwarmOS.deb
     is nothing underneath, so the screen goes dark until a key is pressed.
 - The tools (Files, Calculator, Terminal, Text editor) and the menu's icons are recommended packages, so they come along unless
   somebody installs without those. The menu lists the tools that are there.
-- The first start installs Swarm Browser if it isn't there: the published one, checked against our signed list like in the image.
+- The first start installs Swarm Browser if it isn't there: the published one for the computer's processor (`need-browser`),
+  checked against our signed list like in the image.
+- There is no `SwarmOS.rpm`: Fedora no longer has `tint2`, the program of the bar. Whether Fedora gets SwarmOS
+  another way is bobdub's to decide. A first version of the package is in commit `91245e2`.
 - It uses the account Swarm Browser has on that computer. The browser runs once for each account, so SwarmOS offers to close it first.
 - It changes nothing about the system: its settings are its own files, and it only suggests the packages that would bring half of another desktop along.
   Network, sound, screen, updates and passwords stay that system's business. Removing the package leaves the account.
@@ -333,7 +354,7 @@ create with, the Software Manager and the Update Manager. `SwarmOS.exe` above is
 
 ## Safety
 
-- The user `swarm` has no password and no `sudo`, and nothing but the App Center (below) gives it a way to become root. For repairs, press `e` in the start menu and
+- The user `swarm` becomes root only with `sudo` and the password of the set-up, or through the App Center (below). Until a password is chosen it is locked and `sudo` gives nothing. Whoever chooses the first password becomes the administrator, and `start-password` asks for no other, so the set-up asks for it before the browser opens. For repairs without the password, press `e` in the start menu and
   add `systemd.debug-shell` to the line with `linux`: Ctrl+Alt+F9 is then a root shell.
 - Chromium's sandbox is on. The build adds the browser's AppArmor profile, which the package can't do by itself there.
 - Swarm Browser's **Update** button runs `pkexec apt-get install`. `os/files/usr/lib/swarmos/bin/pkexec` hands

@@ -202,7 +202,7 @@ const OS_APPS: Software[] = [
       <>Open <strong>SwarmOS</strong> from your apps. The first start installs Swarm Browser if you don't have it.</>,
       <>The <strong>Menu</strong> button, then <strong>Close SwarmOS</strong>, brings you back to your own desktop.</>,
     ],
-    note: "For 64-bit Intel and AMD.",
+    note: "For 64-bit Intel, AMD and ARM.",
     checksums: { label: "SHA256SUMS.txt", href: `${OS}/SHA256SUMS.txt` },
   },
 ];
