@@ -62,6 +62,19 @@ jobs:
           $setup = Start-Process -FilePath (Resolve-Path $file) -ArgumentList '/S' -Wait -PassThru
           if ($setup.ExitCode -ne 0) { throw "Installer exit code: $($setup.ExitCode)" }
 
+      # Windows 11 puts questions of its own in front of everything until they are answered, and nobody is there to
+      # answer: whether Swarm Browser may use the network, and whether to finish setting up the computer (WWAHost).
+      # SwarmOS's own question then never gets in front. The same as in desktop.yml.
+      - name: Let Windows ask nothing
+        if: matrix.os == 'windows-11-arm'
+        shell: pwsh
+        run: |
+          Set-NetFirewallProfile -All -NotifyOnListen False
+          $setup = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement'
+          New-Item -Force $setup | Out-Null
+          Set-ItemProperty $setup ScoobeSystemSettingEnabled 0 -Type DWord
+          Get-Process WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force
+
       - name: Open it over Windows
         shell: pwsh
         timeout-minutes: 20
