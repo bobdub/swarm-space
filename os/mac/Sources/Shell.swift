@@ -117,7 +117,8 @@ final class Shell: NSObject, NSApplicationDelegate {
     private func showing() -> [NSRunningApplication] {
         NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy == .regular && !$0.isHidden && !$0.isTerminated && $0.processIdentifier != me }
-            .sorted { ($0.launchDate ?? .distantFuture, $0.processIdentifier) < ($1.launchDate ?? .distantFuture, $1.processIdentifier) }
+            // The Finder was started with the Mac and has no time of its own: it comes first.
+            .sorted { ($0.launchDate ?? .distantPast, $0.processIdentifier) < ($1.launchDate ?? .distantPast, $1.processIdentifier) }
     }
 
     /// Lays the picture on every screen and the bar along the bottom of the main one. Where the Dock is showing, the bar
@@ -204,9 +205,8 @@ final class Shell: NSObject, NSApplicationDelegate {
         let back = before.filter { !$0.isTerminated }
         before = []
         back.forEach { $0.unhide() }
-        if let last = back.last, let place = last.bundleURL {
-            NSWorkspace.shared.openApplication(at: place, configuration: NSWorkspace.OpenConfiguration(), completionHandler: nil)
-        }
+        // Only brought forward, never opened anew: that would give a program without a window a new one.
+        back.last?.activate(options: [])
         NSApp.hide(nil)
     }
 

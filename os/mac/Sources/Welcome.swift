@@ -27,6 +27,8 @@ final class Welcome: NSObject, NSWindowDelegate {
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 420), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init()
         window.isReleasedWhenClosed = false
+        // Over the browser, which opens at the same moment.
+        window.level = .floating
         window.delegate = self
         guard let content = window.contentView else { return }
         title.font = NSFont.systemFont(ofSize: 20, weight: .semibold)

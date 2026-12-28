@@ -51,6 +51,7 @@ on_screen() { look | grep -q "^$1|"; }
 bar_there() { look | awk -F'|' '$1 == "SwarmOS" && $2 == 21 { found = 1 } END { exit !found }'; }
 picture_there() { look | awk -F'|' '$1 == "SwarmOS" && $2 < 0 { found = 1 } END { exit !found }'; }
 menu_there() { look | awk -F'|' '$1 == "SwarmOS" && $2 > 50 { found = 1 } END { exit !found }'; }
+finder_windows() { look | awk -F'|' '$1 == "Finder" && $2 == 0' | wc -l | tr -d ' '; }
 tell() { "$bin" --tell "$1"; }
 says() { # what SwarmOS says of itself under this name, as JSON
   rm -f "$state"
@@ -77,6 +78,9 @@ defaults delete network.swarm-space.swarmos > /dev/null 2>&1 || true
 pkill -x TextEdit || true
 open -a Calculator
 within 60 on_screen Calculator || fail "Calculator did not open in macOS"
+
+picture 0-before
+finder=$(finder_windows)
 
 echo "== SwarmOS opens over it"
 SWARMOS_TEST_STATE=$state "$bin" > "$work/log" 2>&1 &
@@ -150,6 +154,7 @@ within 30 on_screen Calculator || fail "What was open in macOS did not come back
 not bar_there || fail "The bar is still on the screen"
 if [ -d "/Applications/Swarm Browser.app" ]; then within 30 not runs "Swarm Browser" || fail "Close left Swarm Browser open"; fi
 picture 5-closed
+[ "$(finder_windows)" = "$finder" ] || fail "The Finder had $finder windows before SwarmOS and has $(finder_windows) after it"
 
 echo "== Ended from outside, it gives macOS back too"
 SWARMOS_TEST_STATE=$state "$bin" >> "$work/log" 2>&1 &
