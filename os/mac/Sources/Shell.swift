@@ -296,7 +296,11 @@ final class Shell: NSObject, NSApplicationDelegate {
     ]
 
     private func fill(_ list: NSMenu) {
-        if let place = browser { list.addItem(Line("Swarm Browser") { [weak self] in self?.open(place) }) }
+        // The same lines in the same order as the menu of the image (os/files/usr/lib/swarmos/start-menu-list), as bobdub asked.
+        if let place = browser {
+            list.addItem(Line("Swarm Browser") { [weak self] in self?.open(place) })
+            list.addItem(.separator())
+        }
         let tools = Line("Tools")
         tools.submenu = NSMenu(title: "Tools")
         tools.submenu?.addItem(Line("Files") { NSWorkspace.shared.open(FileManager.default.homeDirectoryForCurrentUser) })
@@ -311,7 +315,7 @@ final class Shell: NSObject, NSApplicationDelegate {
         list.addItem(installed)
         list.addItem(.separator())
         // The settings are those of the Mac: SwarmOS has none of its own here.
-        list.addItem(Line("System Settings") { [weak self] in self?.open(id: "com.apple.systempreferences") })
+        list.addItem(Line("Settings") { [weak self] in self?.open(id: "com.apple.systempreferences") })
         list.addItem(Line("Welcome to SWARM") { [weak self] in self?.welcome.open() })
         list.addItem(.separator())
         // As bobdub asked: these are about the app, never about the computer.

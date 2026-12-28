@@ -277,7 +277,7 @@ Browser: **System Settings**, **Privacy & Security**, **Open Anyway**. `swarmos-
   up when the pointer rests at the bottom edge. Only macOS could change that, through a setting of the person's, which SwarmOS never touches.
 - **The Menu button** is the first thing on the bar, with Swarm Browser, *Tools* (Files is the Finder, Calculator, Terminal, and TextEdit as
   the text editor: on a Mac its own tools can show, so SwarmOS brings none), *Applications* (what lies in the Applications folders, `Menu.swift`),
-  *System Settings* (those of the Mac), *Welcome to SWARM*, and *Restart SwarmOS*, *Sleep* and *Close SwarmOS* (`Shell.swift`). These three
+  *Settings* (those of the Mac), *Welcome to SWARM*, and *Restart SwarmOS*, *Sleep* and *Close SwarmOS* (`Shell.swift`). These three
   are about the app, as everywhere, and never reach the Mac:
   - **Close** closes what SwarmOS opened itself as the person would, then SwarmOS, and macOS is back as it was. If something stays open,
     because it asks about something unsaved, SwarmOS asks first. A program that was open before SwarmOS is never closed, only shown again.
