@@ -144,8 +144,12 @@ from decides how it fishes, shown as you draw (`src/lib/brain/sea/rodCraft.ts`):
 
 A mix averages its materials by share, and a rod needs 12 units for its full strength. A higher fish rating
 brings bites sooner and widens the gold zone. A higher shark rating draws sharks from farther away (20 to
-55 m), widens the zone, slows the marker, wins back more line with each strike and forgives more misses
+46 m, twice as far on a shark rod), widens the zone, slows the marker, wins back more line with each strike and forgives more misses
 (1 to 4). The rod keeps its materials (`Tool.rod`), and every device works the ratings out from them.
+
+A rod with a higher shark rating than fish rating is a **shark rod** (gold, gems or stone alone make one).
+Its big hook puts fish off: they take 20 times as long to bite, so few do. Its bait draws sharks from twice as
+far, up to 110 m, and it always shows the way to the nearest shark.
 
 With a Lab rod in hand sharks are never a matter of luck: see [fishing for sharks](boats.md).
 

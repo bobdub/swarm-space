@@ -55,6 +55,29 @@ describe('what a rod is worth', () => {
   });
 });
 
+describe('a shark rod', () => {
+  it('is one better for sharks than for fish, whatever its size', () => {
+    for (const mix of [{ gold: 12 }, { gem: 12 }, { stone: 3 }, { gold: 6, wood: 6 }]) expect(rodHandling(mix).forSharks).toBe(true);
+    for (const mix of [{ wood: 12 }, { fiber: 12 }, { gold: 4, fiber: 8 }]) expect(rodHandling(mix).forSharks).toBe(false);
+  });
+
+  it('is left alone by fish for minutes, where another rod has one in seconds', () => {
+    const alone = (rod: typeof GOLD) => waitForBite(rod, () => 500, 900)!;
+    expect(alone(WOOD)).toBeLessThan(15);
+    expect(alone(GOLD)).toBeGreaterThan(100);
+    expect(getFishing().on).toBe('fish');
+  });
+
+  it('draws sharks from twice as far, and still lands one hooked out there', () => {
+    expect(GOLD.sharkRange).toBeCloseTo(110);
+    expect(WOOD.sharkRange).toBeCloseTo(34);
+    const t = waitForBite(GOLD, () => 105)!;
+    expect(getFishing().on).toBe('shark');
+    reel(t);
+    expect(getFishing().fight!.need).toBeLessThanOrEqual(8);
+  });
+});
+
 describe('sharks on a Lab rod', () => {
   it('come because they are near, not by luck, and sooner the nearer they are', () => {
     // The roll that would make every bite a shark, or none, changes nothing.
@@ -86,7 +109,7 @@ describe('sharks on a Lab rod', () => {
     const got = getFishing().interest;
     expect(got).toBeGreaterThan(0.2);
     // Its loop would carry it away by now, but it is on its way to the float.
-    metres = 100;
+    metres = 150;
     updateFishing(5, 0, seek);
     expect(getFishing().interest).toBeGreaterThan(got);
     expect(sharkComing()).toBeLessThan(10);
@@ -95,7 +118,7 @@ describe('sharks on a Lab rod', () => {
     expect(getFishing().interest).toBeLessThan(before);
     setSharkCheck(() => false);
     updateFishing(7, 0, seek);
-    expect(getFishing()).toMatchObject({ interest: 0, near: { metres: 100 } });
+    expect(getFishing()).toMatchObject({ interest: 0, near: { metres: 150 } });
     setSharkCheck(null);
     expect(waitForBite(GOLD, () => 5, 60, 5)).toBeNull();
   });

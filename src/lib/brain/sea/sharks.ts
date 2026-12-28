@@ -154,9 +154,9 @@ export function hookableShark(n: Vec3, depth: number, t: number, nowMs: number):
 }
 
 /** The shark nearest `n` that is not keeping away, and how far off it swims (m). */
-export function sharkNearest(n: Vec3, t: number, nowMs: number, withinM = SHARK_HOOK_RANGE_M): { id: string; metres: number } | null {
+export function sharkNearest(n: Vec3, t: number, nowMs: number, withinM = SHARK_HOOK_RANGE_M): { id: string; metres: number; n: Vec3 } | null {
   const hit = threateningShark(n, t, nowMs, withinM);
-  return hit && { id: hit.c.id, metres: hit.d };
+  return hit && { id: hit.c.id, metres: hit.d, n: seaPoseAt(hit.c, t).n };
 }
 
 /** True when shark `id` could still take a bait cast over `depth` m at `n`. */

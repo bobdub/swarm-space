@@ -17,7 +17,7 @@ import { WORLD_GRID_ORIGIN_ANCHOR } from '@/lib/world/buildGrid';
 import { siteToNormal } from '@/lib/world/structureFrame';
 import { _resetCrewForTest, takeRole } from '../crew';
 import { JETTY_TOP, getVillageDockSite, starboardOf, travel } from '../dockSite';
-import { FIGHT_SWEEP_S, _resetFishingForTest, getFishing, markerInZone, setFishingRandom, setFishingReward, setSharkCheck } from '../fishing';
+import { FIGHT_SWEEP_S, _resetFishingForTest, cast, getFishing, markerInZone, setFishingRandom, setFishingReward, setSharkCheck } from '../fishing';
 import * as evolved from '@/lib/world/evolvedHarvest';
 import {
   CAST_REACH_M, _resetHandRodForTest, castSpotFor, findCastSpot, handFloat, handRodPress, putHandRodAway, tickHandRod, waterAt,
@@ -32,7 +32,14 @@ import { _resetNatureEventsForTest } from '@/lib/world/natureEventsStore';
 import { getSeaLife, seaPoseAt, arcMetres } from '../seaLife';
 import { recordSharkCaught } from '../sharks';
 import { _resetSharkLureForTest, sharkDrawPose, stepSharkLure } from '../sharkLure';
-import { handRodSharkStillThere, heldRod, isFishingRod, sharkAhead } from '../handRod';
+import { handRodSharkStillThere, heldRod, isFishingRod, sharkAhead, sharkNearFloat } from '../handRod';
+
+/** The shark a line cast with Lab rod `id` finds from a float at `n`, over deep water. */
+function sharkNearFloatOn(id: string, n: Vec3) {
+  setHeldTool({ prefabId: id, source: {} as never });
+  cast(T0, 30, false, null, false, heldRod());
+  return sharkNearFloat(n, 30, T0);
+}
 
 const T0 = 28_000_000;
 const time = (t: number) => { setEarthPoseTime(t); endEarthFrame(); };
@@ -328,6 +335,20 @@ describe('a rod drawn in the Lab', () => {
     }
     expect(getFishing()).toMatchObject({ phase: 'bite', on: 'shark', sharkId: 'evolved:s:1' });
     expect([...told]).toEqual(['Waiting for a bite']);
+  });
+
+  it('goes for the next shark once one is landed: it says how far and which way, and fish wait', () => {
+    // From a boat by day, over deep water, with the only shark about just landed.
+    const n = seaPoseAt(shark, T0).n;
+    recordSharkCaught(shark.id, Date.now());
+    const next = sharkNearFloatOn(tool.id, n);
+    expect(next!.id).not.toBe(shark.id);
+    expect(next!.toward).toMatch(/^(N|NE|E|SE|S|SW|W|NW)$/);
+    const there = getSeaLife().find((c) => c.id === next!.id)!;
+    expect(next!.metres).toBeCloseTo(arcMetres(n, seaPoseAt(there, T0).n), 3);
+    expect(fishingLine({ ...getFishing(), near: { ...next!, metres: 400 } })).toBe(`Shark 400 m ${next!.toward} · get within 110 m`);
+    // Sailed over there, it is in reach.
+    expect(sharkNearFloatOn(tool.id, seaPoseAt(there, T0).n)).toMatchObject({ id: next!.id, metres: 0 });
   });
 
   it('finds no shark where none swims, nor one already caught', () => {

@@ -16,7 +16,7 @@
  */
 import { EARTH_EPOCH_MS, GAME_DAY_SECONDS } from '@/lib/brain/earth';
 import { getBuilderRenderMode, type BuilderRenderMode } from '@/lib/brain/builderRenderModeStore';
-import { VILLAGE_SHARK_ROD, rodHandling, rodRatings } from '@/lib/brain/sea/rodCraft';
+import { VILLAGE_SHARK_ROD, rodRatings, sharkReach } from '@/lib/brain/sea/rodCraft';
 import { arcMetres, seaLifeNear, seaPoseAt } from '@/lib/brain/sea/seaLife';
 import { recordSharkCaught, sharkBlockId, sharkGone } from '@/lib/brain/sea/sharks';
 import { hasNatureEvent } from '@/lib/world/natureEventsStore';
@@ -48,7 +48,8 @@ function sharkAtBait(seat: number, t: number): string | null {
   const { tx, tz } = baitSpot(seat);
   const bait = villageNormal(tx, tz);
   let best: string | null = null;
-  let bestD = rodHandling(VILLAGE_SHARK_ROD).sharkRange;
+  // The plain reach, not a player's: every release has to work out the same catch.
+  let bestD = sharkReach(rodRatings(VILLAGE_SHARK_ROD).shark);
   for (const c of seaLifeNear(bait, bestD, 'shark')) {
     const d = arcMetres(bait, seaPoseAt(c, t).n);
     if (d <= bestD) { bestD = d; best = c.id; }

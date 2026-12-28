@@ -93,6 +93,9 @@ Status: **live** in the Brain world. The full design and build history is in
     the edge of the range, and only a boat under way outruns it. Fish keep
     clear meanwhile. The farther off it came from, the more line it runs out
     with (3 to 8 good strikes), and a stronger rod wins more each time.
+    A shark rod draws sharks from twice as far and is left alone by most fish.
+    A landed shark stays gone for ten minutes, so the readout then points to
+    the next one, however far: "Shark 410 m NE · get within 110 m". Sail there.
     You see the shark leave its path for your float; others still see it on
     its path until you land it.
 - **Sea life.** Schools of fish swim just under the surface all over the
