@@ -237,7 +237,7 @@ exec bash <<'LOOK'
   piece=$(printf swarm | sha256sum | cut -d' ' -f1)
   ask_server() { curl -fsS --max-time 10 -H 'Authorization: Bearer test-pass-1' "$@"; }
   # What Files lists, from where it gets it.
-  in_files() { gio mount -l | grep -q '^Mount.*: Test one -> file:///.*/Personal%20Server/Test%20one$'; }
+  in_files() { gio mount -l | grep -q '^Mount.*: Test one -> file:///run/media/.*/Test%20one$'; }
   how_to() { pgrep -f '^yad --title=Personal Server.*To use it in SWARM.*To unmount it' && shown 'Personal Server'; }
   holds() { [ "$(ask_server "http://localhost:7777/chunks/$piece")" = swarm ]; }
   check 'the menu has the Personal Server' listed 'Personal Server,/usr/lib/swarmos/personal-server,'
@@ -253,7 +253,7 @@ exec bash <<'LOOK'
     check 'and nothing without the password' sh -c '[ "$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:7777/chunks/$0")" = 401 ]' "$piece"
     check 'its address can be copied' sh -c '"$0" copy address && [ "$(xclip -o -selection clipboard)" = http://localhost:7777 ]' "$server"
     check 'its drive is in Files' in_files
-    check 'and holds the piece' sh -c '[ "$(cat "$HOME/Personal Server/Test one/chunks/"*/"$0")" = swarm ]' "$piece"
+    check 'and holds the piece' sh -c '[ "$(cat "/run/media/$(id -un)/Test one/chunks/"*/"$0")" = swarm ]' "$piece"
     pkill -f '^yad --title=Personal Server'
     "$server" &
     check 'opened again it shows how to use it' within 30 how_to
@@ -266,10 +266,12 @@ exec bash <<'LOOK'
     picture personal-server-drive
     pkill -f '^yad --title=Personal Server'
     # What the eject button in Files does.
-    check 'it can be unmounted' within 10 gio mount -u "$HOME/Personal Server/Test one"
-    gone() { ! ask_server http://localhost:7777/health && ! in_files && [ ! -e "$HOME/Personal Server/Test one" ] && [ ! -e "$HOME/.config/swarmos-personal-server/mounted" ]; }
+    check 'it can be unmounted' within 10 gio mount -u "/run/media/$(id -un)/Test one"
+    gone() { ! ask_server http://localhost:7777/health && ! in_files && [ ! -e "/run/media/$(id -un)/Test one" ] && [ ! -e "$HOME/.config/swarmos-personal-server/mounted" ]; }
     check 'then nothing answers, and the drive is gone from Files' within 10 gone
     check 'and mounted again' "$server" mount 'Test one'
+    # The installer copies the account as root, which may not look into a person's drive.
+    check 'the drive is not in the home folder' sh -c '! grep -q "^personal-server $HOME/" /proc/mounts'
   fi
   check 'the Personal Server runs, and holds the piece' within 60 holds
   check 'and has its drive in Files' in_files

@@ -10,7 +10,7 @@
 #   personal-server copy address|network|password
 #   personal-server view | swarm     its drive in Files, and the page of SWARM to add it on
 #
-# A server is what its drive "~/Personal Server/<name>" holds, which lies in ".<name>" beside it, and a file with its password
+# A server is what its drive holds, which lies in ~/.local/share/swarmos-personal-server/<name>, and a file with its password
 # and port in $servers. Unmounting deletes neither, and nothing here ever does.
 set -uo pipefail
 title="Personal Server"
@@ -21,7 +21,8 @@ unit=swarmos-personal-server.service
 . /usr/lib/swarmos/dialogs.sh
 
 now() { cat "$settings/mounted" 2> /dev/null; }
-folder() { printf '%s/Personal Server/%s' "$HOME" "$1"; }
+# Its drive, where a stick would be too (personal-server-run).
+folder() { printf '/run/media/%s/%s' "$(id -un)" "$1"; }
 password() { sed -n 1p "$servers/$1"; }
 port() { sed -n 2p "$servers/$1"; }
 address() { echo "http://localhost:$(port "$1")"; }
@@ -59,11 +60,7 @@ mount() {
   systemctl --user enable --now "$unit" 2> /dev/null
   answers "$name" && return
   eject
-  if [ -n "$(ls -A "$(folder "$name")" 2> /dev/null)" ]; then
-    echo "There is something else in the folder $name in Personal Server, where the drive belongs. Move it elsewhere first." >&2
-  else
-    echo "The server did not start. Perhaps another program uses its port, $(port "$name"), or there is no room left." >&2
-  fi
+  echo "The server did not start. Perhaps another program uses its port, $(port "$name"), or there is no room left." >&2
   return 1
 }
 
@@ -87,7 +84,7 @@ create() {
   for port in $(seq 7777 7799); do (: > "/dev/tcp/127.0.0.1/$port") 2> /dev/null || break; done
   (umask 077; mkdir -p "$servers" && printf '%s\n%s\n' "$password" "$port" > "$servers/$name") || return 1
   mount "$name" && return
-  # The name stays free. What was in the folder stays too: it may have been there before.
+  # The name stays free. What it would hold stays too: it may have been there before.
   rm -f "$servers/$name"
   return 1
 }

@@ -15,6 +15,7 @@ import hmac
 import ipaddress
 import json
 import os
+import pwd
 import re
 import shutil
 import signal
@@ -36,31 +37,40 @@ AT_ONCE = 32
 WRONG_PASSWORD_SECONDS = 1
 MOUNT_SECONDS = 30
 SETTINGS = os.path.expanduser('~/.config/swarmos-personal-server')
+KEPT = os.path.expanduser('~/.local/share/swarmos-personal-server')
 CHUNK = re.compile(r'/chunks/([0-9a-f]{64})')
 
 
 class Drive:
-    """The server's drive: "~/Personal Server/<name>", mounted by bindfs without more rights than the person has. Files lists it
-    like a stick, with a button to eject it. What it holds lies beside it in ".<name>", on the drive the account is on."""
+    """The server's drive: "/run/media/<person>/<name>", where a stick would be too, mounted by bindfs without more rights than
+    the person has. Files lists it with a button to eject it. What it holds lies in the account, in KEPT. The drive is not in
+    the home folder, because nobody else may look into it, not even root: the installer could then not copy the account."""
 
     def __init__(self, name):
-        parent = os.path.expanduser('~/Personal Server')
-        self.folder = os.path.join(parent, name)
-        self.kept = os.path.join(parent, f'.{name}')
+        self.folder = os.path.join('/run/media', pwd.getpwuid(os.getuid()).pw_name, name)
+        self.kept = os.path.join(KEPT, name)
+        # The first Personal Servers were this folder, with a bookmark in Files.
+        self.first = os.path.expanduser(f'~/Personal Server/{name}')
         self.bindfs = None
         self.stopping = False
 
     def mount(self):
         # Left behind if this program or bindfs was killed.
         subprocess.run(['fusermount', '-u', '-q', '-z', self.folder], stderr=subprocess.DEVNULL, check=False)
-        if os.path.isdir(self.folder) and not os.path.exists(self.kept):
-            # The first Personal Servers were a plain folder with a bookmark. An empty folder is one of ours, or nobody's.
-            os.rename(self.folder, self.kept)
+        os.makedirs(KEPT, mode=0o700, exist_ok=True)
+        if os.path.isdir(self.first) and not os.path.exists(self.kept):
+            os.rename(self.first, self.kept)
             self.forget_bookmark()
+            try:
+                # Only if nothing else is in it.
+                os.rmdir(os.path.dirname(self.first))
+            except OSError:
+                pass
         os.makedirs(self.kept, mode=0o700, exist_ok=True)
-        os.makedirs(self.folder, mode=0o700, exist_ok=True)
-        if os.listdir(self.folder):
-            sys.exit(f'{self.folder} holds something else.')
+        try:
+            os.makedirs(self.folder, mode=0o700, exist_ok=True)
+        except OSError:
+            sys.exit(f'There is no place for the drive: {self.folder}')
         self.bindfs = subprocess.Popen(['bindfs', '-f', '--no-allow-other', '-o', 'fsname=personal-server', self.kept, self.folder])
         until = time.monotonic() + MOUNT_SECONDS
         while not os.path.ismount(self.folder):
@@ -76,7 +86,7 @@ class Drive:
             if os.path.exists(file):
                 with open(file, encoding='utf-8') as old:
                     lines = old.readlines()
-                address = 'file://' + quote(self.folder)
+                address = 'file://' + quote(self.first)
                 with open(file, 'w', encoding='utf-8') as new:
                     new.writelines(line for line in lines if line.split(maxsplit=1)[:1] != [address])
 
