@@ -52,7 +52,8 @@ jobs:
         with:
           msystem: UCRT64
           update: true
-          install: mingw-w64-ucrt-x86_64-qemu mingw-w64-ucrt-x86_64-ntldd
+          # QEMU's package does not ask for ncurses, and does not start without it.
+          install: mingw-w64-ucrt-x86_64-qemu mingw-w64-ucrt-x86_64-ncurses mingw-w64-ucrt-x86_64-ntldd
 
       - name: Pack QEMU
         shell: msys2 {0}
