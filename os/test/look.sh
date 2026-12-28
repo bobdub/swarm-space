@@ -78,7 +78,8 @@ exec bash <<'LOOK'
   check 'added programs can have a box of their own' aa-exec -p flatpak -- bwrap --unshare-user --unshare-pid --ro-bind / / --proc /proc --dev /dev true
   check 'and nothing else may make such a box' sh -c '! bwrap --unshare-user --unshare-pid --ro-bind / / --proc /proc --dev /dev true'
   check 'the Software Manager has programs to suggest' sh -c 'flatpak --version && grep -q "^org\.[a-z]" /usr/share/swarmos/software'
-  check 'the Update Manager can read the list we signed' sh -c 'curl -fsSL --retry 3 -o /tmp/list.json https://github.com/bobdub/swarm-space/releases/download/swarm-browser/swarm-browser-desktop.json && /usr/lib/swarmos/verify-browser --list /tmp/list.json /usr/share/swarmos/signing-key.pem | grep -q "^[0-9]"'
+  # While the test for fetching a newer SwarmOS runs, the key is the test's own, and not the one the browser's list is signed with.
+  [ -e /etc/swarmos-test-update ] || check 'the Update Manager can read the list we signed' sh -c 'curl -fsSL --retry 3 -o /tmp/list.json https://github.com/bobdub/swarm-space/releases/download/swarm-browser/swarm-browser-desktop.json && /usr/lib/swarmos/verify-browser --list /tmp/list.json /usr/share/swarmos/signing-key.pem | grep -q "^[0-9]"'
   check 'and trusts no list that we did not sign' sh -c 'printf "%s" "{\"list\":\"{\\\"app\\\":\\\"desktop\\\",\\\"version\\\":\\\"9.9.9\\\",\\\"files\\\":{}}\",\"signature\":\"AAAA\"}" > /tmp/unsigned.json && jq -e .list /tmp/unsigned.json && ! /usr/lib/swarmos/verify-browser --list /tmp/unsigned.json /usr/share/swarmos/signing-key.pem'
   check 'and trusts no SwarmOS that we did not sign' sh -c 'printf "%s" "{\"list\":\"{\\\"app\\\":\\\"swarmos\\\",\\\"version\\\":\\\"9999.01.01.0000\\\"}\",\"signature\":\"AAAA\"}" > /tmp/unsigned-system.json && jq -e .list /tmp/unsigned-system.json && ! /usr/lib/swarmos/verify-system /tmp/unsigned-system.json /usr/share/swarmos/signing-key.pem'
   [ -e /var/lib/swarmos/system ] && say 'the newer SwarmOS still lies there'
@@ -94,7 +95,7 @@ exec bash <<'LOOK'
     check 'no SwarmOS is fetched that is not newer' sh -c 'pkexec /usr/lib/swarmos/install-system; [ $? != 0 ] && [ ! -e /var/lib/swarmos/system/ready ]'
   fi
   say "image $(cat /cdrom/.disk/casper-uuid-generic)"
-  say "the part the computer starts has the id $(lsblk -nro NAME,PARTUUID "$(lsblk -npo PKNAME "$(cat /run/swarmos-part)")" | sed -n 's/^.*[^0-9]2 //p')"
+  say "the part the computer starts has the id $(lsblk -nro NAME,PARTUUID "$(lsblk -dnpo PKNAME "$(cat /run/swarmos-part)")" | sed -n 's/^.*[^0-9]2 //p')"
   if [ ! -e "$HOME/kept" ]; then
     # Each of the programs to create with has to come up. Once is enough: they are the same files at every start.
     # opens <program> <words in the name of its window>: a window that only says it is loading does not count.
