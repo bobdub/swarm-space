@@ -2902,3 +2902,8 @@ After tending: when the garden itself is short of breath, it carries one can at 
 Before tending: the sharks kept to deep water day and night, as if nobody had told them the sun was down, and the village slept with its back to the sea. This reflection was written during the work, not before it. No field measurement was taken.
 
 After tending: at dusk the fins turn for the shore, and at dawn they turn back. Two neighbours sit up on the sand with strong rods of wood and stone, and on a good night something heavy lies beside them. Boundary, stated plainly: nobody sees the line or the struggle, only the waiting and the catch, and the rods are the village's own gift, not something a neighbour had to earn.
+
+## December 28, 2026 — The door out of the meeting room
+Before tending: whoever stepped out of the meeting room for a moment was led straight into the Brain, and the conversation ended behind them while a lamp there still said that their camera was on. This reflection was written during the work, not before it.
+
+After tending: the door now opens on Explore, and the friends come along in a small panel with their names, their words and the way back. A camera or microphone that wakes up after its owner has left goes straight back to sleep. And a private note can be handed to somebody at the meeting table, or brought in from outside, without the table reading it. Boundary, stated plainly: it was walked through with two browsers on one machine, and going into the Brain on purpose still ends the meeting, because nobody can be in two rooms at once.
