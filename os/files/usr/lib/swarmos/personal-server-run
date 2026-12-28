@@ -7,7 +7,8 @@ What it answers is SWARM's "HTTPS blob" contract (docs/runbooks/personal-server-
 
     personal-server-run <folder> <port> <file with the password on its first line>
 
-Without arguments it serves what personal-server mounted, which is how systemd starts it.
+Without arguments it serves what personal-server mounted, which is how systemd starts it. It then makes the drive too, and
+serves it for as long as it is there: what is unmounted in Files is off, and stays off at the next start.
 """
 import hashlib
 import hmac
@@ -16,13 +17,16 @@ import json
 import os
 import re
 import shutil
+import signal
 import socket
 import socketserver
+import subprocess
 import sys
 import tempfile
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import quote
 
 # SWARM sends at most 20 MiB at once (MAX_CHUNK_BYTES).
 LARGEST = 32 * 1024 * 1024
@@ -30,13 +34,76 @@ LARGEST = 32 * 1024 * 1024
 SPARE = 512 * 1024 * 1024
 AT_ONCE = 32
 WRONG_PASSWORD_SECONDS = 1
+MOUNT_SECONDS = 30
+SETTINGS = os.path.expanduser('~/.config/swarmos-personal-server')
 CHUNK = re.compile(r'/chunks/([0-9a-f]{64})')
+
+
+class Drive:
+    """The server's drive: "~/Personal Server/<name>", mounted by bindfs without more rights than the person has. Files lists it
+    like a stick, with a button to eject it. What it holds lies beside it in ".<name>", on the drive the account is on."""
+
+    def __init__(self, name):
+        parent = os.path.expanduser('~/Personal Server')
+        self.folder = os.path.join(parent, name)
+        self.kept = os.path.join(parent, f'.{name}')
+        self.bindfs = None
+        self.stopping = False
+
+    def mount(self):
+        # Left behind if this program or bindfs was killed.
+        subprocess.run(['fusermount', '-u', '-q', '-z', self.folder], stderr=subprocess.DEVNULL, check=False)
+        if os.path.isdir(self.folder) and not os.path.exists(self.kept):
+            # The first Personal Servers were a plain folder with a bookmark. An empty folder is one of ours, or nobody's.
+            os.rename(self.folder, self.kept)
+            self.forget_bookmark()
+        os.makedirs(self.kept, mode=0o700, exist_ok=True)
+        os.makedirs(self.folder, mode=0o700, exist_ok=True)
+        if os.listdir(self.folder):
+            sys.exit(f'{self.folder} holds something else.')
+        self.bindfs = subprocess.Popen(['bindfs', '-f', '--no-allow-other', '-o', 'fsname=personal-server', self.kept, self.folder])
+        until = time.monotonic() + MOUNT_SECONDS
+        while not os.path.ismount(self.folder):
+            if self.stopping or self.bindfs.poll() is not None or time.monotonic() > until:
+                self.stop()
+                self.bindfs.wait()
+                sys.exit('The drive could not be mounted.')
+            time.sleep(0.05)
+
+    def forget_bookmark(self):
+        for file in ('~/.config/gtk-3.0/bookmarks', '~/.gtk-bookmarks'):
+            file = os.path.expanduser(file)
+            if os.path.exists(file):
+                with open(file, encoding='utf-8') as old:
+                    lines = old.readlines()
+                address = 'file://' + quote(self.folder)
+                with open(file, 'w', encoding='utf-8') as new:
+                    new.writelines(line for line in lines if line.split(maxsplit=1)[:1] != [address])
+
+    def stop(self, *_):
+        """The computer is switched off, or personal-server ejects it."""
+        self.stopping = True
+        if self.bindfs and self.bindfs.poll() is None:
+            self.bindfs.terminate()
+
+    def after(self):
+        """bindfs has ended. Gives back what this program ends with: systemd starts it again after a failure."""
+        if self.bindfs.wait() != 0 and not self.stopping:
+            return 1
+        try:
+            os.rmdir(self.folder)
+        except OSError:
+            pass
+        if not self.stopping:
+            os.unlink(os.path.join(SETTINGS, 'mounted'))
+        return 0
 
 
 class Store:
     """The pieces, each in a file named after its hash, in folders by its first two letters."""
 
-    def __init__(self, folder):
+    def __init__(self, folder, drive=False):
+        self.mounted_at = folder if drive else None
         self.folder = os.path.join(folder, 'chunks')
         self.writing = threading.Lock()
         os.makedirs(self.folder, exist_ok=True)
@@ -45,6 +112,9 @@ class Store:
             for name in names:
                 if name.startswith('.new-'):
                     os.unlink(os.path.join(where, name))
+
+    def there(self):
+        return not self.mounted_at or os.path.ismount(self.mounted_at)
 
     def path(self, name):
         return os.path.join(self.folder, name[:2], name)
@@ -55,7 +125,11 @@ class Store:
         with self.writing:
             if len(body) > self.room():
                 return False
-            os.makedirs(os.path.dirname(path), exist_ok=True)
+            # Only this one folder, and never those above it: without the drive a piece has no place to go.
+            try:
+                os.mkdir(os.path.dirname(path))
+            except FileExistsError:
+                pass
             fresh, beside = tempfile.mkstemp(prefix='.new-', dir=os.path.dirname(path))
             try:
                 with os.fdopen(fresh, 'wb') as file:
@@ -145,6 +219,8 @@ class Handler(BaseHTTPRequestHandler):
             # Makes guessing slow. A browser that asks first without the password is not held up for long.
             time.sleep(WRONG_PASSWORD_SECONDS)
             return self.answer(401, b'wrong password')
+        if not self.server.store.there():
+            return self.answer(503, b'the drive is not mounted')
         if self.path == '/health' and self.command in ('GET', 'HEAD'):
             used = self.server.store.used()
             said = {'ok': True, 'used': used, 'cap': used + self.server.store.room(), 'version': '1'}
@@ -174,6 +250,9 @@ class Handler(BaseHTTPRequestHandler):
             with open(path, 'rb') as file:
                 piece = file.read()
         except FileNotFoundError:
+            # A piece that is gone and a drive that was just unmounted are not the same: SWARM would believe the first.
+            if not self.server.store.there():
+                return self.answer(503, b'the drive is not mounted')
             return self.answer(404, b'not found')
         return self.answer(200, piece, 'application/octet-stream')
 
@@ -194,8 +273,9 @@ class Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, port, store, password):
-        self.store = store
+    store = None
+
+    def __init__(self, port, password):
         self.password = password
         self.places = threading.BoundedSemaphore(AT_ONCE)
         # Both kinds of address, because "localhost" can mean either.
@@ -233,25 +313,31 @@ class Server(ThreadingHTTPServer):
             self.places.release()
 
 
-def mounted():
-    settings = os.path.expanduser('~/.config/swarmos-personal-server')
-    with open(os.path.join(settings, 'mounted'), encoding='utf-8') as file:
-        name = file.read().strip()
-    with open(os.path.join(settings, 'servers', name), encoding='utf-8') as file:
-        file.readline()
-        port = file.readline().strip()
-    return os.path.expanduser(f'~/Personal Server/{name}'), port, os.path.join(settings, 'servers', name)
-
-
 def main():
-    folder, port, secret = sys.argv[1:] if len(sys.argv) > 1 else mounted()
+    drive = None
+    if len(sys.argv) > 1:
+        folder, port, secret = sys.argv[1:]
+    else:
+        with open(os.path.join(SETTINGS, 'mounted'), encoding='utf-8') as file:
+            name = file.read().strip()
+        drive = Drive(name)
+        folder, port, secret = drive.folder, None, os.path.join(SETTINGS, 'servers', name)
     with open(secret, 'rb') as file:
         password = file.readline().strip()
+        port = port or file.readline()
     if not password:
         sys.exit('There is no password.')
     os.umask(0o077)
-    with Server(int(port), Store(folder), password) as server:
+    # The port comes first: without it the drive would only come and go.
+    with Server(int(port), password) as server:
+        if drive:
+            signal.signal(signal.SIGTERM, drive.stop)
+            drive.mount()
+            threading.Thread(target=lambda: (drive.bindfs.wait(), server.shutdown()), daemon=True).start()
+        server.store = Store(folder, drive=bool(drive))
         server.serve_forever()
+    if drive:
+        sys.exit(drive.after())
 
 
 if __name__ == '__main__':
