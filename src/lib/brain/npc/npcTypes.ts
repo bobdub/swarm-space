@@ -95,6 +95,8 @@ export interface Npc {
   up?: number;
   /** Out at the pub (`villagePub.ts`). Set by the heartbeat from the shared routine. */
   atPub?: boolean;
+  /** Night fishing for sharks on the beach (`nightFishing.ts`), and whether one lies landed beside it. */
+  sharkNight?: 'fishing' | 'landed';
   /** Body slots — placed via BuilderBlockEngine. */
   body: NpcBodySlot[];
   /** Skill memory snapshot (sparse). */

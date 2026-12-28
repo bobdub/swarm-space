@@ -45,6 +45,21 @@ What the villagers do depends on the Performance pick (Builder Panel → Options
   another stands in. A bartender still steps out to eat, drink or sleep.
 - Talk to a villager to read its health, its usual sleep and any tips.
 
+## Night fishing for sharks (every pick)
+
+- Sharks come close to the shore at night ([when and where](boats.md)). Two of the eight founders
+  go down to the north-east beach and fish for them, starting on 28 December 2026.
+- **They use shark rods,** made of 6 wood, 5 stone and 1 fiber. The village supplies them. A rod
+  follows the same rules as a player's Lab rod, so a shark only takes the bait within its range
+  (about 37 m). An ordinary rod still brings a villager fish only.
+- **Light and Base:** the two who go are founders with no place at the pub that night, by turns.
+  They are out from 21:15 to 2:00, village time.
+- **Game:** two founders a night may go, and each weighs it against its needs and the pub.
+- Each lands at most one shark a night, and some nights none. The shark lies on the sand beside
+  the villager until it goes home, and feeds it (5 food). Like any caught shark, it is gone from
+  the sea for everyone for ten minutes. If a player caught that shark first, the villager gets nothing.
+- What the Trading Stand sells does not change. Villagers born here don't go.
+
 ## Money at the bar (Game)
 
 - **Players:** 2% of a drink goes to the bartender, if one is standing at the counter. The menu
@@ -70,5 +85,7 @@ millisecond for each village day (seven a real day).
 | Who lives here, births and home plots | `src/lib/brain/npc/villageRoster.ts` |
 | Real water and trees | `src/lib/brain/npc/villageFeatures.ts` |
 | Needs, health, drift, who keeps the bar | `src/lib/brain/npc/villageLife.ts` |
+| Nights at the beach: who goes, where they stand | `src/lib/brain/npc/nightFishing.ts` |
+| What they land | `src/lib/brain/npc/sharkCatch.ts` |
 | Where everyone is on each pick | `src/lib/brain/npc/villageSchedule.ts` |
 | Tips and the discount | `src/lib/pub/bartenderTip.ts`, `src/lib/world/tradingStand/villageTab.ts` |

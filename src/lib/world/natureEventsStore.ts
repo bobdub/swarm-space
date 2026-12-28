@@ -213,6 +213,12 @@ export function felledAt(blockId: string): number | undefined {
   return best;
 }
 
+/** Is this very event known here? */
+export function hasNatureEvent(kind: NatureEventKind, blockId: string, at: number): boolean {
+  hydrate();
+  return events.has(eventId(kind, blockId, at));
+}
+
 /** Latest time `blockId` was caught (sharks), if it was. */
 export function lastCaughtAt(blockId: string): number | undefined {
   hydrate();

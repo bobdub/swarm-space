@@ -102,7 +102,7 @@ export const CONTROL_GROUPS: ControlGroup[] = [
       ['Pick fruit, flowers and honey, collect eggs', 'Take a Bucket and use it beside them. Eggs in a nest need a Bucket too'],
       ['Fell a tree', 'Use an Axe on it, four cuts'],
       ['Catch a chicken', 'Use a Stone Knife beside it'],
-      ['Catch fish and sharks', 'Cast a Fishing Rod. Any other tool leaves them be'],
+      ['Catch fish and sharks', 'Cast a Fishing Rod. Sharks come close to shore at night'],
       ['Break a hive', 'Any tool but a Bucket. No honey, and the bees move house'],
       ['Tell queen bees apart', 'The queen sits at her hive\'s entrance. She is longer than her workers, and her colours are the ones she inherited'],
       ['Evolved creatures and plants', 'Work them by what they are most like. Kinds that are still changing can only be watched, and each kind gives once in about 10 minutes'],

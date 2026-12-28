@@ -48,11 +48,13 @@ const DIG = work('digging clay', 'to dig clay', 'clay', 'earth', 'dig', 'soil', 
 const ROCK = work('gathering rock', 'to gather rock', 'stone', 'stones', 'rock', 'mountain');
 const GRASS = work('cutting grass for thatch', 'to cut grass for thatch', 'grass', 'field', 'green', 'wind');
 const TOOL = work('fetching a tool somebody dropped', 'to fetch a tool somebody dropped', 'tool', 'tools', 'lost', 'found');
+const SHARKS = work('fishing for sharks', 'to fish for sharks', 'shark', 'sharks', 'night', 'fish', 'sea', 'beach', 'dark');
 const BAR = work('minding the bar', 'to mind the bar', 'bar', 'drink', 'beer', 'people', 'story', 'stories');
 const EVENING = work('at the bar for the evening', 'to the bar', 'bar', 'drink', 'beer', 'game', 'games', 'music', 'friends');
 
-function workOf(plan: Pick<VillagePlan, 'drive' | 'siteId' | 'pub'>): [string, Work] {
+function workOf(plan: Pick<VillagePlan, 'drive' | 'siteId' | 'pub' | 'sharks'>): [string, Work] {
   const { drive, siteId } = plan;
+  if (plan.sharks !== null) return ['sharks', SHARKS];
   if (siteId === PUB_SITE_ID) return plan.pub?.role.kind === 'bartender' ? ['bar', BAR] : ['evening', EVENING];
   if (drive === 'craft' && siteId) {
     if (siteId.startsWith(STATION_SITE_PREFIX)) {

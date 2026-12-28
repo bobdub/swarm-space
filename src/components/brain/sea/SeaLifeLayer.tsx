@@ -49,6 +49,7 @@ import {
   seaPoseAt,
   type SeaCreature,
 } from '@/lib/brain/sea/seaLife';
+import { SHARK_BELLY, SHARK_COLOR, sharkGeometries } from './sharkShape';
 
 /** Draw distances (m). */
 const FISH_VIEW_M = 160;
@@ -62,8 +63,6 @@ const PICK_EVERY_S = 1;
 const WARN_COOLDOWN_S = 20;
 
 const FISH_COLORS = ['#c9d6e3', '#f2b233', '#3fb8af', '#f07b3f', '#9ad1f5', '#e6e1c5'];
-const SHARK_COLOR = '#6b7783';
-const SHARK_BELLY = '#c9cfd4';
 
 /** World-from-local rotation for a frame with `up` and `forward` (−Z). */
 function frameQuat(up: Vec3, forward: Vec3, out: THREE.Quaternion): THREE.Quaternion {
@@ -135,32 +134,6 @@ function fishGeometries(): { body: THREE.BufferGeometry; tail: THREE.BufferGeome
   tail.scale(0.35, 1.2, 1);
   tail.translate(0, 0, 0.27);
   return { body, tail };
-}
-
-function triangleFins(tris: number[][]): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(tris.flat()), 3));
-  g.computeVertexNormals();
-  return g;
-}
-
-function sharkGeometries(): { body: THREE.BufferGeometry; fins: THREE.BufferGeometry; tail: THREE.BufferGeometry } {
-  // About 2.8 m nose to tail, body centre at the origin.
-  const body = new THREE.SphereGeometry(1, 16, 10);
-  body.scale(0.32, 0.36, 1.35);
-  const fins = triangleFins([
-    // dorsal fin: swept back, tall enough to break the surface
-    [0, 0.3, -0.35], [0, 0.3, 0.25], [0, 0.98, 0.32],
-    // pectoral fins
-    [-0.25, -0.12, -0.35], [-0.25, -0.12, 0.05], [-0.85, -0.3, 0.2],
-    [0.25, -0.12, -0.35], [0.85, -0.3, 0.2], [0.25, -0.12, 0.05],
-  ]);
-  const tail = triangleFins([
-    // tall upper lobe, short lower lobe; pivots at the tail root (z = 0)
-    [0, 0.05, 0], [0, 0.7, 0.55], [0, 0.15, 0.25],
-    [0, -0.05, 0], [0, 0.05, 0.2], [0, -0.42, 0.42],
-  ]);
-  return { body, fins, tail };
 }
 
 export function SeaLifeLayer({ selfId }: { selfId: string | null }) {

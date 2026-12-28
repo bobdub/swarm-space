@@ -24,7 +24,7 @@ import { bootNpcWorld } from '@/lib/brain/npc/bootNpcWorld';
 import { waitForSceneTurn } from '@/lib/guardrails/sceneGate';
 import { retainNpcScene, reportNpcViewerDistance } from '@/lib/brain/npc/npcSceneGate';
 import { getEarthLocalSiteFrame, worldPosToLocalNormal } from '@/lib/brain/earth';
-import { arcMetres } from '@/lib/brain/sea/seaLife';
+import { NIGHT_BEACH_DEG, arcMetres } from '@/lib/brain/sea/seaLife';
 import { subscribeDroppedTools, toolsOwnedByNpc } from '@/lib/world/droppedToolsStore';
 import { toolKindOf } from '@/lib/brain/npc/npcTools';
 import { colorFromId } from '@/lib/brain/npc/rig/bodyPlan';
@@ -34,9 +34,10 @@ import { CRATE_LIFT } from '@/lib/brain/npc/villagePub';
 import { pubCompany, pubNow } from '@/lib/brain/npc/villageSchedule';
 import { LOUNGE_FLOOR } from '@/lib/pub/pubLounge';
 import { getEarthPoseTime } from '@/lib/brain/earth';
+import { VILLAGE_SHARK_ROD_ID } from '@/lib/brain/sea/rodCraft';
 import { drinkInHand, useVillageTab } from '@/lib/world/tradingStand/villageTab';
 import { VillageHomesLayer } from './VillageHomesLayer';
-import { HeldGlass, HeldToolMesh } from './HeldProps';
+import { HeldGlass, HeldToolMesh, LandedShark } from './HeldProps';
 import { CORE_UP, VillagerRig } from './VillagerRig';
 
 const npcBlockBodyId = (id: string, slot: NpcSlotKind) => `npc:${slot}:${id}:${slot}`;
@@ -74,6 +75,19 @@ function Crate({ lift }: { lift: number }) {
     </mesh>
   );
 }
+
+/** Metres up the beach from the villager that its catch lies. */
+const CATCH_BACK_M = 1.3;
+/** Tonight's shark, behind the villager and along the shore, seen from its body (whose x runs against the village's). */
+function Catch() {
+  const sea = (NIGHT_BEACH_DEG * Math.PI) / 180;
+  return (
+    <group position={[Math.cos(sea) * CATCH_BACK_M, -CORE_UP, -Math.sin(sea) * CATCH_BACK_M]} rotation={[0, sea, 0]}>
+      <LandedShark />
+    </group>
+  );
+}
+
 /** What an evening out puts in a villager's hand and under its feet. */
 function usePubProps(npc: Npc): { drinkId: string | null; crate: number } {
   const tab = useVillageTab();
@@ -100,16 +114,18 @@ function usePubProps(npc: Npc): { drinkId: string | null; crate: number } {
 function NpcBodies({ npc }: { npc: Npc }) {
   const mode = useBuilderRenderMode();
   const owned = useOwnedTools(npc.name);
-  // Tools stay at home on an evening out.
-  const inHand = npc.atPub ? null : toolInHand(owned, npc.currentDrive);
+  // Tools stay at home on an evening out, and a night at the beach takes a shark rod.
+  const inHand = npc.atPub ? null : npc.sharkNight ? VILLAGE_SHARK_ROD_ID : toolInHand(owned, npc.currentDrive);
   const { drinkId, crate } = usePubProps(npc);
-  if (mode === 'light') return <PlainBody npc={npc} inHand={inHand} drinkId={drinkId} crate={crate} />;
+  const landed = npc.sharkNight === 'landed';
+  if (mode === 'light') return <PlainBody npc={npc} inHand={inHand} drinkId={drinkId} crate={crate} landed={landed} />;
   return (
     <BuilderBlockView bodyId={npcBlockBodyId(npc.id, 'core')}>
       {() => (
         <>
           <VillagerRig key={mode} npc={npc} animated={mode === 'game'} inHand={inHand} drinkId={drinkId} />
           {crate > 0 && <Crate lift={crate} />}
+          {landed && <Catch />}
         </>
       )}
     </BuilderBlockView>
@@ -117,7 +133,7 @@ function NpcBodies({ npc }: { npc: Npc }) {
 }
 
 /** Light: a sphere, a capsule trunk and four capsule limbs in one colour. */
-function PlainBody({ npc, inHand, drinkId, crate }: { npc: Npc; inHand: string | null; drinkId: string | null; crate: number }) {
+function PlainBody({ npc, inHand, drinkId, crate, landed }: { npc: Npc; inHand: string | null; drinkId: string | null; crate: number; landed: boolean }) {
   const pulseRef = useRef<number>(0); // seconds remaining on pulse
 
   const color = useMemo(() => colorFromId(npc.id), [npc.id]);
@@ -152,6 +168,7 @@ function PlainBody({ npc, inHand, drinkId, crate }: { npc: Npc; inHand: string |
                 <group position={[NPC_HAND_X, 0.05, 0.06]}><HeldGlass drinkId={drinkId} /></group>
               )}
               {slot.kind === 'core' && crate > 0 && <Crate lift={crate} />}
+              {slot.kind === 'core' && landed && <Catch />}
             </>
           )}
         </BuilderBlockView>
