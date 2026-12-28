@@ -1,0 +1,9 @@
+# Which drives Files lists (udisks): sticks, cards and other drives that are plugged in, to open with one click.
+# After 60-persistent-storage.rules, which says what a drive is, and before udisks reads it.
+ACTION=="remove", GOTO="swarmos_drives_end"
+SUBSYSTEM!="block", GOTO="swarmos_drives_end"
+# SwarmOS's own drive is not one to open: the image, its start files and the closed place of the account.
+ENV{ID_FS_LABEL}=="SwarmOS|SWARMOS-EFI|SwarmOS-data|SwarmOS-new", ENV{UDISKS_IGNORE}="1"
+# The computer's own disks belong to its own system, and SwarmOS leaves them alone.
+KERNEL!="mmcblk*", ENV{ID_BUS}!="usb", ENV{UDISKS_IGNORE}="1"
+LABEL="swarmos_drives_end"

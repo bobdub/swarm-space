@@ -1,6 +1,8 @@
 # Runs inside SwarmOS as its user, once the desktop is there. Reports to boot.sh, which listens at 10.0.2.100.
 exec bash <<'LOOK'
   nm-online -q -t 120
+  # Nobody touches this computer while the test runs, and a screen that went dark and locked could not be looked at.
+  xset s off -dpms
   exec 3> /dev/tcp/10.0.2.100/7
   say() { echo "swarmos-test: $*" >&3; }
   check() { local name=$1; shift; if "$@" > /dev/null 2>&1; then say "ok   $name"; else say "FAIL $name"; fi; }
@@ -279,6 +281,25 @@ exec bash <<'LOOK'
   fi
   check 'the Personal Server runs, and holds the piece' within 60 holds
   check 'and has its drive in Files' in_files
+  # A stick that is plugged in beside SwarmOS's own (boot.sh gives one start such a stick). Files lists it through udisks,
+  # and the person opens it without a password. SwarmOS's own drive and the computer's disks are not there to open.
+  check 'Files asks udisks for the drives' sh -c 'gio mount -li > /tmp/drives && pgrep -f gvfs-udisks2-volume-monitor'
+  check 'and is not offered the drive of SwarmOS itself' sh -c '! grep -Eq "SwarmOS|SWARMOS-EFI" /tmp/drives'
+  other=$(lsblk -nrpo NAME,LABEL | sed -n 's/ SWARMTEST$//p' | head -n 1)
+  if [ -n "$other" ]; then
+    check 'a stick that is plugged in is listed' grep -q SWARMTEST /tmp/drives
+    check 'and opens without a password' gio mount -d "$other"
+    check 'what is on it can be read' sh -c 'grep -qx hello "/media/$(id -un)/SWARMTEST/hello.txt"'
+    check 'and written' sh -c 'echo kept > "/media/$(id -un)/SWARMTEST/written.txt"'
+    check 'it can be taken out' gio mount -u "/media/$(id -un)/SWARMTEST"
+  fi
+  # A double click in Files opens a file in a program made for it.
+  opener() { [ "$(xdg-mime query default "$1")" = "$2" ] && [ -e "/usr/share/applications/$2" ]; }
+  check 'a PDF opens in the document viewer' opener application/pdf org.gnome.Evince.desktop
+  check 'a zip opens in the archive manager' opener application/zip xarchiver.desktop
+  check 'a song opens in the player' opener audio/mpeg mpv.desktop
+  check 'a picture opens in the image viewer' opener image/jpeg gpicview.desktop
+  check 'the screen is watched, to lock it after sleep and when it goes dark' pgrep -x xss-lock
   check 'sudo and pkexec give the user nothing unasked' sh -c '! sudo -n true && ! pkexec --disable-internal-agent true'
   # The browser's Update button: a file we did not sign is refused, whatever it is.
   check 'a file nobody signed is not installed' sh -c 'mkdir -p /tmp/t && echo x > /tmp/t/Swarm-Browser.deb && echo "{\"list\":\"{}\",\"signature\":\"AAAA\"}" > /tmp/t/swarm-browser-desktop.json && ! PATH=/usr/lib/swarmos/bin:$PATH pkexec apt-get install -y /tmp/t/Swarm-Browser.deb && dpkg-query -W swarm-browser'
@@ -300,6 +321,7 @@ exec bash <<'LOOK'
     check 'a wrong password changes nothing' sh -c 'printf "wrong\n12345678\n" | pkexec /usr/lib/swarmos/start-password change de; [ $? = 2 ]'
   else
     check 'sudo gives nothing before there is a password' sh -c '! echo zyx87654 | sudo -S -k true && ! echo | sudo -S -k true'
+    check 'and without one the screen is not locked' sh -c '/usr/lib/swarmos/lock; ! pgrep -x xsecurelock'
     check 'a password can be chosen' sh -c 'printf "\nzyx87654\n" | pkexec /usr/lib/swarmos/start-password change de'
   fi
   # The one password is the administrator's too. At a later start, and in a newer image, it has to be there again.
@@ -307,6 +329,13 @@ exec bash <<'LOOK'
   check 'and no other' sh -c '! echo zyx87655 | sudo -S -k true && ! echo | sudo -S -k true'
   check 'and asks under the user name' sh -c 'echo | sudo -S -k true 2>&1 | grep -q "password for tester-1"'
   check 'nobody else reads the kept password' sh -c '[ -e /var/lib/swarmos/admin-key ] && ! cat /var/lib/swarmos/admin-key'
+  # With the password the screen can be locked. Nobody types here, so the lock is taken away again as only the test can.
+  /usr/lib/swarmos/lock &
+  check 'the screen can be locked' within 30 pgrep -x xsecurelock
+  pkill -x xsecurelock
+  unlocked() { ! pgrep -x xsecurelock; }
+  check 'and the lock is gone again' within 10 unlocked
+  check 'the menu has: Lock' listed 'Lock,/usr/lib/swarmos/lock --say,'
   [ -e "$HOME/installed-from-here" ] && say 'this is the stick it was installed from'
   [ -e /etc/swarmos-first-start ] && say 'files of the first image are there'
   sync

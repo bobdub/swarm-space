@@ -8,3 +8,5 @@ s#<monitor>Primary</monitor>#<monitor>Mouse</monitor>#
 s#</keyboard>#  <keybind key="W-S-Left"><action name="MoveResizeTo"><monitor>prev</monitor></action></keybind>\n  <keybind key="W-S-Right"><action name="MoveResizeTo"><monitor>next</monitor></action></keybind>\n</keyboard>#
 # Windows side by side: the Windows key with an arrow puts one on that half of the screen, up fills the screen, down undoes it.
 s#</keyboard>#  <keybind key="W-Left"><action name="UnmaximizeFull"/><action name="MoveResizeTo"><x>0</x><y>0</y><width>50%</width><height>100%</height></action></keybind>\n  <keybind key="W-Right"><action name="UnmaximizeFull"/><action name="MoveResizeTo"><x>-0</x><y>0</y><width>50%</width><height>100%</height></action></keybind>\n  <keybind key="W-Up"><action name="MaximizeFull"/></keybind>\n  <keybind key="W-Down"><action name="UnmaximizeFull"/></keybind>\n</keyboard>#
+# The Windows key with L locks the screen.
+s#</keyboard>#  <keybind key="W-l"><action name="Execute"><command>/usr/lib/swarmos/lock --say</command></action></keybind>\n</keyboard>#

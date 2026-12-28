@@ -31,13 +31,28 @@ the file's name changes with every version.
      one password: asked for at every start, where it keeps the drive closed, and by `sudo` (see *The password and the
      administrator*). The computer's name is kept by `computer-name` and given to the system at every start (`swarmos-name.service`), because
      casper names the computer `swarmos` each time before that. So a new name is used from the next start. *Settings* has it too.
-  3. **Your SWARM account**, if SWARM is in reach: *Use the name ...* opens the browser on the sign-up with the user name filled in
+  3. **Network**: says what the computer is connected through. Without a cable it lists the Wi-Fi in reach, the strongest first,
+     asks for the password of the one chosen and joins it (`nmcli`, with the password handed over in a file and never as a word of
+     the command). A Wi-Fi that wants more than a password (802.1X, WEP) is left to the network icon on the bar.
+  4. **Your SWARM account**, if SWARM is in reach: *Use the name ...* opens the browser on the sign-up with the user name filled in
      (`swarm://home/auth?signup=1&name=...`, read in `src/pages/Auth.tsx`), *Custom account* opens it empty. **The password is
      not handed over**: the person types it in the sign-up. A link that could fill in a password would let whoever sent a link
      choose someone's password, and the page can't tell SwarmOS's link from another. Without internet the page says how to get
      it, and can be passed.
-  4. **Time and date**: the time zone, and whether the network sets the clock. Without that, the date and time by hand.
-  5. **About SWARM**, with *Learn more* for the pages below.
+  5. **Time and date**: the time zone, and whether the network sets the clock. Without that, the date and time by hand.
+  6. **About SWARM**, with *Learn more* for the pages below.
+  Where a step takes a moment (keeping the password, looking for Wi-Fi or for SWARM), a small window says so (`busy` in `setup`).
+- **A lock** (`lock`): the screen asks for the password again after *Sleep*, once it went dark by itself (ten minutes without a
+  key or the mouse), from *Lock* in the menu and with the Windows key and L. It is the one password of the set-up, checked by
+  `xsecurelock` against the system's own list, which `start-password` fills. `xss-lock` (openbox `autostart`) starts it. Without a
+  password nothing is locked, and *Lock* says to choose one.
+- **Other drives**: a stick, card or USB disk that is plugged in is in Files on the left, opens with a click and has an eject
+  button (`udisks2`, `gvfs`, which also give Files its wastebasket). `61-swarmos-drives.rules` keeps out SwarmOS's own drive and
+  **the computer's own disks**, which SwarmOS leaves alone.
+- **What opens a file** (`/etc/xdg/mimeapps.list`): a PDF the document viewer (Evince), a zip or other archive Xarchiver, music and
+  films mpv, a picture the image viewer. Without the list the system takes whichever program says first that it reads the kind, which
+  was GIMP for a PDF and Audacity for a song. A web link clicked in another program still opens nothing: Swarm Browser takes only
+  `swarm://` links from outside (`desktop/src/links.cjs`), and that is the browser's to change, not the image's.
 - **A welcome** (`welcome`): five short pages on what SwarmOS is, how it differs from a regular system and how to arrange
   it. The set-up's last page leads to them, and the menu has them for later.
 
@@ -114,8 +129,7 @@ A newer version is written to the stick the same way. The account stays (below),
     not unmounting. Nothing is deleted. Opening the app then offers *Re-mount* and *Create new*, which makes another server beside the
     old one. One is mounted at a time.
   - Opened while mounted, the app shows how to use it in SWARM, with *View drive*, and how to unmount it. It never unmounts.
-  - Files would ask udisks for the drives, which is not in the image, and show none: `session` sets `GIO_USE_VOLUME_MONITOR=unix`.
-    It also sets `LANG`, because without it yad refuses to open a window with a letter such as "…" in it.
+  - `session` sets `LANG`, because without it yad refuses to open a window with a letter such as "…" in it.
   - The first ones were a folder `~/Personal Server/<name>` with a bookmark. The server moves what such a folder holds into its drive.
   - `http://localhost:7777` is for Swarm Browser and other browsers on this computer. The address on the home network works in Chrome and
     Edge on another computer, which ask first. **Swarm Browser does not reach it**: tried with its Electron, Chromium blocks plain http

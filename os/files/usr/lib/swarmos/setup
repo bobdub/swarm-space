@@ -1,6 +1,6 @@
 #!/bin/bash
 # The set-up of the first start, in the order bobdub laid out: welcome, the computer's name with the administrator's user
-# name and password, the SWARM account, time and date, and what SWARM is. It comes before the browser opens. Next goes on,
+# name and password, the network, the SWARM account, time and date, and what SWARM is. It comes before the browser opens. Next goes on,
 # Skip leaves a page as it is, and closing the window leaves the set-up. The user name and password have no Skip. With --once it only shows at the first start, and with --name only the page for the name.
 # Says, on its last line, where the browser should open: nothing, or the page to sign up on.
 seen=$HOME/.config/swarmos-welcomed
@@ -24,13 +24,32 @@ show() {
 $(fold -s -w 80 <<< "$words")" "$@"
 }
 
+# busy <words> <command>...: a small window says that something is happening while the command runs, and this gives back
+# what the command gave back. Without it the screen is empty for as long as the command takes.
+busy() {
+  local words=$1 sign went
+  shift
+  # A line now and then keeps the bar moving. The loop ends by itself once the window is gone.
+  yad --title="Welcome to SWARM" --window-icon=swarm-browser --center --on-top --width=420 --borders=20 --fixed --no-buttons \
+    --progress --pulsate --progress-text= --text="$words" < <(while echo 2> /dev/null; do sleep 0.3; done) > /dev/null 2>&1 &
+  sign=$!
+  "$@"
+  went=$?
+  kill $sign 2> /dev/null
+  wait $sign 2> /dev/null
+  return $went
+}
+
+# A name as plain words in a window that reads markup.
+plain() { sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g' <<< "$1"; }
+
 # What was wrong with an answer, under the words of a page.
 warn() { printf "\n\n<span foreground='#ff8080'>%s</span>" "$1"; }
 
 hello() {
   show "Welcome to SwarmOS" "SwarmOS is a small system built around <b>SWARM</b>, the Imagination network.
 
-A few questions first: what this computer is called, your user name and password, your SWARM account, and the time. All but the user name and password can be skipped, and Settings has them later." \
+A few questions first: what this computer is called, your user name and password, your network, your SWARM account, and the time. All but the user name and password can be skipped, and Settings has them later." \
     --button="Next:0"
 }
 
@@ -92,11 +111,119 @@ This start saves nothing, so the password lasts until the computer is switched o
       hint="The two passwords are not the same."
     elif [ ${#new} -lt 8 ]; then
       hint="Please use at least 8 characters for the password."
-    elif printf '\n%s\n' "$new" | pkexec /usr/lib/swarmos/start-password change "$(cat "$HOME/.config/swarmos-keyboard" 2> /dev/null || echo us)"; then
+    elif printf '\n%s\n' "$new" | busy "Keeping your password..." pkexec /usr/lib/swarmos/start-password change "$(cat "$HOME/.config/swarmos-keyboard" 2> /dev/null || echo us)"; then
       : > "$HOME/.config/swarmos-password-offered"
       return 0
     else
       hint="The password could not be set."
+    fi
+  done
+}
+
+# The network comes before the SWARM account, which needs it. A cable connects by itself, a Wi-Fi is chosen here.
+connected() { nmcli -t -f STATE general 2> /dev/null | grep -qx 'connected\( (site only)\)\?'; }
+has_wifi() { nmcli -t -f TYPE device 2> /dev/null | grep -qx wifi; }
+# What the computer is connected through: the name of a Wi-Fi, or nothing for a cable.
+wifi_now() { nmcli -t -e no -f TYPE,NAME connection show --active 2> /dev/null | sed -n 's/^802-11-wireless://p' | head -n 1; }
+
+# join <name> <what protects it> <password>: gives back whether the Wi-Fi took this computer in. The password goes in
+# from the side: every program can read what another was started with.
+join() {
+  local ssid=$1 key=$3 lock= went
+  case $2 in
+    '') ;;
+    # A Wi-Fi that takes the older and the newer way is joined the older way, which every Wi-Fi part knows.
+    *WPA3*) case $2 in *WPA1* | *WPA2*) lock=wpa-psk ;; *) lock=sae ;; esac ;;
+    *) lock=wpa-psk ;;
+  esac
+  # Once a password is refused, the network icon on the bar is asked for another one, and it falls over when that
+  # question is taken back (libnma). So the icon rests while this asks, and nobody but this page is asked.
+  pkill -u "$(id -u)" -x nm-applet
+  join_as "$ssid" "$lock" "$key"
+  went=$?
+  (nm-applet > /dev/null 2>&1 &)
+  return $went
+}
+
+join_as() {
+  local ssid=$1 lock=$2 key=$3
+  nmcli connection delete id "$ssid" > /dev/null 2>&1
+  nmcli connection add type wifi con-name "$ssid" ssid "$ssid" ${lock:+wifi-sec.key-mgmt "$lock"} > /dev/null 2>&1 || return 1
+  if nmcli --wait 45 connection up id "$ssid" passwd-file <(printf '802-11-wireless-security.psk:%s\n' "$key") > /dev/null 2>&1; then return 0; fi
+  # Left there, it would be tried again by itself with the wrong password.
+  nmcli connection delete id "$ssid" > /dev/null 2>&1
+  return 1
+}
+
+network() {
+  local hint= now words found line row answer button ssid kind key
+  local -a names kinds rows
+  local -A listed
+  while :; do
+    if connected && [ -z "$hint" ]; then
+      now=$(wifi_now)
+      if [ -n "$now" ]; then words="This computer is connected to the Wi-Fi <b>$(plain "$now")</b>."; else words="This computer is connected by its network cable."; fi
+      set -- --button="Back:2"
+      ! has_wifi || set -- "$@" --button="Choose a Wi-Fi:3"
+      show "Network" "$words
+
+SWARM needs the internet to reach other people. The network icon at the right end of the bar changes this later." "$@" --button="Next:0"
+      button=$?
+      [ $button -eq 3 ] || return $button
+    fi
+    if ! has_wifi; then
+      show "Network" "This computer is not connected, and no Wi-Fi was found in it. Plug in a network cable, and check again.
+
+Without a network you can go on, and SWARM shows what it has kept." \
+        --button="Back:2" --button="Go on without:1" --button="Check again:0" || return $?
+      continue
+    fi
+    # The strongest first, and each name once: a large house has the same Wi-Fi from several boxes.
+    found=$(busy "Looking for Wi-Fi..." nmcli -t -e no -f SIGNAL,SECURITY,SSID device wifi list --rescan yes 2> /dev/null | sort -t: -k1,1nr)
+    names=() kinds=() rows=() listed=()
+    while IFS= read -r line; do
+      ssid=${line#*:*:}
+      kind=${line#*:}
+      kind=${kind%%:*}
+      [ -n "$ssid" ] || continue
+      [ -z "${listed[$ssid]:-}" ] || continue
+      listed[$ssid]=1
+      [ "$kind" != -- ] || kind=
+      names+=("$ssid") kinds+=("$kind")
+      # The list reads its words as markup, so a name with "&" in it would show as nothing.
+      rows+=("${#names[@]}" "$(plain "$ssid")" "${line%%:*} %" "$([ -n "$kind" ] && echo "asks for a password" || echo "open to everyone")")
+    done <<< "$found"
+    if [ ${#names[@]} -eq 0 ]; then
+      show "Network" "No Wi-Fi is in reach right now. Move closer to yours, or plug in a network cable, and look again.$hint" \
+        --button="Back:2" --button="Go on without:1" --button="Look again:0" || return $?
+      hint=
+      continue
+    fi
+    row=$(show "Network" "Choose your Wi-Fi. A network cable needs no choice: plug it in and look again.$hint" --height=480 \
+      --list --no-headers --hide-column=1 --print-column=1 --separator= --column=id --column=Name --column=Strength --column=Protection "${rows[@]}" \
+      --button="Back:2" --button="Go on without:1" --button="Look again:4" --button="Connect:0")
+    button=$?
+    hint=
+    [ $button -ne 4 ] || continue
+    [ $button -eq 0 ] || return $button
+    [[ $row =~ ^[0-9]+$ ]] || { hint=$(warn "Choose a Wi-Fi from the list first."); continue; }
+    ssid=${names[$((row - 1))]} kind=${kinds[$((row - 1))]} key=
+    case $kind in
+      *802.1X* | *WEP*)
+        hint=$(warn "This Wi-Fi asks for more than a password. The network icon at the right end of the bar can join it.")
+        continue
+        ;;
+    esac
+    if [ -n "$kind" ]; then
+      key=$(show "Network" "The password of the Wi-Fi <b>$(plain "$ssid")</b>. It is often on the back of the Wi-Fi box." \
+        --form --separator='\n' --field="Wi-Fi password:H" "" --button="Back:2" --button="Connect:0") || continue
+      key=$(printf '%s\n' "$key" | sed -n 1p)
+      [ ${#key} -ge 8 ] || { hint=$(warn "A Wi-Fi password has at least 8 characters."); continue; }
+    fi
+    if busy "Connecting to $(plain "$ssid")..." join "$ssid" "$kind" "$key"; then
+      hint=
+    else
+      hint=$(warn "That did not connect. Check the password, and that the Wi-Fi is in reach.")
     fi
   done
 }
@@ -113,7 +240,7 @@ account() {
 
 "
   while :; do
-    if online; then
+    if busy "Looking for SWARM..." online; then
       set -- --button="Back:2" --button="Skip:1" --button="Custom account:4"
       [ -z "$member" ] || set -- "$@" --button="Use the name $member:3"
       show "Your SWARM account" "You are connected, and SWARM is in reach. Would you like to set up your SWARM account now?
@@ -125,7 +252,7 @@ $offer<b>Custom account</b> opens the sign-up empty. With <b>Skip</b> you can si
         *) return $? ;;
       esac
     else
-      show "No internet yet" "SWARM is not in reach. Choose your Wi-Fi at the right end of the bar, or plug in a network cable, and check again.
+      show "No internet yet" "SWARM is not in reach. Go back to choose your Wi-Fi, or plug in a network cable, and check again.
 
 Without it you can go on, and set up your SWARM account in the browser later." \
         --button="Back:2" --button="Go on without:1" --button="Check again:0" || return $?
@@ -187,7 +314,7 @@ if [ "${1:-}" = --name ]; then
   exit 0
 fi
 page=0
-pages=(hello computer account clock about)
+pages=(hello computer network account clock about)
 while [ $page -lt ${#pages[@]} ]; do
   "${pages[$page]}"
   case $? in

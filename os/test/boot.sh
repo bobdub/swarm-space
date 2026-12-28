@@ -149,8 +149,15 @@ cp "$out/later" "$out/tmpfiles.extra"
 uefi=(-machine "q35,smm=on" -global "driver=cfi.pflash01,property=secure,value=on"
   -drive "if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.ms.fd"
   -drive "if=pflash,format=raw,file=$out/vars.fd")
-start uefi "${uefi[@]}"
+# This start has a second stick beside SwarmOS's own, as a person plugs one in for their files (look.sh).
+truncate -s 64M "$out/other.img"
+mkfs.vfat -n SWARMTEST "$out/other.img" > /dev/null
+echo hello > "$out/hello.txt"
+mcopy -i "$out/other.img" "$out/hello.txt" ::
+start uefi "${uefi[@]}" -drive "if=none,id=other,format=raw,file=$out/other.img" -device usb-storage,drive=other,removable=on
 kept uefi
+grep -aq '^swarmos-test: ok   and written' "$out/uefi.log" || { echo "The second stick was not opened."; exit 1; }
+rm -f "$out/other.img" "$out/hello.txt"
 grep -aq '^swarmos-test: ok   secure boot' "$out/uefi.log" || { echo "Secure Boot was off."; exit 1; }
 
 echo "== writing a newer image"
