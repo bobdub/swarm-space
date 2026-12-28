@@ -38,6 +38,7 @@ class Store:
 
     def __init__(self, folder):
         self.folder = os.path.join(folder, 'chunks')
+        self.writing = threading.Lock()
         os.makedirs(self.folder, exist_ok=True)
         # Left behind if the power failed while a piece was written.
         for where, _, names in os.walk(self.folder):
@@ -49,18 +50,23 @@ class Store:
         return os.path.join(self.folder, name[:2], name)
 
     def put(self, name, body):
+        """Whether there was room. One at a time, so that several together can't take what is spare."""
         path = self.path(name)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        fresh, beside = tempfile.mkstemp(prefix='.new-', dir=os.path.dirname(path))
-        try:
-            with os.fdopen(fresh, 'wb') as file:
-                file.write(body)
-                file.flush()
-                os.fsync(file.fileno())
-            os.replace(beside, path)
-        except BaseException:
-            os.unlink(beside)
-            raise
+        with self.writing:
+            if len(body) > self.room():
+                return False
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            fresh, beside = tempfile.mkstemp(prefix='.new-', dir=os.path.dirname(path))
+            try:
+                with os.fdopen(fresh, 'wb') as file:
+                    file.write(body)
+                    file.flush()
+                    os.fsync(file.fileno())
+                os.replace(beside, path)
+            except BaseException:
+                os.unlink(beside)
+                raise
+        return True
 
     def used(self):
         total = 0
@@ -153,9 +159,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.answer(413, b'a piece has at most 32 MiB, and says its size')
             if not hmac.compare_digest(hashlib.sha256(body).hexdigest(), name):
                 return self.answer(400, b'this is not the piece with that hash')
-            if len(body) > self.server.store.room():
+            if not self.server.store.put(name, body):
                 return self.answer(507, b'the drive is full')
-            self.server.store.put(name, body)
             return self.answer(201, b'ok')
         if self.command == 'DELETE':
             try:
