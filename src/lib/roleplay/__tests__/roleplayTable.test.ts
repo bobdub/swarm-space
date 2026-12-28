@@ -1,3 +1,4 @@
+import { earnedOf, openBag } from '../bag';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { noSkills, type Character, type StyleId } from '../character';
 import { distance, landingPlace, PIECE_GAP, readPlace, type Place } from '../globe';
@@ -484,6 +485,22 @@ describe('boosts, items and the Dragon-Master', () => {
     expect(b.sendItem('peer-c', 'Old map', 1)).toBe(false);
     expect(c.getView().game?.shares['peer-c'].given).toEqual([{ name: 'Old map', quantity: 2 }]);
     expect(a.end()).toContain('• Cy: 2 Old map');
+  });
+
+  it('keep count of what was handed on, however much it comes to', () => {
+    const { b } = two();
+    const c = join('peer-c', 'Cy');
+    const all = { name: 'Rope', quantity: 9999 };
+    b.carry([all]);
+    b.sendItem('peer-c', 'Rope', 9999);
+    c.carry([all]);
+    c.sendItem('peer-b', 'Rope', 9999);
+    b.carry([]); b.carry([all]);
+    b.sendItem('peer-c', 'rope', 1);
+    const more = { name: 'Rope', quantity: 10_000 };
+    expect(c.getView().game?.shares).toMatchObject({ 'peer-b': { sent: [more], given: [all] }, 'peer-c': { given: [more], sent: [all] } });
+    // Sent 10,000 and given 9,999 back: one fewer than they began with.
+    expect(openBag({ g: { items: [all], taken: {} } }, 'g', 'peer-b', earnedOf(c.getView().game!.shares['peer-b'])).g.items).toEqual([{ name: 'Rope', quantity: 9998 }]);
   });
 
   it('show everyone what a player carries', () => {
