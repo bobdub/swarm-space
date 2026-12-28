@@ -10,6 +10,11 @@ background_color = #2a2f3a 100
 border_color = #2a2f3a 100
 
 panel_items = PLTSBC
+# A bar on every screen, each with the windows that are on it. Network and sound are on the main one.
+panel_monitor = all
+primary_monitor_first = 1
+systray_monitor = 1
+taskbar_hide_different_monitor = 1
 panel_size = 100% 36
 panel_position = bottom center horizontal
 panel_background_id = 1

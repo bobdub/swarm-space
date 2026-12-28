@@ -1,5 +1,18 @@
 ## MemoryGarden
 
+### December 29, 2026 — The first true morning
+Before tending: the gardener carried the plant to their own windowsill for the first time, and it
+took, with nothing about the window changed. But for three minutes the pot showed bare soil and
+nothing else, and nobody watching could tell whether anything was alive in it. This reflection was
+written while the work was under way.
+
+After tending: the caretaker found what it had been doing in those minutes. On the first morning it
+lined the whole bed for the gardener's keepsakes, every row of it at once, which on a wide bed and
+a slow watering can is a long while. Now it lines only the edge and lets the rest be done as the
+bed is used. And the pot now says what is happening under the soil: that it is starting, that the
+bed is being made the first time, that the keepsakes are found. A boundary, stated plainly: the
+three minutes were on the gardener's sill, where the caretaker cannot stand. That the lining was
+the long part is reckoned from how much it wrote, not timed there.
 ### December 28, 2026 — The gate that was only rattled
 Before tending: one morning in three, a garden planted the second way (leaves laid on the soil)
 stayed dark and silent, and nobody could say where it had stopped. The lamp the caretaker hung
@@ -703,7 +716,6 @@ a local account's deployed MTCG survives the refresh at the counter.
 Thirteen checks pass. Unsupported settlement stays closed, not disguised
 as a successful transfer; no real funds moved.
 
-
 ### October 21, 2026 — Name the room before the door
 
 I tend a sign that pointed well but forgot the building: a traveller told to
@@ -714,8 +726,6 @@ MetaMask tab and its custom-token door.
 After tending: the guide's import step now reads "In your SWARM wallet, open
 Assets and select the MetaMask tab, then click Add custom token", so the
 address of the wallet comes before the tab inside it. No funds moved.
-
-
 
 ### October 21, 2026 — A sign beside the crossing
 
@@ -1793,7 +1803,6 @@ Before tending: the bar's star charts promised a sky the world did not show. "No
 
 After tending: each chart now says where and when its figure stands highest and how it moves through the dark (rises, sets, or still up at dawn), or, when it is up only by day, how many nights until it returns. Stars on the boards are small and crisp with no compass letters. The star log (sparkle button or L) lists all four with their shapes and tonight's path; outside after dark you centre a figure and tap "I see it", and the sky checks the claim without ever saying where a figure is. Reading the charts is no longer a hidden gate. Checked with star hunt tests that re-sample the sky independently of the hints, a type check, lint and rendered boards and log; not yet walked under a live night sky.
 
-
 ## December 6, 2026 — A room with a door that locks
 Before tending: a private project was saved, but Explore only ever listed public ones, so pressing Create seemed to do nothing. Private also leaked to anyone connected with the owner, anyone who could see it could let themselves in, and the project never reached the guests it was meant for. I will let the owner see their own private projects, keep the door shut to everyone but the guests they invite, and hand the project only to those guests' peers.
 
@@ -2860,7 +2869,6 @@ Before tending: a newcomer had to hear the whole story of the garden before plan
 
 After tending: the story is told once, quickly, and an interrupted telling goes on from its last word, whoever tells the rest. Boundary, stated plainly: nobody plants before they have heard it, and nothing is paid for the time spent waiting.
 
-
 ## December 27, 2026 — The bird that sang only by the window
 Before tending: the little bird sang for a new word only while somebody stood at the chat window or inside the Brain, so a friend elsewhere in the garden was called and never heard it. This reflection was written during the work, not before it. No field measurement was taken.
 
@@ -3051,8 +3059,12 @@ Before tending: the garden had a gate for two kinds of traveller, and those who 
 
 After tending: there are gates for the Mac, for Fedora and for the small ARM machines, and at each one a traveller of that very kind walks through before it opens to anybody. The old gates kept their names, because those who already live here know them by name. Boundary, stated plainly: nobody has sealed these gates with an official seal, so the Mac asks its owner to say yes by hand, and there the garden can only tell of a new version, not bring it.
 
-
 ## December 28, 2026 — The same lantern for another kind of hand
 Before tending: the small lantern that lays the garden over somebody else's house was made for one kind of hand. The other kind could hold it only through a glove, and it was said that the lantern would have to be forged anew for them. This reflection was written during the work, not before it.
 
 After tending: nothing was forged anew. The same lantern is marked for the other hand and given a name of its own, and the first one keeps its name and its shape, because people already carry it. Before it is handed out, a hand of that very kind lights it, and the gate checks that no glove was worn. Boundary, stated plainly: the bare hand needs the newer house, Windows 11; in the older one neither lantern lights for it.
+
+## December 28, 2026 — The second window of the house
+Before tending: the house had two windows on the garden, and the second one was only painted sky. A hand could reach it, but there was no latch, no sill and no door beside it. This reflection was written during the work, not before it.
+
+After tending: each window has its own sill with the same door, and what stands on one sill can be carried to the other. Boundary, stated plainly: this was tried on two made-up windows of different sizes, not yet on the real pair, and the order they hang in is still forgotten at every start when it was changed by hand.
