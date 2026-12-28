@@ -13,6 +13,7 @@ import { useBrainVoice, BRAIN_ROOM_ID } from '@/hooks/useBrainVoice';
 import { getWebRTCManager } from '@/lib/webrtc/manager';
 import { clearBrainSync } from '@/lib/brain/brainSyncStore';
 import { useMeetingCallState } from '@/lib/meeting/meetingCall';
+import { ROLEPLAY_ROOM_ID } from '@/lib/roleplay/roleplayPath';
 import { takeLiveMicStart, useLiveMicWanted, useLiveRoomBinding } from '@/lib/streaming/spectatedLiveRoomStore';
 
 function LiveRoomVoiceBinding({ roomId, audio }: { roomId: string; audio: boolean }) {
@@ -43,7 +44,8 @@ function LiveRoomVoiceBinding({ roomId, audio }: { roomId: string; audio: boolea
     // eslint-disable-next-line react-hooks/exhaustive-deps -- as they come in to watch
   }, [roomId, audio, user?.id]);
   const takeUnmute = useCallback(() => takeLiveMicStart(roomId), [roomId]);
-  useBrainVoice(true, roomId, { audio: audio && micWanted, takeUnmute });
+  const watching = !audio && roomId === ROLEPLAY_ROOM_ID;
+  useBrainVoice(true, roomId, { audio: audio && micWanted, takeUnmute, watching: watching || undefined });
   return null;
 }
 

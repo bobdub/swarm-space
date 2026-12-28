@@ -20,7 +20,8 @@ import {
   getRoomChatMessages,
   type RoomChatMessage,
 } from '@/lib/streaming/webrtcSignalingBridge.standalone';
-import { chooseLiveMic, clearLeaveLatch, latchLeave, registerLiveRoomBinding, stopWatchingLiveRoom } from '@/lib/streaming/spectatedLiveRoomStore';
+import { chooseLiveMic, clearLeaveLatch, latchLeave, stopWatchingLiveRoom } from '@/lib/streaming/spectatedLiveRoomStore';
+import { bindToStream, callRoomOf, isGameStream } from '@/lib/streaming/gameStream';
 import { getWebRTCManager } from '@/lib/webrtc/manager';
 import type { VideoParticipant } from '@/lib/webrtc/types';
 import type { StreamRoom } from '@/types/streaming';
@@ -73,10 +74,14 @@ export function LivePostBoxBody({
   const [rtcParticipants, setRtcParticipants] = useState<VideoParticipant[]>([]);
   const stage = useLiveStage(room);
   const { isHost, onStage } = stage;
+  const isGame = isGameStream(room);
+  // The streamer plays on the game's own page, with its microphone and its Stop: here they only chat.
+  const chatOnly = isGame && onStage;
 
   // Clear any prior latch when the body genuinely mounts (user re-engaged).
   // Before registering, which a standing latch would refuse.
-  useEffect(() => { clearLeaveLatch(roomId); }, [roomId]);
+  const callRoom = callRoomOf(room);
+  useEffect(() => { clearLeaveLatch(callRoom); }, [callRoom]);
 
   // Say how this surface takes part in `roomId`. The single app-level
   // <LiveRoomVoiceHost/> owns joinRoom/leaveRoom; here we just declare
@@ -84,8 +89,8 @@ export function LivePostBoxBody({
   // leaveRoom and kick each other out.
   useEffect(() => {
     if (roomEnded) return;
-    return registerLiveRoomBinding(roomId, { audio: onStage });
-  }, [roomId, roomEnded, onStage]);
+    return bindToStream({ id: roomId, game: room.game }, onStage);
+  }, [roomId, room.game, roomEnded, onStage]);
   const isMuted = !micOn;
   const toggleMute = useCallback(() => {
     if (!user) return;
@@ -278,7 +283,7 @@ export function LivePostBoxBody({
   const paneClass = cn(
     'relative w-full overflow-hidden bg-black',
     // A shared screen is what people came to see: give it more of the window.
-    floating ? (stage.people.some((p) => p.screen) ? 'min-h-[150px] flex-[0_0_42%]' : 'h-[150px] shrink-0') : 'min-h-[180px] flex-1',
+    floating ? (isGame || stage.people.some((p) => p.screen) ? 'min-h-[150px] flex-[0_0_42%]' : 'h-[150px] shrink-0') : 'min-h-[180px] flex-1',
   );
 
   return (
@@ -292,7 +297,7 @@ export function LivePostBoxBody({
             {displayTitle}
           </span>
         )}
-        {onStage && (
+        {onStage && !chatOnly && (
           <Badge variant={isMuted ? 'outline' : 'default'} className="gap-1">
             {isMuted ? <MicOff className="h-3 w-3" /> : <Mic className="h-3 w-3 animate-pulse" />}
             {isMuted ? 'Mic muted' : 'Broadcasting'}
@@ -330,7 +335,7 @@ export function LivePostBoxBody({
 
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-[hsla(180,80%,60%,0.18)] bg-[hsla(245,70%,12%,0.55)] shadow-xl backdrop-blur">
         {/* View switcher: the normal stage or the Brain world, for this viewer alone */}
-        <div className="flex items-center gap-1 border-b border-[hsla(180,80%,60%,0.18)] bg-black/40 p-1.5">
+        {!isGame && <div className="flex items-center gap-1 border-b border-[hsla(180,80%,60%,0.18)] bg-black/40 p-1.5">
           <Button
             type="button"
             size="sm"
@@ -351,9 +356,9 @@ export function LivePostBoxBody({
           >
             <Brain className="h-3.5 w-3.5" /> Brain
           </Button>
-        </div>
+        </div>}
 
-        <div className={paneClass}>
+        {!chatOnly && <div className={paneClass}>
           {/* Loads the first time it is chosen, then stays mounted, as in the post. */}
           <div
             className={cn('absolute inset-0', viewMode !== 'brain' && 'pointer-events-none invisible opacity-0')}
@@ -370,13 +375,13 @@ export function LivePostBoxBody({
               <Maximize2 className="h-3.5 w-3.5" /> Enter
             </Button>
           </div>
-          {viewMode === 'classic' && <LiveStage stage={stage} className="h-full w-full" />}
-        </div>
+          {viewMode === 'classic' && <LiveStage room={room} stage={stage} className="h-full w-full" />}
+        </div>}
 
         {/* Remote audio is rendered globally by <PersistentAudioLayer/> in App.tsx. */}
 
         {/* Controls for people on stage; a watcher can only stop watching. */}
-        <div className="flex flex-wrap items-center gap-2 border-t border-[hsla(180,80%,60%,0.18)] bg-black/30 p-2">
+        {!chatOnly && <div className="flex flex-wrap items-center gap-2 border-t border-[hsla(180,80%,60%,0.18)] bg-black/30 p-2">
           {onStage && <>
           <Button
             type="button"
@@ -444,7 +449,7 @@ export function LivePostBoxBody({
               </Button>
             )}
           </div>
-        </div>
+        </div>}
 
         {/* Classic chat (no Infinity) — fills remaining height */}
         <div className={cn('flex min-h-0 flex-1 flex-col border-t border-[hsla(180,80%,60%,0.18)] bg-black/20 p-2', !floating && 'min-h-[220px]')}>

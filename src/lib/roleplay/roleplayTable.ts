@@ -292,6 +292,8 @@ export class RoleplayTable {
     const message = raw as Record<string, unknown>;
     if (this.view.players.has(from)) this.heardAt.set(from, this.port.now());
     if (message.t === 'peek') { if (this.isDm()) this.port.sendTo(from, this.me()); }
+    // Somebody looks on through a stream: they get our record and lines, and no seat.
+    else if (message.t === 'watch') this.port.sendTo(from, this.me({ log: newestPage(this.ownLog().slice(-MAX_LOG_SENT)) }));
     else if (message.t === 'me') this.receiveMe(from, message);
     else if (message.t === 'game') this.receiveGame(from, message.game);
     else if (message.t === 'log') {

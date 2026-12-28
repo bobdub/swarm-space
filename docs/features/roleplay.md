@@ -8,6 +8,7 @@ A tabletop game page at `/roleplay`: make a character, then play on a shared 3D 
 - **Entering** joins the one shared room and its call. The microphone comes on unless the switch on the setup screen is off. Leaving puts your microphone back as it was in the Brain: open if it was open, muted if you had muted it.
 - **Other pages:** the game and its call go on wherever you go in the app, and in every tab of Swarm Browser. A small bar at the top right has the way back, your mic, camera and screen share, and Leave, and tells a DM how many players wait for them. Leave, the Brain, a meeting, a live room or a reload ends it.
 - **Dragon-Master (DM):** anyone may take the seat while it is empty. The DM starts and ends the game, posts the story, drags pieces (or taps a piece, then a spot), and can hand the seat to another player from that player's card.
+- **Streaming:** while a game is on, a DM with an account can press **Go live** in the top bar. The game becomes a public live post: viewers turn and watch the board, read the story and rolls, and see and hear the players, without a seat at the table (`live-streams.md`). Everyone playing sees **Live**. The streamer's Live button shows the viewer count, the chat with viewers and Stop. The stream also ends when the game ends or the streamer leaves; handing on the seat does not end it.
 - **Turns:** when the DM starts a game, or continues a saved one, every player but the DM taps **Roll for your turn**. Once all have, the highest goes first and the rest follow in descending order; of two the same, the earlier roll goes first. Then only the player whose turn it is can roll. Whoever joins a running game is last in the order, without an opening roll; someone who leaves and comes back keeps their place. The DM can start without a player who does not roll (**Don't wait**) and pass over one (**Skip turn**).
 - **Boosts:** under the arrows are the player's abilities (each skill with points) and the items they carry that have a boost. Before a roll the player may pick one ability and one item; their points are added to the die, and all the numbers below are for that total. The pick is for one roll.
 - **The DM's piece:** the DM needs no roll. They set their own piece on any square, and it finds nothing and meets no danger there.
@@ -39,6 +40,7 @@ A tabletop game page at `/roleplay`: make a character, then play on a shared 3D 
 | Who sits as DM, seen from the character screen | `src/hooks/useDmSeat.ts` |
 | Table joined to the room | `src/hooks/useRoleplayTable.ts` |
 | The running game, on every page | `src/lib/meeting/meetingCall.ts`, `src/components/meeting/MeetingCallHost.tsx` |
+| Streaming it | `src/lib/streaming/gameStream.ts`, `src/hooks/useGameStream.ts`, `GameStreamControl.tsx`; for viewers `useWatchedTable.ts`, `src/components/streaming/GameStage.tsx` |
 | Screens | `src/components/roleplay/` |
 
 The call is the meeting call (`useMeetingCall`) in the room `roleplay-shared`. Game messages travel as `room-game` on the signaling bridge, which carries them and does not read them.
@@ -88,4 +90,5 @@ Files: `vaultPool.ts` (odds and amounts), `adventureVault.ts` (storing, paying, 
 - Only the DM's coin holds a save. The players are named in the chain's entry and keep their copies in their browsers; a coin lives on the device that sealed it.
 - Saved finds belong to a browser's peer id: someone who returns on another device starts without them. Items a player spent or typed in are not part of the save; they stay with that player, on their own devices.
 - The room is public, so saves reach everyone at the table, strangers too.
+- A stream's viewers are linked to every player, not to the streamer alone, so many viewers cost each player upload too. Viewers with an app from before game streams see the post, but no board.
 - Every person sends video to every other, so large tables depend on upload speed.

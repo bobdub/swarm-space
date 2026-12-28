@@ -134,6 +134,8 @@ export interface RoomPresence {
   boat?: unknown;
   /** True while this peer is a ghost (Health 0); drawn spectral for everyone. */
   ghost?: boolean;
+  /** Looks on at a game through its stream, without playing. */
+  watching?: boolean;
   ts: number;
 }
 type RoomPresenceHandler = (presence: RoomPresence) => void;
@@ -1427,6 +1429,7 @@ function handleIncoming(fromPeerId: string, raw: unknown): void {
         pv?: unknown;
         boat?: unknown;
         ghost?: unknown;
+        watching?: unknown;
       };
       const vec3 = (v: unknown): [number, number, number] | undefined =>
         Array.isArray(v) && v.length === 3
@@ -1448,6 +1451,7 @@ function handleIncoming(fromPeerId: string, raw: unknown): void {
         pv,
         boat: data.boat && typeof data.boat === 'object' ? data.boat : undefined,
         ghost: data.ghost === true ? true : undefined,
+        watching: data.watching === true ? true : undefined,
         ts: envelope.ts,
       };
       let bucket = roomPresenceLog.get(envelope.roomId);
@@ -1502,6 +1506,7 @@ function handleIncoming(fromPeerId: string, raw: unknown): void {
               pv: mine.pv,
               boat: mine.boat,
               ghost: mine.ghost,
+              watching: mine.watching,
             },
             ts: Date.now(),
           });
@@ -1896,6 +1901,7 @@ export function startSignalingBridge(mesh: MeshLike): () => void {
               pv: mine.pv,
               boat: mine.boat,
               ghost: mine.ghost,
+              watching: mine.watching,
             },
             ts: Date.now(),
           } satisfies SignalEnvelope).catch(() => undefined);
@@ -2285,6 +2291,7 @@ export function sendRoomPresence(
     pv?: number;
     boat?: unknown;
     ghost?: boolean;
+    watching?: boolean;
   },
 ): void {
   if (!meshRef) return;
@@ -2303,6 +2310,7 @@ export function sendRoomPresence(
       pv: presence.pv,
       boat: presence.boat,
       ghost: presence.ghost,
+      watching: presence.watching,
     },
     ts,
   };
@@ -2324,6 +2332,7 @@ export function sendRoomPresence(
     pv: presence.pv,
     boat: presence.boat,
     ghost: presence.ghost,
+    watching: presence.watching,
     ts,
   };
   bucket.set(meshRef.getPeerId(), mineEntry);

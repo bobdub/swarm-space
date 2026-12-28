@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Brain, EyeOff, MessageSquare, Minimize2, PartyPopper, Radio, Video } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Brain, Dices, EyeOff, MessageSquare, Minimize2, PartyPopper, Radio, Video } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { LiveBrainScene } from './LiveBrainScene';
 import { liveChatVariant } from '@/lib/brain/variants';
 import { useAuth } from '@/hooks/useAuth';
 import { linePreview } from '@/lib/chat/pictures/pictureLine';
+import { ROLEPLAY_PATH } from '@/lib/roleplay/roleplayPath';
 import { guestsWelcome } from '@/lib/streaming/liveRoom';
 import { getRoomChatMessages, onRoomChatMessage } from '@/lib/streaming/webrtcSignalingBridge.standalone';
-import { registerLiveRoomBinding, stopWatchingLiveRoom } from '@/lib/streaming/spectatedLiveRoomStore';
+import { bindToStream, isGameStream } from '@/lib/streaming/gameStream';
+import { stopWatchingLiveRoom } from '@/lib/streaming/spectatedLiveRoomStore';
 import type { StreamRoom } from '@/types/streaming';
 import { setFloatingLiveDock } from '@/lib/streaming/floatingLiveDockStore';
 import { cn } from '@/lib/utils';
@@ -57,6 +60,7 @@ export function LivePostPreview({
   const [chatLines, setChatLines] = useState<PreviewChatLine[]>([]);
   const stage = useLiveStage(room);
   const { onStage } = stage;
+  const isGame = isGameStream(room);
 
   const liveVariant = useMemo(() => liveChatVariant({
     room: { id: room.id, title: displayTitle, projectId: room.projectId ?? null },
@@ -67,8 +71,8 @@ export function LivePostPreview({
   // People on stage keep their microphone when the window is docked back here.
   useEffect(() => {
     if (!user || isPoppedOut || room.state === 'ended') return;
-    return registerLiveRoomBinding(room.id, { audio: onStage });
-  }, [room.id, room.state, isPoppedOut, user, onStage]);
+    return bindToStream({ id: room.id, game: room.game }, onStage);
+  }, [room.id, room.game, room.state, isPoppedOut, user, onStage]);
 
   useEffect(() => {
     try {
@@ -130,7 +134,8 @@ export function LivePostPreview({
           <h3 className="min-w-0 flex-[1_1_100%] break-words text-sm font-semibold text-foreground drop-shadow sm:flex-1 sm:truncate sm:text-base">
             {displayTitle}
           </h3>
-          <div className="flex items-center gap-1">
+          {/* The Brain view would leave the game's call for one of its own. */}
+          {!isGame && <div className="flex items-center gap-1">
             <Button
               type="button"
               size="sm"
@@ -151,11 +156,11 @@ export function LivePostPreview({
             >
               <Brain className="h-3.5 w-3.5" /> Brain
             </Button>
-          </div>
+          </div>}
         </div>
         {description && <p className="line-clamp-2 whitespace-pre-wrap break-words text-xs text-foreground/70">{description}</p>}
 
-        <div className="relative aspect-video min-h-[180px] w-full overflow-hidden rounded-lg border border-border bg-black">
+        <div className={cn('relative aspect-video w-full overflow-hidden rounded-lg border border-border bg-black', isGame && !onStage ? 'min-h-[300px]' : 'min-h-[180px]')}>
           {/* The Brain scene loads the first time it is chosen, then stays
               mounted across tab toggles to avoid expensive WebGL re-init. */}
           <div
@@ -172,7 +177,7 @@ export function LivePostPreview({
             <p className="flex h-full items-center justify-center p-4 text-center text-xs text-white/70">
               Playing in the floating window
             </p>
-          ) : <LiveStage stage={stage} className="h-full w-full" />)}
+          ) : <LiveStage room={room} stage={stage} className="h-full w-full" />)}
         </div>
 
         <div className="space-y-1 rounded-lg border border-border bg-background/55 p-2 text-[11px]">
@@ -186,7 +191,12 @@ export function LivePostPreview({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {onJoin && !onStage && stage.connected && guestsWelcome(room) && (
+          {isGame && !onStage && (
+            <Button asChild size="sm" className="h-8 gap-1.5 px-3 text-xs">
+              <Link to={ROLEPLAY_PATH}><Dices className="h-3.5 w-3.5" /> Play too</Link>
+            </Button>
+          )}
+          {onJoin && !isGame && !onStage && stage.connected && guestsWelcome(room) && (
             <Button
               type="button"
               size="sm"

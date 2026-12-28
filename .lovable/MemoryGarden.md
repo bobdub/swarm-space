@@ -2857,3 +2857,8 @@ After tending: there too a door now opens on the garden, with its own path along
 Before tending: around the shared table whoever was quickest threw the die, and the gifts people carried were known only to themselves. This reflection was written during the work, not before it.
 
 After tending: each guest throws once to find their place, and the die then goes round; whoever comes late sits at the end and is not forgotten. What somebody lays on the table everyone hears about, and the one who tells the story may hand it on and say what it is good for. There is a place to whisper across the table as well. Boundary, stated plainly: the table still takes people at their word.
+
+## December 28, 2026 — A window beside the gaming table
+Before tending: friends played at the round table with the curtains drawn. Whoever wanted to look on had to take a chair. This reflection was written before the work. No field measurement was taken.
+
+After tending: whoever keeps the table can open a window on it, and friends outside see the board, hear the story and may knock to play. The players can see that the window is open, and it closes when the game does. Boundary, stated plainly: it was tried with three browsers on one machine, and a crowd at the window makes every player at the table speak to more people.

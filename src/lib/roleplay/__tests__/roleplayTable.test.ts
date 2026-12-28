@@ -31,6 +31,19 @@ function join(id: string, name = id, random: () => number = Math.random, savedLo
 
 const FAR: Place = [0, 0, -1];
 
+it("tells a stream's viewer what each player holds, without seating them", () => {
+  const a = join('peer-a', 'Asha');
+  a.claimDm();
+  a.start();
+  a.narrate('A door creaks.');
+  sent = [];
+  a.receive('peer-viewer', { t: 'watch' });
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ to: 'peer-viewer', message: { t: 'me', player: { character: { name: 'Asha' } }, game: { phase: 'live' } } });
+  expect(JSON.stringify(sent[0].message)).toContain('A door creaks.');
+  expect(a.getView().players.size).toBe(1);
+});
+
 describe('players', () => {
   it('meet, and a latecomer gets the game and the log', () => {
     const a = join('peer-a', 'Asha');

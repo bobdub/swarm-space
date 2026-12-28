@@ -1,10 +1,33 @@
+import { lazy, Suspense } from 'react';
+import { Link } from 'react-router-dom';
 import { Eye, Loader2, RefreshCw } from 'lucide-react';
 import { AvStage } from '@/components/av/AvStage';
+import { Button } from '@/components/ui/button';
+import { ROLEPLAY_PATH } from '@/lib/roleplay/roleplayPath';
+import { isGameStream } from '@/lib/streaming/gameStream';
 import { cn } from '@/lib/utils';
+import type { StreamRoom } from '@/types/streaming';
 import type { LiveStageState } from './useLiveStage';
 
-/** The normal view of a live stream: a shared screen fills it with the sharer's camera in the corner, otherwise the cameras do. */
-export function LiveStage({ stage, className }: { stage: LiveStageState; className?: string }) {
+const GameStage = lazy(() => import('./GameStage'));
+
+/** The normal view of a live stream: a shared screen fills it with the sharer's camera in the corner, otherwise the cameras do. A game shows its board. */
+export function LiveStage({ room, stage, className }: { room: StreamRoom; stage: LiveStageState; className?: string }) {
+  if (isGameStream(room) && stage.isHost) {
+    return (
+      <div className={cn('flex flex-col items-center justify-center gap-3 bg-black p-3 text-center text-sm text-foreground/80', className)}>
+        You are streaming your game.
+        <Button asChild size="sm" variant="secondary"><Link to={ROLEPLAY_PATH}>Back to the game</Link></Button>
+      </div>
+    );
+  }
+  if (isGameStream(room) && stage.connected) {
+    return (
+      <div className={className}>
+        <Suspense fallback={<div className="h-full bg-[#050819]" />}><GameStage people={stage.people} /></Suspense>
+      </div>
+    );
+  }
   if (stage.people.length > 0) {
     return (
       <div className={cn('relative', className)}>

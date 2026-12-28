@@ -22,6 +22,7 @@ interface StreamRoomSnapshot {
   description?: string;
   allowGuests?: boolean;
   viewerCount?: number;
+  game?: 'roleplay';
   context: 'profile' | 'project';
   projectId?: string;
   visibility: 'public' | 'followers' | 'invite-only';
