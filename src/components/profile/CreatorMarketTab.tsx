@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { getProfileToken } from "@/lib/blockchain/storage";
 import { creatorVaultAddress } from "@/lib/blockchain/creatorVaultCustody";
 import { creatorVaultBacking } from "@/lib/blockchain/creatorVaultBacking";
+import { reconcileCreatorVault } from "@/lib/blockchain/creatorVaultLedger";
 import type { CreatorToken, CreatorVault } from "@/lib/blockchain/types";
 import {
   buyCreatorTokens,
@@ -51,6 +52,8 @@ export function CreatorMarketTab({ profileUserId, isOwnProfile, viewerId }: Prop
   const refresh = useCallback(async () => {
     const version = ++refreshVersion.current;
     const t = await getProfileToken(profileUserId);
+    // Take up trades made on other devices before showing the vault.
+    if (t) await reconcileCreatorVault(t.tokenId);
     const [v, holding, ownerHolding, balance, held] = await Promise.all([
       t ? getCreatorVault(t.tokenId) : Promise.resolve(null),
       t && viewerId ? getProfileTokenHolding(viewerId, t.tokenId) : Promise.resolve(null),

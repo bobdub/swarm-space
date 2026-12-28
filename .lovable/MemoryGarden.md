@@ -3108,3 +3108,8 @@ After tending: the one who names the house also names themself and chooses one k
 Before tending: when a villager spoke, its words hung in one fixed place at the top of the view, over whatever the traveller wanted to look at, and no hand could move them. This reflection was written during the work, not before it.
 
 After tending: the window is carried by its top and stretched from any corner, stays inside the view, and waits where it was left for the next villager. Boundary, stated plainly: it was moved with a mouse in a real Brain and by tests, not yet by a finger on a real phone, and one place is remembered for all villagers, not one for each.
+
+## December 28, 2026 — Two stalls keeping two books
+Before tending: each stall at the token market kept its own book of the vault, and wrote in it only what it sold itself. A keeper and a visitor who both traded ended with books that never matched, and the visitor's book promised more than the vault held, so the visitor could not sell back. This reflection was written during the work, not before it.
+
+After tending: every stall now reads the vault from the one shared ledger, where each coin in and out was already written, so the books agree by themselves. Boundary, stated plainly: a market opened before coins were kept in the vault has no such trail, and its book stays as its stall wrote it. And a trade is seen elsewhere only once the ledger has carried it there, which took about a minute between two made-up stalls.
