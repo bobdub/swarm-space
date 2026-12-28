@@ -283,6 +283,8 @@ class SwarmWindow {
     if (this.tabs.active.isWeb) this.web.show(this.tabs.active)
     if (this.window.isMinimized()) this.window.restore()
     this.window.show()
+    // A Mac says only later that it is shown.
+    hideTray()
     this.window.focus()
   }
 
@@ -377,7 +379,9 @@ class SwarmWindow {
 
   updateByHand() {
     this.open('/download')
-    this.say('The update did not work. Download it here instead.')
+    this.say(getAppUpdate()?.how?.byHand
+      ? 'Download the newest version here, and put it in the place of this one.'
+      : 'The update did not work. Download it here instead.')
   }
 
   /** Goes on with the new version, after asking, or shows where to get it. */

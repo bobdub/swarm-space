@@ -11,7 +11,8 @@ fi
 umask 077
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-printf '%s' "$KEY" | base64 -di | openssl pkcs12 -nodes -nocerts -passin pass:swarm-browser -out "$work/key.pem"
+# Node decodes it, because a Mac's base64 knows other options.
+KEY="$KEY" node -e 'process.stdout.write(Buffer.from(process.env.KEY, "base64"))' | openssl pkcs12 -nodes -nocerts -passin pass:swarm-browser -out "$work/key.pem"
 openssl dgst -sha256 -sign "$work/key.pem" -out "$work/signature" "$1"
 node "$(dirname "$0")/app-release.mjs" seal "$1" "$work/signature" "$work/sealed"
 install -m 644 "$work/sealed" "$2"

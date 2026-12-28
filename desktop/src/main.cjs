@@ -138,6 +138,8 @@ async function start({ links }) {
     event.preventDefault()
     showAnyWindow(linkPath(link))
   })
+  // Its sign in a Mac's Dock was pressed, also while it goes on without a window.
+  app.on('activate', () => showAnyWindow())
   const { window } = openWindow({ saved: withLink(getLibrary().savedTabs(), pathIn([...process.argv, ...links])) })
   registerLinks(app)
   if (process.argv.includes(JUST_INSTALLED)) comeOut(window)

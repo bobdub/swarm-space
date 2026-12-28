@@ -46,14 +46,25 @@ function setUp(t, how = { file: SETUP, closed: true }) {
 }
 
 test('each way of installing the app is updated in its own way', () => {
-  const as = (platform, env = {}, execPath = '/x', packaged = true) => installedAs({ platform, env, execPath, packaged })
+  const as = (platform, env = {}, execPath = '/x', packaged = true, more = {}) =>
+    installedAs({ platform, arch: 'x64', env, execPath, packaged, isDeb: () => true, ...more })
+  const opt = '/opt/Swarm Browser/swarm-browser'
   assert.deepEqual(as('win32'), { file: SETUP, closed: true })
   assert.deepEqual(as('win32', { PORTABLE_EXECUTABLE_FILE: 'D:\\S.exe' }), { file: 'Swarm-Browser-Portable.exe', target: 'D:\\S.exe', closed: true })
   assert.deepEqual(as('linux', { APPIMAGE: '/home/b/S.AppImage' }), { file: 'Swarm-Browser.AppImage', target: '/home/b/S.AppImage' })
-  assert.deepEqual(as('linux', {}, '/opt/Swarm Browser/swarm-browser'), { file: 'Swarm-Browser.deb', asks: true })
+  assert.deepEqual(as('linux', {}, opt), { file: 'Swarm-Browser.deb', asks: 'apt-get' })
+  assert.deepEqual(as('linux', {}, opt, true, { isDeb: () => false }), { file: 'Swarm-Browser.rpm', asks: 'dnf' })
   assert.equal(as('linux'), null)
-  assert.equal(as('darwin'), null)
+  assert.deepEqual(as('darwin'), { file: 'Swarm-Browser-x64.dmg', byHand: true })
   assert.equal(as('win32', {}, '/x', false), null)
+  // Each on ARM takes the file for ARM.
+  const onArm = (platform, env, execPath, isDeb = () => true) => as(platform, env, execPath, true, { arch: 'arm64', isDeb }).file
+  assert.equal(onArm('win32'), 'Swarm-Browser-Setup-arm64.exe')
+  assert.equal(onArm('win32', { PORTABLE_EXECUTABLE_FILE: 'D:\\S.exe' }), 'Swarm-Browser-Portable-arm64.exe')
+  assert.equal(onArm('linux', { APPIMAGE: '/S.AppImage' }), 'Swarm-Browser-arm64.AppImage')
+  assert.equal(onArm('linux', {}, opt), 'Swarm-Browser-arm64.deb')
+  assert.equal(onArm('linux', {}, opt, () => false), 'Swarm-Browser-arm64.rpm')
+  assert.equal(onArm('darwin'), 'Swarm-Browser-arm64.dmg')
 })
 
 test('versions are compared as numbers', () => {
@@ -172,6 +183,20 @@ test('an AppImage is replaced at once, and otherwise left as it was', async (t) 
   assert.deepEqual([stuck.ready, stuck.failed], ['1.12.99', true], 'then the person is sent to the downloads')
 })
 
+test('a Mac is told of a new version and sent to the downloads', async (t) => {
+  const { publish, start, asked, runs } = setUp(t, { file: 'Swarm-Browser-arm64.dmg', byHand: true })
+  publish('1.12.99')
+  const app = start('1.12.98')
+  let told = 0
+  app.onChange = () => { told += 1 }
+  assert.equal(await app.look(), 'ready')
+  assert.deepEqual([app.ready, app.failed, told], ['1.12.99', true, 1])
+  app.closing()
+  assert.equal(await start('1.12.98').finishWaiting(), false)
+  assert.equal(runs.length, 0)
+  assert.deepEqual(asked, [LIST], 'nothing is fetched that would not be used')
+})
+
 test('the app reads what the release scripts write, and each build gets a higher version', { skip: process.platform === 'win32' }, async (t) => {
   const { root, served, start } = setUp(t)
   const scripts = path.join(__dirname, '../../scripts')
@@ -204,7 +229,7 @@ test('the Update button and the menu ask first, and then restart into the new ve
     failed: 'The update did not work. Download it here instead.',
     while: 'Getting the newest version. This can take a few minutes.',
     fromMenu: [question],
-    ...(process.platform === 'linux' && { refused: [question, 'The new version was not installed'], command: true, cancelled: [question] }),
+    ...(process.platform === 'linux' && { refused: [question, 'The new version was not installed'], command: true, dnf: true, cancelled: [question] }),
     asked: [question, question], installs: [SETUP, true]
   })
 })

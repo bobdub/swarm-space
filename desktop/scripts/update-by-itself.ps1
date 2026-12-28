@@ -21,7 +21,7 @@ function Update-Installed([bool]$open) {
   node -e "require(process.argv[1]).runInstaller(process.argv[2], { open: process.argv[3] === 'True' }).unref()" $code $setup $open
   if ($LASTEXITCODE -ne 0) { throw 'The installer did not start' }
   Wait-Until 'the installer is done' {
-    -not (Get-Process 'Swarm-Browser-Setup' -ErrorAction SilentlyContinue) -and (Test-Path $exe) -and (Get-Item $exe).CreationTime.Year -ne 2001
+    -not (Get-Process ([IO.Path]::GetFileNameWithoutExtension($setup)) -ErrorAction SilentlyContinue) -and (Test-Path $exe) -and (Get-Item $exe).CreationTime.Year -ne 2001
   }
   if (-not (Test-Path $shortcut)) { throw 'The shortcut is gone' }
 }
