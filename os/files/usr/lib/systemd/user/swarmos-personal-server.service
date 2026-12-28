@@ -7,7 +7,8 @@ ConditionPathExists=%h/.config/swarmos-personal-server/mounted
 ExecStart=/usr/lib/swarmos/personal-server-run
 Restart=on-failure
 RestartSec=2
-NoNewPrivileges=yes
+# The program ends the drive itself, and then knows that the person did not.
+KillMode=mixed
 
 [Install]
 WantedBy=default.target

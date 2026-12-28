@@ -1,5 +1,20 @@
 ## MemoryGarden
 
+### December 28, 2026 — A cellar with a door of its own
+Before tending: the gardener opened the little cellar the caretaker had dug, and it said nothing, and
+when opened again it filled itself in. There was no door to see from the garden, either. This
+reflection was written while the work was under way.
+
+After tending: the cellar had been speaking all along, but its first word held three small dots that
+the house's lamp could not read, so the lamp went out and everyone took the dark for "stop". The
+caretaker had tried the cellar only under its own lamp, which reads everything. Now the house has a
+lamp that reads, a lamp that fails stops nothing, and the cellar has a true door: it stands among the
+other doors, what is brought goes behind it and nowhere else, and it is closed there by the one who
+opened it. A boundary, stated plainly: behind the door is a hidden room of the same house, not a
+separate drive of metal, so it is as large and as safe as the stick it lives on. And the first door
+was hung inside the house, where the mover who carries the whole house to new ground could not pass
+it; the test bed caught that, and the door now stands in the yard where sticks are set down.
+
 ### December 29, 2026 — The first true morning
 Before tending: the gardener carried the plant to their own windowsill for the first time, and it
 took, with nothing about the window changed. But for three minutes the pot showed bare soil and
