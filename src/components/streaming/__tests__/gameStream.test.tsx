@@ -86,7 +86,7 @@ it('Watch joins the call of the game, and shows its board, players and story', a
   });
   expect(screen.getByTestId('board').textContent).toBe('Mira');
   expect(screen.getByText('A door creaks.')).toBeInTheDocument();
-  expect(screen.getByRole('link', { name: 'Play too' })).toHaveAttribute('href', '/roleplay');
+  expect(screen.getByRole('link', { name: 'Play too' })).toHaveAttribute('href', '/roleplay?table=first');
   expect(screen.queryByRole('button', { name: 'Brain' })).toBeNull();
   // A viewer's copy of the game stays silent, whatever it hears.
   expect(world.sent.every((sent) => (sent as [string, { t: string }])[1].t === 'watch')).toBe(true);

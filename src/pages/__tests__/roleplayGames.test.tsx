@@ -58,6 +58,15 @@ it('lists the games going on, to join any of them or start another', () => {
   expect([ROLEPLAY_ROOM_ID, other]).not.toContain(own);
 });
 
+it('keeps to the first table when a link names it, whichever game answers first', () => {
+  for (const path of [roleplayPathOf(ROLEPLAY_ROOM_ID), '/roleplay#peer-a']) {
+    const { unmount } = open(path);
+    tell(newRoleplayRoom(), 'peer-b', { host: 'Cy' });
+    expect(enter()).toBe(ROLEPLAY_ROOM_ID);
+    unmount();
+  }
+});
+
 it('opens the game a link names, before it has been heard from', () => {
   const invited = newRoleplayRoom();
   open(`${roleplayPathOf(invited)}#peer-a`);

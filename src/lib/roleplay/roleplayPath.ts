@@ -6,6 +6,8 @@ export const ROLEPLAY_ROOM_ID = 'roleplay-shared';
 /** Every other table has a call room of its own, named by whoever started it. */
 const TABLE_ROOM = 'roleplay-table-';
 const TABLE_NAME = /^[a-z0-9]{6,16}$/;
+/** What a link calls the first table. Shorter than any other name, so it is never one. */
+const FIRST = 'first';
 const LETTERS = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
 export const isRoleplayRoom = (roomId: unknown): roomId is string =>
@@ -23,9 +25,10 @@ export function roomOfTable(table: string | null | undefined): string {
   return isRoleplayRoom(roomId) ? roomId : ROLEPLAY_ROOM_ID;
 }
 
-/** The page of the game in this room, for someone who is to choose it. */
+/** The page with the game in this room picked. The first table is named too: without a name, whichever game is heard first is picked. */
 export function roleplayPathOf(roomId: string): string {
-  return roomId === ROLEPLAY_ROOM_ID || !isRoleplayRoom(roomId) ? ROLEPLAY_PATH : `${ROLEPLAY_PATH}?table=${roomId.slice(TABLE_ROOM.length)}`;
+  if (!isRoleplayRoom(roomId)) return ROLEPLAY_PATH;
+  return `${ROLEPLAY_PATH}?table=${roomId === ROLEPLAY_ROOM_ID ? FIRST : roomId.slice(TABLE_ROOM.length)}`;
 }
 
 /** A link that opens the game in this room and calls whoever shared it, so the two are sure to meet. */
