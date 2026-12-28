@@ -100,13 +100,22 @@ A newer version is written to the stick the same way. The account stays (below),
     (`swarmos_snaps` in `data.sh`) and they are fetched again at the next start with a network (`snaps`). What they kept in the
     home folder (`~/snap`) was never gone. A name the Snap Store no longer has ends up in `/var/lib/swarmos/snaps.gone`.
 - **The Personal Server** (`personal-server`), in *Applications*, is a server of the person's own for SWARM's encrypted storage
-  ([contract](../runbooks/personal-server-reference.md)). It asks for a name and a password, then shows what to paste under
+  ([contract](../runbooks/personal-server-reference.md)). It asks for a name and a password, then shows how to use it: what to paste under
   *Settings, Storage, Personal Servers* in SWARM, with a button to copy each. The password is the bearer token.
   - The server (`personal-server-run`) is Python's standard library, kept running by systemd for the person
     (`swarmos-personal-server.service`), also after the next start. It has no more rights than the person.
-  - What it holds is in `~/Personal Server/<name>`, which is in Files on the left while the server is mounted. No disk is mounted:
-    it is a folder and a bookmark. **Eject** stops the server and takes the bookmark away, and deletes nothing. Opening the app then
-    offers *Re-mount* and *Create new*, which makes another server beside the old one. One is mounted at a time.
+  - **It has a drive of its own**, `/run/media/swarm/<name>` (where a stick would be mounted too; `swarmos-media.conf` makes the
+    place), which is in Files on the left with an eject button. `bindfs` mounts it without an administrator. What it holds lies in
+    the account, in `~/.local/share/swarmos-personal-server/<name>`, so it is as large as the drive the account is on. The drive is
+    **not in the home folder**: nobody but the person may look into it, not even root, and `install-disk` copies the account as root. The
+    server mounts the drive, writes nowhere else, and answers 503 rather than "not found" if the drive has just gone.
+  - **It is unmounted in Files**, like a stick. The server then ends, and stays off at the next start; switching the computer off is
+    not unmounting. Nothing is deleted. Opening the app then offers *Re-mount* and *Create new*, which makes another server beside the
+    old one. One is mounted at a time.
+  - Opened while mounted, the app shows how to use it in SWARM, with *View drive*, and how to unmount it. It never unmounts.
+  - Files would ask udisks for the drives, which is not in the image, and show none: `session` sets `GIO_USE_VOLUME_MONITOR=unix`.
+    It also sets `LANG`, because without it yad refuses to open a window with a letter such as "…" in it.
+  - The first ones were a folder `~/Personal Server/<name>` with a bookmark. The server moves what such a folder holds into its drive.
   - `http://localhost:7777` is for Swarm Browser and other browsers on this computer. The address on the home network works in Chrome and
     Edge on another computer, which ask first. **Swarm Browser does not reach it**: tried with its Electron, Chromium blocks plain http
     from a secure page to any other computer there.
@@ -352,7 +361,7 @@ dotnet build os/window -c Release -o os/dist/window     # os/dist/window/SwarmOS
 ```
 
 The first start in the test also looks at the desktop: the welcome comes once and can be skipped, the menu has its parts and opens, the bar
-goes to the top and back, every program to create with opens a window, a Personal Server is created, ejected and mounted again (every later start has to find it running with what it holds), the Update Manager reads our signed list and refuses another, and
+goes to the top and back, every program to create with opens a window, a Personal Server is set up through its windows, shows how to use it, is unmounted the way Files does it and mounted again (every later start has to find it running with what it holds), the Update Manager reads our signed list and refuses another, and
 a box for added programs can be made. `SWARMOS_TEST_FLATHUB=1` (or the workflow's *flathub* choice) also adds a program from Flathub, runs it
 and takes it away: that fetches half a gigabyte from somebody else's server, so it is not part of every run.
 

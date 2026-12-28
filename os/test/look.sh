@@ -238,27 +238,45 @@ exec bash <<'LOOK'
   server=/usr/lib/swarmos/personal-server
   piece=$(printf swarm | sha256sum | cut -d' ' -f1)
   ask_server() { curl -fsS --max-time 10 -H 'Authorization: Bearer test-pass-1' "$@"; }
-  in_files() { grep -qs '^file://.*/Personal%20Server/Test%20one Test one$' "$HOME/.config/gtk-3.0/bookmarks" "$HOME/.gtk-bookmarks"; }
+  # What Files lists, from where it gets it.
+  in_files() { gio mount -l | grep -q '^Mount.*: Test one -> file:///run/media/.*/Test%20one$'; }
+  how_to() { pgrep -f '^yad --title=Personal Server.*To use it in SWARM.*To unmount it' && shown 'Personal Server'; }
   holds() { [ "$(ask_server "http://localhost:7777/chunks/$piece")" = swarm ]; }
   check 'the menu has the Personal Server' listed 'Personal Server,/usr/lib/swarmos/personal-server,'
   if [ ! -e "$HOME/kept" ]; then
-    check 'a Personal Server can be created' sh -c 'echo test-pass-1 | "$0" create "Test one"' "$server"
+    # Its real windows, one after the other. Only the form is filled in by this stand-in, since nobody types here.
+    mkdir -p /tmp/typed
+    printf '#!/bin/bash\ncase "$*" in *--field=Password:H*) printf "Test one\\ntest-pass-1\\n" ;; *) exec -a yad /usr/bin/yad "$@" ;; esac\n' > /tmp/typed/yad
+    chmod +x /tmp/typed/yad
+    PATH=/tmp/typed:$PATH "$server" &
+    check 'a Personal Server can be set up, and shows how to use it' within 60 how_to
     check 'and takes a piece' ask_server -X PUT --data-binary swarm "http://localhost:7777/chunks/$piece"
     check 'but not one with another hash' sh -c '[ "$(curl -s -o /dev/null -w "%{http_code}" -X PUT --data-binary other -H "Authorization: Bearer test-pass-1" "http://localhost:7777/chunks/$0")" = 400 ]' "$piece"
     check 'and nothing without the password' sh -c '[ "$(curl -s -o /dev/null -w "%{http_code}" "http://localhost:7777/chunks/$0")" = 401 ]' "$piece"
     check 'its address can be copied' sh -c '"$0" copy address && [ "$(xclip -o -selection clipboard)" = http://localhost:7777 ]' "$server"
-    check 'it is in Files' in_files
+    check 'its drive is in Files' in_files
+    check 'and holds the piece' sh -c '[ "$(cat "/run/media/$(id -un)/Test one/chunks/"*/"$0")" = swarm ]' "$piece"
+    pkill -f '^yad --title=Personal Server'
     "$server" &
-    check 'its window opens' within 30 shown 'Personal Server'
+    check 'opened again it shows how to use it' within 30 how_to
+    check 'and unmounts nothing' eval 'holds && in_files'
     sleep 3
     picture personal-server
+    "$server" view &
+    check 'the drive can be viewed' within 30 shown 'Test one'
+    sleep 3
+    picture personal-server-drive
     pkill -f '^yad --title=Personal Server'
-    check 'it can be ejected' "$server" eject
-    check 'then nothing answers, and it is gone from Files' eval '! ask_server http://localhost:7777/health && ! in_files'
+    # What the eject button in Files does.
+    check 'it can be unmounted' within 10 gio mount -u "/run/media/$(id -un)/Test one"
+    gone() { ! ask_server http://localhost:7777/health && ! in_files && [ ! -e "/run/media/$(id -un)/Test one" ] && [ ! -e "$HOME/.config/swarmos-personal-server/mounted" ]; }
+    check 'then nothing answers, and the drive is gone from Files' within 10 gone
     check 'and mounted again' "$server" mount 'Test one'
+    # The installer copies the account as root, which may not look into a person's drive.
+    check 'the drive is not in the home folder' sh -c '! grep -q "^personal-server $HOME/" /proc/mounts'
   fi
   check 'the Personal Server runs, and holds the piece' within 60 holds
-  check 'and has its place in Files' in_files
+  check 'and has its drive in Files' in_files
   check 'sudo and pkexec give the user nothing' sh -c '! sudo -n true && ! pkexec --disable-internal-agent true'
   # The browser's Update button: a file we did not sign is refused, whatever it is.
   check 'a file nobody signed is not installed' sh -c 'mkdir -p /tmp/t && echo x > /tmp/t/Swarm-Browser.deb && echo "{\"list\":\"{}\",\"signature\":\"AAAA\"}" > /tmp/t/swarm-browser-desktop.json && ! PATH=/usr/lib/swarmos/bin:$PATH pkexec apt-get install -y /tmp/t/Swarm-Browser.deb && dpkg-query -W swarm-browser'
