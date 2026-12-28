@@ -23,18 +23,22 @@ jobs:
         with: { msystem: UCRT64, install: mingw-w64-ucrt-x86_64-qemu mingw-w64-ucrt-x86_64-ntldd }
       - shell: msys2 {0}
         run: |
-          pacman -Q | grep -i qemu
-          qemu-system-x86_64 --version; qemu-system-x86_64 -accel help; qemu-system-x86_64 -display help; qemu-system-x86_64 -audiodev help
-          ldd /ucrt64/bin/qemu-system-x86_64.exe | grep -i ucrt64 | awk '{print $3}' | sort -u > dlls; wc -l dlls
-          xargs du -ch < dlls | sort -h | tail -25; ls -l /ucrt64/bin/qemu-system-x86_64.exe
-          mkdir b; cp $(cat dlls) /ucrt64/bin/qemu-system-x86_64.exe b/; tar cJf b.tar.xz b; ls -l b.tar.xz
-          ls -l /ucrt64/share/qemu | grep -E 'bios|vga|kvmvapic|linuxboot'
+          set +e
+          pacman -Ql mingw-w64-ucrt-x86_64-qemu | grep -E 'x86_64|\.dll|share/qemu/(bios|vga|efi|kvmvapic|linuxboot|pxe)' | head -80
+          Q=$(pacman -Ql mingw-w64-ucrt-x86_64-qemu | awk '{print $2}' | grep -E 'qemu-system-x86_64\.exe$'); echo "Q=$Q"; D=$(dirname $Q)
+          export PATH=$D:$PATH
+          $Q --version; echo "exit $?"; $Q -accel help; $Q -display help; $Q -audiodev help; $Q -device help | grep -i -E 'virtio-(vga|gpu)|hda|usb-tablet|virtio-serial'
+          ntldd -R $Q | grep -v -i 'windows' | awk '{print $3}' | sort -u > dlls; wc -l dlls; cat dlls | tr '\\' '/' | xargs -I{} cygpath -u {} > dl2
+          xargs du -ch < dl2 | sort -h | tail -30; ls -l $Q
+          mkdir b; cp $(cat dl2) $Q b/; tar cJf b.tar.xz b; ls -l b.tar.xz
+          ls $D | head -50; ls -l $D/../share/qemu 2>/dev/null | head -80; ls $D/../lib/qemu 2>/dev/null | head -60
       - shell: bash
         env: { GH_TOKEN: "${{ github.token }}" }
         run: gh run download 52193541376 -R ${{ github.repository }} -n SwarmOS -D iso; ls -l iso
       - name: Boot
         shell: msys2 {0}
         run: |
+          set +e; Q=$(pacman -Ql mingw-w64-ucrt-x86_64-qemu | awk '{print $2}' | grep -E 'qemu-system-x86_64\.exe$'); export PATH=$(dirname $Q):$PATH
           qemu-img convert -f raw -O qcow2 iso/SwarmOS.iso disk.qcow2; qemu-img resize disk.qcow2 32G
           for a in "whpx -cpu host" "whpx" "tcg,thread=multi -cpu Nehalem"; do
             echo "=== $a"; rm -f s*.png
