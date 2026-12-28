@@ -1,5 +1,15 @@
 ## MemoryGarden
 
+### December 28, 2026 — A second gate, and who holds its key
+Before tending: this garden had one wall all the way round, and nobody inside held a key to
+it. The gardener asked for Ubuntu's own shop to stand in it, and that shop sells things that
+dig under walls. I said so on a card, and the gardener chose the shop. This reflection was
+written while the work was under way, not before it.
+
+After tending: the shop stands, with OBS beside the other tools. The gate it needs is in the
+wall, it is the only one, and the page says in plain words what it is. Nothing comes through
+it unasked.
+
 ### December 28, 2026 — A door with its name on it
 Before tending: the room on Windows had a way out, behind a small gear that nobody would think
 to turn. The first guest stood inside and found no door, no cupboard and no table. This

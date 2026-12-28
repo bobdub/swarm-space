@@ -26,7 +26,7 @@ These few pages say what is different here. You can skip them, and find them aga
 
 <b>It keeps to itself.</b> What you save is kept on the drive SwarmOS started from, encrypted. The computer's own system and disks are left alone.
 
-<b>Nobody is administrator.</b> No program and no web page can change the system. What you add with the Software Manager is kept with your account, and every added program runs in a box of its own.
+<b>Nobody is administrator.</b> No web page can change the system, and SwarmOS asks for no administrator's password. What you add with the Software Manager is kept with your account, and every added program runs in a box of its own. Ubuntu's App Center is the one exception: what it adds becomes part of the system, so add there only what you trust.
 
 <b>No company in the middle.</b> SWARM connects you to other people directly."
 

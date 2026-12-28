@@ -1,3 +1,12 @@
+// Ubuntu's App Center adds snaps for the whole system, and asks for an administrator's password, which nobody here has.
+// bobdub chose to have it all the same. It is the one place where the person at the computer can change the system:
+// whoever may add any snap may add one that does anything. Keep it to this one action.
+polkit.addRule(function (action, subject) {
+  if (action.id === 'io.snapcraft.snapd.manage' && subject.user === 'swarm' && subject.local && subject.active) {
+    return polkit.Result.YES
+  }
+})
+
 // Whoever sits at the computer may choose its time zone.
 polkit.addRule(function (action, subject) {
   if (action.id === 'org.freedesktop.timedate1.set-timezone' && subject.user === 'swarm' && subject.local && subject.active) {

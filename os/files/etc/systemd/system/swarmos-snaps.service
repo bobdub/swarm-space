@@ -1,0 +1,13 @@
+# Keeps snapd from fetching newer snaps unasked, and adds a person's snaps again after a newer SwarmOS.
+[Unit]
+Description=Look after the snaps of SwarmOS
+After=snapd.seeded.service snapd.service
+Wants=snapd.seeded.service
+
+[Service]
+# Not "oneshot": the start must not wait for the Snap Store.
+Type=exec
+ExecStart=/usr/lib/swarmos/snaps
+
+[Install]
+WantedBy=multi-user.target

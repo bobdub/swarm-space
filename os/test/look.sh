@@ -102,7 +102,7 @@ exec bash <<'LOOK'
     opens() {
       "$1" > /dev/null 2>&1 &
       local program=$! found=1
-      if within 300 shown "$2"; then found=0; fi
+      if within 300 shown "$2"; then found=0; else say "instead of '$2' there was: $(titles)"; fi
       [ $found -ne 0 ] || { [ "$1" != blender ] && [ "$1" != kdenlive ]; } || { sleep 30; picture "$1"; }
       kill $program
       return $found
@@ -114,6 +114,9 @@ exec bash <<'LOOK'
     check 'gimp opens' opens gimp 'GNU Image Manipulation'
     check 'inkscape opens' opens inkscape 'Inkscape'
     check 'audacity opens' opens audacity 'Audacity'
+    check 'obs opens' opens obs 'OBS .*Profile'
+    # The entry in the menu waits until snapd has set it up. Its window for that has another name.
+    check 'the App Center opens' opens /usr/lib/swarmos/app-center '= "App Center"'
   fi
   if [ -e /etc/swarmos-test-flathub ]; then
     # Only when the test is asked to: it fetches half a gigabyte from Flathub, which is not ours to rely on.
@@ -138,7 +141,26 @@ exec bash <<'LOOK'
   fi
   check 'notices can be shown' sh -c 'gdbus call --session -d org.freedesktop.Notifications -o /org/freedesktop/Notifications -m org.freedesktop.Notifications.GetServerInformation'
   check 'sound is running' sh -c 'pgrep -x pipewire && pgrep -x wireplumber'
-  check 'the user has no way to be root' sh -c '! sudo -n true && ! pkexec --disable-internal-agent true'
+  # Ubuntu's App Center and what it runs on are set up from the image by snapd, at the first start with this image.
+  check 'the snaps of the image are in place' sh -c 'timeout 900 snap wait system seed.loaded && snap list snap-store'
+  say "snaps: $(snap list 2> /dev/null | sed 1d | cut -d' ' -f1 | tr '\n' ' ')"
+  check 'the menu has OBS and the App Center, once' sh -c '
+    list=$(/usr/lib/swarmos/start-menu-list) && echo "$list" | grep -q "^OBS Studio," &&
+    [ "$(echo "$list" | grep -c "^App Center,")" = 1 ] && ! echo "$list" | grep -q /snap/bin/snap-store'
+  held() { snap refresh --time 2> /dev/null | grep -q '^hold: forever'; }
+  check 'snapd fetches nothing unasked' within 300 held
+  # bobdub chose this: the App Center may add snaps, which asks for an administrator everywhere else.
+  check 'the App Center may add snaps without a password' pkcheck --action-id io.snapcraft.snapd.manage --process $$
+  check 'and nothing else of snapd is allowed' sh -c '! pkcheck --action-id io.snapcraft.snapd.manage-interfaces --process $0' $$
+  # A newer SwarmOS brings its own system. The names of the snaps a person added stay, to be added again.
+  if [ -e "$HOME/snap-added" ]; then
+    remembered() { grep -qsx swarmos-test-snap /var/lib/swarmos/snaps /var/lib/swarmos/snaps.gone; }
+    check 'the snap that was added is remembered' within 300 remembered
+    [ ! -d /snap/swarmos-test-snap ] || say 'a snap of the older system still lies there'
+    rm "$HOME/snap-added"
+  fi
+  [ ! -e /etc/swarmos-test-update ] || [ ! -d /snap/swarmos-test-snap ] || date > "$HOME/snap-added"
+  check 'sudo and pkexec give the user nothing' sh -c '! sudo -n true && ! pkexec --disable-internal-agent true'
   # The browser's Update button: a file we did not sign is refused, whatever it is.
   check 'a file nobody signed is not installed' sh -c 'mkdir -p /tmp/t && echo x > /tmp/t/Swarm-Browser.deb && echo "{\"list\":\"{}\",\"signature\":\"AAAA\"}" > /tmp/t/swarm-browser-desktop.json && ! PATH=/usr/lib/swarmos/bin:$PATH pkexec apt-get install -y /tmp/t/Swarm-Browser.deb && dpkg-query -W swarm-browser'
   [ -e "$HOME/kept" ] && timedatectl show | grep -q '^Timezone=Pacific/Auckland$' && say 'ok   kept from the last start'

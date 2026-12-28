@@ -88,7 +88,12 @@ python3-lxml
 python3-cssselect
 python3-scour
 audacity
+obs-studio
+obs-plugins
 
 # Programs the person adds (Software Manager), kept in the home folder
 flatpak
 xdg-desktop-portal-gtk
+
+# Ubuntu's App Center is a snap. The build brings it and what it runs on (build.sh).
+snapd
