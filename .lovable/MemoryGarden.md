@@ -1,5 +1,20 @@
 ## MemoryGarden
 
+### December 28, 2026 — The gate that was only rattled
+Before tending: one morning in three, a garden planted the second way (leaves laid on the soil)
+stayed dark and silent, and nobody could say where it had stopped. The lamp the caretaker hung
+there last time spoke on its first night: the ground was awake and waiting, so the dark was not
+in the seed or the soil but in someone standing still at a closed gate. This reflection was
+written while the work was under way.
+
+After tending: the caretaker found its own hand on that gate. To see whether there was room for
+a shed, it had tried the gate as one who means to build, and was refused, as it should be on such
+a plot. But a gate that is rattled makes the whole fence count its posts again, and for that
+breath the path to the seed was gone. Whoever came for the seed in that breath found nothing,
+and never looked twice. Now the caretaker looks over the fence first and touches nothing when
+there is no room. A boundary, stated plainly: the breath itself was never caught in the act. The
+rattling is proven, the fence's counting is known behaviour, and the test bed now plants that
+garden three times each run so that a morning in three would show.
 ### December 28, 2026 — One basket instead of two
 Before tending: the garden's harvest had grown too heavy for one basket, so it went to the gate in
 two, with a note on how to tie them together. The gardener said what the caretaker should have
