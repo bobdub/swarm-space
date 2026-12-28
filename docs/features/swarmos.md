@@ -203,7 +203,8 @@ A newer version is written to the stick the same way. The account stays (below),
 
 ## On top of another Linux
 
-`SwarmOS.deb` (`os/app/`) is SwarmOS without the system underneath, for Ubuntu, Debian and what is made from them, 64-bit:
+`SwarmOS.deb` (`os/app/`) is SwarmOS without the system underneath, for Ubuntu, Debian and what is made from them.
+It holds scripts only, so the one file is for 64-bit Intel, AMD and ARM alike (`Architecture: all`):
 
 ```
 sudo apt install ./SwarmOS.deb
@@ -223,7 +224,10 @@ sudo apt install ./SwarmOS.deb
     is nothing underneath, so the screen goes dark until a key is pressed.
 - The tools (Files, Calculator, Terminal, Text editor) and the menu's icons are recommended packages, so they come along unless
   somebody installs without those. The menu lists the tools that are there.
-- The first start installs Swarm Browser if it isn't there: the published one, checked against our signed list like in the image.
+- The first start installs Swarm Browser if it isn't there: the published one for the computer's processor (`need-browser`),
+  checked against our signed list like in the image.
+- There is no `SwarmOS.rpm`: Fedora no longer has `tint2`, the program of the bar. Whether Fedora gets SwarmOS
+  another way is bobdub's to decide. A first version of the package is in commit `91245e2`.
 - It uses the account Swarm Browser has on that computer. The browser runs once for each account, so SwarmOS offers to close it first.
 - It changes nothing about the system: its settings are its own files, and it only suggests the packages that would bring half of another desktop along.
   Network, sound, screen, updates and passwords stay that system's business. Removing the package leaves the account.

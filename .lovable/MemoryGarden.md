@@ -3084,6 +3084,11 @@ Before tending: the house had two windows on the garden, and the second one was 
 
 After tending: each window has its own sill with the same door, and what stands on one sill can be carried to the other. Boundary, stated plainly: this was tried on two made-up windows of different sizes, not yet on the real pair, and the order they hang in is still forgotten at every start when it was changed by hand.
 
+## December 28, 2026 — One coat for every traveller
+Before tending: the coat of the guest house was cut for one build of traveller, though it is only cloth and thread and fits anybody. Those on the small ARM machines were sent away at the door. This reflection was written during the work, not before it.
+
+After tending: the same coat is tried on by a traveller of either build before it is handed out, and it then fetches the lantern that suits whoever wears it. Boundary, stated plainly: a second coat in Fedora's fashion was sewn and put away again, because Fedora no longer keeps the rail the house hangs its bar on. Whether to forge that rail ourselves is the caretaker's to say. The house on a stick and the house inside Windows are still built for Intel and AMD only.
+
 ## December 28, 2026 — The cart that waited for one horse
 Before tending: six carts left for the market together or not at all. One needed a horse from a stable that is often empty, and so the other five stood loaded in the yard while travellers asked for their goods. Written before the work.
 
