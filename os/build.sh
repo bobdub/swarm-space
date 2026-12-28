@@ -37,11 +37,9 @@ for file in "Swarm-Browser$suffix.deb" swarm-browser-desktop.json; do
   if [ -n "${SWARM_DEB:-}" ]; then cp "$SWARM_DEB/$file" "$work/browser/"
   else curl -fsSL --retry 3 -o "$work/browser/$file" "$downloads/$file"; fi
 done
-# Inside SwarmOS it has one name, whatever the processor (install-browser).
-[ -z "$suffix" ] || mv "$work/browser/Swarm-Browser$suffix.deb" "$work/browser/Swarm-Browser.deb"
 bash "$here/signing-key.sh" > "$work/signing-key.pem"
 browser=$("$here/files/usr/lib/swarmos/verify-browser" \
-  "$work/browser/swarm-browser-desktop.json" "$work/browser/Swarm-Browser.deb" "$work/signing-key.pem")
+  "$work/browser/swarm-browser-desktop.json" "$work/browser/Swarm-Browser$suffix.deb" "$work/signing-key.pem")
 echo "Swarm Browser $browser is signed by us"
 
 echo "== The system"
@@ -64,9 +62,9 @@ mmdebstrap --mode=root --variant=minbase --format=directory --architectures="$ar
   --dpkgopt='path-exclude=*/lib/firmware/liquidio/*' \
   "${phones[@]}" \
   --dpkgopt='path-exclude=*/lib/firmware/qed/*' \
-  --customize-hook="copy-in $work/browser/Swarm-Browser.deb /var/tmp" \
-  --customize-hook='chroot "$1" apt-get install -y /var/tmp/Swarm-Browser.deb' \
-  --customize-hook='rm "$1/var/tmp/Swarm-Browser.deb"' \
+  --customize-hook="copy-in $work/browser/Swarm-Browser$suffix.deb /var/tmp" \
+  --customize-hook='chroot "$1" apt-get install -y /var/tmp/Swarm-Browser'"$suffix.deb" \
+  --customize-hook='rm "$1/var/tmp/Swarm-Browser'"$suffix"'.deb"' \
   "$release" "$root" \
   "deb [signed-by=$keyring] $ubuntu $release $components" \
   "deb [signed-by=$keyring] $ubuntu $release-updates $components" \

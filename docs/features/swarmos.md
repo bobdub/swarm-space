@@ -194,7 +194,7 @@ A newer version is written to the stick the same way. The account stays (below),
   for the processor it runs on. So a SwarmOS for Intel can never be handed the ARM image as its newer version, whatever
   the file is called and wherever it comes from, nor the other way round. A SwarmOS for Intel from before this refuses
   the ARM list too, by that same word. The Update Manager and `install-system` ask for the list of their own kind, and
-  `verify-browser` looks up `Swarm-Browser-arm64.deb` in the browser's list.
+  `install-browser` checks the browser under the name `Swarm-Browser-arm64.deb`, which is the name `verify-browser` then looks up in the browser's list.
 - **Its own workflow**, `swarmos-arm64.yml`, on GitHub's ARM runner. On main it publishes the image, the list and
   `SHA256SUMS-arm64.txt`, and takes away only older ARM images. `swarmos.yml` takes away only older Intel images. Neither
   touches the other's files, and one failing does not hold the other back.

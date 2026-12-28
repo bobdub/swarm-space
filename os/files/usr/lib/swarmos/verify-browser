@@ -1,6 +1,7 @@
 #!/bin/bash
 # Prints the version of a downloaded Swarm-Browser.deb if the signed list names exactly this file. Fails otherwise.
-# On an ARM computer the file it looks up in the list is Swarm-Browser-arm64.deb, the browser for that processor.
+# The file is looked up in the list under the name it has, so it has to be saved under the name it is published
+# with: Swarm-Browser-arm64.deb is the browser for ARM computers.
 # The same check as desktop/src/updates.cjs and appUpdate.cjs, for the build and for updates.
 #   verify-browser <signed list> <deb> <public key>
 # Without a file yet, it prints the version that a list we signed names (the Update Manager):
@@ -16,9 +17,8 @@ fi
 jq -ej .list "$1" > "$work/list"
 jq -ej .signature "$1" | base64 -d > "$work/signature"
 openssl dgst -sha256 -verify "$3" -signature "$work/signature" "$work/list" >&2
-arch=$(dpkg --print-architecture)
-deb=Swarm-Browser.deb
-[ "$arch" = amd64 ] || deb=Swarm-Browser-$arch.deb
-hash=$(jq -er --arg deb "$deb" 'select(.app == "desktop") | .files[$deb]' "$work/list")
+name=Swarm-Browser.deb
+[ -n "$only_list" ] || name=$(basename -- "$2")
+hash=$(jq -er --arg name "$name" 'select(.app == "desktop") | .files[$name]' "$work/list")
 [ -n "$only_list" ] || printf '%s  %s\n' "$hash" "$2" | sha256sum --check --strict --quiet >&2
 jq -er '.version | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))' "$work/list"
