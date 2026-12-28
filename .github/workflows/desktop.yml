@@ -153,6 +153,9 @@ jobs:
       - name: Build the Mac disk image
         if: runner.os == 'macOS'
         working-directory: desktop
+        env:
+          # Otherwise a pull request goes unsigned and tries something else than main. There is no certificate to give away.
+          CSC_FOR_PULL_REQUEST: 'true'
         run: npm run ${{ matrix.dist }}
 
       # --smoke-test loads the offline copy in a hidden window and exits 0 once
