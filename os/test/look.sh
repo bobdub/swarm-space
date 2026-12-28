@@ -54,6 +54,8 @@ exec bash <<'LOOK'
     # What its pages do, without the pages. The name is used from the next start on.
     check 'the computer can be named' pkexec /usr/lib/swarmos/computer-name Swarm-Test-7
     check 'but not anything' sh -c '! pkexec /usr/lib/swarmos/computer-name "a;b" && ! pkexec /usr/lib/swarmos/computer-name -x && grep -qx Swarm-Test-7 /var/lib/swarmos/name'
+    check 'the administrator can be named' pkexec /usr/lib/swarmos/start-password name tester-1
+    check 'but not anything' sh -c '! pkexec /usr/lib/swarmos/start-password name "a b" && ! pkexec /usr/lib/swarmos/start-password name "x ALL=(ALL) NOPASSWD: ALL" && ! pkexec /usr/lib/swarmos/start-password name Root && grep -qx tester-1 /var/lib/swarmos/admin-name'
     # The computer's own clock, against the time since the start: the two keep step unless something writes to it.
     own() { echo $(( $(cat /sys/class/rtc/rtc0/since_epoch) - $(cut -d. -f1 /proc/uptime) )); }
     alone() { local now; now=$(own); [ $(( now - $1 )) -ge -5 ] && [ $(( now - $1 )) -le 5 ]; }
@@ -277,7 +279,7 @@ exec bash <<'LOOK'
   fi
   check 'the Personal Server runs, and holds the piece' within 60 holds
   check 'and has its drive in Files' in_files
-  check 'sudo and pkexec give the user nothing' sh -c '! sudo -n true && ! pkexec --disable-internal-agent true'
+  check 'sudo and pkexec give the user nothing unasked' sh -c '! sudo -n true && ! pkexec --disable-internal-agent true'
   # The browser's Update button: a file we did not sign is refused, whatever it is.
   check 'a file nobody signed is not installed' sh -c 'mkdir -p /tmp/t && echo x > /tmp/t/Swarm-Browser.deb && echo "{\"list\":\"{}\",\"signature\":\"AAAA\"}" > /tmp/t/swarm-browser-desktop.json && ! PATH=/usr/lib/swarmos/bin:$PATH pkexec apt-get install -y /tmp/t/Swarm-Browser.deb && dpkg-query -W swarm-browser'
   [ -e "$HOME/kept" ] && timedatectl show | grep -q '^Timezone=Pacific/Auckland$' && say 'ok   kept from the last start'
@@ -297,8 +299,14 @@ exec bash <<'LOOK'
     say 'ok   the password opened the stick'
     check 'a wrong password changes nothing' sh -c 'printf "wrong\n12345678\n" | pkexec /usr/lib/swarmos/start-password change de; [ $? = 2 ]'
   else
+    check 'sudo gives nothing before there is a password' sh -c '! echo zyx87654 | sudo -S -k true && ! echo | sudo -S -k true'
     check 'a password can be chosen' sh -c 'printf "\nzyx87654\n" | pkexec /usr/lib/swarmos/start-password change de'
   fi
+  # The one password is the administrator's too. At a later start, and in a newer image, it has to be there again.
+  check 'sudo takes the password' sh -c 'echo zyx87654 | sudo -S -k id -u | grep -qx 0'
+  check 'and no other' sh -c '! echo zyx87655 | sudo -S -k true && ! echo | sudo -S -k true'
+  check 'and asks under the user name' sh -c 'echo | sudo -S -k true 2>&1 | grep -q "password for tester-1"'
+  check 'nobody else reads the kept password' sh -c '[ -e /var/lib/swarmos/admin-key ] && ! cat /var/lib/swarmos/admin-key'
   [ -e "$HOME/installed-from-here" ] && say 'this is the stick it was installed from'
   [ -e /etc/swarmos-first-start ] && say 'files of the first image are there'
   sync
