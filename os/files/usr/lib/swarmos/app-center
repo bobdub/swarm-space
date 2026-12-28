@@ -1,27 +1,68 @@
 #!/bin/bash
-# Ubuntu's App Center (the snap "snap-store"). The image brings it, and snapd sets it up at the start: once with an account,
-# and every time without one. Until that is done there is nothing to open, so this waits and says so.
+# Ubuntu's App Center (the snap "snap-store"). It is not in the image: with the snaps it runs on it is 1.2 GB, which an
+# image that is one file on GitHub has no room for, and it shows nothing without the Snap Store anyway. So it is fetched
+# from there when it is first opened, with the one right the user has over snaps (50-swarmos.rules). With an account it
+# stays, and comes back by itself after a newer SwarmOS (snaps). Without one it lasts until the computer is switched off.
+#
+#   app-center            asks, fetches it if it is not there, and opens it
+#   app-center --ready    whether snapd is set up and takes orders
+#   app-center --fetch    fetches it without asking or showing anything
 set -uo pipefail
-title="Setting up the App Center"
-icon=system-software-installer
+# Not "App Center": that is the name of the App Center's own window.
+title="Fetching the App Center"
+icon=system-software-install
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
 . /usr/lib/swarmos/dialogs.sh
 
-# Whether snapd is done setting up what the image brought. The user may not ask snapd's settings, which is what
-# "snap wait" does, so this goes by the service that waits for it, and by what snapd says of itself.
-ready() {
-  [ -x /snap/bin/snap-store ] || return 1
-  systemctl is-active --quiet snapd.seeded.service || snap debug seeding 2> /dev/null | grep -q '^seeded: *true'
+# The user may not ask snapd's settings, which is what "snap wait" does, so this goes by the service that waits for it,
+# and by what snapd says of itself.
+ready() { systemctl is-active --quiet snapd.seeded.service || snap debug seeding 2> /dev/null | grep -q '^seeded: *true'; }
+# The App Center has a branch for each Ubuntu, as Ubuntu's own image takes it.
+fetch() {
+  local channel
+  for channel in 2/stable/ubuntu-24.04 2/stable; do
+    snap install --channel="$channel" snap-store && return
+  done
+  return 1
 }
-[ "${1:-}" != --ready ] || { ready; exit; }
+case ${1:-} in
+  --ready) ready; exit ;;
+  --fetch) [ -x /snap/bin/snap-store ] || fetch; exit ;;
+esac
 
-if ! ready; then
-  (until ready; do ! systemctl is-failed --quiet snapd.seeded.service || exit 1; sleep 1; done) &
-  job=$!
-  window --progress --pulsate --auto-close --width=420 --button="Cancel:1" \
-    --text="The App Center is being set up. This takes a moment after the start." \
-    < <(tail -f --pid=$job /dev/null) || { kill $job 2> /dev/null; exit 0; }
-  if ! wait $job; then
-    tell dialog-error "The App Center could not be set up. Restarting SwarmOS tries again."
+if [ ! -x /snap/bin/snap-store ]; then
+  words="The App Center is not part of SwarmOS itself, so that SwarmOS stays one small download. It is fetched from Ubuntu's Snap Store now, about 1.2 GB, which needs the network and takes a few minutes."
+  if [ -e /run/swarmos-part ] || [ -n "${SWARMOS_GUEST:-}" ]; then
+    words="$words
+
+It is kept with your account, so this happens once."
+  else
+    words="$words
+
+SwarmOS keeps nothing this time, so it would be gone when the computer is switched off, and it takes room in the memory until then."
+  fi
+  ask "$words" "Fetch it" || exit 0
+  free=$(df --output=avail -BM /var/lib/snapd | tail -1 | tr -dc 0-9)
+  if [ "${free:-0}" -lt 1600 ]; then
+    tell dialog-warning "There are only $free MB free where SwarmOS keeps such things. The App Center and what it runs on take more than 1600 MB, so nothing was fetched."
+    exit 1
+  fi
+  if ! ready; then
+    (until ready; do ! systemctl is-failed --quiet snapd.seeded.service || exit 1; sleep 1; done) &
+    job=$!
+    window --progress --pulsate --auto-close --width=420 --button="Cancel:1" \
+      --text="Waiting for the part of SwarmOS that fetches it. This takes a moment after the start." \
+      < <(tail -f --pid=$job /dev/null) || { kill $job 2> /dev/null; exit 0; }
+    if ! wait $job; then
+      tell dialog-error "The App Center could not be fetched, because the part of SwarmOS that does it did not start. Restarting SwarmOS tries again."
+      exit 1
+    fi
+  fi
+  if ! busy "Fetching the App Center and what it runs on, about 1.2 GB…" fetch; then
+    failed "The App Center could not be fetched. Is the network connected?
+
+$(tail -n 4 "$work/said")"
     exit 1
   fi
 fi

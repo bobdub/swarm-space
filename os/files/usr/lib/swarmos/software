@@ -99,6 +99,14 @@ if ! command -v flatpak > /dev/null; then
   tell dialog-information "Programs are added through flatpak, which is not on this computer."
   exit
 fi
+# software --add <name at Flathub>: adds one of the programs SwarmOS suggests, and nothing else. The welcome offers
+# Blender and OBS Studio this way, which the image has no room for.
+if [ "${1:-}" = --add ]; then
+  while IFS='	' read -r id name _; do
+    [ "$id" != "${2:-}" ] || { add "$id" "$name"; exit; }
+  done < <(grep -v '^#' /usr/share/swarmos/software)
+  exit 2
+fi
 while :; do
   mine=$(added)
   {
@@ -108,7 +116,7 @@ while :; do
     done
   } > "$work/rows"
   answer=$(choose "Programs to add to SwarmOS, and those you added. They are kept with your account, and each runs in a box of its own.
-Blender, Kdenlive and the others under Applications are part of SwarmOS and are not listed here." \
+Kdenlive, Krita and the others under Applications are part of SwarmOS and are not listed here." \
     "$work/rows" --button="Close:1" --button="Search Flathub:2" --button="Take away:4" --button="Add:0")
   button=$?
   IFS='	' read -r id name _ <<< "$answer"

@@ -75,27 +75,24 @@ mousepad
 gpicview
 mpv
 
-# To create with. Each brings a good part of the image, so think before adding one.
-blender
+# To create with. Each brings a good part of the image, so think before adding one: the image is one file on GitHub,
+# which takes none over 2 GB (build.sh). Blender and OBS Studio are offered by the welcome and the Software Manager.
 kdenlive
 frei0r-plugins
 swh-plugins
 mediainfo
 kde-style-breeze
 krita
-kolourpaint
 gimp
 inkscape
 python3-lxml
 python3-cssselect
 python3-scour
 audacity
-obs-studio
-obs-plugins
 
 # Programs the person adds (Software Manager), kept in the home folder
 flatpak
 xdg-desktop-portal-gtk
 
-# Ubuntu's App Center is a snap. The build brings it and what it runs on (build.sh).
+# Ubuntu's App Center is a snap. It is fetched when it is first opened (app-center): this is what fetches it.
 snapd

@@ -1,12 +1,12 @@
 # Programs the Software Manager suggests: their name at Flathub, what they are called, and what they are for.
 # Only what is known there under exactly this name can be listed. Anything else is found with its search.
-org.videolan.VLC	VLC	Plays nearly every film and sound file
+org.blender.Blender	Blender	Makes 3D models, animation and films
 com.obsproject.Studio	OBS Studio	Records the screen and streams it live
+org.videolan.VLC	VLC	Plays nearly every film and sound file
 org.libreoffice.LibreOffice	LibreOffice	Letters, tables and slides
 org.godotengine.Godot	Godot	Makes games, in 2D and 3D. Large: it brings its building tools
 org.darktable.Darktable	darktable	Develops photos from a camera
 org.musescore.MuseScore	MuseScore	Writes and plays sheet music
 org.ardour.Ardour	Ardour	Records and mixes music
 org.mozilla.firefox	Firefox	A browser for the ordinary web
-org.blender.Blender	Blender, newest	The newest Blender, next to the one in SwarmOS
 org.kde.kdenlive	Kdenlive, newest	The newest Kdenlive, next to the one in SwarmOS

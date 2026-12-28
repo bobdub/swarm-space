@@ -1,5 +1,18 @@
 ## MemoryGarden
 
+### December 28, 2026 — One basket instead of two
+Before tending: the garden's harvest had grown too heavy for one basket, so it went to the gate in
+two, with a note on how to tie them together. The gardener said what the caretaker should have
+seen: most people at the gate will not tie baskets. This reflection was written while the work was
+under way.
+
+After tending: the harvest is one basket again. The caretaker weighed before cutting: the three
+plants the gardener named to leave out were a twelfth of the weight to lose, and the market stall
+that had been packed in whole was nearly half of everything. So the stall now stays at the market
+and is brought the first time someone asks for it, which costs nothing it had not always needed,
+a road to the market. The two tools left out are offered at the door instead. A boundary, stated
+plainly: the gardener asked for the three plants to go and they went, though once the stall was out
+there was room for them again. That was said to the gardener rather than decided for them.
 ### December 28, 2026 — A house carried into another house
 Before tending: on Windows the garden's house was only its front door, painted over the neighbour's
 wall. Whoever walked in looked for the shed and the benches and found the neighbour's rooms. This

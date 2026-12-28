@@ -13,12 +13,13 @@ titles=(
   "How it differs from a regular system"
   "Finding your way"
   "Make it yours"
+  "Add more creative tools"
   "Before you go on"
 )
 pages=(
   "SwarmOS is a small system built around <b>SWARM</b>, the Imagination network.
 
-It starts straight into <b>Swarm Browser</b>, where your account, your posts, your calls and the 3D world are. Around it are the tools to make things with: Blender, Kdenlive, Krita and more.
+It starts straight into <b>Swarm Browser</b>, where your account, your posts, your calls and the 3D world are. Around it are the tools to make things with: Kdenlive, Krita, GIMP, Inkscape, Audacity and more.
 
 These few pages say what is different here. You can skip them, and find them again in the menu."
 
@@ -48,6 +49,15 @@ The bar shows what is open. Network, sound and battery are at its right end."
 
 <b>More than one screen:</b> Settings, Screens. <b>Your keyboard:</b> Settings, Keyboard."
 
+  "Two large programs are not in SwarmOS itself, so that it stays one small download. You can add them now, or any time later with the <b>Software Manager</b>:
+
+  •  <b>Blender</b>: 3D models, animation and films
+  •  <b>OBS Studio</b>: records the screen and streams it live
+
+Each is fetched from Flathub, so this needs the network, and the first one takes a while because it brings what the others need too. They are kept with your account and need no password.
+
+This step is optional. <b>Next</b> goes on without adding anything."
+
   "<b>Save your Recovery Link</b> somewhere outside this drive. It is in Swarm Browser under Settings, Security, and it is the only way back to your account if the drive is lost.
 
 <b>A start password</b> keeps the drive closed to whoever finds it. The set-up of the first start offers one, and Settings has it later.
@@ -60,6 +70,8 @@ last=$((${#pages[@]} - 1))
 while :; do
   buttons=(--button="Skip:1")
   [ $page -eq 0 ] || buttons+=(--button="Back:2")
+  # The page that offers more programs has a button for each (software --add).
+  [ "${titles[$page]}" != "Add more creative tools" ] || buttons+=(--button="Add Blender:3" --button="Add OBS Studio:4")
   if [ $page -lt $last ]; then buttons+=(--button="Next:0"); else buttons=(--button="Back:2" --button="Start:1"); fi
   # The lines are broken here: left to itself the window gets far too tall for its words.
   yad --title="Welcome to SWARM" --window-icon=swarm-browser --image=swarm-browser --center --on-top \
@@ -71,6 +83,9 @@ $(fold -s -w 80 <<< "${pages[$page]}")"
   case $? in
     0) page=$((page + 1)) ;;
     2) page=$((page - 1)) ;;
+    # The same page comes back after it, for the other one or to go on.
+    3) /usr/lib/swarmos/software --add org.blender.Blender ;;
+    4) /usr/lib/swarmos/software --add com.obsproject.Studio ;;
     *) exit 0 ;;
   esac
 done
