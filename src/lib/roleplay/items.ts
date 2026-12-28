@@ -31,6 +31,8 @@ export function gainItem(items: Item[], name: string, by: number): Item[] {
   return by > 0 ? changeQuantity([...items, { name, quantity: 0 }], name, by) : items;
 }
 
+export const findCarried = (items: readonly Item[], name: string): Item | undefined => items.find((i) => same(i.name, name));
+
 export const removeItem = (items: Item[], name: string): Item[] => items.filter((i) => !same(i.name, name));
 
 export function readItems(raw: unknown): Item[] {

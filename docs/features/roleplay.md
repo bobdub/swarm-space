@@ -81,7 +81,7 @@ Files: `vaultPool.ts` (odds and amounts), `adventureVault.ts` (storing, paying, 
 - A changed app could fake its die and so reach more squares, and with them more of the vault. The 10 seconds slow that down.
 - An app from before the Dragon Master style does not see a player who uses it.
 
-- Whether a player really carries the item they use is taken on their word.
+- What a player carries is taken on their word. The DM's device refuses a send or swap of more than they last said they carry, and counts down as items move, so an item cannot leave twice.
 - There is one room for everybody, open to anyone who visits the page. There are no private tables, and no way to remove a player.
 - The rules keep honest players in step. They do not stop someone who runs a modified app, who could fake a roll or take the DM's seat.
 - When everyone has left, a game that was not saved is gone.

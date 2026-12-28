@@ -449,12 +449,22 @@ describe('boosts, items and the Dragon-Master', () => {
   it('go from one player to another once, through the DM', () => {
     const { a, b } = two();
     const c = join('peer-c', 'Cy');
+    b.sendItem('peer-c', 'Old map', 2);
+    expect(c.getView().game?.shares['peer-c']).toBeUndefined();
+    clock += 16_000;
+    b.beat();
+    b.carry([{ name: 'Old map', quantity: 3 }]);
     expect(b.sendItem('peer-c', 'Old map', 2)).toBe(true);
     const asked = sent.find((s) => s.message.t === 'send')!.message;
     a.receive('peer-b', asked);
     expect(c.getView().game?.shares).toMatchObject({ 'peer-b': { sent: [{ name: 'Old map', quantity: 2 }] }, 'peer-c': { given: [{ name: 'Old map', quantity: 2 }] } });
     expect(c.getView().log.filter((e) => e.kind === 'sent')).toMatchObject([{ byWho: 'Bo', who: 'Cy', item: 'Old map', quantity: 2 }]);
     expect(b.maySend()).toBe(true);
+    // What is gone cannot be sent again, even before the sender's own bag has caught up.
+    b.sendItem('peer-c', 'Old map', 2);
+    expect(c.getView().game?.shares['peer-c'].given).toEqual([{ name: 'Old map', quantity: 2 }]);
+    clock += 16_000;
+    b.beat();
     // Nothing moves without the DM's device, and a second one waits for the first.
     room.delete('peer-a');
     b.sendItem('peer-c', 'Old map', 1);
@@ -479,6 +489,10 @@ describe('boosts, items and the Dragon-Master', () => {
     const { a, b } = two();
     const c = join('peer-c', 'Cy');
     const [rope, lamp] = [{ name: 'Rope', quantity: 2 }, { name: 'Lamp', quantity: 1 }];
+    b.offerSwap('peer-c', rope, lamp);
+    expect(c.getView().game?.offers).toEqual({});
+    b.carry([rope]);
+    c.carry([lamp]);
     expect(b.offerSwap('peer-a', rope, lamp)).toBe(true);
     expect(a.getView().game?.offers).toEqual({});
     b.offerSwap('peer-c', rope, lamp);
@@ -496,8 +510,24 @@ describe('boosts, items and the Dragon-Master', () => {
       shares: { 'peer-b': { sent: [rope], given: [lamp] }, 'peer-c': { sent: [lamp], given: [rope] } },
     });
     expect(b.getView().log.filter((e) => e.kind === 'swap')).toMatchObject([{ byWho: 'Bo', who: 'Cy', gave: rope, got: lamp }]);
-    // An offer goes when one of the two leaves.
+    // The offered item was sent to someone else in the meantime: no swap.
+    const d = join('peer-d', 'Di');
+    // Their bags have settled, and each found another of the same.
+    b.carry([lamp]); b.carry([rope]);
+    c.carry([rope]); c.carry([lamp]);
     b.offerSwap('peer-c', rope, lamp);
+    b.sendItem('peer-d', 'Rope', 2);
+    yes();
+    expect(d.getView().game?.shares['peer-d'].given).toEqual([rope]);
+    expect(c.getView().game?.shares['peer-c'].given).toEqual([rope]);
+    expect(c.getView().log.filter((e) => e.kind === 'swap')).toHaveLength(1);
+    expect(c.getView().game?.offers).toEqual({});
+    // An offer goes when one of the two leaves.
+    b.carry([]); b.carry([rope]);
+    clock += 16_000;
+    b.beat();
+    b.offerSwap('peer-c', rope, lamp);
+    expect(a.getView().game?.offers['peer-b']).toBeTruthy();
     room.delete('peer-c');
     a.remove('peer-c');
     expect(a.getView().game?.offers).toEqual({});

@@ -31,7 +31,7 @@
 import { readCharacter, type Character, type Skill } from './character';
 import { rollUpTo } from './dice';
 import { distance, landingPlace, PIECE_GAP, readPlace, type Place } from './globe';
-import { cleanItemName, readItems, shownItems, type Item, declareItem, findDeclared, gainItem, isBoost, MAX_DECLARED, readDeclared, type Declared } from './items';
+import { cleanItemName, findCarried, readItems, shownItems, type Item, declareItem, findDeclared, gainItem, isBoost, MAX_DECLARED, readDeclared, type Declared } from './items';
 import { isPlayersLine, isQuantity, readLot, type Lot, isTale, MAX_STORY_LENGTH, mergeEntries, readEntry, readText, type LogEntry, type NewEntry, type TaleEntry } from './log';
 import {
   gamePostText, HARMFUL_DANGER, healthOf, isHealth, joinTales, keepSave, MAX_PEOPLE, MAX_SAVES, newestPage, readPlaces, readSave, readSaves, readShares, readTale, taleMark, talePages, wantsSave,
@@ -838,6 +838,26 @@ export class RoleplayTable {
     return { ...Object.fromEntries(Object.entries(rest).slice(-(MAX_PEOPLE - 1))), [peerId]: { ...share, name, [side]: list } };
   }
 
+  /** Does this player carry that much of the item, by their own last word? */
+  private carries(peerId: string, lot: Lot): boolean {
+    return (findCarried(this.view.players.get(peerId)?.items ?? [], lot.name)?.quantity ?? 0) >= lot.quantity;
+  }
+
+  /**
+   * DM: what the players carry once these lots have changed hands, ahead of their own word,
+   * so that the same item cannot be sent or swapped away twice in the meantime.
+   */
+  private settleCarried(moves: ReadonlyArray<[from: string, to: string, lot: Lot]>): void {
+    const players = new Map(this.view.players);
+    for (const [from, to, lot] of moves) {
+      for (const [id, by] of [[from, -lot.quantity], [to, lot.quantity]] as const) {
+        const p = players.get(id);
+        if (p) players.set(id, { ...p, items: shownItems(gainItem([...(p.items ?? [])], lot.name, by)) });
+      }
+    }
+    this.set({ players });
+  }
+
   /** Can this player send an item now? One at a time, or a quick second tap would send what is already gone. */
   maySend(): boolean {
     const { game } = this.view;
@@ -864,12 +884,13 @@ export class RoleplayTable {
     const byWho = players.get(from)?.character.name;
     const who = players.get(to)?.character.name;
     if (!this.isDm() || game?.phase !== 'live' || message.game !== game.id || this.handed.has(id)) return;
-    if (!byWho || !who || to === from || to === this.selfId || !item || !isQuantity(quantity)) return;
+    if (!byWho || !who || to === from || to === this.selfId || !item || !isQuantity(quantity) || !this.carries(from, { name: item, quantity })) return;
     const less = this.withItem(game.shares, from, 'sent', item, quantity);
     const shares = less && this.withItem(less, to, 'given', item, quantity);
     if (!shares) return;
     this.handed.add(id);
     this.change({ shares });
+    this.settleCarried([[from, to, { name: item, quantity }]]);
     this.write({ kind: 'sent', by: from, byWho, to, who, item, quantity });
   }
 
@@ -893,7 +914,7 @@ export class RoleplayTable {
     const { game, players } = this.view;
     const [id, to, give, want] = [readText(message.id, 60), readText(message.to, 200), readLot(message.give), readLot(message.want)];
     if (!this.isDm() || game?.phase !== 'live' || message.game !== game.id || from === this.selfId || to === this.selfId) return;
-    if (!id || !give || !want || to === from || !players.has(from) || !players.has(to)) return;
+    if (!id || !give || !want || to === from || !players.has(from) || !players.has(to) || !this.carries(from, give) || !this.carries(to, want)) return;
     this.change({ offers: { ...game.offers, [from]: { id, to, give, want } } });
   }
 
@@ -905,12 +926,14 @@ export class RoleplayTable {
     if (sender !== from && sender !== offer.to) return;
     const offers = without(game.offers, from);
     const [byWho, who] = [players.get(from)?.character.name, players.get(offer.to)?.character.name];
-    if (sender === from || message.yes !== true || !byWho || !who) { this.change({ offers }); return; }
+    // Either may have parted with their half since the offer was made: then there is no swap.
+    if (sender === from || message.yes !== true || !byWho || !who || !this.carries(from, offer.give) || !this.carries(offer.to, offer.want)) { this.change({ offers }); return; }
     // Both halves or neither.
     const moves: Array<[string, 'given' | 'sent', Lot]> = [[from, 'sent', offer.give], [offer.to, 'given', offer.give], [offer.to, 'sent', offer.want], [from, 'given', offer.want]];
     const shares = moves.reduce<Shares | null>((held, [id, side, lot]) => held && this.withItem(held, id, side, lot.name, lot.quantity), game.shares);
     if (!shares) { this.change({ offers }); return; }
     this.change({ offers, shares });
+    this.settleCarried([[from, offer.to, offer.give], [offer.to, from, offer.want]]);
     this.write({ kind: 'swap', by: from, byWho, to: offer.to, who, gave: offer.give, got: offer.want });
   }
 
