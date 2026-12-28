@@ -1,0 +1,53 @@
+#!/bin/bash
+# Close, Restart and Sleep of the menu. They are about SwarmOS, never about the computer: that belongs to the system underneath.
+#   power close     closes what is open here as the person would, then SwarmOS
+#   power restart   the same, and SwarmOS opens again
+#   power sleep     shows the desktop underneath, and leaves everything here open until it is used again
+set -uo pipefail
+app=/usr/lib/swarmos
+ask() { yad --title=SwarmOS --window-icon=swarmos --center --borders=16 --width=460 --height=150 "$@"; }
+
+if [ "${1:-}" = sleep ]; then
+  if [ -n "${SWARMOS_LOGIN:-}" ]; then
+    # There is no desktop underneath. The screen goes dark until a key or the mouse wakes it.
+    sleep 1 # the mouse is still moving from the click
+    xset +dpms
+    exec xset dpms force off
+  fi
+  case ${SWARMOS_UNDER:-} in
+    x11)
+      export DISPLAY="$SWARMOS_UNDER_DISPLAY" XAUTHORITY="$SWARMOS_UNDER_XAUTHORITY"
+      window=$(wmctrl -lx 2> /dev/null | awk '$3 == "Xephyr.Xephyr" && $5 == "SwarmOS" { print $1; exit }')
+      if [ -n "$window" ] && xdotool windowminimize "$window"; then exit; fi
+      ;;
+    wayland)
+      # On Wayland no program may put a window away, so the desktop itself is asked: GNOME for its overview, KDE to show the desktop.
+      busctl --user set-property org.gnome.Shell /org/gnome/Shell org.gnome.Shell OverviewActive b true 2> /dev/null && exit
+      busctl --user call org.kde.KWin /KWin org.kde.KWin showDesktop b true > /dev/null 2>&1 && exit
+      ;;
+  esac
+  ask --image=dialog-information --button="Close:0" --text="Press Alt+Tab to go to your desktop. SwarmOS stays as it is, with everything in it open, until you come back the same way."
+  exit
+fi
+
+case ${1:-} in close) word=Close ;; restart) word=Restart ;; *) exit 1 ;; esac
+# A second press while the first is at work changes nothing.
+exec 7> "$SWARMOS_STATE/leaving"
+flock -n 7 || exit 0
+
+windows() { wmctrl -lx 2> /dev/null | awk '$3 !~ /^tint2\./ { print $1 }'; }
+close_all() {
+  "$app/browser" close || return
+  for window in $(windows); do wmctrl -ic "$window"; done
+  for _ in $(seq 25); do [ -n "$(windows)" ] || return 0; sleep 0.2; done
+  return 1
+}
+if ! close_all; then
+  ask --image=dialog-question --button="Cancel:1" --button="$word all the same:0" \
+    --text="Something is still open here, and maybe asks you something first.
+
+$word SwarmOS all the same? What was not saved is lost." 7>&- || exit 0
+  for window in $(windows); do xdotool windowkill "$window"; done
+fi
+[ "$1" != restart ] || : > "$SWARMOS_STATE/again"
+exec openbox --exit

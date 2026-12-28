@@ -3007,3 +3007,8 @@ After tending: the house has a cellar door. It asks for a name and a key, says w
 Before tending: somebody drew a rod for sharks, rowed out by day and landed one. Then the sea around the boat held no other, and the rod went on pulling up fish as if nothing had been asked of it. This reflection was written during the work, not before it.
 
 After tending: a rod made for sharks is left alone by most fish, calls sharks from twice as far, and says where the next one swims. Boundary, stated plainly: a landed shark still rests for ten minutes, so the next one has to be sailed to.
+
+## December 28, 2026 — The front door of the guest house
+Before tending: the house that stands in somebody else's garden had its front door taken off, so guests found the rooms only through a side window marked "Settings and leaving". This reflection was written during the work, not before it.
+
+After tending: the door is back, with the same rooms behind it as at home, minus those that belong to the host. Its three last lines close the house, open it anew, or let it rest while the host's garden shows, and none of them touches the host's own lights. Boundary, stated plainly: resting was walked through on the older kind of desktop and on a bare Wayland one; on GNOME and KDE it asks the host politely, and that asking was not tried on a real one.

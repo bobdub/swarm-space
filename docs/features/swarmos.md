@@ -169,14 +169,26 @@ A newer version is written to the stick the same way. The account stays (below),
 sudo apt install ./SwarmOS.deb
 ```
 
-- **SwarmOS** in the app menu opens the desktop over the whole screen, on top of the one that is running. Alt+Tab goes back and forth, and
-  *Leave SwarmOS* in its settings closes it. It can also be chosen at the login, instead of the usual desktop.
+- **SwarmOS** in the app menu opens the desktop over the whole screen, on top of the one that is running. Alt+Tab goes back and forth.
+  It can also be chosen at the login, instead of the usual desktop.
+- **The menu button** is the first thing on the bar, as in the image, with Swarm Browser, *Tools*, *Applications* (the programs of that
+  computer), *Settings*, and *Restart SwarmOS*, *Sleep* and *Close SwarmOS* (`os/app/files/usr/lib/swarmos/power`). These three are about
+  the app, as in `SwarmOS.exe`, and never reach the computer, which is the other system's to switch off:
+  - **Close** closes what is open in SwarmOS as the person would, then SwarmOS. If something stays open, it asks first.
+    *Leave SwarmOS* in the settings does the same.
+  - **Restart** does the same and opens SwarmOS again.
+  - **Sleep** shows the desktop underneath and leaves everything in SwarmOS open. On an X11 desktop its window is put away, and its
+    place in that desktop's bar, or starting SwarmOS again, brings it back. On Wayland no program may put a window away, so GNOME is
+    asked for its overview and KDE to show its desktop; anywhere else SwarmOS says that Alt+Tab goes there. Chosen at the login there
+    is nothing underneath, so the screen goes dark until a key is pressed.
+- The tools (Files, Calculator, Terminal, Text editor) and the menu's icons are recommended packages, so they come along unless
+  somebody installs without those. The menu lists the tools that are there.
 - The first start installs Swarm Browser if it isn't there: the published one, checked against our signed list like in the image.
 - It uses the account Swarm Browser has on that computer. The browser runs once for each account, so SwarmOS offers to close it first.
 - It changes nothing about the system: its settings are its own files, and it only suggests the packages that would bring half of another desktop along.
   Network, sound, screen, updates and passwords stay that system's business. Removing the package leaves the account.
-- The settings, the bar and the look come from `os/files/`, so the two stay the same. The menu button of the image is left out: programs,
-  updates and switching off are the business of the system underneath.
+- The menu, the settings, the bar and the look come from `os/files/`, so the two stay the same. The menu leaves out what belongs to the
+  system underneath: the Software Manager, the Update Manager, the App Center and the Personal Server (`start-menu-list`).
 - How: a screen inside the screen (`os/app/files/usr/bin/swarmos`). On Wayland, as on Ubuntu, that is Xwayland and the graphics chip can draw. On an X11
   desktop it is Xephyr and the processor draws, so 3D worlds are slow there. SwarmOS chosen at the login has no such limit.
 

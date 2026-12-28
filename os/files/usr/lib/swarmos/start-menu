@@ -1,5 +1,6 @@
 #!/bin/sh
 # The menu of the first button on the bar: tools, applications, software, settings, and switching off.
+# In SwarmOS.deb too (os/app), where start-menu-list leaves out what belongs to the system underneath.
 # A press on the button while the menu is open closes it, and must not open it again.
 closed=${XDG_RUNTIME_DIR:-/tmp}/swarmos-menu-closed
 now() { date +%s%3N; }

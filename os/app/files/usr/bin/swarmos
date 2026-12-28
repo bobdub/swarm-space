@@ -2,12 +2,16 @@
 # Opens the SwarmOS desktop on top of the desktop that is running, over the whole screen.
 set -uo pipefail
 app=/usr/lib/swarmos
-ask() { yad --title=SwarmOS --window-icon=swarmos --center --borders=16 --width=460 "$@"; }
+ask() { yad --title=SwarmOS --window-icon=swarmos --center --borders=16 --width=460 --height=150 "$@"; }
 
 run=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/swarmos
 mkdir -p "$run" && chmod 700 "$run"
 exec 8> "$run/lock"
 if ! flock -n 8; then
+  # Asleep perhaps (power). On Wayland no program may bring another's window back.
+  if [ -z "${WAYLAND_DISPLAY:-}" ] && window=$(wmctrl -lx 2> /dev/null | awk '$3 == "Xephyr.Xephyr" && $5 == "SwarmOS" { print $1; exit }') && [ -n "$window" ]; then
+    xdotool windowactivate "$window" && exit
+  fi
   ask --button="Close:0" --text="SwarmOS is open already. Look for its window with Alt+Tab."
   exit
 fi
@@ -25,8 +29,10 @@ fi
 if [ -n "${WAYLAND_DISPLAY:-}" ] && [[ $(Xwayland -help 2>&1) == *-fullscreen* ]]; then
   # It would make its screen 640x480 and enlarge that, so it is told the size of the main one.
   size=$(xrandr --current 2> /dev/null | grep -o ' \(connected\|primary\) [0-9]\+x[0-9]\+' | sort -r | awk '{ print $2; exit }')
+  under=wayland
   screen=(Xwayland -fullscreen -geometry "${size:-1920x1080}")
 else
+  under=x11
   screen=(Xephyr -fullscreen -resizeable -title SwarmOS)
 fi
 # It lets in only who has this key. It chooses its number itself and writes it down when it is ready.
@@ -45,6 +51,10 @@ if [ -z "$number" ]; then
   exit 1
 fi
 xauth -q -f "$run/keys" add ":$number" . "$key"
-env -u WAYLAND_DISPLAY DISPLAY=":$number" XAUTHORITY="$run/keys" XDG_SESSION_TYPE=x11 GDK_BACKEND=x11 "$app/desktop" 8>&-
+env -u WAYLAND_DISPLAY DISPLAY=":$number" XAUTHORITY="$run/keys" XDG_SESSION_TYPE=x11 GDK_BACKEND=x11 \
+  SWARMOS_UNDER=$under SWARMOS_UNDER_DISPLAY="${DISPLAY:-}" SWARMOS_UNDER_XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}" "$app/desktop" 8>&-
+ended=$?
 kill $server 2> /dev/null
 wait $server
+# The person chose Restart.
+[ $ended -ne 10 ] || exec /usr/bin/swarmos

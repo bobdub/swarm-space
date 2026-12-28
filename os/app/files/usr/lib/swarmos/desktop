@@ -1,12 +1,22 @@
 #!/bin/sh
 # The SwarmOS desktop on a computer that has a system of its own: inside the desktop that runs there (bin/swarmos), or
 # instead of it, when SwarmOS was chosen at the login. It uses nothing from the settings of that system, and
-# changes none.
-export SWARMOS_GUEST=1 XDG_CURRENT_DESKTOP=SwarmOS
+# changes none. It ends with 10 when the person chose Restart and SwarmOS is to be opened again (power).
+SWARMOS_STATE=$(mktemp -d)
+export SWARMOS_GUEST=1 XDG_CURRENT_DESKTOP=SwarmOS SWARMOS_STATE
 [ "${1:-}" != login ] || export SWARMOS_LOGIN=1
-settings=$(mktemp -d)
-trap 'rm -rf "$settings"' EXIT
+trap 'rm -rf "$SWARMOS_STATE"' EXIT
 sed -f /usr/share/swarmos/openbox.sed -e 's#<file>menu.xml</file>#<file>/usr/share/swarmos/menu.xml</file>#' \
-  /etc/xdg/openbox/rc.xml > "$settings/rc.xml"
-openbox --config-file "$settings/rc.xml" --startup /usr/lib/swarmos/desktop-start
-/usr/lib/swarmos/browser close
+  /etc/xdg/openbox/rc.xml > "$SWARMOS_STATE/rc.xml"
+SWARMOS_START=0
+while :; do
+  rm -f "$SWARMOS_STATE/again"
+  SWARMOS_START=$((SWARMOS_START + 1))
+  export SWARMOS_START
+  echo $SWARMOS_START > "$SWARMOS_STATE/start"
+  openbox --config-file "$SWARMOS_STATE/rc.xml" --startup /usr/lib/swarmos/desktop-start
+  /usr/lib/swarmos/browser close
+  [ -e "$SWARMOS_STATE/again" ] || exit 0
+  # Over another desktop the screen is opened anew too. After a login the screen is the session, and stays.
+  [ -n "$SWARMOS_LOGIN" ] || exit 10
+done
