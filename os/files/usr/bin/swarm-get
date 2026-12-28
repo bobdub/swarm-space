@@ -5,16 +5,17 @@
 #   sudo swarm-get upgrade        shows the newer applications (Swarm Browser), asks, and installs them
 #   sudo swarm-get dist-upgrade   shows the newer SwarmOS and what it needs, asks, and installs it
 #   sudo swarm-get auto-remove    removes what is out of date and of no use any more, and says what that freed
-#   sudo swarm-get autoclean      closes the programs that are open in SwarmOS, clears caches, and frees memory
+#   sudo swarm-get autoclean      closes what is open in SwarmOS, Swarm Browser too, clears caches, and frees memory
 #   sudo swarm-get repair         looks for what is broken in SwarmOS's own software, and installs it anew
 #        swarm-get status         how the computer and SwarmOS are doing
 #        swarm-get moo            the SWARM Dragon
 #
 # -y says yes beforehand, where it asks. "swarm" is the same program (swarm auto-remove).
 #
-# In the image SwarmOS is the whole system: a newer one is fetched by install-system and put in place at the next
-# start. On top of another Linux it is the package (SwarmOS.deb, or SwarmOS.rpm with the bar in it), and that system's
-# own packages stay that system's business: where a word would reach them, it says so and leaves them alone.
+# Every SwarmOS runs the same, as bobdub asked: the words look after what we built, and leave the Ubuntu or Fedora
+# underneath alone, in the image as well as on top of another Linux. In the image a newer SwarmOS is fetched by
+# install-system and put in place at the next start. On top of another Linux it is the package (SwarmOS.deb, or
+# SwarmOS.rpm with the bar in it). Nothing here runs apt or dnf on anything but a file of ours.
 #
 # It runs as root for whoever sits at the computer, and takes nothing from them but one of the words above: no file, no
 # place and no version. It asks the places below itself and installs only what a list we signed names, of which the file
@@ -32,7 +33,7 @@ swarm-get looks after SwarmOS's own software, from our releases on GitHub.
   sudo swarm-get upgrade        install the newer applications (Swarm Browser)
   sudo swarm-get dist-upgrade   install the newer SwarmOS
   sudo swarm-get auto-remove    remove what is out of date
-  sudo swarm-get autoclean      close open programs, clear caches, free memory
+  sudo swarm-get autoclean      close what is open, Swarm Browser too, clear caches
   sudo swarm-get repair         mend SwarmOS's own software
        swarm-get status         how the computer and SwarmOS are doing
        swarm-get moo
@@ -107,10 +108,8 @@ else
 fi
 if [ $packages = deb ]; then
   browser_here=$(dpkg-query -W -f '${Version}' swarm-browser 2> /dev/null) || browser_here=
-  theirs="sudo apt-get"
 else
   browser_here=$(rpm -q --qf '%{VERSION}' swarm-browser 2> /dev/null) || browser_here=
-  theirs="sudo dnf"
 fi
 underneath=$(. /etc/os-release 2> /dev/null && echo "${PRETTY_NAME:-the system underneath}")
 # The files for this computer, under the names they are published with.
@@ -268,7 +267,7 @@ upgrade() {
     ! newer "$newest" "$browser_here"; then
     echo "Every application is the newest that the last update found."
     if [ $kind = image ]; then echo "The programs you added yourself are updated by the Update Manager."
-    else echo "The programs of $underneath are updated by its own program: $theirs upgrade"; fi
+    else echo "The programs of $underneath are left alone, here as on every SwarmOS."; fi
     return 0
   fi
   size=$(size_of "$browser_from/$browser_file")
@@ -296,14 +295,14 @@ dist_upgrade_package() {
   if ! list=$(signed "$found/swarmos-app.json" swarmos-app) || ! newest=$(package_newest "$found/swarmos-app.json") ||
     ! newer "$newest" "$system_here"; then
     echo "This SwarmOS is the newest that the last update found."
-    echo "SwarmOS runs on top of $underneath here, which is updated by its own program: $theirs dist-upgrade"
+    echo "$underneath underneath is left alone, here as on every SwarmOS."
     return 0
   fi
   size=$(size_of "$system_from/$system_file")
   echo "SwarmOS  ${system_here:-not installed} -> $newest"
   echo "  What changed: https://github.com/bobdub/swarm-space/releases/tag/swarmos"
   echo "  To fetch: $(megabytes "$size") MB. Free on this computer: $(megabytes "$(room /usr)") MB."
-  echo "  It is the SwarmOS desktop only. $underneath stays as it is: $theirs dist-upgrade updates that."
+  echo "  It is the SwarmOS desktop only. $underneath underneath is left alone."
   confirm "Install it?" || { echo "Nothing was installed."; return 0; }
   get "$system_from" "$system_file" "$list" || return 1
   put "$work/files/$system_file" || {
@@ -365,17 +364,8 @@ auto-remove() {
         rm -rf /var/lib/swarmos/system
       fi
     done
-    # Ubuntu's packages that nothing needs any more, old kernels among them.
-    would=$(apt-get -s autoremove 2> /dev/null | grep -c '^Remv ' || true)
-    if [ "$would" -gt 0 ]; then
-      echo "$would packages are no longer needed by anything:"
-      apt-get -s autoremove 2> /dev/null | sed -n 's/^Remv \([^ ]*\).*/  \1/p'
-      if confirm "Remove them?"; then DEBIAN_FRONTEND=noninteractive apt-get autoremove -y > /dev/null; fi
-    fi
-    apt-get clean
-  else
-    echo "SwarmOS runs on top of $underneath here. Its old boot files and packages are that system's: $theirs autoremove"
   fi
+  echo "The packages of $underneath are left alone, here as on every SwarmOS."
   after=$(($(room /) + $(room /var/lib/swarmos)))
   [ "$after" -gt "$before" ] || after=$before
   echo "Freed: $(megabytes $((after - before))) MB."
@@ -401,8 +391,8 @@ in_swarmos() {
   [ -n "${DISPLAY:-}" ] || return 1
   [ $kind = image ] || [ "${XAUTHORITY:-}" = "/run/user/$uid/swarmos/keys" ]
 }
-# The open windows that may be closed: not the bar or the menu, not Swarm Browser, where SWARM itself runs, and not the
-# terminal this was typed in. Prints the window and its title.
+# The open windows that are closed: everything, Swarm Browser too, but the bar, the menu and the terminal this was
+# typed in. Prints the window and its title.
 closable() {
   local mine=" " at=$$ window desktop pid class title
   while [ "${at:-0}" -gt 1 ]; do
@@ -411,8 +401,16 @@ closable() {
   done
   as_person wmctrl -lxp 2> /dev/null | while read -r window desktop pid class _ title; do
     [ "$desktop" != -1 ] && [[ $mine != *" $pid "* ]] || continue
-    case ${class,,} in tint2.* | jgmenu.* | swarm-browser.* | xephyr.* | *.xwayland) continue ;; esac
+    case ${class,,} in tint2.* | jgmenu.* | xephyr.* | *.xwayland) continue ;; esac
     printf '%s %s\n' "$window" "${title:-$class}"
+  done
+}
+
+# Swarm Browser's own processes of this person, without the helpers it starts.
+browser_open() {
+  local id
+  for id in $(pgrep -u "$uid" -x swarm-browser); do
+    tr '\0' ' ' < "/proc/$id/cmdline" 2> /dev/null | grep -q -- ' --type=' || echo "$id"
   done
 }
 
@@ -421,31 +419,37 @@ autoclean() {
   memory=$(awk '/^MemAvailable/ { print $2 * 1000 }' /proc/meminfo)
   storage=$(room /)
   if ! person; then
-    echo "It is not known who sits here, so no program is closed and only SwarmOS's own caches are cleared."
+    echo "It is not known who sits here, so no program is closed and only swarm-get's own files are cleared."
   else
     if ! in_swarmos; then
-      echo "This terminal is not inside SwarmOS, so no program is closed: the programs of $underneath are not SwarmOS's to close."
-    elif windows=$(closable) && [ -n "$windows" ]; then
-      echo "Open in SwarmOS:"
-      cut -d' ' -f2- <<< "$windows" | sed 's/^/  /'
-      if confirm "Close them? They ask first if something is not saved."; then
-        for window in $(cut -d' ' -f1 <<< "$windows"); do as_person wmctrl -ic "$window" || true; done
-        for _ in $(seq 25); do [ -n "$(closable)" ] || break; sleep 0.2; done
-        [ -z "$(closable)" ] || echo "Still open, perhaps with a question for you: $(closable | cut -d' ' -f2- | paste -sd, -)"
-      fi
+      echo "This terminal is not inside SwarmOS, so no program is closed: what runs on $underneath is not SwarmOS's to close."
     else
-      echo "No program is open that could be closed."
+      windows=$(closable) || windows=
+      if [ -z "$windows" ] && [ -z "$(browser_open)" ]; then
+        echo "Nothing is open that could be closed."
+      else
+        echo "Open in SwarmOS:"
+        [ -z "$windows" ] || cut -d' ' -f2- <<< "$windows" | sed 's/^/  /'
+        [ -n "$windows" ] || echo "  Swarm Browser"
+        if confirm "Close them all, Swarm Browser too? They ask first if something is not saved."; then
+          for window in $(cut -d' ' -f1 <<< "$windows"); do as_person wmctrl -ic "$window" || true; done
+          # The browser as the person would close it: it puts everything away first.
+          # shellcheck disable=SC2046 # one number each
+          [ -z "$(browser_open)" ] || kill $(browser_open) 2> /dev/null || true
+          for _ in $(seq 75); do [ -n "$(closable)$(browser_open)" ] || break; sleep 0.2; done
+          [ -z "$(closable)" ] || echo "Still open, perhaps with a question for you: $(closable | cut -d' ' -f2- | paste -sd, -)"
+        fi
+      fi
     fi
     # Caches only, which every program makes anew. The account lies beside them and is never touched.
     as_person rm -rf "$home/.cache/thumbnails"
-    if pgrep -u "$uid" -x swarm-browser > /dev/null; then
-      echo "Swarm Browser is open, so its cache stays. Close it first to clear that too."
+    if [ -n "$(browser_open)" ]; then
+      echo "Swarm Browser is still open, so its cache stays."
     else
       as_person rm -rf "$home/.config/Swarm Browser/Cache" "$home/.config/Swarm Browser/Code Cache" "$home/.config/Swarm Browser/GPUCache"
     fi
   fi
   rm -rf "$found/files"
-  [ $kind != image ] || apt-get clean
   # Memory the system holds only to be faster the next time.
   sync
   { echo 3 > /proc/sys/vm/drop_caches; } 2> /dev/null || true
@@ -501,20 +505,10 @@ repair() {
   mend "Swarm Browser" swarm-browser "$browser_here" "$browser_file" desktop "$found/swarm-browser-desktop.json" "$browser_from" || failed=1
   if [ $kind = package ]; then
     mend "SwarmOS" swarmos "$system_here" "$system_file" swarmos-app "$found/swarmos-app.json" "$system_from" || failed=1
-    echo "Broken packages of $underneath are that system's to mend: $theirs $([ $packages = deb ] && echo "install -f" || echo "check")"
   else
-    # The image is Ubuntu's packages. Those that were cut off while being installed are finished.
-    if [ -n "$(dpkg --audit 2> /dev/null)" ]; then
-      echo "Some packages were not installed to the end:"
-      dpkg --audit | head -n 8 | sed 's/^/  /'
-      if confirm "Finish them?"; then
-        { DEBIAN_FRONTEND=noninteractive dpkg --configure -a && DEBIAN_FRONTEND=noninteractive apt-get install -f -y > /dev/null; } || failed=1
-      fi
-    else
-      say "The system" "$system_here" "No package is half installed"
-    fi
     echo "The image itself is checked when it is written. A newer one replaces all of it: sudo swarm-get dist-upgrade"
   fi
+  echo "The packages of $underneath are left alone, here as on every SwarmOS."
   [ -z "$failed" ]
 }
 

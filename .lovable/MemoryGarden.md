@@ -3106,6 +3106,8 @@ After tending: at every gate the same two words are spoken. The first asks what 
 
 Extended the same day, when the keeper brought the whole list of words: the gate now has eight. One asks, two bring in (the small things, and the house itself), two tidy, one mends, one tells how the house is, and one calls the dragon, who comes for anybody. Every word that changes something first says what it will do and waits for a yes. Boundary, stated plainly: in a house that stands on another's ground the words touch only what the garden brought, and say so. A ninth word, to walk a step back along one's own footprints, was written and then taken out again at the keeper's word, so nothing here walks backwards. The tidying of open windows was tried on a made-up screen, not yet in the stick's own.
 
+And once more that day: the keeper said that every house of ours should run the same, and that the ground under it, Ubuntu or Fedora, is not ours to dig in, even where we laid it ourselves. So the tidying words no longer reach below the floor, and the cleaning word now closes everything, the great window too, before it sweeps.
+
 ## December 29, 2026 — One key for the house
 Before tending: the house had a lock on its gate and no master inside. Whoever lived there could tend the rooms but never the walls, and the workshop's tools hung behind glass. Written during the work, not before it.
 

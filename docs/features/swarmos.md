@@ -212,7 +212,7 @@ alike (`os/files/usr/bin/swarm-get`; `swarm` is the same program under a shorter
 | `sudo swarm-get upgrade` | Shows the newer applications, asks Y/N, and installs them. The application is Swarm Browser. |
 | `sudo swarm-get dist-upgrade` | Shows the newer SwarmOS, what it fetches and the room it needs, asks Y/N, and installs it. |
 | `sudo swarm auto-remove` | Removes what is out of date and says how much that freed. Also `swarm-get auto-remove` and `autoremove`. |
-| `sudo swarm-get autoclean` | Shows the programs open in SwarmOS, asks, closes them as a person would, clears caches and frees memory. |
+| `sudo swarm-get autoclean` | Shows everything open in SwarmOS, asks, closes it all as a person would, Swarm Browser too, clears caches and frees memory. |
 | `swarm-get status` | SwarmOS and the browser, what the last update found, memory, storage, load, network, clock, and what runs. No sudo. |
 | `sudo swarm-get repair` | Looks for missing or changed files in SwarmOS's own software, asks, and installs that version anew. |
 | `swarm-get moo` | Summons the SWARM Dragon. No sudo. |
@@ -234,12 +234,17 @@ now, as bobdub asked on 29 December 2026: nothing here installs an older version
 | Word | In the image | `SwarmOS.deb` and `SwarmOS.rpm` |
 | --- | --- | --- |
 | `upgrade` | Swarm Browser, through `install-browser`. Added programs stay with the Update Manager. | Swarm Browser, with `apt-get` or `dnf`. |
-| `dist-upgrade` | The image from `swarmos.json`, through `install-system`, in place at the next start. | The package from the signed list `swarmos-app.json`. Not the system underneath. |
-| `auto-remove` | A fetched SwarmOS that is no longer newer, Ubuntu's unused packages (asks), fetched package files. | Only swarm-get's own leftovers. |
-| `autoclean` | Every window but the bar, Swarm Browser and the terminal it was typed in. | The same, and only when typed in a terminal inside SwarmOS: programs of the desktop underneath are never closed. |
+| `dist-upgrade` | The image from `swarmos.json`, through `install-system`, in place at the next start. | The package from the signed list `swarmos-app.json`. |
+| `auto-remove` | swarm-get's own leftovers, and a fetched SwarmOS that is no longer newer. | swarm-get's own leftovers. |
+| `autoclean` | Every window, Swarm Browser too, but the bar and the terminal it was typed in. | The same, and only when typed in a terminal inside SwarmOS: programs of the desktop underneath are never closed. |
 | `repair` | Swarm Browser, and Ubuntu packages that were cut off while installing. | Swarm Browser and the SwarmOS package. |
 
-- `autoclean` clears thumbnails and, while Swarm Browser is closed, its cache folders (`Cache`, `Code Cache`, `GPUCache`).
+- **The Ubuntu or Fedora underneath is left alone on every SwarmOS**, the image too, as bobdub asked on 29 December 2026, so
+  that all SwarmOS run the same. No word runs `apt` or `dnf` on anything but a file of ours that the signed list names: no
+  `autoremove`, no `clean`, no mending of the system's packages. Swarm Browser also updates itself; `upgrade` is the same
+  from the terminal, for it and for every app we build later.
+- `autoclean` clears thumbnails and Swarm Browser's cache folders (`Cache`, `Code Cache`, `GPUCache`) once the browser is
+  closed. The account beside them is never touched. Swarm Browser is opened again from the bar.
   The account lies beside them and is never touched. It leaves Swarm Browser open, because SWARM itself runs there.
 - The packages' list is `swarmos-app.json` on the release `swarmos`
   (`{"app":"swarmos-app","version":"YYYY.MM.DD.HHMM","files":{name: sha256}}`, made like the browser's list). Until it is
