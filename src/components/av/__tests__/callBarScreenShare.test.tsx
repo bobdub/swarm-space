@@ -3,6 +3,7 @@ import { Users } from 'lucide-react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { BrainSyncDock } from '@/components/brain/BrainSyncDock';
+import { BRAIN_CHANNEL } from '@/lib/channels/channelStore';
 import type { useMeetingCall } from '@/hooks/useMeetingCall';
 import { shareScreen } from '@/lib/webrtc/shareScreen';
 import { CallDock } from '../CallDock';
@@ -17,10 +18,10 @@ afterEach(() => setMedia(undefined));
 
 const toggle = vi.fn();
 const bars = {
-  meeting: (sharing: boolean) => <CallDock kind="meeting" icon={Users} title="tea" path="/meetings" onLeave={() => {}} call={fakeCall(sharing)} />,
-  game: (sharing: boolean) => <CallDock kind="game" icon={Users} title="Roleplay" path="/roleplay" onLeave={() => {}} call={fakeCall(sharing)} />,
+  meeting: (sharing: boolean) => <CallDock kind="meeting" icon={Users} title="tea" roomId="r" path="/meetings" onLeave={() => {}} call={fakeCall(sharing)} />,
+  game: (sharing: boolean) => <CallDock kind="game" icon={Users} title="Roleplay" roomId="r" path="/roleplay" onLeave={() => {}} call={fakeCall(sharing)} />,
   Brain: (sharing: boolean) => (
-    <BrainSyncDock people={[]} roomId="r" peerCount={1} isMuted toggleMute={() => {}} isSharingScreen={sharing} choosingScreen={false} toggleScreenShare={toggle} />
+    <BrainSyncDock people={[]} channel={BRAIN_CHANNEL} peerCount={1} isMuted toggleMute={() => {}} isSharingScreen={sharing} choosingScreen={false} toggleScreenShare={toggle} />
   ),
 };
 const fakeCall = (sharing: boolean) => ({ people: [], busy: null, sharing, toggleScreen: toggle }) as unknown as ReturnType<typeof useMeetingCall>;

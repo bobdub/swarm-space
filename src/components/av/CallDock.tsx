@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Mic, MicOff, PhoneOff, Video, VideoOff, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ChannelMenu } from '@/components/channels/ChannelMenu';
 import type { useMeetingCall } from '@/hooks/useMeetingCall';
 import { AvWindow } from './AvWindow';
 import { CallBar } from './CallBar';
@@ -12,6 +13,7 @@ interface CallDockProps {
   kind: 'meeting' | 'game';
   icon: LucideIcon;
   title: string;
+  roomId: string;
   /** Shown beside the title when something needs the member. */
   note?: string;
   path: string;
@@ -32,7 +34,7 @@ export function CallDock(props: CallDockProps) {
 }
 
 /** The bar alone, without the call's window. */
-export function CallDockBar({ kind, icon: Icon, title, note, path, call, onLeave, children }: CallDockProps) {
+export function CallDockBar({ kind, icon: Icon, title, roomId, note, path, call, onLeave, children }: CallDockProps) {
   const navigate = useNavigate();
   return (
     <CallBar label={kind === 'meeting' ? 'Meeting in progress' : 'Game in progress'}>
@@ -47,6 +49,7 @@ export function CallDockBar({ kind, icon: Icon, title, note, path, call, onLeave
         <span className="shrink-0 text-muted-foreground">· {call.people.length}</span>
         {note && <span className="shrink-0 text-gold">· {note}</span>}
       </button>
+      <ChannelMenu current={roomId} />
       <Button
         type="button" size="icon" variant="ghost" className="h-8 w-8 shrink-0"
         disabled={call.hostMuted || call.busy === 'mic'}

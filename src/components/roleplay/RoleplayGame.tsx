@@ -3,6 +3,7 @@ import { ArrowLeft, Dices, Loader2, Mic, MicOff, MonitorUp, MonitorX, PhoneOff, 
 import { CallControl } from '@/components/av/CallControl';
 import { CallDock } from '@/components/av/CallDock';
 import { CopyLinkButton } from '@/components/av/CopyLinkButton';
+import { ChannelMenu } from '@/components/channels/ChannelMenu';
 import { MeetingChat, useMeetingMessages, useUnreadChat } from '@/components/meeting/MeetingChat';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -16,6 +17,7 @@ import { useGameStream } from '@/hooks/useGameStream';
 import { useMeetingCall } from '@/hooks/useMeetingCall';
 import { useRoleplayTable } from '@/hooks/useRoleplayTable';
 import type { UserMeta } from '@/lib/auth';
+import { setSwitchWarning } from '@/lib/channels/channelStore';
 import { getSwarmMeshStandalone } from '@/lib/p2p/swarmMesh.standalone';
 import { canUseMemberFeatures, isGuestUser } from '@/lib/preview/guestAccess';
 import { DM_STYLE, SKILLS, type Character, type Skill } from '@/lib/roleplay/character';
@@ -74,6 +76,9 @@ export function RoleplayGame({ user, roomId, selfPeerId, character, startWithMic
     if (!isEnabled && !isConnecting) void enable().catch(() => undefined);
   }, [isEnabled, isConnecting, enable]);
 
+  // Ahead of the call's own effects: whatever ends this game, its last word goes out while the room can still hear it.
+  const lastWord = useRef<() => void>(() => undefined);
+  useEffect(() => () => lastWord.current(), []);
   const call = useMeetingCall(roomId, user, false, startWithMic);
   const { people, userIdOf } = call;
   const others = useMemo(() => people.filter((p) => !p.isSelf).map((p) => p.id), [people]);
@@ -104,6 +109,13 @@ export function RoleplayGame({ user, roomId, selfPeerId, character, startWithMic
   goBack.current = () => { call.leave(); onLeave(); };
   /** A Dragon Master who leaves a running game saves it for the players, and the table closes. Before the call ends, or nobody hears it. */
   const saveOnLeaving = () => { if (table.closeTable()) keepInCoin(false); };
+  lastWord.current = saveOnLeaving;
+  const endsForAll = isDm && phase === 'live';
+  useEffect(() => {
+    if (!endsForAll) return;
+    setSwitchWarning('You are the Dragon Master. The game is saved for everyone at the table, and they all leave with you. You can carry on with it under Saved games.');
+    return () => setSwitchWarning(null);
+  }, [endsForAll]);
   const leave = () => {
     saveOnLeaving();
     if (adventure?.filled) toast('Your vault keeps its rewards', { description: 'Come back as Dragon Master to use them, or to take them back.' });
@@ -326,7 +338,7 @@ export function RoleplayGame({ user, roomId, selfPeerId, character, startWithMic
     // Rolls and dangers that wait for this Dragon Master hold up everyone else.
     const waiting = isDm ? asks.length + dangers.length : 0;
     return (
-      <CallDock kind="game" icon={Dices} title="Roleplay" path={ROLEPLAY_PATH} call={{ ...call, leave: () => { saveOnLeaving(); call.leave(); } }} onLeave={leave}
+      <CallDock kind="game" icon={Dices} title="Roleplay" roomId={roomId} path={ROLEPLAY_PATH} call={{ ...call, leave: () => { saveOnLeaving(); call.leave(); } }} onLeave={leave}
         note={waiting > 0 ? `${waiting} waiting for you` : !isDm && turns && (table.mayRoll() || table.mayOpen()) ? 'Your turn to roll'
           : stream.mine ? 'Live' : unread > 0 ? `${unread} new in chat` : undefined} />
     );
@@ -339,6 +351,7 @@ export function RoleplayGame({ user, roomId, selfPeerId, character, startWithMic
           <ArrowLeft className="h-5 w-5" /> <span className="hidden sm:inline">Back</span>
         </Button>
         <h1 className="sr-only text-base sm:not-sr-only sm:truncate font-semibold">Roleplay</h1>
+        <ChannelMenu current={roomId} />
         <span role="status" className={cn('shrink-0 text-sm', phase === 'live' ? 'text-gold' : 'text-foreground/60')}>{PHASE_TEXT[phase]}</span>
         <GameStreamControl stream={stream} canStart={canStream} />
         <div className="ml-auto flex min-w-0 items-center gap-3">
