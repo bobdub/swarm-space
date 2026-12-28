@@ -10,7 +10,14 @@ files=$here/../files
 out=$(mkdir -p "${1:-os/dist/test}" && cd "${1:-os/dist/test}" && pwd)
 work=$(mktemp -d)
 trap 'kill $(jobs -p) 2> /dev/null || true; rm -rf "$work"' EXIT
-fail() { echo "FAIL $*"; import -window root "$out/screens-failed.png" || true; exit 1; }
+fail() {
+  echo "FAIL $*"
+  # What the desktop says of itself, for whoever reads the log.
+  echo "the window in use: $(xdotool getactivewindow 2>&1), the keys go to: $(xdotool getwindowfocus 2>&1), menus still running: $(pgrep -x jgmenu | tr '\n' ' ')"
+  wmctrl -lG || true
+  import -window root "$out/screens-failed.png" || true
+  exit 1
+}
 # Waits until something is so, and says so.
 check() { local name=$1; shift; for _ in $(seq 100); do "$@" 2> /dev/null && { echo "ok   $name"; return; }; sleep 0.2; done; fail "$name"; }
 
@@ -68,12 +75,15 @@ menu_from() {
   eval "$(xdotool search --onlyvisible --class jgmenu getwindowgeometry --shell)"
   [ "$X" = "$1" ]
 }
+# Closes the menu as a person does, with Escape, and goes on only when it is gone: while it is open, the keys are its own.
+close_menu() { xdotool key Escape; check "the menu closes $1" not pgrep -x jgmenu; }
+not() { ! "$@" > /dev/null; }
 check 'the menu opens on the second screen' menu_from 1920 1006
 import -window root "$out/screens-menu.png"
-pkill -x jgmenu
+close_menu 'on the second screen'
 sleep 1
 check 'the menu opens on the first screen' menu_from 0 1062
-pkill -x jgmenu
+close_menu 'on the first screen'
 
 # on <screen>: whether the window lies wholly on that screen.
 on() { local X=0 WIDTH=0; eval "$(xdotool getwindowgeometry --shell "$window")"; case $1 in first) [ $((X + WIDTH)) -le 1920 ] ;; second) [ "$X" -ge 1920 ] ;; esac; }

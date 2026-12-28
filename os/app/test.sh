@@ -132,8 +132,10 @@ Xvfb :95 -screen 0 1280x800x24 &
 export DISPLAY=:95
 for _ in $(seq 50); do xset q > /dev/null 2>&1 && break; sleep 0.2; done
 openbox &
-# A bar of the desktop underneath, which SwarmOS has to leave alone. Fedora has none but the one SwarmOS brought.
-"$(command -v tint2 || echo /usr/lib/swarmos/tint2)" > /dev/null 2>&1 &
+# A bar of the desktop underneath, which SwarmOS has to leave alone. Fedora has none, so there it is a copy of the one
+# SwarmOS brought, in a place of its own: what still runs from SwarmOS's folders counts as SwarmOS not having left.
+underneath=$(command -v tint2) || { underneath=$(mktemp -d)/tint2; cp /usr/lib/swarmos/tint2 "$underneath"; }
+"$underneath" > /dev/null 2>&1 &
 own_bar=$!
 swarmos &
 # The first start offers to install Swarm Browser.
