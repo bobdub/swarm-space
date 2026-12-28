@@ -106,6 +106,9 @@ Xvfb :95 -screen 0 1280x800x24 &
 export DISPLAY=:95
 for _ in $(seq 50); do xset q > /dev/null 2>&1 && break; sleep 0.2; done
 openbox &
+# A bar of the desktop underneath, which SwarmOS has to leave alone.
+tint2 > /dev/null 2>&1 &
+own_bar=$!
 swarmos &
 # The first start offers to install Swarm Browser.
 xdotool search --sync --onlyvisible --name '^SwarmOS$' > /dev/null
@@ -118,6 +121,8 @@ done
 page_opens x11
 menu_works x11
 leaves_nothing x11
+kill -0 $own_bar 2> /dev/null || fail "x11: SwarmOS ended the bar of the desktop underneath"
+kill $own_bar
 
 echo "== over a Wayland desktop"
 unset DISPLAY
