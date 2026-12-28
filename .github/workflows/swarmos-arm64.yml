@@ -63,6 +63,14 @@ jobs:
       - name: Build
         run: sudo bash os/build.sh os/dist
 
+      # bobdub wants the same programs in every SwarmOS. The names are in the log, so that the image for Intel
+      # and the one for ARM can be laid side by side.
+      - name: List the packages in the image
+        run: |
+          echo "::group::The packages in the image"
+          cut -d' ' -f1 os/dist/SwarmOS-arm64.packages.txt | sed 's/:[a-z0-9]*$//; s/^/package /'
+          echo "::endgroup::"
+
       - name: Start it
         run: |
           [ ! -e /dev/kvm ] || sudo chmod 666 /dev/kvm

@@ -103,9 +103,9 @@ start() {
     -nic "user,model=virtio-net-pci,guestfwd=tcp:10.0.2.100:7-chardev:report" \
     -fw_cfg "name=opt/io.systemd.credentials/tmpfiles.extra,file=$out/tmpfiles.extra" \
     -monitor "unix:$out/monitor,server,nowait" &
-  local vm=$! until=$((SECONDS + minutes * 60)) done= drawn=1
+  local vm=$! began=$SECONDS until=$((SECONDS + minutes * 60)) done= drawn=1
   while kill -0 $vm 2> /dev/null && [ $SECONDS -lt $until ]; do
-    if grep -aqs '^swarmos-test: end' "$out/$name.log"; then done=1; break; fi
+    if grep -aqs '^swarmos-test: end' "$out/$name.log"; then done=1; echo "it reported its end after $(((SECONDS - began) / 60)) minutes"; break; fi
     take_pictures "$name"
     sleep 2
     type_password "$name"
@@ -114,6 +114,9 @@ start() {
   # The installer has no page.
   local colors=0
   while [ "$name" != install ] && kill -0 $vm 2> /dev/null; do
+    # A screen nobody touched for ten minutes goes dark, and a slow start takes longer than that. A key wakes it.
+    echo 'sendkey shift' | monitor
+    sleep 2
     echo "screendump $out/$name.ppm" | monitor
     sleep 3
     colors=$(convert "$out/$name.ppm" -gravity center -crop 80%x60%+0+0 +repage -format %k info: 2> /dev/null || echo 0)
