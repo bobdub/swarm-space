@@ -89,6 +89,10 @@ echo swarmos > "$root/etc/hostname"
 printf '0.0 0 0\n0\nLOCAL\n' > "$root/etc/adjtime"
 sed -i -f "$here/files/usr/share/swarmos/openbox.sed" "$root/etc/xdg/openbox/rc.xml"
 grep -q 'class="swarm\*"' "$root/etc/xdg/openbox/rc.xml"
+# The Windows key with L locks the screen (lock). Only here: openbox.sed is also for the desktop on another system
+# (os/app), which has that system's own lock.
+sed -i 's#</keyboard>#  <keybind key="W-l"><action name="Execute"><command>/usr/lib/swarmos/lock --say</command></action></keybind>\n</keyboard>#' "$root/etc/xdg/openbox/rc.xml"
+grep -q 'key="W-l"' "$root/etc/xdg/openbox/rc.xml"
 
 # The user has no password until the person chooses one in the set-up (start-password), and is locked until then: sudo
 # gives nothing, so nothing the browser runs as can change the system. With the password the person is the administrator,
