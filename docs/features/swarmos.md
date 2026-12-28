@@ -68,6 +68,11 @@ A newer version is written to the stick the same way. The account stays (below),
 - **Arranging it**: the Windows key with ← or → puts a window on that half of the screen, with ↑ it fills the screen and with ↓ it gets
   its size back (`openbox.sed`). The bar can be at the top (`bar`), and the background can be a picture of the person's own
   (`background`). Both choices are single files in the home folder, so they go along to a newer image, and the bar's settings stay the image's.
+- **More than one screen**: every screen has a bar with the menu and the windows that are on that screen (`tint2rc`); network and sound
+  are on the main one. A window opens where the pointer is, so on the screen whose menu was used. Dragging its title, or the Windows key
+  and Shift with ← or →, takes it to another screen, and a window that filled its screen fills the other (`openbox.sed`). Swarm Browser
+  runs once, so its button on the second bar brings back the window that is open, wherever that is. `os/test/screens.sh` tries this on
+  two screens of different sizes.
 - **The background** is drawn by `os/art/background.py` and kept in the repository, so the build needs nothing to draw with.
 - **The Software Manager** (`software`) adds programs from [Flathub](https://flathub.org) with flatpak, for this person only. That needs no
   administrator, and what is added is kept in the home folder: with the account, behind the start password, and through a newer image.
