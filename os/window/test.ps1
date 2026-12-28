@@ -308,6 +308,19 @@ try {
 } catch {
   Write-Host "FAIL $_"
   try { Picture 'failed' } catch { }
+  # What was on the desktop and how busy the programs were, for whoever reads this later.
+  try {
+    foreach ($seen in [Win]::Windows()) {
+      $owner = Get-Process -Id $seen.Process -ErrorAction SilentlyContinue
+      Write-Host "window: $($owner.ProcessName) [$($seen.Class)] '$($seen.Title)' $($seen.Left),$($seen.Top) to $($seen.Right),$($seen.Bottom)$(if ($seen.Small) { ' small' })"
+    }
+    foreach ($round in 1, 2) {
+      foreach ($running in Get-Process -Name 'SwarmOS-Linux', 'qemu-system-x86_64' -ErrorAction SilentlyContinue) {
+        Write-Host "program: $($running.ProcessName) answers $($running.Responding), $([int]$running.TotalProcessorTime.TotalSeconds) s of processor, $($running.Threads.Count) threads"
+      }
+      Start-Sleep -Seconds 5
+    }
+  } catch { Write-Host "could not look: $_" }
   throw
 } finally {
   if (Test-Path $notes) { Get-Content $notes | ForEach-Object { Write-Host "notes: $_" }; Copy-Item $notes $Pictures }

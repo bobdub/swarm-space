@@ -80,6 +80,12 @@ jobs:
             echo "file=image/SwarmOS.iso" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Probe (TEMP)
+        if: steps.image.outputs.file != ''
+        shell: pwsh
+        timeout-minutes: 20
+        run: ./os/window/probe.ps1 -Image '${{ steps.image.outputs.file }}'
+
       - name: Open it
         shell: pwsh
         timeout-minutes: 90
