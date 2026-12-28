@@ -5,7 +5,13 @@ import { Button } from '@/components/ui/button';
 import { InviteLinkMenu } from '@/components/routing/InviteLinkChoice';
 
 /** `url` is the https link; in Swarm Browser the button offers the swarm:// one too. */
-export function CopyLinkButton({ url, label = 'Copy invite link', hint = 'Copy this link to invite people' }: { url: string; label?: string; hint?: string }) {
+export function CopyLinkButton({ url, label = 'Copy invite link', hint = 'Copy this link to invite people', compact = false }: {
+  url: string;
+  label?: string;
+  hint?: string;
+  /** On phones, the icon alone. */
+  compact?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -24,7 +30,7 @@ export function CopyLinkButton({ url, label = 'Copy invite link', hint = 'Copy t
     <InviteLinkMenu url={url} onPick={(link) => void copy(link)}>
       <Button size="sm" variant="outline" className="shrink-0 gap-2">
         {copied ? <Check className="h-4 w-4" /> : <Link2 className="h-4 w-4" />}
-        {copied ? 'Link copied' : label}
+        <span className={compact ? 'sr-only sm:not-sr-only' : undefined}>{copied ? 'Link copied' : label}</span>
       </Button>
     </InviteLinkMenu>
   );

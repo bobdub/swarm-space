@@ -4,6 +4,7 @@ import { Radio, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { isGameStream } from '@/lib/streaming/gameStream';
 import { useStreaming } from '@/hooks/useStreaming';
 import { useP2PContext } from '@/contexts/P2PContext';
 import { useAuth } from '@/hooks/useAuth';
@@ -46,6 +47,8 @@ export function BrainChatLauncher(): JSX.Element | null {
   // Strict gate: only render when there's an active live room AND we're
   // not already inside the scene. No live room → no launcher.
   if (!user || !activeRoom || isBrainScene) return null;
+  // A game has its own bar, on every page.
+  if (isGameStream(activeRoom)) return null;
   // Live-stream posts own their own return path via LivePostBox.
   if (isLivePostBoxActive(activeRoom.id)) return null;
 

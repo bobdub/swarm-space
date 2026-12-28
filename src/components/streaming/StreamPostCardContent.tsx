@@ -16,9 +16,11 @@ import { LivePostBox } from "./LivePostBox";
 import { ViewerCount } from "./LiveStage";
 import { getMeetingCall } from "@/lib/meeting/meetingCall";
 import { getFloatingLiveDock, setFloatingLiveDock, subscribeFloatingLiveDock } from "@/lib/streaming/floatingLiveDockStore";
+import { callRoomOf, isGameStream } from "@/lib/streaming/gameStream";
 import { MAX_STREAM_DESCRIPTION } from "@/lib/streaming/liveRoom";
 import {
   chooseLiveMic,
+  clearLeaveLatch,
   getLiveRoomBinding,
   stopWatchingLiveRoom,
   useWatchedLiveRoom,
@@ -400,6 +402,8 @@ export function StreamPostCardContent({ post }: StreamPostCardContentProps): JSX
     const dock = getFloatingLiveDock();
     if (dock && dock.roomId !== stream.roomId) setFloatingLiveDock(null);
     if (!previewRoom) requestRoomFromPeers(stream.roomId);
+    // Whoever just left the game may look on at once.
+    if (previewRoom) clearLeaveLatch(callRoomOf(previewRoom));
     watchLiveRoom(stream.roomId);
   };
 
@@ -496,14 +500,14 @@ export function StreamPostCardContent({ post }: StreamPostCardContentProps): JSX
           onJoin={handleJoin}
           canJoin={canJoin}
           isJoining={isJoining}
-          autoPop={onStage}
+          autoPop={onStage && !isGameStream(previewRoom)}
         />
       ) : (
       <div className="space-y-4 rounded-2xl border border-[hsla(174,59%,56%,0.18)] bg-[hsla(245,70%,12%,0.45)] p-5 backdrop-blur">
         <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
           <div className="space-y-1">
             <p className="text-xs font-semibold uppercase tracking-[0.25em] text-foreground/60">
-              {isEnded && hasRecording ? "Recorded session" : "Live room"}
+              {isEnded && hasRecording ? "Recorded session" : isGameStream(previewRoom) ? "Roleplay game" : "Live room"}
             </p>
             <h3 className="break-words text-lg font-semibold text-foreground">{title}</h3>
             {description && (
@@ -586,7 +590,7 @@ export function StreamPostCardContent({ post }: StreamPostCardContentProps): JSX
             ) : (
               <div className="flex flex-col items-center gap-2 py-4 text-center">
                 <p className="text-sm font-medium text-foreground/70">
-                  Meeting has ended
+                  {isGameStream(previewRoom) ? "The stream has ended" : "Meeting has ended"}
                 </p>
                 <p className="text-xs text-foreground/50">
                   No recording was saved for this session.

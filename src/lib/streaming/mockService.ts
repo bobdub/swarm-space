@@ -156,6 +156,7 @@ export async function createStreamRoom(input: CreateStreamRoomInput): Promise<St
     title: input.title,
     description: input.description,
     allowGuests: input.allowGuests,
+    game: input.game,
     context: input.context,
     projectId: input.context === "project" ? input.projectId : undefined,
     visibility: input.visibility,

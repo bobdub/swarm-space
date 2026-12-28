@@ -154,7 +154,8 @@ export function useMeetingCall(roomId: string, user: UserMeta, isHost: boolean, 
     const byId = new Map(remote.map((r) => [r.peerId, r]));
     return [
       { id: selfPeerId || 'self', name: selfName, isSelf: true, muted: !micOn, camera, screen },
-      ...participants.filter((p) => p.peerId !== selfPeerId).map((p) => {
+      // Viewers of a game's stream are linked to the call too, but have no part in it.
+      ...participants.filter((p) => p.peerId !== selfPeerId && !p.watching).map((p) => {
         const av = byId.get(p.peerId);
         return {
           id: p.peerId,
