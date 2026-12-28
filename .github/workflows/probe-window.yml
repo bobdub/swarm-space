@@ -1,0 +1,54 @@
+name: Probe
+on:
+  push:
+    branches: [claude/project-thread-a15s3q]
+permissions: { contents: read, actions: read }
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - name: What this Windows has
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_Processor | fl Name,NumberOfLogicalProcessors,VirtualizationFirmwareEnabled,SecondLevelAddressTranslationExtensions
+          (Get-CimInstance Win32_ComputerSystem).HypervisorPresent
+          Get-WindowsOptionalFeature -Online | ? FeatureName -match 'Hyper|Virtual' | ft FeatureName,State
+          Test-Path C:\Windows\System32\WinHvPlatform.dll
+          [Environment]::OSVersion.Version
+          dism /online /enable-feature /featurename:HypervisorPlatform /all /norestart
+          Test-Path C:\Windows\System32\WinHvPlatform.dll
+          bcdedit | sls hypervisor
+      - uses: msys2/setup-msys2@v2
+        with: { msystem: UCRT64, install: mingw-w64-ucrt-x86_64-qemu mingw-w64-ucrt-x86_64-ntldd }
+      - shell: msys2 {0}
+        run: |
+          pacman -Q | grep -i qemu
+          qemu-system-x86_64 --version; qemu-system-x86_64 -accel help; qemu-system-x86_64 -display help; qemu-system-x86_64 -audiodev help
+          ldd /ucrt64/bin/qemu-system-x86_64.exe | grep -i ucrt64 | awk '{print $3}' | sort -u > dlls; wc -l dlls
+          xargs du -ch < dlls | sort -h | tail -25; ls -l /ucrt64/bin/qemu-system-x86_64.exe
+          mkdir b; cp $(cat dlls) /ucrt64/bin/qemu-system-x86_64.exe b/; tar cJf b.tar.xz b; ls -l b.tar.xz
+          ls -l /ucrt64/share/qemu | grep -E 'bios|vga|kvmvapic|linuxboot'
+      - shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh run download 52193541376 -R ${{ github.repository }} -n SwarmOS -D iso; ls -l iso
+      - name: Boot
+        shell: msys2 {0}
+        run: |
+          qemu-img convert -f raw -O qcow2 iso/SwarmOS.iso disk.qcow2; qemu-img resize disk.qcow2 32G
+          for a in "whpx -cpu host" "whpx" "tcg,thread=multi -cpu Nehalem"; do
+            echo "=== $a"; rm -f s*.png
+            qemu-system-x86_64 -accel $a -M q35 -m 4096 -smp 4 -display none -vga none -device virtio-vga -drive if=virtio,format=qcow2,file=disk.qcow2 -nic user,model=virtio-net-pci -audiodev none,id=a -device ich9-intel-hda -device hda-duplex,audiodev=a -qmp tcp:127.0.0.1:4444,server,nowait -monitor tcp:127.0.0.1:4445,server,nowait 2>err &
+            p=$!
+            for t in 20 40 60 90 120 180; do
+              while [ $((SECONDS)) -lt 0 ]; do :; done
+              sleep $([ $t = 20 ] && echo 20 || ([ $t -le 60 ] && echo 20 || ([ $t -le 120 ] && echo 30 || echo 60)))
+              kill -0 $p 2>/dev/null || { echo died; break; }
+              n=$(echo $a | tr -dc a-z)
+              powershell -c "\$c=New-Object Net.Sockets.TcpClient('127.0.0.1',4445);\$s=\$c.GetStream();\$b=[Text.Encoding]::ASCII.GetBytes(\"screendump shot-$n-$t.png -f png\`n\");\$s.Write(\$b,0,\$b.Length);Start-Sleep 2;\$c.Close()"
+            done
+            cat err; ls -l shot-* ; kill $p; wait $p
+          done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: probe, path: "shot-*.png" }
