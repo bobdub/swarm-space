@@ -141,6 +141,22 @@ class TheSynapses(unittest.TestCase):
         self.assertGreater(links[("app.open.krita", "focus.krita")], 3)
         self.assertNotIn(("app.open.krita", "update.check"), links)
 
+    def test_the_graph_is_answered_quickly_however_many_synapses_there_are(self):
+        m, clock = manifold()
+        for i in range(u.MAX_SYNAPSES + 50):
+            clock.at += 1
+            m.fire(f"app.open.{i}", i % 3, 0.3)
+        self.assertEqual(len(m.synapses), u.MAX_SYNAPSES)
+        site = next(iter(m.synapses.values()))["site"]
+        one = u.heat_at(m.field, site)
+        began = time.process_time()
+        state = m.state()
+        spent = time.process_time() - began
+        # A tenth of a processor is all the service gets, and the client waits half a second.
+        print(f"state with {len(state['synapses'])} synapses: {spent * 1000:.1f} ms", file=sys.stderr)
+        self.assertLess(spent, 0.05)
+        self.assertAlmostEqual(next(s["heat"] for s in state["synapses"] if s["site"] == site), one)
+
     def test_one_process_cannot_flood_it(self):
         m, clock = manifold()
         taken = sum(m.call({"op": "fire", "id": "noise"}, 1000, 77).get("ok") is True for _ in range(1000))

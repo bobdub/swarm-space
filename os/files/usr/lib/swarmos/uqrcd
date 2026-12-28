@@ -128,13 +128,16 @@ def inject(field, site, amplitude, axis):
         u[x] = max(-BOUND, min(BOUND, u[x] + amplitude * math.exp(-(dx * dx) / 18.0)))
 
 
-def heat_at(field, site, reach=6):
-    """Local curvature: the commutators around one place."""
+def commutators(field):
+    return [commutator(field, mu, nu) for mu in range(NUM_AXES) for nu in range(mu + 1, NUM_AXES)]
+
+
+def heat_at(field, site, reach=6, found=None):
+    """Local curvature: the commutators around one place. Whoever asks for many places hands them in (found), so that
+    they are worked out once and not for every place."""
     total = 0.0
-    for mu in range(NUM_AXES):
-        for nu in range(mu + 1, NUM_AXES):
-            c = commutator(field, mu, nu)
-            total += math.sqrt(sum(c[(site + dx) % field.L] ** 2 for dx in range(-reach, reach + 1)) / (2 * reach + 1))
+    for c in found or commutators(field):
+        total += math.sqrt(sum(c[(site + dx) % field.L] ** 2 for dx in range(-reach, reach + 1)) / (2 * reach + 1))
     return total / 3
 
 
@@ -276,6 +279,7 @@ class Manifold:
         links = sorted(
             ((w * 0.5 ** ((at - t) / LINK_HALF_LIFE), a, b) for (a, b), (w, t) in self.links.items()), reverse=True
         )[:40]
+        found = commutators(self.field)
         return {
             "q": q_score(self.field),
             "context": context_curvature(self.field),
@@ -287,7 +291,7 @@ class Manifold:
             "dropped": self.dropped,
             "synapses": [
                 {"id": n, "axis": s["axis"], "site": s["site"], "fires": s["fires"],
-                 "heat": heat_at(self.field, s["site"]), "pinned": (s["axis"], s["site"]) in self.field.pins}
+                 "heat": heat_at(self.field, s["site"], found=found), "pinned": (s["axis"], s["site"]) in self.field.pins}
                 for n, s in sorted(self.synapses.items())
             ],
             "links": [{"a": a, "b": b, "weight": round(w, 3)} for w, a, b in links if w >= 0.05],
