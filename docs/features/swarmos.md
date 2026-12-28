@@ -9,6 +9,7 @@ The workflows `swarmos.yml`, `swarmos-windows.yml` and `swarmos-window.yml` buil
 GitHub release `swarmos`: the image as one file `SwarmOS-<version>.iso` (the build refuses one of 2 GB or more, which a release does not take, because bobdub wants nothing to join), and only the newest, `SwarmOS.deb`, `SwarmOS.rpm` and `SwarmOS-arm64.rpm`,
 `SwarmOS.exe`, `SwarmOS-arm64.exe`, `SwarmOS-Linux.exe`, the signed list `swarmos.json` that a SwarmOS in use reads to update itself, and the signed list
 `swarmos-app.json` that `swarm-get` reads for the packages. A pull request publishes nothing.
+The image also comes for 64-bit ARM computers, as `SwarmOS-<version>-arm64.iso` with a list of its own: see [On ARM computers](#on-arm-computers).
 People get all three from `/download` (`src/pages/Download.tsx`). It links the image's release page, never the image, because
 the file's name changes with every version.
 
@@ -201,6 +202,35 @@ A newer version is written to the stick the same way. The account stays (below),
 - Outside the installer the computer's own disks are not opened. Its clock is never changed.
 - With SwarmOS on a stick and on a disk there are two of the same image. Grub passes on which of them it was started from
   (`swarmos-from`), so that the right account is opened.
+
+## On ARM computers
+
+`os/build.sh` builds the image for the kind of processor it runs on. On a 64-bit ARM computer that is
+`SwarmOS-arm64.iso`: the same files, packages and desktop from Ubuntu's ARM archive, with the published
+`Swarm-Browser-arm64.deb` in it. What differs:
+
+- **It starts with UEFI only**, with Ubuntu's signed files for ARM, so Secure Boot can stay on. There is no BIOS on ARM.
+  The parts of the drive are in the same places as on Intel, so the account, the start password, *Install* and the
+  update are the same code.
+- **Where it starts**: in virtual machines on a Mac with Apple silicon (UTM, Parallels, VMware Fusion), and on ARM
+  servers and boards with UEFI. A Mac with Apple silicon does not start it by itself, and a Raspberry Pi only with UEFI
+  firmware added. Windows laptops with a Snapdragon processor often need a newer Linux than Ubuntu 24.04's, so it may
+  not start there. Qualcomm's firmware stays in this image for them, where the Intel one leaves it out.
+- **Its own list**: `swarmos-arm64.json` on the same release, made by `os/release.sh <image> <version> <folder> arm64`.
+  What we sign says `swarmos-arm64` in it where the Intel list says `swarmos`, and `verify-system` takes only the one
+  for the processor it runs on. So a SwarmOS for Intel can never be handed the ARM image as its newer version, whatever
+  the file is called and wherever it comes from, nor the other way round. A SwarmOS for Intel from before this refuses
+  the ARM list too, by that same word. The Update Manager and `install-system` ask for the list of their own kind, and
+  `install-browser` checks the browser under the name `Swarm-Browser-arm64.deb`, which is the name `verify-browser` then looks up in the browser's list.
+- **Its own workflow**, `swarmos-arm64.yml`, on GitHub's ARM runner. On main it publishes the image, the list and
+  `SHA256SUMS-arm64.txt`, and takes away only older ARM images. `swarmos.yml` takes away only older Intel images. Neither
+  touches the other's files, and one failing does not hold the other back.
+- **Its test is the short one.** GitHub's ARM runners have no KVM, so the virtual machine's processor is made up in
+  software and a start takes many times as long. `os/test/boot.sh` then does a first start (the whole look at the
+  desktop), a second with the password and Secure Boot, and the update. Writing a newer image over the stick, *Install*
+  and the stick of copied files are left to the Intel run, where the same code is started. `SWARMOS_TEST_WHOLE=1` runs
+  them on ARM too. A pull request runs the ARM workflow only when it changes what differs between the two (the paths at
+  the top of the workflow); on main every change to the image runs it.
 
 ## On top of another Linux
 
@@ -395,7 +425,7 @@ create with, the Software Manager and the Update Manager. `SwarmOS.exe` above is
 On Ubuntu 24.04, with the packages from the workflow's first step:
 
 ```
-sudo bash os/build.sh            # os/dist/SwarmOS.iso
+sudo bash os/build.sh            # os/dist/SwarmOS.iso, or SwarmOS-arm64.iso on an ARM computer
 bash os/test/boot.sh os/dist/SwarmOS.iso
 bash os/app/build.sh             # os/dist/SwarmOS.deb
 bash os/app/test.sh os/dist/SwarmOS.deb   # installs it on this computer

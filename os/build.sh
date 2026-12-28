@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Builds SwarmOS.iso: a small Ubuntu 24.04 system that starts straight into the published Swarm Browser.
 # Starts from a USB stick, a disc or in a virtual machine, on 64-bit Intel and AMD, with BIOS or UEFI.
+# On a 64-bit ARM computer it builds SwarmOS-arm64.iso instead, for ARM computers that start with UEFI: the image is
+# always for the kind of processor it is built on.
 #
 #   sudo bash os/build.sh [folder for the result, default os/dist]
 #
-# SWARM_DEB=<folder> uses Swarm-Browser.deb and swarm-browser-desktop.json from there instead of downloading them.
+# SWARM_DEB=<folder> uses Swarm-Browser.deb (Swarm-Browser-arm64.deb on ARM) and swarm-browser-desktop.json from there
+# instead of downloading them.
 # Needs Ubuntu 24.04, 15 GB of room and the packages in the "Install what the build needs" step of
 # .github/workflows/swarmos.yml.
 set -euo pipefail
@@ -13,6 +16,14 @@ here=$(cd "$(dirname "$0")" && pwd)
 out=$(mkdir -p "${1:-$here/dist}" && cd "${1:-$here/dist}" && pwd)
 release=noble
 downloads=https://github.com/bobdub/swarm-space/releases/download/swarm-browser
+# What differs between the two kinds of processor: the names of our files, where Ubuntu keeps its packages, and the
+# names Ubuntu and UEFI give the files that start the computer.
+arch=$(dpkg --print-architecture)
+case $arch in
+  amd64) suffix= ubuntu=http://archive.ubuntu.com/ubuntu security=http://security.ubuntu.com/ubuntu efi=x64 grub=x86_64 ;;
+  arm64) suffix=-arm64 ubuntu=http://ports.ubuntu.com/ubuntu-ports security=$ubuntu efi=aa64 grub=arm64 ;;
+  *) echo "SwarmOS is built for 64-bit Intel and AMD, and for 64-bit ARM. This computer is $arch." >&2; exit 1 ;;
+esac
 
 [ "$(id -u)" = 0 ] || { echo "Run this with sudo: it makes a whole system with its own users." >&2; exit 1; }
 work=$(mktemp -d "$out/build.XXXXXX")
@@ -22,20 +33,23 @@ iso=$work/iso
 mkdir -p "$iso"/{casper,.disk,boot/grub,EFI/boot} "$work/browser"
 
 echo "== Swarm Browser, as published"
-for file in Swarm-Browser.deb swarm-browser-desktop.json; do
+for file in "Swarm-Browser$suffix.deb" swarm-browser-desktop.json; do
   if [ -n "${SWARM_DEB:-}" ]; then cp "$SWARM_DEB/$file" "$work/browser/"
   else curl -fsSL --retry 3 -o "$work/browser/$file" "$downloads/$file"; fi
 done
 bash "$here/signing-key.sh" > "$work/signing-key.pem"
 browser=$("$here/files/usr/lib/swarmos/verify-browser" \
-  "$work/browser/swarm-browser-desktop.json" "$work/browser/Swarm-Browser.deb" "$work/signing-key.pem")
+  "$work/browser/swarm-browser-desktop.json" "$work/browser/Swarm-Browser$suffix.deb" "$work/signing-key.pem")
 echo "Swarm Browser $browser is signed by us"
 
 echo "== The system"
 components="main restricted universe multiverse"
 keyring=/usr/share/keyrings/ubuntu-archive-keyring.gpg
 # Firmware that only servers, switches and phones use is left out: it is a quarter of the image.
-mmdebstrap --mode=root --variant=minbase --format=directory --architectures=amd64 \
+# Qualcomm's is for phones on Intel and AMD, but on ARM it is what laptops need, so there it stays.
+phones=(--dpkgopt='path-exclude=*/lib/firmware/qcom/*')
+[ "$arch" != arm64 ] || phones=()
+mmdebstrap --mode=root --variant=minbase --format=directory --architectures="$arch" \
   --include="$(sed 's/#.*//' "$here/packages.txt" | xargs | tr ' ' ',')" \
   --aptopt='APT::Install-Recommends "false"' \
   --dpkgopt='force-unsafe-io' \
@@ -46,15 +60,15 @@ mmdebstrap --mode=root --variant=minbase --format=directory --architectures=amd6
   --dpkgopt='path-exclude=*/lib/firmware/mellanox/*' \
   --dpkgopt='path-exclude=*/lib/firmware/mrvl/prestera/*' \
   --dpkgopt='path-exclude=*/lib/firmware/liquidio/*' \
-  --dpkgopt='path-exclude=*/lib/firmware/qcom/*' \
+  "${phones[@]}" \
   --dpkgopt='path-exclude=*/lib/firmware/qed/*' \
-  --customize-hook="copy-in $work/browser/Swarm-Browser.deb /var/tmp" \
-  --customize-hook='chroot "$1" apt-get install -y /var/tmp/Swarm-Browser.deb' \
-  --customize-hook='rm "$1/var/tmp/Swarm-Browser.deb"' \
+  --customize-hook="copy-in $work/browser/Swarm-Browser$suffix.deb /var/tmp" \
+  --customize-hook='chroot "$1" apt-get install -y /var/tmp/Swarm-Browser'"$suffix.deb" \
+  --customize-hook='rm "$1/var/tmp/Swarm-Browser'"$suffix"'.deb"' \
   "$release" "$root" \
-  "deb [signed-by=$keyring] http://archive.ubuntu.com/ubuntu $release $components" \
-  "deb [signed-by=$keyring] http://archive.ubuntu.com/ubuntu $release-updates $components" \
-  "deb [signed-by=$keyring] http://security.ubuntu.com/ubuntu $release-security $components"
+  "deb [signed-by=$keyring] $ubuntu $release $components" \
+  "deb [signed-by=$keyring] $ubuntu $release-updates $components" \
+  "deb [signed-by=$keyring] $security $release-security $components"
 
 echo "== SwarmOS on top"
 # Quick and careless writing was for the build only: a stick may be pulled out at any time.
@@ -109,7 +123,7 @@ rm -f "$root/etc/machine-id" "$root/var/lib/dbus/machine-id"
 : > "$root/etc/machine-id"
 ln -sf ../run/systemd/resolve/stub-resolv.conf "$root/etc/resolv.conf"
 rm -rf "$root"/var/lib/apt/lists/* "$root"/var/cache/apt/*.bin "$root"/var/log/*.log "$root"/tmp/*
-chroot "$root" dpkg-query -W -f '${Package} ${Version}\n' > "$out/SwarmOS.packages.txt"
+chroot "$root" dpkg-query -W -f '${Package} ${Version}\n' > "$out/SwarmOS$suffix.packages.txt"
 
 echo "== The image"
 mv "$root"/boot/vmlinuz-* "$iso/casper/vmlinuz"
@@ -117,7 +131,7 @@ mv "$root"/boot/initrd.img-* "$iso/casper/initrd"
 chmod 644 "$iso"/casper/*
 unmkinitramfs "$iso/casper/initrd" "$work/initrd"
 cp "$(find "$work/initrd" -path '*/conf/uuid.conf' | head -1)" "$iso/.disk/casper-uuid-generic"
-echo "SwarmOS $version amd64, Swarm Browser $browser" > "$iso/.disk/info"
+echo "SwarmOS $version $arch, Swarm Browser $browser" > "$iso/.disk/info"
 mksquashfs "$root" "$iso/casper/filesystem.squashfs" -comp zstd -Xcompression-level "${SQUASH_LEVEL:-19}" -b 1M -noappend -no-progress -quiet
 
 cat > "$iso/boot/grub/grub.cfg" <<'EOF'
@@ -179,13 +193,13 @@ submenu "Erase the saved account..." {
 }
 EOF
 grub-script-check "$iso/boot/grub/grub.cfg"
-cp -r /usr/lib/grub/x86_64-efi /usr/lib/grub/i386-pc "$iso/boot/grub/"
+cp -r "/usr/lib/grub/$grub-efi" "$iso/boot/grub/"
 mkdir "$iso/boot/grub/fonts"
 cp /usr/share/grub/unicode.pf2 "$iso/boot/grub/fonts/"
 # UEFI: Ubuntu's signed files, so that Secure Boot can stay on.
-cp /usr/lib/shim/shimx64.efi.signed.latest "$iso/EFI/boot/bootx64.efi"
-cp /usr/lib/shim/mmx64.efi "$iso/EFI/boot/mmx64.efi"
-cp /usr/lib/grub/x86_64-efi-signed/gcdx64.efi.signed "$iso/EFI/boot/grubx64.efi"
+cp "/usr/lib/shim/shim$efi.efi.signed.latest" "$iso/EFI/boot/boot$efi.efi"
+cp "/usr/lib/shim/mm$efi.efi" "$iso/EFI/boot/mm$efi.efi"
+cp "/usr/lib/grub/$grub-efi-signed/gcd$efi.efi.signed" "$iso/EFI/boot/grub$efi.efi"
 truncate -s 8M "$work/efi.img"
 mkfs.vfat -n SWARMOS-EFI "$work/efi.img" > /dev/null
 mcopy -s -i "$work/efi.img" "$iso/EFI" ::
@@ -199,23 +213,27 @@ EOF
 grub-script-check "$work/grub.cfg"
 mmd -i "$work/efi.img" ::/boot ::/boot/grub
 mcopy -i "$work/efi.img" "$work/grub.cfg" ::/boot/grub/grub.cfg
-# BIOS.
-grub-mkimage -O i386-pc-eltorito -p /boot/grub -o "$iso/boot/grub/i386-pc/eltorito.img" biosdisk iso9660
+# The same parts in the same places for both kinds of processor: the image first, then the part UEFI starts from.
+# The account, the installer and the update count on that (data.sh, install-disk).
+parts=(-partition_offset 16 -append_partition 2 28732ac11ff8d211ba4b00a0c93ec93b "$work/efi.img" -appended_part_as_gpt
+  -iso_mbr_part_type a2a0d0ebe5b9334487c068b6b72699c7 -c boot.catalog)
+uefi=(-e '--interval:appended_partition_2:::' -no-emul-boot)
+bios=()
+if [ "$arch" = amd64 ]; then
+  cp -r /usr/lib/grub/i386-pc "$iso/boot/grub/"
+  grub-mkimage -O i386-pc-eltorito -p /boot/grub -o "$iso/boot/grub/i386-pc/eltorito.img" biosdisk iso9660
+  bios=(--grub2-mbr /usr/lib/grub/i386-pc/boot_hybrid.img --protective-msdos-label -partition_cyl_align off --mbr-force-bootable
+    -b boot/grub/i386-pc/eltorito.img -no-emul-boot -boot-load-size 4 -boot-info-table --grub2-boot-info -eltorito-alt-boot)
+fi
 xorriso -as mkisofs -quiet -r -J -joliet-long -iso-level 3 -V SwarmOS -o "$work/SwarmOS.iso" \
-  --grub2-mbr /usr/lib/grub/i386-pc/boot_hybrid.img --protective-msdos-label -partition_cyl_align off \
-  -partition_offset 16 --mbr-force-bootable \
-  -append_partition 2 28732ac11ff8d211ba4b00a0c93ec93b "$work/efi.img" -appended_part_as_gpt \
-  -iso_mbr_part_type a2a0d0ebe5b9334487c068b6b72699c7 \
-  -b boot/grub/i386-pc/eltorito.img -c boot.catalog -no-emul-boot -boot-load-size 4 -boot-info-table --grub2-boot-info \
-  -eltorito-alt-boot -e '--interval:appended_partition_2:::' -no-emul-boot \
-  "$iso"
+  "${parts[@]}" "${bios[@]}" "${uefi[@]}" "$iso"
 # The image is one file to download, and a release on GitHub takes no file of 2 GB or more. bobdub asked for this:
 # joining parts is not something most people will do. That also keeps it clear of the account, which begins at 3 GB
 # (data.sh): an image that reached it would erase it.
 size=$(stat -c %s "$work/SwarmOS.iso")
 echo "The image is $((size / 1024 / 1024)) MB."
 [ "$size" -lt $((2000 * 1024 * 1024)) ] || { echo "The image is too large to be one file on GitHub." >&2; exit 1; }
-mv "$work/SwarmOS.iso" "$out/SwarmOS.iso"
-(cd "$out" && sha256sum SwarmOS.iso > SwarmOS.iso.sha256)
-echo "$version" > "$out/SwarmOS.version"
+mv "$work/SwarmOS.iso" "$out/SwarmOS$suffix.iso"
+(cd "$out" && sha256sum "SwarmOS$suffix.iso" > "SwarmOS$suffix.iso.sha256")
+echo "$version" > "$out/SwarmOS$suffix.version"
 ls -l "$out"

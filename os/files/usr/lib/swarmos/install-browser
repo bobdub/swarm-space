@@ -7,11 +7,16 @@ umask 077
 kept=/var/lib/swarmos/browser
 work=$(mktemp -d /var/tmp/swarm-browser.XXXXXX)
 trap 'rm -rf "$work"' EXIT
-cp -- "$1" "$work/Swarm-Browser.deb"
+# Under the name the browser for this kind of processor is published with, whatever the file was called: that is
+# the name verify-browser looks up in the list, so the browser for another processor is never the one that passes.
+deb=Swarm-Browser.deb
+[ "$(dpkg --print-architecture)" = amd64 ] || deb=Swarm-Browser-$(dpkg --print-architecture).deb
+cp -- "$1" "$work/$deb"
 cp -- "$(dirname -- "$1")/swarm-browser-desktop.json" "$work/swarm-browser-desktop.json"
-version=$(/usr/lib/swarmos/verify-browser "$work/swarm-browser-desktop.json" "$work/Swarm-Browser.deb" /usr/share/swarmos/signing-key.pem)
+version=$(/usr/lib/swarmos/verify-browser "$work/swarm-browser-desktop.json" "$work/$deb" /usr/share/swarmos/signing-key.pem)
 dpkg --compare-versions "$version" gt "$(dpkg-query -W -f '${Version}' swarm-browser)"
-DEBIAN_FRONTEND=noninteractive dpkg --install "$work/Swarm-Browser.deb"
+DEBIAN_FRONTEND=noninteractive dpkg --install "$work/$deb"
 # Kept for when a newer image is written that has an older browser in it (swarmos-browser.service).
 mkdir -p "$kept"
-mv -f "$work/Swarm-Browser.deb" "$work/swarm-browser-desktop.json" "$kept/"
+mv -f "$work/$deb" "$kept/Swarm-Browser.deb"
+mv -f "$work/swarm-browser-desktop.json" "$kept/"
